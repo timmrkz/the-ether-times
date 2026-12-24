@@ -80,6 +80,7 @@ describe("the research at the foot of the pane", () => {
     expect(now(live)).toEqual(["Research", "run 3", "Reading example.org/next"]);
     expect(now({ ...live, step: "sorting", reading: "" })).toEqual(["Research", "run 3", "Sorting the facts"]);
     expect(now({ ...live, step: "planning", reading: "" })).toEqual(["Research", "run 3", "Planning the next pages"]);
+    expect(now({ ...live, step: "searching", reading: "" })).toEqual(["Research", "run 3", "Searching the web"]);
     expect(now({ ...live, step: "drafting", reading: "" })).toEqual(["Research", "run 3", "Writing"]);
     // Before its first step, the run is starting, since its start.
     expect(now({ ...live, step: "", since: "", reading: "" })).toEqual(["Research", "run 3", "Starting"]);

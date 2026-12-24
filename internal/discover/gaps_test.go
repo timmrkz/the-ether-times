@@ -2,9 +2,10 @@ package discover
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
-	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -14,130 +15,206 @@ import (
 	"ethertimes/internal/stories"
 )
 
-// Only a question research left unfound or dead is a gap, each asked
-// once, the newest story first, as many as there is room for, but one
-// the user paused.
-func TestAGapIsAQuestionResearchCouldNotAnswerAskedOnce(t *testing.T) {
-	a := story("Blob streaming", store.Item{ID: "i1", At: now})
-	share := store.Question{ID: 1, Text: "What share of blobs do rollups post?", State: store.QuestionUnfound, Own: true}
-	fees := store.Question{ID: 3, Text: "How did fees move over a year?", State: store.QuestionDead, Own: true}
-	a.story.Research = &store.Research{Core: "Rollups post blobs.", Questions: []store.Question{
-		share,
-		{ID: 2, Text: "Who built it?", State: store.QuestionAnswered, Own: true},
-		fees,
-		{ID: 4, Text: "Still asked", State: store.QuestionOpen, Own: true},
-		{ID: 5, Text: "Set aside", State: store.QuestionAside, Own: true},
-		{ID: 6, Text: "   ", State: store.QuestionDead, Own: true},
-		// Settings' own questions ask for context, and Tim's note stays
-		// on his Mac.
-		{ID: 7, Text: "Compared to what?", State: store.QuestionDead},
-		{ID: 8, Text: "Did my friend at the fund say this first?", State: store.QuestionUnfound, Note: true},
-	}}
-	raise := store.Question{ID: 1, Text: "When is the next raise?", State: store.QuestionUnfound, Own: true}
-	b := story("Gas limit", store.Item{ID: "i2", At: now})
-	b.story.Research = &store.Research{Questions: []store.Question{raise}}
-	unresearched := story("Quiet", store.Item{ID: "i3", At: now})
-	ks := []keptStory{a, b, unresearched}
-	var keys []string
-	for _, g := range gapAsk(ks, nil, nil, now, MaxGaps) {
-		keys = append(keys, g.story)
-		if g.way != store.SearchGap || g.made != "Blob streaming" && g.made != "Gas limit" {
-			t.Errorf("%s is a %q search made from %q", g.story, g.way, g.made)
-		}
-	}
-	if want := []string{gapKey("Blob streaming", share), gapKey("Blob streaming", fees), gapKey("Gas limit", raise)}; !slices.Equal(keys, want) {
-		t.Errorf("gaps %q, want %q", keys, want)
-	}
-	// Research set aside and run again numbers its questions anew: a new
-	// question with an old number is a new gap.
-	if gapKey("Blob streaming", store.Question{ID: 1, Text: "Another question?"}) == gapKey("Blob streaming", share) {
-		t.Error("two questions of one number share a key")
-	}
-	if got := gapAsk(ks, nil, nil, now, 1); len(got) != 1 {
-		t.Errorf("%d gaps with room for one", len(got))
-	}
-	looked := map[string]time.Time{originKey(gapKey("Blob streaming", share)): now}
-	paused := map[string]bool{gapKey("Blob streaming", fees): true}
-	if got := gapAsk(ks, looked, paused, now, MaxGaps); len(got) != 1 || got[0].story != gapKey("Gas limit", raise) {
-		t.Errorf("after one asked and one paused %v, want the gas limit's alone", got)
-	}
-}
-
-// A run asks Exa first for the page that would answer what research
-// could not, in a window from a year before the story to now, and
-// suggests what it finds with the question as why. A question the model
-// reads as one no page would answer is noted, never paid for, and
-// Searches says why. Neither is asked again.
-func TestAQuestionResearchCouldNotAnswerIsSearchedFor(t *testing.T) {
-	t.Parallel()
-	e := &exaStandIn{answers: map[string][]sources.Origin{}}
-	f, st, blog := started(t, e, "40")
-	m := &modelStandIn{verdicts: map[string]stories.Verdict{}, firstHand: true, origin: true, noPage: "guess"}
+// left is the finder of started, the research on its story sy0 that left
+// two questions open, and what a run of it seeks. The model picks the
+// first question asked unless m.gap says else.
+func left(t *testing.T, e *exaStandIn, m *modelStandIn, budget string) (*Finder, *store.Store, Seeking) {
+	t.Helper()
+	f, st, _ := started(t, e, budget)
 	f.Model = func() stories.Model { return m.ask }
-	const share, guess = "What share of blobs do rollups post?", "Will anyone guess the price?"
-	shareQ := store.Question{ID: 1, Text: share, State: store.QuestionUnfound, Own: true}
-	guessQ := store.Question{ID: 2, Text: guess, State: store.QuestionDead, Own: true}
+	res := store.Research{Core: "Rollups post blobs.", Questions: []store.Question{
+		{ID: 1, Text: "Compared to what?", State: store.QuestionOpen},
+		{ID: 2, Text: "Who runs the relays?", State: store.QuestionUnfound, Own: true},
+		{ID: 3, Text: "How did blob fees move over a year?", State: store.QuestionDead, Own: true},
+	}}
 	briefs, err := st.Briefs()
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = st.UpdateBrief(briefs[0], func(b *store.Brief) error {
+	if err := st.UpdateBrief(briefs[0], func(b *store.Brief) error {
 		for i := range b.Stories {
 			if b.Stories[i].ID == "sy0" {
-				b.Stories[i].Research = &store.Research{Questions: []store.Question{shareQ, guessQ}}
+				b.Stories[i].Research = &res
 			}
 		}
 		return nil
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return f, st, Seeking{Story: store.Story{ID: "sy0", Headline: "Blob streaming"}, News: now.Add(-24 * time.Hour), Found: res,
+		Open: res.Questions[1:], Fresh: func(string) bool { return true }}
+}
+
+// The question the model picks is searched for with the opening of the
+// page that would answer it, from a year before the news to now. Research
+// is given the two pages closest to it, each of a site of its own and none
+// it read, Searches lists the search with its question, and what it cost
+// is counted.
+func TestAnOpenQuestionIsSearchedFor(t *testing.T) {
+	t.Parallel()
+	const opening = "This chart shows blob fees for every day."
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	m := &modelStandIn{gap: `{"question":2,"maker":"Blobscan","kind":"dashboard","opening":"` + opening + `"}`}
+	f, st, s := left(t, e, m, "10")
+	at := func(days int) time.Time { return now.AddDate(0, 0, -days) }
+	e.answers[opening] = []sources.Origin{
+		{Link: "https://old.example.org/fees", At: at(300), Rank: 3},
+		{Link: "https://fees.example.org/a", At: at(200), Rank: 1},
+		{Link: "https://fees.example.org/b", At: at(100), Rank: 2},
+		{Link: "https://read.example.org/fees", At: at(50), Rank: 0},
+		{Link: "https://last.example.org/fees", At: at(40), Rank: 4},
+	}
+	s.Fresh = func(link string) bool { return link != "https://read.example.org/fees" }
+	got, err := f.Seek(context.Background(), m.ask, s)
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.answers[share] = []sources.Origin{{Link: blog + "/posts/started-here", At: now.Add(-40 * 24 * time.Hour)}}
-	if _, err := f.Find(context.Background(), nil); err != nil {
-		t.Fatal(err)
+	if want := []string{"https://fees.example.org/a", "https://old.example.org/fees"}; got.Question != 3 || !slices.Equal(got.Links, want) || got.Spent != 7_000 || got.Kept || !got.At.Equal(now) {
+		t.Errorf("sought %+v, want question 3 with %q", got, want)
 	}
-	if len(e.asked) == 0 || e.asked[0] != share || slices.Contains(e.asked, guess) {
-		t.Fatalf("Exa was asked %q, want the gap first and never the guess", e.asked)
+	if len(e.asked) != 1 || !e.windows[0][0].Equal(s.News.Add(-gapBefore)) || !e.windows[0][1].Equal(now) || len(e.left) == 0 {
+		t.Errorf("Exa was asked %q in %v without %d sites, want once from a year before the news to now", e.asked, e.windows, len(e.left))
 	}
-	first := now.Add(-24 * time.Hour)
-	if w := e.windows[0]; !w[0].Equal(first.Add(-gapBefore)) || !w[1].Equal(now) {
-		t.Errorf("the gap's window %v, want a year before the story to now", w)
-	}
-	s, ok := suggested(st)["feed "+strings.ToLower(blog)+"/feed.xml"]
-	if !ok || s.By != ByExa || !strings.HasPrefix(s.Why, "Answers “"+share+"”, which research on “Blob streaming” could not") {
-		t.Errorf("the gap's find is %+v, want it suggested with the question", s)
-	}
-	st.Read(func(d *store.Data) {
-		for _, q := range []store.Question{shareQ, guessQ} {
-			if _, ok := d.Looked[originKey(gapKey("sy0", q))]; !ok {
-				t.Errorf("gap %d was not noted as asked", q.ID)
-			}
-		}
-		if g := d.Search(gapKey("sy0", guessQ)); g != nil {
-			t.Errorf("Searches keeps the guess as %+v, want no row: nothing was searched", g)
-		}
-		// The store keeps no copy of the story's words, Searches reads
-		// them from the brief.
-		if g := d.Search(gapKey("sy0", shareQ)); g == nil || g.Way != store.SearchGap || g.Words != "" || g.From != "" {
-			t.Errorf("the store keeps the gap's search as %+v, want it without the question and the headline", g)
-		}
-	})
 	listed, err := f.Searches()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.ContainsFunc(listed.Rows, func(r Row) bool {
-		return r.Key == gapKey("sy0", shareQ) && r.From == "Blob streaming" && r.Way == store.SearchGap
-	}) {
-		t.Errorf("Searches lists %+v, want the gap with its story's headline", listed.Rows)
+	i := slices.IndexFunc(listed.Rows, func(r Row) bool { return r.Way == store.SearchGap })
+	if i < 0 || listed.Rows[i].Words != "How did blob fees move over a year?" || listed.Rows[i].From != "Blob streaming" || !listed.Rows[i].Data || !listed.Rows[i].Asked.Equal(now) {
+		t.Errorf("Searches lists %+v, want the question of its story, a number over time", listed.Rows)
 	}
-	asked := len(e.asked)
-	if _, err := f.Find(context.Background(), nil); err != nil {
+	st.Read(func(d *store.Data) {
+		if len(d.OpenDays) != 1 || d.OpenDays[0].Searched != 1 || d.OpenDays[0].Micros != 7_000 {
+			t.Errorf("counted %+v, want one search and what it cost", d.OpenDays)
+		}
+		// The store keeps no copy of the story's words.
+		if g := d.Search(gapKey("sy0", s.Open[1])); g == nil || g.Words != "" || g.From != "" {
+			t.Errorf("the store keeps %+v, want it without the question and the headline", g)
+		}
+	})
+}
+
+// A story is searched for once, and again only when its question was
+// answered. Pages paid for and not read, as by a run stopped before its
+// turn, are given again for nothing.
+func TestAStoryIsSearchedForAgainOnlyOnceAnswered(t *testing.T) {
+	t.Parallel()
+	const page = "https://relays.example.org/who"
+	e := &exaStandIn{answers: map[string][]sources.Origin{gapOpening: {{Link: page, At: now}}}}
+	m := &modelStandIn{}
+	f, _, s := left(t, e, m, "10")
+	seek := func() Sought {
+		t.Helper()
+		got, err := f.Seek(context.Background(), m.ask, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := seek(); got.Question != 2 || got.Kept {
+		t.Fatalf("the first search gave %+v", got)
+	}
+	if got := seek(); got.Question != 2 || !slices.Equal(got.Links, []string{page}) || !got.Kept || got.Spent != 0 || !got.At.Equal(now) {
+		t.Errorf("with its page not read yet %+v, want the page again, unpaid", got)
+	}
+	s.Fresh = func(link string) bool { return link != page }
+	if got := seek(); got.Held != HeldAsked || got.Question != 0 {
+		t.Errorf("with its page read and no answer %+v, want it held", got)
+	}
+	// Research set aside and run again knows nothing of the question.
+	aside := s
+	aside.Found = store.Research{}
+	if got, err := f.Seek(context.Background(), m.ask, aside); err != nil || got.Held != HeldAsked {
+		t.Errorf("after its research was set aside %+v, %v, want it held", got, err)
+	}
+	if len(e.asked) != 1 {
+		t.Fatalf("Exa was asked %d times, want once", len(e.asked))
+	}
+	s.Found.Questions = slices.Clone(s.Found.Questions)
+	s.Found.Questions[1].State = store.QuestionAnswered
+	s.Open = s.Open[1:]
+	if got := seek(); got.Question != 3 || got.Kept || len(e.asked) != 2 {
+		t.Errorf("once answered %+v after %d searches, want the next question searched for", got, len(e.asked))
+	}
+	// Another story is its own.
+	s.Story.ID = "sy"
+	if got := seek(); got.Held != "" || len(e.asked) != 3 {
+		t.Errorf("another story is held as %q", got.Held)
+	}
+}
+
+// Nothing is paid where nothing may be: no question a page answers, the
+// day's share gone, no model. The money is looked at before the model is
+// asked, and a search Exa was never paid for is no search of the story.
+func TestAnOpenQuestionIsHeldBeforeItCosts(t *testing.T) {
+	t.Parallel()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}, fails: map[string]error{gapOpening: errors.New("exa is down")}}
+	m := &modelStandIn{}
+	f, st, s := left(t, e, m, "10")
+	if got, err := f.Seek(context.Background(), m.ask, s); err == nil || len(got.Links) != 0 {
+		t.Errorf("a search that failed gave %+v, %v", got, err)
+	}
+	st.Read(func(d *store.Data) {
+		if g := d.Search(gapKey("sy0", s.Open[0])); len(d.OpenDays) != 0 || g == nil || g.Failed == "" {
+			t.Errorf("counted %+v and kept %+v, want no search counted and why it failed on Searches", d.OpenDays, g)
+		}
+	})
+	delete(e.fails, gapOpening)
+	m.gap = `{"question":0,"maker":"","kind":"blog post","opening":""}`
+	if got, err := f.Seek(context.Background(), m.ask, s); err != nil || got.Held != HeldNone {
+		t.Errorf("with no question a page answers %+v, %v", got, err)
+	}
+	if got, err := f.Seek(context.Background(), nil, s); err != nil || got.Question != 0 {
+		t.Errorf("with no model %+v, %v", got, err)
+	}
+	asked, before := len(e.asked), len(m.asked)
+	keys := f.Keys
+	f.Keys = keyring{}
+	if got, err := f.Seek(context.Background(), m.ask, s); err != nil || got.Question != 0 {
+		t.Errorf("with no key for Exa %+v, %v", got, err)
+	}
+	f.Keys = keys
+	if err := st.Update(func(d *store.Data) error {
+		for range 40 {
+			d.OpenSearched(7_000, now)
+			d.OpenAnswered(now)
+		}
+		return nil
+	}); err != nil {
 		t.Fatal(err)
 	}
-	if slices.Contains(e.asked[asked:], share) {
-		t.Errorf("the second run asked %q again", share)
+	if got, err := f.Seek(context.Background(), m.ask, s); err != nil || got.Held != store.OpenShareSpent {
+		t.Errorf("with today's share spent %+v, %v", got, err)
 	}
+	if len(e.asked) != asked || len(m.asked) != before {
+		t.Errorf("Exa was asked %d times and the model %d, want neither", len(e.asked)-asked, len(m.asked)-before)
+	}
+}
+
+// Many runs of research at once never spend more than the day's share.
+func TestSearchesAtOnceKeepToTheDaysShare(t *testing.T) {
+	t.Parallel()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	m := &modelStandIn{}
+	// $3 of December's $10 over the 22 days from the 10th on is 13.6
+	// cents, room for 19 searches at 0.7 cents with a cent held for each.
+	f, st, s := left(t, e, m, "10")
+	var wg sync.WaitGroup
+	for i := range 40 {
+		wg.Go(func() {
+			of := s
+			of.Story.ID = fmt.Sprintf("many%d", i)
+			if _, err := f.Seek(context.Background(), m.ask, of); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	st.Read(func(d *store.Data) {
+		if n := d.OpenDays[0].Searched; n != len(e.asked) || n != 19 {
+			t.Errorf("%d searches counted and %d paid, want 19", n, len(e.asked))
+		}
+	})
 }
 
 // A name of the field research left a question open on is asked for its
@@ -170,33 +247,16 @@ func TestTheFieldAsksTheMakersWithOpenQuestionsFirst(t *testing.T) {
 }
 
 // The batch Find runs after a collection asks Exa at most AfterSearches
-// searches, the questions research could not answer first and the
-// user's own searches after them, and its end says the app started it.
-func TestTheRunAfterACollectionAsksAFewSearchesGapsFirst(t *testing.T) {
+// searches, the user's own first, and its end says the app started it.
+// A question research left open takes none of their places: research
+// searches for that itself.
+func TestTheRunAfterACollectionAsksAFewSearchesYoursFirst(t *testing.T) {
 	t.Parallel()
 	e := &exaStandIn{answers: map[string][]sources.Origin{}}
-	f, st, _ := started(t, e, "40")
 	m := &modelStandIn{verdicts: map[string]stories.Verdict{}, firstHand: true, origin: true}
-	f.Model = func() stories.Model { return m.ask }
-	const share = "What share of blobs do rollups post?"
-	shareQ := store.Question{ID: 1, Text: share, State: store.QuestionUnfound, Own: true}
-	briefs, err := st.Briefs()
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = st.UpdateBrief(briefs[0], func(b *store.Brief) error {
-		for i := range b.Stories {
-			if b.Stories[i].ID == "sy0" {
-				b.Stories[i].Research = &store.Research{Questions: []store.Question{shareQ}}
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	f, st, _ := left(t, e, m, "40")
 	const mine = "Restaking slashing on mainnet"
-	err = st.Update(func(d *store.Data) error {
+	err := st.Update(func(d *store.Data) error {
 		d.Searches = append(d.Searches, &store.Search{Key: "yours 1", Words: mine, Way: store.SearchYours})
 		return nil
 	})
@@ -217,8 +277,8 @@ func TestTheRunAfterACollectionAsksAFewSearchesGapsFirst(t *testing.T) {
 		t.Errorf("the batch took the line %d times and handed it on %d, want every question in it", took.Load(), gave.Load())
 	}
 	turns := took.Load()
-	if len(e.asked) != AfterSearches || e.asked[0] != share || e.asked[1] != mine {
-		t.Fatalf("Exa was asked %q, want %d searches, the gap first and your search next", e.asked, AfterSearches)
+	if len(e.asked) != AfterSearches || e.asked[0] != mine {
+		t.Fatalf("Exa was asked %q, want %d searches, your search first", e.asked, AfterSearches)
 	}
 	if res.End == nil || !res.End.After || res.End.Searched != AfterSearches {
 		t.Errorf("the run ended as %+v, want it said as after a collection with %d searches", res.End, AfterSearches)
@@ -236,7 +296,7 @@ func TestTheRunAfterACollectionAsksAFewSearchesGapsFirst(t *testing.T) {
 	if took.Load() != turns {
 		t.Errorf("the press waited in the app's line %d times, want never", took.Load()-turns)
 	}
-	if slices.ContainsFunc(e.asked[asked:], func(w string) bool { return w == share || w == mine }) {
+	if slices.ContainsFunc(e.asked[asked:], func(w string) bool { return w == mine || w == gapOpening }) {
 		t.Errorf("the press asked %q again", e.asked[asked:])
 	}
 }
@@ -266,109 +326,5 @@ func TestTheRunAfterACollectionKeepsToTheDaysShare(t *testing.T) {
 	}
 	if len(e.asked) == 0 {
 		t.Error("the press asked nothing, want it to spend the month")
-	}
-}
-
-// What a gap's search found comes back to research: the pages closest to
-// the question, each of a site of its own, are leads for it, whatever
-// their age, and none for a question answered since or a story research
-// was set aside on. A question that asks for a number over time is
-// listed on Searches as data wanted, in its own words, until research
-// answers it.
-func TestWhatAGapsSearchFoundGoesBackToResearch(t *testing.T) {
-	t.Parallel()
-	e := &exaStandIn{answers: map[string][]sources.Origin{}}
-	f, st, _ := started(t, e, "40")
-	m := &modelStandIn{verdicts: map[string]stories.Verdict{}, firstHand: true, origin: true, chart: "over a year"}
-	f.Model = func() stories.Model { return m.ask }
-	who := store.Question{ID: 1, Text: "Who runs the relays?", State: store.QuestionUnfound, Own: true}
-	fees := store.Question{ID: 2, Text: "How did blob fees move over a year?", State: store.QuestionDead, Own: true}
-	asks := func(qs ...store.Question) {
-		t.Helper()
-		briefs, err := st.Briefs()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := st.UpdateBrief(briefs[0], func(b *store.Brief) error {
-			for i := range b.Stories {
-				if b.Stories[i].ID == "sy0" {
-					b.Stories[i].Research = &store.Research{Questions: qs}
-				}
-			}
-			return nil
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	asks(who, fees)
-	at := func(days int) time.Time { return now.AddDate(0, 0, -days) }
-	e.answers[who.Text] = []sources.Origin{
-		{Link: "https://old.example.org/relays", At: at(300), Rank: 3},
-		{Link: "https://relays.example.org/a", At: at(200), Rank: 1},
-		{Link: "https://relays.example.org/b", At: at(100), Rank: 2},
-		{Link: "https://best.example.org/relays", At: at(50), Rank: 0},
-		{Link: "https://last.example.org/relays", At: at(40), Rank: 4},
-	}
-	e.answers["This chart shows the number of every day."] = []sources.Origin{{Link: "https://charts.example.org/fees", At: at(5)}}
-	if _, err := f.Find(context.Background(), nil); err != nil {
-		t.Fatal(err)
-	}
-	leads := func(qs ...store.Question) []string {
-		var out []string
-		st.Read(func(d *store.Data) {
-			for _, l := range Leads(d, store.Story{ID: "sy0", Research: &store.Research{Questions: qs}}) {
-				out = append(out, fmt.Sprint(l.For, " ", l.Link))
-			}
-		})
-		return out
-	}
-	want := []string{"[1] https://best.example.org/relays", "[1] https://relays.example.org/a", "[1] https://old.example.org/relays", "[2] https://charts.example.org/fees"}
-	if got := leads(who, fees); !slices.Equal(got, want) {
-		t.Errorf("research is given %q, want %q", got, want)
-	}
-	answered := who
-	answered.State = store.QuestionAnswered
-	if got := leads(answered, fees); !slices.Equal(got, want[3:]) {
-		t.Errorf("research is given %q with the first answered, want the other's alone", got)
-	}
-	st.Read(func(d *store.Data) {
-		if got := Leads(d, store.Story{ID: "sy0", Research: &store.Research{Questions: []store.Question{who}, Aside: true}}); got != nil {
-			t.Errorf("research set aside is given %+v", got)
-		}
-	})
-	rows := func() map[string]Row {
-		t.Helper()
-		listed, err := f.Searches()
-		if err != nil {
-			t.Fatal(err)
-		}
-		out := map[string]Row{}
-		for _, r := range listed.Rows {
-			out[r.Key] = r
-		}
-		return out
-	}
-	got := rows()
-	if r := got[gapKey("sy0", fees)]; !r.Data || r.Words != fees.Text || r.From != "Blob streaming" {
-		t.Errorf("the number over time is listed as %+v, want the data wanted, in the question's words", r)
-	}
-	if r := got[gapKey("sy0", who)]; r.Data {
-		t.Errorf("a question a page answers is listed as data wanted: %+v", r)
-	}
-	// Opened again by a run that ended before it was answered, it is still
-	// wanted, and its page is still a lead.
-	fees.State = store.QuestionOpen
-	asks(who, fees)
-	if r := rows()[gapKey("sy0", fees)]; !r.Data {
-		t.Errorf("left open, it is listed as %+v, want its data wanted still", r)
-	}
-	if got := leads(fees); !slices.Equal(got, want[3:]) {
-		t.Errorf("research is given %q for the question left open, want its page", got)
-	}
-	// Answered since, it keeps its story, and its data is wanted no more.
-	fees.State = store.QuestionAnswered
-	asks(who, fees)
-	if r := rows()[gapKey("sy0", fees)]; r.Data || r.From != "Blob streaming" {
-		t.Errorf("answered since, it is listed as %+v, want no data wanted of its story", r)
 	}
 }

@@ -25,8 +25,47 @@ type SearchesPage struct {
 	All    int `json:"all"`
 	Added  int `json:"added"`
 	Paused int `json:"paused"`
+	// Open is what searching the questions research left open brings.
+	Open OpenQuestions `json:"open"`
 	// Excluded are the sites left out, in the order they are kept.
 	Excluded []ExcludedSite `json:"excluded"`
+}
+
+// OpenQuestions is what searching the web for the questions research
+// left open brought and cost, week by week, the oldest first and the last
+// the seven days up to today, as the user asked on 23 December 2026, see
+// store.OpenDay. Money is in millionths of a dollar.
+type OpenQuestions struct {
+	Weeks []OpenWeek `json:"weeks"`
+	// Spent is what the searches spent this month, of Budget, their share
+	// of Exa's.
+	Spent  int64 `json:"spent"`
+	Budget int64 `json:"budget"`
+	// Few is how many a day are searched while hardly any are answered, 0
+	// while enough are, see store.Data.OpenAnswersFew.
+	Few int `json:"few"`
+}
+
+// OpenWeek is one week of OpenQuestions, its days like 2026-12-24.
+type OpenWeek struct {
+	From     string `json:"from"`
+	To       string `json:"to"`
+	Searched int    `json:"searched"`
+	Answered int    `json:"answered"`
+	Drafted  int    `json:"drafted"`
+	Micros   int64  `json:"micros"`
+}
+
+// openQuestions is what searching the open questions did by now.
+func openQuestions(d *istore.Data, now time.Time) OpenQuestions {
+	out := OpenQuestions{Spent: d.OpenSpent(now), Budget: d.OpenBudget(istore.PaidExa)}
+	if d.OpenAnswersFew() {
+		out.Few = istore.OpenFew
+	}
+	for _, w := range d.OpenByWeek(now) {
+		out.Weeks = append(out.Weeks, OpenWeek(w))
+	}
+	return out
 }
 
 // SearchRow is one search as its row shows it.
@@ -87,6 +126,7 @@ func (s *EtherTimes) Searches() (SearchesPage, error) {
 		}
 		page.Searches = append(page.Searches, row)
 	}
+	s.store.data.Read(func(d *istore.Data) { page.Open = openQuestions(d, s.store.data.Now()) })
 	for _, e := range l.Excluded {
 		page.Excluded = append(page.Excluded, ExcludedSite{Site: e.Site, Left: e.Left})
 	}

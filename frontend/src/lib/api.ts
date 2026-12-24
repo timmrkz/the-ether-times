@@ -940,7 +940,30 @@ export interface SearchesPage {
   all: number;
   added: number;
   paused: number;
+  open: OpenQuestions;
   excluded: ExcludedSite[];
+}
+
+// What searching the web for the questions research left open brought and
+// cost, see searches.go: the weeks, the oldest first and the last the
+// seven days up to today, what this month spent of the searches' share,
+// and few, how many a day are searched while hardly any are answered, 0
+// while enough are.
+export interface OpenQuestions {
+  weeks: OpenWeek[];
+  spent: number;
+  budget: number;
+  few: number;
+}
+
+// A week of them, its first and last day like 2026-12-24.
+export interface OpenWeek {
+  from: string;
+  to: string;
+  searched: number;
+  answered: number;
+  drafted: number;
+  micros: number;
 }
 
 // One search as its row shows it. way is how it came to be, from what
@@ -1411,7 +1434,7 @@ export interface Researching {
   // The research ended and the drafts from it are written.
   drafting?: boolean;
   // The run as it goes, its pages the newest first, the step it is at
-  // since when, reading, sorting, planning or drafting, and the page it
+  // since when, reading, sorting, planning, searching or drafting, and the page it
   // reads now, for the line at the foot of the pane.
   run?: ResearchRun;
   step?: string;

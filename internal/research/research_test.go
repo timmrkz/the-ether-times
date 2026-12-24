@@ -239,111 +239,162 @@ func TestResearchAgainStartsWhereTheLastRunStopped(t *testing.T) {
 	}
 }
 
-// Research run again reads first what Find sources found for the
-// questions it could not answer, and a question closed because its pages
-// gave nothing opens for a page not read yet. A question answered, one
-// set aside and a page read before stay as they are, so a third run with
-// the same pages opens nothing again.
-func TestResearchAgainReadsWhatWasFoundForItsGaps(t *testing.T) {
+// A run of research searches the web once for a question the story raised
+// that it could not answer, before its last turn, so its drafts are
+// written from the answer too and it takes no turn more. What the search
+// found is read before the links left, though they stood there first.
+func TestAQuestionLeftOpenIsSearchedForBeforeTheLastTurn(t *testing.T) {
 	t.Parallel()
 	s, items := story()
-	const found, dry, past = "https://relays.example/who", "https://other.example/x", "https://read.example/before"
-	leads := []store.Lead{
-		{Link: found, Step: 1, For: []int{1}},
-		{Link: dry, Step: 1, For: []int{2, 9}},
-		{Link: past, Step: 1, For: []int{3}},
-		{Link: "https://answered.example/y", Step: 1, For: []int{4}},
-		{Link: "https://aside.example/z", Step: 1, For: []int{5}},
-	}
 	s.Research = &store.Research{Runs: 1, Questions: []store.Question{
 		{ID: 1, Text: "Who runs devnet 3?", Own: true, State: store.QuestionDead, Pages: 2, Dead: 2},
-		{ID: 2, Text: "When was devnet 2?", Own: true, State: store.QuestionUnfound},
-		{ID: 3, Text: "What broke devnet 2?", Own: true, State: store.QuestionDead, Pages: 2, Dead: 2},
-		{ID: 4, Text: "Which fork?", Own: true, State: store.QuestionAnswered},
-		{ID: 5, Text: "Why so late?", Own: true, State: store.QuestionAside},
-	}, Trail: []store.Read{{Link: past, Run: 1, Dead: true}}}
-	asked := map[string]int{}
-	read := func(_ context.Context, link string) (Page, error) {
-		asked[link]++
-		switch link {
-		case found:
-			return Page{Title: "Devnet 3", Text: "The testing team of the foundation runs devnet 3 on its own machines."}, nil
-		case dry:
-			return Page{Title: "Devnet 3 notes", Text: "Devnet 3 has notes of its own, and says nothing of the one before."}, nil
-		}
-		return Page{}, errors.New("not found")
+		{ID: 2, Text: "When did devnet 2 end?", Own: true, State: store.QuestionAnswered},
+		{ID: 3, Text: "Asked no more", Own: true, State: store.QuestionAside},
+		{ID: 4, Text: "Did my friend say this first?", Note: true, State: store.QuestionDead},
+	}}
+	// Eight questions of Settings give the run pages enough for four
+	// turns, and keep their leads.
+	var asked, ids []string
+	for i := range 8 {
+		asked = append(asked, fmt.Sprintf("Compared to what, %d?", i))
+		ids = append(ids, fmt.Sprintf(`{"question":%d,"links":[1,2,3,4,5,6,7,8]}`, 5+i))
 	}
-	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
-		if strings.Contains(user, "testing team") {
-			return `{"facts":[{"quote":"The testing team of the foundation runs devnet 3","answers":[1]}],"links":[],"note":"who runs it"}`
+	plan := func(string) string { return `{"answered":[],"leads":[` + strings.Join(ids, ",") + `],"own":[]}` }
+	read := pages{}
+	for i := range 20 {
+		link := fmt.Sprintf("https://devnet%d.example/p", i)
+		read[link] = Page{Title: "Devnet 3", Text: fmt.Sprintf("Devnet 3 has client number %d on it.", i)}
+		items[0].Links = append(items[0].Links, link)
+	}
+	const team, forum = "https://relays.example/who", "https://forum.example/who"
+	read[team] = Page{Title: "Devnet 3", Text: "The testing team of the foundation runs devnet 3 on its own machines."}
+	read[forum] = Page{Title: "Devnet 3", Text: "We, the testing team, run devnet 3 from our own racks."}
+	m := &model{narrow: keepAll, plan: plan, note: func(user string) string {
+		for _, says := range []string{"The testing team of the foundation runs devnet 3", "We, the testing team, run devnet 3"} {
+			if strings.Contains(user, says) {
+				return `{"facts":[{"quote":"` + says + `","answers":[1]}],"links":[],"note":"who runs it"}`
+			}
+		}
+		if i := strings.Index(user, "Devnet 3 has client number"); i >= 0 {
+			return `{"facts":[{"quote":"` + strings.SplitN(user[i:], ".", 2)[0] + `","answers":[]}],"links":[],"note":"a client"}`
 		}
 		return `{"facts":[],"links":[],"note":"nothing"}`
 	}}
-	run := Run{Model: m.ask, Read: read, Leads: leads}
-	second, _, err := run.Research(context.Background(), s, items)
+	var order []string
+	turns, searches := 0, 0
+	run := Run{Model: m.ask, Questions: asked, Told: func(Turn) { turns++ },
+		Read: func(ctx context.Context, link string) (Page, error) {
+			order = append(order, link)
+			return read.read(ctx, link)
+		},
+		Seek: func(_ context.Context, found store.Research, open []store.Question, fresh func(string) bool) []store.Lead {
+			searches++
+			if turns != 3 || len(open) != 1 || open[0].ID != 1 || len(found.Facts) == 0 {
+				t.Errorf("searched after %d turns for %+v with %d facts, want the one question left before the fourth turn", turns, open, len(found.Facts))
+			}
+			if fresh(order[0]) || fresh(order[0]+"?utm_source=exa") || !fresh(team) {
+				t.Error("a page read is said to be new, or a new one read")
+			}
+			order = append(order, "searched")
+			return []store.Lead{{Link: team, Step: 1, For: []int{1}}, {Link: forum + "#top", Step: 1, For: []int{1}}}
+		},
+	}
+	res, c, err := run.Research(context.Background(), s, items)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if asked[found] != 1 || asked[dry] != 1 {
-		t.Errorf("asked for %v, want each page found once", asked)
+	if searches != 1 || c.Turns != maxTurns || c.Sought != 2 {
+		t.Fatalf("%d searches gave %d pages over %d turns, want one search and no turn more", searches, c.Sought, c.Turns)
 	}
-	for _, link := range []string{past, "https://answered.example/y", "https://aside.example/z"} {
-		if asked[link] != 0 {
-			t.Errorf("asked for %s, which no open question needs", link)
-		}
+	after := order[slices.Index(order, "searched")+1:]
+	if len(after) != perTurn || !slices.Contains(after[:2], team) || !slices.Contains(after[:2], forum) {
+		t.Errorf("the last turn read %q, want the two pages found first, of %d", after, perTurn)
 	}
-	states := func(res store.Research) []string {
-		var out []string
-		for _, q := range res.Questions {
-			out = append(out, q.State)
-		}
-		return out
+	if q := res.Questions[0]; q.State != store.QuestionAnswered {
+		t.Errorf("the question is %+v, want it answered", q)
 	}
-	if q := second.Questions[0]; len(q.Answer) != 1 || q.State == store.QuestionDead {
-		t.Errorf("the question a page was found for is %+v, want the page's fact", q)
+	var from []string
+	for _, f := range c.Answer {
+		from = append(from, f.Page)
 	}
-	if got := states(second); got[2] != store.QuestionDead || got[3] != store.QuestionAnswered || got[4] != store.QuestionAside {
-		t.Errorf("the questions are %q, want the last three as they were", got)
-	}
-	s.Research = &second
-	before := states(second)
-	third, c, err := run.Research(context.Background(), s, items)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if asked[found] != 1 || asked[dry] != 1 || c.Pages != 0 || !slices.Equal(states(third), before) {
-		t.Errorf("a third run read %d pages, %v, and left %q, want nothing read twice and %q", c.Pages, asked, states(third), before)
+	if slices.Sort(from); !slices.Equal(from, []string{forum, team}) {
+		t.Errorf("the answer is from %q, want the two pages searched for", from)
 	}
 }
 
-// The page searched for is read before the links the last run left for
-// the same question, though they are as close to the story and stood
-// there first: read last, a run that gives up on them never reaches it.
-func TestThePageSearchedForIsReadBeforeTheLinksLeft(t *testing.T) {
+// A run that would stop sooner searches then, whatever stops it, and
+// reads what was found. With nothing found it stops as it would have.
+func TestARunThatStopsSoonerSearchesFirst(t *testing.T) {
 	t.Parallel()
-	s, items := story()
 	const found = "https://relays.example/who"
-	s.Research = &store.Research{Runs: 1, Questions: []store.Question{{ID: 1, Text: "Who runs devnet 3?", Own: true, State: store.QuestionDead, Pages: 2, Dead: 2}}}
-	for i := range 4 {
-		s.Research.Frontier = append(s.Research.Frontier, store.Lead{Link: fmt.Sprintf("https://left%d.example/x", i), Step: 1, For: []int{1}})
-	}
-	var asked []string
-	var mu sync.Mutex
-	read := func(_ context.Context, link string) (Page, error) {
-		mu.Lock()
-		defer mu.Unlock()
-		asked = append(asked, link)
-		return Page{}, errors.New("not found")
-	}
-	m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"nothing"}` }}
-	if _, _, err := (Run{Model: m.ask, Read: read, Leads: []store.Lead{{Link: found, Step: 1, For: []int{1}}}}).Research(context.Background(), s, items); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Contains(asked, found) {
-		t.Fatalf("asked for %q, never for the page searched for", asked)
-	}
-	if turn := asked[:min(len(asked), perTurn)]; !slices.Contains(turn, found) {
-		t.Errorf("asked for %q, want the page searched for in the first turn", asked)
+	dead := store.Question{ID: 1, Text: "Who runs devnet 3?", Own: true, State: store.QuestionDead, Pages: 2, Dead: 2}
+	for _, c := range []struct {
+		stopped string
+		links   int
+		ask     []string
+	}{
+		{StopComplete, 0, nil},
+		{StopNoLead, 0, []string{"What exactly happened?"}},
+		{StopProgress, 20, []string{"What exactly happened?", "Compared to what?", "Why this way?"}},
+		{StopPages, 20, []string{"What exactly happened?"}},
+	} {
+		for _, finds := range []bool{true, false} {
+			t.Run(fmt.Sprint(c.stopped, " ", finds), func(t *testing.T) {
+				t.Parallel()
+				s, items := story()
+				items[0].Links = nil
+				s.Research = &store.Research{Runs: 1, Questions: []store.Question{dead}}
+				read := pages{found: {Title: "Devnet 3", Text: "The testing team of the foundation runs devnet 3."}}
+				for i := range c.links {
+					link := fmt.Sprintf("https://devnet%d.example/p", i)
+					read[link] = Page{Title: "Devnet 3", Text: fmt.Sprintf("Page %d on devnet 3 says nothing.", i)}
+					items[0].Links = append(items[0].Links, link)
+				}
+				m := &model{narrow: keepAll, plan: func(user string) string {
+					if c.links == 0 {
+						return noPlan(user)
+					}
+					// Every question keeps a lead, so none is closed as not
+					// found and the run ends for the reason named.
+					return `{"answered":[],"leads":[{"question":2,"links":[1,2,3,4,5,6,7,8]},{"question":3,"links":[1,2,3,4,5,6,7,8]},{"question":4,"links":[1,2,3,4,5,6,7,8]}],"own":[]}`
+				}, note: func(user string) string {
+					if strings.Contains(user, "The testing team") {
+						return `{"facts":[{"quote":"The testing team of the foundation runs devnet 3","answers":[1]}],"links":[],"note":"who"}`
+					}
+					if i := strings.Index(user, "Page "); c.stopped == StopPages && i >= 0 {
+						// A page that gives a fact closes no question as dead.
+						return `{"facts":[{"quote":"` + strings.SplitN(user[i:], ".", 2)[0] + `","answers":[]}],"links":[],"note":"x"}`
+					}
+					return `{"facts":[],"links":[],"note":"nothing"}`
+				}}
+				searches, turns := 0, 0
+				res, got, err := (Run{Model: m.ask, Read: read.read, Questions: c.ask, Told: func(Turn) { turns++ },
+					Seek: func(context.Context, store.Research, []store.Question, func(string) bool) []store.Lead {
+						searches++
+						if turns >= maxTurns-1 {
+							t.Errorf("searched after %d turns, want the run to stop sooner", turns)
+						}
+						if !finds {
+							return nil
+						}
+						return []store.Lead{{Link: found, Step: 1, For: []int{1}}}
+					}}).Research(context.Background(), s, items)
+				if err != nil {
+					t.Fatal(err)
+				}
+				was := slices.ContainsFunc(res.Trail, func(r store.Read) bool { return r.Link == found })
+				if searches != 1 || was != finds || got.Turns > maxTurns {
+					t.Errorf("%d searches, the page read %v, %d turns", searches, was, got.Turns)
+				}
+				if !finds && got.Stopped != c.stopped {
+					t.Errorf("stopped %q, want %q", got.Stopped, c.stopped)
+				}
+				// One retelling answers nothing, so the question stays unanswered.
+				if len(got.Answer) != 0 {
+					t.Errorf("counted as answered by %+v", got.Answer)
+				}
+			})
+		}
 	}
 }
 

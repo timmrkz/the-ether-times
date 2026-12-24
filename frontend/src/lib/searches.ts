@@ -19,7 +19,7 @@ export function madeSaid(r: SearchRow): string {
     case "home":
       return `Home of ${r.from}`;
     case "gap":
-      return r.data ? `Data wanted by research on “${r.from}”` : `Research on “${r.from}” could not answer`;
+      return r.data ? `Data wanted by research on “${r.from}”` : `Left open by research on “${r.from}”`;
     default:
       return "Added by you";
   }

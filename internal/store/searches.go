@@ -32,8 +32,9 @@ const (
 	// docs/decisions/2026-12-14-the-homes-of-those-who-make-the-news.md.
 	SearchHome SearchWay = "home"
 	// SearchGap asks for a page that answers a question research on a
-	// story could not, its Words, From the story's headline, as Tim
-	// asked on 21 December 2026, so research feeds the sources.
+	// story could not, its Words, From the story's headline. Research
+	// asks it itself, one a story, see internal/discover's Seek, and the
+	// runs of Find sources never do.
 	SearchGap SearchWay = "gap"
 )
 
@@ -76,8 +77,9 @@ type Search struct {
 	Pages  int    `json:"pages,omitempty"`
 	Failed string `json:"failed,omitempty"`
 	// Links are the pages a gap's search found closest to its question,
-	// the closest first, which the next research of its story reads, see
-	// discover.Leads. Every other search keeps none.
+	// the closest first, which the research that asked reads, or the next
+	// one when it ended before, see internal/discover's Seek. Every other
+	// search keeps none.
 	Links []string `json:"links,omitempty"`
 	// Data says a gap's question asks for a number over time, by the
 	// model that wrote its Opening, a chart rather than a page: data the

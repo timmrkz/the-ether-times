@@ -13,7 +13,9 @@
   // search out of the runs and Resume takes it again, each the other's
   // undo. A search of the user's, added from the one field at the top,
   // and one the app comes with are removed with their trash can, and the
-  // row says so in its place with Undo. Under the lists, the sites the
+  // row says so in its place with Undo. Over the lists, what searching the
+  // questions research left open brings and costs, see OpenQuestions. Under
+  // the lists, the sites the
   // searches leave out, behind one click, see Exclusions: over them they
   // were lost in the middle of the page, as Tim said on 24 December
   // 2026. The one field
@@ -24,6 +26,7 @@
   import Find from "../components/Find.svelte";
   import Icon from "../components/Icon.svelte";
   import KindPill from "../components/KindPill.svelte";
+  import OpenQuestions from "../components/OpenQuestions.svelte";
   import SearchField from "../components/SearchField.svelte";
   import Table from "../components/Table.svelte";
   import { api, errorText, type SearchesPage, type SearchRow } from "../lib/api";
@@ -199,6 +202,7 @@
         <p class="summary muted">{summary(page, typed, matched)}</p>
         <Find line />
       </div>
+      <OpenQuestions open={page.open} />
       {#if offered.length === 0 && visible.length === 0}
         <p class="muted">
           {page.all === 0 && !typed.trim() ? "No searches yet. Type words in the field above, like release notes of Ethereum consensus clients, and press Return." : "No search matches. Try another word."}

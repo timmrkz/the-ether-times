@@ -37,7 +37,7 @@ describe("Searches", () => {
     expect(madeSaid(row({ way: "built", from: "Prop AMMs" }))).toBe("Built in: Prop AMMs");
     // The own site of a maker of several stories, as the model named it.
     expect(madeSaid(row({ way: "home", from: "Gattaca" }))).toBe("Home of Gattaca");
-    expect(madeSaid(row({ way: "gap", from: "Blob streaming" }))).toBe("Research on “Blob streaming” could not answer");
+    expect(madeSaid(row({ way: "gap", from: "Blob streaming" }))).toBe("Left open by research on “Blob streaming”");
   });
 
   // A question that asks for a number over time wants a source of data,
@@ -76,7 +76,7 @@ describe("Searches", () => {
   });
 
   test("the summary counts what there is", () => {
-    const page = (p: Partial<SearchesPage>): SearchesPage => ({ searches: [], all: 0, added: 0, paused: 0, excluded: [], ...p });
+    const page = (p: Partial<SearchesPage>): SearchesPage => ({ searches: [], all: 0, added: 0, paused: 0, open: { weeks: [], spent: 0, budget: 0, few: 0 }, excluded: [], ...p });
     expect(summary(page({ all: 1 }))).toBe("1 search");
     expect(summary(page({ all: 12, added: 2, paused: 1 }))).toBe("12 searches, 2 led to sources you added, 1 paused");
     // A search typed that finds nothing says so, never the whole count

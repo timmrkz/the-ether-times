@@ -60,9 +60,10 @@
 //
 // Every search it asks Exa is kept with what it gave, store.Search, a
 // story's without the story's words, which its brief keeps. A search
-// paused on Searches is left out. The questions research could not
-// answer are asked first, then the user's own searches, then the ones
-// the app comes with, BuiltIn, then the stories.
+// paused on Searches is left out. The user's own searches are asked
+// first, then the ones the app comes with, BuiltIn, then the stories.
+// The questions research could not answer are asked by research itself,
+// one a story, see Finder.Seek.
 //
 // The Searches page, every search in the order the next press takes
 // them, the batch after a collection the first AfterSearches of them,
@@ -154,6 +155,8 @@ type Finder struct {
 	fieldMu   sync.Mutex
 	field     []Actor
 	fieldRead time.Time
+	// seekMu is held while Seek checks and spends, see there.
+	seekMu sync.Mutex
 	// month is the briefs as briefsFrom gives them, each kept until it is
 	// written again.
 	month store.PerBrief[store.Brief]
@@ -361,9 +364,8 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 }
 
 // AfterCollect is Find as it runs by itself after each collection, a
-// batch of the same run: it asks Exa at most AfterSearches searches, the
-// questions research could not answer first, so the app finds sources
-// a bit at every Collect, as the user asked on 21 December 2026, see
+// batch of the same run: it asks Exa at most AfterSearches searches, so
+// the app finds sources a bit at every Collect, as the user asked on 21 December 2026, see
 // docs/decisions/2026-12-21-the-field-mapped.md.
 func (f *Finder) AfterCollect(ctx context.Context, tell func(Progress)) (Result, error) {
 	return f.find(ctx, true, tell)
@@ -598,9 +600,8 @@ func (f *Finder) read(sent []time.Time) held {
 	return in
 }
 
-// plan is what a run asks Exa, in the order it asks it: up to MaxGaps
-// of the questions research could not answer first, each a source the
-// app is known to lack, then the user's own searches that are due,
+// plan is what a run asks Exa, in the order it asks it: the user's own
+// searches that are due first,
 // since they asked for them and they are few, then the app's own, then
 // where the kept stories started, first by their own links, which is
 // free, then by Exa for those whose links do not tell it, and the room
@@ -614,7 +615,8 @@ func (f *Finder) read(sent []time.Time) held {
 //
 // room is how many searches the run asks, MaxOrigins when the user
 // pressed Find sources, AfterSearches after a collection, which asks
-// the first of the same order.
+// the first of the same order. What research could not answer is no part
+// of it: research asks for that itself, see Finder.Answer.
 func (f *Finder) plan(briefs []store.Brief, in held, now time.Time, room int) (Traced, []asking) {
 	paused := map[string]bool{}
 	for _, s := range in.searches {
@@ -625,11 +627,7 @@ func (f *Finder) plan(briefs []store.Brief, in held, now time.Time, room int) (T
 	stories := kept(briefs, now)
 	score := worths(in.have, yieldOf(stories))
 	traced := kinds{f.Kinds}.trace(stories, in.have, in.leave)
-	// The questions research could not answer come first: each is a
-	// source the app is known to lack, see gapAsk. The user's own
-	// searches come next.
-	ask := gapAsk(stories, in.looked, paused, now, min(MaxGaps, room))
-	ask = append(ask, yoursAsk(in.searches, in.looked, in.sent, now, room-len(ask))...)
+	ask := yoursAsk(in.searches, in.looked, in.sent, now, room)
 	ask = append(ask, builtAsk(f.BuiltIn, in.searches, in.looked, in.sent, now, room-len(ask))...)
 	homes := homeAsk(append(slices.Clone(in.searches), researchedMakers(stories, in.searches)...), in.have, in.looked, paused, room-len(ask))
 	if len(homes) > 0 && len(ask) < room {

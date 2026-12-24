@@ -19,6 +19,9 @@ import (
 	"ethertimes/internal/stories"
 )
 
+// gapOpening is what modelStandIn searches for an open question with.
+const gapOpening = "We run the relays."
+
 // modelStandIn is the local model as a run of Find sources asks it: the
 // opening of each story by a word of its posts, a verdict on each page
 // by its address, quoting its title, and one verdict on every site,
@@ -37,12 +40,9 @@ type modelStandIn struct {
 	origin bool
 	// noCrypto reads every site as not about crypto.
 	noCrypto bool
-	// noPage is a word of a question research could not answer that
-	// the model reads as one no page would answer, see stories.NoPage.
-	noPage string
-	// chart is a word of such a question the model reads as asking for a
-	// number over time, see stories.Dashboard.
-	chart string
+	// gap is its answer to which open question to search for, as JSON,
+	// the first of them when empty, with gapOpening.
+	gap string
 	// picks are the words of the links each page cites, by its address,
 	// for the trail question, and chains the other chain each page's
 	// news is about.
@@ -63,14 +63,14 @@ func (m *modelStandIn) ask(_ context.Context, a stories.Ask) (string, error) {
 		return string(b), err
 	}
 	switch {
+	case strings.Contains(a.Schema, `"question"`):
+		m.asked = append(m.asked, "gap")
+		if m.gap != "" {
+			return m.gap, nil
+		}
+		return `{"question":1,"maker":"","kind":"blog post","opening":"` + gapOpening + `"}`, nil
 	case strings.Contains(a.Schema, `"opening"`):
 		m.asked = append(m.asked, "opening")
-		if m.noPage != "" && strings.Contains(a.Schema, stories.NoPage) && strings.Contains(a.User, m.noPage) {
-			return answer(map[string]string{"maker": "", "kind": stories.NoPage, "opening": ""})
-		}
-		if m.chart != "" && strings.Contains(a.Schema, stories.NoPage) && strings.Contains(a.User, m.chart) {
-			return answer(map[string]string{"maker": "", "kind": stories.Dashboard, "opening": "This chart shows the number of every day."})
-		}
 		for word, lines := range m.openings {
 			if strings.Contains(a.User, word) {
 				return answer(map[string]string{"maker": "the team", "kind": "blog post", "opening": lines})

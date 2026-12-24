@@ -251,14 +251,26 @@ func FuzzParseOpening(f *testing.F) {
 	f.Add(`{"maker":"x","kind":"no page","opening":"y"}`)
 	f.Fuzz(func(t *testing.T, s string) {
 		o, err := ParseOpening(s)
-		if err == nil && o.Kind == NoPage {
-			if o != (Opening{Kind: NoPage}) {
-				t.Errorf("no page with words: %+v", o)
-			}
-			return
-		}
 		if err == nil && (!slices.Contains(PageKinds, o.Kind) || o.Lines == "" || len([]rune(o.Lines)) > openingMost || strings.ContainsAny(o.Lines+o.Maker, "\n\r")) {
 			t.Errorf("an opening that does not fit: %+v", o)
+		}
+	})
+}
+
+func FuzzParseGap(f *testing.F) {
+	f.Add(`{"question":2,"maker":"Lodestar","kind":"release notes","opening":"Today we are releasing v1.30."}`, 3)
+	f.Add(`{"question":0,"maker":"","kind":"EIP","opening":""}`, 1)
+	f.Add(`{"question":4,"maker":"x","kind":"EIP","opening":"y"}`, 3)
+	f.Fuzz(func(t *testing.T, s string, n int) {
+		g, err := ParseGap(s, n)
+		switch {
+		case err != nil:
+		case g.Question < 0:
+			if g != (Gap{Question: -1}) {
+				t.Errorf("no question with words: %+v", g)
+			}
+		case g.Question >= n || !slices.Contains(PageKinds, g.Kind) || g.Lines == "" || len([]rune(g.Lines)) > openingMost || strings.ContainsAny(g.Lines+g.Maker, "\n\r"):
+			t.Errorf("a pick that does not fit: %+v of %d", g, n)
 		}
 	})
 }
@@ -307,21 +319,30 @@ func FuzzParseFit(f *testing.F) {
 	})
 }
 
-// A question research could not answer is asked as the page that would
-// answer it, which may be none, and the answer that says so carries no
-// words to search with.
-func TestAGapIsAskedAsThePageThatWouldAnswerIt(t *testing.T) {
-	a := GapAsk("What share of blobs do rollups post?", "Blob streaming", "Rollups post blobs.")
-	for _, want := range []string{"What share of blobs do rollups post?", "Blob streaming", "Rollups post blobs."} {
+// The questions research left open are asked as one: which a page would
+// answer, by its number, and that page's opening. None is an answer too,
+// and carries no words to search with.
+func TestTheModelPicksTheOpenQuestionAPageAnswers(t *testing.T) {
+	a := GapAsk([]string{"Will blobs get cheaper?", "What share of blobs\ndo rollups post?"}, "Blob streaming", "Rollups post blobs.")
+	for _, want := range []string{"1. Will blobs get cheaper?\n2. What share of blobs do rollups post?", "Blob streaming", "Rollups post blobs."} {
 		if !strings.Contains(a.User, want) {
 			t.Errorf("the ask leaves out %q: %s", want, a.User)
 		}
 	}
-	if !strings.Contains(a.Schema, `"`+NoPage+`"`) || strings.Contains(openingSchema, NoPage) {
-		t.Error("only the gap's schema may say no page")
+	answers := []string{
+		`{"question":3,"maker":"Someone","kind":"blog post","opening":"A question there is not."}`,
+		`{"question":2,"maker":"Blobscan","kind":"dashboard","opening":"Rollups post 97 % of all blobs."}`,
 	}
-	o, err := ParseOpening(`{"maker":"Someone","kind":"no page","opening":"An opinion."}`)
-	if err != nil || o != (Opening{Kind: NoPage}) {
-		t.Errorf("no page read as %+v, %v", o, err)
+	m := func(context.Context, Ask) (string, error) {
+		next := answers[0]
+		answers = answers[1:]
+		return next, nil
+	}
+	got, err := PickGap(context.Background(), m, []string{"a", "b"}, "Blob streaming", "")
+	if err != nil || got != (Gap{Question: 1, Opening: Opening{Maker: "Blobscan", Kind: Dashboard, Lines: "Rollups post 97 % of all blobs."}}) {
+		t.Errorf("picked %+v, %v, want the second question", got, err)
+	}
+	if none, err := ParseGap(`{"question":0,"maker":"Someone","kind":"EIP","opening":"An opinion."}`, 2); err != nil || none != (Gap{Question: -1}) {
+		t.Errorf("none read as %+v, %v", none, err)
 	}
 }

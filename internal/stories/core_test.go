@@ -265,3 +265,31 @@ func TestADraftOfAMadeUpNumberIsKeptWithTheNumberMarked(t *testing.T) {
 		t.Errorf("marks %q and %q, %d made, %d core misses, %d copies, want 40,000 and $1.2 billion marked once each on the first alone", drafts[0].Unstated, drafts[1].Unstated, r.Made, r.CoreMisses, r.Copies)
 	}
 }
+
+// An answer counts as told once one sentence of a draft says what only
+// the answer brought: a number of it, or two of its words. One word is
+// chance, and what the headline or another fact said already is no
+// answer reaching the draft.
+func TestAnAnswerReachesADraftBySomethingOnlyItSays(t *testing.T) {
+	known := []string{"Aave revenue rises", "Aave V3 earned more in December.", "Aave leads lending with 30 %."}
+	for _, c := range []struct {
+		name, fact, headline, blurb string
+		want                        bool
+	}{
+		{"a number", "Aave V3: $74.1 million in the last 30 days", "Aave earns more", "Its revenue in 30 days reached 74.1 million dollars.", true},
+		{"two words", "Metis said its current assessment is that user assets are safe", "Metis pauses", "Nothing moves. Metis claims user assets are safe.", true},
+		{"in the headline", "Metis said its current assessment is that user assets are safe", "Metis calls user assets safe", "Nothing moves.", true},
+		{"one word", "The commissioner leaves with a majority", "The agency has a new chair", "Two seats stay empty as he leaves.", false},
+		{"two words of two sentences", "The commissioner leaves with a majority", "New chair", "He leaves. It has no majority.", false},
+		{"what was known", "Aave V3 earned more: 30 % of lending", "Aave leads", "Aave V3 earned more in December, 30 % of lending.", false},
+		{"nothing of it", "The bridge holds $5 million", "Aave earns more", "Aave V3 earned more.", false},
+	} {
+		drafts := []store.Draft{{Headline: "Another draft", Blurb: "Of something else."}, {Headline: c.headline, Blurb: c.blurb}}
+		if got := Reached(drafts, []string{c.fact}, known); got != c.want {
+			t.Errorf("%s: told %v, want %v", c.name, got, c.want)
+		}
+	}
+	if Reached(nil, []string{"a fact"}, nil) || Reached([]store.Draft{{Headline: "x"}}, nil, nil) {
+		t.Error("no draft or no fact is told")
+	}
+}

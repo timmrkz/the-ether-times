@@ -149,10 +149,11 @@ func TestAPausedSearchIsNotAskedAndNextSaysTheOrder(t *testing.T) {
 }
 
 // A story waiting in Queued is in the brief of its day, one that never
-// went out, and in the next day's. Its search and those of its gaps are
-// on Searches once and asked once, as the newest brief has the story, so
-// one rejected since is not asked. The user's report of 22 December 2026
-// showed the page empty: a list with one key twice draws nothing.
+// went out, and in the next day's. Its search and the one for its open
+// question are on Searches once, and none is asked twice, as the newest
+// brief has the story, so one rejected since is not asked. The user's
+// report of 22 December 2026 showed the page empty: a list with one key
+// twice draws nothing.
 func TestAStoryOfTwoBriefsIsSearchedForOnce(t *testing.T) {
 	t.Parallel()
 	e := &exaStandIn{answers: map[string][]sources.Origin{}}
@@ -193,6 +194,18 @@ func TestAStoryOfTwoBriefsIsSearchedForOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Research searched for the question of each.
+	err = st.Update(func(d *store.Data) error {
+		for _, id := range []string{"waits", "rejected since"} {
+			key := gapKey("s "+id, store.Question{Text: share + " " + id})
+			d.Asked(store.Search{Key: key, Way: store.SearchGap, Pages: 1}, now)
+			d.Looked[originKey(key)] = now
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	list, err := f.Searches()
 	if err != nil {
 		t.Fatal(err)
@@ -209,7 +222,7 @@ func TestAStoryOfTwoBriefsIsSearchedForOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Exa is paid by the search, so none is asked twice.
-	if want := []string{share + " waits", "waits", "Blob streaming", "New client"}; !slices.Equal(e.asked, want) {
+	if want := []string{"waits", "Blob streaming", "New client"}; !slices.Equal(e.asked, want) {
 		t.Errorf("the run asked %q, want %q", e.asked, want)
 	}
 }

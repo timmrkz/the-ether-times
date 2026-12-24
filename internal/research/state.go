@@ -64,9 +64,10 @@ type state struct {
 	// seen are the pages given the model since they were last kept, see
 	// Run.KeepPages.
 	seen []store.ResearchPage
-	// sought says a link was searched for, for a question an earlier run
-	// could not answer, see found.
-	sought map[string]bool
+	// sought says a link was searched for, for soughtFor, a question the
+	// run could not answer, 0 while none was, see found.
+	sought    map[string]bool
+	soughtFor int
 	// told says a fact's words state a number the story's drafts or
 	// Tim's own wording tell, see stories.Told, so the file keeps it.
 	told func(fact string) bool
@@ -247,33 +248,76 @@ func (st *state) behind(l store.Linked) {
 	st.lead(store.Lead{Link: link, Why: "what the dashboard's own numbers say behind the finding", Step: 0})
 }
 
-// found puts the pages found for questions the last run could not answer
-// on the frontier, before every other lead for them, since the links left
-// there are what the run before did not think worth reading, and opens a dead question a page not read yet was
-// found for: what closed it was that the pages read for it gave nothing,
-// and this one was not among them. It may then take deadPages more. A
-// question answered or set aside stays as it is. Once its pages are read
-// nothing opens it again.
-func (st *state) found(leads []store.Lead) {
+// wanted is the questions the story raised whose answer is still wanted,
+// those no lead is left for, or all of them when every one has a lead: a
+// question the story's own links still serve may be answered by the next
+// turn for nothing. The questions of Settings ask for context any page may
+// give, and those of the user's note stay on their Mac.
+func (st *state) wanted() []store.Question {
+	var all, bare []store.Question
+	for _, q := range st.res.Questions {
+		if !q.Own || q.Note || q.State == store.QuestionAnswered || q.State == store.QuestionAside || strings.TrimSpace(q.Text) == "" {
+			continue
+		}
+		all = append(all, q)
+		if !st.hasLead(q.ID, false) {
+			bare = append(bare, q)
+		}
+	}
+	if len(bare) > 0 {
+		return bare
+	}
+	return all
+}
+
+// found puts the pages searched for on the frontier, before every other
+// lead, since the links left there are what the turns before did not
+// think worth reading, and opens the question they are for again: what
+// closed it was that the pages read for it gave nothing, and these were
+// not among them. It may then take deadPages more. A question answered or
+// set aside stays as it is, and no page is read twice. It says how many
+// pages there are to read.
+func (st *state) found(leads []store.Lead) int {
+	n := 0
 	for _, l := range leads {
 		l.For = slices.DeleteFunc(slices.Clone(l.For), func(id int) bool {
 			q := st.question(id)
-			return q == nil || q.State != store.QuestionOpen && q.State != store.QuestionDead
+			return q == nil || q.State == store.QuestionAnswered || q.State == store.QuestionAside
 		})
 		if len(l.For) == 0 {
 			continue
 		}
-		st.sought[clean(l.Link)] = true
+		link := clean(l.Link)
+		st.sought[link] = true
 		st.lead(l)
-		if !st.onFrontier(clean(l.Link)) {
+		if !st.onFrontier(link) {
 			continue
 		}
+		n++
 		for _, id := range l.For {
-			if q := st.question(id); q.State == store.QuestionDead {
+			st.soughtFor = id
+			if q := st.question(id); q.State != store.QuestionOpen {
 				q.State, q.Dead = store.QuestionOpen, 0
 			}
 		}
 	}
+	return n
+}
+
+// soughtAnswer is the facts of the pages searched for that answer their
+// question, none while it is not answered.
+func (st *state) soughtAnswer() []store.Fact {
+	q := st.question(st.soughtFor)
+	if q == nil || q.State != store.QuestionAnswered {
+		return nil
+	}
+	var out []store.Fact
+	for _, f := range st.res.Facts {
+		if slices.Contains(q.Answer, f.ID) && (st.sought[f.Page] || slices.ContainsFunc(f.Also, func(l string) bool { return st.sought[l] })) {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // archivePerQuestion is the most pages the archive gives one search, the

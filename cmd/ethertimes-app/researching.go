@@ -135,11 +135,9 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	defer s.reads.end(brief, id)
 	tell(0)
 	var questions string
-	var leads []istore.Lead
-	s.store.data.Read(func(d *istore.Data) {
-		questions, leads = d.Text(istore.ResearchQuestions), discover.Leads(d, story)
-	})
+	s.store.data.Read(func(d *istore.Data) { questions = d.Text(istore.ResearchQuestions) })
 	numbers := sources.Client()
+	var sought discover.Sought
 	run := research.Run{
 		Model: e.Model,
 		Read:  s.readPage,
@@ -152,8 +150,16 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 			return data.Breakdown(ctx, numbers, finding)
 		},
 		Questions: research.Questions(questions),
-		// What Find sources found for what the last run could not answer.
-		Leads: leads,
+		// One question it leaves open is searched for on the web, before
+		// its last turn, see discover.Finder.Seek.
+		Seek: func(ctx context.Context, found istore.Research, open []istore.Question, fresh func(string) bool) []istore.Lead {
+			sought = s.seek(ctx, e.Model, discover.Seeking{Story: story, News: began(items), Found: found, Open: open, Fresh: fresh})
+			var leads []istore.Lead
+			for _, l := range sought.Links {
+				leads = append(leads, istore.Lead{Link: l, Why: "found by the search for a question left open", Step: 1, For: []int{sought.Question}})
+			}
+			return leads
+		},
 		Note: func() string {
 			now, _, err := s.storyOf(brief, id)
 			if err != nil {
@@ -198,7 +204,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	// came, to set the line from a report.
 	theLog.line(zerolog.InfoLevel, "research").Int("items", len(items)).Bool("again", story.Found() != nil).Int64("waited_ms", time.Since(waited).Milliseconds()).
 		Int("earlier_stories", len(earlier)).Int("earlier_related", len(run.Earlier)).Floats64("earlier_best", best).
-		Int("leads", len(leads)).Int("archive_items", run.Archive.Len()).Int64("archive_ms", madeIn.Milliseconds()).Msg("research starts")
+		Int("archive_items", run.Archive.Len()).Int64("archive_ms", madeIn.Milliseconds()).Msg("research starts")
 	res, c, err := run.Research(ctx, story, items)
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Int("turns", c.Turns).Bool("stopped", stopped(ctx)).
@@ -224,8 +230,11 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 			open++
 		}
 	}
+	if len(c.Answer) > 0 {
+		s.openCounted(sought.At, (*istore.Data).OpenAnswered)
+	}
 	theLog.line(zerolog.InfoLevel, "research").Int("turns", c.Turns).Int("pages", c.Pages).Int("dead", c.Dead).Int("failed", c.Failed).Int("other", c.Other).
-		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Int("closed", c.Closed).Int("open", open).Int("frontier", len(res.Frontier)).
+		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Int("closed", c.Closed).Int("open", open).Int("sought_pages", c.Sought).Int("sought_answers", len(c.Answer)).Int("frontier", len(res.Frontier)).
 		Str("stopped", c.Stopped).Int("note_splits", c.NoteSplits).Int("note_failed", c.NoteFailed).Int("note_questions", c.NoteQuestions).
 		Int("note_terms_given", c.NoteTermsGiven).Int("note_terms", c.NoteTerms).Msg("research ended")
 	if _, err := s.worked(s.review.Researched(brief, id, res, pressed)); err != nil {
@@ -253,6 +262,9 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	if err := s.review.DraftsLanded(brief, id, s.store.data.Now()); err != nil {
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("when the drafts from research landed could not be kept")
 	}
+	if len(c.Answer) > 0 {
+		s.answerReached(brief, id, round, res, c.Answer, sought.At)
+	}
 	draft(1)
 	drafted = true
 	if !pressed {
@@ -262,6 +274,73 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		return s.worked(s.review.Redrafted(brief, id, round, ""))
 	}
 	return s.worked(s.review.ResearchDrafted(brief, id, round))
+}
+
+// seek looks on the web for a page that answers one of the questions a
+// run of research left open, see discover.Finder.Seek, and logs what
+// came of it, ids and counts and never a question's words. A search that
+// failed ends no research: the run goes on with the pages it has.
+func (s *EtherTimes) seek(ctx context.Context, m stories.Model, of discover.Seeking) discover.Sought {
+	if s.seeker == nil {
+		return discover.Sought{}
+	}
+	started := time.Now()
+	got, err := s.seeker(ctx, m, of)
+	if err != nil && ctx.Err() != nil {
+		return got
+	}
+	level := zerolog.InfoLevel
+	if err != nil {
+		level = zerolog.WarnLevel
+	}
+	theLog.line(level, "research").Err(err).Str("story", of.Story.ID).Int("open", len(of.Open)).Int("question", got.Question).Int("pages", len(got.Links)).
+		Int64("spent_micros", got.Spent).Bool("paid_before", got.Kept).Str("held", got.Held).Int64("ms", time.Since(started).Milliseconds()).Msg("the web was asked about a question left open")
+	return got
+}
+
+// answerReached counts the answer of a question searched for at as told
+// when a draft of round says something only it brought, see
+// stories.Reached, and logs whether one did.
+func (s *EtherTimes) answerReached(brief, id string, round int, res istore.Research, answer []istore.Fact, at time.Time) {
+	story, _, err := s.storyOf(brief, id)
+	if err != nil {
+		return
+	}
+	facts, known := []string{}, []string{story.Headline, res.Core}
+	for _, f := range res.Facts {
+		if slices.ContainsFunc(answer, func(a istore.Fact) bool { return a.ID == f.ID }) {
+			facts = append(facts, f.Words())
+		} else {
+			known = append(known, f.Words())
+		}
+	}
+	drafts := slices.DeleteFunc(slices.Clone(story.Drafts), func(d istore.Draft) bool { return d.Round != round || d.Kept })
+	told := stories.Reached(drafts, facts, known)
+	if told {
+		s.openCounted(at, (*istore.Data).OpenDrafted)
+	}
+	theLog.line(zerolog.InfoLevel, "research").Str("story", id).Bool("told", told).Msg("the drafts were read for the answer of the question searched for")
+}
+
+// openCounted counts on the day of at what count counts, see
+// store.OpenDay. A count that cannot be kept costs a number on Searches
+// and no more.
+func (s *EtherTimes) openCounted(at time.Time, count func(*istore.Data, time.Time)) {
+	if err := s.store.data.Update(func(d *istore.Data) error { count(d, at); return nil }); err != nil {
+		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("what the search for an open question brought could not be counted")
+	}
+}
+
+// began is when a story's news began, the time of its first item, zero
+// for one of Tim's own with none.
+func began(items []istore.Item) time.Time {
+	var at time.Time
+	for _, it := range items {
+		if at.IsZero() || it.At.Before(at) {
+			at = it.At
+		}
+	}
+	return at
 }
 
 // turn lets as many pieces of work run at once as room says, one when

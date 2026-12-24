@@ -178,6 +178,9 @@ type Data struct {
 	// Searches are the searches Find sources asked Exa in the last month,
 	// those paused and those the user added, see searches.go.
 	Searches []*Search `json:"searches,omitempty"`
+	// OpenDays is what searching the questions research left open did, day
+	// by day, the last eight weeks, see openquestions.go.
+	OpenDays []OpenDay `json:"open_days,omitempty"`
 	// Excluded are the user's changes to the sites a search and a story's
 	// own links leave out, made on Searches, see Exclusions.
 	Excluded Exclusions `json:"excluded,omitzero"`

@@ -15,7 +15,7 @@
 //   ?nostories  no stories yet on Today
 // and those of the updates, see below.
 import noticeList from "../../notices/notices.json";
-import type { SearchesPage, SearchRow, TagRow } from "../src/lib/api";
+import type { OpenQuestions, SearchesPage, SearchRow, TagRow } from "../src/lib/api";
 
 const noticeTexts = import.meta.glob("../../notices/texts/*.txt", {
   query: "?raw",
@@ -505,11 +505,25 @@ const searchRows: SearchRow[] = [
   searchRow("l2", "We found a flaw in a lending market and paid back everyone it reached", "like", "Lending market repays a loss", { asked: askedAt(9), pages: 10, paused: true }),
 ];
 const searchGone = new Set<string>();
+// What searching the questions left open brought, eight weeks of it, as
+// store.OpenByWeek adds them up. With openfew hardly any were answered
+// lately, and with openfirst it is the first week.
+function stubOpen(): OpenQuestions {
+  const few = location.search.includes("openfew");
+  const counts = few
+    ? [[38, 14, 8], [55, 24, 13], [52, 25, 15], [57, 27, 17], [49, 22, 14], [54, 9, 4], [31, 3, 1], [14, 1, 1]]
+    : [[38, 14, 8], [55, 24, 13], [52, 25, 15], [57, 27, 17], [49, 22, 14], [56, 29, 18], [54, 27, 19], [55, 28, 20]];
+  if (location.search.includes("openfirst")) counts.fill([0, 0, 0], 0, 7);
+  const on = (days: number) => new Date(Date.now() - days * stubDay).toLocaleDateString("sv-SE");
+  const weeks = counts.map(([searched, answered, drafted], i) => ({ from: on(7 * (7 - i) + 6), to: on(7 * (7 - i)), searched, answered, drafted, micros: searched * 7_000 }));
+  return { weeks, spent: 1_160_000, budget: 3_000_000, few: few ? 2 : 0 };
+}
 function stubSearches(): SearchesPage {
   const group = (r: SearchRow) => (r.paused ? 3 : r.next ? 0 : r.asked ? 1 : 2);
   const searches = searchRows.filter((r) => !searchGone.has(r.key)).map((r) => ({ ...r })).sort((a, b) => group(a) - group(b));
   return {
     searches, all: searches.length, added: searches.filter((r) => r.added).length, paused: searches.filter((r) => r.paused).length,
+    open: stubOpen(),
     excluded: [{ site: "x.com", left: 2 }, { site: "cointelegraph.com", left: 0 }],
   };
 }
