@@ -182,9 +182,10 @@ run started by hand on main is not told then, and is its starter's to
 read.
 
 Since 24 December 2026 the Mac job of `fuzz-nightly.yml` runs on
-`macos-26-intel`. From 15 to 24 December 28 of 68 jobs that waited for a
-Mac of `macos-latest` got none, and this one got none on either try on
-two nights, 18 and 24 December. That is what the last line here says
+`macos-26-intel`. It had got no Mac of `macos-latest` on either try on
+two nights, 18 and 24 December, while GitHub had an Intel Mac nearly
+every time, see the counts under The Developer ID in
+[UPDATES.md](../UPDATES.md#the-developer-id). That is what the last line here says
 would show the design wrong. It fuzzes paths on the Mac's disk, which is
 the same on both, so 4 above, turned down since the app is built for
 arm64, does not hold for it. `unit` and `app` of `mac-nightly.yml` stay,

@@ -92,11 +92,10 @@ jobs:
 
   # The target about paths, on the disk a customer has: it takes names in
   # either case, and /var is a link. An Intel Mac has the same one, and
-  # GitHub has those: from 15 to 24 December 2026 it had no Apple silicon
-  # Mac for 28 of 68 jobs that waited for one, this one on two nights not
-  # at the second try either (#543), and no Intel Mac for 1 of 457. It
-  # moves back with the build in builds.yml, see The Developer ID in
-  # docs/UPDATES.md.
+  # GitHub has those nearly every time. On 18 and 24 December 2026 it had
+  # no Apple silicon Mac for this job, not at the second try either (#543).
+  # It moves back with the build in builds.yml, see the counts under The
+  # Developer ID in docs/UPDATES.md.
   macos:
     runs-on: macos-26-intel
     timeout-minutes: 10
@@ -108,6 +107,10 @@ jobs:
         with:
           key: fuzz-v2-${{ runner.os }}-${{ github.sha }}
           restore-keys: fuzz-v2-${{ runner.os }}-
+      # What it is here for, so a Mac without it fails and is no Mac for
+      # this job.
+      - name: The disk takes names in either case, and /var is a link
+        run: test -d .GITHUB && test -L /var
       - name: Fuzz the target about paths
         run: make fuzz FUZZTIME=2m FUZZTARGETS='FuzzSafeChild'
       - name: What crashed
