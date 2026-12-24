@@ -725,7 +725,9 @@ branches from that build's own entry, `channel-<channel>.json`, a file of
 the release called `dev`, through github.com's downloads, which take no
 token and count against no limit of the API. A pull request whose entry
 is not there has no build yet, and its name in the list says so, **PR
-#N, no build yet**. Followed, the page never calls it up to date: it
+#N, no build yet**. It says so only once a look has found the entry
+missing: Build on this Mac reads no entry, so just after a switch back
+from it the names stand alone until the look has read them. Followed, the page never calls it up to date: it
 says No build yet, or with the GitHub token that its first build is
 being built, or failed, and its first build comes in by itself. The
 publish workflow uploads the new entry under a name of its own, deletes

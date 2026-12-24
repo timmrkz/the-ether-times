@@ -170,6 +170,7 @@ func (s *Source) fetchEntries(ctx context.Context) (List, error) {
 			all = false
 		case missing:
 			// No build of it yet, or none any more.
+			list.NoBuild = append(list.NoBuild, ch)
 		case ch == wanted:
 			s.hadMu.Unlock()
 			return List{}, errs[i]

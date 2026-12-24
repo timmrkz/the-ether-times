@@ -9,7 +9,8 @@
 // still names the pull request and Up to date turns into GitHub not
 // answering, in the colour of a warning. The icon beside Check turns
 // it over to a build made on this Mac and back, from a builder of the
-// walk's own whose build never ends.
+// walk's own whose build never ends, and back from it the channel list
+// never says no build yet of a pull request that has one.
 // See The walks in docs/TESTING.md.
 //
 //   node preview/walks/updates.mjs http://127.0.0.1:PORT
@@ -161,6 +162,25 @@ try {
     return Math.abs(a.top + a.bottom - b.top - b.bottom) <= 1 && Math.abs(a.left + a.right - b.left - b.right) <= 1;
   });
   await standsAs("Up to date", "Check");
+  await settled();
+
+  say("Back from Build on this Mac, the channel list open while GitHub's builds are still looked for names every channel alone, never no build yet of a pull request whose build came out meanwhile, and stays the same once they are read, as Tim saw it flash on 24 December 2026");
+  const every = "Branch main / PR #20 / PR #21";
+  const names = async () => (await page.locator('[role="option"]').allInnerTexts()).map((o) => o.trim()).join(" / ");
+  await page.evaluate(() => fetch("/github/publish", { method: "POST" }));
+  await way.click();
+  await until(() => document.querySelector("section .item .split > button")?.textContent.trim() === "Building");
+  await page.evaluate(() => fetch("/github/hold", { method: "POST" }));
+  await way.click();
+  await wayIs("Update from GitHub. Switch to Build on this Mac");
+  await settled();
+  expect((await check.textContent()).trim() === "Checking", `with the builds held, the button says ${await check.textContent()}`);
+  await channel.click();
+  expect((await names()) === every, `before the builds are read the channel list reads ${await names()}`);
+  await page.evaluate(() => fetch("/github/release", { method: "POST" }));
+  await standsAs("Up to date", "Check");
+  expect((await names()) === every, `once the builds are read the channel list reads ${await names()}`);
+  await page.keyboard.press("Escape");
   await settled();
 
   expect(errors.length === 0, `the page threw: ${errors.join(" | ")}`);

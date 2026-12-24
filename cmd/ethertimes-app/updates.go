@@ -170,7 +170,8 @@ type UpdateChannel struct {
 	// main. Its build can still be installed, see updates.Build.
 	Conflict bool `json:"conflict"`
 	// NoBuild is true, from GitHub, for a channel with no build published
-	// yet: its entry is not there.
+	// yet: its entry was looked for and is not there, see
+	// updates.List.NoBuild.
 	NoBuild bool `json:"noBuild"`
 }
 
@@ -812,21 +813,23 @@ func (c *updating) listLocked(s *UpdateState) {
 	listed := func(channel string) bool {
 		return slices.ContainsFunc(chans, func(ch UpdateChannel) bool { return ch.ID == channel })
 	}
-	// From GitHub, a channel says it has no build yet when its entry was
-	// not there. Built here, every channel is built here.
+	// From GitHub, a channel says it has no build yet once its entry was
+	// looked for and was not there, never before: it said so of every
+	// channel for a moment after Build on this Mac, which reads no entry.
+	// Built here, every channel is built here.
 	add := func(channel, name string) {
 		// One GitHub says is merged or closed has gone, whatever else
 		// still names it.
 		if st, ok := c.states[channel]; ok && !st.Open || listed(channel) {
 			return
 		}
-		b, built := c.list.Find(channel)
+		b, _ := c.list.Find(channel)
 		if name == "" {
 			name = b.Name
 		}
 		ch := UpdateChannel{ID: channel, Name: name, Conflict: c.conflictLocked(channel)}
 		if fromGitHub {
-			ch.Version, ch.NoBuild = b.Version, !built
+			ch.Version, ch.NoBuild = b.Version, slices.Contains(c.list.NoBuild, channel)
 		}
 		chans = append(chans, ch)
 	}

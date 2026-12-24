@@ -66,6 +66,9 @@ type channelServer struct {
 	// made is when a build was made, by its version, signed with it as
 	// its order. A build not in it has no order, as before orders.
 	made map[string]time.Time
+	// holdEntries, when set, keeps every entry from answering until it is
+	// closed.
+	holdEntries chan struct{}
 	// status is what every entry answers with instead of itself, when set.
 	status int
 	// client is what the app reaches the server with, when it is not the
@@ -100,7 +103,7 @@ func newChannelServer(t *testing.T) *channelServer {
 		if ok {
 			cs.fetched[r.URL.Path]++
 		}
-		slow, asked := cs.slow, cs.asked
+		slow, asked, held := cs.slow, cs.asked, cs.holdEntries
 		if cs.slowOnly != "" && !strings.Contains(r.URL.Path, cs.slowOnly) {
 			slow = nil
 		}
@@ -109,6 +112,12 @@ func newChannelServer(t *testing.T) *channelServer {
 		case isEntry:
 			if channel == "main" {
 				cs.hits.Add(1)
+			}
+			if held != nil {
+				select {
+				case <-held:
+				case <-r.Context().Done():
+				}
 			}
 			switch {
 			case status != 0:
