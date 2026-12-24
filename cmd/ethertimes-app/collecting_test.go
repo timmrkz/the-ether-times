@@ -622,7 +622,7 @@ func TestTheLogSaysWhereAWalkLooked(t *testing.T) {
 	logRead(collect.Outcome{Source: 7, Kind: istore.KindData, Address: "https://ethbeat.org", Given: 2, Seen: 2,
 		Collection: istore.Collection{Visited: 2, Calls: 5, More: true},
 		Walk: []sources.Visit{
-			{Place: "project-tvs/starknet", Name: "Starknet", Findings: 2},
+			{Place: "project-tvs/starknet", Name: "Starknet", Findings: 2, Unnamed: "429 Too Many Requests"},
 			{Place: "project-tvs/zora", Name: "Zora", Failed: "502 Bad Gateway"},
 			{Place: "project-activity/doma", Name: "Doma", Gone: true},
 		}})
@@ -633,7 +633,7 @@ func TestTheLogSaysWhereAWalkLooked(t *testing.T) {
 	if l := got["a source was read"]; l == nil || l["given"] != 2.0 || l["seen_before"] != 2.0 || l["found"] != 0.0 || l["calls"] != 5.0 || l["places"] != 2.0 || l["left_more"] != true {
 		t.Errorf("the source read says %v", l)
 	}
-	if l := got["a place of a dashboard was visited"]; l == nil || l["place"] != "project-tvs/starknet" || l["name"] != "Starknet" || l["findings"] != 2.0 || l["source"] != 7.0 {
+	if l := got["a place of a dashboard was visited"]; l == nil || l["place"] != "project-tvs/starknet" || l["name"] != "Starknet" || l["findings"] != 2.0 || l["source"] != 7.0 || l["unnamed"] != "429 Too Many Requests" {
 		t.Errorf("the place visited says %v", l)
 	}
 	if l := got["a place of a dashboard could not be read"]; l == nil || l["why"] != "502 Bad Gateway" {

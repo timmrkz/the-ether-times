@@ -44,7 +44,7 @@ func Readers(client *http.Client) Kinds {
 			Starting: []store.Source{{Kind: store.KindBookmarks, Address: x.BookmarksPage}}},
 		store.KindFarcaster: {Name: "Farcaster", Reader: farcaster.Reader{Client: client}, Key: keys.Neynar,
 			Recognise: farcaster.Recognise, Older: farcaster.Older, Page: farcaster.Page},
-		store.KindData: {Name: "Data", Reader: data.Reader{Client: client}, Title: data.Title, Page: data.Page, Quiet: true, Walks: true, Most: 3, PlaceName: data.PlaceName,
+		store.KindData: {Name: "Data", Reader: data.Reader{Client: client}, Title: data.Title, Page: data.Page, Quiet: true, Walks: true, Most: data.Most, PlaceName: data.PlaceName,
 			Starting: data.Starting(), Knows: data.Known, Recognise: data.Recognise},
 		store.KindEvents: {Name: "Events", Reader: events.Reader{Client: client}, Title: events.Title, Page: events.Page, Quiet: true,
 			Starting: events.Starting(), Knows: events.Known, Recognise: events.Recognise},

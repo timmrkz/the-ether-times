@@ -159,14 +159,6 @@ var product = regexp.MustCompile(`^[A-Z0-9]{1,15}-USD$`)
 // in bitcoin.
 var crosses = []store.Place{{Kind: "cross", Subject: "ETH-BTC", Name: "ETH/BTC", Page: geckoPage("ethereum") + "/btc"}}
 
-// geckoPage is CoinGecko's page of the asset it calls id. A price's
-// finding links it, as the user asked on 22 December 2026: neither page
-// of an exchange opened for a story on RARI, Kraken's was gone, and "I'm
-// not sure why we would link some weird exchange page in a news article
-// if somewhat more neutral price feeds are available". The finding's
-// text still names the exchange its closes are from.
-func geckoPage(id string) string { return "https://www.coingecko.com/en/coins/" + url.PathEscape(id) }
-
 // exchangeKinds is the kinds of an exchange whose products are read by
 // k: its assets' prices, the crosses, in bitcoin, and, with pegs, the
 // coins held at a dollar, see pegs.go.
@@ -769,6 +761,9 @@ func (p *pacer) take(ctx context.Context, now func() time.Time, wait func(ctx co
 type pacers struct {
 	mu sync.Mutex
 	by map[string]*pacer
+	// words is the addresses of CoinGecko's pages, asked for once for
+	// every exchange, see gecko.go.
+	words geckoWords
 }
 
 // live is the pacers of every reader of the app's own, see Reader.paced.

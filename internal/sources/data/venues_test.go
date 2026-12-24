@@ -372,6 +372,12 @@ func TestBinancesClosesAreComparedInDollars(t *testing.T) {
 		if strings.Contains(address, "/klines?symbol=ETHUSDT&interval=1h&") {
 			return 0, binanceHoursCut(t, address, 0.03, cut...), true
 		}
+		// CoinGecko calls each page by a word that is not the ID.
+		for _, id := range []string{"ethereum", "tether"} {
+			if address == geckoCoin(id) {
+				return 0, `{"id":"` + id + `","web_slug":"the-` + id + `"}`, true
+			}
+		}
 		return 0, "", false
 	}
 	a.mu.Unlock()
@@ -380,8 +386,8 @@ func TestBinancesClosesAreComparedInDollars(t *testing.T) {
 		t.Fatalf("%d findings: %+v", len(res.Items), res.Items)
 	}
 	it := res.Items[0]
-	if it.Place != "gap/ETH-USD" || it.URL != "https://www.coingecko.com/en/coins/ethereum" || !strings.HasPrefix(it.Title, "ETH up to 3.0 % cheaper on Binance than on ") || !strings.HasSuffix(it.Title, " for 3 hours") ||
-		!slices.Equal(it.Links, []string{"https://www.coingecko.com/en/coins/tether"}) {
+	if it.Place != "gap/ETH-USD" || it.URL != "https://www.coingecko.com/en/coins/the-ethereum" || !strings.HasPrefix(it.Title, "ETH up to 3.0 % cheaper on Binance than on ") || !strings.HasSuffix(it.Title, " for 3 hours") ||
+		!slices.Equal(it.Links, []string{"https://www.coingecko.com/en/coins/the-tether"}) {
 		t.Errorf("the finding is %+v", it)
 	}
 	// Binance's own close of the widest hour, in USDT, is in the text,

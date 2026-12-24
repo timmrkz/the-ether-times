@@ -394,10 +394,12 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		return !ok
 	})
 	if st.venue != nil {
-		return r.readPrices(ctx, req, st, m)
+		res, err := r.readPrices(ctx, req, st, m)
+		return r.ownPages(ctx, res), err
 	}
 	if st.compares != nil {
-		return r.readGaps(ctx, req, st, m)
+		res, err := r.readGaps(ctx, req, st, m)
+		return r.ownPages(ctx, res), err
 	}
 	if st.stakes != nil {
 		return r.readStaked(ctx, req, st, m)

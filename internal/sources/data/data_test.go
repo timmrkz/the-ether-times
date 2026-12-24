@@ -32,12 +32,15 @@ var testdata embed.FS
 
 // recorded is the file of each address's recorded answer.
 var recorded = map[string]string{
-	llamaTVL:          "llama-tvl.json",
-	llamaStableTotal:  "llama-stablecoins.json",
-	llamaStableList:   "llama-stablecoin-list.json",
-	llamaDexsOverview: "llama-dexs.json",
-	llamaFeesOverview: "llama-fees.json",
-	growthepieMaster:  "growthepie-master.json",
+	// What CoinGecko says of USDC, recorded on 24 December 2026 and cut
+	// to its first fields.
+	geckoCoin("usd-coin"): "gecko-usd-coin.json",
+	llamaTVL:              "llama-tvl.json",
+	llamaStableTotal:      "llama-stablecoins.json",
+	llamaStableList:       "llama-stablecoin-list.json",
+	llamaDexsOverview:     "llama-dexs.json",
+	llamaFeesOverview:     "llama-fees.json",
+	growthepieMaster:      "growthepie-master.json",
 	// Recorded on 22 December 2026, at 00:24 UTC: growthepie's
 	// fundamentals, cut to the core's eight numbers of Ethereum, Base,
 	// Ink and Polygon PoS from 9 to 16 December, the eight days one
@@ -294,6 +297,9 @@ type apis struct {
 	*httptest.Server
 	mu    sync.Mutex
 	asked []string
+	// named is what CoinGecko was asked, which is no call of the site
+	// read: what it calls the page of a coin a finding is about.
+	named []string
 	// broken answers each of its addresses with its status, in place of
 	// the recorded answer.
 	broken map[string]int
@@ -319,7 +325,11 @@ func serve(t testing.TB) *apis {
 			address += " " + string(body)
 		}
 		a.mu.Lock()
-		a.asked = append(a.asked, address)
+		if strings.HasPrefix(address, "https://api.coingecko.com/") {
+			a.named = append(a.named, address)
+		} else {
+			a.asked = append(a.asked, address)
+		}
 		status := a.broken[address]
 		body, refused := a.refused[address]
 		if a.instead != nil {
