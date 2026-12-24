@@ -212,8 +212,11 @@ than the sentence before it, goes again and that sentence comes back.
 Of the user's own words one kind is red though the look finds it right: a
 number given to who only told it, `onlyTold`, as in the Securitize sentence
 above. Go sees that in the words of the source, and it is also so of every
-company that reports its own revenue. So the numbers' reading is asked of
-that sentence alone, and it is red only when that is sure too.
+company that reports its own revenue. So the model is asked of that line
+alone whether the number is the teller's own or another's, `ownersAsk`. Of
+twelve such lines it called the seven that were the teller's own another's
+with 0.02 at most, and Securitize's with 0.65. The numbers' reading was tried
+for this and let Securitize through.
 
 `Ask.Choices` names the words whose odds are wanted, `engine/odds.go` reads
 them from the answer, and any other question of one word can use it.

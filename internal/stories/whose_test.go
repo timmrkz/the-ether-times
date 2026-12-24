@@ -80,3 +80,21 @@ func TestAMixedUpNumberIsADoubtAndNeverRed(t *testing.T) {
 		t.Errorf("wrong for sure: %+v", r)
 	}
 }
+
+// Whose a number is that somebody tells is asked by the line that tells it,
+// of the sentences alone that give it to them.
+func TestWhoseAToldNumberIsIsAskedByItsLine(t *testing.T) {
+	t.Parallel()
+	c := factCheck{
+		sources: "Securitize reports that tokenized assets added $16.6 billion.\nHylo holds $10 million.\n",
+		all:     []sentence{{text: "Hylo holds $10 million."}, {text: "@Securitize added $16.6 billion."}},
+	}
+	a, at := c.ownersAsk()
+	want := "The lines, each with who tells it and a number:\n1. Securitize, $16.6 billion: Securitize reports that tokenized assets added $16.6 billion.\n" + ownersAsked
+	if !slices.Equal(at, []int{1}) || a.User != want {
+		t.Errorf("asked of %v\n%s\nwant of the second alone\n%s", at, a.User, want)
+	}
+	if got, err := ParseOwners(`[[0.35,0.65]]`, 1); err != nil || !slices.Equal(got, []float64{0.65}) {
+		t.Errorf("read %v, err %v", got, err)
+	}
+}

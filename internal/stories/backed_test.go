@@ -24,9 +24,12 @@ func mends(a Ask) bool { return strings.Contains(a.Schema, `"mends"`) }
 // numbers from 1.
 func sentencesAsked(a Ask) []string {
 	var out []string
-	_, asked, ok := strings.Cut(a.User, "The sentences to check:\n")
-	if !ok {
-		_, asked, _ = strings.Cut(a.User, "The sentences:\n")
+	asked := ""
+	for _, head := range []string{"The sentences to check:\n", "The sentences:\n", "a number:\n"} {
+		if _, after, ok := strings.Cut(a.User, head); ok {
+			asked = after
+			break
+		}
 	}
 	for line := range strings.Lines(asked) {
 		if strings.HasPrefix(line, " ") {
@@ -44,7 +47,7 @@ func sentencesAsked(a Ask) []string {
 // ruled is the fact check's look at the sentences of a, or its reading of
 // their numbers: each is right, but one that has the words of a key of
 // rulings, which takes that one. How likely it mixes a number up is only in
-// the reading of the numbers, and is there its wrong when it has none.
+// what is asked of the numbers, and is there its wrong when it has none.
 func ruled(a Ask, rulings map[string]ruling) string {
 	odds := [][]float64{}
 	for _, text := range sentencesAsked(a) {
@@ -54,7 +57,7 @@ func ruled(a Ask, rulings map[string]ruling) string {
 				of, mixed = []float64{1 - r.wrong - r.unsaid, r.wrong, r.unsaid, 0}, cmp.Or(r.mixed, r.wrong)
 			}
 		}
-		if ofNumbers(a) {
+		if ofNumbers(a) || ofOwners(a) {
 			of = []float64{1 - mixed, mixed}
 		}
 		odds = append(odds, of)
@@ -118,12 +121,15 @@ type checker struct {
 }
 
 // ofNumbers says a asks of the numbers alone.
-func ofNumbers(a Ask) bool { return len(a.Choices) == len(sameOrNot) }
+func ofNumbers(a Ask) bool { return slices.Equal(a.Choices, sameOrNot) }
+
+// ofOwners says a asks whose the numbers are that somebody told.
+func ofOwners(a Ask) bool { return slices.Equal(a.Choices, owners) }
 
 func (m *checker) ask(_ context.Context, a Ask) (string, error) {
 	m.asks = append(m.asks, a)
 	switch {
-	case ofNumbers(a):
+	case ofNumbers(a), ofOwners(a):
 		return ruled(a, m.checks[0]), nil
 	case looks(a):
 		return ruled(a, next(&m.checks)), nil
@@ -485,8 +491,8 @@ func TestYourOwnWordsAreCheckedAgainstTheSources(t *testing.T) {
 
 // Of his words, a number further off than rounding is red, and one the
 // model would only write out is not. One the look finds right is doubted
-// where Go says it is given to who only told it, and red only when the
-// reading of the numbers is sure of that too.
+// where Go says it is given to who only told it, and red only when the model
+// says the number is another's too.
 func TestYourOwnNumberIsRedOnlyWhenItIsAnother(t *testing.T) {
 	t.Parallel()
 	const source = "The Bank caps issuance at £35 billion. The rate is 4.5 %. Coinbase reported revenue of $1.91 billion. Securitize reports that tokenized assets added $16.6 billion."

@@ -55,10 +55,13 @@ const (
 // is written as the sources have it, goneAt how likely one is that is taken
 // out when they say nothing of it, and redAt how likely wrong one is that is
 // marked in red. A line of background is often a little in doubt, and stays.
+// othersAt is how likely a number is another's than who told it for that to
+// count as wrong in the user's words, see ownersAsk.
 const (
-	doubtAt = 0.2
-	goneAt  = 0.5
-	redAt   = 0.9
+	doubtAt  = 0.2
+	goneAt   = 0.5
+	redAt    = 0.9
+	othersAt = 0.5
 )
 
 // checkRules is how the fact check judges a sentence, whatever its
@@ -435,7 +438,8 @@ func (e *Editor) look(ctx context.Context, r *Result, c factCheck) ([]ruling, bo
 // come first, so a mending follows the reading it begins as. Where their
 // answer does not read, the look still rules.
 func (e *Editor) lookTwice(ctx context.Context, r *Result, c factCheck) ([]ruling, bool) {
-	mixed := e.numbers(ctx, r, c)
+	numbers, at := c.numbersAsk()
+	mixed := e.second(ctx, r, numbers, at, ParseNumbers)
 	if ctx.Err() != nil {
 		return nil, false
 	}
@@ -449,16 +453,16 @@ func (e *Editor) lookTwice(ctx context.Context, r *Result, c factCheck) ([]rulin
 	return rulings, true
 }
 
-// numbers is how likely each sentence of c mixes a number up, by its place,
-// see numbersAsk. One that is not there was not asked of or not answered.
-func (e *Editor) numbers(ctx context.Context, r *Result, c factCheck) map[int]float64 {
-	a, at := c.numbersAsk()
+// second is the answers to a, asked of the sentences at the places of at
+// beside the look, by their places, as parse reads them. One that is not
+// there was not answered.
+func (e *Editor) second(ctx context.Context, r *Result, a Ask, at []int, parse func(answer string, n int) ([]float64, error)) map[int]float64 {
 	if len(at) == 0 {
 		return nil
 	}
-	mixed, _ := askChecked(ctx, e, r, a, func(answer string) ([]float64, error) { return ParseNumbers(answer, len(at)) })
+	answers, _ := askChecked(ctx, e, r, a, func(answer string) ([]float64, error) { return parse(answer, len(at)) })
 	out := map[int]float64{}
-	for k, p := range mixed {
+	for k, p := range answers {
 		out[at[k]] = p
 	}
 	return out
@@ -718,9 +722,8 @@ func (w WordsCheck) check(pages []store.Linked) factCheck {
 // nil when the model gave no answer that reads, and what it took, for the
 // log. A right sentence in red is worse than none, so one is only marked
 // when two answers agree on it. It is surely wrong, or it gives a number to
-// who may only have told it and the reading of that number alone is as sure
-// of a mix-up, see numbersAsk. And asked for it, the model changes it to
-// what the sources say. It writes nothing: the marks go on his card through
+// who only told it and the model says it is likelier another's, see
+// ownersAsk. And asked for it, the model changes it to what the sources say. It writes nothing: the marks go on his card through
 // review.WordsChecked, since his wording is the review's to write. The
 // pages his note links to are read first, but not after research, which
 // read them already.
@@ -735,23 +738,13 @@ func (e *Editor) CheckWords(ctx context.Context, w WordsCheck) ([]Checked, Resul
 	if !ok || ctx.Err() != nil {
 		return nil, r, ctx.Err()
 	}
-	// The sentences only Go doubts, each asked of alone with the numbers.
-	only := c
-	only.all = nil
-	var toldAt []int
-	for i, g := range rulings {
-		if g.told && !g.red() {
-			only.all, toldAt = append(only.all, c.all[i]), append(toldAt, i)
-		}
-	}
-	for k, p := range e.numbers(ctx, &r, only) {
-		rulings[toldAt[k]].mixed = p
-	}
+	owners, told := c.ownersAsk()
+	others := e.second(ctx, &r, owners, told, ParseOwners)
 	out := make([]Checked, len(w.mine))
 	var at []int
 	for i, s := range w.mine {
 		out[i] = Checked{Text: s.text}
-		if g := rulings[i]; g.red() || g.told && g.mixed >= redAt {
+		if rulings[i].red() || others[i] >= othersAt {
 			at = append(at, i)
 		}
 	}
