@@ -54,6 +54,13 @@ const speechModels = () => [
     standing: installed.has("parakeet") ? fits : { state: "warn", says: "fetch" },
   },
 ];
+// The helper of Gemma 4 26B A4B, which ?nohelper leaves still to come, as on
+// a Mac that had the model before there was one.
+const helperBytes = 461_766_784;
+const helperOf = (name: string) => (name === "gemma-4-26b-a4b" ? helperBytes : 0);
+const helped = new Set<string>(location.search.includes("nohelper") ? [] : ["gemma-4-26b-a4b"]);
+const missingOf = (name: string, download: number) =>
+  (installed.has(name) ? 0 : download) + (installed.has(name) && helped.has(name) ? 0 : helperOf(name));
 const languageModel = (name: string, title: string, maker: string, download: number, needs: number, fit: string, recommended: boolean) => ({
   name,
   title,
@@ -61,6 +68,10 @@ const languageModel = (name: string, title: string, maker: string, download: num
   about: `${maker}'s model, quantised to four bits.`,
   download,
   needs,
+  missing: missingOf(name, download),
+  onDisk: installed.has(name) ? download + helperOf(name) - missingOf(name, download) : 0,
+  helperBytes: installed.has(name) && helped.has(name) ? helperOf(name) : 0,
+  helperNeeds: installed.has(name) && helped.has(name) && helperOf(name) > 0 ? helperOf(name) + 2 ** 29 : 0,
   url: "https://huggingface.co/",
   installed: installed.has(name),
   fit,
@@ -68,7 +79,7 @@ const languageModel = (name: string, title: string, maker: string, download: num
   inUse: languageInUse === name,
   // As standing.go judges it: a model not downloaded is still to fetch,
   // chosen or not.
-  standing: !installed.has(name) ? { state: "warn", says: "fetch" } : fits,
+  standing: !installed.has(name) ? { state: "warn", says: "fetch" } : missingOf(name, download) > 0 ? { state: "ok", says: "helper" } : fits,
 });
 const languageModels = () => [
   languageModel("qwen3.6-35b-a3b", "Qwen3.6 35B A3B", "Alibaba", 21.2e9, 24.1e9, "tight", false),
@@ -77,9 +88,10 @@ const languageModels = () => [
   languageModel("gemma-4-12b", "Gemma 4 12B", "Google", 7.3e9, 9.1e9, "fits", false),
   languageModel("ministral-3-8b", "Ministral 3 8B", "Mistral AI", 5.2e9, 6.8e9, "fits", false),
 ];
-const installed = new Set<string>(["parakeet", "gemma-4-26b-a4b"]);
+// ?models has a second language model here, for the lists of them.
+const installed = new Set<string>(["parakeet", "gemma-4-26b-a4b", ...(location.search.includes("models") ? ["qwen3.6-35b-a3b"] : [])]);
 let languageInUse = "gemma-4-26b-a4b";
-type StubDownload = { kind: "speech" | "language" | "embedding"; name: string; state: string; fraction: number; remaining: number; error?: string };
+type StubDownload = { kind: "speech" | "language" | "embedding"; name: string; state: string; bytes: number; fraction: number; remaining: number; error?: string };
 const downloads: StubDownload[] = [];
 const modelsListeners = new Set<(ev: unknown) => void>();
 const modelsNow = () => ({
@@ -111,9 +123,11 @@ const modelsSend = () => modelsListeners.forEach((fn) => fn({ data: modelsNow() 
 // models.go tells it, about once a second. Its share is unknown until the
 // first bytes come, as models.go starts it.
 const downloadTimers = new Map<string, ReturnType<typeof setInterval>>();
+const bytesOf = (kind: string, name: string) =>
+  kind === "language" ? (languageModels().find((m) => m.name === name)?.missing ?? 0) : kind === "speech" ? speechModels()[0].download : 639150592;
 function startDownload(kind: "speech" | "language" | "embedding", name: string) {
   if (downloads.some((d) => d.kind === kind && d.state === "running")) throw new Error(`a ${kind} model is already on its way`);
-  const d: StubDownload = { kind, name, state: "running", fraction: -1, remaining: -1 };
+  const d: StubDownload = { kind, name, state: "running", bytes: bytesOf(kind, name), fraction: -1, remaining: -1 };
   downloads.splice(0, downloads.length, ...downloads.filter((o) => o.kind !== kind), d);
   modelsSend();
   downloadTimers.set(
@@ -125,6 +139,7 @@ function startDownload(kind: "speech" | "language" | "embedding", name: string) 
         clearInterval(downloadTimers.get(kind));
         downloads.splice(downloads.indexOf(d), 1);
         installed.add(name);
+        helped.add(name);
       }
       modelsSend();
     }, 1000),
@@ -1018,6 +1033,10 @@ const Answers = {
       }
       case "UseLanguageModel":
         languageInUse = String(args[0]);
+        modelsSend();
+        return null;
+      case "RemoveHelper":
+        helped.delete(String(args[0]));
         modelsSend();
         return null;
       case "RemoveLanguageModel":

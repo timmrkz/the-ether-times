@@ -56,6 +56,8 @@ The query of the page tells the fake Go side what to pretend,
 | `?linux` | the app on Linux |
 | `?keys` | every key saved, and X connected as @ethertimes |
 | `?downloads` | a download of each model running, over three seconds |
+| `?nohelper` | the language model here, its helper still to download |
+| `?models` | a second language model here, not in use |
 | `?denied` | the clipboard refuses what it is given |
 | `?deaf` | Dictate hears nothing, and `?ends` stops by itself once the sentences are said |
 | `?makebuild` | a build made by make, which follows nothing until a channel is picked |

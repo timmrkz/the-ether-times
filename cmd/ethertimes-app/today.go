@@ -28,7 +28,7 @@ import (
 // items are grouped by what they share and Today says why nothing is
 // judged.
 func (s *EtherTimes) editor() *stories.Editor {
-	e := &stories.Editor{Store: s.store.data, Pages: s.pages, Drafting: s.redrafts.has}
+	e := &stories.Editor{Store: s.store.data, Pages: s.pages, Drafting: s.redrafts.has, Slots: s.modelSlots}
 	if s.askModel != nil {
 		e.Model, e.Embed = s.askModel, s.embed
 		return e

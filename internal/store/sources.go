@@ -144,8 +144,12 @@ type Collection struct {
 	// Found is how many items were new.
 	Found int `json:"found"`
 	// Error is why it failed, empty when it did not.
-	Error string        `json:"error,omitempty"`
-	Took  time.Duration `json:"took"`
+	Error string `json:"error,omitempty"`
+	// Hung says the Error is that the collection gave up on it, since it
+	// had not answered when every other source was read, see collect's
+	// patience.
+	Hung bool          `json:"hung,omitempty"`
+	Took time.Duration `json:"took"`
 	// Filled is how much of Took went into work that could wait, which
 	// only fills the time the other sources take, see sources.Room.
 	Filled time.Duration `json:"filled,omitempty"`

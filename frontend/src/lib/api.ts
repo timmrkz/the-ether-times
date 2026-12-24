@@ -196,7 +196,7 @@ export interface SpeechModel {
 // and detail the problem or the folder it names.
 export interface Standing {
   state: "ok" | "warn" | "err";
-  says: "cloud" | "fetch" | "ready" | "folder" | "problem";
+  says: "cloud" | "fetch" | "ready" | "helper" | "folder" | "problem";
   detail?: string;
 }
 
@@ -210,9 +210,17 @@ export interface LanguageModel {
   // and Meta's Llama are the same kind of thing from two houses.
   maker: string;
   about: string;
-  // Bytes to fetch, and bytes of memory to run.
+  // Bytes of the model, and bytes of memory to run.
   download: number;
   needs: number;
+  // Bytes still to fetch, its helper with it or its helper alone, and
+  // bytes it takes on the disk now.
+  missing: number;
+  onDisk: number;
+  // What its helper takes of that, and the memory it takes beside needs,
+  // or 0 without one.
+  helperBytes: number;
+  helperNeeds: number;
   url: string;
   installed: boolean;
   // What this machine can do with it: "fits", "tight", "too big", or
@@ -244,14 +252,16 @@ export interface ModelRow {
   memory: string;
   size: string;
   installed: boolean;
-  // Whether it is the one in use, where there is a choice. Left out where
-  // there is none, and then being installed is being in use.
-  inUse?: boolean;
+  // Whether it is the one in use, which wears the tick the choice has.
+  inUse: boolean;
   // The room it takes on the disk, said when it is removed.
   room: string;
   // Whether the memory it needs is tight or too much for this machine,
   // which the memory it needs then wears in the colour of a warning.
   warn?: boolean;
+  // Set on the line of a model's helper, which belongs to the row above it
+  // and is no model to count.
+  helper?: boolean;
 }
 
 // The kinds of model, one download of each at a time.
@@ -279,6 +289,8 @@ export interface Download {
   kind: ModelKind;
   name: string;
   state: "running" | "failed" | "stopped";
+  // How much it fetches in all.
+  bytes: number;
   // How far it has come, from 0 to 1, or -1 when it cannot say.
   fraction: number;
   // Seconds left, or -1 when it cannot say.
@@ -344,6 +356,7 @@ export const api = {
   installLanguageModel: (name: string) => call<void>("InstallLanguageModel", name),
   cancelDownload: (kind: ModelKind) => call<void>("CancelDownload", kind),
   removeSpeechModel: (name: string) => call<void>("RemoveSpeechModel", name),
+  removeHelper: (name: string) => call<void>("RemoveHelper", name),
   removeLanguageModel: (name: string) => call<void>("RemoveLanguageModel", name),
   useLanguageModel: (name: string) => call<string>("UseLanguageModel", name),
   installEmbeddingModel: (name: string) => call<void>("InstallEmbeddingModel", name),
@@ -686,6 +699,7 @@ export function embeddingRow(m: EmbeddingModel): ModelRow {
     memory: "",
     size: size(m.download),
     room: size(m.download),
+    inUse: m.inUse,
     installed: m.installed,
   };
 }
@@ -699,26 +713,56 @@ export function speechRow(m: SpeechModel): ModelRow {
     memory: "",
     size: size(m.installed ? m.unpacked : m.download),
     room: size(m.unpacked),
+    inUse: m.inUse,
     installed: m.installed,
   };
 }
 
-export function languageRow(m: LanguageModel, pickable = false): ModelRow {
-  const { warn } = fitNote(m.fit, m.recommended);
-  const needs = memorySize(m.needs);
+// What a language model needs and takes is said with its helper in it,
+// everywhere: under the choice, in the list and here, so the numbers agree
+// and add up.
+export const languageMemory = (m: LanguageModel): string => memorySize(m.needs + m.helperNeeds);
+export const languageSize = (m: LanguageModel): string => size(m.installed ? m.onDisk : m.missing);
+
+export function languageRow(m: LanguageModel): ModelRow {
   return {
     name: m.name,
     label: m.title,
     title: m.title,
     maker: m.maker,
-    memory: `needs ${needs} of memory`,
-    size: size(m.download),
-    room: size(m.download),
-    inUse: pickable ? m.inUse : undefined,
+    memory: `${languageMemory(m)} of memory`,
+    size: languageSize(m),
+    room: size(m.onDisk),
+    inUse: m.inUse,
     installed: m.installed,
-    warn,
+    warn: fitNote(m.fit).warn,
   };
 }
+
+// The helper of a language model, a line under the model it belongs to and
+// a part of its numbers, so it can be removed alone. Its name is the
+// model's with this in front, since the Go side knows a helper by its
+// model.
+const helperMark = "helper of ";
+export function helperRow(m: LanguageModel): ModelRow {
+  return {
+    name: helperMark + m.name,
+    label: `the helper of ${m.title}`,
+    title: "With a helper that makes it write faster",
+    maker: "",
+    memory: m.helperNeeds > 0 ? `${memorySize(m.helperNeeds)} of it` : "",
+    size: `${size(m.helperBytes)} of it`,
+    room: size(m.helperBytes),
+    inUse: false,
+    installed: true,
+    helper: true,
+  };
+}
+
+// removeModelRow removes what a row of the language models stands for, a
+// model with its helper or a helper alone.
+export const removeModelRow = (name: string): Promise<void> =>
+  name.startsWith(helperMark) ? api.removeHelper(name.slice(helperMark.length)) : api.removeLanguageModel(name);
 
 // A size in bytes the way a download is always quoted: metric, a thousand
 // bytes to the kilobyte, and never more than one decimal. Under a megabyte

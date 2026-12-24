@@ -72,6 +72,9 @@ type Answer struct {
 	// MaxTokens.
 	Finish string
 	Took   time.Duration
+	// Guessed is how many of the tokens the model's helper guessed, Right
+	// how many of those the model kept, both 0 without one, see helper.go.
+	Guessed, Right int
 	// Odds is, for each place of the answer that holds one of the
 	// question's Choices, how likely each of them was, see odds.
 	Odds [][]float64
@@ -261,8 +264,12 @@ func (e *Engine) askAt(ctx context.Context, url string, q Question) (Answer, err
 		return Answer{}, renderErr("the local model wrote nothing")
 	}
 	if e.Log != nil {
-		e.Log.Info("local model answered in %ss  read %s tok  wrote %s tok  kept %s tok", num.Fixed(a.Took.Seconds(), 1),
-			num.Thousands(a.PromptTokens), num.Thousands(a.Written), num.Thousands(a.Kept))
+		var helped string
+		if a.Guessed > 0 {
+			helped = fmt.Sprintf("  guessed %s tok  right %s tok", num.Thousands(a.Guessed), num.Thousands(a.Right))
+		}
+		e.Log.Info("local model answered in %ss  read %s tok  wrote %s tok  kept %s tok%s", num.Fixed(a.Took.Seconds(), 1),
+			num.Thousands(a.PromptTokens), num.Thousands(a.Written), num.Thousands(a.Kept), helped)
 	}
 	return a, nil
 }
@@ -298,6 +305,11 @@ type piece struct {
 			Cached int `json:"cached_tokens"`
 		} `json:"prompt_tokens_details"`
 	} `json:"usage"`
+	// Timings comes with the last piece, llama-server's own.
+	Timings *struct {
+		Guessed int `json:"draft_n"`
+		Right   int `json:"draft_n_accepted"`
+	} `json:"timings"`
 	Error *struct {
 		Message string `json:"message"`
 	} `json:"error"`
@@ -354,6 +366,10 @@ func readAnswer(r io.Reader, came func()) (Answer, error) {
 			if p.Usage.Details != nil {
 				a.Kept = min(max(p.Usage.Details.Cached, 0), a.PromptTokens)
 			}
+		}
+		if p.Timings != nil {
+			a.Guessed = max(p.Timings.Guessed, 0)
+			a.Right = min(max(p.Timings.Right, 0), a.Guessed)
 		}
 	}
 	if err := lines.Err(); err != nil {

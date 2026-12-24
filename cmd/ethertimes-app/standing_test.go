@@ -10,15 +10,17 @@ func TestHowAChoiceOfModelStands(t *testing.T) {
 		got  Standing
 		want Standing
 	}{
-		{"a model here not downloaded", hereStanding(false, true, missing, true), Standing{State: "warn", Says: "fetch"}},
-		{"a model here, and llama-server", hereStanding(true, true, ok, true), Standing{State: "ok", Says: "ready"}},
-		{"a model here, no llama-server", hereStanding(true, false, ok, false), Standing{State: "err", Says: "ready"}},
+		{"a model here not downloaded", hereStanding(false, true, missing, true, false), Standing{State: "warn", Says: "fetch"}},
+		{"a model here, and llama-server", hereStanding(true, true, ok, true, false), Standing{State: "ok", Says: "ready"}},
+		{"a model here, its helper still to come", hereStanding(true, true, ok, true, true), Standing{State: "ok", Says: "helper"}},
+		{"a model not here, nor its helper", hereStanding(false, true, missing, true, true), Standing{State: "warn", Says: "fetch"}},
+		{"a model here, no llama-server", hereStanding(true, false, ok, false, false), Standing{State: "err", Says: "ready"}},
 		// A model named by hand whose file is gone: the check says so.
-		{"the model in use, its file gone", hereStanding(true, true, missing, true),
+		{"the model in use, its file gone", hereStanding(true, true, missing, true, false),
 			Standing{State: "err", Says: "problem", Detail: "/models/gone.gguf"}},
 		// The check is made for the model in use only, so another model
 		// that is here is judged by being here.
-		{"another model here, the one in use broken", hereStanding(true, false, missing, true), Standing{State: "ok", Says: "ready"}},
+		{"another model here, the one in use broken", hereStanding(true, false, missing, true, false), Standing{State: "ok", Says: "ready"}},
 		{"the speech model, here", speechStanding(Check{OK: true}, false, true), Standing{State: "ok", Says: "ready"}},
 		{"the speech model, not downloaded", speechStanding(Check{OK: true}, false, false), Standing{State: "warn", Says: "fetch"}},
 		{"the speech model, its folder named", speechStanding(Check{OK: true, Detail: "/speech"}, true, false),

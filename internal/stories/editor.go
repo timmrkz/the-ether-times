@@ -166,6 +166,9 @@ type Editor struct {
 	// Model asks the local model, nil when there is none: then items are
 	// grouped by what they share and nothing is judged.
 	Model Model
+	// Slots says how many asks Model answers at once, engine.Machine.Slots
+	// in the app, nil for one, so as many stories are judged side by side.
+	Slots func() int
 	// Pages reads what a link of Tim's note leads to, for a redraft, nil
 	// when nothing is read: then the note goes to the model as he wrote
 	// it.
@@ -567,38 +570,45 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, seen groupW
 	today := e.Store.Now()
 	told(Progress{Stage: StageJudge, Total: len(todo), Stories: ids(todo)})
 	// A story the judge gives an event of another is judged after the
-	// rest, so todo grows.
-	for i := 0; i < len(todo); i++ {
-		if err := ctx.Err(); err != nil {
-			return err
+	// rest, so todo grows. What each verdict makes of the brief is written
+	// in the order of todo, see SideBySide.
+	since := today
+	err = SideBySide(ctx, e.slots(), func(i int) (func(context.Context) verdict, bool) {
+		if i >= len(todo) {
+			return nil, false
 		}
 		s := todo[i]
-		var (
-			j     Judgement
-			l     Lead
-			read  []string
-			err   error
-			began = e.Store.Now()
-		)
-		if lead[s.ID] {
-			read = leadIDs(s, items)
-			picked := slices.Index(read, pickedIn(s, items))
-			ask := LeadAsk(s, set.brief, decisions, b.Shares, today, items, names, picked)
-			l, err = askFor(ctx, e.Model, fit(ask), func(text string) (Lead, error) { return ParseLead(text, len(read)) }, tries)
-			j = l.Judgement
+		return func(ctx context.Context) (v verdict) {
+			if lead[s.ID] {
+				v.read = leadIDs(s, items)
+				picked := slices.Index(v.read, pickedIn(s, items))
+				ask := LeadAsk(s, set.brief, decisions, b.Shares, today, items, names, picked)
+				v.lead, v.err = askFor(ctx, e.Model, fit(ask), func(text string) (Lead, error) { return ParseLead(text, len(v.read)) }, tries)
+				v.Judgement = v.lead.Judgement
+				return v
+			}
+			v.Judgement, v.err = askFor(ctx, e.Model, JudgeAsk(s, set.brief, decisions, b.Shares, today, items, names), ParseJudgement, tries)
+			return v
+		}, true
+	}, func(i int, v verdict) error {
+		// The time since the verdict before, so two asked at once are not
+		// counted twice.
+		now := e.Store.Now()
+		took := now.Sub(since).Milliseconds()
+		since = now
+		if lead[todo[i].ID] {
 			r.Led++
-			r.LedMS += e.Store.Now().Sub(began).Milliseconds()
+			r.LedMS += took
 		} else {
-			j, err = askFor(ctx, e.Model, JudgeAsk(s, set.brief, decisions, b.Shares, today, items, names), ParseJudgement, tries)
-			r.JudgedMS += e.Store.Now().Sub(began).Milliseconds()
+			r.JudgedMS += took
 		}
 		switch {
-		case errors.Is(err, ErrNoFit):
+		case errors.Is(v.err, ErrNoFit):
 			r.Unfit++
-		case err != nil:
-			return err
+		case v.err != nil:
+			return v.err
 		default:
-			parted, err := e.judged(id, s, set, j, l, read, items, wires, seen, named, r)
+			parted, err := e.judged(id, todo[i], set, v.Judgement, v.lead, v.read, items, wires, seen, named, r)
 			if err != nil {
 				return err
 			}
@@ -606,6 +616,10 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, seen groupW
 			r.Judged++
 		}
 		told(Progress{Stage: StageJudge, Done: i + 1, Total: len(todo), Stories: ids(todo[i+1:])})
+		return nil
+	})
+	if err != nil {
+		return err
 	}
 	if r.Led == 0 || seen.before == nil {
 		return nil
@@ -617,6 +631,24 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, seen groupW
 		r.Again = markAgain(b, seen.before, seen.back, named, len(seen.points) > 0)
 		return nil
 	})
+}
+
+// verdict is what the judge said of one story, or why it said nothing: its
+// judgement, and for a story of many items its lead and the items the judge
+// read for it.
+type verdict struct {
+	Judgement
+	lead Lead
+	read []string
+	err  error
+}
+
+// slots is how many asks go to the model at once, one when nobody says.
+func (e *Editor) slots() int {
+	if e.Slots == nil {
+		return 1
+	}
+	return e.Slots()
 }
 
 // judged writes what the judge said of s, j, on the story, and for a
