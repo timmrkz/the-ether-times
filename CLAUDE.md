@@ -1121,7 +1121,9 @@ request.
   is a push of someone else's that waits. A push takes one, the build to
   update to, without warnings, when it changes what the app is built
   from, and a second, the Go tests on a Mac, only when it changes code
-  only a Mac builds, a `_darwin` file, `go.mod` or `go.sum`. A build
+  only a Mac builds, a `_darwin` file, `go.mod` or `go.sum`. Only when
+  the llama-server we ship has to be compiled again, a job before the
+  build takes one for that. A build
   that is published takes no Mac: it is signed with the Developer ID on
   Linux, see The Developer ID in docs/UPDATES.md. What a Mac does differently is in a
   file named for it, `*_darwin.go` or `*_darwin_test.go`, never behind

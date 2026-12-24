@@ -565,6 +565,18 @@ cmake pins change, and never for a changed comment. CI's Mac tests and the night
 its Intel Macs in 2027, and the build goes back to `macos-latest` by
 that one line and that one flag.
 
+The Intel Macs differ in speed: seven builds that compiled llama-server
+on 22 and 23 December 2026 took 882 to 1196 s, under a limit of 1200 s.
+One cut off kept nothing, so the next compiled it again. So the job
+`which` looks on Linux whether the cache has llama-server, and only when
+it has none, a job of its own, `llama`, builds and keeps it before
+`build` starts. A newer push of the branch waits for that job and finds
+what it kept, and the older one, asked again by the job `still`, builds
+no app any more. GitHub shows a cache to its own branch, and main's to
+all, so main compiles it once more after the merge. The opening of a
+pull request is no push to its branch to GitHub, so the next push
+compiles it once more too.
+
 Until then it stays where it is: from 15 to 23 December 2026 GitHub had
 no Mac at all for 30 of 80 jobs on `macos-latest`, and more Macs were
 planned for January. It moves once, when the jobs there get their Mac at

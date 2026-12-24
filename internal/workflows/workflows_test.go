@@ -1363,7 +1363,10 @@ func TestCIStopsTheRunOfAnOutdatedCommit(t *testing.T) {
 // builds.yml. The account runs five Mac jobs at once for every branch
 // together, and when a push took three, two pushes close together filled
 // the queue. A Mac named in a matrix and one in a workflow a job calls
-// count too.
+// count too. A job another Mac job waits for is not counted beside it,
+// since the two never hold a Mac at once: llama in builds.yml, which runs
+// only when there is no llama-server for the build, see
+// TestLlamaServerIsKeptBeforeTheAppIsBuilt.
 //
 // On the real disk: what is read is the repository's own workflows.
 func TestAPushTakesTwoMacJobs(t *testing.T) {
@@ -1388,9 +1391,11 @@ func TestAPushTakesTwoMacJobs(t *testing.T) {
 	}
 }
 
-// macJobs names the Mac jobs a run of the workflow at path starts: one
-// for each job on a Mac, one for each Mac in a job's matrix, and the
-// Mac jobs of a workflow of this repository a job calls.
+// macJobs names the Mac jobs a run of the workflow at path may have at
+// once: one for each job on a Mac, one for each Mac in a job's matrix, and
+// the Mac jobs of a workflow of this repository a job calls. A job that
+// another job on a Mac needs is over before that one starts, so it is
+// left out.
 //
 // On the real disk: what is read is the repository's own workflows.
 func macJobs(t *testing.T, path string) []string {
@@ -1398,6 +1403,7 @@ func macJobs(t *testing.T, path string) []string {
 	var wf struct {
 		Jobs map[string]struct {
 			RunsOn   any    `yaml:"runs-on"`
+			Needs    any    `yaml:"needs"`
 			Uses     string `yaml:"uses"`
 			Strategy struct {
 				Matrix any `yaml:"matrix"`
@@ -1405,8 +1411,25 @@ func macJobs(t *testing.T, path string) []string {
 		} `yaml:"jobs"`
 	}
 	readYAML(t, path, &wf)
+	over := map[string]bool{}
+	for _, j := range wf.Jobs {
+		if !strings.Contains(fmt.Sprint(j.RunsOn), "macos") {
+			continue
+		}
+		switch needs := j.Needs.(type) {
+		case string:
+			over[needs] = true
+		case []any:
+			for _, n := range needs {
+				over[fmt.Sprint(n)] = true
+			}
+		}
+	}
 	var macs []string
 	for name, j := range wf.Jobs {
+		if over[name] {
+			continue
+		}
 		name = filepath.Base(path) + " " + name
 		switch {
 		case strings.HasPrefix(j.Uses, "./.github/workflows/"):
