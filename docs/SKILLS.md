@@ -2,7 +2,8 @@
 
 The skills in `.claude/skills/` hold what this project learned about
 writing tests, reviewing work, keeping a product safe, keeping a code
-base easy to change and changing an interface nobody can see. All are
+base easy to change, making a product better and changing an interface
+nobody can see. All are
 written for any project. They name no person, no product and no issue,
 and speak of **the user**, the person the agent works for, who decides
 what happens. So the folder of
@@ -23,6 +24,7 @@ or another project, is still the review's to catch.
 | `ci` | how CI stays fast, trustworthy and cheap: which jobs a change starts, caches, scarce runners, nightly runs, measuring CI | [The ci skill in this project](#the-ci-skill-in-this-project) |
 | `pull-requests` | how a change travels from the first line to the merge: sizing, opening early, the description, watching it, ready, the go to merge | [The pull-requests skill in this project](#the-pull-requests-skill-in-this-project) |
 | `maintenance` | how a code base stays easy to change: evidence before work, root causes, problems that come back, issues and triage, keeping the architecture, big work a bit at each run | [The maintenance skill in this project](#the-maintenance-skill-in-this-project) |
+| `improvement` | how a product is made dramatically better in rounds: which question to ask, what a strong prompt says, how a round is run, answered and judged later, with a library of prompts by angle | [The improvement skill in this project](#the-improvement-skill-in-this-project) |
 | `interface` | how an interface nobody can see is changed: a harness that renders it, what to measure, proving a fix rather than claiming it, and what a hand feels | [The interface skill in this project](INTERFACE.md#the-interface-skill-in-this-project) |
 | `security` | how the product, its build and its repository stay safe: a threat model, untrusted input, paths, programs, secrets, signing and updates, the supply chain, CI, agents on a public repository, tests that try the attack, and the security line of a review | [The security skill in this project](#the-security-skill-in-this-project) |
 
@@ -70,6 +72,44 @@ or the doc of its part.
 | the unused-code check without the tests | `make lint`, see [No code nothing calls](BUILD.md#no-code-nothing-calls) |
 | work that runs again, and the room of a run | Collect, which the user runs several times a day: `sources.Room`, handed to every reader, its length worked out by `rooms` in `internal/collect/collect.go`, with the exchanges' history and the links left over read within it, `venue.plan` in `internal/sources/data/fill.go` and `followLate` in `internal/collect/follow.go` |
 | a circuit breaker on every run | each source's cut-off, `sources.Request.Most`, worked out from its own usual count in `internal/collect/usual.go` once its health holds enough collections, on an exchange `sources.Request.Calls`, and the month's budget of each paid API |
+
+## The improvement skill in this project
+
+Its prompts began as the user's own asks for this app, from 9 to 24
+December 2026, put into general words. A new one is added the same way:
+once a round has brought something, its prompt goes into `prompts.md` with
+the project taken out, and what it brought here goes into the second table.
+
+| The skill says | Here it is |
+| --- | --- |
+| what the product is for | One decision point, local, careful, learning from the user, see The project in `CLAUDE.md` |
+| the evidence to read | the report bundles from Report a Problem: the log, every brief, the notes on stories and `decisions.jsonl`, see [LOGGING.md](LOGGING.md) |
+| the user's own past choices | `decisions.jsonl`, what was taken in, rejected and rewritten, see Decision log rules in `CLAUDE.md` |
+| the outside truth | what happened in Ethereum that day, listed by hand from outside the app |
+| an agent for each area | the interface in `frontend/`, the Go side, and the builds, updates, CI and docs around them |
+| made to happen | a throwaway Go test or a throwaway walk in a copy of the repository, see [TESTING.md](TESTING.md#the-walks) |
+| measured on real past data | the stories of past briefs from a report, asked again of the same local model |
+| the record of a round | the project's memory, and a decision record in `docs/decisions/` when the architecture changes |
+| logged when not picked | a GitHub issue, see [TRIAGE.md](TRIAGE.md) |
+
+What the angles brought here, so the next round knows what to expect:
+
+| The angle | Asked here | What it brought |
+| --- | --- | --- |
+| Hunt the worst mistakes | twice, five days apart | first three faults fixed and 22 logged, then 21 more in the interface, the Go side and the builds, the 13 of the first two made to happen in a test |
+| Untangle what does not work | once, over Find sources, grouping and drafts | a cause in the code for each, an order, and that Reddit can no longer be read |
+| Learn from my corrections | on the notes of stories, several times | five causes behind the weak drafts. The first was that research dropped the note before Write saw it |
+| The one question | how to represent the day in Ethereum reliably | of 24 big events 14 were in a brief, and only one had no item. Finding more sources was not the first need, telling the biggest event of a story was |
+| One part, dramatically better | judging, research, drafting | the judge's first 8 rows held 19 of the user's 76 picks, a number every later change is held to |
+| Let designs compete | research and drafting | five designs on 15 real stories. The favourite, showing the model the user's edits, lost |
+| Map what feeds what | the whole app | 20 parts and 52 links, 10 missing. The questions research left open were lost, and are searched now |
+| Compare with something stronger | an agent's own search for sources against Find sources | a rating of every source, and that news wires came in through three doors |
+| Better inputs | new sources, twice | 36 tested sources. Letting the app find them by itself took three changes that brought little, and then a count of why |
+| Take my work away | picking posts from X at night | bookmarks on X go into the brief at the next Collect |
+| Dramatically faster | Collect, research and Write | the wait for the embeddings after reading went from 5 to 22 s to about 0.1 s, read from the user's logs |
+| From first principles | builds and updates | Build on this Mac, a second way beside GitHub's |
+| Design it again | button names and shortcuts | one set of keys, in place of the ones that had grown |
+| Turn it into a rule | batching, and different life cycles | two rules in the maintenance skill, and six places on main that broke the first |
 
 ## The pull-requests skill in this project
 

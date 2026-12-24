@@ -11,7 +11,8 @@ skill is the opposite habits.
 
 **The user** is the person the agent works for, who decides what happens.
 The project's instructions say where its issues, architecture and
-decision records are.
+decision records are. Going out to look for what could be much better is
+the improvement skill.
 
 ## 1. Evidence first
 
