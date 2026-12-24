@@ -192,12 +192,14 @@ func joinRule(words int, why bool) string {
 	ties := "that ties two of its facts, by name, as the sources say it. " +
 		"One fact is the reason they give for the other, or both are part of one plan, or one led to the other, or it is a share of it, larger or smaller than it, or what it was before. " +
 		"The first ties the core's own facts. A shared topic or the same days tie nothing.\n"
+	says := "the one of joins that goes on best from what tells told, another in each draft where there are enough, in the draft's own words. It keeps what ties the two, because, so, part of or more than, and adds no fact joins does not have"
 	if why {
-		ties = "that ties the core's news to why it happened, both by name and with a word like because, as the sources say it under \"" + whyHead + "\", and never says where it was read. One is enough where they give one reason.\n"
+		ties = "that ties the core's news to why it happened, both by name and with a word like because, as the sources say it under \"" + whyHead + "\", and never says where it was read. What the news allows or changes is no reason for it. One is enough where they give one reason.\n"
+		says = "why the core's news happened, as one of joins has it, in the draft's own words, whatever the angle. It keeps the because, never says what the news allows or changes in its place, and adds no fact joins does not have"
 	}
 	return fmt.Sprintf("The core is the story's own news, never news of others. After it write joins, the story's bridges: up to %d, each one sentence of at most %d words "+ties+
 		"Then write each blurb in two parts that read on as one. tells, about %d words in %s: the core's news as its angle puts it. "+
-		"joined, about %d words in one sentence: the one of joins that goes on best from what tells told, another in each draft where there are enough, in the draft's own words. It keeps what ties the two, because, so, part of or more than, and adds no fact joins does not have. "+
+		"joined, about %d words in one sentence: "+says+". "+
 		"News of others is told only there, for what it says about the core", joinsMany, joinsWords, words-joined, sentencesOf(words-joined), joined)
 }
 
