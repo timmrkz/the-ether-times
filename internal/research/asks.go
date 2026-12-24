@@ -130,13 +130,13 @@ const whyAsk = `
 Leave the facts and the links aside now, and find out from this page why something happened.
 What happened: %s
 The question: %s
-In why give the sentences of the page that answer it, at most 3, each copied letter for letter, 5 to 45 words, each with its kind. A sentence answers it when its own words say one of these about this very event:
+In why give the one or two sentences of the page that answer it best, each copied letter for letter, 5 to 45 words, each with its kind. A sentence answers it when its own words say one of these about this very event:
 - reason: why somebody did it, what they wanted, what caused it, or what made it possible or necessary now.
 - led: an earlier event the page itself joins to it, with words like after, because, following or since.
 A sentence does not answer it when it only tells the event again, says what a thing is or how it works, says what will follow, or is about something else. Two things on the same day are no reason. When the page says that no reason is known or given, copy that sentence with the kind none. When the page says nothing on why, which is so of most pages, why is empty.
 `
 
-const whySchema = `{"type":"object","properties":{"why":{"type":"array","maxItems":3,"items":{"type":"object","properties":{"quote":{"type":"string"},"kind":{"enum":["reason","led","none"]}},"required":["quote","kind"]}}},"required":["why"]}`
+const whySchema = `{"type":"object","properties":{"why":{"type":"array","maxItems":2,"items":{"type":"object","properties":{"quote":{"type":"string"},"kind":{"enum":["reason","led","none"]}},"required":["quote","kind"]}}},"required":["why"]}`
 
 // why asks the model which sentences of the page say why the story
 // happened, read being what the note was asked of it. Nothing is asked

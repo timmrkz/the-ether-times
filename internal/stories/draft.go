@@ -178,7 +178,7 @@ func joinRule(words int, why bool) string {
 	ties := "the story's bridge: one sentence of at most %d words, no link, on what ties its facts, by name, as the sources say it: " +
 		"the reason they give, or else the plan they are part of, what they lead to, or how the numbers stand to each other. A shared topic or the same days tie nothing.\n"
 	if why {
-		ties = "the story's bridge: one sentence of at most %d words, no link, on why the news happened, by name, as the sources say it under \"" + whyHead + "\".\n"
+		ties = "the story's bridge: one sentence of at most %d words, no link, on why the news happened, by name and never where it was read, as the sources say it under \"" + whyHead + "\".\n"
 	}
 	return fmt.Sprintf("After core write joins, "+ties+
 		"Then write each blurb in two parts that read on as one. tells, about %d words in %s: the core's news as its angle puts it. "+
