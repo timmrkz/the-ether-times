@@ -41,7 +41,7 @@ func TestSearchesShowWhatFindSourcesLists(t *testing.T) {
 				{Search: istore.Search{Key: "s1", Words: "Older", Way: istore.SearchStory, Pages: 4, Failed: "Exa said 429"}, Asked: asked, Found: 2, Added: 1},
 				{Search: istore.Search{Key: "gap s1 0", Words: "Who runs it?", Way: istore.SearchGap, From: "Older", Answered: true}, Asked: asked.Add(12 * time.Hour)},
 			},
-			
+
 			Excluded: []discover.Excluded{{Site: "x.com", Left: 7}},
 		}, nil
 	}
