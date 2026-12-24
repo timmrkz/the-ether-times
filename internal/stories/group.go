@@ -71,6 +71,11 @@ func keys(it store.Item, lists map[string]bool) []string {
 		if k == "price" || k == "cross" || k == "gap" || k == "peg" {
 			add("price:" + store.PlaceAbout(it.Place))
 		}
+		// The tokens that stand for staked ETH leave their pegs together,
+		// on the day ETH falls, so what is told of them is one story.
+		if k == "staked" {
+			add("price:staked-eth")
+		}
 		// A place of data availability is named alike on every site that
 		// reads it, after growthepie's keys, da_blob_count on
 		// da_ethereum_blobs, so the same week of blobs Blobscan and

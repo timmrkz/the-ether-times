@@ -135,15 +135,75 @@ func TestAStoryOfYourOwnIsNoVerdict(t *testing.T) {
 	}
 }
 
-// A story in two briefs, taken in by a brief that never went out and
-// taken in again in the next one, is one of Tim's decisions, not two,
-// and the newest brief says which, report of 18 December 2026.
-func TestAStoryInTwoBriefsIsOneDecision(t *testing.T) {
+// A story a brief ran is one Tim took, in the words that brief ran it
+// with, also when he never pressed Done on it, and also when he rejected
+// it in the next brief because it was told. The same news under another
+// ID, rejected since it was told, is no example.
+func TestAStoryABriefRanIsOneTimTook(t *testing.T) {
 	t.Parallel()
-	newer := store.Brief{Stories: []store.Story{{ID: "a", State: store.StateReject, Headline: "The fork has a date"}}}
-	left := store.Brief{Order: []string{"a"}, Stories: []store.Story{{ID: "a", State: store.StateAccept, Headline: "The fork has a date"}}}
-	got := Decisions([]store.Brief{newer, left})
-	if strings.Count(got, "The fork has a date") != 1 || !strings.Contains(got, "rejected: The fork has a date") {
-		t.Errorf("decisions %q, want the story once, rejected as the newest brief says", got)
+	newer := store.Brief{Stories: []store.Story{
+		{ID: "a", State: store.StateReject, Headline: "The fork, once more"},
+		{ID: "b", State: store.StateReject, Headline: "The vault, once more"},
+		{ID: "c", State: store.StateReject, Headline: "The fork from a third source", Again: &store.Again{Story: "a"}},
+	}}
+	ran := store.Brief{Step: store.StepSent, Order: []string{"a", "b"}, Stories: []store.Story{
+		{ID: "a", State: store.StateAccept, Headline: "The fork has a date"},
+		{ID: "b", State: store.StateBrief, Headline: "A vault opens"},
+	}}
+	want := "- accepted: The fork has a date\n- accepted: A vault opens\n"
+	if got := Decisions([]store.Brief{newer, ran}); !strings.HasSuffix(got, ":\n"+want) {
+		t.Errorf("decisions %q, want them to end with %q", got, want)
+	}
+}
+
+// The stories the app took into a brief that never went out are not ones
+// Tim took.
+func TestAStoryOnlyTheAppTookInIsNoExample(t *testing.T) {
+	t.Parallel()
+	b := store.Brief{Order: []string{"a"}, Stories: []store.Story{{ID: "a", State: store.StateBrief, Headline: "Taken in"}}}
+	if got := Decisions([]store.Brief{b}); got != "" {
+		t.Errorf("decisions %q, want none", got)
+	}
+}
+
+// A story told by numbers in one brief and by a post in another, on one
+// ID, is a data story in both.
+func TestAStoryOfNumbersIsNoExampleInAnyBrief(t *testing.T) {
+	t.Parallel()
+	numbers := store.Brief{
+		Items:   []store.Item{{ID: "number", Kind: "finding"}},
+		Stories: []store.Story{{ID: "a", Items: []string{"number"}, Headline: "Linea up 95 %"}},
+	}
+	post := store.Brief{
+		Items:   []store.Item{{ID: "post", Kind: "post"}},
+		Stories: []store.Story{{ID: "a", Items: []string{"post"}, State: store.StateAccept, Headline: "World Chain down 25 %"}},
+	}
+	if got := Decisions([]store.Brief{numbers, post}); got != "" {
+		t.Errorf("decisions %q, want none", got)
+	}
+}
+
+// The judge reads why Tim left a story out, and the newest stories he
+// took without his notes on them, which say how to draft them. A story
+// told by a dashboard's numbers is scored by Go, so it is no example.
+func TestTheJudgeReadsWhyAStoryWasLeftOut(t *testing.T) {
+	t.Parallel()
+	b := store.Brief{
+		Items: []store.Item{{ID: "post", Kind: "post"}, {ID: "number", Kind: "finding"}},
+		Stories: []store.Story{
+			{ID: "a", Items: []string{"post"}, State: store.StateAccept, Headline: "The newest"},
+			{ID: "b", Items: []string{"post"}, State: store.StateAccept, Headline: "The one before", Note: "Say what the vault is"},
+			{ID: "c", Items: []string{"post"}, State: store.StateReject, Headline: "Two wallets"},
+			{ID: "d", Items: []string{"post"}, State: store.StateReject, Headline: "Dymension hacked", Note: "This is not Ethereum."},
+			{ID: "e", Items: []string{"number"}, State: store.StateReject, Headline: "RARI up 41 %", Note: "Neither source works"},
+			{ID: "f", Items: []string{"post"}, State: store.StateQueued, Headline: "Waiting"},
+		},
+	}
+	want := "- accepted: The newest\n- accepted: The one before\n- rejected: Dymension hacked. Tim: This is not Ethereum.\n- rejected: Two wallets\n"
+	if got := Decisions([]store.Brief{b}); !strings.HasSuffix(got, ":\n"+want) {
+		t.Errorf("decisions %q, want them to end with %q", got, want)
+	}
+	if got := Decisions(nil); got != "" {
+		t.Errorf("decisions of no brief %q, want none", got)
 	}
 }

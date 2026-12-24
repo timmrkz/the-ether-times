@@ -127,20 +127,9 @@ export default defineConfig({
     notices(),
     lines(),
   ],
-  // Which lines the interface's own tests run, counted only when asked,
-  // make interface COVERAGE=, for the nightly snapshot in Codecov, see
-  // Coverage in docs/TESTING.md. The components are counted by the walks,
-  // which are the tests that reach them. The paths are written from the
-  // top of the repository, the way Codecov names every other file.
   test: {
     // The stylesheet is read as text by theme.test.ts, which holds its
     // colours to the spec's contrast. Every other stylesheet is left out.
     css: { include: [/\/src\/app\.css/] },
-    coverage: {
-      provider: "v8",
-      include: ["src/**/*.ts"],
-      exclude: ["src/**/*.test.ts"],
-      reporter: [["lcovonly", { projectRoot: ".." }]],
-    },
   },
 });

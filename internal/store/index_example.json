@@ -1,6 +1,7 @@
 [
   {
     "out": true,
+    "step": "sent",
     "to": "2026-12-09T17:00:00Z",
     "items": [
       {

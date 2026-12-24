@@ -59,7 +59,7 @@ func needsBuild(t trees, builtFrom, newest string) (string, string) {
 	if err != nil {
 		return needed, fmt.Sprintf("The Go of %s cannot be read, so it is built: %v", newest, err)
 	}
-	app, err := appFrom(src, false)
+	app, err := appFrom(src)
 	if err != nil {
 		return needed, fmt.Sprintf("What the app of %s is built from cannot be worked out, so it is built: %v", newest, err)
 	}

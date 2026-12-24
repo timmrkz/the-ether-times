@@ -1,7 +1,7 @@
 package appbuild
 
 // bundle puts the built programs into "The Ether Times.app", the folder Finder
-// draws as one icon. It was scripts/bundle-macos.sh, and moved here so the
+// draws as one icon. It was a script, bundle-macos.sh, and moved here so the
 // shape of the app is Go with a test, the way Speaker Trail moved its own.
 //
 // This is not only a packaging step. It is what make run starts, so the

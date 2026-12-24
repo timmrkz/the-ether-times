@@ -292,6 +292,17 @@ anything else, or no profile chosen, opens where the Mac opens links,
 as before. It is the one read outside the app's folder, and it reads
 only the names of the profiles.
 
+From macOS 27 on the Mac refuses every app the browsers' folders until
+the user allows it under Files & Folders in System Settings, and it
+does not ask. The user's Mac was updated on 23 December 2026, and from
+then on no link of the app opened. The profile was read when it was
+chosen, and naming it to the browser needs no read, so a refused read,
+`browser.ErrRefused`, no longer stops a link: it opens in the profile
+chosen, unchecked, `openable` in `internal/browser`. What that gives up
+is one case, a profile removed in Chrome since, which Chrome then makes
+anew. Settings says that macOS refused, never that the profile or the
+browser is gone, and behind its info mark where to allow it.
+
 ## Later: one recording for one field
 
 A report of 11 December showed a report being dictated stop the moment

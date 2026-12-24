@@ -250,6 +250,18 @@ func TestPricesJoinByTheirAssetOnEveryExchange(t *testing.T) {
 	if !grouped(t, usdt, price("h", 8, "peg/USDT-USD", "USDT", "https://www.kraken.com/convert/usdt/usd")) {
 		t.Error("USDT off its peg on two exchanges is two stories")
 	}
+	// Two tokens of staked ETH off their pegs are one story, apart from
+	// ETH's own fall.
+	steth := price("i", 9, "staked/steth-eth", "ETH staked as stETH", "https://data.chain.link/feeds/ethereum/mainnet/steth-eth")
+	steth.Title = "stETH 1.4 % under the ETH behind it"
+	weeth := price("j", 9, "staked/weeth-eth", "ETH staked as weETH", "https://data.chain.link/feeds/ethereum/mainnet/weeth-eth")
+	weeth.Title = "weETH 1.7 % under the ETH behind it"
+	if !grouped(t, steth, weeth) {
+		t.Error("stETH and weETH off their pegs are two stories")
+	}
+	if grouped(t, coinbase, steth) {
+		t.Error("ETH's fall and stETH off its peg became one story")
+	}
 }
 
 // A measure of data availability joins the same measure on another site,

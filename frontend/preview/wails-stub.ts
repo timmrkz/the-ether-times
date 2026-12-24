@@ -298,6 +298,7 @@ let linksWhere = {
   app: "",
   folder: "",
   known: false,
+  refused: false,
   browsers: [
     {
       app: "Google Chrome",
@@ -1448,6 +1449,8 @@ const Answers = {
         return { ...stubShortcuts };
       }
       case "LinksOpen":
+        // ?refused is macOS 27 keeping the app from the browsers.
+        if (location.search.includes("refused")) return { app: "Google Chrome", folder: "Profile 1", known: false, refused: true, browsers: [] };
         return { ...linksWhere };
       case "SetLinksOpen": {
         const b = linksWhere.browsers.find((x) => x.app === args[0]);

@@ -912,6 +912,8 @@ func amount(x float64, unit string) string {
 		return strings.TrimPrefix(price(x), "$") + " BTC"
 	case PricePeg:
 		return pricePeg(x)
+	case PegETH:
+		return pegETH(x)
 	case GB:
 		if math.Abs(x) >= 999.5 {
 			return num.Figures(x/1000) + " TB"

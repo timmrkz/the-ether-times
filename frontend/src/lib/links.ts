@@ -35,7 +35,21 @@ export function linksSay(w: LinksWhere | null): string {
     const p = w.browsers.find((b) => b.app === w.app)?.profiles.find((x) => x.folder === w.folder);
     return p ? `${w.app} · ${p.name}` : "";
   }
+  // macOS 27 keeps every app from the browsers' folders, so the app
+  // cannot tell whether the profile is still there, and opens links in it.
+  if (w.folder && w.refused) return `${w.app}, in the profile chosen before`;
   if (w.folder) return "The profile chosen is gone. Choose another";
   if (profileCount(w)) return "Not chosen yet. Links open where the Mac opens them";
+  if (w.refused) return "Links open where the Mac opens them";
   return "No Chrome, Brave, Edge, Vivaldi or Chromium on this Mac";
 }
+
+// What the list says with no profile picked in it.
+export function linksNone(w: LinksWhere | null): string {
+  if (w?.refused && w.folder) return "Chosen before";
+  if (profileCount(w)) return "Choose a profile";
+  return w?.refused ? "Not allowed by macOS" : "No browser profiles";
+}
+
+// Whether the profile chosen is gone, which the list warns of.
+export const linksGone = (w: LinksWhere | null) => !!w && !w.known && !w.refused && !!w.folder;
