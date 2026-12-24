@@ -156,6 +156,14 @@ export function placesTyped(t: Today | null, places: { story: string }[]): strin
   return [...new Set(names)].join(" and ");
 }
 
+// letGoOf says in a toast which words typed last were not kept, since
+// what they were typed into takes none any more.
+export function letGoOf(t: Today | null, { brief, story }: { brief: string; story: string }): string {
+  const before = !!t && t.brief !== brief;
+  const why = before ? "the next brief had opened" : t?.went ? "the brief had gone out" : "the story is gone";
+  return `What you typed last into ${before && story ? "a story of the brief before" : placesTyped(t, [{ story }])} was not kept, since ${why}.`;
+}
+
 // firstLine is what a story of Tim's own is called before Write gives it
 // a headline, the first line of its note, as Go's firstLine names it in
 // internal/review. Both read internal/review/testdata/typed.json in their

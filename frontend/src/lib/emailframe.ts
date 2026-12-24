@@ -127,6 +127,9 @@ export function emailFrame() {
     document.body.innerHTML = d.html;
     dress(d.fields, d.most);
     for (const was of d.lost) {
+      // The mark over them is the page's stylesheet's, so it is no letter
+      // of theirs.
+      byStory(was.story, "headline")?.setAttribute("data-lost", "");
       for (const name of ["headline", "blurb"] as const) {
         const el = byStory(was.story, name);
         if (!el) continue;
@@ -286,6 +289,7 @@ export function emailFrame() {
     const story = fieldOf(e.target)?.dataset.story;
     if (!story) return;
     touched = true;
+    byStory(story, "headline")?.removeAttribute("data-lost");
     if (!stepping) {
       typedSince = true;
       undone = 0;

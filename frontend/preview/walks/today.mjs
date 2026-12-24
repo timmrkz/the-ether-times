@@ -1673,6 +1673,7 @@ try {
     expect((await notSaved()) === "Not saved" && says.name === "Yours" && says.row === `${second} kept by hand`, `${when} the card says ${JSON.stringify(says)}`);
     expect((await page.evaluate(() => document.querySelector(".pane .card.on .headline").textContent)) === `${second} kept by hand`, `${when} the card lost its words`);
     expect((await noteHolds()) === "because it matters", `${when} the note reads ${JSON.stringify(await noteHolds())}`);
+    expect(await page.evaluate(() => [...document.querySelectorAll(".pane .said.err")].some((p) => p.textContent === "Not saved")), `${when} the note does not say Not saved`);
   };
   await stillThere("left,");
   const typedOn = await page.evaluate(() => document.querySelector(".pane .card.on .headline").textContent);
@@ -1685,6 +1686,12 @@ try {
   await press("2");
   await until(() => [...document.querySelectorAll(".toast")].some((t) => /What you typed into story \d+ of (Brief|Queued|Rejected) could not be saved, so no other draft was picked/.test(t.textContent)));
   await stillThere("with another draft picked,");
+  // Research asks the note's questions first, so it waits for the note.
+  const beforeResearch = await page.evaluate(() => window.__calls.length);
+  await press("r");
+  await until(() => [...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("so nothing was researched")));
+  expect(await page.evaluate((n) => !window.__calls.slice(n).some((c) => c.name === "Research"), beforeResearch), "Research started without the note");
+  await stillThere("with Research pressed,");
   full = false;
   const savedFrom = await page.evaluate(() => window.__calls.length);
   await press("2");

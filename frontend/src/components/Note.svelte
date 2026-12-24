@@ -22,6 +22,7 @@
     typed,
     track,
     inLine = false,
+    lost = false,
     tall = false,
     blank = $bindable(true),
   }: {
@@ -41,6 +42,8 @@
     // after the other, so they are asked at once: an act pressed right
     // after finds them in that line, see lib/saves.svelte.ts.
     inLine?: boolean;
+    // lost says its words could not be saved, and still stand here.
+    lost?: boolean;
     // tall is a note that is what its story is, on a story of Tim's own,
     // where pages are pasted in whole: it starts taller and grows
     // further.
@@ -193,6 +196,9 @@
   ></textarea>
   <span class="mic"><DictateButton {d} onmousedown={stay} /></span>
 </div>
+{#if lost}
+  <p class="said err">Not saved</p>
+{/if}
 {#if d.listening && d.unheard}
   <p class="said err">{d.unheard}</p>
 {:else if !d.listening && !d.hearing && d.note}

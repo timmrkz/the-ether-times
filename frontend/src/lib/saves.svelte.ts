@@ -42,7 +42,8 @@ export interface Around {
   /** Whether the place takes no words any more: its brief is not the
    *  newest, or went out, or its story is gone. */
   over(where: Where): boolean;
-  /** The words of a place that is over were let go of. */
+  /** The words of a place that is over were let go of, not saved, which
+   *  is said once. */
   dropped(where: Where): void;
   /** Once the window shows what the Go side has after a field was logged. */
   shown(): Promise<unknown>;
@@ -118,9 +119,11 @@ export class Saves {
       if (k.failed && !k.log) this.mark(k, false);
       return true;
     } catch (e) {
-      if (!k.failed) this.around.failed(e);
       if (this.around.over(k.where)) this.drop(k);
-      else this.mark(k, true);
+      else {
+        if (!k.failed) this.around.failed(e);
+        this.mark(k, true);
+      }
       return false;
     }
   }

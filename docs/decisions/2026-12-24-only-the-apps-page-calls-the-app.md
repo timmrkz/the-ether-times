@@ -75,5 +75,7 @@ Candidates 1 and 4:
 
 A call without the pass is refused with 403 and a line in the app's log,
 which names no more than its method. Should the page ever be served without
-its pass, no call is answered and the app shows nothing of its own, which
-`TestTheInterfaceShowsThePass` is there to catch.
+its pass, no call is answered and the app shows nothing of its own.
+`TestTheWindowIsGivenThePass` holds both halves together as `main` hands
+them to Wails, and `TestTheInterfaceShowsThePass` the names both sides
+use.

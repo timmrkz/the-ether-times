@@ -71,6 +71,37 @@ func TestThePassIsInThePageAlone(t *testing.T) {
 	}
 }
 
+// What the window is given holds the pass on both sides: the page it is
+// served carries one, a call that shows it is answered, and one without it
+// is not. Either half left out, the app would answer any page or none.
+func TestTheWindowIsGivenThePass(t *testing.T) {
+	built := fstest.MapFS{"dist/app/index.html": {Data: []byte("<html><head></head></html>")}}
+	assets := windowAssets(built, nil)
+	// As Wails does: its own answer to a call, and the interface for the
+	// rest, behind the middleware.
+	served := assets.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != runtimeCalls {
+			assets.Handler.ServeHTTP(w, r)
+		}
+	}))
+	w := httptest.NewRecorder()
+	served.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
+	_, after, _ := strings.Cut(w.Body.String(), `name="`+passName+`" content="`)
+	shown, _, ok := strings.Cut(after, `"`)
+	if !ok || shown == "" {
+		t.Fatalf("the page has no pass: %s", w.Body)
+	}
+	for show, want := range map[string]int{shown: http.StatusOK, "": http.StatusForbidden} {
+		r := httptest.NewRequest(http.MethodPost, runtimeCalls, strings.NewReader("{}"))
+		r.Header.Set(passHeader, show)
+		w := httptest.NewRecorder()
+		served.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Errorf("a call that showed %q was answered %d, want %d", show, w.Code, want)
+		}
+	}
+}
+
 // Both sides name the pass alike, or the app would refuse every call.
 //
 // On the real disk: what is read is the interface's own source.

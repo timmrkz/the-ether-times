@@ -3,7 +3,7 @@
 // open in the pane, see lib/today.ts.
 
 import { api, errorText, onDrafting, onPreview, onResearch, onToday, type DraftCard, type Researching, type StoryRow, type StoryView, type Today } from "./api";
-import { after, groupOf, heardDraft, heardResearch, merges, placeAtPress, placesTyped, rowOf, sameRow, storyKey, typeOver, UNSENT, unsent, walked, type Group, type Hand, type Heard, type Live } from "./today";
+import { after, groupOf, heardDraft, heardResearch, letGoOf, merges, placeAtPress, placesTyped, rowOf, sameRow, storyKey, typeOver, UNSENT, unsent, walked, type Group, type Hand, type Heard, type Live } from "./today";
 import { polishOf } from "./polished";
 import { Saves } from "./saves.svelte";
 import { toasts } from "./toast.svelte";
@@ -85,7 +85,10 @@ class TodayState {
   readonly saves = new Saves({
     failed: (e) => toasts.say("today", errorText(e), { report: true }),
     over: ({ brief, story }) => !!this.now && !this.now.earlier && (this.now.brief !== brief || !!this.now.went || (!!story && !rowOf(this.now, story))),
-    dropped: ({ story }) => this.forget(story),
+    dropped: (where) => {
+      this.forget(where.story);
+      toasts.say("today", letGoOf(this.now, where));
+    },
     shown: () => this.reading,
   });
 
@@ -178,6 +181,9 @@ class TodayState {
     if (before?.brief !== t.brief) {
       this.last = null;
       this.follow(before, t);
+      // Words of the brief before that could not be saved never will be,
+      // which is said now rather than at the next act.
+      if (before) void this.saves.settled();
     }
     else if (this.open && !rowOf(t, this.open)) this.gone(before, this.open);
     else if (this.open && (!told || storyKey(before, this.open) !== storyKey(t, this.open))) this.read(this.open);
@@ -573,7 +579,7 @@ class TodayState {
   // it found, minutes of the model's time. Its Research says so
   // meanwhile, and the story moves up its list at the press, as with
   // redraft. The note is read while it runs, so it waits only for
-  // the note to be saved.
+  // the note to be saved, and starts nothing on one that could not be.
   async research(id: string) {
     if (this.researching.includes(id) || this.redrafting.includes(id) || this.readOnly) return;
     const place = placeAtPress(this.researching, id, this.room);
@@ -582,7 +588,7 @@ class TodayState {
     const rows = walked(this.now, this.tab, this.query).map((r) => r.id);
     if (this.open === id && rows.includes(id)) this.stood = { id, rows };
     try {
-      await this.saves.settled();
+      if (await this.unsaved("nothing was researched", id)) return;
       this.take(await api.research(id));
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });

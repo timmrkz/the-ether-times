@@ -815,6 +815,9 @@ try {
   expect(cardReads === blurbTyped, `the card reads ${JSON.stringify(cardReads)}, not what was typed`);
   await press("p");
   await mailShows((w) => document.querySelector('[data-field="blurb"]')?.textContent === w, blurbTyped);
+  // The story in the email says it over its headline, moving no word.
+  const mailMark = () => page.frameLocator(".pane iframe.email").locator("body").evaluate(() => [...document.querySelectorAll("[data-lost]")].map((el) => getComputedStyle(el, "::before").content).join());
+  expect((await mailMark()) === '"Not saved"', `the email marks ${await mailMark()}`);
   // The subject the same way.
   await page.getByLabel("Subject").click();
   await page.keyboard.press("End");
@@ -831,6 +834,7 @@ try {
   await until(() => !document.querySelector("dialog")?.open);
   await settled();
   await until(() => !document.querySelector(".pane .subject .lost"));
+  await mailShows(() => !document.querySelector("[data-lost]"));
   await mailShows((w) => document.querySelector('[data-field="blurb"]')?.textContent === w, blurbTyped);
   expect((await page.getByLabel("Subject").inputValue()) === subjectTyped, "the subject saved is not the one typed");
   const logged = await page.evaluate(() => window.__calls.filter((c) => c.name === "EditDone").slice(-2).map((c) => c.args[1] === ""));
@@ -1338,10 +1342,18 @@ try {
   const typedSubject = await subjectNow();
   await until((n) => window.__calls.slice(n).some((c) => c.name === "Retitle"), typedFrom);
   await settled();
+  // What is typed after that cannot be saved, and never will be once the
+  // next brief is open, which is said rather than lost without a word.
+  const refuse = (route) => (/\.Retitle$/.test(route.request().postDataJSON().name) ? route.fulfill({ status: 500, body: "no space left on device" }) : route.fallback());
+  await page.route("**/call", refuse);
+  await page.keyboard.type(", and more");
+  await until(() => document.querySelector(".pane .subject .lost")?.textContent === "Not saved");
   await page.evaluate(() => fetch("/brief/new", { method: "POST" }));
+  await toastSays("What you typed last into the subject was not kept, since the next brief had opened");
+  await page.unroute("**/call", refuse);
   await until((d) => document.querySelector(".today .step-day .date")?.textContent !== d, unsentDate);
   const newestDate = await title();
-  await until((s) => document.querySelector(".pane .subject input")?.value !== s, typedSubject);
+  await until((s) => !document.querySelector(".pane .subject input")?.value.startsWith(s), typedSubject);
   await page.keyboard.press("Enter");
   await settled();
   const retitled = await page.evaluate((n) => window.__calls.slice(n).filter((c) => c.name === "Retitle").map((c) => c.args), typedFrom);

@@ -95,6 +95,9 @@ describe("words that could not be saved, issue 571", () => {
     expect(await saves.settled()).toBe(true);
     expect(saves.lost(card)).toBeNull();
     expect(dropped).toEqual(["s1"]);
+    // Said as let go of, never as words that still stand there.
+    await keep(card, "late");
+    expect(dropped).toEqual(["s1", "s1"]);
     expect(said).toHaveLength(1);
     // A field logged after that says nothing either: its brief is over.
     await saves.done(card, ask("logged"));

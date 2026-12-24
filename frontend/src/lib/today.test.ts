@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { Collecting, StoryRow, Today } from "./api";
-import { after, busyIn, cards, heardDraft, heardResearch, inLine, placeAtPress, placesTyped, type Heard, dragged, dropAct, dropBefore, firstLine, found, groupOf, markAct, merges, sameRow, searched, snapShare, sourceNames, stepTo, tabWork, takesDone, tally, todayKey, typeOver, unsent, walked, workOn } from "./today";
+import { after, busyIn, cards, heardDraft, heardResearch, inLine, placeAtPress, placesTyped, letGoOf, type Heard, dragged, dropAct, dropBefore, firstLine, found, groupOf, markAct, merges, sameRow, searched, snapShare, sourceNames, stepTo, tabWork, takesDone, tally, todayKey, typeOver, unsent, walked, workOn } from "./today";
 // The cases Go's internal/review reads too, so both name a story alike.
 import shared from "../../../internal/review/testdata/typed.json";
 
@@ -624,5 +624,13 @@ describe("what is typed", () => {
     expect(placesTyped(t, [{ story: "q" }, { story: "q" }])).toBe("story 1 of Queued");
     expect(placesTyped(t, [{ story: "x" }])).toBe("story 1 of Rejected");
     expect(placesTyped(null, [{ story: "x" }])).toBe("a story");
+  });
+
+  test("that came too late for its brief says where it stood and why it was not kept", () => {
+    const t = today(["a"], [], []);
+    expect(letGoOf(t, { brief: "before", story: "" })).toBe("What you typed last into the subject was not kept, since the next brief had opened.");
+    expect(letGoOf(t, { brief: "before", story: "a" })).toBe("What you typed last into a story of the brief before was not kept, since the next brief had opened.");
+    expect(letGoOf({ ...t, went: "sent" }, { brief: "b", story: "a" })).toBe("What you typed last into story 1 of Brief was not kept, since the brief had gone out.");
+    expect(letGoOf(t, { brief: "b", story: "gone" })).toBe("What you typed last into a story was not kept, since the story is gone.");
   });
 });

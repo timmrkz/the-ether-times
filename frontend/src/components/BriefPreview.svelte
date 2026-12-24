@@ -31,8 +31,8 @@
   import { live, out, places, stepWords, SUBSTACK, wentWords, type Place } from "../lib/brief";
   import { reporting } from "../lib/reporting.svelte";
   import { preview } from "../lib/preview.svelte";
-  import { afterRest } from "../lib/rest";
   import type { Where, Wording } from "../lib/saves.svelte";
+  import { SubjectTyping } from "../lib/subject.svelte";
   import { act } from "../lib/said";
   import { findTags, marksIn, taggingOf, tagOf, withoutTag } from "../lib/tags";
   import { emailFrame, type FromFrame, type ToFrame } from "../lib/emailframe";
@@ -101,70 +101,25 @@
 
   const p = $derived(preview.now);
 
-  // The subject as Tim types it, kept a moment after the last key and
-  // logged once the field is left, the way a note is. Once it is left,
-  // the field takes the subject as saved, the one Settings makes when it
-  // was emptied: the preview read after the last key came while he was
-  // still typing, and the Go side tells it again only when it changed.
+  // The subject as Tim types it, see lib/subject.svelte.ts. Once it is
+  // left, the field takes the subject as saved, the one Settings makes
+  // when it was emptied: the preview read after the last key came while he
+  // was still typing, and the Go side tells it again only when it changed.
+  // One that could not be saved stays in the field.
   let title = $state<HTMLInputElement>();
-  let typing = $state(false);
-  let saving: number | null = null;
-  // The words as the field held them at the last key, and the brief they
-  // are the subject of. Read as they are kept, they were another field's:
-  // a page gone leaves none, and the next brief may stand there by then,
-  // issue 570.
-  type Words = { brief: string; subject: string };
-  let words: Words | null = null;
-  let kept: Words | null = null;
-  let turn = 0;
-  // The subject of the brief shown that could not be saved, which stays
-  // in the field, see lib/saves.svelte.ts.
-  const whereOf = (brief: string): Where => ({ brief, story: "", field: "subject" });
-  const lost = $derived(p ? (today.saves.lost(whereOf(p.brief)) as string | null) : null);
+  const subject = new SubjectTyping();
+  const lost = $derived(p ? subject.lost(p.brief) : null);
   $effect(() => {
-    if (!p || typing || old) return;
+    if (!p || subject.on || old) return;
     const now = lost ?? p.title;
     if (title && title.value !== now) title.value = now;
   });
-  function changed() {
-    typing = true;
-    turn++;
-    words = { brief: words?.brief ?? p?.brief ?? "", subject: title?.value.trim() ?? "" };
-    if (saving) clearTimeout(saving);
-    saving = afterRest(save, 300);
-  }
-  function save() {
-    if (saving) clearTimeout(saving);
-    saving = null;
-    if (!words || words === kept) return;
-    kept = words;
-    const { brief, subject } = words;
-    void today.saves.keep(whereOf(brief), subject, async () => {
-      await api.retitle(brief, subject);
-      await preview.load();
-    });
-  }
-  function left() {
-    if (!words) return;
-    save();
-    const { brief } = words;
-    const n = turn;
-    words = null;
-    void today.saves
-      .done(whereOf(brief), async () => today.take(await api.editDone(brief, ""), true))
-      .finally(() => n === turn && (typing = false));
-  }
-  // The next brief, opened under the hand, takes the field over at once.
-  // The one before takes no act any more, so nothing is logged on it.
   $effect(() => {
     const now = p?.brief;
-    if (!now || !words || now === words.brief) return;
-    save();
-    words = null;
-    typing = false;
+    if (now) untrack(() => subject.shows(now));
   });
   // A pane that goes says nothing of its fields in WebKit.
-  onDestroy(left);
+  onDestroy(() => subject.left());
   function key(e: KeyboardEvent) {
     if (e.key === "Enter") {
       e.preventDefault();
@@ -337,7 +292,7 @@
   // 2 px of the ink, and nothing round it moves. Its place is said in the
   // frame's pixels, which the zoom makes 0.8 of the app's. The colours of
   // a tag lie over its words, see dress in lib/emailframe.ts.
-  const fields = `[data-field]{outline:none;cursor:text;white-space:pre-wrap;overflow-wrap:break-word}[data-field]:focus{box-shadow:0 2.5px currentColor}[data-field] a[data-tag]{color:inherit!important;cursor:pointer}[data-field]:empty{min-height:1lh}.cmd [data-link]:not(a):hover{cursor:pointer;text-decoration:underline}::highlight(tag){color:#1d9bf0}`;
+  const fields = `[data-lost]{position:relative}[data-lost]::before{content:'Not saved';position:absolute;left:0;bottom:100%;font:400 15px/18px Inter,sans-serif}[data-field]{outline:none;cursor:text;white-space:pre-wrap;overflow-wrap:break-word}[data-field]:focus{box-shadow:0 2.5px currentColor}[data-field] a[data-tag]{color:inherit!important;cursor:pointer}[data-field]:empty{min-height:1lh}.cmd [data-link]:not(a):hover{cursor:pointer;text-decoration:underline}::highlight(tag){color:#1d9bf0}`;
   const fit = (paper: string, ink: string, faces: string, edge: string) =>
     `<style>${faces}html,body{background:${paper}!important;color:${ink}}html{padding-bottom:${edge}}body{margin:0;zoom:0.8}body *{background-color:transparent!important}table[role=presentation]{width:100%!important;max-width:none!important;margin:0!important}${fields}</style>`;
   // The email names no colour of its own, see internal/brief. A brief that
@@ -386,8 +341,11 @@
       const c = s.cards.find((c) => c.at === at);
       const span = c && findTags(c.blurb, tags.kept).find((t) => handleKey(t.tag.handle) === handleKey(handle));
       if (!c || !span) return;
-      await api.editDraft(brief, story, c.at, c.headline, withoutTag(c.blurb, span));
-      await api.editDone(brief, story);
+      const { at: card, headline } = c;
+      const blurb = withoutTag(c.blurb, span);
+      const where: Where = { brief, story, field: "wording" };
+      void today.saves.keep(where, { at: card, headline, blurb } satisfies Wording, () => api.editDraft(brief, story, card, headline, blurb));
+      await today.saves.done(where, () => api.editDone(brief, story));
       today.load();
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
@@ -416,7 +374,7 @@
   // at every read: a page made again loses the caret and the words typed.
   const most = $derived(p?.cashtags_a_post ?? 0);
   const page = $derived.by(() => {
-    const worn = `${fit(paper, ink, faces, edge)}${dark ? darkStyle : ""}${over(most, err)}<style>::highlight(tag-out){color:${err}}</style>`;
+    const worn = `${fit(paper, ink, faces, edge)}${dark ? darkStyle : ""}${over(most, err)}<style>::highlight(tag-out),[data-lost]::before{color:${err}}</style>`;
     return untrack(() => {
       const { brief, top } = preview.place;
       return `<!doctype html><html data-brief="${p?.brief ?? ""}" data-top="${brief === p?.brief ? top : 0}"><head><meta charset="utf-8">${policy}${script}${worn}</head><body>${old ? "" : (p?.html ?? "")}</body></html>`;
@@ -635,8 +593,8 @@
         readonly={today.readOnly}
         class:over={p?.findings.some((f) => f.kind === "cashtags" && !f.story)}
         spellcheck="true"
-        oninput={changed}
-        onblur={left}
+        oninput={(e) => subject.typed(p?.brief ?? "", e.currentTarget.value)}
+        onblur={() => subject.left()}
         onkeydown={key}
       />
     </label>

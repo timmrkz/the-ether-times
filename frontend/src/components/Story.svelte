@@ -514,6 +514,7 @@
       save={keepNote}
       done={noteDone}
       inLine
+      lost={lost !== null}
     />
     {#if story && story.unread.length > 0}
       <!-- The links of the note that Write could not read, under the

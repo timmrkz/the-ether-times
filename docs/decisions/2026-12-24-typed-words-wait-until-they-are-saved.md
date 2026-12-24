@@ -70,8 +70,8 @@ third outlives a quit, and only it needs a second file.
 
 Candidate 4, each layer using only those under it:
 
-1. The fields, `Drafts.svelte`, `BriefPreview.svelte`, `Story.svelte` and
-   `lib/typing.svelte.ts`, hand over their words with the call that saves
+1. The fields, `Drafts.svelte`, `Story.svelte`, `lib/typing.svelte.ts` for
+   the email and `lib/subject.svelte.ts` for the subject, hand over their words with the call that saves
    them, and show `lost` where there is any.
 2. `lib/today.svelte.ts` owns the one line, `today.saves`. Every act waits
    for it, and `unsaved` says in a toast what was not done, and where the
@@ -80,7 +80,8 @@ Candidate 4, each layer using only those under it:
    failed, and when it is tried again.
 
 Words are let go of only once nothing takes them any more: their brief is
-no longer the newest, or went out, or their story is gone.
+no longer the newest, or went out, or their story is gone. A toast then says which
+words were not kept, by where they stood.
 
 `hands` in `today.svelte.ts` stays apart, see
 [the record of what is typed](2026-12-24-what-is-typed-lies-over-today.md):
@@ -88,6 +89,9 @@ it is what a row shows at every key, and this is what a save holds. A save
 that goes through draws nothing.
 
 ## What follows
+
+Each field still keeps its own short rest after the last key, and its last
+words until then. A fifth field would be the time to give them one.
 
 A new field typed into on Today joins with `keep` and `done`, and Publish
 waits for it with no change. Words that were never saved are still lost

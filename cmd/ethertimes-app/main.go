@@ -50,7 +50,7 @@ var dist embed.FS
 
 // interfaceHandler serves the built interface, or a page that says how to
 // build it.
-func interfaceHandler(ours pass) http.Handler {
+func interfaceHandler(dist fs.FS, ours pass) http.Handler {
 	built, err := fs.Sub(dist, "dist/app")
 	if err == nil {
 		if _, err = fs.Stat(built, "index.html"); err == nil {
@@ -61,6 +61,19 @@ func interfaceHandler(ours pass) http.Handler {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = io.WriteString(w, notBuiltPage)
 	})
+}
+
+// windowAssets is all the window asks the app for: the interface in dist,
+// whose page alone is given the pass, and the calls of the interface,
+// which Wails answers and only that page can make, see ourcalls.go.
+func windowAssets(dist fs.FS, report *reporting) application.AssetOptions {
+	ours := newPass()
+	return application.AssetOptions{
+		Handler: interfaceHandler(dist, ours),
+		Middleware: func(next http.Handler) http.Handler {
+			return recovered(ours.calls(reportMiddleware(report)(next)))
+		},
+	}
 }
 
 const notBuiltPage = `<!DOCTYPE html>
@@ -189,18 +202,11 @@ func main() {
 		quit:  func() { app.Quit() },
 	}
 
-	// What tells the app's own page from any other, see ourcalls.go.
-	ours := newPass()
 	app = application.New(application.Options{
 		Name:        "The Ether Times",
 		Description: "Writes a daily brief on Ethereum from what was said the day before",
 		Services:    []application.Service{application.NewService(svc)},
-		Assets: application.AssetOptions{
-			Handler: interfaceHandler(ours),
-			Middleware: func(next http.Handler) http.Handler {
-				return recovered(ours.calls(reportMiddleware(svc.report)(next)))
-			},
-		},
+		Assets:      windowAssets(dist, svc.report),
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
