@@ -12,7 +12,9 @@
   // says moves another column or pushes the row's buttons out of the
   // table, and a window too narrow for them scrolls it under the row's
   // name, which stays. A row removed or moved says so in its place, where
-  // the sort puts it, with Undo. A row's buttons show while the pointer is
+  // the sort puts it, with Undo. Words of a row that can be fixed are
+  // typed over where they stand, Typed.svelte, and why they were refused
+  // is said under the row. A row's buttons show while the pointer is
   // on it, in a column that keeps the room of every button the page's rows
   // offer, so narrowing the rows moves no column. The look is listing.css.
   import type { Snippet } from "svelte";
@@ -57,8 +59,9 @@
     sorting: Sorting;
     start?: string;
     left: (r: R) => Left | undefined;
-    // The cells of a row, a td for each column, and its buttons.
-    cells: Snippet<[R]>;
+    // The cells of a row, a td for each column, and its buttons. A cell's
+    // Typed says what was wrong with its words through wrong.
+    cells: Snippet<[R, (why: string) => void]>;
     acts: Snippet<[R]>;
     // The buttons every row on the page offers, widest first.
     room: Snippet;
@@ -77,9 +80,22 @@
 
   const sort = $derived(sorting.on(columns, start));
   const shown = $derived(sorted(rows, columns, sort));
+
+  // Why the words typed over a row were refused, by the row's key.
+  let wrongs = $state<Record<string | number, string>>({});
+  // Whether Cmd is held, when a click on a row's words opens what they
+  // lead to, so they show it. One listener for the table, not one a field.
+  let cmd = $state(false);
 </script>
 
-<div class="table">
+<svelte:window
+  onkeydowncapture={(e) => (cmd = e.metaKey)}
+  onkeyupcapture={(e) => (cmd = e.metaKey)}
+  onpointermovecapture={(e) => (cmd = e.metaKey)}
+  onblur={() => (cmd = false)}
+/>
+
+<div class="table" class:cmd>
   <div class="across">
     <table class:tall class:bare style:--cols={tracks(columns)}>
       <thead>
@@ -121,9 +137,12 @@
             </tr>
           {:else}
             <tr class:asks={asks?.(r)} data-of={of?.(r)}>
-              {@render cells(r)}
+              {@render cells(r, (why) => (wrongs[keyOf(r)] = why))}
               <td class="act"><div class="acts">{@render acts(r)}</div></td>
             </tr>
+            {#if wrongs[keyOf(r)]}
+              <tr class="under"><td colspan={columns.length + 1} class="bad"><span role="alert">{wrongs[keyOf(r)]}</span></td></tr>
+            {/if}
             {@render under?.(r)}
           {/if}
         {/each}

@@ -306,6 +306,13 @@
   box-shadow: none;
 }
 
+/* Why the words typed over a row were refused, or a search failed, whole,
+   since nothing says it on hover. */
+.listing tr.under > td.bad {
+  font-size: var(--size-s);
+  color: var(--err);
+}
+
 /* The first row of a table without heads has no line over it, since
    nothing stands over it. */
 .listing .bare tbody tr:first-child td {
@@ -373,6 +380,11 @@
 /* A name or a post that opens is a button, which the line's ellipsis
    does not reach: it was cut mid-letter at the column's edge, as Tim
    found on 16 December 2026. The button ends in its own ellipsis. */
+/* Nor does a field that is typed over cut its own underline off. */
+.listing .line:has(> input.typed) {
+  overflow: visible;
+}
+
 .listing .line > .link {
   display: block;
   max-width: 100%;
@@ -391,8 +403,10 @@
 
 /* The row's own controls, Pause and the trash can, only show on the
    row the pointer is on, or that has the keyboard, so the list is not
-   a column of marks. What waits on Tim, Resume, Add or Bring back,
-   stays. Their column is as wide as the widest row of them, and they
+   a column of marks. What waits on Tim, Resume, Bring back, and the check
+   and the trash can of a suggestion, stays. In every table the trash can
+   takes a row away, whatever that means there, and stands last, so it is
+   always at the row's end, as Tim asked on 24 December 2026. Their column is as wide as the widest row of them, and they
    stand centred on the row under its line, as far from the right as
    from the line and the foot, and never cut off, since a focus ring
    goes past the button. */

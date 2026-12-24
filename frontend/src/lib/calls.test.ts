@@ -59,8 +59,9 @@ describe("what a call says in the log", () => {
       OpenItem: "01", OpenReadPage: "0", RewordPost: "01", OpenThread: "01",
       // Sources and tags, by id.
       RemoveSource: "0", PutBackSource: "0", AcceptSource: "0", PauseSource: "0", ResumeSource: "0",
-      BringBackSource: "0", WireSource: "0", KeepSource: "0", UndoSource: "0", OpenSource: "0", OpenNewest: "0",
-      EditTag: "0", RemoveTag: "0", ForgetTag: "0",
+      BringBackSource: "0", WireSource: "0", KeepSource: "0", UndoSource: "0", OpenSource: "0", OpenNewest: "0", NameSource: "0",
+      // And which field of a tag was typed over.
+      EditTag: "01", EditSuggested: "2", RemoveTag: "0", ForgetTag: "0",
       // Names from the app's own lists: a setting, a model, a kind, a
       // network, a channel, and a day or a time.
       OpenReport: "0", Listen: "0", CancelDownload: "0", UseLanguageModel: "0",

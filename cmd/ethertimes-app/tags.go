@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"maps"
 	"strings"
 	"time"
 
@@ -83,7 +84,9 @@ func tagRow(t istore.Tag) TagRow {
 // stories of the newest brief that no tag has, see store.Suggest and
 // docs/decisions/2026-12-21-tags-suggested-from-what-the-app-reads.md,
 // named by the account's own name where the app knows it, by its handle
-// until Tim names it.
+// until Tim names it, and as he typed it once he did, see EditSuggested.
+// One he typed the account of a tag over is that tag's by now, so it is
+// not suggested.
 func (s *EtherTimes) suggestedTags(tags istore.Tags) ([]TagRow, error) {
 	out := []TagRow{}
 	id := s.newest()
@@ -95,13 +98,25 @@ func (s *EtherTimes) suggestedTags(tags istore.Tags) ([]TagRow, error) {
 		return out, err
 	}
 	var accounts []istore.Account
-	s.store.data.Read(func(d *istore.Data) { accounts = s.kinds.Accounts(d.Sources) })
+	edited := map[string]istore.Tag{}
+	s.store.data.Read(func(d *istore.Data) {
+		accounts = s.kinds.Accounts(d.Sources)
+		maps.Copy(edited, d.Edited)
+	})
 	for _, g := range istore.Suggest(&b, tags, accounts) {
 		row := TagRow{Name: cmp.Or(g.Name, g.Handle), Handle: g.Handle, Link: g.Link, Free: true, From: g.From, Met: g.How}
 		if g.Network == istore.PaidX {
 			row.X = g.Handle
 		} else {
 			row.Farcaster = g.Handle
+		}
+		if t, ok := edited[istore.AccountKey(g.Network, g.Handle)]; ok {
+			_, onX := tags.Of(istore.PaidX, t.X)
+			_, onFarcaster := tags.Of(istore.NetworkFarcaster, t.Farcaster)
+			if onX || onFarcaster {
+				continue
+			}
+			row.Name, row.X, row.Farcaster, row.Handle = t.Name, t.X, t.Farcaster, t.Handle()
 		}
 		out = append(out, row)
 	}
@@ -110,23 +125,24 @@ func (s *EtherTimes) suggestedTags(tags istore.Tags) ([]TagRow, error) {
 
 // AddTag adds the account of a profile link as a tag Tim keeps, from
 // the field on Tags, the @ list of a draft or a suggestion's check, or
-// one he never wants suggested, never true, from a suggestion's cross.
-// A suggestion gives the name it shows, the account's own, which the
-// tag keeps, and the field and the @ list none.
+// one he never wants suggested, never true, from a suggestion's trash
+// can. A suggestion gives the name it shows, the account's own, which the
+// tag keeps, and the field and the @ list none. What Tim typed over the
+// suggestion before is what the tag gets, see EditSuggested.
 func (s *EtherTimes) AddTag(link, name string, never bool) (TagRow, error) {
 	return s.addOne(func(d *istore.Data) (tagAct, error) {
 		return addTag(d, link, name, never, s.store.data.Now())
 	})
 }
 
-// AddTagAs adds a suggestion with the name and the handles Tim typed over
-// it with its pencil, in one act: what EditTag refuses adds nothing. Only
-// what was typed counts, so a handle of the suggestion that a tag has on
-// the other network is no reason to refuse the one typed in its place.
-func (s *EtherTimes) AddTagAs(name, x, farcaster string) (TagRow, error) {
-	return s.addOne(func(d *istore.Data) (tagAct, error) {
-		after, err := d.AddTypedTag(name, x, farcaster, s.store.data.Now())
-		return tagAct{after: after}, err
+// EditSuggested keeps what Tim typed over one field of the suggestion of
+// the account of link, which shows it from then on, and adds nothing: only
+// its check does, as Tim asked on 24 December 2026, when Return added the
+// suggestion too. name is the name the row shows, for one he typed over
+// before he did.
+func (s *EtherTimes) EditSuggested(link, name, field, words string) error {
+	return s.store.data.Update(func(d *istore.Data) error {
+		return d.EditSuggested(link, name, istore.TagField(field), words, s.store.data.Now())
 	})
 }
 
@@ -232,11 +248,21 @@ func (s *EtherTimes) AddTags(text string) (AddedTags, error) {
 	return out, nil
 }
 
-// EditTag gives a tag the name and handles Tim typed on its row.
-func (s *EtherTimes) EditTag(id int64, name, x, farcaster string) (TagRow, error) {
+// EditTag gives a tag what Tim typed over one field of its row, a
+// store.TagField, and the others stay as they are kept, whatever the row
+// showed as he typed.
+func (s *EtherTimes) EditTag(id int64, field, words string) (TagRow, error) {
 	var before, after istore.Tag
-	err := s.store.data.Update(func(d *istore.Data) (err error) {
-		before, after, err = d.EditTag(id, name, x, farcaster)
+	err := s.store.data.Update(func(d *istore.Data) error {
+		var t istore.Tag
+		if kept := d.Tag(id); kept != nil {
+			t = *kept
+		}
+		t, err := t.With(istore.TagField(field), words)
+		if err != nil {
+			return err
+		}
+		before, after, err = d.EditTag(id, t.Name, t.X, t.Farcaster)
 		return err
 	})
 	if err != nil {
@@ -277,7 +303,7 @@ func (s *EtherTimes) OpenProfile(network, handle string) error {
 	return s.openWeb(link)
 }
 
-// ForgetTag takes back the check or the cross of a suggestion, so it is
+// ForgetTag takes back the check or the trash can of a suggestion, so it is
 // suggested again.
 func (s *EtherTimes) ForgetTag(id int64) error {
 	var before *istore.Tag

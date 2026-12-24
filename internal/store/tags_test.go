@@ -4,6 +4,8 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -370,4 +372,22 @@ func FuzzTagsOut(f *testing.F) {
 			t.Fatalf("%q: kept %s, but %q tags nobody", text, kept.Name, out)
 		}
 	})
+}
+
+// What was typed over a suggestion is kept as long as an item's words, so
+// the file does not grow with accounts no story names any more.
+func TestWhatWasTypedOverASuggestionIsForgotten(t *testing.T) {
+	d := &Data{}
+	now := time.Date(2026, 12, 24, 15, 0, 0, 0, time.UTC)
+	for handle, at := range map[string]time.Time{"old": now.Add(-EditedKept - time.Hour), "young": now.Add(-EditedKept + time.Hour)} {
+		if err := d.EditSuggested("https://x.com/"+handle, handle, TagName, "Named", at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := d.EditSuggested("https://x.com/new", "new", TagName, "Named", now); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := slices.Sorted(maps.Keys(d.Edited)), []string{"x new", "x young"}; !slices.Equal(got, want) {
+		t.Errorf("kept %q, want %q", got, want)
+	}
 }

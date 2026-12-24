@@ -38,6 +38,30 @@ type Tag struct {
 	Added time.Time `json:"added"`
 }
 
+// TagField is one thing of a tag Tim types over on Tags: its name, or
+// its handle on PaidX or on NetworkFarcaster.
+type TagField string
+
+// TagName is the field of a tag's name. Its handles are named by their
+// networks.
+const TagName TagField = "name"
+
+// With is t with words typed over its field, as typed, which EditTag and
+// EditSuggested then check.
+func (t Tag) With(field TagField, words string) (Tag, error) {
+	switch field {
+	case TagName:
+		t.Name = words
+	case PaidX:
+		t.X = words
+	case NetworkFarcaster:
+		t.Farcaster = words
+	default:
+		return Tag{}, fmt.Errorf("a tag has no %q", field)
+	}
+	return t, nil
+}
+
 // TagDays is how long one tag waits before the brief tags them again,
 // and TagsABrief how many a brief tags at most, as Tim asked on 20
 // December 2026: nobody twice in about ten days, one or two a brief.
@@ -403,7 +427,8 @@ func (d *Data) AddTag(link string, never bool, now time.Time) (Tag, error) {
 
 // AddNamedTag is AddTag naming the tag name, the account's own name a
 // suggestion shows, see AccountName, or its handle when name is empty
-// or no name a tag may have.
+// or no name a tag may have. What Tim typed over the suggestion before
+// comes first, see EditSuggested.
 func (d *Data) AddNamedTag(link, name string, never bool, now time.Time) (Tag, error) {
 	network, handle, err := ParseProfile(link)
 	if err != nil {
@@ -421,24 +446,74 @@ func (d *Data) AddNamedTag(link, name string, never bool, now time.Time) (Tag, e
 		t.Never = never
 		return *t, nil
 	}
-	if name = AccountName(name); name == "" || strings.ContainsRune(name, '@') {
-		name = handle
+	if typed, ok := d.Edited[AccountKey(network, handle)]; ok && !never {
+		return d.AddTypedTag(typed.Name, typed.X, typed.Farcaster, now)
 	}
-	t := &Tag{Name: name, Never: never, Added: now}
-	if network == PaidX {
-		t.X = handle
-	} else {
-		t.Farcaster = handle
-	}
+	t := met(network, handle, name)
+	t.Never, t.Added = never, now
 	if !never {
-		if err := d.tokenTaken(*t); err != nil {
+		if err := d.tokenTaken(t); err != nil {
 			return Tag{}, err
 		}
 	}
 	t.ID = d.NewID()
-	d.Tags = append(d.Tags, t)
-	return *t, nil
+	d.Tags = append(d.Tags, &t)
+	return t, nil
 }
+
+// met is the tag a suggestion would be: the account handle on network,
+// named by its own name, or by its handle when that is no name a tag may
+// have.
+func met(network, handle, name string) Tag {
+	if name = AccountName(name); name == "" || strings.ContainsRune(name, '@') {
+		name = handle
+	}
+	if network == PaidX {
+		return Tag{Name: name, X: handle}
+	}
+	return Tag{Name: name, Farcaster: handle}
+}
+
+// EditedKept is how long what Tim typed over a suggestion is kept: as
+// long as the words of an item, since an account no story names again
+// for that long is suggested no more.
+const EditedKept = 60 * 24 * time.Hour
+
+// EditSuggested keeps words, which Tim typed over one field of the
+// suggestion of the account of link, named name, and adds no tag: the
+// suggestion shows it from then on, and its check adds it so, as Tim
+// asked on 24 December 2026. What a tag may not have is refused as
+// EditTag refuses it, and leaves the suggestion as it was.
+func (d *Data) EditSuggested(link, name string, field TagField, words string, now time.Time) error {
+	network, handle, err := ParseProfile(link)
+	if err != nil {
+		return err
+	}
+	t, ok := d.Edited[AccountKey(network, handle)]
+	if !ok {
+		t = met(network, handle, name)
+	}
+	if t, err = t.With(field, words); err != nil {
+		return err
+	}
+	if t, err = d.checked(t); err != nil {
+		return err
+	}
+	t.Added = now
+	for account, old := range d.Edited {
+		if old.Added.Before(now.Add(-EditedKept)) {
+			delete(d.Edited, account)
+		}
+	}
+	if d.Edited == nil {
+		d.Edited = map[string]Tag{}
+	}
+	d.Edited[AccountKey(network, handle)] = t
+	return nil
+}
+
+// AccountKey is an account as Data.Edited names it.
+func AccountKey(network, handle string) string { return network + " " + Key(handle) }
 
 // tokenTaken is the error when a tag Tim keeps has the token of t, an
 // account of the same handle on the other network: a draft carries only
@@ -464,36 +539,47 @@ func (d *Data) EditTag(id int64, name, x, farcaster string) (before, after Tag, 
 	if t == nil {
 		return Tag{}, Tag{}, fmt.Errorf("there is no tag %d", id)
 	}
-	name = strings.Join(strings.Fields(name), " ")
-	x = strings.TrimPrefix(strings.TrimSpace(x), "@")
-	farcaster = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(farcaster), "@"))
-	switch {
-	case name == "":
-		return Tag{}, Tag{}, errors.New("a tag needs a name, as the brief names them in words")
-	case utf8.RuneCountInString(name) > MaxTagName:
-		return Tag{}, Tag{}, fmt.Errorf("a name is at most %d characters", MaxTagName)
-	case strings.ContainsRune(name, '@'):
-		return Tag{}, Tag{}, errors.New("a name is words, without an @")
-	case x == "" && farcaster == "":
-		return Tag{}, Tag{}, errors.New("a tag needs an account on X or on Farcaster")
-	case x != "" && !xHandle.MatchString(x):
-		return Tag{}, Tag{}, fmt.Errorf("%q is no handle on X: letters, digits and _, at most 15", x)
-	case farcaster != "" && !fcHandle.MatchString(farcaster):
-		return Tag{}, Tag{}, fmt.Errorf("%q is no name on Farcaster: small letters, digits and -, or a name.eth", farcaster)
-	}
-	for _, a := range [][2]string{{PaidX, x}, {NetworkFarcaster, farcaster}} {
-		if other, ok := d.Tags.Of(a[0], a[1]); ok && other.ID != id {
-			return Tag{}, Tag{}, fmt.Errorf("@%s is the account of %s already", a[1], other.Name)
-		}
+	typed, err := d.checked(Tag{ID: id, Name: name, X: x, Farcaster: farcaster})
+	if err != nil {
+		return Tag{}, Tag{}, err
 	}
 	if !t.Never {
-		if err := d.tokenTaken(Tag{ID: id, X: x, Farcaster: farcaster}); err != nil {
+		if err := d.tokenTaken(typed); err != nil {
 			return Tag{}, Tag{}, err
 		}
 	}
 	before = *t
-	t.Name, t.X, t.Farcaster = name, x, farcaster
+	t.Name, t.X, t.Farcaster = typed.Name, typed.X, typed.Farcaster
 	return before, *t, nil
+}
+
+// checked is t with its name and handles as they are kept, or why a tag
+// may not have them.
+func (d *Data) checked(t Tag) (Tag, error) {
+	name := strings.Join(strings.Fields(t.Name), " ")
+	x := strings.TrimPrefix(strings.TrimSpace(t.X), "@")
+	farcaster := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(t.Farcaster), "@"))
+	switch {
+	case name == "":
+		return Tag{}, errors.New("a tag needs a name, as the brief names them in words")
+	case utf8.RuneCountInString(name) > MaxTagName:
+		return Tag{}, fmt.Errorf("a name is at most %d characters", MaxTagName)
+	case strings.ContainsRune(name, '@'):
+		return Tag{}, errors.New("a name is words, without an @")
+	case x == "" && farcaster == "":
+		return Tag{}, errors.New("a tag needs an account on X or on Farcaster")
+	case x != "" && !xHandle.MatchString(x):
+		return Tag{}, fmt.Errorf("%q is no handle on X: letters, digits and _, at most 15", x)
+	case farcaster != "" && !fcHandle.MatchString(farcaster):
+		return Tag{}, fmt.Errorf("%q is no name on Farcaster: small letters, digits and -, or a name.eth", farcaster)
+	}
+	for _, a := range [][2]string{{PaidX, x}, {NetworkFarcaster, farcaster}} {
+		if other, ok := d.Tags.Of(a[0], a[1]); ok && other.ID != t.ID {
+			return Tag{}, fmt.Errorf("@%s is the account of %s already", a[1], other.Name)
+		}
+	}
+	t.Name, t.X, t.Farcaster = name, x, farcaster
+	return t, nil
 }
 
 // AddTypedTag adds a tag Tim keeps with the name and the handles he

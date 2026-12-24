@@ -85,11 +85,11 @@ describe("Sources", () => {
     const feed = row({ id: 2, kind: "Feed" });
     const retired = row({ id: 3, kind: "Forum", state: "retired" });
     const costly = row({ id: 4, costly: true });
-    expect(buttonRoom([feed], false)).toEqual({ places: false, word: "", mark: true, wire: true });
-    expect(buttonRoom([site, feed, retired], false)).toEqual({ places: true, word: "Bring back", mark: true, wire: true });
-    expect(buttonRoom([costly, row({ id: 5, state: "suggested" })], true)).toEqual({ places: false, word: "Remove", mark: false, wire: false });
+    expect(buttonRoom([feed], false)).toEqual({ places: false, life: true, wire: true });
+    expect(buttonRoom([site, feed, retired], false)).toEqual({ places: true, life: true, wire: true });
+    expect(buttonRoom([costly, row({ id: 5, state: "suggested" })], true)).toEqual({ places: false, life: true, wire: false });
     // A wire is made a source again by a mark, in Wire's place.
-    expect(buttonRoom([row({ id: 6, state: "wire" })], false)).toEqual({ places: false, word: "", mark: false, wire: true });
+    expect(buttonRoom([row({ id: 6, state: "wire" })], false)).toEqual({ places: false, life: false, wire: true });
   });
 
   // A click on a kind shows the sources of that kind alone, see
@@ -181,9 +181,9 @@ describe("Sources", () => {
     expect(lifeAct(row({ state: "retired" }), false)?.label).toBe("Bring back");
     expect(lifeAct(row({ state: "wire" }), false)).toEqual({ act: "bring back", label: "Make a source" });
     expect(lifeAct(row({ state: "removed" }), false)).toBeNull();
-    expect(lifeAct(row({ state: "active", costly: true }), true)).toBeNull();
+    expect(lifeAct(row({ state: "active", costly: true }), true)).toEqual({ act: "keep", label: "Keep" });
     expect(lifeAct(row({ state: "active", costly: true }), false)?.label).toBe("Pause");
-    expect(actSaid("keep", 12)).toBe("Removed from Suggested for 12 briefs");
+    expect(actSaid("keep", 12)).toBe("Kept, not on Suggested again for 12 briefs");
     expect(actSaid("accept", 20)).toBe("Added, on probation for 20 briefs");
   });
 

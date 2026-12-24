@@ -14,8 +14,11 @@
   // Words alone only narrow the rows, since a search costs money each
   // time it runs. What cannot be added says why at the field. Why a
   // source failed is behind the info mark in its health, which shows
-  // while the pointer is on its row. A row's trash can removes the source,
-  // and the row says so in its place with Put it back. A click on a
+  // while the pointer is on its row. A source's name is typed over where
+  // it stands, as Tim asked on 24 December 2026, and a click on it with
+  // Cmd opens its page, see Typed.svelte. A row's trash can, always last,
+  // removes the source, and the row says so in its place with Put it
+  // back. A click on a
   // source's kind shows the sources of that kind alone, kind:forum in the
   // search, the way Finder searches by kind, and a second click shows
   // every kind again.
@@ -25,13 +28,13 @@
   //
   // A source lives by its yield, see the spec's Finding new sources: the
   // app suggests sources it found, listed under Suggested with why, and a
-  // row's Add takes one in, on probation, while its trash can removes it
-  // for good. On every suggestion the trash can removes the suggestion
-  // and the button in words acts on the source: Add, or Remove on one
-  // the app suggests removing for its cost, whose trash can keeps it for
-  // the 20 briefs of a probation, as Tim asked. Pause and Resume, the
-  // marks of a player, stop and start a source, and Bring back reads a retired one again. Add,
-  // Bring back and Keep move a row out of where it was, so it says so in
+  // row's check takes one in, on probation, while its trash can removes it
+  // for good. The same two stand on one the app suggests removing for its
+  // cost: the check keeps it for the 20 briefs of a probation, and the
+  // trash can removes it. Every other act is a mark too: Pause and
+  // Resume, the marks of a player, stop and start a source, and Bring
+  // back, an arrow turning back, reads a retired one again. Add, Bring
+  // back and Keep move a row out of where it was, so it says so in
   // its place with Undo, as a removed row does.
   import { onDestroy } from "svelte";
 
@@ -56,6 +59,7 @@
   import { withGone, type Gone } from "../lib/table";
   import Table from "../components/Table.svelte";
   import Tabs from "../components/Tabs.svelte";
+  import Typed from "../components/Typed.svelte";
   import { toasts } from "../lib/toast.svelte";
 
   let page = $state<SourcesPage | null>(null);
@@ -113,7 +117,7 @@
     if (!g) return undefined;
     const end = () => (gone = gone.filter((g) => g.row.id !== r.id));
     if (!g.act) return { undo: () => putBack(r.id), end };
-    return { what: actSaid(g.act, page?.probation ?? 0), plain: g.act !== "keep", undo: () => undoLife(r.id), end };
+    return { what: actSaid(g.act, page?.probation ?? 0), plain: true, undo: () => undoLife(r.id), end };
   }
   const tabs = $derived(page ? counts(page) : { sources: 0, suggested: 0, failing: 0, wires: 0, retired: 0 });
   // The room of the buttons of every source on the page, see buttonRoom.
@@ -209,9 +213,14 @@
       .finally(() => (gone = gone.filter((g) => g.row.id !== id)));
   }
 
-  // A source's name opens its page on the web in the browser: the
-  // account, the repository, the channel, the site, as Tim asked on 11
-  // December 2026. What went wrong has no place of its own, so a toast.
+  // The name typed over a source's, which ends once the page says it.
+  // None names it by its link again.
+  function rename(r: SourceRow, words: string) {
+    return asks.act(api.nameSource(r.id, words));
+  }
+
+  // A source's name, clicked with Cmd, opens its page on the web in the
+  // browser: the account, the repository, the channel, the site. What went wrong has no place of its own, so a toast.
   function openSource(r: SourceRow) {
     api.openSource(r.id).catch(failed);
   }
@@ -225,6 +234,8 @@
   // own while there is any, so Tim sees what the readers miss, and the
   // parts of the site no reader reads.
   let mapped = $state<number | null>(null);
+
+  const lifeIcon = { accept: "check", keep: "check", pause: "pause", resume: "play", "bring back": "back", wire: "wire" } as const;
 
   const names: [Tab, string][] = [
     ["sources", "Sources"],
@@ -286,16 +297,15 @@
       <Table {columns} rows={visible} {keyOf} of={(r) => `source ${r.id}`} {sorting} start={sourcesShow.tab === "retired" ? "moved" : "name"} {left} tall={suggesting} says={suggesting ? "" : numbersSaid} asks={(r) => !suggesting && !!standing(r).more}>
         {#snippet room()}
           {#if offers.places}<button class="word" tabindex="-1">Places</button>{/if}
-          {#if offers.word}<button class="word" tabindex="-1">{offers.word}</button>{:else if offers.mark}<button class="quiet bin" tabindex="-1"><Icon name="pause" /></button>{/if}
+          {#if offers.life}<button class="quiet bin" tabindex="-1"><Icon name="pause" /></button>{/if}
           {#if offers.wire}<button class="quiet bin" tabindex="-1"><Icon name="wire" /></button>{/if}
           <button class="quiet danger bin" tabindex="-1"><Icon name="trash" /></button>
         {/snippet}
-        {#snippet cells(r)}
+        {#snippet cells(r, wrong)}
           {@const stands = standing(r)}
           <td class="name">
             <span class="line"
-              >{#if r.page}<button class="link" onclick={() => openSource(r)}>{r.name}</button
-                >{:else}<span class="selectable">{r.name}</span>{/if}</span
+              ><Typed value={r.name} label="Name of {r.name}" save={(words) => rename(r, words)} open={r.page ? () => openSource(r) : undefined} {wrong} /></span
             >
             {#if suggesting}<span class="line muted">{foundSaid(r)}</span>{/if}
           </td>
@@ -338,7 +348,6 @@
         {/snippet}
         {#snippet acts(r)}
           {@const life = lifeAct(r, suggesting)}
-          {@const asked = r.costly && suggesting}
           {#if r.places}
             <button
               class="word"
@@ -348,46 +357,25 @@
               onclick={() => (mapped = mapped === r.id ? null : r.id)}>Places</button
             >
           {/if}
-          {#if life && (life.act === "pause" || life.act === "resume")}
+          {#if life && r.state !== "wire"}
             <!-- Pause and Resume are the marks of a player, as
-                 Tim asked on 14 December 2026, with their words
-                 for the keyboard and VoiceOver. -->
-            <button
-              class="quiet bin"
-              class:shown={life.act === "resume"}
-              aria-label="{life.label} {r.name}"
-              onclick={() => live(r, life.act)}><Icon name={life.act === "pause" ? "pause" : "play"} /></button
-            >
-          {:else if life && r.state === "wire"}
+                 Tim asked on 14 December 2026, and every act is a
+                 mark, as he asked on the 24th, with its word for the
+                 keyboard and VoiceOver. What waits on Tim is always
+                 shown. -->
+            <button class="quiet bin" class:shown={life.act !== "pause"} aria-label="{life.label} {r.name}" onclick={() => live(r, life.act)}><Icon name={lifeIcon[life.act]} /></button>
+          {:else if life}
             <!-- A wire is a source again by the other half of
                  Wire, the link crossed out, shown while the
                  pointer is on the row as Pause is. -->
             <button class="quiet bin" aria-label="Make {r.name} a source again" onclick={() => live(r, life.act)}><Icon name="unwire" /></button>
-          {:else if life}
-            <button
-              class="word shown"
-              aria-label="{life.label} {r.name}"
-              onclick={() => live(r, life.act)}>{life.label}</button
-            >
           {/if}
           {#if wires(r, suggesting)}
             <!-- Follow its links as a wire's, the hand's way to
                  what the app does with a source of weak stories. -->
             <button class="quiet bin" aria-label="Make {r.name} a wire" onclick={() => live(r, "wire")}><Icon name="wire" /></button>
           {/if}
-          {#if asked}
-            <button class="word shown" aria-label="Remove {r.name}" onclick={() => remove(r)}
-              >Remove</button
-            >
-          {/if}
-          <button
-            class="quiet danger bin"
-            class:shown={r.state === "suggested" || asked}
-            aria-label={asked ? `Remove the suggestion to remove ${r.name}` : `Remove ${r.name}`}
-            onclick={() => (asked ? live(r, "keep") : remove(r))}
-          >
-            <Icon name="trash" />
-          </button>
+          <button class="quiet danger bin" class:shown={suggesting} aria-label="Remove {r.name}" onclick={() => remove(r)}><Icon name="trash" /></button>
         {/snippet}
         {#snippet under(r)}
           {#if mapped === r.id && r.places}
