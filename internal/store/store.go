@@ -10,6 +10,8 @@
 //   - briefs/<id>/brief.json holds one brief with its items and stories,
 //     see briefs.go. A few hundred posts a day would make
 //     every save of one file slow, so each brief has a file of its own.
+//   - briefs/<id>/brief.damaged.json is such a file that was damaged, set
+//     aside whole, see damaged.go.
 //   - briefs/<id>/points.bin holds what the embedding model said of the
 //     open brief's texts, see points.go. Only internal/stories writes
 //     it, and the next brief takes it over.
@@ -302,6 +304,8 @@ type Store struct {
 	// is read or written, and in the brief's folder, see indexOf.
 	briefs sync.Mutex
 	index  map[string]*briefIndex
+	// damaged hears of each brief set aside, under briefs, see HearDamage.
+	damaged func(Damage)
 	// writes counts the writes of each brief while the app runs, see
 	// Writes, under briefs.
 	writes map[string]uint64

@@ -99,6 +99,7 @@ waiting for the day the two disagree.
 | every act on a story, a draft, a source or a search, and every undo of one | `decisions.jsonl` in the app's folder, only ever appended to. An undo is a line of its own that names the line it takes back | `internal/store/decisions.go`, `Log.Append`, `Log.Undo` and `Log.Redo`. The acts on a story, a draft and the brief only from `internal/review/`, and publish with the Markdown that went out only from `internal/publish/` |
 | what the embedding model said of the open brief's texts, so a Collect after a restart asks it only about new items, [then the next brief's](decisions/2026-12-22-news-of-a-recent-brief-comes-back.md) | `briefs/<id>/points.bin` beside the brief, written whole and unflushed, see `internal/store/points.go` and [its record](decisions/2026-12-16-points-kept-with-their-brief.md) | only `internal/stories/`, as it groups and as a Collect reads, `stories.Ahead`. The next brief takes it over |
 | what the counts and the calendar read of a brief, the source, time and place of its items, which stories ran and how far publishing got, so an app just opened reads no old brief whole for them | `briefs/<id>/index.json` beside the brief, believed only for the brief of that size and time, see `internal/store/index.go` and [its record](decisions/2026-12-22-the-index-kept-with-its-brief.md) | only `internal/store/`, as it counts a brief it had to read whole |
+| a brief that is damaged, set aside so the rest of the app goes on without it | `briefs/<id>/brief.damaged.json`, the bytes as they were found, see `internal/store/damaged.go` and [its record](decisions/2026-12-24-a-damaged-file-is-set-aside.md) | only `internal/store/`, as it reads a brief that is no JSON any more. Forget empties it when it takes the words out of the others |
 | the pages research gave the model for a story, so a way of asking can be tried again on them | `briefs/<id>/pages/<story>.json` beside the brief, written unflushed, see `internal/store/pages.go` and [its record](decisions/2026-12-20-research-keeps-the-pages-it-read.md) | only `cmd/ethertimes-app/` from `research.Run.KeepPages`, `Store.AddPages`. Forget removes them with the words of the brief's items |
 | the words research searches of each brief but the one researched, so a run reads only its own brief | memory, in the app's Go side, a part of each brief made again when the store wrote it since, `store.PerBrief`, see [its record](decisions/2026-12-21-the-archive-kept-a-brief-at-a-time.md) | only `internal/research/`, `research.Shelf`, held by `cmd/ethertimes-app/` |
 | the briefs of the last month as finding sources and the Searches page read them, most words left out | memory, in the app's Go side, each made again when the store wrote it since, `store.PerBrief`, see [its record](decisions/2026-12-23-what-is-made-of-a-brief-kept-until-it-changes.md) | only `internal/discover/`, `discover.Finder` |
@@ -196,9 +197,11 @@ which reads this file.
    its own beyond what the hand is doing. Held by the review.
 3. Plain files, no database. Every file but the decision log is written
    whole and replaced in one step, so a crash leaves the last good file.
-   The log is only appended to, and nothing rewrites a line of it. Held
-   by the tests in `internal/store/`, which write and read every file
-   from several goroutines at once.
+   The log is only appended to, and nothing rewrites a line of it. A
+   brief or a line of the log that is damaged all the same costs what was
+   in it and nothing else, and its bytes are kept, see
+   `internal/store/damaged.go`. Held by the tests in `internal/store/`,
+   which write and read every file from several goroutines at once.
 4. A key is read by `internal/keys/` alone, kept in a file only the
    user's account can read, and never logged. Held by its tests, which
    check the mode, and by the review.

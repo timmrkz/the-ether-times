@@ -398,6 +398,8 @@ type EtherTimes struct {
 	// resuming is the research a Relaunch ended, held until the window
 	// first asks for Today, see researchAtStart.
 	resuming heldForWindow
+	// damage tells the window of a brief that was set aside, see damaged.go.
+	damage damage
 	// finding runs Find sources, see finding.go, and searches lists what
 	// its runs ask Exa, discover.Finder.Searches, for the Searches page.
 	finding  finding

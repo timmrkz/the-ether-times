@@ -781,6 +781,9 @@ func (f *Finder) briefsFrom(since time.Time) ([]store.Brief, error) {
 			continue
 		}
 		b, err := f.month.Of(f.Store, id, searched)
+		if errors.Is(err, store.ErrDamaged) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}

@@ -39,6 +39,7 @@ var told = map[string]reflect.Type{
 	string(researchEvent):         carries(researchEvent),
 	string(draftingEvent):         carries(draftingEvent),
 	string(keysEvent):             carries(keysEvent),
+	string(damagedEvent):          carries(damagedEvent),
 }
 
 func carries[T any](event[T]) reflect.Type { return reflect.TypeFor[T]() }
@@ -101,6 +102,7 @@ func TestEveryPartTellsTheWindowOnItsOwnEvent(t *testing.T) {
 		{string(reportDraftEvent), func() { s.report.said(ReportDraft{}) }},
 		{string(modelsEvent), func() { s.downloads.changed() }},
 		{string(collectingEvent), func() { s.collecting.tell(Collecting{}) }},
+		{string(damagedEvent), func() { s.damage.tell("") }},
 	}
 	for _, step := range steps {
 		heard.names = nil

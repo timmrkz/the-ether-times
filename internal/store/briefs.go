@@ -919,8 +919,20 @@ func (s *Store) Briefs() ([]string, error) {
 
 // briefIDs lists the folders that hold a brief's file. A folder without
 // one is no brief: the app quit between making it and writing into it,
-// and the next brief of its day is written into it, issue 232.
+// and the next brief of its day is written into it, issue 232. Nor is one
+// whose brief was set aside, see DamagedFile.
 func (s *Store) briefIDs() ([]string, error) {
+	all, err := s.everyBrief()
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(all, func(id string) bool { x := s.index[id]; return x != nil && x.Damaged }), nil
+}
+
+// everyBrief is briefIDs with the briefs that were set aside, whose index is
+// then in memory and says so: the counts still count them, and no new brief
+// takes the ID of one.
+func (s *Store) everyBrief() ([]string, error) {
 	dir := filepath.Join(s.dir, BriefsDir)
 	entries, err := afero.ReadDir(s.files, dir)
 	if err != nil {
@@ -928,19 +940,27 @@ func (s *Store) briefIDs() ([]string, error) {
 	}
 	var ids []string
 	for _, e := range entries {
-		if !e.IsDir() || !briefID.MatchString(e.Name()) {
+		id := e.Name()
+		if !e.IsDir() || !briefID.MatchString(id) {
 			continue
 		}
-		if _, ok := s.index[e.Name()]; !ok {
-			has, err := afero.Exists(s.files, filepath.Join(dir, e.Name(), BriefFile))
+		if _, ok := s.index[id]; !ok {
+			has, err := afero.Exists(s.files, filepath.Join(dir, id, BriefFile))
 			if err != nil {
 				return nil, err
 			}
 			if !has {
-				continue
+				_, aside, err := s.isAside(id)
+				if err != nil {
+					return nil, err
+				}
+				if !aside {
+					continue
+				}
+				s.holdIndex(s.asideIndex(id))
 			}
 		}
-		ids = append(ids, e.Name())
+		ids = append(ids, id)
 	}
 	// A date sorts by its text. A second brief of a day, -2, after the
 	// first, which has no number.
@@ -961,8 +981,8 @@ func (s *Store) briefIDs() ([]string, error) {
 
 // BriefBytes is the file of the brief id as it is on the disk, read
 // under the lock a brief is written under, so it is always whole. A
-// report of a problem carries it, and a brief this build cannot read is
-// carried too, since it may be the fault.
+// report of a problem carries it, and a brief this build cannot read, or
+// that was set aside, is carried too, since it may be the fault.
 func (s *Store) BriefBytes(id string) ([]byte, error) {
 	path, err := s.briefPath(id)
 	if err != nil {
@@ -970,10 +990,16 @@ func (s *Store) BriefBytes(id string) ([]byte, error) {
 	}
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
-	return afero.ReadFile(s.files, path)
+	raw, err := afero.ReadFile(s.files, path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return afero.ReadFile(s.files, filepath.Join(filepath.Dir(path), DamagedFile))
+	}
+	return raw, err
 }
 
-// Brief reads the brief id.
+// Brief reads the brief id. One that is damaged is set aside and answered
+// with ErrDamaged, now and each time after, and what reads several briefs
+// passes over it.
 func (s *Store) Brief(id string) (Brief, error) {
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
@@ -987,6 +1013,9 @@ func (s *Store) readBrief(id string) (Brief, error) {
 	}
 	raw, err := afero.ReadFile(s.files, path)
 	if errors.Is(err, fs.ErrNotExist) {
+		if _, aside, _ := s.isAside(id); aside {
+			return Brief{}, errDamaged(id)
+		}
 		return Brief{}, fmt.Errorf("%s: %w", id, ErrNoBrief)
 	}
 	if err != nil {
@@ -994,6 +1023,9 @@ func (s *Store) readBrief(id string) (Brief, error) {
 	}
 	var b Brief
 	if err := json.Unmarshal(raw, &b); err != nil {
+		if !json.Valid(raw) {
+			return Brief{}, s.setAside(id, path, err)
+		}
 		return Brief{}, fmt.Errorf("%s cannot be read: %w", path, err)
 	}
 	if b.Version > Version {
@@ -1010,7 +1042,7 @@ func (s *Store) readBrief(id string) (Brief, error) {
 func (s *Store) NewBrief(at, from time.Time) (Brief, error) {
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
-	ids, err := s.briefIDs()
+	ids, err := s.everyBrief()
 	if err != nil {
 		return Brief{}, err
 	}
@@ -1422,16 +1454,12 @@ func (s *Store) OpenBrief(now time.Time) (Brief, error) {
 func (s *Store) BriefToCollect(now time.Time) (b Brief, opened bool, err error) {
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
-	ids, err := s.briefIDs()
+	last, ids, err := s.lastBrief()
 	if err != nil {
 		return Brief{}, false, err
 	}
 	from := now.Add(-FirstWindow)
-	var last Brief
-	if len(ids) > 0 {
-		if last, err = s.readBrief(ids[len(ids)-1]); err != nil {
-			return Brief{}, false, err
-		}
+	if last.ID != "" {
 		if !last.Out() && !last.Over(now) {
 			return last, false, nil
 		}
@@ -1441,6 +1469,20 @@ func (s *Store) BriefToCollect(now time.Time) (b Brief, opened bool, err error) 
 	}
 	b, err = s.newBrief(ids, now, from, &last)
 	return b, err == nil, err
+}
+
+// lastBrief is the newest brief that can be read, the zero Brief for none,
+// and every brief there is, those set aside too.
+func (s *Store) lastBrief() (last Brief, all []string, err error) {
+	if all, err = s.everyBrief(); err != nil {
+		return Brief{}, nil, err
+	}
+	for _, id := range slices.Backward(all) {
+		if last, err = s.readBrief(id); !errors.Is(err, ErrDamaged) {
+			return last, all, err
+		}
+	}
+	return Brief{}, all, nil
 }
 
 // carryQueued starts next with the stories queued in last, whole: the
@@ -1509,7 +1551,7 @@ func carryQueued(last, next *Brief) {
 func (s *Store) briefsSince(since time.Time, fn func(x *briefIndex)) error {
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
-	ids, err := s.briefIDs()
+	ids, err := s.everyBrief()
 	if err != nil {
 		return err
 	}
@@ -1545,7 +1587,7 @@ const Carried = 5
 func (s *Store) RanPlaces(id string, back int) (map[string]bool, error) {
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
-	ids, err := s.briefIDs()
+	ids, err := s.everyBrief()
 	if err != nil {
 		return nil, err
 	}
@@ -1584,7 +1626,7 @@ func (s *Store) RanPlaces(id string, back int) (map[string]bool, error) {
 func (s *Store) OutBefore(id string) (int, error) {
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
-	ids, err := s.briefIDs()
+	ids, err := s.everyBrief()
 	if err != nil {
 		return 0, err
 	}
@@ -1612,13 +1654,15 @@ type BriefDay struct {
 	Step string
 }
 
-// BriefDays is every brief there is, the oldest first, from their index,
+// BriefDays is every brief there is to open, the oldest first, from their index,
 // see indexOf, so the calendar opens without reading one whole, issue
 // 479.
 func (s *Store) BriefDays() ([]BriefDay, error) {
 	var out []BriefDay
 	err := s.briefsSince(time.Time{}, func(x *briefIndex) {
-		out = append(out, BriefDay{x.ID, dayOf(x.To), x.Step})
+		if !x.Damaged {
+			out = append(out, BriefDay{x.ID, dayOf(x.To), x.Step})
+		}
 	})
 	return out, err
 }
@@ -1657,10 +1701,14 @@ func (s *Store) Tagged(since time.Time, except string) (map[string]time.Time, er
 }
 
 // ItemIDs is the ID of every item of the briefs from the day of since on,
-// so a collection drops what it saw before.
+// so a collection drops what it saw before. The items of a brief that was
+// set aside before it went out reached nobody, so they are not among them.
 func (s *Store) ItemIDs(since time.Time) (map[string]bool, error) {
 	seen := map[string]bool{}
 	err := s.briefsSince(since, func(x *briefIndex) {
+		if x.Damaged && !x.Out {
+			return
+		}
 		for _, it := range x.Items {
 			seen[it.ID] = true
 		}

@@ -234,10 +234,17 @@ func (s *EtherTimes) Today() (review.Today, error) {
 	// The window listens once it asks, so the research a Relaunch ended
 	// starts now, see researchAtStart.
 	s.resuming.run()
+	s.damage.listen()
 	s.todayMade.mu.Lock()
 	defer s.todayMade.mu.Unlock()
 	id, view := s.shownOf(s.newest())
 	t, err := s.review.Today(id)
+	for errors.Is(err, istore.ErrDamaged) {
+		// Set aside as it was read, so the newest of the others shows.
+		s.newestAgain()
+		id, view = s.shownOf(s.newest())
+		t, err = s.review.Today(id)
+	}
 	t.View = view
 	s.todayMade.n++
 	t.Made = s.todayMade.n

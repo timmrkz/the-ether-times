@@ -246,6 +246,9 @@ func Current(st *store.Store) (string, error) {
 	}
 	for i := len(ids) - 1; i >= 0; i-- {
 		b, err := st.Brief(ids[i])
+		if errors.Is(err, store.ErrDamaged) {
+			continue
+		}
 		if err != nil {
 			return "", err
 		}
@@ -268,6 +271,9 @@ func Copied(st *store.Store) ([]string, error) {
 	var copied []string
 	for i := len(ids) - 1; i >= 0; i-- {
 		b, err := st.Brief(ids[i])
+		if errors.Is(err, store.ErrDamaged) {
+			continue
+		}
 		if err != nil {
 			return copied, err
 		}
@@ -294,6 +300,9 @@ func briefsBefore(st *store.Store, id string, n int, sent bool) ([]store.Brief, 
 			continue
 		}
 		b, err := st.Brief(ids[i])
+		if errors.Is(err, store.ErrDamaged) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}

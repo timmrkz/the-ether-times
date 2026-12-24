@@ -57,7 +57,8 @@ shown in Finder:
 - what Find sources works from and found: the sources, the searches,
   the sites left out and how its last run ended, `sources.json`
 - every brief, as the store keeps it, `briefs/2026-12-14.json` and on,
-  and `about.json` names the one Today shows
+  and `about.json` names the one Today shows. One that was damaged and set
+  aside goes along as its bytes were found
 - the pages research gave the model for the stories of the last seven
   briefs, `pages/2026-12-14/<story>.json` and on, so a way of asking
   can be tried again on them
@@ -283,6 +284,9 @@ jq -c 'select(.story == "<id>") | {seq, at, act, note, undoes}' decisions.jsonl
   out with the reason, a draft kept from before, and the report made
   with how many characters and pictures, never what was written, and a
   brief or the decision log it had to go without, with why.
+- **The store**, `store`: a brief that is damaged and was set aside, by
+  its id, and how many lines of the decision log are passed over and the
+  number of the first. Never what the file holds.
 - **Dictation**, `listen`: with the number of the `recording` and, like a
   job, the act that started it. How long it was, how many words, how
   many passes of the speech model and the slowest, never what was said.

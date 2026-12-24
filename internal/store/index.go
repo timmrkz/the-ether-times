@@ -5,6 +5,7 @@ import (
 	_ "embed" // for indexExample
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"slices"
 	"time"
@@ -63,6 +64,9 @@ type briefIndex struct {
 	// ID is the brief's own, so a brief leaves itself out, see Tagged. The
 	// file does not say it, its folder does.
 	ID string `json:"-"`
+	// Damaged says the brief was set aside, see DamagedFile, and this is
+	// what it was when it was last counted. The file does not say it.
+	Damaged bool `json:"-"`
 	// Out says the brief went out, see Brief.Out, Step is how far
 	// publishing got, Brief.Step, and To the end of its window.
 	Out   bool      `json:"out,omitempty"`
@@ -134,11 +138,14 @@ func indexed(b *Brief) *briefIndex {
 }
 
 // keepIndex keeps b's index in memory, with the briefs lock held.
-func (s *Store) keepIndex(b *Brief) {
+func (s *Store) keepIndex(b *Brief) { s.holdIndex(indexed(b)) }
+
+// holdIndex keeps x in memory, with the briefs lock held.
+func (s *Store) holdIndex(x *briefIndex) {
 	if s.index == nil {
 		s.index = map[string]*briefIndex{}
 	}
-	s.index[b.ID] = indexed(b)
+	s.index[x.ID] = x
 }
 
 // indexOf is the index of the brief id, with the briefs lock held: the one
@@ -161,19 +168,17 @@ func (s *Store) indexOf(id string) (*briefIndex, error) {
 	if err == nil {
 		if x := s.readIndex(at, info.Size(), info.ModTime().UnixNano()); x != nil {
 			x.ID = id
-			if s.index == nil {
-				s.index = map[string]*briefIndex{}
-			}
-			s.index[id] = x
+			s.holdIndex(x)
 			return x, nil
 		}
 	}
 	// A brief that is not there is said by readBrief.
-	if _, err := s.readBrief(id); err != nil {
+	_, err = s.readBrief(id)
+	if err != nil && !errors.Is(err, ErrDamaged) {
 		return nil, err
 	}
 	x := s.index[id]
-	if info != nil {
+	if info != nil && err == nil {
 		// One that cannot be written costs the next launch a read of the
 		// whole brief and nothing else, so it fails nothing here.
 		if raw, err := json.Marshal(indexFile{indexWay, info.Size(), info.ModTime().UnixNano(), x}); err == nil {
@@ -186,13 +191,20 @@ func (s *Store) indexOf(id string) (*briefIndex, error) {
 // readIndex reads the index at path, and nil when there is none, or it is
 // not that of the brief of size written at written, or of this build's way.
 func (s *Store) readIndex(path string, size, written int64) *briefIndex {
-	raw, err := afero.ReadFile(s.files, path)
-	if err != nil {
-		return nil
-	}
-	var f indexFile
-	if json.Unmarshal(raw, &f) != nil || f.Way != indexWay || f.Size != size || f.Written != written {
+	f, ok := s.indexFileOf(path)
+	if !ok || f.Way != indexWay || f.Size != size || f.Written != written {
 		return nil
 	}
 	return f.Index
+}
+
+// indexFileOf reads the file of an index at path, whatever brief and way it
+// is of, and says whether there is one.
+func (s *Store) indexFileOf(path string) (indexFile, bool) {
+	raw, err := afero.ReadFile(s.files, path)
+	if err != nil {
+		return indexFile{}, false
+	}
+	var f indexFile
+	return f, json.Unmarshal(raw, &f) == nil && f.Index != nil
 }
