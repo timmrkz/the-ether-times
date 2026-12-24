@@ -202,12 +202,11 @@ func (s *Source) Collected(c Collection) {
 		s.Found = c.At
 	}
 	if c.Cost > 0 {
-		spent, once := c.Cost, min(c.Once, c.Cost)
-		if s.Spent.Month == MonthOf(c.At) {
-			spent += s.Spent.Micros
-			once += s.Spent.Once
+		if month := MonthOf(c.At); s.Spent.Month != month {
+			s.Spent = Spend{Month: month, Newer: s.Spent.Newer}
 		}
-		s.Spent = Spend{Month: MonthOf(c.At), Micros: spent, Once: once}
+		s.Spent.Micros += c.Cost
+		s.Spent.Once += min(c.Once, c.Cost)
 	}
 }
 

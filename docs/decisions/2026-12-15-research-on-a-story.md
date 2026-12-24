@@ -266,7 +266,7 @@ Entropy Framework, and 7 of its 8 drafts told that.
   about, where it names anything else: a hack on Base.
 - A headline with no name is about what the titles of its other items
   name, where the first item says it too. With none there either, every
-  page was let through, until 24 December, see below.
+  page was let through, until 24 December 2026, see below.
 - A people is its land, so the Russian Duma's story reads of Russia.
 - A question of the note on Swarm and Ethereum is about Swarm, for the
   pages it brings and for the facts that answer it.
@@ -306,26 +306,32 @@ page the archive gave went through.
   examples, "clients, including Geth", are left out, since other news of
   Geth is not its news. A story that names nothing there either, or that
   the user wrote with no item, takes every page as before.
+- A link is no name. A headline that holds nothing else is about what the
+  post goes on to name.
 - A page about other news may name the story's subject in passing and is
-  read. A fact of it is now looked at by itself: when neither its words
-  nor its page's title or link name what the story is about, it closes no
-  question of Settings, and it is the first to go when the file is full.
-  It still answers a question of the note or of the story's own, and the
-  file keeps it while there is room, since now and then one belongs to
-  the story without naming it: about 10 of the 106 found in 591 facts,
-  read one by one.
-- A drafting does not read such a fact, unless it answers a question.
-  Asked for facts no other draft has, the drafts of Pendle's fallen
-  volume each ended on what all 670 yield protocols hold, with nothing
-  that joins the two. The fact check reads it, since the user may type
-  it.
+  read. Each of its facts is now looked at by itself: when neither its
+  words nor its page's title or link name what the story is about, it
+  never enters the file. The core, the background, the sides, the plan,
+  the drafts and the research of later stories are all written from the
+  file, so none of them tells it. On a short page, a post, every fact
+  counts as the story's when the page names it.
+- A question of the note, one the story raised and the one of Ethereum's
+  share of an industry still take such a fact, since they ask for it. One
+  of Settings names nothing and would take any.
 
-Tried on the 27 stories researched on 23 and 24 December, from the pages
-their files name. The story above keeps its own 4 facts and none of the
-26. Two stories had headlines with no name, and 18 of their 21 pages that
-gave facts are left out. In the other 25, 2 of some 129 answered questions
-were closed by facts of other news alone, so research there reads on
-about as long as before.
+Marking the facts in the file and leaving them out of the drafts was
+built first and taken out again. The background and the sides, written
+from the same facts, still told a flaw of other pools as the reason for a
+pause, and a fact of the story's own that repeated a marked one was lost
+with it.
+
+Tried on the 26 stories researched on 23 and 24 December, on the 609
+facts in their files. 97 of them no longer enter: 64 of pages that are no
+longer read, and 33 of pages that are, of which about 9 belong to their
+story after all. The story above keeps its own 4 facts and none of the
+26. 13 of 137 settled questions of Settings stay open, 11 of them in the
+two stories whose headline was cut before a name, so research reads on
+there, up to its four turns.
 
 ## Later: a hack says on which chain it happened
 

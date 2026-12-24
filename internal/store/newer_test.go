@@ -19,7 +19,7 @@ const newerFile = `{
 	"last_id": 9,
 	"later_counts": {"2026-12-24": {"asked": 2, "answered": 1}},
 	"sources": [{"id": 3, "kind": "feed", "address": "https://blog.ethereum.org/feed.xml", "state": "active", "added": "2026-12-01T00:00:00Z",
-		"later_rank": 7, "health": [{"at": "2026-12-23T12:00:00Z", "found": 1, "took": 5, "later_bytes": 4096}]}],
+		"later_rank": 7, "spent": {"month": "2026-12", "micros": 5000, "later_calls": 3}, "health": [{"at": "2026-12-23T12:00:00Z", "found": 1, "took": 5, "later_bytes": 4096}]}],
 	"searches": [{"key": "yours 4", "words": "client releases", "way": "yours", "added": "2026-12-01T00:00:00Z", "later_told": true}],
 	"tags": [{"id": 5, "name": "Aave", "x": "aave", "added": "2026-12-01T00:00:00Z", "later_site": "aave.com"}],
 	"suggestions_edited": {"x lido": {"id": 0, "name": "Lido", "x": "lido", "added": "2026-12-01T00:00:00Z", "later_note": "typed"}}
@@ -43,7 +43,7 @@ func TestAnOlderBuildWritesBackWhatANewerOneKept(t *testing.T) {
 			t.Fatalf("read %d sources, %d searches, %d tags and %d suggestions, want one of each", len(d.Sources), len(d.Searches), len(d.Tags), len(d.Edited))
 		}
 		d.LanguageModel = "gemma"
-		d.Sources[0].Collected(Collection{At: stopped(), Found: 2})
+		d.Sources[0].Collected(Collection{At: stopped(), Found: 2, Cost: 7000})
 		if _, _, err := d.PauseSearch(*d.Searches[0], true, stopped()); err != nil {
 			return err
 		}
@@ -72,7 +72,11 @@ func TestAnOlderBuildWritesBackWhatANewerOneKept(t *testing.T) {
 		SpeechModel   string          `json:"speech_model"`
 		Counts        json.RawMessage `json:"later_counts"`
 		Sources       []struct {
-			Rank   int `json:"later_rank"`
+			Rank  int `json:"later_rank"`
+			Spent struct {
+				Micros int `json:"micros"`
+				Calls  int `json:"later_calls"`
+			} `json:"spent"`
 			Health []struct {
 				Found int `json:"found"`
 				Bytes int `json:"later_bytes"`
@@ -105,6 +109,9 @@ func TestAnOlderBuildWritesBackWhatANewerOneKept(t *testing.T) {
 		t.Errorf("the source came back as %+v, want its later_rank of 7", got.Sources)
 	} else if h := got.Sources[0].Health; len(h) != 2 || h[0].Bytes != 4096 || h[1].Found != 2 || h[1].Bytes != 0 {
 		t.Errorf("its health came back as %+v, want the first with its later_bytes and the new one without", h)
+	}
+	if len(got.Sources) == 1 && (got.Sources[0].Spent.Micros != 12_000 || got.Sources[0].Spent.Calls != 3) {
+		t.Errorf("what it cost came back as %+v, want both collections added up with its later_calls", got.Sources[0].Spent)
 	}
 	if len(got.Searches) != 1 || !got.Searches[0].Paused || !got.Searches[0].Told {
 		t.Errorf("the search came back as %+v, want it paused with its later_told", got.Searches)

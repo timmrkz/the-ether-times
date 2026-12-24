@@ -35,33 +35,6 @@ func TestAResearchedStoryIsDraftedFromItsFile(t *testing.T) {
 	}
 }
 
-// A drafting reads no fact of other news, which every draft of Pendle's
-// fallen volume told beside it with nothing joining the two, but one that
-// answers a question somebody asked, and the fact check reads them all.
-func TestADraftingReadsNoFactOfOtherNews(t *testing.T) {
-	t.Parallel()
-	const own, other, asked = "Volume on Pendle fell to $54.8 million", "All 670 protocols hold $3.3 billion", "Spark pays 4 % on the same deposits"
-	items := map[string]store.Item{"a": {ID: "a", URL: "https://news.example/1", Kind: "article", Text: "Pendle fell."}}
-	s := store.Story{ID: "s", Items: []string{"a"}, Research: &store.Research{
-		Facts: []store.Fact{
-			{ID: 1, Quote: own, Page: "https://news.example/1", Kind: "news"},
-			{ID: 2, Quote: other, Page: "https://news.example/2", Kind: "news", Other: true},
-			{ID: 3, Quote: asked, Page: "https://news.example/3", Kind: "news", Other: true},
-		},
-		Questions: []store.Question{{ID: 1, Text: "What do others pay?", Note: true, State: store.QuestionAnswered, Answer: []int{3}}},
-	}}
-	draft := DraftAsk(s, "Brief.", "Style.", "", Angles[:2], 40, time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC), items, nil, "", nil).User
-	if !strings.Contains(draft, own) || !strings.Contains(draft, asked) || strings.Contains(draft, other) {
-		t.Errorf("the drafting reads %q, want its own fact and the one asked for, and not the one of other news", draft)
-	}
-	if check := BackedCheck(s, nil, items, nil, "", nil).lookAsk().User; !strings.Contains(check, own) || !strings.Contains(check, asked) || !strings.Contains(check, other) {
-		t.Errorf("the fact check reads %q, want every fact", check)
-	}
-	if len(s.Research.Facts) != 3 {
-		t.Errorf("the story keeps %d facts, want its 3", len(s.Research.Facts))
-	}
-}
-
 // Research saved before its background and sides were kept free of fact
 // ids is drafted without them: the facts are listed with no numbers, so
 // "[2, 8]" points to nothing and the drafts copied it as footnotes,

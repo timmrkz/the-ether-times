@@ -398,7 +398,6 @@ func Blurbs(briefs []store.Brief) string {
 // and, for a redraft, the drafts before and what Tim asked. It thinks
 // first, for at most draftThink tokens.
 func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words int, today time.Time, items map[string]store.Item, names map[int64]Source, asked string, pages []store.Linked) Ask {
-	s.Research = forDrafts(s.Research)
 	n := len(angles)
 	system := strings.TrimSpace(brief) + "\n\nThe house style: " + strings.TrimSpace(style) + "\n\n" + draftFormat(words)
 	asked = oneLine(asked)

@@ -80,13 +80,6 @@ type Fact struct {
 	// Also is every other page that states it, a second source that
 	// makes it surer but is no new fact.
 	Also []string `json:"also,omitempty"`
-	// Other says neither it nor its page names what the story is about,
-	// see research.state.tells: a page about other news gave it. It
-	// closes no question of Settings and is the first to go when the
-	// file is full, and a drafting reads it only when it answers a
-	// question, see stories.forDrafts. Not known of a fact noted before
-	// 24 December 2026, which counts as the story's.
-	Other bool `json:"other,omitempty"`
 }
 
 // Words is what the fact states: the model's words for it when it has

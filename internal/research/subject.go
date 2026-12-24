@@ -91,17 +91,17 @@ func subjectOf(headline, text string, finding bool, written usage) subject {
 // words, see subjectOfPost. A story left with no subject took every page
 // of the archive that shares a word with it, and told their news.
 func subjectIn(headline string, items []store.Item, text string, finding bool, written usage) subject {
-	s := subjectOf(headline, text, finding, written)
+	s := subjectOf(withoutLinks(headline), text, finding, written)
 	if !s.none() || len(items) == 0 {
 		return s
 	}
-	if s = subjectOf(items[0].Title, text, finding, written); !s.none() {
+	if s = subjectOf(withoutLinks(items[0].Title), text, finding, written); !s.none() {
 		return s
 	}
 	var out subject
 	head := items[0].Title + "\n" + items[0].Text + "\n" + poster(items[0])
 	for _, it := range items[1:] {
-		o := subjectOf(it.Title, text, finding, written)
+		o := subjectOf(withoutLinks(it.Title), text, finding, written)
 		if slices.ContainsFunc(slices.Concat(o.names, o.plain), func(term string) bool { return mentioned(head, term) > 0 }) {
 			out.names, out.plain, out.beside = append(out.names, o.names...), append(out.plain, o.plain...), o.beside
 		}
@@ -121,8 +121,7 @@ func subjectIn(headline string, items []store.Item, text string, finding bool, w
 // one who posted it, who tells of their own work as we do. A name it
 // gives only as an example, "clients, including Geth", is left out.
 func subjectOfPost(it store.Item, text string, written usage) subject {
-	words := strings.Fields(withoutExamples(oneLine(it.Text, maxItemTold)))
-	words = slices.DeleteFunc(words, func(w string) bool { return strings.Contains(w, "://") })
+	words := strings.Fields(withoutExamples(withoutLinks(oneLine(it.Text, maxItemTold))))
 	// No word of it is guessed a name for its capital alone, as a
 	// headline's first is, so a sentence ends before it.
 	s := namesOf("so. "+strings.Join(words, " "), text, true, written)
@@ -157,16 +156,23 @@ func numbered(w string) bool {
 	return unicode.IsLetter(first) && unicode.IsDigit(last) && strings.Count(w, "-") > 1
 }
 
+// withoutLinks is text without its links: the t.co link a post was cut
+// at is no name, and nothing else names it.
+func withoutLinks(text string) string {
+	return strings.Join(slices.DeleteFunc(strings.Fields(text), func(w string) bool { return strings.Contains(w, "://") }), " ")
+}
+
 // withoutExamples is text without the names listed after a word that
-// says they are examples.
+// says they are examples, "like" only after a comma, since "it looks
+// like Morpho was hit" is about Morpho.
 func withoutExamples(text string) string {
 	var out []string
-	listed, last := false, ""
+	listed, last, comma := false, "", false
 	for w := range strings.FieldsSeq(text) {
 		bare := bareWord(w)
 		low := strings.ToLower(bare)
 		switch {
-		case low == "including" || low == "like" || low == "as" && last == "such":
+		case low == "including" || low == "like" && comma || low == "as" && last == "such":
 			listed = true
 		case listed && (low == "and" || low == "or" || low == "&" || bare != low || strings.Contains(w, "@")):
 			last = low
@@ -174,7 +180,7 @@ func withoutExamples(text string) string {
 		default:
 			listed = false
 		}
-		out, last = append(out, w), low
+		out, last, comma = append(out, w), low, strings.HasSuffix(w, ",")
 	}
 	return strings.Join(out, " ")
 }

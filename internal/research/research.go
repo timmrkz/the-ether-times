@@ -120,17 +120,18 @@ type Run struct {
 // how many facts the model dropped from the file as it sorted the new
 // ones in, and Cut how many the app cut when it dropped too few. Other
 // is how many pages were left out as other news, see state.aboutStory,
-// and Unfit how many of Failed were read but the model's notes on them
+// Strayed how many facts were, of the pages read, see state.tells, and
+// Unfit how many of Failed were read but the model's notes on them
 // did not fit.
 type Turn struct {
-	Turn, Pages, Dead, Failed, Unfit, Other, Facts, Closed, Archive, Dropped, Cut int
-	Explore                                                                       bool
+	Turn, Pages, Dead, Failed, Unfit, Other, Strayed, Facts, Closed, Archive, Dropped, Cut int
+	Explore                                                                                bool
 }
 
 // Counts is what a run did, and why it stopped.
 type Counts struct {
-	Turns, Pages, Dead, Failed, Other, Facts, Closed int
-	Stopped                                          string
+	Turns, Pages, Dead, Failed, Other, Strayed, Facts, Closed int
+	Stopped                                                   string
 	// NoteSplits is how often the note was split, NoteFailed how often
 	// the split failed and the whole note was asked, NoteQuestions how
 	// many questions the last split kept, and NoteTermsGiven and
@@ -267,6 +268,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		c.Dead += t.Dead
 		c.Failed += t.Failed
 		c.Other += t.Other
+		c.Strayed += t.Strayed
 		c.Facts += t.Facts
 		c.Closed += t.Closed
 		whole = clone(res)
@@ -398,9 +400,6 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			t.Other++
 			continue
 		}
-		if st.leadsTo(p.lead) {
-			st.near[p.lead.Link] = true
-		}
 		note, err := r.note(ctx, st, page)
 		if errors.Is(err, ErrNoFit) {
 			// One page the model cannot note is one page lost, like one
@@ -431,18 +430,23 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			if slices.ContainsFunc(facts, func(o store.Fact) bool { return o.Quote == quote }) {
 				continue
 			}
-			id := st.nextID()
-			fact := store.Fact{ID: id, Quote: quote, Page: p.lead.Link, Kind: KindOf(p.lead.Link)}
-			fact.Other = !st.tells(fact)
-			facts = append(facts, fact)
+			fact := store.Fact{Quote: quote, Page: p.lead.Link, Kind: KindOf(p.lead.Link)}
+			tells := st.tells(p.lead, page, quote)
 			// A fact answers one question, the first it names that it is
 			// about: one tied to every question would close them all at
 			// once.
-			for _, q := range f.Answers {
-				if qq := st.question(q); qq != nil && st.about(facts[len(facts)-1], *qq) {
-					answers[q] = append(answers[q], id)
-					break
-				}
+			i := slices.IndexFunc(f.Answers, func(q int) bool {
+				qq := st.question(q)
+				return qq != nil && st.about(fact, *qq) && (tells || takesOther(*qq))
+			})
+			if !tells && i < 0 {
+				t.Strayed++
+				continue
+			}
+			fact.ID = st.nextID()
+			facts = append(facts, fact)
+			if i >= 0 {
+				answers[f.Answers[i]] = append(answers[f.Answers[i]], fact.ID)
 			}
 		}
 		pool = append(pool, facts...)

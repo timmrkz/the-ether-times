@@ -53,23 +53,6 @@ func ResearchFile(res *store.Research) string {
 	return w.String()
 }
 
-// forDrafts is res as a drafting reads it: without the facts of other
-// news that answer nothing asked, see store.Fact.Other. A draft is to
-// tell facts no other draft has, so it told those too, beside the news
-// and with nothing that joins them: that 670 protocols hold $3.3
-// billion, after the volume of Pendle fell, issue 382. The fact check
-// reads them all, since what the user types may be among them.
-func forDrafts(res *store.Research) *store.Research {
-	if res == nil {
-		return nil
-	}
-	out := *res
-	out.Facts = slices.DeleteFunc(slices.Clone(res.Facts), func(f store.Fact) bool {
-		return f.Other && !slices.ContainsFunc(res.Questions, func(q store.Question) bool { return slices.Contains(q.Answer, f.ID) })
-	})
-	return &out
-}
-
 // ownText is what a story of Tim's own is written from and checked
 // against: said, that it has no items, and the story's research file
 // once research found a fact, as Tim asked on 17 December 2026, when
