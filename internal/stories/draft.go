@@ -828,11 +828,14 @@ func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, 
 			// report of 13 December 2026. The pages it links to are read
 			// only by his Write.
 			s := named(s, in.tags)
-			drafts, err := e.checked(ctx, set, set.variants, r, nil, func(angles []Angle) Ask {
+			drafts, err := e.round(ctx, set, set.variants, r, nil, func(angles []Angle) Ask {
 				return DraftAsk(s, set.brief, set.style, in.blurbs, angles, set.words, in.today, in.items, in.names, s.Note, nil)
-			}, func(drafts []store.Draft) Ask {
-				return BackedAsk(s, drafts, in.items, in.names, s.Note, nil)
 			})
+			if err == nil {
+				drafts = e.checked(ctx, r, drafts, func(drafts []store.Draft) factCheck {
+					return BackedCheck(s, drafts, in.items, in.names, s.Note, nil)
+				})
+			}
 			switch {
 			case errors.Is(err, ErrNoFit):
 				r.Unfit++
@@ -1030,14 +1033,15 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 	want := max(set.variants-len(under), 1)
 	var r Result
 	read := named(*s, in.tags)
-	drafts, err := e.checked(ctx, set, want, &r, read.Drafts, func(angles []Angle) Ask {
+	drafts, err := e.round(ctx, set, want, &r, read.Drafts, func(angles []Angle) Ask {
 		return DraftAsk(read, set.brief, set.style, in.blurbs, angles, set.words, in.today, in.items, in.names, asked, pages)
-	}, func(drafts []store.Draft) Ask {
-		return BackedAsk(read, drafts, in.items, in.names, note, pages)
 	})
 	if err != nil {
 		return 0, unread, r, err
 	}
+	drafts = e.checked(ctx, &r, drafts, func(drafts []store.Draft) factCheck {
+		return BackedCheck(read, drafts, in.items, in.names, note, pages)
+	})
 	// A Redraft called off while its facts were checked keeps nothing:
 	// checked gives the round unchecked to a collection that stops, but
 	// Tim stopped this one, and was told its drafts are thrown away.
@@ -1106,15 +1110,8 @@ const echoNamed = 3
 // the next run or Write. r counts the asks, the blurbs off the band and
 // the copies.
 func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, before []store.Draft, ask func(angles []Angle) Ask) ([]store.Draft, error) {
-	return e.roundFrom(ctx, set, want, r, before, nil, ask)
-}
-
-// roundFrom is round that starts from the drafts of start, written
-// already, and asks for the rest: the fact check of a round asks again this
-// way for the drafts it left out, see checked.
-func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Result, before, start []store.Draft, ask func(angles []Angle) Ask) ([]store.Draft, error) {
 	var (
-		drafts = slices.Clone(start)
+		drafts []store.Draft
 		copies []store.Draft
 		last   error
 		asked  int
@@ -1220,10 +1217,7 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 	}
 	drafts = drafts[:min(len(drafts), want)]
 	if mark != nil {
-		for i := len(start); i < len(drafts); i++ {
-			if drafts[i].Kept {
-				continue
-			}
+		for i := range drafts {
 			if drafts[i].Unstated = mark(drafts[i]); drafts[i].Unstated != "" {
 				r.Made++
 			}
@@ -1256,7 +1250,7 @@ func typedInto(s store.Story) []keep {
 func carry(drafts []store.Draft, under []keep) []store.Draft {
 	for _, k := range under {
 		d := k.draft
-		drafts = slices.Insert(drafts, min(k.at, len(drafts)), store.Draft{Headline: d.Headline, Blurb: d.Blurb, Kept: true, Unstated: d.Unstated})
+		drafts = slices.Insert(drafts, min(k.at, len(drafts)), store.Draft{Headline: d.Headline, Blurb: d.Blurb, Kept: true, Unstated: d.Unstated, Mended: d.Mended})
 	}
 	return drafts
 }

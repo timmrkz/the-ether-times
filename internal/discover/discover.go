@@ -995,7 +995,7 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 			}
 			for _, st := range b.Stories {
 				if inBrief[st.ID] {
-					for _, id := range st.Items {
+					for _, id := range st.Told() {
 						told[id] = true
 					}
 				}
@@ -1042,7 +1042,7 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 					w = 2
 				}
 				once := map[string]bool{}
-				order := firstFirst(st.Items, items)
+				order := firstFirst(st.Told(), items)
 				for _, id := range order {
 					it, ok := items[id]
 					if !ok {

@@ -122,7 +122,7 @@ var (
 // item's title and the start of its text, where what happened is said.
 func waitText(s store.Story, items map[string]store.Item) string {
 	parts := []string{s.Headline}
-	for _, id := range s.Items {
+	for _, id := range s.Told() {
 		it := items[id]
 		parts = append(parts, it.Title, runes.Prefix(it.Text, 600))
 	}
@@ -158,7 +158,7 @@ func wordsLean(s store.Story, items map[string]store.Item, day time.Time) int {
 	same, ahead := dates(text, day)
 	lean += 2*same - 2*ahead
 	kinds := map[string]bool{}
-	for _, id := range s.Items {
+	for _, id := range s.Told() {
 		kinds[items[id].Kind] = true
 	}
 	if kinds["release"] || kinds["advisory"] {
@@ -309,7 +309,7 @@ func looksAt(b *store.Brief, s store.Story, items map[string]store.Item) bool {
 	if s.Wait != nil && s.Wait.Of == s.Judged {
 		return false
 	}
-	return !slices.ContainsFunc(s.Items, func(id string) bool { return items[id].Kind == "finding" })
+	return !slices.ContainsFunc(s.Told(), func(id string) bool { return items[id].Kind == "finding" })
 }
 
 // WaitsToQueue is the stories of b that can wait that the app queues by
@@ -325,7 +325,7 @@ func looksAt(b *store.Brief, s store.Story, items map[string]store.Item) bool {
 // news is past, store.Brief.Aged. The queueing itself is
 // review.AutoQueue.
 func WaitsToQueue(b *store.Brief, acted, byApp map[string]bool) []string {
-	items := itemsOf(b)
+	items := Items(b)
 	queued := 0
 	for _, s := range b.Stories {
 		if s.State == store.StateQueued && byApp[s.ID] && !DataStory(s, items) && !forward(s, items) {

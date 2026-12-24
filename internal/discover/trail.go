@@ -302,7 +302,7 @@ func trailStarts(briefs []store.Brief, have []store.Source, looked map[string]ti
 		if !ethereums(*ks.story) {
 			continue
 		}
-		for _, id := range ks.story.Items {
+		for _, id := range ks.story.Told() {
 			if it, ok := ks.items[id]; ok {
 				take(it, ks.story.Headline)
 			}
@@ -316,7 +316,7 @@ func trailStarts(briefs []store.Brief, have []store.Source, looked map[string]ti
 		judged := map[string]bool{}
 		for _, st := range b.Stories {
 			if st.Judged != "" && ethereums(st) {
-				for _, id := range st.Items {
+				for _, id := range st.Told() {
 					judged[id] = true
 				}
 			}

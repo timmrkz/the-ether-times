@@ -65,12 +65,12 @@ func (m *model) ask(ctx context.Context, a Ask) (string, error) {
 		m.asked = map[string]int{}
 	}
 	switch {
-	case strings.Contains(a.Schema, `"unbacked"`):
+	case looks(a):
 		m.asked["backed"]++
 		if m.backed != nil {
 			return m.backed(a), nil
 		}
-		return `{"unbacked": []}`, nil
+		return ruled(a, nil), nil
 	case strings.Contains(a.Schema, `"drafts"`):
 		m.asked["draft"]++
 		if m.drafts != nil {
@@ -590,6 +590,42 @@ func TestOnlyAChainTheItemsNameTakesAStoryOut(t *testing.T) {
 	}
 }
 
+// A hack a title or DefiLlama puts on Ethereum is Ethereum's news whatever
+// chain its money went to, and so is other news whose titles name
+// Ethereum and never the chain the judge named. A title that names
+// Ethereum beside that chain, as a comparison does, keeps no story in.
+func TestAHackOnEthereumIsNeverAnotherChains(t *testing.T) {
+	t.Parallel()
+	listed := item("listed", "https://a.example/4", "Doge.gay Bridge hacked: $4,900,000 lost on Ethereum and BSC and Dogecoin", "")
+	listed.Kind = "event"
+	items := map[string]store.Item{
+		"gala":   item("gala", "https://a.example/1", "Gala bridge drained of 20 tokens in single Ethereum block", ""),
+		"minted": item("minted", "https://a.example/2", "Hacker mints 3.5 billion GALA on its Ethereum bridge", "The attacker sent the tokens to Solana."),
+		"forged": item("forged", "https://a.example/3", "Attacker exploits a bridge to mint DOGE on Ethereum and BNB Chain", ""),
+		"listed": listed,
+		"solana": item("solana", "https://a.example/5", "Attacker drains a lender's pool on Solana", "Funds were bridged to Ethereum."),
+		"stake":  item("stake", "https://a.example/6", "BitMine raises $250 million for its Ethereum treasury", "It once held bitcoin."),
+		"earned": item("earned", "https://a.example/7", "Hyperliquid out-earned Ethereum in November", ""),
+		"moved":  item("moved", "https://a.example/8", "What the attacker did next", "The funds went to Solana."),
+	}
+	for _, c := range []struct {
+		chain string
+		items []string
+		out   bool
+	}{
+		{"Solana", []string{"minted", "gala", "moved"}, false},
+		{"BNB", []string{"forged"}, false},
+		{"Dogecoin", []string{"listed"}, false},
+		{"Solana", []string{"solana"}, true},
+		{"Bitcoin", []string{"stake"}, false},
+		{"Hyperliquid", []string{"earned"}, true},
+	} {
+		if got := Elsewhere(c.chain, "", store.Story{Items: c.items}, items); got != c.out {
+			t.Errorf("chain %q of %v: out %v, want %v", c.chain, c.items, got, c.out)
+		}
+	}
+}
+
 // Of the stories the judge took out, Today does not show one from wires
 // alone that names the other chain in a title and hardly speaks of
 // Ethereum. It still shows one about the industry, whose titles name no
@@ -659,7 +695,7 @@ func TestAStoryOnceShownIsNeverGoneFromToday(t *testing.T) {
 		onWire(item("noted", "https://b.example/2", "Exchange closes on Solana", "")),
 		onWire(item("new", "https://b.example/3", "Wallet comes to Solana", "")))
 	e := &Editor{Store: st, Model: (&model{judge: func(string) string { return elsewhere() }}).ask}
-	if err := e.group(context.Background(), id, &Result{}); err != nil {
+	if _, err := e.group(context.Background(), id, &Result{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.UpdateBrief(id, func(b *store.Brief) error {

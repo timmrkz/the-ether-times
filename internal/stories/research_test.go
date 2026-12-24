@@ -9,9 +9,10 @@ import (
 	"ethertimes/internal/store"
 )
 
-// A story research found facts for is drafted and checked from its
-// research file, not from its items: the file holds what they say and
-// the pages behind them.
+// A story research found facts for is drafted from its research file, not
+// from its items: the file holds what they say and the pages behind them.
+// The check reads the items too, since the file's core, which it is not
+// told, may have a fact of theirs that no quote of the file has.
 func TestAResearchedStoryIsDraftedFromItsFile(t *testing.T) {
 	t.Parallel()
 	items := map[string]store.Item{"a": {ID: "a", URL: "https://news.example/1", Kind: "article", Text: "A retelling of the fork."}}
@@ -21,12 +22,15 @@ func TestAResearchedStoryIsDraftedFromItsFile(t *testing.T) {
 		t.Fatalf("a story with no research is not drafted from its items: %q", a.User)
 	}
 	s.Research = &store.Research{Core: "The fork is set", Facts: []store.Fact{{ID: 1, Says: "The fork lands on 26 January", Page: "https://github.com/ethereum/pm/issues/1", Kind: "repository"}}}
-	for _, a := range []Ask{
-		DraftAsk(s, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil),
-		BackedAsk(s, nil, items, nil, "", nil),
+	for _, c := range []struct {
+		ask   Ask
+		items bool
+	}{
+		{DraftAsk(s, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil), false},
+		{BackedCheck(s, nil, items, nil, "", nil).lookAsk(), true},
 	} {
-		if !strings.Contains(a.User, "- The fork lands on 26 January (repository, https://github.com/ethereum/pm/issues/1)") || strings.Contains(a.User, "A retelling") {
-			t.Errorf("asked %q, want the research file in place of the items", a.User)
+		if !strings.Contains(c.ask.User, "- The fork lands on 26 January (repository, https://github.com/ethereum/pm/issues/1)") || strings.Contains(c.ask.User, "A retelling") != c.items {
+			t.Errorf("asked %q, want the research file, and the items: %v", c.ask.User, c.items)
 		}
 	}
 }
@@ -111,7 +115,7 @@ func TestADataStoryIsDraftedFromAllItsFindings(t *testing.T) {
 	if a := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 60, day, items, nil, "", nil); !inOrder(a) || !strings.Contains(a.User, numbersRule) {
 		t.Errorf("the drafting was not given every finding, the headline's place and the one that stands out most first, before the research and with no core:\n%s", a.User)
 	}
-	if b := BackedAsk(s, nil, items, nil, "", nil); !inOrder(b) || strings.Contains(b.User, numbersRule) {
+	if b := BackedCheck(s, nil, items, nil, "", nil).lookAsk(); !inOrder(b) || strings.Contains(b.User, numbersRule) {
 		t.Errorf("the fact check was not given every finding in the drafting's order:\n%s", b.User)
 	}
 	if research.Core != "Ethereum's DEX volume dropped nearly 48 % in a week." {
@@ -188,7 +192,7 @@ func TestADataStoryIsDraftedFromItsNumbersBesideItsResearch(t *testing.T) {
 	if a := DraftAsk(data, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil); !numbersThenFile(a, finding, older) || !strings.Contains(a.User, numbersRule) {
 		t.Errorf("a researched data story was not drafted from its findings, the newest first, then its research file, told to say a change:\n%s", a.User)
 	}
-	if a := BackedAsk(data, nil, items, nil, "", nil); !numbersThenFile(a, finding, older) || strings.Contains(a.User, numbersRule) {
+	if a := BackedCheck(data, nil, items, nil, "", nil).lookAsk(); !numbersThenFile(a, finding, older) || strings.Contains(a.User, numbersRule) {
 		t.Errorf("a researched data story was not checked against its findings and research file alone:\n%s", a.User)
 	}
 

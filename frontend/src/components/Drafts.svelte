@@ -901,7 +901,7 @@
           bind:this={headline}
           use:text={c.headline}
           use:tagged={inHeadline(c.headline)}
-          use:unstated={{ numbers: c.unstated, text: c.headline }}
+          use:unstated={{ marks: c.unstated, text: c.headline }}
           use:yellow={{ at: alikeIn(i).headline, text: c.headline }}
           oninput={changed}
           onkeydown={(e) => key(e, "headline")}
@@ -917,7 +917,7 @@
           bind:this={blurb}
           use:text={c.blurb}
           use:tagged={inBlurb(c.blurb, c.headline)}
-          use:unstated={{ numbers: c.unstated, text: c.blurb }}
+          use:unstated={{ marks: c.unstated, text: c.blurb }}
           use:polished={{ was: was?.blurb ?? null, text: c.blurb }}
           use:yellow={{ at: alikeIn(i).blurb, text: c.blurb }}
           use:faded={{ at: heldIn(c), text: c.blurb }}
@@ -968,13 +968,13 @@
       {:else}
         <span
           class="headline selectable"
-          use:unstated={{ numbers: c.unstated, text: c.headline }}
+          use:unstated={{ marks: c.unstated, text: c.headline }}
           use:tagged={inHeadline(c.headline)}
           use:yellow={{ at: alikeIn(i).headline, text: c.headline }}>{c.headline}</span
         >
         <span
           class="blurb selectable"
-          use:unstated={{ numbers: c.unstated, text: c.blurb }}
+          use:unstated={{ marks: c.unstated, text: c.blurb }}
           use:polished={{ was: was?.blurb ?? null, text: c.blurb }}
           use:tagged={inBlurb(c.blurb, c.headline)}
           use:grey={{ at: known[i], text: c.blurb }}

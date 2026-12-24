@@ -33,7 +33,7 @@ const numberSection = "defi"
 
 // DataStory says every item of s is a finding.
 func DataStory(s store.Story, items map[string]store.Item) bool {
-	return len(s.Items) > 0 && !slices.ContainsFunc(s.Items, func(id string) bool { return items[id].Kind != "finding" })
+	return len(s.Told()) > 0 && !slices.ContainsFunc(s.Told(), func(id string) bool { return items[id].Kind != "finding" })
 }
 
 // Finding is the finding s is told from: the newest of the place its
@@ -50,7 +50,7 @@ func Finding(s store.Story, items map[string]store.Item) store.Item {
 // place when named is zero, and named on a tie.
 func newestOf(s store.Story, items map[string]store.Item, named store.Item) store.Item {
 	var newest store.Item
-	for _, id := range s.Items {
+	for _, id := range s.Told() {
 		it, ok := items[id]
 		if !ok || it.Kind != "finding" || named.ID != "" && it.Place != named.Place {
 			continue
@@ -65,7 +65,7 @@ func newestOf(s store.Story, items map[string]store.Item, named store.Item) stor
 // namedFinding is the first finding of s whose title is its headline,
 // zero when the headline names none.
 func namedFinding(s store.Story, items map[string]store.Item) store.Item {
-	for _, id := range s.Items {
+	for _, id := range s.Told() {
 		if it, ok := items[id]; ok && it.Kind == "finding" && strings.TrimSpace(it.Title) != "" && Headline(it) == s.Headline {
 			return it
 		}
@@ -94,10 +94,10 @@ func followFinding(s *store.Story, items map[string]store.Item) {
 // newest finding of its place in s, see followFinding. Split and merge
 // read it to tell a headline the items gave from one given since.
 func Head(s store.Story, items map[string]store.Item) string {
-	if len(s.Items) == 0 {
+	if len(s.Told()) == 0 {
 		return ""
 	}
-	first, ok := items[s.Items[0]]
+	first, ok := items[s.Told()[0]]
 	if !ok {
 		return ""
 	}
@@ -123,7 +123,7 @@ func ItemsOf(b *store.Brief, s store.Story) map[string]store.Item {
 func dataScore(s store.Story, items map[string]store.Item) (string, int) {
 	most := 0.0
 	var newest store.Item
-	for _, id := range s.Items {
+	for _, id := range s.Told() {
 		it := items[id]
 		most = max(most, it.Stands)
 		if newest.ID == "" || it.At.After(newest.At) {
@@ -149,7 +149,7 @@ func dataScore(s store.Story, items map[string]store.Item) (string, int) {
 // Aligned ran on 16 December 2026, and its new week came the next day
 // as a story of its own, report of 18 December 2026.
 func ranBefore(s store.Story, items map[string]store.Item, ran map[string]bool) bool {
-	return slices.ContainsFunc(s.Items, func(id string) bool { return ran[items[id].Place] })
+	return slices.ContainsFunc(s.Told(), func(id string) bool { return ran[items[id].Place] })
 }
 
 // byNumbers scores each data story of todo, writes it as the judge's
@@ -194,6 +194,7 @@ func (e *Editor) byNumbers(id string, todo []store.Story, items map[string]store
 				continue
 			}
 			st.Section, st.Score, st.Elsewhere, st.Unlisted, st.Share, st.Judged = f.section, f.score, false, false, nil, f.fp
+			st.Reach, st.NoEvent, st.Beside = 0, false, nil
 			r.Numbered++
 		}
 		return nil
@@ -234,7 +235,7 @@ func NumbersToQueue(b *store.Brief, acted, byApp map[string]bool) string {
 			if byApp[s.ID] {
 				queued++
 			}
-			for _, id := range s.Items {
+			for _, id := range s.Told() {
 				about[store.PlaceAbout(items[id].Place)] = true
 			}
 		}
@@ -250,7 +251,7 @@ func NumbersToQueue(b *store.Brief, acted, byApp map[string]bool) string {
 			continue
 		}
 		stands, skip := 0.0, false
-		for _, id := range s.Items {
+		for _, id := range s.Told() {
 			stands = max(stands, items[id].Stands)
 			skip = skip || about[store.PlaceAbout(items[id].Place)]
 		}

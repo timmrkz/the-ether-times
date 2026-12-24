@@ -74,7 +74,7 @@ func TestADraftingOfAHackAsksForItsChain(t *testing.T) {
 	if got := ask(s, items); !strings.Contains(got, named) || !strings.Contains(got, every) {
 		t.Errorf("the drafting names no chain:\n%s", got)
 	}
-	if got := BackedAsk(s, []store.Draft{{Headline: "h", Blurb: "b"}}, items, nil, "", nil).User; !strings.Contains(got, named) {
+	if got := BackedCheck(s, []store.Draft{{Headline: "h", Blurb: "b"}}, items, nil, "", nil).sources; !strings.Contains(got, named) {
 		t.Errorf("the fact check cannot back the chain:\n%s", got)
 	}
 	s, items = oneItem(store.Item{Title: "Black Check exploit", Text: blackCheck})
