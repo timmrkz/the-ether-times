@@ -348,6 +348,15 @@ func (st *state) askReason() {
 	st.res.Questions = append(st.res.Questions, store.Question{ID: st.nextQuestion(), Text: text, Reason: true, State: store.QuestionOpen})
 }
 
+// happened is what the question for the story's reason is about: its
+// headline, and of a data story its finding with how it moved.
+func (st *state) happened() string {
+	if st.core == "" {
+		return oneLine(st.headline, 300)
+	}
+	return oneLine(strings.TrimSpace(st.core+". "+st.res.Course), 700)
+}
+
 // reason is the story's question for why it happened, nil before it is
 // asked.
 func (st *state) reason() *store.Question {

@@ -28,6 +28,9 @@ import (
 type model struct {
 	mu                 sync.Mutex
 	note, narrow, plan func(user string) string
+	// why says why the story happened, asked of a page after its note,
+	// nil for a model that finds no reason.
+	why func(user string) string
 	// split splits Tim's note, nil for a model whose split fails.
 	split func(user string) string
 	asks  map[string]int
@@ -40,6 +43,14 @@ func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 	defer m.mu.Unlock()
 	if m.asks == nil {
 		m.asks = map[string]int{}
+	}
+	switch {
+	case a.Schema == whySchema:
+		m.asks["why"]++
+		if m.why == nil {
+			return `{"why":[]}`, nil
+		}
+		return m.why(a.User), nil
 	}
 	switch a.System {
 	case noteSystem:
@@ -389,16 +400,18 @@ func TestARunThatStopsSoonerSearchesFirst(t *testing.T) {
 					if strings.Contains(user, "The testing team") {
 						return `{"facts":[{"quote":"The testing team of the foundation runs devnet 3","answers":[1]}],"links":[],"note":"who"}`
 					}
-					if c.stopped == StopComplete && strings.Contains(user, "Client teams started") {
-						// The question every story has for its reason is answered.
-						return `{"facts":[],"why":[{"quote":"Client teams started devnet 3 on Monday","kind":"reason"}],"links":[],"note":"why"}`
-					}
 					if i := strings.Index(user, "Page "); c.stopped == StopPages && i >= 0 {
 						// A page that gives a fact closes no question as dead.
 						return `{"facts":[{"quote":"` + strings.SplitN(user[i:], ".", 2)[0] + `","answers":[]}],"links":[],"note":"x"}`
 					}
 					return `{"facts":[],"links":[],"note":"nothing"}`
 				}}
+				if c.stopped == StopComplete {
+					// The question every story has for its reason is answered.
+					m.why = func(string) string {
+						return `{"why":[{"quote":"Client teams started devnet 3 on Monday","kind":"reason"}]}`
+					}
+				}
 				searches, turns := 0, 0
 				res, got, err := (Run{Model: m.ask, Read: read.read, Questions: c.ask, Told: func(Turn) { turns++ },
 					Seek: func(context.Context, store.Research, []store.Question, func(string) bool) []store.Lead {
@@ -1599,8 +1612,20 @@ func TestEveryPageIsAskedWhyTheStoryHappened(t *testing.T) {
 	t.Parallel()
 	const devnet, call = "https://news.example/devnet", "https://github.com/ethereum/pm/issues/1"
 	notes := map[string]string{
-		devnet: `{"facts":[{"quote":"started devnet 3 on Monday","answers":[1]}],"why":[{"quote":"The teams wanted to lift the gas limit","kind":"reason"},{"quote":"no reason was given","kind":"none"}],"links":[],"note":"the item"}`,
-		call:   `{"facts":[{"quote":"devnet 2 split on Friday","answers":[1]}],"why":[{"quote":"Devnet 3 follows after devnet 2 split on Friday","kind":"led"},{"quote":"to test the fix of that split","kind":"reason"}],"links":[],"note":"the call"}`,
+		devnet: `{"facts":[{"quote":"started devnet 3 on Monday","answers":[1]}],"links":[],"note":"the item"}`,
+		call:   `{"facts":[{"quote":"devnet 2 split on Friday","answers":[1]}],"links":[],"note":"the call"}`,
+	}
+	whys := map[string]string{
+		devnet: `{"why":[{"quote":"The teams wanted to lift the gas limit","kind":"reason"},{"quote":"no reason was given","kind":"none"}]}`,
+		call:   `{"why":[{"quote":"Devnet 3 follows after devnet 2 split on Friday","kind":"led"},{"quote":"to test the fix of that split","kind":"reason"}]}`,
+	}
+	of := func(user string, answers map[string]string, none string) string {
+		for link, answer := range answers {
+			if strings.Contains(user, "Page: "+link+"\n") {
+				return answer
+			}
+		}
+		return none
 	}
 	for _, c := range []struct {
 		name, text string
@@ -1613,17 +1638,18 @@ func TestEveryPageIsAskedWhyTheStoryHappened(t *testing.T) {
 			map[string]string{"Client teams started devnet 3 on Monday with every change of the fork.": "", "Devnet 3 follows after devnet 2 split on Friday.": store.JoinsLed}},
 	} {
 		s, items := story()
+		var noted []string
 		asked := 0
 		m := &model{narrow: keepAll, note: func(user string) string {
-			if strings.Contains(user, "The news: Devnet 3 starts\nThe why question: Why did this happen, and why now?\n") {
+			noted = append(noted, user)
+			return of(user, notes, `{"facts":[],"links":[],"note":"nothing"}`)
+		}, why: func(user string) string {
+			// It goes on from what the note read, so the server reads no
+			// page twice.
+			if strings.HasPrefix(user, noted[len(noted)-1]) && strings.Contains(user, "What happened: Devnet 3 starts\nThe question: Why did this happen, and why now?\n") {
 				asked++
 			}
-			for link, note := range notes {
-				if strings.Contains(user, "Page: "+link+"\n") {
-					return note
-				}
-			}
-			return `{"facts":[],"why":[],"links":[],"note":"nothing"}`
+			return of(user, whys, `{"why":[]}`)
 		}, plan: func(string) string {
 			// The plan takes the first fact for the answer to everything.
 			return `{"answered":[{"question":1,"facts":[1]},{"question":2,"facts":[1]}],"leads":[],"own":[]}`
@@ -1633,8 +1659,8 @@ func TestEveryPageIsAskedWhyTheStoryHappened(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if asked != m.asks["note"] || asked < 2 {
-			t.Errorf("%s: %d of %d pages were asked why", c.name, asked, m.asks["note"])
+		if asked != len(noted) || asked < 2 {
+			t.Errorf("%s: %d of %d pages were asked why", c.name, asked, len(noted))
 		}
 		joins := map[string]string{}
 		for _, f := range res.Facts {
@@ -1654,30 +1680,35 @@ func TestEveryPageIsAskedWhyTheStoryHappened(t *testing.T) {
 }
 
 // A data story is asked what moved its number on the day that did it, and
-// its dashboards are never taken to say so: they tell what moved beside
-// what. The web is searched for the reason only where there is a day to
-// look at.
+// its dashboards are never asked: they tell what moved beside what. The
+// news beside them is. The web is searched for the reason only where there is a
+// day to look at.
 func TestADataStoryIsAskedWhatMovedItsNumber(t *testing.T) {
 	t.Parallel()
-	const told, page, apps = "Fees paid to Titan Builder up 236 % in a week", "https://defillama.com/protocol/titan-builder", "https://defillama.com/chain/Ethereum"
+	const told, page, apps, post = "Fees paid to Titan Builder up 236 % in a week", "https://defillama.com/protocol/titan-builder", "https://defillama.com/chain/Ethereum", "https://news.example/post"
 	items := []store.Item{{ID: "f", Kind: "finding", Place: "protocol-fees/titan-builder", URL: page, Title: told, At: day, Text: "Fees paid to Titan Builder rose."}}
 	s := store.Story{ID: "d", Items: []string{"f"}, Headline: told}
+	archive := Join(ItemsOf(store.Brief{Items: []store.Item{{ID: "p", URL: post, Title: "Fees paid to Titan Builder for a rescue", At: time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC), Text: "The rescue team paid the builder 2,000 ETH."}}}))
 	for _, c := range []struct {
 		course data.Course
 		asks   string
+		// news is how many pages of news are read and asked, and wanted
+		// whether the web is searched for the reason.
+		news   int
 		wanted bool
 	}{
-		{data.Course{Shape: data.CourseDay, Day: time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC), Text: "One day made it."}, "The news: " + told + ". One day made it.\nThe why question: What moved the number so much on 18 December 2026?\n", true},
-		{data.Course{Shape: data.CourseSpread, Text: "No one day made it."}, "The news: " + told + ". No one day made it.\nThe why question: What moved the number?\n", false},
+		{data.Course{Shape: data.CourseDay, Day: time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC), Text: "One day made it."}, "What moved the number so much on 18 December 2026?", 1, true},
+		{data.Course{Shape: data.CourseSpread, Text: "No one day made it."}, "What moved the number?", 0, false},
 	} {
 		asked, wanted := 0, false
-		m := &model{plan: noPlan, narrow: keepAll, note: func(user string) string {
-			if strings.Contains(user, c.asks) {
-				asked++
-			}
-			return `{"facts":[],"why":[{"quote":"Uniswap paid the most","kind":"reason"},{"quote":"Fees paid to Titan Builder rose","kind":"reason"}],"links":[],"note":"numbers"}`
-		}}
-		run := Run{Model: m.ask, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return day },
+		m := &model{plan: noPlan, narrow: keepAll, note: func(string) string { return `{"facts":[],"links":[],"note":"numbers"}` },
+			why: func(user string) string {
+				if strings.Contains(user, "Page: "+post+"\n") && strings.Contains(user, "What happened: "+told+". "+c.course.Text+"\nThe question: "+c.asks+"\n") {
+					asked++
+				}
+				return `{"why":[{"quote":"Uniswap paid the most","kind":"reason"},{"quote":"Fees paid to Titan Builder rose","kind":"reason"}]}`
+			}}
+		run := Run{Model: m.ask, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return day }, Archive: archive,
 			Numbers: func(context.Context, store.Item) data.Behind {
 				return data.Behind{Course: c.course, Pages: []store.Linked{{URL: apps, Title: "The apps", Text: "Uniswap paid the most."}}}
 			},
@@ -1692,8 +1723,8 @@ func TestADataStoryIsAskedWhatMovedItsNumber(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if asked != m.asks["note"] || asked == 0 || got.Reasons != 0 || len(res.Facts) != 0 {
-			t.Errorf("%s: %d of %d pages asked, %d reasons, facts %+v, want every page asked and nothing taken from a dashboard", c.course.Shape, asked, m.asks["note"], got.Reasons, res.Facts)
+		if asked != c.news || m.asks["why"] != c.news || !slices.ContainsFunc(res.Questions, func(q store.Question) bool { return q.Reason && q.Text == c.asks }) || got.Reasons != 0 || len(res.Facts) != 0 {
+			t.Errorf("%s: %d of %d asks are of the post, %d reasons, facts %+v, questions %+v, want %d asks of the post alone, %q, and nothing taken that it does not say", c.course.Shape, asked, m.asks["why"], got.Reasons, res.Facts, res.Questions, c.news, c.asks)
 		}
 		if wanted != c.wanted {
 			t.Errorf("%s: the web was asked for the reason %v, want %v", c.course.Shape, wanted, c.wanted)

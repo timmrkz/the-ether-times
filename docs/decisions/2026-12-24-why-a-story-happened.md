@@ -92,7 +92,9 @@ Read from their report of that day, with the code on main at e8059ab:
   the drafts to say it, and to put nothing beside a move as if it
   explained it.
 - Every story has one question of its own for its reason, made by Go from
-  its headline or its number's day, and every page read is asked it. A
+  its headline or its number's day, and every page read is asked it, by
+  itself once its facts are noted. Asked in the note, beside the facts and
+  the links, the model missed reasons that it found when asked alone. A
   sentence that answers it is kept as the page has it, letter for letter.
   It is the first of the open questions the one web search of a story may
   look up.
@@ -107,8 +109,9 @@ hint at nothing.
 - A data story of a flow, like the fees of a week, asks its dashboard once
   more, for the days, and only when it is researched. A Collect asks
   nothing more.
-- Every page's answer is longer by the sentences that say why, none on
-  most pages.
+- Every page read is asked once more, a short question after its facts,
+  until the reason is known. It goes on from what the model has just read,
+  so the page is not read twice.
 - The next change it makes easier is a trace of the accounts behind a
   jump, which is one more page behind a finding, `Behind.Pages`.
 - It was wrong if the drafts name reasons that are none, or if hardly any

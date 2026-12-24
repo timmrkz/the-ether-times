@@ -415,7 +415,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			t.Other++
 			continue
 		}
-		note, err := r.note(ctx, st, page)
+		note, asked, err := r.note(ctx, st, page)
 		if errors.Is(err, ErrNoFit) {
 			// One page the model cannot note is one page lost, like one
 			// that cannot be read, never the run: on the trail it is not
@@ -464,10 +464,11 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 				answers[f.Answers[i]] = append(answers[f.Answers[i]], fact.ID)
 			}
 		}
-		if !st.given[p.lead.Link] && !st.findings[p.lead.Link] {
-			// A dashboard says what moved beside what, never why.
-			facts = st.reasons(p.lead.Link, page.Text, note, facts, answers, &t)
+		why, err := r.why(ctx, st, p.lead.Link, asked)
+		if err != nil {
+			return t, err
 		}
+		facts = st.reasons(p.lead.Link, page.Text, why, facts, answers, &t)
 		pool = append(pool, facts...)
 		for _, l := range note.Links {
 			if l.N < 1 || l.N > len(st.shown) {
@@ -516,19 +517,19 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 	return t, nil
 }
 
-// reasons is facts with the sentences of text, the page of link, that say why the news
-// happened, see noted.Why, each a fact that joins it, letter for letter
-// the page's, which the page has to hold. One noted as a fact already
+// reasons is facts with the sentences found in text, the page of link,
+// that say why the news happened, each a fact that joins it, letter for
+// letter the page's, which the page has to hold. One noted as a fact already
 // joins it too and is no second one. They are kept whatever they name,
 // see state.tells: a reason mostly names what came before the news. A
 // page that says no reason is known gives none, and nothing says so to
 // the drafts, which told it to the readers.
-func (st *state) reasons(link, text string, note noted, facts []store.Fact, answers map[int][]int, t *Turn) []store.Fact {
+func (st *state) reasons(link, text string, found joined, facts []store.Fact, answers map[int][]int, t *Turn) []store.Fact {
 	why := st.reason()
 	if why == nil {
 		return facts
 	}
-	for _, r := range note.Why {
+	for _, r := range found.Why {
 		if r.Kind != store.JoinsReason && r.Kind != store.JoinsLed {
 			continue
 		}
