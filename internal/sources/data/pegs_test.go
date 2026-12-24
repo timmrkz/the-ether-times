@@ -129,6 +129,12 @@ func TestCoinsAreKeptWhenTheirListCannotBeRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Each coin links its page on CoinGecko, by the list's own ID.
+	for _, p := range m.Places {
+		if want := map[string]string{"USDT": "https://www.coingecko.com/en/coins/tether", "USDC": "https://www.coingecko.com/en/coins/usd-coin"}[p.Name]; p.Kind == "peg" && want != "" && p.Page != want {
+			t.Errorf("%s links %q, want %q", p.Name, p.Page, want)
+		}
+	}
 	// USDC trading at 70 cents: new to the map it is left out, kept on
 	// it it stays.
 	quotes := map[string]quote{"USDC": {product: "USDC-USD", last: 0.7}, "USDT": {product: "USDT-USD", last: 0.999}}
@@ -148,7 +154,7 @@ func TestCoinsAreKeptWhenTheirListCannotBeRead(t *testing.T) {
 // its farthest, and $1.0077 the day before, farther than on any day of
 // the year before. Read from 10 March on, the farthest day is told first,
 // and with it told the next farthest, each in dollars to the hundredth
-// of a cent, linking USDT's page on Coinbase.
+// of a cent, linking USDT's page on CoinGecko.
 func TestACoinOffItsPegIsTold(t *testing.T) {
 	t.Parallel()
 	a := serve(t)
@@ -169,7 +175,7 @@ func TestACoinOffItsPegIsTold(t *testing.T) {
 	}
 	at := time.Date(2024, 1, 1, 9, 0, 0, 0, time.UTC)
 	since := time.Date(2023, 3, 10, 12, 0, 0, 0, time.UTC)
-	m := &store.Map{Mapped: 3, Version: coinbase.version, Places: []store.Place{{Kind: "peg", Subject: "USDT-USD", Name: "USDT"}}}
+	m := &store.Map{Mapped: 3, Version: coinbase.version, Places: []store.Place{{Kind: "peg", Subject: "USDT-USD", Name: "USDT", Page: "https://www.coingecko.com/en/coins/tether"}}}
 	read := func(m *store.Map, seen func(string) bool) sources.Result {
 		t.Helper()
 		c := sources.Client()
@@ -188,7 +194,7 @@ func TestACoinOffItsPegIsTold(t *testing.T) {
 	first := res.Items[0]
 	if first.Title != "USDT at $1.0078, 0.78 % over its dollar peg" ||
 		first.Text != "USDT closed at $1.0078 on Coinbase on 12 March 2023, 0.78 % over the dollar it is held at. A close this far over came on no day of the 365 days before." ||
-		first.URL != "https://www.coinbase.com/price/usdt" || first.Place != "peg/USDT-USD" || first.Stands < priceBar || first.Series == nil {
+		first.URL != "https://www.coingecko.com/en/coins/tether" || first.Place != "peg/USDT-USD" || first.Stands < priceBar || first.Series == nil {
 		t.Fatalf("%+v", first)
 	}
 	// What research reads of it says the closes before to the hundredth

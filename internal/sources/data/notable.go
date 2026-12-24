@@ -155,6 +155,13 @@ type rules struct {
 	// from is the least number a move may start from, so a series that
 	// was near nothing does not rise by millions of percent. 0 for any.
 	from float64
+	// start is the least number a move that is told may start from, 0 for
+	// any, where the history it is held against keeps every move: a chart
+	// tells no move from under its floor, as it tells none that ends
+	// there, see site.chart. Phala's 8 operations a week growing to 1,049
+	// was a rise of 13012 %, queued on 23 December 2026 as the data story
+	// that stood out most.
+	start float64
 	// rises says only a number that rose is news: a record high, a
 	// year's high, a round number passed, a rise. A share of a target
 	// falls the day a fork raises the target, which says nothing of
@@ -178,10 +185,10 @@ type rules struct {
 
 // moves says the rules r measure a move of v over days ending on i:
 // they have a span to measure it over, and it starts from at least
-// r.from.
+// r.from and r.start.
 func (r rules) moves(v []float64, i, days int) bool {
 	_, ok := r.change(v, i, days)
-	return len(r.spans) > 0 && ok
+	return len(r.spans) > 0 && ok && v[i-days] >= r.start
 }
 
 // history is the fewest of a series' own moves a move is held against
@@ -365,7 +372,7 @@ func move(v []float64, i int, r rules) (Finding, bool) {
 // moveOver is move over the span of days alone.
 func moveOver(v []float64, i, days int, r rules) (Finding, bool) {
 	c, ok := r.change(v, i, days)
-	if !ok || math.Abs(c) < leastMove {
+	if !ok || v[i-days] < r.start || math.Abs(c) < leastMove {
 		return Finding{}, false
 	}
 	var past []float64

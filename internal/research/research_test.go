@@ -421,6 +421,7 @@ func TestLinksAreKeptOnePerPage(t *testing.T) {
 		"https://explorer.neynar.com/0x1a2b3c4d5e6f708192a3b4c5d6e7f80912345678": KindPost,
 		"https://blog.lido.fi/x":                                                 KindBlog,
 		"https://coindesk.com/x":                                                 KindNews,
+		"https://www.coingecko.com/en/coins/rarible":                             KindDashboard,
 	} {
 		if got := KindOf(link); got != want {
 			t.Errorf("KindOf(%q) = %q, want %q", link, got, want)
@@ -836,6 +837,20 @@ func TestAFindingIsReadBeforeItsDashboardsPage(t *testing.T) {
 	}
 }
 
+// Two exchanges' findings of one asset link one page, and research reads
+// what both say.
+func TestTwoFindingsOfOnePageAreBothRead(t *testing.T) {
+	t.Parallel()
+	const page = "https://www.coingecko.com/en/coins/rarible"
+	st := newState(&store.Research{}, store.Story{}, []store.Item{
+		{ID: "a", Kind: "finding", URL: page, Title: "RARI up 80 % in a day", Text: "RARI rose 80 % on Coinbase."},
+		{ID: "b", Kind: "finding", URL: page, Title: "RARI up 78 % in a day", Text: "RARI rose 78 % on Kraken."},
+	}, nil, nil)
+	if got := st.items[clean(page)].Text; got != "RARI rose 80 % on Coinbase.\n\nRARI rose 78 % on Kraken." {
+		t.Errorf("the page of both is read as %q", got)
+	}
+}
+
 // A run that fails keeps what its whole turns found, so Research again
 // goes on from there rather than reading the same pages again.
 func TestAFailedRunKeepsItsWholeTurns(t *testing.T) {
@@ -1092,6 +1107,50 @@ func TestADataStoryKeepsItsFindingAsItsCore(t *testing.T) {
 	run.Model, run.Read = m.ask, pages{}.read
 	if res, _, err := run.Research(context.Background(), news, newsItems); err != nil || res.Core != "A devnet started" {
 		t.Errorf("a story of news has the core %q, %v, want the sorting's", res.Core, err)
+	}
+}
+
+// The sorting reads what the story's own items tell before the facts, so
+// the core is the story's news and not the other news of a page it read:
+// Securitize's story of 23 December 2026 went out saying it moved the
+// whole market's $16.6 billion. A data story needs none, its core is its
+// finding, and a story of Tim's own is told by his note.
+func TestTheCoreIsWrittenFromTheStorysItems(t *testing.T) {
+	t.Parallel()
+	const says = "Tokenized assets across the market added a record $16.6 billion in 2026, Securitize said."
+	long := strings.Repeat("More of the market. ", 60)
+	items := []store.Item{
+		{ID: "a", URL: "https://x.com/securitize/status/1", Text: says + "\n\n" + long},
+		{ID: "b", URL: "https://wire.example/1", Title: "A record year", Text: long},
+		{ID: "c", URL: "https://wire.example/2", Title: "The start of a third", Text: long},
+		{ID: "d", URL: "https://wire.example/3", Title: "One too many", Text: long},
+	}
+	s := store.Story{ID: "s", Items: []string{"a", "b", "c", "d"}, Headline: "Tokenized assets added $16.6B"}
+	// asked is what a sorting of one new fact into the file of s reads.
+	asked := func(s store.Story, items []store.Item) string {
+		t.Helper()
+		var read string
+		m := &model{narrow: func(user string) string {
+			read = user
+			return keepAll(user)
+		}}
+		st := newState(&store.Research{}, s, items, nil, nil)
+		if _, err := (Run{Model: m.ask}).narrow(context.Background(), st, []store.Fact{{ID: 1, Says: "a fact", Page: "https://read.example/a"}}, nil); err != nil {
+			t.Fatal(err)
+		}
+		return read
+	}
+	got, _, _ := strings.Cut(asked(s, items), "Old facts:")
+	want := "The story: Tokenized assets added $16.6B\n- " + says + " More of the market."
+	if !strings.HasPrefix(got, want) || !strings.Contains(got, "\n- A record year More of the market.") || strings.Contains(got, "One too many") || len(got) > 1700 {
+		t.Errorf("the sorting reads %d letters of the story:\n%s", len(got), got)
+	}
+	finding := []store.Item{{ID: "a", Kind: "finding", URL: "https://growthepie.com/x", Title: "Weekly transactions on Ink up 99 % in a week", Text: "Ink had a record week."}}
+	if got := asked(store.Story{ID: "d", Items: []string{"a"}, Headline: finding[0].Title}, finding); !strings.HasPrefix(got, "Core: "+finding[0].Title) {
+		t.Errorf("a data story's sorting begins %q", got[:60])
+	}
+	if got := storyOf(store.Story{Headline: "My own", Note: "Aave votes\non Monday"}, nil); got != "My own\n- Aave votes on Monday" {
+		t.Errorf("a story of Tim's own is told as %q", got)
 	}
 }
 

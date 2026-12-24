@@ -32,12 +32,15 @@ var testdata embed.FS
 
 // recorded is the file of each address's recorded answer.
 var recorded = map[string]string{
-	llamaTVL:          "llama-tvl.json",
-	llamaStableTotal:  "llama-stablecoins.json",
-	llamaStableList:   "llama-stablecoin-list.json",
-	llamaDexsOverview: "llama-dexs.json",
-	llamaFeesOverview: "llama-fees.json",
-	growthepieMaster:  "growthepie-master.json",
+	// What CoinGecko says of USDC, recorded on 24 December 2026 and cut
+	// to its first fields.
+	geckoCoin("usd-coin"): "gecko-usd-coin.json",
+	llamaTVL:              "llama-tvl.json",
+	llamaStableTotal:      "llama-stablecoins.json",
+	llamaStableList:       "llama-stablecoin-list.json",
+	llamaDexsOverview:     "llama-dexs.json",
+	llamaFeesOverview:     "llama-fees.json",
+	growthepieMaster:      "growthepie-master.json",
 	// Recorded on 22 December 2026, at 00:24 UTC: growthepie's
 	// fundamentals, cut to the core's eight numbers of Ethereum, Base,
 	// Ink and Polygon PoS from 9 to 16 December, the eight days one
@@ -294,6 +297,9 @@ type apis struct {
 	*httptest.Server
 	mu    sync.Mutex
 	asked []string
+	// named is what CoinGecko was asked, which is no call of the site
+	// read: what it calls the page of a coin a finding is about.
+	named []string
 	// broken answers each of its addresses with its status, in place of
 	// the recorded answer.
 	broken map[string]int
@@ -319,7 +325,11 @@ func serve(t testing.TB) *apis {
 			address += " " + string(body)
 		}
 		a.mu.Lock()
-		a.asked = append(a.asked, address)
+		if strings.HasPrefix(address, "https://api.coingecko.com/") {
+			a.named = append(a.named, address)
+		} else {
+			a.asked = append(a.asked, address)
+		}
 		status := a.broken[address]
 		body, refused := a.refused[address]
 		if a.instead != nil {
@@ -1033,6 +1043,124 @@ func TestASmallNumberIsNoNews(t *testing.T) {
 	}
 }
 
+// A move is told only when it starts from no less than the chart's floor,
+// as it ends on no less: Phala's 8 operations a week growing to 1,049
+// came as a rise of 13012 % on 23 December 2026. The same rise a
+// thousand times larger is told, and so is a fall that ends over it.
+func TestAMoveFromUnderTheFloorIsNoNews(t *testing.T) {
+	const phala = "https://api.ethbeat.org/v1/activity/phala?range=max"
+	at := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name         string
+		before, week float64
+		want         string
+	}{
+		{"from 8 a week", 8, 1_050, ""},
+		{"from 7,000 a week", 7_000, 1_050_000, "Weekly operations on Phala up 573 % in a week"},
+		{"a fall to 1,050", 70_000, 1_050, "Weekly operations on Phala falls back under 2,000"},
+	} {
+		points := make([]point, 0, 800)
+		for i := range 800 {
+			// Higher once, long before, so the end is no record.
+			v := tc.before / 7
+			switch {
+			case i == 100:
+				v = 10_000_000
+			case i == 110:
+				v = tc.before / 14
+			case i >= 791:
+				v = tc.week / 7
+			}
+			points = append(points, point{At: at.Truncate(24*time.Hour).AddDate(0, 0, i-799), Value: v})
+		}
+		p := store.Place{Kind: "project-activity", Subject: "phala", Name: "Phala"}
+		got, mv, err := ethbeat.chart(p, points, at.AddDate(0, 0, -2), at)
+		if err != nil || ethbeat.series(p).Address != phala {
+			t.Fatal(tc.name, ethbeat.series(p).Address, err)
+		}
+		var told string
+		if len(got) == 1 {
+			told = got[0].item.Title
+		} else if mv != nil {
+			told = mv.bring().item.Title
+		}
+		if told != tc.want {
+			t.Errorf("%s: told %q, want %q", tc.name, told, tc.want)
+		}
+	}
+}
+
+// A queue stands empty at times, and its filling is news: the exit queue
+// of staking was under 1,000 ETH on 73 of the 366 days to 23 December
+// 2026, and grew from 869 ETH to 97,710 in a week.
+func TestAnEmptyQueueThatFillsIsNews(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)
+	points := make([]point, 0, 400)
+	for i := range 400 {
+		v := 869.0
+		switch {
+		case i == 20:
+			v = 900_000
+		case i == 30:
+			v = 32
+		case i >= 396:
+			v = 97_710
+		}
+		points = append(points, point{At: at.AddDate(0, 0, i-399), Value: v})
+	}
+	for _, kind := range []string{"exit-queue", "entry-queue"} {
+		p := store.Place{Kind: kind, Name: validatorqueue.kinds[kind].name("")}
+		got, mv, err := validatorqueue.chart(p, points, at.AddDate(0, 0, -2), at)
+		if err != nil || len(got) == 0 && mv == nil {
+			t.Errorf("%s growing from 869 ETH to 97,710 is not told, %v", kind, err)
+		}
+	}
+}
+
+// A project's page is named by its slug, which is not always its ID:
+// World Chain's link led to a page that is not there, and Tim put the
+// right one in its place on 23 December 2026.
+func TestAProjectLinksThePageOfItsSlug(t *testing.T) {
+	doc, err := testdata.ReadFile("testdata/ethbeat-projects.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := ethbeatMap(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := map[string]string{}
+	for _, p := range got.places {
+		pages[p.Key()] = ethbeat.series(p).Page
+	}
+	boards, err := ethbeatBoards(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range boards {
+		for _, r := range b.Rows {
+			pages[r.Name] = b.RowPage(r.Slug)
+		}
+	}
+	for place, want := range map[string]string{
+		"project-tvs/worldchain":      "https://ethbeat.org/scaling/projects/world",
+		"project-activity/worldchain": "https://ethbeat.org/scaling/projects/world",
+		"World Chain":                 "https://ethbeat.org/scaling/projects/world",
+		"project-tvs/optimism":        "https://ethbeat.org/scaling/projects/op-mainnet",
+		"project-activity/zksync2":    "https://ethbeat.org/scaling/projects/zksync-era",
+		"project-tvs/base":            "https://ethbeat.org/scaling/projects/base",
+	} {
+		if pages[place] != want {
+			t.Errorf("%s links %q, want %q", place, pages[place], want)
+		}
+	}
+	// A slug that is no name in an address is not asked for.
+	if p := (ethbeatProjectEntry{ID: "x", Slug: "../y"}).page(); p != "x" {
+		t.Errorf("a slug of ../y is named %q", p)
+	}
+}
+
 // A walk where one place cannot be read gives what the others found and
 // says why on that place, and a place read well again says nothing of
 // its failure before. A place the site says is not there leaves the map
@@ -1044,8 +1172,8 @@ func TestOnePlaceThatFailsFailsOnlyItself(t *testing.T) {
 	down := ethbeatProject("tvs")("zora")
 	a.broken = map[string]int{gone: http.StatusNotFound, down: http.StatusBadGateway}
 	m := &store.Map{Mapped: 0, Places: []store.Place{
-		{Kind: "project-activity", Subject: "doma", Name: "Doma"},
-		{Kind: "project-tvs", Subject: "zora", Name: "Zora"},
+		{Kind: "project-activity", Subject: "doma", Name: "Doma", Page: ethbeatProjectPage("doma")},
+		{Kind: "project-tvs", Subject: "zora", Name: "Zora", Page: ethbeatProjectPage("zora")},
 		{Kind: "tvs", Name: "Value secured by layer 2s", Visited: true, Failed: "it failed before"},
 		{Kind: "a-kind-of-another-build", Subject: "x", Name: "X"},
 	}}

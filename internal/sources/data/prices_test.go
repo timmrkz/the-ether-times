@@ -170,7 +170,7 @@ func TestPricesAreKeptAndOnlyTheMissingDaysAsked(t *testing.T) {
 		t.Helper()
 		var told *store.Item
 		for i, it := range res.Items {
-			if it.Kind != "finding" || it.Section != "defi" || it.Stands < priceBar || !strings.HasPrefix(it.URL, "https://www.coinbase.com/price/") {
+			if it.Kind != "finding" || it.Section != "defi" || it.Stands < priceBar || !strings.HasPrefix(it.URL, "https://www.coingecko.com/en/coins/") {
 				t.Errorf("item %+v", it)
 			}
 			if it.Place == eth && told != nil {
@@ -183,7 +183,7 @@ func TestPricesAreKeptAndOnlyTheMissingDaysAsked(t *testing.T) {
 		return told
 	}
 	low := ethItem(res)
-	if low == nil || low.URL != "https://www.coinbase.com/price/eth" || !strings.Contains(low.Title, "ETH") || !strings.Contains(low.Text, "4 December 2026") {
+	if low == nil || low.URL != "https://www.coingecko.com/en/coins/ethereum" || !strings.Contains(low.Title, "ETH") || !strings.Contains(low.Text, "4 December 2026") {
 		t.Fatalf("ETH's low is not told: %+v", low)
 	}
 
@@ -194,7 +194,7 @@ func TestPricesAreKeptAndOnlyTheMissingDaysAsked(t *testing.T) {
 		t.Errorf("asked %v with every day read", asked)
 	}
 	hour := ethItem(res)
-	if hour == nil || hour.URL != "https://www.coinbase.com/price/eth" || hour.Title != "ETH down 9 % in 4 hours" ||
+	if hour == nil || hour.URL != "https://www.coingecko.com/en/coins/ethereum" || hour.Title != "ETH down 9 % in 4 hours" ||
 		hour.Text != "ETH fell 9 % on Coinbase, from $1,535.56 to $1,392.50, in the 4 hours to 01:00 UTC on 5 December 2026. A fall this large over 4 hours came on no day of the 353 days before. The median of the 39 assets of Ethereum on Coinbase over the same time: -9 %." ||
 		!hour.At.Equal(time.Date(2026, 12, 5, 1, 0, 0, 0, time.UTC)) || hour.Series == nil || !hour.Series.Day(len(hour.Series.Values)-1).Equal(time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)) {
 		t.Fatalf("ETH's fall in 4 hours is not told: %+v", hour)
@@ -601,7 +601,9 @@ func TestKrakenAsksOnceADayForEveryAsset(t *testing.T) {
 	if slices.Max(waits) != time.Duration(2*len(m.Places))*kraken.venue.every {
 		t.Errorf("waits up to %s for %d calls", slices.Max(waits), 2*len(m.Places)+2)
 	}
-	if !slices.ContainsFunc(res.Items, func(it store.Item) bool { return it.Place == eth && it.URL == "https://www.kraken.com/convert/eth/usd" }) {
+	if !slices.ContainsFunc(res.Items, func(it store.Item) bool {
+		return it.Place == eth && it.URL == "https://www.coingecko.com/en/coins/ethereum"
+	}) {
 		t.Errorf("ETH's low is not told: %+v", res.Items)
 	}
 
@@ -1088,13 +1090,13 @@ func TestETHAgainstBitcoinIsReadOnEveryExchange(t *testing.T) {
 	t.Parallel()
 	a := serve(t)
 	for _, tc := range []struct {
-		st        site
-		at        time.Time
-		asks, url string
+		st   site
+		at   time.Time
+		asks string
 	}{
-		{coinbase, pricesAt, "https://api.exchange.coinbase.com/products/ETH-BTC/candles?granularity=86400", "https://www.coinbase.com/converter/eth/btc"},
-		{kraken, pricesAt, "https://api.kraken.com/0/public/OHLC?pair=ETH%2FBTC&interval=1440", "https://www.kraken.com/convert/eth/btc"},
-		{binance, binanceAt, binanceAPI + "klines?symbol=ETHBTC&interval=1d", "https://www.binance.com/en/trade/ETH_BTC"},
+		{coinbase, pricesAt, "https://api.exchange.coinbase.com/products/ETH-BTC/candles?granularity=86400"},
+		{kraken, pricesAt, "https://api.kraken.com/0/public/OHLC?pair=ETH%2FBTC&interval=1440"},
+		{binance, binanceAt, binanceAPI + "klines?symbol=ETHBTC&interval=1d"},
 	} {
 		t.Run(tc.st.Name, func(t *testing.T) {
 			t.Parallel()
@@ -1135,7 +1137,7 @@ func TestETHAgainstBitcoinIsReadOnEveryExchange(t *testing.T) {
 				t.Fatalf("ETH/BTC's rise is not told: %+v", got.Items)
 			}
 			it := got.Items[i]
-			if !strings.HasPrefix(it.Title, "ETH/BTC up ") || it.URL != tc.url || !strings.Contains(it.Text, " BTC") || strings.Contains(it.Text, "$") || it.Stands < priceBar {
+			if !strings.HasPrefix(it.Title, "ETH/BTC up ") || it.URL != "https://www.coingecko.com/en/coins/ethereum/btc" || !strings.Contains(it.Text, " BTC") || strings.Contains(it.Text, "$") || it.Stands < priceBar {
 				t.Errorf("%+v", it)
 			}
 			if about := store.PlaceAbout(it.Place); about != "eth-btc" {

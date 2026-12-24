@@ -120,7 +120,7 @@ func (st site) remapGaps(fetch func(address string) ([]byte, error), m *store.Ma
 				continue
 			}
 			c := common[p.Subject]
-			c.Kind, c.Subject, c.Name = "gap", p.Subject, p.Name
+			c.Kind, c.Subject, c.Name, c.Page = "gap", p.Subject, p.Name, p.Page
 			c.Sites = append(c.Sites, v.Address)
 			common[p.Subject] = c
 		}
@@ -470,15 +470,17 @@ func (g gap) item(p store.Place, since time.Time, score float64, rate map[time.T
 	text := fmt.Sprintf("From %s to %s UTC, %s's hourly closes on %s stood up to %s %% under %s's: %s against %s at %s UTC. No gap as wide lasted two hours in the %d days before.",
 		g.first.Format("15:00 on 2 January 2006"), g.last.Add(time.Hour).Format("15:00 on 2 January 2006"),
 		p.Name, cheap.Name, pct, dear.Name, say(cheap, low), say(dear, high), g.peak.Format("15:00"), days)
-	links := []string{cheap.kinds["price"].page(p.Subject)}
+	// CoinGecko's page of the asset lists its price on every exchange, so
+	// it shows both.
+	var links []string
 	if inUSDT(cheap) || inUSDT(dear) {
-		links = append(links, coinbasePage(usdtProduct))
+		links = append(links, geckoPage("tether"))
 	}
 	return store.Item{
 		ID:     "data:" + hex.EncodeToString(sum[:12]),
 		Author: p.Name,
 		At:     g.last.Add(time.Hour),
-		URL:    dear.kinds["price"].page(p.Subject),
+		URL:    cmp.Or(p.Page, dear.kinds["price"].page(p.Subject)),
 		Links:  links,
 		Title:  title,
 		Text:   text,
@@ -520,7 +522,7 @@ func (r Reader) readGaps(ctx context.Context, req sources.Request, st site, m st
 	// A place with no exchanges named was written by a build that did not
 	// keep them.
 	unnamed := slices.ContainsFunc(m.Places, func(p store.Place) bool { return len(p.Sites) == 0 })
-	if m.Mapped < 0 || req.Briefs-m.Mapped >= remap || m.Version < st.version || unnamed {
+	if m.Mapped < 0 || req.Briefs-m.Mapped >= remap || m.Version < st.version || unnamed || pagesLost(m) {
 		if err := st.remapGaps(get, &m, req.Briefs); err != nil {
 			if ctx.Err() != nil || len(m.Places) == 0 {
 				return sources.Result{}, err

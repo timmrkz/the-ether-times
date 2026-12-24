@@ -64,6 +64,17 @@ func (st site) coreLost(m store.Map) bool {
 	return st.core != nil && !slices.ContainsFunc(m.Places, inCore)
 }
 
+// paged are the kinds of place whose page the map keeps, see
+// store.Place.Page.
+var paged = map[string]bool{"project-tvs": true, "project-activity": true, "price": true, "cross": true, "gap": true}
+
+// pagesLost says the map m has a place with no page that should have
+// one: a build from before the page was kept wrote it, one the user went
+// back to for a while, which drops the field and keeps the version.
+func pagesLost(m store.Map) bool {
+	return slices.ContainsFunc(m.Places, func(p store.Place) bool { return p.Page == "" && paged[p.Kind] })
+}
+
 // coreCharts is the places of st's core on the map m, by their index,
 // where each is read from its own chart, see core.
 func (st site) coreCharts(m store.Map) []int {

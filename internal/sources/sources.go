@@ -168,6 +168,9 @@ type Visit struct {
 	Findings int
 	Failed   string
 	Gone     bool
+	// Unnamed is why a finding of the place links CoinGecko by the ID
+	// of its asset rather than by CoinGecko's own address, for the log.
+	Unnamed string
 }
 
 // Follower reads what a link leads to, for the links on a site its kind

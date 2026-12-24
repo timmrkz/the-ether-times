@@ -157,7 +157,7 @@ var product = regexp.MustCompile(`^[A-Z0-9]{1,15}-USD$`)
 // so a build that knows no such kind drops them from the map rather than
 // read them in dollars, and their moves are told by the rules of prices,
 // in bitcoin.
-var crosses = []store.Place{{Kind: "cross", Subject: "ETH-BTC", Name: "ETH/BTC"}}
+var crosses = []store.Place{{Kind: "cross", Subject: "ETH-BTC", Name: "ETH/BTC", Page: geckoPage("ethereum") + "/btc"}}
 
 // exchangeKinds is the kinds of an exchange whose products are read by
 // k: its assets' prices, the crosses, in bitcoin, and, with pegs, the
@@ -525,7 +525,7 @@ func (st site) remapPrices(fetch func(address string) ([]byte, error), m *store.
 		if !(want > 0) || math.Abs(q.last/want-1) > priceTolerance {
 			continue
 		}
-		p := store.Place{Kind: "price", Subject: q.product, Name: a.symbol}
+		p := store.Place{Kind: "price", Subject: q.product, Name: a.symbol, Page: geckoPage(a.gecko)}
 		if old, ok := known[p.Key()]; ok {
 			p.Seen, p.Visited, p.Failed = old.Seen, old.Visited, old.Failed
 		}
@@ -761,6 +761,9 @@ func (p *pacer) take(ctx context.Context, now func() time.Time, wait func(ctx co
 type pacers struct {
 	mu sync.Mutex
 	by map[string]*pacer
+	// words is the addresses of CoinGecko's pages, asked for once for
+	// every exchange, see gecko.go.
+	words geckoWords
 }
 
 // live is the pacers of every reader of the app's own, see Reader.paced.
@@ -860,7 +863,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 	if m.Series == nil {
 		m.Series = map[string]store.Series{}
 	}
-	if m.Mapped < 0 || req.Briefs-m.Mapped >= remap || m.Version < st.version {
+	if m.Mapped < 0 || req.Briefs-m.Mapped >= remap || m.Version < st.version || pagesLost(m) {
 		// The map's answers are asked one after another here, so the
 		// lock get takes on what the map keeps is only ever this one's.
 		var mu sync.Mutex
@@ -1072,7 +1075,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		told := hoursFrom(m.Series[hoursKey(p)], req.Since, req.Fresh)
 		k := st.kinds[p.Kind]
 		page := k.page(p.Subject)
-		ser := series{Address: page, Name: k.name(p.Name), Page: page, Unit: k.unit}
+		ser := series{Address: page, Name: k.name(p.Name), Page: cmp.Or(p.Page, page), Unit: k.unit}
 		seen := func(id string) bool { return req.Seen != nil && req.Seen(id) }
 		// A coin held at a dollar is news for how far it is from it.
 		if p.Kind == "peg" {

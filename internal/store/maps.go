@@ -89,6 +89,11 @@ type Place struct {
 	Kind    string `json:"kind"`
 	Subject string `json:"subject,omitempty"`
 	Name    string `json:"name"`
+	// Page is the page a finding of the place links to, where Subject
+	// does not say it: ETHBEAT names World Chain worldchain in its API
+	// and world on its site, and an exchange's asset has its page on
+	// CoinGecko. Empty for a place whose kind makes it from Subject.
+	Page string `json:"page,omitempty"`
 	// Seen is the briefs that had gone out when it was last visited,
 	// and Visited says it was visited at all.
 	Seen    int  `json:"seen,omitempty"`

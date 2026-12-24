@@ -37,6 +37,14 @@ func linkWorks(ctx context.Context, client *http.Client, link string) error {
 		return errors.New("no answer")
 	}
 	resp.Body.Close()
+	// A site behind Cloudflare may ask whoever comes to prove they are a
+	// person before it shows a page, and says so in this header, see
+	// developers.cloudflare.com/cloudflare-challenges. A reader's browser
+	// passes it by itself and the app cannot, so it says nothing of the
+	// link.
+	if resp.Header.Get("Cf-Mitigated") == "challenge" {
+		return nil
+	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return fmt.Errorf("it answers %s", resp.Status)
 	}

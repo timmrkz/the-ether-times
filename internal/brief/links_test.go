@@ -11,7 +11,8 @@ import (
 )
 
 // A link works when a page answers it, after its redirects, and says why
-// not otherwise: what the page answered, or that nothing did.
+// not otherwise: what the page answered, or that nothing did. A page that
+// asks for a person first says nothing against its link.
 func TestALinkWorks(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -22,6 +23,12 @@ func TestALinkWorks(t *testing.T) {
 			if r.UserAgent() != browser {
 				w.WriteHeader(http.StatusForbidden)
 			}
+		case "/asks-first":
+			// Cloudflare's check of whoever comes, before the page.
+			w.Header().Set("Cf-Mitigated", "challenge")
+			w.WriteHeader(http.StatusForbidden)
+		case "/refused":
+			w.WriteHeader(http.StatusForbidden)
 		default:
 			http.NotFound(w, r)
 		}
@@ -29,9 +36,11 @@ func TestALinkWorks(t *testing.T) {
 	defer srv.Close()
 	ctx := context.Background()
 	for link, want := range map[string]string{
-		"/page":  "",
-		"/moved": "",
-		"/gone":  "it answers 404 Not Found",
+		"/page":       "",
+		"/moved":      "",
+		"/asks-first": "",
+		"/refused":    "it answers 403 Forbidden",
+		"/gone":       "it answers 404 Not Found",
 	} {
 		err := linkWorks(ctx, srv.Client(), srv.URL+link)
 		if got := ""; err != nil {
