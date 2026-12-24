@@ -3,6 +3,7 @@ package research
 import (
 	"cmp"
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"unicode"
@@ -308,12 +309,27 @@ func (st *state) found(leads []store.Lead) int {
 // question, none while it is not answered.
 func (st *state) soughtAnswer() []store.Fact {
 	q := st.question(st.soughtFor)
-	if q == nil || q.State != store.QuestionAnswered {
+	if q == nil {
 		return nil
 	}
+	return AnswerFrom(*st.res, *q, slices.Collect(maps.Keys(st.sought)))
+}
+
+// AnswerFrom is the facts of res that answer its question q and stand on
+// a page of links, none while q is not answered.
+func AnswerFrom(res store.Research, q store.Question, links []string) []store.Fact {
+	if q.State != store.QuestionAnswered {
+		return nil
+	}
+	from := map[string]bool{}
+	for _, l := range links {
+		if l = clean(l); l != "" {
+			from[l] = true
+		}
+	}
 	var out []store.Fact
-	for _, f := range st.res.Facts {
-		if slices.Contains(q.Answer, f.ID) && (st.sought[f.Page] || slices.ContainsFunc(f.Also, func(l string) bool { return st.sought[l] })) {
+	for _, f := range res.Facts {
+		if slices.Contains(q.Answer, f.ID) && (from[f.Page] || slices.ContainsFunc(f.Also, func(l string) bool { return from[l] })) {
 			out = append(out, f)
 		}
 	}

@@ -45,6 +45,9 @@ type Excluded struct {
 // sources, before 24 December 2026. It asks nothing.
 func (f *Finder) Searches() (Listed, error) {
 	now := f.Store.Now()
+	if err := f.recount(); err != nil {
+		return Listed{}, err
+	}
 	briefs, err := f.briefs(now)
 	if err != nil {
 		return Listed{}, err

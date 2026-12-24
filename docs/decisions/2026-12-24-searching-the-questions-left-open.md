@@ -141,6 +141,11 @@ The search is a turn of research, 3, with the one place for the limits.
     The days were counted beside the rows at first. A build of the app
     older than the counts kept the rows and dropped the counts, and three
     questions stood under a card that said one.
+  - A build older than the numbers also drops from a row what it cost and
+    brought. A row with no cost is found out again, once, before Searches
+    is shown and before the next search: the story's own file says which
+    fact answered the question, on which page, and what its drafts tell,
+    `Finder.recount`.
 - A number counts on the day of its search: asked, answered, and told by
   a draft. A draft told it when a sentence holds an amount, or two of the
   terms, that only the answer brought.

@@ -1,7 +1,6 @@
 package store
 
 import (
-	"cmp"
 	"slices"
 	"strings"
 	"time"
@@ -33,9 +32,10 @@ const (
 // openCost is what one search costs in 2026, in millionths of a dollar,
 // and openSince when research began to search its open questions itself.
 // They are for a row that says no cost: a build of the app older than
-// the numbers keeps a row it did not write without what it cost. Such a
-// row counts as this much, and one from before openSince not at all,
-// since Find sources asked it then, for sources.
+// the numbers writes every row again without what it cost and brought.
+// Such a row gets this cost back, see OpenLost, and one from before
+// openSince counts not at all, since Find sources asked it then, for
+// sources.
 const openCost = 7_000
 
 var openSince = time.Date(2026, 12, 24, 0, 0, 0, 0, Berlin)
@@ -63,6 +63,31 @@ func (d *Data) OpenCounted(s *Search) (at time.Time, counted bool) {
 	return at, asked && s.Way == SearchGap && (s.Micros > 0 || !at.Before(openSince))
 }
 
+// OpenLost is the questions a build of the app older than the numbers
+// wrote, which kept no cost of them, nor whether they were answered and
+// told, and when the first of them was searched for.
+func (d *Data) OpenLost() (lost []Search, since time.Time) {
+	for _, s := range d.Searches {
+		at, counted := d.OpenCounted(s)
+		if !counted || s.Micros > 0 {
+			continue
+		}
+		if len(lost) == 0 || at.Before(since) {
+			since = at
+		}
+		lost = append(lost, *s)
+	}
+	return lost, since
+}
+
+// OpenFound keeps what was found out again of a question of OpenLost. It
+// has its cost from then on, so it is found out once.
+func (d *Data) OpenFound(key string, answered, told bool) {
+	if s := d.Search(key); s != nil && s.Micros == 0 {
+		s.Micros, s.Answered, s.Told = openCost, s.Answered || answered, s.Told || told
+	}
+}
+
 // openDay is what searching the open questions did on one day in Berlin.
 // A question answered, and an answer a draft told, counts on the day it
 // was searched, so a day's numbers belong together.
@@ -87,7 +112,7 @@ func (d *Data) openByDay() []openDay {
 		}
 		o := &out[i]
 		o.searched++
-		o.micros += cmp.Or(s.Micros, openCost)
+		o.micros += s.Micros
 		if s.Answered {
 			o.answered++
 		}

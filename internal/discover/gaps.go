@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"ethertimes/internal/research"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/exa"
 	"ethertimes/internal/store"
@@ -117,6 +118,10 @@ func (f *Finder) Seek(ctx context.Context, m stories.Model, s Seeking) (Sought, 
 	f.Store.Read(func(d *store.Data) { had = soughtBefore(d, s) })
 	if had.Held != "" || had.Question != 0 {
 		return had, nil
+	}
+	// The limits count the questions answered.
+	if err := f.recount(); err != nil {
+		return Sought{}, err
 	}
 	// The month is asked before the model, which takes seconds, and again
 	// once the search is about to be paid.
@@ -247,6 +252,55 @@ func (f *Finder) Told(key string) error {
 		return nil
 	})
 }
+
+// recount finds out again what became of the questions whose row a build
+// of the app older than the numbers wrote, see store.Data.OpenLost. It
+// kept the row and its pages and dropped whether they answered it, and
+// the user moves between such builds to try them. The story's own file
+// still says it: the question is answered by a fact of a page the search
+// found, and a draft tells it. Each row is found out once, and with none
+// lost no brief is read.
+func (f *Finder) recount() error {
+	var lost []store.Search
+	var since time.Time
+	f.Store.Read(func(d *store.Data) { lost, since = d.OpenLost() })
+	if len(lost) == 0 {
+		return nil
+	}
+	// A story in Queued was researched for an earlier brief than the day's.
+	briefs, err := f.briefsFrom(since.AddDate(0, 0, -recountBefore))
+	if err != nil {
+		return err
+	}
+	answered, told := map[string]bool{}, map[string]bool{}
+	for _, b := range briefs {
+		for _, st := range b.Stories {
+			if st.Research == nil {
+				continue
+			}
+			for _, q := range st.Research.Questions {
+				key := gapKey(st.ID, q)
+				i := slices.IndexFunc(lost, func(s store.Search) bool { return s.Key == key })
+				if i < 0 {
+					continue
+				}
+				answer := research.AnswerFrom(*st.Research, q, lost[i].Links)
+				answered[key] = answered[key] || len(answer) > 0
+				told[key] = told[key] || len(answer) > 0 && slices.ContainsFunc(st.Drafts, func(d store.Draft) bool { return stories.Reached(st, d.Round, answer) })
+			}
+		}
+	}
+	return f.Store.Update(func(d *store.Data) error {
+		for _, s := range lost {
+			d.OpenFound(s.Key, answered[s.Key], told[s.Key])
+		}
+		return nil
+	})
+}
+
+// recountBefore is how many days before its search the brief of a
+// question's story may be: a story waits in Queued for five at most.
+const recountBefore = 6
 
 // soughtBefore is what the searches of story so far leave to do: held
 // when the question of one is not answered, or the pages of one no

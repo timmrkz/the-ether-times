@@ -10,6 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spf13/afero"
+
+	"ethertimes/internal/collect"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -297,6 +300,69 @@ func TestAnAnswerCountsOnce(t *testing.T) {
 	}
 	if got := brought(st); got.Searched != 1 || got.Answered != 1 || got.Drafted != 1 || got.Micros != 7_000 {
 		t.Errorf("counted %+v, want one search, answered and told", got)
+	}
+}
+
+// The user moves to a build of the app older than the numbers and back.
+// It writes every search again without what it cost and brought, and
+// Searches says the same as before: the story's own file still holds the
+// answer, the page it stands on and the draft that tells it.
+func TestAnOlderBuildInBetweenLosesNoAnswer(t *testing.T) {
+	t.Parallel()
+	const page = "https://www.relays.example.org/who/?utm_source=x"
+	for name, c := range map[string]struct {
+		state, page, blurb string
+		want               store.OpenWeek
+	}{
+		"answered and told":          {store.QuestionAnswered, "https://relays.example.org/who", "Relays are run by Flashbots and Titan.", store.OpenWeek{Searched: 1, Answered: 1, Drafted: 1}},
+		"answered, told by no draft": {store.QuestionAnswered, "https://relays.example.org/who", "Blobs stream now.", store.OpenWeek{Searched: 1, Answered: 1}},
+		"answered by another page":   {store.QuestionAnswered, "https://other.example.org/who", "Relays are run by Flashbots and Titan.", store.OpenWeek{Searched: 1}},
+		"not answered":               {store.QuestionDead, "https://relays.example.org/who", "Relays are run by Flashbots and Titan.", store.OpenWeek{Searched: 1}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			// Research searches its questions since the 24th.
+			at := time.Date(2026, 12, 24, 17, 0, 0, 0, time.UTC)
+			st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return at })
+			if err != nil {
+				t.Fatal(err)
+			}
+			brief, err := st.NewBrief(at, at.Add(-24*time.Hour))
+			if err != nil {
+				t.Fatal(err)
+			}
+			q := store.Question{ID: 2, Text: "Who runs the relays?", State: c.state, Own: true, Answer: []int{4}}
+			if err := errors.Join(st.UpdateBrief(brief.ID, func(b *store.Brief) error {
+				b.Items = []store.Item{{ID: "i0", URL: "https://a.example.org/blobs", Title: "Blobs stream", At: at}}
+				b.Stories = []store.Story{{ID: "sy0", Items: []string{"i0"}, Headline: "Blob streaming", State: store.StateBrief,
+					Drafts: []store.Draft{{Headline: "Blob streaming", Blurb: c.blurb, Round: 2}},
+					Research: &store.Research{Questions: []store.Question{q}, Facts: []store.Fact{
+						{ID: 3, Quote: "Rollups post blobs.", Page: "https://a.example.org/blobs"},
+						{ID: 4, Quote: "Flashbots and Titan operate the relays.", Page: c.page}}}}}
+				b.Order = []string{"sy0"}
+				return nil
+			}), st.Update(func(d *store.Data) error {
+				// As the older build writes it: no cost, no answer.
+				d.OpenAsked(store.Search{Key: gapKey("sy0", q), Links: []string{page}}, 0, at)
+				return nil
+			})); err != nil {
+				t.Fatal(err)
+			}
+			f := &Finder{Store: st, Kinds: collect.Readers(nil)}
+			listed, err := f.Searches()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got store.OpenWeek
+			st.Read(func(d *store.Data) { got = d.OpenByWeek(at)[store.OpenWeeks-1] })
+			if got.Searched != c.want.Searched || got.Answered != c.want.Answered || got.Drafted != c.want.Drafted || got.Micros != 7_000 {
+				t.Errorf("the cards count %+v, want %+v at 7000", got, c.want)
+			}
+			i := slices.IndexFunc(listed.Rows, func(r Row) bool { return r.Way == store.SearchGap })
+			if i < 0 || listed.Rows[i].Answered != (c.want.Answered == 1) || listed.Rows[i].Told != (c.want.Drafted == 1) {
+				t.Errorf("Searches lists %+v, want what the cards count", listed.Rows)
+			}
+		})
 	}
 }
 

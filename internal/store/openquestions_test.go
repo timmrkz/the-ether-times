@@ -120,17 +120,29 @@ func TestOpenQuestionsSlowDownWhenFewAreAnswered(t *testing.T) {
 	}
 }
 
-// A row whose cost an older build of the app dropped counts as one
-// search at the price of 2026 from the day research began to search its
-// questions, and one from before, which Find sources asked for sources,
-// counts nowhere.
-func TestAQuestionWithNoCostCountsAtThePrice(t *testing.T) {
+// A row a build older than the numbers wrote is found out again once, at
+// the price of 2026, and never loses what it still says. One from before
+// research searched its questions itself counts nowhere.
+func TestAQuestionAnOlderBuildWroteIsFoundOutOnce(t *testing.T) {
 	d := &Data{}
-	for _, day := range []int{23, 24} {
-		openSearch(d, 0, berlin(day, 9))
+	openSearch(d, 0, berlin(23, 9))
+	later, first, kept := openSearch(d, 0, berlin(24, 12)), openSearch(d, 0, berlin(24, 9)), openSearch(d, 0, berlin(24, 11))
+	openSearch(d, 5_000, berlin(24, 8))
+	kept.Answered = true
+	lost, since := d.OpenLost()
+	if len(lost) != 3 || !since.Equal(berlin(24, 9)) {
+		t.Fatalf("%d questions to find out since %v, want the 3 of the 24th with no cost", len(lost), since)
 	}
-	if w := d.OpenByWeek(berlin(24, 14))[OpenWeeks-1]; w.Searched != 1 || w.Micros != openCost {
-		t.Errorf("this week %+v, want the one of the 24th at %d", w, openCost)
+	d.OpenFound(later.Key, true, true)
+	d.OpenFound(first.Key, false, false)
+	d.OpenFound(kept.Key, false, false)
+	// Found out already.
+	d.OpenFound(first.Key, true, true)
+	if lost, _ := d.OpenLost(); len(lost) != 0 {
+		t.Errorf("%d questions are still to find out", len(lost))
+	}
+	if w := d.OpenByWeek(berlin(24, 14))[OpenWeeks-1]; w.Searched != 4 || w.Answered != 2 || w.Drafted != 1 || w.Micros != 5_000+3*openCost {
+		t.Errorf("this week %+v, want 4 searched, 2 answered and 1 told", w)
 	}
 }
 
