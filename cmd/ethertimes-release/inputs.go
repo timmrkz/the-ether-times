@@ -177,14 +177,14 @@ const mostUnpacked = 4 << 30
 func checkInputs(zipPath string) error {
 	z, err := zip.OpenReader(zipPath)
 	if err != nil {
-		return fmt.Errorf("the build is not a zip: %w", err)
+		return unreadable(fmt.Errorf("the build is not a zip: %w", err))
 	}
 	defer z.Close()
 	var total uint64
 	for _, f := range z.File {
 		total += f.UncompressedSize64
 		if total > mostUnpacked || total < f.UncompressedSize64 {
-			return fmt.Errorf("the build says it unpacks to more than %d GB, so it is not read and not signed", mostUnpacked>>30)
+			return refusal{fmt.Errorf("the build says it unpacks to more than %d GB, so it is not read and not signed", mostUnpacked>>30)}
 		}
 	}
 	// Each file is unpacked and read on its own goroutine: unpacking is
@@ -206,13 +206,13 @@ func checkInputs(zipPath string) error {
 		wg.Go(func() {
 			r, err := f.Open()
 			if err != nil {
-				reads[i].err = fmt.Errorf("%s: %w", f.Name, err)
+				reads[i].err = unreadable(fmt.Errorf("%s: %w", f.Name, err))
 				return
 			}
 			data, err := io.ReadAll(r)
 			r.Close()
 			if err != nil {
-				reads[i].err = fmt.Errorf("%s: %w", f.Name, err)
+				reads[i].err = unreadable(fmt.Errorf("%s: %w", f.Name, err))
 				return
 			}
 			for _, p := range inputsOf(f.Name, data) {
@@ -229,7 +229,7 @@ func checkInputs(zipPath string) error {
 		found = append(found, r.found...)
 	}
 	if len(found) > 0 {
-		return fmt.Errorf("the build could read input meant for other apps, watch the screen or the camera, or ask for administrator rights, so it is not signed. If that is meant, the lists in cmd/ethertimes-release/inputs.go change on main first, in a pull request that says why:\n  %s", strings.Join(found, "\n  "))
+		return refusal{fmt.Errorf("the build could read input meant for other apps, watch the screen or the camera, or ask for administrator rights, so it is not signed. If that is meant, the lists in cmd/ethertimes-release/inputs.go change on main first, in a pull request that says why:\n  %s", strings.Join(found, "\n  "))}
 	}
 	return nil
 }

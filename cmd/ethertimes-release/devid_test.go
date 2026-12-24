@@ -888,38 +888,99 @@ func TestAPartIsSignedAgainWhenOnlyItsTimeStampFailed(t *testing.T) {
 	}
 }
 
-// A build that Apple's time-stamp server kept from being signed is not
-// refused: nothing is wrong with it, so it leaves no refusal, and
-// publish.yml tries it again. A build that cannot be signed leaves one.
+// A build is refused only for what is wrong with the build itself, which
+// trying again finds again. A signing that broke for any other reason
+// leaves no refusal, so publish.yml tries it again. Every failure but a
+// missed time stamp was a refusal once, so a signer that broke for a
+// moment, or a certificate not in place, gave the build up for good.
 //
 // On the real disk: the build's zip, the team's file and the refusal are files.
-func TestAMissedTimeStampIsNoRefusal(t *testing.T) {
+func TestOnlyWhatIsWrongWithTheBuildIsARefusal(t *testing.T) {
 	chain := newTeamChain(t, "TEAM123456")
 	roots := x509.NewCertPool()
 	roots.AddCert(chain.root)
+	whole := zippedApp(t, bundle(t))
+	noProgram := bundle(t)
+	if err := os.Remove(filepath.Join(noProgram, "Contents", "MacOS", appProgram)); err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []struct {
 		name    string
 		m       fakeRcodesign
+		cert    string
+		zip     []byte
 		refused bool
 	}{
-		{"time stamp missed twice", fakeRcodesign{missOn: "libonnxruntime.dylib", misses: 2}, false},
-		{"another failure", fakeRcodesign{failOn: "libonnxruntime.dylib"}, true},
+		{"time stamp missed twice", fakeRcodesign{missOn: "libonnxruntime.dylib", misses: 2}, "c2VjcmV0", whole, false},
+		{"rcodesign fails", fakeRcodesign{failOn: "libonnxruntime.dylib"}, "c2VjcmV0", whole, false},
+		{"no certificate", fakeRcodesign{}, "", whole, false},
+		{"a certificate that is not base64", fakeRcodesign{}, "?", whole, false},
+		{"no zip on the disk", fakeRcodesign{}, "c2VjcmV0", nil, false},
+		{"what is no zip", fakeRcodesign{}, "c2VjcmV0", []byte("no zip"), true},
+		{"a build without the app's program", fakeRcodesign{}, "c2VjcmV0", zippedApp(t, noProgram), true},
+		{"tools the app was not built with", fakeRcodesign{}, "c2VjcmV0", zippedApp(t, bundleOf(t, sha256hex([]byte("another")))), true},
+		{"signed as another app", fakeRcodesign{as: "com.example.other"}, "c2VjcmV0", whole, true},
 	} {
 		dir := t.TempDir()
 		zipPath, team, refusal := filepath.Join(dir, "app.zip"), filepath.Join(dir, "team-id.txt"), filepath.Join(dir, "refused.txt")
-		for file, data := range map[string][]byte{zipPath: zippedApp(t, bundle(t)), team: []byte("TEAM123456\n")} {
+		for file, data := range map[string][]byte{zipPath: c.zip, team: []byte("TEAM123456\n")} {
+			if data == nil {
+				continue
+			}
 			if err := os.WriteFile(file, data, 0o644); err != nil {
 				t.Fatal(err)
 			}
 		}
 		m := c.m
 		m.flags, m.microphone, m.certs = flagRuntime, true, [][]byte{chain.leaf.Raw, chain.between.Raw}
-		t.Setenv("ETHERTIMES_DEVELOPER_ID", "c2VjcmV0")
+		t.Setenv("ETHERTIMES_DEVELOPER_ID", c.cert)
 		if err := hardenWith(m.sign, roots, []string{"-zip", zipPath, "-team-file", team, "-refusal", refusal}); err == nil {
-			t.Errorf("%s: the build passed unsigned", c.name)
+			t.Errorf("%s: the build passed", c.name)
 		}
 		if _, err := os.Stat(refusal); (err == nil) != c.refused {
 			t.Errorf("%s: a refusal was left: %v, want %v", c.name, err == nil, c.refused)
+		}
+	}
+}
+
+// The check and the signing of the entry keep the same to it: a build
+// they find something wrong with is refused, and one they could not read
+// from the disk is not.
+//
+// On the real disk: the commands read the build's zip and write the refusal.
+func TestABuildThatCouldNotBeReadIsNotRefused(t *testing.T) {
+	dir := t.TempDir()
+	team := filepath.Join(dir, "team-id.txt")
+	zipped, broken := filepath.Join(dir, "app.zip"), filepath.Join(dir, "broken.zip")
+	for file, data := range map[string][]byte{team: []byte("TEAM123456\n"), zipped: zippedApp(t, bundle(t)), broken: []byte("no zip")} {
+		if err := os.WriteFile(file, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, command := range []struct {
+		name string
+		run  func([]string) error
+		args []string
+	}{
+		{"check", check, nil},
+		{"sign", sign, []string{"-team-file", team}},
+	} {
+		for _, c := range []struct {
+			name, zip string
+			refused   bool
+		}{
+			{"one not on the disk", filepath.Join(dir, "none.zip"), false},
+			{"what is no zip", broken, true},
+			// Signed ad hoc, with a llama-server that links what is not on its list.
+			{"one with something wrong", zipped, true},
+		} {
+			refusal := filepath.Join(t.TempDir(), "refused.txt")
+			if err := command.run(append([]string{"-zip", c.zip, "-refusal", refusal}, command.args...)); err == nil {
+				t.Errorf("%s: %s passed", command.name, c.name)
+			}
+			if _, err := os.Stat(refusal); (err == nil) != c.refused {
+				t.Errorf("%s: %s left a refusal: %v, want %v", command.name, c.name, err == nil, c.refused)
+			}
 		}
 	}
 }

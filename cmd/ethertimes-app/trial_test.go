@@ -65,7 +65,7 @@ func relaunched(t *testing.T, start func(step installStep)) (installStep, *[]str
 // On the real disk: an update moves a bundle.
 func TestRelaunchOpensAnAppSlowToQuit(t *testing.T) {
 	s, opened, _ := relaunched(t, func(s installStep) {
-		if undone, err := startTrial(s.folder, s.version, 77, nil); undone || err != nil {
+		if undone, err := startTrial(s.folder, s.version, 77, nobodyElse, nil); undone || err != nil {
 			t.Fatalf("its first start undid it: %v", err)
 		}
 		if err := endTrial(s.folder, s.version); err != nil {
@@ -89,7 +89,7 @@ func TestRelaunchOpensAnAppSlowToQuit(t *testing.T) {
 // On the real disk: an update moves a bundle.
 func TestABuildThatStartsStays(t *testing.T) {
 	s, opened, stopped := relaunched(t, func(s installStep) {
-		if undone, err := startTrial(s.folder, s.version, 77, nil); undone || err != nil {
+		if undone, err := startTrial(s.folder, s.version, 77, nobodyElse, nil); undone || err != nil {
 			t.Fatalf("its first start undid it: %v", err)
 		}
 		if err := endTrial(s.folder, s.version); err != nil {
@@ -122,7 +122,7 @@ func TestABuildThatStartsStays(t *testing.T) {
 // On the real disk: an update moves a bundle.
 func TestABuildThatDoesNotStartIsUndone(t *testing.T) {
 	s, opened, stopped := relaunched(t, func(s installStep) {
-		if _, err := startTrial(s.folder, s.version, 77, nil); err != nil {
+		if _, err := startTrial(s.folder, s.version, 77, nobodyElse, nil); err != nil {
 			t.Fatal(err)
 		}
 		// It wrote the settings, and then hung.
@@ -160,7 +160,7 @@ func TestABuildThatDoesNotStartIsUndone(t *testing.T) {
 // On the real disk: an update moves a bundle.
 func TestABuildThatSaysItStartedAsItIsEndedStays(t *testing.T) {
 	s, opened, stopped := relaunched(t, func(s installStep) {
-		if _, err := startTrial(s.folder, s.version, 77, nil); err != nil {
+		if _, err := startTrial(s.folder, s.version, 77, nobodyElse, nil); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -225,11 +225,11 @@ func TestABuildPutInOnQuitIsUndoneAfterTwoFailedStarts(t *testing.T) {
 	var opened []string
 	launch := func(app string) error { opened = append(opened, says(t, app)); return nil }
 	for i := range failedStarts {
-		if undone, err := startTrial(s.folder, s.version, 100+i, launch); undone || err != nil {
+		if undone, err := startTrial(s.folder, s.version, 100+i, nobodyElse, launch); undone || err != nil {
 			t.Fatalf("start %d undid it: %v", i+1, err)
 		}
 	}
-	undone, err := startTrial(s.folder, s.version, 200, launch)
+	undone, err := startTrial(s.folder, s.version, 200, nobodyElse, launch)
 	if !undone || err != nil {
 		t.Fatalf("the third start did not undo it: %v", err)
 	}
@@ -252,7 +252,7 @@ func TestABuildThatStartsTheSecondTimeStays(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if undone, err := startTrial(s.folder, s.version, 1, nil); undone || err != nil {
+		if undone, err := startTrial(s.folder, s.version, 1, nobodyElse, nil); undone || err != nil {
 			t.Fatalf("undone: %v", err)
 		}
 	}
@@ -265,7 +265,7 @@ func TestABuildThatStartsTheSecondTimeStays(t *testing.T) {
 	if err := endTrial(s.folder, s.version); err != nil {
 		t.Fatal(err)
 	}
-	if undone, err := startTrial(s.folder, s.version, 1, nil); undone || err != nil {
+	if undone, err := startTrial(s.folder, s.version, 1, nobodyElse, nil); undone || err != nil {
 		t.Errorf("a start after it said it started undid it: %v", err)
 	}
 	if says(t, target) != "new" {

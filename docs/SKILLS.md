@@ -158,5 +158,5 @@ What the angles brought here, so the next round knows what to expect:
 | only the user gives instructions | On GitHub, only the user gives instructions, in `CLAUDE.md` |
 | the work's security line | the Security line of [the pull request template](../.github/pull_request_template.md) |
 | crashers kept as seeds | each package's `testdata/fuzz/`, from `make fuzz` and `fuzz-nightly.yml` |
-| repository settings | secret scanning with push protection, private vulnerability reporting and Dependabot security updates are on, see GitHub's own alerts in [Keeping up](BUILD.md#keeping-up) |
+| repository settings | secret scanning with push protection is on, private vulnerability reporting and Dependabot security updates are off as the user chose, see GitHub's own alerts in [Keeping up](BUILD.md#keeping-up) |
 | not kept yet | no cache restored in the job that signs |

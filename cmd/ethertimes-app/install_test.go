@@ -52,6 +52,9 @@ func twoBuilds(t *testing.T) (target, from string) {
 	return target, from
 }
 
+// nobodyElse is the hold of an app that is the only one open.
+func nobodyElse() (func(), bool) { return func() {}, true }
+
 func quitAt(int, time.Duration) bool     { return true }
 func neverQuits(int, time.Duration) bool { return false }
 
@@ -72,6 +75,7 @@ func testStep(t *testing.T, target, from string, wait func(int, time.Duration) b
 		// the longest wait there is.
 		goneAtLast: func(pid int) bool { return wait(pid, math.MaxInt64) },
 		loads:      func(string) error { return nil },
+		alone:      func() (func(), bool) { return aloneIn(folder) },
 		launch:     func(string) error { t.Error("the step on quit opened an app"); return nil },
 		started:    func(string, time.Duration) bool { t.Error("the step on quit waited for a start"); return false },
 		stop:       func(int) { t.Error("the step on quit ended a program") },

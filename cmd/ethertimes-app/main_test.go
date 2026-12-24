@@ -158,7 +158,31 @@ func TestTheAppsFolderIsCalledAfterTheApp(t *testing.T) {
 // program it starts on a restart, see updating.Restart.
 const updaterHelper = "WAILS_UPDATER_HELPER"
 
+// runsMain has the test binary be the app itself, and foundLock is where
+// its stand-in for macOS's open says whether the lock was held, see
+// TestTheProgramHoldsTheLock.
+const (
+	runsMain  = "ETHERTIMES_TEST_RUNS_MAIN"
+	foundLock = "found-lock.txt"
+)
+
+// On the real disk: the stand-in for open is another process, and a file
+// is how the test hears of it.
 func TestMain(m *testing.M) {
+	if os.Getenv(runsMain) == "1" {
+		if filepath.Base(os.Args[0]) != "open" {
+			main()
+			os.Exit(0)
+		}
+		found := "held"
+		if _, free := aloneIn(appFolder()); free {
+			found = "free"
+		}
+		if err := os.WriteFile(filepath.Join(appFolder(), foundLock), []byte(found), 0o600); err != nil {
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
 	// A restart hands over to a copy of the app's own program started as
 	// the updater's helper. The app answers that in application.New, but
 	// in a test the program is the test binary, which ran every test
