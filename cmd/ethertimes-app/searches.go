@@ -58,7 +58,7 @@ type OpenWeek struct {
 
 // openQuestions is what searching the open questions did by now.
 func openQuestions(d *istore.Data, now time.Time) OpenQuestions {
-	out := OpenQuestions{Spent: d.OpenSpent(now), Budget: d.OpenBudget(istore.PaidExa)}
+	out := OpenQuestions{Weeks: []OpenWeek{}, Spent: d.OpenSpent(now), Budget: d.OpenBudget(istore.PaidExa)}
 	if d.OpenAnswersFew() {
 		out.Few = istore.OpenFew
 	}

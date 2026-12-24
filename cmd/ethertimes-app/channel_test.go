@@ -522,6 +522,7 @@ var filledWhereBuilt = map[string]bool{
 	"main.SourcesPage.sources":   true,
 	"main.SearchesPage.searches": true,
 	"main.SearchesPage.excluded": true,
+	"main.OpenQuestions.weeks":   true,
 	"main.TagsPage.tags":         true,
 	"main.TagsPage.suggested":    true,
 	"main.SourcePlaces.failed":   true,
