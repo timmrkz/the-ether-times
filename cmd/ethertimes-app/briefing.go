@@ -607,12 +607,42 @@ type checking struct {
 	running bool
 	again   bool
 	next    string
+	// noting is each story whose note is typed into now, see hold.
+	noting map[string]bool
 	// runs counts the runs going, for a test to wait on.
 	runs sync.WaitGroup
 }
 
+// hold keeps the checks from starting while the note on a story is typed
+// into: the links of a story of the user's own stand there, and one half
+// typed is another site's address, which nobody asked to reach. rest says
+// the field was left, and the checks run on what it holds then.
+func (c *checking) hold(story string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.noting == nil {
+		c.noting = map[string]bool{}
+	}
+	c.noting[story] = true
+}
+
+func (c *checking) rest(s *EtherTimes, id, story string) {
+	c.mu.Lock()
+	held := c.noting[story]
+	delete(c.noting, story)
+	c.mu.Unlock()
+	if held {
+		c.run(s, id)
+	}
+}
+
 func (c *checking) run(s *EtherTimes, id string) {
 	c.mu.Lock()
+	if len(c.noting) > 0 {
+		// It runs once the note is left, see rest.
+		c.mu.Unlock()
+		return
+	}
 	if c.running {
 		c.again = true
 		c.next = id

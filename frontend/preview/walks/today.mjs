@@ -1744,6 +1744,24 @@ try {
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
   await briefIs(first);
 
+  say("What is wrong with a story shows under its cards after a pause in the typing, the caret still in the card, as Tim asked on 24 December 2026: a blurb emptied says its words are missing, and one typed again does not");
+  const checksSay = (want) => until((want) => [...document.querySelectorAll(".pane .checks li")].map((l) => l.textContent).join("|").includes("Words missing") === want, want);
+  await press("e");
+  await page.keyboard.press("Enter");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
+  await page.keyboard.press("Control+a");
+  await page.keyboard.press("Backspace");
+  await checksSay(true);
+  await page.keyboard.type("Words again.");
+  await checksSay(false);
+  expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "Blurb"), "the checks followed only once the card was left");
+  await page.keyboard.press("Escape");
+  await settled();
+  await press("z");
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
+  await briefIs(first);
+
   say("A name typed with a dot finds the handle with an underscore, and the @ list closes once it is clicked in the middle of a sentence, as Tim found on 24 December 2026. Once the other stories of the brief tag two, as many as a brief sends, the @ list of a third offers no more names and says so, and a tag there shows in red, since it would go out as the name, as Tim asked on 21 December 2026");
   // The tag typed into the picked blurb of the story h, by its list:
   // a name it offers, clicked in the middle of the sentence, or a profile
@@ -2058,8 +2076,14 @@ try {
   expect(takeSteps[0].over === false && takeSteps.at(-1).over === true, "the hand was not taken from the other card onto the picked card");
   const caretAt = takeSteps.at(-1).caret;
   expect(Math.abs(caretAt.x - between.x) <= 2 && Math.abs(caretAt.y - between.y) <= 2, `the caret stands at ${JSON.stringify(caretAt)}, not before the second sentence at ${JSON.stringify(between)}`);
+  await page.evaluate(() => window.__hold("EditDraft"));
   await page.mouse.up();
   await page.keyboard.up("Shift");
+  // The card says at once whose it is and how long it takes now, with the
+  // save still on its way.
+  const landed = await cardSays();
+  expect(landed.name === "Yours" && landed.time === landed.reads, `as the sentence landed the card says ${JSON.stringify(landed)}`);
+  await page.evaluate(() => window.__release("EditDraft"));
   // Where it landed, it is washed a moment, a box on each of its lines.
   expect(await page.evaluate(() => document.querySelectorAll(".pane .card.on .flash").length >= 2), "the sentence was not washed where it landed");
   await until((n) => window.__calls.filter((c) => c.name === "EditDone").length > n, editsWas);
@@ -2880,15 +2904,33 @@ try {
   await countIs("queued", queued + 1);
   expect(await page.evaluate(() => !!document.querySelector(".pane .head button") && [...document.querySelectorAll(".pane .head button")].some((b) => b.textContent.trim() === "Remove")), "the new story offers no Remove");
   // Its row is called by the note as it is typed, with the save held on
-  // its way, and its source is a pill once the note is kept, before the
-  // note is left, as Tim asked on 24 December 2026. New story stays out of
-  // sight until he is done.
+  // its way, as Tim asked on 24 December 2026. New story stays out of
+  // sight until he is done. Its first source comes once the note is left,
+  // since the row of them would push the note down under the hand.
+  const noteAt = () => page.evaluate(() => Math.round(document.querySelector('.pane [aria-label="Note"]').getBoundingClientRect().top));
+  const noteWas = await noteAt();
   await page.evaluate(() => window.__hold("Note"));
   await page.keyboard.type("Wanted: https://example.org/yours");
   expect((await page.evaluate(() => document.querySelector(".today .rows .row.open .headline").textContent)) === "Wanted: https://example.org/yours", "the row is not called by the note as it is typed");
+  const storiesRead = await callsOf("Story");
   await page.evaluate(() => window.__release("Note"));
-  await until(() => document.querySelector(".pane .sources .pill")?.textContent.trim() === "example.org");
-  expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "Note"), "the source came only once the note was left");
+  await until((n) => window.__calls.filter((c) => c.name === "Story").length > n, storiesRead);
+  await settled();
+  expect((await noteAt()) === noteWas, `the note moved from ${noteWas} to ${await noteAt()} px as it was typed into`);
+  await page.keyboard.press("Escape");
+  await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
+  const pillsAre = (want) => until((want) => [...document.querySelectorAll(".pane .sources .pill")].map((p) => p.textContent.trim()).join() === want, want);
+  await pillsAre("example.org");
+  // From then on its sources follow the note while it is typed.
+  await press("n");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await page.keyboard.press("Control+End");
+  const another = " https://example.net/two";
+  await page.keyboard.type(another);
+  await pillsAre("example.org,example.net");
+  for (let i = 0; i < another.length; i++) await page.keyboard.press("Backspace");
+  await pillsAre("example.org");
+  expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "Note"), "the sources followed only once the note was left");
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
   await until(() => [...document.querySelectorAll(".today .rows .row .headline")].some((h) => h.textContent === "Wanted: https://example.org/yours"));

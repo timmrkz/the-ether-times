@@ -435,12 +435,14 @@ func (s *EtherTimes) LeaveStory(brief, id string) error {
 }
 
 // Note keeps the note on a story as it is typed or dictated, on the
-// brief it was written on, see writtenOn.
+// brief it was written on, see writtenOn. The checks wait until it is
+// left, see checking.hold.
 func (s *EtherTimes) Note(brief, id, text string) error {
 	on, err := s.writtenOn(brief)
 	if err != nil {
 		return err
 	}
+	s.checking.hold(id)
 	return s.review.Note(on, id, text)
 }
 
@@ -448,6 +450,7 @@ func (s *EtherTimes) Note(brief, id, text string) error {
 // goes, and answers with Today, which has an act more to undo, see
 // logged.
 func (s *EtherTimes) NoteDone(brief, id string) (review.Today, error) {
+	defer s.checking.rest(s, brief, id)
 	on, err := s.writtenOn(brief)
 	if err != nil {
 		return review.Today{}, err

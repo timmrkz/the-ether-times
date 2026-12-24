@@ -567,9 +567,10 @@ messages, pull request text, code comments and chat replies.
   number that was wrong for as long as you were looking at it. The same
   holds for words, as the user asked on 24 December 2026: a story typed
   into, on a card, in the email or in its note, reads the same in its
-  row, the reading time and the preview at every key. A field that names
-  something kept, a source, a tag, a link or a key, is the exception and
-  counts once it is saved, since half a name is no name.
+  row, the reading time and the preview at every key. A name on Sources
+  and Tags, the link of a story and a key count once they are saved, as
+  the session that built it chose, since half a name is no name, and no
+  link is asked for while it is typed.
 - **One mark explains one thing, where that thing is.** An area that needs
   explaining carries its own info mark in its top right corner, or at
   the end of the line it explains, and the mark only appears while the

@@ -186,7 +186,8 @@
   let made = $state(0);
   const tell = (m: ToFrame) => frame?.contentWindow?.postMessage(m, "*");
   $effect(() => {
-    if (!made || !p || old || mailTyping.holds) return;
+    if (!made || !p || old) return;
+    if (mailTyping.holds) return tell({ kind: "ethertimes-line", html: p.html });
     tell({ kind: "ethertimes-show", brief: p.brief, html: p.html, fields: today.readOnly ? [] : $state.snapshot(p.fields ?? []), most: p.cashtags_a_post, keys: ["f", ...cmdKeys(keymap.now)] });
   });
   // A press in the frame reaches no listener of the window, so it is said

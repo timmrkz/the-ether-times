@@ -38,12 +38,14 @@ export type FromFrame =
 // type into, how many cashtags a story may hold, 0 for as many as it
 // likes, and the keys that with Cmd are Today's from a field too, see
 // cmdKeys, what is coloured in the letters of a story as they were typed,
-// its tag and its cashtags, whether Cmd is held while the keyboard is the
+// its tag and its cashtags, the email as it reads by now while a story is
+// typed into, of which only the line under its heading is taken, whether Cmd is held while the keyboard is the
 // app's, and Undo or Redo of the Edit menu, chosen while a story is typed
 // into.
 export type ToFrame =
   | { kind: "ethertimes-show"; brief: string; html: string; fields: PreviewField[]; most: number; keys: string[] }
   | { kind: "ethertimes-marks"; story: string; letters: EmailWords; marks: { headline: Mark[]; blurb: Mark[] } }
+  | { kind: "ethertimes-line"; html: string }
   | { kind: "ethertimes-cmd"; on: boolean }
   | { kind: "ethertimes-undo"; what: "undo" | "redo" };
 
@@ -214,6 +216,13 @@ export function emailFrame() {
     }
     paint();
   }
+  // reline puts the line under the heading as the email has it by now,
+  // whose {minutes} follows the words typed. Nothing else is taken over.
+  function reline(html: string) {
+    const line = document.querySelector("h2");
+    const now = new DOMParser().parseFromString(html, "text/html").querySelector("h2");
+    if (line && now && line.textContent !== now.textContent) line.textContent = now.textContent;
+  }
   function field(el: HTMLElement, f: PreviewField, name: "headline" | "blurb", label: string) {
     el.dataset.field = name;
     el.dataset.story = f.story;
@@ -231,6 +240,7 @@ export function emailFrame() {
       keys = e.data.keys;
       show(e.data);
     } else if (e.data.kind === "ethertimes-marks") recolour(e.data);
+    else if (e.data.kind === "ethertimes-line") reline(e.data.html);
     else if (e.data.kind === "ethertimes-cmd") root.classList.toggle("cmd", e.data.on);
     else if (e.data.kind === "ethertimes-undo") step(e.data.what);
   });

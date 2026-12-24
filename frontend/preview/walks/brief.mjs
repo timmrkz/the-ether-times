@@ -780,6 +780,26 @@ try {
   await until(() => !document.querySelector("dialog")?.open);
   await kitSwitch(true);
 
+  say("The {minutes} of the line under the email's heading follow the words typed into a story there, after a pause and with the caret still in it, as Tim asked on 24 December 2026");
+  const setLine = (v) =>
+    page.evaluate((v) => fetch("/call", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "main.EtherTimes.SetEditorSetting", args: ["dateline", v] }) }), v);
+  await setLine("{minutes} min read");
+  await press("p");
+  await press("p");
+  const lineIs = (want) => mailShows((want) => document.querySelector("h2")?.textContent === want, want);
+  const secondsNow = await meterNow();
+  const minutesNow = Math.max(1, Math.floor((secondsNow + 30) / 60));
+  await lineIs(`${minutesNow} min read`);
+  await page.frameLocator(".pane iframe.email").locator('[data-field="blurb"]').first().click();
+  await page.keyboard.insertText("more ".repeat(Math.ceil(((60 * minutesNow + 30 - secondsNow) * 230) / 60) + 4));
+  await lineIs(`${minutesNow + 1} min read`);
+  expect((await (await mail()).evaluate(() => document.activeElement?.dataset.field)) === "blurb", "the line followed only once the story was left");
+  await page.keyboard.press("Escape");
+  await settled();
+  await press("z");
+  await lineIs(`${minutesNow} min read`);
+  await setLine("");
+
   say("A story's cashtags are blue as its tags are, in its headline and its blurb, and those past the one X takes in a post red, on the card and in the email: Publish cannot be pressed while one is, nothing in the words is changed, and Z makes it good again, as Tim asked on 21 December 2026");
   const lit = (name) => page.evaluate((name) => [...(CSS.highlights.get(name) ?? [])].map((r) => r.toString()).join(" "), name);
   await page.locator(".today .rows .row").first().click();
