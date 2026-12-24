@@ -484,7 +484,7 @@ func (st *state) setNote(text string, qs []noteQuestion) int {
 // stories.HackQuestion, and for the one of Ethereum's share, Ethereum,
 // see stories.ShareQuestion. One with no subject takes every fact when
 // the user's note or the story asked it, and only those that tell the
-// story when Settings asks it, see tells.
+// story when Settings asks it, see store.Fact.Other.
 func (st *state) about(f store.Fact, q store.Question) bool {
 	if q.Text == stories.HackQuestion {
 		return len(stories.ChainsNamed(f.Quote+"\n"+st.titles[f.Page])) > 0
@@ -493,7 +493,7 @@ func (st *state) about(f store.Fact, q store.Question) bool {
 		return names(f.Quote+"\n"+st.titles[f.Page], "Ethereum")
 	}
 	if len(q.Subject) == 0 {
-		return q.Own || q.Note || st.tells(f)
+		return q.Own || q.Note || !f.Other
 	}
 	text := f.Quote + " " + f.Page + " " + st.titles[f.Page]
 	for _, term := range termsOf(q) {
@@ -504,18 +504,15 @@ func (st *state) about(f store.Fact, q store.Question) bool {
 	return false
 }
 
-// tells says a fact is about the story: its own words or its page's
-// title or link name what the story is about, or its page is one the
-// story leads to, see leadsTo. A page about other news that names the
-// story's subject somewhere is read, and its facts closed the questions
-// of Settings, asked of every story and naming nothing: Franklin
-// Templeton's BENJI those of a story on Securitize, issue 553. A fact is
-// taken for one where nothing says it is not, in a story whose subject
-// is not known, and from a page read in an earlier run, whose title is
-// not kept.
+// tells says a fact is about the story: its own words, or the title or
+// the link of its page, just read, name what the story is about, or its
+// page is one the story leads to, see leadsTo. A page about other news
+// that names the story's subject somewhere is read, and its facts closed
+// the questions of Settings, asked of every story and naming nothing:
+// Franklin Templeton's BENJI those of a story on Securitize, issue 553.
+// Every fact of a story whose subject is not known is one.
 func (st *state) tells(f store.Fact) bool {
-	title, read := st.titles[f.Page]
-	return !read || st.subject.none() || st.near[f.Page] || st.given[f.Page] || st.subject.in(title, f.Page, f.Quote)
+	return st.subject.none() || st.near[f.Page] || st.given[f.Page] || st.subject.in(st.titles[f.Page], f.Page, f.Quote)
 }
 
 // aboutOnly is the facts of ids that may answer q, see about.

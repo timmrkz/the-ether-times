@@ -313,6 +313,11 @@ page the archive gave went through.
   It still answers a question of the note or of the story's own, and the
   file keeps it while there is room, since about one in three of them
   belongs to the story without naming it.
+- A drafting does not read such a fact, unless it answers a question.
+  Asked for facts no other draft has, the drafts of Pendle's fallen
+  volume each ended on what all 670 yield protocols hold, with nothing
+  that joins the two. The fact check reads it, since the user may type
+  it.
 
 Tried on the 27 stories researched on 23 and 24 December, from the pages
 their files name. The story above keeps its own 4 facts and none of the

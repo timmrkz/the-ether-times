@@ -432,7 +432,9 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 				continue
 			}
 			id := st.nextID()
-			facts = append(facts, store.Fact{ID: id, Quote: quote, Page: p.lead.Link, Kind: KindOf(p.lead.Link)})
+			fact := store.Fact{ID: id, Quote: quote, Page: p.lead.Link, Kind: KindOf(p.lead.Link)}
+			fact.Other = !st.tells(fact)
+			facts = append(facts, fact)
 			// A fact answers one question, the first it names that it is
 			// about: one tied to every question would close them all at
 			// once.

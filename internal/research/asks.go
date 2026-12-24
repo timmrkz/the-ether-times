@@ -281,7 +281,7 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 			worth := 2
 			if !needed[facts[j].ID] {
 				worth = 1
-				if !st.tells(facts[j]) {
+				if facts[j].Other {
 					worth = 0
 				}
 			}
