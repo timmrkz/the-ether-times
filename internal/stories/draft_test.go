@@ -444,9 +444,74 @@ func TestTheDraftingWritesForAReaderOutside(t *testing.T) {
 	}
 }
 
-// A model that never writes a draft that keeps the rules, every one
-// hyped, is asked draftAsks times, and the story is left undrafted
-// rather than given a draft that breaks them.
+// A story shows as many drafts as Settings asks, though every source
+// says "12 major Ethereum clients" and the model says it after them: the
+// ask again names the word, and a model that keeps writing it still
+// leaves four cards, since a word is quicker to change than a draft is to
+// write. Tim got one draft of four, report of 24 December 2026. Too long
+// a headline is the same. A blurb cut off is no draft, and no card.
+func TestARoundLosesNoCardToARule(t *testing.T) {
+	t.Parallel()
+	draft := func(headline, more string) string {
+		return fmt.Sprintf(`{"headline":%q,"blurb":%q}`, headline, told(aBlurb, headline)+more)
+	}
+	round := func(drafts ...string) string { return `{"drafts":[` + strings.Join(drafts, ",") + `]}` }
+	const major = " It works with 12 major Ethereum clients."
+	long := func(n string) string { return "A headline that goes on for nine words " + n }
+	for _, c := range []struct {
+		name    string
+		first   string
+		again   string
+		told    string
+		want    string
+		asks    int
+		hyped   int
+		long    int
+		torn    int
+		missing int
+	}{
+		{"told the word, it leaves it out", round(draft("One", major), draft("Two", ""), draft("Three", major), draft("Four", major)),
+			round(draft("Five", ""), draft("Six", ""), draft("Seven", "")), "a word no draft may have: major.", "Two|Five|Six|Seven", 2, 3, 0, 0, 0},
+		{"a word it never leaves out", round(draft("One", major), draft("Two", ""), draft("Three", major), draft("Four", major)),
+			round(draft("Five", major)), "a word no draft may have: major.", "Two|One|Three|Four", 4, 6, 0, 0, 0},
+		{"no draft without one", round(draft("One", major), draft("Two", major), draft("Three", major), draft("Four", major)),
+			round(draft("One", major)), "a word no draft may have: major.", "One|Two|Three|Four", 4, 7, 0, 0, 0},
+		{"headlines too long", round(draft("One", ""), draft("Two", ""), draft(long("a"), ""), draft(long("b"), "")),
+			round(draft(long("a"), "")), "a headline of more than 8 words", "One|Two|" + long("a") + "|" + long("b"), 4, 0, 5, 0, 0},
+		{"blurbs cut off", round(draft("One", ""), draft("Two", strings.Repeat("x", blurbMost(40)))),
+			round(draft("Two", strings.Repeat("x", blurbMost(40)))), "", "One", 4, 0, 0, 4, 3},
+	} {
+		var asks []string
+		e := &Editor{Model: func(_ context.Context, a Ask) (string, error) {
+			if asks = append(asks, a.User); len(asks) == 1 {
+				return c.first, nil
+			}
+			return c.again, nil
+		}}
+		r := &Result{}
+		drafts, err := e.round(context.Background(), settings{words: 40}, 4, r, nil, func([]Angle) Ask { return Ask{} })
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		var got []string
+		for _, d := range drafts {
+			got = append(got, d.Headline)
+		}
+		if strings.Join(got, "|") != c.want || len(asks) != c.asks {
+			t.Errorf("%s: drafts %q after %d asks, want %q after %d", c.name, got, len(asks), c.want, c.asks)
+		}
+		if strings.Contains(asks[0], "left out") || !strings.Contains(asks[1], c.told) || (c.told == "") == strings.Contains(asks[1], "left out") {
+			t.Errorf("%s: the ask again says %q, want %q", c.name, asks[1], c.told)
+		}
+		if r.Hyped != c.hyped || r.LongHeadlines != c.long || r.Torn != c.torn || r.Short != c.missing {
+			t.Errorf("%s: counted %d hyped, %d long, %d torn and %d places short, want %d, %d, %d and %d", c.name, r.Hyped, r.LongHeadlines, r.Torn, r.Short, c.hyped, c.long, c.torn, c.missing)
+		}
+	}
+}
+
+// A model that never writes a whole draft, every blurb cut off, is asked
+// draftAsks times, and the story is left undrafted.
 func TestARoundStopsAskingAfterDraftAsks(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
@@ -454,7 +519,7 @@ func TestARoundStopsAskingAfterDraftAsks(t *testing.T) {
 	withItems(t, st, now, item("a", "https://a.example/1", "Picked", ""))
 	never := &model{
 		judge:  func(string) string { return judgement("protocol", 4) },
-		drafts: func(Ask) string { return draftsOf(4, "A huge fork", aBlurb) },
+		drafts: func(Ask) string { return draftsOf(4, "A fork", "Short.") },
 	}
 	r, err := runTaking(context.Background(), &Editor{Store: st, Model: never.ask})
 	if err != nil || r.Drafted != 0 || r.Unfit != 1 || never.asked["draft"] != draftAsks {

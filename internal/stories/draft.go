@@ -274,15 +274,55 @@ func sentencesOf(words int) string {
 var hype = []string{"major", "significant", "significantly", "game-changing", "exciting", "revolutionary", "groundbreaking", "huge", "massive"}
 
 // hyped says whether s has a word of hype.
-func hyped(s string) bool {
+func hyped(s string) bool { return len(hypeIn(s)) > 0 }
+
+// hypeIn is the words of hype s has.
+func hypeIn(s string) []string {
+	var out []string
 	for _, w := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
 		return !unicode.IsLetter(r) && r != '-'
 	}) {
 		if slices.Contains(hype, w) {
-			return true
+			out = append(out, w)
 		}
 	}
-	return false
+	return out
+}
+
+// leftOut is the drafts a round's answers lost to the rules. Those with
+// a word of hype or too long a headline are whole, and stand in for a
+// place nothing else fills. An empty one or one cut off never does.
+type leftOut struct {
+	drafts []store.Draft
+	// hype is the words of hype they have.
+	hype              []string
+	hyped, long, torn int
+}
+
+// add counts more in, the drafts of another answer.
+func (l *leftOut) add(more leftOut) {
+	l.drafts = append(l.drafts, more.drafts...)
+	l.hyped, l.long, l.torn = l.hyped+more.hyped, l.long+more.long, l.torn+more.torn
+	for _, w := range more.hype {
+		if !slices.Contains(l.hype, w) {
+			l.hype = append(l.hype, w)
+		}
+	}
+}
+
+// said is what an ask again adds to its question, so the model knows
+// what cost it the drafts. Not told, it wrote "12 major Ethereum
+// clients", as the source does, in every draft of four asks, and the
+// story showed one draft of four, report of 24 December 2026.
+func (l *leftOut) said() string {
+	var b strings.Builder
+	if len(l.hype) > 0 {
+		b.WriteString("\n\nDrafts were left out for a word no draft may have: " + strings.Join(l.hype, ", ") + ". Leave it out, also where the core or the items have it: “12 major banks” is “12 banks”.")
+	}
+	if l.long > 0 {
+		fmt.Fprintf(&b, "\n\nDrafts were left out for a headline of more than %d words.", draftHeadlineWords)
+	}
+	return b.String()
 }
 
 // draftSchema is a drafting's answer: its aim, its core, then a draft
@@ -528,13 +568,14 @@ func wordsIn(s string) int { return len(strings.Fields(s)) }
 // edits the blurb he picks anyway. Headlines and blurbs come back on
 // one line. They are untrusted text and stay text.
 func ParseDrafts(answer string, words int) ([]store.Draft, error) {
-	_, drafts, err := parseRound(answer, words)
+	_, drafts, _, err := parseRound(answer, words)
 	return drafts, err
 }
 
 // parseRound is ParseDrafts with the core the answer names, each fact on
-// one line and cut to coreMost, at most coreFacts of them.
-func parseRound(answer string, words int) ([]string, []store.Draft, error) {
+// one line and cut to coreMost, at most coreFacts of them, and with what
+// the rules left out, which comes with an answer that has nothing else too.
+func parseRound(answer string, words int) ([]string, []store.Draft, leftOut, error) {
 	var raw struct {
 		// Aim is what the model said the drafts are to do, its thinking
 		// before them, read by nothing. An answer without it still
@@ -552,10 +593,10 @@ func parseRound(answer string, words int) ([]string, []store.Draft, error) {
 		} `json:"drafts"`
 	}
 	if err := decode(answer, &raw); err != nil {
-		return nil, nil, err
+		return nil, nil, leftOut{}, err
 	}
 	if raw.Drafts == nil || len(*raw.Drafts) == 0 {
-		return nil, nil, errors.New("it wrote no draft")
+		return nil, nil, leftOut{}, errors.New("it wrote no draft")
 	}
 	var core []string
 	for _, c := range raw.Core {
@@ -564,10 +605,11 @@ func parseRound(answer string, words int) ([]string, []store.Draft, error) {
 		}
 	}
 	var drafts []store.Draft
-	broke := ""
+	var left leftOut
+	most := blurbMost(words)
 	for _, d := range *raw.Drafts {
 		if d.Headline == nil || d.Blurb == nil {
-			return nil, nil, errors.New("it left out a part of a draft")
+			return nil, nil, leftOut{}, errors.New("it left out a part of a draft")
 		}
 		h := num.TextInK(strings.TrimRight(Uncited(oneLine(*d.Headline)), "."))
 		// Footnotes come off first, so a count of words they stood
@@ -577,21 +619,23 @@ func parseRound(answer string, words int) ([]string, []store.Draft, error) {
 		if d.Angle != nil && slices.ContainsFunc(Angles, func(a Angle) bool { return a.Key == *d.Angle }) {
 			angle = *d.Angle
 		}
+		draft := store.Draft{Headline: h, Blurb: b, Angle: angle}
+		hype := hypeIn(h + " " + b)
 		switch {
-		case h == "" || utf8.RuneCountInString(h) > headlineMost || wordsIn(h) > draftHeadlineWords:
-			broke = "a headline is too long"
-		case utf8.RuneCountInString(b) < blurbLeast || utf8.RuneCountInString(*d.Blurb) >= blurbMost(words):
-			broke = "a blurb is too short or was cut off"
-		case hyped(h + " " + b):
-			broke = "a draft has a word of hype"
+		case h == "" || utf8.RuneCountInString(h) > headlineMost || utf8.RuneCountInString(b) < blurbLeast || utf8.RuneCountInString(*d.Blurb) >= most:
+			left.add(leftOut{torn: 1})
+		case len(hype) > 0:
+			left.add(leftOut{drafts: []store.Draft{draft}, hype: hype, hyped: 1})
+		case wordsIn(h) > draftHeadlineWords:
+			left.add(leftOut{drafts: []store.Draft{draft}, long: 1})
 		default:
-			drafts = append(drafts, store.Draft{Headline: h, Blurb: b, Angle: angle})
+			drafts = append(drafts, draft)
 		}
 	}
 	if len(drafts) == 0 {
-		return nil, nil, errors.New(broke)
+		return nil, nil, left, errors.New("every draft has a word of hype or too long a headline, or was cut off")
 	}
-	return core, drafts, nil
+	return core, drafts, left, nil
 }
 
 // offBand says the blurb of d falls outside the Band of words, which
@@ -1073,8 +1117,8 @@ func kept(drafts []store.Draft) string {
 
 // draftAsks is how often a round asks the model at most: once, and three
 // times again for the drafts the rules left out, a copy or an echo, a
-// headline too long, a blurb cut off or a word of hype. A blurb's
-// length never asks again, see ParseDrafts.
+// headline too long, a blurb cut off or a word of hype, told which, see
+// leftOut. A blurb's length never asks again, see ParseDrafts.
 const draftAsks = 4
 
 // echoing says whether d echoes a draft of round, see echoed, and adds
@@ -1097,7 +1141,8 @@ const echoNamed = 3
 // of four, report of 11 December 2026, 17:14. A blurb's length leaves
 // nothing out, see ParseDrafts. Each ask again names the drafts the
 // round has, so the model writes others. It asks at most draftAsks
-// times. A draft that repeats the words of one the round has, or of one
+// times, and a draft with a word of hype or too long a headline stands
+// in for a place nothing else fills. A draft that repeats the words of one the round has, or of one
 // of before, the story's drafts so far, is a copy, see copied: it is
 // left out and asked for again, and the round takes it only for a place
 // nothing else can fill, the least alike first. An ask again that
@@ -1120,6 +1165,7 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 		asked  int
 		echo   []string
 		echoes []store.Draft
+		left   leftOut
 		// core is the round's core once one passed coreRule, and miss
 		// what the last one named missed. A draft that leaves a number
 		// of the core out is kept and counted, never asked for again:
@@ -1158,6 +1204,10 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 		case miss != "":
 			a = a.add(miss)
 		}
+		// Last, since the core said again may hold the very word.
+		if said := left.said(); said != "" {
+			a = a.add(said)
+		}
 		// Fitted here, the one door a drafting goes through, once its
 		// thinking and what an ask again adds are known.
 		a = fit(a)
@@ -1168,8 +1218,9 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 		if err != nil {
 			return nil, err
 		}
-		named, more, err := parseRound(text, set.words)
+		named, more, out, err := parseRound(text, set.words)
 		r.DraftAsks++
+		left.add(out)
 		if err != nil {
 			last = err
 			continue
@@ -1210,11 +1261,18 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 			break
 		}
 	}
+	r.Hyped, r.LongHeadlines, r.Torn = r.Hyped+left.hyped, r.LongHeadlines+left.long, r.Torn+left.torn
 	if len(drafts) < want {
-		// An echo may still stand in, as a copy does, for a place
-		// nothing else fills.
-		drafts = append(drafts, leastAlike(append(copies, echoes...), drafts, before, want-len(drafts))...)
+		// A draft the rules left out may still stand in, and an echo,
+		// as a copy does, for a place nothing else fills: Tim asks for
+		// four drafts to choose from, and changes a word faster than he
+		// writes a draft.
+		for i, d := range left.drafts {
+			left.drafts[i].Headline, left.drafts[i].Blurb = set.house.apply(d.Headline), set.house.apply(d.Blurb)
+		}
+		drafts = append(drafts, leastAlike(slices.Concat(left.drafts, copies, echoes), drafts, before, want-len(drafts))...)
 	}
+	r.Short += max(want-len(drafts), 0)
 	if len(drafts) == 0 {
 		return nil, fmt.Errorf("%w: %w", ErrNoFit, last)
 	}
