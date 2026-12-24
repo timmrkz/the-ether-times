@@ -84,7 +84,19 @@ type Fact struct {
 	// Also is every other page that states it, a second source that
 	// makes it surer but is no new fact.
 	Also []string `json:"also,omitempty"`
+	// Joins is how the fact joins the news, as its page says it, one of
+	// the kinds below, and empty for a fact of the news itself.
+	Joins string `json:"joins,omitempty"`
 }
+
+// How a fact joins the news of its story. The page says it, in the words
+// kept: a fact out on the same day joins nothing.
+const (
+	// JoinsReason is why it happened, what caused it or made it possible.
+	JoinsReason = "reason"
+	// JoinsLed is an earlier event that led up to it.
+	JoinsLed = "led"
+)
 
 // Words is what the fact states: the model's words for it when it has
 // them, from an earlier build, and else the page's own.
@@ -113,6 +125,10 @@ type Question struct {
 	// Own says the story raised it, Note that it is Tim's note.
 	Own  bool `json:"own,omitempty"`
 	Note bool `json:"note,omitempty"`
+	// Reason says it is the one every story has for why it happened, made
+	// by the app, asked of every page and answered only by a fact that
+	// joins the news as its reason, see Fact.Joins.
+	Reason bool `json:"reason,omitempty"`
 	// Subject is what a question of the note is about, a name or a term
 	// of the note or the headline, one or two: only a fact that names
 	// one answers it, see research's state.answer. None for every other
@@ -132,6 +148,15 @@ type Question struct {
 	Pages int `json:"pages,omitempty"`
 	Dead  int `json:"dead,omitempty"`
 }
+
+// OfSettings says q is one of the research questions of Settings.
+func (q Question) OfSettings() bool { return !q.Own && !q.Note && !q.Reason }
+
+// OfStory says q is the story's own, one it raised or the one for its
+// reason, and may be searched for on the web: those of Settings ask for
+// context any page may give, and those of the user's note stay on their
+// Mac.
+func (q Question) OfStory() bool { return (q.Own || q.Reason) && !q.Note }
 
 // The states of a question. A question set aside is no longer asked: a
 // note rewritten or cleared, or a question taken out of Settings. It is

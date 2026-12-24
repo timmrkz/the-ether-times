@@ -54,6 +54,13 @@ type noted struct {
 		Quote   string `json:"quote"`
 		Answers []int  `json:"answers"`
 	} `json:"facts"`
+	// Why is the sentences that say why the news happened, each with how
+	// it joins it, a store.Fact.Joins, or none where the page says that no
+	// reason is known.
+	Why []struct {
+		Quote string `json:"quote"`
+		Kind  string `json:"kind"`
+	} `json:"why"`
 	Links []struct {
 		N   int   `json:"n"`
 		For []int `json:"for"`
@@ -62,22 +69,33 @@ type noted struct {
 }
 
 const noteSystem = `You read one web page for the research of a news story about Ethereum. A page of The Ether Times is what an earlier brief told its readers.
-List the facts this page itself states that help answer the open questions: names, numbers, dates, what was done, how it works, why, what it changes and for whom, who disagrees.
+List the facts this page itself states that help answer the open questions: names, numbers, dates, what was done, how it works, what it changes and for whom, who disagrees.
 For each fact give as quote the shortest whole sentence or clause of the page that states it and names what it is about, copied letter for letter, 5 to 25 words, and the numbers of the open questions it answers.
 Never state anything the page does not say, nor what you know from elsewhere. A page with nothing on the questions has no facts.
+In why put the sentences of the page, at most 3, copied letter for letter, whose own words answer the why question about this very news, each with its kind. reason: why somebody did it, what they wanted, what caused it, or what made it possible or necessary now. led: an earlier event the page itself joins to it, with words like after, because, following or since. none: that no reason is known or given. A sentence that only tells the news again, says what a thing is or how it works, says what will follow, or is about something else is no answer, and two things on the same day are no reason. Most pages do not say why, and then why is empty.
 Then pick up to 5 of the numbered links worth reading next, the closest to the source first: the project's own post, the repository, the specification, the forum thread, the dashboard, each with the questions it may answer.
 Note is one line on what the page is and what it gave.`
 
-const noteSchema = `{"type":"object","properties":{"facts":{"type":"array","maxItems":8,"items":{"type":"object","properties":{"quote":{"type":"string"},"answers":{"type":"array","maxItems":10,"items":{"type":"integer"}}},"required":["quote","answers"]}},"links":{"type":"array","maxItems":5,"items":{"type":"object","properties":{"n":{"type":"integer"},"for":{"type":"array","maxItems":10,"items":{"type":"integer"}}},"required":["n","for"]}},"note":{"type":"string"}},"required":["facts","links","note"]}`
+const noteSchema = `{"type":"object","properties":{"facts":{"type":"array","maxItems":8,"items":{"type":"object","properties":{"quote":{"type":"string"},"answers":{"type":"array","maxItems":10,"items":{"type":"integer"}}},"required":["quote","answers"]}},"why":{"type":"array","maxItems":3,"items":{"type":"object","properties":{"quote":{"type":"string"},"kind":{"enum":["reason","led","none"]}},"required":["quote","kind"]}},"links":{"type":"array","maxItems":5,"items":{"type":"object","properties":{"n":{"type":"integer"},"for":{"type":"array","maxItems":10,"items":{"type":"integer"}}},"required":["n","for"]}},"note":{"type":"string"}},"required":["facts","why","links","note"]}`
 
 // note asks the model what page states for the open questions, and
 // which of its links to read next. The links it is shown are kept, so
 // their numbers can be read back.
 func (r Run) note(ctx context.Context, st *state, page Page) (noted, error) {
 	var w strings.Builder
+	// The question for the story's reason stands apart, asked of every
+	// page, also once one was found: a page read later may say it better.
+	// It names the news, since a page is mostly about more than that.
+	if q := st.reason(); q != nil {
+		news := st.headline
+		if st.core != "" {
+			news = strings.TrimSpace(st.core + ". " + st.res.Course)
+		}
+		fmt.Fprintf(&w, "The news: %s\nThe why question: %s\n\n", oneLine(news, 700), q.Text)
+	}
 	w.WriteString("Open questions:\n")
 	for _, q := range st.res.Questions {
-		if q.State == store.QuestionOpen {
+		if q.State == store.QuestionOpen && !q.Reason {
 			fmt.Fprintf(&w, "%d. %s\n", q.ID, q.Text)
 		}
 	}
@@ -195,7 +213,7 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 		isNew[f.ID] = true
 	}
 	// The facts the file needs most: those that answer a question, back a
-	// side, or state a number the story's drafts tell, so a redraft can
+	// side, say why the story happened, or state a number the story's drafts tell, so a redraft can
 	// still back what the last round said. The model dropped 243 of the
 	// 606 facts that answered a question in the brief of 20 December
 	// 2026, and a second Research on Fraxtal dropped the facts behind the
@@ -219,7 +237,7 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 		}
 	}
 	for _, f := range all {
-		if st.told(f.Quote + "\n" + f.Says) {
+		if f.Joins != "" || st.told(f.Quote+"\n"+f.Says) {
 			needed[f.ID] = true
 		}
 	}
@@ -262,6 +280,9 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 		}
 		if needed[f.ID] {
 			needed[as] = true
+		}
+		if facts[i].Joins == "" {
+			facts[i].Joins = f.Joins
 		}
 		for q, ids := range answers {
 			for j, id := range ids {
@@ -380,7 +401,7 @@ func (r Run) ask(ctx context.Context, st *state) (int, error) {
 	w.WriteString("\nResearch questions:\n")
 	fixed := 0
 	for _, q := range st.res.Questions {
-		if !q.Own && !q.Note {
+		if q.OfSettings() {
 			fixed++
 			fmt.Fprintf(&w, "R%d. %s\n", fixed, q.Text)
 		}

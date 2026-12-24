@@ -40,14 +40,16 @@ func gapKey(story string, q store.Question) string {
 // not answer: no page had a lead to it, or the pages read for it gave
 // nothing. The questions of Settings, like "Compared to what?", ask for
 // context any page may give, and those of Tim's note stay on his Mac.
+// The one for a story's reason is none: most news never says why, and
+// every such story would point to its maker.
 func gap(q store.Question) bool {
-	return unanswered(q) && strings.TrimSpace(q.Text) != "" && q.State != store.QuestionOpen
+	return unanswered(q) && !q.Reason && strings.TrimSpace(q.Text) != "" && q.State != store.QuestionOpen
 }
 
-// unanswered says the story raised q and its answer is still wanted: a
+// unanswered says q is the story's own and its answer is still wanted: a
 // gap, or one a later run opened again and ended before it was answered.
 func unanswered(q store.Question) bool {
-	return q.Own && !q.Note && q.State != store.QuestionAnswered && q.State != store.QuestionAside
+	return q.OfStory() && q.State != store.QuestionAnswered && q.State != store.QuestionAside
 }
 
 // Sought is what looking for an answer on the web gave.
@@ -128,12 +130,7 @@ func (f *Finder) Seek(ctx context.Context, m stories.Model, s Seeking) (Sought, 
 	if why := f.openHeld(); why != "" {
 		return Sought{Held: why}, nil
 	}
-	var texts []string
-	for _, q := range s.Open {
-		texts = append(texts, q.Text)
-	}
-	headline := headlineOf(&s.Story, store.Item{})
-	gap, err := stories.PickGap(ctx, m, texts, headline, s.Found.Core)
+	gap, err := s.pick(ctx, m)
 	if err != nil {
 		return Sought{}, err
 	}
@@ -188,6 +185,33 @@ func (f *Finder) Seek(ctx context.Context, m stories.Model, s Seeking) (Sought, 
 		out.Links = nil
 	}
 	return out, err
+}
+
+// pick is the question of s to search for, by its place in s.Open. The one
+// for the story's reason, first when it is wanted, comes before every
+// other, as the user chose on 24 December 2026, and the others are asked
+// about only when no page would answer it.
+func (s Seeking) pick(ctx context.Context, m stories.Model) (stories.Gap, error) {
+	headline := headlineOf(&s.Story, store.Item{})
+	ask := func(from int, open []store.Question) (stories.Gap, error) {
+		texts := make([]string, len(open))
+		for i, q := range open {
+			texts[i] = q.Text
+		}
+		gap, err := stories.PickGap(ctx, m, texts, headline, s.Found.Core)
+		if err == nil && gap.Question >= 0 {
+			gap.Question += from
+		}
+		return gap, err
+	}
+	if !s.Open[0].Reason {
+		return ask(0, s.Open)
+	}
+	gap, err := ask(0, s.Open[:1])
+	if err != nil || gap.Question >= 0 || len(s.Open) == 1 {
+		return gap, err
+	}
+	return ask(1, s.Open[1:])
 }
 
 // mayAsk says why no search may be paid now, or takes the money for one
@@ -314,7 +338,7 @@ func soughtBefore(d *store.Data, of Seeking) Sought {
 		if s.Way != store.SearchGap || !asked || !strings.HasPrefix(s.Key, "gap "+story+" ") {
 			continue
 		}
-		i := slices.IndexFunc(questions, func(q store.Question) bool { return q.Own && !q.Note && gapKey(story, q) == s.Key })
+		i := slices.IndexFunc(questions, func(q store.Question) bool { return q.OfStory() && gapKey(story, q) == s.Key })
 		if i >= 0 && questions[i].State == store.QuestionAnswered {
 			continue
 		}
@@ -376,7 +400,7 @@ func gapsSaid(ks []keptStory) map[string]store.Search {
 			continue
 		}
 		for _, q := range res.Questions {
-			if q.Own && !q.Note {
+			if q.OfStory() {
 				out[gapKey(k.story.ID, q)] = store.Search{Words: q.Text, From: headlineOf(k.story, k.first), Data: unanswered(q)}
 			}
 		}

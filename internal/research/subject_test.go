@@ -660,7 +660,7 @@ func TestResearchOfAHackAsksForItsChain(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(res.Questions) == 0 {
+		if res.Questions[0].Reason {
 			return store.Question{}
 		}
 		return res.Questions[0]
@@ -712,7 +712,7 @@ func TestResearchOfTokenizedAssetsAsksForEthereumsShare(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return res.Questions
+		return slices.DeleteFunc(res.Questions, func(q store.Question) bool { return q.Reason })
 	}
 	tokenized := &store.Share{Subject: "tokenized"}
 	if qs := ask(tokenized, "Ethereum still holds the most tokenized assets at $18.8 billion."); len(qs) != 1 || qs[0].Text != stories.ShareQuestion(store.Story{Share: tokenized}) || !slices.Equal(qs[0].Answer, []int{1}) {

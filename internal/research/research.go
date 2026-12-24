@@ -126,16 +126,17 @@ type Run struct {
 // is how many pages were left out as other news, see state.aboutStory,
 // Strayed how many facts were, of the pages read, see state.tells, and
 // Unfit how many of Failed were read but the model's notes on them
-// did not fit.
+// did not fit. Reasons is how many sentences its pages gave as why the
+// news happened, and Led as what led up to it, see state.reasons.
 type Turn struct {
-	Turn, Pages, Dead, Failed, Unfit, Other, Strayed, Facts, Closed, Archive, Dropped, Cut int
-	Explore                                                                                bool
+	Turn, Pages, Dead, Failed, Unfit, Other, Strayed, Facts, Closed, Archive, Dropped, Cut, Reasons, Led int
+	Explore                                                                                              bool
 }
 
 // Counts is what a run did, and why it stopped.
 type Counts struct {
-	Turns, Pages, Dead, Failed, Other, Strayed, Facts, Closed int
-	Stopped                                                   string
+	Turns, Pages, Dead, Failed, Other, Strayed, Facts, Closed, Reasons, Led int
+	Stopped                                                                 string
 	// NoteSplits is how often the note was split, NoteFailed how often
 	// the split failed and the whole note was asked, NoteQuestions how
 	// many questions the last split kept, and NoteTermsGiven and
@@ -192,8 +193,11 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	}
 	st.earlier(r.Earlier)
 	c.Course, c.DayNews = st.numbers(ctx, r.Numbers, r.Archive, s, items)
-	whole := clone(res)
+	// Asked beside every page and of none more: it adds no page to what
+	// the run may read.
 	budget := pagesPerQuestion * max(1, st.open())
+	st.askReason()
+	whole := clone(res)
 	explore, zero := false, 0
 	sought := false
 	// seek searches the web once a run for one question left open, and
@@ -280,6 +284,8 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		c.Strayed += t.Strayed
 		c.Facts += t.Facts
 		c.Closed += t.Closed
+		c.Reasons += t.Reasons
+		c.Led += t.Led
 		whole = clone(res)
 		if r.Told != nil {
 			r.Told(t)
@@ -458,6 +464,10 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 				answers[f.Answers[i]] = append(answers[f.Answers[i]], fact.ID)
 			}
 		}
+		if !st.given[p.lead.Link] && !st.findings[p.lead.Link] {
+			// A dashboard says what moved beside what, never why.
+			facts = st.reasons(p.lead.Link, page.Text, note, facts, answers, &t)
+		}
 		pool = append(pool, facts...)
 		for _, l := range note.Links {
 			if l.N < 1 || l.N > len(st.shown) {
@@ -504,6 +514,45 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 	t.Archive = st.search(r.Archive)
 	st.settle(n)
 	return t, nil
+}
+
+// reasons is facts with the sentences of text, the page of link, that say why the news
+// happened, see noted.Why, each a fact that joins it, letter for letter
+// the page's, which the page has to hold. One noted as a fact already
+// joins it too and is no second one. They are kept whatever they name,
+// see state.tells: a reason mostly names what came before the news. A
+// page that says no reason is known gives none, and nothing says so to
+// the drafts, which told it to the readers.
+func (st *state) reasons(link, text string, note noted, facts []store.Fact, answers map[int][]int, t *Turn) []store.Fact {
+	why := st.reason()
+	if why == nil {
+		return facts
+	}
+	for _, r := range note.Why {
+		if r.Kind != store.JoinsReason && r.Kind != store.JoinsLed {
+			continue
+		}
+		quote, ok := sentenceOf(text, r.Quote)
+		if !ok {
+			continue
+		}
+		i := slices.IndexFunc(facts, func(f store.Fact) bool { return f.Quote == quote })
+		if i < 0 {
+			i = len(facts)
+			facts = append(facts, store.Fact{ID: st.nextID(), Quote: quote, Page: link, Kind: KindOf(link)})
+		}
+		if facts[i].Joins != "" {
+			continue
+		}
+		facts[i].Joins = r.Kind
+		if r.Kind == store.JoinsLed {
+			t.Led++
+			continue
+		}
+		t.Reasons++
+		answers[why.ID] = append(answers[why.ID], facts[i].ID)
+	}
+	return facts
 }
 
 // clone copies res so the run never changes the story it was given.
