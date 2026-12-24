@@ -562,11 +562,10 @@ about 505 s to build on the Intel Mac when it was moved there, against
 about 212 s on Apple silicon, which happens again whenever what
 `scripts/build-llama.sh` does or the cmake pins change, and never for a changed comment. CI's Mac tests and the nightly `app` of
 `mac-nightly.yml` stay on Apple silicon, since they run it. The nightly
-fuzzing of paths runs on the Intel Macs too, since it needs the Mac's
-disk and not its processor. GitHub ends
-its Intel Macs in 2027, and what runs on them goes back to
+fuzzing of paths stays there too, as the user chose on 24 December 2026.
+GitHub ends its Intel Macs in 2027, and what runs on them goes back to
 `macos-latest`: `llama` and `build` in `builds.yml`, which then need no
-`BUILD_ARCH`, and `macos` in `fuzz-nightly.yml`.
+`BUILD_ARCH`.
 
 Until then they stay where they are: from 15 to 24 December 2026 GitHub
 had no Mac at all for 40 of 97 jobs on `macos-latest`, every try

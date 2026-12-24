@@ -192,8 +192,7 @@ longer than the fuzzing, raise the number in `ci.yml` and
 `.github/workflows/fuzz-nightly.yml` is the long fuzzing, at night on
 main and by hand from the Actions tab, and fuzzes the path target,
 `FuzzSafeChild`, on a Mac too, since the Mac's disk takes names in
-either case and `/var` is a link there. That is an Intel Mac, whose disk
-is the same and which GitHub has enough of. On Linux it shares
+either case and `/var` is a link there. On Linux it shares
 `FUZZMINUTES` between the targets, so a new one never takes the job past
 its time limit. A crash fails the run and leaves
 the input as an artifact called `crashers`. A failing input is written

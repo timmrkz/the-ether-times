@@ -181,16 +181,6 @@ run on the schedule to `again` on every try, so one of the two tells. A
 run started by hand on main is not told then, and is its starter's to
 read.
 
-Since 24 December 2026 the Mac job of `fuzz-nightly.yml` runs on
-`macos-26-intel`. It had got no Mac of `macos-latest` on either try on
-two nights, 18 and 24 December, while GitHub had an Intel Mac nearly
-every time, see the counts under The Developer ID in
-[UPDATES.md](../UPDATES.md#the-developer-id). That is what the last line here says
-would show the design wrong. It fuzzes paths on the Mac's disk, which is
-the same on both, so 4 above, turned down since the app is built for
-arm64, does not hold for it. `unit` and `app` of `mac-nightly.yml` stay,
-since they run what is built for Apple silicon.
-
 It was wrong if a run whose Mac was missing passes neither try nor
 reaches an issue, or if such issues come more than twice a month, when
 the Mac jobs want a runner GitHub has more of.

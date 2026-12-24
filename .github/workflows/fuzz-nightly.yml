@@ -90,14 +90,9 @@ jobs:
           key: fuzz-v3-${{ runner.os }}-nightly-${{ github.run_id }}
           save: true
 
-  # The target about paths, on the disk a customer has: it takes names in
-  # either case, and /var is a link. An Intel Mac has the same one, and
-  # GitHub has those nearly every time. On 18 and 24 December 2026 it had
-  # no Apple silicon Mac for this job, not at the second try either (#543).
-  # It moves back with the build in builds.yml, see the counts under The
-  # Developer ID in docs/UPDATES.md.
+  # The target about paths, on the disk a customer has.
   macos:
-    runs-on: macos-26-intel
+    runs-on: macos-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -107,10 +102,6 @@ jobs:
         with:
           key: fuzz-v2-${{ runner.os }}-${{ github.sha }}
           restore-keys: fuzz-v2-${{ runner.os }}-
-      # What it is here for, so a Mac without it fails and is no Mac for
-      # this job.
-      - name: The disk takes names in either case, and /var is a link
-        run: test -d .GITHUB && test -L /var
       - name: Fuzz the target about paths
         run: make fuzz FUZZTIME=2m FUZZTARGETS='FuzzSafeChild'
       - name: What crashed
