@@ -187,6 +187,14 @@ try {
   await open();
   await linksSay("Google Chrome · Profile 1");
   expect((await links.inputValue()) === "~/Library/Application Support/Google/Chrome/Profile 1", `the field holds ${await links.inputValue()}`);
+  // At the foot of the page, scrolled to: the mark is on the row the pointer
+  // is on, and says how to find the path.
+  await links.hover();
+  await page.getByRole("button", { name: "About Links open in", exact: true }).hover();
+  await page.getByText("copy the path beside Profile Path").waitFor();
+  const mark = await page.getByRole("button", { name: "About Links open in", exact: true }).boundingBox();
+  const field = await links.boundingBox();
+  expect(Math.abs(mark.y - field.y) < 80, `the mark of Links open in is ${Math.round(mark.y - field.y)} px from its field`);
   await search.fill("chrome");
   await until(() => [...document.querySelectorAll(".settings mark")].some((m) => m.textContent === "Chrome"));
   expect((await links.count()) === 1 && (await budget.count()) === 0, "the search for chrome does not show the links alone");

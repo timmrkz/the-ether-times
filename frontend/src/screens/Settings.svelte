@@ -1127,6 +1127,11 @@
   /* An info mark after a setting's name. It stands where the name ends
      but out of the flow, since a mark of 20 pixels in a line of 19 made
      the name, and its row, a fraction of a pixel taller. */
+  /* The mark hangs in its row, so it scrolls with it. */
+  .item .head {
+    position: relative;
+  }
+
   .ask.after {
     position: absolute;
     display: inline-flex;
