@@ -444,7 +444,7 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 	// the sentence had and the ones it has now.
 	told := map[string]bool{}
 	for k, i := range at {
-		if mends[k].says != "" {
+		if mends[k].says != "" && !onlyRounded(c.all[i].text, mends[k].instead) {
 			told[lettersOf(c.all[i].text)], told[lettersOf(mends[k].instead)] = true, true
 		}
 	}
@@ -478,7 +478,7 @@ func mended(r *Result, drafts []store.Draft, c factCheck, at []int, mends []mend
 		if now == "" && rulings[i].wrong+rulings[i].unsaid < goneAt || utf8.RuneCountInString(now) >= mendMost(s) {
 			continue
 		}
-		if now == oneLine(s.text) || slices.ContainsFunc(amounts(now), func(a amount) bool { return !holds(pool, a) }) {
+		if now == oneLine(s.text) || onlyRounded(s.text, now) || slices.ContainsFunc(amounts(now), func(a amount) bool { return !holds(pool, a) }) {
 			continue
 		}
 		if s.headline {
@@ -641,8 +641,9 @@ func (e *Editor) CheckWords(ctx context.Context, w WordsCheck) ([]Checked, Resul
 		return out, r, ctx.Err()
 	}
 	for k, i := range at {
-		changed := mends[k].instead != "" && lettersOf(mends[k].instead) != lettersOf(c.all[i].text)
-		if out[i].Differs = mends[k].says != "" && (rulings[i].red() || changed); out[i].Differs {
+		now := mends[k].instead
+		changed := now != "" && lettersOf(now) != lettersOf(c.all[i].text)
+		if out[i].Differs = mends[k].says != "" && (rulings[i].red() || changed) && !onlyRounded(c.all[i].text, now); out[i].Differs {
 			r.Differs++
 		}
 	}

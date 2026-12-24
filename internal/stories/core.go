@@ -138,6 +138,43 @@ func same(a, b float64) bool {
 	return big > 0 && math.Abs(a-b)/big <= 0.03
 }
 
+// onlyRounded says was is now but for its numbers, some of them now's said
+// shorter, rounded or cut off, 137k for 136,705. Of 22 December 2026 the
+// fact check put that one right, and Tim rounds his numbers himself.
+func onlyRounded(was, now string) bool {
+	from, to := amounts(now), amounts(was)
+	if len(from) == 0 || len(from) != len(to) || lettersOf(amountPattern.ReplaceAllString(was, " ")) != lettersOf(amountPattern.ReplaceAllString(now, " ")) {
+		return false
+	}
+	shorter := false
+	for i, short := range to {
+		if short.percent != from[i].percent || !shorterSaid(short.value, from[i].value) {
+			return false
+		}
+		shorter = shorter || short != from[i]
+	}
+	return shorter
+}
+
+// shorterSaid says short is long with fewer of its digits, rounded or cut
+// off, or long itself.
+func shorterSaid(short, long float64) bool {
+	if short == long {
+		return true
+	}
+	digits := func(x float64) (string, string) {
+		m, e, _ := strings.Cut(strconv.FormatFloat(math.Abs(x), 'e', -1, 64), "e")
+		return strings.Replace(m, ".", "", 1), e
+	}
+	of, power := digits(short)
+	whole, wholePower := digits(long)
+	if len(of) >= len(whole) {
+		return false
+	}
+	return power == wholePower && strings.HasPrefix(whole, of) ||
+		strconv.FormatFloat(math.Abs(long), 'e', len(of)-1, 64) == strconv.FormatFloat(math.Abs(short), 'e', len(of)-1, 64)
+}
+
 // holds says one of pool is x, a per cent only where x is one.
 func holds(pool []amount, x amount) bool {
 	for _, p := range pool {

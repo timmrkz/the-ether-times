@@ -265,3 +265,31 @@ func TestADraftOfAMadeUpNumberIsKeptWithTheNumberMarked(t *testing.T) {
 		t.Errorf("marks %q and %q, %d made, %d core misses, %d copies, want 40,000 and $1.2 billion marked once each on the first alone", drafts[0].Unstated, drafts[1].Unstated, r.Made, r.CoreMisses, r.Copies)
 	}
 }
+
+// A number said shorter than the source has it is no other number, and one
+// of as many digits is, a year too. The same sentence is not a rounded one.
+func TestANumberSaidShorterIsTheSame(t *testing.T) {
+	t.Parallel()
+	const now = "They received 136,705 ETH in repayments."
+	for was, want := range map[string]bool{
+		"They received 137k ETH in repayments.":           true,
+		"They received 136k ETH in repayments.":           true,
+		"They received 137,000 ETH in repayments":         true,
+		"They received 136,705 ETH in repayments.":        false,
+		"They received 138k ETH in repayments.":           false,
+		"They received 136,706 ETH in repayments.":        false,
+		"They received 137k percent of ETH in repayments": false,
+		"Genesis received 137k ETH in repayments.":        false,
+		"They received ETH in repayments.":                false,
+	} {
+		if got := onlyRounded(was, now); got != want {
+			t.Errorf("%q: %v, want %v", was, got, want)
+		}
+	}
+	if onlyRounded("It lands in 2027.", "It lands in 2026.") || onlyRounded("It rose 1.6 %.", "It rose 16.2 %.") || !onlyRounded("It rose 1.6 million.", "It rose $1.63 million.") {
+		t.Error("a year or a scale is taken for another, or a rounded million is not")
+	}
+	if onlyRounded("It is set.", "It is set.") {
+		t.Error("a sentence with no number is taken for a rounded one")
+	}
+}
