@@ -116,11 +116,11 @@ judge       a story of 4 items or more: LeadAsk     its event, items, score,
   store     Story.Beside, Reach, NoEvent, Parted    Told() is what it tells
     order   stories.Better                          every list, one order
     tell    research, drafting, the pane, sources   Told()
-drafts      lookAsk                                 a word for each sentence,
+drafts      lookAsk, again withNumbers              a word for each sentence,
                                                     and the odds of each word
   Go        offScale, onlyTold                      what the model reads over
   mended    mendAsk of the doubted ones             each put right in place
-  again     lookAsk                                 the drafts as they are now
+  again     look                                    the drafts as they are now
   marked    surely wrong still: Draft.Unstated, red
 his words   stories.Words, CheckWords               once a field is left, a
                                                     polish or research landed,
@@ -182,6 +182,16 @@ surely wrong after that turns red. So a doubt can be cheap and early,
 `doubtAt`, and red late and sure, `redAt`. Of the user's own words nothing is
 changed, so there the mending is the second opinion: red needs a sentence
 that is surely wrong and that the model then changes.
+
+Sentences with a number are read twice, by the sources alone and with each
+number's own lines under it. Alone, the model found the $0.0008 a layer 2
+transaction costs right for mainnet, 0.00 to be wrong. With its line under
+it, 0.81. The second reading alone would miss others: "Genesis Trading sold
+29,850 ETH", which its creditor did, went from 0.69 to 0.22. So either
+reading is enough for a doubt, and red needs both.
+
+Red also needs the model to say what the sources say in its place. A clumsy
+headline was called wrong twice, and it had nothing to say of it.
 
 `Ask.Choices` names the words whose odds are wanted, `engine/odds.go` reads
 them from the answer, and any other question of one word can use it.

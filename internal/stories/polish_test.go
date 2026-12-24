@@ -62,6 +62,7 @@ type polisher struct {
 	mu       sync.Mutex
 	answers  []string
 	checks   []map[string]ruling
+	last     map[string]ruling
 	instead  map[string]string
 	polishes []Ask
 	checked  []Ask
@@ -76,12 +77,16 @@ func (p *polisher) ask(ctx context.Context, a Ask) (string, error) {
 	if mends(a) {
 		return put(a, p.instead), nil
 	}
+	if looks(a) && rereads(a) {
+		return ruled(a, p.last), nil
+	}
 	if looks(a) {
-		p.checked = append(p.checked, a)
+		p.checked, p.last = append(p.checked, a), nil
 		if len(p.checks) == 0 {
 			return ruled(a, nil), nil
 		}
-		return ruled(a, p.checks[min(len(p.checked), len(p.checks))-1]), nil
+		p.last = p.checks[min(len(p.checked), len(p.checks))-1]
+		return ruled(a, p.last), nil
 	}
 	p.polishes = append(p.polishes, a)
 	return p.answers[min(len(p.polishes), len(p.answers))-1], nil
@@ -107,8 +112,8 @@ func TestDraftPolishesYourOwnWording(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(p.polishes) != 1 || len(p.checked) != 1 || took.DraftAsks != 1 || took.FactChecks != 1 {
-		t.Fatalf("%d polishes and %d checks asked, %+v, want one of each", len(p.polishes), len(p.checked), took)
+	if len(p.polishes) != 1 || len(p.checked) != 1 || took.DraftAsks != 1 || took.FactChecks != 2 {
+		t.Fatalf("%d polishes and %d checks asked, %+v, want one of each, the check read twice", len(p.polishes), len(p.checked), took)
 	}
 	ask := p.polishes[0]
 	if !strings.Contains(ask.User, "Tim's blurb:\n"+mineTaken.Blurb) || !strings.Contains(ask.User, "Tim's headline: "+mineTaken.Headline) || ask.Think != polishThink {

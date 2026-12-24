@@ -21,10 +21,12 @@ import (
 // right, wrong, unsaid or opinion, and the server says how likely each of
 // the four was, see engine.Question's Choices. That is the check: a
 // sentence that is likely wrong at all is doubted, though the model wrote
-// right, since a doubt costs a second. Then the model writes the doubted
-// ones as the sources have them, see mendAsk, and the drafts are looked at
-// once more. Only a sentence that is surely wrong then too, see redAt, is
-// marked in red on its card, see store.Draft's Unstated.
+// right, since a doubt costs a second. Sentences with a number are read a
+// second time with each number's own lines under them, see look. Then the
+// model writes the doubted ones as the sources have them, see mendAsk, and
+// the drafts are looked at once more. Only a sentence that is surely wrong
+// then too, see redAt, is marked in red on its card, see store.Draft's
+// Unstated.
 //
 // Until 24 December 2026 the model first told what the sources say of each
 // sentence and then ruled. It took a sentence of reasons for a verdict,
@@ -98,18 +100,29 @@ const (
 var verdicts = []string{verdictRight, verdictWrong, verdictUnsaid, verdictOpinion}
 
 // ruling is how likely a sentence is wrong by its sources, and how likely
-// stated by none, from 0 to 1, and whether it gives a number to who may
-// only have told it, see onlyTold.
+// stated by none, from 0 to 1, by the reading that doubts it most, how
+// likely wrong by the one that doubts it least, sure, and whether it gives
+// a number to who may only have told it, see onlyTold.
 type ruling struct {
-	wrong, unsaid float64
-	told          bool
+	wrong, unsaid, sure float64
+	told                bool
+}
+
+// and is what two readings of a sentence say together, see look.
+func (r ruling) and(o ruling) ruling {
+	sure := min(r.sure, o.sure)
+	if o.wrong+o.unsaid > r.wrong+r.unsaid {
+		r = o
+	}
+	r.sure = sure
+	return r
 }
 
 // doubted says the sentence is to be written as the sources have it.
 func (r ruling) doubted() bool { return r.told || r.wrong+r.unsaid >= doubtAt }
 
 // red says the sentence is marked: the sources surely say otherwise.
-func (r ruling) red() bool { return r.wrong >= redAt }
+func (r ruling) red() bool { return r.sure >= redAt }
 
 // sentence is one sentence the fact check reads, of the draft of that
 // place. Text stands word for word in the draft, so it can be marked
@@ -205,10 +218,23 @@ func checkSources(user *strings.Builder, s store.Story, items map[string]store.I
 // headlineHead is what stands before a headline among the sentences.
 const headlineHead = "The headline: "
 
+// numberHead stands before a line of the sources under a sentence, one that
+// holds a number of it, numbersBeside is how many such lines a sentence has
+// beside it at most, and numberRead the most letters of each. The model
+// reads over whose a number is in sources of many lines: of 22 December
+// 2026 it found the $0.0008 of the layer 2 networks right for mainnet.
+// Right under the sentence it sees it.
+const (
+	numberHead    = "   Its number in the sources: "
+	numbersBeside = 2
+	numberRead    = 300
+)
+
 // writeSentences writes the sentences to check into user, numbered from
 // 1, each draft under a head of its own when there are several, so a
-// sentence is read after the one before it.
-func writeSentences(user *strings.Builder, all []sentence) {
+// sentence is read after the one before it, and under each the lines beside
+// gives for it.
+func writeSentences(user *strings.Builder, all []sentence, beside func(text string) []string) {
 	draft := -1
 	for i, s := range all {
 		if s.draft != draft {
@@ -220,6 +246,9 @@ func writeSentences(user *strings.Builder, all []sentence) {
 			text = headlineHead + text
 		}
 		fmt.Fprintf(user, "%d. %s\n", i+1, text)
+		for _, line := range beside(s.text) {
+			user.WriteString(numberHead + cut(oneLine(line), numberRead) + "\n")
+		}
 	}
 }
 
@@ -230,6 +259,24 @@ type factCheck struct {
 	system, sources, context string
 	all                      []sentence
 	yields                   []yield
+	// numbered puts under each sentence the lines of the sources that hold
+	// a number of it, see linesBeside.
+	numbered bool
+}
+
+// beside is the lines to read under a sentence of text.
+func (c factCheck) beside(text string) []string {
+	if !c.numbered {
+		return nil
+	}
+	return linesBeside(c.sources, text)
+}
+
+// withNumbers is c with each number's lines under its sentence, and whether
+// there is one.
+func (c factCheck) withNumbers() (factCheck, bool) {
+	c.numbered = true
+	return c, slices.ContainsFunc(c.all, func(s sentence) bool { return len(c.beside(s.text)) > 0 })
 }
 
 // asked is an ask of the check that ends with question and may write
@@ -237,7 +284,7 @@ type factCheck struct {
 func (c factCheck) asked(question, schema string, tokens int) Ask {
 	var user strings.Builder
 	user.WriteString(c.sources + c.context + "\nThe sentences to check:\n")
-	writeSentences(&user, c.all)
+	writeSentences(&user, c.all, c.beside)
 	user.WriteString(question)
 	return Ask{System: c.system, User: user.String(), Schema: schema, MaxTokens: tokens, yields: c.yields}
 }
@@ -300,7 +347,7 @@ func ParseOdds(answer string, n int) ([]ruling, error) {
 		if len(odds) != len(verdicts) || slices.ContainsFunc(odds, func(p float64) bool { return p < 0 || p > 1 }) {
 			return nil, errors.New("it did not give how likely each verdict is")
 		}
-		out[i] = ruling{wrong: odds[1], unsaid: odds[2]}
+		out[i] = ruling{wrong: odds[1], unsaid: odds[2], sure: odds[1]}
 	}
 	return out, nil
 }
@@ -347,7 +394,7 @@ func ParseMends(answer string, at []int) ([]mend, error) {
 // line of lines says who only told is in doubt, see onlyTold.
 func settled(text string, r ruling, pool []amount, lines []string) ruling {
 	if offScale(text, pool) {
-		r.wrong = 1
+		r.wrong, r.sure = 1, 1
 	}
 	r.told = onlyTold(text, lines)
 	return r
@@ -372,17 +419,32 @@ func offScale(text string, pool []amount) bool {
 }
 
 // look asks the check c of its sentences, the one door a fact check goes
-// through, and counts and times it in r. What Go sees by itself comes
-// before the model's word, see settled. It says whether an answer that
-// reads came. A check of no sentence asks nothing.
+// through, and counts and times it in r. Sentences with a number are read
+// twice, by the sources alone and with each number's own lines under them,
+// since each reading misses what the other sees: one doubts a sentence
+// when either does, and calls it surely wrong when both do. What Go sees by
+// itself comes before the model's word, see settled. It says whether
+// answers that read came. A check of no sentence asks nothing.
 func (e *Editor) look(ctx context.Context, r *Result, c factCheck) ([]ruling, bool) {
 	if len(c.all) == 0 {
 		return nil, true
 	}
 	r.Sentences += len(c.all)
-	rulings, ok := askChecked(ctx, e, r, c.lookAsk(), func(answer string) ([]ruling, error) { return ParseOdds(answer, len(c.all)) })
+	read := func(c factCheck) ([]ruling, bool) {
+		return askChecked(ctx, e, r, c.lookAsk(), func(answer string) ([]ruling, error) { return ParseOdds(answer, len(c.all)) })
+	}
+	rulings, ok := read(c)
 	if !ok {
 		return nil, false
+	}
+	if numbered, has := c.withNumbers(); has {
+		again, ok := read(numbered)
+		if !ok {
+			return nil, false
+		}
+		for i := range rulings {
+			rulings[i] = rulings[i].and(again[i])
+		}
 	}
 	pool := amounts(c.sources)
 	for i, s := range c.all {
@@ -436,7 +498,8 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 		return drafts
 	}
 	r.Doubted += len(at)
-	mends, ok := askChecked(ctx, e, r, c.mendAsk(at), func(answer string) ([]mend, error) { return ParseMends(answer, at) })
+	numbered, _ := c.withNumbers()
+	mends, ok := askChecked(ctx, e, r, numbered.mendAsk(at), func(answer string) ([]mend, error) { return ParseMends(answer, at) })
 	if !ok {
 		return drafts
 	}
@@ -636,7 +699,8 @@ func (e *Editor) CheckWords(ctx context.Context, w WordsCheck) ([]Checked, Resul
 		return out, r, nil
 	}
 	r.Doubted += len(at)
-	mends, ok := askChecked(ctx, e, &r, c.mendAsk(at), func(answer string) ([]mend, error) { return ParseMends(answer, at) })
+	numbered, _ := c.withNumbers()
+	mends, ok := askChecked(ctx, e, &r, numbered.mendAsk(at), func(answer string) ([]mend, error) { return ParseMends(answer, at) })
 	if !ok {
 		return out, r, ctx.Err()
 	}

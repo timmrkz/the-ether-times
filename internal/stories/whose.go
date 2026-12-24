@@ -27,6 +27,37 @@ func numberLines(sources, text string) []string {
 	})
 }
 
+// linesBeside is the lines of sources to read right under text for whose
+// its numbers are, numbersBeside at most. One that says who by name comes
+// first. One that goes on from the sentence before it, "He has sold 29,850
+// $ETH", says nothing of who, so it is read with that one where there is
+// one: a quote of research stands alone.
+func linesBeside(sources, text string) []string {
+	want := amounts(text)
+	if len(want) == 0 {
+		return nil
+	}
+	var named, goesOn []string
+	before := ""
+	for _, s := range Sentences(sources) {
+		has := amounts(s)
+		if slices.ContainsFunc(want, func(a amount) bool { return holds(has, a) }) {
+			words := nameWords(strings.TrimLeft(s, `-0123456789. `))
+			switch {
+			case len(words) == 0 || !slices.Contains(itself, words[0]) && words[0] != "this" && words[0] != "that":
+				named = append(named, s)
+			case before != "" && !strings.HasPrefix(s, "-"):
+				named = append(named, before+" "+s)
+			default:
+				goesOn = append(goesOn, s)
+			}
+		}
+		before = s
+	}
+	named = append(named, goesOn...)
+	return named[:min(len(named), numbersBeside)]
+}
+
 // tells are the words by which a line says who gives a number, before
 // what it is of.
 const tells = `(?:says|said|reports|reported|counts|counted|estimates|estimated|finds|found|pegs|pegged|shows|showed|notes|noted|measures|measured|tracks|tracked|calculates|calculated)`
