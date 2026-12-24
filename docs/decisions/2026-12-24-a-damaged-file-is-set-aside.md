@@ -39,8 +39,8 @@ of the list of briefs.
 
 - Layers: unchanged. Names that cross: 2, the error for a caller that
   already holds the ID, and the hook that tells of it.
-- What moves: `readBrief` and the list in `internal/store/`, and the six
-  loops over it that can be the first to read the damaged one.
+- What moves: `readBrief` and the list in `internal/store/`, and the
+  seven loops over it that can be the first to read the damaged one.
 - Next changes: a new loop over the briefs needs to know nothing.
 - Cost: a brief that is gone from the list is gone from the counts too, so
   an email could take a number already sent, see 3.
@@ -86,7 +86,8 @@ A list of the files to leave alone, kept in `ethertimes.json`.
 
 ```
 the app       cmd/ethertimes-app/damaged.go   a line in the app's log, and a toast for a brief
-the parts     stories, collect, discover      pass over ErrDamaged for an ID they just listed
+the parts     stories, collect, discover,     pass over ErrDamaged for an ID they just listed
+              review
 the store     internal/store/damaged.go       sets a brief aside, tells of it, keeps its index
               internal/store/decisions.go     passes over a line of the log
 the disk      briefs/<id>/brief.damaged.json  the bytes as they were found
