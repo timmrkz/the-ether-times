@@ -1,20 +1,29 @@
 // What searching the web for the questions research left open brings and
 // costs, as the four cards at the top of Searches say it, the look Tim
 // picked on 24 December 2026: the numbers of one week, large, and under
-// them a bar for each week, see components/OpenQuestions.svelte.
+// them a bar for each week, its number on top, and under the cards the
+// questions themselves, see components/OpenQuestions.svelte.
 
-import type { OpenQuestions, OpenWeek } from "./api";
+import type { OpenQuestions, OpenWeek, SearchRow } from "./api";
+import { isQuestion, kindOf, shownSearches } from "./searches";
 import { dollars } from "./sources";
+import { timeOf, type Column } from "./table";
 
 // A card: its label, the number of the week shown, the line under it, in
-// the colour of a warning when warn, and the share of the highest bar each
-// week's has, from 0 to 1.
+// the colour of a warning when warn, and its bars, one a week.
 export interface Card {
   label: string;
   value: string;
   sub: string;
   warn: boolean;
-  shares: number[];
+  bars: Bar[];
+}
+
+// A bar: its share of the highest, from 0 to 1, and its number, short
+// enough to stand on it, "" for a week with none.
+export interface Bar {
+  share: number;
+  says: string;
 }
 
 const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
@@ -27,6 +36,9 @@ export const daysOf = (w: OpenWeek): string => `${day(w.from)} to ${day(w.to)}`;
 const each = (w: OpenWeek): number | null => (w.answered > 0 ? w.micros / w.answered : null);
 const cents = (micros: number | null) => (micros === null ? "—" : `${(micros / 10_000).toFixed(1)} cents`);
 
+// A sum as short as a bar is wide, 39¢ or $1.2.
+const short = (micros: number) => (micros < 995_000 ? `${Math.round(micros / 10_000)}¢` : `$${(micros / 1_000_000).toFixed(1)}`);
+
 // The four cards for week at, the last of which is the seven days up to
 // today. Before the first search they say when it comes: they were hidden
 // until then, and Tim looked for them on 24 December 2026.
@@ -37,14 +49,39 @@ export function cards(o: OpenQuestions, at: number): Card[] {
   const now = at === weeks.length - 1;
   const when = now ? "last 7 days" : daysOf(w);
   const few = now && o.few > 0;
-  const card = (label: string, value: string, of: (w: OpenWeek) => number, sub = when, warn = false): Card => {
+  const card = (label: string, value: string, of: (w: OpenWeek) => number, says: (n: number) => string, sub = when, warn = false): Card => {
     const top = Math.max(...weeks.map(of));
-    return { label, value, sub, warn, shares: weeks.map((x) => (top > 0 ? of(x) / top : 0)) };
+    return { label, value, sub, warn, bars: weeks.map((x) => (of(x) > 0 ? { share: of(x) / top, says: says(of(x)) } : { share: 0, says: "" })) };
   };
   return [
-    card("Questions answered", none ? "None yet" : `${w.answered} of ${w.searched}`, (x) => x.answered, none ? "Starts with the next research" : few ? `Few were, so ${o.few} a day are searched` : when, few),
-    card("Reached a draft", String(w.drafted), (x) => x.drafted),
-    card("Cost of the searches", dollars(w.micros), (x) => x.micros, now ? `${dollars(o.spent)} of ${dollars(o.budget).replace(/\.00$/, "")} this month` : when),
-    card("Cost of an answer", cents(each(w)), (x) => each(x) ?? 0),
+    card("Questions answered", none ? "None yet" : `${w.answered} of ${w.searched}`, (x) => x.answered, String, none ? "Starts with the next research" : few ? `Few were, so ${o.few} a day are searched` : when, few),
+    card("Reached a draft", String(w.drafted), (x) => x.drafted, String),
+    card("Cost of the searches", dollars(w.micros), (x) => x.micros, short, now ? `${dollars(o.spent)} of ${dollars(o.budget).replace(/\.00$/, "")} this month` : when),
+    card("Cost of an answer", cents(each(w)), (x) => each(x) ?? 0, (n) => `${(n / 10_000).toFixed(1)}¢`),
   ];
 }
+
+// The questions searched for in week w, or, while something is typed in
+// the field of Searches, those of every week that hold it.
+export function questionsOf(rows: SearchRow[], w: OpenWeek, typed: string): SearchRow[] {
+  const all = rows.filter(isQuestion);
+  return typed.trim() ? shownSearches(all, typed) : all.filter((r) => r.day >= w.from && r.day <= w.to);
+}
+
+// What became of a question, so the rows say which the cards count: a
+// page answered it, and a draft tells the answer.
+export function answerOf(r: SearchRow): string {
+  return r.failed ? "Failed" : r.told ? "In a draft" : r.answered ? "Answered" : "Not found";
+}
+
+// The columns of the questions, a row's story beside its question, since
+// a question alone seldom says what it is about.
+export const columns: Column<SearchRow>[] = [
+  { key: "question", label: "Question", share: 46, least: 14, words: (r) => r.words },
+  { key: "story", label: "Story", share: 24, least: 8, words: (r) => r.from },
+  { key: "kind", label: "Kind", share: 10, least: 6, words: kindOf },
+  { key: "asked", label: "Asked", share: 8, least: 5, amount: (r) => timeOf(r.asked) },
+  { key: "answer", label: "Answer", share: 12, least: 6, amount: (r) => (r.told ? 2 : r.answered ? 1 : 0) },
+];
+export const answersSaid =
+  "Answered is a question a page of its search answered, and In a draft one whose answer a draft tells. Data is a question that asks for a number over time.";

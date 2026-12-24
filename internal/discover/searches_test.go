@@ -200,6 +200,7 @@ func TestAStoryOfTwoBriefsIsSearchedForOnce(t *testing.T) {
 			key := gapKey("s "+id, store.Question{Text: share + " " + id})
 			d.Asked(store.Search{Key: key, Way: store.SearchGap, Pages: 1}, now)
 			d.Looked[originKey(key)] = now
+			d.OpenSearched(7_000, now)
 		}
 		return nil
 	})

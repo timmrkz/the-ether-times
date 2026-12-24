@@ -15,8 +15,9 @@ import (
 // the paused ones, with the counts over the list and the sites left out.
 type Listed struct {
 	Rows []Row
-	// All is how many searches there are, Added how many found a source
-	// the user added, and Paused how many are paused.
+	// All is how many searches for sources there are, Added how many found
+	// one the user added, and Paused how many are paused. A question left
+	// open is counted by store.OpenDay instead.
 	All, Added, Paused int
 	Excluded           []Excluded
 }
@@ -43,7 +44,9 @@ type Excluded struct {
 // worked out by the plan a run uses, so the tab cannot say another
 // order. A story's search shows the story's words, read from its brief,
 // since the store keeps none, see store.Search, and one whose story is
-// gone, with no words of its own, is not listed. It asks nothing.
+// gone, with no words of its own, is not listed, nor is a question left
+// open that store.OpenDay does not count: Find sources asked it for
+// sources, before 24 December 2026. It asks nothing.
 func (f *Finder) Searches() (Listed, error) {
 	now := f.Store.Now()
 	briefs, err := f.briefs(now)
@@ -92,6 +95,9 @@ func (f *Finder) Searches() (Listed, error) {
 		}
 		var rest []Row
 		for _, s := range d.Searches {
+			if s.Way == store.SearchGap && !d.OpenCounted(d.Looked[store.LookedKey(s.Key)]) {
+				continue
+			}
 			if !s.Removed && !taken[s.Key] {
 				if r := row(*s, false); r.Words != "" || r.From != "" {
 					rest = append(rest, r)
@@ -117,6 +123,9 @@ func (f *Finder) Searches() (Listed, error) {
 		})
 		out.Rows = append(out.Rows, rest...)
 		for _, r := range out.Rows {
+			if r.Way == store.SearchGap {
+				continue
+			}
 			out.All++
 			if r.Added > 0 {
 				out.Added++

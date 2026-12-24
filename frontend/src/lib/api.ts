@@ -984,6 +984,12 @@ export interface SearchRow {
   added: number;
   // Research wants a number over time that no page gave.
   data: boolean;
+  // The day in Berlin a question left open was searched, like 2026-12-24,
+  // "" for any other search, whether a page it found answered it, and
+  // whether a draft tells the answer.
+  day: string;
+  answered: boolean;
+  told: boolean;
 }
 
 // The Tags page, see tags.go: the tags kept, and those suggested.

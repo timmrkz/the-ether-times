@@ -440,20 +440,27 @@ func bridgeService(t *testing.T) *EtherTimes {
 }
 
 // searchedFor is the question "Who runs it?" of each of stories searched
-// for now, and what such searches did in the week before: four, two of
-// them answered and one of those told by a draft.
+// for now, the first of them answered and told by a draft, and what such
+// searches did in the week before: four, two of them answered and one of
+// those told by a draft.
 func searchedFor(d *istore.Data, stories []string, now time.Time) {
 	h := fnv.New32a()
 	h.Write([]byte("Who runs it?"))
 	if d.Looked == nil {
 		d.Looked = map[string]time.Time{}
 	}
-	for _, id := range stories {
+	for i, id := range stories {
 		// The key discover gives the search of a question, see gapKey there.
 		key := fmt.Sprintf("gap %s %08x", id, h.Sum32())
 		d.Asked(istore.Search{Key: key, Way: istore.SearchGap, Pages: 2}, now)
 		d.Looked[istore.LookedKey(key)] = now
 		d.OpenSearched(7_000, now)
+		if i == 0 {
+			kept := d.Search(key)
+			kept.Answered, kept.Told = true, true
+			d.OpenAnswered(now)
+			d.OpenDrafted(now)
+		}
 	}
 	week := now.AddDate(0, 0, -7)
 	for range 4 {

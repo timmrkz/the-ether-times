@@ -46,7 +46,12 @@ export const columns: Column<SearchRow>[] = [
   { key: "added", label: "Added", share: 10, least: 4, n: true, amount: (r) => (r.asked ? r.added : null) },
 ];
 export const numbersSaid =
-  "Origin looks for where a story started, Similar for more news like it, Home for the own site of who made the news, Question for what research left open and Data for a number it wants over time. Pages is how many Exa gave the last time. Found is how many sources a search led to, and Added how many of those you added.";
+  "Origin looks for where a story started, Similar for more news like it and Home for the own site of who made the news. Pages is how many Exa gave the last time. Found is how many sources a search led to, and Added how many of those you added.";
+
+// Whether r is a question research left open. Those stand under the cards
+// that count them, see lib/openquestions.ts, and in no list of searches
+// for sources, where Tim could not find them on 24 December 2026.
+export const isQuestion = (r: SearchRow): boolean => r.way === "gap";
 
 // Whether a search's words are a story's: Find sources made it from the
 // words a story started with, from a story the user took in, or from a

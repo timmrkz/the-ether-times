@@ -1195,19 +1195,31 @@ try {
   expect(listed.every((l) => !/: $|“”/.test(l)), `a search says nothing of what it is about: ${listed.join(" | ")}`);
   expect(new Set(listed).size === listed.length, `Searches lists a search twice: ${listed.join(" | ")}`);
 
-  say("Over the lists, four cards say what searching the questions research left open brings and costs, as Tim picked on 24 December 2026: the last seven days first, and a click on the bar of a week shows that week on all four");
+  say("Over the lists, four cards say what searching the questions research left open brings and costs, as Tim picked on 24 December 2026: the last seven days first, and a click on the bar of a week shows that week on all four. Each bar says its number, and under the cards stand the questions and which were answered, as he asked the same day");
   const cardsSay = () => page.$$eval('[aria-label="Open questions"] .stat', (all) => all.map((c) => [".value", ".sub"].map((s) => c.querySelector(s).textContent.trim())));
   const [answers, drafted, cost, each] = await cardsSay();
   const searchedNow = Number(answers[0].split(" of ")[1]);
-  expect(searchedNow > 0 && answers[0] === `0 of ${searchedNow}` && answers[1] === "last 7 days" && drafted[0] === "0" && each[0] === "—", `the last seven days say ${JSON.stringify([answers, drafted, cost, each])}`);
+  expect(searchedNow > 0 && answers[0] === `1 of ${searchedNow}` && answers[1] === "last 7 days" && drafted[0] === "1" && / cents$/.test(each[0]), `the last seven days say ${JSON.stringify([answers, drafted, cost, each])}`);
   expect(/ of \$\d+ this month$/.test(cost[1]), `the cost says ${cost[1]}, not the month and its share`);
-  const barsOf = (n) => page.locator('[aria-label="Open questions"] .stat').nth(n).locator(".bar");
+  const barsOf = (n) => page.locator('[aria-label="Open questions"] .stat').nth(n).locator(".week");
   expect((await barsOf(2).count()) === 8, `${await barsOf(2).count()} weeks have a bar, want the eight kept`);
+  expect((await barsOf(0).evaluateAll((all) => all.map((b) => b.textContent.trim()).join("|"))) === "||||||2|1", "the bars of the first card do not say their numbers");
+  // The pointer on a bar shows its week on every card, and off it the week
+  // picked again.
+  await barsOf(0).nth(6).hover();
+  await until(() => document.querySelector('[aria-label="Open questions"] .value').textContent.trim() === "2 of 4");
+  await page.mouse.move(0, 0);
+  await until((was) => document.querySelector('[aria-label="Open questions"] .value').textContent.trim() === was, answers[0]);
+  // The questions of the week, with which were answered, behind a click.
+  await page.getByText("Questions searched", { exact: true }).click();
+  const questions = await page.$$eval('[aria-label="Open questions"] tbody tr', (all) => all.map((r) => [...r.querySelectorAll("td")].map((c) => c.textContent.trim())));
+  expect(questions.length === searchedNow && questions.every((q) => q[0] === "Who runs it?" && q[1] !== "") && questions.filter((q) => q[4] === "In a draft").length === 1 && questions.filter((q) => q[4] === "Not found").length === searchedNow - 1, `the questions searched say ${JSON.stringify(questions)}`);
+  expect((await page.locator('[aria-label="Searches"] .list').getByText("Who runs it?").count()) === 0, "a question stands among the searches for sources");
   await barsOf(2).nth(6).click();
   await until(() => document.querySelector('[aria-label="Open questions"] .value').textContent.trim() === "2 of 4");
   const then = await cardsSay();
   expect(then.map((c) => c[0]).join("|") === "2 of 4|1|$0.03|1.4 cents" && then.every((c) => / to /.test(c[1])), `the week before says ${JSON.stringify(then)}`);
-  expect((await page.$$eval('[aria-label="Open questions"] .bar.on', (all) => all.length)) === 4, "the week picked is not marked on every card");
+  expect((await page.$$eval('[aria-label="Open questions"] .week.on', (all) => all.length)) === 4, "the week picked is not marked on every card");
   await barsOf(0).last().click();
   await until((was) => document.querySelector('[aria-label="Open questions"] .value').textContent.trim() === was, answers[0]);
 

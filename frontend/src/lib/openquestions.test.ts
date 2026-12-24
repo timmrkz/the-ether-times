@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import type { OpenQuestions, OpenWeek } from "./api";
-import { cards, daysOf } from "./openquestions";
+import type { OpenQuestions, OpenWeek, SearchRow } from "./api";
+import { answerOf, cards, daysOf, questionsOf } from "./openquestions";
 
 const week = (from: string, to: string, searched: number, answered = 0, drafted = 0): OpenWeek => ({ from, to, searched, answered, drafted, micros: searched * 7_000 });
 const quiet = week("2026-12-03", "2026-12-09", 0);
@@ -17,7 +17,18 @@ describe("the open questions on Searches", () => {
       ["Cost of the searches", "$0.39", "$1.16 of $3 this month"],
       ["Cost of an answer", "1.4 cents", "last 7 days"],
     ]);
-    expect(cards(o, 2)[1].shares).toEqual([0, 0.25, 1]);
+    // Every bar says its number, as Tim asked on 24 December 2026.
+    expect(cards(o, 2).map((c) => c.bars.map((b) => b.says))).toEqual([
+      ["", "10", "28"],
+      ["", "5", "20"],
+      ["", "28¢", "39¢"],
+      ["", "2.8¢", "1.4¢"],
+    ]);
+    expect(cards(o, 2)[1].bars.map((b) => b.share)).toEqual([0, 0.25, 1]);
+  });
+
+  test("say a sum of a dollar or more in tenths", () => {
+    expect(cards(open([{ ...last, micros: 994_000 }, { ...last, micros: 996_000 }]), 0)[2].bars.map((b) => b.says)).toEqual(["99¢", "$1.0"]);
   });
 
   test("say a week picked by its days", () => {
@@ -51,6 +62,36 @@ describe("the open questions on Searches", () => {
   test("cost nothing to say for a week without an answer", () => {
     const none = week("2026-12-17", "2026-12-23", 9);
     const o = open([none]);
-    expect(cards(o, 0)[3]).toMatchObject({ value: "—", shares: [0] });
+    expect(cards(o, 0)[3]).toMatchObject({ value: "—", bars: [{ share: 0, says: "" }] });
+  });
+});
+
+// Tim saw one of two questions answered on 24 December 2026, and nowhere
+// which.
+describe("the questions themselves", () => {
+  const asked = (key: string, day: string, r: Partial<SearchRow> = {}) =>
+    ({ key, way: "gap", words: `What did ${key} cost?`, from: "Bridge drained", day, failed: "", data: false, answered: false, told: false, ...r }) as SearchRow;
+  const rows = [
+    asked("a", "2026-12-23", { answered: true, told: true }),
+    asked("b", "2026-12-17", { answered: true }),
+    asked("c", "2026-12-16", { data: true }),
+    asked("d", "2026-12-10", { failed: "Exa answered 500" }),
+    { ...asked("yours", ""), way: "yours" } as SearchRow,
+  ];
+  const keys = (w: OpenWeek, typed = "") => questionsOf(rows, w, typed).map((r) => r.key);
+
+  test("are those of the week the cards show, and no search for sources", () => {
+    expect(keys(last)).toEqual(["a", "b"]);
+    expect(keys(before)).toEqual(["c", "d"]);
+    expect(keys(quiet)).toEqual([]);
+  });
+
+  test("are those of every week while something is typed", () => {
+    expect(keys(last, "kind:data")).toEqual(["c"]);
+    expect(keys(last, "cost")).toEqual(["a", "b", "c", "d"]);
+  });
+
+  test("say what became of each", () => {
+    expect(rows.slice(0, 4).map(answerOf)).toEqual(["In a draft", "Answered", "Not found", "Failed"]);
   });
 });

@@ -53,6 +53,12 @@ func (d *Data) OpenSearched(micros int64, at time.Time) {
 	d.OpenDays[i].Micros += max(micros, 0)
 }
 
+// OpenCounted says whether a search for an open question at is one the
+// days count.
+func (d *Data) OpenCounted(at time.Time) bool {
+	return slices.ContainsFunc(d.OpenDays, func(o OpenDay) bool { return o.Day == DayOf(at) })
+}
+
 // OpenAnswered counts the question searched at as answered by a page the
 // search found, and OpenDrafted its answer as told by a draft. A search
 // whose day is kept no more counts nowhere.

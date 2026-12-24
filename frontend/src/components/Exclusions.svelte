@@ -7,6 +7,7 @@
   // user removed, and the user's own, see store.Exclusions. A site
   // removed says so in its place with Undo, as a removed row does, see
   // Removed, and Undo puts it back where it stood.
+  import Disclosure from "./Disclosure.svelte";
   import Icon from "./Icon.svelte";
   import RunDown from "./RunDown.svelte";
   import { api, errorText, type ExcludedSite } from "../lib/api";
@@ -15,7 +16,6 @@
 
   let { sites, onchange }: { sites: ExcludedSite[]; onchange: () => Promise<void> } = $props();
 
-  let open = $state(false);
   // Sites removed, still offering themselves back, each where it was in
   // the list, and the removal, which gives where it stood among the kept
   // ones, -1 for a built-in one, so Undo pressed at once waits for it.
@@ -53,13 +53,8 @@
   }
 </script>
 
-<details class="exclusions" bind:open>
-  <summary>
-    <span class="turn"><Icon name="chevron" size={12} /></span>
-    <span class="title">Sites left out</span>
-    <span class="muted num">{sites.length}</span>
-  </summary>
-  <ul class="sites">
+<Disclosure head="Sites left out" count={sites.length}>
+  <ul class="exclusions">
     {#each shown as s (s.site)}
       {@const isGone = gone.some((g) => g.site.site === s.site)}
       <li class="site" class:gone={isGone}>
@@ -75,45 +70,10 @@
       </li>
     {/each}
   </ul>
-</details>
+</Disclosure>
 
 <style>
   .exclusions {
-    flex: none;
-  }
-
-  /* The chevron of a disclosure in Finder's list view, pointing right
-     while closed and down while open. */
-  summary {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    cursor: default;
-    list-style: none;
-  }
-
-  summary::-webkit-details-marker {
-    display: none;
-  }
-
-  .turn {
-    display: inline-grid;
-    color: var(--muted);
-  }
-
-  details[open] .turn {
-    transform: rotate(90deg);
-  }
-
-  .title {
-    font-weight: 600;
-  }
-
-  details[open] > summary {
-    margin-bottom: var(--gap);
-  }
-
-  .sites {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;

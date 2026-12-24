@@ -472,16 +472,22 @@ const stubSuggested: TagRow[] = [
 // them: what the next run asks, those asked, the newest first, those
 // never asked, then the paused.
 const searchRow = (key: string, words: string, way: SearchRow["way"], from: string, r: Partial<SearchRow> = {}): SearchRow => ({
-  key, words, way, from, next: false, again: false, asked: null, pages: 0, failed: "", paused: false, found: 0, added: 0, data: false, ...r,
+  key, words, way, from, next: false, again: false, asked: null, pages: 0, failed: "", paused: false, found: 0, added: 0, data: false, day: "", answered: false, told: false, ...r,
 });
 const askedAt = (days: number) => new Date(Date.now() - days * stubDay).toISOString();
+const dayBefore = (days: number) => new Date(Date.now() - days * stubDay).toLocaleDateString("sv-SE");
+// A question research left open, of the story from, searched days ago.
+const question = (key: string, words: string, from: string, days: number, r: Partial<SearchRow> = {}) => searchRow(key, words, "gap", from, { asked: askedAt(days), day: dayBefore(days), pages: 10, ...r });
 const searchRows: SearchRow[] = [
   searchRow("y1", "release notes of Ethereum consensus clients", "yours", "", { next: true }),
   searchRow("s1", "where the first proposal for shorter slots was written", "story", "Research post weighs shorter slots against validator load", { next: true }),
   searchRow("l1", "We measured how fast blobs reach every node, and publish the data", "like", "Test network checks how fast blobs spread", { next: true, asked: askedAt(24), pages: 10, found: 1 }),
   searchRow("b1", "audit reports of Ethereum protocols", "built", "Audits", { again: true, asked: askedAt(0), pages: 10, found: 3, added: 2 }),
-  searchRow("g1", "how much did the bridge lose", "gap", "Bridge pauses withdrawals", { asked: askedAt(1), pages: 4, found: 1 }),
-  searchRow("g2", "how did the fees of this bridge move over the last year", "gap", "Bridge pauses withdrawals", { asked: askedAt(1), pages: 7, data: true }),
+  question("g1", "How much did the bridge lose?", "Bridge pauses withdrawals", 1, { answered: true, told: true }),
+  question("g2", "How did the fees of this bridge move over the last year?", "Bridge pauses withdrawals after a loss on two chains", 1, { data: true }),
+  question("g3", "Who may buy the tokenized funds outside Japan, and from when?", "Asset manager explores tokenized funds", 2, { answered: true }),
+  question("g4", "Which limits did the central bank name for linking its settlement system to outside ledgers?", "Central bank links a test ledger to outside networks", 3, { failed: "Exa answered 500, and it was not asked again" }),
+  question("g5", "Why did the borrowing double in a week?", "Lending market at a record", 8, { answered: true, told: true }),
   searchRow("h1", "official blog of Gattaca", "home", "Gattaca", { asked: askedAt(3), failed: "Exa answered 500, and it was not asked again" }),
   searchRow("b2", "posts by rollup teams on their own sites", "built", "Rollups", { again: true, asked: askedAt(5), pages: 8 }),
   searchRow("b3", "governance forums of Ethereum protocols", "built", "Forums", { again: true }),
@@ -497,7 +503,10 @@ function stubOpen(): OpenQuestions {
   const counts = few
     ? [[38, 14, 8], [55, 24, 13], [52, 25, 15], [57, 27, 17], [49, 22, 14], [54, 9, 4], [31, 3, 1], [14, 1, 1]]
     : [[38, 14, 8], [55, 24, 13], [52, 25, 15], [57, 27, 17], [49, 22, 14], [56, 29, 18], [54, 27, 19], [55, 28, 20]];
-  if (location.search.includes("openfirst")) counts.fill([0, 0, 0], 0, 7);
+  if (location.search.includes("openfirst")) {
+    counts.fill([0, 0, 0], 0, 7);
+    counts[7] = [4, 2, 1];
+  }
   const none = location.search.includes("opennone");
   if (none) counts.fill([0, 0, 0]);
   const on = (days: number) => new Date(Date.now() - days * stubDay).toLocaleDateString("sv-SE");
@@ -508,7 +517,7 @@ function stubSearches(): SearchesPage {
   const group = (r: SearchRow) => (r.paused ? 3 : r.next ? 0 : r.asked ? 1 : 2);
   const searches = searchRows.filter((r) => !searchGone.has(r.key)).map((r) => ({ ...r })).sort((a, b) => group(a) - group(b));
   return {
-    searches, all: searches.length, added: searches.filter((r) => r.added).length, paused: searches.filter((r) => r.paused).length,
+    searches, all: searches.filter((r) => r.way !== "gap").length, added: searches.filter((r) => r.added).length, paused: searches.filter((r) => r.paused).length,
     open: stubOpen(),
     excluded: [{ site: "x.com", left: 2 }, { site: "cointelegraph.com", left: 0 }],
   };

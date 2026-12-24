@@ -20,8 +20,8 @@ import (
 // docs/decisions/2026-12-12-an-engine-for-primary-sources.md.
 type SearchesPage struct {
 	Searches []SearchRow `json:"searches"`
-	// All is how many searches there are, Added how many found a source
-	// the user added, and Paused how many are paused.
+	// All is how many searches for sources there are, Added how many found
+	// one the user added, and Paused how many are paused.
 	All    int `json:"all"`
 	Added  int `json:"added"`
 	Paused int `json:"paused"`
@@ -92,6 +92,13 @@ type SearchRow struct {
 	// Data says research wants a number over time no page gave, see
 	// store.Search.Data.
 	Data bool `json:"data"`
+	// Day is the day in Berlin a question left open was searched, like
+	// 2026-12-24, which says its week in OpenQuestions, "" for any other
+	// search. Answered says a page the search found answered it, and Told
+	// that a draft tells the answer.
+	Day      string `json:"day"`
+	Answered bool   `json:"answered"`
+	Told     bool   `json:"told"`
 }
 
 // ExcludedSite is one site the searches leave out, with how many stories
@@ -124,6 +131,9 @@ func (s *EtherTimes) Searches() (SearchesPage, error) {
 		if !r.Asked.IsZero() {
 			at := r.Asked
 			row.Asked = &at
+			if r.Way == istore.SearchGap {
+				row.Day, row.Answered, row.Told = istore.DayOf(at), r.Answered, r.Told
+			}
 		}
 		page.Searches = append(page.Searches, row)
 	}

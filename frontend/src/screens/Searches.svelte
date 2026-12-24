@@ -13,7 +13,8 @@
   // other's undo, on every row of every list but Asked. A search of the user's, added from the one field at the top,
   // and one the app comes with are removed with their trash can, and the
   // row says so in its place with Undo. Over the lists, what searching the
-  // questions research left open brings and costs, see OpenQuestions. Under
+  // questions research left open brings and costs, and those questions, see
+  // OpenQuestions. Under
   // the lists, the sites the
   // searches leave out, behind one click, see Exclusions: over them they
   // were lost in the middle of the page, as Tim said on 24 December
@@ -33,7 +34,7 @@
   import { finding } from "../lib/finding.svelte";
   import { keepScroll } from "../lib/keepscroll.svelte";
   import { pageKey } from "../lib/pagekey";
-  import { actLabel, answered, canPause, columns, groups, kindOf, nameOf, numbersSaid, offers, ownedByStory, sections, shownSearches, summary, type Offer } from "../lib/searches";
+  import { actLabel, answered, canPause, columns, groups, isQuestion, kindOf, nameOf, numbersSaid, offers, ownedByStory, sections, shownSearches, summary, type Offer } from "../lib/searches";
   import { Sorting } from "../lib/sorting.svelte";
   import { lastCollected } from "../lib/sources";
   import { withGone, type Gone } from "../lib/table";
@@ -126,7 +127,7 @@
   const keyOf = (r: SearchRow) => r.key;
   const isGone = (r: SearchRow) => gone.some((g) => g.row.key === r.key);
   const left = (r: SearchRow) => (isGone(r) ? { undo: () => putBack(r.key), end: () => (gone = gone.filter((g) => g.row.key !== r.key)) } : undefined);
-  const rows = $derived(withGone(page?.searches ?? [], gone, keyOf));
+  const rows = $derived(withGone(page?.searches.filter((r) => !isQuestion(r)) ?? [], gone, keyOf));
   const visible = $derived(rows.filter((r) => isGone(r) || shownSearches([r], typed).length > 0));
   const sorting = new Sorting("searches", { key: "asked", down: true });
   const lists = $derived(sections(visible, offered.length > 0 || !typed.trim()));
@@ -153,7 +154,7 @@
 
   function remove(r: SearchRow) {
     if (!page) return;
-    gone = [...gone, { row: r, at: page.searches.indexOf(r) }];
+    gone = [...gone, { row: r, at: page.searches.filter((x) => !isQuestion(x)).indexOf(r) }];
     api
       .removeSearch(r.key)
       .finally(load)
@@ -201,8 +202,8 @@
         <p class="summary muted">{summary(page, typed, matched)}</p>
         <Find line />
       </div>
-      <OpenQuestions open={page.open} />
-      {#if offered.length === 0 && visible.length === 0}
+      <OpenQuestions open={page.open} searches={page.searches} {now} bind:typed />
+      {#if offered.length === 0 && visible.length === 0 && (!typed.trim() || !page.searches.some((r) => isQuestion(r) && shownSearches([r], typed).length > 0))}
         <p class="muted">
           {page.all === 0 && !typed.trim() ? "No searches yet. Type words in the field above, like release notes of Ethereum consensus clients, and press Return." : "No search matches. Try another word."}
         </p>

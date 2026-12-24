@@ -772,7 +772,9 @@ messages, pull request text, code comments and chat replies.
   until that is answered, held to a share of Exa's budget and to a few a
   day while hardly any are answered, as the user asked on 23 December 2026.
   Four cards over the lists of Searches say by week what that brings and
-  costs, as they chose on 24 December 2026.
+  costs, as they chose on 24 December 2026, each bar with its number, and
+  under them stand the questions of the week and which were answered. That
+  search reads news sites too, as they agreed that day.
   A story taken into the brief with no drafts
   is researched and drafted the same way by itself, as the user asked on
   15 December 2026, as many at once as the model answers asks, two on
