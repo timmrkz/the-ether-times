@@ -104,7 +104,7 @@ func main() {
 
 	var app *application.App
 	svc := &EtherTimes{store: st, keeping: newKeeping()}
-	svc.researchTurn.room = svc.researchRoom
+	svc.researchTurn.room = svc.modelSlots
 	// The models are kept loaded while the app is open, and kept again
 	// when the settings change them, see keep.go. They are first loaded
 	// once a server the last run left behind is stopped, below.
@@ -349,7 +349,7 @@ type EtherTimes struct {
 	// redrafts are the stories Tim's Write is writing now, see briefing.go.
 	redrafts redrafts
 	// researchTurn lets as many researches run at once as the language
-	// model answers asks at once, see Research and researchRoom.
+	// model answers asks at once, see Research and modelSlots.
 	researchTurn turn
 	// earlierPoints keeps what the embedding model said of the stories
 	// of earlier briefs, which research compares each story to, so the

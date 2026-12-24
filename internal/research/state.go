@@ -15,16 +15,17 @@ import (
 )
 
 // state is a run's working state over the research it changes: the
-// pages of the story's own items, the links the page being noted shows
-// the model, and the dead pages of each site.
+// pages of the story's own items and the dead pages of each site.
 type state struct {
 	// pages is how many pages this run has read, most how many it may
 	// read as it stands, see Run.Progress.
 	pages, most int
 	res         *store.Research
-	items       map[string]Page
-	shown       []string
-	deadAt      map[string]int
+	// under are the pages of this turn opened so far, which are read
+	// though their line of the trail comes once their notes are made.
+	under  []store.Read
+	items  map[string]Page
+	deadAt map[string]int
 	// headline is the story's, which every search of the archive
 	// holds. own are the links of the story's own items, which the
 	// archive never gives, and searched the questions it was asked for
@@ -668,14 +669,16 @@ func (st *state) lead(l store.Lead) {
 	}
 }
 
-// read says the link is on the trail.
+// read says the link is on the trail, or its page under way to it.
 func (st *state) read(link string) bool {
-	return slices.ContainsFunc(st.res.Trail, func(r store.Read) bool { return r.Link == link })
+	is := func(r store.Read) bool { return r.Link == link }
+	return slices.ContainsFunc(st.res.Trail, is) || slices.ContainsFunc(st.under, is)
 }
 
 // printed says a page of this fingerprint was read.
 func (st *state) printed(print string) bool {
-	return slices.ContainsFunc(st.res.Trail, func(r store.Read) bool { return r.Print == print })
+	is := func(r store.Read) bool { return r.Print == print }
+	return slices.ContainsFunc(st.res.Trail, is) || slices.ContainsFunc(st.under, is)
 }
 
 // drop takes link off the frontier.

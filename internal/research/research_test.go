@@ -158,6 +158,97 @@ func TestTwoTurnsWithNothingNewStopTheRun(t *testing.T) {
 	}
 }
 
+// A model that answers two asks at once notes two pages of a turn at once,
+// and the run comes out as with one after the other, whichever notes come
+// first: the facts by the same ids, the trail in the same order, a page
+// that says what the one under way says read once, and the model shown
+// the same.
+func TestTwoPagesNotedAtOnceGiveWhatOneAfterTheOtherDoes(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	read := pages{}
+	items[0].Links = nil
+	for i := range 8 {
+		link := fmt.Sprintf("https://devnet%d.example/p", i)
+		text := fmt.Sprintf("Devnet 3 has client number %d on it.", i)
+		if i == 2 || i == 5 {
+			// The page before it, copied, long enough to be told by.
+			text = fmt.Sprintf("Devnet 3 has client number %d on it.", i-1)
+		}
+		text += strings.Repeat(" Every client team runs its own nodes there.", 8)
+		// Each page links to the one before and the one after.
+		read[link] = Page{Title: "Devnet 3", Text: text, Links: []string{fmt.Sprintf("https://devnet%d.example/p", i+1), fmt.Sprintf("https://devnet%d.example/p", i-1), fmt.Sprintf("https://deep%d.example/p", i)}}
+		items[0].Links = append(items[0].Links, link)
+	}
+	read["https://devnet3.example/p"] = Page{Title: "Devnet 3", Text: "The model makes nothing of it."}
+	delete(read, "https://devnet6.example/p")
+	note := func(user string) string {
+		i := strings.Index(user, "Devnet 3 has client number")
+		if strings.Contains(user, "The model makes nothing of it.") {
+			return "nothing that fits"
+		}
+		if i < 0 {
+			return `{"facts":[],"links":[],"note":"nothing"}`
+		}
+		return `{"facts":[{"quote":"` + strings.SplitN(user[i:], ".", 2)[0] + `","answers":[1]}],"links":[{"n":1,"for":[2]},{"n":2,"for":[3]}],"note":"a client"}`
+	}
+	type ran struct {
+		Research store.Research
+		Counts   Counts
+		Turns    []Turn
+		Kept     []store.Read
+		Pages    []store.ResearchPage
+	}
+	run := func(slots int, notes func(ctx context.Context, a stories.Ask, answer stories.Model) (string, error)) (ran, []string) {
+		var got ran
+		var mu sync.Mutex
+		var shown []string
+		m := &model{narrow: keepAll, plan: noPlan, note: note}
+		r := Run{Slots: slots, Read: read.read, Now: func() time.Time { return day },
+			Questions: []string{"What exactly happened?", "Compared to what?", "Why this way?", "Who runs it?", "Since when?"},
+			Told:      func(t Turn) { got.Turns = append(got.Turns, t) },
+			Kept:      func(r store.Read) { got.Kept = append(got.Kept, r) },
+			KeepPages: func(p []store.ResearchPage) { got.Pages = append(got.Pages, p...) },
+			Model: func(ctx context.Context, a stories.Ask) (string, error) {
+				if a.System != noteSystem {
+					return m.ask(ctx, a)
+				}
+				mu.Lock()
+				shown = append(shown, a.User)
+				mu.Unlock()
+				return notes(ctx, a, m.ask)
+			}}
+		var err error
+		if got.Research, got.Counts, err = r.Research(context.Background(), s, items); err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(shown)
+		return got, shown
+	}
+	alone, shownAlone := run(1, func(ctx context.Context, a stories.Ask, answer stories.Model) (string, error) { return answer(ctx, a) })
+	if len(alone.Research.Facts) < 3 || alone.Counts.Failed < 2 || alone.Counts.Turns < 2 {
+		t.Fatalf("%+v found %d facts, want several, over turns, with one page that cannot be read and one that cannot be noted", alone.Counts, len(alone.Research.Facts))
+	}
+	// The story's own item is noted only once another page is, which
+	// would never come one after the other.
+	other := make(chan struct{})
+	var once sync.Once
+	both, shownBoth := run(2, func(ctx context.Context, a stories.Ask, answer stories.Model) (string, error) {
+		if strings.Contains(a.User, "Page: https://news.example/devnet") {
+			<-other
+		} else {
+			defer once.Do(func() { close(other) })
+		}
+		return answer(ctx, a)
+	})
+	if !reflect.DeepEqual(both, alone) {
+		t.Errorf("two at once gave %+v, want %+v", both, alone)
+	}
+	if !slices.Equal(shownBoth, shownAlone) {
+		t.Errorf("two at once showed the model %q, want %q", shownBoth, shownAlone)
+	}
+}
+
 // One page under two links, or its text copied onto another site, is
 // read once: the copy is on the trail as dead, and the model never reads
 // it.

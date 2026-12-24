@@ -70,10 +70,11 @@ Note is one line on what the page is and what it gave.`
 
 const noteSchema = `{"type":"object","properties":{"facts":{"type":"array","maxItems":8,"items":{"type":"object","properties":{"quote":{"type":"string"},"answers":{"type":"array","maxItems":10,"items":{"type":"integer"}}},"required":["quote","answers"]}},"links":{"type":"array","maxItems":5,"items":{"type":"object","properties":{"n":{"type":"integer"},"for":{"type":"array","maxItems":10,"items":{"type":"integer"}}},"required":["n","for"]}},"note":{"type":"string"}},"required":["facts","links","note"]}`
 
-// note asks the model what page states for the open questions, and
-// which of its links to read next. The links it is shown are kept, so
-// their numbers can be read back.
-func (r Run) note(ctx context.Context, st *state, page Page) (noted, error) {
+// note gives the ask of what page states for the open questions, and
+// which of its links to read next, with the links the model is shown, so
+// their numbers can be read back. The ask reads nothing of st, so it may
+// run beside another page's.
+func (r Run) note(st *state, page Page) (func(context.Context) (noted, error), []string) {
 	var w strings.Builder
 	w.WriteString("Open questions:\n")
 	for _, q := range st.res.Questions {
@@ -86,25 +87,26 @@ func (r Run) note(ctx context.Context, st *state, page Page) (noted, error) {
 		fmt.Fprintf(&w, "Title: %s\n", oneLine(page.Title, 300))
 	}
 	fmt.Fprintf(&w, "Text:\n%s\n", page.Text)
-	st.shown = st.shown[:0]
+	var shown []string
 	for _, l := range page.Links {
 		l = clean(l)
-		if l == "" || l == page.Link || st.read(l) || slices.Contains(st.shown, l) {
+		if l == "" || l == page.Link || st.read(l) || slices.Contains(shown, l) {
 			continue
 		}
-		st.shown = append(st.shown, l)
-		if len(st.shown) == maxLinks {
+		shown = append(shown, l)
+		if len(shown) == maxLinks {
 			break
 		}
 	}
-	st.seen = append(st.seen, store.ResearchPage{Link: page.Link, Title: page.Title, Text: page.Text, Links: slices.Clone(st.shown), At: r.now()})
-	if len(st.shown) > 0 {
+	st.seen = append(st.seen, store.ResearchPage{Link: page.Link, Title: page.Title, Text: page.Text, Links: slices.Clone(shown), At: r.now()})
+	if len(shown) > 0 {
 		w.WriteString("\nLinks on the page:\n")
-		for i, l := range st.shown {
+		for i, l := range shown {
 			fmt.Fprintf(&w, "%d. %s\n", i+1, l)
 		}
 	}
-	return ask[noted](ctx, r.Model, "the notes of a page", stories.Ask{System: noteSystem, User: w.String(), Schema: noteSchema, MaxTokens: 1200})
+	a := stories.Ask{System: noteSystem, User: w.String(), Schema: noteSchema, MaxTokens: 1200}
+	return func(ctx context.Context) (noted, error) { return ask[noted](ctx, r.Model, "the notes of a page", a) }, shown
 }
 
 // narrowed is the model's answer on the file: which facts leave it,
