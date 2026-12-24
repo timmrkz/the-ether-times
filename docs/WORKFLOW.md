@@ -223,7 +223,8 @@ the same one you run on your Mac, see
   changed: `make app WERROR=1` with `BUILD_ARCH=arm64`, on an Intel Mac, for
   Apple silicon, which fails on a warning from
   clang, the linker or the interface build, see No build warnings on
-  macOS in [BUILD.md](BUILD.md#no-build-warnings-on-macos).
+  macOS in [BUILD.md](BUILD.md#no-build-warnings-on-macos). Before it,
+  **llama** builds and keeps llama-server, only when the cache has none.
 
 A push to `main` runs every job but **macos**. A pull request of docs
 alone runs only **build**. Every night `mac-nightly.yml` runs on main

@@ -1363,7 +1363,10 @@ func TestCIStopsTheRunOfAnOutdatedCommit(t *testing.T) {
 // builds.yml. The account runs five Mac jobs at once for every branch
 // together, and when a push took three, two pushes close together filled
 // the queue. A Mac named in a matrix and one in a workflow a job calls
-// count too.
+// count too. The job llama of builds.yml alone is left out: it runs only
+// when there is no llama-server for the build, and the build waits for it,
+// so the two never hold a Mac at once, see
+// TestLlamaServerIsKeptBeforeTheAppIsBuilt.
 //
 // On the real disk: what is read is the repository's own workflows.
 func TestAPushTakesTwoMacJobs(t *testing.T) {
@@ -1383,6 +1386,11 @@ func TestAPushTakesTwoMacJobs(t *testing.T) {
 			macs = append(macs, macJobs(t, f)...)
 		}
 	}
+	before := slices.Index(macs, "builds.yml llama")
+	if before < 0 {
+		t.Fatalf("no job llama of builds.yml among the Mac jobs %v, so nothing is to be left out here", macs)
+	}
+	macs = slices.Delete(macs, before, before+1)
 	if len(macs) != 2 {
 		t.Errorf("a push or a pull request starts %d Mac jobs, %v, where it should take two at most: the Go tests when the Mac's code changed, and the build to update to", len(macs), macs)
 	}

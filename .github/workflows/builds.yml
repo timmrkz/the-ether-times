@@ -51,15 +51,20 @@
 # alike, from what the app's programs import, see
 # docs/decisions/2026-11-25-the-release-tool-knows-what-the-app-is-built-from.md.
 #
-# Three jobs:
+# The jobs:
 #
 # 0. which, on Linux, what a push or an opening is a build of, main, the
 #    open pull request of the branch, or nothing, and whether it needs a
 #    build, so a Mac is only started for one that does. See buildPlan in
-#    cmd/ethertimes-release/plan.go.
+#    cmd/ethertimes-release/plan.go. It also looks whether the cache has
+#    the llama-server the app ships.
 # 1. tool, on main, only when which found no signed release tool that
 #    fits main's code: release-tool.yml builds, signs and keeps it.
-# 2. build, on an Intel Mac for Apple silicon, per channel. A second push
+# 2. llama, on an Intel Mac, only when the cache has no llama-server for
+#    this build: it is built and kept there, before anything else. After
+#    those minutes still, on Linux, asks whether the commit is still the
+#    newest.
+# 3. build, on an Intel Mac for Apple silicon, per channel. A second push
 #    to a pull request stops the build of the first, whose result nobody
 #    wants any more. It leaves the zip as an artifact called build, and
 #    nothing else.
@@ -77,6 +82,11 @@ on:
 
 permissions:
   contents: read
+
+# The processor the app is built for, read by make, by prepare and by the
+# action of llama-server.
+env:
+  BUILD_ARCH: arm64
 
 jobs:
   which:
@@ -99,17 +109,31 @@ jobs:
       version: ${{ steps.which.outputs.version }}
       commit: ${{ steps.which.outputs.commit }}
       tool: ${{ steps.tool.outputs.built }}
+      llama: ${{ steps.llama.outputs.there }}
     # The checkout is the commit pushed, or for an opening the merge with
     # main GitHub made, never the pull request's own newest commit. An
     # opening runs main's workflow merged in, with the flags it passes,
     # and the release tool built from the same merge knows them. One built
     # from a branch cut before a flag came would not. Which commit is
     # built and its version are read from GitHub, never from the checkout.
+    # Only the look for llama-server goes by the checkout: when the merge
+    # holds another recipe for it than the branch, the job build may still
+    # find none and compile its own.
     steps:
       - if: github.event.action != 'closed'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Whether the cache has the llama-server for the build. First, so a
+      # push that finds the one an older run has just kept comes to its
+      # build after that run does, see the job still.
+      - id: llama
+        if: github.event.action != 'closed'
+        uses: ./.github/actions/llama
+        with:
+          arch: ${{ env.BUILD_ARCH }}
+          os: macOS
+          look: true
       # The build main made and signed, see .github/actions/release-tool.
       # When none fits, on main, the job tool makes the next one.
       - id: tool
@@ -149,10 +173,68 @@ jobs:
       cancel-in-progress: false
     uses: ./.github/workflows/release-tool.yml
 
-  build:
+  # The llama-server the app ships, built and kept before the app is, and
+  # only when the cache has none. It was built in the job build and kept as
+  # that job ended, so a build cut off left the next one as cold: seven of
+  # them took 882 to 1196 s on 22 and 23 December 2026, most of it for
+  # llama-server, under a limit of 1200 s, and a merge to main in that time
+  # stopped the one before it and kept nothing (#520). A newer push waits
+  # for this job instead of stopping it, and finds what it kept. By the
+  # branch, since a cache is found only by its own branch, or by all when
+  # it is main's.
+  llama:
     needs: which
-    if: needs.which.outputs.build == 'true'
-    # GitHub's Intel Macs, building for Apple silicon, BUILD_ARCH below.
+    if: needs.which.outputs.build == 'true' && needs.which.outputs.llama != 'true'
+    runs-on: macos-26-intel
+    timeout-minutes: 20
+    concurrency:
+      group: builds-llama-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.which.outputs.sha }}
+      - uses: ./.github/actions/llama
+        with:
+          arch: ${{ env.BUILD_ARCH }}
+
+  # Whether the commit is still the newest once llama-server is built, since
+  # the branch may have moved on in those minutes. The newer push's build
+  # is of the same channel, and an older one that starts late would stop
+  # it, issue #9. See stillNewest in cmd/ethertimes-release/plan.go.
+  still:
+    needs: [which, llama]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      attestations: read
+    outputs:
+      build: ${{ steps.still.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/release-tool
+      - id: still
+        name: Whether it is still the newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+          SHA: ${{ needs.which.outputs.sha }}
+        run: ethertimes-release still-newest -branch "$BRANCH" -commit "$SHA"
+
+  build:
+    needs: [which, llama, still]
+    # The jobs llama and still are skipped when the cache has llama-server,
+    # and GitHub would skip this one with them.
+    if: >-
+      !cancelled() && needs.which.outputs.build == 'true' &&
+      (needs.which.outputs.llama == 'true' || needs.still.outputs.build == 'true')
+    # GitHub's Intel Macs, building for Apple silicon, BUILD_ARCH above.
     # On 9 and 10 December 2026, 14 of 40 jobs on its Apple silicon Macs,
     # macos-latest, waited 303 to 701 s before they started, at five and
     # ten minutes and a few seconds: a Mac that never came up, tried
@@ -163,18 +245,12 @@ jobs:
     # they do. See The Developer ID in docs/UPDATES.md.
     runs-on: macos-26-intel
     # 20 minutes, not five: of the 261 builds that passed from 11 to 17
-    # December 2026 most took 2 to 4 minutes and the longest 8.3. One
-    # that found no llama-server in the cache took 11.9 on 16 December,
-    # 7.3 of them building it, and one that finds no Go cache either
-    # takes a few minutes more. A build ended by the limit saves no cache,
-    # so the next one would start as cold. Past 20 something hangs. On 17
-    # December 2026 a cache save in the post steps of prepare hung for
-    # over 30 minutes after the app was uploaded, and Publish, which
-    # waits for the run, waited with it (#162). The limit was 90.
+    # December 2026 most took 2 to 4 minutes and the longest 8.3, and one
+    # that finds no Go cache takes a few minutes more. Past 20 something
+    # hangs. On 17 December 2026 a cache save in the post steps of prepare
+    # hung for over 30 minutes after the app was uploaded, and Publish,
+    # which waits for the run, waited with it (#162). The limit was 90.
     timeout-minutes: 20
-    # The processor the app is built for, read by make and by prepare.
-    env:
-      BUILD_ARCH: arm64
     concurrency:
       group: builds-build-${{ needs.which.outputs.channel }}
       cancel-in-progress: true

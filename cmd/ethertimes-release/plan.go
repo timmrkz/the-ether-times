@@ -226,6 +226,25 @@ func buildPlan(gh gitHub, t trees, r trigger) (plan, error) {
 	return p, nil
 }
 
+// stillNewest says whether a commit whose build waited, minutes long, for
+// its llama-server is still to be built, for the job still of builds.yml.
+// Only the newest commit is: a build that starts late stops the one of a
+// newer push, since the two share their place there. buildPlan, asked
+// seconds after a push, builds on a doubt, and one of a branch rewritten
+// since is a doubt to it, so it is not the one to ask here.
+func stillNewest(gh gitHub, branch, commit string) (plan, error) {
+	var p plan
+	newest, err := isNewest(gh, branch, commit)
+	if err != nil {
+		return p, err
+	}
+	if !newest {
+		p.notice = shortCommit(commit) + " is not the newest commit of main or of an open pull request any more, so it is not built."
+	}
+	p.set("build", fmt.Sprint(newest))
+	return p, nil
+}
+
 // movedPast says whether head is a newer commit than commit, of which
 // it holds the history. A doubt says no, so a doubt builds.
 func movedPast(gh gitHub, commit, head string) bool {
@@ -346,8 +365,8 @@ func decodeBase64Lines(s string) ([]byte, error) {
 	return base64.StdEncoding.DecodeString(strings.NewReplacer("\n", "", "\r", "").Replace(s))
 }
 
-// planCommand runs buildPlan, publishWaiting for publish-waiting, or
-// publishNext for publish-next, from the flags a workflow step gives, and
+// planCommand runs buildPlan, stillNewest for still-newest, publishWaiting
+// for publish-waiting, or publishNext for publish-next, from the flags a workflow step gives, and
 // writes the plan where GitHub reads it.
 func planCommand(name string, args []string, gh gitHub) error {
 	fs := flag.NewFlagSet(name, flag.ExitOnError)
@@ -368,6 +387,8 @@ func planCommand(name string, args []string, gh gitHub) error {
 		p, err = publishNext(gh, *channel, *retry, time.Now(), os.Stdout)
 	case *commit == "":
 		return errors.New("say which commit with -commit")
+	case name == "still-newest":
+		p, err = stillNewest(gh, *branch, *commit)
 	default:
 		p, err = buildPlan(gh, gitTrees{gh}, trigger{event: *event, action: *action, branch: *branch, commit: *commit, pushed: *pushed})
 	}
