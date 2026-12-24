@@ -66,25 +66,33 @@ export function firstTag(text: string, tags: TagRow[]): TagSpan | null {
 // the handle around the caret, those after it too, so a list opened in
 // the middle of @Arbitrum answers Arbitrum, as Tim asked on 21 December
 // 2026. start is the @ and end where the handle ends, what a pick puts
-// the tag in place of. Null when the caret is in no such word.
-export function typing(text: string, caret: number): { start: number; end: number; query: string } | null {
+// the tag in place of. Null when the caret is in no such word, and past
+// a tag of tags, in the full stop its sentence ends on.
+export function typing(text: string, caret: number, tags: TagRow[] = []): { start: number; end: number; query: string } | null {
   const before = text.slice(0, caret);
   const m = /(^|[^\p{L}\p{N}_@./-])@([A-Za-z0-9_.-]*)$/u.exec(before);
   if (!m) return null;
+  const start = m.index + m[1].length;
   const after = /^[A-Za-z0-9_.-]*/.exec(text.slice(caret))![0];
-  return { start: m.index + m[1].length, end: caret + after.length, query: m[2] + after };
+  if (findTags(text, tags).some((s) => s.start === start && s.end < caret)) return null;
+  return { start, end: caret + after.length, query: m[2] + after };
 }
+
+// A name or a handle by its letters and digits alone: a name is written
+// ether.fi in a draft, EtherFi as the tag and ether_fi as the handle.
+const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
 // The tags the @ list offers for query: those a draft may tag now, free,
 // whose name or handle answers it as a list's search field does, the
-// letters in order, see match.ts. Those whose name or handle starts
-// with it come first, at most most.
+// letters in order, see match.ts, with a dot, an underscore or a hyphen
+// or without, as Tim asked on 24 December 2026. Those whose name or
+// handle starts with it come first, at most most.
 export function offered(tags: TagRow[], query: string, most = 6): TagRow[] {
-  const q = query.toLowerCase();
+  const q = plain(query);
   const rank = (t: TagRow) => {
     const words = [t.name, t.x, t.farcaster].filter((w) => w);
     if (!q) return 1;
-    if (words.some((w) => w.toLowerCase().startsWith(q) || w.toLowerCase().split(/\s+/).some((p) => p.startsWith(q)))) return 0;
+    if (words.some((w) => plain(w).startsWith(q) || w.split(/\s+/).some((p) => plain(p).startsWith(q)))) return 0;
     return words.some((w) => matches(w, q)) ? 1 : -1;
   };
   return tags

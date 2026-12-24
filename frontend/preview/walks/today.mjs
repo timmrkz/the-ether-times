@@ -1723,32 +1723,38 @@ try {
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
   await briefIs(first);
 
-  say("Once the other stories of the brief tag two, as many as a brief sends, the @ list of a third offers no more names and says so, and a tag there shows in red, since it would go out as the name, as Tim asked on 21 December 2026");
+  say("A name typed with a dot finds the handle with an underscore, and the @ list closes once it is clicked in the middle of a sentence, as Tim found on 24 December 2026. Once the other stories of the brief tag two, as many as a brief sends, the @ list of a third offers no more names and says so, and a tag there shows in red, since it would go out as the name, as Tim asked on 21 December 2026");
   // The tag typed into the picked blurb of the story h, by its list:
-  // a name it offers, or a profile link pasted.
-  const tagIn = async (h, typed, link) => {
+  // a name it offers, clicked in the middle of the sentence, or a profile
+  // link pasted at its end. The list closes once it is chosen.
+  const tagIn = async (h, typed, handle, link) => {
     await page.locator(".today .rows .row", { hasText: h }).click();
     await openIs(h);
     await press("e");
     await page.keyboard.press("Enter");
     await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
-    await page.keyboard.press("Control+End");
+    if (link) await page.keyboard.press("Control+End");
+    else
+      await page.locator(".pane .card.on .blurb").evaluate((el) => {
+        const t = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode();
+        getSelection().collapse(t, t.data.indexOf(" "));
+      });
     await page.keyboard.type(` @${typed}`);
     await until(() => !!document.querySelector(".pane .card.on .pop[role=listbox]"));
     if (link) {
       await page.locator(".pane .card.on .pop input").click();
       await page.keyboard.type(link);
-    }
-    await page.keyboard.press("Enter");
-    await until((t) => /@\S+$/.test(document.querySelector(".pane .card.on .blurb")?.textContent.trimEnd() ?? "") && !document.querySelector(".pane .pop"), typed);
+      await page.keyboard.press("Enter");
+    } else await page.locator(".pane .card.on .pop [role=option]", { hasText: `@${handle}` }).click();
+    await until((h) => (document.querySelector(".pane .card.on .blurb")?.textContent ?? "").split(/\s+/).includes(`@${h}`) && !document.querySelector(".pane .pop"), handle);
     await page.keyboard.press("Escape");
     await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
     await settled();
   };
   const wasOpen = await page.evaluate(() => document.querySelector(".today .row.open .headline")?.textContent);
   const editsBefore = await page.evaluate(() => window.__calls.filter((c) => c.name === "EditDone").length);
-  await tagIn(first[0], "go_e");
-  await tagIn(first[1], "", "https://x.com/lido_finance");
+  await tagIn(first[0], "go.e", "go_ethereum");
+  await tagIn(first[1], "", "lido_finance", "https://x.com/lido_finance");
   await until((n) => window.__calls.filter((c) => c.name === "EditDone").length >= n + 2, editsBefore);
   await page.locator(".today .rows .row", { hasText: first[2] }).click();
   await openIs(first[2]);

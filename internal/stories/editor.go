@@ -68,6 +68,14 @@ type Result struct {
 	// Echoes is how many drafts were left out for sharing phrases with
 	// another of their round, see echoed.
 	Echoes int `json:"echoes"`
+	// Hyped is how many drafts were left out for a word of hype,
+	// LongHeadlines for too long a headline and Torn for being empty or
+	// cut off, and Short how many places of a round nothing filled, see
+	// leftOut.
+	Hyped         int `json:"hyped"`
+	LongHeadlines int `json:"long_headlines"`
+	Torn          int `json:"torn"`
+	Short         int `json:"short"`
 	// CoreMisses is how often a round's core named a number its sources
 	// do not state, or a data story's core left its change out, Thin how
 	// many drafts kept left a number of the core out, and Made how many

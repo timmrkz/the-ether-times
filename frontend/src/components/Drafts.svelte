@@ -342,7 +342,7 @@
   // The @ list for the handle typed at the caret, or none.
   function listAtCaret() {
     const at = caret();
-    const t = at === null || !blurb ? null : typing(blurb.textContent ?? "", at);
+    const t = at === null || !blurb ? null : typing(blurb.textContent ?? "", at, tags.kept);
     const range = t && blurb ? rangeOf(blurb, t.start, at!) : null;
     if (!t || !range) {
       pop = null;
@@ -383,12 +383,13 @@
 
   // A name picked from the @ list: its token in place of what was typed,
   // and the draft's tag before, if it had one, back to its name, since a
-  // draft tags one.
+  // draft tags one. The list closes last: each replace is typed, so the
+  // caret at the end of the handle opens it again.
   function tagWith(t: TagRow) {
     if (!pop || !blurb) return;
     const { edits, caret: at } = tagEdits(blurb.textContent ?? "", pop.start, pop.end, t, tags.kept);
-    pop = null;
     for (const e of edits) replace(e.start, e.end, e.words);
+    pop = null;
     const r = rangeOf(blurb, at, at);
     if (r) (getSelection()?.removeAllRanges(), getSelection()?.addRange(r));
   }

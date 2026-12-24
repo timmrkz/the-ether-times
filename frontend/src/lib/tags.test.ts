@@ -91,6 +91,21 @@ describe("the @ list", () => {
     expect(offered(tags, "vbut").map((t) => t.id)).toEqual([2]);
     expect(offered(tags, "zzz")).toEqual([]);
   });
+
+  it("finds a name written with a dot, an underscore, a hyphen or none of them", () => {
+    const etherFi: TagRow = { ...tags[0], id: 9, name: "EtherFi", handle: "ether_fi", x: "ether_fi", farcaster: "" };
+    const lido: TagRow = { ...tags[0], id: 8, name: "Lido.fi", handle: "LidoFinance", x: "LidoFinance", farcaster: "" };
+    for (const typed of ["ether.fi", "ether_fi", "ether-fi", "etherfi", "Ether.Fi", "ether."]) expect(offered([lido, etherFi], typed).map((t) => t.id), typed).toEqual([9]);
+    expect(offered([etherFi, lido], "lidofi").map((t) => t.id)).toEqual([8]);
+    expect(offered([etherFi, lido], "ether.fo")).toEqual([]);
+  });
+
+  it("stays closed past a tag, in the full stop its sentence ends on", () => {
+    const text = "Met @VitalikButerin. Then";
+    expect(typing(text, 20, tags)).toBeNull();
+    expect(typing(text, 19, tags)?.query).toBe("VitalikButerin.");
+    expect(typing("Met @Vitalik.", 13, tags)?.query).toBe("Vitalik.");
+  });
 });
 
 it("reads a cashtag as Go reads it, in every case the two share", () => {
