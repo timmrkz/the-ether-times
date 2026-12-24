@@ -169,7 +169,7 @@ func TestAGapBetweenExchangesIsToldOnceItHolds(t *testing.T) {
 	}
 	it := res.Items[0]
 	want := store.Item{Author: "ETH", Kind: "finding", Place: "gap/ETH-USD", Section: "defi",
-		At: hour.Add(3 * time.Hour), URL: "https://www.coinbase.com/price/eth", Links: []string{"https://www.kraken.com/convert/eth/usd"},
+		At: hour.Add(3 * time.Hour), URL: "https://www.coingecko.com/en/coins/ethereum",
 		Title: "ETH up to 3.0 % cheaper on Kraken than on Coinbase for 3 hours"}
 	if it.Author != want.Author || it.Kind != want.Kind || it.Place != want.Place || it.Section != want.Section || !it.At.Equal(want.At) ||
 		it.URL != want.URL || !slices.Equal(it.Links, want.Links) || it.Title != want.Title {
@@ -182,6 +182,17 @@ func TestAGapBetweenExchangesIsToldOnceItHolds(t *testing.T) {
 	// The hours read start gapHours before the open one, 12:00.
 	if first := math.Log10(hour.Sub(time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)).Hours()) + 0.03; math.Abs(it.Stands-first) > 0.01 {
 		t.Errorf("the first gap in 30 days stands %.2f, not %.2f", it.Stands, first)
+	}
+
+	// A map a build from before the assets' pages were known wrote is
+	// read again, so the pages are back.
+	old := *m
+	old.Places = slices.Clone(m.Places)
+	for i := range old.Places {
+		old.Places[i].Page = ""
+	}
+	if res, _, _ := readGapsAt(t, a, gapsAt, &old, nil); len(res.Items) != 1 || res.Items[0].URL != "https://www.coingecko.com/en/coins/ethereum" {
+		t.Errorf("an old map's gap is %+v", res.Items)
 	}
 
 	told := func(id string) bool { return id == it.ID }
@@ -361,6 +372,12 @@ func TestBinancesClosesAreComparedInDollars(t *testing.T) {
 		if strings.Contains(address, "/klines?symbol=ETHUSDT&interval=1h&") {
 			return 0, binanceHoursCut(t, address, 0.03, cut...), true
 		}
+		// CoinGecko calls each page by a word that is not the ID.
+		for _, id := range []string{"ethereum", "tether"} {
+			if address == geckoCoin(id) {
+				return 0, `{"id":"` + id + `","web_slug":"the-` + id + `"}`, true
+			}
+		}
 		return 0, "", false
 	}
 	a.mu.Unlock()
@@ -369,8 +386,8 @@ func TestBinancesClosesAreComparedInDollars(t *testing.T) {
 		t.Fatalf("%d findings: %+v", len(res.Items), res.Items)
 	}
 	it := res.Items[0]
-	if it.Place != "gap/ETH-USD" || !strings.HasPrefix(it.Title, "ETH up to 3.0 % cheaper on Binance than on ") || !strings.HasSuffix(it.Title, " for 3 hours") ||
-		!slices.Equal(it.Links, []string{"https://www.binance.com/en/trade/ETH_USDT", "https://www.coinbase.com/price/usdt"}) {
+	if it.Place != "gap/ETH-USD" || it.URL != "https://www.coingecko.com/en/coins/the-ethereum" || !strings.HasPrefix(it.Title, "ETH up to 3.0 % cheaper on Binance than on ") || !strings.HasSuffix(it.Title, " for 3 hours") ||
+		!slices.Equal(it.Links, []string{"https://www.coingecko.com/en/coins/the-tether"}) {
 		t.Errorf("the finding is %+v", it)
 	}
 	// Binance's own close of the widest hour, in USDT, is in the text,

@@ -1104,3 +1104,40 @@ from its peg beyond what its own history makes usual.
   trace believes it. A price that is not a number above zero, or one
   dated after today, fails that token alone, and a block dated after
   today fails the reading.
+
+## Later: each asset's page on CoinGecko
+
+The user found on 22 December 2026 that neither page of a story on RARI
+opened. Kraken's answered 410, gone, and an exchange's page is an odd
+source for a reader: "I'm not sure why we would link some weird exchange
+page in a news article if somewhat more neutral price feeds are
+available". They named CoinGecko.
+
+- A finding of a price, a cross, a peg and a gap links CoinGecko's page
+  of its asset, `geckoPage`. The map keeps it on the place,
+  `store.Place.Page`, from the CoinGecko ID DefiLlama gives with each
+  asset and stablecoin.
+- The finding's text still names the exchange its closes are from, and
+  its ID is still made from the exchange's page, so nothing told before
+  is told again.
+- A gap links one page rather than two, since CoinGecko's lists the
+  price on every exchange. A map from before has no pages and is read
+  again at the next Collect, `pagesLost`. When that fails, a price and a
+  gap link the exchange as they did.
+- The brief credits such a link to coingecko.com, not to the exchange,
+  `credit` in `internal/brief/`. So is a finding on Derive, which links
+  DefiLlama, credited to defillama.com.
+- CoinGecko's pages have a word of their own, `web_slug`, which can
+  differ from the ID: USDC's page is `usdc` and its ID `usd-coin`,
+  COMP's `compound` and `compound-governance-token`. The user opened the
+  address with the ID on 24 December 2026, saw it lead to the other and
+  asked for the one CoinGecko prefers. DefiLlama gives no such word, so
+  CoinGecko's API is asked for it, `ownPages` in `gecko.go`, with no key.
+- It lets one address ask about 5 times a minute, so an asset is asked
+  for only when a finding about it is kept, once while the app runs and
+  for every exchange together. When it does not answer, the link keeps
+  the ID's address, which leads to the same page, the log says why as
+  `unnamed`, and nothing is asked for a minute.
+- CoinGecko stands behind Cloudflare, which may ask whoever comes to
+  prove they are a person. It says so in the header `Cf-Mitigated`, and
+  the check of a brief's links takes that as no verdict on the link.

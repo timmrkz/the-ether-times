@@ -361,6 +361,22 @@ func TestTheNumberAndTheDay(t *testing.T) {
 	}
 }
 
+// A finding is credited to the dashboard it was read on, whose page it
+// links, and one that links another site to that site: a price read on
+// Kraken links CoinGecko.
+func TestAFindingIsCreditedToTheSiteItLinks(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ kind, url, name, address, want string }{
+		{"finding", "https://www.growthepie.com/fundamentals/transaction-count", "growthepie", "https://www.growthepie.com", "growthepie"},
+		{"finding", "https://www.coingecko.com/en/coins/rarible", "Kraken", "https://www.kraken.com", "coingecko.com"},
+		{"article", "https://links.example/a", "Example blog", "https://blog.example.org/feed", "Example blog"},
+	} {
+		if got := credit(store.Item{Kind: tc.kind, URL: tc.url}, store.Source{Name: tc.name, Address: tc.address}); got != tc.want {
+			t.Errorf("%s from %s is credited %q, want %q", tc.url, tc.name, got, tc.want)
+		}
+	}
+}
+
 // The main source chosen by hand is what the headline links to, while
 // the story has it, and the subject, the masthead and the line under it
 // are the settings filled in.

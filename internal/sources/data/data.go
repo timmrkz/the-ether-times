@@ -121,6 +121,10 @@ type kind struct {
 	// least is the smallest number a finding in a chart of this kind may
 	// be about, or 0 for the floor of its unit and flow, see least.
 	least float64
+	// empties says a chart of this kind stands near nothing at times and
+	// its filling is the news, a queue, so a move may start from under
+	// its floor.
+	empties bool
 	// A list, read by boards from one answer, or by pair from two, the
 	// one at address and the one at with. A chart may have with too.
 	boards func(doc []byte) ([]board, error)
@@ -390,10 +394,12 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		return !ok
 	})
 	if st.venue != nil {
-		return r.readPrices(ctx, req, st, m)
+		res, err := r.readPrices(ctx, req, st, m)
+		return r.ownPages(ctx, res), err
 	}
 	if st.compares != nil {
-		return r.readGaps(ctx, req, st, m)
+		res, err := r.readGaps(ctx, req, st, m)
+		return r.ownPages(ctx, res), err
 	}
 	if st.stakes != nil {
 		return r.readStaked(ctx, req, st, m)
@@ -424,7 +430,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		mu.Unlock()
 		return body, nil
 	}
-	if due := req.Briefs-m.Mapped >= remap; m.Mapped < 0 || due || m.Version < st.version || st.coreLost(m) {
+	if due := req.Briefs-m.Mapped >= remap; m.Mapped < 0 || due || m.Version < st.version || st.coreLost(m) || pagesLost(m) {
 		if err := st.remap(fetch, &m, req.Briefs); err != nil {
 			if ctx.Err() != nil || len(m.Places) == 0 {
 				return sources.Result{}, err
@@ -894,7 +900,7 @@ func (st site) visit(fetch func(address string) ([]byte, error), p store.Place, 
 // series is the chart of the place p.
 func (st site) series(p store.Place) series {
 	k := st.kinds[p.Kind]
-	return series{Address: k.address(p.Subject), Name: k.name(p.Name), Page: k.page(p.Subject), Unit: k.unit, Flow: k.flow, Least: k.least, parse: k.parse}
+	return series{Address: k.address(p.Subject), Name: k.name(p.Name), Page: cmp.Or(p.Page, k.page(p.Subject)), Unit: k.unit, Flow: k.flow, Least: k.least, parse: k.parse}
 }
 
 // chart gives what stands out in points, the values of the chart of the
@@ -906,10 +912,14 @@ func (st site) chart(p store.Place, points []point, from, now time.Time) ([]foun
 	}
 	whole := s.series(points)
 	r := k.chartRules()
+	floor := s.floor()
+	if k.rules == nil && !k.empties {
+		// Rules of a kind's own say for themselves where a move starts.
+		r.start = floor
+	}
 	// The move of its last week, which the walk brings when nothing it
 	// visited stands out, see RuleWeek.
 	var mv *mover
-	floor := s.floor()
 	if f, ok := weekMove(whole); ok && f.Series.Values[f.At] >= floor && math.Abs(f.Change) >= st.bars[store.MeasureWeek] && k.bar == 0 && !r.rises && r.moves(f.Series.Values, f.At, f.Days) {
 		mv = &mover{move: math.Abs(f.Change), stands: f.stands(floor), bring: func() found {
 			return found{item: f.Item(s), weight: ruleWeight[RuleWeek]}

@@ -346,6 +346,38 @@ func TestAPolishKeepsTheHeadlineWordForWord(t *testing.T) {
 	}
 }
 
+// A polish keeps a cashtag and a tag of his, which it wrote as plain
+// names on 23 December 2026: the model is told so, and one it left out
+// still gets its mark back where its name stands.
+func TestAPolishKeepsHisCashtagsAndTags(t *testing.T) {
+	t.Parallel()
+	e, st, id, story := polishing(t)
+	if err := st.Update(func(d *store.Data) error {
+		d.Tags = append(d.Tags, &store.Tag{ID: 1, Name: "Securitize", X: "Securitize"})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateBrief(id, func(b *store.Brief) error {
+		b.Stories[0].HandEdit.Blurb = "@Securitize takes $USDC for its funds. The funds hold 570k notes."
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p := &polisher{answers: []string{polished("Funds of Securitize, which hold 570k notes, now take USDC.")}}
+	e.Model = p.ask
+	got, _, err := e.Polish(context.Background(), id, story)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "Funds of @Securitize, which hold 570k notes, now take $USDC."; got.Draft.Blurb != want {
+		t.Errorf("the polish is %q, want %q", got.Draft.Blurb, want)
+	}
+	if !strings.Contains(p.polishes[0].System, "write it with its mark once") {
+		t.Error("the model is not told to keep the marks")
+	}
+}
+
 // The numbers of Tim's that a polish lost are each said once, in his
 // order, however they are written.
 func TestLostFigures(t *testing.T) {

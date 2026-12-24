@@ -119,10 +119,16 @@ type narrowed struct {
 	} `json:"sides"`
 }
 
-const narrowSystem = `You keep the research file of a news story about Ethereum, for readers who do not follow Ethereum every day.
+// narrowSystem has the core tell what the story's items say, which stand
+// first in the ask, see storyOf. Without them the model wrote the core
+// from the facts alone, a page's other news among them: of the 11
+// stories researched for the brief of 23 December 2026 six had a core
+// about other news, like the market's $16.6 billion of tokenized assets
+// told as what Securitize moved, and every draft tells the core.
+const narrowSystem = `You keep the research file of a news story, for a brief about Ethereum whose readers do not follow it every day. The story comes first, as its own items tell it.
 The file has its old facts, and the last pages gave new ones, each by its id. Every fact stays in the file in its own words, unless you list its id in drop.
 The file holds at most 30 facts and 1200 words. Drop, old or new, what such a reader needs least, at least as many as you are told. Keep what they need most: what happened exactly, what the key terms and numbers mean, compared to what, why it is this way, the context, and what it changes for those who hold, use or build on Ethereum. A new fact that only repeats another fact, old or new, goes in same, with the id of the fact it repeats as as.
-Core is the story in one sentence. Background is what a newcomer needs to follow it, from the facts only. Sides are who sees it how, each with the ids of the facts behind it in facts. The core, the background and what a side says are plain words, with no fact ids in them, in no kind of bracket. Maker is the team, company or project whose own work the news is, by its name as the facts give it, empty when the facts do not name one.`
+Core is the story's news in one sentence: what its items say happened, who did it and when, never other news of the facts. It says of whom or what a number is, as the items do: what a whole market did is not one company's, and what happened on many chains is not Ethereum's. Name Ethereum in it only where the items do. Background is what a newcomer needs to follow it, from the facts only. Sides are who sees it how, each with the ids of the facts behind it in facts. The core, the background and what a side says are plain words, with no fact ids in them, in no kind of bracket. Maker is the team, company or project whose own work the news is, by its name as the facts give it, empty when the facts do not name one.`
 
 // narrowSchema is the answer of a sorting that has to drop at least
 // least facts to keep the file within maxFacts.
@@ -148,6 +154,9 @@ type sorted struct{ added, dropped, cut int }
 // repeats another answers by the one it repeats.
 func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers map[int][]int) (sorted, error) {
 	var w strings.Builder
+	if st.story != "" {
+		fmt.Fprintf(&w, "The story: %s\n", st.story)
+	}
 	if st.res.Core != "" {
 		fmt.Fprintf(&w, "Core: %s\n", st.res.Core)
 	}

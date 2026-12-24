@@ -745,6 +745,9 @@ func logRead(o collect.Outcome) {
 func logWalk(o collect.Outcome) {
 	for _, v := range o.Walk {
 		ev := theLog.line(zerolog.InfoLevel, "collect").Int64("source", o.Source).Str("place", v.Place).Str("name", v.Name).Int("findings", v.Findings)
+		if v.Unnamed != "" {
+			ev = ev.Str("unnamed", v.Unnamed)
+		}
 		switch {
 		case v.Failed != "":
 			ev.Str("why", v.Failed).Msg("a place of a dashboard could not be read")

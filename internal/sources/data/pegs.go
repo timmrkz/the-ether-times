@@ -39,22 +39,24 @@ const (
 const pegsMost = 8 << 20
 
 // A pegged coin is a stablecoin of DefiLlama's list held at the dollar,
-// by its symbol, with its supply on Ethereum.
+// by its symbol, with its CoinGecko ID and its supply on Ethereum.
 type pegged struct {
 	Symbol string  `json:"symbol"`
+	Gecko  string  `json:"gecko_id,omitempty"`
 	Name   string  `json:"name"`
 	Supply float64 `json:"supply"`
 }
 
 // pegsCut is what a site keeps of DefiLlama's list of stablecoins: each
 // held at the dollar with pegSupply or more on Ethereum, by its symbol,
-// name and supply there.
+// CoinGecko ID, name and supply there.
 func pegsCut(doc []byte) ([]byte, error) {
 	var v struct {
 		Assets []struct {
-			Symbol  string `json:"symbol"`
-			Name    string `json:"name"`
-			PegType string `json:"pegType"`
+			Symbol  string  `json:"symbol"`
+			Name    string  `json:"name"`
+			Gecko   *string `json:"gecko_id"`
+			PegType string  `json:"pegType"`
 			Chains  struct {
 				Ethereum *struct {
 					Current struct {
@@ -73,7 +75,7 @@ func pegsCut(doc []byte) ([]byte, error) {
 		if a.PegType != "peggedUSD" || e == nil || !(e.Current.USD >= pegSupply) || e.Current.USD > maxValue {
 			continue
 		}
-		out = append(out, pegged{Symbol: a.Symbol, Name: a.Name, Supply: e.Current.USD})
+		out = append(out, pegged{Symbol: a.Symbol, Gecko: or(a.Gecko), Name: a.Name, Supply: e.Current.USD})
 	}
 	if len(out) == 0 {
 		return nil, errors.New("it lists no stablecoin held at the dollar")
@@ -105,7 +107,11 @@ func pegPlaces(doc []byte, quotes map[string]quote, had func(product string) boo
 		if !ok || !pegName.MatchString(name) || !symbolOK.MatchString(symbol) || math.Abs(q.last-1) > priceTolerance && !had(q.product) || slices.ContainsFunc(out, func(p store.Place) bool { return p.Subject == q.product }) {
 			continue
 		}
-		out = append(out, store.Place{Kind: "peg", Subject: q.product, Name: name})
+		p := store.Place{Kind: "peg", Subject: q.product, Name: name}
+		if gecko.MatchString(c.Gecko) {
+			p.Page = geckoPage(c.Gecko)
+		}
+		out = append(out, p)
 	}
 	return out, nil
 }

@@ -425,10 +425,10 @@ const (
 	ethbeatPage     = "https://ethbeat.org"
 )
 
-// ethbeatProjectPage is ETHBEAT's page of one layer 2 or 3, by its ID,
+// ethbeatProjectPage is ETHBEAT's page of one layer 2 or 3, by its slug,
 // where L2BEAT kept it before it was named ETHBEAT.
-func ethbeatProjectPage(id string) string {
-	return ethbeatPage + "/scaling/projects/" + url.PathEscape(id)
+func ethbeatProjectPage(slug string) string {
+	return ethbeatPage + "/scaling/projects/" + url.PathEscape(slug)
 }
 
 // ethbeatProject is the address of a project's chart of the kind, tvs
@@ -470,10 +470,15 @@ var ethbeat = site{
 	},
 }
 
-// ethbeatProjectList is a project of ETHBEAT's /v1/projects: a layer 2 or
-// 3 with what it secures now and how that moved in a week.
-type ethbeatProjectList []struct {
-	ID         string `json:"id"`
+// ethbeatProjectEntry is a project of ETHBEAT's /v1/projects: a layer 2
+// or 3 with what it secures now and how that moved in a week.
+type ethbeatProjectEntry struct {
+	ID string `json:"id"`
+	// Slug is the project's name in the address of its page, which is
+	// not always its ID: 7 of the 88 layer 2s and 3s of 23 December 2026
+	// had another, OP Mainnet, World Chain and ZKsync Era among them, and
+	// their links led to pages that are not there.
+	Slug       string `json:"slug"`
 	Name       string `json:"name"`
 	Layer      string `json:"layer"`
 	IsArchived bool   `json:"isArchived"`
@@ -485,8 +490,17 @@ type ethbeatProjectList []struct {
 	} `json:"tvs"`
 }
 
-func readEthbeatProjects(doc []byte) (ethbeatProjectList, error) {
-	var v ethbeatProjectList
+// page is the slug of the page of a project, its ID for one that gives
+// none the reader can ask for.
+func (p ethbeatProjectEntry) page() string {
+	if slug.MatchString(p.Slug) {
+		return p.Slug
+	}
+	return p.ID
+}
+
+func readEthbeatProjects(doc []byte) ([]ethbeatProjectEntry, error) {
+	var v []ethbeatProjectEntry
 	if err := decode(doc, &v); err != nil {
 		return nil, err
 	}
@@ -509,8 +523,8 @@ func ethbeatMap(doc []byte) (listed, error) {
 			continue
 		}
 		out.places = append(out.places,
-			store.Place{Kind: "project-tvs", Subject: p.ID, Name: p.Name},
-			store.Place{Kind: "project-activity", Subject: p.ID, Name: p.Name})
+			store.Place{Kind: "project-tvs", Subject: p.ID, Name: p.Name, Page: ethbeatProjectPage(p.page())},
+			store.Place{Kind: "project-activity", Subject: p.ID, Name: p.Name, Page: ethbeatProjectPage(p.page())})
 	}
 	if len(out.places) == 0 {
 		return listed{}, errNoSeries
@@ -534,7 +548,7 @@ func ethbeatBoards(doc []byte) ([]board, error) {
 			}
 			now := p.TVS.Breakdown.Total
 			before := now / (1 + p.TVS.Change7d)
-			b.Rows = append(b.Rows, row{Name: p.Name, Slug: p.ID, Month: now, MonthBefore: before, Week: now, WeekBefore: before})
+			b.Rows = append(b.Rows, row{Name: p.Name, Slug: p.page(), Month: now, MonthBefore: before, Week: now, WeekBefore: before})
 		}
 		rows, err := checkedRows(b.Rows)
 		if err != nil {
