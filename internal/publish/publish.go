@@ -12,8 +12,10 @@
 // confirmed, asked for once and read back rather than asked again. See
 // docs/decisions/2026-12-11-the-brief-and-publishing.md.
 //
-// The service is behind Service, so a switch of service is one package
-// beside the one there is, Kit in internal/publish/kit.
+// The service is behind Service, so a switch of service is one package,
+// Ghost in internal/publish/ghost, which took Kit's place. A brief sent
+// through Kit keeps Kit's ID of it, which Ghost has no post for, so it
+// is never read from Ghost or sent there.
 package publish
 
 import (
@@ -34,7 +36,8 @@ type Post struct {
 	Subject string
 	HTML    string
 	// Marker names the brief in the service, so a draft whose making
-	// was cut off is found again rather than made twice.
+	// was cut off is found again rather than made twice. Ghost makes the
+	// address of the brief's page of it.
 	Marker string
 }
 
@@ -64,14 +67,16 @@ type Service interface {
 	Update(ctx context.Context, id string, p Post) error
 	// Find gives the ID of the draft marked marker, "" for none.
 	Find(ctx context.Context, marker string) (string, error)
-	// Read says how the post id stands.
+	// Read says how the post id stands. ErrGone when the service has no
+	// post id, as one another service made.
 	Read(ctx context.Context, id string) (State, error)
 	// Send sends the post id to every subscriber at at, public on the
 	// web from then on. It cannot be taken back. The post holds at from
 	// then on, which Read gives as SendAt, whatever its status says.
 	// ErrGone when the service has no post id any more, and sent nothing.
 	Send(ctx context.Context, id string, p Post, at time.Time) error
-	// Test sends p to the test address only.
+	// Test sends p to the test address only, and marks its subject as a
+	// test's.
 	Test(ctx context.Context, p Post) error
 }
 
@@ -101,7 +106,7 @@ type Publisher struct {
 	Posted func(id string)
 	mu     sync.Mutex
 	// sharing makes one Share at a time, apart from mu, so a thread
-	// posting never holds a send or a look at Kit.
+	// posting never holds a send or a look at the service.
 	sharing sync.Mutex
 }
 
@@ -131,7 +136,7 @@ func postAt(st *store.Store, b *store.Brief, at time.Time) (Post, string, brief.
 }
 
 // Marker names the brief id in the service.
-func Marker(id string) string { return brief.Name + " brief " + id }
+func Marker(id string) string { return "Brief " + id }
 
 // step writes how far publishing got, before the call it names.
 func (p *Publisher) step(id string, fn func(b *store.Brief)) error {
@@ -424,7 +429,10 @@ func (p *Publisher) settled(id string, state State) (store.Brief, error) {
 			if !state.SendAt.After(p.Store.Now().Add(time.Minute)) {
 				b.Step = store.StepSending
 			}
-		case StatusSending, StatusCompleted:
+		case StatusSending:
+			// Its email may still fail, so it is not sent yet.
+			b.Step = store.StepSending
+		case StatusCompleted:
 			b.Step = store.StepSent
 		}
 		if !state.SendAt.IsZero() {
@@ -489,7 +497,8 @@ func (p *Publisher) Settle(ctx context.Context, id string) (store.Brief, error) 
 // own, so the draft stays as it is. It is the very email Send now would
 // send, dated today, and a brief that went out is the email as it went:
 // only where it goes differs, as Tim asked on 11 December 2026, when a
-// test dated by the send day read 14 December on the 11th.
+// test dated by the send day read 14 December on the 11th, and what the
+// service writes before its subject to mark it a test.
 func (p *Publisher) Test(ctx context.Context, id string) error {
 	b, err := p.Store.Brief(id)
 	if err != nil {
@@ -511,8 +520,6 @@ func (p *Publisher) Test(ctx context.Context, id string) error {
 		// never get it twice, as he picked on 11 December 2026.
 		post.Subject, post.HTML = b.Sent.Subject, b.Sent.HTML
 	}
-	post.Subject = "Test: " + post.Subject
-	post.Marker = "Test of " + post.Marker
 	if err := p.Service.Test(ctx, post); err != nil {
 		return fmt.Errorf("the test email could not be sent: %w", err)
 	}

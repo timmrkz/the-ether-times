@@ -134,7 +134,7 @@ export interface Budget {
 
 // The keys, see internal/keys: the five of the spec, the sign-in that
 // posts on X and the signer that casts on Farcaster.
-export type KeyKind = "x" | "exa" | "neynar" | "github" | "kit" | "x-posting" | "farcaster-signer";
+export type KeyKind = "x" | "exa" | "neynar" | "github" | "ghost" | "x-posting" | "farcaster-signer";
 
 // One of the keys, never with the key itself: only whether it is there,
 // in its file or the environment, see internal/keys. A key the app makes
@@ -500,7 +500,7 @@ export const api = {
   publish: (at: string, version: string) => call<Preview>("Publish", at, version),
   // With Substack switched on in Settings, the brief is handed to it by
   // the clipboard: the subject, and the email as formatted text, each
-  // copied from the preview. With Kit off, Publish is Mark sent, which
+  // copied from the preview. With Ghost off, Publish is Mark sent, which
   // finds the post on the publication's feed, see internal/publish's
   // handoff.go.
   copySubject: () => call<Preview>("CopySubject"),
@@ -1200,7 +1200,7 @@ export interface Today {
 }
 
 // How far publishing a brief got: nothing yet, a draft being made in
-// Kit, a draft there, being sent, scheduled, or sent, and for Substack
+// Ghost, a draft there, being sent, scheduled, or sent, and for Substack
 // the email copied.
 export type Step =
   | ""
@@ -1318,7 +1318,7 @@ export interface Preview {
   // for the brief's own.
   title: string;
   title_typed: string;
-  // The email itself, the HTML Kit sends.
+  // The email itself, the HTML Ghost sends.
   html: string;
   stories: number;
   seconds: number;
@@ -1334,12 +1334,12 @@ export interface Preview {
   send_at: string;
   step: Step;
   link: string;
-  // Its page on Substack beside Kit's, "" for none.
+  // Its page on Substack beside Ghost's, "" for none.
   substack: string;
   // The places Publish sends it to, as Settings switches them.
   // X and Farcaster are posted to as well, once the email went out,
   // while each is switched on and set up.
-  places: { kit: boolean; substack: boolean; x: boolean; farcaster: boolean };
+  places: { ghost: boolean; substack: boolean; x: boolean; farcaster: boolean };
   // As Today's: the email shows a story's cashtags past it in red, and
   // Publish waits until none is.
   cashtags_a_post: number;

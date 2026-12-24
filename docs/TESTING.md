@@ -44,7 +44,7 @@ showed then, and where it saved a picture of it.
 
 `today.mjs` walks Today with every key and undo, and what Sources,
 Searches and the shortcuts in Settings do to it. `brief.mjs` walks the
-brief, its email, publishing through a Kit stood in for, and the briefs
+brief, its email, publishing through a Ghost stood in for, and the briefs
 before it. `substack.mjs` walks a brief handed to Substack.
 `settings.mjs` walks the keys, the budgets, the search, the shortcuts and
 the theme in Settings, and a Collect on Today with an X account to connect

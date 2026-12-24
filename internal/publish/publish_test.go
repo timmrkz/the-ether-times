@@ -14,30 +14,30 @@ import (
 	"ethertimes/internal/store"
 )
 
-// oneKit stands in for the newsletter service: one draft, and the post
+// oneGhost stands in for the newsletter service: one draft, and the post
 // that was sent.
-type oneKit struct {
+type oneGhost struct {
 	post  Post
 	sent  *Post
 	at    time.Time
 	tests []Post
 }
 
-func (k *oneKit) Create(_ context.Context, p Post) (string, error) { k.post = p; return "1", nil }
-func (k *oneKit) Update(_ context.Context, _ string, p Post) error { k.post = p; return nil }
-func (k *oneKit) Find(context.Context, string) (string, error)     { return "", nil }
-func (k *oneKit) Read(context.Context, string) (State, error) {
+func (k *oneGhost) Create(_ context.Context, p Post) (string, error) { k.post = p; return "1", nil }
+func (k *oneGhost) Update(_ context.Context, _ string, p Post) error { k.post = p; return nil }
+func (k *oneGhost) Find(context.Context, string) (string, error)     { return "", nil }
+func (k *oneGhost) Read(context.Context, string) (State, error) {
 	if k.sent != nil {
 		return State{Status: StatusCompleted, SendAt: k.at, Link: "https://example.org/1"}, nil
 	}
 	return State{Status: StatusDraft}, nil
 }
 
-func (k *oneKit) Send(_ context.Context, _ string, p Post, at time.Time) error {
+func (k *oneGhost) Send(_ context.Context, _ string, p Post, at time.Time) error {
 	k.sent, k.at = &p, at
 	return nil
 }
-func (k *oneKit) Test(_ context.Context, p Post) error { k.tests = append(k.tests, p); return nil }
+func (k *oneGhost) Test(_ context.Context, p Post) error { k.tests = append(k.tests, p); return nil }
 
 // pastSendTime is a brief in a store whose clock stands on Wednesday 9
 // December 2026 at 17:00 in Berlin, its collection ended after the send
@@ -69,7 +69,7 @@ func pastSendTime(t *testing.T) (*store.Store, store.Brief, time.Time) {
 // A test is the very email Send now sends, dated today, never the send
 // day by Settings, and once the brief went out it is the email as it
 // went, also for a brief sent before the email was kept with it. Only
-// the subject says it is a test. Tim's test read 14 December on the
+// the service marks it as a test. Tim's test read 14 December on the
 // 11th, 11 December 2026.
 func TestATestIsTheEmailSendNowSends(t *testing.T) {
 	t.Parallel()
@@ -78,8 +78,8 @@ func TestATestIsTheEmailSendNowSends(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kit := &oneKit{}
-	p := &Publisher{Store: st, Service: kit}
+	ghost := &oneGhost{}
+	p := &Publisher{Store: st, Service: ghost}
 	ctx := context.Background()
 	if err := p.Test(ctx, b.ID); err != nil {
 		t.Fatal(err)
@@ -97,12 +97,12 @@ func TestATestIsTheEmailSendNowSends(t *testing.T) {
 	if err := p.Test(ctx, b.ID); err != nil {
 		t.Fatal(err)
 	}
-	if len(kit.tests) != 3 {
-		t.Fatalf("%d tests went, want 3", len(kit.tests))
+	if len(ghost.tests) != 3 {
+		t.Fatalf("%d tests went, want 3", len(ghost.tests))
 	}
-	for i, got := range kit.tests {
-		if got.Subject != "Test: "+kit.sent.Subject || got.HTML != kit.sent.HTML {
-			t.Errorf("test %d is %q, want the email sent now, %q, with its HTML", i+1, got.Subject, kit.sent.Subject)
+	for i, got := range ghost.tests {
+		if got.Subject != ghost.sent.Subject || got.HTML != ghost.sent.HTML {
+			t.Errorf("test %d is %q, want the email sent now, %q, with its HTML", i+1, got.Subject, ghost.sent.Subject)
 		}
 	}
 }
@@ -126,25 +126,25 @@ func TestABriefSentNowIsDatedToday(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	kit := &oneKit{}
-	p := &Publisher{Store: st, Service: kit}
+	ghost := &oneGhost{}
+	p := &Publisher{Store: st, Service: ghost}
 	if _, err := p.Send(context.Background(), b.ID, time.Time{}, Version(later)); err != ErrChanged {
 		t.Fatalf("Send now of the email dated tomorrow answered %v, want ErrChanged", err)
 	}
-	if kit.sent != nil {
+	if ghost.sent != nil {
 		t.Fatal("an email dated tomorrow was sent now")
 	}
 	if _, err := p.Send(context.Background(), b.ID, time.Time{}, Version(today)); err != nil {
 		t.Fatal(err)
 	}
-	if kit.sent == nil || !strings.Contains(kit.sent.Subject, "9 December") {
-		t.Fatalf("sent now %+v, want 9 December", kit.sent)
+	if ghost.sent == nil || !strings.Contains(ghost.sent.Subject, "9 December") {
+		t.Fatalf("sent now %+v, want 9 December", ghost.sent)
 	}
-	if strings.Contains(kit.sent.Subject, "10 December") || !kit.at.Equal(now) {
-		t.Errorf("sent at %v with %q", kit.at, kit.sent.HTML)
+	if strings.Contains(ghost.sent.Subject, "10 December") || !ghost.at.Equal(now) {
+		t.Errorf("sent at %v with %q", ghost.at, ghost.sent.HTML)
 	}
 	// The brief keeps the email as it went, so Today shows it as sent.
-	if b, _ = st.Brief(b.ID); b.Sent == nil || b.Sent.Subject != kit.sent.Subject || b.Sent.HTML != kit.sent.HTML {
+	if b, _ = st.Brief(b.ID); b.Sent == nil || b.Sent.Subject != ghost.sent.Subject || b.Sent.HTML != ghost.sent.HTML {
 		t.Errorf("the brief kept %+v of what went out", b.Sent)
 	}
 }
@@ -167,8 +167,8 @@ func TestPublishKeepsTheCapItWentOutUnder(t *testing.T) {
 	t.Parallel()
 	st, b, now := pastSendTime(t)
 	capTo(t, st, "120", now)
-	kit := &oneKit{}
-	p := &Publisher{Store: st, Service: kit}
+	ghost := &oneGhost{}
+	p := &Publisher{Store: st, Service: ghost}
 	ctx := context.Background()
 	if err := p.Test(ctx, b.ID); err != nil {
 		t.Fatal(err)
@@ -193,36 +193,36 @@ func TestPublishKeepsTheCapItWentOutUnder(t *testing.T) {
 	}
 }
 
-// shakyKit stands in for a newsletter service whose answers can be lost:
+// shakyGhost stands in for a newsletter service whose answers can be lost:
 // a send that fails, and reads that fail, before it answers again. It
 // holds one broadcast, a draft until a send arrives, and status says how
 // it stands when it is not a draft.
-type shakyKit struct {
-	oneKit
+type shakyGhost struct {
+	oneGhost
 	sendFails int
 	readFails int
 	status    string
 	sends     int
 }
 
-func (k *shakyKit) Send(ctx context.Context, id string, p Post, at time.Time) error {
+func (k *shakyGhost) Send(ctx context.Context, id string, p Post, at time.Time) error {
 	if k.sendFails > 0 {
 		k.sendFails--
-		return errors.New("Kit could not be reached")
+		return errors.New("Ghost could not be reached")
 	}
 	k.sends++
-	return k.oneKit.Send(ctx, id, p, at)
+	return k.oneGhost.Send(ctx, id, p, at)
 }
 
-func (k *shakyKit) Read(ctx context.Context, id string) (State, error) {
+func (k *shakyGhost) Read(ctx context.Context, id string) (State, error) {
 	if k.readFails > 0 {
 		k.readFails--
-		return State{}, errors.New("Kit could not be reached")
+		return State{}, errors.New("Ghost could not be reached")
 	}
 	if k.status != "" {
 		return State{Status: k.status, SendAt: k.at}, nil
 	}
-	return k.oneKit.Read(ctx, id)
+	return k.oneGhost.Read(ctx, id)
 }
 
 // published counts the publish lines of the brief id in the decision log.
@@ -253,8 +253,8 @@ func TestASendThatNeverArrivedOpensTheBriefAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kit := &shakyKit{sendFails: 1, readFails: 1}
-	p := &Publisher{Store: st, Service: kit}
+	ghost := &shakyGhost{sendFails: 1, readFails: 1}
+	p := &Publisher{Store: st, Service: ghost}
 	ctx := context.Background()
 	if _, err := p.Send(ctx, b.ID, time.Time{}, Version(post)); err == nil {
 		t.Fatal("a send that never arrived said nothing")
@@ -267,7 +267,7 @@ func TestASendThatNeverArrivedOpensTheBriefAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	if b.Step != store.StepDraft || b.Out() || b.Sent != nil || !b.SendAt.IsZero() {
-		t.Fatalf("a brief Kit still has as a draft is %q, out %v, want open again", b.Step, b.Out())
+		t.Fatalf("a brief Ghost still has as a draft is %q, out %v, want open again", b.Step, b.Out())
 	}
 	if n := published(t, st, b.ID); n != 0 {
 		t.Fatalf("a brief nobody got is logged as published %d times", n)
@@ -275,31 +275,31 @@ func TestASendThatNeverArrivedOpensTheBriefAgain(t *testing.T) {
 	if _, err := p.Send(ctx, b.ID, time.Time{}, Version(post)); err != nil {
 		t.Fatal(err)
 	}
-	if kit.sends != 1 || published(t, st, b.ID) != 1 {
-		t.Errorf("Kit sent %d times, %d publish lines, want 1 and 1", kit.sends, published(t, st, b.ID))
+	if ghost.sends != 1 || published(t, st, b.ID) != 1 {
+		t.Errorf("Ghost sent %d times, %d publish lines, want 1 and 1", ghost.sends, published(t, st, b.ID))
 	}
 }
 
-// A send Kit took whose status still says draft, as an answer that lags
-// may, never opens the brief again, so it is never sent twice. Kit holds
+// A send Ghost took whose status still says draft, as an answer that lags
+// may, never opens the brief again, so it is never sent twice. Ghost holds
 // the send time from the send on, and the decision log the publish line.
-func TestASendKitTookIsNeverOpenedAgain(t *testing.T) {
+func TestASendGhostTookIsNeverOpenedAgain(t *testing.T) {
 	t.Parallel()
 	st, b, now := pastSendTime(t)
 	post, _, err := PostAt(st, &b, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	kit := &shakyKit{status: StatusDraft}
-	p := &Publisher{Store: st, Service: kit}
+	ghost := &shakyGhost{status: StatusDraft}
+	p := &Publisher{Store: st, Service: ghost}
 	ctx := context.Background()
 	if _, err := p.Send(ctx, b.ID, time.Time{}, Version(post)); err != nil {
 		t.Fatal(err)
 	}
 	if b, err = p.Settle(ctx, b.ID); err != nil || !b.Out() {
-		t.Fatalf("a send Kit took left the brief %q, out %v, %v", b.Step, b.Out(), err)
+		t.Fatalf("a send Ghost took left the brief %q, out %v, %v", b.Step, b.Out(), err)
 	}
-	// The answer to the send was lost, and Kit still says draft, with
+	// The answer to the send was lost, and Ghost still says draft, with
 	// the send time it took: Publish pressed again sends nothing.
 	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error { b.Step = store.StepSending; return nil }); err != nil {
 		t.Fatal(err)
@@ -307,8 +307,8 @@ func TestASendKitTookIsNeverOpenedAgain(t *testing.T) {
 	if _, err := p.Send(ctx, b.ID, time.Time{}, Version(post)); err != nil {
 		t.Fatal(err)
 	}
-	if kit.sends != 1 || published(t, st, b.ID) != 1 {
-		t.Errorf("Kit sent %d times, %d publish lines, want 1 and 1", kit.sends, published(t, st, b.ID))
+	if ghost.sends != 1 || published(t, st, b.ID) != 1 {
+		t.Errorf("Ghost sent %d times, %d publish lines, want 1 and 1", ghost.sends, published(t, st, b.ID))
 	}
 }
 
@@ -322,13 +322,13 @@ func TestASendTheServiceStoppedIsNotPublished(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kit := &shakyKit{sendFails: 1, readFails: 1}
-	p := &Publisher{Store: st, Service: kit}
+	ghost := &shakyGhost{sendFails: 1, readFails: 1}
+	p := &Publisher{Store: st, Service: ghost}
 	ctx := context.Background()
 	if _, err := p.Send(ctx, b.ID, time.Time{}, Version(post)); err == nil {
 		t.Fatal("a send that never arrived said nothing")
 	}
-	kit.status = StatusAborted
+	ghost.status = StatusAborted
 	b, err = p.Settle(ctx, b.ID)
 	if !errors.Is(err, ErrAborted) || !b.Out() {
 		t.Fatalf("a stopped send answered %v and left the brief %q, want ErrAborted and out", err, b.Step)
@@ -336,7 +336,7 @@ func TestASendTheServiceStoppedIsNotPublished(t *testing.T) {
 	if _, err := p.Send(ctx, b.ID, time.Time{}, Version(post)); !errors.Is(err, ErrAborted) {
 		t.Fatalf("Publish of a stopped send answered %v, want ErrAborted", err)
 	}
-	if n := published(t, st, b.ID); n != 0 || kit.sends != 0 {
-		t.Errorf("a stopped send is logged as published %d times, sent %d times", n, kit.sends)
+	if n := published(t, st, b.ID); n != 0 || ghost.sends != 0 {
+		t.Errorf("a stopped send is logged as published %d times, sent %d times", n, ghost.sends)
 	}
 }

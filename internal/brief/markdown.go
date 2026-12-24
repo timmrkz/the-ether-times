@@ -192,7 +192,7 @@ func HTML(md string) string {
 // them, since Gmail loads no face of its own: Georgia and Arial there.
 //
 // The email names no colour. Its words take the colour of the page they
-// are shown on: the template's in a mail app, Kit's Classic dark on
+// are shown on: the template's in a mail app, Ghost's dark on
 // white, and the site's on the brief's page on the web, light on Tim's
 // black one. Inked in dark greys, the stories all but vanished there, Tim
 // found on 13 December 2026. What is quieter, the line under the heading

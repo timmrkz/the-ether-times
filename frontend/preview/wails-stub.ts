@@ -146,7 +146,7 @@ const keyList = [
     title: "GitHub token",
     where: "github.com, Settings, Developer settings, a fine-grained token with read access to public repositories only",
   },
-  { kind: "kit", title: "Kit API key", where: "app.kit.com, Settings, Developer, a V4 API key" },
+  { kind: "ghost", title: "Ghost staff access token", where: "your site's Ghost Admin, your own profile, at its foot. Not the key of an integration, which sends no test email" },
   { kind: "farcaster-signer", title: "Farcaster signer", where: "dev.neynar.com, your app, Agents and bots, the signer UUID of the account the brief is cast from" },
   {
     kind: "x-posting",
@@ -183,14 +183,14 @@ const editorSettings = [
   { key: "story_count_max", value: 12, description: "The most stories a brief aims for", kind: "number", group: "brief", min: 1 },
   { key: "reading_seconds", value: 90, description: "The longest the brief may take to read, in seconds", kind: "number", group: "brief", min: 0 },
   { key: "blurb_words", value: 40, description: "How many words a blurb has, from 10 to 80. The language model writes to it and keeps every draft, a little shorter or longer. Your own edits are never held to it", kind: "number", group: "brief", min: 0 },
-  { key: "publish_kit", value: !location.search.includes("substack"), description: "Publish emails every subscriber through Kit", kind: "switch", group: "publish" },
-  { key: "kit_test_tag", value: "Test", description: "The tag in Kit that a test email goes to. Give your own address that tag in Kit", kind: "text", group: "publish" },
+  { key: "publish_ghost", value: !location.search.includes("substack"), description: "Publish puts the brief on your Ghost site and emails every subscriber. A test email goes to your own address in Ghost alone, with [TEST] before its subject", kind: "switch", group: "publish" },
+  { key: "ghost_address", value: "", description: "The address of your Ghost Admin, like theethertimes.ghost.io. Your own domain does not work here, since Ghost sends the app on from it", kind: "text", group: "publish" },
   { key: "publish_substack", value: location.search.includes("substack"), description: "Substack lets no app post. Copy the subject and the email from the preview, with the pointer on either, paste them into a new post on Substack and send it there. Publish then marks the brief sent", kind: "switch", group: "publish" },
   { key: "publish_x", value: true, description: "Once the brief went out, it is posted on X as a thread, its headline first and then a post for each story, with no links. Sent now or marked sent, it is posted at once. Sent at a set time, it is posted when you press Post the rest", kind: "switch", group: "publish" },
   { key: "publish_farcaster", value: location.search.includes("farcaster"), description: "Once the brief went out, it is cast on Farcaster as a thread, its headline first in the channel and then a cast for each story, with no links. Sent now or marked sent, it is cast at once. Sent at a set time, it is cast when you press Post the rest", kind: "switch", group: "publish" },
   { key: "farcaster_channel", value: "ethereum", description: "The channel the first cast of the thread goes into, like ethereum for /ethereum. Empty to cast it on the account's own feed", kind: "text", group: "publish" },
   { key: "substack_address", value: "", description: "The address of your publication on Substack, like theethertimes.substack.com or your own domain. Publish reads its feed to find the post you sent", kind: "text", group: "publish" },
-  { key: "footer", value: "Reply to this email with a tip or a correction.", description: "The text at the foot of every brief, under a line. Markdown links work, like [Kit](https://kit.com)", kind: "text", group: "brief" },
+  { key: "footer", value: "Reply to this email with a tip or a correction.", description: "The text at the foot of every brief, under a line. Markdown links work, like [Ethereum](https://ethereum.org)", kind: "text", group: "brief" },
   { key: "links_profile", value: "", says: "Links open where the Mac opens them", description: "The browser profile every link opens in, so you are logged in there. In that profile of Chrome, open chrome://version, copy the path beside Profile Path and paste it here. It works the same in Brave, Edge, Vivaldi and Chromium. Empty to open links where the Mac opens them", kind: "text", group: "links" },
   { key: "draft_variants", value: 4, description: "How many drafts the language model writes for each story", kind: "number", group: "editor", min: 1 },
   {
@@ -661,7 +661,7 @@ const stubBrief = {
   title: "",
   note: "",
   step: location.search.includes("sent") ? "sent" : "",
-  link: location.search.includes("sent") ? "https://example.kit.com/posts/the-ether-times-12" : "",
+  link: location.search.includes("sent") ? "https://example.ghost.io/posts/the-ether-times-12" : "",
   tests: 0,
   sentAt: location.search.includes("sent") ? new Date(Date.now() - 3600_000).toISOString() : "",
 };
@@ -765,7 +765,7 @@ function stubPreview() {
     link: stubBrief.link,
     substack: "",
     // The places Publish sends to, as Settings' tiles switch them.
-    places: { kit: stubOn("publish_kit"), substack: stubOn("publish_substack"), x: stubOn("publish_x") && keysSaved.has("x-posting"), farcaster: stubOn("publish_farcaster") && keysSaved.has("neynar") && keysSaved.has("farcaster-signer") },
+    places: { ghost: stubOn("publish_ghost"), substack: stubOn("publish_substack"), x: stubOn("publish_x") && keysSaved.has("x-posting"), farcaster: stubOn("publish_farcaster") && keysSaved.has("neynar") && keysSaved.has("farcaster-signer") },
     threads: stubThreads(
       title,
       rows.map((r) => stubChosen(stubById(r.id))?.headline ?? r.headline),
@@ -816,7 +816,7 @@ function todayNow() {
       tagging: {},
       tags_a_brief: 2, cashtags_a_post: 1,
       step: "sent",
-      link: `https://example.kit.com/posts/the-ether-times-${day.date.slice(8)}`,
+      link: `https://example.ghost.io/posts/the-ether-times-${day.date.slice(8)}`,
       went: day.id,
       sent_at: `${day.date}T12:00:00Z`,
       undo: false,
@@ -1164,7 +1164,7 @@ const Answers = {
         (window as any).__published = args[0];
         stubBrief.step = args[0] ? "scheduled" : "sent";
         stubBrief.sentAt = args[0] || new Date().toISOString();
-        stubBrief.link = "https://example.kit.com/posts/the-ether-times-12";
+        stubBrief.link = "https://example.ghost.io/posts/the-ether-times-12";
         return stubPreview();
       case "CopySubject":
         (window as any).__copied = "subject";

@@ -1,7 +1,7 @@
 // The walk of the brief against the real Go side, through the bridge in
-// cmd/ethertimes-app/bridge_test.go, with Kit stood in for: a collection
+// cmd/ethertimes-app/bridge_test.go, with Ghost stood in for: a collection
 // drafts the brief, P shows the email with its checks, the title is typed
-// into, the split button sends a test to the test tag only, and with
+// into, the split button sends a test to the user's own address only, and with
 // turned over to Publish by its icon it asks first, sends once and is never
 // offered again. With X connected, stood in for, the thread X stopped
 // says so in the head of the preview and Post the rest posts what is missing. The next collection opens the next brief, and the
@@ -611,7 +611,7 @@ try {
 
   // The icon half of Publish, which turns it over.
   const flip = page.locator(".pane .head .flip");
-  say("Publish is one split button, Send a test at first, the shield with a check left of its word: it sends to the test tag only, at once, and the head of the preview says so");
+  say("Publish is one split button, Send a test at first, the shield with a check left of its word: it sends to the user's own address only, at once, and the head of the preview says so");
   expect(
     await page.evaluate(() => {
       const split = document.querySelector(".pane .head .split");
@@ -846,10 +846,10 @@ try {
 
   // X connected in Settings, the post after the first refused once.
   await page.evaluate(() => fetch("/x/connect", { method: "POST", body: "1" }));
-  say("With Kit and Substack off, Publish asks to post the brief on X alone, now, with no time to send at, as Tim chose on 19 December 2026");
-  const kitSwitch = (on) =>
-    page.evaluate((on) => fetch("/call", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "main.EtherTimes.SetEditorSetting", args: ["publish_kit", String(on)] }) }), on);
-  await kitSwitch(false);
+  say("With Ghost and Substack off, Publish asks to post the brief on X alone, now, with no time to send at, as Tim chose on 19 December 2026");
+  const ghostSwitch = (on) =>
+    page.evaluate((on) => fetch("/call", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "main.EtherTimes.SetEditorSetting", args: ["publish_ghost", String(on)] }) }), on);
+  await ghostSwitch(false);
   await page.evaluate(() => fetch("/brief/checked", { method: "POST" }));
   await page.locator(".pane .head button", { hasText: "Publish" }).click();
   await until(() => document.querySelector("dialog")?.open);
@@ -860,7 +860,7 @@ try {
   expect(alone.says === "To X. It can't be taken back." && alone.buttons.join("|") === "Cancel|Post now", `with no email the box said ${JSON.stringify(alone)}`);
   await page.locator("dialog button", { hasText: "Cancel" }).click();
   await until(() => !document.querySelector("dialog")?.open);
-  await kitSwitch(true);
+  await ghostSwitch(true);
 
   say("The {minutes} of the line under the email's heading follow the words typed into a story there, after a pause and with the caret still in it, as Tim asked on 24 December 2026");
   const setLine = (v) =>
@@ -948,7 +948,7 @@ try {
   await press("p");
   await until(() => document.querySelector(".pane .head .split > button")?.disabled === false);
   await mailShows(() => CSS.highlights.get("tag")?.size === 0 && CSS.highlights.get("tag-out")?.size === 0);
-  say("The brief is out on Substack already, found there before a Collect: with Kit on, Publish still sends it, and it is marked sent only then");
+  say("The brief is out on Substack already, found there before a Collect: with Ghost on, Publish still sends it, and it is marked sent only then");
   expect(await page.evaluate(() => fetch("/brief/substack", { method: "POST" }).then((r) => r.ok)), "the brief was not found on Substack");
   await page.evaluate(() => fetch("/brief/checked", { method: "POST" }));
   await until(() => document.querySelector(".pane .status")?.textContent.includes("Email copied"));
@@ -956,7 +956,7 @@ try {
   await page.locator(".pane .head button", { hasText: "Publish" }).click();
   await until(() => document.querySelector("dialog")?.open);
   expect(
-    await page.evaluate(() => document.querySelector("dialog p")?.textContent.trim() === "To Kit and X. It can't be taken back."),
+    await page.evaluate(() => document.querySelector("dialog p")?.textContent.trim() === "To Ghost and X. It can't be taken back."),
     "the box does not name X among the places the brief goes",
   );
   await page.locator("dialog button", { hasText: "Send now" }).click();
@@ -989,7 +989,7 @@ try {
     return {
       text: p.textContent,
       out: p.querySelectorAll("ul:not(.pages) .sign.done").length,
-      // Where the brief is out stands over the thread: its page on Kit,
+      // Where the brief is out stands over the thread: its page on Ghost,
       // and the first post on X, which went.
       pages: [...p.querySelectorAll(".pages .line")].map((l) => l.textContent),
       failed: p.querySelectorAll(".sign.failed").length,
@@ -1053,7 +1053,7 @@ try {
   await flip.click();
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Sent");
 
-  say("The time it went out opens the panel of where the brief is out, its page on Kit, its page on Substack and its thread on X, each row opening its page, as Tim asked on 19 December 2026");
+  say("The time it went out opens the panel of where the brief is out, its page on Ghost, its page on Substack and its thread on X, each row opening its page, as Tim asked on 19 December 2026");
   // The toasts over the right of the window, of the brief changed
   // before, taken away.
   await page.evaluate(() => document.querySelectorAll(".toast .close").forEach((b) => b.click()));
@@ -1134,7 +1134,7 @@ try {
   await press("Meta+1");
   await onTab("brief");
 
-  say("With Send a test picked again, the email that went out is sent to the test tag, again and again");
+  say("With Send a test picked again, the email that went out is sent to the user's own address, again and again");
   await press("p");
   await until(() => document.querySelector(".pane .status")?.textContent.startsWith("Sent"));
   await flip.click();

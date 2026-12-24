@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -15,9 +16,9 @@ import (
 	istore "ethertimes/internal/store"
 )
 
-// fakeKit stands in for Kit in the app's tests and the walks' bridge: the
+// fakeGhost stands in for Ghost in the app's tests and the walks' bridge: the
 // posts it holds, what it sent and every test, in memory.
-type fakeKit struct {
+type fakeGhost struct {
 	mu    sync.Mutex
 	posts map[string]*fakePost
 	sends int
@@ -35,7 +36,7 @@ type fakePost struct {
 	at     time.Time
 }
 
-func (k *fakeKit) Create(_ context.Context, p publish.Post) (string, error) {
+func (k *fakeGhost) Create(_ context.Context, p publish.Post) (string, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if k.posts == nil {
@@ -46,7 +47,7 @@ func (k *fakeKit) Create(_ context.Context, p publish.Post) (string, error) {
 	return id, nil
 }
 
-func (k *fakeKit) Update(_ context.Context, id string, p publish.Post) error {
+func (k *fakeGhost) Update(_ context.Context, id string, p publish.Post) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	post, ok := k.posts[id]
@@ -57,7 +58,7 @@ func (k *fakeKit) Update(_ context.Context, id string, p publish.Post) error {
 	return nil
 }
 
-func (k *fakeKit) Find(_ context.Context, marker string) (string, error) {
+func (k *fakeGhost) Find(_ context.Context, marker string) (string, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	for id, p := range k.posts {
@@ -68,7 +69,7 @@ func (k *fakeKit) Find(_ context.Context, marker string) (string, error) {
 	return "", nil
 }
 
-func (k *fakeKit) Read(_ context.Context, id string) (publish.State, error) {
+func (k *fakeGhost) Read(_ context.Context, id string) (publish.State, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	p, ok := k.posts[id]
@@ -80,12 +81,12 @@ func (k *fakeKit) Read(_ context.Context, id string) (publish.State, error) {
 	}
 	st := publish.State{Status: p.status, SendAt: p.at}
 	if p.status != publish.StatusDraft {
-		st.Link = "https://example.kit.com/posts/" + id
+		st.Link = "https://example.ghost.io/posts/" + id
 	}
 	return st, nil
 }
 
-func (k *fakeKit) Send(_ context.Context, id string, _ publish.Post, at time.Time) error {
+func (k *fakeGhost) Send(_ context.Context, id string, _ publish.Post, at time.Time) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if err := k.refuse; err != nil {
@@ -97,13 +98,13 @@ func (k *fakeKit) Send(_ context.Context, id string, _ publish.Post, at time.Tim
 		return errors.New("no such post")
 	}
 	k.sends++
-	// Kit schedules a send for now too, and has sent it once the brief
+	// Ghost schedules a send for now too, and has sent it once the brief
 	// is read again.
 	p.status, p.at = publish.StatusScheduled, at
 	return nil
 }
 
-func (k *fakeKit) Test(_ context.Context, p publish.Post) error {
+func (k *fakeGhost) Test(_ context.Context, p publish.Post) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.tests = append(k.tests, p.Subject)
@@ -111,15 +112,26 @@ func (k *fakeKit) Test(_ context.Context, p publish.Post) error {
 }
 
 // publishingWith is the app after a collection, its brief drafted, with
-// Kit stood in for and every link answering.
-func publishingWith(t *testing.T) (*EtherTimes, *fakeKit) {
+// Ghost stood in for and every link answering.
+func publishingWith(t *testing.T) (*EtherTimes, *fakeGhost) {
 	t.Helper()
 	s, idle, _ := todayWith(t)
-	kit := &fakeKit{}
-	s.service = kit
+	ghost := &fakeGhost{}
+	s.service = ghost
+	emailing(t, s)
 	s.getLink = func(context.Context, string) error { return nil }
 	collected(t, s, idle)
-	return s, kit
+	return s, ghost
+}
+
+// emailing switches Ghost on, as Settings has it once a site is set up.
+func emailing(t *testing.T, s *EtherTimes) {
+	t.Helper()
+	if err := s.store.data.Update(func(d *istore.Data) error {
+		return d.SetSetting(istore.PublishGhost, json.RawMessage("true"), testNow)
+	}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // seen is the version of the brief as Preview shows it now, sent now,
@@ -137,7 +149,7 @@ func seen(t *testing.T, s *EtherTimes) string {
 // A brief that changed after its box was confirmed is not sent: what goes
 // out is only ever what the user saw.
 func TestABriefThatChangedIsNotSent(t *testing.T) {
-	s, kit := publishingWith(t)
+	s, ghost := publishingWith(t)
 	saw := seen(t, s)
 	if err := s.Retitle(s.newest(), "Another title"); err != nil {
 		t.Fatal(err)
@@ -145,8 +157,8 @@ func TestABriefThatChangedIsNotSent(t *testing.T) {
 	if _, err := s.Publish("", saw); !errors.Is(err, publish.ErrChanged) {
 		t.Fatalf("a changed brief answered %v", err)
 	}
-	if kit.sends != 0 {
-		t.Fatalf("Kit was asked to send %d times", kit.sends)
+	if ghost.sends != 0 {
+		t.Fatalf("Ghost was asked to send %d times", ghost.sends)
 	}
 	if _, err := s.Publish("", ""); err == nil {
 		t.Fatal("a publish naming no version was taken")
@@ -155,21 +167,21 @@ func TestABriefThatChangedIsNotSent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if kit.sends != 1 || p.Title != "Another title" {
-		t.Errorf("sent %d times, as %q", kit.sends, p.Title)
+	if ghost.sends != 1 || p.Title != "Another title" {
+		t.Errorf("sent %d times, as %q", ghost.sends, p.Title)
 	}
 }
 
-// The test email goes to the test tag alone, and Publish sends the brief
+// The test email goes to the user's own address alone, and Publish sends the brief
 // once: a second press, and a press after the app was opened again, are
 // refused and send nothing. Today then shows it with its link.
 func TestABriefIsPublishedOnce(t *testing.T) {
-	s, kit := publishingWith(t)
+	s, ghost := publishingWith(t)
 	if _, err := s.TestEmail(); err != nil {
 		t.Fatal(err)
 	}
-	if len(kit.tests) != 1 || kit.sends != 0 {
-		t.Fatalf("the test email made %d tests and %d sends", len(kit.tests), kit.sends)
+	if len(ghost.tests) != 1 || ghost.sends != 0 {
+		t.Fatalf("the test email made %d tests and %d sends", len(ghost.tests), ghost.sends)
 	}
 	p, err := s.Publish("", seen(t, s))
 	if err != nil {
@@ -194,23 +206,23 @@ func TestABriefIsPublishedOnce(t *testing.T) {
 	if err := s.Note(today.Brief, one, "after the send"); !errors.Is(err, publish.ErrOut) {
 		t.Errorf("a note on a sent story answered %v", err)
 	}
-	// A test of the sent brief goes to the test tag as it went, as often
+	// A test of the sent brief goes to the user as it went, as often
 	// as Tim likes, and to no subscriber.
 	for range 2 {
 		if _, err := s.TestEmail(); err != nil {
 			t.Fatalf("a test of the sent brief answered %v", err)
 		}
 	}
-	if len(kit.tests) != 3 || kit.tests[2] != "Test: "+p.Title || kit.sends != 1 {
-		t.Errorf("tests %q and %d sends, want two more tests of %q and one send", kit.tests, kit.sends, p.Title)
+	if len(ghost.tests) != 3 || ghost.tests[2] != p.Title || ghost.sends != 1 {
+		t.Errorf("tests %q and %d sends, want two more tests of %q and one send", ghost.tests, ghost.sends, p.Title)
 	}
 	// The app opened again: a new publisher reads what the brief says.
 	s.publishOnce, s.publishing = sync.Once{}, nil
 	if _, err := s.Publish("", seen(t, s)); !errors.Is(err, publish.ErrOut) {
 		t.Errorf("Publish after a restart answered %v", err)
 	}
-	if kit.sends != 1 {
-		t.Errorf("Kit was asked to send %d times", kit.sends)
+	if ghost.sends != 1 {
+		t.Errorf("Ghost was asked to send %d times", ghost.sends)
 	}
 	days, err := s.Days()
 	if err != nil {
@@ -222,10 +234,10 @@ func TestABriefIsPublishedOnce(t *testing.T) {
 }
 
 // The calendar lists the briefs at once, and a brief on its way is read
-// from Kit after: Today is told again once it went out.
-func TestDaysAreReadFromKitAfter(t *testing.T) {
-	s, kit := publishingWith(t)
-	// Two reads of Kit may both find the change: room for both.
+// from Ghost after: Today is told again once it went out.
+func TestDaysAreReadFromGhostAfter(t *testing.T) {
+	s, ghost := publishingWith(t)
+	// Two reads of Ghost may both find the change: room for both.
 	told := make(chan review.Today, 2)
 	s.tell = emitterFunc(func(name string, data ...any) bool {
 		if name == string(todayEvent) {
@@ -235,10 +247,10 @@ func TestDaysAreReadFromKitAfter(t *testing.T) {
 		}
 		return true
 	})
-	if err := s.store.keys.Set(keys.Kit, "kit-key"); err != nil {
+	if err := s.store.keys.Set(keys.Ghost, "ghost-key"); err != nil {
 		t.Fatal(err)
 	}
-	kit.going = true
+	ghost.going = true
 	if p, err := s.Publish("", seen(t, s)); err != nil || p.Step != istore.StepSending {
 		t.Fatalf("published %q, err %v", p.Step, err)
 	}
@@ -246,26 +258,26 @@ func TestDaysAreReadFromKitAfter(t *testing.T) {
 	if err != nil || len(days) != 1 || days[0].Step != istore.StepSending {
 		t.Fatalf("Days %+v, err %v", days, err)
 	}
-	// Kit sent it: the next look tells Today.
-	kit.mu.Lock()
-	kit.going = false
-	kit.mu.Unlock()
+	// Ghost sent it: the next look tells Today.
+	ghost.mu.Lock()
+	ghost.going = false
+	ghost.mu.Unlock()
 	if _, err := s.Days(); err != nil {
 		t.Fatal(err)
 	}
 	if now := <-told; now.Link == "" {
 		t.Errorf("Today was told %+v", now)
 	}
-	if kit.sends != 1 {
-		t.Errorf("Kit sent %d times", kit.sends)
+	if ghost.sends != 1 {
+		t.Errorf("Ghost sent %d times", ghost.sends)
 	}
 }
 
-// A send Kit refused leaves the brief as it was, and Publish then sends
+// A send Ghost refused leaves the brief as it was, and Publish then sends
 // it, once.
-func TestAPublishKitRefusedCanBeDoneAgain(t *testing.T) {
-	s, kit := publishingWith(t)
-	kit.refuse = errors.New("Kit is down")
+func TestAPublishGhostRefusedCanBeDoneAgain(t *testing.T) {
+	s, ghost := publishingWith(t)
+	ghost.refuse = errors.New("Ghost is down")
 	if _, err := s.Publish("", seen(t, s)); err == nil {
 		t.Fatal("a refused send said nothing")
 	}
@@ -279,8 +291,8 @@ func TestAPublishKitRefusedCanBeDoneAgain(t *testing.T) {
 	if _, err := s.Publish("", seen(t, s)); err != nil {
 		t.Fatal(err)
 	}
-	if kit.sends != 1 {
-		t.Errorf("Kit sent %d times", kit.sends)
+	if ghost.sends != 1 {
+		t.Errorf("Ghost sent %d times", ghost.sends)
 	}
 }
 
@@ -290,7 +302,7 @@ func TestAPublishKitRefusedCanBeDoneAgain(t *testing.T) {
 // crossed midnight after 21:00 and dated the email a day the preview
 // never showed.
 func TestABriefIsScheduled(t *testing.T) {
-	s, kit := publishingWith(t)
+	s, ghost := publishingWith(t)
 	looked, err := s.Preview()
 	if err != nil {
 		t.Fatal(err)
@@ -309,8 +321,8 @@ func TestABriefIsScheduled(t *testing.T) {
 	if _, err := s.Publish("tomorrow", seen(t, s)); err == nil {
 		t.Error("a time that is no time was taken")
 	}
-	if kit.sends != 1 {
-		t.Errorf("Kit sent %d times", kit.sends)
+	if ghost.sends != 1 {
+		t.Errorf("Ghost sent %d times", ghost.sends)
 	}
 }
 
@@ -360,13 +372,13 @@ func (f *substackFeed) Find(_ context.Context, subject string, since time.Time) 
 	return f.link, f.at, nil
 }
 
-// With Substack switched on and Kit off in Settings, the brief is handed
+// With Substack switched on and Ghost off in Settings, the brief is handed
 // over: the subject on the clipboard, then the email as HTML with its
 // text beside it, and Mark sent asks first while the feed does not show
 // the post, then marks it sent with its page once it does. Nothing goes
-// through Kit, which refuses a test or a send while it is off.
+// through Ghost, which refuses a test or a send while it is off.
 func TestABriefIsHandedToSubstack(t *testing.T) {
-	s, kit := publishingWith(t)
+	s, ghost := publishingWith(t)
 	if err := s.store.data.Update(func(d *istore.Data) error {
 		return substackOnly(d)
 	}); err != nil {
@@ -377,18 +389,18 @@ func TestABriefIsHandedToSubstack(t *testing.T) {
 	s.richClipboard = func(html, text string) bool { rich, plain = html, text; return true }
 	feed := &substackFeed{}
 	s.substackFeed = feed
-	if _, err := s.TestEmail(); !errors.Is(err, errKitOff) {
-		t.Errorf("a test email with Kit off answered %v", err)
+	if _, err := s.TestEmail(); !errors.Is(err, errGhostOff) {
+		t.Errorf("a test email with Ghost off answered %v", err)
 	}
-	if _, err := s.Publish("", seen(t, s)); !errors.Is(err, errKitOff) {
-		t.Errorf("Publish through Kit with Kit off answered %v", err)
+	if _, err := s.Publish("", seen(t, s)); !errors.Is(err, errGhostOff) {
+		t.Errorf("Publish through Ghost with Ghost off answered %v", err)
 	}
 
 	p, err := s.CopySubject()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !p.Places.Substack || p.Places.Kit || p.Step == istore.StepEmailCopied || clip != p.TitleNow {
+	if !p.Places.Substack || p.Places.Ghost || p.Step == istore.StepEmailCopied || clip != p.TitleNow {
 		t.Errorf("after Copy subject: places %+v, step %q, clipboard %q, want %q", p.Places, p.Step, clip, p.TitleNow)
 	}
 	p, err = s.CopyEmail()
@@ -424,8 +436,8 @@ func TestABriefIsHandedToSubstack(t *testing.T) {
 	if _, err := s.CopyEmail(); !errors.Is(err, publish.ErrOut) {
 		t.Errorf("Copy email after the brief went answered %v", err)
 	}
-	if kit.sends != 0 || len(kit.posts) != 0 {
-		t.Errorf("Kit was asked for %d posts and %d sends", len(kit.posts), kit.sends)
+	if ghost.sends != 0 || len(ghost.posts) != 0 {
+		t.Errorf("Ghost was asked for %d posts and %d sends", len(ghost.posts), ghost.sends)
 	}
 }
 
@@ -436,7 +448,7 @@ func TestABriefIsHandedToSubstack(t *testing.T) {
 func TestABriefCopiedForSubstackIsMarkedSentAfterItsDay(t *testing.T) {
 	for _, by := range []string{"collect", "mark sent"} {
 		t.Run(by, func(t *testing.T) {
-			s, kit := publishingWith(t)
+			s, ghost := publishingWith(t)
 			if err := s.store.data.Update(func(d *istore.Data) error {
 				return substackOnly(d)
 			}); err != nil {
@@ -486,22 +498,22 @@ func TestABriefCopiedForSubstackIsMarkedSentAfterItsDay(t *testing.T) {
 			if n, _ := s.store.data.Brief(next.ID); n.Out() {
 				t.Error("the next brief was marked sent")
 			}
-			if kit.sends != 0 {
-				t.Errorf("Kit was asked for %d sends", kit.sends)
+			if ghost.sends != 0 {
+				t.Errorf("Ghost was asked for %d sends", ghost.sends)
 			}
 		})
 	}
 }
 
-// With Kit and Substack both on, a brief sent on Substack first and found
-// there by the look before a Collect is still Kit's to send, issue 496.
-func TestKitStillSendsABriefFoundOnSubstack(t *testing.T) {
-	s, kit := publishingWith(t)
+// With Ghost and Substack both on, a brief sent on Substack first and found
+// there by the look before a Collect is still Ghost's to send, issue 496.
+func TestGhostStillSendsABriefFoundOnSubstack(t *testing.T) {
+	s, ghost := publishingWith(t)
 	if err := s.store.data.Update(func(d *istore.Data) error {
 		if err := substackOnly(d); err != nil {
 			return err
 		}
-		return d.SetSetting(istore.PublishKit, []byte("true"), testNow)
+		return d.SetSetting(istore.PublishGhost, []byte("true"), testNow)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -517,20 +529,20 @@ func TestKitStillSendsABriefFoundOnSubstack(t *testing.T) {
 		t.Fatalf("found on Substack, the brief is at %q with %q, %v", p.Step, p.Substack, err)
 	}
 	if err := s.OpenBriefLink(p.Brief, false); err == nil {
-		t.Error("a page of Kit's opens before Kit sent the brief")
+		t.Error("a page of Ghost's opens before Ghost sent the brief")
 	}
 	if p, err = s.Publish("", p.VersionNow); err != nil {
 		t.Fatal(err)
 	}
-	if kit.sends != 1 || p.Substack != page {
-		t.Errorf("Kit sent the brief %d times, and its page on Substack is %q", kit.sends, p.Substack)
+	if ghost.sends != 1 || p.Substack != page {
+		t.Errorf("Ghost sent the brief %d times, and its page on Substack is %q", ghost.sends, p.Substack)
 	}
 }
 
-// substackOnly switches Substack on and Kit off, at the publication's
+// substackOnly switches Substack on and Ghost off, at the publication's
 // address.
 func substackOnly(d *istore.Data) error {
-	for key, value := range map[string]string{istore.PublishSubstack: "true", istore.PublishKit: "false", istore.SubstackAddress: `"theethertimes.substack.com"`} {
+	for key, value := range map[string]string{istore.PublishSubstack: "true", istore.PublishGhost: "false", istore.SubstackAddress: `"theethertimes.substack.com"`} {
 		if err := d.SetSetting(key, []byte(value), testNow); err != nil {
 			return err
 		}

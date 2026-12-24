@@ -397,9 +397,10 @@ func bridgeService(t *testing.T) *EtherTimes {
 	// them, so nothing asks X.
 	s.kinds.SignedIn(&http.Client{Transport: nowhere{}}, s.xOwner, s.xAuthors)
 	s.collecting.collector.Kinds[istore.KindBookmarks] = s.kinds[istore.KindBookmarks]
-	// Kit and the web stood in for: a walk publishes into memory, and
+	// Ghost and the web stood in for: a walk publishes into memory, and
 	// every link of the brief answers.
-	s.service = &fakeKit{}
+	s.service = &fakeGhost{}
+	emailing(t, s)
 	s.getLink = func(context.Context, string) error { return nil }
 	// Substack stood in for: the clipboard takes what it is given, a new
 	// post opens nowhere, and the feed shows no post, so Mark sent asks.

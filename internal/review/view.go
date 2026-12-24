@@ -683,11 +683,11 @@ type Preview struct {
 	SendAt time.Time `json:"send_at"`
 	Step   string    `json:"step"`
 	Link   string    `json:"link"`
-	// Substack is its page on Substack, found with Kit switched on too,
+	// Substack is its page on Substack, found with Ghost switched on too,
 	// see store.Brief.Substack.
 	Substack string `json:"substack"`
 	// Places are the places the brief goes out to, as Settings switches
-	// them, see store.PublishKit.
+	// them, see store.PublishGhost.
 	Places Places `json:"places"`
 	// CashtagsAPost is as Today's: the email shows a story's cashtags
 	// past it in red, and Publish waits until none is, see
@@ -823,12 +823,12 @@ func (r *Review) EmailLink(brief, link string) (string, error) {
 }
 
 // Places are the places Publish sends the brief to, each switched on
-// or off in Settings: Kit by its API, Substack by copy and paste.
+// or off in Settings: Ghost by its API, Substack by copy and paste.
 type Places struct {
-	Kit      bool `json:"kit"`
+	Ghost    bool `json:"ghost"`
 	Substack bool `json:"substack"`
 	// X and Farcaster are posted to as well, once the email went out,
-	// or alone when Kit and Substack are both off. Review knows of
+	// or alone when Ghost and Substack are both off. Review knows of
 	// Farcaster the switch alone, and the app whether it is set up.
 	X         bool `json:"x"`
 	Farcaster bool `json:"farcaster"`
@@ -865,7 +865,7 @@ func (r *Review) Preview(brief string) (Preview, error) {
 	}
 	var places Places
 	r.Store.Read(func(d *store.Data) {
-		places = Places{Kit: d.On(store.PublishKit), Substack: d.On(store.PublishSubstack), Farcaster: d.On(store.PublishFarcaster)}
+		places = Places{Ghost: d.On(store.PublishGhost), Substack: d.On(store.PublishSubstack), Farcaster: d.On(store.PublishFarcaster)}
 	})
 	places.X = r.onX()
 	if b.Out() && b.Sent != nil {

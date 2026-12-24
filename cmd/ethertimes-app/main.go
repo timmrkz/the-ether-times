@@ -457,7 +457,7 @@ type EtherTimes struct {
 	previewed previewed
 	// todayMade counts the Todays made for the window, see Today.
 	todayMade made
-	// service is the newsletter service, Kit unless a test hands in its
+	// service is the newsletter service, Ghost unless a test hands in its
 	// own, and publishing the publisher made from it once.
 	publishOnce sync.Once
 	service     publish.Service

@@ -1,5 +1,8 @@
 # The brief as it goes out, and publishing it
 
+The service, Kit, was replaced by Ghost, see
+[The brief goes out through Ghost](2026-12-24-the-brief-goes-out-through-ghost.md).
+
 11 December 2026, for the spec's batch 3, the brief.
 
 ## The problem

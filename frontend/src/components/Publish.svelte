@@ -2,8 +2,8 @@
   // Publish, first in the head of the preview of the email and nowhere
   // else, as Tim asked on 15 December 2026, so the brief is sent from
   // where it is read. When the last test went is said beside it, in the
-  // head, see BriefPreview.svelte. It sends the brief through Kit to
-  // every subscriber, and onto Kit's page of past briefs. It cannot be
+  // head, see BriefPreview.svelte. It sends the brief through Ghost to
+  // every subscriber, and onto Ghost's page of past briefs. It cannot be
   // taken back, so it asks first, in the one box there is, naming when
   // the brief goes out and every check that fails, see the spec's Checks
   // before publishing and CLAUDE.md's What cannot be taken back asks
@@ -15,10 +15,10 @@
   // It is one split button, which Tim asked for on 11 December 2026: its
   // icon half turns it over between Send a test and Publish, see
   // Split.svelte, and which it shows is kept between runs, see
-  // lib/preview.svelte.ts. A test goes by email, so with Kit off there is
+  // lib/preview.svelte.ts. A test goes by email, so with Ghost off there is
   // nothing to turn over to and no icon half, and none on a brief that
   // cannot go out any more or whose thread stopped. Send a test sends the
-  // email to the test tag in Kit only, at once and as often as he likes,
+  // email to his own address in Ghost only, at once and as often as he likes,
   // exactly the email Send now would send, a sent brief as it went.
   // Publish sends to every subscriber and asks first. The rule of its
   // work runs along the foot of both halves, since stopping at the second
@@ -29,9 +29,9 @@
   // 14 December 2026. A half that cannot be pressed says so by its words.
   //
   // It sends to every place switched on under Publish to in Settings, as
-  // Tim chose on 18 December 2026: Kit by its API, and Substack, which
+  // Tim chose on 18 December 2026: Ghost by its API, and Substack, which
   // lets no app post, by the copy buttons on the subject and the email,
-  // see BriefPreview.svelte. With Kit off it is Mark sent, done once the
+  // see BriefPreview.svelte. With Ghost off it is Mark sent, done once the
   // brief went out on Substack. With neither on, it posts the brief on
   // the social networks alone, now, as Tim chose on 19 December 2026. Its box says only where the brief goes
   // and what needs Tim, which he found too noisy before, the same day.
@@ -56,17 +56,17 @@
   const link = $derived(preview.now?.brief === t?.brief && preview.now ? preview.now.link : (t?.link ?? ""));
   const gone = $derived(out(step, link));
   const busy = $derived(preview.publishing || preview.marking || reading);
-  const places = $derived(preview.now?.places ?? { kit: true, substack: false, x: false, farcaster: false });
+  const places = $derived(preview.now?.places ?? { ghost: true, substack: false, x: false, farcaster: false });
   // The social networks the brief is posted on once its email went out,
   // or alone with no email.
   const social = $derived(socialWords(places));
-  // With Kit off and Substack on, Publish marks the brief sent, even an
+  // With Ghost off and Substack on, Publish marks the brief sent, even an
   // earlier one whose day went by after its email was copied.
-  const markOnly = $derived(!places.kit && places.substack);
+  const markOnly = $derived(!places.ghost && places.substack);
   // With no email place switched on, Publish posts the brief on the
   // social networks alone, now, as Tim chose on 19 December 2026: each
   // place switched on gets it by its own rules, email or not.
-  const noEmail = $derived(!places.kit && !places.substack);
+  const noEmail = $derived(!places.ghost && !places.substack);
   const socialOnly = $derived(noEmail && !!social);
   const noPlace = $derived(noEmail && !social);
   // A story with more cashtags than X takes keeps the brief from going
@@ -129,7 +129,7 @@
   }
 
   const now = () => new Date();
-  const testing = $derived(preview.to === "test" && places.kit);
+  const testing = $derived(preview.to === "test" && places.ghost);
   const aims = [
     { value: "test", label: "Send a test", icon: "test" },
     { value: "all", label: "Publish", icon: "publish" },
@@ -140,7 +140,7 @@
   // What the button may be turned over to. A thread that stopped, or was
   // never posted, is one button until it is out, so it is never hidden
   // behind Send a test, and Posting stands where Post the rest was pressed.
-  const sides = $derived(!places.kit || missed || thread ? [] : aims);
+  const sides = $derived(!places.ghost || missed || thread ? [] : aims);
   const checks = $derived(failing(asking));
   $effect(() => shows("Publish", `turned to ${testing ? "Send a test" : "Publish"}`));
 </script>
@@ -229,8 +229,8 @@
     {:else if checks.waiting.length > 0}
       <p>Some checks are still running.</p>
     {/if}
-    {#if places.kit && places.substack}
-      <p class="twice">Kit and Substack both email. A reader on both lists gets the brief twice.</p>
+    {#if places.ghost && places.substack}
+      <p class="twice">Ghost and Substack both email. A reader on both lists gets the brief twice.</p>
     {/if}
     {#snippet actions()}
       <button data-log="Cancel" onclick={() => (asking = null)}>Cancel</button>

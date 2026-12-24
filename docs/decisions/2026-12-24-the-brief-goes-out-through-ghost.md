@@ -1,0 +1,143 @@
+# The brief goes out through Ghost
+
+24 December 2026.
+
+## The problem
+
+Kit blocked the user's account for sending, so no brief goes out by email.
+The user, 24 December 2026: "we have been blocked, and that was not our
+decision. So the question is just where to move next and what provider
+should we use. I like the idea of Substack, but that manual step of like
+copy paste is horrible." And after the providers were compared: "Please
+work on replacing Kit with Ghost then. We'll try this."
+
+What the code is before it: everything that reaches Kit is one package of
+347 lines behind `publish.Service`, six methods, as
+[the first record](2026-12-11-the-brief-and-publishing.md) set out. Around
+it Kit has a key, a switch, a test tag and its name on the screens. Every
+brief that went out through Kit keeps Kit's ID and link.
+
+What Ghost is, read in its code at v6.85.1:
+
+- A post on the user's own site is the brief. It is a draft until its
+  status is published or scheduled, and it is emailed when that same call
+  names a newsletter. The post and its one email are saved together or not
+  at all, and a second email for a post is refused by the database.
+- A change has to name when the post was last changed. Ghost refuses one
+  over a change made since.
+- A test email is sent only for a person's token, not for the key of an
+  integration. It goes to one address, ten times an hour, and Ghost writes
+  `[TEST]` before the subject.
+- The site's own domain sends calls to the admin on to `name.ghost.io`.
+
+## Five simulations
+
+### 1. What a change of service touches: one package behind `Service`
+
+`internal/publish/ghost` in the place of `internal/publish/kit`.
+
+- Layers: unchanged. Names that cross: the six of `Service`, none new.
+- What moves: the key, the switch and the names on the screens. The test
+  tag goes, and the site's address comes.
+- Next changes: another service is again one package.
+- Cost: an ID kept in a brief does not say which service gave it. Ghost's
+  are 24 hexadecimal digits and Kit's are short numbers, so the package
+  answers `ErrGone` for one that is not its own, without a call.
+
+### 2. Who may know about whom: each brief names its service
+
+`Brief.Service` says who sent it, and the publisher asks that one.
+
+- Layers: unchanged. Names that cross: a field in the brief's file, and a
+  choice of service in the publisher.
+- What moves: every place that makes a publisher hands it a map.
+- Next changes: two services at once would need it.
+- Cost: a field for briefs nobody will read from Kit again, since the
+  account is blocked and a sent brief is never read back. A build before
+  this one drops the field. Dropped.
+
+### 3. What can fail alone: Kit and Ghost side by side
+
+Kit stays as a place under Publish to beside Ghost, as Substack is.
+
+- Layers: one more package, a list of services.
+- What moves: Create, Send and Settle each run for every service, with a
+  post, a step and a link each.
+- Next changes: a third service would be cheap.
+- Cost: the most, for a service that sends nothing. "Never twice" would
+  have to hold over two. Dropped.
+
+### 4. What a method means: a test is a post of the publisher's
+
+`Service` gains `Delete`, and the publisher makes, tests and removes a
+post for each test.
+
+- Layers: unchanged. Names that cross: one more.
+- What moves: Ghost's way of testing goes into `internal/publish`.
+- Next changes: a service that sends a test in one call would have to
+  pretend.
+- Cost: how one service sends a test is known outside its package.
+  Dropped, the post of a test is made and removed inside `Test`.
+
+### 5. What we own: the mail sent by the app
+
+Mail through a sender like Resend, with a site, a sign-up and a list of our
+own.
+
+- Layers: a server beside the app, the first.
+- What moves: subscribers, unsubscribes, bounces and the past briefs.
+- Next changes: every one of them is ours.
+- Cost: weeks, a store of people's addresses to keep safe, and a server
+  that runs while the Mac is closed. The user asked for a provider.
+  Dropped.
+
+## What converges
+
+`Service` stays as it is in four of the five, and so does the publisher's
+order of steps, which is what keeps a brief from going out twice. What a
+service needs to do a step stays inside its package. Only the third keeps
+Kit.
+
+## The decision
+
+```
+cmd/ethertimes-app     hands the token, the address and the client over
+internal/publish       the steps, never twice, `Service`
+internal/publish/ghost Ghost's Admin API behind `Service`
+internal/publish.Call  one call, no redirect, an answer cut at a size
+```
+
+- The package takes Kit's place, and Kit's is removed. `Service` keeps its
+  six methods. Two of its promises are written out: `Read` answers
+  `ErrGone` for a post the service never made, and `Test` marks the
+  subject itself, since Ghost does so and two marks would be one too many.
+- A brief sent through Kit keeps its ID, link and time as they are.
+  Nothing asks Ghost for it. An open brief with a draft in Kit gets a new
+  one in Ghost.
+- The brief goes in as one HTML card, which Ghost keeps as it is. Bare
+  HTML it would take apart into blocks and drop the styles.
+- The address of a brief's page on the site is `brief-2026-12-24`, made of
+  the brief's day, and a draft whose answer was lost is found by it.
+- A brief stays Sending until Ghost says the mail was handed over, where
+  Kit's Sending counted as sent.
+- Ghost is off until it is switched on, since a site has to be set up
+  first. The setting is a new one, so what was chosen for Kit is not read.
+- The token signs a pass of five minutes for each call and is never sent.
+  The address has to be the one that ends in `ghost.io`, since the app
+  follows no redirect with a pass in its hand.
+
+## What follows
+
+It buys an email again, on a site and a domain of the user's own, with the
+past briefs, and a list that can be taken along. It costs a token that can
+do nearly all the user can do on that site, where Kit's could do much the
+same on its account, and 29 dollars a month for 1,000 subscribers.
+
+Not known before the first real send: how the email looks with Ghost's
+own footer and its header switched off, and whether a site on trial sends
+mail. It was tested against a stand-in that behaves as Ghost's code does,
+never against a real site.
+
+It was wrong if a test email reaches anyone but the user, if a brief reaches
+a reader twice, or if Ghost blocks the site as Kit did. In the last case the
+next service is one package again.

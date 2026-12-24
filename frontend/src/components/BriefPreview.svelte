@@ -2,7 +2,7 @@
   // The preview of the email, in the pane in place of a story, as the
   // mockup's Today with the preview draws it, see the spec's Today:
   // Preview shows the email in the same place. What it shows is the very
-  // HTML Kit sends, made from the brief's Markdown, see internal/brief,
+  // HTML Ghost sends, made from the brief's Markdown, see internal/brief,
   // so the preview equals what goes out. It is drawn as a mail app draws
   // an email, on a page of its own in the app's theme, dark in the dark
   // one as Mail shows an email, which Tim asked for, 11 December 2026.

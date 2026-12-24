@@ -69,8 +69,8 @@ The query of the page tells the fake Go side what to pretend,
 | `?nostories` | no brief yet on Today. Otherwise Today has eleven stories, of all three kinds: six in the brief, each with four drafts, and five in Rejected, and every act undoes from a stack |
 | `?failing` | a link of the brief's first story answers 404, so the preview and Publish name a failing check |
 | `?manyfailing` | the brief is too long, in stories and in seconds, every story has links that do not answer and every other one no wording, the first with a long headline, as the Go side words them, so the box Publish asks in has to keep its lines short and its buttons in the window |
-| `?sent` | Today shows a brief that went out, read only but for Queue and Reject on a story it did not send, and the time it went out opens the panel of where it is out, its page on Kit first |
-| `?substack` | Kit is switched off and Substack on, so the subject and the email show a copy button under the pointer, and Publish marks the brief sent once the email was copied, with the post's page from the feed when `?onfeed` |
+| `?sent` | Today shows a brief that went out, read only but for Queue and Reject on a story it did not send, and the time it went out opens the panel of where it is out, its page on Ghost first |
+| `?substack` | Ghost is switched off and Substack on, so the subject and the email show a copy button under the pointer, and Publish marks the brief sent once the email was copied, with the post's page from the feed when `?onfeed` |
 | `?xstopped` | with `?sent`, the brief's thread on X stopped at its fourth post, so the head of the preview says so, its panel holds that post in a field, and Publish offers Post the rest, which posts one post every 0.4 s |
 | `?xwaits` | with `?sent`, the brief's thread on X never posted, as a brief scheduled is not |
 | `?monday` | the send time is three days on, so the confirm box offers to send on that day and names both subjects |

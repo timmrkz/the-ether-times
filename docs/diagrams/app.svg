@@ -51,9 +51,9 @@
 <text class="c" x="524" y="227">the log</text>
 <rect class="box" x="64" y="268" width="672" height="90" rx="8"/>
 <text class="n" x="76" y="290">publishing</text>
-<text class="p" x="76" y="308">internal/publish/, internal/publish/kit/, internal/publish/substack/</text>
+<text class="p" x="76" y="308">internal/publish/, internal/publish/ghost/, internal/publish/substack/</text>
 <rect class="chip" x="76" y="318" width="96" height="22" rx="6"/>
-<text class="c" x="84" y="333">a draft in Kit</text>
+<text class="c" x="84" y="333">a Ghost draft</text>
 <rect class="chip" x="178" y="318" width="122" height="22" rx="6"/>
 <text class="c" x="186" y="333">never sent twice</text>
 <rect class="chip" x="306" y="318" width="108" height="22" rx="6"/>
