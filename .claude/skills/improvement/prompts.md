@@ -482,8 +482,7 @@ me where we break it today.
 
 The angles above come from real rounds. These fill gaps between them and
 are suggestions nobody has run. Move one up, with what was learned, once
-it has
-brought something.
+it has brought something.
 
 ### Take something out
 

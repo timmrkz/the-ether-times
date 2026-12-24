@@ -110,7 +110,7 @@ What the angles brought here, so the next round knows what to expect:
 | Dramatically faster | Collect, research and Write | the wait for the embeddings after reading went from 5 to 22 s to about 0.1 s, read from the user's logs |
 | From first principles | builds and updates | Build on this Mac, a second way beside GitHub's |
 | A fluke, or us | merge conflicts between pull requests | in 14 of 18 merges a row of a table that every pull request made longer had conflicted, so a line of the docs has a limit now |
-| Ambitious goals | on 24 December | five goals with a number for today. The user has not picked yet, so what they bring is not known |
+| Ambitious goals | on 24 December | five goals with a number for today. Too new to say what they bring |
 | Close a loop | questions research could not answer | they drive searches now, with a budget and four cards that count what it brings. Too new to say how much |
 | Show me how it could look | about ten times, from the app's icon to the kinds of stories | looks the user could pick from by eye, and rules for a mockup: dark, one to a page, each one looking different |
 | The same everywhere | tables, narrow windows, live fields | Sources, Tags and Searches became one table |
