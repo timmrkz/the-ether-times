@@ -428,7 +428,7 @@ scan made once is out of date the week after.
   `internal/workflows` fails on such a directory. A new
   version waits seven days before Dependabot takes it, `cooldown` on
   every ecosystem, so a hijacked release is usually found and pulled by
-  then. GitHub's own wait is three days. A security update never waits.
+  then. GitHub's own wait is three days.
   Minor and patch versions come together, one pull request
   for the Go modules and one for the interface, and a new major version
   comes in a pull request of its own, so a major that breaks the build
@@ -442,8 +442,9 @@ scan made once is out of date the week after.
   Dependabot moves the comment with the commit, so a bump shows which
   release it goes to. `internal/workflows` checks both, in `make unit`,
   and that Dependabot's settings name every folder in `.github/actions`,
-  since it reads no other. With Dependabot security updates on in the repository's
-  settings, it opens one at once for a fix to a known vulnerability.
+  since it reads no other. A fix to a known vulnerability comes with the
+  week's others, since Dependabot security updates are off, see GitHub's
+  own alerts below.
   Wails comes in a pull request of its own, the Go module and
   `@wailsio/runtime` together, through one group that spans Go and npm,
   because the build fails when the two differ. It was left out before in the video app this
@@ -581,10 +582,12 @@ scan made once is out of date the week after.
   llama-server on a Mac, and zizmor, which `make lint` runs. Homebrew installs only its newest
   version, so those came from it as they were on the day, and now
   `scripts/build-tools.sh` puts them in an environment of their own.
-- **GitHub's own alerts**, switched on in the settings: Dependabot
-  alerts and security updates, secret scanning with push protection, and
-  private vulnerability reporting, so somebody who finds a hole has a
-  place to say so.
+- **GitHub's own alerts**: secret scanning with push protection is on
+  in the settings. Dependabot alerts, its security updates and private
+  vulnerability reporting are off, and the user left them so on 24
+  December 2026. A known vulnerability in a package is found by
+  `security.yml`, every Monday and on a pull request that changes the
+  packages.
 
 An issue or a pull request is what reaches the user, because GitHub tells
 whoever watches the repository. Nothing here polls or writes a message

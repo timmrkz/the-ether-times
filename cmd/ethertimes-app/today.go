@@ -240,7 +240,7 @@ func (s *EtherTimes) Today() (review.Today, error) {
 	id, view := s.shownOf(s.newest())
 	t, err := s.review.Today(id)
 	for errors.Is(err, istore.ErrDamaged) {
-		// Set aside as it was read, so the newest of the others shows.
+		// It is no brief from now on, so the newest of the others shows.
 		s.newestAgain()
 		id, view = s.shownOf(s.newest())
 		t, err = s.review.Today(id)
@@ -442,29 +442,48 @@ func (s *EtherTimes) LeaveStory(brief, id string) error {
 }
 
 // Note keeps the note on a story as it is typed or dictated, on the
-// brief it was written on, see writtenOn.
+// brief it was written on, see writtenOn. The checks wait until it is
+// left, see checking.hold.
 func (s *EtherTimes) Note(brief, id, text string) error {
 	on, err := s.writtenOn(brief)
 	if err != nil {
 		return err
 	}
+	s.checking.hold(id)
 	return s.review.Note(on, id, text)
 }
 
 // NoteDone logs the note on a story once the field is left, or its pane
-// goes, and tells the window Today, which has an act more to undo.
-func (s *EtherTimes) NoteDone(brief, id string) error {
+// goes, and answers with Today, which has an act more to undo, see
+// logged.
+func (s *EtherTimes) NoteDone(brief, id string) (review.Today, error) {
+	defer s.checking.rest(s, brief, id)
 	on, err := s.writtenOn(brief)
 	if err != nil {
-		return err
+		return review.Today{}, err
 	}
-	if err := s.review.NoteDone(on, id); err != nil {
-		return err
+	t, err := s.logged(s.review.NoteDone(on, id))
+	if err == nil {
+		// The user's words are checked against the note too.
+		s.checkWords(on, id)
 	}
-	s.storiesChanged()
-	// The user's words are checked against the note too.
-	s.checkWords(on, id)
-	return nil
+	return t, err
+}
+
+// logged is Today once words typed were logged, or the error of that. It
+// is the answer rather than told, as after an act, see acted: the window
+// shows what was typed by itself until Today holds it, and takes the one
+// for the other in one step, which it could not with the two on ways of
+// their own. No story moved, so nothing is researched for it.
+func (s *EtherTimes) logged(err error) (review.Today, error) {
+	if err != nil {
+		return review.Today{}, err
+	}
+	t, err := s.Today()
+	if err == nil {
+		s.previewAgain()
+	}
+	return t, err
 }
 
 // UndoAct takes back the last act on the brief, and RedoAct does the last

@@ -49,7 +49,7 @@ rest.
 | --- | --- | --- | --- |
 | 1 the interface | `frontend/src/App.svelte`, started by `frontend/src/main.ts` | the rail and which screen shows: Today, Sources, Searches and Tags at the top, Settings, Bugs and Updates at the foot | a screen's own layout |
 | 1 | `frontend/src/screens/`, `frontend/src/components/` | layout and wiring | logic worth a test, which goes in `frontend/src/lib/` |
-| 1 | `frontend/src/lib/` | what the interface keeps of what Go sent and of what the hand is doing, tested with Vitest, `frontend/src/lib/api.ts`, the one door to Go, and `frontend/src/lib/calls.ts`, what each call through it is to the app's log | a rule about a story, a source or a brief |
+| 1 | `frontend/src/lib/` | what the interface keeps of what Go sent and of what the hand is doing, tested with Vitest, `frontend/src/lib/api.ts`, the one door to Go, and `frontend/src/lib/calls.ts`, what each call through it is to the app's log | a rule about a story, a source or a brief, but for a copy held to Go's by shared cases, like `internal/review/testdata/typed.json` |
 | 2 the app's Go side | `cmd/ethertimes-app/` | the bindings on `*EtherTimes`, the window and its title bar, settings and keys, updates, Report a Problem, dictation, the app's log | a rule of the store or the engine. A binding asks and passes the answer on |
 | 3 publishing | `internal/publish/` | sending a brief through the newsletter service, `Service`, so nothing is sent twice, or handing it to Substack, and then posting it as a thread on a social network, `Network`. The one writer of a brief's post, step, link, send time and threads, and on Mark sent of the stories it held. See [the decision record](decisions/2026-12-11-the-brief-and-publishing.md) | a call of one service's own, which is its file under it, or a rule about what the brief says |
 | 3 | `internal/publish/kit/` | Kit's API v4 behind `Service`: broadcasts made, changed, read and sent, public on Kit's page of past briefs, the test sent to a tag of its own, and Kit's answers read as untrusted | a step of publishing, which is `internal/publish/`'s |
@@ -98,8 +98,8 @@ waiting for the day the two disagree.
 | one brief, with its items and stories | `briefs/<id>/brief.json` in the app's folder, see `internal/store/briefs.go` | `internal/store/`, by `Store.UpdateBrief` and, for the work on a brief, the three that refuse what may not change any more: `UpdateOpen`, `UpdateUnsent`, which [keeps what went out](decisions/2026-12-15-queue-after-publish.md), and `UpdateWork`, which [follows a story](decisions/2026-12-23-work-follows-its-story.md). Who writes which part is in the comment of `store.go` |
 | every act on a story, a draft, a source or a search, and every undo of one | `decisions.jsonl` in the app's folder, only ever appended to. An undo is a line of its own that names the line it takes back | `internal/store/decisions.go`, `Log.Append`, `Log.Undo` and `Log.Redo`. The acts on a story, a draft and the brief only from `internal/review/`, and publish with the Markdown that went out only from `internal/publish/` |
 | what the embedding model said of the open brief's texts, so a Collect after a restart asks it only about new items, [then the next brief's](decisions/2026-12-22-news-of-a-recent-brief-comes-back.md) | `briefs/<id>/points.bin` beside the brief, written whole and unflushed, see `internal/store/points.go` and [its record](decisions/2026-12-16-points-kept-with-their-brief.md) | only `internal/stories/`, as it groups and as a Collect reads, `stories.Ahead`. The next brief takes it over |
-| what the counts and the calendar read of a brief, the source, time and place of its items, which stories ran and how far publishing got, so an app just opened reads no old brief whole for them | `briefs/<id>/index.json` beside the brief, believed only for the brief of that size and time, see `internal/store/index.go` and [its record](decisions/2026-12-22-the-index-kept-with-its-brief.md) | only `internal/store/`, as it counts a brief it had to read whole |
-| a brief that is damaged, set aside so the rest of the app goes on without it | `briefs/<id>/brief.damaged.json`, the bytes as they were found, see `internal/store/damaged.go` and [its record](decisions/2026-12-24-a-damaged-file-is-set-aside.md) | only `internal/store/`, as it reads a brief that is no JSON any more. Forget empties it when it takes the words out of the others |
+| what the counts and the calendar read of a brief, the source, time and place of its items, which stories ran and how far publishing got, so an app just opened reads no old brief whole for them | `briefs/<id>/index.json` beside the brief, believed only for the brief of that size and time, see `internal/store/index.go` and [its record](decisions/2026-12-22-the-index-kept-with-its-brief.md) | only `internal/store/`, as it counts a brief it had to read whole, and as a brief goes out |
+| a brief that is no JSON any more, set aside so the rest of the app goes on without it | `briefs/<id>/brief.damaged.json`, the bytes as they were found, see `internal/store/damaged.go` and [its record](decisions/2026-12-24-a-damaged-file-is-set-aside.md) | only `internal/store/`, as it reads one, `Store.passOver`. Forget empties it when it takes the words out of the others |
 | the pages research gave the model for a story, so a way of asking can be tried again on them | `briefs/<id>/pages/<story>.json` beside the brief, written unflushed, see `internal/store/pages.go` and [its record](decisions/2026-12-20-research-keeps-the-pages-it-read.md) | only `cmd/ethertimes-app/` from `research.Run.KeepPages`, `Store.AddPages`. Forget removes them with the words of the brief's items |
 | the words research searches of each brief but the one researched, so a run reads only its own brief | memory, in the app's Go side, a part of each brief made again when the store wrote it since, `store.PerBrief`, see [its record](decisions/2026-12-21-the-archive-kept-a-brief-at-a-time.md) | only `internal/research/`, `research.Shelf`, held by `cmd/ethertimes-app/` |
 | the briefs of the last month as finding sources and the Searches page read them, most words left out | memory, in the app's Go side, each made again when the store wrote it since, `store.PerBrief`, see [its record](decisions/2026-12-23-what-is-made-of-a-brief-kept-until-it-changes.md) | only `internal/discover/`, `discover.Finder` |
@@ -109,16 +109,16 @@ waiting for the day the two disagree.
 | what Updates follows and how a build comes, the open pull requests GitHub named last, and when each build it saw was made | `updates.json` and `update-order.json` in the app's folder, written whole | the app's Go side, `cmd/ethertimes-app/updates.go` and `building.go` |
 | the copy of the code Build on this Mac builds from | `~/Library/Caches/The Ether Times/source`, outside the app's folder, since it can always be fetched again | `updates/build`, through git |
 | an update on trial: the build before it, and the build that last did not start | the folder `update-before` and the file `update-failed.json` in the app's folder, see [2026-11-28-a-build-that-does-not-start-is-undone.md](decisions/2026-11-28-a-build-that-does-not-start-is-undone.md) | the step that puts a build in place, `install.go`, and the build on trial as it starts and says it started, `trial.go` |
-| that a copy of the app is open on the folder, so a second one leaves it alone | `open.lock` in the app's folder, locked by the system until the copy ends, see [2026-12-24-one-copy-of-the-app-on-its-folder.md](decisions/2026-12-24-one-copy-of-the-app-on-its-folder.md) | the app as it starts, before anything else in the folder, `cmd/ethertimes-app/onecopy.go` |
+| who holds the app's folder, an open copy of the app, one on its way out or a build going in, so nobody else touches it or the bundle | a lock on `open.lock` in the folder, held by the system until the process ends, and in the file what holds it, see [its record](decisions/2026-12-24-one-copy-of-the-app-on-its-folder.md) | the app as it starts, before anything else in the folder, and the step that moves the bundle, both through `cmd/ethertimes-app/running.go` |
 | the app's log | the log folder, rotated, see [LOGGING.md](LOGGING.md) | `cmd/ethertimes-app/applog.go` |
 | which brief Today shows, when it is an earlier one chosen by the arrows or the calendar | memory, in the app's Go side, kept for as long as the app is open and ended by a newer brief, so the app opens on the newest | `cmd/ethertimes-app/today.go`, `ShowBrief`. What takes work is the store's rule, not this choice's, see [the brief's record](decisions/2026-12-11-the-brief-and-publishing.md#later-the-arrows-and-the-calendar-in-the-title-bar) |
-| what is on screen | the interface's stores in `frontend/src/lib/` | from what Go sends, and nothing else |
+| what is on screen | the interface's stores in `frontend/src/lib/` | from what Go sends, and over it [what the hand is typing into a story](decisions/2026-12-24-what-is-typed-lies-over-today.md), until Go has it |
 
 ## The programs that run
 
 One copy of the app runs on the app's folder at a time. A second one
 brings the first forward and ends, `onlyCopy` in
-`cmd/ethertimes-app/onecopy.go`.
+`cmd/ethertimes-app/running.go`.
 
 One app process holds the interface in the webview, WebKit on a Mac, and
 the Go side, with the speech model in the same process. A panic on a
@@ -194,7 +194,11 @@ which reads this file.
    rest.
 2. The files in the app's folder are the truth, and Go is the one that
    reads them. The interface shows what Go sends and keeps nothing of
-   its own beyond what the hand is doing. Held by the review.
+   its own beyond what the hand is doing. What is typed into a story
+   lies over what Go sent, `typing` in `frontend/src/lib/today.svelte.ts`,
+   until Go's answer to the last of it takes its place, see
+   [2026-12-24-what-is-typed-lies-over-today.md](decisions/2026-12-24-what-is-typed-lies-over-today.md).
+   Held by the review.
 3. Plain files, no database. Every file but the decision log is written
    whole and replaced in one step, so a crash leaves the last good file.
    The log is only appended to, and nothing rewrites a line of it. A

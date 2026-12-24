@@ -161,10 +161,34 @@ func TestTheAppsFolderIsCalledAfterTheApp(t *testing.T) {
 const updaterHelper = "WAILS_UPDATER_HELPER"
 
 // holdFolder names a folder the test binary holds as another copy of the
-// app would, see TestACrashLetsGoOfTheFolder.
-const holdFolder = "ETHERTIMES_TEST_HOLD_FOLDER"
+// app would, and holdAs says as what, see otherCopy. runsMain has it be the
+// app itself, and foundLock is where its stand-in for macOS's open writes
+// what the lock said, see TestTheProgramUndoesItsBuild.
+const (
+	holdFolder = "ETHERTIMES_TEST_HOLD_FOLDER"
+	holdAs     = "ETHERTIMES_TEST_HOLD_AS"
+	runsMain   = "ETHERTIMES_TEST_RUNS_MAIN"
+	foundLock  = "found-lock.txt"
+)
 
+// On the real disk: the stand-in for open is another process, and a file
+// is how the test hears of it.
 func TestMain(m *testing.M) {
+	if os.Getenv(runsMain) == "1" {
+		if filepath.Base(os.Args[0]) != "open" {
+			main()
+			os.Exit(0)
+		}
+		found := "free"
+		if _, free := aloneIn(appFolder()); !free {
+			as, _ := whoHolds(appFolder())
+			found = string(as)
+		}
+		if err := os.WriteFile(filepath.Join(appFolder(), foundLock), []byte(found), 0o600); err != nil {
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
 	// A restart hands over to a copy of the app's own program started as
 	// the updater's helper. The app answers that in application.New, but
 	// in a test the program is the test binary, which ran every test
@@ -178,15 +202,20 @@ func TestMain(m *testing.M) {
 		os.Exit(page.ServePDF(os.Stdin, os.Stdout))
 	}
 	// Started to be another copy of the app, it takes the folder, says so
-	// and stays until it is killed.
+	// and stays until its input is closed or it is killed. It says once more
+	// when it is called.
 	if dir := os.Getenv(holdFolder); dir != "" {
-		lock, err := onlyCopy(dir, goneAtLast)
-		if err != nil {
+		calls := called()
+		if _, err := lockFolder(dir, holder(os.Getenv(holdAs))); err != nil {
 			os.Exit(1)
 		}
-		fmt.Print("held")
+		fmt.Println("held")
+		go func() {
+			for range calls {
+				fmt.Println("called")
+			}
+		}()
 		_, _ = io.Copy(io.Discard, os.Stdin)
-		lock.release()
 		os.Exit(0)
 	}
 	// A test that hangs leaves what every goroutine was doing in the log.

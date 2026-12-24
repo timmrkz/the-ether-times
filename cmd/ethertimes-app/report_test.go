@@ -301,3 +301,34 @@ func TestAReportCarriesTheLastWeeksPages(t *testing.T) {
 		t.Errorf("pages of %v, want both briefs", got)
 	}
 }
+
+// A report carries a brief that is damaged as its bytes were found, as the
+// toast about it promises.
+//
+// On the real disk: the report and the app's log are written there.
+func TestAReportCarriesADamagedBrief(t *testing.T) {
+	testLog(t)
+	st, err := openStoreIn(afero.NewMemMapFs(), "/app", testClock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := st.data.NewBrief(st.data.Now(), st.data.Now().Add(-24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := afero.WriteFile(st.files, "/app/briefs/"+b.ID+"/brief.json", []byte(`{"items":[`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.data.Brief(b.ID); !errors.Is(err, istore.ErrDamaged) {
+		t.Fatalf("the brief answered %v, want ErrDamaged", err)
+	}
+	folder := t.TempDir()
+	f := &EtherTimes{store: st, reportFolder: func() string { return folder }, showReport: func(string) error { return nil }}
+	path, err := f.ReportProblem("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := unzipped(t, path)["briefs/"+b.ID+".json"]; got != `{"items":[` {
+		t.Errorf("the report holds %q of it", got)
+	}
+}

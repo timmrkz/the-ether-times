@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"path/filepath"
 	"slices"
 	"time"
@@ -50,8 +51,10 @@ type indexFile struct {
 	Way string `json:"way"`
 	// Size and Written are those of the brief.json it was made from,
 	// Written in nanoseconds since 1970.
-	Size    int64       `json:"size"`
-	Written int64       `json:"written"`
+	Size    int64 `json:"size"`
+	Written int64 `json:"written"`
+	// Damaged says that brief.json cannot be read, see damaged.go.
+	Damaged bool        `json:"damaged,omitempty"`
 	Index   *briefIndex `json:"index"`
 }
 
@@ -64,8 +67,8 @@ type briefIndex struct {
 	// ID is the brief's own, so a brief leaves itself out, see Tagged. The
 	// file does not say it, its folder does.
 	ID string `json:"-"`
-	// Damaged says the brief was set aside, see DamagedFile, and this is
-	// what it was when it was last counted. The file does not say it.
+	// Damaged says the brief cannot be read, see damaged.go, and this is
+	// what it was when it was last counted. The file says it, not its index.
 	Damaged bool `json:"-"`
 	// Out says the brief went out, see Brief.Out, Step is how far
 	// publishing got, Brief.Step, and To the end of its window.
@@ -152,7 +155,8 @@ func (s *Store) holdIndex(x *briefIndex) {
 // in memory, or the one in its folder, or, when neither is there or the
 // brief was written since, the one of the brief read whole, which is then
 // put in its folder for the next time the app opens. An act on a story
-// writes no index, so no key pressed on Today pays for one.
+// writes no index, so no key pressed on Today pays for one. A brief that
+// gets further on its way out does, see writeBrief.
 func (s *Store) indexOf(id string) (*briefIndex, error) {
 	if x, ok := s.index[id]; ok {
 		return x, nil
@@ -179,13 +183,19 @@ func (s *Store) indexOf(id string) (*briefIndex, error) {
 	}
 	x := s.index[id]
 	if info != nil && err == nil {
-		// One that cannot be written costs the next launch a read of the
-		// whole brief and nothing else, so it fails nothing here.
-		if raw, err := json.Marshal(indexFile{indexWay, info.Size(), info.ModTime().UnixNano(), x}); err == nil {
-			_ = fileio.WriteUnflushed(s.files, at, raw)
-		}
+		s.putIndex(at, info, x)
 	}
 	return x, nil
+}
+
+// putIndex writes x at the path at, as the index of the brief whose file is
+// info. One that cannot be written costs the next launch a read of the whole
+// brief, and one of a brief damaged by then what changed since, so it fails
+// nothing here.
+func (s *Store) putIndex(at string, info fs.FileInfo, x *briefIndex) {
+	if raw, err := json.Marshal(indexFile{indexWay, info.Size(), info.ModTime().UnixNano(), x.Damaged, x}); err == nil {
+		_ = fileio.WriteUnflushed(s.files, at, raw)
+	}
 }
 
 // readIndex reads the index at path, and nil when there is none, or it is
@@ -195,6 +205,7 @@ func (s *Store) readIndex(path string, size, written int64) *briefIndex {
 	if !ok || f.Way != indexWay || f.Size != size || f.Written != written {
 		return nil
 	}
+	f.Index.Damaged = f.Damaged
 	return f.Index
 }
 

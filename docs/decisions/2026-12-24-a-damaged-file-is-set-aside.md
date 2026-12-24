@@ -88,19 +88,25 @@ A list of the files to leave alone, kept in `ethertimes.json`.
 the app       cmd/ethertimes-app/damaged.go   a line in the app's log, and a toast for a brief
 the parts     stories, collect, discover,     pass over ErrDamaged for an ID they just listed
               review
-the store     internal/store/damaged.go       sets a brief aside, tells of it, keeps its index
+the store     internal/store/damaged.go       passes over a brief, tells of it, keeps its index
               internal/store/decisions.go     passes over a line of the log
-the disk      briefs/<id>/brief.damaged.json  the bytes as they were found
+the disk      briefs/<id>/brief.damaged.json  the bytes of one that is no JSON
 ```
 
-- **Damaged means no JSON.** A brief of a newer build, one whose fields
-  this build cannot make sense of, and one the disk did not give may all be
-  whole. Those are refused as before and stay where they are.
-- **A brief set aside is no brief.** No list, no calendar and no count of
+- **Damaged means that no build of this version can read it.** A brief of a
+  newer build and one the disk did not give may be whole. Those are refused
+  as before and stay where they are.
+- **Only one that is no JSON any more is moved.** One wrong character in a
+  time leaves JSON that does not fit. It is passed over the same way and
+  stays, since a later build may read it, and `index.json` says so, so it is
+  not found again at each start.
+- **A damaged brief is no brief.** No list, no calendar and no count of
   stories reads it. Its `index.json` still says whether it went out and
-  which items it told, so no email's number is given twice and its news
-  does not come back as new. The items of one that did not go out reached
-  nobody, so they are news again.
+  which items it told, so no email's number is given twice, its news does
+  not come back as new, and the next brief starts where it ended. For that
+  the index is written as a brief gets further on its way out, a few times
+  a day. The items of one that did not go out reached nobody, so they are
+  news again.
 - **Its ID is not given again.** The decision log and the newsletter
   service know the brief by it. The next brief of that day ends in `-2`.
 - **A line of the log is passed over where it stands**, since nothing
@@ -120,6 +126,11 @@ the disk      briefs/<id>/brief.damaged.json  the bytes as they were found
 - The brief the user works on can be the damaged one. Its stories are lost
   to Today, and the next Collect starts another.
 - An act on a damaged line is lost to Undo and to what learns from the log.
-- It costs one check that the bytes are JSON, and only for a brief that
-  did not parse.
-- What would show it wrong: a `brief.damaged.json` whose bytes are whole.
+- The queue of a damaged brief is lost with it. The next brief takes over
+  that of the one before.
+- A brief that went out under a build before this one says so in its index
+  once the app has counted, which it does as it is opened.
+- It costs one check that the bytes are JSON, only for a brief that did not
+  parse, and one small file written as a brief goes out.
+- What would show it wrong: a `brief.damaged.json` whose bytes are whole, or
+  an email with the number of the one before.

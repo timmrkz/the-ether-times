@@ -104,6 +104,16 @@ func TestAfterALaunchTheCountsReadNoBriefWhole(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// As a build that kept none left them.
+	indexes, err := afero.Glob(files, "/app/briefs/*/"+IndexFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range indexes {
+		if err := files.Remove(at); err != nil {
+			t.Fatal(err)
+		}
+	}
 	since := start.Add(-72 * time.Hour)
 	// One of the briefs leaves itself out, as one that goes out again does.
 	const except = "2026-12-09-2"
@@ -236,7 +246,8 @@ func TestAnIndexIsBelievedOnlyForItsOwnBrief(t *testing.T) {
 }
 
 // An act on Today writes its brief and no index, so a key pressed pays
-// for nothing more than it did.
+// for nothing more than it did. Only a brief that gets further on its way
+// out writes one, which it is counted by should it be damaged.
 func TestAnActWritesNoIndex(t *testing.T) {
 	t.Parallel()
 	s, files, c := open(t)
@@ -244,11 +255,24 @@ func TestAnActWritesNoIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.UpdateBrief(b.ID, fullBrief); err != nil {
-		t.Fatal(err)
-	}
-	if ok, _ := afero.Exists(files, "/app/briefs/"+b.ID+"/"+IndexFile); ok {
-		t.Error("writing a brief wrote its index too")
+	at := "/app/briefs/" + b.ID + "/" + IndexFile
+	for _, step := range []struct {
+		does   string
+		act    func(*Brief) error
+		writes bool
+	}{
+		{"an act on a brief that is open", func(b *Brief) error { err := fullBrief(b); b.Step, b.Link = "", ""; return err }, false},
+		{"going out", func(b *Brief) error { b.Step = StepSending; return nil }, true},
+		{"an act after it", func(b *Brief) error { b.Stories[0].Note = "Say why"; return nil }, false},
+		{"having gone out", func(b *Brief) error { b.Step = StepSent; return nil }, true},
+	} {
+		if err := s.UpdateBrief(b.ID, step.act); err != nil {
+			t.Fatal(err)
+		}
+		if ok, _ := afero.Exists(files, at); ok != step.writes {
+			t.Errorf("%s wrote an index: %v, want %v", step.does, ok, step.writes)
+		}
+		_ = files.Remove(at)
 	}
 }
 

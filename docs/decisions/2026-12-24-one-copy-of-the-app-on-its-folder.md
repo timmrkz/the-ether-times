@@ -14,6 +14,13 @@ folder: a setting changed in the first took away the source the second had
 added and the money it had counted against X's budget. What is being sent is
 known only in memory too, so both copies could send the same brief.
 
+A record of the same day,
+[no update goes in under an open app](2026-12-24-no-update-goes-in-under-an-open-app.md),
+gave the folder a lock on `open.lock`: open copies held it shared, beside
+one another, and the step that moves the app's bundle held it alone. It
+said that two copies still write over each other, and that this can build
+on it.
+
 The store is not the only one in the folder. The app's log, the trial of a
 build and `updates.json` are written there before or beside it.
 
@@ -31,7 +38,8 @@ temporary folder, and a message to the first copy.
 - Cost: few lines. But macOS clears files of the temporary folder nobody
   touched for some days, and an app left open longer loses its lock with
   the file. The lock says a name is taken and not a folder, and no test of
-  ours reaches it. Dropped as the lock, kept as the way to the first copy.
+  ours reaches it. And a copy that shows an alert holds it, so the next one
+  opened ends without a word, which a test on Linux showed. Dropped.
 
 ### 2. What changes together: the store refuses
 
@@ -51,8 +59,9 @@ temporary folder, and a message to the first copy.
 the process ends. The system lets go of it however that happens.
 
 - Layers: only the app's Go side. Names that cross: none.
-- Next changes: whatever else comes into the folder is held by it too.
-- Cost: one file of about 150 lines, and the system's own lock, `flock`.
+- Next changes: whatever else comes into the folder is held by it too, as
+  the step that moves the bundle is.
+- Cost: one file of about 200 lines, and the system's own lock, `flock`.
 
 ### 4. What runs together: both copies run and share
 
@@ -87,29 +96,42 @@ that finds another number than its own is refused.
 
 ```
 the app       cmd/ethertimes-app/main.go      onlyCopy, first of all that main does in the folder
-              cmd/ethertimes-app/onecopy.go   the lock, and what the refused copy does
+the step      cmd/ethertimes-app/install.go   aloneIn, while it moves the bundle
+both          cmd/ethertimes-app/running.go   the lock, what its holder says it is, the refused copy
 the system    open.lock in the app's folder   flock, let go of as the process ends
 ```
 
-- **The refused copy** tells the first through Wails, whose window comes
-  forward, and ends. It writes nothing, not even the app's log. When the
-  first does not hear it, an alert says another copy is open.
-- **A copy on its way out** writes its process into the file. Quitting takes
-  a moment, and the app opened again in it waits for that process to end
-  and then opens, rather than end beside an app that is closing. On
-  Relaunch it writes nothing, since the new build is opened by itself.
-- **A build that undoes itself** lets go of the folder before it opens the
-  build before.
-- **The copies of the program that are not the app**, one that reads a PDF,
-  checks that a build loads or puts a build in place, never ask for the
-  lock.
-- **A disk that takes no lock** is a line in the log, and the app opens as
-  it did before.
+One holds the folder at a time, and writes into the file what it is and its
+process: an open app, an app on its way out, or a build going in. Nobody
+holds it shared any more. What a start does depends on the holder:
+
+- **An open app** is called forward with a signal to the process it wrote,
+  and the second copy ends. It writes nothing, not even the app's log. The
+  signal is `SIGCONT`, which does nothing to a program that does not listen
+  for it.
+- **An app on its way out** is waited for, up to a minute, since quitting
+  takes a moment and the app opened again in it should open. On Relaunch
+  the app does not say it is on its way out, since the new build is opened
+  by itself.
+- **A build going in** is waited for too. When the app finds another file in
+  the place of its program after the wait, it opens that build and ends.
+- **None of them in time, or one of a build before this**, and an alert says
+  which it is.
+
+An app that opens another build in its place, or undoes its own, says it is
+on its way out and keeps the lock until it ends, so nobody comes between.
+The step is refused by any holder, and the open copy finds the build again.
+
+**The copies of the program that are not the app**, one that reads a PDF or
+checks that a build loads, never ask for the lock. **A disk that takes no
+lock** is a line in the log, and the app opens and updates as before.
 
 ## What follows
 
 - It costs one file opened and locked as the app starts.
 - `make run` while the app is open brings the open app forward and says in
   the terminal to quit it first.
+- On Relaunch, an app opened by hand while the build goes in no longer
+  leaves two open: one of them calls the other and ends.
 - What would show it wrong: the app not opening while no copy of it runs,
   or a new build that does not come up after Relaunch.

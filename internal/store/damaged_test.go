@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"slices"
@@ -33,7 +34,11 @@ func overwrite(t *testing.T, files afero.Fs, id, raw string) {
 // Publish, issue 560.
 func TestADamagedBriefIsSetAsideAndTheRestGoesOn(t *testing.T) {
 	t.Parallel()
-	for name, raw := range map[string]string{"cut short": `{"version":1,"items":[{"id"`, "empty": "", "a wrong byte": `{"version"x1}`} {
+	for name, raw := range map[string]string{
+		"cut short": `{"version":1,"items":[{"id"`, "empty": "", "a wrong byte": `{"version"x1}`,
+		// JSON still, of which the time and the items cannot be read.
+		"a wrong character in a time": `{"version":1,"window":{"to":"2x26-12-09T12:00:00Z"}}`, "a field of another kind": `{"version":1,"items":"none"}`,
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			s, files, c := open(t)
@@ -41,10 +46,6 @@ func TestADamagedBriefIsSetAsideAndTheRestGoesOn(t *testing.T) {
 			c.at = start.Add(4 * 24 * time.Hour)
 			b, err := s.OpenBrief(c.now())
 			if err != nil {
-				t.Fatal(err)
-			}
-			// The app was opened since, and counted.
-			if _, err := reopened(t, files, c).Sent(); err != nil {
 				t.Fatal(err)
 			}
 			overwrite(t, files, old, raw)
@@ -87,6 +88,12 @@ func TestADamagedBriefIsSetAsideAndTheRestGoesOn(t *testing.T) {
 				s = reopened(t, files, c)
 				s.HearDamage(func(d Damage) { heard = append(heard, d) })
 			}
+			// What is JSON stays, since another build may read it.
+			if _, aside := briefFiles(old); json.Valid([]byte(raw)) {
+				if moved, _ := afero.Exists(files, aside); moved {
+					t.Error("the brief was moved")
+				}
+			}
 			if got, err := s.BriefBytes(old); err != nil || string(got) != raw {
 				t.Errorf("the file kept is %q, %v, want %q", got, err, raw)
 			}
@@ -109,6 +116,9 @@ func TestADamagedBriefNobodyCountedCostsNothingElse(t *testing.T) {
 		t.Fatal(err)
 	}
 	overwrite(t, files, old, "{")
+	if err := files.Remove("/app/briefs/" + old + "/index.json"); err != nil {
+		t.Fatal(err)
+	}
 	s = reopened(t, files, c)
 	if n, err := s.OutBefore(b.ID); err != nil || n != 0 {
 		t.Errorf("counted %d before it, %v", n, err)
@@ -150,6 +160,75 @@ func TestADamagedNewestBriefMakesRoomForAnother(t *testing.T) {
 	}
 }
 
+// The brief sent yesterday is damaged before the app was opened again. The
+// next Collect starts where it ended and drops what it told, and the email
+// has the number after it. Before, only an app opened since had written down
+// that it went out, so its number and its news went out again.
+func TestTheBriefJustSentIsDamaged(t *testing.T) {
+	t.Parallel()
+	s, files, c := open(t)
+	oldBrief(t, s, start, start, true)
+	sent := start.Add(24 * time.Hour)
+	last := oldBrief(t, s, sent, sent, true)
+	overwrite(t, files, last, "{")
+	c.at = sent.Add(24 * time.Hour)
+	for range 2 {
+		s = reopened(t, files, c)
+		b, _, err := s.BriefToCollect(c.now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !b.Window.From.Equal(sent) {
+			t.Errorf("the next brief starts at %v, want %v", b.Window.From, sent)
+		}
+		if n, err := s.OutBefore(b.ID); err != nil || n != 2 {
+			t.Errorf("the email's number counts %d before it, %v, want 2", n, err)
+		}
+		if seen, err := s.ItemIDs(start); err != nil || !seen["a"] {
+			t.Errorf("what it told is new again: %v, %v", seen, err)
+		}
+	}
+}
+
+// A brief before a damaged one that went out is over, though it never went
+// out itself.
+func TestNoBriefBeforeADamagedOneThatWentOutIsWorkedOn(t *testing.T) {
+	t.Parallel()
+	s, files, c := open(t)
+	before := oldBrief(t, s, start, start, false)
+	last := oldBrief(t, s, start.Add(time.Minute), start.Add(time.Minute), true)
+	overwrite(t, files, last, "{")
+	c.at = start.Add(time.Hour)
+	b, opened, err := reopened(t, files, c).BriefToCollect(c.now())
+	if err != nil || !opened || b.ID == before || b.ID == last {
+		t.Errorf("a Collect works on %q, opened %v, %v, want a new one", b.ID, opened, err)
+	}
+}
+
+// A damaged brief that is put right is a brief again.
+func TestADamagedBriefPutRightIsABriefAgain(t *testing.T) {
+	t.Parallel()
+	s, files, c := open(t)
+	old := oldBrief(t, s, start, start, true)
+	path, _ := briefFiles(old)
+	whole, err := afero.ReadFile(files, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	overwrite(t, files, old, `{"version":1,"items":"none"}`)
+	if _, err := s.Brief(old); !errors.Is(err, ErrDamaged) {
+		t.Fatalf("answered %v, want ErrDamaged", err)
+	}
+	overwrite(t, files, old, string(whole))
+	s = reopened(t, files, c)
+	if _, err := s.Brief(old); err != nil {
+		t.Error(err)
+	}
+	if ids, err := s.Briefs(); err != nil || !slices.Equal(ids, []string{old}) {
+		t.Errorf("the briefs are %v, %v", ids, err)
+	}
+}
+
 // noReads is a disk that does not give a brief's file.
 type noReads struct{ afero.Fs }
 
@@ -160,8 +239,8 @@ func (n noReads) Open(name string) (afero.File, error) {
 	return n.Fs.Open(name)
 }
 
-// Only damage is set aside. A brief of a newer build, one this build cannot
-// make sense of, and one the disk does not give right now are all whole, so
+// Only damage is set aside. A brief of a newer build, whatever is
+// in it, and one the disk does not give right now are all whole, so
 // they stay where they are for whoever can read them.
 func TestABriefThatIsWholeIsNeverSetAside(t *testing.T) {
 	t.Parallel()
@@ -169,9 +248,9 @@ func TestABriefThatIsWholeIsNeverSetAside(t *testing.T) {
 		raw   string
 		under func(afero.Fs) afero.Fs
 	}{
-		"of a newer build":                {raw: `{"version":99}`},
-		"with a field of another kind":    {raw: `{"version":1,"items":"none"}`},
-		"on a disk that does not give it": {raw: `{"version":1}`, under: func(f afero.Fs) afero.Fs { return noReads{f} }},
+		"of a newer build": {raw: `{"version":99}`},
+		"of a newer build, with fields this one cannot read": {raw: `{"version":99,"items":"none"}`},
+		"on a disk that does not give it":                    {raw: `{"version":1}`, under: func(f afero.Fs) afero.Fs { return noReads{f} }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -201,41 +280,46 @@ func TestABriefThatIsWholeIsNeverSetAside(t *testing.T) {
 	}
 }
 
-// The words of other people in a brief that was set aside go when they go
+// The words of other people in a damaged brief go when they go
 // from every other brief, and the brief is still counted after.
-func TestForgetEmptiesABriefThatWasSetAside(t *testing.T) {
+func TestForgetEmptiesADamagedBrief(t *testing.T) {
 	t.Parallel()
-	s, files, c := open(t)
-	old := oldBrief(t, s, start, start, true)
-	c.at = start.Add(24 * time.Hour)
-	b, err := s.OpenBrief(c.now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := s.AddPages(old, "s1", []ResearchPage{{}}); err != nil {
-		t.Fatal(err)
-	}
-	overwrite(t, files, old, `{"items":[{"text":"What they wrote"`)
-	if _, err := s.Forget(start.Add(-time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.Brief(old); !errors.Is(err, ErrDamaged) {
-		t.Fatalf("answered %v, want ErrDamaged", err)
-	}
-	if got, _ := s.BriefBytes(old); len(got) == 0 {
-		t.Fatal("a brief not old yet was emptied")
-	}
-	if _, err := s.Forget(start.Add(time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := s.BriefBytes(old); err != nil || len(got) != 0 {
-		t.Errorf("the file still holds %q, %v", got, err)
-	}
-	if has, _ := afero.DirExists(files, "/app/briefs/"+old+"/pages"); has {
-		t.Error("the pages research read are still there")
-	}
-	if n, err := reopened(t, files, c).OutBefore(b.ID); err != nil || n != 1 {
-		t.Errorf("counted %d before it, %v, want 1", n, err)
+	for name, raw := range map[string]string{"set aside": `{"items":[{"text":"What they wrote"`, "left in its place": `{"version":1,"items":"What they wrote"}`} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, files, c := open(t)
+			old := oldBrief(t, s, start, start, true)
+			c.at = start.Add(24 * time.Hour)
+			b, err := s.OpenBrief(c.now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.AddPages(old, "s1", []ResearchPage{{}}); err != nil {
+				t.Fatal(err)
+			}
+			overwrite(t, files, old, raw)
+			if _, err := s.Forget(start.Add(-time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.Brief(old); !errors.Is(err, ErrDamaged) {
+				t.Fatalf("answered %v, want ErrDamaged", err)
+			}
+			if got, _ := s.BriefBytes(old); len(got) == 0 {
+				t.Fatal("a brief not old yet was emptied")
+			}
+			if _, err := s.Forget(start.Add(time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := s.BriefBytes(old); err != nil || len(got) != 0 {
+				t.Errorf("the file still holds %q, %v", got, err)
+			}
+			if has, _ := afero.DirExists(files, "/app/briefs/"+old+"/pages"); has {
+				t.Error("the pages research read are still there")
+			}
+			if n, err := reopened(t, files, c).OutBefore(b.ID); err != nil || n != 1 {
+				t.Errorf("counted %d before it, %v, want 1", n, err)
+			}
+		})
 	}
 }
 

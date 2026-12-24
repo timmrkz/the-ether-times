@@ -88,16 +88,28 @@ func main() {
 	// on quit and on Relaunch, see install.go.
 	installIfAsked()
 	// One copy at a time from here on, before anything in the app's folder
-	// is read or written, see onecopy.go.
-	lock, lockErr := onlyCopy(appFolder(), goneAtLast)
-	if errors.Is(lockErr, errOpenAlready) {
-		leaveToTheFirst()
+	// is read or written, see running.go. One opened while a build went in
+	// opens that build and ends.
+	calls := called()
+	program, _ := os.Executable()
+	stayed := inPlace(program)
+	lock, lockErr := onlyCopy(appFolder(), func(pid int) bool { return gone(pid, installGrace) })
+	if errors.Is(lockErr, errHeld) {
+		leaveToTheFirst(appFolder())
 	}
 	theLog.started()
 	if lockErr != nil {
 		// A disk that takes no lock keeps nobody from the app.
 		theLog.line(zerolog.WarnLevel, "app").Err(lockErr).Msg("the app's folder could not be locked, so a second copy could open on it")
 	}
+	if app := runningApp(); app != "" && !stayed() && openInstead(lock, app, launchApp) {
+		os.Exit(0)
+	}
+	go func() {
+		for range calls {
+			comeForward()
+		}
+	}()
 	// A build on trial counts its start, and one that did not say it
 	// started twice puts the build before back and ends here, before it
 	// reads the app's files, see trial.go.
@@ -183,12 +195,6 @@ func main() {
 	// Cmd+Q ends the process from inside Cocoa once the shutdown hooks
 	// have run, so this has to be one of them.
 	quit := sync.OnceFunc(func() {
-		// The app opened again from here on waits for this one to end. On
-		// Relaunch the new build is opened as this one ends, so one opened
-		// by hand meanwhile leaves the folder to it.
-		if !svc.updates.relaunchingNow() {
-			lock.leaving()
-		}
 		svc.closeDown()
 	})
 	// What Cmd+Q does, see quit.go. The hook above stays for whatever
@@ -213,9 +219,8 @@ func main() {
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
-		SingleInstance: singleCopy(comeForward),
-		OnShutdown:     quit,
-		ShouldQuit:     leave.shouldQuit,
+		OnShutdown: quit,
+		ShouldQuit: leave.shouldQuit,
 		// What Wails says goes into the app's log. Its debug lines are one
 		// for every request the window makes.
 		Logger: theLog.slog("wails", zerolog.InfoLevel),
@@ -335,7 +340,7 @@ type EtherTimes struct {
 	reportChrome atomic.Pointer[chromeWatch]
 	store        *store
 	// The lock on the app's folder, held until the app has ended, see
-	// onecopy.go. nil in a test.
+	// running.go. nil in a test.
 	lock *folderLock
 	// Finding and installing a newer build of the app, see updates.go.
 	updates *updating
@@ -398,7 +403,7 @@ type EtherTimes struct {
 	// resuming is the research a Relaunch ended, held until the window
 	// first asks for Today, see researchAtStart.
 	resuming heldForWindow
-	// damage tells the window of a brief that was set aside, see damaged.go.
+	// damage tells the window of a brief that is damaged, see damaged.go.
 	damage damage
 	// finding runs Find sources, see finding.go, and searches lists what
 	// its runs ask Exa, discover.Finder.Searches, for the Searches page.

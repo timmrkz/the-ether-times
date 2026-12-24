@@ -89,7 +89,7 @@ func (s *EtherTimes) tellWindow(w emitter) {
 	s.collecting.told = func(c Collecting) { collectingEvent.to(w, c) }
 	// Find sources, as it goes, see finding.go.
 	s.finding.told = func(f SourceFinding) { findingEvent.to(w, f) }
-	// A brief that is damaged, as it is set aside, see damaged.go.
+	// A brief that is damaged, as it is found, see damaged.go.
 	s.damage.tell = func(text string) { damagedEvent.to(w, text) }
 	s.store.data.HearDamage(s.damage.heard)
 }

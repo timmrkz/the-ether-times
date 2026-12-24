@@ -26,11 +26,11 @@ import (
 // knows it, and its source, its time, its kind and its place, which the
 // counts of a source's life read, see SourceCounts. The newest brief is
 // left alone while it has not gone out, since it is the one Today works
-// on. A brief that was set aside loses all that is in its file. A brief whose items have nothing left to forget is not read, its
-// index says so, see briefIndex.Words, so a collection pays for this only once a brief
+// on. A damaged brief loses all that is in its file. A brief whose items
+// have nothing left to forget is not read, its index says so, see briefIndex.Words, so a collection pays for this only once a brief
 // is old. It gives how many items it emptied, for the app's log.
 func (s *Store) Forget(before time.Time) (int, error) {
-	old, pages, aside, err := s.toForget(before)
+	old, pages, damaged, err := s.toForget(before)
 	if err != nil {
 		return 0, err
 	}
@@ -50,8 +50,8 @@ func (s *Store) Forget(before time.Time) (int, error) {
 	for _, id := range pages {
 		errs = append(errs, s.forgetPages(id))
 	}
-	for _, id := range aside {
-		errs = append(errs, s.forgetAside(id))
+	for _, id := range damaged {
+		errs = append(errs, s.forgetDamaged(id))
 	}
 	return n, errors.Join(errs...)
 }
@@ -66,9 +66,9 @@ func (s *Store) forgetPages(brief string) error {
 // toForget is the briefs with words of an item Forget takes out, those
 // with pages research read, which a brief whose items an older build
 // emptied, or that holds only stories of Tim's own, may keep though no item
-// has words left, and those set aside whose file still holds what was in
-// it, see DamagedFile.
-func (s *Store) toForget(before time.Time) (words, pages, aside []string, err error) {
+// has words left, and the damaged ones whose file still holds something, see
+// DamagedFile.
+func (s *Store) toForget(before time.Time) (words, pages, damaged []string, err error) {
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
 	ids, err := s.everyBrief()
@@ -82,8 +82,8 @@ func (s *Store) toForget(before time.Time) (words, pages, aside []string, err er
 			return nil, nil, nil, err
 		}
 		if x.Damaged {
-			if size, _, err := s.isAside(id); x.To.Before(before) && err == nil && size > 0 {
-				aside = append(aside, id)
+			if x.To.Before(before) && s.holdsWords(id) {
+				damaged = append(damaged, id)
 			}
 			continue
 		}
@@ -101,7 +101,7 @@ func (s *Store) toForget(before time.Time) (words, pages, aside []string, err er
 			}
 		}
 	}
-	return words, pages, aside, nil
+	return words, pages, damaged, nil
 }
 
 // ran is the items of the stories b ran, see Brief.Ran.

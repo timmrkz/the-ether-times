@@ -89,9 +89,9 @@ jobs:
               - '!.claude/**'
             goread:
               - 'frontend/src/lib/{api,calls}.ts'
-            # The tag token and amount cases are read by the interface's tests too.
+            # The tag token, amount and typed words cases are read by the interface's tests too.
             interface:
-              - '{frontend/**,.github/workflows/**,.github/actions/**,docker/ci/Dockerfile,Makefile,internal/store/testdata/tag-tokens.json,internal/stories/testdata/amounts.json}'
+              - '{frontend/**,.github/workflows/**,.github/actions/**,docker/ci/Dockerfile,Makefile,internal/store/testdata/tag-tokens.json,internal/stories/testdata/amounts.json,internal/review/testdata/typed.json}'
             # One line: with predicate-quantifier every, two lines must
             # both match.
             mac:

@@ -11,7 +11,7 @@ import (
 )
 
 // damage says what the store found damaged: every time in the app's log, by
-// its id and never its words, and a brief that was set aside in a toast too.
+// its id and never its words, and a damaged brief in a toast too, once.
 // One found before the window listens, as the app starts, is said once it
 // does. A line of the decision log is said in the app's log alone: it is
 // passed over at every start, and there is nothing to do about it.
@@ -32,13 +32,13 @@ func (d *damage) heard(found istore.Damage) {
 		return
 	}
 	theLog.line(zerolog.ErrorLevel, "store").Str("brief", found.Brief).
-		Msg("a brief is damaged and was set aside, and the app goes on without it")
+		Msg("a brief is damaged, and the app goes on without it")
 	day := found.Brief
 	if at, err := time.Parse(time.DateOnly, day[:len(time.DateOnly)]); err == nil {
 		day = at.Format("2 January 2006")
 	}
 	d.mu.Lock()
-	d.waiting = append(d.waiting, fmt.Sprintf("The brief of %s is damaged, so it was set aside and the app goes on without it. Its file is kept, and a report brings it along.", day))
+	d.waiting = append(d.waiting, fmt.Sprintf("The brief of %s is damaged, so the app goes on without it. Its file is kept, and a report brings it along.", day))
 	d.mu.Unlock()
 	d.say()
 }

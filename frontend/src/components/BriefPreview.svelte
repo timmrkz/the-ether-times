@@ -33,7 +33,7 @@
   import { preview } from "../lib/preview.svelte";
   import { afterRest } from "../lib/rest";
   import { act } from "../lib/said";
-  import { findTags, tagOf, withoutTag } from "../lib/tags";
+  import { findTags, marksIn, taggingOf, tagOf, withoutTag } from "../lib/tags";
   import { emailFrame, type FromFrame, type ToFrame } from "../lib/emailframe";
   import { tags } from "../lib/tags.svelte";
   import { today } from "../lib/today.svelte";
@@ -61,9 +61,15 @@
   // on, so the preview stays open from day to day, as Tim asked, 12
   // December 2026.
   const brief = $derived(today.now?.brief);
+  // Whether the email read last is from before something changed on Today,
+  // a word typed on a card above all: it is not shown then, but the one
+  // read now, once what was typed is kept, as Tim asked on 24 December
+  // 2026. The page is made meanwhile, so nothing waits for it.
+  let old = $state(untrack(() => !!preview.now && (preview.left !== today.now || today.typedInto())));
+  onDestroy(() => (preview.left = today.now));
   $effect(() => {
     void brief;
-    untrack(() => void preview.load());
+    untrack(() => void today.notes.then(() => preview.load()).finally(() => (old = false)));
   });
   // The Go side tells the email again while it is open, see
   // preview.watch.
@@ -103,7 +109,7 @@
   let typing = $state(false);
   let saving: number | null = null;
   $effect(() => {
-    if (!p || typing) return;
+    if (!p || typing || old) return;
     if (title && title.value !== p.title) title.value = p.title;
   });
   function changed() {
@@ -125,6 +131,7 @@
     save();
     today.notes = today.notes
       .then(() => api.editDone(""))
+      .then((t) => today.take(t, true))
       .catch(() => {})
       .finally(() => (typing = false));
   }
@@ -179,7 +186,8 @@
   let made = $state(0);
   const tell = (m: ToFrame) => frame?.contentWindow?.postMessage(m, "*");
   $effect(() => {
-    if (!made || !p || mailTyping.holds) return;
+    if (!made || !p || old) return;
+    if (mailTyping.holds) return tell({ kind: "ethertimes-line", html: p.html });
     tell({ kind: "ethertimes-show", brief: p.brief, html: p.html, fields: today.readOnly ? [] : $state.snapshot(p.fields ?? []), most: p.cashtags_a_post, keys: ["f", ...cmdKeys(keymap.now)] });
   });
   // A press in the frame reaches no listener of the window, so it is said
@@ -203,6 +211,9 @@
         break;
       case "ethertimes-typed":
         mailTyping.typed(m.story, m.words);
+        // A tag and a cashtag take their colour as they are typed, as on a
+        // card.
+        if (m.letters) tell({ kind: "ethertimes-marks", story: m.story, letters: m.letters, marks: marksIn(m.letters, tags.kept, taggingOf(today.now, m.story)) });
         break;
       case "ethertimes-key":
         // The words are kept and logged before what the key does.
@@ -302,7 +313,7 @@
   // that does not go out: they are why Publish waits, as Tim asked on 21
   // December 2026. Only the app's frame, the email itself has them blue.
   const over = (most: number, err: string) =>
-    most > 0 ? `<style>body [data-cashtag]${Array.from({ length: most }, (_, i) => `:not([data-cashtag="${i + 1}"])`).join("")}{color:${err}!important}::highlight(tag-out){color:${err}}</style>` : "";
+    most > 0 ? `<style>body [data-cashtag]${Array.from({ length: most }, (_, i) => `:not([data-cashtag="${i + 1}"])`).join("")}{color:${err}!important}</style>` : "";
 
   // A click on a tag in the email opens the menu a tag has in a draft,
   // narrower, by where the click was, as Tim chose on 20 December 2026:
@@ -367,10 +378,10 @@
   // at every read: a page made again loses the caret and the words typed.
   const most = $derived(p?.cashtags_a_post ?? 0);
   const page = $derived.by(() => {
-    const worn = `${fit(paper, ink, faces, edge)}${dark ? darkStyle : ""}${over(most, err)}`;
+    const worn = `${fit(paper, ink, faces, edge)}${dark ? darkStyle : ""}${over(most, err)}<style>::highlight(tag-out){color:${err}}</style>`;
     return untrack(() => {
       const { brief, top } = preview.place;
-      return `<!doctype html><html data-brief="${p?.brief ?? ""}" data-top="${brief === p?.brief ? top : 0}"><head><meta charset="utf-8">${policy}${script}${worn}</head><body>${p?.html ?? ""}</body></html>`;
+      return `<!doctype html><html data-brief="${p?.brief ?? ""}" data-top="${brief === p?.brief ? top : 0}"><head><meta charset="utf-8">${policy}${script}${worn}</head><body>${old ? "" : (p?.html ?? "")}</body></html>`;
     });
   });
 

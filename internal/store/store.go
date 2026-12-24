@@ -304,7 +304,7 @@ type Store struct {
 	// is read or written, and in the brief's folder, see indexOf.
 	briefs sync.Mutex
 	index  map[string]*briefIndex
-	// damaged hears of each brief set aside, under briefs, see HearDamage.
+	// damaged hears of each damaged brief, under briefs, see HearDamage.
 	damaged func(Damage)
 	// writes counts the writes of each brief while the app runs, see
 	// Writes, under briefs.

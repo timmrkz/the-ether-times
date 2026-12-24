@@ -1,7 +1,9 @@
 import { describe, expect, test } from "vitest";
 
 import type { Collecting, StoryRow, Today } from "./api";
-import { after, busyIn, cards, heardDraft, heardResearch, inLine, placeAtPress, type Heard, dragged, dropAct, dropBefore, found, groupOf, markAct, merges, sameRow, searched, snapShare, sourceNames, stepTo, tabWork, takesDone, tally, todayKey, unsent, walked, workOn } from "./today";
+import { after, busyIn, cards, heardDraft, heardResearch, inLine, placeAtPress, type Heard, dragged, dropAct, dropBefore, firstLine, found, groupOf, markAct, merges, sameRow, searched, snapShare, sourceNames, stepTo, tabWork, takesDone, tally, todayKey, typeOver, unsent, walked, workOn } from "./today";
+// The cases Go's internal/review reads too, so both name a story alike.
+import shared from "../../../internal/review/testdata/typed.json";
 
 const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryRow => ({
   id,
@@ -588,5 +590,31 @@ describe("cards", () => {
     expect(shape(ids(6), [])).toBe("6");
     expect(shape(ids(6), [0, -2, 2.5, Number.NaN])).toBe("6");
     expect(shape(ids(6), [3, 3])).toBe("3 |3| 3");
+  });
+});
+
+describe("what is typed", () => {
+  test.each(shared.lines)("a note names its story $line, as Go names it", ({ note, line }) => {
+    expect(firstLine(note)).toBe(line);
+  });
+
+  test("shows in the row of its story alone, and counts in the brief's reading time only for a story of the brief", () => {
+    const t = { ...today(["a", "b"], ["q"], []), seconds: 20 };
+    typeOver(t, "a", { brief: "b", headline: "A", seconds: 4 });
+    typeOver(t, "q", { brief: "b", headline: "Q", seconds: 9 });
+    expect(t.in_brief.map((r) => [r.headline, r.seconds])).toEqual([["A", 4], ["b", 0]]);
+    expect(t.queued[0].headline).toBe("Q");
+    expect(t.seconds).toBe(24);
+    // The search finds a row by what Go said of it, so none leaves the
+    // list under the hand.
+    expect(t.in_brief[0].find).toBe("a");
+  });
+
+  test("shows on no other brief, and a note has no time to read", () => {
+    const t = { ...today(["a"], [], []), seconds: 20 };
+    typeOver(t, "a", { brief: "another", headline: "A", seconds: 4 });
+    expect(t.in_brief[0].headline).toBe("a");
+    typeOver(t, "a", { brief: "b", headline: "A" });
+    expect([t.in_brief[0].headline, t.seconds]).toEqual(["A", 20]);
   });
 });

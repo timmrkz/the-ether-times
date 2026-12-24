@@ -4,7 +4,7 @@
   import { findingWords, paneChecks } from "../lib/brief";
   import { today } from "../lib/today.svelte";
   import { collecting } from "../lib/collecting.svelte";
-  import { busyIn, inLine, rowOf, sourceNames, takesDone, unsent, workOn } from "../lib/today";
+  import { busyIn, firstLine, inLine, rowOf, sourceNames, takesDone, unsent, workOn } from "../lib/today";
   import { Drag, type Hand } from "../lib/drag.svelte";
   import { onePress } from "../lib/press";
   import { toasts } from "../lib/toast.svelte";
@@ -112,7 +112,12 @@
   // is the one the headline links to, in the email too. A click opens it
   // in the browser, read by the Go side from the brief, never from here,
   // see OpenItem.
-  const items = $derived(sourceNames(story?.items ?? []));
+  // While the note of a story of Tim's own is typed into, the row of them
+  // neither comes nor goes, since the note stands under it and would move
+  // under the hand. What the row says follows.
+  const read = $derived(sourceNames(story?.items ?? []));
+  let stood = $state.raw<ReturnType<typeof sourceNames> | null>(null);
+  const items = $derived(stood && (stood.length === 0) !== (read.length === 0) ? stood : read);
   function openItem(n: number) {
     // An item of a brief older than 60 days has no page any more, see
     // store.Forget, so a click on it asks for nothing.
@@ -238,6 +243,26 @@
   // review.NoteDone, and the acts wait for it, see today.notes.
   let note = $state<Note>();
   const track = (p: Promise<unknown>) => (today.notes = p);
+  // A story of Tim's own that Write has not worded yet is called by the
+  // first line of its note, and its sources are the links there, so its
+  // row follows every key and its pills every time the note is kept. The
+  // links are asked for only once it is left, see checking on the Go side.
+  const own = $derived(!!row?.own);
+  const namedByNote = $derived(own && !row?.drafted);
+  async function keepNote(text: string) {
+    await api.note(brief, id, text);
+    today.noted(brief, id, text);
+    if (own) today.again(id);
+  }
+  function noteTyped(text: string) {
+    if (own) stood ??= items;
+    if (namedByNote) today.typing(id, { headline: firstLine(text) });
+  }
+  function noteDone() {
+    const kept = today.logged(id, () => api.noteDone(brief, id));
+    if (own) void kept.then(() => today.again(id)).catch(() => {}).then(() => (stood = null));
+    return kept;
+  }
 
   // N on Today puts the keyboard in the note.
   export function focusNote() {
@@ -275,7 +300,6 @@
   // it is added. Left as it came, with nothing in its note and no draft,
   // it is taken back once the pane goes, see review.Leave: after the
   // note has its last word saved, which the note does as it goes.
-  const own = $derived(!!row?.own);
   // A story of Tim's own with nothing in its note has nothing to draft
   // from yet, so Write waits for its first words.
   let blank = $state(true);
@@ -483,8 +507,9 @@
         : "Note. Say or type why, or what to change, with links to read: Write uses it, and the judge learns from it"}
       tall={own}
       bind:blank
-      save={(text) => api.note(brief, id, text).then(() => today.noted(brief, id, text))}
-      done={() => api.noteDone(brief, id)}
+      typed={noteTyped}
+      save={keepNote}
+      done={noteDone}
       {track}
     />
     {#if story && story.unread.length > 0}
