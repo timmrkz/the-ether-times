@@ -55,8 +55,8 @@ type amount struct {
 
 // amountPattern is a number as the sources and drafts write them: with
 // commas or not, a point, a sign of money before it and a unit after, with
-// a space, one that does not break, a hyphen or nothing between: $3.5T,
-// $250-million.
+// a space, one that does not break or nothing between, or a hyphen after a
+// sign of money: $3.5T, $250-million.
 var amountPattern = regexp.MustCompile(`(?i)(\$\s?)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:[\s\x{a0}\x{202f}-]?(%|percent\b|per cent\b|k\b|thousand\b|m\b|mn\b|mln\b|million\b|b\b|bn\b|bln\b|billion\b|t\b|tn\b|trn\b|trillion\b))?`)
 
 // sizes are what a word of size makes a number.
@@ -98,9 +98,13 @@ func amountsIn(text string) []written {
 		if err != nil {
 			continue
 		}
-		unit := ""
+		unit, end := "", m[1]
 		if m[8] >= 0 {
 			unit = strings.ToLower(text[m[8]:m[9]])
+			// The 21-million of a link's "1-21-million-loss" is 1.21 million.
+			if m[2] < 0 && text[m[8]-1] == '-' {
+				unit, end = "", m[8]-1
+			}
 		}
 		a := amount{value: v}
 		switch {
@@ -112,7 +116,7 @@ func amountsIn(text string) []written {
 		case v < 32 || (v >= 1900 && v <= 2100 && m[6] < 0 && !strings.Contains(text[m[4]:m[5]], ",")):
 			continue
 		}
-		out = append(out, written{a, text[m[0]:m[1]]})
+		out = append(out, written{a, text[m[0]:end]})
 	}
 	return out
 }

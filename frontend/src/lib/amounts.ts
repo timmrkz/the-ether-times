@@ -14,7 +14,14 @@ const SIZES: Record<string, number> = { k: 1e3, thousand: 1e3, m: 1e6, mn: 1e6, 
 export function amountsIn(text: string): Amount[] {
   const out: Amount[] = [];
   for (const m of text.matchAll(NUMBER)) {
-    const [all, money, digits, point = "", size = ""] = m;
+    const [, money, digits, point = ""] = m;
+    let all = m[0];
+    let size = m[4] ?? "";
+    // The 21-million of a link's "1-21-million-loss" is 1.21 million.
+    if (size && !money && all.at(-size.length - 1) === "-") {
+      all = all.slice(0, -size.length - 1);
+      size = "";
+    }
     // A number that names something, the 8483 of EIP-8483, the 6 of v6 or
     // the 45 of 14:45, is none.
     if (/(?:[a-z#._:\d]|[a-z]-)$/i.test(text.slice(0, m.index + (money?.length ?? 0)).slice(-2))) continue;
