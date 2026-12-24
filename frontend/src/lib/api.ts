@@ -462,7 +462,7 @@ export const api = {
   // write, and an empty map gives every act its own key back.
   shortcuts: () => call<Record<string, string> | null>("Shortcuts"),
   setShortcuts: (keys: Record<string, string>) => call<Record<string, string> | null>("SetShortcuts", keys),
-  noteDone: (brief: string, id: string) => call<void>("NoteDone", brief, id),
+  noteDone: (brief: string, id: string) => call<Today>("NoteDone", brief, id),
   // The drafts of a story and Tim's own wording, see briefing.go. n is a
   // draft's place among the story's drafts, -1 for Tim's own.
   pickDraft: (id: string, n: number, at: number) => call<Today>("PickDraft", id, n, at),
@@ -473,8 +473,8 @@ export const api = {
   // one the email showed there, PreviewField's.
   editEmail: (id: string, draft: number, before: EmailWords, now: EmailWords) => call<void>("EditEmail", id, draft, before, now),
   // Logs what was typed into a story, or into the brief's subject for "",
-  // once the field is left.
-  editDone: (id: string) => call<void>("EditDone", id),
+  // once the field is left, and gives Today with it, see today.logged.
+  editDone: (id: string) => call<Today>("EditDone", id),
   redraft: (id: string, asked: string) => call<Today>("Redraft", id, asked),
   // polish makes the card picked read as one piece, in its place, see
   // stories.Polish.

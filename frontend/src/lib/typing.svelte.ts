@@ -1,12 +1,15 @@
 // The story typed into where it stands in the email of the preview, as
 // the user asked on 22 December 2026, see lib/emailframe.ts. What is
 // typed is kept a moment after the last key and logged once the story is
-// left, as on its card, see Drafts.svelte.
+// left, as on its card, see Drafts.svelte. Its row and the reading time
+// follow every key, see today.typing, and the brief's checks, which
+// Publish waits for, follow every time it is kept.
 
 import { api, errorText, type EmailWords } from "./api";
-import { live } from "./brief";
+import { live, seconds } from "./brief";
 import { preview } from "./preview.svelte";
 import { afterRest } from "./rest";
+import { oneLine } from "./today";
 import { today } from "./today.svelte";
 import { toasts } from "./toast.svelte";
 
@@ -53,8 +56,13 @@ class MailTyping {
     }
     this.changed = true;
     this.words = words;
+    today.typing(story, { headline: oneLine(words.headline), seconds: seconds(words.headline, words.blurb) });
     if (this.timer) clearTimeout(this.timer);
-    this.timer = afterRest(() => this.save(), 300);
+    this.timer = afterRest(() => {
+      this.save();
+      // The email shown stays as the hand has it, see holds.
+      void today.notes.then(() => (this.story === story ? preview.load() : null));
+    }, 300);
   }
 
   private save() {
@@ -80,10 +88,9 @@ class MailTyping {
     this.changed = false;
     this.keeping++;
     today.notes = today.notes
-      .then(() => api.editDone(story))
+      .then(() => today.logged(story, () => api.editDone(story)))
       .catch((e) => toasts.say("today", errorText(e), { report: true }))
       .then(() => preview.load())
-      .then(() => today.load())
       .finally(() => this.keeping--);
   }
 }

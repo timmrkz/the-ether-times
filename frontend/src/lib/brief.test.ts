@@ -1,7 +1,9 @@
 import { describe, expect, test } from "vitest";
 
 import type { DraftCard, Finding, Preview, PreviewThread } from "./api";
-import { cardNames, cashtagsHold, joined, numberedCard, place, spans, without, sentences, slots, taken, failedStories, failing, later, live, meter, out, paneChecks, places, placeWords, postWords, publishWords, sendWords, socialWords, stepWords, threadState, wentWords } from "./brief";
+// The cases Go's internal/review reads too, so both count and name alike.
+import shared from "../../../internal/review/testdata/typed.json";
+import { cardNames, cashtagsHold, joined, numberedCard, place, spans, without, sentences, slots, taken, failedStories, failing, later, live, meter, out, paneChecks, places, placeWords, postWords, publishWords, seconds, sendWords, socialWords, stepWords, threadState, wentWords } from "./brief";
 
 const card = (n: number, picked = false, at = n, edited = false): DraftCard => ({ n, at, edited, headline: `h${n}`, blurb: "b", seconds: 5, picked, asked: "", unstated: [], was: null });
 
@@ -12,6 +14,10 @@ describe("the brief", () => {
     expect(meter(31, 90)).toEqual({ words: "31 s of 90 s", fill: 31 / 90, over: false });
     expect(meter(120, 90)).toEqual({ words: "120 s of 90 s", fill: 1, over: true });
     expect(meter(0, 0).fill).toBe(0);
+  });
+
+  test.each(shared.seconds)("$headline and $blurb take $seconds s, as Go counts", (c) => {
+    expect(seconds(c.headline, c.blurb)).toBe(c.seconds);
   });
 
   // Tim's own wording is Yours, and the model's drafts count from 1,

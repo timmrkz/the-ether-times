@@ -113,6 +113,53 @@ describe("the open story as Today is told again", () => {
   });
 });
 
+// Tim, 24 December 2026: a field he types in updated its row and the
+// reading time only once he left it.
+describe("a story typed into", () => {
+  const drafted = (id: string, headline: string, seconds: number) => ({ ...row(id, "brief"), headline, seconds, drafted: true });
+  const day = (made: number, headline: string, seconds: number) => brief({ made, seconds: seconds + 10, in_brief: [drafted("a", headline, seconds), drafted("b", "b", 10)] });
+  const shown = () => [today.now?.in_brief.map((r) => r.headline).join(), today.now?.seconds];
+  beforeEach(() => {
+    today.close();
+    today.now = null;
+    today.take(day(1, "was", 5));
+    today.show("a");
+    read.length = 0;
+  });
+
+  test("is in its row and in the reading time at once, and stays there as Go tells Today meanwhile", async () => {
+    today.typing("a", { headline: "is", seconds: 7 });
+    expect(shown()).toEqual(["is,b", 17]);
+    today.take(day(2, "was", 5), true);
+    expect(shown()).toEqual(["is,b", 17]);
+    expect(read).toEqual([]);
+    await today.logged("a", async () => day(3, "is, as Go keeps it", 8));
+    expect(shown()).toEqual(["is, as Go keeps it,b", 18]);
+    expect(read).toEqual(["a"]);
+  });
+
+  test("again before the answer keeps the later words", async () => {
+    today.typing("a", { headline: "is", seconds: 7 });
+    let done = (_: Today) => {};
+    const logged = today.logged("a", () => new Promise((ok) => (done = ok)));
+    today.typing("a", { headline: "is more", seconds: 8 });
+    done(day(2, "is", 7));
+    await logged;
+    expect(shown()).toEqual(["is more,b", 18]);
+    await today.logged("a", async () => day(3, "is more", 8));
+    expect(today.typedInto("a")).toBe(false);
+  });
+
+  test("shows what Go has when the words were not kept, and never on another brief", async () => {
+    today.typing("a", { headline: "is", seconds: 7 });
+    today.now = brief({ brief: "before", in_brief: [drafted("a", "before", 3)], seconds: 3 });
+    expect(shown()).toEqual(["before", 3]);
+    today.now = day(2, "was", 5);
+    await today.logged("a", () => Promise.reject(new Error("the disk is full"))).catch(() => {});
+    expect(shown()).toEqual(["was,b", 15]);
+  });
+});
+
 // A story queued into the next brief keeps its id, so a note saved on the
 // brief before may be answered once the next one is shown.
 test("a note saved on another brief is not shown as this brief's", async () => {

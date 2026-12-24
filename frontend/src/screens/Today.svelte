@@ -121,7 +121,9 @@
   // list stays out of sight and takes no click until he has written it,
   // as he asked on 17 December 2026. Only the one open: an empty one
   // left behind, done or kept over a restart, is no story being added.
-  const adding = $derived(shown.some((row) => row.id === today.open && row.own && !row.headline));
+  // Its row takes its name as he types, and until he is done typing it is
+  // still being written.
+  const adding = $derived(shown.some((row) => row.id === today.open && row.own && (!row.headline || (!row.drafted && today.typedInto(row.id)))));
 
   // New story shows while the hand has the pointer on it and goes when it
   // leaves, as Tim asked on 14 December 2026. Not :hover: while another

@@ -49,7 +49,7 @@ rest.
 | --- | --- | --- | --- |
 | 1 the interface | `frontend/src/App.svelte`, started by `frontend/src/main.ts` | the rail and which screen shows: Today, Sources, Searches and Tags at the top, Settings, Bugs and Updates at the foot | a screen's own layout |
 | 1 | `frontend/src/screens/`, `frontend/src/components/` | layout and wiring | logic worth a test, which goes in `frontend/src/lib/` |
-| 1 | `frontend/src/lib/` | what the interface keeps of what Go sent and of what the hand is doing, tested with Vitest, `frontend/src/lib/api.ts`, the one door to Go, and `frontend/src/lib/calls.ts`, what each call through it is to the app's log | a rule about a story, a source or a brief |
+| 1 | `frontend/src/lib/` | what the interface keeps of what Go sent and of what the hand is doing, tested with Vitest, `frontend/src/lib/api.ts`, the one door to Go, and `frontend/src/lib/calls.ts`, what each call through it is to the app's log | a rule about a story, a source or a brief, but for a copy held to Go's by shared cases, like `internal/review/testdata/typed.json` |
 | 2 the app's Go side | `cmd/ethertimes-app/` | the bindings on `*EtherTimes`, the window and its title bar, settings and keys, updates, Report a Problem, dictation, the app's log | a rule of the store or the engine. A binding asks and passes the answer on |
 | 3 publishing | `internal/publish/` | sending a brief through the newsletter service, `Service`, so nothing is sent twice, or handing it to Substack, and then posting it as a thread on a social network, `Network`. The one writer of a brief's post, step, link, send time and threads, and on Mark sent of the stories it held. See [the decision record](decisions/2026-12-11-the-brief-and-publishing.md) | a call of one service's own, which is its file under it, or a rule about what the brief says |
 | 3 | `internal/publish/kit/` | Kit's API v4 behind `Service`: broadcasts made, changed, read and sent, public on Kit's page of past briefs, the test sent to a tag of its own, and Kit's answers read as untrusted | a step of publishing, which is `internal/publish/`'s |
@@ -110,7 +110,7 @@ waiting for the day the two disagree.
 | an update on trial: the build before it, and the build that last did not start | the folder `update-before` and the file `update-failed.json` in the app's folder, see [2026-11-28-a-build-that-does-not-start-is-undone.md](decisions/2026-11-28-a-build-that-does-not-start-is-undone.md) | the step that puts a build in place, `install.go`, and the build on trial as it starts and says it started, `trial.go` |
 | the app's log | the log folder, rotated, see [LOGGING.md](LOGGING.md) | `cmd/ethertimes-app/applog.go` |
 | which brief Today shows, when it is an earlier one chosen by the arrows or the calendar | memory, in the app's Go side, kept for as long as the app is open and ended by a newer brief, so the app opens on the newest | `cmd/ethertimes-app/today.go`, `ShowBrief`. What takes work is the store's rule, not this choice's, see [the brief's record](decisions/2026-12-11-the-brief-and-publishing.md#later-the-arrows-and-the-calendar-in-the-title-bar) |
-| what is on screen | the interface's stores in `frontend/src/lib/` | from what Go sends, and nothing else |
+| what is on screen | the interface's stores in `frontend/src/lib/` | from what Go sends, and over it [what the hand is typing into a story](decisions/2026-12-24-what-is-typed-lies-over-today.md), until Go has it |
 
 ## The programs that run
 
@@ -188,7 +188,11 @@ which reads this file.
    rest.
 2. The files in the app's folder are the truth, and Go is the one that
    reads them. The interface shows what Go sends and keeps nothing of
-   its own beyond what the hand is doing. Held by the review.
+   its own beyond what the hand is doing. What is typed into a story
+   lies over what Go sent, `typing` in `frontend/src/lib/today.svelte.ts`,
+   until Go's answer to the last of it takes its place, see
+   [2026-12-24-what-is-typed-lies-over-today.md](decisions/2026-12-24-what-is-typed-lies-over-today.md).
+   Held by the review.
 3. Plain files, no database. Every file but the decision log is written
    whole and replaced in one step, so a crash leaves the last good file.
    The log is only appended to, and nothing rewrites a line of it. Held

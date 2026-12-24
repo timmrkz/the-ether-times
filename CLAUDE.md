@@ -564,7 +564,13 @@ messages, pull request text, code comments and chat replies.
   hand as it moves, not when it lets go. Anything that shows the same
   thing in another place is kept up to date on the way, and what is saved
   is saved at the end. A number that only catches up when you let go is a
-  number that was wrong for as long as you were looking at it.
+  number that was wrong for as long as you were looking at it. The same
+  holds for words, as the user asked on 24 December 2026: a story typed
+  into, on a card, in the email or in its note, reads the same in its
+  row, the reading time and the preview at every key. A name on Sources
+  and Tags, the link of a story and a key count once they are saved, as
+  the session that built it chose, since half a name is no name, and no
+  link is asked for while it is typed.
 - **One mark explains one thing, where that thing is.** An area that needs
   explaining carries its own info mark in its top right corner, or at
   the end of the line it explains, and the mark only appears while the
