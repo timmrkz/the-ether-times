@@ -1,6 +1,9 @@
 package store
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // Research is what research found on a story and where it stands, kept
 // on the story so Research again starts where the last run stopped,
@@ -87,6 +90,17 @@ type Fact struct {
 	// Joins is how the fact joins the news, as its page says it, one of
 	// the kinds below, and empty for a fact of the news itself.
 	Joins string `json:"joins,omitempty"`
+	// Bridge is what joins a fact of other news to the story: the page's
+	// own sentence that names what the story is about, see
+	// research.state.bridge. Empty for a fact of the story's own news.
+	Bridge string `json:"bridge,omitempty"`
+}
+
+// OwnNews is r with the facts of the story's own news alone, without
+// those of other news kept beside them, see Fact.Bridge.
+func (r Research) OwnNews() Research {
+	r.Facts = slices.DeleteFunc(slices.Clone(r.Facts), func(f Fact) bool { return f.Bridge != "" })
+	return r
 }
 
 // How a fact joins the news of its story. The page says it, in the words

@@ -124,19 +124,20 @@ type Run struct {
 // how many facts the model dropped from the file as it sorted the new
 // ones in, and Cut how many the app cut when it dropped too few. Other
 // is how many pages were left out as other news, see state.aboutStory,
-// Strayed how many facts were, of the pages read, see state.tells, and
+// Strayed how many facts were, of the pages read, see state.tells,
+// Beside how many facts of other news a bridge joins, see state.bridge, and
 // Unfit how many of Failed were read but the model's notes on them
 // did not fit. Reasons is how many sentences its pages gave as why the
 // news happened, and Led as what led up to it, see state.reasons.
 type Turn struct {
-	Turn, Pages, Dead, Failed, Unfit, Other, Strayed, Facts, Closed, Archive, Dropped, Cut, Reasons, Led int
-	Explore                                                                                              bool
+	Turn, Pages, Dead, Failed, Unfit, Other, Strayed, Beside, Facts, Closed, Archive, Dropped, Cut, Reasons, Led int
+	Explore                                                                                                      bool
 }
 
 // Counts is what a run did, and why it stopped.
 type Counts struct {
-	Turns, Pages, Dead, Failed, Other, Strayed, Facts, Closed, Reasons, Led int
-	Stopped                                                                 string
+	Turns, Pages, Dead, Failed, Other, Strayed, Beside, Facts, Closed, Reasons, Led int
+	Stopped                                                                         string
 	// NoteSplits is how often the note was split, NoteFailed how often
 	// the split failed and the whole note was asked, NoteQuestions how
 	// many questions the last split kept, and NoteTermsGiven and
@@ -282,6 +283,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		c.Failed += t.Failed
 		c.Other += t.Other
 		c.Strayed += t.Strayed
+		c.Beside += t.Beside
 		c.Facts += t.Facts
 		c.Closed += t.Closed
 		c.Reasons += t.Reasons
@@ -433,7 +435,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 		if r.Progress != nil {
 			r.Progress(st.pages, max(st.most, st.pages))
 		}
-		facts := make([]store.Fact, 0, len(note.Facts))
+		facts, bridge := make([]store.Fact, 0, len(note.Facts)), st.bridge(page)
 		for _, f := range note.Facts {
 			// A fact is the whole sentence its quote stands in, so it
 			// keeps what it is about, issue 397. A second quote of one
@@ -447,6 +449,9 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			}
 			fact := store.Fact{Quote: quote, Page: p.lead.Link, Kind: KindOf(p.lead.Link)}
 			tells := st.tells(p.lead, page, quote)
+			if !tells {
+				fact.Bridge = bridge
+			}
 			// A fact answers one question, the first it names that it is
 			// about: one tied to every question would close them all at
 			// once.
@@ -454,7 +459,11 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 				qq := st.question(q)
 				return qq != nil && st.about(fact, *qq) && (tells || takesOther(*qq))
 			})
-			if !tells && i < 0 {
+			switch {
+			case tells:
+			case bridge != "":
+				t.Beside++
+			case i < 0:
 				t.Strayed++
 				continue
 			}
@@ -545,7 +554,8 @@ func (st *state) reasons(link, text string, found joined, facts []store.Fact, an
 		if facts[i].Joins != "" {
 			continue
 		}
-		facts[i].Joins = r.Kind
+		// The reason itself says how it joins the news, whatever it names.
+		facts[i].Joins, facts[i].Bridge = r.Kind, ""
 		if r.Kind == store.JoinsLed {
 			t.Led++
 			continue

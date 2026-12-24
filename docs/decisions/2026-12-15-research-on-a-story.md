@@ -310,25 +310,35 @@ page the archive gave went through.
   post goes on to name.
 - A page about other news may name the story's subject in passing and is
   read. Each of its facts is now looked at by itself: when neither its
-  words nor its page's title or link name what the story is about, it
-  never enters the file. The core, the background, the sides, the plan,
-  the drafts and the research of later stories are all written from the
-  file, so none of them tells it. On a short page, a post, every fact
-  counts as the story's when the page names it.
+  words nor its page's title or link name what the story is about, it is
+  of other news. On a short page, a post, every fact counts as the
+  story's when the page names it.
+- A fact of other news is kept with its bridge, the first sentence of its
+  page that names what the story is about, in the page's own words:
+  "Securitize's tokenized HINC fund is now borrowable collateral on Aave
+  Horizon" for what the page says of HINC. Research keeps single
+  sentences, and without that one the drafts set HINC beside Securitize
+  with nothing between. A page with no such sentence gives no fact of
+  other news.
+- The sorting and the drafts read these facts apart from the story's own,
+  under their bridge, and so does the fact check. Go keeps the two apart
+  where the model could mix them: no side rests on one, no fact of the
+  story gives way to one, and they are cut first when the file is full.
+  The research of a later story reads none of them.
 - A question of the note, one the story raised and the one of Ethereum's
-  share of an industry still take such a fact, since they ask for it. One
-  of Settings names nothing and would take any.
+  share of an industry take such a fact as their answer, since they ask
+  for it. One of Settings names nothing and would take any, so it takes
+  none.
 
-Marking the facts in the file and leaving them out of the drafts was
-built first and taken out again. The background and the sides, written
-from the same facts, still told a flaw of other pools as the reason for a
-pause, and a fact of the story's own that repeated a marked one was lost
-with it.
+Built first were two ways of leaving them out, of the drafts alone and
+then of the file. Both took the wrong thing away. Somewhat related facts
+make a story better, as the user said on 24 December, and what was
+missing is how they belong to it.
 
 Tried on the 26 stories researched on 23 and 24 December, on the 609
-facts in their files. 97 of them no longer enter: 64 of pages that are no
-longer read, and 33 of pages that are, of which about 9 belong to their
-story after all. The story above keeps its own 4 facts and none of the
+facts in their files. 64 of them were of pages that are no longer read
+and do not enter, and 37 of pages that are, each under a bridge. The
+story above keeps its own 4 facts and none of the
 26. 13 of 137 settled questions of Settings stay open, 11 of them in the
 two stories whose headline was cut before a name, so research reads on
 there, up to its four turns.

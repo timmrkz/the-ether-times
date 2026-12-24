@@ -251,6 +251,33 @@ func TestADataStoryIsDraftedWithTheDaysOfItsNumber(t *testing.T) {
 	}
 }
 
+// Why a story happened stands before its other facts, for the drafts and
+// for the fact check, each fact once: 22 of the 39 stories of 19 to 23
+// December 2026 went out without it, and told among 20 facts it was passed
+// over. A story with no reason found is read as before.
+func TestTheReasonOfAStoryIsReadBeforeItsFacts(t *testing.T) {
+	t.Parallel()
+	fact := func(id int, quote, joins, bridge string) store.Fact {
+		return store.Fact{ID: id, Quote: quote, Page: "https://a.example", Kind: "news", Joins: joins, Bridge: bridge}
+	}
+	res := &store.Research{Core: "Devnet 3 started", Facts: []store.Fact{
+		fact(1, "It holds nine EIPs", "", ""),
+		fact(2, "Another devnet runs", "", "Devnet 3 follows it"),
+		fact(3, "Devnet 2 split on Friday", store.JoinsLed, ""),
+		fact(4, "It tests the fix of the split", store.JoinsReason, ""),
+	}}
+	line := func(quote string) string { return "- \"" + quote + "\" (news, https://a.example)\n" }
+	want := "Core: Devnet 3 started\nWhy it happened, as its pages say it:\n" + line("It tests the fix of the split") +
+		"What led up to it, as its pages say it:\n" + line("Devnet 2 split on Friday") +
+		"Facts:\n" + line("It holds nine EIPs") + "Of other news, joined to the story by this: \"Devnet 3 follows it\"\n" + line("Another devnet runs")
+	if got := ResearchFile(res); got != want {
+		t.Errorf("the file reads\n%s\nwant\n%s", got, want)
+	}
+	if got := ResearchFile(&store.Research{Facts: res.Facts[:1]}); got != "Facts:\n"+line("It holds nine EIPs") {
+		t.Errorf("with no reason found the file reads\n%s", got)
+	}
+}
+
 // A data story read for many days gives drafting the findings that
 // stand out most, as many as the judge reads of a story's items, and
 // counts the rest.
@@ -267,5 +294,39 @@ func TestADataStoryKeepsTheFindingsThatStandOutMost(t *testing.T) {
 	text, _ := numbersText(s, items, nil, true)
 	if !strings.Contains(text, "1. defillama.com, a finding of 18 December 2026: Aave finding 0.") || strings.Contains(text, "Aave finding 9.") || !strings.Contains(text, "and 2 more items\n") {
 		t.Errorf("the findings that stand out most were not kept first and the rest counted:\n%s", text)
+	}
+}
+
+// A fact of other news is read under the page's sentence that joins it to
+// the story, after the story's own, by the drafts and by the fact check,
+// so neither takes it for the story's, and the drafts can say how the two
+// belong together. An earlier build kept none, and its file reads as before.
+func TestAFactOfOtherNewsIsReadUnderItsBridge(t *testing.T) {
+	t.Parallel()
+	const joins = "Securitize's tokenized HINC fund is now collateral on Aave Horizon."
+	const page, news = "https://news.example/hinc", "https://news.example/record"
+	s := store.Story{ID: "s", Items: []string{"a"}, Research: &store.Research{Facts: []store.Fact{
+		{ID: 1, Quote: "HINC went live after a vote.", Page: page, Kind: "news", Bridge: joins},
+		{ID: 2, Quote: "Securitize added $16.6 billion.", Page: news, Kind: "news"},
+		{ID: 3, Quote: "It began in August.", Page: page, Kind: "news", Bridge: joins},
+	}}}
+	want := `- "Securitize added $16.6 billion." (news, ` + news + `)
+Of other news, joined to the story by this: "` + joins + `"
+- "HINC went live after a vote." (news, ` + page + `)
+- "It began in August." (news, ` + page + `)
+`
+	items := map[string]store.Item{"a": {ID: "a", Kind: "article", Text: "A record year."}}
+	day := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
+	for name, asked := range map[string]string{
+		"the drafts":     DraftAsk(s, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil).User,
+		"the fact check": BackedCheck(s, nil, items, nil, "", nil).lookAsk().User,
+	} {
+		if !strings.Contains(asked, want) {
+			t.Errorf("%s read\n%s\nwant\n%s", name, asked, want)
+		}
+	}
+	own := s.Research.OwnNews()
+	if file := ResearchFile(&own); strings.Contains(file, "HINC") || !strings.Contains(file, "$16.6 billion") || len(s.Research.Facts) != 3 {
+		t.Errorf("the story's own news reads %q, and the file keeps %d facts, want 3", file, len(s.Research.Facts))
 	}
 }

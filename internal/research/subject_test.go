@@ -287,14 +287,16 @@ func TestAPostCutBeforeItsNamesTakesNoOtherNews(t *testing.T) {
 }
 
 // A page about other news that names the story's subject is read, and
-// what it says of its own news never enters the file: it closed the
-// questions of Settings, and the core, the background, the sides and the
-// drafts are written from the file. Only a question the story raised, or
-// the note, may ask for it. Every fact is kept of a page the story leads
-// to, and of a short one, a post, that names what the story is about.
-func TestAFactOfOtherNewsNeverEntersTheFile(t *testing.T) {
+// what it says of its own news is kept with its bridge, the page's own
+// sentence that joins it to the story, so a draft can say how the two
+// belong together. Without one it never enters the file. It closes no
+// question of Settings, only one the story raised, or the note. Every
+// fact of a page the story leads to is the story's own, and so is every
+// one of a short page, a post, that names what the story is about.
+func TestAFactOfOtherNewsKeepsItsBridge(t *testing.T) {
 	t.Parallel()
 	const own, settings = 1, 2
+	const joins = "The fund is larger than Kleros is."
 	// Two pages that begin alike are one, so each begins its own way.
 	long := func(begins, text string) string { return strings.Repeat(begins+" ", 100) + "\n" + text }
 	s, items := kleros()
@@ -302,28 +304,31 @@ func TestAFactOfOtherNewsNeverEntersTheFile(t *testing.T) {
 	s.Research = &store.Research{Questions: []store.Question{{ID: own, Text: "Who else does?", Own: true, State: store.QuestionOpen}}}
 	read := pages{
 		items[0].URL: {Title: "The vote", Text: long("The hall was full.", "The cooperative of Kleros voted to put half its work into AI."),
-			Links: []string{"https://news.example/franklin", "https://news.example/jurors", "https://x.com/ada/status/1", "https://github.com/court/rules"}},
+			Links: []string{"https://news.example/franklin", "https://news.example/jurors", "https://x.com/ada/status/1", "https://github.com/court/rules", "https://news.example/prices"}},
 		"https://news.example/budget":    {Title: "Budget", Text: long("The count took an hour.", "It passed with 57.76 % of the votes.")},
 		"https://news.example/franklin":  {Title: "Franklin leads", Text: long("Markets were quiet.", "Its fund holds $3.2 billion.\nIt began in 2021.\nIts rival did so in May.\nThe fund is larger than Kleros is.\nMore news: Kleros votes.")},
 		"https://news.example/jurors":    {Title: "What Kleros pays", Text: long("Courts are slow.", "A juror earns PNK.")},
 		"https://x.com/ada/status/1":     {Title: "A post by Ada", Text: "I am a juror of Kleros.\nIt pays well."},
+		"https://news.example/prices":    {Title: "Prices", Text: long("It was a slow day.", "Its price fell 3 %.\nKleros votes.\nMore: Kleros pays.")},
 		"https://github.com/court/rules": {Title: "Rules", Text: long("This is the text of the rules.", "A ruling takes three jurors.")},
 	}
 	// Each sentence the model notes, and the question it says it answers.
 	notes := []struct {
 		quote   string
 		answers int
+		bridge  string
 		want    bool
 	}{
-		{"The cooperative of Kleros voted to put half its work into AI.", 0, true},
-		{"It passed with 57.76 % of the votes.", 0, true},
-		{"Its fund holds $3.2 billion.", settings, false},
-		{"It began in 2021.", 0, false},
-		{"Its rival did so in May.", own, true},
-		{"The fund is larger than Kleros is.", settings, true},
-		{"A juror earns PNK.", 0, true},
-		{"It pays well.", 0, true},
-		{"A ruling takes three jurors.", 0, true},
+		{"The cooperative of Kleros voted to put half its work into AI.", 0, "", true},
+		{"It passed with 57.76 % of the votes.", 0, "", true},
+		{"Its fund holds $3.2 billion.", settings, joins, true},
+		{"It began in 2021.", 0, joins, true},
+		{"Its rival did so in May.", own, joins, true},
+		{joins, settings, "", true},
+		{"Its price fell 3 %.", settings, "", false},
+		{"A juror earns PNK.", 0, "", true},
+		{"It pays well.", 0, "", true},
+		{"A ruling takes three jurors.", 0, "", true},
 	}
 	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
 		var facts []string
@@ -332,10 +337,10 @@ func TestAFactOfOtherNewsNeverEntersTheFile(t *testing.T) {
 				facts = append(facts, fmt.Sprintf(`{"quote":%q,"answers":[%d]}`, n.quote, n.answers))
 			}
 		}
-		return `{"facts":[` + strings.Join(facts, ",") + `],"links":[{"n":1,"for":[1]},{"n":2,"for":[1]},{"n":3,"for":[1]},{"n":4,"for":[1]}],"note":"a page"}`
+		return `{"facts":[` + strings.Join(facts, ",") + `],"links":[{"n":1,"for":[1]},{"n":2,"for":[1]},{"n":3,"for":[1]},{"n":4,"for":[1]},{"n":5,"for":[1]}],"note":"a page"}`
 	}}
-	strayed := 0
-	res, c, err := Run{Model: m.ask, Read: read.read, Questions: []string{"Compared to what?", "Why this way?", "Since when?"}, Told: func(t Turn) { strayed += t.Strayed }}.Research(context.Background(), s, items)
+	strayed, beside := 0, 0
+	res, c, err := Run{Model: m.ask, Read: read.read, Questions: []string{"Compared to what?", "Why this way?", "Since when?"}, Told: func(t Turn) { strayed, beside = strayed+t.Strayed, beside+t.Beside }}.Research(context.Background(), s, items)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -345,7 +350,13 @@ func TestAFactOfOtherNewsNeverEntersTheFile(t *testing.T) {
 			t.Errorf("%q is in the file: %v, want %v", n.quote, i >= 0, n.want)
 			continue
 		}
-		if i < 0 || n.answers == 0 {
+		if i < 0 {
+			continue
+		}
+		if res.Facts[i].Bridge != n.bridge {
+			t.Errorf("%q has the bridge %q, want %q", n.quote, res.Facts[i].Bridge, n.bridge)
+		}
+		if n.answers == 0 || n.bridge != "" && n.answers == settings {
 			continue
 		}
 		q := res.Questions[slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.ID == n.answers })]
@@ -353,8 +364,50 @@ func TestAFactOfOtherNewsNeverEntersTheFile(t *testing.T) {
 			t.Errorf("%q is answered by %v, want only %q", q.Text, q.Answer, n.quote)
 		}
 	}
-	if c.Strayed != 2 || strayed != 2 {
-		t.Errorf("%d facts of other news counted, %d by turn, want 2", c.Strayed, strayed)
+	if c.Strayed != 1 || strayed != 1 {
+		t.Errorf("%d facts of other news left out, %d by turn, want 1", c.Strayed, strayed)
+	}
+	if c.Beside != 3 || beside != 3 {
+		t.Errorf("%d facts of other news kept with a bridge, %d by turn, want 3", c.Beside, beside)
+	}
+}
+
+// The sorting reads the facts of other news apart from the story's own,
+// under what joins them, and what it answers cannot mix the two: a fact
+// of the story never gives way to one of other news, a side of the story
+// rests on none, and they leave the file first when it is full.
+func TestTheSortingKeepsOtherNewsBesideTheStory(t *testing.T) {
+	t.Parallel()
+	const joins = "The fund is larger than Kleros is."
+	s, items := kleros()
+	res := store.Research{Facts: []store.Fact{{ID: 1, Quote: "A fund holds money.", Page: "https://news.example/fund", Bridge: joins}}}
+	for i := range maxFacts - 1 {
+		res.Facts = append(res.Facts, store.Fact{ID: i + 2, Quote: fmt.Sprintf("Own fact %d.", i), Page: "https://news.example/own"})
+	}
+	st := newState(&res, s, items, nil, nil)
+	pool := []store.Fact{
+		{ID: 50, Quote: "The vote passed.", Page: "https://news.example/vote"},
+		{ID: 51, Quote: "Its fund grew.", Page: "https://news.example/fund", Bridge: joins},
+	}
+	var asked string
+	r := Run{Model: func(_ context.Context, a stories.Ask) (string, error) {
+		asked = a.User
+		return `{"core":"","background":"","drop":[],"same":[{"id":50,"as":1}],"sides":[{"who":"The fund","says":"It grew.","facts":[51]},{"who":"The vote","says":"It passed.","facts":[50,51]}],"maker":""}`, nil
+	}}
+	if _, err := r.narrow(t.Context(), st, pool, map[int][]int{}); err != nil {
+		t.Fatal(err)
+	}
+	if own, other := strings.Index(asked, "50. The vote passed."), strings.Index(asked, "Of other news, beside the story: \""+joins+"\"\n51. Its fund grew."); own < 0 || other < own {
+		t.Errorf("the sorting reads\n%s\nwant the fact of other news after the story's own, under what joins it", asked)
+	}
+	has := func(id int) bool {
+		return slices.ContainsFunc(res.Facts, func(f store.Fact) bool { return f.ID == id })
+	}
+	if len(res.Facts) != maxFacts || !has(50) || has(51) || has(1) {
+		t.Errorf("the file kept the story's new fact: %v, those of other news: %v and %v, %d facts in all", has(50), has(1), has(51), len(res.Facts))
+	}
+	if len(res.Sides) != 1 || !slices.Equal(res.Sides[0].Facts, []int{50}) {
+		t.Errorf("sides %v, want only the one on the vote, resting on fact 50 alone", res.Sides)
 	}
 }
 
@@ -725,5 +778,19 @@ func TestResearchOfTokenizedAssetsAsksForEthereumsShare(t *testing.T) {
 		if qs := ask(share, "Ethereum still holds the most tokenized assets."); len(qs) != 0 {
 			t.Errorf("a story with the share %+v asks %+v", share, qs)
 		}
+	}
+}
+
+// What a brief told of other news beside a story is no fact of the story
+// for the research of the next one on it.
+func TestAnEarlierStoryIsReadWithoutTheOtherNewsBesideIt(t *testing.T) {
+	t.Parallel()
+	s := store.Story{ID: "s", Drafts: []store.Draft{{Headline: "Kleros votes", Blurb: "It chose AI."}}, Research: &store.Research{Facts: []store.Fact{
+		{ID: 1, Quote: "Kleros voted.", Page: "https://news.example/vote"},
+		{ID: 2, Quote: "Its fund holds $3.2 billion.", Page: "https://news.example/fund", Bridge: "The fund is larger than Kleros is."},
+	}}}
+	ran := StoriesRan(store.Brief{ID: "2026-12-15", Order: []string{"s"}, Stories: []store.Story{s}})
+	if len(ran) != 1 || !strings.Contains(ran[0].File, "Kleros voted.") || strings.Contains(ran[0].File, "fund") {
+		t.Errorf("the next story reads %+v, want the vote and not the fund", ran)
 	}
 }

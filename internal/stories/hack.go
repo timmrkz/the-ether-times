@@ -234,8 +234,15 @@ func chainlessHack(s store.Story, items map[string]store.Item) bool {
 
 // namesChain says something names a chain for the hack s.
 func namesChain(s store.Story, items map[string]store.Item) bool {
-	if len(hackOn(s, items)) > 0 || len(ChainsNamed(ResearchFile(s.Found()))) > 0 {
+	if len(hackOn(s, items)) > 0 {
 		return true
+	}
+	if found := s.Found(); found != nil {
+		// Other news names chains of its own.
+		own := found.OwnNews()
+		if len(ChainsNamed(ResearchFile(&own))) > 0 {
+			return true
+		}
 	}
 	return slices.ContainsFunc(s.Told(), func(id string) bool { return len(ChainsNamed(textOf(items[id]))) > 0 })
 }

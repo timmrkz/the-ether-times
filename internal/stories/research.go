@@ -3,6 +3,7 @@ package stories
 import (
 	"cmp"
 	"fmt"
+	"iter"
 	"slices"
 	"strings"
 
@@ -11,8 +12,8 @@ import (
 
 // ResearchFile is the research file of res, see internal/research, as
 // drafting, the fact check and research itself read it: the core, the
-// background, the facts each with the kind of page behind it, and the
-// sides. Empty when it has no fact. The model's own words in it are read
+// background, why it happened, the facts each with the kind of page behind
+// it, and the sides. Empty when it has no fact. The model's own words in it are read
 // without the fact ids research once wrote into them, which the drafts
 // copied as footnotes, report of 16 December 2026. A quote is the page's
 // and stays as it is.
@@ -27,20 +28,33 @@ func ResearchFile(res *store.Research) string {
 	if res.Background != "" {
 		fmt.Fprintf(&w, "Background: %s\n", Uncited(res.Background))
 	}
+	// Why it happened stands before the rest, as its pages say it, and
+	// what led up to it after that: among 20 facts a draft passed it over.
+	facts := res.Facts
+	for _, why := range []struct{ joins, head string }{
+		{store.JoinsReason, "Why it happened, as its pages say it:"},
+		{store.JoinsLed, "What led up to it, as its pages say it:"},
+	} {
+		var joined, rest []store.Fact
+		for _, f := range facts {
+			if f.Joins == why.joins {
+				joined = append(joined, f)
+			} else {
+				rest = append(rest, f)
+			}
+		}
+		if len(joined) > 0 {
+			fmt.Fprintf(&w, "%s\n", why.head)
+			writeFacts(&w, joined)
+		}
+		facts = rest
+	}
 	w.WriteString("Facts:\n")
-	// Each fact carries the page's own words that state it, so a draft
-	// and the fact check hold to what the page said, not to the model's
-	// retelling of it. A fact noted since the user's choice of 19
-	// December 2026 is only those words.
-	for _, f := range res.Facts {
-		if f.Says == "" {
-			fmt.Fprintf(&w, "- %q (%s, %s)\n", f.Quote, f.Kind, f.Page)
-			continue
+	for bridge, facts := range ByBridge(facts) {
+		if bridge != "" {
+			fmt.Fprintf(&w, "Of other news, joined to the story by this: %q\n", bridge)
 		}
-		fmt.Fprintf(&w, "- %s (%s, %s)\n", Uncited(f.Says), f.Kind, f.Page)
-		if f.Quote != "" {
-			fmt.Fprintf(&w, "  The page: %q\n", f.Quote)
-		}
+		writeFacts(&w, facts)
 	}
 	for _, s := range res.Sides {
 		fmt.Fprintf(&w, "Side of %s: %s\n", s.Who, Uncited(s.Says))
@@ -53,6 +67,45 @@ func ResearchFile(res *store.Research) string {
 		}
 	}
 	return w.String()
+}
+
+// writeFacts writes facts one a line. Each carries the page's own words
+// that state it, so a draft and the fact check hold to what the page said,
+// not to the model's retelling of it. A fact noted since the user's choice
+// of 19 December 2026 is only those words.
+func writeFacts(w *strings.Builder, facts []store.Fact) {
+	for _, f := range facts {
+		if f.Says == "" {
+			fmt.Fprintf(w, "- %q (%s, %s)\n", f.Quote, f.Kind, f.Page)
+			continue
+		}
+		fmt.Fprintf(w, "- %s (%s, %s)\n", Uncited(f.Says), f.Kind, f.Page)
+		if f.Quote != "" {
+			fmt.Fprintf(w, "  The page: %q\n", f.Quote)
+		}
+	}
+}
+
+// ByBridge is facts in groups, the story's own first, under no bridge,
+// then those of other news, each under the sentence that joins them to
+// the story, see store.Fact.Bridge. Every reader of a file reads them so:
+// a fact of HINC alone says nothing of Securitize, and a draft set the two
+// side by side.
+func ByBridge(facts []store.Fact) iter.Seq2[string, []store.Fact] {
+	bridges, by := []string{""}, map[string][]store.Fact{}
+	for _, f := range facts {
+		if !slices.Contains(bridges, f.Bridge) {
+			bridges = append(bridges, f.Bridge)
+		}
+		by[f.Bridge] = append(by[f.Bridge], f)
+	}
+	return func(yield func(string, []store.Fact) bool) {
+		for _, b := range bridges {
+			if len(by[b]) > 0 && !yield(b, by[b]) {
+				return
+			}
+		}
+	}
 }
 
 // ownText is what a story of Tim's own is written from and checked
