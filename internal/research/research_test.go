@@ -477,14 +477,15 @@ func TestAQuestionTheStoryRaisesIsChecked(t *testing.T) {
 }
 
 // The file drafting reads names each fact's kind of page, the page's
-// own words for it, and what was not found.
+// own words for it, and what was not found, but never that no page gave the
+// reason of the story, which the drafts told to the readers.
 func TestTheFileNamesWhereEachFactComesFrom(t *testing.T) {
 	t.Parallel()
 	res := &store.Research{Core: "Devnet 3 started", Facts: []store.Fact{{ID: 1, Says: "It holds nine EIPs", Page: "https://github.com/x/y", Kind: KindCode, Quote: "nine EIPs are included"}},
-		Questions: []store.Question{{ID: 1, Text: "Compared to what?", State: store.QuestionUnfound}}}
+		Questions: []store.Question{{ID: 1, Text: "Compared to what?", State: store.QuestionUnfound}, {ID: 2, Text: "Why did this happen?", Reason: true, State: store.QuestionUnfound}}}
 	got := stories.ResearchFile(res)
 	if !strings.Contains(got, "- It holds nine EIPs (repository, https://github.com/x/y)") || !strings.Contains(got, "Not found: Compared to what?") ||
-		!strings.Contains(got, `  The page: "nine EIPs are included"`) {
+		!strings.Contains(got, `  The page: "nine EIPs are included"`) || strings.Contains(got, "Why did this happen?") {
 		t.Errorf("file %q", got)
 	}
 	if stories.ResearchFile(&store.Research{}) != "" || stories.ResearchFile(nil) != "" {
