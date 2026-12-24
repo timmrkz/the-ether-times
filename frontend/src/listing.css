@@ -380,11 +380,6 @@
 /* A name or a post that opens is a button, which the line's ellipsis
    does not reach: it was cut mid-letter at the column's edge, as Tim
    found on 16 December 2026. The button ends in its own ellipsis. */
-/* Nor does a field that is typed over cut its own underline off. */
-.listing .line:has(> input.typed) {
-  overflow: visible;
-}
-
 .listing .line > .link {
   display: block;
   max-width: 100%;

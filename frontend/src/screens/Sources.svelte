@@ -304,9 +304,7 @@
         {#snippet cells(r, wrong)}
           {@const stands = standing(r)}
           <td class="name">
-            <span class="line"
-              ><Typed value={r.name} label="Name of {r.name}" save={(words) => rename(r, words)} open={r.page ? () => openSource(r) : undefined} {wrong} /></span
-            >
+            <Typed value={r.name} label="Name of {r.name}" save={(words) => rename(r, words)} open={r.page ? () => openSource(r) : undefined} {wrong} />
             {#if suggesting}<span class="line muted">{foundSaid(r)}</span>{/if}
           </td>
           {#if suggesting}
