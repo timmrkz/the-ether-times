@@ -4,7 +4,7 @@
   import { findingWords, paneChecks } from "../lib/brief";
   import { today } from "../lib/today.svelte";
   import { collecting } from "../lib/collecting.svelte";
-  import { busyIn, inLine, rowOf, sourceNames, takesDone, unsent, workOn } from "../lib/today";
+  import { busyIn, firstLine, inLine, rowOf, sourceNames, takesDone, unsent, workOn } from "../lib/today";
   import { Drag, type Hand } from "../lib/drag.svelte";
   import { onePress } from "../lib/press";
   import { toasts } from "../lib/toast.svelte";
@@ -238,6 +238,16 @@
   // review.NoteDone, and the acts wait for it, see today.notes.
   let note = $state<Note>();
   const track = (p: Promise<unknown>) => (today.notes = p);
+  // A story of Tim's own that Write has not worded yet is called by the
+  // first line of its note, and its sources are the links there, so its
+  // row follows every key and its pills every time the note is kept.
+  const own = $derived(!!row?.own);
+  const namedByNote = $derived(own && !row?.drafted);
+  async function keepNote(text: string) {
+    await api.note(brief, id, text);
+    today.noted(brief, id, text);
+    if (own) today.again(id);
+  }
 
   // N on Today puts the keyboard in the note.
   export function focusNote() {
@@ -275,7 +285,6 @@
   // it is added. Left as it came, with nothing in its note and no draft,
   // it is taken back once the pane goes, see review.Leave: after the
   // note has its last word saved, which the note does as it goes.
-  const own = $derived(!!row?.own);
   // A story of Tim's own with nothing in its note has nothing to draft
   // from yet, so Write waits for its first words.
   let blank = $state(true);
@@ -483,8 +492,9 @@
         : "Note. Say or type why, or what to change, with links to read: Write uses it, and the judge learns from it"}
       tall={own}
       bind:blank
-      save={(text) => api.note(brief, id, text).then(() => today.noted(brief, id, text))}
-      done={() => api.noteDone(brief, id)}
+      typed={(text) => namedByNote && today.typing(id, { headline: firstLine(text) })}
+      save={keepNote}
+      done={() => today.logged(id, () => api.noteDone(brief, id))}
       {track}
     />
     {#if story && story.unread.length > 0}

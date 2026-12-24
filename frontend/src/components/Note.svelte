@@ -19,6 +19,7 @@
     placeholder,
     save: keep,
     done: logged,
+    typed,
     track,
     tall = false,
     blank = $bindable(true),
@@ -30,6 +31,8 @@
     placeholder: string;
     save: (text: string) => Promise<unknown>;
     done: () => Promise<unknown>;
+    // typed hears the words at every change, before they are saved.
+    typed?: (text: string) => void;
     // track hears each save and log as it is made, so an act can wait for
     // them, see today.notes.
     track?: (p: Promise<unknown>) => void;
@@ -67,6 +70,7 @@
     text = field.value;
     blank = !text.trim();
     unsaved = true;
+    typed?.(text);
     if (saving) clearTimeout(saving);
     saving = afterRest(save, 300);
   }

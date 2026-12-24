@@ -386,6 +386,20 @@ try {
   const lined = (await worn()).map((w, i) => (w === "none" ? null : i)).filter((i) => i !== null);
   expect(lined.length === 1 && lined[0] === 2, `the caret in the second headline lit the fields ${lined.join(", ")}`);
   await page.keyboard.press("End");
+  // Its row and the reading time follow the words as they are typed, the
+  // caret in the email and the save held on its way, as Tim asked on 24
+  // December 2026.
+  const meterNow = () => page.evaluate(() => Number(/^\d+/.exec(document.querySelector(".pane .head .meter").textContent.trim())[0]));
+  const readingWas = await meterNow();
+  await page.evaluate(() => window.__hold("EditEmail"));
+  const longer = " and a few words of more that take a while";
+  await page.keyboard.type(longer);
+  await until((h) => document.querySelector(".today .rows .row.open .headline")?.textContent === h, secondWas + longer);
+  expect((await meterNow()) >= readingWas + 2, `ten words typed take the reading time from ${readingWas} to ${await meterNow()} s`);
+  for (let i = 0; i < longer.length; i++) await page.keyboard.press("Backspace");
+  await until((h) => document.querySelector(".today .rows .row.open .headline")?.textContent === h, secondWas);
+  expect((await meterNow()) === readingWas, `the words taken away, the reading time is ${await meterNow()} s, and was ${readingWas}`);
+  await page.evaluate(() => window.__release("EditEmail"));
   await page.keyboard.type(", more");
   await page.keyboard.press("Enter");
   await mailShows(() => document.activeElement?.dataset.field === "blurb");
@@ -783,7 +797,13 @@ try {
   expect((await lit("tag")) === "$OP", `the cashtag of the headline is not blue any more, ${JSON.stringify(await lit("tag"))} is`);
   await page.keyboard.press("Escape");
   await settled();
-  await press("p");
+  // The email opened again never shows the words from before those typed
+  // on the card: until the one with them has come it is empty.
+  await page.evaluate(() => window.__hold("Preview"));
+  await page.keyboard.press("p");
+  await (await mail()).waitForFunction(() => document.readyState === "complete" && !!document.body);
+  expect(!(await (await mail()).evaluate(() => document.body.textContent)).trim(), "the preview opened on the email from before the words typed");
+  await page.evaluate(() => window.__release("Preview"));
   await mailShows(() => CSS.highlights.get("tag-out")?.size === 1);
   const err = await page.evaluate(() => {
     const el = document.createElement("i");
@@ -798,6 +818,27 @@ try {
   );
   expect(inks.join("|") === `$OP rgb(29, 155, 240)|$ETH ${err}`, `the email's cashtags are ${JSON.stringify(inks)}`);
   await until(() => document.querySelector(".pane .head .split > button")?.disabled);
+  // Typed over in the email, a cashtag takes its colour and loses it as it
+  // is typed, with the caret there, as on a card, and Publish follows once
+  // the words are kept, as Tim asked on 24 December 2026.
+  const litThere = async () => (await mail()).evaluate(() => ["tag", "tag-out"].map((name) => [...CSS.highlights.get(name)].map((r) => r.toString()).join(" ")).join("|"));
+  const colours = (want) => mailShows((want) => ["tag", "tag-out"].map((name) => [...CSS.highlights.get(name)].map((r) => r.toString()).join(" ")).join("|") === want, want);
+  await page.evaluate(() => window.__hold("EditEmail"));
+  await page.frameLocator(".pane iframe.email").locator('[data-field="headline"]').first().click();
+  await page.keyboard.press("End");
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Backspace");
+  await colours("$ETH|");
+  await page.keyboard.type(" $ARB");
+  await colours("$ARB|$ETH");
+  for (let i = 0; i < 5; i++) await page.keyboard.press("Backspace");
+  await colours("$ETH|");
+  await page.evaluate(() => window.__release("EditEmail"));
+  await until(() => document.querySelector(".pane .head .split > button")?.disabled === false);
+  expect((await litThere()) === "$ETH|" && (await (await mail()).evaluate(() => document.activeElement?.dataset.field)) === "headline", "Publish followed only once the email was left");
+  await page.keyboard.press("Escape");
+  await settled();
+  await press("z");
+  await colours("$OP|$ETH");
   await press("p");
   await press("z");
   await press("p");

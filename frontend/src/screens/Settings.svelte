@@ -138,6 +138,10 @@
   const settingOf = (key: string) => editor.find((s) => s.key === key);
   const group = (name: EditorSetting["group"]) => editor.filter((s) => s.group === name);
 
+  // What is typed into the field of each setting and not saved yet, or
+  // refused.
+  let typedNow = $state<Record<string, string | undefined>>({});
+
   // The places Publish sends the brief to, a tile for each, as Tim chose
   // on 18 December 2026: its switch, what it sends, whether it is ready,
   // and the one setting it needs, right on the tile. Publish goes to
@@ -157,7 +161,7 @@
       name: "Substack",
       on: settingOf("publish_substack"),
       what: "Emails your Substack readers, by copy and paste",
-      ready: ((settingOf("substack_address")?.value as string) ?? "").trim() !== "",
+      ready: (typedNow.substack_address ?? String(settingOf("substack_address")?.value ?? "")).trim() !== "" && !fieldError.substack_address,
       readyText: "Ready",
       needs: "Needs its address",
       field: settingOf("substack_address"),
@@ -190,10 +194,6 @@
     clearTimeout(timers[s.key]);
     timers[s.key] = afterRest(() => save(s, raw), SAVE_AFTER);
   }
-
-  // What is typed into the field of each setting and not saved yet, or
-  // refused.
-  let typedNow = $state<Record<string, string | undefined>>({});
 
   // One save goes after the other, so neither what is kept nor what is
   // read back is ever older than what was saved last.

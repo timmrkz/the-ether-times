@@ -51,14 +51,10 @@ func (s *EtherTimes) EditEmail(id string, draft int, before, now brief.Words) er
 }
 
 // EditDone logs what was typed into a story, or into the brief's title
-// and opening line for "", once the field is left, and tells the window
-// Today, which has an act more to undo.
-func (s *EtherTimes) EditDone(id string) error {
-	if err := s.review.EditDone(s.shown(), id); err != nil {
-		return err
-	}
-	s.storiesChanged()
-	return nil
+// and opening line for "", once the field is left, and answers with
+// Today, which has an act more to undo, see logged.
+func (s *EtherTimes) EditDone(id string) (review.Today, error) {
+	return s.logged(s.review.EditDone(s.shown(), id))
 }
 
 // Redraft asks the model for a new round of drafts of a story, as Tim

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TagRow } from "./api";
-import { columnsOf, edited, findCashtags, findTags, firstTag, offered, offeredIn, shownTags, staysOut, tagEdits, taggingOf, tagsFull, typing, withoutTag } from "./tags";
+import { columnsOf, edited, findCashtags, findTags, firstTag, marksIn, offered, offeredIn, shownTags, staysOut, tagEdits, taggingOf, tagsFull, typing, withoutTag } from "./tags";
 import { firstSort, sorted } from "./table";
 // The cases Go's internal/store reads too, so both read a draft alike.
 import shared from "../../../internal/store/testdata/tag-tokens.json";
@@ -186,5 +186,21 @@ describe("the Tags page", () => {
     expect(shownTags(kept, "farcaster.xyz/dwr https://x.com/aave").map((r) => r.name)).toEqual(["Dan Romero", "Aave"]);
     expect(shownTags(kept, "farcaster.xyz/dwr;https://x.com/aave").map((r) => r.name)).toEqual(["Dan Romero", "Aave"]);
     expect(shownTags(kept, "https://example.com/aave")).toEqual([]);
+  });
+});
+
+// Tim, 24 December 2026: a cashtag typed into the email took its colour
+// only once the field was left.
+describe("what is coloured as a story is typed", () => {
+  const at = (text: string, words: string, out: boolean) => ({ start: text.indexOf(words), end: text.indexOf(words) + words.length, out });
+
+  it("is its first tag and its cashtags, red past those a post takes, the headline's counted first", () => {
+    const g = { inBrief: true, others: [], most: 2, cashtags: 1 };
+    const blurb = "@austingriffith sold $ARB, says @Uniswap_Labs";
+    expect(marksIn({ headline: "Up: $ETH", blurb }, tags, g)).toEqual({
+      headline: [at("Up: $ETH", "$ETH", false)],
+      blurb: [at(blurb, "@austingriffith", false), at(blurb, "$ARB", true)],
+    });
+    expect(marksIn({ headline: "", blurb }, tags, { ...g, cashtags: 0, others: ["austingriffith"] }).blurb).toEqual([at(blurb, "@austingriffith", true), at(blurb, "$ARB", false)]);
   });
 });

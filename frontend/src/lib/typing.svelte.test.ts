@@ -9,7 +9,17 @@ const go = vi.hoisted(() => ({
     go.asked.push(what);
     return new Promise<void>((ok, no) => go.answers.push((e) => (e ? no(e) : ok())));
   },
-  today: { notes: Promise.resolve() as Promise<unknown>, story: null, stood: [] as string[], stand: (id: string) => void go.today.stood.push(id), seen: () => {}, load: () => void go.asked.push("today") },
+  today: {
+    notes: Promise.resolve() as Promise<unknown>,
+    story: null,
+    stood: [] as string[],
+    stand: (id: string) => void go.today.stood.push(id),
+    seen: () => {},
+    // What its row and the reading time were told, at each key.
+    shown: [] as string[],
+    typing: (id: string, w: { headline: string; seconds: number }) => void go.today.shown.push(`${id}: ${w.headline}, ${w.seconds} s`),
+    logged: (_: string, done: () => Promise<unknown>) => done(),
+  },
   toasts: [] as string[],
 }));
 vi.mock("./api", () => ({
@@ -41,7 +51,7 @@ describe("typing into the email", () => {
     vi.useFakeTimers();
     mailTyping.left();
     while (go.answers.length) await answer();
-    go.asked.length = go.toasts.length = go.today.stood.length = 0;
+    go.asked.length = go.toasts.length = go.today.stood.length = go.today.shown.length = 0;
   });
 
   test("the words are kept once the hand rests, logged once the story is left, and the email is held until it has them", async () => {
@@ -64,8 +74,22 @@ describe("typing into the email", () => {
     await answer();
     expect(mailTyping.holds).toBe(true);
     await answer();
-    expect(go.asked).toEqual(["a0: was > on", "a0: on > one", "done a", "preview", "today"]);
+    expect(go.asked).toEqual(["a0: was > on", "a0: on > one", "done a", "preview"]);
     expect(mailTyping.holds).toBe(false);
+  });
+
+  // Tim, 24 December 2026: what he types shows wherever it stands as he
+  // types it, not once the field is left.
+  test("its row and the reading time follow every key, and the checks Publish waits for every time the words are kept", async () => {
+    mailTyping.into("a", 0, reads("was"));
+    mailTyping.typed("a", { headline: " A new\nheadline ", blurb: "and one two three" });
+    expect(go.today.shown).toEqual(["a: A new headline, 2 s"]);
+    expect(go.asked).toEqual([]);
+    vi.advanceTimersByTime(300);
+    await run();
+    await answer();
+    expect(go.asked).toEqual(["a0: was > and one two three", "preview"]);
+    expect(mailTyping.holds).toBe(true);
   });
 
   test("a story gone into and left with nothing typed asks for nothing", async () => {
@@ -85,7 +109,7 @@ describe("typing into the email", () => {
     mailTyping.typed("a", reads("late"));
     await run();
     while (go.answers.length) await answer();
-    expect(go.asked).toEqual(["a0: was > one", "done a", "preview", "today"]);
+    expect(go.asked).toEqual(["a0: was > one", "done a", "preview"]);
     expect(mailTyping.holds).toBe(true);
     mailTyping.left();
     expect(mailTyping.holds).toBe(false);
@@ -101,7 +125,7 @@ describe("typing into the email", () => {
     mailTyping.left();
     await run();
     while (go.answers.length) await answer();
-    expect(go.asked.slice(0, 3)).toEqual(["a0: was > one", "a0: was > two", "done a"]);
+    expect(go.asked.filter((a) => a !== "preview")).toEqual(["a0: was > one", "a0: was > two", "done a"]);
   });
 
   test("words that could not be kept are said in a toast, and the email shows what the draft holds", async () => {
@@ -112,7 +136,7 @@ describe("typing into the email", () => {
     await answer(new Error("the disk is full"));
     while (go.answers.length) await answer();
     expect(go.toasts).toEqual(["Error: the disk is full"]);
-    expect(go.asked.slice(-2)).toEqual(["preview", "today"]);
+    expect(go.asked.slice(-2)).toEqual(["done a", "preview"]);
     expect(mailTyping.holds).toBe(false);
   });
 });

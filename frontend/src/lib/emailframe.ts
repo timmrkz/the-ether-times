@@ -11,6 +11,7 @@
 // one step with the page where it was scrolled to.
 
 import type { EmailWords, PreviewField } from "./api";
+import type { Mark } from "./tags";
 
 // What the frame says, by kind.
 export type FromFrame =
@@ -19,8 +20,10 @@ export type FromFrame =
   // The story gone into, the draft it shows and what it reads, "" once it
   // is left.
   | { kind: "ethertimes-typing"; story: string; draft: number; words: EmailWords }
-  // What the email reads there now.
-  | { kind: "ethertimes-typed"; story: string; words: EmailWords }
+  // What the email reads there now, and its letters as the page counts
+  // them, which its marks are named by, see ethertimes-marks, null where
+  // there is nothing to colour and was nothing before.
+  | { kind: "ethertimes-typed"; story: string; words: EmailWords; letters: EmailWords | null }
   // Cmd and a key that is Today's, pressed in a field.
   | { kind: "ethertimes-key"; key: string; shift: boolean }
   // A click on a tag, on a link, and on nothing that takes it.
@@ -34,10 +37,13 @@ export type FromFrame =
 // What the frame is told: the email of a brief to show, the stories to
 // type into, how many cashtags a story may hold, 0 for as many as it
 // likes, and the keys that with Cmd are Today's from a field too, see
-// cmdKeys, whether Cmd is held while the keyboard is the app's, and Undo or
-// Redo of the Edit menu, chosen while a story is typed into.
+// cmdKeys, what is coloured in the letters of a story as they were typed,
+// its tag and its cashtags, whether Cmd is held while the keyboard is the
+// app's, and Undo or Redo of the Edit menu, chosen while a story is typed
+// into.
 export type ToFrame =
   | { kind: "ethertimes-show"; brief: string; html: string; fields: PreviewField[]; most: number; keys: string[] }
+  | { kind: "ethertimes-marks"; story: string; letters: EmailWords; marks: { headline: Mark[]; blurb: Mark[] } }
   | { kind: "ethertimes-cmd"; on: boolean }
   | { kind: "ethertimes-undo"; what: "undo" | "redo" };
 
@@ -52,6 +58,33 @@ export function emailFrame() {
   // innerText, as a card's blurb is read: a paragraph is an empty line
   // apart from the next, and a line broken is one.
   const words = (story: string): EmailWords => ({ headline: byStory(story, "headline")?.textContent ?? "", blurb: byStory(story, "blurb")?.innerText ?? "" });
+
+  // The letters of a field and where each of its texts starts in them, a
+  // line broken with a <br> as a line and a paragraph a line apart from
+  // the one before.
+  function read(el: HTMLElement | null) {
+    let text = "";
+    const parts: { node: Text; start: number }[] = [];
+    const walk = (n: Node) => {
+      for (const c of n.childNodes) {
+        if (c instanceof Text) {
+          parts.push({ node: c, start: text.length });
+          text += c.data;
+        } else if (c.nodeName === "BR") text += "\n";
+        else {
+          if (c.nodeName === "P" && text) text += "\n";
+          walk(c);
+        }
+      }
+    };
+    if (el) walk(el);
+    return { text, parts };
+  }
+  const letters = (story: string): EmailWords | null => {
+    const [h, b] = [byStory(story, "headline"), byStory(story, "blurb")];
+    const bare = [h, b].every((el) => !el || (!marked.get(el)?.length && !/[$@]/.test(el.textContent ?? "")));
+    return bare ? null : { headline: read(h).text, blurb: read(b).text };
+  };
 
   // The story typed into, "" for none.
   let typing = "";
@@ -81,13 +114,17 @@ export function emailFrame() {
     typing = "";
     const now = JSON.stringify([d.html, d.fields, d.most]);
     if (now === shown && !touched) return;
-    const top = d.brief === brief ? scrollY : 0;
+    // A page made with no email in it yet starts where it was left once
+    // the first comes, see BriefPreview.svelte.
+    const blank = document.body.childElementCount === 0;
+    const top = d.brief !== brief ? 0 : blank ? Number(root.dataset.top ?? 0) : scrollY;
     shown = now;
     brief = d.brief;
     touched = false;
     document.body.innerHTML = d.html;
     dress(d.fields, d.most);
     scrollTo(0, top);
+    if (blank && top > 0) void document.fonts.ready.then(() => scrollTo(0, top));
   }
 
   // dress makes fields of the stories that may be typed into. A story's
@@ -95,8 +132,7 @@ export function emailFrame() {
   // names each story by its headline too: a page that does not read as
   // it says takes no typing there, rather than on another story.
   function dress(fields: PreviewField[], most: number) {
-    const tags: Range[] = [];
-    const over: Range[] = [];
+    marked.clear();
     const heads = [...document.querySelectorAll("h3")];
     for (const f of fields) {
       const head = heads[f.at];
@@ -124,7 +160,7 @@ export function emailFrame() {
         for (const a of blurb.querySelectorAll<HTMLElement>("a[data-tag]")) {
           a.dataset.link = a.getAttribute("href") ?? "";
           a.removeAttribute("href");
-          mark(tags, a.firstChild);
+          mark(blurb, a.firstChild, false);
         }
         field(blurb, f, "blurb", "Blurb");
       }
@@ -134,20 +170,49 @@ export function emailFrame() {
         for (const cash of el.querySelectorAll<HTMLElement>("[data-cashtag]")) {
           const words = cash.firstChild;
           cash.replaceWith(...cash.childNodes);
-          mark(most > 0 && Number(cash.dataset.cashtag) > most ? over : tags, words);
+          mark(fieldOf(el) ?? head, words, most > 0 && Number(cash.dataset.cashtag) > most);
         }
       }
     }
-    if (!("highlights" in CSS)) return;
-    CSS.highlights.set("tag", new Highlight(...tags));
-    CSS.highlights.set("tag-out", new Highlight(...over));
+    paint();
   }
-  function mark(all: Range[], words: Node | null) {
+  // The words coloured in each field, in the blue of a tag, or out, in the
+  // red of what does not go out as it stands.
+  const marked = new Map<HTMLElement, { range: Range; out: boolean }[]>();
+  function paint() {
+    if (!("highlights" in CSS)) return;
+    const all = [...marked.values()].flat();
+    for (const [name, out] of [["tag", false], ["tag-out", true]] as const) CSS.highlights.set(name, new Highlight(...all.filter((m) => m.out === out).map((m) => m.range)));
+  }
+  function mark(el: HTMLElement, words: Node | null, out: boolean) {
     if (!(words instanceof Text)) return;
     const range = document.createRange();
     range.setStart(words, 0);
     range.setEnd(words, words.length);
-    all.push(range);
+    marked.set(el, [...(marked.get(el) ?? []), { range, out }]);
+  }
+  // recolour colours a story as it is typed into, as the app says of the
+  // letters it was told, which are typed on when they are not the page's
+  // any more, and then the next answer is on its way.
+  function recolour(d: Extract<ToFrame, { kind: "ethertimes-marks" }>) {
+    for (const name of ["headline", "blurb"] as const) {
+      const el = byStory(d.story, name);
+      const { text, parts } = read(el);
+      if (!el || text !== d.letters[name]) continue;
+      marked.set(
+        el,
+        d.marks[name].flatMap(({ start, end, out }) => {
+          const from = parts.findLast((p) => p.start <= start);
+          const to = parts.findLast((p) => p.start < end);
+          if (!from || !to) return [];
+          const range = document.createRange();
+          range.setStart(from.node, start - from.start);
+          range.setEnd(to.node, end - to.start);
+          return [{ range, out }];
+        }),
+      );
+    }
+    paint();
   }
   function field(el: HTMLElement, f: PreviewField, name: "headline" | "blurb", label: string) {
     el.dataset.field = name;
@@ -165,7 +230,8 @@ export function emailFrame() {
     if (e.data.kind === "ethertimes-show") {
       keys = e.data.keys;
       show(e.data);
-    } else if (e.data.kind === "ethertimes-cmd") root.classList.toggle("cmd", e.data.on);
+    } else if (e.data.kind === "ethertimes-marks") recolour(e.data);
+    else if (e.data.kind === "ethertimes-cmd") root.classList.toggle("cmd", e.data.on);
     else if (e.data.kind === "ethertimes-undo") step(e.data.what);
   });
 
@@ -204,7 +270,7 @@ export function emailFrame() {
       typedSince = true;
       undone = 0;
     }
-    say({ kind: "ethertimes-typed", story, words: words(story) });
+    say({ kind: "ethertimes-typed", story, words: words(story), letters: letters(story) });
   });
 
   // The keys of a field are those of a card, see Drafts.svelte: Enter in

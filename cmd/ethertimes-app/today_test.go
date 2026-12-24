@@ -854,13 +854,13 @@ func TestAnEarlierBriefIsShownAndTakesNoAct(t *testing.T) {
 		"Move":      func() error { _, err := s.Move(story, 1); return err },
 		"Place":     func() error { _, err := s.Place(story, ""); return err },
 		"Note":      func() error { return s.Note(first, story, "keep") },
-		"NoteDone":  func() error { return s.NoteDone(first, story) },
+		"NoteDone":  func() error { _, err := s.NoteDone(first, story); return err },
 		"PickDraft": func() error { _, err := s.PickDraft(story, 0, 0); return err },
 		"EditDraft": func() error { return s.EditDraft(story, 0, "A headline", "A blurb") },
 		"EditEmail": func() error {
 			return s.EditEmail(other, 0, brief.Words{}, brief.Words{Headline: "A headline", Blurb: "A blurb"})
 		},
-		"EditDone": func() error { return s.EditDone(story) },
+		"EditDone": func() error { _, err := s.EditDone(story); return err },
 		"Retitle":  func() error { return s.Retitle("A title") },
 		"UndoAct":  func() error { _, err := s.UndoAct(); return err },
 		"RedoAct":  func() error { _, err := s.RedoAct(); return err },
@@ -932,7 +932,7 @@ func TestANoteLandsOnItsBriefAfterH(t *testing.T) {
 	if err != nil || !earlier.Earlier {
 		t.Fatalf("H showed %+v, err %v", earlier, err)
 	}
-	if err := s.NoteDone(newest, story); err != nil {
+	if _, err := s.NoteDone(newest, story); err != nil {
 		t.Fatalf("the note's pane, going after H, answered %v", err)
 	}
 	logged, _ := s.store.data.Decisions().All()
@@ -982,7 +982,7 @@ func TestShowingABriefFromManyGoroutines(t *testing.T) {
 					_, _ = s.UndoAct()
 				case 6:
 					_ = s.Note(first, story, "a note")
-					_ = s.NoteDone(first, story)
+					_, _ = s.NoteDone(first, story)
 				default:
 					if n == 10 {
 						_, _ = s.store.data.NewBrief(testNow.Add(96*time.Hour), testNow)

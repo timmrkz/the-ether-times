@@ -13,6 +13,15 @@ export function meter(seconds: number, cap: number): { words: string; fill: numb
   return { words: `${seconds} s of ${cap} s`, fill, over: cap > 0 && seconds > cap };
 }
 
+// seconds is how long a headline and its blurb take to read, counted as
+// Go's brief.Seconds counts it, so the time follows the words as they are
+// typed. Both read internal/review/testdata/typed.json in their tests.
+const WORDS_A_MINUTE = 230;
+export function seconds(headline: string, blurb: string): number {
+  const words = `${headline} ${blurb}`.match(/\S+/g)?.length ?? 0;
+  return Math.floor((words * 60 + WORDS_A_MINUTE / 2) / WORDS_A_MINUTE);
+}
+
 // What a card says it is: Yours for Tim's own wording, and the model's
 // drafts numbered from 1 in the order they are shown.
 export function cardNames(cards: DraftCard[]): string[] {

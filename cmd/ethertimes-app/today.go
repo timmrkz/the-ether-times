@@ -440,17 +440,30 @@ func (s *EtherTimes) Note(brief, id, text string) error {
 }
 
 // NoteDone logs the note on a story once the field is left, or its pane
-// goes, and tells the window Today, which has an act more to undo.
-func (s *EtherTimes) NoteDone(brief, id string) error {
+// goes, and answers with Today, which has an act more to undo, see
+// logged.
+func (s *EtherTimes) NoteDone(brief, id string) (review.Today, error) {
 	on, err := s.writtenOn(brief)
 	if err != nil {
-		return err
+		return review.Today{}, err
 	}
-	if err := s.review.NoteDone(on, id); err != nil {
-		return err
+	return s.logged(s.review.NoteDone(on, id))
+}
+
+// logged is Today once words typed were logged, or the error of that. It
+// is the answer rather than told, as after an act, see acted: the window
+// shows what was typed by itself until Today holds it, and takes the one
+// for the other in one step, which it could not with the two on ways of
+// their own. No story moved, so nothing is researched for it.
+func (s *EtherTimes) logged(err error) (review.Today, error) {
+	if err != nil {
+		return review.Today{}, err
 	}
-	s.storiesChanged()
-	return nil
+	t, err := s.Today()
+	if err == nil {
+		s.previewAgain()
+	}
+	return t, err
 }
 
 // UndoAct takes back the last act on the brief, and RedoAct does the last
