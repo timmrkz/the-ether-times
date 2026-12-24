@@ -938,14 +938,35 @@ export function onFinding(fn: (f: SourceFinding) => void): () => void {
 // run takes them, the counts over the list, and the sites left out.
 export interface SearchesPage {
   searches: SearchRow[];
-  all: number;
-  added: number;
-  paused: number;
+  open: OpenQuestions;
   excluded: ExcludedSite[];
 }
 
+// What searching the web for the questions research left open brought and
+// cost, see searches.go: the weeks, the oldest first and the last the
+// seven days up to today, what this month spent of the searches' share,
+// and few, how many a day are searched while hardly any are answered, 0
+// while enough are.
+export interface OpenQuestions {
+  weeks: OpenWeek[];
+  spent: number;
+  budget: number;
+  few: number;
+}
+
+// A week of them, its first and last day like 2026-12-24.
+export interface OpenWeek {
+  from: string;
+  to: string;
+  searched: number;
+  answered: number;
+  drafted: number;
+  micros: number;
+}
+
 // One search as its row shows it. way is how it came to be, from what
-// it was made from, next that the next run asks it, asked when it was
+// it was made from, next that the next run asks it, again that a later
+// run does, asked when it was
 // last asked, null before, found how many sources it suggested and added
 // how many of those the user added.
 export interface SearchRow {
@@ -954,6 +975,7 @@ export interface SearchRow {
   way: "story" | "like" | "yours" | "built" | "home" | "gap";
   from: string;
   next: boolean;
+  again: boolean;
   asked: string | null;
   pages: number;
   failed: string;
@@ -962,6 +984,12 @@ export interface SearchRow {
   added: number;
   // Research wants a number over time that no page gave.
   data: boolean;
+  // The day in Berlin a question left open was searched, like 2026-12-24,
+  // "" for any other search, whether a page it found answered it, and
+  // whether a draft tells the answer.
+  day: string;
+  answered: boolean;
+  told: boolean;
 }
 
 // The Tags page, see tags.go: the tags kept, and those suggested.
@@ -1404,7 +1432,7 @@ export interface Researching {
   // The research ended and the drafts from it are written.
   drafting?: boolean;
   // The run as it goes, its pages the newest first, the step it is at
-  // since when, reading, sorting, planning or drafting, and the page it
+  // since when, reading, sorting, planning, searching or drafting, and the page it
   // reads now, for the line at the foot of the pane.
   run?: ResearchRun;
   step?: string;

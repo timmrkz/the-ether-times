@@ -140,6 +140,7 @@ func main() {
 	}
 	svc.collecting.find = svc.finding.after
 	svc.searches = finder.Searches
+	svc.seeker = finder
 	// The links of Tim's note are read for a redraft by the kind that
 	// knows them, and any other page only on the internet, see
 	// collect.Looker.
@@ -378,6 +379,14 @@ type EtherTimes struct {
 	// its runs ask Exa, discover.Finder.Searches, for the Searches page.
 	finding  finding
 	searches func() (discover.Listed, error)
+	// seeker searches the web for a question research left open and
+	// counts what that brought, the discover.Finder, nil to search for
+	// none, see seek.
+	seeker interface {
+		Seek(context.Context, stories.Model, discover.Seeking) (discover.Sought, error)
+		Answered(key string) error
+		Told(key string) error
+	}
 	// viewing is the earlier brief chosen by the arrows or the calendar, see
 	// ShowBrief.
 	viewing viewing

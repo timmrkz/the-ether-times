@@ -15,18 +15,51 @@ import (
 
 // SearchesPage is what the Searches page shows, ported from
 // Speaker Trail's Searches screen: every search Find sources asks Exa,
-// in the order the next run takes them, with the counts over the list,
-// and the sites the searches leave out, see discover.Listed and
+// in the order the next run takes them, and the sites the searches leave out, see discover.Listed and
 // docs/decisions/2026-12-12-an-engine-for-primary-sources.md.
 type SearchesPage struct {
 	Searches []SearchRow `json:"searches"`
-	// All is how many searches there are, Added how many found a source
-	// the user added, and Paused how many are paused.
-	All    int `json:"all"`
-	Added  int `json:"added"`
-	Paused int `json:"paused"`
+	// Open is what searching the questions research left open brings.
+	Open OpenQuestions `json:"open"`
 	// Excluded are the sites left out, in the order they are kept.
 	Excluded []ExcludedSite `json:"excluded"`
+}
+
+// OpenQuestions is what searching the web for the questions research
+// left open brought and cost, week by week, the oldest first and the last
+// the seven days up to today, as the user asked on 23 December 2026, see
+// store.Data.OpenByWeek. Money is in millionths of a dollar.
+type OpenQuestions struct {
+	Weeks []OpenWeek `json:"weeks"`
+	// Spent is what the searches spent this month, of Budget, their share
+	// of Exa's.
+	Spent  int64 `json:"spent"`
+	Budget int64 `json:"budget"`
+	// Few is how many a day are searched while hardly any are answered, 0
+	// while enough are, see store.Data.OpenAnswersFew.
+	Few int `json:"few"`
+}
+
+// OpenWeek is one week of OpenQuestions, its days like 2026-12-24.
+type OpenWeek struct {
+	From     string `json:"from"`
+	To       string `json:"to"`
+	Searched int    `json:"searched"`
+	Answered int    `json:"answered"`
+	Drafted  int    `json:"drafted"`
+	Micros   int64  `json:"micros"`
+}
+
+// openQuestions is what searching the open questions did by now.
+func openQuestions(d *istore.Data, now time.Time) OpenQuestions {
+	out := OpenQuestions{Weeks: []OpenWeek{}, Spent: d.OpenSpent(now), Budget: d.OpenBudget(istore.PaidExa)}
+	if d.OpenAnswersFew() {
+		out.Few = istore.OpenFew
+	}
+	for _, w := range d.OpenByWeek(now) {
+		out.Weeks = append(out.Weeks, OpenWeek(w))
+	}
+	return out
 }
 
 // SearchRow is one search as its row shows it.
@@ -37,8 +70,9 @@ type SearchRow struct {
 	// From what it was made from, see store.Search.
 	Way  string `json:"way"`
 	From string `json:"from"`
-	// Next says the next run asks it.
-	Next bool `json:"next"`
+	// Next says the next run asks it, and Again that a later run does.
+	Next  bool `json:"next"`
+	Again bool `json:"again"`
 	// Asked is when it was last asked, null before the first time.
 	Asked *time.Time `json:"asked"`
 	// Pages is how many pages Exa gave it then, and Failed why it failed.
@@ -52,6 +86,13 @@ type SearchRow struct {
 	// Data says research wants a number over time no page gave, see
 	// store.Search.Data.
 	Data bool `json:"data"`
+	// Day is the day in Berlin a question left open was searched, like
+	// 2026-12-24, which says its week in OpenQuestions, "" for any other
+	// search. Answered says a page the search found answered it, and Told
+	// that a draft tells the answer.
+	Day      string `json:"day"`
+	Answered bool   `json:"answered"`
+	Told     bool   `json:"told"`
 }
 
 // ExcludedSite is one site the searches leave out, with how many stories
@@ -76,17 +117,20 @@ func (s *EtherTimes) Searches() (SearchesPage, error) {
 	if err != nil {
 		return SearchesPage{}, err
 	}
-	page := SearchesPage{Searches: make([]SearchRow, 0, len(l.Rows)), All: l.All, Added: l.Added, Paused: l.Paused,
-		Excluded: make([]ExcludedSite, 0, len(l.Excluded))}
+	page := SearchesPage{Searches: make([]SearchRow, 0, len(l.Rows)), Excluded: make([]ExcludedSite, 0, len(l.Excluded))}
 	for _, r := range l.Rows {
-		row := SearchRow{Key: r.Key, Words: r.Words, Way: string(r.Way), From: r.From, Next: r.Next,
+		row := SearchRow{Key: r.Key, Words: r.Words, Way: string(r.Way), From: r.From, Next: r.Next, Again: r.Again,
 			Pages: r.Pages, Failed: r.Failed, Paused: r.Paused, Found: r.Found, Added: r.Added, Data: r.Data}
 		if !r.Asked.IsZero() {
 			at := r.Asked
 			row.Asked = &at
+			if r.Way == istore.SearchGap {
+				row.Day, row.Answered, row.Told = istore.DayOf(at), r.Answered, r.Told
+			}
 		}
 		page.Searches = append(page.Searches, row)
 	}
+	s.store.data.Read(func(d *istore.Data) { page.Open = openQuestions(d, s.store.data.Now()) })
 	for _, e := range l.Excluded {
 		page.Excluded = append(page.Excluded, ExcludedSite{Site: e.Site, Left: e.Left})
 	}

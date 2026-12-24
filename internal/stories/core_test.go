@@ -266,6 +266,39 @@ func TestADraftOfAMadeUpNumberIsKeptWithTheNumberMarked(t *testing.T) {
 	}
 }
 
+// An answer counts as told once one sentence of a draft says what only
+// the answer brought: a number of it, or two of its words. One word is
+// chance, and what the headline or another fact said already is no
+// answer reaching the draft.
+func TestAnAnswerReachesADraftBySomethingOnlyItSays(t *testing.T) {
+	for _, c := range []struct {
+		name, fact, headline, blurb string
+		want                        bool
+	}{
+		{"a number", "Aave V3: $74.1 million in the last 30 days", "Aave earns more", "Its revenue in 30 days reached 74.1 million dollars.", true},
+		{"two words", "Metis said its current assessment is that user assets are safe", "Metis pauses", "Nothing moves. Metis claims user assets are safe.", true},
+		{"in the headline", "Metis said its current assessment is that user assets are safe", "Metis calls user assets safe", "Nothing moves.", true},
+		{"one word", "The commissioner leaves with a majority", "The agency has a new chair", "Two seats stay empty as he leaves.", false},
+		{"two words of two sentences", "The commissioner leaves with a majority", "New chair", "He leaves. It has no majority.", false},
+		{"what was known", "Aave V3 earned more: 30 % of lending", "Aave leads", "Aave V3 earned more in December, 30 % of lending.", false},
+		{"nothing of it", "The bridge holds $5 million", "Aave earns more", "Aave V3 earned more.", false},
+	} {
+		answer := store.Fact{ID: 3, Quote: c.fact}
+		s := store.Story{Headline: "Aave revenue rises", Research: &store.Research{
+			// The file's core holds the answer too, once it is found.
+			Core:  c.fact,
+			Facts: []store.Fact{{ID: 1, Quote: "Aave V3 earned more in December."}, {ID: 2, Quote: "Aave leads lending with 30 %."}, answer},
+		}, Drafts: []store.Draft{{Headline: "Another draft", Blurb: "Of something else.", Round: 2}, {Headline: c.headline, Blurb: c.blurb, Round: 2}}}
+		if got := Reached(s, 2, []store.Fact{answer}); got != c.want {
+			t.Errorf("%s: told %v, want %v", c.name, got, c.want)
+		}
+		// Only the drafts written after the answer was found can tell it.
+		if Reached(s, 3, []store.Fact{answer}) || Reached(s, 2, nil) {
+			t.Errorf("%s: told by a draft of another round, or with no answer", c.name)
+		}
+	}
+}
+
 // A number said shorter than the source has it is no other number, and one
 // of as many digits is, a year too, or one further off than the 3 % every
 // comparison here allows. The first of each pair is what the user typed.

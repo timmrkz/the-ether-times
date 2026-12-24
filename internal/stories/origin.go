@@ -40,11 +40,6 @@ var PageKinds = []string{
 	"announcement", "repository", Dashboard,
 }
 
-// NoPage is the kind of a question no page would answer: an opinion,
-// a guess at the future or a question too vague to search for, which
-// GapAsk may answer and nothing is searched for.
-const NoPage = "no page"
-
 // openingMost is the most letters of an opening, Exa's own limit on
 // a query, exa.MaxQuery.
 const openingMost = 300
@@ -66,31 +61,79 @@ const openingSystem = `You read what Ethereum news sources posted about one piec
 	`such as "Today we are releasing Lodestar v1.30, which adds ..." for release notes. Never write as a reporter, never say "announced" or "reportedly". ` +
 	`Answer with JSON.`
 
-// gapSchema is the answer to GapAsk, which may say no page would answer.
-var gapSchema = `{"type":"object","additionalProperties":false,"required":["maker","kind","opening"],"properties":{` +
-	`"maker":{"type":"string","maxLength":120},` +
-	`"kind":{"enum":` + quoted(append(slices.Clone(PageKinds), NoPage)) + `},` +
-	`"opening":{"type":"string","maxLength":` + fmt.Sprint(openingMost) + `}}}`
-
-// gapSystem says what the gap question asks: the page that would answer
-// a question research could not, in that page's own voice.
-const gapSystem = `Research on an Ethereum story could not answer a question. ` +
-	`Say who would publish the answer: the team, project, company or person whose own page would state it, by its name, or leave it empty rather than guess. ` +
+// gapSystem says what the gap question asks: which of the questions
+// research left open to search for, and the page that would answer it, in
+// that page's own voice.
+const gapSystem = `Research on an Ethereum story left questions open. One of them can be searched for on the web. ` +
+	`Pick the one whose answer would add most to a short blurb about the story and that a page published by now can state as a fact: who, what, which, when, how much, how it works, or the reason somebody gave. ` +
+	`Never pick one that asks for a guess at the future, an opinion, or an effect on a market, a price or a sentiment, that is answered by what research found, or that is too vague to find. ` +
+	`Answer question 0 and leave the rest empty when none is left. ` +
+	`Otherwise say who would publish the answer: the team, project, company or person whose own page would state it, by its name, or leave it empty rather than guess. ` +
 	`Say what kind of page would state it. A number over time is a dashboard. ` +
-	`When no page would state it, because it asks for an opinion, a guess at the future or is too vague, say "` + NoPage + `" and leave the opening empty. ` +
-	`Otherwise write the first two sentences of that page as its maker would open it, in their own voice, with the names and numbers the question gives. ` +
+	`Then write the first two sentences of that page as its maker would open it, in their own voice, with the names and numbers the question gives. ` +
 	`Never write as a reporter. Answer with JSON.`
 
-// GapAsk is the question that writes the opening of the page that would
-// answer question, which research on the story headline, about core,
-// could not.
-func GapAsk(question, headline, core string) Ask {
-	user := "The story: " + cut(headline, 300) + "\n"
+// GapAsk is the question that picks one of questions, which research on
+// the story of headline, about core, left open, and writes the opening
+// of the page that would answer it.
+func GapAsk(questions []string, headline, core string) Ask {
+	var user strings.Builder
+	user.WriteString("The story: " + cut(headline, 300) + "\n")
 	if core != "" {
-		user += "What research found: " + cut(core, 600) + "\n"
+		user.WriteString("What research found: " + cut(core, 600) + "\n")
 	}
-	user += "\nThe question no page answered: " + cut(question, 400)
-	return Ask{System: gapSystem, User: user, Schema: gapSchema, MaxTokens: 200}
+	user.WriteString("\nThe questions left open:")
+	for i, q := range questions {
+		fmt.Fprintf(&user, "\n%d. %s", i+1, cut(oneLine(q), 400))
+	}
+	return Ask{System: gapSystem, User: user.String(), Schema: gapSchema(len(questions)), MaxTokens: 200}
+}
+
+// gapSchema is the answer to GapAsk of n questions.
+func gapSchema(n int) string {
+	return `{"type":"object","additionalProperties":false,"required":["question","maker","kind","opening"],"properties":{` +
+		`"question":{"type":"integer","minimum":0,"maximum":` + strconv.Itoa(n) + `},` +
+		`"maker":{"type":"string","maxLength":120},` +
+		`"kind":{"enum":` + quoted(PageKinds) + `},` +
+		`"opening":{"type":"string","maxLength":` + fmt.Sprint(openingMost) + `}}}`
+}
+
+// Gap is the open question the model picked to search for, by its place
+// in the questions asked, from 0, and the opening of the page that would
+// answer it. Question is -1 when no page would answer any.
+type Gap struct {
+	Question int
+	Opening
+}
+
+// ParseGap reads the model's answer to GapAsk of n questions.
+func ParseGap(answer string, n int) (Gap, error) {
+	var v struct {
+		Question *int    `json:"question"`
+		Maker    *string `json:"maker"`
+		Kind     *string `json:"kind"`
+		Opening  *string `json:"opening"`
+	}
+	if err := decode(answer, &v); err != nil {
+		return Gap{}, err
+	}
+	if v.Question == nil || *v.Question < 0 || *v.Question > n {
+		return Gap{}, errors.New("it named a question there is not")
+	}
+	if *v.Question == 0 {
+		return Gap{Question: -1}, nil
+	}
+	o, err := openingOf(v.Maker, v.Kind, v.Opening)
+	if err != nil {
+		return Gap{}, err
+	}
+	return Gap{Question: *v.Question - 1, Opening: o}, nil
+}
+
+// PickGap asks m which of questions to search for, see GapAsk, asked
+// again once when the answer does not fit.
+func PickGap(ctx context.Context, m Model, questions []string, headline, core string) (Gap, error) {
+	return askFor(ctx, m, GapAsk(questions, headline, core), func(a string) (Gap, error) { return ParseGap(a, len(questions)) }, tries)
 }
 
 // OpeningAsk is the question that writes the opening of s from its
@@ -99,8 +142,7 @@ func OpeningAsk(s store.Story, items map[string]store.Item) Ask {
 	return Ask{System: openingSystem, User: "The posts:\n\n" + storyText(s, items, nil, judged), Schema: openingSchema, MaxTokens: 200}
 }
 
-// ParseOpening reads the model's answer to OpeningAsk or GapAsk, only the
-// last of which may say NoPage.
+// ParseOpening reads the model's answer to OpeningAsk.
 func ParseOpening(answer string) (Opening, error) {
 	var v struct {
 		Maker   *string `json:"maker"`
@@ -110,13 +152,16 @@ func ParseOpening(answer string) (Opening, error) {
 	if err := decode(answer, &v); err != nil {
 		return Opening{}, err
 	}
-	if v.Maker == nil || v.Kind == nil || v.Opening == nil {
+	return openingOf(v.Maker, v.Kind, v.Opening)
+}
+
+// openingOf is an opening as the model gave it, held to the kinds of page
+// there are.
+func openingOf(maker, kind, lines *string) (Opening, error) {
+	if maker == nil || kind == nil || lines == nil {
 		return Opening{}, errors.New("it left out the maker, the kind or the opening")
 	}
-	o := Opening{Maker: cut(*v.Maker, 120), Kind: oneLine(*v.Kind), Lines: cut(*v.Opening, openingMost)}
-	if o.Kind == NoPage {
-		return Opening{Kind: NoPage}, nil
-	}
+	o := Opening{Maker: cut(*maker, 120), Kind: oneLine(*kind), Lines: cut(*lines, openingMost)}
 	if !slices.Contains(PageKinds, o.Kind) {
 		return Opening{}, errors.New("it named a kind of page there is not")
 	}

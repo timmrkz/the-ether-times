@@ -183,6 +183,23 @@ var ErrDaySpent = errors.New("today's share of the month is spent")
 // or none whose key is saved.
 var ErrNoOrigins = errors.New("no kind with its key can tell where a story started")
 
+// CanSearch says a kind can tell where words were published and its key
+// is saved, so Origins has somebody to ask.
+func (k Kinds) CanSearch(keyring Keys) bool {
+	for _, t := range k {
+		if t.Origins == nil {
+			continue
+		}
+		if t.Key == "" {
+			return true
+		}
+		if _, err := keyring.Get(t.Key); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
 // Origins asks the first kind that can, by its Origins, where words were
 // first published between from and to, outside the sites leave names,
 // store.Exclusions.Leave, with its key from keys and

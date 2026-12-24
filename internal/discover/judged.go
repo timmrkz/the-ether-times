@@ -20,9 +20,7 @@ import (
 // opening is what a's search asks Exa with: for a story, the opening
 // of the page that would have told it first, as the model writes it,
 // with who the model says made it and the kind of page it is, and
-// otherwise, or with no model, a's words alone. It has no lines for a gap
-// the model says no page would answer, see stories.NoPage, which is asked
-// no more.
+// otherwise, or with no model, a's words alone.
 func (f *Finder) opening(ctx context.Context, m *stories.Model, a asking, res *Result) stories.Opening {
 	if *m == nil || a.opening == nil {
 		return stories.Opening{Lines: a.words}

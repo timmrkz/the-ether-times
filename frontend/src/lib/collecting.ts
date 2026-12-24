@@ -54,7 +54,8 @@ const stages: Record<Collecting["stage"], { word: CollectView["button"]; says: (
 const runSteps = ["", "group", "judge", "draft"] as const;
 
 // Which pages of the sidebar wear the pulse, `.dot.busy` in app.css,
-// for work running out of sight. Sources pulses while Find sources runs.
+// for work running out of sight. Sources or Searches pulses while Find
+// sources runs, whichever it was pressed on, finding, "" for neither.
 // Today pulses while a collection runs, from the press on, since Collect
 // is pressed on Today and the stories it brings land there, as Tim
 // asked on 17 December 2026, and while Write or Research runs on a
@@ -62,8 +63,8 @@ const runSteps = ["", "group", "judge", "draft"] as const;
 // tabWork in lib/today.ts, which marks the rows and tabs: reading the
 // sources and grouping name no story yet and are still Today's work,
 // and a story judged after Done keeps its tick but is still worked on.
-export function pulses(c: Collecting | null, finding: boolean, worked: number): { sources: boolean; today: boolean } {
-  return { sources: finding, today: worked > 0 || !!c?.running };
+export function pulses(c: Collecting | null, finding: "sources" | "searches" | "", worked: number): { sources: boolean; searches: boolean; today: boolean } {
+  return { sources: finding === "sources", searches: finding === "searches", today: worked > 0 || !!c?.running };
 }
 
 // at as the clock on the wall says it, 13:02.

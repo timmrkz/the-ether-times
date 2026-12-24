@@ -1190,9 +1190,51 @@ try {
 
   say("Searches lists the search of a story two briefs hold once, and draws: in Tim's report of 22 December 2026 the page was empty, since a brief that never went out held the stories the next one took over");
   await page.locator('nav.pages button[aria-label="Searches"]').click();
-  await until(() => document.querySelectorAll('[aria-label="Searches"] tbody tr').length > 0);
-  const listed = await page.evaluate(() => [...document.querySelectorAll('[aria-label="Searches"] tbody tr .words')].map((w) => w.textContent.trim()));
+  const searchTab = async (tab) => {
+    await page.locator(`[aria-label="Searches"] .tabs [data-tab="${tab}"]`).click();
+    await until((tab) => document.querySelector(`[aria-label="Searches"] .tabs [data-tab="${tab}"]`).classList.contains("on"), tab);
+    return page.evaluate((tab) => Number(document.querySelector(`[aria-label="Searches"] .tabs [data-tab="${tab}"] .count`).textContent), tab);
+  };
+  await until(() => [...document.querySelectorAll('[aria-label="Searches"] .tabs .count')].some((c) => c.textContent.trim() !== "0"));
+  const listed = [];
+  for (const tab of ["next", "waiting", "asked", "paused"]) {
+    const held = await searchTab(tab);
+    const rows = await page.evaluate(() => [...document.querySelectorAll('[aria-label="Searches"] tbody tr')].map((r) => ["button.kind", ".words"].map((s) => r.querySelector(s).textContent.trim()).join(": ")));
+    expect(rows.length === held, `the tab ${tab} counts ${held} and lists ${rows.length}`);
+    listed.push(...rows);
+  }
+  expect(listed.length > 0 && !listed.some((l) => l.includes("Who runs it?")), `the searches for sources are ${listed.join(" | ")}`);
+  expect(listed.every((l) => !/: $|“”/.test(l)), `a search says nothing of what it is about: ${listed.join(" | ")}`);
   expect(new Set(listed).size === listed.length, `Searches lists a search twice: ${listed.join(" | ")}`);
+
+  say("The tab Questions says on four cards what searching the questions research left open brings and costs, as Tim picked on 24 December 2026: the last seven days first, and a click on the bar of a week shows that week on all four. Each bar says its number, and under the cards stand the questions and which were answered, as he asked the same day. The cards, the tab and the list always count the same, since three questions stood under 1 of 1 in his window");
+  const questionsHeld = await searchTab("questions");
+  const cardsSay = () => page.$$eval('[aria-label="Open questions"] .stat', (all) => all.map((c) => [".value", ".sub"].map((s) => c.querySelector(s).textContent.trim())));
+  const [answers, drafted, cost, each] = await cardsSay();
+  const searchedNow = Number(answers[0].split(" of ")[1]);
+  expect(searchedNow > 0 && answers[0] === `1 of ${searchedNow}` && answers[1] === "last 7 days" && drafted[0] === "1" && / cents$/.test(each[0]), `the last seven days say ${JSON.stringify([answers, drafted, cost, each])}`);
+  expect(/ of \$\d+ this month$/.test(cost[1]), `the cost says ${cost[1]}, not the month and its share`);
+  const barsOf = (n) => page.locator('[aria-label="Open questions"] .stat').nth(n).locator(".week");
+  expect((await barsOf(2).count()) === 8, `${await barsOf(2).count()} weeks have a bar, want the eight kept`);
+  expect((await barsOf(0).evaluateAll((all) => all.map((b) => b.textContent.trim()).join("|"))) === "||||||2|1", "the bars of the first card do not say their numbers");
+  // The pointer on a bar shows its week on every card, and off it the week
+  // picked again.
+  await barsOf(0).nth(6).hover();
+  await until(() => document.querySelector('[aria-label="Open questions"] .value').textContent.trim() === "2 of 4");
+  await page.mouse.move(0, 0);
+  await until((was) => document.querySelector('[aria-label="Open questions"] .value').textContent.trim() === was, answers[0]);
+  const listedNow = () => page.$$eval('[aria-label="Searches"] tbody tr', (all) => all.map((r) => [...r.querySelectorAll("td")].map((c) => c.textContent.trim())));
+  const questions = await listedNow();
+  expect(questionsHeld === searchedNow && questions.length === searchedNow && questions.every((q) => q[0] === "Who runs it?" && q[1] !== "") && questions.filter((q) => q[4] === "In a draft").length === 1 && questions.filter((q) => q[4] === "Not found").length === searchedNow - 1, `the tab counts ${questionsHeld}, and the questions searched say ${JSON.stringify(questions)}`);
+  await barsOf(2).nth(6).click();
+  await until(() => document.querySelector('[aria-label="Open questions"] .value').textContent.trim() === "2 of 4");
+  const then = await cardsSay();
+  expect(then.map((c) => c[0]).join("|") === "2 of 4|1|$0.03|1.4 cents" && then.every((c) => / to /.test(c[1])), `the week before says ${JSON.stringify(then)}`);
+  const answersThen = (await listedNow()).map((q) => q[4]).sort().join("|");
+  expect(answersThen === "Answered|In a draft|Not found|Not found", `under 2 of 4 the questions say ${answersThen}`);
+  expect((await page.$$eval('[aria-label="Open questions"] .week.on', (all) => all.length)) === 4, "the week picked is not marked on every card");
+  await barsOf(0).last().click();
+  await until((was) => document.querySelector('[aria-label="Open questions"] .value').textContent.trim() === was, answers[0]);
 
   say("A page that fails while it is drawn says so in its place, with Report and Try again, and the sidebar carries on, issue 446: Go is made to answer Searches with every search twice, what emptied the page in Tim's report");
   await page.locator('nav.pages button[aria-label="Today"]').click();
@@ -1216,7 +1258,7 @@ try {
   await failedPage.waitFor();
   await page.unroute("**/call");
   await failedPage.getByRole("button", { name: "Try again", exact: true }).click();
-  await until((n) => document.querySelectorAll('[aria-label="Searches"] tbody tr').length === n, listed.length);
+  await until((n) => document.querySelectorAll('[aria-label="Searches"] tbody tr').length === n, searchedNow);
   expect((await failedPage.count()) === 0, "Try again drew the page under what said it failed");
 
   await page.locator('nav.pages button[aria-label="Today"]').click();

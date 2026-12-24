@@ -108,11 +108,16 @@ func read(ctx context.Context, r sources.Reader, req sources.Request) (res sourc
 // asked for its related, which nothing asks any more. One of the user's
 // and a site asked stay, since their turn comes again by the briefs sent
 // since, see waited, and so does a wider search, which goes with its row,
-// see find.
+// see find. A question research searched for stays for the weeks Searches
+// counts it in.
 func forget(looked map[string]time.Time, now time.Time) {
 	for k, at := range looked {
 		switch {
 		case strings.HasPrefix(k, originKey("like ")) || strings.HasPrefix(k, originKey("yours ")) || strings.HasPrefix(k, originKey("built ")) || strings.HasPrefix(k, originKey("home ")):
+		case strings.HasPrefix(k, originKey("gap ")):
+			if now.Sub(at) >= (store.OpenDays+1)*24*time.Hour {
+				delete(looked, k)
+			}
 		case (strings.HasPrefix(k, "origin ") || strings.HasPrefix(k, "page ") || strings.HasPrefix(k, "trail ")) && now.Sub(at) > Accepted,
 			strings.HasPrefix(k, "related "),
 			strings.HasPrefix(k, homeKey("")) && now.Sub(at) > HomeAgain:

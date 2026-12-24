@@ -15,7 +15,7 @@
 //   ?nostories  no stories yet on Today
 // and those of the updates, see below.
 import noticeList from "../../notices/notices.json";
-import type { SearchesPage, SearchRow, TagField, TagRow } from "../src/lib/api";
+import type { OpenQuestions, SearchesPage, SearchRow, TagField, TagRow } from "../src/lib/api";
 
 const noticeTexts = import.meta.glob("../../notices/texts/*.txt", {
   query: "?raw",
@@ -470,31 +470,61 @@ const stubSuggested: TagRow[] = [
 ];
 // The searches of Find sources, see searches.go, in the order Go sends
 // them: what the next run asks, those asked, the newest first, those
-// waiting, then the paused.
+// never asked, then the paused.
 const searchRow = (key: string, words: string, way: SearchRow["way"], from: string, r: Partial<SearchRow> = {}): SearchRow => ({
-  key, words, way, from, next: false, asked: null, pages: 0, failed: "", paused: false, found: 0, added: 0, data: false, ...r,
+  key, words, way, from, next: false, again: false, asked: null, pages: 0, failed: "", paused: false, found: 0, added: 0, data: false, day: "", answered: false, told: false, ...r,
 });
 const askedAt = (days: number) => new Date(Date.now() - days * stubDay).toISOString();
+const dayBefore = (days: number) => new Date(Date.now() - days * stubDay).toLocaleDateString("sv-SE");
+// A question research left open, of the story from, searched days ago.
+const question = (key: string, words: string, from: string, days: number, r: Partial<SearchRow> = {}) => searchRow(key, words, "gap", from, { asked: askedAt(days), day: dayBefore(days), pages: 10, ...r });
 const searchRows: SearchRow[] = [
   searchRow("y1", "release notes of Ethereum consensus clients", "yours", "", { next: true }),
   searchRow("s1", "where the first proposal for shorter slots was written", "story", "Research post weighs shorter slots against validator load", { next: true }),
   searchRow("l1", "We measured how fast blobs reach every node, and publish the data", "like", "Test network checks how fast blobs spread", { next: true, asked: askedAt(24), pages: 10, found: 1 }),
-  searchRow("b1", "audit reports of Ethereum protocols", "built", "Audits", { asked: askedAt(0), pages: 10, found: 3, added: 2 }),
-  searchRow("g1", "how much did the bridge lose", "gap", "Bridge pauses withdrawals", { asked: askedAt(1), pages: 4, found: 1 }),
-  searchRow("g2", "how did the fees of this bridge move over the last year", "gap", "Bridge pauses withdrawals", { asked: askedAt(1), pages: 7, data: true }),
+  searchRow("b1", "audit reports of Ethereum protocols", "built", "Audits", { again: true, asked: askedAt(0), pages: 10, found: 3, added: 2 }),
+  question("g1", "How much did the bridge lose?", "Bridge pauses withdrawals", 1, { answered: true, told: true }),
+  question("g2", "How did the fees of this bridge move over the last year?", "Bridge pauses withdrawals after a loss on two chains", 1, { data: true }),
+  question("g3", "Who may buy the tokenized funds outside Japan, and from when?", "Asset manager explores tokenized funds", 2, { answered: true }),
+  question("g4", "Which limits did the central bank name for linking its settlement system to outside ledgers?", "Central bank links a test ledger to outside networks", 3, { failed: "Exa answered 500, and it was not asked again" }),
+  question("g5", "Why did the borrowing double in a week?", "Lending market at a record", 8, { answered: true, told: true }),
   searchRow("h1", "official blog of Gattaca", "home", "Gattaca", { asked: askedAt(3), failed: "Exa answered 500, and it was not asked again" }),
-  searchRow("b2", "posts by rollup teams on their own sites", "built", "Rollups", { asked: askedAt(5), pages: 8 }),
-  searchRow("b3", "governance forums of Ethereum protocols", "built", "Forums"),
+  searchRow("b2", "posts by rollup teams on their own sites", "built", "Rollups", { again: true, asked: askedAt(5), pages: 8 }),
+  searchRow("b3", "governance forums of Ethereum protocols", "built", "Forums", { again: true }),
   searchRow("l2", "We found a flaw in a lending market and paid back everyone it reached", "like", "Lending market repays a loss", { asked: askedAt(9), pages: 10, paused: true }),
 ];
 const searchGone = new Set<string>();
+// What searching the questions left open brought, eight weeks of it, as
+// store.OpenByWeek adds them up, each week with as many rows as it counts,
+// as Go counts the cards from the rows. With openfew hardly any were
+// answered lately, with openfirst it is the first week, and with opennone
+// nothing was searched yet.
+const openCounts = (() => {
+  const all = location.search.includes("openfew")
+    ? [[38, 14, 8], [55, 24, 13], [52, 25, 15], [57, 27, 17], [49, 22, 14], [54, 9, 4], [31, 3, 1], [14, 2, 1]]
+    : [[38, 14, 8], [55, 24, 13], [52, 25, 15], [57, 27, 17], [49, 22, 14], [56, 29, 18], [54, 27, 19], [55, 28, 20]];
+  if (location.search.includes("openfirst")) {
+    all.fill([0, 0, 0], 0, 7);
+    all[7] = [4, 2, 1];
+  }
+  return location.search.includes("opennone") ? all.map(() => [0, 0, 0]) : all;
+})();
+// The questions above are of the last two weeks, and the rest say only
+// which they are.
+const openRows = openCounts.flatMap(([searched, answered, drafted], i) => {
+  const written = searchRows.filter((r) => r.way === "gap" && r.day >= dayBefore(7 * (7 - i) + 6) && r.day <= dayBefore(7 * (7 - i))).slice(0, searched);
+  const has = (is: (r: SearchRow) => boolean) => written.filter(is).length;
+  const [told, found] = [drafted - has((r) => r.told), answered - has((r) => r.answered)];
+  return [...written, ...Array.from({ length: searched - written.length }, (_, j) => question(`w${i}q${j}`, `What did story ${j + 1} of week ${i + 1} leave open?`, `Story ${j + 1} of week ${i + 1}`, 7 * (7 - i) + 4 + (j % 3), { answered: j < found, told: j < told }))];
+});
+function stubOpen(): OpenQuestions {
+  const weeks = openCounts.map(([searched, answered, drafted], i) => ({ from: dayBefore(7 * (7 - i) + 6), to: dayBefore(7 * (7 - i)), searched, answered, drafted, micros: searched * 7_000 }));
+  return { weeks, spent: openRows.length ? 1_160_000 : 0, budget: 3_000_000, few: location.search.includes("openfew") ? 2 : 0 };
+}
 function stubSearches(): SearchesPage {
   const group = (r: SearchRow) => (r.paused ? 3 : r.next ? 0 : r.asked ? 1 : 2);
-  const searches = searchRows.filter((r) => !searchGone.has(r.key)).map((r) => ({ ...r })).sort((a, b) => group(a) - group(b));
-  return {
-    searches, all: searches.length, added: searches.filter((r) => r.added).length, paused: searches.filter((r) => r.paused).length,
-    excluded: [{ site: "x.com", left: 2 }, { site: "cointelegraph.com", left: 0 }],
-  };
+  const searches = [...searchRows.filter((r) => r.way !== "gap"), ...openRows].filter((r) => !searchGone.has(r.key)).map((r) => ({ ...r })).sort((a, b) => group(a) - group(b));
+  return { searches, open: stubOpen(), excluded: [{ site: "x.com", left: 2 }, { site: "cointelegraph.com", left: 0 }] };
 }
 
 // The token of a tag kept, as tags.go reads it, so the drafts and the

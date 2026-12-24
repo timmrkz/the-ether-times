@@ -1,3 +1,5 @@
+Partly replaced by [searching the questions research leaves open](2026-12-24-searching-the-questions-left-open.md): Find sources searches for no gap any more, research asks for one question itself and reads the pages in the same run.
+
 # The field mapped: the homes of Ethereum's biggest makers, added after each Collect
 
 21 December 2026, after

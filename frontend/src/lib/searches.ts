@@ -1,54 +1,57 @@
 // How the Searches page says each search, ported from Speaker Trail's
-// Searches screen: the words asked in bold over what made it, and in a
-// column each its kind, when it was asked and what it found, under the
-// head of its group, see screens/Searches.svelte.
+// Searches screen: what it is about on one line, and in a column each its
+// kind, when it was asked and what it found, on the tab of its list, see
+// screens/Searches.svelte.
 
-import type { SearchesPage, SearchRow } from "./api";
+import type { ExcludedSite, SearchesPage, SearchRow } from "./api";
 import { asked } from "./kindsearch";
 import { timeOf, type Column } from "./table";
 
-// What made a search, the line under its words.
-export function madeSaid(r: SearchRow): string {
-  switch (r.way) {
-    case "story":
-      return `Where “${r.from}” started`;
-    case "like":
-      return r.from ? `More like “${r.from}”` : "More like a story you took in";
-    case "built":
-      return `Built in: ${r.from}`;
-    case "home":
-      return `Home of ${r.from}`;
-    case "gap":
-      return r.data ? `Data wanted by research on “${r.from}”` : `Research on “${r.from}” could not answer`;
-    default:
-      return "Added by you";
-  }
+// What a search is about, its row's one line: the headline of the story it
+// was made from, the maker whose site it looks for, or the words asked,
+// where those say more, a question, a search of the user's or one the app
+// comes with. What it looks for there is its kind. A second line said the
+// kind again in more words, and Tim found the rows crowded on 24 December
+// 2026.
+export function nameOf(r: SearchRow): string {
+  return (r.way === "story" || r.way === "like" || r.way === "home") && r.from ? r.from : r.words;
 }
 
 // The kind of a search, in a word, which a click on it shows alone. A
 // question that asks for a number over time is Data: what the app has no
 // source of yet, so a click on one lists all the data wanted.
-const kinds: Record<SearchRow["way"], string> = { story: "Story", gap: "Question", like: "Similar", home: "Home", built: "Built-in", yours: "Yours" };
+const kinds: Record<SearchRow["way"], string> = { story: "Origin", gap: "Question", like: "Similar", home: "Home", built: "Built-in", yours: "Yours" };
 export const kindOf = (r: SearchRow): string => (r.data ? "Data" : kinds[r.way]);
+
+// Whether r can be paused or resumed: every row of every tab but Asked,
+// whose searches are over, see groupOf. One tab never holds rows with
+// Pause and rows without, which read as a fault to Tim.
+export const canPause = (r: SearchRow): boolean => groupOf(r) !== "asked";
 
 // Whether the pages of a search's last asking are known.
 export const answered = (r: SearchRow): boolean => !!r.asked && !r.failed;
 
-// The columns of every list on Searches. A list starts by when its
+// The columns of every list of searches. A list starts by when its
 // searches were asked, the newest first. Those the next run asks have no
 // time of their own there, so they keep the order it takes them in, which
 // is what Next says. Every column has a floor of its own rather than that
 // of what it holds, fit, so the columns of the lists stand under each
 // other in a narrow window too.
 export const columns: Column<SearchRow>[] = [
-  { key: "words", label: "Search", share: 46, least: 12, words: (r) => r.words },
+  { key: "words", label: "Search", share: 46, least: 12, words: nameOf },
   { key: "kind", label: "Kind", share: 12, least: 6, words: kindOf },
   { key: "asked", label: "Asked", share: 12, least: 5, given: true, amount: (r) => (r.next ? null : timeOf(r.asked)) },
   { key: "pages", label: "Pages", share: 10, least: 4, n: true, amount: (r) => (answered(r) ? r.pages : null) },
-  { key: "found", label: "Found", share: 10, least: 4, n: true, amount: (r) => r.found },
-  { key: "added", label: "Added", share: 10, least: 4, n: true, amount: (r) => r.added },
+  { key: "found", label: "Found", share: 10, least: 4, n: true, amount: (r) => (r.asked ? r.found : null) },
+  { key: "added", label: "Added", share: 10, least: 4, n: true, amount: (r) => (r.asked ? r.added : null) },
 ];
-export const numbersSaid = "Pages is how many Exa gave the last time. Found is how many sources a search led to, and Added how many of those you added.";
+export const numbersSaid =
+  "Origin looks for where a story started, Similar for more news like it and Home for the own site of who made the news. Pages is how many Exa gave the last time. Found is how many sources a search led to, and Added how many of those you added.";
+
+// Whether r is a question research left open. Those stand on a tab
+// of their own, see lib/openquestions.ts, and in no list of searches for
+// sources, where Tim could not find them on 24 December 2026.
+export const isQuestion = (r: SearchRow): boolean => r.way === "gap";
 
 // Whether a search's words are a story's: Find sources made it from the
 // words a story started with, from a story the user took in, or from a
@@ -66,49 +69,45 @@ export function actLabel(act: string, r: SearchRow): string {
   return ownedByStory(r) ? `${act} this search` : `${act} ${r.words}`;
 }
 
-// The line over the list, as Speaker Trail's: how many searches, how
-// many led to a source the user added, how many are paused.
-// While a search is typed, the line counts what it holds of all, 0 of
-// 11 searches, so it never says 11 over an empty list.
-export function summary(p: SearchesPage, typed = "", matched = p.all): string {
-  const parts = [typed.trim() ? `${matched} of ${plural(p.all, "search", "searches")}` : plural(p.all, "search", "searches")];
-  if (p.added) parts.push(`${p.added} led to sources you added`);
-  if (p.paused) parts.push(`${p.paused} paused`);
-  return parts.join(", ");
-}
-
-// The groups the rows come in, in the order Go sends them: what the next
-// run asks, in its order, then those asked before, the newest first,
-// then those no run had room for yet, then the paused. Each group is a
-// list under its head, so the order says itself, with no hover text, as
-// Tim asked on 13 December 2026.
-export type Group = "next" | "asked" | "waiting" | "paused";
-export const groups: Record<Group, { label: string }> = {
-  next: { label: "Next" },
-  asked: { label: "Asked" },
-  waiting: { label: "Waiting" },
-  paused: { label: "Paused" },
-};
+// The tabs of Searches, one list on each, as on Sources and Tags: what
+// the next run asks, in its order, what a later run asks, whether for the
+// first time or again, what was asked and is over, what is paused, the
+// questions research searched for, under the cards that count them, and
+// the sites the searches leave out. They stood under each other on one
+// long page before, and Tim asked for a tab each on 24 December 2026.
+export type Group = "next" | "waiting" | "asked" | "paused";
+export type SearchesTab = Group | "questions" | "sites";
+export const tabs: [SearchesTab, string][] = [
+  ["next", "Next"],
+  ["waiting", "Waiting"],
+  ["asked", "Asked"],
+  ["paused", "Paused"],
+  ["questions", "Questions"],
+  ["sites", "Sites left out"],
+];
 export function groupOf(r: SearchRow): Group {
   if (r.paused) return "paused";
   if (r.next) return "next";
-  return r.asked ? "asked" : "waiting";
+  return r.again ? "waiting" : "asked";
 }
 
-// The rows in their lists, each list a card of its own under its head,
-// as Tim asked on 13 December 2026, in the order Go sends them. With
-// withNext, Next is there even with no row in it, so it never seems
-// gone, as Tim asked the same day: while nothing is typed, and while the
-// field offers to add, since what is added goes there first.
-export function sections(rows: SearchRow[], withNext: boolean): { group: Group; rows: SearchRow[] }[] {
-  // Each row goes to its group's list, keeping its place among the
-  // others there, so a row paused this frame, before the page is read
-  // again, moves to Paused at once and no list is ever there twice.
-  const order: Group[] = ["next", "asked", "waiting", "paused"];
-  const by = new Map<Group, SearchRow[]>(order.map((g) => [g, []]));
-  for (const r of rows) by.get(groupOf(r))!.push(r);
-  return order.filter((g) => by.get(g)!.length > 0 || (g === "next" && withNext)).map((g) => ({ group: g, rows: by.get(g)! }));
+// The searches for sources a tab lists, none on the other two.
+export const listOf = (rows: SearchRow[], tab: SearchesTab): SearchRow[] => rows.filter((r) => !isQuestion(r) && groupOf(r) === tab);
+
+// What each tab holds, asked questions of the week the cards show.
+export function counts(p: SearchesPage, questions: number): Record<SearchesTab, number> {
+  const n = (tab: Group) => listOf(p.searches, tab).length;
+  return { next: n("next"), waiting: n("waiting"), asked: n("asked"), paused: n("paused"), questions, sites: p.excluded.length };
 }
+
+// What a tab with nothing on it says, and how something gets there.
+export const nothing: Record<Exclude<SearchesTab, "questions">, { head: string; line: string }> = {
+  next: { head: "Nothing is due", line: "The next story you take in writes a search. Type words into the field above and press Return to add one of your own." },
+  waiting: { head: "Nothing waits", line: "Searches a later run asks, for the first time or again, show here." },
+  asked: { head: "Nothing was asked yet", line: "Searches that were asked and are over show here for a month." },
+  paused: { head: "Nothing is paused", line: "A search you pause is left out of every run until you resume it here." },
+  sites: { head: "No site is left out", line: "Type one like coindesk.com into the field above and press Return, and no search finds it." },
+};
 
 // The rows whose words or what made them hold what was typed, of the kind
 // asked for, kind:yours.
@@ -117,9 +116,13 @@ export function shownSearches(rows: SearchRow[], typed: string): SearchRow[] {
   return rows.filter((r) => (!kind || kindOf(r).toLowerCase() === kind) && (!q || r.words.toLowerCase().includes(q) || r.from.toLowerCase().includes(q)));
 }
 
-function plural(n: number, one: string, many = `${one}s`): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
+// The sites left out as the last tab lists them, those that hold what was
+// typed, and their one column.
+export const shownSites = (sites: ExcludedSite[], typed: string): ExcludedSite[] => {
+  const { kind, words: q } = asked(typed);
+  return sites.filter((s) => !kind && (s.site.includes(q) || s.site === siteTyped(q)));
+};
+export const siteColumns: Column<ExcludedSite>[] = [{ key: "site", label: "Site", share: 100, least: 12, words: (s) => s.site }];
 
 // What the one field at the top of Searches offers for what is typed, as
 // Tim picked on 13 December 2026: the list narrows to what holds it, and

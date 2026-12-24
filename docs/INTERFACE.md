@@ -64,6 +64,7 @@ The query of the page tells the fake Go side what to pretend,
 | `?listfails` | the list of builds cannot be read |
 | `?updatesoff` | updating turned off |
 | `?canbuild` | a Mac with what a build needs, so the icon beside Check turns it over to Build on this Mac, and `?buildmode` that mode picked, a look building for a few seconds |
+| `?openfew` | hardly any open question was answered lately, so the first card of Searches says how few are searched, `?openfirst` the first week of them alone and `?opennone` none searched yet. Otherwise there are eight |
 | `?nosources` | no sources added yet. Otherwise Sources shows the sources under the table |
 | `?nostories` | no brief yet on Today. Otherwise Today has eleven stories, of all three kinds: six in the brief, each with four drafts, and five in Rejected, and every act undoes from a stack |
 | `?failing` | a link of the brief's first story answers 404, so the preview and Publish name a failing check |
@@ -185,7 +186,8 @@ are not.
   in: the pulse for work running, `.dot.busy` in `app.css`, the accent
   for something ready, red for a failure. Updates has `updatesDot`, which its page wears too, Settings
   has `settingsDot`, which pulses while a model downloads and shows
-  nothing else, Sources pulses while Find sources runs, and Today
+  nothing else, Sources or Searches, whichever it was pressed on, pulses
+  while Find sources runs, and Today
   pulses while a collection runs, from the press of Collect on, and
   while a story is drafted or researched, `pulses` in `lib/collecting.ts`, so work on a page is seen from any page. A
   failed download is said on the Settings page alone, which clears it

@@ -47,7 +47,9 @@
 //   - The user's acts on a source: only the bindings, through Data.Live,
 //     Store.UndoLife, Data.RemoveSource and Data.NameSource, which hold
 //     the rules.
-//   - A search as it was asked: only internal/discover, Data.Asked.
+//   - A search as it was asked, and what a question research left open
+//     cost and whether it was answered and told: only internal/discover,
+//     through Data.Asked, OpenAsked and OpenFound.
 //   - The user's acts on a search and on the sites left out: only the
 //     bindings, cmd/ethertimes-app/searches.go, through Data.AddSearch,
 //     PauseSearch, RemoveSearch, PutBackSearch, AddExcluded,
