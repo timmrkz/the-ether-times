@@ -311,8 +311,9 @@ page the archive gave went through.
   nor its page's title or link name what the story is about, it closes no
   question of Settings, and it is the first to go when the file is full.
   It still answers a question of the note or of the story's own, and the
-  file keeps it while there is room, since about one in three of them
-  belongs to the story without naming it.
+  file keeps it while there is room, since now and then one belongs to
+  the story without naming it: about 10 of the 106 found in 591 facts,
+  read one by one.
 - A drafting does not read such a fact, unless it answers a question.
   Asked for facts no other draft has, the drafts of Pendle's fallen
   volume each ended on what all 670 yield protocols hold, with nothing
