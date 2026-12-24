@@ -981,9 +981,12 @@ never ends with no app open, starts the new build's program once, told only to l
 moves the app aside into `update-before` in the app's folder, and moves
 the new build into its place. When the new build does not go in whole,
 the old app is put back. It only ever replaces a `.app`, only with a
-build the updater unpacked, and never an app that is still running. When
-it goes wrong, why is in `$TMPDIR/ethertimes-install-<pid>.log`. When it
-goes right, it leaves no log.
+build the updater unpacked, and never an app that is still running. An
+app opened again while the step was at work is left whole, by a lock
+every open app holds, `running.go`. It finds the build again by itself,
+and it goes in when that app quits. When the step goes wrong, why is in
+`$TMPDIR/ethertimes-install-<pid>.log`. When it goes right, it leaves no
+log.
 
 **A build that does not start is undone.** Under the hardened runtime
 macOS ends a program whose library it refuses before any of our code
@@ -994,7 +997,8 @@ stand, and then the build before goes. On Relaunch the step opens the
 new build and waits a minute for that. When it does not come, the step
 ends the new build, puts the build before back and opens it. Put in place
 on quit, nobody waits, so each start counts itself, and the third start
-after two that did not say they started puts the build before back.
+after two that did not say they started puts the build before back. With
+another copy of the app open it does not, and a later start does.
 The settings and the library stay as the new build left them. The build
 is written down in `update-failed.json`, the app does not take it again
 by itself, and the Updates page says The newest build did not start.

@@ -88,6 +88,12 @@ func main() {
 	// on quit and on Relaunch, see install.go.
 	installIfAsked()
 	theLog.started()
+	// An open app says so for as long as it runs, so no build goes in
+	// under it, see running.go. One opened while a build went in has
+	// opened that build and ends.
+	if sayRunning() {
+		os.Exit(0)
+	}
 	// A build on trial counts its start, and one that did not say it
 	// started twice puts the build before back and ends here, before it
 	// reads the app's files, see trial.go.

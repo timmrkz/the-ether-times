@@ -121,20 +121,37 @@ func writeFailed(folder, version string) error {
 // undo puts the build before back in place of the build on trial, writes
 // that build down as one that did not start, and opens the build before.
 // stop ends the build on trial when it still runs, nil when it is the one
-// undoing itself.
-func undo(folder string, stop func(pid int), launch func(app string) error) error {
+// undoing itself. alone holds the app's folder while the bundle is moved,
+// see running.go: with another copy open nothing is moved, and the trial
+// waits for a later start. put says whether the build before went back.
+func undo(folder string, stop func(pid int), alone func() (free func(), ok bool), launch func(app string) error) (put bool, err error) {
 	t, ok := readTrial(folder)
 	if !ok {
-		return nil
+		return false, nil
 	}
 	if stop != nil && t.PID > 0 {
 		stop(t.PID)
 		// It may have said it started as it was ended. Then it stays, and
 		// is opened again.
 		if _, still := readTrial(folder); !still {
-			return launch(t.App)
+			return false, launch(t.App)
 		}
 	}
+	free, ok := alone()
+	if !ok {
+		return false, errors.New("another copy of the app is open, so the build before was not put back")
+	}
+	if err := putBack(folder, t); err != nil {
+		free()
+		return false, err
+	}
+	// The build before takes the lock itself as it opens.
+	free()
+	return true, errors.Join(writeFailed(folder, t.Version), launch(t.App))
+}
+
+// putBack moves the build before into the place of the build on trial.
+func putBack(folder string, t trial) error {
 	before := filepath.Join(folder, beforeDir)
 	old := filepath.Join(before, filepath.Base(t.App))
 	if _, err := os.Stat(old); err != nil {
@@ -153,15 +170,17 @@ func undo(folder string, stop func(pid int), launch func(app string) error) erro
 	}
 	_ = os.RemoveAll(failed)
 	_ = os.RemoveAll(before)
-	return errors.Join(writeFailed(folder, t.Version), launch(t.App))
+	return nil
 }
 
 // startTrial is the first thing a start does once its log is open, before
 // it reads the app's files. When this build is on trial it counts the
 // start, and on the start after failedStarts that did not say they
-// started it puts the build before back, and the app ends. A trial of
-// another build is over: whatever undid it already ran.
-func startTrial(folder, version string, pid int, launch func(app string) error) (undone bool, err error) {
+// started it puts the build before back, and the app ends. A build that
+// could not be put back goes on starting, since ending it would leave no
+// app that opens at all. A trial of another build is over: whatever undid
+// it already ran.
+func startTrial(folder, version string, pid int, alone func() (free func(), ok bool), launch func(app string) error) (undone bool, err error) {
 	t, ok := readTrial(folder)
 	if !ok {
 		return false, nil
@@ -170,7 +189,7 @@ func startTrial(folder, version string, pid int, launch func(app string) error) 
 		return false, os.RemoveAll(filepath.Join(folder, beforeDir))
 	}
 	if t.Starts >= failedStarts {
-		return true, undo(folder, nil, launch)
+		return undo(folder, nil, alone, launch)
 	}
 	t.Starts++
 	t.PID = pid
@@ -229,7 +248,7 @@ func launchApp(app string) error {
 
 // undoIfUnstarted is startTrial for main, in the app's folder.
 func undoIfUnstarted() bool {
-	undone, err := startTrial(appFolder(), runningVersion(), os.Getpid(), launchApp)
+	undone, err := startTrial(appFolder(), runningVersion(), os.Getpid(), aloneHere, launchApp)
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "updates").Err(err).Msg("the build on trial could not be counted or put back")
 	}
