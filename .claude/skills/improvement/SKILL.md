@@ -15,9 +15,10 @@ times better, what are we missing. This skill is the second way.
 followed until it is known whether it helped.
 
 **The prompts are in [prompts.md](prompts.md),** one for each angle, in
-the user's voice, ready to copy and fill in. They began as a user's real
-asks, with everything of their project taken out. They are a starting
-point. The angle matters more than the wording.
+the user's voice, ready to copy and fill in. The angles are a user's real
+asks. The wording is not: their project was taken out, and what the
+rounds taught was put in, so it is itself untried. Take it as a start.
+The angle matters more than the words.
 
 ## 1. Pick the angle
 
@@ -35,6 +36,7 @@ user feels:
 | are we doing what this is for | [The one question](prompts.md#the-one-question) |
 | this part is not good enough to trust | [One part, dramatically better](prompts.md#one-part-dramatically-better) |
 | the idea is right, but how do we build it | [Let designs compete](prompts.md#let-designs-compete) |
+| I would know it when I saw it | [Show me how it could look](prompts.md#show-me-how-it-could-look) |
 | it grew, and nobody designed it | [Design it again](prompts.md#design-it-again) |
 | I have lost sight of how it all fits | [Map what feeds what](prompts.md#map-what-feeds-what) |
 | what we learn here is lost there | [Close a loop](prompts.md#close-a-loop) |
@@ -45,6 +47,8 @@ user feels:
 | it behaves differently on every screen | [The same everywhere](prompts.md#the-same-everywhere) |
 | nobody knows about it | [Grow it](prompts.md#grow-it) |
 | the list of open work is a pile | [Is it still true](prompts.md#is-it-still-true) and [Work it off side by side](prompts.md#work-it-off-side-by-side) |
+| which of all this brings us closer | [What moves the needle](prompts.md#what-moves-the-needle) |
+| another project learned something | [Does this hold here](prompts.md#does-this-hold-here) |
 | did any of this help | [Did it work](prompts.md#did-it-work) |
 | we should have known this before | [Turn it into a rule](prompts.md#turn-it-into-a-rule) |
 
@@ -92,8 +96,9 @@ are what it otherwise guesses, and each wrong guess costs a round:
   does it take now, on real past data, counted by hand where nothing
   counts it. A cause everybody believed in is often not the cause: what
   looks like a missing input may be an input the product had and buried.
-- **Prove a fault by making it happen:** a throwaway test, a replay, a
-  command and its output. What was only read is listed apart, as
+- **Prove a fault by making it happen, in a copy:** a throwaway test, a
+  replay, a command and its output, with made-up data and keys, never on
+  the product people are using. What was only read is listed apart, as
   suspected, and what turned out fine is listed as fine.
 - **Judge by the user's own past choices** where there are any. What they
   kept, dropped and rewrote is the best measure of quality a project has.
@@ -104,8 +109,8 @@ are what it otherwise guesses, and each wrong guess costs a round:
   can be ranked as one. Agents changing code at once keep to files the
   others do not touch.
 - **Let designs compete on real cases** when the choice is hard to undo:
-  several designs, each from a principle of its own, run or reasoned over
-  the same cases, then scored by an agent that made none of them.
+  the candidates the maintenance skill asks for, run on the same cases,
+  then scored by an agent that made none of them.
 
 ## 4. The answer
 
@@ -124,15 +129,17 @@ are what it otherwise guesses, and each wrong guess costs a round:
   the pull-requests skill says.
 - **What is worth fixing and not picked is logged,** in the way the
   maintenance skill asks, so the round is not run twice for it.
+- **A security hole that is not fixed yet never goes into a public
+  issue,** where it tells everyone how to use it. It goes to the user or
+  into a private report.
 
 ## 5. After the round
 
 - **Ask whether it helped, in use.** The same measure as in section 3, on
   data from after the change. Merged is not better.
-- **After two rounds that changed nothing the user could notice, stop
-  improving and test the approach itself:** can this way ever reach the
-  goal, even done perfectly. If not, say so, and start from the goal with
-  another way.
+- **When rounds change nothing the user can notice,** the maintenance
+  skill says when to stop. Then ask whether this way could ever reach the
+  goal, even done perfectly. If not, start from the goal with another.
 - **Keep a record of the round** where the project keeps its decisions:
   the question, what was measured, what was picked, what was tried and
   did not work, what is only suspected. The failures save the most time.

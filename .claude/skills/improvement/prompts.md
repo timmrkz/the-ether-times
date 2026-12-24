@@ -8,14 +8,18 @@ Copy one, fill in what stands in `<angle brackets>` and strike what does
 not fit. A shorter version often does, as long as the goal, the proof and
 the stopping place stay in it.
 
-This closing fits under almost every one of them:
+This closing fits under every prompt that asks for an answer. A prompt
+that ends in work says so, so leave the last line off there, or put it in
+to get the list first:
 
 ```text
 First read what earlier rounds found, what is open and what is being
 worked on, and do not repeat it. Tell me what you measured, what you only
 suspect, and what you looked at and found fine. Rank the result by what it
 changes for the people using the product, and recommend one place to
-start. <Change nothing yet, I pick.>
+start.
+
+<Change nothing yet, I pick.>
 ```
 
 ## Finding what is wrong
@@ -36,11 +40,12 @@ noticed. Look for:
 - flawed algorithms, bottlenecks, and parts that contradict each other
 
 Start one agent for each area: <the interface, the server, the build and
-everything around it>. Prove each finding by making it happen. Give me one
-ranked list over all areas.
+everything around it>. Prove each finding by making it happen, in a copy.
+Give me one ranked list over all areas.
 
 <Fix the three worst and log an issue for every other one worth fixing.>
-List what is not worth fixing too, and explain why it is not a problem.
+Tell only me about a security hole that is not fixed yet. List what is
+not worth fixing too, and explain why it is not a problem.
 ```
 
 - **Comes back:** a ranked list where each fault has its proof, what a
@@ -176,6 +181,25 @@ taught it, and what was thrown out and why.
   lost.
 - **Learned:** run it on real cases, not only on argument. The favourite
   may lose there. Keep the losers in the record.
+
+### Show me how it could look
+
+When it is about something you see, and you decide by looking.
+
+```text
+<This on the screen> bothers me: <what I notice, and what I am trying to
+do when I notice it>. It must not cost <room, calm, speed, what people
+know already>. Show me several ways this could look, each from another
+idea, drawn inside our real screen with real content. Say which one you
+would take and why. Build nothing yet, I pick.
+```
+
+- **Comes back:** variants one after the other, one to a page, with the
+  recommended one marked.
+- **Learned:** each variant has to look different, not be the same
+  picture with other words under it. Name what must not get worse, or the
+  prettiest one takes the room. For something that moves or is dragged,
+  ask for one you can try.
 
 ### Design it again
 
@@ -375,6 +399,20 @@ any of them.
 - **Learned:** the last sentence matters. A look over the list is not a
   go to work it off.
 
+### What moves the needle
+
+When you want to work on something and the list does not say on what.
+
+```text
+Read all open issues and tell me which <three> bring us closest to <one
+aim>. For each, what would a person notice once it is done? Say too what
+would bring us closer and is not on the list at all.
+```
+
+- **Comes back:** a pick with reasons, and the gaps in the list.
+- **Learned:** name one aim. A priority says how bad a thing is, not
+  where it leads. What is missing from the list can be the better half.
+
 ### Work it off side by side
 
 When the list is good and it is time to shrink it.
@@ -407,6 +445,22 @@ worse. Take out what did nothing.
 - **Learned:** easy to skip, since everything looks done. It is where an
   approach that cannot work shows itself.
 
+### Does this hold here
+
+When another project, or its agent, found something out.
+
+```text
+An agent in another project came to this verdict: <the verdict>. Check
+whether it is right, and whether it holds for us too. If it does, show me
+where we have the same problem and what we should do about it. If it does
+not, tell me why.
+```
+
+- **Comes back:** the verdict confirmed or refuted from this project's
+  own code and runs, then the places it touches.
+- **Learned:** treat it as a claim, not an order. What was right there
+  can rest on something that is different here.
+
 ### Turn it into a rule
 
 When the same thing had to be explained twice.
@@ -426,8 +480,9 @@ me where we break it today.
 
 ## Not tried yet
 
-The prompts above come from real rounds. These fill gaps between them and
-are suggestions, unproven. Move one up, with what was learned, once it has
+The angles above come from real rounds. These fill gaps between them and
+are suggestions nobody has run. Move one up, with what was learned, once
+it has
 brought something.
 
 ### Take something out
@@ -451,9 +506,10 @@ without a reason. Fix nothing. Show me the list in the order it happened.
 ### Break it on purpose
 
 ```text
-Pull out one thing at a time while the product is working: the network,
-the disk space, a key, an outside service, the power. What does a person
-see each time, what is lost, and does it come back by itself? Rank what
+In a copy, with made-up data and keys and never on the one people use,
+pull out one thing at a time while it is working: the network, the disk
+space, a key, an outside service, the power. What does a person see each
+time, what is lost, and does it come back by itself? Rank what
 you find by how bad the day would be.
 ```
 
