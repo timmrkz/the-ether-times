@@ -2581,18 +2581,30 @@ func TestResearchReadsWhatItsSearchFound(t *testing.T) {
 // A note written on a story before its first Research steers it to the
 // drafts: the web is searched for what the note asks before anything else,
 // the page found is read in that run, and the drafts are asked to tell its
-// answer, every one of them. Where no page has one, the pane says so.
+// answer, every one of them. Where no page has one, the pane says so, but
+// for what the news means for Ethereum, which the share the collection read
+// answers.
 // "I make a note for that story, I research, and then my note, based on the
 // drafts that I see generated, is completely ignored", report of 25
 // December 2026.
 func TestANoteWrittenBeforeResearchReachesTheDrafts(t *testing.T) {
 	const page, asks = "https://github.com/foundation/grants/pull/7", "Who pays for the rollup?"
-	for _, found := range []bool{true, false} {
-		t.Run(fmt.Sprint(found), func(t *testing.T) {
+	for _, by := range []string{"a page", "a share", "nothing"} {
+		t.Run(by, func(t *testing.T) {
+			found, kind := by == "a page", "other"
+			if by == "a share" {
+				kind = "ethereum"
+			}
 			s, idle, _ := todayWith(t)
 			collected(t, s, idle)
 			before, err := s.Today()
 			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.store.data.UpdateOpen(before.Brief, func(b *istore.Brief) error {
+				b.Shares = []istore.Share{{Subject: istore.ShareStablecoins, Ethereum: 46.7, By: "DefiLlama"}}
+				return nil
+			}); err != nil {
 				t.Fatal(err)
 			}
 			out := before.LeftOut[0].ID
@@ -2620,7 +2632,7 @@ func TestANoteWrittenBeforeResearchReachesTheDrafts(t *testing.T) {
 			s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
 				switch {
 				case strings.Contains(a.Schema, `"subject"`):
-					return `{"questions":[{"question":"` + asks + `","subject":["rollup"],"asks":"other"}],"part":"none"}`, nil
+					return `{"questions":[{"question":"` + asks + `","subject":["rollup"],"asks":"` + kind + `"}],"part":"stablecoins"}`, nil
 				case strings.Contains(a.Schema, `"quote"`) && !strings.Contains(a.Schema, `"kind"`):
 					if strings.Contains(a.User, "The foundation pays") {
 						n := regexp.MustCompile(`(?m)^(\d+)\. ` + regexp.QuoteMeta(asks)).FindStringSubmatch(a.User)
@@ -2647,10 +2659,14 @@ func TestANoteWrittenBeforeResearchReachesTheDrafts(t *testing.T) {
 				t.Fatal("nothing was drafted")
 			}
 			answer := "What answers Tim's note. It asks: " + asks + "\n- (repository) \"The foundation pays the rollup $12 million a year.\""
+			if by == "a share" {
+				answer = "What answers Tim's note: Ethereum's share of stablecoins"
+			}
+			answered := by != "nothing"
 			told := "ties the core's news to what the sources say under \"What answers Tim's note\""
 			for _, ask := range drafting {
-				if !strings.Contains(ask, "Tim asks for new drafts: "+note) || strings.Contains(ask, answer) != found || strings.Contains(ask, told) != found {
-					t.Errorf("the drafts are asked\n%s\nwant the note, and its answer for every draft to tell %v", ask, found)
+				if !strings.Contains(ask, "Tim asks for new drafts: "+note) || strings.Contains(ask, answer) != answered || strings.Contains(ask, told) != answered {
+					t.Errorf("the drafts are asked\n%s\nwant the note, and its answer for every draft to tell %v", ask, answered)
 				}
 			}
 			story, err := s.Story(out)
@@ -2658,7 +2674,7 @@ func TestANoteWrittenBeforeResearchReachesTheDrafts(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := []string{}
-			if !found {
+			if !answered {
 				want = []string{asks}
 			}
 			if !slices.Equal(story.Unfound, want) {
