@@ -33,6 +33,10 @@ const say = (what) => {
 const shownRows = () => page.evaluate(() => [...document.querySelectorAll(".today .rows .row .headline")].map((h) => h.textContent));
 const until = (fn, arg) => page.waitForFunction(fn, arg);
 const settled = () => page.evaluate(() => window.__settled());
+// The rows of a table that show a button, one for each, by where they stand.
+const buttonsOn = (name) =>
+  page.$$eval(`[aria-label="${name}"] tbody tr`, (rows) => rows.flatMap((r, i) => [...r.querySelectorAll(".act button")].filter((b) => getComputedStyle(b).visibility === "visible").map(() => i)));
+const noButtons = (name) => until((name) => [...document.querySelectorAll(`[aria-label="${name}"] tbody .act button`)].every((b) => getComputedStyle(b).visibility === "hidden"), name);
 const open = () => page.evaluate(() => document.querySelector(".pane .headline")?.textContent ?? null);
 const openIs = (headline) => until((h) => document.querySelector(".pane .headline")?.textContent === h, headline);
 const onTab = (name) => until((name) => document.querySelector(`.today .tabs [data-tab="${name}"]`)?.getAttribute("aria-pressed") === "true", name);
@@ -3621,15 +3625,16 @@ try {
   expect(byWords.length === 2 && byWords.join("|") === [...byWords].sort((a, b) => a.localeCompare(b, "en")).join("|"), `sorted by their words, the searches stand ${byWords}`);
   await page.locator(`${S} th button`, { hasText: "Asked" }).first().click();
   await until((runs) => [...document.querySelectorAll('[aria-label="Searches"] .list tbody .words')].map((w) => w.textContent.trim()).join("|") === runs, runs.join("|"));
-  // Pause shows while the pointer is on the row, as on Sources, and Resume
-  // always. It turns the row over in the frame of the click, and the paused search goes to the end of the
-  // list.
+  // Pause and Resume show while the pointer is on the row, as every button
+  // of every table does. Pause turns the row over in the frame of the click,
+  // and the paused search goes to the end of the list.
   await row.hover();
   await row.getByRole("button", { name: /^Pause / }).click();
   await page.mouse.move(4, 120);
-  await row.getByRole("button", { name: /^Resume / }).waitFor();
   await until(() => document.querySelector('[aria-label="Searches"] .list:last-child')?.textContent.includes("release notes of Ethereum consensus clients"));
   expect((await groupHeads()).at(-1) === "Paused", `the heads are ${await groupHeads()}`);
+  await noButtons("Searches");
+  await row.hover();
   await row.getByRole("button", { name: /^Resume / }).click();
   await until(() => document.querySelector('[aria-label="Searches"] .list tbody tr .words')?.textContent.trim() === "release notes of Ethereum consensus clients");
   await row.hover();
@@ -3723,6 +3728,12 @@ try {
   const tagsCount = () => page.evaluate(() => Number(document.querySelector('[aria-label="Tags"] .tabs [data-tab="tags"] .count').textContent));
   const suggestedRows = () => page.locator('[aria-label="Tags"] tbody tr:not(.under)').count();
   const [keptTags, suggestedWere] = [await tagsCount(), await suggestedRows()];
+  // No row shows its buttons until the pointer is on it, or the keyboard in
+  // it, and then that row alone, as Tim asked on 24 December 2026.
+  await page.mouse.move(4, 120);
+  await noButtons("Tags");
+  await page.locator('[aria-label="Tags"] tbody tr').first().hover();
+  expect((await buttonsOn("Tags")).join() === "0,0", `under the pointer, the buttons of rows ${await buttonsOn("Tags")} show`);
   const firstName = page.locator('[aria-label="Tags"] tbody td.name input').first();
   const called = await firstName.inputValue();
   await firstName.click();
@@ -3776,6 +3787,7 @@ try {
   const rowBefore = await rowAt();
   const wanted = rowBefore === 0 ? "a_walk" : "zz_walk";
   await handle.fill(wanted);
+  await typedRow.hover();
   await typedRow.getByLabel("Add Walk Suggested to Tags").hover();
   await page.mouse.down();
   await page.waitForFunction((h) => window.__calls.some((c) => c.name === "EditSuggested" && !c.failed && c.args[3] === h), wanted);

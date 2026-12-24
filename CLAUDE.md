@@ -675,7 +675,9 @@ messages, pull request text, code comments and chat replies.
 - **The trash can takes a row away, and it stands last.** One icon in
   every table for remove, reject and dismiss, never a cross, at the right
   end of the row, as the user asked the same day. A check before it takes
-  a suggestion in, or keeps the source a suggestion would remove.
+  a suggestion in, or keeps the source a suggestion would remove. The
+  buttons of a row show while the pointer or the keyboard is on it, every
+  one in every table, and never otherwise.
 - **A menu's rows run from edge to edge.** Whatever a person picks from,
   a list, a menu, the rows of a pop-up, the highlight of the first row
   starts at the top edge of the panel or the line over it, and the

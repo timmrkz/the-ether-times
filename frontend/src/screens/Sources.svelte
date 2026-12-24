@@ -52,7 +52,7 @@
   import { findShows } from "../lib/finding";
   import { keepScroll } from "../lib/keepscroll.svelte";
   import { pageKey } from "../lib/pagekey";
-  import { actSaid, buttonRoom, wires, cannotRead, columnsOf, numbersSaid, placesSaid, counts, dollars, lastCollected, lifeAct, agoSaid, foundSaid, inView, readsWhen, standing, stats, type LifeAct, type Tab } from "../lib/sources";
+  import { actSaid, buttonRoom, wires, columnsOf, numbersSaid, placesSaid, counts, dollars, lastCollected, lifeAct, agoSaid, foundSaid, inView, readsWhen, standing, stats, type LifeAct, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
   import { shows } from "../lib/shows";
   import { Sorting } from "../lib/sorting.svelte";
@@ -352,7 +352,6 @@
             <button
               class="word"
               class:on={mapped === r.id}
-              class:shown={mapped === r.id || cannotRead(r.places).length > 0}
               aria-expanded={mapped === r.id}
               onclick={() => (mapped = mapped === r.id ? null : r.id)}>Places</button
             >
@@ -362,8 +361,8 @@
                  Tim asked on 14 December 2026, and since he asked on
                  the 24th for the same buttons in every table, every
                  act is a mark, with its word for the keyboard and
-                 VoiceOver. What waits on Tim is always shown. -->
-            <button class="quiet bin" class:shown={life.act !== "pause"} data-log={life.label} aria-label="{life.label} {r.name}" onclick={() => live(r, life.act)}><Icon name={lifeIcon[life.act]} /></button>
+                 VoiceOver. -->
+            <button class="quiet bin" data-log={life.label} aria-label="{life.label} {r.name}" onclick={() => live(r, life.act)}><Icon name={lifeIcon[life.act]} /></button>
           {:else if life}
             <!-- A wire is a source again by the other half of
                  Wire, the link crossed out, shown while the
@@ -375,7 +374,7 @@
                  what the app does with a source of weak stories. -->
             <button class="quiet bin" data-log="Make a wire" aria-label="Make {r.name} a wire" onclick={() => live(r, "wire")}><Icon name="wire" /></button>
           {/if}
-          <button class="quiet danger bin" class:shown={suggesting} data-log="Remove" aria-label="Remove {r.name}" onclick={() => remove(r)}><Icon name="trash" /></button>
+          <button class="quiet danger bin" data-log="Remove" aria-label="Remove {r.name}" onclick={() => remove(r)}><Icon name="trash" /></button>
         {/snippet}
         {#snippet under(r)}
           {#if mapped === r.id && r.places}

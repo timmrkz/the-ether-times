@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import type { Collecting, SourceFinding, SourceRow, SourcesPage } from "./api";
 import type { Tab } from "./sources";
-import { wires, actSaid, agoSaid, buttonRoom, cannotRead, placesSaid, columnsOf, counts, dollars, lastCollected, lifeAct, foundSaid, numbersSaid, inView, readsWhen, shown, standing, stats } from "./sources";
+import { wires, actSaid, agoSaid, buttonRoom, placesSaid, columnsOf, counts, dollars, lastCollected, lifeAct, foundSaid, numbersSaid, inView, readsWhen, shown, standing, stats } from "./sources";
 import { withKind } from "./kindsearch";
 import { firstSort, sorted } from "./table";
 
@@ -315,12 +315,6 @@ describe("a site's map", () => {
     expect(placesSaid(places)).toBe("1,212 places on the site. Each collection visits some of them, 38 so far");
     expect(placesSaid({ ...places, count: 1, seen: 0 })).toBe("1 place on the site. Each collection visits some of them, 0 so far");
     expect(placesSaid({ ...places, count: 0, seen: 0 })).toBe("Not mapped yet. The next collection reads the site's index");
-  });
-
-  test("names what the walk could not read, not what no reader reads", () => {
-    expect(cannotRead(places)).toEqual(["Weekly fees paid to Aave V3: it answered 404"]);
-    expect(cannotRead({ ...places, failed: [] })).toEqual([]);
-    expect(cannotRead(null)).toEqual([]);
   });
 
   // Retired keeps every retired source with why and when, so one can be

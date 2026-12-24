@@ -246,16 +246,6 @@ export function placesSaid(p: SourcePlaces): string {
   return `${places} on the site. Each collection visits some of them, ${p.seen.toLocaleString("en-GB")} so far`;
 }
 
-// What a site's walk could not read on its last visits: the places that
-// failed, each with why, and the site's index when it could not be
-// read. Empty when every place read. Places stays in sight on the row
-// while there is any. What no reader reads is said only when Places is
-// opened, since it stays the same from one day to the next.
-export function cannotRead(p: SourcePlaces | null): string[] {
-  if (!p) return [];
-  return p.failed.map((f) => `${f.name}: ${f.why}`);
-}
-
 // When Sources reads its list again: as a collection reads each source
 // and as it starts or ends, so the rows say what happened while it
 // happens, and as Find sources starts or ends, since it writes what it

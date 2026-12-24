@@ -218,8 +218,8 @@
           {#if tab === "tags"}
             <button class="quiet danger bin" data-log="Remove" aria-label="Remove {r.name}" onclick={() => remove(r)}><Icon name="trash" /></button>
           {:else}
-            <button class="quiet bin shown" data-log="Add" aria-label="Add {r.name} to Tags" onclick={() => decide(r, false)}><Icon name="check" /></button>
-            <button class="quiet danger bin shown" data-log="Never suggest" aria-label="Never suggest {r.name}" onclick={() => decide(r, true)}><Icon name="trash" /></button>
+            <button class="quiet bin" data-log="Add" aria-label="Add {r.name} to Tags" onclick={() => decide(r, false)}><Icon name="check" /></button>
+            <button class="quiet danger bin" data-log="Never suggest" aria-label="Never suggest {r.name}" onclick={() => decide(r, true)}><Icon name="trash" /></button>
           {/if}
         {/snippet}
       </Table>
