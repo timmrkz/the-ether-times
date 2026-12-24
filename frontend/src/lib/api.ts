@@ -965,7 +965,8 @@ export interface OpenWeek {
 }
 
 // One search as its row shows it. way is how it came to be, from what
-// it was made from, next that the next run asks it, asked when it was
+// it was made from, next that the next run asks it, again that a later
+// run does, asked when it was
 // last asked, null before, found how many sources it suggested and added
 // how many of those the user added.
 export interface SearchRow {
@@ -974,6 +975,7 @@ export interface SearchRow {
   way: "story" | "like" | "yours" | "built" | "home" | "gap";
   from: string;
   next: boolean;
+  again: boolean;
   asked: string | null;
   pages: number;
   failed: string;

@@ -590,7 +590,8 @@ messages, pull request text, code comments and chat replies.
   rule only ever moves forward, never past where the work stands and
   back. Nothing pulses, shimmers or bounces, but for three things the user
   asked for. One is the dot in the sidebar on a page with work running
-  out of sight, Updates, Settings, Sources or Today, `.dot.busy` in `app.css`,
+  out of sight, Updates, Settings, Sources, Searches or Today, `.dot.busy` in
+  `app.css`,
   whose ring widens and fades, and the same dot before the line on
   Updates while a build is looked for, downloading or being built, and
   on the step at work in the line of research at the foot of a story's

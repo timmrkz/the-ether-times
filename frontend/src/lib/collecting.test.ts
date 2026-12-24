@@ -186,25 +186,28 @@ describe("the pulse in the sidebar", () => {
   // December 2026. Write and Research pressed on Today pulse Today too.
   test("a collection pulses Today alone, from the press on", () => {
     const run = pressed(idle(null), "collect")!;
-    expect(pulses(run, false, 0)).toEqual({ sources: false, today: true });
-    expect(pulses({ ...run, done: 3, total: 84, found: 2 }, false, 0)).toEqual({ sources: false, today: true });
-    expect(pulses({ ...run, stopping: true }, false, 0)).toEqual({ sources: false, today: true });
+    expect(pulses(run, "", 0)).toEqual({ sources: false, searches: false, today: true });
+    expect(pulses({ ...run, done: 3, total: 84, found: 2 }, "", 0)).toEqual({ sources: false, searches: false, today: true });
+    expect(pulses({ ...run, stopping: true }, "", 0)).toEqual({ sources: false, searches: false, today: true });
     for (const stage of ["group", "judge", "draft"] as const) {
-      expect(pulses({ ...run, stage }, false, 0), stage).toEqual({ sources: false, today: true });
+      expect(pulses({ ...run, stage }, "", 0), stage).toEqual({ sources: false, searches: false, today: true });
     }
-    expect(pulses({ ...run, stage: "judge", stopping: true }, false, 0)).toEqual({ sources: false, today: true });
-    expect(pulses(idle(null), false, 0)).toEqual({ sources: false, today: false });
-    expect(pulses(null, false, 0)).toEqual({ sources: false, today: false });
+    expect(pulses({ ...run, stage: "judge", stopping: true }, "", 0)).toEqual({ sources: false, searches: false, today: true });
+    expect(pulses(idle(null), "", 0)).toEqual({ sources: false, searches: false, today: false });
+    expect(pulses(null, "", 0)).toEqual({ sources: false, searches: false, today: false });
   });
 
   test("Continue in the stories' stage pulses Today from the press", () => {
     const stopped = idle(end({ stopped: true, stopped_in: "judge" }));
-    expect(pulses(pressed(stopped, "collect"), false, 0)).toEqual({ sources: false, today: true });
+    expect(pulses(pressed(stopped, "collect"), "", 0)).toEqual({ sources: false, searches: false, today: true });
   });
 
-  test("Find sources pulses Sources, Write and Research pulse Today", () => {
-    expect(pulses(idle(null), true, 0)).toEqual({ sources: true, today: false });
-    expect(pulses(idle(null), false, 1)).toEqual({ sources: false, today: true });
-    expect(pulses(pressed(idle(null), "collect"), true, 2)).toEqual({ sources: true, today: true });
+  // Pressed on Searches it pulsed Sources, which Tim found odd on 24
+  // December 2026.
+  test("Find sources pulses the page it was pressed on, Write and Research pulse Today", () => {
+    expect(pulses(idle(null), "sources", 0)).toEqual({ sources: true, searches: false, today: false });
+    expect(pulses(idle(null), "searches", 0)).toEqual({ sources: false, searches: true, today: false });
+    expect(pulses(idle(null), "", 1)).toEqual({ sources: false, searches: false, today: true });
+    expect(pulses(pressed(idle(null), "collect"), "sources", 2)).toEqual({ sources: true, searches: false, today: true });
   });
 });

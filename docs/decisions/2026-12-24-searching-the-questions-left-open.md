@@ -140,7 +140,8 @@ The search is a turn of research, 3, with the one place for the limits.
   a draft. A draft told it when a sentence holds an amount, or two of the
   terms, that only the answer brought.
 - Searches shows the four counts by week, over the lists, in four cards,
-  as the user picked on 24 December 2026.
+  as the user picked on 24 December 2026. They stand there before the first
+  search too and say when it comes, since hidden they looked missing.
 - Drafts the user wrote or picked are never replaced, as with every
   research.
 

@@ -76,8 +76,9 @@ type SearchRow struct {
 	// From what it was made from, see store.Search.
 	Way  string `json:"way"`
 	From string `json:"from"`
-	// Next says the next run asks it.
-	Next bool `json:"next"`
+	// Next says the next run asks it, and Again that a later run does.
+	Next  bool `json:"next"`
+	Again bool `json:"again"`
 	// Asked is when it was last asked, null before the first time.
 	Asked *time.Time `json:"asked"`
 	// Pages is how many pages Exa gave it then, and Failed why it failed.
@@ -118,7 +119,7 @@ func (s *EtherTimes) Searches() (SearchesPage, error) {
 	page := SearchesPage{Searches: make([]SearchRow, 0, len(l.Rows)), All: l.All, Added: l.Added, Paused: l.Paused,
 		Excluded: make([]ExcludedSite, 0, len(l.Excluded))}
 	for _, r := range l.Rows {
-		row := SearchRow{Key: r.Key, Words: r.Words, Way: string(r.Way), From: r.From, Next: r.Next,
+		row := SearchRow{Key: r.Key, Words: r.Words, Way: string(r.Way), From: r.From, Next: r.Next, Again: r.Again,
 			Pages: r.Pages, Failed: r.Failed, Paused: r.Paused, Found: r.Found, Added: r.Added, Data: r.Data}
 		if !r.Asked.IsZero() {
 			at := r.Asked

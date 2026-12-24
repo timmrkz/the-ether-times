@@ -4,11 +4,10 @@
   // 2026: how many were answered, how many of the answers a draft told,
   // what the searches cost and what an answer did, for the last seven
   // days, with a bar for each week. A click on a bar shows its week on all
-  // four. Nothing is there before the first search. See
-  // lib/openquestions.ts for the words.
+  // four. See lib/openquestions.ts for the words.
   import Info from "./Info.svelte";
   import type { OpenQuestions } from "../lib/api";
-  import { cards, daysOf, weeksShown } from "../lib/openquestions";
+  import { cards, daysOf } from "../lib/openquestions";
   import { shows } from "../lib/shows";
 
   let { open }: { open: OpenQuestions } = $props();
@@ -16,7 +15,7 @@
   // The week picked, by its first day, since the weeks move on at midnight,
   // the last seven days while none is.
   let picked = $state("");
-  const weeks = $derived(weeksShown(open));
+  const weeks = $derived(open.weeks);
   const at = $derived.by(() => {
     const i = weeks.findIndex((w) => w.from === picked);
     return i < 0 ? weeks.length - 1 : i;
@@ -35,7 +34,7 @@
       </Info>
     </h2>
     <div class="stats">
-      {#each cards(open, weeks, at) as c (c.label)}
+      {#each cards(open, at) as c (c.label)}
         <div class="stat">
           <div class="label muted">{c.label}</div>
           <div class="value">{c.value}</div>

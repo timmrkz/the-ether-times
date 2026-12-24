@@ -9,6 +9,8 @@ import { toasts } from "./toast.svelte";
 class FindingState {
   now = $state<SourceFinding | null>(null);
   view = $derived(findView(this.now));
+  // The page the run was pressed on, whose place in the sidebar pulses.
+  from = $state<"sources" | "searches">("sources");
 
   constructor() {
     if (typeof window === "undefined") return;
@@ -28,9 +30,10 @@ class FindingState {
     if (words) toasts.say("sources", words, { report: true });
   }
 
-  press() {
+  press(from: "sources" | "searches") {
     const press = this.view.press;
     if (!press) return;
+    if (press === "find") this.from = from;
     this.now = pressed(this.now, press);
     (press === "stop" ? api.stopFinding() : api.findSources()).catch((e) => toasts.say("sources", errorText(e), { report: true }));
   }

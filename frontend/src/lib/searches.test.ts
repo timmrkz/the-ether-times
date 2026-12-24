@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { SearchesPage, SearchRow } from "./api";
-import { actLabel, answered, canPause, columns, groupOf, kindOf, madeSaid, offers, ownedByStory, sections, shownSearches, siteTyped, summary } from "./searches";
+import { actLabel, answered, canPause, columns, groupOf, kindOf, nameOf, offers, ownedByStory, sections, shownSearches, siteTyped, summary } from "./searches";
 import { firstSort, sorted } from "./table";
 
 // The Searches screen as it is written, to hold how it labels its rows.
@@ -15,6 +15,7 @@ const row = (r: Partial<SearchRow>): SearchRow => ({
   way: "story",
   from: "Blob streaming",
   next: false,
+  again: false,
   asked: null,
   pages: 0,
   failed: "",
@@ -28,21 +29,37 @@ const row = (r: Partial<SearchRow>): SearchRow => ({
 const now = new Date(2026, 11, 12, 15, 0);
 
 describe("Searches", () => {
-  test("a search says what made it", () => {
-    expect(madeSaid(row({}))).toBe("Where “Blob streaming” started");
-    expect(madeSaid(row({ way: "like", from: "Blob fees fall" }))).toBe("More like “Blob fees fall”");
-    // A search that still brings stories outlives the one it came from.
-    expect(madeSaid(row({ way: "like", from: "" }))).toBe("More like a story you took in");
-    expect(madeSaid(row({ way: "yours", from: "" }))).toBe("Added by you");
-    expect(madeSaid(row({ way: "built", from: "Prop AMMs" }))).toBe("Built in: Prop AMMs");
+  // A second line said the kind again in more words, and Where “” started
+  // of a story with no headline, which Tim found broken on 24 December
+  // 2026.
+  test("a search says what it is about on one line", () => {
+    const words = "We are building a shared verifier";
+    expect(nameOf(row({ words, from: "Teams share one verifier" }))).toBe("Teams share one verifier");
+    expect(nameOf(row({ words, way: "like", from: "Blob fees fall" }))).toBe("Blob fees fall");
+    // A story that never got a headline is named by what was asked.
+    expect(nameOf(row({ words, from: "" }))).toBe(words);
     // The own site of a maker of several stories, as the model named it.
-    expect(madeSaid(row({ way: "home", from: "Gattaca" }))).toBe("Home of Gattaca");
-    expect(madeSaid(row({ way: "gap", from: "Blob streaming" }))).toBe("Left open by research on “Blob streaming”");
-    // A story outside Brief and Queued gives no headline.
-    expect(madeSaid(row({ way: "gap", from: "" }))).toBe("Left open by research");
-    // Its own research asks a question once, so there is nothing to pause,
-    // and one paused before that can still be resumed.
-    expect([row({ way: "gap" }), row({ way: "gap", paused: true }), row({ way: "yours" })].map(canPause)).toEqual([false, true, true]);
+    expect(nameOf(row({ words: "We are Gattaca. This is our own site", way: "home", from: "Gattaca" }))).toBe("Gattaca");
+    // The words say more than the story or the subject they came from, and
+    // several built-in searches share a subject.
+    expect(nameOf(row({ words: "How much was lost?", way: "gap", from: "Bridge drained" }))).toBe("How much was lost?");
+    expect(nameOf(row({ words: "Prop AMM volume by venue", way: "built", from: "Prop AMMs" }))).toBe("Prop AMM volume by venue");
+    expect(nameOf(row({ words: "zk proofs", way: "yours", from: "" }))).toBe("zk proofs");
+  });
+
+  // Rows with Pause stood among rows without, which Tim did not
+  // understand on 24 December 2026.
+  test("every row of a list can be paused, or none", () => {
+    const at = new Date(2026, 11, 12, 9, 30).toISOString();
+    const rows = (["story", "like", "home", "gap", "yours", "built"] as const).flatMap((way) =>
+      [{ next: true }, { again: true, asked: at }, { again: true }, { asked: at }, { asked: at, paused: true }].map((r, i) => row({ key: `${way}${i}`, way, ...r })),
+    );
+    expect(sections(rows, true).map((s) => [s.group, new Set(s.rows.map(canPause))])).toEqual([
+      ["next", new Set([true])],
+      ["waiting", new Set([true])],
+      ["paused", new Set([true])],
+      ["asked", new Set([false])],
+    ]);
   });
 
   // A question that asks for a number over time wants a source of data,
@@ -50,7 +67,6 @@ describe("Searches", () => {
   // the data research wants.
   test("data research wants is listed as such, alone at a click on its kind", () => {
     const wanted = row({ key: "d", way: "gap", from: "Blob streaming", words: "How did blob fees move over a year?", data: true });
-    expect(madeSaid(wanted)).toBe("Data wanted by research on “Blob streaming”");
     expect(kindOf(wanted)).toBe("Data");
     const rows = [row({ key: "g", way: "gap" }), wanted, row({ key: "s" })];
     expect(shownSearches(rows, "kind:data").map((r) => r.key)).toEqual(["d"]);
@@ -63,9 +79,9 @@ describe("Searches", () => {
   test("sorts by every column, and by when leaves Next in the run's order", () => {
     const at = (day: number) => new Date(2026, 11, day, 9, 30).toISOString();
     const rows = [
-      row({ key: "a", words: "zk proofs", asked: at(9), pages: 4, found: 1 }),
+      row({ key: "a", words: "zk proofs", from: "", asked: at(9), pages: 4, found: 1 }),
       row({ key: "b", words: "blobs", way: "yours", asked: at(11), pages: 9, failed: "Exa answered 500" }),
-      row({ key: "c", words: "aggregation", asked: at(10), pages: 2, found: 3, added: 1 }),
+      row({ key: "c", words: "aggregation", from: "", asked: at(10), pages: 2, found: 3, added: 1 }),
     ];
     const keys = (key: string, rs = rows) => sorted(rs, columns, firstSort(columns.find((c) => c.key === key)!)).map((r) => r.key);
     expect(keys("asked")).toEqual(["b", "c", "a"]);
@@ -94,17 +110,19 @@ describe("Searches", () => {
     const at = new Date(2026, 11, 12, 9, 30).toISOString();
     expect(groupOf(row({ next: true }))).toBe("next");
     expect(groupOf(row({ asked: at }))).toBe("asked");
-    expect(groupOf(row({ way: "built" }))).toBe("waiting");
+    expect(groupOf(row({ way: "built", again: true }))).toBe("waiting");
+    // One a later run asks again waits for it, whenever it was asked.
+    expect(groupOf(row({ way: "yours", again: true, asked: at }))).toBe("waiting");
     expect(groupOf(row({ paused: true, next: true, asked: at }))).toBe("paused");
   });
 
-  test("each list is a card of its own, in Go's order, and Next is there even when empty", () => {
+  test("each list is a card of its own, what is over last, and Next is there even when empty", () => {
     const at = new Date(2026, 11, 12, 9, 30).toISOString();
     const rows = [row({ key: "a", next: true }), row({ key: "b", next: true }), row({ key: "c", asked: at }), row({ key: "d", paused: true })];
     expect(sections(rows, false).map((s) => [s.group, s.rows.map((r) => r.key)])).toEqual([
       ["next", ["a", "b"]],
-      ["asked", ["c"]],
       ["paused", ["d"]],
+      ["asked", ["c"]],
     ]);
     expect(sections([row({ key: "c", asked: at })], true).map((s) => [s.group, s.rows.length])).toEqual([
       ["next", 0],

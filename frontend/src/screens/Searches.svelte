@@ -3,15 +3,14 @@
   // Tim asked on 13 December 2026, ported from its Searches screen, see
   // docs/decisions/2026-12-12-an-engine-for-primary-sources.md: every
   // search Find sources asks Exa, as Go sends them, in groups, each under
-  // its head: what the next run asks, in its order, those asked before,
-  // the newest first, those waiting for a run with room, then the
-  // paused. Each list is the app's one table, Table.svelte, and a head
-  // clicked sorts them all. A row is the words asked, in bold, over what
-  // made the search, then its kind, when it was asked and what it found,
-  // with how many of those the user added in green, and why the last
-  // search failed under it. Pause leaves a
-  // search out of the runs and Resume takes it again, each the other's
-  // undo. A search of the user's, added from the one field at the top,
+  // its head: what the next run asks, in its order, those a later run
+  // asks, the paused, and last those that are over, the newest first.
+  // Each list is the app's one table, Table.svelte, and a head clicked
+  // sorts them all. A row is one line: what the search is about, its
+  // kind, when it was asked and what it found, with how many of those the
+  // user added in green, and why the last search failed under it. Pause
+  // leaves a search out of the runs and Resume takes it again, each the
+  // other's undo, on every row of every list but Asked. A search of the user's, added from the one field at the top,
   // and one the app comes with are removed with their trash can, and the
   // row says so in its place with Undo. Over the lists, what searching the
   // questions research left open brings and costs, see OpenQuestions. Under
@@ -34,7 +33,7 @@
   import { finding } from "../lib/finding.svelte";
   import { keepScroll } from "../lib/keepscroll.svelte";
   import { pageKey } from "../lib/pagekey";
-  import { actLabel, answered, canPause, columns, groups, kindOf, madeSaid, numbersSaid, offers, ownedByStory, sections, shownSearches, summary, type Offer } from "../lib/searches";
+  import { actLabel, answered, canPause, columns, groups, kindOf, nameOf, numbersSaid, offers, ownedByStory, sections, shownSearches, summary, type Offer } from "../lib/searches";
   import { Sorting } from "../lib/sorting.svelte";
   import { lastCollected } from "../lib/sources";
   import { withGone, type Gone } from "../lib/table";
@@ -190,7 +189,7 @@
           onkeydown={fieldKey}
         />
       </span>
-      <Find />
+      <Find from="searches" />
     </span>
   </div>
 
@@ -211,7 +210,7 @@
         {#each lists as list (list.group)}
           <section class="list" aria-label={groups[list.group].label}>
             <h2>{groups[list.group].label}</h2>
-            <Table {columns} rows={list.rows} {keyOf} {sorting} {left} says={numbersSaid} tall bare={list.rows.length === 0}>
+            <Table {columns} rows={list.rows} {keyOf} {sorting} {left} says={numbersSaid} bare={list.rows.length === 0}>
               {#snippet room()}
                 <button class="quiet bin" tabindex="-1"><Icon name="pause" /></button>
                 <button class="quiet danger bin" tabindex="-1"><Icon name="trash" /></button>
@@ -246,14 +245,13 @@
               {#snippet cells(r)}
                 {@const mine = ownedByStory(r) || undefined}
                 <td class="name">
-                  <span class="line words" class:paused={r.paused} data-private={mine}>{r.words || "A story of a past brief"}</span>
-                  <span class="line muted" class:paused={r.paused} data-private={mine}>{madeSaid(r)}</span>
+                  <span class="line words" class:paused={r.paused} data-private={mine}>{nameOf(r)}</span>
                 </td>
                 <td class="muted"><span class:paused={r.paused}><KindPill kind={kindOf(r)} bind:typed /></span></td>
                 <td class="muted num"><span class:paused={r.paused}>{lastCollected(r.asked, now)}</span></td>
                 <td class="n num"><span class:paused={r.paused}>{answered(r) ? r.pages : "—"}</span></td>
-                <td class="n num"><span class:paused={r.paused}>{r.found}</span></td>
-                <td class="n num" class:good={r.added > 0}><span class:paused={r.paused}>{r.added}</span></td>
+                <td class="n num"><span class:paused={r.paused}>{r.asked ? r.found : "—"}</span></td>
+                <td class="n num" class:good={r.added > 0}><span class:paused={r.paused}>{r.asked ? r.added : "—"}</span></td>
               {/snippet}
               {#snippet acts(r)}
                 {#if canPause(r)}

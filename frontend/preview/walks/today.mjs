@@ -76,7 +76,7 @@ const pressRun = (name, twice = false) =>
     await new Promise((done) => queueMicrotask(done));
     const frame = button.querySelector(".rule-frame");
     const pulse = (page) => !!document.querySelector(`aside [aria-label="${page}"] .dot.busy`);
-    return { words: button.textContent.trim(), waiting: !!frame?.querySelector(".ahead"), done: !!frame?.querySelector(".done"), sources: pulse("Sources"), today: pulse("Today") };
+    return { words: button.textContent.trim(), waiting: !!frame?.querySelector(".ahead"), done: !!frame?.querySelector(".done"), sources: pulse("Sources"), searches: pulse("Searches"), today: pulse("Today") };
   }, [name, twice]);
 
 // Collect is in the head of Today's list, as Tim chose on 16 December
@@ -3478,7 +3478,7 @@ try {
   const batchLine = await page.evaluate(() => document.querySelector('[aria-label="Sources"] .run-line .status')?.textContent.trim() ?? "");
   expect(/after Collect at \d\d:\d\d/.test(batchLine), `before a press, Suggested says ${JSON.stringify(batchLine)}, want the batch after Collect`);
   const finding = await pressRun("Find sources");
-  expect(finding.words === "Finding" && finding.done && !finding.waiting, `pressed, Find sources showed ${JSON.stringify(finding)}`);
+  expect(finding.words === "Finding" && finding.done && !finding.waiting && finding.sources && !finding.searches, `pressed, Find sources showed ${JSON.stringify(finding)}`);
   // The walk's app has no brief and no key, so the run has nothing to
   // ask, and says that rather than None found.
   await until(() => /^Nothing new to ask at \d\d:\d\d$/.test(document.querySelector('[aria-label="Sources"] .run-line .status')?.textContent.trim() ?? ""));
@@ -3528,7 +3528,7 @@ try {
   await onRow("Pause").waitFor();
   await settled();
 
-  say("A story marked done on Today writes a search of its own: Searches lists it in Next, in the story's words over More like and its headline, issue 318, and a source that gave no story writes none");
+  say("A story marked done on Today writes a search of its own: Searches lists it in Next, as Similar, by the story's headline, issue 318, and a source that gave no story writes none");
   await page.locator('nav.pages button[aria-label="Today"]').click();
   await tab("brief");
   const taught = "Rollup cuts fees after blob change";
@@ -3538,7 +3538,15 @@ try {
   await until((h) => [...document.querySelectorAll(".today .rows .row:has(.mark.done) .headline")].some((e) => e.textContent === h), taught);
   await settled();
   await page.locator('nav.pages button[aria-label="Searches"]').click();
-  await until((h) => [...document.querySelectorAll('[aria-label="Searches"] tbody tr .line.muted')].some((e) => e.textContent.trim() === `More like “${h}”`), taught);
+  await until((h) => [...document.querySelectorAll('[aria-label="Searches"] tbody tr')].some((r) => r.querySelector(".words")?.textContent.trim() === h && r.querySelector("button.kind")?.textContent.trim() === "Similar"), taught);
+
+  say("Before any question left open was searched for, the four cards are there and say when that starts, and Find, as the button is called on Searches, pulses Searches in the sidebar and not Sources, as Tim asked on 24 December 2026");
+  const cardsSay = await page.$$eval('[aria-label="Open questions"] .stat', (all) => all.map((c) => [".value", ".sub"].map((s) => c.querySelector(s).textContent.trim()).join(", ")));
+  expect(cardsSay.length === 4 && cardsSay[0] === "None yet, Starts with the next research", `the cards say ${JSON.stringify(cardsSay)}`);
+  const found = await pressRun("Find");
+  expect(found.words === "Finding" && found.searches && !found.sources, `pressed on Searches, Find showed ${JSON.stringify(found)}`);
+  await page.locator('[aria-label="Searches"] .bar').getByRole("button", { name: "Find", exact: true }).waitFor();
+  await until(() => !document.querySelector('aside [aria-label="Searches"] .dot.busy'));
 
   say("Searches, a page of its own, finds and adds a search from its one field, heads its groups, pauses and resumes it, removes it with Undo, and leaves a site out from the same field");
   const S = '[aria-label="Searches"]';
@@ -3582,12 +3590,10 @@ try {
   // The search of the user's is asked first, under the head of the next
   // run, and a paused one goes to the end, under the head Paused.
   const row = page.locator(`${S} tbody tr`, { hasText: "release notes of Ethereum consensus clients" });
-  const line = () => row.locator(".line.muted").textContent().then((t) => t.trim());
   const firstSearch = () => page.evaluate(() => document.querySelector('[aria-label="Searches"] tbody tr .words')?.textContent);
   const groupHeads = () => page.evaluate(() => [...document.querySelectorAll('[aria-label="Searches"] .list h2')].map((h) => h.textContent.trim()));
   await row.waitFor();
-  // The list says Next, so the row does not say it again.
-  expect((await line()) === "Added by you", `the row says ${await line()}`);
+  expect((await row.locator("button.kind").textContent()).trim() === "Yours", "the row does not say whose search it is");
   expect((await firstSearch()) === "release notes of Ethereum consensus clients", `the first row is ${await firstSearch()}`);
   expect((await groupHeads())[0] === "Next", `the heads are ${await groupHeads()}`);
   // Searches is the table Sources is: a click on a kind shows it alone, a

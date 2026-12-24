@@ -470,36 +470,39 @@ const stubSuggested: TagRow[] = [
 ];
 // The searches of Find sources, see searches.go, in the order Go sends
 // them: what the next run asks, those asked, the newest first, those
-// waiting, then the paused.
+// never asked, then the paused.
 const searchRow = (key: string, words: string, way: SearchRow["way"], from: string, r: Partial<SearchRow> = {}): SearchRow => ({
-  key, words, way, from, next: false, asked: null, pages: 0, failed: "", paused: false, found: 0, added: 0, data: false, ...r,
+  key, words, way, from, next: false, again: false, asked: null, pages: 0, failed: "", paused: false, found: 0, added: 0, data: false, ...r,
 });
 const askedAt = (days: number) => new Date(Date.now() - days * stubDay).toISOString();
 const searchRows: SearchRow[] = [
   searchRow("y1", "release notes of Ethereum consensus clients", "yours", "", { next: true }),
   searchRow("s1", "where the first proposal for shorter slots was written", "story", "Research post weighs shorter slots against validator load", { next: true }),
   searchRow("l1", "We measured how fast blobs reach every node, and publish the data", "like", "Test network checks how fast blobs spread", { next: true, asked: askedAt(24), pages: 10, found: 1 }),
-  searchRow("b1", "audit reports of Ethereum protocols", "built", "Audits", { asked: askedAt(0), pages: 10, found: 3, added: 2 }),
+  searchRow("b1", "audit reports of Ethereum protocols", "built", "Audits", { again: true, asked: askedAt(0), pages: 10, found: 3, added: 2 }),
   searchRow("g1", "how much did the bridge lose", "gap", "Bridge pauses withdrawals", { asked: askedAt(1), pages: 4, found: 1 }),
   searchRow("g2", "how did the fees of this bridge move over the last year", "gap", "Bridge pauses withdrawals", { asked: askedAt(1), pages: 7, data: true }),
   searchRow("h1", "official blog of Gattaca", "home", "Gattaca", { asked: askedAt(3), failed: "Exa answered 500, and it was not asked again" }),
-  searchRow("b2", "posts by rollup teams on their own sites", "built", "Rollups", { asked: askedAt(5), pages: 8 }),
-  searchRow("b3", "governance forums of Ethereum protocols", "built", "Forums"),
+  searchRow("b2", "posts by rollup teams on their own sites", "built", "Rollups", { again: true, asked: askedAt(5), pages: 8 }),
+  searchRow("b3", "governance forums of Ethereum protocols", "built", "Forums", { again: true }),
   searchRow("l2", "We found a flaw in a lending market and paid back everyone it reached", "like", "Lending market repays a loss", { asked: askedAt(9), pages: 10, paused: true }),
 ];
 const searchGone = new Set<string>();
 // What searching the questions left open brought, eight weeks of it, as
 // store.OpenByWeek adds them up. With openfew hardly any were answered
-// lately, and with openfirst it is the first week.
+// lately, with openfirst it is the first week, and with opennone nothing
+// was searched yet.
 function stubOpen(): OpenQuestions {
   const few = location.search.includes("openfew");
   const counts = few
     ? [[38, 14, 8], [55, 24, 13], [52, 25, 15], [57, 27, 17], [49, 22, 14], [54, 9, 4], [31, 3, 1], [14, 1, 1]]
     : [[38, 14, 8], [55, 24, 13], [52, 25, 15], [57, 27, 17], [49, 22, 14], [56, 29, 18], [54, 27, 19], [55, 28, 20]];
   if (location.search.includes("openfirst")) counts.fill([0, 0, 0], 0, 7);
+  const none = location.search.includes("opennone");
+  if (none) counts.fill([0, 0, 0]);
   const on = (days: number) => new Date(Date.now() - days * stubDay).toLocaleDateString("sv-SE");
   const weeks = counts.map(([searched, answered, drafted], i) => ({ from: on(7 * (7 - i) + 6), to: on(7 * (7 - i)), searched, answered, drafted, micros: searched * 7_000 }));
-  return { weeks, spent: 1_160_000, budget: 3_000_000, few: few ? 2 : 0 };
+  return { weeks, spent: none ? 0 : 1_160_000, budget: 3_000_000, few: few ? 2 : 0 };
 }
 function stubSearches(): SearchesPage {
   const group = (r: SearchRow) => (r.paused ? 3 : r.next ? 0 : r.asked ? 1 : 2);
