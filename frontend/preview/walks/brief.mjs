@@ -795,6 +795,7 @@ try {
   await lineIs(`${minutesNow + 1} min read`);
   expect((await (await mail()).evaluate(() => document.activeElement?.dataset.field)) === "blurb", "the line followed only once the story was left");
   await page.keyboard.press("Escape");
+  await until(() => document.activeElement?.tagName !== "IFRAME");
   await settled();
   await press("z");
   await lineIs(`${minutesNow} min read`);
@@ -856,6 +857,7 @@ try {
   await until(() => document.querySelector(".pane .head .split > button")?.disabled === false);
   expect((await litThere()) === "$ETH|" && (await (await mail()).evaluate(() => document.activeElement?.dataset.field)) === "headline", "Publish followed only once the email was left");
   await page.keyboard.press("Escape");
+  await until(() => document.activeElement?.tagName !== "IFRAME");
   await settled();
   await press("z");
   await colours("$OP|$ETH");
