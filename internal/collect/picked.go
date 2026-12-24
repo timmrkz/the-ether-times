@@ -55,6 +55,9 @@ var Picked = []store.Source{
 	{Kind: store.KindFeed, Address: "https://www.soliditylang.org/feed.xml"},
 	{Kind: store.KindFeed, Address: "https://www.openzeppelin.com/news/rss.xml"},
 	{Kind: store.KindFeed, Address: "https://blog.arbitrum.io/rss/"},
+	// Flashbots' own articles, which Tim asked for on 24 December 2026.
+	// Its forum is another site, a source of its own.
+	{Kind: store.KindFeed, Address: "https://writings.flashbots.net/rss.xml"},
 	// Governance forums of the protocols and layer 2s above that have one
 	// the app did not read.
 	{Kind: store.KindForum, Address: "https://forum.safefoundation.org"},
