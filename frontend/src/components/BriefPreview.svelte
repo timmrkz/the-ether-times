@@ -32,6 +32,7 @@
   import { reporting } from "../lib/reporting.svelte";
   import { preview } from "../lib/preview.svelte";
   import { afterRest } from "../lib/rest";
+  import type { Where, Wording } from "../lib/saves.svelte";
   import { act } from "../lib/said";
   import { findTags, marksIn, taggingOf, tagOf, withoutTag } from "../lib/tags";
   import { emailFrame, type FromFrame, type ToFrame } from "../lib/emailframe";
@@ -69,7 +70,7 @@
   onDestroy(() => (preview.left = today.now));
   $effect(() => {
     void brief;
-    untrack(() => void today.notes.then(() => preview.load()).finally(() => (old = false)));
+    untrack(() => void today.saves.settled().then(() => preview.load()).finally(() => (old = false)));
   });
   // The Go side tells the email again while it is open, see
   // preview.watch.
@@ -116,9 +117,14 @@
   let words: Words | null = null;
   let kept: Words | null = null;
   let turn = 0;
+  // The subject of the brief shown that could not be saved, which stays
+  // in the field, see lib/saves.svelte.ts.
+  const whereOf = (brief: string): Where => ({ brief, story: "", field: "subject" });
+  const lost = $derived(p ? (today.saves.lost(whereOf(p.brief)) as string | null) : null);
   $effect(() => {
     if (!p || typing || old) return;
-    if (title && title.value !== p.title) title.value = p.title;
+    const now = lost ?? p.title;
+    if (title && title.value !== now) title.value = now;
   });
   function changed() {
     typing = true;
@@ -133,10 +139,10 @@
     if (!words || words === kept) return;
     kept = words;
     const { brief, subject } = words;
-    today.notes = today.notes
-      .then(() => api.retitle(brief, subject))
-      .then(() => preview.load())
-      .catch((e) => toasts.say("today", errorText(e), { report: true }));
+    void today.saves.keep(whereOf(brief), subject, async () => {
+      await api.retitle(brief, subject);
+      await preview.load();
+    });
   }
   function left() {
     if (!words) return;
@@ -144,10 +150,8 @@
     const { brief } = words;
     const n = turn;
     words = null;
-    today.notes = today.notes
-      .then(() => api.editDone(brief, ""))
-      .then((t) => today.take(t, true))
-      .catch(() => {})
+    void today.saves
+      .done(whereOf(brief), async () => today.take(await api.editDone(brief, ""), true))
       .finally(() => n === turn && (typing = false));
   }
   // The next brief, opened under the hand, takes the field over at once.
@@ -211,10 +215,17 @@
   // How often the frame's page was made, each time to be told the email.
   let made = $state(0);
   const tell = (m: ToFrame) => frame?.contentWindow?.postMessage(m, "*");
+  // What stories of the brief read whose words could not be saved, typed
+  // here or on a card, which the email shown holds until they are.
+  const lostIn = (brief: string) =>
+    today.saves.places.filter((s) => s.brief === brief && s.field === "wording").map((s) => {
+      const { headline, blurb } = today.saves.lost(s) as Wording;
+      return { story: s.story, headline, blurb };
+    });
   $effect(() => {
     if (!made || !p || old) return;
     if (mailTyping.holds) return tell({ kind: "ethertimes-line", html: p.html });
-    tell({ kind: "ethertimes-show", brief: p.brief, html: p.html, fields: today.readOnly ? [] : $state.snapshot(p.fields ?? []), most: p.cashtags_a_post, keys: ["f", ...cmdKeys(keymap.now)] });
+    tell({ kind: "ethertimes-show", brief: p.brief, html: p.html, fields: today.readOnly ? [] : $state.snapshot(p.fields ?? []), most: p.cashtags_a_post, keys: ["f", ...cmdKeys(keymap.now)], lost: lostIn(p.brief) });
   });
   // A press in the frame reaches no listener of the window, so it is said
   // to the log here, before what it does, or that would be read as done by
@@ -368,8 +379,8 @@
   async function untagStory(story: string, handle: string) {
     tagMenu = null;
     const brief = p?.brief ?? "";
+    if (await today.unsaved("the tag stays", story)) return;
     try {
-      await today.notes;
       const s = await api.story(story);
       const at = live(s.cards, null);
       const c = s.cards.find((c) => c.at === at);
@@ -629,6 +640,7 @@
         onkeydown={key}
       />
     </label>
+    {#if lost !== null}<span class="lost">Not saved</span>{/if}
     {#if substack}
       <button
         class="quiet copy"
@@ -956,6 +968,12 @@
     flex: none;
     font-size: var(--size-s);
     color: var(--muted);
+  }
+
+  .lost {
+    flex: none;
+    font-size: var(--size-s);
+    color: var(--err);
   }
 
   .subject input {

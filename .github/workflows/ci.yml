@@ -88,7 +88,7 @@ jobs:
               - '!**/*.md'
               - '!.claude/**'
             goread:
-              - 'frontend/src/lib/{api,calls}.ts'
+              - 'frontend/{index.html,src/main.ts,src/lib/api.ts,src/lib/calls.ts,src/lib/pass.ts}'
             # The tag token, amount and typed words cases are read by the interface's tests too.
             interface:
               - '{frontend/**,.github/workflows/**,.github/actions/**,docker/ci/Dockerfile,Makefile,internal/store/testdata/tag-tokens.json,internal/stories/testdata/amounts.json,internal/review/testdata/typed.json}'

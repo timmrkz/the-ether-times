@@ -21,6 +21,7 @@
     done: logged,
     typed,
     track,
+    inLine = false,
     tall = false,
     blank = $bindable(true),
   }: {
@@ -33,9 +34,13 @@
     done: () => Promise<unknown>;
     // typed hears the words at every change, before they are saved.
     typed?: (text: string) => void;
-    // track hears each save and log as it is made, so an act can wait for
-    // them, see today.notes.
+    // track hears each save and log as it is made, so what follows can
+    // wait for them, see preview.words.
     track?: (p: Promise<unknown>) => void;
+    // inLine says save and done stand in a line of saves by themselves, one
+    // after the other, so they are asked at once: an act pressed right
+    // after finds them in that line, see lib/saves.svelte.ts.
+    inLine?: boolean;
     // tall is a note that is what its story is, on a story of Tim's own,
     // where pages are pasted in whole: it starts taller and grows
     // further.
@@ -86,8 +91,7 @@
     unsaved = false;
     known = text;
     const words = text;
-    saved = saved
-      .then(() => keep(words))
+    saved = (inLine ? keep(words) : saved.then(() => keep(words)))
       .then(() => (failed = false))
       .catch((e) => {
         failed = true;
@@ -99,7 +103,7 @@
   // left or the note goes.
   function done() {
     save();
-    if (filled) saved = saved.then(() => logged()).catch(() => {});
+    if (filled) saved = (inLine ? logged() : saved.then(() => logged())).catch(() => {});
     track?.(saved);
   }
 

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { Collecting, StoryRow, Today } from "./api";
-import { after, busyIn, cards, heardDraft, heardResearch, inLine, placeAtPress, type Heard, dragged, dropAct, dropBefore, firstLine, found, groupOf, markAct, merges, sameRow, searched, snapShare, sourceNames, stepTo, tabWork, takesDone, tally, todayKey, typeOver, unsent, walked, workOn } from "./today";
+import { after, busyIn, cards, heardDraft, heardResearch, inLine, placeAtPress, placesTyped, type Heard, dragged, dropAct, dropBefore, firstLine, found, groupOf, markAct, merges, sameRow, searched, snapShare, sourceNames, stepTo, tabWork, takesDone, tally, todayKey, typeOver, unsent, walked, workOn } from "./today";
 // The cases Go's internal/review reads too, so both name a story alike.
 import shared from "../../../internal/review/testdata/typed.json";
 
@@ -616,5 +616,13 @@ describe("what is typed", () => {
     expect(t.in_brief[0].headline).toBe("a");
     typeOver(t, "a", { brief: "b", headline: "A" });
     expect([t.in_brief[0].headline, t.seconds]).toEqual(["A", 20]);
+  });
+
+  test("that could not be saved is named by its place, never by its words, which the log would keep", () => {
+    const t = today(["a", "b"], ["q"], ["x"]);
+    expect(placesTyped(t, [{ story: "b" }, { story: "" }])).toBe("story 2 of Brief and the subject");
+    expect(placesTyped(t, [{ story: "q" }, { story: "q" }])).toBe("story 1 of Queued");
+    expect(placesTyped(t, [{ story: "x" }])).toBe("story 1 of Rejected");
+    expect(placesTyped(null, [{ story: "x" }])).toBe("a story");
   });
 });

@@ -15,6 +15,7 @@
   import ResearchLine from "./ResearchLine.svelte";
   import Rule from "./Rule.svelte";
   import Split from "./Split.svelte";
+  import type { Where } from "../lib/saves.svelte";
   import { shows } from "../lib/shows";
 
   // The story chosen on Today, in the pane beside the list, see the
@@ -240,27 +241,29 @@
   }
 
   // The note on the story, logged once the field is left, see
-  // review.NoteDone, and the acts wait for it, see today.notes.
+  // review.NoteDone, and the acts wait for it, see today.saves.
   let note = $state<Note>();
-  const track = (p: Promise<unknown>) => (today.notes = p);
+  const where: Where = { brief, story: id, field: "note" };
+  const lost = $derived(today.saves.lost(where) as string | null);
   // A story of Tim's own that Write has not worded yet is called by the
   // first line of its note, and its sources are the links there, so its
   // row follows every key and its pills every time the note is kept. The
   // links are asked for only once it is left, see checking on the Go side.
   const own = $derived(!!row?.own);
   const namedByNote = $derived(own && !row?.drafted);
-  async function keepNote(text: string) {
-    await api.note(brief, id, text);
-    today.noted(brief, id, text);
-    if (own) today.again(id);
-  }
+  const keepNote = (text: string) =>
+    today.saves.keep(where, text, async () => {
+      await api.note(brief, id, text);
+      today.noted(brief, id, text);
+      if (own) today.again(id);
+    });
   function noteTyped(text: string) {
     if (own) stood ??= items;
     if (namedByNote) today.typing(id, { headline: firstLine(text) });
   }
   function noteDone() {
-    const kept = today.logged(id, () => api.noteDone(brief, id));
-    if (own) void kept.then(() => today.again(id)).catch(() => {}).then(() => (stood = null));
+    const kept = today.saves.done(where, () => today.logged(id, () => api.noteDone(brief, id)));
+    if (own) void kept.then(() => today.again(id)).then(() => (stood = null));
     return kept;
   }
 
@@ -313,7 +316,7 @@
   });
   onMount(() => () => {
     if (!untrack(() => own)) return;
-    queueMicrotask(() => void today.notes.then(() => api.leaveStory(brief, id)).catch(() => {}));
+    queueMicrotask(() => today.leftAsItCame(brief, id));
   });
 </script>
 
@@ -501,7 +504,7 @@
   {:else}
     <Note
       bind:this={note}
-      value={story ? story.note : null}
+      value={story ? (lost ?? story.note) : null}
       placeholder={own
         ? "What is the story? Paste, type or say it, with its links: Write drafts it from them"
         : "Note. Say or type why, or what to change, with links to read: Write uses it, and the judge learns from it"}
@@ -510,7 +513,7 @@
       typed={noteTyped}
       save={keepNote}
       done={noteDone}
-      {track}
+      inLine
     />
     {#if story && story.unread.length > 0}
       <!-- The links of the note that Write could not read, under the

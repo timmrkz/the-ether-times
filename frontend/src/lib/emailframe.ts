@@ -41,9 +41,10 @@ export type FromFrame =
 // its tag and its cashtags, the email as it reads by now while a story is
 // typed into, of which only the line under its heading is taken, whether Cmd is held while the keyboard is the
 // app's, and Undo or Redo of the Edit menu, chosen while a story is typed
-// into.
+// into. lost is what stories read whose words could not be saved, shown
+// in place of what the email has of them, see lib/saves.svelte.ts.
 export type ToFrame =
-  | { kind: "ethertimes-show"; brief: string; html: string; fields: PreviewField[]; most: number; keys: string[] }
+  | { kind: "ethertimes-show"; brief: string; html: string; fields: PreviewField[]; most: number; keys: string[]; lost: ({ story: string } & EmailWords)[] }
   | { kind: "ethertimes-marks"; story: string; letters: EmailWords; marks: { headline: Mark[]; blurb: Mark[] } }
   | { kind: "ethertimes-line"; html: string }
   | { kind: "ethertimes-cmd"; on: boolean }
@@ -114,7 +115,7 @@ export function emailFrame() {
       return;
     }
     typing = "";
-    const now = JSON.stringify([d.html, d.fields, d.most]);
+    const now = JSON.stringify([d.html, d.fields, d.most, d.lost]);
     if (now === shown && !touched) return;
     // A page made with no email in it yet starts where it was left once
     // the first comes, see BriefPreview.svelte.
@@ -125,6 +126,15 @@ export function emailFrame() {
     touched = false;
     document.body.innerHTML = d.html;
     dress(d.fields, d.most);
+    for (const was of d.lost) {
+      for (const name of ["headline", "blurb"] as const) {
+        const el = byStory(was.story, name);
+        if (!el) continue;
+        marked.delete(el);
+        el.textContent = was[name];
+      }
+    }
+    if (d.lost.length > 0) paint();
     scrollTo(0, top);
     if (blank && top > 0) void document.fonts.ready.then(() => scrollTo(0, top));
   }

@@ -141,6 +141,21 @@ export function typeOver(t: Today | null, id: string, hand: Hand) {
   row.seconds = hand.seconds;
 }
 
+// placesTyped says where words typed stand, as a toast names them: the
+// subject, or a story by its place in its list, since no text of a story
+// goes into a toast, which the log keeps.
+const LISTS: Record<Group, string> = { brief: "Brief", queued: "Queued", "left out": "Rejected" };
+export function placesTyped(t: Today | null, places: { story: string }[]): string {
+  const names = places.map(({ story }) => {
+    if (!story) return "the subject";
+    const group = t && groupOf(t, story);
+    if (!group) return "a story";
+    const rows = { brief: t.in_brief, queued: t.queued, "left out": t.left_out }[group];
+    return `story ${rows.findIndex((r) => r.id === story) + 1} of ${LISTS[group]}`;
+  });
+  return [...new Set(names)].join(" and ");
+}
+
 // firstLine is what a story of Tim's own is called before Write gives it
 // a headline, the first line of its note, as Go's firstLine names it in
 // internal/review. Both read internal/review/testdata/typed.json in their

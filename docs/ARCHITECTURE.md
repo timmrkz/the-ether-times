@@ -111,6 +111,8 @@ waiting for the day the two disagree.
 | the app's log | the log folder, rotated, see [LOGGING.md](LOGGING.md) | `cmd/ethertimes-app/applog.go` |
 | which brief Today shows, when it is an earlier one chosen by the arrows or the calendar | memory, in the app's Go side, kept for as long as the app is open and ended by a newer brief, so the app opens on the newest | `cmd/ethertimes-app/today.go`, `ShowBrief`. What takes work is the store's rule, not this choice's, see [the brief's record](decisions/2026-12-11-the-brief-and-publishing.md#later-the-arrows-and-the-calendar-in-the-title-bar) |
 | what is on screen | the interface's stores in `frontend/src/lib/` | from what Go sends, and over it [what the hand is typing into a story](decisions/2026-12-24-what-is-typed-lies-over-today.md), until Go has it |
+| words typed on Today that are not saved yet | memory, in the window, with the call that saves them, until it went through or nothing takes them any more, see [its record](decisions/2026-12-24-typed-words-wait-until-they-are-saved.md) | the fields of Today, through `today.saves`, `frontend/src/lib/saves.svelte.ts` |
+| the pass the app's own page shows with every call to Go | memory, in the app's Go side, made at each start and written into the page alone, see [its record](decisions/2026-12-24-only-the-apps-page-calls-the-app.md) | `cmd/ethertimes-app/ourcalls.go` |
 
 ## The programs that run
 
@@ -173,6 +175,9 @@ carrying the sign-in's own state and closes.
   the kind.
 - Something a person does that the brief learns from: a line in the
   decision log through `Log.Append`, never a file of its own.
+- A new field typed into on Today: saved and logged through
+  `today.saves`, so every act and Publish wait for it, and words that
+  could not be saved stay.
 - A file of the app's folder: through the store's `afero.Fs`, never
   through `os`, so its tests stay off the disk.
 
@@ -246,7 +251,10 @@ which reads this file.
 Where one layer meets another. A change to one of these changes what the
 other side relies on, and the pull request says so.
 
-- The bindings on `*EtherTimes` and `frontend/src/lib/api.ts`.
+- The bindings on `*EtherTimes` and `frontend/src/lib/api.ts`. Words
+  typed name the brief they were typed on, `writtenOn` in `today.go`.
+- The pass of the app's own page, `ourcalls.go` and
+  `frontend/src/lib/pass.ts`, without which no call is answered.
 - The events in `cmd/ethertimes-app/events.go`, which `api.ts` hears by
   the same names.
 - The files of the app's folder, which an older
