@@ -141,11 +141,14 @@ const whySchema = `{"type":"object","properties":{"why":{"type":"array","maxItem
 // why asks the model which sentences of the page say why the story
 // happened, read being what the note was asked of it. Nothing is asked
 // once the reason is known well enough, see state.settled, or of a
-// dashboard, which says what moved beside what, never why. An answer that
-// does not fit is none, and loses nothing the note found.
-func (r Run) why(ctx context.Context, st *state, link, read string) (joined, error) {
+// dashboard, which says what moved beside what, never why. A story that
+// names nothing of its own has every page read, so only those it leads to
+// itself are asked: a page on Bitcoin's fall gave the reason of that for
+// the costs on layer 2, tried on 24 December 2026. An answer that does not
+// fit is none, and loses nothing the note found.
+func (r Run) why(ctx context.Context, st *state, lead store.Lead, read string) (joined, error) {
 	q := st.reason()
-	if q == nil || st.settled(q.Answer) || st.given[link] || st.findings[link] {
+	if q == nil || st.settled(q.Answer) || st.given[lead.Link] || st.findings[lead.Link] || st.subject.none() && !st.near[lead.Link] && !st.cited(lead) {
 		return joined{}, nil
 	}
 	got, err := ask[joined](ctx, r.Model, "why the story happened", stories.Ask{System: noteSystem, User: read + fmt.Sprintf(whyAsk, st.happened(), q.Text), Schema: whySchema, MaxTokens: 500})

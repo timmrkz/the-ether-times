@@ -473,7 +473,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 				answers[f.Answers[i]] = append(answers[f.Answers[i]], fact.ID)
 			}
 		}
-		why, err := r.why(ctx, st, p.lead.Link, asked)
+		why, err := r.why(ctx, st, p.lead, asked)
 		if err != nil {
 			return t, err
 		}

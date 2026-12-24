@@ -102,7 +102,8 @@ Read from their report of that day, with the code on main at e8059ab:
 What it holds to: a reason is a sentence a page states, never the
 model's. Two things on the same day are no reason. Nothing that happened
 after can be one. With no reason found the drafts say how it moved and
-hint at nothing.
+hint at nothing. A story that names nothing of its own takes its reason only
+from a page it leads to itself.
 
 ## What follows
 

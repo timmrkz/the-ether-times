@@ -1680,6 +1680,46 @@ func TestEveryPageIsAskedWhyTheStoryHappened(t *testing.T) {
 	}
 }
 
+// A story that names nothing of its own takes its reason only from a page
+// it leads to itself: every page is about such a story, and one on the
+// fall of Bitcoin gave why that fell for the costs on layer 2, tried on
+// 24 December 2026. One that names something asks the page too.
+func TestAStoryThatNamesNothingTakesNoReasonFromAnotherPage(t *testing.T) {
+	t.Parallel()
+	const post, other = "https://news.example/costs", "https://wire.example/market"
+	for _, c := range []struct {
+		headline string
+		asked    []string
+	}{
+		{"Median costs of transactions dropped to a new low", []string{post}},
+		{"Median costs on Starknet dropped to a new low", []string{post, other}},
+	} {
+		items := []store.Item{{ID: "p", Kind: "feed", URL: post, Title: c.headline, At: day, Text: c.headline + "."}}
+		var asked []string
+		m := &model{plan: noPlan, narrow: keepAll, note: func(string) string { return `{"facts":[],"links":[{"n":1,"for":[1]}],"note":"a page"}` },
+			why: func(user string) string {
+				for _, link := range []string{post, other} {
+					if strings.Contains(user, "Page: "+link+"\n") {
+						asked = append(asked, link)
+					}
+				}
+				return `{"why":[]}`
+			}}
+		run := Run{Model: m.ask, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return day },
+			Read: pages{
+				post:  {Title: c.headline, Text: c.headline + ".", Links: []string{other}},
+				other: {Title: "The market falls", Text: "The market fell because buyers left. Starknet fell too.", Links: []string{post}},
+			}.read}
+		res, _, err := run.Research(context.Background(), store.Story{ID: "s", Items: []string{"p"}, Headline: c.headline}, items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(asked, c.asked) || !slices.ContainsFunc(res.Trail, func(r store.Read) bool { return r.Link == other && !r.Other }) {
+			t.Errorf("%s: asked %q why, want %q, with both read, %+v", c.headline, asked, c.asked, res.Trail)
+		}
+	}
+}
+
 // A data story is asked what moved its number on the day that did it, and
 // its dashboards are never asked: they tell what moved beside what. The
 // news beside them is. The web is searched for the reason only where there is a
