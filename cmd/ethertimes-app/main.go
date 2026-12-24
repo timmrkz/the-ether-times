@@ -50,11 +50,11 @@ var dist embed.FS
 
 // interfaceHandler serves the built interface, or a page that says how to
 // build it.
-func interfaceHandler() http.Handler {
+func interfaceHandler(ours pass) http.Handler {
 	built, err := fs.Sub(dist, "dist/app")
 	if err == nil {
 		if _, err = fs.Stat(built, "index.html"); err == nil {
-			return application.AssetFileServerFS(built)
+			return ours.page(built, application.AssetFileServerFS(built))
 		}
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -182,14 +182,16 @@ func main() {
 		quit:  func() { app.Quit() },
 	}
 
+	// What tells the app's own page from any other, see ourcalls.go.
+	ours := newPass()
 	app = application.New(application.Options{
 		Name:        "The Ether Times",
 		Description: "Writes a daily brief on Ethereum from what was said the day before",
 		Services:    []application.Service{application.NewService(svc)},
 		Assets: application.AssetOptions{
-			Handler: interfaceHandler(),
+			Handler: interfaceHandler(ours),
 			Middleware: func(next http.Handler) http.Handler {
-				return recovered(callsOfOurs(reportMiddleware(svc.report)(next)))
+				return recovered(ours.calls(reportMiddleware(svc.report)(next)))
 			},
 		},
 		Mac: application.MacOptions{
