@@ -68,6 +68,10 @@ type Run struct {
 	// Questions are the research questions of Settings, one each, in the
 	// order they are served.
 	Questions []string
+	// Shares is how much of each part of the industry runs on Ethereum, as
+	// the brief has it, for a note that asks what the news means for
+	// Ethereum.
+	Shares []store.Share
 	// Note is the story's note as it stands now, asked before every
 	// turn, so a note Tim writes while research runs steers its next
 	// turn. nil reads the note the story had when the run started.

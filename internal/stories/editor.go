@@ -638,7 +638,7 @@ func (e *Editor) judged(id string, s store.Story, set settings, j Judgement, l L
 		}
 		// A hack is news of what was hacked, whatever part it is of.
 		if !out && !Hack(s, items) {
-			share = shareIn(j.Subject, b.Shares)
+			share = ShareIn(j.Subject, b.Shares)
 		}
 		st := &b.Stories[k]
 		st.Section, st.Score, st.Share = j.Section, j.Score, share

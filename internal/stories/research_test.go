@@ -281,10 +281,10 @@ func TestTheReasonOfAStoryIsReadBeforeItsFacts(t *testing.T) {
 		res *store.Research
 		why bool
 	}{{res, true}, {&store.Research{Facts: res.Facts[:3]}, false}, {&store.Research{Facts: res.Facts, Aside: true}, false}, {nil, false}} {
-		for kind, without := range map[string]string{"feed": joinRule(50, false), "finding": plainRule} {
+		for kind, without := range map[string]string{"feed": joinRule(50, tieFacts), "finding": plainRule} {
 			s := store.Story{ID: "s", Items: []string{"n"}, Headline: "Devnet 3 starts", Research: c.res}
 			ask := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC), map[string]store.Item{"n": {ID: "n", Kind: kind, Title: "Devnet 3 starts"}}, nil, "", nil)
-			if strings.Contains(ask.User, joinRule(50, true)) != c.why || strings.Contains(ask.User, without) == c.why {
+			if strings.Contains(ask.User, joinRule(50, tieWhy)) != c.why || strings.Contains(ask.User, without) == c.why {
 				t.Errorf("%s, research %+v: the drafts were not asked for the reason %v:\n%s", kind, c.res, c.why, ask.User)
 			}
 			if tied := c.why || kind == "feed"; strings.Contains(ask.Schema, `"joined"`) != tied {
@@ -347,5 +347,81 @@ Of other news, joined to the story by this: "` + joins + `"
 	own := s.Research.OwnNews()
 	if file := ResearchFile(&own); strings.Contains(file, "HINC") || !strings.Contains(file, "$16.6 billion") || len(s.Research.Facts) != 3 {
 		t.Errorf("the story's own news reads %q, and the file keeps %d facts, want 3", file, len(s.Research.Facts))
+	}
+}
+
+// What answers the note stands first in the file, under the question it
+// answers, each fact once, and every draft is asked to tell it: of the four
+// drafts of a story with a note, one followed it. What only the note's old
+// wording asked, or no fact answers, changes nothing.
+func TestWhatAnswersTheNoteIsReadFirstAndToldByEveryDraft(t *testing.T) {
+	t.Parallel()
+	facts := []store.Fact{
+		{ID: 1, Quote: "It holds nine EIPs", Kind: "news"},
+		{ID: 2, Quote: "Stakers earn 4 % more", Kind: "news"},
+		{ID: 3, Quote: "Pools pay it out weekly", Kind: "news", Bridge: "Pools run devnet 3"},
+		{ID: 4, Quote: "It tests the fix of the split", Kind: "news", Joins: store.JoinsReason},
+	}
+	asks := store.Question{ID: 1, Text: "What do stakers get?", Note: true, State: store.QuestionAnswered, Answer: []int{2, 3}}
+	line := func(quote string) string { return "- (news) \"" + quote + "\"\n" }
+	want := "What answers Tim's note. It asks: What do stakers get?\n" + line("Stakers earn 4 % more") +
+		"Of other news, joined to the story by this: \"Pools run devnet 3\"\n" + line("Pools pay it out weekly") +
+		"Why it happened, as its pages say it:\n" + line("It tests the fix of the split") +
+		"Facts:\n" + line("It holds nine EIPs")
+	if got := ResearchFile(&store.Research{Facts: facts, Questions: []store.Question{asks}}); got != want {
+		t.Errorf("the file reads\n%s\nwant\n%s", got, want)
+	}
+	with := func(change func(*store.Question)) store.Question {
+		q := asks
+		change(&q)
+		return q
+	}
+	for name, c := range map[string]struct {
+		q    store.Question
+		tied tie
+	}{
+		"answered":           {asks, tieNote},
+		"of the note before": {with(func(q *store.Question) { q.State = store.QuestionAside }), tieWhy},
+		"with no answer":     {with(func(q *store.Question) { q.State, q.Answer = store.QuestionUnfound, nil }), tieWhy},
+		"its facts gone":     {with(func(q *store.Question) { q.Answer = []int{9} }), tieWhy},
+		"for the reason":     {with(func(q *store.Question) { q.Reason, q.Answer = true, []int{4} }), tieWhy},
+		"the story's own":    {with(func(q *store.Question) { q.Note, q.Own = false, true }), tieWhy},
+		"a share answers it": {with(func(q *store.Question) {
+			q.Answer, q.Share = nil, &store.Share{Subject: store.ShareStablecoins, By: "DefiLlama"}
+		}), tieNote},
+	} {
+		s := store.Story{ID: "s", Items: []string{"n"}, Headline: "Devnet 3 starts", Note: "Say what stakers get", Research: &store.Research{Facts: facts, Questions: []store.Question{c.q}}}
+		for _, kind := range []string{"feed", "finding"} {
+			ask := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC), map[string]store.Item{"n": {ID: "n", Kind: kind, Title: "Devnet 3 starts"}}, nil, s.Note, nil)
+			if !strings.Contains(ask.User, joinRule(50, c.tied)) || !strings.Contains(ask.Schema, `"joined"`) {
+				t.Errorf("%s, %s: the drafts are asked\n%s\nwant every one to tell %d", name, kind, ask.User, c.tied)
+			}
+		}
+	}
+}
+
+// A note that asks what the news means for Ethereum is answered with
+// Ethereum's share of what the news is about, in the drafting and for the
+// fact check, which had taken a guess at it out of all four drafts on
+// South Korea's banks.
+func TestANoteOnEthereumIsAnsweredWithItsShare(t *testing.T) {
+	t.Parallel()
+	share := &store.Share{Subject: store.ShareStablecoins, Ethereum: 46.7, Layer2: 4.2, Next: "Tron", NextShare: 32.6, By: "DefiLlama", At: time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)}
+	const says = "What answers Tim's note: Ethereum's share of stablecoins, by the value held, as DefiLlama counts it on 24 December 2026: Ethereum 47 %, its layer 2s 4 %, Tron 33 %."
+	items := map[string]store.Item{"n": {ID: "n", Kind: "feed", Title: "Banks plan stablecoins"}}
+	s := store.Story{ID: "s", Items: []string{"n"}, Headline: "Banks plan stablecoins", Note: "What does it mean for Ethereum?", Research: &store.Research{
+		Facts:     []store.Fact{{ID: 1, Quote: "71 % of banks plan to enter", Kind: "news"}},
+		Questions: []store.Question{{ID: 1, Text: "What does it mean for Ethereum?", Note: true, State: store.QuestionOpen, Share: share}},
+	}}
+	ask := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, share.At, items, nil, s.Note, nil)
+	check := BackedCheck(s, []store.Draft{{Headline: "Banks", Blurb: "Ethereum holds 47 % of all stablecoins."}}, items, nil, s.Note, nil)
+	for name, read := range map[string]string{"drafting": ask.User, "fact check": check.lookAsk().User} {
+		if strings.Count(read, says) != 1 {
+			t.Errorf("the %s reads\n%s\nwant it to hold once\n%s", name, read, says)
+		}
+	}
+	s.Research.Questions[0].State = store.QuestionAside
+	if ask := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, share.At, items, nil, "Keep it short", nil); strings.Contains(ask.User, "Ethereum's share") {
+		t.Errorf("a note that no longer asks it still has the share told:\n%s", ask.User)
 	}
 }

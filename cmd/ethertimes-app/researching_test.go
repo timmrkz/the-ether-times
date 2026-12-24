@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -2572,6 +2573,96 @@ func TestResearchReadsWhatItsSearchFound(t *testing.T) {
 			}
 			if !slices.Equal(seeker.heard, want) {
 				t.Errorf("the finder heard %q, want %q", seeker.heard, want)
+			}
+		})
+	}
+}
+
+// A note written on a story before its first Research steers it to the
+// drafts: the web is searched for what the note asks before anything else,
+// the page found is read in that run, and the drafts are asked to tell its
+// answer, every one of them. Where no page has one, the pane says so.
+// "I make a note for that story, I research, and then my note, based on the
+// drafts that I see generated, is completely ignored", report of 25
+// December 2026.
+func TestANoteWrittenBeforeResearchReachesTheDrafts(t *testing.T) {
+	const page, asks = "https://github.com/foundation/grants/pull/7", "Who pays for the rollup?"
+	for _, found := range []bool{true, false} {
+		t.Run(fmt.Sprint(found), func(t *testing.T) {
+			s, idle, _ := todayWith(t)
+			collected(t, s, idle)
+			before, err := s.Today()
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := before.LeftOut[0].ID
+			const note = "Interesting, but only if we can say who pays for it."
+			if err := s.Note(before.Brief, out, note); err != nil {
+				t.Fatal(err)
+			}
+			s.seeker = &seekerStandIn{seek: func(_ stories.Model, of discover.Seeking) discover.Sought {
+				if len(of.Open) == 0 || !of.Open[0].Note || of.Open[0].Text != asks {
+					t.Errorf("sought for %+v, want what the note asks first", of.Open)
+				}
+				of.Asks()
+				if !found {
+					return discover.Sought{}
+				}
+				return discover.Sought{Question: of.Open[0].ID, Key: "gap 1", Links: []string{page}}
+			}}
+			s.pages = func(_ context.Context, link string) (istore.Linked, error) {
+				if link != page {
+					return istore.Linked{}, errors.New("not found")
+				}
+				return istore.Linked{Title: "Rollup grant", Text: "The foundation pays the rollup $12 million a year."}, nil
+			}
+			var drafting []string
+			s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+				switch {
+				case strings.Contains(a.Schema, `"subject"`):
+					return `{"questions":[{"question":"` + asks + `","subject":["rollup"],"asks":"other"}],"part":"none"}`, nil
+				case strings.Contains(a.Schema, `"quote"`) && !strings.Contains(a.Schema, `"kind"`):
+					if strings.Contains(a.User, "The foundation pays") {
+						n := regexp.MustCompile(`(?m)^(\d+)\. ` + regexp.QuoteMeta(asks)).FindStringSubmatch(a.User)
+						if n == nil {
+							t.Errorf("the page is not asked what the note asks:\n%s", a.User)
+							return `{"facts":[],"links":[],"note":"nothing"}`, nil
+						}
+						return `{"facts":[{"quote":"The foundation pays the rollup $12 million a year","answers":[` + n[1] + `]}],"links":[],"note":"who pays"}`, nil
+					}
+					return `{"facts":[],"links":[],"note":"nothing"}`, nil
+				case strings.Contains(a.Schema, `"background"`):
+					return `{"core":"A rollup cuts its fees","background":"","drop":[],"same":[],"sides":[]}`, nil
+				case strings.Contains(a.Schema, `"answered"`):
+					return `{"answered":[],"leads":[],"own":[]}`, nil
+				case strings.Contains(a.Schema, `"drafts"`):
+					drafting = append(drafting, a.User)
+				}
+				return standInModel(ctx, a)
+			}
+			if _, err := s.Research(out); err != nil {
+				t.Fatal(err)
+			}
+			if len(drafting) == 0 {
+				t.Fatal("nothing was drafted")
+			}
+			answer := "What answers Tim's note. It asks: " + asks + "\n- (repository) \"The foundation pays the rollup $12 million a year.\""
+			told := "ties the core's news to what the sources say under \"What answers Tim's note\""
+			for _, ask := range drafting {
+				if !strings.Contains(ask, "Tim asks for new drafts: "+note) || strings.Contains(ask, answer) != found || strings.Contains(ask, told) != found {
+					t.Errorf("the drafts are asked\n%s\nwant the note, and its answer for every draft to tell %v", ask, found)
+				}
+			}
+			story, err := s.Story(out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []string{}
+			if !found {
+				want = []string{asks}
+			}
+			if !slices.Equal(story.Unfound, want) {
+				t.Errorf("the pane says no answer was found to %q, want %q", story.Unfound, want)
 			}
 		})
 	}

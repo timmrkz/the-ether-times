@@ -785,8 +785,9 @@ messages, pull request text, code comments and chat replies.
   note asks first, each closed only by a fact that names what it is
   about where research could say what that is, keeps what it found on
   the story and drafts it from that. Before its last turn it looks on the
-  web for the one question still open its drafts need most, why the story
-  happened before any other, one a story until that is answered, held to a share of Exa's budget and to a few a
+  web for the one question still open its drafts need most, what the note
+  asks before why the story happened and that before any other, one a story
+  and one for its note until that is answered, held to a share of Exa's budget and to a few a
   day while hardly any are answered, as the user asked on 23 December 2026.
   Four cards on the tab Questions of Searches say by week what that brings
   and costs, as they chose on 24 December 2026, each bar with its number, and

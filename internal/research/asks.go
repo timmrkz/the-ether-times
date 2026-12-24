@@ -564,14 +564,31 @@ const maxNote = 2000
 type split struct {
 	// Questions is nil when the answer lacks them, which is no answer.
 	Questions *[]noteQuestion `json:"questions"`
+	// Part is the part of the industry the story is about, a key of
+	// stories.Subjects, or none.
+	Part string `json:"part"`
 }
 
-const splitSystem = `You read the note the editor of The Ether Times wrote on a news story about Ethereum, and say what it asks research to find out.
+var splitSystem = `You read the note the editor of The Ether Times wrote on a news story about Ethereum, and say what it asks research to find out.
 Give at most 3 questions, each one thing to find out, written so it stands alone, with the names it is about spelled out.
 Leave out what is only about how to write the story, its words, its length or its tone, and the editor's own view. A note that asks research nothing gives no questions.
-As subject give the one or two names or terms each question is about, copied from the note or the headline as they are written there: an answer has to name one of them. Never a number.`
+As subject give the one or two names or terms each question is about, copied from the note or the headline as they are written there: an answer has to name one of them. Never a number.
+As asks give what kind of question it is:
+- reason: why the headline's own news happened, what caused it, or why now. Never why something else is as it is.
+- ethereum: what the news means for Ethereum, or where Ethereum stands in it.
+- other: any other question.
+As part give the part of the industry the headline's news is about, one of these, or none: ` + stories.SubjectsSaid() + `.`
 
-const splitSchema = `{"type":"object","properties":{"questions":{"type":"array","maxItems":3,"items":{"type":"object","properties":{"question":{"type":"string"},"subject":{"type":"array","maxItems":2,"items":{"type":"string"}}},"required":["question","subject"]}}},"required":["questions"]}`
+var splitSchema = `{"type":"object","properties":{"questions":{"type":"array","maxItems":3,"items":{"type":"object","properties":{"question":{"type":"string"},"subject":{"type":"array","maxItems":2,"items":{"type":"string"}},"asks":{"enum":["reason","ethereum","other"]}},"required":["question","subject","asks"]}},"part":{"enum":` + stories.SubjectEnum("none") + `}},"required":["questions","part"]}`
+
+// asksReason and asksEthereum are the kinds of a note's question the app
+// has more for than the pages it reads: the story's question for its
+// reason, see state.askReason, and Ethereum's share of the part of the
+// industry the story is about, see store.Question.Share.
+const (
+	asksReason   = "reason"
+	asksEthereum = "ethereum"
+)
 
 // readNote makes the note text the steer of the run, see setNote, and
 // gives how many questions it opened, counting in c what the split did
@@ -615,6 +632,13 @@ func (r Run) readNote(ctx context.Context, st *state, text string, c *Counts) (i
 	for _, q := range qs {
 		c.NoteTerms += len(q.Subject)
 	}
+	if share := stories.ShareIn(got.Part, r.Shares); share != nil && share.Counted() {
+		for i := range qs {
+			if qs[i].Asks == asksEthereum {
+				qs[i].share = share
+			}
+		}
+	}
 	return st.setNote(text, qs), nil
 }
 
@@ -651,7 +675,7 @@ func held(qs []noteQuestion, in string) []noteQuestion {
 				break
 			}
 		}
-		out = append(out, noteQuestion{Question: text, Subject: subject})
+		out = append(out, noteQuestion{Question: text, Subject: subject, Asks: q.Asks})
 		if len(out) == 3 {
 			break
 		}

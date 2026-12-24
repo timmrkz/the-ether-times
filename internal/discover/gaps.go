@@ -39,8 +39,8 @@ func gapKey(story string, q store.Question) string {
 // A gap is a question the story raised that research asked and could
 // not answer: no page had a lead to it, or the pages read for it gave
 // nothing. The questions of Settings, like "Compared to what?", ask for
-// context any page may give, and those of Tim's note stay on his Mac.
-// The one for a story's reason is none: most news never says why, and
+// context any page may give. One Tim's note asks is a gap like them. The
+// one for a story's reason is none: most news never says why, and
 // every such story would point to its maker.
 func gap(q store.Question) bool {
 	return unanswered(q) && !q.Reason && strings.TrimSpace(q.Text) != "" && q.State != store.QuestionOpen
@@ -104,9 +104,9 @@ type Seeking struct {
 // writes the opening Exa is asked with.
 //
 // The limits are hard, as the user asked on 23 December 2026: one search
-// a story, the next only once its question is answered, inside the
-// searches' own share of the month, and hardly any while hardly any are
-// answered, see mayAsk.
+// a story and one for what its note asks, the next only once its question is
+// answered, inside the searches' own share of the month, and hardly any
+// while hardly any are answered, see mayAsk.
 func (f *Finder) Seek(ctx context.Context, m stories.Model, s Seeking) (Sought, error) {
 	switch {
 	case m == nil || f.Keys == nil || f.Budgets == nil || len(s.Open) == 0:
@@ -116,10 +116,20 @@ func (f *Finder) Seek(ctx context.Context, m stories.Model, s Seeking) (Sought, 
 	case !f.Kinds.CanSearch(f.Keys):
 		return Sought{Held: HeldKey}, nil
 	}
-	var had Sought
-	f.Store.Read(func(d *store.Data) { had = soughtBefore(d, s) })
+	// The one search a story has may be spent before Tim writes his note,
+	// so what the note asks has one of its own, and while it is wanted no
+	// other question has a second.
+	var had, beside Sought
+	noted := slices.ContainsFunc(s.Open, store.Question.Asked)
+	f.Store.Read(func(d *store.Data) {
+		had = soughtBefore(d, s, func(q store.Question) bool { return !noted || q.Asked() })
+		beside = soughtBefore(d, s, func(q store.Question) bool { return noted && !q.Asked() })
+	})
 	if had.Held != "" || had.Question != 0 {
 		return had, nil
+	}
+	if beside.Held != "" || beside.Question != 0 {
+		s.Open = slices.DeleteFunc(slices.Clone(s.Open), func(q store.Question) bool { return !q.Asked() })
 	}
 	// The limits count the questions answered.
 	if err := f.recount(); err != nil {
@@ -187,10 +197,10 @@ func (f *Finder) Seek(ctx context.Context, m stories.Model, s Seeking) (Sought, 
 	return out, err
 }
 
-// pick is the question of s to search for, by its place in s.Open. The one
-// for the story's reason, first when it is wanted, comes before every
-// other, part of the design the user picked on 24 December 2026, and the
-// others are asked about only when no page would answer it.
+// pick is the question of s to search for, by its place in s.Open, where
+// those of the user's note come first, then the one for the story's reason,
+// part of the design they picked on 24 December 2026, and then the others.
+// Each kind is asked about only when no page would answer the ones before.
 func (s Seeking) pick(ctx context.Context, m stories.Model) (stories.Gap, error) {
 	headline := headlineOf(&s.Story, store.Item{})
 	ask := func(from int, open []store.Question) (stories.Gap, error) {
@@ -204,14 +214,26 @@ func (s Seeking) pick(ctx context.Context, m stories.Model) (stories.Gap, error)
 		}
 		return gap, err
 	}
-	if !s.Open[0].Reason {
-		return ask(0, s.Open)
+	kind := func(q store.Question) int {
+		switch {
+		case q.Asked():
+			return 0
+		case q.Reason:
+			return 1
+		}
+		return 2
 	}
-	gap, err := ask(0, s.Open[:1])
-	if err != nil || gap.Question >= 0 || len(s.Open) == 1 {
-		return gap, err
+	for from := 0; ; {
+		to := from + 1
+		for to < len(s.Open) && kind(s.Open[to]) == kind(s.Open[from]) {
+			to++
+		}
+		gap, err := ask(from, s.Open[from:to])
+		if err != nil || gap.Question >= 0 || to == len(s.Open) {
+			return gap, err
+		}
+		from = to
 	}
-	return ask(1, s.Open[1:])
 }
 
 // mayAsk says why no search may be paid now, or takes the money for one
@@ -326,12 +348,13 @@ func (f *Finder) recount() error {
 // question's story may be: a story waits in Queued for five at most.
 const recountBefore = 6
 
-// soughtBefore is what the searches of story so far leave to do: held
-// when the question of one is not answered, or the pages of one no
-// research read yet, which a run stopped before its turn left, and the
-// zero Sought when the story may be searched for. A search Exa was never
-// paid for does not count.
-func soughtBefore(d *store.Data, of Seeking) Sought {
+// soughtBefore is what the searches of story so far leave to do, of those
+// for the questions counts takes, the zero store.Question for one the
+// research no longer has: held when the question of one is not answered, or
+// the pages of one no research read yet, which a run stopped before its turn
+// left, and the zero Sought when the story may be searched for. A search
+// Exa was never paid for does not count.
+func soughtBefore(d *store.Data, of Seeking, counts func(store.Question) bool) Sought {
 	held, story, questions := Sought{}, of.Story.ID, of.Found.Questions
 	for _, s := range d.Searches {
 		_, asked := d.Looked[originKey(s.Key)]
@@ -339,7 +362,11 @@ func soughtBefore(d *store.Data, of Seeking) Sought {
 			continue
 		}
 		i := slices.IndexFunc(questions, func(q store.Question) bool { return q.OfStory() && gapKey(story, q) == s.Key })
-		if i >= 0 && questions[i].State == store.QuestionAnswered {
+		var q store.Question
+		if i >= 0 {
+			q = questions[i]
+		}
+		if !counts(q) || q.State == store.QuestionAnswered {
 			continue
 		}
 		held.Held = HeldAsked

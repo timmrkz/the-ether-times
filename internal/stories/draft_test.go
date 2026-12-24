@@ -700,7 +700,7 @@ func TestARedraftEndsWithTheNote(t *testing.T) {
 		}
 		at = i
 	}
-	if !strings.HasSuffix(a.User, "Do what he asks. Say in aim what that means for the drafts, then write them.\n") {
+	if !strings.HasSuffix(a.User, "Tim asks for new drafts: "+note+"\n\n"+noteDone+"\n") {
 		t.Errorf("the ask does not end with Tim's note:\n%s", a.User)
 	}
 	if !strings.Contains(a.System, noteRule+pagesRule) {
@@ -719,7 +719,7 @@ func TestEveryAskAgainEndsWithTheNote(t *testing.T) {
 	before := store.Draft{Headline: "Before", Blurb: told(aBlurb, "Before")}
 	s := store.Story{Items: []string{"a"}, Drafts: []store.Draft{before}}
 	note := "Lead with the devnet date."
-	tail := "Tim asks for new drafts: " + note + "\n\nDo what he asks. Say in aim what that means for the drafts, then write them.\n"
+	tail := "Tim asks for new drafts: " + note + "\n\n" + noteDone + "\n"
 	draft := func(headline string) string {
 		return fmt.Sprintf(`{"headline":%q,"blurb":%q}`, headline, told(aBlurb, headline))
 	}
@@ -938,7 +938,7 @@ func TestADraftingReadsAShareOfALongStory(t *testing.T) {
 func TestEachDraftTellsTheStoryFromAnAngleOfItsOwn(t *testing.T) {
 	t.Parallel()
 	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", Angles[1:3], 40, time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC), nil, nil, "", nil)
-	if !strings.Contains(a.User, joinRule(40, false)+".\nWrite 2 drafts from these angles, in this order:\n") || !strings.HasSuffix(a.User, ":\n1. how: how the thing works, as the items tell it and as you would explain it to a friend\n2. why: why it happens now: the cause the items state, or else what led up to it as they tell it, never a cause of your own\n") {
+	if !strings.Contains(a.User, joinRule(40, tieFacts)+".\nWrite 2 drafts from these angles, in this order:\n") || !strings.HasSuffix(a.User, ":\n1. how: how the thing works, as the items tell it and as you would explain it to a friend\n2. why: why it happens now: the cause the items state, or else what led up to it as they tell it, never a cause of your own\n") {
 		t.Errorf("the user turn does not end with the angles in order:\n%s", a.User)
 	}
 	if strings.Contains(a.User, "change:") || strings.Contains(a.System, "how:") {

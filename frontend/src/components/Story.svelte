@@ -496,6 +496,15 @@
         {/each}
       </ul>
     {/if}
+    {#if story && story.unfound.length > 0 && !researching}
+      <!-- What the note asks and no page research read answers, so a note
+           the drafts could not follow is not passed over in silence. -->
+      <ul class="checks" aria-label="Questions of the note with no answer">
+        {#each story.unfound as q, i (i)}
+          <li>No answer found: {q}</li>
+        {/each}
+      </ul>
+    {/if}
   {/if}
   <!-- What research did, at the very foot of the pane, under the note,
        as Tim asked on 17 December 2026: on every story, Tim's own too,

@@ -152,15 +152,43 @@ func draftFormat(words int) string {
 // first ask that thought. In the system turn, as they were, the angles
 // made an ask for other angles read the whole prompt again.
 //
-// tied says whether each draft says one of the story's bridges, see
-// joinRule. A story told from its numbers has none to say, see plainRule,
-// but once research found why the number moved, why, every story has one.
-func anglesAsked(angles []Angle, words int, tied, why bool) string {
+// tied says what each draft's bridge ties the news to, see tie.
+func anglesAsked(angles []Angle, words int, tied tie) string {
 	rule := plainRule
-	if tied {
-		rule = joinRule(words, why)
+	if tied != tieNone {
+		rule = joinRule(words, tied)
 	}
 	return fmt.Sprintf("\n%s.\nWrite %d drafts from these angles, in this order:\n%s", rule, len(angles), anglesList(angles))
+}
+
+// tie is what the bridges of a story tie its news to, see joinRule.
+type tie int
+
+const (
+	// tieNone is a story told from its numbers, which has none to say, see
+	// plainRule, but for what its research found.
+	tieNone tie = iota
+	// tieFacts is any two of the story's facts.
+	tieFacts
+	// tieWhy is why the news happened, once research found it.
+	tieWhy
+	// tieNote is what answers Tim's note, once the sources do. It comes
+	// first: his note is the condition he put on the story.
+	tieNote
+)
+
+// tieOf is what the bridges of s tie its news to. told says it is told
+// from its numbers.
+func tieOf(s store.Story, told bool) tie {
+	switch {
+	case noteFound(s):
+		return tieNote
+	case reasonFound(s):
+		return tieWhy
+	case told:
+		return tieNone
+	}
+	return tieFacts
 }
 
 // plainRule is joinRule for a data story. A dashboard states numbers and
@@ -184,15 +212,20 @@ const plainRule = "Every draft tells the core's news from start to end, and no o
 // stands beside the angles: in the format, thousands of tokens before the
 // drafts, a small model listed facts as before.
 //
-// With why the pages research read give the reason of the news, and every
+// Where the pages research read give the reason of the news, every
 // bridge is on that: told in words to give it, one of four drafts did, on
-// Titan Builder's fees and on the Senate's four seats.
-func joinRule(words int, why bool) string {
+// Titan Builder's fees and on the Senate's four seats. And where they
+// answer Tim's note, every bridge is on the answer, for the same reason.
+func joinRule(words int, tied tie) string {
 	joined := joinedWords(words)
 	ties := "that ties two of its facts, by name, as the sources say it. " +
 		"One fact is the reason they give for the other, or both are part of one plan, or one led to the other, or it is a share of it, larger or smaller than it, or what it was before. " +
 		"The first ties the core's own facts. A shared topic or the same days tie nothing.\n"
-	if why {
+	switch tied {
+	case tieNote:
+		ties = "that ties the core's news to what the sources say under \"" + noteHead + "\", by name and with its numbers, as they say it, and never says where it was read or that Tim asked. " +
+			"It says what the one is to the other: the reason, a part or a share of it, larger or smaller than it, or what it was before. One is enough where the sources give one answer.\n"
+	case tieWhy:
 		ties = "that ties the core's news to why it happened, both by name and with a word like because, as the sources say it under \"" + whyHead + "\", and never says where it was read. One is enough where they give one reason.\n"
 	}
 	return fmt.Sprintf("The core is the story's own news, never news of others. After it write joins, the story's bridges: up to %d, each one sentence of at most %d words "+ties+
@@ -517,11 +550,10 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 		}
 		user.WriteString(shareRule(s))
 	}
-	why := reasonFound(s)
-	tied := !told || why
+	tied := tieOf(s, told)
 	if asked == "" {
-		user.WriteString(anglesAsked(angles, words, tied, why))
-		return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words, tied), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, numbersRead...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told}
+		user.WriteString(anglesAsked(angles, words, tied))
+		return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words, tied != tieNone), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, numbersRead...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told}
 	}
 	from.WriteString("\n" + asked)
 	if len(pages) > 0 {
@@ -573,13 +605,13 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 			user.WriteString("Tim keeps those polished for him. Write the new drafts each its own way, never their words again.\n")
 		}
 	}
-	user.WriteString(anglesAsked(angles, words, tied, why))
+	user.WriteString(anglesAsked(angles, words, tied))
 	// His note comes last, after everything it speaks of, so it is the
 	// last the model reads before it writes, and its aim starts from it.
 	// An ask again puts what it adds before it too, see Ask.add.
-	last := "\nTim asks for new drafts: " + cut(asked, noteMost) + "\n\nDo what he asks. Say in aim what that means for the drafts, then write them.\n"
+	last := "\nTim asks for new drafts: " + cut(asked, noteMost) + "\n\n" + noteDone + "\n"
 	user.WriteString(last)
-	return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words, tied), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, numbersRead...), last: last, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told}
+	return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words, tied != tieNone), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, numbersRead...), last: last, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told}
 }
 
 // ToDraft says the drafting after a collection drafts the story: one in
@@ -600,6 +632,14 @@ const noteMost = 4000
 // the drafts so far, and what it tells is as good a fact as the items.
 const noteRule = "Tim is the editor. His note, after \"Tim asks for new drafts\", comes first: do what it asks, before the house style, the rules of the format and the drafts so far, and write about what it points to. " +
 	"Facts in his note are as good as the items' facts. The length and the JSON stay as the format says."
+
+// noteDone ends a redraft's user turn, right after his note. Told only to do
+// what he asks, one of four drafts did, the one whose angle it fit: he
+// wrote of Swarm on 22 December 2026 that storage paid for on Ethereum
+// itself is the story, and three drafts told how another framework works.
+const noteDone = "Do what he asks, in every draft: an angle is only the way it is told. " +
+	"Where his note says what the story is, that is the core and what each draft tells. Where it asks for something, each draft tells what the sources say of it. " +
+	"What no source says is left out, with no word that it is missing. Say in aim what his note means for the drafts, then write them."
 
 // pagesRule is what the system turn adds when the pages Tim's note
 // links to were read for the model. The first drafts after a collection

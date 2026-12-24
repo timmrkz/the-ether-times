@@ -334,7 +334,10 @@ func walkModel(_ context.Context, a stories.Ask) (string, error) {
 		return `{"core":"","background":"","facts":[],"same":[],"sides":[]}`, nil
 	case strings.Contains(a.Schema, `"answered"`):
 		return `{"answered":[],"leads":[],"own":[]}`, nil
-	// The note asks research nothing, so research reads its links alone.
+	// The note asks research nothing, so research reads its links alone,
+	// but for one that asks who pays, which no page answers.
+	case strings.Contains(a.Schema, `"subject"`) && strings.Contains(a.User, "who pays"):
+		return `{"questions":[{"question":"Who pays for the devnet?","subject":["devnet"],"asks":"other"}],"part":"none"}`, nil
 	case strings.Contains(a.Schema, `"subject"`):
 		return `{"questions":[]}`, nil
 	}

@@ -145,13 +145,19 @@ type Question struct {
 	Note bool `json:"note,omitempty"`
 	// Reason says it is the one every story has for why it happened, made
 	// by the app, asked of every page and answered only by a fact that
-	// joins the news as its reason, see Fact.Joins.
+	// joins the news as its reason, see Fact.Joins. It is Note too while the
+	// user's note asks just that, so it is never asked twice.
 	Reason bool `json:"reason,omitempty"`
 	// Subject is what a question of the note is about, a name or a term
 	// of the note or the headline, one or two: only a fact that names
 	// one answers it, see research's state.answer. None for every other
 	// question, and for a note that could not be split.
 	Subject []string `json:"subject,omitempty"`
+	// Share is Ethereum's share of the part of the industry the story is
+	// about, for a question of the note on what the news means for
+	// Ethereum, nil for every other: a dashboard's numbers, which back an
+	// answer where no page gives one.
+	Share *Share `json:"share,omitempty"`
 	// From is the fact it grows from, Guess the model's guess at the
 	// answer, both for one the story raised.
 	From  int    `json:"from,omitempty"`
@@ -170,11 +176,19 @@ type Question struct {
 // OfSettings says q is one of the research questions of Settings.
 func (q Question) OfSettings() bool { return !q.Own && !q.Note && !q.Reason }
 
-// OfStory says q is the story's own, one it raised or the one for its
-// reason, and may be searched for on the web: those of Settings ask for
-// context any page may give, and those of the user's note stay on their
-// Mac.
-func (q Question) OfStory() bool { return (q.Own || q.Reason) && !q.Note }
+// OfStory says q is about this story alone, one it raised, the one for
+// its reason or one the user's note asks, and may be searched for on the
+// web: those of Settings ask for context any page may give. The note's
+// were kept from the web until 25 December 2026, so what the user asked
+// was the one thing nobody looked for: of the 23 questions of their notes
+// in the report of the day before, 7 were answered. The note itself is
+// never sent, only the opening of the page that would answer, which the
+// model writes from the question, see stories.GapAsk.
+func (q Question) OfStory() bool { return q.Own || q.Reason || q.Note }
+
+// Asked says q is a question of the note as it stands: one of a note
+// rewritten since is set aside.
+func (q Question) Asked() bool { return q.Note && q.State != QuestionAside }
 
 // The states of a question. A question set aside is no longer asked: a
 // note rewritten or cleared, or a question taken out of Settings. It is

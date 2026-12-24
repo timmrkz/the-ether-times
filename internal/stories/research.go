@@ -12,8 +12,8 @@ import (
 
 // ResearchFile is the research file of res, see internal/research, as
 // drafting, the fact check and research itself read it: the core, the
-// background, why it happened, the facts each with the kind of page behind
-// it, and the sides. Empty when it has no fact. The model's own words in it are read
+// background, what answers the user's note, why it happened, the facts each
+// with the kind of page behind it, and the sides. Empty when it has no fact. The model's own words in it are read
 // without the fact ids research once wrote into them, which the drafts
 // copied as footnotes, report of 16 December 2026, and without the links
 // of the facts, which they copied too, into a core cut off within one. The
@@ -30,9 +30,28 @@ func ResearchFile(res *store.Research) string {
 	if res.Background != "" {
 		fmt.Fprintf(&w, "Background: %s\n", Uncited(res.Background))
 	}
+	// What answers the user's note stands first, under the question it
+	// answers: the drafts read their note at the end and the facts in one
+	// list, and nothing said which of 30 belonged together.
+	facts, taken := res.Facts, map[int]bool{}
+	for _, q := range res.Questions {
+		if !noteAsks(q) {
+			continue
+		}
+		var answer []store.Fact
+		for _, f := range facts {
+			if slices.Contains(q.Answer, f.ID) && !taken[f.ID] {
+				answer, taken[f.ID] = append(answer, f), true
+			}
+		}
+		if len(answer) > 0 {
+			fmt.Fprintf(&w, "%s. It asks: %s\n", noteHead, q.Text)
+			writeByBridge(&w, answer)
+		}
+	}
+	facts = slices.DeleteFunc(slices.Clone(facts), func(f store.Fact) bool { return taken[f.ID] })
 	// Why it happened stands before the rest, as its pages say it, and
 	// what led up to it after that: among 20 facts a draft passed it over.
-	facts := res.Facts
 	for _, why := range []struct{ joins, head string }{
 		{store.JoinsReason, whyHead},
 		{store.JoinsLed, "What led up to it, as its pages say it"},
@@ -51,12 +70,9 @@ func ResearchFile(res *store.Research) string {
 		}
 		facts = rest
 	}
-	w.WriteString("Facts:\n")
-	for bridge, facts := range ByBridge(facts) {
-		if bridge != "" {
-			fmt.Fprintf(&w, "Of other news, joined to the story by this: %q\n", bridge)
-		}
-		writeFacts(&w, facts)
+	if len(facts) > 0 {
+		w.WriteString("Facts:\n")
+		writeByBridge(&w, facts)
 	}
 	for _, s := range res.Sides {
 		fmt.Fprintf(&w, "Side of %s: %s\n", s.Who, Uncited(s.Says))
@@ -74,6 +90,49 @@ func ResearchFile(res *store.Research) string {
 // whyHead heads the facts that say why the news happened in a research
 // file, and is what the drafting's ask points to, see joinRule.
 const whyHead = "Why it happened, as its pages say it"
+
+// noteHead heads what the sources say on what Tim's note asks, and is
+// what the drafting's ask points to, see joinRule.
+const noteHead = "What answers Tim's note"
+
+// noteAsks says q is a question of the note with facts of its own to answer
+// it. The one for the story's reason has whyHead.
+func noteAsks(q store.Question) bool { return q.Asked() && !q.Reason }
+
+// noteFound says the sources of s answer a question of its note but the
+// one for its reason, see answered.
+func noteFound(s store.Story) bool {
+	r := s.Found()
+	return r != nil && slices.ContainsFunc(r.Questions, func(q store.Question) bool { return noteAsks(q) && answered(r, q) })
+}
+
+// answered says the sources hold something on question q of the note: a
+// fact research found for it, one that says why for the one of the story's
+// reason, or Ethereum's share it asks for.
+func answered(r *store.Research, q store.Question) bool {
+	return q.Share != nil || slices.ContainsFunc(r.Facts, func(f store.Fact) bool {
+		return slices.Contains(q.Answer, f.ID) && (!q.Reason || f.Joins == store.JoinsReason)
+	})
+}
+
+// NoteUnfound is the questions of the note of s that research read pages
+// for and found nothing on, for the pane to say so under the note: the
+// drafts leave out what no source says, and nothing told Tim that his
+// note was heard and has no answer. None once the note says something else
+// than what research read.
+func NoteUnfound(s store.Story) []string {
+	r := s.Found()
+	if r == nil || r.Note == "" || !strings.HasPrefix(oneLine(s.Note), r.Note) {
+		return nil
+	}
+	var out []string
+	for _, q := range r.Questions {
+		if q.Asked() && !answered(r, q) {
+			out = append(out, q.Text)
+		}
+	}
+	return out
+}
 
 // reasonFound says the research of s found why the news happened.
 func reasonFound(s store.Story) bool {
@@ -98,6 +157,17 @@ func writeFacts(w *strings.Builder, facts []store.Fact) {
 		if f.Before != "" {
 			fmt.Fprintf(w, "  Right before it the page says: %q\n", f.Before)
 		}
+	}
+}
+
+// writeByBridge writes facts, those of other news under what joins them to
+// the story, see ByBridge.
+func writeByBridge(w *strings.Builder, facts []store.Fact) {
+	for bridge, facts := range ByBridge(facts) {
+		if bridge != "" {
+			fmt.Fprintf(w, "Of other news, joined to the story by this: %q\n", bridge)
+		}
+		writeFacts(w, facts)
 	}
 }
 

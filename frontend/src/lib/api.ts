@@ -1259,6 +1259,8 @@ export interface StoryView extends StoryRow {
   // The links of the note that could not be read for the drafts shown,
   // each with why.
   unread: string[];
+  // The questions of the note research found nothing on.
+  unfound: string[];
   // What research did on it, absent before any run or once Undo set it
   // aside.
   research?: ResearchLine;

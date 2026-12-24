@@ -464,6 +464,9 @@ type Story struct {
 	// Unread are the links of Tim's note that could not be read for the
 	// drafts shown, each with why, see store.Draft.Unread.
 	Unread []string `json:"unread"`
+	// Unfound are the questions of Tim's note research found nothing on,
+	// see stories.NoteUnfound.
+	Unfound []string `json:"unfound"`
 	// Research is what research did on it, nil before any run or once
 	// Undo set it aside, see store.Story.Found.
 	Research *ResearchLine `json:"research,omitempty"`
@@ -554,7 +557,7 @@ func (r *Review) Story(brief, id string) (Story, error) {
 		return Story{}, err
 	}
 	srcs := r.sources()
-	out := Story{Row: rowOf(&b, *s, srcs, itemsAt(&b)), Note: s.Note, Items: []Item{}, Cards: Cards(s), Polishes: stories.Polishes(*s), Checks: []thebrief.Finding{}, Unread: []string{}, Research: researchLine(s)}
+	out := Story{Row: rowOf(&b, *s, srcs, itemsAt(&b)), Note: s.Note, Items: []Item{}, Cards: Cards(s), Polishes: stories.Polishes(*s), Checks: []thebrief.Finding{}, Unread: []string{}, Unfound: append([]string{}, stories.NoteUnfound(*s)...), Research: researchLine(s)}
 	if shown := s.Shown(); len(shown) > 0 && s.Drafts[shown[0]].Unread != "" {
 		out.Unread = strings.Split(s.Drafts[shown[0]].Unread, "\n")
 	}

@@ -2550,6 +2550,29 @@ try {
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
 
+  say("R on a story whose note asks what no page answers says so under the note, never while it researches, until Z takes the research back");
+  const asks = " Say who pays for the devnet.";
+  await press("n");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await page.keyboard.press("End");
+  await page.keyboard.type(asks);
+  await page.keyboard.press("Escape");
+  await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
+  expect(await page.evaluate(() => !document.querySelector('.pane [aria-label="Questions of the note with no answer"]')), "the note is said to have no answer before R");
+  await press("r");
+  await until(() => document.querySelector('.pane [aria-label="Questions of the note with no answer"] li')?.textContent === "No answer found: Who pays for the devnet?");
+  expect(await page.evaluate(() => [...document.querySelectorAll(".pane .head button")].some((b) => b.textContent.trim() === "Research" && !b.disabled)), "the note was said to have no answer while the story was still researched");
+  await press("z");
+  await until(() => !document.querySelector('.pane [aria-label="Questions of the note with no answer"]'));
+  await press("z");
+  await briefIs(first);
+  await press("n");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await page.keyboard.press("End");
+  for (let i = 0; i < asks.length; i++) await page.keyboard.press("Backspace");
+  await page.keyboard.press("Escape");
+  await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
+
   say("Write picked on the icon, W leaves the card typed into as it was, Yours with its switch to the original, and writes the others, so the story keeps its number of cards");
   const cardNames = () => page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => c.getAttribute("aria-label")).join());
   await press("e");

@@ -301,20 +301,26 @@ func (st *state) behind(l store.Linked) {
 // those no lead is left for, or all of them when every one has a lead: a
 // question the story's own links still serve may be answered by the next
 // turn for nothing. The questions of Settings ask for context any page may
-// give, and those of the user's note stay on their Mac. The one for the
-// story's reason is the first while no page gave one, whatever leads are
-// left, but for a number no one day of which stands out: there is no day
-// to look at, and a page that would say why is hardly there.
+// give. What the user's note asks comes first of all, whatever leads are
+// left: it is the condition they put on the story, and of the 23 questions
+// their notes had asked by 24 December 2026, 11 were still open. The one
+// for the story's reason is next while no page gave one, but for a number
+// no one day of which stands out: there is no day to look at, and a page
+// that would say why is hardly there.
 func (st *state) wanted() []store.Question {
-	var first, all, bare []store.Question
+	var asked, first, all, bare []store.Question
 	for _, q := range st.res.Questions {
-		if q.Reason {
-			if q.State != store.QuestionAnswered && q.State != store.QuestionAside && (st.core == "" || !st.day.IsZero()) {
-				first = append(first, q)
-			}
+		if !q.OfStory() || q.State == store.QuestionAnswered || q.State == store.QuestionAside || strings.TrimSpace(q.Text) == "" {
 			continue
 		}
-		if !q.Own || q.Note || q.State == store.QuestionAnswered || q.State == store.QuestionAside || strings.TrimSpace(q.Text) == "" {
+		if q.Note {
+			asked = append(asked, q)
+			continue
+		}
+		if q.Reason {
+			if st.core == "" || !st.day.IsZero() {
+				first = append(first, q)
+			}
 			continue
 		}
 		all = append(all, q)
@@ -323,9 +329,9 @@ func (st *state) wanted() []store.Question {
 		}
 	}
 	if len(bare) > 0 {
-		return append(first, bare...)
+		all = bare
 	}
-	return append(first, all...)
+	return slices.Concat(asked, first, all)
 }
 
 // askReason gives the story its question for why it happened, once, in
@@ -342,7 +348,11 @@ func (st *state) askReason() {
 		text = "What moved the number?"
 	}
 	if q := st.reason(); q != nil {
-		q.Text = text
+		// Asked by the user's note, it keeps the note's words, which name
+		// what they are about, unless one day says better where to look.
+		if !q.Note || !st.day.IsZero() {
+			q.Text = text
+		}
 		return
 	}
 	st.res.Questions = append(st.res.Questions, store.Question{ID: st.nextQuestion(), Text: text, Reason: true, State: store.QuestionOpen})
@@ -519,6 +529,10 @@ func (st *state) onFrontier(link string) bool {
 type noteQuestion struct {
 	Question string   `json:"question"`
 	Subject  []string `json:"subject"`
+	// Asks is what kind of question it is, asksReason, asksEthereum or
+	// other, and share Ethereum's share for one of asksEthereum.
+	Asks  string `json:"asks"`
+	share *store.Share
 }
 
 // noteKey is the note as it is compared with the one split before.
@@ -531,7 +545,11 @@ func noteKey(text string) string { return oneLine(text, maxNote) }
 // asked before in the same words is opened again rather than asked
 // twice, with the subject it has now, and an answered one whose facts
 // no longer settle it on that subject is opened again too: the Goliath
-// note, closed by a fact on bopAMM, is asked again.
+// note, closed by a fact on bopAMM, is asked again. A note that asks why
+// the news happened asks the question every story has for that, see
+// askReason, so it is answered only by what a page gives as a reason: any
+// fact that named Fraxtal had closed the user's "why was the surge even
+// happening".
 func (st *state) setNote(text string, qs []noteQuestion) int {
 	st.res.Note = noteKey(text)
 	texts := make([]string, 0, len(qs))
@@ -539,23 +557,42 @@ func (st *state) setNote(text string, qs []noteQuestion) int {
 		texts = append(texts, q.Question)
 	}
 	for i := range st.res.Questions {
-		if q := &st.res.Questions[i]; q.Note && !slices.Contains(texts, q.Text) && q.State != store.QuestionAnswered {
+		if q := &st.res.Questions[i]; q.Note && !q.Reason && !slices.Contains(texts, q.Text) && q.State != store.QuestionAnswered {
 			q.State = store.QuestionAside
 		}
 	}
 	opened := 0
+	why := slices.IndexFunc(qs, func(q noteQuestion) bool { return q.Asks == asksReason })
+	if q := st.reason(); q != nil && q.Note && why < 0 {
+		q.Note = false
+		st.askReason()
+	}
+	if why >= 0 {
+		if st.reason() == nil {
+			st.askReason()
+		}
+		q := st.reason()
+		if !q.Note && q.State != store.QuestionAnswered {
+			opened++
+		}
+		q.Note, q.Text = true, qs[why].Question
+		st.askReason()
+	}
 	at := 0
 	for _, nq := range qs {
-		if i := slices.IndexFunc(st.res.Questions, func(q store.Question) bool { return q.Note && q.Text == nq.Question }); i >= 0 {
+		if nq.Asks == asksReason {
+			continue
+		}
+		if i := slices.IndexFunc(st.res.Questions, func(q store.Question) bool { return q.Note && !q.Reason && q.Text == nq.Question }); i >= 0 {
 			q := &st.res.Questions[i]
-			q.Subject = nq.Subject
+			q.Subject, q.Share = nq.Subject, nq.share
 			if q.State == store.QuestionAside || (q.State == store.QuestionAnswered && !st.settled(st.aboutOnly(q.Answer, *q))) {
 				q.State = store.QuestionOpen
 				opened++
 			}
 			continue
 		}
-		st.res.Questions = slices.Insert(st.res.Questions, at, store.Question{ID: st.nextQuestion(), Text: nq.Question, Note: true, Subject: nq.Subject, State: store.QuestionOpen})
+		st.res.Questions = slices.Insert(st.res.Questions, at, store.Question{ID: st.nextQuestion(), Text: nq.Question, Note: true, Subject: nq.Subject, Share: nq.share, State: store.QuestionOpen})
 		at++
 		opened++
 	}
@@ -626,7 +663,7 @@ func (st *state) aboutStory(lead store.Lead, page Page) bool {
 		return true
 	}
 	return st.subject.in(page.Title, lead.Link, page.Text) || slices.ContainsFunc(st.res.Questions, func(q store.Question) bool {
-		if !q.Note || q.State != store.QuestionOpen {
+		if !q.Note || q.Reason || q.State != store.QuestionOpen {
 			return false
 		}
 		if !slices.ContainsFunc(q.Subject, func(term string) bool { return !allGeneral(term) }) {
@@ -675,7 +712,7 @@ const bridgeLeast = 6
 // Ethereum's share of an industry. One of Settings is asked of every
 // story and names nothing, so it would take any fact.
 func takesOther(q store.Question) bool {
-	return q.Note || q.Own || stories.AsksShare(q.Text)
+	return q.Note && !q.Reason || q.Own || stories.AsksShare(q.Text)
 }
 
 // termsOf is the terms of q's subject that say what it is about, all of

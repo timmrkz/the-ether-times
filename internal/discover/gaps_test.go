@@ -123,15 +123,16 @@ func TestAnOpenQuestionIsSearchedFor(t *testing.T) {
 	})
 }
 
-// The question for why a story happened is searched for before every
-// other, part of the design the user picked on 24 December 2026: asked
-// beside the others the model may pick any. Where no page would answer it, one of the others
+// What the user's note asks is searched for before every other, and then the
+// question for why the story happened, part of the design they picked on 24
+// December 2026: asked beside the others the model may pick any. Where no page would answer it, one of the others
 // is, and with none for the reason they are asked about once.
 func TestTheReasonIsSearchedForFirst(t *testing.T) {
 	t.Parallel()
 	reason := store.Question{ID: 9, Text: "Why did this happen, and why now?", Reason: true, State: store.QuestionOpen}
 	relays := store.Question{ID: 2, Text: "Who runs the relays?", State: store.QuestionUnfound, Own: true}
 	fees := store.Question{ID: 3, Text: "How did blob fees move over a year?", State: store.QuestionDead, Own: true}
+	noted := store.Question{ID: 4, Text: "What does streaming mean for stakers?", State: store.QuestionOpen, Note: true}
 	const none, last = `{"question":0,"maker":"","kind":"blog post","opening":""}`, `{"question":%d,"maker":"","kind":"blog post","opening":"We did it."}`
 	for _, c := range []struct {
 		name  string
@@ -143,6 +144,8 @@ func TestTheReasonIsSearchedForFirst(t *testing.T) {
 		{"a page may say why", []store.Question{reason, relays, fees}, false, []string{"1. Why"}, 0},
 		{"no page would say why", []store.Question{reason, relays, fees}, true, []string{"1. Why", "1. Who 2. How"}, 2},
 		{"nothing else is open", []store.Question{reason}, true, []string{"1. Why"}, -1},
+		{"the note asks", []store.Question{noted, reason, relays}, false, []string{"1. What"}, 0},
+		{"no page would answer the note", []store.Question{noted, relays}, true, []string{"1. What", "1. Who"}, 1},
 		{"no reason is wanted", []store.Question{relays, fees}, false, []string{"1. Who 2. How"}, 1},
 	} {
 		var asked []string
@@ -154,7 +157,7 @@ func TestTheReasonIsSearchedForFirst(t *testing.T) {
 				said = append(said, strings.Join(strings.Fields(l)[:2], " "))
 			}
 			asked = append(asked, strings.Join(said, " "))
-			if c.none && strings.Contains(list, "Why") {
+			if c.none && (strings.Contains(list, "Why") || strings.Contains(list, "stakers")) {
 				return none, nil
 			}
 			return fmt.Sprintf(last, len(said)), nil
@@ -589,4 +592,86 @@ func TestTheRunAfterACollectionKeepsToTheDaysShare(t *testing.T) {
 	if len(e.asked) == 0 {
 		t.Error("the press asked nothing, want it to spend the month")
 	}
+}
+
+// What the note asks has a search of its own, since the one of its story
+// may be spent by the time the user writes it, as on every story taken
+// into the brief: it is researched by itself first. No other question gets
+// a second with it, the note one more only once it asks something else, and
+// Searches lists what was asked.
+func TestTheNoteHasASearchOfItsOwn(t *testing.T) {
+	t.Parallel()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	m := &modelStandIn{}
+	f, st, s := left(t, e, m, "10")
+	seek := func() Sought {
+		t.Helper()
+		got, err := f.Seek(context.Background(), m.ask, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := seek(); got.Question != 2 {
+		t.Fatalf("before the note %+v, want the story's own question searched for", got)
+	}
+	noted := func(id int, text string) {
+		s.Found.Questions = slices.Clone(s.Found.Questions)
+		for i := range s.Found.Questions {
+			if s.Found.Questions[i].Note {
+				s.Found.Questions[i].State = store.QuestionAside
+			}
+		}
+		q := store.Question{ID: id, Text: text, State: store.QuestionOpen, Note: true}
+		s.Found.Questions = append(s.Found.Questions, q)
+		s.Open = append([]store.Question{q}, s.Found.Questions[1:3]...)
+	}
+	noted(4, "What does streaming mean for stakers?")
+	if got := seek(); got.Question != 4 || got.Spent == 0 {
+		t.Errorf("once the note asks %+v, want its question searched for", got)
+	}
+	if got := seek(); got.Held != HeldAsked || len(e.asked) != 2 {
+		t.Errorf("asked again %+v after %d searches, want the note held too", got, len(e.asked))
+	}
+	noted(5, "Who pays for the blobs?")
+	if got := seek(); got.Question != 5 || len(e.asked) != 3 {
+		t.Errorf("with another note %+v after %d searches, want its question searched for", got, len(e.asked))
+	}
+	// No page would answer the note: the story's own question is not
+	// searched for a second time in its place.
+	noted(6, "Is this any good?")
+	m.gap = `{"question":0,"maker":"","kind":"blog post","opening":""}`
+	before := len(m.asked)
+	if got := seek(); got.Held != HeldNone || len(m.asked) != before+1 {
+		t.Errorf("with a note no page answers %+v after %d asks of the model, want one ask, of the note alone", got, len(m.asked)-before)
+	}
+	if err := st.UpdateBrief(briefOf(t, st), func(b *store.Brief) error {
+		for i := range b.Stories {
+			if b.Stories[i].ID == "sy0" {
+				b.Stories[i].Research = &s.Found
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := f.Searches()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"What does streaming mean for stakers?", "Who pays for the blobs?"} {
+		if !slices.ContainsFunc(listed.Rows, func(r Row) bool { return r.Words == want }) {
+			t.Errorf("Searches lists %+v, want %q", listed.Rows, want)
+		}
+	}
+}
+
+// briefOf is the ID of the first brief of st.
+func briefOf(t *testing.T, st *store.Store) string {
+	t.Helper()
+	briefs, err := st.Briefs()
+	if err != nil || len(briefs) == 0 {
+		t.Fatalf("briefs %q, %v", briefs, err)
+	}
+	return briefs[0]
 }

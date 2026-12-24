@@ -428,3 +428,110 @@ func TestANameIsFoundOnlyAsWholeWords(t *testing.T) {
 		}
 	}
 }
+
+// A note that asks why the news happened asks the question every story has
+// for that, once: a fact that only names its subject answers nothing, as 80
+// million ARB for another chain had closed the user's "why was the surge
+// even happening" on 20 December 2026, and what a page gives as the reason
+// does. It keeps the note's words, is the first searched for, and goes back
+// to the story's own once the note asks something else.
+func TestANoteThatAsksWhyIsAnsweredOnlyByAReason(t *testing.T) {
+	t.Parallel()
+	const asks = "Why did the client teams start devnet 3?"
+	for _, says := range []bool{false, true} {
+		s, items := story()
+		s.Note = "Interesting if we knew why devnet 3 was started."
+		m := &model{narrow: keepAll, plan: noPlan, split: func(string) string {
+			return `{"questions":[{"question":"` + asks + `","subject":["devnet 3"],"asks":"reason"}],"part":"none"}`
+		}, note: func(user string) string {
+			if questionOf(user, "Why did") != 0 {
+				t.Error("the page is asked why beside its facts too")
+			}
+			return `{"facts":[{"quote":"Client teams started devnet 3 on Monday","answers":[1,2]}],"links":[],"note":"x"}`
+		}, why: func(user string) string {
+			if !strings.Contains(user, "The question: "+asks) {
+				t.Errorf("the page is asked %q, want the note's words", user)
+			}
+			if says {
+				return `{"why":[{"quote":"Client teams started devnet 3 on Monday","kind":"reason"}]}`
+			}
+			return `{"why":[]}`
+		}}
+		var open []store.Question
+		run := Run{Model: m.ask, Read: pages{}.read, Questions: []string{"What exactly happened?"},
+			Seek: func(_ context.Context, _ store.Research, wanted []store.Question, _ func(string) bool) []store.Lead {
+				open = wanted
+				return nil
+			}}
+		res, _, err := run.Research(context.Background(), s, items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := noteQuestions(res)
+		if len(got) != 1 || !got[0].Reason || got[0].Text != asks || (got[0].State == store.QuestionAnswered) != says {
+			t.Errorf("with a reason %v the note asks %+v, want the one question for the reason, answered only by one", says, got)
+		}
+		if !says && (len(open) == 0 || !open[0].Note || !open[0].Reason) {
+			t.Errorf("the web is asked for %+v, want what the note asks first", open)
+		}
+		s.Note, s.Research = "Keep it short.", &res
+		m.split = func(string) string { return `{"questions":[],"part":"none"}` }
+		m.why = func(string) string { return `{"why":[]}` }
+		if res, _, err = run.Research(context.Background(), s, items); err != nil {
+			t.Fatal(err)
+		}
+		if i := slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.Reason }); i < 0 || res.Questions[i].Note || res.Questions[i].Text == asks || res.Questions[i].State == store.QuestionAside {
+			t.Errorf("once the note asks nothing the questions are %+v, want the reason the story's own again", res.Questions)
+		}
+	}
+}
+
+// What the note asks is searched for on the web whatever leads are left
+// for it, before what the story raised itself.
+func TestTheWebIsAskedForWhatTheNoteAsksFirst(t *testing.T) {
+	t.Parallel()
+	st := &state{res: &store.Research{Questions: []store.Question{
+		{ID: 1, Text: "Compared to what?", State: store.QuestionOpen},
+		{ID: 2, Text: "Who runs it?", Own: true, State: store.QuestionUnfound},
+		{ID: 3, Text: "What does it mean for stakers?", Note: true, State: store.QuestionOpen},
+		{ID: 4, Text: "How much did it cost?", Note: true, State: store.QuestionAside},
+		{ID: 5, Text: "Why did this happen, and why now?", Reason: true, State: store.QuestionOpen},
+	}, Frontier: []store.Lead{{Link: "https://a.example/1", For: []int{3}}}}}
+	var got []int
+	for _, q := range st.wanted() {
+		got = append(got, q.ID)
+	}
+	if want := []int{3, 5, 2}; !slices.Equal(got, want) {
+		t.Errorf("the web is asked for %v, want %v", got, want)
+	}
+}
+
+// A note that asks what the news means for Ethereum gets Ethereum's share
+// of what the news is about, where a dashboard counts it, and no other
+// question does.
+func TestANoteOnEthereumGetsItsShare(t *testing.T) {
+	t.Parallel()
+	shares := []store.Share{{Subject: store.ShareStablecoins, Ethereum: 46.7, By: "DefiLlama"}}
+	for _, c := range []struct {
+		asks, part string
+		want       bool
+	}{
+		{asksEthereum, store.ShareStablecoins, true},
+		{asksEthereum, store.ShareLending, false},
+		{asksEthereum, "none", false},
+		{"other", store.ShareStablecoins, false},
+	} {
+		s, items := story()
+		s.Note = "What does this mean for Ethereum?"
+		m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"x"}` }, split: func(string) string {
+			return `{"questions":[{"question":"What does it mean for Ethereum?","subject":["Ethereum"],"asks":"` + c.asks + `"}],"part":"` + c.part + `"}`
+		}}
+		res, _, err := Run{Model: m.ask, Read: pages{}.read, Questions: []string{"What exactly happened?"}, Shares: shares}.Research(context.Background(), s, items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := noteQuestions(res); len(got) != 1 || (got[0].Share != nil) != c.want || c.want && got[0].Share.Ethereum != 46.7 {
+			t.Errorf("%s of %s: the note asks %+v, want its share %v", c.asks, c.part, got, c.want)
+		}
+	}
+}
