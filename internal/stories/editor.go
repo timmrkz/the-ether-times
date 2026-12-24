@@ -563,14 +563,13 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, seen groupW
 	// A story the judge gives an event of another is judged after the
 	// rest, so todo grows. What each verdict makes of the brief is written
 	// in the order of todo, see SideBySide.
+	since := today
 	err = SideBySide(ctx, e.slots(), func(i int) (func(context.Context) verdict, bool) {
 		if i >= len(todo) {
 			return nil, false
 		}
 		s := todo[i]
 		return func(ctx context.Context) (v verdict) {
-			began := e.Store.Now()
-			defer func() { v.ms = e.Store.Now().Sub(began).Milliseconds() }()
 			if lead[s.ID] {
 				v.read = leadIDs(s, items)
 				picked := slices.Index(v.read, pickedIn(s, items))
@@ -583,11 +582,16 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, seen groupW
 			return v
 		}, true
 	}, func(i int, v verdict) error {
+		// The time since the verdict before, so two asked at once are not
+		// counted twice.
+		now := e.Store.Now()
+		took := now.Sub(since).Milliseconds()
+		since = now
 		if lead[todo[i].ID] {
 			r.Led++
-			r.LedMS += v.ms
+			r.LedMS += took
 		} else {
-			r.JudgedMS += v.ms
+			r.JudgedMS += took
 		}
 		switch {
 		case errors.Is(v.err, ErrNoFit):
@@ -621,13 +625,12 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, seen groupW
 }
 
 // verdict is what the judge said of one story, or why it said nothing: its
-// judgement, for a story of many items its lead and the items the judge
-// read for it, and how long the answer took.
+// judgement, and for a story of many items its lead and the items the judge
+// read for it.
 type verdict struct {
 	Judgement
 	lead Lead
 	read []string
-	ms   int64
 	err  error
 }
 

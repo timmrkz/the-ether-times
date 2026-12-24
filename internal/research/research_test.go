@@ -479,31 +479,22 @@ func TestTheLastTurnPlansNothingNobodyReads(t *testing.T) {
 		t.Errorf("the question the check answered is %+v, %d closed", q, c.Closed)
 	}
 	if len(res.Frontier) == 0 || res.Questions[2].State != store.QuestionOpen {
-		t.Errorf("a question left open is %+v with %d links left, want it open", res.Questions[2], len(res.Frontier))
+		t.Errorf("a question with links left for it is %+v with %d links left, want it open", res.Questions[2], len(res.Frontier))
 	}
 	if last := steps[len(steps)-1]; last != StepSorting {
 		t.Errorf("the last step said is %q, want %q, since no page is planned", last, StepSorting)
 	}
 }
 
-// A question whose links are all read is not found after a turn whose
-// plan picked no other for it. After the last turn no plan did, so it is
-// not found only once no link is left. With no question open the last
-// turn asks the model nothing.
-func TestAQuestionOpenAfterTheLastTurnIsNotSaidToBeNotFound(t *testing.T) {
+// A question no link is left for is not found after the last turn as after
+// any other, so the drafts are told no page answered it, though this turn
+// picks no links. With no question open it asks the model nothing.
+func TestAQuestionLeftAfterTheLastTurnIsNotFound(t *testing.T) {
 	t.Parallel()
-	for name, c := range map[string]struct {
-		turn  int
-		links []store.Lead
-		want  string
-	}{
-		"a turn that planned":         {turn: 2, links: []store.Lead{{Link: "https://a.example/1", Step: 1}}, want: store.QuestionUnfound},
-		"the last, a link left":       {turn: maxTurns, links: []store.Lead{{Link: "https://a.example/1", Step: 1}}, want: store.QuestionOpen},
-		"the last, with no link left": {turn: maxTurns, want: store.QuestionUnfound},
-	} {
-		st := &state{res: &store.Research{Questions: []store.Question{{ID: 1, Text: "Who?", State: store.QuestionOpen}}, Frontier: c.links}}
-		if st.settle(c.turn); st.res.Questions[0].State != c.want {
-			t.Errorf("%s: the question is %s, want %s", name, st.res.Questions[0].State, c.want)
+	for name, turn := range map[string]int{"a turn that planned": 2, "the last": maxTurns} {
+		st := &state{res: &store.Research{Questions: []store.Question{{ID: 1, Text: "Who?", State: store.QuestionOpen}}, Frontier: []store.Lead{{Link: "https://a.example/1", Step: 1}}}}
+		if st.settle(turn); st.res.Questions[0].State != store.QuestionUnfound {
+			t.Errorf("after %s the question is %s, want it not found", name, st.res.Questions[0].State)
 		}
 	}
 	m := &model{plan: noPlan}
