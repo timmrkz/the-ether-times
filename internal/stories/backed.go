@@ -293,10 +293,15 @@ func ParseOdds(answer string, n int) ([]ruling, error) {
 	return out, nil
 }
 
+// mend is what the model says of a sentence it is asked to put right: what
+// the sources say of it and what the sentence is to say instead, each on
+// one line, untrusted text that stays text, and "" when the sources say
+// nothing of it.
+type mend struct{ says, instead string }
+
 // ParseMends reads the answer to mendAsk for the sentences at the places
-// of at: what each is to say instead, on one line and untrusted text that
-// stays text, "" when the sources say nothing of it.
-func ParseMends(answer string, at []int) ([]string, error) {
+// of at.
+func ParseMends(answer string, at []int) ([]mend, error) {
 	var raw struct {
 		Mends []struct {
 			N       *int    `json:"n"`
@@ -310,7 +315,7 @@ func ParseMends(answer string, at []int) ([]string, error) {
 	if len(raw.Mends) != len(at) {
 		return nil, errors.New("it did not mend each sentence once")
 	}
-	out := make([]string, len(at))
+	out := make([]mend, len(at))
 	for k, m := range raw.Mends {
 		switch {
 		case m.N == nil || m.Says == nil || m.Instead == nil:
@@ -319,7 +324,7 @@ func ParseMends(answer string, at []int) ([]string, error) {
 			return nil, errors.New("it did not mend the sentences in their order")
 		}
 		// It gives a headline back under the head it read it under.
-		out[k] = strings.TrimSpace(strings.TrimPrefix(oneLine(*m.Instead), headlineHead))
+		out[k] = mend{says: oneLine(*m.Says), instead: strings.TrimSpace(strings.TrimPrefix(oneLine(*m.Instead), headlineHead))}
 	}
 	return out, nil
 }
@@ -397,9 +402,12 @@ func askChecked[T any](ctx context.Context, e *Editor, r *Result, a Ask, parse f
 // sources have it, and looked at again. Only the sentence changes, so no
 // draft is written again for one, and what Tim likes of it stays. A
 // sentence that is surely wrong after that too is marked in red, and the
-// draft kept, as he asked on 20 December 2026. A check that does not
-// answer, or is stopped, keeps the drafts as they are: Tim reads the
-// sources himself.
+// draft kept, as he asked on 20 December 2026, but only one of which the
+// model could say what the sources say. A clumsy headline of 21 December
+// 2026 was called wrong twice, and asked what the sources say of it the
+// model had nothing. A check that does not answer, or is stopped, keeps
+// the drafts as they are and marks nothing: Tim reads the sources
+// himself.
 func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, check func(drafts []store.Draft) factCheck) []store.Draft {
 	c := check(drafts)
 	rulings, ok := e.look(ctx, r, c)
@@ -416,32 +424,43 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 		return drafts
 	}
 	r.Doubted += len(at)
-	instead, ok := askChecked(ctx, e, r, c.mendAsk(at), func(answer string) ([]string, error) { return ParseMends(answer, at) })
-	if ok {
-		drafts = mended(r, drafts, c, at, instead)
-		c = check(drafts)
-		if again, ok := e.look(ctx, r, c); ok {
-			rulings = again
-		} else {
-			// Not looked at again, a sentence may have changed since it
-			// was ruled on.
-			return drafts
+	mends, ok := askChecked(ctx, e, r, c.mendAsk(at), func(answer string) ([]mend, error) { return ParseMends(answer, at) })
+	if !ok {
+		return drafts
+	}
+	// What the sources say of a sentence the model could tell, by the words
+	// the sentence had and the ones it has now.
+	told := map[string]bool{}
+	for k, i := range at {
+		if mends[k].says != "" {
+			told[lettersOf(c.all[i].text)], told[lettersOf(mends[k].instead)] = true, true
 		}
 	}
-	return marked(r, drafts, c.all, rulings)
+	drafts = mended(r, drafts, c, at, mends)
+	c = check(drafts)
+	if rulings, ok = e.look(ctx, r, c); !ok {
+		return drafts
+	}
+	for i, g := range rulings {
+		if g.red() && told[lettersOf(c.all[i].text)] {
+			drafts = marked(drafts, c.all[i])
+			r.Differs++
+		}
+	}
+	return drafts
 }
 
 // mended is drafts with the sentences of c at the places of at written as
-// instead has them. One the sources say nothing of is taken out of its
+// mends has them. One the sources say nothing of is taken out of its
 // blurb, and so is one that then says what another of its draft says. A
 // headline stays when there is nothing to put in its place, and so does
 // the last sentence of a blurb, and one whose mending states a number no
 // source does.
-func mended(r *Result, drafts []store.Draft, c factCheck, at []int, instead []string) []store.Draft {
+func mended(r *Result, drafts []store.Draft, c factCheck, at []int, mends []mend) []store.Draft {
 	drafts = slices.Clone(drafts)
 	pool := amounts(c.sources)
 	for k, i := range at {
-		s, now := c.all[i], instead[k]
+		s, now := c.all[i], mends[k].instead
 		d := &drafts[s.draft]
 		if now == oneLine(s.text) || slices.ContainsFunc(amounts(now), func(a amount) bool { return !holds(pool, a) }) {
 			continue
@@ -452,6 +471,11 @@ func mended(r *Result, drafts []store.Draft, c factCheck, at []int, instead []st
 				r.Mended++
 			}
 			continue
+		}
+		// The model often leaves out the full stop, and then the next
+		// sentence runs on from this one.
+		if now != "" && strings.HasSuffix(s.text, ".") && !strings.ContainsAny(now[len(now)-1:], ".!?") {
+			now += "."
 		}
 		var sentences []string
 		put := false
@@ -487,19 +511,15 @@ func wrote(was, text string) string {
 	return strings.TrimPrefix(was+"\n"+oneLine(text), "\n")
 }
 
-// marked is drafts with their sentences all that are surely wrong marked
-// beside the numbers no source states, see store.Draft's Unstated, counted
-// in r.
-func marked(r *Result, drafts []store.Draft, all []sentence, rulings []ruling) []store.Draft {
-	drafts = slices.Clone(drafts)
-	for i, s := range all {
-		marks := lines(drafts[s.draft].Unstated)
-		if !rulings[i].red() || slices.Contains(marks, s.text) {
-			continue
-		}
-		drafts[s.draft].Unstated = strings.Join(append(marks, s.text), "\n")
-		r.Differs++
+// marked is drafts with the sentence s marked in its draft, beside the
+// numbers no source states, see store.Draft's Unstated.
+func marked(drafts []store.Draft, s sentence) []store.Draft {
+	marks := lines(drafts[s.draft].Unstated)
+	if slices.Contains(marks, s.text) {
+		return drafts
 	}
+	drafts = slices.Clone(drafts)
+	drafts[s.draft].Unstated = strings.Join(append(marks, s.text), "\n")
 	return drafts
 }
 
@@ -571,9 +591,9 @@ func (w WordsCheck) check(pages []store.Linked) factCheck {
 // CheckWords makes the check w and gives what it found of each sentence,
 // nil when the model gave no answer that reads, and what it took, for the
 // log. A right sentence in red is worse than none, so one is only marked
-// when two answers agree: it is surely wrong, or gives a number to who may
-// only have told it, and asked to put it right, the model changes it. It
-// writes nothing: the marks go on his card through
+// when two answers agree: it is surely wrong, and asked for it the model
+// can say what the sources say, or it gives a number to who may only have
+// told it, and the model changes it. It writes nothing: the marks go on his card through
 // review.WordsChecked, since his wording is the review's to write. The
 // pages his note links to are read first, but not after research, which
 // read them already.
@@ -600,12 +620,13 @@ func (e *Editor) CheckWords(ctx context.Context, w WordsCheck) ([]Checked, Resul
 		return out, r, nil
 	}
 	r.Doubted += len(at)
-	instead, ok := askChecked(ctx, e, &r, c.mendAsk(at), func(answer string) ([]string, error) { return ParseMends(answer, at) })
+	mends, ok := askChecked(ctx, e, &r, c.mendAsk(at), func(answer string) ([]mend, error) { return ParseMends(answer, at) })
 	if !ok {
 		return out, r, ctx.Err()
 	}
 	for k, i := range at {
-		if out[i].Differs = lettersOf(instead[k]) != lettersOf(c.all[i].text) && instead[k] != ""; out[i].Differs {
+		changed := mends[k].instead != "" && lettersOf(mends[k].instead) != lettersOf(c.all[i].text)
+		if out[i].Differs = mends[k].says != "" && (rulings[i].red() || changed); out[i].Differs {
 			r.Differs++
 		}
 	}

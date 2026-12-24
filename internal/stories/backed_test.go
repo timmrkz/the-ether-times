@@ -50,7 +50,8 @@ func ruled(a Ask, rulings map[string]ruling) string {
 }
 
 // put is the fact check's mending of the sentences a names: each as it is,
-// but one that has the words of a key of instead, which takes that text.
+// with nothing to say of it, but one that has the words of a key of
+// instead, which takes that text.
 func put(a Ask, instead map[string]string) string {
 	type mend struct {
 		N       int    `json:"n"`
@@ -65,10 +66,10 @@ func put(a Ask, instead map[string]string) string {
 		if err != nil {
 			panic(err)
 		}
-		m := mend{N: k, Says: "x", Instead: all[k-1]}
+		m := mend{N: k, Instead: all[k-1]}
 		for words, text := range instead {
 			if strings.Contains(all[k-1], words) {
-				m.Instead = text
+				m.Says, m.Instead = "x", text
 			}
 		}
 		out = append(out, m)
@@ -161,15 +162,16 @@ func TestADoubtedSentenceIsPutRightInPlace(t *testing.T) {
 		"one no source states goes": {checks: []map[string]ruling{{"SEAL lost": unsaid}, nil}, instead: map[string]string{"SEAL lost": ""},
 			blurb: "It was a bad week. SEAL counted 87 incidents.", asks: 3},
 		"one that then repeats another goes": {checks: []map[string]ruling{{"SEAL lost": wrong}, nil}, instead: map[string]string{"SEAL lost": "SEAL counted 87 incidents"},
-			blurb: "It was a bad week. SEAL counted 87 incidents", asks: 3},
-		"one still surely wrong is red":     {checks: []map[string]ruling{{"SEAL lost": wrong}}, marks: first, asks: 3},
-		"one only likely wrong is never":    {checks: []map[string]ruling{{"SEAL lost": {wrong: redAt - 0.01}}}, asks: 3},
+			blurb: "It was a bad week. SEAL counted 87 incidents.", asks: 3},
+		"one still surely wrong is red":     {checks: []map[string]ruling{{"SEAL lost": wrong}}, instead: map[string]string{"SEAL lost": first}, marks: first, asks: 3},
+		"one it can say nothing of is not":  {checks: []map[string]ruling{{"SEAL lost": wrong}}, asks: 3},
+		"one only likely wrong is never":    {checks: []map[string]ruling{{"SEAL lost": {wrong: redAt - 0.01}}}, instead: map[string]string{"SEAL lost": first}, asks: 3},
 		"a number made up is not put there": {checks: []map[string]ruling{{"SEAL lost": wrong}}, instead: map[string]string{"SEAL lost": "Protocols lost $9 million."}, marks: first, asks: 3},
 		"a headline": {checks: []map[string]ruling{{"SEAL hit": wrong}, nil}, instead: map[string]string{"SEAL hit": "The headline: Protocols lose $7.88 million."},
 			head: "Protocols lose $7.88 million", asks: 3},
 		"a headline is never empty": {checks: []map[string]ruling{{"SEAL hit": unsaid}}, instead: map[string]string{"SEAL hit": ""}, asks: 3},
 		"no look that reads":        {checks: []map[string]ruling{nil}, answer: map[string]string{"look": `[[1,0,0,0]]`}, asks: 1, fails: 1},
-		"no mending that reads":     {checks: []map[string]ruling{{"SEAL lost": wrong, "SEAL counted": doubt}}, answer: map[string]string{"mend": `{"mends":[]}`}, marks: first, asks: 2, fails: 1},
+		"no mending that reads":     {checks: []map[string]ruling{{"SEAL lost": wrong, "SEAL counted": doubt}}, answer: map[string]string{"mend": `{"mends":[]}`}, asks: 2, fails: 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -290,11 +292,11 @@ func TestTheChecksAnswersKeepTheRules(t *testing.T) {
 			t.Errorf("%s reads", bad)
 		}
 	}
-	mend := func(n int, rest string) string { return fmt.Sprintf(`{"n":%d,"says":"x"%s}`, n, rest) }
-	if got, err := ParseMends(`{"mends":[`+mend(2, `,"instead":"In\nApril."`)+`,`+mend(5, `,"instead":"The headline: It is set"`)+`]}`, []int{1, 4}); err != nil || !slices.Equal(got, []string{"In April.", "It is set"}) {
+	entry := func(n int, rest string) string { return fmt.Sprintf(`{"n":%d,"says":"x"%s}`, n, rest) }
+	if got, err := ParseMends(`{"mends":[`+entry(2, `,"instead":"In\nApril."`)+`,`+entry(5, `,"instead":"The headline: It is set"`)+`]}`, []int{1, 4}); err != nil || !slices.Equal(got, []mend{{"x", "In April."}, {"x", "It is set"}}) {
 		t.Errorf("read %q, %v", got, err)
 	}
-	for _, bad := range []string{`{}`, `{"mends":[` + mend(2, `,"instead":""`) + `]}`, `{"mends":[` + mend(5, `,"instead":""`) + `,` + mend(2, `,"instead":""`) + `]}`, `{"mends":[` + mend(2, ``) + `,` + mend(5, `,"instead":""`) + `]}`} {
+	for _, bad := range []string{`{}`, `{"mends":[` + entry(2, `,"instead":""`) + `]}`, `{"mends":[` + entry(5, `,"instead":""`) + `,` + entry(2, `,"instead":""`) + `]}`, `{"mends":[` + entry(2, ``) + `,` + entry(5, `,"instead":""`) + `]}`} {
 		if _, err := ParseMends(bad, []int{1, 4}); err == nil {
 			t.Errorf("%s reads", bad)
 		}
@@ -347,9 +349,9 @@ func FuzzParseMends(f *testing.F) {
 		if len(got) != n {
 			t.Errorf("%d mended of %d sentences", len(got), n)
 		}
-		for _, text := range got {
-			if text != oneLine(text) {
-				t.Errorf("read %q", text)
+		for _, m := range got {
+			if m.says != oneLine(m.says) || m.instead != oneLine(m.instead) {
+				t.Errorf("read %+v", m)
 			}
 		}
 	})
