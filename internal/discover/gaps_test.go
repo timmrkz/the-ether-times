@@ -45,6 +45,13 @@ func left(t *testing.T, e *exaStandIn, m *modelStandIn, budget string) (*Finder,
 		Open: res.Questions[1:], Fresh: func(string) bool { return true }}
 }
 
+// brought is what the searches for open questions did this week, as the
+// cards of Searches count them.
+func brought(st *store.Store) (out store.OpenWeek) {
+	st.Read(func(d *store.Data) { out = d.OpenByWeek(now)[store.OpenWeeks-1] })
+	return out
+}
+
 // The question the model picks is searched for with the opening of the
 // page that would answer it, from a year before the news to now. Research
 // is given the two pages closest to it, each of a site of its own and none
@@ -101,10 +108,10 @@ func TestAnOpenQuestionIsSearchedFor(t *testing.T) {
 	if i < 0 || listed.Rows[i].Words != "How did blob fees move over a year?" || listed.Rows[i].From != "Blob streaming" || !listed.Rows[i].Data || !listed.Rows[i].Asked.Equal(now) {
 		t.Errorf("Searches lists %+v, want the question of its story, a number over time", listed.Rows)
 	}
+	if got := brought(st); got.Searched != 1 || got.Micros != 7_000 {
+		t.Errorf("counted %+v, want one search and what it cost", got)
+	}
 	st.Read(func(d *store.Data) {
-		if len(d.OpenDays) != 1 || d.OpenDays[0].Searched != 1 || d.OpenDays[0].Micros != 7_000 {
-			t.Errorf("counted %+v, want one search and what it cost", d.OpenDays)
-		}
 		// The store keeps no copy of the story's words.
 		if g := d.Search(gapKey("sy0", s.Open[1])); g == nil || g.Words != "" || g.From != "" {
 			t.Errorf("the store keeps %+v, want it without the question and the headline", g)
@@ -172,9 +179,10 @@ func TestAnOpenQuestionIsHeldBeforeItCosts(t *testing.T) {
 	if got, err := f.Seek(context.Background(), m.ask, s); err == nil || len(got.Links) != 0 {
 		t.Errorf("a search that failed gave %+v, %v", got, err)
 	}
+	counted := brought(st)
 	st.Read(func(d *store.Data) {
-		if g := d.Search(gapKey("sy0", s.Open[0])); len(d.OpenDays) != 0 || g == nil || g.Failed == "" {
-			t.Errorf("counted %+v and kept %+v, want no search counted and why it failed on Searches", d.OpenDays, g)
+		if g := d.Search(gapKey("sy0", s.Open[0])); counted.Searched != 0 || g == nil || g.Failed == "" {
+			t.Errorf("counted %+v and kept %+v, want no search counted and why it failed kept", counted, g)
 		}
 	})
 	delete(e.fails, gapOpening)
@@ -200,9 +208,8 @@ func TestAnOpenQuestionIsHeldBeforeItCosts(t *testing.T) {
 		t.Errorf("for a story of the user's own %+v, %v", got, err)
 	}
 	if err := st.Update(func(d *store.Data) error {
-		for range 40 {
-			d.OpenSearched(7_000, now)
-			d.OpenAnswered(now)
+		for i := range 40 {
+			d.OpenAsked(store.Search{Key: fmt.Sprintf("gap other%d q", i), Answered: true}, 7_000, now)
 		}
 		return nil
 	}); err != nil {
@@ -264,9 +271,10 @@ func TestAStoppedSearchWaitsForNoOther(t *testing.T) {
 	}
 	close(answer)
 	first.Wait()
+	counted := brought(st)
 	st.Read(func(d *store.Data) {
-		if g := d.Search(gapKey("sy1", s.Open[0])); g != nil || len(d.OpenDays) != 1 || d.OpenDays[0].Searched != 1 {
-			t.Errorf("the search stopped is kept as %+v beside %+v, want nothing of it", g, d.OpenDays)
+		if g := d.Search(gapKey("sy1", s.Open[0])); g != nil || counted.Searched != 1 {
+			t.Errorf("the search stopped is kept as %+v beside %+v, want nothing of it", g, counted)
 		}
 	})
 }
@@ -287,11 +295,51 @@ func TestAnAnswerCountsOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if got := brought(st); got.Searched != 1 || got.Answered != 1 || got.Drafted != 1 || got.Micros != 7_000 {
+		t.Errorf("counted %+v, want one search, answered and told", got)
+	}
+}
+
+// Searches lists every question the cards count and no other, for all the
+// weeks they show, also once the brief that holds a question's words is
+// past the month Find sources reads.
+func TestSearchesListsEveryQuestionTheCardsCount(t *testing.T) {
+	t.Parallel()
+	f, st, _ := started(t, &exaStandIn{answers: map[string][]sources.Origin{}}, "10")
+	if err := st.Update(func(d *store.Data) error {
+		for i, back := range []int{0, 6, 40, 55} {
+			d.OpenAsked(store.Search{Key: fmt.Sprintf("gap s%d q", i), Opening: "Who runs it", Answered: i < 2}, 7_000, now.AddDate(0, 0, -back))
+		}
+		// Past the weeks of the cards.
+		d.OpenAsked(store.Search{Key: "gap old q", Opening: "Who ran it"}, 7_000, now.AddDate(0, 0, -57))
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := f.Searches()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var searched, answered, rows, told int
 	st.Read(func(d *store.Data) {
-		if want := (store.OpenDay{Day: store.DayOf(now), Searched: 1, Answered: 1, Drafted: 1, Micros: 7_000}); len(d.OpenDays) != 1 || d.OpenDays[0] != want {
-			t.Errorf("counted %+v, want %+v", d.OpenDays, want)
+		for _, w := range d.OpenByWeek(now) {
+			searched, answered = searched+w.Searched, answered+w.Answered
 		}
 	})
+	for _, r := range listed.Rows {
+		if r.Way == store.SearchGap {
+			rows++
+			if r.Answered {
+				told++
+			}
+		}
+	}
+	if searched != 4 || answered != 2 || rows != searched || told != answered {
+		t.Errorf("the cards count %d searched and %d answered over %d rows and %d answered, want 4 and 2 in both", searched, answered, rows, told)
+	}
 }
 
 // Many runs of research at once never spend more than the day's share.
@@ -314,11 +362,9 @@ func TestSearchesAtOnceKeepToTheDaysShare(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	st.Read(func(d *store.Data) {
-		if n := d.OpenDays[0].Searched; n != len(e.asked) || n < 13 || n > 19 {
-			t.Errorf("%d searches counted and %d paid, want 13 to 19", n, len(e.asked))
-		}
-	})
+	if n := brought(st).Searched; n != len(e.asked) || n < 13 || n > 19 {
+		t.Errorf("%d searches counted and %d paid, want 13 to 19", n, len(e.asked))
+	}
 }
 
 // A name of the field research left a question open on is asked for its

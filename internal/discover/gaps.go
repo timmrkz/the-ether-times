@@ -151,7 +151,7 @@ func (f *Finder) Seek(ctx context.Context, m stories.Model, s Seeking) (Sought, 
 	f.Store.Read(func(d *store.Data) { leave = d.Excluded.Leave(sources.Social) })
 	got, cost, err := f.Kinds.Origins(ctx, f.Keys, f.Budgets, false, gap.Lines, news.Add(-gapBefore), now, leave)
 	// One Exa was not paid for is no search: the next research of the
-	// story asks it again, and Searches says why it failed, unless it was
+	// story asks it again, and its row keeps why it failed, unless it was
 	// stopped or the money ran out just now, which is no fault of it.
 	paid := err == nil || cost > 0
 	if !paid && (errors.Is(err, store.ErrOverBudget) || ctx.Err() != nil) {
@@ -169,13 +169,10 @@ func (f *Finder) Seek(ctx context.Context, m stories.Model, s Seeking) (Sought, 
 	}
 	if kerr := asked(func() error {
 		return f.Store.Update(func(d *store.Data) error {
-			d.Asked(kept, now)
 			if paid {
-				if d.Looked == nil {
-					d.Looked = map[string]time.Time{}
-				}
-				d.Looked[originKey(kept.Key)] = now
-				d.OpenSearched(cost, now)
+				d.OpenAsked(kept, cost, now)
+			} else {
+				d.Asked(kept, now)
 			}
 			return nil
 		})
@@ -228,28 +225,25 @@ func (f *Finder) heldBeside(going int) (why string) {
 	return why
 }
 
-// Answered counts the question of the search of key as answered by a page
-// it found, on the day it was searched, and Told its answer as told by a
-// draft. Each counts once a search, also when research set aside finds
-// the same pages again.
+// Answered says on the search of key that a page it found answered its
+// question, and Told that a draft told the answer, which Searches counts,
+// see store.Data.OpenAsked. Each is said once a search, also when
+// research set aside finds the same pages again.
 func (f *Finder) Answered(key string) error {
-	return f.counted(key, func(s *store.Search) *bool { return &s.Answered }, (*store.Data).OpenAnswered)
+	return f.Store.Update(func(d *store.Data) error {
+		if s := d.Search(key); s != nil {
+			s.Answered = true
+		}
+		return nil
+	})
 }
 
 // Told is Answered's second half.
 func (f *Finder) Told(key string) error {
-	return f.counted(key, func(s *store.Search) *bool { return &s.Told }, (*store.Data).OpenDrafted)
-}
-
-func (f *Finder) counted(key string, was func(*store.Search) *bool, count func(*store.Data, time.Time)) error {
 	return f.Store.Update(func(d *store.Data) error {
-		s := d.Search(key)
-		at, asked := d.Looked[originKey(key)]
-		if s == nil || !asked || *was(s) {
-			return nil
+		if s := d.Search(key); s != nil {
+			s.Told = true
 		}
-		*was(s) = true
-		count(d, at)
 		return nil
 	})
 }

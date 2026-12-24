@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -9,6 +10,14 @@ import (
 
 // berlin is an hour of a day of December 2026, in Berlin.
 func berlin(day, hour int) time.Time { return time.Date(2026, 12, day, hour, 0, 0, 0, Berlin) }
+
+// openSearch is a question searched for at, which cost micros, a new one
+// each time.
+func openSearch(d *Data, micros int64, at time.Time) *Search {
+	key := fmt.Sprintf("gap s%d q", len(d.Searches))
+	d.OpenAsked(Search{Key: key}, micros, at)
+	return d.Search(key)
+}
 
 // The searches for open questions spend at most 30 percent of Exa's
 // month, spread over the days left of it: what one day leaves goes to
@@ -18,9 +27,8 @@ func TestOpenQuestionsKeepToTheirShareOfTheMonth(t *testing.T) {
 	const cost, held = 7_000, 10_000
 	searchAll := func(at time.Time) (n int) {
 		for d.OpenHeld(PaidExa, held, 0, at) == "" {
-			d.OpenSearched(cost, at)
 			// Answered, so only the money can hold them.
-			d.OpenAnswered(at)
+			openSearch(d, cost, at).Answered = true
 			if n++; n > 1000 {
 				t.Fatal("nothing holds the searches")
 			}
@@ -63,7 +71,7 @@ func TestOpenQuestionsCountTheSearchesUnderWay(t *testing.T) {
 		t.Errorf("a ninth search at once is held as %q and a tenth as %q, want the tenth alone held", nine, ten)
 	}
 	for range 20 {
-		d.OpenSearched(0, berlin(1, 9))
+		openSearch(d, 1, berlin(1, 9))
 	}
 	if second, third := d.OpenHeld(PaidExa, 10_000, 1, berlin(2, 9)), d.OpenHeld(PaidExa, 10_000, 2, berlin(2, 9)); second != "" || third != OpenFewAnswered {
 		t.Errorf("with few answered the second try at once is held as %q and the third as %q", second, third)
@@ -80,10 +88,10 @@ func TestOpenQuestionsSlowDownWhenFewAreAnswered(t *testing.T) {
 	d := &Data{Settings: map[string]SettingValue{ExaBudget: {Value: json.RawMessage(`10`)}}, Spent: map[string]Spend{}}
 	search := func(day, searched, answered int) {
 		for range searched {
-			d.OpenSearched(7_000, berlin(day, 9))
+			openSearch(d, 7_000, berlin(day, 9))
 		}
-		for range answered {
-			d.OpenAnswered(berlin(day, 9))
+		for _, s := range d.Searches[len(d.Searches)-answered:] {
+			s.Answered = true
 		}
 	}
 	search(1, 10, 0)
@@ -112,24 +120,37 @@ func TestOpenQuestionsSlowDownWhenFewAreAnswered(t *testing.T) {
 	}
 }
 
+// A row whose cost an older build of the app dropped counts as one
+// search at the price of 2026 from the day research began to search its
+// questions, and one from before, which Find sources asked for sources,
+// counts nowhere.
+func TestAQuestionWithNoCostCountsAtThePrice(t *testing.T) {
+	d := &Data{}
+	for _, day := range []int{23, 24} {
+		openSearch(d, 0, berlin(day, 9))
+	}
+	if w := d.OpenByWeek(berlin(24, 14))[OpenWeeks-1]; w.Searched != 1 || w.Micros != openCost {
+		t.Errorf("this week %+v, want the one of the 24th at %d", w, openCost)
+	}
+}
+
 // Searches shows eight weeks, the last of them the seven days up to
 // today, each search, answer and dollar in the week it was searched.
 func TestOpenQuestionsAreCountedByWeek(t *testing.T) {
 	d := &Data{}
 	now := berlin(24, 14)
-	// The oldest day kept, 55 days back, then one a week ago, then two
-	// edges of this week. Day 56 back is dropped by the next search.
+	// Past the weeks shown, the oldest day of them, one a week ago, and the
+	// two edges of this week.
+	var last *Search
 	for _, back := range []int{56, 55, 7, 6, 0} {
-		d.OpenSearched(7_000, now.AddDate(0, 0, -back))
+		last = openSearch(d, 7_000, now.AddDate(0, 0, -back))
 	}
-	d.OpenAnswered(now.AddDate(0, 0, -7))
-	d.OpenAnswered(now)
-	d.OpenDrafted(now)
-	// A day never searched has nothing to count on.
-	d.OpenAnswered(now.AddDate(0, 0, -20))
-	if len(d.OpenDays) != 4 {
-		t.Errorf("%d days kept, want 4: %+v", len(d.OpenDays), d.OpenDays)
-	}
+	d.Search("gap s2 q").Answered = true
+	last.Answered, last.Told = true, true
+	// Neither a search for sources nor one Exa was never paid for counts.
+	d.Asked(Search{Key: "story", Way: SearchStory}, now)
+	d.Looked[LookedKey("story")] = now
+	d.Asked(Search{Key: "gap failed q", Way: SearchGap, Failed: "exa is down"}, now)
 	got := d.OpenByWeek(now)
 	if len(got) != OpenWeeks {
 		t.Fatalf("%d weeks", len(got))

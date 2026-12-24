@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"time"
@@ -22,55 +23,80 @@ const (
 	// OpenFew is how many a day are searched once fewer are answered, so
 	// the app finds out by itself when they are again.
 	OpenFew = 2
-	// OpenWeeks is how many weeks Searches shows, and openDays how many
-	// days are kept for them, and for the month's share.
+	// OpenWeeks is how many weeks Searches shows, and OpenDays how many
+	// days a question searched for is kept for them, less than the 60 days
+	// the words of its story are.
 	OpenWeeks = 8
-	openDays  = 7 * OpenWeeks
+	OpenDays  = 7 * OpenWeeks
 )
 
-// OpenDay is what searching the questions research left open did on one
-// day in Berlin: counts and money, no words. A question answered, and an
-// answer a draft told, counts on the day it was searched, so a day's
-// numbers belong together.
-type OpenDay struct {
-	Day      string `json:"day"`
-	Searched int    `json:"searched"`
-	Answered int    `json:"answered,omitempty"`
-	Drafted  int    `json:"drafted,omitempty"`
-	Micros   int64  `json:"micros,omitempty"`
-}
+// openCost is what one search costs in 2026, in millionths of a dollar,
+// and openSince when research began to search its open questions itself.
+// They are for a row that says no cost: a build of the app older than
+// the numbers keeps a row it did not write without what it cost. Such a
+// row counts as this much, and one from before openSince not at all,
+// since Find sources asked it then, for sources.
+const openCost = 7_000
 
-// OpenSearched counts a search for an open question that cost micros.
-func (d *Data) OpenSearched(micros int64, at time.Time) {
-	day := DayOf(at)
-	d.OpenDays = slices.DeleteFunc(d.OpenDays, func(o OpenDay) bool { return daysBetween(o.Day, day) >= openDays })
-	i := slices.IndexFunc(d.OpenDays, func(o OpenDay) bool { return o.Day == day })
-	if i < 0 {
-		d.OpenDays = append(d.OpenDays, OpenDay{Day: day})
-		i = len(d.OpenDays) - 1
+var openSince = time.Date(2026, 12, 24, 0, 0, 0, 0, Berlin)
+
+// OpenAsked keeps s, a question research left open, as searched for at,
+// which cost micros. Its row is the one record of it: the numbers and
+// the limits below are counted from the rows Searches lists, so they
+// never say another thing than the list. The days were counted beside
+// the rows once, and a build of the app that knew the rows alone kept
+// those and dropped the counts, so three questions stood under a card
+// that said one.
+func (d *Data) OpenAsked(s Search, micros int64, at time.Time) {
+	s.Way, s.Micros = SearchGap, max(micros, 0)
+	d.Asked(s, at)
+	if d.Looked == nil {
+		d.Looked = map[string]time.Time{}
 	}
-	d.OpenDays[i].Searched++
-	d.OpenDays[i].Micros += max(micros, 0)
+	d.Looked[LookedKey(s.Key)] = at
 }
 
-// OpenCounted says whether a search for an open question at is one the
-// days count.
-func (d *Data) OpenCounted(at time.Time) bool {
-	return slices.ContainsFunc(d.OpenDays, func(o OpenDay) bool { return o.Day == DayOf(at) })
+// OpenCounted says whether s is a question research searched for, one
+// the numbers count and Searches lists, and when it was.
+func (d *Data) OpenCounted(s *Search) (at time.Time, counted bool) {
+	at, asked := d.Looked[LookedKey(s.Key)]
+	return at, asked && s.Way == SearchGap && (s.Micros > 0 || !at.Before(openSince))
 }
 
-// OpenAnswered counts the question searched at as answered by a page the
-// search found, and OpenDrafted its answer as told by a draft. A search
-// whose day is kept no more counts nowhere.
-func (d *Data) OpenAnswered(at time.Time) { d.openCount(at, func(o *OpenDay) { o.Answered++ }) }
+// openDay is what searching the open questions did on one day in Berlin.
+// A question answered, and an answer a draft told, counts on the day it
+// was searched, so a day's numbers belong together.
+type openDay struct {
+	day                         string
+	searched, answered, drafted int
+	micros                      int64
+}
 
-// OpenDrafted is OpenAnswered's second half.
-func (d *Data) OpenDrafted(at time.Time) { d.openCount(at, func(o *OpenDay) { o.Drafted++ }) }
-
-func (d *Data) openCount(at time.Time, count func(*OpenDay)) {
-	if i := slices.IndexFunc(d.OpenDays, func(o OpenDay) bool { return o.Day == DayOf(at) }); i >= 0 {
-		count(&d.OpenDays[i])
+// openByDay is the searches for open questions by day, the newest first.
+func (d *Data) openByDay() []openDay {
+	var out []openDay
+	for _, s := range d.Searches {
+		at, counted := d.OpenCounted(s)
+		if !counted {
+			continue
+		}
+		day := DayOf(at)
+		i := slices.IndexFunc(out, func(o openDay) bool { return o.day == day })
+		if i < 0 {
+			i, out = len(out), append(out, openDay{day: day})
+		}
+		o := &out[i]
+		o.searched++
+		o.micros += cmp.Or(s.Micros, openCost)
+		if s.Answered {
+			o.answered++
+		}
+		if s.Told {
+			o.drafted++
+		}
 	}
+	slices.SortFunc(out, func(a, b openDay) int { return strings.Compare(b.day, a.day) })
+	return out
 }
 
 // OpenBudget is what the searches may spend in a month of api's budget,
@@ -81,9 +107,9 @@ func (d *Data) OpenBudget(api string) int64 { return d.BudgetOf(api) * OpenPart 
 // OpenSpent is what the searches spent in the month of at.
 func (d *Data) OpenSpent(at time.Time) int64 {
 	var spent int64
-	for _, o := range d.OpenDays {
-		if o.Day[:min(len(o.Day), 7)] == MonthOf(at) {
-			spent += o.Micros
+	for _, o := range d.openByDay() {
+		if strings.HasPrefix(o.day, MonthOf(at)) {
+			spent += o.micros
 		}
 	}
 	return spent
@@ -94,11 +120,9 @@ func (d *Data) OpenSpent(at time.Time) int64 {
 // until they hold openLatest searches, and says no before there are as
 // many.
 func (d *Data) OpenAnswersFew() bool {
-	days := slices.Clone(d.OpenDays)
-	slices.SortFunc(days, func(a, b OpenDay) int { return strings.Compare(b.Day, a.Day) })
 	searched, answered := 0, 0
-	for _, o := range days {
-		searched, answered = searched+o.Searched, answered+o.Answered
+	for _, o := range d.openByDay() {
+		searched, answered = searched+o.searched, answered+o.answered
 		if searched >= openLatest {
 			return answered*openLeast < searched
 		}
@@ -126,21 +150,21 @@ func (d *Data) OpenHeld(api string, cost int64, going int, at time.Time) string 
 	if d.BudgetOf(api)-d.SpentIn(api, at) < cost {
 		return OpenMonthSpent
 	}
-	var today OpenDay
-	if i := slices.IndexFunc(d.OpenDays, func(o OpenDay) bool { return o.Day == DayOf(at) }); i >= 0 {
-		today = d.OpenDays[i]
+	var today openDay
+	if days := d.openByDay(); len(days) > 0 && days[0].day == DayOf(at) {
+		today = days[0]
 	}
-	if d.OpenAnswersFew() && today.Searched+going >= OpenFew {
+	if d.OpenAnswersFew() && today.searched+going >= OpenFew {
 		return OpenFewAnswered
 	}
-	left := d.OpenBudget(api) - (d.OpenSpent(at) - today.Micros)
-	if left/int64(daysLeft(at))-today.Micros < cost {
+	left := d.OpenBudget(api) - (d.OpenSpent(at) - today.micros)
+	if left/int64(daysLeft(at))-today.micros < cost {
 		return OpenShareSpent
 	}
 	return ""
 }
 
-// OpenWeek is seven days of OpenDays added up, From the first of them to
+// OpenWeek is seven days of the searches added up, From the first of them to
 // To the last.
 type OpenWeek struct {
 	From     string
@@ -161,13 +185,13 @@ func (d *Data) OpenByWeek(at time.Time) []OpenWeek {
 		back := 7 * (OpenWeeks - 1 - i)
 		out[i].From, out[i].To = DayOf(today.AddDate(0, 0, -back-6)), DayOf(today.AddDate(0, 0, -back))
 	}
-	for _, o := range d.OpenDays {
-		ago := daysBetween(o.Day, DayOf(at))
-		if ago < 0 || ago >= openDays {
+	for _, o := range d.openByDay() {
+		ago := daysBetween(o.day, DayOf(at))
+		if ago < 0 || ago >= OpenDays {
 			continue
 		}
 		w := &out[OpenWeeks-1-ago/7]
-		w.Searched, w.Answered, w.Drafted, w.Micros = w.Searched+o.Searched, w.Answered+o.Answered, w.Drafted+o.Drafted, w.Micros+o.Micros
+		w.Searched, w.Answered, w.Drafted, w.Micros = w.Searched+o.searched, w.Answered+o.answered, w.Drafted+o.drafted, w.Micros+o.micros
 	}
 	return out
 }

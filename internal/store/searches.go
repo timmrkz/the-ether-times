@@ -63,7 +63,7 @@ type Search struct {
 	// news first, empty when Exa was asked Words, see
 	// docs/decisions/2026-12-13-the-model-in-find-sources.md. Searches
 	// shows it as what was asked. It goes with the search, a month after
-	// it was last asked.
+	// it was last asked, and a gap's after OpenDays.
 	Opening string `json:"opening,omitempty"`
 	// Maker is who the model said made the story a story's search asks
 	// about, a name and no words of the story, or whose site a maker's
@@ -86,10 +86,12 @@ type Search struct {
 	// app has no source of, which Searches lists as wanted.
 	Data bool `json:"data,omitempty"`
 	// Answered says the question of a gap's search was answered by a page
-	// it found, and Told that a draft told the answer, each counted once
-	// in Data.OpenDays, however often research runs again.
-	Answered bool `json:"answered,omitempty"`
-	Told     bool `json:"told,omitempty"`
+	// it found, and Told that a draft told the answer. Micros is what the
+	// search cost, in millionths of a dollar. The numbers on Searches are
+	// counted from these, see Data.OpenAsked.
+	Answered bool  `json:"answered,omitempty"`
+	Told     bool  `json:"told,omitempty"`
+	Micros   int64 `json:"micros,omitempty"`
 	// Paused leaves it out of the runs until it is resumed, and Removed
 	// takes one of the user's away, until it is put back.
 	Paused  bool `json:"paused,omitempty"`
@@ -144,6 +146,7 @@ func (d *Data) Asked(s Search, now time.Time) {
 	if had := d.Search(s.Key); had != nil {
 		had.Words, had.From, had.Opening, had.Maker, had.Pages, had.Failed = s.Words, s.From, s.Opening, s.Maker, s.Pages, s.Failed
 		had.Links, had.Data = s.Links, s.Data
+		had.Micros += s.Micros
 		return
 	}
 	s.Added = now
@@ -223,7 +226,8 @@ func (d *Data) PutBackSearch(key string) (Search, error) {
 
 // ForgetSearches lets go of the searches the runs made that no longer
 // count: those not paused whose asking Looked no longer holds, so the
-// list is a month of searches, as Looked is. One that failed stays, to
+// list is a month of searches, as Looked is, and OpenDays of open
+// questions. One that failed stays, to
 // say why until it is asked again, and a story's paused, while its story
 // is still read, but neither past before. A wider search goes once weak
 // says it had its time and brought nothing. The user's and the built-in

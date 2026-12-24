@@ -449,29 +449,13 @@ func bridgeService(t *testing.T) *EtherTimes {
 func searchedFor(d *istore.Data, stories []string, now time.Time) {
 	h := fnv.New32a()
 	h.Write([]byte("Who runs it?"))
-	if d.Looked == nil {
-		d.Looked = map[string]time.Time{}
-	}
 	for i, id := range stories {
 		// The key discover gives the search of a question, see gapKey there.
-		key := fmt.Sprintf("gap %s %08x", id, h.Sum32())
-		d.Asked(istore.Search{Key: key, Way: istore.SearchGap, Pages: 2}, now)
-		d.Looked[istore.LookedKey(key)] = now
-		d.OpenSearched(7_000, now)
-		if i == 0 {
-			kept := d.Search(key)
-			kept.Answered, kept.Told = true, true
-			d.OpenAnswered(now)
-			d.OpenDrafted(now)
-		}
+		d.OpenAsked(istore.Search{Key: fmt.Sprintf("gap %s %08x", id, h.Sum32()), Pages: 2, Answered: i == 0, Told: i == 0}, 7_000, now)
 	}
-	week := now.AddDate(0, 0, -7)
-	for range 4 {
-		d.OpenSearched(7_000, week)
+	for i := range 4 {
+		d.OpenAsked(istore.Search{Key: fmt.Sprintf("gap before%d q", i), Opening: fmt.Sprintf("Question %d of the week before", i+1), Pages: 10, Answered: i < 2, Told: i < 1}, 7_000, now.AddDate(0, 0, -7))
 	}
-	d.OpenAnswered(week)
-	d.OpenAnswered(week)
-	d.OpenDrafted(week)
 }
 
 // gate holds the stand-in model's drafting while a walk asks it to,

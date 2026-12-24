@@ -135,7 +135,12 @@ The search is a turn of research, 3, with the one place for the limits.
   - When fewer than one in ten of the last 20 were answered, two a day
     until more are. Nobody has to turn it back on.
   - Nothing once Exa's whole month is spent, by whatever search.
-  - Counts and money by day for eight weeks, no words.
+  - What each search cost, and whether it was answered and told, on the
+    search's own row, kept eight weeks, no words of the story. The cards
+    are counted from the rows the list shows, so the two never differ.
+    The days were counted beside the rows at first. A build of the app
+    older than the counts kept the rows and dropped the counts, and three
+    questions stood under a card that said one.
 - A number counts on the day of its search: asked, answered, and told by
   a draft. A draft told it when a sentence holds an amount, or two of the
   terms, that only the answer brought.
@@ -147,7 +152,8 @@ The search is a turn of research, 3, with the one place for the limits.
   answered either way. So it is not expected to answer many more.
 - The questions stand under the cards, those of the week shown, each with
   its story and what became of it, and in no list of the searches for
-  sources. One Find sources asked before the counts began is not listed.
+  sources. One Find sources asked, before research searched them itself,
+  is not listed.
 - Searches shows the four counts by week, over the lists, in four cards,
   as the user picked on 24 December 2026. They stand there before the first
   search too and say when it comes, since hidden they looked missing.

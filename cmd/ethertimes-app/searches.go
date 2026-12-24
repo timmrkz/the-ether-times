@@ -34,7 +34,7 @@ type SearchesPage struct {
 // OpenQuestions is what searching the web for the questions research
 // left open brought and cost, week by week, the oldest first and the last
 // the seven days up to today, as the user asked on 23 December 2026, see
-// store.OpenDay. Money is in millionths of a dollar.
+// store.Data.OpenByWeek. Money is in millionths of a dollar.
 type OpenQuestions struct {
 	Weeks []OpenWeek `json:"weeks"`
 	// Spent is what the searches spent this month, of Budget, their share

@@ -47,9 +47,9 @@
 //   - The user's acts on a source: only the bindings, through Data.Live,
 //     Store.UndoLife, Data.RemoveSource and Data.NameSource, which hold
 //     the rules.
-//   - A search as it was asked, and what searching the questions research
-//     left open brought by day, OpenDays: only internal/discover, through
-//     Data.Asked, OpenSearched, OpenAnswered and OpenDrafted.
+//   - A search as it was asked, and what a question research left open
+//     cost and whether it was answered and told: only internal/discover,
+//     through Data.Asked and OpenAsked.
 //   - The user's acts on a search and on the sites left out: only the
 //     bindings, cmd/ethertimes-app/searches.go, through Data.AddSearch,
 //     PauseSearch, RemoveSearch, PutBackSearch, AddExcluded,
@@ -182,9 +182,6 @@ type Data struct {
 	// Searches are the searches Find sources asked Exa in the last month,
 	// those paused and those the user added, see searches.go.
 	Searches []*Search `json:"searches,omitempty"`
-	// OpenDays is what searching the questions research left open did, day
-	// by day, the last eight weeks, see openquestions.go.
-	OpenDays []OpenDay `json:"open_days,omitempty"`
 	// Excluded are the user's changes to the sites a search and a story's
 	// own links leave out, made on Searches, see Exclusions.
 	Excluded Exclusions `json:"excluded,omitzero"`

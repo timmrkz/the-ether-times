@@ -17,7 +17,7 @@ type Listed struct {
 	Rows []Row
 	// All is how many searches for sources there are, Added how many found
 	// one the user added, and Paused how many are paused. A question left
-	// open is counted by store.OpenDay instead.
+	// open is counted by store.Data.OpenByWeek instead.
 	All, Added, Paused int
 	Excluded           []Excluded
 }
@@ -45,7 +45,7 @@ type Excluded struct {
 // order. A story's search shows the story's words, read from its brief,
 // since the store keeps none, see store.Search, and one whose story is
 // gone, with no words of its own, is not listed, nor is a question left
-// open that store.OpenDay does not count: Find sources asked it for
+// open that store.Data.OpenCounted does not count: Find sources asked it for
 // sources, before 24 December 2026. It asks nothing.
 func (f *Finder) Searches() (Listed, error) {
 	now := f.Store.Now()
@@ -95,7 +95,7 @@ func (f *Finder) Searches() (Listed, error) {
 		}
 		var rest []Row
 		for _, s := range d.Searches {
-			if s.Way == store.SearchGap && !d.OpenCounted(d.Looked[store.LookedKey(s.Key)]) {
+			if _, counted := d.OpenCounted(s); s.Way == store.SearchGap && !counted {
 				continue
 			}
 			if !s.Removed && !taken[s.Key] {
