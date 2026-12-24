@@ -837,6 +837,26 @@ func TestADraftSaysWhatJoinsItsFacts(t *testing.T) {
 	}
 }
 
+// The second part of a blurb goes on with the first whichever way the
+// model wrote the two, as a sentence of its own or the rest of the one
+// before.
+func TestTheTwoPartsOfABlurbReadOnAsOne(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ tells, joined, want string }{
+		{"Six customers move.", "Both are part of one plan.", "Six customers move. Both are part of one plan."},
+		{"Six customers move", "Both are part of one plan.", "Six customers move. Both are part of one plan."},
+		{"Six customers move.", "as the company turns to AI.", "Six customers move as the company turns to AI."},
+		{"Six customers move", "because it closes.", "Six customers move because it closes."},
+		{"Six customers move.", "so, it closes.", "Six customers move, so, it closes."},
+		{"The fund grew.", "ether.fi holds a tenth of it.", "The fund grew. ether.fi holds a tenth of it."},
+		{"", "Both are part of one plan.", " Both are part of one plan."},
+	} {
+		if got := inOne(c.tells, c.joined); got != c.want {
+			t.Errorf("%q and %q read on as %q, want %q", c.tells, c.joined, got, c.want)
+		}
+	}
+}
+
 // A note Tim wrote on a story before it came into the brief steers its
 // first drafts, and the drafting reads each item whole, as the
 // collection kept it, where the judge reads its first lines. A note
@@ -1110,7 +1130,14 @@ func TestTheDraftingAsksEachDraftForFactsOfItsOwn(t *testing.T) {
 	if !strings.Contains(data.User, introduced) || strings.Contains(news.User+news.System, introduced) {
 		t.Errorf("a data story's drafts are not asked to say what the thing is, or news is asked too:\n%s\n%s", data.User, news.User)
 	}
-	if data.Schema != news.Schema {
+	// A dashboard gives no reason for its numbers. Asked for the bridge
+	// between two of Pendle V2's, the model said its volume fell because
+	// it was higher a week before.
+	if !strings.Contains(data.User, plainRule) || strings.Contains(data.User, "write joins") || strings.Contains(data.Schema, `"joined"`) || !strings.Contains(data.Schema, `"blurb"`) {
+		t.Errorf("a data story's drafts are asked what joins its numbers:\n%s\n%s", data.User, data.Schema)
+	}
+	const keys = `"angle":{"enum":["change","how","why","fact"]}`
+	if !strings.Contains(data.Schema, keys) || !strings.Contains(news.Schema, keys) {
 		t.Errorf("a data story's drafts are answered under other angles:\n%s\n%s", data.Schema, news.Schema)
 	}
 	seen := map[string]string{}

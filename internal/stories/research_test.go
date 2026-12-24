@@ -274,16 +274,22 @@ func TestTheReasonOfAStoryIsReadBeforeItsFacts(t *testing.T) {
 	if got := ResearchFile(res); got != want {
 		t.Errorf("the file reads\n%s\nwant\n%s", got, want)
 	}
-	// With a reason, every draft is asked to tell that, and without one
-	// what else joins its facts.
+	// With a reason, every draft is asked to tell that, a data story's
+	// too, and without one what else joins its facts, or nothing where
+	// the story is told from its numbers.
 	for _, c := range []struct {
 		res *store.Research
 		why bool
 	}{{res, true}, {&store.Research{Facts: res.Facts[:3]}, false}, {&store.Research{Facts: res.Facts, Aside: true}, false}, {nil, false}} {
-		s := store.Story{ID: "s", Items: []string{"n"}, Headline: "Devnet 3 starts", Research: c.res}
-		ask := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC), map[string]store.Item{"n": {ID: "n", Kind: "feed", Title: "Devnet 3 starts"}}, nil, "", nil).User
-		if strings.Contains(ask, joinRule(50, true)) != c.why || strings.Contains(ask, joinRule(50, false)) == c.why {
-			t.Errorf("research %+v: the drafts were not asked for the reason %v:\n%s", c.res, c.why, ask)
+		for kind, without := range map[string]string{"feed": joinRule(50, false), "finding": plainRule} {
+			s := store.Story{ID: "s", Items: []string{"n"}, Headline: "Devnet 3 starts", Research: c.res}
+			ask := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC), map[string]store.Item{"n": {ID: "n", Kind: kind, Title: "Devnet 3 starts"}}, nil, "", nil)
+			if strings.Contains(ask.User, joinRule(50, true)) != c.why || strings.Contains(ask.User, without) == c.why {
+				t.Errorf("%s, research %+v: the drafts were not asked for the reason %v:\n%s", kind, c.res, c.why, ask.User)
+			}
+			if tied := c.why || kind == "feed"; strings.Contains(ask.Schema, `"joined"`) != tied {
+				t.Errorf("%s, research %+v: the drafts have a part for what joins their facts %v, want %v", kind, c.res, !tied, tied)
+			}
 		}
 	}
 	if got := ResearchFile(&store.Research{Facts: res.Facts[:1]}); got != "Facts:\n"+line("It holds nine EIPs") {
