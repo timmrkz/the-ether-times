@@ -44,8 +44,9 @@ const answerMost = 16 << 20
 // five minutes.
 const passFor = 5 * time.Minute
 
-// soonest is how far ahead a set time has to be to be one: Ghost takes
-// none under two minutes away, and one under three goes out now.
+// soonest is how far ahead a set time is at the least: Ghost takes none
+// under two minutes away, so a sooner one waits until then. It never
+// goes out before the time the user confirmed.
 const soonest = 3 * time.Minute
 
 // Ghost is the Admin API of one site with the user's token.
@@ -59,6 +60,9 @@ type Ghost struct {
 	Key func() (string, error)
 	// Now is the clock a pass is signed at and a send is held to.
 	Now func() time.Time
+	// Kept hears why the post of a test could not be removed again, nil
+	// for nobody.
+	Kept func(error)
 }
 
 var _ publish.Service = (*Ghost)(nil)
@@ -273,7 +277,10 @@ func (g *Ghost) Send(ctx context.Context, id string, p publish.Post, at time.Tim
 	}
 	d := draftOf(p)
 	d.Status, d.PublishedAt = "published", json.RawMessage("null")
-	if at.After(g.now().Add(soonest)) {
+	if now := g.now(); at.After(now) {
+		if first := now.Add(soonest); at.Before(first) {
+			at = first
+		}
 		d.Status, d.PublishedAt = "scheduled", json.RawMessage(at.UTC().Format(`"2006-01-02T15:04:05.000Z"`))
 	}
 	return g.change(ctx, id, d, "&email_segment=all&newsletter="+url.QueryEscape(answer.Newsletters[0].Slug))
@@ -301,8 +308,12 @@ func (g *Ghost) Test(ctx context.Context, p publish.Post) error {
 	}
 	// The post goes again however the test ended, and one that stays is a
 	// draft nobody sees but the user, so its removal failing is no failure
-	// of the test.
-	defer func() { _ = g.call(context.WithoutCancel(ctx), http.MethodDelete, "/posts/"+id+"/", nil, nil) }()
+	// of the test, and is only in the log.
+	defer func() {
+		if err := g.call(context.WithoutCancel(ctx), http.MethodDelete, "/posts/"+id+"/", nil, nil); err != nil && g.Kept != nil {
+			g.Kept(err)
+		}
+	}()
 	return g.call(ctx, http.MethodPost, "/email_previews/posts/"+id+"/", map[string][]string{"emails": {me.Users[0].Email}}, nil)
 }
 
@@ -388,6 +399,11 @@ func (g *Ghost) call(ctx context.Context, method, path string, send any, into an
 // errNotFound is Ghost's answer that it does not have what was asked for.
 var errNotFound = errors.New("Ghost does not have what the app asked for. Check the address of your site in Settings, the one that ends in ghost.io")
 
+// hostLimit is the type of Ghost's refusal by what the site itself may
+// do, too many subscribers or an account in review, which no other token
+// would change. Ghost gives it the same 403 as a token that may not.
+const hostLimit = "HostLimitError"
+
 // parse reads an answer of Ghost's with status into into, or says what
 // went wrong in Ghost's own words where it gave some.
 func parse(status int, raw []byte, into any) error {
@@ -396,18 +412,20 @@ func parse(status int, raw []byte, into any) error {
 			Errors []struct {
 				Message string `json:"message"`
 				Context string `json:"context"`
+				Type    string `json:"type"`
 			} `json:"errors"`
 		}
-		said := ""
+		said, kind := "", ""
 		if json.Unmarshal(raw, &e) == nil && len(e.Errors) > 0 {
 			said = publish.OneLine(strings.TrimSpace(e.Errors[0].Message + " " + e.Errors[0].Context))
+			kind = e.Errors[0].Type
 		}
 		switch {
 		case status == http.StatusNotFound:
 			return errNotFound
 		case status == http.StatusUnauthorized:
 			return errors.New("Ghost did not take the staff access token. Check the Ghost staff access token in Settings")
-		case status == http.StatusForbidden:
+		case status == http.StatusForbidden && kind != hostLimit:
 			return fmt.Errorf("Ghost does not allow this with that token: %s. It has to be the staff access token of your own profile in Ghost, not the key of an integration", or(said, "no reason given"))
 		case status == http.StatusTooManyRequests:
 			return fmt.Errorf("Ghost asks to wait. It sends about ten test emails an hour: %s", or(said, "no reason given"))

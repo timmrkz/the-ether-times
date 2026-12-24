@@ -650,6 +650,10 @@ type Brief struct {
 	Post string `json:"post,omitempty"`
 	Step string `json:"step,omitempty"`
 	Link string `json:"link,omitempty"`
+	// Stopped says the service stopped the brief's email after it took the
+	// send, so readers may not have it. It goes once the service sends it
+	// after all, as when the user asks it to there.
+	Stopped bool `json:"stopped,omitempty"`
 	// Substack is the brief's page on Substack, found before Ghost sent
 	// it with both switched on. The brief is not out by it, as it is by
 	// a Link: Ghost still sends it, issue 496.

@@ -683,6 +683,8 @@ type Preview struct {
 	SendAt time.Time `json:"send_at"`
 	Step   string    `json:"step"`
 	Link   string    `json:"link"`
+	// Stopped says the service stopped its email, see store.Brief.Stopped.
+	Stopped bool `json:"stopped"`
 	// Substack is its page on Substack, found with Ghost switched on too,
 	// see store.Brief.Substack.
 	Substack string `json:"substack"`
@@ -874,7 +876,7 @@ func (r *Review) Preview(brief string) (Preview, error) {
 		return Preview{Brief: brief, Title: b.Sent.Subject, TitleTyped: b.Title, HTML: b.Sent.HTML,
 			Version: v, VersionNow: v, TitleNow: b.Sent.Subject,
 			Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
-			Findings: []thebrief.Finding{}, SendAt: is.Day, Step: b.Step, Link: b.Link, Substack: b.Substack, Places: places, Threads: threadsOf(&b, r.Store.Now()), NoEmail: b.Sent != nil && b.Sent.NoEmail, Tags: []PreviewTag{}, Fields: []PreviewField{}}, nil
+			Findings: []thebrief.Finding{}, SendAt: is.Day, Step: b.Step, Link: b.Link, Stopped: b.Stopped, Substack: b.Substack, Places: places, Threads: threadsOf(&b, r.Store.Now()), NoEmail: b.Sent != nil && b.Sent.NoEmail, Tags: []PreviewTag{}, Fields: []PreviewField{}}, nil
 	}
 	html := thebrief.Email(out)
 	// Sent now, the email carries today's date, which is not the send
@@ -893,7 +895,7 @@ func (r *Review) Preview(brief string) (Preview, error) {
 	return Preview{Brief: brief, Title: out.Title, TitleTyped: b.Title,
 		HTML: html, Version: version, VersionNow: versionNow, TitleNow: titleNow,
 		Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
-		Findings: found, SendAt: is.Day, Step: b.Step, Link: b.Link, Substack: b.Substack, Places: places, Threads: threadsOf(&b, r.Store.Now()), NoEmail: b.Sent != nil && b.Sent.NoEmail,
+		Findings: found, SendAt: is.Day, Step: b.Step, Link: b.Link, Stopped: b.Stopped, Substack: b.Substack, Places: places, Threads: threadsOf(&b, r.Store.Now()), NoEmail: b.Sent != nil && b.Sent.NoEmail,
 		Tags: previewTags(&out), Fields: previewFields(&b, &out), CashtagsAPost: r.cashtags()}, nil
 }
 

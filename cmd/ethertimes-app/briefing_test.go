@@ -326,6 +326,15 @@ func TestASendIsFollowedUntilItsEmailIsOut(t *testing.T) {
 			if ghost.sends != 1 {
 				t.Errorf("Ghost sent %d times", ghost.sends)
 			}
+			// Asked again, as Today does when it is opened, a stopped email
+			// is said by the preview and in no second toast.
+			s.settle([]string{s.newest()})
+			if p, err := s.Preview(); err != nil || p.Stopped != stops {
+				t.Errorf("the preview says stopped %v, err %v, want %v", p.Stopped, err, stops)
+			}
+			if stops && len(heard) != 0 {
+				t.Errorf("the window heard %q once more", <-heard)
+			}
 		})
 	}
 }

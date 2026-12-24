@@ -121,7 +121,11 @@ internal/publish.Call  one call, no redirect, an answer cut at a size
 - A brief stays Sending until Ghost says the mail was handed over, where
   Kit's Sending counted as sent. The app asks again by itself after a send,
   after 2 seconds and then twice as long each time, for a quarter of an
-  hour, and says in a toast that Ghost stopped the mail.
+  hour. Mail Ghost stopped is `Brief.Stopped`, said in the preview until
+  Ghost sends it after all, and in a toast as it is found.
+- Ghost takes no time less than two minutes away. A brief set for a sooner
+  one waits up to three minutes, and never goes out before the time the
+  user confirmed.
 - Ghost is off until it is switched on, since a site has to be set up
   first. The setting is a new one, so what was chosen for Kit is not read.
 - The token signs a pass of five minutes for each call and is never sent.

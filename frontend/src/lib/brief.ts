@@ -281,9 +281,10 @@ function siteOf(link: string): string {
 }
 
 // What Publish says: Publish while the brief can go out, then how far it
-// went.
-export function publishWords(step: Step, link: string, busy: boolean): string {
+// went, or that its email was stopped.
+export function publishWords(step: Step, link: string, busy: boolean, stopped = false): string {
   if (busy) return "Publishing";
+  if (stopped) return "Stopped";
   return out(step, link) ? stepWords(step === "" ? "sent" : step) : "Publish";
 }
 

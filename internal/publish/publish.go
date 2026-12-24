@@ -268,6 +268,9 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 	// is asked for anything, since a post a network does not take stops
 	// the send. A send asked for again keeps the threads of the first ask.
 	var threads []store.Thread
+	// landed is a send asked for before whose answer was lost, and which
+	// the service took after it was asked how the brief stands.
+	landed := false
 	if !b.Out() && b.Step != store.StepSending {
 		if threads, err = p.threadsOf(out); err != nil {
 			return b, err
@@ -283,9 +286,7 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 			return b, err
 		}
 		if state.Status == StatusAborted {
-			// Nobody may have got it, or some did: never logged as
-			// published, and never sent again.
-			return b, ErrAborted
+			return p.stopped(id, state)
 		}
 		sent, err := p.published(id)
 		if err != nil {
@@ -319,10 +320,12 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 			}
 		}
 		if b, err = p.draft(ctx, id, post); err != nil {
-			if b.Copied != nil {
-				_, _ = p.reopened(id)
+			if landed = p.landed(ctx, b); !landed {
+				if b.Copied != nil {
+					_, _ = p.reopened(id)
+				}
+				return b, err
 			}
-			return b, err
 		}
 	}
 	// The email as it goes, kept with the brief, so Today shows what went
@@ -338,7 +341,12 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 	}); err != nil {
 		return b, err
 	}
-	if err := p.Service.Send(ctx, b.Post, post, at); err != nil {
+	if landed {
+		err = nil
+	} else {
+		err = p.Service.Send(ctx, b.Post, post, at)
+	}
+	if err != nil {
 		// Whether the send arrived is not known. When the service says
 		// it has a draft still, it did not, and the brief is open again.
 		// Nor did one for a draft it has no more, and the next Publish
@@ -360,6 +368,18 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 		return p.Store.Brief(id)
 	}
 	return p.settled(id, state)
+}
+
+// landed says the service sent the draft of b, or is about to, though b
+// was opened again: it took a send only after it was asked how b stands,
+// see Send. Such a brief is out, and a second send would reach every
+// reader twice.
+func (p *Publisher) landed(ctx context.Context, b store.Brief) bool {
+	if b.Post == "" {
+		return false
+	}
+	state, err := p.Service.Read(ctx, b.Post)
+	return err == nil && (state.Status == StatusScheduled || state.Status == StatusSending || state.Status == StatusCompleted)
 }
 
 // logged writes the publish act of the brief id with the Markdown that
@@ -413,14 +433,34 @@ func (p *Publisher) published(id string) (bool, error) {
 	return slices.ContainsFunc(all, func(d store.Decision) bool { return d.Act == store.ActPublish && d.Brief == id }), nil
 }
 
+// stopped writes into the brief id that the service stopped its email,
+// with ErrAborted: some may have got it, so it is never logged as
+// published here, and never sent again. A set time is over with it.
+func (p *Publisher) stopped(id string, state State) (store.Brief, error) {
+	if err := p.step(id, func(b *store.Brief) {
+		b.Stopped, b.Step = true, store.StepSending
+		if state.Link != "" {
+			b.Link = state.Link
+		}
+	}); err != nil {
+		return store.Brief{}, err
+	}
+	b, err := p.Store.Brief(id)
+	if err != nil {
+		return b, err
+	}
+	return b, ErrAborted
+}
+
 // settled writes how the post stands in the service into the brief.
 func (p *Publisher) settled(id string, state State) (store.Brief, error) {
 	if state.Status == StatusAborted {
-		return store.Brief{}, ErrAborted
+		return p.stopped(id, state)
 	}
 	err := p.step(id, func(b *store.Brief) {
-		// The service took the send, so nothing puts the copy back.
-		b.Copied = nil
+		// The service took the send, so nothing puts the copy back, and
+		// one it had stopped goes on.
+		b.Copied, b.Stopped = nil, false
 		switch state.Status {
 		case StatusScheduled:
 			// A send for now is scheduled for now in the service until
@@ -462,9 +502,7 @@ func (p *Publisher) Settle(ctx context.Context, id string) (store.Brief, error) 
 		return b, err
 	}
 	if state.Status == StatusAborted {
-		// Stopped in the service: some may have got it. It is never
-		// logged as published, and never sent again.
-		return b, ErrAborted
+		return p.stopped(id, state)
 	}
 	if state.Status == StatusDraft {
 		sent, err := p.published(id)

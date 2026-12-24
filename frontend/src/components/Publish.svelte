@@ -168,7 +168,7 @@
          review.Today's Went. Its time is in the head of the preview, as
          Tim asked on 12 December 2026: on the button it squeezed the
          search. -->
-    <button data-log="Published" disabled>{publishWords(step, link, false)}</button>
+    <button data-log="Published" disabled>{publishWords(step, link, false, !!preview.now?.stopped && preview.now.brief === t.brief)}</button>
   {:else}
     <button data-log="Publish" disabled={busy || noPlace || held || !t?.brief || (!earlierCopied && (t?.in_brief.length ?? 0) === 0)} onclick={ask}
       >{markOnly ? (preview.marking ? "Marking" : "Publish") : publishWords(step, link, busy)}</button

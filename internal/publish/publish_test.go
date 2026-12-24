@@ -314,7 +314,8 @@ func TestASendGhostTookIsNeverOpenedAgain(t *testing.T) {
 
 // A send the service stopped is never logged as published and never
 // opened again: some readers may have it. Settle and Publish pressed
-// again both say why.
+// again both say why, and the brief says so until the service sends it
+// after all.
 func TestASendTheServiceStoppedIsNotPublished(t *testing.T) {
 	t.Parallel()
 	st, b, now := pastSendTime(t)
@@ -338,5 +339,28 @@ func TestASendTheServiceStoppedIsNotPublished(t *testing.T) {
 	}
 	if n := published(t, st, b.ID); n != 0 || ghost.sends != 0 {
 		t.Errorf("a stopped send is logged as published %d times, sent %d times", n, ghost.sends)
+	}
+	if b, _ := st.Brief(b.ID); !b.Stopped {
+		t.Error("the brief does not say its email was stopped")
+	}
+	ghost.status = StatusCompleted
+	if b, err := p.Settle(ctx, b.ID); err != nil || b.Stopped || b.Step != store.StepSent {
+		t.Errorf("sent after all, the brief is %q, stopped %v, err %v", b.Step, b.Stopped, err)
+	}
+}
+
+// The email of a brief set for a time, stopped as it was to go out, is
+// said on the brief, which waits for no time any more.
+func TestAScheduledSendTheServiceStopped(t *testing.T) {
+	t.Parallel()
+	st, b, now := pastSendTime(t)
+	ghost := &shakyGhost{status: StatusScheduled}
+	p := &Publisher{Store: st, Service: ghost}
+	if b, err := p.Send(t.Context(), b.ID, now.Add(time.Hour), ""); err != nil || b.Step != store.StepScheduled {
+		t.Fatalf("set for a time the brief is %q, err %v", b.Step, err)
+	}
+	ghost.status = StatusAborted
+	if b, err := p.Settle(t.Context(), b.ID); !errors.Is(err, ErrAborted) || !b.Stopped || b.Step != store.StepSending || !b.Out() {
+		t.Errorf("stopped, the brief is %q, stopped %v, err %v", b.Step, b.Stopped, err)
 	}
 }

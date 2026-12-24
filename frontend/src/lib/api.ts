@@ -1334,6 +1334,8 @@ export interface Preview {
   send_at: string;
   step: Step;
   link: string;
+  // Ghost stopped its email, so readers may not have it.
+  stopped: boolean;
   // Its page on Substack beside Ghost's, "" for none.
   substack: string;
   // The places Publish sends it to, as Settings switches them.

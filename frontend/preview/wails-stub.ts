@@ -772,6 +772,7 @@ function stubPreview() {
     ),
     cashtags_a_post: stubBrief.step ? 0 : 1,
     no_email: false,
+    stopped: false,
     tags: stubBrief.step ? [] : shown.tags,
     fields: stubBrief.step ? [] : rows.flatMap((r, at) => (r.drafted ? [{ story: r.id, at, headline: stubChosen(stubById(r.id))?.headline ?? r.headline, draft: stubById(r.id).mine ? (stubById(r.id).ownOf ?? -1) : stubById(r.id).picked }] : [])),
   };

@@ -723,6 +723,9 @@ func (s *EtherTimes) publisher() *publish.Publisher {
 					var host string
 					s.store.data.Read(func(d *istore.Data) { host = d.Text(istore.GhostAddress) })
 					return host
+				},
+				Kept: func(err error) {
+					theLog.line(zerolog.WarnLevel, "brief").Err(err).Msg("the post of a test email stays in Ghost as a draft")
 				}}
 		}
 		s.publishing = &publish.Publisher{Store: s.store.data, Service: s.service, Networks: s.networks, Posted: s.previewChanged}
@@ -883,8 +886,8 @@ func (s *EtherTimes) settleSoon(ids []string) {
 // follow asks Ghost how the brief id, sent just now, stands until its
 // email is out, each time after twice the wait, up to a quarter of an
 // hour: Ghost hands the email over after it answered the send, and Today
-// would say Sending until it was opened again. An email Ghost stopped is
-// said in a toast, once. After that, Today asks as it is opened.
+// would say Sending until it was opened again. After that, Today asks as
+// it is opened.
 func (s *EtherTimes) follow(id string) {
 	again := s.again
 	if again == nil {
@@ -892,19 +895,17 @@ func (s *EtherTimes) follow(id string) {
 	}
 	for wait := 2 * time.Second; wait < 10*time.Minute; wait *= 2 {
 		<-again(wait)
-		if s.settle([]string{id}) {
-			sendStoppedEvent.to(s.tell, "Ghost stopped sending the brief, so readers may not have it. Look at it in Ghost, which can try again.")
-			return
-		}
-		if b, err := s.store.data.Brief(id); err != nil || b.Step != istore.StepSending {
+		s.settle([]string{id})
+		if b, err := s.store.data.Brief(id); err != nil || b.Step != istore.StepSending || b.Stopped {
 			return
 		}
 	}
 }
 
 // settle reads how the briefs ids stand in Ghost, behind a recover, and
-// tells Today when one changed. stopped says Ghost stopped one.
-func (s *EtherTimes) settle(ids []string) (stopped bool) {
+// tells Today when one changed. An email Ghost stopped stays said on its
+// brief, and in a toast as it is found.
+func (s *EtherTimes) settle(ids []string) {
 	defer func() {
 		if v := recover(); v != nil {
 			theLog.line(zerolog.ErrorLevel, "brief").Str("stack", string(debug.Stack())).Msgf("reading Ghost stopped unexpectedly: %v", v)
@@ -915,8 +916,11 @@ func (s *EtherTimes) settle(ids []string) (stopped bool) {
 		was, _ := s.store.data.Brief(id)
 		now, err := s.publisher().Settle(context.Background(), id)
 		if errors.Is(err, publish.ErrAborted) {
-			theLog.line(zerolog.WarnLevel, "brief").Msg("Ghost stopped sending a brief, which stays as it is")
-			stopped = true
+			if !was.Stopped {
+				theLog.line(zerolog.WarnLevel, "brief").Msg("Ghost stopped sending a brief")
+				sendStoppedEvent.to(s.tell, "Ghost stopped the email of the brief, so readers may not have it. Look at it in Ghost, which can try again.")
+				changed = true
+			}
 			continue
 		}
 		if err != nil {
@@ -925,12 +929,11 @@ func (s *EtherTimes) settle(ids []string) (stopped bool) {
 		if now.ID == "" {
 			continue
 		}
-		changed = changed || now.Step != was.Step || now.Link != was.Link
+		changed = changed || now.Step != was.Step || now.Link != was.Link || now.Stopped != was.Stopped
 	}
 	if changed {
 		s.storiesChanged()
 	}
-	return stopped
 }
 
 // OpenBriefLink opens a brief that went out on the web, read from the

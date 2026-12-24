@@ -367,6 +367,56 @@ func TestASendGhostRefusedIsSentOnce(t *testing.T) {
 	}
 }
 
+// A brief set for a time Ghost calls too soon waits until the first one
+// Ghost takes, and never goes out before the time the user confirmed.
+func TestASetTimeIsNeverEarly(t *testing.T) {
+	t.Parallel()
+	for ahead, want := range map[time.Duration]string{
+		time.Second:      "2026-12-24T09:03:00.000Z",
+		90 * time.Second: "2026-12-24T09:03:00.000Z",
+		3 * time.Minute:  "2026-12-24T09:03:00.000Z",
+		4 * time.Minute:  "2026-12-24T09:04:00.000Z",
+	} {
+		f := newSite()
+		p, id := publisher(t, f)
+		b, err := p.Send(t.Context(), id, now.Add(ahead), "")
+		if err != nil || b.Step != store.StepScheduled {
+			t.Errorf("%s ahead the brief is %q, err %v", ahead, b.Step, err)
+		}
+		if got := f.posts[first]; got["status"] != "scheduled" || got["published_at"] != want {
+			t.Errorf("%s ahead Ghost holds it %v for %v, want %s", ahead, got["status"], got["published_at"], want)
+		}
+	}
+}
+
+// A send Ghost takes only after the app asked how the brief stands left
+// the brief open. The next press finds it out, and neither sends it again
+// nor makes another post.
+func TestASendGhostTookLateIsFoundOut(t *testing.T) {
+	t.Parallel()
+	f := newSite()
+	p, id := publisher(t, f)
+	f.refuse["send"] = http.StatusBadGateway
+	if _, err := p.Send(t.Context(), id, time.Time{}, ""); err == nil {
+		t.Fatal("a send with no answer said it went")
+	}
+	if b, _ := p.Store.Brief(id); b.Out() {
+		t.Fatalf("Ghost has a draft, and the brief says %q", b.Step)
+	}
+	f.set(first, "status", "published")
+	f.set(first, "published_at", now.Format("2006-01-02T15:04:05.000Z"))
+	f.set(first, "url", "https://times.ghost.io/brief-2026-12-24/")
+	f.set(first, "email", map[string]any{"status": "submitted"})
+	b, err := p.Send(t.Context(), id, time.Time{}, "")
+	if err != nil || b.Step != store.StepSent || b.Link != "https://times.ghost.io/brief-2026-12-24/" || b.Sent == nil {
+		t.Errorf("brief %q on %q, err %v", b.Step, b.Link, err)
+	}
+	all, _ := p.Store.Decisions().All()
+	if f.sends != 0 || f.held() != 1 || len(all) != 1 || all[0].Act != store.ActPublish {
+		t.Errorf("%d more emails, %d posts, and the log says %+v", f.sends, f.held(), all)
+	}
+}
+
 // What somebody did to the draft in Ghost since is never written over
 // and never sent a second time.
 func TestAPostChangedInGhost(t *testing.T) {
@@ -379,12 +429,17 @@ func TestAPostChangedInGhost(t *testing.T) {
 		change func(p map[string]any)
 		// between says the change comes between the app's look and its own.
 		between bool
-		want    string
+		// want is what Publish says, "" for a brief it finds sent.
+		want string
 	}{
-		"published by hand": {published, false, "published or scheduled already"},
+		"published by hand": {published, false, ""},
 		"published by hand, then taken off the site": {func(p map[string]any) {
 			published(p)
 			p["status"] = "draft"
+		}, false, ""},
+		"published by hand with no email": {func(p map[string]any) {
+			published(p)
+			p["email"] = nil
 		}, false, "published or scheduled already"},
 		"edited while the app sends": {func(p map[string]any) { p["updated_at"] = "theirs" }, true, "Someone else is editing"},
 	} {
@@ -401,10 +456,11 @@ func TestAPostChangedInGhost(t *testing.T) {
 			} else {
 				change(f.posts)
 			}
-			if _, err := p.Send(t.Context(), id, time.Time{}, ""); err == nil || !strings.Contains(err.Error(), tt.want) {
+			_, err := p.Send(t.Context(), id, time.Time{}, "")
+			if (err == nil) != (tt.want == "") || err != nil && !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("Publish answered %v, want %q", err, tt.want)
 			}
-			if b, _ := p.Store.Brief(id); b.Out() || f.sends != 0 || f.held() != 1 {
+			if b, _ := p.Store.Brief(id); (b.Step == store.StepSent) != (tt.want == "") || b.Out() != (tt.want == "") || f.sends != 0 || f.held() != 1 {
 				t.Errorf("the brief is %q, %d emails, %d posts", b.Step, f.sends, f.held())
 			}
 		})
@@ -477,6 +533,23 @@ func TestATestGoesToTheUserAlone(t *testing.T) {
 	}
 	if f.held() != 0 {
 		t.Errorf("a test that did not go left %d posts", f.held())
+	}
+	// One Ghost does not remove is told of, and the test went all the same.
+	var kept error
+	p.Service.(*Ghost).Kept = func(err error) { kept = err }
+	f.refuse["DELETE posts"] = http.StatusInternalServerError
+	if err := p.Test(t.Context(), id); err != nil || kept == nil {
+		t.Errorf("a test whose post stays answered %v, and told of %v", err, kept)
+	}
+}
+
+// A refusal by what the site may do says so in Ghost's words, not that
+// the token is wrong: both are a 403.
+func TestARefusalOfTheSiteIsNotTheTokens(t *testing.T) {
+	t.Parallel()
+	err := parse(http.StatusForbidden, []byte(`{"errors":[{"message":"Host Limit error, cannot edit post.","context":"Email sending is temporarily disabled because your account is currently in review.","type":"HostLimitError"}]}`), nil)
+	if err == nil || !strings.Contains(err.Error(), "currently in review") || strings.Contains(err.Error(), "token") {
+		t.Errorf("a site in review answered %v", err)
 	}
 }
 

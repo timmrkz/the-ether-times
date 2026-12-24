@@ -1134,6 +1134,17 @@ try {
   await press("Meta+1");
   await onTab("brief");
 
+  say("An email Ghost stopped is said where the time it went out was, in red, and on Publish, until Ghost sent it after all");
+  await press("p");
+  await until(() => document.querySelector(".pane .status")?.textContent.startsWith("Sent"));
+  await page.evaluate(() => fetch("/brief/stopped", { method: "POST" }));
+  await until(() => document.querySelector(".pane .status .stopped")?.textContent === "Ghost stopped the email");
+  await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Stopped");
+  expect(!(await page.locator(".pane .status").textContent()).includes("Sending"), "a stopped email still says Sending");
+  await page.evaluate(() => fetch("/brief/stopped?sent", { method: "POST" }));
+  await until(() => document.querySelector(".pane .status")?.textContent.startsWith("Sent"));
+  await press("p");
+
   say("With Send a test picked again, the email that went out is sent to the user's own address, again and again");
   await press("p");
   await until(() => document.querySelector(".pane .status")?.textContent.startsWith("Sent"));

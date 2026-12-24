@@ -773,6 +773,21 @@ func TestWalks(t *testing.T) {
 				s.substackFeed = &substackFeed{title: post.Subject, link: "https://theethertimes.substack.com/p/one", at: testNow}
 				s.sentFromSubstack(r.Context())
 			})
+			// The email of the brief that went out stopped by Ghost, and
+			// sent after all with ?sent.
+			mux.HandleFunc("POST /brief/stopped", func(w http.ResponseWriter, r *http.Request) {
+				if err := s.store.data.UpdateBrief(s.newest(), func(b *istore.Brief) error {
+					b.Stopped, b.Step = true, istore.StepSending
+					if r.URL.Query().Has("sent") {
+						b.Stopped, b.Step = false, istore.StepSent
+					}
+					return nil
+				}); err != nil {
+					http.Error(w, err.Error(), http.StatusInternalServerError)
+					return
+				}
+				s.storiesChanged()
+			})
 			// The checks landing on the newest brief, which tell the
 			// window its preview whatever brief Today shows.
 			mux.HandleFunc("POST /brief/checked", func(w http.ResponseWriter, r *http.Request) {

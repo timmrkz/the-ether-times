@@ -63,6 +63,7 @@ describe("the brief", () => {
     expect(publishWords("draft", "", true)).toBe("Publishing");
     expect(publishWords("scheduled", "", false)).toBe("Scheduled");
     expect(publishWords("sent", "https://x", false)).toBe("Sent");
+    expect(publishWords("sending", "https://x", false, true)).toBe("Stopped");
     expect(out("draft", "")).toBe(false);
     expect(out("", "https://x")).toBe(true);
     expect(stepWords("")).toBe("Not sent");
