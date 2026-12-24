@@ -13,8 +13,10 @@
   // search out of the runs and Resume takes it again, each the other's
   // undo. A search of the user's, added from the one field at the top,
   // and one the app comes with are removed with their trash can, and the
-  // row says so in its place with Undo. Over the list, the sites the
-  // searches leave out, behind one click, see Exclusions. The one field
+  // row says so in its place with Undo. Under the lists, the sites the
+  // searches leave out, behind one click, see Exclusions: over them they
+  // were lost in the middle of the page, as Tim said on 24 December
+  // 2026. The one field
   // finds a search and adds one, or leaves a site out, as Tim picked on
   // 13 December 2026, so the page has one field, not three.
   import Empty from "../components/Empty.svelte";
@@ -197,7 +199,6 @@
         <p class="summary muted">{summary(page, typed, matched)}</p>
         <Find line />
       </div>
-      <Exclusions sites={page.excluded} onchange={load} />
       {#if offered.length === 0 && visible.length === 0}
         <p class="muted">
           {page.all === 0 && !typed.trim() ? "No searches yet. Type words in the field above, like release notes of Ethereum consensus clients, and press Return." : "No search matches. Try another word."}
@@ -271,6 +272,7 @@
           </section>
         {/each}
       {/if}
+      <div class="last"><Exclusions sites={page.excluded} onchange={load} /></div>
     </div>
   {/if}
 </section>
@@ -362,8 +364,13 @@
     gap: var(--gap);
   }
 
-  .list + .list {
+  .list + .list,
+  .list + .last {
     margin-top: calc(var(--edge) - var(--gap));
+  }
+
+  .last {
+    flex: none;
   }
 
   h2 {

@@ -3611,7 +3611,7 @@ try {
   // list.
   await row.getByRole("button", { name: /^Pause / }).click();
   await row.getByRole("button", { name: /^Resume / }).waitFor();
-  await until(() => document.querySelector('[aria-label="Searches"] .list:last-child')?.textContent.includes("release notes of Ethereum consensus clients"));
+  await until(() => document.querySelector('[aria-label="Searches"] .list:last-of-type')?.textContent.includes("release notes of Ethereum consensus clients"));
   expect((await groupHeads()).at(-1) === "Paused", `the heads are ${await groupHeads()}`);
   await row.getByRole("button", { name: /^Resume / }).click();
   await until(() => document.querySelector('[aria-label="Searches"] .list tbody tr .words')?.textContent.trim() === "release notes of Ethereum consensus clients");
@@ -3622,6 +3622,12 @@ try {
   await page.locator(`${S} td.gone .back`).click();
   await summaryIs(2);
   await until(() => !document.querySelector('[aria-label="Searches"] td.gone'));
+  // The sites left out stand under every list, as Tim asked on 24
+  // December 2026.
+  expect(await page.evaluate(() => {
+    const body = document.querySelector('[aria-label="Searches"] .body');
+    return !!body.lastElementChild.querySelector(".exclusions") && body.querySelectorAll(".list").length > 0;
+  }), "the sites left out do not stand under the lists");
   // A site removed from those left out says so in its place with Undo,
   // and Undo puts it back where it stood, first.
   await page.getByText("Sites left out", { exact: true }).click();
