@@ -1704,6 +1704,41 @@ func TestEveryPageIsAskedWhyTheStoryHappened(t *testing.T) {
 	}
 }
 
+// A reason is held to the story as every fact is: a page that tells of the
+// Starknet upgrade and then of a lender's hack on Solana gives why the
+// upgrade came, by the sentence before it that names it, and what the model
+// takes from the hack is other news, kept under the page's sentence on
+// Starknet and answering nothing, review of 24 December 2026.
+func TestAReasonOfOtherNewsOnThePageIsNoReasonOfTheStory(t *testing.T) {
+	t.Parallel()
+	const post, wire = "https://news.example/upgrade", "https://wire.example/week"
+	const own, other = "Its fees had tripled in a month.", "The lender on Solana lost the funds because a key had leaked."
+	filler := strings.Repeat("The rest of the week was quiet for the market. ", 40)
+	text := "Starknet moved its upgrade forward to Monday. " + own + " " + filler + "A lender was hacked on Tuesday. The team stopped it. " + other + " " + filler + "Starknet starts it on Monday."
+	items := []store.Item{{ID: "p", Kind: "feed", URL: post, Title: "The upgrade of Starknet comes earlier", At: day, Text: "The upgrade of Starknet comes earlier."}}
+	m := &model{plan: noPlan, narrow: keepAll, note: func(string) string { return `{"facts":[],"links":[{"n":1,"for":[1]}],"note":"a page"}` },
+		why: func(string) string {
+			return `{"why":[{"quote":"` + own + `","kind":"reason"},{"quote":"` + other + `","kind":"reason"}]}`
+		}}
+	run := Run{Model: m.ask, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return day },
+		Read: pages{post: {Text: "The upgrade of Starknet comes earlier.", Links: []string{wire}}, wire: {Title: "The week", Text: text}}.read}
+	res, got, err := run.Research(context.Background(), store.Story{ID: "s", Items: []string{"p"}, Headline: "The upgrade of Starknet comes earlier"}, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joins := map[string]string{}
+	for _, f := range res.Facts {
+		joins[f.Quote] = f.Joins + "|" + f.Bridge
+	}
+	if want := map[string]string{own: store.JoinsReason + "|", other: "|Starknet moved its upgrade forward to Monday."}; !maps.Equal(joins, want) || got.Reasons != 1 || got.Elsewhere != 1 {
+		t.Errorf("kept %q, %d reasons and %d of other news, want %q", joins, got.Reasons, got.Elsewhere, want)
+	}
+	i := slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.Reason })
+	if len(res.Questions[i].Answer) != 1 {
+		t.Errorf("the question for the reason is answered by %v, want the one on Starknet", res.Questions[i].Answer)
+	}
+}
+
 // A story that names nothing of its own takes its reason only from a page
 // it leads to itself: every page is about such a story, and one on the
 // fall of Bitcoin gave why that fell for the costs on layer 2, tried on

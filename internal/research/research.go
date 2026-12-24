@@ -128,16 +128,17 @@ type Run struct {
 // Beside how many facts of other news a bridge joins, see state.bridge, and
 // Unfit how many of Failed were read but the model's notes on them
 // did not fit. Reasons is how many sentences its pages gave as why the
-// news happened, and Led as what led up to it, see state.reasons.
+// news happened, Led as what led up to it, and Elsewhere how many the
+// model gave for one of the two were about other news, see state.reasons.
 type Turn struct {
-	Turn, Pages, Dead, Failed, Unfit, Other, Strayed, Beside, Facts, Closed, Archive, Dropped, Cut, Reasons, Led int
-	Explore                                                                                                      bool
+	Turn, Pages, Dead, Failed, Unfit, Other, Strayed, Beside, Facts, Closed, Archive, Dropped, Cut, Reasons, Led, Elsewhere int
+	Explore                                                                                                                 bool
 }
 
 // Counts is what a run did, and why it stopped.
 type Counts struct {
-	Turns, Pages, Dead, Failed, Other, Strayed, Beside, Facts, Closed, Reasons, Led int
-	Stopped                                                                         string
+	Turns, Pages, Dead, Failed, Other, Strayed, Beside, Facts, Closed, Reasons, Led, Elsewhere int
+	Stopped                                                                                    string
 	// NoteSplits is how often the note was split, NoteFailed how often
 	// the split failed and the whole note was asked, NoteQuestions how
 	// many questions the last split kept, and NoteTermsGiven and
@@ -288,6 +289,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		c.Closed += t.Closed
 		c.Reasons += t.Reasons
 		c.Led += t.Led
+		c.Elsewhere += t.Elsewhere
 		whole = clone(res)
 		if r.Told != nil {
 			r.Told(t)
@@ -477,7 +479,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 		if err != nil {
 			return t, err
 		}
-		facts = st.reasons(p.lead.Link, page.Text, why, facts, answers, &t)
+		facts = st.reasons(p.lead, page, why, facts, answers, &t)
 		pool = append(pool, facts...)
 		for _, l := range note.Links {
 			if l.N < 1 || l.N > len(st.shown) {
@@ -526,14 +528,17 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 	return t, nil
 }
 
-// reasons is facts with the sentences found in text, the page of link,
-// that say why the news happened, each a fact that joins it, letter for
-// letter the page's, which the page has to hold. One noted as a fact already
-// joins it too and is no second one. They are kept whatever they name,
-// see state.tells: a reason mostly names what came before the news. A
-// page that says no reason is known gives none, and nothing says so to
-// the drafts, which told it to the readers.
-func (st *state) reasons(link, text string, found joined, facts []store.Fact, answers map[int][]int, t *Turn) []store.Fact {
+// reasons is facts with the sentences found in page, the one of lead, that
+// say why the news happened, each a fact that joins it, letter for letter
+// the page's, which the page has to hold. One noted as a fact already
+// joins it too and is no second one. A reason mostly names what came before
+// the news, so what its page says right before it may name the story in
+// its place, see state.tells. One that does not is about other news on the
+// page, whatever the model says: a hack on Solana headed the file of a
+// story on Ethereum. It is kept with its bridge or not at all, as any such
+// fact, and answers nothing. A page that says no reason is known gives
+// none, and nothing says so to the drafts, which told it to the readers.
+func (st *state) reasons(lead store.Lead, page Page, found joined, facts []store.Fact, answers map[int][]int, t *Turn) []store.Fact {
 	why := st.reason()
 	if why == nil {
 		return facts
@@ -542,20 +547,28 @@ func (st *state) reasons(link, text string, found joined, facts []store.Fact, an
 		if r.Kind != store.JoinsReason && r.Kind != store.JoinsLed {
 			continue
 		}
-		quote, ok := sentenceOf(text, r.Quote)
+		quote, ok := sentenceOf(page.Text, r.Quote)
 		if !ok {
 			continue
+		}
+		setting := before(page.Text, quote)
+		bridge, tells := "", st.tells(lead, page, strings.TrimSpace(setting+" "+quote))
+		if !tells {
+			t.Elsewhere++
+			if bridge = st.bridge(page); bridge == "" {
+				continue
+			}
 		}
 		i := slices.IndexFunc(facts, func(f store.Fact) bool { return f.Quote == quote })
 		if i < 0 {
 			i = len(facts)
-			facts = append(facts, store.Fact{ID: st.nextID(), Quote: quote, Page: link, Kind: KindOf(link)})
+			facts = append(facts, store.Fact{ID: st.nextID(), Quote: quote, Page: lead.Link, Kind: KindOf(lead.Link), Bridge: bridge})
 		}
-		if facts[i].Joins != "" {
+		if !tells || facts[i].Joins != "" {
 			continue
 		}
 		// The reason itself says how it joins the news, whatever it names.
-		facts[i].Joins, facts[i].Bridge, facts[i].Before = r.Kind, "", before(text, quote)
+		facts[i].Joins, facts[i].Bridge, facts[i].Before = r.Kind, "", setting
 		if r.Kind == store.JoinsLed {
 			t.Led++
 			continue
