@@ -184,8 +184,8 @@ sentence right in its place, reads the drafts once more, and only what is
 surely wrong after that turns red. So a doubt can be cheap and early,
 `doubtAt`, and red late and sure, `redAt`. Of the user's own words nothing is
 changed, so there the mending is the second opinion: red needs a sentence
-that is surely wrong and that the model then changes. Of seven wrong sentences
-planted among them three turned red, and of the words the user typed in 16
+that is surely wrong and that the model then changes. Of eleven wrong sentences
+planted among them seven turned red, and of the words the user typed in 16
 stories one, which was wrong.
 
 The drafts' sentences with a number are read twice, by all the sources and by the lines
