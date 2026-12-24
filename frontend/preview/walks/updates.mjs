@@ -132,8 +132,34 @@ try {
   await until(() => document.querySelector("section .item .split > button")?.textContent.trim() === "Building");
   const stands = await iconStands(page, "section .item .split");
   expect(stands === stood, `beside Building the icon stands ${stands}, and beside Check it stood ${stood}`);
-  await way.click();
+  // Turned over again, what moves the two icons and where the one coming
+  // in stands are read in the frame after the click. On macOS 27.3 the icon
+  // stopped below the edge of its half and Tim saw none, on 23 December
+  // 2026, most likely since WebKit there moves a transform and an opacity
+  // apart from the page, see Split.svelte. No engine a walk runs in does
+  // that, so what the icons move by is held.
+  const rolled = await way.evaluate((half) => {
+    half.click();
+    return new Promise((done) =>
+      requestAnimationFrame(() => {
+        const moves = half.getAnimations({ subtree: true }).flatMap((a) => a.effect.getKeyframes().flatMap((k) => Object.keys(k)));
+        const by = [...new Set(moves)].filter((k) => !["offset", "computedOffset", "easing", "composite"].includes(k)).join();
+        const [a, b] = [half, half.querySelector(".lucide-arrow-down-to-line")].map((e) => e.getBoundingClientRect());
+        done({ by, low: (b.top + b.bottom - a.top - a.bottom) / 2 });
+      }),
+    );
+  });
+  expect(rolled.by === "top", `the icons roll by ${rolled.by || "nothing"}, want top alone, which the page itself moves`);
+  expect(rolled.low > 1, `the arrow comes in ${rolled.low} px below the middle of its half, want it to roll in from below`);
   await wayIs("Update from GitHub. Switch to Build on this Mac");
+  // Once they have rolled, the arrow stands alone in the middle of its half.
+  await until(() => {
+    const half = document.querySelector("section .item .flip");
+    const icons = [...half.querySelectorAll("svg")];
+    if (icons.length !== 1 || half.getAnimations({ subtree: true }).length > 0) return false;
+    const [a, b] = [half, icons[0]].map((e) => e.getBoundingClientRect());
+    return Math.abs(a.top + a.bottom - b.top - b.bottom) <= 1 && Math.abs(a.left + a.right - b.left - b.right) <= 1;
+  });
   await standsAs("Up to date", "Check");
   await settled();
 

@@ -931,7 +931,8 @@ try {
     `the panel lists ${JSON.stringify(where)}`,
   );
   await page.locator(".panel.thread .page", { hasText: "The brief on Substack" }).click();
-  await until(() => window.__calls.some((c) => c.name === "OpenBriefLink" && c.args?.[1] === true));
+  // What a call failed with is there only once it is answered.
+  await until(() => window.__calls.some((c) => c.name === "OpenBriefLink" && c.args?.[1] === true && c.drawn));
   expect(
     !(await page.evaluate(() => window.__calls.findLast((c) => c.name === "OpenBriefLink").failed?.includes("not on the web"))),
     "the brief's page on Substack did not open",
@@ -947,7 +948,7 @@ try {
   await page.locator(".pane .status button").click();
   await page.locator(".panel.thread .page", { hasText: "Its thread on X" }).click();
   await until(() => !document.querySelector(".panel.thread"));
-  await until(() => window.__calls.some((c) => c.name === "OpenThread" && c.args?.[1] === "X"));
+  await until(() => window.__calls.some((c) => c.name === "OpenThread" && c.args?.[1] === "X" && c.drawn));
   // The bridge has no browser to open the page in: the call got past
   // every check of the brief to opening it.
   const opened = await page.evaluate(() => window.__calls.findLast((c) => c.name === "OpenThread"));
