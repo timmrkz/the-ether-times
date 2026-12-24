@@ -189,7 +189,7 @@ func main() {
 		Assets: application.AssetOptions{
 			Handler: interfaceHandler(),
 			Middleware: func(next http.Handler) http.Handler {
-				return recovered(reportMiddleware(svc.report)(next))
+				return recovered(callsOfOurs(reportMiddleware(svc.report)(next)))
 			},
 		},
 		Mac: application.MacOptions{

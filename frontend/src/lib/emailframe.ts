@@ -315,6 +315,16 @@ export function emailFrame() {
     sel?.collapseToEnd();
   }
 
+  // A link let go of outside a field would open in place of the app, see
+  // drop.ts, whose rule this is.
+  for (const kind of ["dragover", "drop"] as const) {
+    document.addEventListener(kind, (e) => {
+      if (fieldOf(e.target instanceof Text ? e.target.parentElement : e.target)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "none";
+    });
+  }
+
   // While Cmd is held, a headline under the pointer shows the link it is.
   function held(e: KeyboardEvent | PointerEvent) {
     root.classList.toggle("cmd", e.metaKey);
