@@ -296,7 +296,7 @@ as the pages of other news.
 
 In the user's report of 24 December 2026 a story on the releases of 12
 Ethereum clients held 30 facts, 26 of other news, and those closed all
-seven questions of Settings, issue 553. The headline of a post is only its
+seven questions of Settings. The headline of a post is only its
 first words, and this one was cut before it named anything, so every
 page the archive gave went through.
 
