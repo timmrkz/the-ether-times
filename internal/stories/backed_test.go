@@ -16,7 +16,7 @@ import (
 // ruled is the fact check's answer to a: each sentence it asks of agrees,
 // but one that has the words of a key of rulings, which takes that one.
 func ruled(a Ask, rulings map[string]ruling) string {
-	if a.System == whoseSystem {
+	if ofNumbers(a) {
 		return belongs(a, nil)
 	}
 	type check struct {
@@ -64,7 +64,7 @@ type backedModel struct {
 }
 
 func (m *backedModel) ask(_ context.Context, a Ask) (string, error) {
-	if a.System == whoseSystem {
+	if ofNumbers(a) {
 		return belongs(a, nil), nil
 	}
 	m.asks = append(m.asks, a)

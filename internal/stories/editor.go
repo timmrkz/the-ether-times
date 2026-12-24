@@ -91,9 +91,11 @@ type Result struct {
 	Differs     int   `json:"differs"`
 	FactCheckMS int64 `json:"fact_check_ms"`
 	// Numbers is how many sentences the fact check was asked whose their
-	// numbers are, Misgiven how many gave one to the wrong thing, and
-	// NumbersMS how many milliseconds of FactCheckMS that took, see whose.
+	// numbers are, Doubted how many it called wrong at first, Misgiven how
+	// many it still did at a second look, and NumbersMS how many
+	// milliseconds of FactCheckMS that took, see whose.
 	Numbers   int   `json:"numbers"`
+	Doubted   int   `json:"doubted"`
 	Misgiven  int   `json:"misgiven"`
 	NumbersMS int64 `json:"numbers_ms"`
 	// Near is how many pairs of the day's items the embedding model put

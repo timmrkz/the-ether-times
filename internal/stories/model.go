@@ -46,10 +46,9 @@ type Ask struct {
 	// settle is, in a fact check, the verdict on the sentence of that
 	// place once Go has read the model's ruling on it, see settled.
 	settle func(i int, r ruling) ruling
-	// numbers is, in a fact check, the ask of whose the numbers of its
-	// sentences are, with the sentences it asks of, see numbersAsk. Nil
-	// where none is asked.
-	numbers func(rulings []ruling) (Ask, []numberAsked)
+	// numbers is, in a fact check, its sentences and the lines that hold
+	// their numbers, to ask next whose those are, see whose.
+	numbers numbersCheck
 	// told says the drafts tell a data story, which all say first what
 	// the thing is, see numbersRule and echoed.
 	told bool

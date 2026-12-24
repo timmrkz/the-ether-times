@@ -118,8 +118,8 @@ judge       a story of 4 items or more: LeadAsk     its event, items, score,
     tell    research, drafting, the pane, sources   Told()
 drafts      BackedAsk, by sentence                  what the source says,
                                                     agrees differs missing voice
-  numbers   onlyTold, then numbersAsk               whose each number is, by
-                                                    the lines that hold it
+  numbers   onlyTold, then numbersAsk,              whose each number is, by
+            then doubtsAsk of what it doubts        the lines that hold it
   again     differs and missing: written again once
   marked    still differs: Draft.Unstated, red
 his words   stories.Words, CheckWords               once a field is left, a
@@ -150,7 +150,10 @@ his words   stories.Words, CheckWords               once a field is left, a
   finds the lines that hold the number, and the model says whose it is by
   them alone before it says whose the sentence makes it, `numbersAsk`. Who
   a line says only told a number is Go's to read, `onlyTold`, since the
-  model still took that one for the same.
+  model still took that one for the same. Other words for the same thing
+  look wrong at first, so what it calls wrong it looks at once more,
+  `doubtsAsk`, and only what is wrong twice turns red. What it is only
+  unsure of stays as it is.
 - The user's words are checked in the background. Nothing waits on it and
   nothing in the decision log says it ran. Undo and Redo bring words back
   as the log has them, without marks, so the marks are put back from what

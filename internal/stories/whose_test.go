@@ -11,9 +11,14 @@ import (
 	"ethertimes/internal/store"
 )
 
-// belongs is the answer to numbersAsk a: every number of its sentences is
-// whose they say, but in one with the words of a key of wrong, where it is
-// what the value says the lines say, or whose no line says when empty.
+// ofNumbers says a is a question about the numbers of sentences.
+func ofNumbers(a Ask) bool { return a.System == whoseSystem || a.System == doubtsSystem }
+
+// belongs is the answer to a, a question about the numbers of sentences:
+// each is whose they say, but in one with the words of a key of wrong,
+// where it is what the value says the lines say, or whose no line says
+// when empty. The second look finds a value that ends in a question mark
+// right after all.
 func belongs(a Ask, wrong map[string]string) string {
 	checks := []map[string]any{}
 	for line := range strings.Lines(a.User) {
@@ -22,9 +27,16 @@ func belongs(a Ask, wrong map[string]string) string {
 			continue
 		}
 		c := map[string]any{"n": n, "told_by": "none", "lines": "x", "sentence": "x", "verdict": numberSame}
+		if a.System == doubtsSystem {
+			c = map[string]any{"n": n, "why": "x", "wrong": noDoubt}
+		}
 		for words, lines := range wrong {
 			switch {
 			case !strings.Contains(line, words):
+			case a.System == doubtsSystem:
+				if !strings.HasSuffix(lines, "?") {
+					c["wrong"] = "time"
+				}
 			case lines == "":
 				c["verdict"] = numberUnsure
 			default:
@@ -86,7 +98,7 @@ func TestNumbersAreAskedOfUnderTheirLines(t *testing.T) {
 	for i, s := range all {
 		held[i] = numberLines(sources, s.text)
 	}
-	ask, asked := numbersAsk(all, held, func(i int) bool { return i != 5 })
+	ask, asked := numbersCheck{all, held}.numbersAsk(func(i int) bool { return i != 5 })
 	if want := []numberAsked{{0, all[0].text}, {4, all[4].text}, {1, all[1].text}}; !slices.Equal(asked, want) {
 		t.Fatalf("asked of %v, want %v", asked, want)
 	}
@@ -95,16 +107,17 @@ func TestNumbersAreAskedOfUnderTheirLines(t *testing.T) {
 	if ask.User != want {
 		t.Errorf("asked\n%s\nwant\n%s", ask.User, want)
 	}
-	if !json.Valid([]byte(ask.Schema)) {
-		t.Errorf("the schema does not read: %s", ask.Schema)
+	doubts, _ := numbersCheck{all, held}.doubtsAsk(func(i int) bool { return i == 1 })
+	for _, schema := range []string{ask.Schema, doubts.Schema} {
+		if !json.Valid([]byte(schema)) {
+			t.Errorf("the schema does not read: %s", schema)
+		}
 	}
 }
 
 // What the model says of a sentence has to be about it. Once it answered
 // each sentence of a story for the one before it, so an answer that
-// speaks of none of a sentence's numbers counts for nothing. A sentence
-// that points back at another does not say whose its number is, so it is
-// never wrong for sure.
+// speaks of none of a sentence's numbers counts for nothing.
 func TestAnAnswerAboutAnotherSentenceCountsForNothing(t *testing.T) {
 	t.Parallel()
 	answer := func(reads string) string {
@@ -114,14 +127,16 @@ func TestAnAnswerAboutAnotherSentenceCountsForNothing(t *testing.T) {
 		{"SEAL lost $7.88 million.", "SEAL lost $7.9M", verdictDiffers},
 		{"SEAL lost $7.88 million.", "SEAL lost it", verdictDiffers},
 		{"SEAL lost $7.88 million.", "exploits cost $5.82 million", ""},
-		{"This is a loss of $7.88 million.", "a loss of $7.88 million", verdictMissing},
-		{"The network lost $7.88 million.", "the network lost $7.88 million", verdictMissing},
-		{"Italy lost $7.88 million.", "Italy lost $7.88 million", verdictDiffers},
 	} {
 		got, err := ParseNumbers(answer(c.reads), []numberAsked{{0, c.text}})
 		if (err != nil) != (c.want == "") || err == nil && got[0].verdict != c.want {
 			t.Errorf("%q read as %q: %+v, err %v, want %q", c.text, c.reads, got, err, c.want)
 		}
+	}
+	// One it is unsure of is not doubted.
+	unsure := strings.Replace(answer("SEAL lost $7.88 million"), numberOther, numberUnsure, 1)
+	if got, err := ParseNumbers(unsure, []numberAsked{{0, "SEAL lost $7.88 million."}}); err != nil || got[0].verdict != verdictAgrees {
+		t.Errorf("one it is unsure of: %+v, err %v", got, err)
 	}
 }
 
@@ -137,14 +152,16 @@ func TestADraftWithANumberOfAnotherThingIsWrittenAgain(t *testing.T) {
 	s := store.Story{ID: "s", Items: []string{"f1"}}
 	for name, c := range map[string]struct {
 		wrong  []map[string]string
-		broken bool
+		broken string
 		again  bool
 		marked int
 	}{
-		"right":                 {wrong: []map[string]string{nil}},
-		"wrong once":            {wrong: []map[string]string{{"$340": "$340,000 is of the week before"}, nil}, again: true},
-		"wrong twice":           {wrong: []map[string]string{{"$340": "$340,000 is of the week before"}}, again: true, marked: 1},
-		"an answer not to read": {wrong: []map[string]string{{"$340": "x"}}, broken: true},
+		"right":                  {wrong: []map[string]string{nil}},
+		"wrong once":             {wrong: []map[string]string{{"$340": "$340,000 is of the week before"}, nil}, again: true},
+		"wrong twice":            {wrong: []map[string]string{{"$340": "$340,000 is of the week before"}}, again: true, marked: 1},
+		"right at a second look": {wrong: []map[string]string{{"$340": "$340,000 is of the week before?"}}},
+		"an answer not to read":  {wrong: []map[string]string{{"$340": "x"}}, broken: whoseSystem},
+		"no second look to read": {wrong: []map[string]string{{"$340": "x"}}, broken: doubtsSystem},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -152,11 +169,13 @@ func TestADraftWithANumberOfAnotherThingIsWrittenAgain(t *testing.T) {
 			round := 0
 			e := backing(t, func(_ context.Context, a Ask) (string, error) {
 				switch a.System {
-				case whoseSystem:
-					if c.broken {
+				case whoseSystem, doubtsSystem:
+					if c.broken == a.System {
 						return `{"checks":[]}`, nil
 					}
-					round++
+					if a.System == whoseSystem {
+						round++
+					}
 					return belongs(a, c.wrong[min(round, len(c.wrong))-1]), nil
 				case backedSystem:
 					return ruled(a, nil), nil
@@ -177,10 +196,10 @@ func TestADraftWithANumberOfAnotherThingIsWrittenAgain(t *testing.T) {
 			if c.again && len(drafted) == 2 && !strings.Contains(drafted[1].User, "$340,000 is of the week before") {
 				t.Errorf("the draft written again is not told whose the number is:\n%s", drafted[1].User)
 			}
-			if r.Differs != c.marked || strings.Contains(drafts[0].Unstated, "in the newest week") != (c.marked > 0) || r.FactCheckFails != map[bool]int{true: 1}[c.broken] {
+			if r.Differs != c.marked || strings.Contains(drafts[0].Unstated, "in the newest week") != (c.marked > 0) || (r.FactCheckFails == 1) != (c.broken != "") {
 				t.Errorf("%+v, marked %v, want %d marked", r, drafts[0].Unstated, c.marked)
 			}
-			if r.Numbers == 0 || !c.broken && (r.Misgiven > 0) != c.again {
+			if r.Numbers == 0 || (r.Misgiven > 0) != c.again {
 				t.Errorf("counted %d numbers asked of and %d of another thing", r.Numbers, r.Misgiven)
 			}
 		})
@@ -189,10 +208,12 @@ func TestADraftWithANumberOfAnotherThingIsWrittenAgain(t *testing.T) {
 
 // The user's own words are held to the same: a number they give to the
 // wrong thing is found, and one that no line gives to anything is not.
+// Nor is a sentence that points back at another, which does not say
+// itself whose its number is.
 func TestYourOwnNumbersAreCheckedForWhoseTheyAre(t *testing.T) {
 	t.Parallel()
 	e, st, id, story := polishing(t)
-	mine := store.Draft{Headline: "Rattle checks 570k signatures", Blurb: "The makers lost 37,045 blocks. I would bet 570k on it."}
+	mine := store.Draft{Headline: "Rattle checks 570k signatures", Blurb: "The makers lost 37,045 blocks. I would bet 570k on it. This cost it 37,045 blocks."}
 	if err := st.UpdateBrief(id, func(b *store.Brief) error {
 		b.Stories[0].HandEdit, b.Stories[0].Note = &mine, "The Rattle tool synced a devnet of 37,045 blocks and checked 570k signatures."
 		return nil
@@ -200,8 +221,8 @@ func TestYourOwnNumbersAreCheckedForWhoseTheyAre(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Model = func(_ context.Context, a Ask) (string, error) {
-		if a.System == whoseSystem {
-			return belongs(a, map[string]string{"The makers lost": "37,045 blocks the devnet synced", "I would bet": ""}), nil
+		if ofNumbers(a) {
+			return belongs(a, map[string]string{"The makers lost": "37,045 blocks the devnet synced", "I would bet": "", "This cost": "37,045 blocks the devnet synced"}), nil
 		}
 		return ruled(a, map[string]ruling{"I would bet": {verdict: verdictVoice}}), nil
 	}
@@ -213,7 +234,7 @@ func TestYourOwnNumbersAreCheckedForWhoseTheyAre(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []Checked{{"The makers lost 37,045 blocks.", true}, {"I would bet 570k on it.", false}}; !slices.Equal(found, want) {
+	if want := []Checked{{"The makers lost 37,045 blocks.", true}, {"I would bet 570k on it.", false}, {"This cost it 37,045 blocks.", false}}; !slices.Equal(found, want) {
 		t.Errorf("found %+v, want %+v", found, want)
 	}
 }
@@ -241,6 +262,22 @@ func FuzzParseNumbers(f *testing.F) {
 			if c.says != oneLine(c.says) || !slices.Contains([]string{verdictAgrees, verdictDiffers, verdictMissing}, c.verdict) {
 				t.Errorf("read %+v", c)
 			}
+		}
+	})
+}
+
+// FuzzParseDoubts reads what the model answers, which is untrusted: it
+// never panics, and what it reads is of every sentence.
+func FuzzParseDoubts(f *testing.F) {
+	f.Add(`{"checks":[{"n":1,"why":"a","wrong":"whose"}]}`, 1)
+	f.Add(`{"checks":[]}`, 0)
+	f.Add(`{"checks":[{"n":2,"why":"","wrong":"none"}]}`, 1)
+	f.Fuzz(func(t *testing.T, answer string, n int) {
+		if n < 0 || n > 100 {
+			return
+		}
+		if got, err := ParseDoubts(answer, n); err == nil && len(got) != n {
+			t.Errorf("%d of %d sentences", len(got), n)
 		}
 	})
 }

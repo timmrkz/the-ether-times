@@ -217,11 +217,8 @@ func checkAsk(system, sources, context string, all []sentence, yields []yield) A
 		lines[i] = numberLines(sources, s.text)
 	}
 	return Ask{System: system, User: user.String(), Schema: backedSchema(all), MaxTokens: backedTokens(len(all)), yields: yields,
-		settle: func(i int, r ruling) ruling { return settled(all[i].text, r, pool, lines[i]) },
-		numbers: func(rulings []ruling) (Ask, []numberAsked) {
-			// A sentence that is wrong already is not asked of again.
-			return numbersAsk(all, lines, func(i int) bool { return rulings[i].verdict != verdictDiffers })
-		}}
+		settle:  func(i int, r ruling) ruling { return settled(all[i].text, r, pool, lines[i]) },
+		numbers: numbersCheck{all, lines}}
 }
 
 // settled is the ruling on the sentence text the model ruled r on, with
@@ -528,9 +525,8 @@ func (e *Editor) factCheck(ctx context.Context, r *Result, check func(drafts []s
 // rule asks a, the fact check of n sentences, fitted here, the one door
 // a fact check goes through, and counts and times it in r. What Go
 // sees by itself comes before the model's word, see settled. A sentence
-// with a number that is not wrong already is then asked of once more, for
-// whose the number is, see whose. When that has no answer that reads, the
-// rulings before it stand. An ask of no sentence is none.
+// with a number is then asked of once more, for whose the number is, see
+// whose. An ask of no sentence is none.
 func (e *Editor) rule(ctx context.Context, r *Result, a Ask, n int) ([]ruling, bool) {
 	if n == 0 {
 		return nil, true
@@ -552,43 +548,8 @@ func (e *Editor) rule(ctx context.Context, r *Result, a Ask, n int) ([]ruling, b
 	for i := range rulings {
 		rulings[i] = a.settle(i, rulings[i])
 	}
-	e.whose(ctx, r, a, rulings)
+	e.whose(ctx, r, a.numbers, rulings)
 	return rulings, true
-}
-
-// whose asks whose the numbers of the sentences a asked of are and puts
-// what it finds into their rulings: one given to the wrong thing differs,
-// and one no line gives to anything is no longer said to agree.
-func (e *Editor) whose(ctx context.Context, r *Result, a Ask, rulings []ruling) {
-	if a.numbers == nil || ctx.Err() != nil {
-		return
-	}
-	ask, asked := a.numbers(rulings)
-	if len(asked) == 0 {
-		return
-	}
-	r.Numbers += len(asked)
-	began := e.Store.Now()
-	defer func() { r.NumbersMS += e.Store.Now().Sub(began).Milliseconds() }()
-	text, err := e.Model(ctx, fit(ask))
-	if err != nil {
-		r.FactCheckFails++
-		return
-	}
-	found, err := ParseNumbers(text, asked)
-	if err != nil {
-		r.FactCheckFails++
-		return
-	}
-	for k, q := range asked {
-		switch f := found[k]; {
-		case f.verdict == verdictDiffers:
-			rulings[q.at] = f
-			r.Misgiven++
-		case f.verdict == verdictMissing && rulings[q.at].verdict == verdictAgrees:
-			rulings[q.at] = f
-		}
-	}
 }
 
 // Checked is a sentence of Tim's the fact check ruled on, word for word as
