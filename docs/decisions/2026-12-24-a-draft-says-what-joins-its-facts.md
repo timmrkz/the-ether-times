@@ -38,10 +38,15 @@ counts when it says what joins the facts it tells.
 | 6 | several bridges, a last sentence that brings a second fact | the bridges are right, 1 of 4 drafts says one |
 | 7 | a bridge as two facts and a tie picked from a list | loose facts again |
 | 8 | a last sentence that opens on "The reason is" or the like | made reasons up in 3 of 4 |
-| 9 | several bridges, the last sentence is one of them, the core the story's own news | 4 of 4 on Eigen Labs, 3 of 4 on Securitize, 4 of 4 on Aragon, all of its own news |
+| 9 | several bridges, the last sentence is one of them, the core the story's own news | the best so far, 3 of 4 on Securitize, all four on Aragon's own news, Eigen Labs below |
 
-One run each is little: another run of the same question words its drafts
-another way.
+One run each is little, so the last was asked of Eigen Labs three times,
+twice with the least lengths of the two parts, and counted strictly: does a
+draft say that the burn or the end of EigenDA goes with the move to AI? One
+of 4 did before, 7 of 12 do now. The draft with the burn and the six
+customers does in each of the three. The others say a smaller bridge, that
+no new tokens take away the pressure to sell, or none. A small model does
+not say it every time.
 
 ## The decision
 
