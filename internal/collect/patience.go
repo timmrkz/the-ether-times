@@ -26,7 +26,9 @@ var errHung = errors.New("it had not answered when every other source was read, 
 // hangs, so nobody else is cut short for it and no time is set by hand. A
 // source given up last time is waited for this time: one that has become
 // slow for good is then read whole, its health knows the longer time, and
-// it is not given up again.
+// it is not given up again. One asked again within a Collect, busy a
+// moment ago, is waited for too: the wait before it was asked again was
+// longer than what giving it up would save.
 type patience struct {
 	now  func() time.Time
 	wait func(context.Context, time.Duration) error
@@ -36,6 +38,8 @@ type patience struct {
 	// those of them being read now.
 	left    int
 	reading map[int64]*hanging
+	// again says the round asks sources again.
+	again bool
 }
 
 // hanging is a source being read: when it hangs, and what ends its read.
@@ -46,8 +50,8 @@ type hanging struct {
 	stop  context.CancelCauseFunc
 }
 
-func newPatience(c *Collector, round int) *patience {
-	return &patience{now: c.Store.Now, wait: c.Wait, left: round, reading: map[int64]*hanging{}}
+func newPatience(c *Collector, round, try int) *patience {
+	return &patience{again: try > 0, now: c.Store.Now, wait: c.Wait, left: round, reading: map[int64]*hanging{}}
 }
 
 // begin says src of kind is being read, and gives the context to read it
@@ -61,7 +65,7 @@ func (p *patience) begin(ctx context.Context, src store.Source, kind Kind) (cont
 		// A paid read may have spent, and a walk holds the many places it
 		// read before the one that hangs, so neither is thrown away. The
 		// same two are never asked again within a Collect, see again.
-		never: !known || kind.Paid != "" || kind.Walks || gaveUpLast(src)}
+		never: p.again || !known || kind.Paid != "" || kind.Walks || gaveUpLast(src)}
 	p.mu.Lock()
 	p.reading[src.ID] = h
 	p.mu.Unlock()

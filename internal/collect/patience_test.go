@@ -89,7 +89,9 @@ func TestWhatIsWaitedFor(t *testing.T) {
 		// waits says another source is not done yet, and beside another
 		// is being read, which hangs only after 20 s.
 		waits, beside bool
-		want          bool
+		// again says it was busy and is asked again in this Collect.
+		again bool
+		want  bool
 	}{
 		"longer than ever, twice over":     {health: past, took: 2 * time.Second, want: true},
 		"a little longer than ever":        {health: past, took: 1900 * time.Millisecond},
@@ -101,6 +103,7 @@ func TestWhatIsWaitedFor(t *testing.T) {
 		"given up last time":               {health: hung, took: time.Minute},
 		"read whole since":                 {health: append(slices.Clone(hung), past[0]), took: 2 * time.Second, want: true},
 		"a history filled in its room":     {health: []store.Collection{past[0], past[0], {Took: 20 * time.Second, Filled: 19 * time.Second}}, took: 2 * time.Second, want: true},
+		"asked again":                      {health: past, took: time.Minute, again: true},
 		"a paid kind":                      {health: past, kind: Kind{Paid: "x"}, took: time.Minute},
 		"a site walked":                    {health: past, kind: Kind{Walks: true}, took: time.Minute},
 	} {
@@ -112,7 +115,11 @@ func TestWhatIsWaitedFor(t *testing.T) {
 		if c.beside {
 			round = 3
 		}
-		p := newPatience(&Collector{Store: st}, round)
+		try := 0
+		if c.again {
+			try = 1
+		}
+		p := newPatience(&Collector{Store: st}, round, try)
 		ctx, stop := p.begin(context.Background(), store.Source{ID: 1, Health: c.health}, c.kind)
 		var other context.Context
 		if c.beside {

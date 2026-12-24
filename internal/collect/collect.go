@@ -487,7 +487,7 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 	// The waits for a source that hangs end with the round.
 	ctx, over := context.WithCancel(ctx)
 	defer over()
-	hang := newPatience(c, len(round))
+	hang := newPatience(c, len(round), try)
 	var wg sync.WaitGroup
 	for range min(parallel, len(round)) {
 		wg.Go(func() {
