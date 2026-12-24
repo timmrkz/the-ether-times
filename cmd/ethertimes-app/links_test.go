@@ -1,184 +1,31 @@
 package main
 
 import (
-	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
-	"syscall"
 	"testing"
-
-	"github.com/spf13/afero"
 
 	"ethertimes/internal/browser"
 	istore "ethertimes/internal/store"
 )
 
-// chromeWith is ~/Library/Application Support in memory with Chrome's
-// Local State holding these profiles, folder to name.
-func chromeWith(t *testing.T, profiles string) *browserFiles {
-	t.Helper()
-	fsys := afero.NewMemMapFs()
-	state := `{"profile":{"info_cache":{` + profiles + `}}}`
-	if err := afero.WriteFile(fsys, "/support/Google/Chrome/Local State", []byte(state), 0o600); err != nil {
-		t.Fatal(err)
+// A link goes to the profile whose path was pasted into Settings, and is
+// stopped before the browser when the settings name one the app does not
+// know, so the test starts none on a Mac.
+func TestALinkGoesToTheProfileInSettings(t *testing.T) {
+	s := &EtherTimes{store: memoryStore()}
+	if err := s.openWeb("https://x.com/example"); err == nil || !strings.Contains(err.Error(), "no app to open it from") {
+		t.Errorf("with no profile the link did not go to the Mac: %v", err)
 	}
-	return &browserFiles{fs: fsys, support: "/support"}
-}
-
-// choicesOf is what the list in Settings offers as it opens.
-func choicesOf(t *testing.T, s *EtherTimes) LinksChoices {
-	t.Helper()
-	c, err := s.LinksChoices()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return c
-}
-
-func TestLinksOpenInTheProfileChosenAndOnlyOneThatIsThere(t *testing.T) {
-	s := &EtherTimes{store: memoryStore(), browsers: chromeWith(t, `"Default":{"name":"Personal"},"Profile 1":{"name":"Work"}`)}
-
-	if c := choicesOf(t, s); c.Where != (istore.Where{}) || c.Gone || len(c.Browsers) != 1 || len(c.Browsers[0].Profiles) != 2 {
-		t.Fatalf("with two profiles and none chosen, the list offers %+v", c)
-	}
-	if _, err := s.SetLinksOpen("Google Chrome", "Profile 9"); err == nil {
-		t.Fatal("a profile that is not there was chosen")
-	}
-	if _, err := s.SetLinksOpen("Safari", "Default"); err == nil {
-		t.Fatal("a browser the app cannot name was chosen")
-	}
-	work := istore.Where{App: "Google Chrome", Folder: "Profile 1", Name: "Work"}
-	if w, err := s.SetLinksOpen("Google Chrome", "Profile 1"); err != nil || w != work || s.LinksOpen() != work {
-		t.Fatalf("after choosing Work, links open in %+v, kept as %+v: %v", w, s.LinksOpen(), err)
-	}
-
-	// The profile is renamed in Chrome: the list says its new name, and
-	// so does Settings from then on.
-	s.browsers = chromeWith(t, `"Profile 1":{"name":"Office"}`)
-	work.Name = "Office"
-	if c := choicesOf(t, s); c.Where != work || c.Gone || s.LinksOpen() != work {
-		t.Fatalf("with the profile renamed, the list offers %+v and %+v is kept", c, s.LinksOpen())
-	}
-
-	// It is removed in Chrome: the choice stays, and the list says it is gone.
-	s.browsers = chromeWith(t, `"Default":{"name":"Personal"}`)
-	if c := choicesOf(t, s); c.Where != work || !c.Gone {
-		t.Fatalf("with the chosen profile gone, the list offers %+v", c)
-	}
-}
-
-// busyDisk does one thing the first time a file is opened.
-type busyDisk struct {
-	afero.Fs
-	first func()
-}
-
-func (d *busyDisk) Open(name string) (afero.File, error) {
-	if do := d.first; do != nil {
-		d.first = nil
-		do()
-	}
-	return d.Fs.Open(name)
-}
-
-// The new name of a renamed profile is not kept over another profile
-// picked while the browsers are read.
-func TestAProfilePickedDuringTheReadStays(t *testing.T) {
-	s := &EtherTimes{store: memoryStore(), browsers: chromeWith(t, `"Default":{"name":"Personal"},"Profile 1":{"name":"Work"}`)}
-	if _, err := s.SetLinksOpen("Google Chrome", "Profile 1"); err != nil {
-		t.Fatal(err)
-	}
-	renamed := chromeWith(t, `"Default":{"name":"Personal"},"Profile 1":{"name":"Office"}`)
-	var picked istore.Where
-	renamed.fs = &busyDisk{Fs: renamed.fs, first: func() {
-		var err error
-		if picked, err = s.SetLinksOpen("Google Chrome", "Default"); err != nil {
-			t.Error(err)
-		}
-	}}
-	s.browsers = renamed
-	choicesOf(t, s)
-	if picked.Name != "Personal" || s.LinksOpen() != picked {
-		t.Fatalf("Personal was picked during the read, and links open in %+v", s.LinksOpen())
-	}
-}
-
-// refusingDisk is a disk that refuses what macOS 27 refuses every app: to
-// open a file of a browser's, or of the one whose folder only names. It
-// counts what it was asked for.
-type refusingDisk struct {
-	afero.Fs
-	only  string
-	asked int
-}
-
-func (d *refusingDisk) Open(name string) (afero.File, error) {
-	d.asked++
-	if !strings.Contains(name, d.only) {
-		return d.Fs.Open(name)
-	}
-	return nil, &fs.PathError{Op: "open", Path: name, Err: syscall.EPERM}
-}
-
-// On 23 December 2026 the user's Mac went to macOS 27, which refuses every
-// app the browsers' folders, and they asked why the app looks there at
-// all. Only changing where links open needs it: a link opened and Settings
-// opened ask the disk for nothing of a browser's.
-func TestTheBrowsersAreReadOnlyAsTheListOpens(t *testing.T) {
-	s := &EtherTimes{store: memoryStore(), browsers: chromeWith(t, `"Profile 1":{"name":"Work"}`)}
-	work, err := s.SetLinksOpen("Google Chrome", "Profile 1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	refuses := &refusingDisk{Fs: s.browsers.fs}
-	s.browsers.fs = refuses
-
-	if w := s.LinksOpen(); w != work {
-		t.Errorf("Settings opens on %+v, want %+v", w, work)
-	}
-	// A link goes the whole way to the browser, one the app cannot name,
-	// so the test starts none on a Mac.
-	choose := func(w istore.Where) {
-		if err := s.store.data.Update(func(d *istore.Data) error { d.LinksOpen = w; return nil }); err != nil {
-			t.Fatal(err)
-		}
-	}
-	choose(istore.Where{App: "Safari", Folder: "Default"})
-	if err := s.openWeb("https://x.com/example"); err == nil || !strings.Contains(err.Error(), "not a browser") {
-		t.Errorf("the link did not get as far as the browser: %v", err)
-	}
-	choose(work)
-	if refuses.asked != 0 {
-		t.Errorf("the disk was asked %d times before the list was opened", refuses.asked)
-	}
-
-	// The list opened is refused, and says so of the browser, never that
-	// the profile is gone.
-	if c := choicesOf(t, s); c.Where != work || c.Gone || !slices.Contains(c.Refused, "Google Chrome") || refuses.asked == 0 {
-		t.Errorf("with the browsers refused, the list offers %+v after %d looks", c, refuses.asked)
-	}
-	if _, err := s.SetLinksOpen("Google Chrome", "Profile 1"); !errors.Is(err, browser.ErrRefused) {
-		t.Errorf("a profile that cannot be read was chosen: %v", err)
-	}
-}
-
-// The Mac allows the browsers one by one. A profile gone from a browser
-// that is read is said to be gone, whatever is refused beside it.
-func TestOneBrowserRefusedSaysNothingOfAnother(t *testing.T) {
-	chrome := chromeWith(t, `"Default":{"name":"Personal"}`)
-	chrome.fs = &refusingDisk{Fs: chrome.fs, only: "Brave-Browser"}
-	s := &EtherTimes{store: memoryStore(), browsers: chrome}
 	if err := s.store.data.Update(func(d *istore.Data) error {
-		d.LinksOpen = istore.Where{App: "Google Chrome", Folder: "Profile 1"}
+		d.LinksOpen = istore.Where{App: "Safari", Folder: "Default"}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if c := choicesOf(t, s); !c.Gone || !slices.Equal(c.Refused, []string{"Brave Browser"}) || len(c.Browsers) != 1 {
-		t.Fatalf("with the profile gone from Chrome and Brave refused, the list offers %+v", c)
+	if err := s.openWeb("https://x.com/example"); err == nil || !strings.Contains(err.Error(), `"Default" of Safari`) {
+		t.Errorf("the link did not go to the profile in Settings: %v", err)
 	}
 }
 

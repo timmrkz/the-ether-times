@@ -84,11 +84,6 @@
     // data-private round its trigger, so it says so itself, see
     // docs/LOGGING.md.
     private: secret = false,
-    // A line under the rows about the list as a whole: that they are
-    // still being read, or that there are none, so a list with no rows
-    // says why. A list to search says
-    // Nothing matches itself and has no other line yet.
-    foot = undefined,
   }: {
     // What is picked. It goes one way only, and nothing here ever writes
     // it back: what the trigger says is what the caller says is true, and
@@ -139,7 +134,6 @@
     search?: string;
     hang?: "left" | "right";
     private?: boolean;
-    foot?: string;
   } = $props();
 
   const edge = $derived((hang ?? align) === "right" ? "end" : "start");
@@ -501,7 +495,6 @@
                   {/snippet}
                 </Select.Item>
               {/each}
-              {#if foot}<div class="pick-none">{foot}</div>{/if}
             </div>
           </div>
         {/if}

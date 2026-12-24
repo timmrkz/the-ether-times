@@ -625,15 +625,6 @@ func TestWalks(t *testing.T) {
 					cs.openErr = errors.New("GitHub answered 503 Service Unavailable to the open pull requests")
 				}
 			})
-			// Chrome with two profiles, "there", and macOS keeping the app
-			// from every browser, "refused", for the list of where links
-			// open in Settings.
-			mux.HandleFunc("POST /browsers/{what}", func(w http.ResponseWriter, r *http.Request) {
-				s.browsers = chromeWith(t, `"Default":{"name":"Personal"},"Profile 1":{"name":"Work"}`)
-				if r.PathValue("what") == "refused" {
-					s.browsers.fs = &refusingDisk{Fs: s.browsers.fs}
-				}
-			})
 			// What the menu bar sends, which a browser has no menu bar for.
 			mux.HandleFunc("POST /menu/{what}", func(w http.ResponseWriter, r *http.Request) {
 				b.Emit("undo", r.PathValue("what"))

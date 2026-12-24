@@ -25,8 +25,6 @@
     type EditorSetting,
     type KeyState,
     type LogStatus,
-    type LinksChoices,
-    type LinksWhere,
   } from "../lib/api";
   import { Install } from "../lib/install.svelte";
   import { embeddingOptions, embeddingStanding, languageOptions, languageStanding, speechOptions, speechStanding } from "../lib/standing";
@@ -38,7 +36,6 @@
   import { onePress } from "../lib/press";
   import { sentence } from "../lib/steps";
   import { readTheme, setTheme, type Theme } from "../lib/theme";
-  import { ALLOW, linksChosen, linksFoot, linksOptions, linksSay, whereOf } from "../lib/links";
   import Confirm from "../components/Confirm.svelte";
   import Icon from "../components/Icon.svelte";
   import Rule from "../components/Rule.svelte";
@@ -258,12 +255,13 @@
     masthead: "Heading at the top",
     dateline: "Line under the heading",
     footer: "Footer",
+    links_profile: "Links open in",
   };
   const nameOf = (s: EditorSetting) => names[s.key] ?? s.key;
   const long = (s: EditorSetting) => s.key === "editorial_brief" || s.key === "house_style" || s.key === "reader_knows" || s.key === "house_words" || s.key === "research_questions" || s.key === "footer";
   // The parts of the newsletter that are one line, read whole under their
   // names like the long ones, as the mockup's The email draws them.
-  const line = (s: EditorSetting) => s.key === "subject" || s.key === "masthead" || s.key === "dateline";
+  const line = (s: EditorSetting) => s.key === "subject" || s.key === "masthead" || s.key === "dateline" || s.key === "links_profile";
   const dollars = (micros: number) => `$${(micros / 1_000_000).toFixed(2)}`;
   const budgetSetting = (b: Budget) => settingOf(`${b.api}_monthly_budget_usd`);
 
@@ -440,53 +438,6 @@
     }
   }
 
-  // The browser profile every link opens in, a source, an item, a link
-  // in the email, ported from Speaker Trail's LinkedinRow. The browsers
-  // are read only as the list opens, since their files are not the app's,
-  // so a profile made since shows up. A pick saves at once.
-  let links = $state<LinksWhere | null>(null);
-  let linksError = $state("");
-  let linksRead = $state<LinksChoices | null>(null);
-  const profiles = $derived(linksOptions(links, linksRead));
-  const profile = $derived(linksChosen(links, linksRead));
-
-  async function readLinks() {
-    try {
-      links = await api.linksOpen();
-    } catch (err) {
-      linksError = sentence(errorText(err));
-    }
-  }
-
-  async function readProfiles() {
-    linksError = "";
-    // A profile picked while the browsers are read is newer than what the
-    // read says of the one before it.
-    const before = links;
-    try {
-      const read = await api.linksChoices();
-      if (links === before) links = read.where;
-      else read.gone = false;
-      linksRead = read;
-    } catch (err) {
-      linksError = sentence(errorText(err));
-    }
-  }
-
-  async function chooseLinks(v: string) {
-    linksError = "";
-    try {
-      if (v === ALLOW) return await api.allowBrowsers();
-      const at = whereOf(v);
-      if (!at) return;
-      const [app, folder] = at;
-      links = await api.setLinksOpen(app, folder);
-      if (linksRead) linksRead.gone = false;
-    } catch (err) {
-      linksError = sentence(errorText(err));
-    }
-  }
-
   // The search over the page, as Chrome searches its settings, which Tim
   // asked for on 18 December 2026: only the areas and rows that answer
   // what was typed show, with its letters marked, see
@@ -540,17 +491,6 @@
       text: "Click a key, then press the new one. Esc keeps the key it had. A key another shortcut had leaves that one with none. The arrow beside a key gives back the one it came with. A key in grey is the same on every Mac and does not change.",
     },
   ];
-  // Only once macOS kept the app from a browser's profiles as the list
-  // opened, which it does without asking.
-  const linksNote = $derived<Part[] | undefined>(
-    linksRead?.refused.length
-      ? [
-          {
-            text: `macOS does not let the app read the names of your browser's profiles. ${links?.folder ? "Links still open in the profile chosen before. To choose another" : "To choose one"}, pick Open System Settings in the list, turn on your browser under The Ether Times in Files & Folders, and open the list again. Files & Folders is under Privacy & Security.`,
-          },
-        ]
-      : undefined,
-  );
   // The lines under names that more than one place reads: the row that
   // draws them, and the search.
   const spentLine = (b: (typeof budgets)[number]) => `${dollars(b.spent_micros)} spent this month`;
@@ -562,10 +502,17 @@
 
   // The groups of the settings the store keeps, drawn from its list, so
   // a new setting is drawn and found by itself.
-  const editorGroups: { name: EditorSetting["group"]; head: string }[] = [
+  type SettingsGroup = { name: EditorSetting["group"]; head: string };
+  const editorGroups: SettingsGroup[] = [
     { name: "brief", head: "The brief" },
     { name: "editor", head: "The editor" },
   ];
+  const linksGroup: SettingsGroup = { name: "links", head: "Links" };
+  const areaOf = (g: SettingsGroup): SearchArea => ({
+    id: g.name,
+    head: g.head,
+    rows: group(g.name).map((s) => ({ id: s.key, name: nameOf(s), note: s.description, line: s.says })),
+  });
 
   // Every area of the page and every row in it, as the search reads
   // them, in the order they are drawn. A setting of the store, a key and
@@ -591,11 +538,7 @@
         ...(p.field ? [{ id: p.field.key, name: nameOf(p.field), group: p.name }] : []),
       ]),
     },
-    ...editorGroups.map((g) => ({
-      id: g.name,
-      head: g.head,
-      rows: group(g.name).map((s) => ({ id: s.key, name: nameOf(s), note: s.description })),
-    })),
+    ...editorGroups.map(areaOf),
     {
       id: "language",
       head: "Language model",
@@ -628,20 +571,7 @@
       rows: [{ id: "theme", name: "Theme", choices: themes.map((t) => t.label), chosen: labelOf(themes, theme) }],
     },
     { id: "shortcuts", head: "Shortcuts", note: plain(shortcutsNote), rows: shortcutRows() },
-    {
-      id: "links",
-      head: "Links",
-      note: linksNote && plain(linksNote),
-      rows: [
-        {
-          id: "open",
-          name: "Links open in",
-          choices: profiles.filter((o) => o.value !== ALLOW).map((o) => o.label),
-          chosen: labelOf(profiles, profile),
-          line: linksSay(links, linksRead),
-        },
-      ],
-    },
+    areaOf(linksGroup),
     { id: "logs", head: "Logs", rows: appLog.path ? [{ id: "log", name: logName, line: shownPath(appLog.path, home) }] : [] },
   ]);
   const found = $derived(search(areas, sought));
@@ -663,7 +593,6 @@
   }
 
   onMount(() => {
-    readLinks();
     readKeys();
     const noKeys = onKeys((k) => (keys = k));
     readEditor();
@@ -688,6 +617,66 @@
       <Info {label} side="left" found={lit(areaNote(id))}>{@render note(parts)}</Info>
     </span>
   </div>
+{/snippet}
+
+<!-- An area of settings the store keeps, a row for each. -->
+{#snippet settingsOf(g: SettingsGroup)}
+  {@const rows = group(g.name).filter((s) => found.row(g.name, s.key))}
+  {#if rows.length && found.area(g.name)}
+    <div class="group">
+      <h2><Marked text={g.head} /></h2>
+      <div class="card">
+        {#each rows as s (s.key)}
+          <!-- What the setting does is behind the info mark after its
+               name, which shows while the pointer is on its row, never
+               on hover, see No hover text in CLAUDE.md. -->
+          <div class="item asks" class:tall={long(s) || line(s)}>
+            <div class="words">
+              <span class="head"
+                ><Marked text={nameOf(s)} /><span class="ask after" class:found={lit(s.description)}
+                  ><Info label="About {nameOf(s)}" side="left" found={lit(s.description)}
+                    ><Marked text={s.description} kind="note" />.</Info
+                  ></span
+                ></span
+              >
+              {#if fieldError[s.key]}
+                <span class="small error">{fieldError[s.key]}</span>
+              {:else if s.says}
+                <span class="small muted"><Marked text={s.says} kind="line" /></span>
+              {/if}
+              {#if line(s)}
+                <input
+                  class="line"
+                  type="text"
+                  use:holds={s}
+                  aria-label={nameOf(s)}
+                  placeholder={s.key === "links_profile" ? "Paste the Profile Path from chrome://version" : undefined}
+                  oninput={(e) => change(s, e.currentTarget.value)}
+                />
+              {:else if long(s)}
+                <textarea
+                  rows="5"
+                  use:holds={s}
+                  aria-label={nameOf(s)}
+                  oninput={(e) => change(s, e.currentTarget.value)}
+                ></textarea>
+              {/if}
+            </div>
+            {#if !long(s) && !line(s)}
+              <input
+                class="num"
+                type={s.kind === "number" ? "number" : "text"}
+                min={s.min}
+                use:holds={s}
+                aria-label={nameOf(s)}
+                oninput={(e) => change(s, e.currentTarget.value)}
+              />
+            {/if}
+          </div>
+        {/each}
+      </div>
+    </div>
+  {/if}
 {/snippet}
 
 {#snippet connect(k: KeyState, missing: boolean)}
@@ -839,61 +828,7 @@
       </div>
     {/if}
 
-    {#each editorGroups as g (g.name)}
-      {@const rows = group(g.name).filter((s) => found.row(g.name, s.key))}
-      {#if rows.length && found.area(g.name)}
-        <div class="group">
-          <h2><Marked text={g.head} /></h2>
-          <div class="card">
-            {#each rows as s (s.key)}
-              <!-- What the setting does is behind the info mark after its
-                   name, which shows while the pointer is on its row, never
-                   on hover, see No hover text in CLAUDE.md. -->
-              <div class="item asks" class:tall={long(s) || line(s)}>
-                <div class="words">
-                  <span class="head"
-                    ><Marked text={nameOf(s)} /><span class="ask after" class:found={lit(s.description)}
-                      ><Info label="About {nameOf(s)}" side="left" found={lit(s.description)}
-                        ><Marked text={s.description} kind="note" />.</Info
-                      ></span
-                    ></span
-                  >
-                  {#if fieldError[s.key]}
-                    <span class="small error">{fieldError[s.key]}</span>
-                  {/if}
-                  {#if line(s)}
-                    <input
-                      class="line"
-                      type="text"
-                      use:holds={s}
-                      aria-label={nameOf(s)}
-                      oninput={(e) => change(s, e.currentTarget.value)}
-                    />
-                  {:else if long(s)}
-                    <textarea
-                      rows="5"
-                      use:holds={s}
-                      aria-label={nameOf(s)}
-                      oninput={(e) => change(s, e.currentTarget.value)}
-                    ></textarea>
-                  {/if}
-                </div>
-                {#if !long(s) && !line(s)}
-                  <input
-                    class="num"
-                    type={s.kind === "number" ? "number" : "text"}
-                    min={s.min}
-                    use:holds={s}
-                    aria-label={nameOf(s)}
-                    oninput={(e) => change(s, e.currentTarget.value)}
-                  />
-                {/if}
-              </div>
-            {/each}
-          </div>
-        </div>
-      {/if}
-    {/each}
+    {#each editorGroups as g (g.name)}{@render settingsOf(g)}{/each}
 
     <div class="group asks" class:gone={!found.area("language")}>
       {@render head("language", "Language model", "About the language model", languageNote)}
@@ -1025,40 +960,7 @@
       <Shortcuts shows={(id) => found.row("shortcuts", id)} />
     </div>
 
-    <div class="group" class:asks={!!linksNote} class:gone={!found.area("links")}>
-      {#if linksNote}
-        {@render head("links", "Links", "Why the profiles cannot be shown", linksNote)}
-      {:else}
-        <h2><Marked text="Links" /></h2>
-      {/if}
-      <div class="card">
-        <div class="item">
-          <div class="words">
-            <span class="head"><Marked text="Links open in" /></span>
-            <Choices choices={profiles.filter((o) => o.value !== ALLOW).map((o) => o.label)} chosen={labelOf(profiles, profile)} />
-            {#if linksError}
-              <span class="small error">{linksError}</span>
-            {:else if links}
-              <span class="small muted"><Marked text={linksSay(links, linksRead)} kind="line" /></span>
-            {/if}
-          </div>
-          <Pick
-            id="links-open"
-            value={profile}
-            options={profiles}
-            label="Links open in"
-            placeholder="Choose a profile"
-            disabled={!links}
-            foot={linksError ? undefined : linksFoot(linksRead)}
-            tone={linksRead?.gone ? "warn" : undefined}
-            align="right"
-            fit
-            onopenchange={(open) => open && readProfiles()}
-            onpick={(v) => chooseLinks(v)}
-          />
-        </div>
-      </div>
-    </div>
+    {@render settingsOf(linksGroup)}
 
     <!-- The app's log, which a report of a problem carries. It lists the
          last toasts the app showed, so one that ran out unread can still

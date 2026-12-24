@@ -287,30 +287,48 @@ tests stay off the disk, and starting the browser in a file only a Mac
 builds. The profile chosen is `ethertimes.json`'s `links_open`, chosen
 in Settings, and every binding that opens a link goes through one
 `openWeb` in `cmd/ethertimes-app/links.go`. With one browser of one
-profile it was used without asking, until 23 December 2026, see below.
-An https link opens in the profile,
+profile it is used without asking. An https link opens in the profile,
 anything else, or no profile chosen, opens where the Mac opens links,
 as before. It is the one read outside the app's folder, and it reads
 only the names of the profiles.
 
-From macOS 27 on the Mac refuses every app the browsers' folders until
-the user allows it under Files & Folders in System Settings, and it
-does not ask. The user's Mac was updated on 23 December 2026, and from
-then on no link of the app opened. The profile was read when it was
-chosen, and naming it to the browser needs no read, so the browsers are
-read only while the choice is being changed, as the user asked that day:
-as the list in Settings opens, and as a profile is picked. Opening a
-link or Settings reads nothing of theirs. `links_open` keeps the
-profile's name beside its folder, so Settings can say it, and takes the
-new name the next time the list opens.
+## Later: the browser profile is pasted, never read
 
-What that gives up is two cases. A profile removed in Chrome since is
-made anew by Chrome, empty, on the next link, and is said to be gone
-once the list opens. And with no profile chosen a link opens where the
-Mac opens links, also with only one profile there. A list macOS refuses
-says so, `browser.ErrRefused`, never that the profile or the browser is
-gone, and its last row opens System Settings at Files & Folders, where
-it is allowed, as the user asked the same day.
+From macOS 27 on the Mac refuses every app the browsers' folders until
+the user allows it under Files & Folders in System Settings, and it does
+not ask. The user's Mac was updated on 23 December 2026, and from then
+on no link of the app opened, since the profile was looked up before
+each one. They asked why the app looks there at all. Allowing it did not
+hold on their Mac, most likely because each build made there is signed
+ad hoc and is a new app to macOS.
+
+Five ways to choose a profile, each from a principle of its own:
+
+1. Least change: read the browsers only as the list in Settings opens.
+   Built first, and the list stayed empty for as long as macOS refused.
+2. Ask the owner: a row of that list that opens System Settings. Built
+   too, and the switch there was off again after each try.
+3. Widest right: Full Disk Access, which other apps ask for. It opens
+   every file of the user's to an app that needs one name.
+4. The hand that opens a folder allows it: an open panel on Chrome's
+   folder. Nothing says macOS 27 takes that as leave, and the folder is
+   hidden.
+5. Read nothing: the browser shows the path of the profile itself, on
+   `chrome://version`, and the user pastes it.
+
+They converge on the fifth, which the user chose on 24 December 2026. It
+needs no leave, holds for every build, and takes away the one read
+outside the app's folder, with the code that parsed it. The path is a
+setting like the others, `links_profile`, checked by `browser.Profile`
+and kept as `links_open`, its browser and folder, as builds before it
+kept the one picked, so nobody chooses again. A line under its name says
+what the path stands for.
+
+What it gives up: the profile is said by its folder, Profile 1, and not
+by its name. One removed in Chrome is made anew by Chrome, empty, on the
+next link. And with no profile chosen a link opens where the Mac opens
+links, also where there is only one profile. What would show it wrong:
+Chrome no longer showing the path, or macOS asking again.
 
 ## Later: one recording for one field
 

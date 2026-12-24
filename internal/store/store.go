@@ -158,8 +158,8 @@ type Data struct {
 	// Found is how the last run of Find sources ended, nil before the
 	// first, so Suggested says it after a restart, see internal/discover.
 	Found *FindEnd `json:"found,omitempty"`
-	// LinksOpen is the browser profile every link opens in, chosen in
-	// Settings, see internal/browser. Empty, a link opens where the Mac
+	// LinksOpen is the browser profile every link opens in, the setting
+	// LinksProfile, see internal/browser. Empty, a link opens where the Mac
 	// opens links.
 	LinksOpen Where `json:"links_open,omitzero"`
 	// Looked is when Find sources last asked something, see
@@ -187,15 +187,11 @@ type Data struct {
 	Tags Tags `json:"tags,omitempty"`
 }
 
-// Where is one profile of one browser: the browser's app, the folder it
-// keeps the profile in, which a rename never changes, and the name the
-// profile had when its browser was last read, so Settings can say it
-// without reading the browser. The name is empty in a choice kept by a
-// build before it.
+// Where is one profile of one browser: the browser's app, and the folder
+// it keeps the profile in, which a rename never changes.
 type Where struct {
 	App    string `json:"app"`
 	Folder string `json:"folder"`
-	Name   string `json:"name"`
 }
 
 // CollectionEnd is how one collection of every source ended.

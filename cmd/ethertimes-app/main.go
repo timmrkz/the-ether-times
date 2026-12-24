@@ -19,13 +19,11 @@ import (
 	"time"
 
 	"github.com/rs/zerolog"
-	"github.com/spf13/afero"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"ethertimes/engine"
 	"ethertimes/engine/runlog"
-	"ethertimes/internal/browser"
 	"ethertimes/internal/collect"
 	"ethertimes/internal/discover"
 	"ethertimes/internal/publish"
@@ -116,7 +114,6 @@ func main() {
 	// keys of the app, made once, see collecting.go.
 	svc.kinds = collect.Readers(sources.Client())
 	svc.kinds.SignedIn(sources.Client(), svc.xOwner, svc.xAuthors)
-	svc.browsers = &browserFiles{fs: afero.NewOsFs(), support: browser.Support()}
 	// The months of the paid APIs are held once for the app, so a
 	// collection and Find sources running at once never both spend the
 	// last of one, see collect.Budgets.
@@ -389,11 +386,6 @@ type EtherTimes struct {
 	// pages reads what the links of Tim's note lead to for a redraft,
 	// nil to read none, see stories.Editor.Pages.
 	pages stories.Pages
-	// browsers is where the browsers keep their Local State, the disk
-	// and ~/Library/Application Support in the app, so a link opens in
-	// the profile chosen in Settings, see links.go. Nil, no browser is
-	// found and a link opens where the Mac opens links.
-	browsers *browserFiles
 	// review takes Tim's acts on the stories, see today.go.
 	review *review.Review
 	// askModel stands in for the local model when a test sets it, so the

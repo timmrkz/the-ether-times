@@ -73,7 +73,7 @@ rest.
 | 5 the engine | `engine/` | the models: the speech model that dictation hears with, through `asr/`, the local language model, run by llama-server and kept loaded, and the embedding model, in a llama-server of its own for each call or for the reading of a Collect, with their downloads and checks | anything about the screen, a binding or a click |
 | 5 | `engine.Machine` | what a program keeps for its whole life: the files, the clock, the running servers, what was learned about the machine, made once in `main` | what belongs to one call, and a rule of its own |
 | 6 small libraries | `engine/fileio/` | a path and a file in whatever `afero.Fs` it is handed: where a path really leads, `SafeChild`, a file replaced in one step | anything about a brief |
-| 6 | `internal/browser/` | the browser profile a link opens in: the profiles of Chrome, Brave, Edge, Vivaldi and Chromium read from each one's `Local State`, names only, and a link opened in one of them with `open`, ported from Speaker Trail. See [the decision record](decisions/2026-12-11-the-brief-and-publishing.md#later-links-open-in-one-browser-profile) | a profile folder it never read, which the browser would make anew, or a link that is not https |
+| 6 | `internal/browser/` | the browser profile a link opens in: the Profile Path of Chrome, Brave, Edge, Vivaldi or Chromium taken apart, and a link opened in that profile with `open`, ported from Speaker Trail. See [the decision record](decisions/2026-12-11-the-brief-and-publishing.md#later-the-browser-profile-is-pasted-never-read) | a read of anything of a browser's, or a link that is not https |
 | 6 | `engine/runlog/`, `engine/tool/`, `engine/num/`, `engine/runes/`, `engine/timed/`, `internal/wake/` | the log of a run, finding and running llama-server, numbers and text the same on every platform, the times of what was said, how a waiter hears that something changed | a rule of a feature |
 
 Layer 7, at the edge, holds no code of ours: llama-server, the models,
@@ -202,13 +202,10 @@ which reads this file.
    `PanicHandler` for the callbacks of Wails.
 6. Every path is judged by where it really leads, inside the app's
    folder. Held by `SafeChild` in `engine/fileio/` and its tests and
-   fuzz target. The one read outside it is each browser's `Local
-   State`, for the names of its profiles, by `internal/browser/`, only
-   as the list of where links open is used in Settings. The
-   updates write outside it, each to a place of its own: a build to go
-   in is staged beside the app, and a build made on the Mac keeps its
-   copy of the code in the caches folder, by `updates/build/`, whose
-   paths are made from no outside input.
+   fuzz target. The updates write outside it, each to a place of its
+   own: a build to go in is staged beside the app, and a build made on
+   the Mac keeps its copy of the code in the caches folder, by
+   `updates/build/`, whose paths are made from no outside input.
 7. What comes from outside is read by code made for it, never parsed on
    the way: a model answer, an API answer, a feed, a path. Held by their
    fuzz targets, and from the feeds on, `FuzzParse` of each kind of

@@ -117,8 +117,10 @@ export interface EditorSetting {
   description: string;
   // number, text or a switch, so the field fits.
   kind: "number" | "text" | "switch";
-  group: "budgets" | "brief" | "editor" | "publish";
+  group: "budgets" | "brief" | "editor" | "publish" | "links";
   min?: number;
+  // What the value stands for, in words under the name.
+  says?: string;
   updated_at?: string;
 }
 
@@ -451,14 +453,6 @@ export const api = {
   openProfile: (network: "x" | "farcaster", handle: string) => call<void>("OpenProfile", network, handle),
   openSource: (id: number) => call<void>("OpenSource", id),
   openNewest: (id: number) => call<void>("OpenNewest", id),
-  // The browser profile every link opens in, see links.go. Only
-  // linksChoices and setLinksOpen read the browsers, linksChoices all of
-  // them each time, so a profile made since shows up.
-  linksOpen: () => call<LinksWhere>("LinksOpen"),
-  linksChoices: () => call<LinksChoices>("LinksChoices"),
-  // Opens System Settings where macOS lets the app read the browsers.
-  allowBrowsers: () => call<void>("AllowBrowsers"),
-  setLinksOpen: (app: string, folder: string) => call<LinksWhere>("SetLinksOpen", app, folder),
   // The keys chosen in Settings in place of the ones Today's acts came
   // with, act to key, see lib/shortcuts.ts and shortcuts.go. All of them
   // go at once, so a key that moved from one act to another moves in one
@@ -1036,25 +1030,6 @@ export interface SourcesPage {
   sources: SourceRow[];
   // How many briefs a probation lasts, which Sources says in its words.
   probation: number;
-}
-
-// Where links open: a profile of a browser on this Mac, by the name it
-// had when the browser was last read, empty in a choice made before names
-// were kept. All are empty with none chosen.
-export interface LinksWhere {
-  app: string;
-  folder: string;
-  name: string;
-}
-
-// What the list of profiles offers, read as it opens: every browser with
-// its profiles, those macOS kept the app from reading, the profile chosen
-// by the name it has now, and whether it is gone.
-export interface LinksChoices {
-  where: LinksWhere;
-  gone: boolean;
-  refused: string[];
-  browsers: { app: string; profiles: { folder: string; name: string }[] }[];
 }
 
 // How adding a paste of links went, see AddSources in sources.go and

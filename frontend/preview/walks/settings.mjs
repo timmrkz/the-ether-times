@@ -4,8 +4,8 @@
 // typed and is there when Settings opens again, a search shows only what
 // it found with the letters it found marked, a shortcut takes the key it
 // is given, leaving the act that had it with none until the arrow gives
-// both theirs back, the theme picked is worn at once, the profiles links
-// open in are read only as their list opens, and an X account
+// both theirs back, the theme picked is worn at once, the profile links
+// open in is pasted as its path, and an X account
 // connected before the app read bookmarks asks for Connect, there and in
 // a toast on Today as Collect runs. Publish to is walked in substack.mjs.
 // See The walks in docs/TESTING.md.
@@ -175,54 +175,25 @@ try {
   await page.locator('[role="option"]', { hasText: "As the system" }).click();
   await until(() => document.documentElement.dataset.theme === undefined);
 
-  say("The profiles links open in are read only as their list opens, and one picked is said after macOS refuses them, as on Tim's Mac on 23 December 2026");
-  const looks = () => page.evaluate(() => window.__calls.filter((c) => c.name === "LinksChoices").length);
-  await page.evaluate(() => fetch("/browsers/there", { method: "POST" }));
+  say("The Profile Path pasted into Links open in says the browser and the profile it stands for, is there when Settings opens again, is found by chrome, and one that is none is refused at the field");
+  const links = page.getByRole("textbox", { name: "Links open in", exact: true });
+  const linksSay = (what) =>
+    until((what) => [...document.querySelectorAll(".settings .item")].some((r) => r.querySelector(".head")?.textContent.startsWith("Links open in") && r.querySelector(".words .small")?.textContent.trim().startsWith(what)), what);
+  await linksSay("Links open where the Mac opens them");
+  await links.fill("Profile 1");
+  await linksSay("That is no Profile Path of Chrome");
+  await links.fill("/Users/tim/Library/Application Support/Google/Chrome/Profile 1");
+  await linksSay("Google Chrome · Profile 1");
   await open();
-  expect((await looks()) === 0, "the browsers were read as Settings opened");
-  const links = page.locator('button.pick[aria-label="Links open in"]');
-  await links.click();
-  await page.locator('[role="option"]', { hasText: "Work" }).click();
-  await until(() => document.querySelector('button.pick[aria-label="Links open in"]')?.textContent.trim() === "Work");
-  // One picked while the browsers are still read again stays picked.
-  let answer;
-  const held = new Promise((go) => (answer = go));
-  await page.route("**/call", async (route) => {
-    const res = await route.fetch();
-    if (route.request().postData()?.includes("LinksChoices")) await held;
-    await route.fulfill({ response: res });
-  });
-  await links.click();
-  await page.locator('[role="option"]', { hasText: "Personal" }).click();
-  await until(() => document.querySelector('button.pick[aria-label="Links open in"]')?.textContent.trim() === "Personal");
-  answer();
-  await settled();
-  await page.unroute("**/call");
-  expect((await links.textContent()).trim() === "Personal", "the read of the browsers took the profile picked back");
-  await links.click();
-  await page.locator('[role="option"]', { hasText: "Work" }).click();
-  await until(() => document.querySelector('button.pick[aria-label="Links open in"]')?.textContent.trim() === "Work");
-  await settled();
-  await page.evaluate(() => fetch("/browsers/refused", { method: "POST" }));
-  await open();
-  expect((await keySays("Links open in")) === "Google Chrome · Work" && (await looks()) === 0, `the row says ${await keySays("Links open in")} after ${await looks()} looks`);
-  // The search finds the row by that line, with its letters marked.
+  await linksSay("Google Chrome · Profile 1");
+  expect((await links.inputValue()) === "~/Library/Application Support/Google/Chrome/Profile 1", `the field holds ${await links.inputValue()}`);
   await search.fill("chrome");
   await until(() => [...document.querySelectorAll(".settings mark")].some((m) => m.textContent === "Chrome"));
   expect((await links.count()) === 1 && (await budget.count()) === 0, "the search for chrome does not show the links alone");
   await search.press("Escape");
   await budget.waitFor();
-  await links.click();
-  await page.getByText("macOS blocks 5 browsers", { exact: true }).waitFor();
-  expect((await page.locator('[role="option"]').allTextContents()).map((t) => t.trim()).join() === "Work,Open System Settings", "the list refused does not keep the profile chosen");
-  // Its last row asks for System Settings, which the bridge has none of,
-  // so the row says so, and the profile stays picked.
-  await page.locator('[role="option"]', { hasText: "Open System Settings" }).click();
-  await until(() => window.__calls.some((c) => c.name === "AllowBrowsers" && c.failed));
-  await settled();
-  expect((await links.textContent()).trim() === "Work" && (await keySays("Links open in")).includes("System Settings"), `the row says ${await keySays("Links open in")}`);
-  await page.getByRole("button", { name: "Why the profiles cannot be shown", exact: true }).waitFor({ state: "attached" });
-  await settled();
+  await links.fill("");
+  await linksSay("Links open where the Mac opens them");
 
   say("An X account connected before the app read its bookmarks still posts, and asks for Connect once more with no Client ID to paste");
   await page.evaluate(() => fetch("/x/connect", { method: "POST", body: "0" }));
