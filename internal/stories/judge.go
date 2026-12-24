@@ -476,7 +476,7 @@ func Decisions(briefs []store.Brief) string {
 	// is the story itself, not his reason.
 	skip := map[string]bool{}
 	for _, b := range briefs {
-		items := itemsOf(&b)
+		items := Items(&b)
 		for _, s := range b.Stories {
 			skip[s.ID] = skip[s.ID] || s.Own() || DataStory(s, items)
 		}
