@@ -95,10 +95,10 @@ func TestEveryCallMarkedKeptLeavesTheLineOfItsDecision(t *testing.T) {
 			return day(s.NoteDone(b.ID, "s2"))
 		}},
 		{"EditDone", func() error {
-			if err := s.EditDraft("s2", 0, "my SECRET words", "Mine."); err != nil {
+			if err := s.EditDraft(s.newest(), "s2", 0, "my SECRET words", "Mine."); err != nil {
 				return err
 			}
-			return day(s.EditDone("s2"))
+			return day(s.EditDone(s.newest(), "s2"))
 		}},
 		{"AddStory", func() (err error) { own, err = s.AddStory("brief"); return err }},
 		{"RemoveStory", func() error { return day(s.RemoveStory(own)) }},

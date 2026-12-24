@@ -856,12 +856,12 @@ func TestAnEarlierBriefIsShownAndTakesNoAct(t *testing.T) {
 		"Note":      func() error { return s.Note(first, story, "keep") },
 		"NoteDone":  func() error { _, err := s.NoteDone(first, story); return err },
 		"PickDraft": func() error { _, err := s.PickDraft(story, 0, 0); return err },
-		"EditDraft": func() error { return s.EditDraft(story, 0, "A headline", "A blurb") },
+		"EditDraft": func() error { return s.EditDraft(first, story, 0, "A headline", "A blurb") },
 		"EditEmail": func() error {
-			return s.EditEmail(other, 0, brief.Words{}, brief.Words{Headline: "A headline", Blurb: "A blurb"})
+			return s.EditEmail(first, other, 0, brief.Words{}, brief.Words{Headline: "A headline", Blurb: "A blurb"})
 		},
-		"EditDone": func() error { _, err := s.EditDone(story); return err },
-		"Retitle":  func() error { return s.Retitle("A title") },
+		"EditDone": func() error { _, err := s.EditDone(first, story); return err },
+		"Retitle":  func() error { return s.Retitle(first, "A title") },
 		"UndoAct":  func() error { _, err := s.UndoAct(); return err },
 		"RedoAct":  func() error { _, err := s.RedoAct(); return err },
 		"Redraft":  func() error { _, err := s.Redraft(story, ""); return err },
@@ -942,6 +942,54 @@ func TestANoteLandsOnItsBriefAfterH(t *testing.T) {
 	// The brief shown, an earlier one, takes no note by its name.
 	if err := s.Note(earlier.Brief, story, "x"); !errors.Is(err, istore.ErrEarlier) {
 		t.Errorf("a note named on the earlier brief answered %v", err)
+	}
+}
+
+// Every word typed is kept on the brief it was typed on: on the newest
+// though Today shows an earlier one by then, and never on the next brief,
+// opened by a Collect under the hand, issue 570.
+func TestWhatIsTypedStaysOnItsBrief(t *testing.T) {
+	s, _ := publishingWith(t)
+	typedOn := s.newest()
+	b, err := s.store.data.Brief(typedOn)
+	if err != nil || len(b.Stories) == 0 {
+		t.Fatalf("the brief %+v, err %v", b, err)
+	}
+	story := b.Stories[0].ID
+	typed := map[string]func() error{
+		"EditDraft": func() error { return s.EditDraft(typedOn, story, 0, "Typed", "His own.") },
+		"EditEmail": func() error {
+			return s.EditEmail(typedOn, story, 0, brief.Words{Headline: "Typed", Blurb: "His own."}, brief.Words{Headline: "Typed", Blurb: "His own words."})
+		},
+		"Retitle":  func() error { return s.Retitle(typedOn, "Yesterday's subject") },
+		"EditDone": func() error { _, err := s.EditDone(typedOn, story); return err },
+	}
+	before, err := s.store.data.NewBrief(b.Window.To.Add(-72*time.Hour), b.Window.From.Add(-72*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ShowBrief(before.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"EditDraft", "EditEmail", "Retitle", "EditDone"} {
+		if err := typed[name](); err != nil {
+			t.Errorf("%s with an earlier brief shown answered %v", name, err)
+		}
+	}
+	if now, _ := s.store.data.Brief(typedOn); now.Title != "Yesterday's subject" {
+		t.Errorf("the subject typed reads %q", now.Title)
+	}
+	next, err := s.store.data.NewBrief(testNow.Add(48*time.Hour), testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, keep := range typed {
+		if err := keep(); !errors.Is(err, istore.ErrEarlier) {
+			t.Errorf("%s once the next brief opened answered %v", name, err)
+		}
+	}
+	if now, _ := s.store.data.Brief(next.ID); now.Title != next.Title {
+		t.Errorf("the next brief has the subject %q of the one before", now.Title)
 	}
 }
 

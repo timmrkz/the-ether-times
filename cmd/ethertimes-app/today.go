@@ -185,12 +185,13 @@ func (s *EtherTimes) open() (string, error) {
 	return newest, nil
 }
 
-// writtenOn is the brief a story's pane was open on, as the window names
-// it, rather than the brief Today shows when the call comes: H pressed
-// right after a note shows another brief first, and the pane, going,
-// logs the note and leaves the story after that, issue #77. Only the
-// newest brief takes a note, so the name is checked against it and never
-// reaches the store as it is.
+// writtenOn is the brief words were typed on, as the window names it,
+// rather than the brief Today shows when the call comes: H pressed right
+// after a note shows another brief first, and the pane, going, logs the
+// note and leaves the story after that, issue #77, and a Collect that
+// opened the next brief put yesterday's subject on it, issue #570. Only
+// the newest brief takes words, so the name is checked against it and
+// never reaches the store as it is.
 func (s *EtherTimes) writtenOn(brief string) (string, error) {
 	if newest := s.newest(); brief != newest {
 		return "", istore.ErrEarlier

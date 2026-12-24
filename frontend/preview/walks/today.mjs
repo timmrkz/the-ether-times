@@ -2663,7 +2663,7 @@ try {
   await until((h) => document.querySelector(".today .rows .row.open .headline")?.textContent === h, `${typedOver} now qed xyz`);
   expect((await cardNames()) === "Yours,Draft 1,Draft 2", `with the words kept the cards are ${await cardNames()}`);
   const keptAs = await page.evaluate((n) => window.__calls.slice(n).filter((c) => c.name === "EditDraft").map((c) => c.args), keptFrom);
-  expect(keptAs.length > 0 && keptAs.every((a) => a[2].startsWith(typedOver) && a[3] !== ""), `the card was kept as ${JSON.stringify(keptAs)}`);
+  expect(keptAs.length > 0 && keptAs.every((a) => a[3].startsWith(typedOver) && a[4] !== ""), `the card was kept as ${JSON.stringify(keptAs)}`);
   // The typing, the drafts, the place among the stories worked on, and
   // the pick.
   for (let i = 0; i < 4; i++) await press("z");

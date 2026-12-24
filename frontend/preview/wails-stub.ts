@@ -1092,13 +1092,13 @@ const Answers = {
         });
       case "EditEmail":
       case "EditDraft": {
-        const st = stubById(String(args[0]));
+        const st = stubById(String(args[1]));
         if (!(window as any).__editing) {
           stubDone.push(stubSnap());
           if (!st.mine) st.ownOf = st.picked;
         }
         (window as any).__editing = true;
-        const typed = method === "EditEmail" ? (args[3] as { headline: string; blurb: string }) : { headline: String(args[2]), blurb: String(args[3]) };
+        const typed = method === "EditEmail" ? (args[4] as { headline: string; blurb: string }) : { headline: String(args[3]), blurb: String(args[4]) };
         st.own = { ...typed, asked: "" };
         st.mine = true;
         return null;
@@ -1139,7 +1139,7 @@ const Answers = {
           if (!st.mine) st.picked = 0;
         });
       case "Retitle":
-        stubBrief.title = String(args[0]);
+        stubBrief.title = String(args[1]);
         return null;
       case "Preview": {
         const p = stubPreview();

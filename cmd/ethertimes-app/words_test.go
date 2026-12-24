@@ -104,10 +104,10 @@ func TestTheUsersWordsAreCheckedOnceTheFieldIsLeft(t *testing.T) {
 		{"The devnet starts on a Monday. I like it.", 2, []string{}, false},
 	} {
 		before := len(told())
-		if err := s.EditDraft(id, 0, "Devnet date set", c.blurb); err != nil {
+		if err := s.EditDraft(s.newest(), id, 0, "Devnet date set", c.blurb); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.EditDone(id); err != nil {
+		if _, err := s.EditDone(s.newest(), id); err != nil {
 			t.Fatal(err)
 		}
 		if got := marks(); len(asked) != c.asks || !slices.Equal(got, c.marks) {
@@ -162,10 +162,10 @@ func TestTheMarksComeBackWithTheWords(t *testing.T) {
 		asked int
 	}{
 		{"typed", func() error {
-			if err := s.EditDraft(id, 0, "Devnet date set", "The devnet starts on a Tuesday."); err != nil {
+			if err := s.EditDraft(s.newest(), id, 0, "Devnet date set", "The devnet starts on a Tuesday."); err != nil {
 				return err
 			}
-			_, err := s.EditDone(id)
+			_, err := s.EditDone(s.newest(), id)
 			return err
 		}, true, 1},
 		{"undone", func() error { _, err := s.UndoAct(); return err }, false, 1},
@@ -199,10 +199,10 @@ func TestACheckOfWordsChangedSinceEnds(t *testing.T) {
 		}
 	})
 	for i, blurb := range []string{"It starts on a Tuesday.", "It starts on a Monday."} {
-		if err := s.EditDraft(id, 0, "Devnet date set", blurb); err != nil {
+		if err := s.EditDraft(s.newest(), id, 0, "Devnet date set", blurb); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.EditDone(id); err != nil {
+		if _, err := s.EditDone(s.newest(), id); err != nil {
 			t.Fatal(err)
 		}
 		if i == 0 {

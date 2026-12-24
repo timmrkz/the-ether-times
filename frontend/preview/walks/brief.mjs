@@ -580,10 +580,10 @@ try {
   expect(/^\w+day's brief · No\. \d+ · \d+ \w+$/.test(subject), `the subject reads ${JSON.stringify(subject)}, not the day's brief`);
   await page.getByLabel("Subject").fill("A title of my own");
   await page.getByLabel("Subject").press("Enter");
-  await until(() => window.__calls.some((c) => c.name === "EditDone" && c.args?.[0] === ""));
+  await until(() => window.__calls.some((c) => c.name === "EditDone" && c.args?.[1] === ""));
   await settled();
   const preview = await page.evaluate(() => window.__calls.filter((c) => c.name === "Retitle").at(-1)?.args);
-  expect(preview?.[0] === "A title of my own", `Retitle was asked ${JSON.stringify(preview)}`);
+  expect(preview?.[1] === "A title of my own", `Retitle was asked ${JSON.stringify(preview)}`);
 
   say("Emptied, the subject goes back to the one Settings makes");
   await page.getByLabel("Subject").fill("");
@@ -591,7 +591,7 @@ try {
   await until((s) => document.querySelector(".pane .subject input")?.value === s, subject);
   await page.getByLabel("Subject").fill("A title of my own");
   await page.getByLabel("Subject").press("Enter");
-  await until(() => window.__calls.filter((c) => c.name === "Retitle").at(-1)?.args?.[0] === "A title of my own");
+  await until(() => window.__calls.filter((c) => c.name === "Retitle").at(-1)?.args?.[1] === "A title of my own");
   await settled();
 
   // The icon half of Publish, which turns it over.
@@ -747,12 +747,13 @@ try {
   await until(() => document.querySelector("dialog")?.open);
   // Work in the background changes the brief, as drafting after a
   // collection would: straight to the Go side, past the interface.
-  await page.evaluate(() =>
-    fetch("/call", {
+  await page.evaluate(
+    (brief) => fetch("/call", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: "main.EtherTimes.Retitle", args: ["A title changed meanwhile"] }),
+      body: JSON.stringify({ name: "main.EtherTimes.Retitle", args: [brief, "A title changed meanwhile"] }),
     }),
+    preview[0],
   );
   await page.locator("dialog button", { hasText: "Send now" }).click();
   await until(() => document.querySelector(".toast")?.textContent.includes("changed since you looked at it"));
@@ -1247,9 +1248,28 @@ try {
 
   say("A brief opened after it leaves it an earlier brief that never went out: the arrow left of the date shows it read only, Not sent");
   const unsentDate = await title();
+  // With the subject typed into as it opens, issue 570: what was typed
+  // stays with the brief it was typed on, and Return, pressed once the
+  // next brief stands there, puts nothing of it on that one.
+  await press("p");
+  const subjectNow = () => page.getByLabel("Subject").inputValue();
+  await until(() => document.querySelector(".pane .subject input")?.value);
+  await page.getByLabel("Subject").click();
+  await page.keyboard.press("End");
+  const typedFrom = await page.evaluate(() => window.__calls.length);
+  await page.keyboard.type(" of the day before");
+  const typedSubject = await subjectNow();
+  await until((n) => window.__calls.slice(n).some((c) => c.name === "Retitle"), typedFrom);
+  await settled();
   await page.evaluate(() => fetch("/brief/new", { method: "POST" }));
   await until((d) => document.querySelector(".today .step-day .date")?.textContent !== d, unsentDate);
   const newestDate = await title();
+  await until((s) => document.querySelector(".pane .subject input")?.value !== s, typedSubject);
+  await page.keyboard.press("Enter");
+  await settled();
+  const retitled = await page.evaluate((n) => window.__calls.slice(n).filter((c) => c.name === "Retitle").map((c) => c.args), typedFrom);
+  expect(new Set(retitled.map((a) => a[0])).size === 1 && !(await subjectNow()).includes("of the day before"), `with the next brief open the subject reads ${await subjectNow()}, after ${JSON.stringify(retitled)}`);
+  await press("p");
 
   say("Searches lists the search of a story two briefs hold once, and draws: in Tim's report of 22 December 2026 the page was empty, since a brief that never went out held the stories the next one took over");
   await page.locator('nav.pages button[aria-label="Searches"]').click();

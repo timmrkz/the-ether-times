@@ -108,33 +108,59 @@
   let title = $state<HTMLInputElement>();
   let typing = $state(false);
   let saving: number | null = null;
+  // The words as the field held them at the last key, and the brief they
+  // are the subject of. Read as they are kept, they were another field's:
+  // a page gone leaves none, and the next brief may stand there by then,
+  // issue 570.
+  type Words = { brief: string; subject: string };
+  let words: Words | null = null;
+  let kept: Words | null = null;
+  let turn = 0;
   $effect(() => {
     if (!p || typing || old) return;
     if (title && title.value !== p.title) title.value = p.title;
   });
   function changed() {
     typing = true;
+    turn++;
+    words = { brief: words?.brief ?? p?.brief ?? "", subject: title?.value.trim() ?? "" };
     if (saving) clearTimeout(saving);
     saving = afterRest(save, 300);
   }
   function save() {
     if (saving) clearTimeout(saving);
     saving = null;
-    const t = title?.value.trim() ?? "";
+    if (!words || words === kept) return;
+    kept = words;
+    const { brief, subject } = words;
     today.notes = today.notes
-      .then(() => api.retitle(t))
+      .then(() => api.retitle(brief, subject))
       .then(() => preview.load())
       .catch((e) => toasts.say("today", errorText(e), { report: true }));
   }
   function left() {
-    if (!typing) return;
+    if (!words) return;
     save();
+    const { brief } = words;
+    const n = turn;
+    words = null;
     today.notes = today.notes
-      .then(() => api.editDone(""))
+      .then(() => api.editDone(brief, ""))
       .then((t) => today.take(t, true))
       .catch(() => {})
-      .finally(() => (typing = false));
+      .finally(() => n === turn && (typing = false));
   }
+  // The next brief, opened under the hand, takes the field over at once.
+  // The one before takes no act any more, so nothing is logged on it.
+  $effect(() => {
+    const now = p?.brief;
+    if (!now || !words || now === words.brief) return;
+    save();
+    words = null;
+    typing = false;
+  });
+  // A pane that goes says nothing of its fields in WebKit.
+  onDestroy(left);
   function key(e: KeyboardEvent) {
     if (e.key === "Enter") {
       e.preventDefault();
@@ -206,7 +232,7 @@
       case "ethertimes-typing":
         tagMenu = null;
         if (m.story && !today.readOnly) hand("the words", m.story);
-        mailTyping.into(today.readOnly ? "" : m.story, m.draft, m.words);
+        mailTyping.into(p?.brief ?? "", today.readOnly ? "" : m.story, m.draft, m.words);
         if (!m.story) letGo();
         break;
       case "ethertimes-typed":
@@ -341,6 +367,7 @@
   // in the brief, as Remove tag on its card does, and Z takes it back.
   async function untagStory(story: string, handle: string) {
     tagMenu = null;
+    const brief = p?.brief ?? "";
     try {
       await today.notes;
       const s = await api.story(story);
@@ -348,8 +375,8 @@
       const c = s.cards.find((c) => c.at === at);
       const span = c && findTags(c.blurb, tags.kept).find((t) => handleKey(t.tag.handle) === handleKey(handle));
       if (!c || !span) return;
-      await api.editDraft(story, c.at, c.headline, withoutTag(c.blurb, span));
-      await api.editDone(story);
+      await api.editDraft(brief, story, c.at, c.headline, withoutTag(c.blurb, span));
+      await api.editDone(brief, story);
       today.load();
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });

@@ -14,8 +14,9 @@ import { today } from "./today.svelte";
 import { toasts } from "./toast.svelte";
 
 class MailTyping {
-  // The story the keyboard is in, "" for none.
+  // The story the keyboard is in, "" for none, and the brief it is of.
   story = $state("");
+  private brief = "";
   // How many stories left are still on their way into their drafts.
   private keeping = $state(0);
   // What the email read there as its draft was last kept, which says what
@@ -36,11 +37,12 @@ class MailTyping {
     return !!this.story || this.keeping > 0;
   }
 
-  // into says the keyboard went into a story, which shows a draft and reads
-  // words, or into none for "".
-  into(story: string, draft = -1, words?: EmailWords) {
-    if (story === this.story) return;
+  // into says the keyboard went into a story of brief, which shows a draft
+  // and reads words, or into none for "".
+  into(brief: string, story: string, draft = -1, words?: EmailWords) {
+    if (story === this.story && (!story || brief === this.brief)) return;
     this.left();
+    this.brief = brief;
     this.story = story;
     this.kept = words ? { draft, words } : null;
     if (story) today.stand(story);
@@ -68,12 +70,12 @@ class MailTyping {
   private save() {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    const { story, words, kept } = this;
+    const { brief, story, words, kept } = this;
     if (!words || !kept) return;
     this.words = null;
     // Every act waits for it, see today.notes.
     today.notes = today.notes
-      .then(() => api.editEmail(story, kept.draft, kept.words, words))
+      .then(() => api.editEmail(brief, story, kept.draft, kept.words, words))
       .then(() => void (kept.words = words))
       .catch((e) => toasts.say("today", errorText(e), { report: true }));
   }
@@ -81,14 +83,14 @@ class MailTyping {
   // left lets go of the story: the last words are kept, logged as one
   // act, and the email is read with them in it before it is shown.
   left() {
-    const story = this.story;
+    const { brief, story } = this;
     this.save();
     this.story = "";
     if (!this.changed) return;
     this.changed = false;
     this.keeping++;
     today.notes = today.notes
-      .then(() => today.logged(story, () => api.editDone(story)))
+      .then(() => today.logged(story, () => api.editDone(brief, story)))
       .catch((e) => toasts.say("today", errorText(e), { report: true }))
       .then(() => preview.load())
       .finally(() => this.keeping--);

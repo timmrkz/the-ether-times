@@ -62,6 +62,9 @@
     stopping = false,
   }: { id: string; cards: DraftCard[]; waiting?: number; drafting?: boolean; stopping?: boolean } = $props();
   const id = untrack(() => given);
+  // The brief the cards are of, which what is typed on them is kept on
+  // though the next one opens under the hand, issue 570.
+  const brief = untrack(() => today.now?.brief ?? "");
 
   // The card typed into: the one being edited while that lasts, even
   // once Go says Tim's own wording is picked, so the field keeps its
@@ -177,7 +180,7 @@
     put(w.at, w.headline, w.blurb);
   }
   function put(at: number, headline: string, blurb: string) {
-    saved = saved.then(() => api.editDraft(id, at, headline, blurb)).catch((e) => toasts.say("today", errorText(e), { report: true }));
+    saved = saved.then(() => api.editDraft(brief, id, at, headline, blurb)).catch((e) => toasts.say("today", errorText(e), { report: true }));
     today.notes = saved;
   }
   function left(e: FocusEvent) {
@@ -196,7 +199,7 @@
   function log() {
     const n = ++turn;
     saved = saved
-      .then(() => today.logged(id, () => api.editDone(id)))
+      .then(() => today.logged(id, () => api.editDone(brief, id)))
       .catch((e) => toasts.say("today", errorText(e), { report: true }))
       .finally(() => n === turn && (editing = null));
     today.notes = saved;
