@@ -177,7 +177,7 @@ func joinRule(words int, why bool) string {
 		"One fact is the reason they give for the other, or both are part of one plan, or one led to the other, or it is a share of it, larger or smaller than it, or what it was before. " +
 		"The first ties the core's own facts. A shared topic or the same days tie nothing.\n"
 	if why {
-		ties = "on why the news happened, by name and never where it was read, as the sources say it under \"" + whyHead + "\". One is enough where they give one reason.\n"
+		ties = "that ties the core's news to why it happened, both by name and with a word like because, as the sources say it under \"" + whyHead + "\", and never says where it was read. One is enough where they give one reason.\n"
 	}
 	return fmt.Sprintf("The core is the story's own news, never news of others. After it write joins, the story's bridges: up to %d, each one sentence of at most %d words "+ties+
 		"Then write each blurb in two parts that read on as one. tells, about %d words in %s: the core's news as its angle puts it. "+
