@@ -477,8 +477,15 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 		t.Facts, t.Dropped, t.Cut = got.added, got.dropped, got.cut
 	}
 	t.Closed = st.answer(answers)
-	r.doing(StepPlanning, "")
-	closed, err := r.ask(ctx, st)
+	// No turn reads what the last one would plan, so it only says which
+	// questions its facts answer, the last of sorting them. Links a page
+	// gave stay for Research again, whose first turn plans anew.
+	step, ask := StepPlanning, r.ask
+	if n == maxTurns {
+		step, ask = StepSorting, r.check
+	}
+	r.doing(step, "")
+	closed, err := ask(ctx, st)
 	if err != nil {
 		return t, err
 	}

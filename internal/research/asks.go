@@ -348,15 +348,83 @@ type asked struct {
 	} `json:"own"`
 }
 
+// answers is the facts that answer each question, by its id.
+func (a asked) answers() map[int][]int {
+	out := map[int][]int{}
+	for _, q := range a.Answered {
+		out[q.Question] = append(out[q.Question], q.Facts...)
+	}
+	return out
+}
+
 const askSystem = `You plan the research of a news story about Ethereum.
 From the file, say which open questions its facts now answer, by the ids of those facts.
 For each open question still unanswered, pick the numbered links most likely to answer it, the closest to the source first.
 You may raise up to 3 new questions this story in particular raises, each under one numbered research question it serves, growing from one fact of the file by its id, with your guess at the answer and the links that may confirm or refute it. Ask only what a page published by now can state as a fact: who, what, which, when, how much, how it works, or the reason somebody gave. Never ask what will happen, what it could lead to, what effect it has on a market, a price or a sentiment, or whether two things go together: no page states it. Raise fewer questions, or none, rather than a guess. Name in the question and the guess the projects, companies, people and numbers the answer would hold: the app's archive is searched by those words. Never ask what the file answers or what was asked before.`
 
-const askSchema = `{"type":"object","properties":{"answered":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"question":{"type":"integer"},"facts":{"type":"array","maxItems":30,"items":{"type":"integer"}}},"required":["question","facts"]}},"leads":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"question":{"type":"integer"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["question","links"]}},"own":{"type":"array","maxItems":3,"items":{"type":"object","properties":{"text":{"type":"string"},"serves":{"type":"integer"},"from":{"type":"integer"},"guess":{"type":"string"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["text","serves","from","guess","links"]}}},"required":["answered","leads","own"]}`
+// answeredSchema is the questions the file answers, which the plan and the
+// check of the last turn both say.
+const answeredSchema = `"answered":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"question":{"type":"integer"},"facts":{"type":"array","maxItems":30,"items":{"type":"integer"}}},"required":["question","facts"]}}`
+
+const askSchema = `{"type":"object","properties":{` + answeredSchema + `,"leads":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"question":{"type":"integer"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["question","links"]}},"own":{"type":"array","maxItems":3,"items":{"type":"object","properties":{"text":{"type":"string"},"serves":{"type":"integer"},"from":{"type":"integer"},"guess":{"type":"string"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["text","serves","from","guess","links"]}}},"required":["answered","leads","own"]}`
+
+// checkSystem and checkSchema are the last turn's, which plans nothing:
+// no turn is left to read the links it would pick or to answer the
+// questions it would raise, and they were most of what the plan writes.
+// Which questions the facts answer is still asked, in the plan's words.
+const checkSystem = `You check the research of a news story about Ethereum.
+From the file, say which open questions its facts now answer, by the ids of those facts.`
+
+const checkSchema = `{"type":"object","properties":{` + answeredSchema + `},"required":["answered"]}`
 
 // maxShownLeads is the most links of the frontier the plan is made from.
 const maxShownLeads = 40
+
+// file is the head of an ask about the research as it stands: what the
+// story is, in the words the file gives it. The facts follow by their
+// ids, each in one wording, Fact.Words, and without the pages a draft is
+// shown, about 1,000 tokens fewer to read, issue 188.
+func (st *state) file(w *strings.Builder) {
+	if st.res.Core != "" {
+		fmt.Fprintf(w, "Core: %s\n", stories.Uncited(st.res.Core))
+	}
+	if st.res.Background != "" {
+		fmt.Fprintf(w, "Background: %s\n", stories.Uncited(st.res.Background))
+	}
+	for _, s := range st.res.Sides {
+		fmt.Fprintf(w, "Side of %s: %s\n", s.Who, stories.Uncited(s.Says))
+	}
+}
+
+// questionsAndFacts shows every question with its state, and every fact,
+// each by its id.
+func (st *state) questionsAndFacts(w *strings.Builder) {
+	w.WriteString("\nQuestions:\n")
+	for _, q := range st.res.Questions {
+		fmt.Fprintf(w, "%d. %s (%s)\n", q.ID, q.Text, q.State)
+	}
+	w.WriteString("\nFacts by id:\n")
+	for _, f := range st.res.Facts {
+		fmt.Fprintf(w, "%d. %s\n", f.ID, f.Words())
+	}
+}
+
+// check asks which open questions the file answers, once the last turn
+// has read its pages, and says how many it closed. With no question open
+// it asks nothing.
+func (r Run) check(ctx context.Context, st *state) (int, error) {
+	if st.open() == 0 {
+		return 0, nil
+	}
+	var w strings.Builder
+	st.file(&w)
+	st.questionsAndFacts(&w)
+	got, err := ask[asked](ctx, r.Model, "the questions the facts answer", stories.Ask{System: checkSystem, User: w.String(), Schema: checkSchema, MaxTokens: 1200})
+	if err != nil {
+		return 0, err
+	}
+	return st.answer(got.answers()), nil
+}
 
 // ask asks which questions the file answers, where the open ones may be
 // answered, and what the story raises, checks every answer against the
@@ -365,18 +433,7 @@ const maxShownLeads = 40
 func (r Run) ask(ctx context.Context, st *state) (int, error) {
 	leads := st.pick(maxShownLeads, false)
 	var w strings.Builder
-	// The file is shown once, its facts by their ids below, each in one
-	// wording, Fact.Words, and without the pages a draft is shown, about
-	// 1,000 tokens fewer to read, issue 188.
-	if st.res.Core != "" {
-		fmt.Fprintf(&w, "Core: %s\n", stories.Uncited(st.res.Core))
-	}
-	if st.res.Background != "" {
-		fmt.Fprintf(&w, "Background: %s\n", stories.Uncited(st.res.Background))
-	}
-	for _, s := range st.res.Sides {
-		fmt.Fprintf(&w, "Side of %s: %s\n", s.Who, stories.Uncited(s.Says))
-	}
+	st.file(&w)
 	w.WriteString("\nResearch questions:\n")
 	fixed := 0
 	for _, q := range st.res.Questions {
@@ -385,14 +442,7 @@ func (r Run) ask(ctx context.Context, st *state) (int, error) {
 			fmt.Fprintf(&w, "R%d. %s\n", fixed, q.Text)
 		}
 	}
-	w.WriteString("\nQuestions:\n")
-	for _, q := range st.res.Questions {
-		fmt.Fprintf(&w, "%d. %s (%s)\n", q.ID, q.Text, q.State)
-	}
-	w.WriteString("\nFacts by id:\n")
-	for _, f := range st.res.Facts {
-		fmt.Fprintf(&w, "%d. %s\n", f.ID, f.Words())
-	}
+	st.questionsAndFacts(&w)
 	w.WriteString("\nLinks not read yet:\n")
 	for i, p := range leads {
 		fmt.Fprintf(&w, "%d. %s %s\n", i+1, p.lead.Link, reason(p.lead))
@@ -401,11 +451,7 @@ func (r Run) ask(ctx context.Context, st *state) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	answers := map[int][]int{}
-	for _, a := range got.Answered {
-		answers[a.Question] = append(answers[a.Question], a.Facts...)
-	}
-	closed := st.answer(answers)
+	closed := st.answer(got.answers())
 	link := func(n int) (string, bool) {
 		if n < 1 || n > len(leads) {
 			return "", false

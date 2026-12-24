@@ -914,7 +914,10 @@ func (st *state) settled(answer []int) bool {
 
 // settle ends what can no longer move: a question whose pages gave
 // nothing deadPages times is dead, and after the first turn an open
-// question no lead on the frontier is for is not found.
+// question no lead on the frontier is for is not found. The last turn
+// picks no links for the open ones, see Run.check, so there a question
+// is only not found once no link is left at all, or the drafts would be
+// told so of one the links left may still answer.
 func (st *state) settle(turn int) {
 	for i := range st.res.Questions {
 		q := &st.res.Questions[i]
@@ -925,7 +928,7 @@ func (st *state) settle(turn int) {
 			q.State = store.QuestionDead
 			continue
 		}
-		if turn > 1 && !st.hasLead(q.ID, true) {
+		if turn > 1 && !st.hasLead(q.ID, true) && (turn < maxTurns || len(st.res.Frontier) == 0) {
 			q.State = store.QuestionUnfound
 		}
 	}
