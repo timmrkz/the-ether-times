@@ -15,16 +15,10 @@ import (
 
 // SearchesPage is what the Searches page shows, ported from
 // Speaker Trail's Searches screen: every search Find sources asks Exa,
-// in the order the next run takes them, with the counts over the list,
-// and the sites the searches leave out, see discover.Listed and
+// in the order the next run takes them, and the sites the searches leave out, see discover.Listed and
 // docs/decisions/2026-12-12-an-engine-for-primary-sources.md.
 type SearchesPage struct {
 	Searches []SearchRow `json:"searches"`
-	// All is how many searches for sources there are, Added how many found
-	// one the user added, and Paused how many are paused.
-	All    int `json:"all"`
-	Added  int `json:"added"`
-	Paused int `json:"paused"`
 	// Open is what searching the questions research left open brings.
 	Open OpenQuestions `json:"open"`
 	// Excluded are the sites left out, in the order they are kept.
@@ -123,8 +117,7 @@ func (s *EtherTimes) Searches() (SearchesPage, error) {
 	if err != nil {
 		return SearchesPage{}, err
 	}
-	page := SearchesPage{Searches: make([]SearchRow, 0, len(l.Rows)), All: l.All, Added: l.Added, Paused: l.Paused,
-		Excluded: make([]ExcludedSite, 0, len(l.Excluded))}
+	page := SearchesPage{Searches: make([]SearchRow, 0, len(l.Rows)), Excluded: make([]ExcludedSite, 0, len(l.Excluded))}
 	for _, r := range l.Rows {
 		row := SearchRow{Key: r.Key, Words: r.Words, Way: string(r.Way), From: r.From, Next: r.Next, Again: r.Again,
 			Pages: r.Pages, Failed: r.Failed, Paused: r.Paused, Found: r.Found, Added: r.Added, Data: r.Data}

@@ -1,5 +1,5 @@
 // What searching the web for the questions research left open brings and
-// costs, as the four cards at the top of Searches say it, the look Tim
+// costs, as the four cards on the tab Questions of Searches say it, the look Tim
 // picked on 24 December 2026: the numbers of one week, large, and under
 // them a bar for each week, its number on top, and under the cards the
 // questions themselves, see components/OpenQuestions.svelte.
@@ -61,11 +61,18 @@ export function cards(o: OpenQuestions, at: number): Card[] {
   ];
 }
 
+// The place of the week shown: the one picked by its first day, since the
+// weeks move on at midnight, and the last seven days while none is.
+export function weekAt(weeks: OpenWeek[], picked: string): number {
+  const i = weeks.findIndex((w) => w.from === picked);
+  return i < 0 ? weeks.length - 1 : i;
+}
+
 // The questions searched for in week w, or, while something is typed in
 // the field of Searches, those of every week that hold it.
-export function questionsOf(rows: SearchRow[], w: OpenWeek, typed: string): SearchRow[] {
+export function questionsOf(rows: SearchRow[], w: OpenWeek | undefined, typed: string): SearchRow[] {
   const all = rows.filter(isQuestion);
-  return typed.trim() ? shownSearches(all, typed) : all.filter((r) => r.day >= w.from && r.day <= w.to);
+  return typed.trim() || !w ? shownSearches(all, typed) : all.filter((r) => r.day >= w.from && r.day <= w.to);
 }
 
 // What became of a question, so the rows say which the cards count: a

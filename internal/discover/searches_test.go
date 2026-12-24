@@ -119,9 +119,6 @@ func TestAPausedSearchIsNotAskedAndNextSaysTheOrder(t *testing.T) {
 	if !slices.Equal(words, []string{"yours true false: release notes of Ethereum consensus clients", "story true false: New client", "story false true: Blob streaming"}) {
 		t.Errorf("Searches lists %q", words)
 	}
-	if list.All != 3 || list.Paused != 1 {
-		t.Errorf("counted %d, %d paused", list.All, list.Paused)
-	}
 	if len(e.asked) != 0 {
 		t.Errorf("Searches asked %q, want nothing", e.asked)
 	}

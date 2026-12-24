@@ -495,32 +495,36 @@ const searchRows: SearchRow[] = [
 ];
 const searchGone = new Set<string>();
 // What searching the questions left open brought, eight weeks of it, as
-// store.OpenByWeek adds them up. With openfew hardly any were answered
-// lately, with openfirst it is the first week, and with opennone nothing
-// was searched yet.
-function stubOpen(): OpenQuestions {
-  const few = location.search.includes("openfew");
-  const counts = few
-    ? [[38, 14, 8], [55, 24, 13], [52, 25, 15], [57, 27, 17], [49, 22, 14], [54, 9, 4], [31, 3, 1], [14, 1, 1]]
+// store.OpenByWeek adds them up, each week with as many rows as it counts,
+// as Go counts the cards from the rows. With openfew hardly any were
+// answered lately, with openfirst it is the first week, and with opennone
+// nothing was searched yet.
+const openCounts = (() => {
+  const all = location.search.includes("openfew")
+    ? [[38, 14, 8], [55, 24, 13], [52, 25, 15], [57, 27, 17], [49, 22, 14], [54, 9, 4], [31, 3, 1], [14, 2, 1]]
     : [[38, 14, 8], [55, 24, 13], [52, 25, 15], [57, 27, 17], [49, 22, 14], [56, 29, 18], [54, 27, 19], [55, 28, 20]];
   if (location.search.includes("openfirst")) {
-    counts.fill([0, 0, 0], 0, 7);
-    counts[7] = [4, 2, 1];
+    all.fill([0, 0, 0], 0, 7);
+    all[7] = [4, 2, 1];
   }
-  const none = location.search.includes("opennone");
-  if (none) counts.fill([0, 0, 0]);
-  const on = (days: number) => new Date(Date.now() - days * stubDay).toLocaleDateString("sv-SE");
-  const weeks = counts.map(([searched, answered, drafted], i) => ({ from: on(7 * (7 - i) + 6), to: on(7 * (7 - i)), searched, answered, drafted, micros: searched * 7_000 }));
-  return { weeks, spent: none ? 0 : 1_160_000, budget: 3_000_000, few: few ? 2 : 0 };
+  return location.search.includes("opennone") ? all.map(() => [0, 0, 0]) : all;
+})();
+// The questions above are of the last two weeks, and the rest say only
+// which they are.
+const openRows = openCounts.flatMap(([searched, answered, drafted], i) => {
+  const written = searchRows.filter((r) => r.way === "gap" && r.day >= dayBefore(7 * (7 - i) + 6) && r.day <= dayBefore(7 * (7 - i))).slice(0, searched);
+  const has = (is: (r: SearchRow) => boolean) => written.filter(is).length;
+  const [told, found] = [drafted - has((r) => r.told), answered - has((r) => r.answered)];
+  return [...written, ...Array.from({ length: searched - written.length }, (_, j) => question(`w${i}q${j}`, `What did story ${j + 1} of week ${i + 1} leave open?`, `Story ${j + 1} of week ${i + 1}`, 7 * (7 - i) + 4 + (j % 3), { answered: j < found, told: j < told }))];
+});
+function stubOpen(): OpenQuestions {
+  const weeks = openCounts.map(([searched, answered, drafted], i) => ({ from: dayBefore(7 * (7 - i) + 6), to: dayBefore(7 * (7 - i)), searched, answered, drafted, micros: searched * 7_000 }));
+  return { weeks, spent: openRows.length ? 1_160_000 : 0, budget: 3_000_000, few: location.search.includes("openfew") ? 2 : 0 };
 }
 function stubSearches(): SearchesPage {
   const group = (r: SearchRow) => (r.paused ? 3 : r.next ? 0 : r.asked ? 1 : 2);
-  const searches = searchRows.filter((r) => !searchGone.has(r.key)).map((r) => ({ ...r })).sort((a, b) => group(a) - group(b));
-  return {
-    searches, all: searches.filter((r) => r.way !== "gap").length, added: searches.filter((r) => r.added).length, paused: searches.filter((r) => r.paused).length,
-    open: stubOpen(),
-    excluded: [{ site: "x.com", left: 2 }, { site: "cointelegraph.com", left: 0 }],
-  };
+  const searches = [...searchRows.filter((r) => r.way !== "gap"), ...openRows].filter((r) => !searchGone.has(r.key)).map((r) => ({ ...r })).sort((a, b) => group(a) - group(b));
+  return { searches, open: stubOpen(), excluded: [{ site: "x.com", left: 2 }, { site: "cointelegraph.com", left: 0 }] };
 }
 
 // The token of a tag kept, as tags.go reads it, so the drafts and the

@@ -102,8 +102,8 @@ func TestAnOpenQuestionIsSearchedFor(t *testing.T) {
 		t.Fatal(err)
 	}
 	i := slices.IndexFunc(listed.Rows, func(r Row) bool { return r.Way == store.SearchGap })
-	if slices.ContainsFunc(listed.Rows, func(r Row) bool { return r.Key == "gap sy1 before" }) || listed.All != len(listed.Rows)-1 {
-		t.Errorf("Searches lists %+v and counts %d, want no question Find sources asked for sources, and the one searched for beside the count", listed.Rows, listed.All)
+	if slices.ContainsFunc(listed.Rows, func(r Row) bool { return r.Key == "gap sy1 before" }) {
+		t.Errorf("Searches lists %+v, want no question Find sources asked for sources", listed.Rows)
 	}
 	if i < 0 || listed.Rows[i].Words != "How did blob fees move over a year?" || listed.Rows[i].From != "Blob streaming" || !listed.Rows[i].Data || !listed.Rows[i].Asked.Equal(now) {
 		t.Errorf("Searches lists %+v, want the question of its story, a number over time", listed.Rows)

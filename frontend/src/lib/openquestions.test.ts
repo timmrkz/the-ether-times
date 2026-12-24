@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { OpenQuestions, OpenWeek, SearchRow } from "./api";
-import { answerOf, cards, daysOf, questionsOf } from "./openquestions";
+import { answerOf, cards, daysOf, questionsOf, weekAt } from "./openquestions";
 
 const week = (from: string, to: string, searched: number, answered = 0, drafted = 0): OpenWeek => ({ from, to, searched, answered, drafted, micros: searched * 7_000 });
 const quiet = week("2026-12-03", "2026-12-09", 0);
@@ -84,6 +84,13 @@ describe("the questions themselves", () => {
     expect(keys(last)).toEqual(["a", "b"]);
     expect(keys(before)).toEqual(["c", "d"]);
     expect(keys(quiet)).toEqual([]);
+  });
+
+  // The cards count the week shown, so the list and the tab's count are of
+  // that one week too.
+  test("are those of the last seven days until a week is picked, and again once it is gone", () => {
+    const weeks = [quiet, before, last];
+    expect([weekAt(weeks, ""), weekAt(weeks, before.from), weekAt(weeks, "2026-10-01")]).toEqual([2, 1, 2]);
   });
 
   test("are those of every week while something is typed", () => {

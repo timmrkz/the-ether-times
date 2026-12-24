@@ -41,7 +41,7 @@ func TestSearchesShowWhatFindSourcesLists(t *testing.T) {
 				{Search: istore.Search{Key: "s1", Words: "Older", Way: istore.SearchStory, Pages: 4, Failed: "Exa said 429"}, Asked: asked, Found: 2, Added: 1},
 				{Search: istore.Search{Key: "gap s1 0", Words: "Who runs it?", Way: istore.SearchGap, From: "Older", Answered: true}, Asked: asked.Add(12 * time.Hour)},
 			},
-			All: 2, Added: 1,
+			
 			Excluded: []discover.Excluded{{Site: "x.com", Left: 7}},
 		}, nil
 	}
@@ -62,7 +62,7 @@ func TestSearchesShowWhatFindSourcesLists(t *testing.T) {
 	if q := page.Searches[2]; q.Day != "2026-12-12" || !q.Answered || q.Told || older.Day != "" {
 		t.Errorf("a question searched for at 2 in the night in Berlin is %+v, beside %+v", q, older)
 	}
-	if page.All != 2 || page.Added != 1 || page.Paused != 0 || len(page.Excluded) != 1 || page.Excluded[0] != (ExcludedSite{Site: "x.com", Left: 7}) {
+	if len(page.Excluded) != 1 || page.Excluded[0] != (ExcludedSite{Site: "x.com", Left: 7}) {
 		t.Errorf("the page is %+v", page)
 	}
 }

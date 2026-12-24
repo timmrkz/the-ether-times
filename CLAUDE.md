@@ -658,7 +658,9 @@ messages, pull request text, code comments and chat replies.
   gets the rest: a click on a head sorts and a second turns it round, rows
   with nothing there come last either way, the order is kept over a
   restart, a removed row offers itself back, and a narrow window scrolls
-  the table under its first column. A kind clicked, `KindPill.svelte`,
+  the table under its first column. One tab holds one list, in every page
+  with more than one, `Tabs.svelte`, never one under the other on a long
+  page, as the user asked on 24 December 2026. A kind clicked, `KindPill.svelte`,
   shows that kind alone, the keys are `lib/pagekey.ts`, a search emptied puts
   the list back where it stood, `lib/keepscroll.svelte.ts`, and the field
   that takes a paste of links is `AddField.svelte`. What one page
@@ -786,9 +788,10 @@ messages, pull request text, code comments and chat replies.
   web for the one question still open its drafts need most, one a story
   until that is answered, held to a share of Exa's budget and to a few a
   day while hardly any are answered, as the user asked on 23 December 2026.
-  Four cards over the lists of Searches say by week what that brings and
-  costs, as they chose on 24 December 2026, each bar with its number, and
-  under them stand the questions of the week and which were answered. That
+  Four cards on the tab Questions of Searches say by week what that brings
+  and costs, as they chose on 24 December 2026, each bar with its number, and
+  under them stand the questions of the week and which were answered, the
+  same ones the cards count. That
   search reads news sites too, as they agreed that day.
   A story taken into the brief with no drafts
   is researched and drafted the same way by itself, as the user asked on

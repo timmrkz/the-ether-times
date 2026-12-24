@@ -154,7 +154,8 @@ The search is a turn of research, 3, with the one place for the limits.
   its story and what became of it, and in no list of the searches for
   sources. One Find sources asked, before research searched them itself,
   is not listed.
-- Searches shows the four counts by week, over the lists, in four cards,
+- Searches shows the four counts by week, on a tab of its own, Questions,
+  since every list there has a tab as on Sources and Tags, in four cards,
   as the user picked on 24 December 2026. They stand there before the first
   search too and say when it comes, since hidden they looked missing.
 - Drafts the user wrote or picked are never replaced, as with every

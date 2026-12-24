@@ -938,9 +938,6 @@ export function onFinding(fn: (f: SourceFinding) => void): () => void {
 // run takes them, the counts over the list, and the sites left out.
 export interface SearchesPage {
   searches: SearchRow[];
-  all: number;
-  added: number;
-  paused: number;
   open: OpenQuestions;
   excluded: ExcludedSite[];
 }

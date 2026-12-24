@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { SearchesPage, SearchRow } from "./api";
-import { actLabel, answered, canPause, columns, groupOf, kindOf, nameOf, offers, ownedByStory, sections, shownSearches, siteTyped, summary } from "./searches";
+import { actLabel, answered, canPause, columns, groupOf, kindOf, nameOf, offers, ownedByStory, counts, listOf, nothing, shownSearches, shownSites, siteTyped, tabs } from "./searches";
 import { firstSort, sorted } from "./table";
 
 // The Searches screen as it is written, to hold how it labels its rows.
@@ -52,17 +52,12 @@ describe("Searches", () => {
 
   // Rows with Pause stood among rows without, which Tim did not
   // understand on 24 December 2026.
-  test("every row of a list can be paused, or none", () => {
+  test("every row of a tab can be paused, or none", () => {
     const at = new Date(2026, 11, 12, 9, 30).toISOString();
     const rows = (["story", "like", "home", "gap", "yours", "built"] as const).flatMap((way) =>
       [{ next: true }, { again: true, asked: at }, { again: true }, { asked: at }, { asked: at, paused: true }].map((r, i) => row({ key: `${way}${i}`, way, ...r })),
     );
-    expect(sections(rows, true).map((s) => [s.group, new Set(s.rows.map(canPause))])).toEqual([
-      ["next", new Set([true])],
-      ["waiting", new Set([true])],
-      ["paused", new Set([true])],
-      ["asked", new Set([false])],
-    ]);
+    expect((["next", "waiting", "asked", "paused"] as const).map((tab) => [...new Set(listOf(rows, tab).map(canPause))])).toEqual([[true], [true], [false], [true]]);
   });
 
   // A question that asks for a number over time wants a source of data,
@@ -99,17 +94,7 @@ describe("Searches", () => {
     expect(columns.reduce((sum, c) => sum + c.share, 0)).toBe(100);
   });
 
-  test("the summary counts what there is", () => {
-    const page = (p: Partial<SearchesPage>): SearchesPage => ({ searches: [], all: 0, added: 0, paused: 0, open: { weeks: [], spent: 0, budget: 0, few: 0 }, excluded: [], ...p });
-    expect(summary(page({ all: 1 }))).toBe("1 search");
-    expect(summary(page({ all: 12, added: 2, paused: 1 }))).toBe("12 searches, 2 led to sources you added, 1 paused");
-    // A search typed that finds nothing says so, never the whole count
-    // over an empty list.
-    expect(summary(page({ all: 11 }), "prop amm", 0)).toBe("0 of 11 searches");
-    expect(summary(page({ all: 11 }), "  ", 0)).toBe("11 searches");
-  });
-
-  test("each row falls in the group its head names", () => {
+  test("each row falls on the tab its name says", () => {
     const at = new Date(2026, 11, 12, 9, 30).toISOString();
     expect(groupOf(row({ next: true }))).toBe("next");
     expect(groupOf(row({ asked: at }))).toBe("asked");
@@ -119,28 +104,40 @@ describe("Searches", () => {
     expect(groupOf(row({ paused: true, next: true, asked: at }))).toBe("paused");
   });
 
-  test("each list is a card of its own, what is over last, and Next is there even when empty", () => {
+  // Six lists stood under each other on one long page, and Tim asked for
+  // one on each tab on 24 December 2026, as on Sources and Tags.
+  test("each tab holds one list and counts it, and every search is on one of them", () => {
     const at = new Date(2026, 11, 12, 9, 30).toISOString();
-    const rows = [row({ key: "a", next: true }), row({ key: "b", next: true }), row({ key: "c", asked: at }), row({ key: "d", paused: true })];
-    expect(sections(rows, false).map((s) => [s.group, s.rows.map((r) => r.key)])).toEqual([
-      ["next", ["a", "b"]],
-      ["paused", ["d"]],
-      ["asked", ["c"]],
+    const searches = [
+      row({ key: "a", next: true }),
+      row({ key: "b", next: true }),
+      row({ key: "c", asked: at }),
+      row({ key: "d", paused: true, next: true }),
+      row({ key: "e", again: true }),
+      row({ key: "q", way: "gap", asked: at }),
+    ];
+    const page: SearchesPage = { searches, open: { weeks: [], spent: 0, budget: 0, few: 0 }, excluded: [{ site: "x.com", left: 0 }] };
+    expect(tabs.map(([tab]) => [tab, listOf(searches, tab).map((r) => r.key).join("")])).toEqual([
+      ["next", "ab"],
+      ["waiting", "e"],
+      ["asked", "c"],
+      ["paused", "d"],
+      ["questions", ""],
+      ["sites", ""],
     ]);
-    expect(sections([row({ key: "c", asked: at })], true).map((s) => [s.group, s.rows.length])).toEqual([
-      ["next", 0],
-      ["asked", 1],
-    ]);
-    expect(sections([], false)).toEqual([]);
-    // A row paused in the frame of the click, before the page is read
-    // again, goes to Paused, and no list is there twice.
-    const mid = [row({ key: "a", next: true }), row({ key: "b", next: true, paused: true }), row({ key: "c", next: true })];
-    expect(sections(mid, false).map((s) => [s.group, s.rows.map((r) => r.key)])).toEqual([
-      ["next", ["a", "c"]],
-      ["paused", ["b"]],
-    ]);
-    // Next never seems gone while nothing is typed, even with nothing due.
-    expect(sections([row({ key: "c", asked: at })], true).map((s) => s.group)).toEqual(["next", "asked"]);
+    const held = counts(page, 1);
+    expect(tabs.map(([tab]) => held[tab])).toEqual([2, 1, 1, 1, 1, 1]);
+    // Every tab but Questions, whose cards say it, says how it fills.
+    expect(tabs.map(([tab]) => tab).filter((tab) => !(tab in nothing))).toEqual(["questions"]);
+  });
+
+  test("the sites left out are found by a part of their name or a link to them", () => {
+    const sites = [{ site: "coindesk.com", left: 1 }, { site: "x.com", left: 0 }];
+    const found = (typed: string) => shownSites(sites, typed).map((s) => s.site);
+    expect(found("")).toEqual(["coindesk.com", "x.com"]);
+    expect(found("Desk")).toEqual(["coindesk.com"]);
+    expect(found("https://www.coindesk.com/markets")).toEqual(["coindesk.com"]);
+    expect(found("kind:yours")).toEqual([]);
   });
 
   test("typing narrows by the words and by what made a search", () => {

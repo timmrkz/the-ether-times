@@ -1,42 +1,52 @@
 <script lang="ts">
-  // What searching the web for the questions research left open brings and
-  // costs, four cards at the top of Searches, as Tim picked on 24 December
-  // 2026: how many were answered, how many of the answers a draft told,
-  // what the searches cost and what an answer did, for the last seven
-  // days, with a bar for each week and its number on top. All four show
-  // the week the pointer is on, and a click on a bar keeps it. Under them,
-  // behind one click, the questions searched that week, each with its
-  // story and whether it was answered, as Tim asked on 24 December 2026.
-  // See lib/openquestions.ts for the words.
-  import Disclosure from "./Disclosure.svelte";
+  // The tab Questions of Searches: what searching the web for the
+  // questions research left open brings and costs, four cards, as Tim
+  // picked on 24 December 2026: how many were answered, how many of the
+  // answers a draft told, what the searches cost and what an answer did,
+  // for the last seven days, with a bar for each week and its number on
+  // top. All four show the week the pointer is on, and a click on a bar
+  // keeps it. Under them, the questions searched that week, each with its
+  // story and whether it was answered, as he asked the same day. The
+  // cards are counted from these rows, see store.Data.OpenAsked. See
+  // lib/openquestions.ts for the words.
   import Info from "./Info.svelte";
   import KindPill from "./KindPill.svelte";
   import Table from "./Table.svelte";
+  import type { Snippet } from "svelte";
   import type { OpenQuestions, SearchRow } from "../lib/api";
-  import { answerOf, answersSaid, cards, columns, daysOf, questionsOf } from "../lib/openquestions";
+  import { answerOf, answersSaid, cards, columns, daysOf } from "../lib/openquestions";
   import { kindOf } from "../lib/searches";
   import { shows } from "../lib/shows";
   import { Sorting } from "../lib/sorting.svelte";
   import { lastCollected } from "../lib/sources";
 
-  let { open, searches, now, typed = $bindable() }: { open: OpenQuestions; searches: SearchRow[]; now: Date; typed: string } = $props();
+  let {
+    open,
+    questions,
+    at,
+    now,
+    typed = $bindable(),
+    onpick,
+    before,
+  }: {
+    open: OpenQuestions;
+    // The questions listed, and the week shown, by its place in open.weeks.
+    questions: SearchRow[];
+    at: number;
+    now: Date;
+    typed: string;
+    onpick: (from: string) => void;
+    // What the field offers for what is typed, rows over the questions.
+    before?: Snippet;
+  } = $props();
 
-  // The week picked, by its first day, since the weeks move on at midnight,
-  // the last seven days while none is.
-  let picked = $state("");
   const weeks = $derived(open.weeks);
-  const at = $derived.by(() => {
-    const i = weeks.findIndex((w) => w.from === picked);
-    return i < 0 ? weeks.length - 1 : i;
-  });
   // The week the pointer is on, by its place, -1 while it is on none.
   let over = $state(-1);
   const shown = $derived(over < 0 || over >= weeks.length ? at : over);
 
-  let listed = $state(false);
-  const questions = $derived(weeks[at] ? questionsOf(searches, weeks[at], typed) : []);
   const sorting = new Sorting("questions", { key: "asked", down: true });
-  $effect(() => shows("questions searched", listed ? `${questions.length}` : "closed"));
+  $effect(() => shows("questions searched", `${questions.length}`));
   $effect(() => {
     const w = weeks[at];
     if (w) shows("open questions", `${w.from} to ${w.to}, ${w.answered} of ${w.searched} answered, ${w.drafted} in drafts, ${w.micros} micros`);
@@ -44,21 +54,20 @@
 </script>
 
 {#if weeks.length > 0}
-  <section class="group" aria-label="Open questions">
-    <h2>
-      Open questions<Info label="What open questions are">
-        Before research on a story ends, the app searches the web once for the question left open that its drafts need most, and reads what it finds. A news site may answer it, though Find sources leaves those out. Reached a draft counts the answers a draft tells. They have a share of Exa's monthly budget, so your own searches always keep the rest.
-      </Info>
-    </h2>
-    <div class="stats">
-      {#each cards(open, shown) as c (c.label)}
+  <div class="open">
+    <div class="stats" role="group" aria-label="Open questions">
+      {#each cards(open, shown) as c, n (c.label)}
         <div class="stat">
-          <div class="label muted">{c.label}</div>
+          <div class="label muted">
+            {c.label}{#if n === 0}<Info label="What open questions are">
+                Before research on a story ends, the app searches the web once for the question left open that its drafts need most, and reads what it finds. A news site may answer it, though Find leaves those out. Reached a draft counts the answers a draft tells. The searches have a share of Exa's monthly budget, so your own always keep the rest.
+              </Info>{/if}
+          </div>
           <div class="value">{c.value}</div>
           <div class="sub" class:muted={!c.warn} class:warn={c.warn}>{c.sub}</div>
           <div class="bars" role="presentation" onpointerleave={() => (over = -1)}>
             {#each weeks as w, i (w.from)}
-              <button class="week" class:on={i === at} class:over={i === over} data-log="Week of open questions" aria-label="{c.label}, {daysOf(w)}: {c.bars[i].says || "none"}" aria-pressed={i === at} onpointerenter={() => (over = i)} onclick={() => (picked = w.from)}>
+              <button class="week" class:on={i === at} class:over={i === over} data-log="Week of open questions" aria-label="{c.label}, {daysOf(w)}: {c.bars[i].says || "none"}" aria-pressed={i === at} onpointerenter={() => (over = i)} onclick={() => onpick(w.from)}>
                 <span class="says">{c.bars[i].says}</span>
                 <span class="fill" style:--share={c.bars[i].share}></span>
               </button>
@@ -67,48 +76,31 @@
         </div>
       {/each}
     </div>
-    {#if questions.length > 0}
-      <Disclosure head="Questions searched" count={questions.length} bind:open={listed}>
-        <Table {columns} rows={questions} keyOf={(r) => r.key} {sorting} left={() => undefined} says={answersSaid} tall>
-          {#snippet room()}{/snippet}
-          {#snippet acts()}{/snippet}
-          {#snippet cells(r)}
-            <td class="name"><span class="lines words" data-private>{r.words}</span></td>
-            <td class="muted"><span class="lines" data-private>{r.from}</span></td>
-            <td class="muted"><KindPill kind={kindOf(r)} bind:typed /></td>
-            <td class="muted num">{lastCollected(r.asked, now)}</td>
-            <td class:good={r.answered} class:muted={!r.answered}>{answerOf(r)}</td>
-          {/snippet}
-          {#snippet under(r)}
-            {#if r.failed}
-              <tr class="under"><td colspan={columns.length + 1} class="bad">{r.failed}</td></tr>
-            {/if}
-          {/snippet}
-        </Table>
-      </Disclosure>
-    {/if}
-  </section>
+  </div>
+{/if}
+{#if questions.length > 0 || before || typed.trim()}
+  <Table {columns} rows={questions} keyOf={(r) => r.key} {sorting} left={() => undefined} says={answersSaid} {before} bare={!!before && questions.length === 0} tall>
+    {#snippet room()}{/snippet}
+    {#snippet acts()}{/snippet}
+    {#snippet cells(r)}
+      <td class="name"><span class="lines words" data-private>{r.words}</span></td>
+      <td class="muted"><span class="lines" data-private>{r.from}</span></td>
+      <td class="muted"><KindPill kind={kindOf(r)} bind:typed /></td>
+      <td class="muted num">{lastCollected(r.asked, now)}</td>
+      <td class:good={r.answered} class:muted={!r.answered}>{answerOf(r)}</td>
+    {/snippet}
+    {#snippet under(r)}
+      {#if r.failed}
+        <tr class="under"><td colspan={columns.length + 1} class="bad">{r.failed}</td></tr>
+      {/if}
+    {/snippet}
+  </Table>
 {/if}
 
 <style>
-  .group {
+  .open {
     flex: none;
-    display: flex;
-    flex-direction: column;
-    gap: var(--gap);
-    margin-bottom: calc(var(--edge) - var(--gap));
     container: open / inline-size;
-  }
-
-  /* The head of an area, as over each list of Searches. */
-  h2 {
-    margin: 0;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: var(--size-l);
-    line-height: 23px;
-    font-weight: 600;
   }
 
   /* Four cards to a row, or two, or one, all of one width, so no row
@@ -142,6 +134,15 @@
   .sub {
     font-size: var(--size-s);
     line-height: 16px;
+  }
+
+  /* The first label's info mark is taller than its line, and moves
+     nothing under it. */
+  .label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 16px;
   }
 
   .value {

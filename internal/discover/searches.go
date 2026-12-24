@@ -12,14 +12,10 @@ import (
 // Listed is the Searches page, ported from Speaker Trail's
 // Searches screen: every search, in the order the next run takes them,
 // then the others by when they were last asked, the newest first, then
-// the paused ones, with the counts over the list and the sites left out.
+// the paused ones, and the sites left out.
 type Listed struct {
-	Rows []Row
-	// All is how many searches for sources there are, Added how many found
-	// one the user added, and Paused how many are paused. A question left
-	// open is counted by store.Data.OpenByWeek instead.
-	All, Added, Paused int
-	Excluded           []Excluded
+	Rows     []Row
+	Excluded []Excluded
 }
 
 // Row is one search as Searches shows it: Next says the next run asks
@@ -122,18 +118,6 @@ func (f *Finder) Searches() (Listed, error) {
 			return b.Asked.Compare(a.Asked)
 		})
 		out.Rows = append(out.Rows, rest...)
-		for _, r := range out.Rows {
-			if r.Way == store.SearchGap {
-				continue
-			}
-			out.All++
-			if r.Added > 0 {
-				out.Added++
-			}
-			if r.Paused {
-				out.Paused++
-			}
-		}
 		var left map[string]int
 		if d.Found != nil {
 			left = d.Found.Left
