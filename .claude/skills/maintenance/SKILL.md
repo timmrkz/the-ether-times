@@ -1,9 +1,14 @@
 ---
 name: maintenance
-description: How to keep a code base easy to change and stop chasing the same problems in any project. Evidence before work, root causes, problems that come back, issues and triage, fixes that leave fewer issues, keeping the architecture, and big work done a bit at each run. Read it before opening, picking, triaging or closing an issue, before a second fix of one symptom, before adding a part, a copy or a new home for state, and before writing work a process runs again and again, a fetch, a backfill or an index.
+description: How to keep a product good and make it better over the years, in any project. Evidence before work, root causes, problems that come back, issues and triage, fixes that leave fewer issues, keeping the architecture, big work done a bit at each run, and rounds that ask what is badly wrong or could be far better, with prompts to start one. Read it before opening, picking, triaging or closing an issue, before a second fix of one symptom, before adding a part, a copy or a new home for state, before writing work a process runs again and again, a fetch, a backfill or an index, and when the user asks what is wrong, what could be much better or what to do next.
 ---
 
 # Maintenance
+
+A product is never finished. It withstands the test of time by being
+looked at again and again: what broke is fixed at its cause, what was
+built stays easy to change, and now and then somebody steps back and asks
+what could be far better. All of that is maintenance.
 
 Churn comes from habits: fixing what nobody meets, fixing the symptom
 where it showed, logging every thought, a special case per fix. This
@@ -264,7 +269,30 @@ is big is done a bit at each run, never all at once.
 - **It needs no asking.** Batching is the default design. The user is
   asked only where the goal itself is in question.
 
-## 10. Rules that hold
+## 10. The next round
+
+Fixing what people meet keeps a product as good as it is. It gets better
+when somebody asks a bigger question on purpose: what is badly wrong
+here, what would make this ten times better, what are we missing. **A
+round** is one such question, asked, answered with evidence, and followed
+until it is known whether it helped.
+
+**The prompts are in [prompts.md](prompts.md),** one for each angle,
+ready to copy. **How to pick one, run it and answer it is in
+[rounds.md](rounds.md),** read before starting or answering a round. In
+short:
+
+- **Every angle finds what the others miss.** When a round brings little,
+  change the angle, not the volume.
+- **A prompt says** the goal for a person, the evidence to read, what
+  counts as proof and where to stop.
+- **Measure today before any idea,** and prove a fault by making it
+  happen in a copy, with made-up data.
+- **The answer is one ranked list** with one recommended. The user picks,
+  and only the pick starts the work.
+- **Ask later whether it helped, in use.** Merged is not better.
+
+## 11. Rules that hold
 
 - **A rule lives where the gate reads it:** the checklist that decides
   ready, the work's template, or best, a check. One kept in a memory, a
@@ -274,7 +302,7 @@ is big is done a bit at each run, never all at once.
 - **Numbers hold better than qualities.** Agents keep a 30-word limit and
   drift on "short".
 
-## 11. Where other advice says otherwise
+## 12. Where other advice says otherwise
 
 | Common advice | Why not | Instead |
 | --- | --- | --- |
@@ -286,6 +314,7 @@ is big is done a bit at each run, never all at once.
 | track tasks in a file in the repository | every change conflicts on it | the issue tracker, section 5 |
 | refactor later, ship now | later is mostly never | clean up in the same change, section 7 |
 | fetch the whole history first, then keep it current | the first run holds everything up, and one failure starts it over | a bit at each run, the newest first, section 9 |
+| improve in small steps only | small steps never question the design | a bold round now and then, its result built in small steps, section 10 |
 | a batch job once a day | a product that runs all day waits a day for nothing | a part at every run, from the first, section 9 |
 
 ## Before saying done
@@ -298,3 +327,4 @@ is big is done a bit at each run, never all at once.
 6. The docs, drawings and architecture still say what the code does.
 7. Work that runs again does a bit at each run, within its room and its
    breaker, and keeps what it did.
+8. A round ends with the list at the end of [rounds.md](rounds.md).
