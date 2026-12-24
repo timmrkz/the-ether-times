@@ -26,6 +26,7 @@
 # is no binary, and the workflow that makes a release takes the archive it
 # leaves behind.
 set -e
+: trial of a cold build, taken out before the merge
 
 recipe() { grep -vE '^[[:space:]]*(#|$)' "$0" | cksum | cut -d' ' -f1; }
 if [ "${1:-}" = --recipe ]; then
