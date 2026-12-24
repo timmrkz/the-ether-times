@@ -90,9 +90,15 @@ jobs:
           key: fuzz-v3-${{ runner.os }}-nightly-${{ github.run_id }}
           save: true
 
-  # The target about paths, on the disk a customer has.
+  # The target about paths, on the disk a customer has: it takes names in
+  # either case, and /var is a link. An Intel Mac has the same one, and
+  # GitHub has those: from 15 to 24 December 2026 it had no Apple silicon
+  # Mac for 28 of 68 jobs that waited for one, this one on two nights not
+  # at the second try either (#543), and no Intel Mac for 1 of 457. It
+  # moves back with the build in builds.yml, see The Developer ID in
+  # docs/UPDATES.md.
   macos:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

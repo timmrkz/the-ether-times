@@ -561,7 +561,9 @@ its code is for Apple silicon. With no cache, llama.cpp takes about
 505 s to build on the Intel Mac, against about 212 s on Apple silicon,
 which happens again whenever what `scripts/build-llama.sh` does or the
 cmake pins change, and never for a changed comment. CI's Mac tests and the nightly `app` of
-`mac-nightly.yml` stay on Apple silicon, since they run it. GitHub ends
+`mac-nightly.yml` stay on Apple silicon, since they run it. The nightly
+fuzzing of paths runs on the Intel Macs too, since it needs the Mac's
+disk and not its processor. GitHub ends
 its Intel Macs in 2027, and the build goes back to `macos-latest` by
 that one line and that one flag.
 
