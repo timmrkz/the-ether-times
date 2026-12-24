@@ -189,7 +189,8 @@ func (host *modelHost) stalled(url string) {
 
 // renew has the model in the file model started anew by the next ask: it
 // stops at once when nobody holds it, and otherwise once the last ask it is
-// answering is done.
+// answering is done, for what it is started with changed: its helper came
+// or went, see helper.go.
 func (host *modelHost) renew(model string) {
 	host.mu.Lock()
 	defer host.mu.Unlock()
@@ -205,11 +206,6 @@ func (host *modelHost) renew(model string) {
 	host.model = nil
 	host.changedLocked()
 }
-
-// RenewModel has the language model in the file model started anew, for
-// what it is started with has changed: its helper arrived, see helper.go.
-// An ask it is answering now ends as it would have.
-func (m *Machine) RenewModel(model string) { m.host.renew(model) }
 
 // modelThere says whether this model is loaded or on its way, at any size.
 func (host *modelHost) modelThere(model string) bool {

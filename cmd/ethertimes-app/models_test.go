@@ -263,6 +263,12 @@ func TestAModelThatIsHereGetsItsHelper(t *testing.T) {
 	if err := s.InstallLanguageModel(name); err == nil {
 		t.Error("a model that is whole was downloaded again")
 	}
+	if err := s.RemoveHelper(name); err != nil {
+		t.Fatal(err)
+	}
+	if m := view(s.Models()); !m.Installed || m.HelperBytes != 0 || m.Missing != m.Helper.Download {
+		t.Errorf("once its helper is removed the model is said as %+v", m)
+	}
 }
 
 // The embedding model is downloaded into a folder of its own, so the

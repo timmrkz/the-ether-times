@@ -102,22 +102,46 @@ func (mc *Machine) Missing(m LanguageModel, dir string) int64 {
 	return missing
 }
 
+// RemoveHelper deletes the helper of m from dir, the models folder when
+// empty, and leaves m, which a server that runs it with the helper is
+// started anew for. Without it the answers are the same, only slower.
+func (mc *Machine) RemoveHelper(m LanguageModel, dir string) error {
+	if m.Helper == nil {
+		return nil
+	}
+	if dir == "" {
+		dir = ModelsDir()
+	}
+	if err := RemoveLanguageModel(*m.Helper, HelperDir(dir)); err != nil {
+		return err
+	}
+	mc.host.renew(filepath.Join(dir, m.Name))
+	return nil
+}
+
 // OnDisk is how many bytes m takes in dir, the models folder when empty,
 // its helper with it.
 func (m LanguageModel) OnDisk(dir string) int64 {
 	if dir == "" {
 		dir = ModelsDir()
 	}
-	size := func(path string) int64 {
-		info, err := os.Stat(path)
-		if err != nil {
-			return 0
-		}
-		return info.Size()
+	return sizeOf(filepath.Join(dir, m.Name)) + m.HelperOnDisk(dir)
+}
+
+// HelperOnDisk is how many bytes the helper of m takes in dir, the models
+// folder when empty, or 0 without one.
+func (m LanguageModel) HelperOnDisk(dir string) int64 {
+	if m.Helper == nil {
+		return 0
 	}
-	took := size(filepath.Join(dir, m.Name))
-	if m.Helper != nil {
-		took += size(filepath.Join(HelperDir(dir), m.Helper.Name))
+	return sizeOf(filepath.Join(HelperDir(dir), m.Helper.Name))
+}
+
+// sizeOf is the size of the file at path, or 0 when there is none.
+func sizeOf(path string) int64 {
+	info, err := os.Stat(path)
+	if err != nil {
+		return 0
 	}
-	return took
+	return info.Size()
 }

@@ -20,11 +20,12 @@ import (
 const gemma26 = "gemma-4-26B_q4_0-it.gguf"
 
 // A helper is held to what every model is: pinned to one commit and one
-// checksum, from the maker or ggml-org, and it never lands beside the
+// checksum, from the maker or ggml-org or, the one checked by hand against
+// its maker's weights, from unsloth, and it never lands beside the
 // language models, where the app takes the only model there for the one to
 // judge with.
 func TestEveryHelperIsPinnedAndLandsInAFolderOfItsOwn(t *testing.T) {
-	pinned := regexp.MustCompile(`^https://huggingface\.co/(google|ggml-org)/[^/]+/resolve/[0-9a-f]{40}/[^/]+\.gguf$`)
+	pinned := regexp.MustCompile(`^https://huggingface\.co/(google|ggml-org|unsloth)/[^/]+/resolve/[0-9a-f]{40}/([^/]+/)?[^/]+\.gguf$`)
 	helped := 0
 	for _, m := range LanguageModels() {
 		h := m.Helper
@@ -231,6 +232,16 @@ func TestAHelperComesAndGoesWithItsModel(t *testing.T) {
 		t.Errorf("fetched %v beside a model that is here", network.asked)
 	}
 
+	if err := mc.RemoveHelper(m, dir); err != nil {
+		t.Fatal(err)
+	}
+	if !m.Installed(dir) || m.HelperOnDisk(dir) != 0 || m.OnDisk(dir) != 256 {
+		t.Errorf("without its helper the model takes %d bytes, %d of them the helper's", m.OnDisk(dir), m.HelperOnDisk(dir))
+	}
+	if err := install(m, dir); err != nil {
+		t.Fatal(err)
+	}
+
 	if err := RemoveLanguageModel(m, dir); err != nil {
 		t.Fatal(err)
 	}
@@ -250,5 +261,42 @@ func TestAHelperComesAndGoesWithItsModel(t *testing.T) {
 	mc.UseMemory(8<<30 + 8*mib)
 	if got := mc.Missing(m, t.TempDir()); got != 256 {
 		t.Errorf("a Mac with no room for the helper is told of %d bytes", got)
+	}
+}
+
+// A server that runs without the helper goes once the helper came, and one
+// that runs with it once the helper is removed, so the next ask starts it
+// the other way, though the app keeps the model.
+//
+// On the real disk: a model is downloaded to the folder llama-server loads it from.
+func TestTheModelIsStartedAnewOnceItsHelperCameOrWent(t *testing.T) {
+	s := useStandIn(t)
+	s.machine.network = &ggufs{}
+	s.machine.UseMemory(64 << 30)
+	dir := t.TempDir()
+	m := LanguageModel{Name: "big.gguf", Title: "Big", URL: "http://models/big.gguf", Download: 256,
+		Helper: &LanguageModel{Name: "small.gguf", Title: "The helper of Big", URL: "http://models/small.gguf", Download: 256}}
+	running := LocalModel{Model: filepath.Join(dir, m.Name)}
+	s.machine.host.keepOnly(running.Model)
+	for i, change := range []func() error{
+		func() error {
+			return s.machine.InstallLanguageModel(context.Background(), runlog.New(io.Discard, false, false), m, dir)
+		},
+		func() error { return s.machine.RemoveHelper(m, dir) },
+	} {
+		_, release, err := s.engine().holdModel(context.Background(), running, 4096)
+		if err != nil {
+			t.Fatal(err)
+		}
+		release(0)
+		if s.running.Load() != 1 {
+			t.Fatal("the model kept is not running")
+		}
+		if err := change(); err != nil {
+			t.Fatal(err)
+		}
+		if s.running.Load() != 0 {
+			t.Errorf("change %d: the server still runs as it was started before", i)
+		}
 	}
 }

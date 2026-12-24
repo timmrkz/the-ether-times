@@ -14,7 +14,9 @@
   import {
     api,
     errorText,
+    helperRow,
     languageRow,
+    removeModelRow,
     memorySize,
     size,
     embeddingRow,
@@ -335,12 +337,15 @@
   const languageRows = $derived(
     language
       .filter((m) => m.installed)
-      .map((m) => ({
-        ...languageRow(m),
-        memory: m.inUse ? "Judges and writes now" : languageRow(m).memory,
-        note: "",
-        warn: false,
-      })),
+      .flatMap((m) => [
+        {
+          ...languageRow(m),
+          memory: m.inUse ? "Judges and writes now" : languageRow(m).memory,
+          note: "",
+          warn: false,
+        },
+        ...(m.helperBytes > 0 ? [helperRow(m)] : []),
+      ]),
   );
   const languageRoom = $derived(size(language.filter((m) => m.installed).reduce((sum, m) => sum + m.onDisk, 0)));
 
@@ -855,7 +860,7 @@
           oninstall: api.installLanguageModel,
           oncancel: () => api.cancelDownload("language"),
           onchange: modelsChanged,
-          onremove: api.removeLanguageModel,
+          onremove: removeModelRow,
         }}
       >
         {#if known && !known.hasServer}

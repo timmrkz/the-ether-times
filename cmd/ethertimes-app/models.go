@@ -43,6 +43,9 @@ type LanguageModelView struct {
 	// the helper alone, or 0. OnDisk is the bytes it takes now.
 	Missing int64 `json:"missing"`
 	OnDisk  int64 `json:"onDisk"`
+	// HelperBytes is what its helper takes of OnDisk, or 0 without one,
+	// see engine/helper.go.
+	HelperBytes int64 `json:"helperBytes"`
 	// Fit is "fits", "tight", "too big" or "unknown". See engine.Fit.
 	Fit string `json:"fit"`
 	// Recommended marks the largest model this machine can hold.
@@ -133,7 +136,7 @@ func (s *EtherTimes) Models() ModelsState {
 	language := languageCheck(opts)
 	for _, m := range engine.LanguageModels() {
 		view := LanguageModelView{LanguageModel: m, Installed: m.Installed(dir),
-			Missing: s.store.machine.Missing(m, dir), OnDisk: m.OnDisk(dir),
+			Missing: s.store.machine.Missing(m, dir), OnDisk: m.OnDisk(dir), HelperBytes: m.HelperOnDisk(dir),
 			Fit:         string(m.FitsIn(state.Memory)),
 			Recommended: hasBest && m.Name == best.Name, InUse: using == m.Name}
 		view.Standing = hereStanding(view.Installed, view.InUse, language, state.HasServer, view.Missing > 0)
@@ -337,11 +340,6 @@ func (s *EtherTimes) InstallLanguageModel(name string) error {
 	return s.downloads.start(kindLanguage, model.Name, missing, func(ctx context.Context, log *runlog.Log) error {
 		err := install(s.store.machine, ctx, log, model, engine.ModelsDir())
 		if here {
-			// Its helper came alone, and a server running without it is
-			// started anew for it.
-			if err == nil {
-				s.store.machine.RenewModel(filepath.Join(engine.ModelsDir(), model.Name))
-			}
 			return err
 		}
 		// A model whose helper did not come is here all the same.
@@ -350,6 +348,22 @@ func (s *EtherTimes) InstallLanguageModel(name string) error {
 		}
 		return errors.Join(err, s.keepInUse(before))
 	}, s.keeping.ask)
+}
+
+// RemoveHelper takes the helper of a language model off the machine and
+// leaves the model, which answers as well without it, only slower.
+func (s *EtherTimes) RemoveHelper(name string) error {
+	model, ok := engine.LanguageModelByName(name)
+	if !ok || model.Helper == nil {
+		return fmt.Errorf("there is no helper of a language model called %s", name)
+	}
+	if s.downloads.running(kindLanguage) {
+		return fmt.Errorf("a model is being downloaded. Remove the helper once that is done")
+	}
+	// The model is loaded again without it, and kept as before.
+	defer s.keeping.ask()
+	defer s.tellModels()
+	return s.store.machine.RemoveHelper(model, engine.ModelsDir())
 }
 
 // InstallEmbeddingModel downloads the embedding model in the

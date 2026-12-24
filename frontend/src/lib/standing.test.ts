@@ -11,6 +11,7 @@ function model(name: string, over: Partial<LanguageModel> = {}): LanguageModel {
     download: 9e9,
     needs: 20 * 2 ** 30,
     missing: over.installed === false ? (over.download ?? 9e9) : 0,
+    helperBytes: 0,
     onDisk: over.installed === false ? 0 : (over.download ?? 9e9),
     url: "",
     installed: true,

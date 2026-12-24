@@ -70,6 +70,7 @@ const languageModel = (name: string, title: string, maker: string, download: num
   needs,
   missing: missingOf(name, download),
   onDisk: installed.has(name) ? download + helperOf(name) - missingOf(name, download) : 0,
+  helperBytes: installed.has(name) && helped.has(name) ? helperOf(name) : 0,
   url: "https://huggingface.co/",
   installed: installed.has(name),
   fit,
@@ -1030,6 +1031,10 @@ const Answers = {
       }
       case "UseLanguageModel":
         languageInUse = String(args[0]);
+        modelsSend();
+        return null;
+      case "RemoveHelper":
+        helped.delete(String(args[0]));
         modelsSend();
         return null;
       case "RemoveLanguageModel":

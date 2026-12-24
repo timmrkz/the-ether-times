@@ -748,11 +748,11 @@ func TestAModelIsStartedAnewForItsHelper(t *testing.T) {
 		if !held {
 			release(askKeep)
 		}
-		s.machine.RenewModel("qwen")
+		host.renew("qwen")
 		if s.running.Load() != 1 {
 			t.Fatal("another model's helper stopped this one")
 		}
-		s.machine.RenewModel(gemma.Model)
+		host.renew(gemma.Model)
 		if held {
 			if s.running.Load() != 1 {
 				t.Fatal("the server was stopped under the ask it was answering")

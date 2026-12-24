@@ -73,6 +73,7 @@ export const CALLS = {
   CancelDownload: first,
   RemoveSpeechModel: first,
   RemoveLanguageModel: first,
+  RemoveHelper: first,
   RemoveEmbeddingModel: first,
   UseLanguageModel: first,
   EditorSettings: "asks",

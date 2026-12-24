@@ -217,6 +217,8 @@ export interface LanguageModel {
   // bytes it takes on the disk now.
   missing: number;
   onDisk: number;
+  // What its helper takes of that, or 0 without one.
+  helperBytes: number;
   url: string;
   installed: boolean;
   // What this machine can do with it: "fits", "tight", "too big", or
@@ -256,6 +258,8 @@ export interface ModelRow {
   // Whether the memory it needs is tight or too much for this machine,
   // which the memory it needs then wears in the colour of a warning.
   warn?: boolean;
+  // Set on the row of a model's helper, which is no model to count.
+  helper?: boolean;
 }
 
 // The kinds of model, one download of each at a time.
@@ -350,6 +354,7 @@ export const api = {
   installLanguageModel: (name: string) => call<void>("InstallLanguageModel", name),
   cancelDownload: (kind: ModelKind) => call<void>("CancelDownload", kind),
   removeSpeechModel: (name: string) => call<void>("RemoveSpeechModel", name),
+  removeHelper: (name: string) => call<void>("RemoveHelper", name),
   removeLanguageModel: (name: string) => call<void>("RemoveLanguageModel", name),
   useLanguageModel: (name: string) => call<string>("UseLanguageModel", name),
   installEmbeddingModel: (name: string) => call<void>("InstallEmbeddingModel", name),
@@ -716,13 +721,36 @@ export function languageRow(m: LanguageModel, pickable = false): ModelRow {
     title: m.title,
     maker: m.maker,
     memory: `needs ${needs} of memory`,
-    size: size(m.installed ? m.onDisk : m.missing),
+    size: size(m.installed ? m.onDisk - m.helperBytes : m.missing),
     room: size(m.onDisk),
     inUse: pickable ? m.inUse : undefined,
     installed: m.installed,
     warn,
   };
 }
+
+// The helper of a language model as a row of its own under it, so it can be
+// removed alone. Its name is the model's with this in front, since the Go
+// side knows a helper by its model.
+const helperMark = "helper of ";
+export function helperRow(m: LanguageModel): ModelRow {
+  return {
+    name: helperMark + m.name,
+    label: `the helper of ${m.title}`,
+    title: `Helper of ${m.title}`,
+    maker: m.maker,
+    memory: "Makes it write faster",
+    size: size(m.helperBytes),
+    room: size(m.helperBytes),
+    installed: true,
+    helper: true,
+  };
+}
+
+// removeModelRow removes what a row of the language models stands for, a
+// model with its helper or a helper alone.
+export const removeModelRow = (name: string): Promise<void> =>
+  name.startsWith(helperMark) ? api.removeHelper(name.slice(helperMark.length)) : api.removeLanguageModel(name);
 
 // A size in bytes the way a download is always quoted: metric, a thousand
 // bytes to the kilobyte, and never more than one decimal. Under a megabyte

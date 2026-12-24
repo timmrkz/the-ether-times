@@ -132,7 +132,7 @@
       <span class="mark" aria-hidden="true"><Icon name="folder" /></span>
       <span class="words">
         <span class="head">Downloaded models</span>
-        <span class="small muted">{plural(rows.length)} on this Mac, {room}.</span>
+        <span class="small muted">{plural(rows.filter((r) => !r.helper).length)} on this Mac, {room}.</span>
       </span>
       <span class="chevron" class:open><Icon name="chevron" size={14} /></span>
     </button>
