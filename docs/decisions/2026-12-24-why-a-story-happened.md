@@ -109,8 +109,11 @@ model always said yes, so that is not asked. A story that names nothing of
 its own takes its reason only from a page it leads to itself.
 
 All four drafts tell the reason, in the part each draft has for what it
-joins to its news, `joins` in `internal/stories`. Asked for it in words
-alone, 1 of 4 drafts told it, on two stories tried.
+joins to its news, `joins` in `internal/stories`, and a data story has
+that part only then. Asked for it in words alone, 1 of 4 drafts told it, on
+two stories tried. Told in that part to say why the news happened, the
+model said it twice in one blurb, and told not to it did so more. So only
+what goes into `joins` is held to the reason, and a draft says one of them.
 
 ## What follows
 
