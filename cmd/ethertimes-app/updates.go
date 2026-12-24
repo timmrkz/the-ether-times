@@ -170,7 +170,8 @@ type UpdateChannel struct {
 	// main. Its build can still be installed, see updates.Build.
 	Conflict bool `json:"conflict"`
 	// NoBuild is true, from GitHub, for a channel with no build published
-	// yet: its entry is not there.
+	// yet: its entry was looked for and is not there, see
+	// updates.List.NoBuild.
 	NoBuild bool `json:"noBuild"`
 }
 
@@ -687,9 +688,18 @@ func (c *updating) here() bool {
 	return c.state.Here
 }
 
+// seen keeps the builds a look read, and lists them. A channel found to
+// have no build whose entry this look could not read, or was called off
+// before it read, is still said to have none, as fetchEntries keeps the
+// builds it had: its words went and came back for one failed read.
 func (c *updating) seen(l updates.List) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	for _, channel := range c.list.NoBuild {
+		if _, built := l.Find(channel); !built && !slices.Contains(l.NoBuild, channel) {
+			l.NoBuild = append(l.NoBuild, channel)
+		}
+	}
 	c.list, c.listRead = l, true
 	c.factsLocked(&c.state)
 	c.listLocked(&c.state)
@@ -812,21 +822,23 @@ func (c *updating) listLocked(s *UpdateState) {
 	listed := func(channel string) bool {
 		return slices.ContainsFunc(chans, func(ch UpdateChannel) bool { return ch.ID == channel })
 	}
-	// From GitHub, a channel says it has no build yet when its entry was
-	// not there. Built here, every channel is built here.
+	// From GitHub, a channel says it has no build yet once its entry was
+	// looked for and was not there, never before: it said so of every
+	// channel for a moment after Build on this Mac, which reads no entry.
+	// Built here, every channel is built here.
 	add := func(channel, name string) {
 		// One GitHub says is merged or closed has gone, whatever else
 		// still names it.
 		if st, ok := c.states[channel]; ok && !st.Open || listed(channel) {
 			return
 		}
-		b, built := c.list.Find(channel)
+		b, _ := c.list.Find(channel)
 		if name == "" {
 			name = b.Name
 		}
 		ch := UpdateChannel{ID: channel, Name: name, Conflict: c.conflictLocked(channel)}
 		if fromGitHub {
-			ch.Version, ch.NoBuild = b.Version, !built
+			ch.Version, ch.NoBuild = b.Version, slices.Contains(c.list.NoBuild, channel)
 		}
 		chans = append(chans, ch)
 	}

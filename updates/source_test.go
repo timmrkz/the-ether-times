@@ -86,7 +86,7 @@ func TestTheBuildsAreReadFromTheirEntries(t *testing.T) {
 	}
 	r.set("/channel-pr-22.json", []byte("{not json"))
 	all := true
-	var seen []string
+	var seen, noBuild []string
 	src := &Source{
 		Entries:  srv.URL + "/",
 		Client:   srv.Client(),
@@ -98,6 +98,7 @@ func TestTheBuildsAreReadFromTheirEntries(t *testing.T) {
 			for _, b := range l.Channels {
 				seen = append(seen, b.Channel)
 			}
+			noBuild = l.NoBuild
 		},
 	}
 	rel, err := src.Check(context.Background(), updater.CheckRequest{CurrentVersion: "0.3.0-pr19.1"})
@@ -109,6 +110,9 @@ func TestTheBuildsAreReadFromTheirEntries(t *testing.T) {
 	}
 	if !slices.Equal(seen, []string{"main", "pr-20"}) {
 		t.Errorf("listed %v, want main and pr-20: pr-21 has no build, pr-22's entry is no build", seen)
+	}
+	if !slices.Equal(noBuild, []string{"pr-21"}) {
+		t.Errorf("no build is said of %v, want pr-21 alone: what pr-22 has is not known", noBuild)
 	}
 
 	// A followed channel with no build yet offers nothing.
