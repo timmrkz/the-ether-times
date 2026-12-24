@@ -95,7 +95,7 @@ func (s *Store) toForget(before time.Time) (words, pages []string, err error) {
 func (b *Brief) ran() map[string]bool {
 	ran := map[string]bool{}
 	for _, st := range b.Ran() {
-		for _, id := range st.Items {
+		for _, id := range st.Told() {
 			ran[id] = true
 		}
 	}

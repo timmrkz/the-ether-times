@@ -55,12 +55,14 @@ func polishing(t *testing.T) (*Editor, *store.Store, string, string) {
 }
 
 // polisher answers a polish with each of answers in turn, the last
-// again once they run out, and the check of a polish with checks the
-// same way, every polish backed when there are none. It keeps each ask.
+// again once they run out, and a look of the fact check at a polish with
+// checks the same way, every sentence right when there are none, and its
+// mending from instead. It keeps each ask.
 type polisher struct {
 	mu       sync.Mutex
 	answers  []string
-	checks   []string
+	checks   []map[string]ruling
+	instead  map[string]string
 	polishes []Ask
 	checked  []Ask
 }
@@ -71,12 +73,21 @@ func (p *polisher) ask(ctx context.Context, a Ask) (string, error) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if strings.Contains(a.Schema, `"unbacked"`) {
+	if mends(a) {
+		return put(a, p.instead), nil
+	}
+	if ofNumbers(a) {
+		if len(p.checks) == 0 {
+			return ruled(a, nil), nil
+		}
+		return ruled(a, p.checks[min(len(p.checked)+1, len(p.checks))-1]), nil
+	}
+	if looks(a) {
 		p.checked = append(p.checked, a)
 		if len(p.checks) == 0 {
-			return `{"unbacked":[]}`, nil
+			return ruled(a, nil), nil
 		}
-		return p.checks[min(len(p.checked), len(p.checks))-1], nil
+		return ruled(a, p.checks[min(len(p.checked), len(p.checks))-1]), nil
 	}
 	p.polishes = append(p.polishes, a)
 	return p.answers[min(len(p.polishes), len(p.answers))-1], nil
@@ -102,8 +113,8 @@ func TestDraftPolishesYourOwnWording(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(p.polishes) != 1 || len(p.checked) != 1 || took.DraftAsks != 1 || took.FactChecks != 1 {
-		t.Fatalf("%d polishes and %d checks asked, %+v, want one of each", len(p.polishes), len(p.checked), took)
+	if len(p.polishes) != 1 || len(p.checked) != 1 || took.DraftAsks != 1 || took.FactChecks != 2 {
+		t.Fatalf("%d polishes and %d checks asked, %+v, want one of each, the check read twice", len(p.polishes), len(p.checked), took)
 	}
 	ask := p.polishes[0]
 	if !strings.Contains(ask.User, "Tim's blurb:\n"+mineTaken.Blurb) || !strings.Contains(ask.User, "Tim's headline: "+mineTaken.Headline) || ask.Think != polishThink {
@@ -158,35 +169,48 @@ func TestAPolishWithHypeIsAskedAgain(t *testing.T) {
 	if _, _, err := e.Polish(context.Background(), id, story); err != nil {
 		t.Fatal(err)
 	}
-	if len(p.polishes) != 2 || len(p.checked) != 2 {
-		t.Fatalf("%d polishes and %d checks asked, want two of each", len(p.polishes), len(p.checked))
+	if len(p.polishes) != 2 || len(p.checked) != 1 {
+		t.Fatalf("%d polishes and %d checks asked, want two and a check of the one kept", len(p.polishes), len(p.checked))
 	}
 	if again := p.polishes[1]; !strings.Contains(again.User, "a word of hype") || strings.Contains(again.User, "lost these numbers") || again.Think != 0 {
 		t.Errorf("the ask again did not say the hype alone, or thought:\n%s", again.User)
 	}
 }
 
-// A polish the check finds saying what Tim's words do not, a cause tied
-// between two of his facts in the test of 20 December 2026, is asked
-// again, told the claims to leave out.
-func TestAPolishThatAddsAClaimIsAskedAgain(t *testing.T) {
+// A sentence of a polish that says what Tim's words do not, a cause tied
+// between two of his facts in the test of 20 December 2026, is put right in
+// it, with no second polish. One that is still surely wrong is marked, for
+// him to see.
+func TestAClaimAPolishAddsIsPutRight(t *testing.T) {
 	t.Parallel()
-	e, _, id, story := polishing(t)
-	p := &polisher{answers: []string{keptAll}, checks: []string{`{"unbacked":[{"draft":1,"says":["the devnet led to the release"]}]}`, `{"unbacked":[]}`}}
-	e.Model = p.ask
-	if _, took, err := e.Polish(context.Background(), id, story); err != nil || took.Unbacked != 1 {
-		t.Fatalf("err %v, %+v", err, took)
-	}
-	if len(p.polishes) != 2 || !strings.Contains(p.polishes[1].User, "- the devnet led to the release\nLeave each of them out.") {
-		t.Errorf("the ask again did not name the claim: %d asks\n%s", len(p.polishes), p.polishes[len(p.polishes)-1].User)
+	const his = "The Ethereum Foundation supports a mainnet release in Q1 2027."
+	led := polished("The Rattle tool has verified 570k leanSPHINCS signatures and synced a devnet of 37,045 blocks. This led the Foundation to a release in Q1 2027.")
+	for _, c := range []struct {
+		checks []map[string]ruling
+		ends   string
+		marks  string
+	}{
+		{[]map[string]ruling{{"This led": wrong}, nil}, his, ""},
+		{[]map[string]ruling{{"This led": wrong}, {"supports": wrong}}, his, his},
+	} {
+		e, _, id, story := polishing(t)
+		p := &polisher{answers: []string{led}, checks: c.checks, instead: map[string]string{"This led": his}}
+		e.Model = p.ask
+		got, took, err := e.Polish(context.Background(), id, story)
+		if err != nil || len(p.polishes) != 1 || took.Mended != 1 {
+			t.Fatalf("err %v, %d polishes asked, %+v, want one polish put right", err, len(p.polishes), took)
+		}
+		if d := got.Draft; !strings.HasSuffix(d.Blurb, " blocks. "+c.ends) || d.Unstated != c.marks {
+			t.Errorf("the polish is %q marked %q, want it to end %q marked %q", d.Blurb, d.Unstated, c.ends, c.marks)
+		}
 	}
 }
 
-// A polish wrong both times is still kept, the one with fewer faults,
-// never thrown away for a wrong fact, as Tim asked on 20 December 2026:
-// the numbers it states that his words do not are marked on its card,
-// with those marked on the draft under it that it still states.
-func TestAPolishWrongTwiceKeepsTheBetterOneMarked(t *testing.T) {
+// A polish with a number his words do not state is kept, never thrown away
+// for a wrong fact, as Tim asked on 20 December 2026: the number is marked
+// on its card, with those marked on the draft under it that it still
+// states.
+func TestAPolishKeepsItsMadeUpNumberMarked(t *testing.T) {
 	t.Parallel()
 	e, st, id, story := polishing(t)
 	if err := st.UpdateBrief(id, func(b *store.Brief) error {
@@ -196,20 +220,16 @@ func TestAPolishWrongTwiceKeepsTheBetterOneMarked(t *testing.T) {
 		t.Fatal(err)
 	}
 	made := polished("The Rattle tool has verified 570k leanSPHINCS signatures, up from 400k, and synced a devnet of 37,045 blocks. The Ethereum Foundation supports a mainnet release in Q1 2027.")
-	worse := polished("In a major step, the Rattle tool has verified 570k signatures, and 37,045 blocks of a devnet led to a release in Q1 2027.")
-	p := &polisher{
-		answers: []string{made, worse},
-		checks:  []string{`{"unbacked":[{"draft":1,"says":["up from 400k"]}]}`, `{"unbacked":[{"draft":1,"says":["the devnet led to a release"]}]}`},
-	}
+	p := &polisher{answers: []string{made}}
 	e.Model = p.ask
 	got, took, err := e.Polish(context.Background(), id, story)
-	if err != nil || len(p.polishes) != polishAsks || took.Made != 1 {
-		t.Fatalf("err %v, asked %d times, %+v, want %d asks and one draft with a number made up", err, len(p.polishes), took, polishAsks)
+	if err != nil || len(p.polishes) != 1 || took.Made != 1 {
+		t.Fatalf("err %v, asked %d times, %+v, want one ask and one draft with a number made up", err, len(p.polishes), took)
 	}
 	// 400k made up by the polish, 570k marked on the draft under his
 	// card and kept by the polish.
 	if d := got.Draft; !strings.Contains(d.Blurb, "up from 400k") || d.Unstated != "400k\n570k" {
-		t.Errorf("kept %q marked %q, want the first polish with 400k and 570k marked", d.Blurb, d.Unstated)
+		t.Errorf("kept %q marked %q, want the polish with 400k and 570k marked", d.Blurb, d.Unstated)
 	}
 	// Polished again, 400k is in his words now and still marked.
 	if err := st.UpdateBrief(id, func(b *store.Brief) error {
@@ -224,17 +244,15 @@ func TestAPolishWrongTwiceKeepsTheBetterOneMarked(t *testing.T) {
 	}
 }
 
-// Of two polishes with as many faults, the one that lost fewer of
+// Of two polishes with hype, the one that lost fewer of
 // Tim's numbers is kept: in the run of 20 December 2026 the one kept
 // dropped his Q1 2027.
 func TestOfTwoAlikeThePolishKeepingHisNumbersWins(t *testing.T) {
 	t.Parallel()
 	e, _, id, story := polishing(t)
-	lost := polished("The Rattle tool has verified many leanSPHINCS signatures and synced a devnet. The Ethereum Foundation supports it.")
-	p := &polisher{
-		answers: []string{lost, keptAll},
-		checks:  []string{`{"unbacked":[{"draft":1,"says":["the Foundation supports the tool"]}]}`, `{"unbacked":[{"draft":1,"says":["its tool"]}]}`},
-	}
+	lost := polished("In a major step, the Rattle tool has verified many leanSPHINCS signatures and synced a devnet. The Ethereum Foundation supports it.")
+	all := strings.Replace(keptAll, "synced", "in a major step synced", 1)
+	p := &polisher{answers: []string{lost, all}}
 	e.Model = p.ask
 	got, took, err := e.Polish(context.Background(), id, story)
 	if err != nil || took.Thin != 0 {

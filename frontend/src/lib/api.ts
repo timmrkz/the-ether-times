@@ -1272,8 +1272,9 @@ export interface DraftCard {
   seconds: number;
   picked: boolean;
   asked: string;
-  // The numbers of the model's draft no source states, as it writes
-  // them, which the card marks in red, see lib/unstated.ts.
+  // The numbers no source states, as the card writes them, and its
+  // sentences the sources say otherwise, which it marks in red, see
+  // lib/unstated.ts.
   unstated: string[];
   // What the card read before the polish it shows, null when its words
   // are no polish, see lib/polished.ts.

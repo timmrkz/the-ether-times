@@ -26,11 +26,11 @@ func oldBrief(t *testing.T, s *Store, at, to time.Time, out bool) string {
 	}
 	if err := s.UpdateBrief(b.ID, func(b *Brief) error {
 		b.Window.To = to
-		b.Items = []Item{worded("a", to), worded("b", to), worded("c", to)}
+		b.Items = []Item{worded("a", to), worded("b", to), worded("c", to), worded("d", to)}
 		b.Items[2].Kind, b.Items[2].Place = "finding", "protocol-fees/aave-v3"
 		b.Items[2].Series = &Series{Unit: "usd", First: to, Values: []float64{1, 2}}
 		b.Stories = []Story{
-			{ID: "s1", Items: []string{"a"}, Headline: "A title", Note: "Tim's own note", Research: &Research{Facts: []Fact{{ID: 1, Quote: "A page's words"}}}},
+			{ID: "s1", Items: []string{"a", "d"}, Beside: []string{"d"}, Headline: "A title", Note: "Tim's own note", Research: &Research{Facts: []Fact{{ID: 1, Quote: "A page's words"}}}},
 			{ID: "s2", Items: []string{"b"}, Headline: "A title", State: StateReject, Drafts: []Draft{{Headline: "The model's words"}}, Research: &Research{Facts: []Fact{{ID: 1, Quote: "A page's words"}}}},
 			{ID: OwnPrefix + "1", Headline: "Tim's own headline"},
 		}
@@ -73,8 +73,11 @@ func TestAnOldBriefKeepsOnlyTheWordsOfWhatItRan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n != 2 {
-		t.Errorf("Forget emptied %d items, want b and c of the old brief", n)
+	if n != 3 {
+		t.Errorf("Forget emptied %d items, want b and c of the old brief, and d, which stood beside what it told", n)
+	}
+	if d := itemOf(t, s, gone, "d"); !d.Forgotten() {
+		t.Errorf("an item beside what the brief told kept its words: %+v", d)
 	}
 	if a := itemOf(t, s, gone, "a"); a.Forgotten() || a.Text != "What they wrote" {
 		t.Errorf("the item of a story the brief ran lost its words: %+v", a)
@@ -175,8 +178,8 @@ func TestABriefForgottenIsLeftAloneAndItsItemsStillCount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if counts[7].Items != 3 {
-		t.Errorf("source 7 counts %d items, want the 3 it gave", counts[7].Items)
+	if counts[7].Items != 4 {
+		t.Errorf("source 7 counts %d items, want the 4 it gave", counts[7].Items)
 	}
 }
 

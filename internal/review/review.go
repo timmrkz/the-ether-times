@@ -818,7 +818,7 @@ func (r *Review) Add(brief, group string) (string, error) {
 		// not on top, where a story moved into the list goes.
 		if group == GroupQueued {
 			was := slices.Clone(b.Hand[group])
-			list := slices.DeleteFunc(listIDs(queued(b)), func(o string) bool { return o == id })
+			list := slices.DeleteFunc(listIDs(queued(b, new(stories.Hacks))), func(o string) bool { return o == id })
 			list = append(list, id)
 			setHand(b, group, list)
 			before.Hand = &handMark{Group: group, Order: was}
@@ -1074,7 +1074,7 @@ func moveInList(b *store.Brief, s store.Story, by int) (mark, mark, error) {
 	if Group(s) != GroupQueued {
 		return mark{}, mark{}, nil
 	}
-	list := listIDs(queued(b))
+	list := listIDs(queued(b, new(stories.Hacks)))
 	if len(list) < 2 {
 		return mark{}, mark{}, nil
 	}
@@ -1367,7 +1367,7 @@ func ownPlace(b *store.Brief, d store.Decision, m mark) mark {
 	if m.State != nil && *m.State == store.StateRemoved {
 		order = slices.DeleteFunc(slices.Clone(b.Hand[g]), func(o string) bool { return o == d.Story })
 	} else {
-		order = append(slices.DeleteFunc(listIDs(queued(b)), func(o string) bool { return o == d.Story }), d.Story)
+		order = append(slices.DeleteFunc(listIDs(queued(b, new(stories.Hacks))), func(o string) bool { return o == d.Story }), d.Story)
 	}
 	m.Hand = &handMark{Group: g, Order: order}
 	return m
@@ -1399,7 +1399,7 @@ func placeInList(b *store.Brief, s store.Story, before string) (mark, mark, erro
 	case GroupLeftOut:
 		return mark{}, mark{}, errors.New("a story in Rejected takes no place by hand")
 	}
-	list := listIDs(queued(b))
+	list := listIDs(queued(b, new(stories.Hacks)))
 	list = slices.DeleteFunc(list, func(o string) bool { return o == s.ID })
 	to := len(list)
 	if before != "" {
@@ -1549,7 +1549,7 @@ func orderOf(b *store.Brief, g string) []string {
 	case GroupBrief:
 		return slices.Clone(b.Order)
 	case GroupQueued:
-		return listIDs(queued(b))
+		return listIDs(queued(b, new(stories.Hacks)))
 	}
 	return slices.Clone(b.Hand[g])
 }

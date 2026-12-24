@@ -72,6 +72,9 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	if err := s.researchable(brief, id); err != nil {
 		return review.Today{}, err
 	}
+	// What it found may back words of Tim's no source did, or say
+	// otherwise.
+	defer func() { s.checkWords(home(), id) }()
 	// Research pressed puts the story among those worked on, in the list
 	// it is in, see review.Work. Research of a story taken in, or started
 	// again after a Relaunch, does once its turn begins, with no act, see
@@ -239,7 +242,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	draft(0)
 	drafting := asksTold(e, draft)
 	round, _, took, err := drafting.Redraft(ctx, brief, id, "")
-	theLog.line(zerolog.InfoLevel, "research").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("hyped", took.Hyped).Int("long_headlines", took.LongHeadlines).Int("torn", took.Torn).Int("short", took.Short).Int("core_misses", took.CoreMisses).Int("thin", took.Thin).Int("made", took.Made).Int("fact_checks", took.FactChecks).Int("fact_check_fails", took.FactCheckFails).Msg("the drafts from the research file ended")
+	theLog.line(zerolog.InfoLevel, "research").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("hyped", took.Hyped).Int("long_headlines", took.LongHeadlines).Int("torn", took.Torn).Int("short", took.Short).Int("core_misses", took.CoreMisses).Int("thin", took.Thin).Int("made", took.Made).EmbedObject(factCheckOf(took)).Msg("the drafts from the research file ended")
 	if err != nil && stopped(ctx) {
 		return s.stoppedToday()
 	}
@@ -779,7 +782,7 @@ func (s *EtherTimes) storyOf(brief, id string) (istore.Story, []istore.Item, err
 	st := b.Stories[i]
 	var items []istore.Item
 	for _, it := range b.Items {
-		if slices.Contains(st.Items, it.ID) {
+		if slices.Contains(st.Told(), it.ID) {
 			items = append(items, it)
 		}
 	}

@@ -70,7 +70,7 @@ func kept(briefs []store.Brief, now time.Time) []keptStory {
 				continue
 			}
 			k := keptStory{brief: b.ID, out: sent, chosen: slices.Contains(b.Order, id), story: st, items: items}
-			for _, iid := range st.Items {
+			for _, iid := range st.Told() {
 				if it, ok := items[iid]; ok && (k.first.ID == "" || it.At.Before(k.first.At)) {
 					k.first = it
 				}
@@ -173,7 +173,7 @@ func originOf(k keptStory, read func(source int64) bool, post func(link string) 
 			o.at = it.At
 		}
 	}
-	for _, id := range k.story.Items {
+	for _, id := range k.story.Told() {
 		it, ok := k.items[id]
 		if !ok {
 			continue
