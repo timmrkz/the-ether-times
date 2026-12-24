@@ -155,32 +155,38 @@ func anglesAsked(angles []Angle, words int) string {
 	return fmt.Sprintf("\n%s.\nWrite %d drafts from these angles, in this order:\n%s", joinRule(words), len(angles), anglesList(angles))
 }
 
-// joinRule has every draft say what joins its facts, the story's bridge,
-// which the model writes once, before the drafts, and each draft says
-// again at its end in a part of its own. Asked for the core and for facts
-// no other draft has, and for nothing between them, a draft on Eigen Labs
-// said on 18 December 2026 that it burns 60 million tokens and then that
-// six customers move to another service, though its sources name one plan
-// behind both. Tried on that story and on Securitize's with Gemma 4 26B,
-// on 24 December: told only in words to say what joins them, two of four
-// drafts did, with a bridge asked of each draft one, and with one for the
-// story but no part kept for it one. With "one more fact" asked of that
-// part the model made a cause up, burning tokens to pay for AI, so it says
-// the bridge and nothing new. With the part and the bridge alone all four
-// said it. It stands beside the angles: in the format, thousands of
-// tokens before the drafts, a small model listed facts as before.
+// joinRule has every draft say what joins its facts, a bridge. The model
+// writes the story's bridges once, after the core, and each draft says one
+// of them in a part of its blurb kept for it. Asked for the core and for
+// facts no other draft has, and for nothing between them, a draft on Eigen
+// Labs said on 18 December 2026 that it burns 60 million tokens and then
+// that six customers move to another service, though its sources name one
+// change behind both. Told in words alone to say what joins them, a small
+// model does so in one or two of four drafts. With one bridge for the
+// whole story all four said it, on Securitize in the same words. Asked for one more fact in that part, it made a cause up. See the
+// decision record of 24 December 2026, which has every try. It stands
+// beside the angles: in the format, thousands of tokens before the drafts,
+// a small model listed facts as before.
 func joinRule(words int) string {
 	joined := joinedWords(words)
-	return fmt.Sprintf("After core write joins, the story's bridge: one sentence of at most %d words, no link, on what ties its facts, by name, as the sources say it: "+
-		"the reason they give, or else the plan they are part of, what they lead to, or how the numbers stand to each other. A shared topic or the same days tie nothing.\n"+
+	return fmt.Sprintf("The core is the story's own news, never news of others. After it write joins, the story's bridges: up to %d, each one sentence of at most %d words that ties two of its facts, by name, as the sources say it. "+
+		"One fact is the reason they give for the other, or both are part of one plan, or one led to the other, or it is a share of it, larger or smaller than it, or what it was before. "+
+		"The first ties the core's own facts. A shared topic or the same days tie nothing.\n"+
 		"Then write each blurb in two parts that read on as one. tells, about %d words in %s: the core's news as its angle puts it. "+
-		"joined, about %d words in one sentence: what joins says, in this draft's own words, hung on what tells told, with the names joins has and no new fact. "+
-		"News of others is told only for what it says about the core", joinsWords, words-joined, sentencesOf(words-joined), joined)
+		"joined, about %d words in one sentence: the one of joins that goes on best from what tells told, another in each draft where there are enough, in the draft's own words. It keeps what ties the two, because, so, part of or more than, and adds no fact joins does not have. "+
+		"News of others is told only there, for what it says about the core", joinsMany, joinsWords, words-joined, sentencesOf(words-joined), joined)
 }
 
-// joinsWords is how long the bridge of a story is at most, in words, and
-// joinsMost in letters.
+// partLeast is the shortest a part of words words may be, in letters, three
+// a word: told only how long each is, the drafts of Eigen Labs ran 27 to
+// 36 words of 50. Held to five a word, a draft that had said its bridge
+// went on with a loose fact.
+func partLeast(words int) int { return 3 * words }
+
+// joinsMany is how many bridges a story has at most, joinsWords how long
+// one is, in words, and joinsMost in letters.
 const (
+	joinsMany  = 4
 	joinsWords = 25
 	joinsMost  = 9*joinsWords + 40
 )
@@ -356,11 +362,11 @@ func draftSchema(angles []Angle, words int) string {
 	n, joined := len(angles), joinedWords(words)
 	return fmt.Sprintf(`{"type":"object","additionalProperties":false,"required":["aim","core","joins","drafts"],"properties":{"aim":{"type":"string","maxLength":%d},`+
 		`"core":{"type":"array","minItems":1,"maxItems":%d,"items":{"type":"string","minLength":3,"maxLength":%d}},`+
-		`"joins":{"type":"string","minLength":3,"maxLength":%d},`+
+		`"joins":{"type":"array","minItems":1,"maxItems":%d,"items":{"type":"string","minLength":3,"maxLength":%d}},`+
 		`"drafts":{"type":"array","minItems":%d,"maxItems":%d,`+
 		`"items":{"type":"object","additionalProperties":false,"required":["angle","headline","tells","joined"],"properties":{"angle":{"enum":[%s]},`+
 		`"headline":{"type":"string","minLength":3,"maxLength":%d},"tells":{"type":"string","minLength":%d,"maxLength":%d},"joined":{"type":"string","minLength":%d,"maxLength":%d}}}}}}`,
-		aimMost, coreFacts, coreMost, joinsMost, n, n, strings.Join(keys, ","), headlineMost, blurbLeast/2, blurbMost(words-joined), blurbLeast/2, blurbMost(joined))
+		aimMost, coreFacts, coreMost, joinsMany, joinsMost, n, n, strings.Join(keys, ","), headlineMost, partLeast(words-joined), blurbMost(words-joined), partLeast(joined), blurbMost(joined))
 }
 
 // DraftsWanted is how many drafts a round has, from Settings, at least 1
@@ -604,9 +610,9 @@ func parseRound(answer string, words int) ([]string, []store.Draft, leftOut, err
 		// Core is the facts every draft carries, see coreRule. An
 		// answer without it still reads, as one without aim does.
 		Core []string `json:"core"`
-		// Joins is the story's bridge, which each draft says again, read
-		// by nothing but the drafts after it.
-		Joins  *string `json:"joins"`
+		// Joins is the story's bridges, one of which each draft says, read
+		// by nothing but the drafts after them.
+		Joins  []string `json:"joins"`
 		Drafts *[]struct {
 			// Angle is the way the draft tells it, see Angles. A draft
 			// without one still reads, so a stand-in model needs none.
@@ -627,7 +633,7 @@ func parseRound(answer string, words int) ([]string, []store.Draft, leftOut, err
 	}
 	var core []string
 	for _, c := range raw.Core {
-		if c = cut(oneLine(c), coreMost); c != "" && len(core) < coreFacts {
+		if c = cut(unopened(oneLine(c)), coreMost); c != "" && len(core) < coreFacts {
 			core = append(core, c)
 		}
 	}
@@ -641,7 +647,7 @@ func parseRound(answer string, words int) ([]string, []store.Draft, leftOut, err
 		case d.Headline == nil:
 			return nil, nil, leftOut{}, errPart
 		case d.Tells != nil && d.Joined != nil:
-			blurb = sentenceEnded(*d.Tells) + " " + *d.Joined
+			blurb = sentenceEnded(*d.Tells) + " " + unopened(*d.Joined)
 			torn = utf8.RuneCountInString(*d.Tells) >= blurbMost(words-joinedWords(words)) || utf8.RuneCountInString(*d.Joined) >= blurbMost(joinedWords(words))
 		case d.Blurb != nil:
 			blurb = *d.Blurb
@@ -682,12 +688,17 @@ var errPart = errors.New("it left out a part of a draft")
 // sentenceEnded is the first part of a blurb with its sentence ended, so
 // the second starts one of its own.
 func sentenceEnded(s string) string {
-	s = strings.TrimSpace(s)
+	s = unopened(s)
 	if s == "" || strings.ContainsAny(s[len(s)-1:], ".!?\"')") || strings.HasSuffix(s, "”") {
 		return s
 	}
 	return s + "."
 }
+
+// unopened is s without a bracket opened at its very end, "to end
+// inflation. {": now and then the model begins the next part of its answer
+// within the one before.
+func unopened(s string) string { return strings.TrimRight(s, " \n\t{[(") }
 
 // offBand says the blurb of d falls outside the Band of words, which
 // the log counts and nothing leaves out.

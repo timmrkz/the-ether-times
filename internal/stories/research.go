@@ -15,8 +15,10 @@ import (
 // background, the facts each with the kind of page behind it, and the
 // sides. Empty when it has no fact. The model's own words in it are read
 // without the fact ids research once wrote into them, which the drafts
-// copied as footnotes, report of 16 December 2026. A quote is the page's
-// and stays as it is.
+// copied as footnotes, report of 16 December 2026, and without the links
+// of the facts, which they copied too, into a core cut off within one. The
+// kind stands before a fact, where a draft no longer takes it along. A
+// quote is the page's and stays as it is.
 func ResearchFile(res *store.Research) string {
 	if res == nil || len(res.Facts) == 0 {
 		return ""
@@ -39,10 +41,10 @@ func ResearchFile(res *store.Research) string {
 		}
 		for _, f := range facts {
 			if f.Says == "" {
-				fmt.Fprintf(&w, "- %q (%s, %s)\n", f.Quote, f.Kind, f.Page)
+				fmt.Fprintf(&w, "- (%s) %q\n", f.Kind, f.Quote)
 				continue
 			}
-			fmt.Fprintf(&w, "- %s (%s, %s)\n", Uncited(f.Says), f.Kind, f.Page)
+			fmt.Fprintf(&w, "- (%s) %s\n", f.Kind, Uncited(f.Says))
 			if f.Quote != "" {
 				fmt.Fprintf(&w, "  The page: %q\n", f.Quote)
 			}
@@ -117,7 +119,7 @@ func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Sou
 	}
 	if file := ResearchFile(found); file != "" {
 		numbers, rest := numbersText(s, items, names, true)
-		return numbers + "The story's research, each fact with the kind of page that states it and its link. Write only what it states, and never the kind or the link. " +
+		return numbers + "The story's research, each fact with the kind of page that states it. Write only what it states, and never the kind. " +
 			"A fact from an earlier brief is what readers were told already: lead with what is new, and use it only as background:\n\n" + file + hackText(s, items) + shareText(s), rest
 	}
 	if data {

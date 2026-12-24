@@ -464,7 +464,7 @@ func TestTheFileNamesWhereEachFactComesFrom(t *testing.T) {
 	res := &store.Research{Core: "Devnet 3 started", Facts: []store.Fact{{ID: 1, Says: "It holds nine EIPs", Page: "https://github.com/x/y", Kind: KindCode, Quote: "nine EIPs are included"}},
 		Questions: []store.Question{{ID: 1, Text: "Compared to what?", State: store.QuestionUnfound}}}
 	got := stories.ResearchFile(res)
-	if !strings.Contains(got, "- It holds nine EIPs (repository, https://github.com/x/y)") || !strings.Contains(got, "Not found: Compared to what?") ||
+	if !strings.Contains(got, "- (repository) It holds nine EIPs") || !strings.Contains(got, "Not found: Compared to what?") ||
 		!strings.Contains(got, `  The page: "nine EIPs are included"`) {
 		t.Errorf("file %q", got)
 	}
