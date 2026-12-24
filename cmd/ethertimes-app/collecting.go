@@ -549,8 +549,8 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 		theLog.line(zerolog.ErrorLevel, "stories").Err(err).Msg("the stories could not be judged")
 		end.Error = "The stories could not be judged. " + err.Error()
 	}
-	theLog.line(zerolog.InfoLevel, "stories").Int("stories", res.Stories).Int("judged", res.Judged).
-		Int("drafted", res.Drafted).Int("drafts", res.Drafts).Int("draft_asks", res.DraftAsks).Int("off_words", res.OffWords).Int("copies", res.Copies).Int("echoes", res.Echoes).Int("core_misses", res.CoreMisses).Int("thin", res.Thin).Int("made", res.Made).Int("fact_checks", res.FactChecks).Int("fact_check_fails", res.FactCheckFails).Int("unbacked", res.Unbacked).Int("elsewhere", res.Elsewhere).Int("unlisted", res.Unlisted).Int("aside", res.Aside).Int("points_kept", res.PointsKept).Int("looked", res.Looked).Int("waits", res.Waits).Int("joined", len(res.Joins)).Int("unfit", res.Unfit).Bool("no_model", res.NoModel).Bool("stopped", res.Stopped).
+	theLog.line(zerolog.InfoLevel, "stories").Int("stories", res.Stories).Int("judged", res.Judged).Int64("judged_ms", res.JudgedMS).Int("led", res.Led).Int64("led_ms", res.LedMS).Int("mixed", res.Mixed).Int("parted", len(res.Parted)).
+		Int("drafted", res.Drafted).Int("drafts", res.Drafts).Int("draft_asks", res.DraftAsks).Int("off_words", res.OffWords).Int("copies", res.Copies).Int("echoes", res.Echoes).Int("core_misses", res.CoreMisses).Int("thin", res.Thin).Int("made", res.Made).EmbedObject(factCheckOf(res)).Int("elsewhere", res.Elsewhere).Int("unlisted", res.Unlisted).Int("aside", res.Aside).Int("points_kept", res.PointsKept).Int("looked", res.Looked).Int("waits", res.Waits).Int("joined", len(res.Joins)).Int("unfit", res.Unfit).Bool("no_model", res.NoModel).Bool("stopped", res.Stopped).
 		Int64("ms", time.Since(started).Milliseconds()).Msg("the work on the stories ended")
 	logJoins(res)
 	if err == nil && !res.Stopped {
@@ -684,11 +684,16 @@ func (c *collecting) autoQueue(brief string) {
 
 // logJoins puts in the log each story a run joined to another that
 // tells the same news, and each that tells the news of a recent brief
-// again, by their IDs only, so a wrong one can be traced in a report.
+// again, and each made of a second event of another, by their IDs only,
+// so a wrong one can be traced in a report.
 func logJoins(res stories.Result) {
 	for _, j := range res.Joins {
 		theLog.line(zerolog.InfoLevel, "stories").Str("brief", res.Brief).Str("story", j.Story).Str("into", j.Into).
 			Msg("a story was joined to another that tells the same news")
+	}
+	for _, p := range res.Parted {
+		theLog.line(zerolog.InfoLevel, "stories").Str("brief", res.Brief).Str("story", p.Story).Str("of", p.Into).
+			Msg("a story was made of the second event of another")
 	}
 	for _, a := range res.Again {
 		theLog.line(zerolog.InfoLevel, "stories").Str("brief", res.Brief).Str("story", a.Story).Str("told_in", a.Again.Brief).Str("told_as", a.Again.Story).

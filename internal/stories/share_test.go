@@ -141,7 +141,7 @@ func TestADraftIsToldWhereEthereumStands(t *testing.T) {
 	if made := ask.unstated(d); made != "" {
 		t.Errorf("a number of the share is marked as no source's: %q", made)
 	}
-	if check := BackedAsk(s, []store.Draft{d}, items, nil, "", nil); !strings.Contains(check.User, stands) {
+	if check := BackedCheck(s, []store.Draft{d}, items, nil, "", nil).lookAsk(); !strings.Contains(check.User, stands) {
 		t.Errorf("the fact check does not read the share:\n%s", check.User)
 	}
 	if _, ask = drafting(&store.Share{Subject: "tokenized"}); strings.Contains(ask.User, "share of tokenized") || !strings.Contains(ask.User, "Never guess it") {

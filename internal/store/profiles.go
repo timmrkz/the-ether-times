@@ -197,7 +197,7 @@ func MetIn(story Story, items map[string]Item, sources []Account) []Met {
 		out = append(out, Met{Link: link, Name: name, How: how})
 	}
 	var said []Item
-	for _, id := range story.Items {
+	for _, id := range story.Told() {
 		if it, ok := items[id]; ok {
 			said = append(said, it)
 		}

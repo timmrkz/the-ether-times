@@ -28,7 +28,7 @@ func yieldOf(ks []keptStory) yield {
 			continue
 		}
 		once := map[int64]bool{}
-		for _, id := range k.story.Items {
+		for _, id := range k.story.Told() {
 			if it, ok := k.items[id]; ok && !once[it.Source] {
 				once[it.Source] = true
 				out[it.Source]++
@@ -154,7 +154,7 @@ func likeAsk(ks []keptStory, have []store.Source, searches []store.Search, looke
 		if _, asked := looked[originKey(key)]; asked || paused[key] || !tookIn(*k) || k.first.ID == "" || stories.DataStory(*k.story, k.items) {
 			continue
 		}
-		if slices.ContainsFunc(k.story.Items, func(id string) bool { return found[k.items[id].Source] }) {
+		if slices.ContainsFunc(k.story.Told(), func(id string) bool { return found[k.items[id].Source] }) {
 			from = append(from, k)
 		} else {
 			rest = append(rest, k)

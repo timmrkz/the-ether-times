@@ -113,11 +113,11 @@ func besides(briefs []store.Brief, ids map[string]bool, ks []keptStory) []keptSt
 	return out
 }
 
-// firstOf is the first item of st in items, the earliest, none when they
-// hold none of its.
+// firstOf is the first item st is told from in items, the earliest, none
+// when they hold none of its.
 func firstOf(st *store.Story, items map[string]store.Item) store.Item {
 	var first store.Item
-	for _, id := range st.Items {
+	for _, id := range st.Told() {
 		if it, ok := items[id]; ok && (first.ID == "" || it.At.Before(first.At)) {
 			first = it
 		}
@@ -209,7 +209,7 @@ func originOf(k keptStory, read func(source int64) bool, post func(link string) 
 			o.at = it.At
 		}
 	}
-	for _, id := range k.story.Items {
+	for _, id := range k.story.Told() {
 		it, ok := k.items[id]
 		if !ok {
 			continue

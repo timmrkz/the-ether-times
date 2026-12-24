@@ -1,8 +1,9 @@
 // The numbers of a model's draft that none of its sources states, marked
 // in red where the card shows them, so Tim takes the rest of the draft
-// and leaves them, as he asked on 20 December 2026. Go finds them, see
-// unstatedRule in internal/stories, and the card names them as the draft
-// writes them.
+// and leaves them, as he asked on 20 December 2026, and the sentences the
+// sources say otherwise, of his own words too, as he asked on 23
+// December 2026. Go finds them, see unstatedRule and the fact check in
+// internal/stories, and the card names them as they stand in it.
 //
 // They are marked as a highlight of the page, CSS.highlights, never as
 // elements round the words: the card picked is a field typed into, whose
@@ -12,12 +13,12 @@
 
 import { highlighter } from "./highlight";
 
-// unstatedAt is where each of numbers stands in text, a start and an end
-// for each, in the order they come. A number counts only where it stands
-// alone: 40,000 is not marked inside 140,000 or 40,000.5.
-export function unstatedAt(text: string, numbers: readonly string[]): [number, number][] {
+// unstatedAt is where each of marks, a number or a sentence, stands in
+// text, a start and an end for each, in the order they come. One counts
+// only where it stands alone: 40,000 is not marked inside 140,000 or 40,000.5.
+export function unstatedAt(text: string, marks: readonly string[]): [number, number][] {
   const out: [number, number][] = [];
-  for (const n of numbers) {
+  for (const n of marks) {
     if (!n) continue;
     for (let at = text.indexOf(n); at >= 0; at = text.indexOf(n, at + n.length)) {
       if (alone(text, at, at + n.length)) out.push([at, at + n.length]);
@@ -38,5 +39,5 @@ function alone(text: string, start: number, end: number): boolean {
   return true;
 }
 
-// unstated is the action that marks numbers in an element's text.
-export const unstated = highlighter("unstated", (text, given: { numbers: readonly string[]; text: string }) => unstatedAt(text, given.numbers));
+// unstated is the action that marks them in an element's text.
+export const unstated = highlighter("unstated", (text, given: { marks: readonly string[]; text: string }) => unstatedAt(text, given.marks));

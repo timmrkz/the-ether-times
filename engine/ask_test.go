@@ -210,10 +210,23 @@ func FuzzReadAnswer(f *testing.F) {
 	f.Add("data: {\"error\":{\"message\":\"no\"}}\n")
 	f.Add("data: [DONE]\n")
 	f.Add("data: {\"choices\":[{\"delta\":{\"content\":null},\"finish_reason\":\"length\"}]}\n")
+	f.Add(sure("right", map[string]float64{"right": 0.6, "wrong": 0.4}) + "data: [DONE]\n")
 	f.Fuzz(func(t *testing.T, s string) {
 		a, err := readAnswer(strings.NewReader(s), func() {})
 		if err == nil && len(a.Text) > maxAnswer {
 			t.Errorf("an answer of %d bytes", len(a.Text))
+		}
+		for _, of := range odds(a.written, []string{"right", "wrong", "unsaid"}) {
+			sum := 0.0
+			for _, p := range of {
+				if !(p >= 0 && p <= 1) {
+					t.Errorf("odds of %v", of)
+				}
+				sum += p
+			}
+			if !(sum > 0.999 && sum < 1.001) {
+				t.Errorf("odds of %v add up to %v", of, sum)
+			}
 		}
 	})
 }

@@ -595,3 +595,78 @@ func TestAMergeKeepsNoHeadlineItsItemsDoNotSay(t *testing.T) {
 		t.Errorf("Undo headed the story %q, %v, want its item's title", s.Headline, err)
 	}
 }
+
+// Merged, a story of many items keeps apart what told other news in
+// either, and is told from the rest, main item and links alike. Undo
+// gives it back the order it was judged into.
+func TestAMergeKeepsWhatToldOtherNewsBeside(t *testing.T) {
+	t.Parallel()
+	r, brief := mergeBrief(t,
+		[]store.Item{
+			{ID: "a", Title: "The fork has a date", URL: "https://a.example/1", At: now},
+			{ID: "b", Title: "A client ships a fix", URL: "https://a.example/2", At: now},
+			{ID: "c", Title: "The date, in detail", URL: "https://a.example/3", At: now},
+			{ID: "d", Title: "A meetup in Berlin", URL: "https://a.example/4", At: now},
+			{ID: "e", Title: "Notes on the date", URL: "https://a.example/5", At: now},
+		},
+		[]store.Story{
+			{ID: "keep", Items: []string{"b", "a"}, Beside: []string{"b"}, Headline: "The fork has a date", Score: 5, Reach: 4, Judged: "j", Parted: []string{"far"}},
+			{ID: "gone", Items: []string{"d", "e", "c"}, Beside: []string{"d"}, Headline: "The date, in detail", Parted: []string{"near"}, Score: 4, NoEvent: true, Judged: "j"},
+		}, nil)
+	if err := r.Merge(brief, "keep", "gone"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.Store.Brief(brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k, _ := story(&got, "keep"); !slices.Equal(k.Told(), []string{"a", "e", "c"}) {
+		t.Errorf("the merged story is told from %v, want what is about the date", k.Told())
+	}
+	st, err := r.Story(brief, "keep")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var links []string
+	for _, i := range st.Items {
+		links = append(links, i.ID)
+	}
+	if want := []string{"a", "e", "c", "b", "d"}; !slices.Equal(links, want) {
+		t.Errorf("the pane lists %v, want %v, the other news last", links, want)
+	}
+	if _, err := r.Undo(brief); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = r.Store.Brief(brief); err != nil {
+		t.Fatal(err)
+	}
+	k, _ := story(&got, "keep")
+	g, _ := story(&got, "gone")
+	if !slices.Equal(k.Told(), []string{"a"}) || k.Reach != 4 || k.NoEvent || !slices.Equal(g.Told(), []string{"e", "c"}) || !g.NoEvent ||
+		!slices.Equal(k.Beside, []string{"b"}) || !slices.Equal(k.Parted, []string{"far"}) || g.Headline != "The date, in detail" {
+		t.Errorf("undone, %+v and %+v, want them told, headed, parted and ranked as before", k, g)
+	}
+}
+
+// Queued and Rejected list what happened before what only talks, the
+// news that reaches the most people first, as the user asked on 23
+// December 2026, whatever the judge's score says of two of them.
+func TestTheListsPutTheBiggestEventsFirst(t *testing.T) {
+	t.Parallel()
+	for _, state := range []string{store.StateQueued, ""} {
+		r, brief := mergeBrief(t, nil, []store.Story{
+			{ID: "talk", Headline: "A view on fees", Score: 5, NoEvent: true, Judged: "j", State: state},
+			{ID: "small", Headline: "A tool ships", Score: 4, Reach: 2, Judged: "j", State: state},
+			{ID: "minor", Headline: "A meetup", Score: 3, Judged: "j", State: state},
+			{ID: "big", Headline: "The fork is live", Score: 4, Reach: 5, Judged: "j", State: state},
+		}, nil)
+		td := today(t, r, brief)
+		got := ids(td.LeftOut)
+		if state != "" {
+			got = ids(td.Queued)
+		}
+		if want := []string{"big", "small", "talk", "minor"}; !slices.Equal(got, want) {
+			t.Errorf("state %q: the list is %v, want %v", state, got, want)
+		}
+	}
+}

@@ -323,6 +323,10 @@ func walkModel(_ context.Context, a stories.Ask) (string, error) {
 		_, blurb, _ := strings.Cut(a.User, "Tim's blurb:\n")
 		blurb, _, _ = strings.Cut(blurb, "\n")
 		return fmt.Sprintf(`{"blurb":%q}`, blurb+walkPolish), nil
+	// The sources say otherwise of every sentence with Sunday in it, and
+	// the same as the rest, and it can say what they say of one.
+	case a.Choices != nil, strings.Contains(a.Schema, `"mends"`):
+		return checksWords("on a Sunday", nil)(context.Background(), a)
 	// Research finds nothing beyond the story's items, and stops.
 	case strings.Contains(a.Schema, `"quote"`):
 		return `{"facts":[],"links":[],"note":"nothing new"}`, nil

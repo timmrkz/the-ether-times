@@ -55,6 +55,9 @@ type Question struct {
 	// is 0 and Temperature nil.
 	Seed        int64
 	Temperature *float64
+	// Choices are the words to say how sure the model was of, wherever
+	// the answer holds one of them, see Answer.Odds, nil for none.
+	Choices []string
 }
 
 // Answer is what the model wrote and what it took.
@@ -69,6 +72,11 @@ type Answer struct {
 	// MaxTokens.
 	Finish string
 	Took   time.Duration
+	// Odds is, for each place of the answer that holds one of the
+	// question's Choices, how likely each of them was, see odds.
+	Odds [][]float64
+
+	written []token
 }
 
 // ErrStalled is a server that stopped answering in the middle of an ask.
@@ -189,6 +197,9 @@ func (e *Engine) askAt(ctx context.Context, url string, q Question) (Answer, err
 	if q.Temperature != nil {
 		ask["temperature"] = *q.Temperature
 	}
+	if q.Choices != nil {
+		ask["logprobs"], ask["top_logprobs"] = true, oddsRead
+	}
 	body, err := json.Marshal(ask)
 	if err != nil {
 		return Answer{}, err
@@ -245,6 +256,7 @@ func (e *Engine) askAt(ctx context.Context, url string, q Question) (Answer, err
 		return Answer{}, gaveUp(err)
 	}
 	a.Took = e.Clock.Now().Sub(started)
+	a.Odds, a.written = odds(a.written, q.Choices), nil
 	if strings.TrimSpace(a.Text) == "" {
 		return Answer{}, renderErr("the local model wrote nothing")
 	}
@@ -275,6 +287,9 @@ type piece struct {
 			Content *string `json:"content"`
 		} `json:"delta"`
 		FinishReason *string `json:"finish_reason"`
+		Logprobs     *struct {
+			Content []token `json:"content"`
+		} `json:"logprobs"`
 	} `json:"choices"`
 	Usage *struct {
 		PromptTokens     int `json:"prompt_tokens"`
@@ -323,6 +338,9 @@ func readAnswer(r io.Reader, came func()) (Answer, error) {
 		for _, choice := range p.Choices {
 			if choice.Delta.Content != nil {
 				text.WriteString(*choice.Delta.Content)
+			}
+			if choice.Logprobs != nil {
+				a.written = append(a.written, choice.Logprobs.Content...)
 			}
 			if choice.FinishReason != nil && *choice.FinishReason != "" {
 				a.Finish = *choice.FinishReason

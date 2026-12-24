@@ -397,6 +397,19 @@ func TestTheMainSourceAndTheEmailsParts(t *testing.T) {
 	if !strings.HasPrefix(md, "# Ether Daily\n\n**[") {
 		t.Errorf("the email starts %q, want the masthead and no line under it", md[:40])
 	}
+	// What tells other news than the story links to nothing, but for the
+	// item chosen by hand.
+	b.Stories[0].Beside = []string{"a"}
+	chosen := Of(&b, is)
+	if got := chosen.Stories()[1].Links; len(got) != 2 {
+		t.Errorf("links %+v, want the item chosen though it stood beside", got)
+	}
+	b.Stories[0].Main = ""
+	told := Of(&b, is)
+	if got := told.Stories()[1].Links; len(got) != 1 || got[0].Name != "Example blog" {
+		t.Errorf("links %+v, want none of the news beside", got)
+	}
+	b.Stories[0].Beside = nil
 	b.Stories[0].Main = "gone"
 	again := Of(&b, issue())
 	if got := again.Stories()[1].Links; got[0].Name != "Example blog" {

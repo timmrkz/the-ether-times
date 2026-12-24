@@ -189,6 +189,10 @@ func TestTheLinksOfANoteArePossibleSources(t *testing.T) {
 			"https://x.com/donnoh/status/1 https://x.com/NewDev https://blog.read.org/posts/z (see https://www.coindesk.com/a)."}, items: map[string]store.Item{}}
 	collected := story("Collected", post(at, "1", "http://started.example.org/a"), post(at, "2", "http://started.example.org/a"))
 	collected.story.Note = "Same as https://started.example.org/b, more at https://research.newteam.dev/q"
+	// A post beside what the story tells is no start of it.
+	aside := post(at, "3", "http://aside.example.org/a")
+	collected.items[aside.ID] = aside
+	collected.story.Items, collected.story.Beside = append(collected.story.Items, aside.ID), []string{aside.ID}
 	traced := k.trace([]keptStory{own, collected}, have, sources.Retellers)
 
 	if len(traced.Sources) != 3 || traced.Sources[0].Source.Address != "https://github.com/newteam/staking" ||

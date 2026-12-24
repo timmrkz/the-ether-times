@@ -109,32 +109,36 @@ func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 		`{"drafts":[` + strings.Join(good, ",") + `,{"angle":"fact","headline":"Short","blurb":"Too short."}]}`,
 		`{"drafts":[{"angle":"fact","headline":"Last one","blurb":` + fmt.Sprintf("%q", distinctWords("last", words)) + `}]}`,
 	}
+	itemsWhole := []string{items["i0"].Text[:drafted(judgeItems).item-1], items["i7"].Text[:drafted(judgeItems).item-1]}
+	inWords := ResearchFile(inTheirWords(researched.Research))
 	for _, c := range []struct {
 		name string
 		s    store.Story
-		// whole is what every ask reads whole, the story's sources.
-		whole []string
+		// whole is what every drafting reads whole, the story's sources,
+		// and checked what the fact check does, see inTheirWords.
+		whole, checked []string
 	}{
-		{"from its items", base, []string{items["i0"].Text[:drafted(judgeItems).item-1], items["i7"].Text[:drafted(judgeItems).item-1]}},
-		{"from its research", researched, []string{ResearchFile(researched.Research)}},
-		{"from its findings and research", data, []string{ResearchFile(&coreless), items["f0"].Text[:judgeItemWords/2]}},
+		{"from its items", base, itemsWhole, itemsWhole},
+		{"from its research", researched, []string{ResearchFile(researched.Research)}, []string{inWords}},
+		{"from its findings and research", data, []string{ResearchFile(&coreless), items["f0"].Text[:judgeItemWords/2]}, []string{inWords, items["f0"].Text[:judgeItemWords/2]}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			s := c.s
 			var asks, checks []Ask
-			e := &Editor{Model: func(_ context.Context, a Ask) (string, error) {
+			e := backing(t, func(_ context.Context, a Ask) (string, error) {
 				if a.System == backedSystem {
 					checks = append(checks, a)
-					return `{"unbacked":[]}`, nil
+					return ruled(a, nil), nil
 				}
 				asks = append(asks, a)
 				return answers[min(len(asks), len(answers))-1], nil
-			}}
-			drafts, err := e.checked(context.Background(), settings{words: words}, len(Angles), &Result{}, s.Drafts, func(angles []Angle) Ask {
+			})
+			drafts, err := e.round(context.Background(), settings{words: words}, len(Angles), &Result{}, s.Drafts, func(angles []Angle) Ask {
 				return DraftAsk(s, brief, style, blurbs, angles, words, day, items, nil, note, pages)
-			}, func(drafts []store.Draft) Ask {
-				return BackedAsk(s, drafts, items, nil, note, pages)
+			})
+			drafts = e.checked(context.Background(), &Result{}, drafts, func(drafts []store.Draft) factCheck {
+				return BackedCheck(s, drafts, items, nil, note, pages)
 			})
 			if err != nil || len(drafts) != len(Angles) {
 				t.Fatalf("%d drafts, err %v, want %d", len(drafts), err, len(Angles))
@@ -150,7 +154,11 @@ func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 				if !strings.Contains(a.User, cut(note, noteMost)+"\n") {
 					t.Errorf("ask %d cut Tim's note", i+1)
 				}
-				for _, w := range c.whole {
+				whole := c.whole
+				if i >= len(asks) {
+					whole = c.checked
+				}
+				for _, w := range whole {
 					if !strings.Contains(a.User, w) {
 						t.Errorf("ask %d cut the story's sources", i+1)
 					}
