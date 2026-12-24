@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -11,6 +12,9 @@ import (
 	"ethertimes/internal/review"
 	"ethertimes/internal/stories"
 )
+
+// toMend is the number of a sentence the fact check asks to be put right.
+var toMend = regexp.MustCompile(`"n":\{"const":(\d+)\}`)
 
 // checksWords is a language model that, asked to check sentences, says
 // the sources say otherwise of the one that has the words wrong, and
@@ -21,25 +25,34 @@ func checksWords(wrong string, asked func(ctx context.Context, sentences string)
 		if !ok {
 			return standInModel(ctx, a)
 		}
+		if a.Choices == nil {
+			// Asked to put the wrong ones right, it changes each.
+			var mends []string
+			for _, n := range toMend.FindAllStringSubmatch(a.Schema, -1) {
+				mends = append(mends, fmt.Sprintf(`{"n":%s,"says":"x","instead":"The sources say otherwise."}`, n[1]))
+			}
+			return `{"mends":[` + strings.Join(mends, ",") + `]}`, nil
+		}
 		if asked != nil {
 			asked(ctx, list)
 			if ctx.Err() != nil {
 				return "", ctx.Err()
 			}
 		}
-		var checks []string
+		// The odds of right, wrong, unsaid and opinion, for each.
+		var odds []string
 		for line := range strings.Lines(list) {
-			n, text, ok := strings.Cut(line, ". ")
-			if !ok {
+			var n int
+			if _, err := fmt.Sscanf(line, "%d. ", &n); err != nil {
 				continue
 			}
-			verdict := "agrees"
-			if strings.Contains(text, wrong) {
-				verdict = "differs"
+			if strings.Contains(line, wrong) {
+				odds = append(odds, "[0,1,0,0]")
+			} else {
+				odds = append(odds, "[1,0,0,0]")
 			}
-			checks = append(checks, fmt.Sprintf(`{"n":%s,"says":"","verdict":%q}`, n, verdict))
 		}
-		return `{"checks":[` + strings.Join(checks, ",") + `]}`, nil
+		return "[" + strings.Join(odds, ",") + "]", nil
 	}
 }
 

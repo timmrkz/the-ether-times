@@ -93,7 +93,7 @@ func TestAMixedStoryTellsItsBiggestEvent(t *testing.T) {
 	}
 	items := Items(&b)
 	draft := DraftAsk(s, "", "", "", Angles[:1], 60, day, items, nil, "", nil).User
-	for _, text := range []string{draft, BackedAsk(s, []store.Draft{{Headline: "h", Blurb: "b"}}, items, nil, "", nil).User} {
+	for _, text := range []string{draft, BackedCheck(s, []store.Draft{{Headline: "h", Blurb: "b"}}, items, nil, "", nil).lookAsk().User} {
 		if !strings.Contains(text, "Nine proposals were taken out.") || strings.Contains(text, "Circle") || strings.Contains(text, "S&P") {
 			t.Errorf("the lead's items alone were to be read:\n%s", text)
 		}

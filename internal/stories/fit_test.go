@@ -134,10 +134,11 @@ func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 				asks = append(asks, a)
 				return answers[min(len(asks), len(answers))-1], nil
 			})
-			drafts, err := e.checked(context.Background(), settings{words: words}, len(Angles), &Result{}, s.Drafts, func(angles []Angle) Ask {
+			drafts, err := e.round(context.Background(), settings{words: words}, len(Angles), &Result{}, s.Drafts, func(angles []Angle) Ask {
 				return DraftAsk(s, brief, style, blurbs, angles, words, day, items, nil, note, pages)
-			}, func(drafts []store.Draft) Ask {
-				return BackedAsk(s, drafts, items, nil, note, pages)
+			})
+			drafts = e.checked(context.Background(), &Result{}, drafts, func(drafts []store.Draft) factCheck {
+				return BackedCheck(s, drafts, items, nil, note, pages)
 			})
 			if err != nil || len(drafts) != len(Angles) {
 				t.Fatalf("%d drafts, err %v, want %d", len(drafts), err, len(Angles))

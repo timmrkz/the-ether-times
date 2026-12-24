@@ -493,7 +493,7 @@ func same(a, b *store.Draft) bool {
 		return a == nil && b == nil
 	}
 	x, y := *a, *b
-	x.Unstated, y.Unstated = "", ""
+	x.Unstated, y.Unstated, x.Mended, y.Mended = "", "", "", ""
 	return x == y
 }
 

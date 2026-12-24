@@ -65,7 +65,7 @@ func (m *model) ask(ctx context.Context, a Ask) (string, error) {
 		m.asked = map[string]int{}
 	}
 	switch {
-	case strings.Contains(a.Schema, `"verdict"`):
+	case looks(a):
 		m.asked["backed"]++
 		if m.backed != nil {
 			return m.backed(a), nil

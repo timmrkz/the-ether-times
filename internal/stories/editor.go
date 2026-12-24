@@ -77,27 +77,21 @@ type Result struct {
 	CoreMisses int `json:"core_misses"`
 	Thin       int `json:"thin"`
 	Made       int `json:"made"`
-	// FactChecks is how often the fact check was asked of drafts,
+	// FactChecks is how often the model was asked by the fact check,
 	// FactCheckFails how often its answer did not come or did not read,
-	// so the drafts went unchecked, and Unbacked how many drafts it found
-	// to claim what no source states, see checked.
-	FactChecks     int `json:"fact_checks"`
-	FactCheckFails int `json:"fact_check_fails"`
-	Unbacked       int `json:"unbacked"`
-	// Sentences is how many sentences the fact check was asked of,
-	// Differs how many a card now marks since the sources say otherwise,
-	// and FactCheckMS how many milliseconds its answers took.
-	Sentences   int   `json:"sentences"`
-	Differs     int   `json:"differs"`
-	FactCheckMS int64 `json:"fact_check_ms"`
-	// Numbers is how many sentences the fact check was asked whose their
-	// numbers are, Doubted how many it called wrong at first, Misgiven how
-	// many it still did at a second look, and NumbersMS how many
-	// milliseconds of FactCheckMS that took, see whose.
-	Numbers   int   `json:"numbers"`
-	Doubted   int   `json:"doubted"`
-	Misgiven  int   `json:"misgiven"`
-	NumbersMS int64 `json:"numbers_ms"`
+	// so the drafts went as they were, and FactCheckMS how many
+	// milliseconds its answers took, see checked.
+	FactChecks     int   `json:"fact_checks"`
+	FactCheckFails int   `json:"fact_check_fails"`
+	FactCheckMS    int64 `json:"fact_check_ms"`
+	// Sentences is how many sentences it looked at, Doubted how many of
+	// them it doubted, Mended how many of those it wrote otherwise or took
+	// out, and Differs how many a card now marks since the sources surely
+	// say otherwise.
+	Sentences int `json:"sentences"`
+	Doubted   int `json:"doubted"`
+	Mended    int `json:"mended"`
+	Differs   int `json:"differs"`
 	// Near is how many pairs of the day's items the embedding model put
 	// at each of nearSteps or closer, empty when it was not asked, so the
 	// log shows where the tie of meaning belongs. NoMeaning is why the

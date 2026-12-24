@@ -1292,7 +1292,7 @@ func TestStopDuringTheFactCheckKeepsNoDrafts(t *testing.T) {
 	checking := make(chan struct{})
 	var once sync.Once
 	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
-		if strings.Contains(a.Schema, `"verdict"`) {
+		if a.Choices != nil {
 			once.Do(func() { close(checking) })
 			<-ctx.Done()
 			return "", ctx.Err()

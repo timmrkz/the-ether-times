@@ -138,15 +138,13 @@ func polishHype(mine, d store.Draft) string {
 
 // polishCheckSystem is what the check of a polish asks: the fact check,
 // see checkRules, with Tim's own wording as the one source.
-const polishCheckSystem = "You check a blurb polished from Tim's blurb, sentence by sentence, against his blurb, which is its one source. A tie between two facts his blurb keeps apart is a claim it does not state. " + checkRules +
-	" Here general background his blurb does not have is missing too."
+const polishCheckSystem = "You check a blurb polished from Tim's blurb, sentence by sentence, against his blurb, which is its one source. A tie between two facts his blurb keeps apart is a claim it does not state, and so is general background it does not have. " + checkRules
 
-// PolishCheckAsk is the question which sentences of the polish d say
-// what Tim's own wording mine does not. The headline is his, so only the
-// blurb is checked.
-func PolishCheckAsk(mine, d store.Draft) Ask {
-	his := "Tim's blurb: " + cut(oneLine(mine.Headline), headlineMost) + ": " + cut(oneLine(mine.Blurb), polishMost) + "\n"
-	return checkAsk(polishCheckSystem, his, "", sentencesOfDrafts([]store.Draft{{Blurb: d.Blurb}}), nil)
+// polishCheck is the check of the polish d against Tim's own wording
+// mine. The headline is his, so only the blurb is checked.
+func polishCheck(mine, d store.Draft) factCheck {
+	return factCheck{system: polishCheckSystem, sources: "Tim's blurb: " + cut(oneLine(mine.Headline), headlineMost) + ": " + cut(oneLine(mine.Blurb), polishMost) + "\n",
+		all: sentencesOfDrafts([]store.Draft{{Blurb: d.Blurb}})}
 }
 
 // ErrNothingToPolish is Polish on a story with no card picked yet: it
@@ -192,10 +190,10 @@ func polishedOf(s store.Story) (Polished, bool) {
 // card picked, Tim's own wording or a draft of the model's, and gives it
 // with its card, and what it took, its asks and checks, for the log. It
 // changes nothing of the story: review.Polished puts the polish on its
-// card, Tim's act, which Z takes back. It asks once more, told what was
-// wrong, for hype or a claim his words do not make, and keeps of the two
-// the polish with fewer, the first when they tie, unless the second lost
-// fewer of his numbers. A number of his it lost counts in Result.Thin, and the numbers it states that his
+// card, Tim's act, which Z takes back. It asks once more for hype his words
+// do not have, and keeps of the two the polish without, or the one that
+// lost fewer of his numbers. A claim his words do not make is put right in
+// the polish by the fact check, see checked. A number of his it lost counts in Result.Thin, and the numbers it states that his
 // words do not are marked on its card, see store.Draft's Unstated,
 // counted in Result.Made.
 func (e *Editor) Polish(ctx context.Context, id, story string) (Polished, Result, error) {
@@ -229,10 +227,10 @@ func (e *Editor) Polish(ctx context.Context, id, story string) (Polished, Result
 	first := PolishAsk(mine, e.settings().style)
 	ask := first
 	var (
-		r      Result
-		got    *store.Draft
-		faults int
-		lost   int
+		r     Result
+		got   *store.Draft
+		hyped bool
+		lost  int
 	)
 	for range polishAsks {
 		r.DraftAsks++
@@ -249,34 +247,27 @@ func (e *Editor) Polish(ctx context.Context, id, story string) (Polished, Result
 		}
 		// His headline, with the polish under it.
 		d := store.Draft{Headline: mine.Headline, Blurb: blurb}
-		wrong, n := polishHype(mine, d), 0
-		if wrong != "" {
-			n++
-		}
-		// A check that does not answer in a way that reads lets the
-		// polish through, as the fact check lets a round through.
-		claims, _ := e.factCheck(ctx, &r, func([]store.Draft) Ask { return PolishCheckAsk(mine, d) }, []store.Draft{{Blurb: d.Blurb}})
-		if ctx.Err() != nil {
-			return Polished{}, r, context.Cause(ctx)
-		}
-		if said := saidOf(claims[0]); len(said) > 0 {
-			wrong += "\n\nYour polish said what Tim's blurb does not:\n- " + strings.Join(said, "\n- ") + "\nLeave each of them out."
-			n += len(claims[0])
-		}
-		// Fewer faults win, and of two with as many, the one that lost
+		hype := polishHype(mine, d)
+		// One without hype wins, and of two alike, the one that lost
 		// fewer of his numbers: a number lost asks nothing again, but it
 		// still counts in which polish he gets.
 		gone := len(lostFigures(mine, d))
-		if got == nil || n < faults || n == faults && gone < lost {
-			got, faults, lost = &d, n, gone
+		if got == nil || hyped && hype == "" || hyped == (hype != "") && gone < lost {
+			got, hyped, lost = &d, hype != "", gone
 		}
-		if faults == 0 {
+		if hype == "" {
 			break
 		}
 		// Asked again with no thinking, as every ask again is, told what
 		// went wrong with the polish before.
-		ask = first.add(wrong)
+		ask = first.add(hype)
 		ask.Think = 0
+	}
+	// What it says that his words do not is put right in place, as in a
+	// draft, and one that still says otherwise than they do is marked.
+	*got = e.checked(ctx, &r, []store.Draft{*got}, func(drafts []store.Draft) factCheck { return polishCheck(mine, drafts[0]) })[0]
+	if ctx.Err() != nil {
+		return Polished{}, r, context.Cause(ctx)
 	}
 	if oneLine(got.Blurb) == oneLine(mine.Blurb) {
 		return Polished{}, r, ErrPolishedAlready
@@ -287,7 +278,7 @@ func (e *Editor) Polish(ctx context.Context, id, story string) (Polished, Result
 	// Marked: what it states that the card polished does not, and what
 	// stays of the numbers marked on that card and on the drafts of its
 	// round, those he dragged sentences from, see store.Story.MarksOn.
-	got.Unstated = strings.Join(append(lines(unstatedRule(mine.Headline+"\n"+mine.Blurb)(*got)), lines(mine.Unstated)...), "\n")
+	got.Unstated = strings.Join(slices.Concat(lines(unstatedRule(mine.Headline+"\n"+mine.Blurb)(*got)), lines(got.Unstated), lines(mine.Unstated)), "\n")
 	if got.Unstated = s.MarksOn(*got, round); got.Unstated != "" {
 		r.Made++
 	}

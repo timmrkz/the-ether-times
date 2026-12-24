@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -74,9 +75,13 @@ func (s *EtherTimes) editor() *stories.Editor {
 		answer, err := eng.Ask(ctx, opts, engine.Question{
 			Messages:  []engine.Message{{Role: "system", Content: a.System}, {Role: "user", Content: a.User}},
 			Schema:    []byte(a.Schema),
-			MaxTokens: a.MaxTokens, Think: a.Think, Seed: a.Seed, Temperature: a.Temperature,
+			MaxTokens: a.MaxTokens, Think: a.Think, Seed: a.Seed, Temperature: a.Temperature, Choices: a.Choices,
 		})
-		return answer.Text, err
+		if err != nil || a.Choices == nil {
+			return answer.Text, err
+		}
+		odds, err := json.Marshal(answer.Odds)
+		return string(odds), err
 	}
 	return e
 }

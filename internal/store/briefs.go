@@ -195,6 +195,11 @@ type Draft struct {
 	// not, and his own sentences the sources say otherwise, as he asked
 	// on 23 December 2026. Text, as Unread is.
 	Unstated string `json:"unstated,omitempty"`
+	// Mended are the model's sentences the fact check put right or took
+	// out, as they were first written, one a line, see stories.Editor's
+	// fact check. Nothing shows it: a report holds it, so whether they
+	// were wrong can be read. Text, as Unread is.
+	Mended string `json:"mended,omitempty"`
 	// From is what the card read before the polish this wording is, see
 	// stories.Polish, zero for every other: so its card shows what the
 	// polish changed, and nothing reads it as words Tim wrote. Typing

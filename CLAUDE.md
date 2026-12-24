@@ -779,10 +779,12 @@ messages, pull request text, code comments and chat replies.
   they change them, and picking another never puts one back. What
   the card picked says already is grey on the others, and words selected
   on any card are marked on every other in the yellow of a search, as
-  the user chose on 22 December 2026. A sentence the sources say
-  otherwise is red on its card, and so is a number no source states, and
-  one given to another thing than in its source, as they asked on 24
-  December 2026.
+  the user chose on 22 December 2026. The app checks each sentence of its
+  drafts against the sources and puts right in place the ones it doubts,
+  before the user sees them. A number no source states is red on its
+  card, and so is a sentence that is surely wrong still: a right one in
+  red confuses, as they said on 24 December 2026, so in doubt it is not
+  red.
   The user's own words are checked too, once they leave the field, as
   they asked on 23 December 2026, but only what the sources contradict
   turns red: never a line of opinion or mood, nor what no source speaks

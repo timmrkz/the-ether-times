@@ -610,40 +610,28 @@ func TestEveryAskAgainEndsWithTheNote(t *testing.T) {
 		return fmt.Sprintf(`{"headline":%q,"blurb":%q}`, headline, told(aBlurb, headline))
 	}
 	// The first answer holds a copy of the draft before and an echo of
-	// its own first draft, so the second asks again, told of both. The fact check throws out the first draft,
-	// so a third asks for it again, told of its claim.
+	// its own first draft, so the second asks again, told of both.
 	answers := []string{
 		`{"drafts":[` + draft("Devnet date set") + `,` + draft("Clients test") + `,` + draft("Bugs first") + `,{"headline":"Copy","blurb":` + fmt.Sprintf("%q", before.Blurb) + `},` + draft("Devnet date set today") + `]}`,
 		`{"drafts":[` + draft("Testnet later") + `]}`,
-		`{"drafts":[` + draft("Date agreed") + `]}`,
 	}
-	checks := []map[string]ruling{{"The headline: Devnet date set": missing}, nil}
 	var asks []string
-	checked := 0
 	e := backing(t, func(_ context.Context, a Ask) (string, error) {
-		if a.System == backedSystem {
-			checked++
-			return ruled(a, checks[min(checked, len(checks))-1]), nil
-		}
 		asks = append(asks, a.User)
 		return answers[min(len(asks), len(answers))-1], nil
 	})
-	drafts, err := e.checked(context.Background(), settings{words: 40}, 4, &Result{}, s.Drafts, func(angles []Angle) Ask {
+	drafts, err := e.round(context.Background(), settings{words: 40}, 4, &Result{}, s.Drafts, func(angles []Angle) Ask {
 		return DraftAsk(s, "Brief.", "Style.", "", angles, 40, time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC), items, nil, note, nil)
-	}, func(drafts []store.Draft) Ask {
-		return BackedAsk(s, drafts, items, nil, note, nil)
 	})
 	if err != nil || len(drafts) != 4 {
 		t.Fatalf("%d drafts, err %v, want 4", len(drafts), err)
 	}
-	if len(asks) != 3 {
-		t.Fatalf("%d asks, want the first, one again for the copy and one for the draft the fact check threw out", len(asks))
+	if len(asks) != 2 {
+		t.Fatalf("%d asks, want the first and one again for the copy", len(asks))
 	}
-	for i, said := range map[int][]string{1: {"written already", "repeated the sentences", "shared phrases with another draft"}, 2: {"written already", "left out for sentences"}} {
-		for _, w := range said {
-			if !strings.Contains(asks[i], w) {
-				t.Errorf("ask %d does not say %q:\n%s", i+1, w, asks[i])
-			}
+	for _, w := range []string{"written already", "repeated the sentences", "shared phrases with another draft"} {
+		if !strings.Contains(asks[1], w) {
+			t.Errorf("the second ask does not say %q:\n%s", w, asks[1])
 		}
 	}
 	for i, a := range asks {
@@ -938,7 +926,7 @@ func TestADraftExplainsOnlyTheIdeaItsStoryTurnsOn(t *testing.T) {
 	if strings.Contains(draft, "Explain every term") {
 		t.Errorf("the drafting still asks to explain every term:\n%s", draft)
 	}
-	check := BackedAsk(store.Story{}, []store.Draft{{Headline: "Sky vault", Blurb: aBlurb}}, nil, nil, "", nil).System
+	check := BackedCheck(store.Story{}, []store.Draft{{Headline: "Sky vault", Blurb: aBlurb}}, nil, nil, "", nil).lookAsk().User
 	if !strings.Contains(check, "So is "+namedThings+".") {
 		t.Errorf("the fact check lets what the story's own things are through as background:\n%s", check)
 	}

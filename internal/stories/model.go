@@ -31,6 +31,11 @@ type Ask struct {
 	// is 0 and Temperature nil.
 	Seed        int64
 	Temperature *float64
+	// Choices are the words the answer is made of, when what is wanted is
+	// how likely each of them was wherever one stands, not which was
+	// written. The Model then gives those odds in place of the answer, a
+	// JSON list of a list for each place, in the order of Choices.
+	Choices []string
 	// yields are the parts of User that give way, in order, when the ask
 	// is bigger than the model as it is loaded, see fit.
 	yields []yield
@@ -43,12 +48,6 @@ type Ask struct {
 	// ask.
 	core     func(core []string) string
 	unstated func(d store.Draft) string
-	// settle is, in a fact check, the verdict on the sentence of that
-	// place once Go has read the model's ruling on it, see settled.
-	settle func(i int, r ruling) ruling
-	// numbers is, in a fact check, its sentences and the lines that hold
-	// their numbers, to ask next whose those are, see whose.
-	numbers numbersCheck
 	// told says the drafts tell a data story, which all say first what
 	// the thing is, see numbersRule and echoed.
 	told bool

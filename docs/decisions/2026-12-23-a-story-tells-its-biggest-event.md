@@ -72,8 +72,8 @@ fields.
 
 ## Five simulations of the check of the user's words
 
-The drafts' check is asked by sentence, like 5 above: the model says what
-the source's words say, and whether they agree, and Go decides what
+The drafts' check is asked by sentence, like 5 above: the model says how it
+stands by the sources, and Go decides what
 follows. Checking what the user typed is a new job, with a writer of its
 own, so it was worked through too.
 
@@ -116,15 +116,16 @@ judge       a story of 4 items or more: LeadAsk     its event, items, score,
   store     Story.Beside, Reach, NoEvent, Parted    Told() is what it tells
     order   stories.Better                          every list, one order
     tell    research, drafting, the pane, sources   Told()
-drafts      BackedAsk, by sentence                  what the source says,
-                                                    agrees differs missing voice
-  numbers   onlyTold, then numbersAsk,              whose each number is, by
-            then doubtsAsk of what it doubts        the lines that hold it
-  again     differs and missing: written again once
-  marked    still differs: Draft.Unstated, red
+drafts      lookAsk                                 a word for each sentence,
+                                                    and the odds of each word
+  Go        offScale, onlyTold                      what the model reads over
+  mended    mendAsk of the doubted ones             each put right in place
+  again     lookAsk                                 the drafts as they are now
+  marked    surely wrong still: Draft.Unstated, red
 his words   stories.Words, CheckWords               once a field is left, a
                                                     polish or research landed,
                                                     or Undo and Redo
+  Go        surely wrong, and mendAsk changes it    two answers that agree
   marked    review.WordsChecked                     differs: red, nothing else
 ```
 
@@ -140,26 +141,50 @@ his words   stories.Words, CheckWords               once a field is left, a
 - The fact check reads only the pages' own words. The core, the background
   and the sides of research are the model's, and are left out of it.
 - Only a sentence the sources say otherwise is marked. One no source speaks
-  of is written again in the model's drafts and left alone in the user's,
-  who may know more, and a line of voice is never marked.
-- A sentence with a number is checked for whose the number is, on its own.
-  The user, 24 December 2026: "make sure that the numbered facts can't be
-  mixed up". "@Securitize added $16.6 billion" went out, and its source
-  says Securitize reports that tokenized assets added it. In the whole
-  sources the model read over that, with three wordings of a rule. So Go
-  finds the lines that hold the number, and the model says whose it is by
-  them alone before it says whose the sentence makes it, `numbersAsk`. Who
-  a line says only told a number is Go's to read, `onlyTold`, since the
-  model still took that one for the same. Other words for the same thing
-  look wrong at first, so what it calls wrong it looks at once more,
-  `doubtsAsk`, and only what is wrong twice turns red. What it is only
-  unsure of stays as it is.
+  of is put right in the model's drafts and left alone in the user's, who
+  may know more, and a line of voice is never marked.
+- The check is one word a sentence, and the odds the model gave each word.
+  See [The check, built again](#the-check-built-again).
 - The user's words are checked in the background. Nothing waits on it and
   nothing in the decision log says it ran. Undo and Redo bring words back
   as the log has them, without marks, so the marks are put back from what
   the same words, note and sources were found to be.
 - An event is read only of a story nobody took up, asked once more as the
   answer lands, which may be minutes later.
+
+## The check, built again
+
+24 December 2026. The first check let the model say what the sources say of
+each sentence and then rule on it. "@Securitize added $16.6 billion" went
+out all the same, and its source says Securitize reports that tokenized
+assets added it. A second ask for whose each number is caught that, and
+turned right sentences red, and Write took longer. The user: "It should
+actually be faster. It should get more right, and it should definitely not
+mark correct facts as wrong."
+
+Five ways were tried with the app's model, on 72 sentences with a number
+from the user's briefs, 34 of them wrong:
+
+- **Reasons first, by sentence.** What was built. It takes about 45 tokens a
+  sentence, and it talked itself into right numbers being wrong.
+- **Whose each number is, and a second look.** It caught 33 of the 34. It
+  called 5 of 92 others wrong, 3 of them right.
+- **More rules in the question.** Three wordings, none of them caught more.
+- **One word, taken as it is.** Fast, but the word hides how sure it is.
+- **One word, and how likely each word was.** The server gives the odds of
+  what it could have written. They part right from wrong far better than
+  the word does, at about 3 tokens a sentence.
+
+The last is built, and it changes what a doubt costs. A sentence that may be
+wrong is no longer a reason to write three drafts again. The model puts that
+sentence right in its place, reads the drafts once more, and only what is
+surely wrong after that turns red. So a doubt can be cheap and early,
+`doubtAt`, and red late and sure, `redAt`. Of the user's own words nothing is
+changed, so there the mending is the second opinion: red needs a sentence
+that is surely wrong and that the model then changes.
+
+`Ask.Choices` names the words whose odds are wanted, `engine/odds.go` reads
+them from the answer, and any other question of one word can use it.
 
 ## What follows
 
@@ -182,8 +207,8 @@ his words   stories.Words, CheckWords               once a field is left, a
 - A dashboard's number has no reach, since the judge is not asked of it.
   It stands under every event of the day's best stories, and the app
   queues the best number by itself.
-- Write, Research and Polish take longer too, by the check of every
-  sentence, see the pull request for how long.
+- Write, Research and Polish get faster, since no draft is written again
+  for a wrong sentence, see the pull request for by how much.
 - It would be wrong if the user keeps moving stories up past others in
   Rejected as often as before, if a second event comes back as a duplicate,
   or if red sentences are mostly right. The decision log and `differs` in
