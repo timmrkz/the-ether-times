@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { api, helperRow, languageRow, removeModelRow, type LanguageModel } from "./api";
+import { languageOptions, languageStanding } from "./standing";
 
 const model: LanguageModel = {
   name: "big.gguf",
@@ -7,10 +8,11 @@ const model: LanguageModel = {
   maker: "Google",
   about: "",
   download: 14_400_000_000,
-  needs: 19_000_000_000,
+  needs: 17 * 2 ** 30,
   missing: 0,
   onDisk: 14_900_000_000,
   helperBytes: 500_000_000,
+  helperNeeds: 2 ** 30,
   url: "",
   installed: true,
   fit: "fits",
@@ -20,10 +22,11 @@ const model: LanguageModel = {
 };
 
 describe("a model and its helper as rows of Downloaded models", () => {
-  it("says the room each takes, and counts the model alone", () => {
-    expect(languageRow(model).size).toBe("14.4 GB");
-    expect(helperRow(model)).toMatchObject({ title: "Helper of Big", size: "500 MB", installed: true, helper: true });
-    expect(languageRow(model).helper).toBeUndefined();
+  it("says the same numbers under the choice, in the list and in the row, the helper in them", () => {
+    expect(languageRow(model)).toMatchObject({ size: "14.9 GB", memory: "18 GB of memory", inUse: true });
+    expect(languageOptions([model])[0].detail).toBe("14.9 GB");
+    expect(languageStanding({ rest: model.standing, inUse: model }).text).toBe("By Google. 18 GB of memory.");
+    expect(helperRow(model)).toMatchObject({ size: "500 MB of it", memory: "1 GB of it", inUse: false, helper: true });
   });
 
   it("removes the helper alone from its row, and the model from the model's", async () => {

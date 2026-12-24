@@ -217,8 +217,10 @@ export interface LanguageModel {
   // bytes it takes on the disk now.
   missing: number;
   onDisk: number;
-  // What its helper takes of that, or 0 without one.
+  // What its helper takes of that, and the memory it takes beside needs,
+  // or 0 without one.
   helperBytes: number;
+  helperNeeds: number;
   url: string;
   installed: boolean;
   // What this machine can do with it: "fits", "tight", "too big", or
@@ -243,22 +245,22 @@ export interface ModelRow {
   // the row shows may say more, like who made it.
   label: string;
   title: string;
-  // The columns of its row: who made it, the memory it needs where that is
-  // known, and its size, the download before it is here and the room it
+  // The columns of its row: who made it, the memory it needs or what it is
+  // for, and its size, the download before it is here and the room it
   // takes once it is.
   maker: string;
   memory: string;
   size: string;
   installed: boolean;
-  // Whether it is the one in use, where there is a choice. Left out where
-  // there is none, and then being installed is being in use.
-  inUse?: boolean;
+  // Whether it is the one in use, which wears the tick the choice has.
+  inUse: boolean;
   // The room it takes on the disk, said when it is removed.
   room: string;
   // Whether the memory it needs is tight or too much for this machine,
   // which the memory it needs then wears in the colour of a warning.
   warn?: boolean;
-  // Set on the row of a model's helper, which is no model to count.
+  // Set on the line of a model's helper, which belongs to the row above it
+  // and is no model to count.
   helper?: boolean;
 }
 
@@ -694,9 +696,10 @@ export function embeddingRow(m: EmbeddingModel): ModelRow {
     label: m.title,
     title: m.title,
     maker: m.maker,
-    memory: "",
+    memory: "Groups by meaning",
     size: size(m.download),
     room: size(m.download),
+    inUse: m.inUse,
     installed: m.installed,
   };
 }
@@ -707,43 +710,50 @@ export function speechRow(m: SpeechModel): ModelRow {
     label: m.title,
     title: m.title,
     maker: m.maker,
-    memory: "",
+    memory: m.languages,
     size: size(m.installed ? m.unpacked : m.download),
     room: size(m.unpacked),
+    inUse: m.inUse,
     installed: m.installed,
   };
 }
 
-export function languageRow(m: LanguageModel, pickable = false): ModelRow {
-  const { warn } = fitNote(m.fit, m.recommended);
-  const needs = memorySize(m.needs);
+// What a language model needs and takes is said with its helper in it,
+// everywhere: under the choice, in the list and here, so the numbers agree
+// and add up.
+export const languageMemory = (m: LanguageModel): string => memorySize(m.needs + m.helperNeeds);
+export const languageSize = (m: LanguageModel): string => size(m.installed ? m.onDisk : m.missing);
+
+export function languageRow(m: LanguageModel): ModelRow {
   return {
     name: m.name,
     label: m.title,
     title: m.title,
     maker: m.maker,
-    memory: `needs ${needs} of memory`,
-    size: size(m.installed ? m.onDisk - m.helperBytes : m.missing),
+    memory: `${languageMemory(m)} of memory`,
+    size: languageSize(m),
     room: size(m.onDisk),
-    inUse: pickable ? m.inUse : undefined,
+    inUse: m.inUse,
     installed: m.installed,
-    warn,
+    warn: fitNote(m.fit).warn,
   };
 }
 
-// The helper of a language model as a row of its own under it, so it can be
-// removed alone. Its name is the model's with this in front, since the Go
-// side knows a helper by its model.
+// The helper of a language model, a line under the model it belongs to and
+// a part of its numbers, so it can be removed alone. Its name is the
+// model's with this in front, since the Go side knows a helper by its
+// model.
 const helperMark = "helper of ";
 export function helperRow(m: LanguageModel): ModelRow {
   return {
     name: helperMark + m.name,
     label: `the helper of ${m.title}`,
-    title: `Helper of ${m.title}`,
-    maker: m.maker,
-    memory: "Makes it write faster",
-    size: size(m.helperBytes),
+    title: "With a helper that makes it write faster",
+    maker: "",
+    memory: m.helperNeeds > 0 ? `${memorySize(m.helperNeeds)} of it` : "",
+    size: `${size(m.helperBytes)} of it`,
     room: size(m.helperBytes),
+    inUse: false,
     installed: true,
     helper: true,
   };

@@ -71,6 +71,7 @@ const languageModel = (name: string, title: string, maker: string, download: num
   missing: missingOf(name, download),
   onDisk: installed.has(name) ? download + helperOf(name) - missingOf(name, download) : 0,
   helperBytes: installed.has(name) && helped.has(name) ? helperOf(name) : 0,
+  helperNeeds: installed.has(name) && helped.has(name) && helperOf(name) > 0 ? helperOf(name) + 2 ** 29 : 0,
   url: "https://huggingface.co/",
   installed: installed.has(name),
   fit,
@@ -87,7 +88,8 @@ const languageModels = () => [
   languageModel("gemma-4-12b", "Gemma 4 12B", "Google", 7.3e9, 9.1e9, "fits", false),
   languageModel("ministral-3-8b", "Ministral 3 8B", "Mistral AI", 5.2e9, 6.8e9, "fits", false),
 ];
-const installed = new Set<string>(["parakeet", "gemma-4-26b-a4b"]);
+// ?models has a second language model here, for the lists of them.
+const installed = new Set<string>(["parakeet", "gemma-4-26b-a4b", ...(location.search.includes("models") ? ["qwen3.6-35b-a3b"] : [])]);
 let languageInUse = "gemma-4-26b-a4b";
 type StubDownload = { kind: "speech" | "language" | "embedding"; name: string; state: string; bytes: number; fraction: number; remaining: number; error?: string };
 const downloads: StubDownload[] = [];

@@ -43,9 +43,11 @@ type LanguageModelView struct {
 	// the helper alone, or 0. OnDisk is the bytes it takes now.
 	Missing int64 `json:"missing"`
 	OnDisk  int64 `json:"onDisk"`
-	// HelperBytes is what its helper takes of OnDisk, or 0 without one,
-	// see engine/helper.go.
+	// HelperBytes is what its helper takes of OnDisk, and HelperNeeds the
+	// memory it takes beside the model's Needs, or 0 without one, see
+	// engine/helper.go.
 	HelperBytes int64 `json:"helperBytes"`
+	HelperNeeds int64 `json:"helperNeeds"`
 	// Fit is "fits", "tight", "too big" or "unknown". See engine.Fit.
 	Fit string `json:"fit"`
 	// Recommended marks the largest model this machine can hold.
@@ -137,6 +139,7 @@ func (s *EtherTimes) Models() ModelsState {
 	for _, m := range engine.LanguageModels() {
 		view := LanguageModelView{LanguageModel: m, Installed: m.Installed(dir),
 			Missing: s.store.machine.Missing(m, dir), OnDisk: m.OnDisk(dir), HelperBytes: m.HelperOnDisk(dir),
+			HelperNeeds: s.store.machine.HelperNeeds(m, dir),
 			Fit:         string(m.FitsIn(state.Memory)),
 			Recommended: hasBest && m.Name == best.Name, InUse: using == m.Name}
 		view.Standing = hereStanding(view.Installed, view.InUse, language, state.HasServer, view.Missing > 0)

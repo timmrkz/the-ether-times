@@ -254,8 +254,8 @@ func TestAModelThatIsHereGetsItsHelper(t *testing.T) {
 			break
 		}
 	}
-	if m := view(s.Models()); m.Missing != 0 {
-		t.Errorf("with its helper here %d bytes are missing", m.Missing)
+	if m := view(s.Models()); m.Missing != 0 || m.HelperNeeds <= m.Helper.Download {
+		t.Errorf("with its helper here %d bytes are missing, and it needs %d of memory", m.Missing, m.HelperNeeds)
 	}
 	if got := s.GetSettings().LLMModel; got != "" {
 		t.Errorf("the helper made the settings name %q", got)
@@ -266,7 +266,7 @@ func TestAModelThatIsHereGetsItsHelper(t *testing.T) {
 	if err := s.RemoveHelper(name); err != nil {
 		t.Fatal(err)
 	}
-	if m := view(s.Models()); !m.Installed || m.HelperBytes != 0 || m.Missing != m.Helper.Download {
+	if m := view(s.Models()); !m.Installed || m.HelperBytes != 0 || m.HelperNeeds != 0 || m.Missing != m.Helper.Download {
 		t.Errorf("once its helper is removed the model is said as %+v", m)
 	}
 }

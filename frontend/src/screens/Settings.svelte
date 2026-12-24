@@ -332,20 +332,10 @@
     if (m && m.missing > 0) languageInstall.start(() => api.installLanguageModel(m.name));
   }
 
-  // The models on this Mac, folded under the choice. Here, what it needs
-  // is said by the one it is, and which one it is matters more.
+  // The models on this Mac, folded under the choice, each with its helper
+  // under it.
   const languageRows = $derived(
-    language
-      .filter((m) => m.installed)
-      .flatMap((m) => [
-        {
-          ...languageRow(m),
-          memory: m.inUse ? "Judges and writes now" : languageRow(m).memory,
-          note: "",
-          warn: false,
-        },
-        ...(m.helperBytes > 0 ? [helperRow(m)] : []),
-      ]),
+    language.filter((m) => m.installed).flatMap((m) => [languageRow(m), ...(m.helperBytes > 0 ? [helperRow(m)] : [])]),
   );
   const languageRoom = $derived(size(language.filter((m) => m.installed).reduce((sum, m) => sum + m.onDisk, 0)));
 

@@ -63,6 +63,17 @@ func (mc *Machine) helperWith(m LanguageModel, ctx, slots int) (LanguageModel, b
 	return *m.Helper, spare >= promptCacheLeast*int64(slots)
 }
 
+// HelperNeeds is the memory the helper of m takes beside it on this
+// machine, or 0 where it is not in dir, the models folder when empty, or m
+// is started without it.
+func (mc *Machine) HelperNeeds(m LanguageModel, dir string) int64 {
+	helper, ok := mc.HelperFor(m)
+	if !ok || !helper.Installed(HelperDir(dir)) {
+		return 0
+	}
+	return helper.helperNeeds()
+}
+
 // helperToStart is the file of the helper the model in the file model is
 // started with now, and the memory it takes, or nothing when it is started
 // without one.

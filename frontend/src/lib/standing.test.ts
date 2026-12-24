@@ -12,6 +12,7 @@ function model(name: string, over: Partial<LanguageModel> = {}): LanguageModel {
     needs: 20 * 2 ** 30,
     missing: over.installed === false ? (over.download ?? 9e9) : 0,
     helperBytes: 0,
+    helperNeeds: 0,
     onDisk: over.installed === false ? 0 : (over.download ?? 9e9),
     url: "",
     installed: true,
@@ -49,12 +50,19 @@ const idle = { running: false, starting: false, failed: "" };
 const shown = (path: string) => path.replace("/Users/tim", "~");
 
 describe("the language models to choose from", () => {
-  test("every one in one group, the biggest first, each saying its size and whether it is downloaded", () => {
-    const options = languageOptions([model("small", { download: 5e9 }), model("big", { download: 17e9, installed: false })]);
-    expect(options.map((o) => o.value)).toEqual(["big", "small"]);
-    expect(options.every((o) => o.group === "On this Mac")).toBe(true);
-    expect(options[0]).toMatchObject({ detail: "17.0 GB", mark: { icon: "download", faint: true } });
-    expect(options[1]).toMatchObject({ detail: "5.0 GB", mark: { icon: "check" } });
+  test("the ones on this Mac first, then the ones to download, each the biggest first with its size", () => {
+    const options = languageOptions([
+      model("small", { download: 5e9 }),
+      model("huge", { download: 20e9, installed: false }),
+      model("big", { download: 17e9 }),
+      model("tiny", { download: 1e9, installed: false }),
+    ]);
+    expect(options.map((o) => [o.group, o.value, o.detail])).toEqual([
+      ["On this Mac", "big", "17.0 GB"],
+      ["On this Mac", "small", "5.0 GB"],
+      ["To download", "huge", "20.0 GB"],
+      ["To download", "tiny", "1.0 GB"],
+    ]);
   });
 
   test("only a model this Mac is short of memory for says so", () => {
@@ -127,9 +135,9 @@ describe("the line under the speech model", () => {
     expect(speechStanding(undefined, idle, shown).state).toBe("err");
   });
 
-  test("the list holds every one, the size it takes once here, with its mark", () => {
+  test("the list holds every one, the size it takes once here", () => {
     expect(speechOptions([speech()])).toEqual([
-      { value: "parakeet", label: "Parakeet TDT 0.6B v3", detail: "670 MB", group: "On this Mac", mark: { icon: "check", label: "Downloaded" } },
+      { value: "parakeet", label: "Parakeet TDT 0.6B v3", detail: "670 MB", group: "On this Mac" },
     ]);
   });
 });

@@ -3,7 +3,8 @@
   // and the speech model's: the choice, with the mark before it and the
   // one line under it, Download beside it when the one chosen is not here,
   // Cancel with the rule filling along its foot while it comes, and under it,
-  // folded, the models of this kind on this Mac with the room they take,
+  // folded, the models of this kind on this Mac with the room they take
+  // and the tick on the one in use, which is the tick of the choice too,
   // the way a pop-up in the Mac's own settings changes the rows beneath
   // it. Ported from the video app as it is, where the two were found drawn
   // two ways and made one card used twice, never two copies. What only
