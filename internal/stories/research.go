@@ -78,9 +78,10 @@ func ResearchFile(res *store.Research) string {
 		fmt.Fprintf(&w, "Side of %s: %s\n", s.Who, Uncited(s.Says))
 	}
 	for _, q := range res.Questions {
-		// That no page says why it happened is not said here: the drafts
-		// told it to the readers.
-		if !q.Reason && (q.State == store.QuestionUnfound || q.State == store.QuestionDead) {
+		// That no page says why it happened, or answers Tim's note, is not
+		// said here: the drafts told it to the readers. The pane says it
+		// to Tim, see NoteUnfound.
+		if !q.Reason && !q.Note && (q.State == store.QuestionUnfound || q.State == store.QuestionDead) {
 			fmt.Fprintf(&w, "Not found: %s\n", q.Text)
 		}
 	}

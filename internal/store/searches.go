@@ -33,8 +33,8 @@ const (
 	SearchHome SearchWay = "home"
 	// SearchGap asks for a page that answers a question research on a
 	// story could not, its Words, From the story's headline. Research
-	// asks it itself, one a story, see internal/discover's Seek, and the
-	// runs of Find sources never do.
+	// asks it itself, one a story and one for its note, see
+	// internal/discover's Seek, and the runs of Find sources never do.
 	SearchGap SearchWay = "gap"
 )
 

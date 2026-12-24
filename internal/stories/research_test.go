@@ -396,6 +396,9 @@ func TestWhatAnswersTheNoteIsReadFirstAndToldByEveryDraft(t *testing.T) {
 			if !strings.Contains(ask.User, joinRule(50, c.tied)) || !strings.Contains(ask.Schema, `"joined"`) {
 				t.Errorf("%s, %s: the drafts are asked\n%s\nwant every one to tell %d", name, kind, ask.User, c.tied)
 			}
+			if strings.Contains(ask.User, "Not found") {
+				t.Errorf("%s, %s: the drafts are told a question of the note has no answer, which they tell the readers", name, kind)
+			}
 		}
 	}
 }
