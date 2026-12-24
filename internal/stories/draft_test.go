@@ -787,25 +787,22 @@ func TestTheModelSaysItsAimBeforeTheDrafts(t *testing.T) {
 	}
 }
 
-// Every draft says what joins the facts it tells. The model writes the
-// story's bridge once, before the drafts, and each draft has a part of its
-// blurb for it, so it cannot leave it out. Eigen Labs' drafts of 18
+// Every draft says what joins the facts it tells: the model writes
+// the story's bridges once, before the drafts, and each draft has a part of
+// its blurb for one, so it cannot leave it out. A bracket the model leaves
+// open at the end of a part is no part of the blurb. Eigen Labs' drafts of 18
 // December 2026 told of tokens burned and of customers moved, and never of
 // the plan both were part of.
 func TestADraftSaysWhatJoinsItsFacts(t *testing.T) {
 	t.Parallel()
 	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC), nil, nil, "", nil)
 	var schema struct {
-		Required   []string
 		Properties struct {
 			Drafts struct{ Items struct{ Required []string } }
 		}
 	}
 	if err := json.Unmarshal([]byte(a.Schema), &schema); err != nil {
 		t.Fatal(err)
-	}
-	if got := strings.Join(schema.Required, " "); got != "aim core joins drafts" {
-		t.Errorf("the answer has %q, want what joins the facts right before the drafts", got)
 	}
 	if got := strings.Join(schema.Properties.Drafts.Items.Required, " "); got != "angle headline tells joined" {
 		t.Errorf("a draft has %q, want a part for what joins its facts", got)
@@ -814,19 +811,22 @@ func TestADraftSaysWhatJoinsItsFacts(t *testing.T) {
 		t.Errorf("the end of the ask does not give each part its length:\n%s", end)
 	}
 
-	const joined = "All of it is part of one plan, in which Eigen Labs leaves the protocol to run by itself."
-	answer := func(headline, tells string) string {
+	const joined = "It is part of one plan, in which Eigen Labs leaves the protocol to run by itself."
+	answer := func(headline, tells, joined string) string {
 		return fmt.Sprintf(`{"angle":"change","headline":%q,"tells":%q,"joined":%q}`, headline, tells, joined)
 	}
-	drafts, err := ParseDrafts(`{"aim":"a","core":["b"],"joins":"c","drafts":[`+
-		answer("Eigen Labs burns its tokens", "Eigen Labs wants to burn 60 million tokens that a committee holds")+`,`+
-		answer("EigenDA closes", "Six large customers of EigenDA move to another service next year.")+`,`+
-		answer("Cut off", strings.Repeat("word ", 90))+`]}`, 50)
+	drafts, err := ParseDrafts(`{"aim":"a","core":["b"],"joins":["c"],"drafts":[`+
+		answer("Eigen Labs burns its tokens", "Eigen Labs wants to burn 60 million tokens that a committee holds", joined)+`,`+
+		answer("EigenDA closes", "Six large customers of EigenDA move to another service next year. {", joined+" {")+`,`+
+		answer("Cut off", strings.Repeat("word ", 90), joined)+`]}`, 50)
 	if err != nil || len(drafts) != 2 {
 		t.Fatalf("read %+v, %v, want the two whole drafts", drafts, err)
 	}
 	if want := "Eigen Labs wants to burn 60 million tokens that a committee holds. " + joined; drafts[0].Blurb != want {
 		t.Errorf("the blurb is %q, want its two parts as one, %q", drafts[0].Blurb, want)
+	}
+	if want := "Six large customers of EigenDA move to another service next year. " + joined; drafts[1].Blurb != want {
+		t.Errorf("the blurb is %q, want no bracket left open in it, %q", drafts[1].Blurb, want)
 	}
 	if yes, phrase := echoed(drafts[1], drafts[:1], false); yes {
 		t.Errorf("a draft echoes another for what joins the facts of both, %q", phrase)

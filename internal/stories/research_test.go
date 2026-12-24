@@ -29,7 +29,7 @@ func TestAResearchedStoryIsDraftedFromItsFile(t *testing.T) {
 		{DraftAsk(s, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil), false},
 		{BackedCheck(s, nil, items, nil, "", nil).lookAsk(), true},
 	} {
-		if !strings.Contains(c.ask.User, "- The fork lands on 26 January (repository, https://github.com/ethereum/pm/issues/1)") || strings.Contains(c.ask.User, "A retelling") != c.items {
+		if !strings.Contains(c.ask.User, "- (repository) The fork lands on 26 January") || strings.Contains(c.ask.User, "A retelling") != c.items {
 			t.Errorf("asked %q, want the research file, and the items: %v", c.ask.User, c.items)
 		}
 	}
@@ -50,7 +50,7 @@ func TestTheResearchFileHasNoFactIDs(t *testing.T) {
 	for _, want := range []string{
 		"Core: Old PoolTogether Pods were drained.\n",
 		"Background: PoolTogether runs prize games.\n",
-		"- $157,000 was stolen (dashboard, https://defillama.com/hacks)\n",
+		"- (dashboard) $157,000 was stolen\n",
 		// A quote is the page's own words, never changed.
 		`The page: "about $157,000 stolen (2)"`,
 		"Side of The protocol: Only old Pods were hit.\n",
@@ -66,7 +66,7 @@ func TestTheResearchFileHasNoFactIDs(t *testing.T) {
 func TestAFactOfOnlyThePagesWordsIsDraftedAsAQuote(t *testing.T) {
 	t.Parallel()
 	file := ResearchFile(&store.Research{Facts: []store.Fact{{ID: 1, Quote: "about $157,000 stolen", Page: "https://defillama.com/hacks", Kind: "dashboard"}}})
-	if want := "- \"about $157,000 stolen\" (dashboard, https://defillama.com/hacks)\n"; !strings.Contains(file, want) {
+	if want := "- (dashboard) \"about $157,000 stolen\"\n"; !strings.Contains(file, want) {
 		t.Errorf("file %q, want %q in it", file, want)
 	}
 	if strings.Contains(file, "The page:") {
@@ -102,7 +102,7 @@ func TestADataStoryIsDraftedFromAllItsFindings(t *testing.T) {
 			"1. defillama.com, a finding of 17 December 2026: ", "+235 %",
 			"2. defillama.com, a finding of 18 December 2026: ", "+40 %",
 			"3. defillama.com, a finding of 18 December 2026: ", "-53 %",
-			"- Uniswap was a top loser",
+			") Uniswap was a top loser",
 		} {
 			i := strings.Index(a.User, want)
 			if i <= at {
@@ -178,7 +178,7 @@ func TestADataStoryIsDraftedFromItsNumbersBesideItsResearch(t *testing.T) {
 	research := &store.Research{Facts: []store.Fact{{ID: 1, Says: "BOB is an OP Stack rollup.", Page: "https://l2beat.com/scaling/projects/bob", Kind: "dashboard"}}}
 	numbersThenFile := func(a Ask, wants ...string) bool {
 		at := -1
-		for _, want := range append(wants, "- BOB is an OP Stack rollup.") {
+		for _, want := range append(wants, "- (dashboard) BOB is an OP Stack rollup.") {
 			i := strings.Index(a.User, want)
 			if i <= at {
 				return false
@@ -267,7 +267,7 @@ func TestTheReasonOfAStoryIsReadBeforeItsFacts(t *testing.T) {
 		fact(4, "It tests the fix of the split", store.JoinsReason, ""),
 	}}
 	res.Facts[3].Before = "Devnet 3 changes one client."
-	line := func(quote string) string { return "- \"" + quote + "\" (news, https://a.example)\n" }
+	line := func(quote string) string { return "- (news) \"" + quote + "\"\n" }
 	want := "Core: Devnet 3 started\nWhy it happened, as its pages say it:\n" + line("It tests the fix of the split") + "  Right before it the page says: \"Devnet 3 changes one client.\"\n" +
 		"What led up to it, as its pages say it:\n" + line("Devnet 2 split on Friday") +
 		"Facts:\n" + line("It holds nine EIPs") + "Of other news, joined to the story by this: \"Devnet 3 follows it\"\n" + line("Another devnet runs")
@@ -323,10 +323,10 @@ func TestAFactOfOtherNewsIsReadUnderItsBridge(t *testing.T) {
 		{ID: 2, Quote: "Securitize added $16.6 billion.", Page: news, Kind: "news"},
 		{ID: 3, Quote: "It began in August.", Page: page, Kind: "news", Bridge: joins},
 	}}}
-	want := `- "Securitize added $16.6 billion." (news, ` + news + `)
+	want := `- (news) "Securitize added $16.6 billion."
 Of other news, joined to the story by this: "` + joins + `"
-- "HINC went live after a vote." (news, ` + page + `)
-- "It began in August." (news, ` + page + `)
+- (news) "HINC went live after a vote."
+- (news) "It began in August."
 `
 	items := map[string]store.Item{"a": {ID: "a", Kind: "article", Text: "A record year."}}
 	day := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
