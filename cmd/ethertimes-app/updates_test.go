@@ -1717,6 +1717,45 @@ func TestTheEntriesReadAreTheOpenPullRequests(t *testing.T) {
 	}
 }
 
+// A channel found to have no build goes on saying so through a look that
+// cannot read its entry, and stops once a look reads a build of it.
+func TestNoBuildYetStaysThroughALookThatFails(t *testing.T) {
+	cs := newChannelServer(t)
+	main := [3]string{"main", "0.3.0-main.4", "main"}
+	cs.publish(t, main)
+	cs.mu.Lock()
+	cs.open = []github.Pull{{Number: 21, Title: "twenty-one", Ours: true}}
+	cs.mu.Unlock()
+	c, _ := testUpdatingAs(t, cs, "main", "", "0.3.0-main.4")
+	c.after = never
+	noBuild := func() bool {
+		t.Helper()
+		c.check()
+		s := c.State()
+		if got := channelIDs(s); got != "main pr-21" {
+			t.Fatalf("listed %s, want main and pr-21", got)
+		}
+		return s.Channels[1].NoBuild
+	}
+	if !noBuild() {
+		t.Error("pr-21, whose entry is not there, is not said to have no build")
+	}
+	answer := func(status int) {
+		cs.mu.Lock()
+		defer cs.mu.Unlock()
+		cs.status = status
+	}
+	answer(http.StatusServiceUnavailable)
+	if !noBuild() {
+		t.Error("a look whose reads failed took away that pr-21 has no build")
+	}
+	answer(0)
+	cs.publish(t, main, [3]string{"pr-21", "0.3.0-pr21.5", "twenty-one"})
+	if noBuild() {
+		t.Error("pr-21 is said to have no build once its build was read")
+	}
+}
+
 // Main is listed though its entry is not there, so following it never
 // reads as gone.
 func TestMainWithNoBuildIsStillListed(t *testing.T) {

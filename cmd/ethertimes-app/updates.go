@@ -688,9 +688,18 @@ func (c *updating) here() bool {
 	return c.state.Here
 }
 
+// seen keeps the builds a look read, and lists them. A channel found to
+// have no build whose entry this look could not read, or was called off
+// before it read, is still said to have none, as fetchEntries keeps the
+// builds it had: its words went and came back for one failed read.
 func (c *updating) seen(l updates.List) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	for _, channel := range c.list.NoBuild {
+		if _, built := l.Find(channel); !built && !slices.Contains(l.NoBuild, channel) {
+			l.NoBuild = append(l.NoBuild, channel)
+		}
+	}
 	c.list, c.listRead = l, true
 	c.factsLocked(&c.state)
 	c.listLocked(&c.state)
