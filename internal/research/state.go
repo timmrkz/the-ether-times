@@ -482,7 +482,9 @@ func (st *state) setNote(text string, qs []noteQuestion) int {
 // subject, in its quote, its page's link or its page's title, see names,
 // or, for the question of a hack's chain, a chain, see
 // stories.HackQuestion, and for the one of Ethereum's share, Ethereum,
-// see stories.ShareQuestion. A question with no subject takes every fact.
+// see stories.ShareQuestion. One with no subject takes every fact when
+// the user's note or the story asked it, and only those that tell the
+// story when Settings asks it, see tells.
 func (st *state) about(f store.Fact, q store.Question) bool {
 	if q.Text == stories.HackQuestion {
 		return len(stories.ChainsNamed(f.Quote+"\n"+st.titles[f.Page])) > 0
@@ -491,7 +493,7 @@ func (st *state) about(f store.Fact, q store.Question) bool {
 		return names(f.Quote+"\n"+st.titles[f.Page], "Ethereum")
 	}
 	if len(q.Subject) == 0 {
-		return true
+		return q.Own || q.Note || st.tells(f)
 	}
 	text := f.Quote + " " + f.Page + " " + st.titles[f.Page]
 	for _, term := range termsOf(q) {
@@ -500,6 +502,20 @@ func (st *state) about(f store.Fact, q store.Question) bool {
 		}
 	}
 	return false
+}
+
+// tells says a fact is about the story: its own words or its page's
+// title or link name what the story is about, or its page is one the
+// story leads to, see leadsTo. A page about other news that names the
+// story's subject somewhere is read, and its facts closed the questions
+// of Settings, asked of every story and naming nothing: Franklin
+// Templeton's BENJI those of a story on Securitize, issue 553. A fact is
+// taken for one where nothing says it is not, in a story whose subject
+// is not known, and from a page read in an earlier run, whose title is
+// not kept.
+func (st *state) tells(f store.Fact) bool {
+	title, read := st.titles[f.Page]
+	return !read || st.subject.none() || st.near[f.Page] || st.given[f.Page] || st.subject.in(title, f.Page, f.Quote)
 }
 
 // aboutOnly is the facts of ids that may answer q, see about.
@@ -521,7 +537,7 @@ func (st *state) aboutOnly(ids []int, q store.Question) []int {
 // pages the story, its items or its note lead to are about it whatever
 // they name, see cited, and every page is about a story with no subject.
 func (st *state) aboutStory(lead store.Lead, page Page) bool {
-	if st.subject.none() || st.given[lead.Link] || st.near[lead.Link] || st.cited(lead) {
+	if st.subject.none() || st.leadsTo(lead) {
 		return true
 	}
 	return st.subject.in(page.Title, lead.Link, page.Text) || slices.ContainsFunc(st.res.Questions, func(q store.Question) bool {
@@ -533,6 +549,12 @@ func (st *state) aboutStory(lead store.Lead, page Page) bool {
 		}
 		return subjectOfTerms(termsOf(q), st.written).in(page.Title, lead.Link, page.Text)
 	})
+}
+
+// leadsTo says the page of lead is one the story, its items or its note
+// lead to, or one given whole.
+func (st *state) leadsTo(lead store.Lead) bool {
+	return st.given[lead.Link] || st.near[lead.Link] || st.cited(lead)
 }
 
 // termsOf is the terms of q's subject that say what it is about, all of
@@ -869,8 +891,9 @@ func (st *state) answer(answers map[int][]int) int {
 		ids := answers[q.ID]
 		var kept []int
 		for _, id := range ids {
-
-			if slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == id }) {
+			// One that does not tell the story is not tied to a question
+			// of Settings either, so it holds no room in the file.
+			if slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == id && (q.Own || q.Note || st.about(f, q)) }) {
 				kept = append(kept, id)
 			}
 		}

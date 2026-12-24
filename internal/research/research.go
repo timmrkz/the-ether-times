@@ -398,6 +398,9 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			t.Other++
 			continue
 		}
+		if st.leadsTo(p.lead) {
+			st.near[p.lead.Link] = true
+		}
 		note, err := r.note(ctx, st, page)
 		if errors.Is(err, ErrNoFit) {
 			// One page the model cannot note is one page lost, like one

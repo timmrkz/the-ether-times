@@ -266,7 +266,7 @@ Entropy Framework, and 7 of its 8 drafts told that.
   about, where it names anything else: a hack on Base.
 - A headline with no name is about what the titles of its other items
   name, where the first item says it too. With none there either, every
-  page is let through, as before.
+  page was let through, until 24 December, see below.
 - A people is its land, so the Russian Duma's story reads of Russia.
 - A question of the note on Swarm and Ethereum is about Swarm, for the
   pages it brings and for the facts that answer it.
@@ -291,6 +291,35 @@ as the pages of other news.
   as a name. The other rules hold from the start, and this one comes as
   the archive fills. So the same story can read other pages a week later.
 - Rules that changed nothing on these pages were taken out again.
+
+## Later: a post cut before its names, and facts of other news
+
+In the user's report of 24 December 2026 a story on the releases of 12
+Ethereum clients held 30 facts, 26 of other news, and those closed all
+seven questions of Settings, issue 553. The headline of a post is only its
+first words, and this one was cut before it named anything, so every
+page the archive gave went through.
+
+- Such a story is about what its first item names: its title, then the
+  titles of the others as above, then its own first lines, with the
+  accounts it names and the one who posted it. Names it gives as
+  examples, "clients, including Geth", are left out, since other news of
+  Geth is not its news. A story that names nothing there either, or that
+  the user wrote with no item, takes every page as before.
+- A page about other news may name the story's subject in passing and is
+  read. A fact of it is now looked at by itself: when neither its words
+  nor its page's title or link name what the story is about, it closes no
+  question of Settings, and it is the first to go when the file is full.
+  It still answers a question of the note or of the story's own, and the
+  file keeps it while there is room, since about one in three of them
+  belongs to the story without naming it.
+
+Tried on the 27 stories researched on 23 and 24 December, from the pages
+their files name. The story above keeps its own 4 facts and none of the
+26. Two stories had headlines with no name, and 18 of their 21 pages that
+gave facts are left out. In the other 25, 2 of some 129 answered questions
+were closed by facts of other news alone, so research there reads on
+about as long as before.
 
 ## Later: a hack says on which chain it happened
 

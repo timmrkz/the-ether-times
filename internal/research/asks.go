@@ -271,16 +271,22 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 			}
 		}
 	}
-	// What the model did not drop that the file has no room for: first
-	// the newest of the facts the file does not need, then the newest of
-	// the rest.
+	// What the model did not drop that the file has no room for: of the
+	// facts the file does not need first the newest of other news, then
+	// the newest, and then the newest of the rest.
 	cut := 0
 	for over(facts) {
-		i := len(facts) - 1
-		for j := i; j >= 0; j-- {
+		i, least := len(facts)-1, 3
+		for j := len(facts) - 1; j >= 0; j-- {
+			worth := 2
 			if !needed[facts[j].ID] {
-				i = j
-				break
+				worth = 1
+				if !st.tells(facts[j]) {
+					worth = 0
+				}
+			}
+			if worth < least {
+				i, least = j, worth
 			}
 		}
 		facts = slices.Delete(facts, i, i+1)
