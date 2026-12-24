@@ -317,6 +317,11 @@ func jsonFields(g reflect.Type) map[string]goField {
 			continue
 		}
 		name, opts, _ := strings.Cut(tag, ",")
+		if opts == "embed" {
+			// store.Newer, what this build does not know, by names it
+			// does not know either.
+			continue
+		}
 		inner := f.Type
 		for inner.Kind() == reflect.Pointer {
 			inner = inner.Elem()

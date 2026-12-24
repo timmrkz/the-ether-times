@@ -246,7 +246,8 @@ other side relies on, and the pull request says so.
 - The events in `cmd/ethertimes-app/events.go`, which `api.ts` hears by
   the same names.
 - The files of the app's folder, which an older
-  and a newer build both read.
+  and a newer build both read. What a build does not know in
+  `ethertimes.json` it writes back as it was, `store.Newer`.
 - The update feed, which the builds people run read.
 - `x.Callback`, the address X sends the browser back to, which is
   written into the app's settings in console.x.com by the user's hand,

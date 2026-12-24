@@ -553,7 +553,7 @@ func TestTheProfileLinksOpenInIsKeptFromItsPath(t *testing.T) {
 	d.fill()
 	kept := func(app, folder, path, says string) {
 		t.Helper()
-		if s, _ := d.Setting(LinksProfile); d.LinksOpen != (Where{App: app, Folder: folder}) || d.Text(LinksProfile) != path || s.Says != says {
+		if s, _ := d.Setting(LinksProfile); d.LinksOpen.App != app || d.LinksOpen.Folder != folder || d.Text(LinksProfile) != path || s.Says != says {
 			t.Errorf("links open in %+v, shown as %s, %q", d.LinksOpen, s.Value, s.Says)
 		}
 	}

@@ -129,11 +129,23 @@ import (
 )
 
 // Version is the shape of the files. A file of a newer version is not
-// opened, so an older build never writes over what a newer one kept.
+// opened, so an older build never writes over what a newer one kept. A
+// field more is no new shape: an older build keeps it, see Newer.
 const Version = 1
 
 // FileName is the app's main file in its folder.
 const FileName = "ethertimes.json"
+
+// Newer is the fields of a part of the main file this build does not
+// know, which a newer build keeps there. They are read with the part and
+// written back as they were, so going from a pull request's build to an
+// older one and back loses nothing: the numbers on Searches started over
+// that way on 24 December 2026, issue 552. A part removed takes them
+// along, and one this build writes new has none. Every part of the file
+// has one, held by TestEveryPartOfTheMainFileKeepsAFieldItDoesNotKnow.
+// A field taken out of the code stays in the file, since this build no
+// longer knows it either, so its name is never given another meaning.
+type Newer = json.RawMessage
 
 // Data is what the main file holds.
 type Data struct {
@@ -194,6 +206,7 @@ type Data struct {
 	// Edited is what Tim typed over a suggestion on Tags he has not taken
 	// yet, by its account, see EditSuggested.
 	Edited map[string]Tag `json:"suggestions_edited,omitempty"`
+	Newer  Newer          `json:",embed"`
 }
 
 // Where is one profile of one browser: the browser's app, and the folder
@@ -201,6 +214,7 @@ type Data struct {
 type Where struct {
 	App    string `json:"app"`
 	Folder string `json:"folder"`
+	Newer  Newer  `json:",embed"`
 }
 
 // CollectionEnd is how one collection of every source ended.
@@ -226,7 +240,8 @@ type CollectionEnd struct {
 	// its reading ends, and cleared once the work on its stories ran
 	// through and looked for them, Continue and a restart included, see
 	// review.AutoQueue.
-	Queue bool `json:"queue,omitempty"`
+	Queue bool  `json:"queue,omitempty"`
+	Newer Newer `json:",embed"`
 }
 
 // FindEnd is how one run of Find sources ended, see internal/discover.
@@ -271,7 +286,8 @@ type FindEnd struct {
 	// Nothing is a run that had nothing new to ask: every story asked,
 	// every site and team asked this month. The next collection brings
 	// stories to ask.
-	Nothing bool `json:"nothing,omitempty"`
+	Nothing bool  `json:"nothing,omitempty"`
+	Newer   Newer `json:",embed"`
 }
 
 // Why a run of Find sources asked no search, FindEnd.Unasked.
@@ -287,6 +303,7 @@ const (
 type SettingValue struct {
 	Value     json.RawMessage `json:"value"`
 	UpdatedAt time.Time       `json:"updated_at"`
+	Newer     Newer           `json:",embed"`
 }
 
 // Store is the app's folder, open.
