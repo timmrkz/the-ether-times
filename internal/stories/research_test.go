@@ -212,6 +212,45 @@ func TestADataStoryIsDraftedFromItsNumbersBesideItsResearch(t *testing.T) {
 	}
 }
 
+// How the number of a data story moved day by day is read by the drafting
+// and by the fact check, also when research found no fact: ZKsync Era's
+// 78 % was one day, and all 4 drafts told it as growth, story of 21
+// December 2026. Only a story whose days are known is told to say them,
+// and one of news with a finding in it is told nothing.
+func TestADataStoryIsDraftedWithTheDaysOfItsNumber(t *testing.T) {
+	t.Parallel()
+	day := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	items := map[string]store.Item{
+		"f": {ID: "f", Kind: "finding", Place: "daa/zksync-era", URL: "https://www.growthepie.com/fundamentals/daily-active-addresses", At: day, Title: "Daily active addresses on ZKsync Era up 78 % in a week"},
+		"n": {ID: "n", Kind: "feed", URL: "https://example.org/a", At: day, Title: "News"},
+	}
+	const course = "One day, 18 December 2026, made most of the rise: 10,212 that day, against 2,282 on a usual day."
+	facts := []store.Fact{{ID: 1, Says: "ZKsync Era is a rollup.", Page: "https://docs.zksync.io", Kind: "docs"}}
+	story := func(res *store.Research, ids ...string) store.Story {
+		return store.Story{ID: "d", Items: ids, Headline: items["f"].Title, Research: res}
+	}
+	for _, c := range []struct {
+		name        string
+		s           store.Story
+		told, ruled bool
+	}{
+		{"researched", story(&store.Research{Course: course, Facts: facts}, "f"), true, true},
+		{"no fact found", story(&store.Research{Course: course}, "f"), true, true},
+		{"days not read", story(&store.Research{Facts: facts}, "f"), false, false},
+		{"set aside", story(&store.Research{Course: course, Facts: facts, Aside: true}, "f"), false, false},
+		{"grouped into news", story(&store.Research{Course: course, Facts: facts}, "f", "n"), true, false},
+	} {
+		draft := DraftAsk(c.s, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil).User
+		check := BackedCheck(c.s, nil, items, nil, "", nil).lookAsk().User
+		if strings.Contains(draft, course) != c.told || strings.Contains(check, course) != c.told {
+			t.Errorf("%s: the drafting read the days %v and the check %v, want %v", c.name, strings.Contains(draft, course), strings.Contains(check, course), c.told)
+		}
+		if strings.Contains(draft, courseRule) != c.ruled || strings.Contains(check, courseRule) {
+			t.Errorf("%s: told to say the days %v, want %v, and the check never", c.name, strings.Contains(draft, courseRule), c.ruled)
+		}
+	}
+}
+
 // A data story read for many days gives drafting the findings that
 // stand out most, as many as the judge reads of a story's items, and
 // counts the rest.

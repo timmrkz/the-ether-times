@@ -236,6 +236,13 @@ func (s subject) in(title, link, text string) bool {
 	return beside > 1
 }
 
+// named says text names what the story is about at all, by one of its
+// names or of its plain ones written as a name by itself.
+func (s subject) named(text string) bool {
+	return slices.ContainsFunc(s.names, func(term string) bool { return mentioned(text, term) > 0 }) ||
+		slices.ContainsFunc(s.plain, func(term string) bool { return alone(text, term) > 0 })
+}
+
 // mentioned is how often text names term, or one of what term names many
 // of, a headline's "Tokenized Stocks" one stock on a page, or the land of
 // a people, the Russian Duma's Russia.

@@ -63,7 +63,7 @@ func TestAChainsFindingIsReadWithWhatMovedIt(t *testing.T) {
 	} {
 		it := store.Item{Kind: "finding", Place: tc.place, URL: tc.url, Title: tc.title, At: time.Date(2026, 12, tc.day, 0, 0, 0, 0, time.UTC)}
 		got := map[string]string{}
-		for _, l := range Breakdown(context.Background(), breakdownClient(a), it) {
+		for _, l := range Breakdown(context.Background(), breakdownClient(a), it).Pages {
 			if strings.HasPrefix(l.URL, growthepiePages) {
 				got[l.URL] = l.Text
 			}
@@ -115,7 +115,7 @@ func TestTheAppsAreGivenOnlyWhenTheyMovedTheChain(t *testing.T) {
 			rows = append(rows, fmt.Sprintf(`{"metric_key":%q,"origin_key":"base","date":%q,"value":%g}`, growthepieMetrics[tc.kind], at.AddDate(0, 0, -i).Format(time.DateOnly), v))
 		}
 		answers := map[string]string{growthepieApps: apps, growthepieQuarter: "[" + strings.Join(rows, ",") + "]"}
-		got := movers(func(address string, _ int64) ([]byte, error) {
+		got, _ := movers(func(address string, _ int64) ([]byte, error) {
 			if b, ok := answers[address]; ok {
 				return []byte(b), nil
 			}
@@ -161,7 +161,8 @@ func FuzzMoversAnswers(f *testing.F) {
 	f.Fuzz(func(t *testing.T, body []byte) {
 		it := store.Item{Kind: "finding", Title: "x in a week", At: time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)}
 		for _, kind := range []string{"txcount", "tvl"} {
-			for _, l := range movers(func(string, int64) ([]byte, error) { return body, nil }, kind, "base", it) {
+			pages, _ := movers(func(string, int64) ([]byte, error) { return body, nil }, kind, "base", it)
+			for _, l := range pages {
 				if l.URL == "" || l.Text == "" || strings.ContainsAny(l.Text, "\n") {
 					t.Errorf("a page with no link or text, or a line of the answer's own: %+v", l)
 				}

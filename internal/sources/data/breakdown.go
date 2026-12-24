@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
@@ -64,8 +65,17 @@ var llamaKeys = map[string]string{
 	"xlayer":         "x layer",
 }
 
+// Behind is what the dashboards say behind the number of a finding: how it
+// moved, day by day, the pages to read, and Project, whose chain or
+// protocol it is, Frax of Fraxtal, which the news may name in its place.
+type Behind struct {
+	Course  Course
+	Project string
+	Pages   []store.Linked
+}
+
 // Breakdown is what the dashboards say behind the number of the finding
-// it, a page for each place that says it, the first to be read first:
+// it: its course, see Course, for every chart the reader knows, and a page for each place that says it, the first to be read first:
 // for a finding of a chain of growthepie or ETHBEAT, the apps that moved
 // the number and the other chains that moved the same way on growthepie,
 // see movers, then the apps that took the most fees and trades of the
@@ -78,22 +88,70 @@ var llamaKeys = map[string]string{
 // goes on without it as it went before. The answers are untrusted, read
 // by code made for them, and each page is text a person can check on the
 // link it gives.
-func Breakdown(ctx context.Context, client *http.Client, it store.Item) []store.Linked {
+func Breakdown(ctx context.Context, client *http.Client, it store.Item) Behind {
 	if it.Kind != "finding" {
-		return nil
+		return Behind{}
 	}
 	kind, subject, _ := strings.Cut(it.Place, "/")
-	subject, _, _ = strings.Cut(subject, "/")
+	subject, rest, _ := strings.Cut(subject, "/")
 	u, err := url.Parse(it.URL)
-	if err != nil || subject == "" {
-		return nil
+	if err != nil {
+		return Behind{}
 	}
 	host := strings.TrimPrefix(u.Hostname(), "www.")
 	most := func(address string, most int64) ([]byte, error) {
 		ans, err := sources.Fetch(ctx, client, sources.Call{Address: address, Most: most})
 		return ans.Body, err
 	}
-	fetch := func(address string) ([]byte, error) { return most(address, breakdownMost) }
+	fetch := once(func(address string) ([]byte, error) { return most(address, breakdownMost) })
+	var course Course
+	var got looked
+	// The days are asked for beside the pages, so research waits for the
+	// slowest answer and not for one more.
+	atOnce(func() {
+		if rest == "" {
+			course = courseOf(fetch, host, kind, subject, it)
+		}
+	}, func() {
+		if subject != "" {
+			got = behindOf(ctx, client, fetch, most, host, kind, subject, it)
+		}
+	})
+	if too := sameDay(got.chains, got.chain, course); too != "" {
+		course.Text += " " + too
+	}
+	return Behind{Course: course, Project: got.project, Pages: got.pages}
+}
+
+// once is fetch with each address asked once, however many read its
+// answer: the days of a protocol stand in the answer that says what it is.
+func once(fetch func(string) ([]byte, error)) func(string) ([]byte, error) {
+	var mu sync.Mutex
+	asked := map[string]func() ([]byte, error){}
+	return func(address string) ([]byte, error) {
+		mu.Lock()
+		ask, ok := asked[address]
+		if !ok {
+			ask = sync.OnceValues(func() ([]byte, error) { return fetch(address) })
+			asked[address] = ask
+		}
+		mu.Unlock()
+		return ask()
+	}
+}
+
+// looked is what the pages of a breakdown are made from: the pages, the
+// project, see Behind, and for a finding of a chain its key on growthepie
+// and what movers read there of every chain.
+type looked struct {
+	pages          []store.Linked
+	project, chain string
+	chains         chainsRead
+}
+
+// behindOf is the pages of Breakdown for a finding of that kind and
+// subject on that host.
+func behindOf(ctx context.Context, client *http.Client, fetch func(string) ([]byte, error), most func(string, int64) ([]byte, error), host, kind, subject string, it store.Item) looked {
 	switch {
 	case host == "growthepie.com" || (host == "ethbeat.org" && strings.HasPrefix(kind, "project-")):
 		key := strings.ToLower(subject)
@@ -102,23 +160,28 @@ func Breakdown(ctx context.Context, client *http.Client, it store.Item) []store.
 		}
 		chain := cmp.Or(llamaKeys[key], strings.ReplaceAll(key, "_", " "))
 		if !breakdownChain.MatchString(chain) {
-			return nil
+			return looked{}
 		}
 		// growthepie and DefiLlama are asked at once, so research waits
 		// for the slower.
-		var pages, apps []store.Linked
-		atOnce(func() { pages = movers(most, kind, key, it) }, func() { apps = page(chainBreakdown(fetch, chain)) })
-		return append(pages, apps...)
+		out := looked{chain: key}
+		var apps []store.Linked
+		atOnce(func() { out.pages, out.chains = movers(most, kind, key, it) }, func() {
+			l, project, ok := chainBreakdown(fetch, chain)
+			apps, out.project = page(l, ok), project
+		})
+		out.pages = append(out.pages, apps...)
+		return out
 	case host == "ultrasound.money" && kind == "base_fee":
 		trace := func() (func(string) ([]byte, error), func(string, []byte) ([]byte, error), func()) {
 			within, stop := context.WithTimeout(ctx, traceWait)
 			get, post := askers(within, client)
 			return get, post, stop
 		}
-		return page(spikeBreakdown(fetch, trace, it.At))
+		return looked{pages: page(spikeBreakdown(fetch, trace, it.At))}
 	case host == "defillama.com" && (kind == "protocol-fees" || kind == "protocol-volume"):
 		if !slug.MatchString(subject) {
-			return nil
+			return looked{}
 		}
 		what := "fees"
 		if kind == "protocol-volume" {
@@ -126,11 +189,12 @@ func Breakdown(ctx context.Context, client *http.Client, it store.Item) []store.
 		}
 		body, err := fetch(protocolAddress(what, subject))
 		if err != nil {
-			return nil
+			return looked{}
 		}
-		return page(protocolBreakdown(body, subject))
+		l, project, ok := protocolBreakdown(body, subject)
+		return looked{pages: page(l, ok), project: project}
 	}
-	return nil
+	return looked{}
 }
 
 // page is l as the pages of a breakdown, none when it could not be read.
@@ -178,8 +242,9 @@ type llamaOverview struct {
 }
 
 // chainBreakdown is the apps of chain that took the most fees and
-// trades in the last 7 days, each with the 7 days before.
-func chainBreakdown(fetch func(string) ([]byte, error), chain string) (store.Linked, bool) {
+// trades in the last 7 days, each with the 7 days before, and the project
+// the chain is of, see projectOf.
+func chainBreakdown(fetch func(string) ([]byte, error), chain string) (page store.Linked, project string, ok bool) {
 	key := url.PathEscape(chain)
 	var parts []string
 	name := ""
@@ -210,18 +275,38 @@ func chainBreakdown(fetch func(string) ([]byte, error), chain string) (store.Lin
 		if part := overviewText(ov, o.what); part != "" {
 			parts = append(parts, part)
 			name = cmp.Or(name, clip(ov.Chain))
+			project = cmp.Or(project, projectOf(cmp.Or(name, chain), ov.Protocols))
 		}
 	}
 	if len(parts) == 0 {
-		return store.Linked{}, false
+		return store.Linked{}, "", false
 	}
 	name = cmp.Or(name, chain)
 	return store.Linked{
 		URL:   fmt.Sprintf(llamaChainPage, url.PathEscape(name)),
 		Title: "The apps behind " + name + "'s fees and trades on DefiLlama",
 		Text:  strings.Join(parts, "\n"),
-	}, true
+	}, project, true
 }
+
+// projectOf is the project a chain is of, by the apps on it: the first
+// whose own project's name the chain's begins with, as Fraxtal's does with
+// Frax Finance's Frax. News of Frax was why the token of Fraxtal jumped on
+// 16 December 2026, and named no Fraxtal. "" when none does.
+func projectOf(chain string, apps []llamaApp) string {
+	for _, a := range apps {
+		name := parentName(a.Parent)
+		first, _, _ := strings.Cut(name, " ")
+		if n := utf8.RuneCountInString(first); n >= projectLeast && n < utf8.RuneCountInString(chain) && strings.HasPrefix(strings.ToLower(chain), strings.ToLower(first)) {
+			return name
+		}
+	}
+	return ""
+}
+
+// projectLeast is the letters the first word of a project's name has at
+// least to be looked for at the start of a chain's.
+const projectLeast = 4
 
 // overviewText is what one overview says: the chain's total of the last
 // 7 days against the 7 before, then its breakdownApps largest apps the
@@ -292,15 +377,16 @@ type llamaSummary struct {
 
 // protocolBreakdown is what a protocol is, as DefiLlama's summary says:
 // its description, category, whose it is and the chains it runs on, and
-// its account on X among the page's profiles, for Tags to suggest.
-func protocolBreakdown(body []byte, subject string) (store.Linked, bool) {
+// its account on X among the page's profiles, for Tags to suggest. project
+// is whose it is.
+func protocolBreakdown(body []byte, subject string) (page store.Linked, project string, ok bool) {
 	var s llamaSummary
 	if json.Unmarshal(body, &s) != nil {
-		return store.Linked{}, false
+		return store.Linked{}, "", false
 	}
 	name := clip(s.Name)
 	if name == "" {
-		return store.Linked{}, false
+		return store.Linked{}, "", false
 	}
 	var b strings.Builder
 	b.WriteString(name)
@@ -313,6 +399,7 @@ func protocolBreakdown(body []byte, subject string) (store.Linked, bool) {
 		b.WriteString(" DefiLlama counts it as " + c + ".")
 	}
 	if p := parentName(s.Parent); p != "" && p != name {
+		project = p
 		b.WriteString(" It is part of " + p + ".")
 	}
 	var chains []string
@@ -337,7 +424,7 @@ func protocolBreakdown(body []byte, subject string) (store.Linked, bool) {
 		Title:    "What " + name + " is, on DefiLlama",
 		Text:     b.String(),
 		Profiles: profiles,
-	}, true
+	}, project, true
 }
 
 // clipMost is the most letters of a name in an answer the breakdown

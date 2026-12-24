@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -52,6 +53,10 @@ type state struct {
 	// it whatever they name, see aboutStory.
 	subject subject
 	near    map[string]bool
+	// day is the day a data story's number broke, zero when none did, and
+	// first are the links of the news of it, read before every other.
+	day   time.Time
+	first map[string]bool
 	// written is how other news writes a word, from the app's archive.
 	written usage
 	// titles are the titles of the pages read in this run, by link, which
@@ -85,7 +90,7 @@ const maxFrontier = 100
 // of Settings open, Tim's note left to readNote, the questions not found last time
 // open again, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string, written usage) *state {
-	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, headline: s.Headline, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, near: map[string]bool{}, sought: map[string]bool{}, written: written}
+	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, headline: s.Headline, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written}
 	drafts := append(slices.Clone(s.Drafts), s.Worded()...)
 	var told strings.Builder
 	for _, d := range drafts {
@@ -214,18 +219,61 @@ func (st *state) earlier(earlier []Earlier) {
 // pages of Solana and Abstract, when DefiLlama said Frax Swap's fees
 // rose 141 % that week, issue 344. Asked once a run, each page read once:
 // Research again asks again, 0.1 to 1 s, and reads a page only if it was
-// not read, since its link is only known from the answer.
-func (st *state) numbers(ctx context.Context, numbers func(context.Context, store.Item) []store.Linked, s store.Story, items []store.Item) {
+// not read, since its link is only known from the answer. How the number
+// moved day by day is kept for the drafts, see store.Research.Course, and
+// where one day made the change the news of that day is read too, see
+// dayNews. It gives the shape of the course, for the log, and how many
+// pages of news it found.
+func (st *state) numbers(ctx context.Context, numbers func(context.Context, store.Item) data.Behind, archive *Archive, s store.Story, items []store.Item) (shape string, news int) {
 	if numbers == nil || st.core == "" {
-		return
+		return "", 0
 	}
 	byID := make(map[string]store.Item, len(items))
 	for _, it := range items {
 		byID[it.ID] = it
 	}
-	for _, l := range numbers(ctx, stories.Finding(s, byID)) {
+	b := numbers(ctx, stories.Finding(s, byID))
+	st.res.Course, st.day = b.Course.Text, b.Course.Day
+	for _, l := range b.Pages {
 		st.behind(l)
 	}
+	return b.Course.Shape, st.dayNews(archive, b.Course.Day, b.Project)
+}
+
+// dayNewsMost is the most pages of news of the day a number broke.
+const dayNewsMost = 3
+
+// FromTheDay is why a lead of the news of the day a number broke is on
+// the frontier.
+const FromTheDay = "news of the day the number broke"
+
+// dayNews puts the news of the day a number broke that names what the
+// story is about, or the project it is of, on the frontier before every
+// other lead, from the app's archive, and says how many pages it put
+// there. They are about the story whatever they name, see aboutStory:
+// news of Frax tells of Fraxtal's token and names no Fraxtal. That it is
+// news of the same day makes it worth reading, never a reason: only a
+// sentence that says why is one.
+func (st *state) dayNews(archive *Archive, day time.Time, project string) int {
+	about := subject{names: slices.Clone(st.subject.names), plain: slices.Clone(st.subject.plain)}
+	of := subjectOfTerms(slices.DeleteFunc(strings.Fields(project), func(w string) bool { return !specific(w) }), st.written)
+	about.names, about.plain = append(about.names, of.names...), append(about.plain, of.plain...)
+	if about.none() {
+		return 0
+	}
+	n := 0
+	for _, p := range archive.NewsOf(func(p Page) (title, text bool) {
+		if st.own[p.Link] || st.read(p.Link) {
+			return false, false
+		}
+		return about.named(p.Title), about.named(p.Text)
+	}, day, dayNewsMost) {
+		st.items[p.Link] = p
+		st.near[p.Link], st.first[p.Link] = true, true
+		st.lead(store.Lead{Link: p.Link, Why: FromTheDay, Step: 1})
+		n++
+	}
+	return n
 }
 
 // behind puts l, a page of what a dashboard's API says behind the
@@ -834,6 +882,9 @@ func (st *state) rank(l store.Lead, open map[int]bool) int {
 	}
 	if waits(l) {
 		s -= 40
+	}
+	if st.first[l.Link] {
+		s += 60
 	}
 	if serves(l, open) {
 		s += 6

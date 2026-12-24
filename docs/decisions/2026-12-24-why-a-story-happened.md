@@ -1,0 +1,116 @@
+# Why a story happened is asked of every page
+
+24 December 2026, for the user, who asked for it that day: "very often
+there's just some text more or less copied from some source, but then the
+news that we tell do not at all explain why it came to an event, or why
+that story is a story now, or in data stories why there are now more
+active addresses during the week. The app has to be able to autonomously
+figure out why something happened." Of what was measured and laid out for
+them they chose that every story gets a question for its reason, numbers
+and news alike.
+
+## The problem
+
+Read from their report of that day, with the code on main at e8059ab:
+
+- Of the 39 stories published from 19 to 23 December, 11 say why they
+  happened, 7 of them hacks, 6 say it in part and 22 do not. Of the 6
+  data stories none does.
+- In 16 of those 22 research had closed its question for the reason, "Why
+  is it this way, and what is the trade-off?". It names nothing, so any
+  fact about how a thing works answers it.
+- A finding says a number moved over a week or a month, and nothing read
+  the days between. Of 62 such moves whose days can be read, one day made
+  21, 11 were a step up or down, 10 came back to their usual and 20 were
+  spread over the days. ZKsync Era's 78 % more active addresses was one
+  day of 10,212 against a usual 2,282, and was told as growth.
+- The app held the reason twice and did not see it. One rescue of 18
+  December paid most of Titan Builder's 236 % more fees, in a post on
+  Lido's forum that names it in its tenth line. The day Fraxtal's token
+  rose 74 %, an article told of Frax's license. The archive is searched by
+  the words of a question, and neither shares any with its finding.
+- News of the same day is mostly not the reason. ZKsync's vote on its
+  token was out in the days of its jump and has nothing to do with it, and
+  Starknet's unlock came after the fall it would have explained.
+
+## Five designs
+
+1. **What the model is told: better words alone.** The default question
+   and the ask of the drafts say more firmly that a reason is wanted. No
+   new code. Told in words, 1 of 4 drafts gave the reason its file held,
+   and a reason no page was asked for is not in the file. It cannot see
+   the days at all. Not enough by itself.
+2. **What the numbers say: the days of a number.** The data reader reads
+   the days behind a finding and says which made the change, and the news
+   of that day is read. It is worked out, so it is never wrong about the
+   shape, and costs the model nothing. It explains no story of news.
+3. **Where a reason is found: a question of each story's own.** Every
+   page research reads is asked whether its own words say why this very
+   news happened. On 4 of 4 pages that state a reason the model found it,
+   and none on the page about ZKsync's vote. Choosing reasons later among
+   the facts already kept did worse, since the one that says why the
+   Senate acted now had been read and never kept.
+4. **Who decides what to look up: a free investigator.** The model picks
+   tools, an explorer, a search, a node, until it knows. ZKsync's day was
+   explained that way by hand, with 1,000 blocks and an hour. The model
+   picking a tool is what research's row in ARCHITECTURE.md rules out, its
+   time has no bound, and nothing holds what it concludes to a source.
+5. **Where knowledge lives: a calendar of events.** The app keeps what
+   happens when, unlocks, upgrades, votes, and lays each number and story
+   beside it. It needs a new home for state and sources that fill it, and
+   two things on the same day are no reason, so it would mostly supply
+   wrong ones.
+
+## What converges
+
+- A reason comes from a page's own words, in 2, 3 and 5, and from nowhere
+  else. In 4 it is the model's.
+- It is asked while a page is read, in 3 and 4, since what is not kept
+  there is gone.
+- The days belong to the reader that knows the dashboard's answers, in 2,
+  4 and 5, beside [what moved a
+  number](2026-12-20-a-data-story-reads-what-moved-its-number.md).
+- No design needs a new package, a layer or a home for state but 5.
+
+## The decision
+
+2 and 3 together, on the parts there are.
+
+- `internal/sources/data`, layer 3: `courseOf` in `course.go` says how a
+  finding's number moved over its days, one of five shapes, and which other
+  chains of growthepie stood far off their usual on the same day.
+  `Breakdown` gives it as `Behind`, with the pages it gave before and the
+  project the thing is of, Frax for Fraxtal, when the apps name one.
+- `internal/research`, layer 3: `state.numbers` keeps the course on the
+  story's research, `store.Research.Course`. Where one day made the
+  change, `Archive.NewsOf` finds up to three pages from two days before it
+  to one day after which name the thing or its project, and they are read
+  before all others. Being out that day makes a page worth reading and
+  nothing more.
+- `internal/stories`, layer 3: `courseText` puts the course beside the
+  findings, for the drafts and for the fact check, and `courseRule` tells
+  the drafts to say it, and to put nothing beside a move as if it
+  explained it.
+- Every story has one question of its own for its reason, made by Go from
+  its headline or its number's day, and every page read is asked it. A
+  sentence that answers it is kept as the page has it, letter for letter.
+  It is the first of the open questions the one web search of a story may
+  look up.
+
+What it holds to: a reason is a sentence a page states, never the
+model's. Two things on the same day are no reason. Nothing that happened
+after can be one. With no reason found the drafts say how it moved and
+hint at nothing.
+
+## What follows
+
+- A data story of a flow, like the fees of a week, asks its dashboard once
+  more, for the days, and only when it is researched. A Collect asks
+  nothing more.
+- Every page's answer is longer by the sentences that say why, none on
+  most pages.
+- The next change it makes easier is a trace of the accounts behind a
+  jump, which is one more page behind a finding, `Behind.Pages`.
+- It was wrong if the drafts name reasons that are none, or if hardly any
+  page read answers the question. The log counts the shape of each course,
+  the news of its day and the reasons found, so a report says which.

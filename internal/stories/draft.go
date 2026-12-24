@@ -443,6 +443,9 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 		if DataStory(s, items) {
 			told = true
 			user.WriteString(numbersRule)
+			if courseText(s) != "" {
+				user.WriteString(courseRule)
+			}
 			angles = forNumbers(angles)
 			findings = findingsOf(s, items)
 		}

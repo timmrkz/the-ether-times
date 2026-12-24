@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"ethertimes/internal/sources/data"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -1473,10 +1474,10 @@ func TestADataStoryReadsWhatMovedItsFindingFirst(t *testing.T) {
 	const others = "Of the 24 other chains it follows, 5 went up by 10 % or more over the same days."
 	breakdown := "https://defillama.com/chain/Fraxtal"
 	var asked []string
-	numbers := func(_ context.Context, it store.Item) []store.Linked {
+	numbers := func(_ context.Context, it store.Item) data.Behind {
 		asked = append(asked, it.ID)
-		return []store.Linked{{URL: breakdown, Title: "The apps behind Fraxtal's fees and trades on DefiLlama", Text: apps},
-			{URL: "https://www.growthepie.com/fundamentals/transaction-count", Title: "The other chains beside Fraxtal on growthepie", Text: others}}
+		return data.Behind{Pages: []store.Linked{{URL: breakdown, Title: "The apps behind Fraxtal's fees and trades on DefiLlama", Text: apps},
+			{URL: "https://www.growthepie.com/fundamentals/transaction-count", Title: "The other chains beside Fraxtal on growthepie", Text: others}}}
 	}
 	var noted []string
 	m := &model{plan: noPlan, narrow: keepAll, note: func(user string) string {
@@ -1522,6 +1523,63 @@ func TestADataStoryReadsWhatMovedItsFindingFirst(t *testing.T) {
 	run.Read = pages{}.read
 	if _, _, err := run.Research(context.Background(), news, newsItems); err != nil || len(asked) != 0 {
 		t.Errorf("a story of news asked for a breakdown %v, %v", asked, err)
+	}
+}
+
+// Where one day made the change of a number, the news of that day which
+// names the thing, or the project it is of, is read before anything else,
+// whatever it shares with the finding: Fraxtal's token rose 74 % on the
+// day an article told of Frax's license, which names no Fraxtal, and the
+// app held it unread, report of 24 December 2026. Other news of the day,
+// news of the project from another week, another dashboard's number and
+// news from after the day are not. A number with no such day reads none.
+func TestTheNewsOfTheDayANumberBrokeIsReadFirst(t *testing.T) {
+	t.Parallel()
+	const told = "Market cap of Fraxtal's token up 74 % in a week"
+	broke := time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC)
+	items := []store.Item{{ID: "f", Kind: "finding", Place: "market-cap/fraxtal", URL: "https://www.growthepie.com/fundamentals/market-cap", Title: told, At: broke.AddDate(0, 0, 4), Text: "Market cap of Fraxtal's token: $35 million, +74 %."}}
+	s := store.Story{ID: "d", Items: []string{"f"}, Headline: told}
+	kept := []store.Item{
+		{ID: "late", URL: "https://news.example/after", Title: "Frax opens an office", At: broke.AddDate(0, 0, 2)},
+		{ID: "text", URL: "https://news.example/named-in-text", Title: "Stablecoins in Congress", At: broke.Add(20 * time.Hour), Text: "Issuers such as Frax asked for a license."},
+		{ID: "title", URL: "https://news.example/license", Title: "Frax gets a US stablecoin license", At: broke.Add(-10 * time.Hour), Text: "The regulator approved it on Tuesday."},
+		{ID: "old", URL: "https://news.example/old", Title: "Frax plans a chain", At: broke.AddDate(0, 0, -9)},
+		{ID: "other", URL: "https://news.example/other", Title: "Aave votes on a fee", At: broke.Add(9 * time.Hour)},
+		{ID: "number", Kind: "finding", URL: "https://defillama.com/protocol/frax", Title: "Frax fees up 40 % in a week", At: broke.Add(9 * time.Hour)},
+	}
+	archive := Join(ItemsOf(store.Brief{Items: kept}))
+	want := []string{"https://news.example/license", "https://news.example/named-in-text"}
+	for _, c := range []struct {
+		name   string
+		behind data.Behind
+		first  []string
+	}{
+		{"one day", data.Behind{Course: data.Course{Shape: data.CourseDay, Day: broke, Text: "One day made it."}, Project: "Frax Finance"}, want},
+		{"spread", data.Behind{Course: data.Course{Shape: data.CourseSpread, Text: "No one day made it."}, Project: "Frax Finance"}, nil},
+	} {
+		run := Run{Model: (&model{plan: noPlan, narrow: keepAll, note: func(string) string { return `{"facts":[],"links":[],"note":"a page"}` }}).ask,
+			Questions: []string{"Why?"}, Now: func() time.Time { return day }, Archive: archive,
+			Numbers: func(context.Context, store.Item) data.Behind { return c.behind },
+			Read:    func(_ context.Context, link string) (Page, error) { return Page{Link: link, Text: "A dashboard."}, nil }}
+		res, counts, err := run.Research(context.Background(), s, items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Course != c.behind.Course.Text || counts.Course != c.behind.Course.Shape || counts.DayNews != len(c.first) {
+			t.Errorf("%s: kept the course %q, shape %q and %d pages of news, want %d", c.name, res.Course, counts.Course, counts.DayNews, len(c.first))
+		}
+		var read []string
+		for _, r := range res.Trail {
+			read = append(read, r.Link)
+		}
+		if n := len(c.first); len(read) < n || !slices.Equal(read[:n], c.first) {
+			t.Errorf("%s: read %q, want the news of the day first, %q", c.name, read, c.first)
+		}
+		for _, never := range []string{"https://news.example/after", "https://news.example/old", "https://news.example/other"} {
+			if slices.Contains(read, never) && len(c.first) > 0 {
+				t.Errorf("%s: read %s, which is no news of the day about it", c.name, never)
+			}
+		}
 	}
 }
 
@@ -1697,9 +1755,9 @@ func TestAProtocolsBreakdownJoinsItsFindingsPage(t *testing.T) {
 	items := []store.Item{{ID: "f", Kind: "finding", Place: "protocol-volume/bopamm", URL: link, Title: "bopAMM up 40 % in a week", At: day, Text: "bopAMM traded $1.2 million in a week, +40 %."}}
 	s := store.Story{ID: "d", Items: []string{"f"}, Headline: "bopAMM up 40 % in a week"}
 	st := newState(&store.Research{}, s, items, nil, nil)
-	st.numbers(context.Background(), func(context.Context, store.Item) []store.Linked {
-		return []store.Linked{{URL: link, Title: "What bopAMM is, on DefiLlama", Text: "bopAMM: a proprietary AMM on Ethereum."}}
-	}, s, items)
+	st.numbers(context.Background(), func(context.Context, store.Item) data.Behind {
+		return data.Behind{Pages: []store.Linked{{URL: link, Title: "What bopAMM is, on DefiLlama", Text: "bopAMM: a proprietary AMM on Ethereum."}}}
+	}, nil, s, items)
 	got, err := st.page(context.Background(), func(_ context.Context, l string) (Page, error) {
 		return Page{Link: l, Text: "The dashboard."}, nil
 	}, link)
@@ -1805,8 +1863,8 @@ func TestTheAccountOfADataStorysProtocolIsKept(t *testing.T) {
 	for _, link := range []string{own, other} {
 		items := []store.Item{{ID: "f", Kind: "finding", Place: "protocol-fees/compound-v3", URL: own, Title: "Compound's fees up", At: day, Text: "Fees of Compound V3: $1.2 million, +61 %."}}
 		s := store.Story{ID: "d", Items: []string{"f"}, Headline: "Compound's fees up"}
-		numbers := func(context.Context, store.Item) []store.Linked {
-			return []store.Linked{{URL: link, Title: "What Compound V3 is, on DefiLlama", Text: "Compound V3 lends.", Profiles: []string{"https://x.com/Compound_xyz"}}}
+		numbers := func(context.Context, store.Item) data.Behind {
+			return data.Behind{Pages: []store.Linked{{URL: link, Title: "What Compound V3 is, on DefiLlama", Text: "Compound V3 lends.", Profiles: []string{"https://x.com/Compound_xyz"}}}}
 		}
 		m := &model{plan: noPlan, narrow: keepAll, note: func(user string) string {
 			return `{"facts":[{"quote":"Compound V3 lends.","answers":[1]}],"links":[],"note":"what it is"}`

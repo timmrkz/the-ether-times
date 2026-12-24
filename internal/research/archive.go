@@ -6,6 +6,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"time"
 
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -155,11 +156,20 @@ func (a *Archive) usage(word string) (small, capital int) {
 func ItemsOf(b store.Brief) *Part {
 	return partOf(func(yield func(Page) bool) {
 		for _, it := range b.Items {
-			if !yield(Page{Link: clean(it.URL), Title: it.Title, Text: itemText(it), Links: it.Links}) {
+			if !yield(Page{Link: clean(it.URL), Title: it.Title, Text: itemText(it), Links: it.Links, At: published(it)}) {
 				return
 			}
 		}
 	})
+}
+
+// published is when it was published, zero for a finding, which is a number
+// a dashboard showed and no news.
+func published(it store.Item) time.Time {
+	if it.Kind == "finding" {
+		return time.Time{}
+	}
+	return it.At
 }
 
 // StoriesOf is the part of earlier stories, each read as research reads
@@ -287,6 +297,62 @@ func (a *Archive) Search(query string, n int, skip func(Page) bool) []Page {
 			continue
 		}
 		out = append(out, pg)
+	}
+	return out
+}
+
+// The news of a day is what was published from newsBefore days before it
+// to newsAfter after: a day's trading is told the morning after, and what
+// caused it may have been out a day or two. Nothing later: what came after
+// caused nothing.
+const (
+	newsBefore = 2
+	newsAfter  = 1
+)
+
+// NewsOf is the n pages published around day whose title or text names
+// what about is, the ones whose title does first, then those out nearest
+// to the day, before it rather than after. It is asked by name and day,
+// not by words as Search is: the number of Fraxtal's token jumped on the
+// day an article told of Frax's licence, which shares no word with the
+// finding, and Titan Builder's fees on the day of a forum post that names
+// it in its tenth line.
+func (a *Archive) NewsOf(about func(p Page) (title, text bool), day time.Time, n int) []Page {
+	if a.Len() == 0 || day.IsZero() {
+		return nil
+	}
+	from, to := day.AddDate(0, 0, -newsBefore), day.AddDate(0, 0, newsAfter+1)
+	type found struct {
+		page  Page
+		title bool
+		off   time.Duration
+	}
+	var all []found
+	for i, p := range a.parts {
+		for j, pg := range p.pages {
+			if pg.At.Before(from) || !pg.At.Before(to) || a.hidden[i] != nil && a.hidden[i][j] {
+				continue
+			}
+			title, text := about(pg)
+			if !title && !text {
+				continue
+			}
+			// The middle of the day, so a page out in it counts as near.
+			all = append(all, found{pg, title, pg.At.Sub(day.Add(12 * time.Hour)).Abs()})
+		}
+	}
+	slices.SortStableFunc(all, func(x, y found) int {
+		if x.title != y.title {
+			if x.title {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Compare(x.off, y.off)
+	})
+	var out []Page
+	for _, f := range all[:min(len(all), n)] {
+		out = append(out, f.page)
 	}
 	return out
 }

@@ -182,5 +182,27 @@ func numbersText(s store.Story, items map[string]store.Item, names map[int64]Sou
 	if first, rest, ok := strings.Cut(lines, "\n"); ok && researched {
 		give = []yield{{text: rest, lines: true}, {text: first}}
 	}
-	return "The story's numbers, its findings of dashboards, each with its day:\n\n" + lines + "\n", give
+	return "The story's numbers, its findings of dashboards, each with its day:\n\n" + lines + "\n" + courseText(s), give
 }
+
+// courseText is how the number of s moved day by day, worked out by the
+// app from the dashboard's own days, see store.Research.Course, empty when
+// research did not read them. The drafting and the fact check both read
+// it. Of the 62 moves of the briefs of 9 to 23 December 2026 with days to
+// read, 21 were made by one day, 11 were a step and 10 a return to usual,
+// and no draft could say so: ZKsync Era's 78 % more active addresses in a
+// week was told as growth, and was one day.
+func courseText(s store.Story) string {
+	if found := s.Found(); found != nil && found.Course != "" {
+		return "How the number moved, worked out from its daily values, so it is as sure as the number itself:\n" + found.Course + "\n\n"
+	}
+	return ""
+}
+
+// courseRule is what the drafting of a data story whose course is known
+// is told beside numbersRule. No reason is made of what only happened at
+// the same time: news of the same days was not the reason more often than
+// it was, ZKsync's upgrade vote and Starknet's unlock among them.
+const courseRule = "Every draft tells how the number moved, right after the change itself: the day or the days that made it, and what moved with it. " +
+	"One day's jump is told as one day's jump, never as growth or a trend. " +
+	"A draft tells a reason only where a source's own words say it is one: never put news or a number beside the move as if it explained it.\n"

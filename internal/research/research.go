@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"ethertimes/internal/sources/data"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -26,6 +27,9 @@ import (
 type Page struct {
 	Link, Title, Text string
 	Links             []string
+	// At is when a page of the archive was published, zero for any other
+	// and for a dashboard's number.
+	At time.Time
 	// Profiles is the accounts on X and Farcaster the page links to, or
 	// its source gives it, see store.Profiles, kept on the trail of a
 	// page that gave a fact.
@@ -106,13 +110,13 @@ type Run struct {
 	Now  func() time.Time
 	Told func(Turn)
 	// Numbers is what the dashboard's own API says behind a finding,
-	// data.Breakdown in the app: which apps moved a chain's number,
-	// which other chains moved with it and which apps took its fees and
-	// trades, what a protocol is, or the hours of a spike of the base
-	// fee beside ETH's price, the DEXs' trading and what burned the
-	// most. A data story reads them as its first pages, see
+	// data.Breakdown in the app: how its number moved, day by day, which
+	// apps moved a chain's number, which other chains moved with it and
+	// which apps took its fees and trades, what a protocol is, or the
+	// hours of a spike of the base fee beside ETH's price, the DEXs'
+	// trading and what burned the most. A data story reads them as its first pages, see
 	// state.numbers. nil, or no page, reads none.
-	Numbers func(ctx context.Context, finding store.Item) []store.Linked
+	Numbers func(ctx context.Context, finding store.Item) data.Behind
 }
 
 // Turn is what one turn did, for the log: counts, never text. Archive
@@ -142,6 +146,11 @@ type Counts struct {
 	// that answer their question, none while it is not answered.
 	Sought int
 	Answer []store.Fact
+	// Course is the shape of the course of a data story's number, see
+	// data.Course, and DayNews how many pages of news of the day it broke
+	// were found, see state.dayNews.
+	Course  string
+	DayNews int
 }
 
 // The steps of a run, as Doing hears them: a page read and noted by
@@ -182,7 +191,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		return res, c, err
 	}
 	st.earlier(r.Earlier)
-	st.numbers(ctx, r.Numbers, s, items)
+	c.Course, c.DayNews = st.numbers(ctx, r.Numbers, r.Archive, s, items)
 	whole := clone(res)
 	budget := pagesPerQuestion * max(1, st.open())
 	explore, zero := false, 0

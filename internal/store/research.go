@@ -15,6 +15,10 @@ type Research struct {
 	// needs to follow it, both the model's words over the facts.
 	Core       string `json:"core,omitempty"`
 	Background string `json:"background,omitempty"`
+	// Course is how the number of a data story moved, day by day, worked
+	// out from the dashboard's own days, never by the model, see
+	// data.Course. Empty for news, and where the days could not be read.
+	Course string `json:"course,omitempty"`
 	// Facts are the facts of the file, each with the page behind it.
 	Facts []Fact `json:"facts,omitempty"`
 	// Sides is who sees the story how, each naming the facts it rests on.

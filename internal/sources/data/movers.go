@@ -93,11 +93,11 @@ var ethbeatChains = map[string]string{
 // chains whose number moved the same way over the finding's own days.
 // Each is a page of its own, on the page of growthepie that shows it,
 // and is left out when its answers cannot be read. The answers are untrusted, read
-// by code made for them.
-func movers(fetch func(address string, most int64) ([]byte, error), kind, chain string, it store.Item) []store.Linked {
+// by code made for them. The chains' days come with them, for sameDay.
+func movers(fetch func(address string, most int64) ([]byte, error), kind, chain string, it store.Item) ([]store.Linked, chainsRead) {
 	m, ok := movedKinds[kind]
 	if !ok {
-		return nil
+		return nil, chainsRead{}
 	}
 	days := movedDays(it)
 	asks := []string{growthepieMaster, growthepieQuarter}
@@ -116,10 +116,11 @@ func movers(fetch func(address string, most int64) ([]byte, error), kind, chain 
 	wg.Wait()
 	names := chainNames(bodies[0])
 	name := cmp.Or(names[chain], keyName(chain, "_"))
-	all := chainMoves(m, bodies[1], it.At.UTC(), days)
+	read := chainsRead{names: names, byDay: chainDays(m, bodies[1]), unit: growthepieKinds[m.kind].unit}
+	all := chainMoves(m, read.byDay, it.At.UTC(), days)
 	own, ok := all[chain]
 	if !ok || math.Abs(own.change) < 0.01 {
-		return nil
+		return nil, read
 	}
 	var out []store.Linked
 	if text := appsText(m, bodies[2], bodies[3], chain, name, it.At, own.change); text != "" {
@@ -128,7 +129,15 @@ func movers(fetch func(address string, most int64) ([]byte, error), kind, chain 
 	if text := alikeText(m, all, names, chain, it.At.UTC(), days); text != "" {
 		out = append(out, store.Linked{URL: growthepieKinds[m.kind].page(chain), Title: "The other chains beside " + name + " on growthepie", Text: text})
 	}
-	return out
+	return out, read
+}
+
+// chainsRead is what movers read of every chain: its name and the days of
+// its number, by its key, and the number's unit.
+type chainsRead struct {
+	names map[string]string
+	byDay map[string]map[string]float64
+	unit  string
 }
 
 // chainNames is the name of each chain in growthepie's index, by its key.
@@ -311,16 +320,14 @@ type chainMoved struct {
 	now, change float64
 }
 
-// chainMoves is how the number of each chain in doc, growthepie's
-// fundamentals of the last 90 days, moved in the days to the day to, by
-// its key.
-func chainMoves(m moved, doc []byte, to time.Time, days int) map[string]chainMoved {
+// chainDays is the number of each chain in doc, growthepie's fundamentals
+// of the last 90 days, by its key and the day.
+func chainDays(m moved, doc []byte) map[string]map[string]float64 {
 	var rows []growthepieRow
-	out := map[string]chainMoved{}
-	if doc == nil || json.Unmarshal(doc, &rows) != nil {
-		return out
-	}
 	byDay := map[string]map[string]float64{}
+	if doc == nil || json.Unmarshal(doc, &rows) != nil {
+		return byDay
+	}
 	for _, r := range rows {
 		if r.Metric != growthepieMetrics[m.kind] || r.Value == nil || *r.Value < 0 || *r.Value > maxValue {
 			continue
@@ -330,6 +337,13 @@ func chainMoves(m moved, doc []byte, to time.Time, days int) map[string]chainMov
 		}
 		byDay[r.Chain][r.Date] = *r.Value
 	}
+	return byDay
+}
+
+// chainMoves is how the number of each chain moved in the days to the day
+// to, by its key, byDay as chainDays gives it.
+func chainMoves(m moved, byDay map[string]map[string]float64, to time.Time, days int) map[string]chainMoved {
+	out := map[string]chainMoved{}
 	flow := growthepieKinds[m.kind].flow
 	for key, values := range byDay {
 		now, ok1 := weekly(values, to, flow)
