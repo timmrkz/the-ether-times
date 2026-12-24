@@ -131,7 +131,14 @@ try {
   await until(() => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[0] === "publish_substack" && c.args?.[1] === "true" && !c.failed));
   await until(() => document.querySelector('[role="switch"][aria-label="Publish to Substack"]')?.getAttribute("aria-checked") === "true");
   expect((await kit.getAttribute("aria-checked")) === "false", "Kit's switch did not turn off");
+  // The tile says Ready as the address is typed, before it is saved, as
+  // Tim asked on 24 December 2026.
+  const substackSays = () => page.locator(".place", { has: substack }).textContent();
+  expect((await substackSays()).includes("Needs its address"), "Substack's tile does not say it needs its address");
+  await page.evaluate(() => window.__hold("SetEditorSetting"));
   await page.getByRole("textbox", { name: "Substack address", exact: true }).fill("theethertimes.substack.com");
+  expect((await substackSays()).includes("Ready"), "Substack's tile does not say Ready as its address is typed");
+  await page.evaluate(() => window.__release("SetEditorSetting"));
   await until(() => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[0] === "substack_address" && !c.failed));
   await settled();
   await page.mouse.move(4, 120);

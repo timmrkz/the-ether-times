@@ -33,7 +33,9 @@ type fake struct {
 	tests      []any
 	lose       map[string]bool
 	refuse     map[string]bool
-	keys       []string
+	// deleted is a call before which every broadcast was deleted in Kit.
+	deleted string
+	keys    []string
 	// dropFilter is a Kit that takes a broadcast's filter and keeps
 	// none, so it would go to every subscriber.
 	dropFilter bool
@@ -59,6 +61,10 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		call = "send"
 	} else if r.Method == http.MethodPost {
 		call = "create"
+	}
+	if f.deleted == call {
+		f.deleted = ""
+		clear(f.broadcasts)
 	}
 	if f.refuse[call] {
 		delete(f.refuse, call)
@@ -96,6 +102,7 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		b := f.broadcasts[id]
 		if b == nil {
 			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"errors":["Not Found"]}`))
 			return
 		}
 		if r.Method == http.MethodPut {
@@ -282,6 +289,97 @@ func TestASendKitNeverTookIsSentOnce(t *testing.T) {
 	all, _ := p.Store.Decisions().All()
 	if len(all) != 1 || all[0].Act != store.ActPublish || !strings.Contains(string(all[0].After), "Fork date set") {
 		t.Errorf("the log %+v, want one publish with the Markdown", all)
+	}
+}
+
+// A draft deleted in Kit is made again and the brief goes out, once.
+// Kit refused a send on 17 December 2026, and with its draft deleted
+// there, every Publish after it failed on the same 404. Issue 562.
+func TestADraftDeletedInKitIsMadeAgain(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name string
+		// deleted is the call of the second Publish that finds it gone.
+		deleted string
+		// presses is how many times Publish is pressed after the refusal.
+		presses int
+	}{
+		{"before Publish", "PUT /v4/broadcasts/101", 1},
+		// Kit had the draft a moment ago and answers the send itself with
+		// 404: it sent nothing, and the next press starts over.
+		{"between the draft and the send", "send", 2},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFake()
+			p, id := publisher(t, f)
+			ctx := t.Context()
+			f.refuse["send"] = true
+			if _, err := p.Send(ctx, id, time.Time{}, ""); err == nil {
+				t.Fatal("a refused send said it went")
+			}
+			f.deleted = tt.deleted
+			for press := 1; press < tt.presses; press++ {
+				if _, err := p.Send(ctx, id, time.Time{}, ""); !errors.Is(err, publish.ErrGone) {
+					t.Fatalf("Publish with its draft gone answered %v", err)
+				}
+				if b, _ := p.Store.Brief(id); b.Out() {
+					t.Fatalf("a brief nobody got is out: %q", b.Step)
+				}
+			}
+			b, err := p.Send(ctx, id, time.Time{}, "")
+			if err != nil || b.Post != "102" || !b.Out() {
+				t.Fatalf("Publish left the brief %q on %q, err %v", b.Step, b.Post, err)
+			}
+			if _, err := p.Send(ctx, id, time.Time{}, ""); err != nil {
+				t.Fatal(err)
+			}
+			if f.sends != 1 || drafts(f) != 1 {
+				t.Errorf("Kit sent %d and holds %d broadcasts of the brief, want 1 and 1", f.sends, drafts(f))
+			}
+		})
+	}
+}
+
+// The draft that takes the place of a deleted one is found again too when
+// the answer to its making was lost, and never made twice.
+func TestADraftMadeAgainIsMadeOnce(t *testing.T) {
+	t.Parallel()
+	f := newFake()
+	p, id := publisher(t, f)
+	ctx := t.Context()
+	if _, err := p.Draft(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	f.deleted, f.lose["create"] = "PUT /v4/broadcasts/101", true
+	if _, err := p.Draft(ctx, id); err == nil {
+		t.Fatal("a draft whose answer was lost said it was made")
+	}
+	b, err := p.Draft(ctx, id)
+	if err != nil || b.Post != "102" || drafts(f) != 1 {
+		t.Fatalf("the brief is on %q, err %v, %d drafts in Kit", b.Post, err, drafts(f))
+	}
+}
+
+// A brief that was asked to go out and that Kit has no more may have
+// reached readers before it was deleted there, so it is never made again.
+func TestASendDeletedInKitIsNotMadeAgain(t *testing.T) {
+	t.Parallel()
+	f := newFake()
+	p, id := publisher(t, f)
+	ctx := t.Context()
+	f.lose["send"] = true
+	if _, err := p.Send(ctx, id, time.Time{}, ""); err == nil {
+		t.Fatal("a send whose answer was lost said it went")
+	}
+	f.deleted = "GET /v4/broadcasts/101"
+	for range 2 {
+		if _, err := p.Send(ctx, id, time.Time{}, ""); err == nil {
+			t.Fatal("a send nobody knows the end of said it went")
+		}
+	}
+	if b, _ := p.Store.Brief(id); !b.Out() || f.sends != 1 || drafts(f) != 0 {
+		t.Errorf("the brief is %q, Kit sent %d and was given %d more", b.Step, f.sends, drafts(f))
 	}
 }
 

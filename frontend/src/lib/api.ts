@@ -473,19 +473,21 @@ export const api = {
   // write, and an empty map gives every act its own key back.
   shortcuts: () => call<Record<string, string> | null>("Shortcuts"),
   setShortcuts: (keys: Record<string, string>) => call<Record<string, string> | null>("SetShortcuts", keys),
-  noteDone: (brief: string, id: string) => call<void>("NoteDone", brief, id),
+  noteDone: (brief: string, id: string) => call<Today>("NoteDone", brief, id),
   // The drafts of a story and Tim's own wording, see briefing.go. n is a
   // draft's place among the story's drafts, -1 for Tim's own.
   pickDraft: (id: string, n: number, at: number) => call<Today>("PickDraft", id, n, at),
-  editDraft: (id: string, at: number, headline: string, blurb: string) =>
-    call<void>("EditDraft", id, at, headline, blurb),
+  // Every word typed names the brief it was typed on, see writtenOn on
+  // the Go side.
+  editDraft: (brief: string, id: string, at: number, headline: string, blurb: string) =>
+    call<void>("EditDraft", brief, id, at, headline, blurb),
   // What the email reads where a story was typed into in Preview, and
   // what it read there when that was last kept, or gone into. draft is the
   // one the email showed there, PreviewField's.
-  editEmail: (id: string, draft: number, before: EmailWords, now: EmailWords) => call<void>("EditEmail", id, draft, before, now),
+  editEmail: (brief: string, id: string, draft: number, before: EmailWords, now: EmailWords) => call<void>("EditEmail", brief, id, draft, before, now),
   // Logs what was typed into a story, or into the brief's subject for "",
-  // once the field is left.
-  editDone: (id: string) => call<void>("EditDone", id),
+  // once the field is left, and gives Today with it, see today.logged.
+  editDone: (brief: string, id: string) => call<Today>("EditDone", brief, id),
   redraft: (id: string, asked: string) => call<Today>("Redraft", id, asked),
   // polish makes the card picked read as one piece, in its place, see
   // stories.Polish.
@@ -496,7 +498,7 @@ export const api = {
   // stopStory stops the Research or the Write running on a story at
   // once, and the press that started it answers, see EtherTimes.StopStory.
   stopStory: (id: string) => call<void>("StopStory", id),
-  retitle: (title: string) => call<void>("Retitle", title),
+  retitle: (brief: string, title: string) => call<void>("Retitle", brief, title),
   // The email as it goes out, and its checks, which then run again on
   // what changed and tell the window with onPreview.
   preview: () => call<Preview>("Preview"),
@@ -1496,4 +1498,10 @@ export function onResearch(fn: (r: Researching) => void): () => void {
 // ends, or the sign-in is removed, see xsignin.go.
 export function onKeys(fn: (k: KeyState[]) => void): () => void {
   return Events.On("keys", (ev) => fn(ev.data as KeyState[]));
+}
+
+// A brief that is damaged, in the words of its toast, see
+// damaged.go.
+export function onDamaged(fn: (text: string) => void): () => void {
+  return Events.On("damaged", (ev) => fn(String(ev.data)));
 }

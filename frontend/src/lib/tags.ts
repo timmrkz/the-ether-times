@@ -232,6 +232,26 @@ export function staysOut(tag: TagRow, g: Tagging): boolean {
   return g.inBrief && (tagsFull(g) || g.others.includes(tag.handle.toLowerCase()) || !tag.free);
 }
 
+// What is coloured in a text, from start to end, and out in the red of
+// what does not go out as typed.
+export interface Mark {
+  start: number;
+  end: number;
+  out: boolean;
+}
+
+// marksIn is what is coloured in the headline and the blurb of a story
+// as they are typed: the tag of the blurb, its first, and the cashtags of
+// both, which are one post, so those of the blurb count on from the
+// headline's.
+export function marksIn(words: { headline: string; blurb: string }, tags: TagRow[], g: Tagging): { headline: Mark[]; blurb: Mark[] } {
+  let n = 0;
+  const cash = (text: string) => findCashtags(text).map((at) => ({ ...at, out: g.cashtags > 0 && ++n > g.cashtags }));
+  const tag = firstTag(words.blurb, tags);
+  const headline = cash(words.headline);
+  return { headline, blurb: [...(tag ? [{ start: tag.start, end: tag.end, out: staysOut(tag.tag, g) }] : []), ...cash(words.blurb)] };
+}
+
 // The tags the @ list of the story offers for query: none once the
 // brief is full, and none another story of the brief tags.
 export function offeredIn(tags: TagRow[], query: string, g: Tagging): TagRow[] {

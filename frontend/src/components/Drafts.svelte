@@ -1,13 +1,14 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from "svelte";
   import { api, errorText, type DraftCard, type TagRow } from "../lib/api";
-  import { cardNames, live, numberedCard, place, slots, spans, without } from "../lib/brief";
+  import { cardNames, live, numberedCard, place, seconds, slots, spans, without } from "../lib/brief";
   import { chosenIn, fieldOf, keepIn } from "../lib/chosen";
   import { found, readDraft, repeated, together, type Chosen, type Span } from "../lib/facts";
   import { highlighter } from "../lib/highlight";
   import { apart, linesOf, type Line } from "../lib/lines";
   import { polished } from "../lib/polished";
   import { afterRest } from "../lib/rest";
+  import type { Where, Wording } from "../lib/saves.svelte";
   import { mark, rangeOf, tagged, tagIn } from "../lib/tagmark";
   import { findCashtags, offeredIn, staysOut, tagEdits, taggingOf, tagsFull, typing, type TagSpan } from "../lib/tags";
   import { tags } from "../lib/tags.svelte";
@@ -16,6 +17,7 @@
   import Found from "./Found.svelte";
   import Icon from "./Icon.svelte";
   import TagPop from "./TagPop.svelte";
+  import { oneLine } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import { toasts } from "../lib/toast.svelte";
   import { unstated } from "../lib/unstated";
@@ -55,14 +57,26 @@
   // data-private.
   let {
     id: given,
-    cards,
+    cards: told,
     waiting = 0,
     drafting = false,
     stopping = false,
   }: { id: string; cards: DraftCard[]; waiting?: number; drafting?: boolean; stopping?: boolean } = $props();
   const id = untrack(() => given);
+  // The brief the cards are of, which what is typed on them is kept on
+  // though the next one opens under the hand, issue 570.
+  const brief = untrack(() => today.now?.brief ?? "");
 
-  const names = $derived(cardNames(cards));
+  // The cards as the Go side has them, and words typed on one that could
+  // not be saved over it, until they are, issue 571.
+  const where: Where = { brief, story: id, field: "wording" };
+  const yours = (c: DraftCard): DraftCard => ({ ...c, n: -1, edited: c.at >= 0 });
+  const lost = $derived(today.saves.lost(where) as Wording | null);
+  const lostAt = $derived(lost && (told.some((c) => c.at === lost.at) ? lost.at! : live(told, null)));
+  const cards = $derived(
+    lost ? told.map((c) => (c.at === lostAt ? { ...yours(c), headline: lost.headline, blurb: lost.blurb, seconds: seconds(lost.headline, lost.blurb) } : c)) : told,
+  );
+
   // The card typed into: the one being edited while that lasts, even
   // once Go says Tim's own wording is picked, so the field keeps its
   // place under the hand, and the picked one otherwise.
@@ -113,6 +127,7 @@
         return;
       }
       editing = next;
+      if (follows) follows = { ...follows, at: next };
       if (picked!.n === -1) return;
       save();
       void saved.then(() => today.load());
@@ -121,7 +136,7 @@
 
   // What is typed is kept a moment after the last key, one save after
   // the other, and logged once the card is left. Every act waits for it,
-  // see today.notes.
+  // see today.saves.
   let saving: number | null = null;
   let saved: Promise<unknown> = Promise.resolve();
   // The words typed and not kept yet, as the fields held them at the last
@@ -133,7 +148,6 @@
   let turn = 0;
   function changed() {
     grip = null;
-    inField = blurb?.textContent ?? null;
     today.seen(id, cards.find((c) => c.at === typed));
     colour();
     if (pop?.tag) pop = null;
@@ -143,18 +157,41 @@
     // The blurb keeps the lines typed into it, issue 322, which Go tidies,
     // see brief.Lines. Read by words, since a line break the webview puts
     // in as a <br> has no text of its own, and innerText lays the page out.
-    if (editing !== null && headline && blurb) unkept = { at: unkept?.at ?? editing, headline: oneLine(headline.textContent ?? ""), blurb: words(blurb).text };
+    if (editing !== null && headline && blurb) {
+      unkept = { at: unkept?.at ?? editing, headline: oneLine(headline.textContent ?? ""), blurb: words(blurb).text };
+      follow(editing, unkept.headline, unkept.blurb);
+    }
     if (saving) clearTimeout(saving);
-    saving = afterRest(save, 300);
+    saving = afterRest(() => {
+      save();
+      // Its checks are Go's to say, so they follow once it is kept.
+      void saved.then(() => editing !== null && today.again(id));
+    }, 300);
   }
+  // The card whose words changed under the hand, what it reads now and
+  // how long that takes, until the pane has it from Go. So the card says
+  // all of it at every key, its row and the brief's reading time too, see
+  // today.typing. A card of the model's is Yours from the first key on,
+  // with the switch back to its Original, as Go says it once it is kept.
+  let follows = $state.raw<{ at: number; headline: string; blurb: string; seconds: number } | null>(null);
+  function follow(at: number, h: string, b: string) {
+    const time = seconds(h, b);
+    follows = { at, headline: headline?.textContent ?? h, blurb: blurb?.textContent ?? b, seconds: time };
+    today.typing(id, { headline: h, seconds: time });
+  }
+  const changing = $derived(follows?.at ?? null);
+  const asTyped = (c: DraftCard): DraftCard => (c.at === changing ? yours(c) : c);
+  const names = $derived(cardNames(cards.map(asTyped)));
   function save() {
     if (saving) clearTimeout(saving);
     saving = null;
     if (!unkept) return;
     const w = unkept;
     unkept = null;
-    saved = saved.then(() => api.editDraft(id, w.at, w.headline, w.blurb)).catch((e) => toasts.say("today", errorText(e), { report: true }));
-    today.notes = saved;
+    put(w.at, w.headline, w.blurb);
+  }
+  function put(at: number, headline: string, blurb: string) {
+    saved = today.saves.keep(where, { at, headline, blurb } satisfies Wording, () => api.editDraft(brief, id, at, headline, blurb));
   }
   function left(e: FocusEvent) {
     const to = e.relatedTarget as Node | null;
@@ -166,14 +203,14 @@
   function done() {
     if (editing === null) return;
     save();
-    const n = ++turn;
-    saved = saved
-      .then(() => api.editDone(id))
-      .catch((err) => toasts.say("today", errorText(err), { report: true }))
-      .finally(() => n === turn && (editing = null));
-    today.notes = saved;
+    log();
   }
-  const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
+  // log has what was typed logged, once the last of it was kept.
+  function log() {
+    const n = ++turn;
+    saved = today.saves.done(where, () => today.logged(id, () => api.editDone(brief, id))).then(() => void (n === turn && (editing = null)));
+    void saved.then(() => today.reading).then(() => n === turn && (follows = null));
+  }
 
   // Enter in the headline goes on to the blurb, and in the blurb, or
   // Escape anywhere, lets go of the card. Shift Enter breaks a line of
@@ -220,11 +257,10 @@
     void today.pick(id, c.n, c.at);
   }
 
-  // The drafts as they stand, the blurb typed into as its field holds it,
+  // The drafts as they stand, the one that changed as its fields hold it,
   // and what they say alike.
-  let inField = $state<string | null>(null);
   const read = $derived(cards.map(readDraft));
-  const drafts = $derived(together(cards.map((c, i) => (c.at === editing && inField !== null ? readDraft({ headline: c.headline, blurb: inField }) : read[i]))));
+  const drafts = $derived(together(cards.map((c, i) => (c.at === follows?.at ? readDraft(follows) : read[i]))));
   const known = $derived(repeated(drafts, cards.findIndex((c) => c.at === typed)));
   let chosen = $state<Chosen | null>(null);
   const alike = $derived(chosen && found(drafts, chosen));
@@ -707,12 +743,9 @@
     saving = null;
     unkept = null;
     editing = null;
-    await today.pick(id, c.n, c.at);
-    saved = saved
-      .then(() => api.editDraft(id, c.at, c.headline, b))
-      .then(() => api.editDone(id))
-      .catch((e) => toasts.say("today", errorText(e), { report: true }));
-    today.notes = saved;
+    if (!(await today.pick(id, c.n, c.at))) return;
+    put(c.at, c.headline, b);
+    log();
     await saved;
     await tick();
   }
@@ -784,11 +817,9 @@
       blurb.textContent = b;
       colour();
     }
-    saved = saved
-      .then(() => api.editDraft(id, c.at, h, b))
-      .then(() => api.editDone(id))
-      .catch((e) => toasts.say("today", errorText(e), { report: true }));
-    today.notes = saved;
+    follow(c.at, h, b);
+    put(c.at, h, b);
+    log();
     return typing;
   }
 
@@ -864,6 +895,7 @@
   {#each cards as c, i (keyOf(c))}
     {@const on = c.at === typed}
     {@const was = today.before(id, c)}
+    {@const now = asTyped(c)}
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <div
       class="card"
@@ -881,14 +913,15 @@
       <span class="top">
         <span class="name"><span class="dot" aria-hidden="true"></span>{names[i]}</span>
         <span class="end">
-          {#if c.edited}
+          {#if c.at === lostAt}<span class="lost">Not saved</span>{/if}
+          {#if now.edited}
             <button
               class="swap"
-              data-log="{names[i]}, show {c.n === -1 ? 'Original' : 'Yours'}"
-              onclick={(e) => swap(e, c)}>{c.n === -1 ? "Original" : "Yours"}</button
+              data-log="{names[i]}, show {now.n === -1 ? 'Original' : 'Yours'}"
+              onclick={(e) => swap(e, now)}>{now.n === -1 ? "Original" : "Yours"}</button
             >
           {/if}
-          <span class="num">{c.seconds} s</span>
+          <span class="num">{c.at === changing ? follows?.seconds : c.seconds} s</span>
         </span>
       </span>
       {#if on}
@@ -1138,6 +1171,10 @@
     display: flex;
     align-items: center;
     gap: 8px;
+  }
+
+  .lost {
+    color: var(--err);
   }
 
   /* The switch between Tim's words and the model's: a word in the

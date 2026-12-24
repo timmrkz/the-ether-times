@@ -69,6 +69,8 @@ func checksWords(wrong string, asked func(ctx context.Context, sentences string)
 // leave the field, as they asked on 23 December 2026, and the sentence
 // the sources say otherwise turns red on their card. Left again with the
 // same words, nothing is asked, and a sentence put right loses its mark.
+// Leaving the field is answered with Today, and a mark the check found
+// after it is told.
 func TestTheUsersWordsAreCheckedOnceTheFieldIsLeft(t *testing.T) {
 	s, idle, told := todayWith(t)
 	collected(t, s, idle)
@@ -94,24 +96,25 @@ func TestTheUsersWordsAreCheckedOnceTheFieldIsLeft(t *testing.T) {
 		blurb string
 		asks  int
 		marks []string
+		told  bool
 	}
 	for _, c := range []typed{
-		{"The devnet starts on a Tuesday. I like it.", 1, []string{"The devnet starts on a Tuesday."}},
-		{"The devnet starts on a Tuesday. I like it.", 1, []string{"The devnet starts on a Tuesday."}},
-		{"The devnet starts on a Monday. I like it.", 2, []string{}},
+		{"The devnet starts on a Tuesday. I like it.", 1, []string{"The devnet starts on a Tuesday."}, true},
+		{"The devnet starts on a Tuesday. I like it.", 1, []string{"The devnet starts on a Tuesday."}, false},
+		{"The devnet starts on a Monday. I like it.", 2, []string{}, false},
 	} {
 		before := len(told())
-		if err := s.EditDraft(id, 0, "Devnet date set", c.blurb); err != nil {
+		if err := s.EditDraft(s.newest(), id, 0, "Devnet date set", c.blurb); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.EditDone(id); err != nil {
+		if _, err := s.EditDone(s.newest(), id); err != nil {
 			t.Fatal(err)
 		}
 		if got := marks(); len(asked) != c.asks || !slices.Equal(got, c.marks) {
 			t.Errorf("%q: %d checks asked, marked %q, want %d and %q", c.blurb, len(asked), got, c.asks, c.marks)
 		}
-		if len(told()) == before {
-			t.Errorf("%q: the window was not told", c.blurb)
+		if got := len(told()) > before; got != c.told {
+			t.Errorf("%q: the window was told %v, want %v", c.blurb, got, c.told)
 		}
 	}
 	if strings.Contains(asked[0], "Devnet date set") {
@@ -148,7 +151,8 @@ func TestTheMarksComeBackWithTheWords(t *testing.T) {
 			if err := s.Note(brief, id, text); err != nil {
 				return err
 			}
-			return s.NoteDone(brief, id)
+			_, err := s.NoteDone(brief, id)
+			return err
 		}
 	}
 	for _, c := range []struct {
@@ -158,10 +162,11 @@ func TestTheMarksComeBackWithTheWords(t *testing.T) {
 		asked int
 	}{
 		{"typed", func() error {
-			if err := s.EditDraft(id, 0, "Devnet date set", "The devnet starts on a Tuesday."); err != nil {
+			if err := s.EditDraft(s.newest(), id, 0, "Devnet date set", "The devnet starts on a Tuesday."); err != nil {
 				return err
 			}
-			return s.EditDone(id)
+			_, err := s.EditDone(s.newest(), id)
+			return err
 		}, true, 1},
 		{"undone", func() error { _, err := s.UndoAct(); return err }, false, 1},
 		{"done again", func() error { _, err := s.RedoAct(); return err }, true, 1},
@@ -194,10 +199,10 @@ func TestACheckOfWordsChangedSinceEnds(t *testing.T) {
 		}
 	})
 	for i, blurb := range []string{"It starts on a Tuesday.", "It starts on a Monday."} {
-		if err := s.EditDraft(id, 0, "Devnet date set", blurb); err != nil {
+		if err := s.EditDraft(s.newest(), id, 0, "Devnet date set", blurb); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.EditDone(id); err != nil {
+		if _, err := s.EditDone(s.newest(), id); err != nil {
 			t.Fatal(err)
 		}
 		if i == 0 {

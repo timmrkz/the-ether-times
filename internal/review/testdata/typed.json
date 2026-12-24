@@ -1,0 +1,24 @@
+{
+  "seconds": [
+    { "headline": "", "blurb": "", "seconds": 0 },
+    { "headline": "One", "blurb": "", "seconds": 0 },
+    { "headline": "Two words", "blurb": "", "seconds": 1 },
+    { "headline": "Fusaka is live", "blurb": "The upgrade went out at noon.\nNodes hold.", "seconds": 3 },
+    { "headline": "  Spaces   count once ", "blurb": "\n\nand lines\n\ndo not", "seconds": 2 },
+    { "headline": "Eight words of blurb round up from here", "blurb": "a b c d e f g h i j k l m n o", "seconds": 6 }
+  ],
+  "lines": [
+    { "note": "", "line": "" },
+    { "note": "  \n ", "line": "" },
+    { "note": "Fusaka is live\nhttps://example.org", "line": "Fusaka is live" },
+    { "note": "\n\n  A line   with  room \n and one more", "line": "A line with room" },
+    {
+      "note": "ééééééééé ééééééééé ééééééééé ééééééééé ééééééééé ééééééééé ééééééééé ééééééééé ééééééééé ééééééééé ééééééééé ééééééééé ééééééééé",
+      "line": "ééééééééé ééééééééé ééééééééé ééééééééé ééééééééé ééééééééé ééééééééé ééééééééé ééééééééé ééééééééé ééééééééé ééééééééé…"
+    },
+    {
+      "note": "🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣",
+      "line": "🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣🟣"
+    }
+  ]
+}

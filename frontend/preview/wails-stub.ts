@@ -1109,13 +1109,13 @@ const Answers = {
         });
       case "EditEmail":
       case "EditDraft": {
-        const st = stubById(String(args[0]));
+        const st = stubById(String(args[1]));
         if (!(window as any).__editing) {
           stubDone.push(stubSnap());
           if (!st.mine) st.ownOf = st.picked;
         }
         (window as any).__editing = true;
-        const typed = method === "EditEmail" ? (args[3] as { headline: string; blurb: string }) : { headline: String(args[2]), blurb: String(args[3]) };
+        const typed = method === "EditEmail" ? (args[4] as { headline: string; blurb: string }) : { headline: String(args[3]), blurb: String(args[4]) };
         st.own = { ...typed, asked: "" };
         st.mine = true;
         return null;
@@ -1124,13 +1124,11 @@ const Answers = {
         (window as any).__editing = false;
         (window as any).__edited = ((window as any).__edited ?? 0) + 1;
         {
-          const t = stubAnswer();
-          todayListeners.forEach((fn) => fn({ data: t }));
-          // The app tells the preview too, storiesChanged in today.go.
+          // The app tells the preview too, logged in today.go.
           const p = stubPreview();
           previewListeners.forEach((fn) => fn({ data: p }));
         }
-        return null;
+        return stubAnswer();
       case "Redraft":
         return stubWorked(() => {
           const st = stubById(String(args[0]));
@@ -1158,7 +1156,7 @@ const Answers = {
           if (!st.mine) st.picked = 0;
         });
       case "Retitle":
-        stubBrief.title = String(args[0]);
+        stubBrief.title = String(args[1]);
         return null;
       case "Preview": {
         const p = stubPreview();
@@ -1369,9 +1367,7 @@ const Answers = {
       }
       case "NoteDone": {
         (window as any).__noted = ((window as any).__noted ?? 0) + 1;
-        const t = stubAnswer();
-        todayListeners.forEach((fn) => fn({ data: t }));
-        return null;
+        return stubAnswer();
       }
       case "UndoAct":
         return stubStep(stubDone, stubUndone);

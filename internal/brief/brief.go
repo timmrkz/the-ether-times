@@ -58,6 +58,8 @@ const WordsAMinute = 230
 const LinksMost = 3
 
 // Seconds is how long a headline and its blurb take to read, rounded.
+// The window counts the same as they are typed, in lib/brief.ts, held to
+// it by internal/review/testdata/typed.json.
 func Seconds(d store.Draft) int {
 	n := len(strings.Fields(d.Headline)) + len(strings.Fields(d.Blurb))
 	return (n*60 + WordsAMinute/2) / WordsAMinute

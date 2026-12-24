@@ -309,6 +309,49 @@ func TestAReadIsTheEmailTheWindowHas(t *testing.T) {
 	}
 }
 
+// The links of a story of the user's own are asked for once its note is
+// left, never while one is still typed there, whatever is read meanwhile:
+// half an address is another site's. Review of #555.
+func TestALinkIsNotAskedForWhileItIsTyped(t *testing.T) {
+	s := busyToday(t, 0)
+	s.tell = &toldWindow{}
+	var mu sync.Mutex
+	var asked []string
+	s.getLink = func(_ context.Context, link string) error {
+		mu.Lock()
+		defer mu.Unlock()
+		asked = append(asked, link)
+		return nil
+	}
+	id, err := s.AddStory(review.GroupBrief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	note := s.shown()
+	for _, text := range []string{"See https://exa", "See https://example.co", "See https://example.com/page"} {
+		if err := s.Note(note, id, text); err != nil {
+			t.Fatal(err)
+		}
+		if st, err := s.Story(id); err != nil || len(st.Items) != 1 {
+			t.Fatalf("%q: its sources are %+v, err %v, want the link", text, st.Items, err)
+		}
+		if _, err := s.Preview(); err != nil {
+			t.Fatal(err)
+		}
+		s.checking.runs.Wait()
+	}
+	if len(asked) != 0 {
+		t.Errorf("asked for %q while the note was typed into", asked)
+	}
+	if _, err := s.NoteDone(note, id); err != nil {
+		t.Fatal(err)
+	}
+	s.checking.runs.Wait()
+	if !slices.Equal(asked, []string{"https://example.com/page"}) {
+		t.Errorf("asked for %q once the note was left, want the whole link", asked)
+	}
+}
+
 // Every Today and every preview made for the window counts one more than
 // the last, whichever way it goes, told or answered, so the window keeps
 // the newest. Review of #302.

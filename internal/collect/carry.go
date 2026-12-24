@@ -1,6 +1,7 @@
 package collect
 
 import (
+	"errors"
 	"slices"
 
 	"ethertimes/internal/store"
@@ -35,6 +36,9 @@ func (c *Collector) carry(open store.Brief, bars store.Bars) (int, error) {
 			continue
 		}
 		b, err := c.Store.Brief(ids[i])
+		if errors.Is(err, store.ErrDamaged) {
+			continue
+		}
 		if err != nil {
 			return 0, err
 		}

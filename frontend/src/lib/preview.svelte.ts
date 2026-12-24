@@ -78,6 +78,11 @@ class PreviewState {
   // see the interface skill. A read is kept by its count, see older.
   private asked = 0;
 
+  // What Today said as the preview was last left, so one opened again
+  // knows whether the email it was left with is still the brief's, see
+  // BriefPreview.svelte.
+  left: unknown = null;
+
   // Where the email was scrolled to, and of which brief, so it is there
   // again when the preview comes back from a story's page.
   place = { brief: "", top: 0 };
@@ -118,9 +123,9 @@ class PreviewState {
   // for a new post on Substack, and says whether it did. The email is
   // kept as it was copied, see internal/publish's handoff.go.
   async copy(what: "subject" | "email"): Promise<boolean> {
+    // What was typed a moment ago is in it.
+    if (await today.unsaved("nothing was copied")) return false;
     try {
-      // What was typed a moment ago is in it.
-      await today.notes;
       this.now = await (what === "subject" ? api.copySubject() : api.copyEmail());
       return true;
     } catch (e) {
@@ -254,7 +259,7 @@ class PreviewState {
     if (this.testing) return;
     this.testing = true;
     try {
-      await today.notes;
+      if (await today.unsaved("nothing was sent")) return;
       this.now = await api.testEmail();
       this.test_ = { brief: this.now.brief, at: new Date() };
     } catch (e) {
