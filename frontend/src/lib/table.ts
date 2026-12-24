@@ -64,6 +64,16 @@ export function sortOn<R, K extends string>(columns: Column<R, K>[], chosen: Sor
   return firstSort(columns.find((c) => c.key === start) ?? columns[0]);
 }
 
+// rows in the order of held, their keys as they stood when a person began to
+// type in one of them, and the rows that came since at the end, in the
+// order they have. So no row moves out from under the words typed in it,
+// or from under the pointer on its way to the row's buttons.
+export function inOrder<R>(rows: R[], held: (string | number)[], keyOf: (r: R) => string | number): R[] {
+  const at = new Map(held.map((k, i) => [k, i]));
+  const place = (r: R) => at.get(keyOf(r)) ?? held.length;
+  return [...rows].sort((a, b) => place(a) - place(b));
+}
+
 const names = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
 // rows sorted by s, a new list. A row with nothing in the column, no word

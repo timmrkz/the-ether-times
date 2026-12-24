@@ -63,8 +63,8 @@
           <button class="quiet back" onclick={() => putBack(s)}>Undo</button>
           <RunDown drain={newsShows} onend={() => (gone = gone.filter((g) => g.site.site !== s.site))} />
         {:else}
-          <button class="quiet x" aria-label="Remove {s.site}" onclick={() => remove(s)}
-            ><Icon name="close" size={12} /></button
+          <button class="quiet danger x" aria-label="Remove {s.site}" onclick={() => remove(s)}
+            ><Icon name="trash" size={12} /></button
           >
         {/if}
       </li>
@@ -119,6 +119,5 @@
     padding: 0;
     display: inline-grid;
     place-items: center;
-    color: var(--muted);
   }
 </style>

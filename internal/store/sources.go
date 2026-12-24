@@ -2,7 +2,9 @@ package store
 
 import (
 	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // SourceKind is what a source is, and so how a collection reads it.
@@ -56,11 +58,14 @@ const (
 // search. The collection, internal/collect, is the one writer of its
 // cursor and its health.
 type Source struct {
-	ID      int64       `json:"id"`
-	Kind    SourceKind  `json:"kind"`
-	Address string      `json:"address"`
-	Name    string      `json:"name,omitempty"`
-	State   SourceState `json:"state"`
+	ID      int64      `json:"id"`
+	Kind    SourceKind `json:"kind"`
+	Address string     `json:"address"`
+	// Name is the name the user typed over it on Sources, see
+	// Data.NameSource, empty for one named by its link, see
+	// collect.Kinds.Title.
+	Name  string      `json:"name,omitempty"`
+	State SourceState `json:"state"`
 	// Cursor is where the next collection carries on: a post ID, an
 	// ETag, a Last-Modified date or a time, as the kind needs.
 	Cursor  string    `json:"cursor,omitempty"`
@@ -373,6 +378,30 @@ func (d *Data) Source(id int64) *Source {
 		}
 	}
 	return nil
+}
+
+// MaxSourceName is how long the name the user gives a source may be, in
+// runes, as a tag's name.
+const MaxSourceName = MaxTagName
+
+// NameSource gives the listed source id the name typed over the one
+// Sources shows, and gives it as it was and as it is. No name, or link,
+// what the source is named without one, is none: it is named by its link
+// again.
+func (d *Data) NameSource(id int64, name, link string) (before, after Source, err error) {
+	src := d.Source(id)
+	if src == nil || src.State == Removed {
+		return Source{}, Source{}, fmt.Errorf("there is no source %d to name", id)
+	}
+	if name = strings.Join(strings.Fields(name), " "); name == link {
+		name = ""
+	}
+	if utf8.RuneCountInString(name) > MaxSourceName {
+		return Source{}, Source{}, fmt.Errorf("a name is at most %d characters", MaxSourceName)
+	}
+	before = *src
+	src.Name = name
+	return before, *src, nil
 }
 
 // RemoveSource removes a listed source and gives it as it was. The next

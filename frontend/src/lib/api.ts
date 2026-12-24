@@ -386,17 +386,20 @@ export const api = {
   wireSource: (id: number) => call<void>("WireSource", id),
   keepSource: (id: number) => call<void>("KeepSource", id),
   undoSource: (id: number) => call<void>("UndoSource", id),
+  // The name typed over a source's, none to name it by its link again.
+  nameSource: (id: number, name: string) => call<void>("NameSource", id, name),
   // The Tags page, see tags.go: the people and organisations the brief
   // tags, each a name and their accounts on X and Farcaster, and those
   // suggested from the posts and casts of the brief's stories. A tag is
   // added from a profile link, never true for a suggestion rejected,
-  // renamed, removed and put back, and a suggestion's check or cross
-  // taken back by forgetTag.
+  // typed over a field at a time, removed and put back, and a
+  // suggestion's check or trash can taken back by forgetTag. What is
+  // typed over a suggestion stays on it and adds nothing.
   tags: () => call<TagsPage>("Tags"),
   addTag: (link: string, name: string, never: boolean) => call<TagRow>("AddTag", link, name, never),
-  addTagAs: (name: string, x: string, farcaster: string) => call<TagRow>("AddTagAs", name, x, farcaster),
   addTags: (text: string) => call<AddedTags>("AddTags", text),
-  editTag: (id: number, name: string, x: string, farcaster: string) => call<TagRow>("EditTag", id, name, x, farcaster),
+  editTag: (id: number, field: TagField, words: string) => call<TagRow>("EditTag", id, field, words),
+  editSuggested: (link: string, name: string, field: TagField, words: string) => call<void>("EditSuggested", link, name, field, words),
   removeTag: (id: number, never: boolean) => call<void>("RemoveTag", id, never),
   forgetTag: (id: number) => call<void>("ForgetTag", id),
   // The Searches page, see searches.go: every search Find sources asks,
@@ -997,6 +1000,9 @@ export interface TagsPage {
   tags: TagRow[];
   suggested: TagRow[];
 }
+
+// What of a tag is typed over on its row, see store.TagField.
+export type TagField = "name" | "x" | "farcaster";
 
 // A tag of the email and the story whose blurb tags whom.
 export interface PreviewTag {

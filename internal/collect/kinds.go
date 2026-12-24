@@ -113,14 +113,15 @@ func (k Kinds) sorted() []store.SourceKind {
 	return slices.Sorted(maps.Keys(k))
 }
 
-// Title is how Sources names a source: its name when it has one, the
+// Title is how Sources names a source: the name the user gave it, or
+// else what it is named without one, see Unnamed.
+func (k Kinds) Title(s store.Source) string { return cmp.Or(s.Name, k.Unnamed(s)) }
+
+// Unnamed is how a source with no name of the user's is named: by the
 // name its kind gives it, like a dashboard's, or else the link its name
 // opens, Page, without its https://. A name that reads as a link is the
 // link it opens, never a shorter one, as Tim asked on 18 December 2026.
-func (k Kinds) Title(s store.Source) string {
-	if s.Name != "" {
-		return s.Name
-	}
+func (k Kinds) Unnamed(s store.Source) string {
 	if title := k[s.Kind].Title; title != nil {
 		return title(s.Address)
 	}

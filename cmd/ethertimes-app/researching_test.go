@@ -910,20 +910,20 @@ func TestWorkOnAStoryRemovedEnds(t *testing.T) {
 	if err := s.Note(brief, id, "Lido votes on the dual governance timelock today."); err != nil {
 		t.Fatal(err)
 	}
-	// The first ask holds until the story is removed, and hears whether
-	// that ended the work.
+	// Every ask holds until the story is removed, and only then looks
+	// whether that ended the work. A select on both would pick either once
+	// both are there, and miss the end now and then.
 	asking, removed := make(chan struct{}), make(chan struct{})
 	var once sync.Once
 	var ended atomic.Bool
 	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
 		once.Do(func() { close(asking) })
-		select {
-		case <-ctx.Done():
+		<-removed
+		if ctx.Err() != nil {
 			ended.Store(true)
 			return "", context.Cause(ctx)
-		case <-removed:
-			return standInModel(ctx, a)
 		}
+		return standInModel(ctx, a)
 	}
 	done := make(chan error, 1)
 	go func() { _, err := s.Redraft(id, ""); done <- err }()

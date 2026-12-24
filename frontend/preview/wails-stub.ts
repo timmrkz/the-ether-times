@@ -15,7 +15,7 @@
 //   ?nostories  no stories yet on Today
 // and those of the updates, see below.
 import noticeList from "../../notices/notices.json";
-import type { OpenQuestions, SearchesPage, SearchRow, TagRow } from "../src/lib/api";
+import type { OpenQuestions, SearchesPage, SearchRow, TagField, TagRow } from "../src/lib/api";
 
 const noticeTexts = import.meta.glob("../../notices/texts/*.txt", {
   query: "?raw",
@@ -1406,27 +1406,20 @@ const Answers = {
         (args[2] ? stubNever : stubTags).push(t);
         return t;
       }
-      // A suggestion as typed over it, added or refused whole, as
-      // AddTagAs in tags.go does it.
-      case "AddTagAs": {
-        const t: TagRow = { id: ++stubTagID, name: "", x: "", farcaster: "", handle: "", link: "", tagged: null, free: true, from: "", met: "" };
-        stubTags.push(t);
-        try {
-          Answers.ByName("EditTag", t.id, args[0], args[1], args[2]);
-        } catch (e) {
-          Answers.ByName("ForgetTag", t.id);
-          throw e;
-        }
-        t.link = t.x ? `https://x.com/${t.x}` : `https://farcaster.xyz/${t.farcaster}`;
-        return t;
-      }
+      // One field typed over a suggestion, kept on it, or over a tag, as
+      // EditSuggested and EditTag in tags.go do it.
+      case "EditSuggested":
       case "EditTag": {
-        const t = stubTags.find((t) => t.id === Number(args[0]));
+        const kept = method === "EditTag";
+        const t = kept ? stubTags.find((t) => t.id === Number(args[0])) : stubSuggested.find((t) => t.link === args[0]);
         if (!t) throw new Error(`there is no tag ${args[0]}`);
-        if (!String(args[1]).trim()) throw new Error("a tag needs a name, as the brief names them in words");
-        Object.assign(t, { name: String(args[1]).trim(), x: String(args[2]).replace(/^@/, ""), farcaster: String(args[3]).replace(/^@/, "") });
-        t.handle = t.x || t.farcaster;
-        return t;
+        const [field, words] = (kept ? args.slice(1) : args.slice(2)) as [TagField, string];
+        const now = { name: t.name, x: t.x, farcaster: t.farcaster, [field]: words.trim().replace(/^@/, "") };
+        if (!now.name) throw new Error("a tag needs a name, as the brief names them in words");
+        if (!now.x && !now.farcaster) throw new Error("a tag needs an account on X or on Farcaster");
+        if (now.x && !/^\w{1,15}$/.test(now.x)) throw new Error(`"${now.x}" is no handle on X: letters, digits and _, at most 15`);
+        Object.assign(t, now, { handle: now.x || now.farcaster });
+        return kept ? { ...t } : null;
       }
       case "RemoveTag": {
         const id = Number(args[0]);
@@ -1536,6 +1529,13 @@ const Answers = {
         r.state = "wire";
         r.life = "A wire since today, its links followed to where its news started";
         r.moved = new Date().toISOString();
+        return null;
+      }
+      case "NameSource": {
+        const r = srcRows.find((o) => o.id === args[0]);
+        if (!r) throw new Error(`there is no source ${args[0]} to name`);
+        if (String(args[1]).length > 60) throw new Error("a name is at most 60 characters");
+        r.name = String(args[1]) || r.address.replace(/^https:\/\//, "");
         return null;
       }
       case "KeepSource": {

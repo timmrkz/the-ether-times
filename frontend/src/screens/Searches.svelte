@@ -258,7 +258,7 @@
                 {#if canPause(r)}
                   <!-- Pause and Resume, the marks of a player, as on
                        Sources. -->
-                  <button class="quiet bin shown" data-log={r.paused ? "Resume" : "Pause"} aria-label={actLabel(r.paused ? "Resume" : "Pause", r)} onclick={() => pause(r)}><Icon name={r.paused ? "play" : "pause"} /></button>
+                  <button class="quiet bin" data-log={r.paused ? "Resume" : "Pause"} aria-label={actLabel(r.paused ? "Resume" : "Pause", r)} onclick={() => pause(r)}><Icon name={r.paused ? "play" : "pause"} /></button>
                 {/if}
                 {#if r.way === "yours" || r.way === "built"}
                   <button class="quiet danger bin" data-log="Remove" aria-label={actLabel("Remove", r)} onclick={() => remove(r)}><Icon name="trash" /></button>
@@ -403,13 +403,6 @@
   .good {
     color: var(--ok);
     font-weight: 600;
-  }
-
-  /* Why the last search failed, under its row, whole, since nothing says
-     it on hover. */
-  .bad {
-    font-size: var(--size-s);
-    color: var(--err);
   }
 
   /* Every word of a paused search is dimmed, and none of its row, whose

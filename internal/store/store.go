@@ -45,7 +45,8 @@
 //     knows removed, and brought back once it knows it again:
 //     collect.AddStarting, as the app opens.
 //   - The user's acts on a source: only the bindings, through Data.Live,
-//     Store.UndoLife and Data.RemoveSource, which hold the rules.
+//     Store.UndoLife, Data.RemoveSource and Data.NameSource, which hold
+//     the rules.
 //   - A search as it was asked, and what searching the questions research
 //     left open brought by day, OpenDays: only internal/discover, through
 //     Data.Asked, OpenSearched, OpenAnswered and OpenDrafted.
@@ -54,8 +55,9 @@
 //     PauseSearch, RemoveSearch, PutBackSearch, AddExcluded,
 //     RemoveExcluded and PutBackExcluded, which hold the rules.
 //   - Letting go of the searches the runs made: Data.ForgetSearches.
-//   - The tags: only the bindings, cmd/ethertimes-app/tags.go, through
-//     Data.AddTag, EditTag, NeverTag and ForgetTag, which hold the rules.
+//   - The tags, and what the user typed over a suggestion: only the
+//     bindings, cmd/ethertimes-app/tags.go, through Data.AddTag, EditTag,
+//     EditSuggested, NeverTag and ForgetTag, which hold the rules.
 //
 // Who writes what in a brief, through Store.UpdateBrief and
 // Store.UpdateOpen, with Store.Newest for an act logged without a
@@ -190,6 +192,9 @@ type Data struct {
 	// out, with their accounts, those Tim keeps and those he never wants
 	// suggested, see tags.go.
 	Tags Tags `json:"tags,omitempty"`
+	// Edited is what Tim typed over a suggestion on Tags he has not taken
+	// yet, by its account, see EditSuggested.
+	Edited map[string]Tag `json:"suggestions_edited,omitempty"`
 }
 
 // Where is one profile of one browser: the browser's app, and the folder

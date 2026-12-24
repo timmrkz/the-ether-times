@@ -138,8 +138,10 @@ func TestAPasteOfProfilesAddsEachAndUndoLeavesWhatThereWas(t *testing.T) {
 		t.Fatalf("one link gave %+v, %v", aave, err)
 	}
 	id := aave.IDs[0]
-	if _, err := s.EditTag(id, "Aave Labs", "aave", "aavefc"); err != nil {
-		t.Fatal(err)
+	for field, words := range map[string]string{"name": "Aave Labs", "farcaster": "aavefc"} {
+		if _, err := s.EditTag(id, field, words); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := s.RemoveTag(id, true); err != nil {
 		t.Fatal(err)
@@ -199,44 +201,82 @@ func TestAPasteOfProfilesSaysWhyNothingWasAdded(t *testing.T) {
 	}
 }
 
-// A suggestion is added as typed over it with its pencil, with one line
-// in the log, or not at all: a handle or a name a tag may not have adds
-// nothing. The window added it with the words it was suggested with and
-// dropped what was typed, issue 475.
-func TestASuggestionIsAddedAsTypedOrNotAtAll(t *testing.T) {
+// What Tim types over a suggestion stays on it, and only its check adds
+// it, as typed: Return added it too, and once under the name it was
+// suggested with, issue 475 and his report of 24 December 2026. What a tag
+// may not have is refused and changes nothing, two fields typed one after
+// the other both stay, and Undo of the check gives the suggestion back as
+// he typed it.
+func TestWhatIsTypedOverASuggestionStaysAndOnlyItsCheckAddsIt(t *testing.T) {
 	s := &EtherTimes{store: memoryStore(), kinds: collect.Readers(http.DefaultClient)}
+	b, err := s.store.data.OpenBrief(s.store.data.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.data.UpdateBrief(b.ID, func(b *istore.Brief) error {
+		b.Items = []istore.Item{{ID: "p1", Kind: "post", Author: "@AustinGriffith", Name: "austin", URL: "https://x.com/AustinGriffith/status/1"}}
+		b.Stories = []istore.Story{{ID: "s1", Headline: "A wallet", Items: []string{"p1"}}}
+		b.Order = []string{"s1"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.AddTags("https://x.com/lido"); err != nil {
 		t.Fatal(err)
 	}
-	for name, typed := range map[string][3]string{
-		"no handle X allows": {"Austin", "not a handle", ""},
-		"another tag's":      {"Austin", "lido", ""},
-		"no name":            {" ", "austingriffith", ""},
-	} {
-		if _, err := s.AddTagAs(typed[0], typed[1], typed[2]); err == nil {
-			t.Errorf("%s was added", name)
+	shows := func(tags, suggested string) {
+		t.Helper()
+		page, err := s.Tags()
+		if err != nil {
+			t.Fatal(err)
+		}
+		said := func(rows []TagRow) string {
+			var out []string
+			for _, r := range rows {
+				out = append(out, strings.Join([]string{r.Name, r.X, r.Farcaster}, "/"))
+			}
+			return strings.Join(out, " ")
+		}
+		if got, want := said(page.Tags)+" | "+said(page.Suggested), tags+" | "+suggested; got != want {
+			t.Errorf("Tags shows %q, want %q", got, want)
 		}
 	}
-	got, err := s.AddTagAs("Austin Griffith", "austingriffith", "austin")
+	shows("lido/lido/", "austin/AustinGriffith/")
+	link := "https://x.com/AustinGriffith"
+	for name, typed := range map[string][2]string{
+		"no handle X allows": {"x", "not a handle"},
+		"another tag's":      {"x", "lido"},
+		"no name":            {"name", " "},
+		"no field":           {"never", "true"},
+	} {
+		if err := s.EditSuggested(link, "austin", typed[0], typed[1]); err == nil {
+			t.Errorf("%s was kept", name)
+		}
+	}
+	shows("lido/lido/", "austin/AustinGriffith/")
+	for _, typed := range [][2]string{{"name", " Austin  Griffith "}, {"farcaster", "@Austin"}} {
+		if err := s.EditSuggested(link, "austin", typed[0], typed[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	shows("lido/lido/", "Austin Griffith/AustinGriffith/austin")
+	added, err := s.AddTag(link, "Austin Griffith", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	page, err := s.Tags()
-	if err != nil {
+	shows("lido/lido/ Austin Griffith/AustinGriffith/austin", "")
+	if err := s.ForgetTag(added.ID); err != nil {
 		t.Fatal(err)
 	}
-	var kept []string
-	for _, tag := range page.Tags {
-		kept = append(kept, fmt.Sprintf("%s %s %s", tag.Name, tag.X, tag.Farcaster))
-	}
-	if want := []string{"lido lido ", "Austin Griffith austingriffith austin"}; !slices.Equal(kept, want) || got.ID != page.Tags[1].ID {
-		t.Errorf("the tags are %q, want %q, and %+v came back", kept, want, got)
-	}
-	all, err := s.store.data.Decisions().All()
-	if err != nil {
+	shows("lido/lido/", "Austin Griffith/AustinGriffith/austin")
+
+	// The handle it came up with was wrong: once the right one is a tag,
+	// the suggestion is answered, though its own account has no tag.
+	if err := s.EditSuggested(link, "austin", "x", "griffith"); err != nil {
 		t.Fatal(err)
 	}
-	if len(all) != 2 || !strings.Contains(string(all[1].After), "Austin Griffith") {
-		t.Errorf("the log holds %+v, want one line for each tag added", all)
+	if _, err := s.AddTag(link, "austin", false); err != nil {
+		t.Fatal(err)
 	}
+	shows("lido/lido/ Austin Griffith/griffith/austin", "")
 }

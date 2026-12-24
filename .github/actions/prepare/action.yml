@@ -15,10 +15,7 @@
 # each go.sum, so a module no longer in go.sum is gone with it. Go unpacks
 # them itself.
 #
-# The llama-server we ship is built once by the script a release uses and
-# kept until what that script does changes, a comment aside, see --recipe
-# in scripts/build-llama.sh. On a Mac its cache is keyed on the pins of the
-# tools that build it too, see scripts/build-tools.sh.
+# The llama-server we ship has an action of its own, .github/actions/llama.
 name: Prepare
 description: Go, Node, the build cache and the llama-server we ship, for one CI job
 
@@ -124,20 +121,10 @@ runs:
         find "$cache" -mindepth 2 -maxdepth 2 ! -path "$cache/fuzz/*" -exec touch -t 200001010000 {} +
         date +%s > "$cache/trim.txt"
 
-    - id: recipe
-      if: inputs.llama == 'true'
-      shell: bash
-      run: echo "llama=$(sh scripts/build-llama.sh --recipe)" >> "$GITHUB_OUTPUT"
-    - id: tools
-      if: inputs.llama == 'true' && runner.os == 'macOS'
-      shell: bash
-      run: echo "recipe=-$(sh scripts/build-tools.sh --recipe)" >> "$GITHUB_OUTPUT"
-    - id: llama
-      if: inputs.llama == 'true'
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    - if: inputs.llama == 'true'
+      uses: ./.github/actions/llama
       with:
-        path: .build/llama
-        key: llama-${{ runner.os }}-${{ inputs.arch || runner.arch }}-${{ steps.recipe.outputs.llama }}${{ steps.tools.outputs.recipe }}
+        arch: ${{ inputs.arch }}
     # The archive of the speech library a build carries beside the
     # programs, see carry.go in internal/appbuild. The CI image keeps it on
     # Linux. A Mac has no image, and .build/ starts empty on every run, so
@@ -159,15 +146,3 @@ runs:
       with:
         path: .build/speech/*.tar.bz2
         key: speech-${{ runner.os }}-${{ inputs.arch || runner.arch }}-${{ steps.speech.outputs.version }}
-    # On a Mac, what builds it, at the versions requirements.txt pins,
-    # when it did not come from the cache. The CI image has its own.
-    - if: inputs.llama == 'true' && runner.os == 'macOS' && steps.llama.outputs.cache-hit != 'true'
-      shell: bash
-      run: | # zizmor: ignore[github-env] a folder this step made, of tools pinned by hash
-        sh scripts/build-tools.sh .build/tools
-        echo "$PWD/.build/tools/bin" >> "$GITHUB_PATH"
-    - if: inputs.llama == 'true' && steps.llama.outputs.cache-hit != 'true'
-      shell: bash
-      env:
-        BUILD_ARCH: ${{ inputs.arch }}
-      run: sh scripts/build-llama.sh .build/llama

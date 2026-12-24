@@ -12,7 +12,9 @@
   // says moves another column or pushes the row's buttons out of the
   // table, and a window too narrow for them scrolls it under the row's
   // name, which stays. A row removed or moved says so in its place, where
-  // the sort puts it, with Undo. A row's buttons show while the pointer is
+  // the sort puts it, with Undo. Words of a row that can be fixed are
+  // typed over where they stand, Typed.svelte, and why they were refused
+  // is said under the row. A row's buttons show while the pointer is
   // on it, in a column that keeps the room of every button the page's rows
   // offer, so narrowing the rows moves no column. The look is listing.css.
   import type { Snippet } from "svelte";
@@ -21,7 +23,7 @@
   import Removed from "./Removed.svelte";
   import { newsShows } from "../lib/removed";
   import type { Sorting } from "../lib/sorting.svelte";
-  import { sorted, tracks, type Column } from "../lib/table";
+  import { inOrder, sorted, tracks, type Column } from "../lib/table";
 
   // What a row that was removed or moved says in its place, what undoes
   // it and what happens once its time ran out. plain for one only moved.
@@ -42,6 +44,7 @@
     under,
     says = "",
     asks,
+    ontyping,
     tall = false,
     bare = false,
   }: {
@@ -57,8 +60,12 @@
     sorting: Sorting;
     start?: string;
     left: (r: R) => Left | undefined;
-    // The cells of a row, a td for each column, and its buttons.
-    cells: Snippet<[R]>;
+    // The cells of a row, a td for each column, and its buttons. A cell's
+    // Typed says what was wrong with its words through wrong, by its name.
+    cells: Snippet<[R, (field: string, why: string) => void]>;
+    // The row being typed in, by its key, until the keyboard and the
+    // pointer have left the rows, so a page's search keeps it shown.
+    ontyping?: (key: string | number | null) => void;
     acts: Snippet<[R]>;
     // The buttons every row on the page offers, widest first.
     room: Snippet;
@@ -76,10 +83,52 @@
   } = $props();
 
   const sort = $derived(sorting.on(columns, start));
-  const shown = $derived(sorted(rows, columns, sort));
+  const fresh = $derived(sorted(rows, columns, sort));
+
+  // The rows stay where they are from the moment one is typed in until
+  // both the keyboard and the pointer have left them, and only then are
+  // sorted again. A row that moved as its name was saved took the
+  // keyboard out of its next field, and its check out from under the
+  // press on it, so neither did what the person meant.
+  let held = $state.raw<(string | number)[] | null>(null);
+  const shown = $derived(held ? inOrder(fresh, held, keyOf) : fresh);
+  let body = $state<HTMLElement>();
+  function hold(e: FocusEvent, r: R) {
+    if (!(e.target instanceof HTMLInputElement)) return;
+    held ??= shown.map(keyOf);
+    ontyping?.(keyOf(r));
+  }
+  function release() {
+    if (!held) return;
+    held = null;
+    ontyping?.(null);
+  }
+  // The window losing the keyboard leaves it in the field, so that is no
+  // leaving.
+  const within = (to: EventTarget | null = null) => !!body && (body.contains(to as Node | null) || body.contains(document.activeElement));
+
+  // Why the words typed over a row were refused, by the row's key and the
+  // field's name.
+  let wrongs = $state<Record<string | number, Record<string, string>>>({});
+  function wrong(key: string | number, field: string, why: string) {
+    const { [field]: _, ...rest } = wrongs[key] ?? {};
+    if (why) rest[field] = why;
+    if (Object.keys(rest).length) wrongs[key] = rest;
+    else delete wrongs[key];
+  }
+  // Whether Cmd is held, when a click on a row's words opens what they
+  // lead to, so they show it. One listener for the table, not one a field.
+  let cmd = $state(false);
 </script>
 
-<div class="table">
+<svelte:window
+  onkeydowncapture={(e) => (cmd = e.metaKey)}
+  onkeyupcapture={(e) => (cmd = e.metaKey)}
+  onpointermovecapture={(e) => (cmd = e.metaKey)}
+  onblur={() => (cmd = false)}
+/>
+
+<div class="table" class:cmd>
   <div class="across">
     <table class:tall class:bare style:--cols={tracks(columns)}>
       <thead>
@@ -87,7 +136,7 @@
           <tr>
             {#each columns as c (c.key)}
               <th class:n={c.n} aria-sort={sort.key === c.key ? (sort.down ? "descending" : "ascending") : undefined}
-                ><button class="sort" class:on={sort.key === c.key} onclick={() => sorting.by(c, sort)}
+                ><button class="sort" class:on={sort.key === c.key} onclick={() => (release(), sorting.by(c, sort))}
                   ><span class="words">{c.label}</span><span class="way"><Icon name={sort.key === c.key && sort.down ? "descending" : "ascending"} size={12} /></span></button
                 ></th
               >
@@ -109,7 +158,11 @@
           <td class="act"><div class="acts">{@render room()}</div></td>
         </tr>
       </thead>
-      <tbody>
+      <tbody
+        bind:this={body}
+        onfocusout={(e) => !within(e.relatedTarget) && !body?.matches(":hover") && release()}
+        onpointerleave={() => !within() && release()}
+      >
         {@render before?.()}
         {#each shown as r (keyOf(r))}
           {@const gone = left(r)}
@@ -120,10 +173,13 @@
               </td>
             </tr>
           {:else}
-            <tr class:asks={asks?.(r)} data-of={of?.(r)}>
-              {@render cells(r)}
+            <tr class:asks={asks?.(r)} data-of={of?.(r)} onfocusin={(e) => hold(e, r)}>
+              {@render cells(r, (field, why) => wrong(keyOf(r), field, why))}
               <td class="act"><div class="acts">{@render acts(r)}</div></td>
             </tr>
+            {#if wrongs[keyOf(r)]}
+              <tr class="under"><td colspan={columns.length + 1} class="bad"><span role="alert">{Object.values(wrongs[keyOf(r)]).join(". ")}</span></td></tr>
+            {/if}
             {@render under?.(r)}
           {/if}
         {/each}

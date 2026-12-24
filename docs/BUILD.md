@@ -329,9 +329,10 @@ The Go tests are split by patterns that never change, never by a list of
 test names, because Go keys its test cache on `-run`. `-skip` takes
 exactly what the two `-run` leave, so every test runs once.
 
-A push takes two Mac jobs at most, `macos` in `ci.yml` when the Mac's
-code changed and `build` in `builds.yml` when it changed what the app is
-built from. A build that is published takes none more: `publish` in
+A push takes two Mac jobs at most at once, `macos` in `ci.yml` when the
+Mac's code changed and `build` in `builds.yml` when it changed what the
+app is built from. When the cache has no llama-server for the build,
+`llama` in `builds.yml` builds and keeps it before `build` starts. A build that is published takes none more: `publish` in
 `publish.yml` signs it with the Developer ID on Linux, with rcodesign,
 see [UPDATES.md](UPDATES.md#the-developer-id).
 

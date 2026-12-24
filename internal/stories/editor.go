@@ -1,7 +1,6 @@
 package stories
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -563,13 +562,14 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 	return nil
 }
 
-// sourceNames is every source's name, as the model reads where an item
-// came from.
+// sourceNames is every source by its address, as the model reads where an
+// item came from. Never by the name Tim typed over it, since what he
+// calls a source is his own and is not what the judge weighs.
 func (e *Editor) sourceNames() map[int64]Source {
 	names := map[int64]Source{}
 	e.Store.Read(func(d *store.Data) {
 		for _, s := range d.Sources {
-			names[s.ID] = Source{Name: cmp.Or(s.Name, s.Address)}
+			names[s.ID] = Source{Name: s.Address}
 		}
 	})
 	return names

@@ -306,6 +306,13 @@
   box-shadow: none;
 }
 
+/* Why the words typed over a row were refused, or a search failed, whole,
+   since nothing says it on hover. */
+.listing tr.under > td.bad {
+  font-size: var(--size-s);
+  color: var(--err);
+}
+
 /* The first row of a table without heads has no line over it, since
    nothing stands over it. */
 .listing .bare tbody tr:first-child td {
@@ -389,10 +396,14 @@
   font-weight: 400;
 }
 
-/* The row's own controls, Pause and the trash can, only show on the
-   row the pointer is on, or that has the keyboard, so the list is not
-   a column of marks. What waits on Tim, Resume, Add or Bring back,
-   stays. Their column is as wide as the widest row of them, and they
+/* A row's buttons show on the row the pointer is on, or that has the
+   keyboard, so Tab goes on from its name to them, and on no other, so the
+   list is not a column of marks. That holds for every button of every
+   table, a suggestion's check and Resume too, as Tim asked on 24 December
+   2026, when some stood there always. In every table the trash can
+   takes a row away, whatever that means there, and stands last, so it is
+   always at the row's end, as he asked the same day. Their column is as
+   wide as the widest row of them, and they
    stand centred on the row under its line, as far from the right as
    from the line and the foot, and never cut off, since a focus ring
    goes past the button. */
@@ -416,8 +427,7 @@
 }
 
 .listing tr:hover .act button,
-.listing .act button:focus-visible,
-.listing .act button.shown {
+.listing tr:focus-within .act button {
   visibility: visible;
 }
 

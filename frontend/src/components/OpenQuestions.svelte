@@ -231,9 +231,4 @@
     color: var(--ok);
     font-weight: 600;
   }
-
-  .bad {
-    font-size: var(--size-s);
-    color: var(--err);
-  }
 </style>

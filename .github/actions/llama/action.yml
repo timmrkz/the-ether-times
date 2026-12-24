@@ -1,0 +1,69 @@
+# The llama-server we ship, from CI's cache or built, and the one place
+# that says what the cache of it is called. The job which of builds.yml
+# only looks whether it is there, on Linux, for the Mac's build.
+#
+# It is built once by the script a release uses and kept until what that
+# script does changes, a comment aside, see --recipe in
+# scripts/build-llama.sh. On a Mac its cache is keyed on the pins of the
+# tools that build it too, see scripts/build-tools.sh. The cache is saved
+# as the job ends, and only when the job ends well, so builds.yml builds
+# it in a job that does nothing else.
+name: llama-server
+description: The llama-server we ship, from its cache or built, or only whether the cache has it
+
+inputs:
+  arch:
+    description: The processor it is for, as Go names it, arm64 or amd64. Empty for this machine's.
+    default: ""
+  os:
+    description: The system it is for, as GitHub names a runner's. Empty for this machine's, the only one it is built for, so it is named only with look.
+    default: ""
+  look:
+    description: true only looks whether the cache has it, and neither brings nor builds it.
+    default: "false"
+
+outputs:
+  there:
+    description: true when the cache has it.
+    value: ${{ steps.look.outputs.cache-hit == 'true' || steps.cache.outputs.cache-hit == 'true' }}
+
+runs:
+  using: composite
+  steps:
+    - id: key
+      shell: bash
+      env:
+        OS: ${{ inputs.os || runner.os }}
+        ARCH: ${{ inputs.arch || runner.arch }}
+      run: |
+        recipe=$(sh scripts/build-llama.sh --recipe)
+        tools=""
+        if [ "$OS" = macOS ]; then tools=-$(sh scripts/build-tools.sh --recipe); fi
+        echo "key=llama-$OS-$ARCH-$recipe$tools" >> "$GITHUB_OUTPUT"
+    # A cache is found from another system as long as its path is written
+    # the same way, so both steps name it alike.
+    - id: look
+      if: inputs.look == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .build/llama
+        key: ${{ steps.key.outputs.key }}
+        lookup-only: true
+    - id: cache
+      if: inputs.look != 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .build/llama
+        key: ${{ steps.key.outputs.key }}
+    # On a Mac, what builds it, at the versions requirements.txt pins. The
+    # CI image has its own.
+    - if: inputs.look != 'true' && runner.os == 'macOS' && steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: | # zizmor: ignore[github-env] a folder this step made, of tools pinned by hash
+        sh scripts/build-tools.sh .build/tools
+        echo "$PWD/.build/tools/bin" >> "$GITHUB_PATH"
+    - if: inputs.look != 'true' && steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        BUILD_ARCH: ${{ inputs.arch }}
+      run: sh scripts/build-llama.sh .build/llama

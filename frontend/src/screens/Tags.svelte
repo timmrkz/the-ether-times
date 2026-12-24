@@ -10,11 +10,14 @@
   // in which story. See docs/decisions/2026-12-20-tags-in-the-brief.md
   // and docs/decisions/2026-12-21-tags-suggested-from-what-the-app-reads.md.
   //
-  // A row's acts are marks alone, as he asked, the pencil to edit, the
-  // cross to remove, and on a suggestion the check to take it, the check
-  // last. The pencil makes the row's words fields, Return saves and
-  // Escape leaves them. A row removed, taken or rejected says so in its
-  // place with Undo, as a source's does. The field over the list finds a
+  // A row's name and handles are typed over where they stand, and a click
+  // with Cmd on a handle opens the account, see Typed.svelte. What is
+  // typed over a suggestion stays on it, and only its check adds it. A
+  // row's acts are marks alone, as he asked, the trash can last, which
+  // removes a tag or turns a suggestion down, and before it on a
+  // suggestion the check, which takes it. A row removed, taken or
+  // rejected says so in its place with Undo, as a source's does. The
+  // field over the list finds a
   // tag, and profile links pasted into it and Return add them, one or a
   // list at once.
   import AddField from "../components/AddField.svelte";
@@ -24,7 +27,8 @@
   import Table from "../components/Table.svelte";
   import { shows } from "../lib/shows";
   import Tabs from "../components/Tabs.svelte";
-  import { api, errorText, type AddedTags, type TagRow } from "../lib/api";
+  import Typed from "../components/Typed.svelte";
+  import { api, errorText, type AddedTags, type TagField, type TagRow } from "../lib/api";
   import { keepScroll } from "../lib/keepscroll.svelte";
   import { asked, withKind } from "../lib/kindsearch";
   import { pageKey } from "../lib/pagekey";
@@ -63,7 +67,9 @@
   const listed = $derived(tags.now?.[tab] ?? []);
   const rows = $derived(withGone(listed, gone.filter((g) => g.tab === tab), keyOf));
   const found = $derived(shownTags(rows, typed));
-  const visible = $derived(rows.filter((r) => goneOf(r) || found.includes(r)));
+  // The row being typed in stays, whatever its name says by then.
+  let typing = $state<string | number | null>(null);
+  const visible = $derived(rows.filter((r) => goneOf(r) || keyOf(r) === typing || found.includes(r)));
 
   const sorting = new Sorting("tags", { key: "name", down: false });
   const columns = $derived(columnsOf(tab));
@@ -79,7 +85,6 @@
   // kept has none, so it would show no row.
   function show(t: TagsTab) {
     tags.tab = t;
-    editing = null;
     const { kind } = asked(typed);
     if (kind) typed = withKind(typed, kind);
   }
@@ -121,11 +126,8 @@
   // A suggestion taken or rejected is a tag the store keeps, whose id
   // Undo forgets, so it is suggested again.
   function decide(r: TagRow, never: boolean) {
-    editing = null;
-    taken(r, never ? "Never suggested again" : "Added to Tags", api.addTag(r.link, r.name, never));
-  }
-  function taken(r: TagRow, what: string, act: Promise<TagRow>) {
-    acted(r, what, act, () => act.then((t) => api.forgetTag(t.id)));
+    const act = api.addTag(r.link, r.name, never);
+    acted(r, never ? "Never suggested again" : "Added to Tags", act, () => act.then((t) => api.forgetTag(t.id)));
   }
   function undo(r: TagRow) {
     const g = gone.find((x) => keyOf(x.row) === keyOf(r));
@@ -136,46 +138,18 @@
       .finally(() => (gone = gone.filter((x) => x !== g)));
   }
 
-  // The row being edited, its words as typed.
-  let editing = $state<{ row: TagRow; name: string; x: string; farcaster: string } | null>(null);
-  let wrong = $state("");
-  function edit(r: TagRow) {
-    editing = { row: r, name: r.name, x: r.x, farcaster: r.farcaster };
-    wrong = "";
+  // What is typed over a field of a row, each saved on its own: a tag has
+  // it from then on, and a suggestion shows it until its check or its
+  // trash can. It ends once the list says it.
+  function give(r: TagRow, field: TagField, words: string) {
+    return (r.id ? api.editTag(r.id, field, words) : api.editSuggested(r.link, r.name, field, words)).then(() => tags.load());
   }
-  function fieldKey(e: KeyboardEvent) {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      editing = null;
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      save();
-    }
-  }
-  // A suggestion is added as typed, and a tag kept is given what was
-  // typed. What Go refuses is said at the fields, which stay.
-  let saving = false;
-  async function save() {
-    const ed = editing;
-    if (!ed || saving) return;
-    saving = true;
-    const { row, name, x, farcaster } = ed;
-    try {
-      const tag = await (row.id ? api.editTag(row.id, name, x, farcaster) : api.addTagAs(name, x, farcaster));
-      if (editing === ed) editing = null;
-      if (row.id) void tags.load();
-      else taken(row, "Added to Tags", Promise.resolve(tag));
-    } catch (e) {
-      if (editing === ed) wrong = errorText(e);
-      else failed(e);
-    } finally {
-      saving = false;
-    }
-  }
-  const focus = (el: HTMLInputElement) => el.focus();
 
   $effect(() => shows("tags tab", tab));
+  const networks = [
+    { field: "x", label: "Handle on X" },
+    { field: "farcaster", label: "Name on Farcaster" },
+  ] as const;
   const names: [TagsTab, string][] = [
     ["tags", "Tags"],
     ["suggested", "Suggested"],
@@ -212,74 +186,43 @@
     {/if}
   {:else if tags.now}
     <div class="body">
-      <Table {columns} rows={visible} {keyOf} {sorting} {left}>
+      <Table {columns} rows={visible} {keyOf} {sorting} {left} ontyping={(k) => (typing = k)}>
         {#snippet room()}
-          <button class="quiet bin" tabindex="-1"><Icon name="edit" /></button>
-          <button class="quiet bin" tabindex="-1"><Icon name="close" /></button>
           {#if tab === "suggested"}<button class="quiet bin" tabindex="-1"><Icon name="check" /></button>{/if}
+          <button class="quiet danger bin" tabindex="-1"><Icon name="trash" /></button>
         {/snippet}
-        {#snippet cells(r)}
-          {#if editing && keyOf(editing.row) === keyOf(r)}
-            <td class="name edit"><input class="cell" aria-label="Name" bind:value={editing.name} onkeydown={fieldKey} use:focus /></td>
-            <td class="edit"><input class="cell" aria-label="Handle on X" placeholder="handle" bind:value={editing.x} onkeydown={fieldKey} /></td>
-            <td class="edit"><input class="cell" aria-label="Name on Farcaster" placeholder="name" bind:value={editing.farcaster} onkeydown={fieldKey} /></td>
-            <td class="muted rest">{#if wrong}<span class="problem">{wrong}</span>{:else}Return saves, Esc leaves{/if}</td>
+        {#snippet cells(r, wrong)}
+          <td class="name"><Typed value={r.name} field="Name" label="Name of {r.name}" save={(words) => give(r, "name", words)} {wrong} /></td>
+          {#each networks as n (n.field)}
+            {@const handle = r[n.field]}
+            <td class="muted"
+              ><Typed
+                value={handle && handleSaid(handle)}
+                field={n.label}
+                label="{n.label} of {r.name}"
+                placeholder={handleSaid("")}
+                save={(words) => give(r, n.field, words)}
+                open={handle ? () => openProfile(n.field, handle) : undefined}
+                {wrong}
+              /></td
+            >
+          {/each}
+          {#if tab === "tags"}
+            <td class="muted num">{taggedSaid(r.tagged)}</td>
           {:else}
-            <td class="name"><span class="line selectable">{r.name}</span></td>
-            <td class="muted">{#if r.x}<button class="link" onclick={() => openProfile("x", r.x)}>{handleSaid(r.x)}</button>{:else}—{/if}</td>
-            <td class="muted">{#if r.farcaster}<button class="link" onclick={() => openProfile("farcaster", r.farcaster)}>{handleSaid(r.farcaster)}</button>{:else}—{/if}</td>
-            {#if tab === "tags"}
-              <td class="muted num">{taggedSaid(r.tagged)}</td>
-            {:else}
-              <td class="muted"><KindPill kind={r.met} bind:typed /></td>
-              <td class="muted"><span class="line">{r.from}</span></td>
-            {/if}
+            <td class="muted"><KindPill kind={r.met} bind:typed /></td>
+            <td class="muted"><span class="line">{r.from}</span></td>
           {/if}
         {/snippet}
         {#snippet acts(r)}
-          {#if editing && keyOf(editing.row) === keyOf(r)}
-            <button class="quiet bin shown" aria-label="Leave {r.name} as it was" onclick={() => (editing = null)}><Icon name="close" /></button>
-            <button class="quiet bin shown" aria-label="Save {r.name}" onclick={save}><Icon name="check" /></button>
+          {#if tab === "tags"}
+            <button class="quiet danger bin" data-log="Remove" aria-label="Remove {r.name}" onclick={() => remove(r)}><Icon name="trash" /></button>
           {:else}
-            <button class="quiet bin" class:shown={tab === "suggested"} aria-label="Edit {r.name}" onclick={() => edit(r)}><Icon name="edit" /></button>
-            {#if tab === "tags"}
-              <button class="quiet bin" aria-label="Remove {r.name}" onclick={() => remove(r)}><Icon name="close" /></button>
-            {:else}
-              <button class="quiet bin shown" aria-label="Never suggest {r.name}" onclick={() => decide(r, true)}><Icon name="close" /></button>
-              <button class="quiet bin shown" aria-label="Add {r.name} to Tags" onclick={() => decide(r, false)}><Icon name="check" /></button>
-            {/if}
+            <button class="quiet bin" data-log="Add" aria-label="Add {r.name} to Tags" onclick={() => decide(r, false)}><Icon name="check" /></button>
+            <button class="quiet danger bin" data-log="Never suggest" aria-label="Never suggest {r.name}" onclick={() => decide(r, true)}><Icon name="trash" /></button>
           {/if}
         {/snippet}
       </Table>
     </div>
   {/if}
 </section>
-
-<style>
-  /* A row's words made fields by its pencil: as tall as the line they
-     stand in, so the row keeps its height. */
-  .cell {
-    box-sizing: border-box;
-    width: 100%;
-    height: 22px;
-    margin: -1px 0;
-    padding: 0 6px;
-    font: inherit;
-  }
-
-  .edit {
-    padding-top: calc(var(--line-w) + 10px);
-  }
-
-  /* What the keys do while a row is edited takes the columns left. */
-  .rest {
-    grid-column: 4 / -2;
-  }
-
-  .link {
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    text-align: left;
-  }
-</style>
