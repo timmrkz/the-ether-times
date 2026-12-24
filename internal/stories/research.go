@@ -100,18 +100,21 @@ const noteHead = "What answers Tim's note"
 // it. The one for the story's reason has whyHead.
 func noteAsks(q store.Question) bool { return q.Asked() && !q.Reason }
 
-// noteFound says the sources of s answer a question of its note but the
-// one for its reason, see answered.
+// noteFound says a fact research found answers a question of the note of s
+// but the one for its reason.
 func noteFound(s store.Story) bool {
 	r := s.Found()
-	return r != nil && slices.ContainsFunc(r.Questions, func(q store.Question) bool { return noteAsks(q) && answered(r, q) })
+	return r != nil && slices.ContainsFunc(r.Questions, func(q store.Question) bool { return noteAsks(q) && hasFact(r, q) })
 }
 
 // answered says the sources hold something on question q of the note: a
-// fact research found for it, one that says why for the one of the story's
-// reason, or Ethereum's share it asks for.
-func answered(r *store.Research, q store.Question) bool {
-	return q.Share != nil || slices.ContainsFunc(r.Facts, func(f store.Fact) bool {
+// fact, or Ethereum's share it asks for.
+func answered(r *store.Research, q store.Question) bool { return q.Share != nil || hasFact(r, q) }
+
+// hasFact says a fact research found answers question q of the note, one
+// that says why for the one of the story's reason.
+func hasFact(r *store.Research, q store.Question) bool {
+	return slices.ContainsFunc(r.Facts, func(f store.Fact) bool {
 		return slices.Contains(q.Answer, f.ID) && (!q.Reason || f.Joins == store.JoinsReason)
 	})
 }

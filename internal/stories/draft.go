@@ -175,6 +175,9 @@ const (
 	// tieNote is what answers Tim's note, once the sources do. It comes
 	// first: his note is the condition he put on the story.
 	tieNote
+	// tieShare is where Ethereum stands in what the news is about, the one
+	// answer a note that asks what it means for Ethereum has, see noteShare.
+	tieShare
 )
 
 // tieOf is what the bridges of s tie its news to. told says it is told
@@ -183,6 +186,8 @@ func tieOf(s store.Story, told bool) tie {
 	switch {
 	case noteFound(s):
 		return tieNote
+	case noteShare(s) != nil:
+		return tieShare
 	case reasonFound(s):
 		return tieWhy
 	case told:
@@ -216,6 +221,9 @@ const plainRule = "Every draft tells the core's news from start to end, and no o
 // bridge is on that: told in words to give it, one of four drafts did, on
 // Titan Builder's fees and on the Senate's four seats. And where they
 // answer Tim's note, every bridge is on the answer, for the same reason.
+// Ethereum's share is a number beside the news and no part of it: tied to
+// the news, on the banks of South Korea, all four drafts said what the one
+// "could impact" in the other.
 func joinRule(words int, tied tie) string {
 	joined := joinedWords(words)
 	ties := "that ties two of its facts, by name, as the sources say it. " +
@@ -227,6 +235,10 @@ func joinRule(words int, tied tie) string {
 		ties = "that ties the core's news to what the sources say under \"" + noteHead + "\", both by name and with its numbers, as they say it, and never says where it was read or that anybody asked. " +
 			"Where they do not say what the one has to do with the other, it states the answer beside the news and claims no more. One is enough where they give one answer.\n"
 		says = "what answers Tim's note, as one of joins has it, in the draft's own words, whatever the angle. It keeps its names and numbers, never tells something else in its place, and adds no fact joins does not have"
+	case tieShare:
+		ties = "that states where Ethereum stands in what the core's news is about, with the numbers the sources give under \"" + noteHead + "\", and never says where they were read or that anybody asked. " +
+			"It holds today, beside the news: never what the news could, may or will do to it.\n"
+		says = "where Ethereum stands in what the news is about, as one of joins has it, in the draft's own words, whatever the angle. It keeps its numbers, says what is so today with no could, may or might, and adds no fact joins does not have"
 	case tieWhy:
 		ties = "that ties the core's news to why it happened, both by name and with a word like because, as the sources say it under \"" + whyHead + "\", and never says where it was read. What the news allows or changes is no reason for it. One is enough where they give one reason.\n"
 		says = "why the core's news happened, as one of joins has it, in the draft's own words, whatever the angle. It keeps the because, never says what the news allows or changes in its place, and adds no fact joins does not have"

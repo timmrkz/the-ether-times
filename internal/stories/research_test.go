@@ -388,6 +388,9 @@ func TestWhatAnswersTheNoteIsReadFirstAndToldByEveryDraft(t *testing.T) {
 		"the story's own":    {with(func(q *store.Question) { q.Note, q.Own = false, true }), tieWhy},
 		"a share answers it": {with(func(q *store.Question) {
 			q.Answer, q.Share = nil, &store.Share{Subject: store.ShareStablecoins, By: "DefiLlama"}
+		}), tieShare},
+		"a share and a fact": {with(func(q *store.Question) {
+			q.Share = &store.Share{Subject: store.ShareStablecoins, By: "DefiLlama"}
 		}), tieNote},
 	} {
 		s := store.Story{ID: "s", Items: []string{"n"}, Headline: "Devnet 3 starts", Note: "Say what stakers get", Research: &store.Research{Facts: facts, Questions: []store.Question{c.q}}}

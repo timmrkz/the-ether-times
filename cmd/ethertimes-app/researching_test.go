@@ -2664,6 +2664,9 @@ func TestANoteWrittenBeforeResearchReachesTheDrafts(t *testing.T) {
 			}
 			answered := by != "nothing"
 			told := "ties the core's news to what the sources say under \"What answers Tim's note\""
+			if by == "a share" {
+				told = "where Ethereum stands in what the news is about, as one of joins has it"
+			}
 			for _, ask := range drafting {
 				if !strings.Contains(ask, "Tim asks for new drafts: "+note) || strings.Contains(ask, answer) != answered || strings.Contains(ask, told) != answered {
 					t.Errorf("the drafts are asked\n%s\nwant the note, and its answer for every draft to tell %v", ask, answered)
