@@ -1,24 +1,11 @@
----
-name: improvement
-description: How to make a product dramatically better in rounds, in any project, with a library of prompts to start a round from. Hunting for what is wrong, ambitious goals, one question about the purpose, mapping what feeds what, comparing with something stronger, speed, better inputs, less work for the user, and checking later whether it helped. Read it when the user asks what is wrong, what could be much better or what to do next, when they want a prompt for such a round, and before answering one.
----
+# Rounds that make a product better
 
-# Improvement
-
-A product gets better in two ways. Somebody meets a problem and it is
-fixed, which the maintenance skill covers. Or somebody steps back and asks
-a bigger question: what is badly wrong here, what would make this ten
-times better, what are we missing. This skill is the second way.
-
-**The user** is the person the agent works for, who decides what happens.
-**A round** is one such question, asked, answered with evidence, and
-followed until it is known whether it helped.
-
-**The prompts are in [prompts.md](prompts.md),** one for each angle, in
-the user's voice, ready to copy and fill in. The angles are a user's real
-asks. The wording is not: their project was taken out, and what the
-rounds taught was put in, so it is itself untried. Take it as a start.
-The angle matters more than the words.
+How to run the rounds of section 10 of [SKILL.md](SKILL.md). The prompts
+are in [prompts.md](prompts.md), in the user's voice, ready to copy and
+fill in. The angles are a user's real asks. The wording is not: their
+project was taken out, and what the rounds taught was put in, so it is
+itself untried. Take it as a start. The angle matters more than the
+words.
 
 ## 1. Pick the angle
 
@@ -109,8 +96,8 @@ are what it otherwise guesses, and each wrong guess costs a round:
   can be ranked as one. Agents changing code at once keep to files the
   others do not touch.
 - **Let designs compete on real cases** when the choice is hard to undo:
-  the candidates the maintenance skill asks for, run on the same cases,
-  then scored by an agent that made none of them.
+  the candidates section 8 of [SKILL.md](SKILL.md) asks for, run on the
+  same cases, then scored by an agent that made none of them.
 
 ## 4. The answer
 
@@ -127,8 +114,8 @@ are what it otherwise guesses, and each wrong guess costs a round:
 - **Stop where the prompt said to stop.** A round that asked for a list
   changes no code. The user picks, and the pick starts the work, the way
   the pull-requests skill says.
-- **What is worth fixing and not picked is logged,** in the way the
-  maintenance skill asks, so the round is not run twice for it.
+- **What is worth fixing and not picked is logged,** the way section 5 of
+  [SKILL.md](SKILL.md) asks, so the round is not run twice for it.
 - **A security hole that is not fixed yet never goes into a public
   issue,** where it tells everyone how to use it. It goes to the user or
   into a private report.
@@ -137,9 +124,10 @@ are what it otherwise guesses, and each wrong guess costs a round:
 
 - **Ask whether it helped, in use.** The same measure as in section 3, on
   data from after the change. Merged is not better.
-- **When rounds change nothing the user can notice,** the maintenance
-  skill says when to stop. Then ask whether this way could ever reach the
-  goal, even done perfectly. If not, start from the goal with another.
+- **When rounds change nothing the user can notice,** section 4 of
+  [SKILL.md](SKILL.md) says when to stop. Then ask whether this way could
+  ever reach the goal, even done perfectly. If not, start from the goal
+  with another.
 - **Keep a record of the round** where the project keeps its decisions:
   the question, what was measured, what was picked, what was tried and
   did not work, what is only suspected. The failures save the most time.
@@ -152,7 +140,6 @@ are what it otherwise guesses, and each wrong guess costs a round:
 
 | Common advice | Why not | Instead |
 | --- | --- | --- |
-| improve in small steps only | small steps never question the design | a bold round now and then, its result built in small steps |
 | the prompt says how to do it | the agent stops looking for a better way | the goal, the proof and the stopping place, section 2 |
 | ask for as many ideas as possible | a long list is work for the user | a ranked list with one recommended, section 4 |
 | the agent that had the idea judges it | it defends it | an agent that did none of it scores it, section 3 |

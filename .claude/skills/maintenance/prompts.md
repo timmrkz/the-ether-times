@@ -1,6 +1,6 @@
-# Prompts for improving a product
+# Prompts to start a round
 
-Each is one angle on "make this better", see [SKILL.md](SKILL.md) for how
+Each is one angle on "make this better", see [rounds.md](rounds.md) for how
 to pick one, run it and answer it. They are written the way a user would
 say them, so "I" and "me" are the user.
 
