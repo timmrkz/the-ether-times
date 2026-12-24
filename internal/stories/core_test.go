@@ -271,7 +271,6 @@ func TestADraftOfAMadeUpNumberIsKeptWithTheNumberMarked(t *testing.T) {
 // chance, and what the headline or another fact said already is no
 // answer reaching the draft.
 func TestAnAnswerReachesADraftBySomethingOnlyItSays(t *testing.T) {
-	known := []string{"Aave revenue rises", "Aave V3 earned more in December.", "Aave leads lending with 30 %."}
 	for _, c := range []struct {
 		name, fact, headline, blurb string
 		want                        bool
@@ -284,12 +283,18 @@ func TestAnAnswerReachesADraftBySomethingOnlyItSays(t *testing.T) {
 		{"what was known", "Aave V3 earned more: 30 % of lending", "Aave leads", "Aave V3 earned more in December, 30 % of lending.", false},
 		{"nothing of it", "The bridge holds $5 million", "Aave earns more", "Aave V3 earned more.", false},
 	} {
-		drafts := []store.Draft{{Headline: "Another draft", Blurb: "Of something else."}, {Headline: c.headline, Blurb: c.blurb}}
-		if got := Reached(drafts, []string{c.fact}, known); got != c.want {
+		answer := store.Fact{ID: 3, Quote: c.fact}
+		s := store.Story{Headline: "Aave revenue rises", Research: &store.Research{
+			// The file's core holds the answer too, once it is found.
+			Core:  c.fact,
+			Facts: []store.Fact{{ID: 1, Quote: "Aave V3 earned more in December."}, {ID: 2, Quote: "Aave leads lending with 30 %."}, answer},
+		}, Drafts: []store.Draft{{Headline: "Another draft", Blurb: "Of something else.", Round: 2}, {Headline: c.headline, Blurb: c.blurb, Round: 2}}}
+		if got := Reached(s, 2, []store.Fact{answer}); got != c.want {
 			t.Errorf("%s: told %v, want %v", c.name, got, c.want)
 		}
-	}
-	if Reached(nil, []string{"a fact"}, nil) || Reached([]store.Draft{{Headline: "x"}}, nil, nil) {
-		t.Error("no draft or no fact is told")
+		// Only the drafts written after the answer was found can tell it.
+		if Reached(s, 3, []store.Fact{answer}) || Reached(s, 2, nil) {
+			t.Errorf("%s: told by a draft of another round, or with no answer", c.name)
+		}
 	}
 }

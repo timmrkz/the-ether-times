@@ -85,6 +85,11 @@ type Search struct {
 	// model that wrote its Opening, a chart rather than a page: data the
 	// app has no source of, which Searches lists as wanted.
 	Data bool `json:"data,omitempty"`
+	// Answered says the question of a gap's search was answered by a page
+	// it found, and Told that a draft told the answer, each counted once
+	// in Data.OpenDays, however often research runs again.
+	Answered bool `json:"answered,omitempty"`
+	Told     bool `json:"told,omitempty"`
 	// Paused leaves it out of the runs until it is resumed, and Removed
 	// takes one of the user's away, until it is put back.
 	Paused  bool `json:"paused,omitempty"`

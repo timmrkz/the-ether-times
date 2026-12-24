@@ -46,7 +46,9 @@
 //     collect.AddStarting, as the app opens.
 //   - The user's acts on a source: only the bindings, through Data.Live,
 //     Store.UndoLife and Data.RemoveSource, which hold the rules.
-//   - A search as it was asked: only internal/discover, Data.Asked.
+//   - A search as it was asked, and what searching the questions research
+//     left open brought by day, OpenDays: only internal/discover, through
+//     Data.Asked, OpenSearched, OpenAnswered and OpenDrafted.
 //   - The user's acts on a search and on the sites left out: only the
 //     bindings, cmd/ethertimes-app/searches.go, through Data.AddSearch,
 //     PauseSearch, RemoveSearch, PutBackSearch, AddExcluded,

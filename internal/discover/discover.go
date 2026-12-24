@@ -155,8 +155,10 @@ type Finder struct {
 	fieldMu   sync.Mutex
 	field     []Actor
 	fieldRead time.Time
-	// seekMu is held while Seek checks and spends, see there.
-	seekMu sync.Mutex
+	// seekMu holds seeking, how many searches of Seek are at Exa now, see
+	// Finder.mayAsk.
+	seekMu  sync.Mutex
+	seeking int
 	// month is the briefs as briefsFrom gives them, each kept until it is
 	// written again.
 	month store.PerBrief[store.Brief]
@@ -616,7 +618,7 @@ func (f *Finder) read(sent []time.Time) held {
 // room is how many searches the run asks, MaxOrigins when the user
 // pressed Find sources, AfterSearches after a collection, which asks
 // the first of the same order. What research could not answer is no part
-// of it: research asks for that itself, see Finder.Answer.
+// of it: research asks for that itself, see Finder.Seek.
 func (f *Finder) plan(briefs []store.Brief, in held, now time.Time, room int) (Traced, []asking) {
 	paused := map[string]bool{}
 	for _, s := range in.searches {

@@ -143,7 +143,7 @@ type Counts struct {
 // The steps of a run, as Doing hears them: a page read and noted by
 // the model, the facts it found sorted into the file, the questions
 // checked and the next pages planned, and the web searched for a question
-// left open.
+// left open, which who gives Run.Seek says.
 const (
 	StepReading   = "reading"
 	StepSorting   = "sorting"
@@ -194,9 +194,8 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		n := r.seek(ctx, st)
 		c.Sought = n
 		if n > 0 {
-			// Room for them and for the page every turn explores, however
-			// little the run had left.
-			budget = max(budget+n, c.Pages+n+1)
+			// Room for them, however little the run had left.
+			budget = max(budget, c.Pages) + n
 			// One more turn that adds nothing still ends the run.
 			explore, zero = false, min(zero, 1)
 		}
@@ -307,7 +306,9 @@ func (r Run) seek(ctx context.Context, st *state) int {
 	if r.Seek == nil || len(open) == 0 || ctx.Err() != nil {
 		return 0
 	}
-	r.doing(StepSearching, "")
+	// Who searches says StepSearching once the web is asked: until then a
+	// question is picked, and nothing may be searched for at all.
+	r.doing(StepPlanning, "")
 	return st.found(r.Seek(ctx, clone(*st.res), open, func(link string) bool { return !st.read(clean(link)) }))
 }
 

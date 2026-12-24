@@ -742,7 +742,12 @@ func (st *state) pick(n int, explore bool) []pick {
 		out = append(out, pick{lead: l, question: st.forQuestion(l, open, out)})
 	}
 	best := n - 1
-	if explore {
+	switch {
+	case slices.ContainsFunc(ranked, func(l store.Lead) bool { return st.sought[l.Link] && forOpen(l) }):
+		// The turn that reads the pages searched for explores nothing, so
+		// they cost the questions still open one page less.
+		best = n
+	case explore:
 		best = 0
 	}
 	for _, l := range ranked {
@@ -781,7 +786,8 @@ func serves(l store.Lead, open map[int]bool) bool {
 
 // rank is how soon l is read: the closer to the source and the story,
 // the sooner, a lead for an open question before one for none, a page
-// searched for before both, a site
+// searched for before both, and beside one what the user's note asks
+// before the rest, a site
 // dead deadSite times late and a list of headlines last.
 func (st *state) rank(l store.Lead, open map[int]bool) int {
 	s := 2*closeness(KindOf(l.Link)) - 2*l.Step
@@ -793,11 +799,22 @@ func (st *state) rank(l store.Lead, open map[int]bool) int {
 	}
 	if serves(l, open) {
 		s += 6
-		if st.sought[l.Link] {
+		switch {
+		case st.sought[l.Link]:
+			s += 40
+		case len(st.sought) > 0 && st.servesNote(l):
 			s += 20
 		}
 	}
 	return s
+}
+
+// servesNote says l is for an open question of the user's note.
+func (st *state) servesNote(l store.Lead) bool {
+	return slices.ContainsFunc(l.For, func(id int) bool {
+		q := st.question(id)
+		return q != nil && q.Note && q.State == store.QuestionOpen
+	})
 }
 
 // forQuestion is the open question a page is read for: the first it was

@@ -266,15 +266,25 @@ func Told(drafts string) func(fact string) bool {
 	}
 }
 
-// Reached says a draft tells one of facts, which nothing in known tells
-// too, the story's headline, its core and the other facts: a sentence of
-// it states an amount the fact alone brought, or two terms of it. One
+// Reached says a draft of s written in round tells the answer research
+// found, facts of its file, which neither the headline nor the other
+// facts tell too: a sentence of it states an amount the fact alone brought, or two terms of it. One
 // term is chance, "leaving" or "token". Of the 88 questions research
 // answered on the stories of 19 to 23 December 2026 their drafts told 72
 // by this rule, and the drafts of the story beside it 2 of 25. It is a
 // count for Searches, see store.Data.OpenDrafted, never a check a draft
 // is held to.
-func Reached(drafts []store.Draft, facts, known []string) bool {
+func Reached(s store.Story, round int, answer []store.Fact) bool {
+	facts, known := []string{}, []string{s.Headline}
+	if s.Research != nil {
+		for _, f := range s.Research.Facts {
+			if slices.ContainsFunc(answer, func(a store.Fact) bool { return a.ID == f.ID }) {
+				facts = append(facts, f.Words())
+			} else {
+				known = append(known, f.Words())
+			}
+		}
+	}
 	told := strings.Join(known, "\n")
 	knownAmounts, knownTerms := amounts(told), termsIn(told)
 	for _, f := range facts {
@@ -286,7 +296,10 @@ func Reached(drafts []store.Draft, facts, known []string) bool {
 		}
 		terms := termsIn(f)
 		maps.DeleteFunc(terms, func(t string, _ bool) bool { return knownTerms[t] })
-		for _, d := range drafts {
+		for _, d := range s.Drafts {
+			if d.Round != round || d.Kept {
+				continue
+			}
 			for _, said := range append(sentenceEnd.Split(d.Blurb, -1), d.Headline) {
 				has, n := amounts(said), 0
 				if slices.ContainsFunc(brought, func(a amount) bool { return holds(has, a) }) {

@@ -115,15 +115,26 @@ The search is a turn of research, 3, with the one place for the limits.
 - `research`, layer 3, says when: once in a run, before the last turn, or
   where it would stop with a question open. It reads the pages found
   before any other and counts a question as answered only by a fact.
+  That turn stays at four pages: the one or two found, then what the
+  user's note asks, then the rest. It explores no other branch, so the
+  story's own questions lose one page to the search.
 - `discover`, layer 3, says whether, for which question and what is
   asked. The model picks the question the drafts need most that a page
   can state, or none, and writes the opening of that page.
+  - A story of the user's own is never searched for. Its core is written
+    from their note, which stays on their Mac.
+  - Searches at Exa now count as spent, so two researches at once never
+    pass a limit together. No lock is held while Exa answers, so Stop
+    ends each at once.
+  - It counts each search's answer once, `Finder.Answered` and `Told`,
+    however often the story is researched again.
 - `store`, layer 4, holds the limits and the counts, `openquestions.go`:
   - One question a story. The next only once that one was answered.
   - At most `OpenPart`, 30 %, of Exa's month, each day its share of what
     is left, so the user's own searches keep the rest.
   - When fewer than one in ten of the last 20 were answered, two a day
     until more are. Nobody has to turn it back on.
+  - Nothing once Exa's whole month is spent, by whatever search.
   - Counts and money by day for eight weeks, no words.
 - A number counts on the day of its search: asked, answered, and told by
   a draft. A draft told it when a sentence holds an amount, or two of the

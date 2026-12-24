@@ -69,7 +69,7 @@ func TestAnOpenQuestionIsSearchedFor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"https://fees.example.org/a", "https://old.example.org/fees"}; got.Question != 3 || !slices.Equal(got.Links, want) || got.Spent != 7_000 || got.Kept || !got.At.Equal(now) {
+	if want := []string{"https://fees.example.org/a", "https://old.example.org/fees"}; got.Question != 3 || !slices.Equal(got.Links, want) || got.Spent != 7_000 || got.Kept || got.Key != gapKey("sy0", s.Open[1]) {
 		t.Errorf("sought %+v, want question 3 with %q", got, want)
 	}
 	if len(e.asked) != 1 || !e.windows[0][0].Equal(s.News.Add(-gapBefore)) || !e.windows[0][1].Equal(now) || len(e.left) == 0 {
@@ -114,7 +114,7 @@ func TestAStoryIsSearchedForAgainOnlyOnceAnswered(t *testing.T) {
 	if got := seek(); got.Question != 2 || got.Kept {
 		t.Fatalf("the first search gave %+v", got)
 	}
-	if got := seek(); got.Question != 2 || !slices.Equal(got.Links, []string{page}) || !got.Kept || got.Spent != 0 || !got.At.Equal(now) {
+	if got := seek(); got.Question != 2 || !slices.Equal(got.Links, []string{page}) || !got.Kept || got.Spent != 0 || got.Key != gapKey("sy0", s.Open[0]) {
 		t.Errorf("with its page not read yet %+v, want the page again, unpaid", got)
 	}
 	s.Fresh = func(link string) bool { return link != page }
@@ -170,10 +170,17 @@ func TestAnOpenQuestionIsHeldBeforeItCosts(t *testing.T) {
 	asked, before := len(e.asked), len(m.asked)
 	keys := f.Keys
 	f.Keys = keyring{}
-	if got, err := f.Seek(context.Background(), m.ask, s); err != nil || got.Question != 0 {
+	if got, err := f.Seek(context.Background(), m.ask, s); err != nil || got.Held != HeldKey {
 		t.Errorf("with no key for Exa %+v, %v", got, err)
 	}
 	f.Keys = keys
+	// A story of the user's own is written from their note, which stays on
+	// their Mac: the model would write Exa's words from it.
+	own := s
+	own.Story.ID = store.OwnPrefix + "1"
+	if got, err := f.Seek(context.Background(), m.ask, own); err != nil || got.Held != HeldOwn {
+		t.Errorf("for a story of the user's own %+v, %v", got, err)
+	}
 	if err := st.Update(func(d *store.Data) error {
 		for range 40 {
 			d.OpenSearched(7_000, now)
@@ -191,13 +198,92 @@ func TestAnOpenQuestionIsHeldBeforeItCosts(t *testing.T) {
 	}
 }
 
+// Once Exa's month is spent, by whatever search, the model is not asked
+// and Searches gains no row that failed.
+func TestAnOpenQuestionIsHeldOnceTheMonthIsSpent(t *testing.T) {
+	t.Parallel()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	m := &modelStandIn{}
+	f, st, s := left(t, e, m, "10")
+	if err := st.Update(func(d *store.Data) error {
+		d.Spent[store.PaidExa] = store.Spend{Month: store.MonthOf(now), Micros: 10*store.Micros - 5_000}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.Seek(context.Background(), m.ask, s); err != nil || got.Held != store.OpenMonthSpent || len(m.asked) != 0 {
+		t.Errorf("sought %+v, %v after %d asks of the model, want it held before the model", got, err, len(m.asked))
+	}
+	st.Read(func(d *store.Data) {
+		if g := d.Search(gapKey("sy0", s.Open[0])); g != nil {
+			t.Errorf("Searches lists %+v, which was never asked", g)
+		}
+	})
+}
+
+// Stop ends a search at once, also while another story's search waits
+// for Exa, and leaves nothing on Searches.
+func TestAStoppedSearchWaitsForNoOther(t *testing.T) {
+	t.Parallel()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	m := &modelStandIn{}
+	f, st, s := left(t, e, m, "10")
+	atExa, answer := make(chan struct{}), make(chan struct{})
+	e.paid = func(string) { close(atExa); <-answer }
+	var first sync.WaitGroup
+	first.Go(func() {
+		if _, err := f.Seek(context.Background(), m.ask, s); err != nil {
+			t.Error(err)
+		}
+	})
+	<-atExa
+	stopped, stop := context.WithCancel(context.Background())
+	other := s
+	other.Story.ID = "sy1"
+	other.Asks = stop
+	if got, err := f.Seek(stopped, m.ask, other); !errors.Is(err, context.Canceled) || got.Question != 0 {
+		t.Errorf("stopped as it asked %+v, %v", got, err)
+	}
+	close(answer)
+	first.Wait()
+	st.Read(func(d *store.Data) {
+		if g := d.Search(gapKey("sy1", s.Open[0])); g != nil || len(d.OpenDays) != 1 || d.OpenDays[0].Searched != 1 {
+			t.Errorf("the search stopped is kept as %+v beside %+v, want nothing of it", g, d.OpenDays)
+		}
+	})
+}
+
+// A search counts one answer and one draft that told it, on the day it
+// was searched, however often its story is researched again.
+func TestAnAnswerCountsOnce(t *testing.T) {
+	t.Parallel()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	m := &modelStandIn{}
+	f, st, s := left(t, e, m, "10")
+	got, err := f.Seek(context.Background(), m.ask, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{got.Key, got.Key, "gap sy9 of no search"} {
+		if err := errors.Join(f.Answered(key), f.Told(key)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st.Read(func(d *store.Data) {
+		if want := (store.OpenDay{Day: store.DayOf(now), Searched: 1, Answered: 1, Drafted: 1, Micros: 7_000}); len(d.OpenDays) != 1 || d.OpenDays[0] != want {
+			t.Errorf("counted %+v, want %+v", d.OpenDays, want)
+		}
+	})
+}
+
 // Many runs of research at once never spend more than the day's share.
 func TestSearchesAtOnceKeepToTheDaysShare(t *testing.T) {
 	t.Parallel()
 	e := &exaStandIn{answers: map[string][]sources.Origin{}}
 	m := &modelStandIn{}
 	// $3 of December's $10 over the 22 days from the 10th on is 13.6
-	// cents, room for 19 searches at 0.7 cents with a cent held for each.
+	// cents, room for 19 searches at 0.7 cents one after the other. One at
+	// Exa holds a whole cent until its cost is known, so fewer fit at once.
 	f, st, s := left(t, e, m, "10")
 	var wg sync.WaitGroup
 	for i := range 40 {
@@ -211,8 +297,8 @@ func TestSearchesAtOnceKeepToTheDaysShare(t *testing.T) {
 	}
 	wg.Wait()
 	st.Read(func(d *store.Data) {
-		if n := d.OpenDays[0].Searched; n != len(e.asked) || n != 19 {
-			t.Errorf("%d searches counted and %d paid, want 19", n, len(e.asked))
+		if n := d.OpenDays[0].Searched; n != len(e.asked) || n < 13 || n > 19 {
+			t.Errorf("%d searches counted and %d paid, want 13 to 19", n, len(e.asked))
 		}
 	})
 }

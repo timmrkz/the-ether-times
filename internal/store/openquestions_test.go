@@ -17,7 +17,7 @@ func TestOpenQuestionsKeepToTheirShareOfTheMonth(t *testing.T) {
 	d := &Data{Settings: map[string]SettingValue{ExaBudget: {Value: json.RawMessage(`10`)}}, Spent: map[string]Spend{}}
 	const cost, held = 7_000, 10_000
 	searchAll := func(at time.Time) (n int) {
-		for d.OpenHeld(PaidExa, held, at) == "" {
+		for d.OpenHeld(PaidExa, held, 0, at) == "" {
 			d.OpenSearched(cost, at)
 			// Answered, so only the money can hold them.
 			d.OpenAnswered(at)
@@ -25,7 +25,7 @@ func TestOpenQuestionsKeepToTheirShareOfTheMonth(t *testing.T) {
 				t.Fatal("nothing holds the searches")
 			}
 		}
-		if why := d.OpenHeld(PaidExa, held, at); why != OpenShareSpent {
+		if why := d.OpenHeld(PaidExa, held, 0, at); why != OpenShareSpent {
 			t.Fatalf("held as %q, want today's share", why)
 		}
 		return n
@@ -52,6 +52,28 @@ func TestOpenQuestionsKeepToTheirShareOfTheMonth(t *testing.T) {
 	}
 }
 
+// A search that runs now counts before its cost is known, so searches at
+// once never pass a limit together, and nothing is searched for once the
+// whole month is spent, by whatever search.
+func TestOpenQuestionsCountTheSearchesUnderWay(t *testing.T) {
+	d := &Data{Settings: map[string]SettingValue{ExaBudget: {Value: json.RawMessage(`10`)}}, Spent: map[string]Spend{}}
+	at := berlin(1, 9)
+	// 9.7 cents a day hold nine searches of a cent.
+	if nine, ten := d.OpenHeld(PaidExa, 10_000, 8, at), d.OpenHeld(PaidExa, 10_000, 9, at); nine != "" || ten != OpenShareSpent {
+		t.Errorf("a ninth search at once is held as %q and a tenth as %q, want the tenth alone held", nine, ten)
+	}
+	for range 20 {
+		d.OpenSearched(0, berlin(1, 9))
+	}
+	if second, third := d.OpenHeld(PaidExa, 10_000, 1, berlin(2, 9)), d.OpenHeld(PaidExa, 10_000, 2, berlin(2, 9)); second != "" || third != OpenFewAnswered {
+		t.Errorf("with few answered the second try at once is held as %q and the third as %q", second, third)
+	}
+	d.Spent[PaidExa] = Spend{Month: MonthOf(at), Micros: 10*Micros - 9_999}
+	if why := d.OpenHeld(PaidExa, 10_000, 0, at); why != OpenMonthSpent {
+		t.Errorf("with the month spent held as %q", why)
+	}
+}
+
 // Once hardly any of the latest 20 searches were answered, two a day go
 // on, and all of them again as soon as enough of the latest are.
 func TestOpenQuestionsSlowDownWhenFewAreAnswered(t *testing.T) {
@@ -66,26 +88,26 @@ func TestOpenQuestionsSlowDownWhenFewAreAnswered(t *testing.T) {
 	}
 	search(1, 10, 0)
 	search(2, 9, 0)
-	if d.OpenAnswersFew() || d.OpenHeld(PaidExa, 10_000, berlin(2, 10)) != "" {
+	if d.OpenAnswersFew() || d.OpenHeld(PaidExa, 10_000, 0, berlin(2, 10)) != "" {
 		t.Error("19 searches unanswered hold the next already, want 20 first")
 	}
 	search(2, 1, 1)
-	if why := d.OpenHeld(PaidExa, 10_000, berlin(2, 10)); why != OpenFewAnswered {
+	if why := d.OpenHeld(PaidExa, 10_000, 0, berlin(2, 10)); why != OpenFewAnswered {
 		t.Errorf("one of 20 answered and held as %q, want few answered", why)
 	}
 	// The next day tries two and no third.
 	for i := range 2 {
-		if why := d.OpenHeld(PaidExa, 10_000, berlin(3, 9)); why != "" {
+		if why := d.OpenHeld(PaidExa, 10_000, 0, berlin(3, 9)); why != "" {
 			t.Fatalf("try %d of the next day is held as %q", i+1, why)
 		}
 		search(3, 1, 1)
 	}
-	if why := d.OpenHeld(PaidExa, 10_000, berlin(3, 10)); why != "" {
+	if why := d.OpenHeld(PaidExa, 10_000, 0, berlin(3, 10)); why != "" {
 		t.Errorf("three of 22 answered and still held as %q", why)
 	}
 	// Old answers do not carry the latest: the newest days count.
 	search(4, 20, 1)
-	if why := d.OpenHeld(PaidExa, 10_000, berlin(4, 10)); why != OpenFewAnswered {
+	if why := d.OpenHeld(PaidExa, 10_000, 0, berlin(4, 10)); why != OpenFewAnswered {
 		t.Errorf("one of the latest 20 answered and held as %q", why)
 	}
 }

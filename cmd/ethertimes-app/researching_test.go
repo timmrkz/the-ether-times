@@ -2469,10 +2469,32 @@ func TestOnlyARelaunchStartsResearchAgain(t *testing.T) {
 	}
 }
 
+// seekerStandIn is the search of the web for an open question, and hears
+// what a run of research asks of it, in order.
+type seekerStandIn struct {
+	seek  func(stories.Model, discover.Seeking) discover.Sought
+	heard []string
+}
+
+func (s *seekerStandIn) Seek(_ context.Context, m stories.Model, of discover.Seeking) (discover.Sought, error) {
+	s.heard = append(s.heard, "sought")
+	return s.seek(m, of), nil
+}
+
+func (s *seekerStandIn) Answered(key string) error {
+	s.heard = append(s.heard, "answered "+key)
+	return nil
+}
+
+func (s *seekerStandIn) Told(key string) error {
+	s.heard = append(s.heard, "told "+key)
+	return nil
+}
+
 // A question research leaves open is searched for on the web inside its
 // run: the page found is read in that run, the drafts are written once
-// from its answer too, the window hears the step, and the search, the
-// answer and the draft that told it are counted for Searches.
+// from its answer too, the window hears the step, and the answer and the
+// draft that told it are counted for Searches.
 func TestResearchReadsWhatItsSearchFound(t *testing.T) {
 	const page = "https://github.com/foundation/grants/pull/7"
 	for _, told := range []bool{true, false} {
@@ -2494,17 +2516,14 @@ func TestResearchReadsWhatItsSearchFound(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			searched := testNow.Add(-24 * time.Hour)
-			if err := s.store.data.Update(func(d *istore.Data) error { d.OpenSearched(7_000, searched); return nil }); err != nil {
-				t.Fatal(err)
-			}
-			sought := 0
-			s.seeker = func(_ context.Context, m stories.Model, of discover.Seeking) (discover.Sought, error) {
-				if sought++; m == nil || of.Story.ID != out || of.News.IsZero() || len(of.Open) != 1 || of.Open[0].ID != 1 {
+			seeker := &seekerStandIn{seek: func(m stories.Model, of discover.Seeking) discover.Sought {
+				if m == nil || of.Story.ID != out || of.News.IsZero() || len(of.Open) != 1 || of.Open[0].ID != 1 {
 					t.Errorf("sought for %+v, want the one question left open", of)
 				}
-				return discover.Sought{Question: 1, Links: []string{page}, At: searched}, nil
-			}
+				of.Asks()
+				return discover.Sought{Question: 1, Key: "gap 1", Links: []string{page}}
+			}}
+			s.seeker = seeker
 			s.pages = func(_ context.Context, link string) (istore.Linked, error) {
 				if link != page {
 					return istore.Linked{}, errors.New("not found")
@@ -2537,8 +2556,8 @@ func TestResearchReadsWhatItsSearchFound(t *testing.T) {
 			if _, err := s.Research(out); err != nil {
 				t.Fatal(err)
 			}
-			if sought != 1 || !slices.Contains(steps, research.StepSearching) {
-				t.Errorf("searched %d times, the window heard %q", sought, steps)
+			if !slices.Contains(steps, research.StepSearching) {
+				t.Errorf("the window heard %q, not that the web was searched", steps)
 			}
 			story, _, err := s.storyOf(before.Brief, out)
 			if err != nil {
@@ -2547,15 +2566,13 @@ func TestResearchReadsWhatItsSearchFound(t *testing.T) {
 			if q := story.Research.Questions[0]; q.State != istore.QuestionAnswered || story.Research.Runs != 2 {
 				t.Errorf("after run %d the question is %+v, want it answered in the run that searched", story.Research.Runs, q)
 			}
-			want := istore.OpenDay{Day: istore.DayOf(searched), Searched: 1, Answered: 1, Micros: 7_000}
+			want := []string{"sought", "answered gap 1"}
 			if told {
-				want.Drafted = 1
+				want = append(want, "told gap 1")
 			}
-			s.store.data.Read(func(d *istore.Data) {
-				if len(d.OpenDays) != 1 || d.OpenDays[0] != want {
-					t.Errorf("counted %+v, want %+v on the day it was searched", d.OpenDays, want)
-				}
-			})
+			if !slices.Equal(seeker.heard, want) {
+				t.Errorf("the finder heard %q, want %q", seeker.heard, want)
+			}
 		})
 	}
 }

@@ -51,15 +51,15 @@ func unanswered(q store.Question) bool {
 
 // Sought is what looking for an answer on the web gave.
 type Sought struct {
-	// Question is the ID of the question looked for, 0 when none was, and
-	// Links the pages to read for it, the closest first.
+	// Question is the ID of the question looked for, 0 when none was, Key
+	// the search's, which Finder.Answered counts by, and Links the pages to
+	// read for it, the closest first.
 	Question int
+	Key      string
 	Links    []string
-	// At is when it was searched, the day its answer counts on, see
-	// store.Data.OpenAnswered, Spent what that cost in millionths of a
-	// dollar, and Kept says an earlier run of research paid for it and
-	// ended before it read the pages.
-	At    time.Time
+	// Spent is what it cost in millionths of a dollar, and Kept says an
+	// earlier run of research paid for it and ended before it read the
+	// pages.
 	Spent int64
 	Kept  bool
 	// Held is why nothing was searched, one of the reasons below or
@@ -75,18 +75,25 @@ const (
 	// HeldNone is a story none of whose questions a page would answer, as
 	// the language model reads them.
 	HeldNone = "no page would answer one"
+	// HeldOwn is a story of the user's own: its words are their note, and
+	// what the model writes from them would go to Exa.
+	HeldOwn = "the story is your own, and its note stays on this Mac"
+	// HeldKey is no key of an API to search with.
+	HeldKey = "no key to search with is saved"
 )
 
 // Seeking is what a run of research looks for on the web, see
 // research.Run.Seek: the questions it raised on Story and could not
 // answer, Open, with what it Found so far. News is when the story's news
-// began, and Fresh says research has not read a link yet.
+// began, and Fresh says research has not read a link yet. Asks hears that
+// the web is about to be searched, never for a question that is held.
 type Seeking struct {
 	Story store.Story
 	News  time.Time
 	Found store.Research
 	Open  []store.Question
 	Fresh func(link string) bool
+	Asks  func()
 }
 
 // Seek looks on the web for a page that answers one of the questions of
@@ -96,12 +103,15 @@ type Seeking struct {
 // The limits are hard, as the user asked on 23 December 2026: one search
 // a story, the next only once its question is answered, inside the
 // searches' own share of the month, and hardly any while hardly any are
-// answered, see store.Data.OpenHeld. seekMu is held from that check until
-// what was spent is written, so two runs of research never both spend
-// the last of a day.
+// answered, see mayAsk.
 func (f *Finder) Seek(ctx context.Context, m stories.Model, s Seeking) (Sought, error) {
-	if m == nil || f.Keys == nil || f.Budgets == nil || len(s.Open) == 0 || !f.Kinds.CanSearch(f.Keys) {
+	switch {
+	case m == nil || f.Keys == nil || f.Budgets == nil || len(s.Open) == 0:
 		return Sought{}, nil
+	case s.Story.Own():
+		return Sought{Held: HeldOwn}, nil
+	case !f.Kinds.CanSearch(f.Keys):
+		return Sought{Held: HeldKey}, nil
 	}
 	var had Sought
 	f.Store.Read(func(d *store.Data) { had = soughtBefore(d, s) })
@@ -125,10 +135,13 @@ func (f *Finder) Seek(ctx context.Context, m stories.Model, s Seeking) (Sought, 
 	if gap.Question < 0 {
 		return Sought{Held: HeldNone}, nil
 	}
-	f.seekMu.Lock()
-	defer f.seekMu.Unlock()
-	if why := f.openHeld(); why != "" {
+	why, asked := f.mayAsk()
+	if why != "" {
 		return Sought{Held: why}, nil
+	}
+	defer func() { _ = asked(func() error { return nil }) }()
+	if s.Asks != nil {
+		s.Asks()
 	}
 	now, news := f.Store.Now(), s.News
 	if news.IsZero() {
@@ -137,26 +150,35 @@ func (f *Finder) Seek(ctx context.Context, m stories.Model, s Seeking) (Sought, 
 	var leave []string
 	f.Store.Read(func(d *store.Data) { leave = d.Excluded.Leave(sources.Retellers) })
 	got, cost, err := f.Kinds.Origins(ctx, f.Keys, f.Budgets, false, gap.Lines, news.Add(-gapBefore), now, leave)
+	// One Exa was not paid for is no search: the next research of the
+	// story asks it again, and Searches says why it failed, unless it was
+	// stopped or the money ran out just now, which is no fault of it.
+	paid := err == nil || cost > 0
+	if !paid && (errors.Is(err, store.ErrOverBudget) || ctx.Err() != nil) {
+		if ctx.Err() != nil {
+			return Sought{}, err
+		}
+		return Sought{Held: store.OpenMonthSpent}, nil
+	}
 	q := s.Open[gap.Question]
-	out := Sought{Question: q.ID, At: now, Spent: cost, Links: gapLinks(got, s.Fresh)}
-	kept := store.Search{Key: gapKey(s.Story.ID, q), Way: store.SearchGap, Opening: gap.Lines, Maker: gap.Maker,
+	out := Sought{Question: q.ID, Key: gapKey(s.Story.ID, q), Spent: cost, Links: gapLinks(got, s.Fresh)}
+	kept := store.Search{Key: out.Key, Way: store.SearchGap, Opening: gap.Lines, Maker: gap.Maker,
 		Pages: len(got), Links: out.Links, Data: gap.Kind == stories.Dashboard}
 	if err != nil {
 		kept.Failed = err.Error()
 	}
-	// One Exa was not paid for is no search: the next research of the
-	// story asks it again, and Searches says why it failed.
-	paid := err == nil || cost > 0
-	if kerr := f.Store.Update(func(d *store.Data) error {
-		d.Asked(kept, now)
-		if paid {
-			if d.Looked == nil {
-				d.Looked = map[string]time.Time{}
+	if kerr := asked(func() error {
+		return f.Store.Update(func(d *store.Data) error {
+			d.Asked(kept, now)
+			if paid {
+				if d.Looked == nil {
+					d.Looked = map[string]time.Time{}
+				}
+				d.Looked[originKey(kept.Key)] = now
+				d.OpenSearched(cost, now)
 			}
-			d.Looked[originKey(kept.Key)] = now
-			d.OpenSearched(cost, now)
-		}
-		return nil
+			return nil
+		})
 	}); kerr != nil {
 		err = errors.Join(err, kerr)
 	}
@@ -166,12 +188,70 @@ func (f *Finder) Seek(ctx context.Context, m stories.Model, s Seeking) (Sought, 
 	return out, err
 }
 
+// mayAsk says why no search may be paid now, or takes the money for one
+// and gives what lets go of it as it writes what the search cost, so no
+// other run counts it twice or misses it. Only its first call does
+// anything. The searches at Exa now count as spent, so runs of research at
+// once never spend the last of a day twice, and none waits for another's
+// search: Stop ends each at once.
+func (f *Finder) mayAsk() (why string, asked func(write func() error) error) {
+	f.seekMu.Lock()
+	defer f.seekMu.Unlock()
+	if why = f.heldBeside(f.seeking); why != "" {
+		return why, nil
+	}
+	f.seeking++
+	going := true
+	return "", func(write func() error) error {
+		f.seekMu.Lock()
+		defer f.seekMu.Unlock()
+		if !going {
+			return nil
+		}
+		going = false
+		f.seeking--
+		return write()
+	}
+}
+
 // openHeld is why no open question may be searched for now, see
 // store.Data.OpenHeld.
-func (f *Finder) openHeld() (why string) {
+func (f *Finder) openHeld() string {
+	f.seekMu.Lock()
+	defer f.seekMu.Unlock()
+	return f.heldBeside(f.seeking)
+}
+
+func (f *Finder) heldBeside(going int) (why string) {
 	now := f.Store.Now()
-	f.Store.Read(func(d *store.Data) { why = d.OpenHeld(store.PaidExa, exa.SearchCost, now) })
+	f.Store.Read(func(d *store.Data) { why = d.OpenHeld(store.PaidExa, exa.SearchCost, going, now) })
 	return why
+}
+
+// Answered counts the question of the search of key as answered by a page
+// it found, on the day it was searched, and Told its answer as told by a
+// draft. Each counts once a search, also when research set aside finds
+// the same pages again.
+func (f *Finder) Answered(key string) error {
+	return f.counted(key, func(s *store.Search) *bool { return &s.Answered }, (*store.Data).OpenAnswered)
+}
+
+// Told is Answered's second half.
+func (f *Finder) Told(key string) error {
+	return f.counted(key, func(s *store.Search) *bool { return &s.Told }, (*store.Data).OpenDrafted)
+}
+
+func (f *Finder) counted(key string, was func(*store.Search) *bool, count func(*store.Data, time.Time)) error {
+	return f.Store.Update(func(d *store.Data) error {
+		s := d.Search(key)
+		at, asked := d.Looked[originKey(key)]
+		if s == nil || !asked || *was(s) {
+			return nil
+		}
+		*was(s) = true
+		count(d, at)
+		return nil
+	})
 }
 
 // soughtBefore is what the searches of story so far leave to do: held
@@ -182,7 +262,7 @@ func (f *Finder) openHeld() (why string) {
 func soughtBefore(d *store.Data, of Seeking) Sought {
 	held, story, questions := Sought{}, of.Story.ID, of.Found.Questions
 	for _, s := range d.Searches {
-		at, asked := d.Looked[originKey(s.Key)]
+		_, asked := d.Looked[originKey(s.Key)]
 		if s.Way != store.SearchGap || !asked || !strings.HasPrefix(s.Key, "gap "+story+" ") {
 			continue
 		}
@@ -195,7 +275,7 @@ func soughtBefore(d *store.Data, of Seeking) Sought {
 			continue
 		}
 		if links := slices.DeleteFunc(slices.Clone(s.Links), func(l string) bool { return !of.Fresh(l) }); len(links) > 0 {
-			return Sought{Question: questions[i].ID, Links: links[:min(len(links), gapPages)], At: at, Kept: true}
+			return Sought{Question: questions[i].ID, Key: s.Key, Links: links[:min(len(links), gapPages)], Kept: true}
 		}
 	}
 	return held

@@ -31,7 +31,7 @@
   <section class="group" aria-label="Open questions">
     <h2>
       Open questions<Info label="What open questions are">
-        Before research on a story ends, the app searches the web once for the question left open that its drafts need most, and reads what it finds. Reached a draft counts the answers a draft tells. The searches spend at most 30 % of Exa's monthly budget.
+        Before research on a story ends, the app searches the web once for the question left open that its drafts need most, and reads what it finds. Reached a draft counts the answers a draft tells. They have a share of Exa's monthly budget, so your own searches always keep the rest.
       </Info>
     </h2>
     <div class="stats">

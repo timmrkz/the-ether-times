@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { SearchesPage, SearchRow } from "./api";
-import { actLabel, answered, columns, groupOf, kindOf, madeSaid, offers, ownedByStory, sections, shownSearches, siteTyped, summary } from "./searches";
+import { actLabel, answered, canPause, columns, groupOf, kindOf, madeSaid, offers, ownedByStory, sections, shownSearches, siteTyped, summary } from "./searches";
 import { firstSort, sorted } from "./table";
 
 // The Searches screen as it is written, to hold how it labels its rows.
@@ -38,6 +38,11 @@ describe("Searches", () => {
     // The own site of a maker of several stories, as the model named it.
     expect(madeSaid(row({ way: "home", from: "Gattaca" }))).toBe("Home of Gattaca");
     expect(madeSaid(row({ way: "gap", from: "Blob streaming" }))).toBe("Left open by research on “Blob streaming”");
+    // A story outside Brief and Queued gives no headline.
+    expect(madeSaid(row({ way: "gap", from: "" }))).toBe("Left open by research");
+    // Its own research asks a question once, so there is nothing to pause,
+    // and one paused before that can still be resumed.
+    expect([row({ way: "gap" }), row({ way: "gap", paused: true }), row({ way: "yours" })].map(canPause)).toEqual([false, true, true]);
   });
 
   // A question that asks for a number over time wants a source of data,

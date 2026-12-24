@@ -19,7 +19,8 @@ export function madeSaid(r: SearchRow): string {
     case "home":
       return `Home of ${r.from}`;
     case "gap":
-      return r.data ? `Data wanted by research on “${r.from}”` : `Left open by research on “${r.from}”`;
+      // A story outside Brief and Queued gives no headline.
+      return (r.data ? "Data wanted by research" : "Left open by research") + (r.from ? ` on “${r.from}”` : "");
     default:
       return "Added by you";
   }
@@ -30,6 +31,11 @@ export function madeSaid(r: SearchRow): string {
 // source of yet, so a click on one lists all the data wanted.
 const kinds: Record<SearchRow["way"], string> = { story: "Story", gap: "Question", like: "Similar", home: "Home", built: "Built-in", yours: "Yours" };
 export const kindOf = (r: SearchRow): string => (r.data ? "Data" : kinds[r.way]);
+
+// Whether a run would ask r again, so it can be paused. A question
+// research left open is searched for once, by its story's own research,
+// and one paused before that was so can still be resumed.
+export const canPause = (r: SearchRow): boolean => r.way !== "gap" || r.paused;
 
 // Whether the pages of a search's last asking are known.
 export const answered = (r: SearchRow): boolean => !!r.asked && !r.failed;

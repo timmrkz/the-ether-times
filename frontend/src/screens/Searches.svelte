@@ -34,7 +34,7 @@
   import { finding } from "../lib/finding.svelte";
   import { keepScroll } from "../lib/keepscroll.svelte";
   import { pageKey } from "../lib/pagekey";
-  import { actLabel, answered, columns, groups, kindOf, madeSaid, numbersSaid, offers, ownedByStory, sections, shownSearches, summary, type Offer } from "../lib/searches";
+  import { actLabel, answered, canPause, columns, groups, kindOf, madeSaid, numbersSaid, offers, ownedByStory, sections, shownSearches, summary, type Offer } from "../lib/searches";
   import { Sorting } from "../lib/sorting.svelte";
   import { lastCollected } from "../lib/sources";
   import { withGone, type Gone } from "../lib/table";
@@ -256,9 +256,11 @@
                 <td class="n num" class:good={r.added > 0}><span class:paused={r.paused}>{r.added}</span></td>
               {/snippet}
               {#snippet acts(r)}
-                <!-- Pause and Resume, the marks of a player, as on
-                     Sources. -->
-                <button class="quiet bin shown" data-log={r.paused ? "Resume" : "Pause"} aria-label={actLabel(r.paused ? "Resume" : "Pause", r)} onclick={() => pause(r)}><Icon name={r.paused ? "play" : "pause"} /></button>
+                {#if canPause(r)}
+                  <!-- Pause and Resume, the marks of a player, as on
+                       Sources. -->
+                  <button class="quiet bin shown" data-log={r.paused ? "Resume" : "Pause"} aria-label={actLabel(r.paused ? "Resume" : "Pause", r)} onclick={() => pause(r)}><Icon name={r.paused ? "play" : "pause"} /></button>
+                {/if}
                 {#if r.way === "yours" || r.way === "built"}
                   <button class="quiet danger bin" data-log="Remove" aria-label={actLabel("Remove", r)} onclick={() => remove(r)}><Icon name="trash" /></button>
                 {:else}

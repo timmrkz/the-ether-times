@@ -104,20 +104,27 @@ func (d *Data) OpenAnswersFew() bool {
 const (
 	// OpenShareSpent is today's part of the month's share gone.
 	OpenShareSpent = "today's share is spent"
+	// OpenMonthSpent is the whole month of the API gone, by every search.
+	OpenMonthSpent = "the month's budget is spent"
 	// OpenFewAnswered is the breaker, see OpenAnswersFew.
 	OpenFewAnswered = "few were answered, and today's tries are used"
 )
 
 // OpenHeld is why no open question may be searched for at, "" when one
-// may that costs up to cost of api. What the month's share has left is
-// spread over the days left of the month, as Share spreads a budget, so
-// one busy day never takes the month.
-func (d *Data) OpenHeld(api string, cost int64, at time.Time) string {
+// may that costs up to cost of api, beside going searches that run now
+// and are not counted yet. What the month's share has left is spread over
+// the days left of the month, as Share spreads a budget, so one busy day
+// never takes the month.
+func (d *Data) OpenHeld(api string, cost int64, going int, at time.Time) string {
+	cost *= int64(going) + 1
+	if d.BudgetOf(api)-d.SpentIn(api, at) < cost {
+		return OpenMonthSpent
+	}
 	var today OpenDay
 	if i := slices.IndexFunc(d.OpenDays, func(o OpenDay) bool { return o.Day == DayOf(at) }); i >= 0 {
 		today = d.OpenDays[i]
 	}
-	if d.OpenAnswersFew() && today.Searched >= OpenFew {
+	if d.OpenAnswersFew() && today.Searched+going >= OpenFew {
 		return OpenFewAnswered
 	}
 	left := d.OpenBudget(api) - (d.OpenSpent(at) - today.Micros)

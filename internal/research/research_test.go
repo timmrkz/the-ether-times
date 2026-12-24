@@ -322,6 +322,31 @@ func TestAQuestionLeftOpenIsSearchedForBeforeTheLastTurn(t *testing.T) {
 	}
 }
 
+// The turn that reads the pages searched for reads what the user's note
+// asks beside them, before what the questions of Settings ask, and
+// explores nothing.
+func TestTheNoteKeepsItsPagesBesideThoseSearchedFor(t *testing.T) {
+	t.Parallel()
+	res := &store.Research{Questions: []store.Question{
+		{ID: 1, Text: "Compared to what?", State: store.QuestionOpen},
+		{ID: 2, Text: "What does Ada say?", Note: true, State: store.QuestionOpen},
+		{ID: 3, Text: "Who runs devnet 3?", Own: true, State: store.QuestionOpen},
+	}, Frontier: []store.Lead{
+		{Link: "https://github.com/a/b/pull/1", For: []int{1}}, {Link: "https://github.com/a/b/pull/2", For: []int{1}},
+		{Link: "https://branch.example/x"},
+		{Link: "https://ada.example/1", Step: 2, For: []int{2}}, {Link: "https://ada.example/2", Step: 2, For: []int{2}},
+		{Link: "https://found.example/1", Step: 1, For: []int{3}}, {Link: "https://found.example/2", Step: 1, For: []int{3}},
+	}}
+	st := &state{res: res, sought: map[string]bool{"https://found.example/1": true, "https://found.example/2": true}}
+	var got []string
+	for _, p := range st.pick(perTurn, false) {
+		got = append(got, p.lead.Link)
+	}
+	if want := []string{"https://found.example/1", "https://found.example/2", "https://ada.example/1", "https://ada.example/2"}; !slices.Equal(got, want) {
+		t.Errorf("the turn reads %q, want %q", got, want)
+	}
+}
+
 // A run that would stop sooner searches then, whatever stops it, and
 // reads what was found. With nothing found it stops as it would have.
 func TestARunThatStopsSoonerSearchesFirst(t *testing.T) {
