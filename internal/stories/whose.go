@@ -81,15 +81,16 @@ func (c factCheck) numbersAsk() (Ask, []int) {
 			len(at), len(at), numberNote)}, at
 }
 
-// ParseNumbers reads the odds of sameOrNot for n sentences.
-func ParseNumbers(answer string, n int) ([]ruling, error) {
+// ParseNumbers reads the odds of sameOrNot for n sentences, and gives how
+// likely each mixes a number up.
+func ParseNumbers(answer string, n int) ([]float64, error) {
 	raw, err := parseChoices(answer, n, len(sameOrNot))
 	if err != nil {
 		return nil, err
 	}
-	out := make([]ruling, n)
+	out := make([]float64, n)
 	for i, odds := range raw {
-		out[i] = ruling{wrong: odds[1], sure: odds[1]}
+		out[i] = odds[1]
 	}
 	return out, nil
 }

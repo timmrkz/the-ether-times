@@ -21,12 +21,11 @@ import (
 // right, wrong, unsaid or opinion, and the server says how likely each of
 // the four was, see engine.Question's Choices. That is the check: a
 // sentence that is likely wrong at all is doubted, though the model wrote
-// right, since a doubt costs a second. Sentences with a number are read a
-// second time by each number's own lines alone, see numbersAsk. Then the
-// model writes the doubted ones as the sources have them, see mendAsk, and
-// the drafts are looked at once more. Only a sentence that is surely wrong
-// then too, see redAt, is marked in red on its card, see store.Draft's
-// Unstated.
+// right, since a doubt costs a second. Sentences with a number are doubted
+// too by each number's own lines alone, see numbersAsk. Then the model
+// writes the doubted ones as the sources have them, see mendAsk, and the
+// drafts are looked at once more. Only a sentence that is surely wrong then
+// too, see redAt, is marked in red on its card, see store.Draft's Unstated.
 //
 // Until 24 December 2026 the model first told what the sources say of each
 // sentence and then ruled. It took a sentence of reasons for a verdict,
@@ -100,29 +99,24 @@ const (
 var verdicts = []string{verdictRight, verdictWrong, verdictUnsaid, verdictOpinion}
 
 // ruling is how likely a sentence is wrong by its sources, and how likely
-// stated by none, from 0 to 1, by the reading that doubts it most, how
-// likely wrong by the one that doubts it least, sure, and whether it gives
-// a number to who may only have told it, see onlyTold.
+// stated by none, from 0 to 1, how likely it gives a number to something
+// else by that number's own lines, mixed, and whether it gives one to who
+// may only have told it, told, see onlyTold.
 type ruling struct {
-	wrong, unsaid, sure float64
-	told                bool
+	wrong, unsaid, mixed float64
+	told                 bool
 }
 
-// and is what two readings of a sentence say together, see look.
-func (r ruling) and(o ruling) ruling {
-	sure := min(r.sure, o.sure)
-	if o.wrong+o.unsaid > r.wrong+r.unsaid {
-		r = o
-	}
-	r.sure = sure
-	return r
-}
+// off is how likely something is wrong with the sentence at all.
+func (r ruling) off() float64 { return max(r.wrong+r.unsaid, r.mixed) }
 
 // doubted says the sentence is to be written as the sources have it.
-func (r ruling) doubted() bool { return r.told || r.wrong+r.unsaid >= doubtAt }
+func (r ruling) doubted() bool { return r.told || r.off() >= doubtAt }
 
-// red says the sentence is marked: the sources surely say otherwise.
-func (r ruling) red() bool { return r.sure >= redAt }
+// red says the sentence is marked: the sources surely say otherwise. That
+// it mixes a number up is enough for a doubt and never for red, since the
+// reading of the numbers alone is now and then sure of a right one.
+func (r ruling) red() bool { return r.wrong >= redAt }
 
 // sentence is one sentence the fact check reads, of the draft of that
 // place. Text stands word for word in the draft, so it can be marked
@@ -313,7 +307,7 @@ func ParseOdds(answer string, n int) ([]ruling, error) {
 	}
 	out := make([]ruling, n)
 	for i, odds := range raw {
-		out[i] = ruling{wrong: odds[1], unsaid: odds[2], sure: odds[1]}
+		out[i] = ruling{wrong: odds[1], unsaid: odds[2]}
 	}
 	return out, nil
 }
@@ -378,7 +372,7 @@ func ParseMends(answer string, at []int) ([]mend, error) {
 // line of lines says who only told is in doubt, see onlyTold.
 func settled(text string, r ruling, pool []amount, lines []string) ruling {
 	if offScale(text, pool) {
-		r.wrong, r.sure = 1, 1
+		r.wrong = 1
 	}
 	r.told = onlyTold(text, lines)
 	return r
@@ -402,37 +396,43 @@ func offScale(text string, pool []amount) bool {
 	})
 }
 
-// look asks the check c of its sentences, the one door a fact check goes
-// through, and counts and times it in r. A sentence with a number is read
-// twice, by all the sources and by its number's own lines, see
-// numbersAsk, since each reading misses what the other sees: one doubts it
-// when either does, and calls it surely wrong when both do. What Go sees by
-// itself comes before the model's word, see settled. It says whether
-// answers that read came. A check of no sentence asks nothing. The numbers
-// come first, so a mending follows the reading it begins as.
+// look asks the check c of its sentences and counts and times it in r. What
+// Go sees by itself comes before the model's word, see settled. It says
+// whether an answer that reads came. A check of no sentence asks nothing.
 func (e *Editor) look(ctx context.Context, r *Result, c factCheck) ([]ruling, bool) {
 	if len(c.all) == 0 {
 		return nil, true
 	}
 	r.Sentences += len(c.all)
-	var byNumber []ruling
-	numbers, at := c.numbersAsk()
-	if len(at) > 0 {
-		var ok bool
-		if byNumber, ok = askChecked(ctx, e, r, numbers, func(answer string) ([]ruling, error) { return ParseNumbers(answer, len(at)) }); !ok {
-			return nil, false
-		}
-	}
 	rulings, ok := askChecked(ctx, e, r, c.lookAsk(), func(answer string) ([]ruling, error) { return ParseOdds(answer, len(c.all)) })
 	if !ok {
 		return nil, false
 	}
-	for k, i := range at {
-		rulings[i] = rulings[i].and(byNumber[k])
-	}
 	pool := amounts(c.sources)
 	for i, s := range c.all {
 		rulings[i] = settled(s.text, rulings[i], pool, numberLines(c.sources, s.text))
+	}
+	return rulings, true
+}
+
+// lookTwice is look with the numbers read by their own lines too, see
+// numbersAsk, since each reading misses what the other sees. The numbers
+// come first, so a mending follows the reading it begins as.
+func (e *Editor) lookTwice(ctx context.Context, r *Result, c factCheck) ([]ruling, bool) {
+	var mixed []float64
+	numbers, at := c.numbersAsk()
+	if len(at) > 0 {
+		var ok bool
+		if mixed, ok = askChecked(ctx, e, r, numbers, func(answer string) ([]float64, error) { return ParseNumbers(answer, len(at)) }); !ok {
+			return nil, false
+		}
+	}
+	rulings, ok := e.look(ctx, r, c)
+	if !ok {
+		return nil, false
+	}
+	for k, i := range at {
+		rulings[i].mixed = mixed[k]
 	}
 	return rulings, true
 }
@@ -468,7 +468,7 @@ func askChecked[T any](ctx context.Context, e *Editor, r *Result, a Ask, parse f
 // himself.
 func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, check func(drafts []store.Draft) factCheck) []store.Draft {
 	c := check(drafts)
-	rulings, ok := e.look(ctx, r, c)
+	rulings, ok := e.lookTwice(ctx, r, c)
 	if !ok {
 		return drafts
 	}
@@ -521,7 +521,7 @@ func mended(r *Result, drafts []store.Draft, c factCheck, at []int, mends []mend
 	for k, i := range at {
 		s, now := c.all[i], mends[k].instead
 		d := &drafts[s.draft]
-		if now == "" && rulings[i].wrong+rulings[i].unsaid < goneAt || utf8.RuneCountInString(now) >= mendMost(s) {
+		if now == "" && rulings[i].off() < goneAt || utf8.RuneCountInString(now) >= mendMost(s) {
 			continue
 		}
 		if now == oneLine(s.text) || onlyRounded(s.text, now) || slices.ContainsFunc(amounts(now), func(a amount) bool { return !holds(pool, a) }) {
@@ -653,12 +653,12 @@ func (w WordsCheck) check(pages []store.Linked) factCheck {
 // CheckWords makes the check w and gives what it found of each sentence,
 // nil when the model gave no answer that reads, and what it took, for the
 // log. A right sentence in red is worse than none, so one is only marked
-// when two answers agree: it is surely wrong, and asked for it the model
-// can say what the sources say, or it gives a number to who may only have
-// told it, and the model changes it. It writes nothing: the marks go on his card through
-// review.WordsChecked, since his wording is the review's to write. The
-// pages his note links to are read first, but not after research, which
-// read them already.
+// when two answers agree: it is surely wrong, or gives a number to who may
+// only have told it, and asked for it the model says what the sources say
+// and changes it. It writes nothing: the marks go on his
+// card through review.WordsChecked, since his wording is the review's to
+// write. The pages his note links to are read first, but not after
+// research, which read them already.
 func (e *Editor) CheckWords(ctx context.Context, w WordsCheck) ([]Checked, Result, error) {
 	var r Result
 	var pages []store.Linked
@@ -689,7 +689,7 @@ func (e *Editor) CheckWords(ctx context.Context, w WordsCheck) ([]Checked, Resul
 	for k, i := range at {
 		now := mends[k].instead
 		changed := now != "" && lettersOf(now) != lettersOf(c.all[i].text)
-		if out[i].Differs = mends[k].says != "" && (rulings[i].red() || changed) && !onlyRounded(c.all[i].text, now); out[i].Differs {
+		if out[i].Differs = mends[k].says != "" && changed && !onlyRounded(c.all[i].text, now); out[i].Differs {
 			r.Differs++
 		}
 	}

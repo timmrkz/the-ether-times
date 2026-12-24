@@ -183,16 +183,22 @@ sentence right in its place, reads the drafts once more, and only what is
 surely wrong after that turns red. So a doubt can be cheap and early,
 `doubtAt`, and red late and sure, `redAt`. Of the user's own words nothing is
 changed, so there the mending is the second opinion: red needs a sentence
-that is surely wrong and that the model then changes.
+that is surely wrong and that the model then changes. Of six wrong sentences
+planted among them three turned red, and of the words the user typed in 16
+stories one, which was wrong.
 
-Sentences with a number are read twice, by all the sources and by the lines
+The drafts' sentences with a number are read twice, by all the sources and by the lines
 that hold the number alone. Among all the sources the model found the
 $0.0008 a layer 2 transaction costs right for mainnet, 0.00 to be wrong. By
 the number's own line it first notes in a few words what the number is of,
 "Median L2 transaction costs", and then finds it wrong, 1.00. Three ways of
 asking that were tried: the line under the sentence in the first reading,
 one word for the kind of mix-up, and the note. Only the note caught it alone.
-Either reading is enough for a doubt, and red needs both.
+
+The reading of the numbers only ever makes a doubt. It called "over seven
+days ETH gained 7%" mixed up, 1.00, which is right, and a doubt there cost a
+second and changed nothing. So it is asked once, of the drafts before they are
+mended, and never of the user's own words, which are never mended.
 
 Red also needs the model to say what the sources say in its place. A clumsy
 headline was called wrong twice, and it had nothing to say of it.

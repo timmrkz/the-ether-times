@@ -61,7 +61,7 @@ func TestTheNumbersAreAskedByTheirOwnLines(t *testing.T) {
 		t.Errorf("asked\n%s\nwant\n%s", a.User, want)
 	}
 	got, err := ParseNumbers(`[[0.25,0.75],[1,0]]`, 2)
-	if err != nil || !slices.Equal(got, []ruling{{wrong: 0.75, sure: 0.75}, {}}) {
+	if err != nil || !slices.Equal(got, []float64{0.75, 0}) {
 		t.Errorf("read %v, %v", got, err)
 	}
 	if _, err := ParseNumbers(`[[0,0,0,1]]`, 1); err == nil {
@@ -69,18 +69,14 @@ func TestTheNumbersAreAskedByTheirOwnLines(t *testing.T) {
 	}
 }
 
-// Two readings of a sentence doubt it when either does, and are sure only
-// when both are.
-func TestTwoReadingsAreSureTogether(t *testing.T) {
+// A number given to something else by its own lines is a doubt, which costs
+// a second, and never red: that reading is now and then sure of a right one.
+func TestAMixedUpNumberIsADoubtAndNeverRed(t *testing.T) {
 	t.Parallel()
-	right, off := ruling{}, ruling{wrong: 0.95, sure: 0.95}
-	if got := right.and(off); !got.doubted() || got.red() {
-		t.Errorf("one of two: %+v", got)
+	if r := (ruling{mixed: 1}); !r.doubted() || r.red() || r.off() < goneAt {
+		t.Errorf("mixed up for sure: %+v", r)
 	}
-	if got := off.and(ruling{unsaid: 0.3}); !got.doubted() || got.red() || got.wrong != 0.95 {
-		t.Errorf("wrong, then unsaid: %+v", got)
-	}
-	if got := off.and(off); !got.red() {
-		t.Errorf("both: %+v", got)
+	if r := (ruling{wrong: 1}); !r.red() {
+		t.Errorf("wrong for sure: %+v", r)
 	}
 }
