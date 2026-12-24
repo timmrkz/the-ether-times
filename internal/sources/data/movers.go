@@ -304,10 +304,10 @@ func firstSentence(s string) string {
 
 // movedDays is the days the move the finding it tells took, as its title
 // says, and a week for one that names none, a record or a round number
-// passed.
+// passed. The title of a row of a list goes on with what the list counts.
 func movedDays(it store.Item) int {
 	for _, m := range moves {
-		if strings.HasSuffix(it.Title, " in "+m.name) {
+		if strings.HasSuffix(it.Title, " in "+m.name) || strings.Contains(it.Title, " % in "+m.name+" in ") {
 			return m.days
 		}
 	}

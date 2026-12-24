@@ -49,6 +49,11 @@ func TestAFindingIsReadWithTheDayThatMadeIt(t *testing.T) {
 			time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC),
 			map[string]string{protocolAddress("fees", "titan-builder"): "llama-summary-titan-builder.json"},
 			"One day made most of this rise: 18 December 2026, with $3.63 million, against $230k on a usual day of the four weeks before. With a usual day in its place it would be a rise of 89 %."},
+		{"one day of a row of a list", "fees-list//Titan Builder", "https://defillama.com/fees/chain/ethereum",
+			"Titan Builder up 236 % in a week in fees paid on Ethereum, far from the rest of the top 20",
+			time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC),
+			map[string]string{protocolAddress("fees", "titan-builder"): "llama-summary-titan-builder.json"},
+			"One day made most of this rise: 18 December 2026, with $3.63 million, against $230k on a usual day of the four weeks before. With a usual day in its place it would be a rise of 89 %."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -74,6 +79,35 @@ func TestAFindingIsReadWithTheDayThatMadeIt(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A row of a list of DefiLlama is read as its protocol, by the slug
+// DefiLlama makes of its name, and has a course only where the title says
+// how much it moved and the protocol runs on Ethereum alone, since its
+// days are of every chain. A row of kinds or of categories is no protocol.
+func TestARowOfAListIsReadAsItsProtocol(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, place, title, address, answer string
+		pages                               int
+	}{
+		{"on more chains", "fees-list//Aave V3", "Aave V3 up 40 % in a week in fees paid on Ethereum", protocolAddress("fees", "aave-v3"), `{"displayName":"Aave V3","chains":["Ethereum","Base"],"totalDataChart":[[1798070400,5]]}`, 1},
+		{"a place taken", "dexs-kind/Prop AMM/Goliath AMM", "Goliath AMM climbs to 3rd in Prop AMM volume on Ethereum, from 7th", protocolAddress("dexs", "goliath-amm"), `{"displayName":"Goliath AMM","chains":["Ethereum"],"totalDataChart":[[1798070400,5]]}`, 1},
+		{"a kind of DEX", "dexs-kinds//Weighted Pool AMM", "Weighted Pool AMM up 235 % in a week in DEX volume on Ethereum", "", "", 0},
+		{"no slug", "fees-list//../../x", "x up 40 % in a week in fees paid on Ethereum", "", "", 0},
+	} {
+		a := serve(t)
+		a.instead = func(address string) (int, string, bool) { return 0, tc.answer, address == tc.address }
+		got := Breakdown(context.Background(), breakdownClient(a), store.Item{Kind: "finding", Place: tc.place, URL: "https://defillama.com/fees/chain/ethereum", Title: tc.title, At: courseDay})
+		if len(got.Pages) != tc.pages || got.Course.Shape != "" {
+			t.Errorf("%s: %d pages and the course %q, want %d and none", tc.name, len(got.Pages), got.Course.Shape, tc.pages)
+		}
+		for _, address := range a.asked {
+			if address != tc.address {
+				t.Errorf("%s: asked %s, want nothing but %q", tc.name, address, tc.address)
+			}
+		}
 	}
 }
 

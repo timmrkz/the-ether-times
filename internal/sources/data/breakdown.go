@@ -75,8 +75,9 @@ type Behind struct {
 }
 
 // Breakdown is what the dashboards say behind the number of the finding
-// it: its course, see Course, for every chart the reader knows, and a page for each place that says it, the first to be read first:
-// for a finding of a chain of growthepie or ETHBEAT, the apps that moved
+// it: its course, see Course, for every chart the reader knows, and a
+// page for each place that says it, the first to be read first: for a
+// finding of a chain of growthepie or ETHBEAT, the apps that moved
 // the number and the other chains that moved the same way on growthepie,
 // see movers, then the apps that took the most fees and trades of the
 // week on DefiLlama, for a finding of a protocol of DefiLlama, what the
@@ -99,6 +100,12 @@ func Breakdown(ctx context.Context, client *http.Client, it store.Item) Behind {
 		return Behind{}
 	}
 	host := strings.TrimPrefix(u.Hostname(), "www.")
+	row := false
+	if host == "defillama.com" && rest != "" {
+		if k, s, ok := protocolOfRow(kind, rest); ok {
+			kind, subject, rest, row = k, s, "", true
+		}
+	}
 	most := func(address string, most int64) ([]byte, error) {
 		ans, err := sources.Fetch(ctx, client, sources.Call{Address: address, Most: most})
 		return ans.Body, err
@@ -109,7 +116,7 @@ func Breakdown(ctx context.Context, client *http.Client, it store.Item) Behind {
 	// The days are asked for beside the pages, so research waits for the
 	// slowest answer and not for one more.
 	atOnce(func() {
-		if rest == "" {
+		if rest == "" && (!row || rowMoved(it) && onlyOnEthereum(fetch, kind, subject)) {
 			course = courseOf(fetch, host, kind, subject, it)
 		}
 	}, func() {
@@ -121,6 +128,59 @@ func Breakdown(ctx context.Context, client *http.Client, it store.Item) Behind {
 		course.Text += " " + too
 	}
 	return Behind{Course: course, Project: got.project, Pages: got.pages}
+}
+
+// protocolOfRow is the finding of one row of a list of DefiLlama as one
+// of that row's protocol: its kind and its slug, which DefiLlama makes
+// from the name the list shows. The list of kinds or of categories has no
+// protocol in its rows. Titan Builder's 236 % was found in the list of
+// fees, so research read nothing of what it is or of its days, report of
+// 24 December 2026.
+func protocolOfRow(list, name string) (kind, subject string, ok bool) {
+	switch list {
+	case "fees-list", "fees-category":
+		kind = "protocol-fees"
+	case "dexs-list", "dexs-kind":
+		kind = "protocol-volume"
+	default:
+		return "", "", false
+	}
+	subject = strings.ReplaceAll(strings.ReplaceAll(strings.ToLower(name), " ", "-"), "'", "")
+	return kind, subject, slug.MatchString(subject)
+}
+
+// rowMoved says the finding of a row tells how much its number moved, not
+// the place it took or its share.
+func rowMoved(it store.Item) bool {
+	if !strings.Contains(it.Title, " up ") && !strings.Contains(it.Title, " down ") {
+		return false
+	}
+	for _, m := range moves {
+		if strings.Contains(it.Title, " % in "+m.name+" in ") {
+			return true
+		}
+	}
+	return false
+}
+
+// onlyOnEthereum says a protocol runs on Ethereum alone, so that its days,
+// which are of every chain, are those of the row in a list of Ethereum.
+func onlyOnEthereum(fetch func(string) ([]byte, error), kind, subject string) bool {
+	body, err := fetch(summaryOf(kind, subject))
+	if err != nil {
+		return false
+	}
+	var s llamaSummary
+	return json.Unmarshal(body, &s) == nil && len(s.Chains) == 1 && s.Chains[0] == "Ethereum"
+}
+
+// summaryOf is the address of what DefiLlama says of a protocol, for a
+// place of that kind.
+func summaryOf(kind, subject string) string {
+	if kind == "protocol-volume" {
+		return protocolAddress("dexs", subject)
+	}
+	return protocolAddress("fees", subject)
 }
 
 // once is fetch with each address asked once, however many read its
@@ -183,11 +243,7 @@ func behindOf(ctx context.Context, client *http.Client, fetch func(string) ([]by
 		if !slug.MatchString(subject) {
 			return looked{}
 		}
-		what := "fees"
-		if kind == "protocol-volume" {
-			what = "dexs"
-		}
-		body, err := fetch(protocolAddress(what, subject))
+		body, err := fetch(summaryOf(kind, subject))
 		if err != nil {
 			return looked{}
 		}
