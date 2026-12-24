@@ -29,7 +29,9 @@ func daysOf(unit string, usual float64, last ...float64) store.Series {
 // of them, 18 December 2026, made the 78 % the drafts told as growth, and
 // it stood out on three other chains the same day. A finding of Titan
 // Builder's fees the same, whose days stand in the answer that says what
-// it is, asked once.
+// it is, asked once. The list it stood in on the 20th counts the week to
+// the 19th, 236 %, and its own page the one to the 20th, 311 %, and each is
+// read by its own.
 func TestAFindingIsReadWithTheDayThatMadeIt(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -40,12 +42,12 @@ func TestAFindingIsReadWithTheDayThatMadeIt(t *testing.T) {
 	}{
 		{"one day of a chain", "daa/zksync_era", "https://www.growthepie.com/fundamentals/daily-active-addresses",
 			"Daily active addresses on ZKsync Era, weekly average, up 78 % in a week",
-			time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC),
+			time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC),
 			map[string]string{"https://api.growthepie.com/v1/metrics/chains/zksync_era/daa.json": "growthepie-daa-zksync.json", growthepieQuarter: "growthepie-daa-days.json"},
-			"One day made most of this rise: 18 December 2026, with 10,212, against 2,282 on a usual day of the four weeks before. With a usual day in its place it would be a rise of 16 %. " +
+			"One day made most of this rise: 18 December 2026, with 10,212, against 2,282 on a usual day of the four weeks before. With a usual day in its place it would be a rise of 20 %. " +
 				"On 18 December 2026 other chains stood far over their usual day too, by growthepie's numbers: Robinhood Chain, 2.52 million against 437k, Base, 1.25 million against 334k, Ink, 19,001 against 8,056, Scroll, 8,612 against 1,725, Linea, 8,423 against 2,907."},
 		{"one day of a protocol", "protocol-fees/titan-builder", "https://defillama.com/protocol/titan-builder",
-			"Weekly fees paid to Titan Builder up 236 % in a week",
+			"Weekly fees paid to Titan Builder up 311 % in a week",
 			time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC),
 			map[string]string{protocolAddress("fees", "titan-builder"): "llama-summary-titan-builder.json"},
 			"One day made most of this rise: 18 December 2026, with $3.63 million, against $230k on a usual day of the four weeks before. With a usual day in its place it would be a rise of 89 %."},
@@ -53,7 +55,7 @@ func TestAFindingIsReadWithTheDayThatMadeIt(t *testing.T) {
 			"Titan Builder up 236 % in a week in fees paid on Ethereum, far from the rest of the top 20",
 			time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC),
 			map[string]string{protocolAddress("fees", "titan-builder"): "llama-summary-titan-builder.json"},
-			"One day made most of this rise: 18 December 2026, with $3.63 million, against $230k on a usual day of the four weeks before. With a usual day in its place it would be a rise of 89 %."},
+			"One day made most of this rise: 18 December 2026, with $3.63 million, against $240k on a usual day of the four weeks before. With a usual day in its place it would be a rise of 51 %."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -111,6 +113,38 @@ func TestARowOfAListIsReadAsItsProtocol(t *testing.T) {
 	}
 }
 
+// A move ends on the finding's day or the one before, whichever gives the
+// change its title tells, and one neither gives has no course: a number
+// put beside it as sure as its own would be of another week.
+func TestTheDaysAreThoseOfTheChangeTheTitleTells(t *testing.T) {
+	t.Parallel()
+	flow := daysOf(Count, 100, 100, 100, 100, 100, 100, 100, 450)
+	level := daysOf(USD, 100, 100, 100, 100, 100, 100, 100, 150)
+	for _, tc := range []struct {
+		title string
+		flow  bool
+		back  int
+		ok    bool
+	}{
+		{"Fees on A up 50 % in a week", true, 0, true},
+		{"Fees on A up 0 % in a week", true, 1, true},
+		{"Fees on A down 50 % in a week", true, 0, false},
+		{"Fees on A up 1,050 % in a week", true, 0, false},
+		{"Fees on A at a record", true, 0, true},
+		{"Value on A up 50 % in a week", false, 0, true},
+		{"Value on A up 80 % in a week", false, 0, false},
+	} {
+		s := level
+		if tc.flow {
+			s = flow
+		}
+		at, ok := endOf(s, store.Item{Title: tc.title, At: courseDay}, week, tc.flow)
+		if ok != tc.ok || ok && !at.Equal(courseDay.AddDate(0, 0, -tc.back)) {
+			t.Errorf("%s: ends on %s, %v, want %d days back, %v", tc.title, at, ok, tc.back, tc.ok)
+		}
+	}
+}
+
 // The course names the shape a person sees in the days, and the day only
 // where one day made it.
 func TestACourseSaysWhichDayMadeTheChange(t *testing.T) {
@@ -150,7 +184,8 @@ func TestACourseSaysWhichDayMadeTheChange(t *testing.T) {
 			Course{CourseBack, "This fall is a return to usual: on 13 December 2026, the day it is compared with, it stood at $200 million, far over the $100 million of a usual day of the four weeks before. It got there in one day, 13 December 2026, from $100 million.", on(13), true}},
 		{"a level that drifted", levelCourse(daysOf(USD, 100e6, 102e6, 104e6, 106e6, 108e6, 110e6, 112e6, 114e6), courseDay, week),
 			Course{Shape: CourseSpread, Text: "No one day made this rise: it is spread over the days."}},
-		{"a move of a day", levelCourse(daysOf(USD, 100e6, 90e6), courseDay, 1), Course{Shape: CourseDay, Day: courseDay}},
+		{"a fall of a day", levelCourse(daysOf(USD, 100e6, 90e6), courseDay, 1), Course{Shape: CourseDay, Day: courseDay}},
+		{"a rise of a day", levelCourse(daysOf(USD, 100e6, 110e6), courseDay, 1), Course{Shape: CourseDay, Day: courseDay, up: true}},
 	} {
 		if tc.got != tc.want {
 			t.Errorf("%s: %+v\nwant %+v", tc.name, tc.got, tc.want)

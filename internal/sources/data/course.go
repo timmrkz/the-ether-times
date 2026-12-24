@@ -6,6 +6,7 @@ import (
 	"math"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -103,7 +104,11 @@ func courseOf(fetch func(address string) ([]byte, error), host, kind, subject st
 		if it.Series == nil || it.Series.Step > 0 {
 			return Course{}
 		}
-		return levelCourse(*it.Series, it.At, days)
+		at, ok := endOf(*it.Series, it, days, false)
+		if !ok {
+			return Course{}
+		}
+		return levelCourse(*it.Series, at, days)
 	}
 	if k.with != nil {
 		return Course{}
@@ -116,7 +121,54 @@ func courseOf(fetch func(address string) ([]byte, error), host, kind, subject st
 	if err != nil {
 		return Course{}
 	}
-	return flowCourse(Daily(points, k.unit), it.At, days)
+	flow := Daily(points, k.unit)
+	at, ok := endOf(flow, it, days, true)
+	if !ok {
+		return Course{}
+	}
+	return flowCourse(flow, at, days)
+}
+
+// changeTold is how much a finding's title says its number moved, " up
+// 1,235 % in a week".
+var changeTold = regexp.MustCompile(` (up|down) ([0-9][0-9,]*) %`)
+
+// endOf is the day the move of the finding it ended on by s, a flow's days
+// or a level's: the finding's own day, or the one before, where a list
+// counts the days that were over when it was read. False when neither
+// gives the change the title tells, since the dashboard has put its days
+// right since, or counts something else: Titan Builder's fees rose 236 %
+// in the week to 19 December 2026 and 311 % in the one to the 20th, the
+// day it was read. A title that tells no change is taken at its day.
+func endOf(s store.Series, it store.Item, days int, flow bool) (time.Time, bool) {
+	told := changeTold.FindStringSubmatch(it.Title)
+	if told == nil {
+		return it.At, true
+	}
+	want, err := strconv.ParseFloat(strings.ReplaceAll(told[2], ",", ""), 64)
+	if err != nil {
+		return time.Time{}, false
+	}
+	if told[1] == "down" {
+		want = -want
+	}
+	for back := range 2 {
+		at := it.At.AddDate(0, 0, -back)
+		over := 1
+		if flow {
+			over = week
+		}
+		v, ok := lastDays(s, at, days+over)
+		if !ok {
+			continue
+		}
+		// The title rounds the change, and its numbers may be rounded.
+		now, before := total(v[len(v)-over:]), total(v[:over])
+		if before > 0 && math.Abs(100*(now/before-1)-want) <= 1 {
+			return at, true
+		}
+	}
+	return time.Time{}, false
 }
 
 // lastDays is the last n values of s to the day at, and false when it
@@ -214,7 +266,12 @@ func flowCourse(s store.Series, at time.Time, days int) Course {
 // at and the one days before.
 func levelCourse(s store.Series, at time.Time, days int) Course {
 	if days == 1 {
-		return Course{Shape: CourseDay, Day: day(at)}
+		// The finding itself says what the day did.
+		v, ok := lastDays(s, at, 2)
+		if !ok {
+			return Course{}
+		}
+		return Course{Shape: CourseDay, Day: day(at), up: v[1] > v[0]}
 	}
 	if days != week && days != monthDays {
 		return Course{}

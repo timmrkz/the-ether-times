@@ -125,7 +125,7 @@ func Breakdown(ctx context.Context, client *http.Client, it store.Item) Behind {
 		}
 	})
 	if too := sameDay(got.chains, got.chain, course); too != "" {
-		course.Text += " " + too
+		course.Text = strings.TrimSpace(course.Text + " " + too)
 	}
 	return Behind{Course: course, Project: got.project, Pages: got.pages}
 }
