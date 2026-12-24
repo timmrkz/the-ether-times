@@ -510,6 +510,55 @@ func TestARoundLosesNoCardToARule(t *testing.T) {
 	}
 }
 
+// The clean drafts come first: one that shares phrases with another of
+// its round takes an open place before one with a word of hype does, and
+// what stands in is written as the house style has it. A draft that is
+// one of the round over again with the word put in is no choice, so the
+// model is told that it repeated itself beside the word.
+func TestAWordOfHypeStandsInLast(t *testing.T) {
+	t.Parallel()
+	draft := func(headline, blurb string) string { return fmt.Sprintf(`{"headline":%q,"blurb":%q}`, headline, blurb) }
+	answer := func(drafts ...string) string { return `{"drafts":[` + strings.Join(drafts, ",") + `]}` }
+	const major = " It works with 12 major on-chain clients."
+	one := told(aBlurb, "One")
+	w := strings.Fields(aBlurb)
+	echo := strings.Join(strings.Fields(one)[:len(w)/2], " ") + " " + told(strings.Join(w[len(w)/2:], " "), "Echo")
+	round := func(answer string, before ...store.Draft) (string, []string, *Result) {
+		var asks, got []string
+		e := &Editor{Model: func(_ context.Context, a Ask) (string, error) {
+			asks = append(asks, a.User)
+			return answer, nil
+		}}
+		r := &Result{}
+		drafts, err := e.round(context.Background(), settings{words: 40, house: parseHouseWords(store.DefaultHouseWords)}, 3, r, before, func([]Angle) Ask { return Ask{} })
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range drafts {
+			got = append(got, d.Headline)
+			if strings.Contains(d.Blurb, "on-chain") {
+				t.Errorf("%q stands in without the house style: %q", d.Headline, d.Blurb)
+			}
+		}
+		return strings.Join(got, "|"), asks, r
+	}
+	mixed := answer(draft("One", one), draft("Hyped", told(aBlurb, "Hyped")+major), draft("Echo", echo), draft("Also hyped", told(aBlurb, "Also")+major))
+	if got, _, r := round(mixed); got != "One|Echo|Hyped" || r.Short != 0 {
+		t.Errorf("the round shows %q, %d short, want One, Echo and one with a word of hype", got, r.Short)
+	}
+	// Beside the story's drafts of before, which sort what stands in.
+	if got, _, _ := round(mixed, store.Draft{Blurb: echo}); got != "One|Echo|Hyped" {
+		t.Errorf("the round after another shows %q, want One, Echo and one with a word of hype", got)
+	}
+	got, asks, r := round(answer(draft("One", one), draft("Again", one+major)))
+	if got != "One" || r.Short != 2 {
+		t.Errorf("the round shows %q, %d short, want One alone and 2", got, r.Short)
+	}
+	if !strings.Contains(asks[1], repeated) || !strings.Contains(asks[1], "no draft may have: major.") {
+		t.Errorf("the ask again says %q, want that a draft repeated another and the word", asks[1])
+	}
+}
+
 // A model that never writes a whole draft, every blurb cut off, is asked
 // draftAsks times, and the story is left undrafted.
 func TestARoundStopsAskingAfterDraftAsks(t *testing.T) {

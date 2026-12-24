@@ -311,9 +311,10 @@ func (l *leftOut) add(more leftOut) {
 }
 
 // said is what an ask again adds to its question, so the model knows
-// what cost it the drafts. Not told, it wrote "12 major Ethereum
-// clients", as the source does, in every draft of four asks, and the
-// story showed one draft of four, report of 24 December 2026.
+// what cost it the drafts. A story whose source says "12 major Ethereum
+// clients" showed one draft of four after four asks, report of 24
+// December 2026, and asked for it again, Gemma 4 26B wrote the word in
+// all four drafts of its first answer.
 func (l *leftOut) said() string {
 	var b strings.Builder
 	if len(l.hype) > 0 {
@@ -1141,17 +1142,24 @@ const echoNamed = 3
 // of four, report of 11 December 2026, 17:14. A blurb's length leaves
 // nothing out, see ParseDrafts. Each ask again names the drafts the
 // round has, so the model writes others. It asks at most draftAsks
-// times, and a draft with a word of hype or too long a headline stands
-// in for a place nothing else fills. A draft that repeats the words of one the round has, or of one
+// times. A draft that repeats the words of one the round has, or of one
 // of before, the story's drafts so far, is a copy, see copied: it is
 // left out and asked for again, and the round takes it only for a place
-// nothing else can fill, the least alike first. An ask again that
+// nothing else can fill, the least alike first. After the copies and the
+// echoes, a draft with a word of hype or too long a headline takes such
+// a place too. An ask again that
 // brings only copies, after the model was told of them, is the last. A
 // round with no draft at all does not fit, and the story is drafted at
 // the next run or Write. r counts the asks, the blurbs off the band and
 // the copies.
 func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, before []store.Draft, ask func(angles []Angle) Ask) ([]store.Draft, error) {
-	return e.roundFrom(ctx, set, want, r, before, nil, ask)
+	drafts, err := e.roundFrom(ctx, set, want, r, before, nil, ask)
+	if err == nil {
+		// Counted here and not in roundFrom, since the fact check fills
+		// a place its own round leaves with the draft it doubted.
+		r.Short += want - len(drafts)
+	}
+	return drafts, err
 }
 
 // roundFrom is round that starts from the drafts of start, written
@@ -1177,6 +1185,11 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 		miss string
 		mark func(d store.Draft) string
 	)
+	repeats := func(d store.Draft) bool { return copied(d, drafts) || copied(d, before) }
+	styled := func(d store.Draft) store.Draft {
+		d.Headline, d.Blurb = set.house.apply(d.Headline), set.house.apply(d.Blurb)
+		return d
+	}
 	for range draftAsks {
 		if len(drafts) >= want {
 			break
@@ -1192,7 +1205,11 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 		if len(drafts) > 0 {
 			a = a.add(kept(drafts))
 		}
-		if len(copies) > 0 {
+		// A draft left out for its words may be one of the round over
+		// again too, with "major" put in, and told of the word alone the
+		// model would write it once more without.
+		told := len(copies) > 0 || slices.ContainsFunc(left.drafts, repeats)
+		if told {
 			a = a.add(repeated)
 		}
 		if len(echo) > 0 {
@@ -1220,6 +1237,9 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 		}
 		named, more, out, err := parseRound(text, set.words)
 		r.DraftAsks++
+		for i, d := range out.drafts {
+			out.drafts[i] = styled(d)
+		}
 		left.add(out)
 		if err != nil {
 			last = err
@@ -1233,12 +1253,12 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 			}
 		}
 		need := coreAmountsOf(core)
-		told, fresh := len(copies) > 0, 0
+		fresh := 0
 		for _, d := range more {
-			d.Headline, d.Blurb = set.house.apply(d.Headline), set.house.apply(d.Blurb)
+			d = styled(d)
 			switch {
 			case slices.Contains(drafts, d):
-			case copied(d, drafts) || copied(d, before):
+			case repeats(d):
 				copies = append(copies, d)
 				r.Copies++
 			case echoing(d, drafts, a.told, &echo):
@@ -1263,16 +1283,16 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 	}
 	r.Hyped, r.LongHeadlines, r.Torn = r.Hyped+left.hyped, r.LongHeadlines+left.long, r.Torn+left.torn
 	if len(drafts) < want {
-		// A draft the rules left out may still stand in, and an echo,
-		// as a copy does, for a place nothing else fills: Tim asks for
-		// four drafts to choose from, and changes a word faster than he
-		// writes a draft.
-		for i, d := range left.drafts {
-			left.drafts[i].Headline, left.drafts[i].Blurb = set.house.apply(d.Headline), set.house.apply(d.Blurb)
-		}
-		drafts = append(drafts, leastAlike(slices.Concat(left.drafts, copies, echoes), drafts, before, want-len(drafts))...)
+		// An echo may still stand in, as a copy does, for a place
+		// nothing else fills.
+		drafts = append(drafts, leastAlike(append(copies, echoes...), drafts, before, want-len(drafts))...)
 	}
-	r.Short += max(want-len(drafts), 0)
+	if len(drafts) < want {
+		// Only then one with a word of hype or too long a headline: Tim
+		// asks for four drafts to choose from, and changes a word faster
+		// than he writes a draft.
+		drafts = append(drafts, leastAlike(left.drafts, drafts, before, want-len(drafts))...)
+	}
 	if len(drafts) == 0 {
 		return nil, fmt.Errorf("%w: %w", ErrNoFit, last)
 	}
