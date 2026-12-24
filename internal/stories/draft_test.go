@@ -918,7 +918,7 @@ func TestADraftingReadsAShareOfALongStory(t *testing.T) {
 func TestEachDraftTellsTheStoryFromAnAngleOfItsOwn(t *testing.T) {
 	t.Parallel()
 	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", Angles[1:3], 40, time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC), nil, nil, "", nil)
-	if !strings.Contains(a.User, joinRule(40)+".\nWrite 2 drafts from these angles, in this order:\n") || !strings.HasSuffix(a.User, ":\n1. how: how the thing works, as the items tell it and as you would explain it to a friend\n2. why: why it happens now: the cause the items state, or else what led up to it as they tell it, never a cause of your own\n") {
+	if !strings.Contains(a.User, joinRule(40, false)+".\nWrite 2 drafts from these angles, in this order:\n") || !strings.HasSuffix(a.User, ":\n1. how: how the thing works, as the items tell it and as you would explain it to a friend\n2. why: why it happens now: the cause the items state, or else what led up to it as they tell it, never a cause of your own\n") {
 		t.Errorf("the user turn does not end with the angles in order:\n%s", a.User)
 	}
 	if strings.Contains(a.User, "change:") || strings.Contains(a.System, "how:") {

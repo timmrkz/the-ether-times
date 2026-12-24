@@ -151,8 +151,8 @@ func draftFormat(words int) string {
 // shows an ask again that read 115 tokens of 4,303 that way, after a
 // first ask that thought. In the system turn, as they were, the angles
 // made an ask for other angles read the whole prompt again.
-func anglesAsked(angles []Angle, words int) string {
-	return fmt.Sprintf("\n%s.\nWrite %d drafts from these angles, in this order:\n%s", joinRule(words), len(angles), anglesList(angles))
+func anglesAsked(angles []Angle, words int, why bool) string {
+	return fmt.Sprintf("\n%s.\nWrite %d drafts from these angles, in this order:\n%s", joinRule(words, why), len(angles), anglesList(angles))
 }
 
 // joinRule has every draft say what joins its facts, the story's bridge,
@@ -169,10 +169,18 @@ func anglesAsked(angles []Angle, words int) string {
 // the bridge and nothing new. With the part and the bridge alone all four
 // said it. It stands beside the angles: in the format, thousands of
 // tokens before the drafts, a small model listed facts as before.
-func joinRule(words int) string {
+//
+// With why the pages research read give the reason of the news, and the
+// bridge is that and nothing else: told in words to give it, one of four
+// drafts did, on Titan Builder's fees and on the Senate's four seats.
+func joinRule(words int, why bool) string {
 	joined := joinedWords(words)
-	return fmt.Sprintf("After core write joins, the story's bridge: one sentence of at most %d words, no link, on what ties its facts, by name, as the sources say it: "+
-		"the reason they give, or else the plan they are part of, what they lead to, or how the numbers stand to each other. A shared topic or the same days tie nothing.\n"+
+	ties := "the story's bridge: one sentence of at most %d words, no link, on what ties its facts, by name, as the sources say it: " +
+		"the reason they give, or else the plan they are part of, what they lead to, or how the numbers stand to each other. A shared topic or the same days tie nothing.\n"
+	if why {
+		ties = "the story's bridge: one sentence of at most %d words, no link, on why the news happened, by name, as the sources say it under \"" + whyHead + "\".\n"
+	}
+	return fmt.Sprintf("After core write joins, "+ties+
 		"Then write each blurb in two parts that read on as one. tells, about %d words in %s: the core's news as its angle puts it. "+
 		"joined, about %d words in one sentence: what joins says, in this draft's own words, hung on what tells told, with the names joins has and no new fact. "+
 		"News of others is told only for what it says about the core", joinsWords, words-joined, sentencesOf(words-joined), joined)
@@ -474,7 +482,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 		user.WriteString(shareRule(s))
 	}
 	if asked == "" {
-		user.WriteString(anglesAsked(angles, words))
+		user.WriteString(anglesAsked(angles, words, reasonFound(s)))
 		return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, numbersRead...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told}
 	}
 	from.WriteString("\n" + asked)
@@ -527,7 +535,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 			user.WriteString("Tim keeps those polished for him. Write the new drafts each its own way, never their words again.\n")
 		}
 	}
-	user.WriteString(anglesAsked(angles, words))
+	user.WriteString(anglesAsked(angles, words, reasonFound(s)))
 	// His note comes last, after everything it speaks of, so it is the
 	// last the model reads before it writes, and its aim starts from it.
 	// An ask again puts what it adds before it too, see Ask.add.

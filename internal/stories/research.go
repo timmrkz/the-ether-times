@@ -32,8 +32,8 @@ func ResearchFile(res *store.Research) string {
 	// what led up to it after that: among 20 facts a draft passed it over.
 	facts := res.Facts
 	for _, why := range []struct{ joins, head string }{
-		{store.JoinsReason, "Why it happened, as its pages say it:"},
-		{store.JoinsLed, "What led up to it, as its pages say it:"},
+		{store.JoinsReason, whyHead},
+		{store.JoinsLed, "What led up to it, as its pages say it"},
 	} {
 		var joined, rest []store.Fact
 		for _, f := range facts {
@@ -44,7 +44,7 @@ func ResearchFile(res *store.Research) string {
 			}
 		}
 		if len(joined) > 0 {
-			fmt.Fprintf(&w, "%s\n", why.head)
+			fmt.Fprintf(&w, "%s:\n", why.head)
 			writeFacts(&w, joined)
 		}
 		facts = rest
@@ -67,6 +67,16 @@ func ResearchFile(res *store.Research) string {
 		}
 	}
 	return w.String()
+}
+
+// whyHead heads the facts that say why the news happened in a research
+// file, and is what the drafting's ask points to, see joinRule.
+const whyHead = "Why it happened, as its pages say it"
+
+// reasonFound says the research of s found why the news happened.
+func reasonFound(s store.Story) bool {
+	r := s.Found()
+	return r != nil && slices.ContainsFunc(r.Facts, func(f store.Fact) bool { return f.Joins == store.JoinsReason })
 }
 
 // writeFacts writes facts one a line. Each carries the page's own words
