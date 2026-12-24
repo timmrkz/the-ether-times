@@ -134,6 +134,11 @@ func (b Build) AsStored() (Build, bool) {
 // their entries, see Source.Fetch.
 type List struct {
 	Channels []Build `json:"channels"`
+	// NoBuild names the channels whose entry was looked for and is not
+	// there, so no build of them is published. A channel in neither was
+	// not looked for, or its entry could not be read, and nothing is
+	// known of it.
+	NoBuild []string `json:"-"`
 }
 
 var (

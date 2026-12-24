@@ -130,7 +130,10 @@ func (c *updating) SetMode(mode string) error {
 		}
 		s.Problem, s.Detail, s.Step = "", "", ""
 		s.Next, s.NextName, s.NextCommit, s.Written, s.Total = "", "", "", 0, 0
-		// The channels of the new mode, as far as they were read.
+		// The channels of the new mode, as far as they were read. One that
+		// had no build when GitHub's were last read may have one by now, so
+		// that is said again only once this look has read its entry.
+		c.list.NoBuild = nil
 		c.listLocked(s)
 	})
 	c.picking.Unlock()

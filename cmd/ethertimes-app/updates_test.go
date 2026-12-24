@@ -66,6 +66,9 @@ type channelServer struct {
 	// made is when a build was made, by its version, signed with it as
 	// its order. A build not in it has no order, as before orders.
 	made map[string]time.Time
+	// holdEntries, when set, keeps every entry from answering until it is
+	// closed.
+	holdEntries chan struct{}
 	// status is what every entry answers with instead of itself, when set.
 	status int
 	// client is what the app reaches the server with, when it is not the
@@ -100,7 +103,7 @@ func newChannelServer(t *testing.T) *channelServer {
 		if ok {
 			cs.fetched[r.URL.Path]++
 		}
-		slow, asked := cs.slow, cs.asked
+		slow, asked, held := cs.slow, cs.asked, cs.holdEntries
 		if cs.slowOnly != "" && !strings.Contains(r.URL.Path, cs.slowOnly) {
 			slow = nil
 		}
@@ -109,6 +112,12 @@ func newChannelServer(t *testing.T) *channelServer {
 		case isEntry:
 			if channel == "main" {
 				cs.hits.Add(1)
+			}
+			if held != nil {
+				select {
+				case <-held:
+				case <-r.Context().Done():
+				}
 			}
 			switch {
 			case status != 0:
@@ -1705,6 +1714,45 @@ func TestTheEntriesReadAreTheOpenPullRequests(t *testing.T) {
 	c.pullsSeen([]github.Pull{{Number: 20, Ours: true}, {Number: 22}})
 	if chans, all := c.entryChannels(); !slices.Equal(chans, []string{"main", "pr-20"}) || !all {
 		t.Errorf("once GitHub answered: %v, all %v", chans, all)
+	}
+}
+
+// A channel found to have no build goes on saying so through a look that
+// cannot read its entry, and stops once a look reads a build of it.
+func TestNoBuildYetStaysThroughALookThatFails(t *testing.T) {
+	cs := newChannelServer(t)
+	main := [3]string{"main", "0.3.0-main.4", "main"}
+	cs.publish(t, main)
+	cs.mu.Lock()
+	cs.open = []github.Pull{{Number: 21, Title: "twenty-one", Ours: true}}
+	cs.mu.Unlock()
+	c, _ := testUpdatingAs(t, cs, "main", "", "0.3.0-main.4")
+	c.after = never
+	noBuild := func() bool {
+		t.Helper()
+		c.check()
+		s := c.State()
+		if got := channelIDs(s); got != "main pr-21" {
+			t.Fatalf("listed %s, want main and pr-21", got)
+		}
+		return s.Channels[1].NoBuild
+	}
+	if !noBuild() {
+		t.Error("pr-21, whose entry is not there, is not said to have no build")
+	}
+	answer := func(status int) {
+		cs.mu.Lock()
+		defer cs.mu.Unlock()
+		cs.status = status
+	}
+	answer(http.StatusServiceUnavailable)
+	if !noBuild() {
+		t.Error("a look whose reads failed took away that pr-21 has no build")
+	}
+	answer(0)
+	cs.publish(t, main, [3]string{"pr-21", "0.3.0-pr21.5", "twenty-one"})
+	if noBuild() {
+		t.Error("pr-21 is said to have no build once its build was read")
 	}
 }
 

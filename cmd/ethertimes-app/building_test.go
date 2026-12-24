@@ -227,6 +227,65 @@ func TestAPullRequestWithNoBuildPublishedIsBuiltHere(t *testing.T) {
 	}
 }
 
+// Turned over from Build on this Mac to Update from GitHub, the page says
+// a channel has no build yet only once its entry was looked for and was
+// not there. Built here no entry is read, and on 24 December 2026 every
+// channel in Tim's list said no build yet until the look ended. The same
+// for a build published while the app built here, after a look before
+// had found none.
+func TestBackFromBuildingHereNoBuildIsSaidOnlyOnceLookedFor(t *testing.T) {
+	cs := newChannelServer(t)
+	builds := [][3]string{{"main", "0.4.0-main.1111111", "main"}, {"pr-20", "0.4.0-pr20.2222222", "twenty"}}
+	cs.publish(t, builds...)
+	ours := func(n int) github.Pull { return github.Pull{Number: n, Head: pushed, Ours: true} }
+	f := &fakeBuilder{newest: running, pulls: []github.Pull{ours(20), ours(21), ours(22)}}
+	c, _ := testUpdatingAs(t, cs, "main", "", "0.4.0-main.1111111")
+	c.after = never
+	c.builder, c.github = f, &fakeGitHub{pulls: f}
+	c.state.CanBuild, c.state.Mode, c.state.Commit = true, "build", running
+	var mu sync.Mutex
+	told := map[string]bool{}
+	c.emit = func(s UpdateState) {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, ch := range s.Channels {
+			told[ch.ID] = told[ch.ID] || ch.NoBuild
+		}
+	}
+	turn := func(mode string) string {
+		t.Helper()
+		mu.Lock()
+		clear(told)
+		mu.Unlock()
+		if err := c.SetMode(mode); err != nil {
+			t.Fatal(err)
+		}
+		waitDone(t, c, "the look in the mode "+modeName(mode), func(s UpdateState) bool { return s.Mode == mode && s.Phase == "current" })
+		mu.Lock()
+		defer mu.Unlock()
+		var said []string
+		for _, id := range []string{"main", "pr-20", "pr-21", "pr-22"} {
+			if no, listed := told[id]; !listed {
+				t.Errorf("%s was not listed", id)
+			} else if no {
+				said = append(said, id)
+			}
+		}
+		return strings.Join(said, " ")
+	}
+	c.checkNow()
+	if got := turn(""); got != "pr-21 pr-22" {
+		t.Errorf("no build yet was said of %q, want pr-21 and pr-22 alone, whose entries are not there", got)
+	}
+	if got := turn("build"); got != "" {
+		t.Errorf("built here, no build yet was said of %q", got)
+	}
+	cs.publish(t, append(builds, [3]string{"pr-21", "0.4.0-pr21.3333333", "twenty-one"})...)
+	if got := turn(""); got != "pr-22" {
+		t.Errorf("with pr-21 published meanwhile, no build yet was said of %q, want pr-22 alone", got)
+	}
+}
+
 // A pull request GitHub's API no longer names as open has been merged or
 // closed, and nothing is built of it. GitHub says which.
 func TestAPullRequestNoLongerOpenIsNotBuilt(t *testing.T) {

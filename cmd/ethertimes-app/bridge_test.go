@@ -29,7 +29,10 @@ package main
 // both. GET /report/made says what each
 // report Report a Problem made holds. GET /outside lists what was asked
 // of the outside. POST /github/down makes GitHub's API answer 503 to the
-// open pull requests in the walk of Updates, until POST /github/up.
+// open pull requests in the walk of Updates, until POST /github/up. POST
+// /github/publish opens pull request 21 there with a build of its own,
+// and POST /github/hold keeps every channel's entry from answering until
+// POST /github/release.
 
 import (
 	"archive/zip"
@@ -601,13 +604,14 @@ func TestWalks(t *testing.T) {
 			s.tellWindow(b)
 			o := &outside{}
 			var cs *channelServer
+			published := [][3]string{{"main", "0.4.0-main.1111111", "main"}, {"pr-20", "0.4.0-pr20.2222222", "twenty"}}
 			// The walk of Updates follows channels read from a server
 			// of signed builds of its own, as the tests of updating do,
 			// running main's build. Every other walk is told nothing
 			// is followed.
 			if name == "updates" {
 				cs = newChannelServer(t)
-				cs.publish(t, [3]string{"main", "0.4.0-main.1111111", "main"}, [3]string{"pr-20", "0.4.0-pr20.2222222", "twenty"})
+				cs.publish(t, published...)
 				u := updatingFor(t, cs, false, "main", "", "0.4.0-main.1111111", func(u UpdateState) { updatesEvent.to(s.tell, u) })
 				cleanStaged(t, u)
 				// A Mac that can build, whose build never ends by itself.
@@ -645,17 +649,31 @@ func TestWalks(t *testing.T) {
 					reads.release()
 				}
 			})
-			// GitHub's API down and up again, for the walk of Updates.
+			// GitHub's API down and up again, one more pull request
+			// published, and the entries held and let go, so a walk sees
+			// what the channel list says before they are read. For the
+			// walk of Updates.
 			mux.HandleFunc("POST /github/{what}", func(w http.ResponseWriter, r *http.Request) {
 				if cs == nil {
 					http.Error(w, "only the walk of Updates reads GitHub", http.StatusNotFound)
 					return
 				}
+				if r.PathValue("what") == "publish" {
+					cs.publish(t, append(published, [3]string{"pr-21", "0.4.0-pr21.3333333", "twenty-one"})...)
+					return
+				}
 				cs.mu.Lock()
 				defer cs.mu.Unlock()
-				cs.openErr = nil
-				if r.PathValue("what") == "down" {
+				switch r.PathValue("what") {
+				case "down":
 					cs.openErr = errors.New("GitHub answered 503 Service Unavailable to the open pull requests")
+				case "up":
+					cs.openErr = nil
+				case "hold":
+					cs.holdEntries = make(chan struct{})
+				case "release":
+					close(cs.holdEntries)
+					cs.holdEntries = nil
 				}
 			})
 			// What the menu bar sends, which a browser has no menu bar for.
