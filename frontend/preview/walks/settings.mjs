@@ -4,7 +4,8 @@
 // typed and is there when Settings opens again, a search shows only what
 // it found with the letters it found marked, a shortcut takes the key it
 // is given, leaving the act that had it with none until the arrow gives
-// both theirs back, the theme picked is worn at once, and an X account
+// both theirs back, the theme picked is worn at once, the profile links
+// open in is pasted as its path, and an X account
 // connected before the app read bookmarks asks for Connect, there and in
 // a toast on Today as Collect runs. Publish to is walked in substack.mjs.
 // See The walks in docs/TESTING.md.
@@ -173,6 +174,34 @@ try {
   await theme.click();
   await page.locator('[role="option"]', { hasText: "As the system" }).click();
   await until(() => document.documentElement.dataset.theme === undefined);
+
+  say("The Profile Path pasted into Links open in says the browser and the profile it stands for, is there when Settings opens again, is found by chrome, and one that is none is refused at the field");
+  const links = page.getByRole("textbox", { name: "Links open in", exact: true });
+  const linksSay = (what) =>
+    until((what) => [...document.querySelectorAll(".settings .item")].some((r) => r.querySelector(".head")?.textContent.startsWith("Links open in") && r.querySelector(".words .small")?.textContent.trim().startsWith(what)), what);
+  await linksSay("Links open where the Mac opens them");
+  await links.fill("Profile 1");
+  await linksSay("That is no Profile Path of Chrome");
+  await links.fill("/Users/tim/Library/Application Support/Google/Chrome/Profile 1");
+  await linksSay("Google Chrome · Profile 1");
+  await open();
+  await linksSay("Google Chrome · Profile 1");
+  expect((await links.inputValue()) === "~/Library/Application Support/Google/Chrome/Profile 1", `the field holds ${await links.inputValue()}`);
+  // At the foot of the page, scrolled to: the mark is on the row the pointer
+  // is on, and says how to find the path.
+  await links.hover();
+  await page.getByRole("button", { name: "About Links open in", exact: true }).hover();
+  await page.getByText("copy the path beside Profile Path").waitFor();
+  const mark = await page.getByRole("button", { name: "About Links open in", exact: true }).boundingBox();
+  const field = await links.boundingBox();
+  expect(Math.abs(mark.y - field.y) < 80, `the mark of Links open in is ${Math.round(mark.y - field.y)} px from its field`);
+  await search.fill("chrome");
+  await until(() => [...document.querySelectorAll(".settings mark")].some((m) => m.textContent === "Chrome"));
+  expect((await links.count()) === 1 && (await budget.count()) === 0, "the search for chrome does not show the links alone");
+  await search.press("Escape");
+  await budget.waitFor();
+  await links.fill("");
+  await linksSay("Links open where the Mac opens them");
 
   say("An X account connected before the app read its bookmarks still posts, and asks for Connect once more with no Client ID to paste");
   await page.evaluate(() => fetch("/x/connect", { method: "POST", body: "0" }));

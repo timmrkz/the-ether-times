@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"ethertimes/internal/browser"
 )
 
 // Default is a setting with its value until Tim changes it.
@@ -34,6 +36,8 @@ const (
 	// GroupEditor holds the editorial brief and the house style the
 	// language model reads, and how many drafts it writes.
 	GroupEditor = "editor"
+	// GroupLinks holds where the links of the app open.
+	GroupLinks = "links"
 )
 
 // Keys of the settings other code reads.
@@ -78,6 +82,9 @@ const (
 	FarcasterChannel = "farcaster_channel"
 	// KitTestTag is the tag in Kit a test email goes to.
 	KitTestTag = "kit_test_tag"
+	// LinksProfile is the Profile Path of the browser profile links open
+	// in. It is kept as Data.LinksOpen, its browser and its folder.
+	LinksProfile = "links_profile"
 )
 
 // DefaultEditorialBrief is the editorial brief until Tim writes their own.
@@ -166,6 +173,7 @@ var Defaults = []Default{
 	{"masthead", mustJSON(DefaultMasthead), "The heading at the top of the newsletter. {weekday} is the day it goes out. The sender already names the newsletter. Empty for none", GroupBrief},
 	{"dateline", mustJSON(DefaultDateline), "The small line under the heading. {weekday} and {date} are the day it goes out, {number} the brief's number and {minutes} its reading time. Empty for none", GroupBrief},
 	{"footer", mustJSON(DefaultFooter), "The text at the foot of the newsletter, under a line. Markdown links work, like [Kit](https://kit.com)", GroupBrief},
+	{LinksProfile, `""`, "The browser profile every link opens in, so you are logged in there. In that profile of Chrome, open chrome://version, copy the path beside Profile Path and paste it here. It works the same in Brave, Edge, Vivaldi and Chromium. Empty to open links where the Mac opens them", GroupLinks},
 }
 
 func mustJSON(v any) string {
@@ -199,6 +207,9 @@ type Setting struct {
 	// Min is the least a number setting takes, so the window's arrow
 	// keys step no lower, and nil for any other kind.
 	Min *int `json:"min,omitempty"`
+	// Says is what the value stands for, in words under the setting's
+	// name, for one whose value does not say it at a glance.
+	Says string `json:"says,omitempty"`
 }
 
 // AllSettings lists every setting with its value now.
@@ -216,6 +227,13 @@ func (d *Data) AllSettings() []Setting {
 		}
 		if v, ok := d.Settings[def.Key]; ok {
 			s.Value, s.UpdatedAt = v.Value, v.UpdatedAt
+		}
+		if def.Key == LinksProfile {
+			s.Value = json.RawMessage(mustJSON(browser.Path(d.LinksOpen.App, d.LinksOpen.Folder)))
+			s.Says = "Links open where the Mac opens them"
+			if d.LinksOpen.Folder != "" {
+				s.Says = d.LinksOpen.App + " · " + d.LinksOpen.Folder
+			}
 		}
 		out = append(out, s)
 	}
@@ -305,6 +323,17 @@ func (d *Data) SetSetting(key string, value json.RawMessage, at time.Time) error
 			return err
 		}
 		value = json.RawMessage(mustJSON(id))
+	case LinksProfile:
+		var text string
+		if err := json.Unmarshal(value, &text); err != nil {
+			return err
+		}
+		app, folder, err := browser.Profile(text)
+		if err != nil {
+			return err
+		}
+		d.LinksOpen = Where{App: app, Folder: folder}
+		return nil
 	}
 	if kindOf(value) == "number" {
 		var n float64

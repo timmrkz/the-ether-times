@@ -63,7 +63,6 @@ The query of the page tells the fake Go side what to pretend,
 | `?listfails` | the list of builds cannot be read |
 | `?updatesoff` | updating turned off |
 | `?canbuild` | a Mac with what a build needs, so the icon beside Check turns it over to Build on this Mac, and `?buildmode` that mode picked, a look building for a few seconds |
-| `?refused` | macOS keeps the app from the browsers' profiles, one chosen before, so Links in Settings says so |
 | `?nosources` | no sources added yet. Otherwise Sources shows the sources under the table |
 | `?nostories` | no brief yet on Today. Otherwise Today has eleven stories, of all three kinds: six in the brief, each with four drafts, and five in Rejected, and every act undoes from a stack |
 | `?failing` | a link of the brief's first story answers 404, so the preview and Publish name a failing check |

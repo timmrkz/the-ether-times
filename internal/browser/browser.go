@@ -4,31 +4,28 @@
 // lives in the profile's cookies, so naming the profile is enough, and
 // the browser picks one of its windows or opens one.
 //
+// It reads nothing of a browser's. The profile is named by the path the
+// browser itself shows, Profile Path on its page chrome://version, pasted
+// into Settings, since macOS keeps every app from the browsers' folders
+// from version 27 on.
+//
 // Ported from Speaker Trail's internal/browser, where it opens LinkedIn
 // profiles, see open-in-profile.md in its docs for why and how it was
-// tested. What differs: the browsers' Local State is read through an
-// afero.Fs, so a test stays off the disk, and starting the browser is in
-// open_darwin.go, the one file only a Mac builds.
+// tested. Starting the browser is in open_darwin.go, the one file only a
+// Mac builds.
 package browser
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net/url"
-	"os"
-	"path/filepath"
-	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
-
-	"github.com/spf13/afero"
 )
 
-// Apps are the browsers whose profiles the app can name, and the folder
-// under ~/Library/Application Support each keeps its Local State in.
+// Apps are the browsers the app can open a link in, and the folder under
+// ~/Library/Application Support each keeps its profiles in.
 var Apps = []struct{ App, Folder string }{
 	{"Google Chrome", "Google/Chrome"},
 	{"Brave Browser", "BraveSoftware/Brave-Browser"},
@@ -37,91 +34,46 @@ var Apps = []struct{ App, Folder string }{
 	{"Chromium", "Chromium"},
 }
 
-// Profile is one profile of a browser: the folder the browser knows it
-// by, which never changes, and the name given to it, which may.
-type Profile struct {
-	Folder string `json:"folder"`
-	Name   string `json:"name"`
-}
+// support is the folder of the Mac every browser keeps its profiles
+// under, in the home folder.
+const support = "/Library/Application Support/"
 
-func folderOf(app string) (string, bool) {
-	for _, a := range Apps {
-		if a.App == app {
-			return a.Folder, true
-		}
+// errNoProfile never holds what was pasted, which may be anything and
+// would reach the app's log.
+var errNoProfile = errors.New("that is no Profile Path of Chrome, Brave, Edge, Vivaldi or Chromium. Open chrome://version in the profile you want and copy it from there")
+
+// Profile reads the browser and the profile's folder out of a Profile
+// Path as it was pasted, whole, in quotes or with its name before it. Both
+// are empty for no path. The window of a guest is refused: nobody is
+// logged in there, and it is gone once closed.
+func Profile(path string) (app, folder string, err error) {
+	path = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(path), "Profile Path"))
+	path = strings.TrimRight(strings.Trim(path, `"'`), "/")
+	if path == "" {
+		return "", "", nil
 	}
-	return "", false
-}
-
-// ErrNoBrowser says the browser has no Local State, so it is not on this
-// Mac or was never started.
-var ErrNoBrowser = errors.New("this browser has no profiles on this Mac")
-
-// ErrRefused says the Mac keeps the app from reading the browser's Local
-// State. From macOS 27 on it refuses every app the folders of the
-// browsers until the user allows it under Files & Folders in System
-// Settings, and shows no question when it does.
-var ErrRefused = errors.New("macOS keeps the app from reading the profiles of this browser")
-
-// Profiles reads the profiles of app from its Local State under support,
-// which is ~/Library/Application Support on a Mac, sorted by name. Only
-// the names of the profiles are read, nothing else of the browser's.
-func Profiles(fsys afero.Fs, support, app string) ([]Profile, error) {
-	folder, ok := folderOf(app)
+	_, rest, ok := strings.Cut(path, support)
 	if !ok {
-		return nil, fmt.Errorf("%s is not a browser the app can open links in", app)
+		return "", "", errNoProfile
 	}
-	raw, err := afero.ReadFile(fsys, filepath.Join(support, folder, "Local State"))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, ErrNoBrowser
+	for _, a := range Apps {
+		folder, ok := strings.CutPrefix(rest, a.Folder+"/")
+		if ok && plainFolder(folder) && folder != "Guest Profile" && folder != "System Profile" {
+			return a.App, folder, nil
+		}
 	}
-	if errors.Is(err, fs.ErrPermission) {
-		return nil, ErrRefused
-	}
-	if err != nil {
-		return nil, err
-	}
-	return parseLocalState(raw, app)
+	return "", "", errNoProfile
 }
 
-// parseLocalState reads the profiles out of a browser's Local State,
-// which another program wrote, so it is untrusted. A folder name goes
-// to the browser as an argument, so one that could name a path
-// elsewhere, or carries a control character, is left out.
-func parseLocalState(raw []byte, app string) ([]Profile, error) {
-	var state struct {
-		Profile struct {
-			InfoCache map[string]struct {
-				Name string `json:"name"`
-			} `json:"info_cache"`
-		} `json:"profile"`
-	}
-	if err := json.Unmarshal(raw, &state); err != nil {
-		return nil, fmt.Errorf("the Local State of %s cannot be read: %w", app, err)
-	}
-	out := make([]Profile, 0, len(state.Profile.InfoCache))
-	for dir, p := range state.Profile.InfoCache {
-		if !plainFolder(dir) {
-			continue
+// Path is the Profile Path of the profile folder of app, from the home
+// folder on, and empty for one the app does not open links in.
+func Path(app, folder string) string {
+	for _, a := range Apps {
+		if a.App == app && plainFolder(folder) {
+			return "~" + support + a.Folder + "/" + folder
 		}
-		name := strings.Map(func(r rune) rune {
-			if unicode.IsControl(r) {
-				return -1
-			}
-			return r
-		}, p.Name)
-		if name == "" {
-			name = dir
-		}
-		out = append(out, Profile{Folder: dir, Name: name})
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Name != out[j].Name {
-			return out[i].Name < out[j].Name
-		}
-		return out[i].Folder < out[j].Folder
-	})
-	return out, nil
+	return ""
 }
 
 // plainFolder is a profile folder the way Chrome names them, Default or
@@ -132,54 +84,6 @@ func plainFolder(dir string) bool {
 		return false
 	}
 	return !strings.ContainsFunc(dir, unicode.IsControl)
-}
-
-// Browser is one browser on this Mac with its profiles.
-type Browser struct {
-	App      string    `json:"app"`
-	Profiles []Profile `json:"profiles"`
-}
-
-// Found lists every browser of Apps with a profile on this Mac, read
-// anew each time, so a profile made since shows. Refused are those the
-// Mac kept the app from reading, see ErrRefused, which it allows one by
-// one: each may be there with profiles all the same.
-func Found(fsys afero.Fs, support string) (found []Browser, refused []string) {
-	found = []Browser{}
-	for _, b := range Apps {
-		ps, err := Profiles(fsys, support, b.App)
-		if errors.Is(err, ErrRefused) {
-			refused = append(refused, b.App)
-		}
-		if err != nil || len(ps) == 0 {
-			continue
-		}
-		found = append(found, Browser{App: b.App, Profiles: ps})
-	}
-	return found, refused
-}
-
-// Where is where links open: the profile folder of app chosen, or else,
-// with none chosen, the only profile of the only browser found. Both are
-// empty when it is neither, and a link then opens where the Mac opens
-// links.
-func Where(app, folder string, found []Browser) (string, string) {
-	if folder == "" && len(found) == 1 && len(found[0].Profiles) == 1 {
-		return found[0].App, found[0].Profiles[0].Folder
-	}
-	return app, folder
-}
-
-// Has says whether found holds the profile folder of app.
-func Has(found []Browser, app, folder string) bool {
-	for _, b := range found {
-		for _, p := range b.Profiles {
-			if b.App == app && p.Folder == folder {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // CheckLink passes only an https link without spaces. A link is
@@ -197,31 +101,16 @@ func CheckLink(link string) error {
 }
 
 // openable says why link cannot open in the profile folder of app, nil
-// when it can. The folder has to be one of the browser's profiles still,
-// because Chrome makes a new, logged out profile for a folder it does not
-// know. Where the Mac refuses that look, see ErrRefused, the link opens
-// all the same: the folder was read from the browser when it was chosen,
-// and naming it to the browser reads nothing of the browser's.
-func openable(fsys afero.Fs, support, app, folder, link string) error {
+// when it can. Whether the profile is still there is not known: Chrome
+// makes one that is gone anew, empty.
+func openable(app, folder, link string) error {
 	if err := CheckLink(link); err != nil {
 		return err
 	}
-	if !plainFolder(folder) {
-		return fmt.Errorf("%q is not a profile of %s", folder, app)
+	if Path(app, folder) == "" {
+		return fmt.Errorf("%q of %s is no profile the app opens links in", folder, app)
 	}
-	profiles, err := Profiles(fsys, support, app)
-	if errors.Is(err, ErrRefused) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	for _, p := range profiles {
-		if p.Folder == folder {
-			return nil
-		}
-	}
-	return fmt.Errorf("%s has no profile %q any more. Choose another in Settings", app, folder)
+	return nil
 }
 
 // Command is what open is run with: a second copy of the browser, -n,
@@ -233,14 +122,4 @@ func Command(app, folder, link string, background bool) []string {
 		args = append(args, "-g")
 	}
 	return append(args, "-a", app, "--args", "--profile-directory="+folder, link)
-}
-
-// Support is ~/Library/Application Support, where the browsers keep
-// their Local State on a Mac.
-func Support() string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(home, "Library", "Application Support")
 }

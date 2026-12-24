@@ -158,8 +158,8 @@ type Data struct {
 	// Found is how the last run of Find sources ended, nil before the
 	// first, so Suggested says it after a restart, see internal/discover.
 	Found *FindEnd `json:"found,omitempty"`
-	// LinksOpen is the browser profile every link opens in, chosen in
-	// Settings, see internal/browser. Empty, a link opens where the Mac
+	// LinksOpen is the browser profile every link opens in, the setting
+	// LinksProfile, see internal/browser. Empty, a link opens where the Mac
 	// opens links.
 	LinksOpen Where `json:"links_open,omitzero"`
 	// Looked is when Find sources last asked something, see

@@ -83,8 +83,6 @@ export const CALLS = {
   RemoveKey: first,
   ConnectX: plain,
   CancelConnectX: plain,
-  LinksOpen: "asks",
-  SetLinksOpen: first,
   Shortcuts: "asks",
   SetShortcuts: (keys: Record<string, string>) =>
     Object.entries(keys)

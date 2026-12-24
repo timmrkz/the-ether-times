@@ -545,6 +545,38 @@ func TestASubstackAddressIsKeptAsItsHost(t *testing.T) {
 	}
 }
 
+// The profile links open in is pasted as its path and kept as its browser
+// and folder, where builds before the field kept the one picked from a
+// list, so that one shows in the field.
+func TestTheProfileLinksOpenInIsKeptFromItsPath(t *testing.T) {
+	var d Data
+	d.fill()
+	kept := func(app, folder, path, says string) {
+		t.Helper()
+		if s, _ := d.Setting(LinksProfile); d.LinksOpen != (Where{App: app, Folder: folder}) || d.Text(LinksProfile) != path || s.Says != says {
+			t.Errorf("links open in %+v, shown as %s, %q", d.LinksOpen, s.Value, s.Says)
+		}
+	}
+	set := func(text string) error {
+		return d.SetSetting(LinksProfile, json.RawMessage(mustJSON(text)), start)
+	}
+	kept("", "", "", "Links open where the Mac opens them")
+	d.LinksOpen = Where{App: "Google Chrome", Folder: "Default"}
+	kept("Google Chrome", "Default", "~/Library/Application Support/Google/Chrome/Default", "Google Chrome · Default")
+	if err := set("/Users/tim/Library/Application Support/Google/Chrome/Profile 1"); err != nil {
+		t.Fatal(err)
+	}
+	kept("Google Chrome", "Profile 1", "~/Library/Application Support/Google/Chrome/Profile 1", "Google Chrome · Profile 1")
+	if err := set("Profile 1"); err == nil {
+		t.Error("a name alone was taken as a path")
+	}
+	kept("Google Chrome", "Profile 1", "~/Library/Application Support/Google/Chrome/Profile 1", "Google Chrome · Profile 1")
+	if err := set(""); err != nil {
+		t.Fatal(err)
+	}
+	kept("", "", "", "Links open where the Mac opens them")
+}
+
 // A Farcaster channel is kept as its name, with or without its slash,
 // and one that is no channel's name, a link too, is refused at the
 // field. Farcaster is off
