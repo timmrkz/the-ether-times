@@ -1104,7 +1104,6 @@ export interface SourcesPage {
   read: number;
   healthy: number;
   failing: number;
-  empty: number;
   look: number;
   suggested: number;
   sources: SourceRow[];
@@ -1138,11 +1137,11 @@ export interface SourceRow {
   state: string;
   // wait is a source not read for want of a key or a budget, some a site
   // read but for some of its places.
-  health: "new" | "good" | "warn" | "some" | "bad" | "wait";
+  health: "new" | "good" | "some" | "bad" | "wait";
   says: string;
   // The rest of what Health says, behind the row's info mark: that it
   // was not collected yet, how often it failed and what the last failure
-  // said, which places of a site failed, how long nothing new came, or why it was skipped. Empty for OK.
+  // said, which places of a site failed, why it was skipped, or for how long an OK source had nothing new. Empty when there is nothing more.
   why: string;
   // Listed under Failing, as Go judges it.
   look: boolean;

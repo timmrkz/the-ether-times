@@ -27,12 +27,11 @@ type SourcesPage struct {
 	Budget   int64 `json:"budget"`
 	OnCourse int64 `json:"on_course"`
 	// How the sources stand, see store.Tally: Read the ones collections
-	// read, Healthy, Failing and Empty of those by their health, Look the
+	// read, Healthy and Failing of those by their health, Look the
 	// ones under Failing, and Suggested the ones waiting for Tim.
 	Read      int         `json:"read"`
 	Healthy   int         `json:"healthy"`
 	Failing   int         `json:"failing"`
-	Empty     int         `json:"empty"`
 	Look      int         `json:"look"`
 	Suggested int         `json:"suggested"`
 	Sources   []SourceRow `json:"sources"`
@@ -48,7 +47,7 @@ type SourceRow struct {
 	Kind    string `json:"kind"`
 	Address string `json:"address"`
 	State   string `json:"state"`
-	// Health is new, good, warn, bad or wait, Says the word or two of it,
+	// Health is new, good, some, bad or wait, Says the word or two of it,
 	// and Why the rest, what the last failure said, empty when there is
 	// nothing more, see store.Source.HealthAt.
 	Health string `json:"health"`
@@ -182,7 +181,7 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 			page.Sources = append(page.Sources, r)
 		}
 		t := d.Tally(now)
-		page.Read, page.Healthy, page.Failing, page.Empty, page.Look, page.Suggested = t.Read, t.Healthy, t.Failing, t.Empty, t.Look, t.Suggested+len(costly)
+		page.Read, page.Healthy, page.Failing, page.Look, page.Suggested = t.Read, t.Healthy, t.Failing, t.Look, t.Suggested+len(costly)
 	})
 	for i := range page.Sources {
 		r := &page.Sources[i]
