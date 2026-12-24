@@ -124,8 +124,8 @@ func TestAnOpenQuestionIsSearchedFor(t *testing.T) {
 }
 
 // The question for why a story happened is searched for before every
-// other, as the user chose on 24 December 2026: asked beside the others
-// the model may pick any. Where no page would answer it, one of the others
+// other, part of the design the user picked on 24 December 2026: asked
+// beside the others the model may pick any. Where no page would answer it, one of the others
 // is, and with none for the reason they are asked about once.
 func TestTheReasonIsSearchedForFirst(t *testing.T) {
 	t.Parallel()

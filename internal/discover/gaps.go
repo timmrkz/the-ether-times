@@ -189,8 +189,8 @@ func (f *Finder) Seek(ctx context.Context, m stories.Model, s Seeking) (Sought, 
 
 // pick is the question of s to search for, by its place in s.Open. The one
 // for the story's reason, first when it is wanted, comes before every
-// other, as the user chose on 24 December 2026, and the others are asked
-// about only when no page would answer it.
+// other, part of the design the user picked on 24 December 2026, and the
+// others are asked about only when no page would answer it.
 func (s Seeking) pick(ctx context.Context, m stories.Model) (stories.Gap, error) {
 	headline := headlineOf(&s.Story, store.Item{})
 	ask := func(from int, open []store.Question) (stories.Gap, error) {
