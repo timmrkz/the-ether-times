@@ -62,7 +62,6 @@ type polisher struct {
 	mu       sync.Mutex
 	answers  []string
 	checks   []map[string]ruling
-	last     map[string]ruling
 	instead  map[string]string
 	polishes []Ask
 	checked  []Ask
@@ -77,16 +76,18 @@ func (p *polisher) ask(ctx context.Context, a Ask) (string, error) {
 	if mends(a) {
 		return put(a, p.instead), nil
 	}
-	if looks(a) && rereads(a) {
-		return ruled(a, p.last), nil
-	}
-	if looks(a) {
-		p.checked, p.last = append(p.checked, a), nil
+	if ofNumbers(a) {
 		if len(p.checks) == 0 {
 			return ruled(a, nil), nil
 		}
-		p.last = p.checks[min(len(p.checked), len(p.checks))-1]
-		return ruled(a, p.last), nil
+		return ruled(a, p.checks[min(len(p.checked)+1, len(p.checks))-1]), nil
+	}
+	if looks(a) {
+		p.checked = append(p.checked, a)
+		if len(p.checks) == 0 {
+			return ruled(a, nil), nil
+		}
+		return ruled(a, p.checks[min(len(p.checked), len(p.checks))-1]), nil
 	}
 	p.polishes = append(p.polishes, a)
 	return p.answers[min(len(p.polishes), len(p.answers))-1], nil

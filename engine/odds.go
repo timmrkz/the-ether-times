@@ -2,6 +2,8 @@ package engine
 
 import (
 	"math"
+	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -29,37 +31,36 @@ type token struct {
 	} `json:"top_logprobs"`
 }
 
-// odds is, for each place of the answer written where one of choices
-// stands, how likely each of them was there, in the order of choices and
-// adding up to 1. A choice may take several tokens, and is told from the
-// others by its first.
+// odds is, for each value of the answer written that is one of choices,
+// how likely each of them was there, in the order of choices and adding up
+// to 1. A choice may take several tokens, and is told from the others by
+// its first. Only a whole value is one: a "no" among other words is text.
 func odds(written []token, choices []string) [][]float64 {
+	var text strings.Builder
+	starts := make([]int, len(written))
+	for i, w := range written {
+		starts[i] = text.Len()
+		text.WriteString(w.Token)
+	}
 	var out [][]float64
-	rest := ""
-	for _, w := range written {
-		piece := bare(w.Token)
-		if piece == "" {
-			continue
-		}
-		if rest != "" {
-			// The rest of the choice before it is not another choice.
-			after, ok := strings.CutPrefix(rest, piece)
-			if ok {
-				rest = after
-				continue
-			}
-			rest = ""
-		}
-		at := begins(piece, choices)
+	for _, m := range value.FindAllStringSubmatchIndex(text.String(), -1) {
+		at := slices.Index(choices, text.String()[m[2]:m[3]])
 		if at < 0 {
 			continue
 		}
-		rest = choices[at][len(piece):]
+		// The last token that starts at or before the word has its start.
+		i, found := slices.BinarySearch(starts, m[2])
+		for found && i+1 < len(starts) && starts[i+1] == m[2] {
+			i++
+		}
+		if !found {
+			i--
+		}
 		of, sum := make([]float64, len(choices)), 0.0
-		for _, t := range w.Top {
-			if i := begins(bare(t.Token), choices); i >= 0 {
+		for _, t := range written[i].Top {
+			if c := begins(bare(t.Token), choices); c >= 0 {
 				p := math.Exp(min(t.Logprob, 0))
-				of[i] += p
+				of[c] += p
 				sum += p
 			}
 		}
@@ -76,6 +77,10 @@ func odds(written []token, choices []string) [][]float64 {
 	}
 	return out
 }
+
+// value is a string of one word that is a value of a JSON answer: what
+// follows it is not the colon a key has.
+var value = regexp.MustCompile(`"([a-z]+)"\s*[,}\]]`)
 
 // bare is a token without the marks of the JSON around it.
 func bare(token string) string { return strings.Trim(token, "\"[]{},: \t\n") }

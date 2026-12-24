@@ -65,3 +65,16 @@ func TestAskSaysHowSureTheModelWas(t *testing.T) {
 		t.Errorf("the answer %q to %v", a.Text, asked)
 	}
 }
+
+// A word that is a choice counts only where it is the whole of a value, not
+// among other words or as a key.
+func TestOnlyAWholeValueIsAChoice(t *testing.T) {
+	t.Parallel()
+	var written []token
+	for _, piece := range []string{`{"no":[{"lines":"`, "no", " fee", `","same":"`, "yes", `"},{"lines":"yes`, ` it is","same"`, `:"no`, `"}]}`} {
+		written = append(written, token{Token: piece})
+	}
+	if got := odds(written, []string{"yes", "no"}); !slices.EqualFunc(got, [][]float64{{1, 0}, {0, 1}}, slices.Equal) {
+		t.Errorf("the odds are %v, want yes and then no", got)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -16,12 +17,20 @@ import (
 // toMend is the number of a sentence the fact check asks to be put right.
 var toMend = regexp.MustCompile(`"n":\{"const":(\d+)\}`)
 
+// howMany is how many sentences an ask of the fact check is of.
+var howMany = regexp.MustCompile(`"minItems":(\d+)`)
+
 // checksWords is a language model that, asked to check sentences, says
 // the sources say otherwise of the one that has the words wrong, and
 // agrees with the rest. Everything else it answers as standInModel does.
 func checksWords(wrong string, asked func(ctx context.Context, sentences string)) stories.Model {
 	return func(ctx context.Context, a stories.Ask) (string, error) {
 		_, list, ok := strings.Cut(a.User, "The sentences to check:\n")
+		if !ok && a.Choices != nil {
+			// The reading of the numbers alone finds each right.
+			n, err := strconv.Atoi(howMany.FindStringSubmatch(a.Schema)[1])
+			return "[" + strings.TrimSuffix(strings.Repeat("[1,0],", n), ",") + "]", err
+		}
 		if !ok {
 			return standInModel(ctx, a)
 		}

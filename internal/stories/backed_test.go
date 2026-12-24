@@ -23,8 +23,15 @@ func mends(a Ask) bool { return strings.Contains(a.Schema, `"mends"`) }
 // numbers from 1.
 func sentencesAsked(a Ask) []string {
 	var out []string
-	_, asked, _ := strings.Cut(a.User, "The sentences to check:\n")
+	_, asked, ok := strings.Cut(a.User, "The sentences to check:\n")
+	if !ok {
+		_, asked, _ = strings.Cut(a.User, "The sentences:\n")
+	}
 	for line := range strings.Lines(asked) {
+		if strings.HasPrefix(line, " ") {
+			// A line of the sources under a sentence.
+			continue
+		}
 		n, text, ok := strings.Cut(strings.TrimSpace(line), ". ")
 		if k, err := strconv.Atoi(n); ok && err == nil && k == len(out)+1 {
 			out = append(out, text)
@@ -33,8 +40,9 @@ func sentencesAsked(a Ask) []string {
 	return out
 }
 
-// ruled is the fact check's look at the sentences of a: each is right,
-// but one that has the words of a key of rulings, which takes that one.
+// ruled is the fact check's look at the sentences of a, or its reading of
+// their numbers: each is right, but one that has the words of a key of
+// rulings, which takes that one.
 func ruled(a Ask, rulings map[string]ruling) string {
 	odds := [][]float64{}
 	for _, text := range sentencesAsked(a) {
@@ -43,6 +51,9 @@ func ruled(a Ask, rulings map[string]ruling) string {
 			if strings.Contains(text, words) {
 				of = []float64{1 - r.wrong - r.unsaid, r.wrong, r.unsaid, 0}
 			}
+		}
+		if ofNumbers(a) {
+			of = []float64{1 - of[1], of[1]}
 		}
 		odds = append(odds, of)
 	}
@@ -100,23 +111,20 @@ var (
 type checker struct {
 	drafts  []string
 	checks  []map[string]ruling
-	last    map[string]ruling
 	instead map[string]string
 	asks    []Ask
 }
 
-// rereads says a reads the lines of each number under its sentence, the
-// second reading of a look.
-func rereads(a Ask) bool { return strings.Contains(a.User, numberHead) }
+// ofNumbers says a is the reading of a look that asks of the numbers alone.
+func ofNumbers(a Ask) bool { return len(a.Choices) == len(sameOrNot) }
 
 func (m *checker) ask(_ context.Context, a Ask) (string, error) {
 	m.asks = append(m.asks, a)
 	switch {
-	case looks(a) && rereads(a):
-		return ruled(a, m.last), nil
+	case ofNumbers(a):
+		return ruled(a, m.checks[0]), nil
 	case looks(a):
-		m.last = next(&m.checks)
-		return ruled(a, m.last), nil
+		return ruled(a, next(&m.checks)), nil
 	case mends(a):
 		return put(a, m.instead), nil
 	}
@@ -214,16 +222,12 @@ func TestADoubtedSentenceIsPutRightInPlace(t *testing.T) {
 			if len(m.asks) != c.asks || r.FactChecks != c.asks || r.FactCheckFails != c.fails || (r.Mended > 0) != (want.Mended != "") || (r.Differs > 0) != (c.marks != "") {
 				t.Errorf("%d asks, %+v, want %d asks and %d failed", len(m.asks), r, c.asks, c.fails)
 			}
-			// Each ask begins as the one before it, so the model reads only
-			// its end: the second reading as far as the sources go, and the
-			// mending all that reading.
-			for i, end := range []string{"\nThe sentences to check:", verdictsAsked} {
-				if len(m.asks) < i+2 {
-					break
-				}
-				before, _, _ := strings.Cut(m.asks[i].User, end)
-				if !strings.HasPrefix(m.asks[i+1].User, before) || m.asks[i].System != m.asks[i+1].System {
-					t.Errorf("ask %d does not begin as the one before it:\n%s", i+2, m.asks[i+1].User)
+			// The mending begins as the look before it, so the model reads
+			// only its end.
+			if len(m.asks) > 2 {
+				look, _, _ := strings.Cut(m.asks[1].User, verdictsAsked)
+				if !ofNumbers(m.asks[0]) || !strings.HasPrefix(m.asks[2].User, look) || m.asks[1].System != m.asks[2].System {
+					t.Errorf("the mending does not begin as the look before it:\n%s", m.asks[2].User)
 				}
 			}
 			for _, a := range m.asks {

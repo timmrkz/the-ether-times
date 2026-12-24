@@ -116,8 +116,10 @@ judge       a story of 4 items or more: LeadAsk     its event, items, score,
   store     Story.Beside, Reach, NoEvent, Parted    Told() is what it tells
     order   stories.Better                          every list, one order
     tell    research, drafting, the pane, sources   Told()
-drafts      lookAsk, again withNumbers              a word for each sentence,
+drafts      lookAsk                                 a word for each sentence,
                                                     and the odds of each word
+  numbers   numbersAsk                              the same by the lines that
+                                                    hold each number alone
   Go        offScale, onlyTold                      what the model reads over
   mended    mendAsk of the doubted ones             each put right in place
   again     look                                    the drafts as they are now
@@ -183,12 +185,14 @@ surely wrong after that turns red. So a doubt can be cheap and early,
 changed, so there the mending is the second opinion: red needs a sentence
 that is surely wrong and that the model then changes.
 
-Sentences with a number are read twice, by the sources alone and with each
-number's own lines under it. Alone, the model found the $0.0008 a layer 2
-transaction costs right for mainnet, 0.00 to be wrong. With its line under
-it, 0.81. The second reading alone would miss others: "Genesis Trading sold
-29,850 ETH", which its creditor did, went from 0.69 to 0.22. So either
-reading is enough for a doubt, and red needs both.
+Sentences with a number are read twice, by all the sources and by the lines
+that hold the number alone. Among all the sources the model found the
+$0.0008 a layer 2 transaction costs right for mainnet, 0.00 to be wrong. By
+the number's own line it first notes in a few words what the number is of,
+"Median L2 transaction costs", and then finds it wrong, 1.00. Three ways of
+asking that were tried: the line under the sentence in the first reading,
+one word for the kind of mix-up, and the note. Only the note caught it alone.
+Either reading is enough for a doubt, and red needs both.
 
 Red also needs the model to say what the sources say in its place. A clumsy
 headline was called wrong twice, and it had nothing to say of it.
