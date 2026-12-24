@@ -438,9 +438,11 @@ why its build never reached the Updates page. It stays refused until the
 channel's next push, since a check that refused it once refuses it every
 time. When publish.yml is started by hand with retry, it is tried again.
 
-A publish that breaks for any other reason, mostly GitHub or Apple's
-time-stamp server not answering, says nothing about the build, so it is
-tried again without being asked:
+Only what is wrong with the build itself is a refusal, the type `refusal`
+in `cmd/ethertimes-release/plan.go`. A publish that breaks for any other
+reason, mostly GitHub or Apple's time-stamp server not answering, but also
+a signer that fails or a certificate that is missing, says nothing about
+the build, so it is tried again without being asked:
 
 - **The request.** What reads from GitHub, or may reach it twice, is
   asked again after 2, 10 and 30 seconds, see `steady` in
