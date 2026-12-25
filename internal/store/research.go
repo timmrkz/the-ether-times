@@ -41,6 +41,9 @@ type Research struct {
 	// Note is Tim's note as it stood when it was last split into its
 	// questions, so a note not changed since is not asked about again.
 	Note string `json:"note,omitempty"`
+	// NoteWay is the way research read that note, counted up when it reads
+	// one better, so a note read before is read again.
+	NoteWay int `json:"note_way,omitempty"`
 	// Trail is every page read, Frontier every link seen but not read.
 	Trail    []Read `json:"trail,omitempty"`
 	Frontier []Lead `json:"frontier,omitempty"`
