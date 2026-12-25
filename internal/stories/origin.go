@@ -144,16 +144,18 @@ func ParseGap(answer string, n int) (Gap, error) {
 	if !slices.Contains(PageKinds, g.Kind) {
 		return Gap{}, errors.New("it named a kind of page there is not")
 	}
-	if g.Words == "" {
-		return Gap{}, errors.New("it wrote no words to search with")
-	}
 	return g, nil
 }
 
 // PickGap asks m which of questions can be looked up, and where, see
-// GapAsk, asked again once when the answer does not fit.
+// GapAsk, asked again once when the answer does not fit. One given no words
+// to search with is searched for as it stands.
 func PickGap(ctx context.Context, m Model, questions []string, headline, core string, today time.Time) (Gap, error) {
-	return askFor(ctx, m, GapAsk(questions, headline, core, today), func(a string) (Gap, error) { return ParseGap(a, len(questions)) }, tries)
+	g, err := askFor(ctx, m, GapAsk(questions, headline, core, today), func(a string) (Gap, error) { return ParseGap(a, len(questions)) }, tries)
+	if err == nil && g.Number > 0 && g.Words == "" {
+		g.Words = cut(oneLine(questions[g.Number-1]), wordsMost)
+	}
+	return g, err
 }
 
 // OpeningAsk is the question that writes the opening of s from its

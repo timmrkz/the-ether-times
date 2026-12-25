@@ -269,7 +269,7 @@ func FuzzParseGap(f *testing.F) {
 			if g.Who+g.Kind+g.Words != "" {
 				t.Errorf("no question with words: %+v", g)
 			}
-		case g.Number < 0 || g.Number > n || !slices.Contains(PageKinds, g.Kind) || g.Words == "" || len([]rune(g.Words)) > wordsMost || strings.ContainsAny(g.Words+g.Who, "\n\r"):
+		case g.Number < 0 || g.Number > n || !slices.Contains(PageKinds, g.Kind) || len([]rune(g.Words)) > wordsMost || strings.ContainsAny(g.Words+g.Who, "\n\r"):
 			t.Errorf("a pick that does not fit: %+v of %d", g, n)
 		}
 	})
@@ -347,6 +347,10 @@ func TestTheModelSaysWhereAnOpenQuestionIsAnswered(t *testing.T) {
 	got, err = PickGap(context.Background(), m, []string{"a", "b"}, "Blob streaming", "", day)
 	if err != nil || got.Number != 2 || got.Who != "Blobscan" || got.Kind != Dashboard || got.Words != "share of blobs posted by rollups" {
 		t.Errorf("read %+v, %v, want the first a page can answer", got, err)
+	}
+	answers = []string{`{"kinds":["guess","EIP"],"who":"","words":""}`}
+	if got, err = PickGap(context.Background(), m, []string{"a", "Which EIP?"}, "Blob streaming", "", day); err != nil || got.Words != "Which EIP?" {
+		t.Errorf("read %+v, %v, want the question's own words where the model gave none", got, err)
 	}
 	if none, err := ParseGap(`{"kinds":["guess","guess"],"who":"Someone","words":"An opinion"}`, 2); err != nil || none != (Gap{}) {
 		t.Errorf("none read as %+v, %v", none, err)
