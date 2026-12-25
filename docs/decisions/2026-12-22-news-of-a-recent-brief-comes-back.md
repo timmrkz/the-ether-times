@@ -165,3 +165,38 @@ to go by.
 It is wrong if the user takes stories in from there: the decision log
 says `again` in what was proposed. It is too narrow if a note says
 yesterday's news came back once more.
+
+## Later, 25 December 2026: news older than any brief
+
+The user bookmarked a post of 24 December that told of a hacker who drained
+$26 million from Truebit, and the brief of 25 December took it in as news.
+The hack was on 8 January. Research had read BlockSec and CertiK, which both
+say so, and no draft did. The user: "make sure that the app can flag this or
+just remove the story then with the reason."
+
+The mark above holds a story against the briefs of five days, so it cannot
+know this one. Only the pages can say it, and research reads them. So the
+end of a run asks, `Run.when` in `internal/research/`:
+
+- Go finds the days that the item telling the story and the facts of its own
+  news name with their year, `DatesToAsk` in `internal/stories/`, and leaves
+  out where a span begins or ends. With no day older than `FreshDays` nothing
+  is asked. The item is read too, since a fact may be a part of its sentence:
+  that of TokenWorks, hacked on 18 December, kept only the day of an earlier
+  hack.
+- The model says on which of them the very event took place, or none, and how
+  sure it is. Asked of each day by itself it was sure of days of other news of
+  the same company, 0.99 for two posts of Uniswap's blog.
+- A day it is sure of is kept, `store.Research.Happened`. The story is then
+  `Brief.Aged`, as one with an old item is, so the app neither queues nor
+  takes it in, and `review.RejectOld` moves it to Rejected once its drafts
+  are there, `auto_reject` in the log.
+
+Moved rather than marked, since a mark on Today is what the user had taken
+out twice, and the reason stands where all that research found does, in its
+history: When did it happen?, with the day, the sentence and the page. Moved
+once: after Z or a take in the story stays, and its drafts say the day.
+
+It misses old news whose pages name no day with a year, and a story nobody
+researched, whose posts alone say nothing of it. It is wrong if the user
+brings such stories back, which the log shows as an undo of `auto_reject`.

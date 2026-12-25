@@ -28,6 +28,11 @@ type Research struct {
 	// CourseDay is the day it broke, zero when no one day did.
 	Course    string    `json:"course,omitempty"`
 	CourseDay time.Time `json:"course_day,omitzero"`
+	// Happened is the day the story's news happened and the page that says
+	// so, kept only where it was old as research read it, see FreshDays: a
+	// post may tell a hack of January as if it were today's. nil for any
+	// other story.
+	Happened *Happened `json:"happened,omitempty"`
 	// Facts are the facts of the file, each with the page behind it.
 	Facts []Fact `json:"facts,omitempty"`
 	// Sides is who sees the story how, each naming the facts it rests on.
@@ -58,6 +63,23 @@ type Research struct {
 	// Write drafts from the items again, Find sources learns nothing from
 	// it, Research again starts afresh, and Redo brings it back.
 	Aside bool `json:"aside,omitempty"`
+}
+
+// Happened is the day some news happened, On, as midnight UTC, and Words,
+// the sentence of Page that says so.
+type Happened struct {
+	On    time.Time `json:"on"`
+	Words string    `json:"words"`
+	Page  string    `json:"page"`
+}
+
+// HappenedOn is the day research found the news of s happened, where that
+// was old already, see Research.Happened, and zero for any other story.
+func (s *Story) HappenedOn() time.Time {
+	if f := s.Found(); f != nil && f.Happened != nil {
+		return f.Happened.On
+	}
+	return time.Time{}
 }
 
 // Found is what research found on s, nil when it found nothing yet or
@@ -119,6 +141,11 @@ const StepReason = "reason"
 // where it could not be written, and then again once it is: a story whose
 // drafts were written without it says so.
 const StepBackground = "background"
+
+// StepWhen is the day the story's news happened, in the list only where that
+// was old already, see Research.Happened, its answer the sentence of the page
+// at its link that says so.
+const StepWhen = "when"
 
 // Bridge says what lies between a fact and the story's news, so a draft
 // that tells both says how they belong together: Eigen Labs closes EigenDA,

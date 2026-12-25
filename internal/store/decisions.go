@@ -100,6 +100,11 @@ const (
 	// Settings asks for, as Tim chose on 19 December 2026, see
 	// review.AutoQueue. It is the app's act too, and Z takes it back.
 	ActAutoTakeIn = "auto_take_in"
+	// ActAutoReject is a story the app moved to Rejected by itself, since
+	// the pages research read say its news happened days before, as Tim
+	// asked on 25 December 2026, see review.RejectOld. It is the app's act
+	// too, and Z takes it back.
+	ActAutoReject = "auto_reject"
 	// ActBookmark is a story the app took into the brief in a Collect
 	// since Tim bookmarked a post of it on X, as he asked on 22 December
 	// 2026, see review.TakeBookmarked. The app makes the act and Z takes it
@@ -115,7 +120,8 @@ const (
 
 // Decision is one line of the log: one act of Tim's, with their note and
 // what the app proposed at that moment, or the app's own after a
-// Collect, ActAutoQueue, ActAutoUnqueue, ActAutoTakeIn and ActBookmark.
+// Collect, ActAutoQueue, ActAutoUnqueue, ActAutoTakeIn and ActBookmark, or
+// after research, ActAutoReject.
 type Decision struct {
 	// Seq numbers the lines from 1, in the order they were written.
 	Seq   int64     `json:"seq"`

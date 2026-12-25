@@ -215,6 +215,11 @@ type Counts struct {
 	// ShortFailed says a line of the history has no short answer, since the
 	// model's did not fit or said what its sentence does not.
 	ShortFailed bool
+	// Dates is how many days of the facts the model was asked of, on which
+	// the news happened, none where none is old, and WhenFailed that its answer did not fit,
+	// see when.
+	Dates      int
+	WhenFailed bool
 }
 
 // The steps of a run, as Doing hears them: a page read and noted by
@@ -410,9 +415,12 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	if err := r.shorten(ctx, st, &c); err != nil {
 		return cut(c, err)
 	}
+	if err := r.when(ctx, st, s, items, &c); err != nil {
+		return cut(c, err)
+	}
 	r.ended(&res, c)
 	ran := &res.Ran[len(res.Ran)-1]
-	ran.Steps = append(ran.Steps, st.steps(c)...)
+	ran.Steps = append(ran.Steps, slices.Concat(st.steps(c), st.whenStep())...)
 	c.Bridges = len(res.Bridges)
 	c.Answer = st.soughtAnswer()
 	c.Compared, c.CompareFailed = st.compared, st.compareFailed

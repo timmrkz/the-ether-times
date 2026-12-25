@@ -266,6 +266,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	}
 	theLog.line(zerolog.InfoLevel, "research").Int("turns", c.Turns).Int("pages", c.Pages).Int("dead", c.Dead).Int("failed", c.Failed).Int("blank", c.Blank).Int("other", c.Other).Int("strayed", c.Strayed).Int("beside", c.Beside).
 		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Int("bridges", c.Bridges).Bool("bridges_failed", c.BridgesFailed).Bool("short_failed", c.ShortFailed).Int("closed", c.Closed).Int("open", open).Str("why", why).Bool("why_failed", c.ReasonFailed).Bool("background_failed", c.TellFailed).Int("reasons", c.Reasons).Int("led", c.Led).Int("elsewhere", c.Elsewhere).Str("course", c.Course).Int("day_news", c.DayNews).Int("compared", c.Compared).Int("compare_failed", c.CompareFailed).Int("kept_pages", c.Kept).Int("sought_pages", c.Sought).Int("sought_answers", len(c.Answer)).Int("frontier", len(res.Frontier)).
+		Int("dates", c.Dates).Bool("old_news", res.Happened != nil).Bool("dates_failed", c.WhenFailed).
 		Str("stopped", c.Stopped).Int("note_splits", c.NoteSplits).Int("note_failed", c.NoteFailed).Int("note_questions", c.NoteQuestions).
 		Int("note_asks", noted).Int("note_unanswered", unanswered).
 		Int("note_terms_given", c.NoteTermsGiven).Int("note_terms", c.NoteTerms).Msg("research ended")
@@ -288,6 +289,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		return s.stoppedToday()
 	}
 	if err != nil {
+		s.rejectOld(home(), id)
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("the drafts from the research file failed")
 		if errors.Is(err, stories.ErrNoFit) {
 			return review.Today{}, errors.New("research is kept, but the language model's drafts did not keep to the rules. Press Write")
@@ -306,9 +308,33 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		// Its drafts landing place it with no act, see review.Ended, so
 		// showing them after changes nothing more and logs no act either.
 		s.placed(s.review.Ended(brief, id, as.byApp))
-		return s.worked(s.review.Redrafted(brief, id, round, ""))
+		err = s.review.Redrafted(brief, id, round, "")
+	} else {
+		err = s.review.ResearchDrafted(brief, id, round)
 	}
-	return s.worked(s.review.ResearchDrafted(brief, id, round))
+	// Old news leaves the brief once its drafts are there, as the last act,
+	// so one Z brings it back with them.
+	if err == nil {
+		s.rejectOld(home(), id)
+	}
+	return s.worked(err)
+}
+
+// rejectOld moves a story to Rejected whose news research found to be days
+// old, see review.RejectOld, and tells the window, since drafts that failed
+// tell it nothing. The history of research
+// on its pane says when it happened. A story that could not be moved stays
+// where it is, and its drafts say the day.
+func (s *EtherTimes) rejectOld(brief, id string) {
+	moved, err := s.review.RejectOld(brief, id)
+	if err != nil {
+		theLog.line(zerolog.WarnLevel, "research").Err(err).Str("story", id).Msg("a story of old news could not be moved to Rejected")
+		return
+	}
+	if moved {
+		theLog.line(zerolog.InfoLevel, "research").Str("story", id).Msg("a story whose news happened days ago was moved to Rejected")
+		s.storiesChanged()
+	}
 }
 
 // learnedOf logs what the briefs teach research once a brief changed it, see

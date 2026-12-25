@@ -533,7 +533,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 		if Hack(s, items) {
 			user.WriteString(hackRule(hackOn(s, items)))
 		}
-		user.WriteString(shareRule(s))
+		user.WriteString(shareRule(s) + oldRule(s))
 	}
 	if asked == "" {
 		user.WriteString(anglesAsked(angles, words, bridges, answers))

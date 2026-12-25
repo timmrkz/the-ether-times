@@ -548,6 +548,84 @@ func TestAQueuedStoryWhoseNewsIsFiveDaysOldGoesBackToRejected(t *testing.T) {
 	}
 }
 
+// happened says on the stories ids of brief that research found their news
+// happened days before now.
+func happened(t *testing.T, r *Review, brief string, days int, ids ...string) {
+	t.Helper()
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		for _, id := range ids {
+			s, err := story(b, id)
+			if err != nil {
+				return err
+			}
+			s.Research = &store.Research{Happened: &store.Happened{On: store.DateOf(now.AddDate(0, 0, -days))}}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A story in the brief or Queued whose news research found to be days old
+// goes on top of Rejected by itself, done or not. Z brings it back, and it
+// then stays, as does one the user takes in again. A post told the hack of
+// Truebit of January as new, and it stood in the brief of 25 December 2026.
+func TestOldNewsGoesToRejectedOnce(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, picked("bookmarked", "security"), picked("fresh", "security"), picked("untold", "security"),
+		store.Story{ID: "queued", Score: 4}, store.Story{ID: "below", Score: 5})
+	happened(t, r, brief, 350, "bookmarked", "queued", "below")
+	happened(t, r, brief, store.FreshDays-1, "fresh")
+	if err := r.Queue(brief, "queued"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Accept(brief, "bookmarked"); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]bool{"fresh": false, "untold": false, "below": false} {
+		if moved, err := r.RejectOld(brief, id); err != nil || moved != want {
+			t.Errorf("%s moved %v, %v, want %v", id, moved, err, want)
+		}
+	}
+	for _, id := range []string{"queued", "bookmarked"} {
+		was := groupOf(t, r, brief, id)
+		if moved, err := r.RejectOld(brief, id); err != nil || !moved {
+			t.Fatalf("%s was not moved, %v", id, err)
+		}
+		if td := today(t, r, brief); td.LeftOut[0].ID != id || !td.LeftOut[0].Rejected || slices.Contains(ids(td.InBrief), id) {
+			t.Errorf("%s is not on top of Rejected: %+v", id, td.LeftOut)
+		}
+		if all := acts(t, r); all[len(all)-1].Act != store.ActAutoReject || all[len(all)-1].Story != id {
+			t.Errorf("logged %+v", all[len(all)-1])
+		}
+		if undone, err := r.Undo(brief); err != nil || !undone.Did() || groupOf(t, r, brief, id) != was {
+			t.Fatalf("Z left %s in %s, %v", id, groupOf(t, r, brief, id), err)
+		}
+		if moved, err := r.RejectOld(brief, id); err != nil || moved {
+			t.Errorf("%s was moved again after Z, %v", id, err)
+		}
+	}
+	if !stored(t, r, brief, "bookmarked").Done {
+		t.Error("Z did not bring its Done back")
+	}
+}
+
+// A brief that went out stays as it is, whatever research finds after.
+func TestOldNewsOfASentBriefStays(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, picked("old", "security"))
+	happened(t, r, brief, 350, "old")
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		b.Step = store.StepSent
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if moved, err := r.RejectOld(brief, "old"); err != nil || moved {
+		t.Errorf("moved %v, %v", moved, err)
+	}
+}
+
 // The app takes into the brief and queues no story whose news began
 // store.FreshDays before the brief, as after days with no Collect, when
 // the next brief reaches back to the last: it is past news, as Tim

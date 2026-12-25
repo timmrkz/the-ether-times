@@ -460,7 +460,9 @@ const exampleMost = 160
 // asked, so 6 of the 12 stories the judge read as rejected on 22 December
 // were ones he had published. One that tells such news again under an ID
 // of its own, see store.Story.Again, is left out for the same reason: he
-// rejects it because it was told, not because it is no news.
+// rejects it because it was told, not because it is no news. So is one the
+// app rejected itself, since it happened days before, see
+// review.RejectOld.
 //
 // His note is shown only with a story he rejected, where it says why,
 // "This is not Ethereum". On one he took it says how to draft it, which
@@ -500,7 +502,7 @@ func Decisions(briefs []store.Brief) string {
 				continue
 			}
 			skip[s.ID] = true
-			if s.State == store.StateReject && s.Again == nil {
+			if s.State == store.StateReject && s.Again == nil && s.HappenedOn().IsZero() {
 				rejected = append(rejected, s)
 			}
 		}

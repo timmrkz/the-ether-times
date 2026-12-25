@@ -252,6 +252,55 @@ func (r *Review) autoMove(brief, id, act, state string) error {
 	})
 }
 
+// RejectOld moves the story id of brief from the brief or Queued to the top
+// of Rejected when the pages research read say its news happened FreshDays or
+// more days before, see store.Story.HappenedOn, and says whether it did, as
+// Tim asked on 25 December 2026 after a post had told a hack of January as
+// new. Whoever took the story in, he did not know that then. Z brings it
+// back, and once the log says the app moved it, it never does again, so a
+// story he wants all the same stays. A brief that went out changes nothing,
+// and one being sent is waited for.
+func (r *Review) RejectOld(brief, id string) (moved bool, err error) {
+	// Asked before anything is waited for: most stories are no old news.
+	if old, err := r.oldNews(brief, id); err != nil || !old {
+		return false, err
+	}
+	err = afterSend(func() error {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if err := r.Store.Free(brief); err != nil {
+			return err
+		}
+		if old, err := r.oldNews(brief, id); err != nil || !old {
+			return err
+		}
+		all, err := r.Store.Decisions().All()
+		if err != nil {
+			return err
+		}
+		if slices.ContainsFunc(all, func(d store.Decision) bool { return d.Story == id && d.Act == store.ActAutoReject }) {
+			return nil
+		}
+		moved = true
+		return r.autoMove(brief, id, store.ActAutoReject, store.StateReject)
+	})
+	return moved && err == nil, err
+}
+
+// oldNews says the story id of brief is in the brief or Queued, that the
+// brief is not out, and that research found its news to be old.
+func (r *Review) oldNews(brief, id string) (bool, error) {
+	b, err := r.Store.Brief(brief)
+	if err != nil || b.Out() {
+		return false, err
+	}
+	s, err := story(&b, id)
+	if err != nil {
+		return false, err
+	}
+	return b.Old(s.HappenedOn()) && (stories.InBrief(*s) || s.State == store.StateQueued), nil
+}
+
 // queuedByApp is the stories in Queued of b that the app queued and
 // that no line of the log but the app's own names since: none Tim acted
 // on, undid or did again. A story keeps its ID as Queued carries it
