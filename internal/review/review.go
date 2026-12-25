@@ -297,20 +297,28 @@ func story(b *store.Brief, id string) (*store.Story, error) {
 	return nil, fmt.Errorf("%s: %w", id, ErrNoStory)
 }
 
-// keepsDone is the order of m, as an act on the story id left it, with
+// keepsLater is the order of m, as an act on the story id left it, with
 // the stories done that came into the list since, as the app takes one
-// back to Rejected between Z and Shift Z, still among those done.
-func keepsDone(b *store.Brief, id string, m handMark) []string {
+// back to Rejected between Z and Shift Z, still among those done, and under
+// them the old news the app moved there since, see RejectOld.
+func keepsLater(b *store.Brief, id string, m handMark) []string {
 	order := slices.Clone(m.Order)
+	var old []string
 	for _, o := range b.Hand[m.Group] {
 		if o == id || slices.Contains(order, o) {
 			continue
 		}
-		if s, err := story(b, o); err == nil && s.Done && Group(*s) == m.Group {
+		s, err := story(b, o)
+		if err != nil || Group(*s) != m.Group {
+			continue
+		}
+		if s.Done {
 			order = slices.Insert(order, stories.Under(b, order, stories.Done), o)
+		} else if b.Old(s.HappenedOn()) {
+			old = append(old, o)
 		}
 	}
-	return order
+	return slices.Insert(order, stories.Under(b, order, stories.Done), old...)
 }
 
 // apply puts m on the story id of b, or on the brief itself for "".
@@ -319,7 +327,7 @@ func apply(b *store.Brief, id string, m mark) error {
 		setHand(b, m.Hand.Group, m.Hand.Order)
 	}
 	if m.Into != nil {
-		setHand(b, m.Into.Group, keepsDone(b, id, *m.Into))
+		setHand(b, m.Into.Group, keepsLater(b, id, *m.Into))
 	}
 	if id == "" {
 		if m.Note != nil {
@@ -1310,7 +1318,7 @@ func (r *Review) stepHeld(brief string, undo bool) (Step, error) {
 		if !canUndo {
 			return Step{}, nil
 		}
-		return r.undoAt(brief, bk, len(bk.done)-1)
+		return r.undoAt(brief, bk, bk.next())
 	}
 	if !canRedo {
 		return Step{}, nil
@@ -1330,6 +1338,23 @@ func (r *Review) stepHeld(brief string, undo bool) (Step, error) {
 	bk.undone = bk.undone[:len(bk.undone)-1]
 	bk.done = append(bk.done, d)
 	return stepOf(d, m), nil
+}
+
+// next is the act Undo takes back, the last one, but for a story the app
+// moved to Rejected as old news, see RejectOld: its research ends at any
+// moment, so Z pressed for what the user did on another story just before
+// takes that back first, and the move after it. Without this the old news
+// came back into the brief for good by a Z meant for something else.
+func (bk *book) next() int {
+	last := len(bk.done) - 1
+	i, moved := last, map[string]bool{}
+	for ; i >= 0 && bk.done[i].Act == store.ActAutoReject; i-- {
+		moved[bk.done[i].Story] = true
+	}
+	if i < 0 || appAct(bk.done[i].Act) || moved[bk.done[i].Story] {
+		return last
+	}
+	return i
 }
 
 // undoAt takes back the act at i of the acts done on brief, as an undo

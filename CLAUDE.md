@@ -891,9 +891,9 @@ messages, pull request text, code comments and chat replies.
   and whose news is not, by the pages research read, is moved from the brief
   or Queued to Rejected by itself once its drafts are there, whoever took it
   in, as the user asked on 25 December 2026 after a post told a hack of
-  January as new. Z brings it back, once and for good, its drafts say the
-  day, and the history of research says When did it happen? with the day and
-  its page, the one place that says why. A story the brief did not send is still queued, or
+  January as new. The line of research says the day, and its history the
+  page. Z brings the story back, after what the user did last on another
+  one, and research never moves it again. Its drafts say the day. A story the brief did not send is still queued, or
   rejected, after Publish, and Z takes that back, as the user asked on 15
   December 2026. A brief that did not go out stays on its day: the
   first Collect of a later day in Berlin starts the next brief, as the

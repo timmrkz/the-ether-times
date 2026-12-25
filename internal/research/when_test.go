@@ -106,6 +106,29 @@ func TestNewsOfTheDayIsNotOld(t *testing.T) {
 	}
 }
 
+// A story is old by the day of its brief: one of the 14th, researched four
+// days later and still open, has news of the 13th.
+func TestNewsIsOldByTheDayOfItsBrief(t *testing.T) {
+	t.Parallel()
+	s, items, _ := truebit()
+	const says = "On December 13, 2026, the Truebit Protocol was exploited."
+	read := pages{"https://blocksec.example/truebit": {Title: "The Truebit incident", Text: says}}
+	m := &model{narrow: keepAll, plan: noPlan, note: func(string) string {
+		return `{"facts":[{"quote":"` + says + `","answers":[1]}],"links":[]}`
+	}}
+	for of, want := range map[time.Time]int{day: 0, day.AddDate(0, 0, 4): 1} {
+		run := Run{Read: read.read, Questions: []string{"What exactly happened?"}, Day: of, Now: func() time.Time { return day.AddDate(0, 0, 4) }, Model: func(ctx context.Context, a stories.Ask) (string, error) {
+			if strings.Contains(a.User, "The days its pages name:\n") {
+				return `[[1,0]]`, nil
+			}
+			return m.ask(ctx, a)
+		}}
+		if _, c, err := run.Research(context.Background(), s, items); err != nil || c.Dates != want {
+			t.Errorf("for the brief of %s it asked about %d days, %v, want %d", of.Format(time.DateOnly), c.Dates, err, want)
+		}
+	}
+}
+
 // The user's own story is what he says it is, and a model that stops keeps
 // what the run found.
 func TestTheDayIsNotAskedOfTheUsersOwnStory(t *testing.T) {

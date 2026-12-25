@@ -19,8 +19,8 @@ import (
 //
 // Most dates in the facts of a story are of something else: what led to
 // the news, an earlier hack of the same kind, the start of a series of
-// numbers. 73 stories of the briefs of 14 to 25 December 2026 had a fact
-// with a date days before the brief, and only Truebit was old news. So Go
+// numbers. 31 of the 104 stories researched for the briefs of 14 to 25
+// December 2026 name an old day, and only Truebit was old news. So Go
 // finds the dates, and the model says on which of them the news itself
 // happened, or on none. Without an old date nobody asks it anything.
 
@@ -30,8 +30,13 @@ type Dated struct {
 	Facts []store.Fact
 }
 
-// isoDay is a day written 2026-01-08.
-var isoDay = regexp.MustCompile(`\b(20\d\d)-(\d\d)-(\d\d)\b`)
+// isoDay is a day written 2026-01-08, with the time after it or not, and
+// ordinal the letters of 8th January, or 8th of January, which dayMonth
+// does not read before a month.
+var (
+	isoDay  = regexp.MustCompile(`\b(20\d\d)-(\d\d)-(\d\d)(?:t\d|\b)`)
+	ordinal = regexp.MustCompile(`\b(\d{1,2})(?:st|nd|rd|th)(?:\s+of)?(\s+` + monthName + `\b)`)
+)
 
 // bound is a word right before a day that makes it where a span of time
 // begins or ends, or a deadline, and no day on which something happened: a
@@ -51,7 +56,7 @@ func Days(text string) []time.Time {
 			out = append(out, on)
 		}
 	}
-	text = strings.ToLower(text)
+	text = ordinal.ReplaceAllString(strings.ToLower(text), "$1$2")
 	for _, r := range []*regexp.Regexp{dayMonth, isoDay} {
 		for _, at := range r.FindAllStringSubmatchIndex(text, -1) {
 			if bound.MatchString(text[:at[0]]) {
@@ -68,9 +73,9 @@ func Days(text string) []time.Time {
 	return out
 }
 
-// datesMost is the most days the model is asked of, the newest first,
-// datedBy the most facts it reads of each, and datedRead the most letters
-// of a fact.
+// datesMost is the most days the model is asked of, half of them fresh ones
+// where there are more, datedBy the most facts it reads of each, and
+// datedRead the most letters of a fact.
 const (
 	datesMost = len(dayLetters)
 	datedBy   = 2
@@ -110,11 +115,16 @@ func DatesToAsk(news store.Item, facts []store.Fact, now time.Time) []Dated {
 		add(f)
 	}
 	slices.SortFunc(out, func(a, b Dated) int { return b.On.Compare(a.On) })
-	out = out[:min(len(out), datesMost)]
-	if len(out) == 0 || !out[len(out)-1].On.Before(store.FreshFrom(now)) {
+	fresh := slices.IndexFunc(out, func(d Dated) bool { return d.On.Before(store.FreshFrom(now)) })
+	if fresh < 0 {
 		return nil
 	}
-	return out
+	// Many fresh days leave no old one out, or old news with a week of
+	// reports on it would never be asked about.
+	if over := len(out) - datesMost; over > 0 {
+		out = slices.Delete(out, fresh-min(over, max(0, fresh-datesMost/2)), fresh)
+	}
+	return out[:min(len(out), datesMost)]
 }
 
 // happenedSystem and happenedAsk ask on which day the news happened. Asked
@@ -137,11 +147,10 @@ const (
 )
 
 // happenedAt is how sure the model has to be that the news happened on an
-// old day. On stories of the briefs of 14 to 25 December 2026 it gave a day
-// that was not the news' own 0.33 at most, and of ten events told again as if
-// two weeks later it gave each its own day, from 0.65 to 0.98. A story
-// wrongly taken for old leaves the brief, so in doubt it stays.
-const happenedAt = 0.6
+// old day. It gave two days that were not the news' own 0.81 and 0.85, see
+// the decision record, and a story wrongly taken for old leaves the brief,
+// so in doubt it stays.
+const happenedAt = 0.9
 
 // daysOf is the answers to an ask of n days, in the order their odds are
 // given.

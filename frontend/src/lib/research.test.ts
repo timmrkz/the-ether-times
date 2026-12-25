@@ -175,8 +175,8 @@ describe("the research at the foot of the pane", () => {
   });
 
   // Why the app moved a story to Rejected by itself, as Tim asked on 25
-  // December 2026 after a hack of January came as new: it stands first, and
-  // a click opens the page's sentence.
+  // December 2026 after a hack of January came as new: the closed
+  // line says it, and in the list it stands over all else its run found.
   test("says when old news happened", () => {
     const answer = "On January 8, 2026, the Truebit Protocol was exploited.";
     const link = "https://example.org/truebit";
@@ -184,8 +184,11 @@ describe("the research at the foot of the pane", () => {
       { what: "when", words: "When did it happen?", found: true, short: "8 January 2026, old news", answer, link, at: at(13, 4) },
       { what: "reason", words: "Why did it happen?", at: at(13, 4) },
     ];
-    const rows = history({ at: at(13, 5), runs: [{ n: 1, start: at(13, 0), pages: [], steps }] }, undefined, today);
-    expect(rows.slice(0, 2).map((r) => [r.kind, r.words, r.whole, r.link])).toEqual([
+    const research = { at: at(13, 5), runs: [{ n: 1, start: at(13, 0), pages: [], steps, drafted: at(13, 5) }] };
+    expect(line(research, { researching: false, place: 0, drafting: false }, today)).toEqual(["Research", "8 January 2026, old news", "13:05"]);
+    const rows = history(research, undefined, today);
+    expect(rows.slice(0, 3).map((r) => [r.kind, r.words, r.whole, r.link])).toEqual([
+      ["drafted", "Written", "", ""],
       ["asked", "When did it happen?", "", ""],
       ["found", "8 January 2026, old news", answer, link],
     ]);

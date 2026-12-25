@@ -27,7 +27,11 @@ func (r Run) when(ctx context.Context, st *state, s store.Story, items []store.I
 	if i < 0 {
 		return nil
 	}
-	dates := stories.DatesToAsk(items[i], st.res.OwnNews().Facts, r.now())
+	day := r.Day
+	if day.IsZero() {
+		day = r.now()
+	}
+	dates := stories.DatesToAsk(items[i], st.res.OwnNews().Facts, day)
 	if len(dates) == 0 {
 		return nil
 	}
@@ -39,7 +43,7 @@ func (r Run) when(ctx context.Context, st *state, s store.Story, items []store.I
 		if err != nil {
 			return err
 		}
-		if st.res.Happened, err = stories.ParseHappened(answer, dates, r.now()); err == nil {
+		if st.res.Happened, err = stories.ParseHappened(answer, dates, day); err == nil {
 			return nil
 		}
 	}
@@ -48,8 +52,8 @@ func (r Run) when(ctx context.Context, st *state, s store.Story, items []store.I
 }
 
 // whenStep is the day the news happened for the history of research, last,
-// so it stands first in the list: it is why the app moved the story to
-// Rejected, and it says so nowhere else. None for news that is news.
+// so it stands over all else the run came to: it is why the app moved the
+// story to Rejected. None for news that is news.
 func (st *state) whenStep() []store.Step {
 	h := st.res.Happened
 	if h == nil {

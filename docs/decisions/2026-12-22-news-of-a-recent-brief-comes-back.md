@@ -194,14 +194,23 @@ end of a run asks, `Run.when` in `internal/research/`:
 
 What was measured, with Gemma 4 26B, one run each, on the user's report of 25
 December 22:20. Of its 104 stories of news with research, 31 name an old day.
-Truebit's was the news' own at 0.99, and every other old day 0.30 or less.
-Ten events of December, asked about as if told again two weeks later, each
-got their own day, from 0.65 to 0.98. So `happenedAt` is 0.6.
+Truebit's was the news' own, at 0.99. The surest wrong one had 0.81: a
+withdrawal of 19 November, for what Sky's vault lost in a month. Then 18
+stories were asked about as if told again two weeks later. Six got their own
+day at 0.97 or more, the others had none or were less sure of it, and a wrong
+day had 0.85 at most. So `happenedAt` is 0.9: it leaves two of three such
+stories in the brief rather than throw out one that is news. It was chosen on
+the stories it is judged by, and Truebit is the one true case.
 
 Moved rather than marked, since a mark on Today is what the user had taken
-out twice, and the reason stands where all that research found does, in its
-history: When did it happen?, with the day, the sentence and the page. Moved
-once: after Z or a take in the story stays, and its drafts say the day.
+out twice. The reason stands where all that research found does: the line of
+research says the day in place of its count of runs, and its history asks When
+did it happen?, with the sentence and the page. A toast would say it as it
+happens, and the user wants no notices of what the engine found. Moved once:
+after Z or a take in research never moves it again, and its drafts say the
+day. In Queued it stays until the next Collect, as every story that old. Z
+takes back what the user did last on another story first, since research ends
+at any moment. Research that was stopped moves nothing.
 
 It misses old news whose pages name no day with a year, and a story nobody
 researched, whose posts alone say nothing of it. It is wrong if the user

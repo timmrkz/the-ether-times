@@ -150,6 +150,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		Slots: s.modelSlots(),
 		Read:  s.readPage,
 		Now:   s.store.data.Now,
+		Day:   held.Day(),
 		// A data story reads what the dashboards say behind its finding
 		// first, how it moved day by day, what moved a chain's number on
 		// growthepie and DefiLlama, what a protocol is, or the hours of a
@@ -286,6 +287,8 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	round, _, took, err := drafting.Redraft(ctx, brief, id, "")
 	theLog.line(zerolog.InfoLevel, "research").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("unwanted_bridges", took.Unwanted).Int("hyped", took.Hyped).Int("long_headlines", took.LongHeadlines).Int("torn", took.Torn).Int("short", took.Short).Int("core_misses", took.CoreMisses).Int("thin", took.Thin).Int("made", took.Made).EmbedObject(factCheckOf(took)).Msg("the drafts from the research file ended")
 	if err != nil && stopped(ctx) {
+		// Old news stays where it is, since the user who stopped it is on
+		// the story, and the line of research says the day.
 		return s.stoppedToday()
 	}
 	if err != nil {
@@ -322,8 +325,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 
 // rejectOld moves a story to Rejected whose news research found to be days
 // old, see review.RejectOld, and tells the window, since drafts that failed
-// tell it nothing. The history of research on its pane says when it
-// happened. A story that could not be moved stays where it is, and its
+// tell it nothing. The line of research on its pane says when it happened. A story that could not be moved stays where it is, and its
 // drafts say the day.
 func (s *EtherTimes) rejectOld(brief, id string) {
 	moved, err := s.review.RejectOld(brief, id)

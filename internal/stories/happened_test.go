@@ -28,6 +28,8 @@ func TestDaysReadsEveryDayNamedWithItsYear(t *testing.T) {
 		{"Spot volume from January through Dec. 13, 2026, was $77 billion.", ""},
 		{"The largest since Aug 15, 2026, due by 2026-12-01", ""},
 		{"After the January 8, 2026 exploit", "2026-01-08"},
+		{"Drained on 8th January 2026, and on the 3rd of December 2026", "2026-01-08 2026-12-03"},
+		{"Block time 2026-01-08T12:00:11Z", "2026-01-08"},
 		{"On January 8, 2026, and again on 8 Jan 2026", "2026-01-08"},
 		{"On January 8 it was exploited, 30 markets later.", ""},
 		{"February 30, 2026 and 2026-13-01", ""},
@@ -79,6 +81,14 @@ func TestOnlyAnOldDateIsAskedAbout(t *testing.T) {
 	if got := DatesToAsk(store.Item{}, many, now); len(got) != datesMost || !got[0].On.Equal(on("2026-12-01")) {
 		t.Errorf("asks of %d days, want the %d newest", len(got), datesMost)
 	}
+	// Five fresh days and more old ones than there is room for.
+	for i := range store.FreshDays {
+		many = append(many, dated(i, store.DateOf(now).AddDate(0, 0, -i).Format(time.DateOnly)))
+	}
+	got = DatesToAsk(store.Item{}, many, now)
+	if len(got) != datesMost || !got[0].On.Equal(on("2026-12-25")) || !got[datesMost/2].On.Equal(on("2026-12-01")) {
+		t.Errorf("asks of %+v, want half of them fresh and the rest old", got)
+	}
 }
 
 func TestNewsIsOldOnlyWhenTheModelIsSureOfAnOldDay(t *testing.T) {
@@ -88,9 +98,9 @@ func TestNewsIsOldOnlyWhenTheModelIsSureOfAnOldDay(t *testing.T) {
 	for _, c := range []struct {
 		name, answer, want string
 	}{
-		{"an old day", `[[0.4,0,0.6,0]]`, "2026-12-05"},
-		{"another", `[[0,0,0.1,0.9]]`, "2026-01-08"},
-		{"not sure enough", `[[0.41,0,0,0.59]]`, ""},
+		{"an old day", `[[0.1,0,0.9,0]]`, "2026-12-05"},
+		{"another", `[[0,0,0.05,0.95]]`, "2026-01-08"},
+		{"not sure enough", `[[0.15,0,0,0.85]]`, ""},
 		{"a fresh day", `[[0,1,0,0]]`, ""},
 		{"none of them", `[[1,0,0,0]]`, ""},
 	} {

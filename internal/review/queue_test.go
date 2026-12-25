@@ -567,8 +567,8 @@ func happened(t *testing.T, r *Review, brief string, days int, ids ...string) {
 }
 
 // A story in the brief or Queued whose news research found to be days old
-// goes on top of Rejected by itself, done or not. Z brings it back, and it
-// then stays, as does one the user takes in again. A post told the hack of
+// goes on top of Rejected by itself, done or not. Z brings it back, and
+// research never moves it again. A post told the hack of
 // Truebit of January as new, and it stood in the brief of 25 December 2026.
 func TestOldNewsGoesToRejectedOnce(t *testing.T) {
 	t.Parallel()
@@ -576,18 +576,15 @@ func TestOldNewsGoesToRejectedOnce(t *testing.T) {
 		store.Story{ID: "queued", Score: 4}, store.Story{ID: "below", Score: 5})
 	happened(t, r, brief, 350, "bookmarked", "queued", "below")
 	happened(t, r, brief, store.FreshDays-1, "fresh")
-	if err := r.Queue(brief, "queued"); err != nil {
-		t.Fatal(err)
-	}
-	if err := r.Accept(brief, "bookmarked"); err != nil {
-		t.Fatal(err)
-	}
 	for id, want := range map[string]bool{"fresh": false, "untold": false, "below": false} {
 		if moved, err := r.RejectOld(brief, id); err != nil || moved != want {
 			t.Errorf("%s moved %v, %v, want %v", id, moved, err, want)
 		}
 	}
-	for _, id := range []string{"queued", "bookmarked"} {
+	for id, act := range map[string]func(string, string) error{"queued": r.Queue, "bookmarked": r.Accept} {
+		if err := act(brief, id); err != nil {
+			t.Fatal(err)
+		}
 		was := groupOf(t, r, brief, id)
 		if moved, err := r.RejectOld(brief, id); err != nil || !moved {
 			t.Fatalf("%s was not moved, %v", id, err)
@@ -607,6 +604,39 @@ func TestOldNewsGoesToRejectedOnce(t *testing.T) {
 	}
 	if !stored(t, r, brief, "bookmarked").Done {
 		t.Error("Z did not bring its Done back")
+	}
+}
+
+// Research the user did not press ends while they work on other stories, so
+// Z takes back what they did last, and the app's move only after that.
+func TestZTakesBackTheUsersActBeforeOldNewsMoved(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, picked("old", "security"), picked("older", "security"), picked("other", "security"))
+	happened(t, r, brief, 350, "old", "older")
+	if err := r.Reject(brief, "other"); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"old", "older"} {
+		if moved, err := r.RejectOld(brief, id); err != nil || !moved {
+			t.Fatalf("%s moved %v, %v", id, moved, err)
+		}
+	}
+	for _, want := range []struct{ back, brief, rejected string }{
+		{"other", "other", "older old"},
+		{"older", "older other", "old"},
+		{"old", "old older other", ""},
+	} {
+		st, err := r.Undo(brief)
+		if err != nil {
+			t.Fatal(err)
+		}
+		td := today(t, r, brief)
+		if st.Story != want.back || strings.Join(ids(td.InBrief), " ") != want.brief || strings.Join(ids(td.LeftOut), " ") != want.rejected {
+			t.Errorf("Z took back %s, the brief is %v and Rejected %v, want %+v", st.Story, ids(td.InBrief), ids(td.LeftOut), want)
+		}
+	}
+	if st, err := r.Redo(brief); err != nil || st.Story != "old" {
+		t.Errorf("Redo did %+v, %v, want the last act taken back", st, err)
 	}
 }
 

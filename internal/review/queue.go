@@ -257,9 +257,11 @@ func (r *Review) autoMove(brief, id, act, state string) error {
 // more days before, see store.Story.HappenedOn, and says whether it did, as
 // Tim asked on 25 December 2026 after a post had told a hack of January as
 // new. Whoever took the story in, he did not know that then. Z brings it
-// back, and once the log says the app moved it, it never does again, so a
-// story he wants all the same stays. A brief that went out changes nothing,
-// and one being sent is waited for.
+// back, after what he did last on another story, see book.next, and so does
+// taking it in. Once the log says the app moved it, it never does again, so
+// a story he wants all the same stays in the brief, and in Queued until the
+// next Collect, see AutoQueue. A brief that went out changes nothing, and
+// one being sent is waited for.
 func (r *Review) RejectOld(brief, id string) (moved bool, err error) {
 	// Asked before anything is waited for: most stories are no old news.
 	if old, err := r.oldNews(brief, id); err != nil || !old {

@@ -148,6 +148,9 @@ type Run struct {
 	// asking can be tried again on them, see store.ResearchPage. nil
 	// keeps none.
 	KeepPages func([]store.ResearchPage)
+	// Day is the day of the story's brief, which its news is old by, as the
+	// app moves it by, zero for now.
+	Day time.Time
 	// Now is the clock, Told hears each turn's counts as it ends.
 	Now  func() time.Time
 	Told func(Turn)
