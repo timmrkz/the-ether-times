@@ -346,7 +346,7 @@ func TestTheChecksAnswersKeepTheRules(t *testing.T) {
 }
 
 // FuzzParseOdds reads what comes back for a look, which is untrusted: it
-// never panics, and what it reads is how likely each sentence is wrong, 
+// never panics, and what it reads is how likely each sentence is wrong,
 // whether it says the news again and whose the things in it are.
 func FuzzParseOdds(f *testing.F) {
 	f.Add(`[[0.9,0.1,0,0]]`, 1)

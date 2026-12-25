@@ -155,7 +155,7 @@ func (r Run) adding(ctx context.Context, st *state, bridges []store.Bridge, c *C
 	for i, b := range bridges {
 		says[i] = b.Words
 	}
-	answer, err := r.Model(ctx, stories.AddsAsk(st.news(), says))
+	answer, err := r.Model(ctx, stories.AddsAsk(st.gist(), says))
 	if err != nil {
 		return nil, err
 	}
@@ -274,7 +274,7 @@ func (r Run) tie(ctx context.Context, st *state) ([]store.Bridge, error) {
 	if i < 0 || strings.TrimSpace(got.Cause) == "" || !reads(words, read) {
 		return nil, nil
 	}
-	sure, err := r.sure(ctx, st.news(), read, []string{words})
+	sure, err := r.sure(ctx, st.gist(), read, []string{words})
 	if err != nil || !sure[0] {
 		return nil, err
 	}
@@ -335,7 +335,7 @@ func (r Run) between(ctx context.Context, st *state, most int) ([]store.Bridge, 
 	if len(bridges) == 0 {
 		return nil, nil
 	}
-	sure, err := r.sure(ctx, st.news(), pages, says)
+	sure, err := r.sure(ctx, st.gist(), pages, says)
 	if err != nil {
 		return nil, err
 	}
@@ -416,9 +416,9 @@ func (r Run) sure(ctx context.Context, news, pages string, says []string) ([]boo
 	return sure, nil
 }
 
-// news is what the story tells, for the asks that read nothing else of it: a
+// gist is what the story tells, for the asks that read nothing else of it: a
 // data story's finding with how it moved, or else its core.
-func (st *state) news() string {
+func (st *state) gist() string {
 	if st.core != "" || st.res.Core == "" {
 		return st.happened()
 	}
