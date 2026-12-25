@@ -12,8 +12,10 @@
 // confirmed, asked for once and read back rather than asked again. See
 // docs/decisions/2026-12-11-the-brief-and-publishing.md.
 //
-// The service is behind Service, so a switch of service is one package
-// beside the one there is, Kit in internal/publish/kit.
+// The service is behind Service, so a switch of service is one package,
+// Ghost in internal/publish/ghost, which took Kit's place. A brief sent
+// through Kit keeps Kit's ID of it, which Ghost has no post for, so it
+// is never read from Ghost or sent there.
 package publish
 
 import (
@@ -34,7 +36,8 @@ type Post struct {
 	Subject string
 	HTML    string
 	// Marker names the brief in the service, so a draft whose making
-	// was cut off is found again rather than made twice.
+	// was cut off is found again rather than made twice. Ghost makes the
+	// address of the brief's page of it.
 	Marker string
 }
 
@@ -64,14 +67,16 @@ type Service interface {
 	Update(ctx context.Context, id string, p Post) error
 	// Find gives the ID of the draft marked marker, "" for none.
 	Find(ctx context.Context, marker string) (string, error)
-	// Read says how the post id stands.
+	// Read says how the post id stands. ErrGone when the service has no
+	// post id, as one another service made.
 	Read(ctx context.Context, id string) (State, error)
 	// Send sends the post id to every subscriber at at, public on the
 	// web from then on. It cannot be taken back. The post holds at from
 	// then on, which Read gives as SendAt, whatever its status says.
 	// ErrGone when the service has no post id any more, and sent nothing.
 	Send(ctx context.Context, id string, p Post, at time.Time) error
-	// Test sends p to the test address only.
+	// Test sends p to the test address only, and marks its subject as a
+	// test's.
 	Test(ctx context.Context, p Post) error
 }
 
@@ -101,7 +106,7 @@ type Publisher struct {
 	Posted func(id string)
 	mu     sync.Mutex
 	// sharing makes one Share at a time, apart from mu, so a thread
-	// posting never holds a send or a look at Kit.
+	// posting never holds a send or a look at the service.
 	sharing sync.Mutex
 }
 
@@ -131,7 +136,7 @@ func postAt(st *store.Store, b *store.Brief, at time.Time) (Post, string, brief.
 }
 
 // Marker names the brief id in the service.
-func Marker(id string) string { return brief.Name + " brief " + id }
+func Marker(id string) string { return "Brief " + id }
 
 // step writes how far publishing got, before the call it names.
 func (p *Publisher) step(id string, fn func(b *store.Brief)) error {
@@ -263,6 +268,9 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 	// is asked for anything, since a post a network does not take stops
 	// the send. A send asked for again keeps the threads of the first ask.
 	var threads []store.Thread
+	// landed is a send asked for before whose answer was lost, and which
+	// the service took after it was asked how the brief stands.
+	landed := false
 	if !b.Out() && b.Step != store.StepSending {
 		if threads, err = p.threadsOf(out); err != nil {
 			return b, err
@@ -278,9 +286,7 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 			return b, err
 		}
 		if state.Status == StatusAborted {
-			// Nobody may have got it, or some did: never logged as
-			// published, and never sent again.
-			return b, ErrAborted
+			return p.stopped(id, state)
 		}
 		sent, err := p.published(id)
 		if err != nil {
@@ -314,10 +320,12 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 			}
 		}
 		if b, err = p.draft(ctx, id, post); err != nil {
-			if b.Copied != nil {
-				_, _ = p.reopened(id)
+			if landed = p.landed(ctx, b); !landed {
+				if b.Copied != nil {
+					_, _ = p.reopened(id)
+				}
+				return b, err
 			}
-			return b, err
 		}
 	}
 	// The email as it goes, kept with the brief, so Today shows what went
@@ -333,7 +341,12 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 	}); err != nil {
 		return b, err
 	}
-	if err := p.Service.Send(ctx, b.Post, post, at); err != nil {
+	if landed {
+		err = nil
+	} else {
+		err = p.Service.Send(ctx, b.Post, post, at)
+	}
+	if err != nil {
 		// Whether the send arrived is not known. When the service says
 		// it has a draft still, it did not, and the brief is open again.
 		// Nor did one for a draft it has no more, and the next Publish
@@ -355,6 +368,18 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 		return p.Store.Brief(id)
 	}
 	return p.settled(id, state)
+}
+
+// landed says the service sent the draft of b, or is about to, though b
+// was opened again: it took a send only after it was asked how b stands,
+// see Send. Such a brief is out, and a second send would reach every
+// reader twice.
+func (p *Publisher) landed(ctx context.Context, b store.Brief) bool {
+	if b.Post == "" {
+		return false
+	}
+	state, err := p.Service.Read(ctx, b.Post)
+	return err == nil && (state.Status == StatusScheduled || state.Status == StatusSending || state.Status == StatusCompleted)
 }
 
 // logged writes the publish act of the brief id with the Markdown that
@@ -408,14 +433,34 @@ func (p *Publisher) published(id string) (bool, error) {
 	return slices.ContainsFunc(all, func(d store.Decision) bool { return d.Act == store.ActPublish && d.Brief == id }), nil
 }
 
+// stopped writes into the brief id that the service stopped its email,
+// with ErrAborted: some may have got it, so it is never logged as
+// published here, and never sent again. A set time is over with it.
+func (p *Publisher) stopped(id string, state State) (store.Brief, error) {
+	if err := p.step(id, func(b *store.Brief) {
+		b.Stopped, b.Step = true, store.StepSending
+		if state.Link != "" {
+			b.Link = state.Link
+		}
+	}); err != nil {
+		return store.Brief{}, err
+	}
+	b, err := p.Store.Brief(id)
+	if err != nil {
+		return b, err
+	}
+	return b, ErrAborted
+}
+
 // settled writes how the post stands in the service into the brief.
 func (p *Publisher) settled(id string, state State) (store.Brief, error) {
 	if state.Status == StatusAborted {
-		return store.Brief{}, ErrAborted
+		return p.stopped(id, state)
 	}
 	err := p.step(id, func(b *store.Brief) {
-		// The service took the send, so nothing puts the copy back.
-		b.Copied = nil
+		// The service took the send, so nothing puts the copy back, and
+		// one it had stopped goes on.
+		b.Copied, b.Stopped = nil, false
 		switch state.Status {
 		case StatusScheduled:
 			// A send for now is scheduled for now in the service until
@@ -424,7 +469,10 @@ func (p *Publisher) settled(id string, state State) (store.Brief, error) {
 			if !state.SendAt.After(p.Store.Now().Add(time.Minute)) {
 				b.Step = store.StepSending
 			}
-		case StatusSending, StatusCompleted:
+		case StatusSending:
+			// Its email may still fail, so it is not sent yet.
+			b.Step = store.StepSending
+		case StatusCompleted:
 			b.Step = store.StepSent
 		}
 		if !state.SendAt.IsZero() {
@@ -454,9 +502,7 @@ func (p *Publisher) Settle(ctx context.Context, id string) (store.Brief, error) 
 		return b, err
 	}
 	if state.Status == StatusAborted {
-		// Stopped in the service: some may have got it. It is never
-		// logged as published, and never sent again.
-		return b, ErrAborted
+		return p.stopped(id, state)
 	}
 	if state.Status == StatusDraft {
 		sent, err := p.published(id)
@@ -489,7 +535,8 @@ func (p *Publisher) Settle(ctx context.Context, id string) (store.Brief, error) 
 // own, so the draft stays as it is. It is the very email Send now would
 // send, dated today, and a brief that went out is the email as it went:
 // only where it goes differs, as Tim asked on 11 December 2026, when a
-// test dated by the send day read 14 December on the 11th.
+// test dated by the send day read 14 December on the 11th, and what the
+// service writes before its subject to mark it a test.
 func (p *Publisher) Test(ctx context.Context, id string) error {
 	b, err := p.Store.Brief(id)
 	if err != nil {
@@ -511,8 +558,6 @@ func (p *Publisher) Test(ctx context.Context, id string) error {
 		// never get it twice, as he picked on 11 December 2026.
 		post.Subject, post.HTML = b.Sent.Subject, b.Sent.HTML
 	}
-	post.Subject = "Test: " + post.Subject
-	post.Marker = "Test of " + post.Marker
 	if err := p.Service.Test(ctx, post); err != nil {
 		return fmt.Errorf("the test email could not be sent: %w", err)
 	}

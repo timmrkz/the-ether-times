@@ -14,7 +14,7 @@ import (
 // Go's own when it is nil, and gives the answer's status and at most
 // most bytes of it. A call carries its key in a header, which Go would
 // pass on to wherever a redirect sends it, so a call is never sent on.
-// Every service the brief goes out through calls this way, Kit, X and
+// Every service the brief goes out through calls this way, Ghost, X and
 // Farcaster.
 func Call(client *http.Client, req *http.Request, who string, most int) (int, []byte, error) {
 	c := http.Client{}

@@ -457,11 +457,14 @@ type EtherTimes struct {
 	previewed previewed
 	// todayMade counts the Todays made for the window, see Today.
 	todayMade made
-	// service is the newsletter service, Kit unless a test hands in its
+	// service is the newsletter service, Ghost unless a test hands in its
 	// own, and publishing the publisher made from it once.
 	publishOnce sync.Once
 	service     publish.Service
 	publishing  *publish.Publisher
+	// again is the wait before Ghost is asked once more how a send
+	// stands, the clock's unless a test hands in its own, see follow.
+	again func(time.Duration) <-chan time.Time
 	// budgets are the months of the paid APIs, held once for the app,
 	// and nil in a test that hands in none.
 	budgets *collect.Budgets

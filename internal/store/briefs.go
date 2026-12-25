@@ -650,12 +650,16 @@ type Brief struct {
 	Post string `json:"post,omitempty"`
 	Step string `json:"step,omitempty"`
 	Link string `json:"link,omitempty"`
-	// Substack is the brief's page on Substack, found before Kit sent
+	// Stopped says the service stopped the brief's email after it took the
+	// send, so readers may not have it. It goes once the service sends it
+	// after all, as when the user asks it to there.
+	Stopped bool `json:"stopped,omitempty"`
+	// Substack is the brief's page on Substack, found before Ghost sent
 	// it with both switched on. The brief is not out by it, as it is by
-	// a Link: Kit still sends it, issue 496.
+	// a Link: Ghost still sends it, issue 496.
 	Substack string `json:"substack,omitempty"`
-	// Copied is the email copied for Substack, set aside while Kit sends
-	// the brief, whose own email Sent holds then. A send Kit refuses
+	// Copied is the email copied for Substack, set aside while Ghost sends
+	// the brief, whose own email Sent holds then. A send Ghost refuses
 	// puts it back, since that email may be out already, issue 518. nil
 	// at any other time.
 	Copied *Copied `json:"copied,omitempty"`
@@ -683,11 +687,11 @@ type Email struct {
 	Cap     int    `json:"cap,omitempty"`
 	// Markdown is the email's text as it was copied for Substack, what
 	// the decision log keeps once it is marked sent, empty for a brief
-	// sent through Kit, whose log line is written at the send.
+	// sent through Ghost, whose log line is written at the send.
 	Markdown string `json:"markdown,omitempty"`
 	// Order is the stories in the email copied for Substack, in order,
 	// by ID, what went out once it is marked sent, see WentAsCopied. Empty
-	// for a brief sent through Kit, which no act reaches during the send,
+	// for a brief sent through Ghost, which no act reaches during the send,
 	// see Store.Hold, and for one copied by a build before this was kept.
 	Order []string `json:"order,omitempty"`
 	// NoEmail is a brief that went out on the social networks alone, no

@@ -61,8 +61,9 @@ func TestADamagedFileStopsNothing(t *testing.T) {
 			var toasts []string
 			s.damage.tell = func(text string) { toasts = append(toasts, text) }
 			s.store.data.HearDamage(s.damage.heard)
-			kit := &fakeKit{}
-			s.service = kit
+			ghost := &fakeGhost{}
+			s.service = ghost
+			emailing(t, s)
 			s.getLink = func(context.Context, string) error { return nil }
 
 			collected(t, s, idle)
@@ -76,8 +77,8 @@ func TestADamagedFileStopsNothing(t *testing.T) {
 			if _, err := s.UndoAct(); err != nil {
 				t.Errorf("Undo answered %v", err)
 			}
-			if _, err := s.Publish("", seen(t, s)); err != nil || kit.sends != 1 {
-				t.Errorf("Publish answered %v and Kit sent %d", err, kit.sends)
+			if _, err := s.Publish("", seen(t, s)); err != nil || ghost.sends != 1 {
+				t.Errorf("Publish answered %v and Ghost sent %d", err, ghost.sends)
 			}
 			if len(toasts) != 1 || !strings.HasPrefix(toasts[0], "The brief of 12 December 2026 is damaged") {
 				t.Errorf("the user was told %q, want the brief of 12 December once", toasts)

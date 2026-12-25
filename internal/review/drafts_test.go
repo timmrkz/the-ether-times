@@ -610,7 +610,7 @@ func TestASentBriefShowsTheEmailAsItWent(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := r.Store.Update(func(d *store.Data) error {
-		return d.SetSetting("masthead", json.RawMessage(`"Another name"`), now)
+		return errors.Join(d.SetSetting("masthead", json.RawMessage(`"Another name"`), now), d.SetSetting(store.PublishGhost, json.RawMessage("true"), now))
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -623,8 +623,8 @@ func TestASentBriefShowsTheEmailAsItWent(t *testing.T) {
 	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error { b.Sent.NoEmail = true; return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if p, err := r.Preview(brief); err != nil || !p.NoEmail || !p.Places.Kit {
-		t.Errorf("a brief posted alone previews with no email %v, Kit on %v, err %v", p.NoEmail, p.Places.Kit, err)
+	if p, err := r.Preview(brief); err != nil || !p.NoEmail || !p.Places.Ghost {
+		t.Errorf("a brief posted alone previews with no email %v, Ghost on %v, err %v", p.NoEmail, p.Places.Ghost, err)
 	}
 }
 

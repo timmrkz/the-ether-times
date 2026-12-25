@@ -28,7 +28,7 @@ function readTo(): SendTo {
 
 class PreviewState {
   now = $state<Preview | null>(null);
-  // The test email and Publish while they reach Kit, and when the last
+  // The test email and Publish while they reach Ghost, and when the last
   // test went, so the pane says it where it was asked for.
   testing = $state(false);
   publishing = $state(false);
@@ -58,7 +58,7 @@ class PreviewState {
     return this.test_ && this.test_.brief === today.now?.brief ? this.test_.at : null;
   }
   // What the split button by Preview does, kept between runs of the app:
-  // test, the test tag in Kit only, as often as Tim likes, or all, every
+  // test, his own address in Ghost only, as often as Tim likes, or all, every
   // subscriber, which asks first. Tim asked for a kept choice so he can
   // test the brief again and again, 11 December 2026. It is a view
   // preference, so it lives in the webview, as the sidebar's does.
@@ -134,7 +134,7 @@ class PreviewState {
     }
   }
 
-  // marking is Mark sent while it runs: with Kit off, Publish marks the
+  // marking is Mark sent while it runs: with Ghost off, Publish marks the
   // brief sent on Substack once Tim said yes in the box, and keeps the
   // post's page when the feed shows it.
   marking = $state(false);
@@ -254,7 +254,7 @@ class PreviewState {
     }
   }
 
-  // test sends the brief as it is to the test tag in Kit only.
+  // test sends the brief as it is to Tim's own address in Ghost only.
   async test() {
     if (this.testing) return;
     this.testing = true;

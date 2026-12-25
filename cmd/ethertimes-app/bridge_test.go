@@ -397,9 +397,10 @@ func bridgeService(t *testing.T) *EtherTimes {
 	// them, so nothing asks X.
 	s.kinds.SignedIn(&http.Client{Transport: nowhere{}}, s.xOwner, s.xAuthors)
 	s.collecting.collector.Kinds[istore.KindBookmarks] = s.kinds[istore.KindBookmarks]
-	// Kit and the web stood in for: a walk publishes into memory, and
+	// Ghost and the web stood in for: a walk publishes into memory, and
 	// every link of the brief answers.
-	s.service = &fakeKit{}
+	s.service = &fakeGhost{}
+	emailing(t, s)
 	s.getLink = func(context.Context, string) error { return nil }
 	// Substack stood in for: the clipboard takes what it is given, a new
 	// post opens nowhere, and the feed shows no post, so Mark sent asks.
@@ -783,6 +784,21 @@ func TestWalks(t *testing.T) {
 				}
 				s.substackFeed = &substackFeed{title: post.Subject, link: "https://theethertimes.substack.com/p/one", at: testNow}
 				s.sentFromSubstack(r.Context())
+			})
+			// The email of the brief that went out stopped by Ghost, and
+			// sent after all with ?sent.
+			mux.HandleFunc("POST /brief/stopped", func(w http.ResponseWriter, r *http.Request) {
+				if err := s.store.data.UpdateBrief(s.newest(), func(b *istore.Brief) error {
+					b.Stopped, b.Step = true, istore.StepSending
+					if r.URL.Query().Has("sent") {
+						b.Stopped, b.Step = false, istore.StepSent
+					}
+					return nil
+				}); err != nil {
+					http.Error(w, err.Error(), http.StatusInternalServerError)
+					return
+				}
+				s.storiesChanged()
 			})
 			// The checks landing on the newest brief, which tell the
 			// window its preview whatever brief Today shows.
