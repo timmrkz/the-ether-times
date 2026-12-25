@@ -4056,15 +4056,38 @@ try {
   await page.locator('nav.pages button[aria-label="Sources"]').click();
   await page.getByLabel("Search sources").waitFor();
 
+  say("A story that cannot be read says so under its headline with why, Try again and Report, and Try again brings its drafts and its note back, issue 572");
+  await page.locator('nav.pages button[aria-label="Today"]').click();
+  await tab("brief");
+  await page.locator(".today .rows .row").first().click();
+  await page.locator(".pane").getByRole("button", { name: "Close", exact: true }).click();
+  const storyGone = "the story could not be read: input/output error";
+  await page.route("**/call", (route) => (route.request().postDataJSON().name.endsWith(".Story") ? route.fulfill({ status: 500, body: storyGone }) : route.continue()));
+  const unreadRow = page.locator(".today .rows .row").first();
+  const unreadHeadline = await unreadRow.locator(".headline").textContent();
+  await unreadRow.click();
+  const unread = page.locator(".pane .empty", { hasText: "Could not read the story" });
+  await unread.waitFor();
+  expect((await open()) === unreadHeadline && (await unread.innerText()).includes(storyGone), `the pane reads ${await page.locator(".pane").innerText()}`);
+  expect((await page.locator(".pane textarea").count()) === 0, "a story that could not be read still shows a field for its note");
+  await unread.getByRole("button", { name: "Report", exact: true }).click();
+  await until((why) => window.__calls.some((c) => c.name === "ReportAbout" && c.args[0] === `A story could not be read. ${why}`), storyGone);
+  await page.unroute("**/call");
+  await unread.getByRole("button", { name: "Try again", exact: true }).click();
+  await unread.waitFor({ state: "detached" });
+  await page.locator(".pane textarea").first().waitFor();
+
   // The forum thread typed as a link was refused on purpose, and said at
   // the field, see the step on fixing the main source's link, and so were
   // words alone added on Sources, see the step on what Enter cannot add,
-  // a source removed twice, see the step on a remove Go refuses, and a
-  // suggested tag's wrong handle, see the step on it.
-  const failed = await page.evaluate(() =>
+  // a source removed twice, see the step on a remove Go refuses, a
+  // suggested tag's wrong handle, see the step on it, and the story whose
+  // read the step before this fails.
+  const failed = await page.evaluate((storyGone) =>
     window.__calls
-      .filter((c) => c.failed && !c.failed.includes("no space left on device") && !["Updates", "Chrome"].includes(c.name) && !(c.name === "FixLink" && c.failed === "not a link") && !(c.name === "AddSources" && c.failed.startsWith("this names no source")) && !(c.name === "RemoveSource" && /^there is no source \d+ to remove$/.test(c.failed)) && !(c.name === "EditSuggested" && c.failed.includes("is no handle on X")))
+      .filter((c) => c.failed && !c.failed.includes("no space left on device") && c.failed !== storyGone && !["Updates", "Chrome"].includes(c.name) && !(c.name === "FixLink" && c.failed === "not a link") && !(c.name === "AddSources" && c.failed.startsWith("this names no source")) && !(c.name === "RemoveSource" && /^there is no source \d+ to remove$/.test(c.failed)) && !(c.name === "EditSuggested" && c.failed.includes("is no handle on X")))
       .map((c) => `${c.name}: ${c.failed}`),
+    storyGone,
   );
   expect(failed.length === 0, `calls failed: ${failed.join("; ")}`);
   expect(errors.length === 0, `the page threw: ${errors.join("; ")}`);

@@ -153,12 +153,22 @@ class TodayState {
   // The latest choice of a brief, by the arrows or the calendar, Today was told under.
   private view = 0;
 
-  load() {
+  // Why Today, and the story open, could not be read, which the page and
+  // the pane say in their place while they have nothing to show, issue
+  // 572. What was read once stays as it was last read.
+  problem = $state("");
+  storyProblem = $state("");
+
+  load(): Promise<void> {
     const ticket = ++this.asked;
-    api
+    return api
       .today()
-      .then((t) => ticket === this.asked && this.take(t))
-      .catch(() => {});
+      .then((t) => {
+        if (ticket === this.asked) this.take(t);
+      })
+      .catch((e) => {
+        if (ticket === this.asked && !this.now) this.problem = errorText(e);
+      });
   }
 
   // take shows Today as the Go side says it is, and the open story with
@@ -178,6 +188,7 @@ class TodayState {
     this.asked++;
     const before = this.said;
     this.now = t;
+    this.problem = "";
     if (before?.brief !== t.brief) {
       this.last = null;
       this.follow(before, t);
@@ -228,8 +239,10 @@ class TodayState {
 
   // again reads the story open again, for what the Go side makes of words
   // just kept, its checks above all, while they are still typed.
-  again(id: string) {
+  // Try again on a story that could not be read asks this too.
+  again(id: string): Promise<unknown> {
     if (this.open === id && this.shown === id) this.read(id);
+    return this.reading;
   }
 
   // gone goes on from the story open that left the list, a story of
@@ -358,14 +371,17 @@ class TodayState {
         if (ticket !== this.storyAsked || this.open !== id) return;
         if (ticket <= this.kept.until) s.note = this.kept.text;
         this.story = s;
+        this.storyProblem = "";
         this.shown = id;
         this.giveWay();
       })
-      // A story that cannot be read is still shown, from its row, as
-      // much as the row knows of it, and one shown already stays as it
-      // was last read.
-      .catch(() => {
-        if (ticket !== this.storyAsked || this.open !== id || this.shown === id) return;
+      // A story that cannot be read shows its headline, from its row, and
+      // says so under it, and one shown already stays as it was last
+      // read.
+      .catch((e) => {
+        if (ticket !== this.storyAsked || this.open !== id || this.story?.id === id) return;
+        this.storyProblem = errorText(e);
+        if (this.shown === id) return;
         this.story = null;
         this.shown = id;
         this.giveWay();

@@ -22,6 +22,7 @@
   import Collect from "../components/Collect.svelte";
   import DayStep from "../components/DayStep.svelte";
   import Empty from "../components/Empty.svelte";
+  import Failed from "../components/Failed.svelte";
   import Icon from "../components/Icon.svelte";
   import Mark from "../components/Mark.svelte";
   import Kind from "../components/Kind.svelte";
@@ -554,7 +555,11 @@
         </div>
       </div>
     {/if}
-    {#if empty || !t?.brief}
+    <!-- No stories yet only once Today was read and has none: while it is
+         read for the first time the list says nothing, issue 572. -->
+    {#if !t}
+      {#if today.problem}<Failed head="Could not read Today" why={today.problem} again={() => today.load()} report="Today could not be read" />{/if}
+    {:else if empty || !t.brief}
       <Empty head="No stories yet" line="The stories of the day will be here, collected from the sources, judged and ready to add or reject." />
     {:else if shown.length === 0 && !canAdd}
       {#if today.query}

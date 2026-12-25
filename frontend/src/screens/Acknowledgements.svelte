@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, type LicenceNotice } from "../lib/api";
+  import { api, errorText, type LicenceNotice } from "../lib/api";
+  import Failed from "../components/Failed.svelte";
   import Icon from "../components/Icon.svelte";
 
   // Acknowledgements, from the Help menu: every piece of other people's
@@ -43,18 +44,20 @@
     }
   }
 
-  onMount(async () => {
+  async function load() {
     try {
       notices = await api.licences();
+      problem = "";
     } catch (e) {
-      problem = String(e);
+      problem = errorText(e);
     }
-  });
+  }
+  onMount(load);
 </script>
 
 <section class="scroll">
   <div class="page">
-    {#if problem}<p class="error selectable">{problem}</p>{/if}
+    {#if problem}<Failed head="Could not read the acknowledgements" why={problem} again={load} report="The acknowledgements could not be read" />{/if}
     {#each parts as group (group.part)}
       <div class="group">
         <h2>{group.part}</h2>

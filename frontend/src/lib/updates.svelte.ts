@@ -6,7 +6,7 @@
 // wore the warning while the sidebar showed nothing. See
 // docs/UPDATES.md.
 
-import { api, onUpdates, size, type UpdateState } from "./api";
+import { api, errorText, onUpdates, size, type UpdateState } from "./api";
 import { said } from "./said";
 
 // A check that finds nothing is over in a tenth of a second, which is
@@ -292,6 +292,9 @@ export class Updates {
   // What is on screen, which trails what the Go side last said while a
   // check is held.
   shown = $state<UpdateState | null>(null);
+  // Why nothing could be read yet, which the page says in its place. Once
+  // something is shown it stays, and no failed read takes it away.
+  problem = $state("");
   #latest: UpdateState | null = null;
   #lookingSince = 0;
   #held: ReturnType<typeof setTimeout> | undefined;
@@ -326,6 +329,7 @@ export class Updates {
 
   #show(u: UpdateState) {
     this.shown = u;
+    this.problem = "";
     const dot = updatesDot(u);
     if (dot === this.#dot) return;
     this.#dot = dot;
@@ -338,12 +342,16 @@ export class Updates {
   // before the answer to the asking does. The answer is then the older of
   // the two, and it emptied the list again, so it only counts while no
   // event has come since it was asked.
-  ask() {
+  ask(): Promise<void> {
     const at = this.#told;
-    api
+    return api
       .updates()
-      .then((u) => this.#told === at && this.heard(u))
-      .catch(() => {});
+      .then((u) => {
+        if (this.#told === at) this.heard(u);
+      })
+      .catch((e) => {
+        if (!this.shown) this.problem = errorText(e);
+      });
   }
 
   // Listens from the start of the app until it closes.
@@ -352,7 +360,7 @@ export class Updates {
       this.#told++;
       this.heard(u);
     });
-    this.ask();
+    void this.ask();
     return () => {
       off();
       clearTimeout(this.#held);

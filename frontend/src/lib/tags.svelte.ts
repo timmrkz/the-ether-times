@@ -11,19 +11,29 @@ class TagsState {
   // The tab the Tags page shows, kept outside it, so the page opens as it
   // was left, as Sources does.
   tab = $state<TagsTab>("tags");
+  // Why they could not be read yet, which the page says in its place
+  // while it has none to show.
+  problem = $state("");
   // A ticket on every read, so an answer older than one shown is
   // dropped.
   private asked = 0;
 
-  load(): Promise<void> {
+  // onPage is an ask of the Tags page, which says itself that nothing
+  // could be read. Any other failure is a toast, since the drafts on
+  // Today go without their tags then.
+  load(onPage = false): Promise<void> {
     const ticket = ++this.asked;
     return api
       .tags()
       .then((p) => {
-        if (ticket === this.asked) this.now = p;
+        if (ticket !== this.asked) return;
+        this.now = p;
+        this.problem = "";
       })
       .catch((e) => {
-        if (ticket === this.asked) toasts.say("tags", errorText(e), { report: true });
+        if (ticket !== this.asked) return;
+        if (!this.now) this.problem = errorText(e);
+        if (this.now || !onPage) toasts.say("tags", errorText(e), { report: true });
       });
   }
 

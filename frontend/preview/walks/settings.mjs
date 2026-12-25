@@ -1,5 +1,6 @@
 // The walk of Settings against the real Go side, through the bridge in
-// cmd/ethertimes-app/bridge_test.go: a key saved is said to be saved and
+// cmd/ethertimes-app/bridge_test.go: every page whose read fails says so
+// in its place, with Try again and Report, a key saved is said to be saved and
 // never shown again, and its removal asks first, a budget saves as it is
 // typed and is there when Settings opens again, a search shows only what
 // it found with the letters it found marked, a shortcut takes the key it
@@ -52,6 +53,54 @@ try {
     await page.getByRole("textbox", { name: "Search settings", exact: true }).waitFor();
     await settled();
   };
+
+  say("A page that cannot be read says so in its place with why, Try again and Report, never as if there were nothing, and Today says No stories yet only once it was read, issue 572");
+  const pagesRead = { Today: "Today", Sources: "Sources", Searches: "Searches", Tags: "Tags", Updates: "Updates", Settings: "Keys" };
+  const why = "the settings could not be read: input/output error";
+  let answerToday;
+  const todayHeld = new Promise((go) => (answerToday = go));
+  await page.route("**/call", async (route) => {
+    const name = route.request().postDataJSON().name.split(".").at(-1);
+    if (!Object.values(pagesRead).includes(name)) return route.continue();
+    if (name === "Today") await todayHeld;
+    await route.fulfill({ status: 500, body: why });
+  });
+  await page.goto(url);
+  await page.locator(".today .bar").getByRole("button", { name: "Collect", exact: true }).waitFor();
+  expect((await page.locator("main .empty").count()) === 0, `while Today is read for the first time it says ${await page.locator("main .empty").allInnerTexts()}`);
+  answerToday();
+  const failedPage = page.locator("main .empty", { hasText: "Could not read" });
+  const goTo = async (name) => {
+    await page.mouse.move(4, 120);
+    await page.getByRole("button", { name, exact: true }).click();
+    await page.mouse.move(700, 300);
+  };
+  for (const name of Object.keys(pagesRead)) {
+    await goTo(name);
+    await failedPage.waitFor();
+    const says = await failedPage.innerText();
+    const [head, line] = says.split("\n").filter(Boolean);
+    expect(head === (name === "Today" ? "Could not read Today" : `Could not read the ${name.toLowerCase()}`) && line.toLowerCase().includes(why), `${name} says ${JSON.stringify(says)}`);
+    expect((await page.locator("main .switch .count").count()) === 0, `${name} counts what it could not read: ${await page.locator("main .switch .count").allInnerTexts()}`);
+    await failedPage.getByRole("button", { name: "Report", exact: true }).click();
+    await until(([head, why]) => window.__calls.some((c) => c.name === "ReportAbout" && c.args[0].startsWith(head.replace("Could not read ", "").replace(/^t/, "T")) && c.args[0].toLowerCase().includes(why)), [head, why]);
+  }
+
+  say("Try again that fails keeps saying so, and once the read answers the page is there, issue 572");
+  await goTo("Sources");
+  const asksOf = (name) => page.evaluate((name) => window.__calls.filter((c) => c.name === name).length, name);
+  const asked = await asksOf("Sources");
+  await failedPage.getByRole("button", { name: "Try again", exact: true }).click();
+  await until((n) => window.__calls.filter((c) => c.name === "Sources" && c.failed).length > n - 1, asked + 1);
+  await failedPage.getByRole("button", { name: "Try again", exact: true }).waitFor();
+  await page.unroute("**/call");
+  await failedPage.getByRole("button", { name: "Try again", exact: true }).click();
+  await page.locator(".stats .stat").first().waitFor();
+  expect((await failedPage.count()) === 0, "Sources still says it could not be read over its list");
+  // Today is read as the app opens, so it says so until it is asked again.
+  await goTo("Today");
+  await failedPage.getByRole("button", { name: "Try again", exact: true }).click();
+  await until(() => document.querySelector(".today .empty h1")?.textContent === "No stories yet");
   await open();
 
   say("A key that cannot be one is refused at its field with why, said as a sentence, and nothing is saved");

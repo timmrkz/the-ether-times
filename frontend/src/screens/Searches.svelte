@@ -20,6 +20,7 @@
   // field, not three, and what it adds is shown on the tab it goes to.
   import Empty from "../components/Empty.svelte";
   import Exclusions from "../components/Exclusions.svelte";
+  import Failed from "../components/Failed.svelte";
   import Find from "../components/Find.svelte";
   import Icon from "../components/Icon.svelte";
   import KindPill from "../components/KindPill.svelte";
@@ -198,7 +199,7 @@
 <section class="page listing" aria-label="Searches" bind:this={here}>
   <div class="bar">
     <span class="tabs">
-      <Tabs tabs={tabs.map(([value, label]) => ({ value, label, count: count[value] }))} value={tab} onpick={show} />
+      <Tabs tabs={tabs.map(([value, label]) => ({ value, label, count: problem ? undefined : count[value] }))} value={tab} onpick={show} />
     </span>
     <span class="tools">
       <span class="field">
@@ -219,7 +220,7 @@
   <p class="run-line"><Find line /></p>
 
   {#if problem}
-    <Empty head="Could not read the searches" line={problem} />
+    <Failed head="Could not read the searches" why={problem} again={load} report="The searches could not be read" />
   {:else if page && empty && tab !== "questions"}
     <Empty head={nothing[tab].head} line={nothing[tab].line} />
   {:else if page}

@@ -13,8 +13,9 @@
 // as fast as rows that fill by themselves are read.
 export const REST = 500;
 
-// asking is the asks that ask makes and show draws.
-export function asking<T>(ask: () => Promise<T>, show: (answer: T) => void) {
+// asking is the asks that ask makes and show draws. failed hears why one
+// ended with no answer.
+export function asking<T>(ask: () => Promise<T>, show: (answer: T) => void, failed: (why: unknown) => void = () => {}) {
   // The ask under way, and the one that follows it for an act.
   let out: Promise<void> | null = null;
   let after: Promise<void> | null = null;
@@ -34,12 +35,15 @@ export function asking<T>(ask: () => Promise<T>, show: (answer: T) => void) {
     resting = undefined;
     news = false;
     old = saving.size > 0;
-    // An ask that failed leaves what is on screen, and is in the log.
+    // An ask that failed leaves what is on screen, and is in the log. The
+    // screen says so when it has nothing to show yet.
     out = ask()
       .then((answer) => {
         if (!old && !left) show(answer);
       })
-      .catch(() => {})
+      .catch((e) => {
+        if (!left) failed(e);
+      })
       .finally(() => {
         out = null;
         if (left) return;

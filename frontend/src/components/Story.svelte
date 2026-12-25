@@ -9,6 +9,7 @@
   import { onePress } from "../lib/press";
   import { toasts } from "../lib/toast.svelte";
   import Drafts from "./Drafts.svelte";
+  import Failed from "./Failed.svelte";
   import Icon from "./Icon.svelte";
   import Info from "./Info.svelte";
   import Note from "./Note.svelte";
@@ -484,7 +485,9 @@
     {:else}
       <h2 class="headline">{story?.headline ?? row?.headline ?? ""}</h2>
     {/if}
-    {#if story && !readOnly}
+    {#if !story && today.storyProblem}
+      <Failed head="Could not read the story" why={today.storyProblem} again={() => today.again(id)} report="A story could not be read" />
+    {:else if story && !readOnly}
       <Drafts {id} cards={[]} waiting={today.now?.drafts ?? 0} drafting={working} stopping={stopping && (redrafting || researchDrafts)} />
     {/if}
   {/if}
@@ -501,7 +504,7 @@
     {#if story?.note}
       <p class="note">{story.note}</p>
     {/if}
-  {:else}
+  {:else if story || !today.storyProblem}
     <Note
       bind:this={note}
       value={story ? (lost ?? story.note) : null}

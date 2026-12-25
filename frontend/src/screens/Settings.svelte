@@ -39,6 +39,7 @@
   import { sentence } from "../lib/steps";
   import { readTheme, setTheme, type Theme } from "../lib/theme";
   import Confirm from "../components/Confirm.svelte";
+  import Failed from "../components/Failed.svelte";
   import Icon from "../components/Icon.svelte";
   import Rule from "../components/Rule.svelte";
   import Info from "../components/Info.svelte";
@@ -55,6 +56,9 @@
   import { keymap } from "../lib/keymap.svelte";
 
   let problem = $state("");
+  // Why the keys, or the settings of the brief and the budgets, could not
+  // be read yet, said at the top of the page, which shows none of them.
+  let unread = $state({ keys: "", editor: "" });
 
   // The keys, never read back: the Go side only says whether each is
   // there. What is typed for each, until Save or Connect.
@@ -67,7 +71,8 @@
     try {
       keys = await api.keys();
     } catch (err) {
-      problem = sentence(errorText(err));
+      if (keys.length === 0) unread.keys = sentence(errorText(err));
+      else problem = sentence(errorText(err));
     }
   }
 
@@ -133,9 +138,12 @@
     try {
       [editor, budgets] = await Promise.all([api.editorSettings(), api.budgets()]);
     } catch (err) {
-      problem = sentence(errorText(err));
+      if (editor.length === 0) unread.editor = sentence(errorText(err));
+      else problem = sentence(errorText(err));
     }
   }
+
+  const unreadWhy = $derived((!keys.length && unread.keys) || (!editor.length && unread.editor));
 
   const settingOf = (key: string) => editor.find((s) => s.key === key);
   const group = (name: EditorSetting["group"]) => editor.filter((s) => s.group === name);
@@ -701,6 +709,9 @@
   <div class="scroll">
   <div class="page">
     {#if problem}<p class="error selectable">{problem}</p>{/if}
+    {#if unreadWhy}
+      <Failed head="Could not read the settings" why={unreadWhy} again={() => Promise.all([readKeys(), readEditor()])} report="The settings could not be read" />
+    {/if}
     {#if found.searching && found.count === 0}
       <p class="muted nothing">No setting matches “{sought.trim()}”</p>
     {/if}
