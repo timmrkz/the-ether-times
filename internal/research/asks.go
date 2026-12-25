@@ -457,16 +457,14 @@ func over(facts []store.Fact) bool {
 	return len(facts) > maxFacts || listFacts(&strings.Builder{}, facts) > maxWords
 }
 
-// asked is the model's plan for the next pages.
+// asked is the model's plan for the next pages: of each open question the
+// facts that answer it, or the links that may, and what the story raises.
 type asked struct {
-	Answered []struct {
+	Open []struct {
 		Question int   `json:"question"`
 		Facts    []int `json:"facts"`
-	} `json:"answered"`
-	Leads []struct {
-		Question int   `json:"question"`
 		Links    []int `json:"links"`
-	} `json:"leads"`
+	} `json:"open"`
 	Own []struct {
 		Text   string `json:"text"`
 		Serves int    `json:"serves"`
@@ -479,15 +477,23 @@ type asked struct {
 // answers is the facts that answer each question, by its id.
 func (a asked) answers() map[int][]int {
 	out := map[int][]int{}
-	for _, q := range a.Answered {
+	for _, q := range a.Open {
 		out[q.Question] = append(out[q.Question], q.Facts...)
 	}
 	return out
 }
 
-const askSystem = `You plan the research of a news story about Ethereum.
-From the file, say which open questions its facts now answer, by the ids of those facts.
-For each open question still unanswered, pick the numbered links most likely to answer it, the closest to the source first.`
+// openAsk goes through the open questions one by one. Told only to say
+// which were answered, the model listed every question answered before,
+// half of what a plan wrote, and never one of the open. Held to the open
+// ones in that same list it named them all, and closed five of eight with
+// a fact on the same subject: "the scheme is under audit" for when the
+// audit ends. Tried on four of the user's stories, 25 December 2026.
+const openAsk = `
+Go through the open questions of the file, each once. In facts give the ids of the facts that state its answer outright. A fact on the same subject that leaves the question unanswered is no answer, so for most questions facts is empty.`
+
+const askSystem = `You plan the research of a news story about Ethereum.` + openAsk + `
+Where facts is empty, pick in links the numbered links most likely to answer the question, the closest to the source first.`
 
 // raiseAsk follows askSystem while the story has room for a question of
 // its own, how many, see ownOpen, counted once the turn's pages closed
@@ -497,26 +503,23 @@ For each open question still unanswered, pick the numbered links most likely to 
 const raiseAsk = `
 You may raise up to %d new questions this story in particular raises, each under one numbered research question it serves, growing from one fact of the file by its id, with your guess at the answer and the links that may confirm or refute it. Ask only what a page published by now can state as a fact: who, what, which, when, how much, how it works, or the reason somebody gave. Never ask what will happen, what it could lead to, what effect it has on a market, a price or a sentiment, or whether two things go together: no page states it. Raise fewer questions, or none, rather than a guess. Name in the question and the guess the projects, companies, people and numbers the answer would hold: the app's archive is searched by those words. Never ask what the file answers or what was asked before.`
 
-// answeredSchema is the questions the file answers, which the plan and the
-// check of the last turn both say. Only an open one can be named: asked
-// for those, the model went through every question again, a list of ids
-// each. So one answered already gains no more facts here.
-func (st *state) answeredSchema() string {
-	return `"answered":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"question":` + st.openSchema() + `,"facts":{"type":"array","maxItems":30,"items":{"type":"integer"}}},"required":["question","facts"]}}`
-}
-
-// openSchema is the number of an open question.
-func (st *state) openSchema() string {
+// openSchema is a line for each open question, the facts that answer it
+// and, for the plan, the links that may.
+func (st *state) openSchema(links bool) string {
 	var ids []string
 	for _, q := range st.res.Questions {
 		if q.State == store.QuestionOpen {
 			ids = append(ids, strconv.Itoa(q.ID))
 		}
 	}
+	number, more, need := `{"enum":[`+strings.Join(ids, ",")+`]}`, "", ""
 	if len(ids) == 0 {
-		return `{"type":"integer"}`
+		number = `{"type":"integer"}`
 	}
-	return `{"enum":[` + strings.Join(ids, ",") + `]}`
+	if links {
+		more, need = `,"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}`, `,"links"`
+	}
+	return `"open":{"type":"array","maxItems":` + strconv.Itoa(max(1, len(ids))) + `,"items":{"type":"object","properties":{"question":` + number + `,"facts":{"type":"array","maxItems":30,"items":{"type":"integer"}}` + more + `},"required":["question","facts"` + need + `]}}`
 }
 
 // askSchema is the plan's, with room for that many questions of the
@@ -527,15 +530,14 @@ func (st *state) askSchema(room int) string {
 		own = `,"own":{"type":"array","maxItems":` + strconv.Itoa(room) + `,"items":{"type":"object","properties":{"text":{"type":"string"},"serves":{"type":"integer"},"from":{"type":"integer"},"guess":{"type":"string"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["text","serves","from","guess","links"]}}`
 		need = `,"own"`
 	}
-	return `{"type":"object","properties":{` + st.answeredSchema() + `,"leads":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"question":` + st.openSchema() + `,"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["question","links"]}}` + own + `},"required":["answered","leads"` + need + `]}`
+	return `{"type":"object","properties":{` + st.openSchema(true) + own + `},"required":["open"` + need + `]}`
 }
 
 // checkSystem is the last turn's, which plans nothing:
 // no turn is left to read the links it would pick or to answer the
 // questions it would raise, and they were most of what the plan writes.
 // Which questions the facts answer is still asked, in the plan's words.
-const checkSystem = `You check the research of a news story about Ethereum.
-From the file, say which open questions its facts now answer, by the ids of those facts.`
+const checkSystem = `You check the research of a news story about Ethereum.` + openAsk
 
 // maxShownLeads is the most links of the frontier the plan is made from.
 const maxShownLeads = 40
@@ -572,7 +574,7 @@ func (r Run) check(ctx context.Context, st *state) (int, error) {
 		return 0, nil
 	}
 	st.checked = st.toCheck()
-	schema := `{"type":"object","properties":{` + st.answeredSchema() + `},"required":["answered"]}`
+	schema := `{"type":"object","properties":{` + st.openSchema(false) + `},"required":["open"]}`
 	got, err := ask[asked](ctx, r.Model, "the questions the facts answer", stories.Ask{System: checkSystem, User: st.checked, Schema: schema, MaxTokens: 1200})
 	if err != nil {
 		return 0, err
@@ -631,7 +633,7 @@ func (r Run) ask(ctx context.Context, st *state) (int, error) {
 		}
 		return leads[n-1].lead.Link, true
 	}
-	for _, l := range got.Leads {
+	for _, l := range got.Open {
 		if q := st.question(l.Question); q == nil || q.State != store.QuestionOpen {
 			continue
 		}

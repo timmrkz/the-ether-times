@@ -96,8 +96,8 @@ func TestResearchKeepsWhatItFoundAndDraftsFromIt(t *testing.T) {
 			return `{"facts":[],"links":[],"note":"nothing"}`, nil
 		case strings.Contains(a.Schema, `"background"`):
 			return `{"core":"A rollup cuts its fees","background":"","facts":[{"id":1,"says":"The fee floor falls to a tenth"}],"same":[],"sides":[]}`, nil
-		case strings.Contains(a.Schema, `"answered"`):
-			return `{"answered":[],"leads":[],"own":[]}`, nil
+		case strings.Contains(a.Schema, `"open"`):
+			return `{"open":[],"own":[]}`, nil
 		case strings.Contains(a.Schema, `"drafts"`):
 			mu.Lock()
 			researched = a.User
@@ -1169,8 +1169,8 @@ func TestResearchAloneNotesAsManyPagesAsTheModelAnswers(t *testing.T) {
 			return `{"facts":[],"links":[],"note":"nothing"}`, nil
 		case strings.Contains(a.Schema, `"background"`):
 			return `{"core":"A rollup cuts its fees","background":"","facts":[],"same":[],"sides":[]}`, nil
-		case strings.Contains(a.Schema, `"answered"`):
-			return `{"answered":[],"leads":[],"own":[]}`, nil
+		case strings.Contains(a.Schema, `"open"`):
+			return `{"open":[],"own":[]}`, nil
 		}
 		return standInModel(ctx, a)
 	}
@@ -1435,8 +1435,8 @@ func TestStopKeepsWhatResearchFoundInItsFinishedRounds(t *testing.T) {
 			return `{"facts":[],"links":[],"note":"nothing"}`, nil
 		case strings.Contains(a.Schema, `"background"`):
 			return `{"core":"A rollup cuts its fees","background":"","facts":[{"id":1,"says":"The fee floor falls to a tenth"}],"same":[],"sides":[],"maker":""}`, nil
-		case strings.Contains(a.Schema, `"answered"`):
-			return `{"answered":[],"leads":[],"own":[]}`, nil
+		case strings.Contains(a.Schema, `"open"`):
+			return `{"open":[],"own":[]}`, nil
 		}
 		return standInModel(ctx, a)
 	}
@@ -2582,8 +2582,8 @@ func TestResearchReadsWhatItsSearchFound(t *testing.T) {
 					return `{"facts":[],"links":[],"note":"nothing"}`, nil
 				case strings.Contains(a.Schema, `"background"`):
 					return `{"core":"A rollup cuts its fees","background":"","drop":[],"same":[],"sides":[]}`, nil
-				case strings.Contains(a.Schema, `"answered"`):
-					return `{"answered":[],"leads":[],"own":[]}`, nil
+				case strings.Contains(a.Schema, `"open"`):
+					return `{"open":[],"own":[]}`, nil
 				case strings.Contains(a.Schema, `"drafts"`) && told:
 					return `{"drafts":[{"headline":"Rollup cuts fees","blurb":"The rollup cuts its fees for everyone who uses it, and the foundation pays $12 million a year so that it can. Users of the network see the lower fees at once, with no change to the apps they use every day on it and no step of their own."}]}`, nil
 				}

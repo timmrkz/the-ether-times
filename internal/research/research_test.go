@@ -134,7 +134,7 @@ func keepAll(string) string {
 	return `{"core":"A devnet started","background":"","drop":[],"same":[],"sides":[]}`
 }
 
-func noPlan(string) string { return `{"answered":[],"leads":[],"own":[]}` }
+func noPlan(string) string { return `{"open":[],"own":[]}` }
 
 // pages stands in for the page reader.
 type pages map[string]Page
@@ -198,7 +198,7 @@ func TestTwoTurnsWithNothingNewStopTheRun(t *testing.T) {
 		items[0].Links = append(items[0].Links, link)
 	}
 	m := &model{narrow: keepAll, plan: func(string) string {
-		return `{"answered":[],"leads":[{"question":1,"links":[1,2,3,4,5,6]},{"question":2,"links":[1,2,3,4,5,6]}],"own":[]}`
+		return `{"open":[{"question":1,"links":[1,2,3,4,5,6]},{"question":2,"links":[1,2,3,4,5,6]}],"own":[]}`
 	}, note: func(string) string { return `{"facts":[],"links":[],"note":"nothing"}` }}
 	var turns []Turn
 	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?", "Why this way?", "Who runs it?"}, Told: func(t Turn) { turns = append(turns, t) }}
@@ -416,7 +416,7 @@ func TestAQuestionLeftOpenIsSearchedForBeforeTheLastTurn(t *testing.T) {
 		asked = append(asked, fmt.Sprintf("Compared to what, %d?", i))
 		ids = append(ids, fmt.Sprintf(`{"question":%d,"links":[1,2,3,4,5,6,7,8]}`, 5+i))
 	}
-	plan := func(string) string { return `{"answered":[],"leads":[` + strings.Join(ids, ",") + `],"own":[]}` }
+	plan := func(string) string { return `{"open":[` + strings.Join(ids, ",") + `],"own":[]}` }
 	read := pages{}
 	for i := range 20 {
 		link := fmt.Sprintf("https://devnet%d.example/p", i)
@@ -517,7 +517,7 @@ func TestTheLastTurnPlansNothingNobodyReads(t *testing.T) {
 		return noPlan(user)
 	}, check: func(user string) string {
 		checks = append(checks, user)
-		return `{"answered":[{"question":2,"facts":[1,2]}]}`
+		return `{"open":[{"question":2,"facts":[1,2]}]}`
 	}}
 	var steps []string
 	run := Run{Model: m.ask, Read: read.read, Questions: asked, Doing: func(step, _ string) { steps = append(steps, step) }}
@@ -627,7 +627,7 @@ func TestARunThatStopsSoonerSearchesFirst(t *testing.T) {
 					}
 					// Every question keeps a lead, so none is closed as not
 					// found and the run ends for the reason named.
-					return `{"answered":[],"leads":[{"question":2,"links":[1,2,3,4,5,6,7,8]},{"question":3,"links":[1,2,3,4,5,6,7,8]},{"question":4,"links":[1,2,3,4,5,6,7,8]}],"own":[]}`
+					return `{"open":[{"question":2,"links":[1,2,3,4,5,6,7,8]},{"question":3,"links":[1,2,3,4,5,6,7,8]},{"question":4,"links":[1,2,3,4,5,6,7,8]}],"own":[]}`
 				}, note: func(user string) string {
 					if strings.Contains(user, "The testing team") {
 						return `{"facts":[{"quote":"The testing team of the foundation runs devnet 3","answers":[1]}],"links":[],"note":"who"}`
@@ -686,7 +686,7 @@ func TestAQuestionTheStoryRaisesIsChecked(t *testing.T) {
 		}
 		return `{"facts":[],"links":[],"note":"x"}`
 	}, plan: func(string) string {
-		return `{"answered":[],"leads":[],"own":[` +
+		return `{"open":[],"own":[` +
 			`{"text":"Which clients joined devnet 3 first?","serves":1,"from":1,"guess":"Geth","links":[]},` +
 			`{"text":"What exactly happened here?","serves":1,"from":1,"guess":"","links":[]},` +
 			`{"text":"Who pays for the devnet?","serves":9,"from":1,"guess":"","links":[]},` +
@@ -879,7 +879,7 @@ func FuzzSentenceOf(f *testing.F) {
 func FuzzARunOnAnyAnswer(f *testing.F) {
 	f.Add(`{"facts":[{"quote":"started devnet 3 on Monday","answers":[1]}],"links":[{"n":1,"for":[1,99]}],"note":"n"}`,
 		`{"core":"c","background":"b","drop":[1,1,-4],"same":[{"id":1,"as":1},{"id":2,"as":1}],"sides":[{"who":"w","says":"s","facts":[1,2]}]}`,
-		`{"answered":[{"question":1,"facts":[1,5]}],"leads":[{"question":1,"links":[0,1,999]}],"own":[{"text":"t?","serves":1,"from":1,"guess":"g","links":[-1]}]}`,
+		`{"open":[{"question":1,"facts":[1,5],"links":[0,1,999]}],"own":[{"text":"t?","serves":1,"from":1,"guess":"g","links":[-1]}]}`,
 		`{"bridges":[{"fact":1,"tells":"t","thing":"devnet 3","is":"a test network of 9 teams","news":"n","says":"Client teams started devnet 3 on Monday, 40 days before the fork."},{"fact":-1,"tells":"","thing":"","is":"","news":"","says":"Client teams started devnet 3 on Monday."}]}`)
 	f.Add("", "null", "[]", `{"bridges":null}`)
 	f.Fuzz(func(t *testing.T, note, narrow, plan, bridges string) {
@@ -1924,7 +1924,7 @@ func TestEveryPageIsAskedWhyTheStoryHappened(t *testing.T) {
 			return of(user, whys, `{"why":[]}`)
 		}, tied: tiedBy("test the fix", "a split", "Devnet 3 starts because the fix of the split of devnet 2 needs a test."), plan: func(string) string {
 			// The plan takes the first fact for the answer to everything.
-			return `{"answered":[{"question":1,"facts":[1]},{"question":2,"facts":[1]}],"leads":[],"own":[]}`
+			return `{"open":[{"question":1,"facts":[1]},{"question":2,"facts":[1]}],"own":[]}`
 		}}
 		run := Run{Model: m.ask, Read: pages{call: {Text: c.text}}.read, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return day }}
 		res, got, err := run.Research(context.Background(), s, items)

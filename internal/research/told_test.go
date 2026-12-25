@@ -58,7 +58,7 @@ func TestWhatTheFileComesToIsWrittenOnce(t *testing.T) {
 		if c.turns == maxTurns {
 			// Every question keeps a lead, so the run goes on.
 			m.plan = func(string) string {
-				return `{"answered":[],"leads":[{"question":1,"links":[1,2,3,4]},{"question":2,"links":[1,2,3,4,5,6,7,8]},{"question":3,"links":[5,6,7,8]}]}`
+				return `{"open":[{"question":1,"links":[1,2,3,4]},{"question":2,"links":[1,2,3,4,5,6,7,8]},{"question":3,"links":[5,6,7,8]}]}`
 			}
 		}
 		var file string
@@ -174,8 +174,8 @@ func TestABackgroundOlderThanItsFactsIsWrittenAgain(t *testing.T) {
 	}
 }
 
-// The plan is asked only for what is used: which of the open questions the
-// file answers and where to look for them, never one answered before, and
+// The plan is asked only for what is used: each open question once, with the
+// facts that answer it or where to look, never one answered before, and
 // as many questions of the story's own as it has room for, none once
 // ownOpen are open.
 func TestThePlanIsAskedOnlyForWhatIsUsed(t *testing.T) {
@@ -199,8 +199,9 @@ func TestThePlanIsAskedOnlyForWhatIsUsed(t *testing.T) {
 		}
 		var schema struct {
 			Properties struct {
-				Answered, Leads struct {
-					Items struct {
+				Open struct {
+					MaxItems int
+					Items    struct {
 						Properties struct{ Question struct{ Enum []any } }
 					}
 				}
@@ -214,8 +215,8 @@ func TestThePlanIsAskedOnlyForWhatIsUsed(t *testing.T) {
 			t.Errorf("with %d of its own open the plan is told %q", c.own, system)
 		}
 		p := schema.Properties
-		if got := p.Answered.Items.Properties.Question.Enum; !slices.Equal(got, c.ids) || !slices.Equal(p.Leads.Items.Properties.Question.Enum, c.ids) {
-			t.Errorf("with %d of its own the plan may answer %v, want %v", c.own, got, c.ids)
+		if got := p.Open.Items.Properties.Question.Enum; !slices.Equal(got, c.ids) || p.Open.MaxItems != len(c.ids) {
+			t.Errorf("with %d of its own the plan goes through %v, at most %d, want %v once each", c.own, got, p.Open.MaxItems, c.ids)
 		}
 		if room := 0; p.Own != nil {
 			if room = p.Own.MaxItems; room != c.room {

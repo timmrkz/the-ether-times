@@ -468,9 +468,14 @@ So:
   until the next Research, and its facts are all there. One that had a
   background keeps it, `store.Research.Untold` says it is older than the
   facts, and the next run writes it again.
-- **The plan is held to what is used** by its schema: only an open question
-  can be named, and only as many new ones raised as there is room for as it
-  is asked. Room it makes itself, by answering one, is the next plan's.
+- **The plan goes through the open questions once each**, with the facts that
+  answer one or the links that may, and raises only as many new ones as there
+  is room for as it is asked. Room it makes itself, by answering one, is the
+  next plan's. Before, half of it was a list of the questions answered long
+  ago. Holding that list to the open ones by its schema alone was tried and
+  is wrong: the model then named each of them, and closed five of eight with
+  a fact on the same subject, like "the scheme is under audit" for when the
+  audit ends.
 - Dropped: sorting only when the file is full, since a fact two pages tell
   would count as two and close its question sooner. Leaving the links out
   of the last turn's notes, since a question with no link left is told to
