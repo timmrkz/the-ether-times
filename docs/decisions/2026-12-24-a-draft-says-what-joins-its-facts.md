@@ -99,8 +99,17 @@ user's on Eigen Labs did.
 - A look that fails, an answer that does not fit, is no story without a
   bridge. The bridges there were stay as long as the facts hold them, and
   with none the history says that the look failed.
-- The user's note comes before a bridge. A draft the note asks for may leave
-  its bridge out, where the note calls it wrong or does not want it.
+- The user's note comes before a bridge. Where the note says no to anything,
+  the model is asked first which bridges it calls wrong or does not want,
+  and the drafts are not given those, `internal/stories/unwanted.go`. It
+  copies the note's words that say so, and Go looks for them in the note.
+  Told of it as it drafts, it told the bridge the note called wrong in four
+  drafts of four. Asked for one word a bridge, it had the user's own note on
+  Eigen Labs against the bridge that note asks for. Asked this way, one
+  run each, it took away the right one for two notes of three that refuse
+  one, and missed "No, this has nothing to do with AI". It took none away
+  for the user's note and two others that ask for more, and one too many
+  for a note that corrects a number.
 - With no bridge the drafts are asked for none, and told to make no link of
   their own. Before, every draft had to say one, so the model made one up
   where the story had none.

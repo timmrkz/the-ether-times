@@ -149,21 +149,25 @@
   // and the one setting it needs, right on the tile. Publish goes to
   // every place switched on.
   const xKey = $derived(keys.find((k) => k.kind === "x-posting"));
+  const ghostToken = $derived(keys.some((k) => k.kind === "ghost" && k.saved));
+  // addressTyped says a place's address is in its field, saved or not yet,
+  // and was not refused.
+  const addressTyped = (key: string) => (typedNow[key] ?? String(settingOf(key)?.value ?? "")).trim() !== "" && !fieldError[key];
   const places = $derived([
     {
-      name: "Kit",
-      on: settingOf("publish_kit"),
+      name: "Ghost",
+      on: settingOf("publish_ghost"),
       what: "Emails every subscriber",
-      ready: keys.some((k) => k.kind === "kit" && k.saved),
-      readyText: "Key saved",
-      needs: "Needs its API key, under Keys",
-      field: settingOf("kit_test_tag"),
+      ready: ghostToken && addressTyped("ghost_address"),
+      readyText: "Ready",
+      needs: ghostToken ? "Needs its address" : addressTyped("ghost_address") ? "Needs its token, under Keys" : "Needs its address, and its token under Keys",
+      field: settingOf("ghost_address"),
     },
     {
       name: "Substack",
       on: settingOf("publish_substack"),
       what: "Emails your Substack readers, by copy and paste",
-      ready: (typedNow.substack_address ?? String(settingOf("substack_address")?.value ?? "")).trim() !== "" && !fieldError.substack_address,
+      ready: addressTyped("substack_address"),
       readyText: "Ready",
       needs: "Needs its address",
       field: settingOf("substack_address"),
@@ -251,7 +255,7 @@
     reading_seconds: "Reading time, at most",
     blurb_words: "Blurb words",
     substack_address: "Substack address",
-    kit_test_tag: "Test tag in Kit",
+    ghost_address: "Ghost address",
     farcaster_channel: "Channel on Farcaster",
     subject: "Subject",
     masthead: "Heading at the top",
@@ -523,7 +527,7 @@
     },
     // The places Publish sends to: a tile answers by its name, by what
     // it sends, by the words behind its mark, and by the name of its
-    // field, Test tag in Kit, Substack address or Channel on Farcaster,
+    // field, Ghost address, Substack address or Channel on Farcaster,
     // which the tile holds.
     {
       id: "publish",

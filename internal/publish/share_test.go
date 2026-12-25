@@ -128,7 +128,7 @@ func (m *month) Spend(held, spent int64) {
 
 // threeStories is a brief of three stories, past its send time, sent
 // through a Publisher signed in to n with the month m.
-func threeStories(t *testing.T, n *network, m *month) (*Publisher, *oneKit, string) {
+func threeStories(t *testing.T, n *network, m *month) (*Publisher, *oneGhost, string) {
 	t.Helper()
 	st, b, _ := pastSendTime(t)
 	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
@@ -141,15 +141,15 @@ func threeStories(t *testing.T, n *network, m *month) (*Publisher, *oneKit, stri
 	}); err != nil {
 		t.Fatal(err)
 	}
-	kit := &oneKit{}
-	p := &Publisher{Store: st, Service: kit, Networks: func() []Network { return []Network{n} },
+	ghost := &oneGhost{}
+	p := &Publisher{Store: st, Service: ghost, Networks: func() []Network { return []Network{n} },
 		Budgets: func(api string) Budget {
 			if api != store.PaidX {
 				t.Errorf("the thread spent from %s's month", api)
 			}
 			return m
 		}}
-	return p, kit, b.ID
+	return p, ghost, b.ID
 }
 
 // send sends the brief id now, as the box showed it.
@@ -171,16 +171,16 @@ func send(t *testing.T, p *Publisher, id string) store.Brief {
 }
 
 // Publish keeps the brief's thread as it was when Publish was pressed,
-// and Share posts it once Kit took the send: the first post, then one
+// and Share posts it once Ghost took the send: the first post, then one
 // reply per story, each to the one before, every post paid from X's
 // month. Share run again posts nothing more.
 func TestTheThreadIsPostedOnceTheEmailWentOut(t *testing.T) {
 	t.Parallel()
 	n, m := &network{}, &month{room: 1_000_000}
-	p, kit, id := threeStories(t, n, m)
+	p, ghost, id := threeStories(t, n, m)
 	b := send(t, p, id)
-	if kit.sent == nil || len(b.Threads) != 1 || len(b.Threads[0].Posts) != 4 {
-		t.Fatalf("sent %v, the brief keeps the threads %+v", kit.sent != nil, b.Threads)
+	if ghost.sent == nil || len(b.Threads) != 1 || len(b.Threads[0].Posts) != 4 {
+		t.Fatalf("sent %v, the brief keeps the threads %+v", ghost.sent != nil, b.Threads)
 	}
 	if first := b.Threads[0].Posts[0].Text; !strings.Contains(first, "3 stories below. Full newsletter: link in bio.") {
 		t.Errorf("the first post says %q", first)
@@ -526,7 +526,7 @@ func TestAPostIsNotRewordedWhileAThreadIsPosting(t *testing.T) {
 func TestABriefWithAPostNotTakenIsNotPublished(t *testing.T) {
 	t.Parallel()
 	n, m := &network{banned: "bridge."}, &month{room: 1_000_000}
-	p, kit, id := threeStories(t, n, m)
+	p, ghost, id := threeStories(t, n, m)
 	for name, publish := range map[string]func() error{
 		"Send":      func() error { _, err := p.Send(context.Background(), id, time.Time{}, ""); return err },
 		"PostOnly":  func() error { _, err := p.PostOnly(id, ""); return err },
@@ -540,8 +540,8 @@ func TestABriefWithAPostNotTakenIsNotPublished(t *testing.T) {
 			t.Errorf("%s left the brief %q with %d threads, %v", name, b.Step, len(b.Threads), err)
 		}
 	}
-	if kit.post.Marker != "" || kit.sent != nil || len(n.said()) != 0 {
-		t.Errorf("Kit holds %+v and sent %v, X holds %+v", kit.post, kit.sent, n.said())
+	if ghost.post.Marker != "" || ghost.sent != nil || len(n.said()) != 0 {
+		t.Errorf("Ghost holds %+v and sent %v, X holds %+v", ghost.post, ghost.sent, n.said())
 	}
 	n.banned = ""
 	if b := send(t, p, id); len(b.Threads) != 1 {
@@ -549,14 +549,14 @@ func TestABriefWithAPostNotTakenIsNotPublished(t *testing.T) {
 	}
 }
 
-// Nothing is posted before Kit took the send: a brief scheduled for
+// Nothing is posted before Ghost took the send: a brief scheduled for
 // later waits, and a brief published while the app was signed in to no
 // network has no thread at all.
 func TestNoThreadBeforeTheEmailOrWithoutASignIn(t *testing.T) {
 	t.Parallel()
 	n, m := &network{}, &month{room: 1_000_000}
-	p, kit, id := threeStories(t, n, m)
-	kit.at = time.Date(2026, 12, 10, 13, 0, 0, 0, store.Berlin)
+	p, ghost, id := threeStories(t, n, m)
+	ghost.at = time.Date(2026, 12, 10, 13, 0, 0, 0, store.Berlin)
 	if err := p.step(id, func(b *store.Brief) {
 		b.Step = store.StepScheduled
 		b.Threads = []store.Thread{{Network: store.PaidX, Posts: []store.ThreadPost{{Text: "later"}}}}
@@ -596,7 +596,7 @@ func TestAThreadStopsAtTheBudgetAndWithoutASignIn(t *testing.T) {
 }
 
 // Share pressed while one runs, from the window and from the look at
-// Kit at once, posts each post once.
+// Ghost at once, posts each post once.
 func TestSharesAtOncePostEachPostOnce(t *testing.T) {
 	t.Parallel()
 	n, m := &network{}, &month{room: 1_000_000}
@@ -616,9 +616,9 @@ func TestSharesAtOncePostEachPostOnce(t *testing.T) {
 	}
 }
 
-// A brief that says it is sending but whose send Kit never took, no
+// A brief that says it is sending but whose send Ghost never took, no
 // publish line, posts nothing: the email decides, and it is not out.
-func TestNoThreadBeforeKitTookTheSend(t *testing.T) {
+func TestNoThreadBeforeGhostTookTheSend(t *testing.T) {
 	t.Parallel()
 	n, m := &network{}, &month{room: 1_000_000}
 	p, _, id := threeStories(t, n, m)
@@ -629,7 +629,7 @@ func TestNoThreadBeforeKitTookTheSend(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := p.Share(context.Background(), id); err != nil || len(n.said()) != 0 {
-		t.Errorf("a send Kit never took gave %v and posted %d", err, len(n.said()))
+		t.Errorf("a send Ghost never took gave %v and posted %d", err, len(n.said()))
 	}
 }
 
@@ -640,12 +640,12 @@ func TestASendAskedAgainKeepsItsThreads(t *testing.T) {
 	t.Parallel()
 	n, m := &network{}, &month{room: 1_000_000}
 	p, _, id := threeStories(t, n, m)
-	kit := &shakyKit{sendFails: 1, readFails: 1}
-	p.Service = kit
+	ghost := &shakyGhost{sendFails: 1, readFails: 1}
+	p.Service = ghost
 	b, _ := p.Store.Brief(id)
 	post, _, _ := PostAt(p.Store, &b, p.Store.Now())
 	if _, err := p.Send(context.Background(), id, time.Time{}, Version(post)); err == nil {
-		t.Fatal("a send Kit could not be reached for went through")
+		t.Fatal("a send Ghost could not be reached for went through")
 	}
 	first, _ := p.Store.Brief(id)
 	if first.Step != store.StepSending || len(first.Threads) != 1 {
@@ -655,8 +655,8 @@ func TestASendAskedAgainKeepsItsThreads(t *testing.T) {
 		t.Fatal(err)
 	}
 	again, err := p.Send(context.Background(), id, time.Time{}, "")
-	if err != nil || kit.sends != 1 {
-		t.Fatalf("the send asked again gave %v with %d sends", err, kit.sends)
+	if err != nil || ghost.sends != 1 {
+		t.Fatalf("the send asked again gave %v with %d sends", err, ghost.sends)
 	}
 	if fmt.Sprint(again.Threads) != fmt.Sprint(first.Threads) {
 		t.Errorf("the threads changed from %+v to %+v", first.Threads, again.Threads)
@@ -726,15 +726,15 @@ func TestALongPostRefusedGoesShortForTheRestOfTheThread(t *testing.T) {
 	}
 }
 
-// A brief scheduled for later whose look at Kit after the send failed
+// A brief scheduled for later whose look at Ghost after the send failed
 // stays Sending, its time still ahead: its thread is not posted, and
-// Shareable says why, until the time it goes. A send Kit never took is
+// Shareable says why, until the time it goes. A send Ghost never took is
 // not posted either.
 func TestAScheduledBriefLeftSendingWaitsForItsTime(t *testing.T) {
 	t.Parallel()
 	n, m := &network{}, &month{room: 1_000_000}
 	p, _, id := threeStories(t, n, m)
-	p.Service = &shakyKit{readFails: 1}
+	p.Service = &shakyGhost{readFails: 1}
 	b, _ := p.Store.Brief(id)
 	post, _, _ := PostAt(p.Store, &b, p.Store.Now())
 	later := p.Store.Now().Add(3 * time.Hour)
@@ -743,7 +743,7 @@ func TestAScheduledBriefLeftSendingWaitsForItsTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	if b.Step != store.StepSending || !b.SendAt.Equal(later) {
-		t.Fatalf("a send whose look at Kit failed is %s at %v", b.Step, b.SendAt)
+		t.Fatalf("a send whose look at Ghost failed is %s at %v", b.Step, b.SendAt)
 	}
 	if err := p.Shareable(id); !errors.Is(err, ErrNotDue) {
 		t.Errorf("a brief three hours ahead is shareable: %v", err)
@@ -760,7 +760,7 @@ func TestAScheduledBriefLeftSendingWaitsForItsTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := p2.Shareable(id2); !errors.Is(err, ErrNotDue) || !strings.Contains(err.Error(), "has not taken the email") {
-		t.Errorf("a send Kit never took is shareable: %v", err)
+		t.Errorf("a send Ghost never took is shareable: %v", err)
 	}
 }
 
@@ -778,7 +778,7 @@ func TestASignedOutThreadNamesItsNetwork(t *testing.T) {
 }
 
 // A brief sent through Substack keeps its thread as the email was
-// copied, as one sent through Kit keeps it as Publish was pressed, and
+// copied, as one sent through Ghost keeps it as Publish was pressed, and
 // Share posts it once the brief is marked sent, never before.
 func TestABriefSentOnSubstackIsPostedOnceMarkedSent(t *testing.T) {
 	t.Parallel()
@@ -812,14 +812,14 @@ func TestABriefSentOnSubstackIsPostedOnceMarkedSent(t *testing.T) {
 
 // With no email place, Publish posts the brief on the social networks
 // alone, as the user chose on 19 December 2026: the brief is marked
-// sent now, logged once as published, its threads frozen, and Kit is
+// sent now, logged once as published, its threads frozen, and Ghost is
 // never called. Share then posts the thread. A brief that changed
 // since the box, or one with no network set up, is refused, and one
 // already out is never posted again.
 func TestABriefWithNoEmailIsPostedOnTheNetworksAlone(t *testing.T) {
 	t.Parallel()
 	n, m := &network{}, &month{room: 1_000_000}
-	p, kit, id := threeStories(t, n, m)
+	p, ghost, id := threeStories(t, n, m)
 	if _, err := p.PostOnly(id, "not what the box showed"); !errors.Is(err, ErrChanged) {
 		t.Errorf("a brief changed since the box gave %v", err)
 	}
@@ -841,8 +841,8 @@ func TestABriefWithNoEmailIsPostedOnTheNetworksAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.Step != store.StepSent || b.Sent == nil || !b.Sent.NoEmail || b.Sent.Subject != post.Subject || len(b.Threads) != 1 || kit.sent != nil || len(n.said()) != 0 {
-		t.Fatalf("PostOnly left the brief at %s with %+v, Kit sent %v, X holds %d", b.Step, b.Threads, kit.sent != nil, len(n.said()))
+	if b.Step != store.StepSent || b.Sent == nil || !b.Sent.NoEmail || b.Sent.Subject != post.Subject || len(b.Threads) != 1 || ghost.sent != nil || len(n.said()) != 0 {
+		t.Fatalf("PostOnly left the brief at %s with %+v, Ghost sent %v, X holds %d", b.Step, b.Threads, ghost.sent != nil, len(n.said()))
 	}
 	if err := p.Shareable(id); err != nil {
 		t.Fatalf("the brief posted alone may not be shared: %v", err)

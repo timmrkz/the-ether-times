@@ -2,7 +2,7 @@
   // The preview of the email, in the pane in place of a story, as the
   // mockup's Today with the preview draws it, see the spec's Today:
   // Preview shows the email in the same place. What it shows is the very
-  // HTML Kit sends, made from the brief's Markdown, see internal/brief,
+  // HTML Ghost sends, made from the brief's Markdown, see internal/brief,
   // so the preview equals what goes out. It is drawn as a mail app draws
   // an email, on a page of its own in the app's theme, dark in the dark
   // one as Mail shows an email, which Tim asked for, 11 December 2026.
@@ -384,7 +384,7 @@
   // How far publishing got, and once the brief went out, when, which
   // Publish no longer says on the button, see Publish.svelte.
   const went = $derived(
-    !p?.step ? "" : out(p.step, p.link) ? wentWords(p.step, today.now?.brief === p.brief ? today.now.sent_at : undefined, new Date()) : stepWords(p.step),
+    !p?.step || p.stopped ? "" : out(p.step, p.link) ? wentWords(p.step, today.now?.brief === p.brief ? today.now.sent_at : undefined, new Date()) : stepWords(p.step),
   );
   // The test sent last is the newest brief's, so an earlier brief does
   // not say it.
@@ -402,6 +402,9 @@
   const tested = $derived(
     preview.tested && !today.now?.earlier ? `Test sent at ${preview.tested.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "",
   );
+  // An email Ghost stopped is said here for as long as it is, in the
+  // colour of what went wrong.
+  const halted = $derived(p?.stopped ? "Ghost stopped the email" : "");
   const said = $derived([went, tested].filter(Boolean).join(" · "));
 
   // How the brief's thread on X stands, after the time it went out, and
@@ -465,7 +468,7 @@
   }
   // A brief posted on the social networks alone had no email to tell of,
   // whatever Settings says now.
-  const email = $derived(!p || p.no_email ? "" : p.step === "sent" ? "The email went out to every subscriber." : "The email is on its way to every subscriber.");
+  const email = $derived(!p || p.no_email ? "" : p.stopped ? "Ghost stopped the email, so readers may not have it. Look at it in Ghost, which can try again." : p.step === "sent" ? "The email went out to every subscriber." : "The email is on its way to every subscriber.");
 </script>
 
 <svelte:window
@@ -493,7 +496,7 @@
           {#snippet child({ props })}
             <button {...props} class="quiet told" data-log="Where the brief went out"
               ><span class="words"
-                >{said}{#if thread}{said ? " · " : ""}<span class:stopped={thread.stopped}>{thread.words}</span>{/if}</span
+                >{#if halted}<span class="stopped">{halted}</span>{said || thread ? " · " : ""}{/if}{said}{#if thread}{said ? " · " : ""}<span class:stopped={thread.stopped}>{thread.words}</span>{/if}</span
               ><Icon
                 name={open ? "ascending" : "descending"}
                 size={14}
@@ -577,7 +580,7 @@
       </Popover.Root>
     </span>
   {:else}
-    <span class="status">{[said, thread?.words].filter(Boolean).join(" · ")}</span>
+    <span class="status">{#if halted}<span class="stopped">{halted}</span>{said || thread ? " · " : ""}{/if}{[said, thread?.words].filter(Boolean).join(" · ")}</span>
   {/if}
   <button class="quiet close" aria-label="Close" onclick={() => today.preview(false)}>
     <Icon name="close" />

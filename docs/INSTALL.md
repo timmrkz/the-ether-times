@@ -59,16 +59,28 @@ nodejs.org.
 ## 5. The keys
 
 The app reads X, Exa, Farcaster through Neynar and GitHub, and publishes
-through Kit, with a key each. They go into Settings, which keeps each in a file of its own
-in the app's folder, readable only by you. A variable of the environment
+through Ghost, with a key each. They go into Settings, which keeps each in
+a file of its own in the app's folder, readable only by you. A variable of the environment
 stands in for a key while none is saved, `ETHERTIMES_GITHUB_TOKEN` for
 GitHub, and the other names are in `internal/keys/keys.go`. Settings says
 where each key is made.
 
-Kit takes a V4 API key, made in Kit under Settings, Developer. The test
-email goes to the subscribers with the tag Settings names, Test unless
-it is changed, so tag your own address with it in Kit once, and only
-that address. Kit has no test email of its own to send.
+Ghost takes a staff access token, at the foot of your own profile in Ghost
+Admin, and the address of that admin, which ends in `ghost.io`. The key of
+an integration does not do: Ghost lets it send no test email. The token
+can do what you can do on the site, so make a new one there, which ends
+the old one, when it may have been seen. Then switch Ghost on under
+Publish to.
+
+The brief starts with its lead story and the subject says its day, so in
+Ghost Admin, under Settings, Newsletters, switch off the newsletter's own
+header: its title, its name and icon, the post's title, the feature image
+and the links to comments. Every post on the site names its author, the
+person whose token it is. For no person's name there, change the full name
+in that profile to the publication's.
+Do it before the first brief goes out, and send a test to see it. A test
+goes to the address you sign in to Ghost with, says `[TEST]` before its
+subject, and Ghost sends about ten an hour.
 
 ## 6. Before the first build
 

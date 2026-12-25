@@ -549,17 +549,12 @@ func TestANoteOnEthereumGetsItsShare(t *testing.T) {
 }
 
 // The question for the story's reason stays the reason's when the note asks
-// it: a reason other news on a page gives answers nothing, and a page is not
-// about the story for being read for it.
+// it: a page is not about the story for being read for it.
 func TestTheReasonANoteAsksKeepsItsOwnRules(t *testing.T) {
 	t.Parallel()
 	st := &state{res: &store.Research{
-		Facts:     []store.Fact{{ID: 1, Quote: "It rose because of a hack on Solana", Joins: store.JoinsReason, Beside: "Solana's fees rose like Base's this week"}},
 		Questions: []store.Question{{ID: 7, Text: "Why did fees on Base rise?", Note: true, Reason: true, State: store.QuestionOpen}},
 	}, subject: subject{names: []string{"Base"}}}
-	if n := st.answer(map[int][]int{7: {1}}); n != 0 || st.res.Questions[0].State != store.QuestionOpen {
-		t.Errorf("a reason of other news left the question %+v, want it open", st.res.Questions[0])
-	}
 	if lead := (store.Lead{Link: "https://a.example/solana", For: []int{7}}); st.aboutStory(lead, Page{Link: lead.Link, Title: "Solana hack", Text: "Solana was hacked."}) {
 		t.Error("a page on Solana read for the reason is taken to be about Base")
 	}

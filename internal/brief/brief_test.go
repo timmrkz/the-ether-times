@@ -578,3 +578,18 @@ func TestABlurbKeepsItsLines(t *testing.T) {
 		t.Errorf("email:\n%s", email)
 	}
 }
+
+// Ghost lays the email and the page out itself, so it gets the brief
+// without its column, and what never had this one stays whole.
+func TestTheColumnComesOffWhole(t *testing.T) {
+	t.Parallel()
+	b := Brief{Sections: []Section{{Entries: []Entry{{Headline: "Fork date set", Blurb: "In March."}}}}}
+	if got, want := Bare(Email(b)), HTML(Markdown(b)); got != want {
+		t.Errorf("without its column the email is %q, want %q", got, want)
+	}
+	for _, s := range []string{"", "<p>In March.</p>", "<table><tr><td>\nIn March.</td></tr></table>\n", column + "In March."} {
+		if got := Bare(s); got != s {
+			t.Errorf("Bare(%q) is %q", s, got)
+		}
+	}
+}

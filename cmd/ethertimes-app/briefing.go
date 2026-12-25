@@ -17,7 +17,7 @@ import (
 	"ethertimes/internal/brief"
 	"ethertimes/internal/keys"
 	"ethertimes/internal/publish"
-	"ethertimes/internal/publish/kit"
+	"ethertimes/internal/publish/ghost"
 	"ethertimes/internal/publish/substack"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
@@ -26,7 +26,7 @@ import (
 )
 
 // The brief: the drafts of each story and Tim's acts on them, the
-// preview with its checks, publishing through Kit and the briefs before,
+// preview with its checks, publishing through Ghost and the briefs before,
 // see internal/stories, internal/review, internal/brief and
 // internal/publish. Each binding asks the package and passes its answer
 // on, as today.go does.
@@ -149,7 +149,7 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) 
 	}
 	theLog.line(zerolog.InfoLevel, "today").Msg("a redraft starts")
 	round, unread, took, err := e.Redraft(ctx, brief, id, asked)
-	theLog.line(zerolog.InfoLevel, "today").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("hyped", took.Hyped).Int("long_headlines", took.LongHeadlines).Int("torn", took.Torn).Int("short", took.Short).Int("core_misses", took.CoreMisses).Int("thin", took.Thin).Int("made", took.Made).EmbedObject(factCheckOf(took)).Msg("the redraft's asks ended")
+	theLog.line(zerolog.InfoLevel, "today").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("unwanted_bridges", took.Unwanted).Int("hyped", took.Hyped).Int("long_headlines", took.LongHeadlines).Int("torn", took.Torn).Int("short", took.Short).Int("core_misses", took.CoreMisses).Int("thin", took.Thin).Int("made", took.Made).EmbedObject(factCheckOf(took)).Msg("the redraft's asks ended")
 	if len(unread) > 0 {
 		// How many, never which: a link is what the note says, which the
 		// log never holds. The story's pane says which, see
@@ -714,15 +714,18 @@ func (s *EtherTimes) previewChanged(id string) {
 	s.previewed.tell(func() (review.Preview, error) { return s.previewOf(id) }, s.tell, true)
 }
 
-// publisher is the publisher of the app, through Kit with its key.
+// publisher is the publisher of the app, through Ghost with its token.
 func (s *EtherTimes) publisher() *publish.Publisher {
 	s.publishOnce.Do(func() {
 		if s.service == nil {
-			s.service = &kit.Kit{Client: sources.Client(), Key: func() (string, error) { return s.store.keys.Get(keys.Kit) },
-				TestTag: func() string {
-					var tag string
-					s.store.data.Read(func(d *istore.Data) { tag = d.Text(istore.KitTestTag) })
-					return tag
+			s.service = &ghost.Ghost{Client: sources.Client(), Key: func() (string, error) { return s.store.keys.Get(keys.Ghost) },
+				Host: func() string {
+					var host string
+					s.store.data.Read(func(d *istore.Data) { host = d.Text(istore.GhostAddress) })
+					return host
+				},
+				Kept: func(err error) {
+					theLog.line(zerolog.WarnLevel, "brief").Err(err).Msg("the post of a test email stays in Ghost as a draft")
 				}}
 		}
 		s.publishing = &publish.Publisher{Store: s.store.data, Service: s.service, Networks: s.networks, Posted: s.previewChanged}
@@ -752,11 +755,11 @@ func (s *EtherTimes) sent(id, what string, fn func(ctx context.Context) error) (
 	return s.previewOf(id)
 }
 
-// TestEmail sends the brief as it is now to the test tag in Kit only,
-// and a brief that went out as it went, as often as Tim likes.
+// TestEmail sends the brief as it is now to Tim's own address in Ghost
+// only, and a brief that went out as it went, as often as Tim likes.
 func (s *EtherTimes) TestEmail() (review.Preview, error) {
-	if !s.kitOn() {
-		return review.Preview{}, errKitOff
+	if !s.ghostOn() {
+		return review.Preview{}, errGhostOff
 	}
 	id := s.shown()
 	if id == "" {
@@ -765,13 +768,14 @@ func (s *EtherTimes) TestEmail() (review.Preview, error) {
 	return s.sent(id, "test email", func(ctx context.Context) error { return s.publisher().Test(ctx, id) })
 }
 
-// errKitOff is a send through Kit with Kit switched off in Settings.
-var errKitOff = errors.New("Kit is switched off under Publish to in Settings")
+// errGhostOff is a send through Ghost with Ghost switched off in
+// Settings.
+var errGhostOff = errors.New("Ghost is switched off under Publish to in Settings")
 
-// kitOn says whether Publish sends through Kit, by Settings.
-func (s *EtherTimes) kitOn() bool {
+// ghostOn says whether Publish sends through Ghost, by Settings.
+func (s *EtherTimes) ghostOn() bool {
 	var on bool
-	s.store.data.Read(func(d *istore.Data) { on = d.On(istore.PublishKit) })
+	s.store.data.Read(func(d *istore.Data) { on = d.On(istore.PublishGhost) })
 	return on
 }
 
@@ -786,17 +790,17 @@ func (s *EtherTimes) substackOn() bool {
 // or now for "". It cannot be taken back, so the window asks first, and
 // sends only the brief its box showed, version, the preview's Version:
 // one that changed since is refused. It is never sent twice, see
-// internal/publish. With Kit and Substack both off, it posts the brief
+// internal/publish. With Ghost and Substack both off, it posts the brief
 // on the social networks switched on alone, now, see
 // publish.PostOnly.
 func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 	if version == "" {
 		return review.Preview{}, errors.New("publish names no brief that was looked at")
 	}
-	kit := s.kitOn()
-	social := !kit && !s.substackOn()
-	if !kit && !social {
-		return review.Preview{}, errKitOff
+	email := s.ghostOn()
+	social := !email && !s.substackOn()
+	if !email && !social {
+		return review.Preview{}, errGhostOff
 	}
 	if _, err := s.open(); err != nil {
 		// Publish sends the newest brief, never one Today does not show.
@@ -836,6 +840,9 @@ func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 		b, err := s.publisher().Send(ctx, id, when, version)
 		if err == nil {
 			s.shareAfter(b)
+			if b.Step == istore.StepSending {
+				go s.follow(b.ID)
+			}
 		}
 		return err
 	})
@@ -843,8 +850,8 @@ func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 
 // Days is every brief there is, the oldest first, as the calendar by
 // the date offers them, at once. A brief still on its way is read
-// from Kit after, and Today is told again when one of them changed, so
-// the calendar never waits on Kit.
+// from Ghost after, and Today is told again when one of them changed, so
+// the calendar never waits on Ghost.
 func (s *EtherTimes) Days() ([]review.Day, error) {
 	days, err := s.review.Days()
 	if err != nil {
@@ -860,7 +867,7 @@ func (s *EtherTimes) Days() ([]review.Day, error) {
 	return days, nil
 }
 
-// settleShown reads from Kit how the brief Today shows stands, when it
+// settleShown reads from Ghost how the brief Today shows stands, when it
 // is still on its way.
 func (s *EtherTimes) settleShown(t review.Today) {
 	if t.Step == istore.StepSending || t.Step == istore.StepScheduled {
@@ -868,20 +875,40 @@ func (s *EtherTimes) settleShown(t review.Today) {
 	}
 }
 
-// settleSoon reads how the briefs ids stand in Kit, after, when there is
-// a key for Kit.
+// settleSoon reads how the briefs ids stand in Ghost, after, when there is
+// a key for Ghost.
 func (s *EtherTimes) settleSoon(ids []string) {
-	if len(ids) > 0 && s.store.keys.Has(keys.Kit) {
+	if len(ids) > 0 && s.store.keys.Has(keys.Ghost) {
 		go s.settle(ids)
 	}
 }
 
-// settle reads how the briefs ids stand in Kit, behind a recover, and
-// tells Today when one changed.
+// follow asks Ghost how the brief id, sent just now, stands until its
+// email is out, each time after twice the wait, up to a quarter of an
+// hour: Ghost hands the email over after it answered the send, and Today
+// would say Sending until it was opened again. After that, Today asks as
+// it is opened.
+func (s *EtherTimes) follow(id string) {
+	again := s.again
+	if again == nil {
+		again = time.After
+	}
+	for wait := 2 * time.Second; wait < 10*time.Minute; wait *= 2 {
+		<-again(wait)
+		s.settle([]string{id})
+		if b, err := s.store.data.Brief(id); err != nil || b.Step != istore.StepSending || b.Stopped {
+			return
+		}
+	}
+}
+
+// settle reads how the briefs ids stand in Ghost, behind a recover, and
+// tells Today when one changed. An email Ghost stopped stays said on its
+// brief, and in a toast as it is found.
 func (s *EtherTimes) settle(ids []string) {
 	defer func() {
 		if v := recover(); v != nil {
-			theLog.line(zerolog.ErrorLevel, "brief").Str("stack", string(debug.Stack())).Msgf("reading Kit stopped unexpectedly: %v", v)
+			theLog.line(zerolog.ErrorLevel, "brief").Str("stack", string(debug.Stack())).Msgf("reading Ghost stopped unexpectedly: %v", v)
 		}
 	}()
 	changed := false
@@ -889,16 +916,20 @@ func (s *EtherTimes) settle(ids []string) {
 		was, _ := s.store.data.Brief(id)
 		now, err := s.publisher().Settle(context.Background(), id)
 		if errors.Is(err, publish.ErrAborted) {
-			theLog.line(zerolog.WarnLevel, "brief").Msg("Kit stopped sending a brief, which stays as it is")
+			if !was.Stopped {
+				theLog.line(zerolog.WarnLevel, "brief").Msg("Ghost stopped sending a brief")
+				sendStoppedEvent.to(s.tell, "Ghost stopped the email of the brief, so readers may not have it. Look at it in Ghost, which can try again.")
+				changed = true
+			}
 			continue
 		}
 		if err != nil {
-			theLog.line(zerolog.WarnLevel, "brief").Err(err).Msg("how a brief stands in Kit could not be read")
+			theLog.line(zerolog.WarnLevel, "brief").Err(err).Msg("how a brief stands in Ghost could not be read")
 		}
 		if now.ID == "" {
 			continue
 		}
-		changed = changed || now.Step != was.Step || now.Link != was.Link
+		changed = changed || now.Step != was.Step || now.Link != was.Link || now.Stopped != was.Stopped
 	}
 	if changed {
 		s.storiesChanged()
@@ -906,7 +937,7 @@ func (s *EtherTimes) settle(ids []string) {
 }
 
 // OpenBriefLink opens a brief that went out on the web, read from the
-// brief, never taken from the window: its page on Substack beside Kit's
+// brief, never taken from the window: its page on Substack beside Ghost's
 // with substack, see store.Brief.Substack.
 func (s *EtherTimes) OpenBriefLink(id string, substack bool) error {
 	b, err := s.store.data.Brief(id)
@@ -1067,7 +1098,7 @@ func (s *EtherTimes) substackFinder() publish.Finder {
 
 // sentFromSubstack marks a brief sent, before a collection, when its
 // email was copied and the feed shows the post: Tim sent it and did not
-// press Mark sent. With Kit on too, it is not sent until Kit sent it,
+// press Mark sent. With Ghost on too, it is not sent until Ghost sent it,
 // and only its page on Substack is kept, see publish.Look. That is the newest brief, or one its day left behind,
 // see stories.Copied. A brief the feed does not show stays as it is: the
 // collection adds to it on its own day, and starts the next brief on a

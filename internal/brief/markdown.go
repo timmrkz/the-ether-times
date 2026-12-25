@@ -86,7 +86,21 @@ const handleRunes = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456
 // story by default, is what shows there.
 func Email(b Brief) string {
 	// A table of one cell, as Outlook on Windows knows no max-width.
-	return column + HTML(Markdown(b)) + "</td></tr></table>\n"
+	return column + HTML(Markdown(b)) + columnEnd
+}
+
+// Bare is the email that Email made without its column, for a service
+// that lays an email and its page on the web out in columns of its own,
+// as Ghost does. Ghost's website takes every table for one of numbers
+// and never breaks a line in it, so a brief in the column was cut off at
+// the right. Anything else stays as it is.
+func Bare(email string) string {
+	in, begun := strings.CutPrefix(email, column)
+	in, ended := strings.CutSuffix(in, columnEnd)
+	if !begun || !ended {
+		return email
+	}
+	return in
 }
 
 // column opens the one column the email runs in, 600 CSS pixels at
@@ -95,6 +109,9 @@ func Email(b Brief) string {
 // does not do by itself: there it falls back to black, and the brief was
 // black on Tim's black site.
 const column = `<table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;margin:0 auto;color:inherit"><tr><td>` + "\n"
+
+// columnEnd closes what column opens.
+const columnEnd = "</td></tr></table>\n"
 
 // hardBreak ends a line of a blurb that goes on in the same paragraph:
 // two spaces before the new line, Markdown's own break, which escape
@@ -192,7 +209,7 @@ func HTML(md string) string {
 // them, since Gmail loads no face of its own: Georgia and Arial there.
 //
 // The email names no colour. Its words take the colour of the page they
-// are shown on: the template's in a mail app, Kit's Classic dark on
+// are shown on: the template's in a mail app, Ghost's dark on
 // white, and the site's on the brief's page on the web, light on Tim's
 // black one. Inked in dark greys, the stories all but vanished there, Tim
 // found on 13 December 2026. What is quieter, the line under the heading

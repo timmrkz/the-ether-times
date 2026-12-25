@@ -51,26 +51,14 @@ func ResearchFile(res *store.Research) string {
 			writeByBeside(&w, answer)
 		}
 	}
-	facts = slices.DeleteFunc(slices.Clone(facts), func(f store.Fact) bool { return taken[f.ID] })
-	// Why it happened stands before the rest, as its pages say it, and
-	// what led up to it after that: among 20 facts a draft passed it over.
-	for _, why := range []struct{ joins, head string }{
-		{store.JoinsReason, whyHead},
-		{store.JoinsLed, "What led up to it, as its pages say it"},
-	} {
-		var joined, rest []store.Fact
-		for _, f := range facts {
-			if f.Joins == why.joins {
-				joined = append(joined, f)
-			} else {
-				rest = append(rest, f)
-			}
-		}
-		if len(joined) > 0 {
-			fmt.Fprintf(&w, "%s:\n", why.head)
-			writeFacts(&w, joined)
-		}
-		facts = rest
+	facts = slices.DeleteFunc(facts, func(f store.Fact) bool { return taken[f.ID] })
+	// Why it happened stands before the rest, as its page says it: among 20
+	// facts a draft passed it over. What a page says led up to it is a fact
+	// like any other, since nothing checked that it did.
+	if why, ok := res.Why(); ok && !taken[why.ID] {
+		fmt.Fprintf(&w, "%s:\n", whyHead)
+		writeFacts(&w, []store.Fact{why})
+		facts = slices.DeleteFunc(facts, func(f store.Fact) bool { return f.ID == why.ID })
 	}
 	if len(facts) > 0 {
 		w.WriteString("Facts:\n")
@@ -90,7 +78,7 @@ func ResearchFile(res *store.Research) string {
 	return w.String()
 }
 
-// whyHead heads the facts that say why the news happened in a research
+// whyHead heads the fact that says why the news happened in a research
 // file. The drafts tell it by the first of the story's bridges, see
 // store.Research.Bridges.
 const whyHead = "Why it happened, as its pages say it"
@@ -144,13 +132,17 @@ func answered(r *store.Research, q store.Question) bool { return q.Share != nil 
 
 // hasFact says a fact research found answers question q of the note.
 func hasFact(r *store.Research, q store.Question) bool {
-	return slices.ContainsFunc(r.Facts, func(f store.Fact) bool { return answeredBy(q, f) })
+	return slices.ContainsFunc(r.Facts, func(f store.Fact) bool { return answeredBy(r, q, f) })
 }
 
-// answeredBy says the fact f answers question q of the note, one that says
-// why for the one of the story's reason.
-func answeredBy(q store.Question, f store.Fact) bool {
-	return toldFor(q, f) && (!q.Reason || f.Joins == store.JoinsReason)
+// answeredBy says the fact f of r answers question q of the note. The one
+// for the story's reason is answered by that alone, see store.Research.Why.
+func answeredBy(r *store.Research, q store.Question, f store.Fact) bool {
+	if q.Reason {
+		why, ok := r.Why()
+		return ok && why.ID == f.ID
+	}
+	return toldFor(q, f)
 }
 
 // toldFor says the fact f answers question q of the note, and is not only
@@ -165,17 +157,20 @@ func toldFor(q store.Question, f store.Fact) bool {
 // source, by closeness, or Ethereum's share. The drafts leave out what no
 // source says, and nothing told Tim that his note was heard and has no
 // answer. A question a stopped run left open is not in it, since nobody
-// looked to the end.
-func NoteSteps(r *store.Research, at time.Time, closeness func(kind string) int) []store.Step {
+// looked to the end, and neither is a reason one read of and did not check.
+// failed says the look for the reason itself went wrong.
+func NoteSteps(r *store.Research, at time.Time, closeness func(kind string) int, failed bool) []store.Step {
 	var out []store.Step
 	for _, q := range r.Questions {
 		step := store.Step{What: store.StepAnswer, Words: q.Text, Found: answered(r, q), At: at}
-		if !q.Asked() || !step.Found && q.State == store.QuestionOpen {
+		step.Failed = q.Reason && failed && !step.Found
+		unchecked := q.State == store.QuestionOpen || q.Reason && q.State == store.QuestionAnswered && !step.Failed
+		if !q.Asked() || !step.Found && unchecked {
 			continue
 		}
 		best := 0
 		for _, f := range r.Facts {
-			if near := closeness(f.Kind); answeredBy(q, f) && near > best {
+			if near := closeness(f.Kind); answeredBy(r, q, f) && near > best {
 				best, step.Answer, step.Link = near, f.Words(), f.Page
 			}
 		}
@@ -218,13 +213,15 @@ func noted(s store.Story) []store.Bridge {
 			continue
 		}
 		var says []store.Bridge
-		for _, b := range r.Bridges {
-			if q.Reason && b.Reason && hasFact(r, q) {
-				says = append(says, b)
+		if q.Reason {
+			if i := slices.IndexFunc(r.Bridges, func(b store.Bridge) bool { return b.Reason }); i >= 0 && hasFact(r, q) {
+				says = r.Bridges[i : i+1]
 			}
+			by = append(by, says)
+			continue
 		}
 		for _, f := range r.Facts {
-			if len(says) > 0 && says[0].Reason || !answeredBy(q, f) || taken[f.ID] || onlyHeadline(f, s.Headline) {
+			if !answeredBy(r, q, f) || taken[f.ID] || onlyHeadline(f, s.Headline) {
 				continue
 			}
 			taken[f.ID] = true
@@ -237,9 +234,7 @@ func noted(s store.Story) []store.Bridge {
 		if len(says) == 0 && q.Share != nil && q.Share.Counted() {
 			says = []store.Bridge{{Words: shareSaid(*q.Share), Page: q.Share.Page}}
 		}
-		if len(says) > 0 {
-			by = append(by, says)
-		}
+		by = append(by, says)
 	}
 	var out []store.Bridge
 	for i := 0; ; i++ {
@@ -288,14 +283,14 @@ func writeByBeside(w *strings.Builder, facts []store.Fact) {
 
 // given is the facts of res its readers get: the story's own, and of those of
 // other news the ones on a page a bridge between facts goes to and the ones that answer a
-// question. The rest stay in the file for the next run, which may find what
+// question other than why the story happened, see store.Research.Why. The rest stay in the file for the next run, which may find what
 // joins them: a sentence that names the story, like "Read next", joins
 // nothing by itself.
 func given(res *store.Research) []store.Fact {
 	return slices.DeleteFunc(slices.Clone(res.Facts), func(f store.Fact) bool {
 		return f.Beside != "" &&
 			!slices.ContainsFunc(res.Bridges, func(b store.Bridge) bool { return !b.Reason && b.Page == f.Page }) &&
-			!slices.ContainsFunc(res.Questions, func(q store.Question) bool { return toldFor(q, f) })
+			!slices.ContainsFunc(res.Questions, func(q store.Question) bool { return !q.Reason && toldFor(q, f) })
 	})
 }
 

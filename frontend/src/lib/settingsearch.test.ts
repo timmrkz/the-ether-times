@@ -129,9 +129,9 @@ describe("marksOf", () => {
 
 describe("otherChoices", () => {
   it("names the choices that answer other than the one the list has", () => {
-    expect(otherChoices(["Kit", "Substack"], "Kit", "substack", "exact")).toEqual(["Substack"]);
+    expect(otherChoices(["Ghost", "Substack"], "Ghost", "substack", "exact")).toEqual(["Substack"]);
     expect(otherChoices(["Gemma 4 26B A4B", "Gemma 4 12B"], "Gemma 4 26B A4B", "gemma", "exact")).toEqual(["Gemma 4 12B"]);
-    expect(otherChoices(["Kit", "Substack"], "Kit", "kit", "exact")).toEqual([]);
-    expect(otherChoices(["Kit", "Substack"], "Kit", "", "exact")).toEqual([]);
+    expect(otherChoices(["Ghost", "Substack"], "Ghost", "ghost", "exact")).toEqual([]);
+    expect(otherChoices(["Ghost", "Substack"], "Ghost", "", "exact")).toEqual([]);
   });
 });

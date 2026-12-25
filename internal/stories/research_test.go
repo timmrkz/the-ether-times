@@ -255,7 +255,8 @@ func TestADataStoryIsDraftedWithTheDaysOfItsNumber(t *testing.T) {
 // Why a story happened stands before its other facts, for the drafts and
 // for the fact check, each fact once: 22 of the 39 stories of 19 to 23
 // December 2026 went out without it, and told among 20 facts it was passed
-// over. A story with no reason found is read as before.
+// over. What led up to it is a fact like any other, since nothing checked
+// it.
 func TestTheReasonOfAStoryIsReadBeforeItsFacts(t *testing.T) {
 	t.Parallel()
 	fact := func(id int, quote, joins, beside string) store.Fact {
@@ -268,11 +269,11 @@ func TestTheReasonOfAStoryIsReadBeforeItsFacts(t *testing.T) {
 		fact(4, "It tests the fix of the split", store.JoinsReason, ""),
 	}}
 	res.Facts[3].Before = "Devnet 3 changes one client."
+	res.Bridges = []store.Bridge{{Words: "Devnet 3 starts because Devnet 2 split.", Page: "https://a.example", Reason: true, Fact: 4}}
 	res.Questions = []store.Question{{ID: 1, Text: "What follows it?", State: store.QuestionAnswered, Answer: []int{2}}}
 	line := func(quote string) string { return "- (news) \"" + quote + "\"\n" }
 	want := "Core: Devnet 3 started\nWhy it happened, as its pages say it:\n" + line("It tests the fix of the split") + "  Right before it the page says: \"Devnet 3 changes one client.\"\n" +
-		"What led up to it, as its pages say it:\n" + line("Devnet 2 split on Friday") +
-		"Facts:\n" + line("It holds nine EIPs") + "Of other news, joined to the story by this: \"Devnet 3 follows it\"\n" + line("Another devnet runs")
+		"Facts:\n" + line("It holds nine EIPs") + line("Devnet 2 split on Friday") + "Of other news, joined to the story by this: \"Devnet 3 follows it\"\n" + line("Another devnet runs")
 	if got := ResearchFile(res); got != want {
 		t.Errorf("the file reads\n%s\nwant\n%s", got, want)
 	}
@@ -376,7 +377,7 @@ func TestWhatAnswersTheNoteIsReadFirstAndToldByEveryDraft(t *testing.T) {
 		"Of other news, joined to the story by this: \"Pools run devnet 3\"\n" + line("Pools pay it out weekly") +
 		"Why it happened, as its pages say it:\n" + line("It tests the fix of the split") +
 		"Facts:\n" + line("It holds nine EIPs") + line("Devnet 3 starts")
-	if got := ResearchFile(&store.Research{Facts: facts, Questions: []store.Question{asks}}); got != want {
+	if got := ResearchFile(&store.Research{Facts: facts, Questions: []store.Question{asks}, Bridges: []store.Bridge{{Words: "Devnet 3 starts because Devnet 2 split.", Reason: true, Fact: 4}}}); got != want {
 		t.Errorf("the file reads\n%s\nwant\n%s", got, want)
 	}
 	with := func(change func(*store.Question)) store.Question {
@@ -384,7 +385,7 @@ func TestWhatAnswersTheNoteIsReadFirstAndToldByEveryDraft(t *testing.T) {
 		change(&q)
 		return q
 	}
-	bridges := []store.Bridge{{Words: "Devnet 3 starts because Devnet 2 split.", Reason: true}, {Words: "Devnet 3 runs what Devnet 2 could not."}}
+	bridges := []store.Bridge{{Words: "Devnet 3 starts because Devnet 2 split.", Reason: true, Fact: 4}, {Words: "Devnet 3 runs what Devnet 2 could not."}}
 	stake, why := []string{"Stakers earn 4 % more", "Pools pay it out weekly"}, bridges[0].Words
 	both := []string{why, bridges[1].Words}
 	share := store.Share{Subject: store.ShareStablecoins, Ethereum: 46.7, Next: "Tron", NextShare: 32.6, By: "DefiLlama"}
@@ -397,19 +398,19 @@ func TestWhatAnswersTheNoteIsReadFirstAndToldByEveryDraft(t *testing.T) {
 		beside  []store.Question
 		none    bool // no bridge was found
 	}{
-		"answered":                           {q: asks, tells: stake, answers: true},
-		"of the note before":                 {q: with(func(q *store.Question) { q.State = store.QuestionAside }), tells: both},
-		"with no answer":                     {q: with(func(q *store.Question) { q.State, q.Answer = store.QuestionUnfound, nil }), tells: both},
-		"its facts gone":                     {q: with(func(q *store.Question) { q.Answer = []int{9} }), tells: both},
-		"for the reason":                     {q: asksWhy, tells: []string{why}, answers: true},
-		"for the reason of an earlier build": {q: asksWhy, tells: []string{"It tests the fix of the split"}, answers: true, none: true},
-		"the story's own":                    {q: with(func(q *store.Question) { q.Note, q.Own = false, true }), tells: both},
-		"a share answers it":                 {q: with(func(q *store.Question) { q.Answer, q.Share = nil, &share }), tells: []string{"Of the value held in stablecoins, Ethereum has 47 %, against 33 % on Tron, as DefiLlama counts it."}, answers: true},
-		"with the headline alone":            {q: with(func(q *store.Question) { q.Answer = []int{5} }), tells: both},
-		"on something else":                  {q: with(func(q *store.Question) { q.Beside = q.Answer }), tells: both},
-		"another note now":                   {q: asks, tells: both, note: "Drop the stakers, tell the nine EIPs"},
-		"and the reason":                     {q: asks, tells: []string{stake[0], why, stake[1]}, answers: true, beside: []store.Question{asksWhy}},
-		"a share and a fact":                 {q: with(func(q *store.Question) { q.Share = &share }), tells: stake, answers: true},
+		"answered":                    {q: asks, tells: stake, answers: true},
+		"of the note before":          {q: with(func(q *store.Question) { q.State = store.QuestionAside }), tells: both},
+		"with no answer":              {q: with(func(q *store.Question) { q.State, q.Answer = store.QuestionUnfound, nil }), tells: both},
+		"its facts gone":              {q: with(func(q *store.Question) { q.Answer = []int{9} }), tells: both},
+		"for the reason":              {q: asksWhy, tells: []string{why}, answers: true},
+		"for a reason nobody checked": {q: asksWhy, none: true},
+		"the story's own":             {q: with(func(q *store.Question) { q.Note, q.Own = false, true }), tells: both},
+		"a share answers it":          {q: with(func(q *store.Question) { q.Answer, q.Share = nil, &share }), tells: []string{"Of the value held in stablecoins, Ethereum has 47 %, against 33 % on Tron, as DefiLlama counts it."}, answers: true},
+		"with the headline alone":     {q: with(func(q *store.Question) { q.Answer = []int{5} }), tells: both},
+		"on something else":           {q: with(func(q *store.Question) { q.Beside = q.Answer }), tells: both},
+		"another note now":            {q: asks, tells: both, note: "Drop the stakers, tell the nine EIPs"},
+		"and the reason":              {q: asks, tells: []string{stake[0], why, stake[1]}, answers: true, beside: []store.Question{asksWhy}},
+		"a share and a fact":          {q: with(func(q *store.Question) { q.Share = &share }), tells: stake, answers: true},
 	} {
 		if c.note == "" {
 			c.note = "Say what stakers get"
@@ -428,7 +429,7 @@ func TestWhatAnswersTheNoteIsReadFirstAndToldByEveryDraft(t *testing.T) {
 			if kind == "finding" {
 				angles = forNumbers(angles)
 			}
-			if want := anglesAsked(angles, 50, tells, c.answers, true); !strings.Contains(ask.User, want) || strings.Contains(ask.Schema, `"joined"`) == c.answers {
+			if want := anglesAsked(angles, 50, tells, c.answers); !strings.Contains(ask.User, want) || strings.Contains(ask.Schema, `"joined"`) != (!c.answers && !c.none) {
 				t.Errorf("%s, %s: the drafts are asked\n%s\nwant every one to tell one of\n%s", name, kind, ask.User, want)
 			}
 			if strings.Contains(ask.User, "Not found") {
@@ -497,7 +498,24 @@ func TestARunSaysWhatBecameOfTheNote(t *testing.T) {
 		{What: store.StepAnswer, Words: "Who earns them?", At: at},
 	}
 	near := func(kind string) int { return map[string]int{"news": 1, "forum": 4}[kind] }
-	if got := NoteSteps(r, at, near); !slices.Equal(got, want) {
+	if got := NoteSteps(r, at, near, false); !slices.Equal(got, want) {
 		t.Errorf("the run says %+v, want %+v", got, want)
+	}
+	// A reason a page gave that nobody checked is not said, one the look
+	// went wrong for says so, and one held is the answer.
+	why := store.Question{ID: 3, Text: "Why did fees double?", Note: true, Reason: true, State: store.QuestionAnswered, Answer: []int{2}}
+	held := []store.Bridge{{Words: "Fees doubled because of it.", Reason: true, Fact: 2}}
+	for _, c := range []struct {
+		bridges []store.Bridge
+		failed  bool
+		want    []store.Step
+	}{
+		{nil, false, nil},
+		{nil, true, []store.Step{{What: store.StepAnswer, Words: why.Text, Failed: true, At: at}}},
+		{held, false, []store.Step{{What: store.StepAnswer, Words: why.Text, Found: true, Answer: "Fees doubled.", Link: "https://news.example/2", At: at}}},
+	} {
+		if got := NoteSteps(&store.Research{Facts: r.Facts, Questions: []store.Question{why}, Bridges: c.bridges}, at, near, c.failed); !slices.Equal(got, c.want) {
+			t.Errorf("with the bridges %+v, failed %v, the run says %+v, want %+v", c.bridges, c.failed, got, c.want)
+		}
 	}
 }

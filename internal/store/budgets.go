@@ -7,7 +7,7 @@ import (
 )
 
 // The paid APIs, each with its own monthly budget in Settings. Neynar,
-// GitHub and Kit cost nothing per call, so they have none.
+// GitHub and Ghost cost nothing per call, so they have none.
 const (
 	PaidX   = "x"
 	PaidExa = "exa"

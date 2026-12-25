@@ -21,7 +21,9 @@ type Research struct {
 	// Course is how the number of a data story moved, day by day, worked
 	// out from the dashboard's own days, never by the model, see
 	// data.Course. Empty for news, and where the days could not be read.
-	Course string `json:"course,omitempty"`
+	// CourseDay is the day it broke, zero when no one day did.
+	Course    string    `json:"course,omitempty"`
+	CourseDay time.Time `json:"course_day,omitzero"`
 	// Facts are the facts of the file, each with the page behind it.
 	Facts []Fact `json:"facts,omitempty"`
 	// Sides is who sees the story how, each naming the facts it rests on.
@@ -106,8 +108,9 @@ type Bridge struct {
 	Words string `json:"words"`
 	Page  string `json:"page"`
 	// Reason says it is why the news happened, as the page says it, and the
-	// story's first.
+	// story's first. Fact is then the fact that says so, see Research.Why.
 	Reason bool `json:"reason,omitempty"`
+	Fact   int  `json:"fact,omitempty"`
 }
 
 // StepAnswer is a question of the note, with what answers it. It is kept
@@ -135,7 +138,9 @@ type Fact struct {
 	// makes it surer but is no new fact.
 	Also []string `json:"also,omitempty"`
 	// Joins is how the fact joins the news, as its page says it, one of
-	// the kinds below, and empty for a fact of the news itself.
+	// the kinds below, and empty for a fact of the news itself. It makes no
+	// fact the story's reason: that is the one its bridge holds, see
+	// Research.Why.
 	Joins string `json:"joins,omitempty"`
 	// Before is what the page says right before a fact that joins the news,
 	// word for word: "the rescue team had to outbid it" alone says of no
@@ -149,10 +154,29 @@ type Fact struct {
 }
 
 // OwnNews is r with the facts of the story's own news alone, without
-// those of other news kept beside them, see Fact.Beside.
+// those of other news kept beside them, see Fact.Beside. Why the story
+// happened is its own, whatever the page tells it beside.
 func (r Research) OwnNews() Research {
-	r.Facts = slices.DeleteFunc(slices.Clone(r.Facts), func(f Fact) bool { return f.Beside != "" })
+	why, _ := r.Why()
+	r.Facts = slices.DeleteFunc(slices.Clone(r.Facts), func(f Fact) bool { return f.Beside != "" && f.ID != why.ID })
 	return r
+}
+
+// Why is the fact that says why the story's news happened, the one its
+// first bridge holds, false for none. A page gives a sentence as the reason,
+// Fact.Joins, before the look for the bridges checked it, and a run that is
+// stopped or fails never checks it: such a sentence is a fact like any
+// other. Whoever asks for the reason asks here, and nowhere else.
+func (r *Research) Why() (Fact, bool) {
+	for _, b := range r.Bridges {
+		if !b.Reason {
+			continue
+		}
+		if i := slices.IndexFunc(r.Facts, func(f Fact) bool { return f.ID == b.Fact }); i >= 0 {
+			return r.Facts[i], true
+		}
+	}
+	return Fact{}, false
 }
 
 // How a fact joins the news of its story. The page says it, in the words

@@ -62,26 +62,27 @@ const (
 	// ResearchQuestions are the questions research serves on a story,
 	// one a line, see internal/research.
 	ResearchQuestions = "research_questions"
-	// PublishKit and PublishSubstack switch each place the brief goes
+	// PublishGhost and PublishSubstack switch each place the brief goes
 	// out to on or off, every place on at once, as Tim chose on 18
-	// December 2026. Kit takes the brief by its API. Substack has no way
+	// December 2026. Ghost takes the brief by its API, in Kit's place, as
+	// Tim asked on 24 December 2026, off until its site is set up, and
+	// GhostAddress is the host of that site's admin. Substack has no way
 	// for an app to post, so the brief is handed to it by the clipboard,
 	// see internal/publish. SubstackAddress is the address of the
 	// publication on Substack, its host alone. PublishX posts the brief
-	// on X as a thread once its email went out, through Kit or Substack,
+	// on X as a thread once its email went out, through Ghost or Substack,
 	// or alone when neither is on, while X is connected in Settings, as
 	// Tim asked on 19 December 2026.
 	// PublishFarcaster casts it on Farcaster the same way, off until Tim
 	// has the account, as he asked on 19 December 2026, its first cast
 	// into the channel FarcasterChannel, see ChannelID.
-	PublishKit       = "publish_kit"
+	PublishGhost     = "publish_ghost"
 	PublishSubstack  = "publish_substack"
 	PublishX         = "publish_x"
 	PublishFarcaster = "publish_farcaster"
+	GhostAddress     = "ghost_address"
 	SubstackAddress  = "substack_address"
 	FarcasterChannel = "farcaster_channel"
-	// KitTestTag is the tag in Kit a test email goes to.
-	KitTestTag = "kit_test_tag"
 	// LinksProfile is the Profile Path of the browser profile links open
 	// in. It is kept as Data.LinksOpen, its browser and its folder.
 	LinksProfile = "links_profile"
@@ -159,8 +160,8 @@ var Defaults = []Default{
 	{"story_count_max", "12", "The most stories a brief aims for", GroupBrief},
 	{"reading_seconds", "90", "The longest the brief may take to read, in seconds", GroupBrief},
 	{"blurb_words", "40", "How many words a blurb has, from 10 to 80. The language model writes to it and keeps every draft, a little shorter or longer. Your own edits are never held to it", GroupBrief},
-	{PublishKit, "true", "Publish emails every subscriber through Kit", GroupPublish},
-	{KitTestTag, `"Test"`, "The tag in Kit that a test email goes to. Give your own address that tag in Kit", GroupPublish},
+	{PublishGhost, "false", "Publish puts the brief on your Ghost site and emails every subscriber. A test email goes to your own address in Ghost alone, with [TEST] before its subject", GroupPublish},
+	{GhostAddress, `""`, "The address of your Ghost Admin, like theethertimes.ghost.io. Your own domain does not work here, since Ghost sends the app on from it", GroupPublish},
 	{PublishSubstack, "false", "Substack lets no app post. Copy the subject and the email from the preview, with the pointer on either, paste them into a new post on Substack and send it there. Publish then marks the brief sent", GroupPublish},
 	{PublishX, "true", "Once the brief went out, it is posted on X as a thread, its headline first and then a post for each story, with no links. Sent now or marked sent, it is posted at once. Sent at a set time, it is posted when you press Post the rest", GroupPublish},
 	{PublishFarcaster, "false", "Once the brief went out, it is cast on Farcaster as a thread, its headline first in the channel and then a cast for each story, with no links. Sent now or marked sent, it is cast at once. Sent at a set time, it is cast when you press Post the rest", GroupPublish},
@@ -175,7 +176,7 @@ var Defaults = []Default{
 	{"subject", mustJSON(DefaultSubject), "The subject line of the newsletter, what a reader sees in the inbox. {headline} is the first story's headline, {number} the brief's number, {day}, {weekday} and {date} the day it goes out and {minutes} its reading time. The subject field on Preview changes it for one brief", GroupBrief},
 	{"masthead", mustJSON(DefaultMasthead), "The heading at the top of the newsletter. {weekday} is the day it goes out. The sender already names the newsletter. Empty for none", GroupBrief},
 	{"dateline", mustJSON(DefaultDateline), "The small line under the heading. {weekday} and {date} are the day it goes out, {number} the brief's number and {minutes} its reading time. Empty for none", GroupBrief},
-	{"footer", mustJSON(DefaultFooter), "The text at the foot of the newsletter, under a line. Markdown links work, like [Kit](https://kit.com)", GroupBrief},
+	{"footer", mustJSON(DefaultFooter), "The text at the foot of the newsletter, under a line. Markdown links work, like [Ethereum](https://ethereum.org)", GroupBrief},
 	{LinksProfile, `""`, "The browser profile every link opens in, so you are logged in there. In that profile of Chrome, open chrome://version, copy the path beside Profile Path and paste it here. It works the same in Brave, Edge, Vivaldi and Chromium. Empty to open links where the Mac opens them", GroupLinks},
 }
 
@@ -306,6 +307,16 @@ func (d *Data) SetSetting(key string, value json.RawMessage, at time.Time) error
 			return fmt.Errorf("%q is no time of day like 13:00", text)
 		}
 		value = json.RawMessage(mustJSON(at.Format("15:04")))
+	case GhostAddress:
+		var text string
+		if err := json.Unmarshal(value, &text); err != nil {
+			return err
+		}
+		host, err := GhostHost(text)
+		if err != nil {
+			return err
+		}
+		value = json.RawMessage(mustJSON(host))
 	case SubstackAddress:
 		var text string
 		if err := json.Unmarshal(value, &text); err != nil {
@@ -364,12 +375,23 @@ func (d *Data) SetSetting(key string, value json.RawMessage, at time.Time) error
 // for none. An address with a path, a port, a scheme other than https
 // or no dot in its host is refused, since the app opens pages under it
 // and reads its feed.
-func SubstackHost(text string) (string, error) {
+func SubstackHost(text string) (string, error) { return hostOf(text, "theethertimes.substack.com") }
+
+// GhostHost is the host of a Ghost site's address as it was typed, or
+// pasted from any page of its admin, held to what SubstackHost is, since
+// the app sends its token's passes there.
+func GhostHost(text string) (string, error) {
+	site, _, _ := strings.Cut(strings.TrimSpace(text), "/ghost/")
+	return hostOf(strings.TrimSuffix(site, "/ghost"), "theethertimes.ghost.io")
+}
+
+// hostOf is the host of the address text, like is one that would do.
+func hostOf(text, like string) (string, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return "", nil
 	}
-	wrong := fmt.Errorf("%q is no address like theethertimes.substack.com", text)
+	wrong := fmt.Errorf("%q is no address like %s", text, like)
 	rest, ok := strings.CutPrefix(strings.ToLower(text), "https://")
 	if !ok && strings.Contains(text, "://") {
 		return "", wrong

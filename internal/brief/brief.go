@@ -8,7 +8,7 @@
 // as Markdown and the Markdown as the email's HTML, one function each,
 // so the preview, the checks and publishing all read the same brief.
 // The email, Email, is one centred column, so the preview shows the
-// email Kit sends, drawn to fit the pane, with the version that names
+// email Ghost sends, drawn to fit the pane, with the version that names
 // what it says. The checks before publishing are here too, see check.go,
 // with the brief's links asked for on the internet only, LinkWorks, and
 // they are the one thing of a brief it writes.
@@ -31,8 +31,7 @@ import (
 	"ethertimes/internal/stories"
 )
 
-// Name is the newsletter's name, as Kit's broadcasts are marked with it.
-// The heading the email shows is a setting, MastheadSetting, none by
+// Name is the newsletter's name. The heading the email shows is a setting, MastheadSetting, none by
 // default: the sender already names the newsletter and the subject says
 // it is the day's brief, see Email.
 const Name = "The Ether Times"

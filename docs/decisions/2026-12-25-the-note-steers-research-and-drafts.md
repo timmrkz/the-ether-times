@@ -36,7 +36,7 @@ Read from their report of 24 December, with the code of that day:
   is not searched for. The question of a story of the user's own is still
   never searched for.
 - **A note that asks why is the story's question for its reason**, so only
-  a fact kept as a reason answers it, see
+  the reason research tied to the news answers it, see
   [why a story happened](2026-12-24-why-a-story-happened.md).
   Only a why of the news itself is one, told by two things it shares with
   the headline, a name counting as one. The model called every why a reason, told not to or given

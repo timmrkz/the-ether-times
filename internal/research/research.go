@@ -13,6 +13,7 @@
 package research
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -211,11 +212,20 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	}
 	st.earlier(r.Earlier)
 	c.Course, c.DayNews = st.numbers(ctx, r.Numbers, r.Archive, s, items)
-	// Asked beside every page and of none more: it adds no page to what
-	// the run may read.
+	// Asked beside every page, so it adds none to what the run may read. A
+	// story whose other questions are all answered reads on for it, up to
+	// that.
 	budget := pagesPerQuestion * max(1, st.open())
 	st.askReason()
 	whole := clone(res)
+	// cut is what a run that is stopped or fails gives: its whole turns.
+	// Nobody checked the reason they may have found, so the question for it
+	// is not answered, and the next run ties it to the news.
+	cut := func(c Counts, err error) (store.Research, Counts, error) {
+		r.ended(&whole, c)
+		answerReason(&whole)
+		return whole, c, err
+	}
 	explore, zero := false, 0
 	sought := false
 	// seek searches the web once a run for one question left open, and
@@ -241,8 +251,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			// A note's questions bring their pages, as every question does.
 			opened, err := r.readNote(ctx, st, r.Note(), &c)
 			if err != nil {
-				r.ended(&whole, c)
-				return whole, c, err
+				return cut(c, err)
 			}
 			budget += pagesPerQuestion * opened
 		}
@@ -289,8 +298,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		r.keepPages(st)
 		t.Archive += early
 		if err != nil {
-			r.ended(&whole, c)
-			return whole, c, err
+			return cut(c, err)
 		}
 		c.Turns++
 		c.Pages += t.Pages
@@ -332,8 +340,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	}
 	st.endNote()
 	if err := r.findBridges(ctx, st, &c); err != nil {
-		r.ended(&whole, c)
-		return whole, c, err
+		return cut(c, err)
 	}
 	r.ended(&res, c)
 	ran := &res.Ran[len(res.Ran)-1]
@@ -349,7 +356,7 @@ func (r Run) ended(res *store.Research, c Counts) {
 	res.Turns += c.Turns
 	res.At = r.now()
 	ran := &res.Ran[len(res.Ran)-1]
-	ran.Steps = append(ran.Steps, stories.NoteSteps(res, res.At, closeness)...)
+	ran.Steps = append(ran.Steps, stories.NoteSteps(res, res.At, closeness, c.ReasonFailed)...)
 }
 
 // seek asks Seek for pages that answer one of the questions the story
@@ -480,7 +487,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 		if r.Progress != nil {
 			r.Progress(st.pages, max(st.most, st.pages))
 		}
-		facts, beside, strayed := make([]store.Fact, 0, len(note.Facts)), st.beside(page), 0
+		facts, beside, strayed := make([]store.Fact, 0, len(note.Facts)), st.beside(p.lead.Link, page), 0
 		for _, f := range note.Facts {
 			// A fact is the whole sentence its quote stands in, so it
 			// keeps what it is about, issue 397. A second quote of one
@@ -587,7 +594,11 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 // its place, see state.tells. One that does not is about other news on the
 // page, whatever the model says: a hack on Solana headed the file of a
 // story on Ethereum. It is kept with its bridge or not at all, as any such
-// fact, and answers nothing. A page that says no reason is known gives
+// fact, and answers nothing. On news of the day a number broke the reason
+// may name nothing, "the rescue team had to outbid it": the look for the
+// bridges ties it to the news or drops it. One whose own words are of other
+// news stays that, see store.Fact.Beside, unless it is held as the reason.
+// A page that says no reason is known gives
 // none, and nothing says so to the drafts, which told it to the readers.
 func (st *state) reasons(lead store.Lead, page Page, found joined, facts []store.Fact, answers map[int][]int, t *Turn) []store.Fact {
 	why := st.reason()
@@ -603,12 +614,15 @@ func (st *state) reasons(lead store.Lead, page Page, found joined, facts []store
 			continue
 		}
 		setting := before(page.Text, quote)
-		beside, tells := "", st.tells(lead, page, strings.TrimSpace(setting+" "+quote))
+		tells := st.first[lead.Link] || st.tells(lead, page, strings.TrimSpace(setting+" "+quote))
+		beside := ""
 		if !tells {
 			t.Elsewhere++
-			if beside = st.beside(page); beside == "" {
+			if beside = st.beside(lead.Link, page); beside == "" {
 				continue
 			}
+		} else if !st.tells(lead, page, quote) {
+			beside = cmp.Or(st.beside(lead.Link, page), setting, page.Title, lead.Link)
 		}
 		i := slices.IndexFunc(facts, func(f store.Fact) bool { return f.Quote == quote })
 		if i < 0 {
@@ -618,8 +632,7 @@ func (st *state) reasons(lead store.Lead, page Page, found joined, facts []store
 		if !tells || facts[i].Joins != "" {
 			continue
 		}
-		// The reason itself says how it joins the news, whatever it names.
-		facts[i].Joins, facts[i].Beside, facts[i].Before = r.Kind, "", setting
+		facts[i].Joins, facts[i].Before = r.Kind, setting
 		if r.Kind == store.JoinsLed {
 			t.Led++
 			continue

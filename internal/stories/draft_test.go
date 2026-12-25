@@ -816,13 +816,6 @@ func TestADraftSaysWhatJoinsItsFacts(t *testing.T) {
 	if end := a.User[max(len(a.User)-2200, 0):]; !strings.Contains(end, "\n1. "+Angles[0].Key+": "+Angles[0].Says+"\n   Its bridge: "+bridge+"\n2. ") || strings.Count(end, "   Its bridge: "+bridge) != 4 || !strings.Contains(end, "tells, about 26 words") || !strings.Contains(end, "joined, about 24 words in one sentence") {
 		t.Errorf("the end of the ask does not give each angle its bridge, and each part its length:\n%s", end)
 	}
-	if strings.Contains(a.User, unjoinedRule) || strings.Contains(a.Schema, `"joined":{"type":"string","minLength":0`) {
-		t.Error("a draft no note asks for may leave its bridge out")
-	}
-	// The user's note comes before a bridge: one it calls wrong can go.
-	if noted := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, day, nil, nil, "That link is wrong, tell only the burn.", nil); !strings.Contains(noted.User, unjoinedRule) || !strings.Contains(noted.Schema, `"joined":{"type":"string","minLength":0`) {
-		t.Errorf("no draft may leave out the bridge the note does not want:\n%s", noted.Schema)
-	}
 	// A story without one is told without: asked for a bridge all the
 	// same, the model made one up.
 	s.Research.Bridges = nil
@@ -881,7 +874,6 @@ func TestTheTwoPartsOfABlurbReadOnAsOne(t *testing.T) {
 		{"It closes EigenDA.", "the customers move.", "It closes EigenDA. The customers move."},
 		{"It closes EigenDA.", "stETH moves too.", "It closes EigenDA. stETH moves too."},
 		{"It leaves the U.S.", "as it moves to AI.", "It leaves the U.S. as it moves to AI."},
-		{"It closes EigenDA.", "", "It closes EigenDA."},
 	} {
 		if got := inOne(c.tells, c.joined); got != c.want {
 			t.Errorf("%q and %q read on as %q, want %q", c.tells, c.joined, got, c.want)
@@ -902,6 +894,10 @@ func TestABlurbSaysWhatJoinsItsFactsOnce(t *testing.T) {
 	} {
 		if got := untold(c.tells, why); got != c.want {
 			t.Errorf("beside the reason %q tells %q, want %q", c.tells, got, c.want)
+		}
+		d, err := ParseDrafts(fmt.Sprintf(`{"drafts":[{"headline":"Fees rose","tells":%q,"joined":%q}]}`, c.tells, why), 200)
+		if err != nil || len(d) != 1 || strings.Count(d[0].Blurb, why) != 1 {
+			t.Errorf("the draft that tells %q reads %+v, %v, want the reason once", c.tells, d, err)
 		}
 	}
 }

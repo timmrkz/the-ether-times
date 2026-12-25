@@ -141,7 +141,7 @@ try {
   await search.fill("blurb");
   await until(() => document.querySelector(".settings mark")?.textContent.toLowerCase() === "blurb");
   expect((await budget.count()) === 0, "the search for blurb still shows the budgets");
-  expect((await page.getByRole("switch", { name: "Publish to Kit", exact: true }).count()) === 0, "the search for blurb still shows Publish to");
+  expect((await page.getByRole("switch", { name: "Publish to Ghost", exact: true }).count()) === 0, "the search for blurb still shows Publish to");
   await search.press("Escape");
   await budget.waitFor();
   expect((await search.inputValue()) === "" && (await page.locator(".settings mark").count()) === 0, "Escape did not empty the search and its marks");

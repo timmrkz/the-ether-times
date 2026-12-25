@@ -61,7 +61,7 @@ func (p *Publisher) CopySubject(id string) (Post, error) {
 // CopyEmail gives the brief id as it would go out now, and its Markdown
 // for a paste that takes only text, and keeps the email as it was copied,
 // which is the one marked sent, and its threads with it, as a send
-// through Kit keeps them, see Send.
+// through Ghost keeps them, see Send.
 func (p *Publisher) CopyEmail(id string) (Post, string, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -100,7 +100,7 @@ func (p *Publisher) now(id string) (store.Brief, Post, string, brief.Brief, erro
 // store.Brief.WentAsCopied. The post is looked for on the service's feed by its subject, and
 // its page kept as the brief's link. A post the feed does not show is
 // ErrNotFound, unless anyway, when the brief is marked sent without its
-// page. The act is a line of the decision log, as a send through Kit is.
+// page. The act is a line of the decision log, as a send through Ghost is.
 func (p *Publisher) MarkSent(ctx context.Context, id string, f Finder, anyway bool) (store.Brief, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -113,10 +113,10 @@ func (p *Publisher) MarkSent(ctx context.Context, id string, f Finder, anyway bo
 
 // Look looks on the service's feed for the brief id, whose email was
 // copied, before a collection, and says whether it is marked sent now,
-// see MarkSent. With Kit switched on too, a post found is one of two
+// see MarkSent. With Ghost switched on too, a post found is one of two
 // places the brief goes to: its page is kept, Brief.Substack, and the
-// brief stays open until Kit sent it, issue 496. Once its day is over
-// the next brief begins and Kit sends it no more, see store.Brief.Over,
+// brief stays open until Ghost sent it, issue 496. Once its day is over
+// the next brief begins and Ghost sends it no more, see store.Brief.Over,
 // so what went out on the service alone is marked sent then.
 func (p *Publisher) Look(ctx context.Context, id string, f Finder) (sent bool, err error) {
 	p.mu.Lock()
@@ -125,9 +125,9 @@ func (p *Publisher) Look(ctx context.Context, id string, f Finder) (sent bool, e
 	if err != nil {
 		return false, err
 	}
-	var kit bool
-	p.Store.Read(func(d *store.Data) { kit = d.On(store.PublishKit) })
-	if !kit || b.Over(p.Store.Now()) {
+	var ghost bool
+	p.Store.Read(func(d *store.Data) { ghost = d.On(store.PublishGhost) })
+	if !ghost || b.Over(p.Store.Now()) {
 		_, err := p.markSent(ctx, b, f, false)
 		return err == nil, err
 	}
@@ -189,7 +189,7 @@ func (p *Publisher) markSent(ctx context.Context, b store.Brief, f Finder, anywa
 	if err := p.step(id, func(b *store.Brief) {
 		b.WentAsCopied()
 		b.Step, b.SendAt, b.Link = store.StepSent, at, link
-		// The page there is the brief's own now, not one beside Kit's.
+		// The page there is the brief's own now, not one beside Ghost's.
 		b.Substack = ""
 	}); err != nil {
 		return b, err

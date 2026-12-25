@@ -86,7 +86,8 @@ Read from their report of that day, with the code on main at e8059ab:
   change, `Archive.NewsOf` finds up to three pages from two days before it
   to one day after which name the thing or its project, and they are read
   before all others. Being out that day makes a page worth reading and
-  nothing more.
+  nothing more: a fact on it is the story's only where it names the thing
+  or its project, as on any page.
 - `internal/stories`, layer 3: `courseText` puts the course beside the
   findings, for the drafts and for the fact check, and `courseRule` tells
   the drafts to say it, and to put nothing beside a move as if it
@@ -119,9 +120,18 @@ tells that day. The fact check, given the story's items and the page's words,
 never the model's own core, and not that they say why, has to be sure of the
 sentence. A reason that fails any of this is a
 fact like any other from then on, in the drafts' file and in the history. A data story has this one bridge and no
-other, so all its drafts tell it. A story of news has up to two more, so
-its first draft and its fourth tell the reason, and the others what else
-joins its facts. Before that each draft was told in words to join its facts
+other, so all its drafts tell it. A story of news has up to two more, and
+the drafts take the bridges in turn: with the reason alone all four tell
+it, with one more the first and the third, with two more the first and the
+fourth.
+
+The bridge alone makes a sentence the reason, `store.Research.Why`. A page
+gives it before anything checked it, and a run that is stopped, or a look
+whose answer does not fit, never checks it: until the next run does, it is
+a fact like any other. What a page says led up to the news is checked by
+nothing, so it is told as a fact and never as the cause.
+
+Before that each draft was told in words to join its facts
 by the reason, which worked in the drafts tried and had the model work it
 out four times, unchecked.
 
@@ -171,6 +181,9 @@ cannot see a reason that a page itself gives and that is wrong.
   read again, see checkpoints in `engine/language.go`. Which pages of a turn
   are asked is decided as it begins, so the file is the same however many
   are noted side by side.
+- A story whose other questions are all answered reads on for its reason,
+  within the pages a run has. That was so of 12 of 156 researches to 21
+  December, two pages more where one was enough.
 - A story with a reason has one more short ask as its research ends.
 - The next change it makes easier is a trace of the accounts behind a
   jump, which is one more page behind a finding, `Behind.Pages`.

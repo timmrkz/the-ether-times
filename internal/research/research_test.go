@@ -1955,12 +1955,12 @@ func TestAReasonOfOtherNewsOnThePageIsNoReasonOfTheStory(t *testing.T) {
 	for _, f := range res.Facts {
 		joins[f.Quote] = f.Joins + "|" + f.Beside
 	}
-	if want := map[string]string{own: store.JoinsReason + "|", other: "|Starknet moved its upgrade forward to Monday."}; !maps.Equal(joins, want) || got.Reasons != 1 || got.Elsewhere != 1 {
+	if want := map[string]string{own: store.JoinsReason + "|Starknet moved its upgrade forward to Monday.", other: "|Starknet moved its upgrade forward to Monday."}; !maps.Equal(joins, want) || got.Reasons != 1 || got.Elsewhere != 1 {
 		t.Errorf("kept %q, %d reasons and %d of other news, want %q", joins, got.Reasons, got.Elsewhere, want)
 	}
 	i := slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.Reason })
-	if len(res.Questions[i].Answer) != 1 {
-		t.Errorf("the question for the reason is answered by %v, want the one on Starknet", res.Questions[i].Answer)
+	if why, ok := res.Why(); !ok || why.Quote != own || len(res.OwnNews().Facts) != 1 || len(res.Questions[i].Answer) != 1 {
+		t.Errorf("the reason is %q, answering %v, want the one on Starknet as the story's own", why.Quote, res.Questions[i].Answer)
 	}
 }
 
