@@ -15,6 +15,7 @@
 //   ?nostories  no stories yet on Today
 // and those of the updates, see below.
 import noticeList from "../../notices/notices.json";
+import timed from "./performance.json";
 import type { OpenQuestions, SearchesPage, SearchRow, TagField, TagRow } from "../src/lib/api";
 
 const noticeTexts = import.meta.glob("../../notices/texts/*.txt", {
@@ -492,6 +493,16 @@ const askedAt = (days: number) => new Date(Date.now() - days * stubDay).toISOStr
 const dayBefore = (days: number) => new Date(Date.now() - days * stubDay).toLocaleDateString("sv-SE");
 // A question research left open, of the story from, searched days ago.
 const question = (key: string, words: string, from: string, days: number, r: Partial<SearchRow> = {}) => searchRow(key, words, "gap", from, { asked: askedAt(days), day: dayBefore(days), pages: 10, ...r });
+// Whose the numbers in performance.json are.
+const stubTimedNames = ["Ethereum Research", "EIP-8141 on Magicians", "ethereum/EIPs", "go-ethereum releases", "Lighthouse releases", "The Block", "validatorqueue.com", "L2BEAT", "growthepie", "DefiLlama", "ETHBEAT", "flashbots forum", "Vitalik Buterin", "Ethereum Foundation blog", "Blobscan"];
+const stubTimedSources: Record<string, string> = Object.fromEntries(Array.from({ length: 48 }, (_, i) => [i + 1, stubTimedNames[i] ?? `Source ${i + 1}`]));
+const stubTimedStories: Record<string, string> = {
+  s0: "Fusaka's second blob fork is live",
+  s1: "Aave pauses rsETH after a price feed fails",
+  s2: "Base moves its sequencer to its own client",
+  s3: "Tokenized treasuries pass $9 billion",
+};
+
 const searchRows: SearchRow[] = [
   searchRow("y1", "release notes of Ethereum consensus clients", "yours", "", { next: true }),
   searchRow("s1", "where the first proposal for shorter slots was written", "story", "Research post weighs shorter slots against validator load", { next: true }),
@@ -1381,6 +1392,18 @@ const Answers = {
       case "OpenReadPage":
         (window as any).__openedReadPage = [args[0], args[1]];
         return null;
+      // A made up week read back by the Go side itself, written by
+      // internal/timings/preview_test.go. The steps are kept of the newest
+      // run of each name and of those that stand out, and stand in for the rest. ?untimed is an app that has timed nothing yet.
+      case "Performance": {
+        if (new URLSearchParams(location.search).has("untimed")) return { runs: [], measures: [], out: [], steps: [], asks: [], work: [], behind: [], sources: {}, stories: {} };
+        return { ...timed.page, sources: stubTimedSources, stories: stubTimedStories };
+      }
+      case "TimedRun": {
+        const run = timed.page.runs.find((r) => r.key === args[0]);
+        const steps = timed.runs.find((r) => r.key === run?.key) ?? timed.runs.find((r) => r.name === run?.name);
+        return { steps: steps?.steps ?? [], sources: stubTimedSources };
+      }
       // Every list of Searches with rows of every kind, one of them
       // failed, and one waiting for a run with room.
       case "Searches":

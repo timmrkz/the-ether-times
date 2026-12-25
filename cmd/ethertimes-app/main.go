@@ -32,6 +32,7 @@ import (
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/page"
+	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
 	"ethertimes/notices"
 	"ethertimes/updates"
@@ -398,6 +399,9 @@ type EtherTimes struct {
 	// shelf keeps the parts of research's archive of every brief but the
 	// one researched, so a run reads only its own, see research.Shelf.
 	shelf research.Shelf
+	// headlines are what the stories of a brief are called, for the runs on
+	// the Performance page, see performance.go.
+	headlines istore.PerBrief[map[string]string]
 	// reads is the pages the research running now kept, see liveReads.
 	reads liveReads
 	// researchAsked is every story an act took in that research was

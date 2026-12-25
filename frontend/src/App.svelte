@@ -18,6 +18,7 @@
   import Searches from "./screens/Searches.svelte";
   import Tags from "./screens/Tags.svelte";
   import SettingsScreen from "./screens/Settings.svelte";
+  import PerformanceScreen from "./screens/Performance.svelte";
   import Acknowledgements from "./screens/Acknowledgements.svelte";
   import UpdatesScreen from "./screens/Updates.svelte";
   import { typing } from "./lib/keys";
@@ -178,6 +179,7 @@
     searches: "Searches",
     tags: "Tags",
     settings: "Settings",
+    performance: "Performance",
     updates: "Updates",
     acknowledgements: "Acknowledgements",
   };
@@ -368,6 +370,18 @@
         </span>
         <span class="label">Settings</span>
       </button>
+      <!-- How the app is doing, "at a glance when I want to", as the user
+           said on 25 December 2026, so it marks nothing here, whatever
+           stands out on it. -->
+      <button
+        class="quiet nav"
+        class:current={nav.view.name === "performance"}
+        aria-label="Performance"
+        onclick={() => nav.go({ name: "performance" })}
+      >
+        <span class="mark"><Icon name="performance" /></span>
+        <span class="label">Performance</span>
+      </button>
       <!-- Report a Problem, in a window of its own, one at a time, so a
            person can talk about a problem while going through it here.
            Lit while that window is open. -->
@@ -416,6 +430,8 @@
           <UpdatesScreen />
         {:else if nav.view.name === "settings"}
           <SettingsScreen />
+        {:else if nav.view.name === "performance"}
+          <PerformanceScreen />
         {:else if nav.view.name === "acknowledgements"}
           <Acknowledgements />
         {/if}
