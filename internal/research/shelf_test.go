@@ -122,7 +122,7 @@ func fresh(s *shelfBriefs, brief string) ([]Earlier, *Archive) {
 // those read fresh, by every search of 40 questions.
 func sameAs(t *testing.T, s *shelfBriefs, sh *Shelf, brief string) {
 	t.Helper()
-	earlier, a, err := sh.For(s, brief)
+	earlier, a, _, err := sh.For(s, brief)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestARunReadsOnlyItsOwnBrief(t *testing.T) {
 	open := "2026-12-12"
 	var sh Shelf
 	sameAs(t, s, &sh, open)
-	if _, _, err := sh.For(s, open); err != nil {
+	if _, _, _, err := sh.For(s, open); err != nil {
 		t.Fatal(err)
 	}
 	if got := s.reads(); !maps.Equal(got, map[string]int{open: 1}) {
@@ -162,7 +162,7 @@ func TestARunReadsOnlyItsOwnBrief(t *testing.T) {
 	b.Items = append(b.Items, store.Item{ID: "new", URL: "https://new.example/1", Title: "Quicknode takes Google's customers"})
 	s.write(b)
 	sameAs(t, s, &sh, open)
-	_, a, _ := sh.For(s, open)
+	_, a, _, _ := sh.For(s, open)
 	if got := a.Search("Quicknode", 1, nil); len(got) != 1 || got[0].Link != "https://new.example/1" {
 		t.Errorf("the item a Collect added is not found: %v", links(got))
 	}
@@ -173,7 +173,7 @@ func TestARunReadsOnlyItsOwnBrief(t *testing.T) {
 	old.Items = []store.Item{{ID: "kept", URL: "https://kept.example/1", Title: "Devnet starts in Berlin"}}
 	s.write(old)
 	s.reads()
-	if _, _, err := sh.For(s, open); err != nil {
+	if _, _, _, err := sh.For(s, open); err != nil {
 		t.Fatal(err)
 	}
 	if got := s.reads(); !maps.Equal(got, map[string]int{open: 1, "2026-12-02": 1}) {
@@ -198,7 +198,7 @@ func TestTwoRunsShareTheShelf(t *testing.T) {
 	lens := make([]int, 8)
 	for i := range lens {
 		wg.Go(func() {
-			_, a, err := sh.For(s, "2026-12-12")
+			_, a, _, err := sh.For(s, "2026-12-12")
 			if err != nil {
 				t.Error(err)
 				return
@@ -230,7 +230,7 @@ func BenchmarkShelfFor(b *testing.B) {
 	runtime.ReadMemStats(&before)
 	var shelf Shelf
 	brief := s.ids[len(s.ids)-1]
-	if _, _, err := shelf.For(s, brief); err != nil {
+	if _, _, _, err := shelf.For(s, brief); err != nil {
 		b.Fatal(err)
 	}
 	var after runtime.MemStats
@@ -238,7 +238,7 @@ func BenchmarkShelfFor(b *testing.B) {
 	runtime.ReadMemStats(&after)
 	kept := float64(after.HeapAlloc) - float64(before.HeapAlloc)
 	for b.Loop() {
-		if _, _, err := shelf.For(s, brief); err != nil {
+		if _, _, _, err := shelf.For(s, brief); err != nil {
 			b.Fatal(err)
 		}
 	}

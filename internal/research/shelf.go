@@ -2,6 +2,7 @@ package research
 
 import (
 	"slices"
+	"sync"
 
 	"ethertimes/internal/store"
 )
@@ -30,28 +31,37 @@ type shelved struct {
 	ran     []Earlier
 	stories *Part
 	items   *Part
+	teaches lesson
 }
 
 // shelve makes what a Shelf keeps of b.
 func shelve(b store.Brief) shelved {
 	ran := StoriesRan(b)
-	return shelved{ran: ran, stories: StoriesOf(ran), items: ItemsOf(b)}
+	return shelved{ran: ran, stories: StoriesOf(ran), items: ItemsOf(b), teaches: lessonOf(b)}
 }
 
 // For is the earlier stories research of a story of brief reads, see
 // EarlierFrom, and the archive it searches, see ArchiveFrom: the same
 // as those made from every brief read again, with brief itself read
-// again and the others as kept.
-func (sh *Shelf) For(st Briefs, brief string) ([]Earlier, *Archive, error) {
+// again and the others as kept. With them comes what the briefs before it
+// teach of where to look, see Learned.
+func (sh *Shelf) For(st Briefs, brief string) ([]Earlier, *Archive, *Learned, error) {
 	ids, err := st.Briefs()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	at := slices.Index(ids, brief)
 	if at < 0 {
 		at = len(ids)
 	}
 	sh.kept.Keep(slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return id == brief }))
+	own := sync.OnceValues(func() (shelved, error) {
+		b, err := st.Brief(brief)
+		if err != nil {
+			return shelved{}, err
+		}
+		return shelve(b), nil
+	})
 	// part is the brief id as kept. The run's own brief is read every
 	// run, since it is written all the time, and not kept. A brief that
 	// cannot be read is left out, as it always was.
@@ -60,11 +70,8 @@ func (sh *Shelf) For(st Briefs, brief string) ([]Earlier, *Archive, error) {
 			k, err := sh.kept.Of(st, id, shelve)
 			return k, err == nil
 		}
-		b, err := st.Brief(id)
-		if err != nil {
-			return shelved{}, false
-		}
-		return shelve(b), true
+		k, err := own()
+		return k, err == nil
 	}
 	var earlier []Earlier
 	var parts []*Part
@@ -83,5 +90,17 @@ func (sh *Shelf) For(st Briefs, brief string) ([]Earlier, *Archive, error) {
 			parts = append(parts, k.items)
 		}
 	}
-	return earlier, Join(parts...), nil
+	var lessons []lesson
+	for i := at - 1; i >= max(0, at-store.ProbationBriefs); i-- {
+		if k, ok := part(ids[i]); ok {
+			lessons = append(lessons, k.teaches)
+		}
+	}
+	open := lesson{}
+	if at < len(ids) {
+		if k, ok := part(brief); ok {
+			open = k.teaches
+		}
+	}
+	return earlier, Join(parts...), learnedOf(lessons, open), nil
 }

@@ -231,8 +231,12 @@ func TestALinkKeepsWhatThePageSaysAroundIt(t *testing.T) {
 	doc := `<html><body><article><p>` + strings.Repeat("Stablecoins moved a lot this week. ", 8) +
 		`The regulator said at the <a href="https://senate.example/hearings/oversight">hearing on <b>Tuesday</b></a> that the coin is fully backed.</p>` +
 		`<p>Sponsored: <a href="https://ads.example/x">Buy now</a></p></article></body></html>`
-	_, raw := parse([]byte(doc))
-	cites := absolute("https://news.example/a", raw)
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(doc)) }))
+	defer srv.Close()
+	l, cites, err := (Reader{Client: srv.Client()}).Cites(context.Background(), srv.URL+"/a")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(cites) != 2 {
 		t.Fatalf("cites %+v, want two", cites)
 	}
@@ -241,6 +245,10 @@ func TestALinkKeepsWhatThePageSaysAroundIt(t *testing.T) {
 	}
 	if len([]rune(cites[0].Said)) > citeBefore+citeWords+3 {
 		t.Errorf("said %d runes, want at most a sentence", len([]rune(cites[0].Said)))
+	}
+	// Whoever follows the page has the words beside each link too.
+	if len(l.Links) != 2 || !slices.Equal(l.Said, []string{cites[0].Said, cites[1].Said}) {
+		t.Errorf("the links %q are said as %q, want what the cites say", l.Links, l.Said)
 	}
 	if want := "Sponsored: [Buy now]"; !strings.HasSuffix(cites[1].Said, want) {
 		t.Errorf("said %q, want it to end %q", cites[1].Said, want)

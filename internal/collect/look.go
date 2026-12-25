@@ -3,7 +3,6 @@ package collect
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net"
 	"net/url"
 	"strings"
@@ -68,6 +67,16 @@ func (l Looker) readerFor(link string) (sources.Follower, keys.Kind) {
 	return nil, ""
 }
 
+// plain is why a link could not be read in the pane's words, with its
+// cause kept for who asks what kind of failure it was.
+type plain struct {
+	words string
+	cause error
+}
+
+func (p plain) Error() string { return p.words }
+func (p plain) Unwrap() error { return p.cause }
+
 // plainly is why a link could not be read, in the words the story's pane
 // says it in: what the site answered or that it could not be reached,
 // never Go's own words for a connection, which repeat the link.
@@ -83,7 +92,7 @@ func plainly(err error) error {
 	case errors.Is(err, sources.ErrStatus):
 		// Fetch ends its error with the status, 403 Forbidden.
 		msg := err.Error()
-		return fmt.Errorf("the site answered %s", msg[strings.LastIndex(msg, ", ")+2:])
+		return plain{"the site answered " + msg[strings.LastIndex(msg, ", ")+2:], err}
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &netErr) && netErr.Timeout():
 		return errors.New("the site did not answer in time")
 	case errors.As(err, new(*url.Error)):

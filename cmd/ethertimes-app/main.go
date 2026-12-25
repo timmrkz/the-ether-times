@@ -398,6 +398,13 @@ type EtherTimes struct {
 	// shelf keeps the parts of research's archive of every brief but the
 	// one researched, so a run reads only its own, see research.Shelf.
 	shelf research.Shelf
+	// meaning is the embedding model the researches going on share, and
+	// taught what the briefs taught research as it was last logged.
+	meaning meaningShared
+	taught  struct {
+		sync.Mutex
+		said string
+	}
 	// reads is the pages the research running now kept, see liveReads.
 	reads liveReads
 	// researchAsked is every story an act took in that research was

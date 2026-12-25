@@ -377,6 +377,13 @@ func TestPassing(t *testing.T) {
 			t.Errorf("%s: %v passing %v, want %v", c.address, err, got, c.passing)
 		}
 	}
+	// A site that does not let the app in is told from one that has no such
+	// page, is down, or takes no more requests for now.
+	for path, want := range map[string]bool{"/401": true, "/403": true, "/451": true, "/202": true, "/404": false, "/500": false, "/limit": false, "/429": false} {
+		if _, err := Fetch(context.Background(), client, Call{Address: srv.URL + path}); !errors.Is(err, ErrStatus) || errors.Is(err, ErrRefused) != want {
+			t.Errorf("%s: %v is a refusal: %v, want %v", path, err, errors.Is(err, ErrRefused), want)
+		}
+	}
 	// The status is kept under the same words, so Sources says what it said.
 	_, err := Fetch(context.Background(), client, Call{Address: srv.URL + "/503"})
 	if !errors.Is(err, ErrStatus) || !strings.HasSuffix(err.Error(), ", 503 Service Unavailable") {

@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/data"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -29,6 +30,9 @@ import (
 type Page struct {
 	Link, Title, Text string
 	Links             []string
+	// Said is what the page says around each of Links, as far as it says it,
+	// see store.Linked.
+	Said []string
 	// At is when a page of the archive was published, zero for any other
 	// and for a dashboard's number.
 	At time.Time
@@ -36,6 +40,17 @@ type Page struct {
 	// its source gives it, see store.Profiles, kept on the trail of a
 	// page that gave a fact.
 	Profiles []string
+}
+
+// saidOf is what p says around its link whose cleaned form is link, the
+// first of them.
+func (p Page) saidOf(link string) string {
+	for i, l := range p.Links[:min(len(p.Links), len(p.Said))] {
+		if clean(l) == link {
+			return p.Said[i]
+		}
+	}
+	return ""
 }
 
 // Read reads the page a link leads to, the app's page reader.
@@ -87,6 +102,12 @@ type Run struct {
 	// briefs, searched once a run for each open question, see
 	// state.search. nil searches nothing.
 	Archive *Archive
+	// Learned is what the briefs before teach of which pages pay off, see
+	// Shelf.For, and Embed gives the points a lead is held against the
+	// story's news by, before its page is opened, see state.compare. Without
+	// them leads are weighed by the words of their address alone.
+	Learned *Learned
+	Embed   stories.Embed
 	// Seek looks on the web for pages that answer one of open, the
 	// questions the story raised that the run could not answer, asked once
 	// a run, before its last turn, or when it would stop sooner, see
@@ -161,6 +182,9 @@ type Counts struct {
 	// were found, see state.dayNews.
 	Course  string
 	DayNews int
+	// Compared is how many leads the embedding model compared with the
+	// story's news, and CompareFailed how often it failed.
+	Compared, CompareFailed int
 	// Bridges is how many bridges the story has as the run ends, and
 	// BridgesFailed and ReasonFailed say the look for them, or for the
 	// one that says why it happened, went wrong, see findBridges.
@@ -202,12 +226,14 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	res.Runs++
 	res.Ran = append(res.Ran, store.Ran{Start: r.now()})
 	st := newState(&res, s, items, questionsOf(r.Questions, s, items), r.Archive.usage)
+	st.learn(r.Learned)
 	var c Counts
 	if _, err := r.readNote(ctx, st, s.Note, &c); err != nil {
 		return res, c, err
 	}
 	st.earlier(r.Earlier)
 	c.Course, c.DayNews = st.numbers(ctx, r.Numbers, r.Archive, s, items)
+	early := st.lookUp(r.Archive, st.headline, nil)
 	// Asked beside every page, so it adds none to what the run may read. A
 	// story whose other questions are all answered reads on for it, up to
 	// that.
@@ -273,16 +299,19 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			break
 		}
 		st.most = min(budget, maxTurns*perTurn)
+		r.compare(ctx, st)
 		picks := st.pick(min(perTurn, budget-c.Pages), explore)
-		early := 0
 		if len(picks) == 0 {
 			// A question open with no lead left, as one not found last
 			// run and asked again, asks the archive before the run stops.
-			if early = st.search(r.Archive); early > 0 {
+			if n := st.search(r.Archive); n > 0 {
+				early += n
+				r.compare(ctx, st)
 				picks = st.pick(min(perTurn, budget-c.Pages), explore)
 			}
 		}
 		if len(picks) == 0 && seek() {
+			r.compare(ctx, st)
 			picks = st.pick(min(perTurn, budget-c.Pages), explore)
 		}
 		if len(picks) == 0 {
@@ -293,7 +322,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		// The pages of a turn are kept as it ends, a stopped one's too,
 		// so what was read is kept like the turns research keeps.
 		r.keepPages(st)
-		t.Archive += early
+		t.Archive, early = t.Archive+early, 0
 		if err != nil {
 			return cut(c, err)
 		}
@@ -343,8 +372,19 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	ran := &res.Ran[len(res.Ran)-1]
 	ran.Steps = append(ran.Steps, st.steps(c)...)
 	c.Bridges = len(res.Bridges)
+	c.Compared, c.CompareFailed = st.compared, st.compareFailed
 	c.Answer = st.soughtAnswer()
 	return res, c, nil
+}
+
+// compare is state.compare, counted. A failure costs the run nothing but the
+// order it reads in.
+func (r Run) compare(ctx context.Context, st *state) {
+	n, err := st.compare(ctx, r.Embed)
+	st.compared += n
+	if err != nil && ctx.Err() == nil {
+		st.compareFailed++
+	}
 }
 
 // seek asks Seek for pages that answer one of the questions the story
@@ -358,7 +398,7 @@ func (r Run) seek(ctx context.Context, st *state) int {
 	// Who searches says StepSearching once the web is asked: until then a
 	// question is picked, and nothing may be searched for at all.
 	r.doing(StepPlanning, "")
-	return st.found(r.Seek(ctx, clone(*st.res), open, func(link string) bool { return !st.read(clean(link)) }))
+	return st.found(r.Seek(ctx, clone(*st.res), open, func(link string) bool { return !st.read(clean(link)) && !st.learned.leaves(clean(link)) }))
 }
 
 // questionsOf is the questions of Settings, and of a hack whose items
@@ -446,6 +486,9 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 		keep := func(read store.Read) {
 			read.Link, read.Print = p.lead.Link, got.kept.Print
 			read.Turn, read.Run, read.At = st.res.Turns+n, st.res.Runs, r.now()
+			found := p.lead
+			found.Link = ""
+			read.Lead, read.Question = &found, p.question
 			r.keep(st, read)
 		}
 		switch {
@@ -522,7 +565,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			}
 			// The model no longer writes why for every link it picks: the
 			// plan reads the questions the link may answer, see reason.
-			st.lead(store.Lead{Link: got.shown[l.N-1], From: p.lead.Link, Step: p.lead.Step + 1, For: st.known(l.For)})
+			st.lead(store.Lead{Link: got.shown[l.N-1], From: p.lead.Link, Said: page.saidOf(got.shown[l.N-1]), Step: p.lead.Step + 1, For: st.known(l.For)})
 		}
 		dead := len(facts) == 0
 		read := store.Read{Note: oneLine(note.Note, 300), Facts: len(facts), Strayed: strayed, Dead: dead}
@@ -562,6 +605,9 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 	step, ask := StepPlanning, r.ask
 	if n == maxTurns {
 		step, ask = StepSorting, r.check
+	} else {
+		// The plan is shown the leads worth most, see ask.
+		r.compare(ctx, st)
 	}
 	r.doing(step, "")
 	closed, err := ask(ctx, st)
@@ -658,7 +704,7 @@ func (r Run) open(ctx context.Context, st *state, p pick) reading {
 		if ctx.Err() != nil {
 			return reading{err: ctx.Err()}
 		}
-		return reading{kept: store.Read{Failed: oneLine(err.Error(), 200)}}
+		return reading{kept: store.Read{Failed: oneLine(err.Error(), 200), Refused: errors.Is(err, sources.ErrRefused)}}
 	}
 	print := fingerprint(page.Text)
 	if print != "" && st.printed(print) {

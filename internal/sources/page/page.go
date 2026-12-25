@@ -106,9 +106,9 @@ func (r Reader) read(ctx context.Context, link string) (store.Linked, Date, []Ci
 		l, raw = parse(ans.Body)
 		at = Published(ans.Body)
 		cites = absolute(link, raw)
-		l.Links = make([]string, len(cites))
+		l.Links, l.Said = make([]string, len(cites)), make([]string, len(cites))
 		for i, c := range cites {
-			l.Links[i] = c.Link
+			l.Links[i], l.Said[i] = c.Link, c.Said
 		}
 		l.Profiles = store.Profiles(l.Links)
 	case strings.HasPrefix(kind, "text/plain"):

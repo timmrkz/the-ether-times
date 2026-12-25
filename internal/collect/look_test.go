@@ -92,6 +92,11 @@ func TestWhyALinkWasNotReadIsSaidPlainly(t *testing.T) {
 			t.Errorf("%v is said as %v, want %q", err, got, want)
 		}
 	}
+	// Research still hears that a site refused, see store.Read.Refused.
+	l := Looker{Page: failing{fmt.Errorf("example.org: %w, 403 Forbidden", sources.ErrRefused)}}
+	if _, got := l.Look(context.Background(), link); !errors.Is(got, sources.ErrRefused) || got.Error() != "the site answered 403 Forbidden" {
+		t.Errorf("a refusal is said as %v, with its cause %v", got, errors.Is(got, sources.ErrRefused))
+	}
 }
 
 // failing is a reader of any page that fails with its error.

@@ -270,6 +270,9 @@ type Read struct {
 	// could not be read.
 	Dead   bool   `json:"dead,omitempty"`
 	Failed string `json:"failed,omitempty"`
+	// Refused says the site let the app in to nothing: a paywall, a login
+	// or a check for robots stood in the page's place.
+	Refused bool `json:"refused,omitempty"`
 	// Other says it names nothing the story is about, so the model never
 	// read it and it says nothing of its site or its question.
 	Other bool `json:"other,omitempty"`
@@ -281,14 +284,23 @@ type Read struct {
 	// page read before runs kept them, 17 December 2026.
 	Run int       `json:"run,omitempty"`
 	At  time.Time `json:"at,omitzero"`
+	// Lead is how it was found, as its lead stood when it was picked, its
+	// Link left out, and Question the question it was read for, so a report
+	// says which ways of finding a page pay off. Lead is nil for a page read
+	// before 25 December 2026.
+	Lead     *Lead `json:"lead,omitempty"`
+	Question int   `json:"question,omitempty"`
 }
 
 // Lead is a link research saw and may read: why, from which page, and
 // how many links from the story's own items it lies.
 type Lead struct {
-	Link string `json:"link"`
+	Link string `json:"link,omitempty"`
 	Why  string `json:"why,omitempty"`
 	From string `json:"from,omitempty"`
+	// Said is what the page From says where the link stands, where the
+	// address has no words of its own, a post's, cut to a line.
+	Said string `json:"said,omitempty"`
 	Step int    `json:"step"`
 	// For is the questions it may answer, by ID.
 	For []int `json:"for,omitempty"`

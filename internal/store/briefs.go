@@ -148,6 +148,9 @@ type Linked struct {
 	// written: a brief keeps what a page says, not where it leads, but
 	// for the accounts it links to, Profiles.
 	Links []string `json:"-"`
+	// Said is what the page says around each of Links, the words before it
+	// and its own, never written either. Nil where its reader has none.
+	Said []string `json:"-"`
 	// Profiles is the accounts on X and Farcaster the page links to, or
 	// that its source gives it, kept so Tags can suggest them, see
 	// Profiles.
