@@ -2,6 +2,7 @@ package research
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"slices"
 	"strconv"
@@ -346,6 +347,9 @@ func TestAFactOffTheSubjectNeverClosesTheNotesQuestion(t *testing.T) {
 		t.Fatal(err)
 	}
 	note := noteQuestions(res)
+	if len(note) == 1 && !slices.Equal(note[0].Beside, note[0].Answer) {
+		t.Errorf("of the facts %v tied to the note's question %v are about something else, want all of them", note[0].Answer, note[0].Beside)
+	}
 	if len(note) != 1 || note[0].State == store.QuestionAnswered || len(note[0].Answer) == 0 {
 		t.Errorf("the note's question is %+v, want the dashboard's bopAMM fact tied to it by the plan and the question still open", note)
 	}
@@ -520,15 +524,17 @@ func TestANoteOnEthereumGetsItsShare(t *testing.T) {
 	shares := []store.Share{{Subject: store.ShareStablecoins, Ethereum: 46.7, By: "DefiLlama"}}
 	for _, c := range []struct {
 		asks, part string
+		judged     *store.Share
 		want       bool
 	}{
-		{asksEthereum, store.ShareStablecoins, true},
-		{asksEthereum, store.ShareLending, false},
-		{asksEthereum, "none", false},
-		{"other", store.ShareStablecoins, false},
+		{asksEthereum, store.ShareStablecoins, nil, true},
+		{asksEthereum, store.ShareLending, nil, false},
+		{asksEthereum, "none", nil, false},
+		{asksEthereum, "none", &shares[0], true},
+		{"other", store.ShareStablecoins, nil, false},
 	} {
 		s, items := story()
-		s.Note = "What does this mean for Ethereum?"
+		s.Note, s.Share = "What does this mean for Ethereum?", c.judged
 		m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"x"}` }, split: func(string) string {
 			return `{"questions":[{"question":"What does it mean for Ethereum?","subject":["Ethereum"],"asks":"` + c.asks + `"}],"part":"` + c.part + `"}`
 		}}
@@ -578,5 +584,57 @@ func TestOnlyAWhyOfTheNewsIsTheReasons(t *testing.T) {
 		if got := held([]noteQuestion{{Question: c.question, Asks: asksReason}}, "", c.headline); got[0].Asks != c.want {
 			t.Errorf("on %q, %q asks for %s, want %s", c.headline, c.question, got[0].Asks, c.want)
 		}
+	}
+}
+
+// A run that ends by itself says what the note asks has no answer, though
+// links are left for it, and one that was stopped does not: nobody looked
+// to the end.
+func TestOnlyARunThatEndsSaysTheNoteHasNoAnswer(t *testing.T) {
+	t.Parallel()
+	for _, stopped := range []bool{false, true} {
+		s, items := story()
+		s.Note = "Who pays for devnet 3?"
+		ctx, stop := context.WithCancel(context.Background())
+		defer stop()
+		m := &model{narrow: keepAll, plan: noPlan, note: func(string) string {
+			if stopped {
+				stop()
+			}
+			return `{"facts":[],"links":[],"note":"x"}`
+		}, split: func(string) string {
+			return `{"questions":[{"question":"Who pays for devnet 3?","subject":["devnet 3"]}]}`
+		}}
+		ask := func(ctx context.Context, a stories.Ask) (string, error) {
+			got, err := m.ask(ctx, a)
+			return got, errors.Join(err, ctx.Err())
+		}
+		res, _, err := Run{Model: ask, Read: pages{}.read, Questions: []string{"What exactly happened?"}}.Research(ctx, s, items)
+		if (err != nil) != stopped {
+			t.Fatalf("stopped %v: %v", stopped, err)
+		}
+		want := store.QuestionUnfound
+		if stopped {
+			want = store.QuestionOpen
+		}
+		if got := noteQuestions(res); len(got) != 1 || got[0].State != want {
+			t.Errorf("stopped %v, the note's question is %+v, want it %s", stopped, got, want)
+		}
+	}
+	st := &state{res: &store.Research{Questions: []store.Question{{ID: 1, Text: "Who pays?", Note: true, State: store.QuestionOpen}},
+		Frontier: []store.Lead{{Link: "https://a.example/1", For: []int{1}}}}}
+	if st.endNote(); st.res.Questions[0].State != store.QuestionUnfound {
+		t.Errorf("with a link left the question is %+v, want it not found", st.res.Questions[0])
+	}
+}
+
+// A second why of the news is a question of its own, so the pane can say
+// what became of it.
+func TestASecondWhyIsAQuestionOfItsOwn(t *testing.T) {
+	t.Parallel()
+	st := &state{res: &store.Research{}, near: map[string]bool{}}
+	st.setNote("Why, and why now?", []noteQuestion{{Question: "Why did devnet 3 start?", Asks: asksReason}, {Question: "Why does devnet 3 start now?", Asks: asksReason}})
+	if got := noteQuestions(*st.res); len(got) != 2 || got[0].Reason == got[1].Reason {
+		t.Errorf("two whys ask %+v, want both, one of them for the story's reason", got)
 	}
 }
