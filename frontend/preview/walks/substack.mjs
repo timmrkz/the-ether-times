@@ -192,6 +192,21 @@ try {
   await ghostAddress.waitFor();
   await until(() => document.querySelector('input[aria-label="Ghost address"]')?.value === "theethertimes.ghost.io");
 
+  say("Ghost's tile takes the address a test email goes to, says at the field when it is no address, and keeps one over a visit to Today, since the inbox of the profile in Ghost never got a test on 25 December 2026");
+  const testTo = page.getByRole("textbox", { name: "Send tests to", exact: true });
+  await testTo.fill("reader");
+  await until(() => [...document.querySelectorAll(".place .error")].some((e) => e.textContent.includes("This is no email address")));
+  await testTo.fill("reader@example.org");
+  await until(() => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[0] === "ghost_test_to" && c.args?.[1] === "reader@example.org" && !c.failed));
+  await until(() => !document.querySelector(".place .error"));
+  await settled();
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.mouse.move(700, 300);
+  await testTo.waitFor();
+  await until(() => document.querySelector('input[aria-label="Send tests to"]')?.value === "reader@example.org");
+
   await ghost.click();
   await until(() => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[0] === "publish_ghost" && c.args?.[1] === "false" && !c.failed));
   await substack.click();
@@ -279,7 +294,7 @@ try {
   expect((await page.locator(".pane .head .status button").count()) === 0, "the time a brief went out with no page opens a panel");
 
   // The addresses no Ghost answers at were refused on purpose.
-  const failed = await page.evaluate(() => window.__calls.filter((c) => c.failed && !c.failed.startsWith("no Ghost Admin answers at")).map((c) => `${c.name}: ${c.failed}`));
+  const failed = await page.evaluate(() => window.__calls.filter((c) => c.failed && !c.failed.startsWith("no Ghost Admin answers at") && !c.failed.startsWith("this is no email address")).map((c) => `${c.name}: ${c.failed}`));
   expect(failed.length === 0, `calls failed: ${failed.join("; ")}`);
   expect(errors.length === 0, `the page threw: ${errors.join("; ")}`);
   console.log("walk: done");

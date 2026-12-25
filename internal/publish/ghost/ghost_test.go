@@ -554,6 +554,24 @@ func TestATestGoesToTheUserAlone(t *testing.T) {
 	}
 }
 
+// A test goes to the address of Settings alone where there is one.
+func TestATestGoesWhereSettingsSays(t *testing.T) {
+	t.Parallel()
+	f := newSite()
+	p, id := publisher(t, f)
+	to := "reader@example.org"
+	p.Service.(*Ghost).TestTo = func() string { return to }
+	for _, want := range []string{"reader@example.org", "editor@example.org"} {
+		if went, err := p.Test(t.Context(), id); err != nil || went != want {
+			t.Errorf("a test for %q went to %q, %v", to, went, err)
+		}
+		to = ""
+	}
+	if len(f.tests) != 2 || !strings.HasPrefix(f.tests[0], "reader@example.org: ") || !strings.HasPrefix(f.tests[1], "editor@example.org: ") || f.sends != 0 {
+		t.Errorf("tests %q and %d emails", f.tests, f.sends)
+	}
+}
+
 // A refusal by what the site may do says so in Ghost's words, not that
 // the token is wrong: both are a 403.
 func TestARefusalOfTheSiteIsNotTheTokens(t *testing.T) {

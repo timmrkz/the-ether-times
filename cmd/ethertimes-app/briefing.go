@@ -763,6 +763,11 @@ func (s *EtherTimes) publisher() *publish.Publisher {
 					s.store.data.Read(func(d *istore.Data) { host = d.Text(istore.GhostAddress) })
 					return host
 				},
+				TestTo: func() string {
+					var to string
+					s.store.data.Read(func(d *istore.Data) { to = d.Text(istore.GhostTestTo) })
+					return to
+				},
 				Kept: func(err error) {
 					theLog.line(zerolog.WarnLevel, "brief").Err(err).Msg("the post of a test email stays in Ghost as a draft")
 				}}
@@ -794,8 +799,8 @@ func (s *EtherTimes) sent(id, what string, fn func(ctx context.Context) error) (
 	return s.previewOf(id)
 }
 
-// TestEmail sends the brief as it is now to Tim's own address in Ghost
-// only, and a brief that went out as it went, as often as Tim likes.
+// TestEmail sends the brief as it is now to Tim's own address
+// only, see store.GhostTestTo, and a brief that went out as it went, as often as Tim likes.
 // The preview says which address that was, and the log never does.
 func (s *EtherTimes) TestEmail() (review.Preview, error) {
 	if !s.ghostOn() {

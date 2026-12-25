@@ -58,7 +58,7 @@ class PreviewState {
     return this.test_ && this.test_.brief === today.now?.brief ? this.test_ : null;
   }
   // What the split button by Preview does, kept between runs of the app:
-  // test, his own address in Ghost only, as often as Tim likes, or all, every
+  // test, his own address only, as often as Tim likes, or all, every
   // subscriber, which asks first. Tim asked for a kept choice so he can
   // test the brief again and again, 11 December 2026. It is a view
   // preference, so it lives in the webview, as the sidebar's does.
@@ -254,7 +254,7 @@ class PreviewState {
     }
   }
 
-  // test sends the brief as it is to Tim's own address in Ghost only.
+  // test sends the brief as it is to Tim's own address only.
   async test() {
     if (this.testing) return;
     this.testing = true;

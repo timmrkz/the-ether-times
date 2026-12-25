@@ -61,6 +61,9 @@ type Ghost struct {
 	Key func() (string, error)
 	// Now is the clock a pass is signed at and a send is held to.
 	Now func() time.Time
+	// TestTo is the address a test goes to by Settings, "" for the one of
+	// the person whose token it is, and so is nil.
+	TestTo func() string
 	// Kept hears why the post of a test could not be removed again, nil
 	// for nobody.
 	Kept func(error)
@@ -288,24 +291,22 @@ func (g *Ghost) Send(ctx context.Context, id string, p publish.Post, at time.Tim
 	return g.change(ctx, id, d, "&email_segment=all&newsletter="+url.QueryEscape(answer.Newsletters[0].Slug))
 }
 
-// Test sends p to the address of the person whose token it is, and to
-// nobody else. Ghost sends a test of a post, so one is made for it and
+// Test sends p to the address TestTo gives, or to the one of the person
+// whose token it is, and to nobody else. Ghost sends a test of a post, so one is made for it and
 // removed again, and writes [TEST] before its subject itself. Ghost
 // answers once it handed the test on to be delivered, and never says
 // whether it arrived, so the address is given for the user to look at.
 func (g *Ghost) Test(ctx context.Context, p publish.Post) (string, error) {
-	var me struct {
-		Users []struct {
-			Email string `json:"email"`
-		} `json:"users"`
+	to := ""
+	if g.TestTo != nil {
+		to = g.TestTo()
 	}
-	if err := g.call(ctx, http.MethodGet, "/users/me/", nil, &me); err != nil {
-		return "", err
+	if to == "" {
+		var err error
+		if to, err = g.mine(ctx); err != nil {
+			return "", err
+		}
 	}
-	if len(me.Users) != 1 || me.Users[0].Email == "" {
-		return "", errors.New("Ghost did not say whose token it is, so the test has nowhere to go")
-	}
-	to := me.Users[0].Email
 	p.Marker = "Test of " + p.Marker
 	id, err := g.Create(ctx, p)
 	if err != nil {
@@ -320,6 +321,22 @@ func (g *Ghost) Test(ctx context.Context, p publish.Post) (string, error) {
 		}
 	}()
 	return to, g.call(ctx, http.MethodPost, "/email_previews/posts/"+id+"/", map[string][]string{"emails": {to}}, nil)
+}
+
+// mine is the address of the person whose token it is.
+func (g *Ghost) mine(ctx context.Context) (string, error) {
+	var me struct {
+		Users []struct {
+			Email string `json:"email"`
+		} `json:"users"`
+	}
+	if err := g.call(ctx, http.MethodGet, "/users/me/", nil, &me); err != nil {
+		return "", err
+	}
+	if len(me.Users) != 1 || me.Users[0].Email == "" {
+		return "", errors.New("Ghost did not say whose token it is, so the test has nowhere to go")
+	}
+	return me.Users[0].Email, nil
 }
 
 // isID says id is an ID Ghost gives, 24 hexadecimal digits, so nothing
