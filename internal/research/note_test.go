@@ -213,7 +213,7 @@ func TestASplitKeepsOnlyWhatTheNoteSays(t *testing.T) {
 		{Question: "Who runs Goliath?", Words: "Is Goliath run", Subject: []string{"Goliath", "Goliath"}},
 		{Question: "When?", Words: "?", Subject: nil},
 		{Question: "Why?", Subject: []string{"Goliath"}},
-	}, "Is Goliath a propAMM?", "Goliath goes live", nil)
+	}, "Is Goliath a propAMM?", "Goliath goes live", "", nil)
 	want := []noteQuestion{
 		{Question: "Is it a prop AMM?", Words: "is goliath a propAMM", Subject: []string{"prop-AMM"}},
 		{Question: "Who runs Goliath?", Subject: []string{"Goliath"}},
@@ -245,7 +245,7 @@ func TestWhatTheUserOnlyStatesIsNoQuestion(t *testing.T) {
 		"that was the largest one":                           false,
 		"multiple orgs together build a shared verifier":     false,
 	} {
-		got := held([]noteQuestion{{Question: "Which?", Words: words}}, words, "", nil)
+		got := held([]noteQuestion{{Question: "Which?", Words: words}}, words, "", "", nil)
 		if (len(got) == 1) != want {
 			t.Errorf("of %q the questions are %+v, want one: %v", words, got, want)
 		}
@@ -630,7 +630,7 @@ func TestOnlyAWhyOfTheNewsIsTheReasons(t *testing.T) {
 		{"Weekly fees of Titan Builder up 236 % in a week", "Why is Titan Builder not open source?", asksOther},
 		{"50-47: Senate Fills Four SEC and CFTC Seats With Crypto on the Docket", "Why was there a deadlock in the Senate?", asksOther},
 	} {
-		if got := held([]noteQuestion{{Question: c.question, Asks: asksReason}}, "", c.headline, nil); got[0].Asks != c.want {
+		if got := held([]noteQuestion{{Question: c.question, Asks: asksReason}}, "", c.headline, "", nil); got[0].Asks != c.want {
 			t.Errorf("on %q, %q asks for %s, want %s", c.headline, c.question, got[0].Asks, c.want)
 		}
 	}
@@ -695,5 +695,60 @@ func TestASecondWhyIsAQuestionOfItsOwn(t *testing.T) {
 	st.setNote("Why, and why now?", []noteQuestion{{Question: "Why did devnet 3 start?", Asks: asksReason}, {Question: "Why does devnet 3 start now?", Asks: asksReason}})
 	if got := noteQuestions(*st.res); len(got) != 2 || got[0].Reason == got[1].Reason {
 		t.Errorf("two whys ask %+v, want both, one of them for the story's reason", got)
+	}
+}
+
+// nethermind is a post that names itself only by who posted it, under a
+// headline cut before it says what is new, as of the brief of 25 December
+// 2026, with the user's note on it.
+func nethermind() (store.Story, []store.Item) {
+	return store.Story{ID: "s", Headline: "Ethereum keeps growing, and hardware demands have grown with it. We …", Items: []string{"x"},
+			Note: "How much faster is the new client version? How big does the server still have to be?"},
+		[]store.Item{{ID: "x", Kind: "post", Author: "@Nethermind", Name: "Nethermind", URL: "https://x.com/Nethermind/status/1",
+			Text: "Ethereum keeps growing, and hardware demands have grown with it. We built a new way to store Ethereum's state. Full history now fits on an ordinary server. It is faster under real traffic."}}
+}
+
+// A question of the note is asked with the name of whose it is, so the split
+// reads what the story's items say and who posted them.
+func TestTheSplitOfANoteReadsWhoseTheStoryIs(t *testing.T) {
+	t.Parallel()
+	s, items := nethermind()
+	var asked string
+	m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[]}` }, split: func(user string) string {
+		asked = user
+		return `{"questions":[{"words":"How much faster is the new client version","question":"How much faster is Nethermind's new version?","subject":["Nethermind"]}]}`
+	}}
+	res, _, err := Run{Model: m.ask, Read: pages{}.read}.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Full history now fits on an ordinary server", "Posted by Nethermind", s.Note} {
+		if !strings.Contains(asked, want) {
+			t.Errorf("the split was asked %q, which lacks %q", asked, want)
+		}
+	}
+	if got := noteQuestions(res); len(got) != 1 || !slices.Equal(got[0].Subject, []string{"Nethermind"}) {
+		t.Errorf("questions %+v, want one that is about Nethermind", got)
+	}
+}
+
+// How much and how big are answered by a number, and by one of what the
+// question is about: not by a sentence with none, nor by another client's.
+func TestHowMuchIsAnsweredByANumberOfItsOwn(t *testing.T) {
+	t.Parallel()
+	st := &state{res: &store.Research{}, titles: map[string]string{}}
+	big := store.Question{Text: "How big does the server for Nethermind have to be?", Subject: []string{"server", "Nethermind"}}
+	for quote, want := range map[string]bool{
+		"Full history of Nethermind now fits on an ordinary server.":        false,
+		"MiB, and the engine server sets 128 MiB.":                          false,
+		"A full archive of Nethermind takes 2.3 TB, and 3 TB are advised.":  true,
+		"We built a new way for Nethermind to store state, on 25 December.": false,
+	} {
+		if got := st.about(store.Fact{Quote: quote, Page: "https://a.example/b"}, big); got != want {
+			t.Errorf("%q answers %q: %v, want %v", quote, big.Text, got, want)
+		}
+	}
+	if q := (store.Question{Text: "How does it work?"}); !st.about(store.Fact{Quote: "It keeps the state flat."}, q) {
+		t.Errorf("%q wants a number, and asks for none", q.Text)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -61,6 +62,8 @@ type state struct {
 	// written from, see storyOf, empty for a data story, whose core is
 	// its finding.
 	story string
+	// by is the account that posted the story's first item, see poster.
+	by string
 	// given are the links of pages research was given whole, a data
 	// story's breakdown, see numbers, never read from the web.
 	given map[string]bool
@@ -211,6 +214,9 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 	} else {
 		st.story = storyOf(s, items)
 	}
+	if len(items) > 0 {
+		st.by = poster(items[0])
+	}
 	var text strings.Builder
 	for _, it := range items {
 		text.WriteString(it.Title + "\n" + it.Text + "\n")
@@ -269,6 +275,19 @@ func storyOf(s store.Story, items []store.Item) string {
 		w.WriteString("\n- " + note)
 	}
 	return w.String()
+}
+
+// news is the story as the split of its note reads it, so a question names
+// whose it is. The headline of a post is its first words, cut: of
+// Nethermind's "We built a new way" it kept no name, so a note on it was
+// asked as "How much better is it?", and nobody could answer that, report
+// of 25 December 2026, 22:20.
+func (st *state) news() string {
+	told := cmp.Or(st.story, oneLine(st.headline, 300)+"\n- "+st.core)
+	if st.by != "" && !names(told, st.by) {
+		told += "\nPosted by " + st.by
+	}
+	return "Headline: " + told
 }
 
 // earlier puts the earlier briefs' stories first on the frontier, read
@@ -723,7 +742,9 @@ func (st *state) setNote(text string, qs []noteQuestion) int {
 // or, for the question of a hack's chain, a chain, see
 // stories.HackQuestion, and for the one of Ethereum's share, Ethereum,
 // see stories.ShareQuestion, and for the one of the story's reason, only a
-// fact its page gives as one. A question with no subject takes every fact.
+// fact its page gives as one. One that asks how much is answered by no fact
+// without a number, see countless. A question with no subject takes every
+// other fact.
 func (st *state) about(f store.Fact, q store.Question) bool {
 	if q.Reason {
 		return f.Joins == store.JoinsReason
@@ -733,6 +754,9 @@ func (st *state) about(f store.Fact, q store.Question) bool {
 	}
 	if stories.AsksShare(q.Text) {
 		return names(f.Quote+"\n"+st.titles[f.Page], "Ethereum")
+	}
+	if countless(q.Text, f) {
+		return false
 	}
 	if len(q.Subject) == 0 {
 		return true
@@ -744,6 +768,18 @@ func (st *state) about(f store.Fact, q store.Question) bool {
 		}
 	}
 	return false
+}
+
+// howMuch is a question for a number. How long and how old are none, since
+// a date answers them too.
+var howMuch = regexp.MustCompile(`(?i)\bhow (?:much|many|big|large|small|fast|slow|high|low|cheap|expensive)\b`)
+
+// countless says that question asks for a number and the fact f states none,
+// so f does not answer it, whatever the model ties to it: "Full history now
+// fits on an ordinary server" closed how big that server has to be, report
+// of 25 December 2026, 22:20.
+func countless(question string, f store.Fact) bool {
+	return howMuch.MatchString(question) && !stories.Counts(f.Quote+"\n"+f.Words())
 }
 
 // aboutOnly is the facts of ids that may answer q, see about.
@@ -846,11 +882,19 @@ func takesOther(q store.Question) bool {
 // them when none does: of Swarm and Ethereum, Swarm. Nearly every page
 // names Ethereum, so 10 pages of other news were read for a question on
 // Swarm on 22 December 2026, and kept 15 facts.
+//
+// A thing in small letters says nothing either beside a name: of Nethermind
+// and server, Nethermind, since another client's pull request about its
+// engine server closed how big Nethermind's has to be.
 func termsOf(q store.Question) []string {
-	if terms := slices.DeleteFunc(slices.Clone(q.Subject), allGeneral); len(terms) > 0 {
-		return terms
+	terms := slices.DeleteFunc(slices.Clone(q.Subject), allGeneral)
+	if len(terms) == 0 {
+		return q.Subject
 	}
-	return q.Subject
+	if called := slices.DeleteFunc(slices.Clone(terms), func(t string) bool { return strings.ToLower(t) == t }); len(called) > 0 {
+		return called
+	}
+	return terms
 }
 
 // cited says an item's own page links to the lead and it is at the

@@ -289,6 +289,48 @@ func coreAmountsOf(core []string) []amount {
 // Stated says every amount text names is one the sources, from, state.
 func Stated(text, from string) bool { return unstatedRule(from)(store.Draft{Blurb: text}) == "" }
 
+// countWords are the words that say a number in letters. One is none of
+// them, since "the one to upgrade" counts nothing.
+var countWords = regexp.MustCompile(`(?i)\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen|dozens|hundred|hundreds|thousand|thousands|million|millions|billion|billions|trillion|trillions|half|third|quarter|twice|double|doubled|doubles|triple|tripled|triples|none|zero)\b`)
+
+// dated is what follows a number that is the day of a month.
+var dated = regexp.MustCompile(`(?i)^(?:st|nd|rd|th)?[\s-]+(?:of\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b`)
+
+// monthly is what stands before a number that is the day of a month.
+var monthly = regexp.MustCompile(`(?i)\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+$`)
+
+// timed is what makes a number part of a time or of a date in digits: the
+// 14 of 14:45, and the 9 and the 1 of 2026-09-01.
+var timed = regexp.MustCompile(`^:\d`)
+var dayIn = regexp.MustCompile(`\b\d{4}-(?:\d\d-)?$`)
+
+// nameAfter is the letters that make a number part of a name, the xProject
+// of 0xProject and never the TB of 2.1TB.
+var nameAfter = regexp.MustCompile(`^[A-Za-z]{4,}`)
+
+// Counts says text states a number of something, a small one too, 1.8 times
+// or two servers, which amounts leaves out. A year, a day of a month and a
+// number in a name, 0xProject or EIP-8483, say how much of nothing.
+func Counts(text string) bool {
+	for _, m := range amountPattern.FindAllStringSubmatchIndex(text, -1) {
+		start, end := m[4], m[5]
+		if m[8] >= 0 || m[2] >= 0 {
+			return true
+		}
+		if m[6] >= 0 {
+			end = m[7]
+		}
+		after, before := text[end:], text[:start]
+		v, err := strconv.ParseFloat(strings.ReplaceAll(text[start:end], ",", ""), 64)
+		year := err == nil && m[6] < 0 && v >= 1900 && v <= 2100 && !strings.Contains(text[start:end], ",")
+		if start > 0 && names(before) || year || nameAfter.MatchString(after) || dated.MatchString(after) || monthly.MatchString(before) || timed.MatchString(after) || dayIn.MatchString(before) {
+			continue
+		}
+		return true
+	}
+	return countWords.MatchString(text)
+}
+
 // unstatedRule is how a round marks the numbers of a draft no source
 // of from states, see store.Draft's Unstated: each as the draft writes
 // it, one a line, "" for none. A draft with a made-up number is kept

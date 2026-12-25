@@ -755,11 +755,11 @@ type split struct {
 }
 
 var splitSystem = `You read the note the editor of The Ether Times wrote on a news story about Ethereum, and say what it asks research to find out.
-Give at most 3 questions, each one thing to find out, written so it stands alone, with the names it is about spelled out.
+Give at most 3 questions, each one thing to find out. Each is read by somebody who sees neither the note nor the story, so it names whose it is: what the note calls it, this, the new version or the server is called by the name the story gives it.
 For each question first copy as words the words of the note that ask it, or that say it is missing or not explained, one run of them, exactly as the note has them. The question asks what those words ask, no more and nothing else.
 Leave out what is only about how to write the story, its words, its length or its tone, and the editor's own view.
 Never make up a question the note does not ask. Many notes ask research nothing and give no questions: one that only says the story is no news, was told before or does not belong here, or that speaks of the app or of a draft.
-As subject give the one or two names or terms each question is about, copied from the note or the headline as they are written there: an answer has to name one of them. Never a number.
+As subject give the one or two names or terms each question is about, copied from the note or the story as they are written there, a name before a thing: an answer has to name one of them. Never a number.
 As asks give what kind of question it is:
 - reason: why the headline's own news happened, what caused it, or why now. Never why something else is as it is.
 - ethereum: what the news means for Ethereum, or where Ethereum stands in it.
@@ -799,7 +799,8 @@ func (r Run) readNote(ctx context.Context, st *state, text string, c *Counts) (i
 		return 0, nil
 	}
 	var w strings.Builder
-	fmt.Fprintf(&w, "Headline: %s\n\nNote:\n%s\n", oneLine(st.headline, 300), key)
+	about := st.news()
+	fmt.Fprintf(&w, "%s\n\nNote:\n%s\n", about, key)
 	got, err := ask[split](ctx, r.Model, "the questions of the note", stories.Ask{System: splitSystem, User: w.String(), Schema: splitSchema, MaxTokens: 400})
 	if ctx.Err() != nil {
 		return 0, ctx.Err()
@@ -811,7 +812,7 @@ func (r Run) readNote(ctx context.Context, st *state, text string, c *Counts) (i
 		st.res.Note = ""
 		return opened, nil
 	}
-	qs := held(*got.Questions, key, st.headline, st.written)
+	qs := held(*got.Questions, key, st.headline, about, st.written)
 	c.NoteSplits++
 	c.NoteQuestions = len(qs)
 	for _, q := range *got.Questions {
@@ -1001,15 +1002,15 @@ func oneApart(a, b string) bool {
 
 // held is the questions of a split as Go keeps them: each on one line,
 // none twice, at most three, and of each subject at most two terms, each
-// a name the note or the headline holds, see names, and no word that
-// names nothing, so a subject the model made up asks nothing of a fact.
+// a name the note, the headline or the story's items hold, see names, and
+// no word that names nothing, so a subject the model made up asks nothing of a fact.
 // One that asks why of something else than the headline's news is no
 // question for the story's reason, see asksOfNews, and one made from words
 // that ask nothing is none, see asking. A name one letter off the headline's
 // is written as it has it, see heard. Its words are the
 // note's or none, see ownWords.
-func held(qs []noteQuestion, note, headline string, written usage) []noteQuestion {
-	in := note + " " + headline
+func held(qs []noteQuestion, note, headline, story string, written usage) []noteQuestion {
+	in := note + " " + headline + " " + story
 	var out []noteQuestion
 	for _, q := range qs {
 		text := heard(oneLine(q.Question, 300), headline, written)

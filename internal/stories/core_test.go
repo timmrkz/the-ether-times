@@ -334,3 +334,27 @@ func TestANumberSaidShorterIsTheSame(t *testing.T) {
 		}
 	}
 }
+
+// Counts is what answers how much: a small number counts, and one that is a
+// date or part of a name says how much of nothing.
+func TestCountsReadsANumberOfSomething(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]bool{
+		"Full history now fits on an ordinary server instead of a storage array": false,
+		"We also made Nethermind faster under real traffic.":                     false,
+		"That's why @0xProject is moving its Ethereum traffic to us.":            false,
+		"EIP-8483 ships with v6 on L2 by 14:45.":                                 false,
+		"It started on 22 September 2026, and ends on January 7, 2027.":          false,
+		"Released 2026-09-01 at 9:30.":                                           false,
+		"A full archive takes ~2.1 TB.":                                          true,
+		"It takes 2.1TB on disk.":                                                true,
+		"Blocks run 1.8x faster.":                                                true,
+		"It now needs two servers.":                                              true,
+		"The hacker took 8,535 ETH.":                                             true,
+		"It is up 5 % since 2025.":                                               true,
+	} {
+		if got := Counts(text); got != want {
+			t.Errorf("%q counts %v, want %v", text, got, want)
+		}
+	}
+}
