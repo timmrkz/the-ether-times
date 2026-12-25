@@ -711,6 +711,9 @@ func logRead(o collect.Outcome) {
 	}
 	ev := theLog.line(level, "collect").Int64("source", o.Source).Str("kind", string(o.Kind)).Str("address", o.Address).
 		Int("found", o.Found).Int("given", o.Given).Int("seen_before", o.Seen).Int64("ms", o.Took.Milliseconds())
+	if o.Moved != "" {
+		ev = ev.Str("moved_to", o.Moved)
+	}
 	if o.Cost > 0 {
 		ev = ev.Int64("cost", o.Cost)
 	}

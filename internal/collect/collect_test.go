@@ -1399,3 +1399,67 @@ func TestACollectionWaitsForTheBriefBeingSent(t *testing.T) {
 		})
 	}
 }
+
+// Issue 565: a source that moved keeps its new address with the cursor of
+// it. When another source is listed there already the two become one,
+// the one that is read.
+func TestASourceThatMovedTakesItsNewAddress(t *testing.T) {
+	const from, to = "https://github.com/old/client", "https://github.com/new/client"
+	for _, c := range []struct {
+		name      string
+		other     store.SourceState
+		wantMoved store.SourceState
+		wantOther store.SourceState
+	}{
+		{"alone", "", store.Active, ""},
+		{"onto one that is read", store.Active, store.Removed, store.Active},
+		{"onto one suggested", store.Suggested, store.Active, store.Removed},
+		{"onto one removed before", store.Removed, store.Active, store.Removed},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st, _ := open(t)
+			id := add(t, st, store.KindGitHub, from)[0]
+			var other int64
+			if c.other != "" {
+				other = add(t, st, store.KindGitHub, "https://github.com/New/client")[0]
+				if err := st.Update(func(d *store.Data) error {
+					d.Sources[1].State = c.other
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			mover := reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+				if req.Source.Address != from {
+					return sources.Result{Cursor: "other"}, nil
+				}
+				return sources.Result{Cursor: "new", Address: to, Items: []store.Item{item("v2", start.Add(-time.Hour))}}, nil
+			})
+			var told []string
+			col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindGitHub: {Reader: mover}}}
+			res, err := col.Collect(context.Background(), func(p Progress) {
+				if p.Last.Source == id {
+					told = append(told, p.Last.Moved)
+				}
+			})
+			if err != nil || res.Found != 1 {
+				t.Fatalf("%+v, %v: want its item", res, err)
+			}
+			if !slices.Contains(told, to) {
+				t.Errorf("the log was told %q, want the new address", told)
+			}
+			got := source(st, id)
+			if got.State != c.wantMoved {
+				t.Errorf("the source that moved is %q, want %q", got.State, c.wantMoved)
+			}
+			if got.State == store.Active && (got.Address != to || got.Cursor != "new") {
+				t.Errorf("it is at %q with the cursor %q", got.Address, got.Cursor)
+			}
+			if other != 0 {
+				if got := source(st, other).State; got != c.wantOther {
+					t.Errorf("the other source is %q, want %q", got, c.wantOther)
+				}
+			}
+		})
+	}
+}

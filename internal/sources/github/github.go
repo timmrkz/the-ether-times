@@ -89,11 +89,16 @@ func Recognise(text string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return r.address(), nil
+}
+
+// address is r as a source keeps it, what ParseAddress reads.
+func (r Repo) address() string {
 	address := "https://github.com/" + r.Owner + "/" + r.Name
 	if r.What != Everything {
 		address += "/" + r.What
 	}
-	return address, nil
+	return address
 }
 
 // notRepos are the first parts of a path on github.com that name no
@@ -232,7 +237,10 @@ func (r Repo) page(api string, n int) string {
 // their cursor as it was, says so with Result.Left, and the releases
 // are read all the same. Any
 // other list that fails fails the read, so the next collection asks
-// every list again from where it was.
+// every list again from where it was. A repository that was renamed or
+// moved is read under its new name, which Result.Address gives, issue
+// 565: its answers link there, and read as links to another repository
+// it gave nothing.
 func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
 	repo, err := ParseAddress(req.Source.Address)
 	if err != nil {
@@ -249,9 +257,55 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	if req.Key != "" {
 		header.Set("Authorization", "Bearer "+req.Key)
 	}
+	res, err := r.read(ctx, api, header, repo, req, false)
+	if !errors.Is(err, errMoved) {
+		return res, err
+	}
+	if repo, err = r.movedTo(ctx, api, header, repo); err != nil {
+		return sources.Result{}, err
+	}
+	if res, err = r.read(ctx, api, header, repo, req, true); err != nil {
+		return sources.Result{}, err
+	}
+	res.Address = repo.address()
+	return res, nil
+}
+
+// errMoved is a list GitHub sent on: its repository has another name now.
+var errMoved = errors.New("the repository was renamed or moved")
+
+// movedTo is repo by the name it has now, which GitHub says of the
+// repository its old name leads to.
+func (r Reader) movedTo(ctx context.Context, api string, header http.Header, repo Repo) (Repo, error) {
+	ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: api + "/repos/" + url.PathEscape(repo.Owner) + "/" + url.PathEscape(repo.Name), Header: header})
+	if err != nil {
+		return Repo{}, fmt.Errorf("%w, and where to is not known: %w", errMoved, err)
+	}
+	var now struct {
+		FullName string `json:"full_name"`
+	}
+	if json.Unmarshal(ans.Body, &now) == nil {
+		if owner, name, ok := ownerAndName(now.FullName); ok {
+			return Repo{Owner: owner, Name: name, What: repo.What}, nil
+		}
+	}
+	return Repo{}, fmt.Errorf("%w, and GitHub did not say where to", errMoved)
+}
+
+// ownerAndName parts a repository's full name, as GitHub writes it.
+func ownerAndName(full string) (owner, repo string, ok bool) {
+	owner, repo, _ = strings.Cut(full, "/")
+	return owner, repo, part(owner) && part(repo)
+}
+
+// read is Read of repo by the name given. moved says that is the name a
+// repository that moved has now, so its lists are read afresh: what the
+// server said of them before, an ETag, was of an answer nothing was taken
+// from. When it does not, a list GitHub sends on ends it with errMoved.
+func (r Reader) read(ctx context.Context, api string, header http.Header, repo Repo, req sources.Request, moved bool) (sources.Result, error) {
 	if repo.What != Everything {
 		cur := sources.ParseCursor(req.Source.Cursor)
-		items, next, unchanged, cut, err := r.list(ctx, api, header, repo, cur, req.Since, req.Most)
+		items, next, unchanged, cut, err := r.list(ctx, api, header, repo, cur, req.Since, req.Most, moved)
 		if err != nil {
 			return sources.Result{}, err
 		}
@@ -286,10 +340,13 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 					a.err = ErrFault
 				}
 			}()
-			a.items, a.next, a.unchanged, a.cut, a.err = r.list(ctx, api, header, one, cur, req.Since, req.Most)
+			a.items, a.next, a.unchanged, a.cut, a.err = r.list(ctx, api, header, one, cur, req.Since, req.Most, moved)
 		})
 	}
 	wg.Wait()
+	if slices.ContainsFunc(answers, func(a answer) bool { return errors.Is(a.err, errMoved) }) {
+		return sources.Result{}, errMoved
+	}
 	var items []store.Item
 	unchanged, more, left := true, false, false
 	for i, what := range lists {
@@ -320,9 +377,13 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 // loses none of what is new, issue 217: one page of 50, newest first,
 // moved the cursor past the rest. Once it holds most, the source's
 // cut-off, it stops, keeps the newest most and says it cut, the rest
-// skipped for good.
-func (r Reader) list(ctx context.Context, api string, header http.Header, repo Repo, cur sources.Cursor, since time.Time, most int) ([]store.Item, sources.Cursor, bool, bool, error) {
+// skipped for good. A list GitHub sent on is errMoved, unless moved says
+// repo is by its new name already, see read.
+func (r Reader) list(ctx context.Context, api string, header http.Header, repo Repo, cur sources.Cursor, since time.Time, most int, moved bool) ([]store.Item, sources.Cursor, bool, bool, error) {
 	from := cur.From(since)
+	if moved {
+		cur.Validators = sources.Validators{}
+	}
 	var items []store.Item
 	var validators sources.Validators
 	unchanged := false
@@ -336,6 +397,9 @@ func (r Reader) list(ctx context.Context, api string, header http.Header, repo R
 			return sources.Paged{}, err
 		}
 		if n == 0 {
+			if ans.SentOn && !moved {
+				return sources.Paged{}, errMoved
+			}
 			if ans.Unchanged {
 				unchanged = true
 				return sources.Paged{}, nil

@@ -128,6 +128,10 @@ type Result struct {
 	// is not empty: what the reader learned before it failed, an X
 	// account's user ID that was paid for, is not asked for again.
 	Cursor string
+	// Address is where the source is now, when it moved since it was
+	// added, "" when it did not: a repository that was renamed. The
+	// collection keeps it as the source's address, with the cursor.
+	Address string
 	// Unchanged says the source answered that nothing changed since the
 	// cursor, a 304, which costs nothing.
 	Unchanged bool

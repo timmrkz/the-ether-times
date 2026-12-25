@@ -248,6 +248,9 @@ type Outcome struct {
 	Source  int64
 	Kind    store.SourceKind
 	Address string
+	// Moved is the address it is at now, when it moved since it was
+	// added, see sources.Result.Address.
+	Moved string
 	store.Collection
 	// Given is how many items the source gave, and Seen how many of them
 	// the collection had already, so the log says why a read found
@@ -839,11 +842,13 @@ type writer struct {
 }
 
 // reach is how far a read of a source came: the cursor the next one
-// carries on from, and whether it was read whole, so its ReadTo moves.
-// The two are kept together or not at all.
+// carries on from, whether it was read whole, so its ReadTo moves, and
+// the address it is at now when it moved. They are kept together or not
+// at all: a cursor of the new address is no cursor of the old one.
 type reach struct {
-	cursor string
-	whole  bool
+	cursor  string
+	whole   bool
+	address string
 }
 
 // movedTo is the page a source now gives for one of its findings.
@@ -937,6 +942,9 @@ func (w *writer) flush() {
 			s.Cursor = to.cursor
 			if to.whole {
 				s.ReadTo = w.at
+			}
+			if to.address != "" {
+				readdress(d, s, to.address)
 			}
 		}
 		return nil
@@ -1041,7 +1049,7 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 		if w.reached == nil {
 			w.reached = map[int64]reach{}
 		}
-		w.reached[src.ID] = reach{cursor: r.res.Cursor, whole: r.err == nil && r.skipped == "" && !r.res.Left}
+		w.reached[src.ID] = reach{cursor: r.res.Cursor, whole: r.err == nil && r.skipped == "" && !r.res.Left, address: r.res.Address}
 	}
 	err := w.c.Store.Update(func(d *store.Data) error {
 		for _, s := range d.Sources {
@@ -1063,7 +1071,7 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 	}
 	if w.told != nil {
 		w.told(Progress{Done: w.done, Total: w.total, Found: w.result.Found, New: fresh,
-			Last: Outcome{Source: src.ID, Kind: src.Kind, Address: src.Address, Collection: health,
+			Last: Outcome{Source: src.ID, Kind: src.Kind, Address: src.Address, Moved: r.res.Address, Collection: health,
 				Given: len(r.res.Items), Seen: seen, Walk: r.res.Walk, Tries: tries}})
 	}
 }
