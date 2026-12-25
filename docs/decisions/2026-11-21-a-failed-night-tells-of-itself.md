@@ -184,3 +184,27 @@ read.
 It was wrong if a run whose Mac was missing passes neither try nor
 reaches an issue, or if such issues come more than twice a month, when
 the Mac jobs want a runner GitHub has more of.
+
+## Since: five tries, 25 December 2026
+
+Such issues came twice in two days, on 24 and 25 December, so by the line
+above it was wrong. From 22 to 25 December four of eight nightly runs had
+a job no Mac took on either try, half an hour in all. In three of the four
+another job got a Mac within 65 minutes of the run's start, so it was the
+half hour that was too short. A runner GitHub has more of, the Intel
+Mac, is not the one the app is built for, and the user chose on 24
+December to stay on Apple silicon, with more of those Macs planned by
+GitHub for January. What a try without a Mac costs is a minute of
+`again.yml` on Linux.
+
+So `again` runs the jobs again up to five tries in all, `nightTries` in
+`failed.go`, about an hour and a quarter, and tells of the last. The third
+try is the first that a run again starts from a run again. GitHub ends a
+chain of `workflow_run` after three levels, but a try of a scheduled run
+is still that scheduled run, and the second try's end already starts
+`again.yml` like the first's. Should it not start for a later try, the
+night stays unheard but for the weekly look at main's red runs.
+
+It was wrong if a night whose third or later try ends without a Mac
+starts no `again.yml`, or if an issue about a missing Mac still comes more
+than twice a month.

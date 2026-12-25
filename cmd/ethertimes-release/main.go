@@ -65,10 +65,9 @@
 //	    open the issue that says a scheduled run of W failed on main, or
 //	    add the run to the one that is open, see failed.go
 //	ethertimes-release again -workflow W -run URL -commit X -attempt N [-build-of B]
-//	    for again.yml: run once more the jobs of a scheduled run on main
-//	    that no runner took, or a build of branch B whose machine went
-//	    silent, after its first try, and tell of the first kind after its
-//	    second, see failed.go
+//	    for again.yml: run again the jobs of a scheduled run on main that
+//	    no runner took, and tell of it after its last try, or run once more
+//	    a build of branch B whose machine went silent, see failed.go
 //	ethertimes-release fits
 //	    for .github/actions/release-tool: whether this build of the tool,
 //	    main's signed one, is built from the checkout's code, and if so

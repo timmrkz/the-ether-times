@@ -31,7 +31,7 @@
   async function check() {
     if (!update) return;
     problem = "";
-    updates.heard({ ...update, phase: "checking" });
+    updates.heard({ ...update, notIn: "", phase: "checking" });
     try {
       await api.checkForUpdates();
     } catch (e) {
@@ -45,7 +45,7 @@
   async function follow(channel: string) {
     if (!update) return;
     problem = "";
-    updates.heard({ ...update, picked: channel, gone: "", ended: "", building: "", failed: "", next: "", phase: "checking" });
+    updates.heard({ ...update, picked: channel, gone: "", ended: "", building: "", failed: "", notIn: "", next: "", phase: "checking" });
     try {
       await api.followChannel(channel);
     } catch (e) {

@@ -4,13 +4,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/spf13/afero"
 
 	"ethertimes/updates/build"
 )
@@ -63,22 +64,34 @@ func installIfAsked() {
 		launch:     launchApp,
 		started:    saysStarted,
 		stop:       stop,
+		say:        func(end stepEnd) { _ = writeEnded(afero.NewOsFs(), appFolder(), end) },
 	}
 	for _, k := range []string{envInstallTarget, envInstallFrom, envInstallPID, envInstallVersion, envInstallOpen} {
 		_ = os.Unsetenv(k)
 	}
-	// A log only for a step that went wrong: one that went right has
-	// nothing to say, and would only be left lying in the temporary folder.
-	logPath := filepath.Join(os.TempDir(), fmt.Sprintf("ethertimes-install-%d.log", os.Getpid()))
-	if f, err := os.Create(logPath); err == nil {
-		log.SetOutput(f)
-	}
 	if err := s.run(); err != nil {
-		log.Printf("install: %v", err) //nolint:forbidigo // this step runs before the app's log is open, into a file of its own
 		os.Exit(1)
 	}
-	_ = os.Remove(logPath)
 	os.Exit(0)
+}
+
+// caused is what went wrong in words for the page, and what the system
+// said beside it, which only the log is told.
+type caused struct {
+	words string
+	cause error
+}
+
+func (c *caused) Error() string { return c.words + ": " + c.cause.Error() }
+func (c *caused) Unwrap() error { return c.cause }
+
+// wordsOf is an error in words for the page.
+func wordsOf(why error) string {
+	var c *caused
+	if errors.As(why, &c) {
+		return c.words
+	}
+	return why.Error()
 }
 
 // installStep is the step, with what it reaches beyond the files handed
@@ -102,20 +115,28 @@ type installStep struct {
 	launch  func(app string) error
 	started func(folder string, within time.Duration) bool
 	stop    func(pid int)
+	// say leaves how the step ended for the app to take up, before the
+	// step opens any app, which reads it as it starts. What it says last
+	// takes the place of what it said before.
+	say func(end stepEnd)
 }
 
 // run waits for the app to be gone and then puts the new one in its
 // place. Only an app bundle is replaced, only with one the updater
 // unpacked, so the environment cannot point it anywhere else.
 func (s installStep) run() error {
+	wrong := func(why error) error {
+		s.say(stepEnd{Build: s.version, NotIn: wordsOf(why), Why: why.Error()})
+		return why
+	}
 	if !strings.HasSuffix(s.target, ".app") || !filepath.IsAbs(s.target) {
-		return fmt.Errorf("%q is not an app to replace", s.target)
+		return wrong(fmt.Errorf("%q is not an app to replace", s.target))
 	}
 	if filepath.Ext(s.from) != ".app" || !stagedFolder(filepath.Base(filepath.Dir(s.from))) {
-		return fmt.Errorf("%q is not a build the updater unpacked or the app made", s.from)
+		return wrong(fmt.Errorf("%q is not a build the updater unpacked or the app made", s.from))
 	}
 	if !filepath.IsAbs(s.folder) || s.version == "" {
-		return errors.New("the step was not told where the app's files are or which build it puts in")
+		return wrong(errors.New("the step was not told where the app's files are or which build it puts in"))
 	}
 	// On Relaunch the app was told to quit, and this step is what opens
 	// an app again, so it waits for as long as quitting takes. It gave up
@@ -129,13 +150,13 @@ func (s installStep) run() error {
 		quit = s.gone(s.pid, installGrace)
 	}
 	if !quit {
-		return errors.New("the app did not quit, so it was left as it is")
+		return wrong(errors.New("the app did not quit, so it was left as it is"))
 	}
 	// The build before is opened again whenever the new one does not go
 	// in, so Relaunch never ends in no app at all. A copy opened by hand
 	// since is that app already.
 	free := func() {}
-	reopen := func() {
+	openAgain := func() {
 		free()
 		if !s.open {
 			return
@@ -145,15 +166,18 @@ func (s installStep) run() error {
 			_ = s.launch(s.target)
 		}
 	}
+	reopen := func(why error) error {
+		_ = wrong(why)
+		openAgain()
+		return why
+	}
 	if _, err := os.Stat(s.from); err != nil {
-		reopen()
-		return fmt.Errorf("the new build is not there: %w", err)
+		return reopen(&caused{"the new build is not there", err})
 	}
 	if err := s.loads(filepath.Join(s.from, "Contents", "MacOS", s.program)); err != nil {
 		_ = writeFailed(s.folder, s.version)
 		_ = os.RemoveAll(filepath.Dir(s.from))
-		reopen()
-		return fmt.Errorf("the new build does not start, so the app was left as it is: %w", err)
+		return reopen(&caused{"the new build does not start, so the app was left as it is", err})
 	}
 	// Asked last, since loading the new build can take seconds, in which
 	// the app may be opened again.
@@ -162,23 +186,20 @@ func (s installStep) run() error {
 		// The open copy finds the build again by itself, and it goes in
 		// when that one quits.
 		_ = os.RemoveAll(filepath.Dir(s.from))
-		return errors.New("the app was opened again, so it was left as it is")
+		return wrong(errors.New("the app was opened again, so it was left as it is"))
 	}
 	free = done
 	defer func() { free() }()
 	before := filepath.Join(s.folder, beforeDir)
 	if err := os.RemoveAll(before); err != nil {
-		reopen()
-		return fmt.Errorf("an earlier build before could not be removed, so the app was left as it is: %w", err)
+		return reopen(&caused{"an earlier build before could not be removed, so the app was left as it is", err})
 	}
 	if err := os.MkdirAll(before, 0o700); err != nil {
-		reopen()
-		return fmt.Errorf("there is no room to keep the build before, so the app was left as it is: %w", err)
+		return reopen(&caused{"there is no room to keep the build before, so the app was left as it is", err})
 	}
 	if err := replaceBundle(s.target, s.from, filepath.Join(before, filepath.Base(s.target))); err != nil {
 		_ = os.RemoveAll(before)
-		reopen()
-		return err
+		return reopen(err)
 	}
 	// The folder the updater unpacked into is empty now.
 	_ = os.RemoveAll(filepath.Dir(s.from))
@@ -186,9 +207,12 @@ func (s installStep) run() error {
 		// Without a trial nothing could put the build before back, so it
 		// is not kept either.
 		_ = os.RemoveAll(before)
-		reopen()
-		return fmt.Errorf("the new build went in, but nothing could put the build before back: %w", err)
+		why := fmt.Errorf("the new build went in, but nothing could put the build before back: %w", err)
+		s.say(stepEnd{Build: s.version, Why: why.Error()})
+		openAgain()
+		return why
 	}
+	s.say(stepEnd{Build: s.version})
 	if !s.open {
 		return nil
 	}
@@ -197,15 +221,29 @@ func (s installStep) run() error {
 	if err := s.launch(s.target); err == nil && s.started(s.folder, startedWithin) {
 		return nil
 	}
-	if _, err := undo(s.folder, s.stop, s.alone, s.launch); err != nil {
-		return err
+	why := fmt.Errorf("%s did not say it started within %v, so the build before was put back", s.version, startedWithin)
+	launch := func(app string) error {
+		if failedBuild(s.folder) == s.version {
+			_ = wrong(why)
+		}
+		return s.launch(app)
+	}
+	put, err := undo(s.folder, s.stop, s.alone, launch)
+	if put && err != nil {
+		return wrong(&caused{why.Error(), err})
+	}
+	if err != nil {
+		// The new build is still in, whether it starts or not.
+		stays := fmt.Errorf("%s did not say it started within %v: %w", s.version, startedWithin, err)
+		s.say(stepEnd{Build: s.version, Why: stays.Error()})
+		return stays
 	}
 	// It said it started as it was ended, so it stayed and was opened
 	// again.
 	if failedBuild(s.folder) != s.version {
 		return nil
 	}
-	return fmt.Errorf("%s did not say it started within %v, so the build before was put back", s.version, startedWithin)
+	return why
 }
 
 // replaceBundle puts the app at from where target is, and the app that
@@ -213,13 +251,13 @@ func (s installStep) run() error {
 // in whole.
 func replaceBundle(target, from, aside string) error {
 	if err := move(target, aside); err != nil {
-		return fmt.Errorf("the app could not be moved aside: %w", err)
+		return &caused{"the app could not be moved aside, so it was left as it is", err}
 	}
 	if err := move(from, target); err != nil {
 		if back := move(aside, target); back != nil {
-			return fmt.Errorf("the new build did not go in (%w), and the app is %s: %w", err, aside, back)
+			return &caused{"the new build could not be moved into place, and the app is now " + aside, fmt.Errorf("%w, and putting it back: %w", err, back)}
 		}
-		return fmt.Errorf("the new build did not go in, the app is as it was: %w", err)
+		return &caused{"the new build could not be moved into place, so the app was put back", err}
 	}
 	return nil
 }
@@ -342,22 +380,15 @@ func stagingFolder(exe string) string {
 // What updating leaves behind, and how long it may stay. The app clears
 // its own when it starts, in the temporary folder, which macOS clears by
 // itself only of what has not been touched for days, and in the folder
-// beside the app, which nobody else clears: the log of a step on quit
-// that went wrong, kept a week so it can still be sent, Wails' log of a
-// Relaunch, and a build Wails unpacked and never used, because a download
-// was cut off or the app ended before it went in. Wails names those the
-// same for every app made with it, so only the ones about The Ether Times are
-// ours to remove.
+// beside the app, which nobody else clears: Wails' log of a Relaunch, and
+// a build Wails unpacked and never used, because a download was cut off or
+// the app ended before it went in. Wails names those the same for every
+// app made with it, so only the ones about The Ether Times are ours to
+// remove.
 func tidyUpdates(dir string, now time.Time) {
 	old := func(name string, after time.Duration) bool {
 		info, err := os.Lstat(name)
 		return err == nil && now.Sub(info.ModTime()) >= after
-	}
-	logs, _ := filepath.Glob(filepath.Join(dir, "ethertimes-install-*.log"))
-	for _, name := range logs {
-		if old(name, 7*24*time.Hour) {
-			_ = os.Remove(name)
-		}
 	}
 	wails, _ := filepath.Glob(filepath.Join(dir, "wails-update-*"))
 	here, _ := filepath.Glob(filepath.Join(dir, build.StagePrefix+"*"))
