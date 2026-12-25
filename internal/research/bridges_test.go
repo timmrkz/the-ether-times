@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -41,6 +42,20 @@ func bridgesOf(says ...string) func(string) string {
 // happened.
 func noReason(at time.Time) store.Step {
 	return store.Step{What: store.StepReason, Words: reasonWords, At: at}
+}
+
+// tiedBy ties the news to the first page sentence that holds quote, by says.
+func tiedBy(quote, cause, says string) func(string) string {
+	return func(user string) string {
+		id := 0
+		for line := range strings.Lines(user) {
+			n, words, _ := strings.Cut(line, ". ")
+			if i, err := strconv.Atoi(n); err == nil && id == 0 && strings.Contains(words, quote) {
+				id = i
+			}
+		}
+		return fmt.Sprintf(`{"fact":%d,"cause":%q,"says":%q}`, id, cause, says)
+	}
 }
 
 const eigenBridge = "Eigen Labs turns to AI and closes EigenDA, its data service, so six customers move to EspressoDA."
@@ -204,9 +219,9 @@ func TestAModelThatFailsAtTheBridgesKeepsTheTurns(t *testing.T) {
 // own, for news and for a data story alike, and the history of research says
 // it in the page's words: "we need, that we find bridges for data stories.
 // But those bridges obviously must be fact-based and true", and "use the
-// research history", the user on 25 December 2026. A sentence in doubt, or
-// one that says more than the page, never reaches a draft, and what the page
-// says stays in the history.
+// research history", the user on 25 December 2026. A sentence in doubt, one
+// that says more than the page or one that names no cause leaves the story
+// with no reason, in its file and in the history.
 func TestTheReasonOfAStoryIsItsFirstBridge(t *testing.T) {
 	t.Parallel()
 	const page, reason = "https://news.example/rescue", "Titan Builder earned 2,200 ETH on 18 December because a rescue team paid it to be first."
@@ -215,22 +230,24 @@ func TestTheReasonOfAStoryIsItsFirstBridge(t *testing.T) {
 	finding := news
 	finding.Kind, finding.Place = "finding", "protocol-fees/titan-builder"
 	for _, c := range []struct {
-		name string
-		item store.Item
-		says string
-		odds string
+		name  string
+		item  store.Item
+		says  string
+		cause string
+		odds  string
 		// kept says the sentence is the story's first bridge, and rest what
 		// the history says beside the reason.
 		kept bool
 		rest []store.Step
 	}{
-		{"news", news, says, "", true, []store.Step{{What: store.StepBridge, Words: bridgeWords}}},
-		{"a data story", finding, says, "", true, nil},
+		{"news", news, says, "a rescue", "", true, []store.Step{{What: store.StepBridge, Words: bridgeWords}}},
+		{"a data story", finding, says, "a rescue", "", true, nil},
 		// Fraxtal's token is Frax's, and a reason on it may name either.
-		{"by another name", finding, strings.Replace(says, "Titan Builder", "the builder", 1), "", true, nil},
-		{"in doubt", finding, says, "[[0.5,0.5,0,0]]", false, nil},
-		{"a number no page says", finding, strings.Replace(says, "2,200", "3,300", 1), "", false, nil},
-		{"none", finding, "", "", false, nil},
+		{"by another name", finding, strings.Replace(says, "Titan Builder", "the builder", 1), "a rescue", "", true, nil},
+		{"in doubt", finding, says, "a rescue", "[[0.5,0.5,0,0]]", false, nil},
+		{"a number no page says", finding, strings.Replace(says, "2,200", "3,300", 1), "a rescue", "", false, nil},
+		{"no cause", finding, says, "", "", false, nil},
+		{"none", finding, "", "", "", false, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -239,7 +256,7 @@ func TestTheReasonOfAStoryIsItsFirstBridge(t *testing.T) {
 				why: func(string) string { return `{"why":[{"quote":"` + reason + `","kind":"reason"}]}` },
 				tied: func(user string) string {
 					asked = user
-					return fmt.Sprintf(`{"fact":1,"says":%q}`, c.says)
+					return tiedBy(reason, c.cause, c.says)(user)
 				}}
 			post := page
 			if c.item.Kind == "finding" {
@@ -265,7 +282,14 @@ func TestTheReasonOfAStoryIsItsFirstBridge(t *testing.T) {
 			if !slices.Equal(res.Bridges, want) {
 				t.Errorf("the bridges are %+v, want %+v", res.Bridges, want)
 			}
-			steps := append([]store.Step{{What: store.StepReason, Words: reasonWords, Found: true, Answer: reason, Link: post}}, c.rest...)
+			why := store.Step{What: store.StepReason, Words: reasonWords}
+			if c.kept {
+				why.Found, why.Answer, why.Link = true, reason, post
+			}
+			if joins := res.Facts[0].Joins == store.JoinsReason; joins != c.kept {
+				t.Errorf("the fact is kept as the reason %v, want %v", joins, c.kept)
+			}
+			steps := append([]store.Step{why}, c.rest...)
 			for i := range steps {
 				steps[i].At = res.At
 			}

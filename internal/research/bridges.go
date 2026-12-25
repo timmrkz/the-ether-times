@@ -58,18 +58,30 @@ var bridgeSchema = fmt.Sprintf(`{"type":"object","additionalProperties":false,"p
 
 // tiedAsk asks for the sentence that ties the reasons the pages state to the
 // news, so a draft tells why it happened without working that out itself.
+//
+// Cause is there for the model to see where a sentence names none: without
+// it Bitmine reached 5 % of the supply "because it hit its target in 17
+// months instead of five years".
 const tiedAsk = `
-A reader has read the news and asks why it happened. The numbered sentences are what pages say of that, word for word.
+A reader has read the news and asks why it happened. The numbered sentences are what pages say, word for word, and one of them may tell.
 fact: the number of the sentence that says it best.
-says: one sentence of at most 35 words that tells the news in short and then, after because, why it happened as that sentence says it. It calls what the news is about by the name the news gives it, says who did what, and says of a name a reader may not know what it is.
-Write only what the sentences say, and keep what they tie to the news: what the news allows, changes or leads to is no reason for it. When none of them says why this news happened, answer 0 and an empty says.`
+cause: what made the news happen, by that sentence alone, in at most 15 words: what somebody wanted, did or lacked, or what went wrong, before it. Leave it empty when the sentence tells the news again in other words, how large, how fast or how it was, or what it brings: that is no cause.
+says: one sentence of at most 35 words that tells the news in short and then, after because, that cause. It calls what the news is about by the name the news gives it, says who did what, and says of a name a reader may not know what it is. Empty when cause is.
+Write only what the sentences say. When none of them says why this news happened, answer 0 and leave the rest empty.`
 
-var tiedSchema = fmt.Sprintf(`{"type":"object","additionalProperties":false,"properties":{"fact":{"type":"integer"},"says":{"type":"string","maxLength":%d}},"required":["fact","says"]}`, saysMost)
+// tiedDay stands before tiedAsk where one day made a number move: what
+// happened that day explains the day, not the month. Told as why Fraxtal's
+// token rose 74 % in 30 days, the news of one day was rightly doubted.
+const tiedDay = `
+One day made most of the change, so what pages say explains that day. Give in says what the number did that day, with its date and its number as the news gives them, never the change over the whole time as what they explain.`
+
+var tiedSchema = fmt.Sprintf(`{"type":"object","additionalProperties":false,"properties":{"fact":{"type":"integer"},"cause":{"type":"string","maxLength":%d},"says":{"type":"string","maxLength":%d}},"required":["fact","cause","says"]}`, partMost, saysMost)
 
 // tied is the model's answer to tiedAsk.
 type tied struct {
-	Fact int    `json:"fact"`
-	Says string `json:"says"`
+	Fact  int    `json:"fact"`
+	Cause string `json:"cause"`
+	Says  string `json:"says"`
 }
 
 // findBridges finds what a draft tells to join the story's facts, from the
@@ -82,7 +94,7 @@ func (r Run) findBridges(ctx context.Context, st *state, c Counts) error {
 		return nil
 	}
 	st.res.Bridges = nil
-	why, reasons, err := r.tie(ctx, st)
+	why, by, reasons, err := r.tie(ctx, st)
 	if err != nil {
 		return err
 	}
@@ -92,6 +104,7 @@ func (r Run) findBridges(ctx context.Context, st *state, c Counts) error {
 	}
 	bridges := append(why, between...)
 	if len(bridges) == 0 {
+		st.holdTo(0)
 		return nil
 	}
 	says := make([]string, len(bridges))
@@ -103,22 +116,46 @@ func (r Run) findBridges(ctx context.Context, st *state, c Counts) error {
 		return err
 	}
 	for i, b := range bridges {
-		if sure[i] {
+		switch {
+		case sure[i]:
 			st.res.Bridges = append(st.res.Bridges, b)
+		case b.Reason:
+			by = 0
 		}
 	}
+	st.holdTo(by)
 	return nil
 }
 
+// holdTo leaves the fact by as the one reason of the story, 0 for none: a
+// sentence that ties to the news in no way the check is sure of is a fact
+// like any other, so neither the drafts nor the history call it the reason,
+// and Research again asks the next pages for one.
+func (st *state) holdTo(by int) {
+	for i := range st.res.Facts {
+		if f := &st.res.Facts[i]; f.Joins == store.JoinsReason && f.ID != by {
+			f.Joins, f.Before = "", ""
+		}
+	}
+	q := st.reason()
+	switch {
+	case q == nil:
+	case by != 0:
+		q.Answer = []int{by}
+	case q.State == store.QuestionAnswered:
+		q.Answer, q.State = nil, store.QuestionUnfound
+	}
+}
+
 // tie gives why the news happened as the first bridge of the story, one or
-// none, and what the model read for it. Only a page's own words are a
+// none, with the fact it is told by and what the model read for it. Only a page's own words are a
 // reason, see store.JoinsReason, so a story none was found for asks nothing:
 // asked what lies between two numbers, the model made one the reason for
 // the other.
-func (r Run) tie(ctx context.Context, st *state) ([]store.Bridge, string, error) {
+func (r Run) tie(ctx context.Context, st *state) ([]store.Bridge, int, string, error) {
 	reasons := st.reasonsKept()
 	if len(reasons) == 0 {
-		return nil, "", nil
+		return nil, 0, "", nil
 	}
 	r.doing(StepSorting, "")
 	var w strings.Builder
@@ -126,24 +163,30 @@ func (r Run) tie(ctx context.Context, st *state) ([]store.Bridge, string, error)
 	if st.core == "" && st.res.Core != "" {
 		fmt.Fprintf(&w, "In one sentence: %s\n", st.res.Core)
 	}
-	w.WriteString("What pages say of why it happened:\n")
+	// The check is given these as what pages say and no more. Told that they
+	// say why it happened it took that for true: "Ondo's price dropped 18 %
+	// because the founder's estate faces a deadline for taxes".
+	w.WriteString("What pages say:\n")
 	for _, f := range reasons {
 		fmt.Fprintf(&w, "%d. %s\n", f.ID, strings.TrimSpace(f.Before+" "+f.Words()))
 	}
-	read := w.String()
-	got, err := ask[tied](ctx, r.Model, "the reason of the story", stories.Ask{System: bridgeSystem, User: read + tiedAsk, Schema: tiedSchema, MaxTokens: 200})
+	read, asked := w.String(), tiedAsk
+	if !st.day.IsZero() {
+		asked = tiedDay + tiedAsk
+	}
+	got, err := ask[tied](ctx, r.Model, "the reason of the story", stories.Ask{System: bridgeSystem, User: read + asked, Schema: tiedSchema, MaxTokens: 200})
 	if errors.Is(err, ErrNoFit) {
-		return nil, read, nil
+		return nil, 0, read, nil
 	}
 	if err != nil {
-		return nil, read, err
+		return nil, 0, read, err
 	}
 	i := slices.IndexFunc(reasons, func(f store.Fact) bool { return f.ID == got.Fact })
 	words := oneLine(stories.Uncited(got.Says), saysMost)
-	if i < 0 || !reads(words, read) {
-		return nil, read, nil
+	if i < 0 || strings.TrimSpace(got.Cause) == "" || !reads(words, read) {
+		return nil, 0, read, nil
 	}
-	return []store.Bridge{{Words: words, Page: reasons[i].Page, Reason: true}}, read, nil
+	return []store.Bridge{{Words: words, Page: reasons[i].Page, Reason: true}}, got.Fact, read, nil
 }
 
 // reasonsKept are the facts of the file that say why the news happened, the
@@ -243,11 +286,9 @@ func (st *state) steps() []store.Step {
 	add := func(what, words, answer, link string) {
 		steps = append(steps, store.Step{What: what, Words: words, Found: answer != "", Answer: answer, Link: link, At: st.res.At})
 	}
-	reasons := st.reasonsKept()
-	for _, f := range reasons {
-		add(store.StepReason, reasonWords, f.Words(), f.Page)
-	}
-	if len(reasons) == 0 {
+	if why := st.reasonsKept(); len(why) > 0 {
+		add(store.StepReason, reasonWords, why[0].Words(), why[0].Page)
+	} else {
 		add(store.StepReason, reasonWords, "", "")
 	}
 	if st.core != "" {
