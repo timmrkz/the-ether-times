@@ -81,9 +81,15 @@ user's on Eigen Labs did.
   says what the thing is. They are kept with the story, `store.Bridge`.
 - A bridge is true or it is not there. Go leaves out one that does not name
   what the story is about, goes to no fact of the file, states a number the
-  facts do not, or only sets two things side by side with a while. The rest
+  facts do not, gives a reason in passing that they do not, like "fueled
+  by", or only sets two things side by side with a while. The rest
   are held to the facts by the check the drafts get, `stories.LookAt`, and
-  one in doubt is left out too.
+  one in doubt is left out too. Of six wrong bridges put in by hand for
+  Securitize and Eigen Labs it dropped the five that gave a false reason or
+  owner outright, and let "growth is fueled by managing BlackRock's BUIDL
+  fund" through, which is why Go looks for such words. Told to hold the tie
+  itself to the sources first, it still let that through and doubted the
+  right bridge of Eigen Labs, so it is asked as it asks of the drafts.
 - With no bridge the drafts are asked for none, and told to make no link of
   their own. Before, every draft had to say one, so the model made one up
   where the story had none.

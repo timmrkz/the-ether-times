@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -51,7 +52,7 @@ thing: what both that fact and the core's news have to do with, a product, a ser
 is: what that thing is and does and whose it is, in a few plain words.
 news: what the core's news does to that thing, and why, as the facts say it.
 says: one sentence of at most 35 words that goes from the core's news over the thing to what the fact tells. It names who the core is about and says what the thing is, like “The farm turns to wine and closes MilkCo, its dairy, so the six shops it supplied need another”.
-Write only what the facts say. A sentence that only tells the fact joins nothing. Facts that share no more than a topic or a day have nothing between them: leave them out, and answer an empty list when there is none.`
+Write only what the facts say. That one thing is the reason for another, only where a fact gives it as the reason. A sentence that only tells the fact joins nothing. Facts that share no more than a topic or a day have nothing between them: leave them out, and answer an empty list when there is none.`
 
 // bridgeSchema has the sentence last, after what it is worked out from.
 var bridgeSchema = fmt.Sprintf(`{"type":"object","additionalProperties":false,"properties":{"bridges":{"type":"array","maxItems":%d,"items":{"type":"object","additionalProperties":false,"properties":{"fact":{"type":"integer"},"tells":{"type":"string","maxLength":%[3]d},"thing":{"type":"string","maxLength":%[3]d},"is":{"type":"string","maxLength":%[3]d},"news":{"type":"string","maxLength":%[3]d},"says":{"type":"string","maxLength":%[2]d}},"required":["fact","tells","thing","is","news","says"]}}},"required":["bridges"]}`, bridgesMost, saysMost, partMost)
@@ -134,13 +135,27 @@ func (st *state) bridgeAsked() string {
 
 // joins says a sentence of the model joins something to the story: it names
 // what the story is about, as the page's own sentence has to, see
-// state.bridge, it states no number the facts do not, and it does not only
-// set two things side by side with a while. "Franklin Templeton's BENJI
+// state.bridge, it states no number and gives no reason the facts do not, and it does
+// not only set two things side by side with a while. "Franklin Templeton's BENJI
 // token hit $3.2 billion" is a fact of its own in a story on Securitize.
 func (st *state) joins(says, from string) bool {
 	return len(strings.Fields(says)) >= bridgeLeast && utf8.RuneCountInString(says) < saysMost &&
 		!strings.Contains(says, ", while ") && !strings.HasPrefix(says, "While ") &&
-		(st.subject.none() || st.subject.in("", "", says)) && stories.Stated(says, from)
+		(st.subject.none() || st.subject.in("", "", says)) && stories.Stated(says, from) && !credits(says, from)
+}
+
+// credited is a reason given in passing, "growth is fueled by managing
+// BlackRock's BUIDL fund".
+var credited = regexp.MustCompile(`(?i)\b(?:fuell?ed|driven|powered|facilitated|spurred|boosted|propelled) by\b|\bthanks to\b`)
+
+// credits says says gives a reason in passing that from does not: no fact
+// has those words. The fact check is sure of such a sentence, since both
+// things in it are true alone. Told to look at the tie first, it still was,
+// and doubted the right bridge of Eigen Labs.
+func credits(says, from string) bool {
+	return slices.ContainsFunc(credited.FindAllString(strings.ToLower(says), -1), func(by string) bool {
+		return !strings.Contains(strings.ToLower(from), by)
+	})
 }
 
 // bridgeSteps is what a run came to for the bridges of res, for the history

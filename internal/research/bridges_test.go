@@ -116,6 +116,7 @@ func TestASentenceThatJoinsNothingIsNoBridge(t *testing.T) {
 		"two things side by side":    bridgesOf("Eigen Labs puts its work into AI, while six customers move to EspressoDA."),
 		"a number no fact states":    bridgesOf("Eigen Labs closes EigenDA after it lost $40 million, so six customers move."),
 		"a number of the ask's own":  bridgesOf("Eigen Labs closes EigenDA, which costs 35 % of its budget, so six customers move."),
+		"a reason in passing":        bridgesOf("The turn of Eigen Labs to AI is fueled by six customers who move to EspressoDA."),
 		"a word or two":              bridgesOf("Eigen Labs closes EigenDA."),
 		"a fact that does not exist": func(string) string { return strings.Replace(bridgesOf(eigenBridge)(""), `"fact":3`, `"fact":9`, 1) },
 		"an answer that does not fit": func(string) string {
