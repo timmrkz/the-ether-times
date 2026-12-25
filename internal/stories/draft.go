@@ -636,10 +636,10 @@ const noteRule = "Tim is the editor. His note, after \"Tim asks for new drafts\"
 // what he asks, one of four drafts did, the one whose angle it fit: he
 // wrote of Swarm on 22 December 2026 that storage paid for on Ethereum
 // itself is the story, and three drafts told how another framework works.
-const noteDone = "Do what he asks, in every draft: an angle is only the way it is told. Where he says what the story is, that is the core. " +
-	"Where he asks for something, each draft tells what the sources say of it. " +
-	"Readers never hear that something is not known or stated: a draft with no answer for him tells the news and ends there. " +
-	"Say in aim what of it the sources answer, then write the drafts."
+const noteDone = "Do what he asks, in every draft: an angle is only the way it is told. " +
+	"Where his note says what the story is, that is the core and what each draft tells. Where it asks for something, each draft tells what the sources say of it. " +
+	"Readers never hear of the sources, or that something is not known, not stated or not explained: a draft that has no answer for him tells the news and ends there. " +
+	"Say in aim what of his note the sources answer, then write the drafts."
 
 // pagesRule is what the system turn adds when the pages Tim's note
 // links to were read for the model. The first drafts after a collection

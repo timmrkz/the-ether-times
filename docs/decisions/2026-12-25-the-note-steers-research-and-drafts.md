@@ -80,7 +80,10 @@ how many of four drafts tell what the note asks.
   the share tied to the news like any fact all four told it, each as a
   guess of what the one "could impact" in the other. Told to state where
   Ethereum stands today, all four said it holds 47 % of all stablecoins,
-  in two runs, and the fact check left them alone.
+  in two runs, and the fact check left them alone. Later, once a story's
+  bridges were found by research, the answer in a part of the blurb of its
+  own stood in both parts, word for word, in two runs. Told once, after the
+  news and in one piece, all four said it, once.
 - **Swarm, "that is the story".** One before, the one whose angle it
   fitted. Four and then three in two runs with the last line of the ask,
   which says that an angle is only the way it is told.
