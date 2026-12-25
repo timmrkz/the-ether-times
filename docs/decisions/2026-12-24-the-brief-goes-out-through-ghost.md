@@ -139,10 +139,14 @@ past briefs, and a list that can be taken along. It costs a token that can
 do nearly all the user can do on that site, where Kit's could do much the
 same on its account, and 29 dollars a month for 1,000 subscribers.
 
-Not known before the first real send: how the email looks with Ghost's
-own footer and its header switched off, and whether a site on trial sends
-mail. It was tested against a stand-in that behaves as Ghost's code does,
-never against a real site.
+On 25 December 2026 it was tried on a Ghost 6.85.1 run for it, with no
+mail service: the drafts, the publishing and the schedules worked as the
+stand-in has them. It showed one fault. Ghost's own theme never breaks a
+line in a table, so on the site the brief was cut off at the right. It
+goes to Ghost without the email's column since, `brief.Bare`, and Ghost's
+own column holds it in the email and on the page.
+
+Not known before the first real send: whether a site on trial sends mail.
 
 It was wrong if a test email reaches anyone but the user, if a brief reaches
 a reader twice, or if Ghost blocks the site as Kit did. In the last case the

@@ -72,9 +72,12 @@ can do what you can do on the site, so make a new one there, which ends
 the old one, when it may have been seen. Then switch Ghost on under
 Publish to.
 
-The brief brings its own heading, so in Ghost Admin, under Settings,
-Newsletters, switch off the newsletter's own header: its title, its name
-and icon, the post's title, the feature image and the links to comments.
+The brief starts with its lead story and the subject says its day, so in
+Ghost Admin, under Settings, Newsletters, switch off the newsletter's own
+header: its title, its name and icon, the post's title, the feature image
+and the links to comments. Every post on the site names its author, the
+person whose token it is. For no person's name there, change the full name
+in that profile to the publication's.
 Do it before the first brief goes out, and send a test to see it. A test
 goes to the address you sign in to Ghost with, says `[TEST]` before its
 subject, and Ghost sends about ten an hour.

@@ -30,6 +30,7 @@ import (
 	"strings"
 	"time"
 
+	"ethertimes/internal/brief"
 	"ethertimes/internal/publish"
 )
 
@@ -113,9 +114,10 @@ func (g *Ghost) now() time.Time {
 
 // draftOf is p as a draft. Its HTML goes in as one HTML card, which Ghost
 // keeps as it is, where it would make blocks of its own of bare HTML and
-// drop every style of the email.
+// drop every style of the email. It goes in without the email's own
+// column, see brief.Bare: Ghost has one for the email and one for the page.
 func draftOf(p publish.Post) draft {
-	return draft{Title: p.Subject, HTML: "<!--kg-card-begin: html-->\n" + p.HTML + "\n<!--kg-card-end: html-->", Status: "draft", Visibility: "public"}
+	return draft{Title: p.Subject, HTML: "<!--kg-card-begin: html-->\n" + brief.Bare(p.HTML) + "\n<!--kg-card-end: html-->", Status: "draft", Visibility: "public"}
 }
 
 // slugOf is marker as the end of a post's address, brief-2026-12-24, by

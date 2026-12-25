@@ -20,6 +20,7 @@ import (
 
 	"github.com/spf13/afero"
 
+	"ethertimes/internal/brief"
 	"ethertimes/internal/publish"
 	"ethertimes/internal/store"
 )
@@ -287,7 +288,12 @@ func TestPublishPutsTheBriefOnTheSiteAndEmailsEverybody(t *testing.T) {
 		t.Fatalf("%d emails to %q, %d posts", f.sends, f.segments, f.held())
 	}
 	sent := f.posts[first]
-	want := "<!--kg-card-begin: html-->\n" + b.Sent.HTML + "\n<!--kg-card-end: html-->"
+	// Ghost's website never breaks a line in a table, so the email's
+	// column stays here.
+	want := "<!--kg-card-begin: html-->\n" + brief.Bare(b.Sent.HTML) + "\n<!--kg-card-end: html-->"
+	if strings.Contains(want, "<table") {
+		t.Errorf("the page on Ghost would be cut off in a table: %q", want)
+	}
 	if sent["html"] != want || sent["title"] != b.Sent.Subject || sent["visibility"] != "public" || !strings.Contains(b.Sent.HTML, "Fork date set") {
 		t.Errorf("Ghost holds %q, %q for %v", sent["title"], sent["html"], sent["visibility"])
 	}
