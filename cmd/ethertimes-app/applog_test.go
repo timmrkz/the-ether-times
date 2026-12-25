@@ -41,13 +41,15 @@ func testLog(t *testing.T) (path string, read func() []map[string]any) {
 	})
 	return path, func() []map[string]any {
 		t.Helper()
-		f, err := os.Open(path)
+		whole, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer f.Close()
+		// Work that still runs may be writing its line right now, and the
+		// system gives a reader the first half of it.
+		whole = whole[:bytes.LastIndexByte(whole, '\n')+1]
 		var lines []map[string]any
-		scan := bufio.NewScanner(f)
+		scan := bufio.NewScanner(bytes.NewReader(whole))
 		scan.Buffer(nil, 1<<20)
 		for scan.Scan() {
 			var line map[string]any
