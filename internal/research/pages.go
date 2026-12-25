@@ -60,7 +60,7 @@ func clean(link string) string {
 // in, or a link that carries a referral code: an affiliate link of a
 // news site led research to an exchange's sign-up, log-in and reward
 // pages on 21 December 2026, issue 395. Nor is a page of X that is no
-// post, 14 of the 702 pages kept from 17 to 24 December 2026, each with no
+// post, 10 of the 702 pages kept from 17 to 24 December 2026, each with no
 // word on it, issue 595.
 func shareLink(link string) bool {
 	u, err := url.Parse(link)

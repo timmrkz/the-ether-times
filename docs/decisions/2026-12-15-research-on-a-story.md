@@ -427,8 +427,10 @@ a model in order to figure out what's happening here", and they wanted
 what is of the same kind between the layers found too, made lighter and as
 fast as possible. Read from their report of 24 December 2026:
 
-- 29 of the 702 pages research kept held nothing to read: a post that is
-  only a link, an account's page on X, a robot check, a copyright line.
+- 30 of the 702 pages research kept held nothing to read: a post that is
+  only a link, an account's page on X, a robot check, a copyright line. Go
+  tells 26 of them. The other four are a site's slogan, which is left to the
+  model, since news is told in as few words.
   Each took a turn of the model and one of a run's pages, and two of them
   closed a question as answered by nothing.
 - 73 of 1,089 links on the trail could not be read. Each took one of the
