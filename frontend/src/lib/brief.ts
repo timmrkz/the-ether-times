@@ -321,13 +321,14 @@ export function wentWords(step: Step, at: string | undefined, now: Date): string
   return when ? `Sent ${when}` : "Sent";
 }
 
-// testWords is the last test in the head of the preview: when it went and
-// the address Ghost sent it to, the one on the user's profile there, so a
-// test looked for in another inbox is not taken for a lost one. Ghost
-// says it took the test, never that it arrived.
+// testWords is the last test in the head of the preview: the address
+// Ghost sent it to, the one on the user's profile there, so he knows which
+// inbox to look in, and when. Ghost says it took the test, never that
+// it arrived. The time stands last, so it is cut before the address
+// where the room runs out.
 export function testWords(test: { at: Date; to: string }): string {
   const at = test.at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  return `Test sent at ${at}${test.to ? ` to ${test.to}` : ""}`;
+  return `Test sent${test.to ? ` to ${test.to}` : ""} at ${at}`;
 }
 
 // later says the time to send at is still ahead, so Publish can offer to
