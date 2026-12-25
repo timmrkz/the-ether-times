@@ -135,10 +135,17 @@ itself on pages it was not trained on.
   - What each of the five is worth starts at `startWeights` and is learned
     from the pages of the last 20 briefs, `train`, a logistic regression held
     to where it started. Each brief is judged by what the others taught,
-    `Trial`, and the learned weights are used only while they put at least 1
-    pair in 100 more the right way round, of 200 or more.
-  - The researches going on share one embedding model, started at the first
-    text and stopped with the last run, `meaningShared`.
+    `Trial`, and the learned weights are used only while they are ahead on
+    200 pairs or more, by 1.6 times what they differ by from story to story.
+    A lead of 1 pair in 100, the rule at first, switched them on by chance
+    for the briefs of 20 and 21 December in the replay, and off again after.
+  - What a page was weighed by says which way its numbers were made,
+    `weighedWay`, so those of another model or wording teach nothing.
+  - The embedding model is held from the first text of a run to its end,
+    `Editor.Asking`. Everyone who needs it at the same time, two researches
+    or a Collect beside one, shares the one server the engine runs,
+    `modelHost.embed`. So with two researches going it may still run beside
+    the first one's drafts.
   - The user's note, what an earlier brief said, a dashboard's numbers, the
     news of the day a number broke, and a page searched for on the web stay
     before the rest, and the story's own items fill the first turn, as they
@@ -163,7 +170,8 @@ itself on pages it was not trained on.
     a 451 or the 202 of a check for robots. Only the page reader says so,
     `sources.ErrRefused`, since the same answer of GitHub's or X's API is
     about a key or one post. A page read from the app's own copy after a
-    refusal counts as one. Five days after the last
+    refusal counts as one, and so does a check for robots in the page's
+    place, see below. Five days after the last
     refusal it is asked again, as the user chose the same day over 20
     briefs, and one more refusal leaves it alone for another five.
     The story's own item, a link in the note and a page the app has are
@@ -172,6 +180,22 @@ itself on pages it was not trained on.
   from where, and the question it was read for, `Read.Lead`, and what it was
   weighed by, `Read.Weighed`. The weights learn from pages that have it, so
   they start with the first brief researched by this build.
+
+### Beside what cuts wasted time
+
+[Research spends no time on paywalls](2026-12-15-research-on-a-story.md) was
+built the same day, and the two meet in three places:
+
+- **Which site is left alone.** Within a run a site that lets nobody in
+  waits at the back, whatever the reason, `state.back`. Over the runs only
+  one that refuses the app is left alone. A paywall or a login is of one page,
+  others of its site may be free, and finding one costs a look and no turn of
+  the model, so it leaves no site alone.
+- **What a page nobody could read teaches.** Nothing: the next link takes its
+  place in the turn, so it says nothing of what its like are worth. Before it
+  counted as a page that paid nothing.
+- **Which link takes the place.** The next one by the same weights. The links
+  of a post with no words bring along what it says around them.
 
 Nothing of it is on screen. The log says how many of the pages research
 chose paid off in each brief, and how often the learned weights and the ones
@@ -185,11 +209,21 @@ at the start chose right, once whenever that changed.
   and 68 by shared words: 26 more than the old rule, 19 to 34 with 90 %
   certainty, and 7 more than the words, 1 to 12. Within one turn, 173 pairs,
   it is 69, 47 and 66, too few to tell meaning from words.
+- Beside what cuts wasted time, without the pages Go now tells hold nothing
+  and those nobody could read, 713 pages of 68 stories and 791 pairs, it is
+  71 in 100, 48 by the old rule and 65 by shared words: 23 more than the old
+  rule, 14 to 31, and 6 more than the words, 1 less to 12 more. So part of
+  what each of the two gains is the same, and meaning against words is no
+  longer certain.
 - The third of a story's pages it puts first paid off 18 times in 100, and
   the third it puts last 4 times. By the old rule that was 13 and 7.
 - The questions were read as the runs ended with them, some of them raised by
-  the pages counted here, and the start was picked on these same pages, so
-  the gain may be smaller on new ones.
+  the pages counted here. With only those known before each page was read it
+  is 74 in 100 in place of 75, as a reviewer measured. The start was picked on
+  these same pages, so the gain may be smaller on new ones.
+- How often pages of a form paid off brings nothing either, 75 in 100 without
+  it and with it. What learns and pays today is the list of sites that
+  refuse, which would have saved 19 of the 22 asks after two refusals.
 - The learned weights chose as well as the start and no better, 74 against 74.
   Started from nothing they rose from 66 after 5 stories to 72 after 40, so
   there is something to learn. By the end they held closeness to a question

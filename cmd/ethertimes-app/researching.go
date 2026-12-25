@@ -213,7 +213,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	s.learnedOf(learned)
 	madeIn := time.Since(built)
 	var best []float64
-	embed, done := s.meaning.join(e)
+	embed, done := e.Asking()
 	defer done()
 	run.Embed = embed
 	run.Earlier, best = research.Related(ctx, s.earlierPoints.Embed(embed, e.Embedder), story, items, earlier)
@@ -223,7 +223,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		Int("earlier_stories", len(earlier)).Int("earlier_related", len(run.Earlier)).Floats64("earlier_best", best).
 		Int("archive_items", run.Archive.Len()).Int64("archive_ms", madeIn.Milliseconds()).Msg("research starts")
 	res, c, err := run.Research(ctx, story, items)
-	// The drafts need the memory more than a model nobody asks.
+	// The drafts need the memory more than a model this story asks no more.
 	done()
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Int("turns", c.Turns).Bool("stopped", stopped(ctx)).
@@ -309,76 +309,6 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		return s.worked(s.review.Redrafted(brief, id, round, ""))
 	}
 	return s.worked(s.review.ResearchDrafted(brief, id, round))
-}
-
-// meaningShared is the embedding model's server the researches going on
-// share, started at the first text one of them asks about and stopped once
-// the last is done, so each run pays for no start of its own, about 0.7 s
-// on the Mac, and two runs hold one model, about 1 GB. Its zero value is
-// ready.
-type meaningShared struct {
-	mu    sync.Mutex
-	users int
-	embed stories.Embed
-	stop  func()
-	// start counts the starts, so who was failed by one stops no later one.
-	start int
-}
-
-// join gives a research e's embedding model to ask, nil without one, and
-// what says it asks no more.
-func (m *meaningShared) join(e *stories.Editor) (stories.Embed, func()) {
-	if e.Hold == nil {
-		return e.Embed, func() {}
-	}
-	m.mu.Lock()
-	m.users++
-	m.mu.Unlock()
-	return func(ctx context.Context, texts []string) ([][]float32, error) {
-			ask, start, err := m.up(ctx, e.Hold)
-			if err != nil {
-				return nil, err
-			}
-			points, err := ask(ctx, texts)
-			if err != nil && ctx.Err() == nil {
-				// One that does not answer is started afresh for the next.
-				m.mu.Lock()
-				defer m.mu.Unlock()
-				if m.start == start {
-					m.downLocked()
-				}
-			}
-			return points, err
-		}, sync.OnceFunc(func() {
-			m.mu.Lock()
-			defer m.mu.Unlock()
-			if m.users--; m.users == 0 {
-				m.downLocked()
-			}
-		})
-}
-
-// downLocked stops the server if one is running.
-func (m *meaningShared) downLocked() {
-	if m.stop != nil {
-		m.stop()
-		m.embed, m.stop = nil, nil
-	}
-}
-
-// up is the server running, started if none is, and which start it is.
-func (m *meaningShared) up(ctx context.Context, hold stories.Hold) (stories.Embed, int, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.embed == nil {
-		embed, stop, err := hold(ctx)
-		if err != nil {
-			return nil, 0, err
-		}
-		m.embed, m.stop = embed, stop
-		m.start++
-	}
-	return m.embed, m.start, nil
 }
 
 // learnedOf logs what the briefs teach research once a brief changed it, see

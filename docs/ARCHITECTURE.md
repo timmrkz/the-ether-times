@@ -70,7 +70,7 @@ rest.
 | 4 | `updates/`, `notices/` | finding, checking and fetching a newer build, see [UPDATES.md](UPDATES.md), and the licences of what the app is made of | a second check of trust beside Wails' |
 | 4 | `updates/build/` | a build of a channel's newest commit made on the Mac, with git and make, for Build on this Mac on Updates. See [the decision record](decisions/2026-12-17-a-build-made-on-the-mac.md) | anything about the app, the page or Wails' updater |
 | 4 | `updates/github/` | what is happening on GitHub, from its API with the token from Settings, in one client the app owns for both ways of updating: the open pull requests, what became of each, and whether a channel's newest commit is being built. See [the decision record](decisions/2026-12-18-the-app-asks-github.md) | what may be installed, which only a signed build says |
-| 5 the engine | `engine/` | the models: the speech model that dictation hears with, through `asr/`, the local language model, run by llama-server and kept loaded, and the embedding model, in a llama-server of its own for each call or for the reading of a Collect, with their downloads and checks | anything about the screen, a binding or a click |
+| 5 the engine | `engine/` | the models: the speech model that dictation hears with, through `asr/`, the local language model, run by llama-server and kept loaded, and the embedding model, in a llama-server of its own while anyone needs it, one for all, with their downloads and checks | anything about the screen, a binding or a click |
 | 5 | `engine.Machine` | what a program keeps for its whole life: the files, the clock, the running servers, what was learned about the machine, made once in `main` | what belongs to one call, and a rule of its own |
 | 6 small libraries | `engine/fileio/` | a path and a file in whatever `afero.Fs` it is handed: where a path really leads, `SafeChild`, a file replaced in one step | anything about a brief |
 | 6 | `internal/browser/` | the browser profile a link opens in: the Profile Path of Chrome, Brave, Edge, Vivaldi or Chromium taken apart, and a link opened in that profile with `open`, ported from Speaker Trail. See [the decision record](decisions/2026-12-11-the-brief-and-publishing.md#later-the-browser-profile-is-pasted-never-read) | a read of anything of a browser's, or a link that is not https |
@@ -127,8 +127,9 @@ the Go side, with the speech model in the same process. A panic on a
 goroutine nothing recovers ends all of it. Wails recovers its callbacks,
 and the app's `PanicHandler` logs them. The engine starts llama-server
 for the local model and keeps it loaded, and a second one for the
-embedding model, for as long as one call takes, or while a Collect reads
-its sources, `engine/embed.go`. Quitting stops both, `Machine.CloseModels`. The speech model is no program
+embedding model, for as long as one call takes, a Collect reads its
+sources or a story is researched, one for all who need it at the same time,
+`modelHost.embed` in `engine/embed.go`. Quitting stops both, `Machine.CloseModels`. The speech model is no program
 of its own: it is loaded into the app and kept loaded the same way,
 `engine/speechhost.go`. The app's Go side starts a few programs of its
 own, for a recording, a report, showing a file in Finder and opening a
