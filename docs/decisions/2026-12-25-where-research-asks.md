@@ -121,6 +121,13 @@ place that would know, and the web last.
   - Asked for the answer or nothing, the model gave false answers or missed
     true ones. Naming what is wanted first and judging last found what
     Upshift holds.
+  - It still said yes to half an answer, a score for how the score is made.
+    So it writes down what is missing, and an answer with something missing
+    is none. That stopped six wrong ones on the user's stories and five that
+    would have done. A wrong answer closes its question for good, and an open
+    one goes on to the place and the web.
+  - Over 21 stories of 24 and 25 December 2026 with 43 questions open, six
+    were answered this way and none of the six was wrong, read by hand.
 - `store.Linked.Whole` is the text of a page as far as 24,000 letters. It is
   never written to disk. What GitHub says of a release or a README is given
   to the model as far as any page.
