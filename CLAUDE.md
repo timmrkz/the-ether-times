@@ -807,7 +807,10 @@ messages, pull request text, code comments and chat replies.
   is researched and drafted the same way by itself, as the user asked on
   15 December 2026, as many at once as the model answers asks, two on
   the user's Mac, as they chose on 19 December 2026, and Write words it again
-  from what research found. Every sentence of a draft is washed under
+  from what research found. Where the posts of a story hold no words, a
+  link alone, and research found nothing, no drafts are written, its
+  research says so, and the app takes no such story into the brief or
+  Queued by itself, as the user chose on 25 December 2026. Every sentence of a draft is washed under
   the pointer and dragged with Shift held, the one way, as the user
   chose on 21 December 2026, on every card alike, whichever is picked:
   into any card, where it is let go of, or out of every card to remove

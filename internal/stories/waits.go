@@ -332,7 +332,8 @@ func looksAt(b *store.Brief, s store.Story, items map[string]store.Item) bool {
 // headline leans further toward later first. They are as many as fill
 // Queued up to queuedMost of the stories that can wait the app queued,
 // byApp, the hacks it queued not counted, see ToTakeIn. A data story is never one, see NumbersToQueue, nor one whose
-// news is past, store.Brief.Aged. The queueing itself is
+// news is past, store.Brief.Aged, nor one whose items hold no words, see
+// Wordless. The queueing itself is
 // review.AutoQueue.
 func WaitsToQueue(b *store.Brief, acted, byApp map[string]bool) []string {
 	items := Items(b)
@@ -349,7 +350,7 @@ func WaitsToQueue(b *store.Brief, acted, byApp map[string]bool) []string {
 	var can []*store.Story
 	for i := range b.Stories {
 		s := &b.Stories[i]
-		if !CanWait(*s) || s.Score < waitScore || !untouched(b, s, acted) || DataStory(*s, items) || old[s.ID] {
+		if !CanWait(*s) || s.Score < waitScore || !untouched(b, s, acted) || DataStory(*s, items) || old[s.ID] || Wordless(*s, items) {
 			continue
 		}
 		can = append(can, s)

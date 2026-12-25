@@ -99,6 +99,10 @@ const StepBridge = "bridge"
 // the page at its link that says so.
 const StepReason = "reason"
 
+// StepWords is the words the drafts are written from, never found: neither
+// the story's items nor what research read says what the story is.
+const StepWords = "words"
+
 // Bridge says what lies between a fact and the story's news, so a draft
 // that tells both says how they belong together: Eigen Labs closes EigenDA,
 // its data service, to work on AI, so its customers move. Words is that in

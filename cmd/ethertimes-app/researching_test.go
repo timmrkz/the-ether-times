@@ -399,6 +399,71 @@ func TestAStoryTakenInIsResearchedThenDrafted(t *testing.T) {
 	}
 }
 
+// A story whose post holds no words, and of which research finds nothing,
+// gets no drafts: its pane says there was nothing to write them from, no
+// toast comes, and it no longer counts as worked on. The model made up four
+// drafts of such a story, report of 24 December 2026.
+func TestAStoryNothingSaysAWordOfGetsNoDrafts(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	s.Collect()
+	ended(t, s, idle)
+	now := mustToday(t, s)
+	bare := now.LeftOut[0].ID
+	if err := s.store.data.UpdateOpen(now.Brief, func(b *istore.Brief) error {
+		for i := range b.Items {
+			b.Items[i].Title, b.Items[i].Text = "", "https://t.co/x"
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var drafts int
+	var failed []string
+	s.tell = emitterFunc(func(name string, data ...any) bool {
+		if r, ok := firstOf[Researching](data); ok && r.Error != "" {
+			mu.Lock()
+			failed = append(failed, r.Error)
+			mu.Unlock()
+		}
+		return true
+	})
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		switch {
+		case strings.Contains(a.Schema, `"quote"`):
+			return `{"facts":[],"links":[],"note":"nothing new"}`, nil
+		case strings.Contains(a.Schema, `"drafts"`):
+			mu.Lock()
+			drafts++
+			mu.Unlock()
+		}
+		return standInModel(ctx, a)
+	}
+	if _, err := s.TakeIn(bare); err != nil {
+		t.Fatal(err)
+	}
+	s.researchRuns.Wait()
+	mu.Lock()
+	if drafts != 0 || len(failed) != 0 {
+		t.Errorf("%d asks for drafts and the toasts %q, want none of either", drafts, failed)
+	}
+	mu.Unlock()
+	st, err := s.Story(bare)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Cards) != 0 || st.Research == nil || len(st.Research.Runs) != 1 || len(st.Research.Runs[0].Steps) == 0 || st.Research.Runs[0].Steps[0].What != istore.StepWords {
+		t.Errorf("the pane shows %d cards and the research %+v, want none, and that no words were found", len(st.Cards), st.Research)
+	}
+	b, err := s.store.data.Brief(now.Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i := slices.IndexFunc(b.Stories, func(x istore.Story) bool { return x.ID == bare }); b.Stories[i].Began != 0 {
+		t.Errorf("the story still counts as worked on, begun at %d", b.Stories[i].Began)
+	}
+}
+
 // The research of a story taken in ends at once when Undo takes back
 // its taking in while it runs, and drafts nothing on it. Taken in
 // again, the story is researched again. Before, the research ran on for

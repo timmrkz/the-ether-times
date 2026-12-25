@@ -247,6 +247,25 @@ func (r *Review) DraftsLanded(brief, id string, at time.Time) error {
 	})
 }
 
+// NothingSaid keeps at the last run of research on story id of brief that
+// nothing says what the story is, so no drafts were written from it, see
+// stories.ErrNothingSaid. The research log at the foot of the pane shows
+// it, as every other thing a run came to that is no page. It is no act.
+func (r *Review) NothingSaid(brief, id string, at time.Time) error {
+	return r.onWork(brief, id, func(b *store.Brief) error {
+		s, err := story(b, id)
+		if err != nil {
+			return err
+		}
+		if s.Research == nil || len(s.Research.Ran) == 0 {
+			return nil
+		}
+		ran := &s.Research.Ran[len(s.Research.Ran)-1]
+		ran.Steps = append(ran.Steps, store.Step{What: store.StepWords, Words: "What the story is, to write drafts from", At: at})
+		return nil
+	})
+}
+
 // ResearchDrafted shows the round of drafts written from what research
 // found, as Redrafted does, Tim's act. Undo takes the drafts back and
 // sets the research aside with them, as he asked on 15 December 2026, so

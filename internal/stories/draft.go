@@ -1,6 +1,7 @@
 package stories
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -1020,17 +1021,24 @@ func opensNumber(s string) bool {
 // draft writes the first round of every story in the brief that has
 // none. A story of Tim's own is drafted only by his Write, from his
 // note: with no items, there is nothing else to draft it from. Nor is a
-// story his Write drafts now, see Drafting.
+// story his Write drafts now, see Drafting, nor one nothing says a word
+// of, see nothingSaid.
 func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, tell func(Progress)) error {
 	b, err := e.Store.Brief(id)
 	if err != nil {
 		return err
 	}
 	var todo []store.Story
+	items := Items(&b)
 	for _, s := range b.Stories {
-		if ToDraft(s) && (e.Drafting == nil || !e.Drafting(id, s.ID)) {
-			todo = append(todo, s)
+		if !ToDraft(s) || e.Drafting != nil && e.Drafting(id, s.ID) {
+			continue
 		}
+		if nothingSaid(s, items, s.Note) {
+			r.Wordless++
+			continue
+		}
+		todo = append(todo, s)
 	}
 	if len(todo) > 0 {
 		in, err := e.reading(id, b)
@@ -1189,6 +1197,47 @@ var ErrNothingToResearch = errors.New("write what the story is in its note first
 // it when nothing is asked either, and Research before its run.
 func Empty(s store.Story) bool { return s.Own() && strings.TrimSpace(s.Note) == "" }
 
+// ErrNothingSaid is Write or Research on a story whose items hold no
+// words and of which research found no fact, with no note: whatever the
+// drafts told, the model would have made up.
+var ErrNothingSaid = errors.New("nothing says what this story is: its posts hold no words, and research found nothing. Write what it is in its note, then press Write")
+
+// Wordless says the items s tells hold no words, in their titles, their
+// texts or what their links lead to: a post that is a picture or a link
+// alone. A link and an emoji are no words. The app takes no such story in
+// by itself, see ToTakeIn and WaitsToQueue, and drafts one only from what
+// research found or Tim wrote, see nothingSaid. Uniswap's post on 24 December
+// 2026 was a link alone, and got four made-up drafts that nothing marked:
+// the fact check had no source to hold them to. A story none of whose
+// items is known is not called wordless, nor one of Tim's own, whose note
+// says what it is, see Empty.
+func Wordless(s store.Story, items map[string]store.Item) bool {
+	if s.Own() {
+		return false
+	}
+	known := false
+	for _, id := range s.Told() {
+		it, ok := items[id]
+		if !ok {
+			continue
+		}
+		known = true
+		if wordCount(it) > 0 || len(pagesOf(it)) > 0 {
+			return false
+		}
+	}
+	return known
+}
+
+// nothingSaid says nothing tells a drafting of s what the story is: its items
+// are wordless, research found nothing on it, and asked, his note, is
+// empty. Ethereum's share of the story's part of the industry, Story.Share,
+// is no such word: of that alone four drafts told Ethereum's share in
+// place of the news.
+func nothingSaid(s store.Story, items map[string]store.Item, asked string) bool {
+	return strings.TrimSpace(asked) == "" && ResearchFile(s.Found()) == "" && Wordless(s, items)
+}
+
 // ErrNoModel is a drafting with no language model to ask.
 var ErrNoModel = errors.New("there is no language model to draft with. Choose one in Settings")
 
@@ -1232,6 +1281,9 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 	// Tim's own needs words in the one or the other.
 	if Empty(*s) && strings.TrimSpace(asked) == "" {
 		return 0, nil, Result{}, ErrNothingYet
+	}
+	if nothingSaid(*s, in.items, cmp.Or(strings.TrimSpace(asked), s.Note)) {
+		return 0, nil, Result{}, ErrNothingSaid
 	}
 	pages, unread := readNote(ctx, e.Pages, asked)
 	note := asked

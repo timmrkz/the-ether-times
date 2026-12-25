@@ -2328,6 +2328,32 @@ func TestThePaneListsWhatResearchDid(t *testing.T) {
 	}
 }
 
+// A run whose story nothing says a word of leaves its reason in the
+// research log at the foot of the pane, on top of the run's steps, as
+// something looked for and not found.
+func TestThePaneSaysThereWasNothingToWriteFrom(t *testing.T) {
+	t.Parallel()
+	r, id := briefOf(t, drafted("a"))
+	at := time.Date(2026, 12, 24, 13, 31, 0, 0, time.UTC)
+	if err := r.NothingSaid(id, "a", at); err != nil {
+		t.Fatalf("a story never researched: %v", err)
+	}
+	if err := r.Researched(id, "a", store.Research{Runs: 1, Ran: []store.Ran{{Start: at, Steps: []store.Step{{What: store.StepReason, Words: "Why"}}}}}, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.NothingSaid(id, "a", at); err != nil {
+		t.Fatal(err)
+	}
+	s, err := r.Story(id, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps := s.Research.Runs[0].Steps
+	if len(steps) != 2 || steps[0].What != store.StepWords || steps[0].Words == "" || steps[0].Found || steps[0].Failed || !steps[0].At.Equal(at) {
+		t.Errorf("the run's steps show %+v, want the words looked for and not found on top", steps)
+	}
+}
+
 // busyDay fills b as a busy day of Tim's fills a brief, his of 18
 // December 2026: 343 stories of 810 items, about 2.4 MB on the disk,
 // 10 of them in the brief with their drafts, 20 queued and the rest in

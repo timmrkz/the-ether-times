@@ -86,9 +86,9 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	}
 	// Work that ends with no drafts, stopped, failed or ended by Z, no
 	// longer counts as worked on now, see review.Halted.
-	drafted := false
+	placed := false
 	defer func() {
-		if !drafted {
+		if !placed {
 			s.placed(s.review.Halted(brief, id))
 		}
 	}()
@@ -263,6 +263,18 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	if err != nil && stopped(ctx) {
 		return s.stoppedToday()
 	}
+	if errors.Is(err, stories.ErrNothingSaid) {
+		// No failure: the log at the foot of the pane says it, and no
+		// toast comes over the work of a story the app researched by
+		// itself.
+		theLog.line(zerolog.InfoLevel, "research").Str("story", id).Msg("no drafts were written, since the story's items hold no words and research found none")
+		err := s.review.NothingSaid(brief, id, s.store.data.Now())
+		// Off the stories worked on before Today is read, so what the press
+		// answers shows it where it now stands.
+		s.placed(s.review.Halted(brief, id))
+		placed = true
+		return s.worked(err)
+	}
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("the drafts from the research file failed")
 		if errors.Is(err, stories.ErrNoFit) {
@@ -277,7 +289,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		s.answerReached(brief, id, round, c.Answer, sought.Key)
 	}
 	draft(1)
-	drafted = true
+	placed = true
 	if !pressed {
 		// Its drafts landing place it with no act, see review.Ended, so
 		// showing them after changes nothing more and logs no act either.
