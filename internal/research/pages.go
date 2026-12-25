@@ -267,11 +267,11 @@ func linesOf(title, text string) []line {
 	var columns []string
 	// loose ends a line made of short ones alone.
 	loose := func() {
-		// A name and a number that only stand one after the other may
-		// belong to two things.
+		// Short lines that only stand one after the other may be of two
+		// things, a name and the number of the next.
 		if head != "" {
 			l := line{text: head}
-			if !glued || !strings.ContainsFunc(head, unicode.IsDigit) {
+			if !glued {
 				l.fact = factOf(head)
 			}
 			out = append(out, l)

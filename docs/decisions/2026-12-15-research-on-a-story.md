@@ -419,3 +419,28 @@ work, 30 % of it on the notes of pages and 23 % on choosing the next ones.
   story for the next Research.
 - What a run finds, its facts, its questions and where it stops, is
   otherwise as before.
+
+## Later: the model points at a line, and a row says its columns
+
+In the reports of 19 to 24 December 2026 facts were thrown away since the
+model had not copied their sentence word for word, and their questions were
+closed for good. Pointing at a line fixed that, and then lost the numbers
+of dashboards, 22 of the 195 facts of data stories, since a page came as
+one run of text, with RISE's numbers beside Base's name.
+
+- **A number, not a quote.** A page comes to the model in numbered lines,
+  `linesOf`, and it answers with the line of each fact. Go takes the words.
+- **A page followed is read as it is built.** `laid` in
+  `internal/sources/page/` gives a heading, an entry, a number with its
+  name and a row under the names of its columns, each on a line with its
+  mark, `store.Linked.Laid`. The archive keeps it as the text of the page.
+- **What joins a number to its name is the page's own structure,** one
+  element that holds the two, or a cell and the head of its column, never
+  that one stands after the other. A row that does not fit its columns
+  stays text, and text of that kind is no fact: a missing fact is better
+  than a wrong one.
+- **The fact says it whole.** The page, the heading, and each number after
+  its column's name, so a draft and the fact check need no table.
+- Dropped: a table given to the model as it stands with a fact of its own
+  words, since that is a copy again, and a reader for each dashboard, since
+  the pages research opens are not known before.
