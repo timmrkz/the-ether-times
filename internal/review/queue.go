@@ -1,6 +1,7 @@
 package review
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -300,6 +301,9 @@ func (r *Review) actedOn(briefs []string, all []store.Decision) (map[string]bool
 	acted := map[string]bool{}
 	for id, ss := range named {
 		b, err := r.Store.Brief(id)
+		if errors.Is(err, store.ErrDamaged) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}

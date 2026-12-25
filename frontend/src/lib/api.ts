@@ -196,7 +196,7 @@ export interface SpeechModel {
 // and detail the problem or the folder it names.
 export interface Standing {
   state: "ok" | "warn" | "err";
-  says: "cloud" | "fetch" | "ready" | "folder" | "problem";
+  says: "cloud" | "fetch" | "ready" | "helper" | "folder" | "problem";
   detail?: string;
 }
 
@@ -210,9 +210,17 @@ export interface LanguageModel {
   // and Meta's Llama are the same kind of thing from two houses.
   maker: string;
   about: string;
-  // Bytes to fetch, and bytes of memory to run.
+  // Bytes of the model, and bytes of memory to run.
   download: number;
   needs: number;
+  // Bytes still to fetch, its helper with it or its helper alone, and
+  // bytes it takes on the disk now.
+  missing: number;
+  onDisk: number;
+  // What its helper takes of that, and the memory it takes beside needs,
+  // or 0 without one.
+  helperBytes: number;
+  helperNeeds: number;
   url: string;
   installed: boolean;
   // What this machine can do with it: "fits", "tight", "too big", or
@@ -244,14 +252,16 @@ export interface ModelRow {
   memory: string;
   size: string;
   installed: boolean;
-  // Whether it is the one in use, where there is a choice. Left out where
-  // there is none, and then being installed is being in use.
-  inUse?: boolean;
+  // Whether it is the one in use, which wears the tick the choice has.
+  inUse: boolean;
   // The room it takes on the disk, said when it is removed.
   room: string;
   // Whether the memory it needs is tight or too much for this machine,
   // which the memory it needs then wears in the colour of a warning.
   warn?: boolean;
+  // Set on the line of a model's helper, which belongs to the row above it
+  // and is no model to count.
+  helper?: boolean;
 }
 
 // The kinds of model, one download of each at a time.
@@ -279,6 +289,8 @@ export interface Download {
   kind: ModelKind;
   name: string;
   state: "running" | "failed" | "stopped";
+  // How much it fetches in all.
+  bytes: number;
   // How far it has come, from 0 to 1, or -1 when it cannot say.
   fraction: number;
   // Seconds left, or -1 when it cannot say.
@@ -344,6 +356,7 @@ export const api = {
   installLanguageModel: (name: string) => call<void>("InstallLanguageModel", name),
   cancelDownload: (kind: ModelKind) => call<void>("CancelDownload", kind),
   removeSpeechModel: (name: string) => call<void>("RemoveSpeechModel", name),
+  removeHelper: (name: string) => call<void>("RemoveHelper", name),
   removeLanguageModel: (name: string) => call<void>("RemoveLanguageModel", name),
   useLanguageModel: (name: string) => call<string>("UseLanguageModel", name),
   installEmbeddingModel: (name: string) => call<void>("InstallEmbeddingModel", name),
@@ -462,19 +475,21 @@ export const api = {
   // write, and an empty map gives every act its own key back.
   shortcuts: () => call<Record<string, string> | null>("Shortcuts"),
   setShortcuts: (keys: Record<string, string>) => call<Record<string, string> | null>("SetShortcuts", keys),
-  noteDone: (brief: string, id: string) => call<void>("NoteDone", brief, id),
+  noteDone: (brief: string, id: string) => call<Today>("NoteDone", brief, id),
   // The drafts of a story and Tim's own wording, see briefing.go. n is a
   // draft's place among the story's drafts, -1 for Tim's own.
   pickDraft: (id: string, n: number, at: number) => call<Today>("PickDraft", id, n, at),
-  editDraft: (id: string, at: number, headline: string, blurb: string) =>
-    call<void>("EditDraft", id, at, headline, blurb),
+  // Every word typed names the brief it was typed on, see writtenOn on
+  // the Go side.
+  editDraft: (brief: string, id: string, at: number, headline: string, blurb: string) =>
+    call<void>("EditDraft", brief, id, at, headline, blurb),
   // What the email reads where a story was typed into in Preview, and
   // what it read there when that was last kept, or gone into. draft is the
   // one the email showed there, PreviewField's.
-  editEmail: (id: string, draft: number, before: EmailWords, now: EmailWords) => call<void>("EditEmail", id, draft, before, now),
+  editEmail: (brief: string, id: string, draft: number, before: EmailWords, now: EmailWords) => call<void>("EditEmail", brief, id, draft, before, now),
   // Logs what was typed into a story, or into the brief's subject for "",
-  // once the field is left.
-  editDone: (id: string) => call<void>("EditDone", id),
+  // once the field is left, and gives Today with it, see today.logged.
+  editDone: (brief: string, id: string) => call<Today>("EditDone", brief, id),
   redraft: (id: string, asked: string) => call<Today>("Redraft", id, asked),
   // polish makes the card picked read as one piece, in its place, see
   // stories.Polish.
@@ -485,7 +500,7 @@ export const api = {
   // stopStory stops the Research or the Write running on a story at
   // once, and the press that started it answers, see EtherTimes.StopStory.
   stopStory: (id: string) => call<void>("StopStory", id),
-  retitle: (title: string) => call<void>("Retitle", title),
+  retitle: (brief: string, title: string) => call<void>("Retitle", brief, title),
   // The email as it goes out, and its checks, which then run again on
   // what changed and tell the window with onPreview.
   preview: () => call<Preview>("Preview"),
@@ -684,6 +699,7 @@ export function embeddingRow(m: EmbeddingModel): ModelRow {
     memory: "",
     size: size(m.download),
     room: size(m.download),
+    inUse: m.inUse,
     installed: m.installed,
   };
 }
@@ -697,26 +713,56 @@ export function speechRow(m: SpeechModel): ModelRow {
     memory: "",
     size: size(m.installed ? m.unpacked : m.download),
     room: size(m.unpacked),
+    inUse: m.inUse,
     installed: m.installed,
   };
 }
 
-export function languageRow(m: LanguageModel, pickable = false): ModelRow {
-  const { warn } = fitNote(m.fit, m.recommended);
-  const needs = memorySize(m.needs);
+// What a language model needs and takes is said with its helper in it,
+// everywhere: under the choice, in the list and here, so the numbers agree
+// and add up.
+export const languageMemory = (m: LanguageModel): string => memorySize(m.needs + m.helperNeeds);
+export const languageSize = (m: LanguageModel): string => size(m.installed ? m.onDisk : m.missing);
+
+export function languageRow(m: LanguageModel): ModelRow {
   return {
     name: m.name,
     label: m.title,
     title: m.title,
     maker: m.maker,
-    memory: `needs ${needs} of memory`,
-    size: size(m.download),
-    room: size(m.download),
-    inUse: pickable ? m.inUse : undefined,
+    memory: `${languageMemory(m)} of memory`,
+    size: languageSize(m),
+    room: size(m.onDisk),
+    inUse: m.inUse,
     installed: m.installed,
-    warn,
+    warn: fitNote(m.fit).warn,
   };
 }
+
+// The helper of a language model, a line under the model it belongs to and
+// a part of its numbers, so it can be removed alone. Its name is the
+// model's with this in front, since the Go side knows a helper by its
+// model.
+const helperMark = "helper of ";
+export function helperRow(m: LanguageModel): ModelRow {
+  return {
+    name: helperMark + m.name,
+    label: `the helper of ${m.title}`,
+    title: "With a helper that makes it write faster",
+    maker: "",
+    memory: m.helperNeeds > 0 ? `${memorySize(m.helperNeeds)} of it` : "",
+    size: `${size(m.helperBytes)} of it`,
+    room: size(m.helperBytes),
+    inUse: false,
+    installed: true,
+    helper: true,
+  };
+}
+
+// removeModelRow removes what a row of the language models stands for, a
+// model with its helper or a helper alone.
+export const removeModelRow = (name: string): Promise<void> =>
+  name.startsWith(helperMark) ? api.removeHelper(name.slice(helperMark.length)) : api.removeLanguageModel(name);
 
 // A size in bytes the way a download is always quoted: metric, a thousand
 // bytes to the kilobyte, and never more than one decimal. Under a megabyte
@@ -1058,7 +1104,6 @@ export interface SourcesPage {
   read: number;
   healthy: number;
   failing: number;
-  empty: number;
   look: number;
   suggested: number;
   sources: SourceRow[];
@@ -1092,11 +1137,11 @@ export interface SourceRow {
   state: string;
   // wait is a source not read for want of a key or a budget, some a site
   // read but for some of its places.
-  health: "new" | "good" | "warn" | "some" | "bad" | "wait";
+  health: "new" | "good" | "some" | "bad" | "wait";
   says: string;
   // The rest of what Health says, behind the row's info mark: that it
   // was not collected yet, how often it failed and what the last failure
-  // said, which places of a site failed, how long nothing new came, or why it was skipped. Empty for OK.
+  // said, which places of a site failed, why it was skipped, or for how long an OK source had nothing new. Empty when there is nothing more.
   why: string;
   // Listed under Failing, as Go judges it.
   look: boolean;
@@ -1480,4 +1525,10 @@ export function onResearch(fn: (r: Researching) => void): () => void {
 // ends, or the sign-in is removed, see xsignin.go.
 export function onKeys(fn: (k: KeyState[]) => void): () => void {
   return Events.On("keys", (ev) => fn(ev.data as KeyState[]));
+}
+
+// A brief that is damaged, in the words of its toast, see
+// damaged.go.
+export function onDamaged(fn: (text: string) => void): () => void {
+  return Events.On("damaged", (ev) => fn(String(ev.data)));
 }

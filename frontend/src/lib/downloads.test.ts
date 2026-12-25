@@ -10,7 +10,7 @@ const state = (...downloads: Partial<Download>[]): ModelsState => ({
   hasServer: true,
   modelsDir: "",
   home: "",
-  downloads: downloads.map((d) => ({ kind: "language", name: "m", state: "running", fraction: -1, remaining: -1, ...d })),
+  downloads: downloads.map((d) => ({ kind: "language", name: "m", state: "running", bytes: 1e9, fraction: -1, remaining: -1, ...d })),
 });
 
 describe("the dot on Settings in the sidebar", () => {

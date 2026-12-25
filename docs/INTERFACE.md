@@ -56,6 +56,8 @@ The query of the page tells the fake Go side what to pretend,
 | `?linux` | the app on Linux |
 | `?keys` | every key saved, and X connected as @ethertimes |
 | `?downloads` | a download of each model running, over three seconds |
+| `?nohelper` | the language model here, its helper still to download |
+| `?models` | a second language model here, not in use |
 | `?denied` | the clipboard refuses what it is given |
 | `?deaf` | Dictate hears nothing, and `?ends` stops by itself once the sentences are said |
 | `?makebuild` | a build made by make, which follows nothing until a channel is picked |
@@ -299,6 +301,12 @@ the page says. The icon is now moved by the page, by `top` in
   which draft it was typed over, from a card and from the email alike, or
   it takes the place of the draft that landed. Cmd+Z there takes back the
   typing, in the email's frame too.
+- What is typed shows everywhere at its key, not once it is left. A row's
+  headline, a card's name and the reading time waited for Go to log the
+  typing, and the email opened in the preview for a moment as it read
+  before. Go's answer to the leaving is Today with the words in it, so
+  they change places in one step and nothing flickers, see `logged` in
+  `lib/today.svelte.ts`.
 - What a held key does ends as the app loses the keyboard. A Mac tells
   the key coming up to the app in front, so M let go of after Cmd+Tab left
   the microphone on, and the next M ended that dictation rather than start

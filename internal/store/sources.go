@@ -146,8 +146,12 @@ type Collection struct {
 	// Found is how many items were new.
 	Found int `json:"found"`
 	// Error is why it failed, empty when it did not.
-	Error string        `json:"error,omitempty"`
-	Took  time.Duration `json:"took"`
+	Error string `json:"error,omitempty"`
+	// Hung says the Error is that the collection gave up on it, since it
+	// had not answered when every other source was read, see collect's
+	// patience.
+	Hung bool          `json:"hung,omitempty"`
+	Took time.Duration `json:"took"`
 	// Filled is how much of Took went into work that could wait, which
 	// only fills the time the other sources take, see sources.Room.
 	Filled time.Duration `json:"filled,omitempty"`
@@ -222,8 +226,6 @@ func (s Source) SpentIn(at time.Time) int64 {
 const (
 	HealthNew  = "new"
 	HealthGood = "good"
-	// HealthEmpty has found nothing for Empty.
-	HealthEmpty = "warn"
 	// HealthFailed failed the last time it was read.
 	HealthFailed = "bad"
 	// HealthSome was read, but for some of the places of its site.
@@ -233,19 +235,21 @@ const (
 	HealthWaiting = "wait"
 )
 
-// Empty is how long without a new item makes a source empty, see the
-// spec's Health.
-const Empty = 14 * 24 * time.Hour
+// quietAfter is how long without a new item before a source's health says
+// for how long. It is OK all the same.
+const quietAfter = 14 * 24 * time.Hour
 
 // HealthAt says how the source stands at now, as a state, the words
 // Sources shows, and why: OK, New with that it was not collected yet,
-// Failed with how often and what the last failure said, Empty with how
-// long nothing came, Skipped with why it could not be read, Cut with
+// Failed with how often and what the last failure said, OK with how long
+// nothing came, Skipped with why it could not be read, Cut with
 // what its last read left out as far more than usual, or how many places
 // of its site failed, 2 failed, while others were read. The
 // words are a word or two, so the column of Health is narrow, and why is
 // behind the row's info mark, as Tim asked on 14 December 2026. A source whose last collection failed says so at
-// once, in its row, so the one that failed is the one Tim sees.
+// once, in its row, so the one that failed is the one Tim sees. One that
+// was read and had nothing new is OK, however long, as the user asked on
+// 24 December 2026: nobody has to post.
 func (s Source) HealthAt(now time.Time) (state, words, why string) {
 	if len(s.Health) == 0 {
 		return HealthNew, "New", "Not collected yet"
@@ -283,8 +287,8 @@ func (s Source) HealthAt(now time.Time) (state, words, why string) {
 	if since.IsZero() {
 		since = s.Added
 	}
-	if quiet := now.Sub(since); quiet >= Empty {
-		return HealthEmpty, "Empty", fmt.Sprintf("Nothing new for %d days", int(quiet/(24*time.Hour)))
+	if quiet := now.Sub(since); quiet >= quietAfter {
+		return HealthGood, "OK", fmt.Sprintf("Nothing new for %d days", int(quiet/(24*time.Hour)))
 	}
 	return HealthGood, "OK", ""
 }
@@ -305,15 +309,14 @@ func (s Source) Due() bool {
 }
 
 // NeedsLook says Tim should look at the source at now: one collections
-// read failed, or some places of it did, is empty, or waits for a key or a
-// budget. Sources lists it under
+// read failed, or some places of it did, or waits for a key or a budget. Sources lists it under
 // Failing, and the source Today says failed is one of them.
 func (s Source) NeedsLook(now time.Time) bool {
 	if !s.Due() {
 		return false
 	}
 	switch state, _, _ := s.HealthAt(now); state {
-	case HealthFailed, HealthSome, HealthEmpty, HealthWaiting:
+	case HealthFailed, HealthSome, HealthWaiting:
 		return true
 	}
 	return false
@@ -325,10 +328,10 @@ type Tally struct {
 	// Listed is every source Sources lists, Read the ones collections
 	// read, active or on probation, see Source.Due.
 	Listed, Read int
-	// Healthy, Failing, Empty and Waiting count the read sources by their
+	// Healthy, Failing and Waiting count the read sources by their
 	// health, one some places of failed as Failing, Look the ones that need a look, see NeedsLook.
-	Healthy, Failing, Empty, Waiting, Look int
-	Suggested                              int
+	Healthy, Failing, Waiting, Look int
+	Suggested                       int
 }
 
 // Listed is every source Sources lists, in the order they were added:
@@ -363,8 +366,6 @@ func (d *Data) Tally(now time.Time) Tally {
 			t.Healthy++
 		case HealthFailed, HealthSome:
 			t.Failing++
-		case HealthEmpty:
-			t.Empty++
 		case HealthWaiting:
 			t.Waiting++
 		}

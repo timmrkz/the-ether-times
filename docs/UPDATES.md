@@ -438,9 +438,11 @@ why its build never reached the Updates page. It stays refused until the
 channel's next push, since a check that refused it once refuses it every
 time. When publish.yml is started by hand with retry, it is tried again.
 
-A publish that breaks for any other reason, mostly GitHub or Apple's
-time-stamp server not answering, says nothing about the build, so it is
-tried again without being asked:
+Only what is wrong with the build itself is a refusal, the type `refusal`
+in `cmd/ethertimes-release/plan.go`. A publish that breaks for any other
+reason, mostly GitHub or Apple's time-stamp server not answering, but also
+a signer that fails or a certificate that is missing, says nothing about
+the build, so it is tried again without being asked:
 
 - **The request.** What reads from GitHub, or may reach it twice, is
   asked again after 2, 10 and 30 seconds, see `steady` in
@@ -979,9 +981,12 @@ never ends with no app open, starts the new build's program once, told only to l
 moves the app aside into `update-before` in the app's folder, and moves
 the new build into its place. When the new build does not go in whole,
 the old app is put back. It only ever replaces a `.app`, only with a
-build the updater unpacked, and never an app that is still running. When
-it goes wrong, why is in `$TMPDIR/ethertimes-install-<pid>.log`. When it
-goes right, it leaves no log.
+build the updater unpacked, and never an app that is still running. An
+app opened again while the step was at work is left whole, by a lock
+every open app holds, `running.go`. It finds the build again by itself,
+and it goes in when that app quits. When the step goes wrong, why is in
+`$TMPDIR/ethertimes-install-<pid>.log`. When it goes right, it leaves no
+log.
 
 **A build that does not start is undone.** Under the hardened runtime
 macOS ends a program whose library it refuses before any of our code
@@ -992,7 +997,8 @@ stand, and then the build before goes. On Relaunch the step opens the
 new build and waits a minute for that. When it does not come, the step
 ends the new build, puts the build before back and opens it. Put in place
 on quit, nobody waits, so each start counts itself, and the third start
-after two that did not say they started puts the build before back.
+after two that did not say they started puts the build before back. With
+another copy of the app open it does not, and a later start does.
 The settings and the library stay as the new build left them. The build
 is written down in `update-failed.json`, the app does not take it again
 by itself, and the Updates page says The newest build did not start.

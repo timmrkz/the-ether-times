@@ -78,9 +78,11 @@ type hostedModel struct {
 	size int
 	llamaServer
 	err error
-	// stalled is set when it stopped answering in the middle of an ask,
-	// see modelHost.stalled.
-	stalled bool
+	// ending is set when no ask may join it any more and the last to let
+	// go of it stops it, kept or not: it stopped answering in the middle
+	// of an ask, see modelHost.stalled, or it would start another way now,
+	// see modelHost.renew.
+	ending bool
 	// ready is closed when the server has loaded the model, or failed to.
 	ready chan struct{}
 	users int
@@ -181,8 +183,28 @@ func (host *modelHost) stalled(url string) {
 	host.mu.Lock()
 	defer host.mu.Unlock()
 	if h := host.model; h != nil && loaded(h) && h.url == url {
-		h.stalled = true
+		h.ending = true
 	}
+}
+
+// renew has the model in the file model started anew by the next ask: it
+// stops at once when nobody holds it, and otherwise once the last ask it is
+// answering is done, for what it is started with changed: its helper came
+// or went, see helper.go.
+func (host *modelHost) renew(model string) {
+	host.mu.Lock()
+	defer host.mu.Unlock()
+	h := host.model
+	if h == nil || h.model != model {
+		return
+	}
+	h.ending = true
+	if h.users > 0 || !loaded(h) {
+		return
+	}
+	h.shutLocked()
+	host.model = nil
+	host.changedLocked()
 }
 
 // modelThere says whether this model is loaded or on its way, at any size.
@@ -213,7 +235,7 @@ func (e *Engine) hold(ctx context.Context, m LocalModel, size int,
 			return "", nil, ErrCancelled
 		case h == nil:
 			return e.load(ctx, m, size)
-		case h.model == m.Model && h.size >= size && !h.stalled:
+		case h.model == m.Model && h.size >= size && !h.ending:
 			h.users++
 			host.news.WakeLocked()
 			if h.idle != nil {
@@ -323,10 +345,10 @@ func (h *hostedModel) release(keep time.Duration) {
 		// It was replaced or stopped. Nothing of it is running.
 		return
 	}
-	if host.kept == h.model && !h.stalled {
+	if host.kept == h.model && !h.ending {
 		return
 	}
-	if keep <= 0 || h.stalled {
+	if keep <= 0 || h.ending {
 		h.shutLocked()
 		host.model = nil
 		return

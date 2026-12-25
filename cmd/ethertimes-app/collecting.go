@@ -732,6 +732,8 @@ func logRead(o collect.Outcome) {
 		ev = ev.Int("tries", o.Tries)
 	}
 	switch {
+	case o.Hung:
+		ev.Str("why", o.Error).Msg("a source that hung was given up")
 	case o.Error != "":
 		ev.Str("why", o.Error).Msg("a source failed")
 	case o.Skipped != "":

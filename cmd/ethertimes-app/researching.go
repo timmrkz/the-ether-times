@@ -93,7 +93,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		}
 	}()
 	// As many researches at once as the model answers asks at once, see
-	// researchRoom: more would each wait behind the others' asks and all
+	// modelSlots: more would each wait behind the others' asks and all
 	// end late. A run waiting its turn shows its place in the line, and
 	// the story is read once its turn comes, with what changed meanwhile.
 	// The run as it goes, once its turn came, so the line at the foot of
@@ -143,6 +143,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	var sought discover.Sought
 	run := research.Run{
 		Model: e.Model,
+		Slots: s.modelSlots(),
 		Read:  s.readPage,
 		Now:   s.store.data.Now,
 		// A data story reads what the dashboards say behind its finding
@@ -450,11 +451,12 @@ func (t *turn) takeAs(ctx context.Context, place func(int), behind bool) (func()
 	return nil, context.Cause(ctx)
 }
 
-// researchRoom is how many runs of research go at once: as many as the
-// language model chosen in Settings answers asks at once on this Mac,
-// see engine.Machine.Slots, two on Tim's, which he chose on 19 December
-// 2026 after timing them. One that cannot be found answers one.
-func (s *EtherTimes) researchRoom() int {
+// modelSlots is how many asks the language model chosen in Settings
+// answers at once on this Mac, see engine.Machine.Slots, two on Tim's,
+// which he chose on 19 December 2026 after timing them. As many runs of
+// research go at once, and a run alone notes as many pages, and a Collect
+// judges as many stories. One that cannot be found answers one.
+func (s *EtherTimes) modelSlots() int {
 	if s.store == nil || s.store.machine == nil {
 		return 1
 	}
@@ -727,7 +729,7 @@ type Researching struct {
 	Story    string  `json:"story"`
 	Fraction float64 `json:"fraction"`
 	Place    int     `json:"place,omitempty"`
-	// Room is how many researches run at once, see researchRoom, so a
+	// Room is how many researches run at once, see modelSlots, so a
 	// Research pressed beside them says its place in the frame of the
 	// press, see placeAtPress in the window.
 	Room     int  `json:"room,omitempty"`
@@ -769,7 +771,7 @@ func (l *liveRun) now(step, link string) {
 // liveReads is the pages each run going now kept, by its brief and
 // story, which the line at the foot of its pane opens before the run is
 // kept on the story, see OpenReadPage. As many runs go at once as the
-// language model answers asks, see researchRoom.
+// language model answers asks, see modelSlots.
 type liveReads struct {
 	mu   sync.Mutex
 	runs map[[2]string]map[string]bool

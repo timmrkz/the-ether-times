@@ -26,6 +26,9 @@ import (
 type model struct {
 	mu                 sync.Mutex
 	note, narrow, plan func(user string) string
+	// check is the last turn's ask of what the facts answer, plan's answer
+	// when it is nil.
+	check func(user string) string
 	// split splits Tim's note, nil for a model whose split fails.
 	split func(user string) string
 	// bridges finds the bridges of the story, nil for a model that finds
@@ -59,6 +62,12 @@ func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 	case askSystem:
 		m.asks["ask"]++
 		return m.plan(a.User), nil
+	case checkSystem:
+		m.asks["check"]++
+		if m.check == nil {
+			return m.plan(a.User), nil
+		}
+		return m.check(a.User), nil
 	case splitSystem:
 		if m.split == nil {
 			return "", errors.New("the model failed")
@@ -167,6 +176,97 @@ func TestTwoTurnsWithNothingNewStopTheRun(t *testing.T) {
 	}
 	if m.asks["narrow"] != 0 {
 		t.Errorf("narrowed %d times with no new fact", m.asks["narrow"])
+	}
+}
+
+// A model that answers two asks at once notes two pages of a turn at once,
+// and the run comes out as with one after the other, whichever notes come
+// first: the facts by the same ids, the trail in the same order, a page
+// that says what the one under way says read once, and the model shown
+// the same.
+func TestTwoPagesNotedAtOnceGiveWhatOneAfterTheOtherDoes(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	read := pages{}
+	items[0].Links = nil
+	for i := range 8 {
+		link := fmt.Sprintf("https://devnet%d.example/p", i)
+		text := fmt.Sprintf("Devnet 3 has client number %d on it.", i)
+		if i == 2 || i == 5 {
+			// The page before it, copied, long enough to be told by.
+			text = fmt.Sprintf("Devnet 3 has client number %d on it.", i-1)
+		}
+		text += strings.Repeat(" Every client team runs its own nodes there.", 8)
+		// Each page links to the one before and the one after.
+		read[link] = Page{Title: "Devnet 3", Text: text, Links: []string{fmt.Sprintf("https://devnet%d.example/p", i+1), fmt.Sprintf("https://devnet%d.example/p", i-1), fmt.Sprintf("https://deep%d.example/p", i)}}
+		items[0].Links = append(items[0].Links, link)
+	}
+	read["https://devnet3.example/p"] = Page{Title: "Devnet 3", Text: "The model makes nothing of it."}
+	delete(read, "https://devnet6.example/p")
+	note := func(user string) string {
+		i := strings.Index(user, "Devnet 3 has client number")
+		if strings.Contains(user, "The model makes nothing of it.") {
+			return "nothing that fits"
+		}
+		if i < 0 {
+			return `{"facts":[],"links":[],"note":"nothing"}`
+		}
+		return `{"facts":[{"quote":"` + strings.SplitN(user[i:], ".", 2)[0] + `","answers":[1]}],"links":[{"n":1,"for":[2]},{"n":2,"for":[3]}],"note":"a client"}`
+	}
+	type ran struct {
+		Research store.Research
+		Counts   Counts
+		Turns    []Turn
+		Kept     []store.Read
+		Pages    []store.ResearchPage
+	}
+	run := func(slots int, notes func(ctx context.Context, a stories.Ask, answer stories.Model) (string, error)) (ran, []string) {
+		var got ran
+		var mu sync.Mutex
+		var shown []string
+		m := &model{narrow: keepAll, plan: noPlan, note: note}
+		r := Run{Slots: slots, Read: read.read, Now: func() time.Time { return day },
+			Questions: []string{"What exactly happened?", "Compared to what?", "Why this way?", "Who runs it?", "Since when?"},
+			Told:      func(t Turn) { got.Turns = append(got.Turns, t) },
+			Kept:      func(r store.Read) { got.Kept = append(got.Kept, r) },
+			KeepPages: func(p []store.ResearchPage) { got.Pages = append(got.Pages, p...) },
+			Model: func(ctx context.Context, a stories.Ask) (string, error) {
+				if a.System != noteSystem {
+					return m.ask(ctx, a)
+				}
+				mu.Lock()
+				shown = append(shown, a.User)
+				mu.Unlock()
+				return notes(ctx, a, m.ask)
+			}}
+		var err error
+		if got.Research, got.Counts, err = r.Research(context.Background(), s, items); err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(shown)
+		return got, shown
+	}
+	alone, shownAlone := run(1, func(ctx context.Context, a stories.Ask, answer stories.Model) (string, error) { return answer(ctx, a) })
+	if len(alone.Research.Facts) < 3 || alone.Counts.Failed < 2 || alone.Counts.Turns < 2 {
+		t.Fatalf("%+v found %d facts, want several, over turns, with one page that cannot be read and one that cannot be noted", alone.Counts, len(alone.Research.Facts))
+	}
+	// The story's own item is noted only once another page is, which
+	// would never come one after the other.
+	other := make(chan struct{})
+	var once sync.Once
+	both, shownBoth := run(2, func(ctx context.Context, a stories.Ask, answer stories.Model) (string, error) {
+		if strings.Contains(a.User, "Page: https://news.example/devnet") {
+			<-other
+		} else {
+			defer once.Do(func() { close(other) })
+		}
+		return answer(ctx, a)
+	})
+	if !reflect.DeepEqual(both, alone) {
+		t.Errorf("two at once gave %+v, want %+v", both, alone)
+	}
+	if !slices.Equal(shownBoth, shownAlone) {
+		t.Errorf("two at once showed the model %q, want %q", shownBoth, shownAlone)
 	}
 }
 
@@ -341,6 +441,87 @@ func TestAQuestionLeftOpenIsSearchedForBeforeTheLastTurn(t *testing.T) {
 	}
 	if slices.Sort(from); !slices.Equal(from, []string{forum, team}) {
 		t.Errorf("the answer is from %q, want the two pages searched for", from)
+	}
+}
+
+// No turn reads what the last one would plan, so it is not asked for
+// links or for questions of the story's own, only which questions its
+// facts answer, and that still closes them. A question it leaves open
+// stays open while links are left, which the drafts are not told as not
+// found.
+func TestTheLastTurnPlansNothingNobodyReads(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	read := pages{}
+	for i := range 20 {
+		link := fmt.Sprintf("https://devnet%d.example/p", i)
+		read[link] = Page{Title: "Devnet 3", Text: fmt.Sprintf("Devnet 3 has client number %d on it.", i)}
+		items[0].Links = append(items[0].Links, link)
+	}
+	var asked []string
+	for i := range 8 {
+		asked = append(asked, fmt.Sprintf("Compared to what, %d?", i))
+	}
+	var plans, checks []string
+	m := &model{narrow: keepAll, note: func(user string) string {
+		i := strings.Index(user, "Devnet 3 has client number")
+		if i < 0 {
+			return `{"facts":[],"links":[],"note":"nothing"}`
+		}
+		return `{"facts":[{"quote":"` + strings.SplitN(user[i:], ".", 2)[0] + `","answers":[]}],"links":[],"note":"a client"}`
+	}, plan: func(user string) string {
+		plans = append(plans, user)
+		return noPlan(user)
+	}, check: func(user string) string {
+		checks = append(checks, user)
+		return `{"answered":[{"question":2,"facts":[1,2]}]}`
+	}}
+	var steps []string
+	run := Run{Model: m.ask, Read: read.read, Questions: asked, Doing: func(step, _ string) { steps = append(steps, step) }}
+	prior := store.Research{Runs: 1}
+	for i, q := range asked {
+		prior.Questions = append(prior.Questions, store.Question{ID: i + 1, Text: q, State: store.QuestionOpen})
+	}
+	for i := range 20 {
+		prior.Frontier = append(prior.Frontier, store.Lead{Link: fmt.Sprintf("https://devnet%d.example/p", i), Step: 1, For: []int{2, 3, 4, 5, 6, 7, 8}})
+	}
+	s.Research = &prior
+	res, c, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Turns != maxTurns || len(plans) != maxTurns-1 || len(checks) != 1 {
+		t.Fatalf("%d turns made %d plans and %d checks, want a plan after each turn but the last, and one check", c.Turns, len(plans), len(checks))
+	}
+	if !strings.Contains(plans[0], "https://devnet") || strings.Contains(checks[0], "https://") || !strings.Contains(checks[0], "Compared to what, 1?") || !strings.Contains(checks[0], "Devnet 3 has client number") {
+		t.Errorf("the check was shown %q, want the questions and the facts, and no link", checks[0])
+	}
+	if q := res.Questions[1]; q.State != store.QuestionAnswered || c.Closed != 1 {
+		t.Errorf("the question the check answered is %+v, %d closed", q, c.Closed)
+	}
+	if len(res.Frontier) == 0 || res.Questions[2].State != store.QuestionOpen {
+		t.Errorf("a question with links left for it is %+v with %d links left, want it open", res.Questions[2], len(res.Frontier))
+	}
+	if last := steps[len(steps)-1]; last != StepSorting {
+		t.Errorf("the last step said is %q, want %q, since no page is planned", last, StepSorting)
+	}
+}
+
+// A question no link is left for is not found after the last turn as after
+// any other, so the drafts are told no page answered it, though this turn
+// picks no links. With no question open it asks the model nothing.
+func TestAQuestionLeftAfterTheLastTurnIsNotFound(t *testing.T) {
+	t.Parallel()
+	for name, turn := range map[string]int{"a turn that planned": 2, "the last": maxTurns} {
+		st := &state{res: &store.Research{Questions: []store.Question{{ID: 1, Text: "Who?", State: store.QuestionOpen}}, Frontier: []store.Lead{{Link: "https://a.example/1", Step: 1}}}}
+		if st.settle(turn); st.res.Questions[0].State != store.QuestionUnfound {
+			t.Errorf("after %s the question is %s, want it not found", name, st.res.Questions[0].State)
+		}
+	}
+	m := &model{plan: noPlan}
+	st := &state{res: &store.Research{Questions: []store.Question{{ID: 1, Text: "Who?", State: store.QuestionAnswered}}}}
+	if n, err := (Run{Model: m.ask}).check(context.Background(), st); n != 0 || err != nil || m.asks["check"] != 0 {
+		t.Errorf("with nothing open the model was asked %d times and closed %d, %v", m.asks["check"], n, err)
 	}
 }
 
@@ -1042,7 +1223,7 @@ func TestEveryListOfAnAnswerHasAnEnd(t *testing.T) {
 			}
 		}
 	}
-	for name, schema := range map[string]string{"note": noteSchema, "narrow": narrowSchema(0, 32), "plan": askSchema, "split": splitSchema} {
+	for name, schema := range map[string]string{"note": noteSchema, "narrow": narrowSchema(0, 32), "plan": askSchema, "check": checkSchema, "split": splitSchema} {
 		var v any
 		if err := json.Unmarshal([]byte(schema), &v); err != nil {
 			t.Fatalf("%s: %v", name, err)

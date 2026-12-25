@@ -195,10 +195,13 @@ func firstFinding(text string) string {
 	return strings.TrimPrefix(first, "ethertimes-release: ")
 }
 
-// refused keeps what a command refused in the file a later step reads,
-// as well as saying it.
+// refused keeps why a command refused a build in the file a later step
+// reads, as well as saying it. Only a refusal is kept: a missing
+// certificate, a full disk or Apple's time-stamp server not answering says
+// nothing about the build, so its publish broke and is tried again. Every
+// error but the last of those was kept, and the build was given up for good.
 func refused(file string, err error, w io.Writer) error {
-	if err == nil || file == "" {
+	if file == "" || !isRefusal(err) {
 		return err
 	}
 	var b bytes.Buffer

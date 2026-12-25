@@ -1,6 +1,7 @@
 package stories
 
 import (
+	"errors"
 	"slices"
 	"strings"
 
@@ -97,6 +98,9 @@ func earlierNews(st *store.Store, b *store.Brief) ([]earlier, error) {
 	var out []earlier
 	for i := slices.Index(ids, b.ID) - 1; i >= 0; i-- {
 		p, err := st.Brief(ids[i])
+		if errors.Is(err, store.ErrDamaged) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}

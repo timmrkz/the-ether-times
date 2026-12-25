@@ -34,6 +34,14 @@ items by meaning and sets aside the items not about crypto, is fetched the same 
 model is still the only model file in the models folder. A download nobody agreed to is a download
 nobody wanted.
 
+The language model comes with a helper, 462 MB, in
+`~/.ethertimes/models/helper`: a small model that guesses the next words,
+which the language model checks several at a time, so it writes faster and
+writes the same, see `engine/helper.go`. A new download brings both. A Mac
+that has the language model already is offered the helper alone, by the
+same Download in Settings, and until then judges and writes as before. A
+Mac without the memory for it, about 32 GB, is not offered it.
+
 ### 3. llama-server is built by us and shipped beside the app
 
 `scripts/build-llama.sh` builds llama-server from llama.cpp at a pinned

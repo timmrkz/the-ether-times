@@ -14,7 +14,9 @@
   import {
     api,
     errorText,
+    helperRow,
     languageRow,
+    removeModelRow,
     memorySize,
     size,
     embeddingRow,
@@ -138,6 +140,10 @@
   const settingOf = (key: string) => editor.find((s) => s.key === key);
   const group = (name: EditorSetting["group"]) => editor.filter((s) => s.group === name);
 
+  // What is typed into the field of each setting and not saved yet, or
+  // refused.
+  let typedNow = $state<Record<string, string | undefined>>({});
+
   // The places Publish sends the brief to, a tile for each, as Tim chose
   // on 18 December 2026: its switch, what it sends, whether it is ready,
   // and the one setting it needs, right on the tile. Publish goes to
@@ -157,7 +163,7 @@
       name: "Substack",
       on: settingOf("publish_substack"),
       what: "Emails your Substack readers, by copy and paste",
-      ready: ((settingOf("substack_address")?.value as string) ?? "").trim() !== "",
+      ready: (typedNow.substack_address ?? String(settingOf("substack_address")?.value ?? "")).trim() !== "" && !fieldError.substack_address,
       readyText: "Ready",
       needs: "Needs its address",
       field: settingOf("substack_address"),
@@ -190,10 +196,6 @@
     clearTimeout(timers[s.key]);
     timers[s.key] = afterRest(() => save(s, raw), SAVE_AFTER);
   }
-
-  // What is typed into the field of each setting and not saved yet, or
-  // refused.
-  let typedNow = $state<Record<string, string | undefined>>({});
 
   // One save goes after the other, so neither what is kept nor what is
   // read back is ever older than what was saved last.
@@ -327,22 +329,15 @@
 
   function downloadLanguage() {
     const m = inUse;
-    if (m && !m.installed) languageInstall.start(() => api.installLanguageModel(m.name));
+    if (m && m.missing > 0) languageInstall.start(() => api.installLanguageModel(m.name));
   }
 
-  // The models on this Mac, folded under the choice. Here, what it needs
-  // is said by the one it is, and which one it is matters more.
+  // The models on this Mac, folded under the choice, each with its helper
+  // under it.
   const languageRows = $derived(
-    language
-      .filter((m) => m.installed)
-      .map((m) => ({
-        ...languageRow(m),
-        memory: m.inUse ? "Judges and writes now" : languageRow(m).memory,
-        note: "",
-        warn: false,
-      })),
+    language.filter((m) => m.installed).flatMap((m) => [languageRow(m), ...(m.helperBytes > 0 ? [helperRow(m)] : [])]),
   );
-  const languageRoom = $derived(size(language.filter((m) => m.installed).reduce((sum, m) => sum + m.download, 0)));
+  const languageRoom = $derived(size(language.filter((m) => m.installed).reduce((sum, m) => sum + m.onDisk, 0)));
 
   // The speech model, in the shape of the language model: one list of the
   // speech models, each with its size, Download beside it when the one in
@@ -837,7 +832,7 @@
         head="Judge and write with"
         line={languageLine}
         install={languageInstall}
-        download={inUse && !inUse.installed
+        download={inUse && inUse.missing > 0
           ? { onclick: downloadLanguage }
           : undefined}
         oncancel={() => languageInstall.cancel((why) => (problem = why))}
@@ -855,7 +850,7 @@
           oninstall: api.installLanguageModel,
           oncancel: () => api.cancelDownload("language"),
           onchange: modelsChanged,
-          onremove: api.removeLanguageModel,
+          onremove: removeModelRow,
         }}
       >
         {#if known && !known.hasServer}

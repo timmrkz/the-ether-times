@@ -149,8 +149,8 @@ type Kind struct {
 	Origins func(ctx context.Context, key string, budget sources.Budget, words string, from, to time.Time, leave []string) ([]sources.Origin, error)
 	// Quiet says a source of this kind gives nothing most days and is
 	// well all the same: a series of numbers gives an item only when
-	// something stands out in it. A read that worked counts as found for
-	// its health, so it is never Empty for being quiet.
+	// something stands out in it. Its yield never moves it on, see
+	// store.Data.Age.
 	Quiet bool
 	// Picked says Tim picked every item of this kind himself, a post he
 	// bookmarked, so neither the cut-off nor the day's share of the
@@ -484,6 +484,10 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 	var later []store.Source
 	l := newLine(round, perHost)
 	rooms, start := rooms(round), c.Store.Now()
+	// The waits for a source that hangs end with the round.
+	ctx, over := context.WithCancel(ctx)
+	defer over()
+	hang := newPatience(c, len(round), try)
 	var wg sync.WaitGroup
 	for range min(parallel, len(round)) {
 		wg.Go(func() {
@@ -501,7 +505,9 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 				// The room counts from the round's start, so a source read
 				// late in it has what is left.
 				room := sources.NewRoom(max(0, rooms[src.ID]-c.Store.Now().Sub(start)), c.Store.Now)
-				r := c.read(ctx, src, from, p.budgets, p.briefs, p.ran[src.ID], p.bars, p.w.isSeen, limits{most, callsCutoff(src, p.w.total), room})
+				reading, stop := hang.begin(ctx, src, c.Kinds[src.Kind])
+				r := c.read(reading, src, from, p.budgets, p.briefs, p.ran[src.ID], p.bars, p.w.isSeen, limits{most, callsCutoff(src, p.w.total), room})
+				stop()
 				l.done(src)
 				// What goes past the cut-off is left out before its links
 				// are followed, so a burst of spam costs nothing more.
@@ -510,6 +516,7 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 					p.mu.Lock()
 					later = append(later, src)
 					p.mu.Unlock()
+					hang.done(ctx)
 					continue
 				}
 				// A wire's items retell, and link many pages, so what
@@ -520,6 +527,7 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 					p.fl.follow(ctx, r.res.Items, p.w.isSeen)
 				}
 				p.w.write(ctx, src, r, try+1)
+				hang.done(ctx)
 			}
 		})
 	}
@@ -544,13 +552,16 @@ func slowest(s store.Source) time.Duration {
 	return most
 }
 
+// leastTimes is how many reads of a source its health has to keep to say
+// how long the source takes.
+const leastTimes = 3
+
 // usualTook is how long the source usually has to take, the lower median
 // of the times its health keeps, less what it filled its room with, see
 // sources.Room. A source with fewer than leastTimes kept says nothing
 // yet: its first read may be a long one, a history read the first time,
 // and would widen every other source's room to its length.
 func usualTook(s store.Source) time.Duration {
-	const leastTimes = 3
 	var all []time.Duration
 	for _, c := range s.Health {
 		if c.Skipped == "" {
@@ -731,6 +742,11 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 		}
 		r.at = c.Store.Now()
 		r.took, r.filled = r.at.Sub(start), held.room.Filled()
+		// Whatever a read given up on brought may be part of what there
+		// is, and the next Collect reads it whole.
+		if errors.Is(context.Cause(ctx), errHung) {
+			r.res, r.err, r.skipped = sources.Result{}, errHung, ""
+		}
 	}()
 	req := sources.Request{Source: src, Since: from, Fresh: store.FreshFrom(start), Most: held.most, Room: held.room}
 	if kind.Walks {
@@ -1006,7 +1022,7 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 	health.Calls = r.res.Calls
 	health.Visited, health.Missed, health.Misses = w.c.Kinds[src.Kind].missed(src, r.res)
 	if r.err != nil {
-		health.Error = r.err.Error()
+		health.Error, health.Hung = r.err.Error(), errors.Is(r.err, errHung)
 	}
 	// The cursor is kept only once what came before it is in the brief,
 	// see flush, so a Mac that stops in between reads it again rather
@@ -1023,9 +1039,6 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 				continue
 			}
 			s.Collected(health)
-			if w.c.Kinds[src.Kind].Quiet && r.err == nil && r.skipped == "" {
-				s.Found = r.at
-			}
 		}
 		return nil
 	})

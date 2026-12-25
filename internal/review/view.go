@@ -405,7 +405,8 @@ func itemsAt(b *store.Brief) map[string]int {
 
 // firstLine is what a story of Tim's own is called in the list before
 // Write gives it a headline: the first line of his note, cut short, as
-// Notes names a note by its first line.
+// Notes names a note by its first line. The window names it the same as
+// it is typed, in lib/today.ts, held to it by testdata/typed.json.
 func firstLine(note string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(note), "\n")
 	line = strings.Join(strings.Fields(line), " ")

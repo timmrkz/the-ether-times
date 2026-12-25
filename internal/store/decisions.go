@@ -1,7 +1,6 @@
 package store
 
 import (
-	"bufio"
 	"bytes"
 	"cmp"
 	"encoding/json"
@@ -151,8 +150,15 @@ type Log struct {
 	mu     sync.Mutex
 	lines  []Decision
 	loaded bool
+	// next is the number of the next line. A line that could not be read
+	// took its number too.
+	next int64
 	// told hears every line once it is on the disk, see Tell.
 	told func(Decision)
+	// damaged hears of the lines passed over, see HearDamage, once while
+	// the app runs, which said says it was.
+	damaged func(Damage)
+	said    bool
 }
 
 // Tell has told hear every line written from now on, in the order of
@@ -186,7 +192,7 @@ func (l *Log) append(d Decision) (Decision, error) {
 	if err := l.load(); err != nil {
 		return Decision{}, err
 	}
-	d.Seq = l.last() + 1
+	d.Seq = l.next
 	if d.At.IsZero() {
 		d.At = l.now()
 	}
@@ -220,20 +226,11 @@ func (l *Log) append(d Decision) (Decision, error) {
 	// The line is held apart from what the caller gave, so nothing the
 	// caller does to its raw fields later reaches the log's lines.
 	d.Proposed, d.Before, d.After = bytes.Clone(d.Proposed), bytes.Clone(d.Before), bytes.Clone(d.After)
-	l.lines = append(l.lines, d)
+	l.lines, l.next = append(l.lines, d), d.Seq+1
 	if l.told != nil {
 		l.told(d)
 	}
 	return d, nil
-}
-
-// last is the number of the last line, 0 for none. Called with the
-// lock held, once the lines are loaded.
-func (l *Log) last() int64 {
-	if len(l.lines) == 0 {
-		return 0
-	}
-	return l.lines[len(l.lines)-1].Seq
 }
 
 // mend takes away the end of a line a crash or a failed write cut short,
@@ -308,11 +305,15 @@ func (l *Log) load() error {
 	if l.loaded {
 		return nil
 	}
-	all, err := l.read()
+	all, next, bad, err := l.read()
 	if err != nil {
 		return err
 	}
-	l.lines, l.loaded = all, true
+	l.lines, l.next, l.loaded = all, next, true
+	if bad.Lines > 0 && l.damaged != nil && !l.said {
+		l.said = true
+		l.damaged(bad)
+	}
 	return nil
 }
 
@@ -359,34 +360,39 @@ func (l *Log) Bytes() ([]byte, error) {
 	return raw, err
 }
 
-// read reads the log. A last line cut short by a crash in the middle of
-// a write is left out, since nothing after it was written.
-func (l *Log) read() ([]Decision, error) {
+// read reads the log, and gives the number of its next line. A last line
+// cut short by a crash in the middle of a write is left out, since nothing
+// after it was written. A line that cannot be read is passed over and stays
+// in the file, since nothing rewrites a line: its act is lost to Undo and to
+// what learns from the log, and every other act is there, see damaged.go.
+func (l *Log) read() (out []Decision, next int64, bad Damage, err error) {
 	raw, err := afero.ReadFile(l.files, l.path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		return nil, 1, bad, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, 0, bad, err
 	}
-	var out []Decision
-	sc := bufio.NewScanner(bytes.NewReader(raw))
-	sc.Buffer(make([]byte, 0, 1<<16), 1<<26)
+	next = 1
 	n := 0
-	for sc.Scan() {
+	for line := range bytes.Lines(raw) {
 		n++
-		line := bytes.TrimSpace(sc.Bytes())
-		if len(line) == 0 {
+		text := bytes.TrimSpace(line)
+		if len(text) == 0 {
 			continue
 		}
 		var d Decision
-		if err := json.Unmarshal(line, &d); err != nil {
-			if !bytes.HasSuffix(raw, []byte("\n")) && !sc.Scan() {
+		if err := json.Unmarshal(text, &d); err != nil {
+			if !bytes.HasSuffix(line, []byte("\n")) {
 				break
 			}
-			return nil, fmt.Errorf("line %d of %s cannot be read: %w", n, l.path, err)
+			if bad.Lines++; bad.Lines == 1 {
+				bad.First = n
+			}
+			next++
+			continue
 		}
-		out = append(out, d)
+		out, next = append(out, d), d.Seq+1
 	}
-	return out, sc.Err()
+	return out, next, bad, nil
 }

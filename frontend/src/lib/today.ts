@@ -118,6 +118,66 @@ export function rowOf(t: Today | null, id: string | null): StoryRow | undefined 
   return [...t.in_brief, ...t.queued, ...t.left_out].find((r) => r.id === id);
 }
 
+// What the hand is typing into a story of brief and Go has not said back
+// yet: the headline its row shows, and how long its words take to read,
+// absent where they have none.
+export interface Hand {
+  brief: string;
+  headline: string;
+  seconds?: number;
+}
+
+// typeOver puts what is typed into the story id over what Go last said of
+// it in t: the headline of its row, and the time it and the brief take to
+// read. It changes only those, so a key draws again only what shows them.
+// The rest of the row stays as Go said it, what the search finds it by
+// above all, so no row leaves the list under the hand.
+export function typeOver(t: Today | null, id: string, hand: Hand) {
+  const row = hand.brief === t?.brief ? rowOf(t, id) : undefined;
+  if (!t || !row) return;
+  row.headline = hand.headline;
+  if (hand.seconds === undefined) return;
+  if (row.group === "brief") t.seconds += hand.seconds - row.seconds;
+  row.seconds = hand.seconds;
+}
+
+// placesTyped says where words typed stand, as a toast names them: the
+// subject, or a story by its place in its list, since no text of a story
+// goes into a toast, which the log keeps.
+const LISTS: Record<Group, string> = { brief: "Brief", queued: "Queued", "left out": "Rejected" };
+export function placesTyped(t: Today | null, places: { story: string }[]): string {
+  const names = places.map(({ story }) => {
+    if (!story) return "the subject";
+    const group = t && groupOf(t, story);
+    if (!group) return "a story";
+    const rows = { brief: t.in_brief, queued: t.queued, "left out": t.left_out }[group];
+    return `story ${rows.findIndex((r) => r.id === story) + 1} of ${LISTS[group]}`;
+  });
+  return [...new Set(names)].join(" and ");
+}
+
+// letGoOf says in a toast which words typed last were not kept, since
+// what they were typed into takes none any more.
+export function letGoOf(t: Today | null, { brief, story }: { brief: string; story: string }): string {
+  const before = !!t && t.brief !== brief;
+  const why = before ? "the next brief had opened" : t?.went ? "the brief had gone out" : "the story is gone";
+  return `What you typed last into ${before && story ? "a story of the brief before" : placesTyped(t, [{ story }])} was not kept, since ${why}.`;
+}
+
+// firstLine is what a story of Tim's own is called before Write gives it
+// a headline, the first line of its note, as Go's firstLine names it in
+// internal/review. Both read internal/review/testdata/typed.json in their
+// tests.
+const FIRST_LINE_MOST = 120;
+export function firstLine(note: string): string {
+  const line = oneLine(note.trim().split("\n", 1)[0]);
+  const letters = [...line];
+  return letters.length > FIRST_LINE_MOST ? `${letters.slice(0, FIRST_LINE_MOST).join("").trim()}…` : line;
+}
+
+// oneLine is text on one line, as Go keeps a headline.
+export const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+
 // The story J or K goes to from id: the next or the one before in the
 // rows walked, the first or the last from nothing, and from the last on
 // round to the first and back, as Tim asked on 14 December 2026. A

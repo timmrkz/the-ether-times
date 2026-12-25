@@ -68,6 +68,12 @@ func (m *Machine) UseSystem() {
 	m.network = http.DefaultTransport
 }
 
+// UseMemory has the machine take total for the memory it has, in bytes,
+// in place of what the system says, so a test decides what fits on it.
+func (m *Machine) UseMemory(total int64) {
+	m.total = func() int64 { return total }
+}
+
 // transport is the machine's network, or offline when it was handed none.
 func (m *Machine) transport() http.RoundTripper {
 	if m.network == nil {
