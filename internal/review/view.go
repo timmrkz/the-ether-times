@@ -744,6 +744,9 @@ type Preview struct {
 	// told, in order, so the window keeps the newest, as Today's Made.
 	// The app sets it, and 0 is a preview another act answered with.
 	Made int64 `json:"made"`
+	// TestTo is the address a test just went to, in the answer to Send a
+	// test alone. The app sets it.
+	TestTo string `json:"test_to,omitempty"`
 }
 
 // PreviewTag is a tag of the email: the story whose blurb tags whom,

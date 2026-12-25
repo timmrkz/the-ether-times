@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import type { DraftCard, Finding, Preview, PreviewThread } from "./api";
 // The cases Go's internal/review reads too, so both count and name alike.
 import shared from "../../../internal/review/testdata/typed.json";
-import { cardNames, cashtagsHold, joined, numberedCard, place, spans, without, sentences, slots, taken, failedStories, failing, later, live, meter, out, paneChecks, places, placeWords, postWords, publishWords, seconds, sendWords, socialWords, stepWords, threadState, wentWords } from "./brief";
+import { cardNames, cashtagsHold, joined, numberedCard, place, spans, without, sentences, slots, taken, failedStories, failing, later, live, meter, out, paneChecks, places, placeWords, postWords, publishWords, seconds, sendWords, socialWords, stepWords, testWords, threadState, wentWords } from "./brief";
 
 const card = (n: number, picked = false, at = n, edited = false): DraftCard => ({ n, at, edited, headline: `h${n}`, blurb: "b", seconds: 5, picked, asked: "", unstated: [], was: null });
 
@@ -104,6 +104,14 @@ describe("the brief", () => {
     expect(wentWords("sent", undefined, now)).toBe("Sent");
     expect(later(new Date(2026, 11, 11, 13, 0).toISOString(), now)).toBe(true);
     expect(later(new Date(2026, 11, 11, 9, 0).toISOString(), now)).toBe(false);
+  });
+
+  // A test names the inbox it went to, which Ghost chooses: a test with
+  // no email to be found, on 25 December 2026, said only its time.
+  test("says when a test went and to which address", () => {
+    const at = new Date(2026, 11, 25, 22, 49);
+    expect(testWords({ at, to: "editor@example.org" })).toBe("Test sent to editor@example.org at 22:49");
+    expect(testWords({ at, to: "" })).toBe("Test sent at 22:49");
   });
 
   test("tells the checks that failed from those still running", () => {

@@ -28,7 +28,7 @@
   import { onDestroy, onMount, untrack } from "svelte";
   import { Popover } from "bits-ui";
   import { api, errorText, onUndo, type TagRow } from "../lib/api";
-  import { live, out, places, stepWords, SUBSTACK, wentWords, type Place } from "../lib/brief";
+  import { live, out, places, stepWords, SUBSTACK, testWords, wentWords, type Place } from "../lib/brief";
   import { reporting } from "../lib/reporting.svelte";
   import { preview } from "../lib/preview.svelte";
   import type { Where, Wording } from "../lib/saves.svelte";
@@ -399,9 +399,7 @@
     if (!(await preview.copy(what))) copied = "";
   }
 
-  const tested = $derived(
-    preview.tested && !today.now?.earlier ? `Test sent at ${preview.tested.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "",
-  );
+  const tested = $derived(preview.tested && !today.now?.earlier ? testWords(preview.tested) : "");
   // An email Ghost stopped is said here for as long as it is, in the
   // colour of what went wrong.
   const halted = $derived(p?.stopped ? "Ghost stopped the email" : "");

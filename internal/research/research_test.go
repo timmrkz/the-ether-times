@@ -50,6 +50,12 @@ type model struct {
 	// odds are how sure it is of each bridge, see stories.LookAt, empty for
 	// one that is sure of all.
 	odds string
+	// adds are the odds that each bridge tells more than the core and that it
+	// says the core again, see stories.AddsAsk, empty for bridges that all do.
+	adds string
+	// whose says whose the things in the bridges are, see stories.WhoseAsk, nil
+	// for a model whose news does not say.
+	whose func(user string) string
 	// short gives the history its short lines, nil for a model that takes
 	// every first sentence for the answer and has no fit line for one.
 	short func(user string) string
@@ -188,6 +194,20 @@ func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 			return `{"bridges":[]}`, nil
 		}
 		return m.bridges(a.User), nil
+	case stories.WhoseAsk("", nil).System:
+		m.asks["whose"]++
+		if m.whose != nil {
+			return m.whose(a.User), nil
+		}
+		return `{"whose":["` + strings.Repeat(`","`, strings.Count(a.User, "Whose is")-1) + `"]}`, nil
+	case stories.AddsAsk("", nil).System:
+		m.asks["adds"]++
+		if m.adds != "" {
+			return m.adds, nil
+		}
+		_, sentences, _ := strings.Cut(a.Schema, `"minItems":`)
+		n := int(sentences[0] - '0')
+		return "[" + strings.TrimSuffix(strings.Repeat("[1,0],", n), ",") + "]", nil
 	}
 	return "", errors.New("an ask no step makes")
 }
