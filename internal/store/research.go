@@ -115,6 +115,11 @@ const StepBridge = "bridge"
 // the page at its link that says so.
 const StepReason = "reason"
 
+// StepBackground is the background, see Research.Background, in the list only
+// where it could not be written, and then again once it is: a story whose
+// drafts were written without it says so.
+const StepBackground = "background"
+
 // Bridge says what lies between a fact and the story's news, so a draft
 // that tells both says how they belong together: Eigen Labs closes EigenDA,
 // its data service, to work on AI, so its customers move. Words is that in

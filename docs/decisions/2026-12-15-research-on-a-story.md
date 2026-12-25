@@ -468,7 +468,9 @@ So:
   background yet, since Stop ends the work at once. One that had a
   background keeps it, and `store.Research.Untold` says it is older than the
   facts. Whichever comes next, Write or Research, writes it first,
-  `Run.Tell`, so no drafts are written from the facts alone.
+  `Run.Tell`, so no drafts are written from the facts alone. Where no answer
+  of the model fits, the drafts are written without it, and the history of
+  research says that it could not be written, and once it was.
 - **The plan goes through the open questions once each**, with the facts that
   answer one or the links that may, and raises only as many new ones as there
   is room for as it is asked. Room it makes itself, by answering one, is the

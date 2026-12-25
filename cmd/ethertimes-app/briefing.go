@@ -181,7 +181,8 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) 
 // before it wrote one, so no drafts are written from its facts alone. A story
 // never researched has no facts, and is drafted from its items. When no
 // answer of the model fits, the drafts are written without it, as research's
-// own are, and the next Write asks again.
+// own are, the list of what research did says so, and the next Write asks
+// again.
 func (s *EtherTimes) tellFirst(ctx context.Context, brief, id string, e *stories.Editor) error {
 	story, _, err := s.storyOf(brief, id)
 	if err != nil {
@@ -192,9 +193,9 @@ func (s *EtherTimes) tellFirst(ctx context.Context, brief, id string, e *stories
 		return nil
 	}
 	began := time.Now()
-	told, fits, err := research.Run{Model: e.Model}.Tell(ctx, *found)
+	told, fits, err := research.Run{Model: e.Model, Now: s.store.data.Now}.Tell(ctx, *found)
 	theLog.line(zerolog.InfoLevel, "today").Err(err).Int("facts", len(found.Facts)).Bool("background_failed", !fits).Int64("ms", time.Since(began).Milliseconds()).Msg("the background a stopped research left out was written")
-	if err != nil || !fits {
+	if err != nil {
 		return err
 	}
 	return s.review.Told(brief, id, told)

@@ -108,6 +108,7 @@ func TestTheBackgroundIsWrittenOnlyFromNewFacts(t *testing.T) {
 		{"stopped before", &stopped, 0, 1, `{"background":"New.","sides":[],"maker":""}`, "New.", false},
 		{"new facts", &had, 2, 1, `{"background":"New.","sides":[],"maker":""}`, "New.", false},
 		{"no fit", &had, 2, tries, `nothing that fits`, "A devnet tests a fork.", true},
+		{"empty", &had, 2, 1, `{"background":" ","sides":[],"maker":""}`, "A devnet tests a fork.", true},
 	} {
 		s, items, read, m := clients(c.links)
 		found := clone(*c.found)
@@ -116,6 +117,10 @@ func TestTheBackgroundIsWrittenOnlyFromNewFacts(t *testing.T) {
 		res, got, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?"}}.Research(context.Background(), s, items)
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
+		}
+		// The history says it only where it could not be written.
+		if says := slices.ContainsFunc(res.Ran[len(res.Ran)-1].Steps, func(s store.Step) bool { return s.What == store.StepBackground }); says != c.failed {
+			t.Errorf("%s: the history says %+v, want the background in it %v", c.name, res.Ran[len(res.Ran)-1].Steps, c.failed)
 		}
 		if res.Background != c.want || m.asks["tell"] != c.asked || got.TellFailed != c.failed || len(res.Facts) != 1+c.links {
 			t.Errorf("%s: background %q asked %d times, failed %v, %d facts, want %q, %d, %v and %d", c.name, res.Background, m.asks["tell"], got.TellFailed, len(res.Facts), c.want, c.asked, c.failed, 1+c.links)

@@ -99,7 +99,7 @@ func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 	case a.Then == tellAsk:
 		m.asks["tell"]++
 		if m.tell == nil {
-			return `{"background":"","sides":[],"maker":""}`, nil
+			return `{"background":"What came before.","sides":[],"maker":""}`, nil
 		}
 		return m.tell(a.User), nil
 	case strings.HasPrefix(a.System, narrowSystem):

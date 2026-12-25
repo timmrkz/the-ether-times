@@ -1332,7 +1332,8 @@ export interface ResearchRun {
 
 // One thing a run came to that is no page: a question of the note,
 // "answer", why the story happened, "reason", or what joins its facts,
-// "bridge", in words, whether it was found or the look for it failed, and
+// "bridge", or the background where it could not be written at once,
+// "background", in words, whether it was found or the look for it failed, and
 // its sentence, the answer, with the page of its fact at link. Note is the
 // words of the user's note it was made from. Asked and
 // short are words and answer in brief, empty where the language model gave

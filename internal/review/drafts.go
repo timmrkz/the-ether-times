@@ -231,7 +231,8 @@ func (r *Review) Researched(brief, id string, found store.Research, asked bool) 
 }
 
 // Told keeps the background, the sides and the maker of found on story id
-// of brief, written from the facts research left there as Write began. It is
+// of brief, written from the facts research left there as Write began, or
+// what its last run says of them where they could not be. It is
 // no act, and Undo of that Write leaves it: it says only what the facts say.
 // Research that went on or was set aside meanwhile keeps its own.
 func (r *Review) Told(brief, id string, found store.Research) error {
@@ -242,6 +243,9 @@ func (r *Review) Told(brief, id string, found store.Research) error {
 		}
 		if now := s.Found(); now != nil && now.Runs == found.Runs && now.Turns == found.Turns {
 			now.Background, now.Sides, now.Maker, now.Untold = found.Background, found.Sides, found.Maker, found.Untold
+			if n := len(found.Ran); n > 0 && n == len(now.Ran) {
+				now.Ran[n-1].Steps = found.Ran[n-1].Steps
+			}
 		}
 		return nil
 	})

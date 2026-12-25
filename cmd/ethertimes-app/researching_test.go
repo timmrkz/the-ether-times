@@ -1466,13 +1466,15 @@ func TestStopKeepsWhatResearchFoundInItsFinishedRounds(t *testing.T) {
 
 // Write on a story whose first research was stopped writes the background
 // from the facts it left before the drafts, which read it, and only once. A
-// Write stopped meanwhile keeps none and writes no drafts.
+// Write stopped meanwhile keeps none and writes no drafts. One whose
+// background fits no answer drafts without it, and the list of what research
+// did says so, and that the next Write wrote it.
 func TestWriteAfterAStoppedResearchWritesTheBackgroundFirst(t *testing.T) {
 	s, idle, _ := todayWith(t)
 	collected(t, s, idle)
 	before := mustToday(t, s)
 	out := before.LeftOut[0].ID
-	left := istore.Research{Runs: 1, Turns: 1, Untold: true, Core: "A rollup cuts its fees",
+	left := istore.Research{Runs: 1, Turns: 1, Untold: true, Ran: []istore.Ran{{Start: s.store.data.Now()}}, Core: "A rollup cuts its fees",
 		Facts: []istore.Fact{{ID: 1, Quote: "The change lowers the fee floor to a tenth.", Page: "https://a.example/1"}}}
 	if err := s.review.Researched(before.Brief, out, left, true); err != nil {
 		t.Fatal(err)
@@ -1480,7 +1482,7 @@ func TestWriteAfterAStoppedResearchWritesTheBackgroundFirst(t *testing.T) {
 	const background = "A rollup posts its data to Ethereum and pays for it."
 	var mu sync.Mutex
 	var asks []string
-	stop := true
+	stop, fits := true, false
 	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -1495,6 +1497,9 @@ func TestWriteAfterAStoppedResearchWritesTheBackgroundFirst(t *testing.T) {
 				}
 				<-ctx.Done()
 				return "", ctx.Err()
+			}
+			if !fits {
+				return "nothing that fits", nil
 			}
 			return `{"background":"` + background + `","sides":[],"maker":"A rollup"}`, nil
 		}
@@ -1516,10 +1521,31 @@ func TestWriteAfterAStoppedResearchWritesTheBackgroundFirst(t *testing.T) {
 	if _, err := s.Redraft(out, ""); err != nil {
 		t.Fatalf("Write stopped by hand failed with %v", err)
 	}
-	if got := found(); !slices.Equal(asks, []string{"background"}) || got.Background != "" || !got.Untold {
+	if got := found(); !slices.Equal(asks, []string{"background"}) || got.Background != "" || !got.Untold || len(got.Ran[0].Steps) != 0 {
 		t.Errorf("a Write stopped at the background asked %v and keeps %+v, want the background alone and none kept", asks, got)
 	}
+	// says is what the pane lists of the run, the newest first.
+	says := func() []string {
+		t.Helper()
+		st, err := s.Story(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var says []string
+		for _, step := range st.Research.Runs[0].Steps {
+			says = append(says, fmt.Sprintf("%s failed %v found %v %s", step.What, step.Failed, step.Found, step.Answer))
+		}
+		return says
+	}
+	const failed = "background failed true found false "
 	stop, asks = false, nil
+	if _, err := s.Redraft(out, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := says(); !slices.Contains(asks, "without it") || !slices.Equal(got, []string{failed}) || found().Untold != true {
+		t.Errorf("a Write whose background did not fit asked %v and the pane says %q, want drafts without it, said once", asks, got)
+	}
+	fits, asks = true, nil
 	if _, err := s.Redraft(out, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -1535,6 +1561,9 @@ func TestWriteAfterAStoppedResearchWritesTheBackgroundFirst(t *testing.T) {
 	}
 	if slices.Contains(asks, "background") {
 		t.Errorf("a second Write asked %v, want no background again", asks)
+	}
+	if got := says(); !slices.Equal(got, []string{"background failed false found true " + background, failed}) {
+		t.Errorf("the pane says %q, want that it was written after it could not be", got)
 	}
 }
 

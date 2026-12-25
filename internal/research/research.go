@@ -809,6 +809,9 @@ func clone(res store.Research) store.Research {
 	}
 	out.Trail = slices.Clone(res.Trail)
 	out.Ran = slices.Clone(res.Ran)
+	for i := range out.Ran {
+		out.Ran[i].Steps = slices.Clone(out.Ran[i].Steps)
+	}
 	out.Frontier = slices.Clone(res.Frontier)
 	for i := range out.Frontier {
 		out.Frontier[i].For = slices.Clone(out.Frontier[i].For)

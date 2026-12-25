@@ -2688,6 +2688,9 @@ try {
     ofNote.includes("Who runs the devnet? | The foundation, with six client teams | Who pays for the devnet? | Not found") && told.every(([, high]) => high === 24),
     `the list says of the note ${JSON.stringify(told)}`,
   );
+  // The walk's model writes no background, so the drafts were written without
+  // one, which the list says, as Tim asked on 25 December 2026.
+  expect(ofNote.includes("Background for a newcomer | Could not be written"), `the list says nothing of the background that is missing: ${JSON.stringify(told)}`);
 
   say("A click on an answer opens the whole sentence and its page in a bubble, and one on a question the words of the note it was made from, no row moves, keys pressed in it do nothing to the story, and Escape closes it alone");
   const answer = page.locator('.pane [aria-label="Research"] .history .brief', { hasText: "The foundation, with six" });

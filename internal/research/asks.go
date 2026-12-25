@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -409,13 +410,20 @@ func (r Run) tell(ctx context.Context, st *state, c *Counts) error {
 	got, err := ask[told](ctx, r.Model, "what the file comes to", stories.Ask{System: checkSystem, User: read, Then: tellAsk, Schema: tellSchema, MaxTokens: 1000})
 	if errors.Is(err, ErrNoFit) {
 		c.TellFailed = true
+		saidBackground(st.res, r.now(), false)
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	st.res.Untold = false
-	st.res.Background = oneLine(stories.Uncited(got.Background), 1500)
+	background := oneLine(stories.Uncited(got.Background), 1500)
+	if background != "" {
+		st.res.Untold, st.res.Background = false, background
+	} else {
+		// An empty one is none: the drafts would be without it, unsaid.
+		c.TellFailed = true
+	}
+	saidBackground(st.res, r.now(), background != "")
 	if maker := oneLine(got.Maker, 100); maker != "" {
 		st.res.Maker = maker
 	}
@@ -434,10 +442,31 @@ func (r Run) tell(ctx context.Context, st *state, c *Counts) error {
 	return nil
 }
 
+// backgroundWords is what the background is, in the history of research.
+const backgroundWords = "Background for a newcomer"
+
+// saidBackground puts on the last run of res that its background could not
+// be written, and where it says so already, that it now is. One written at
+// once is no news.
+func saidBackground(res *store.Research, at time.Time, written bool) {
+	if len(res.Ran) == 0 {
+		return
+	}
+	ran := &res.Ran[len(res.Ran)-1]
+	step := store.Step{What: store.StepBackground, Words: backgroundWords, Failed: !written, At: at}
+	if written {
+		if !slices.ContainsFunc(ran.Steps, func(s store.Step) bool { return s.What == store.StepBackground }) {
+			return
+		}
+		step.Found, step.Short, step.Answer = true, "Written", res.Background
+	}
+	ran.Steps = append(ran.Steps, step)
+}
+
 // Tell gives found with its background, its sides and its maker written
 // from the facts it has, for a Write on a story whose research was stopped
 // before it wrote them. fits is false when no answer of the model did, and
-// found is then as it was.
+// found then only says so on its last run, see saidBackground.
 func (r Run) Tell(ctx context.Context, found store.Research) (told store.Research, fits bool, err error) {
 	told = clone(found)
 	var c Counts
