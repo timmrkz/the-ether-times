@@ -1,0 +1,162 @@
+package research
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
+)
+
+// dataServiceStory is a story whose facts a reader cannot tell belong
+// together: a company turns to AI, and customers of a service of its own
+// move to another. What lies between is that it closes that service.
+func dataServiceStory() (store.Story, []store.Item, pages) {
+	it := store.Item{ID: "a", URL: "https://news.example/plan", Title: "Eigen Labs puts its work into AI", Text: "Eigen Labs puts its work into AI and burns 60 million EIGEN."}
+	return store.Story{ID: "s", Items: []string{"a"}, Headline: "Eigen Labs puts its work into AI"}, []store.Item{it}, pages{
+		it.URL: {Title: "The plan", Text: it.Text + "\nEigen Labs closes EigenDA, its data service.\nSix customers move to EspressoDA."},
+	}
+}
+
+// eigenNotes notes each sentence of the page as a fact, 1 to 3 in order.
+func eigenNotes(string) string {
+	return `{"facts":[{"quote":"Eigen Labs puts its work into AI and burns 60 million EIGEN.","answers":[]},{"quote":"Eigen Labs closes EigenDA, its data service.","answers":[]},{"quote":"Six customers move to EspressoDA.","answers":[]}],"links":[],"note":"a plan"}`
+}
+
+func bridgesOf(says ...string) func(string) string {
+	var list []string
+	for _, s := range says {
+		list = append(list, fmt.Sprintf(`{"fact":3,"thing":"EigenDA","is":"a data service","news":"closed","says":%q}`, s))
+	}
+	return func(string) string { return `{"bridges":[` + strings.Join(list, ",") + `]}` }
+}
+
+const eigenBridge = "Eigen Labs turns to AI and closes EigenDA, its data service, so six customers move to EspressoDA."
+
+// What lies between the facts is kept with the story, for its drafts, and
+// the history of the run says it, with the page of the fact. The user missed
+// EigenDA in every draft on 25 December 2026: "EigenDA is the bridge between
+// customers leaving and eigenlayer leaning into AI".
+func TestResearchKeepsWhatJoinsTheFacts(t *testing.T) {
+	t.Parallel()
+	s, items, read := dataServiceStory()
+	var asked string
+	m := &model{note: eigenNotes, narrow: keepAll, plan: noPlan, bridges: func(user string) string {
+		asked = user
+		return bridgesOf(eigenBridge)(user)
+	}}
+	res, c, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}}.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []store.Bridge{{Words: eigenBridge, Page: items[0].URL}}; !slices.Equal(res.Bridges, want) || c.Bridges != 1 {
+		t.Errorf("bridges %+v, %d counted, want %+v", res.Bridges, c.Bridges, want)
+	}
+	if !strings.Contains(asked, "3. Six customers move to EspressoDA.\n") {
+		t.Errorf("the ask does not list the facts by their numbers:\n%s", asked)
+	}
+	if want := (store.Step{What: store.StepBridge, Words: bridgeWords, Found: true, Answer: eigenBridge, Link: items[0].URL, At: res.At}); !slices.Equal(res.Ran[0].Steps, []store.Step{want}) {
+		t.Errorf("the run says %+v, want %+v", res.Ran[0].Steps, want)
+	}
+
+	// A run that finds nothing new keeps it, asks nothing and says it again.
+	s.Research = &res
+	again, _, err := Run{Model: m.ask, Read: read.read}.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(again.Bridges, res.Bridges) || m.asks["bridges"] != 1 || len(again.Ran[1].Steps) != 1 {
+		t.Errorf("a run with nothing new keeps %+v, says %+v and asked %d times, want the bridge once more and one ask in all", again.Bridges, again.Ran[1].Steps, m.asks["bridges"])
+	}
+}
+
+// A sentence that joins nothing is worse than none, since a draft tells it:
+// each of these the model gave, or could. The history then says that there
+// is no bridge, and the drafts are asked for none.
+func TestASentenceThatJoinsNothingIsNoBridge(t *testing.T) {
+	t.Parallel()
+	for name, answer := range map[string]func(string) string{
+		"none":                       bridgesOf(),
+		"a fact told alone":          bridgesOf("Franklin Templeton holds a fund of tokens on Ethereum that grows."),
+		"two things side by side":    bridgesOf("Eigen Labs puts its work into AI, while six customers move to EspressoDA."),
+		"a number no fact states":    bridgesOf("Eigen Labs closes EigenDA after it lost $40 million, so six customers move."),
+		"a number of the ask's own":  bridgesOf("Eigen Labs closes EigenDA, which costs 35 % of its budget, so six customers move."),
+		"a word or two":              bridgesOf("Eigen Labs closes EigenDA."),
+		"a fact that does not exist": func(string) string { return strings.Replace(bridgesOf(eigenBridge)(""), `"fact":3`, `"fact":9`, 1) },
+		"an answer that does not fit": func(string) string {
+			return "EigenDA joins them."
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, items, read := dataServiceStory()
+			m := &model{note: eigenNotes, narrow: keepAll, plan: noPlan, bridges: answer}
+			res, _, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}}.Research(context.Background(), s, items)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(res.Facts) != 3 || len(res.Bridges) != 0 {
+				t.Errorf("%d facts and the bridges %+v, want 3 and none", len(res.Facts), res.Bridges)
+			}
+			if want := (store.Step{What: store.StepBridge, Words: bridgeWords, At: res.At}); !slices.Equal(res.Ran[0].Steps, []store.Step{want}) {
+				t.Errorf("the run says %+v, want %+v", res.Ran[0].Steps, want)
+			}
+		})
+	}
+}
+
+// Every bridge is held to the facts by the check the drafts get, and one in
+// doubt never reaches them: "those bridges obviously must be fact-based and
+// true. So just hallucinating isn't good", the user said on 25 December 2026.
+func TestABridgeInDoubtIsLeftOut(t *testing.T) {
+	t.Parallel()
+	const paid = "Eigen Labs burns 60 million EIGEN to pay for its work on AI."
+	for odds, want := range map[string][]string{
+		"[[0.97,0.02,0.01,0],[0.1,0.2,0.7,0]]": {eigenBridge},
+		"[[0.6,0.1,0.3,0],[0.99,0,0.01,0]]":    {paid},
+		"[[0.5,0.5,0,0],[0,1,0,0]]":            nil,
+		// An answer that does not read is sure of none.
+		"[[1,0,0,0]]": nil,
+		"right":       nil,
+	} {
+		t.Run(odds, func(t *testing.T) {
+			t.Parallel()
+			s, items, read := dataServiceStory()
+			m := &model{note: eigenNotes, narrow: keepAll, plan: noPlan, bridges: bridgesOf(eigenBridge, paid), odds: odds}
+			res, _, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}}.Research(context.Background(), s, items)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, b := range res.Bridges {
+				got = append(got, b.Words)
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("kept %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// A model that fails as it looks for the bridges ends the run as one that
+// fails anywhere else does, with what its turns found.
+func TestAModelThatFailsAtTheBridgesKeepsTheTurns(t *testing.T) {
+	t.Parallel()
+	s, items, read := dataServiceStory()
+	m := &model{note: eigenNotes, narrow: keepAll, plan: noPlan}
+	broken := errors.New("the model is gone")
+	run := Run{Read: read.read, Questions: []string{"What exactly happened?"}, Model: func(ctx context.Context, a stories.Ask) (string, error) {
+		if a.System == bridgeSystem {
+			return "", broken
+		}
+		return m.ask(ctx, a)
+	}}
+	res, c, err := run.Research(context.Background(), s, items)
+	if !errors.Is(err, broken) || c.Turns == 0 || len(res.Facts) != 3 || res.At.IsZero() {
+		t.Errorf("%d turns, %d facts, %v, want the turns kept beside the error", c.Turns, len(res.Facts), err)
+	}
+}

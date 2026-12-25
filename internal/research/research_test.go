@@ -28,7 +28,13 @@ type model struct {
 	note, narrow, plan func(user string) string
 	// split splits Tim's note, nil for a model whose split fails.
 	split func(user string) string
-	asks  map[string]int
+	// bridges finds the bridges of the story, nil for a model that finds
+	// none.
+	bridges func(user string) string
+	// odds are how sure it is of each bridge, see stories.LookAt, empty for
+	// one that is sure of all.
+	odds string
+	asks map[string]int
 	// schemas is the schema of each ask, by the ask.
 	schemas map[string]string
 }
@@ -59,6 +65,21 @@ func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 		}
 		m.asks["split"]++
 		return m.split(a.User), nil
+	case bridgeSystem:
+		if a.Choices != nil {
+			m.asks["odds"]++
+			if m.odds != "" {
+				return m.odds, nil
+			}
+			_, sentences, _ := strings.Cut(a.Schema, `"minItems":`)
+			n := int(sentences[0] - '0')
+			return "[" + strings.TrimSuffix(strings.Repeat("[1,0,0,0],", n), ",") + "]", nil
+		}
+		m.asks["bridges"]++
+		if m.bridges == nil {
+			return `{"bridges":[]}`, nil
+		}
+		return m.bridges(a.User), nil
 	}
 	return "", errors.New("an ask no step makes")
 }
@@ -1243,6 +1264,11 @@ func TestADataStoryKeepsItsFindingAsItsCore(t *testing.T) {
 	res, _, err := run.Research(context.Background(), s, items)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// Its facts are numbers, and what lies between two of them the model
+	// made up.
+	if m.asks["bridges"] != 0 || len(res.Ran[0].Steps) != 0 {
+		t.Errorf("a data story was asked for its bridges %d times and says %+v", m.asks["bridges"], res.Ran[0].Steps)
 	}
 	if res.Core != told || len(cores) == 0 || cores[0] != told {
 		t.Errorf("core %q, the sorting was shown %q, want the finding the headline names, %q", res.Core, cores, told)

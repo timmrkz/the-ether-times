@@ -485,20 +485,32 @@ type ResearchRun struct {
 	Start   time.Time  `json:"start,omitzero"`
 	Drafted time.Time  `json:"drafted,omitzero"`
 	Pages   []ReadPage `json:"pages"`
+	// Steps is what it came to that is no page, the newest first, said
+	// here and nowhere else on the pane.
+	Steps []store.Step `json:"steps,omitempty"`
 }
 
 // ReadPage is a page a run read: how many facts it gave, none for a page
-// with nothing new, and Failed for one that could not be read.
+// with nothing new, how many of other news were left out, Strayed, and
+// Failed for one that could not be read.
 type ReadPage struct {
-	Link   string    `json:"link"`
-	At     time.Time `json:"at,omitzero"`
-	Facts  int       `json:"facts"`
-	Failed bool      `json:"failed,omitempty"`
+	Link    string    `json:"link"`
+	At      time.Time `json:"at,omitzero"`
+	Facts   int       `json:"facts"`
+	Strayed int       `json:"strayed,omitempty"`
+	Failed  bool      `json:"failed,omitempty"`
 }
 
 // PageOf is a page research read as the pane lists it.
 func PageOf(r store.Read) ReadPage {
-	return ReadPage{Link: r.Link, At: r.At, Facts: r.Facts, Failed: r.Failed != ""}
+	return ReadPage{Link: r.Link, At: r.At, Facts: r.Facts, Strayed: r.Strayed, Failed: r.Failed != ""}
+}
+
+// StepsOf is the steps of a run as the pane lists them, the newest first.
+func StepsOf(r store.Ran) []store.Step {
+	steps := slices.Clone(r.Steps)
+	slices.Reverse(steps)
+	return steps
 }
 
 // researchLine lists what research did on s for its pane. A page read
@@ -514,7 +526,7 @@ func researchLine(s *store.Story) *ResearchLine {
 	for i := range runs {
 		runs[i] = ResearchRun{N: i + 1, Pages: []ReadPage{}}
 		if j := i - untimed; j >= 0 {
-			runs[i].Start, runs[i].Drafted = f.Ran[j].Start, f.Ran[j].Drafted
+			runs[i].Start, runs[i].Drafted, runs[i].Steps = f.Ran[j].Start, f.Ran[j].Drafted, StepsOf(f.Ran[j])
 		}
 	}
 	for _, r := range f.Trail {
@@ -638,7 +650,8 @@ func (r *Review) ReadLink(brief, id, link string) (string, error) {
 		return "", err
 	}
 	if s.Research == nil || !slices.ContainsFunc(s.Research.Runs, func(run ResearchRun) bool {
-		return slices.ContainsFunc(run.Pages, func(p ReadPage) bool { return p.Link == link })
+		return slices.ContainsFunc(run.Pages, func(p ReadPage) bool { return p.Link == link }) ||
+			slices.ContainsFunc(run.Steps, func(s store.Step) bool { return s.Link == link })
 	}) {
 		return "", errors.New("research read no such page")
 	}

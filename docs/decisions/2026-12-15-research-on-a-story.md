@@ -320,6 +320,9 @@ page the archive gave went through.
   sentences, and without that one the drafts set HINC beside Securitize
   with nothing between. A page with no such sentence gives no fact of
   other news.
+  The bridges of the whole story, which the model writes over the sorted
+  facts, are in [what joins the facts of a
+  draft](2026-12-24-a-draft-says-what-joins-its-facts.md).
 - The sorting and the drafts read these facts apart from the story's own,
   under their bridge, and so does the fact check. Go keeps the two apart
   where the model could mix them: no side rests on one, no fact of the

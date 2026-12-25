@@ -773,10 +773,10 @@ func TestTheModelSaysItsAimBeforeTheDrafts(t *testing.T) {
 	}
 	// The grammar asks for the properties in the order the schema
 	// writes them.
-	if aim, core, joins, drafts := strings.Index(a.Schema, `"aim":`), strings.Index(a.Schema, `"core":`), strings.Index(a.Schema, `"joins":`), strings.Index(a.Schema, `"drafts":`); aim < 0 || aim > core || core > joins || joins > drafts {
-		t.Errorf("the schema does not write aim, then core, then joins, before drafts: %s", a.Schema)
+	if aim, core, drafts := strings.Index(a.Schema, `"aim":`), strings.Index(a.Schema, `"core":`), strings.Index(a.Schema, `"drafts":`); aim < 0 || aim > core || core > drafts {
+		t.Errorf("the schema does not write aim, then core, before drafts: %s", a.Schema)
 	}
-	if strings.Join(schema.Required, ",") != "aim,core,joins,drafts" || schema.Properties["aim"].MaxLength != aimMost || !strings.Contains(a.System, "aim first") {
+	if strings.Join(schema.Required, ",") != "aim,core,drafts" || schema.Properties["aim"].MaxLength != aimMost || !strings.Contains(a.System, "aim first") {
 		t.Errorf("the drafting does not ask for its aim first: %s\n%s", a.Schema, a.System)
 	}
 	with := `{"aim":"Say what 0x02 is.","drafts":[{"headline":"Fork date set","blurb":"` + aBlurb + `"}]}`
@@ -795,27 +795,39 @@ func TestTheModelSaysItsAimBeforeTheDrafts(t *testing.T) {
 // the plan both were part of.
 func TestADraftSaysWhatJoinsItsFacts(t *testing.T) {
 	t.Parallel()
-	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC), nil, nil, "", nil)
-	var schema struct {
-		Properties struct {
-			Drafts struct{ Items struct{ Required []string } }
+	day := time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)
+	const bridge = "Eigen Labs closes EigenDA, its data service, to work on AI, so its six customers move."
+	parts := func(a Ask) string {
+		var schema struct {
+			Properties struct {
+				Drafts struct{ Items struct{ Required []string } }
+			}
 		}
+		if err := json.Unmarshal([]byte(a.Schema), &schema); err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(schema.Properties.Drafts.Items.Required, " ")
 	}
-	if err := json.Unmarshal([]byte(a.Schema), &schema); err != nil {
-		t.Fatal(err)
+	s := store.Story{Research: &store.Research{Bridges: []store.Bridge{{Words: bridge, Page: "https://a.example/"}}}}
+	a := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, day, nil, nil, "", nil)
+	if got := parts(a); got != "angle headline tells joined" {
+		t.Errorf("a draft has %q, want a part for the bridge", got)
 	}
-	if got := strings.Join(schema.Properties.Drafts.Items.Required, " "); got != "angle headline tells joined" {
-		t.Errorf("a draft has %q, want a part for what joins its facts", got)
+	if end := a.User[max(len(a.User)-2200, 0):]; !strings.Contains(end, "\n1. "+Angles[0].Key+": "+Angles[0].Says+"\n   Its bridge: "+bridge+"\n2. ") || strings.Count(end, "   Its bridge: the one of 1\n") != 3 || !strings.Contains(end, "tells, about 26 words") || !strings.Contains(end, "joined, about 24 words in one sentence") {
+		t.Errorf("the end of the ask does not give each angle its bridge, and each part its length:\n%s", end)
 	}
-	if end := a.User[max(len(a.User)-1800, 0):]; !strings.Contains(end, "tells, about 32 words in 2 sentences") || !strings.Contains(end, "joined, about 18 words in one sentence") {
-		t.Errorf("the end of the ask does not give each part its length:\n%s", end)
+	// A story without one is told without: asked for a bridge all the
+	// same, the model made one up.
+	s.Research.Bridges = nil
+	if a := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, day, nil, nil, "", nil); parts(a) != "angle headline blurb" || !strings.Contains(a.User, plainRule) || strings.Contains(a.User, "bridge") {
+		t.Errorf("a story with no bridge is asked for one:\n%s\n%s", a.Schema, a.User)
 	}
 
 	const joined = "It is part of one plan, in which Eigen Labs leaves the protocol to run by itself."
 	answer := func(headline, tells, joined string) string {
 		return fmt.Sprintf(`{"angle":"change","headline":%q,"tells":%q,"joined":%q}`, headline, tells, joined)
 	}
-	drafts, err := ParseDrafts(`{"aim":"a","core":["b"],"joins":["c"],"drafts":[`+
+	drafts, err := ParseDrafts(`{"aim":"a","core":["b"],"drafts":[`+
 		answer("Eigen Labs burns its tokens", "Eigen Labs wants to burn 60 million tokens that a committee holds", joined)+`,`+
 		answer("EigenDA closes", "Six large customers of EigenDA move to another service next year. {", joined+" {")+`,`+
 		answer("Cut off", strings.Repeat("word ", 90), joined)+`]}`, 50)
@@ -938,7 +950,7 @@ func TestADraftingReadsAShareOfALongStory(t *testing.T) {
 func TestEachDraftTellsTheStoryFromAnAngleOfItsOwn(t *testing.T) {
 	t.Parallel()
 	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", Angles[1:3], 40, time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC), nil, nil, "", nil)
-	if !strings.Contains(a.User, joinRule(40)+".\nWrite 2 drafts from these angles, in this order:\n") || !strings.HasSuffix(a.User, ":\n1. how: how the thing works, as the items tell it and as you would explain it to a friend\n2. why: why it happens now: the cause the items state, or else what led up to it as they tell it, never a cause of your own\n") {
+	if !strings.Contains(a.User, plainRule+".\nWrite 2 drafts from these angles, in this order:\n") || !strings.HasSuffix(a.User, ":\n1. how: how the thing works, as the items tell it and as you would explain it to a friend\n2. why: why it happens now: the cause the items state, or else what led up to it as they tell it, never a cause of your own\n") {
 		t.Errorf("the user turn does not end with the angles in order:\n%s", a.User)
 	}
 	if strings.Contains(a.User, "change:") || strings.Contains(a.System, "how:") {
@@ -1129,12 +1141,6 @@ func TestTheDraftingAsksEachDraftForFactsOfItsOwn(t *testing.T) {
 	const introduced = "Each blurb's first sentence says what that thing is before any number: its name, kind and chain"
 	if !strings.Contains(data.User, introduced) || strings.Contains(news.User+news.System, introduced) {
 		t.Errorf("a data story's drafts are not asked to say what the thing is, or news is asked too:\n%s\n%s", data.User, news.User)
-	}
-	// A dashboard gives no reason for its numbers. Asked for the bridge
-	// between two of Pendle V2's, the model said its volume fell because
-	// it was higher a week before.
-	if !strings.Contains(data.User, plainRule) || strings.Contains(data.User, "write joins") || strings.Contains(data.Schema, `"joined"`) || !strings.Contains(data.Schema, `"blurb"`) {
-		t.Errorf("a data story's drafts are asked what joins its numbers:\n%s\n%s", data.User, data.Schema)
 	}
 	const keys = `"angle":{"enum":["change","how","why","fact"]}`
 	if !strings.Contains(data.Schema, keys) || !strings.Contains(news.Schema, keys) {

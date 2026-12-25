@@ -143,6 +143,8 @@ type Counts struct {
 	// that answer their question, none while it is not answered.
 	Sought int
 	Answer []store.Fact
+	// Bridges is how many bridges the story has as the run ends.
+	Bridges int
 }
 
 // The steps of a run, as Doing hears them: a page read and noted by
@@ -299,8 +301,18 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	if c.Stopped == "" {
 		c.Stopped = StopTurns
 	}
+	if err := r.findBridges(ctx, st, c.Facts); err != nil {
+		whole.Turns += c.Turns
+		whole.At = r.now()
+		return whole, c, err
+	}
 	res.Turns += c.Turns
 	res.At = r.now()
+	if st.core == "" {
+		ran := &res.Ran[len(res.Ran)-1]
+		ran.Steps = append(ran.Steps, bridgeSteps(&res)...)
+	}
+	c.Bridges = len(res.Bridges)
 	c.Answer = st.soughtAnswer()
 	return res, c, nil
 }
@@ -420,7 +432,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 		if r.Progress != nil {
 			r.Progress(st.pages, max(st.most, st.pages))
 		}
-		facts, bridge := make([]store.Fact, 0, len(note.Facts)), st.bridge(page)
+		facts, bridge, strayed := make([]store.Fact, 0, len(note.Facts)), st.bridge(page), 0
 		for _, f := range note.Facts {
 			// A fact is the whole sentence its quote stands in, so it
 			// keeps what it is about, issue 397. A second quote of one
@@ -450,6 +462,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 				t.Beside++
 			case i < 0:
 				t.Strayed++
+				strayed++
 				continue
 			}
 			fact.ID = st.nextID()
@@ -468,7 +481,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			st.lead(store.Lead{Link: st.shown[l.N-1], From: p.lead.Link, Step: p.lead.Step + 1, For: st.known(l.For)})
 		}
 		dead := len(facts) == 0
-		read := store.Read{Link: p.lead.Link, Print: print, Note: oneLine(note.Note, 300), Facts: len(facts), Dead: dead, Turn: st.res.Turns + n, Run: st.res.Runs, At: r.now()}
+		read := store.Read{Link: p.lead.Link, Print: print, Note: oneLine(note.Note, 300), Facts: len(facts), Strayed: strayed, Dead: dead, Turn: st.res.Turns + n, Run: st.res.Runs, At: r.now()}
 		if !dead {
 			// Only a page that gave a fact is about the story, and so are
 			// the accounts it links to.
@@ -514,6 +527,7 @@ func clone(res store.Research) store.Research {
 		out.Facts[i].Also = slices.Clone(out.Facts[i].Also)
 	}
 	out.Sides = slices.Clone(res.Sides)
+	out.Bridges = slices.Clone(res.Bridges)
 	out.Questions = slices.Clone(res.Questions)
 	for i := range out.Questions {
 		out.Questions[i].Answer = slices.Clone(out.Questions[i].Answer)

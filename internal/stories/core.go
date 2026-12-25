@@ -286,6 +286,9 @@ func coreAmountsOf(core []string) []amount {
 	return out
 }
 
+// Stated says every amount text names is one the sources, from, state.
+func Stated(text, from string) bool { return unstatedRule(from)(store.Draft{Blurb: text}) == "" }
+
 // unstatedRule is how a round marks the numbers of a draft no source
 // of from states, see store.Draft's Unstated: each as the draft writes
 // it, one a line, "" for none. A draft with a made-up number is kept

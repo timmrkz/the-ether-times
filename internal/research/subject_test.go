@@ -367,6 +367,14 @@ func TestAFactOfOtherNewsKeepsItsBridge(t *testing.T) {
 	if c.Strayed != 1 || strayed != 1 {
 		t.Errorf("%d facts of other news left out, %d by turn, want 1", c.Strayed, strayed)
 	}
+	// The history of the run says it on the row of the page.
+	onPages := 0
+	for _, p := range res.Trail {
+		onPages += p.Strayed
+	}
+	if onPages != 1 {
+		t.Errorf("the pages read say %d facts of other news were left out, want 1", onPages)
+	}
 	if c.Beside != 3 || beside != 3 {
 		t.Errorf("%d facts of other news kept with a bridge, %d by turn, want 3", c.Beside, beside)
 	}

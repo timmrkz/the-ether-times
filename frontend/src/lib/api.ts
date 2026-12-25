@@ -1276,12 +1276,30 @@ export interface ResearchRun {
   start?: string;
   drafted?: string;
   pages: ReadPage[];
+  // What it came to that is no page, the newest first, absent for none.
+  steps?: ResearchStep[];
+}
+
+// One thing a run came to that is no page: a question of the note,
+// "answer", in words, whether it was found, and the answer in the words
+// of the page at link, or what joins the story's facts, "bridge", its
+// sentence the answer.
+export interface ResearchStep {
+  what: string;
+  words?: string;
+  found?: boolean;
+  answer?: string;
+  link?: string;
+  at?: string;
 }
 
 export interface ReadPage {
   link: string;
   at?: string;
   facts: number;
+  // How many facts of other news it had, which no sentence of it joins to
+  // the story, so they were left out.
+  strayed?: number;
   failed?: boolean;
 }
 

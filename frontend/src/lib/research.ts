@@ -3,7 +3,7 @@
 // December 2026: one line closed, and open, what each run did, the
 // newest first. Kept apart from drawing so it can be tested.
 
-import type { ResearchLine } from "./api";
+import type { ReadPage, ResearchLine } from "./api";
 import type { Live } from "./today";
 import { clock } from "./collecting";
 import { inLine } from "./today";
@@ -69,9 +69,14 @@ export function doing(live: Live | undefined): string {
 // top of the run going, the step it is at now, its dot pulsing. Found
 // something is a filled dot, nothing new a hollow one, and a page that
 // could not be read the one in colour, red, as Tim chose on 17 December
-// 2026.
+// 2026. A step that is no page has the same two dots, filled for one that
+// found what it looked for.
 export interface Row {
   kind: "start" | "found" | "nothing" | "failed" | "now" | "drafted";
+  // What a step that is no page came to, under what it looked for: the
+  // answer, or Not found, as Tim asked on 25 December 2026. Empty for
+  // every other row.
+  answer: string;
   time: string;
   // Whether its run kept any time, so a run from before times were kept
   // leaves no empty column, found by Tim.
@@ -120,8 +125,19 @@ function short(part: string): string {
   return chars.length > 24 ? `${chars.slice(0, 10).join("")}…${chars.slice(-6).join("")}` : part;
 }
 
+// What a page gave: its facts, and how many it had of other news that
+// were left out, since nothing on it joined them to the story, here and
+// nowhere else on screen, as the user asked on 25 December 2026.
+function gave(p: ReadPage): string {
+  if (p.failed) return "could not be read";
+  const facts = p.facts === 1 ? "1 fact" : `${p.facts} facts`;
+  const strayed = p.strayed ?? 0;
+  if (strayed === 0) return p.facts > 0 ? facts : "nothing new";
+  return p.facts > 0 ? `${facts}, ${strayed} of other news left out` : `${strayed} of other news left out`;
+}
+
 // Every row of the history, each run the newest first: its drafts
-// landing, its pages, then its start at its foot, the line joining the
+// landing, its steps that are no page, its pages, then its start at its foot, the line joining the
 // dots of one run and never two. The run going, live, comes first, the
 // step it is at on top, with the time it began.
 export function history(r: ResearchLine | undefined, live?: Live, now: Date = new Date()): Row[] {
@@ -130,14 +146,14 @@ export function history(r: ResearchLine | undefined, live?: Live, now: Date = ne
   const runs = live ? [live.run, ...(r?.runs ?? []).filter((x) => x.n !== live.run.n)] : (r?.runs ?? []);
   for (const run of runs) {
     const rows: Row[] = [];
-    const row = (kind: Row["kind"], time: string, words: string, link = "", more = "") =>
-      rows.push({ kind, time, timed: false, words, link, more, run: run.n, up: false, down: false });
+    const row = (kind: Row["kind"], time: string, words: string, link = "", more = "", answer = "") =>
+      rows.push({ kind, answer, time, timed: false, words, link, more, run: run.n, up: false, down: false });
     if (live && run === live.run) row("now", at(live.since || run.start), doing(live) || "Starting");
     if (run.drafted) row("drafted", at(run.drafted), "Written");
+    for (const s of run.steps ?? []) row(s.found ? "found" : "nothing", at(s.at), s.words ?? "", s.link, "", (s.found && s.answer) || (s.found ? "Found" : "Not found"));
     for (const p of run.pages) {
       const kind = p.failed ? "failed" : p.facts > 0 ? "found" : "nothing";
-      const more = p.failed ? "could not be read" : p.facts > 0 ? (p.facts === 1 ? "1 fact" : `${p.facts} facts`) : "nothing new";
-      row(kind, at(p.at), shortLink(p.link), p.link, more);
+      row(kind, at(p.at), shortLink(p.link), p.link, gave(p));
     }
     row("start", at(run.start), `Research run ${run.n}`);
     const timed = rows.some((x) => x.time !== "");
