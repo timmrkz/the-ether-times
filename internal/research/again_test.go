@@ -297,14 +297,18 @@ func TestAPageSearchedForIsAboutItsQuestion(t *testing.T) {
 func TestAnAnswerIsOfTheSameNumbers(t *testing.T) {
 	t.Parallel()
 	st := newState(&store.Research{}, store.Story{ID: "s", Headline: "This whale swapped 4,408 $BTC"}, nil, nil, nil)
-	st.had = []Page{{Link: "https://other.example", Text: "A whale bought 18,367 ETH in 2026."}, {Link: "https://same.example", Text: "It swapped 4,408 BTC. It used THORChain."}}
+	// What the other items name is no name of its own.
+	st.subject = subject{names: []string{"USDT"}}
+	st.had = []Page{{Link: "https://other.example", Text: "A whale bought 18,367 ETH for USDT in 2026."}, {Link: "https://same.example", Text: "It swapped 4,408 BTC. It used THORChain."}}
 	for link, want := range map[string]bool{"https://other.example": false, "https://same.example": true} {
-		if got := st.sameNews("Which exchange was used for the 4,408 BTC in 2026?", again{page: link, words: "It used an exchange."}); got != want {
+		if got := st.sameNews("Which exchange was used for the 4,408 BTC in 2026?", link); got != want {
 			t.Errorf("%s is about the same swap: %v, want %v", link, got, want)
 		}
 	}
-	if !st.sameNews("Which exchange was used in 2026?", again{words: "It used an exchange."}) {
-		t.Error("a question with no number of its own is held to one")
+	for _, q := range []string{"Which exchange was used in 2026?", "What is the score of 68.5 of these 17 whales made of?"} {
+		if !st.sameNews(q, "https://other.example") {
+			t.Errorf("%q names no amount and is held to one", q)
+		}
 	}
 }
 

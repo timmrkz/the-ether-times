@@ -90,8 +90,15 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 		if q.Reason || len(asked) == most {
 			continue
 		}
+		same := map[string]bool{}
 		ps := closest(all, q.Text, againPassages, func(p again) bool {
-			return p.at >= st.looked[q.ID] && st.about(store.Fact{Quote: p.words, Page: p.page}, q) && !timeless(q.Text, p.words)
+			if p.at < st.looked[q.ID] || !st.about(store.Fact{Quote: p.words, Page: p.page}, q) || timeless(q.Text, p.words) {
+				return false
+			}
+			if _, known := same[p.page]; !known {
+				same[p.page] = st.sameNews(q.Text, p.page)
+			}
+			return same[p.page]
 		})
 		st.looked[q.ID] = len(st.had) + 1
 		if len(ps) > 0 {
@@ -129,7 +136,7 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 			continue
 		}
 		p := l.passages[a.From-1]
-		if !st.sameNews(l.text, p) || repeats(a.Says, l.text) || !stories.Stated(a.Says, p.words) {
+		if repeats(a.Says, l.text) || !stories.Stated(a.Says, p.words) {
 			continue
 		}
 		st.answeredBy(l.id, p)
@@ -137,32 +144,43 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 	}
 }
 
-// figures are the numbers of a text that tell one event from another.
-var figures = regexp.MustCompile(`\d[\d,.]*\d`)
-
 // nothing says the model wrote that nothing is missing.
 func nothing(misses string) bool {
 	m := strings.ToLower(strings.Trim(misses, " .\""))
 	return m == "" || m == "nothing" || m == "none"
 }
 
-// sameNews says the page of p, or p by itself where the page is not at
-// hand, names what the story is about, or states one of the numbers
-// question names, or question names none. A story that names nobody has
-// only its numbers to be known by: a whale who swapped 4,408 BTC used the
+// amounts are the numbers of a text exact enough to tell one event from
+// another, 4,408 BTC. A score of 68.5 or 17 models are not, and how EthBench
+// makes its index stood on a page that gives no score.
+var amounts = regexp.MustCompile(`\d{1,3}(?:,\d{3})+`)
+
+// sameNews says page, as far as it is at hand, names what the headline
+// does, or states an amount question names, or question names none. A
+// story whose headline names nobody has only its amounts to be known by,
+// whatever its other items name: a whale who swapped 4,408 BTC used the
 // exchange another whale had used for 18,367 ETH.
-func (st *state) sameNews(question string, p again) bool {
-	asked := figures.FindAllString(question, -1)
-	asked = slices.DeleteFunc(asked, func(n string) bool { return len(n) == 4 && strings.HasPrefix(n, "20") })
-	text := st.titles[p.page] + "\n" + p.words
-	if i := slices.IndexFunc(st.had, func(h Page) bool { return h.Link == p.page }); i >= 0 {
-		text += "\n" + cmp.Or(st.had[i].Whole, st.had[i].Text)
-	}
-	if st.subject.in(st.titles[p.page], p.page, text) {
+func (st *state) sameNews(question, page string) bool {
+	asked := amounts.FindAllString(question, -1)
+	if len(asked) == 0 {
 		return true
 	}
-	in := figures.FindAllString(text, -1)
-	return len(asked) == 0 || slices.ContainsFunc(asked, func(n string) bool { return slices.Contains(in, n) })
+	text := st.titles[page]
+	for _, f := range st.res.Facts {
+		if f.Page == page {
+			text += "\n" + f.Quote
+		}
+	}
+	for _, h := range st.had {
+		if h.Link == page {
+			text += "\n" + cmp.Or(h.Whole, h.Text)
+		}
+	}
+	if subjectOf(withoutLinks(st.headline), st.headline, false, st.written).in(st.titles[page], page, text) {
+		return true
+	}
+	in := amounts.FindAllString(text, -1)
+	return slices.ContainsFunc(asked, func(n string) bool { return slices.Contains(in, n) })
 }
 
 // timed is what says when: a year, a day, an hour, or a word for one.
