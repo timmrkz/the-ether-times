@@ -259,7 +259,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	draft(0)
 	drafting := asksTold(e, draft)
 	round, _, took, err := drafting.Redraft(ctx, brief, id, "")
-	theLog.line(zerolog.InfoLevel, "research").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("hyped", took.Hyped).Int("long_headlines", took.LongHeadlines).Int("torn", took.Torn).Int("short", took.Short).Int("core_misses", took.CoreMisses).Int("thin", took.Thin).Int("made", took.Made).EmbedObject(factCheckOf(took)).Msg("the drafts from the research file ended")
+	theLog.line(zerolog.InfoLevel, "research").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("unwanted_bridges", took.Unwanted).Int("hyped", took.Hyped).Int("long_headlines", took.LongHeadlines).Int("torn", took.Torn).Int("short", took.Short).Int("core_misses", took.CoreMisses).Int("thin", took.Thin).Int("made", took.Made).EmbedObject(factCheckOf(took)).Msg("the drafts from the research file ended")
 	if err != nil && stopped(ctx) {
 		return s.stoppedToday()
 	}
