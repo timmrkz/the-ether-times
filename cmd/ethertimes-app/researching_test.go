@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -2615,6 +2616,119 @@ func TestResearchReadsWhatItsSearchFound(t *testing.T) {
 			}
 			if !slices.Equal(seeker.heard, want) {
 				t.Errorf("the finder heard %q, want %q", seeker.heard, want)
+			}
+		})
+	}
+}
+
+// A note written on a story before its first Research steers it to the
+// drafts: the web is searched for what the note asks before anything else,
+// the page found is read in that run, and the drafts are asked to tell its
+// answer, every one of them. Where no page has one, the pane says so, but
+// for what the news means for Ethereum, which the share the collection read
+// answers.
+// "I make a note for that story, I research, and then my note, based on the
+// drafts that I see generated, is completely ignored", report of 25
+// December 2026.
+func TestANoteWrittenBeforeResearchReachesTheDrafts(t *testing.T) {
+	const page, asks = "https://github.com/foundation/grants/pull/7", "Who pays for the rollup?"
+	for _, by := range []string{"a page", "a share", "nothing", "a page on something else"} {
+		t.Run(by, func(t *testing.T) {
+			found, kind := strings.HasPrefix(by, "a page"), "other"
+			if by == "a share" {
+				kind = "ethereum"
+			}
+			s, idle, _ := todayWith(t)
+			collected(t, s, idle)
+			before, err := s.Today()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.store.data.UpdateOpen(before.Brief, func(b *istore.Brief) error {
+				b.Shares = []istore.Share{{Subject: istore.ShareStablecoins, Ethereum: 46.7, By: "DefiLlama"}}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			out := before.LeftOut[0].ID
+			const note = "Interesting, but only if we can say who pays for it."
+			if err := s.Note(before.Brief, out, note); err != nil {
+				t.Fatal(err)
+			}
+			s.seeker = &seekerStandIn{seek: func(_ stories.Model, of discover.Seeking) discover.Sought {
+				// A share answers it, so no page is looked for.
+				if len(of.Open) == 0 || (of.Open[0].Note && of.Open[0].Text == asks) != (by != "a share") {
+					t.Errorf("sought for %+v, want what the note asks first where nothing answers it yet", of.Open)
+				}
+				of.Asks()
+				if !found {
+					return discover.Sought{}
+				}
+				return discover.Sought{Question: of.Open[0].ID, Key: "gap 1", Links: []string{page}}
+			}}
+			s.pages = func(_ context.Context, link string) (istore.Linked, error) {
+				if link != page {
+					return istore.Linked{}, errors.New("not found")
+				}
+				return istore.Linked{Title: "Rollup grant", Text: "The foundation pays the rollup $12 million a year."}, nil
+			}
+			var drafting []string
+			s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+				switch {
+				case strings.Contains(a.Schema, `"subject"`):
+					return `{"questions":[{"words":"who pays for it","question":"` + asks + `","subject":["rollup"],"asks":"` + kind + `"}],"part":"stablecoins"}`, nil
+				case strings.Contains(a.Schema, `"quote"`) && !strings.Contains(a.Schema, `"kind"`):
+					if strings.Contains(a.User, "The foundation pays") {
+						n := regexp.MustCompile(`(?m)^(\d+)\. ` + regexp.QuoteMeta(asks)).FindStringSubmatch(a.User)
+						if n == nil {
+							t.Errorf("the page is not asked what the note asks:\n%s", a.User)
+							return `{"facts":[],"links":[],"note":"nothing"}`, nil
+						}
+						return `{"facts":[{"quote":"The foundation pays the rollup $12 million a year","answers":[` + n[1] + `]}],"links":[],"note":"who pays"}`, nil
+					}
+					return `{"facts":[],"links":[],"note":"nothing"}`, nil
+				case strings.Contains(a.Schema, `"background"`):
+					return `{"core":"A rollup cuts its fees","background":"","drop":[],"same":[],"sides":[]}`, nil
+				case strings.Contains(a.Schema, `"open"`):
+					return `{"open":[],"own":[]}`, nil
+				case strings.Contains(a.Schema, `"asked"`):
+					if by == "a page" {
+						return `{"q1":{"from":1,"asked":"Who pays?","answer":"The foundation, $12 million a year"}}`, nil
+					}
+					return `{"q1":{"from":0,"asked":"","answer":""}}`, nil
+				case strings.Contains(a.Schema, `"drafts"`):
+					drafting = append(drafting, a.User)
+				}
+				return standInModel(ctx, a)
+			}
+			if _, err := s.Research(out); err != nil {
+				t.Fatal(err)
+			}
+			if len(drafting) == 0 {
+				t.Fatal("nothing was drafted")
+			}
+			answer := "What answers Tim's note. It asks: " + asks + "\n- (repository) \"The foundation pays the rollup $12 million a year.\""
+			if by == "a share" {
+				answer = "What answers Tim's note, as of 1 January 0001: Of the value held in stablecoins, Ethereum has 47 %"
+			}
+			answered := by == "a page" || by == "a share"
+			told := "Its answer: The foundation pays the rollup $12 million a year."
+			if by == "a share" {
+				told = "Its answer: Of the value held in stablecoins, Ethereum has 47 %"
+			}
+			for _, ask := range drafting {
+				if !strings.Contains(ask, "Tim asks for new drafts: "+note) || strings.Contains(ask, answer) != answered || strings.Contains(ask, told) != answered {
+					t.Errorf("the drafts are asked\n%s\nwant the note, and its answer for every draft to tell %v", ask, answered)
+				}
+			}
+			story, err := s.Story(out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			says := map[string]string{"a page": "The foundation pays the rollup $12 million a year.", "a share": "Of the value held in stablecoins, Ethereum has 47 %, as DefiLlama counts it."}
+			short := map[string]string{"a page": "The foundation, $12 million a year", "a share": "Ethereum 47 % of stablecoins"}
+			if got := slices.DeleteFunc(story.Research.Runs[0].Steps, func(s istore.Step) bool { return s.What != istore.StepAnswer }); len(got) != 1 || got[0].Words != asks || got[0].Found != answered || got[0].Answer != says[by] || got[0].Short != short[by] {
+				t.Errorf("the run says of the note %+v, want %q answered with %q and in brief %q", got, asks, says[by], short[by])
 			}
 		})
 	}

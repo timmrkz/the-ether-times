@@ -409,6 +409,19 @@ func TestTheReasonOfAStoryIsItsFirstBridge(t *testing.T) {
 	}
 }
 
+// A note that asks why the news happened has a row of its own in the
+// history, so the reason every story has says it no second time. Once the
+// note asks something else, it is back.
+func TestAReasonTheNoteAsksForIsSaidOnce(t *testing.T) {
+	t.Parallel()
+	for is, want := range map[string]int{store.QuestionUnfound: 0, store.QuestionAside: 1} {
+		st := &state{core: "a number", res: &store.Research{Questions: []store.Question{{ID: 1, Reason: true, Note: true, State: is}}}}
+		if got := st.steps(Counts{}); len(got) != want {
+			t.Errorf("a question %s gives the rows %+v, want %d", is, got, want)
+		}
+	}
+}
+
 // A look for the reason that goes wrong loses none the file holds, and with
 // none the history says it failed, not that no page says why.
 func TestALookForTheReasonThatFailsLosesNone(t *testing.T) {

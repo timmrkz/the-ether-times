@@ -794,9 +794,12 @@ messages, pull request text, code comments and chat replies.
   pane, or R, reads further than the story's items, the questions the
   note asks first, each closed only by a fact that names what it is
   about where research could say what that is, keeps what it found on
-  the story and drafts it from that. Before its last turn it looks on the
-  web for the one question still open its drafts need most, why the story
-  happened before any other, one a story until that is answered, held to a share of Exa's budget and to a few a
+  the story and drafts it from that. Before its last turn it looks
+  through what the app kept, the facts found for other stories too, as the
+  user asked on 25 December 2026, and only then on the
+  web for the one question still open its drafts need most, what the note
+  asks before why the story happened and that before any other, one a story
+  and one for its note until that is answered, however it is worded again, held to a share of Exa's budget and to a few a
   day while hardly any are answered, as the user asked on 23 December 2026.
   Four cards on the tab Questions of Searches say by week what that brings
   and costs, as they chose on 24 December 2026, each bar with its number, and
@@ -844,10 +847,13 @@ messages, pull request text, code comments and chat replies.
   going as it goes, its step at work on top with the time it began,
   Reading a page, Sorting the facts, Planning the next pages or
   Writing, which the closed line says too, as the user chose on 17
-  December 2026. What a run came to that is no page, like the bridge
-  between the story's facts, is a step in that list and nowhere else on
-  the pane, with its answer under it, or Not found, as they asked on 25
-  December 2026. Research pressed while
+  December 2026. What a run came to that is no page, like a question of
+  the note or the bridge between the story's facts, is a step in that list
+  and nowhere else on the pane, as they asked on 25 December 2026: one line
+  asks, one line answers in a few words, or says Not found, and a click on
+  the answer opens the whole sentence and its page in a bubble over the
+  list, so no row moves, and one on a question of the note the words of the
+  note it was made from, which the app checks the note has. Research pressed while
   it waits its turn leaves the line at once.
   Research or Write pressed again while it runs, or R and W, asks in
   the box, and Stop ends the work at once, keeping what research found

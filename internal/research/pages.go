@@ -193,13 +193,13 @@ func KindOf(link string) string {
 	return KindNews
 }
 
-// ownWords is the least words of its own a page must hold to be read, see
+// ownLeast is the least words of its own a page must hold to be read, see
 // nothingOn. News can be told in few, "Base is now a Stage 2 rollup", but
 // not in fewer than these: a name, a copyright line, or "Read more" and a
 // link. A handle is a word where at least besideHandles others stand by it,
 // "@coinbase acquires @deribit for $2.9B", and none in a list of names.
 const (
-	ownWords      = 5
+	ownLeast      = 5
 	besideHandles = 3
 )
 
@@ -256,7 +256,7 @@ func nothingOn(page Page) string {
 	}
 	words := wordsOf(page.Text)
 	switch {
-	case ownWordsOf(page.Text) < ownWords:
+	case ownWordsOf(page.Text) < ownLeast:
 		return noWords
 	case KindOf(page.Link) == KindPost:
 		// X and Farcaster give a post or nothing, never a wall, and a
@@ -281,7 +281,7 @@ var notOwn = regexp.MustCompile(`(?i)https?://\S+|— [^—]*\(@\w+\) \w+ \d{1,2
 var handles = regexp.MustCompile(`@\w+`)
 
 // ownWordsOf is how many words of its own text holds, see notOwn and
-// ownWords.
+// ownLeast.
 func ownWordsOf(text string) int {
 	text = notOwn.ReplaceAllString(strings.TrimSpace(text), " ")
 	said := wordsOf(handles.ReplaceAllString(text, " "))

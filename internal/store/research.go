@@ -83,14 +83,20 @@ type Ran struct {
 // Step is one thing a run of research came to that is no page: What names
 // its kind, Words says what it looked for, Found whether it was found, and
 // Failed that the look itself went wrong, so nobody knows.
-// Answer is what was found, in the words of the page at Link, both empty
-// for nothing.
+// Note is the words of the user's note it was looked for, see
+// Question.Words. Answer is what was found, in the words of the page at
+// Link, both empty for nothing. Asked and Short are Words and Answer as a
+// line of the history has room for them, empty where they are short
+// themselves or where the model gave none.
 type Step struct {
 	What   string    `json:"what"`
 	Words  string    `json:"words,omitempty"`
+	Note   string    `json:"note,omitempty"`
+	Asked  string    `json:"asked,omitempty"`
 	Found  bool      `json:"found,omitempty"`
 	Failed bool      `json:"failed,omitempty"`
 	Answer string    `json:"answer,omitempty"`
+	Short  string    `json:"short,omitempty"`
 	Link   string    `json:"link,omitempty"`
 	At     time.Time `json:"at,omitzero"`
 }
@@ -115,7 +121,25 @@ type Bridge struct {
 	// story's first. Fact is then the fact that says so, see Research.Why.
 	Reason bool `json:"reason,omitempty"`
 	Fact   int  `json:"fact,omitempty"`
+	// Short is Words as the history has it on one line, for a reason what
+	// the sentence of its fact says.
+	Short string `json:"short,omitempty"`
 }
+
+// Short is a question of the note with its answer, each in the few words a
+// line of the history has room for: Asked, empty where the question is as
+// short itself, and Answer, what the fact Fact answers. An answer the model
+// gave no fit line for is empty, and Fact says that it was asked for.
+type Short struct {
+	Asked  string `json:"asked,omitempty"`
+	Answer string `json:"answer,omitempty"`
+	Fact   int    `json:"fact"`
+}
+
+// StepAnswer is a question of the note, with what answers it. It is kept
+// with the run, words and all, so it still says so once the note is changed
+// or a later run drops the fact.
+const StepAnswer = "answer"
 
 // Fact is one thing a page states, in the page's own words, Quote,
 // which the page holds, so no fact is made up. Since 21 December 2026
@@ -216,13 +240,24 @@ type Question struct {
 	Note bool `json:"note,omitempty"`
 	// Reason says it is the one every story has for why it happened, made
 	// by the app, asked of every page and answered only by a fact that
-	// joins the news as its reason, see Fact.Joins.
+	// joins the news as its reason, see Fact.Joins. It is Note too while the
+	// user's note asks just that, so it is never asked twice.
 	Reason bool `json:"reason,omitempty"`
 	// Subject is what a question of the note is about, a name or a term
 	// of the note or the headline, one or two: only a fact that names
 	// one answers it, see research's state.answer. None for every other
 	// question, and for a note that could not be split.
 	Subject []string `json:"subject,omitempty"`
+	// Words is the words of the user's note a question of it asks, as the
+	// note has them, so whoever reads the question can hold it to them.
+	// Empty where the language model gave none the note holds, and such a
+	// question never goes to the web.
+	Words string `json:"words,omitempty"`
+	// Share is Ethereum's share of the part of the industry the story is
+	// about, for a question of the note on what the news means for
+	// Ethereum, nil for every other: a dashboard's numbers, which back an
+	// answer where no page gives one.
+	Share *Share `json:"share,omitempty"`
 	// From is the fact it grows from, Guess the model's guess at the
 	// answer, both for one the story raised.
 	From  int    `json:"from,omitempty"`
@@ -230,8 +265,12 @@ type Question struct {
 	// State is open, answered, unfound when no page had a lead to it,
 	// or dead after DeadPages pages read for it gave nothing.
 	State string `json:"state"`
-	// Answer is the facts that answer it.
+	// Answer is the facts that answer it. For a question of the note,
+	// Beside is those of them about something else than its Subject, which
+	// the plan tied to it: the file keeps them, and they answer nothing.
 	Answer []int `json:"answer,omitempty"`
+	Beside []int `json:"beside,omitempty"`
+	Short  Short `json:"short,omitzero"`
 	// Pages is how many pages were read for it, Dead how many of them
 	// gave nothing.
 	Pages int `json:"pages,omitempty"`
@@ -241,11 +280,19 @@ type Question struct {
 // OfSettings says q is one of the research questions of Settings.
 func (q Question) OfSettings() bool { return !q.Own && !q.Note && !q.Reason }
 
-// OfStory says q is the story's own, one it raised or the one for its
-// reason, and may be searched for on the web: those of Settings ask for
-// context any page may give, and those of the user's note stay on their
-// Mac.
-func (q Question) OfStory() bool { return (q.Own || q.Reason) && !q.Note }
+// OfStory says q is about this story alone, one it raised, the one for
+// its reason or one the user's note asks, and may be searched for on the
+// web: those of Settings ask for context any page may give. The note's
+// were kept from the web until 25 December 2026, so what the user asked
+// was the one thing nobody looked for: of the 23 questions of their notes
+// in the report of the day before, 7 were answered. The note itself is
+// never sent, only the opening of the page that would answer, which the
+// model writes from the question, see stories.GapAsk.
+func (q Question) OfStory() bool { return q.Own || q.Reason || q.Note }
+
+// Asked says q is a question of the note as it stands: one of a note
+// rewritten since is set aside.
+func (q Question) Asked() bool { return q.Note && q.State != QuestionAside }
 
 // The states of a question. A question set aside is no longer asked: a
 // note rewritten or cleared, or a question taken out of Settings. It is
