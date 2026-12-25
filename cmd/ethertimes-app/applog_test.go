@@ -34,9 +34,13 @@ import (
 func testLog(t *testing.T) (path string, read func() []map[string]any) {
 	t.Helper()
 	path = filepath.Join(t.TempDir(), "logs", "app.log")
+	// The log is one for the whole test program, so a window an earlier
+	// test wired to it would hear the runs of this one, several at once.
+	theLog.ran.Store(nil)
 	theLog.open(path)
 	t.Cleanup(func() {
 		theLog.close()
+		theLog.ran.Store(nil)
 		theLog.recent.forget()
 		theLog.act.Store(nil)
 	})

@@ -95,7 +95,6 @@ func TestTheWindowHearsOfEveryRunOnceItsLineIsThere(t *testing.T) {
 		ends = append(ends, page.Runs[0].End)
 		return true
 	}))
-	t.Cleanup(func() { theLog.hearRuns(func() {}) })
 	ctx, run := startTimed(t.Context(), "check the user's words", false)
 	_, step := trace.Start(ctx, "ask")
 	step.End(nil)
