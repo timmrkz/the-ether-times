@@ -1044,6 +1044,8 @@ func TestARowIsAFactThatNamesItsNumbers(t *testing.T) {
 			[]string{none, "Uniswap ($UNI): Total Value Locked $2.66b", none, "Uniswap ($UNI), Fees by chain: Base $14.13m", "Uniswap ($UNI): Audits 9"}},
 		{"entries under a line with a colon", "", "The losses of the week by cause:\n- Phishing: $1M\n- Two exchanges lost their keys to the same group, and one of them closed.",
 			[]string{"The losses of the week by cause:", "The losses of the week by cause: Phishing: $1M", "Two exchanges lost their keys to the same group, and one of them closed."}},
+		{"entries that leave to the page of whom they are", "Base Metrics Dashboard | growthepie", "# Key facts\n- Daily transactions: 15.5M, up 25.2% week over week.\n- Fees paid by users: $94.2K, up 10.3% week over week.",
+			[]string{none, "Base Metrics Dashboard, Key facts: Daily transactions: 15.5M, up 25.2% week over week.", "Base Metrics Dashboard, Key facts: Fees paid by users: $94.2K, up 10.3% week over week."}},
 		{"a name and a number that only follow each other", "", "Cleared monthly\n$1B\nUsers", []string{none}},
 		{"a row that names nothing", "", "|| Name | Fees\n| 3 | $5m", []string{none, none}},
 		{"a row with no columns", "", "| Base | $5m", []string{none}},

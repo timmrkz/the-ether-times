@@ -416,7 +416,7 @@ func linesOf(title, text string) []line {
 		}
 		listed, isEntry := strings.CutPrefix(raw, store.EntryMark)
 		named := false
-		if isEntry && countOf(listed).tabular() {
+		if isEntry && (countOf(listed).tabular() || figure.MatchString(listed)) {
 			loose()
 			out = append(out, line{text: raw, fact: fits(leading(subject, under) + listed)})
 			continue
@@ -551,6 +551,11 @@ func tabled(of string, columns, row []string) string {
 	}
 	return out
 }
+
+// figure is an entry that begins with what its number is, "Daily
+// transactions: 15.5M, up 25.2% week over week.", a sentence that leaves to
+// the page to say of whom.
+var figure = regexp.MustCompile(`^[^.:!?]{1,60}: [^\w\s]?\d`)
 
 // entries is s, or where it is longer than a fact may be, the entries of
 // the list in it, cut at their numbers: "4 Consensus-layer security remains
