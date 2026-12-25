@@ -162,8 +162,7 @@ func (f *EtherTimes) ReportProblem(what string) (string, error) {
 		}
 	}
 	if f.store != nil {
-		settings, _ := json.MarshalIndent(f.store.Settings(), "", "  ")
-		if err := add("settings.json", settings); err != nil {
+		if err := add("settings.json", reportSettings(f.store)); err != nil {
 			return "", err
 		}
 		if err := add("sources.json", reportSources(f.store.data)); err != nil {
@@ -264,6 +263,27 @@ func (f *EtherTimes) ReportProblem(what string) (string, error) {
 	// its work, as Tim asked.
 	f.report.closeWindow("report")
 	return path, nil
+}
+
+// reportSettings is settings.json: the models the settings name, and what
+// Settings says of the editor and the brief, as it was in force, changed
+// by hand or not. The prompts are made of those words, the editorial brief
+// above all, so without them no question the app asked can be asked again
+// from a report, see internal/prompts.
+func reportSettings(st *store) []byte {
+	said := struct {
+		Settings
+		Said map[string]json.RawMessage `json:"settings"`
+	}{Settings: st.Settings(), Said: map[string]json.RawMessage{}}
+	st.data.Read(func(d *istore.Data) {
+		for _, s := range d.AllSettings() {
+			if s.Group == istore.GroupEditor || s.Group == istore.GroupBrief {
+				said.Said[s.Key] = s.Value
+			}
+		}
+	})
+	b, _ := json.MarshalIndent(said, "", "  ")
+	return b
 }
 
 // foundInReport is what a report says of Find sources.

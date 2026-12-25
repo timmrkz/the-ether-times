@@ -80,7 +80,7 @@ func TestAReportHoldsTheLogWithTheHomeFolderAsTilde(t *testing.T) {
 	// where it came from, which his report of 14 December 2026 could not.
 	if err := st.data.Update(func(d *istore.Data) error {
 		d.Sources = append(d.Sources, &istore.Source{ID: 900, Kind: "feed", Address: "https://blog.example.org/feed", State: istore.Probation, By: "Exa"})
-		return nil
+		return d.SetSetting(istore.EditorialBrief, json.RawMessage(`"Only what forks change"`), st.data.Now())
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -168,6 +168,13 @@ func TestAReportHoldsTheLogWithTheHomeFolderAsTilde(t *testing.T) {
 	}
 	if !strings.Contains(files["settings.json"], `"asrModel": "~/speech"`) {
 		t.Errorf("the settings in the report do not write the home folder as ~:\n%s", files["settings.json"])
+	}
+	// What the prompts are made of, the user's own words and the numbers
+	// left as they came, so a question can be asked again as it was.
+	for _, want := range []string{`"editorial_brief": "Only what forks change"`, `"blurb_words": 40`} {
+		if !strings.Contains(files["settings.json"], want) {
+			t.Errorf("the settings in the report do not say %s:\n%s", want, files["settings.json"])
+		}
 	}
 	var found foundInReport
 	if err := json.Unmarshal([]byte(files["sources.json"]), &found); err != nil {
