@@ -157,16 +157,30 @@ func draftFormat(words int) string {
 // Tim's note, see noted.
 func anglesAsked(angles []Angle, words int, bridges []store.Bridge, answers bool) string {
 	rule := plainRule
-	if len(bridges) > 0 {
-		rule = joinRule(words, answers)
+	switch {
+	case answers:
+		rule = answerRule
+	case len(bridges) > 0:
+		rule = joinRule(words)
 	}
-	return fmt.Sprintf("\n%s.\nWrite %d drafts from these angles, in this order:\n%s", rule, len(angles), anglesList(angles, bridges))
+	return fmt.Sprintf("\n%s.\nWrite %d drafts from these angles, in this order:\n%s", rule, len(angles), anglesList(angles, bridges, answers))
 }
 
 // plainRule is joinRule for a story with no bridge. Asked for one all the
 // same, the model made it up: the volume of Pendle V2 "fell so sharply
 // because it was $613 million just one week earlier".
 const plainRule = "Every draft tells the core's news from start to end, and no other news the sources hold. A sentence says how it follows from the one before, in the words of the sources, never by a link of your own"
+
+// answerRule is joinRule for a story whose note the sources answer, see
+// noted: each angle comes with an answer in place of its bridge. Of the four
+// drafts of a story with a note one told it, the one whose angle it fitted.
+// Given a part of the blurb of its own, as a bridge has, the answer stood in
+// both parts, word for word, since what Tim asks for is the core too. A
+// page's sentence, or Ethereum's share, says nothing of what it has to do
+// with the news, and asked to tie them, all four drafts on South Korea's
+// banks said what the one "could impact" in the other.
+const answerRule = "Every draft tells the core's news as its angle puts it, and no other news the sources hold, and then once, in a sentence it goes on with, the angle's answer: what the sources answer to Tim's note, in the draft's own words. " +
+	"It keeps the answer's names and numbers and says what is so today, never what one could, may or will do to the other, nor that anybody asked"
 
 // joinRule has every draft say what lies between its facts, one of the
 // story's bridges, which research found, in a part of its blurb kept for
@@ -182,23 +196,13 @@ const plainRule = "Every draft tells the core's news from start to end, and no o
 //
 // Each angle comes with its bridge, see anglesList. Given the three of Eigen
 // Labs in one list, the drafts named EigenDA and never said what it is.
-//
-// Where answers is set, what each angle comes with is what answers Tim's
-// note, see noted. Of the four drafts of a story with a note one told it, the
-// one whose angle it fitted. A page's sentence, or Ethereum's share, says
-// nothing of what it has to do with the news, and asked to tie them, all four
-// drafts on South Korea's banks said what the one "could impact" in the other.
-func joinRule(words int, answers bool) string {
+func joinRule(words int) string {
 	joined := joinedWords(words)
-	comes, tie := "what lies between two facts a reader would not see belong together", "It names what the bridge names, says what that is, and keeps what ties the two. It adds no fact of its own"
-	if answers {
-		comes = "what the sources answer to Tim's note"
-		tie = "It keeps the bridge's names and numbers and says what is so today, never what one could, may or will do to the other, nor that anybody asked"
-	}
-	return fmt.Sprintf("Every draft tells the core's news, and no news of others but for what a bridge says of it. Each angle below comes with a bridge: "+comes+". "+
+	return fmt.Sprintf("Every draft tells the core's news, and no news of others but for what a bridge says of it. Each angle below comes with a bridge: what lies between two facts a reader would not see belong together. "+
 		"Write each blurb in two parts that read on as one. "+
 		"tells, about %d words: the core's news as its angle puts it, without what the bridge says. "+
-		"joined, about %d words in one sentence: the angle's bridge, in the draft's own words. "+tie, words-joined, joined)
+		"joined, about %d words in one sentence: the angle's bridge, in the draft's own words. "+
+		"It names what the bridge names, says what that is, and keeps what ties the two. It adds no fact of its own", words-joined, joined)
 }
 
 // tellsLeast and joinedLeast are the shortest the two parts of a blurb may
@@ -259,16 +263,21 @@ func forNumbers(angles []Angle) []Angle {
 // anglesList is angles as the format lists them, one a line, each with one
 // of bridges under it, in turn, where there are any. Past the first
 // bridgesTold it is named by its angle's place, or eight drafts would not
-// leave the sources their room.
-func anglesList(angles []Angle, bridges []store.Bridge) string {
+// leave the sources their room. answers says they are answers to a note, and
+// calls them so.
+func anglesList(angles []Angle, bridges []store.Bridge, answers bool) string {
+	called := "bridge"
+	if answers {
+		called = "answer"
+	}
 	var b strings.Builder
 	for i, a := range angles {
 		fmt.Fprintf(&b, "%d. %s: %s\n", i+1, a.Key, a.Says)
 		switch n := len(bridges); {
 		case n > 0 && i < bridgesTold:
-			fmt.Fprintf(&b, "   Its bridge: %s\n", bridges[i%n].Words)
+			fmt.Fprintf(&b, "   Its %s: %s\n", called, bridges[i%n].Words)
 		case n > 0:
-			fmt.Fprintf(&b, "   Its bridge: the one of %d\n", i%n+1)
+			fmt.Fprintf(&b, "   Its %s: the one of %d\n", called, i%n+1)
 		}
 	}
 	return b.String()
@@ -528,7 +537,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	}
 	if asked == "" {
 		user.WriteString(anglesAsked(angles, words, bridges, answers))
-		return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, numbersRead...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told}
+		return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && !answers), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, numbersRead...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told}
 	}
 	from.WriteString("\n" + asked)
 	if len(pages) > 0 {
@@ -586,7 +595,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	// An ask again puts what it adds before it too, see Ask.add.
 	last := "\nTim asks for new drafts: " + cut(asked, noteMost) + "\n\n" + noteDone + "\n"
 	user.WriteString(last)
-	return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, numbersRead...), last: last, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told}
+	return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && !answers), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, numbersRead...), last: last, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told}
 }
 
 // ToDraft says the drafting after a collection drafts the story: one in
@@ -612,8 +621,8 @@ const noteRule = "Tim is the editor. His note, after \"Tim asks for new drafts\"
 // what he asks, one of four drafts did, the one whose angle it fit: he
 // wrote of Swarm on 22 December 2026 that storage paid for on Ethereum
 // itself is the story, and three drafts told how another framework works.
-const noteDone = "Do what he asks, in every draft: an angle is only the way it is told. " +
-	"Where he says what the story is, that is the core. Where he asks for something, each draft tells what the sources say of it. " +
+const noteDone = "Do what he asks, in every draft: an angle is only the way it is told. Where he says what the story is, that is the core. " +
+	"Where he asks for something, each draft tells what the sources say of it. " +
 	"Readers never hear that something is not known or stated: a draft with no answer for him tells the news and ends there. " +
 	"Say in aim what of it the sources answer, then write the drafts."
 

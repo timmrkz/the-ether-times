@@ -2707,9 +2707,9 @@ func TestANoteWrittenBeforeResearchReachesTheDrafts(t *testing.T) {
 				answer = "What answers Tim's note: Ethereum's share of stablecoins"
 			}
 			answered := by != "nothing"
-			told := "Its bridge: The foundation pays the rollup $12 million a year."
+			told := "Its answer: The foundation pays the rollup $12 million a year."
 			if by == "a share" {
-				told = "Its bridge: Of all stablecoins by the value held, Ethereum 47 %"
+				told = "Its answer: Of the value held in stablecoins, Ethereum has 47 %"
 			}
 			for _, ask := range drafting {
 				if !strings.Contains(ask, "Tim asks for new drafts: "+note) || strings.Contains(ask, answer) != answered || strings.Contains(ask, told) != answered {

@@ -49,8 +49,12 @@ Read from their report of 24 December, with the code of that day:
   of what the note's reading says. It is a measured number, where every
   other answer the model gave was a guess, so no page is searched for it.
 - **What answers the note heads what the drafts are written from**, under
-  a line that says so, and every draft's second part tells it, whatever
-  its angle. A fact about something else that the plan tied to the question
+  a line that says so, and stands where a story's bridges do, see
+  [what joins its facts](2026-12-24-a-draft-says-what-joins-its-facts.md):
+  one answer with each angle, which the draft goes on with after the news.
+  So every draft tells one, whatever its angle, and each another where there
+  are several. It has no part of the blurb of its own, as a bridge has. The story's bridges are told where nothing answers the note.
+  A fact about something else that the plan tied to the question
   answers nothing. Once the note is changed, Write drafts as if research
   had read no note, until Research reads the new one.
 - **What became of the note is said in the list of what research did**, a

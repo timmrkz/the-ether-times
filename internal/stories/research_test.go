@@ -393,7 +393,7 @@ func TestWhatAnswersTheNoteIsReadFirstAndToldByEveryDraft(t *testing.T) {
 		"for the reason":                     {q: asksWhy, tells: []string{why}, answers: true},
 		"for the reason of an earlier build": {q: asksWhy, tells: []string{"It tests the fix of the split"}, answers: true, none: true},
 		"the story's own":                    {q: with(func(q *store.Question) { q.Note, q.Own = false, true }), tells: both},
-		"a share answers it":                 {q: with(func(q *store.Question) { q.Answer, q.Share = nil, &share }), tells: []string{"Of all stablecoins by the value held, Ethereum 47 %, Tron 33 % hold these shares today, as DefiLlama counts them"}, answers: true},
+		"a share answers it":                 {q: with(func(q *store.Question) { q.Answer, q.Share = nil, &share }), tells: []string{"Of the value held in stablecoins, Ethereum has 47 %, against 33 % on Tron, as DefiLlama counts it."}, answers: true},
 		"on something else":                  {q: with(func(q *store.Question) { q.Beside = q.Answer }), tells: both},
 		"another note now":                   {q: asks, tells: both, note: "Drop the stakers, tell the nine EIPs"},
 		"and the reason":                     {q: asks, tells: []string{stake[0], why, stake[1]}, answers: true, beside: []store.Question{asksWhy}},
@@ -416,7 +416,7 @@ func TestWhatAnswersTheNoteIsReadFirstAndToldByEveryDraft(t *testing.T) {
 			if kind == "finding" {
 				angles = forNumbers(angles)
 			}
-			if want := anglesAsked(angles, 50, tells, c.answers); !strings.Contains(ask.User, want) || !strings.Contains(ask.Schema, `"joined"`) {
+			if want := anglesAsked(angles, 50, tells, c.answers); !strings.Contains(ask.User, want) || strings.Contains(ask.Schema, `"joined"`) == c.answers {
 				t.Errorf("%s, %s: the drafts are asked\n%s\nwant every one to tell one of\n%s", name, kind, ask.User, want)
 			}
 			if strings.Contains(ask.User, "Not found") {

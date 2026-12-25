@@ -161,9 +161,17 @@ func shareText(s store.Story) string {
 		head, subjectName(share.Subject), cut(share.By, 80), share.At.Format("2 January 2006"), standing(*share))
 }
 
-// shareSaid is Ethereum's share as a sentence a draft can tell.
+// shareSaid is Ethereum's share as the sentence a draft of a story whose
+// note asks for it tells, see noted.
 func shareSaid(s store.Share) string {
-	return fmt.Sprintf("Of all %s by the value held, %s hold these shares today, as %s counts them", subjectName(s.Subject), standing(s), cut(s.By, 80))
+	text := "Of the value held in " + subjectName(s.Subject) + ", Ethereum has " + percentSaid(s.Ethereum)
+	if s.Layer2 >= 0.5 {
+		text += " and its layer 2s " + percentSaid(s.Layer2)
+	}
+	if s.Next != "" {
+		text += ", against " + percentSaid(s.NextShare) + " on " + s.Next
+	}
+	return text + ", as " + cut(s.By, 80) + " counts it."
 }
 
 // noteShare is Ethereum's share of what the news is about, where the note
