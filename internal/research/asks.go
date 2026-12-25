@@ -514,13 +514,15 @@ func over(facts []store.Fact) bool {
 	return len(facts) > maxFacts || listFacts(&strings.Builder{}, facts) > maxWords
 }
 
-// asked is the model's plan for the next pages: of each open question the
-// facts that answer it, or the links that may, and what the story raises.
+// asked is the model's plan for the next pages: of each open question its
+// answer in a few words and the facts that state it, or the links that may,
+// and what the story raises.
 type asked struct {
 	Open []struct {
-		Question int   `json:"question"`
-		Facts    []int `json:"facts"`
-		Links    []int `json:"links"`
+		Question int    `json:"question"`
+		Says     string `json:"says"`
+		Facts    []int  `json:"facts"`
+		Links    []int  `json:"links"`
 	} `json:"open"`
 	Own []struct {
 		Text   string `json:"text"`
@@ -531,10 +533,14 @@ type asked struct {
 	} `json:"own"`
 }
 
-// answers is the facts that answer each question, by its id.
+// answers is the facts that answer each question, by its id. Facts for a
+// question whose answer the model did not write answer none.
 func (a asked) answers() map[int][]int {
 	out := map[int][]int{}
 	for _, q := range a.Open {
+		if strings.TrimSpace(q.Says) == "" {
+			continue
+		}
 		out[q.Question] = append(out[q.Question], q.Facts...)
 	}
 	return out
@@ -545,10 +551,12 @@ func (a asked) answers() map[int][]int {
 // half of what a plan wrote, and never one of the open. Held to the open
 // ones in that same list it named them all, and closed five of eight with
 // a fact on the same subject, and told that most have no answer it closed
-// none. Tried on four of the user's stories, 25 December 2026. Nothing else
-// closes a question but the story's reason, see state.answer.
+// none. Tried on four of the user's stories, 25 December 2026. Asked for
+// the ids alone it still missed most answers on the facts of whole runs, so
+// it writes the answer first. Nothing else closes a question
+// but the story's reason, see state.answer.
 const openAsk = `
-Go through the open questions of the file, each once. In facts give the ids of the facts that together answer it, as an editor would say it is answered. A fact on the same subject that leaves the question open is no answer: that an audit is under way does not say when it ends. Facts is empty while nothing answers it.`
+Go through the open questions of the file, each once. In says write the answer itself, in at most 12 words, as the facts state it: the number a question asks for, the date, the name, the way it works. In facts give the ids of the facts that state it. A fact on the same subject that does not state what is asked is no answer: that an audit is under way does not say when it ends. Where no fact states it, says is "" and facts is empty.`
 
 const askSystem = `You plan the research of a news story about Ethereum.` + openAsk + `
 Where facts is empty, pick in links the numbered links most likely to answer the question, the closest to the source first.`
@@ -577,7 +585,7 @@ func (st *state) openSchema(links bool) string {
 	if links {
 		more, need = `,"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}`, `,"links"`
 	}
-	return `"open":{"type":"array","maxItems":` + strconv.Itoa(max(1, len(ids))) + `,"items":{"type":"object","properties":{"question":` + number + `,"facts":{"type":"array","maxItems":30,"items":{"type":"integer"}}` + more + `},"required":["question","facts"` + need + `]}}`
+	return `"open":{"type":"array","maxItems":` + strconv.Itoa(max(1, len(ids))) + `,"items":{"type":"object","properties":{"question":` + number + `,"says":{"type":"string","maxLength":120},"facts":{"type":"array","maxItems":30,"items":{"type":"integer"}}` + more + `},"required":["question","says","facts"` + need + `]}}`
 }
 
 // askSchema is the plan's, with room for that many questions of the

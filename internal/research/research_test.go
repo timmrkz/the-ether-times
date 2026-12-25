@@ -184,7 +184,7 @@ func answered(user string, q int, says ...string) string {
 			ids = append(ids, f[1])
 		}
 	}
-	return fmt.Sprintf(`{"question":%d,"facts":[%s],"links":[1,2,3,4,5,6,7,8]}`, q, strings.Join(ids, ","))
+	return fmt.Sprintf(`{"question":%d,"says":"the answer","facts":[%s],"links":[1,2,3,4,5,6,7,8]}`, q, strings.Join(ids, ","))
 }
 
 // pages stands in for the page reader.
@@ -570,7 +570,7 @@ func TestTheLastTurnPlansNothingNobodyReads(t *testing.T) {
 		return noPlan(user)
 	}, check: func(user string) string {
 		checks = append(checks, user)
-		return `{"open":[{"question":2,"facts":[1,2]}]}`
+		return `{"open":[{"question":2,"says":"yes","facts":[1,2]}]}`
 	}}
 	var steps []string
 	run := Run{Model: m.ask, Read: read.read, Questions: asked, Doing: func(step, _ string) { steps = append(steps, step) }}
@@ -932,7 +932,7 @@ func FuzzSentenceOf(f *testing.F) {
 func FuzzARunOnAnyAnswer(f *testing.F) {
 	f.Add(`{"facts":[{"quote":"started devnet 3 on Monday","answers":[1]}],"links":[{"n":1,"for":[1,99]}],"note":"n"}`,
 		`{"core":"c","background":"b","drop":[1,1,-4],"same":[{"id":1,"as":1},{"id":2,"as":1}],"sides":[{"who":"w","says":"s","facts":[1,2]}]}`,
-		`{"open":[{"question":1,"facts":[1,5],"links":[0,1,999]}],"own":[{"text":"t?","serves":1,"from":1,"guess":"g","links":[-1]}]}`,
+		`{"open":[{"question":1,"says":"yes","facts":[1,5],"links":[0,1,999]}],"own":[{"text":"t?","serves":1,"from":1,"guess":"g","links":[-1]}]}`,
 		`{"bridges":[{"fact":1,"tells":"t","thing":"devnet 3","is":"a test network of 9 teams","news":"n","says":"Client teams started devnet 3 on Monday, 40 days before the fork."},{"fact":-1,"tells":"","thing":"","is":"","news":"","says":"Client teams started devnet 3 on Monday."}]}`)
 	f.Add("", "null", "[]", `{"bridges":null}`)
 	f.Fuzz(func(t *testing.T, note, narrow, plan, bridges string) {
@@ -1144,6 +1144,19 @@ func TestOnlyThePlanClosesAQuestion(t *testing.T) {
 				t.Errorf("the facts %v are tied to it, want the two the pages' notes name, which the file keeps", q.Answer)
 			}
 		})
+	}
+}
+
+// A plan that names facts for a question and does not write the answer has
+// none: they are on the subject and state nothing asked.
+func TestFactsWithoutTheAnswerAnswerNothing(t *testing.T) {
+	t.Parallel()
+	var got asked
+	if err := json.Unmarshal([]byte(`{"open":[{"question":1,"says":" ","facts":[4]},{"question":2,"says":"8,535 ETH","facts":[5,6]}]}`), &got); err != nil {
+		t.Fatal(err)
+	}
+	if a := got.answers(); len(a) != 1 || !slices.Equal(a[2], []int{5, 6}) {
+		t.Errorf("answered %v, want question 2 alone by facts 5 and 6", a)
 	}
 }
 
@@ -2059,7 +2072,7 @@ func TestEveryPageIsAskedWhyTheStoryHappened(t *testing.T) {
 			return of(user, whys, `{"why":[]}`)
 		}, tied: tiedBy("test the fix", "a split", "Devnet 3 starts because the fix of the split of devnet 2 needs a test."), plan: func(string) string {
 			// The plan takes the first fact for the answer to everything.
-			return `{"open":[{"question":1,"facts":[1]},{"question":2,"facts":[1]}],"own":[]}`
+			return `{"open":[{"question":1,"says":"yes","facts":[1]},{"question":2,"says":"yes","facts":[1]}],"own":[]}`
 		}}
 		run := Run{Model: m.ask, Read: pages{call: {Text: c.text}}.read, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return day }}
 		res, got, err := run.Research(context.Background(), s, items)

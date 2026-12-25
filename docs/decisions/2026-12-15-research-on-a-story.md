@@ -501,3 +501,8 @@ fact beside every open question and are told what an answer is, so they
 alone close one, by the facts they name then, `state.answer`. A fact tied
 before does not count as the second page one retelling needs. The story's
 reason is closed by its page's own ask, as before. No ask is added.
+
+Asked as before for the ids of the facts alone, the model then left most
+answered questions open. So it writes the answer first, `says`, in at most
+12 words, and names the facts that state it. A question with no answer
+written stays open, whatever facts are named.
