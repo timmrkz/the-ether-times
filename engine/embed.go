@@ -24,11 +24,12 @@ import (
 // language model never does: llama-server gives embeddings only
 // when it is started for them, and then gives nothing else, so the same
 // model cannot chat and embed in one server. It is small, about 0.6 GB,
-// and runs in a llama-server of its own for as long as one call of
-// Embed takes, or while a Collect reads its sources, see Embedding,
-// beside the language model, the one exception to one model at a time,
-// see modelHost. The host starts it and knows each one running, so
-// quitting stops it with the language model, see modelHost.embed.
+// and runs in a llama-server of its own for as long as anyone needs it: one
+// call of Embed, a Collect reading its sources, a story being researched,
+// see Embedding. It runs beside the language model, the one exception to
+// one model at a time, see modelHost. The host starts it, has whoever needs
+// it at the same time share it, and knows each one running, so quitting
+// stops it with the language model, see modelHost.embed.
 
 // EmbeddingModel is the model grouping asks what items mean.
 func EmbeddingModel() LanguageModel {
@@ -103,30 +104,37 @@ func (e *Engine) Embed(ctx context.Context, server string, texts []string) ([][]
 	return m.Embed(ctx, texts)
 }
 
-// Embedding is the embedding model's server, started once and asked
-// as often as its holder wants until Stop: a Collect asks it about each
-// source's new items while the others are still read, see
-// stories.Ahead, and a start, about 0.7 s on the Mac, is paid once
-// rather than for every source.
+// Embedding is a hold on the embedding model's server, asked as often as
+// its holder wants until Stop: a Collect asks it about each source's new
+// items while the others are still read, see stories.Ahead, and a research
+// about the links it finds, and a start, about 0.7 s on the Mac, is paid
+// once rather than for every ask. Holds at the same time are on one server,
+// about 1 GB once.
 type Embedding struct {
-	e    *Engine
-	url  string
-	stop func()
+	e  *Engine
+	on LocalModel
+
+	// mu guards the server held, which gives way to another when it does
+	// not answer, see held.
+	mu      sync.Mutex
+	server  *embedServer
+	stopped bool
 }
 
-// StartEmbedding starts the embedding model's server, which runs until
-// Stop is called: ctx bounds only the start, so whoever starts it stops
-// it. The model host starts it, under the guard that quitting holds, so
-// the app stops it with the language model, see modelHost.embed.
+// StartEmbedding holds the embedding model's server, started if none runs,
+// until Stop is called: ctx bounds only the start, so whoever starts it
+// stops it. The model host starts it, under the guard that quitting holds,
+// so the app stops it with the language model, see modelHost.embed.
 func (e *Engine) StartEmbedding(ctx context.Context, server string) (*Embedding, error) {
 	path := filepath.Join(EmbeddingDir(), EmbeddingModel().Name)
-	ctx, s := trace.Start(ctx, "start the embedding model")
-	url, stop, err := e.host.embed(e, ctx, LocalModel{Server: server, Model: path, Embeddings: true})
-	s.End(err)
+	on := LocalModel{Server: server, Model: path, Embeddings: true}
+	ctx, step := trace.Start(ctx, "start the embedding model")
+	s, err := e.host.embed(e, ctx, on)
+	step.End(err)
 	if err != nil {
 		return nil, err
 	}
-	return &Embedding{e: e, url: url, stop: stop}, nil
+	return &Embedding{e: e, on: on, server: s}, nil
 }
 
 // launchEmbedding starts the embedding model's server at m, once its
@@ -143,29 +151,71 @@ func (e *Engine) launchEmbedding(ctx context.Context, m LocalModel, size int) (l
 }
 
 // An embedServer is an embedding model's server the host started, see
-// modelHost.embed.
+// modelHost.embed. Everything but its channel is the host's to guard.
 type embedServer struct {
-	// stop stops it, nil while it loads.
+	// server and model are what it was asked for with: only an ask for the
+	// same shares it.
+	server, model string
+	// users is how many hold it. It is stopped once nobody does.
+	users int
+	// failed says it did not answer, so nobody new is given it.
+	failed bool
+	// url and stop are set once it is up.
+	url  string
 	stop func()
 	// loaded is closed when its start has ended, up or not.
 	loaded chan struct{}
 }
 
-// embed starts the embedding model's server m beside the language
-// model, with what stops it. It is no model of the host's one at a time,
+// embed holds the embedding model's server m, which runs beside the
+// language model, until letGo. One that runs, or is starting, is shared,
+// and otherwise it is started. It is no model of the host's one at a time,
 // but it starts under the host's guard: none starts once the app quits,
 // host.closed, a start under way ends when the app stops the models,
 // host.down, and StopModels stops every one running and waits for every
 // start. Grouping, research and drafting start it on contexts quitting
 // never ends, and one left running held its memory until the app
 // started again, issue 235.
-func (host *modelHost) embed(e *Engine, ctx context.Context, m LocalModel) (string, func(), error) {
-	host.mu.Lock()
-	if host.closed {
+func (host *modelHost) embed(e *Engine, ctx context.Context, m LocalModel) (*embedServer, error) {
+	for {
+		host.mu.Lock()
+		if host.closed {
+			host.mu.Unlock()
+			return nil, ErrCancelled
+		}
+		var s *embedServer
+		for had := range host.embeds {
+			if had.server == m.Server && had.model == m.Model && !had.failed {
+				s = had
+			}
+		}
+		if s == nil {
+			return host.startEmbed(e, ctx, m)
+		}
+		s.users++
+		host.news.WakeLocked()
 		host.mu.Unlock()
-		return "", nil, ErrCancelled
+		select {
+		case <-s.loaded:
+		case <-ctx.Done():
+			host.letGo(s)
+			return nil, ctx.Err()
+		}
+		host.mu.Lock()
+		up := s.stop != nil
+		host.mu.Unlock()
+		if up {
+			return s, nil
+		}
+		// Whoever started it may only have been called off, so this ask
+		// starts one of its own.
 	}
-	s := &embedServer{loaded: make(chan struct{})}
+}
+
+// startEmbed starts the server m for its first user. Called with host.mu
+// held, which it lets go of.
+func (host *modelHost) startEmbed(e *Engine, ctx context.Context, m LocalModel) (*embedServer, error) {
+	s := &embedServer{server: m.Server, model: m.Model, users: 1, loaded: make(chan struct{})}
 	if host.embeds == nil {
 		host.embeds = map[*embedServer]struct{}{}
 	}
@@ -189,27 +239,78 @@ func (host *modelHost) embed(e *Engine, ctx context.Context, m LocalModel) (stri
 	}
 	if err != nil {
 		delete(host.embeds, s)
-		return "", nil, err
+		return nil, err
 	}
-	s.stop = sync.OnceFunc(up.stop)
-	return up.url, func() {
-		host.mu.Lock()
+	s.url, s.stop = up.url, sync.OnceFunc(up.stop)
+	return s, nil
+}
+
+// letGo says one user of s needs it no more, and stops it after the last.
+func (host *modelHost) letGo(s *embedServer) {
+	host.mu.Lock()
+	s.users--
+	last := s.users == 0
+	if last {
 		delete(host.embeds, s)
+	}
+	stop := s.stop
+	host.mu.Unlock()
+	if last && stop != nil {
+		stop()
+	}
+}
+
+// failed says s did not answer, so the next ask is given another.
+func (host *modelHost) failed(s *embedServer) {
+	host.mu.Lock()
+	defer host.mu.Unlock()
+	s.failed = true
+}
+
+// held is the server m asks, another one if the one it held did not answer
+// somebody.
+func (m *Embedding) held(ctx context.Context) (*embedServer, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.stopped {
+		return nil, ErrCancelled
+	}
+	host := &m.e.host
+	if m.server != nil {
+		host.mu.Lock()
+		failed := m.server.failed
 		host.mu.Unlock()
-		s.stop()
-	}, nil
+		if !failed {
+			return m.server, nil
+		}
+		host.letGo(m.server)
+		m.server = nil
+	}
+	s, err := host.embed(m.e, ctx, m.on)
+	if err != nil {
+		return nil, err
+	}
+	m.server = s
+	return s, nil
 }
 
 // Embed gives each text its point, as Engine.Embed does, from the
-// server m started.
+// server m holds.
 func (m *Embedding) Embed(ctx context.Context, texts []string) (points [][]float32, err error) {
-	ctx, s := trace.Start(ctx, "ask the embedding model", trace.Int("texts", len(texts)))
-	defer s.EndWith(&err)
+	ctx, step := trace.Start(ctx, "ask the embedding model", trace.Int("texts", len(texts)))
+	defer step.EndWith(&err)
+	s, err := m.held(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := make([][]float32, 0, len(texts))
 	for start := 0; start < len(texts); start += embedBatch {
 		batch := texts[start:min(start+embedBatch, len(texts))]
-		points, err := m.e.embedAt(ctx, m.url, batch)
+		points, err := m.e.embedAt(ctx, s.url, batch)
 		if err != nil {
+			if ctx.Err() == nil {
+				m.e.host.failed(s)
+			}
 			return nil, err
 		}
 		out = append(out, points...)
@@ -217,8 +318,16 @@ func (m *Embedding) Embed(ctx context.Context, texts []string) (points [][]float
 	return out, nil
 }
 
-// Stop stops the server.
-func (m *Embedding) Stop() { m.stop() }
+// Stop lets the server go, which stops it once nobody else holds it.
+func (m *Embedding) Stop() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.stopped = true
+	if m.server != nil {
+		m.e.host.letGo(m.server)
+		m.server = nil
+	}
+}
 
 // ErrNoEmbeddingModel is an embedding model that is not on this Mac.
 var ErrNoEmbeddingModel = fmt.Errorf("the embedding model is not on this computer: %w", os.ErrNotExist)

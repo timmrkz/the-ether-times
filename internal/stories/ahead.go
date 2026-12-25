@@ -36,7 +36,6 @@ type Ahead struct {
 	cancel   context.CancelFunc
 	st       *store.Store
 	embedder string
-	hold     Hold
 
 	mu       sync.Mutex
 	todo     []string
@@ -46,14 +45,52 @@ type Ahead struct {
 	made     map[[32]byte][]float32
 	failed   error
 
-	// embed asks the model, started through hold when ready is false,
-	// and stop ends it. Only run touches them, and Keep once run is done.
+	// embed asks the model and stop ends it, see Editor.Asking. Only run
+	// asks, and Keep once run is done.
 	embed Embed
-	ready bool
 	stop  func()
 
 	wake chan struct{}
 	done chan struct{}
+}
+
+// Asking gives the embedding model to ask as often as wanted until stop,
+// nil without one: about a Collect's items, or the links of a research. It
+// is started through Hold at the first text, so who asks nothing starts
+// nothing, and through Embed, a start each time, where there is no Hold.
+func (e *Editor) Asking() (ask Embed, stop func()) {
+	if e == nil {
+		return nil, func() {}
+	}
+	if e.Hold == nil {
+		return e.Embed, func() {}
+	}
+	var mu sync.Mutex
+	var embed Embed
+	end := func() {}
+	start := func(ctx context.Context) (Embed, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if embed == nil {
+			started, stop, err := e.Hold(ctx)
+			if err != nil {
+				return nil, err
+			}
+			embed, end = started, stop
+		}
+		return embed, nil
+	}
+	return func(ctx context.Context, texts []string) ([][]float32, error) {
+			started, err := start(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return started(ctx, texts)
+		}, sync.OnceFunc(func() {
+			mu.Lock()
+			defer mu.Unlock()
+			end()
+		})
 }
 
 // Ahead starts asking ahead for one Collect, nil when there is no
@@ -61,12 +98,12 @@ type Ahead struct {
 // the model is started once, at the first text, and stopped by Keep or
 // Drop, and through Embed when not. It ends with ctx too.
 func (e *Editor) Ahead(ctx context.Context) *Ahead {
-	if e == nil || e.Embed == nil && e.Hold == nil {
+	embed, stop := e.Asking()
+	if embed == nil {
 		return nil
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	a := &Ahead{ctx: ctx, cancel: cancel, st: e.Store, embedder: e.Embedder, hold: e.Hold,
-		embed: e.Embed, ready: e.Hold == nil, stop: func() {},
+	a := &Ahead{ctx: ctx, cancel: cancel, st: e.Store, embedder: e.Embedder, embed: embed, stop: stop,
 		asked: map[[32]byte]bool{}, made: map[[32]byte][]float32{},
 		wake: make(chan struct{}, 1), done: make(chan struct{})}
 	go a.run()
@@ -165,16 +202,8 @@ func (a *Ahead) run() {
 	}
 }
 
-// answer asks the model about texts, starting it first when it is not,
-// and keeps their points in made.
+// answer asks the model about texts and keeps their points in made.
 func (a *Ahead) answer(texts []string) error {
-	if !a.ready {
-		embed, stop, err := a.hold(a.ctx)
-		if err != nil {
-			return err
-		}
-		a.embed, a.stop, a.ready = embed, stop, true
-	}
 	points, err := a.embed(a.ctx, texts)
 	if err == nil && len(points) != len(texts) {
 		err = fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(texts))

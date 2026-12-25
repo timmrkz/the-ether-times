@@ -398,6 +398,12 @@ type EtherTimes struct {
 	// shelf keeps the parts of research's archive of every brief but the
 	// one researched, so a run reads only its own, see research.Shelf.
 	shelf research.Shelf
+	// taught is what the briefs taught research as it was last logged, see
+	// learnedOf.
+	taught struct {
+		sync.Mutex
+		said string
+	}
 	// reads is the pages the research running now kept, see liveReads.
 	reads liveReads
 	// researchAsked is every story an act took in that research was
@@ -452,6 +458,9 @@ type EtherTimes struct {
 	// embed stands in for the embedding model when a test sets it, nil
 	// for none.
 	embed stories.Embed
+	// holdEmbed stands in for the embedding model held for many texts, nil
+	// to ask each through embed.
+	holdEmbed stories.Hold
 	// checking runs the checks of the brief, see briefing.go, and getLink
 	// stands in for the web when a test sets it.
 	checking checking

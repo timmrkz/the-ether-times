@@ -165,6 +165,9 @@ type Linked struct {
 	// written: a brief keeps what a page says, not where it leads, but
 	// for the accounts it links to, Profiles.
 	Links []string `json:"-"`
+	// Said is what the page says around each of Links, the words before it
+	// and its own, never written either. Nil where its reader has none.
+	Said []string `json:"-"`
 	// Paywall says the page itself says it is not free to read, so its
 	// text may be the teaser before the wall, never written: only research
 	// asks, as it reads the page.

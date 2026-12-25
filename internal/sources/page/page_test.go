@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -158,6 +159,32 @@ func TestTheReaderSaysWhatItCouldNotRead(t *testing.T) {
 	}
 }
 
+// A site that does not let the app read its page is told from one that has
+// no such page, is down, or takes no more requests for now, in the words of
+// any other answer.
+func TestASiteThatRefusesIsToldFromOneThatFails(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/limit" {
+			w.Header().Set("X-Ratelimit-Remaining", "0")
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		code, _ := strconv.Atoi(r.URL.Path[1:])
+		w.WriteHeader(code)
+	}))
+	defer srv.Close()
+	for path, want := range map[string]bool{"/401": true, "/403": true, "/451": true, "/202": true, "/404": false, "/500": false, "/limit": false, "/429": false} {
+		_, err := Reader{Client: srv.Client()}.Follow(context.Background(), srv.URL+path, "")
+		if !errors.Is(err, sources.ErrStatus) || errors.Is(err, sources.ErrRefused) != want {
+			t.Errorf("%s: %v is a refusal: %v, want %v", path, err, errors.Is(err, sources.ErrRefused), want)
+		}
+		if path == "/403" && !strings.HasSuffix(err.Error(), "the source answered with an error, 403 Forbidden") {
+			t.Errorf("a refusal reads %q, want the words of any other answer", err)
+		}
+	}
+}
+
 // A link to this Mac is never asked for through the app's client.
 func TestAPageOnThisMacIsNotAskedFor(t *testing.T) {
 	t.Parallel()
@@ -260,8 +287,12 @@ func TestALinkKeepsWhatThePageSaysAroundIt(t *testing.T) {
 	doc := `<html><body><article><p>` + strings.Repeat("Stablecoins moved a lot this week. ", 8) +
 		`The regulator said at the <a href="https://senate.example/hearings/oversight">hearing on <b>Tuesday</b></a> that the coin is fully backed.</p>` +
 		`<p>Sponsored: <a href="https://ads.example/x">Buy now</a></p></article></body></html>`
-	_, raw, _ := parse([]byte(doc))
-	cites := absolute("https://news.example/a", raw)
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(doc)) }))
+	defer srv.Close()
+	l, cites, err := (Reader{Client: srv.Client()}).Cites(context.Background(), srv.URL+"/a")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(cites) != 2 {
 		t.Fatalf("cites %+v, want two", cites)
 	}
@@ -270,6 +301,10 @@ func TestALinkKeepsWhatThePageSaysAroundIt(t *testing.T) {
 	}
 	if len([]rune(cites[0].Said)) > citeBefore+citeWords+3 {
 		t.Errorf("said %d runes, want at most a sentence", len([]rune(cites[0].Said)))
+	}
+	// Whoever follows the page has the words beside each link too.
+	if len(l.Links) != 2 || !slices.Equal(l.Said, []string{cites[0].Said, cites[1].Said}) {
+		t.Errorf("the links %q are said as %q, want what the cites say", l.Links, l.Said)
 	}
 	if want := "Sponsored: [Buy now]"; !strings.HasSuffix(cites[1].Said, want) {
 		t.Errorf("said %q, want it to end %q", cites[1].Said, want)

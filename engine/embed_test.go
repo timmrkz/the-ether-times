@@ -224,8 +224,8 @@ func TestQuittingStopsTheEmbeddingServers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if collect.url != "http://collect" || research.url != "http://research" {
-		t.Errorf("the servers are at %q and %q", collect.url, research.url)
+	if collect.server.url != "http://collect" || research.server.url != "http://research" {
+		t.Errorf("the servers are at %q and %q", collect.server.url, research.server.url)
 	}
 	grouping.Stop()
 	late := make(chan error, 1)
@@ -288,8 +288,9 @@ func TestEmbeddingServersStartedWhileQuittingAreEachStoppedOnce(t *testing.T) {
 		}}, nil
 	}
 	var held []*Embedding
-	for range 16 {
-		emb, err := e.StartEmbedding(context.Background(), "")
+	for i := range 16 {
+		// Two hold each server.
+		emb, err := e.StartEmbedding(context.Background(), fmt.Sprint(i/2))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -301,7 +302,7 @@ func TestEmbeddingServersStartedWhileQuittingAreEachStoppedOnce(t *testing.T) {
 	}
 	for i := range 16 {
 		wg.Go(func() {
-			emb, err := e.StartEmbedding(context.Background(), "")
+			emb, err := e.StartEmbedding(context.Background(), fmt.Sprint(i/2))
 			if err == nil && i%2 == 0 {
 				emb.Stop()
 			}
@@ -311,12 +312,140 @@ func TestEmbeddingServersStartedWhileQuittingAreEachStoppedOnce(t *testing.T) {
 	wg.Wait()
 	mu.Lock()
 	defer mu.Unlock()
-	if len(stops) < 16 {
-		t.Fatalf("%d servers started, want the 16 held at least", len(stops))
+	if len(stops) < 8 {
+		t.Fatalf("%d servers started, want the 8 held at least", len(stops))
 	}
 	for id, c := range stops {
 		if c != 1 {
 			t.Errorf("server %d was stopped %d times", id, c)
 		}
+	}
+}
+
+// Whoever needs the embedding model at the same time shares one server: a
+// research beside another, a grouping beside a Collect. It is started once,
+// also for those who ask while it loads, and stopped after the last lets it
+// go. One that does not answer is given to nobody again, and who held it is
+// given another at the next text.
+func TestWhoNeedsTheEmbeddingModelAtOnceSharesOneServer(t *testing.T) {
+	var mu sync.Mutex
+	starts, running, most, dead := 0, 0, 0, false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if dead {
+			http.Error(w, "gone", http.StatusInternalServerError)
+			return
+		}
+		w.Write([]byte(`{"data":[{"index":0,"embedding":[1,0]}]}`))
+	}))
+	defer srv.Close()
+	m := NewMachine(afero.NewMemMapFs())
+	e := NewEngine(runlog.New(io.Discard, false, false), m)
+	loading, up := make(chan struct{}), make(chan struct{})
+	m.host.launch = func(_ *Engine, ctx context.Context, _ LocalModel, _ int) (llamaServer, error) {
+		mu.Lock()
+		starts++
+		first := starts == 1
+		mu.Unlock()
+		if first {
+			// The first is called off while others wait for it.
+			close(loading)
+			<-ctx.Done()
+			return llamaServer{}, ctx.Err()
+		}
+		<-up
+		mu.Lock()
+		defer mu.Unlock()
+		running++
+		most = max(most, running)
+		return llamaServer{url: srv.URL, stop: func() {
+			mu.Lock()
+			defer mu.Unlock()
+			running--
+		}}, nil
+	}
+	count := func() (int, int, int) {
+		mu.Lock()
+		defer mu.Unlock()
+		return starts, running, most
+	}
+	ctx, off := context.WithCancel(context.Background())
+	calledOff := make(chan error, 1)
+	go func() {
+		_, err := e.StartEmbedding(ctx, "")
+		calledOff <- err
+	}()
+	<-loading
+	held := make([]*Embedding, 8)
+	var wg sync.WaitGroup
+	for i := range held {
+		wg.Go(func() {
+			var err error
+			if held[i], err = e.StartEmbedding(context.Background(), ""); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	// All of them wait for the start under way before it is called off.
+	for {
+		m.host.mu.Lock()
+		waiting := 0
+		for s := range m.host.embeds {
+			waiting += s.users - 1
+		}
+		news := m.host.news.WaitLocked()
+		m.host.mu.Unlock()
+		if waiting == len(held) {
+			break
+		}
+		<-news
+	}
+	off()
+	if err := <-calledOff; !errors.Is(err, context.Canceled) {
+		t.Errorf("the start called off gave %v", err)
+	}
+	close(up)
+	wg.Wait()
+	if t.Failed() {
+		return
+	}
+	if starts, running, most := count(); starts != 2 || running != 1 || most != 1 {
+		t.Fatalf("%d starts, %d running and %d at most for 8 at once, want the one called off and one more", starts, running, most)
+	}
+
+	first, second := held[0], held[1]
+	for _, h := range held[2:] {
+		wg.Go(h.Stop)
+	}
+	wg.Wait()
+	mu.Lock()
+	dead = true
+	mu.Unlock()
+	if _, err := first.Embed(context.Background(), []string{"a"}); err == nil {
+		t.Error("a server that does not answer gave points")
+	}
+	mu.Lock()
+	dead = false
+	mu.Unlock()
+	for _, h := range []*Embedding{first, second} {
+		if _, err := h.Embed(context.Background(), []string{"a"}); err != nil {
+			t.Error(err)
+		}
+	}
+	if starts, running, _ := count(); starts != 3 || running != 1 {
+		t.Errorf("%d starts and %d running after one did not answer, want one more start, shared, and the other gone", starts, running)
+	}
+	first.Stop()
+	first.Stop()
+	if _, running, _ := count(); running != 1 {
+		t.Errorf("%d run while one still holds it, want one", running)
+	}
+	second.Stop()
+	if _, running, _ := count(); running != 0 {
+		t.Errorf("%d run once nobody holds it, want none", running)
+	}
+	if _, err := first.Embed(context.Background(), []string{"a"}); !errors.Is(err, ErrCancelled) {
+		t.Errorf("one let go of gave %v", err)
 	}
 }

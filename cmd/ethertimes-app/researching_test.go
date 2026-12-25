@@ -1328,7 +1328,7 @@ func TestResearchSearchesEveryBriefNewestFirst(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	_, a, err := s.shelf.For(s.store.data, s.current())
+	_, a, _, err := s.shelf.For(s.store.data, s.current(), testNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2789,6 +2789,77 @@ func TestResearchReadsWhatItsSearchFound(t *testing.T) {
 	}
 }
 
+// What the briefs taught reaches a run, and the log says it once: a site
+// that refused two pages of another story is asked for none of this one's.
+func TestResearchLearnsFromTheBriefsAndLogsIt(t *testing.T) {
+	_, lines := testLog(t)
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	before := mustToday(t, s)
+	id := before.LeftOut[0].ID
+	if err := s.store.data.UpdateBrief(before.Brief, func(b *istore.Brief) error {
+		b.Stories = append(b.Stories, istore.Story{ID: "walled", Headline: "Another story", Research: &istore.Research{Trail: []istore.Read{
+			{Link: "https://wall.example/1", At: testNow, Refused: true}, {Link: "https://wall.example/2", At: testNow.Add(time.Minute), Refused: true},
+			// Six days before by the app's clock, so asked again.
+			{Link: "https://rested.example/1", At: testNow.AddDate(0, 0, -6), Refused: true}, {Link: "https://rested.example/2", At: testNow.AddDate(0, 0, -6), Refused: true}}}})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, items, err := s.storyOf(before.Brief, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var asked []string
+	s.pages = func(_ context.Context, link string) (istore.Linked, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		asked = append(asked, link)
+		if link != items[0].URL {
+			return istore.Linked{}, errors.New("not found")
+		}
+		return istore.Linked{Title: "The rollup", Text: "The rollup cuts its fees.", Links: []string{"https://wall.example/3", "https://x.com/dev/status/2", "https://x.com/dev/status/1"}, Said: []string{"[a wall]", "Follow us [here]", before.LeftOut[0].Headline + " [as the team said]"}}, nil
+	}
+	ask := s.askModel
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		if strings.Contains(a.User, "https://x.com/dev/status/1\n") && strings.Contains(a.Schema, `"links"`) {
+			return `{"facts":[],"links":[{"n":1,"for":[1]},{"n":2,"for":[1]},{"n":3,"for":[1]}],"note":"the item"}`, nil
+		}
+		return ask(ctx, a)
+	}
+	for range 2 {
+		if _, err := s.Research(id); err != nil {
+			t.Fatal(err)
+		}
+		s.researchRuns.Wait()
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if slices.Contains(asked, "https://wall.example/3") || !slices.Contains(asked, "https://x.com/dev/status/1") {
+		t.Errorf("asked for %q, want the post and nothing of the site left alone", asked)
+	}
+	// Two posts' addresses say nothing, so what the page says of them tells
+	// which is about the news.
+	story, _, err := s.storyOf(before.Brief, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(link string) int {
+		return slices.IndexFunc(story.Research.Trail, func(r istore.Read) bool { return r.Link == link })
+	}
+	if at("https://x.com/dev/status/1") > at("https://x.com/dev/status/2") {
+		t.Errorf("read %+v, want the post on the news first", story.Research.Trail)
+	}
+	const msg = "the briefs taught research which pages pay off"
+	// The research the collection started knew of nothing yet.
+	said := slices.DeleteFunc(lines(), func(l map[string]any) bool { return l["msg"] != msg || len(l["sites_left"].([]any)) == 0 })
+	if len(said) != 1 {
+		t.Fatalf("the log says %d times that a site is left alone, want once: %v", len(said), said)
+	}
+	has(t, said[0], map[string]any{"sites_left": []any{"wall.example"}})
+}
+
 // A note written on a story before its first Research steers it to the
 // drafts: the web is searched for what the note asks before anything else,
 // the page found is read in that run, and the drafts are asked to tell its
@@ -2899,5 +2970,89 @@ func TestANoteWrittenBeforeResearchReachesTheDrafts(t *testing.T) {
 				t.Errorf("the run says of the note %+v, want %q answered with %q and in brief %q", got, asks, says[by], short[by])
 			}
 		})
+	}
+}
+
+// Research compares the links it saw with the story's news before it opens
+// one, a post by what the page says around its link, since its address says
+// nothing.
+func TestResearchComparesALinkByWhatThePageSaysOfIt(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	// An earlier story to compare this one to.
+	sent, err := s.store.data.NewBrief(testNow.Add(-72*time.Hour), testNow.Add(-96*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.data.UpdateBrief(sent.ID, func(b *istore.Brief) error {
+		b.Stories = []istore.Story{{ID: "fees", Drafts: []istore.Draft{{Headline: "Rollup cuts fees again", Blurb: "The rollup cuts fees once more."}}}}
+		b.Order, b.Step = []string{"fees"}, istore.StepSent
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	collected(t, s, idle)
+	before := mustToday(t, s)
+	id := before.LeftOut[0].ID
+	_, items, err := s.storyOf(before.Brief, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.pages = func(_ context.Context, link string) (istore.Linked, error) {
+		if link != items[0].URL {
+			return istore.Linked{}, errors.New("not found")
+		}
+		return istore.Linked{Title: "The rollup", Text: "The rollup cuts its fees.", Links: []string{"https://x.com/dev/status/1"}, Said: []string{"The team [said how]"}}, nil
+	}
+	// The model is started once for all a research asks it, and is gone
+	// before the drafts, which need the memory.
+	var mu sync.Mutex
+	var asked []string
+	starts, running, beside := 0, 0, 0
+	ask := s.askModel
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		if strings.Contains(a.User, "1. https://x.com/dev/status/1\n") && strings.Contains(a.Schema, `"links"`) {
+			return `{"facts":[],"links":[{"n":1,"for":[1]}],"note":"the item"}`, nil
+		}
+		if strings.Contains(a.Schema, `"drafts"`) {
+			mu.Lock()
+			beside += running
+			mu.Unlock()
+		}
+		return ask(ctx, a)
+	}
+	s.holdEmbed = func(context.Context) (stories.Embed, func(), error) {
+		mu.Lock()
+		defer mu.Unlock()
+		starts++
+		running++
+		return func(_ context.Context, texts []string) ([][]float32, error) {
+				mu.Lock()
+				asked = append(asked, texts...)
+				mu.Unlock()
+				out := make([][]float32, len(texts))
+				for i := range texts {
+					out[i] = []float32{1, 0}
+				}
+				return out, nil
+			}, func() {
+				mu.Lock()
+				defer mu.Unlock()
+				running--
+			}, nil
+	}
+	if _, err := s.Research(id); err != nil {
+		t.Fatal(err)
+	}
+	s.researchRuns.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	if starts != 1 || running != 0 || beside != 0 {
+		t.Errorf("the embedding model started %d times, %d run after the research and %d drafts were asked for beside it, want one start, gone before the drafts", starts, running, beside)
+	}
+	if !slices.ContainsFunc(asked, func(text string) bool { return strings.HasPrefix(text, stories.SameEvent("")) }) {
+		t.Errorf("the same start was asked about %q, not about the earlier stories", asked)
+	}
+	if want := "x.com dev status 1 The team [said how]"; !slices.Contains(asked, want) {
+		t.Errorf("the embedding model was asked about %q, want %q among them", asked, want)
 	}
 }

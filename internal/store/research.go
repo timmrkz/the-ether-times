@@ -337,8 +337,10 @@ type Read struct {
 	// could not be read.
 	Dead   bool   `json:"dead,omitempty"`
 	Failed string `json:"failed,omitempty"`
-	// Refused says the site let the app in to nothing: a paywall, a login
-	// or a check for robots stood in the page's place.
+	// Refused says the site did not let the app read it: it answered with a
+	// no, or with a check for robots. What was read then, if anything, is
+	// the app's own copy. A paywall or a login is of one page and is said in
+	// Failed alone.
 	Refused bool `json:"refused,omitempty"`
 	// Other says it names nothing the story is about, so the model never
 	// read it and it says nothing of its site or its question.
@@ -351,14 +353,42 @@ type Read struct {
 	// page read before runs kept them, 17 December 2026.
 	Run int       `json:"run,omitempty"`
 	At  time.Time `json:"at,omitzero"`
+	// Lead is how it was found, as its lead stood when it was picked, its
+	// Link left out, and Question the question it was read for, so a report
+	// says which ways of finding a page pay off. Lead is nil for a page read
+	// before 25 December 2026.
+	Lead     *Lead `json:"lead,omitempty"`
+	Question int   `json:"question,omitempty"`
+	// Weighed is what it was picked by, nil where the embedding model did
+	// not compare it. Research learns from it, with what the page came to,
+	// what each of these is worth.
+	Weighed *Weighed `json:"weighed,omitempty"`
+}
+
+// Weighed is what was known of a page before it was read: how close it was
+// by meaning to the story's news and to the open question it was closest to,
+// how many words of the news it shared, and the logarithm of how often pages
+// of its form had paid off. How many links away it lay is its Lead's Step.
+// Way says how the numbers were made, see weighedWay in internal/research.
+type Weighed struct {
+	Way   int     `json:"way"`
+	News  float64 `json:"news"`
+	Asked float64 `json:"asked"`
+	Words int     `json:"words"`
+	Form  float64 `json:"form"`
 }
 
 // Lead is a link research saw and may read: why, from which page, and
 // how many links from the story's own items it lies.
 type Lead struct {
-	Link string `json:"link"`
+	Link string `json:"link,omitempty"`
 	Why  string `json:"why,omitempty"`
 	From string `json:"from,omitempty"`
+	// Said is what the page From says where the link stands, where the
+	// address has no words of its own, a post's, cut to a line. It is for
+	// the run that reads that page and never written: they are the words of
+	// others beside a link nobody may open, and a brief keeps its research.
+	Said string `json:"-"`
 	Step int    `json:"step"`
 	// For is the questions it may answer, by ID.
 	For []int `json:"for,omitempty"`

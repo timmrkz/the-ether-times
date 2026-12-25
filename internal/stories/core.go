@@ -339,38 +339,61 @@ func Reached(s store.Story, round int, answer []store.Fact) bool {
 			}
 		}
 	}
-	told := strings.Join(known, "\n")
-	knownAmounts, knownTerms := amounts(told), termsIn(told)
-	for _, f := range facts {
+	tells := telling(strings.Join(known, "\n"))
+	for _, d := range s.Drafts {
+		if d.Round == round && !d.Kept && slices.ContainsFunc(facts, func(f string) bool { return tells(d, f) }) {
+			return true
+		}
+	}
+	return false
+}
+
+// Brought says of a fact research found on s whether the wording s runs in
+// tells what the fact alone brought, by the rule of Reached: something
+// neither the headline nor the story's own items state. It says false of
+// every fact of a story with no wording.
+func Brought(s store.Story, items []store.Item) func(fact string) bool {
+	d, ok := s.Chosen()
+	if !ok {
+		return func(string) bool { return false }
+	}
+	known := []string{s.Headline}
+	for _, it := range items {
+		known = append(known, it.Title, it.Text)
+	}
+	tells := telling(strings.Join(known, "\n"))
+	return func(fact string) bool { return tells(d, fact) }
+}
+
+// telling says whether d tells what fact brought beside known, the texts
+// it is told against, see Reached.
+func telling(known string) func(d store.Draft, fact string) bool {
+	knownAmounts, knownTerms := amounts(known), termsIn(known)
+	return func(d store.Draft, fact string) bool {
 		var brought []amount
-		for _, a := range amounts(f) {
+		for _, a := range amounts(fact) {
 			if !holds(knownAmounts, a) {
 				brought = append(brought, a)
 			}
 		}
-		terms := termsIn(f)
+		terms := termsIn(fact)
 		maps.DeleteFunc(terms, func(t string, _ bool) bool { return knownTerms[t] })
-		for _, d := range s.Drafts {
-			if d.Round != round || d.Kept {
-				continue
+		for _, said := range append(sentenceEnd.Split(d.Blurb, -1), d.Headline) {
+			has, n := amounts(said), 0
+			if slices.ContainsFunc(brought, func(a amount) bool { return holds(has, a) }) {
+				return true
 			}
-			for _, said := range append(sentenceEnd.Split(d.Blurb, -1), d.Headline) {
-				has, n := amounts(said), 0
-				if slices.ContainsFunc(brought, func(a amount) bool { return holds(has, a) }) {
-					return true
+			for t := range termsIn(said) {
+				if terms[t] {
+					n++
 				}
-				for t := range termsIn(said) {
-					if terms[t] {
-						n++
-					}
-				}
-				if n >= 2 {
-					return true
-				}
+			}
+			if n >= 2 {
+				return true
 			}
 		}
+		return false
 	}
-	return false
 }
 
 // termsIn is the terms of text, see Terms, each once, a plural as its
