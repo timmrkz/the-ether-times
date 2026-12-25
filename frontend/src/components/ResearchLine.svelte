@@ -43,12 +43,23 @@
   const key = (r: Row) => `${r.run} ${r.words} ${r.whole}`;
 
   $effect(() => shows("what research did", open && opens ? "open" : "closed"));
-  $effect(() => shows("answer of research", whole && rows.some((r) => key(r) === whole) ? "open" : "closed"));
+  const bubble = $derived(whole !== "" && rows.some((r) => key(r) === whole));
+  $effect(() => shows("answer of research", bubble ? "open" : "closed"));
+
+  // Keys pressed while the bubble is open are the bubble's, from the frame
+  // it opens and before the keyboard is in it: none reaches Today behind it,
+  // where X would reject the story open. Escape and Tab go on, to close it
+  // and leave it.
+  function keep(e: KeyboardEvent) {
+    if (bubble && e.key !== "Escape" && e.key !== "Tab") e.stopPropagation();
+  }
 
   function visit(link: string) {
     api.openReadPage(story, link).catch((e) => toasts.say("today", errorText(e), { report: true }));
   }
 </script>
+
+<svelte:window onkeydowncapture={keep} />
 
 {#if words.length > 0}
   <section class="research" aria-label="Research" data-private>
@@ -93,10 +104,7 @@
         {#snippet child({ props, wrapperProps, open: shownNow })}
           {#if shownNow}
             <div {...wrapperProps}>
-              <!-- Keys pressed in the bubble are the bubble's: none reaches
-                   Today behind it, where X would reject the story open.
-                   Escape and Tab go on, to close it and leave it. -->
-              <div {...props} class="panel whole selectable" aria-label={r.answer ? "The whole answer" : "The whole question"} data-private onkeydown={(e) => e.key !== "Escape" && e.key !== "Tab" && e.stopPropagation()}>
+              <div {...props} class="panel whole selectable" aria-label={r.answer ? "The whole answer" : "The whole question"} data-private>
                 {#if r.question}<p class="question">{r.question}</p>{/if}
                 <p>{r.whole}</p>
                 {#if r.note}<p class="noted">{`From your note: “${r.note}”`}</p>{/if}

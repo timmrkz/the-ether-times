@@ -2705,6 +2705,9 @@ try {
   expect(JSON.stringify(await researchRows()) === JSON.stringify(told), "a row moved or changed as the bubble opened");
   const beforeX = await page.evaluate(() => window.__calls.length);
   await page.keyboard.press("x");
+  // One pressed as the bubble opens, before the keyboard is in it, goes to
+  // the page.
+  await page.evaluate(() => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "x", bubbles: true, cancelable: true })));
   await page.locator('[aria-label="The whole answer"] .page').click();
   await until(() => window.__calls.some((c) => c.name === "OpenReadPage" && JSON.stringify(c.args).includes("example.org/runs")));
   await page.keyboard.press("Escape");
