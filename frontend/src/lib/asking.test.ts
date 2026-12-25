@@ -9,6 +9,7 @@ afterEach(() => void vi.useRealTimers());
 // gives them, each with the number of the ask it answers.
 function screen() {
   const waiting: { answer: () => void; fail: () => void }[] = [];
+  const why: unknown[] = [];
   const it = { asks: 0, most: 0, shown: [] as number[] };
   const list = asking(
     () => {
@@ -19,12 +20,13 @@ function screen() {
       });
     },
     (n) => it.shown.push(n),
+    (e) => why.push(e),
   );
   const end = async (how: "answer" | "fail" = "answer") => {
     waiting.shift()![how]();
     await vi.advanceTimersByTimeAsync(0);
   };
-  return { it, list, answer: () => end(), fail: () => end("fail") };
+  return { it, why, list, answer: () => end(), fail: () => end("fail") };
 }
 
 describe("news of a run", () => {
@@ -72,6 +74,19 @@ describe("news of a run", () => {
     await answer();
     expect(it).toEqual({ asks: 3, most: 1, shown: [1, 3] });
   });
+});
+
+// Issue 572: Sources showed 0 of everything, as if all were gone.
+test("an ask that fails says why to the screen, and none does once the screen is gone", async () => {
+  const { it, why, list, fail } = screen();
+  void list.now();
+  await fail();
+  expect(why).toEqual([new Error("down")]);
+  expect(it.shown).toEqual([]);
+  void list.now();
+  list.leave();
+  await fail();
+  expect(why.length).toBe(1);
 });
 
 describe("an act", () => {

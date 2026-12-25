@@ -404,6 +404,14 @@ func bridgeService(t *testing.T) *EtherTimes {
 	// every link of the brief answers.
 	s.service = &fakeGhost{}
 	emailing(t, s)
+	// The one Ghost site of a walk has a domain of its own, and any other
+	// address answers nothing.
+	s.ghostAt = func(_ context.Context, host string) (string, error) {
+		if host == "theethertimes.ghost.io" || host == "theethertimes.example" {
+			return "theethertimes.ghost.io", nil
+		}
+		return "", fmt.Errorf("no Ghost Admin answers at %s", host)
+	}
 	s.getLink = func(context.Context, string) error { return nil }
 	// Substack stood in for: the clipboard takes what it is given, a new
 	// post opens nowhere, and the feed shows no post, so Mark sent asks.

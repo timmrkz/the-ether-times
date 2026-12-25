@@ -7,10 +7,9 @@
   // again draws the page anew, from what Go says now. A new page starts
   // whole, so what draws this keys it on the page shown.
   import type { Snippet } from "svelte";
-  import { api, errorText } from "../lib/api";
-  import { reporting } from "../lib/reporting.svelte";
+  import { errorText } from "../lib/api";
   import { said, text } from "../lib/said";
-  import Empty from "./Empty.svelte";
+  import Failed from "./Failed.svelte";
 
   // name is the page as the sidebar names it. The report window's page
   // offers no Report, since that is the page that failed.
@@ -27,11 +26,6 @@
   {@render children()}
 
   {#snippet failed(e, again)}
-    <Empty head="Could not draw {name}" line={errorText(e)}>
-      <button onclick={again}>Try again</button>
-      {#if report}
-        <button disabled={reporting.open} onclick={() => api.reportAbout(`${name} could not be drawn. ${errorText(e)}`).catch(() => {})}>Report</button>
-      {/if}
-    </Empty>
+    <Failed head="Could not draw {name}" why={errorText(e)} {again} report={report ? `${name} could not be drawn` : ""} />
   {/snippet}
 </svelte:boundary>

@@ -3,7 +3,7 @@
   // page: what would be here in the face of the headlines, and in a line
   // under it how it gets here. Today and Sources both start this way,
   // so it is one component. What can be done about it stands under the
-  // line, as on a page that could not be drawn, see Page.svelte. With
+  // line, as on a page that could not be read, see Failed.svelte. With
   // nothing to do about it, there is no line.
   import type { Snippet } from "svelte";
   let { head, line, children }: { head: string; line?: string; children?: Snippet } = $props();

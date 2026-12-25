@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import type { UpdateState } from "./api";
+import { api, type UpdateState } from "./api";
 import { buildName, updatesDot, standing, Updates } from "./updates.svelte";
 
 const at = (u: Partial<UpdateState>): UpdateState => ({
@@ -140,6 +140,19 @@ describe("a check", () => {
     vi.advanceTimersByTime(300);
     expect(u.shown?.phase).toBe("current");
   });
+});
+
+// Issue 572: Updates was an empty page.
+test("where the updates stand could not be read is said until something is shown", async () => {
+  const asked = vi.spyOn(api, "updates").mockRejectedValue(new Error("no answer"));
+  const u = new Updates();
+  await u.ask();
+  expect(u.problem).toBe("no answer");
+  u.heard(at({}));
+  expect(u.problem).toBe("");
+  await u.ask();
+  expect(u.problem).toBe("");
+  asked.mockRestore();
 });
 
 // The words of the line under the build, one case for each way things

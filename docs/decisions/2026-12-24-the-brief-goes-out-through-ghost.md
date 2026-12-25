@@ -146,6 +146,11 @@ line in a table, so on the site the brief was cut off at the right. It
 goes to Ghost without the email's column since, `brief.Bare`, and Ghost's
 own column holds it in the email and on the page.
 
+The same day the user typed the site's own domain on the tile, where every
+call with the token would fail. The app asks a typed address once, with no
+token, where its admin answers, and keeps that, `ghost.Address`, or
+refuses it at the field.
+
 Not known before the first real send: whether a site on trial sends mail.
 
 It was wrong if a test email reaches anyone but the user, if a brief reaches

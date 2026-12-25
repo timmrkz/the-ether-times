@@ -161,7 +161,7 @@ var Defaults = []Default{
 	{"reading_seconds", "90", "The longest the brief may take to read, in seconds", GroupBrief},
 	{"blurb_words", "40", "How many words a blurb has, from 10 to 80. The language model writes to it and keeps every draft, a little shorter or longer. Your own edits are never held to it", GroupBrief},
 	{PublishGhost, "false", "Publish puts the brief on your Ghost site and emails every subscriber. A test email goes to your own address in Ghost alone, with [TEST] before its subject", GroupPublish},
-	{GhostAddress, `""`, "The address of your Ghost Admin, like theethertimes.ghost.io. Your own domain does not work here, since Ghost sends the app on from it", GroupPublish},
+	{GhostAddress, `""`, "The address of your Ghost Admin, like theethertimes.ghost.io. Type your own domain and the app finds the ghost.io address behind it", GroupPublish},
 	{PublishSubstack, "false", "Substack lets no app post. Copy the subject and the email from the preview, with the pointer on either, paste them into a new post on Substack and send it there. Publish then marks the brief sent", GroupPublish},
 	{PublishX, "true", "Once the brief went out, it is posted on X as a thread, its headline first and then a post for each story, with no links. Sent now or marked sent, it is posted at once. Sent at a set time, it is posted when you press Post the rest", GroupPublish},
 	{PublishFarcaster, "false", "Once the brief went out, it is cast on Farcaster as a thread, its headline first in the channel and then a cast for each story, with no links. Sent now or marked sent, it is cast at once. Sent at a set time, it is cast when you press Post the rest", GroupPublish},
