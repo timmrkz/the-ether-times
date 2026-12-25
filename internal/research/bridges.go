@@ -1,6 +1,7 @@
 package research
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -154,7 +155,7 @@ func (r Run) adding(ctx context.Context, st *state, bridges []store.Bridge, c *C
 	for i, b := range bridges {
 		says[i] = b.Words
 	}
-	answer, err := r.Model(ctx, stories.AddsAsk(st.res.Core, says))
+	answer, err := r.Model(ctx, stories.AddsAsk(st.news(), says))
 	if err != nil {
 		return nil, err
 	}
@@ -273,7 +274,7 @@ func (r Run) tie(ctx context.Context, st *state) ([]store.Bridge, error) {
 	if i < 0 || strings.TrimSpace(got.Cause) == "" || !reads(words, read) {
 		return nil, nil
 	}
-	sure, err := r.sure(ctx, read, []string{words})
+	sure, err := r.sure(ctx, st.news(), read, []string{words})
 	if err != nil || !sure[0] {
 		return nil, err
 	}
@@ -334,7 +335,7 @@ func (r Run) between(ctx context.Context, st *state, most int) ([]store.Bridge, 
 	if len(bridges) == 0 {
 		return nil, nil
 	}
-	sure, err := r.sure(ctx, pages, says)
+	sure, err := r.sure(ctx, st.news(), pages, says)
 	if err != nil {
 		return nil, err
 	}
@@ -373,10 +374,11 @@ func explained(says, thing, is string) string {
 }
 
 // sure says which of says the pages surely say, by the fact check the
-// drafts get too. A bridge in doubt is left out before a draft tells it: a
+// drafts get too, and that give nothing of news to another than news does.
+// A bridge in doubt is left out before a draft tells it: a
 // missing one is fine, a wrong one is a reason made up. An answer that does
 // not read is ErrNoFit.
-func (r Run) sure(ctx context.Context, pages string, says []string) ([]bool, error) {
+func (r Run) sure(ctx context.Context, news, pages string, says []string) ([]bool, error) {
 	answer, err := r.Model(ctx, stories.LookAt(bridgeSystem, pages, says))
 	if err != nil {
 		return nil, err
@@ -385,7 +387,42 @@ func (r Run) sure(ctx context.Context, pages string, says []string) ([]bool, err
 	if err != nil {
 		return nil, fmt.Errorf("%w, the check of the bridges: %w", ErrNoFit, err)
 	}
+	var things []stories.Belonging
+	for i, s := range says {
+		if sure[i] {
+			things = append(things, stories.Belongings(s)...)
+		}
+	}
+	if len(things) == 0 {
+		return sure, nil
+	}
+	slices.SortFunc(things, func(a, b stories.Belonging) int {
+		return cmp.Or(strings.Compare(a.Owner, b.Owner), strings.Compare(a.Thing, b.Thing))
+	})
+	things = slices.Compact(things)
+	if answer, err = r.Model(ctx, stories.WhoseAsk(news, things)); err != nil {
+		return nil, err
+	}
+	another, err := stories.Another(answer, things)
+	if err != nil {
+		return nil, fmt.Errorf("%w, whose the things in the bridges are: %w", ErrNoFit, err)
+	}
+	for i, s := range says {
+		for _, b := range stories.Belongings(s) {
+			at := slices.Index(things, b)
+			sure[i] = sure[i] && !(at >= 0 && another[at])
+		}
+	}
 	return sure, nil
+}
+
+// news is what the story tells, for the asks that read nothing else of it: a
+// data story's finding with how it moved, or else its core.
+func (st *state) news() string {
+	if st.core != "" || st.res.Core == "" {
+		return st.happened()
+	}
+	return st.res.Core
 }
 
 // bridgeAsked is bridgeAsk, with the user's note first where there is one:

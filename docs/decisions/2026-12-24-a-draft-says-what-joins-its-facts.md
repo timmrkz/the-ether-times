@@ -108,6 +108,16 @@ user's on Eigen Labs did.
   tell them apart. It reads the core and the sentences alone, a few hundred
   tokens, and answers with a word for each. A reason the core tells already stays with the
   story for the history, and the drafts are not asked for it again.
+- A bridge that gives a thing of the news to another is left out,
+  `stories.WhoseAsk`. The check of the facts let "Lido's breach forces
+  Launchnodes to exit" through twice, though the breach was at Launchnodes,
+  and so did a question that showed the model the sentence and asked
+  whether it gives a deed to another. So Go takes each thing a sentence
+  gives to somebody by name, the model hears the core and the thing alone
+  and says whose it is, and Go compares the names. On the same 9 stories,
+  one run each, both false ones go and no right one does. It is asked only
+  where a sentence names an owner. It does not see a wrong word for a right
+  owner: "Q3 adjusted EBITDA: Coinbase's quarterly operating profit" stays.
 - The user's note comes before a bridge. Where the note says no to anything,
   the model is asked first which bridges it calls wrong or does not want,
   and the drafts are not given those, `internal/stories/unwanted.go`. It

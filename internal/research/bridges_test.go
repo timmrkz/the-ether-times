@@ -331,6 +331,46 @@ func TestABridgeThatSaysTheCoreAgainIsLeftOut(t *testing.T) {
 	}
 }
 
+// A bridge that gives a thing of the news to another is wrong, though the
+// check of the facts is sure of it: "Lido's breach forces Launchnodes to
+// exit" was in the drafts of 25 December 2026, and the breach was at
+// Launchnodes. An answer that does not read leaves the look failed, as an
+// unread check does.
+func TestABridgeThatGivesTheNewsToAnotherIsLeftOut(t *testing.T) {
+	t.Parallel()
+	const wrong = "EspressoDA's closure of EigenDA forces the customers of Eigen Labs to move."
+	for answer, want := range map[string][]string{
+		`{"whose":["Eigen Labs"]}`: {eigenBridge},
+		`{"whose":["EspressoDA"]}`: {wrong + " EigenDA: a data service.", eigenBridge},
+		`{"whose":[""]}`:           {wrong + " EigenDA: a data service.", eigenBridge},
+		`{"whose":[]}`:             nil,
+	} {
+		t.Run(answer, func(t *testing.T) {
+			t.Parallel()
+			s, items, read := dataServiceStory()
+			var asked string
+			m := &model{note: eigenNotes, narrow: keepAll, plan: noPlan, bridges: bridgesOf(wrong, eigenBridge), whose: func(user string) string {
+				asked = user
+				return answer
+			}}
+			res, c, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}}.Research(context.Background(), s, items)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, b := range res.Bridges {
+				got = append(got, b.Words)
+			}
+			if !slices.Equal(got, want) || c.BridgesFailed != (want == nil) {
+				t.Errorf("kept %q, failed %v, want %q", got, c.BridgesFailed, want)
+			}
+			if !strings.Contains(asked, "“closure of”") || strings.Contains(asked, "EspressoDA") {
+				t.Errorf("the ask names the owner the bridge gives, or no thing:\n%s", asked)
+			}
+		})
+	}
+}
+
 // The reason a story has is kept though its core tells it: the history says
 // it, and the drafts, which tell the core, are not asked for it once more.
 func TestAReasonTheCoreTellsStaysInTheHistory(t *testing.T) {
