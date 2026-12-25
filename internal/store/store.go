@@ -34,8 +34,9 @@
 //
 // Who writes what in ethertimes.json, one writer for each part:
 //
-//   - A source's cursor and health, how far it was read, ReadTo, and how
-//     the last collection ended: only the collection, internal/collect.
+//   - A source's cursor and health, how far it was read, ReadTo, the
+//     address of one that moved, and how the last collection ended: only
+//     the collection, internal/collect.
 //   - How long the steps of a run took, Took, and whether the work on
 //     the stories after it was stopped and in which stage, Stopped and
 //     StoppedIn: the app's run, as it ends.
@@ -66,7 +67,10 @@
 // change, Store.UpdateUnsent for Queue, Reject and their take back on a
 // story the newest brief did not send once it went out, and
 // Store.UpdateWork for what research and drafting write, which run for
-// minutes and follow their story, see work.go:
+// minutes and follow their story, see work.go. While Publish sends the
+// brief, see Hold, all but Publish are refused. The user's act is told so
+// at once, and what the app writes by itself goes through AfterSend, which
+// waits for the answer, since a send that fails leaves the brief open:
 //
 //   - Its items: the collection, internal/collect, which also has
 //     Store.Forget take the words out of the items of old briefs, see
@@ -327,9 +331,9 @@ type Store struct {
 	// Writes, under briefs.
 	writes map[string]uint64
 	// held is the briefs Publish is sending, which take no act, see
-	// Hold. It is kept only in memory: a send cut off by a quit is no
+	// Hold, each with what is closed once it is released. It is kept only in memory: a send cut off by a quit is no
 	// send in hand when the app starts again.
-	held map[string]bool
+	held map[string]chan struct{}
 	// carried is where the queued stories of each brief went as the
 	// next one started, see Home, under briefs.
 	carried map[string]carried

@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/spf13/afero"
@@ -304,6 +305,48 @@ func TestTheChecksThatAskFailAndAreKept(t *testing.T) {
 	if asked != before {
 		t.Error("a check of what did not change ran again")
 	}
+}
+
+// Issue 563: a check of links that ends while Publish sends the brief is
+// kept once the send failed.
+func TestTheCheckOfLinksWaitsForASend(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return day })
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := st.NewBrief(day, day.Add(-24*time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
+			f := fixture()
+			f.ID = b.ID
+			*b = f
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		var release func()
+		c := &Checker{Store: st, Get: func(context.Context, string) error {
+			if release == nil {
+				if release, err = st.Hold(b.ID); err != nil {
+					t.Error(err)
+				}
+			}
+			return nil
+		}}
+		done := make(chan error, 1)
+		go func() { done <- c.Run(t.Context(), b.ID, issue(), nil) }()
+		synctest.Wait()
+		release()
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		if b, err := st.Brief(b.ID); err != nil || len(b.Checks) == 0 {
+			t.Errorf("the checks are not in the brief once the send failed, %v", err)
+		}
+	})
 }
 
 // A brief's number is one more than the briefs before it that went out,

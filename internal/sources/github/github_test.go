@@ -55,12 +55,21 @@ func serve(t testing.TB) *api {
 			http.Error(w, `{"message":"Bad credentials"}`, http.StatusUnauthorized)
 			return
 		}
+		// GitHub sends the old name of a renamed repository on to its
+		// number, and answers with links to its new name.
+		if rest, ok := strings.CutPrefix(r.URL.Path, "/repos/old/client"); ok {
+			http.Redirect(w, r, "/repositories/42"+rest, http.StatusMovedPermanently)
+			return
+		}
 		if r.Header.Get("If-None-Match") == `"g1"` {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
 		w.Header().Set("ETag", `"g1"`)
 		switch r.URL.Path {
+		case "/repositories/42":
+			_, _ = w.Write([]byte(`{"id":42,"name":"go-ethereum","full_name":"ethereum/go-ethereum"}`))
+			return
 		case "/repos/example/busy/issues", "/repos/example/busy/pulls":
 			page := r.URL.Query().Get("page")
 			if page == "" {
@@ -547,5 +556,49 @@ func TestABurstOnARepositoryKeepsTheNewest(t *testing.T) {
 	}
 	if c := sources.ParseCursor(res.Cursor); !c.After.Equal(time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)) {
 		t.Errorf("cursor after %v, want the newest issue", c.After)
+	}
+}
+
+// Issue 565: a repository renamed since it was added is read under its new
+// name, though its old one still answers, and the source learns it. One
+// stuck on the ETag of answers nothing was taken from is read again.
+func TestARenamedRepositoryIsReadUnderItsNewName(t *testing.T) {
+	stuck := sources.Cursor{Validators: sources.Validators{ETag: `"g1"`}}.String()
+	for _, c := range []struct{ name, what, cursor string }{
+		{"everything", "", ""},
+		{"its issues", "/issues", ""},
+		{"its pull requests", "/pulls", ""},
+		{"everything, stuck", "", stuck},
+		{"its pull requests, stuck", "/pulls", stuck},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a := serve(t)
+			want := read(t, a, "https://github.com/ethereum/go-ethereum"+c.what, "")
+			got := read(t, a, "https://github.com/old/client"+c.what, c.cursor)
+			if titles(got.Items) == "" || titles(got.Items) != titles(want.Items) {
+				t.Errorf("items %q, want those of the new name %q", titles(got.Items), titles(want.Items))
+			}
+			if want := "https://github.com/ethereum/go-ethereum" + c.what; got.Address != want {
+				t.Errorf("the source is at %q, want %q", got.Address, want)
+			}
+			if got.Cursor != want.Cursor {
+				t.Errorf("cursor %s, want %s", got.Cursor, want.Cursor)
+			}
+			if want.Address != "" {
+				t.Errorf("a repository that did not move is at %q", want.Address)
+			}
+		})
+	}
+}
+
+// What a renamed repository gave under its old name does not come again:
+// the read goes on from when the last item was made.
+func TestARenamedRepositoryGoesOnFromWhereItWas(t *testing.T) {
+	a := serve(t)
+	all := read(t, a, "https://github.com/ethereum/go-ethereum/pulls", "")
+	last := all.Items[len(all.Items)-1]
+	cur := sources.Cursor{Validators: sources.Validators{ETag: `"g1"`}, After: last.At}
+	if got := read(t, a, "https://github.com/old/client/pulls", cur.String()); len(got.Items) != 0 || got.Address == "" {
+		t.Errorf("at %q came %q, want nothing from before the cursor", got.Address, titles(got.Items))
 	}
 }

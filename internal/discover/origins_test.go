@@ -686,11 +686,11 @@ func TestAPostDatedMonthsAheadDoesNotMakeASiteLookAlive(t *testing.T) {
 	}}
 	f := &Finder{Store: st, Reading: collect.Kinds{store.KindFeed: {Reader: r}}}
 
-	newest, titles, _, worth := f.newest(context.Background(), store.Source{Kind: store.KindFeed, Address: "https://notes.example.org/index.xml"})
+	newest, titles, _, worth := f.newest(context.Background(), &store.Source{Kind: store.KindFeed, Address: "https://notes.example.org/index.xml"})
 	if worth || newest != nil || len(titles) != 0 {
 		t.Errorf("a site of posts dated months ahead: newest %+v, titles %q, worth %v, want it not worth suggesting", newest, titles, worth)
 	}
-	newest, titles, _, worth = f.newest(context.Background(), store.Source{Kind: store.KindFeed, Address: "https://blog.example.org/feed.xml"})
+	newest, titles, _, worth = f.newest(context.Background(), &store.Source{Kind: store.KindFeed, Address: "https://blog.example.org/feed.xml"})
 	if !worth || newest == nil || newest.Title != "Lodestar v1.31" || !newest.At.Equal(now) || !slices.Equal(titles, []string{"Lodestar v1.31", "Lodestar v1.30"}) {
 		t.Errorf("newest %+v, titles %q, worth %v, want the post hours ahead newest, dated now, and the one months ahead left out", newest, titles, worth)
 	}
@@ -897,5 +897,45 @@ func BenchmarkReadPosts(b *testing.B) {
 	}
 	for b.Loop() {
 		readPosts(briefs, have)
+	}
+}
+
+// moved is the reader of a repository that was renamed.
+type moved struct{ to string }
+
+func (m moved) Read(context.Context, sources.Request) (sources.Result, error) {
+	return sources.Result{Address: m.to, Items: []store.Item{{ID: "a", Title: "Version 1.0.0 is out", At: now.Add(-20 * 24 * time.Hour)}}}, nil
+}
+
+// Issue 565: a story links to a renamed repository by its old name. It is
+// suggested by its new one, and not at all when the app has that, read or
+// removed by hand.
+func TestARenamedRepositoryIsSuggestedByItsNewName(t *testing.T) {
+	t.Parallel()
+	const from, to = "https://github.com/old/client", "https://github.com/New/client"
+	for _, state := range []store.SourceState{"", store.Active, store.Removed} {
+		f, st := reading(t, &items{})
+		gh := f.Reading[store.KindGitHub]
+		gh.Reader = moved{to}
+		f.Reading[store.KindGitHub] = gh
+		if state != "" {
+			if err := st.Update(func(d *store.Data) error {
+				d.Sources = append(d.Sources, &store.Source{ID: d.NewID(), Kind: store.KindGitHub, Address: "https://github.com/new/client", State: state})
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		m, res := fitting()(), &Result{}
+		keep, _ := f.readFound(context.Background(), &m, []Candidate{{Source: store.Source{Kind: store.KindGitHub, Address: from}, Weight: 9}}, nil, map[string]time.Time{}, MaxRead, res, nil)
+		if state == "" {
+			if len(keep) != 1 || keep[0].Address != to {
+				t.Errorf("suggested %+v, want it by its new name", keep)
+			}
+			continue
+		}
+		if len(keep) != 0 || len(res.LeftOut) != 1 || !slices.Equal(res.LeftOut[0].Failed, []string{Copy}) {
+			t.Errorf("one the app has as %s is suggested %+v, left out %+v", state, keep, res.LeftOut)
+		}
 	}
 }

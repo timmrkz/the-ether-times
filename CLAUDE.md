@@ -755,7 +755,9 @@ messages, pull request text, code comments and chat replies.
   December 2026.
   Publish, one split button whose icon turns it over between Send a test
   and Publish, kept, is first in the head of the preview of the email and
-  nowhere else, as the user asked on 15 December 2026. It goes to every
+  nowhere else, as the user asked on 15 December 2026. It cannot be pressed
+  while a Collect, research or writing runs or waits its turn, on a story
+  in any list, as they asked on 25 December 2026. It goes to every
   place switched on under Publish to in Settings, a tile each, as the
   user chose on 18 December 2026. Substack lets no app post, so with it
   on a copy button shows on the subject and the email while the pointer

@@ -109,10 +109,14 @@ func patterns(rx ...string) []*regexp.Regexp {
 	return out
 }
 
+// monthName is a month by its name or its short form and nothing longer,
+// so 10 markets and 30 decentralized exchanges are no dates.
+const monthName = `(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)`
+
 // A day and month, 14 December or Dec. 14, with or without the year,
 // and a quarter, a half or a part of a year, Q1 2027 or by 2028.
 var (
-	dayMonth = regexp.MustCompile(`\b(?:(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s*(20\d\d)?|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s*(20\d\d)?)\b`)
+	dayMonth = regexp.MustCompile(`\b(?:(\d{1,2})\s+` + monthName + `\.?,?\s*(20\d\d)?|` + monthName + `\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s*(20\d\d)?)\b`)
 	partYear = regexp.MustCompile(`\b(?:q[1-4]|h[12]|early|mid|late|end of|by|in)\s+(20\d\d)\b`)
 	inYear   = regexp.MustCompile(`\bin (20\d\d)\b`)
 	months   = "janfebmaraprmayjunjulaugsepoctnovdec"
@@ -171,7 +175,8 @@ func wordsLean(s store.Story, items map[string]store.Item, day time.Time) int {
 }
 
 // dates counts the dates text names within two days of day, and those
-// further ahead. A date with no year is of day's year.
+// further ahead. A date with no year is the nearest one to day, so on 28
+// December 14 January is ahead, and on 1 January 31 December was yesterday.
 func dates(text string, day time.Time) (same, ahead int) {
 	today := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, time.UTC)
 	for _, m := range dayMonth.FindAllStringSubmatch(text, -1) {
@@ -179,20 +184,25 @@ func dates(text string, day time.Time) (same, ahead int) {
 		if mon == "" {
 			dd, mon, yr = m[5], m[4], m[6]
 		}
-		year := day.Year()
-		if yr != "" {
-			year = atoi(yr)
+		month := time.Month(strings.Index(months, mon[:3])/3 + 1)
+		years := []int{atoi(yr)}
+		if yr == "" {
+			years = []int{day.Year(), day.Year() - 1, day.Year() + 1}
 		}
-		d := atoi(dd)
-		month := time.Month(strings.Index(months, mon)/3 + 1)
-		if d < 1 || d > 31 {
-			continue
+		diff, found := 0, false
+		for _, year := range years {
+			at := time.Date(year, month, atoi(dd), 0, 0, 0, 0, time.UTC)
+			// The 31st of a month without one, or 29 February, is no
+			// date of that year.
+			if at.Month() != month || at.Day() != atoi(dd) {
+				continue
+			}
+			if off := int(at.Sub(today) / (24 * time.Hour)); !found || max(off, -off) < max(diff, -diff) {
+				diff, found = off, true
+			}
 		}
-		at := time.Date(year, month, d, 0, 0, 0, 0, time.UTC)
-		if at.Day() != d {
-			continue
-		}
-		switch diff := at.Sub(today).Hours() / 24; {
+		switch {
+		case !found:
 		case diff > 2:
 			ahead++
 		case diff >= -2:
@@ -280,7 +290,7 @@ func (e *Editor) waits(ctx context.Context, id string, r *Result) error {
 		w.Would = w.Meaning > waitMargin && w.Words < waitWords
 		found[s.ID] = w
 	}
-	return e.Store.UpdateOpen(id, func(b *store.Brief) error {
+	return e.update(ctx, id, func(b *store.Brief) error {
 		for i := range b.Stories {
 			s := &b.Stories[i]
 			w, ok := found[s.ID]

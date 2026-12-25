@@ -32,7 +32,7 @@ func (s *Store) MarkResume(brief string, marks map[string]Resume) error {
 		if err := s.newest(brief); err != nil {
 			return err
 		}
-		goes := b.Out() || s.held[brief]
+		goes := b.Out() || s.free(brief) != nil
 		return s.keeping(b, func(b *Brief) error {
 			for i := range b.Stories {
 				id := b.Stories[i].ID

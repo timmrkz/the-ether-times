@@ -38,7 +38,10 @@ const ahead = 24 * time.Hour
 // item dated no later than ahead from now, or it cannot be read here, a kind without its key, which the
 // person adding it then gives, or a kind that costs money to read, an
 // account on X, which is suggested unread, held to its budget, see room.
-func (f *Finder) newest(ctx context.Context, src store.Source) (*store.Newest, []string, []store.Item, bool) {
+// A src that moved takes the address it is at now, see
+// sources.Result.Address: a story links to a renamed repository by its
+// old name, and the app may have it by its new one.
+func (f *Finder) newest(ctx context.Context, src *store.Source) (*store.Newest, []string, []store.Item, bool) {
 	table := f.Reading
 	if table == nil {
 		table = collect.Readers(f.Client)
@@ -48,7 +51,7 @@ func (f *Finder) newest(ctx context.Context, src store.Source) (*store.Newest, [
 		return nil, nil, nil, true
 	}
 	now := f.Store.Now()
-	req := sources.Request{Source: src, Since: now.Add(-Read)}
+	req := sources.Request{Source: *src, Since: now.Add(-Read)}
 	if k.Key != "" {
 		if f.Keys == nil {
 			return nil, nil, nil, true
@@ -64,6 +67,9 @@ func (f *Finder) newest(ctx context.Context, src store.Source) (*store.Newest, [
 	res, err := read(rctx, k.Reader, req)
 	if err != nil {
 		return nil, nil, nil, false
+	}
+	if res.Address != "" {
+		src.Address = res.Address
 	}
 	items := slices.DeleteFunc(slices.Clone(res.Items), func(it store.Item) bool { return it.At.After(now.Add(ahead)) })
 	if len(items) == 0 {

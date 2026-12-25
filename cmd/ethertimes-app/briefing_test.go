@@ -180,6 +180,40 @@ func TestABriefThatChangedIsNotSent(t *testing.T) {
 	}
 }
 
+// While the app works on the brief it may still change, so nothing is
+// sent, as Tim asked on 25 December 2026: during a Collect, and while a
+// story of any list is researched or written, or waits its turn. A test
+// goes out all the while, and once the work ended the brief does.
+func TestNothingIsPublishedWhileTheAppWorks(t *testing.T) {
+	s, ghost := publishingWith(t)
+	collects := func(is bool) {
+		s.collecting.mu.Lock()
+		defer s.collecting.mu.Unlock()
+		s.collecting.state.Running = is
+	}
+	works := map[string]func() (ended func()){
+		"a Collect": func() func() { collects(true); return func() { collects(false) } },
+		"research":  func() func() { _, done := s.begin(s.newest(), "queued", workAs{research: true}); return done },
+		"a Write":   func() func() { _, done := s.begin(s.newest(), "queued", workAs{}); return done },
+	}
+	for name, begin := range works {
+		ended := begin()
+		if _, err := s.Publish("", seen(t, s)); !errors.Is(err, errWorking) || ghost.sends != 0 {
+			t.Errorf("during %s Publish answered %v and sent %d", name, err, ghost.sends)
+		}
+		if _, err := s.MarkSent(true); !errors.Is(err, errWorking) {
+			t.Errorf("during %s Mark sent answered %v", name, err)
+		}
+		if _, err := s.TestEmail(); err != nil {
+			t.Errorf("during %s a test was refused: %v", name, err)
+		}
+		ended()
+	}
+	if _, err := s.Publish("", seen(t, s)); err != nil || ghost.sends != 1 {
+		t.Errorf("with the work ended Publish answered %v and sent %d", err, ghost.sends)
+	}
+}
+
 // The test email goes to the user's own address alone, and Publish sends the brief
 // once: a second press, and a press after the app was opened again, are
 // refused and send nothing. Today then shows it with its link.

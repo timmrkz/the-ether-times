@@ -227,6 +227,9 @@ type Answer struct {
 	// so an error can say what a link sent that was not what the app
 	// asked for.
 	Type string
+	// SentOn says the server sent the call on to another address, which
+	// gave the answer: what was asked for has moved.
+	SentOn bool
 }
 
 // Fetch makes one call to a source and reads its answer, held to
@@ -275,10 +278,12 @@ func Fetch(ctx context.Context, client *http.Client, c Call) (Answer, error) {
 		return Answer{}, broke(err)
 	}
 	defer res.Body.Close()
+	// Only a request made by a redirect names the answer that sent it on.
+	sentOn := res.Request != nil && res.Request.Response != nil
 	code := res.StatusCode
 	switch {
 	case code == http.StatusNotModified:
-		return Answer{Validators: v, Unchanged: true}, nil
+		return Answer{Validators: v, Unchanged: true, SentOn: sentOn}, nil
 	case code == http.StatusNotFound || code == http.StatusGone:
 		return Answer{}, answered(u.Host, ErrMissing, res)
 	// Binance answers 418 to an address it banned for asking on after
@@ -301,5 +306,6 @@ func Fetch(ctx context.Context, client *http.Client, c Call) (Answer, error) {
 		Body:       body,
 		Validators: Validators{ETag: short(res.Header.Get("ETag")), Modified: short(res.Header.Get("Last-Modified"))},
 		Type:       short(res.Header.Get("Content-Type")),
+		SentOn:     sentOn,
 	}, nil
 }
