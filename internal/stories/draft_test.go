@@ -862,7 +862,8 @@ func TestADraftSaysWhatJoinsItsFacts(t *testing.T) {
 
 // The second part of a blurb goes on with the first whichever way the
 // model wrote the two, as a sentence of its own or the rest of the one
-// before.
+// before. No sentence starts on a small letter, a name in small letters stays
+// as it is, and an abbreviation keeps its full stop.
 func TestTheTwoPartsOfABlurbReadOnAsOne(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ tells, joined, want string }{
@@ -873,6 +874,14 @@ func TestTheTwoPartsOfABlurbReadOnAsOne(t *testing.T) {
 		{"Six customers move.", "so, it closes.", "Six customers move, so, it closes."},
 		{"The fund grew.", "ether.fi holds a tenth of it.", "The fund grew. ether.fi holds a tenth of it."},
 		{"", "Both are part of one plan.", " Both are part of one plan."},
+		{"It closes EigenDA.", "requiring its customers to move.", "It closes EigenDA, requiring its customers to move."},
+		{"It closes EigenDA", "leaving six customers without it.", "It closes EigenDA, leaving six customers without it."},
+		{"It closes EigenDA.", "where six customers keep data.", "It closes EigenDA, where six customers keep data."},
+		{"It closes EigenDA.", "to work on AI.", "It closes EigenDA to work on AI."},
+		{"It closes EigenDA.", "the customers move.", "It closes EigenDA. The customers move."},
+		{"It closes EigenDA.", "stETH moves too.", "It closes EigenDA. stETH moves too."},
+		{"It leaves the U.S.", "as it moves to AI.", "It leaves the U.S. as it moves to AI."},
+		{"It closes EigenDA.", "", "It closes EigenDA."},
 	} {
 		if got := inOne(c.tells, c.joined); got != c.want {
 			t.Errorf("%q and %q read on as %q, want %q", c.tells, c.joined, got, c.want)
@@ -887,7 +896,8 @@ func TestWhatTheModelSaysToItselfAfterATextIsCut(t *testing.T) {
 	t.Parallel()
 	said := aBlurb + "”- (Wait, check word count and structure)"
 	quoted := aBlurb + " The team calls it “a plan for ten years.” It starts now."
-	for text, want := range map[string]string{said: aBlurb, quoted: quoted, aBlurb + " {": aBlurb} {
+	mixed := aBlurb + " The team calls it \"a plan for ten years.” It starts now."
+	for text, want := range map[string]string{said: aBlurb, quoted: quoted, mixed: mixed, aBlurb + " {": aBlurb} {
 		for _, part := range []string{fmt.Sprintf(`"blurb":%q`, text), fmt.Sprintf(`"tells":"","joined":%q`, text)} {
 			d, err := ParseDrafts(`{"drafts":[{"headline":"Fork date set",`+part+`}]}`, 200)
 			if err != nil || len(d) != 1 || strings.TrimSpace(d[0].Blurb) != want {
@@ -1302,46 +1312,5 @@ func TestAPolishIsNoWayToWriteForNewDrafts(t *testing.T) {
 	both := ask(store.Story{Mine: true, HandEdit: &polish, Edits: []store.Edit{{Of: 1, Draft: store.Draft{Headline: "Typed", Blurb: "His."}}}})
 	if !strings.Contains(both, "Polished for Tim: Polished") || !strings.Contains(both, "Tim's own: Typed: His.") || !strings.Contains(both, "the way he wrote his") {
 		t.Errorf("a polish beside his own words:\n%s", both)
-	}
-}
-
-// The two parts of a blurb read on as one, however the second opens: no
-// sentence starts on a small letter, a name in small letters stays as it is,
-// and an abbreviation keeps its full stop.
-func TestTheTwoPartsOfABlurbReadAsOne(t *testing.T) {
-	t.Parallel()
-	const closes = "It closes EigenDA."
-	for _, c := range []struct{ tells, joined, want string }{
-		{closes, "Its customers move.", "It closes EigenDA. Its customers move."},
-		{closes, "requiring its customers to move.", "It closes EigenDA, requiring its customers to move."},
-		{closes, "leaving six customers without it.", "It closes EigenDA, leaving six customers without it."},
-		{closes, "where six customers keep data.", "It closes EigenDA, where six customers keep data."},
-		{closes, "to work on AI.", "It closes EigenDA to work on AI."},
-		{closes, "because it works on AI.", "It closes EigenDA because it works on AI."},
-		{closes, "the customers move.", "It closes EigenDA. The customers move."},
-		{closes, "ether.fi moves its data.", "It closes EigenDA. ether.fi moves its data."},
-		{closes, "stETH moves too.", "It closes EigenDA. stETH moves too."},
-		{"It leaves the U.S.", "as it moves to AI.", "It leaves the U.S. as it moves to AI."},
-		{"It closes EigenDA", "requiring its customers to move.", "It closes EigenDA, requiring its customers to move."},
-		{closes, "", closes},
-	} {
-		if got := inOne(c.tells, c.joined); got != c.want {
-			t.Errorf("%q and %q read %q, want %q", c.tells, c.joined, got, c.want)
-		}
-	}
-}
-
-// What the model says to itself after a stray closing quote is cut, and a
-// quote closed the way it was not opened loses nothing.
-func TestAMixedPairOfQuotesCutsNothing(t *testing.T) {
-	t.Parallel()
-	for s, want := range map[string]string{
-		"They move to EspressoDA.”- (Wait, check word count)":         "They move to EspressoDA.",
-		"The chief said \"the plan is done.” Six customers move.":     "The chief said \"the plan is done.” Six customers move.",
-		"The chief said “the plan is done.\" Then “it ends.” They go": "The chief said “the plan is done.\" Then “it ends.” They go",
-	} {
-		if got := closed(s); got != want {
-			t.Errorf("%q reads %q, want %q", s, got, want)
-		}
 	}
 }
