@@ -59,6 +59,7 @@ func installIfAsked() {
 		gone:       gone,
 		goneAtLast: goneAtLast,
 		loads:      loads,
+		alone:      func() (func(), bool) { return aloneIn(appFolder()) },
 		launch:     launchApp,
 		started:    saysStarted,
 		stop:       stop,
@@ -95,9 +96,12 @@ type installStep struct {
 	// goneAtLast waits for as long as the app lives, on Relaunch.
 	goneAtLast func(pid int) bool
 	loads      func(program string) error
-	launch     func(app string) error
-	started    func(folder string, within time.Duration) bool
-	stop       func(pid int)
+	// alone holds the app's folder for the step while no copy of the app
+	// is open, see running.go.
+	alone   func() (free func(), ok bool)
+	launch  func(app string) error
+	started func(folder string, within time.Duration) bool
+	stop    func(pid int)
 }
 
 // run waits for the app to be gone and then puts the new one in its
@@ -128,9 +132,16 @@ func (s installStep) run() error {
 		return errors.New("the app did not quit, so it was left as it is")
 	}
 	// The build before is opened again whenever the new one does not go
-	// in, so Relaunch never ends in no app at all.
+	// in, so Relaunch never ends in no app at all. A copy opened by hand
+	// since is that app already.
+	free := func() {}
 	reopen := func() {
-		if s.open {
+		free()
+		if !s.open {
+			return
+		}
+		if done, ok := s.alone(); ok {
+			done()
 			_ = s.launch(s.target)
 		}
 	}
@@ -144,6 +155,17 @@ func (s installStep) run() error {
 		reopen()
 		return fmt.Errorf("the new build does not start, so the app was left as it is: %w", err)
 	}
+	// Asked last, since loading the new build can take seconds, in which
+	// the app may be opened again.
+	done, ok := s.alone()
+	if !ok {
+		// The open copy finds the build again by itself, and it goes in
+		// when that one quits.
+		_ = os.RemoveAll(filepath.Dir(s.from))
+		return errors.New("the app was opened again, so it was left as it is")
+	}
+	free = done
+	defer func() { free() }()
 	before := filepath.Join(s.folder, beforeDir)
 	if err := os.RemoveAll(before); err != nil {
 		reopen()
@@ -170,10 +192,12 @@ func (s installStep) run() error {
 	if !s.open {
 		return nil
 	}
+	// The build it opens takes the lock itself.
+	free()
 	if err := s.launch(s.target); err == nil && s.started(s.folder, startedWithin) {
 		return nil
 	}
-	if err := undo(s.folder, s.stop, s.launch); err != nil {
+	if _, err := undo(s.folder, s.stop, s.alone, s.launch); err != nil {
 		return err
 	}
 	// It said it started as it was ended, so it stayed and was opened

@@ -72,14 +72,9 @@ func ResearchFile(res *store.Research) string {
 }
 
 // whyHead heads the facts that say why the news happened in a research
-// file, and is what the drafting's ask points to, see joinRule.
+// file. The drafts tell it by the first of the story's bridges, see
+// store.Research.Bridges.
 const whyHead = "Why it happened, as its pages say it"
-
-// reasonFound says the research of s found why the news happened.
-func reasonFound(s store.Story) bool {
-	r := s.Found()
-	return r != nil && slices.ContainsFunc(r.Facts, func(f store.Fact) bool { return f.Joins == store.JoinsReason })
-}
 
 // writeFacts writes facts one a line. Each carries the page's own words
 // that state it, so a draft and the fact check hold to what the page said,

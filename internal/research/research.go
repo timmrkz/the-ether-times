@@ -1,8 +1,9 @@
 // Package research is the research loop on one story, started by hand
 // with Research or by taking the story into the brief:
-// it reads pages one at a time, keeps what they state in one file of the
-// story, asks what is still open and picks what to read next, turn after
-// turn, as the decision record of 15 December 2026 lays out, see
+// it reads pages, as many side by side as the language model answers asks,
+// keeps what they state in one file of the story, asks what is still open
+// and picks what to read next, turn after turn, as the decision record of
+// 15 December 2026 lays out, see
 // docs/decisions/2026-12-15-research-on-a-story.md.
 //
 // The app holds the cycle and the model only reads a page, sorts its
@@ -64,6 +65,11 @@ const (
 // Run is one research run's setup.
 type Run struct {
 	Model stories.Model
+	// Slots is how many asks Model answers at once, engine.Machine.Slots
+	// in the app, 0 for one, so as many pages of a turn are noted side by
+	// side. With another run in the other slot its asks take their turn
+	// beside these.
+	Slots int
 	Read  Read
 	// Questions are the research questions of Settings, one each, in the
 	// order they are served.
@@ -154,6 +160,8 @@ type Counts struct {
 	// were found, see state.dayNews.
 	Course  string
 	DayNews int
+	// Bridges is how many bridges the story has as the run ends.
+	Bridges int
 }
 
 // The steps of a run, as Doing hears them: a page read and noted by
@@ -316,8 +324,16 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	if c.Stopped == "" {
 		c.Stopped = StopTurns
 	}
+	if err := r.findBridges(ctx, st, c.Facts); err != nil {
+		whole.Turns += c.Turns
+		whole.At = r.now()
+		return whole, c, err
+	}
 	res.Turns += c.Turns
 	res.At = r.now()
+	ran := &res.Ran[len(res.Ran)-1]
+	ran.Steps = append(ran.Steps, st.steps()...)
+	c.Bridges = len(res.Bridges)
 	c.Answer = st.soughtAnswer()
 	return res, c, nil
 }
@@ -392,52 +408,65 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 	t := Turn{Turn: n, Explore: explore}
 	var pool []store.Fact
 	answers := map[int][]int{}
-	for _, p := range picks {
-		st.drop(p.lead.Link)
+	// The pages are read one after another and noted side by side, and what
+	// each gave enters the state in the order they were picked, so the file
+	// is the same however many are noted at once.
+	st.under = nil
+	why := st.reason()
+	st.asksWhy = why != nil && !st.settled(why.Answer)
+	err := stories.SideBySide(ctx, r.Slots, func(i int) (func(context.Context) reading, bool) {
+		if i >= len(picks) {
+			return nil, false
+		}
+		p := picks[i]
 		r.doing(StepReading, p.lead.Link)
-		page, err := st.page(ctx, r.Read, p.lead.Link)
-		if err != nil {
-			if ctx.Err() != nil {
-				return t, ctx.Err()
+		got := r.open(ctx, st, p)
+		st.under = append(st.under, store.Read{Link: p.lead.Link, Print: got.kept.Print})
+		if got.ask == nil {
+			return func(context.Context) reading { return got }, true
+		}
+		return func(ctx context.Context) reading {
+			if got.note, got.err = got.ask(ctx); got.err == nil && got.why != nil {
+				got.joined, got.err = got.why(ctx)
 			}
-			r.keep(st, store.Read{Link: p.lead.Link, Failed: oneLine(err.Error(), 200), Turn: st.res.Turns + n, Run: st.res.Runs, At: r.now()})
-			t.Failed++
-			continue
+			return got
+		}, true
+	}, func(i int, got reading) error {
+		p := picks[i]
+		st.drop(p.lead.Link)
+		keep := func(read store.Read) {
+			read.Link, read.Print = p.lead.Link, got.kept.Print
+			read.Turn, read.Run, read.At = st.res.Turns+n, st.res.Runs, r.now()
+			r.keep(st, read)
 		}
-		print := fingerprint(page.Text)
-		if print != "" && st.printed(print) {
-			r.keep(st, store.Read{Link: p.lead.Link, Print: print, Note: "the same text as a page read before", Dead: true, Turn: st.res.Turns + n, Run: st.res.Runs, At: r.now()})
-			continue
-		}
-		st.titles[p.lead.Link] = page.Title
-		// A page about other news gave facts the drafts then told as the
-		// story's, so the model never reads it. It takes none of the run's
-		// pages and is not dead: two dead pages close a question, and no
-		// page was read for this one.
-		if !st.aboutStory(p.lead, page) {
-			r.keep(st, store.Read{Link: p.lead.Link, Print: print, Note: "names nothing the story is about", Other: true, Turn: st.res.Turns + n, Run: st.res.Runs, At: r.now()})
-			t.Other++
-			continue
-		}
-		note, asked, err := r.note(ctx, st, page)
-		if errors.Is(err, ErrNoFit) {
+		switch {
+		case errors.Is(got.err, ErrNoFit):
 			// One page the model cannot note is one page lost, like one
 			// that cannot be read, never the run: on the trail it is not
 			// read again, and the run goes on with the next.
-			r.keep(st, store.Read{Link: p.lead.Link, Print: print, Failed: "the language model could not make notes on it", Turn: st.res.Turns + n, Run: st.res.Runs, At: r.now()})
+			keep(store.Read{Failed: "the language model could not make notes on it"})
 			t.Failed++
 			t.Unfit++
-			continue
+			return nil
+		case got.err != nil:
+			return got.err
+		case got.ask == nil:
+			keep(got.kept)
+			if got.kept.Failed != "" {
+				t.Failed++
+			}
+			if got.kept.Other {
+				t.Other++
+			}
+			return nil
 		}
-		if err != nil {
-			return t, err
-		}
+		page, note := got.page, got.note
 		t.Pages++
 		st.pages++
 		if r.Progress != nil {
 			r.Progress(st.pages, max(st.most, st.pages))
 		}
-		facts, bridge := make([]store.Fact, 0, len(note.Facts)), st.bridge(page)
+		facts, bridge, strayed := make([]store.Fact, 0, len(note.Facts)), st.bridge(page), 0
 		for _, f := range note.Facts {
 			// A fact is the whole sentence its quote stands in, so it
 			// keeps what it is about, issue 397. A second quote of one
@@ -467,6 +496,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 				t.Beside++
 			case i < 0:
 				t.Strayed++
+				strayed++
 				continue
 			}
 			fact.ID = st.nextID()
@@ -475,28 +505,24 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 				answers[f.Answers[i]] = append(answers[f.Answers[i]], fact.ID)
 			}
 		}
-		why, err := r.why(ctx, st, p.lead, asked)
-		if err != nil {
-			return t, err
-		}
-		facts = st.reasons(p.lead, page, why, facts, answers, &t)
+		facts = st.reasons(p.lead, page, got.joined, facts, answers, &t)
 		pool = append(pool, facts...)
 		for _, l := range note.Links {
-			if l.N < 1 || l.N > len(st.shown) {
+			if l.N < 1 || l.N > len(got.shown) {
 				continue
 			}
 			// The model no longer writes why for every link it picks: the
 			// plan reads the questions the link may answer, see reason.
-			st.lead(store.Lead{Link: st.shown[l.N-1], From: p.lead.Link, Step: p.lead.Step + 1, For: st.known(l.For)})
+			st.lead(store.Lead{Link: got.shown[l.N-1], From: p.lead.Link, Step: p.lead.Step + 1, For: st.known(l.For)})
 		}
 		dead := len(facts) == 0
-		read := store.Read{Link: p.lead.Link, Print: print, Note: oneLine(note.Note, 300), Facts: len(facts), Dead: dead, Turn: st.res.Turns + n, Run: st.res.Runs, At: r.now()}
+		read := store.Read{Note: oneLine(note.Note, 300), Facts: len(facts), Strayed: strayed, Dead: dead}
 		if !dead {
 			// Only a page that gave a fact is about the story, and so are
 			// the accounts it links to.
 			read.Profiles = page.Profiles
 		}
-		r.keep(st, read)
+		keep(read)
 		if q := st.question(p.question); q != nil {
 			q.Pages++
 			if dead {
@@ -507,6 +533,10 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			t.Dead++
 			st.deadAt[host(p.lead.Link)]++
 		}
+		return nil
+	})
+	if err != nil {
+		return t, err
 	}
 	if len(pool) > 0 {
 		r.doing(StepSorting, "")
@@ -517,8 +547,15 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 		t.Facts, t.Dropped, t.Cut = got.added, got.dropped, got.cut
 	}
 	t.Closed = st.answer(answers)
-	r.doing(StepPlanning, "")
-	closed, err := r.ask(ctx, st)
+	// No turn reads what the last one would plan, so it only says which
+	// questions its facts answer, the last of sorting them. Links a page
+	// gave stay for Research again, whose first turn plans anew.
+	step, ask := StepPlanning, r.ask
+	if n == maxTurns {
+		step, ask = StepSorting, r.check
+	}
+	r.doing(step, "")
+	closed, err := ask(ctx, st)
 	if err != nil {
 		return t, err
 	}
@@ -579,6 +616,54 @@ func (st *state) reasons(lead store.Lead, page Page, found joined, facts []store
 	return facts
 }
 
+// reading is one page of a turn on its way through: what opening it gave,
+// and once ask is answered the model's notes on it, or why there are none.
+type reading struct {
+	page Page
+	// kept is what the trail says of a page no model is asked about, with
+	// ask nil, and the print of any page read.
+	kept store.Read
+	// shown is the links of the page the model is shown, see note.
+	shown []string
+	ask   func(context.Context) (noted, error)
+	note  noted
+	// why asks the page why the story happened once its note is made, nil
+	// where that is not asked, and joined is what it gave.
+	why    func(context.Context) (joined, error)
+	joined joined
+	err    error
+}
+
+// open reads the page p leads to, and gives the ask for its notes, or what
+// the trail says of one the model is not asked about: it could not be
+// read, says the same as one read before, or is other news.
+func (r Run) open(ctx context.Context, st *state, p pick) reading {
+	page, err := st.page(ctx, r.Read, p.lead.Link)
+	if err != nil {
+		if ctx.Err() != nil {
+			return reading{err: ctx.Err()}
+		}
+		return reading{kept: store.Read{Failed: oneLine(err.Error(), 200)}}
+	}
+	print := fingerprint(page.Text)
+	if print != "" && st.printed(print) {
+		return reading{kept: store.Read{Print: print, Note: "the same text as a page read before", Dead: true}}
+	}
+	st.titles[p.lead.Link] = page.Title
+	// A page about other news gave facts the drafts then told as the
+	// story's, so the model never reads it. It takes none of the run's
+	// pages and is not dead: two dead pages close a question, and no
+	// page was read for this one.
+	if !st.aboutStory(p.lead, page) {
+		return reading{kept: store.Read{Print: print, Note: "names nothing the story is about", Other: true}}
+	}
+	got := reading{page: page, kept: store.Read{Print: print}}
+	var asked string
+	got.ask, got.shown, asked = r.note(st, page)
+	got.why = r.why(st, p.lead, asked)
+	return got
+}
+
 // clone copies res so the run never changes the story it was given.
 func clone(res store.Research) store.Research {
 	out := res
@@ -587,6 +672,7 @@ func clone(res store.Research) store.Research {
 		out.Facts[i].Also = slices.Clone(out.Facts[i].Also)
 	}
 	out.Sides = slices.Clone(res.Sides)
+	out.Bridges = slices.Clone(res.Bridges)
 	out.Questions = slices.Clone(res.Questions)
 	for i := range out.Questions {
 		out.Questions[i].Answer = slices.Clone(out.Questions[i].Answer)

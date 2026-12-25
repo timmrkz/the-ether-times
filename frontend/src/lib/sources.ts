@@ -78,7 +78,7 @@ export function stats(p: SourcesPage): { label: string; value: string; sub: stri
       value: dollars(p.spent),
       sub: `of ${whole(p.budget)} · about ${whole(p.on_course)} by month's end`,
     },
-    { label: "Healthy", value: `${p.healthy} of ${p.read}`, sub: `${p.failing} failing · ${p.empty} empty` },
+    { label: "Healthy", value: `${p.healthy} of ${p.read}`, sub: `${p.failing} failing` },
     { label: "Suggested", value: String(p.suggested), sub: "to add or remove" },
   ];
 }
@@ -91,7 +91,7 @@ export function stats(p: SourcesPage): { label: string; value: string; sub: stri
 // so the column stays as narrow as its words. Never on hover, see No
 // hover text in CLAUDE.md.
 export function standing(r: SourceRow): { tone: "" | "warn" | "err" | "off"; words: string; more: string } {
-  const tone = { good: "", warn: "warn", some: "warn", bad: "err", new: "off", wait: "warn" } as const;
+  const tone = { good: "", some: "warn", bad: "err", new: "off", wait: "warn" } as const;
   const why = r.why || "";
   if (r.state === "paused") return { tone: "off", words: "Paused", more: "" };
   if (r.state === "retired") return { tone: "off", words: "Retired", more: r.life };
@@ -164,7 +164,7 @@ export function actSaid(act: LifeAct, briefs: number): string {
 
 // How bad a source's health is, the worst the most, so Health sorted
 // from the most puts what needs a look on top.
-const badness: Record<SourceRow["health"], number> = { bad: 5, some: 4, warn: 3, wait: 2, new: 1, good: 0 };
+const badness: Record<SourceRow["health"], number> = { bad: 4, some: 3, wait: 2, new: 1, good: 0 };
 
 // The columns of a tab. Suggested shows what judges a suggestion, as
 // Tim asked on 12 December 2026: the source with its kind and who found

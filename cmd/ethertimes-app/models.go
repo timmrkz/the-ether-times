@@ -39,6 +39,15 @@ type SpeechModelView struct {
 type LanguageModelView struct {
 	engine.LanguageModel
 	Installed bool `json:"installed"`
+	// Missing is the bytes still to download: all of it with its helper,
+	// the helper alone, or 0. OnDisk is the bytes it takes now.
+	Missing int64 `json:"missing"`
+	OnDisk  int64 `json:"onDisk"`
+	// HelperBytes is what its helper takes of OnDisk, and HelperNeeds the
+	// memory it takes beside the model's Needs, or 0 without one, see
+	// engine/helper.go.
+	HelperBytes int64 `json:"helperBytes"`
+	HelperNeeds int64 `json:"helperNeeds"`
 	// Fit is "fits", "tight", "too big" or "unknown". See engine.Fit.
 	Fit string `json:"fit"`
 	// Recommended marks the largest model this machine can hold.
@@ -66,6 +75,9 @@ type Download struct {
 	// State is "running", "failed" or "stopped". A download that
 	// finished is no download any more, its model is installed.
 	State string `json:"state"`
+	// Bytes is how much it fetches in all, as it was when it started: a
+	// language model and then its helper are one download.
+	Bytes int64 `json:"bytes"`
 	// Fraction is how far it has come, from 0 to 1, or -1 when not known.
 	Fraction float64 `json:"fraction"`
 	// Remaining is the seconds left, or -1 when not known.
@@ -126,15 +138,17 @@ func (s *EtherTimes) Models() ModelsState {
 	language := languageCheck(opts)
 	for _, m := range engine.LanguageModels() {
 		view := LanguageModelView{LanguageModel: m, Installed: m.Installed(dir),
+			Missing: s.store.machine.Missing(m, dir), OnDisk: m.OnDisk(dir), HelperBytes: m.HelperOnDisk(dir),
+			HelperNeeds: s.store.machine.HelperNeeds(m, dir),
 			Fit:         string(m.FitsIn(state.Memory)),
 			Recommended: hasBest && m.Name == best.Name, InUse: using == m.Name}
-		view.Standing = hereStanding(view.Installed, view.InUse, language, state.HasServer)
+		view.Standing = hereStanding(view.Installed, view.InUse, language, state.HasServer, view.Missing > 0)
 		state.Language = append(state.Language, view)
 	}
 	em := engine.EmbeddingModel()
 	installed := em.Installed(engine.EmbeddingDir())
 	state.Embedding = []EmbeddingModelView{{LanguageModel: em, Installed: installed, InUse: true,
-		Standing: hereStanding(installed, true, Check{OK: true}, state.HasServer)}}
+		Standing: hereStanding(installed, true, Check{OK: true}, state.HasServer, false)}}
 	return state
 }
 
@@ -183,9 +197,9 @@ func (d *downloads) note(kind string, change func(*Download)) {
 }
 
 // start begins the download of a model of kind, unless one of that kind
-// is running, and runs fetch on a goroutine of its own. A panic in it
+// is running, of bytes bytes in all, and runs fetch on a goroutine of its own. A panic in it
 // fails the download and nothing else.
-func (d *downloads) start(kind, name string, fetch func(ctx context.Context, log *runlog.Log) error, done func()) error {
+func (d *downloads) start(kind, name string, bytes int64, fetch func(ctx context.Context, log *runlog.Log) error, done func()) error {
 	d.mu.Lock()
 	for _, dl := range d.items {
 		if dl.Kind == kind && dl.State == "running" {
@@ -194,7 +208,7 @@ func (d *downloads) start(kind, name string, fetch func(ctx context.Context, log
 		}
 	}
 	d.items = slices.DeleteFunc(d.items, func(dl Download) bool { return dl.Kind == kind })
-	d.items = append(d.items, Download{Kind: kind, Name: name, State: "running", Fraction: runlog.Unknown, Remaining: runlog.Unknown})
+	d.items = append(d.items, Download{Kind: kind, Name: name, State: "running", Bytes: bytes, Fraction: runlog.Unknown, Remaining: runlog.Unknown})
 	ctx, cancel := context.WithCancel(context.Background())
 	if d.stop == nil {
 		d.stop = map[string]context.CancelFunc{}
@@ -300,12 +314,13 @@ func (s *EtherTimes) InstallSpeechModel(name string) error {
 	if install == nil {
 		install = (*engine.Machine).InstallSpeechModel
 	}
-	return s.downloads.start(kindSpeech, model.Name, func(ctx context.Context, log *runlog.Log) error {
+	return s.downloads.start(kindSpeech, model.Name, model.Download, func(ctx context.Context, log *runlog.Log) error {
 		return install(s.store.machine, ctx, log, model, engine.ModelsDir())
 	}, s.keeping.ask)
 }
 
-// InstallLanguageModel downloads a language model in the background. A
+// InstallLanguageModel downloads what is missing of a language model in the
+// background: the model and its helper, or the helper alone. A
 // model the machine cannot hold is still installable: Settings says what
 // it thinks before the download rather than refusing after it.
 func (s *EtherTimes) InstallLanguageModel(name string) error {
@@ -313,7 +328,9 @@ func (s *EtherTimes) InstallLanguageModel(name string) error {
 	if !ok {
 		return fmt.Errorf("there is no language model called %s", name)
 	}
-	if model.Installed(engine.ModelsDir()) {
+	here := model.Installed(engine.ModelsDir())
+	missing := s.store.machine.Missing(model, engine.ModelsDir())
+	if missing == 0 {
 		return fmt.Errorf("%s is already installed", model.Title)
 	}
 	// The model in use before this one arrives stays in use, so a second
@@ -323,12 +340,33 @@ func (s *EtherTimes) InstallLanguageModel(name string) error {
 	if install == nil {
 		install = (*engine.Machine).InstallLanguageModel
 	}
-	return s.downloads.start(kindLanguage, model.Name, func(ctx context.Context, log *runlog.Log) error {
-		if err := install(s.store.machine, ctx, log, model, engine.ModelsDir()); err != nil {
+	return s.downloads.start(kindLanguage, model.Name, missing, func(ctx context.Context, log *runlog.Log) error {
+		err := install(s.store.machine, ctx, log, model, engine.ModelsDir())
+		if here {
 			return err
 		}
-		return s.keepInUse(before)
+		// A model whose helper did not come is here all the same.
+		if !model.Installed(engine.ModelsDir()) {
+			return err
+		}
+		return errors.Join(err, s.keepInUse(before))
 	}, s.keeping.ask)
+}
+
+// RemoveHelper takes the helper of a language model off the machine and
+// leaves the model, which answers as well without it, only slower.
+func (s *EtherTimes) RemoveHelper(name string) error {
+	model, ok := engine.LanguageModelByName(name)
+	if !ok || model.Helper == nil {
+		return fmt.Errorf("there is no helper of a language model called %s", name)
+	}
+	if s.downloads.running(kindLanguage) {
+		return fmt.Errorf("a model is being downloaded. Remove the helper once that is done")
+	}
+	// The model is loaded again without it, and kept as before.
+	defer s.keeping.ask()
+	defer s.tellModels()
+	return s.store.machine.RemoveHelper(model, engine.ModelsDir())
 }
 
 // InstallEmbeddingModel downloads the embedding model in the
@@ -346,7 +384,7 @@ func (s *EtherTimes) InstallEmbeddingModel(name string) error {
 	if install == nil {
 		install = (*engine.Machine).InstallLanguageModel
 	}
-	return s.downloads.start(kindEmbedding, model.Name, func(ctx context.Context, log *runlog.Log) error {
+	return s.downloads.start(kindEmbedding, model.Name, model.Download, func(ctx context.Context, log *runlog.Log) error {
 		return install(s.store.machine, ctx, log, model, engine.EmbeddingDir())
 	}, s.tellModels)
 }

@@ -977,16 +977,15 @@ func TestWhatAPanickingReaderHeldGoesBack(t *testing.T) {
 	}
 }
 
-// A source of a quiet kind that answered with nothing is well, and one of
-// another kind that gave nothing for weeks is Empty, so a series of
-// numbers with nothing to say is never listed under Failing for it.
-func TestAQuietSourceThatAnsweredIsNeverEmpty(t *testing.T) {
+// A source that was read and had nothing new for weeks is well, whatever
+// its kind, and never listed under Failing for it, as Tim asked on 24
+// December 2026 of three X accounts that had posted nothing.
+func TestASourceWithNothingNewIsWell(t *testing.T) {
 	st, c := open(t)
 	nothing := reader(func(context.Context, sources.Request) (sources.Result, error) {
 		return sources.Result{Cursor: "seen"}, nil
 	})
-	ids := add(t, st, store.KindData, "series")
-	feeds := add(t, st, store.KindFeed, "feed")
+	series, feed := add(t, st, store.KindData, "series")[0], add(t, st, store.KindFeed, "feed")[0]
 	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{
 		store.KindData: {Reader: nothing, Quiet: true},
 		store.KindFeed: {Reader: nothing},
@@ -995,11 +994,11 @@ func TestAQuietSourceThatAnsweredIsNeverEmpty(t *testing.T) {
 	if _, err := col.Collect(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if state, words, _ := source(st, ids[0]).HealthAt(c.now()); state != store.HealthGood {
-		t.Errorf("the quiet source is %s, %s", state, words)
-	}
-	if state, _, _ := source(st, feeds[0]).HealthAt(c.now()); state != store.HealthEmpty {
-		t.Errorf("the feed is %s, want empty", state)
+	for _, id := range []int64{series, feed} {
+		src := source(st, id)
+		if state, words, why := src.HealthAt(c.now()); state != store.HealthGood || words != "OK" || why != "Nothing new for 32 days" || src.NeedsLook(c.now()) {
+			t.Errorf("the %s is %s, %q, %q, a look %v, want OK with nothing to look at", src.Kind, state, words, why, src.NeedsLook(c.now()))
+		}
 	}
 }
 

@@ -128,7 +128,12 @@ TIDY ?= 1
 # the one it was asked for.
 INSTALL ?= $(if $(CI),0,1)
 
-UI_SOURCES := $(shell find frontend/src -type f 2>/dev/null) frontend/index.html \
+# What says which packages the interface is built with, and how npm installs
+# them. The interface is built again when either changes, since a newer
+# package that only another package brings changes the lock file alone. A
+# copy that was built before, Build on this Mac's, kept the old one.
+UI_PACKAGES := frontend/package-lock.json frontend/.npmrc
+UI_SOURCES := $(shell find frontend/src -type f 2>/dev/null) frontend/index.html $(UI_PACKAGES) \
 	frontend/package.json frontend/vite.config.ts frontend/svelte.config.js frontend/tsconfig.json
 UI_BUILT := cmd/ethertimes-app/dist/app/index.html
 LICENCES_BUILT := cmd/ethertimes-app/dist/licences.json
@@ -241,7 +246,7 @@ ifeq ($(TIDY),1)
 endif
 
 # The interface's packages, exactly as locked.
-frontend/node_modules/.package-lock.json: frontend/package-lock.json
+frontend/node_modules/.package-lock.json: $(UI_PACKAGES)
 	@echo "Installing the interface packages"
 	@out=$$(cd frontend && $(NPM) ci --no-audit --no-fund --loglevel=error 2>&1) || { echo "$$out"; exit 1; }
 

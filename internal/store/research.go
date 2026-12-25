@@ -26,6 +26,9 @@ type Research struct {
 	Facts []Fact `json:"facts,omitempty"`
 	// Sides is who sees the story how, each naming the facts it rests on.
 	Sides []Side `json:"sides,omitempty"`
+	// Bridges is what lies between the news and facts a reader would not
+	// see belong to it, none where nothing does.
+	Bridges []Bridge `json:"bridges,omitempty"`
 	// Questions is every question research asked, open, answered or
 	// dead, so none is asked twice.
 	Questions []Question `json:"questions,omitempty"`
@@ -66,6 +69,43 @@ func (s *Story) Found() *Research {
 type Ran struct {
 	Start   time.Time `json:"start"`
 	Drafted time.Time `json:"drafted,omitzero"`
+	// Steps is what the run came to that is no page it read, the first
+	// first.
+	Steps []Step `json:"steps,omitempty"`
+}
+
+// Step is one thing a run of research came to that is no page: What names
+// its kind, Words says what it looked for, and Found whether it was found.
+// Answer is what was found, in the words of the page at Link, both empty
+// for nothing.
+type Step struct {
+	What   string    `json:"what"`
+	Words  string    `json:"words,omitempty"`
+	Found  bool      `json:"found,omitempty"`
+	Answer string    `json:"answer,omitempty"`
+	Link   string    `json:"link,omitempty"`
+	At     time.Time `json:"at,omitzero"`
+}
+
+// StepBridge is what lies between two of the story's facts, see Bridge,
+// its answer in the model's words and its link the page of the fact.
+const StepBridge = "bridge"
+
+// StepReason is why the story's news happened, its answer the sentence of
+// the page at its link that says so.
+const StepReason = "reason"
+
+// Bridge says what lies between a fact and the story's news, so a draft
+// that tells both says how they belong together: Eigen Labs closes EigenDA,
+// its data service, to work on AI, so its customers move. Words is that in
+// one sentence, the model's over the facts, and Page the page of the fact
+// the sentence goes to.
+type Bridge struct {
+	Words string `json:"words"`
+	Page  string `json:"page"`
+	// Reason says it is why the news happened, as the page says it, and the
+	// story's first.
+	Reason bool `json:"reason,omitempty"`
 }
 
 // Fact is one thing a page states, in the page's own words, Quote,
@@ -196,6 +236,9 @@ type Read struct {
 	// Note is what the page gave, in one line, Facts how many facts.
 	Note  string `json:"note,omitempty"`
 	Facts int    `json:"facts,omitempty"`
+	// Strayed is how many facts of other news it gave that were left out,
+	// since no sentence of the page joins them to the story.
+	Strayed int `json:"strayed,omitempty"`
 	// Dead says it gave no fact and answered no question, Failed why it
 	// could not be read.
 	Dead   bool   `json:"dead,omitempty"`

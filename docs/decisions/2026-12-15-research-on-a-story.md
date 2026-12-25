@@ -320,6 +320,9 @@ page the archive gave went through.
   sentences, and without that one the drafts set HINC beside Securitize
   with nothing between. A page with no such sentence gives no fact of
   other news.
+  The bridges of the whole story, which the model writes over the sorted
+  facts, are in [what joins the facts of a
+  draft](2026-12-24-a-draft-says-what-joins-its-facts.md).
 - The sorting and the drafts read these facts apart from the story's own,
   under their bridge, and so does the fact check. Go keeps the two apart
   where the model could mix them: no side rests on one, no fact of the
@@ -395,3 +398,19 @@ keeps of a story, which every draft has to tell.
   headline is no sentence a draft can stand on, and checking the core
   after it is written, an ask more each turn for what the first can be
   told.
+
+## Later: two pages at once, and a last turn that ends
+
+The report of 24 December 2026 held 34 minutes of the language model at
+work, 30 % of it on the notes of pages and 23 % on choosing the next ones.
+
+- **Two pages at once.** A run alone notes as many pages at a time as the
+  model answers asks, `Run.Slots`, two on the user's Mac. The notes are
+  added in the order of the pages, so what a run finds does not depend on
+  which answer came first. Where two runs go at once, each keeps one ask.
+- **The last turn only checks.** It used to choose pages and questions
+  that no turn was left to read. It now says only what was answered, with
+  an ask of its own, `Run.check`. The leads found before it stay on the
+  story for the next Research.
+- What a run finds, its facts, its questions and where it stops, is
+  otherwise as before.

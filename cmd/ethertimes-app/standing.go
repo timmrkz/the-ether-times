@@ -20,7 +20,8 @@ type Standing struct {
 	State string `json:"state"`
 	// Says is what the line under the choice says, in the settings' own
 	// words: "fetch", one
-	// not downloaded yet, "ready", one here, "folder", a speech model in a
+	// not downloaded yet, "ready", one here, "helper", one here whose helper
+	// is still to download, see engine/helper.go, "folder", a speech model in a
 	// folder named by hand, which Detail names, and "problem", what a
 	// check found wrong, which Detail says.
 	Says   string `json:"says"`
@@ -35,6 +36,7 @@ const (
 
 	saysFetch   = "fetch"
 	saysReady   = "ready"
+	saysHelper  = "helper"
 	saysFolder  = "folder"
 	saysProblem = "problem"
 )
@@ -45,7 +47,10 @@ const (
 // chosen by a click is judged by what is on disk until the check is made
 // for it. server says whether llama-server is here, without which a model
 // answers nothing.
-func hereStanding(installed, inUse bool, check Check, server bool) Standing {
+//
+// A model here that works says so also when its helper is still to come,
+// helper, since it judges and writes without it, only slower.
+func hereStanding(installed, inUse bool, check Check, server, helper bool) Standing {
 	if !installed {
 		return Standing{State: standingWarn, Says: saysFetch}
 	}
@@ -54,6 +59,9 @@ func hereStanding(installed, inUse bool, check Check, server bool) Standing {
 	}
 	if !server {
 		return Standing{State: standingErr, Says: saysReady}
+	}
+	if helper {
+		return Standing{State: standingOK, Says: saysHelper}
 	}
 	return Standing{State: standingOK, Says: saysReady}
 }

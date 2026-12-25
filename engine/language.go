@@ -67,6 +67,9 @@ type LanguageModel struct {
 	// it is never the one recommended until a test says it judges and
 	// drafts better.
 	OnTrial bool `json:"-"`
+	// Helper is a small model that guesses what this one writes next, so
+	// it answers sooner, or nil where there is none, see helper.go.
+	Helper *LanguageModel `json:"-"`
 }
 
 // What a model needs in memory is its weights, plus the cache its context
@@ -193,7 +196,8 @@ func (m LanguageModel) needsWith(ctx, slots int) int64 {
 // by somebody else afterwards, so what is fetched is what its maker meant
 // to release. Where a maker publishes no GGUF, the one from llama.cpp's
 // own organisation on Hugging Face, ggml-org, converted from the maker's
-// weights, is the only other source taken. Nothing is redistributed, so
+// weights, is the only other source taken, but for one helper, which says
+// how it was checked. Nothing is redistributed, so
 // each licence is between the user and its maker.
 //
 // The sizes and the checksums are read off the real files, through the
@@ -235,6 +239,25 @@ func LanguageModels() []LanguageModel {
 		// Gemma 4 26B A4B: 30 layers, 5 over the whole context with 2 heads of
 		// 512, and 25 over the last 1024 tokens with 8 heads of 256.
 		Shape: Shape{FullLayers: 5, FullKVHeads: 2, FullHeadDim: 512, WindowLayers: 25, WindowKVHeads: 8, WindowHeadDim: 256, Window: 1024},
+		// Google trained it to guess what this very model writes, the one
+		// trained to be quantised, and publishes it with no GGUF, as
+		// google/gemma-4-26B-A4B-it-qat-q4_0-unquantized-assistant.
+		// ggml-org converted only the helper of the plain model, which
+		// guesses this one worse, so this is unsloth's conversion. Every
+		// weight in it was held against Google's own file at commit
+		// 9537141506fe8875b3ed45b264af13580cb29166 on 24 December 2026 and
+		// is the same to the rounding of eight bits, and the SHA-256 pins
+		// that file.
+		Helper: &LanguageModel{
+			Name:     "mtp-gemma-4-26B-A4B-it-Q8_0.gguf",
+			Title:    "The helper of Gemma 4 26B A4B",
+			Maker:    "Google",
+			About:    "Guesses the next words of Gemma 4 26B A4B, so it answers sooner.",
+			Download: 461_785_600,
+			Context:  262_144,
+			URL:      hf + "unsloth/gemma-4-26B-A4B-it-qat-GGUF/resolve/7b92b5b28818151e8669af2e45e88d6086f490dd/MTP/mtp-gemma-4-26B-A4B-it-Q8_0.gguf",
+			SHA256:   "75f58e20c32281d1adc086c0569d53f147e8d81a7b8493cf4a73a028415f67af",
+		},
 	}, {
 		Name:     "Qwen3-14B-Q4_K_M.gguf",
 		Title:    "Qwen3 14B",
@@ -450,20 +473,41 @@ func meminfo(path, field string) int64 {
 }
 
 // InstallLanguageModel fetches a model through the machine's network,
-// reporting as it goes.
+// and then its helper where this machine would start it with one, see
+// HelperFor, reporting as it goes. What is there already is left alone, so
+// a model that came before there was a helper gets the helper alone. A
+// helper that fails leaves the model, which answers without it.
+func (mc *Machine) InstallLanguageModel(ctx context.Context, log *runlog.Log, m LanguageModel, dir string) error {
+	if dir == "" {
+		dir = ModelsDir()
+	}
+	of := span{whole: mc.Missing(m, dir)}
+	if !m.Installed(dir) {
+		if err := mc.installFile(ctx, log, m, dir, of); err != nil {
+			return err
+		}
+		of.before = m.Download
+	}
+	if helper, ok := mc.HelperFor(m); ok && !helper.Installed(HelperDir(dir)) {
+		if err := mc.installFile(ctx, log, helper, HelperDir(dir), of); err != nil {
+			return err
+		}
+		// A server that runs without it is started anew for it: the model
+		// was here before, or an ask started it while its helper came.
+		mc.host.renew(filepath.Join(dir, m.Name))
+	}
+	return nil
+}
+
+// installFile fetches the one file of m into dir, of saying where it
+// stands in the whole download.
 //
 // Like the speech model it is written to be interrupted: the download lands
 // under a part name and is only moved into place once it is whole, so a
 // machine that loses power or a person who presses cancel is left with no
 // model rather than half of one. Half a model is worse than none, because
 // it looks installed.
-func (mc *Machine) InstallLanguageModel(ctx context.Context, log *runlog.Log, m LanguageModel, dir string) error {
-	if dir == "" {
-		dir = ModelsDir()
-	}
-	if m.Installed(dir) {
-		return nil
-	}
+func (mc *Machine) installFile(ctx context.Context, log *runlog.Log, m LanguageModel, dir string, of span) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -480,7 +524,7 @@ func (mc *Machine) InstallLanguageModel(ctx context.Context, log *runlog.Log, m 
 	}
 
 	return log.Step("language model", func() error {
-		sum, err := mc.download(ctx, log, m.URL, m.Download, part, m.Title, span{})
+		sum, err := mc.download(ctx, log, m.URL, m.Download, part, m.Title, of)
 		if err != nil {
 			return err
 		}

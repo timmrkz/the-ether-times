@@ -3,7 +3,8 @@
   // and the speech model's: the choice, with the mark before it and the
   // one line under it, Download beside it when the one chosen is not here,
   // Cancel with the rule filling along its foot while it comes, and under it,
-  // folded, the models of this kind on this Mac with the room they take,
+  // folded, the models of this kind on this Mac with the room they take
+  // and the tick on the one in use, which is the tick of the choice too,
   // the way a pop-up in the Mac's own settings changes the rows beneath
   // it. Ported from the video app as it is, where the two were found drawn
   // two ways and made one card used twice, never two copies. What only
@@ -132,7 +133,7 @@
       <span class="mark" aria-hidden="true"><Icon name="folder" /></span>
       <span class="words">
         <span class="head">Downloaded models</span>
-        <span class="small muted">{plural(rows.length)} on this Mac, {room}.</span>
+        <span class="small muted">{plural(rows.filter((r) => !r.helper).length)} on this Mac, {room}.</span>
       </span>
       <span class="chevron" class:open><Icon name="chevron" size={14} /></span>
     </button>

@@ -59,7 +59,8 @@ type State struct {
 type Service interface {
 	// Create makes a draft of p and gives its ID.
 	Create(ctx context.Context, p Post) (string, error)
-	// Update makes the draft id equal to p.
+	// Update makes the draft id equal to p. ErrGone when the service has
+	// no post id any more.
 	Update(ctx context.Context, id string, p Post) error
 	// Find gives the ID of the draft marked marker, "" for none.
 	Find(ctx context.Context, marker string) (string, error)
@@ -68,6 +69,7 @@ type Service interface {
 	// Send sends the post id to every subscriber at at, public on the
 	// web from then on. It cannot be taken back. The post holds at from
 	// then on, which Read gives as SendAt, whatever its status says.
+	// ErrGone when the service has no post id any more, and sent nothing.
 	Send(ctx context.Context, id string, p Post, at time.Time) error
 	// Test sends p to the test address only.
 	Test(ctx context.Context, p Post) error
@@ -78,6 +80,10 @@ var ErrOut = store.ErrOut
 
 // ErrAborted is a post the service stopped.
 var ErrAborted = errors.New("the newsletter service stopped sending this brief. Look at it there before you send it again")
+
+// ErrGone is a post the service has no more, as one deleted there by
+// hand.
+var ErrGone = errors.New("the newsletter service no longer has the draft of this brief")
 
 // Publisher sends briefs through Service, one call at a time, so two
 // presses of Publish at once still send once.
@@ -149,7 +155,10 @@ func (p *Publisher) Draft(ctx context.Context, id string) (store.Brief, error) {
 	return p.draft(ctx, id, post)
 }
 
-// draft makes the service's draft of the brief id equal to post.
+// draft makes the service's draft of the brief id equal to post. A draft
+// the service has no more is forgotten and made again, issue 562: a
+// brief that is not out was sent by nobody, so its draft is the app's to
+// make as often as it takes.
 func (p *Publisher) draft(ctx context.Context, id string, post Post) (store.Brief, error) {
 	b, err := p.Store.Brief(id)
 	if err != nil {
@@ -158,35 +167,47 @@ func (p *Publisher) draft(ctx context.Context, id string, post Post) (store.Brie
 	if b.Out() {
 		return b, ErrOut
 	}
-	if b.Step == store.StepCreating || (b.Copied != nil && b.Post == "") {
+	// The brief is told where its draft stands before anything rests on it.
+	stands := func(at, step string) error {
+		if err := p.step(id, func(b *store.Brief) { b.Post, b.Step = at, step }); err != nil {
+			return err
+		}
+		b.Post, b.Step = at, step
+		return nil
+	}
+	gone := ""
+	if b.Post != "" {
+		err := p.Service.Update(ctx, b.Post, post)
+		if !errors.Is(err, ErrGone) {
+			return b, err
+		}
+		gone = b.Post
+		if err := stands("", store.StepCreating); err != nil {
+			return b, err
+		}
+	}
+	if b.Step == store.StepCreating || b.Copied != nil {
 		// A brief whose copy was put back after a refusal no longer says
 		// that a draft was being made, so it is looked for too.
 		found, err := p.Service.Find(ctx, post.Marker)
 		if err != nil {
 			return b, err
 		}
-		if found != "" {
-			if err := p.step(id, func(b *store.Brief) { b.Post, b.Step = found, store.StepDraft }); err != nil {
+		if found != "" && found != gone {
+			if err := stands(found, store.StepDraft); err != nil {
 				return b, err
 			}
-			b.Post, b.Step = found, store.StepDraft
+			return b, p.Service.Update(ctx, b.Post, post)
 		}
 	}
-	if b.Post == "" {
-		if err := p.step(id, func(b *store.Brief) { b.Step = store.StepCreating }); err != nil {
-			return b, err
-		}
-		made, err := p.Service.Create(ctx, post)
-		if err != nil {
-			return b, err
-		}
-		if err := p.step(id, func(b *store.Brief) { b.Post, b.Step = made, store.StepDraft }); err != nil {
-			return b, err
-		}
-		b.Post, b.Step = made, store.StepDraft
-		return b, nil
+	if err := stands("", store.StepCreating); err != nil {
+		return b, err
 	}
-	return b, p.Service.Update(ctx, b.Post, post)
+	made, err := p.Service.Create(ctx, post)
+	if err != nil {
+		return b, err
+	}
+	return b, stands(made, store.StepDraft)
 }
 
 // ErrChanged is a brief that changed since the user last looked at it,
@@ -315,7 +336,11 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 	if err := p.Service.Send(ctx, b.Post, post, at); err != nil {
 		// Whether the send arrived is not known. When the service says
 		// it has a draft still, it did not, and the brief is open again.
-		if state, rerr := p.Service.Read(ctx, b.Post); rerr == nil && neverSent(state) {
+		// Nor did one for a draft it has no more, and the next Publish
+		// finds it gone too and makes another, see draft.
+		if errors.Is(err, ErrGone) {
+			_, _ = p.reopened(id)
+		} else if state, rerr := p.Service.Read(ctx, b.Post); rerr == nil && neverSent(state) {
 			_, _ = p.reopened(id)
 		}
 		return b, err

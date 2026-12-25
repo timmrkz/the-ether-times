@@ -353,7 +353,7 @@ func sign(args []string) error {
 	if *madeAt != "" {
 		t, err := time.Parse(time.RFC3339, *madeAt)
 		if err != nil {
-			return refused(*refusal, fmt.Errorf("-made: %w", err), os.Stderr)
+			return fmt.Errorf("-made: %w", err)
 		}
 		made = t.UTC()
 	}
@@ -370,7 +370,7 @@ func sign(args []string) error {
 	if err != nil {
 		return refused(*refusal, err, os.Stderr)
 	}
-	return refused(*refusal, signBuild(*zipPath, *channel, *name, *version, *commit, *where, *parts, *out, made), os.Stderr)
+	return signBuild(*zipPath, *channel, *name, *version, *commit, *where, *parts, *out, made)
 }
 
 // unpacksTo says whether a zip packed with zstd unpacks to the zip with

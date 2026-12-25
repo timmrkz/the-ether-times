@@ -73,6 +73,7 @@ thing belongs. In short:
 | how the interface is changed without seeing it | `frontend/`, `frontend/preview/` | [the interface skill](.claude/skills/interface/SKILL.md), and where it meets this repository in [docs/INTERFACE.md](docs/INTERFACE.md) |
 | how every test is written | `*_test.go`, `*.test.ts` | [the testing skill](.claude/skills/testing/SKILL.md), and where it meets this repository in [docs/TESTING.md](docs/TESTING.md#the-testing-skill-in-this-project) |
 | how a pull request is reviewed | | [the review skill](.claude/skills/review/SKILL.md), and where it meets this repository in [docs/WORKFLOW.md](docs/WORKFLOW.md#the-review-skill-in-this-project) |
+| how the app is kept good and made better over time, and the prompts that start a round | | [the maintenance skill](.claude/skills/maintenance/SKILL.md), and where it meets this repository in [docs/SKILLS.md](docs/SKILLS.md#the-maintenance-skill-in-this-project) |
 | how the app, the build and the repository stay safe | | [the security skill](.claude/skills/security/SKILL.md), and where it meets this repository in [docs/SKILLS.md](docs/SKILLS.md#the-security-skill-in-this-project) |
 | which skills are written for any project, and copying them | `.claude/skills/` | [docs/SKILLS.md](docs/SKILLS.md) |
 | how the issues are looked over, and problems that come back | | [docs/TRIAGE.md](docs/TRIAGE.md) |
@@ -564,7 +565,13 @@ messages, pull request text, code comments and chat replies.
   hand as it moves, not when it lets go. Anything that shows the same
   thing in another place is kept up to date on the way, and what is saved
   is saved at the end. A number that only catches up when you let go is a
-  number that was wrong for as long as you were looking at it.
+  number that was wrong for as long as you were looking at it. The same
+  holds for words, as the user asked on 24 December 2026: a story typed
+  into, on a card, in the email or in its note, reads the same in its
+  row, the reading time and the preview at every key. A name on Sources
+  and Tags, the link of a story and a key count once they are saved, as
+  the session that built it chose, since half a name is no name, and no
+  link is asked for while it is typed.
 - **One mark explains one thing, where that thing is.** An area that needs
   explaining carries its own info mark in its top right corner, or at
   the end of the line it explains, and the mark only appears while the
@@ -834,6 +841,9 @@ messages, pull request text, code comments and chat replies.
   going as it goes, its step at work on top with the time it began,
   Reading a page, Sorting the facts, Planning the next pages or
   Writing, which the closed line says too, as the user chose on 17
+  December 2026. What a run came to that is no page, like the bridge
+  between the story's facts, is a step in that list and nowhere else on
+  the pane, with its answer under it, or Not found, as they asked on 25
   December 2026. Research pressed while
   it waits its turn leaves the line at once.
   Research or Write pressed again while it runs, or R and W, asks in

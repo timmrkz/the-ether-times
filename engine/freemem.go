@@ -60,16 +60,18 @@ func modelNeedsWith(model string, ctx, slots int) int64 {
 // roomForModel says why a model cannot be started with a context of ctx
 // tokens in the memory that is free now, or nothing when it can, or when
 // the system does not say what is free.
-func (m *Machine) roomForModel(model string, ctx int) error { return m.roomWith(model, ctx, 1) }
+func (m *Machine) roomForModel(model string, ctx int) error { return m.roomWith(model, ctx, 1, 0) }
 
-// roomWith is roomForModel for a model that answers slots asks at once.
-func (m *Machine) roomWith(model string, ctx, slots int) error {
+// roomWith is roomForModel for a model that answers slots asks at once,
+// started with a helper that takes beside bytes, none for 0.
+func (m *Machine) roomWith(model string, ctx, slots int, beside int64) error {
 	// A model whose needs are not known is not checked, so the system is
 	// not asked what is free.
 	need := modelNeedsWith(model, ctx, slots)
 	if need <= 0 {
 		return nil
 	}
+	need += beside
 	free := m.freeMemory()
 	if free <= 0 || need <= free {
 		return nil
@@ -93,7 +95,8 @@ const promptCacheLeast = 2048
 
 // promptCacheWith is how much memory llama-server may keep copies of
 // earlier prompts in, in MiB: what the machine has beyond what the model
-// answering slots asks at once needs and memoryHeadroom, at most promptCacheMost. A Mac with less than
+// answering slots asks at once needs, its helper's beside bytes and
+// memoryHeadroom, at most promptCacheMost. A Mac with less than
 // promptCacheLeast to spare, or on which the model fits only tightly,
 // keeps none, and so does one that does not say
 // how much memory it has, or a model whose needs are not known. It is
@@ -102,13 +105,13 @@ const promptCacheLeast = 2048
 // long after the model loads, when the Mac may be fuller. They are not
 // part of what a model is judged to need, see FitsIn, so the headroom
 // kept for the system and other programs is held here instead.
-func (m *Machine) promptCacheWith(model string, ctx, slots int) int {
+func (m *Machine) promptCacheWith(model string, ctx, slots int, beside int64) int {
 	known, ok := LanguageModelByName(filepath.Base(model))
 	total := m.machineMemory()
 	if !ok || total <= 0 {
 		return 0
 	}
-	spare := (total - known.needsWith(ctx, slots) - memoryHeadroom) >> 20
+	spare := (total - known.needsWith(ctx, slots) - beside - memoryHeadroom) >> 20
 	if spare < promptCacheLeast {
 		return 0
 	}

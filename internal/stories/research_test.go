@@ -274,21 +274,17 @@ func TestTheReasonOfAStoryIsReadBeforeItsFacts(t *testing.T) {
 	if got := ResearchFile(res); got != want {
 		t.Errorf("the file reads\n%s\nwant\n%s", got, want)
 	}
-	// With a reason, every draft is asked to tell that, a data story's
-	// too, and without one what else joins its facts, or nothing where
-	// the story is told from its numbers.
-	for _, c := range []struct {
-		res *store.Research
-		why bool
-	}{{res, true}, {&store.Research{Facts: res.Facts[:3]}, false}, {&store.Research{Facts: res.Facts, Aside: true}, false}, {nil, false}} {
-		for kind, without := range map[string]string{"feed": joinRule(50, false), "finding": plainRule} {
-			s := store.Story{ID: "s", Items: []string{"n"}, Headline: "Devnet 3 starts", Research: c.res}
+	// The first draft of either kind says the reason research tied to the
+	// news. A data story with none is told from its numbers, with no part
+	// kept for a reason the model would then make up.
+	tied := []store.Bridge{{Words: "Devnet 3 starts because Devnet 2 split.", Page: "https://a.example", Reason: true}}
+	for _, bridges := range [][]store.Bridge{tied, nil} {
+		for _, kind := range []string{"feed", "finding"} {
+			s := store.Story{ID: "s", Items: []string{"n"}, Headline: "Devnet 3 starts", Research: &store.Research{Facts: res.Facts, Bridges: bridges}}
 			ask := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC), map[string]store.Item{"n": {ID: "n", Kind: kind, Title: "Devnet 3 starts"}}, nil, "", nil)
-			if strings.Contains(ask.User, joinRule(50, true)) != c.why || strings.Contains(ask.User, without) == c.why {
-				t.Errorf("%s, research %+v: the drafts were not asked for the reason %v:\n%s", kind, c.res, c.why, ask.User)
-			}
-			if tied := c.why || kind == "feed"; strings.Contains(ask.Schema, `"joined"`) != tied {
-				t.Errorf("%s, research %+v: the drafts have a part for what joins their facts %v, want %v", kind, c.res, !tied, tied)
+			why := len(bridges) > 0
+			if strings.Contains(ask.User, "Its bridge: "+tied[0].Words) != why || strings.Contains(ask.User, plainRule) == why || strings.Contains(ask.Schema, `"joined"`) != why {
+				t.Errorf("%s with %d bridges was asked\n%s", kind, len(bridges), ask.User)
 			}
 		}
 	}

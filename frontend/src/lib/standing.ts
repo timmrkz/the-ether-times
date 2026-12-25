@@ -5,7 +5,7 @@
 // here rather than in the page, so the tests in standing.test.ts can walk
 // every state somebody can click their way into: a model chosen and not
 // downloaded, downloading, failed, or ready.
-import { clock, fitNote, memorySize, size, type Download, type EmbeddingModel, type LanguageModel, type SpeechModel, type Standing } from "./api";
+import { clock, fitNote, languageMemory, languageSize, size, type Download, type EmbeddingModel, type LanguageModel, type SpeechModel, type Standing } from "./api";
 
 export interface ModelOption {
   value: string;
@@ -13,52 +13,46 @@ export interface ModelOption {
   detail?: string;
   warn?: boolean;
   group: string;
-  mark?: { icon: string; label: string; faint?: boolean };
 }
 
-// How a model of this machine stands in a list to choose from: the tick
-// once it is here, and a download arrow in grey while it is still to
-// fetch.
-export function modelMark(installed: boolean): { icon: string; label: string; faint?: boolean } {
-  return installed
-    ? { icon: "check", label: "Downloaded" }
-    : { icon: "download", label: "Not downloaded yet", faint: true };
+// The two groups of a list of models: the ones on this Mac, and the ones
+// that have to be downloaded before they do anything. The tick is the one
+// chosen, as in any pop-up menu on the Mac. It meant downloaded before, so
+// two models wore one and all stood under On this Mac, which the user found not
+// to add up on 24 December 2026.
+export const groupOf = (installed: boolean) => (installed ? "On this Mac" : "To download");
+
+// The models of one kind to choose from: the ones here first, and in each
+// group the biggest first by the size beside it, which is what a person
+// reads the order by.
+function grouped<M extends { name: string; title: string; installed: boolean }>(
+  models: M[],
+  bytes: (m: M) => number,
+  said: (m: M) => { detail: string; warn?: boolean },
+): ModelOption[] {
+  return [...models]
+    .sort((a, b) => Number(b.installed) - Number(a.installed) || bytes(b) - bytes(a))
+    .map((m) => ({ value: m.name, label: m.title, ...said(m), group: groupOf(m.installed) }));
 }
 
-// The language models, in one group, the biggest first by the size
-// beside it, which is what a person reads the order by. Every model says
-// its size and wears its mark, see modelMark. Only a model this machine
-// is short of memory for says so beside its size.
+// The language models. Only a model this machine is short of memory for
+// says so beside its size.
 export function languageOptions(language: LanguageModel[]): ModelOption[] {
-  return [...language]
-    .sort((a, b) => b.download - a.download)
-    .map((m) => {
+  return grouped(
+    language,
+    (m) => (m.installed ? m.onDisk : m.missing),
+    (m) => {
       const { note, warn } = fitNote(m.fit);
-      return {
-        value: m.name,
-        label: m.title,
-        detail: warn ? `${size(m.download)}, ${note.toLowerCase()}` : size(m.download),
-        warn,
-        group: "On this Mac",
-        mark: modelMark(m.installed),
-      };
-    });
+      return { detail: warn ? `${languageSize(m)}, ${note.toLowerCase()}` : languageSize(m), warn };
+    },
+  );
 }
 
-// The speech models, in the shape of the language models' list: one
-// group, the biggest first by the size beside it, the size unpacked once
-// it is here and the download until then.
+// The speech models, the size unpacked once one is here and the download
+// until then.
 export function speechOptions(speech: SpeechModel[]): ModelOption[] {
-  return speech
-    .map((m) => ({ m, bytes: m.installed ? m.unpacked : m.download }))
-    .sort((a, b) => b.bytes - a.bytes)
-    .map(({ m, bytes }) => ({
-      value: m.name,
-      label: m.title,
-      detail: size(bytes),
-      group: "On this Mac",
-      mark: modelMark(m.installed),
-    }));
+  const bytes = (m: SpeechModel) => (m.installed ? m.unpacked : m.download);
+  return grouped(speech, bytes, (m) => ({ detail: size(bytes(m)) }));
 }
 
 export type Tone = "" | "warn" | "err";
@@ -68,7 +62,7 @@ export type LineState = "ok" | "busy" | "warn" | "err";
 export type Line = { text: string; tone: Tone; state: LineState };
 
 // What a download on its way says of itself, see Download in models.go.
-type Progress = Pick<Download, "fraction" | "remaining">;
+type Progress = Pick<Download, "bytes" | "fraction" | "remaining">;
 
 // Everything the line under the language model depends on. How the
 // choice stands at rest is the Go side's to judge, see
@@ -88,7 +82,7 @@ export interface LanguageFacts {
 // The one line under the language model, one short line in every state,
 // so it fits beside the list and a button.
 export function languageStanding(f: LanguageFacts): Line {
-  if (f.fetching) return downloading(f.fetching.download, f.progress);
+  if (f.fetching) return downloading(f.fetching.missing, f.progress);
   if (f.failed) return { text: f.failed, tone: "err", state: "err" };
   const rest = f.rest;
   if (!rest) return { text: "Choose a model to judge and write with.", tone: "warn", state: "warn" };
@@ -98,14 +92,15 @@ export function languageStanding(f: LanguageFacts): Line {
 function languageWords(rest: Standing, m?: LanguageModel): string {
   switch (rest.says) {
     case "fetch":
-      return `Not downloaded yet. ${size(m?.download ?? 0)}.`;
+      return `Not downloaded yet. ${size(m?.missing ?? 0)}.`;
     case "problem":
       return rest.detail ?? "";
   }
   if (!m) return "";
   // Only a warning is worth the room, the way the list says it.
   const { note, warn } = fitNote(m.fit);
-  return `By ${m.maker}. ${memorySize(m.needs)} of memory.${warn ? ` ${note}.` : ""}`;
+  const helper = rest.says === "helper" ? ` ${size(m.missing)} more makes it faster.` : "";
+  return `By ${m.maker}. ${languageMemory(m)} of memory.${warn ? ` ${note}.` : ""}${helper}`;
 }
 
 // The one line under the speech model, like the line under the language
@@ -133,7 +128,10 @@ export function speechStanding(
 }
 
 // A download on its way, in the line of the card it was started from.
-function downloading(total: number, p?: Progress): Line {
+// asked is what there was to fetch, said until the Go side says how much
+// it fetches in all.
+function downloading(asked: number, p?: Progress): Line {
+  const total = p?.bytes ?? asked;
   const done = p && p.fraction > 0 ? `${size(p.fraction * total)} of ${size(total)}` : size(total);
   const left = p && p.remaining > 0 ? `, ${clock(p.remaining)} left` : "";
   return { text: `Downloading, ${done}${left}`, tone: "", state: "busy" };
@@ -146,13 +144,7 @@ const toneOf = (state: LineState): Tone => (state === "ok" ? "" : state === "war
 // the items are grouped by their links, names and words, which is no
 // failure, so a model not downloaded is a warning, not an error.
 export function embeddingOptions(models: EmbeddingModel[]): ModelOption[] {
-  return models.map((m) => ({
-    value: m.name,
-    label: m.title,
-    detail: size(m.download),
-    group: "On this Mac",
-    mark: modelMark(m.installed),
-  }));
+  return grouped(models, (m) => m.download, (m) => ({ detail: size(m.download) }));
 }
 
 export function embeddingStanding(

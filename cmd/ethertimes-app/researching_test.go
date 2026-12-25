@@ -1136,6 +1136,49 @@ func TestDraftSaysHowFarItHasCome(t *testing.T) {
 	}
 }
 
+// A run alone notes two pages at once where the model chosen in Settings
+// answers two asks: the first note is given only once the second is asked.
+func TestResearchAloneNotesAsManyPagesAsTheModelAnswers(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	s.store.machine.UseMemory(32 << 30)
+	if err := s.SaveSettings(map[string]json.RawMessage{"llmModel": json.RawMessage(`"/models/gemma-4-26B_q4_0-it.gguf"`)}); err != nil {
+		t.Fatal(err)
+	}
+	collected(t, s, idle)
+	before := mustToday(t, s)
+	if err := s.store.data.UpdateOpen(before.Brief, func(b *istore.Brief) error {
+		for i := range b.Items {
+			b.Items[i].Links = []string{"https://github.com/example/rollup/pull/7", "https://github.com/example/rollup/pull/8"}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.pages = func(_ context.Context, link string) (istore.Linked, error) {
+		return istore.Linked{Title: link, Text: "This change, " + link + ", lowers the fee floor of the rollup."}, nil
+	}
+	both := make(chan struct{})
+	var notes atomic.Int32
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		switch {
+		case strings.Contains(a.Schema, `"quote"`):
+			if notes.Add(1) == 2 {
+				close(both)
+			}
+			<-both
+			return `{"facts":[],"links":[],"note":"nothing"}`, nil
+		case strings.Contains(a.Schema, `"background"`):
+			return `{"core":"A rollup cuts its fees","background":"","facts":[],"same":[],"sides":[]}`, nil
+		case strings.Contains(a.Schema, `"answered"`):
+			return `{"answered":[],"leads":[],"own":[]}`, nil
+		}
+		return standInModel(ctx, a)
+	}
+	if _, err := s.Research(before.LeftOut[0].ID); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Research's asks of the language model give way, and the asks of a
 // Collect's judging and of a pressed Write go while research is held
 // back, so the user never waits behind research, see

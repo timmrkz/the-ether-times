@@ -1,7 +1,7 @@
 # Dependabot opens a pull request when a Go module, a package of the
 # interface, an action or a Python package in requirements.txt has a newer
-# version, once a week, and at once for a security fix when Dependabot
-# security updates are on in the settings.
+# version, once a week. Dependabot security updates are off in the
+# settings, so a security fix comes with the others.
 # See docs/BUILD.md, Keeping up.
 #
 # Wails comes in a pull request of its own, the Go module and
@@ -34,7 +34,7 @@
 # A new version waits a week before it is taken, see cooldown below
 # each ecosystem, so a hijacked release is caught by the people who
 # watch for that before it reaches a pull request here. GitHub's own
-# wait, when none is set, is three days. A security update never waits.
+# wait, when none is set, is three days.
 #
 # Minor and patch versions come together, one pull request a week for the
 # Go modules and one for the interface. A new major version comes alone,
