@@ -48,28 +48,65 @@ customers does in each of the three. The others say a smaller bridge, that
 no new tokens take away the pressure to sell, or none. A small model does
 not say it every time.
 
+## Later: the thing in between
+
+The user tried that build and said, on 25 December: the drafts of Eigen
+Labs got only somewhat better. The bridge is EigenDA, the data
+availability service it runs: it closes EigenDA to work on AI, and so the
+customers of EigenDA move. No draft named it. They also asked what happens
+to a story with no bridge, and said that a bridge must be based on facts
+and true.
+
+More was tried, on the same question and the same model, one run each:
+
+| Try | What the model writes | What came of it |
+| --- | --- | --- |
+| 10 | on the way to the drafts, each bridge as the thing it goes over and a sentence | sentences that hold one fact, never EigenDA |
+| 11 | the same, with both facts and an example | one easy bridge, told by all four drafts, never EigenDA |
+| 12 | asked by itself, before any draft: what lies between the news and the facts a reader would not see belong to it | finds EigenDA, and on other stories also gives sentences that join nothing |
+| 13 | drafts given the bridges of 12 in one list | 3 of 4 name EigenDA, none says what it is |
+| 14 | drafts given one bridge each, beside its angle | one says what EigenDA is and why it closes, none why the customers move |
+| 15 | the same, the bridge says first what its fact tells, and reads the user's note | the bridge goes from the move to AI over EigenDA to the six customers, one draft tells it whole, 3 of 4 say what joins their facts, counted as strictly as above |
+
+A small model that has to find a bridge and write four drafts in one
+answer takes the first tie it meets. Asked for nothing else, it finds the
+right one. The note is read because it often asks for just this, as the
+user's on Eigen Labs did.
+
 ## The decision
 
-- After the core the model writes up to four bridges, `joins`, each one
-  sentence that ties two of the story's facts: the reason, one plan, what
-  led to what, a share, more or less than, or what it was before. That
-  facts share a topic or their days ties nothing.
-- A blurb comes in two parts, `tells`, the news as its angle puts it, and
-  `joined`, one of the bridges in the draft's own words. A part the answer
-  has to hold is one the model cannot leave out. Go puts the two together,
-  also where the second goes on with the first one's sentence, "as Eigen
-  Labs moves its focus to AI", so the cards, the check of the facts and the
-  email read one blurb.
+- Research finds the bridges, in an ask of its own once its facts are
+  sorted, `internal/research/bridges.go`. A story has up to three, each a
+  sentence from the news over a thing, a product or a plan, to a fact, that
+  says what the thing is. They are kept with the story, `store.Bridge`.
+- A bridge is true or it is not there. Go leaves out one that does not name
+  what the story is about, goes to no fact of the file, states a number the
+  facts do not, or only sets two things side by side with a while. The rest
+  are held to the facts by the check the drafts get, `stories.LookAt`, and
+  one in doubt is left out too.
+- With no bridge the drafts are asked for none, and told to make no link of
+  their own. Before, every draft had to say one, so the model made one up
+  where the story had none.
+- With one, a blurb comes in two parts, `tells`, the news as its angle puts
+  it, and `joined`, the bridge of its angle in the draft's own words. A
+  part the answer has to hold is one the model cannot leave out. Go puts
+  the two together, also where the second goes on with the first one's
+  sentence, so the cards, the check of the facts and the email read one
+  blurb.
+- A story told from a dashboard's numbers is asked for no bridge here. The
+  dashboard gives no reason for its numbers, and asked for one the model
+  wrote that Pendle V2's volume "fell so sharply because it was $613
+  million just one week earlier". Its bridge is a reason a page states.
+- What research found or missed on the way is said in its history at the
+  foot of the story's pane, and nowhere else on screen, as the user asked:
+  each bridge, a click on it opening the page of its fact, or Not found,
+  and on the row of a page how many facts of other news were left out.
+  These are steps of a run, `store.Step`, one list for all that a run
+  comes to that is no page.
 - The core is the story's own news. Research keeps facts of other news
   beside the story, and one draft in four told a competitor's.
-- A story told from a dashboard's numbers has no bridges and is drafted as
-  before. The dashboard gives no reason for its numbers, and asked for one
-  the model wrote that Pendle V2's volume "fell so sharply because it was
-  $613 million just one week earlier".
-- The check of the facts reads the bridge as it reads every sentence, since
-  a bridge is where a small model makes a cause up.
 - Two drafts are compared for echoes with their last sentences and without
   them, since there two may say the same bridge.
 - The question no longer holds the links of the facts. The model copied
   them into its answer. Over 122 stories of a real report the question is
-  11 % shorter, which pays for most of what the bridges add to the answer.
+  11 % shorter.

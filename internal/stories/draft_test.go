@@ -869,6 +869,23 @@ func TestTheTwoPartsOfABlurbReadOnAsOne(t *testing.T) {
 	}
 }
 
+// Now and then the model ends a text with ” in place of ", and goes on
+// within it. What comes after is no part of the draft, in one piece or in
+// two, and a quote the draft opened itself stays.
+func TestWhatTheModelSaysToItselfAfterATextIsCut(t *testing.T) {
+	t.Parallel()
+	said := aBlurb + "”- (Wait, check word count and structure)"
+	quoted := aBlurb + " The team calls it “a plan for ten years.” It starts now."
+	for text, want := range map[string]string{said: aBlurb, quoted: quoted, aBlurb + " {": aBlurb} {
+		for _, part := range []string{fmt.Sprintf(`"blurb":%q`, text), fmt.Sprintf(`"tells":"","joined":%q`, text)} {
+			d, err := ParseDrafts(`{"drafts":[{"headline":"Fork date set",`+part+`}]}`, 200)
+			if err != nil || len(d) != 1 || strings.TrimSpace(d[0].Blurb) != want {
+				t.Errorf("%s read as %+v, %v, want %q", part, d, err, want)
+			}
+		}
+	}
+}
+
 // A note Tim wrote on a story before it came into the brief steers its
 // first drafts, and the drafting reads each item whole, as the
 // collection kept it, where the judge reads its first lines. A note
