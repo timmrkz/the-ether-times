@@ -31,10 +31,27 @@ Read from their report of 24 December, with the code of that day:
   beside the one for what the story leaves open, however often it is worded
   again, and both keep to the limits every search has. A run of research
   still searches once, so the note takes the first and the story's own
-  question the next. What leaves the Mac is what the model writes for the
-  search from one question, never the note: one the model could not split
-  is not searched for. The question of a story of the user's own is still
+  question the next. What leaves the Mac is one question the model
+  made of the note, as it stands in the list of what research did, never
+  the note: one the model could not split is not searched for. The question of a story of the user's own is still
   never searched for.
+- **Every question says which words of the note it was made from.** The
+  user asked the same day "how sure can we verifiably be that the rewording
+  is close to the core of my own note?", and there was nothing to be sure
+  by. Now the model copies those words before it writes the question, and Go
+  looks them up in the note, `ownWords`. A question with none the note has
+  stays on the Mac. The last ask, which says whether a sentence answers the
+  question, reads them too. One made from words that only state something is
+  no question, `asking`: every draft told what a page said on it, in the
+  place of the bridges, though the user had asked nothing. The drafts read
+  the whole note as before. A click on the question in the list opens them,
+  so the user can hold one to the other. What no code can check is whether
+  the two mean the same, so that is shown and not claimed.
+- **Exa is asked the question itself.** For the story's own questions the
+  model writes the opening of a page that would answer it. For one of the
+  note that was a second wording nobody saw, with a guess at the answer in
+  it. Whether Exa finds as much by a question was not tried, since a cloud
+  session has no key.
 - **What the app kept is looked through before the web is asked**, as the
   user asked the same day: "maybe we already have answered the question".
   A question got the archive's pages only once the story had no link left
@@ -121,6 +138,21 @@ how many of four drafts tell what the note asks.
   quantum-safe wallets, tied to a question on Swarm's move, came back as no
   answer. That EigenDA closes for the sake of AI read "EigenDA shutdown leads
   to AI focus", until told to keep what caused what as the sentence has it.
+- **The words of the note a question is made from.** On the user's 50 notes
+  of 16 to 24 December, one run each, the model made 43 questions and copied
+  the words of 40 as the note has them. It made questions of statements too,
+  "Monad is also not Ethereum" among them, and telling it that these ask
+  nothing did not stop it. The rule in Go leaves out 15 of the 43. Read
+  against the notes by the session, 27 of the 28 left ask what the user did,
+  and the other one stays on the Mac, since its words are not the note's. Of
+  the 15 left out, two had asked something: a volume, and what Frax Finance
+  is, for which the model had copied the wrong words.
+  Then told that words saying something is missing or not explained ask too,
+  it asked how Kleros and Ark belong together, which it had left out, on nine
+  of the notes tried again. A name dictation misheard went into the question
+  on bopAMM as "Bob AMM", told to or not, so Go puts a name one letter off the
+  headline's right, `heard`. On Swarm, whose note only states what the story
+  is, no question is left, and all four drafts told what it says, in one run.
 - **What the archive has for a question.** By their words alone, most of the
   best two pages only shared a name with it, like Ark Invest with a question
   on Kleros and Ark, and each would have been read. Shown two sentences of

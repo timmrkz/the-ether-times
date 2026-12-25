@@ -121,10 +121,12 @@ func (st *state) keptFor(a *Archive, asked store.Question) []store.Lead {
 }
 
 // forWeb is the questions the web may be asked for: the archive was looked
-// through for each, and every page it had for it is read.
+// through for each, and every page it had for it is read. One of the note
+// goes only with the words of the note it was made from, see ownWords, so
+// what is paid for is what the user asks, as far as anybody can check.
 func (st *state) forWeb(a *Archive) []store.Question {
 	return slices.DeleteFunc(st.wanted(), func(q store.Question) bool {
-		return a.Len() > 0 && !st.searched[q.ID] || slices.ContainsFunc(st.res.Frontier, func(l store.Lead) bool {
+		return q.Note && q.Words == "" || a.Len() > 0 && !st.searched[q.ID] || slices.ContainsFunc(st.res.Frontier, func(l store.Lead) bool {
 			return st.fromKept(l) && slices.Contains(l.For, q.ID)
 		})
 	})

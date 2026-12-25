@@ -568,9 +568,10 @@ func (st *state) onFrontier(link string) bool {
 }
 
 // noteQuestion is one question Tim's note asks research, with what it
-// is about, see store.Question.Subject.
+// is about and the words of the note it asks, see store.Question.
 type noteQuestion struct {
 	Question string   `json:"question"`
+	Words    string   `json:"words"`
 	Subject  []string `json:"subject"`
 	// Asks is what kind of question it is, asksReason, asksEthereum or
 	// other, and share Ethereum's share for one of asksEthereum.
@@ -604,7 +605,7 @@ func (st *state) setNote(text string, qs []noteQuestion) int {
 	opened := 0
 	why := slices.IndexFunc(qs, func(q noteQuestion) bool { return q.Asks == asksReason })
 	if q := st.reason(); q != nil && q.Note && why < 0 {
-		q.Note = false
+		q.Note, q.Words = false, ""
 		st.askReason()
 	}
 	if why >= 0 {
@@ -615,7 +616,7 @@ func (st *state) setNote(text string, qs []noteQuestion) int {
 		if !q.Note && q.State != store.QuestionAnswered {
 			opened++
 		}
-		q.Note, q.Text = true, qs[why].Question
+		q.Note, q.Text, q.Words = true, qs[why].Question, qs[why].Words
 		st.askReason()
 	}
 	at := 0
@@ -626,7 +627,7 @@ func (st *state) setNote(text string, qs []noteQuestion) int {
 		}
 		if i := slices.IndexFunc(st.res.Questions, func(q store.Question) bool { return q.Note && !q.Reason && q.Text == nq.Question }); i >= 0 {
 			q := &st.res.Questions[i]
-			q.Subject, q.Share = nq.Subject, nq.share
+			q.Subject, q.Share, q.Words = nq.Subject, nq.share, nq.Words
 			st.setBeside(q)
 			if q.State == store.QuestionAside || (q.State == store.QuestionAnswered && !st.settled(st.aboutOnly(q.Answer, *q))) {
 				q.State = store.QuestionOpen
@@ -634,7 +635,7 @@ func (st *state) setNote(text string, qs []noteQuestion) int {
 			}
 			continue
 		}
-		st.res.Questions = slices.Insert(st.res.Questions, at, store.Question{ID: st.nextQuestion(), Text: nq.Question, Note: true, Subject: nq.Subject, Share: nq.share, State: store.QuestionOpen})
+		st.res.Questions = slices.Insert(st.res.Questions, at, store.Question{ID: st.nextQuestion(), Text: nq.Question, Note: true, Words: nq.Words, Subject: nq.Subject, Share: nq.share, State: store.QuestionOpen})
 		at++
 		opened++
 	}

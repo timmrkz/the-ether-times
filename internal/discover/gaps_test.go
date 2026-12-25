@@ -631,6 +631,9 @@ func TestTheNoteHasASearchOfItsOwn(t *testing.T) {
 	if got := seek(); got.Question != 4 || got.Spent == 0 {
 		t.Errorf("once the note asks %+v, want its question searched for", got)
 	}
+	if last := e.asked[len(e.asked)-1]; last != "What does streaming mean for stakers?" {
+		t.Errorf("Exa was asked %q, want the question of the note as it stands", last)
+	}
 	if got := seek(); got.Held != HeldAsked || len(e.asked) != 2 {
 		t.Errorf("asked again %+v after %d searches, want the note held too", got, len(e.asked))
 	}

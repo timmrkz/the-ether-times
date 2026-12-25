@@ -79,13 +79,15 @@ type Ran struct {
 // Step is one thing a run of research came to that is no page: What names
 // its kind, Words says what it looked for, Found whether it was found, and
 // Failed that the look itself went wrong, so nobody knows.
-// Answer is what was found, in the words of the page at Link, both empty
-// for nothing. Asked and Short are Words and Answer as a line of the history
-// has room for them, empty where they are short themselves or where the
-// model gave none.
+// Note is the words of the user's note it was looked for, see
+// Question.Words. Answer is what was found, in the words of the page at
+// Link, both empty for nothing. Asked and Short are Words and Answer as a
+// line of the history has room for them, empty where they are short
+// themselves or where the model gave none.
 type Step struct {
 	What   string    `json:"what"`
 	Words  string    `json:"words,omitempty"`
+	Note   string    `json:"note,omitempty"`
 	Asked  string    `json:"asked,omitempty"`
 	Found  bool      `json:"found,omitempty"`
 	Failed bool      `json:"failed,omitempty"`
@@ -242,6 +244,11 @@ type Question struct {
 	// one answers it, see research's state.answer. None for every other
 	// question, and for a note that could not be split.
 	Subject []string `json:"subject,omitempty"`
+	// Words is the words of the user's note a question of it asks, as the
+	// note has them, so whoever reads the question can hold it to them.
+	// Empty where the language model gave none the note holds, and such a
+	// question never goes to the web.
+	Words string `json:"words,omitempty"`
 	// Share is Ethereum's share of the part of the industry the story is
 	// about, for a question of the note on what the news means for
 	// Ethereum, nil for every other: a dashboard's numbers, which back an

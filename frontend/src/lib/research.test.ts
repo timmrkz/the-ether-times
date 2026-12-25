@@ -75,13 +75,13 @@ describe("the research at the foot of the pane", () => {
       pages: [],
       steps: [
         { what: "answer", words: long, asked: "Who pays for the devnet?", found: true, answer: paid, short: "The foundation, $2 million a year", link: "https://a.example/1", at: at(13, 4) },
-        { what: "answer", words: "Why now?", at: at(13, 4) },
+        { what: "answer", words: "Why now?", note: "why was it even now", at: at(13, 4) },
       ],
     };
     const said = [
       ["asked", "13:04", "Who pays for the devnet?", "", "", ""],
       ["found", "13:04", "The foundation, $2 million a year", long, paid, "https://a.example/1"],
-      ["asked", "13:04", "Why now?", "", "", ""],
+      ["asked", "13:04", "Why now?", "", "Why now?", ""],
       ["nothing", "13:04", "Not found", "", "", ""],
       ["start", "13:00", "Research run 1", "", "", ""],
     ];

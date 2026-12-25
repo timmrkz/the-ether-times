@@ -174,7 +174,7 @@ func toldFor(q store.Question, f store.Fact) bool {
 func NoteSteps(r *store.Research, at time.Time, closeness func(kind string) int, failed bool) []store.Step {
 	var out []store.Step
 	for _, q := range r.Questions {
-		step := store.Step{What: store.StepAnswer, Words: q.Text, Found: answered(r, q), At: at}
+		step := store.Step{What: store.StepAnswer, Words: q.Text, Note: q.Words, Found: answered(r, q), At: at}
 		step.Failed = q.Reason && failed && !step.Found
 		unchecked := q.State == store.QuestionOpen || q.Reason && q.State == store.QuestionAnswered && !step.Failed
 		if !q.Asked() || !step.Found && unchecked {

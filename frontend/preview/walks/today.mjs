@@ -2689,7 +2689,7 @@ try {
     `the list says of the note ${JSON.stringify(told)}`,
   );
 
-  say("A click on an answer opens the whole sentence and its page in a bubble, no row moves, keys pressed in it do nothing to the story, and Escape closes it alone");
+  say("A click on an answer opens the whole sentence and its page in a bubble, and one on a question the words of the note it was made from, no row moves, keys pressed in it do nothing to the story, and Escape closes it alone");
   const answer = page.locator('.pane [aria-label="Research"] .history .brief', { hasText: "The foundation, with six" });
   await answer.click();
   await until(() => document.querySelector('[aria-label="The whole answer"]'));
@@ -2709,6 +2709,13 @@ try {
   await until(() => window.__calls.some((c) => c.name === "OpenReadPage" && JSON.stringify(c.args).includes("example.org/runs")));
   await page.keyboard.press("Escape");
   await until(() => !document.querySelector('[aria-label="The whole answer"]'));
+  // A question opens on the words of the note it was made from.
+  await page.locator('.pane [aria-label="Research"] .history .brief', { hasText: "Who runs the devnet?" }).click();
+  await until(() => document.querySelector('[aria-label="The whole question"]'));
+  const made = await page.evaluate(() => document.querySelector('[aria-label="The whole question"]').textContent.replace(/\s+/g, " ").trim());
+  expect(made.startsWith("Who runs the devnet?") && made.endsWith("From your note: “who runs it”"), `the question opens on ${made}`);
+  await page.keyboard.press("Escape");
+  await until(() => !document.querySelector('[aria-label="The whole question"]'));
   const inBubble = await page.evaluate((n) => window.__calls.slice(n).map((c) => c.name).filter((name) => !["Said", "Acted", "OpenReadPage"].includes(name)), beforeX);
   expect(inBubble.length === 0 && (await page.evaluate(() => !!document.querySelector(".pane .history"))), `the bubble let through ${inBubble}, or Escape closed more than it`);
   await press("z");

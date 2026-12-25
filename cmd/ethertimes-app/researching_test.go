@@ -2676,7 +2676,7 @@ func TestANoteWrittenBeforeResearchReachesTheDrafts(t *testing.T) {
 			s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
 				switch {
 				case strings.Contains(a.Schema, `"subject"`):
-					return `{"questions":[{"question":"` + asks + `","subject":["rollup"],"asks":"` + kind + `"}],"part":"stablecoins"}`, nil
+					return `{"questions":[{"words":"who pays for it","question":"` + asks + `","subject":["rollup"],"asks":"` + kind + `"}],"part":"stablecoins"}`, nil
 				case strings.Contains(a.Schema, `"quote"`) && !strings.Contains(a.Schema, `"kind"`):
 					if strings.Contains(a.User, "The foundation pays") {
 						n := regexp.MustCompile(`(?m)^(\d+)\. ` + regexp.QuoteMeta(asks)).FindStringSubmatch(a.User)

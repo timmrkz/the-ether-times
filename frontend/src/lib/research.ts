@@ -79,10 +79,13 @@ export interface Row {
   kind: "start" | "asked" | "found" | "nothing" | "failed" | "now" | "drafted";
   answer: boolean;
   // What the row opens on, for an answer that was found: the sentence whole,
-  // with the question where its line has it in brief. Empty for every other
+  // with the question where its line has it in brief, and for a question of
+  // the note the whole of it, with note, the words of the user it was made
+  // from, so they can see that it asks what they did. Empty for every other
   // row.
   whole: string;
   question: string;
+  note: string;
   time: string;
   // Whether its run kept any time, so a run from before times were kept
   // leaves no empty column, found by Tim.
@@ -153,14 +156,14 @@ export function history(r: ResearchLine | undefined, live?: Live, now: Date = ne
   for (const run of runs) {
     const rows: Row[] = [];
     const row = (kind: Row["kind"], time: string, words: string, link = "", more = "", step: Partial<Row> = {}) =>
-      rows.push({ kind, answer: false, whole: "", question: "", time, timed: false, words, link, more, run: run.n, up: false, down: false, ...step });
+      rows.push({ kind, answer: false, whole: "", question: "", note: "", time, timed: false, words, link, more, run: run.n, up: false, down: false, ...step });
     if (live && run === live.run) row("now", at(live.since || run.start), doing(live) || "Starting");
     if (run.drafted) row("drafted", at(run.drafted), "Written");
     // The bridges answer one question, so it is asked once over them.
     let last = "";
     for (const s of run.steps ?? []) {
       const asked = s.asked || s.words || "";
-      if (`${s.what} ${asked}` !== last) row("asked", at(s.at), asked);
+      if (`${s.what} ${asked}` !== last) row("asked", at(s.at), asked, "", "", s.note ? { whole: s.words ?? "", note: s.note } : {});
       last = `${s.what} ${asked}`;
       if (s.found) row("found", at(s.at), s.short || s.answer || "Found", s.link, "", { answer: true, whole: s.answer ?? "", question: s.asked ? (s.words ?? "") : "" });
       else row(s.failed ? "failed" : "nothing", at(s.at), s.failed ? "Could not be looked for" : "Not found", "", "", { answer: true });

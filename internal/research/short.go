@@ -60,8 +60,11 @@ type shorts map[string]struct {
 // model says that no fact answers it.
 type toShorten struct {
 	question string
-	facts    []store.Fact
-	told     func(asked, answer string, fact *store.Fact)
+	// words is what the user's note says of it, so the answer is held to
+	// their own words and not only to the model's, empty for the others.
+	words string
+	facts []store.Fact
+	told  func(asked, answer string, fact *store.Fact)
 }
 
 // shorten gives what the run came to its short lines, all in one ask at its
@@ -81,6 +84,9 @@ func (r Run) shorten(ctx context.Context, st *state, c *Counts) error {
 	var sentences []int
 	for i, s := range all {
 		fmt.Fprintf(&w, "\nq%d: %s\n", i+1, s.question)
+		if s.words != "" {
+			fmt.Fprintf(&w, "The editor's own words: %q\n", s.words)
+		}
 		for n, f := range s.facts {
 			fmt.Fprintf(&w, "%d. %q\n", n+1, f.Words())
 		}
@@ -140,7 +146,7 @@ func (st *state) toShorten() []toShorten {
 			continue
 		}
 		slices.SortStableFunc(facts, func(a, b store.Fact) int { return closeness(b.Kind) - closeness(a.Kind) })
-		out = append(out, toShorten{q.Text, facts[:min(len(facts), shortFrom)], func(asked, answer string, f *store.Fact) {
+		out = append(out, toShorten{q.Text, q.Words, facts[:min(len(facts), shortFrom)], func(asked, answer string, f *store.Fact) {
 			if f == nil {
 				q.Beside, q.Short = slices.Clone(q.Answer), store.Short{}
 				if q.State == store.QuestionAnswered {
@@ -156,12 +162,12 @@ func (st *state) toShorten() []toShorten {
 		if b.Short != "" {
 			continue
 		}
-		question, says := bridgeWords, store.Fact{Quote: b.Words}
+		question, noted, says := bridgeWords, "", store.Fact{Quote: b.Words}
 		var q *store.Question
 		if b.Reason {
 			question = reasonWords
 			if q = st.reason(); q != nil && q.Asked() {
-				question = q.Text
+				question, noted = q.Text, q.Words
 			} else {
 				q = nil
 			}
@@ -170,7 +176,7 @@ func (st *state) toShorten() []toShorten {
 			}
 		}
 		// Each was held to the pages already, so none is taken back here.
-		out = append(out, toShorten{question, []store.Fact{says}, func(asked, answer string, f *store.Fact) {
+		out = append(out, toShorten{question, noted, []store.Fact{says}, func(asked, answer string, f *store.Fact) {
 			b.Short = answer
 			if q != nil && f != nil {
 				q.Short = store.Short{Asked: shortAsked(q.Text, asked), Answer: answer, Fact: b.Fact}

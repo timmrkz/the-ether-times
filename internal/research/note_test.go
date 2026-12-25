@@ -201,20 +201,21 @@ func TestANoteChangedWhileResearchRunsIsSplitAgain(t *testing.T) {
 }
 
 // Go keeps of a split what the note holds: a question once, at most
-// three, and of a subject only the terms the note or headline says, as
-// written or with its spaces and hyphens gone.
+// three, of a subject only the terms the note or headline says, as
+// written or with its spaces and hyphens gone, and as its words only a run
+// of the note's.
 func TestASplitKeepsOnlyWhatTheNoteSays(t *testing.T) {
 	t.Parallel()
 	got := held([]noteQuestion{
-		{Question: "  Is it a  prop AMM? ", Subject: []string{"prop-AMM", "Solana", "A"}},
+		{Question: "  Is it a  prop AMM? ", Words: "is goliath\n a propAMM", Subject: []string{"prop-AMM", "Solana", "A"}},
 		{Question: "Is it a prop AMM?", Subject: []string{"prop AMM"}},
 		{Question: "", Subject: []string{"Goliath"}},
-		{Question: "Who runs Goliath?", Subject: []string{"Goliath", "Goliath"}},
-		{Question: "When?", Subject: nil},
+		{Question: "Who runs Goliath?", Words: "Is Goliath run", Subject: []string{"Goliath", "Goliath"}},
+		{Question: "When?", Words: "?", Subject: nil},
 		{Question: "Why?", Subject: []string{"Goliath"}},
-	}, "Is Goliath a propAMM?", "Goliath goes live")
+	}, "Is Goliath a propAMM?", "Goliath goes live", nil)
 	want := []noteQuestion{
-		{Question: "Is it a prop AMM?", Subject: []string{"prop-AMM"}},
+		{Question: "Is it a prop AMM?", Words: "is goliath a propAMM", Subject: []string{"prop-AMM"}},
 		{Question: "Who runs Goliath?", Subject: []string{"Goliath"}},
 		{Question: "When?"},
 	}
@@ -222,8 +223,58 @@ func TestASplitKeepsOnlyWhatTheNoteSays(t *testing.T) {
 		t.Fatalf("held %+v, want %+v", got, want)
 	}
 	for i := range want {
-		if got[i].Question != want[i].Question || !slices.Equal(got[i].Subject, want[i].Subject) {
+		if got[i].Question != want[i].Question || got[i].Words != want[i].Words || !slices.Equal(got[i].Subject, want[i].Subject) {
 			t.Errorf("question %d is %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}
+
+// A question is made only from words of the note that ask something: what
+// the user states is theirs to state, and an answer to it is none.
+func TestWhatTheUserOnlyStatesIsNoQuestion(t *testing.T) {
+	t.Parallel()
+	for words, want := range map[string]bool{
+		"why our assets are leaving the sky vault":           true,
+		"It's unclear what RFQ means here":                   true,
+		"I cannot confirm the numbers":                       true,
+		"is this just like a generic automated market maker": true,
+		"the migration, really?":                             true,
+		"unklar ist der Grund":                               true,
+		"Was ist ein prop AMM":                               true,
+		"Monad is also not Ethereum":                         false,
+		"that was the largest one":                           false,
+		"multiple orgs together build a shared verifier":     false,
+	} {
+		got := held([]noteQuestion{{Question: "Which?", Words: words}}, words, "", nil)
+		if (len(got) == 1) != want {
+			t.Errorf("of %q the questions are %+v, want one: %v", words, got, want)
+		}
+	}
+}
+
+// A name dictation got wrong by a letter is asked for as the headline has it,
+// and a word that is another name, or one of the language, stays.
+func TestANameMisheardIsWrittenAsTheHeadlineHasIt(t *testing.T) {
+	t.Parallel()
+	known := func(word string) (small, capital int) {
+		switch word {
+		case "stark":
+			return 0, 9
+		case "bridges":
+			return 9, 1
+		}
+		return 0, 0
+	}
+	for _, c := range []struct{ said, headline, want string }{
+		{"What is Bob AMM?", "bopAMM up 289 % in a week in Prop AMM volume", "What is bopAMM?"},
+		{"What is a prop AM?", "Goliath, a PropAMM, climbs", "What is a PropAMM?"},
+		{"When did Aztek's rollup become stage two?", "Weekly operations on Aztec down", "When did Aztec's rollup become stage two?"},
+		{"What does Stark do?", "Spark lends more", "What does Stark do?"},
+		{"Which Bridges are used?", "Bridged tokens at a high", "Which Bridges are used?"},
+		{"Who runs Swarm?", "Swarm moves to Ethereum", "Who runs Swarm?"},
+	} {
+		if got := heard(c.said, c.headline, known); got != c.want {
+			t.Errorf("%q on %q is %q, want %q", c.said, c.headline, got, c.want)
 		}
 	}
 }
@@ -233,7 +284,7 @@ func TestASplitKeepsOnlyWhatTheNoteSays(t *testing.T) {
 // of its subject a name the note or the headline holds, and the note's
 // link read or waiting, whatever the split said.
 func FuzzANoteOnAnySplit(f *testing.F) {
-	f.Add("Is Goliath a prop AMM? See https://goliath.example/docs", `{"questions":[{"question":"Is Goliath a prop AMM?","subject":["prop AMM","Uniswap","is"]}]}`)
+	f.Add("Is Goliath a prop AMM? See https://goliath.example/docs", `{"questions":[{"question":"Is Goliath a prop AMM?","subject":["prop AMM","Uniswap","is"],"words":"Is Goliath"}]}`)
 	f.Add("Shorter. https://goliath.example/docs", `{"questions":[]}`)
 	f.Add("Why? https://goliath.example/docs", `{"chain":"","score":5}`)
 	f.Add("", "null")
@@ -255,6 +306,9 @@ func FuzzANoteOnAnySplit(f *testing.F) {
 			}
 			if q.State != store.QuestionAside {
 				open++
+			}
+			if !strings.Contains(strings.Join(words(note), " "), strings.Join(words(q.Words), " ")) {
+				t.Fatalf("the words %q of %+v are not in the note", q.Words, q)
 			}
 			if len(q.Subject) > subjectsMost {
 				t.Fatalf("question %+v is about more than %d terms", q, subjectsMost)
@@ -446,7 +500,7 @@ func TestANoteThatAsksWhyIsAnsweredOnlyByAReason(t *testing.T) {
 		s, items := story()
 		s.Note = "Interesting if we knew why devnet 3 was started."
 		m := &model{narrow: keepAll, plan: noPlan, tied: tiedBy("Client teams", "the teams", "Devnet 3 runs because client teams started it on Monday."), split: func(string) string {
-			return `{"questions":[{"question":"` + asks + `","subject":["devnet 3"],"asks":"reason"}],"part":"none"}`
+			return `{"questions":[{"words":"why devnet 3 was started","question":"` + asks + `","subject":["devnet 3"],"asks":"reason"}],"part":"none"}`
 		}, note: func(user string) string {
 			if questionOf(user, "Why did") != 0 {
 				t.Error("the page is asked why beside its facts too")
@@ -576,7 +630,7 @@ func TestOnlyAWhyOfTheNewsIsTheReasons(t *testing.T) {
 		{"Weekly fees of Titan Builder up 236 % in a week", "Why is Titan Builder not open source?", asksOther},
 		{"50-47: Senate Fills Four SEC and CFTC Seats With Crypto on the Docket", "Why was there a deadlock in the Senate?", asksOther},
 	} {
-		if got := held([]noteQuestion{{Question: c.question, Asks: asksReason}}, "", c.headline); got[0].Asks != c.want {
+		if got := held([]noteQuestion{{Question: c.question, Asks: asksReason}}, "", c.headline, nil); got[0].Asks != c.want {
 			t.Errorf("on %q, %q asks for %s, want %s", c.headline, c.question, got[0].Asks, c.want)
 		}
 	}
@@ -598,7 +652,7 @@ func TestOnlyARunThatEndsSaysTheNoteHasNoAnswer(t *testing.T) {
 			}
 			return `{"facts":[],"links":[],"note":"x"}`
 		}, split: func(string) string {
-			return `{"questions":[{"question":"Who pays for devnet 3?","subject":["devnet 3"]}]}`
+			return `{"questions":[{"words":"who pays","question":"Who pays for devnet 3?","subject":["devnet 3"]}]}`
 		}}
 		ask := func(ctx context.Context, a stories.Ask) (string, error) {
 			got, err := m.ask(ctx, a)
@@ -619,7 +673,7 @@ func TestOnlyARunThatEndsSaysTheNoteHasNoAnswer(t *testing.T) {
 		// the end.
 		var steps []store.Step
 		if !stopped {
-			steps = []store.Step{{What: store.StepAnswer, Words: "Who pays for devnet 3?", At: res.At}}
+			steps = []store.Step{{What: store.StepAnswer, Words: "Who pays for devnet 3?", Note: "who pays", At: res.At}}
 		}
 		ran := slices.DeleteFunc(slices.Clone(res.Ran[0].Steps), func(s store.Step) bool { return s.What != store.StepAnswer })
 		if !slices.Equal(ran, steps) {

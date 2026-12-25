@@ -101,7 +101,8 @@ type Seeking struct {
 
 // Seek looks on the web for a page that answers one of the questions of
 // s. m picks the one the drafts need most that a page can state, and
-// writes the opening Exa is asked with.
+// writes the opening Exa is asked with. One of the note is asked as it
+// stands.
 //
 // The limits are hard, as the user asked on 23 December 2026: one search
 // a story and one for what its note asks, the next only once its question is
@@ -161,6 +162,14 @@ func (f *Finder) Seek(ctx context.Context, m stories.Model, s Seeking) (Sought, 
 	if news.IsZero() {
 		news = now
 	}
+	// What the note asks goes as the question itself. The opening is what
+	// the model makes up of a page that would answer it, its answer
+	// guessed, and a second wording between the user's words and the
+	// search, which nobody could hold to them.
+	q := s.Open[gap.Question]
+	if q.Asked() {
+		gap.Lines = q.Text
+	}
 	var leave []string
 	f.Store.Read(func(d *store.Data) { leave = d.Excluded.Leave(sources.Social) })
 	got, cost, err := f.Kinds.Origins(ctx, f.Keys, f.Budgets, false, gap.Lines, news.Add(-gapBefore), now, leave)
@@ -174,7 +183,6 @@ func (f *Finder) Seek(ctx context.Context, m stories.Model, s Seeking) (Sought, 
 		}
 		return Sought{Held: store.OpenMonthSpent}, nil
 	}
-	q := s.Open[gap.Question]
 	out := Sought{Question: q.ID, Key: gapKey(s.Story.ID, q), Spent: cost, Links: gapLinks(got, s.Fresh)}
 	kept := store.Search{Key: out.Key, Way: store.SearchGap, Note: q.Asked(), Opening: gap.Lines, Maker: gap.Maker,
 		Pages: len(got), Links: out.Links, Data: gap.Kind == stories.Dashboard}

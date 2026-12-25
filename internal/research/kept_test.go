@@ -20,13 +20,15 @@ func TestTheArchiveIsReadBeforeTheWebIsAsked(t *testing.T) {
 	// One page of a forum settles a question, where news takes two.
 	const team, web = "https://forum.relays.example/who", "https://forum.example/who"
 	for _, c := range []struct {
-		name, kept, says string
-		order            []string
+		name, words, kept, says string
+		order                   []string
 	}{
-		{"it answers", `{"q1":[1]}`, "The testing team of the foundation runs devnet 3 on its own machines.", []string{team}},
-		{"its page does not", `{"q1":[1]}`, "Nobody has said a word on who it is that runs devnet 3 for now.", []string{team, "asked", web}},
-		{"no passage fits", `{"q1":[]}`, "Nobody has said a word on who it is that runs devnet 3 for now.", []string{"asked", web}},
-		{"an answer that does not fit", `none`, "Nobody has said a word on who it is that runs devnet 3 for now.", []string{"asked", web}},
+		{"it answers", "Who runs devnet 3", `{"q1":[1]}`, "The testing team of the foundation runs devnet 3 on its own machines.", []string{team}},
+		{"its page does not", "who runs devnet 3?", `{"q1":[1]}`, "Nobody has said a word on who it is that runs devnet 3 for now.", []string{team, "asked", web}},
+		{"no passage fits", "Who runs devnet 3?", `{"q1":[]}`, "Nobody has said a word on who it is that runs devnet 3 for now.", []string{"asked", web}},
+		{"an answer that does not fit", "Who runs devnet 3?", `none`, "Nobody has said a word on who it is that runs devnet 3 for now.", []string{"asked", web}},
+		// A question made from words the note does not have stays on the Mac.
+		{"not the user's words", "Who pays for devnet 3?", `{"q1":[1]}`, "Nobody has said a word on who it is that runs devnet 3 for now.", []string{team}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -49,7 +51,7 @@ func TestTheArchiveIsReadBeforeTheWebIsAsked(t *testing.T) {
 			}
 			var order []string
 			m := &model{narrow: keepAll, split: func(string) string {
-				return `{"questions":[{"question":"Who runs devnet 3?","subject":["devnet 3"],"asks":"other"}],"part":"none"}`
+				return `{"questions":[{"words":"` + c.words + `","question":"Who runs devnet 3?","subject":["devnet 3"],"asks":"other"}],"part":"none"}`
 			}, kept: func(user string) string {
 				if !strings.Contains(user, "q1: Who runs devnet 3?\n1. \""+c.says+"\"") {
 					t.Errorf("asked of the archive:\n%s", user)
@@ -87,7 +89,7 @@ func TestTheArchiveIsReadBeforeTheWebIsAsked(t *testing.T) {
 			if !slices.Equal(order, c.order) {
 				t.Errorf("read and asked %q, want %q", order, c.order)
 			}
-			if q := res.Questions[slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.Note })]; q.State != store.QuestionAnswered {
+			if q := res.Questions[slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.Note })]; q.State != store.QuestionAnswered && c.name != "not the user's words" {
 				t.Errorf("the question is %+v, want it answered", q)
 			}
 			if asks := m.asks["kept"]; got.Turns > maxTurns || asks == 0 || asks > tries {

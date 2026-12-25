@@ -13,7 +13,9 @@
   // landing. A question is one line and its answer in brief the next, and
   // a click on the answer opens the page's whole sentence and its link in a
   // bubble over the log, so no row moves, as Tim chose the same day: two
-  // lines of a sentence cut short answered nothing. A thin line joins the dots of one run. The run going
+  // lines of a sentence cut short answered nothing. A click on a question
+  // of the note opens the words of his it was made from the same way, since
+  // he asked how anybody can be sure that the two mean the same. A thin line joins the dots of one run. The run going
   // shows as it goes: on top the step it is at, with the time it began
   // and the sidebar's pulsing dot, and the closed line says the same
   // step, as Tim asked on 17 December 2026. Each page read is a link,
@@ -83,7 +85,7 @@
   <Popover.Root bind:open={() => whole === key(r), (on) => (whole = on ? key(r) : whole === key(r) ? "" : whole)}>
     <Popover.Trigger>
       {#snippet child({ props })}
-        <button {...props} class="quiet brief" data-log="An answer of research"><span class="name">{r.words}</span><Icon name={whole === key(r) ? "ascending" : "descending"} size={12} /></button>
+        <button {...props} class="quiet brief" data-log={r.answer ? "An answer of research" : "A question of research"}><span class="name">{r.words}</span><Icon name={whole === key(r) ? "ascending" : "descending"} size={12} /></button>
       {/snippet}
     </Popover.Trigger>
     <Popover.Portal>
@@ -94,9 +96,10 @@
               <!-- Keys pressed in the bubble are the bubble's: none reaches
                    Today behind it, where X would reject the story open.
                    Escape and Tab go on, to close it and leave it. -->
-              <div {...props} class="panel whole selectable" aria-label="The whole answer" data-private onkeydown={(e) => e.key !== "Escape" && e.key !== "Tab" && e.stopPropagation()}>
+              <div {...props} class="panel whole selectable" aria-label={r.answer ? "The whole answer" : "The whole question"} data-private onkeydown={(e) => e.key !== "Escape" && e.key !== "Tab" && e.stopPropagation()}>
                 {#if r.question}<p class="question">{r.question}</p>{/if}
                 <p>{r.whole}</p>
+                {#if r.note}<p class="noted">{`From your note: “${r.note}”`}</p>{/if}
                 {#if r.link}<button class="link page" data-log="A page research read" onclick={() => visit(r.link)}>{shortLink(r.link)}</button>{/if}
               </div>
             </div>
@@ -313,6 +316,11 @@
 
   .whole p.question {
     margin-bottom: 6px;
+    color: var(--muted);
+  }
+
+  .whole p.noted {
+    margin-top: 6px;
     color: var(--muted);
   }
 

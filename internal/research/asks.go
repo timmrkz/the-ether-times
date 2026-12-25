@@ -622,6 +622,7 @@ type split struct {
 
 var splitSystem = `You read the note the editor of The Ether Times wrote on a news story about Ethereum, and say what it asks research to find out.
 Give at most 3 questions, each one thing to find out, written so it stands alone, with the names it is about spelled out.
+For each question first copy as words the words of the note that ask it, or that say it is missing or not explained, one run of them, exactly as the note has them. The question asks what those words ask, no more and nothing else.
 Leave out what is only about how to write the story, its words, its length or its tone, and the editor's own view.
 Never make up a question the note does not ask. Many notes ask research nothing and give no questions: one that only says the story is no news, was told before or does not belong here, or that speaks of the app or of a draft.
 As subject give the one or two names or terms each question is about, copied from the note or the headline as they are written there: an answer has to name one of them. Never a number.
@@ -631,7 +632,7 @@ As asks give what kind of question it is:
 - other: any other question.
 As part give the part of the industry the headline's news is of, only where it is of that whole part, wherever it runs: its size, a rule for it, or companies going into it. News of one chain, one protocol, a hack or a token's price is of none. One of these, or none: ` + stories.SubjectsSaid() + `.`
 
-var splitSchema = `{"type":"object","properties":{"questions":{"type":"array","maxItems":3,"items":{"type":"object","properties":{"question":{"type":"string"},"subject":{"type":"array","maxItems":2,"items":{"type":"string"}},"asks":{"enum":["` + asksReason + `","` + asksEthereum + `","` + asksOther + `"]}},"required":["question","subject","asks"]}},"part":{"enum":` + stories.SubjectEnum("none") + `}},"required":["questions","part"]}`
+var splitSchema = `{"type":"object","properties":{"questions":{"type":"array","maxItems":3,"items":{"type":"object","properties":{"words":{"type":"string"},"question":{"type":"string"},"subject":{"type":"array","maxItems":2,"items":{"type":"string"}},"asks":{"enum":["` + asksReason + `","` + asksEthereum + `","` + asksOther + `"]}},"required":["words","question","subject","asks"]}},"part":{"enum":` + stories.SubjectEnum("none") + `}},"required":["questions","part"]}`
 
 // asksReason and asksEthereum are the kinds of a note's question the app
 // has more for than the pages it reads: the story's question for its
@@ -676,7 +677,7 @@ func (r Run) readNote(ctx context.Context, st *state, text string, c *Counts) (i
 		st.res.Note = ""
 		return opened, nil
 	}
-	qs := held(*got.Questions, key, st.headline)
+	qs := held(*got.Questions, key, st.headline, st.written)
 	c.NoteSplits++
 	c.NoteQuestions = len(qs)
 	for _, q := range *got.Questions {
@@ -765,18 +766,120 @@ var notSubject = map[string]bool{
 	"it": true, "its": true, "does": true, "did": true, "will": true, "new": true, "and": true, "for": true,
 }
 
+// wordsMost is the most letters of a note a question is shown to ask.
+const wordsMost = 300
+
+// ownWords is the words the model copied from note, empty unless the note has
+// them in one run, letter for letter but for spaces, capitals and the marks
+// between words. The model words the questions of a note, so nobody can say
+// for sure that one asks what the user did, and this says which of their
+// words it was made from, as they asked on 25 December 2026: "how sure can
+// we verifiably be that the rewording is close to the core of my own note?"
+func ownWords(copied, note string) string {
+	had := words(copied)
+	if len(had) == 0 || !strings.Contains(" "+strings.Join(words(note), " ")+" ", " "+strings.Join(had, " ")+" ") {
+		return ""
+	}
+	return oneLine(copied, wordsMost)
+}
+
+// asksWith are the words of a note that asks, in the two languages the user
+// writes, or that says something is missing or unclear, and startsWith those
+// that ask only as the first word, as in "is this a prop AMM".
+var asksWith, startsWith = wordSet(`who whom whose what which when where why how whether
+	unclear missing unsure sure know wonder wondering curious confirm verify verifiable explain explained explains defined clarify understand understands
+	wer wen wem wessen welche welcher welches welchen wann wo woher warum wieso weshalb wie ob unklar fehlt fehlen erklärt erklären`),
+	wordSet(`is are was were do does did can could will would has have ist sind war hat kann wird`)
+
+func wordSet(s string) map[string]bool {
+	out := map[string]bool{}
+	for w := range strings.FieldsSeq(s) {
+		out[w] = true
+	}
+	return out
+}
+
+// asking says that the words the model copied for a question ask something.
+// It makes questions of what the user only states, told in two ways not to:
+// "Monad is also not Ethereum" became "What is the difference between Monad
+// and Ethereum?", and its answer would be told by every draft in the place
+// of what joins the story's facts. Of the 43 questions the model made of the
+// user's 50 notes of 16 to 24 December 2026 this leaves out 15. The drafts
+// read the whole note either way.
+func asking(copied string) bool {
+	had := words(copied)
+	return strings.Contains(copied, "?") || len(had) > 0 && startsWith[had[0]] || slices.ContainsFunc(had, func(w string) bool { return asksWith[w] })
+}
+
+// heardLeast is the least letters of a name that is put right by one letter,
+// since short words are often a letter apart.
+const heardLeast = 5
+
+// heard is text with each name dictation misheard by one letter written as
+// the headline has it: "What is Bob AMM?" on a story of bopAMM, which no page
+// answers and which would go to the web like that. The model puts most right,
+// Codecs for Codex and Aztag for Aztec, and not this one, told to or not. A
+// word other news knows, as a name or as one of the language, is meant as it
+// is: Stark is not Spark.
+func heard(text, headline string, written usage) string {
+	said, has := strings.Fields(text), strings.Fields(headline)
+	for i := 0; i < len(said); i++ {
+		for _, long := range []int{2, 1} {
+			if i+long > len(said) {
+				continue
+			}
+			name := strings.Join(said[i:i+long], " ")
+			bare := bareWord(name)
+			spoken := strings.Join(words(bare), "")
+			if len(spoken) < heardLeast || strings.ToLower(name) == name || names(headline, bare) ||
+				long == 1 && (written.name(spoken) || written.everyday(spoken)) {
+				continue
+			}
+			if at := slices.IndexFunc(has, func(w string) bool {
+				w = strings.Join(words(bareWord(w)), "")
+				return len(w) >= heardLeast && oneApart(spoken, w)
+			}); at >= 0 && strings.ToLower(has[at]) != has[at] {
+				// What stands round the name in the question stays.
+				said = slices.Replace(said, i, i+long, strings.Replace(name, bare, bareWord(has[at]), 1))
+			}
+		}
+	}
+	return strings.Join(said, " ")
+}
+
+// oneApart says one letter put in, left out or changed makes b of a.
+func oneApart(a, b string) bool {
+	if len(a) > len(b) {
+		a, b = b, a
+	}
+	if a == b || len(b)-len(a) > 1 {
+		return false
+	}
+	i := 0
+	for i < len(a) && a[i] == b[i] {
+		i++
+	}
+	if len(a) == len(b) {
+		return a[i+1:] == b[i+1:]
+	}
+	return a[i:] == b[i+1:]
+}
+
 // held is the questions of a split as Go keeps them: each on one line,
 // none twice, at most three, and of each subject at most two terms, each
 // a name the note or the headline holds, see names, and no word that
 // names nothing, so a subject the model made up asks nothing of a fact.
 // One that asks why of something else than the headline's news is no
-// question for the story's reason, see asksOfNews.
-func held(qs []noteQuestion, note, headline string) []noteQuestion {
+// question for the story's reason, see asksOfNews, and one made from words
+// that ask nothing is none, see asking. A name one letter off the headline's
+// is written as it has it, see heard. Its words are the
+// note's or none, see ownWords.
+func held(qs []noteQuestion, note, headline string, written usage) []noteQuestion {
 	in := note + " " + headline
 	var out []noteQuestion
 	for _, q := range qs {
-		text := oneLine(q.Question, 300)
-		if text == "" || slices.ContainsFunc(out, func(o noteQuestion) bool { return o.Question == text }) {
+		text := heard(oneLine(q.Question, 300), headline, written)
+		if text == "" || strings.TrimSpace(q.Words) != "" && !asking(q.Words) || slices.ContainsFunc(out, func(o noteQuestion) bool { return o.Question == text }) {
 			continue
 		}
 		var subject []string
@@ -786,7 +889,7 @@ func held(qs []noteQuestion, note, headline string) []noteQuestion {
 			if len(joined) <= 2 || notSubject[joined] || slices.Contains(subject, term) || !names(in, term) {
 				continue
 			}
-			subject = append(subject, term)
+			subject = append(subject, heard(term, headline, written))
 			if len(subject) == subjectsMost {
 				break
 			}
@@ -795,7 +898,7 @@ func held(qs []noteQuestion, note, headline string) []noteQuestion {
 		if asks == asksReason && !asksOfNews(text, headline) {
 			asks = asksOther
 		}
-		out = append(out, noteQuestion{Question: text, Subject: subject, Asks: asks})
+		out = append(out, noteQuestion{Question: text, Words: ownWords(q.Words, note), Subject: subject, Asks: asks})
 		if len(out) == 3 {
 			break
 		}
