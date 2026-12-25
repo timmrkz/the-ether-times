@@ -158,13 +158,14 @@
 
   // The places Publish sends the brief to, a tile for each, as Tim chose
   // on 18 December 2026: its switch, what it sends, whether it is ready,
-  // and the one setting it needs, right on the tile. Publish goes to
+  // and the settings of its own, right on the tile. Publish goes to
   // every place switched on.
   const xKey = $derived(keys.find((k) => k.kind === "x-posting"));
   const ghostToken = $derived(keys.some((k) => k.kind === "ghost" && k.saved));
   // addressTyped says a place's address is in its field, saved or not yet,
   // and was not refused.
   const addressTyped = (key: string) => (typedNow[key] ?? String(settingOf(key)?.value ?? "")).trim() !== "" && !fieldError[key];
+  const fieldsOf = (...keys: string[]) => keys.map(settingOf).filter((s) => s !== undefined);
   const places = $derived([
     {
       name: "Ghost",
@@ -174,7 +175,7 @@
       ready: ghostToken && addressTyped("ghost_address"),
       readyText: "Ready",
       needs: ghostToken ? "Needs its address" : addressTyped("ghost_address") ? "Needs its token, under Keys" : "Needs its address, and its token under Keys",
-      field: settingOf("ghost_address"),
+      fields: fieldsOf("ghost_address", "ghost_test_to"),
     },
     {
       name: "Substack",
@@ -184,7 +185,7 @@
       ready: addressTyped("substack_address"),
       readyText: "Ready",
       needs: "Needs its address",
-      field: settingOf("substack_address"),
+      fields: fieldsOf("substack_address"),
     },
     {
       name: "X",
@@ -194,7 +195,7 @@
       ready: !!xKey?.saved,
       readyText: xKey ? keyLine(xKey) : "",
       needs: "Needs connecting, under Keys",
-      field: undefined,
+      fields: [],
     },
     {
       // Off until Tim has the account, as he asked on 19 December 2026.
@@ -205,7 +206,7 @@
       ready: keys.some((k) => k.kind === "neynar" && k.saved) && keys.some((k) => k.kind === "farcaster-signer" && k.saved),
       readyText: "Ready",
       needs: "Needs the Neynar key and its signer, under Keys",
-      field: settingOf("farcaster_channel"),
+      fields: fieldsOf("farcaster_channel"),
     },
   ]);
 
@@ -312,6 +313,7 @@
     blurb_words: "Blurb words",
     substack_address: "Substack address",
     ghost_address: "Ghost address",
+    ghost_test_to: "Send tests to",
     farcaster_channel: "Channel on Farcaster",
     subject: "Subject",
     masthead: "Heading at the top",
@@ -590,7 +592,7 @@
       head: "Publish to",
       rows: places.flatMap((p) => [
         { id: p.name, name: p.name, note: p.on?.description, choices: [p.what], line: placeLine(p) },
-        ...(p.field ? [{ id: p.field.key, name: nameOf(p.field), group: p.name }] : []),
+        ...p.fields.map((f) => ({ id: f.key, name: nameOf(f), group: p.name })),
       ]),
     },
     ...editorGroups.map(areaOf),
@@ -850,7 +852,7 @@
       <div class="group" class:gone={!found.area("publish")}>
         <h2><Marked text="Publish to" /></h2>
         <div class="places">
-          {#each places.filter((p) => found.row("publish", p.name) || (p.field && found.row("publish", p.field.key))) as p (p.name)}
+          {#each places.filter((p) => found.row("publish", p.name) || p.fields.some((f) => found.row("publish", f.key))) as p (p.name)}
             {@const on = p.on?.value === true}
             <!-- What the place does is behind the info mark after its
                  name, which shows while the pointer is on its tile. -->
@@ -868,8 +870,7 @@
               <span class="small muted"><Marked text={p.what} /></span>
               <span class="small" class:muted={p.busy} class:ok={!p.busy && p.ready} class:warn={!p.busy && !p.ready}><Marked text={placeLine(p)} kind="line" /></span>
               {#if p.on && fieldError[p.on.key]}<span class="small error">{fieldError[p.on.key]}</span>{/if}
-              {#if p.field}
-                {@const f = p.field}
+              {#each p.fields as f (f.key)}
                 <input
                   class="line"
                   type="text"
@@ -880,7 +881,7 @@
                   onchange={() => f.key === GHOST && seek(f)}
                 />
                 {#if fieldError[f.key]}<span class="small error">{fieldError[f.key]}</span>{/if}
-              {/if}
+              {/each}
             </div>
           {/each}
         </div>

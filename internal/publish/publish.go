@@ -75,9 +75,9 @@ type Service interface {
 	// then on, which Read gives as SendAt, whatever its status says.
 	// ErrGone when the service has no post id any more, and sent nothing.
 	Send(ctx context.Context, id string, p Post, at time.Time) error
-	// Test sends p to the test address only, and marks its subject as a
-	// test's.
-	Test(ctx context.Context, p Post) error
+	// Test sends p to the test address only, marks its subject as a
+	// test's, and gives that address.
+	Test(ctx context.Context, p Post) (string, error)
 }
 
 // ErrOut is a brief that is out already, or on its way.
@@ -536,11 +536,12 @@ func (p *Publisher) Settle(ctx context.Context, id string) (store.Brief, error) 
 // send, dated today, and a brief that went out is the email as it went:
 // only where it goes differs, as Tim asked on 11 December 2026, when a
 // test dated by the send day read 14 December on the 11th, and what the
-// service writes before its subject to mark it a test.
-func (p *Publisher) Test(ctx context.Context, id string) error {
+// service writes before its subject to mark it a test. It gives the
+// address the test went to, which is the service's to choose.
+func (p *Publisher) Test(ctx context.Context, id string) (string, error) {
 	b, err := p.Store.Brief(id)
 	if err != nil {
-		return err
+		return "", err
 	}
 	day := p.Store.Now()
 	if b.Out() {
@@ -550,7 +551,7 @@ func (p *Publisher) Test(ctx context.Context, id string) error {
 	}
 	post, _, err := PostAt(p.Store, &b, day)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if b.Out() && b.Sent != nil {
 		// A brief that went out is tested as it went, so Tim can see
@@ -558,8 +559,9 @@ func (p *Publisher) Test(ctx context.Context, id string) error {
 		// never get it twice, as he picked on 11 December 2026.
 		post.Subject, post.HTML = b.Sent.Subject, b.Sent.HTML
 	}
-	if err := p.Service.Test(ctx, post); err != nil {
-		return fmt.Errorf("the test email could not be sent: %w", err)
+	to, err := p.Service.Test(ctx, post)
+	if err != nil {
+		return "", fmt.Errorf("the test email could not be sent: %w", err)
 	}
-	return nil
+	return to, nil
 }

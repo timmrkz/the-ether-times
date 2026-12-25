@@ -37,7 +37,10 @@ func (k *oneGhost) Send(_ context.Context, _ string, p Post, at time.Time) error
 	k.sent, k.at = &p, at
 	return nil
 }
-func (k *oneGhost) Test(_ context.Context, p Post) error { k.tests = append(k.tests, p); return nil }
+func (k *oneGhost) Test(_ context.Context, p Post) (string, error) {
+	k.tests = append(k.tests, p)
+	return "", nil
+}
 
 // pastSendTime is a brief in a store whose clock stands on Wednesday 9
 // December 2026 at 17:00 in Berlin, its collection ended after the send
@@ -81,20 +84,20 @@ func TestATestIsTheEmailSendNowSends(t *testing.T) {
 	ghost := &oneGhost{}
 	p := &Publisher{Store: st, Service: ghost}
 	ctx := context.Background()
-	if err := p.Test(ctx, b.ID); err != nil {
+	if _, err := p.Test(ctx, b.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := p.Send(ctx, b.ID, time.Time{}, Version(today)); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.Test(ctx, b.ID); err != nil {
+	if _, err := p.Test(ctx, b.ID); err != nil {
 		t.Fatal(err)
 	}
 	// A brief sent before the app kept the email it sent.
 	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error { b.Sent = nil; return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.Test(ctx, b.ID); err != nil {
+	if _, err := p.Test(ctx, b.ID); err != nil {
 		t.Fatal(err)
 	}
 	if len(ghost.tests) != 3 {
@@ -170,7 +173,7 @@ func TestPublishKeepsTheCapItWentOutUnder(t *testing.T) {
 	ghost := &oneGhost{}
 	p := &Publisher{Store: st, Service: ghost}
 	ctx := context.Background()
-	if err := p.Test(ctx, b.ID); err != nil {
+	if _, err := p.Test(ctx, b.ID); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ = st.Brief(b.ID); b.Sent != nil {
