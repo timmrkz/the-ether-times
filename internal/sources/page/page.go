@@ -59,7 +59,7 @@ var ErrNoText = errors.New("the page has no text the app can read, it may be dra
 // PDF. Anything else, a picture, is not read. The key is not used: a page
 // is asked for with none.
 func (r Reader) Follow(ctx context.Context, link, _ string) (store.Linked, error) {
-	l, _, err := r.Article(ctx, link)
+	l, _, _, err := r.read(ctx, link, true)
 	return l, err
 }
 
@@ -67,9 +67,19 @@ func (r Reader) Follow(ctx context.Context, link, _ string) (store.Linked, error
 // it was published too, as the page says it, Published, or the zero
 // Date for a page that does not say.
 func (r Reader) Article(ctx context.Context, link string) (store.Linked, Date, error) {
-	l, at, _, err := r.read(ctx, link)
+	l, at, _, err := r.read(ctx, link, false)
 	return l, at, err
 }
+
+// refusals are the answers of a site that does not let the app read its
+// page: a 401, a 403, a 451, or a 202, the answer of a check for robots.
+var refusals = []int{http.StatusAccepted, http.StatusUnauthorized, http.StatusForbidden, http.StatusUnavailableForLegalReasons}
+
+// refused is such an answer, a sources.ErrRefused in the words Fetch gave.
+type refused struct{ error }
+
+func (e refused) Unwrap() error      { return e.error }
+func (refused) Is(target error) bool { return target == sources.ErrRefused }
 
 // Cite is a link of a page with what the page says where it stands:
 // the words before it and the link's own words, in brackets, as a
@@ -82,15 +92,21 @@ type Cite struct {
 // with what the page says around each, the first of each link, in the
 // order of Links.
 func (r Reader) Cites(ctx context.Context, link string) (store.Linked, []Cite, error) {
-	l, _, cites, err := r.read(ctx, link)
+	l, _, cites, err := r.read(ctx, link, false)
 	return l, cites, err
 }
 
-func (r Reader) read(ctx context.Context, link string) (store.Linked, Date, []Cite, error) {
+// read reads the page link leads to, in lines too where lay says so, see
+// store.Linked.Laid: that reads the page a second time, and only research
+// has a use for it.
+func (r Reader) read(ctx context.Context, link string, lay bool) (store.Linked, Date, []Cite, error) {
 	if !r.Follows(link) {
 		return store.Linked{}, Date{}, nil, sources.ErrNotFollowed
 	}
 	ans, err := sources.Fetch(ctx, httpsOnly(r.Client), sources.Call{Address: link, Most: r.most(link)})
+	if slices.Contains(refusals, sources.Status(err)) && !errors.Is(err, sources.ErrLimited) {
+		err = refused{err}
+	}
 	if err != nil {
 		return store.Linked{}, Date{}, nil, err
 	}
@@ -103,12 +119,17 @@ func (r Reader) read(ctx context.Context, link string) (store.Linked, Date, []Ci
 	switch {
 	case strings.HasPrefix(kind, "text/html"):
 		var raw []Cite
-		l, raw = parse(ans.Body)
-		at = Published(ans.Body)
+		var desc string
+		l, raw, desc = parse(ans.Body)
+		if lay {
+			l.Laid = laid(ans.Body, desc)
+		}
+		says := saysOf(ans.Body)
+		at, l.Paywall = says.published(), says.paywall()
 		cites = absolute(link, raw)
-		l.Links = make([]string, len(cites))
+		l.Links, l.Said = make([]string, len(cites)), make([]string, len(cites))
 		for i, c := range cites {
-			l.Links[i] = c.Link
+			l.Links[i], l.Said[i] = c.Link, c.Said
 		}
 		l.Profiles = store.Profiles(l.Links)
 	case strings.HasPrefix(kind, "text/plain"):
@@ -188,7 +209,7 @@ const enough = 200
 // more than MaxText runes, so a long page costs no more than a short
 // one past that point. Everything it gives is plain text.
 func Parse(doc []byte) store.Linked {
-	l, cites := parse(doc)
+	l, cites, _ := parse(doc)
 	l.Links = make([]string, len(cites))
 	for i, c := range cites {
 		l.Links[i] = c.Link
@@ -218,8 +239,8 @@ func (c *cite) said() string {
 }
 
 // parse is Parse with the links as cites, of the part its text is read
-// from, in the order they stand.
-func parse(doc []byte) (store.Linked, []Cite) {
+// from, in the order they stand, and the page's description.
+func parse(doc []byte) (store.Linked, []Cite, string) {
 	var (
 		title, ogTitle, desc, ogDesc string
 		inTitle                      bool
@@ -338,10 +359,11 @@ func parse(doc []byte) (store.Linked, []Cite) {
 	for i, c := range links {
 		cites[i] = Cite{Link: c.href, Said: c.said()}
 	}
+	desc = sources.Plain(first(ogDesc, desc), sources.MaxTitle)
 	return store.Linked{
 		Title: sources.Plain(first(ogTitle, title), sources.MaxTitle),
-		Text:  joined(sources.Plain(first(ogDesc, desc), sources.MaxTitle), text),
-	}, cites
+		Text:  joined(desc, text),
+	}, cites, desc
 }
 
 // maxLinks is the most links of a page kept, from the part its text is
@@ -420,14 +442,60 @@ var published = []string{"article:published_time", "og:published_time", "datepub
 // application/ld+json holds.
 var datePublished = regexp.MustCompile(`"datePublished"\s*:\s*"([^"]{1,64})"`)
 
+// notFree is a part of a page that is not free to read in its structured
+// data, schema.org's isAccessibleForFree, which a news site gives a
+// search engine for an article behind its paywall, as true or false or
+// in quotes.
+var notFree = regexp.MustCompile(`(?i)"isAccessibleForFree"\s*:\s*"?(?:https?://schema\.org/)?false\b`)
+
+// tiers are the meta tags a page says in who may read it, free, metered
+// or locked, by their name or property in lower case.
+var tiers = []string{"article:content_tier", "og:article:content_tier"}
+
+// said is what a page says about itself to machines: its meta tags, the
+// first of each name, and its structured data.
+type said struct {
+	metas map[string]string
+	data  string
+}
+
 // Published is when a page says it was published: in its meta tags in
 // the order of published, then in its structured data, datePublished,
 // then in a meta tag named date. A page that says none of them, or says
 // it in a way that is no date, gives the zero Date.
-func Published(doc []byte) Date {
+func Published(doc []byte) Date { return saysOf(doc).published() }
+
+// paywall says the page says itself that it is not free to read, in a
+// meta tag of tiers or its structured data. A metered one may still hold
+// its whole text.
+func (s said) paywall() bool {
+	for _, key := range tiers {
+		if t := strings.ToLower(strings.TrimSpace(s.metas[key])); t == "locked" || t == "metered" {
+			return true
+		}
+	}
+	return notFree.MatchString(s.data)
+}
+
+func (s said) published() Date {
+	for _, key := range published {
+		if d := date(s.metas[key]); !d.IsZero() {
+			return d
+		}
+	}
+	if m := datePublished.FindStringSubmatch(s.data); m != nil {
+		if d := date(m[1]); !d.IsZero() {
+			return d
+		}
+	}
+	return date(s.metas["date"])
+}
+
+// saysOf reads what doc says about itself.
+func saysOf(doc []byte) said {
 	var data strings.Builder
 	inData := false
-	metas := map[string]Date{}
+	metas := map[string]string{}
 	z := xhtml.NewTokenizer(strings.NewReader(string(doc)))
 	for done := false; !done; {
 		tt := z.Next()
@@ -458,10 +526,10 @@ func Published(doc []byte) Date {
 						content = string(v)
 					}
 				}
-				if _, ok := metas[key]; !ok {
-					if d := date(content); !d.IsZero() {
-						metas[key] = d
-					}
+				// A date that is none gives way to one that is, as some
+				// pages leave the first empty.
+				if had, ok := metas[key]; !ok || date(had).IsZero() && !date(content).IsZero() {
+					metas[key] = content
 				}
 			case atom.Script:
 				for more := true; more; {
@@ -474,17 +542,7 @@ func Published(doc []byte) Date {
 			}
 		}
 	}
-	for _, key := range published {
-		if d, ok := metas[key]; ok {
-			return d
-		}
-	}
-	if m := datePublished.FindStringSubmatch(data.String()); m != nil {
-		if d := date(m[1]); !d.IsZero() {
-			return d
-		}
-	}
-	return metas["date"]
+	return said{metas: metas, data: data.String()}
 }
 
 // date reads a date as pages write it, with its time and zone or as a

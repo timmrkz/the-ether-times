@@ -90,6 +90,7 @@ import (
 	"sync"
 	"time"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/collect"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
@@ -438,11 +439,15 @@ func (f *Finder) find(ctx context.Context, after bool, tell func(Progress)) (Res
 	if told != nil {
 		told(Progress{Step: StepTrail, Total: room.trail})
 	}
-	trailed := f.trails(ctx, &m, briefs, have, in.leave, looked, probed, now, room.trail, &res, told)
+	at, step := trace.Start(ctx, "follow the trails")
+	trailed := f.trails(at, &m, briefs, have, in.leave, looked, probed, now, room.trail, &res, told)
+	step.End(nil)
 	found := Candidates(f.Kinds, have, briefs, in.leave, now)
 	traced, ask := f.plan(briefs, in, now, room.searches)
 	res.Traced, res.Yours, res.Left = traced.Stories, traced.Yours, traced.Left
-	started := f.origins(ctx, &m, ask, have, in.leave, probed, after, &res, told)
+	at, step = trace.Start(ctx, "search where stories started")
+	started := f.origins(at, &m, ask, have, in.leave, probed, after, &res, told)
+	step.End(nil)
 	found.Sources = append(found.Sources, traced.Sources...)
 	found.Sources = append(found.Sources, started.Sources...)
 	found.Sources = append(found.Sources, trailed.Sources...)
@@ -463,6 +468,7 @@ func (f *Finder) find(ctx context.Context, after bool, tell func(Progress)) (Res
 	}
 	sites := kinds{f.Kinds}.due(started.Sites, looked, in.sent, room.probes)
 	askedSite := map[string]bool{}
+	at, step = trace.Start(ctx, "ask the sites", trace.Int("sites", len(sites)))
 	for i, site := range sites {
 		if ctx.Err() != nil {
 			break
@@ -470,7 +476,9 @@ func (f *Finder) find(ctx context.Context, after bool, tell func(Progress)) (Res
 		if told != nil {
 			told(Progress{Step: StepSites, Done: i, Total: len(sites)})
 		}
-		src, kinds, err := f.ask(ctx, site)
+		one, asking := trace.Start(at, "ask a site")
+		src, kinds, err := f.ask(one, site)
+		asking.End(err)
 		if ctx.Err() != nil {
 			// Stopped while it asked: the site counts as not asked, so
 			// the next run asks it again rather than 20 briefs later.
@@ -497,6 +505,7 @@ func (f *Finder) find(ctx context.Context, after bool, tell func(Progress)) (Res
 			res.LeftOut = append(res.LeftOut, LeftOut{Source: store.Source{Kind: store.KindSite, Address: site.Link, Why: site.why(), By: ByWires}, Failed: []string{why}})
 		}
 	}
+	step.End(nil)
 	if told != nil && len(sites) > 0 {
 		told(Progress{Step: StepSites, Done: res.Asked, Total: len(sites)})
 	}
@@ -511,7 +520,9 @@ func (f *Finder) find(ctx context.Context, after bool, tell func(Progress)) (Res
 		}
 	}
 	gave := yieldOf(kept(briefs, now))
-	keep, read := f.readFound(ctx, &m, found.Sources, readPosts(briefs, have), probed, room.read, &res, told)
+	at, step = trace.Start(ctx, "read what was found")
+	keep, read := f.readFound(at, &m, found.Sources, readPosts(briefs, have), probed, room.read, &res, told)
+	step.End(nil)
 	res.Read = read
 	stopped := ctx.Err() != nil
 	err = f.Store.Update(func(d *store.Data) error {

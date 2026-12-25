@@ -10,6 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/store"
 )
 
@@ -281,7 +282,7 @@ func (c factCheck) asked(question, schema string, tokens int) Ask {
 func (c factCheck) lookAsk() Ask {
 	n := len(c.all)
 	a := c.asked(verdictsAsked, oneOf(verdicts, n), n*6+20)
-	a.Choices = verdicts
+	a.Name, a.Choices = "the fact check", verdicts
 	return a
 }
 
@@ -302,8 +303,10 @@ func (c factCheck) mendAsk(at []int) Ask {
 		entries[k] = fmt.Sprintf(`{"type":"object","additionalProperties":false,"required":["n","says","instead"],"properties":{"n":{"const":%d},"says":{"type":"string","maxLength":%d},"instead":{"type":"string","maxLength":%d}}}`, i+1, saysMost, most)
 		tokens += (saysMost+most)/3 + 20
 	}
-	return c.asked(fmt.Sprintf(mendsAsked, strings.Join(named, ", ")),
+	a := c.asked(fmt.Sprintf(mendsAsked, strings.Join(named, ", ")),
 		`{"type":"object","additionalProperties":false,"required":["mends"],"properties":{"mends":{"type":"array","prefixItems":[`+strings.Join(entries, ",")+`]}}}`, tokens)
+	a.Name = "the mending of the fact check"
+	return a
 }
 
 // mendMost is the most letters s may have mended: a little more than it
@@ -395,7 +398,7 @@ func ParseMends(answer string, at []int) ([]mend, error) {
 			return nil, errors.New("it did not mend the sentences in their order")
 		}
 		// It gives a headline back under the head it read it under.
-		out[k] = mend{says: oneLine(*m.Says), instead: strings.TrimSpace(strings.TrimPrefix(oneLine(*m.Instead), headlineHead))}
+		out[k] = mend{says: oneLine(*m.Says), instead: strings.TrimSpace(strings.TrimPrefix(uncounted(oneLine(*m.Instead)), headlineHead))}
 	}
 	return out, nil
 }
@@ -487,7 +490,7 @@ func askChecked[T any](ctx context.Context, e *Editor, r *Result, a Ask, parse f
 	r.FactChecks++
 	began := e.Store.Now()
 	defer func() { r.FactCheckMS += e.Store.Now().Sub(began).Milliseconds() }()
-	text, err := e.Model(ctx, fit(a))
+	text, err := e.Model(ctx, Fitted(fit(a), 1, parse))
 	if err == nil {
 		var v T
 		if v, err = parse(text); err == nil {
@@ -498,6 +501,9 @@ func askChecked[T any](ctx context.Context, e *Editor, r *Result, a Ask, parse f
 	var none T
 	return none, false
 }
+
+// errUnchecked is a check of drafts that did not answer, or was stopped.
+var errUnchecked = errors.New("the check of the drafts gave no answer")
 
 // checked is drafts, just written, as they go on their cards: looked at
 // sentence by sentence with check, each doubted sentence written as the
@@ -512,9 +518,13 @@ func askChecked[T any](ctx context.Context, e *Editor, r *Result, a Ask, parse f
 // the drafts as they are and marks nothing: Tim reads the sources
 // himself.
 func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, check func(drafts []store.Draft) factCheck) []store.Draft {
+	var err error
+	ctx, checking := trace.Start(ctx, "check the facts")
+	defer checking.EndWith(&err)
 	c := check(drafts)
 	rulings, ok := e.lookTwice(ctx, r, c)
 	if !ok {
+		err = errUnchecked
 		return drafts
 	}
 	var at []int
@@ -529,12 +539,14 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 	r.Doubted += len(at)
 	mends, ok := askChecked(ctx, e, r, c.mendAsk(at), func(answer string) ([]mend, error) { return ParseMends(answer, at) })
 	if !ok {
+		err = errUnchecked
 		return drafts
 	}
 	drafts, swaps := mended(r, drafts, c, at, mends, rulings)
 	now := check(drafts)
 	again, ok := e.look(ctx, r, now)
 	if !ok {
+		err = errUnchecked
 		return drafts
 	}
 	for k, i := range at {

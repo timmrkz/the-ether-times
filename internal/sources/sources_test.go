@@ -377,6 +377,11 @@ func TestPassing(t *testing.T) {
 			t.Errorf("%s: %v passing %v, want %v", c.address, err, got, c.passing)
 		}
 	}
+	// A refusal is the page reader's to tell, see ErrRefused: an API's no is
+	// about a key.
+	if _, err := Fetch(context.Background(), client, Call{Address: srv.URL + "/401"}); errors.Is(err, ErrRefused) || Status(err) != http.StatusUnauthorized || Status(nil) != 0 {
+		t.Errorf("a 401 of an API gives %v of status %d", err, Status(err))
+	}
 	// The status is kept under the same words, so Sources says what it said.
 	_, err := Fetch(context.Background(), client, Call{Address: srv.URL + "/503"})
 	if !errors.Is(err, ErrStatus) || !strings.HasSuffix(err.Error(), ", 503 Service Unavailable") {

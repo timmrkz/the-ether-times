@@ -51,7 +51,8 @@ before it. `substack.mjs` walks a brief handed to Substack.
 the search, the shortcuts and
 the theme in Settings, and a Collect on Today with an X account to connect
 again. `updates.mjs` walks Check and the channels on
-Updates. `report.mjs` walks Report a Problem, from the first words to
+Updates. `performance.mjs` walks Performance from nothing timed to a
+Collect it ran, step by step. `report.mjs` walks Report a Problem, from the first words to
 the report made.
 
 Every screen is walked but Acknowledgements, Sources from `today.mjs`,

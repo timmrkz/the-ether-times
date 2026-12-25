@@ -397,10 +397,14 @@ func TestTheSortingKeepsOtherNewsBesideTheStory(t *testing.T) {
 		{ID: 50, Quote: "The vote passed.", Page: "https://news.example/vote"},
 		{ID: 51, Quote: "Its fund grew.", Page: "https://news.example/fund", Beside: joins},
 	}
-	var asked string
+	var asked, told string
 	r := Run{Model: func(_ context.Context, a stories.Ask) (string, error) {
+		if a.Then == tellAsk {
+			told = a.User
+			return `{"background":"","sides":[{"who":"The fund","says":"It grew.","facts":[1]},{"who":"The vote","says":"It passed.","facts":[50,1]}],"maker":""}`, nil
+		}
 		asked = a.User
-		return `{"core":"","background":"","drop":[],"same":[{"id":50,"as":1}],"sides":[{"who":"The fund","says":"It grew.","facts":[51]},{"who":"The vote","says":"It passed.","facts":[50,51]}],"maker":""}`, nil
+		return `{"core":"","drop":[],"same":[{"id":50,"as":1}]}`, nil
 	}}
 	if _, err := r.narrow(t.Context(), st, pool, map[int][]int{}); err != nil {
 		t.Fatal(err)
@@ -413,6 +417,16 @@ func TestTheSortingKeepsOtherNewsBesideTheStory(t *testing.T) {
 	}
 	if len(res.Facts) != maxFacts || !has(50) || has(51) || has(1) {
 		t.Errorf("the file kept the story's new fact: %v, those of other news: %v and %v, %d facts in all", has(50), has(1), has(51), len(res.Facts))
+	}
+	// The sides are written from the file as it stands at the end, one of
+	// other news with it.
+	res.Facts[0].Beside = joins
+	res.Facts[0].ID = 1
+	if err := r.tell(t.Context(), st, &Counts{}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(told, "Of other news, beside the story: \""+joins+"\"\n1. ") {
+		t.Errorf("the sides are written from\n%s\nwant the facts of other news under what joins them", told)
 	}
 	if len(res.Sides) != 1 || !slices.Equal(res.Sides[0].Facts, []int{50}) {
 		t.Errorf("sides %v, want only the one on the vote, resting on fact 50 alone", res.Sides)
@@ -427,7 +441,7 @@ func TestResearchLeavesOutAnotherWorldThanTheStorys(t *testing.T) {
 		Links: []string{"https://news.example/other"}}}
 	read := pages{
 		"https://news.example/a":          {Text: "More people use World Chain."},
-		"https://news.example/other":      {Text: "How it is counted.", Links: []string{"https://news.example/usd1", "https://news.example/worldchain"}},
+		"https://news.example/other":      {Text: "How the users are counted.", Links: []string{"https://news.example/usd1", "https://news.example/worldchain"}},
 		"https://news.example/usd1":       {Title: "USD1 supply drops", Text: "World Liberty Financial cut the supply."},
 		"https://news.example/worldchain": {Title: "Growth", Text: "World Chain had 2,000 users."},
 	}
@@ -497,7 +511,7 @@ func aboutIn(t *testing.T, s store.Story, items []store.Item, read pages, split 
 		_, rest, _ := strings.Cut(user, "\nPage: ")
 		link, _, _ := strings.Cut(rest, "\n")
 		given = append(given, link)
-		_, text, _ := strings.Cut(user, "Text:\n")
+		_, text, _ := strings.Cut(user, "Text, in numbered lines:\n1. ")
 		text, _, _ = strings.Cut(text, "\n")
 		return `{"facts":[{"quote":"` + text + `","answers":[]}],"links":[` + strings.Join(picked, ",") + `],"note":"a page"}`
 	}}
@@ -527,8 +541,8 @@ func TestAPageAboutOtherNewsIsNeverNoted(t *testing.T) {
 			Links: []string{"https://news.example/coinbase", "https://news.example/court", "https://kleros.example/about", "https://news.example/title"}},
 		"https://news.example/coinbase": {Title: "Coinbase bets on AI", Text: "Coinbase lets AI agents trade.", Links: []string{"https://news.example/more"}},
 		"https://news.example/court":    {Text: "A juror of Kleros earns PNK for a ruling."},
-		"https://kleros.example/about":  {Text: "We rule on disputes."},
-		"https://news.example/title":    {Title: "What Kleros does", Text: "Jurors stake a token."},
+		"https://kleros.example/about":  {Text: "We rule on disputes with jurors."},
+		"https://news.example/title":    {Title: "What Kleros does", Text: "Jurors stake a token to vote."},
 	}
 	res, given := about(t, s, items, read, nil)
 	want := []string{"https://news.example/kleros", "https://news.example/court", "https://kleros.example/about", "https://news.example/title"}
@@ -655,7 +669,7 @@ func TestAPageTheItemsOrTheNoteLinkIsAlwaysNoted(t *testing.T) {
 	read := pages{
 		"https://news.example/kleros": {Text: "The cooperative of Kleros voted to put half its work into AI."},
 		"https://forum.example/t/12":  {Text: "The budget passed with 57.76 % of the votes."},
-		"https://court.example/case":  {Text: "The case was closed."},
+		"https://court.example/case":  {Text: "The case was closed on Monday."},
 	}
 	_, given := about(t, s, items, read, nil)
 	for link := range read {
@@ -712,7 +726,7 @@ func TestResearchOfAHackAsksForItsChain(t *testing.T) {
 		s := store.Story{ID: "s", Items: []string{"a"}, Headline: "Exploit drains Black Check"}
 		items := []store.Item{{ID: "a", URL: "https://news.example/check", Title: "Exploit drains Black Check", Text: text, Links: []string{"https://github.com/check/contract"}}}
 		m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
-			_, page, _ := strings.Cut(user, "Text:\n")
+			_, page, _ := strings.Cut(user, "Text, in numbered lines:\n1. ")
 			page, _, _ = strings.Cut(page, "\n")
 			return `{"facts":[{"quote":"` + page + `","answers":[1]}],"links":[],"note":"a page"}`
 		}}

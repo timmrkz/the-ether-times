@@ -14,11 +14,13 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/brief"
 	"ethertimes/internal/keys"
 	"ethertimes/internal/publish"
 	"ethertimes/internal/publish/ghost"
 	"ethertimes/internal/publish/substack"
+	"ethertimes/internal/research"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
 	istore "ethertimes/internal/store"
@@ -95,7 +97,7 @@ func (s *EtherTimes) Polish(id string) (review.Today, error) {
 }
 
 // draft is Redraft, or Polish with polish.
-func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) {
+func (s *EtherTimes) draft(id, asked string, polish bool) (_ review.Today, err error) {
 	brief, err := s.open()
 	if err != nil {
 		return review.Today{}, err
@@ -109,6 +111,12 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) 
 	// leaves the story to this Write while it runs, see redrafts.
 	ctx, done := s.begin(brief, id, workAs{})
 	defer done()
+	name := "write"
+	if polish {
+		name = "polish"
+	}
+	ctx, run := startTimed(ctx, name, true, trace.Word("story", id))
+	defer run.EndWith(&err)
 	// The user waits on the Write they pressed, so research's asks wait
 	// while it runs, see engine.Machine.HoldBehind.
 	if s.holdBehind != nil {
@@ -148,6 +156,12 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) 
 		return s.worked(err)
 	}
 	theLog.line(zerolog.InfoLevel, "today").Msg("a redraft starts")
+	if err := s.tellFirst(ctx, brief, id, e); err != nil {
+		if stopped(ctx) {
+			return s.stoppedToday()
+		}
+		return review.Today{}, err
+	}
 	round, unread, took, err := e.Redraft(ctx, brief, id, asked)
 	theLog.line(zerolog.InfoLevel, "today").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("unwanted_bridges", took.Unwanted).Int("hyped", took.Hyped).Int("long_headlines", took.LongHeadlines).Int("torn", took.Torn).Int("short", took.Short).Int("core_misses", took.CoreMisses).Int("thin", took.Thin).Int("made", took.Made).EmbedObject(factCheckOf(took)).Msg("the redraft's asks ended")
 	if len(unread) > 0 {
@@ -168,6 +182,30 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) 
 	}
 	drafted = true
 	return s.worked(s.review.Redrafted(brief, id, round, asked))
+}
+
+// tellFirst writes the background of a story whose research was stopped
+// before it wrote one, so no drafts are written from its facts alone. A story
+// never researched has no facts, and is drafted from its items. When no
+// answer of the model fits, the drafts are written without it, as research's
+// own are, the list of what research did says so, and the next Write asks
+// again.
+func (s *EtherTimes) tellFirst(ctx context.Context, brief, id string, e *stories.Editor) error {
+	story, _, err := s.storyOf(brief, id)
+	if err != nil {
+		return err
+	}
+	found := story.Found()
+	if e.Model == nil || found == nil || !found.ToTell() {
+		return nil
+	}
+	began := time.Now()
+	told, fits, err := research.Run{Model: e.Model, Now: s.store.data.Now}.Tell(ctx, *found)
+	theLog.line(zerolog.InfoLevel, "today").Err(err).Int("facts", len(found.Facts)).Bool("background_failed", !fits).Int64("ms", time.Since(began).Milliseconds()).Msg("the background a stopped research left out was written")
+	if err != nil {
+		return err
+	}
+	return s.review.Told(brief, id, told)
 }
 
 // Drafting is how far Write has come on a story, from 0 to 1, what its
@@ -256,6 +294,20 @@ type workAs struct {
 	// taken in began, so Undo knows whether the act it takes back
 	// started it, see redrafts.left.
 	after int64
+}
+
+// by says who began the work, for its line in the timings: a press, the
+// taking in of a story, the app itself, or the app coming back.
+func (w workAs) by() string {
+	switch {
+	case w.resumed:
+		return "relaunch"
+	case w.byApp:
+		return "app"
+	case w.taken:
+		return "taken in"
+	}
+	return "press"
 }
 
 // errStopped is why work Tim stopped by hand ended.
@@ -732,6 +784,11 @@ func (s *EtherTimes) publisher() *publish.Publisher {
 					s.store.data.Read(func(d *istore.Data) { host = d.Text(istore.GhostAddress) })
 					return host
 				},
+				TestTo: func() string {
+					var to string
+					s.store.data.Read(func(d *istore.Data) { to = d.Text(istore.GhostTestTo) })
+					return to
+				},
 				Kept: func(err error) {
 					theLog.line(zerolog.WarnLevel, "brief").Err(err).Msg("the post of a test email stays in Ghost as a draft")
 				}}
@@ -763,8 +820,9 @@ func (s *EtherTimes) sent(id, what string, fn func(ctx context.Context) error) (
 	return s.previewOf(id)
 }
 
-// TestEmail sends the brief as it is now to Tim's own address in Ghost
-// only, and a brief that went out as it went, as often as Tim likes.
+// TestEmail sends the brief as it is now to Tim's own address
+// only, see store.GhostTestTo, and a brief that went out as it went, as often as Tim likes.
+// The preview says which address that was, and the log never does.
 func (s *EtherTimes) TestEmail() (review.Preview, error) {
 	if !s.ghostOn() {
 		return review.Preview{}, errGhostOff
@@ -773,7 +831,15 @@ func (s *EtherTimes) TestEmail() (review.Preview, error) {
 	if id == "" {
 		return review.Preview{}, errors.New("there is no brief yet")
 	}
-	return s.sent(id, "test email", func(ctx context.Context) error { return s.publisher().Test(ctx, id) })
+	var to string
+	p, err := s.sent(id, "test email", func(ctx context.Context) (err error) {
+		to, err = s.publisher().Test(ctx, id)
+		return err
+	})
+	if err == nil {
+		p.TestTo = to
+	}
+	return p, err
 }
 
 // errGhostOff is a send through Ghost with Ghost switched off in

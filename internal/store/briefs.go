@@ -134,12 +134,77 @@ func (s Series) Day(i int) time.Time {
 	return s.First.AddDate(0, 0, i)
 }
 
+// The marks of a page's lines, see Linked.Laid. FactMark is none of a page's:
+// it is a fact research kept of one, which says all of it by itself.
+const (
+	HeadMark    = "# "
+	EntryMark   = "- "
+	NumberMark  = "* "
+	FactMark    = "= "
+	ColumnsMark = "|| "
+	LooseMark   = "|- "
+	RowMark     = "| "
+	CellMark    = " | "
+)
+
+// Heading is the heading a line of Linked.Laid is and how many stand over it
+// and itself, or 0 for a line that is none.
+func Heading(line string) (depth int, text string) {
+	text = strings.TrimLeft(line, "#")
+	depth = len(line) - len(text)
+	if depth == 0 || text != "" && !strings.HasPrefix(text, " ") {
+		return 0, ""
+	}
+	return depth, strings.TrimSpace(text)
+}
+
+// Unmarked is a line of Linked.Laid without the mark it starts with.
+func Unmarked(line string) string {
+	if depth, text := Heading(line); depth > 0 {
+		return text
+	}
+	for _, m := range []string{EntryMark, NumberMark, FactMark, ColumnsMark, LooseMark, RowMark} {
+		if s, ok := strings.CutPrefix(line, m); ok {
+			return s
+		}
+	}
+	return line
+}
+
+// Tabled says a line of Linked.Laid is of a table.
+func Tabled(line string) bool {
+	return strings.HasPrefix(line, ColumnsMark) || strings.HasPrefix(line, LooseMark) || strings.HasPrefix(line, RowMark)
+}
+
+// Prose is text laid out in lines as it reads with no marks: its headings,
+// paragraphs and entries, without the rows of its tables, which say nothing
+// once the names of their columns are cut off.
+func Prose(text string) string {
+	var b strings.Builder
+	for l := range strings.Lines(text) {
+		if l = strings.TrimSuffix(l, "\n"); !Tabled(l) {
+			b.WriteString(Unmarked(l) + "\n")
+		}
+	}
+	return strings.TrimSpace(b.String())
+}
+
 // Linked is what one link of an item leads to: the link, as it stands in
 // Item.Links, the page's title, and the text that says what it is.
 type Linked struct {
 	URL   string `json:"url"`
 	Title string `json:"title,omitempty"`
 	Text  string `json:"text,omitempty"`
+	// Laid is Text with each paragraph, entry of a list and row of a table
+	// on a line of its own, for research to point at, never written, and
+	// empty where the reader does not give it. A heading starts with
+	// HeadMark, or as many # as headings stand over what follows, itself
+	// among them, as Markdown has them, and # alone ends them all. An entry
+	// starts with EntryMark, a number with its name with NumberMark, and a
+	// row with RowMark, its cells CellMark apart. A row that starts with
+	// ColumnsMark names the columns of those under it, which have as many
+	// cells, and one with LooseMark has numbers the page does not name.
+	Laid string `json:"-"`
 	// Followed says the kind that knows the link's site read it, rather
 	// than the item's source saying it beside the link, so a later item
 	// with the same link takes it and the link is not read again.
@@ -148,6 +213,13 @@ type Linked struct {
 	// written: a brief keeps what a page says, not where it leads, but
 	// for the accounts it links to, Profiles.
 	Links []string `json:"-"`
+	// Said is what the page says around each of Links, the words before it
+	// and its own, never written either. Nil where its reader has none.
+	Said []string `json:"-"`
+	// Paywall says the page itself says it is not free to read, so its
+	// text may be the teaser before the wall, never written: only research
+	// asks, as it reads the page.
+	Paywall bool `json:"-"`
 	// Profiles is the accounts on X and Farcaster the page links to, or
 	// that its source gives it, kept so Tags can suggest them, see
 	// Profiles.

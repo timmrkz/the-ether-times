@@ -419,3 +419,107 @@ work, 30 % of it on the notes of pages and 23 % on choosing the next ones.
   story for the next Research.
 - What a run finds, its facts, its questions and where it stops, is
   otherwise as before.
+
+## Later: no turn of the model for nothing
+
+The user, 25 December 2026: "We shouldn't just blindly feed a paywall into
+a model in order to figure out what's happening here", and they wanted
+what is of the same kind between the layers found too, made lighter and as
+fast as possible. Read from their report of 24 December 2026:
+
+- 30 of the 702 pages research kept held nothing to read: a post that is
+  only a link, an account's page on X, a robot check, a copyright line. Go
+  tells 26 of them. The other four are a site's slogan, which is left to the
+  model, since news is told in as few words.
+  Each took a turn of the model and one of a run's pages, and two of them
+  closed a question as answered by nothing.
+- 73 of 1,089 links on the trail could not be read. Each took one of the
+  four places of a turn, so such a turn read three pages or fewer.
+- Each sorting wrote the background, the sides and whose work the news is.
+  Only what the last one wrote was read by anyone.
+- 40 of 77 stories ended with three questions of their own open, which
+  is all one may have. Each plan still wrote up to three more, and the app
+  threw them away. The plan also went through the questions answered
+  before.
+- The line on what a page is, written for every page, was read by nothing.
+
+So:
+
+- **Go says what is no page**, `nothingOn`, before the model is asked: no
+  words of its own, a paywall with only a teaser, a login or a check for
+  robots. A page says itself that it is not free to read, in
+  `article:content_tier` or schema.org's `isAccessibleForFree`,
+  `store.Linked.Paywall`. A long text is read whatever it declares. Such a
+  page is not read, as one the site refused, and the trail says why. A post
+  is asked only for words of its own, since X never gives a wall, and one
+  that says nothing but where to read on gives its links to the next turns.
+- **The next link takes its place** in the same turn, `state.spares`, also
+  for a page that is gone or says what another said. The spares are chosen
+  as the turn begins, so what a run finds does not depend on which answer
+  came first. A site that lets nobody in twice waits at the back, but for
+  one a page of was read in the run: a forum keeps its members' pages to
+  itself and not its threads.
+- **A turn's pages are read at once**, `Run.ahead`, so a slot of the model
+  does not wait for the web.
+- **What is written from the whole file is written once**, as the run
+  ends, `Run.tell`, after the last check and on the same words, so the file
+  is not read twice. The core is written by the first sorting, since the
+  items it tells do not change. A run stopped by hand has its facts and no
+  background yet, since Stop ends the work at once. One that had a
+  background keeps it, and `store.Research.Untold` says it is older than the
+  facts. Whichever comes next, Write or Research, writes it first,
+  `Run.Tell`, so no drafts are written from the facts alone. Where no answer
+  of the model fits, the drafts are written without it, and the history of
+  research says that it could not be written, and once it was.
+- **The plan goes through the open questions once each**, with the facts that
+  answer one or the links that may, and raises only as many new ones as there
+  is room for as it is asked. Room it makes itself, by answering one, is the
+  next plan's. Before, half of it was a list of the questions answered long
+  ago. Holding that list to the open ones by its schema alone was tried and
+  is wrong: the model then named each of them, and closed five of eight with
+  a fact on the same subject, like "the scheme is under audit" for when the
+  audit ends. Told that most questions have no answer yet it closed none, an
+  answered one either. So the ask says what an answer is, with an example.
+- Dropped: sorting only when the file is full, since a fact two pages tell
+  would count as two and close its question sooner. Leaving the links out
+  of the last turn's notes, since a question with no link left is told to
+  the drafts as not found. Reading the length of a page alone: of the 24
+  kept pages of 200 to 299 letters 21 gave facts.
+
+## Later: the model points at a line, and a row says its columns
+
+In the reports of 19 to 24 December 2026 facts were thrown away since the
+model had not copied their sentence word for word, and their questions were
+closed for good. Pointing at a line fixed that, and then lost the numbers
+of dashboards, 22 of the 195 facts of data stories, since a page came as
+one run of text, with RISE's numbers beside Base's name.
+
+- **A number, not a quote.** A page comes to the model in numbered lines,
+  `linesOf`, and it answers with the line of each fact. Go takes the words.
+- **A page followed is read as it is built.** `laid` in
+  `internal/sources/page/` gives a heading, an entry, a number with its
+  name and a row under the names of its columns, each on a line with its
+  mark, `store.Linked.Laid`. The archive keeps it as the text of the page.
+- **What joins a number to its name is the page's own structure,** one
+  element that holds the two, or a cell and the head of its column, never
+  that one stands after the other. An entry of a list ends where the page
+  ends it. A row that does not fit its columns, two sums side by side and a
+  line made of short ones are shown to the model and are no fact: a missing
+  fact is better than a wrong one.
+- **The fact says it whole.** The page, every heading the number stands
+  under, the group of its row, and each number after its column's name, so a
+  draft and the fact check need no table. "2026 (planned)" over "Costs" is
+  another number than "2025". The page's name goes only before a number with
+  its name and a row, since a page lists headlines of other news too.
+- **One number for many names is one fact.** "TVL by chain: Ethereum $11.1b,
+  Base $394m" is one line. Told apart, the model took all eight facts it may
+  give from the first list of Aave's page, and none of the fees the story
+  was about.
+- **New heads start new columns,** also in the middle of a table. A row of
+  heads with a value in it is a row, like a total.
+- **A fact kept stays one.** The archive gives it to the next story with a
+  mark of its own, `store.FactMark`. The marks are for `linesOf` alone:
+  `store.Prose` takes them off what goes into a draft or a question.
+- Dropped: a table given to the model as it stands with a fact of its own
+  words, since that is a copy again, and a reader for each dashboard, since
+  the pages research opens are not known before.

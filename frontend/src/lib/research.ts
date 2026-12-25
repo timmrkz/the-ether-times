@@ -158,16 +158,26 @@ export function history(r: ResearchLine | undefined, live?: Live, now: Date = ne
     const row = (kind: Row["kind"], time: string, words: string, link = "", more = "", step: Partial<Row> = {}) =>
       rows.push({ kind, answer: false, whole: "", question: "", note: "", time, timed: false, words, link, more, run: run.n, up: false, down: false, ...step });
     if (live && run === live.run) row("now", at(live.since || run.start), doing(live) || "Starting");
-    if (run.drafted) row("drafted", at(run.drafted), "Written");
+    // A Write after the run's drafts may add a step, which stands over them.
+    let landed = !run.drafted;
+    const lands = () => {
+      if (!landed) row("drafted", at(run.drafted), "Written");
+      landed = true;
+    };
     // The bridges answer one question, so it is asked once over them.
     let last = "";
     for (const s of run.steps ?? []) {
+      if (!landed && !(Date.parse(s.at ?? "") > Date.parse(run.drafted ?? ""))) {
+        lands();
+        last = "";
+      }
       const asked = s.asked || s.words || "";
       if (`${s.what} ${asked}` !== last) row("asked", at(s.at), asked, "", "", s.note ? { whole: s.words ?? "", note: s.note } : {});
       last = `${s.what} ${asked}`;
       if (s.found) row("found", at(s.at), s.short || s.answer || "Found", s.link, "", { answer: true, whole: s.answer ?? "", question: s.asked ? (s.words ?? "") : "" });
-      else row(s.failed ? "failed" : "nothing", at(s.at), s.failed ? "Could not be looked for" : "Not found", "", "", { answer: true });
+      else row(s.failed ? "failed" : "nothing", at(s.at), s.failed ? (s.what === "background" ? "Could not be written" : "Could not be looked for") : "Not found", "", "", { answer: true });
     }
+    lands();
     for (const p of run.pages) {
       const kind = p.failed ? "failed" : p.facts > 0 ? "found" : "nothing";
       row(kind, at(p.at), shortLink(p.link), p.link, gave(p));

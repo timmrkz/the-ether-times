@@ -205,9 +205,9 @@ func TestAQuestionAskedLateIsSearchedBeforeItIsClosed(t *testing.T) {
 	m := &model{narrow: keepAll, plan: func(string) string {
 		plans++
 		if plans == 2 {
-			return `{"answered":[],"leads":[],"own":[{"text":"Which providers run nodes for the client teams?","serves":1,"from":1,"guess":"Quicknode and Alchemy","links":[]}]}`
+			return `{"open":[],"own":[{"text":"Which providers run nodes for the client teams?","serves":1,"from":1,"guess":"Quicknode and Alchemy","links":[]}]}`
 		}
-		return `{"answered":[],"leads":[],"own":[]}`
+		return `{"open":[],"own":[]}`
 	}, note: func(user string) string {
 		switch {
 		case strings.Contains(user, "Page: https://news.example/devnet"):
@@ -302,21 +302,54 @@ func TestTheArchiveGivesOnlyPagesAboutTheStory(t *testing.T) {
 	}
 }
 
-// The archive is the last place to look: a question a link of the story
-// is still for is not searched, and is once no lead is left for it.
-func TestTheArchiveIsAskedOnlyWhenNoLeadIsLeft(t *testing.T) {
+// The archive takes its turn beside the links: a question of Settings one is
+// still for is searched too, one of the story is left to askArchive, whose
+// model picks among the pages, until no link is left for it, and what the app has on the news is read in the first
+// turn, beside the story's items and before a link that says little of it.
+// Until 25 December 2026 it was asked once no link was left, though a page
+// of it paid off about twice as often as a link followed.
+func TestWhatTheArchiveHasIsReadBesideTheLinks(t *testing.T) {
 	t.Parallel()
 	s, items := story()
 	a := ArchiveFrom(slices.Values(briefs([]store.Item{{URL: "https://other.example/1", Title: "Devnet 3 starts in Berlin"}})), nil)
 	res := store.Research{}
 	st := newState(&res, s, items, []string{"What exactly happened?"}, nil)
 	st.forLead("https://github.com/ethereum/pm/issues/1", 1)
+	if n := st.search(a); n != 1 {
+		t.Fatalf("%d leads from the archive for a question a link is still for, want its one", n)
+	}
+	own := store.Research{Questions: []store.Question{{ID: 1, Text: "Who runs devnet 3 in Berlin?", Own: true, State: store.QuestionOpen}}}
+	st = newState(&own, s, items, nil, nil)
+	st.forLead("https://github.com/ethereum/pm/issues/1", 1)
 	if n := st.search(a); n != 0 {
-		t.Fatalf("%d leads from the archive for a question a link is still for, want none", n)
+		t.Errorf("%d leads for a question of the story a link is still for, want it left to askArchive", n)
 	}
 	st.drop("https://github.com/ethereum/pm/issues/1")
 	if n := st.search(a); n != 1 {
-		t.Errorf("%d leads once no link is left for the question, want the archive's one", n)
+		t.Errorf("%d leads for it once no link is left, want the archive's one", n)
+	}
+
+	items[0].Links = []string{"https://site.example/a-wallet-for-everyone", "https://site.example/about-us-and-more", "https://site.example/how-to-buy-coins", "https://site.example/our-privacy-rules"}
+	run := Run{Model: (&model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"a page"}` }}).ask, Archive: a,
+		Questions: []string{"What exactly happened?"}, Read: func(_ context.Context, link string) (Page, error) {
+			return Page{Text: "Devnet 3, " + link}, nil
+		}}
+	first := Turn{}
+	run.Told = func(t Turn) {
+		if t.Turn == 1 {
+			first = t
+		}
+	}
+	got, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var read []string
+	for _, r := range got.Trail {
+		read = append(read, r.Link)
+	}
+	if want := []string{clean(items[0].URL), "https://other.example/1"}; len(read) < 2 || !slices.Equal(read[:2], want) || first.Archive != 1 {
+		t.Errorf("read %q, %d leads of the archive in the first turn, want %q first", read, first.Archive, want)
 	}
 }
 

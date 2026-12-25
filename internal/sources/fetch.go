@@ -106,6 +106,11 @@ var (
 	ErrLimited = fmt.Errorf("%w, its limit of requests is spent for now", ErrStatus)
 )
 
+// ErrRefused is a site that does not let the app read its page, told by the
+// page reader alone, which asks the site itself: the same answer of an API
+// is about a key, a limit or the one thing asked for.
+var ErrRefused = errors.New("the site does not let the app read it")
+
 // statusError is an answer that was neither the document nor a 304,
 // with its status kept, and how long the source asked to be left alone,
 // its Retry-After in seconds, so Passing can tell one that may pass.
@@ -117,6 +122,14 @@ type statusError struct {
 
 func (e *statusError) Error() string { return e.err.Error() }
 func (e *statusError) Unwrap() error { return e.err }
+
+// Status is the status of the answer err tells of, 0 for any other error.
+func Status(err error) int {
+	if s, ok := errors.AsType[*statusError](err); ok {
+		return s.code
+	}
+	return 0
+}
 
 // answered is the error of res from host, which ends with the status,
 // 503 Service Unavailable.

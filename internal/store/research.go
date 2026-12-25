@@ -18,6 +18,10 @@ type Research struct {
 	// needs to follow it, both the model's words over the facts.
 	Core       string `json:"core,omitempty"`
 	Background string `json:"background,omitempty"`
+	// Untold says facts changed since Background and Sides were written
+	// from them, as after a run stopped before its end, so the next run or
+	// Write writes them again, see ToTell.
+	Untold bool `json:"untold,omitempty"`
 	// Course is how the number of a data story moved, day by day, worked
 	// out from the dashboard's own days, never by the model, see
 	// data.Course. Empty for news, and where the days could not be read.
@@ -66,6 +70,12 @@ func (s *Story) Found() *Research {
 	return s.Research
 }
 
+// ToTell says the background is still to be written from the facts there
+// are: a run was stopped before it wrote one, or since its facts changed.
+func (r *Research) ToTell() bool {
+	return len(r.Facts) > 0 && (r.Untold || r.Background == "")
+}
+
 // Ran is one run of research: when it started, and when the drafts
 // written from what it found landed, zero while none did.
 type Ran struct {
@@ -105,6 +115,15 @@ const StepBridge = "bridge"
 // the page at its link that says so.
 const StepReason = "reason"
 
+// StepWords is the words the drafts are written from, never found: neither
+// the story's items nor what research read says what the story is.
+const StepWords = "words"
+
+// StepBackground is the background, see Research.Background, in the list only
+// where it could not be written, and then again once it is: a story whose
+// drafts were written without it says so.
+const StepBackground = "background"
+
 // Bridge says what lies between a fact and the story's news, so a draft
 // that tells both says how they belong together: Eigen Labs closes EigenDA,
 // its data service, to work on AI, so its customers move. Words is that in
@@ -117,6 +136,9 @@ type Bridge struct {
 	// story's first. Fact is then the fact that says so, see Research.Why.
 	Reason bool `json:"reason,omitempty"`
 	Fact   int  `json:"fact,omitempty"`
+	// Told says the core tells this reason already, so no draft is asked
+	// for it beside the core.
+	Told bool `json:"told,omitempty"`
 	// Short is Words as the history has it on one line, for a reason what
 	// the sentence of its fact says.
 	Short string `json:"short,omitempty"`
@@ -307,7 +329,8 @@ const (
 type Read struct {
 	Link  string `json:"link"`
 	Print string `json:"print,omitempty"`
-	// Note is what the page gave, in one line, Facts how many facts.
+	// Note is why a page that opened was not read, and on one read before
+	// 25 December 2026 what it gave, in one line. Facts is how many facts.
 	Note  string `json:"note,omitempty"`
 	Facts int    `json:"facts,omitempty"`
 	// Strayed is how many facts of other news it gave that were left out,
@@ -317,6 +340,11 @@ type Read struct {
 	// could not be read.
 	Dead   bool   `json:"dead,omitempty"`
 	Failed string `json:"failed,omitempty"`
+	// Refused says the site did not let the app read it: it answered with a
+	// no, or with a check for robots. What was read then, if anything, is
+	// the app's own copy. A paywall or a login is of one page and is said in
+	// Failed alone.
+	Refused bool `json:"refused,omitempty"`
 	// Other says it names nothing the story is about, so the model never
 	// read it and it says nothing of its site or its question.
 	Other bool `json:"other,omitempty"`
@@ -328,14 +356,42 @@ type Read struct {
 	// page read before runs kept them, 17 December 2026.
 	Run int       `json:"run,omitempty"`
 	At  time.Time `json:"at,omitzero"`
+	// Lead is how it was found, as its lead stood when it was picked, its
+	// Link left out, and Question the question it was read for, so a report
+	// says which ways of finding a page pay off. Lead is nil for a page read
+	// before 25 December 2026.
+	Lead     *Lead `json:"lead,omitempty"`
+	Question int   `json:"question,omitempty"`
+	// Weighed is what it was picked by, nil where the embedding model did
+	// not compare it. Research learns from it, with what the page came to,
+	// what each of these is worth.
+	Weighed *Weighed `json:"weighed,omitempty"`
+}
+
+// Weighed is what was known of a page before it was read: how close it was
+// by meaning to the story's news and to the open question it was closest to,
+// how many words of the news it shared, and the logarithm of how often pages
+// of its form had paid off. How many links away it lay is its Lead's Step.
+// Way says how the numbers were made, see weighedWay in internal/research.
+type Weighed struct {
+	Way   int     `json:"way"`
+	News  float64 `json:"news"`
+	Asked float64 `json:"asked"`
+	Words int     `json:"words"`
+	Form  float64 `json:"form"`
 }
 
 // Lead is a link research saw and may read: why, from which page, and
 // how many links from the story's own items it lies.
 type Lead struct {
-	Link string `json:"link"`
+	Link string `json:"link,omitempty"`
 	Why  string `json:"why,omitempty"`
 	From string `json:"from,omitempty"`
+	// Said is what the page From says where the link stands, where the
+	// address has no words of its own, a post's, cut to a line. It is for
+	// the run that reads that page and never written: they are the words of
+	// others beside a link nobody may open, and a brief keeps its research.
+	Said string `json:"-"`
 	Step int    `json:"step"`
 	// For is the questions it may answer, by ID.
 	For []int `json:"for,omitempty"`

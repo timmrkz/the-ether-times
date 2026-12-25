@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -74,6 +75,35 @@ func TestAPageWithoutAnArticleReadsItsBody(t *testing.T) {
 	}
 }
 
+// A page that says it is not free to read is told from one that is, in
+// each way sites say it, so research can tell a teaser from an article.
+func TestAPageSaysItIsBehindAPaywall(t *testing.T) {
+	t.Parallel()
+	const text = `<article><p>The bank moves its deposits onto Ethereum.</p></article>`
+	for name, c := range map[string]struct {
+		head string
+		want bool
+	}{
+		"nothing said":                {``, false},
+		"locked":                      {`<meta property="article:content_tier" content="locked">`, true},
+		"metered, in capitals":        {`<meta name="article:content_tier" content="Metered">`, true},
+		"free":                        {`<meta property="article:content_tier" content="free">`, false},
+		"not free for search engines": {`<script type="application/ld+json">{"@type":"NewsArticle","isAccessibleForFree": false}</script>`, true},
+		"in quotes":                   {`<script type="application/ld+json">{"isAccessibleForFree":"False","hasPart":{"cssSelector":".body"}}</script>`, true},
+		"free for all":                {`<script type="application/ld+json">{"isAccessibleForFree":true}</script>`, false},
+		"in a script that runs":       {`<script>var a = {"isAccessibleForFree":false}</script>`, false},
+	} {
+		srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte("<!doctype html><html><head>" + c.head + "</head><body>" + text + "</body></html>"))
+		}))
+		l, err := Reader{Client: srv.Client()}.Follow(t.Context(), srv.URL, "")
+		srv.Close()
+		if err != nil || l.Paywall != c.want || l.Text != "The bank moves its deposits onto Ethereum." {
+			t.Errorf("%s: paywall %v, text %q, %v, want %v and its text", name, l.Paywall, l.Text, err, c.want)
+		}
+	}
+}
+
 // What the reader asks of a server and what it makes of the answer: an
 // HTML page read, plain text kept, a page drawn by JavaScript, a picture
 // and a page sent on to http not read, each saying why.
@@ -126,6 +156,32 @@ func TestTheReaderSaysWhatItCouldNotRead(t *testing.T) {
 	}
 	if _, err := r.Follow(ctx, "http://example.org/", ""); !errors.Is(err, sources.ErrNotFollowed) {
 		t.Errorf("a link on http gives %v, want ErrNotFollowed", err)
+	}
+}
+
+// A site that does not let the app read its page is told from one that has
+// no such page, is down, or takes no more requests for now, in the words of
+// any other answer.
+func TestASiteThatRefusesIsToldFromOneThatFails(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/limit" {
+			w.Header().Set("X-Ratelimit-Remaining", "0")
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		code, _ := strconv.Atoi(r.URL.Path[1:])
+		w.WriteHeader(code)
+	}))
+	defer srv.Close()
+	for path, want := range map[string]bool{"/401": true, "/403": true, "/451": true, "/202": true, "/404": false, "/500": false, "/limit": false, "/429": false} {
+		_, err := Reader{Client: srv.Client()}.Follow(context.Background(), srv.URL+path, "")
+		if !errors.Is(err, sources.ErrStatus) || errors.Is(err, sources.ErrRefused) != want {
+			t.Errorf("%s: %v is a refusal: %v, want %v", path, err, errors.Is(err, sources.ErrRefused), want)
+		}
+		if path == "/403" && !strings.HasSuffix(err.Error(), "the source answered with an error, 403 Forbidden") {
+			t.Errorf("a refusal reads %q, want the words of any other answer", err)
+		}
 	}
 }
 
@@ -193,7 +249,7 @@ func TestAPageKeepsTheLinksOfItsText(t *testing.T) {
 	doc := `<html><body><nav><a href="/menu">Menu</a></nav><article><p>` + strings.Repeat("The fork moves the gas limit for every client team. ", 6) +
 		`<a href="/posts/devnet-3">the devnet</a> <a href="https://github.com/ethereum/pm/issues/1#c">the call</a> <a href="#top">top</a> <a href="mailto:a@b.example">mail</a></p></article>` +
 		`<a href="https://elsewhere.example/">outside the article</a></body></html>`
-	l, raw := parse([]byte(doc))
+	l, raw, _ := parse([]byte(doc))
 	if !slices.Equal(Parse([]byte(doc)).Links, []string{"/posts/devnet-3", "https://github.com/ethereum/pm/issues/1#c", "#top", "mailto:a@b.example"}) {
 		t.Errorf("Parse kept links %q", Parse([]byte(doc)).Links)
 	}
@@ -231,8 +287,12 @@ func TestALinkKeepsWhatThePageSaysAroundIt(t *testing.T) {
 	doc := `<html><body><article><p>` + strings.Repeat("Stablecoins moved a lot this week. ", 8) +
 		`The regulator said at the <a href="https://senate.example/hearings/oversight">hearing on <b>Tuesday</b></a> that the coin is fully backed.</p>` +
 		`<p>Sponsored: <a href="https://ads.example/x">Buy now</a></p></article></body></html>`
-	_, raw := parse([]byte(doc))
-	cites := absolute("https://news.example/a", raw)
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(doc)) }))
+	defer srv.Close()
+	l, cites, err := (Reader{Client: srv.Client()}).Cites(context.Background(), srv.URL+"/a")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(cites) != 2 {
 		t.Fatalf("cites %+v, want two", cites)
 	}
@@ -241,6 +301,10 @@ func TestALinkKeepsWhatThePageSaysAroundIt(t *testing.T) {
 	}
 	if len([]rune(cites[0].Said)) > citeBefore+citeWords+3 {
 		t.Errorf("said %d runes, want at most a sentence", len([]rune(cites[0].Said)))
+	}
+	// Whoever follows the page has the words beside each link too.
+	if len(l.Links) != 2 || !slices.Equal(l.Said, []string{cites[0].Said, cites[1].Said}) {
+		t.Errorf("the links %q are said as %q, want what the cites say", l.Links, l.Said)
 	}
 	if want := "Sponsored: [Buy now]"; !strings.HasSuffix(cites[1].Said, want) {
 		t.Errorf("said %q, want it to end %q", cites[1].Said, want)

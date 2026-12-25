@@ -30,7 +30,10 @@ import (
 func (s *EtherTimes) editor() *stories.Editor {
 	e := &stories.Editor{Store: s.store.data, Pages: s.pages, Drafting: s.redrafts.has, Slots: s.modelSlots}
 	if s.askModel != nil {
-		e.Model, e.Embed = s.askModel, s.embed
+		e.Model, e.Embed, e.Hold = asksTimed(func(ctx context.Context, a stories.Ask) (string, engine.Answer, error) {
+			text, err := s.askModel(ctx, a)
+			return text, engine.Answer{}, err
+		}), s.embed, s.holdEmbed
 		return e
 	}
 	opts := s.store.Settings().options()
@@ -50,13 +53,15 @@ func (s *EtherTimes) editor() *stories.Editor {
 			theLog.line(zerolog.InfoLevel, "stories").Int("texts", len(texts)).Int64("ms", time.Since(started).Milliseconds()).Bool("failed", err != nil).Msg("the embedding model answered")
 			return points, err
 		}
-		// While a Collect reads its sources the model is started once and
-		// asked about each source's new items, see stories.Ahead. Each
-		// answer is a line of the log, held marking it as one of those.
+		// While a Collect reads its sources, or a story is researched, the
+		// model is held and asked again and again, see Editor.Asking. Who
+		// holds it at the same time shares one server, see
+		// engine.Embedding. Each answer is a line of the log, held marking
+		// it as one of those.
 		e.Hold = func(ctx context.Context) (stories.Embed, func(), error) {
 			started := time.Now()
 			m, err := eng.StartEmbedding(ctx, opts.LLMServer)
-			theLog.line(zerolog.InfoLevel, "stories").Int64("ms", time.Since(started).Milliseconds()).Bool("failed", err != nil).Msg("the embedding model started for the collection")
+			theLog.line(zerolog.InfoLevel, "stories").Int64("ms", time.Since(started).Milliseconds()).Bool("failed", err != nil).Msg("the embedding model started to be asked again")
 			if err != nil {
 				return nil, nil, err
 			}
@@ -71,19 +76,52 @@ func (s *EtherTimes) editor() *stories.Editor {
 	if !s.hasModel(opts) {
 		return e
 	}
-	e.Model = func(ctx context.Context, a stories.Ask) (string, error) {
+	e.Model = asksTimed(func(ctx context.Context, a stories.Ask) (string, engine.Answer, error) {
 		answer, err := eng.Ask(ctx, opts, engine.Question{
 			Messages:  a.Messages(),
 			Schema:    []byte(a.Schema),
 			MaxTokens: a.MaxTokens, Think: a.Think, Seed: a.Seed, Temperature: a.Temperature, Choices: a.Choices,
 		})
-		if err != nil || a.Choices == nil {
-			return answer.Text, err
+		text := answer.Text
+		if err == nil && a.Choices != nil {
+			var odds []byte
+			odds, err = json.Marshal(answer.Odds)
+			text = string(odds)
 		}
-		odds, err := json.Marshal(answer.Odds)
-		return string(odds), err
-	}
+		return text, answer, err
+	})
 	return e
+}
+
+// askEnded is the log's line of one ask of the language model: which ask
+// it was and which try, what it took, why the answer ended, stop, or
+// length when it ran out of tokens, and whether it fitted what its caller
+// reads. Nothing read how an answer ended, and no line said whose it was,
+// so an answer cut off or thrown away looked like any other, as Tim's
+// look for silent failures found on 25 December 2026. It holds counts and
+// the app's own words, never what was asked or answered. span is the ask's
+// line in timings.log, which says what its time went into, see timings.go.
+func askEnded(span string, a stories.Ask, answer engine.Answer, fits bool, err error) {
+	level := zerolog.InfoLevel
+	if !fits && !errors.Is(err, context.Canceled) {
+		level = zerolog.WarnLevel
+	}
+	line := theLog.line(level, "stories").Str("ask", a.Name).Str("prompt", a.Print()).Int("try", a.Try)
+	if span != "" {
+		line.Str("span", span)
+	}
+	// One that thought until its tokens were spent wrote nothing, and how it
+	// ended is what says so.
+	if err == nil || answer.Finish != "" {
+		line.Str("ended", answer.Finish).Int64("ms", answer.Took.Milliseconds()).
+			Int("read", answer.PromptTokens).Int("wrote", answer.Written).Int("kept", answer.Kept).
+			Int("guessed", answer.Guessed).Int("right", answer.Right)
+	}
+	if err != nil {
+		line.Err(err).Msg("the language model gave no answer")
+		return
+	}
+	line.Bool("fits", fits).Msg("the language model answered")
 }
 
 // hasModel says the language model opts name and llama-server are both
