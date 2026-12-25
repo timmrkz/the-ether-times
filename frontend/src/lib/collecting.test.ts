@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { Collecting, CollectionEnd } from "./api";
-import { collectView, ended, forward, pressed, pulses } from "./collecting";
+import { collectView, ended, forward, pressed, pulses, works } from "./collecting";
 import { collecting } from "./collecting.svelte";
 import { toasts } from "./toast.svelte";
 
@@ -178,6 +178,17 @@ describe("Collect", () => {
     expect(collectView(idle(end({ found: 3 })), today)).toMatchObject({ noModel: false, info: "" });
     expect(collectView(idle(end({ unfit: 2 })), today).info).toBe("2 answers of the language model did not fit, and are asked again next time.");
   });
+});
+
+// Publish waits while the app works on the brief, as Tim asked on 25
+// December 2026.
+test("the app works from the press of Collect to the end of its last step, and while a story is researched or written", () => {
+  const run = pressed(idle(null), "collect")!;
+  expect(works(run, 0)).toBe(true);
+  expect(works({ ...run, stage: "draft", stopping: true }, 0)).toBe(true);
+  expect(works(idle(null), 1)).toBe(true);
+  expect(works(idle(end({})), 0)).toBe(false);
+  expect(works(null, 0)).toBe(false);
 });
 
 describe("the pulse in the sidebar", () => {

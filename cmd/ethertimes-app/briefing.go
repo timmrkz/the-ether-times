@@ -335,6 +335,14 @@ func (r *redrafts) relaunch() (map[string]map[string]istore.Resume, []<-chan str
 	return cut, ended
 }
 
+// any says whether Write or Research works on any story, work on its way
+// out too.
+func (r *redrafts) any() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.now) > 0
+}
+
 // has says whether Write or Research works on story id of brief now. Work
 // that was ended and is on its way out writes nothing more, so a story
 // taken in as it goes is researched again.
@@ -814,6 +822,9 @@ func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 		}
 		return review.Preview{}, errors.New("there is no brief yet")
 	}
+	if s.working() {
+		return review.Preview{}, errWorking
+	}
 	if social {
 		// No email place is switched on: the brief goes out on the social
 		// networks alone, now, since nothing runs on a timer.
@@ -847,6 +858,16 @@ func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 		return err
 	})
 }
+
+// errWorking is a brief not sent since the app still works on it.
+var errWorking = errors.New("nothing was sent, since a Collect, research or writing still runs or waits its turn. Publish once it has ended, or stop it")
+
+// working says whether the app works on the newest brief: a Collect, or
+// Research, Write or Polish on a story in any list, running or waiting its
+// turn. Publish waits for it, since the brief may still change, as the
+// user asked on 25 December 2026. Work begun once a send is on its way
+// waits for the send, see store.AfterSend.
+func (s *EtherTimes) working() bool { return s.collecting.now().Running || s.redrafts.any() }
 
 // Days is every brief there is, the oldest first, as the calendar by
 // the date offers them, at once. A brief still on its way is read
@@ -1054,6 +1075,9 @@ func (s *EtherTimes) MarkSent(anyway bool) (Marked, error) {
 	id, err := s.marked()
 	if err != nil {
 		return Marked{}, err
+	}
+	if id == s.newest() && s.working() {
+		return Marked{}, errWorking
 	}
 	feed := s.substackFinder()
 	var missing string

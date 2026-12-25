@@ -541,7 +541,7 @@ try {
   await settled();
   expect(JSON.stringify(await emailLines()) === JSON.stringify(atRest), "after Z three times the email does not read as before");
 
-  say("Words typed in the email once new drafts landed under the caret stand on a card of their own over the new drafts, as those typed into a card do, issue 510, and Z takes back the words, the drafts and the press");
+  say("Words typed in the email once new drafts landed under the caret stand on a card of their own over the new drafts, as those typed into a card do, issue 510, and Z takes back the words, the drafts and the press. While Write runs Publish cannot be pressed and Send a test can, as Tim asked on 25 December 2026");
   await fetch(new URL("/model/hold", url), { method: "POST" });
   await page.locator(".today .rows .row", { hasText: secondWas }).click();
   await until((h) => document.querySelector(".pane .card.on .headline")?.textContent === h, secondWas);
@@ -549,6 +549,13 @@ try {
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Writing");
   await page.keyboard.press("p");
   await mailShows(() => document.querySelectorAll("h3[data-field]").length === 5);
+  const half = () => page.evaluate(() => ((b) => `${b.textContent.trim()} ${b.disabled ? "off" : "on"}`)(document.querySelector(".pane .head .split > button")));
+  const whileWriting = [await half()];
+  for (let i = 0; i < 2; i++) {
+    await page.locator(".pane .head .flip").click();
+    whileWriting.push(await half());
+  }
+  expect(whileWriting.join() === "Send a test on,Publish off,Send a test on", `while Write ran the button was ${whileWriting}`);
   await frame.locator('[data-field="headline"]', { hasText: secondWas }).click();
   await page.keyboard.press("End");
   await fetch(new URL("/model/release", url), { method: "POST" });
