@@ -29,7 +29,11 @@ type Folder struct {
 // language model, and is read with what the app came with.
 func Read(files fs.FS) (*Folder, error) {
 	f := &Folder{}
-	if raw, err := fs.ReadFile(files, store.FileName); err == nil {
+	raw, err := fs.ReadFile(files, store.FileName)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	if err == nil {
 		var picked struct {
 			Model string `json:"language_model"`
 		}
@@ -47,8 +51,7 @@ func Read(files fs.FS) (*Folder, error) {
 		}
 		files = sub
 	}
-	raw, err := fs.ReadFile(files, "settings.json")
-	if err != nil {
+	if raw, err = fs.ReadFile(files, "settings.json"); err != nil {
 		return nil, errors.New("there is neither the app's folder nor a report of a problem there")
 	}
 	var said struct {

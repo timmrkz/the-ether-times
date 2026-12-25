@@ -274,6 +274,8 @@ func base(ctx context.Context, o options, set prompts.Set) ([]prompts.Answer, st
 	}
 	// Also once ctx ended, or git keeps the name of a folder that is gone.
 	defer func() { _, _ = git(context.WithoutCancel(ctx), "worktree", "remove", "--force", tree) }()
+	// These flags, the set and the answers are what one version hands
+	// another, so none of them is ever renamed or given another meaning.
 	cmd := exec.CommandContext(ctx, "go", "run", "./cmd/ethertimes-prompts", "-set", in, "-out", out,
 		"-from", o.from, "-times", strconv.Itoa(o.times), "-url", o.url, "-model", o.model, "-server", o.server)
 	cmd.Dir, cmd.Stdout, cmd.Stderr = tree, os.Stderr, os.Stderr
