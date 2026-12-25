@@ -212,6 +212,18 @@ describe("the line under the build", () => {
     expect([fine.mark, fine.head, fine.note, fine.warned]).toEqual(["ok", "Up to date", "", false]);
   });
 
+  // Quit and opened again at once, the app was the old build and nothing
+  // said why.
+  test("says why the last update did not go in, whatever the line says now", () => {
+    const notIn = "the app was opened again, so it was left as it is";
+    const said = `The last update did not go in: ${notIn}.`;
+    const ready = standing(at({ phase: "ready", next: "0.3.0-pr400.abcdef0", notIn }), { now });
+    expect([ready.mark, ready.head, ready.note]).toEqual(["new", "A newer build is ready", said]);
+    expect(standing(at({ notIn }), { now }).note).toBe(said);
+    expect(standing(at({ phase: "gone", gone: "pr-400", unlisted: true, notIn }), { now }).note).toBe(`GitHub not answering. Showing the last list. ${said}`);
+    expect(standing(at({ unlisted: true, notIn }), { now }).note).toBe(said);
+  });
+
   test("says nothing of GitHub's list while it looks", () => {
     expect(standing(at({ unlisted: true, phase: "checking" }), { now }).more).toBe("Of PR #400.");
     expect(standing(at({ unlisted: true, phase: "checking" }), { now }).note).toBe("");

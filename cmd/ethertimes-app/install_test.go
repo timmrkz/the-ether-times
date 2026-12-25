@@ -1,11 +1,16 @@
 package main
 
 import (
+	"errors"
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/spf13/afero"
 
 	"ethertimes/internal/standin"
 )
@@ -79,6 +84,7 @@ func testStep(t *testing.T, target, from string, wait func(int, time.Duration) b
 		launch:     func(string) error { t.Error("the step on quit opened an app"); return nil },
 		started:    func(string, time.Duration) bool { t.Error("the step on quit waited for a start"); return false },
 		stop:       func(int) { t.Error("the step on quit ended a program") },
+		say:        func(error) {},
 	}
 }
 
@@ -245,6 +251,132 @@ func TestQuittingWithABuildReadyInstallsIt(t *testing.T) {
 	c.installOnQuit()
 	if len(started) != 0 {
 		t.Errorf("started after Relaunch: %v", started)
+	}
+}
+
+// Why a step went wrong is there for the app before any app is opened, so
+// the build before, opened again on Relaunch, takes it up as it starts.
+// On quit, where nothing is opened, it is there too. A step that went
+// right says nothing.
+//
+// On the real disk: an update moves a bundle.
+func TestTheStepSaysWhyBeforeItOpensAnApp(t *testing.T) {
+	doesNotLoad := func(s *installStep) {
+		s.loads = func(string) error { return errors.New("Library not loaded") }
+	}
+	neverStarts := func(s *installStep) {
+		s.started = func(string, time.Duration) bool { return false }
+	}
+	for _, c := range []struct {
+		name string
+		open bool
+		goes func(s *installStep)
+		want []string
+	}{
+		{"right", false, func(*installStep) {}, nil},
+		{"on quit", false, doesNotLoad, []string{"said the new build does not start, so the app was left as it is: Library not loaded"}},
+		{"on Relaunch", true, doesNotLoad, []string{"said the new build does not start, so the app was left as it is: Library not loaded", "opened old"}},
+		{"undone", true, neverStarts, []string{"opened new", "said 0.3.0-main.5 did not say it started within 1m0s, so the build before was put back", "opened old"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			target, from := twoBuilds(t)
+			s := testStep(t, target, from, quitAt)
+			var did []string
+			s.open = c.open
+			s.launch = func(app string) error { did = append(did, "opened "+says(t, app)); return nil }
+			s.say = func(why error) { did = append(did, "said "+why.Error()) }
+			c.goes(&s)
+			if err := s.run(); (err != nil) != (c.want != nil) {
+				t.Errorf("the step ended with %v", err)
+			}
+			if !slices.Equal(did, c.want) {
+				t.Errorf("the step\n%s\nwant\n%s", strings.Join(did, "\n"), strings.Join(c.want, "\n"))
+			}
+		})
+	}
+}
+
+// The app takes up each step's log once, the oldest first, those of the
+// builds before with the time in front too, and leaves alone an empty one,
+// which a step of such a build still at work has open, and other files.
+func TestEachStepLogIsTakenUpOnce(t *testing.T) {
+	t.Parallel()
+	fsys := afero.NewMemMapFs()
+	at := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	if err := writeStepLog(fsys, "/tmp", 9, errors.New("the app was opened again, so it was left as it is")); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{
+		"/tmp/ethertimes-install-10.log": "2026/12/24 18:00:00 install: the app did not quit, so it was left as it is\n",
+		"/tmp/ethertimes-install-11.log": "",
+		"/tmp/other.log":                 "install: nothing of ours",
+	} {
+		if err := afero.WriteFile(fsys, name, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, made := range map[string]time.Time{"9": at, "10": at.Add(-time.Hour)} {
+		if err := fsys.Chtimes("/tmp/ethertimes-install-"+name+".log", made, made); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []string{"the app did not quit, so it was left as it is", "the app was opened again, so it was left as it is"}
+	if got := takeStepLogs(fsys, "/tmp"); !slices.Equal(got, want) {
+		t.Errorf("took up %q, want %q", got, want)
+	}
+	if got := takeStepLogs(fsys, "/tmp"); len(got) != 0 {
+		t.Errorf("took up again %q", got)
+	}
+	for _, kept := range []string{"/tmp/ethertimes-install-11.log", "/tmp/other.log"} {
+		if ok, _ := afero.Exists(fsys, kept); !ok {
+			t.Errorf("%s was removed", kept)
+		}
+	}
+}
+
+// A step that went wrong shows on Updates, in its own words without the
+// system's, at the app's own look too, since an app opened again while
+// the step was at work is open before the step gives up. It stays while
+// the build is found again and gets ready, and goes with Check or a pick.
+// The app's log has all of it, once. Not in parallel, since the app's log
+// is the process's.
+func TestAnUpdateThatDidNotGoInSaysWhy(t *testing.T) {
+	for name, hand := range map[string]func(c *updating){
+		"pick":  func(c *updating) { _ = c.Follow("main") },
+		"check": func(c *updating) { c.checkNow() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, read := testLog(t)
+			cs := newChannelServer(t)
+			cs.publish(t, [3]string{"main", "0.3.0-main.5", "main"})
+			c, _ := testUpdatingAs(t, cs, "main", "", "0.3.0-main.4")
+			cleanStaged(t, c)
+			var left []string
+			c.stepSaid = func() []string { said := left; left = nil; return said }
+			c.check()
+			if s := c.State(); s.NotIn != "" || s.Phase != "ready" {
+				t.Fatalf("before any step the state is %+v", s)
+			}
+			const whole = "the new build did not go in, the app is as it was: rename /Applications: permission denied"
+			left = []string{whole}
+			c.check()
+			c.check()
+			const want = "the new build did not go in, the app is as it was"
+			if s := c.State(); s.NotIn != want || s.Phase != "ready" {
+				t.Errorf("after the step the state says %q in phase %s, want %q and ready", s.NotIn, s.Phase, want)
+			}
+			var logged []any
+			for _, l := range read() {
+				if l["msg"] == "the last update did not go in" {
+					logged = append(logged, l["why"])
+				}
+			}
+			if !slices.Equal(logged, []any{whole}) {
+				t.Errorf("the log says %q, want once %q", logged, whole)
+			}
+			hand(c)
+			waitDone(t, c, "nothing said of the step", func(s UpdateState) bool { return s.NotIn == "" && s.Phase == "ready" })
+		})
 	}
 }
 

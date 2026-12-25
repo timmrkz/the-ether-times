@@ -10,7 +10,8 @@
 // answering, in the colour of a warning. The icon beside Check turns
 // it over to a build made on this Mac and back, from a builder of the
 // walk's own whose build never ends, and back from it the channel list
-// never says no build yet of a pull request that has one.
+// never says no build yet of a pull request that has one. A build that did
+// not go in as the app quit says why under the line, until Check.
 // See The walks in docs/TESTING.md.
 //
 //   node preview/walks/updates.mjs http://127.0.0.1:PORT
@@ -181,6 +182,21 @@ try {
   await standsAs("Up to date", "Check");
   expect((await names()) === every, `once the builds are read the channel list reads ${await names()}`);
   await page.keyboard.press("Escape");
+  await settled();
+
+  say("A build that did not go in because the app was opened again says so under where the build stands, and the next Check puts it away at the click, issue 580");
+  const why = () => page.evaluate(() => document.querySelector("section .item .note")?.textContent.trim() ?? "");
+  expect((await why()) === "", `with nothing gone wrong the page notes ${await why()}`);
+  await page.evaluate(() => fetch("/step/wrong", { method: "POST" }));
+  await check.click();
+  await until(() => document.querySelector("section .item .note")?.textContent.trim() === "The last update did not go in: the app was opened again, so it was left as it is.");
+  await standsAs("Up to date", "Check");
+  await page.evaluate(() => window.__hold("CheckForUpdates"));
+  await check.click();
+  expect((await why()) === "", `pressed, Check leaves ${await why()}`);
+  await page.evaluate(() => window.__release("CheckForUpdates"));
+  await standsAs("Up to date", "Check");
+  expect((await why()) === "", `once it looked the page notes ${await why()}`);
   await settled();
 
   expect(errors.length === 0, `the page threw: ${errors.join(" | ")}`);

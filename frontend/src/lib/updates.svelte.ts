@@ -99,17 +99,22 @@ const stepWords: Record<string, string> = {
 // the same colour. On 20 December 2026 GitHub answered 503 for a minute,
 // and Tim saw main alone with nothing saying why. The next look asks
 // again.
+//
+// A build that did not go in as the app quit is said in the same note, in
+// any state: the build is found again a moment later and is ready as if
+// nothing had happened, and the app opens as the old build.
 export function standing(
   u: UpdateState | null,
   how: { working?: string; now?: number } = {},
 ): { mark: Mark; head: string; more: string; note: string; warned: boolean } {
-  const s = { ...where(u, how), note: "", warned: false };
+  const notIn = u?.notIn ? `The last update did not go in: ${u.notIn}.` : "";
+  const s = { ...where(u, how), note: notIn, warned: false };
   if (!u?.unlisted || u.off || (u.phase !== "current" && u.phase !== "gone")) return s;
   const pulls = (u.channels ?? []).some((c) => c.id.startsWith("pr-"));
   const list = pulls ? "Showing the last list." : "No pull requests yet.";
   if (s.mark === "ok")
     return { ...s, mark: "warn", warned: true, head: "GitHub not answering", more: `${channelName(following(u))} is up to date. ${list}` };
-  return { ...s, note: `GitHub not answering. ${list}` };
+  return { ...s, note: `GitHub not answering. ${list} ${notIn}`.trim() };
 }
 
 function where(

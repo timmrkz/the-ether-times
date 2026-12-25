@@ -984,9 +984,17 @@ the old app is put back. It only ever replaces a `.app`, only with a
 build the updater unpacked, and never an app that is still running. An
 app opened again while the step was at work is left whole, by a lock
 every open app holds, `running.go`. It finds the build again by itself,
-and it goes in when that app quits. When the step goes wrong, why is in
-`$TMPDIR/ethertimes-install-<pid>.log`. When it goes right, it leaves no
-log.
+and it goes in when that app quits.
+
+**A build that did not go in says why.** A step that goes wrong leaves
+why in `$TMPDIR/ethertimes-install-<pid>.log`, before it opens any app,
+since it runs before the app's log is open. The app takes it up at its
+next look, `takeStepLogs`, and removes the file: all of it goes into the
+app's log, and so into a report, and the step's own words stand on the
+page under where the build stands, The last update did not go in, until
+Check or a pick. At every look, not only the first, since an app opened
+again while the step was at work is open before the step gives up. A
+step that goes right leaves no log.
 
 **A build that does not start is undone.** Under the hardened runtime
 macOS ends a program whose library it refuses before any of our code
@@ -1283,8 +1291,7 @@ small JSON file of our own rather than an appcast.
 Still to come, in the order they are needed:
 
 - **Tried on the Mac.** That a downloaded build runs, that the swap
-  works in `/Applications`, and what the step's log says, in
-  `$TMPDIR/ethertimes-install-<pid>.log`, when it does not.
+  works in `/Applications`, and what Updates says when it does not.
 - **macOS asks for Documents again after every update.** It remembers a
   folder it let an app into by the app's signature, and a build signed ad
   hoc is known only by the hash of its own program, so every new build

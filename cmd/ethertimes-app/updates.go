@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/rs/zerolog"
+	"github.com/spf13/afero"
 	"github.com/wailsapp/wails/v3/pkg/updater"
 
 	"ethertimes/engine"
@@ -144,6 +145,10 @@ type UpdateState struct {
 	// Detail is what the system said, as it said it, for a report.
 	Problem string `json:"problem"`
 	Detail  string `json:"detail"`
+	// NotIn is why the last build that was to go in did not, as the step
+	// that puts it in place said, see takeSteps. It stays until Check or a
+	// pick. Empty when it went in.
+	NotIn string `json:"notIn"`
 }
 
 // settle keeps the state saying one thing. A channel followed that has
@@ -320,6 +325,9 @@ type updating struct {
 	failed      func() string
 	started     func()
 	startedOnce sync.Once
+	// stepSaid is why each step that went wrong since the last look did,
+	// see takeStepLogs. Nil reads nothing.
+	stepSaid func() []string
 	// app is the .app the build is put in place of, runningApp when it
 	// is empty. A test names one of its own.
 	app func() string
@@ -429,9 +437,10 @@ func newUpdating(u *updater.Updater, quit func(), st *store, idle func() (func()
 			f.Pulls = pulls
 			return st.save("updates.json", f)
 		},
-		install: startInstall,
-		quit:    quit,
-		failed:  func() string { return failedBuild(appFolder()) },
+		install:  startInstall,
+		quit:     quit,
+		failed:   func() string { return failedBuild(appFolder()) },
+		stepSaid: func() []string { return takeStepLogs(afero.NewOsFs(), os.TempDir()) },
 		started: func() {
 			if err := endTrial(appFolder(), runningVersion()); err != nil {
 				theLog.line(zerolog.ErrorLevel, "updates").Err(err).Msg("the build before could not be let go of")
@@ -1218,7 +1227,7 @@ func (c *updating) Follow(channel string) error {
 	c.mu.Unlock()
 	c.change(func(s *UpdateState) {
 		s.Picked = channel
-		s.Phase, s.Problem, s.Detail = "checking", "", ""
+		s.Phase, s.Problem, s.Detail, s.NotIn = "checking", "", "", ""
 		s.Next, s.NextName, s.NextCommit, s.Written, s.Total = "", "", "", 0, 0
 		s.Follows, s.Gone, s.Ended = "", "", ""
 		for _, ch := range s.Channels {
@@ -1320,6 +1329,25 @@ func (c *updating) check() {
 	}
 }
 
+// takeSteps takes up why a build that was to go in did not: whole into
+// the app's log, and onto the page the words before what the system said.
+// At every look, not only the first, since an app opened again while the
+// step was at work is open before the step gives up, see running.go. A
+// look asked for by hand puts away what the page said before.
+func (c *updating) takeSteps(hand bool) {
+	if hand {
+		c.change(func(s *UpdateState) { s.NotIn = "" })
+	}
+	if c.stepSaid == nil {
+		return
+	}
+	for _, why := range c.stepSaid() {
+		theLog.line(zerolog.WarnLevel, "updates").Str("why", why).Msg("the last update did not go in")
+		words, _, _ := strings.Cut(why, ": ")
+		c.change(func(s *UpdateState) { s.NotIn = words })
+	}
+}
+
 func (c *updating) checkOnce() {
 	ctx, cancel := context.WithTimeout(c.life, 30*time.Minute)
 	c.mu.Lock()
@@ -1337,6 +1365,7 @@ func (c *updating) checkOnce() {
 		c.mu.Unlock()
 	}()
 	mine := func(f func(*UpdateState)) { c.changeIn(round, f) }
+	c.takeSteps(hand)
 
 	// A look is shown as Checking when it was asked for, by Check or a
 	// pick, and the first time, when there is nothing else to show. A

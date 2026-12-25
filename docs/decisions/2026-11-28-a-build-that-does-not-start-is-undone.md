@@ -120,6 +120,6 @@ updates.go         a check by itself does not take the build in
 - A load costs every update the start of one program that ends before
   it opens anything. Not timed, reasoned from the code: it is less than
   the start of the app that follows it.
-- It was wrong if a build that does not start still stays: the step's
-  log in the temporary folder, `ethertimes-install-*.log`, says what it
-  did, and the app's log says when it undid a build.
+- It was wrong if a build that does not start still stays: the app's log
+  says why a step went wrong, taken up from the step's own log since 25
+  December 2026, and when it undid a build.

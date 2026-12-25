@@ -856,6 +856,8 @@ export interface UpdateState {
   // system said, as it said it, for a report.
   problem: string;
   detail: string;
+  // Why the last build that was to go in did not, until Check or a pick.
+  notIn?: string;
 }
 
 export function onUpdates(fn: (u: UpdateState) => void): () => void {
