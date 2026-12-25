@@ -71,11 +71,12 @@ Note is one line on what the page is and what it gave.`
 
 const noteSchema = `{"type":"object","properties":{"facts":{"type":"array","maxItems":8,"items":{"type":"object","properties":{"quote":{"type":"string"},"answers":{"type":"array","maxItems":10,"items":{"type":"integer"}}},"required":["quote","answers"]}},"links":{"type":"array","maxItems":5,"items":{"type":"object","properties":{"n":{"type":"integer"},"for":{"type":"array","maxItems":10,"items":{"type":"integer"}}},"required":["n","for"]}},"note":{"type":"string"}},"required":["facts","links","note"]}`
 
-// note asks the model what page states for the open questions, and
-// which of its links to read next. The links it is shown are kept, so
-// their numbers can be read back. It gives what the model read too, for
-// why to go on from.
-func (r Run) note(ctx context.Context, st *state, page Page) (noted, string, error) {
+// note gives the ask of what page states for the open questions, and
+// which of its links to read next, with the links the model is shown, so
+// their numbers can be read back, and what the model reads for it, for why
+// to go on from. The ask reads nothing of st, so it may run beside another
+// page's.
+func (r Run) note(st *state, page Page) (func(context.Context) (noted, error), []string, string) {
 	var w strings.Builder
 	w.WriteString("Open questions:\n")
 	for _, q := range st.res.Questions {
@@ -89,26 +90,26 @@ func (r Run) note(ctx context.Context, st *state, page Page) (noted, string, err
 		fmt.Fprintf(&w, "Title: %s\n", oneLine(page.Title, 300))
 	}
 	fmt.Fprintf(&w, "Text:\n%s\n", page.Text)
-	st.shown = st.shown[:0]
+	var shown []string
 	for _, l := range page.Links {
 		l = clean(l)
-		if l == "" || l == page.Link || st.read(l) || slices.Contains(st.shown, l) {
+		if l == "" || l == page.Link || st.read(l) || slices.Contains(shown, l) {
 			continue
 		}
-		st.shown = append(st.shown, l)
-		if len(st.shown) == maxLinks {
+		shown = append(shown, l)
+		if len(shown) == maxLinks {
 			break
 		}
 	}
-	st.seen = append(st.seen, store.ResearchPage{Link: page.Link, Title: page.Title, Text: page.Text, Links: slices.Clone(st.shown), At: r.now()})
-	if len(st.shown) > 0 {
+	st.seen = append(st.seen, store.ResearchPage{Link: page.Link, Title: page.Title, Text: page.Text, Links: slices.Clone(shown), At: r.now()})
+	if len(shown) > 0 {
 		w.WriteString("\nLinks on the page:\n")
-		for i, l := range st.shown {
+		for i, l := range shown {
 			fmt.Fprintf(&w, "%d. %s\n", i+1, l)
 		}
 	}
-	got, err := ask[noted](ctx, r.Model, "the notes of a page", stories.Ask{System: noteSystem, User: w.String(), Schema: noteSchema, MaxTokens: 1200})
-	return got, w.String(), err
+	a := stories.Ask{System: noteSystem, User: w.String(), Schema: noteSchema, MaxTokens: 1200}
+	return func(ctx context.Context) (noted, error) { return ask[noted](ctx, r.Model, "the notes of a page", a) }, shown, a.User
 }
 
 // joined is the sentences of a page that say why the news happened, each
@@ -138,24 +139,28 @@ A sentence does not answer it when it only tells the event again, says what a th
 
 const whySchema = `{"type":"object","properties":{"why":{"type":"array","maxItems":2,"items":{"type":"object","properties":{"quote":{"type":"string"},"kind":{"enum":["reason","led","none"]}},"required":["quote","kind"]}}},"required":["why"]}`
 
-// why asks the model which sentences of the page say why the story
-// happened, read being what the note was asked of it. Nothing is asked
-// once the reason is known well enough, see state.settled, or of a
-// dashboard, which says what moved beside what, never why. A story that
-// names nothing of its own has every page read, so only those it leads to
-// itself are asked: a page on Bitcoin's fall gave the reason of that for
-// the costs on layer 2, tried on 24 December 2026. An answer that does not
-// fit is none, and loses nothing the note found.
-func (r Run) why(ctx context.Context, st *state, lead store.Lead, read string) (joined, error) {
+// why gives the ask of which sentences of the page say why the story
+// happened, read being what its note was asked of, or nil where none is
+// asked: once the reason is known well enough as the turn begins, see
+// state.settled, or of a dashboard, which says what moved beside what, never
+// why. A story that names nothing of its own has every page read, so only
+// those it leads to itself are asked: a page on Bitcoin's fall gave the
+// reason of that for the costs on layer 2, tried on 24 December 2026. An
+// answer that does not fit is none, and loses nothing the note found. The
+// ask reads nothing of st, as the note's does.
+func (r Run) why(st *state, lead store.Lead, read string) func(context.Context) (joined, error) {
 	q := st.reason()
-	if q == nil || st.settled(q.Answer) || st.given[lead.Link] || st.findings[lead.Link] || st.subject.none() && !st.near[lead.Link] && !st.cited(lead) {
-		return joined{}, nil
+	if q == nil || !st.asksWhy || st.given[lead.Link] || st.findings[lead.Link] || st.subject.none() && !st.near[lead.Link] && !st.cited(lead) {
+		return nil
 	}
-	got, err := ask[joined](ctx, r.Model, "why the story happened", stories.Ask{System: noteSystem, User: read, Then: fmt.Sprintf(whyAsk, st.happened(), q.Text), Schema: whySchema, MaxTokens: 500})
-	if errors.Is(err, ErrNoFit) {
-		return joined{}, nil
+	a := stories.Ask{System: noteSystem, User: read, Then: fmt.Sprintf(whyAsk, st.happened(), q.Text), Schema: whySchema, MaxTokens: 500}
+	return func(ctx context.Context) (joined, error) {
+		got, err := ask[joined](ctx, r.Model, "why the story happened", a)
+		if errors.Is(err, ErrNoFit) {
+			return joined{}, nil
+		}
+		return got, err
 	}
-	return got, err
 }
 
 // narrowed is the model's answer on the file: which facts leave it,
@@ -422,15 +427,83 @@ type asked struct {
 	} `json:"own"`
 }
 
+// answers is the facts that answer each question, by its id.
+func (a asked) answers() map[int][]int {
+	out := map[int][]int{}
+	for _, q := range a.Answered {
+		out[q.Question] = append(out[q.Question], q.Facts...)
+	}
+	return out
+}
+
 const askSystem = `You plan the research of a news story about Ethereum.
 From the file, say which open questions its facts now answer, by the ids of those facts.
 For each open question still unanswered, pick the numbered links most likely to answer it, the closest to the source first.
 You may raise up to 3 new questions this story in particular raises, each under one numbered research question it serves, growing from one fact of the file by its id, with your guess at the answer and the links that may confirm or refute it. Ask only what a page published by now can state as a fact: who, what, which, when, how much, how it works, or the reason somebody gave. Never ask what will happen, what it could lead to, what effect it has on a market, a price or a sentiment, or whether two things go together: no page states it. Raise fewer questions, or none, rather than a guess. Name in the question and the guess the projects, companies, people and numbers the answer would hold: the app's archive is searched by those words. Never ask what the file answers or what was asked before.`
 
-const askSchema = `{"type":"object","properties":{"answered":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"question":{"type":"integer"},"facts":{"type":"array","maxItems":30,"items":{"type":"integer"}}},"required":["question","facts"]}},"leads":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"question":{"type":"integer"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["question","links"]}},"own":{"type":"array","maxItems":3,"items":{"type":"object","properties":{"text":{"type":"string"},"serves":{"type":"integer"},"from":{"type":"integer"},"guess":{"type":"string"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["text","serves","from","guess","links"]}}},"required":["answered","leads","own"]}`
+// answeredSchema is the questions the file answers, which the plan and the
+// check of the last turn both say.
+const answeredSchema = `"answered":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"question":{"type":"integer"},"facts":{"type":"array","maxItems":30,"items":{"type":"integer"}}},"required":["question","facts"]}}`
+
+const askSchema = `{"type":"object","properties":{` + answeredSchema + `,"leads":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"question":{"type":"integer"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["question","links"]}},"own":{"type":"array","maxItems":3,"items":{"type":"object","properties":{"text":{"type":"string"},"serves":{"type":"integer"},"from":{"type":"integer"},"guess":{"type":"string"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["text","serves","from","guess","links"]}}},"required":["answered","leads","own"]}`
+
+// checkSystem and checkSchema are the last turn's, which plans nothing:
+// no turn is left to read the links it would pick or to answer the
+// questions it would raise, and they were most of what the plan writes.
+// Which questions the facts answer is still asked, in the plan's words.
+const checkSystem = `You check the research of a news story about Ethereum.
+From the file, say which open questions its facts now answer, by the ids of those facts.`
+
+const checkSchema = `{"type":"object","properties":{` + answeredSchema + `},"required":["answered"]}`
 
 // maxShownLeads is the most links of the frontier the plan is made from.
 const maxShownLeads = 40
+
+// file is the head of an ask about the research as it stands: what the
+// story is, in the words the file gives it. The facts follow by their
+// ids, each in one wording, Fact.Words, and without the pages a draft is
+// shown, about 1,000 tokens fewer to read, issue 188.
+func (st *state) file(w *strings.Builder) {
+	if st.res.Core != "" {
+		fmt.Fprintf(w, "Core: %s\n", stories.Uncited(st.res.Core))
+	}
+	if st.res.Background != "" {
+		fmt.Fprintf(w, "Background: %s\n", stories.Uncited(st.res.Background))
+	}
+	for _, s := range st.res.Sides {
+		fmt.Fprintf(w, "Side of %s: %s\n", s.Who, stories.Uncited(s.Says))
+	}
+}
+
+// questionsAndFacts shows every question with its state, and every fact,
+// each by its id.
+func (st *state) questionsAndFacts(w *strings.Builder) {
+	w.WriteString("\nQuestions:\n")
+	for _, q := range st.res.Questions {
+		fmt.Fprintf(w, "%d. %s (%s)\n", q.ID, q.Text, q.State)
+	}
+	w.WriteString("\nFacts by id:\n")
+	for _, f := range st.res.Facts {
+		fmt.Fprintf(w, "%d. %s\n", f.ID, f.Words())
+	}
+}
+
+// check asks which open questions the file answers, once the last turn
+// has read its pages, and says how many it closed. With no question open
+// it asks nothing.
+func (r Run) check(ctx context.Context, st *state) (int, error) {
+	if st.open() == 0 {
+		return 0, nil
+	}
+	var w strings.Builder
+	st.file(&w)
+	st.questionsAndFacts(&w)
+	got, err := ask[asked](ctx, r.Model, "the questions the facts answer", stories.Ask{System: checkSystem, User: w.String(), Schema: checkSchema, MaxTokens: 1200})
+	if err != nil {
+		return 0, err
+	}
+	return st.answer(got.answers()), nil
+}
 
 // ask asks which questions the file answers, where the open ones may be
 // answered, and what the story raises, checks every answer against the
@@ -439,18 +512,7 @@ const maxShownLeads = 40
 func (r Run) ask(ctx context.Context, st *state) (int, error) {
 	leads := st.pick(maxShownLeads, false)
 	var w strings.Builder
-	// The file is shown once, its facts by their ids below, each in one
-	// wording, Fact.Words, and without the pages a draft is shown, about
-	// 1,000 tokens fewer to read, issue 188.
-	if st.res.Core != "" {
-		fmt.Fprintf(&w, "Core: %s\n", stories.Uncited(st.res.Core))
-	}
-	if st.res.Background != "" {
-		fmt.Fprintf(&w, "Background: %s\n", stories.Uncited(st.res.Background))
-	}
-	for _, s := range st.res.Sides {
-		fmt.Fprintf(&w, "Side of %s: %s\n", s.Who, stories.Uncited(s.Says))
-	}
+	st.file(&w)
 	w.WriteString("\nResearch questions:\n")
 	fixed := 0
 	for _, q := range st.res.Questions {
@@ -459,14 +521,7 @@ func (r Run) ask(ctx context.Context, st *state) (int, error) {
 			fmt.Fprintf(&w, "R%d. %s\n", fixed, q.Text)
 		}
 	}
-	w.WriteString("\nQuestions:\n")
-	for _, q := range st.res.Questions {
-		fmt.Fprintf(&w, "%d. %s (%s)\n", q.ID, q.Text, q.State)
-	}
-	w.WriteString("\nFacts by id:\n")
-	for _, f := range st.res.Facts {
-		fmt.Fprintf(&w, "%d. %s\n", f.ID, f.Words())
-	}
+	st.questionsAndFacts(&w)
 	w.WriteString("\nLinks not read yet:\n")
 	for i, p := range leads {
 		fmt.Fprintf(&w, "%d. %s %s\n", i+1, p.lead.Link, reason(p.lead))
@@ -475,11 +530,7 @@ func (r Run) ask(ctx context.Context, st *state) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	answers := map[int][]int{}
-	for _, a := range got.Answered {
-		answers[a.Question] = append(answers[a.Question], a.Facts...)
-	}
-	closed := st.answer(answers)
+	closed := st.answer(got.answers())
 	link := func(n int) (string, bool) {
 		if n < 1 || n > len(leads) {
 			return "", false

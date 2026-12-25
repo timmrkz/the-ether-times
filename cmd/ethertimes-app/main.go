@@ -50,17 +50,30 @@ var dist embed.FS
 
 // interfaceHandler serves the built interface, or a page that says how to
 // build it.
-func interfaceHandler() http.Handler {
+func interfaceHandler(dist fs.FS, ours pass) http.Handler {
 	built, err := fs.Sub(dist, "dist/app")
 	if err == nil {
 		if _, err = fs.Stat(built, "index.html"); err == nil {
-			return application.AssetFileServerFS(built)
+			return ours.page(built, application.AssetFileServerFS(built))
 		}
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = io.WriteString(w, notBuiltPage)
 	})
+}
+
+// windowAssets is all the window asks the app for: the interface in dist,
+// whose page alone is given the pass, and the calls of the interface,
+// which Wails answers and only that page can make, see ourcalls.go.
+func windowAssets(dist fs.FS, report *reporting) application.AssetOptions {
+	ours := newPass()
+	return application.AssetOptions{
+		Handler: interfaceHandler(dist, ours),
+		Middleware: func(next http.Handler) http.Handler {
+			return recovered(ours.calls(reportMiddleware(report)(next)))
+		},
+	}
 }
 
 const notBuiltPage = `<!DOCTYPE html>
@@ -87,24 +100,46 @@ func main() {
 	// Started again to put a new build in place once the app has quit,
 	// on quit and on Relaunch, see install.go.
 	installIfAsked()
+	// One copy at a time from here on, before anything in the app's folder
+	// is read or written, see running.go. One opened while a build went in
+	// opens that build and ends.
+	calls := called()
+	program, _ := os.Executable()
+	stayed := inPlace(program)
+	lock, lockErr := onlyCopy(appFolder(), func(pid int) bool { return gone(pid, installGrace) })
+	if errors.Is(lockErr, errHeld) {
+		leaveToTheFirst(appFolder())
+	}
 	theLog.started()
+	if lockErr != nil {
+		// A disk that takes no lock keeps nobody from the app.
+		theLog.line(zerolog.WarnLevel, "app").Err(lockErr).Msg("the app's folder could not be locked, so a second copy could open on it")
+	}
+	if app := runningApp(); app != "" && !stayed() && openInstead(lock, app, launchApp) {
+		os.Exit(0)
+	}
+	go func() {
+		for range calls {
+			comeForward()
+		}
+	}()
 	// A build on trial counts its start, and one that did not say it
 	// started twice puts the build before back and ends here, before it
 	// reads the app's files, see trial.go.
-	if undoIfUnstarted() {
+	if undoIfUnstarted(lock) {
 		os.Exit(0)
 	}
 	st, err := appStore()
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "app").Err(err).Msg("the app's folder could not be opened")
 		fmt.Fprintln(os.Stderr, err)
-		cannotOpen(err)
+		cannotOpen("The Ether Times cannot open its files", err)
 		os.Exit(1)
 	}
 
 	var app *application.App
-	svc := &EtherTimes{store: st, keeping: newKeeping()}
-	svc.researchTurn.room = svc.researchRoom
+	svc := &EtherTimes{store: st, lock: lock, keeping: newKeeping()}
+	svc.researchTurn.room = svc.modelSlots
 	// The models are kept loaded while the app is open, and kept again
 	// when the settings change them, see keep.go. They are first loaded
 	// once a server the last run left behind is stopped, below.
@@ -172,7 +207,9 @@ func main() {
 	// is stopped and no other is loaded. On macOS app.Run never returns:
 	// Cmd+Q ends the process from inside Cocoa once the shutdown hooks
 	// have run, so this has to be one of them.
-	quit := sync.OnceFunc(func() { svc.closeDown() })
+	quit := sync.OnceFunc(func() {
+		svc.closeDown()
+	})
 	// What Cmd+Q does, see quit.go. The hook above stays for whatever
 	// ends the app without asking, a signal from the terminal among them.
 	leave := &leaving{
@@ -186,12 +223,7 @@ func main() {
 		Name:        "The Ether Times",
 		Description: "Writes a daily brief on Ethereum from what was said the day before",
 		Services:    []application.Service{application.NewService(svc)},
-		Assets: application.AssetOptions{
-			Handler: interfaceHandler(),
-			Middleware: func(next http.Handler) http.Handler {
-				return recovered(reportMiddleware(svc.report)(next))
-			},
-		},
+		Assets:      windowAssets(dist, svc.report),
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
@@ -233,6 +265,7 @@ func main() {
 	// Narrow first: the window opens at the size of the mockups' desktop
 	// frame and narrows to a phone's width, see the spec's Interface.
 	svc.window = app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:             mainWindow,
 		Title:            "The Ether Times",
 		Width:            1280,
 		Height:           820,
@@ -314,6 +347,9 @@ type EtherTimes struct {
 	// The same for the report window, the one made last, see bugs.go.
 	reportChrome atomic.Pointer[chromeWatch]
 	store        *store
+	// The lock on the app's folder, held until the app has ended, see
+	// running.go. nil in a test.
+	lock *folderLock
 	// Finding and installing a newer build of the app, see updates.go.
 	updates *updating
 	// What Cmd+Q does, see quit.go.
@@ -349,7 +385,7 @@ type EtherTimes struct {
 	// redrafts are the stories Tim's Write is writing now, see briefing.go.
 	redrafts redrafts
 	// researchTurn lets as many researches run at once as the language
-	// model answers asks at once, see Research and researchRoom.
+	// model answers asks at once, see Research and modelSlots.
 	researchTurn turn
 	// earlierPoints keeps what the embedding model said of the stories
 	// of earlier briefs, which research compares each story to, so the
@@ -375,6 +411,8 @@ type EtherTimes struct {
 	// resuming is the research a Relaunch ended, held until the window
 	// first asks for Today, see researchAtStart.
 	resuming heldForWindow
+	// damage tells the window of a brief that is damaged, see damaged.go.
+	damage damage
 	// finding runs Find sources, see finding.go, and searches lists what
 	// its runs ask Exa, discover.Finder.Searches, for the Searches page.
 	finding  finding

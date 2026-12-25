@@ -3,7 +3,7 @@
 // December 2026: one line closed, and open, what each run did, the
 // newest first. Kept apart from drawing so it can be tested.
 
-import type { ResearchLine } from "./api";
+import type { ReadPage, ResearchLine } from "./api";
 import type { Live } from "./today";
 import { clock } from "./collecting";
 import { inLine } from "./today";
@@ -125,6 +125,17 @@ function short(part: string): string {
   return chars.length > 24 ? `${chars.slice(0, 10).join("")}…${chars.slice(-6).join("")}` : part;
 }
 
+// What a page gave: its facts, and how many it had of other news that
+// were left out, since nothing on it joined them to the story, here and
+// nowhere else on screen, as the user asked on 25 December 2026.
+function gave(p: ReadPage): string {
+  if (p.failed) return "could not be read";
+  const facts = p.facts === 1 ? "1 fact" : `${p.facts} facts`;
+  const strayed = p.strayed ?? 0;
+  if (strayed === 0) return p.facts > 0 ? facts : "nothing new";
+  return p.facts > 0 ? `${facts}, ${strayed} of other news left out` : `${strayed} of other news left out`;
+}
+
 // Every row of the history, each run the newest first: its drafts
 // landing, its steps that are no page, its pages, then its start at its foot, the line joining the
 // dots of one run and never two. The run going, live, comes first, the
@@ -142,8 +153,7 @@ export function history(r: ResearchLine | undefined, live?: Live, now: Date = ne
     for (const s of run.steps ?? []) row(s.found ? "found" : "nothing", at(s.at), s.words ?? "", s.link, "", (s.found && s.answer) || (s.found ? "Found" : "Not found"));
     for (const p of run.pages) {
       const kind = p.failed ? "failed" : p.facts > 0 ? "found" : "nothing";
-      const more = p.failed ? "could not be read" : p.facts > 0 ? (p.facts === 1 ? "1 fact" : `${p.facts} facts`) : "nothing new";
-      row(kind, at(p.at), shortLink(p.link), p.link, more);
+      row(kind, at(p.at), shortLink(p.link), p.link, gave(p));
     }
     row("start", at(run.start), `Research run ${run.n}`);
     const timed = rows.some((x) => x.time !== "");

@@ -127,17 +127,26 @@
   {#each models as model (model.name)}
     {@const mine = running?.name === model.name ? running : undefined}
     {@const failed = !mine && download?.name === model.name && download.state === "failed"}
-    <li class="item">
-      <span class="head name">{model.title}</span>
-      <span class="small muted cell">{model.maker}</span>
-      {#if mine}
-        {@const far = said(mine)}
-        <span class="small muted num cell"><Count text={far} /></span>
-        <span class="small muted num size cell"><Count text={left(mine)} /></span>
-      {:else}
-        <span class="small cell" class:muted={!model.warn} class:warn={model.warn}>{model.memory}</span>
-        <span class="small muted num size cell">{model.size}</span>
-      {/if}
+    <li class="item" class:helper={model.helper}>
+      <!-- The tick is the one in use, as in the list of the choice, and
+           stands in the column of the marks of the card's other rows. -->
+      <span class="name">
+        <span class="mark" role={model.inUse ? "img" : undefined} aria-label={model.inUse ? "In use" : undefined}>
+          {#if model.inUse}<Icon name="check" />{/if}
+        </span>
+        <span class={model.helper ? "small muted title" : "head title"}>{model.title}</span>
+      </span>
+      <span class="facts">
+        <span class="small muted cell">{model.maker}</span>
+        {#if mine}
+          {@const far = said(mine)}
+          <span class="small muted num cell"><Count text={far} /></span>
+          <span class="small muted num size cell"><Count text={left(mine)} /></span>
+        {:else}
+          <span class="small cell" class:muted={!model.warn} class:warn={model.warn}>{model.memory}</span>
+          <span class="small muted num size cell">{model.size}</span>
+        {/if}
+      </span>
       <span class="end">
         {#if !model.installed}
           {#if mine}
@@ -168,7 +177,7 @@
                the way every trash can is. -->
           <button
             class="quiet danger bin"
-            aria-label="Remove {model.title}"
+            aria-label="Remove {model.label}"
             aria-haspopup="dialog"
             disabled={!!running}
             onclick={() => (removing = model)}
@@ -186,7 +195,7 @@
 
 {#if removing}
   {@const gone = removing}
-  <Confirm title="Remove {gone.title}?" oncancel={() => (removing = null)}>
+  <Confirm title="Remove {gone.label}?" oncancel={() => (removing = null)}>
     <p>
       It leaves this machine and gives back {gone.room}. Using it again means fetching it
       again.{removeSays ? ` ${removeSays}` : ""}
@@ -211,15 +220,11 @@
     border-top: var(--line-w) solid var(--line);
   }
 
-  /* One grid for the whole list, and every row lays its cells on it, so
-     the maker, the memory and the size of each row stand in the columns
-     of the rows above and below, a table without its lines. The name
-     takes what the other columns leave. */
+  /* Every row lays its cells on the same columns, so the maker, the
+     memory and the size of each stand under those of the row above, a
+     table without its lines. The name takes what the other columns
+     leave. */
   ul.models {
-    display: grid;
-    grid-template-columns:
-      minmax(0, 1fr) var(--maker-w) var(--memory-w)
-      var(--size-w) var(--end-w);
     /* Each column is as wide as what it holds in any list of models, a
        maker, the memory a model needs, a size and the Download button,
        and no wider for what one list holds. Two lists one above the
@@ -228,22 +233,31 @@
        fraction of a pixel wider in one list than in the other. */
     --maker-w: 64px;
     --memory-w: 168px;
-    --size-w: 72px;
+    --size-w: 88px;
     --end-w: 98px;
-    column-gap: 24px;
+    container: models / inline-size;
   }
 
   ul.models > li {
     display: grid;
-    grid-column: 1 / -1;
-    grid-template-columns: subgrid;
+    grid-template-columns:
+      minmax(0, 1fr) var(--maker-w) var(--memory-w)
+      var(--size-w) var(--end-w);
+    column-gap: 24px;
     align-items: center;
   }
 
   /* Every cell of a row is one line, so every row is as high as the
      next. A word too long for its column is cut short rather than taking
      a second line. */
-  .name,
+  .name {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .title,
   .cell {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -252,6 +266,49 @@
 
   .size {
     text-align: right;
+  }
+
+  /* The helper is a part of the model over it, so no line parts the two
+     and they stand closer than two models do. */
+  ul.models > li.helper {
+    border-top: none;
+    min-height: 0;
+    padding-top: 0;
+  }
+
+  /* Who made it, the memory and the size, each in a column of the list. */
+  .facts {
+    display: contents;
+  }
+
+  /* With no room for five columns the facts stand under the name, so no
+     name is ever cut short. */
+  @container models (width < 680px) {
+    ul.models > li {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 2px 12px;
+    }
+
+    .title {
+      white-space: normal;
+    }
+
+    .facts {
+      display: flex;
+      flex-wrap: wrap;
+      grid-column: 1;
+      column-gap: 12px;
+      /* Where the name starts, past the column of the mark. */
+      padding-left: 36px;
+    }
+
+    .cell:empty {
+      display: none;
+    }
+
+    .end {
+      grid-area: 1 / 2 / span 2;
+    }
   }
 
   /* What a model needs, when this machine has little more than that. */

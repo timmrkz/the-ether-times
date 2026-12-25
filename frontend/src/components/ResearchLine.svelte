@@ -7,8 +7,10 @@
   // a run's start with the bigger dot, each page read with a smaller one,
   // filled for a page that found something, hollow for one with nothing
   // new, and red for one that could not be read, the one colour, what
-  // it came to that is no page, a question of the note answered or not, here and nowhere else on the
-  // pane, as Tim asked on 25 December 2026, and the drafts landing. A thin line joins the dots of one run. The run going
+  // it came to that is no page, a question of the note answered or not, or
+  // the bridge between the story's facts found or not, here and nowhere
+  // else on the pane, as Tim asked on 25 December 2026, and the drafts
+  // landing. A thin line joins the dots of one run. The run going
   // shows as it goes: on top the step it is at, with the time it began
   // and the sidebar's pulsing dot, and the closed line says the same
   // step, as Tim asked on 17 December 2026. Each page read is a link,

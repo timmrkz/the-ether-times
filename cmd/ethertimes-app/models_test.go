@@ -128,7 +128,7 @@ func TestDownloadsFromSeveralGoroutines(t *testing.T) {
 			kind = kindLanguage
 		}
 		wg.Go(func() {
-			_ = d.start(kind, "m", func(ctx context.Context, _ *runlog.Log) error {
+			_ = d.start(kind, "m", 1, func(ctx context.Context, _ *runlog.Log) error {
 				<-ctx.Done()
 				return engine.ErrCancelled
 			}, nil)
@@ -207,6 +207,68 @@ func TestADownloadThatFailsIsInTheLog(t *testing.T) {
 		"level": "warn", "from": "models", "model": name,
 		"error": "Parakeet TDT 0.6B v3 did not arrive as expected",
 	})
+}
+
+// A Mac that had the language model before there was a helper is offered
+// the helper alone, by the same Download, and is not told the model is
+// already here. A new one is fetched with it.
+//
+// On the real disk: the engine finds the models under HOME, through the disk.
+func TestAModelThatIsHereGetsItsHelper(t *testing.T) {
+	s, told := modelsApp(t, newFetching())
+	s.store.machine.UseMemory(32 << 30)
+	put := func(dir, name string) error {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(dir, name), []byte("GGUF\x03\x00\x00\x00"), 0o644)
+	}
+	s.installLanguage = func(_ *engine.Machine, _ context.Context, _ *runlog.Log, m engine.LanguageModel, dir string) error {
+		return put(engine.HelperDir(dir), m.Helper.Name)
+	}
+	const name = "gemma-4-26B_q4_0-it.gguf"
+	view := func(state ModelsState) LanguageModelView {
+		for _, m := range state.Language {
+			if m.Name == name {
+				return m
+			}
+		}
+		t.Fatalf("%s is not offered", name)
+		return LanguageModelView{}
+	}
+	m := view(s.Models())
+	if m.Missing != m.Download+m.Helper.Download || m.OnDisk != 0 {
+		t.Errorf("before anything is here %d bytes are missing", m.Missing)
+	}
+	if err := put(engine.ModelsDir(), name); err != nil {
+		t.Fatal(err)
+	}
+	if m := view(s.Models()); !m.Installed || m.Missing != m.Helper.Download {
+		t.Errorf("a model without its helper is said as %+v", m)
+	}
+	if err := s.InstallLanguageModel(name); err != nil {
+		t.Fatal(err)
+	}
+	for state := range told {
+		if len(state.Downloads) == 0 {
+			break
+		}
+	}
+	if m := view(s.Models()); m.Missing != 0 || m.HelperNeeds <= m.Helper.Download {
+		t.Errorf("with its helper here %d bytes are missing, and it needs %d of memory", m.Missing, m.HelperNeeds)
+	}
+	if got := s.GetSettings().LLMModel; got != "" {
+		t.Errorf("the helper made the settings name %q", got)
+	}
+	if err := s.InstallLanguageModel(name); err == nil {
+		t.Error("a model that is whole was downloaded again")
+	}
+	if err := s.RemoveHelper(name); err != nil {
+		t.Fatal(err)
+	}
+	if m := view(s.Models()); !m.Installed || m.HelperBytes != 0 || m.HelperNeeds != 0 || m.Missing != m.Helper.Download {
+		t.Errorf("once its helper is removed the model is said as %+v", m)
+	}
 }
 
 // The embedding model is downloaded into a folder of its own, so the

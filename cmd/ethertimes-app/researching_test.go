@@ -1137,6 +1137,49 @@ func TestDraftSaysHowFarItHasCome(t *testing.T) {
 	}
 }
 
+// A run alone notes two pages at once where the model chosen in Settings
+// answers two asks: the first note is given only once the second is asked.
+func TestResearchAloneNotesAsManyPagesAsTheModelAnswers(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	s.store.machine.UseMemory(32 << 30)
+	if err := s.SaveSettings(map[string]json.RawMessage{"llmModel": json.RawMessage(`"/models/gemma-4-26B_q4_0-it.gguf"`)}); err != nil {
+		t.Fatal(err)
+	}
+	collected(t, s, idle)
+	before := mustToday(t, s)
+	if err := s.store.data.UpdateOpen(before.Brief, func(b *istore.Brief) error {
+		for i := range b.Items {
+			b.Items[i].Links = []string{"https://github.com/example/rollup/pull/7", "https://github.com/example/rollup/pull/8"}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.pages = func(_ context.Context, link string) (istore.Linked, error) {
+		return istore.Linked{Title: link, Text: "This change, " + link + ", lowers the fee floor of the rollup."}, nil
+	}
+	both := make(chan struct{})
+	var notes atomic.Int32
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		switch {
+		case strings.Contains(a.Schema, `"quote"`):
+			if notes.Add(1) == 2 {
+				close(both)
+			}
+			<-both
+			return `{"facts":[],"links":[],"note":"nothing"}`, nil
+		case strings.Contains(a.Schema, `"background"`):
+			return `{"core":"A rollup cuts its fees","background":"","facts":[],"same":[],"sides":[]}`, nil
+		case strings.Contains(a.Schema, `"answered"`):
+			return `{"answered":[],"leads":[],"own":[]}`, nil
+		}
+		return standInModel(ctx, a)
+	}
+	if _, err := s.Research(before.LeftOut[0].ID); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Research's asks of the language model give way, and the asks of a
 // Collect's judging and of a pressed Write go while research is held
 // back, so the user never waits behind research, see
@@ -2664,9 +2707,9 @@ func TestANoteWrittenBeforeResearchReachesTheDrafts(t *testing.T) {
 				answer = "What answers Tim's note: Ethereum's share of stablecoins"
 			}
 			answered := by != "nothing"
-			told := "ties the core's news to what the sources say under \"What answers Tim's note\""
+			told := "Its bridge: The foundation pays the rollup $12 million a year."
 			if by == "a share" {
-				told = "that states where Ethereum stands in what the core's news is about"
+				told = "Its bridge: Of all stablecoins by the value held, Ethereum 47 %"
 			}
 			for _, ask := range drafting {
 				if !strings.Contains(ask, "Tim asks for new drafts: "+note) || strings.Contains(ask, answer) != answered || strings.Contains(ask, told) != answered {
@@ -2678,7 +2721,7 @@ func TestANoteWrittenBeforeResearchReachesTheDrafts(t *testing.T) {
 				t.Fatal(err)
 			}
 			says := map[string]string{"a page": "The foundation pays the rollup $12 million a year.", "a share": "Ethereum 47 % of stablecoins, as DefiLlama counts it"}
-			if got := story.Research.Runs[0].Steps; len(got) != 1 || got[0].What != istore.StepAnswer || got[0].Words != asks || got[0].Found != answered || got[0].Answer != says[by] {
+			if got := slices.DeleteFunc(story.Research.Runs[0].Steps, func(s istore.Step) bool { return s.What != istore.StepAnswer }); len(got) != 1 || got[0].Words != asks || got[0].Found != answered || got[0].Answer != says[by] {
 				t.Errorf("the run says of the note %+v, want %q answered with %q", got, asks, says[by])
 			}
 		})

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -130,6 +131,67 @@ func TestARunJudgesEveryStoryAndLeavesTheBriefToTim(t *testing.T) {
 	}
 	if after := m.asked["judge"]; after != before {
 		t.Errorf("a run with nothing new asked the model %d more times", after-before)
+	}
+}
+
+// A model that answers two asks at once judges two stories at once, and
+// what comes of it is what one after the other gives, whichever answer
+// comes first.
+func TestTwoStoriesJudgedAtOnceGiveWhatOneAfterTheOtherDoes(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	judge := func(user string) string {
+		for i, name := range []string{"One", "Two", "Three", "Four"} {
+			if strings.Contains(user, name+" of them") {
+				return judgement("protocol", i+1)
+			}
+		}
+		return judgement("protocol", 0)
+	}
+	run := func(slots int, ask Model) ([]store.Story, []Progress) {
+		st := openStore(t, now)
+		id := withItems(t, st, now, item("a", "https://a.example/1", "One of them", ""), item("b", "https://b.example/2", "Two of them", ""),
+			item("c", "https://c.example/3", "Three of them", ""), item("d", "https://d.example/4", "Four of them", ""))
+		var told []Progress
+		e := &Editor{Store: st, Model: ask, Slots: func() int { return slots }}
+		if r, err := e.Run(context.Background(), func(p Progress) { told = append(told, p) }); err != nil || r.Judged != 4 {
+			t.Fatalf("%d at once: result %+v, %v, want four judged", slots, r, err)
+		}
+		b, err := st.Brief(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b.Stories, told
+	}
+	m := &model{judge: judge}
+	alone, toldAlone := run(1, m.ask)
+	// The first ask of each two waits for the second one's answer, which
+	// never comes when only one is asked at a time.
+	var mu sync.Mutex
+	asks, second := 0, make(chan struct{})
+	both, toldBoth := run(2, func(ctx context.Context, a Ask) (string, error) {
+		mu.Lock()
+		first, beside := asks%2 == 0, second
+		if asks++; !first {
+			second = make(chan struct{})
+		}
+		mu.Unlock()
+		if first {
+			<-beside
+		}
+		answer, err := m.ask(ctx, a)
+		if !first {
+			close(beside)
+		}
+		return answer, err
+	})
+	if !reflect.DeepEqual(both, alone) || !reflect.DeepEqual(toldBoth, toldAlone) {
+		t.Errorf("two at once gave %+v and told %+v, want %+v and %+v", both, toldBoth, alone, toldAlone)
+	}
+	for _, s := range both {
+		if s.Judged == "" || s.Score == 0 {
+			t.Errorf("%s is judged %q with %d", s.Headline, s.Judged, s.Score)
+		}
 	}
 }
 

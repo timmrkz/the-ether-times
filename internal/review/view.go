@@ -405,7 +405,8 @@ func itemsAt(b *store.Brief) map[string]int {
 
 // firstLine is what a story of Tim's own is called in the list before
 // Write gives it a headline: the first line of his note, cut short, as
-// Notes names a note by its first line.
+// Notes names a note by its first line. The window names it the same as
+// it is typed, in lib/today.ts, held to it by testdata/typed.json.
 func firstLine(note string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(note), "\n")
 	line = strings.Join(strings.Fields(line), " ")
@@ -491,17 +492,19 @@ type ResearchRun struct {
 }
 
 // ReadPage is a page a run read: how many facts it gave, none for a page
-// with nothing new, and Failed for one that could not be read.
+// with nothing new, how many of other news were left out, Strayed, and
+// Failed for one that could not be read.
 type ReadPage struct {
-	Link   string    `json:"link"`
-	At     time.Time `json:"at,omitzero"`
-	Facts  int       `json:"facts"`
-	Failed bool      `json:"failed,omitempty"`
+	Link    string    `json:"link"`
+	At      time.Time `json:"at,omitzero"`
+	Facts   int       `json:"facts"`
+	Strayed int       `json:"strayed,omitempty"`
+	Failed  bool      `json:"failed,omitempty"`
 }
 
 // PageOf is a page research read as the pane lists it.
 func PageOf(r store.Read) ReadPage {
-	return ReadPage{Link: r.Link, At: r.At, Facts: r.Facts, Failed: r.Failed != ""}
+	return ReadPage{Link: r.Link, At: r.At, Facts: r.Facts, Strayed: r.Strayed, Failed: r.Failed != ""}
 }
 
 // StepsOf is the steps of a run as the pane lists them, the newest first.

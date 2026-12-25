@@ -98,8 +98,61 @@ func TestSkillsAreGeneric(t *testing.T) {
 	}
 }
 
-// The check above fails on what it should, and on nothing a skill would
-// rightly say.
+var (
+	skillLink   = regexp.MustCompile(`\]\(([a-z-]+\.md)?#([^)\s]+)\)`)
+	skillHead   = regexp.MustCompile(`(?m)^#+ (.+)$`)
+	notInAnchor = regexp.MustCompile(`[^a-z0-9 _-]`)
+)
+
+// anchors returns the anchors GitHub gives the headings of a Markdown text.
+func anchors(text string) map[string]bool {
+	found := map[string]bool{}
+	for _, m := range skillHead.FindAllStringSubmatch(text, -1) {
+		found[strings.ReplaceAll(notInAnchor.ReplaceAllString(strings.ToLower(m[1]), ""), " ", "-")] = true
+	}
+	return found
+}
+
+// A skill of several files sends an agent from one to a heading of
+// another. A heading that was renamed leaves it at the top of a long file
+// with no word about it.
+//
+// On the real disk: what is read is the repository's own skills.
+func TestTheLinksInSkillsLeadToAHeading(t *testing.T) {
+	t.Parallel()
+	files, err := filepath.Glob(filepath.Join("..", "..", ".claude", "skills", "*", "*.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	links := 0
+	for _, file := range files {
+		text, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range skillLink.FindAllStringSubmatch(string(text), -1) {
+			links++
+			target := file
+			if m[1] != "" {
+				target = filepath.Join(filepath.Dir(file), m[1])
+			}
+			to, err := os.ReadFile(target)
+			if err != nil {
+				t.Errorf("%s links to %s: %v", file, m[1], err)
+				continue
+			}
+			if !anchors(string(to))[m[2]] {
+				t.Errorf("%s links to %s#%s, and no heading there has that name", file, m[1], m[2])
+			}
+		}
+	}
+	if links == 0 {
+		t.Fatal("found no link to a heading, so this test reads the wrong files")
+	}
+}
+
+// TestSkillsAreGeneric fails on what it should, and on nothing a skill
+// would rightly say.
 func TestSaidCatchesWhatItShould(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

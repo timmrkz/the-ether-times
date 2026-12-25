@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/spf13/afero"
+
+	"ethertimes/engine/runlog"
 )
 
 // streamed writes text as llama-server streams an answer, a few letters
@@ -66,6 +68,33 @@ func TestAskSendsTheSchemaAndReadsTheStreamedAnswer(t *testing.T) {
 	}
 	if asked["seed"] != 42.0 || asked["temperature"] != 0.8 || asked["max_tokens"] != 300.0 || asked["reasoning_budget_tokens"] != 0.0 {
 		t.Errorf("asked %v", asked)
+	}
+}
+
+// What the model's helper guessed, and how much of it the model kept, is in
+// the log beside what it wrote, so a report shows what the helper brings.
+// A model with none says nothing of one.
+func TestAskSaysWhatTheHelperGuessed(t *testing.T) {
+	t.Parallel()
+	for timings, want := range map[string]string{
+		`{"predicted_n":353,"draft_n":309,"draft_n_accepted":249}`: "kept 0 tok  guessed 309 tok  right 249 tok\n",
+		`{"predicted_n":353}`: "kept 0 tok\n",
+	} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			fmt.Fprint(w, `data: {"choices":[{"delta":{"content":"yes"}}]}`+"\n\n")
+			fmt.Fprint(w, `data: {"choices":[],"usage":{"prompt_tokens":900,"completion_tokens":353},"timings":`+timings+"}\n\n")
+			fmt.Fprint(w, "data: [DONE]\n\n")
+		}))
+		var log strings.Builder
+		e := NewEngine(runlog.New(&log, false, false), NewMachine(afero.NewMemMapFs()))
+		_, err := e.Ask(context.Background(), Options{LLMURL: server.URL}, Question{Messages: []Message{{"user", "Is it?"}}, MaxTokens: 400})
+		server.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(log.String(), want) {
+			t.Errorf("with %s the log says %q, want %q", timings, log.String(), want)
+		}
 	}
 }
 
@@ -207,6 +236,7 @@ func FuzzReadAnswer(f *testing.F) {
 	var b strings.Builder
 	streamed(&b, `{"picks":[1,2]}`)
 	f.Add(b.String())
+	f.Add("data: {\"choices\":[],\"timings\":{\"draft_n\":3,\"draft_n_accepted\":9}}\n")
 	f.Add("data: {\"error\":{\"message\":\"no\"}}\n")
 	f.Add("data: [DONE]\n")
 	f.Add("data: {\"choices\":[{\"delta\":{\"content\":null},\"finish_reason\":\"length\"}]}\n")

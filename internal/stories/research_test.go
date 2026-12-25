@@ -275,21 +275,17 @@ func TestTheReasonOfAStoryIsReadBeforeItsFacts(t *testing.T) {
 	if got := ResearchFile(res); got != want {
 		t.Errorf("the file reads\n%s\nwant\n%s", got, want)
 	}
-	// With a reason, every draft is asked to tell that, a data story's
-	// too, and without one what else joins its facts, or nothing where
-	// the story is told from its numbers.
-	for _, c := range []struct {
-		res *store.Research
-		why bool
-	}{{res, true}, {&store.Research{Facts: res.Facts[:3]}, false}, {&store.Research{Facts: res.Facts, Aside: true}, false}, {nil, false}} {
-		for kind, without := range map[string]string{"feed": joinRule(50, tieFacts), "finding": plainRule} {
-			s := store.Story{ID: "s", Items: []string{"n"}, Headline: "Devnet 3 starts", Research: c.res}
+	// The first draft of either kind says the reason research tied to the
+	// news. A data story with none is told from its numbers, with no part
+	// kept for a reason the model would then make up.
+	tied := []store.Bridge{{Words: "Devnet 3 starts because Devnet 2 split.", Page: "https://a.example", Reason: true}}
+	for _, bridges := range [][]store.Bridge{tied, nil} {
+		for _, kind := range []string{"feed", "finding"} {
+			s := store.Story{ID: "s", Items: []string{"n"}, Headline: "Devnet 3 starts", Research: &store.Research{Facts: res.Facts, Bridges: bridges}}
 			ask := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC), map[string]store.Item{"n": {ID: "n", Kind: kind, Title: "Devnet 3 starts"}}, nil, "", nil)
-			if strings.Contains(ask.User, joinRule(50, tieWhy)) != c.why || strings.Contains(ask.User, without) == c.why {
-				t.Errorf("%s, research %+v: the drafts were not asked for the reason %v:\n%s", kind, c.res, c.why, ask.User)
-			}
-			if tied := c.why || kind == "feed"; strings.Contains(ask.Schema, `"joined"`) != tied {
-				t.Errorf("%s, research %+v: the drafts have a part for what joins their facts %v, want %v", kind, c.res, !tied, tied)
+			why := len(bridges) > 0
+			if strings.Contains(ask.User, "Its bridge: "+tied[0].Words) != why || strings.Contains(ask.User, plainRule) == why || strings.Contains(ask.Schema, `"joined"`) != why {
+				t.Errorf("%s with %d bridges was asked\n%s", kind, len(bridges), ask.User)
 			}
 		}
 	}
@@ -377,36 +373,51 @@ func TestWhatAnswersTheNoteIsReadFirstAndToldByEveryDraft(t *testing.T) {
 		change(&q)
 		return q
 	}
+	bridges := []store.Bridge{{Words: "Devnet 3 starts because Devnet 2 split.", Reason: true}, {Words: "Devnet 3 runs what Devnet 2 could not."}}
+	stake, why := []string{"Stakers earn 4 % more", "Pools pay it out weekly"}, bridges[0].Words
+	both := []string{why, bridges[1].Words}
+	share := store.Share{Subject: store.ShareStablecoins, Ethereum: 46.7, Next: "Tron", NextShare: 32.6, By: "DefiLlama"}
+	asksWhy := store.Question{ID: 2, Text: "Why now?", Note: true, Reason: true, State: store.QuestionAnswered, Answer: []int{4}}
 	for name, c := range map[string]struct {
-		q      store.Question
-		tied   tie
-		note   string
-		beside []store.Question
+		q       store.Question
+		tells   []string
+		answers bool
+		note    string
+		beside  []store.Question
+		none    bool // no bridge was found
 	}{
-		"answered":           {q: asks, tied: tieNote},
-		"of the note before": {q: with(func(q *store.Question) { q.State = store.QuestionAside }), tied: tieWhy},
-		"with no answer":     {q: with(func(q *store.Question) { q.State, q.Answer = store.QuestionUnfound, nil }), tied: tieWhy},
-		"its facts gone":     {q: with(func(q *store.Question) { q.Answer = []int{9} }), tied: tieWhy},
-		"for the reason":     {q: with(func(q *store.Question) { q.Reason, q.Answer = true, []int{4} }), tied: tieWhy},
-		"the story's own":    {q: with(func(q *store.Question) { q.Note, q.Own = false, true }), tied: tieWhy},
-		"a share answers it": {q: with(func(q *store.Question) {
-			q.Answer, q.Share = nil, &store.Share{Subject: store.ShareStablecoins, By: "DefiLlama"}
-		}), tied: tieShare},
-		"on something else": {q: with(func(q *store.Question) { q.Beside = q.Answer }), tied: tieWhy},
-		"another note now":  {q: asks, tied: tieWhy, note: "Drop the stakers, tell the nine EIPs"},
-		"and the reason":    {q: asks, tied: tieBoth, beside: []store.Question{{ID: 2, Text: "Why now?", Note: true, Reason: true, State: store.QuestionAnswered, Answer: []int{4}}}},
-		"a share and a fact": {q: with(func(q *store.Question) {
-			q.Share = &store.Share{Subject: store.ShareStablecoins, By: "DefiLlama"}
-		}), tied: tieNote},
+		"answered":                           {q: asks, tells: stake, answers: true},
+		"of the note before":                 {q: with(func(q *store.Question) { q.State = store.QuestionAside }), tells: both},
+		"with no answer":                     {q: with(func(q *store.Question) { q.State, q.Answer = store.QuestionUnfound, nil }), tells: both},
+		"its facts gone":                     {q: with(func(q *store.Question) { q.Answer = []int{9} }), tells: both},
+		"for the reason":                     {q: asksWhy, tells: []string{why}, answers: true},
+		"for the reason of an earlier build": {q: asksWhy, tells: []string{"It tests the fix of the split"}, answers: true, none: true},
+		"the story's own":                    {q: with(func(q *store.Question) { q.Note, q.Own = false, true }), tells: both},
+		"a share answers it":                 {q: with(func(q *store.Question) { q.Answer, q.Share = nil, &share }), tells: []string{"Of all stablecoins by the value held, Ethereum 47 %, Tron 33 % hold these shares today, as DefiLlama counts them"}, answers: true},
+		"on something else":                  {q: with(func(q *store.Question) { q.Beside = q.Answer }), tells: both},
+		"another note now":                   {q: asks, tells: both, note: "Drop the stakers, tell the nine EIPs"},
+		"and the reason":                     {q: asks, tells: []string{stake[0], why, stake[1]}, answers: true, beside: []store.Question{asksWhy}},
+		"a share and a fact":                 {q: with(func(q *store.Question) { q.Share = &share }), tells: stake, answers: true},
 	} {
 		if c.note == "" {
 			c.note = "Say what stakers get"
 		}
 		s := store.Story{ID: "s", Items: []string{"n"}, Headline: "Devnet 3 starts", Note: c.note, Research: &store.Research{Note: "Say what stakers get", Facts: facts, Questions: append([]store.Question{c.q}, c.beside...)}}
+		if !c.none {
+			s.Research.Bridges = bridges
+		}
+		var tells []store.Bridge
+		for _, words := range c.tells {
+			tells = append(tells, store.Bridge{Words: words})
+		}
 		for _, kind := range []string{"feed", "finding"} {
 			ask := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC), map[string]store.Item{"n": {ID: "n", Kind: kind, Title: "Devnet 3 starts"}}, nil, s.Note, nil)
-			if !strings.Contains(ask.User, joinRule(50, c.tied)) || !strings.Contains(ask.Schema, `"joined"`) {
-				t.Errorf("%s, %s: the drafts are asked\n%s\nwant every one to tell %d", name, kind, ask.User, c.tied)
+			angles := Angles[:4]
+			if kind == "finding" {
+				angles = forNumbers(angles)
+			}
+			if want := anglesAsked(angles, 50, tells, c.answers); !strings.Contains(ask.User, want) || !strings.Contains(ask.Schema, `"joined"`) {
+				t.Errorf("%s, %s: the drafts are asked\n%s\nwant every one to tell one of\n%s", name, kind, ask.User, want)
 			}
 			if strings.Contains(ask.User, "Not found") {
 				t.Errorf("%s, %s: the drafts are told a question of the note has no answer, which they tell the readers", name, kind)

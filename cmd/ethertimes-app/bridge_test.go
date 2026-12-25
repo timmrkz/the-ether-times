@@ -632,11 +632,23 @@ func TestWalks(t *testing.T) {
 				}
 			})
 			// The reading of the sources held and let go, so a walk sees
-			// what Collect shows before any source is read.
+			// what Collect shows before any source is read, and every
+			// source with nothing new for 20 days.
 			mux.HandleFunc("POST /sources/{what}", func(w http.ResponseWriter, r *http.Request) {
-				if r.PathValue("what") == "hold" {
+				switch r.PathValue("what") {
+				case "hold":
 					reads.hold(false)
-				} else {
+				case "quiet":
+					err := s.store.data.Update(func(d *istore.Data) error {
+						for _, src := range d.Sources {
+							src.Found = src.Checked.AddDate(0, 0, -20)
+						}
+						return nil
+					})
+					if err != nil {
+						http.Error(w, err.Error(), http.StatusInternalServerError)
+					}
+				default:
 					reads.release()
 				}
 			})

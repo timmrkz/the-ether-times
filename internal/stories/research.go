@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"ethertimes/engine/runes"
 	"ethertimes/internal/store"
 )
 
@@ -90,11 +91,12 @@ func ResearchFile(res *store.Research) string {
 }
 
 // whyHead heads the facts that say why the news happened in a research
-// file, and is what the drafting's ask points to, see joinRule.
+// file. The drafts tell it by the first of the story's bridges, see
+// store.Research.Bridges.
 const whyHead = "Why it happened, as its pages say it"
 
-// noteHead heads what the sources say on what Tim's note asks, and is
-// what the drafting's ask points to, see joinRule.
+// noteHead heads what the sources say on what Tim's note asks. The drafts
+// tell it one each, see noted.
 const noteHead = "What answers Tim's note"
 
 // noteAsks says q is a question of the note with facts of its own to answer
@@ -134,13 +136,6 @@ func heeded(s store.Story) *store.Research {
 		}
 	}
 	return &now
-}
-
-// noteFound says a fact research found answers a question of the note of s
-// but the one for its reason.
-func noteFound(s store.Story) bool {
-	r := s.Found()
-	return r != nil && slices.ContainsFunc(r.Questions, func(q store.Question) bool { return noteAsks(q) && hasFact(r, q) })
 }
 
 // answered says the sources hold something on question q of the note: a
@@ -192,17 +187,68 @@ func NoteSteps(r *store.Research, at time.Time, closeness func(kind string) int)
 	return out
 }
 
-// whyAsked says the note of s asks why the news happened, and research
-// found it.
-func whyAsked(s store.Story) bool {
-	r := s.Found()
-	return r != nil && reasonFound(s) && slices.ContainsFunc(r.Questions, func(q store.Question) bool { return q.Asked() && q.Reason })
-}
+// notedMost is how many answers to a note its drafts are given, one for
+// each of the four Settings asks for as the app comes, and notedLong how
+// many letters one has at most.
+const (
+	notedMost = 4
+	notedLong = 300
+)
 
-// reasonFound says the research of s found why the news happened.
-func reasonFound(s store.Story) bool {
+// noted is what the sources say on what the note of s asks, for its drafts
+// to tell in place of the story's bridges, one each: a fact that answers
+// it, the reason research tied to the news where the note asks why it
+// happened, and Ethereum's share where no fact answers. His note is the
+// condition he put on the story. Each question gives one in turn, so no
+// draft is left to a question with many facts, and at most notedMost in
+// all, each no longer than a bridge, so the ask fits. Nil where no source answers.
+func noted(s store.Story) []store.Bridge {
 	r := s.Found()
-	return r != nil && slices.ContainsFunc(r.Facts, func(f store.Fact) bool { return f.Joins == store.JoinsReason })
+	if r == nil {
+		return nil
+	}
+	var by [][]store.Bridge
+	taken := map[int]bool{}
+	for _, q := range r.Questions {
+		if !q.Asked() {
+			continue
+		}
+		var says []store.Bridge
+		for _, b := range r.Bridges {
+			if q.Reason && b.Reason && hasFact(r, q) {
+				says = append(says, b)
+			}
+		}
+		for _, f := range r.Facts {
+			if len(says) > 0 && says[0].Reason || !answeredBy(q, f) || taken[f.ID] {
+				continue
+			}
+			taken[f.ID] = true
+			words := strings.TrimSpace(f.Before + " " + f.Words())
+			if runes.Len(words) > notedLong {
+				words = cut(f.Words(), notedLong)
+			}
+			says = append(says, store.Bridge{Words: words, Page: f.Page})
+		}
+		if len(says) == 0 && q.Share != nil && q.Share.Counted() {
+			says = []store.Bridge{{Words: shareSaid(*q.Share), Page: q.Share.Page}}
+		}
+		if len(says) > 0 {
+			by = append(by, says)
+		}
+	}
+	var out []store.Bridge
+	for i := 0; ; i++ {
+		n := len(out)
+		for _, says := range by {
+			if i < len(says) {
+				out = append(out, says[i])
+			}
+		}
+		if len(out) == n || len(out) >= notedMost {
+			return out[:min(len(out), notedMost)]
+		}
+	}
 }
 
 // writeFacts writes facts one a line. Each carries the page's own words

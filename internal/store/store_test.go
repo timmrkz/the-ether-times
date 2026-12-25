@@ -1124,7 +1124,8 @@ func TestASourcesHealth(t *testing.T) {
 	if state, words, _ := src.HealthAt(now); state != HealthGood || words != "OK" {
 		t.Errorf("after every place was read: %s, %q", state, words)
 	}
-	if state, words, why := src.HealthAt(now.Add(15 * 24 * time.Hour)); state != HealthEmpty || words != "Empty" || why != "Nothing new for 15 days" {
+	// One with nothing new for weeks is OK, and says for how long.
+	if state, words, why := src.HealthAt(now.Add(15 * 24 * time.Hour)); state != HealthGood || words != "OK" || why != "Nothing new for 15 days" {
 		t.Errorf("quiet: %s, %q, %q", state, words, why)
 	}
 	src.Collected(Collection{At: now, Cost: 5000})
@@ -1218,7 +1219,8 @@ func TestRemovedSourcesAndTheTally(t *testing.T) {
 	if src := d.Source(2); src.State != Removed || src.Due() || src.NeedsLook(now) || len(d.Listed()) != 6 {
 		t.Fatalf("removed: %+v, listed %d", src, len(d.Listed()))
 	}
-	want := Tally{Listed: 6, Read: 5, Healthy: 1, Failing: 2, Empty: 1, Waiting: 1, Look: 4, Suggested: 1}
+	// The quiet one, 6, is healthy and needs no look.
+	want := Tally{Listed: 6, Read: 5, Healthy: 2, Failing: 2, Waiting: 1, Look: 3, Suggested: 1}
 	if got := d.Tally(now); got != want {
 		t.Fatalf("tally %+v, want %+v", got, want)
 	}

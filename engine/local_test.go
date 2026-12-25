@@ -607,7 +607,7 @@ func TestEarlierPromptsAreKeptInMemoryToSpare(t *testing.T) {
 	} {
 		m := NewMachine(afero.NewMemMapFs())
 		m.total = func() int64 { return c.total }
-		if got := m.promptCacheWith(c.model, 16384, m.slots(c.model, 16384)); got != c.want {
+		if got := m.promptCacheWith(c.model, 16384, m.slots(c.model, 16384), 0); got != c.want {
 			t.Errorf("%s: %d MiB, want %d", c.name, got, c.want)
 		}
 	}

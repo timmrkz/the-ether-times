@@ -626,8 +626,9 @@ func TestOnlyARunThatEndsSaysTheNoteHasNoAnswer(t *testing.T) {
 		if !stopped {
 			steps = []store.Step{{What: store.StepAnswer, Words: "Who pays for devnet 3?", At: res.At}}
 		}
-		if ran := res.Ran[0]; !slices.Equal(ran.Steps, steps) {
-			t.Errorf("stopped %v, the run says %+v, want %+v", stopped, ran, steps)
+		ran := slices.DeleteFunc(slices.Clone(res.Ran[0].Steps), func(s store.Step) bool { return s.What != store.StepAnswer })
+		if !slices.Equal(ran, steps) {
+			t.Errorf("stopped %v, the run says of the note %+v, want %+v", stopped, ran, steps)
 		}
 	}
 	st := &state{res: &store.Research{Questions: []store.Question{{ID: 1, Text: "Who pays?", Note: true, State: store.QuestionOpen}},

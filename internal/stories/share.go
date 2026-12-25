@@ -161,6 +161,11 @@ func shareText(s store.Story) string {
 		head, subjectName(share.Subject), cut(share.By, 80), share.At.Format("2 January 2006"), standing(*share))
 }
 
+// shareSaid is Ethereum's share as a sentence a draft can tell.
+func shareSaid(s store.Share) string {
+	return fmt.Sprintf("Of all %s by the value held, %s hold these shares today, as %s counts them", subjectName(s.Subject), standing(s), cut(s.By, 80))
+}
+
 // noteShare is Ethereum's share of what the news is about, where the note
 // of s asks what it means for Ethereum, nil otherwise. Asked that of South
 // Korean banks going into stablecoins on 24 December 2026, all four drafts
@@ -187,7 +192,7 @@ func noteShare(s store.Story) *store.Share {
 // stablecoin, whose readers need no share of the whole, so the rule says
 // which news it is for. "" for any other story.
 func shareRule(s store.Story) string {
-	// What answers the note is every draft's to tell, see joinRule.
+	// What answers the note is every draft's to tell, see noted.
 	if noteShare(s) != nil {
 		return ""
 	}

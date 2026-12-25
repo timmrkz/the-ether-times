@@ -133,13 +133,7 @@ func hardenWith(sign signer, roots *x509.CertPool, args []string) (err error) {
 	entitlements := fs.String("entitlements", "build/entitlements.plist", "what the app is signed as entitled to")
 	kept := fs.String("kept", "", "the folder signed-before wrote earlier copies of the libraries to")
 	_ = fs.Parse(args)
-	defer func() {
-		// Apple's time-stamp server not answering says nothing about the
-		// build, so it is no refusal, and the build is tried again.
-		if err == nil || !timestampMissed(err) {
-			err = refused(*refusal, err, os.Stderr)
-		}
-	}()
+	defer func() { err = refused(*refusal, err, os.Stderr) }()
 	// The secrets are read once and leave the environment at once, so no
 	// program harden starts inherits them.
 	cert := os.Getenv("ETHERTIMES_DEVELOPER_ID")
@@ -253,7 +247,11 @@ func (d devID) signZip(zipPath, cert string) error {
 // read, made here and gone when it returns, never on its command line.
 func (d devID) signApp(app string) (err error) {
 	if _, err := os.Stat(filepath.Join(app, "Contents", "MacOS", appProgram)); err != nil {
-		return fmt.Errorf("%s holds no %s: %w", app, appProgram, err)
+		err = fmt.Errorf("%s holds no %s: %w", app, appProgram, err)
+		if errors.Is(err, fs.ErrNotExist) {
+			return refusal{err}
+		}
+		return err
 	}
 	dir, err := os.MkdirTemp("", "password")
 	if err != nil {
@@ -326,7 +324,7 @@ func (d devID) signApp(app string) (err error) {
 // signAgain signs once, and once more when only Apple's time-stamp
 // server failed the first time. That server misses a request now and
 // then, three builds in four days in December 2026, issue 198, and a
-// build whose signing failed is never published. The pause is as long
+// build whose signing failed waits for a later run. The pause is as long
 // as the failed try took, so a server that answered slowly is given as
 // long again. Once, not a count of tries: every miss seen was one
 // request, never two in a row, so two misses in a row fail the build,
@@ -522,7 +520,7 @@ func readBack(app string, inner []string) error {
 		return err
 	}
 	if len(found) > 0 {
-		return fmt.Errorf("the app is not signed as it should be:\n  %s", strings.Join(found, "\n  "))
+		return refusal{fmt.Errorf("the app is not signed as it should be:\n  %s", strings.Join(found, "\n  "))}
 	}
 	return nil
 }
@@ -593,12 +591,12 @@ func zipApp(app, out string) error {
 func unpack(zipPath, dir string) error {
 	z, err := zip.OpenReader(zipPath)
 	if err != nil {
-		return fmt.Errorf("the build is not a zip: %w", err)
+		return unreadable(fmt.Errorf("the build is not a zip: %w", err))
 	}
 	defer z.Close()
 	for _, f := range z.File {
 		if !insideApp(f.Name) {
-			return fmt.Errorf("%s lies outside %s", f.Name, appName)
+			return refusal{fmt.Errorf("%s lies outside %s", f.Name, appName)}
 		}
 		target := filepath.Join(dir, filepath.FromSlash(path.Clean(f.Name)))
 		mode := f.Mode()
@@ -609,14 +607,14 @@ func unpack(zipPath, dir string) error {
 			}
 			continue
 		case !mode.IsRegular():
-			return fmt.Errorf("%s is no file", f.Name)
+			return refusal{fmt.Errorf("%s is no file", f.Name)}
 		}
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return err
 		}
 		r, err := f.Open()
 		if err != nil {
-			return err
+			return unreadable(err)
 		}
 		w, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode.Perm()&0o755)
 		if err != nil {
@@ -629,7 +627,7 @@ func unpack(zipPath, dir string) error {
 			err = cerr
 		}
 		if err != nil {
-			return err
+			return unreadable(err)
 		}
 	}
 	return nil

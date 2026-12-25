@@ -150,7 +150,7 @@ func TestABriefForgottenIsLeftAloneAndItsItemsStillCount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if left, _, _ := s.toForget(before); n != 0 || len(left) != 0 {
+	if left, _, _, _ := s.toForget(before); n != 0 || len(left) != 0 {
 		t.Errorf("the second Forget emptied %d items, and would read %v again", n, left)
 	}
 
@@ -160,7 +160,7 @@ func TestABriefForgottenIsLeftAloneAndItsItemsStillCount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	old, _, err := fresh.toForget(before)
+	old, _, _, err := fresh.toForget(before)
 	if err != nil {
 		t.Fatal(err)
 	}

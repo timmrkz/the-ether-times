@@ -54,6 +54,13 @@ const speechModels = () => [
     standing: installed.has("parakeet") ? fits : { state: "warn", says: "fetch" },
   },
 ];
+// The helper of Gemma 4 26B A4B, which ?nohelper leaves still to come, as on
+// a Mac that had the model before there was one.
+const helperBytes = 461_766_784;
+const helperOf = (name: string) => (name === "gemma-4-26b-a4b" ? helperBytes : 0);
+const helped = new Set<string>(location.search.includes("nohelper") ? [] : ["gemma-4-26b-a4b"]);
+const missingOf = (name: string, download: number) =>
+  (installed.has(name) ? 0 : download) + (installed.has(name) && helped.has(name) ? 0 : helperOf(name));
 const languageModel = (name: string, title: string, maker: string, download: number, needs: number, fit: string, recommended: boolean) => ({
   name,
   title,
@@ -61,6 +68,10 @@ const languageModel = (name: string, title: string, maker: string, download: num
   about: `${maker}'s model, quantised to four bits.`,
   download,
   needs,
+  missing: missingOf(name, download),
+  onDisk: installed.has(name) ? download + helperOf(name) - missingOf(name, download) : 0,
+  helperBytes: installed.has(name) && helped.has(name) ? helperOf(name) : 0,
+  helperNeeds: installed.has(name) && helped.has(name) && helperOf(name) > 0 ? helperOf(name) + 2 ** 29 : 0,
   url: "https://huggingface.co/",
   installed: installed.has(name),
   fit,
@@ -68,7 +79,7 @@ const languageModel = (name: string, title: string, maker: string, download: num
   inUse: languageInUse === name,
   // As standing.go judges it: a model not downloaded is still to fetch,
   // chosen or not.
-  standing: !installed.has(name) ? { state: "warn", says: "fetch" } : fits,
+  standing: !installed.has(name) ? { state: "warn", says: "fetch" } : missingOf(name, download) > 0 ? { state: "ok", says: "helper" } : fits,
 });
 const languageModels = () => [
   languageModel("qwen3.6-35b-a3b", "Qwen3.6 35B A3B", "Alibaba", 21.2e9, 24.1e9, "tight", false),
@@ -77,9 +88,10 @@ const languageModels = () => [
   languageModel("gemma-4-12b", "Gemma 4 12B", "Google", 7.3e9, 9.1e9, "fits", false),
   languageModel("ministral-3-8b", "Ministral 3 8B", "Mistral AI", 5.2e9, 6.8e9, "fits", false),
 ];
-const installed = new Set<string>(["parakeet", "gemma-4-26b-a4b"]);
+// ?models has a second language model here, for the lists of them.
+const installed = new Set<string>(["parakeet", "gemma-4-26b-a4b", ...(location.search.includes("models") ? ["qwen3.6-35b-a3b"] : [])]);
 let languageInUse = "gemma-4-26b-a4b";
-type StubDownload = { kind: "speech" | "language" | "embedding"; name: string; state: string; fraction: number; remaining: number; error?: string };
+type StubDownload = { kind: "speech" | "language" | "embedding"; name: string; state: string; bytes: number; fraction: number; remaining: number; error?: string };
 const downloads: StubDownload[] = [];
 const modelsListeners = new Set<(ev: unknown) => void>();
 const modelsNow = () => ({
@@ -111,9 +123,11 @@ const modelsSend = () => modelsListeners.forEach((fn) => fn({ data: modelsNow() 
 // models.go tells it, about once a second. Its share is unknown until the
 // first bytes come, as models.go starts it.
 const downloadTimers = new Map<string, ReturnType<typeof setInterval>>();
+const bytesOf = (kind: string, name: string) =>
+  kind === "language" ? (languageModels().find((m) => m.name === name)?.missing ?? 0) : kind === "speech" ? speechModels()[0].download : 639150592;
 function startDownload(kind: "speech" | "language" | "embedding", name: string) {
   if (downloads.some((d) => d.kind === kind && d.state === "running")) throw new Error(`a ${kind} model is already on its way`);
-  const d: StubDownload = { kind, name, state: "running", fraction: -1, remaining: -1 };
+  const d: StubDownload = { kind, name, state: "running", bytes: bytesOf(kind, name), fraction: -1, remaining: -1 };
   downloads.splice(0, downloads.length, ...downloads.filter((o) => o.kind !== kind), d);
   modelsSend();
   downloadTimers.set(
@@ -125,6 +139,7 @@ function startDownload(kind: "speech" | "language" | "embedding", name: string) 
         clearInterval(downloadTimers.get(kind));
         downloads.splice(downloads.indexOf(d), 1);
         installed.add(name);
+        helped.add(name);
       }
       modelsSend();
     }, 1000),
@@ -252,8 +267,8 @@ const srcRow = (id: number, name: string, kind: string, health: string, says: st
   state: "active",
   health,
   says,
-  look: health === "bad" || health === "warn" || health === "some",
-  why: health === "bad" ? "Failed 3 of the last 10 collections: the source answered with an error, 502 Bad Gateway" : health === "some" ? "1 of 4 places failed. Weekly fees paid by users of Fraxtal: api.growthepie.com answered 403 Forbidden" : health === "warn" ? "Nothing new for 14 days" : health === "new" ? "Not collected yet" : "",
+  look: health === "bad" || health === "some",
+  why: health === "bad" ? "Failed 3 of the last 10 collections: the source answered with an error, 502 Bad Gateway" : health === "some" ? "1 of 4 places failed. Weekly fees paid by users of Fraxtal: api.growthepie.com answered 403 Forbidden" : health === "new" ? "Not collected yet" : "",
   checked: at630(),
   items,
   in_briefs: inBriefs,
@@ -306,7 +321,7 @@ const srcRows = location.search.includes("nosources")
       srcRow(8, "forum.example-gov.org", "Forum", "bad", "Failed", 0, 0, -1),
       srcRow(9, "Farcaster ethereum channel", "Farcaster", "good", "OK", 480, 1, -1),
       srcRow(10, "x.com/example_defi", "X", "good", "OK", 345, 0, 1_730_000),
-      srcRow(11, "example-client.dev/blog", "Feed", "warn", "Empty", 0, 0, -1),
+      { ...srcRow(11, "example-client.dev/blog", "Feed", "good", "OK", 0, 0, -1), why: "Nothing new for 14 days" },
       srcSite(srcRow(17, "growthepie", "Data", "some", "1 failed", 9, 1, -1)),
       srcFound(srcLife(srcRow(12, "blog.example-client.dev", "Feed", "new", "New", 0, 0, -1), "suggested", "Linked from 2 stories in briefs"), "Briefs", "Example Client v2.3, the release notes", 2),
       srcFound(srcLife(srcRow(13, "example-labs/relay", "GitHub", "new", "New", 0, 0, -1), "suggested", "Linked from 2 stories in briefs"), "Briefs", "v0.4.0", 0),
@@ -329,7 +344,6 @@ const sourcesNow = () => ({
   read: srcRows.filter((r) => r.state === "active" || r.state === "probation").length,
   healthy: srcRows.filter((r) => (r.state === "active" || r.state === "probation") && r.health === "good").length,
   failing: srcRows.filter((r) => r.health === "bad" || r.health === "some").length,
-  empty: srcRows.filter((r) => r.health === "warn").length,
   look: srcRows.filter((r) => r.look).length,
   suggested: srcRows.filter((r) => r.state === "suggested" || r.costly).length,
   sources: srcRows.map((r) => ({ ...r })),
@@ -1020,6 +1034,10 @@ const Answers = {
         languageInUse = String(args[0]);
         modelsSend();
         return null;
+      case "RemoveHelper":
+        helped.delete(String(args[0]));
+        modelsSend();
+        return null;
       case "RemoveLanguageModel":
         installed.delete(String(args[0]));
         if (languageInUse === args[0]) languageInUse = "";
@@ -1092,13 +1110,13 @@ const Answers = {
         });
       case "EditEmail":
       case "EditDraft": {
-        const st = stubById(String(args[0]));
+        const st = stubById(String(args[1]));
         if (!(window as any).__editing) {
           stubDone.push(stubSnap());
           if (!st.mine) st.ownOf = st.picked;
         }
         (window as any).__editing = true;
-        const typed = method === "EditEmail" ? (args[3] as { headline: string; blurb: string }) : { headline: String(args[2]), blurb: String(args[3]) };
+        const typed = method === "EditEmail" ? (args[4] as { headline: string; blurb: string }) : { headline: String(args[3]), blurb: String(args[4]) };
         st.own = { ...typed, asked: "" };
         st.mine = true;
         return null;
@@ -1107,13 +1125,11 @@ const Answers = {
         (window as any).__editing = false;
         (window as any).__edited = ((window as any).__edited ?? 0) + 1;
         {
-          const t = stubAnswer();
-          todayListeners.forEach((fn) => fn({ data: t }));
-          // The app tells the preview too, storiesChanged in today.go.
+          // The app tells the preview too, logged in today.go.
           const p = stubPreview();
           previewListeners.forEach((fn) => fn({ data: p }));
         }
-        return null;
+        return stubAnswer();
       case "Redraft":
         return stubWorked(() => {
           const st = stubById(String(args[0]));
@@ -1141,7 +1157,7 @@ const Answers = {
           if (!st.mine) st.picked = 0;
         });
       case "Retitle":
-        stubBrief.title = String(args[0]);
+        stubBrief.title = String(args[1]);
         return null;
       case "Preview": {
         const p = stubPreview();
@@ -1352,9 +1368,7 @@ const Answers = {
       }
       case "NoteDone": {
         (window as any).__noted = ((window as any).__noted ?? 0) + 1;
-        const t = stubAnswer();
-        todayListeners.forEach((fn) => fn({ data: t }));
-        return null;
+        return stubAnswer();
       }
       case "UndoAct":
         return stubStep(stubDone, stubUndone);
