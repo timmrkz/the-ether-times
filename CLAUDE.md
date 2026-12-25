@@ -802,7 +802,10 @@ messages, pull request text, code comments and chat replies.
   a paywall, which is one page's. It looks for the news in what the app kept
   before its first turn, and before its last for its open questions there, the
   facts found for other stories too, as the
-  user asked on 25 December 2026, and only then on the
+  user asked on 25 December 2026. Before that it looks through the whole of
+  the pages it read, and after it at the place that would know, a dashboard
+  for a number or a maker's own release, as they asked that day: "there are
+  better and worse places to ask". Only then it asks the
   web for the one question still open its drafts need most, what the note
   asks before why the story happened and that before any other, one a story
   and one for its note until that is answered, however it is worded again, held to a share of Exa's budget and to a few a

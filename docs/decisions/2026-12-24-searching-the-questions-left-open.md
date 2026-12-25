@@ -119,8 +119,9 @@ The search is a turn of research, 3, with the one place for the limits.
   user's note asks, then the rest. It explores no other branch, so the
   story's own questions lose one page to the search.
 - `discover`, layer 3, says whether, for which question and what is
-  asked. The model picks the question the drafts need most that a page
-  can state, or none, and writes the opening of that page. A question the
+  asked. The model says which questions somebody can have written the
+  answer to, or none, and the first of them is asked in its own words, see
+  [where research asks](2026-12-25-where-research-asks.md). A question the
   user's note asks is sent as it stands, see
   [the note steers research](2026-12-25-the-note-steers-research-and-drafts.md).
   - A story of the user's own is never searched for. Its core is written

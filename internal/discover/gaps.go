@@ -152,7 +152,7 @@ func (f *Finder) Seek(ctx context.Context, m stories.Model, s Seeking) (Sought, 
 	if why := f.openHeld(); why != "" {
 		return Sought{Held: why}, nil
 	}
-	q, gap, err := s.pick(ctx, m)
+	q, gap, err := s.pick(ctx, m, f.Store.Now())
 	if err != nil {
 		return Sought{}, err
 	}
@@ -218,7 +218,7 @@ func (f *Finder) Seek(ctx context.Context, m stories.Model, s Seeking) (Sought, 
 // written the answer to any, and where it is. They stand in the order they
 // are wanted: those of the user's note, then the one for the story's reason,
 // part of the design they picked on 24 December 2026, and then the others.
-func (s Seeking) pick(ctx context.Context, m stories.Model) (store.Question, stories.Gap, error) {
+func (s Seeking) pick(ctx context.Context, m stories.Model, today time.Time) (store.Question, stories.Gap, error) {
 	if s.Picked != nil && s.Picked.question != 0 {
 		if i := slices.IndexFunc(s.Open, func(q store.Question) bool { return q.ID == s.Picked.question }); i >= 0 {
 			return s.Open[i], s.Picked.gap, nil
@@ -228,11 +228,11 @@ func (s Seeking) pick(ctx context.Context, m stories.Model) (store.Question, sto
 	for i, q := range s.Open {
 		texts[i] = q.Text
 	}
-	gap, err := stories.PickGap(ctx, m, texts, headlineOf(&s.Story, store.Item{}), s.Found.Core)
-	if err != nil || len(gap.Facts) == 0 {
+	gap, err := stories.PickGap(ctx, m, texts, headlineOf(&s.Story, store.Item{}), s.Found.Core, today)
+	if err != nil || gap.Number == 0 {
 		return store.Question{}, stories.Gap{}, err
 	}
-	q := s.Open[gap.Facts[0]]
+	q := s.Open[gap.Number-1]
 	if s.Picked != nil {
 		*s.Picked = Picked{question: q.ID, gap: gap}
 	}

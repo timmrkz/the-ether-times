@@ -289,7 +289,9 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	// that would state the answer where the app knows it. It says how many
 	// pages there are to read.
 	near := func() int {
-		r.lookAgain(ctx, st, &c)
+		if st.looked == 0 {
+			r.lookAgain(ctx, st, &c, againQuestions)
+		}
 		return r.askArchive(ctx, st, &c) + r.place(ctx, st, &c)
 	}
 	// seek searches the web once a run for one question left open, and
@@ -417,7 +419,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	if c.Stopped == "" {
 		c.Stopped = StopTurns
 	}
-	r.lookAgain(ctx, st, &c)
+	r.lookAgain(ctx, st, &c, againLast)
 	if err := r.tell(ctx, st, &c); err != nil {
 		return cut(c, err)
 	}

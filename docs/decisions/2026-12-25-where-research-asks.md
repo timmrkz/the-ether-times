@@ -117,9 +117,10 @@ place that would know, and the web last.
   none of the question's numbers.
   - One such sentence closes a question. Two pages are still wanted where
     the model only ties a fact to it, `state.settled`.
-  - Asked for the answer or nothing, the model took a benchmark's score for
-    what the score is made of, and missed what Upshift holds. Naming what is
-    wanted first and judging last put both right.
+  - Asked for the answer or nothing, the model gave false answers or missed
+    true ones. Naming what is wanted first and judging last found what
+    Upshift holds.
+  - A question that starts with when is answered only by a time.
 - `store.Linked.Whole` is the text of a page as far as 24,000 letters. It is
   never written to disk. What GitHub says of a release or a README is given
   to the model as far as any page.
@@ -131,9 +132,11 @@ place that would know, and the web last.
   The model gives the question in its own words with the names it is about,
   in place of an opening. What the user's note asks still goes as it stands.
 - One ask picks for both, `stories.GapAsk`, kept from one to the other. It
-  names every question somebody can have written the answer to, and the
-  first of them in the order they are wanted is looked up. Before it asked
-  up to three times, once for each kind of question.
+  gives each question the kind of page that would state its answer, a guess
+  when none would, and the first that is no guess is looked up. Asked only
+  which can be looked up, or which cannot, the model put good ones aside,
+  like what Upshift holds. A guess stays open in the story and is never
+  looked up. It is not dropped, since the model may be wrong about one.
 - A page found for a question is about the story when it names what the
   question names, or when it is the place.
 

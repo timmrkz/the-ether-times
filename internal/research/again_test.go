@@ -96,10 +96,10 @@ func TestASecondLookIsOfNewPagesAlone(t *testing.T) {
 	run := Run{Model: m.ask}
 	var c Counts
 	st.had = []Page{{Link: "https://b.example", Text: "Devnet 3 runs on Monday."}}
-	run.lookAgain(t.Context(), st, &c)
-	run.lookAgain(t.Context(), st, &c)
+	run.lookAgain(t.Context(), st, &c, againQuestions)
+	run.lookAgain(t.Context(), st, &c, againQuestions)
 	st.had = append(st.had, Page{Link: "https://c.example", Text: "Devnet 3 runs on Tuesday."})
-	run.lookAgain(t.Context(), st, &c)
+	run.lookAgain(t.Context(), st, &c, againQuestions)
 	if len(shown) != 2 {
 		t.Fatalf("%d looks, want one for each time there was something new", len(shown))
 	}
@@ -144,7 +144,7 @@ func TestALongLineIsCutIntoPieces(t *testing.T) {
 // The web is asked while there is no such page.
 func TestThePlaceThatWouldKnowIsAskedBeforeTheWeb(t *testing.T) {
 	t.Parallel()
-	const place, web = "https://defillama.example/protocol/relay", "https://web.example/relay"
+	const place, web = "https://defillama.com/protocol/relay", "https://web.example/relay"
 	for _, answers := range []bool{true, false} {
 		t.Run(fmt.Sprint(answers), func(t *testing.T) {
 			t.Parallel()
@@ -160,12 +160,10 @@ func TestThePlaceThatWouldKnowIsAskedBeforeTheWeb(t *testing.T) {
 				if page == place || page == web {
 					order = append(order, page)
 				}
-				return `{"facts":[],"links":[],"note":"nothing"}`
-			}, again: func(user string) string {
-				if i := strings.Index(user, `"The relay earns $4 million a year."`); i >= 0 {
-					return `{"q1":{"from":1,"says":"$4 million a year","answers":"yes"}}`
+				if page == place && answers {
+					return `{"facts":[{"quote":"The relay earns $4 million a year.","answers":[1]}],"links":[],"note":"what it earns"}`
 				}
-				return `{}`
+				return `{"facts":[],"links":[],"note":"nothing"}`
 			}}
 			run := Run{Model: m.ask, Read: pages{place: {Title: "Relay", Text: says}, web: {Title: "Devnet 3", Text: "Devnet 3 has a relay."}}.read,
 				Place: func(_ context.Context, _ store.Research, open []store.Question, fresh func(string) bool) []store.Lead {
@@ -236,5 +234,43 @@ func TestAnAnswerIsOfTheSameNumbers(t *testing.T) {
 	}
 	if !st.sameNumbers("Which exchange was used in 2026?", again{words: "It used an exchange."}) {
 		t.Error("a question with no number of its own is held to one")
+	}
+}
+
+// A question for a time is answered by a time.
+func TestWhenIsAnsweredByATime(t *testing.T) {
+	t.Parallel()
+	const when = "When will borrowing be open again?"
+	for words, want := range map[string]bool{
+		"Borrowing opens again after these votes of the DAO.": true,
+		"Borrowing opens again on Monday.":                    false,
+		"Borrowing opens again in the next two weeks.":        false,
+		"The act takes effect in early January 2027.":         false,
+		"It opens at 14:00.":                                  false,
+		"Borrowing may open again after the vote.":            true,
+		"Borrowing opens again in May.":                       false,
+	} {
+		if got := timeless(when, words); got != want {
+			t.Errorf("%q says no time: %v, want %v", words, got, want)
+		}
+		if timeless("Who opens borrowing again?", words) {
+			t.Errorf("a question for a name is held to a time by %q", words)
+		}
+	}
+}
+
+// Finding the passages in 16 pages of the longest there are, the model left
+// out.
+func BenchmarkLookAgain(b *testing.B) {
+	s, items := story()
+	st := newState(&store.Research{}, s, items, nil, nil)
+	st.res.Questions = []store.Question{{ID: 1, Text: "Who runs devnet 3 for the foundation?", Own: true, State: store.QuestionOpen}}
+	for i := range 16 {
+		st.had = append(st.had, Page{Link: fmt.Sprintf("https://a%d.example", i), Whole: strings.Repeat(fmt.Sprintf("Devnet %d is run by a team of the foundation for the clients. ", i), 400)})
+	}
+	m := &model{}
+	for b.Loop() {
+		st.looked = 0
+		Run{Model: m.ask}.lookAgain(b.Context(), st, new(Counts), againQuestions)
 	}
 }

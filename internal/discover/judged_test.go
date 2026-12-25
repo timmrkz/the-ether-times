@@ -68,7 +68,7 @@ func (m *modelStandIn) ask(_ context.Context, a stories.Ask) (string, error) {
 		if m.gap != "" {
 			return m.gap, nil
 		}
-		return `{"facts":[1],"who":"","kind":"blog post","words":"` + gapOpening + `"}`, nil
+		return `{"kinds":["blog post"` + strings.Repeat(`,"blog post"`, strings.Count(a.User[strings.Index(a.User, "left open:"):], "\n")-1) + `],"who":"","words":"` + gapOpening + `"}`, nil
 	case strings.Contains(a.Schema, `"opening"`):
 		m.asked = append(m.asked, "opening")
 		for word, lines := range m.openings {

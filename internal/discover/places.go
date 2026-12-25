@@ -42,7 +42,7 @@ func (f *Finder) Place(ctx context.Context, m stories.Model, s Seeking) (Placed,
 	if m == nil || len(s.Open) == 0 || s.Story.Own() {
 		return Placed{}, nil
 	}
-	q, gap, err := s.pick(ctx, m)
+	q, gap, err := s.pick(ctx, m, f.Store.Now())
 	if err != nil || q.ID == 0 {
 		return Placed{}, err
 	}

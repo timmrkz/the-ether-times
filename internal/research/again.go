@@ -18,9 +18,12 @@ import (
 // How far what a run has read is looked through again for a question
 // nobody answered: againQuestions questions, those the web would be asked
 // for first, each with the againPassages passages that share the rarest
-// words with it, of at most againMost letters.
+// words with it, of at most againMost letters. As the run ends it is
+// againLast questions, those its last pages were most likely read for: a
+// question costs the user about a second and a half.
 const (
 	againQuestions = 4
+	againLast      = 2
 	againPassages  = 6
 	againMost      = 260
 )
@@ -69,7 +72,7 @@ type again struct {
 // One such sentence closes its question, though settled wants two pages of
 // a loose tie: here the model says the answer, and Go holds it to the
 // sentence. A look that fails costs the run nothing.
-func (r Run) lookAgain(ctx context.Context, st *state, c *Counts) {
+func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 	type looked struct {
 		id       int
 		text     string
@@ -82,10 +85,12 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts) {
 	}
 	var asked []looked
 	for _, q := range st.wanted() {
-		if q.Reason || len(asked) == againQuestions {
+		if q.Reason || len(asked) == most {
 			continue
 		}
-		if ps := closest(all, q.Text, againPassages); len(ps) > 0 {
+		if ps := closest(all, q.Text, againPassages, func(p again) bool {
+			return st.about(store.Fact{Quote: p.words, Page: p.page}, q) && !timeless(q.Text, p.words)
+		}); len(ps) > 0 {
 			asked = append(asked, looked{q.ID, q.Text, ps})
 		}
 	}
@@ -121,7 +126,7 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts) {
 		if st.subject.none() && !st.sameNumbers(l.text, p) {
 			continue
 		}
-		if repeats(a.Says, l.text) || !stories.Stated(a.Says, p.words) || !st.about(store.Fact{Quote: p.words, Page: p.page}, *st.question(l.id)) {
+		if repeats(a.Says, l.text) || !stories.Stated(a.Says, p.words) {
 			continue
 		}
 		st.answeredBy(l.id, p)
@@ -145,6 +150,15 @@ func (st *state) sameNumbers(question string, p again) bool {
 	}
 	in := figures.FindAllString(text, -1)
 	return len(asked) == 0 || slices.ContainsFunc(asked, func(n string) bool { return slices.Contains(in, n) })
+}
+
+// timed is what says when: a year, a day, an hour, or a word for one.
+var timed = regexp.MustCompile(`(?i)\b(?:19|20)\d\d\b|\d:\d\d|\bmay \d|\b(?:in|by|on|early|mid|late|since|until) may\b|\b(?:jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow|yesterday|tonight|quarter|q[1-4]|(?:next|last|this|within|in|over)\b.{0,20}\b(?:hours?|days?|weeks?|months?|years?))\b`)
+
+// timeless says question asks when and words say no time: borrowing opens
+// again after the votes of the DAO.
+func timeless(question, words string) bool {
+	return strings.HasPrefix(strings.ToLower(question), "when ") && !timed.MatchString(words)
 }
 
 // repeats says answer says nothing its question did not: when borrowing is
@@ -241,8 +255,9 @@ func pieces(text string) []string {
 }
 
 // closest is the most of all that share the rarest words with question,
-// the best first, none that shares no word with it, and no words twice.
-func closest(all []again, question string, most int) []again {
+// the best first, none that shares no word with it or that may not answer
+// it, and no words twice.
+func closest(all []again, question string, most int, may func(again) bool) []again {
 	in := map[string]int{}
 	terms := make([]map[string]bool, len(all))
 	for i, p := range all {
@@ -276,6 +291,9 @@ func closest(all []again, question string, most int) []again {
 	var out []again
 	for _, s := range best {
 		p := all[s.at]
+		if !may(p) {
+			continue
+		}
 		if !slices.ContainsFunc(out, func(o again) bool { return strings.Contains(o.words, p.words) || strings.Contains(p.words, o.words) }) {
 			out = append(out, p)
 		}
