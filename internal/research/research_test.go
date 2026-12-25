@@ -11,6 +11,7 @@ import (
 	"maps"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -45,10 +46,30 @@ type model struct {
 	// odds are how sure it is of each bridge, see stories.LookAt, empty for
 	// one that is sure of all.
 	odds string
-	asks map[string]int
+	// short gives the history its short lines, nil for a model that takes
+	// every first sentence for the answer and has no fit line for one.
+	short func(user string) string
+	asks  map[string]int
 	// schemas is the schema of each ask, by the ask.
 	schemas map[string]string
 }
+
+// shortLines answers shortAsk: each question by its first sentence, with the
+// lines say gives it, and by none where say answers no.
+func shortLines(user string, say func(question string) (asked, answer string)) string {
+	var lines []string
+	for _, q := range shortQuestion.FindAllStringSubmatch(user, -1) {
+		asked, answer := say(q[2])
+		from := 1
+		if answer == "no" {
+			from, answer = 0, ""
+		}
+		lines = append(lines, fmt.Sprintf(`%q:{"from":%d,"asked":%q,"answer":%q}`, q[1], from, asked, answer))
+	}
+	return "{" + strings.Join(lines, ",") + "}"
+}
+
+var shortQuestion = regexp.MustCompile(`(?m)^(q\d+): (.*)$`)
 
 func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 	m.mu.Lock()
@@ -71,6 +92,12 @@ func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 		return m.tied(a.User), nil
 	}
 	switch a.System {
+	case shortSystem:
+		m.asks["short"]++
+		if m.short != nil {
+			return m.short(a.User), nil
+		}
+		return shortLines(a.User, func(string) (string, string) { return "", "" }), nil
 	case noteSystem:
 		m.asks["note"]++
 		return m.note(a.User), nil

@@ -2632,9 +2632,9 @@ func TestResearchReadsWhatItsSearchFound(t *testing.T) {
 // December 2026.
 func TestANoteWrittenBeforeResearchReachesTheDrafts(t *testing.T) {
 	const page, asks = "https://github.com/foundation/grants/pull/7", "Who pays for the rollup?"
-	for _, by := range []string{"a page", "a share", "nothing"} {
+	for _, by := range []string{"a page", "a share", "nothing", "a page on something else"} {
 		t.Run(by, func(t *testing.T) {
-			found, kind := by == "a page", "other"
+			found, kind := strings.HasPrefix(by, "a page"), "other"
 			if by == "a share" {
 				kind = "ethereum"
 			}
@@ -2691,6 +2691,11 @@ func TestANoteWrittenBeforeResearchReachesTheDrafts(t *testing.T) {
 					return `{"core":"A rollup cuts its fees","background":"","drop":[],"same":[],"sides":[]}`, nil
 				case strings.Contains(a.Schema, `"answered"`):
 					return `{"answered":[],"leads":[],"own":[]}`, nil
+				case strings.Contains(a.Schema, `"asked"`):
+					if by == "a page" {
+						return `{"q1":{"from":1,"asked":"Who pays?","answer":"The foundation, $12 million a year"}}`, nil
+					}
+					return `{"q1":{"from":0,"asked":"","answer":""}}`, nil
 				case strings.Contains(a.Schema, `"drafts"`):
 					drafting = append(drafting, a.User)
 				}
@@ -2706,7 +2711,7 @@ func TestANoteWrittenBeforeResearchReachesTheDrafts(t *testing.T) {
 			if by == "a share" {
 				answer = "What answers Tim's note, as of 1 January 0001: Of the value held in stablecoins, Ethereum has 47 %"
 			}
-			answered := by != "nothing"
+			answered := by == "a page" || by == "a share"
 			told := "Its answer: The foundation pays the rollup $12 million a year."
 			if by == "a share" {
 				told = "Its answer: Of the value held in stablecoins, Ethereum has 47 %"
@@ -2720,9 +2725,10 @@ func TestANoteWrittenBeforeResearchReachesTheDrafts(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			says := map[string]string{"a page": "The foundation pays the rollup $12 million a year.", "a share": "Ethereum 47 % of stablecoins, as DefiLlama counts it"}
-			if got := slices.DeleteFunc(story.Research.Runs[0].Steps, func(s istore.Step) bool { return s.What != istore.StepAnswer }); len(got) != 1 || got[0].Words != asks || got[0].Found != answered || got[0].Answer != says[by] {
-				t.Errorf("the run says of the note %+v, want %q answered with %q", got, asks, says[by])
+			says := map[string]string{"a page": "The foundation pays the rollup $12 million a year.", "a share": "Of the value held in stablecoins, Ethereum has 47 %, as DefiLlama counts it."}
+			short := map[string]string{"a page": "The foundation, $12 million a year", "a share": "Ethereum 47 % of stablecoins"}
+			if got := slices.DeleteFunc(story.Research.Runs[0].Steps, func(s istore.Step) bool { return s.What != istore.StepAnswer }); len(got) != 1 || got[0].Words != asks || got[0].Found != answered || got[0].Answer != says[by] || got[0].Short != short[by] {
+				t.Errorf("the run says of the note %+v, want %q answered with %q and in brief %q", got, asks, says[by], short[by])
 			}
 		})
 	}

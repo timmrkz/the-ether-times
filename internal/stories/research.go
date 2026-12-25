@@ -145,6 +145,17 @@ func answeredBy(r *store.Research, q store.Question, f store.Fact) bool {
 	return toldFor(q, f)
 }
 
+// Answering is the facts of r that answer question q of the note.
+func Answering(r *store.Research, q store.Question) []store.Fact {
+	var out []store.Fact
+	for _, f := range r.Facts {
+		if answeredBy(r, q, f) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
 // toldFor says the fact f answers question q of the note, and is not only
 // tied to it, see store.Question.Beside.
 func toldFor(q store.Question, f store.Fact) bool {
@@ -153,11 +164,12 @@ func toldFor(q store.Question, f store.Fact) bool {
 
 // NoteSteps is what became of each question of the note in the run of
 // research r that ends at at, for the list of what the run did: the
-// question, and what answers it, the fact of the page closest to the
-// source, by closeness, or Ethereum's share. The drafts leave out what no
-// source says, and nothing told Tim that his note was heard and has no
-// answer. A question a stopped run left open is not in it, since nobody
-// looked to the end, and neither is a reason one read of and did not check.
+// question, and what answers it, the fact its answer in brief is of, or else
+// that of the page closest to the source, by closeness, or Ethereum's share.
+// The drafts leave out what no source says, and nothing told Tim that his
+// note was heard and has no answer. A question a stopped run left open is
+// not in it, since nobody looked to the end, and neither is a reason one
+// read of and did not check.
 // failed says the look for the reason itself went wrong.
 func NoteSteps(r *store.Research, at time.Time, closeness func(kind string) int, failed bool) []store.Step {
 	var out []store.Step
@@ -169,13 +181,18 @@ func NoteSteps(r *store.Research, at time.Time, closeness func(kind string) int,
 			continue
 		}
 		best := 0
-		for _, f := range r.Facts {
-			if near := closeness(f.Kind); answeredBy(r, q, f) && near > best {
+		for _, f := range Answering(r, q) {
+			if f.ID == q.Short.Fact {
+				step.Asked, step.Short, step.Answer, step.Link = q.Short.Asked, q.Short.Answer, f.Words(), f.Page
+				break
+			}
+			if near := closeness(f.Kind); near > best {
 				best, step.Answer, step.Link = near, f.Words(), f.Page
 			}
 		}
 		if step.Answer == "" && q.Share != nil {
-			step.Answer, step.Link = standing(*q.Share)+" of "+subjectName(q.Share.Subject)+", as "+q.Share.By+" counts it", q.Share.Page
+			step.Short = standing(*q.Share) + " of " + subjectName(q.Share.Subject)
+			step.Answer, step.Link = shareSaid(*q.Share), q.Share.Page
 		}
 		out = append(out, step)
 	}

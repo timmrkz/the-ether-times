@@ -1328,13 +1328,17 @@ export interface ResearchRun {
 // One thing a run came to that is no page: a question of the note,
 // "answer", why the story happened, "reason", or what joins its facts,
 // "bridge", in words, whether it was found or the look for it failed, and
-// its sentence, the answer, with the page of its fact at link.
+// its sentence, the answer, with the page of its fact at link. Asked and
+// short are words and answer in brief, empty where the language model gave
+// none or the question is brief itself.
 export interface ResearchStep {
   what: string;
   words?: string;
+  asked?: string;
   found?: boolean;
   failed?: boolean;
   answer?: string;
+  short?: string;
   link?: string;
   at?: string;
 }

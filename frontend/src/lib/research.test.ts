@@ -63,16 +63,31 @@ describe("the research at the foot of the pane", () => {
   // What became of the note is a step of its run, the question and what
   // answers it, between the pages read and the drafts written, as Tim asked
   // on 25 December 2026, while the drafts are written too.
+  // One question is one line and its answer in brief the next, and the
+  // answer opens on the whole sentence, as Tim asked later that day: "one
+  // question, one line, one event, and then the answer, one line".
   test("says what became of each question of the note", () => {
-    const run = { n: 1, start: at(13, 0), pages: [], steps: [{ what: "answer", words: "Who pays for it?", found: true, answer: "The foundation pays.", link: "https://a.example/1", at: at(13, 4) }, { what: "answer", words: "Why now?", at: at(13, 4) }] };
+    const long = "Who pays for the devnet, the foundation, the client teams or the companies that run on it?";
+    const paid = "The foundation pays the client teams $2 million a year for the devnet and its tools.";
+    const run = {
+      n: 1,
+      start: at(13, 0),
+      pages: [],
+      steps: [
+        { what: "answer", words: long, asked: "Who pays for the devnet?", found: true, answer: paid, short: "The foundation, $2 million a year", link: "https://a.example/1", at: at(13, 4) },
+        { what: "answer", words: "Why now?", at: at(13, 4) },
+      ],
+    };
     const said = [
-      ["found", "13:04", "Who pays for it?", "The foundation pays.", "https://a.example/1"],
-      ["nothing", "13:04", "Why now?", "Not found", ""],
-      ["start", "13:00", "Research run 1", "", ""],
+      ["asked", "13:04", "Who pays for the devnet?", "", "", ""],
+      ["found", "13:04", "The foundation, $2 million a year", long, paid, "https://a.example/1"],
+      ["asked", "13:04", "Why now?", "", "", ""],
+      ["nothing", "13:04", "Not found", "", "", ""],
+      ["start", "13:00", "Research run 1", "", "", ""],
     ];
-    const rows = (r: ReturnType<typeof history>) => r.map((x) => [x.kind, x.time, x.words, x.answer, x.link]);
-    expect(rows(history({ at: at(13, 5), runs: [{ ...run, drafted: at(13, 5) }] }, undefined, today))).toEqual([["drafted", "13:05", "Written", "", ""], ...said]);
-    expect(rows(history(undefined, { run, step: "drafting", since: at(13, 4), reading: "" }, today))).toEqual([["now", "13:04", "Writing", "", ""], ...said]);
+    const rows = (r: ReturnType<typeof history>) => r.map((x) => [x.kind, x.time, x.words, x.question, x.whole, x.link]);
+    expect(rows(history({ at: at(13, 5), runs: [{ ...run, drafted: at(13, 5) }] }, undefined, today))).toEqual([["drafted", "13:05", "Written", "", "", ""], ...said]);
+    expect(rows(history(undefined, { run, step: "drafting", since: at(13, 4), reading: "" }, today))).toEqual([["now", "13:04", "Writing", "", "", ""], ...said]);
   });
 
   // While research runs, its run shows as it goes, the step at work on
@@ -103,24 +118,26 @@ describe("the research at the foot of the pane", () => {
   });
 
   // What joins the story's facts is said here and nowhere else on screen,
-  // as the user asked on 25 December 2026: each bridge, a click on it
-  // opening its page, or that there is none, and on the row of a page how
+  // as the user asked on 25 December 2026: the question once and each
+  // bridge under it, or that there is none, and on the row of a page how
   // many facts of other news were left out.
   test("says what research found or missed on the way", () => {
     const bridge = "Eigen Labs closes EigenDA, its data service, to work on AI, so its customers move.";
+    const words = "How do the facts connect?";
     const ran = (steps: ResearchStep[], pages: ReadPage[] = []): ResearchLine => ({ at: at(13, 9), runs: [{ n: 1, start: at(13, 1), steps, pages }] });
     const link = "https://example.org/one";
-    expect(history(ran([{ what: "bridge", words: "Bridge", found: true, answer: bridge, link, at: at(13, 9) }]), undefined, today)[0]).toMatchObject({
-      kind: "found",
-      time: "13:09",
-      words: "Bridge",
-      answer: bridge,
-      link,
-      more: "",
-    });
-    expect(history(ran([{ what: "bridge", words: "Bridge", at: at(13, 9) }]), undefined, today)[0]).toMatchObject({ kind: "nothing", words: "Bridge", answer: "Not found" });
+    const rows = (steps: ResearchStep[]) => history(ran(steps), undefined, today).slice(0, -1).map((r) => [r.kind, r.words, r.whole]);
+    const found = { what: "bridge", words, found: true, answer: bridge, link, at: at(13, 9) };
+    // One with no line in brief, from an earlier build or where the language
+    // model gave none that fits, stands by its sentence, cut at the row's end.
+    expect(rows([{ ...found, short: "EigenDA closes, customers move" }, found])).toEqual([
+      ["asked", words, ""],
+      ["found", "EigenDA closes, customers move", bridge],
+      ["found", bridge, bridge],
+    ]);
+    expect(rows([{ what: "bridge", words, at: at(13, 9) }])).toEqual([["asked", words, ""], ["nothing", "Not found", ""]]);
     // A look that failed is no story without a bridge.
-    expect(history(ran([{ what: "bridge", words: "Bridge", failed: true, at: at(13, 9) }]), undefined, today)[0]).toMatchObject({ kind: "failed", words: "Bridge", answer: "Could not be looked for" });
+    expect(rows([{ what: "bridge", words, failed: true, at: at(13, 9) }])).toEqual([["asked", words, ""], ["failed", "Could not be looked for", ""]]);
     const pages = [
       { link, facts: 2, strayed: 3 },
       { link, facts: 0, strayed: 1 },

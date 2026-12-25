@@ -72,11 +72,17 @@ export function doing(live: Live | undefined): string {
 // 2026. A step that is no page has the same two dots, filled for one that
 // found what it looked for.
 export interface Row {
-  kind: "start" | "found" | "nothing" | "failed" | "now" | "drafted";
-  // What a step that is no page came to, under what it looked for: the
-  // answer, or Not found, as Tim asked on 25 December 2026, or that the look
-  // itself failed. Empty for every other row.
-  answer: string;
+  // What a step that is no page looked for is a row of its own, asked, and
+  // what it came to the row under it, answer: found, Not found, or that the
+  // look itself failed. One question one line, one answer one line, as Tim
+  // asked on 25 December 2026.
+  kind: "start" | "asked" | "found" | "nothing" | "failed" | "now" | "drafted";
+  answer: boolean;
+  // What the row opens on, for an answer that was found: the sentence whole,
+  // with the question where its line has it in brief. Empty for every other
+  // row.
+  whole: string;
+  question: string;
   time: string;
   // Whether its run kept any time, so a run from before times were kept
   // leaves no empty column, found by Tim.
@@ -146,13 +152,18 @@ export function history(r: ResearchLine | undefined, live?: Live, now: Date = ne
   const runs = live ? [live.run, ...(r?.runs ?? []).filter((x) => x.n !== live.run.n)] : (r?.runs ?? []);
   for (const run of runs) {
     const rows: Row[] = [];
-    const row = (kind: Row["kind"], time: string, words: string, link = "", more = "", answer = "") =>
-      rows.push({ kind, answer, time, timed: false, words, link, more, run: run.n, up: false, down: false });
+    const row = (kind: Row["kind"], time: string, words: string, link = "", more = "", step: Partial<Row> = {}) =>
+      rows.push({ kind, answer: false, whole: "", question: "", time, timed: false, words, link, more, run: run.n, up: false, down: false, ...step });
     if (live && run === live.run) row("now", at(live.since || run.start), doing(live) || "Starting");
     if (run.drafted) row("drafted", at(run.drafted), "Written");
+    // The bridges answer one question, so it is asked once over them.
+    let last = "";
     for (const s of run.steps ?? []) {
-      const kind = s.found ? "found" : s.failed ? "failed" : "nothing";
-      row(kind, at(s.at), s.words ?? "", s.link, "", s.found ? s.answer || "Found" : s.failed ? "Could not be looked for" : "Not found");
+      const asked = s.asked || s.words || "";
+      if (`${s.what} ${asked}` !== last) row("asked", at(s.at), asked);
+      last = `${s.what} ${asked}`;
+      if (s.found) row("found", at(s.at), s.short || s.answer || "Found", s.link, "", { answer: true, whole: s.answer ?? "", question: s.asked ? (s.words ?? "") : "" });
+      else row(s.failed ? "failed" : "nothing", at(s.at), s.failed ? "Could not be looked for" : "Not found", "", "", { answer: true });
     }
     for (const p of run.pages) {
       const kind = p.failed ? "failed" : p.facts > 0 ? "found" : "nothing";

@@ -80,13 +80,17 @@ type Ran struct {
 // its kind, Words says what it looked for, Found whether it was found, and
 // Failed that the look itself went wrong, so nobody knows.
 // Answer is what was found, in the words of the page at Link, both empty
-// for nothing.
+// for nothing. Asked and Short are Words and Answer as a line of the history
+// has room for them, empty where they are short themselves or where the
+// model gave none.
 type Step struct {
 	What   string    `json:"what"`
 	Words  string    `json:"words,omitempty"`
+	Asked  string    `json:"asked,omitempty"`
 	Found  bool      `json:"found,omitempty"`
 	Failed bool      `json:"failed,omitempty"`
 	Answer string    `json:"answer,omitempty"`
+	Short  string    `json:"short,omitempty"`
 	Link   string    `json:"link,omitempty"`
 	At     time.Time `json:"at,omitzero"`
 }
@@ -111,6 +115,19 @@ type Bridge struct {
 	// story's first. Fact is then the fact that says so, see Research.Why.
 	Reason bool `json:"reason,omitempty"`
 	Fact   int  `json:"fact,omitempty"`
+	// Short is Words as the history has it on one line, for a reason what
+	// the sentence of its fact says.
+	Short string `json:"short,omitempty"`
+}
+
+// Short is a question of the note with its answer, each in the few words a
+// line of the history has room for: Asked, empty where the question is as
+// short itself, and Answer, what the fact Fact answers. An answer the model
+// gave no fit line for is empty, and Fact says that it was asked for.
+type Short struct {
+	Asked  string `json:"asked,omitempty"`
+	Answer string `json:"answer,omitempty"`
+	Fact   int    `json:"fact"`
 }
 
 // StepAnswer is a question of the note, with what answers it. It is kept
@@ -242,6 +259,7 @@ type Question struct {
 	// the plan tied to it: the file keeps them, and they answer nothing.
 	Answer []int `json:"answer,omitempty"`
 	Beside []int `json:"beside,omitempty"`
+	Short  Short `json:"short,omitzero"`
 	// Pages is how many pages were read for it, Dead how many of them
 	// gave nothing.
 	Pages int `json:"pages,omitempty"`

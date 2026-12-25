@@ -2656,8 +2656,8 @@ try {
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
 
-  say("R on a story whose note asks what no page answers says so in the list of what research did, and nowhere else on the pane, until Z takes the research back");
-  const asks = " Say who pays for the devnet.";
+  say("R on a story whose note asks two things says in the list of what research did, and nowhere else on the pane, what became of each, a line for the question and a line for its answer, until Z takes the research back");
+  const asks = " Say who pays for the devnet and who runs it, see https://example.org/runs";
   await press("n");
   await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
   await page.keyboard.press("End");
@@ -2670,8 +2670,37 @@ try {
   await until(() => /^Research · 1 run/.test(document.querySelector('.pane [aria-label="Research"] .said')?.textContent ?? ""));
   expect(!(await inPane()), "a question with no answer is said on the pane with the list closed");
   await page.locator('.pane [aria-label="Research"] button.head').click();
-  const ofNote = await page.evaluate(() => [...document.querySelectorAll('.pane [aria-label="Research"] .history .row.step .words')].map((w) => [...w.children].map((c) => c.textContent).join(" | ")));
-  expect(ofNote.filter((row) => row === "Who pays for the devnet? | Not found").length === 1, `the list says once of the note ${JSON.stringify(ofNote)}`);
+  // Two rows each, every one as high as any other, a long sentence too.
+  const researchRows = () => page.evaluate(() => [...document.querySelectorAll('.pane [aria-label="Research"] .history .row')].map((r) => [r.querySelector(".words").textContent.trim(), r.getBoundingClientRect().height]));
+  const told = await researchRows();
+  const ofNote = told.map(([words]) => words).join(" | ");
+  expect(
+    ofNote.includes("Who runs the devnet? | The foundation, with six client teams | Who pays for the devnet? | Not found") && told.every(([, high]) => high === 24),
+    `the list says of the note ${JSON.stringify(told)}`,
+  );
+
+  say("A click on an answer opens the whole sentence and its page in a bubble, no row moves, keys pressed in it do nothing to the story, and Escape closes it alone");
+  const answer = page.locator('.pane [aria-label="Research"] .history .brief', { hasText: "The foundation, with six" });
+  await answer.click();
+  await until(() => document.querySelector('[aria-label="The whole answer"]'));
+  const bubble = await page.evaluate(() => {
+    const b = document.querySelector('[aria-label="The whole answer"]');
+    const box = b.getBoundingClientRect();
+    return { says: b.querySelector("p").textContent, link: b.querySelector("button").textContent, inside: box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight, cut: b.scrollWidth > b.clientWidth };
+  });
+  expect(
+    bubble.says.startsWith("The support team of the foundation runs the devnet") && bubble.says.endsWith("every week.") && bubble.link === "example.org/runs" && bubble.inside && !bubble.cut,
+    `the bubble has ${JSON.stringify(bubble)}`,
+  );
+  expect(JSON.stringify(await researchRows()) === JSON.stringify(told), "a row moved or changed as the bubble opened");
+  const beforeX = await page.evaluate(() => window.__calls.length);
+  await page.keyboard.press("x");
+  await page.locator('[aria-label="The whole answer"] .page').click();
+  await until(() => window.__calls.some((c) => c.name === "OpenReadPage" && JSON.stringify(c.args).includes("example.org/runs")));
+  await page.keyboard.press("Escape");
+  await until(() => !document.querySelector('[aria-label="The whole answer"]'));
+  const inBubble = await page.evaluate((n) => window.__calls.slice(n).map((c) => c.name).filter((name) => !["Said", "Acted", "OpenReadPage"].includes(name)), beforeX);
+  expect(inBubble.length === 0 && (await page.evaluate(() => !!document.querySelector(".pane .history"))), `the bubble let through ${inBubble}, or Escape closed more than it`);
   await press("z");
   await until(() => !document.querySelector('.pane [aria-label="Research"]'));
   await press("z");
@@ -3325,10 +3354,11 @@ try {
   // The walk's model finds nothing that joins the story's facts, which the
   // history says, and nothing else on the screen does.
   const bridges = await page.evaluate(() => {
-    const row = [...document.querySelectorAll('.pane [aria-label="Research"] .history .row')].find((r) => r.querySelector(".asked")?.textContent === "Bridge");
+    const all = [...document.querySelectorAll('.pane [aria-label="Research"] .history .row')];
+    const row = all[all.findIndex((r) => r.querySelector(".words").textContent === "How do the facts connect?") + 1];
     const elsewhere = document.body.cloneNode(true);
     for (const h of elsewhere.querySelectorAll(".history")) h.remove();
-    return { says: row?.querySelector(".answer")?.textContent, elsewhere: elsewhere.textContent.includes("Bridge") };
+    return { says: row?.querySelector(".words").textContent, elsewhere: elsewhere.textContent.includes("How do the facts connect?") };
   });
   expect(bridges.says === "Not found" && !bridges.elsewhere, `a story with no bridge showed ${JSON.stringify(bridges)}`);
   // A page it read opens in the browser.

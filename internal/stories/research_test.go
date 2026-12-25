@@ -493,7 +493,7 @@ func TestARunSaysWhatBecameOfTheNote(t *testing.T) {
 	}}
 	want := []store.Step{
 		{What: store.StepAnswer, Words: "Who pays the fees?", Found: true, Answer: "Traders pay the fees.", Link: "https://forum.example/3", At: at},
-		{What: store.StepAnswer, Words: "What does it mean for Ethereum?", Found: true, Answer: "Ethereum 47 %, Tron 28 % of stablecoins, as DefiLlama counts it", Link: "https://defillama.example", At: at},
+		{What: store.StepAnswer, Words: "What does it mean for Ethereum?", Found: true, Answer: "Of the value held in stablecoins, Ethereum has 47 %, against 28 % on Tron, as DefiLlama counts it.", Short: "Ethereum 47 %, Tron 28 % of stablecoins", Link: "https://defillama.example", At: at},
 		{What: store.StepAnswer, Words: "Why did fees double?", At: at},
 		{What: store.StepAnswer, Words: "Who earns them?", At: at},
 	}

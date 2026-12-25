@@ -171,6 +171,9 @@ type Counts struct {
 	Bridges       int
 	BridgesFailed bool
 	ReasonFailed  bool
+	// ShortFailed says a line of the history has no short answer, since the
+	// model's did not fit or said what its sentence does not.
+	ShortFailed bool
 }
 
 // The steps of a run, as Doing hears them: a page read and noted by
@@ -340,6 +343,9 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	}
 	st.endNote()
 	if err := r.findBridges(ctx, st, &c); err != nil {
+		return cut(c, err)
+	}
+	if err := r.shorten(ctx, st, &c); err != nil {
 		return cut(c, err)
 	}
 	r.ended(&res, c)

@@ -58,14 +58,25 @@ Read from their report of 24 December, with the code of that day:
   answers nothing. Once the note is changed, Write drafts as if research
   had read no note, until Research reads the new one.
 - **What became of the note is said in the list of what research did**, a
-  step of its run a question, with the sentence of a page that answers it
-  under it, or Not found, and nowhere else: a draft told that no source answers something repeats that
-  to the readers. It first stood under the note on the pane, and the user
+  step of its run a question, with its answer in brief under it, or Not
+  found, and nowhere else: a draft told that no source answers something
+  repeats that to the readers. It first stood under the note on the pane, and the user
   asked the same day for it to go into the list, where they look when they
   want to know, since a line under the note reads as an error. It is kept
   with the run, so it stays once the note is changed. A research that was
   stopped says nothing of a question left open, since nobody looked to the
   end.
+- **One line asks, one line answers.** The page's sentence stood as the
+  answer first, two lines of a paragraph, and the user turned it down: "this
+  super long text is not an answer to a short question". So a run ends with
+  one more ask, `short.go`, which gives each question of the note, the
+  reason and each bridge at most nine words, from the one sentence that
+  answers it best. A click on the answer opens that sentence whole, with its
+  page, in a bubble over the list, so no row moves, as the user chose over
+  opening it in place. A line with a number or a reason its sentence does not
+  state is dropped, and the sentence stands there, cut at the row's end.
+  Where the model says that no sentence answers the question, it is Not
+  found, and the drafts tell none of them.
 
 Not taken: more rounds of research on the note's own terms, which reads
 the same few pages again, and telling the drafts more firmly to follow the
@@ -91,5 +102,13 @@ how many of four drafts tell what the note asks.
   Told to leave out what no source says, with no word that it is missing,
   two of four told readers that the sources do not say why. Told that
   readers never hear of the sources, none did.
+- **An answer in brief.** Asked in one list, one question on two things took
+  two lines, and why a volume grew was answered with "Ethereum", so each
+  question has its line under its own name. Asked for the main one alone,
+  who pays the fees on Base was a list of three. Asked for the one that
+  settles it, it was "Traders on decentralized exchanges, 70%". Paragraphs on
+  quantum-safe wallets, tied to a question on Swarm's move, came back as no
+  answer. That EigenDA closes for the sake of AI read "EigenDA shutdown leads
+  to AI focus", until told to keep what caused what as the sentence has it.
 - **What a note asks.** Told that many notes ask nothing, the model gave no
   question for five that asked none, which had opened up to two each.
