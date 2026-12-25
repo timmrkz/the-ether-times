@@ -3,6 +3,7 @@ package discover
 import (
 	"cmp"
 	"context"
+	"errors"
 	"net/url"
 	"regexp"
 	"slices"
@@ -26,42 +27,62 @@ var places = map[string]func(f *Finder, ctx context.Context, who string) (string
 	"repository":      (*Finder).repositoryOf,
 }
 
-// Placed is the page that would answer a question, and which it is, by its
-// ID, 0 for none.
+// Placed is the page that would answer Questions, by their IDs, none for no
+// page.
 type Placed struct {
-	Question int
-	Kind     string
-	Link     string
+	Questions []int
+	Kind      string
+	Link      string
 }
 
-// Place gives the page that would answer the first question of s somebody can
-// have written the answer to, where the app knows it without a search. It
-// costs no money, so no limit of a search holds it, but for a story of the
-// user's own, of which nothing leaves the Mac.
+// Place gives the page that would answer the first question of s that has a
+// place the app knows without a search, and every other question the same
+// page would answer. It costs no money, so no limit of a search holds it, but
+// for a story of the user's own, of which nothing leaves the Mac.
 func (f *Finder) Place(ctx context.Context, m stories.Model, s Seeking) (Placed, error) {
 	if m == nil || len(s.Open) == 0 || s.Story.Own() {
 		return Placed{}, nil
 	}
-	q, gap, err := s.pick(ctx, m, f.Store.Now())
-	if err != nil || q.ID == 0 {
+	picked, err := s.pick(ctx, m, f.Store.Now())
+	if err != nil {
 		return Placed{}, err
 	}
-	find := places[gap.Kind]
-	if find == nil || nameKey(gap.Who) == "" {
-		return Placed{}, nil
+	var out Placed
+	var failed error
+	links := map[stories.Where]string{}
+	for _, q := range s.Open {
+		w := picked.where(q.ID)
+		find := places[w.Kind]
+		if w.Who = makerKey(w.Who); find == nil || w.Who == "" {
+			continue
+		}
+		link, ok := links[w]
+		if !ok {
+			// A place that cannot be asked now hides none of the others.
+			if link, err = find(f, ctx, w.Who); err != nil {
+				failed = errors.Join(failed, err)
+			}
+			links[w] = link
+		}
+		if link == "" || !s.Fresh(link) || out.Link != "" && out.Link != link {
+			continue
+		}
+		out.Kind, out.Link = w.Kind, link
+		out.Questions = append(out.Questions, q.ID)
 	}
-	link, err := find(f, ctx, gap.Who)
-	if err != nil || link == "" || !s.Fresh(link) {
-		return Placed{}, err
+	if out.Link != "" {
+		return out, nil
 	}
-	return Placed{Question: q.ID, Kind: gap.Kind, Link: link}, nil
+	return Placed{}, failed
 }
 
 // nameKey is a name as places compare it: makerKey, without the word a name
-// is often said with and as often without, Gnosis Chain or Ondo Finance.
+// is often said with and as often without, Gnosis Chain or Ondo Finance. A
+// foundation or a company is another holder than what it is named for: what
+// Ethereum holds is not what the Ethereum Foundation does.
 func nameKey(name string) string {
 	k := makerKey(name)
-	for _, w := range []string{" chain", " network", " protocol", " finance", " labs", " foundation"} {
+	for _, w := range []string{" chain", " network", " protocol", " finance"} {
 		if short, ok := strings.CutSuffix(k, w); ok && short != "" {
 			return short
 		}
@@ -70,10 +91,13 @@ func nameKey(name string) string {
 }
 
 // listed is one thing DefiLlama lists, a chain, a maker or a protocol: its
-// name by nameKey, its page there and what it holds in dollars.
+// whole name by makerKey, its short one by nameKey, that one without its
+// maker's before it, LlamaLend of Curve LlamaLend, its page there and what
+// it holds in dollars, which the list does not say of a chain.
 type listed struct {
-	key, page string
-	holds     float64
+	whole, short, own, page string
+	holds                   float64
+	chain                   bool
 }
 
 // slug is what DefiLlama names a protocol by in its addresses: an answer of
@@ -86,61 +110,102 @@ func (v fieldList) pages() []listed {
 	out := make([]listed, 0, len(v.Chains)+len(v.Parents)+len(v.Protocols))
 	for _, name := range v.Chains {
 		if k := nameKey(name); k != "" {
-			out = append(out, listed{key: k, page: "https://defillama.com/chain/" + url.PathEscape(name)})
+			out = append(out, listed{whole: makerKey(name), short: k, page: "https://defillama.com/chain/" + url.PathEscape(name), chain: true})
 		}
 	}
-	of := func(name string, holds float64) (listed, bool) {
+	add := func(name, maker string, holds float64) {
 		s := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(name)), " ", "-")
-		k := nameKey(name)
-		return listed{key: k, page: "https://defillama.com/protocol/" + s, holds: holds}, k != "" && slug.MatchString(s) && !strings.Contains(s, "..")
+		l := listed{whole: makerKey(name), short: nameKey(name), page: "https://defillama.com/protocol/" + s, holds: holds}
+		if l.short == "" || !slug.MatchString(s) || strings.Contains(s, "..") {
+			return
+		}
+		if own, ok := strings.CutPrefix(l.short, maker+" "); ok && maker != "" {
+			l.own = own
+		}
+		out = append(out, l)
 	}
-	held := map[string]float64{}
-	var protocols, makers []listed
+	maker, held := map[string]string{}, map[string]float64{}
+	for _, p := range v.Parents {
+		maker[p.ID] = nameKey(p.Name)
+	}
 	for _, p := range v.Protocols {
 		if p.Parent != nil {
 			held[*p.Parent] += p.Holds
 		}
-		if l, ok := of(p.Name, p.Holds); ok {
-			protocols = append(protocols, l)
-		}
 	}
 	for _, p := range v.Parents {
-		if l, ok := of(p.Name, held[p.ID]); ok {
-			makers = append(makers, l)
-		}
+		add(p.Name, "", held[p.ID])
 	}
-	for _, ls := range [][]listed{makers, protocols} {
-		slices.SortStableFunc(ls, func(a, b listed) int { return cmp.Compare(b.holds, a.holds) })
-		out = append(out, ls...)
+	for _, p := range v.Protocols {
+		under := ""
+		if p.Parent != nil {
+			under = maker[*p.Parent]
+		}
+		add(p.Name, under, p.Holds)
 	}
 	return out
 }
 
+// overChain is the least a protocol holds, in dollars, to be meant by a name
+// it shares with a chain: Spark holds 5.8 billion, and few know the chain. Of
+// 613 chains 116 shared theirs on 25 December 2026, none of the big ones.
+const overChain = 10_000_000
+
 // numbersOf is DefiLlama's page of who, which states what it holds, earns
-// and trades, by its whole name, or else the biggest whose name has every word
-// of who's: LlamaLend is Curve LlamaLend there.
+// and trades. Only its whole name counts, or its name but for the words
+// nameKey leaves out: the page of another holder, Exponent Strategy Vaults
+// for Strategy, answers every question about a number, and wrongly. There is
+// none either where a bigger one goes by the same name under its maker's:
+// LlamaLend is mostly said of Curve's, and is the name of another.
 func (f *Finder) numbersOf(ctx context.Context, who string) (string, error) {
 	f.fieldMu.Lock()
 	defer f.fieldMu.Unlock()
 	if err := f.readField(ctx, f.Store.Now()); err != nil {
 		return "", err
 	}
-	key, best := nameKey(who), listed{}
+	key := nameKey(who)
+	var chain, whole, short, own listed
+	bigger := func(had *listed, l listed) {
+		if had.page == "" || l.holds > had.holds {
+			*had = l
+		}
+	}
 	for _, l := range f.listed {
-		if l.key == key {
-			return l.page, nil
+		switch {
+		case l.chain && l.short == key:
+			bigger(&chain, l)
+		case l.whole == who:
+			bigger(&whole, l)
+		case l.short == key:
+			bigger(&short, l)
+		case l.own == key:
+			bigger(&own, l)
 		}
-		if strings.Contains(" "+l.key+" ", " "+key+" ") && l.holds > best.holds {
-			best = l
-		}
+	}
+	best := whole
+	if best.page == "" {
+		best = short
+	}
+	switch {
+	case chain.page != "" && (best.holds < overChain || strings.HasSuffix(who, " chain")):
+		return chain.page, nil
+	case own.holds > best.holds:
+		return "", nil
 	}
 	return best.page, nil
 }
 
+// repositories are makers whose repository goes by another name.
+var repositories = map[string]string{"geth": "goethereum"}
+
 // repositoryOf is the repository of who the app reads, one it stopped
-// reading too: a source the user removed is still its maker's.
+// reading too: a source the user removed is still its maker's. It is the one
+// named as who, or the only one of an owner named so.
 func (f *Finder) repositoryOf(_ context.Context, who string) (string, error) {
-	key, best := strings.ReplaceAll(nameKey(who), " ", ""), ""
+	key := strings.ReplaceAll(nameKey(who), " ", "")
+	key = cmp.Or(repositories[key], key)
+	var owned []string
+	named := ""
 	f.Store.Read(func(d *store.Data) {
 		for _, s := range d.Sources {
 			u, err := url.Parse(s.Address)
@@ -153,23 +218,39 @@ func (f *Finder) repositoryOf(_ context.Context, who string) (string, error) {
 			}
 			same := func(name string) bool { return strings.ReplaceAll(makerKey(name), " ", "") == key }
 			repo := "https://github.com/" + parts[0] + "/" + parts[1]
-			if same(parts[1]) {
-				best = repo
-				return
+			if named == "" && same(parts[1]) {
+				named = repo
 			}
-			if best == "" && same(parts[0]) {
-				best = repo
+			if same(parts[0]) && !slices.Contains(owned, repo) {
+				owned = append(owned, repo)
 			}
 		}
 	})
-	return best, nil
+	if named == "" && len(owned) == 1 {
+		return owned[0], nil
+	}
+	return named, nil
 }
 
-// releasesOf is the notes of the latest release of who, on GitHub.
+// releasesOf is the notes of the latest release of who, on GitHub, by the
+// address that keeps leading to them when the next one is out. A repository
+// with no release has none.
 func (f *Finder) releasesOf(ctx context.Context, who string) (string, error) {
 	repo, err := f.repositoryOf(ctx, who)
-	if repo == "" || err != nil {
+	kind := f.Kinds[store.KindGitHub]
+	if repo == "" || err != nil || kind.Follow == nil {
 		return "", err
 	}
-	return repo + "/releases/latest", nil
+	key := ""
+	if f.Keys != nil {
+		// GitHub answers with no key too.
+		if k, err := f.Keys.Get(kind.Key); err == nil {
+			key = k
+		}
+	}
+	latest, err := kind.Follow.Follow(ctx, repo+"/releases/latest", key)
+	if errors.Is(err, sources.ErrMissing) {
+		return "", nil
+	}
+	return latest.URL, err
 }

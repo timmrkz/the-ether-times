@@ -3,6 +3,7 @@ package research
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -198,6 +199,74 @@ func TestThePlaceThatWouldKnowIsAskedBeforeTheWeb(t *testing.T) {
 	}
 }
 
+// A run whose pages are spent as the place is found still reads it, and
+// before the web is paid.
+func TestThePlaceIsReadThoughThePagesAreSpent(t *testing.T) {
+	t.Parallel()
+	const place = "https://defillama.com/protocol/relay"
+	s, items := story()
+	items[0].Links = nil
+	read := pages{place: {Title: "Relay", Text: "The relay earns nothing at all."}}
+	s.Research = &store.Research{Runs: 1}
+	for i := range pagesPerQuestion * maxTurns / 2 {
+		s.Research.Questions = append(s.Research.Questions, store.Question{ID: i + 1, Text: fmt.Sprintf("How much does relay %d earn?", i+1), Own: true, State: store.QuestionOpen})
+	}
+	for i := range 12 {
+		link := fmt.Sprintf("https://a%d.example/devnet", i)
+		read[link] = Page{Title: "Devnet 3", Text: fmt.Sprintf("Devnet 3 has part %d of the fork.", i)}
+		s.Research.Frontier = append(s.Research.Frontier, store.Lead{Link: link, Step: 1, For: []int{1, 2, 3, 4}})
+	}
+	var order []string
+	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
+		if strings.Contains(user, "Page: "+place) {
+			order = append(order, "place")
+		}
+		if n := regexp.MustCompile(`part \d+`).FindString(user); n != "" {
+			return fmt.Sprintf(`{"facts":[{"quote":"Devnet 3 has %s of the fork.","answers":[]}],"links":[],"note":"a part"}`, n)
+		}
+		return `{"facts":[],"links":[],"note":"nothing"}`
+	}}
+	run := Run{Model: m.ask, Read: read.read,
+		Place: func(context.Context, store.Research, []store.Question, func(string) bool) []store.Lead {
+			return []store.Lead{{Link: place, Why: FromPlace, Step: 1, For: []int{1}}}
+		},
+		Seek: func(context.Context, store.Research, []store.Question, func(string) bool) []store.Lead {
+			order = append(order, "web")
+			return nil
+		}}
+	_, got, err := run.Research(t.Context(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(order, []string{"place", "web"}) || got.Pages < pagesPerQuestion*4 {
+		t.Errorf("after %d pages it went to %q, want the place read and then the web asked", got.Pages, order)
+	}
+}
+
+// A page found for a question is looked through again as what it was read
+// for, though it names nothing of the story, and a question raised once the
+// others were looked for still sees every page.
+func TestEveryQuestionIsLookedForInEveryPage(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	s.Headline, items[0].Title, items[0].Text = "The client Lodestar passes a test", "The client Lodestar passes a test", "The client Lodestar passes a test of the foundation."
+	var shown []string
+	m := &model{again: func(user string) string { shown = append(shown, user); return `{}` }}
+	st := newState(&store.Research{}, s, items, nil, nil)
+	st.res.Questions = []store.Question{{ID: 1, Text: "Which models did EthBench test?", Own: true, State: store.QuestionOpen}}
+	const link = "https://web.example/a"
+	st.had = []Page{{Link: link, Title: "EthBench tests 17 models", Text: "It has three parts. The models it tests come from six labs."}}
+	st.led[link] = store.Lead{Link: link, Why: FromWeb, For: []int{1}}
+	run := Run{Model: m.ask}
+	var c Counts
+	run.lookAgain(t.Context(), st, &c, againQuestions)
+	st.res.Questions = append(st.res.Questions, store.Question{ID: 2, Text: "Which labs made the models?", Own: true, State: store.QuestionOpen})
+	run.lookAgain(t.Context(), st, &c, againLast)
+	if len(shown) != 2 || !strings.Contains(shown[0], "come from six labs") || !strings.Contains(shown[1], "q1: Which labs made the models?") || !strings.Contains(shown[1], "come from six labs") {
+		t.Errorf("the model was shown %q, want the page for each question once", shown)
+	}
+}
+
 // A page the web gave for a question is about the story when it names what
 // the question names, though the story's headline does not. One that names
 // neither is other news.
@@ -270,7 +339,7 @@ func BenchmarkLookAgain(b *testing.B) {
 	}
 	m := &model{}
 	for b.Loop() {
-		st.looked = 0
+		clear(st.looked)
 		Run{Model: m.ask}.lookAgain(b.Context(), st, new(Counts), againQuestions)
 	}
 }

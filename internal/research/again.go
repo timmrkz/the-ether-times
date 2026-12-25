@@ -54,9 +54,10 @@ func againSchema(passages []int) string {
 }
 
 // again is one passage of what the run has: a fact of the file, by its ID,
-// or words of a page it read that no note kept.
+// or words of a page it read that no note kept, the how manieth from 1.
 type again struct {
 	fact  int
+	at    int
 	page  string
 	words string
 }
@@ -68,7 +69,8 @@ type again struct {
 // manages stood on the page its story came from, and the ETH drained from
 // Truebit in its own facts. Each page is noted once, for the questions open
 // then and from its first 3,000 letters, so a question raised later never
-// saw it. A second look goes through the pages read since the first alone.
+// saw it. Each question is looked for in everything once, and then only in
+// the pages read since.
 // One such sentence closes its question, though settled wants two pages of
 // a loose tie: here the model says the answer, and Go holds it to the
 // sentence. A look that fails costs the run nothing.
@@ -78,8 +80,7 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 		text     string
 		passages []again
 	}
-	all := st.passages(st.looked)
-	st.looked = len(st.had) + 1
+	all := st.passages()
 	if len(all) == 0 || ctx.Err() != nil {
 		return
 	}
@@ -88,9 +89,11 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 		if q.Reason || len(asked) == most {
 			continue
 		}
-		if ps := closest(all, q.Text, againPassages, func(p again) bool {
-			return st.about(store.Fact{Quote: p.words, Page: p.page}, q) && !timeless(q.Text, p.words)
-		}); len(ps) > 0 {
+		ps := closest(all, q.Text, againPassages, func(p again) bool {
+			return p.at >= st.looked[q.ID] && st.about(store.Fact{Quote: p.words, Page: p.page}, q) && !timeless(q.Text, p.words)
+		})
+		st.looked[q.ID] = len(st.had) + 1
+		if len(ps) > 0 {
 			asked = append(asked, looked{q.ID, q.Text, ps})
 		}
 	}
@@ -204,22 +207,22 @@ func (st *state) titled(page string) string {
 	return ""
 }
 
-// passages is everything the run has that may answer a question and that
-// the look before, which left looked, did not go through: the facts of its
-// file about the story, the first time, and the pages it read, in pieces.
-func (st *state) passages(looked int) []again {
+// passages is everything the run has that may answer a question: the facts
+// of its file about the story, and the pages it read, in pieces.
+func (st *state) passages() []again {
 	var out []again
-	if looked == 0 {
-		for _, f := range st.res.Facts {
-			if f.Beside == "" {
-				out = append(out, again{fact: f.ID, page: f.Page, words: f.Words()})
-			}
+	for _, f := range st.res.Facts {
+		if f.Beside == "" {
+			out = append(out, again{fact: f.ID, page: f.Page, words: f.Words()})
 		}
 	}
-	for _, page := range st.had[max(0, looked-1):] {
+	for i, page := range st.had {
+		// A page searched for is about the story by what its question names.
+		lead := st.led[page.Link]
+		lead.Link = page.Link
 		for _, words := range pieces(cmp.Or(page.Whole, page.Text)) {
-			if st.tells(store.Lead{Link: page.Link}, page, words) {
-				out = append(out, again{page: page.Link, words: words})
+			if st.tells(lead, page, words) {
+				out = append(out, again{at: i + 1, page: page.Link, words: words})
 			}
 		}
 	}

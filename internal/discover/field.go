@@ -85,24 +85,27 @@ type Actor struct {
 }
 
 type fieldList struct {
-	Protocols []struct {
-		Name     string  `json:"name"`
-		Holds    float64 `json:"tvl"`
-		URL      *string `json:"url"`
-		Category *string `json:"category"`
-		Parent   *string `json:"parentProtocol"`
-		Chains   struct {
-			Ethereum *struct {
-				Now *float64 `json:"tvl"`
-			} `json:"Ethereum"`
-		} `json:"chainTvls"`
-	} `json:"protocols"`
-	Parents []struct {
+	Protocols []fieldRow `json:"protocols"`
+	Parents   []struct {
 		ID   string  `json:"id"`
 		Name string  `json:"name"`
 		URL  *string `json:"url"`
 	} `json:"parentProtocols"`
 	Chains []string `json:"chains"`
+}
+
+// fieldRow is one protocol of the list.
+type fieldRow struct {
+	Name     string  `json:"name"`
+	Holds    float64 `json:"tvl"`
+	URL      *string `json:"url"`
+	Category *string `json:"category"`
+	Parent   *string `json:"parentProtocol"`
+	Chains   struct {
+		Ethereum *struct {
+			Now *float64 `json:"tvl"`
+		} `json:"Ethereum"`
+	} `json:"chainTvls"`
 }
 
 // readList reads DefiLlama's list of every protocol.

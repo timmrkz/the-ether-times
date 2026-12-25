@@ -169,10 +169,10 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		// searched, see discover.Finder.Place.
 		Place: func(ctx context.Context, found istore.Research, open []istore.Question, fresh func(string) bool) []istore.Lead {
 			placed := s.place(ctx, e.Model, discover.Seeking{Story: story, Found: found, Open: open, Fresh: fresh, Picked: picked})
-			if placed.Question == 0 {
+			if placed.Link == "" {
 				return nil
 			}
-			return []istore.Lead{{Link: placed.Link, Why: research.FromPlace, Step: 1, For: []int{placed.Question}}}
+			return []istore.Lead{{Link: placed.Link, Why: research.FromPlace, Step: 1, For: placed.Questions}}
 		},
 		// One question it leaves open is searched for on the web, before
 		// its last turn, see discover.Finder.Seek.
@@ -391,7 +391,7 @@ func (s *EtherTimes) place(ctx context.Context, m stories.Model, of discover.See
 	if err != nil {
 		level = zerolog.WarnLevel
 	}
-	theLog.line(level, "research").Err(err).Str("story", of.Story.ID).Int("open", len(of.Open)).Int("question", got.Question).Str("kind", got.Kind).
+	theLog.line(level, "research").Err(err).Str("story", of.Story.ID).Int("open", len(of.Open)).Ints("questions", got.Questions).Str("kind", got.Kind).
 		Int64("ms", time.Since(started).Milliseconds()).Msg("research looked for the page that would answer a question left open")
 	return got
 }

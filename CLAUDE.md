@@ -806,7 +806,7 @@ messages, pull request text, code comments and chat replies.
   the pages it read, and after it at the place that would know, a dashboard
   for a number or a maker's own release, as they asked that day: "there are
   better and worse places to ask". Only then it asks the
-  web for the one question still open its drafts need most, what the note
+  web for the first question still open that a page can answer, what the note
   asks before why the story happened and that before any other, one a story
   and one for its note until that is answered, however it is worded again, held to a share of Exa's budget and to a few a
   day while hardly any are answered, as the user asked on 23 December 2026.

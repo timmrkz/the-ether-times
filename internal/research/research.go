@@ -288,8 +288,10 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	// after it: what the run read already, what the app kept, and the page
 	// that would state the answer where the app knows it. It says how many
 	// pages there are to read.
+	looked := false
 	near := func() int {
-		if st.looked == 0 {
+		if !looked {
+			looked = true
 			r.lookAgain(ctx, st, &c, againQuestions)
 		}
 		return r.askArchive(ctx, st, &c) + r.place(ctx, st, &c)
@@ -473,18 +475,26 @@ func (r Run) seek(ctx context.Context, st *state) int {
 	return st.found(r.Seek(ctx, clone(*st.res), open, func(link string) bool { return !st.read(clean(link)) && !st.learned.leaves(clean(link)) }))
 }
 
-// place asks Place, once a run, for the page that would answer one of the
-// questions still wanted, and puts it on the frontier. It says how many are
-// there to read.
+// place asks Place, once a run, for the page that would answer the
+// questions still wanted, and puts it on the frontier. It says whether it is
+// there to read for one of them, as askArchive does, 1 or 0: a run whose
+// pages were spent as it was found has room made for it by the next ask, and
+// the web waits until then.
 func (r Run) place(ctx context.Context, st *state, c *Counts) int {
-	open := st.forWeb(r.Archive)
-	if r.Place == nil || st.placed || len(open) == 0 || ctx.Err() != nil {
-		return 0
+	if open := st.forWeb(r.Archive); r.Place != nil && !st.placed && len(open) > 0 && ctx.Err() == nil {
+		st.placed = true
+		r.doing(StepPlanning, "")
+		leads := r.Place(ctx, clone(*st.res), open, func(link string) bool { return !st.read(clean(link)) && !st.learned.leaves(clean(link)) })
+		leads = leads[:min(len(leads), 1)]
+		if c.Placed = st.found(leads); c.Placed > 0 {
+			st.place = clean(leads[0].Link)
+		}
 	}
-	st.placed = true
-	r.doing(StepPlanning, "")
-	c.Placed = st.found(r.Place(ctx, clone(*st.res), open, func(link string) bool { return !st.read(clean(link)) && !st.learned.leaves(clean(link)) }))
-	return c.Placed
+	open := st.openIDs()
+	if slices.ContainsFunc(st.res.Frontier, func(l store.Lead) bool { return l.Link == st.place && serves(l, open) }) {
+		return 1
+	}
+	return 0
 }
 
 // questionsOf is the questions of Settings, and of a hack whose items
@@ -618,7 +628,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			return nil
 		}
 		page, note := got.page, got.note
-		st.had = append(st.had, page)
+		st.had, st.led[p.lead.Link] = append(st.had, page), p.lead
 		t.Pages++
 		st.pages++
 		st.openAt[host(p.lead.Link)] = true

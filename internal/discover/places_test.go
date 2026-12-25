@@ -3,70 +3,92 @@ package discover
 import (
 	"context"
 	"net/http"
+	"slices"
 	"testing"
 
 	"ethertimes/internal/collect"
+	"ethertimes/internal/sources/github"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
 
 // The page that would answer a question is known by who would know it and the
 // kind of page it is, with no search: DefiLlama's for a number, by the whole
-// name of a chain, a maker or a protocol or else by the biggest that has it
-// in its name, and the latest release of a repository the app reads.
+// name of a chain, a maker or a protocol, and the latest release of a
+// repository the app reads, by its own address. Another holder that only has
+// the name in its own is no place, since its numbers would answer wrongly.
 func TestThePageThatWouldAnswerIsKnownByWhoWouldKnow(t *testing.T) {
 	t.Parallel()
-	list := []byte(`{"chains":["Gnosis","ZKsync Era"],"parentProtocols":[{"id":"parent#curve","name":"Curve Finance"}],"protocols":[
+	list := []byte(`{"chains":["Ethereum","Gnosis","Spark","ZKsync Era"],"parentProtocols":[{"id":"parent#curve","name":"Curve Finance"},{"id":"parent#balancer","name":"Balancer"}],"protocols":[
 		{"name":"Curve LlamaLend","tvl":82e6,"parentProtocol":"parent#curve","chainTvls":{}},
-		{"name":"LlamaLend Clone","tvl":1e3,"chainTvls":{}},
+		{"name":"LlamaLend","tvl":1e3,"chainTvls":{}},
 		{"name":"Upshift","tvl":633.5e6,"chainTvls":{}},
+		{"name":"Exponent Strategy Vaults","tvl":5e6,"chainTvls":{}},
+		{"name":"Balancer Strategy","tvl":5e6,"parentProtocol":"parent#balancer","chainTvls":{}},
+		{"name":"Spark","tvl":5e9,"chainTvls":{}},
+		{"name":"Gnosis Protocol","tvl":1e3,"chainTvls":{}},
+		{"name":"Coinbase Bridge","tvl":5e9,"chainTvls":{}},
+		{"name":"Balancer CoW AMM","tvl":5e6,"parentProtocol":"parent#balancer","chainTvls":{}},
 		{"name":"Dead End","tvl":null,"chainTvls":{}},
 		{"name":"../../hacks","tvl":9e9,"chainTvls":{}}]}`)
 	client, asked := makersOf(t, list)
 	st, _ := fieldStore(t)
 	if err := st.Update(func(d *store.Data) error {
-		for _, a := range []string{"https://github.com/NethermindEth/LeanCIL", "https://github.com/NethermindEth/nethermind", "https://github.com/ethereum/pm/issues"} {
+		for _, a := range []string{"https://github.com/NethermindEth/LeanCIL", "https://github.com/NethermindEth/nethermind", "https://github.com/ethereum/pm/issues", "https://github.com/ethereum/go-ethereum", "https://github.com/a16z/helios"} {
 			d.Sources = append(d.Sources, &store.Source{ID: d.NewID(), Kind: store.KindGitHub, Address: a, State: store.Active, Added: now, Since: now})
 		}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	f := &Finder{Store: st, Kinds: collect.Kinds{}, Client: client, FieldList: "https://api.llama.fi/lite/protocols2"}
+	f := &Finder{Store: st, Kinds: collect.Kinds{store.KindGitHub: {Follow: github.Reader{Client: client}}}, Client: client, FieldList: "https://api.llama.fi/lite/protocols2"}
 	for _, c := range []struct{ who, kind, want string }{
 		{"Upshift", stories.Dashboard, "https://defillama.com/protocol/upshift"},
 		{"Gnosis Chain", stories.Dashboard, "https://defillama.com/chain/Gnosis"},
 		{"ZKsync Era", stories.Dashboard, "https://defillama.com/chain/ZKsync%20Era"},
 		{"Curve", stories.Dashboard, "https://defillama.com/protocol/curve-finance"},
-		{"the LlamaLend team", stories.Dashboard, "https://defillama.com/protocol/curve-llamalend"},
+		{"the Curve LlamaLend team", stories.Dashboard, "https://defillama.com/protocol/curve-llamalend"},
+		{"LlamaLend", stories.Dashboard, ""},
 		{"hacks", stories.Dashboard, ""},
 		{"Bank of Japan", stories.Dashboard, ""},
+		{"Ethereum", stories.Dashboard, "https://defillama.com/chain/Ethereum"},
+		{"Ethereum Foundation", stories.Dashboard, ""},
+		{"Gnosis", stories.Dashboard, "https://defillama.com/chain/Gnosis"},
+		{"Spark", stories.Dashboard, "https://defillama.com/protocol/spark"},
+		{"the Spark Chain", stories.Dashboard, "https://defillama.com/chain/Spark"},
+		{"Strategy", stories.Dashboard, ""},
+		{"Coinbase", stories.Dashboard, ""},
+		{"CoW Protocol", stories.Dashboard, ""},
 		{"", stories.Dashboard, ""},
-		{"Nethermind", "release notes", "https://github.com/NethermindEth/nethermind/releases/latest"},
+		{"Nethermind", "release notes", "https://github.com/NethermindEth/nethermind/releases/tag/v2.0.0"},
 		{"Nethermind", "repository", "https://github.com/NethermindEth/nethermind"},
-		{"Geth", "release notes", ""},
+		{"Geth", "release notes", "https://github.com/ethereum/go-ethereum/releases/tag/v2.0.0"},
+		{"Ethereum", "release notes", ""},
+		{"Ethereum", "repository", ""},
+		{"a16z", "repository", "https://github.com/a16z/helios"},
+		{"a16z", "release notes", ""},
 		{"Upshift", "blog post", ""},
 	} {
 		asks := 0
 		s := Seeking{Story: store.Story{ID: "sy0", Headline: "News"}, Open: []store.Question{{ID: 7, Text: "How much?", Own: true, State: store.QuestionOpen}}, Fresh: func(string) bool { return true }}
 		m := func(context.Context, stories.Ask) (string, error) {
 			asks++
-			return `{"kinds":["` + c.kind + `"],"first":1,"who":"` + c.who + `","words":"how much"}`, nil
+			return `{"questions":[{"kind":"` + c.kind + `","name":"` + c.who + `"}],"first":1,"words":"how much"}`, nil
 		}
 		got, err := f.Place(t.Context(), m, s)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.Link != c.want || (got.Question == 7) != (c.want != "") {
+		if got.Link != c.want || slices.Equal(got.Questions, []int{7}) != (c.want != "") {
 			t.Errorf("%s of %q is %+v, want %q", c.kind, c.who, got, c.want)
 		}
 		s.Fresh = func(string) bool { return false }
-		if got, err := f.Place(t.Context(), m, s); err != nil || got.Question != 0 {
+		if got, err := f.Place(t.Context(), m, s); err != nil || len(got.Questions) != 0 {
 			t.Errorf("%s of %q, read already, is %+v, %v", c.kind, c.who, got, err)
 		}
 		// Nothing of a story of the user's own leaves the Mac.
 		s.Story.ID, asks = store.OwnPrefix+"1", 0
-		if got, err := f.Place(t.Context(), m, s); err != nil || got.Question != 0 || asks != 0 {
+		if got, err := f.Place(t.Context(), m, s); err != nil || len(got.Questions) != 0 || asks != 0 {
 			t.Errorf("for a story of the user's own %+v, %v after %d asks", got, err, asks)
 		}
 	}
@@ -82,9 +104,33 @@ func TestAPlaceThatCannotBeFoundIsNone(t *testing.T) {
 	st, _ := fieldStore(t)
 	f := &Finder{Store: st, Client: &http.Client{Transport: client.Transport}, FieldList: "https://api.llama.fi/other"}
 	got, err := f.Place(t.Context(), func(context.Context, stories.Ask) (string, error) {
-		return `{"kinds":["dashboard"],"first":1,"who":"Upshift","words":"how much"}`, nil
+		return `{"questions":[{"kind":"dashboard","name":"Upshift"}],"first":1,"words":"how much"}`, nil
 	}, Seeking{Story: store.Story{ID: "sy0"}, Open: []store.Question{{ID: 7, Text: "How much?", Own: true}}, Fresh: func(string) bool { return true }})
-	if err == nil || got.Question != 0 {
+	if err == nil || len(got.Questions) != 0 {
 		t.Errorf("got %+v, %v, want no page and why", got, err)
+	}
+}
+
+// A question a page answers that the app has no place for hides none of
+// those after it, and every question the same page would answer is read from
+// it. What the model made of them is kept for the search of the web, which
+// asks for the first.
+func TestAPlaceIsFoundForAnyOfTheQuestions(t *testing.T) {
+	t.Parallel()
+	client, _ := makersOf(t, []byte(`{"chains":["Gnosis"],"parentProtocols":[],"protocols":[{"name":"Upshift","tvl":633.5e6,"chainTvls":{}}]}`))
+	st, _ := fieldStore(t)
+	f := &Finder{Store: st, Client: client, FieldList: "https://api.llama.fi/lite/protocols2"}
+	s := Seeking{Story: store.Story{ID: "sy0", Headline: "News"}, Fresh: func(string) bool { return true }, Picked: new(Picked)}
+	for id := range 5 {
+		s.Open = append(s.Open, store.Question{ID: id + 1, Text: "A question?", Own: true, State: store.QuestionOpen})
+	}
+	got, err := f.Place(t.Context(), func(context.Context, stories.Ask) (string, error) {
+		return `{"questions":[{"kind":"blog post","name":"Upshift"},{"kind":"guess","name":"Upshift"},{"kind":"dashboard","name":"Upshift"},{"kind":"dashboard","name":"Gnosis"},{"kind":"dashboard","name":"the Upshift team"}],"first":1,"words":"why did Upshift grow"}`, nil
+	}, s)
+	if err != nil || got.Link != "https://defillama.com/protocol/upshift" || !slices.Equal(got.Questions, []int{3, 5}) {
+		t.Errorf("got %+v, %v, want the page of the third question, for the fifth too", got, err)
+	}
+	if id := s.Picked.first(); id != 1 {
+		t.Errorf("the web would be asked for question %d, want the first", id)
 	}
 }

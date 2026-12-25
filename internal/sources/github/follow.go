@@ -231,6 +231,9 @@ func (r Reader) Follow(ctx context.Context, link, key string) (store.Linked, err
 		if out.Title, out.Whole, err = ParseFollowed(t.what, doc); err != nil {
 			return store.Linked{}, err
 		}
+		if t.what == followRelease && t.ref == "" {
+			out.URL = taggedRelease(t, doc)
+		}
 		out.Title = sources.Plain(t.owner+"/"+t.name+" "+out.Title, sources.MaxTitle)
 	}
 	out.Text = sources.Plain(out.Whole, sources.MaxLinked)
@@ -238,6 +241,19 @@ func (r Reader) Follow(ctx context.Context, link, key string) (store.Linked, err
 		return store.Linked{}, ErrNotFollowable
 	}
 	return out, nil
+}
+
+// taggedRelease is the address of the release doc is, the latest of t, which
+// leads to it when the next one is out too.
+func taggedRelease(t target, doc []byte) string {
+	page := "https://github.com/" + t.owner + "/" + t.name + "/releases/"
+	var f struct {
+		TagName string `json:"tag_name"`
+	}
+	if json.Unmarshal(doc, &f) != nil || !tag.MatchString(f.TagName) {
+		return page + "latest"
+	}
+	return page + "tag/" + f.TagName
 }
 
 // escapePath escapes each part of a path in a repository, keeping the

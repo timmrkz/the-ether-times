@@ -73,12 +73,14 @@ const openingSystem = `You read what Ethereum news sources posted about one piec
 // Upshift holds, and of 21 looks of those two days 14 ended with no question
 // a page would answer, though most had one.
 const gapSystem = `Research on an Ethereum story left questions open. Say where each would be looked up. ` +
-	`kinds is one word for each question, in their order: the kind of page that would state its answer. ` +
+	`questions is one line for each question, in their order. ` +
+	`kind is the kind of page that would state its answer. ` +
 	`An amount somebody holds, earns or trades, now or over time, is a dashboard. How much faster a new version of a program is, what it does and what it needs is release notes. What a team did, plans or says of its own product is a blog post, a forum post or an announcement. ` +
 	`Only a question no page can state the answer to is a "` + noPage + `": what will happen, what something means or could lead to, or its effect on a market, a price, a risk or a sentiment. Who, what, which, when, how much, how it works and the reason somebody gave are never one, however hard they are to find. ` +
-	`first is the number of the first question that is no ` + noPage + `, and what follows is of that question alone. ` +
-	`who is who would know: the team, project, company, authority or person it is about, whose own page would state the answer. Its name and nothing else, one to four words, such as Lodestar, and empty only when neither the question nor the story names anybody. ` +
-	`words is question first as you would type it into a search engine: the full names it is about, taken from the story where the question only says it or they, and what it asks for, in at most 15 words. Never empty, and never an answer you suppose. ` +
+	`name is the name of the team, project, company, authority or person whose own page that would be, and nothing but the name, in one to four words. It is empty only when neither the question nor the story names anybody. ` +
+	`Such lines are {"kind":"release notes","name":"Lodestar"} for what a client needs, and {"kind":"dashboard","name":"Aave"} for what Aave holds. ` +
+	`first is the number of the first question that is no ` + noPage + `. ` +
+	`words is question first, and that one alone, as you would type it into a search engine: the full names it is about, taken from the story where the question only says it or they, and what it asks for, in at most 15 words. Never empty, and never an answer you suppose. ` +
 	`Answer with JSON.`
 
 // noPage is the kind of a question no page states the answer to.
@@ -100,59 +102,84 @@ func GapAsk(questions []string, headline, core string, today time.Time) Ask {
 	for i, q := range questions {
 		fmt.Fprintf(&user, "\n%d. %s", i+1, cut(oneLine(q), 400))
 	}
-	return Ask{System: gapSystem, User: user.String(), Schema: gapSchema(len(questions)), MaxTokens: 160}
+	return Ask{System: gapSystem, User: user.String(), Schema: gapSchema(len(questions)), MaxTokens: 100 + 50*len(questions)}
 }
 
 // gapSchema is the answer to GapAsk of n questions.
 func gapSchema(n int) string {
 	each := strconv.Itoa(n)
-	return `{"type":"object","additionalProperties":false,"required":["kinds","first","who","words"],"properties":{` +
-		`"kinds":{"type":"array","minItems":` + each + `,"maxItems":` + each + `,"items":{"enum":` + quoted(append([]string{noPage}, PageKinds...)) + `}},` +
+	return `{"type":"object","additionalProperties":false,"required":["questions","first","words"],"properties":{` +
+		`"questions":{"type":"array","minItems":` + each + `,"maxItems":` + each + `,"items":{"type":"object","additionalProperties":false,"required":["kind","name"],"properties":{` +
+		`"kind":{"enum":` + quoted(append([]string{noPage}, PageKinds...)) + `},"name":{"type":"string","maxLength":60}}}},` +
 		`"first":{"type":"integer","minimum":0,"maximum":` + each + `},` +
-		`"who":{"type":"string","maxLength":120},` +
 		`"words":{"type":"string","maxLength":` + strconv.Itoa(wordsMost) + `}}}`
 }
 
 // Gap is what looking for an answer to the questions research left open
-// starts from: the Number of the first a page can state the answer to, as
-// GapAsk numbers them, 0 for none, Who would know, the Kind of page that
-// would state it, and the Words to search with.
+// starts from: Where each would be looked up, in their order, the Number of
+// the first a page can state the answer to, as GapAsk numbers them, 0 for
+// none, and the Words to search the web for that one with.
 type Gap struct {
-	Number           int
-	Who, Kind, Words string
+	Where  []Where
+	Number int
+	Words  string
+}
+
+// Where is who would know the answer to a question, and the Kind of page
+// that would state it, empty for a question no page answers.
+type Where struct {
+	Kind, Who string
 }
 
 // ParseGap reads the model's answer to GapAsk of n questions.
 func ParseGap(answer string, n int) (Gap, error) {
 	var v struct {
-		Kinds []string `json:"kinds"`
-		First *int     `json:"first"`
-		Who   *string  `json:"who"`
-		Words *string  `json:"words"`
+		Questions []struct {
+			Kind string `json:"kind"`
+			Name string `json:"name"`
+		} `json:"questions"`
+		First *int    `json:"first"`
+		Words *string `json:"words"`
 	}
 	if err := decode(answer, &v); err != nil {
 		return Gap{}, err
 	}
-	if v.First == nil || v.Who == nil || v.Words == nil {
-		return Gap{}, errors.New("it left out the question, who knows or the words")
+	if v.First == nil || v.Words == nil {
+		return Gap{}, errors.New("it left out the question to search for or its words")
 	}
-	if len(v.Kinds) != n {
+	if len(v.Questions) != n {
 		return Gap{}, errors.New("it did not say where each question would be looked up")
 	}
-	first := slices.IndexFunc(v.Kinds, func(k string) bool { return k != noPage })
-	if first < 0 {
-		return Gap{}, nil
+	g := Gap{Where: make([]Where, n)}
+	for i, q := range v.Questions {
+		if q.Kind == noPage {
+			continue
+		}
+		if !slices.Contains(PageKinds, q.Kind) {
+			return Gap{}, errors.New("it named a kind of page there is not")
+		}
+		g.Where[i] = Where{Kind: q.Kind, Who: nameOnly(q.Name)}
+		if g.Number == 0 {
+			g.Number = i + 1
+		}
 	}
-	g := Gap{Number: first + 1, Kind: v.Kinds[first]}
-	if !slices.Contains(PageKinds, g.Kind) {
-		return Gap{}, errors.New("it named a kind of page there is not")
-	}
-	// Who and the words of another question would look this one up in the
-	// wrong place.
-	if *v.First == g.Number {
-		g.Who, g.Words = cut(*v.Who, 120), cut(*v.Words, wordsMost)
+	// The words of another question would search for this one in vain.
+	if g.Number > 0 && *v.First == g.Number {
+		g.Words = cut(*v.Words, wordsMost)
 	}
 	return g, nil
+}
+
+// nameMost is the most words of a name. More is the question written once
+// more, and names nobody.
+const nameMost = 5
+
+// nameOnly is name, empty when it is more than a name.
+func nameOnly(name string) string {
+	if len(strings.Fields(name)) > nameMost {
+		return ""
+	}
+	return cut(name, 60)
 }
 
 // PickGap asks m which of questions can be looked up, and where, see

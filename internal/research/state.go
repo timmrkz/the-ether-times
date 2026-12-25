@@ -91,11 +91,14 @@ type state struct {
 	// seen are the pages given the model since they were last kept, see
 	// Run.KeepPages.
 	seen []store.ResearchPage
-	// had is the pages the run gave the model, with their whole text, looked
-	// one more than how many of them lookAgain went through, 0 before its
-	// first look, and placed says Place was asked.
+	// had is the pages the run gave the model, with their whole text, led the
+	// lead each was read for, and looked how many of them lookAgain went
+	// through for a question, one more than that, 0 for none. place is the
+	// page Place gave, once it was asked, placed.
 	had    []Page
-	looked int
+	led    map[string]store.Lead
+	looked map[int]int
+	place  string
 	placed bool
 	// sought says a link was searched for, on the web or in the archive, for
 	// a question the run could not answer, see found. onWeb is those of the
@@ -160,7 +163,7 @@ const maxFrontier = 100
 // of Settings open, Tim's note left to readNote, the questions not found last time
 // open again, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string, written usage) *state {
-	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
+	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
 	for _, w := range stories.Terms(st.news()) {
 		st.newsWords[w] = true
 	}

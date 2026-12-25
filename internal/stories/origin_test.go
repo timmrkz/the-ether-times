@@ -258,19 +258,24 @@ func FuzzParseOpening(f *testing.F) {
 }
 
 func FuzzParseGap(f *testing.F) {
-	f.Add(`{"kinds":["EIP","guess","release notes"],"first":1,"who":"Lodestar","words":"Lodestar v1.30 memory"}`, 3)
-	f.Add(`{"kinds":["guess"],"first":0,"who":"","words":""}`, 1)
-	f.Add(`{"kinds":["EIP","letter"],"first":1,"who":"x","words":"y"}`, 3)
+	f.Add(`{"questions":[{"kind":"EIP","name":"Lodestar"},{"kind":"guess","name":""},{"kind":"release notes","name":"Lodestar"}],"first":1,"words":"Lodestar v1.30 memory"}`, 3)
+	f.Add(`{"questions":[{"kind":"guess","name":""}],"first":0,"words":""}`, 1)
+	f.Add(`{"questions":[{"kind":"EIP","name":"x"},{"kind":"letter","name":"x"}],"first":1,"words":"y"}`, 3)
 	f.Fuzz(func(t *testing.T, s string, n int) {
 		g, err := ParseGap(s, n)
 		switch {
 		case err != nil:
 		case g.Number == 0:
-			if g.Who+g.Kind+g.Words != "" {
+			if g.Words != "" || slices.ContainsFunc(g.Where, func(w Where) bool { return w != (Where{}) }) {
 				t.Errorf("no question with words: %+v", g)
 			}
-		case g.Number < 0 || g.Number > n || !slices.Contains(PageKinds, g.Kind) || len([]rune(g.Words)) > wordsMost || strings.ContainsAny(g.Words+g.Who, "\n\r"):
+		case len(g.Where) != n || g.Number < 0 || g.Number > n || g.Where[g.Number-1].Kind == "" || len([]rune(g.Words)) > wordsMost || strings.ContainsAny(g.Words, "\n\r"):
 			t.Errorf("a pick that does not fit: %+v of %d", g, n)
+		}
+		for _, w := range g.Where {
+			if w.Kind != "" && !slices.Contains(PageKinds, w.Kind) || strings.ContainsAny(w.Who, "\n\r") {
+				t.Errorf("a place that does not fit: %+v", w)
+			}
 		}
 	})
 }
@@ -331,8 +336,8 @@ func TestTheModelSaysWhereAnOpenQuestionIsAnswered(t *testing.T) {
 		}
 	}
 	answers := []string{
-		`{"kinds":["guess","blog post","EIP"],"first":2,"who":"Someone","words":"A question there is not"}`,
-		`{"kinds":["dashboard"],"first":1,"who":"Blobscan","words":"share of blobs posted by rollups"}`,
+		`{"questions":[{"kind":"guess","name":""},{"kind":"blog post","name":"Someone"},{"kind":"EIP","name":"Someone"}],"first":2,"words":"A question there is not"}`,
+		`{"questions":[{"kind":"dashboard","name":"Blobscan"}],"first":1,"words":"share of blobs posted by rollups"}`,
 	}
 	m := func(context.Context, Ask) (string, error) {
 		next := answers[0]
@@ -343,20 +348,20 @@ func TestTheModelSaysWhereAnOpenQuestionIsAnswered(t *testing.T) {
 	if err == nil {
 		t.Errorf("took %+v, one kind too many and then one too few", got)
 	}
-	answers = []string{`{"kinds":["guess","dashboard"],"first":2,"who":"Blobscan","words":"share of blobs posted by rollups"}`}
+	answers = []string{`{"questions":[{"kind":"guess","name":""},{"kind":"dashboard","name":"Blobscan"}],"first":2,"words":"share of blobs posted by rollups"}`}
 	got, err = PickGap(context.Background(), m, []string{"a", "b"}, "Blob streaming", "", day)
-	if err != nil || got.Number != 2 || got.Who != "Blobscan" || got.Kind != Dashboard || got.Words != "share of blobs posted by rollups" {
+	if err != nil || got.Number != 2 || !slices.Equal(got.Where, []Where{{}, {Dashboard, "Blobscan"}}) || got.Words != "share of blobs posted by rollups" {
 		t.Errorf("read %+v, %v, want the first a page can answer", got, err)
 	}
-	answers = []string{`{"kinds":["guess","EIP"],"first":2,"who":"","words":""}`}
-	if got, err = PickGap(context.Background(), m, []string{"a", "Which EIP?"}, "Blob streaming", "", day); err != nil || got.Words != "Which EIP?" {
-		t.Errorf("read %+v, %v, want the question's own words where the model gave none", got, err)
+	answers = []string{`{"questions":[{"kind":"guess","name":""},{"kind":"EIP","name":"Which EIP says what blobs cost"}],"first":2,"words":""}`}
+	if got, err = PickGap(context.Background(), m, []string{"a", "Which EIP?"}, "Blob streaming", "", day); err != nil || got.Words != "Which EIP?" || got.Where[1].Who != "" {
+		t.Errorf("read %+v, %v, want the question's own words where the model gave none, and no name of six words", got, err)
 	}
-	answers = []string{`{"kinds":["EIP","dashboard"],"first":2,"who":"Blobscan","words":"share of blobs posted by rollups"}`}
-	if got, err = PickGap(context.Background(), m, []string{"Which EIP?", "b"}, "Blob streaming", "", day); err != nil || got != (Gap{Number: 1, Kind: "EIP", Words: "Which EIP?"}) {
-		t.Errorf("read %+v, %v, want no name and no words of another question", got, err)
+	answers = []string{`{"questions":[{"kind":"EIP","name":""},{"kind":"dashboard","name":"Blobscan"}],"first":2,"words":"share of blobs posted by rollups"}`}
+	if got, err = PickGap(context.Background(), m, []string{"Which EIP?", "b"}, "Blob streaming", "", day); err != nil || got.Number != 1 || got.Words != "Which EIP?" || !slices.Equal(got.Where, []Where{{"EIP", ""}, {Dashboard, "Blobscan"}}) {
+		t.Errorf("read %+v, %v, want no words of another question", got, err)
 	}
-	if none, err := ParseGap(`{"kinds":["guess","guess"],"first":0,"who":"Someone","words":"An opinion"}`, 2); err != nil || none != (Gap{}) {
+	if none, err := ParseGap(`{"questions":[{"kind":"guess","name":""},{"kind":"guess","name":""}],"first":0,"words":"An opinion"}`, 2); err != nil || none.Number != 0 || none.Words != "" || !slices.Equal(none.Where, make([]Where, 2)) {
 		t.Errorf("none read as %+v, %v", none, err)
 	}
 }

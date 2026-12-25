@@ -109,41 +109,55 @@ place that would know, and the web last.
 
 - `research`, `again.go`, looks through the facts of its file and the whole
   text of the pages it read, before the archive is asked and once more as
-  the run ends, for the pages read since. Go picks the six passages closest
-  to a question by the rarest words they share. The model names the closest
-  of them, says what it says and only then whether that answers. Go drops
-  one that says nothing the question did not, that states a number its
-  passage does not, or, in a story that names nobody, one of a page with
-  none of the question's numbers.
+  the run ends. Each question is looked for in every page once. Go picks the
+  six passages closest to a question by the rarest words they share. The
+  model names the closest of them, says what it says and only then whether
+  that answers. Go drops one that says nothing the question did not, that
+  states a number its passage does not, that gives no time to a question
+  that starts with when, or, in a story that names nobody, one of a page
+  with none of the question's numbers.
   - One such sentence closes a question. Two pages are still wanted where
     the model only ties a fact to it, `state.settled`.
   - Asked for the answer or nothing, the model gave false answers or missed
     true ones. Naming what is wanted first and judging last found what
     Upshift holds.
-  - A question that starts with when is answered only by a time.
 - `store.Linked.Whole` is the text of a page as far as 24,000 letters. It is
   never written to disk. What GitHub says of a release or a README is given
   to the model as far as any page.
 - `discover`, `places.go`, holds the table: DefiLlama's page for an amount,
   the latest release or the repository of a maker the app reads. It costs
   no money, so no limit of the searches holds it. For a story of the user's
-  own nothing is looked up.
+  own nothing is looked up. Only a whole name counts, since the page of
+  another holder answers every question about a number, and wrongly. One
+  page a run is read, for every question it would answer, and a run whose
+  pages are spent reads it before the web is paid.
 - `discover.Finder.Seek` stays the way to the web, last and with its limits.
   The model gives the question in its own words with the names it is about,
   in place of an opening. What the user's note asks still goes as it stands.
 - One ask picks for both, `stories.GapAsk`, kept from one to the other. It
   gives each question the kind of page that would state its answer, a guess
-  when none would, and the first that is no guess is looked up. Asked only
-  which can be looked up, or which cannot, the model put good ones aside,
-  like what Upshift holds. It writes the number of the question down before
-  the words to search with: it had written the words of the next one, and Go
-  puts aside words of another question. A guess stays open in the story and is never
-  looked up. It is not dropped, since the model may be wrong about one.
+  when none would, and who would know. The first with a known place is
+  looked up there, and the web is asked for the first that is no guess.
+  Asked only which can be looked up, or which cannot, the model put good
+  ones aside, like what Upshift holds. It writes the number of the question
+  down before the words to search with: it had written the words of the next
+  one, and Go puts aside words of another question. A guess stays open in
+  the story and is never looked up. It is not dropped, since the model may
+  be wrong about one.
 - A page found for a question is about the story when it names what the
   question names, or when it is the place.
 
 ## What follows
 
-- A new place is a line of `places` and its test.
-- Exa stays. Whether another service finds more is worth asking once the
-  answers are no longer lost before it is asked.
+- A new place is a line of `places` and its test. A ministry's own text or a
+  maker's blog has none yet. The web is asked for those.
+- A sixth design, where the model names the address and the app only checks
+  it, would reach them. A made-up address costs a page, and one that leads
+  somewhere else answers wrongly, so it waits for proof that the known places
+  pay.
+- Exa stays, last. Whether another service finds more is worth asking once
+  the answers are no longer lost before it is asked.
+- It was wrong if the share of the questions closed as not found does not
+  fall over the next 20 briefs, or if answers come from pages about another
+  holder. The log says how often each step answered, `answered_again` and
+  `placed_pages`, and every answer in the line of research opens its page.

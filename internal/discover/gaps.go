@@ -103,10 +103,11 @@ type Seeking struct {
 	Picked *Picked
 }
 
-// Picked is a question to look up, by its ID, and where, see stories.Gap.
+// Picked is where the questions of ids, in their order, would be looked up,
+// see stories.Gap.
 type Picked struct {
-	question int
-	gap      stories.Gap
+	ids []int
+	gap stories.Gap
 }
 
 // Seek looks on the web for a page that answers one of the questions of
@@ -152,13 +153,15 @@ func (f *Finder) Seek(ctx context.Context, m stories.Model, s Seeking) (Sought, 
 	if why := f.openHeld(); why != "" {
 		return Sought{Held: why}, nil
 	}
-	q, gap, err := s.pick(ctx, m, f.Store.Now())
+	picked, err := s.pick(ctx, m, f.Store.Now())
 	if err != nil {
 		return Sought{}, err
 	}
-	if q.ID == 0 {
+	i := slices.IndexFunc(s.Open, func(q store.Question) bool { return q.ID == picked.first() })
+	if i < 0 {
 		return Sought{Held: HeldNone}, nil
 	}
+	q, words, where := s.Open[i], picked.gap.Words, picked.where(s.Open[i].ID)
 	why, asked := f.mayAsk()
 	if why != "" {
 		return Sought{Held: why}, nil
@@ -175,11 +178,11 @@ func (f *Finder) Seek(ctx context.Context, m stories.Model, s Seeking) (Sought, 
 	// between the user's words and the search is one nobody could hold to
 	// them.
 	if q.Asked() {
-		gap.Words = q.Text
+		words = q.Text
 	}
 	var leave []string
 	f.Store.Read(func(d *store.Data) { leave = d.Excluded.Leave(sources.Social) })
-	got, cost, err := f.Kinds.Origins(ctx, f.Keys, f.Budgets, false, gap.Words, news.Add(-gapBefore), now, leave)
+	got, cost, err := f.Kinds.Origins(ctx, f.Keys, f.Budgets, false, words, news.Add(-gapBefore), now, leave)
 	// One Exa was not paid for is no search: the next research of the
 	// story asks it again, and its row keeps why it failed, unless it was
 	// stopped or the money ran out just now, which is no fault of it.
@@ -191,8 +194,8 @@ func (f *Finder) Seek(ctx context.Context, m stories.Model, s Seeking) (Sought, 
 		return Sought{Held: store.OpenMonthSpent}, nil
 	}
 	out := Sought{Question: q.ID, Key: gapKey(s.Story.ID, q), Spent: cost, Links: gapLinks(got, s.Fresh)}
-	kept := store.Search{Key: out.Key, Way: store.SearchGap, Note: q.Asked(), Opening: gap.Words, Maker: gap.Who,
-		Pages: len(got), Links: out.Links, Data: gap.Kind == stories.Dashboard}
+	kept := store.Search{Key: out.Key, Way: store.SearchGap, Note: q.Asked(), Opening: words, Maker: where.Who,
+		Pages: len(got), Links: out.Links, Data: where.Kind == stories.Dashboard}
 	if err != nil {
 		kept.Failed = err.Error()
 	}
@@ -214,29 +217,54 @@ func (f *Finder) Seek(ctx context.Context, m stories.Model, s Seeking) (Sought, 
 	return out, err
 }
 
-// pick is the question of s to look up, the zero one when nobody can have
-// written the answer to any, and where it is. They stand in the order they
-// are wanted: those of the user's note, then the one for the story's reason,
-// part of the design they picked on 24 December 2026, and then the others.
-func (s Seeking) pick(ctx context.Context, m stories.Model, today time.Time) (store.Question, stories.Gap, error) {
-	if s.Picked != nil && s.Picked.question != 0 {
-		if i := slices.IndexFunc(s.Open, func(q store.Question) bool { return q.ID == s.Picked.question }); i >= 0 {
-			return s.Open[i], s.Picked.gap, nil
+// pick is where each question of s would be looked up, asked once for
+// questions asked about before while the one to search for is still open, or
+// while there was none. They stand in the order they are wanted: those of
+// the user's note, then the one for the story's reason, part of the design
+// they picked on 24 December 2026, and then the others.
+func (s Seeking) pick(ctx context.Context, m stories.Model, today time.Time) (Picked, error) {
+	if had := s.Picked; had != nil && len(had.ids) > 0 {
+		known := !slices.ContainsFunc(s.Open, func(q store.Question) bool { return !slices.Contains(had.ids, q.ID) })
+		if known && (had.gap.Number == 0 || s.has(had.first())) {
+			return *had, nil
 		}
 	}
+	got := Picked{ids: make([]int, len(s.Open))}
 	texts := make([]string, len(s.Open))
 	for i, q := range s.Open {
-		texts[i] = q.Text
+		got.ids[i], texts[i] = q.ID, q.Text
 	}
-	gap, err := stories.PickGap(ctx, m, texts, headlineOf(&s.Story, store.Item{}), s.Found.Core, today)
-	if err != nil || gap.Number == 0 {
-		return store.Question{}, stories.Gap{}, err
+	var err error
+	if got.gap, err = stories.PickGap(ctx, m, texts, headlineOf(&s.Story, store.Item{}), s.Found.Core, today); err != nil {
+		return Picked{}, err
 	}
-	q := s.Open[gap.Number-1]
 	if s.Picked != nil {
-		*s.Picked = Picked{question: q.ID, gap: gap}
+		*s.Picked = got
 	}
-	return q, gap, nil
+	return got, nil
+}
+
+// first is the question to search the web for, by its ID, the first somebody
+// can have written the answer to, 0 for none.
+func (p Picked) first() int {
+	if p.gap.Number == 0 {
+		return 0
+	}
+	return p.ids[p.gap.Number-1]
+}
+
+// where is where question id would be looked up, nowhere for one no page
+// answers.
+func (p Picked) where(id int) stories.Where {
+	if i := slices.Index(p.ids, id); i >= 0 {
+		return p.gap.Where[i]
+	}
+	return stories.Where{}
+}
+
+// has says question id is open.
+func (s Seeking) has(id int) bool {
+	return slices.ContainsFunc(s.Open, func(q store.Question) bool { return q.ID == id })
 }
 
 // mayAsk says why no search may be paid now, or takes the money for one

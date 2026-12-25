@@ -101,6 +101,10 @@ func TestTheWholeOfAReleaseIsRead(t *testing.T) {
 	if err != nil || len([]rune(got.Text)) > sources.MaxLinked || got.Whole != notes {
 		t.Errorf("got %d letters and the whole %.40q, %v, want at most %d and every word", len([]rune(got.Text)), got.Whole, err, sources.MaxLinked)
 	}
+	// The next release takes over the address of the latest.
+	if got.URL != "https://github.com/example/client/releases/tag/v2.0.0" {
+		t.Errorf("it is kept as %s, want the address of this release", got.URL)
+	}
 }
 
 func TestARepositoryWithoutAREADMEIsItsDescription(t *testing.T) {
