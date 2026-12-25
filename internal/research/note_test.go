@@ -445,7 +445,7 @@ func TestANoteThatAsksWhyIsAnsweredOnlyByAReason(t *testing.T) {
 	for _, says := range []bool{false, true} {
 		s, items := story()
 		s.Note = "Interesting if we knew why devnet 3 was started."
-		m := &model{narrow: keepAll, plan: noPlan, split: func(string) string {
+		m := &model{narrow: keepAll, plan: noPlan, tied: tiedBy("Client teams", "the teams", "Devnet 3 runs because client teams started it on Monday."), split: func(string) string {
 			return `{"questions":[{"question":"` + asks + `","subject":["devnet 3"],"asks":"reason"}],"part":"none"}`
 		}, note: func(user string) string {
 			if questionOf(user, "Why did") != 0 {

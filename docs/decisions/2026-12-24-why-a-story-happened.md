@@ -108,12 +108,27 @@ kept as other news. Asked whether a sentence is about the same event, the
 model always said yes, so that is not asked. A story that names nothing of
 its own takes its reason only from a page it leads to itself.
 
-All four drafts tell the reason, in the part each draft has for what it
-joins to its news, `joins` in `internal/stories`, and a data story has
-that part only then. Asked for it in words alone, 1 of 4 drafts told it, on
-two stories tried. Told in that part to say why the news happened, the
-model said it twice in one blurb, and told not to it did so more. So only
-what goes into `joins` is held to the reason, and a draft says one of them.
+The drafts are given the reason worked out, as the first of the story's
+[bridges](2026-12-24-a-draft-says-what-joins-its-facts.md), in
+`internal/research/bridges.go`. At the end of a run one short ask ties the
+page's sentence to the news, "Titan Builder's fees surged because a
+whitehat rescue team outbid an attacker's bot". The model names the cause
+first, so a sentence that names none, "reached 5 % because it hit its
+target in 17 months", is no reason, and where one day made a number move it
+tells that day. The fact check, given the page's words and not that they say
+why, has to be sure of the sentence. A reason that fails any of this is a
+fact like any other from then on, in the drafts' file and in the history. A data story has this one bridge and no
+other, so all its drafts tell it. A story of news has up to two more, so
+its first draft and its fourth tell the reason, and the others what else
+joins its facts. Before that each draft was told in words to join its facts
+by the reason, which worked in the drafts tried and had the model work it
+out four times, unchecked.
+
+Whether a reason was found is a step in the history of research, in the
+page's words with its page, or Not found, and nothing else on screen says
+it, as the user asked on 25 December: "let's just use the research history
+to put those updates where they belong". `store.StepReason` is the same
+kind of step a bridge has.
 
 The fact check holds a draft's reasons to the sources too. Tried on 25
 December, it caught 9 of 9 false reasons that stood in a sentence of their
@@ -131,7 +146,10 @@ cannot see a reason that a page itself gives and that is wrong.
   until the reason is known. It is a turn of its own after the page,
   `Then` of `stories.Ask`, so the model goes on from what it has just read.
   At the end of the page's own turn it had the last 512 tokens of the page
-  read again, see checkpoints in `engine/language.go`.
+  read again, see checkpoints in `engine/language.go`. Which pages of a turn
+  are asked is decided as it begins, so the file is the same however many
+  are noted side by side.
+- A story with a reason has one more short ask as its research ends.
 - The next change it makes easier is a trace of the accounts behind a
   jump, which is one more page behind a finding, `Behind.Pages`.
 - It was wrong if the drafts name reasons that are none, or if hardly any

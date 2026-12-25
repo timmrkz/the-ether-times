@@ -813,7 +813,7 @@ func TestADraftSaysWhatJoinsItsFacts(t *testing.T) {
 	if got := parts(a); got != "angle headline tells joined" {
 		t.Errorf("a draft has %q, want a part for the bridge", got)
 	}
-	if end := a.User[max(len(a.User)-2200, 0):]; !strings.Contains(end, "\n1. "+Angles[0].Key+": "+Angles[0].Says+"\n   Its bridge: "+bridge+"\n2. ") || strings.Count(end, "   Its bridge: the one of 1\n") != 3 || !strings.Contains(end, "tells, about 26 words") || !strings.Contains(end, "joined, about 24 words in one sentence") {
+	if end := a.User[max(len(a.User)-2200, 0):]; !strings.Contains(end, "\n1. "+Angles[0].Key+": "+Angles[0].Says+"\n   Its bridge: "+bridge+"\n2. ") || strings.Count(end, "   Its bridge: "+bridge) != 4 || !strings.Contains(end, "tells, about 26 words") || !strings.Contains(end, "joined, about 24 words in one sentence") {
 		t.Errorf("the end of the ask does not give each angle its bridge, and each part its length:\n%s", end)
 	}
 	// A story without one is told without: asked for a bridge all the
@@ -865,6 +865,23 @@ func TestTheTwoPartsOfABlurbReadOnAsOne(t *testing.T) {
 	} {
 		if got := inOne(c.tells, c.joined); got != c.want {
 			t.Errorf("%q and %q read on as %q, want %q", c.tells, c.joined, got, c.want)
+		}
+	}
+}
+
+// Now and then the model ends a text with ” in place of ", and goes on
+// within it. What comes after is no part of the draft, in one piece or in
+// two, and a quote the draft opened itself stays.
+func TestWhatTheModelSaysToItselfAfterATextIsCut(t *testing.T) {
+	t.Parallel()
+	said := aBlurb + "”- (Wait, check word count and structure)"
+	quoted := aBlurb + " The team calls it “a plan for ten years.” It starts now."
+	for text, want := range map[string]string{said: aBlurb, quoted: quoted, aBlurb + " {": aBlurb} {
+		for _, part := range []string{fmt.Sprintf(`"blurb":%q`, text), fmt.Sprintf(`"tells":"","joined":%q`, text)} {
+			d, err := ParseDrafts(`{"drafts":[{"headline":"Fork date set",`+part+`}]}`, 200)
+			if err != nil || len(d) != 1 || strings.TrimSpace(d[0].Blurb) != want {
+				t.Errorf("%s read as %+v, %v, want %q", part, d, err, want)
+			}
 		}
 	}
 }

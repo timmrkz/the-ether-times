@@ -187,20 +187,16 @@ func NoteSteps(r *store.Research, at time.Time, closeness func(kind string) int)
 	return out
 }
 
-// notedMost is how many answers to a note its drafts are given, one for
-// each of the four Settings asks for as the app comes, and notedLong how
-// many letters one has at most.
-const (
-	notedMost = 4
-	notedLong = 300
-)
+// notedLong is how many letters an answer to a note has at most as a draft
+// is given it, those a bridge may have.
+const notedLong = 260
 
 // noted is what the sources say on what the note of s asks, for its drafts
 // to tell in place of the story's bridges, one each: a fact that answers
 // it, the reason research tied to the news where the note asks why it
 // happened, and Ethereum's share where no fact answers. His note is the
 // condition he put on the story. Each question gives one in turn, so no
-// draft is left to a question with many facts, and at most notedMost in
+// draft is left to a question with many facts, and at most bridgesTold in
 // all, each no longer than a bridge, so the ask fits. Nil where no source answers.
 func noted(s store.Story) []store.Bridge {
 	r := s.Found()
@@ -245,8 +241,8 @@ func noted(s store.Story) []store.Bridge {
 				out = append(out, says[i])
 			}
 		}
-		if len(out) == n || len(out) >= notedMost {
-			return out[:min(len(out), notedMost)]
+		if len(out) == n || len(out) >= bridgesTold {
+			return out[:min(len(out), bridgesTold)]
 		}
 	}
 }

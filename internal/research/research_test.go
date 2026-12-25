@@ -1888,7 +1888,7 @@ func TestEveryPageIsAskedWhyTheStoryHappened(t *testing.T) {
 				asked++
 			}
 			return of(user, whys, `{"why":[]}`)
-		}, plan: func(string) string {
+		}, tied: tiedBy("test the fix", "a split", "Devnet 3 starts because the fix of the split of devnet 2 needs a test."), plan: func(string) string {
 			// The plan takes the first fact for the answer to everything.
 			return `{"answered":[{"question":1,"facts":[1]},{"question":2,"facts":[1]}],"leads":[],"own":[]}`
 		}}
@@ -1935,7 +1935,7 @@ func TestAReasonOfOtherNewsOnThePageIsNoReasonOfTheStory(t *testing.T) {
 	m := &model{plan: noPlan, narrow: keepAll, note: func(string) string { return `{"facts":[],"links":[{"n":1,"for":[1]}],"note":"a page"}` },
 		why: func(string) string {
 			return `{"why":[{"quote":"` + own + `","kind":"reason"},{"quote":"` + other + `","kind":"reason"}]}`
-		}}
+		}, tied: tiedBy(own, "fees", "The upgrade of Starknet comes earlier because its fees had tripled in a month.")}
 	run := Run{Model: m.ask, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return day },
 		Read: pages{post: {Text: "The upgrade of Starknet comes earlier.", Links: []string{wire}}, wire: {Title: "The week", Text: text}}.read}
 	res, got, err := run.Research(context.Background(), store.Story{ID: "s", Items: []string{"p"}, Headline: "The upgrade of Starknet comes earlier"}, items)

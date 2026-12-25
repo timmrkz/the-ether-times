@@ -257,21 +257,27 @@ func forNumbers(angles []Angle) []Angle {
 }
 
 // anglesList is angles as the format lists them, one a line, each with one
-// of bridges under it, in turn, where there are any. Each is written once,
-// or eight drafts would not leave the sources their room.
+// of bridges under it, in turn, where there are any. Past the first
+// bridgesTold it is named by its angle's place, or eight drafts would not
+// leave the sources their room.
 func anglesList(angles []Angle, bridges []store.Bridge) string {
 	var b strings.Builder
 	for i, a := range angles {
 		fmt.Fprintf(&b, "%d. %s: %s\n", i+1, a.Key, a.Says)
 		switch n := len(bridges); {
-		case i < n:
-			fmt.Fprintf(&b, "   Its bridge: %s\n", bridges[i].Words)
+		case n > 0 && i < bridgesTold:
+			fmt.Fprintf(&b, "   Its bridge: %s\n", bridges[i%n].Words)
 		case n > 0:
 			fmt.Fprintf(&b, "   Its bridge: the one of %d\n", i%n+1)
 		}
 	}
 	return b.String()
 }
+
+// bridgesTold is how many angles have their bridge written out: the four
+// drafts Settings asks for as the app comes. Told only to use the one of
+// another, a draft made up its own.
+const bridgesTold = 4
 
 // anglesLeft is the first n angles that no draft of has was written
 // from. When fewer than n are left, the rest start again from the first
@@ -698,7 +704,7 @@ func parseRound(answer string, words int) ([]string, []store.Draft, leftOut, err
 			blurb = inOne(unopened(*d.Tells), unopened(*d.Joined))
 			torn = utf8.RuneCountInString(*d.Tells) >= blurbMost(words-joinedWords(words)) || utf8.RuneCountInString(*d.Joined) >= blurbMost(joinedWords(words))
 		case d.Blurb != nil:
-			blurb = *d.Blurb
+			blurb = unopened(*d.Blurb)
 			torn = utf8.RuneCountInString(blurb) >= most
 		default:
 			return nil, nil, leftOut{}, errPart
@@ -765,7 +771,26 @@ func inOne(tells, joined string) string {
 // unopened is s without a bracket opened at its very end, "to end
 // inflation. {": now and then the model begins the next part of its answer
 // within the one before.
-func unopened(s string) string { return strings.TrimSpace(strings.TrimRight(s, " \n\t{[(")) }
+func unopened(s string) string { return strings.TrimSpace(strings.TrimRight(closed(s), " \n\t{[(")) }
+
+// closed is s up to a closing quote after a full stop that no quote opened:
+// there the model ended its text with ” in place of ", and what comes after
+// is it talking to itself, "to EspressoDA.”- (Wait, check word count and
+// structure)", in a draft of 25 December 2026.
+func closed(s string) string {
+	open := false
+	for i, c := range s {
+		switch {
+		case c == '“':
+			open = true
+		case c == '”' && !open && i > 0 && strings.ContainsRune(".!?", rune(s[i-1])):
+			return s[:i]
+		case c == '”':
+			open = false
+		}
+	}
+	return s
+}
 
 // offBand says the blurb of d falls outside the Band of words, which
 // the log counts and nothing leaves out.
