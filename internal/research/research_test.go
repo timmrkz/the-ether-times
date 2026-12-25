@@ -825,11 +825,12 @@ func FuzzARunOnAnyAnswer(f *testing.F) {
 				t.Fatalf("fact %+v is not on its page", fact)
 			}
 		}
-		var facts strings.Builder
-		listFacts(&facts, res.Facts)
+		var held strings.Builder
+		held.WriteString(items[0].Title + " " + items[0].Text + "\n")
+		listFacts(&held, res.Facts)
 		for _, b := range res.Bridges {
-			if texts[b.Page] == "" || !stories.Stated(b.Words, facts.String()) || utf8.RuneCountInString(b.Words) > saysMost {
-				t.Fatalf("the bridge %+v goes to no page read, is too long or states a number no fact does", b)
+			if texts[b.Page] == "" || !stories.Stated(b.Words, held.String()) || utf8.RuneCountInString(b.Words) > saysMost {
+				t.Fatalf("the bridge %+v goes to no page read, is too long or states a number no page does", b)
 			}
 		}
 	})

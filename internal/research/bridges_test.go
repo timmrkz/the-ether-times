@@ -96,6 +96,29 @@ func TestABridgeSaysWhatItsThingIs(t *testing.T) {
 	}
 }
 
+// Where only what the thing is stands in doubt, the bridge stays without it:
+// told that EigenDA launched in April 2024, the check doubted the one bridge
+// the user had asked for.
+func TestABridgeLosesOnlyTheDoubtedWordsOnItsThing(t *testing.T) {
+	t.Parallel()
+	const bare = "Eigen Labs turns to AI and shuts down EigenDA, so six customers move to EspressoDA."
+	for odds, want := range map[string]string{
+		"[[1,0,0,0],[1,0,0,0]]":       bare + " EigenDA: a data service.",
+		"[[1,0,0,0],[0.2,0.7,0.1,0]]": bare,
+		"[[0.2,0.7,0.1,0],[0,1,0,0]]": "",
+	} {
+		s, items, read := dataServiceStory()
+		m := &model{note: eigenNotes, narrow: keepAll, plan: noPlan, bridges: bridgesOf(bare), odds: odds}
+		res, _, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}}.Research(context.Background(), s, items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := append(res.Bridges, store.Bridge{})[0].Words; got != want {
+			t.Errorf("sure by %s of the bridge and of what its thing is, kept %q, want %q", odds, got, want)
+		}
+	}
+}
+
 // The note often asks for just this, as the user's on Eigen Labs did: "the
 // story doesn't at all explain how those two different things belong
 // together". So the bridges it asks for come first, and a new note asks
