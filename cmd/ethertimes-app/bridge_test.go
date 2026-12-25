@@ -331,7 +331,7 @@ func walkModel(_ context.Context, a stories.Ask) (string, error) {
 	case a.Choices != nil, strings.Contains(a.Schema, `"mends"`):
 		return checksWords("on a Sunday", nil)(context.Background(), a)
 	// Research finds nothing beyond the story's items, and stops.
-	case strings.Contains(a.Schema, `"quote"`):
+	case strings.Contains(a.Schema, `"line"`):
 		return `{"facts":[],"links":[],"note":"nothing new"}`, nil
 	case strings.Contains(a.Schema, `"background"`):
 		return `{"core":"","background":"","facts":[],"same":[],"sides":[]}`, nil

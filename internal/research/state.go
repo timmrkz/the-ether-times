@@ -97,7 +97,8 @@ const maxFrontier = 100
 
 // newState readies res for a run on the story s: the research questions
 // of Settings open, Tim's note left to readNote, the questions not found last time
-// open again, and the story's items and their links on the frontier.
+// or closed by pages that gave nothing open again, which nobody could ask
+// again before, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string, written usage) *state {
 	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, headline: s.Headline, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written}
 	drafts := append(slices.Clone(s.Drafts), s.Worded()...)
@@ -114,8 +115,8 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 	// Research kept before share buttons were left out may hold some.
 	res.Frontier = slices.DeleteFunc(res.Frontier, func(l store.Lead) bool { return shareLink(l.Link) })
 	for i := range res.Questions {
-		if res.Questions[i].State == store.QuestionUnfound {
-			res.Questions[i].State = store.QuestionOpen
+		if q := &res.Questions[i]; q.State == store.QuestionUnfound || q.State == store.QuestionDead {
+			q.State, q.Dead = store.QuestionOpen, 0
 		}
 	}
 	// The questions of Settings as they stand now: one taken out is set

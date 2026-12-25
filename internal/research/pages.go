@@ -1,9 +1,11 @@
 package research
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -214,69 +216,105 @@ func fingerprint(text string) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// sentenceMost is the longest a fact may be, in letters, once its quote
-// is widened to its sentence, see sentenceOf, and backMost and onMost
-// how many words it is widened by at most, back to where its sentence
-// starts and on to where it ends.
+// sentenceMost is the longest a fact may be, in letters. A run of text
+// with no sentence's end in that many, a table or a menu, is cut into
+// lines of partMost, see linesOf. lineLeast is how long a line without a
+// full stop stands by itself: a heading or a cell under it goes before the
+// next line, which it is about.
 const (
 	sentenceMost = 400
-	backMost     = 40
-	onMost       = 20
+	linePart     = 200
+	lineLeast    = 40
 )
 
-// sentenceOf is the sentence of text that holds quote, in the page's own
-// words, and whether the page holds quote at all. The model copies a
-// clause, and a clause can lose what it is about: "which Sepolia and
-// Hoodi have and mainnet gets on 26 January 2027" kept of "every fork
-// from Frontier to Amsterdam, which ...", and the drafts said the client
-// reaches mainnet then, report of 21 December 2026, issue 397.
+// listed is a sentence that ends with the number of a list's next entry.
+var listed = regexp.MustCompile(`(^|\s)\d{1,2}\.$`)
+
+// line is one line of a page as the model points at it. torn says it starts
+// within a sentence longer than sentenceMost, so what it is about is not
+// known, and it is no fact.
+type line struct {
+	text string
+	torn bool
+}
+
+// linesOf is text in the lines the model is shown, each a sentence of the
+// page in its own words, which a fact then is, whole: a clause can lose
+// what it is about. "Which Sepolia and Hoodi have and mainnet gets on 26
+// January 2027" was kept of "every fork from Frontier to Amsterdam, which
+// ...", and the drafts said the client reaches mainnet then, report of 21
+// December 2026, issue 397.
 //
-// A page's text comes with its line breaks folded into spaces, so a
-// heading, a menu or a list's number runs into the sentence after it
-// with no full stop between. So a quote that starts with a capital is
-// taken to start its sentence, and only one that starts within one, on
-// a small letter or a digit, is widened back to the sentence's start,
-// and no further than backMost words: farther than that, the start is
-// not known, and the fact is none, since a fact missing is better than
-// a fact wrong, as Tim said on 20 December 2026. The quote is widened on
-// to its sentence's end when that is at most onMost words away, and a
-// fact longer than sentenceMost is none.
-func sentenceOf(text, quote string) (string, bool) {
-	q := spans(quote)
-	if len(q) < 3 {
+// The model wrote the sentence out before, and one that was not on the
+// page word for word was dropped with nothing said: of a table it wrote
+// the row and its head as one, so whole pages of numbers gave nothing,
+// and two of them closed a question for good, 25 December 2026.
+func linesOf(text string) []line {
+	var out []line
+	head := ""
+	for _, s := range stories.Sentences(text) {
+		s = strings.TrimRight(oneLine(s, utf8.RuneCountInString(s)), " ·•|")
+		if !strings.ContainsFunc(s, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) {
+			continue
+		}
+		if head != "" {
+			s, head = head+" "+s, ""
+		}
+		// A list's number stands with what it counts: "The apps with the
+		// most: 1." and "Frax Swap, $4,145" are one line.
+		if last, _ := utf8.DecodeLastRuneInString(s); listed.MatchString(s) || utf8.RuneCountInString(s) < lineLeast && !strings.ContainsRune(".!?", last) {
+			head = s
+			continue
+		}
+		out = append(out, parts(s)...)
+	}
+	if head != "" {
+		out = append(out, line{text: head})
+	}
+	return out
+}
+
+// parts is s, one sentence, as one line, or cut into lines of about linePart
+// letters where it is longer than a fact may be. It is cut before a
+// capital where one stands in the second half of a line, which in a table
+// or a menu starts the next cell, else before any word, and the line after
+// such a cut is torn.
+func parts(s string) []line {
+	var out []line
+	torn := false
+	for utf8.RuneCountInString(s) > sentenceMost {
+		at, capital, n := 0, 0, 0
+		before := 'x'
+		for i, r := range s {
+			if n++; n > linePart {
+				break
+			}
+			if unicode.IsSpace(before) {
+				at = i
+				if unicode.IsUpper(r) && n > linePart/2 {
+					capital = i
+				}
+			}
+			before = r
+		}
+		cut := cmp.Or(capital, at)
+		if cut == 0 {
+			// One word longer than a line, an address or a hash.
+			cut = len(string([]rune(s)[:linePart]))
+		}
+		out = append(out, line{text: strings.TrimSpace(s[:cut]), torn: torn})
+		s, torn = strings.TrimSpace(s[cut:]), capital == 0
+	}
+	return append(out, line{text: s, torn: torn})
+}
+
+// lineAt is line n of lines, from 1, as the model named it, and whether it
+// can be a fact.
+func lineAt(lines []line, n int) (string, bool) {
+	if n < 1 || n > len(lines) || lines[n-1].torn {
 		return "", false
 	}
-	words := spans(text)
-	at := -1
-	for i := 0; i+len(q) <= len(words) && at < 0; i++ {
-		if slices.EqualFunc(words[i:i+len(q)], q, func(a, b span) bool { return a.word == b.word }) {
-			at = i
-		}
-	}
-	if at < 0 {
-		return "", false
-	}
-	from, to := words[at].from, words[at+len(q)-1].to
-	if within(text, from) {
-		for from > 0 && !stories.SentenceEnds(text, from, true) {
-			from--
-		}
-		if wordsIn(words[:at], from, len(text)) > backMost {
-			return "", false
-		}
-	}
-	end := to
-	for end < len(text) && !stories.SentenceEnds(text, end, false) {
-		end++
-	}
-	if wordsIn(words[at+len(q):], 0, end) > onMost {
-		end = to
-	}
-	out := oneLine(strings.TrimRightFunc(text[from:end], func(r rune) bool { return unicode.IsSpace(r) || r == '·' || r == '•' || r == '|' }), sentenceMost+1)
-	if utf8.RuneCountInString(out) > sentenceMost {
-		return "", false
-	}
-	return out, true
+	return lines[n-1].text, true
 }
 
 // before is the sentences text has right before quote, beforeMost of them
@@ -302,61 +340,6 @@ func before(text, quote string) string {
 // beforeMost is how many sentences before a reason are kept with it, see
 // before.
 const beforeMost = 2
-
-// within says the quote starting at i of text starts within a sentence,
-// not at its start: on a small letter or a digit, or on a capital right
-// after a small letter or a mark that goes on, a comma, a colon, a
-// bracket or a dash: "Amsterdam, which Sepolia and Hoodi have". A
-// capital after a number or a word with a capital is taken to start a
-// sentence, as a heading or a list's number runs into it.
-func within(text string, i int) bool {
-	if first, _ := utf8.DecodeRuneInString(text[i:]); !unicode.IsUpper(first) {
-		return true
-	}
-	if stories.SentenceEnds(text, i, true) {
-		return false
-	}
-	r, _ := utf8.DecodeLastRuneInString(strings.TrimRightFunc(text[:i], unicode.IsSpace))
-	return unicode.IsLower(r) || strings.ContainsRune(",;:(–—-.", r)
-}
-
-// wordsIn is how many of words stand within text[from:to].
-func wordsIn(words []span, from, to int) int {
-	n := 0
-	for _, w := range words {
-		if w.from >= from && w.to <= to {
-			n++
-		}
-	}
-	return n
-}
-
-// span is one word of a text, in lower case, and where it stands: the
-// words stories.Words reads, letters and digits.
-type span struct {
-	word     string
-	from, to int
-}
-
-// spans is the words of s, each with where it stands in s.
-func spans(s string) []span {
-	var out []span
-	start := -1
-	for i, r := range s {
-		in := unicode.IsLetter(r) || unicode.IsDigit(r)
-		switch {
-		case in && start < 0:
-			start = i
-		case !in && start >= 0:
-			out = append(out, span{word: strings.ToLower(s[start:i]), from: start, to: i})
-			start = -1
-		}
-	}
-	if start >= 0 {
-		out = append(out, span{word: strings.ToLower(s[start:]), from: start, to: len(s)})
-	}
-	return out
-}
 
 // alike says two questions share most of their words: their words in
 // common are at least 60 % of the words of either, the shorter one.

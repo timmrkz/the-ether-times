@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/spf13/afero"
-
 )
 
 // streamed writes text as llama-server streams an answer, a few letters

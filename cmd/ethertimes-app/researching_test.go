@@ -81,7 +81,7 @@ func TestResearchKeepsWhatItFoundAndDraftsFromIt(t *testing.T) {
 	var readEarlier, readNumbers bool
 	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
 		switch {
-		case strings.Contains(a.Schema, `"quote"`):
+		case strings.Contains(a.Schema, `"line"`):
 			mu.Lock()
 			if strings.Contains(a.User, "Page: brief:"+sent.ID+"/fees") {
 				readEarlier = true
@@ -91,7 +91,7 @@ func TestResearchKeepsWhatItFoundAndDraftsFromIt(t *testing.T) {
 			}
 			mu.Unlock()
 			if strings.Contains(a.User, "fee floor") {
-				return `{"facts":[{"quote":"lowers the fee floor of the rollup to a tenth","answers":[1]}],"links":[],"note":"the change itself"}`, nil
+				return `{"facts":[{"line":1,"answers":[1]}],"links":[],"note":"the change itself"}`, nil
 			}
 			return `{"facts":[],"links":[],"note":"nothing"}`, nil
 		case strings.Contains(a.Schema, `"background"`):
@@ -312,7 +312,7 @@ func TestAStoryTakenInIsResearchedThenDrafted(t *testing.T) {
 		inner(c)
 	}
 	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
-		if strings.Contains(a.Schema, `"quote"`) {
+		if strings.Contains(a.Schema, `"line"`) {
 			mu.Lock()
 			researchAsks++
 			mu.Unlock()
@@ -430,7 +430,7 @@ func TestAStoryNothingSaysAWordOfGetsNoDrafts(t *testing.T) {
 	})
 	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
 		switch {
-		case strings.Contains(a.Schema, `"quote"`):
+		case strings.Contains(a.Schema, `"line"`):
 			return `{"facts":[],"links":[],"note":"nothing new"}`, nil
 		case strings.Contains(a.Schema, `"drafts"`):
 			mu.Lock()
@@ -488,7 +488,7 @@ func TestResearchOfAStoryTakenBackOutEnds(t *testing.T) {
 	// of minutes on Tim's Mac does.
 	asks, first := 0, make(chan struct{})
 	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
-		if strings.Contains(a.Schema, `"quote"`) {
+		if strings.Contains(a.Schema, `"line"`) {
 			mu.Lock()
 			asks++
 			n := asks
@@ -546,7 +546,7 @@ func TestAStoryTakenOutAndInAgainAtOnceIsResearched(t *testing.T) {
 	var mu sync.Mutex
 	asks, first, unwind := 0, make(chan struct{}), make(chan struct{})
 	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
-		if strings.Contains(a.Schema, `"quote"`) {
+		if strings.Contains(a.Schema, `"line"`) {
 			mu.Lock()
 			asks++
 			n := asks
@@ -652,7 +652,7 @@ func TestResearchRunsOnWhenItsStoryMoves(t *testing.T) {
 			// ended meanwhile hears it at once.
 			asks, first, moved := 0, make(chan struct{}), make(chan struct{})
 			s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
-				if strings.Contains(a.Schema, `"quote"`) {
+				if strings.Contains(a.Schema, `"line"`) {
 					mu.Lock()
 					asks++
 					n := asks
@@ -785,7 +785,7 @@ func TestResearchOfAQueuedStoryLandsWhateverItsBriefDoes(t *testing.T) {
 				var once sync.Once
 				first, moved := make(chan struct{}), make(chan struct{})
 				s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
-					if strings.Contains(a.Schema, `"quote"`) {
+					if strings.Contains(a.Schema, `"line"`) {
 						once.Do(func() { close(first) })
 						select {
 						case <-moved:
@@ -1013,7 +1013,7 @@ func TestResearchWaitingItsTurnRunsWhenItsStoryIsQueued(t *testing.T) {
 	ended(t, s, idle)
 	rollup := mustToday(t, s).LeftOut[1].ID
 	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
-		if strings.Contains(a.Schema, `"quote"`) {
+		if strings.Contains(a.Schema, `"line"`) {
 			return `{"facts":[],"links":[],"note":"nothing new"}`, nil
 		}
 		return standInModel(ctx, a)
@@ -1063,7 +1063,7 @@ func TestResearchIsOnlyForAStoryTakenInThatIsNotUndone(t *testing.T) {
 	var mu sync.Mutex
 	researched := map[string]int{}
 	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
-		if strings.Contains(a.Schema, `"quote"`) {
+		if strings.Contains(a.Schema, `"line"`) {
 			mu.Lock()
 			for _, h := range []string{"Devnet", "Rollup"} {
 				if strings.Contains(a.User, h) {
@@ -1226,7 +1226,7 @@ func TestResearchAloneNotesAsManyPagesAsTheModelAnswers(t *testing.T) {
 	var notes atomic.Int32
 	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
 		switch {
-		case strings.Contains(a.Schema, `"quote"`):
+		case strings.Contains(a.Schema, `"line"`):
 			if notes.Add(1) == 2 {
 				close(both)
 			}
@@ -1493,9 +1493,9 @@ func TestStopKeepsWhatResearchFoundInItsFinishedRounds(t *testing.T) {
 	}
 	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
 		switch {
-		case strings.Contains(a.Schema, `"quote"`):
+		case strings.Contains(a.Schema, `"line"`):
 			if strings.Contains(a.User, "fee floor") {
-				return `{"facts":[{"quote":"lowers the fee floor of the rollup to a tenth","answers":[1]}],"links":[{"n":1,"for":[2]}],"note":"the change itself"}`, nil
+				return `{"facts":[{"line":1,"answers":[1]}],"links":[{"n":1,"for":[2]}],"note":"the change itself"}`, nil
 			}
 			return `{"facts":[],"links":[],"note":"nothing"}`, nil
 		case strings.Contains(a.Schema, `"background"`):
@@ -1821,7 +1821,7 @@ func TestTwoStoriesResearchAtOnce(t *testing.T) {
 	reading := map[string]bool{}
 	both := make(chan struct{})
 	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
-		if strings.Contains(a.Schema, `"quote"`) {
+		if strings.Contains(a.Schema, `"line"`) {
 			mu.Lock()
 			for _, h := range []string{"Devnet", "Rollup"} {
 				if strings.Contains(a.User, h) {
@@ -2085,7 +2085,7 @@ func TestTheAppsPickIsResearchedBehindTimsOwn(t *testing.T) {
 	var order []string
 	places := map[string][]int{}
 	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
-		if strings.Contains(a.Schema, `"quote"`) {
+		if strings.Contains(a.Schema, `"line"`) {
 			mu.Lock()
 			for _, h := range []string{"Devnet", "Rollup"} {
 				if strings.Contains(a.User, h) && !slices.Contains(order, h) {
@@ -2239,7 +2239,7 @@ func TestRejectingTheAppsPickEndsItsResearch(t *testing.T) {
 			// let go before it ended goes on to its drafts.
 			asks, started, letGo := 0, make(chan struct{}, 8), make(chan struct{})
 			s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
-				if strings.Contains(a.Schema, `"quote"`) {
+				if strings.Contains(a.Schema, `"line"`) {
 					mu.Lock()
 					asks++
 					mu.Unlock()
@@ -2640,9 +2640,9 @@ func TestResearchReadsWhatItsSearchFound(t *testing.T) {
 			}
 			s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
 				switch {
-				case strings.Contains(a.Schema, `"quote"`):
+				case strings.Contains(a.Schema, `"line"`):
 					if strings.Contains(a.User, "The foundation pays") {
-						return `{"facts":[{"quote":"The foundation pays the rollup $12 million a year","answers":[1]}],"links":[],"note":"who pays"}`, nil
+						return `{"facts":[{"line":1,"answers":[1]}],"links":[],"note":"who pays"}`, nil
 					}
 					return `{"facts":[],"links":[],"note":"nothing"}`, nil
 				case strings.Contains(a.Schema, `"background"`):
