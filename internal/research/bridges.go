@@ -340,11 +340,14 @@ func explained(says, thing, is string) string {
 // missing one is fine, a wrong one is a reason made up. An answer that does
 // not read is ErrNoFit.
 func (r Run) sure(ctx context.Context, pages string, says []string) ([]bool, error) {
-	answer, err := r.Model(ctx, stories.LookAt(bridgeSystem, pages, says))
+	read := func(answer string) ([]bool, error) { return stories.Sure(answer, pages, says) }
+	a := stories.LookAt(bridgeSystem, pages, says)
+	a.Name = "the check of the bridges"
+	answer, err := r.Model(ctx, stories.Fitted(a, 1, read))
 	if err != nil {
 		return nil, err
 	}
-	sure, err := stories.Sure(answer, pages, says)
+	sure, err := read(answer)
 	if err != nil {
 		return nil, fmt.Errorf("%w, the check of the bridges: %w", ErrNoFit, err)
 	}

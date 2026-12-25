@@ -263,14 +263,6 @@ func (e *Engine) askAt(ctx context.Context, url string, q Question) (Answer, err
 	if strings.TrimSpace(a.Text) == "" {
 		return Answer{}, renderErr("the local model wrote nothing")
 	}
-	if e.Log != nil {
-		var helped string
-		if a.Guessed > 0 {
-			helped = fmt.Sprintf("  guessed %s tok  right %s tok", num.Thousands(a.Guessed), num.Thousands(a.Right))
-		}
-		e.Log.Info("local model answered in %ss  read %s tok  wrote %s tok  kept %s tok%s", num.Fixed(a.Took.Seconds(), 1),
-			num.Thousands(a.PromptTokens), num.Thousands(a.Written), num.Thousands(a.Kept), helped)
-	}
 	return a, nil
 }
 

@@ -25,13 +25,19 @@ var ErrNoFit = errors.New("the language model's answer did not fit")
 func ask[T any](ctx context.Context, m stories.Model, what string, a stories.Ask) (T, error) {
 	var zero T
 	var last error
-	for range tries {
-		text, err := m(ctx, a)
+	a.Name = what
+	parse := func(answer string) (T, error) {
+		var v T
+		err := json.Unmarshal([]byte(strings.TrimSpace(answer)), &v)
+		return v, err
+	}
+	for i := range tries {
+		text, err := m(ctx, stories.Fitted(a, i+1, parse))
 		if err != nil {
 			return zero, err
 		}
 		var v T
-		if last = json.Unmarshal([]byte(strings.TrimSpace(text)), &v); last == nil {
+		if v, last = parse(text); last == nil {
 			return v, nil
 		}
 	}

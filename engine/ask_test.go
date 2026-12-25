@@ -15,7 +15,6 @@ import (
 
 	"github.com/spf13/afero"
 
-	"ethertimes/engine/runlog"
 )
 
 // streamed writes text as llama-server streams an answer, a few letters
@@ -71,29 +70,27 @@ func TestAskSendsTheSchemaAndReadsTheStreamedAnswer(t *testing.T) {
 	}
 }
 
-// What the model's helper guessed, and how much of it the model kept, is in
-// the log beside what it wrote, so a report shows what the helper brings.
-// A model with none says nothing of one.
+// What the model's helper guessed, and how much of it the model kept, come
+// with the answer beside what it wrote, for the app's log, so a report shows
+// what the helper brings. A model with none guesses nothing.
 func TestAskSaysWhatTheHelperGuessed(t *testing.T) {
 	t.Parallel()
-	for timings, want := range map[string]string{
-		`{"predicted_n":353,"draft_n":309,"draft_n_accepted":249}`: "kept 0 tok  guessed 309 tok  right 249 tok\n",
-		`{"predicted_n":353}`: "kept 0 tok\n",
+	for timings, want := range map[string][2]int{
+		`{"predicted_n":353,"draft_n":309,"draft_n_accepted":249}`: {309, 249},
+		`{"predicted_n":353}`: {0, 0},
 	} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			fmt.Fprint(w, `data: {"choices":[{"delta":{"content":"yes"}}]}`+"\n\n")
 			fmt.Fprint(w, `data: {"choices":[],"usage":{"prompt_tokens":900,"completion_tokens":353},"timings":`+timings+"}\n\n")
 			fmt.Fprint(w, "data: [DONE]\n\n")
 		}))
-		var log strings.Builder
-		e := NewEngine(runlog.New(&log, false, false), NewMachine(afero.NewMemMapFs()))
-		_, err := e.Ask(context.Background(), Options{LLMURL: server.URL}, Question{Messages: []Message{{"user", "Is it?"}}, MaxTokens: 400})
+		a, err := askEngine().Ask(context.Background(), Options{LLMURL: server.URL}, Question{Messages: []Message{{"user", "Is it?"}}, MaxTokens: 400})
 		server.Close()
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(log.String(), want) {
-			t.Errorf("with %s the log says %q, want %q", timings, log.String(), want)
+		if got := [2]int{a.Guessed, a.Right}; got != want || a.Written != 353 {
+			t.Errorf("with %s it wrote %d tokens, guessed and right %v, want 353 and %v", timings, a.Written, got, want)
 		}
 	}
 }

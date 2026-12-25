@@ -18,6 +18,9 @@ import (
 	"testing"
 	"time"
 
+	"ethertimes/engine"
+	"ethertimes/internal/stories"
+
 	"github.com/rs/zerolog"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -549,4 +552,44 @@ func (r *recentLines) forget() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.lines, r.next = nil, 0
+}
+
+// The log says of every ask of the language model which it was, which
+// try, how its answer ended and whether it fitted, and holds no word of
+// what was asked or answered.
+func TestTheLogSaysHowEachAskEnded(t *testing.T) {
+	_, read := testLog(t)
+	ask := stories.Fitted(stories.Ask{Name: "the notes of a page", System: "You read one page.", User: "Uniswap v5 is live"}, 2, func(answer string) (bool, error) {
+		if answer != "whole" {
+			return false, errors.New("it is not whole")
+		}
+		return true, nil
+	})
+	askEnded(ask, engine.Answer{Finish: "stop", Took: 1500 * time.Millisecond, PromptTokens: 900, Written: 40, Kept: 700}, "whole", nil)
+	askEnded(ask, engine.Answer{Finish: "length"}, "cut", nil)
+	askEnded(ask, engine.Answer{}, "", errors.New("the local model did not answer"))
+	askEnded(ask, engine.Answer{}, "", context.Canceled)
+	lines := read()
+	if len(lines) != 4 {
+		t.Fatalf("%d lines, want one an ask: %v", len(lines), lines)
+	}
+	named := map[string]any{"from": "stories", "ask": "the notes of a page", "prompt": ask.Print(), "try": 2.0}
+	for i, want := range []map[string]any{
+		{"level": "info", "ended": "stop", "fits": true, "ms": 1500.0, "read": 900.0, "wrote": 40.0, "kept": 700.0},
+		{"level": "warn", "ended": "length", "fits": false},
+		{"level": "warn", "error": "the local model did not answer"},
+		{"level": "info", "error": "context canceled"},
+	} {
+		has(t, lines[i], named)
+		has(t, lines[i], want)
+		for _, v := range lines[i] {
+			if s, ok := v.(string); ok && (strings.Contains(s, "Uniswap") || strings.Contains(s, "You read") || s == "whole" || s == "cut") {
+				t.Errorf("the line holds words of the ask or its answer: %v", lines[i])
+			}
+		}
+	}
+	other := ask
+	if other.System = "You read one page well."; other.Print() == ask.Print() {
+		t.Error("two asks told differently have one print")
+	}
 }

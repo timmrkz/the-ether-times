@@ -286,6 +286,15 @@ jq -c 'select(.story == "<id>") | {seq, at, act, note, undoes}' decisions.jsonl
 - **The store**, `store`: a brief that is damaged, by
   its id, and how many lines of the decision log are passed over and the
   number of the first. Never what the file holds.
+- **The language model**, `stories`: every ask is one line once it
+  ended, `the language model answered`. `ask` says which it was, like
+  `the notes of a page`, in the app's own words, and `prompt` is a short
+  print of its standing instructions, so two builds or two settings that
+  asked differently tell apart. `try` is which ask for one answer it is.
+  `ended` is `stop`, or `length` for an answer cut off at its most tokens,
+  and `fits` says whether its caller could use it. One that did not fit is
+  a `warn`, and so is one with no answer. `read`, `wrote`, `kept` and `ms`
+  are what it cost. Never what was asked or answered.
 - **Dictation**, `listen`: with the number of the `recording` and, like a
   job, the act that started it. How long it was, how many words, how
   many passes of the speech model and the slowest, never what was said.
