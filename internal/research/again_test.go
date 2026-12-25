@@ -28,6 +28,8 @@ func TestAQuestionIsAnsweredByWhatWasReadAlready(t *testing.T) {
 		"the answer":               {`{"q1":{"from":%d,"says":"12 million ETH","answers":"yes"}}`, store.QuestionAnswered},
 		"a number nobody said":     {`{"q1":{"from":%d,"says":"15 million ETH","answers":"yes"}}`, ""},
 		"nothing but the question": {`{"q1":{"from":%d,"says":"the ETH devnet 3 holds","answers":"yes"}}`, ""},
+		"something is missing":     {`{"q1":{"from":%d,"says":"12 million ETH","misses":"who holds it","answers":"yes"}}`, ""},
+		"nothing is missing":       {`{"q1":{"from":%d,"says":"12 million ETH","misses":"nothing","answers":"yes"}}`, store.QuestionAnswered},
 		"no answer":                {`{"q1":{"answer":"","from":0}}`, ""},
 		"a passage there is not":   {`{"q1":{"from":9%d,"says":"12 million ETH","answers":"yes"}}`, ""},
 	} {
@@ -297,11 +299,11 @@ func TestAnAnswerIsOfTheSameNumbers(t *testing.T) {
 	st := newState(&store.Research{}, store.Story{ID: "s", Headline: "This whale swapped 4,408 $BTC"}, nil, nil, nil)
 	st.had = []Page{{Link: "https://other.example", Text: "A whale bought 18,367 ETH in 2026."}, {Link: "https://same.example", Text: "It swapped 4,408 BTC. It used THORChain."}}
 	for link, want := range map[string]bool{"https://other.example": false, "https://same.example": true} {
-		if got := st.sameNumbers("Which exchange was used for the 4,408 BTC in 2026?", again{page: link, words: "It used an exchange."}); got != want {
+		if got := st.sameNews("Which exchange was used for the 4,408 BTC in 2026?", again{page: link, words: "It used an exchange."}); got != want {
 			t.Errorf("%s is about the same swap: %v, want %v", link, got, want)
 		}
 	}
-	if !st.sameNumbers("Which exchange was used in 2026?", again{words: "It used an exchange."}) {
+	if !st.sameNews("Which exchange was used in 2026?", again{words: "It used an exchange."}) {
 		t.Error("a question with no number of its own is held to one")
 	}
 }

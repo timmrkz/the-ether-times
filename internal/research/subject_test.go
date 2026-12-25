@@ -43,6 +43,8 @@ func TestAStoryIsAboutTheNamesOfItsHeadline(t *testing.T) {
 		// What a dashboard counts is counted of every chain.
 		{headline: "Weekly transactions on Ink up 30 % in a week",
 			text: "The weekly transactions on Ink rose. No other weekly transactions did.", finding: true, want: []string{"Ink"}},
+		// What opens a post is no name.
+		{headline: "UPDATE: This whale swapped its bitcoin for ether", text: "UPDATE: This whale swapped its bitcoin for ether.", want: nil},
 		{headline: "UK stablecoin rules cap issuance", text: "The stablecoin rules of the UK are out.", want: nil},
 		// A first word is a guess, so it is never the only name.
 		{headline: "Paying the validators costs more than it brings", text: "The validators are paid more.", want: nil},

@@ -40,14 +40,15 @@ For each question:
 wants: the thing it asks for, in at most 6 words, like the exchange the second whale used.
 from: the number of the passage that comes closest to saying that.
 says: what that passage says of it, in at most 12 words, in its own names and numbers.
-answers: yes when somebody who asked the question has their answer with that. No when the passage is about another company, person, deal or product than the question, as its page's title may tell, or gives something else than the question wants: a score is not how it is measured, and news of a plan is not when it happens. A number on a dashboard is as of now.`
+misses: what the question wants that this does not say, in at most 6 words, or nothing.
+answers: yes when somebody who asked the question has their answer with that. No when the passage is about another company, person, deal or product than the question, as its page's title may tell, or gives something else than the question wants: a score is not how it is measured, and news of a plan is not when it happens.`
 
 // againSchema is the answer to againAsk, passages the number of passages
 // under each question.
 func againSchema(passages []int) string {
 	var lines, names []string
 	for i, n := range passages {
-		lines = append(lines, fmt.Sprintf(`"q%d":{"type":"object","additionalProperties":false,"properties":{"wants":{"type":"string","maxLength":60},"from":{"type":"integer","minimum":1,"maximum":%d},"says":{"type":"string","maxLength":120},"answers":{"enum":["yes","no"]}},"required":["wants","from","says","answers"]}`, i+1, n))
+		lines = append(lines, fmt.Sprintf(`"q%d":{"type":"object","additionalProperties":false,"properties":{"wants":{"type":"string","maxLength":60},"from":{"type":"integer","minimum":1,"maximum":%d},"says":{"type":"string","maxLength":120},"misses":{"type":"string","maxLength":60},"answers":{"enum":["yes","no"]}},"required":["wants","from","says","misses","answers"]}`, i+1, n))
 		names = append(names, fmt.Sprintf(`"q%d"`, i+1))
 	}
 	return `{"type":"object","additionalProperties":false,"properties":{` + strings.Join(lines, ",") + `},"required":[` + strings.Join(names, ",") + `]}`
@@ -102,7 +103,7 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 	}
 	r.doing(StepPlanning, "")
 	var w strings.Builder
-	fmt.Fprintf(&w, "The news: %s\n", oneLine(st.headline, 300))
+	fmt.Fprintf(&w, "Today is %s. A number a page gives with no date is of today.\nThe news: %s\n", r.now().Format("2 January 2006"), oneLine(st.headline, 300))
 	var counts []int
 	for i, l := range asked {
 		fmt.Fprintf(&w, "\nq%d: %s\n", i+1, l.text)
@@ -113,23 +114,22 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 	}
 	type line struct {
 		From    int    `json:"from"`
+		Misses  string `json:"misses"`
 		Says    string `json:"says"`
 		Answers string `json:"answers"`
 	}
-	got, err := ask[map[string]line](ctx, r.Model, "the answers in what was read", stories.Ask{System: againSystem, User: w.String() + againAsk, Schema: againSchema(counts), MaxTokens: 80*len(asked) + 20})
+	got, err := ask[map[string]line](ctx, r.Model, "the answers in what was read", stories.Ask{System: againSystem, User: w.String() + againAsk, Schema: againSchema(counts), MaxTokens: 100*len(asked) + 20})
 	if err != nil {
 		return
 	}
 	for i, l := range asked {
 		a := got[fmt.Sprintf("q%d", i+1)]
-		if a.Answers != "yes" || strings.TrimSpace(a.Says) == "" || a.From < 1 || a.From > len(l.passages) {
+		// It said yes to a score and that how it is made was missing.
+		if a.Answers != "yes" || !nothing(a.Misses) || strings.TrimSpace(a.Says) == "" || a.From < 1 || a.From > len(l.passages) {
 			continue
 		}
 		p := l.passages[a.From-1]
-		if st.subject.none() && !st.sameNumbers(l.text, p) {
-			continue
-		}
-		if repeats(a.Says, l.text) || !stories.Stated(a.Says, p.words) {
+		if !st.sameNews(l.text, p) || repeats(a.Says, l.text) || !stories.Stated(a.Says, p.words) {
 			continue
 		}
 		st.answeredBy(l.id, p)
@@ -140,16 +140,26 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 // figures are the numbers of a text that tell one event from another.
 var figures = regexp.MustCompile(`\d[\d,.]*\d`)
 
-// sameNumbers says the page of p, or p by itself where the page is not at
-// hand, states one of the numbers question names, or question names none. A
-// story that names nobody has only its numbers to be known by: a whale who
-// swapped 4,408 BTC used the exchange another whale had used for 18,367 ETH.
-func (st *state) sameNumbers(question string, p again) bool {
+// nothing says the model wrote that nothing is missing.
+func nothing(misses string) bool {
+	m := strings.ToLower(strings.Trim(misses, " .\""))
+	return m == "" || m == "nothing" || m == "none"
+}
+
+// sameNews says the page of p, or p by itself where the page is not at
+// hand, names what the story is about, or states one of the numbers
+// question names, or question names none. A story that names nobody has
+// only its numbers to be known by: a whale who swapped 4,408 BTC used the
+// exchange another whale had used for 18,367 ETH.
+func (st *state) sameNews(question string, p again) bool {
 	asked := figures.FindAllString(question, -1)
 	asked = slices.DeleteFunc(asked, func(n string) bool { return len(n) == 4 && strings.HasPrefix(n, "20") })
 	text := st.titles[p.page] + "\n" + p.words
 	if i := slices.IndexFunc(st.had, func(h Page) bool { return h.Link == p.page }); i >= 0 {
 		text += "\n" + cmp.Or(st.had[i].Whole, st.had[i].Text)
+	}
+	if st.subject.in(st.titles[p.page], p.page, text) {
+		return true
 	}
 	in := figures.FindAllString(text, -1)
 	return len(asked) == 0 || slices.ContainsFunc(asked, func(n string) bool { return slices.Contains(in, n) })
