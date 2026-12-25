@@ -527,14 +527,19 @@ func TestATestGoesToTheUserAlone(t *testing.T) {
 	t.Parallel()
 	f := newSite()
 	p, id := publisher(t, f)
-	if err := p.Test(t.Context(), id); err != nil {
+	to, err := p.Test(t.Context(), id)
+	if err != nil {
 		t.Fatal(err)
+	}
+	// Whose it was is said, since Ghost never says whether it arrived.
+	if to != "editor@example.org" {
+		t.Errorf("the test is said to have gone to %q", to)
 	}
 	if len(f.tests) != 1 || f.tests[0] != "editor@example.org: Thursday's brief · No. 1 · 24 December" || f.sends != 0 || f.held() != 0 {
 		t.Errorf("tests %q, %d emails, %d posts left", f.tests, f.sends, f.held())
 	}
 	f.refuse["POST email_previews"] = http.StatusTooManyRequests
-	if err := p.Test(t.Context(), id); err == nil || !strings.Contains(err.Error(), "about ten test emails an hour") {
+	if _, err := p.Test(t.Context(), id); err == nil || !strings.Contains(err.Error(), "about ten test emails an hour") {
 		t.Errorf("a test too many answered %v", err)
 	}
 	if f.held() != 0 {
@@ -544,8 +549,26 @@ func TestATestGoesToTheUserAlone(t *testing.T) {
 	var kept error
 	p.Service.(*Ghost).Kept = func(err error) { kept = err }
 	f.refuse["DELETE posts"] = http.StatusInternalServerError
-	if err := p.Test(t.Context(), id); err != nil || kept == nil {
+	if _, err := p.Test(t.Context(), id); err != nil || kept == nil {
 		t.Errorf("a test whose post stays answered %v, and told of %v", err, kept)
+	}
+}
+
+// A test goes to the address of Settings alone where there is one.
+func TestATestGoesWhereSettingsSays(t *testing.T) {
+	t.Parallel()
+	f := newSite()
+	p, id := publisher(t, f)
+	to := "reader@example.org"
+	p.Service.(*Ghost).TestTo = func() string { return to }
+	for _, want := range []string{"reader@example.org", "editor@example.org"} {
+		if went, err := p.Test(t.Context(), id); err != nil || went != want {
+			t.Errorf("a test for %q went to %q, %v", to, went, err)
+		}
+		to = ""
+	}
+	if len(f.tests) != 2 || !strings.HasPrefix(f.tests[0], "reader@example.org: ") || !strings.HasPrefix(f.tests[1], "editor@example.org: ") || f.sends != 0 {
+		t.Errorf("tests %q and %d emails", f.tests, f.sends)
 	}
 }
 
@@ -604,7 +627,7 @@ func TestWhatIsMissingIsSaid(t *testing.T) {
 	}
 	g.Key = func() (string, error) { return good, nil }
 	f.refuse["GET users"] = http.StatusForbidden
-	if err := p.Test(t.Context(), id); err == nil || !strings.Contains(err.Error(), "not the key of an integration") {
+	if _, err := p.Test(t.Context(), id); err == nil || !strings.Contains(err.Error(), "not the key of an integration") {
 		t.Errorf("an integration's key answered %v", err)
 	}
 	g.Base, g.Host = "", func() string { return "" }
@@ -672,7 +695,7 @@ func TestPublishFromSeveralGoroutines(t *testing.T) {
 			case 1:
 				_, _ = p.Draft(ctx, id)
 			case 2:
-				_ = p.Test(ctx, id)
+				_, _ = p.Test(ctx, id)
 				_, _ = p.Settle(ctx, id)
 			}
 		})

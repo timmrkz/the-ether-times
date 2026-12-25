@@ -569,6 +569,29 @@ func TestAGhostAddressIsKeptAsItsHost(t *testing.T) {
 	}
 }
 
+// A test email goes to one address, typed alone, or to none for the one
+// on the profile in Ghost.
+func TestATestGoesToOneAddress(t *testing.T) {
+	var d Data
+	d.fill()
+	for typed, want := range map[string]string{
+		" editor+test@example.org ": "editor+test@example.org",
+		"":                          "",
+	} {
+		if err := d.SetSetting(GhostTestTo, json.RawMessage(mustJSON(typed)), start); err != nil {
+			t.Fatalf("%q: %v", typed, err)
+		}
+		if got := d.Text(GhostTestTo); got != want {
+			t.Errorf("%q was kept as %q, want %q", typed, got, want)
+		}
+	}
+	for _, bad := range []string{"reader", "reader@example", "Editor <editor@example.org>", "a@example.org, b@example.org"} {
+		if err := d.SetSetting(GhostTestTo, json.RawMessage(mustJSON(bad)), start); err == nil || strings.Contains(err.Error(), bad) {
+			t.Errorf("%q was answered with %v", bad, err)
+		}
+	}
+}
+
 // The profile links open in is pasted as its path and kept as its browser
 // and folder, where builds before the field kept the one picked from a
 // list, so that one shows in the field.

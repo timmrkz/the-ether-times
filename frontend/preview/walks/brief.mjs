@@ -618,7 +618,7 @@ try {
 
   // The icon half of Publish, which turns it over.
   const flip = page.locator(".pane .head .flip");
-  say("Publish is one split button, Send a test at first, the shield with a check left of its word: it sends to the user's own address only, at once, and the head of the preview says so");
+  say("Publish is one split button, Send a test at first, the shield with a check left of its word: it sends to the user's own address only, at once, and the head of the preview says when and to which address");
   expect(
     await page.evaluate(() => {
       const split = document.querySelector(".pane .head .split");
@@ -656,7 +656,14 @@ try {
     ),
     "the rule of a test does not run along both halves of the split button, the button greys while it runs, or its icon takes a click meanwhile",
   );
-  await until(() => document.querySelector(".pane .status")?.textContent.includes("Test sent at"));
+  await until(() => document.querySelector(".pane .status")?.textContent.includes("Test sent"));
+  expect(
+    await page.evaluate(() => {
+      const el = document.querySelector(".pane .status");
+      return /Test sent to editor@example\.org at \d\d:\d\d$/.test(el.textContent.trim()) && el.scrollWidth <= el.clientWidth;
+    }),
+    "a test does not say whole which address it went to",
+  );
   expect(!(await page.evaluate(() => !!document.querySelector("dialog"))), "a test asked first");
   expect(!(await page.evaluate(() => window.__calls.some((c) => c.name === "Publish"))), "a test published");
 
@@ -1055,7 +1062,7 @@ try {
   const order = await page.evaluate(() => window.__calls.filter((c) => c.name === "RewordPost" || c.name === "PostAgain").map((c) => `${c.name} ${c.args?.[2] ?? ""}`));
   expect(order.at(-2) === "RewordPost A headline X takes at last. Every operator has to act on it." && order.at(-1) === "PostAgain ", `the Go side was asked ${order.join(", ")}`);
   // The test sent before still says its time after the brief's.
-  await until(() => /^Sent today at \d\d:\d\d( · Test sent at \d\d:\d\d)?$/.test(document.querySelector(".pane .status")?.textContent?.trim() ?? ""));
+  await until(() => /^Sent today at \d\d:\d\d( · Test sent to editor@example\.org at \d\d:\d\d)?$/.test(document.querySelector(".pane .status")?.textContent?.trim() ?? ""));
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Send a test");
   await flip.click();
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Sent");

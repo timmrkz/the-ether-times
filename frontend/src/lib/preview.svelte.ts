@@ -53,12 +53,12 @@ class PreviewState {
   }
   // The brief the last test was of, kept with its time, so another
   // brief chosen by the arrows never says it.
-  private test_ = $state<{ brief: string; at: Date } | null>(null);
-  get tested(): Date | null {
-    return this.test_ && this.test_.brief === today.now?.brief ? this.test_.at : null;
+  private test_ = $state<{ brief: string; at: Date; to: string } | null>(null);
+  get tested(): { at: Date; to: string } | null {
+    return this.test_ && this.test_.brief === today.now?.brief ? this.test_ : null;
   }
   // What the split button by Preview does, kept between runs of the app:
-  // test, his own address in Ghost only, as often as Tim likes, or all, every
+  // test, his own address only, as often as Tim likes, or all, every
   // subscriber, which asks first. Tim asked for a kept choice so he can
   // test the brief again and again, 11 December 2026. It is a view
   // preference, so it lives in the webview, as the sidebar's does.
@@ -254,14 +254,14 @@ class PreviewState {
     }
   }
 
-  // test sends the brief as it is to Tim's own address in Ghost only.
+  // test sends the brief as it is to Tim's own address only.
   async test() {
     if (this.testing) return;
     this.testing = true;
     try {
       if (await today.unsaved("nothing was sent")) return;
       this.now = await api.testEmail();
-      this.test_ = { brief: this.now.brief, at: new Date() };
+      this.test_ = { brief: this.now.brief, at: new Date(), to: this.now.test_to ?? "" };
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
     } finally {
