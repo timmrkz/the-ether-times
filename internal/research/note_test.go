@@ -734,6 +734,61 @@ func TestTheSplitOfANoteReadsWhoseTheStoryIs(t *testing.T) {
 	}
 }
 
+// What the model leaves out of a question Go puts in: the name in the story
+// whose it is, first in the subject too. Ethereum says of no story whose it
+// is, and a name the story does not hold is made up.
+func TestAQuestionNamesWhoseItIs(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		of, question, want string
+		subject            []string
+	}{
+		{"Nethermind", "How big does the server have to be?", "Nethermind: How big does the server have to be?", []string{"Nethermind", "server"}},
+		{"Nethermind", "How big is Nethermind's server?", "How big is Nethermind's server?", []string{"Nethermind", "server"}},
+		{"Ethereum", "How big is the server?", "How big is the server?", []string{"server"}},
+		{"Geth", "How big is the server?", "How big is the server?", []string{"server"}},
+		{"", "How big is the server?", "How big is the server?", []string{"server"}},
+	} {
+		got := held([]noteQuestion{{Of: c.of, Question: c.question, Words: "How big is the server", Subject: []string{"server"}}},
+			"How big is the server?", "We built a new way", "Headline: We built a new way\nPosted by Nethermind on Ethereum", nil)
+		if len(got) != 1 || got[0].Question != c.want || !slices.Equal(got[0].Subject, c.subject) {
+			t.Errorf("of %q, %q gives %+v, want %q about %q", c.of, c.question, got, c.want, c.subject)
+		}
+	}
+}
+
+// What the Bank of Japan's tests have to do with Ethereum is answered by no
+// fact on the bank that leaves Ethereum out, report of 25 December 2026.
+func TestWhatItMeansForEthereumIsAboutEthereum(t *testing.T) {
+	t.Parallel()
+	got := held([]noteQuestion{{Of: "Bank of Japan", Question: "What does Ethereum have to do with the Bank of Japan's tests?", Words: "What does Ethereum have to do with this?",
+		Subject: []string{"Ethereum", "Bank of Japan"}, Asks: asksEthereum}}, "What does Ethereum have to do with this?", "Bank of Japan links its ledger", "Bank of Japan links its ledger", nil)
+	if len(got) != 1 || !slices.Equal(got[0].Subject, []string{"Ethereum"}) {
+		t.Errorf("questions %+v, want one about Ethereum alone", got)
+	}
+}
+
+// A note goes on about what its last question named, until it names something
+// else.
+func TestAQuestionIsAboutWhatTheNoteWasOn(t *testing.T) {
+	t.Parallel()
+	got := held([]noteQuestion{
+		{Question: "What is a server?", Words: "what is a server", Subject: []string{"server"}},
+		{Of: "Nethermind", Question: "How fast is Nethermind?", Words: "how fast is it"},
+		{Question: "How big does the server have to be for Ethereum?", Words: "how big is the server", Subject: []string{"server", "Ethereum"}},
+	}, "what is a server, how fast is it, how big is the server", "", "Nethermind built a new way on Ethereum", nil)
+	if len(got) != 3 || got[0].Question != "What is a server?" || got[2].Question != "Nethermind: How big does the server have to be for Ethereum?" || !slices.Equal(got[2].Subject, []string{"Nethermind", "server"}) {
+		t.Errorf("questions %+v, want the last to name Nethermind and the first nothing", got)
+	}
+	got = held([]noteQuestion{
+		{Of: "Nethermind", Question: "How fast is Nethermind?", Words: "how fast is it"},
+		{Question: "How fast is Reth?", Words: "how fast is Reth", Subject: []string{"Reth"}},
+	}, "how fast is it, how fast is Reth", "", "Nethermind built a new way", nil)
+	if len(got) != 2 || got[1].Question != "How fast is Reth?" {
+		t.Errorf("questions %+v, want the second about Reth", got)
+	}
+}
+
 // How much and how big are answered by a number, and by one of what the
 // question is about: not by a sentence with none, nor by another client's.
 func TestHowMuchIsAnsweredByANumberOfItsOwn(t *testing.T) {

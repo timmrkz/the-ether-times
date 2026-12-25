@@ -652,9 +652,11 @@ func (st *state) onFrontier(link string) bool {
 // noteQuestion is one question Tim's note asks research, with what it
 // is about and the words of the note it asks, see store.Question.
 type noteQuestion struct {
-	Question string   `json:"question"`
-	Words    string   `json:"words"`
-	Subject  []string `json:"subject"`
+	Question string `json:"question"`
+	Words    string `json:"words"`
+	// Of is the name in the story whose it is, empty for none.
+	Of      string   `json:"of"`
+	Subject []string `json:"subject"`
 	// Asks is what kind of question it is, asksReason, asksEthereum or
 	// other, and share Ethereum's share for one of asksEthereum.
 	Asks  string `json:"asks"`
@@ -883,19 +885,25 @@ func takesOther(q store.Question) bool {
 // names Ethereum, so 10 pages of other news were read for a question on
 // Swarm on 22 December 2026, and kept 15 facts.
 //
-// A thing in small letters says nothing either beside a name: of Nethermind
-// and server, Nethermind, since another client's pull request about its
-// engine server closed how big Nethermind's has to be.
+// Of a question of how much, a thing in small letters says nothing either
+// beside a name: of Nethermind and server, Nethermind, since another
+// client's pull request about its engine server closed how big Nethermind's
+// has to be. What a thing is, any page may say.
 func termsOf(q store.Question) []string {
 	terms := slices.DeleteFunc(slices.Clone(q.Subject), allGeneral)
 	if len(terms) == 0 {
 		return q.Subject
 	}
-	if called := slices.DeleteFunc(slices.Clone(terms), func(t string) bool { return strings.ToLower(t) == t }); len(called) > 0 {
-		return called
+	if howMuch.MatchString(q.Text) {
+		if names := slices.DeleteFunc(slices.Clone(terms), func(t string) bool { return !called(t) }); len(names) > 0 {
+			return names
+		}
 	}
 	return terms
 }
+
+// called says term is a name, by a capital in it, and no general one.
+func called(term string) bool { return strings.ToLower(term) != term && !allGeneral(term) }
 
 // cited says an item's own page links to the lead and it is at the
 // source, a repository, a specification, a forum or a dashboard: a
