@@ -939,6 +939,9 @@ func TestTheModelsCountOfItsWordsIsNoPartOfADraft(t *testing.T) {
 		{"(34 words) " + tells, joined + " [one sentence, about 21 words].", tells + " " + joined},
 		{tells + " (word count: 34)", joined + " (21 words in 1 sentence", tells + " " + joined},
 		{tells + " (34 words) (2 sentences)", joined + " (~120 characters)", tells + " " + joined},
+		{tells + " (34/50 words)", joined + " (Words: 34, 2 short sentences.)", tells + " " + joined},
+		{strings.TrimSuffix(tells, ".") + " (34 words) (2)", joined + " (total: 21 words)", tells + " " + joined},
+		{strings.TrimSuffix(tells, ".") + " (34 words, 2 sentences).", joined, tells + " " + joined},
 		{tells + " It asks for a seed phrase (12 words) first.", "Nobody has to type a seed phrase (24 words).", tells + " It asks for a seed phrase (12 words) first. Nobody has to type a seed phrase (24 words)."},
 	} {
 		whole := c.tells + " " + c.joined

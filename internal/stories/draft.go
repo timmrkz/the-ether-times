@@ -859,18 +859,20 @@ func offBand(d store.Draft, words int) bool {
 	return n < least || n > most
 }
 
-// counted is a count the model made of its own text, in brackets, "(74
-// words)" or "(21 words, 1 sentence)", told how many words and sentences to
-// write, see draftFormat and joinRule. One at the end may lack its closing
-// bracket. Where it stands says whether it is one, see uncounted.
-var counted = func() *regexp.Regexp {
-	const count = `(?:(?:about|around|roughly|exactly|approx\.?|~)\s*)?(?:\d+|one|two|three|four|five)[\s-]+(?:words?|sentences?|characters?|letters?)`
-	return regexp.MustCompile(`(?i)[(\[]\s*(?:word count\s*:?\s*\d+|` + count + `(?:\s*(?:[,;/]|and\b|in\b)\s*` + count + `)*(?:\s+(?:in\s+)?total)?)\s*(?:[)\]]|$)`)
-}()
+// aside is a short bracket, which at the end of a text may lack its closing
+// one. It is a count the model made of its own text, "(74 words)" or "(21
+// words, 1 sentence)", when it has a figure and a measure: the model is told
+// how many words and sentences to write, see draftFormat and joinRule.
+var (
+	aside   = regexp.MustCompile(`[(\[][^()\[\]]{1,60}(?:[)\]]|$)`)
+	figured = regexp.MustCompile(`(?i)\d|\b(?:one|two|three|four|five|count)\b`)
+	measure = regexp.MustCompile(`(?i)\b(?:words?|sentences?|characters?|chars?|letters?)\b`)
+)
 
 // uncounted is s, on one line, without the counts the model made of its own
-// text: one that stands after a sentence's end, or ends s. One inside a
-// sentence is the story's own and stays, "a seed phrase (12 words)." The user
+// text: one that stands after a sentence's end or ends s, and one of two
+// measures anywhere. One of a single measure inside a sentence is the
+// story's own and stays, "a seed phrase (12 words)." The user
 // saw them at the end of a blurb on 15 December 2026, issue 123, and on 25
 // December in three of the four drafts on Titan Builder, one with a count
 // after each of its two parts.
@@ -879,20 +881,26 @@ func uncounted(s string) string {
 		return s
 	}
 	for from := 0; from < len(s); {
-		at := counted.FindStringIndex(s[from:])
+		at := aside.FindStringIndex(s[from:])
 		if at == nil {
 			break
 		}
 		start, end := from+at[0], from+at[1]
 		before, after := strings.TrimSpace(s[:start]), strings.TrimSpace(s[end:])
-		if !ends(before) && before != "" && after != "" {
+		measures := len(measure.FindAllString(s[start:end], 2))
+		if measures == 0 || !figured.MatchString(s[start:end]) || measures == 1 && !ends(before) && before != "" && after != "" {
 			from = end
 			continue
 		}
-		// A full stop after it was the count's own.
-		after = strings.TrimSpace(strings.TrimPrefix(after, "."))
+		if ends(before) || before == "" {
+			// A full stop after it was the count's own.
+			after = strings.TrimSpace(strings.TrimPrefix(after, "."))
+		}
+		if after != "" && !strings.ContainsAny(after[:1], ".,!?") {
+			before += " "
+		}
 		// One taken off may leave another at the end.
-		s, from = strings.TrimSpace(before+" "+after), 0
+		s, from = strings.TrimSpace(before+after), 0
 	}
 	return s
 }
