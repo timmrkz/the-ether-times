@@ -357,6 +357,9 @@ func TestTheModelSaysWhereAnOpenQuestionIsAnswered(t *testing.T) {
 	if got, err = PickGap(context.Background(), m, []string{"a", "Which EIP?"}, "Blob streaming", "", day); err != nil || got.Words != "Which EIP?" || got.Where[1].Who != "" {
 		t.Errorf("read %+v, %v, want the question's own words where the model gave none, and no name of six words", got, err)
 	}
+	if got, err := ParseGap(`{"questions":[{"who":"dashboard","kind":"dashboard"}],"first":1,"words":"x"}`, 1); err != nil || got.Where[0].Who != "" {
+		t.Errorf("a kind of page is read as the name %+v, %v", got, err)
+	}
 	answers = []string{`{"questions":[{"who":"","kind":"EIP"},{"who":"Blobscan","kind":"dashboard"}],"first":2,"words":"share of blobs posted by rollups"}`}
 	if got, err = PickGap(context.Background(), m, []string{"Which EIP?", "b"}, "Blob streaming", "", day); err != nil || got.Number != 1 || got.Words != "Which EIP?" || !slices.Equal(got.Where, []Where{{"EIP", ""}, {Dashboard, "Blobscan"}}) {
 		t.Errorf("read %+v, %v, want no words of another question", got, err)

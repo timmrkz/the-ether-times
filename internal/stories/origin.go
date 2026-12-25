@@ -173,9 +173,10 @@ func ParseGap(answer string, n int) (Gap, error) {
 // more, and names nobody.
 const nameMost = 5
 
-// nameOnly is name, empty when it is more than a name.
+// nameOnly is name, empty when it is more than a name, or a kind of page in
+// its place.
 func nameOnly(name string) string {
-	if len(strings.Fields(name)) > nameMost {
+	if len(strings.Fields(name)) > nameMost || slices.Contains(PageKinds, name) {
 		return ""
 	}
 	return cut(name, 60)
