@@ -1176,7 +1176,7 @@ const Answers = {
         stubBrief.tests++;
         (window as any).__tests = stubBrief.tests;
         if (stubBrief.step === "") stubBrief.step = "draft";
-        return stubPreview();
+        return { ...stubPreview(), test_to: "editor@example.org" };
       case "Publish":
         if (stubBrief.step === "sending" || stubBrief.step === "scheduled" || stubBrief.step === "sent") throw new Error("the brief went out already");
         if (args[1] !== (args[0] ? stubPreview().version : stubPreview().version_now)) throw new Error("the brief changed since you looked at it, as the work after a collection went on. Look at it again in Preview, then publish");

@@ -81,8 +81,10 @@ and the links to comments. Every post on the site names its author, the
 person whose token it is. For no person's name there, change the full name
 in that profile to the publication's.
 Do it before the first brief goes out, and send a test to see it. A test
-goes to the address you sign in to Ghost with, says `[TEST]` before its
-subject, and Ghost sends about ten an hour.
+goes to the address you sign in to Ghost with, which the head of the
+preview then names, says `[TEST]` before its subject, and Ghost sends
+about ten an hour. It leaves nothing to see in Ghost, which says that it
+took the test and never whether it arrived.
 
 ## 6. Before the first build
 

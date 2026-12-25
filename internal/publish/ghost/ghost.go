@@ -290,23 +290,26 @@ func (g *Ghost) Send(ctx context.Context, id string, p publish.Post, at time.Tim
 
 // Test sends p to the address of the person whose token it is, and to
 // nobody else. Ghost sends a test of a post, so one is made for it and
-// removed again, and writes [TEST] before its subject itself.
-func (g *Ghost) Test(ctx context.Context, p publish.Post) error {
+// removed again, and writes [TEST] before its subject itself. Ghost
+// answers once it handed the test on to be delivered, and never says
+// whether it arrived, so the address is given for the user to look at.
+func (g *Ghost) Test(ctx context.Context, p publish.Post) (string, error) {
 	var me struct {
 		Users []struct {
 			Email string `json:"email"`
 		} `json:"users"`
 	}
 	if err := g.call(ctx, http.MethodGet, "/users/me/", nil, &me); err != nil {
-		return err
+		return "", err
 	}
 	if len(me.Users) != 1 || me.Users[0].Email == "" {
-		return errors.New("Ghost did not say whose token it is, so the test has nowhere to go")
+		return "", errors.New("Ghost did not say whose token it is, so the test has nowhere to go")
 	}
+	to := me.Users[0].Email
 	p.Marker = "Test of " + p.Marker
 	id, err := g.Create(ctx, p)
 	if err != nil {
-		return err
+		return "", err
 	}
 	// The post goes again however the test ended, and one that stays is a
 	// draft nobody sees but the user, so its removal failing is no failure
@@ -316,7 +319,7 @@ func (g *Ghost) Test(ctx context.Context, p publish.Post) error {
 			g.Kept(err)
 		}
 	}()
-	return g.call(ctx, http.MethodPost, "/email_previews/posts/"+id+"/", map[string][]string{"emails": {me.Users[0].Email}}, nil)
+	return to, g.call(ctx, http.MethodPost, "/email_previews/posts/"+id+"/", map[string][]string{"emails": {to}}, nil)
 }
 
 // isID says id is an ID Ghost gives, 24 hexadecimal digits, so nothing
