@@ -65,7 +65,7 @@ func TestAnOpenQuestionIsSearchedFor(t *testing.T) {
 	t.Parallel()
 	const words = "Ethereum blob fees by day over a year"
 	e := &exaStandIn{answers: map[string][]sources.Origin{}}
-	m := &modelStandIn{gap: `{"questions":[{"kind":"guess","name":""},{"kind":"dashboard","name":"Blobscan"}],"first":2,"words":"` + words + `"}`}
+	m := &modelStandIn{gap: `{"questions":[{"who":"","kind":"guess"},{"who":"Blobscan","kind":"dashboard"}],"first":2,"words":"` + words + `"}`}
 	f, st, s := left(t, e, m, "10")
 	if err := st.Update(func(d *store.Data) error {
 		d.Excluded = store.Exclusions{Added: []string{"mirror.xyz"}, Removed: []string{"farcaster.xyz"}}
@@ -134,7 +134,7 @@ func TestTheFirstQuestionWithAnAnswerIsLookedUp(t *testing.T) {
 		{ID: 9, Text: "Why did this happen, and why now?", Reason: true, State: store.QuestionOpen},
 		{ID: 2, Text: "Who runs the relays?", State: store.QuestionUnfound, Own: true},
 	}
-	const eip, guess = `{"kind":"EIP","name":""}`, `{"kind":"guess","name":""}`
+	const eip, guess = `{"who":"","kind":"EIP"}`, `{"who":"","kind":"guess"}`
 	for kinds, want := range map[string]int{eip + "," + eip + "," + eip: 4, guess + "," + eip + "," + eip: 9, guess + "," + guess + "," + eip: 2, guess + "," + guess + "," + guess: 0} {
 		asked := 0
 		s := Seeking{Story: store.Story{ID: "sy0", Headline: "Blob streaming"}, Open: open, Picked: new(Picked)}
@@ -237,7 +237,7 @@ func TestAnOpenQuestionIsHeldBeforeItCosts(t *testing.T) {
 		}
 	})
 	delete(e.fails, gapOpening)
-	m.gap = `{"questions":[{"kind":"guess","name":""},{"kind":"guess","name":""}],"first":0,"words":""}`
+	m.gap = `{"questions":[{"who":"","kind":"guess"},{"who":"","kind":"guess"}],"first":0,"words":""}`
 	if got, err := f.Seek(context.Background(), m.ask, s); err != nil || got.Held != HeldNone {
 		t.Errorf("with no question a page answers %+v, %v", got, err)
 	}
@@ -644,7 +644,7 @@ func TestTheNoteHasASearchOfItsOwn(t *testing.T) {
 	// alone, and one no page would answer asks for nothing else.
 	s.Found.Questions[slices.IndexFunc(s.Found.Questions, func(q store.Question) bool { return q.ID == 4 })].State = store.QuestionAnswered
 	s.Open[0].Text = "Is this any good?"
-	m.gap = `{"questions":[{"kind":"guess","name":""}],"first":0,"words":""}`
+	m.gap = `{"questions":[{"who":"","kind":"guess"}],"first":0,"words":""}`
 	before := len(m.asked)
 	if got := seek(); got.Held != HeldNone || len(m.asked) != before+1 {
 		t.Errorf("with a note no page answers %+v after %d asks of the model, want one ask, of the note alone", got, len(m.asked)-before)

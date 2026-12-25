@@ -136,7 +136,8 @@ place that would know, and the web last.
   in place of an opening. What the user's note asks still goes as it stands.
 - One ask picks for both, `stories.GapAsk`, kept from one to the other. It
   gives each question the kind of page that would state its answer, a guess
-  when none would, and who would know. The first with a known place is
+  when none would, and before that who would know: asked for the kind first,
+  it wrote the question once more for a name. The first with a known place is
   looked up there, and the web is asked for the first that is no guess.
   Asked only which can be looked up, or which cannot, the model put good
   ones aside, like what Upshift holds. It writes the number of the question

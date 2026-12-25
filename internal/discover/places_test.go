@@ -73,7 +73,7 @@ func TestThePageThatWouldAnswerIsKnownByWhoWouldKnow(t *testing.T) {
 		s := Seeking{Story: store.Story{ID: "sy0", Headline: "News"}, Open: []store.Question{{ID: 7, Text: "How much?", Own: true, State: store.QuestionOpen}}, Fresh: func(string) bool { return true }}
 		m := func(context.Context, stories.Ask) (string, error) {
 			asks++
-			return `{"questions":[{"kind":"` + c.kind + `","name":"` + c.who + `"}],"first":1,"words":"how much"}`, nil
+			return `{"questions":[{"who":"` + c.who + `","kind":"` + c.kind + `"}],"first":1,"words":"how much"}`, nil
 		}
 		got, err := f.Place(t.Context(), m, s)
 		if err != nil {
@@ -104,7 +104,7 @@ func TestAPlaceThatCannotBeFoundIsNone(t *testing.T) {
 	st, _ := fieldStore(t)
 	f := &Finder{Store: st, Client: &http.Client{Transport: client.Transport}, FieldList: "https://api.llama.fi/other"}
 	got, err := f.Place(t.Context(), func(context.Context, stories.Ask) (string, error) {
-		return `{"questions":[{"kind":"dashboard","name":"Upshift"}],"first":1,"words":"how much"}`, nil
+		return `{"questions":[{"who":"Upshift","kind":"dashboard"}],"first":1,"words":"how much"}`, nil
 	}, Seeking{Story: store.Story{ID: "sy0"}, Open: []store.Question{{ID: 7, Text: "How much?", Own: true}}, Fresh: func(string) bool { return true }})
 	if err == nil || len(got.Questions) != 0 {
 		t.Errorf("got %+v, %v, want no page and why", got, err)
@@ -125,7 +125,7 @@ func TestAPlaceIsFoundForAnyOfTheQuestions(t *testing.T) {
 		s.Open = append(s.Open, store.Question{ID: id + 1, Text: "A question?", Own: true, State: store.QuestionOpen})
 	}
 	got, err := f.Place(t.Context(), func(context.Context, stories.Ask) (string, error) {
-		return `{"questions":[{"kind":"blog post","name":"Upshift"},{"kind":"guess","name":"Upshift"},{"kind":"dashboard","name":"Upshift"},{"kind":"dashboard","name":"Gnosis"},{"kind":"dashboard","name":"the Upshift team"}],"first":1,"words":"why did Upshift grow"}`, nil
+		return `{"questions":[{"who":"Upshift","kind":"blog post"},{"who":"Upshift","kind":"guess"},{"who":"Upshift","kind":"dashboard"},{"who":"Gnosis","kind":"dashboard"},{"who":"the Upshift team","kind":"dashboard"}],"first":1,"words":"why did Upshift grow"}`, nil
 	}, s)
 	if err != nil || got.Link != "https://defillama.com/protocol/upshift" || !slices.Equal(got.Questions, []int{3, 5}) {
 		t.Errorf("got %+v, %v, want the page of the third question, for the fifth too", got, err)

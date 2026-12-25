@@ -74,11 +74,10 @@ const openingSystem = `You read what Ethereum news sources posted about one piec
 // a page would answer, though most had one.
 const gapSystem = `Research on an Ethereum story left questions open. Say where each would be looked up. ` +
 	`questions is one line for each question, in their order. ` +
-	`kind is the kind of page that would state its answer. ` +
+	`who is the one who would know: a team, a project, a company, an authority or a person, whose own page would state the answer. Write their name alone, as on their door, never what the question asks of them: Lodestar, Aave, Bank of England. It is empty only when neither the question nor the story names anybody. ` +
+	`kind is the kind of page of theirs that would state it. ` +
 	`An amount somebody holds, earns or trades, now or over time, is a dashboard. How much faster a new version of a program is, what it does and what it needs is release notes. What a team did, plans or says of its own product is a blog post, a forum post or an announcement. ` +
 	`Only a question no page can state the answer to is a "` + noPage + `": what will happen, what something means or could lead to, or its effect on a market, a price, a risk or a sentiment. Who, what, which, when, how much, how it works and the reason somebody gave are never one, however hard they are to find. ` +
-	`name is the name of the team, project, company, authority or person whose own page that would be, and nothing but the name, in one to four words. It is empty only when neither the question nor the story names anybody. ` +
-	`Such lines are {"kind":"release notes","name":"Lodestar"} for what a client needs, and {"kind":"dashboard","name":"Aave"} for what Aave holds. ` +
 	`first is the number of the first question that is no ` + noPage + `. ` +
 	`words is question first, and that one alone, as you would type it into a search engine: the full names it is about, taken from the story where the question only says it or they, and what it asks for, in at most 15 words. Never empty, and never an answer you suppose. ` +
 	`Answer with JSON.`
@@ -109,8 +108,8 @@ func GapAsk(questions []string, headline, core string, today time.Time) Ask {
 func gapSchema(n int) string {
 	each := strconv.Itoa(n)
 	return `{"type":"object","additionalProperties":false,"required":["questions","first","words"],"properties":{` +
-		`"questions":{"type":"array","minItems":` + each + `,"maxItems":` + each + `,"items":{"type":"object","additionalProperties":false,"required":["kind","name"],"properties":{` +
-		`"kind":{"enum":` + quoted(append([]string{noPage}, PageKinds...)) + `},"name":{"type":"string","maxLength":60}}}},` +
+		`"questions":{"type":"array","minItems":` + each + `,"maxItems":` + each + `,"items":{"type":"object","additionalProperties":false,"required":["who","kind"],"properties":{` +
+		`"who":{"type":"string","maxLength":60},"kind":{"enum":` + quoted(append([]string{noPage}, PageKinds...)) + `}}}},` +
 		`"first":{"type":"integer","minimum":0,"maximum":` + each + `},` +
 		`"words":{"type":"string","maxLength":` + strconv.Itoa(wordsMost) + `}}}`
 }
@@ -135,8 +134,8 @@ type Where struct {
 func ParseGap(answer string, n int) (Gap, error) {
 	var v struct {
 		Questions []struct {
+			Who  string `json:"who"`
 			Kind string `json:"kind"`
-			Name string `json:"name"`
 		} `json:"questions"`
 		First *int    `json:"first"`
 		Words *string `json:"words"`
@@ -158,7 +157,7 @@ func ParseGap(answer string, n int) (Gap, error) {
 		if !slices.Contains(PageKinds, q.Kind) {
 			return Gap{}, errors.New("it named a kind of page there is not")
 		}
-		g.Where[i] = Where{Kind: q.Kind, Who: nameOnly(q.Name)}
+		g.Where[i] = Where{Kind: q.Kind, Who: nameOnly(q.Who)}
 		if g.Number == 0 {
 			g.Number = i + 1
 		}
