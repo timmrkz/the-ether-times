@@ -1,14 +1,14 @@
 // Command ethertimes-prompts tests the prompts on the stories the user
 // already decided about, this checkout against main, see internal/prompts.
-// It is run by hand on a machine with the language model, before a change to
-// a prompt is merged, and it is no part of the app.
+// The session that changes a prompt runs it before the change is merged, and
+// it is no part of the app.
 //
+//	make prompts PROMPT=judge FROM="a report.zip" KEEP=a-folder
 //	make prompts
-//	make prompts PROMPT=judge FROM="$HOME/Desktop/a report.zip"
 //
-// It only reads the app's folder, and writes nothing but the answers it
-// keeps to use again, beside the app's own caches. Quit the app first: two
-// copies of the language model do not fit in the memory of a Mac with 32 GB.
+// The second reads the app's own folder, on the user's Mac. It only reads, and
+// writes nothing but the answers it keeps to use again. The app has to be
+// quit there: two copies of the language model do not fit in 32 GB.
 package main
 
 import (
@@ -38,9 +38,9 @@ import (
 
 // options is what the command was asked.
 type options struct {
-	prompt, from, base, url, model, server string
-	stories, times                         int
-	show                                   bool
+	prompt, from, base, url, model, server, keep string
+	stories, times                               int
+	show                                         bool
 	// set and out are how one checkout asks the other's: the stories in the
 	// file set are asked, the answers written to the file out, and nothing
 	// is compared.
@@ -56,12 +56,13 @@ func main() {
 	flag.StringVar(&o.prompt, "prompt", "", "the prompt to test, judge or write, both when empty")
 	flag.StringVar(&o.from, "from", "", "the app's folder, or a report of a problem, a zip or its folder, the app's folder on this machine when empty")
 	flag.StringVar(&o.base, "base", "origin/main", "the version to compare with, empty for none")
-	flag.IntVar(&o.stories, "stories", 0, "about how many stories to ask about, 60 for the judge and 12 for Write when 0")
-	flag.IntVar(&o.times, "times", 0, "how often to ask about each, once for the judge and twice for Write when 0")
+	flag.IntVar(&o.stories, "stories", 0, "about how many stories to ask about, 60 for the judge and 6 for Write when 0")
+	flag.IntVar(&o.times, "times", 0, "how often to ask about each, once when 0")
 	flag.BoolVar(&o.show, "show", false, "show each story with every answer too, for your own screen only")
 	flag.StringVar(&o.url, "url", "", "a llama-server that runs already, in place of one started here")
 	flag.StringVar(&o.model, "model", "", "the language model's file, the one picked in Settings when empty")
 	flag.StringVar(&o.server, "server", "", "the llama-server to start, the one make put in bin when empty")
+	flag.StringVar(&o.keep, "keep", "", "the folder answers are kept in to be used again, one beside the app's caches when empty")
 	flag.StringVar(&o.set, "set", "", "")
 	flag.StringVar(&o.out, "out", "", "")
 	flag.Parse()
@@ -72,11 +73,12 @@ func main() {
 }
 
 // defaults is how many stories a prompt is asked about, and how often each.
-// The judge's one answer holds how likely every score was, while Write has to
-// be asked again to see how much its drafts differ.
+// The judge's one answer holds how likely every score was. Write's test is as
+// large as a cloud session gets through in about two hours a version: more
+// stories say more than the same ones asked again.
 var defaults = map[string]struct{ stories, times int }{
 	prompts.Judge: {60, 1},
-	prompts.Write: {12, 2},
+	prompts.Write: {6, 1},
 }
 
 func run(ctx context.Context, w io.Writer, o options) error {
@@ -158,11 +160,20 @@ func open(o *options) (*prompts.Folder, error) {
 	if o.from, err = filepath.Abs(o.from); err != nil {
 		return nil, err
 	}
+	if o.keep != "" {
+		if o.keep, err = filepath.Abs(o.keep); err != nil {
+			return nil, err
+		}
+	}
 	var files fs.FS
-	if strings.EqualFold(filepath.Ext(o.from), ".zip") {
+	// The project's files name a report by an id with no .zip, so a file is
+	// taken for one whatever it is called.
+	if info, err := os.Stat(o.from); err != nil {
+		return nil, err
+	} else if !info.IsDir() {
 		z, err := zip.OpenReader(o.from)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%s: %w", o.from, err)
 		}
 		defer z.Close()
 		files = z
@@ -212,6 +223,10 @@ func ask(ctx context.Context, o options, folder *prompts.Folder, set prompts.Set
 	machine := engine.NewMachine(files)
 	machine.UseSystem()
 	defer machine.CloseModels()
+	if known, ok := engine.LanguageModelByName(filepath.Base(o.model)); ok && known.FitsIn(engine.MachineMemory()) != engine.FitsWell {
+		// A cloud session, whose memory holds the model once at most.
+		machine.ReadInPlace()
+	}
 	eng := engine.NewEngine(runlog.New(io.Discard, false, false), machine)
 	opts := engine.Options{LLMURL: o.url, LLMServer: o.server, LLMModel: o.model}
 	r := &prompts.Runner{
@@ -245,11 +260,13 @@ func keep(r *prompts.Runner, o options) error {
 		}
 		r.Model += fmt.Sprintf("%s %d ", filepath.Base(path), info.Size())
 	}
-	caches, err := os.UserCacheDir()
-	if err != nil {
-		return err
+	if r.Kept = o.keep; r.Kept == "" {
+		caches, err := os.UserCacheDir()
+		if err != nil {
+			return err
+		}
+		r.Kept = filepath.Join(caches, "The Ether Times", "prompts")
 	}
-	r.Kept = filepath.Join(caches, "The Ether Times", "prompts")
 	return r.Forget(time.Now())
 }
 
@@ -284,7 +301,7 @@ func base(ctx context.Context, o options, set prompts.Set) ([]prompts.Answer, st
 	// These flags, the set and the answers are what one version hands
 	// another, so none of them is ever renamed or given another meaning.
 	cmd := exec.CommandContext(ctx, "go", "run", "./cmd/ethertimes-prompts", "-set", in, "-out", out,
-		"-from", o.from, "-times", strconv.Itoa(o.times), "-url", o.url, "-model", o.model, "-server", o.server)
+		"-from", o.from, "-times", strconv.Itoa(o.times), "-url", o.url, "-model", o.model, "-server", o.server, "-keep", o.keep)
 	cmd.Dir, cmd.Stdout, cmd.Stderr = tree, os.Stderr, os.Stderr
 	// An interrupt reaches it from the terminal as well, and it has its
 	// llama-server to stop.

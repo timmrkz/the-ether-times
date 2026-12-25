@@ -12,6 +12,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
+
+	"ethertimes/internal/prompts"
+
+	"github.com/spf13/afero"
 )
 
 // On the real disk: the command is about a report on it, and the files one
@@ -40,7 +45,7 @@ func TestTheCommandTestsTheJudgeOnAReport(t *testing.T) {
 	defer server.Close()
 
 	dir := t.TempDir()
-	report := filepath.Join(dir, "a report.zip")
+	report := filepath.Join(dir, "a-report-by-its-id")
 	file, err := os.Create(report)
 	if err != nil {
 		t.Fatal(err)
@@ -92,5 +97,40 @@ func TestTheCommandTestsTheJudgeOnAReport(t *testing.T) {
 	}
 	if err := run(context.Background(), io.Discard, options{prompt: "poem", from: report, url: server.URL}); err == nil {
 		t.Error("a prompt there is none of was tested")
+	}
+}
+
+// On the real disk: the answers are told apart by the files of the model and
+// of the server that gave them.
+//
+// The folder a session names is where its answers are kept, whole, so the
+// version before, run in a folder of its own, finds the same one.
+func TestAnswersAreKeptWhereTheSessionSays(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	model, server := filepath.Join(dir, "model.gguf"), filepath.Join(dir, "llama-server")
+	for _, path := range []string{model, server} {
+		if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report := filepath.Join(dir, "report")
+	if err := os.CopyFS(report, fstest.MapFS{
+		"sources.json":           {Data: []byte(`{"sources":[]}`)},
+		"settings.json":          {Data: []byte(`{"llmModel":"","asrModel":""}`)},
+		"briefs/2026-12-22.json": {Data: []byte(`{"version":1,"id":"2026-12-22","step":"sent"}`)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	o := options{from: report, model: model, server: server, keep: "answers"}
+	if _, err := open(&o); err != nil {
+		t.Fatal(err)
+	}
+	r := &prompts.Runner{Files: afero.NewOsFs()}
+	if err := keep(r, o); err != nil {
+		t.Fatal(err)
+	}
+	if want, _ := filepath.Abs("answers"); r.Kept != want {
+		t.Errorf("the answers are kept in %q, want %q", r.Kept, want)
 	}
 }

@@ -78,7 +78,7 @@ they sent, and with which words.
 
 ## What converges
 
-All but the first keep the stories on the machine they came from. Three of
+All but the first keep the stories out of the repository. Three of
 the five need the app's own code to ask, or test a copy of it. Only the last
 two compare without a second script, and only the last can test what goes
 into a question and not just its words.
@@ -124,8 +124,16 @@ make prompts
 
 ## What follows
 
-- It costs a run by hand, since CI has no model. What a pull request has to
-  show for a changed prompt is not decided here.
+- CI has no model, so the session that changes a prompt runs the test in its
+  own cloud session and puts the table in its pull request. The user wanted
+  their Mac out of it the same day: "I don't want my machine to be part of
+  the agent life cycle or feedback loop", and "by default, the agents need to
+  use this tool". Slow is the price, and answers kept between sessions make
+  it bearable.
+- Nothing fails when a table is missing. The rule is in CLAUDE.md, and the
+  agent that reviews the pull request looks for it.
+- `engine.Machine` gains `ReadInPlace`, for a machine that barely holds the
+  model. The app never calls it.
 - `internal/stories/` gains one door, `Editor.ToJudge`, on the code `judge`
   runs on. Nothing the app does changes. A report gains the settings and the
   tags the questions are made of.

@@ -12,7 +12,7 @@ the tests are run, by `make test` and by CI, is in
 | fuzz targets | `make fuzz` | what reads bytes from outside: a path, the update feed, a patch, a model answer, and from batch 1 on every API answer and feed |
 | interface tests | `make interface`, Vitest, svelte-check and ESLint | the code in `frontend/src/lib/`: where an arrow key takes the cursor, how a toast runs down, what undo takes back |
 | the walks | `make walks`, Playwright against the real Go side | what a person does on a screen and what they see after it, every key and every undo on Today, see [The walks](#the-walks) |
-| the prompts | `make prompts`, by hand on a Mac with the language model, never in CI | whether a prompt got better, on stories the user already decided about, see [The prompts](#the-prompts) |
+| the prompts | `make prompts`, run by the session that changes a prompt, never in CI | whether a prompt got better, on stories the user already decided about, see [The prompts](#the-prompts) |
 | the preview | `frontend/preview/`, by hand and in a session's screenshots | the layout, a picture of any state, see [INTERFACE.md](INTERFACE.md) |
 
 The preview answers every call the interface makes to the Go side from
@@ -67,12 +67,19 @@ model gives two answers, so one good draft proves nothing. Why it is built
 this way is in
 [its record](decisions/2026-12-25-the-prompts-are-tested-outside-the-app.md).
 
-1. Quit the app. Two copies of the language model do not fit in the memory
-   of a Mac with 32 GB.
-2. `make prompts`, or `make prompts PROMPT=judge` or `PROMPT=write` for one.
-   `FROM="$HOME/Desktop/a report.zip"` reads a report of a problem in place
-   of the app's folder.
-3. Read the sentence under the table, then the first row. Could be is how
+The session that changes a prompt runs it, in its own cloud session, before
+its pull request is ready:
+
+1. Take the user's newest report of a problem from the project's files. It
+   holds their stories, what they did with each, and from 25 December 2026 on
+   what Settings says to the language model.
+2. Run `make prompts PROMPT=judge FROM="a report.zip" KEEP=a-folder`, or
+   `PROMPT=write`. The first time it builds llama-server, about 4 minutes, and
+   fetches the language model, 14 GB. `KEEP` is a folder in the project's
+   files, so what main answered is there for the next session too.
+3. Run it in the background and go on with other work. A run that is stopped
+   has kept every answer it got, and the same command goes on from there.
+4. Read the sentence under the table, then the first row. Could be is how
    far the change may go either way with other days and stories. When it
    goes from below nothing to above it, the change is not proven.
 
@@ -93,8 +100,8 @@ What it cannot say:
   draft the old prompt wrote, and most of its words often stand in that draft.
   So a Better is one, and a Worse may only be other words for the same.
 - **Trying ten versions makes one of them look better by chance.** Once one
-  wins, ask about more stories, `PROMPTFLAGS="-stories 120"`, before it is
-  merged, so most of them are stories it was not chosen on.
+  wins, ask about more stories, `PROMPTFLAGS="-stories 120"` for the judge
+  and 12 for Write, before it is merged, so most of them are stories it was not chosen on.
 - **Not every story is asked about.** Left out are the user's own stories, for
   the judge those told from a dashboard and changes to code, which it never
   reads, and what waited in Queued, and for Write what went out as the
@@ -111,9 +118,22 @@ language model. The questions are then made of what the app comes with, and the
 tool says so.
 
 It reads the app's folder and writes nothing in it. The answers are kept in
-`~/Library/Caches/The Ether Times/prompts`, so main is asked once however
-often the prompt is changed. Each run removes those older than 60 days, and
-the folder can be removed at any time.
+`KEEP`, or in `~/Library/Caches/The Ether Times/prompts` without it, so main
+is asked once however often the prompt is changed. Each run removes those
+older than 60 days, and the folder can be removed at any time. They hold
+drafts and scores of the user's stories, so `KEEP` is never in the checkout.
+
+A cloud session has no graphics chip and 16 GB of memory, hardly more than the
+model takes. So `Machine.ReadInPlace` has llama-server work from the weights
+in their file, which is slow. On 25 December 2026
+the judge took 4 minutes for the first story and then about 31 seconds each,
+so about 35 minutes for the 60 it asks about, and Write about 20 minutes a
+story, so about 2 hours for its 6. That is for one version, and main's is
+asked only once.
+
+The user can run it on their Mac when they want to, with the app quit, since
+two copies of the language model do not fit in 32 GB. `make prompts` alone then
+reads the app's own folder. No session asks them to.
 
 ## The testing skill in this project
 

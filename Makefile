@@ -36,10 +36,11 @@
 #   make walks      the interface against the real Go side, in Playwright's
 #                   Chromium, WALKBROWSER=webkit in its WebKit
 #   make prompts    the prompts of this checkout against main's, asked of
-#                   the language model on the stories you already decided
-#                   about. Quit the app first. PROMPT=judge or write tests
-#                   one, FROM=a report reads that in place of the app's
-#                   folder, see The prompts in docs/TESTING.md
+#                   the language model on stories already decided about.
+#                   PROMPT=judge or write tests one, FROM=a report reads
+#                   that in place of the app's folder and KEEP=a folder
+#                   keeps the answers there, see The prompts in
+#                   docs/TESTING.md
 #   make check      what this machine still needs to run ethertimes
 #   make published  this checkout's build check on main's newest build
 #   make tools      install the missing tools and nothing else
@@ -176,7 +177,7 @@ APP_LDFLAGS := $(SHIP_LDFLAGS) $(LDFLAGS) -X main.buildVersion=$(BUILD_VERSION) 
 
 PROGRAMS := $(BIN)/ethertimes-app$(EXE)
 
-.PHONY: all run app install update-key icon motion llama notices deps tools-beside test unit fuzz interface walks lint golangci-lint zizmor check published tools models prompts clean help toolchain has-go modules $(PROGRAMS)
+.PHONY: all run app install update-key icon motion llama notices deps tools-beside test unit fuzz interface walks lint golangci-lint zizmor check published tools models prompts prompts-model clean help toolchain has-go modules $(PROGRAMS)
 
 all: deps toolchain $(PROGRAMS) tools-beside
 	@echo "Ready: $(PROGRAMS)"
@@ -603,13 +604,23 @@ tools:
 models: toolchain modules
 	@$(GO) run ./scripts/models
 
-# The test of the prompts, by hand, on a machine with the language model.
-# CI has none, see The prompts in docs/TESTING.md.
+# The test of the prompts, which the session that changes one runs, see The
+# prompts in docs/TESTING.md. CI has no language model. A Mac has the model
+# from the app and llama-server from its build. Anywhere else, a cloud
+# session, both are made ready the first time.
 PROMPT ?=
 FROM ?=
 BASE ?= origin/main
-prompts: deps toolchain modules tools-beside
-	@$(GO) run ./cmd/ethertimes-prompts -prompt "$(PROMPT)" -from "$(FROM)" -base "$(BASE)" $(PROMPTFLAGS)
+KEEP ?=
+prompts: deps toolchain modules prompts-model
+	@$(MAKE) -s --no-print-directory tools-beside
+	@$(GO) run ./cmd/ethertimes-prompts -prompt "$(PROMPT)" -from "$(FROM)" -base "$(BASE)" -keep "$(KEEP)" $(PROMPTFLAGS)
+
+prompts-model:
+ifneq ($(UNAME),Darwin)
+	@[ -x $(STAMPS)/llama/bin/llama-server ] || $(MAKE) --no-print-directory llama
+	@$(GO) run ./scripts/models -language
+endif
 
 clean:
 	@rm -rf $(BIN) $(STAMPS) frontend/node_modules frontend/preview/dist frontend/preview/dist-motion frontend/preview/dist-bridge
