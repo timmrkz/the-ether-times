@@ -67,8 +67,8 @@ func (l *Learned) leaves(link string) bool { return l != nil && slices.Contains(
 
 // siteAsk is one time a site was asked for a page, and whether it let the
 // app in to nothing. A site whose last two asks were refused is left alone
-// until they are store.ProbationBriefs briefs old: of the 36 asked again up
-// to 24 December 2026, 34 failed again.
+// until they are store.ProbationBriefs briefs old: of the 22 such asks up
+// to 24 December 2026, 21 failed again.
 type siteAsk struct {
 	link    string
 	at      time.Time
@@ -138,8 +138,14 @@ func lessonOf(b store.Brief) lesson {
 
 // wasRefused says the site did not let the app in to r's page. A page read
 // before 25 December 2026 says so only in the words it failed with.
+// One of a repository, a specification or a post is left out there: it was
+// asked of an API, whose no is about a key, a limit or that one post.
 func wasRefused(r store.Read) bool {
-	return r.Refused || slices.Contains([]string{"the site answered 403 Forbidden", "the site answered 401 Unauthorized", "the site answered 202 Accepted"}, r.Failed)
+	if r.Refused {
+		return true
+	}
+	asked := slices.Contains([]string{KindCode, KindSpec, KindPost}, KindOf(r.Link))
+	return !asked && slices.Contains([]string{"the site answered 403 Forbidden", "the site answered 401 Unauthorized", "the site answered 202 Accepted"}, r.Failed)
 }
 
 // wasChosen says research chose r's page itself, among the links it saw or
@@ -204,49 +210,34 @@ func learnedOf(lessons []lesson, open lesson) *Learned {
 // chose for the stories of 16 to 24 December 2026, each with what the
 // briefs before it taught: of two pages of one turn, one whose fact went out
 // and one without, it puts the one that paid first 66 times in 100, and the
-// kind of site alone, as before, 47 times.
-// nearWeight is what the closeness of a lead to the story's news counts
-// beside the logarithm of how often its form pays off, and stepCost what
-// each link away from the story's items costs.
+// kind of site alone, as before, 47 times. The embedding model in the place
+// of the words came to 66 as well, and would hold about 1 GB for as long as
+// a story is researched.
+// wordWorth is what each word a lead shares with the story's headline
+// counts, up to wordsMost, beside the logarithm of how often its form pays
+// off, and stepCost what each link away from the story's items costs.
 const (
-	nearWeight = 6
-	stepCost   = 0.5
+	wordWorth = 0.75
+	wordsMost = 3
+	stepCost  = 0.5
 )
 
 // worth is how likely the page of l is to give the story a fact it goes out
 // with, of any scale: only the order counts.
 func (st *state) worth(l store.Lead) float64 {
-	return math.Log(st.learned.rate(formOf(l.Link))) + nearWeight*st.closeTo(l) - stepCost*float64(l.Step)
+	return math.Log(st.learned.rate(formOf(l.Link))) + wordWorth*float64(min(st.shared(l), wordsMost)) - stepCost*float64(l.Step)
 }
 
-// The words a lead shares with the headline stand in for its closeness
-// where the embedding model gave none: farApart for none, and up to
-// wordsMost of them bring it to what a page on the very news has.
-// On the same pages that came to 66 times in 100 as well.
-const (
-	farApart  = 0.35
-	wordsMost = 3
-	wordNear  = 0.125
-)
-
-// closeTo is how close what is known of l's page before it is read is to
-// the story's news: by meaning where the embedding model was asked, see
-// compare, and else by the words they share.
-func (st *state) closeTo(l store.Lead) float64 {
-	if c, ok := st.close[l.Link]; ok {
-		return c
-	}
+// shared is how many words of the story's news stand in what is known of
+// l's page before it is read, each counted once.
+func (st *state) shared(l store.Lead) int {
 	said := map[string]bool{}
 	for _, w := range stories.Terms(st.saidOf(l)) {
-		said[w] = true
-	}
-	n := 0
-	for w := range said {
 		if st.newsWords[w] {
-			n++
+			said[w] = true
 		}
 	}
-	return farApart + wordNear*float64(min(n, wordsMost))
+	return len(said)
 }
 
 // saidOf is what is known of the page of l before it is read: the words of

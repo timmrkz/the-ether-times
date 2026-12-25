@@ -3,7 +3,7 @@ package research
 import (
 	"cmp"
 	"context"
-	"fmt"
+	"errors"
 	"maps"
 	"slices"
 	"strings"
@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/data"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -87,15 +88,10 @@ type state struct {
 	// told says a fact's words state a number the story's drafts or
 	// Tim's own wording tell, see stories.Told, so the file keeps it.
 	told func(fact string) bool
-	// learned is what the briefs before teach, see Learned, newsWords the
-	// terms of the story's headline, and close how close what is known of a
-	// lead is to it by meaning, by its link, see compare.
+	// learned is what the briefs before teach, see Learned, and newsWords
+	// the terms of the story's news, see shared.
 	learned   *Learned
 	newsWords map[string]bool
-	close     map[string]float64
-	// compared is how many leads compare asked about, and compareFailed how
-	// often it failed.
-	compared, compareFailed int
 }
 
 // Why a lead is on the frontier, beside FromArchive and FromTheDay. The one
@@ -117,7 +113,8 @@ func (st *state) learn(l *Learned) {
 
 // leftAlone says l is a link to a site left alone, see siteAsk. One the
 // story's own items are, or the user's note names, is asked for whatever
-// the site did before, and one the app has the page of costs nothing.
+// the site did before, and of one the app has the page it reads its own
+// copy when the site refuses again.
 func (st *state) leftAlone(l store.Lead) bool {
 	_, held := st.items[l.Link]
 	return l.Step > 0 && !held && st.learned.leaves(l.Link)
@@ -126,41 +123,6 @@ func (st *state) leftAlone(l store.Lead) bool {
 // news is the story in a line, which a lead is held against: its headline,
 // or for one with none what its items or its note tell.
 func (st *state) news() string { return cmp.Or(oneLine(st.headline, 300), oneLine(st.story, 300)) }
-
-// compare asks the embedding model how close what is known of each lead on
-// the frontier is to the story's news, each lead once a run, and says how
-// many it asked about. Without the model, or when it fails, closeTo counts
-// the words they share.
-func (st *state) compare(ctx context.Context, embed stories.Embed) (int, error) {
-	news := st.news()
-	if embed == nil || news == "" {
-		return 0, nil
-	}
-	texts := []string{stories.PagesOn(news)}
-	var links []string
-	for _, l := range st.res.Frontier {
-		if _, ok := st.close[l.Link]; ok {
-			continue
-		}
-		if said := st.saidOf(l); said != "" {
-			links, texts = append(links, l.Link), append(texts, said)
-		}
-	}
-	if len(links) == 0 {
-		return 0, nil
-	}
-	points, err := embed(ctx, texts)
-	if err != nil {
-		return 0, err
-	}
-	if len(points) != len(texts) {
-		return 0, fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(texts))
-	}
-	for i, link := range links {
-		st.close[link] = float64(stories.Dot(points[0], points[i+1]))
-	}
-	return len(links), nil
-}
 
 // maxFrontier is the most links kept to read: past it the ones pick
 // would read last go, so a lead for an open question stays.
@@ -173,7 +135,7 @@ const maxFrontier = 100
 // of Settings open, Tim's note left to readNote, the questions not found last time
 // open again, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string, written usage) *state {
-	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, headline: s.Headline, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, close: map[string]float64{}}
+	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, headline: s.Headline, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}}
 	for _, w := range stories.Terms(st.news()) {
 		st.newsWords[w] = true
 	}
@@ -979,6 +941,7 @@ func (st *state) page(ctx context.Context, read Read, link string) (Page, error)
 func (st *state) itemPage(ctx context.Context, read Read, item Page, finding bool) Page {
 	web, err := read(ctx, item.Link)
 	if err != nil {
+		item.refused = errors.Is(err, sources.ErrRefused)
 		return item
 	}
 	web.Link = item.Link
@@ -1011,9 +974,10 @@ type pick struct {
 // pick chooses the next n pages: the best leads for open questions,
 // and one from a branch nobody asked for, so no branch waits forever
 // behind a better looking one. A turn after one that found nothing only
-// explores. What the story brought itself, its items above all, is for
-// every question, and so is the news of the day its number broke. The more a page is worth, the sooner it is read, see rank,
-// the links of a site dead twice wait at the back, and a list of
+// explores. The news of the day its number broke is for every question. The
+// story's own items are for none, so the first turn, which has no lead for
+// one yet, reads them first, and each later turn one at most. The more a
+// page is worth, the sooner it is read, see rank, the links of a site dead twice wait at the back, and a list of
 // headlines is read only when there is nothing else, see waits.
 func (st *state) pick(n int, explore bool) []pick {
 	open := st.openIDs()
@@ -1035,7 +999,7 @@ func (st *state) pick(n int, explore bool) []pick {
 		best = 0
 	}
 	for _, l := range ranked {
-		if len(out) < best && (forOpen(l) || l.Step == 0 || st.first[l.Link]) && !waits(l) {
+		if len(out) < best && (forOpen(l) || st.first[l.Link]) && !waits(l) {
 			take(l)
 		}
 	}
@@ -1088,10 +1052,9 @@ func (st *state) ranked(open map[int]bool) []store.Lead {
 
 // rank is how soon l is read: the more it is worth, the sooner, see worth,
 // what research was handed for the story before what it found, a lead for an
-// open question before one for none, a page
-// searched for before both, and beside one what the user's note asks
-// before the rest, a site
-// dead deadSite times late and a list of headlines last.
+// open question before one for none, a page searched for before both, and
+// beside one what the user's note asks before the rest, a site dead deadSite
+// times late and a list of headlines last.
 func (st *state) rank(l store.Lead, open map[int]bool) float64 {
 	s := st.worth(l)
 	if l.Step == 0 && !st.own[l.Link] {

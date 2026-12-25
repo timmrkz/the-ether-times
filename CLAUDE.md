@@ -795,7 +795,7 @@ messages, pull request text, code comments and chat replies.
   note asks first, each closed only by a fact that names what it is
   about where research could say what that is, keeps what it found on
   the story and drafts it from that. Which page it opens next it weighs by
-  how close the link is to the news and by what such pages gave the last 20
+  how many words the link shares with the news and by what such pages gave the last 20
   briefs, learned again after each, and it leaves a site that refused it
   twice alone for 20 briefs, as they picked on 25 December 2026. Before its last turn it looks on the
   web for the one question still open its drafts need most, why the story

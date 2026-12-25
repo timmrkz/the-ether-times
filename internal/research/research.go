@@ -30,6 +30,9 @@ import (
 type Page struct {
 	Link, Title, Text string
 	Links             []string
+	// refused says the site did not let the app read it, so it is the app's
+	// own copy, see state.itemPage.
+	refused bool
 	// Said is what the page says around each of Links, as far as it says it,
 	// see store.Linked.
 	Said []string
@@ -103,11 +106,8 @@ type Run struct {
 	// state.search. nil searches nothing.
 	Archive *Archive
 	// Learned is what the briefs before teach of which pages pay off, see
-	// Shelf.For, and Embed gives the points a lead is held against the
-	// story's news by, before its page is opened, see state.compare. Without
-	// them leads are weighed by the words of their address alone.
+	// Shelf.For and state.worth. nil knows nothing yet.
 	Learned *Learned
-	Embed   stories.Embed
 	// Seek looks on the web for pages that answer one of open, the
 	// questions the story raised that the run could not answer, asked once
 	// a run, before its last turn, or when it would stop sooner, see
@@ -182,9 +182,6 @@ type Counts struct {
 	// were found, see state.dayNews.
 	Course  string
 	DayNews int
-	// Compared is how many leads the embedding model compared with the
-	// story's news, and CompareFailed how often it failed.
-	Compared, CompareFailed int
 	// Bridges is how many bridges the story has as the run ends, and
 	// BridgesFailed and ReasonFailed say the look for them, or for the
 	// one that says why it happened, went wrong, see findBridges.
@@ -299,19 +296,16 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			break
 		}
 		st.most = min(budget, maxTurns*perTurn)
-		r.compare(ctx, st)
 		picks := st.pick(min(perTurn, budget-c.Pages), explore)
 		if len(picks) == 0 {
 			// A question open with no lead left, as one not found last
 			// run and asked again, asks the archive before the run stops.
 			if n := st.search(r.Archive); n > 0 {
 				early += n
-				r.compare(ctx, st)
 				picks = st.pick(min(perTurn, budget-c.Pages), explore)
 			}
 		}
 		if len(picks) == 0 && seek() {
-			r.compare(ctx, st)
 			picks = st.pick(min(perTurn, budget-c.Pages), explore)
 		}
 		if len(picks) == 0 {
@@ -372,19 +366,8 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	ran := &res.Ran[len(res.Ran)-1]
 	ran.Steps = append(ran.Steps, st.steps(c)...)
 	c.Bridges = len(res.Bridges)
-	c.Compared, c.CompareFailed = st.compared, st.compareFailed
 	c.Answer = st.soughtAnswer()
 	return res, c, nil
-}
-
-// compare is state.compare, counted. A failure costs the run nothing but the
-// order it reads in.
-func (r Run) compare(ctx context.Context, st *state) {
-	n, err := st.compare(ctx, r.Embed)
-	st.compared += n
-	if err != nil && ctx.Err() == nil {
-		st.compareFailed++
-	}
 }
 
 // seek asks Seek for pages that answer one of the questions the story
@@ -484,7 +467,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 		p := picks[i]
 		st.drop(p.lead.Link)
 		keep := func(read store.Read) {
-			read.Link, read.Print = p.lead.Link, got.kept.Print
+			read.Link, read.Print, read.Refused = p.lead.Link, got.kept.Print, got.kept.Refused
 			read.Turn, read.Run, read.At = st.res.Turns+n, st.res.Runs, r.now()
 			found := p.lead
 			found.Link = ""
@@ -605,9 +588,6 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 	step, ask := StepPlanning, r.ask
 	if n == maxTurns {
 		step, ask = StepSorting, r.check
-	} else {
-		// The plan is shown the leads worth most, see ask.
-		r.compare(ctx, st)
 	}
 	r.doing(step, "")
 	closed, err := ask(ctx, st)
@@ -708,7 +688,7 @@ func (r Run) open(ctx context.Context, st *state, p pick) reading {
 	}
 	print := fingerprint(page.Text)
 	if print != "" && st.printed(print) {
-		return reading{kept: store.Read{Print: print, Note: "the same text as a page read before", Dead: true}}
+		return reading{kept: store.Read{Print: print, Refused: page.refused, Note: "the same text as a page read before", Dead: true}}
 	}
 	st.titles[p.lead.Link] = page.Title
 	// A page about other news gave facts the drafts then told as the
@@ -716,9 +696,9 @@ func (r Run) open(ctx context.Context, st *state, p pick) reading {
 	// pages and is not dead: two dead pages close a question, and no
 	// page was read for this one.
 	if !st.aboutStory(p.lead, page) {
-		return reading{kept: store.Read{Print: print, Note: "names nothing the story is about", Other: true}}
+		return reading{kept: store.Read{Print: print, Refused: page.refused, Note: "names nothing the story is about", Other: true}}
 	}
-	got := reading{page: page, kept: store.Read{Print: print}}
+	got := reading{page: page, kept: store.Read{Print: print, Refused: page.refused}}
 	var asked string
 	got.ask, got.shown, asked = r.note(st, page)
 	got.why = r.why(st, p.lead, asked)

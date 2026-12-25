@@ -271,7 +271,8 @@ type Read struct {
 	Dead   bool   `json:"dead,omitempty"`
 	Failed string `json:"failed,omitempty"`
 	// Refused says the site let the app in to nothing: a paywall, a login
-	// or a check for robots stood in the page's place.
+	// or a check for robots stood in the page's place. What was read then,
+	// if anything, is the app's own copy.
 	Refused bool `json:"refused,omitempty"`
 	// Other says it names nothing the story is about, so the model never
 	// read it and it says nothing of its site or its question.
@@ -299,8 +300,10 @@ type Lead struct {
 	Why  string `json:"why,omitempty"`
 	From string `json:"from,omitempty"`
 	// Said is what the page From says where the link stands, where the
-	// address has no words of its own, a post's, cut to a line.
-	Said string `json:"said,omitempty"`
+	// address has no words of its own, a post's, cut to a line. It is for
+	// the run that reads that page and never written: they are the words of
+	// others beside a link nobody may open, and a brief keeps its research.
+	Said string `json:"-"`
 	Step int    `json:"step"`
 	// For is the questions it may answer, by ID.
 	For []int `json:"for,omitempty"`

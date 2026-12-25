@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -126,6 +127,32 @@ func TestTheReaderSaysWhatItCouldNotRead(t *testing.T) {
 	}
 	if _, err := r.Follow(ctx, "http://example.org/", ""); !errors.Is(err, sources.ErrNotFollowed) {
 		t.Errorf("a link on http gives %v, want ErrNotFollowed", err)
+	}
+}
+
+// A site that does not let the app read its page is told from one that has
+// no such page, is down, or takes no more requests for now, in the words of
+// any other answer.
+func TestASiteThatRefusesIsToldFromOneThatFails(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/limit" {
+			w.Header().Set("X-Ratelimit-Remaining", "0")
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		code, _ := strconv.Atoi(r.URL.Path[1:])
+		w.WriteHeader(code)
+	}))
+	defer srv.Close()
+	for path, want := range map[string]bool{"/401": true, "/403": true, "/451": true, "/202": true, "/404": false, "/500": false, "/limit": false, "/429": false} {
+		_, err := Reader{Client: srv.Client()}.Follow(context.Background(), srv.URL+path, "")
+		if !errors.Is(err, sources.ErrStatus) || errors.Is(err, sources.ErrRefused) != want {
+			t.Errorf("%s: %v is a refusal: %v, want %v", path, err, errors.Is(err, sources.ErrRefused), want)
+		}
+		if path == "/403" && !strings.HasSuffix(err.Error(), "the source answered with an error, 403 Forbidden") {
+			t.Errorf("a refusal reads %q, want the words of any other answer", err)
+		}
 	}
 }
 

@@ -2,7 +2,6 @@ package research
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -11,7 +10,6 @@ import (
 
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
-	"ethertimes/internal/stories"
 )
 
 // shelfOf holds the briefs given, oldest first.
@@ -74,6 +72,9 @@ func TestWhatPaysOffIsLearnedFromTheWordingThatRan(t *testing.T) {
 	}}
 	open := store.Brief{ID: "2026-12-12", Items: items, Order: []string{"b"}, Stories: []store.Story{ranStory("b", blurb, trail, facts...)}}
 	open.Stories[0].State = store.StateAccept
+	// One of the open brief the user has not marked done may still change.
+	open.Order = append(open.Order, "c")
+	open.Stories = append(open.Stories, ranStory("c", blurb, trail, facts...))
 	var sh Shelf
 	s := shelfOf(brief, open)
 	l := learnedFrom(t, &sh, s, open.ID)
@@ -122,8 +123,8 @@ func TestAPageOfAnEarlierBuildTeachesToo(t *testing.T) {
 }
 
 // A site that let research in to nothing the last two times it was asked is
-// left alone until those are 20 briefs old, whatever leads to it: 34 of the
-// 36 asked again until 24 December 2026 failed again. One page of it read
+// left alone until those are 20 briefs old, whatever leads to it: 21 of the
+// 22 such asks until 24 December 2026 failed again. One page of it read
 // in between, or a refusal told of twice, since a queued story takes its
 // research along, leaves nothing alone.
 func TestASiteThatRefusedTwiceIsLeftAlone(t *testing.T) {
@@ -145,7 +146,11 @@ func TestASiteThatRefusedTwiceIsLeftAlone(t *testing.T) {
 				old("https://older.example/1", at), old("https://older.example/2", at.Add(time.Minute)),
 				refused("https://moody.example/1", at), {Link: "https://moody.example/2", At: at.Add(time.Minute), Facts: 1}, refused("https://moody.example/3", at.Add(2*time.Minute)),
 				{Link: "https://gone.example/1", At: at, Failed: "the site has no such page"}, {Link: "https://gone.example/2", At: at, Failed: "the site has no such page"},
-				refused("https://queued.example/1", at)}
+				refused("https://queued.example/1", at),
+				// An older build kept the words alone, and an API's no is
+				// about a key.
+				old("https://github.com/a/b", at), old("https://github.com/a/c", at.Add(time.Minute)),
+				old("https://x.com/a/status/1", at), old("https://x.com/a/status/2", at.Add(time.Minute))}
 		case 1:
 			trail = []store.Read{refused("https://queued.example/1", day)}
 		}
@@ -189,23 +194,6 @@ func TestLinksToASiteLeftAloneAreNotFollowed(t *testing.T) {
 	}
 }
 
-// meaningOf is an embedding model that gives a text the point of the first
-// of near it holds, close to the news, and any other one far from it. It
-// keeps what it was asked.
-func meaningOf(asked *[][]string, near ...string) stories.Embed {
-	return func(_ context.Context, texts []string) ([][]float32, error) {
-		*asked = append(*asked, slices.Clone(texts))
-		out := make([][]float32, len(texts))
-		for i, text := range texts {
-			out[i] = []float32{0.3, 0.95}
-			if strings.HasPrefix(text, stories.PagesOn("")) || slices.ContainsFunc(near, func(n string) bool { return strings.Contains(text, n) }) {
-				out[i] = []float32{1, 0}
-			}
-		}
-		return out, nil
-	}
-}
-
 // Before a page is opened what is known of it is compared with the story's
 // news by its address, and where that says little by what the page says
 // around the link, or by its title when the app has the page, so what
@@ -215,66 +203,156 @@ func meaningOf(asked *[][]string, near ...string) stories.Embed {
 func TestTheLinkCloserToTheNewsIsReadFirst(t *testing.T) {
 	t.Parallel()
 	repo, about, post, other := "https://github.com/some/tool-for-wallets", "https://site.example/why-the-gas-limit-rises", "https://x.com/dev/status/1", "https://x.com/dev/status/2"
-	kept := "https://kept.example/9"
-	items := []store.Item{{ID: "a", URL: "https://news.example/devnet", Title: "Gas limit rises", Links: []string{repo, about}}}
+	kept, far := "https://kept.example/9", "https://site.example/wallets-change-their-fees-again"
+	items := []store.Item{{ID: "a", URL: "https://news.example/devnet", Title: "Gas limit rises", Links: []string{repo}}}
 	s := store.Story{Headline: "Ethereum doubles its gas limit"}
-	var asked [][]string
-	embed := meaningOf(&asked, "why the gas limit", "agreed to double", "Gas limit")
 	st := newState(&store.Research{}, s, items, nil, nil)
-	st.lead(store.Lead{Link: post, Step: 1, Said: "The developers [agreed to double it]"})
 	st.lead(store.Lead{Link: other, Step: 1, Said: "Follow us [here]"})
+	st.lead(store.Lead{Link: far, Step: 2, Said: "The gas limit doubles, left out since the address says what it is"})
+	st.lead(store.Lead{Link: far + "-and-again", Step: 1})
+	st.lead(store.Lead{Link: about, Step: 1})
+	st.lead(store.Lead{Link: post, Step: 1, Said: "The developers agreed on the gas limit [on Monday]"})
 	st.lookUp(ArchiveFrom(slices.Values(briefs([]store.Item{{URL: kept, Title: "Gas limit of Ethereum doubles"}})), nil), s.Headline, nil)
 	st.drop("https://news.example/devnet")
-	n, err := st.compare(context.Background(), embed)
-	if err != nil || n != 5 {
-		t.Fatalf("compared %d leads, %v, want the 5 links", n, err)
-	}
 	var got []string
-	for _, l := range st.ranked(nil)[:3] {
+	for _, l := range st.ranked(nil) {
 		got = append(got, l.Link)
 	}
-	slices.Sort(got)
-	if want := []string{kept, about, post}; !slices.Equal(got, want) {
+	if len(got) != 7 {
+		t.Fatalf("ranked %q, want the 7 links", got)
+	}
+	first := slices.Sorted(slices.Values(got[:3]))
+	if want := []string{kept, about, post}; !slices.Equal(first, want) {
 		t.Errorf("read first %q, want what tells of the gas limit, %q", got, want)
 	}
-	if want := []string{stories.PagesOn(s.Headline), "github.com some tool for wallets", "site.example why the gas limit rises", "x.com dev status 1 The developers [agreed to double it]", "x.com dev status 2 Follow us [here]", "kept.example 9 Gas limit of Ethereum doubles"}; !slices.Equal(asked[0], want) {
-		t.Errorf("asked about %q, want %q", asked[0], want)
-	}
-	// What was compared is not asked about again, only what came since.
-	if n, _ := st.compare(context.Background(), embed); n != 0 || len(asked) != 1 {
-		t.Errorf("asked again about %d leads", n)
-	}
-	st.lead(store.Lead{Link: "https://new.example/wallets-change-their-fees", Step: 1, Said: "left out, the address says it"})
-	if n, _ := st.compare(context.Background(), embed); n != 1 || asked[1][1] != "new.example wallets change their fees" {
-		t.Errorf("asked about %d leads, %q, want the new one by its address", n, asked[1:])
+	// Of two as close to the news, the one fewer links away.
+	if got[6] != far {
+		t.Errorf("read %q, want the page two links away last", got)
 	}
 }
 
-// Without the embedding model, or once it fails, the words a link shares
-// with the headline say how close it is, and research goes on.
-func TestWithoutTheEmbeddingModelTheWordsSayHowCloseALinkIs(t *testing.T) {
+// What the briefs taught decides between two pages as close to the news,
+// whichever form it is that paid.
+func TestAFormOfPageThatPaidIsReadBeforeOneThatDidNot(t *testing.T) {
 	t.Parallel()
-	about, repo := "https://site.example/why-the-gas-limit-of-ethereum-rises", "https://github.com/some/tool-for-wallets"
-	s := store.Story{ID: "s", Headline: "Ethereum doubles its gas limit", Items: []string{"a"}}
-	items := []store.Item{{ID: "a", URL: "https://news.example/a", Title: "Ethereum doubles its gas limit", Links: []string{repo, about}}}
-	run := Run{Model: (&model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"a page"}` }}).ask,
+	article, docs := "https://news.example/how-the-exits-work-now", "https://docs.example/how-the-exits-work-now"
+	for _, pays := range []string{article, docs} {
+		// A brief whose stories read both, and told the facts of one.
+		b := store.Brief{ID: "2026-12-10", Step: store.StepSent, Items: []store.Item{{ID: "i", URL: "https://news.example/a", Title: "Validators may exit faster"}}}
+		for i := range 10 {
+			id, page := fmt.Sprint("s", i), fmt.Sprintf("%s/%d", pays, i)
+			b.Order = append(b.Order, id)
+			b.Stories = append(b.Stories, ranStory(id, "The queue falls to 9 days.",
+				[]store.Read{followed(fmt.Sprintf("%s/%d", article, i), day), followed(fmt.Sprintf("%s/%d", docs, i), day)},
+				store.Fact{ID: 1, Quote: "The exit queue shrinks to 9 days.", Page: page}))
+		}
+		var sh Shelf
+		s := shelfOf(b, store.Brief{ID: "2026-12-11"})
+		story, items := story()
+		items[0].Links = []string{article, docs}
+		run := Run{Model: (&model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"x"}` }}).ask,
+			Learned: learnedFrom(t, &sh, s, "2026-12-11"),
+			Read:    func(_ context.Context, link string) (Page, error) { return Page{Text: "Devnet 3 starts, " + link}, nil }}
+		res, _, err := run.Research(context.Background(), story, items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var read []string
+		for _, r := range res.Trail {
+			read = append(read, r.Link)
+		}
+		if len(read) < 2 || read[1] != pays {
+			t.Errorf("read %q, want %s, the form that paid, right after the item", read, pays)
+		}
+	}
+}
+
+// A story of many items reads them first, but goes on to other pages: each
+// turn after the first takes one item more at most while links wait that
+// may answer a question.
+func TestAStoryOfManyItemsStillFollowsLinks(t *testing.T) {
+	t.Parallel()
+	s := store.Story{ID: "s", Headline: "Devnet 3 starts"}
+	var items []store.Item
+	for i := range 12 {
+		id := fmt.Sprint("i", i)
+		s.Items = append(s.Items, id)
+		items = append(items, store.Item{ID: id, URL: fmt.Sprintf("https://news.example/devnet-3-starts-%d", i), Title: "Devnet 3 starts"})
+	}
+	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
+		// Every page gives a fact, so no question is given up.
+		_, link, _ := strings.Cut(user, "Page: ")
+		link, _, _ = strings.Cut(link, "\n")
+		return `{"facts":[{"quote":"Devnet 3 starts, ` + link + `"}],"links":[{"n":1,"for":[1,2]},{"n":2,"for":[1,2]}],"note":"x"}`
+	}}
+	run := Run{Model: m.ask, Questions: []string{"What exactly happened?", "Who is behind it?", "What comes next?", "What was before?", "Who pays?", "What does it cost?", "Who says so?", "Where?"},
 		Read: func(_ context.Context, link string) (Page, error) {
-			return Page{Link: link, Text: "Ethereum's gas limit, " + link}, nil
-		},
-		Embed: func(context.Context, []string) ([][]float32, error) { return nil, errors.New("the model is gone") }}
-	res, c, err := run.Research(context.Background(), s, items)
+			return Page{Text: "Devnet 3 starts, " + link, Links: []string{link + "/more-on-devnet-3", link + "/other-side"}}, nil
+		}}
+	res, _, err := run.Research(context.Background(), s, items)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var read []string
+	turns := map[int]int{}
 	for _, r := range res.Trail {
-		read = append(read, r.Link)
+		if r.Lead.Step == 0 {
+			turns[r.Turn]++
+		}
 	}
-	if want := []string{"https://news.example/a", about}; len(read) < 2 || !slices.Equal(read[:2], want) {
-		t.Errorf("read %q, want the item and then the page on the gas limit", read)
+	if turns[1] != perTurn {
+		t.Errorf("the first turn read %d items, want all %d of its pages", turns[1], perTurn)
 	}
-	if c.Compared != 0 || c.CompareFailed == 0 {
-		t.Errorf("compared %d, failed %d, want the failure counted", c.Compared, c.CompareFailed)
+	followed := len(res.Trail)
+	for _, n := range turns {
+		followed -= n
+	}
+	if turns[2] > 1 || followed == 0 {
+		t.Errorf("items by turn %v and %d links followed, want one item at most in the second turn", turns, followed)
+	}
+}
+
+// The web is searched for a question left open, and a site left alone is no
+// answer to it.
+func TestTheSearchGivesNoPageOfASiteLeftAlone(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	items[0].Links = nil
+	m := &model{narrow: keepAll, note: func(string) string { return `{"facts":[],"links":[],"note":"x"}` },
+		plan: func(string) string { return `{"answered":[],"leads":[],"own":[]}` }}
+	asked := false
+	run := Run{Model: m.ask, Learned: &Learned{Left: []string{"wall.example"}},
+		Read: func(_ context.Context, link string) (Page, error) { return Page{Text: "Devnet 3 starts, " + link}, nil },
+		Seek: func(_ context.Context, _ store.Research, _ []store.Question, fresh func(string) bool) []store.Lead {
+			asked = true
+			if fresh("https://wall.example/devnet") || !fresh("https://open.example/devnet") || fresh(items[0].URL) {
+				t.Error("a site left alone or a page read is fresh, or one to be read is not")
+			}
+			return nil
+		}}
+	if _, _, err := run.Research(context.Background(), s, items); err != nil || !asked {
+		t.Fatalf("searched %v, %v", asked, err)
+	}
+}
+
+// A page the app has is read from its own copy when the site refuses it, and
+// the trail says that the site did, so a story's own item there does not
+// open the site again for every link.
+func TestAPageReadFromTheAppsCopyStillSaysTheSiteRefused(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	items[0].Links = nil
+	run := Run{Model: (&model{narrow: keepAll, plan: noPlan, note: func(string) string {
+		return `{"facts":[{"quote":"Client teams started devnet 3 on Monday with every change of the fork."}],"links":[],"note":"x"}`
+	}}).ask, Now: func() time.Time { return day },
+		Read: func(context.Context, string) (Page, error) {
+			return Page{}, fmt.Errorf("%w, 403 Forbidden", sources.ErrRefused)
+		}}
+	res, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := res.Trail[0]; !r.Refused || r.Failed != "" || r.Facts != 1 {
+		t.Errorf("the item is kept as %+v, want its fact and that the site refused", r)
 	}
 }
 

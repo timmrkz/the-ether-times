@@ -23,8 +23,8 @@ report of 24 December 2026, 129 stories researched:
   the same.
 - A page of the app's own archive paid off about twice as often as a link
   followed, and was looked for last.
-- Sites that refused the app were asked again for every story. Of 36 asks
-  after two refusals in a row, 34 failed again.
+- Sites that refused the app were asked again for every story. Of 22 asks
+  after two refusals in a row, 21 failed again.
 - A page read did not say how it was found, so no report could show what
   finds good pages.
 
@@ -104,19 +104,28 @@ than about 20 stories of history.
 
 ## The decision
 
-Read from the briefs, 3, with the closeness from the embedding model.
+Read from the briefs, 3, with the closeness from the words a link shares
+with the news.
+
+The closeness was built twice, on the embedding model that groups the
+stories first. On the report below the two are level, 66 times in 100 each,
+the model 1 less, 7 less to 6 more. On the 31 stories since 21 December the
+model did better, 74 against 67, on 74 pairs, too few to build on. The
+words need no server. The model would have held about 1 GB beside the
+language model for as long as a story is researched, on a Mac of 32 GB. It
+is worth trying again once reports say more.
 
 - `research`, layer 3, weighs a lead by three things, `state.worth`: how
   often pages of its form paid off, how close it is to the story's news,
   and how many links it lies from the story's items.
-  - The closeness is the embedding model's, the one grouping asks, held
-    between the headline and the words of the link's address. An address
-    that says little, a post's, is read with what the page says around the
-    link, or its title when the app has the page. Without the model the
-    words shared with the headline stand in.
-  - What the story brought itself, the user's note, what an earlier brief
-    said, a dashboard's numbers, the news of the day a number broke, and a
-    page searched for on the web stay before the rest, as they were.
+  - The closeness is how many words of the headline stand in the link's
+    address, up to three. An address that says little, a post's, is read
+    with what the page says around the link, or its title when the app has
+    the page. What a page says around a link is never written.
+  - The user's note, what an earlier brief said, a dashboard's numbers, the
+    news of the day a number broke, and a page searched for on the web stay
+    before the rest, and the story's own items fill the first turn, as they
+    did. Each later turn reads one more of them at most while links wait.
   - The archive is asked for the story's headline before the first turn and
     for every open question once. Its pages take their turn with the links,
     by the same weights.
@@ -129,14 +138,15 @@ Read from the briefs, 3, with the closeness from the embedding model.
     of its fact that neither the headline nor the items state,
     `stories.Brought`, the rule `Reached` counts answers by.
   - A site is left alone when its last two asks were refused, a 401, a 403,
-    a 451 or the 202 of a check for robots. Nothing turns it back on: 20
+    a 451 or the 202 of a check for robots. Only the page reader says so,
+    `sources.ErrRefused`, since the same answer of GitHub's or X's API is
+    about a key or one post. A page read from the app's own copy after a
+    refusal counts as one. Nothing turns it back on: 20
     briefs later the refusals are out of the window, and it is asked again.
     The story's own item, a link in the note and a page the app has are
     read whatever the site did.
 - `store`, layer 4, keeps on each page read its lead, how it was found and
   from where, and the question it was read for, `Read.Lead`.
-- `cmd/ethertimes-app` holds one embedding model for the researches going
-  on, `meaningShared`, started once and stopped with the last of them.
 
 Nothing of it is on screen. The log says how many of the pages research
 chose paid off in each brief, once whenever that changed.
@@ -146,19 +156,24 @@ chose paid off in each brief, once whenever that changed.
 - Tried on the same report with the code as built, each brief with only
   what the ones before it taught, 859 pages of 70 stories: of two pages in
   one turn the better one is put first 66 times in 100, and 47 by the old
-  rule, 18 more, 9 to 27 with 90 % certainty. The third of a story's pages
-  it puts first paid off 18 times in 100, and the third it puts last 3
-  times. By the old rule that was 13 and 7.
+  rule, 19 more, 10 to 28 with 90 % certainty. The third of a story's pages
+  it puts first paid off 18 times in 100, and the third it puts last 4
+  times. By the old rule that was 13 and 7. How much each word and each
+  link away count was picked on these same pages, so the gain may be a
+  little smaller on new ones.
 - Nearly all of that comes from the comparison. The learned forms alone
   neither helped nor hurt yet, 1 less, 4 less to 2 more, since a brief
   teaches from about 90 pages. They cost nothing, and the log shows whether
   that changes.
 - Only pages research had opened could be counted, so what it gains from
   one it never opened is not known.
-- It costs a run about 50 short texts of the embedding model, which it
-  starts already: about 0.5 of its 220 seconds, reasoned from the user's
-  log, where 92 longer texts took 1.7 seconds with the start. What the
-  briefs teach is about 10 ms a brief, once after each write.
+- A page at the source is no longer read first for what it is: of the
+  third put first, 52 in 100 were repositories, specifications, forums and
+  dashboards, and now 32. They paid off 8 times in 100 and all others 12.
+  Whether that leaves more questions open is in the log, beside the share
+  that pays.
+- Weighing 100 links takes about 1 ms. What the briefs teach is about
+  10 ms a brief, once after each write.
 - Runs read hardly more pages: of 93 in the log, two ended since no link
   was left.
 - It was wrong if the share that pays in the log, about 1 in 10 before, is
