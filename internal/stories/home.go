@@ -34,7 +34,7 @@ const homeSystem = `You read one web page found while looking for the own site o
 // HomeAsk is the question that reads page for whether maker publishes
 // it on its own site.
 func HomeAsk(maker string, page Page) Ask {
-	return Ask{System: homeSystem, User: "Who we look for: " + cut(maker, 120) + "\n\n" + pageSaid(page), Schema: homeSchema, MaxTokens: 200}
+	return Ask{Name: "whose home a page is", System: homeSystem, User: "Who we look for: " + cut(maker, 120) + "\n\n" + pageSaid(page), Schema: homeSchema, MaxTokens: 200}
 }
 
 // ParseHome reads the model's answer to HomeAsk of page. The sentence

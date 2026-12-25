@@ -129,6 +129,8 @@ export const CALLS = {
   ForgetTag: kept(tag),
   OpenProfile: first,
   Searches: "asks",
+  Performance: "asks",
+  TimedRun: "asks",
   AddSearch: kept(plain),
   PauseSearch: kept(plain),
   RemoveSearch: kept(plain),

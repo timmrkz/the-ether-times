@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/research"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/exa"
@@ -182,7 +183,9 @@ func (f *Finder) Seek(ctx context.Context, m stories.Model, s Seeking) (Sought, 
 	}
 	var leave []string
 	f.Store.Read(func(d *store.Data) { leave = d.Excluded.Leave(sources.Social) })
-	got, cost, err := f.Kinds.Origins(ctx, f.Keys, f.Budgets, false, words, news.Add(-gapBefore), now, leave)
+	at, searching := trace.Start(ctx, "search the web")
+	got, cost, err := f.Kinds.Origins(at, f.Keys, f.Budgets, false, words, news.Add(-gapBefore), now, leave)
+	searching.End(err)
 	// One Exa was not paid for is no search: the next research of the
 	// story asks it again, and its row keeps why it failed, unless it was
 	// stopped or the money ran out just now, which is no fault of it.

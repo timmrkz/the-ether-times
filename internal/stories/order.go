@@ -277,8 +277,9 @@ const proposedScore = 4
 // story or one the judge says can wait, which go to Queued by their own
 // rules, see NumbersToQueue and WaitsToQueue, nor one whose news is
 // past, store.Brief.Aged, since the brief is the day's news, nor a hack
-// no source names the chain of, see chainlessHack. The taking
-// in itself is review.AutoQueue.
+// no source names the chain of, see chainlessHack, nor one whose items
+// hold no words, see Wordless. The taking in itself is
+// review.AutoQueue.
 //
 // queue is the hacks among the rest, for which the brief had no room, or
 // that can wait and found Queued full, see forward: they go to Queued, so
@@ -296,7 +297,7 @@ func ToTakeIn(b *store.Brief, acted, skip map[string]bool, least int) (in, queue
 	var best []*store.Story
 	for i := range b.Stories {
 		s := &b.Stories[i]
-		if s.State != "" || !untouched(b, s, acted) || !Proposed(*s) || skip[s.ID] || old[s.ID] || Code(*s, items) || DataStory(*s, items) || chainlessHack(*s, items) {
+		if s.State != "" || !untouched(b, s, acted) || !Proposed(*s) || skip[s.ID] || old[s.ID] || Code(*s, items) || DataStory(*s, items) || chainlessHack(*s, items) || Wordless(*s, items) {
 			continue
 		}
 		if CanWait(*s) {

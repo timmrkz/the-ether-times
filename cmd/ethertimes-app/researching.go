@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"ethertimes/engine"
+	"ethertimes/engine/trace"
 	"ethertimes/internal/discover"
 	"ethertimes/internal/research"
 	"ethertimes/internal/review"
@@ -59,8 +61,10 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 // taking back what Tim did, not work that ended meanwhile. as says
 // which it is: Research Tim pressed is research that is not taken, and
 // a Research a Relaunch ended is his still, see relaunched.
-func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.Editor, as workAs) (review.Today, error) {
+func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.Editor, as workAs) (_ review.Today, err error) {
 	pressed, behind := as.research && !as.taken, as.byApp
+	ctx, timing := startTimed(ctx, "research", pressed && !as.resumed, trace.Word("story", id), trace.Word("by", as.by()))
+	defer timing.EndWith(&err)
 	// The story may be carried into the next brief while the run goes, or
 	// waits its turn, and the run goes with it: everything it reads and
 	// tells is of the brief that holds the story then, issue 494.
@@ -88,9 +92,9 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	}
 	// Work that ends with no drafts, stopped, failed or ended by Z, no
 	// longer counts as worked on now, see review.Halted.
-	drafted := false
+	placed := false
 	defer func() {
-		if !drafted {
+		if !placed {
 			s.placed(s.review.Halted(brief, id))
 		}
 	}()
@@ -212,15 +216,17 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 			}
 		},
 		Told: func(t research.Turn) {
-			theLog.line(zerolog.InfoLevel, "research").Int("turn", t.Turn).Int("archive", t.Archive).Int("pages", t.Pages).Int("dead", t.Dead).Int("failed", t.Failed).Int("unfit", t.Unfit).Int("blank", t.Blank).Int("other", t.Other).Int("strayed", t.Strayed).Int("beside", t.Beside).
+			theLog.line(zerolog.InfoLevel, "research").Int("turn", t.Turn).Int("archive", t.Archive).Int("pages", t.Pages).Int("dead", t.Dead).Int("lost", t.Lost).Int("failed", t.Failed).Int("unfit", t.Unfit).Int("blank", t.Blank).Int("other", t.Other).Int("strayed", t.Strayed).Int("beside", t.Beside).
 				Int("facts", t.Facts).Int("dropped", t.Dropped).Int("cut", t.Cut).Int("closed", t.Closed).Int("reasons", t.Reasons).Int("led", t.Led).Int("elsewhere", t.Elsewhere).Bool("explore", t.Explore).Msg("a turn of research ended")
 		},
 	}
 	// The other briefs come from the shelf, so the run reads only its
 	// own brief from disk, issue 400.
 	built := time.Now()
+	at, step := trace.Start(ctx, "read the earlier briefs")
 	earlier, archive, learned, err := s.shelf.For(s.store.data, home(), s.store.data.Now())
 	if err != nil {
+		step.End(err)
 		return review.Today{}, err
 	}
 	run.Archive, run.Learned = archive, learned
@@ -230,7 +236,8 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	embed, done := e.Asking()
 	defer done()
 	run.Embed = embed
-	run.Earlier, best = research.Related(ctx, s.earlierPoints.Embed(embed, e.Embedder), story, items, earlier)
+	run.Earlier, best = research.Related(at, s.earlierPoints.Embed(embed, e.Embedder), story, items, earlier)
+	step.End(nil)
 	// The best scores say how near the line the closest earlier stories
 	// came, to set the line from a report.
 	theLog.line(zerolog.InfoLevel, "research").Int("items", len(items)).Bool("again", story.Found() != nil).Int64("waited_ms", time.Since(waited).Milliseconds()).
@@ -296,10 +303,24 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	draft := func(f float64) { tell(researchShare + (1-researchShare)*f) }
 	draft(0)
 	drafting := asksTold(e, draft)
-	round, _, took, err := drafting.Redraft(ctx, brief, id, "")
+	at, step = trace.Start(ctx, "draft")
+	round, _, took, err := drafting.Redraft(at, brief, id, "")
+	step.End(err)
 	theLog.line(zerolog.InfoLevel, "research").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("unwanted_bridges", took.Unwanted).Int("hyped", took.Hyped).Int("long_headlines", took.LongHeadlines).Int("torn", took.Torn).Int("short", took.Short).Int("core_misses", took.CoreMisses).Int("thin", took.Thin).Int("made", took.Made).EmbedObject(factCheckOf(took)).Msg("the drafts from the research file ended")
 	if err != nil && stopped(ctx) {
 		return s.stoppedToday()
+	}
+	if errors.Is(err, stories.ErrNothingSaid) {
+		// No failure: the log at the foot of the pane says it, and no
+		// toast comes over the work of a story the app researched by
+		// itself.
+		theLog.line(zerolog.InfoLevel, "research").Str("story", id).Msg("no drafts were written, since the story's items hold no words and research found none")
+		err := s.review.NothingSaid(brief, id, s.store.data.Now())
+		// Off the stories worked on before Today is read, so what the press
+		// answers shows it where it now stands.
+		s.placed(s.review.Halted(brief, id))
+		placed = true
+		return s.worked(err)
 	}
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("the drafts from the research file failed")
@@ -315,7 +336,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		s.answerReached(brief, id, round, c.Answer, sought.Key)
 	}
 	draft(1)
-	drafted = true
+	placed = true
 	if !pressed {
 		// Its drafts landing place it with no act, see review.Ended, so
 		// showing them after changes nothing more and logs no act either.
@@ -502,6 +523,8 @@ func (t *turn) takeAs(ctx context.Context, place func(int), behind bool) (func()
 		}
 	}
 	t.line = slices.Insert(t.line, at, w)
+	_, waiting := trace.Start(ctx, "wait in line", trace.Int("place", at+1))
+	defer waiting.EndWith(nil)
 	if at == len(t.line)-1 {
 		place(len(t.line))
 	} else {
@@ -966,12 +989,13 @@ func (s *EtherTimes) readPage(ctx context.Context, link string) (research.Page, 
 	if err != nil {
 		return research.Page{}, err
 	}
+	text := cmp.Or(l.Laid, l.Text)
 	// An item keeps 600 letters of what GitHub says of a link. Research reads
 	// a release or a README as far as any other page.
-	if whole := sources.Plain(l.Whole, page.MaxText); utf8.RuneCountInString(l.Text) <= sources.MaxLinked && len(whole) > len(l.Text) {
-		l.Text = whole
+	if whole := sources.Plain(l.Whole, page.MaxText); l.Laid == "" && utf8.RuneCountInString(l.Text) <= sources.MaxLinked && len(whole) > len(l.Text) {
+		text = whole
 	}
-	return research.Page{Link: link, Title: l.Title, Text: l.Text, Whole: l.Whole, Links: l.Links, Said: l.Said, Profiles: l.Profiles, Paywall: l.Paywall}, nil
+	return research.Page{Link: link, Title: l.Title, Text: text, Whole: l.Whole, Links: l.Links, Said: l.Said, Profiles: l.Profiles, Paywall: l.Paywall}, nil
 }
 
 // placed tells the window a place the app gave a story by itself, see

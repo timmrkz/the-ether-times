@@ -15,6 +15,7 @@
 package page
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -59,7 +60,7 @@ var ErrNoText = errors.New("the page has no text the app can read, it may be dra
 // PDF. Anything else, a picture, is not read. The key is not used: a page
 // is asked for with none.
 func (r Reader) Follow(ctx context.Context, link, _ string) (store.Linked, error) {
-	l, _, err := r.Article(ctx, link)
+	l, _, _, err := r.read(ctx, link, true)
 	return l, err
 }
 
@@ -67,7 +68,7 @@ func (r Reader) Follow(ctx context.Context, link, _ string) (store.Linked, error
 // it was published too, as the page says it, Published, or the zero
 // Date for a page that does not say.
 func (r Reader) Article(ctx context.Context, link string) (store.Linked, Date, error) {
-	l, at, _, err := r.read(ctx, link)
+	l, at, _, err := r.read(ctx, link, false)
 	return l, at, err
 }
 
@@ -92,11 +93,14 @@ type Cite struct {
 // with what the page says around each, the first of each link, in the
 // order of Links.
 func (r Reader) Cites(ctx context.Context, link string) (store.Linked, []Cite, error) {
-	l, _, cites, err := r.read(ctx, link)
+	l, _, cites, err := r.read(ctx, link, false)
 	return l, cites, err
 }
 
-func (r Reader) read(ctx context.Context, link string) (store.Linked, Date, []Cite, error) {
+// read reads the page link leads to, in lines too where lay says so, see
+// store.Linked.Laid: that reads the page a second time, and only research
+// has a use for it.
+func (r Reader) read(ctx context.Context, link string, lay bool) (store.Linked, Date, []Cite, error) {
 	if !r.Follows(link) {
 		return store.Linked{}, Date{}, nil, sources.ErrNotFollowed
 	}
@@ -116,7 +120,13 @@ func (r Reader) read(ctx context.Context, link string) (store.Linked, Date, []Ci
 	switch {
 	case strings.HasPrefix(kind, "text/html"):
 		var raw []Cite
-		l, raw = parse(ans.Body)
+		var desc string
+		l, raw, desc = parse(ans.Body)
+		if lay {
+			lines := laid(ans.Body, desc)
+			l.Laid = fitting(lines, MaxText)
+			l.Whole = cmp.Or(fitting(lines, sources.MaxWhole), l.Whole)
+		}
 		says := saysOf(ans.Body)
 		at, l.Paywall = says.published(), says.paywall()
 		cites = absolute(link, raw)
@@ -205,7 +215,7 @@ const enough = 200
 // article on EthBench was the ticker alone, report of 25 December 2026.
 // Everything it gives is plain text.
 func Parse(doc []byte) store.Linked {
-	l, cites := parse(doc)
+	l, cites, _ := parse(doc)
 	l.Links = make([]string, len(cites))
 	for i, c := range cites {
 		l.Links[i] = c.Link
@@ -235,8 +245,8 @@ func (c *cite) said() string {
 }
 
 // parse is Parse with the links as cites, of the part its text is read
-// from, in the order they stand.
-func parse(doc []byte) (store.Linked, []Cite) {
+// from, in the order they stand, and the page's description.
+func parse(doc []byte) (store.Linked, []Cite, string) {
 	var (
 		title, ogTitle, desc, ogDesc string
 		inTitle                      bool
@@ -355,11 +365,12 @@ func parse(doc []byte) (store.Linked, []Cite) {
 	for i, c := range links {
 		cites[i] = Cite{Link: c.href, Said: c.said()}
 	}
+	desc = sources.Plain(first(ogDesc, desc), sources.MaxTitle)
 	return store.Linked{
 		Title: sources.Plain(first(ogTitle, title), sources.MaxTitle),
-		Text:  joined(sources.Plain(first(ogDesc, desc), sources.MaxTitle), sources.Plain(said, MaxText)),
+		Text:  joined(desc, sources.Plain(said, MaxText)),
 		Whole: sources.Plain(said, sources.MaxWhole),
-	}, cites
+	}, cites, desc
 }
 
 // maxLinks is the most links of a page kept, from the part its text is

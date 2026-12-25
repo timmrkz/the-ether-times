@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -125,7 +126,9 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 		Says    string `json:"says"`
 		Answers string `json:"answers"`
 	}
-	got, err := ask[map[string]line](ctx, r.Model, "the answers in what was read", stories.Ask{System: againSystem, User: w.String() + againAsk, Schema: againSchema(counts), MaxTokens: 100*len(asked) + 20})
+	at, looking := trace.Start(ctx, "look through what was read", trace.Int("questions", len(asked)))
+	got, err := ask[map[string]line](at, r.Model, "the answers in what was read", stories.Ask{System: againSystem, User: w.String() + againAsk, Schema: againSchema(counts), MaxTokens: 100*len(asked) + 20})
+	looking.End(err)
 	if err != nil {
 		return
 	}
@@ -237,7 +240,9 @@ func (st *state) titled(page string) string {
 }
 
 // passages is everything the run has that may answer a question: the facts
-// of its file about the story, and the pages it read, in pieces.
+// of its file about the story, and the lines of the pages it read, as facts, see
+// linesOf. A run of text too long to be one, a release's list in one line, is
+// told in pieces, but for a table's: nothing says whose its numbers are.
 func (st *state) passages() []again {
 	var out []again
 	for _, f := range st.res.Facts {
@@ -249,9 +254,15 @@ func (st *state) passages() []again {
 		// A page searched for is about the story by what its question names.
 		lead := st.led[page.Link]
 		lead.Link = page.Link
-		for _, words := range pieces(cmp.Or(page.Whole, page.Text)) {
-			if st.tells(lead, page, words) {
-				out = append(out, again{at: i + 1, page: page.Link, words: words})
+		for _, l := range linesOf(page.Title, cmp.Or(page.Whole, page.Text)) {
+			told := []string{l.fact}
+			if l.fact == "" && !store.Tabled(l.text) {
+				told = pieces(l.text)
+			}
+			for _, words := range told {
+				if words = factOf(words); words != "" && st.tells(lead, page, words) {
+					out = append(out, again{at: i + 1, page: page.Link, words: words})
+				}
 			}
 		}
 	}

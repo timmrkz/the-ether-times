@@ -56,6 +56,7 @@ import (
 	"sync"
 	"time"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/keys"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
@@ -65,6 +66,10 @@ import (
 // again within it is not news twice. Item texts are kept as long, and
 // each collection takes out those of older briefs, see store.Forget.
 const Kept = 60 * 24 * time.Hour
+
+// errBefore is how the span of the briefs before a collection ends when one
+// of them could not be read. Why is in the error Collect gives.
+var errBefore = errors.New("the briefs before could not be read")
 
 // Parallel is how many sources are read at once when the collector does
 // not say: one for each core the machine gives the program, so a Mac
@@ -326,6 +331,8 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 		}
 		told(first)
 	}
+	_, before := trace.Start(ctx, "read the briefs before")
+	defer before.End(errBefore)
 	// What the dashboards are read by: how far the moves Tim took in went,
 	// and how the findings of each kind of place fared, in the briefs a
 	// source's probation counts.
@@ -354,6 +361,7 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	if err != nil {
 		return Result{}, err
 	}
+	before.End(nil)
 	var due []store.Source
 	var usual map[store.SourceKind]history
 	c.Store.Read(func(d *store.Data) {
@@ -399,22 +407,30 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 		fl.followLate(ctx, brief.Items, sources.NewRoom(longest, c.Store.Now), perHost)
 	})
 	for try := 0; len(round) > 0 && ctx.Err() == nil; try++ {
-		if try > 0 && c.Wait != nil && c.Wait(ctx, Waits[try-1]) != nil {
-			break
+		if try > 0 && c.Wait != nil {
+			_, waiting := trace.Start(ctx, "wait to ask again", trace.Int("sources", len(round)))
+			err := c.Wait(ctx, Waits[try-1])
+			waiting.End(err)
+			if err != nil {
+				break
+			}
 		}
 		round = c.readAll(ctx, p, round, try, parallel, perHost)
-		w.flush()
+		w.save(ctx)
 	}
 	late.Wait()
 	w.keepLate(fl.late)
-	w.flush()
+	w.save(ctx)
 	w.result.Stopped = ctx.Err() != nil && w.done < len(due)
 	// Items are kept Kept, then only what a brief ran keeps its words,
 	// as part of a collection, so nothing runs on a timer. Once what was
 	// read is written: a brief that cannot be written now keeps its
 	// words until the next collection, and the day's items are not lost
 	// for it.
-	if w.result.Forgot, err = c.Store.Forget(now.Add(-Kept)); err != nil {
+	_, forgetting := trace.Start(ctx, "forget old items")
+	w.result.Forgot, err = c.Store.Forget(now.Add(-Kept))
+	forgetting.End(err)
+	if err != nil {
 		w.result.ForgetFailed = err.Error()
 	}
 	w.result.Followed = fl.following()
@@ -518,10 +534,20 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 				// The room counts from the round's start, so a source read
 				// late in it has what is left.
 				room := sources.NewRoom(max(0, rooms[src.ID]-c.Store.Now().Sub(start)), c.Store.Now)
-				reading, stop := hang.begin(ctx, src, c.Kinds[src.Kind])
+				at, one := trace.Start(ctx, "read a source", trace.Int("source", src.ID), trace.Word("kind", string(src.Kind)), trace.Int("try", try+1))
+				reading, stop := hang.begin(at, src, c.Kinds[src.Kind])
 				r := c.read(reading, src, from, p.budgets, p.briefs, p.ran[src.ID], p.bars, p.w.isSeen, limits{most, callsCutoff(src, p.w.total), room})
 				stop()
 				l.done(src)
+				one.Know(trace.Int("found", len(r.res.Items)))
+				if r.skipped != "" {
+					one.Know(trace.Yes("skipped", true))
+				}
+				// How much of it went into work that could wait, see
+				// sources.Room.
+				if r.filled > 0 {
+					one.Know(trace.Int("filled_ms", r.filled.Milliseconds()))
+				}
 				// What goes past the cut-off is left out before its links
 				// are followed, so a burst of spam costs nothing more.
 				r.cut, r.kept = trim(&r.res, most, cutBelow(src, from), p.w.isSeen)
@@ -529,6 +555,7 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 					p.mu.Lock()
 					later = append(later, src)
 					p.mu.Unlock()
+					one.End(r.err)
 					hang.done(ctx)
 					continue
 				}
@@ -537,8 +564,9 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 				// links a collection reads to the sources that tell
 				// first. Find sources follows them, see store.Wire.
 				if r.err == nil && r.skipped == "" && src.State != store.Wire {
-					p.fl.follow(ctx, r.res.Items, p.w.isSeen)
+					p.fl.follow(at, r.res.Items, p.w.isSeen)
 				}
+				one.End(r.err)
 				p.w.write(ctx, src, r, try+1)
 				hang.done(ctx)
 			}
@@ -953,6 +981,13 @@ func (w *writer) flush() {
 	if err != nil {
 		w.failed(err)
 	}
+}
+
+// save is flush, timed.
+func (w *writer) save(ctx context.Context) {
+	_, saving := trace.Start(ctx, "save what was read")
+	w.flush()
+	saving.End(nil)
 }
 
 // ran is the items of the stories that were in the briefs before the

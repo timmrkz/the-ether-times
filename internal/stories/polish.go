@@ -91,7 +91,7 @@ func PolishAsk(mine store.Draft, style string) Ask {
 	var user strings.Builder
 	fmt.Fprintf(&user, "Tim's headline: %s\n\nTim's blurb:\n%s\n\n", cut(oneLine(mine.Headline), headlineMost), cut(strings.TrimSpace(mine.Blurb), polishMost))
 	fmt.Fprintf(&user, "The polished blurb has at most %d words, as his has, and fewer once repeats are cut.\n", words)
-	return Ask{System: system, User: user.String(), Schema: polishSchema, MaxTokens: polishMost/3 + 40, Think: polishThink}
+	return Ask{Name: "the polish of a card", System: system, User: user.String(), Schema: polishSchema, MaxTokens: polishMost/3 + 40, Think: polishThink}
 }
 
 // polishSchema is the polish's answer: the blurb, and no headline.

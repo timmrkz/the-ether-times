@@ -101,7 +101,7 @@ func GapAsk(questions []string, headline, core string, today time.Time) Ask {
 	for i, q := range questions {
 		fmt.Fprintf(&user, "\n%d. %s", i+1, cut(oneLine(q), 400))
 	}
-	return Ask{System: gapSystem, User: user.String(), Schema: gapSchema(len(questions)), MaxTokens: 100 + 50*len(questions)}
+	return Ask{Name: "the gap to search for", System: gapSystem, User: user.String(), Schema: gapSchema(len(questions)), MaxTokens: 100 + 50*len(questions)}
 }
 
 // gapSchema is the answer to GapAsk of n questions.
@@ -196,7 +196,7 @@ func PickGap(ctx context.Context, m Model, questions []string, headline, core st
 // OpeningAsk is the question that writes the opening of s from its
 // items, as the judge reads them.
 func OpeningAsk(s store.Story, items map[string]store.Item) Ask {
-	return Ask{System: openingSystem, User: "The posts:\n\n" + storyText(s, items, nil, judged), Schema: openingSchema, MaxTokens: 200}
+	return Ask{Name: "the opening of a story", System: openingSystem, User: "The posts:\n\n" + storyText(s, items, nil, judged), Schema: openingSchema, MaxTokens: 200}
 }
 
 // ParseOpening reads the model's answer to OpeningAsk.
@@ -287,7 +287,7 @@ const originSystem = originQuestion + `Answer with JSON.`
 // OriginAsk is the question that judges page against the news it was
 // found for, named by its headline.
 func OriginAsk(headline string, page Page) Ask {
-	return Ask{System: originSystem, User: "The news: " + cut(headline, 300) + "\n\n" + pageSaid(page), Schema: originSchema, MaxTokens: 200}
+	return Ask{Name: "where a page has its news from", System: originSystem, User: "The news: " + cut(headline, 300) + "\n\n" + pageSaid(page), Schema: originSchema, MaxTokens: 200}
 }
 
 // pageSaid is page as a question gives it to the model: its address,
@@ -386,7 +386,7 @@ func TrailAsk(headline string, page Page, cites []string) Ask {
 			fmt.Fprintf(&user, "%d. %s\n", i+1, cut(oneLine(c), 300))
 		}
 	}
-	return Ask{System: trailSystem, User: user.String(), Schema: trailSchema, MaxTokens: 240 + chainMost/4}
+	return Ask{Name: "the trail of a page", System: trailSystem, User: user.String(), Schema: trailSchema, MaxTokens: 240 + chainMost/4}
 }
 
 // TrailJudged is the model's verdict on a page on a trail, and the
@@ -504,7 +504,7 @@ func FitAsk(site string, titles []string) Ask {
 		}
 		user.WriteString("- " + cut(t, 200) + "\n")
 	}
-	return Ask{System: fitSystem, User: user.String(), Schema: fitSchema, MaxTokens: 120}
+	return Ask{Name: "whether a site fits", System: fitSystem, User: user.String(), Schema: fitSchema, MaxTokens: 120}
 }
 
 // ParseFit reads the model's answer to FitAsk of titles. The title it

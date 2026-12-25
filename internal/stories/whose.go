@@ -76,7 +76,7 @@ func (c factCheck) numbersAsk() (Ask, []int) {
 		}
 	}
 	user.WriteString(numbersAsked)
-	return Ask{System: numbersSystem, User: user.String(), Choices: sameOrNot, MaxTokens: len(at)*(numberNote/2+12) + 20,
+	return Ask{Name: "the numbers of the fact check", System: numbersSystem, User: user.String(), Choices: sameOrNot, MaxTokens: len(at)*(numberNote/2+12) + 20,
 		Schema: fmt.Sprintf(`{"type":"object","additionalProperties":false,"required":["checks"],"properties":{"checks":{"type":"array","minItems":%d,"maxItems":%d,"items":{"type":"object","additionalProperties":false,"required":["lines","same"],"properties":{"lines":{"type":"string","maxLength":%d},"same":{"enum":["yes","no"]}}}}}}`,
 			len(at), len(at), numberNote)}, at
 }
@@ -216,7 +216,7 @@ func (c factCheck) ownersAsk() (Ask, []int) {
 		fmt.Fprintf(&user, "%d. %s, %s: %s\n", len(at), who, number, cut(oneLine(line), numberRead))
 	}
 	user.WriteString(ownersAsked)
-	return Ask{System: ownersSystem, User: user.String(), Choices: owners, Schema: oneOf(owners, len(at)), MaxTokens: len(at)*6 + 20}, at
+	return Ask{Name: "the owners of the fact check", System: ownersSystem, User: user.String(), Choices: owners, Schema: oneOf(owners, len(at)), MaxTokens: len(at)*6 + 20}, at
 }
 
 // ParseOwners reads the odds of owners for n sentences, and gives how

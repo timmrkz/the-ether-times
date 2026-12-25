@@ -161,7 +161,8 @@ const maxFrontier = 100
 
 // newState readies res for a run on the story s: the research questions
 // of Settings open, Tim's note left to readNote, the questions not found last time
-// open again, and the story's items and their links on the frontier.
+// or closed by pages that gave nothing open again, which nobody could ask
+// again before, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string, written usage) *state {
 	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
 	for _, w := range stories.Terms(st.news()) {
@@ -181,8 +182,8 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 	// Research kept before share buttons were left out may hold some.
 	res.Frontier = slices.DeleteFunc(res.Frontier, func(l store.Lead) bool { return shareLink(l.Link) })
 	for i := range res.Questions {
-		if res.Questions[i].State == store.QuestionUnfound {
-			res.Questions[i].State = store.QuestionOpen
+		if q := &res.Questions[i]; q.State == store.QuestionUnfound || q.State == store.QuestionDead {
+			q.State, q.Dead = store.QuestionOpen, 0
 		}
 	}
 	// The questions of Settings as they stand now: one taken out is set
@@ -843,7 +844,7 @@ func (st *state) subjectOn(link string) subject {
 // nothing of Securitize, so a draft set them beside the story with
 // nothing between. Empty for a page without one.
 func (st *state) beside(link string, page Page) string {
-	for _, s := range stories.Sentences(page.Text) {
+	for _, s := range stories.Sentences(store.Prose(page.Text)) {
 		if n := len(strings.Fields(s)); n >= bridgeLeast && utf8.RuneCountInString(s) <= sentenceMost && st.subjectOn(link).in("", "", s) {
 			return s
 		}

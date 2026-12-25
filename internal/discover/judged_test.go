@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"ethertimes/engine/trace/tracetest"
 	"ethertimes/internal/collect"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
@@ -195,9 +196,22 @@ func TestTheModelWritesTheSearchAndPicksThePageWhereTheStoryStarted(t *testing.T
 	release := "https://github.com/origin/client/releases/tag/v1.0.0"
 	e.answers["Version 1.0.0 of our client is out."] = []sources.Origin{{Link: release, Title: "Version 1.0.0 of the client", At: now.Add(-2 * 24 * time.Hour)}}
 	m.verdicts[release] = stories.Origin
-	res, err := f.Find(context.Background(), nil)
+	ctx, spans := tracetest.On(context.Background(), f.Store.Now)
+	res, err := f.Find(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// Each step of the run is timed, down to each site and source asked.
+	if got, want := spans.Tree(), `follow the trails
+search where stories started
+  search the web
+  search the web
+ask the sites sites=1
+  ask a site
+read what was found
+  read a source kind=feed found=1
+`; got != want {
+		t.Errorf("the spans are\n%s\nwant\n%s", got, want)
 	}
 	if !slices.Equal(e.asked, []string{"Today we turn on blob streaming in our node.", "Version 1.0.0 of our client is out."}) {
 		t.Errorf("Exa was asked %q, want the openings the model wrote", e.asked)

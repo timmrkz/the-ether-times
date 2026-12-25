@@ -369,3 +369,21 @@ func TestAnAnswerIsKeptWhole(t *testing.T) {
 		}
 	}
 }
+
+// A row of a table far down a page answers with the names of its columns and
+// of what the page is about, and one that has lost its columns answers
+// nothing: RISE's numbers stood beside Base's name, issue 600.
+func TestARowOfAPageAnswersWithItsNames(t *testing.T) {
+	t.Parallel()
+	st := newState(&store.Research{}, store.Story{ID: "s", Headline: "Uniswap grows"}, nil, nil, nil)
+	st.had = []Page{{Link: "https://defillama.com/protocol/uniswap", Title: "Uniswap - DefiLlama", Text: "# Uniswap ($UNI)",
+		Whole: "# Uniswap ($UNI)\n* Total Value Locked $2.66b\n#\n|| Name | DEX Volume (24h)\n| Uniswap | $558.31m\n188.53+41.4% 603.98 on 21 Aug 2026 847.46 M+5.23% 1.00 3 Uniswap Chain"}}
+	var got []string
+	for _, p := range st.passages() {
+		got = append(got, p.words)
+	}
+	want := []string{"Uniswap ($UNI)", "Uniswap ($UNI): Total Value Locked $2.66b", "Uniswap ($UNI), Uniswap, DEX Volume (24h): $558.31m"}
+	if !slices.Equal(got, want) {
+		t.Errorf("the page tells %q, want %q", got, want)
+	}
+}
