@@ -189,10 +189,11 @@ func repeats(answer, question string) bool {
 }
 
 // answeredBy marks question id answered by the passage p, which becomes a
-// fact of the file where it is none yet.
+// fact of the file where none holds all of it: the address of the contract
+// that was exploited stood behind the words a fact had kept.
 func (st *state) answeredBy(id int, p again) {
 	if i := slices.IndexFunc(st.res.Facts, func(f store.Fact) bool {
-		return f.Page == p.page && f.Beside == "" && (strings.Contains(f.Quote, p.words) || strings.Contains(p.words, f.Quote))
+		return f.Page == p.page && f.Beside == "" && strings.Contains(f.Quote, p.words)
 	}); p.fact == 0 && i >= 0 {
 		p.fact = st.res.Facts[i].ID
 	}

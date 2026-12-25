@@ -345,3 +345,23 @@ func BenchmarkLookAgain(b *testing.B) {
 		Run{Model: m.ask}.lookAgain(b.Context(), st, new(Counts), againQuestions)
 	}
 }
+
+// The fact an answer is kept as holds the answer, not only the words before
+// it that a fact of the file has already.
+func TestAnAnswerIsKeptWhole(t *testing.T) {
+	t.Parallel()
+	const page, words = "https://a.example", "Butter was exploited through its router 0xEE03."
+	st := newState(&store.Research{}, store.Story{ID: "s"}, nil, nil, nil)
+	st.res.Facts = []store.Fact{{ID: 1, Quote: "Butter was exploited", Page: page}}
+	st.res.Questions = []store.Question{{ID: 1, State: store.QuestionOpen}, {ID: 2, State: store.QuestionOpen}}
+	st.answeredBy(1, again{page: page, words: words})
+	st.answeredBy(2, again{page: page, words: "router 0xEE03"})
+	if len(st.res.Facts) != 2 || st.res.Facts[1].Quote != words {
+		t.Fatalf("the facts are %+v, want the whole sentence kept once", st.res.Facts)
+	}
+	for _, q := range st.res.Questions {
+		if !slices.Equal(q.Answer, []int{2}) {
+			t.Errorf("question %d is answered by %v, want the whole sentence", q.ID, q.Answer)
+		}
+	}
+}
