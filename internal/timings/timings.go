@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strings"
 	"time"
 
 	"ethertimes/engine/trace"
@@ -77,6 +78,30 @@ type line struct {
 	Kept    int64  `json:"kept"`
 	Place   int    `json:"place"`
 	Behind  string `json:"behind"`
+	// After says on Find sources that it was the batch after a Collect, and
+	// on a wait for a slot, as a number, how many asks stood before it.
+	After any `json:"after"`
+}
+
+// Does is what a step did with its time, for a run's time split in three
+// and for its drawing.
+type Does string
+
+const (
+	// Models is the language model at work, and Waits a step that waited
+	// for something. Every other step is neither.
+	Models Does = "model"
+	Waits  Does = "wait"
+)
+
+func does(name string) Does {
+	switch {
+	case name == readPrompt || name == writeAnswer || name == loading:
+		return Models
+	case strings.HasPrefix(name, "wait "):
+		return Waits
+	}
+	return ""
 }
 
 func (l *line) ended() time.Time { return l.Began.Add(time.Duration(l.MS) * time.Millisecond) }
@@ -119,6 +144,7 @@ type Step struct {
 	// In is the step it is part of, "" for the run itself.
 	In   string `json:"in"`
 	Name string `json:"name"`
+	Does Does   `json:"does"`
 	// At is when it began, in ms after its run did.
 	At  int64         `json:"at"`
 	MS  int64         `json:"ms"`
@@ -144,7 +170,7 @@ func Steps(r io.Reader, key string, began time.Time) ([]Step, error) {
 		if l.key() != key || l.End == trace.Running {
 			return
 		}
-		steps = append(steps, Step{ID: l.Span, In: l.In, Name: l.Name, At: l.Began.Sub(began).Milliseconds(), MS: l.MS,
+		steps = append(steps, Step{ID: l.Span, In: l.In, Name: l.Name, Does: does(l.Name), At: l.Began.Sub(began).Milliseconds(), MS: l.MS,
 			End: l.End, Ask: l.Ask, Source: l.Source, Story: l.Story})
 	})
 	return steps, err

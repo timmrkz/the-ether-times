@@ -73,6 +73,7 @@ func aWeek() *file {
 				{name: "check the facts", at: 1500 + drafts.ms, ms: 12_000, in: []step{ask("the fact check", 1500+drafts.ms, 0, 2000, 10_000)}}}})
 			f.ran(at.Add(40*time.Minute), step{name: "polish", ms: vary(7000, 4000, i), more: `"story":"s3"`, in: []step{ask("the polish of a card", 200, 0, 1200, 5000)}})
 		}
+		f.ran(noon.AddDate(0, 0, -d).Add(9*time.Hour), step{name: "find sources", ms: vary(310_000, 60_000, d), more: `"after":false`, in: []step{{name: "follow the trails", ms: 40_000}, {name: "ask the sites", at: 40_000, ms: 180_000, more: `"sites":48`}, {name: "read what was found", at: 220_000, ms: 80_000}}})
 		f.ran(noon.AddDate(0, 0, -d), step{name: "load the language model", ms: vary(7800, 2600, d)})
 	}
 	return f

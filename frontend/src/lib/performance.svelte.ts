@@ -15,23 +15,34 @@ class Performance {
   step = $state("");
   page = $state.raw<PerformancePage | null>(null);
   problem = $state("");
-  private reads = 0;
+  private reading: Promise<void> | null = null;
+  private again = false;
 
-  // A ticket on every read, so an answer older than one already shown is
-  // dropped. A read that fails says why in the page's place, until one was
-  // shown.
+  // One read at a time: one asked for while another is out is made once
+  // that is back, for all who asked, since runs begin and end close
+  // together. A read that fails says why in the page's place, until one
+  // was shown.
   load(): Promise<void> {
-    const ticket = ++this.reads;
-    return api
+    if (this.reading) {
+      this.again = true;
+      return this.reading;
+    }
+    this.reading = api
       .performance(Number(this.days))
       .then((page) => {
-        if (ticket !== this.reads) return;
         this.page = page;
         this.problem = "";
       })
       .catch((e) => {
-        if (ticket === this.reads) this.problem = errorText(e);
+        this.problem = errorText(e);
+      })
+      .then(() => {
+        this.reading = null;
+        if (!this.again) return;
+        this.again = false;
+        return this.load();
       });
+    return this.reading;
   }
 
   // One of the page's own links: a run or a step, on its tab.

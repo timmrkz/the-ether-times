@@ -64,6 +64,8 @@ type appLog struct {
 	// log and with a cap of its own too, see timings.go.
 	times     *lumberjack.Logger
 	timesRoot atomic.Pointer[zerolog.Logger]
+	// ran is told once the line of a run that began or ended is written.
+	ran atomic.Pointer[func()]
 	// One start of the app, so a restart is seen and two runs never mix.
 	run    string
 	recent recentLines

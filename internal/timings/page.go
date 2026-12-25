@@ -28,6 +28,9 @@ type Page struct {
 	// Asks is what the language model's time went into, by which ask it
 	// was: the reading and the writing alone, with no wait.
 	Asks []Sum `json:"asks"`
+	// Work is the same time by the run it was asked in: a Research, a
+	// Write, a Collect.
+	Work []Sum `json:"work"`
 	// Behind is what the asks that waited for a slot waited for, by the
 	// name of the run that held it.
 	Behind []Sum `json:"behind"`
@@ -53,6 +56,8 @@ type Run struct {
 	Model  int64 `json:"model"`
 	Waited int64 `json:"waited"`
 
+	// batch says it is the batch of Find sources after a Collect.
+	batch bool
 	// at is Began where the Mac was, whose day it counts to.
 	at time.Time
 }
@@ -90,6 +95,7 @@ type Reading struct {
 	runs   []Run
 	steps  map[string]*tally
 	asks   map[string]*tally
+	work   map[string]*tally
 	behind map[string]*tally
 	// points are the measures of a run, by the measure.
 	points map[string][]Point
@@ -97,12 +103,15 @@ type Reading struct {
 	days  map[string]map[string]*day
 	speed map[string]*spoken
 	out   map[string]*Outlier
-	// slowest is how often each source was the slowest of a Collect, with
-	// the times it took then, and collects of how many.
-	slowest  map[int64][]Point
+	// slowest is how often each source was the slowest of a Collect, and
+	// collects of how many.
+	slowest  map[int64][]slowed
 	collects int
-	// held are the runs a source held up.
-	held map[string]bool
+	// held are the runs a source held up, and holders those sources.
+	held    map[string]bool
+	holders map[int64]bool
+	// waited is how long the asks of a run waited that are named for it.
+	waited map[string]int64
 }
 
 // going is a run whose end was not read yet, with the steps that ended.
@@ -144,9 +153,9 @@ type tally struct {
 // the days since from.
 func New(app string, from time.Time) *Reading {
 	return &Reading{app: app, from: from,
-		open: map[string]*going{}, names: map[string]string{}, steps: map[string]*tally{}, asks: map[string]*tally{}, behind: map[string]*tally{},
+		open: map[string]*going{}, names: map[string]string{}, steps: map[string]*tally{}, asks: map[string]*tally{}, work: map[string]*tally{}, behind: map[string]*tally{},
 		points: map[string][]Point{}, days: map[string]map[string]*day{}, speed: map[string]*spoken{}, out: map[string]*Outlier{},
-		slowest: map[int64][]Point{}, held: map[string]bool{},
+		slowest: map[int64][]slowed{}, held: map[string]bool{}, holders: map[int64]bool{}, waited: map[string]int64{},
 	}
 }
 
@@ -196,7 +205,7 @@ func (r *Reading) Page() Page {
 		r.ended(key, g)
 	}
 	clear(r.open)
-	p := Page{Runs: append([]Run{}, r.runs...), Steps: sums(r.steps), Asks: sums(r.asks), Behind: sums(r.behind)}
+	p := Page{Runs: append([]Run{}, r.runs...), Steps: sums(r.steps), Asks: sums(r.asks), Work: sums(r.work), Behind: sums(r.behind)}
 	slices.SortStableFunc(p.Runs, func(a, b Run) int { return cmp.Compare(b.Began, a.Began) })
 	p.Measures = r.measures()
 	p.Out = r.outliers(p.Measures)
@@ -206,7 +215,7 @@ func (r *Reading) Page() Page {
 // ended takes in a run whose end is known, and lets go of its steps.
 func (r *Reading) ended(key string, g *going) {
 	b := g.begin
-	run := Run{Key: key, Name: b.Name, Began: b.Began.UnixMilli(), MS: b.MS, End: b.End, Build: b.Build, Story: b.Story, at: b.Began}
+	run := Run{Key: key, Name: b.Name, Began: b.Began.UnixMilli(), MS: b.MS, End: b.End, Build: b.Build, Story: b.Story, at: b.Began, batch: b.After == true}
 	var model, waits []span
 	for _, s := range g.steps {
 		switch {
@@ -215,9 +224,9 @@ func (r *Reading) ended(key string, g *going) {
 			run.Found += s.Found
 		case s.Name == judgeStory:
 			run.Judged++
-		case s.Name == readPrompt || s.Name == writeAnswer || s.Name == loading:
+		case does(s.Name) == Models:
 			model = append(model, spanOf(s))
-		case strings.HasPrefix(s.Name, "wait "):
+		case does(s.Name) == Waits:
 			waits = append(waits, spanOf(s))
 		}
 	}
@@ -235,11 +244,15 @@ func (r *Reading) ended(key string, g *going) {
 // count counts a run and its steps under their names.
 func (r *Reading) count(run line, steps []line) {
 	// The reading and the writing of an ask, by the ask.
-	worked := map[string]int64{}
+	worked, whole := map[string]int64{}, int64(0)
 	for _, s := range steps {
 		if s.Name == readPrompt || s.Name == writeAnswer {
 			worked[s.In] += s.MS
+			whole += s.MS
 		}
+	}
+	if whole > 0 {
+		tallied(r.work, run.Name, line{MS: whole})
 	}
 	tallied(r.steps, run.Name, run)
 	for _, s := range steps {

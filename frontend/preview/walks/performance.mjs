@@ -113,7 +113,7 @@ try {
   const asked = await here.locator("tbody tr td.name").allInnerTexts();
   expect(asked.some((a) => /judge/i.test(a)), `the language model was asked ${asked.join(" | ")}`);
   await tab("model");
-  expect((await here.locator(".cards .stat").count()) === 3, "Model does not have its three cards");
+  expect((await here.locator(".cards .stat").count()) === 4, "Model does not have its four cards");
 
   expect(errors.length === 0, `the page threw: ${errors.join(" | ")}`);
 } catch (e) {

@@ -657,6 +657,11 @@ export function onAppLog(fn: (st: LogStatus) => void): () => void {
   return Events.On("applog", (ev) => fn(ev.data as LogStatus));
 }
 
+// A run that is timed began or ended, for Performance, see timings.go.
+export function onTimed(fn: () => void): () => void {
+  return Events.On("timed", () => fn());
+}
+
 // The report window opened or closed, for Bugs in the sidebar.
 export function onReportWindow(fn: (open: boolean) => void): () => void {
   return Events.On("report-window", (ev) => fn(Boolean(ev.data)));
@@ -1018,6 +1023,7 @@ export interface PerformancePage {
   out: Outlier[];
   steps: StepSum[];
   asks: StepSum[];
+  work: StepSum[];
   behind: StepSum[];
   sources: Record<string, string>;
   stories: Record<string, string>;
@@ -1100,6 +1106,8 @@ export interface TimedStep {
   id: string;
   in: string;
   name: string;
+  // The language model at work, a wait, or neither.
+  does: "" | "model" | "wait";
   at: number;
   ms: number;
   end: Ending;

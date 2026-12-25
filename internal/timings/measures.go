@@ -2,7 +2,6 @@ package timings
 
 import (
 	"cmp"
-	"maps"
 	"slices"
 	"time"
 
@@ -31,6 +30,13 @@ type Measure struct {
 	// are enough to say, see usualFrom.
 	Usual  float64 `json:"usual"`
 	Points []Point `json:"points"`
+
+	// runs are the runs themselves of the days the page looks at, each
+	// against what is usual for one, for what stands out. None are for a
+	// measure of the language model, which says it on its own card, nor for
+	// the line, whose waits are looked at each on its own.
+	runs  []Point
+	usual float64
 }
 
 // Point is one run or one day of a measure.
@@ -53,6 +59,7 @@ var measured = []Measure{
 	{Key: "group", Unit: Millis},
 	{Key: "judge", Unit: Millis},
 	{Key: "find", Unit: Millis},
+	{Key: "batch", Unit: Millis},
 	{Key: "research", Unit: Millis, Daily: true},
 	{Key: "line", Unit: Millis, Daily: true},
 	{Key: "write", Unit: Millis, Daily: true},
@@ -86,6 +93,13 @@ const (
 // of how fast it goes.
 func (r *Reading) measure(run Run, steps []line) {
 	perRun := func(key string, ms int64, of int) {
+		// A run is one point: the language model loaded twice in it is the
+		// longer of the two.
+		if n := len(r.points[key]); n > 0 && r.points[key][n-1].Run == run.Key {
+			last := &r.points[key][n-1]
+			last.Value = max(last.Value, float64(ms))
+			return
+		}
 		r.points[key] = append(r.points[key], Point{At: run.Began, Value: float64(ms), Run: run.Key, Of: of})
 	}
 	inLine := int64(0)
@@ -118,12 +132,21 @@ func (r *Reading) measure(run Run, steps []line) {
 	case loading:
 		perRun("load", run.MS, 0)
 	case findSources:
-		perRun("find", run.MS, 0)
+		// The batch after a Collect does a part of what a press does, so
+		// neither says what is usual for the other.
+		if run.batch {
+			perRun("batch", run.MS, 0)
+		} else {
+			perRun("find", run.MS, 0)
+		}
 	case researching:
+		perRun("research", run.MS-inLine, 0)
 		r.daily("research", run.at, run.MS-inLine, run.Key)
 	case writing:
+		perRun("write", run.MS, 0)
 		r.daily("write", run.at, run.MS, run.Key)
 	case polishing:
+		perRun("polish", run.MS, 0)
 		r.daily("polish", run.at, run.MS, run.Key)
 	}
 }
@@ -176,7 +199,7 @@ func (r *Reading) spoke(s line, run string) {
 // measures are the measures of the days the page looks at, each point
 // against every one there is.
 func (r *Reading) measures() []Measure {
-	of := maps.Clone(r.points)
+	of := map[string][]Point{}
 	for key, days := range r.days {
 		for _, d := range days {
 			slices.Sort(d.ms)
@@ -196,22 +219,31 @@ func (r *Reading) measures() []Measure {
 	out := slices.Clone(measured)
 	for i := range out {
 		m := &out[i]
-		all := slices.SortedStableFunc(slices.Values(of[m.Key]), func(a, b Point) int { return cmp.Compare(a.At, b.At) })
-		m.judge(all)
-		since := slices.IndexFunc(all, func(p Point) bool { return p.At >= r.from.UnixMilli() })
-		if since < 0 {
-			since = len(all)
+		m.runs, m.usual = r.judged(*m, r.points[m.Key])
+		points := m.runs
+		m.Usual = m.usual
+		if m.Daily {
+			points, m.Usual = r.judged(*m, of[m.Key])
 		}
-		m.Points = append([]Point{}, all[max(since, len(all)-shownPoints):]...)
+		m.Points = append([]Point{}, points[max(0, len(points)-shownPoints):]...)
 	}
 	return out
 }
 
-// judge says what is usual for the points, and which of them are far from
-// it.
-func (m *Measure) judge(all []Point) {
+// judged are those of the points of m that are of the days the page looks
+// at, in their order, with which of them are far from what is usual, and
+// what that is, of all of them.
+func (r *Reading) judged(m Measure, points []Point) ([]Point, float64) {
+	all := slices.SortedStableFunc(slices.Values(points), func(a, b Point) int { return cmp.Compare(a.At, b.At) })
+	usual := m.judge(all)
+	return slices.DeleteFunc(all, func(p Point) bool { return p.At < r.from.UnixMilli() }), usual
+}
+
+// judge says what is usual for the points, 0 for too few, and marks those
+// of them that are far from it.
+func (m *Measure) judge(all []Point) float64 {
 	if len(all) <= usualFrom {
-		return
+		return 0
 	}
 	values := func(p []Point) []float64 {
 		v := make([]float64, len(p))
@@ -221,7 +253,6 @@ func (m *Measure) judge(all []Point) {
 		slices.Sort(v)
 		return v
 	}
-	m.Usual = middle(values(all[:len(all)-1]))
 	v := values(all)
 	usual, low, high := middle(v), v[(len(v)-1)/4], v[(len(v)-1)*3/4]
 	for i := range all {
@@ -235,4 +266,5 @@ func (m *Measure) judge(all []Point) {
 			all[i].Far = false
 		}
 	}
+	return middle(values(all[:len(all)-1]))
 }

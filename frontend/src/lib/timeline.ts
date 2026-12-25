@@ -38,8 +38,8 @@ export interface Row {
   bars: Bar[];
 }
 
-const isWait = (s: TimedStep) => s.name.startsWith("wait ");
-const isModel = (s: TimedStep) => s.name === "read the prompt" || s.name === "write the answer" || s.name === "load the language model";
+const isWait = (s: TimedStep) => s.does === "wait";
+const isModel = (s: TimedStep) => s.does === "model";
 const labelOf = (s: TimedStep) => (s.name === "ask" && s.ask ? s.ask : s.name);
 
 type Span = [number, number];

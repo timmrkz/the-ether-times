@@ -971,8 +971,8 @@ messages, pull request text, code comments and chat replies.
 - Performance says how the app is doing, inside the app, as the user asked
   on 25 December 2026: what stands out, each part against its own usual,
   every run step by step, and what the language model is busy with. It is
-  read back from the timings when it is opened, changes nothing, and marks
-  nothing in the sidebar, whatever it shows. A press that takes less than
+  read back from the timings when it is opened and changes nothing. It is
+  looked at when they want to, so it marks nothing in the sidebar. A press that takes less than
   150 ms is not worth a place on it.
 - **The product only serves making the brief.** No training screens and
   no dataset export in the app. Publish is the action that matters.

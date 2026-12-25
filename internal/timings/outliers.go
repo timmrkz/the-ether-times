@@ -72,6 +72,14 @@ const (
 	shownOut = 6
 )
 
+// slowed is a Collect a source was the slowest of: how long it took, and
+// how much of that after the next slowest was read, which is what it cost.
+type slowed struct {
+	run      string
+	began    int64
+	ms, cost int64
+}
+
 // notice keeps what stands out in a run.
 func (r *Reading) notice(run Run, steps []line) {
 	switch run.End {
@@ -88,11 +96,16 @@ func (r *Reading) notice(run Run, steps []line) {
 				read = append(read, s)
 			}
 		case waitInLine:
+			// A story still worked on has not had all its work yet.
+			if run.End == trace.Running || run.End == Cut {
+				continue
+			}
 			if rest := run.MS - s.MS; s.MS >= lineFrom.Milliseconds() && s.MS > rest {
 				r.stands(run, Outlier{Kind: Line, MS: s.MS, Of: run.MS})
 			}
 		case waitForSlot:
 			if s.MS >= slotFrom.Milliseconds() {
+				r.waited[run.Key] += s.MS
 				r.stands(run, Outlier{Kind: Slot, Name: r.waitedBehind(s), MS: s.MS})
 			}
 		}
@@ -114,7 +127,13 @@ func (r *Reading) heldUp(run Run, read []line) {
 	}
 	r.collects++
 	if one := slow(read); one.MS >= heldFrom.Milliseconds() {
-		r.slowest[one.Source] = append(r.slowest[one.Source], Point{At: run.Began, Value: float64(one.MS), Run: run.Key})
+		next := int64(0)
+		for _, s := range read {
+			if s.Source != one.Source {
+				next = max(next, s.MS)
+			}
+		}
+		r.slowest[one.Source] = append(r.slowest[one.Source], slowed{run.Key, run.Began, one.MS, one.MS - next})
 	}
 
 	first := slices.MinFunc(read, func(a, b line) int { return a.Began.Compare(b.Began) }).Began
@@ -132,20 +151,25 @@ func (r *Reading) heldUp(run Run, read []line) {
 	if held < heldFrom || held*heldPart < last.Sub(first) {
 		return
 	}
-	r.held[run.Key] = true
-	r.stands(run, Outlier{Kind: Held, Source: slow(read[:few]).Source, MS: held.Milliseconds(), Of: last.Sub(first).Milliseconds()})
+	one := slow(read[:few]).Source
+	r.held[run.Key], r.holders[one] = true, true
+	r.stands(run, Outlier{Kind: Held, Source: one, MS: held.Milliseconds(), Of: last.Sub(first).Milliseconds()})
 }
 
 // stands keeps s of run, the worst of those of its kind about one thing,
-// with how often there was one.
+// with how often there was one. What it cost is s.lost, all of its time
+// when that is not said.
 func (r *Reading) stands(run Run, s Outlier) {
 	key := string(s.Kind) + "/" + s.Name + "/" + strconv.FormatInt(s.Source, 10)
+	if s.lost == 0 {
+		s.lost = s.MS
+	}
 	was := r.out[key]
 	if was == nil {
 		was = &Outlier{}
 		r.out[key] = was
 	}
-	times, lost := was.Times+1, was.lost+cmp.Or(s.lost, s.MS)
+	times, lost := was.Times+1, was.lost+s.lost
 	if s.MS > was.MS || times == 1 {
 		*was = s
 		was.Run, was.At = run.Key, run.Began
@@ -154,33 +178,34 @@ func (r *Reading) stands(run Run, s Outlier) {
 }
 
 // outliers are what stands out, what failed first and then what cost the
-// most. measures are the page's.
+// most. measures are the page's, whose runs are looked at one by one, also
+// where the card has a day a point.
 func (r *Reading) outliers(measures []Measure) []Outlier {
 	for _, m := range measures {
-		// A day is far by many runs, and the measures of the language model
-		// say it on their own cards.
-		if m.Daily || m.Unit != Millis {
-			continue
-		}
-		for _, p := range m.Points {
+		for _, p := range m.runs {
 			// A source that held up the run is named already, and is why its
 			// reading was slow.
 			if !p.Far || m.Key == "read" && r.held[p.Run] {
 				continue
 			}
-			lost := int64(p.Value - m.Usual)
+			// So is a run that is slow only since an ask of it waited.
+			if p.Value-float64(r.waited[p.Run]) < m.usual*farBy {
+				continue
+			}
+			lost := int64(p.Value - m.usual)
 			if m.Key == "judge" {
 				lost *= int64(p.Of)
 			}
-			r.stands(Run{Key: p.Run, Began: p.At}, Outlier{Kind: Far, Name: m.Key, MS: int64(p.Value), Usual: int64(m.Usual), lost: lost})
+			r.stands(Run{Key: p.Run, Began: p.At}, Outlier{Kind: Far, Name: m.Key, MS: int64(p.Value), Usual: int64(m.usual), lost: lost})
 		}
 	}
 	for source, times := range r.slowest {
-		if len(times) < slowestFrom || 2*len(times) <= r.collects {
+		// One that holds up Collects is named for that.
+		if len(times) < slowestFrom || 2*len(times) <= r.collects || r.holders[source] {
 			continue
 		}
 		for _, p := range times {
-			r.stands(Run{Key: p.Run, Began: p.At}, Outlier{Kind: Slowest, Source: source, MS: int64(p.Value)})
+			r.stands(Run{Key: p.run, Began: p.began}, Outlier{Kind: Slowest, Source: source, MS: p.ms, lost: max(p.cost, 1)})
 		}
 		r.out[string(Slowest)+"//"+strconv.FormatInt(source, 10)].Of = int64(r.collects)
 	}

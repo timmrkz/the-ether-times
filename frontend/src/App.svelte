@@ -370,9 +370,9 @@
         </span>
         <span class="label">Settings</span>
       </button>
-      <!-- How the app is doing, looked at when the user wants to: it marks
-           nothing here, whatever stands out on it, as the user asked on
-           25 December 2026. -->
+      <!-- How the app is doing, "at a glance when I want to", as the user
+           said on 25 December 2026, so it marks nothing here, whatever
+           stands out on it. -->
       <button
         class="quiet nav"
         class:current={nav.view.name === "performance"}

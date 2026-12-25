@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { TimedStep } from "./api";
 import { ticks, tickSaid, timeline } from "./timeline";
 
-const step = (id: string, inside: string, name: string, at: number, ms: number, more: Partial<TimedStep> = {}): TimedStep => ({ id, in: inside, name, at, ms, end: "done", ask: "", source: 0, story: "", ...more });
+const step = (id: string, inside: string, name: string, at: number, ms: number, more: Partial<TimedStep> = {}): TimedStep => ({ id, in: inside, name, does: "", at, ms, end: "done", ask: "", source: 0, story: "", ...more });
 const root = step("r", "", "collect", 0, 1000);
 
 describe("the rows of a run", () => {
@@ -18,7 +18,7 @@ describe("the rows of a run", () => {
   });
 
   it("tell what an ask waited for apart from its work", () => {
-    const [row] = timeline([root, step("n", "r", "note a page", 100, 800), step("q", "n", "ask", 100, 800, { ask: "the notes of a page" }), step("w", "q", "wait for a slot", 100, 300), step("p", "q", "read the prompt", 400, 500)], 1000, {});
+    const [row] = timeline([root, step("n", "r", "note a page", 100, 800), step("q", "n", "ask", 100, 800, { ask: "the notes of a page" }), step("w", "q", "wait for a slot", 100, 300, { does: "wait" }), step("p", "q", "read the prompt", 400, 500, { does: "model" })], 1000, {});
     expect(row.label).toBe("Note a page");
     expect(row.bars[0].parts).toEqual([
       { from: 0.1, to: 0.4, wait: true },
@@ -28,7 +28,7 @@ describe("the rows of a run", () => {
   });
 
   it("count no wait while the model works on another ask of the same step", () => {
-    const [row] = timeline([root, step("n", "r", "note a page", 0, 1000), step("w", "n", "wait for a slot", 0, 600), step("p", "n", "write the answer", 200, 800)], 1000, {});
+    const [row] = timeline([root, step("n", "r", "note a page", 0, 1000), step("w", "n", "wait for a slot", 0, 600, { does: "wait" }), step("p", "n", "write the answer", 200, 800, { does: "model" })], 1000, {});
     expect(row.bars[0].parts.filter((p) => p.wait)).toEqual([{ from: 0, to: 0.2, wait: true }]);
   });
 

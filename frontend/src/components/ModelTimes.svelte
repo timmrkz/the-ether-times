@@ -1,20 +1,21 @@
 <script lang="ts">
-  // The language model on Performance: which asks its time went into, how
-  // fast it writes, how much of a prompt it had read before and how long
-  // asks wait for it, and what they waited behind. See
+  // The language model on Performance: which asks its time went into and
+  // which work they were for, what asks waited behind, how fast it writes,
+  // how much of a prompt it had read before, how long asks wait for it and
+  // how long it takes to load. See
   // lib/performance.ts.
   import Info from "./Info.svelte";
   import Measures from "./Measures.svelte";
   import type { PerformancePage, StepSum } from "../lib/api";
-  import { seconds, shares } from "../lib/performance";
+  import { ofTheModel, seconds, shares } from "../lib/performance";
 
   let { page, onopen }: { page: PerformancePage; onopen: (run: string) => void } = $props();
 
-  const measures = $derived(page.measures.filter((m) => m.key === "speed" || m.key === "kept" || m.key === "slot"));
+  const measures = $derived(page.measures.filter((m) => ofTheModel.includes(m.key)));
 </script>
 
-{#snippet bars(of: StepSum[], none: string)}
-  {#each shares(of) as s (s.name)}
+{#snippet bars(of: StepSum[], none: string, unnamed = "")}
+  {#each shares(of, unnamed) as s (s.name)}
     <div class="share">
       <span class="name">{s.name}</span>
       <span class="track"><i style:--bar={s.bar}></i></span>
@@ -33,9 +34,13 @@
       <h2>What its time goes into<Info label="What its time goes into">Reading the prompt and writing the answer, by what was asked, without the wait before it. Two asks at once count both.</Info></h2>
       {@render bars(page.asks, "Nothing was asked of it in these days.")}
     </section>
+    <section class="card" aria-label="What it worked for">
+      <h2>What it worked for<Info label="What it worked for">The same time by the run that asked, however many asks it made. Research drafts the story as it ends, and those asks count to it.</Info></h2>
+      {@render bars(page.work, "It worked for nothing in these days.")}
+    </section>
     <section class="card" aria-label="What asks waited behind">
-      <h2>What asks waited behind<Info label="What asks waited behind">The language model answers two asks at a time on this Mac. A third waits until one is done, and this is whose they were.</Info></h2>
-      {@render bars(page.behind, "No ask had to wait for another.")}
+      <h2>What asks waited behind<Info label="What asks waited behind">The language model answers only so many asks at a time. One more waits until another is done, and this is whose those were. Research also waits while a Collect judges or a Write runs, since those go first.</Info></h2>
+      {@render bars(page.behind, "No ask had to wait for another.", "A slot kept for a Collect or a Write")}
     </section>
   </div>
   <div class="cards"><Measures label="The language model" {measures} columns={1} {onopen} /></div>

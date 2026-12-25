@@ -36,7 +36,7 @@
     far?: boolean;
     // A bar: its share of the highest, from 0 to 1, its number, "" for
     // none, its words for who cannot see it, and far, one to look at.
-    bars: { key: string; share: number; says: string; label: string; far?: boolean }[];
+    bars: { share: number; says: string; label: string; far?: boolean }[];
     // The bar kept and the one the pointer is on, by their places, -1 for
     // none.
     on: number;
@@ -63,7 +63,7 @@
   <div class="value">{value}</div>
   <div class="sub" class:muted={!warn} class:warn>{sub}</div>
   <div class="bars" style:--places={places} role="presentation" onpointerleave={() => onover(-1)}>
-    {#each bars as b, i (b.key)}
+    {#each bars as b, i (i)}
       <button class="point" class:on={i === on} class:over={i === over} class:far={b.far} data-log={says} aria-label={b.label} aria-pressed={pressed ? i === on : undefined} onpointerenter={() => onover(i)} onclick={() => onpick(i)}>
         <span class="says">{b.says}</span>
         <span class="fill" style:--share={b.share}></span>

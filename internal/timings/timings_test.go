@@ -259,6 +259,121 @@ func TestTheSlowestSourceOfMostCollectsIsNamed(t *testing.T) {
 	}
 }
 
+// It cost only what it took after the next one, since they are read beside
+// each other, and one that holds up Collects is named for that alone.
+func TestTheSlowestSourceIsRankedByWhatItCost(t *testing.T) {
+	f := &file{app: "a"}
+	for h := range 4 {
+		reading := []int64{60_000, 60_000, 60_000, 60_000, 60_000, 60_000, 60_000, 61_000}
+		if h == 3 {
+			reading = quick(21_000)
+		}
+		f.ran(noon.Add(time.Duration(h)*time.Hour), collect(reading, 5, 100))
+	}
+	p := page(t, "a", f)
+	if len(p.Out) != 2 || p.Out[0].Kind != Held || p.Out[1].Kind != Slowest || p.Out[1].MS != 61_000 {
+		t.Errorf("what stands out is %+v", p.Out)
+	}
+
+	f = &file{app: "a"}
+	for h := range 4 {
+		f.ran(noon.Add(time.Duration(h)*time.Hour), collect(quick(21_000), 5, 100))
+	}
+	if p := page(t, "a", f); len(p.Out) != 1 || p.Out[0].Kind != Held || p.Out[0].Times != 4 {
+		t.Errorf("a source that holds up every Collect is %+v", p.Out)
+	}
+}
+
+// The card of Research is by the day, and a slow one is named by itself,
+// without what it waited in line, also on a day whose others were quick.
+func TestASlowResearchStandsOutByItself(t *testing.T) {
+	f := &file{app: "a"}
+	for h := range 5 {
+		f.ran(noon.Add(time.Duration(h)*time.Hour), step{name: "research", ms: 100_000 + int64(h)*1000})
+	}
+	f.ran(noon.Add(6*time.Hour), step{name: "research", ms: 190_000, in: []step{{name: "wait in line", ms: 90_000}}})
+	slow := f.ran(noon.Add(7*time.Hour), step{name: "research", ms: 900_000})
+	p := page(t, "a", f)
+	if len(p.Out) != 1 || p.Out[0].Kind != Far || p.Out[0].Name != "research" || p.Out[0].Run != slow || p.Out[0].Usual != 101_000 {
+		t.Errorf("what stands out is %+v", p.Out)
+	}
+}
+
+// A Write that is slow since its ask waited is named for the wait alone.
+func TestARunSlowByAWaitIsNamedOnce(t *testing.T) {
+	f := &file{app: "a"}
+	for h := range 5 {
+		f.ran(noon.Add(time.Duration(h)*time.Hour), step{name: "write", ms: 30_000})
+	}
+	f.ran(noon.Add(6*time.Hour), step{name: "write", ms: 300_000, in: []step{ask("one", 0, 270_000, 1000, 29_000)}})
+	if p := page(t, "a", f); len(p.Out) != 1 || p.Out[0].Kind != Slot {
+		t.Errorf("what stands out is %+v", p.Out)
+	}
+}
+
+// Every run of the days is looked at, not only those the card has room for.
+func TestWhatIsFarIsFoundOverAllTheDays(t *testing.T) {
+	f := &file{app: "a"}
+	slow := f.ran(noon.AddDate(0, 0, -6), collect(quick(), 10, 9000))
+	for h := range shownPoints {
+		f.ran(noon.Add(time.Duration(h)*time.Hour), collect(quick(), 10, 1000))
+	}
+	p := page(t, "a", f)
+	if m := measure(t, p, "judge"); len(m.Points) != shownPoints || m.Points[0].Run == slow {
+		t.Errorf("the card shows %d points, from %s", len(m.Points), m.Points[0].Run)
+	}
+	if len(p.Out) != 1 || p.Out[0].Name != "judge" || p.Out[0].Run != slow {
+		t.Errorf("what stands out is %+v", p.Out)
+	}
+}
+
+// The batch after a Collect does a part of what a press does.
+func TestAPressOfFindSourcesIsNoSlowBatch(t *testing.T) {
+	f := &file{app: "a"}
+	for h := range 6 {
+		f.ran(noon.Add(time.Duration(h)*time.Hour), step{name: "find sources", ms: 90_000, more: `"after":true`})
+	}
+	f.ran(noon.Add(7*time.Hour), step{name: "find sources", ms: 330_000, more: `"after":false`})
+	p := page(t, "a", f)
+	if len(p.Out) != 0 {
+		t.Errorf("what stands out is %+v", p.Out)
+	}
+	if batch, press := measure(t, p, "batch"), measure(t, p, "find"); len(batch.Points) != 6 || len(press.Points) != 1 {
+		t.Errorf("%d batches and %d presses", len(batch.Points), len(press.Points))
+	}
+}
+
+// A run is one point of a measure, whatever happened twice in it.
+func TestTwoLoadsOfOneRunAreOnePoint(t *testing.T) {
+	f := &file{app: "a"}
+	f.ran(noon, step{name: "research", ms: 90_000, in: []step{{name: "load the language model", ms: 8000}, {name: "load the language model", at: 40_000, ms: 9000}}})
+	if m := measure(t, page(t, "a", f), "load"); len(m.Points) != 1 || m.Points[0].Value != 9000 {
+		t.Errorf("the loads are %+v", m.Points)
+	}
+}
+
+// The model's time is said by the run too, so the fact check of a Research
+// and that of a Write are told apart.
+func TestTheModelsTimeIsSaidByTheRun(t *testing.T) {
+	f := &file{app: "a"}
+	f.ran(noon, step{name: "write", ms: 3000, in: []step{ask("the fact check", 0, 500, 500, 1000)}})
+	f.ran(noon, step{name: "research", ms: 9000, in: []step{ask("the fact check", 0, 0, 1000, 4000), ask("the fact check", 0, 0, 1000, 1000)}})
+	f.ran(noon, step{name: "find sources", ms: 9000})
+	p := page(t, "a", f)
+	if len(p.Work) != 2 || p.Work[0].Name != "research" || p.Work[0].All != 7000 || p.Work[1].Name != "write" || p.Work[1].All != 1500 {
+		t.Errorf("the model worked for %+v", p.Work)
+	}
+}
+
+// A story just out of the line has not had its work yet.
+func TestAStoryStillWorkedOnDidNotWaitTooLong(t *testing.T) {
+	f := &file{app: "a"}
+	f.ran(noon, step{name: "research", end: trace.Running, in: []step{{name: "wait in line", ms: 180_000}, {name: "a turn", at: 180_000, ms: 20_000}}})
+	if p := page(t, "a", f); len(p.Out) != 0 {
+		t.Errorf("what stands out is %+v", p.Out)
+	}
+}
+
 func TestLongWaitsAreNamedWithWhatTheyWaitedFor(t *testing.T) {
 	f := &file{app: "a"}
 	find := f.ran(noon, step{name: "find sources", ms: 900_000, end: trace.Running})
@@ -321,6 +436,7 @@ func TestTheStepsOfOneRun(t *testing.T) {
 	key := f.ran(noon, step{name: "write", ms: 900, in: []step{{name: "read a page", at: 100, ms: 300}, ask("one", 400, 0, 100, 200)}})
 	f.ran(noon, step{name: "polish", ms: 1000, in: []step{ask("two", 0, 0, 1, 1)}})
 	var got []string
+	var did []Does
 	for _, r := range []*file{other, f} {
 		steps, err := Steps(strings.NewReader(r.String()), key, noon)
 		if err != nil {
@@ -328,7 +444,11 @@ func TestTheStepsOfOneRun(t *testing.T) {
 		}
 		for _, s := range steps {
 			got = append(got, fmt.Sprintf("%s %s %d+%d", s.Name, s.Ask, s.At, s.MS))
+			did = append(did, s.Does)
 		}
+	}
+	if want := []Does{"", Models, Models, "", ""}; !slices.Equal(did, want) {
+		t.Errorf("the steps did %q, want %q", did, want)
 	}
 	want := []string{"read a page  100+300", "read the prompt  400+100", "write the answer  500+200", "ask one 400+300", "write  0+900"}
 	if !slices.Equal(got, want) {

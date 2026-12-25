@@ -3,6 +3,7 @@
   // them: what its time was spent on, what stands out in it, and every step
   // of it, see Timeline.svelte. The run is read when it is chosen, and
   // again with the page while it runs. See lib/performance.ts.
+  import { untrack } from "svelte";
   import Info from "./Info.svelte";
   import Timeline from "./Timeline.svelte";
   import { api, errorText, type PerformancePage, type TimedRun } from "../lib/api";
@@ -23,9 +24,14 @@
   let steps = $state.raw<{ of: string; run: TimedRun } | null>(null);
   let problem = $state("");
   let reads = 0;
+  // What of it changes while it runs, so a page read again leaves a run
+  // that is over alone.
+  const stands = $derived(open ? `${open.key} ${open.end} ${open.ms}` : "");
   $effect(() => {
-    if (!open) return;
-    const { key, began } = open;
+    void stands;
+    const run = untrack(() => open);
+    if (!run) return;
+    const { key, began } = run;
     const ticket = ++reads;
     problem = "";
     api

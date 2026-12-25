@@ -8,7 +8,7 @@ import { card, change, inSeconds, outLine, runOf, seconds, shares, shownRuns, sp
 const measure = (more: Partial<Measure>): Measure => ({ key: "judge", unit: "ms", usual: 1000, daily: false, more: true, points: [], ...more });
 const run = (more: Partial<TimedRunRow>): TimedRunRow => ({ key: "a/1", name: "collect", began: 0, ms: 1000, end: "done", build: "", story: "", sources: 0, found: 0, judged: 0, model: 0, waited: 0, ...more });
 const step = (more: Partial<StepSum>): StepSum => ({ name: "read a source", source: 0, times: 1, usual: 1, high: 1, most: 1, all: 1, failed: 0, parts: [], ...more });
-const page = (more: Partial<PerformancePage>): PerformancePage => ({ runs: [], measures: [], out: [], steps: [], asks: [], behind: [], sources: { 1: "Lido", 2: "Aave" }, stories: { s1: "Fork is live" }, ...more });
+const page = (more: Partial<PerformancePage>): PerformancePage => ({ runs: [], measures: [], out: [], steps: [], asks: [], work: [], behind: [], sources: { 1: "Lido", 2: "Aave" }, stories: { s1: "Fork is live" }, ...more });
 
 describe("a time", () => {
   it("is always seconds, with three figures", () => {
@@ -84,9 +84,9 @@ describe("the steps", () => {
     expect(stepRows(p, "gone", "")).toEqual([]);
   });
   it("share their time, and one that took none is left out", () => {
-    expect(shares([step({ name: "the fact check", all: 300 }), step({ name: "", all: 100 }), step({ name: "none", all: 0 })])).toEqual([
+    expect(shares([step({ name: "the fact check", all: 300 }), step({ name: "", all: 100 }), step({ name: "none", all: 0 })], "Nobody")).toEqual([
       { name: "The fact check", ms: 300, times: 1, part: 75, bar: 1 },
-      { name: "Work that is not timed", ms: 100, times: 1, part: 25, bar: 1 / 3 },
+      { name: "Nobody", ms: 100, times: 1, part: 25, bar: 1 / 3 },
     ]);
   });
 });

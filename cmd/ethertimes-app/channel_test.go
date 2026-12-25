@@ -554,6 +554,7 @@ var filledWhereBuilt = map[string]bool{
 	"main.PerformancePage.out":      true,
 	"main.PerformancePage.steps":    true,
 	"main.PerformancePage.asks":     true,
+	"main.PerformancePage.work":     true,
 	"main.PerformancePage.behind":   true,
 	"timings.Sum.parts":             true,
 	"timings.Measure.points":        true,

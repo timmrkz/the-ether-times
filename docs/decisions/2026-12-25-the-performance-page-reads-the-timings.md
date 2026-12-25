@@ -107,7 +107,10 @@ A test writes a few lines and checks the page.
 - **Far from usual** is outside the fence of a box plot, one and a half times
   the middle half beyond it, and half as much again as usual. Both, since a
   part that never varies would else stand out by a hair.
-- **What stands out** is six things at most, a list of rules in `outliers.go`:
+- **What a step did**, the language model at work or a wait, is said by Go
+  on the step, so the drawing of a run and its split never disagree.
+- **What stands out** looks at every run of the days, also where a card has a
+  day a point. It is six things at most, a list of rules in `outliers.go`:
   what failed or was cut off, a source that held up a Collect, one that is
   the slowest of most Collects, a story that waited longer than it was
   worked on, an ask that waited long, and a run far from usual. What cost
@@ -119,7 +122,8 @@ A test writes a few lines and checks the page.
 ## What follows
 
 - A step that is renamed is lost to the page. The names are said in
-  `timings.go` of the package, and the test of the app's side fails.
+  `timings.go` of the package, and `names_test.go` fails on one that
+  nothing in the app times.
 - The page shows nothing older than the lines. Seven or thirty days.
 - It was wrong if the user still has to send a report to learn why a Collect
   was slow.

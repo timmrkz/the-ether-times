@@ -74,6 +74,37 @@ func TestThePageReadsWhatTheAppTimed(t *testing.T) {
 	}
 }
 
+// The window hears of a run once its line can be read, as it begins and as
+// it ends, whatever run it is, and of none of its steps, so the page never
+// says that a run still goes that is over.
+//
+// On the real disk: lumberjack writes the timings and knows only the disk.
+func TestTheWindowHearsOfEveryRunOnceItsLineIsThere(t *testing.T) {
+	testLog(t)
+	s := bridgeService(t)
+	var ends []trace.Outcome
+	s.tellWindow(emitterFunc(func(name string, _ ...any) bool {
+		if name != string(timedEvent) {
+			return true
+		}
+		page, err := s.Performance(7)
+		if err != nil || len(page.Runs) != 1 {
+			t.Errorf("as the window hears, the page has the runs %+v, %v", page.Runs, err)
+			return true
+		}
+		ends = append(ends, page.Runs[0].End)
+		return true
+	}))
+	t.Cleanup(func() { theLog.hearRuns(func() {}) })
+	ctx, run := startTimed(t.Context(), "check the user's words", false)
+	_, step := trace.Start(ctx, "ask")
+	step.End(nil)
+	run.End(nil)
+	if want := []trace.Outcome{trace.Running, trace.Done}; !slices.Equal(ends, want) {
+		t.Errorf("the page said %q as the window heard, want %q", ends, want)
+	}
+}
+
 // An older file of the timings is read packed, and one that is there both
 // packed and not, as a crash while packing leaves it, is read once.
 //

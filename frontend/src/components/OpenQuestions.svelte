@@ -63,7 +63,7 @@
         value={c.value}
         sub={c.sub}
         warn={c.warn}
-        bars={weeks.map((w, i) => ({ key: w.from, ...c.bars[i], label: `${c.label}, ${daysOf(w)}: ${c.bars[i].says || "none"}` }))}
+        bars={weeks.map((w, i) => ({ ...c.bars[i], label: `${c.label}, ${daysOf(w)}: ${c.bars[i].says || "none"}` }))}
         on={at}
         {over}
         onover={(i) => (over = i)}

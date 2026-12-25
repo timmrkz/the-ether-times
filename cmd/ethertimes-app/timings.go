@@ -81,4 +81,11 @@ func (l *appLog) took(e trace.Told) {
 		ev = ev.Interface(f.Key, f.Value)
 	}
 	ev.Send()
+	if ran := l.ran.Load(); ran != nil && e.In == "" {
+		(*ran)()
+	}
 }
+
+// hearRuns has fn told of every run that begins or ends, whatever it is, so
+// Performance never says one still runs that is over.
+func (l *appLog) hearRuns(fn func()) { l.ran.Store(&fn) }

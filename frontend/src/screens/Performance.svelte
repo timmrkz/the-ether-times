@@ -11,6 +11,7 @@
   // step by name in the app's one table, the sources and the asks a click
   // further, and Model what the language model is busy with. Nothing here
   // changes anything, and nothing of it is said anywhere else in the app.
+  import { onMount, untrack } from "svelte";
   import Empty from "../components/Empty.svelte";
   import Failed from "../components/Failed.svelte";
   import Icon from "../components/Icon.svelte";
@@ -22,16 +23,13 @@
   import Table from "../components/Table.svelte";
   import Tabs from "../components/Tabs.svelte";
   import TimedRuns from "../components/TimedRuns.svelte";
-  import type { StepSum } from "../lib/api";
-  import { collecting } from "../lib/collecting.svelte";
-  import { finding } from "../lib/finding.svelte";
+  import { onTimed, type StepSum } from "../lib/api";
   import { keepScroll } from "../lib/keepscroll.svelte";
   import { pageKey } from "../lib/pagekey";
   import { inSeconds, named, periods, stepColumns, stepNamed, stepRows, tabs } from "../lib/performance";
   import { performancePage } from "../lib/performance.svelte";
   import { shows } from "../lib/shows";
   import { Sorting } from "../lib/sorting.svelte";
-  import { today } from "../lib/today.svelte";
 
   let here = $state<HTMLElement>();
   let search = $state<HTMLInputElement>();
@@ -45,16 +43,13 @@
     () => tab + performancePage.step,
   );
 
-  // Read as the page opens, as the days change, and as work starts and
-  // ends, each of which is a run more or one that is done. How much works
-  // is a number that changes only then, never the job itself, which every
-  // event replaces.
-  const working = $derived(Number(!!collecting.now?.running) + Number(!!finding.now?.running) + today.researching.length + today.redrafting.length);
+  // Read as the page opens, as the days change, and as any run that is
+  // timed begins or ends.
   $effect(() => {
-    void working;
     void performancePage.days;
-    void performancePage.load();
+    void untrack(() => performancePage.load());
   });
+  onMount(() => onTimed(() => void performancePage.load()));
   $effect(() => shows("performance tab", tab));
   $effect(() => shows("timed step", performancePage.step || "every step"));
 
@@ -96,7 +91,7 @@
     <div class="body" class:whole={tab === "runs"}>
       {#if tab === "overview"}
         <OutOfTheUsual {page} onopen={(to) => ((typed = ""), performancePage.open(to))} />
-        <Measures label="How each part does" measures={page.measures} onopen={openRun} />
+        <Measures label="How each part does" measures={page.measures.filter((m) => m.key !== "load")} onopen={openRun} />
       {:else if tab === "runs"}
         <TimedRuns {page} {typed} run={performancePage.run} onpick={(key) => (performancePage.run = key)} />
       {:else if tab === "model"}

@@ -53,7 +53,8 @@ const words: Record<string, { label: string; of: (p: MeasurePoint) => string; up
   read: { label: "Reading the sources", of: (p) => counted(p.of, "source"), up: "slower", down: "faster" },
   group: { label: "Grouping", of: () => "a Collect", up: "slower", down: "faster" },
   judge: { label: "Judging", of: () => "a story", up: "slower", down: "faster" },
-  find: { label: "Find sources", of: () => "a run", up: "slower", down: "faster" },
+  find: { label: "Find sources", of: () => "a press", up: "slower", down: "faster" },
+  batch: { label: "Find sources after Collect", of: () => "a batch", up: "slower", down: "faster" },
   research: { label: "Research", of: () => "a story", up: "slower", down: "faster" },
   line: { label: "Waiting in line", of: () => "a story", up: "longer", down: "shorter" },
   write: { label: "Write", of: () => "a story", up: "slower", down: "faster" },
@@ -63,6 +64,10 @@ const words: Record<string, { label: string; of: (p: MeasurePoint) => string; up
   kept: { label: "Prompts read before", of: () => "of every prompt", up: "more", down: "less" },
   load: { label: "Loading the model", of: () => "a start of it", up: "slower", down: "faster" },
 };
+
+// The measures of the language model that are told on Model. The first three
+// are on Overview too, and loading it is not, since that is seldom.
+export const ofTheModel = ["speed", "slot", "kept", "load"];
 
 // A number of a measure, in its unit.
 export function valued(m: Measure, value: number): string {
@@ -99,7 +104,7 @@ export interface Card {
   sub: string;
   change: string;
   far: boolean;
-  bars: { key: string; run: string; share: number; says: string; label: string; far: boolean }[];
+  bars: { run: string; share: number; says: string; label: string; far: boolean }[];
 }
 
 // As many bars have room for their number over them.
@@ -123,7 +128,6 @@ export function card(m: Measure, shown: number): Card {
     change: change(m, p.value),
     far: p.far,
     bars: m.points.map((x) => ({
-      key: `${x.at} ${x.run}`,
       run: x.run,
       share: x.value / top,
       says: m.points.length > numbered ? "" : short(m, x.value),
@@ -215,9 +219,10 @@ export const stepColumns = (sources: Record<string, string>): Column<StepSum>[] 
   { key: "failed", label: "Failed", share: 9, fit: true, n: true, amount: (s) => s.failed || null },
 ];
 
-// Rows of bars, the longest first, each with its share of them all.
-export function shares(of: StepSum[]): { name: string; ms: number; times: number; part: number; bar: number }[] {
+// Rows of bars, the longest first, each with its share of them all, and
+// what the one with no name is called.
+export function shares(of: StepSum[], unnamed: string): { name: string; ms: number; times: number; part: number; bar: number }[] {
   const all = of.reduce((n, s) => n + s.all, 0) || 1;
   const top = of[0]?.all || 1;
-  return of.filter((s) => s.all > 0).map((s) => ({ name: s.name ? named(s.name) : "Work that is not timed", ms: s.all, times: s.times, part: Math.round((100 * s.all) / all), bar: s.all / top }));
+  return of.filter((s) => s.all > 0).map((s) => ({ name: s.name ? named(s.name) : unnamed, ms: s.all, times: s.times, part: Math.round((100 * s.all) / all), bar: s.all / top }));
 }
