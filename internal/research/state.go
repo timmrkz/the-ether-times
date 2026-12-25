@@ -822,7 +822,7 @@ func (st *state) subjectOn(link string) subject {
 // nothing of Securitize, so a draft set them beside the story with
 // nothing between. Empty for a page without one.
 func (st *state) beside(link string, page Page) string {
-	for _, s := range stories.Sentences(page.Text) {
+	for _, s := range stories.Sentences(store.Prose(page.Text)) {
 		if n := len(strings.Fields(s)); n >= bridgeLeast && utf8.RuneCountInString(s) <= sentenceMost && st.subjectOn(link).in("", "", s) {
 			return s
 		}

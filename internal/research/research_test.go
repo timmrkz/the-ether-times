@@ -805,6 +805,8 @@ func TestAReasonKeepsWhatThePageSaysRightBeforeIt(t *testing.T) {
 		{"one sentence", first + " " + reason, first},
 		{"the first of the page", reason + " " + first, ""},
 		{"a long one", long + " " + second + " " + reason, second},
+		{"a table before it", "# Rates\n- " + second + "\n|| Chain | Loss\n| Base | $1m\n" + reason, ""},
+		{"an entry before it", "# Rates\n- " + second + "\n" + reason, "Rates " + second},
 		{"a heading before it", first + " " + second + " Why now | " + reason, first + " " + second},
 	} {
 		lines := linesOf("", c.text)
@@ -1040,13 +1042,28 @@ func TestARowIsAFactThatNamesItsNumbers(t *testing.T) {
 	}{
 		{"a table", "Activity - ETHBEAT", "# Activity\n|| # | — | Name | Past day UOPS 7D | Max UOPS\n| 2 | — | RISE | 255.26 −14.7% | 603.98 on 21 Aug 2026\n| 3 | — | Base Chain | 189.70 +21.4% | —",
 			[]string{none, none, "Activity, RISE, Past day UOPS 7D: 255.26 −14.7%, Max UOPS: 603.98 on 21 Aug 2026", "Activity, Base Chain, Past day UOPS 7D: 189.70 +21.4%"}},
-		{"numbers under a heading", "Uniswap TVL, Fees & Volume - DefiLlama", "# Uniswap ($UNI)\n- Total Value Locked $2.66b\n# Fees by chain\n- Base $14.13m\n#\n- Audits 9",
-			[]string{none, "Uniswap ($UNI): Total Value Locked $2.66b", none, "Uniswap ($UNI), Fees by chain: Base $14.13m", "Uniswap ($UNI): Audits 9"}},
+		{"numbers under a heading", "Uniswap TVL, Fees & Volume - DefiLlama", "# Uniswap ($UNI)\n* Total Value Locked $2.66b\n## Fees by chain\n* Base $14.13m\n# Uniswap ($UNI)\n* Audits 9",
+			[]string{none, "Uniswap ($UNI): Total Value Locked $2.66b", none, "Uniswap ($UNI), Fees by chain: Base $14.13m", none, "Uniswap ($UNI): Audits 9"}},
 		{"entries under a line with a colon", "", "The losses of the week by cause:\n- Phishing: $1M\n- Two exchanges lost their keys to the same group, and one of them closed.",
 			[]string{"The losses of the week by cause:", "The losses of the week by cause: Phishing: $1M", "Two exchanges lost their keys to the same group, and one of them closed."}},
 		{"entries that leave to the page of whom they are", "Base Metrics Dashboard | growthepie", "# Key facts\n- Daily transactions: 15.5M, up 25.2% week over week.\n- Fees paid by users: $94.2K, up 10.3% week over week.",
 			[]string{none, "Base Metrics Dashboard, Key facts: Daily transactions: 15.5M, up 25.2% week over week.", "Base Metrics Dashboard, Key facts: Fees paid by users: $94.2K, up 10.3% week over week."}},
-		{"a name and a number that only follow each other", "", "Cleared monthly\n$1B\nUsers", []string{none}},
+		{"a name and a number that only follow each other", "", "Cleared monthly\n$1B\nUsers", []string{none, none}},
+		{"a list's sums in lines of their own", "", "4.\nRonin Network\n$624,000,000 | 03/23/2022\n5.\nPoly Network\n$611,000,000 | 08/10/2021\nThe bridge of BNB Chain was attacked by one who forged a proof.",
+			[]string{none, none, none, none, "The bridge of BNB Chain was attacked by one who forged a proof."}},
+		{"all the headings over a number", "Protocol report", "## 2025\n### Revenue\n- Fees: $5m\n## 2026 (planned)\n### Revenue\n|| Item | Cost\n| Staff | $9m",
+			[]string{none, "Protocol report, 2025, Revenue: Fees: $5m", none, none, "Protocol report, 2026 (planned), Revenue, Staff, Cost: $9m"}},
+		{"rows whose names begin with a number", "ETF flows", "|| — | ETHA | Total\n| 24 Dec 2026 | 0.0 | 36.4\n|| # | Name | Volume\n| 1 | 1inch | $5m\n|| Version | Support\n| 26.04 LTS | May 2031",
+			[]string{none, "ETF flows, 24 Dec 2026, ETHA: 0.0, Total: 36.4", none, "ETF flows, Name: 1inch, Volume: $5m", none, "ETF flows, Version: 26.04 LTS, Support: May 2031"}},
+		{"a row named by a column that is not its first", "", "|| Price | Token\n| $5 | Aero", []string{none, "Token: Aero, Price: $5"}},
+		{"a row whose numbers nothing names", "", "|| Name | Fees\n| Base | $5m\n|- Ink | 12,345,678", []string{none, "Base, Fees: $5m", none}},
+		{"tickers and sums in turn", "", "USDT $44.48 M USDC $36.63 M ETH $13.41 M\nHoldings: ETH USDC $44m $36m", []string{none, none}},
+		{"headlines of other news", "Aave pauses markets - News", "# Aave pauses markets\n- Binance Hacked For $6 Billion In October 2026\n- Bitcoin Falls to $60K\n# Read more\n- Bitcoin Falls to $60K",
+			[]string{none, "Binance Hacked For $6 Billion In October 2026", "Bitcoin Falls to $60K", none, "Read more: Bitcoin Falls to $60K"}},
+		{"a number with a time of its own", "Aave V3", "# Aave V3\n## Fees (30d)\n* Fees (7d) $5.97m\n* Volume (7d) $8m\n* Ethereum $4m\n### Fees (24h)\n* Ethereum $715,816",
+			[]string{none, "Aave V3: Fees (7d) $5.97m", "Aave V3, Fees: Volume (7d) $8m", "Aave V3, Fees (30d): Ethereum $4m", none, "Aave V3, Fees (24h): Ethereum $715,816"}},
+		{"facts kept of a page before", "", "= Base, DEX Volume (24h): $558.31m, DEX Volume (7d): $3.721b, Change (7d): -15.40%, DEX Volume (30d): $25.135b\n= Ink, Key Metrics: RWA Active AUM $35.4m",
+			[]string{"Base, DEX Volume (24h): $558.31m, DEX Volume (7d): $3.721b, Change (7d): -15.40%, DEX Volume (30d): $25.135b", "Ink, Key Metrics: RWA Active AUM $35.4m"}},
 		{"a row that names nothing", "", "|| Name | Fees\n| 3 | $5m", []string{none, none}},
 		{"a row with no columns", "", "| Base | $5m", []string{none}},
 		{"a row of another table", "", "|| Name | Fees\n| Base | $5m | 3", []string{none, none}},
@@ -1066,6 +1083,7 @@ func FuzzLinesOf(f *testing.F) {
 	f.Add("Docs · The U.S. pool held $4.28 million. Then it fell.\nNext")
 	f.Add("Outputs 1 " + strings.Repeat("Buterin spoke at a talk about it and more ", 8) + "2 He said (3) no 4) The end")
 	f.Add("# Fees (30d)\n- Base $14.13m\n#\n|| Name | Fees\n| Base | $5m\n| Ink\nThe top:\n- Aero, which moved to Base.")
+	f.Add("### a\n# b\n* USDT $4\n|- Ink | $2m | 7\n= A fact.\n##\n4.\nRonin\n$6 | 03/23/2022\n5.\nPoly")
 	f.Add("a. b! c? d\ne · f • g | h" + strings.Repeat(" Word 1", 100) + strings.Repeat("x", 900))
 	f.Fuzz(func(t *testing.T, text string) {
 		var all []string

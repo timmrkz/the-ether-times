@@ -502,11 +502,20 @@ one run of text, with RISE's numbers beside Base's name.
   mark, `store.Linked.Laid`. The archive keeps it as the text of the page.
 - **What joins a number to its name is the page's own structure,** one
   element that holds the two, or a cell and the head of its column, never
-  that one stands after the other. A row that does not fit its columns
-  stays text, and text of that kind is no fact: a missing fact is better
-  than a wrong one.
-- **The fact says it whole.** The page, the heading, and each number after
-  its column's name, so a draft and the fact check need no table.
+  that one stands after the other. An entry of a list ends where the page
+  ends it. A row that does not fit its columns, two sums side by side and a
+  line made of short ones are shown to the model and are no fact: a missing
+  fact is better than a wrong one.
+- **The fact says it whole.** The page, every heading the number stands
+  under, the group of its row, and each number after its column's name, so a
+  draft and the fact check need no table. "2026 (planned)" over "Costs" is
+  another number than "2025". The page's name goes only before a number with
+  its name and a row, since a page lists headlines of other news too.
+- **New heads start new columns,** also in the middle of a table. A row of
+  heads with a value in it is a row, like a total.
+- **A fact kept stays one.** The archive gives it to the next story with a
+  mark of its own, `store.FactMark`. The marks are for `linesOf` alone:
+  `store.Prose` takes them off what goes into a draft or a question.
 - Dropped: a table given to the model as it stands with a fact of its own
   words, since that is a copy again, and a reader for each dashboard, since
   the pages research opens are not known before.

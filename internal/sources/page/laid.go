@@ -33,7 +33,7 @@ const (
 //
 // Which number belongs to which name is only taken from how the page is
 // built, never from what stands next to what: a row whose cells do not match
-// the heads is read as text. desc is the page's description, which comes
+// the heads has a mark that says so. desc is the page's description, which comes
 // first, as in Linked.Text.
 func laid(doc []byte, desc string) string {
 	root, err := xhtml.Parse(bytes.NewReader(doc))
@@ -103,7 +103,7 @@ func fitting(lines []string) string {
 	for _, l := range lines {
 		n := utf8.RuneCountInString(l)
 		if n > left {
-			if unmarked(l) == l {
+			if store.Unmarked(l) == l {
 				b.WriteString(sources.Plain(l, left))
 			}
 			break
@@ -122,16 +122,24 @@ type layout struct {
 	// edge says an inline element began or ended since the last text.
 	edge bool
 	// over are the headings that stand over what is read now, the closest
-	// last, and shown the one the lines say stands over them.
+	// last, and shown those the lines say stand over them.
 	over  []head
-	shown string
+	shown []string
 }
 
-// head is a heading and the element it is the heading of, see scopeOf.
+// head is a heading, the element it is the heading of, see scopeOf, and how
+// deep it stands among those of the same element: 2 of an h2, levelBold of
+// what a page draws as one with no level.
 type head struct {
 	text  string
 	scope *xhtml.Node
+	level int
 }
+
+const (
+	levelBold  = 7
+	levelGroup = 8
+)
 
 func (w *layout) full() bool { return w.runes > MaxText }
 
@@ -142,7 +150,7 @@ func (w *layout) end() {
 	w.at.Reset()
 	w.edge = false
 	for {
-		cut := unmarked(s)
+		cut := store.Unmarked(s)
 		if cut == s {
 			break
 		}
@@ -159,54 +167,116 @@ func (w *layout) add(line string) {
 	}
 }
 
-// under says what stands over the next entry or row, where the last heading
-// among the lines is not it.
-func (w *layout) under() {
-	text := ""
-	if len(w.over) > 0 {
-		text = w.over[len(w.over)-1].text
+// cut takes away the lines from the one at from on, which are laid out anew.
+func (w *layout) cut(from int) {
+	for _, l := range w.lines[from:] {
+		w.runes -= utf8.RuneCountInString(l) + 1
 	}
-	if text == w.shown || w.full() {
-		return
-	}
-	w.shown = text
-	w.lines = append(w.lines, strings.TrimSpace(store.HeadMark+text))
-	w.runes += utf8.RuneCountInString(text) + 3
+	w.lines = w.lines[:from]
 }
 
-// entry adds an entry of a list, or a number with its name.
-func (w *layout) entry(text string) {
+// under says what stands over the next entry or row, all of it, where the
+// headings among the lines do not: "2026 (planned)" over "Costs" makes them
+// another number than "2025" does.
+func (w *layout) under() {
+	path := make([]string, len(w.over))
+	for i, h := range w.over {
+		path[i] = h.text
+	}
+	if w.full() || slices.Equal(path, w.shown) {
+		return
+	}
+	from := 0
+	for from < min(len(path), len(w.shown)) && path[from] == w.shown[from] {
+		from++
+	}
+	// The heading the others stood under stands over what comes by itself.
+	if from == len(path) {
+		from = max(from-1, 0)
+	}
+	w.shown = path
+	if len(path) == 0 {
+		w.heading(0, "")
+	}
+	for i := from; i < len(path); i++ {
+		w.heading(i, path[i])
+	}
+}
+
+// heading adds the line of a heading with over others over it.
+func (w *layout) heading(over int, text string) {
+	line := strings.TrimSpace(strings.Repeat("#", over) + store.HeadMark + text)
+	w.lines = append(w.lines, line)
+	w.runes += utf8.RuneCountInString(line) + 1
+}
+
+// entry adds an entry of a list, or a number with its name, as mark says.
+func (w *layout) entry(mark, text string) {
 	w.under()
-	w.add(store.EntryMark + text)
+	w.add(mark + text)
 }
 
 // headed adds the heading n is.
 func (w *layout) headed(n *xhtml.Node, text string) {
-	w.heads(n, text)
+	w.heads(text, scopeOf(n), levelOf(n))
 	w.under()
 }
 
-// heads has text, what n says, stand over what comes after it.
-func (w *layout) heads(n *xhtml.Node, text string) {
-	scope := scopeOf(n)
-	if last := len(w.over) - 1; last >= 0 && w.over[last].scope == scope {
-		w.over = w.over[:last]
-	}
-	w.over = append(w.over, head{text, scope})
+// heads has text stand over what comes after it in scope, in place of what
+// stood there no higher.
+func (w *layout) heads(text string, scope *xhtml.Node, level int) {
+	w.ends(scope, level)
+	w.over = append(w.over, head{text, scope, level})
 }
 
-// scopeOf is what n is the heading of: the closest element around it that
-// says more than n does. A heading in a card stands over that card, and not
-// over the table under the card.
+// ends takes away the headings of scope of level and deeper.
+func (w *layout) ends(scope *xhtml.Node, level int) {
+	for last := len(w.over) - 1; last >= 0 && w.over[last].scope == scope && w.over[last].level >= level; last-- {
+		w.over = w.over[:last]
+	}
+}
+
+func levelOf(n *xhtml.Node) int {
+	switch n.DataAtom {
+	case atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6:
+		return int(n.Data[1] - '0')
+	}
+	return levelBold
+}
+
+// scopeOf is what n is the heading of: the section it is the one heading of
+// its level in, and else the closest element around it that says more than n
+// does. A heading in a card stands over that card, and not over the table
+// under the card.
 func scopeOf(n *xhtml.Node) *xhtml.Node {
+	for p := range n.Ancestors() {
+		if p.DataAtom == atom.Section {
+			if heads(p, n) {
+				return p
+			}
+			break
+		}
+	}
 	for p := n.Parent; p != nil; n, p = p, p.Parent {
+		// An inline element ends no line, so it is nothing a heading can
+		// stand over.
 		for c := range p.ChildNodes() {
-			if c != n && saysMore(c) {
+			if c != n && !sources.Inline(p.DataAtom) && saysMore(c) {
 				return p
 			}
 		}
 	}
 	return nil
+}
+
+// heads says heading n names all of section: no other in it stands as high.
+func heads(section, n *xhtml.Node) bool {
+	for e := range section.Descendants() {
+		if e != n && e.Type == xhtml.ElementNode && levelOf(e) <= levelOf(n) && levelOf(e) < levelBold {
+			return false
+		}
+	}
+	return levelOf(n) < levelBold
 }
 
 func saysMore(n *xhtml.Node) bool {
@@ -295,11 +365,11 @@ func (w *layout) element(n *xhtml.Node) {
 	}
 	if name, pair := pairOf(n); pair != "" && (!sources.Inline(n.DataAtom) || w.at.Len() == 0) {
 		w.end()
-		w.entry(pair)
+		w.entry(store.NumberMark, pair)
 		if n.DataAtom == atom.Summary {
 			// What opens under a number is of that number: Fees (30d), and
 			// under it the fees of each chain.
-			w.heads(n, name)
+			w.heads(name, scopeOf(n), levelBold)
 		}
 		return
 	}
@@ -310,48 +380,86 @@ func (w *layout) element(n *xhtml.Node) {
 		return
 	}
 	w.end()
+	if name := labelOf(n); name != "" {
+		w.heads(name, n, levelBold)
+	}
 	from := len(w.lines)
 	children()
 	w.end()
-	if last := len(w.over) - 1; last >= 0 && w.over[last].scope == n {
-		w.over = w.over[:last]
-	}
+	w.ends(n, 0)
 	made := w.lines[from:]
-	if len(made) == 0 || unmarked(made[0]) != made[0] {
+	if len(made) == 0 || store.Unmarked(made[0]) != made[0] {
 		return
 	}
 	first := made[0]
 	switch {
 	case len(made) == 1 && isHeading(n):
-		w.lines = w.lines[:from]
+		w.cut(from)
 		w.headed(n, first)
 	case len(made) == 1:
 		// An entry that is one line says so, but for a name alone, as a
 		// menu has, which says nothing, and for one with a row of numbers,
 		// a table drawn as a list, which does not say what they are.
-		if n.DataAtom == atom.Li && countAmounts(n) <= entryNumbers && (strings.ContainsFunc(first, unicode.IsDigit) || utf8.RuneCountInString(first) >= entryLeast) {
-			w.lines = w.lines[:from]
-			w.entry(first)
+		switch {
+		case n.DataAtom != atom.Li:
+		case countAmounts(n) > entryNumbers:
+			made[0] = store.LooseMark + first
+		case strings.ContainsFunc(first, unicode.IsDigit) || utf8.RuneCountInString(first) >= entryLeast:
+			w.cut(from)
+			w.entry(store.EntryMark, first)
 		}
-	case len(made) > 2 && !strings.ContainsFunc(first, unicode.IsDigit) && utf8.RuneCountInString(first) <= nameMost && !slices.ContainsFunc(made[1:], func(l string) bool { return !strings.HasPrefix(l, store.EntryMark) }):
+	case n.DataAtom == atom.Li && countAmounts(n) <= entryNumbers:
+		if s := oneOf(made); s != "" {
+			w.cut(from)
+			w.entry(store.EntryMark, s)
+		}
+	case len(made) > 2 && !strings.ContainsFunc(first, unicode.IsDigit) && utf8.RuneCountInString(first) <= nameMost && !slices.ContainsFunc(made[1:], func(l string) bool {
+		return !strings.HasPrefix(l, store.EntryMark) && !strings.HasPrefix(l, store.NumberMark)
+	}):
 		// A line with nothing but entries under it is their heading, whatever
 		// the page draws it with: Top tokens, over a list of them.
-		made[0] = store.HeadMark + first
-		w.shown = first
+		made[0] = strings.Repeat("#", len(w.shown)) + store.HeadMark + first
+		w.shown = append(slices.Clone(w.shown), first)
 	}
 }
 
-// unmarked is l without the mark it starts with, see store.Linked.Laid.
-func unmarked(l string) string {
-	if l == strings.TrimSpace(store.HeadMark) {
+// oneOf is the short lines of one entry of a list as one, "Ronin Network,
+// $624,000,000 | 03/23/2022", without its place in the list before them, or
+// empty where they are no such thing. In lines of their own the sum of one
+// entry stands beside the name of the next.
+func oneOf(made []string) string {
+	if place.MatchString(made[0]) || ranked.MatchString(made[0]) {
+		made = made[1:]
+	}
+	s := strings.ReplaceAll(strings.Join(made, ", "), " | ", ", ")
+	if len(made) > pairPieces || utf8.RuneCountInString(s) > cellMost || !strings.ContainsFunc(s, unicode.IsDigit) || slices.ContainsFunc(made, func(l string) bool { return store.Unmarked(l) != l }) {
 		return ""
 	}
-	for _, m := range []string{store.HeadMark, store.EntryMark, store.ColumnsMark, store.RowMark} {
-		if s, ok := strings.CutPrefix(l, m); ok {
-			return s
-		}
+	return s
+}
+
+// labelOf is what the line right over the list n says, "Rank among chains",
+// where no heading says it: its entries are of that. Empty for one that ends
+// a sentence or, with a colon, says so itself.
+func labelOf(n *xhtml.Node) string {
+	if n.DataAtom != atom.Ol && n.DataAtom != atom.Ul {
+		return ""
 	}
-	return l
+	p := n.PrevSibling
+	for p != nil && (p.Type == xhtml.CommentNode || p.Type == xhtml.TextNode && !says(p.Data)) {
+		p = p.PrevSibling
+	}
+	if p == nil || p.Type != xhtml.ElementNode || hidden(p) || isHeading(p) || p.DataAtom == atom.Table || p.DataAtom == atom.Ol || p.DataAtom == atom.Ul {
+		return ""
+	}
+	if name, _ := pairOf(p); name != "" {
+		return name
+	}
+	s := sources.Plain(wordsOf(p), nameMost+1)
+	if !word.MatchString(s) || utf8.RuneCountInString(s) > nameMost || strings.ContainsAny(s[len(s)-1:], ".!?:") {
+		return ""
+	}
+	return s
 }
 
 // headings are the elements a page writes a heading in.
@@ -401,16 +509,27 @@ var amount = regexp.MustCompile(`^[(<>~≈+\-−▲▼\s]*[$€£¥]?\s?\d[\d.,]
 // word is what a name has at least one of. "10m 30s" is none.
 var word = regexp.MustCompile(`\pL{2}`)
 
-// unit is what stands in an element of its own behind a number.
-var unit = regexp.MustCompile(`^(?:%|[KMBTkmbt]|bn|mn|[A-Z]{2,6})$`)
+// unit is what stands in an element of its own behind a number, and ticker
+// what does behind the only one, "82.4" and "ETH": a list of names beside one
+// of numbers, "ETH USDC $44m $36m", has the same letters.
+var (
+	unit   = regexp.MustCompile(`^(?:%|[KMBTkmbt]|bn|mn)$`)
+	ticker = regexp.MustCompile(`^[A-Z]{2,6}$`)
+	bare   = regexp.MustCompile(`^[+\-−]?\d[\d.,]*$`)
+	money  = regexp.MustCompile(`^[(<>~≈+\-−\s]*[$€£¥]`)
+)
 
 // besides is what a page says beside a number of when it is or what it is
 // measured against, "over 24h", "as of Dec 25, 2026", "#7 of 1,875 chains",
 // or its sign in an element of its own.
 var besides = regexp.MustCompile(`^(?:(?:over|from|vs\.?|in|past|last|as of) [\w ,.]{1,24}|#\d+ of [\d,]+[\w ]{0,30}|[▲▼+\-−])$`)
 
-// ranked is the place a name has among others, before it.
-var ranked = regexp.MustCompile(`^#\d+$`)
+// ranked is the place a name has among others, before it, and rank the one it
+// is itself, "Rank among chains #2 of 168".
+var (
+	ranked = regexp.MustCompile(`^#\d+$`)
+	rank   = regexp.MustCompile(`^#\d+ of [\d,]+`)
+)
 
 // place is the number of a part of a page or of a list, "2 Volume and flows",
 // which counts nothing.
@@ -442,16 +561,33 @@ func pairOf(n *xhtml.Node) (name, pair string) {
 		return word.MatchString(s) && !amount.MatchString(s) &&
 			!besides.MatchString(s) && utf8.RuneCountInString(s) <= nameMost && !strings.ContainsAny(s[len(s)-1:], ".!?")
 	}
+	// Two sums beside each other do not say which is which.
 	numbers := func(all []string) bool {
-		return slices.ContainsFunc(all, amount.MatchString) && !slices.ContainsFunc(all, func(s string) bool {
-			return !amount.MatchString(s) && !unit.MatchString(s) && !besides.MatchString(s)
-		})
+		counted, sums := 0, 0
+		for i, s := range all {
+			switch {
+			case ticker.MatchString(s):
+				if i == 0 || !bare.MatchString(all[i-1]) || slices.ContainsFunc(all[i+1:], amount.MatchString) || counted != 1 {
+					return false
+				}
+			case amount.MatchString(s):
+				counted++
+				if money.MatchString(s) {
+					sums++
+				}
+			case rank.MatchString(s):
+				counted++
+			case !unit.MatchString(s) && !besides.MatchString(s):
+				return false
+			}
+		}
+		return counted > 0 && sums < 2
 	}
 	last := len(pieces) - 1
 	switch {
 	case named(pieces[0]) && numbers(pieces[1:]):
 		return pieces[0], all
-	case named(pieces[last]) && !unicode.IsLower([]rune(pieces[last])[0]) && !unit.MatchString(pieces[last]) && numbers(pieces[:last]) && !place.MatchString(pieces[0]):
+	case named(pieces[last]) && !unicode.IsLower([]rune(pieces[last])[0]) && !unit.MatchString(pieces[last]) && !(ticker.MatchString(pieces[last]) && bare.MatchString(pieces[last-1])) && numbers(pieces[:last]) && !place.MatchString(pieces[0]):
 		return pieces[last], all
 	}
 	return "", ""
@@ -570,9 +706,33 @@ func span(cell *xhtml.Node, key string) int {
 	return 1
 }
 
-// table lays out the rows of a table under the names of its columns. A row of
-// a table with none is told only where it is a name and its number, and
-// otherwise read as text, since nothing says what its numbers are.
+// grouped is a year or a quarter by itself, "2026 (planned)", which stands
+// over the rows of it as words do.
+var grouped = regexp.MustCompile(`^(?:FY ?|Q[1-4] ?)?(?:19|20)\d\d\b(?: ?[(–-].{1,24})?$`)
+
+// total is the name of a row that sums up others, which ones a page does not
+// say where the rows stand in groups.
+var total = regexp.MustCompile(`(?i)^(?:(?:grand |sub-?)?total|sum|all)\b`)
+
+// valued says a cell of a head's row is a value, so the row is none of heads:
+// a year or a plain number can name a column.
+func valued(cell string) bool { return amount.MatchString(cell) && !bare.MatchString(cell) }
+
+// bolded says all the words of a cell are in bold, as a page writes the heads
+// of columns it does not mark as such.
+func bolded(cell *xhtml.Node) bool {
+	for n := range cell.Descendants() {
+		if n.Type == xhtml.TextNode && says(n.Data) && !within(n, atom.B) && !within(n, atom.Strong) {
+			return false
+		}
+	}
+	return true
+}
+
+// table lays out the rows of a table under the names of its columns, and
+// under the group they stand in, a row that says one thing over all columns.
+// A row of a table with no names is told only where it is a name and its
+// number: of any other nothing says what its numbers are.
 func (w *layout) table(table *xhtml.Node) {
 	var columns []string
 	// over holds what a cell of a row above still says in this one, by
@@ -582,14 +742,19 @@ func (w *layout) table(table *xhtml.Node) {
 		rows int
 	}
 	over := map[int]held{}
-	open, body := false, false
+	// open says the names of the columns stand over the last row, body that
+	// a row came under them, and group that one says what the rows are of,
+	// which is fresh until the first of them.
+	open, body, group, fresh := false, false, false, false
+	defer w.ends(table, 0)
 	for tr := range table.Descendants() {
 		if w.full() {
 			return
 		}
 		if tr.DataAtom == atom.Caption {
 			if c := cellOf(tr, false); c != "" {
-				w.headed(tr, c)
+				w.heads(c, table, levelBold)
+				w.under()
 			}
 			continue
 		}
@@ -597,7 +762,7 @@ func (w *layout) table(table *xhtml.Node) {
 			continue
 		}
 		var cells []string
-		named := true
+		own, named, bold := 0, true, true
 		carry := func() {
 			for {
 				h, ok := over[len(cells)]
@@ -617,7 +782,9 @@ func (w *layout) table(table *xhtml.Node) {
 				continue
 			}
 			carry()
+			own++
 			named = named && c.DataAtom == atom.Th
+			bold = bold && bolded(c)
 			text, rows := cellOf(c, false), span(c, "rowspan")
 			if text == "" && named {
 				text = cellOf(c, true)
@@ -637,14 +804,33 @@ func (w *layout) table(table *xhtml.Node) {
 			}
 		}
 		carry()
-		if !slices.ContainsFunc(cells, func(c string) bool { return c != "" }) {
+		told := slices.DeleteFunc(slices.Clone(cells), func(c string) bool { return c == "" })
+		if len(told) == 0 {
 			continue
 		}
-		if named && !body {
+		if text := told[0]; !slices.ContainsFunc(told, func(c string) bool { return c != text }) && len(cells) > 1 && cells[0] != "" &&
+			(own == 1 || named && columns != nil || grouped.MatchString(text)) && groups(text) {
+			w.heads(text, table, levelGroup)
+			group, fresh, open = true, true, false
+			continue
+		}
+		// Heads name the rows under them, also in the middle of a table: APY
+		// and TVL under Price and Change. A row with a value in it is none,
+		// Total under the heads.
+		if (named || bold && len(told) > 1 && !slices.ContainsFunc(told, amount.MatchString)) && (columns == nil || !slices.ContainsFunc(told, valued)) {
+			if group && !fresh {
+				w.ends(table, levelGroup)
+				group = false
+			}
 			// A second row of heads stands under the first: Value, and
 			// under it 7 days and 30 days.
-			if columns == nil || len(cells) != len(columns) {
+			if columns == nil || body || len(cells) != len(columns) {
 				columns = cells
+				// Heads that are arrows alone name nothing.
+				if !slices.ContainsFunc(cells, says) {
+					columns = nil
+				}
+				open, body = false, false
 				continue
 			}
 			for i, c := range cells {
@@ -654,23 +840,27 @@ func (w *layout) table(table *xhtml.Node) {
 			}
 			continue
 		}
-		body = true
+		body, fresh = true, false
 		switch {
-		case len(columns) > 1 && len(cells) == len(columns):
+		case len(told) == 1 && (len(columns) < 2 || own == 1 && strings.ContainsAny(told[0][len(told[0])-1:], ".!?")):
+			w.add(told[0])
+		case columns == nil && len(told) == 2:
+			w.entry(store.NumberMark, strings.Join(told, " "))
+		case len(columns) < 2 || len(cells) != len(columns) || group && total.MatchString(told[0]):
+			w.row(store.LooseMark, told)
+		default:
 			if !open {
 				w.under()
 				w.row(store.ColumnsMark, columns)
 			}
 			open = true
 			w.row(store.RowMark, cells)
-		default:
-			open = false
-			cells = slices.DeleteFunc(cells, func(c string) bool { return c == "" })
-			if line := strings.Join(cells, " "); columns == nil && len(cells) == 2 {
-				w.entry(line)
-			} else {
-				w.add(line)
-			}
 		}
 	}
+}
+
+// groups says text can be what the rows under it are of: a name or a year,
+// no sentence and no number.
+func groups(text string) bool {
+	return grouped.MatchString(text) || word.MatchString(text) && !amount.MatchString(text) && utf8.RuneCountInString(text) <= nameMost && !strings.ContainsAny(text[len(text)-1:], ".!?")
 }

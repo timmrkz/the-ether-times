@@ -380,54 +380,87 @@ type line struct{ text, fact string }
 func linesOf(title, text string) []line {
 	var out []line
 	// head is the lines too short to stand alone before the next, glued
-	// says they are more than one, or a heading. under is the heading an
-	// entry or a row stands under, or the line that ends in a colon right
-	// before it.
+	// says they are more than one, or a heading, and headed that they are a
+	// heading alone. over is the headings an entry or a row stands under,
+	// and label the line that ends in a colon right before it.
 	subject := titled(title, text)
-	head, heading, under := "", "", ""
-	glued := false
+	head, label := "", ""
+	var over []string
+	glued, headed := false, false
 	var columns []string
 	// loose ends a line made of short ones alone.
 	loose := func() {
 		// Short lines that only stand one after the other may be of two
 		// things, a name and the number of the next, and a heading alone
-		// names what follows.
+		// names what follows. A number with no word says nothing.
 		if head != "" {
 			l := line{text: head}
-			if !glued {
+			if !glued && strings.ContainsFunc(head, unicode.IsLetter) {
 				l.fact = factOf(head)
 			}
 			out = append(out, l)
 		}
-		head, glued = "", false
+		head, glued, headed = "", false, false
+	}
+	// stands is all that stands over an entry or a row now.
+	stands := func() []string {
+		if label != "" {
+			return append(slices.Clone(over), label)
+		}
+		return over
 	}
 	for raw := range strings.Lines(text) {
 		raw = strings.TrimSpace(raw)
-		if cells, ok := strings.CutPrefix(raw, store.ColumnsMark); ok {
+		if store.Tabled(raw) {
 			loose()
-			columns = strings.Split(cells, store.CellMark)
-			out = append(out, line{text: raw})
+			l := line{text: raw}
+			if cells, ok := strings.CutPrefix(raw, store.ColumnsMark); ok {
+				columns = strings.Split(cells, store.CellMark)
+			} else if cells, ok := strings.CutPrefix(raw, store.RowMark); ok {
+				l.fact = tabled(leading(subject, stands(), ""), columns, strings.Split(cells, store.CellMark))
+			}
+			out = append(out, l)
 			continue
 		}
-		if cells, ok := strings.CutPrefix(raw, store.RowMark); ok {
+		if s, ok := strings.CutPrefix(raw, store.FactMark); ok {
 			loose()
-			out = append(out, line{text: raw, fact: tabled(leading(subject, under), columns, strings.Split(cells, store.CellMark))})
+			out = append(out, line{text: s, fact: fits(s)})
+			continue
+		}
+		if s, ok := strings.CutPrefix(raw, store.NumberMark); ok {
+			loose()
+			l := line{text: raw}
+			l.fact = fits(leading(subject, stands(), s) + s)
+			out = append(out, l)
 			continue
 		}
 		listed, isEntry := strings.CutPrefix(raw, store.EntryMark)
-		named := false
-		if isEntry && (countOf(listed).tabular() || figure.MatchString(listed)) {
+		if isEntry && figure.MatchString(listed) {
 			loose()
-			out = append(out, line{text: raw, fact: fits(leading(subject, under) + listed)})
+			out = append(out, line{text: raw, fact: fits(leading(subject, stands(), listed) + listed)})
 			continue
 		}
+		// A short line with a number goes before no line of another
+		// paragraph, but for a list's number and a heading: "$624,000,000"
+		// is of the name before it, not of the sentence after.
+		if !headed && strings.ContainsFunc(listNumber.ReplaceAllString(head, ""), unicode.IsDigit) {
+			loose()
+			glued = true
+		}
+		named := false
 		if isEntry {
 			loose()
 			raw = listed
-		} else if h, ok := strings.CutPrefix(raw+" ", store.HeadMark); ok {
-			raw, heading = h, strings.TrimSuffix(strings.TrimSpace(h), ":")
-			under, named = heading, true
+		} else if depth, h := store.Heading(raw); depth > 0 {
+			depth = min(depth, headingsMost)
+			for len(over) < depth-1 {
+				over = append(over, "")
+			}
+			over = append(over[:depth-1], strings.TrimSuffix(h, ":"))
+			raw, label, named = h, "", true
 		}
+		// within says head is of this paragraph.
+		within := false
 		for _, s := range stories.Sentences(raw) {
 			s = strings.TrimRight(oneLine(s, utf8.RuneCountInString(s)), " ·•|")
 			if !says(s) {
@@ -435,24 +468,28 @@ func linesOf(title, text string) []line {
 			}
 			last, _ := utf8.DecodeLastRuneInString(s)
 			short := utf8.RuneCountInString(s) < lineLeast && !strings.ContainsRune(".!?", last)
-			if isEntry && short {
-				out = append(out, line{text: s, fact: fits(leading("", under) + s)})
+			if isEntry && short && head == "" {
+				// The page's own name says nothing of an entry that is no
+				// number of it: other headlines, under a page's.
+				of := slices.DeleteFunc(slices.Clone(stands()), func(h string) bool { return h == subject || strings.HasPrefix(oneLine(title, 300), h) })
+				out = append(out, line{text: s, fact: fits(leading("", of, s) + s)})
 				continue
 			}
-			if !isEntry {
-				under = heading
+			if !isEntry && !named {
+				label = ""
 				if last == ':' {
-					under = strings.TrimSuffix(s, ":")
+					label = strings.TrimSuffix(s, ":")
 				}
 			}
-			counted := listNumber.MatchString(head)
+			counted := within && listNumber.MatchString(head)
+			headed = named && (head == "" || headed)
 			if head != "" {
-				s, head, glued = head+" "+s, "", true
+				s, head, glued = head+" "+s, "", glued || !within
 			}
 			// A list's number stands with what it counts: "The apps with the
 			// most: 1." and "Frax Swap, $4,145" are one line.
 			if listNumber.MatchString(s) || short && utf8.RuneCountInString(s) < lineLeast {
-				head, glued = s, glued || named
+				head, glued, within = s, glued || named, true
 				continue
 			}
 			if short && !counted {
@@ -464,6 +501,9 @@ func linesOf(title, text string) []line {
 			for _, e := range entries(s) {
 				out = append(out, line{text: e, fact: factOf(e)})
 			}
+		}
+		if isEntry {
+			loose()
 		}
 	}
 	loose()
@@ -482,8 +522,8 @@ func says(s string) bool {
 func titled(title, text string) string {
 	title = oneLine(title, 300)
 	for l := range strings.Lines(text) {
-		h, ok := strings.CutPrefix(l, store.HeadMark)
-		if h = oneLine(h, 300); ok && h != "" && utf8.RuneCountInString(h) <= subjectMost {
+		depth, h := store.Heading(strings.TrimSuffix(l, "\n"))
+		if h = oneLine(h, 300); depth > 0 && h != "" && utf8.RuneCountInString(h) <= subjectMost {
 			name, _, _ := strings.Cut(h, " (")
 			if after, ok := strings.CutPrefix(title, name); ok && !says(after[:min(1, len(after))]) {
 				return h
@@ -503,20 +543,43 @@ var titleEnds = regexp.MustCompile(`\s[-–—|·:]\s|:\s`)
 
 const subjectMost = 60
 
-// leading is what a number is of, written before it: the page's subject and
-// the heading it stands under.
-func leading(subject, under string) string {
-	if utf8.RuneCountInString(under) > 2*subjectMost || under == subject {
-		under = ""
+// leading is what said is of, written before it: the page's subject and all
+// the headings it stands under, over, since "2025" and "2026 (planned)" over
+// "Costs" make them two numbers. A headline is none. Where said or a
+// heading has a time of its own, "Volume (7d)" under "DEXs Volume (24h)",
+// those over it lose theirs.
+func leading(subject string, over []string, said string) string {
+	of := slices.DeleteFunc(slices.Clone(over), func(h string) bool { return h == "" || h == subject || utf8.RuneCountInString(h) > 2*subjectMost })
+	timed := period.MatchString(said)
+	for i := len(of) - 1; i >= 0; i-- {
+		had := period.MatchString(of[i])
+		if timed {
+			of[i] = strings.TrimSpace(window.ReplaceAllString(of[i], ""))
+		}
+		timed = timed || had
+		// What the next says again, "Fees" of "Fees (7d)", is said once.
+		if next := append(slices.Clone(of[i+1:]), said); of[i] == "" || slices.ContainsFunc(next, func(s string) bool { return s == of[i] || strings.HasPrefix(s, of[i]+" ") }) {
+			of = slices.Delete(of, i, i+1)
+		}
 	}
-	switch {
-	case subject != "" && under != "":
-		return subject + ", " + under + ": "
-	case subject+under != "":
-		return subject + under + ": "
+	if subject != "" {
+		of = slices.Insert(of, 0, subject)
 	}
-	return ""
+	if len(of) == 0 {
+		return ""
+	}
+	return strings.Join(of, ", ") + ": "
 }
+
+// headingsMost is how many headings stand over each other at most.
+const headingsMost = 20
+
+// period is the time a number is over, as a dashboard writes it, and window
+// that in brackets, which can be left out of a heading.
+var (
+	window = regexp.MustCompile(`(?i)\((?:\d+ ?(?:h|d|w|m|y|hours?|days?|weeks?|months?|years?)|all[ -]time|ytd|annualized)\)`)
+	period = regexp.MustCompile(window.String() + `|(?i)^(?:hourly|daily|weekly|monthly|yearly|annual|cumulative)\b`)
+)
 
 // tabled is what a row of a table says by itself, each cell with the name of
 // its column, "Activity, Base Chain, Past day UOPS 7D: 189.70 +21.4%, Max
@@ -524,11 +587,19 @@ func leading(subject, under string) string {
 // names nothing or does not fit its columns. A cell that would take it over
 // sentenceMost letters is left out with those after it, never cut.
 func tabled(of string, columns, row []string) string {
-	name := slices.IndexFunc(row, func(c string) bool { r, _ := utf8.DecodeRuneInString(c); return unicode.IsLetter(r) })
-	if name < 0 || len(columns) != len(row) {
+	if len(columns) != len(row) {
+		return ""
+	}
+	name := nameOf(row)
+	if name < 0 {
 		return ""
 	}
 	out := row[name]
+	// The end of support is no name of a release, and a day none of a flow,
+	// but both say it with their column.
+	if first, _ := utf8.DecodeRuneInString(out); says(columns[name]) && (unicode.IsDigit(first) || slices.ContainsFunc(row[:name], func(c string) bool { return says(c) && !place.MatchString(c) })) {
+		out = columns[name] + ": " + out
+	}
 	if of != "" {
 		out = strings.TrimSuffix(of, ": ") + ", " + out
 	}
@@ -551,6 +622,32 @@ func tabled(of string, columns, row []string) string {
 	}
 	return out
 }
+
+// nameOf is the cell of a row that says what it is about: the first that is
+// no place among the others, where it has a word or is a day, 1inch, 26.04 LTS
+// or 24 Dec 2026, or else the first that begins with a letter.
+func nameOf(row []string) int {
+	for i, c := range row {
+		if !says(c) || place.MatchString(c) {
+			continue
+		}
+		if worded.MatchString(c) || dated.MatchString(c) {
+			return i
+		}
+		break
+	}
+	return slices.IndexFunc(row, func(c string) bool { r, _ := utf8.DecodeRuneInString(c); return unicode.IsLetter(r) })
+}
+
+var (
+	place  = regexp.MustCompile(`^#?\d{1,3}[.)]?$`)
+	worded = regexp.MustCompile(`\pL{2}`)
+	dated  = regexp.MustCompile(`^(?:\d{4}|\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4})$`)
+)
+
+// squeezed is a ticker between two numbers, or two sums side by side: of
+// "USDT $44.48 M USDC $36.63 M" nothing says which number is whose.
+var squeezed = regexp.MustCompile(`[$€£¥]\d[\d.,]* ?(?:[KMBTkmbt]|bn|mn)? \$?[A-Z]{2,6} [$€£¥]\d|[$€£¥]\d[\d.,]* ?(?:[KMBTkmbt]|bn|mn)? [$€£¥]\d`)
 
 // figure is an entry that begins with what its number is, "Daily
 // transactions: 15.5M, up 25.2% week over week.", a sentence that leaves to
@@ -605,9 +702,9 @@ func lineAt(lines []line, n int) (string, bool) {
 }
 
 // factOf is s where it can be a fact: a sentence, no run of text longer
-// than sentenceMost and no row of a table, or empty.
+// than sentenceMost and no row of a table nor numbers squeezed, or empty.
 func factOf(s string) string {
-	if row(s) {
+	if row(s) || squeezed.MatchString(s) {
 		return ""
 	}
 	return fits(s)
@@ -674,7 +771,7 @@ func countOf(s string) count {
 func before(lines []line, n int) string {
 	out := ""
 	for i := n - 2; i >= max(0, n-1-beforeMost); i-- {
-		more := strings.TrimSpace(lines[i].text + " " + out)
+		more := strings.TrimSpace(store.Prose(lines[i].text) + " " + out)
 		if utf8.RuneCountInString(more) > sentenceMost {
 			break
 		}
