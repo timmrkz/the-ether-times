@@ -558,6 +558,10 @@ func (a asked) answers() map[int][]int {
 const openAsk = `
 Go through the open questions of the file, each once. In says write the answer itself, in at most 12 words, as the facts state it: the number a question asks for, the date, the name, the way it works. In facts give the ids of the facts that state it. A fact on the same subject that does not state what is asked is no answer: that an audit is under way does not say when it ends. Where no fact states it, says is "" and facts is empty.`
 
+// planTokens is the most the plan and the check write: about 40 tokens for
+// each of up to 14 open questions, the links and the questions raised.
+const planTokens = 1600
+
 const askSystem = `You plan the research of a news story about Ethereum.` + openAsk + `
 Where facts is empty, pick in links the numbered links most likely to answer the question, the closest to the source first.`
 
@@ -641,7 +645,7 @@ func (r Run) check(ctx context.Context, st *state) (int, error) {
 	}
 	st.checked = st.toCheck()
 	schema := `{"type":"object","properties":{` + st.openSchema(false) + `},"required":["open"]}`
-	got, err := ask[asked](ctx, r.Model, "the questions the facts answer", stories.Ask{System: checkSystem, User: st.checked, Schema: schema, MaxTokens: 1200})
+	got, err := ask[asked](ctx, r.Model, "the questions the facts answer", stories.Ask{System: checkSystem, User: st.checked, Schema: schema, MaxTokens: planTokens})
 	if err != nil {
 		return 0, err
 	}
@@ -688,7 +692,7 @@ func (r Run) ask(ctx context.Context, st *state) (int, error) {
 	if room > 0 {
 		system += fmt.Sprintf(raiseAsk, room)
 	}
-	got, err := ask[asked](ctx, r.Model, "the plan of the next pages", stories.Ask{System: system, User: w.String(), Schema: st.askSchema(room), MaxTokens: 1200})
+	got, err := ask[asked](ctx, r.Model, "the plan of the next pages", stories.Ask{System: system, User: w.String(), Schema: st.askSchema(room), MaxTokens: planTokens})
 	if err != nil {
 		return 0, err
 	}
