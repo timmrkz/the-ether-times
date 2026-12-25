@@ -817,7 +817,10 @@ messages, pull request text, code comments and chat replies.
   is researched and drafted the same way by itself, as the user asked on
   15 December 2026, as many at once as the model answers asks, two on
   the user's Mac, as they chose on 19 December 2026, and Write words it again
-  from what research found. Every sentence of a draft is washed under
+  from what research found. Where the posts of a story hold no words, a
+  link alone, and research found nothing, no drafts are written, its
+  research says so, and the app takes no such story into the brief or
+  Queued by itself, as the user chose on 25 December 2026. Every sentence of a draft is washed under
   the pointer and dragged with Shift held, the one way, as the user
   chose on 21 December 2026, on every card alike, whichever is picked:
   into any card, where it is let go of, or out of every card to remove
@@ -968,9 +971,16 @@ messages, pull request text, code comments and chat replies.
   as a kind does on Sources. A second click, Escape or the cross in the
   search shows every kind again, as the user asked that day.
 - The sidebar is a rail until the pointer reaches it: Today, Sources,
-  Searches and Tags at the top, Settings, Bugs and Updates at the foot. Open, it
+  Searches and Tags at the top, Settings, Performance, Bugs and Updates at
+  the foot. Open, it
   lies over the screen rather than pushing it about. It stays open when
   it is pinned.
+- Performance says how the app is doing, inside the app, as the user asked
+  on 25 December 2026: what stands out, each part against its own usual,
+  every run step by step, and what the language model is busy with. It is
+  read back from the timings when it is opened and changes nothing. It is
+  looked at when they want to, so it marks nothing in the sidebar. A press that takes less than
+  150 ms is not worth a place on it.
 - **The product only serves making the brief.** No training screens and
   no dataset export in the app. Publish is the action that matters.
   Removing a story is a product action, not a verdict to record by hand:

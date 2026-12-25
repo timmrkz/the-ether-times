@@ -171,7 +171,7 @@ func LeadAsk(s store.Story, brief, decisions string, shares []store.Share, today
 		ask += fmt.Sprintf(pickedAsk, picked+1)
 	}
 	a := judgeAsk(brief, decisions, shares, today, ask+"The items:\n\n"+leadText(leadIDs(s, items), items, names))
-	a.Schema, a.MaxTokens = leadSchema(), 500
+	a.Name, a.Schema, a.MaxTokens = "the lead of a story", leadSchema(), 500
 	return a
 }
 

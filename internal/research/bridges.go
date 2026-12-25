@@ -1,6 +1,7 @@
 package research
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -110,7 +111,7 @@ func (r Run) findBridges(ctx context.Context, st *state, c *Counts) error {
 			between = append(between, b)
 		}
 	}
-	now, err := r.tie(ctx, st)
+	now, err := r.tie(ctx, st, c)
 	switch {
 	case errors.Is(err, ErrNoFit):
 		// The sentences stay as the pages gave them, for the next run.
@@ -122,7 +123,7 @@ func (r Run) findBridges(ctx context.Context, st *state, c *Counts) error {
 		st.doubt(why)
 	}
 	room := bridgesMost - len(why)
-	found, err := r.between(ctx, st, room)
+	found, err := r.between(ctx, st, room, c)
 	switch {
 	case errors.Is(err, ErrNoFit):
 		c.BridgesFailed = true
@@ -132,9 +133,48 @@ func (r Run) findBridges(ctx context.Context, st *state, c *Counts) error {
 	default:
 		between = found
 	}
-	st.res.Bridges = append(why, between...)
+	st.res.Bridges, err = r.adding(ctx, st, append(why, between...), c)
+	if err != nil {
+		return err
+	}
 	answerReason(st.res)
 	return nil
+}
+
+// adding is bridges without those that only say the core again: a draft told
+// one beside the news says it twice, as the drafts of Titan Builder and of
+// Launchnodes did on 25 December 2026. The reason stays, since the history
+// says it, but Told keeps it from the drafts as a bridge. A data story's
+// core is its finding, which holds no reason, so nothing is asked of it. An
+// answer that does not read takes none away.
+func (r Run) adding(ctx context.Context, st *state, bridges []store.Bridge, c *Counts) ([]store.Bridge, error) {
+	if st.core != "" || st.res.Core == "" || len(bridges) == 0 {
+		return bridges, nil
+	}
+	says := make([]string, len(bridges))
+	for i, b := range bridges {
+		says[i] = b.Words
+	}
+	readAgain := func(answer string) ([]bool, error) { return stories.SaysAgain(answer, len(says)) }
+	answer, err := r.Model(ctx, stories.Fitted(stories.AddsAsk(st.gist(), says), 1, readAgain))
+	if err != nil {
+		return nil, err
+	}
+	again, err := readAgain(answer)
+	if err != nil {
+		c.AddsFailed = true
+		return bridges, nil
+	}
+	var out []store.Bridge
+	for i, b := range bridges {
+		if again[i] {
+			c.BridgesAgain++
+		}
+		if b.Told = b.Reason && again[i]; b.Reason || !again[i] {
+			out = append(out, b)
+		}
+	}
+	return out, nil
 }
 
 // itemsTold is what the story's items say, without its headline, or of a data
@@ -207,7 +247,7 @@ func answerReason(res *store.Research) {
 // see store.JoinsReason, so a story none was found for asks nothing: asked
 // what lies between two numbers, the model made one the reason for the
 // other.
-func (r Run) tie(ctx context.Context, st *state) ([]store.Bridge, error) {
+func (r Run) tie(ctx context.Context, st *state, c *Counts) ([]store.Bridge, error) {
 	reasons := st.reasonsKept()
 	if len(reasons) == 0 {
 		return nil, nil
@@ -236,7 +276,12 @@ func (r Run) tie(ctx context.Context, st *state) ([]store.Bridge, error) {
 	if i < 0 || strings.TrimSpace(got.Cause) == "" || !reads(words, read) {
 		return nil, nil
 	}
-	sure, err := r.sure(ctx, read, []string{words})
+	another := c.BridgesAnother
+	sure, err := r.sure(ctx, st.gist(), read, []string{words}, c)
+	if err == nil && c.BridgesAnother > another {
+		// The sentence is wrong, not what the page says, which stays a reason.
+		return nil, fmt.Errorf("%w, the reason gives a thing of the news to another", ErrNoFit)
+	}
 	if err != nil || !sure[0] {
 		return nil, err
 	}
@@ -258,7 +303,7 @@ func (st *state) reasonsKept() []store.Fact {
 // between gives up to most of what lies between the news and facts a reader
 // would not see belong to it. A data story gets none: its facts are
 // numbers.
-func (r Run) between(ctx context.Context, st *state, most int) ([]store.Bridge, error) {
+func (r Run) between(ctx context.Context, st *state, most int, c *Counts) ([]store.Bridge, error) {
 	if st.core != "" || st.res.Core == "" || len(st.res.Facts) < 2 {
 		return nil, nil
 	}
@@ -297,7 +342,7 @@ func (r Run) between(ctx context.Context, st *state, most int) ([]store.Bridge, 
 	if len(bridges) == 0 {
 		return nil, nil
 	}
-	sure, err := r.sure(ctx, pages, says)
+	sure, err := r.sure(ctx, st.gist(), pages, says, c)
 	if err != nil {
 		return nil, err
 	}
@@ -336,19 +381,62 @@ func explained(says, thing, is string) string {
 }
 
 // sure says which of says the pages surely say, by the fact check the
-// drafts get too. A bridge in doubt is left out before a draft tells it: a
+// drafts get too, and that give nothing of news to another than news does.
+// A bridge in doubt is left out before a draft tells it: a
 // missing one is fine, a wrong one is a reason made up. An answer that does
 // not read is ErrNoFit.
-func (r Run) sure(ctx context.Context, pages string, says []string) ([]bool, error) {
-	answer, err := r.Model(ctx, stories.LookAt(bridgeSystem, pages, says))
+func (r Run) sure(ctx context.Context, news, pages string, says []string, c *Counts) ([]bool, error) {
+	read := func(answer string) ([]bool, error) { return stories.Sure(answer, pages, says) }
+	a := stories.LookAt(bridgeSystem, pages, says)
+	a.Name = "the check of the bridges"
+	answer, err := r.Model(ctx, stories.Fitted(a, 1, read))
 	if err != nil {
 		return nil, err
 	}
-	sure, err := stories.Sure(answer, pages, says)
+	sure, err := read(answer)
 	if err != nil {
 		return nil, fmt.Errorf("%w, the check of the bridges: %w", ErrNoFit, err)
 	}
+	var things []stories.Belonging
+	for i, s := range says {
+		if sure[i] {
+			things = append(things, stories.Belongings(s, news)...)
+		}
+	}
+	if len(things) == 0 {
+		return sure, nil
+	}
+	slices.SortFunc(things, func(a, b stories.Belonging) int {
+		return cmp.Or(strings.Compare(a.Owner, b.Owner), strings.Compare(a.Thing, b.Thing))
+	})
+	things = slices.Compact(things)
+	readWhose := func(answer string) ([]bool, error) { return stories.Another(answer, things) }
+	if answer, err = r.Model(ctx, stories.Fitted(stories.WhoseAsk(news, things), 1, readWhose)); err != nil {
+		return nil, err
+	}
+	another, err := readWhose(answer)
+	if err != nil {
+		return nil, fmt.Errorf("%w, whose the things in the bridges are: %w", ErrNoFit, err)
+	}
+	for i, s := range says {
+		for _, b := range stories.Belongings(s, news) {
+			at := slices.Index(things, b)
+			if sure[i] && at >= 0 && another[at] {
+				sure[i] = false
+				c.BridgesAnother++
+			}
+		}
+	}
 	return sure, nil
+}
+
+// gist is what the story tells, for the asks that read nothing else of it: a
+// data story's finding with how it moved, or else its core.
+func (st *state) gist() string {
+	if st.core != "" || st.res.Core == "" {
+		return st.happened()
+	}
+	return st.res.Core
 }
 
 // bridgeAsked is bridgeAsk, with the user's note first where there is one:

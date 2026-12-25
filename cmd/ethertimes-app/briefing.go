@@ -14,6 +14,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/brief"
 	"ethertimes/internal/keys"
 	"ethertimes/internal/publish"
@@ -96,7 +97,7 @@ func (s *EtherTimes) Polish(id string) (review.Today, error) {
 }
 
 // draft is Redraft, or Polish with polish.
-func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) {
+func (s *EtherTimes) draft(id, asked string, polish bool) (_ review.Today, err error) {
 	brief, err := s.open()
 	if err != nil {
 		return review.Today{}, err
@@ -110,6 +111,12 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) 
 	// leaves the story to this Write while it runs, see redrafts.
 	ctx, done := s.begin(brief, id, workAs{})
 	defer done()
+	name := "write"
+	if polish {
+		name = "polish"
+	}
+	ctx, run := startTimed(ctx, name, true, trace.Word("story", id))
+	defer run.EndWith(&err)
 	// The user waits on the Write they pressed, so research's asks wait
 	// while it runs, see engine.Machine.HoldBehind.
 	if s.holdBehind != nil {
@@ -287,6 +294,20 @@ type workAs struct {
 	// taken in began, so Undo knows whether the act it takes back
 	// started it, see redrafts.left.
 	after int64
+}
+
+// by says who began the work, for its line in the timings: a press, the
+// taking in of a story, the app itself, or the app coming back.
+func (w workAs) by() string {
+	switch {
+	case w.resumed:
+		return "relaunch"
+	case w.byApp:
+		return "app"
+	case w.taken:
+		return "taken in"
+	}
+	return "press"
 }
 
 // errStopped is why work Tim stopped by hand ended.
@@ -763,6 +784,11 @@ func (s *EtherTimes) publisher() *publish.Publisher {
 					s.store.data.Read(func(d *istore.Data) { host = d.Text(istore.GhostAddress) })
 					return host
 				},
+				TestTo: func() string {
+					var to string
+					s.store.data.Read(func(d *istore.Data) { to = d.Text(istore.GhostTestTo) })
+					return to
+				},
 				Kept: func(err error) {
 					theLog.line(zerolog.WarnLevel, "brief").Err(err).Msg("the post of a test email stays in Ghost as a draft")
 				}}
@@ -794,8 +820,9 @@ func (s *EtherTimes) sent(id, what string, fn func(ctx context.Context) error) (
 	return s.previewOf(id)
 }
 
-// TestEmail sends the brief as it is now to Tim's own address in Ghost
-// only, and a brief that went out as it went, as often as Tim likes.
+// TestEmail sends the brief as it is now to Tim's own address
+// only, see store.GhostTestTo, and a brief that went out as it went, as often as Tim likes.
+// The preview says which address that was, and the log never does.
 func (s *EtherTimes) TestEmail() (review.Preview, error) {
 	if !s.ghostOn() {
 		return review.Preview{}, errGhostOff
@@ -804,7 +831,15 @@ func (s *EtherTimes) TestEmail() (review.Preview, error) {
 	if id == "" {
 		return review.Preview{}, errors.New("there is no brief yet")
 	}
-	return s.sent(id, "test email", func(ctx context.Context) error { return s.publisher().Test(ctx, id) })
+	var to string
+	p, err := s.sent(id, "test email", func(ctx context.Context) (err error) {
+		to, err = s.publisher().Test(ctx, id)
+		return err
+	})
+	if err == nil {
+		p.TestTo = to
+	}
+	return p, err
 }
 
 // errGhostOff is a send through Ghost with Ghost switched off in

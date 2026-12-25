@@ -346,14 +346,16 @@ func walkModel(_ context.Context, a stories.Ask) (string, error) {
 		return checksWords("on a Sunday", nil)(context.Background(), a)
 	// Research finds nothing beyond the story's items, and stops, but for
 	// who runs the devnet, on the page the walk's note links to.
-	case strings.Contains(a.Schema, `"quote"`) && strings.Contains(a.User, walkRuns):
-		if q := regexp.MustCompile(`(?m)^(\d+)\. Who runs the devnet`).FindStringSubmatch(a.User); q != nil {
-			return fmt.Sprintf(`{"facts":[{"quote":%q,"answers":[%s]}],"links":[],"note":"who runs it"}`, walkRuns, q[1]), nil
+	case strings.Contains(a.Schema, `"line"`) && strings.Contains(a.User, walkRuns):
+		q := regexp.MustCompile(`(?m)^(\d+)\. Who runs the devnet`).FindStringSubmatch(a.User)
+		l := regexp.MustCompile(`(?m)^(\d+)\. .*` + regexp.QuoteMeta(walkRuns)).FindStringSubmatch(a.User)
+		if q != nil && l != nil {
+			return fmt.Sprintf(`{"facts":[{"line":%s,"answers":[%s]}],"links":[],"note":"who runs it"}`, l[1], q[1]), nil
 		}
 		return `{"facts":[],"links":[],"note":"nothing new"}`, nil
 	case strings.Contains(a.Schema, `"asked"`):
 		return `{"q1":{"from":1,"asked":"Who runs the devnet?","answer":"The foundation, with six client teams"}}`, nil
-	case strings.Contains(a.Schema, `"quote"`):
+	case strings.Contains(a.Schema, `"line"`):
 		return `{"facts":[],"links":[],"note":"nothing new"}`, nil
 	case strings.Contains(a.Schema, `"background"`):
 		return `{"core":"","background":"","facts":[],"same":[],"sides":[]}`, nil
@@ -629,6 +631,11 @@ func TestWalks(t *testing.T) {
 	for _, walk := range walks {
 		name := strings.TrimSuffix(filepath.Base(walk), ".mjs")
 		t.Run(name, func(t *testing.T) {
+			// Performance is read back from the timings, which the other
+			// walks keep none of. On the real disk, as testLog says.
+			if name == "performance" {
+				testLog(t)
+			}
 			s := bridgeService(t)
 			b := newBus()
 			s.tellWindow(b)

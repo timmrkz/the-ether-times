@@ -91,14 +91,15 @@ func PolishAsk(mine store.Draft, style string) Ask {
 	var user strings.Builder
 	fmt.Fprintf(&user, "Tim's headline: %s\n\nTim's blurb:\n%s\n\n", cut(oneLine(mine.Headline), headlineMost), cut(strings.TrimSpace(mine.Blurb), polishMost))
 	fmt.Fprintf(&user, "The polished blurb has at most %d words, as his has, and fewer once repeats are cut.\n", words)
-	return Ask{System: system, User: user.String(), Schema: polishSchema, MaxTokens: polishMost/3 + 40, Think: polishThink}
+	return Ask{Name: "the polish of a card", System: system, User: user.String(), Schema: polishSchema, MaxTokens: polishMost/3 + 40, Think: polishThink}
 }
 
 // polishSchema is the polish's answer: the blurb, and no headline.
 var polishSchema = fmt.Sprintf(`{"type":"object","additionalProperties":false,"required":["blurb"],"properties":{"blurb":{"type":"string","minLength":%d,"maxLength":%d}}}`,
 	blurbLeast, polishMost)
 
-// ParsePolish reads the polish's answer: one blurb, on one line.
+// ParsePolish reads the polish's answer: one blurb, on one line, without a
+// count of its words, see uncounted.
 func ParsePolish(answer string) (string, error) {
 	var a struct {
 		Blurb string `json:"blurb"`
@@ -106,7 +107,7 @@ func ParsePolish(answer string) (string, error) {
 	if err := decode(answer, &a); err != nil {
 		return "", err
 	}
-	blurb := oneLine(a.Blurb)
+	blurb := uncounted(oneLine(a.Blurb))
 	switch {
 	case blurb == "":
 		return "", errors.New("its blurb is empty")

@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"ethertimes/engine/runes"
+	"ethertimes/engine/trace"
 )
 
 // The embedding model, which says what a text means as a point in a
@@ -127,7 +128,9 @@ type Embedding struct {
 func (e *Engine) StartEmbedding(ctx context.Context, server string) (*Embedding, error) {
 	path := filepath.Join(EmbeddingDir(), EmbeddingModel().Name)
 	on := LocalModel{Server: server, Model: path, Embeddings: true}
+	ctx, step := trace.Start(ctx, "start the embedding model")
 	s, err := e.host.embed(e, ctx, on)
+	step.End(err)
 	if err != nil {
 		return nil, err
 	}
@@ -293,7 +296,9 @@ func (m *Embedding) held(ctx context.Context) (*embedServer, error) {
 
 // Embed gives each text its point, as Engine.Embed does, from the
 // server m holds.
-func (m *Embedding) Embed(ctx context.Context, texts []string) ([][]float32, error) {
+func (m *Embedding) Embed(ctx context.Context, texts []string) (points [][]float32, err error) {
+	ctx, step := trace.Start(ctx, "ask the embedding model", trace.Int("texts", len(texts)))
+	defer step.EndWith(&err)
 	s, err := m.held(ctx)
 	if err != nil {
 		return nil, err

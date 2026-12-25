@@ -249,7 +249,7 @@ func TestAPageKeepsTheLinksOfItsText(t *testing.T) {
 	doc := `<html><body><nav><a href="/menu">Menu</a></nav><article><p>` + strings.Repeat("The fork moves the gas limit for every client team. ", 6) +
 		`<a href="/posts/devnet-3">the devnet</a> <a href="https://github.com/ethereum/pm/issues/1#c">the call</a> <a href="#top">top</a> <a href="mailto:a@b.example">mail</a></p></article>` +
 		`<a href="https://elsewhere.example/">outside the article</a></body></html>`
-	l, raw := parse([]byte(doc))
+	l, raw, _ := parse([]byte(doc))
 	if !slices.Equal(Parse([]byte(doc)).Links, []string{"/posts/devnet-3", "https://github.com/ethereum/pm/issues/1#c", "#top", "mailto:a@b.example"}) {
 		t.Errorf("Parse kept links %q", Parse([]byte(doc)).Links)
 	}

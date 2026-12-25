@@ -19,6 +19,17 @@ import (
 // Ask is one question to the model: the system turn, the user's turn,
 // the JSON Schema the answer is held to, and how it samples.
 type Ask struct {
+	// Name says which ask it is in the app's log, in the app's own words
+	// and never a story's: "the drafts of a story".
+	Name string
+	// Try is which ask for one answer it is, from 1: a second one says the
+	// first did not do.
+	Try int
+	// Fits says why an answer is none its caller can use, nil when it is
+	// one, so the log's line of the ask says how it went, see Fitted. The
+	// caller still reads the answer itself.
+	Fits func(answer string) error
+
 	System, User string
 	// Then is a second question on a User the model has just read for
 	// another ask, "" for none, see Messages.
@@ -57,6 +68,26 @@ type Ask struct {
 	// tied says the story has a bridge its drafts say, see joinRule and
 	// echoed.
 	tied bool
+}
+
+// Print is a short print of the ask's system turn: two asks of one name
+// with one print were given the same standing instructions, the user's
+// words from Settings in them too. It says nothing of what they are, so
+// the log can hold it. The rest of an ask's wording is the build's.
+func (a Ask) Print() string {
+	sum := sha256.Sum256([]byte(a.System))
+	return hex.EncodeToString(sum[:4])
+}
+
+// Fitted is a held to parse, how its caller reads the answer, as try
+// number try.
+func Fitted[T any](a Ask, try int, parse func(answer string) (T, error)) Ask {
+	a.Try = try
+	a.Fits = func(answer string) error {
+		_, err := parse(answer)
+		return err
+	}
+	return a
 }
 
 // thenRead is what the model is taken to have said between User and Then.
@@ -169,8 +200,8 @@ var ErrNoFit = errors.New("the language model's answer did not fit")
 func askFor[T any](ctx context.Context, m Model, a Ask, parse func(string) (T, error), times int) (T, error) {
 	var zero T
 	var last error
-	for range times {
-		text, err := m(ctx, a)
+	for i := range times {
+		text, err := m(ctx, Fitted(a, i+1, parse))
 		if err != nil {
 			return zero, err
 		}

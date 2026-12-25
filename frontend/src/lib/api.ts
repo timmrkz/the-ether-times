@@ -423,6 +423,11 @@ export const api = {
   pauseSearch: (key: string, paused: boolean) => call<void>("PauseSearch", key, paused),
   removeSearch: (key: string) => call<void>("RemoveSearch", key),
   putBackSearch: (key: string) => call<void>("PutBackSearch", key),
+  // The Performance page, see performance.go: how the app did in the last
+  // days days, and one of its runs step by step, by its key and when it
+  // began.
+  performance: (days: number) => call<PerformancePage>("Performance", days),
+  timedRun: (key: string, began: number) => call<TimedRun>("TimedRun", key, began),
   addExcluded: (site: string) => call<string>("AddExcluded", site),
   // A site let in again gives where it stood, for putBackExcluded.
   removeExcluded: (site: string) => call<number>("RemoveExcluded", site),
@@ -650,6 +655,11 @@ export interface ReportDraft {
 // lines are written, see watch in applog.go.
 export function onAppLog(fn: (st: LogStatus) => void): () => void {
   return Events.On("applog", (ev) => fn(ev.data as LogStatus));
+}
+
+// A run that is timed began or ended, for Performance, see timings.go.
+export function onTimed(fn: () => void): () => void {
+  return Events.On("timed", () => fn());
 }
 
 // The report window opened or closed, for Bugs in the sidebar.
@@ -1000,6 +1010,110 @@ export interface OpenQuestions {
   spent: number;
   budget: number;
   few: number;
+}
+
+// The Performance page, see performance.go and internal/timings: the runs,
+// the newest first, how each part of the app does, what stands out, the
+// steps by name, what the language model's time went into and what its
+// asks waited behind. Times are in ms and moments in ms since 1970. What a
+// source and a story are called is in sources and stories, by their IDs.
+export interface PerformancePage {
+  runs: TimedRunRow[];
+  measures: Measure[];
+  out: Outlier[];
+  steps: StepSum[];
+  asks: StepSum[];
+  work: StepSum[];
+  behind: StepSum[];
+  sources: Record<string, string>;
+  stories: Record<string, string>;
+}
+
+// How a run or a step ended. cut is a run the end of the app cut off.
+export type Ending = "done" | "failed" | "stopped" | "running" | "cut";
+
+// A run: how long the language model worked in it, model, and how much
+// more of it something waited, waited.
+export interface TimedRunRow {
+  key: string;
+  name: string;
+  began: number;
+  ms: number;
+  end: Ending;
+  build: string;
+  story: string;
+  sources: number;
+  found: number;
+  judged: number;
+  model: number;
+  waited: number;
+}
+
+// A step, or one source or ask of it, over the days looked at: the time in
+// the middle, what one in ten took longer than, the longest, and all.
+export interface StepSum {
+  name: string;
+  source: number;
+  times: number;
+  usual: number;
+  high: number;
+  most: number;
+  all: number;
+  failed: number;
+  parts: StepSum[];
+}
+
+// How a part of the app does, a point a run or, daily, a day. more says
+// that higher is better, and usual is 0 until there is enough to say.
+export interface Measure {
+  key: string;
+  unit: "ms" | "tokens" | "percent";
+  daily: boolean;
+  more: boolean;
+  usual: number;
+  points: MeasurePoint[];
+}
+
+export interface MeasurePoint {
+  at: number;
+  value: number;
+  run: string;
+  of: number;
+  far: boolean;
+}
+
+// One thing that stands out, at its worst, see outliers.go.
+export interface Outlier {
+  kind: "held" | "slowest" | "line" | "slot" | "far" | "failed" | "cut";
+  name: string;
+  source: number;
+  ms: number;
+  of: number;
+  usual: number;
+  times: number;
+  run: string;
+  at: number;
+}
+
+// One run, step by step.
+export interface TimedRun {
+  steps: TimedStep[];
+  sources: Record<string, string>;
+}
+
+// A step of a run, at ms after the run began, in the step it is part of.
+export interface TimedStep {
+  id: string;
+  in: string;
+  name: string;
+  // The language model at work, a wait, or neither.
+  does: "" | "model" | "wait";
+  at: number;
+  ms: number;
+  end: Ending;
+  ask: string;
+  source: number;
+  story: string;
 }
 
 // A week of them, its first and last day like 2026-12-24.
@@ -1433,6 +1547,8 @@ export interface Preview {
   // made counts the previews the Go side made for Preview to read or be
   // told, so the newest is kept, 0 for one another act answered with.
   made: number;
+  // The address a test just went to, in the answer to Send a test alone.
+  test_to?: string;
 }
 
 // The brief's thread on one network, see review.PreviewThread: each post

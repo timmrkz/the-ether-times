@@ -221,7 +221,8 @@ func TestMain(m *testing.M) {
 			}
 		}()
 		_, _ = io.Copy(io.Discard, os.Stdin)
-		// Go closes a file nothing holds any more, and the lock with it.
+		// A lock nobody names any more is closed as Go cleans up, and the
+		// folder was free while this copy still said that it held it.
 		runtime.KeepAlive(lock)
 		os.Exit(0)
 	}

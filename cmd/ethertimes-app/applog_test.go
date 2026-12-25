@@ -18,6 +18,10 @@ import (
 	"testing"
 	"time"
 
+	"ethertimes/engine"
+	"ethertimes/engine/trace"
+	"ethertimes/internal/stories"
+
 	"github.com/rs/zerolog"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -30,21 +34,27 @@ import (
 func testLog(t *testing.T) (path string, read func() []map[string]any) {
 	t.Helper()
 	path = filepath.Join(t.TempDir(), "logs", "app.log")
+	// The log is one for the whole test program, so a window an earlier
+	// test wired to it would hear the runs of this one, several at once.
+	theLog.ran.Store(nil)
 	theLog.open(path)
 	t.Cleanup(func() {
 		theLog.close()
+		theLog.ran.Store(nil)
 		theLog.recent.forget()
 		theLog.act.Store(nil)
 	})
 	return path, func() []map[string]any {
 		t.Helper()
-		f, err := os.Open(path)
+		whole, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer f.Close()
+		// Work that still runs may be writing its line right now, and the
+		// system gives a reader the first half of it.
+		whole = whole[:bytes.LastIndexByte(whole, '\n')+1]
 		var lines []map[string]any
-		scan := bufio.NewScanner(f)
+		scan := bufio.NewScanner(bytes.NewReader(whole))
 		scan.Buffer(nil, 1<<20)
 		for scan.Scan() {
 			var line map[string]any
@@ -537,10 +547,12 @@ func (l *appLog) close() {
 	defer l.mu.Unlock()
 	l.root.Store(nil)
 	l.stepsRoot.Store(nil)
+	l.timesRoot.Store(nil)
 	if l.file != nil {
 		_ = l.file.Close()
 		_ = l.steps.Close()
-		l.file, l.steps = nil, nil
+		_ = l.times.Close()
+		l.file, l.steps, l.times = nil, nil, nil
 	}
 }
 
@@ -549,4 +561,63 @@ func (r *recentLines) forget() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.lines, r.next = nil, 0
+}
+
+// The log says of every ask of the language model which it was, which
+// try, how its answer ended and whether it fitted, and holds no word of
+// what was asked or answered.
+func TestTheLogSaysHowEachAskEnded(t *testing.T) {
+	_, read := testLog(t)
+	ask := stories.Fitted(stories.Ask{Name: "the notes of a page", System: "You read one page.", User: "Uniswap v5 is live"}, 2, func(answer string) (bool, error) {
+		if answer != "whole" {
+			return false, errors.New("it is not whole")
+		}
+		return true, nil
+	})
+	var text string
+	var answer engine.Answer
+	var err error
+	m := asksTimed(func(context.Context, stories.Ask) (string, engine.Answer, error) { return text, answer, err })
+	for _, one := range []struct {
+		text   string
+		answer engine.Answer
+		err    error
+	}{
+		{"whole", engine.Answer{Finish: "stop", Took: 1500 * time.Millisecond, PromptTokens: 900, Written: 40, Kept: 700}, nil},
+		{"cut", engine.Answer{Finish: "length"}, nil},
+		{"", engine.Answer{}, errors.New("the local model did not answer")},
+		{"", engine.Answer{Finish: "length", Written: 1200}, errors.New("the local model wrote nothing")},
+	} {
+		text, answer, err = one.text, one.answer, one.err
+		if got, gave := m(context.Background(), ask); got != text || gave != err {
+			t.Errorf("the ask gave %q, %v, want %q, %v", got, gave, text, err)
+		}
+	}
+	// One that is timed names its span, the first here.
+	text, answer, err = "", engine.Answer{}, context.Canceled
+	_, _ = m(trace.NewRecorder(func() time.Time { return testNow }, func(trace.Told) {}).On(context.Background()), ask)
+	lines := read()
+	if len(lines) != 5 {
+		t.Fatalf("%d lines, want one an ask: %v", len(lines), lines)
+	}
+	named := map[string]any{"from": "stories", "ask": "the notes of a page", "prompt": ask.Print(), "try": 2.0}
+	for i, want := range []map[string]any{
+		{"level": "info", "ended": "stop", "fits": true, "ms": 1500.0, "read": 900.0, "wrote": 40.0, "kept": 700.0},
+		{"level": "warn", "ended": "length", "fits": false},
+		{"level": "warn", "error": "the local model did not answer"},
+		{"level": "warn", "error": "the local model wrote nothing", "ended": "length", "wrote": 1200.0},
+		{"level": "info", "error": "context canceled", "span": "1"},
+	} {
+		has(t, lines[i], named)
+		has(t, lines[i], want)
+		for _, v := range lines[i] {
+			if s, ok := v.(string); ok && (strings.Contains(s, "Uniswap") || strings.Contains(s, "You read") || s == "whole" || s == "cut") {
+				t.Errorf("the line holds words of the ask or its answer: %v", lines[i])
+			}
+		}
+	}
+	other := ask
+	if other.System = "You read one page well."; other.Print() == ask.Print() {
+		t.Error("two asks told differently have one print")
+	}
 }

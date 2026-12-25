@@ -23,6 +23,7 @@
   import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
   import Mic from "@lucide/svelte/icons/mic";
   import Bug from "@lucide/svelte/icons/bug";
+  import Gauge from "@lucide/svelte/icons/gauge";
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import Search from "@lucide/svelte/icons/search";
   import Undo2 from "@lucide/svelte/icons/undo-2";
@@ -88,6 +89,8 @@
     back: Undo2,
     pick: ChevronsUpDown,
     chevron: ChevronRight,
+    // Back from the parts of a step to every step, on Performance.
+    "back-list": ChevronLeft,
     // What a button that does one of two things does now, on its icon
     // half, see Split.svelte, Tim's picks of 22 December 2026: a shield
     // with a check for Send a test, since the email is made sure of first,
@@ -121,6 +124,8 @@
     // Bugs in the sidebar, the mark issue trackers draw for a bug report,
     // and the paperclip that attaches pictures to it, as in Mail.
     report: Bug,
+    // How the app is doing, the dial of a gauge, as speed has it everywhere.
+    performance: Gauge,
     attach: Paperclip,
     // The field over a list long enough to search, the magnifier of
     // Spotlight and of every search field on the Mac.

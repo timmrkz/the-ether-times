@@ -1,6 +1,7 @@
 package stories
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"ethertimes/engine/num"
+	"ethertimes/engine/trace"
 	"ethertimes/internal/store"
 )
 
@@ -500,7 +502,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	bridges := noted(s)
 	answers := len(bridges) > 0
 	if f := s.Found(); f != nil && !answers {
-		bridges = f.Bridges
+		bridges = slices.DeleteFunc(slices.Clone(f.Bridges), func(b store.Bridge) bool { return b.Told })
 	}
 	if blurbs != "" {
 		user.WriteString(blurbs + "\n")
@@ -537,7 +539,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	}
 	if asked == "" {
 		user.WriteString(anglesAsked(angles, words, bridges, answers))
-		return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && !answers), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, numbersRead...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(bridges) > 0}
+		return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && !answers), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, numbersRead...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(bridges) > 0}
 	}
 	from.WriteString("\n" + asked)
 	if len(pages) > 0 {
@@ -595,7 +597,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	// An ask again puts what it adds before it too, see Ask.add.
 	last := "\nTim asks for new drafts: " + cut(asked, noteMost) + "\n\n" + noteDone + "\n"
 	user.WriteString(last)
-	return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && !answers), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, numbersRead...), last: last, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(bridges) > 0}
+	return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && !answers), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, numbersRead...), last: last, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(bridges) > 0}
 }
 
 // ToDraft says the drafting after a collection drafts the story: one in
@@ -710,19 +712,19 @@ func parseRound(answer string, words int) ([]string, []store.Draft, leftOut, err
 		case d.Headline == nil:
 			return nil, nil, leftOut{}, errPart
 		case d.Tells != nil && d.Joined != nil:
-			joined := unopened(*d.Joined)
-			blurb = strings.TrimSpace(inOne(untold(unopened(*d.Tells), joined), joined))
+			// Each part is cleaned before they are one: the model counts
+			// the words of each.
+			joined := unnoted(*d.Joined)
+			blurb = strings.TrimSpace(inOne(untold(unnoted(*d.Tells), joined), joined))
 			torn = utf8.RuneCountInString(*d.Tells) >= blurbMost(words-joinedWords(words)) || utf8.RuneCountInString(*d.Joined) >= blurbMost(joinedWords(words))
 		case d.Blurb != nil:
-			blurb = unopened(*d.Blurb)
-			torn = utf8.RuneCountInString(blurb) >= most
+			blurb = unnoted(*d.Blurb)
+			torn = utf8.RuneCountInString(unopened(*d.Blurb)) >= most
 		default:
 			return nil, nil, leftOut{}, errPart
 		}
-		h := num.TextInK(strings.TrimRight(Uncited(oneLine(*d.Headline)), "."))
-		// Footnotes come off first, so a count of words they stood
-		// after, "(40 words) (2)", is at the end when it is looked for.
-		b := num.TextInK(uncounted(Uncited(oneLine(blurb))))
+		h := num.TextInK(strings.TrimRight(unnoted(*d.Headline), "."))
+		b := num.TextInK(blurb)
 		angle := ""
 		if d.Angle != nil && slices.ContainsFunc(Angles, func(a Angle) bool { return a.Key == *d.Angle }) {
 			angle = *d.Angle
@@ -800,14 +802,20 @@ func inOne(tells, joined string) string {
 	return tells + ". " + joined
 }
 
+// dashes are the marks between two parts of a sentence, "cash—this", which are
+// no word and part the words beside them.
+var dashes = strings.NewReplacer("—", " ", "–", " ")
+
 // untold is tells without the sentences joined says again: three of four
 // drafts on Titan Builder's fees gave their reason twice, word for word, on
 // 25 December 2026, since the bridge of a data story tells most of its news.
+// All four on Coinbase did the same day, with a semicolon where the first
+// part has its full stop, which is no other word.
 func untold(tells, joined string) string {
 	wordsOf := func(s string) []string {
-		out := strings.Fields(strings.ToLower(s))
+		out := strings.Fields(dashes.Replace(strings.ToLower(s)))
 		for i := range out {
-			out[i] = strings.Trim(out[i], ".,!?:")
+			out[i] = strings.Trim(out[i], ".,!?:;\"“”()")
 		}
 		return out
 	}
@@ -845,6 +853,12 @@ func closed(s string) string {
 	return s
 }
 
+// unnoted is a text of a draft as the model wrote it, on one line and
+// without what the model says beside it: a bracket left open, footnotes and
+// counts of its own words. Footnotes come off before the counts, so one
+// they stood after, "(40 words) (2)", is at the end when it is looked for.
+func unnoted(s string) string { return uncounted(Uncited(oneLine(unopened(s)))) }
+
 // offBand says the blurb of d falls outside the Band of words, which
 // the log counts and nothing leaves out.
 func offBand(d store.Draft, words int) bool {
@@ -853,17 +867,50 @@ func offBand(d store.Draft, words int) bool {
 	return n < least || n > most
 }
 
-// counted is a count of its words the model put at the end of a blurb,
-// "(74 words)", told to count them when it asked again, see missed.
-var counted = regexp.MustCompile(`(?i)\s*[(\[]\s*(?:about\s+|~\s*)?\d+\s+words?\s*[)\]]\.?$`)
+// aside is a short bracket, which at the end of a text may lack its closing
+// one. It is a count the model made of its own text, "(74 words)" or "(21
+// words, 1 sentence)", when it has a figure and a measure: the model is told
+// how many words and sentences to write, see draftFormat and joinRule.
+var (
+	aside   = regexp.MustCompile(`[(\[][^()\[\]]{1,60}(?:[)\]]|$)`)
+	figured = regexp.MustCompile(`(?i)\d|\b(?:one|two|three|four|five|count)\b`)
+	measure = regexp.MustCompile(`(?i)\b(?:words?|sentences?|characters?|chars?|letters?)\b`)
+)
 
-// uncounted is the blurb b without a count of its words at its end, the
-// user's report of 15 December 2026, issue 123.
-func uncounted(b string) string {
-	for counted.MatchString(b) {
-		b = counted.ReplaceAllString(b, "")
+// uncounted is s, on one line, without the counts the model made of its own
+// text: one that stands after a sentence's end or ends s, and one of two
+// measures anywhere. One of a single measure inside a sentence is the
+// story's own and stays, "a seed phrase (12 words)." The user
+// saw them at the end of a blurb on 15 December 2026, issue 123, and on 25
+// December in three of the four drafts on Titan Builder, one with a count
+// after each of its two parts.
+func uncounted(s string) string {
+	if !strings.ContainsAny(s, "[(") {
+		return s
 	}
-	return b
+	for from := 0; from < len(s); {
+		at := aside.FindStringIndex(s[from:])
+		if at == nil {
+			break
+		}
+		start, end := from+at[0], from+at[1]
+		before, after := strings.TrimSpace(s[:start]), strings.TrimSpace(s[end:])
+		measures := len(measure.FindAllString(s[start:end], 2))
+		if measures == 0 || !figured.MatchString(s[start:end]) || measures == 1 && !ends(before) && before != "" && after != "" {
+			from = end
+			continue
+		}
+		if ends(before) || before == "" {
+			// A full stop after it was the count's own.
+			after = strings.TrimSpace(strings.TrimPrefix(after, "."))
+		}
+		if after != "" && !strings.ContainsAny(after[:1], ".,!?") {
+			before += " "
+		}
+		// One taken off may leave another at the end.
+		s, from = strings.TrimSpace(before+after), 0
+	}
+	return s
 }
 
 // citedKinds are the labels the drafting reads beside its facts, which
@@ -1051,17 +1098,24 @@ func opensNumber(s string) bool {
 // draft writes the first round of every story in the brief that has
 // none. A story of Tim's own is drafted only by his Write, from his
 // note: with no items, there is nothing else to draft it from. Nor is a
-// story his Write drafts now, see Drafting.
+// story his Write drafts now, see Drafting, nor one nothing says a word
+// of, see nothingSaid.
 func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, tell func(Progress)) error {
 	b, err := e.Store.Brief(id)
 	if err != nil {
 		return err
 	}
 	var todo []store.Story
+	items := Items(&b)
 	for _, s := range b.Stories {
-		if ToDraft(s) && (e.Drafting == nil || !e.Drafting(id, s.ID)) {
-			todo = append(todo, s)
+		if !ToDraft(s) || e.Drafting != nil && e.Drafting(id, s.ID) {
+			continue
 		}
+		if nothingSaid(s, items, s.Note) {
+			r.Wordless++
+			continue
+		}
+		todo = append(todo, s)
 	}
 	if len(todo) > 0 {
 		in, err := e.reading(id, b)
@@ -1078,18 +1132,21 @@ func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, 
 			// written outside the brief went unheard until he pressed Write,
 			// report of 13 December 2026. The pages it links to are read
 			// only by his Write.
-			s, err := e.wanted(ctx, named(s, in.tags), s.Note, r)
+			at, one := trace.Start(ctx, "draft a story", trace.Word("story", s.ID))
+			s, err := e.wanted(at, named(s, in.tags), s.Note, r)
 			if err != nil {
+				one.End(err)
 				return err
 			}
-			drafts, err := e.round(ctx, set, set.variants, r, nil, func(angles []Angle) Ask {
+			drafts, err := e.round(at, set, set.variants, r, nil, func(angles []Angle) Ask {
 				return DraftAsk(s, set.brief, set.style, in.blurbs, angles, set.words, in.today, in.items, in.names, s.Note, nil)
 			})
 			if err == nil {
-				drafts = e.checked(ctx, r, drafts, func(drafts []store.Draft) factCheck {
+				drafts = e.checked(at, r, drafts, func(drafts []store.Draft) factCheck {
 					return BackedCheck(s, drafts, in.items, in.names, s.Note, nil)
 				})
 			}
+			one.End(err)
 			switch {
 			case errors.Is(err, ErrNoFit):
 				r.Unfit++
@@ -1220,6 +1277,47 @@ var ErrNothingToResearch = errors.New("write what the story is in its note first
 // it when nothing is asked either, and Research before its run.
 func Empty(s store.Story) bool { return s.Own() && strings.TrimSpace(s.Note) == "" }
 
+// ErrNothingSaid is Write or Research on a story whose items hold no
+// words and of which research found no fact, with no note: whatever the
+// drafts told, the model would have made up.
+var ErrNothingSaid = errors.New("nothing says what this story is: its posts hold no words, and research found nothing. Write what it is in its note, then press Write")
+
+// Wordless says the items s tells hold no words, in their titles, their
+// texts or what their links lead to: a post that is a picture or a link
+// alone. A link and an emoji are no words. The app takes no such story in
+// by itself, see ToTakeIn and WaitsToQueue, and drafts one only from what
+// research found or Tim wrote, see nothingSaid. Uniswap's post on 24 December
+// 2026 was a link alone, and got four made-up drafts that nothing marked:
+// the fact check had no source to hold them to. A story none of whose
+// items is known is not called wordless, nor one of Tim's own, whose note
+// says what it is, see Empty.
+func Wordless(s store.Story, items map[string]store.Item) bool {
+	if s.Own() {
+		return false
+	}
+	known := false
+	for _, id := range s.Told() {
+		it, ok := items[id]
+		if !ok {
+			continue
+		}
+		known = true
+		if wordCount(it) > 0 || len(pagesOf(it)) > 0 {
+			return false
+		}
+	}
+	return known
+}
+
+// nothingSaid says nothing tells a drafting of s what the story is: its items
+// are wordless, research found nothing on it, and asked, his note, is
+// empty. Ethereum's share of the story's part of the industry, Story.Share,
+// is no such word: of that alone four drafts told Ethereum's share in
+// place of the news.
+func nothingSaid(s store.Story, items map[string]store.Item, asked string) bool {
+	return strings.TrimSpace(asked) == "" && ResearchFile(s.Found()) == "" && Wordless(s, items)
+}
+
 // ErrNoModel is a drafting with no language model to ask.
 var ErrNoModel = errors.New("there is no language model to draft with. Choose one in Settings")
 
@@ -1263,6 +1361,9 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 	// Tim's own needs words in the one or the other.
 	if Empty(*s) && strings.TrimSpace(asked) == "" {
 		return 0, nil, Result{}, ErrNothingYet
+	}
+	if nothingSaid(*s, in.items, cmp.Or(strings.TrimSpace(asked), s.Note)) {
+		return 0, nil, Result{}, ErrNothingSaid
 	}
 	pages, unread := readNote(ctx, e.Pages, asked)
 	note := asked
@@ -1367,7 +1468,9 @@ const echoNamed = 3
 // told of them, is the last. A round with no draft at all does not fit,
 // and the story is drafted at the next run or Write. r counts the asks,
 // the blurbs off the band, the copies and what the rules left out.
-func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, before []store.Draft, ask func(angles []Angle) Ask) ([]store.Draft, error) {
+func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, before []store.Draft, ask func(angles []Angle) Ask) (_ []store.Draft, err error) {
+	ctx, writing := trace.Start(ctx, "write the drafts", trace.Int("wanted", want))
+	defer writing.EndWith(&err)
 	var (
 		drafts []store.Draft
 		copies []store.Draft
@@ -1433,7 +1536,10 @@ func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, b
 		if mark == nil {
 			mark = a.unstated
 		}
-		text, err := e.Model(ctx, a)
+		text, err := e.Model(ctx, Fitted(a, asked, func(answer string) (leftOut, error) {
+			_, _, out, err := parseRound(answer, set.words)
+			return out, err
+		}))
 		if err != nil {
 			return nil, err
 		}

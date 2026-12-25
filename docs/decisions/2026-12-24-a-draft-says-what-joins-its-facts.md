@@ -99,6 +99,28 @@ user's on Eigen Labs did.
 - A look that fails, an answer that does not fit, is no story without a
   bridge. The bridges there were stay as long as the facts hold them, and
   with none the history says that the look failed.
+- A bridge that only says the core again is left out too,
+  `stories.AddsAsk`. A draft tells the core and then its bridge, so such a
+  one made it say its news twice. Of the 21 sentences found for 9 stories
+  on 25 December 2026, asked once each whether it adds a fact to the core
+  or says it again, the model picked out 6. Read by hand all 6 do, and 5
+  more that add little stayed. Counting the new words in each did not
+  tell them apart. It reads the core and the sentences alone, a few hundred
+  tokens, and answers with a word for each. A reason the core tells already stays with the
+  story for the history, and the drafts are not asked for it again.
+- A bridge that gives a thing of the news to another is left out,
+  `stories.WhoseAsk`. The check of the facts let "Lido's breach forces
+  Launchnodes to exit" through twice, though the breach was at Launchnodes,
+  and so did a question that showed the model the sentence and asked
+  whether it gives a deed to another. So Go takes each thing a sentence
+  gives to somebody by name, the model hears the core and the thing alone
+  and says whose it is, and Go compares the names. On the same 9 stories,
+  one run each, both false ones go and no right one does. It is asked only
+  where the core names both the owner and something of the thing: of "Frax's
+  founder", by news of Fraxtal alone, the one name there would take a true
+  reason away. A reason worded so is left out, but what its page says stays
+  a reason for the next run to word. It does not see a wrong word for a right
+  owner: "Q3 adjusted EBITDA: Coinbase's quarterly operating profit" stays.
 - The user's note comes before a bridge. Where the note says no to anything,
   the model is asked first which bridges it calls wrong or does not want,
   and the drafts are not given those, `internal/stories/unwanted.go`. It

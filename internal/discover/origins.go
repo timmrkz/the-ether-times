@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/collect"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
@@ -154,7 +155,9 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 	// paid says Exa answered and was paid, whether its answer could be
 	// read or not.
 	search := func(a asking, words string) (got []sources.Origin, paid bool, err error, goes bool) {
-		got, cost, err := f.Kinds.Origins(ctx, f.Keys, f.Budgets, paced, words, a.from, a.to, leave)
+		at, searching := trace.Start(ctx, "search the web")
+		got, cost, err := f.Kinds.Origins(at, f.Keys, f.Budgets, paced, words, a.from, a.to, leave)
+		searching.End(err)
 		res.Spent += cost
 		switch {
 		case errors.Is(err, collect.ErrNoOrigins):

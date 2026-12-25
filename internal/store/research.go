@@ -118,6 +118,10 @@ const StepBridge = "bridge"
 // the page at its link that says so.
 const StepReason = "reason"
 
+// StepWords is the words the drafts are written from, never found: neither
+// the story's items nor what research read says what the story is.
+const StepWords = "words"
+
 // StepBackground is the background, see Research.Background, in the list only
 // where it could not be written, and then again once it is: a story whose
 // drafts were written without it says so.
@@ -135,6 +139,9 @@ type Bridge struct {
 	// story's first. Fact is then the fact that says so, see Research.Why.
 	Reason bool `json:"reason,omitempty"`
 	Fact   int  `json:"fact,omitempty"`
+	// Told says the core tells this reason already, so no draft is asked
+	// for it beside the core.
+	Told bool `json:"told,omitempty"`
 	// Short is Words as the history has it on one line, for a reason what
 	// the sentence of its fact says.
 	Short string `json:"short,omitempty"`

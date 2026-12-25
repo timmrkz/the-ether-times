@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/collect"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
@@ -62,9 +63,12 @@ func (f *Finder) newest(ctx context.Context, src *store.Source) (*store.Newest, 
 		}
 		req.Key = key
 	}
+	ctx, reading := trace.Start(ctx, "read a source", trace.Word("kind", string(src.Kind)))
 	rctx, cancel := context.WithTimeout(ctx, probeTime)
 	defer cancel()
 	res, err := read(rctx, k.Reader, req)
+	reading.Know(trace.Int("found", len(res.Items)))
+	reading.End(err)
 	if err != nil {
 		return nil, nil, nil, false
 	}
