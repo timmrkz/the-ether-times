@@ -63,10 +63,10 @@ func TestOnlyAnOldDateIsAskedAbout(t *testing.T) {
 	}
 	// The hack of TokenWorks of 18 December: its fact kept a part of the
 	// item's sentence, with the day of an earlier one alone.
-	hack := store.Item{URL: "https://defillama.com/protocol/tokenworks", Title: "TokenWorks hacked", Text: "What failed: Access Control. On December 18, 2026, FwogStrategy was exploited as NFTStrategy was on December 5, 2026. It was discontinued."}
+	hack := store.Item{URL: "https://defillama.com/protocol/tokenworks", Title: "TokenWorks hacked", Text: "What failed: Access Control. On Dec. 18, 2026, FwogStrategy was exploited as NFTStrategy was on December 5, 2026. It was discontinued."}
 	part := dated(5, "FwogStrategy was exploited as NFTStrategy was on December 5, 2026.")
 	got = DatesToAsk(hack, []store.Fact{part}, now)
-	if len(got) != 2 || !got[0].On.Equal(on("2026-12-18")) || got[0].Facts[0].Page != hack.URL || !strings.HasPrefix(got[0].Facts[0].Quote, "On December 18") || len(got[1].Facts) != 2 {
+	if len(got) != 2 || !got[0].On.Equal(on("2026-12-18")) || got[0].Facts[0].Page != hack.URL || !strings.HasPrefix(got[0].Facts[0].Quote, "On Dec. 18") || len(got[1].Facts) != 2 {
 		t.Errorf("asks of %+v, want the days of the item and of the fact", got)
 	}
 	if hack.Kind = "event"; DatesToAsk(hack, []store.Fact{part}, now) != nil {

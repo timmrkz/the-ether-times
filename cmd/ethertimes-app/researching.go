@@ -322,9 +322,9 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 
 // rejectOld moves a story to Rejected whose news research found to be days
 // old, see review.RejectOld, and tells the window, since drafts that failed
-// tell it nothing. The history of research
-// on its pane says when it happened. A story that could not be moved stays
-// where it is, and its drafts say the day.
+// tell it nothing. The history of research on its pane says when it
+// happened. A story that could not be moved stays where it is, and its
+// drafts say the day.
 func (s *EtherTimes) rejectOld(brief, id string) {
 	moved, err := s.review.RejectOld(brief, id)
 	if err != nil {

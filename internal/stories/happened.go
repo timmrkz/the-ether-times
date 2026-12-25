@@ -21,8 +21,8 @@ import (
 // the news, an earlier hack of the same kind, the start of a series of
 // numbers. 73 stories of the briefs of 14 to 25 December 2026 had a fact
 // with a date days before the brief, and only Truebit was old news. So Go
-// finds the dates, and the model says of each whether the news itself
-// happened then. Without an old date nobody asks it anything.
+// finds the dates, and the model says on which of them the news itself
+// happened, or on none. Without an old date nobody asks it anything.
 
 // Dated is a day the facts of a story name, with the facts that do.
 type Dated struct {
@@ -103,8 +103,8 @@ func DatesToAsk(news store.Item, facts []store.Fact, now time.Time) []Dated {
 			}
 		}
 	}
-	for says := range strings.SplitSeq(sentenceEnd.ReplaceAllString(news.Title+"\n"+news.Text, "$0\n"), "\n") {
-		add(store.Fact{Quote: strings.TrimSpace(says), Page: news.URL})
+	for _, says := range Sentences(news.Title + "\n" + news.Text) {
+		add(store.Fact{Quote: says, Page: news.URL})
 	}
 	for _, f := range facts {
 		add(f)
