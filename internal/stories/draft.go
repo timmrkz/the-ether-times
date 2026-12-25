@@ -246,21 +246,27 @@ func forNumbers(angles []Angle) []Angle {
 }
 
 // anglesList is angles as the format lists them, one a line, each with one
-// of bridges under it, in turn, where there are any. Each is written once,
-// or eight drafts would not leave the sources their room.
+// of bridges under it, in turn, where there are any. Past the first
+// bridgesTold it is named by its angle's place, or eight drafts would not
+// leave the sources their room.
 func anglesList(angles []Angle, bridges []store.Bridge) string {
 	var b strings.Builder
 	for i, a := range angles {
 		fmt.Fprintf(&b, "%d. %s: %s\n", i+1, a.Key, a.Says)
 		switch n := len(bridges); {
-		case i < n:
-			fmt.Fprintf(&b, "   Its bridge: %s\n", bridges[i].Words)
+		case n > 0 && i < bridgesTold:
+			fmt.Fprintf(&b, "   Its bridge: %s\n", bridges[i%n].Words)
 		case n > 0:
 			fmt.Fprintf(&b, "   Its bridge: the one of %d\n", i%n+1)
 		}
 	}
 	return b.String()
 }
+
+// bridgesTold is how many angles have their bridge written out: the four
+// drafts Settings asks for as the app comes. Told only to use the one of
+// another, a draft made up its own.
+const bridgesTold = 4
 
 // anglesLeft is the first n angles that no draft of has was written
 // from. When fewer than n are left, the rest start again from the first

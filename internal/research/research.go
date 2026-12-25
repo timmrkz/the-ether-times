@@ -324,7 +324,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	if c.Stopped == "" {
 		c.Stopped = StopTurns
 	}
-	if err := r.findBridges(ctx, st, c.Facts); err != nil {
+	if err := r.findBridges(ctx, st, c); err != nil {
 		whole.Turns += c.Turns
 		whole.At = r.now()
 		return whole, c, err

@@ -32,7 +32,7 @@ func eigenNotes(string) string {
 func bridgesOf(says ...string) func(string) string {
 	var list []string
 	for _, s := range says {
-		list = append(list, fmt.Sprintf(`{"fact":3,"thing":"EigenDA","is":"a data service","news":"closed","says":%q}`, s))
+		list = append(list, fmt.Sprintf(`{"fact":3,"tells":"six customers move","thing":"EigenDA","is":"a data service","news":"closed","says":%q}`, s))
 	}
 	return func(string) string { return `{"bridges":[` + strings.Join(list, ",") + `]}` }
 }
@@ -71,6 +71,10 @@ func TestResearchKeepsWhatJoinsTheFacts(t *testing.T) {
 		t.Errorf("the run says %+v, want %+v", res.Ran[0].Steps, want)
 	}
 
+	if strings.Contains(asked, "note") {
+		t.Errorf("a story with no note is asked for what its note asks:\n%s", asked)
+	}
+
 	// A run that finds nothing new keeps it, asks nothing and says it again.
 	s.Research = &res
 	again, _, err := Run{Model: m.ask, Read: read.read}.Research(context.Background(), s, items)
@@ -79,6 +83,33 @@ func TestResearchKeepsWhatJoinsTheFacts(t *testing.T) {
 	}
 	if !slices.Equal(again.Bridges, res.Bridges) || m.asks["bridges"] != 1 || len(again.Ran[1].Steps) != 2 {
 		t.Errorf("a run with nothing new keeps %+v, says %+v and asked %d times, want the bridge once more and one ask in all", again.Bridges, again.Ran[1].Steps, m.asks["bridges"])
+	}
+}
+
+// The note often asks for just this, as the user's on Eigen Labs did: "the
+// story doesn't at all explain how those two different things belong
+// together". So the bridges it asks for come first, and a new note asks
+// again, also where the run finds no new fact.
+func TestTheNoteSaysWhichBridgesComeFirst(t *testing.T) {
+	t.Parallel()
+	const note = "How do the customers belong to the AI plan?"
+	s, items, read := dataServiceStory()
+	asked := ""
+	m := &model{note: eigenNotes, narrow: keepAll, plan: noPlan, bridges: func(user string) string {
+		asked = user
+		return bridgesOf(eigenBridge)(user)
+	}, split: func(string) string { return `{"questions":[]}` }}
+	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}}
+	res, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Research, s.Note = &res, note
+	if _, _, err := run.Research(context.Background(), s, items); err != nil {
+		t.Fatal(err)
+	}
+	if m.asks["bridges"] != 2 || !strings.Contains(asked, note) || !strings.Contains(asked, "first the ones the note asks about") {
+		t.Errorf("asked %d times, the last without the note:\n%s", m.asks["bridges"], asked)
 	}
 }
 
@@ -195,6 +226,8 @@ func TestTheReasonOfAStoryIsItsFirstBridge(t *testing.T) {
 	}{
 		{"news", news, says, "", true, []store.Step{{What: store.StepBridge, Words: bridgeWords}}},
 		{"a data story", finding, says, "", true, nil},
+		// Fraxtal's token is Frax's, and a reason on it may name either.
+		{"by another name", finding, strings.Replace(says, "Titan Builder", "the builder", 1), "", true, nil},
 		{"in doubt", finding, says, "[[0.5,0.5,0,0]]", false, nil},
 		{"a number no page says", finding, strings.Replace(says, "2,200", "3,300", 1), "", false, nil},
 		{"none", finding, "", "", false, nil},
@@ -227,7 +260,7 @@ func TestTheReasonOfAStoryIsItsFirstBridge(t *testing.T) {
 			}
 			var want []store.Bridge
 			if c.kept {
-				want = []store.Bridge{{Words: says, Page: post, Reason: true}}
+				want = []store.Bridge{{Words: c.says, Page: post, Reason: true}}
 			}
 			if !slices.Equal(res.Bridges, want) {
 				t.Errorf("the bridges are %+v, want %+v", res.Bridges, want)
