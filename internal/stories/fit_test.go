@@ -62,11 +62,12 @@ func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 	}
 	base.HandEdit = &store.Draft{Headline: letters("own", headlineMost), Blurb: distinctWords("own", words)}
 	// Research at the caps internal/research holds it to: 30 facts, each
-	// with the page's words, four sides, and 1,200 words in all.
+	// the page's own words, four sides, and more than its 1,200 words in
+	// all.
 	researched := base
 	researched.Research = &store.Research{Core: letters("core", 600), Background: letters("background", 1500)}
 	for i := range 30 {
-		researched.Research.Facts = append(researched.Research.Facts, store.Fact{ID: i + 1, Says: letters(fmt.Sprint("fact", i), 400),
+		researched.Research.Facts = append(researched.Research.Facts, store.Fact{ID: i + 1,
 			Quote: letters(fmt.Sprint("quote", i), 400), Page: fmt.Sprint("https://d.example/research/page/", i), Kind: "primary"})
 	}
 	for i := range 4 {
@@ -75,6 +76,21 @@ func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 	for i := range 3 {
 		researched.Research.Bridges = append(researched.Research.Bridges, store.Bridge{Words: letters(fmt.Sprint("bridge", i), 260), Page: "https://example.com/story"})
 	}
+
+	// The same with a note all its facts answer, whose drafts tell those in
+	// place of the bridges.
+	noted := researched
+	asked := *researched.Research
+	for _, f := range asked.Facts {
+		asked.Questions = append(asked.Questions, store.Question{ID: f.ID, Text: letters(fmt.Sprint("asked", f.ID), 200), Note: true, State: store.QuestionAnswered, Answer: []int{f.ID}})
+	}
+	asked.Questions = asked.Questions[:4]
+	asked.Questions[0].Answer = make([]int, len(asked.Facts))
+	for i, f := range asked.Facts {
+		asked.Questions[0].Answer[i] = f.ID
+	}
+	asked.Note, noted.Note = "Its numbers", "Its numbers"
+	noted.Research = &asked
 
 	// A data story researched at the same caps, its items eight long
 	// findings, each linking to a long page. The findings give way
@@ -125,6 +141,7 @@ func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 	}{
 		{"from its items", base, itemsWhole, itemsWhole},
 		{"from its research", researched, []string{ResearchFile(researched.Research)}, []string{inWords}},
+		{"from its research with a note", noted, []string{ResearchFile(noted.Research)}, []string{inWords}},
 		{"from its findings and research", data, []string{ResearchFile(&coreless), items["f0"].Text[:judgeItemWords/2]}, []string{inWords, items["f0"].Text[:judgeItemWords/2]}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

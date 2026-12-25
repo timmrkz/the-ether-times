@@ -15,8 +15,8 @@ type Briefs interface {
 }
 
 // A Shelf keeps the parts of the archive of each brief between runs of
-// research, its items and the stories it ran, so a run reads and indexes
-// only its own brief, issue 400. Each run read every brief from disk
+// research, its items, the stories it ran and the facts found for every
+// story, so a run reads and indexes only its own brief, issue 400. Each run read every brief from disk
 // twice and indexed all of their items again, a cost that grew with
 // every brief. A brief written since its parts were made, by Forget
 // above all, is read again, and only that one, see store.PerBrief. The
@@ -32,12 +32,13 @@ type shelved struct {
 	stories *Part
 	items   *Part
 	teaches lesson
+	facts   *Part
 }
 
 // shelve makes what a Shelf keeps of b.
 func shelve(b store.Brief) shelved {
 	ran := StoriesRan(b)
-	return shelved{ran: ran, stories: StoriesOf(ran), items: ItemsOf(b), teaches: lessonOf(b)}
+	return shelved{ran: ran, stories: StoriesOf(ran), items: ItemsOf(b), facts: FactsOf(b), teaches: lessonOf(b)}
 }
 
 // For is the earlier stories research of a story of brief reads, see
@@ -85,9 +86,11 @@ func (sh *Shelf) For(st Briefs, brief string) ([]Earlier, *Archive, *Learned, er
 		earlier = append(earlier, k.ran...)
 		parts = append(parts, k.stories)
 	}
+	var facts []*Part
 	for i := len(ids) - 1; i >= 0; i-- {
 		if k, ok := part(ids[i]); ok {
 			parts = append(parts, k.items)
+			facts = append(facts, k.facts)
 		}
 	}
 	var lessons []lesson
@@ -102,5 +105,5 @@ func (sh *Shelf) For(st Briefs, brief string) ([]Earlier, *Archive, *Learned, er
 			open = k.teaches
 		}
 	}
-	return earlier, Join(parts...), learnedOf(lessons, open), nil
+	return earlier, Join(append(parts, facts...)...), learnedOf(lessons, open), nil
 }

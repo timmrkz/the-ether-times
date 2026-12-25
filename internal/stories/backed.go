@@ -161,17 +161,26 @@ func sentencesOfDrafts(drafts []store.Draft) []sentence {
 // inTheirWords is what research found with only the pages' own words left in
 // it, for the fact check: the core, the background and the sides are the
 // model's retelling, and a check against them passes what they had
-// wrong. A fact from before research kept only quotes gives its quote.
+// wrong. A fact from before research kept only quotes gives its quote. Of
+// the questions only Ethereum's share stays, a dashboard's numbers, see
+// noteShare.
 func inTheirWords(res *store.Research) *store.Research {
 	if res == nil {
 		return nil
 	}
 	q := *res
-	q.Core, q.Background, q.Sides = "", "", nil
-	// Those with an answer say which facts of other news are read, see given.
-	q.Questions = slices.DeleteFunc(slices.Clone(res.Questions), func(q store.Question) bool {
-		return len(q.Answer) == 0 || q.State == store.QuestionUnfound || q.State == store.QuestionDead
-	})
+	q.Core, q.Background, q.Sides, q.Questions = "", "", nil, nil
+	for _, a := range res.Questions {
+		switch {
+		case a.Asked() && a.Share != nil:
+			q.Questions = append(q.Questions, store.Question{Note: true, State: store.QuestionOpen, Share: a.Share, Answer: a.Answer, Beside: a.Beside})
+		case len(a.Answer) > 0 && a.State != store.QuestionUnfound && a.State != store.QuestionDead:
+			// One with an answer says which facts of other news are read,
+			// see given.
+			a.Note = false
+			q.Questions = append(q.Questions, a)
+		}
+	}
 	q.Facts = slices.Clone(res.Facts)
 	for i := range q.Facts {
 		if q.Facts[i].Quote != "" {

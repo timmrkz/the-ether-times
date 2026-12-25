@@ -302,8 +302,9 @@ func TestTheArchiveGivesOnlyPagesAboutTheStory(t *testing.T) {
 	}
 }
 
-// The archive takes its turn beside the links: a question one is still for
-// is searched too, and what the app has on the news is read in the first
+// The archive takes its turn beside the links: a question of Settings one is
+// still for is searched too, one of the story is left to askArchive, whose
+// model picks among the pages, until no link is left for it, and what the app has on the news is read in the first
 // turn, beside the story's items and before a link that says little of it.
 // Until 25 December 2026 it was asked once no link was left, though a page
 // of it paid off about twice as often as a link followed.
@@ -316,6 +317,16 @@ func TestWhatTheArchiveHasIsReadBesideTheLinks(t *testing.T) {
 	st.forLead("https://github.com/ethereum/pm/issues/1", 1)
 	if n := st.search(a); n != 1 {
 		t.Fatalf("%d leads from the archive for a question a link is still for, want its one", n)
+	}
+	own := store.Research{Questions: []store.Question{{ID: 1, Text: "Who runs devnet 3 in Berlin?", Own: true, State: store.QuestionOpen}}}
+	st = newState(&own, s, items, nil, nil)
+	st.forLead("https://github.com/ethereum/pm/issues/1", 1)
+	if n := st.search(a); n != 0 {
+		t.Errorf("%d leads for a question of the story a link is still for, want it left to askArchive", n)
+	}
+	st.drop("https://github.com/ethereum/pm/issues/1")
+	if n := st.search(a); n != 1 {
+		t.Errorf("%d leads for it once no link is left, want the archive's one", n)
 	}
 
 	items[0].Links = []string{"https://site.example/a-wallet-for-everyone", "https://site.example/about-us-and-more", "https://site.example/how-to-buy-coins", "https://site.example/our-privacy-rules"}

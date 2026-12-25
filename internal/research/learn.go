@@ -214,18 +214,18 @@ func learnedOf(lessons []lesson, open lesson) *Learned {
 // of the words came to 66 as well, and would hold about 1 GB for as long as
 // a story is researched.
 // wordWorth is what each word a lead shares with the story's headline
-// counts, up to wordsMost, beside the logarithm of how often its form pays
+// counts, up to sharedMost, beside the logarithm of how often its form pays
 // off, and stepCost what each link away from the story's items costs.
 const (
-	wordWorth = 0.75
-	wordsMost = 3
-	stepCost  = 0.5
+	wordWorth  = 0.75
+	sharedMost = 3
+	stepCost   = 0.5
 )
 
 // worth is how likely the page of l is to give the story a fact it goes out
 // with, of any scale: only the order counts.
 func (st *state) worth(l store.Lead) float64 {
-	return math.Log(st.learned.rate(formOf(l.Link))) + wordWorth*float64(min(st.shared(l), wordsMost)) - stepCost*float64(l.Step)
+	return math.Log(st.learned.rate(formOf(l.Link))) + wordWorth*float64(min(st.shared(l), sharedMost)) - stepCost*float64(l.Step)
 }
 
 // shared is how many words of the story's news stand in what is known of

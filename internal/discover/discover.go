@@ -63,7 +63,7 @@
 // paused on Searches is left out. The user's own searches are asked
 // first, then the ones the app comes with, BuiltIn, then the stories.
 // The questions research could not answer are asked by research itself,
-// one a story, see Finder.Seek.
+// one a story and one for its note, see Finder.Seek.
 //
 // The Searches page, every search in the order the next press takes
 // them, the batch after a collection the first AfterSearches of them,

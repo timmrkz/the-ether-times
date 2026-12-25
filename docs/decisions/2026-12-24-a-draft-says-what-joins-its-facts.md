@@ -125,8 +125,8 @@ user's on Eigen Labs did.
   million just one week earlier". Its bridge is a reason a page states.
 - What research found or missed on the way is said in its history at the
   foot of the story's pane, and nowhere else on screen, as the user asked:
-  each bridge, a click on it opening the page of its fact, Not found, or
-  that the look failed,
+  each bridge in brief, a click on it opening it whole with the page of its
+  fact, Not found, or that the look failed,
   and on the row of a page how many facts of other news were left out.
   These are steps of a run, `store.Step`, one list for all that a run
   comes to that is no page.

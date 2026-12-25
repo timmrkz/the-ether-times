@@ -127,8 +127,13 @@ is worth trying again once reports say more.
     before the rest, and the story's own items fill the first turn, as they
     did. Each later turn reads one more of them at most while links wait.
   - The archive is asked for the story's headline before the first turn and
-    for every open question once. Its pages take their turn with the links,
-    by the same weights.
+    for the questions of Settings after it. Its pages take their turn with
+    the links, by the same weights. A question of the story alone, its
+    note's above all, is looked for there as
+    [the note steers research](2026-12-25-the-note-steers-research-and-drafts.md)
+    has it, built the same day: the model picks among the pages while links
+    are left, and they go first. Two pages by words alone would mostly share
+    a name with it.
 - `Shelf.For` gives `Learned` beside the archive: the forms of the last 20
   briefs, `store.ProbationBriefs`, and the sites left alone. It keeps
   nothing on the disk, so it is learned again as soon as a brief is written.

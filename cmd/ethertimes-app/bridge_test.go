@@ -50,6 +50,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -309,6 +310,13 @@ var walkTeams = []string{"Geth", "Nethermind", "Besu", "Erigon", "Reth", "Lighth
 // walkAgain is the title of the second report of the devnet.
 const walkAgain = "Devnet for the next fork live, as its client teams tell it"
 
+// walkRunsPage is a page a note of the walk links to, the one page the walk
+// can read, and walkRuns the sentence it has on the devnet.
+const (
+	walkRunsPage = "https://example.org/runs"
+	walkRuns     = "The support team of the foundation runs the devnet together with the six client teams, who each keep nodes of their own online until the day of the fork and publish what went wrong on them every week."
+)
+
 // walkPolish is what a polish of the walk's model adds to a blurb.
 const walkPolish = " It reads as one."
 
@@ -330,14 +338,26 @@ func walkModel(_ context.Context, a stories.Ask) (string, error) {
 	// the same as the rest, and it can say what they say of one.
 	case a.Choices != nil, strings.Contains(a.Schema, `"mends"`):
 		return checksWords("on a Sunday", nil)(context.Background(), a)
-	// Research finds nothing beyond the story's items, and stops.
+	// Research finds nothing beyond the story's items, and stops, but for
+	// who runs the devnet, on the page the walk's note links to.
+	case strings.Contains(a.Schema, `"quote"`) && strings.Contains(a.User, walkRuns):
+		if q := regexp.MustCompile(`(?m)^(\d+)\. Who runs the devnet`).FindStringSubmatch(a.User); q != nil {
+			return fmt.Sprintf(`{"facts":[{"quote":%q,"answers":[%s]}],"links":[],"note":"who runs it"}`, walkRuns, q[1]), nil
+		}
+		return `{"facts":[],"links":[],"note":"nothing new"}`, nil
+	case strings.Contains(a.Schema, `"asked"`):
+		return `{"q1":{"from":1,"asked":"Who runs the devnet?","answer":"The foundation, with six client teams"}}`, nil
 	case strings.Contains(a.Schema, `"quote"`):
 		return `{"facts":[],"links":[],"note":"nothing new"}`, nil
 	case strings.Contains(a.Schema, `"background"`):
 		return `{"core":"","background":"","facts":[],"same":[],"sides":[]}`, nil
 	case strings.Contains(a.Schema, `"answered"`):
 		return `{"answered":[],"leads":[],"own":[]}`, nil
-	// The note asks research nothing, so research reads its links alone.
+	// The note asks research nothing, so research reads its links alone,
+	// but for one that asks who pays, which no page answers, and who runs
+	// it, which one does.
+	case strings.Contains(a.Schema, `"subject"`) && strings.Contains(a.User, "who pays"):
+		return `{"questions":[{"words":"who pays for the devnet","question":"Who pays for the devnet?","subject":["devnet"],"asks":"other"},{"words":"who runs it","question":"Who runs the devnet?","subject":["devnet"],"asks":"other"}],"part":"none"}`, nil
 	case strings.Contains(a.Schema, `"subject"`):
 		return `{"questions":[]}`, nil
 	}
@@ -421,8 +441,12 @@ func bridgeService(t *testing.T) *EtherTimes {
 	// The months of the paid APIs, which a thread on X is paid from once
 	// a walk connects X, POST /x/connect.
 	s.budgets = &collect.Budgets{Store: s.store.data}
-	// A walk reads no page a note links to, so the pane says it did not.
-	s.pages = func(context.Context, string) (istore.Linked, error) {
+	// A walk reads one page a note links to, and of any other the pane says
+	// it did not.
+	s.pages = func(_ context.Context, link string) (istore.Linked, error) {
+		if link == walkRunsPage {
+			return istore.Linked{Title: "Who runs what", Text: walkRuns}, nil
+		}
 		return istore.Linked{}, errors.New("the walk reads no page")
 	}
 	s.collecting.editor = s.editor

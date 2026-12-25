@@ -52,20 +52,32 @@ func subjectName(key string) string {
 	return ""
 }
 
-// subjectEnum is the judge's answers for the subject, as its schema has
-// them.
-func subjectEnum() string {
+// SubjectEnum is the answers for the subject, as a schema has them, with
+// more after them.
+func SubjectEnum(more ...string) string {
 	var keys []string
 	for _, s := range Subjects {
 		keys = append(keys, `"`+s.Key+`"`)
 	}
+	for _, m := range more {
+		keys = append(keys, `"`+m+`"`)
+	}
 	return "[" + strings.Join(keys, ",") + "]"
 }
 
-// shareIn is what the story keeps of the subject key the judge answered:
+// SubjectsSaid is the subjects on one line, each key with its name.
+func SubjectsSaid() string {
+	said := make([]string, len(Subjects))
+	for i, s := range Subjects {
+		said[i] = s.Key + " (" + s.Name + ")"
+	}
+	return strings.Join(said, ", ")
+}
+
+// ShareIn is what the story keeps of the subject key the judge answered:
 // Ethereum's share of it from shares, only the subject where none counts
 // it, and nil for no subject.
-func shareIn(key string, shares []store.Share) *store.Share {
+func ShareIn(key string, shares []store.Share) *store.Share {
 	if subjectName(key) == "" {
 		return nil
 	}
@@ -117,7 +129,7 @@ func subjectAsk(shares []store.Share) string {
 	b.WriteString(":\n")
 	for _, s := range Subjects {
 		fmt.Fprintf(&b, "- %s: %s", s.Key, s.Name)
-		if share := shareIn(s.Key, shares); share.Counted() {
+		if share := ShareIn(s.Key, shares); share.Counted() {
 			b.WriteString(". " + standing(*share))
 		}
 		b.WriteString("\n")
@@ -135,13 +147,52 @@ const subjectScore = "News of a subject is Ethereum's own news where Ethereum an
 
 // shareText is what the drafting and the fact check of news of a subject
 // read after its sources: Ethereum's share of it, with who counts it and
-// when. "" where no dashboard counts it, and for any other story.
+// when. "" where no dashboard counts it, and for any other story but one
+// whose note asks what the news means for Ethereum, see noteShare.
 func shareText(s store.Story) string {
+	if share := noteShare(s); share != nil && share.Counted() {
+		// The sentence the drafts are given, so the check finds the one
+		// they tell in what it reads: listed as the numbers alone, it
+		// doubted one of four that told them.
+		return fmt.Sprintf("\n%s, as of %s: %s\n", noteHead, share.At.Format("2 January 2006"), shareSaid(*share))
+	}
 	if s.Share == nil || !s.Share.Counted() {
 		return ""
 	}
 	return fmt.Sprintf("\nEthereum's share of %s, by the value held, as %s counts it on %s: %s.\n",
 		subjectName(s.Share.Subject), cut(s.Share.By, 80), s.Share.At.Format("2 January 2006"), standing(*s.Share))
+}
+
+// shareSaid is Ethereum's share as the sentence a draft of a story whose
+// note asks for it tells, see noted.
+func shareSaid(s store.Share) string {
+	text := "Of the value held in " + subjectName(s.Subject) + ", Ethereum has " + percentSaid(s.Ethereum)
+	if s.Layer2 >= 0.5 {
+		text += " and its layer 2s " + percentSaid(s.Layer2)
+	}
+	if s.Next != "" {
+		text += ", against " + percentSaid(s.NextShare) + " on " + s.Next
+	}
+	return text + ", as " + cut(s.By, 80) + " counts it."
+}
+
+// noteShare is Ethereum's share of what the news is about, where the note
+// of s asks what it means for Ethereum, nil otherwise. Asked that of South
+// Korean banks going into stablecoins on 24 December 2026, all four drafts
+// ended on a guess of what it could do for Ethereum, the fact check took
+// each out, and none said a word of Ethereum, while the brief held that 47 %
+// of all stablecoins are on it. The judge had named no subject.
+func noteShare(s store.Story) *store.Share {
+	r := s.Found()
+	if r == nil {
+		return nil
+	}
+	for _, q := range r.Questions {
+		if q.Asked() && q.Share != nil {
+			return q.Share
+		}
+	}
+	return nil
 }
 
 // shareRule is what the drafting of news of a subject is told, after its
@@ -151,6 +202,10 @@ func shareText(s store.Story) string {
 // stablecoin, whose readers need no share of the whole, so the rule says
 // which news it is for. "" for any other story.
 func shareRule(s store.Story) string {
+	// What answers the note is every draft's to tell, see noted.
+	if noteShare(s) != nil {
+		return ""
+	}
 	if s.Share == nil || subjectName(s.Share.Subject) == "" {
 		return ""
 	}

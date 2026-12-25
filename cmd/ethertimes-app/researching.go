@@ -137,6 +137,10 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	s.reads.start(brief, id)
 	defer s.reads.end(brief, id)
 	tell(0)
+	held, err := s.store.data.Brief(home())
+	if err != nil {
+		return review.Today{}, err
+	}
 	var questions string
 	s.store.data.Read(func(d *istore.Data) { questions = d.Text(istore.ResearchQuestions) })
 	numbers := sources.Client()
@@ -155,6 +159,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 			return data.Breakdown(ctx, numbers, finding)
 		},
 		Questions: research.Questions(questions),
+		Shares:    held.Shares,
 		// One question it leaves open is searched for on the web, before
 		// its last turn, see discover.Finder.Seek.
 		Seek: func(ctx context.Context, found istore.Research, open []istore.Question, fresh func(string) bool) []istore.Lead {
@@ -233,18 +238,31 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		}
 		return review.Today{}, err
 	}
-	open, why := 0, ""
+	// The run going says what became of the note while its drafts are written.
+	ran := res.Ran[len(res.Ran)-1]
+	live.run.Steps = review.StepsOf(ran)
+	unanswered := 0
+	for _, q := range ran.Steps {
+		if q.What == istore.StepAnswer && !q.Found {
+			unanswered++
+		}
+	}
+	open, noted, why := 0, 0, ""
 	for _, q := range res.Questions {
 		if q.Reason {
 			why = q.State
+		}
+		if q.Asked() {
+			noted++
 		}
 		if q.State == istore.QuestionOpen {
 			open++
 		}
 	}
 	theLog.line(zerolog.InfoLevel, "research").Int("turns", c.Turns).Int("pages", c.Pages).Int("dead", c.Dead).Int("failed", c.Failed).Int("other", c.Other).Int("strayed", c.Strayed).Int("beside", c.Beside).
-		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Int("bridges", c.Bridges).Bool("bridges_failed", c.BridgesFailed).Int("closed", c.Closed).Int("open", open).Str("why", why).Bool("why_failed", c.ReasonFailed).Int("reasons", c.Reasons).Int("led", c.Led).Int("elsewhere", c.Elsewhere).Str("course", c.Course).Int("day_news", c.DayNews).Int("sought_pages", c.Sought).Int("sought_answers", len(c.Answer)).Int("frontier", len(res.Frontier)).
+		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Int("bridges", c.Bridges).Bool("bridges_failed", c.BridgesFailed).Bool("short_failed", c.ShortFailed).Int("closed", c.Closed).Int("open", open).Str("why", why).Bool("why_failed", c.ReasonFailed).Int("reasons", c.Reasons).Int("led", c.Led).Int("elsewhere", c.Elsewhere).Str("course", c.Course).Int("day_news", c.DayNews).Int("kept_pages", c.Kept).Int("sought_pages", c.Sought).Int("sought_answers", len(c.Answer)).Int("frontier", len(res.Frontier)).
 		Str("stopped", c.Stopped).Int("note_splits", c.NoteSplits).Int("note_failed", c.NoteFailed).Int("note_questions", c.NoteQuestions).
+		Int("note_asks", noted).Int("note_unanswered", unanswered).
 		Int("note_terms_given", c.NoteTermsGiven).Int("note_terms", c.NoteTerms).Msg("research ended")
 	if _, err := s.worked(s.review.Researched(brief, id, res, pressed)); err != nil {
 		return review.Today{}, err
