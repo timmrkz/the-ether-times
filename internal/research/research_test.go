@@ -1018,9 +1018,9 @@ func TestARowIsAFactThatNamesItsNumbers(t *testing.T) {
 		want              []string
 	}{
 		{"a table", "Activity - ETHBEAT", "# Activity\n|| # | — | Name | Past day UOPS 7D | Max UOPS\n| 2 | — | RISE | 255.26 −14.7% | 603.98 on 21 Aug 2026\n| 3 | — | Base Chain | 189.70 +21.4% | —",
-			[]string{"Activity", none, "Activity, RISE, Past day UOPS 7D: 255.26 −14.7%, Max UOPS: 603.98 on 21 Aug 2026", "Activity, Base Chain, Past day UOPS 7D: 189.70 +21.4%"}},
+			[]string{none, none, "Activity, RISE, Past day UOPS 7D: 255.26 −14.7%, Max UOPS: 603.98 on 21 Aug 2026", "Activity, Base Chain, Past day UOPS 7D: 189.70 +21.4%"}},
 		{"numbers under a heading", "Uniswap TVL, Fees & Volume - DefiLlama", "# Uniswap ($UNI)\n- Total Value Locked $2.66b\n# Fees by chain\n- Base $14.13m\n#\n- Audits 9",
-			[]string{"Uniswap ($UNI)", "Uniswap ($UNI): Total Value Locked $2.66b", "Fees by chain", "Uniswap ($UNI), Fees by chain: Base $14.13m", "Uniswap ($UNI): Audits 9"}},
+			[]string{none, "Uniswap ($UNI): Total Value Locked $2.66b", none, "Uniswap ($UNI), Fees by chain: Base $14.13m", "Uniswap ($UNI): Audits 9"}},
 		{"entries under a line with a colon", "", "The losses of the week by cause:\n- Phishing: $1M\n- Two exchanges lost their keys to the same group, and one of them closed.",
 			[]string{"The losses of the week by cause:", "The losses of the week by cause: Phishing: $1M", "Two exchanges lost their keys to the same group, and one of them closed."}},
 		{"a name and a number that only follow each other", "", "Cleared monthly\n$1B\nUsers", []string{none}},
@@ -1072,7 +1072,7 @@ func FuzzLinesOf(f *testing.F) {
 // Whatever the model answers, a run ends without a panic, and every fact
 // it keeps is one its page states.
 func FuzzARunOnAnyAnswer(f *testing.F) {
-	f.Add(`{"facts":[{"quote":"started devnet 3 on Monday","answers":[1]}],"links":[{"n":1,"for":[1,99]}],"note":"n"}`,
+	f.Add(`{"facts":[{"line":1,"answers":[1]}],"links":[{"n":1,"for":[1,99]}],"note":"n"}`,
 		`{"core":"c","background":"b","drop":[1,1,-4],"same":[{"id":1,"as":1},{"id":2,"as":1}],"sides":[{"who":"w","says":"s","facts":[1,2]}]}`,
 		`{"answered":[{"question":1,"facts":[1,5]}],"leads":[{"question":1,"links":[0,1,999]}],"own":[{"text":"t?","serves":1,"from":1,"guess":"g","links":[-1]}]}`,
 		`{"bridges":[{"fact":1,"tells":"t","thing":"devnet 3","is":"a test network of 9 teams","news":"n","says":"Client teams started devnet 3 on Monday, 40 days before the fork."},{"fact":-1,"tells":"","thing":"","is":"","news":"","says":"Client teams started devnet 3 on Monday."}]}`)

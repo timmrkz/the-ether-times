@@ -258,9 +258,9 @@ type line struct{ text, fact string }
 func linesOf(title, text string) []line {
 	var out []line
 	// head is the lines too short to stand alone before the next, glued
-	// says they are more than one. under is
-	// the heading an entry or a row stands under, or the line that ends in a
-	// colon right before it.
+	// says they are more than one, or a heading. under is the heading an
+	// entry or a row stands under, or the line that ends in a colon right
+	// before it.
 	subject := titled(title, text)
 	head, heading, under := "", "", ""
 	glued := false
@@ -268,7 +268,8 @@ func linesOf(title, text string) []line {
 	// loose ends a line made of short ones alone.
 	loose := func() {
 		// Short lines that only stand one after the other may be of two
-		// things, a name and the number of the next.
+		// things, a name and the number of the next, and a heading alone
+		// names what follows.
 		if head != "" {
 			l := line{text: head}
 			if !glued {
@@ -292,6 +293,7 @@ func linesOf(title, text string) []line {
 			continue
 		}
 		listed, isEntry := strings.CutPrefix(raw, store.EntryMark)
+		named := false
 		if isEntry && countOf(listed).tabular() {
 			loose()
 			out = append(out, line{text: raw, fact: fits(leading(subject, under) + listed)})
@@ -302,7 +304,7 @@ func linesOf(title, text string) []line {
 			raw = listed
 		} else if h, ok := strings.CutPrefix(raw+" ", store.HeadMark); ok {
 			raw, heading = h, strings.TrimSuffix(strings.TrimSpace(h), ":")
-			under = heading
+			under, named = heading, true
 		}
 		for _, s := range stories.Sentences(raw) {
 			s = strings.TrimRight(oneLine(s, utf8.RuneCountInString(s)), " ·•|")
@@ -328,11 +330,11 @@ func linesOf(title, text string) []line {
 			// A list's number stands with what it counts: "The apps with the
 			// most: 1." and "Frax Swap, $4,145" are one line.
 			if listNumber.MatchString(s) || short && utf8.RuneCountInString(s) < lineLeast {
-				head = s
+				head, glued = s, glued || named
 				continue
 			}
 			if short && !counted {
-				head = s
+				head, glued = s, glued || named
 				loose()
 				continue
 			}
