@@ -205,9 +205,9 @@ func TestAQuestionAskedLateIsSearchedBeforeItIsClosed(t *testing.T) {
 	m := &model{narrow: keepAll, plan: func(string) string {
 		plans++
 		if plans == 2 {
-			return `{"answered":[],"leads":[],"own":[{"text":"Which providers run nodes for the client teams?","serves":1,"from":1,"guess":"Quicknode and Alchemy","links":[]}]}`
+			return `{"open":[],"own":[{"text":"Which providers run nodes for the client teams?","serves":1,"from":1,"guess":"Quicknode and Alchemy","links":[]}]}`
 		}
-		return `{"answered":[],"leads":[],"own":[]}`
+		return `{"open":[],"own":[]}`
 	}, note: func(user string) string {
 		switch {
 		case strings.Contains(user, "Page: https://news.example/devnet"):

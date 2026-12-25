@@ -175,8 +175,8 @@ func TestTheBriefsTeachWhatIsWorthMost(t *testing.T) {
 	if l.weigh() != many {
 		t.Error("research does not use the weights that chose better")
 	}
-	if chance := (&Learned{Weights: many, Trial: Trial{Pairs: 1000, Start: 700, Learned: 703}}); chance.weigh() != startWeights {
-		t.Error("research uses weights that were right 3 times in 1,000 more, which is chance")
+	if chance := (&Learned{Weights: many, Trial: Trial{Pairs: 1000, Start: 700, Learned: 715, Spread: 10}}); chance.weigh() != startWeights {
+		t.Error("research uses weights that were ahead by what chance gives")
 	}
 	if (&Learned{Weights: few}).weigh() != startWeights || (*Learned)(nil).weigh() != startWeights {
 		t.Error("research uses weights nothing speaks for")
@@ -184,22 +184,55 @@ func TestTheBriefsTeachWhatIsWorthMost(t *testing.T) {
 }
 
 // Weights that fit the pages they were trained on and no others are not
-// used: each brief is judged by what the others taught.
+// used: each brief is judged by what the others taught. Here the news
+// misleads in one brief and the questions in the other, so weights taught by
+// both get every pair right, and those of the other brief none.
 func TestWeightsThatOnlyFitTheirOwnPagesAreNotUsed(t *testing.T) {
-	// In each brief another thing is what pays, so no brief helps another.
-	of := func(b, i int, paid bool) known {
-		k := known{0.5, 0.5, 0, -2, 1}
-		off := 0.1
-		if b%2 == 1 {
-			off = -0.1
+	var lessons []lesson
+	for off := range 2 {
+		l := lesson{brief: fmt.Sprint(off)}
+		for range 10 {
+			l.chosen = append(l.chosen, chosenBriefs(1, func(_, _ int, paid bool) known {
+				k := known{0.5, 0.5, 0, -2, 1}
+				if k[off] = 0.7; paid {
+					k[off] = 0.3
+				}
+				return k
+			})[0].chosen...)
 		}
-		if paid {
-			k[1] += off
-		}
-		return k
+		lessons = append(lessons, l)
 	}
-	if _, trial := taught(chosenBriefs(20, of)); trial.Better() {
-		t.Errorf("the trial says %+v, want no better than the start", trial)
+	w, trial := taught(lessons)
+	if won(w, lessons[0].chosen[0][0], lessons[0].chosen[0][9]) != 1 || won(w, lessons[1].chosen[0][0], lessons[1].chosen[0][9]) != 1 {
+		t.Fatalf("the weights %v do not fit the pages they were trained on, so this shows nothing", w)
+	}
+	if trial.Pairs != 320 || trial.Learned != 0 || trial.Better() {
+		t.Errorf("the trial says %+v, want no pair right on pages the weights never saw", trial)
+	}
+}
+
+// A page the search of the web brings is compared like any other, before it
+// is picked.
+func TestAPageSearchedForIsComparedToo(t *testing.T) {
+	s := store.Story{ID: "s", Headline: "Ethereum doubles its gas limit", Items: []string{"a"}}
+	items := []store.Item{{ID: "a", URL: "https://news.example/a", Title: s.Headline}}
+	found := "https://site.example/why-the-gas-limit-of-ethereum-rises"
+	var asked [][]string
+	run := Run{Model: (&model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"a page"}` }}).ask,
+		Questions: []string{"What is new?"}, Embed: meaningOf(&asked, "gas limit", "builders"),
+		Seek: func(_ context.Context, _ store.Research, open []store.Question, _ func(string) bool) []store.Lead {
+			return []store.Lead{{Link: found, Step: 1, For: []int{open[0].ID}}}
+		},
+		Read: func(_ context.Context, l string) (Page, error) {
+			return Page{Link: l, Text: "Ethereum doubles its gas limit, " + l}, nil
+		}}
+	res, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(res.Trail, func(r store.Read) bool { return r.Link == found })
+	if i < 0 || res.Trail[i].Weighed == nil {
+		t.Errorf("the trail is %+v, want the page searched for with what it was weighed by", res.Trail)
 	}
 }
 
@@ -234,7 +267,7 @@ func TestTheWeightsStayNumbersWhateverTheBriefsHold(t *testing.T) {
 func TestTheWeightsAreLearnedFromTheBriefsAsKept(t *testing.T) {
 	page := func(link string, asked float64) store.Read {
 		r := followed(link, day)
-		r.Weighed = &store.Weighed{News: 0.5, Asked: asked, Form: -2}
+		r.Weighed = &store.Weighed{Way: weighedWay, News: 0.5, Asked: asked, Form: -2}
 		return r
 	}
 	docs, wall := "https://docs.example/exits", "https://news.example/other"

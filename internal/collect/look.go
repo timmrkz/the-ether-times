@@ -86,9 +86,9 @@ func plainly(err error) error {
 	case errors.Is(err, sources.ErrNotPublic):
 		return sources.ErrNotPublic
 	case errors.Is(err, sources.ErrMissing):
-		return errors.New("the site has no such page")
+		return plain{"the site has no such page", err}
 	case errors.Is(err, sources.ErrLimited):
-		return errors.New("the site takes no more requests for now")
+		return plain{"the site takes no more requests for now", err}
 	case errors.Is(err, sources.ErrStatus):
 		// Fetch ends its error with the status, 403 Forbidden.
 		msg := err.Error()

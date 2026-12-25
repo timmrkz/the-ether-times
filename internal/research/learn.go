@@ -132,10 +132,13 @@ func lessonOf(b store.Brief) lesson {
 		}
 		var chosen []example
 		for _, r := range found.Trail {
-			if !wasChosen(r, *s, items) {
+			// A page nobody could read, a paywall or one that is gone, says
+			// nothing of what its like are worth, and the next link takes its
+			// place in the turn, see Run.turn.
+			if r.Failed != "" || !wasChosen(r, *s, items) {
 				continue
 			}
-			if r.Weighed != nil && r.Lead != nil {
+			if r.Weighed != nil && r.Weighed.Way == weighedWay && r.Lead != nil {
 				chosen = append(chosen, example{known: knownOf(*r.Weighed, r.Lead.Step), paid: paid[r.Link]})
 			}
 			form := formOf(r.Link)

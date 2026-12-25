@@ -18,6 +18,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"ethertimes/internal/sources"
@@ -43,6 +44,9 @@ type Page struct {
 	// its source gives it, see store.Profiles, kept on the trail of a
 	// page that gave a fact.
 	Profiles []string
+	// Paywall says the page says itself that it is not free to read, see
+	// store.Linked.
+	Paywall bool
 }
 
 // saidOf is what p says around its link whose cleaned form is link, the
@@ -73,6 +77,8 @@ const (
 	// links at the back.
 	deadPages = 2
 	deadSite  = 2
+	// postLeads is how many links of a post with no words are read next.
+	postLeads = 2
 	// ownOpen is the most questions of the story's own open at once.
 	ownOpen = 3
 	// maxFacts and maxWords hold the file to a size the model can read
@@ -163,18 +169,19 @@ type Run struct {
 // Strayed how many facts were, of the pages read, see state.tells,
 // Beside how many facts of other news are kept beside the story, see state.beside, and
 // Unfit how many of Failed were read but the model's notes on them
-// did not fit. Reasons is how many sentences its pages gave as why the
+// did not fit, and Blank how many of Failed opened with nothing to read,
+// see nothingOn. Reasons is how many sentences its pages gave as why the
 // news happened, Led as what led up to it, and Elsewhere how many the
 // model gave for one of the two were about other news, see state.reasons.
 type Turn struct {
-	Turn, Pages, Dead, Failed, Unfit, Other, Strayed, Beside, Facts, Closed, Archive, Dropped, Cut, Reasons, Led, Elsewhere int
-	Explore                                                                                                                 bool
+	Turn, Pages, Dead, Failed, Unfit, Blank, Other, Strayed, Beside, Facts, Closed, Archive, Dropped, Cut, Reasons, Led, Elsewhere int
+	Explore                                                                                                                        bool
 }
 
 // Counts is what a run did, and why it stopped.
 type Counts struct {
-	Turns, Pages, Dead, Failed, Other, Strayed, Beside, Facts, Closed, Reasons, Led, Elsewhere int
-	Stopped                                                                                    string
+	Turns, Pages, Dead, Failed, Blank, Other, Strayed, Beside, Facts, Closed, Reasons, Led, Elsewhere int
+	Stopped                                                                                           string
 	// NoteSplits is how often the note was split, NoteFailed how often
 	// the split failed and the whole note was asked, NoteQuestions how
 	// many questions the last split kept, and NoteTermsGiven and
@@ -202,6 +209,9 @@ type Counts struct {
 	Bridges       int
 	BridgesFailed bool
 	ReasonFailed  bool
+	// TellFailed says the background and the sides were not written, see
+	// tell.
+	TellFailed bool
 	// ShortFailed says a line of the history has no short answer, since the
 	// model's did not fit or said what its sentence does not.
 	ShortFailed bool
@@ -322,20 +332,21 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			break
 		}
 		st.most = min(budget, maxTurns*perTurn)
-		r.compare(ctx, st)
-		picks := st.pick(min(perTurn, budget-c.Pages), explore)
+		next := func() []pick {
+			r.compare(ctx, st)
+			return st.pick(min(perTurn, budget-c.Pages), explore)
+		}
+		picks := next()
 		if len(picks) == 0 {
 			// A question open with no lead left, as one not found last
 			// run and asked again, asks the archive before the run stops.
 			if n := st.search(r.Archive); n > 0 {
 				early += n
-				r.compare(ctx, st)
-				picks = st.pick(min(perTurn, budget-c.Pages), explore)
+				picks = next()
 			}
 		}
 		if len(picks) == 0 && seek() {
-			r.compare(ctx, st)
-			picks = st.pick(min(perTurn, budget-c.Pages), explore)
+			picks = next()
 		}
 		if len(picks) == 0 {
 			c.Stopped = StopNoLead
@@ -353,6 +364,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		c.Pages += t.Pages
 		c.Dead += t.Dead
 		c.Failed += t.Failed
+		c.Blank += t.Blank
 		c.Other += t.Other
 		c.Strayed += t.Strayed
 		c.Beside += t.Beside
@@ -387,6 +399,10 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	if c.Stopped == "" {
 		c.Stopped = StopTurns
 	}
+	if err := r.tell(ctx, st, &c); err != nil {
+		return cut(c, err)
+	}
+	whole = clone(res)
 	st.endNote()
 	if err := r.findBridges(ctx, st, &c); err != nil {
 		return cut(c, err)
@@ -498,14 +514,24 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 	st.under = nil
 	why := st.reason()
 	st.asksWhy = why != nil && !st.settled(why.Answer)
+	// A page that cannot be read, has nothing to read or says what one read
+	// before says costs the turn no place: the next link takes it. One of
+	// other news keeps its place, since a page read costs the model a turn.
+	places := len(picks)
+	read, stop := r.ahead(ctx, st, picks)
+	defer stop()
+	picks = append(slices.Clone(picks), st.spares(picks, places)...)
 	err := stories.SideBySide(ctx, r.Slots, func(i int) (func(context.Context) reading, bool) {
-		if i >= len(picks) {
+		if i >= len(picks) || places == 0 {
 			return nil, false
 		}
 		p := picks[i]
 		r.doing(StepReading, p.lead.Link)
-		got := r.open(ctx, st, p)
+		got := r.open(ctx, st, p, read)
 		st.under = append(st.under, store.Read{Link: p.lead.Link, Print: got.kept.Print})
+		if got.ask != nil || got.kept.Other {
+			places--
+		}
 		if got.ask == nil {
 			return func(context.Context) reading { return got }, true
 		}
@@ -542,6 +568,15 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			if got.kept.Failed != "" {
 				t.Failed++
 			}
+			if got.blank {
+				t.Blank++
+			}
+			if got.shut {
+				st.shutAt[host(p.lead.Link)]++
+			}
+			for _, l := range got.leads {
+				st.lead(l)
+			}
 			if got.kept.Other {
 				t.Other++
 			}
@@ -550,6 +585,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 		page, note := got.page, got.note
 		t.Pages++
 		st.pages++
+		st.openAt[host(p.lead.Link)] = true
 		if r.Progress != nil {
 			r.Progress(st.pages, max(st.most, st.pages))
 		}
@@ -603,7 +639,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			st.lead(store.Lead{Link: got.shown[l.N-1], From: p.lead.Link, Said: page.saidOf(got.shown[l.N-1]), Step: p.lead.Step + 1, For: st.known(l.For)})
 		}
 		dead := len(facts) == 0
-		read := store.Read{Note: oneLine(note.Note, 300), Facts: len(facts), Strayed: strayed, Dead: dead}
+		read := store.Read{Facts: len(facts), Strayed: strayed, Dead: dead}
 		if !dead {
 			// Only a page that gave a fact is about the story, and so are
 			// the accounts it links to.
@@ -712,13 +748,47 @@ func (st *state) reasons(lead store.Lead, page Page, found joined, facts []store
 	return facts
 }
 
+// ahead starts reading the pages of picks from the web, all at once, and
+// gives how a page is read: one of picks as it comes, any other when asked.
+// Read one after another as their turn came, each kept a slot of the model
+// waiting. stop ends those nobody needs any more and waits for them. It
+// reads of st only what stands still while a turn runs.
+func (r Run) ahead(ctx context.Context, st *state, picks []pick) (read Read, stop func()) {
+	reading, cancel := context.WithCancel(ctx)
+	var all sync.WaitGroup
+	begun := map[string]func() (Page, error){}
+	for _, p := range picks {
+		one := sync.OnceValues(func() (Page, error) { return st.page(reading, r.Read, p.lead.Link) })
+		begun[p.lead.Link] = one
+		all.Go(func() {
+			// A fault comes out where the page is asked for, which the
+			// caller recovers from: one raises it again for who asks.
+			defer func() { _ = recover() }()
+			_, _ = one()
+		})
+	}
+	return func(ctx context.Context, link string) (Page, error) {
+			if one := begun[link]; one != nil {
+				return one()
+			}
+			return st.page(ctx, r.Read, link)
+		}, func() {
+			cancel()
+			all.Wait()
+		}
+}
+
 // reading is one page of a turn on its way through: what opening it gave,
 // and once ask is answered the model's notes on it, or why there are none.
 type reading struct {
 	page Page
 	// kept is what the trail says of a page no model is asked about, with
-	// ask nil, and the print of any page read.
-	kept store.Read
+	// ask nil, and the print of any page read. blank says it had nothing to
+	// read, shut that its site let nobody in, see state.back, and leads are
+	// the links of a post that says nothing but where to read on.
+	kept        store.Read
+	blank, shut bool
+	leads       []store.Lead
 	// shown is the links of the page the model is shown, see note.
 	shown []string
 	ask   func(context.Context) (noted, error)
@@ -732,14 +802,32 @@ type reading struct {
 
 // open reads the page p leads to, and gives the ask for its notes, or what
 // the trail says of one the model is not asked about: it could not be
-// read, says the same as one read before, or is other news.
-func (r Run) open(ctx context.Context, st *state, p pick) reading {
-	page, err := st.page(ctx, r.Read, p.lead.Link)
+// read, has nothing to read, says the same as one read before, or is other
+// news.
+func (r Run) open(ctx context.Context, st *state, p pick, read Read) reading {
+	page, err := read(ctx, p.lead.Link)
 	if err != nil {
 		if ctx.Err() != nil {
 			return reading{err: ctx.Err()}
 		}
-		return reading{kept: store.Read{Failed: oneLine(err.Error(), 200), Refused: errors.Is(err, sources.ErrRefused)}}
+		// Only an answer that refuses says something of the rest of its
+		// site, not a page that is gone, a picture or a slow answer, and
+		// never one post's.
+		shut := errors.Is(err, sources.ErrStatus) && !errors.Is(err, sources.ErrMissing) && KindOf(p.lead.Link) != KindPost
+		return reading{kept: store.Read{Failed: oneLine(err.Error(), 200), Refused: errors.Is(err, sources.ErrRefused)}, shut: shut}
+	}
+	if why := nothingOn(page); why != "" && !st.given[p.lead.Link] {
+		// A paywall or a login is of one page: others of its site may be free
+		// to read, so in this run they wait, and in the next ones they are
+		// asked for as any other, at no turn of the model. A check for robots
+		// is the site's no to the app, as a 403 is, see siteAsk.
+		got := reading{kept: store.Read{Failed: why, Refused: why == botCheck}, blank: true, shut: why != noWords}
+		if KindOf(p.lead.Link) == KindPost {
+			for _, l := range page.Links[:min(len(page.Links), postLeads)] {
+				got.leads = append(got.leads, store.Lead{Link: l, From: p.lead.Link, Said: page.saidOf(clean(l)), Step: p.lead.Step + 1, For: slices.Clone(p.lead.For)})
+			}
+		}
+		return got
 	}
 	print := fingerprint(page.Text)
 	if print != "" && st.printed(print) {
@@ -777,6 +865,9 @@ func clone(res store.Research) store.Research {
 	}
 	out.Trail = slices.Clone(res.Trail)
 	out.Ran = slices.Clone(res.Ran)
+	for i := range out.Ran {
+		out.Ran[i].Steps = slices.Clone(out.Ran[i].Steps)
+	}
 	out.Frontier = slices.Clone(res.Frontier)
 	for i := range out.Frontier {
 		out.Frontier[i].For = slices.Clone(out.Frontier[i].For)

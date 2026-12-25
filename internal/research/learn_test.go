@@ -62,6 +62,8 @@ func TestWhatPaysOffIsLearnedFromTheWordingThatRan(t *testing.T) {
 		{Link: "https://note.example/read-me", At: day, Lead: &store.Lead{Why: whyNote}},
 		{Link: "https://found.example/by-the-search", At: day, Lead: &store.Lead{Step: 1, Why: "found by the search for a question left open"}},
 		followed(docs, day), followed(article, day), followed(second, day),
+		// A page nobody could read says nothing of the others like it.
+		{Link: "https://docs.example/for-members", At: day, Failed: paywall, Lead: &store.Lead{Step: 1}},
 	}
 	facts := []store.Fact{
 		{ID: 1, Quote: "The exit queue shrinks from 45 days to 9 days.", Page: docs},
@@ -112,6 +114,31 @@ func TestWhatPaysOffIsLearnedFromTheWordingThatRan(t *testing.T) {
 	}
 }
 
+// Only the last 20 briefs teach, the newest first, and what a page was
+// weighed by comes with how many links away it lay.
+func TestTheLastTwentyBriefsTeach(t *testing.T) {
+	t.Parallel()
+	var bs []store.Brief
+	for d := range store.ProbationBriefs + 2 {
+		at := day.AddDate(0, 0, d)
+		read := followed("https://docs.example/exits", at)
+		read.Lead.Step, read.Weighed = 2, &store.Weighed{Way: weighedWay, News: 0.5, Asked: 0.6, Words: 1, Form: -2}
+		other := read
+		other.Link, other.Weighed = "https://docs.example/entries", &store.Weighed{Way: weighedWay + 1}
+		bs = append(bs, store.Brief{ID: at.Format("2006-01-02"), Order: []string{"a"}, Step: store.StepSent,
+			Stories: []store.Story{ranStory("a", "The queue falls.", []store.Read{read, other})}})
+	}
+	var sh Shelf
+	l := learnedFrom(t, &sh, shelfOf(bs...), bs[len(bs)-1].ID)
+	if len(l.Briefs) != store.ProbationBriefs || l.Briefs[0].Of != bs[len(bs)-2].ID || l.Briefs[len(l.Briefs)-1].Of != bs[1].ID {
+		t.Errorf("the briefs that teach are %+v, want the %d before this one", l.Briefs, store.ProbationBriefs)
+	}
+	// Numbers made another way teach nothing.
+	if got := lessonOf(bs[0]).chosen; len(got) != 1 || !slices.Equal(got[0], []example{{known: known{0.5, 0.6, 1, -2, 2}}}) {
+		t.Errorf("the pages teach %+v, want the one weighed this way, two links away", got)
+	}
+}
+
 // A page read before 25 December 2026 does not say how it was found, so
 // what the story brought is told by its links.
 func TestAPageOfAnEarlierBuildTeachesToo(t *testing.T) {
@@ -153,6 +180,8 @@ func TestASiteThatRefusedTwiceIsLeftAlone(t *testing.T) {
 				refused("https://moody.example/1", at), {Link: "https://moody.example/2", At: at.Add(time.Minute), Facts: 1}, refused("https://moody.example/3", at.Add(2*time.Minute)),
 				{Link: "https://gone.example/1", At: at, Failed: "the site has no such page"}, {Link: "https://gone.example/2", At: at, Failed: "the site has no such page"},
 				refused("https://queued.example/1", at),
+				// A paywall is one article's, the site may have others free.
+				{Link: "https://paper.example/1", At: at, Failed: paywall}, {Link: "https://paper.example/2", At: at, Failed: paywall},
 				// An older build kept the words alone, and an API's no is
 				// about a key.
 				old("https://github.com/a/b", at), old("https://github.com/a/c", at.Add(time.Minute)),
@@ -298,11 +327,11 @@ func TestAStoryOfManyItemsStillFollowsLinks(t *testing.T) {
 		// Every page gives a fact, so no question is given up.
 		_, link, _ := strings.Cut(user, "Page: ")
 		link, _, _ = strings.Cut(link, "\n")
-		return `{"facts":[{"quote":"Devnet 3 starts, ` + link + `"}],"links":[{"n":1,"for":[1,2]},{"n":2,"for":[1,2]}],"note":"x"}`
+		return `{"facts":[{"quote":"Devnet 3 starts on Monday morning, ` + link + `"}],"links":[{"n":1,"for":[1,2]},{"n":2,"for":[1,2]}],"note":"x"}`
 	}}
 	run := Run{Model: m.ask, Questions: []string{"What exactly happened?", "Who is behind it?", "What comes next?", "What was before?", "Who pays?", "What does it cost?", "Who says so?", "Where?"},
 		Read: func(_ context.Context, link string) (Page, error) {
-			return Page{Text: "Devnet 3 starts, " + link, Links: []string{link + "/more-on-devnet-3", link + "/other-side"}}, nil
+			return Page{Text: "Devnet 3 starts on Monday morning, " + link, Links: []string{link + "/more-on-devnet-3", link + "/other-side"}}, nil
 		}}
 	res, _, err := run.Research(context.Background(), s, items)
 	if err != nil {
@@ -387,7 +416,7 @@ func TestTheTrailKeepsHowAPageWasFound(t *testing.T) {
 		Read: func(_ context.Context, link string) (Page, error) {
 			switch link {
 			case "https://news.example/devnet":
-				return Page{Text: "Devnet 3 starts.", Links: []string{"https://x.com/dev/status/7"}, Said: []string{"The client teams [said on Monday]"}}, nil
+				return Page{Text: "Devnet 3 starts on Monday morning.", Links: []string{"https://x.com/dev/status/7"}, Said: []string{"The client teams [said on Monday]"}}, nil
 			case "https://wall.example/devnet-3-starts":
 				return Page{}, fmt.Errorf("wall.example: %w, 403 Forbidden", sources.ErrRefused)
 			}

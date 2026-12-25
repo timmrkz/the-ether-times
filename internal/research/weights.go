@@ -67,6 +67,12 @@ const (
 	wordNear   = 0.1
 )
 
+// weighedWay is the way the numbers of store.Weighed are made: the embedding
+// model, how a page and a question are put to it, what is known of a page
+// before it is read, and the forms of page. It is counted up whenever one of
+// them changes, so numbers of another way teach nothing, see lessonOf.
+const weighedWay = 1
+
 // weighed is what l is weighed by, nil when the embedding model did not
 // compare it: what the words stand in for teaches nothing of meaning.
 func (st *state) weighed(l store.Lead) *store.Weighed {
@@ -74,7 +80,7 @@ func (st *state) weighed(l store.Lead) *store.Weighed {
 	if !ok {
 		return nil
 	}
-	return &store.Weighed{News: c.news, Asked: c.asked, Words: min(st.shared(l), sharedMost), Form: math.Log(st.learned.rate(formOf(l.Link)))}
+	return &store.Weighed{Way: weighedWay, News: c.news, Asked: c.asked, Words: min(st.shared(l), sharedMost), Form: math.Log(st.learned.rate(formOf(l.Link)))}
 }
 
 // worth is how likely the page of l is to give the story a fact it goes out
@@ -178,24 +184,25 @@ type example struct {
 // started with: of Pairs of two pages of one story, one that paid off and
 // one that did not, how many each put the right way round, a tie half. Each
 // brief is judged by weights the other briefs taught, so none is tried on
-// what it learned from.
+// what it learned from. Spread is how far Learned less Start would come out
+// by chance, from how much it differs story by story.
 type Trial struct {
 	Pairs          int
 	Start, Learned float64
+	Spread         float64
 }
 
 // trialLeast is the fewest pairs a trial says anything by: the 65 stories of
 // 16 to 24 December 2026 had about 1,000.
 const trialLeast = 200
 
-// trialGain is how much better the weights the briefs teach have to choose,
-// as a share of the pairs. On those stories they were ahead by 3 in 1,000,
-// which is chance.
-const trialGain = 0.01
+// trialSure is how many times its spread the lead of the weights the briefs
+// teach has to be, which chance alone gives 1 time in 20.
+const trialSure = 1.6
 
 // Better says the weights the briefs teach are the ones to use.
 func (t Trial) Better() bool {
-	return t.Pairs >= trialLeast && t.Learned-t.Start > trialGain*float64(t.Pairs)
+	return t.Pairs >= trialLeast && t.Learned-t.Start > trialSure*t.Spread
 }
 
 // taught is the weights lessons teach, and how such weights chose.
@@ -207,17 +214,22 @@ func taught(lessons []lesson) (Weights, Trial) {
 		}
 		w := train(lessons, i)
 		for _, pages := range l.chosen {
+			lead := 0.0
 			for _, a := range pages {
 				for _, b := range pages {
 					if a.paid && !b.paid {
+						start, learned := won(startWeights, a, b), won(w, a, b)
 						trial.Pairs++
-						trial.Start += won(startWeights, a, b)
-						trial.Learned += won(w, a, b)
+						trial.Start += start
+						trial.Learned += learned
+						lead += learned - start
 					}
 				}
 			}
+			trial.Spread += lead * lead
 		}
 	}
+	trial.Spread = math.Sqrt(trial.Spread)
 	return train(lessons, -1), trial
 }
 

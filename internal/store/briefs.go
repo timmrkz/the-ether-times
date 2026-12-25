@@ -151,6 +151,10 @@ type Linked struct {
 	// Said is what the page says around each of Links, the words before it
 	// and its own, never written either. Nil where its reader has none.
 	Said []string `json:"-"`
+	// Paywall says the page itself says it is not free to read, so its
+	// text may be the teaser before the wall, never written: only research
+	// asks, as it reads the page.
+	Paywall bool `json:"-"`
 	// Profiles is the accounts on X and Farcaster the page links to, or
 	// that its source gives it, kept so Tags can suggest them, see
 	// Profiles.
