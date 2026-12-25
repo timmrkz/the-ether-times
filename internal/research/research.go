@@ -185,8 +185,8 @@ type Counts struct {
 	// NoteSplits is how often the note was split, NoteFailed how often
 	// the split failed and the whole note was asked, NoteQuestions how
 	// many questions the last split kept, and NoteTermsGiven and
-	// NoteTerms how many terms of subject the model gave and Go kept,
-	// see held.
+	// NoteTerms how many terms of subject the model gave, the name whose the
+	// question is among them, and how many the questions have, see held.
 	NoteSplits, NoteFailed, NoteQuestions, NoteTermsGiven, NoteTerms int
 	// Sought is how many pages Seek gave, and Answer the facts of them
 	// that answer their question, none while it is not answered.

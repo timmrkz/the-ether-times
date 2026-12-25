@@ -290,45 +290,72 @@ func coreAmountsOf(core []string) []amount {
 func Stated(text, from string) bool { return unstatedRule(from)(store.Draft{Blurb: text}) == "" }
 
 // countWords are the words that say a number in letters. One is none of
-// them, since "the one to upgrade" counts nothing.
-var countWords = regexp.MustCompile(`(?i)\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen|dozens|hundred|hundreds|thousand|thousands|million|millions|billion|billions|trillion|trillions|half|third|quarter|twice|double|doubled|doubles|triple|tripled|triples|none|zero)\b`)
+// them, since "the one to upgrade" counts nothing, nor are third and zero
+// alone, a third party and zero-knowledge.
+var countWords = regexp.MustCompile(`(?i)\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|(?:dozen|hundred|thousand|million|billion|trillion)s?|half|halved|halves|twice|doubled?|doubles|tripled?|triples|quadrupled?|one (?:third|quarter|fifth)|(?:third|quarter|fifth)s? of|(?:two|three|four|five|ten|hundred|thousand)fold)\b`)
 
-// dated is what follows a number that is the day of a month.
-var dated = regexp.MustCompile(`(?i)^(?:st|nd|rd|th)?[\s-]+(?:of\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b`)
-
-// monthly is what stands before a number that is the day of a month.
-var monthly = regexp.MustCompile(`(?i)\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+$`)
-
-// timed is what makes a number part of a time or of a date in digits: the
-// 14 of 14:45, and the 9 and the 1 of 2026-09-01.
-var timed = regexp.MustCompile(`^:\d`)
-var dayIn = regexp.MustCompile(`\b\d{4}-(?:\d\d-)?$`)
-
-// nameAfter is the letters that make a number part of a name, the xProject
-// of 0xProject and never the TB of 2.1TB.
-var nameAfter = regexp.MustCompile(`^[A-Za-z]{4,}`)
+// These say what a number stands in where it counts nothing: the day of a
+// month before or after its name, a time, a date in digits, a version of
+// two points, an address or a name that starts with 0x or in digits.
+var (
+	dayAfter   = regexp.MustCompile(`(?i)^(?:st|nd|rd|th)?[\s-]+(?:of\s+)?` + monthName + `\b`)
+	dayBefore  = regexp.MustCompile(`(?i)\b` + monthName + `\b\.?\s+$`)
+	clockAfter = regexp.MustCompile(`(?i)^(?::\d|\s?[ap]\.?m\b|\s?(?:utc|gmt|cet|cest|est|et)\b)`)
+	dateAfter  = regexp.MustCompile(`^(?:/\d|\.\d)`)
+	dateBefore = regexp.MustCompile(`(?:\b\d{4}-(?:\d\d-)?|\d/)$`)
+	nameAfter  = regexp.MustCompile(`^(?:x[0-9A-Za-z]|[A-Za-z]{4,})`)
+	unitAfter  = regexp.MustCompile(`(?i)^(?:gwei|[kmgt]bps|times|fold)`)
+	// placed is what a number after it is the name of, not how many.
+	placed = regexp.MustCompile(`(?i)\b(?:layer|phase|stage|type|level|tier|version|release|part|step|chapter|section|article|block|slot|epoch|eip|erc|rip|no|number|q)\.?\s$`)
+	// yearBefore is what stands before a year, and thingsAfter what stands
+	// after a number that is no year and no version: a unit, or things.
+	yearBefore  = regexp.MustCompile(`(?i)\b(?:in|since|by|of|from|until|till|through|during|before|after|late|early|mid|q[1-4]|` + monthName + `\b),?[\s-]$`)
+	thingsAfter = regexp.MustCompile(`^\s?(?:[A-Z]{2,}\b|[KMGT]i?B\b|gwei\b|x\b|per\b|[a-z]+ [a-z]+s\b|[a-z]{2,}s\b)`)
+	verbAfter   = regexp.MustCompile(`^\s?(?:is|was|has|does|as|its|this)\b`)
+	nameBefore  = regexp.MustCompile(`\b[A-Z]\w+\s$`)
+)
 
 // Counts says text states a number of something, a small one too, 1.8 times
-// or two servers, which amounts leaves out. A year, a day of a month and a
-// number in a name, 0xProject or EIP-8483, say how much of nothing.
+// or two servers, which amounts leaves out. A year, a day, a version and a
+// number in a name, 0xProject or Layer 2, say how much of nothing. In doubt
+// it counts, since a right answer refused is lost.
 func Counts(text string) bool {
 	for _, m := range amountPattern.FindAllStringSubmatchIndex(text, -1) {
-		start, end := m[4], m[5]
 		if m[8] >= 0 || m[2] >= 0 {
 			return true
 		}
-		if m[6] >= 0 {
+		start, end, point := m[4], m[5], m[6] >= 0
+		if point {
 			end = m[7]
 		}
-		after, before := text[end:], text[:start]
-		v, err := strconv.ParseFloat(strings.ReplaceAll(text[start:end], ",", ""), 64)
-		year := err == nil && m[6] < 0 && v >= 1900 && v <= 2100 && !strings.Contains(text[start:end], ",")
-		if start > 0 && names(before) || year || nameAfter.MatchString(after) || dated.MatchString(after) || monthly.MatchString(before) || timed.MatchString(after) || dayIn.MatchString(before) {
-			continue
+		if counts(text[:start], text[start:end], text[end:], point) {
+			return true
 		}
-		return true
 	}
 	return countWords.MatchString(text)
+}
+
+// counts says the number n, with a point in it or not, says how much of
+// something between before and after, see Counts.
+func counts(before, n, after string, point bool) bool {
+	if before != "" && names(before) || placed.MatchString(before) || dateBefore.MatchString(before) ||
+		dateAfter.MatchString(after) || clockAfter.MatchString(after) || nameAfter.MatchString(after) && !unitAfter.MatchString(after) {
+		return false
+	}
+	things := thingsAfter.MatchString(after) && !verbAfter.MatchString(after)
+	if point {
+		return things || !nameBefore.MatchString(before)
+	}
+	v, err := strconv.Atoi(n)
+	switch {
+	case err != nil:
+		return true
+	case v <= 31 && (dayAfter.MatchString(after) || dayBefore.MatchString(before)):
+		return false
+	case v >= 1900 && v <= 2100:
+		return things && !yearBefore.MatchString(before)
+	}
+	return true
 }
 
 // unstatedRule is how a round marks the numbers of a draft no source

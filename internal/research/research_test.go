@@ -1777,6 +1777,7 @@ func TestAFullFileTakesWhatAnswersTheNote(t *testing.T) {
 		full.Facts = append(full.Facts, store.Fact{ID: i + 1, Quote: "fact " + strconv.Itoa(i+1), Page: "https://a.example"})
 		full.Questions[0].Answer = append(full.Questions[0].Answer, i+1)
 	}
+	full.Facts[maxFacts-1].Joins = store.JoinsReason
 	st := &state{res: full, told: func(string) bool { return false }, titles: map[string]string{}}
 	m := &model{narrow: func(string) string { return `{"core":"c","drop":[],"same":[]}` }}
 	pool := []store.Fact{
@@ -1786,6 +1787,9 @@ func TestAFullFileTakesWhatAnswersTheNote(t *testing.T) {
 	got, err := Run{Model: m.ask}.narrow(context.Background(), st, pool, map[int][]int{2: {maxFacts + 1, maxFacts + 2}})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(full.Facts, func(f store.Fact) bool { return f.Joins != "" }) {
+		t.Error("a fact for the note took the place of why the story happened")
 	}
 	if last := full.Facts[len(full.Facts)-1].ID; len(full.Facts) != maxFacts || last != maxFacts+2 || got != (sorted{added: 1, cut: 2}) {
 		t.Errorf("a full file kept %d facts, the last %d, %+v, want %d and the one that says how big", len(full.Facts), last, got, maxFacts)
