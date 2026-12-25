@@ -487,10 +487,10 @@ func (a asked) answers() map[int][]int {
 // which were answered, the model listed every question answered before,
 // half of what a plan wrote, and never one of the open. Held to the open
 // ones in that same list it named them all, and closed five of eight with
-// a fact on the same subject: "the scheme is under audit" for when the
-// audit ends. Tried on four of the user's stories, 25 December 2026.
+// a fact on the same subject, and told that most have no answer it closed
+// none. Tried on four of the user's stories, 25 December 2026.
 const openAsk = `
-Go through the open questions of the file, each once. In facts give the ids of the facts that state its answer outright. A fact on the same subject that leaves the question unanswered is no answer, so for most questions facts is empty.`
+Go through the open questions of the file, each once. In facts give the ids of the facts that together answer it, as an editor would say it is answered. A fact on the same subject that leaves the question open is no answer: that an audit is under way does not say when it ends. Facts is empty while nothing answers it.`
 
 const askSystem = `You plan the research of a news story about Ethereum.` + openAsk + `
 Where facts is empty, pick in links the numbered links most likely to answer the question, the closest to the source first.`

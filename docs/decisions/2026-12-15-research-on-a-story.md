@@ -475,7 +475,8 @@ So:
   ago. Holding that list to the open ones by its schema alone was tried and
   is wrong: the model then named each of them, and closed five of eight with
   a fact on the same subject, like "the scheme is under audit" for when the
-  audit ends.
+  audit ends. Told that most questions have no answer yet it closed none, an
+  answered one either. So the ask says what an answer is, with an example.
 - Dropped: sorting only when the file is full, since a fact two pages tell
   would count as two and close its question sooner. Leaving the links out
   of the last turn's notes, since a question with no link left is told to
