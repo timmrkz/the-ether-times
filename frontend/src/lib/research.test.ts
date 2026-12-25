@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { ResearchLine } from "./api";
+import type { ReadPage, ResearchLine, ResearchStep } from "./api";
 import { history, line, shortLink } from "./research";
 
 // Times on the clock of the machine the test runs on, so they read back
@@ -85,6 +85,36 @@ describe("the research at the foot of the pane", () => {
     // Before its first step, the run is starting, since its start.
     expect(now({ ...live, step: "", since: "", reading: "" })).toEqual(["Research", "run 3", "Starting"]);
     expect(history(undefined, { ...live, step: "", since: "", reading: "" }, today)[0]).toMatchObject({ kind: "now", time: "14:00", words: "Starting" });
+  });
+
+  // What joins the story's facts is said here and nowhere else on screen,
+  // as the user asked on 25 December 2026: each bridge, a click on it
+  // opening its page, or that there is none, and on the row of a page how
+  // many facts of other news were left out.
+  test("says what research found or missed on the way", () => {
+    const bridge = "Eigen Labs closes EigenDA, its data service, to work on AI, so its customers move.";
+    const ran = (steps: ResearchStep[], pages: ReadPage[] = []): ResearchLine => ({ at: at(13, 9), runs: [{ n: 1, start: at(13, 1), steps, pages }] });
+    const link = "https://example.org/one";
+    expect(history(ran([{ what: "bridge", words: "Bridge", found: true, answer: bridge, link, at: at(13, 9) }]), undefined, today)[0]).toMatchObject({
+      kind: "found",
+      time: "13:09",
+      words: "Bridge",
+      answer: bridge,
+      link,
+      more: "",
+    });
+    expect(history(ran([{ what: "bridge", words: "Bridge", at: at(13, 9) }]), undefined, today)[0]).toMatchObject({ kind: "nothing", words: "Bridge", answer: "Not found" });
+    // A look that failed is no story without a bridge.
+    expect(history(ran([{ what: "bridge", words: "Bridge", failed: true, at: at(13, 9) }]), undefined, today)[0]).toMatchObject({ kind: "failed", words: "Bridge", answer: "Could not be looked for" });
+    const pages = [
+      { link, facts: 2, strayed: 3 },
+      { link, facts: 0, strayed: 1 },
+    ];
+    expect(history(ran([], pages), undefined, today).map((r) => [r.kind, r.more])).toEqual([
+      ["found", "2 facts, 3 of other news left out"],
+      ["nothing", "1 of other news left out"],
+      ["start", ""],
+    ]);
   });
 
   test("names a page by its site and the last part of its path", () => {

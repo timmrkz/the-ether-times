@@ -70,7 +70,11 @@ func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 	}
 	for i := range 4 {
 		researched.Research.Sides = append(researched.Research.Sides, store.Side{Who: fmt.Sprint("side ", i), Says: letters(fmt.Sprint("side", i), 300)})
+	} // Three bridges at the letters research lets one have.
+	for i := range 3 {
+		researched.Research.Bridges = append(researched.Research.Bridges, store.Bridge{Words: letters(fmt.Sprint("bridge", i), 260), Page: "https://example.com/story"})
 	}
+
 	// A data story researched at the same caps, its items eight long
 	// findings, each linking to a long page. The findings give way
 	// after the pages and the blurbs, the first only from its end.

@@ -138,7 +138,7 @@ type narrowed struct {
 const narrowSystem = `You keep the research file of a news story, for a brief about Ethereum whose readers do not follow it every day. The story comes first, as its own items tell it.
 The file has its old facts, and the last pages gave new ones, each by its id. Every fact stays in the file in its own words, unless you list its id in drop.
 The file holds at most 30 facts and 1200 words. Drop, old or new, what such a reader needs least, at least as many as you are told. Keep what they need most: what happened exactly, what the key terms and numbers mean, compared to what, why it is this way, the context, and what it changes for those who hold, use or build on Ethereum. A new fact that only repeats another fact, old or new, goes in same, with the id of the fact it repeats as as.
-Core is the story's news in one sentence: what its items say happened, who did it and when, never other news of the facts. It says of whom or what a number is, as the items do: what a whole market did is not one company's, and what happened on many chains is not Ethereum's. Name Ethereum in it only where the items do. Background is what a newcomer needs to follow it, from the facts only. Sides are who sees it how, each with the ids of the facts behind it in facts. The core, the background and what a side says are plain words, with no fact ids in them, in no kind of bracket. Maker is the team, company or project whose own work the news is, by its name as the facts give it, empty when the facts do not name one.`
+Core is the story's news in one sentence: what its items say happened, who did it and when, never other news of the facts. It says of whom or what a number is, as the items do: what a whole market did is not one company's, and what happened on many chains is not Ethereum's. Name Ethereum in it only where the items do. Background is what a newcomer needs to follow it, from the story's facts only. Sides are who sees it how, each with the ids of the facts behind it in facts. Facts of other news stand beside the story, each group under the sentence that joins it: they are in neither, and never a reason for the story's news. The core, the background and what a side says are plain words, with no fact ids in them, in no kind of bracket. Maker is the team, company or project whose own work the news is, by its name as the facts give it, empty when the facts do not name one.`
 
 // narrowSchema is the answer of a sorting that has to drop at least
 // least of its most facts to keep the file within maxFacts.
@@ -174,16 +174,9 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 		fmt.Fprintf(&w, "Background: %s\n", st.res.Background)
 	}
 	w.WriteString("Old facts:\n")
-	words := 0
-	for _, f := range st.res.Facts {
-		fmt.Fprintf(&w, "%d. %s\n", f.ID, f.Words())
-		words += len(strings.Fields(f.Words()))
-	}
+	words := listFacts(&w, st.res.Facts)
 	w.WriteString("\nNew facts:\n")
-	for _, f := range pool {
-		fmt.Fprintf(&w, "%d. %s\n", f.ID, f.Words())
-		words += len(strings.Fields(f.Words()))
-	}
+	words += listFacts(&w, pool)
 	n := len(st.res.Facts) + len(pool)
 	least := max(n-maxFacts, 0)
 	fmt.Fprintf(&w, "\nThe file and the new facts hold %d facts and %d words, of at most %d and %d. Drop at least %d.\n", n, words, maxFacts, maxWords, least)
@@ -192,9 +185,12 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 		return sorted{}, err
 	}
 	all := append(slices.Clone(st.res.Facts), pool...)
-	isNew := map[int]bool{}
+	isNew, beside := map[int]bool{}, map[int]bool{}
 	for _, f := range pool {
 		isNew[f.ID] = true
+	}
+	for _, f := range all {
+		beside[f.ID] = f.Beside != ""
 	}
 	// The facts the file needs most: those that answer a question, back a
 	// side, or state a number the story's drafts tell, so a redraft can
@@ -217,7 +213,7 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 	}
 	for _, side := range got.Sides {
 		for _, id := range side.Facts {
-			needed[id] = true
+			needed[id] = !beside[id] || needed[id]
 		}
 	}
 	for _, f := range all {
@@ -233,7 +229,8 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 	}
 	// A new fact the model says repeats another that stays, old or new,
 	// adds its page to that one's and does not enter itself. A fact that
-	// repeats a repeat is left as it is, so no two point at each other.
+	// repeats a repeat is left as it is, so no two point at each other. One
+	// of the story's own never gives way to one of other news.
 	stays := func(id int) bool {
 		return !drop[id] && slices.ContainsFunc(all, func(f store.Fact) bool { return f.ID == id })
 	}
@@ -241,7 +238,7 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 	for _, s := range got.Same {
 		_, asRepeats := repeats[s.As]
 		_, already := repeats[s.ID]
-		if !isNew[s.ID] || s.ID == s.As || drop[s.ID] || !stays(s.As) || asRepeats || already || slices.Contains(targets, s.ID) {
+		if !isNew[s.ID] || s.ID == s.As || drop[s.ID] || !stays(s.As) || asRepeats || already || slices.Contains(targets, s.ID) || (beside[s.As] && !beside[s.ID]) {
 			continue
 		}
 		repeats[s.ID] = s.As
@@ -274,15 +271,23 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 		}
 	}
 	// What the model did not drop that the file has no room for: first
-	// the newest of the facts the file does not need, then the newest of
-	// the rest.
+	// the newest of the facts the file does not need, those of other news
+	// before the story's own, then the newest of the rest.
 	cut := 0
 	for over(facts) {
 		i := len(facts) - 1
+		rank := func(f store.Fact) int {
+			switch {
+			case needed[f.ID]:
+				return 0
+			case !beside[f.ID]:
+				return 1
+			}
+			return 2
+		}
 		for j := i; j >= 0; j-- {
-			if !needed[facts[j].ID] {
+			if rank(facts[j]) > rank(facts[i]) {
 				i = j
-				break
 			}
 		}
 		facts = slices.Delete(facts, i, i+1)
@@ -311,7 +316,7 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 	for _, s := range got.Sides {
 		var ids []int
 		for _, id := range s.Facts {
-			if slices.ContainsFunc(facts, func(f store.Fact) bool { return f.ID == id }) {
+			if !beside[id] && slices.ContainsFunc(facts, func(f store.Fact) bool { return f.ID == id }) {
 				ids = append(ids, id)
 			}
 		}
@@ -322,13 +327,28 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 	return sorted{added: added, dropped: len(drop), cut: cut}, nil
 }
 
-// over says facts are more than the file holds, maxFacts and maxWords.
-func over(facts []store.Fact) bool {
+// listFacts writes facts a line each by its id, those of other news after
+// the story's own, under the sentence that joins them to it, and says how
+// many words they are.
+func listFacts(w *strings.Builder, facts []store.Fact) int {
 	words := 0
-	for _, f := range facts {
-		words += len(strings.Fields(f.Words()))
+	for sentence, group := range stories.ByBeside(facts) {
+		if sentence != "" {
+			fmt.Fprintf(w, "Of other news, beside the story: %q\n", sentence)
+			words += len(strings.Fields(sentence))
+		}
+		for _, f := range group {
+			fmt.Fprintf(w, "%d. %s\n", f.ID, f.Words())
+			words += len(strings.Fields(f.Words()))
+		}
 	}
-	return len(facts) > maxFacts || words > maxWords
+	return words
+}
+
+// over says facts are more than the file holds, maxFacts and maxWords,
+// the sentences that join them to the story counted once each.
+func over(facts []store.Fact) bool {
+	return len(facts) > maxFacts || listFacts(&strings.Builder{}, facts) > maxWords
 }
 
 // asked is the model's plan for the next pages.

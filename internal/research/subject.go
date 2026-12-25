@@ -1,6 +1,7 @@
 package research
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"strings"
@@ -18,7 +19,7 @@ var general = func() map[string]bool {
 	out := map[string]bool{}
 	for w := range strings.FieldsSeq(`
 		ethereum eth ether bitcoin btc crypto defi web3 ai us u.s usd eu uk u.k l1 l2 l2s tvl amm dao nft nfts stablecoin stablecoins
-		token tokens bridge protocol network chain layer finance foundation labs builder wallet exchange market mainnet
+		ethereumfndn token tokens bridge protocol network chain layer finance foundation labs builder wallet exchange market mainnet
 		january february march april may june july august september october november december
 		jan feb mar apr jun jul aug sep sept oct nov dec utc
 		monday tuesday wednesday thursday friday saturday sunday today day week month daily weekly monthly fully value
@@ -84,22 +85,104 @@ func subjectOf(headline, text string, finding bool, written usage) subject {
 }
 
 // subjectIn is the subject of the headline, and when that names nothing,
-// as a post that says new borrows have been paused, that of the other
-// items' titles, each with a name the first item, the story's own, says too.
+// as a post that says new borrows have been paused, what the items name:
+// the title of the first, the story's own, then the titles of the
+// others, each with a name the first says too, and last the first's own
+// words, see subjectOfPost. A story left with no subject took every page
+// of the archive that shares a word with it, and told their news.
 func subjectIn(headline string, items []store.Item, text string, finding bool, written usage) subject {
-	s := subjectOf(headline, text, finding, written)
+	s := subjectOf(withoutLinks(headline), text, finding, written)
 	if !s.none() || len(items) == 0 {
 		return s
 	}
+	if s = subjectOf(withoutLinks(items[0].Title), text, finding, written); !s.none() {
+		return s
+	}
 	var out subject
-	head := items[0].Title + "\n" + items[0].Text
+	head := items[0].Title + "\n" + items[0].Text + "\n" + poster(items[0])
 	for _, it := range items[1:] {
-		o := subjectOf(it.Title, text, finding, written)
+		o := subjectOf(withoutLinks(it.Title), text, finding, written)
 		if slices.ContainsFunc(slices.Concat(o.names, o.plain), func(term string) bool { return mentioned(head, term) > 0 }) {
 			out.names, out.plain, out.beside = append(out.names, o.names...), append(out.plain, o.plain...), o.beside
 		}
 	}
-	return out
+	if !out.none() {
+		return out
+	}
+	return subjectOfPost(items[0], text, written)
+}
+
+// subjectOfPost is what an item is about by its own words. The headline
+// of a post is only its first ones, cut before it named the one it tells
+// of: "Ethereum node operators download client software and trust that it
+// matches the public source …" went on to @mab_xyz, and 26 of the 30
+// facts research kept of it were of other news, issue 553. So its first
+// lines are read as a headline is, with the accounts it names and the
+// one who posted it, who tells of their own work as we do. A name it
+// gives only as an example, "clients, including Geth", is left out.
+func subjectOfPost(it store.Item, text string, written usage) subject {
+	words := strings.Fields(withoutExamples(withoutLinks(oneLine(it.Text, maxItemTold))))
+	// No word of it is guessed a name for its capital alone, as a
+	// headline's first is, so a sentence ends before it.
+	s := namesOf("so. "+strings.Join(words, " "), text, true, written)
+	for _, w := range words {
+		if bare := bareWord(w); utf8.RuneCountInString(bare) >= shortest && specific(bare) && (strings.HasPrefix(strings.TrimLeft(w, "(.\"\u201c"), "@") || numbered(bare)) {
+			s.names = append(s.names, bare)
+		}
+	}
+	if by := poster(it); utf8.RuneCountInString(by) >= shortest && !allGeneral(by) {
+		s.names = append(s.names, by)
+	}
+	slices.Sort(s.names)
+	s.names = slices.Compact(s.names)
+	s.beside = besideOf(append(slices.Clone(s.names), s.plain...), text)
+	return s
+}
+
+// poster is the account an item was posted by, by its own name where the
+// source gave one, empty for what is no post.
+func poster(it store.Item) string {
+	if it.Kind != "post" && it.Kind != "cast" {
+		return ""
+	}
+	return strings.TrimPrefix(cmp.Or(it.Name, it.Author), "@")
+}
+
+// numbered says w is a name in small letters by its make, parts and a
+// number, orb-devnet-1.
+func numbered(w string) bool {
+	first, _ := utf8.DecodeRuneInString(w)
+	last, _ := utf8.DecodeLastRuneInString(w)
+	return unicode.IsLetter(first) && unicode.IsDigit(last) && strings.Count(w, "-") > 1
+}
+
+// withoutLinks is text without its links: the t.co link a post was cut
+// at is no name, and nothing else names it.
+func withoutLinks(text string) string {
+	return strings.Join(slices.DeleteFunc(strings.Fields(text), func(w string) bool { return strings.Contains(w, "://") }), " ")
+}
+
+// withoutExamples is text without the names listed after a word that
+// says they are examples, "like" only after a comma, since "it looks
+// like Morpho was hit" is about Morpho.
+func withoutExamples(text string) string {
+	var out []string
+	listed, last, comma := false, "", false
+	for w := range strings.FieldsSeq(text) {
+		bare := bareWord(w)
+		low := strings.ToLower(bare)
+		switch {
+		case low == "including" || low == "like" && comma || low == "as" && last == "such":
+			listed = true
+		case listed && (low == "and" || low == "or" || low == "&" || bare != low || strings.Contains(w, "@")):
+			last = low
+			continue
+		default:
+			listed = false
+		}
+		out, last, comma = append(out, w), low, strings.HasSuffix(w, ",")
+	}
+	return strings.Join(out, " ")
 }
 
 // subjectOfTerms is what a question of the note is about, by its terms.

@@ -2271,11 +2271,11 @@ func TestThePaneListsWhatResearchDid(t *testing.T) {
 	found := store.Research{
 		Runs: 2,
 		At:   at(34),
-		Ran:  []store.Ran{{Start: at(31)}},
+		Ran:  []store.Ran{{Start: at(31), Steps: []store.Step{{What: store.StepBridge, Words: "Bridge", At: at(33)}, {What: store.StepBridge, Words: "Bridge", Found: true, Answer: "The vault closes, so its customers leave", Link: "https://example.org/fact", At: at(34)}}}},
 		Trail: []store.Read{
 			{Link: "https://old.example/a", Facts: 2, Turn: 1},
 			{Link: "https://example.org/one", Facts: 3, Turn: 2, Run: 2, At: at(31)},
-			{Link: "https://example.org/two", Dead: true, Turn: 2, Run: 2, At: at(32)},
+			{Link: "https://example.org/two", Dead: true, Strayed: 4, Turn: 2, Run: 2, At: at(32)},
 			{Link: "https://example.org/three", Failed: "404", Turn: 2, Run: 2, At: at(32)},
 		},
 	}
@@ -2300,12 +2300,21 @@ func TestThePaneListsWhatResearchDid(t *testing.T) {
 	if p := last.Pages; p[0].Link != "https://example.org/three" || !p[0].Failed || p[1].Facts != 0 || p[1].Failed || p[2].Facts != 3 || !p[2].At.Equal(at(31)) {
 		t.Errorf("the last run's pages show %+v, want the newest first", p)
 	}
+	if last.Pages[1].Strayed != 4 {
+		t.Errorf("a page's facts of other news left out show as %d, want 4", last.Pages[1].Strayed)
+	}
+	if len(last.Steps) != 2 || last.Steps[0].Answer != "The vault closes, so its customers leave" || !last.Steps[0].Found || last.Steps[1].Found {
+		t.Errorf("the last run's steps show %+v, want the newest first", last.Steps)
+	}
 	if first.N != 1 || !first.Start.IsZero() || len(first.Pages) != 1 || first.Pages[0].Link != "https://old.example/a" {
 		t.Errorf("the first run shows %+v, want the untimed page under it", first)
 	}
 	// A page research read opens, and a link it never read does not.
 	if u, err := r.ReadLink(id, "a", "https://example.org/three"); err != nil || u != "https://example.org/three" {
 		t.Errorf("the page read opens %q, %v", u, err)
+	}
+	if u, err := r.ReadLink(id, "a", "https://example.org/fact"); err != nil || u != "https://example.org/fact" {
+		t.Errorf("the page of a bridge opens %q, %v", u, err)
 	}
 	if u, err := r.ReadLink(id, "a", "https://elsewhere.example/"); err == nil {
 		t.Errorf("a page research never read opens %q", u)

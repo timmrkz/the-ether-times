@@ -1,6 +1,9 @@
 package store
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // Research is what research found on a story and where it stands, kept
 // on the story so Research again starts where the last run stopped,
@@ -19,6 +22,9 @@ type Research struct {
 	Facts []Fact `json:"facts,omitempty"`
 	// Sides is who sees the story how, each naming the facts it rests on.
 	Sides []Side `json:"sides,omitempty"`
+	// Bridges is what lies between the news and facts a reader would not
+	// see belong to it, none where nothing does.
+	Bridges []Bridge `json:"bridges,omitempty"`
 	// Questions is every question research asked, open, answered or
 	// dead, so none is asked twice.
 	Questions []Question `json:"questions,omitempty"`
@@ -59,6 +65,38 @@ func (s *Story) Found() *Research {
 type Ran struct {
 	Start   time.Time `json:"start"`
 	Drafted time.Time `json:"drafted,omitzero"`
+	// Steps is what the run came to that is no page it read, the first
+	// first.
+	Steps []Step `json:"steps,omitempty"`
+}
+
+// Step is one thing a run of research came to that is no page: What names
+// its kind, Words says what it looked for, Found whether it was found, and
+// Failed that the look itself went wrong, so nobody knows.
+// Answer is what was found, in the words of the page at Link, both empty
+// for nothing.
+type Step struct {
+	What   string    `json:"what"`
+	Words  string    `json:"words,omitempty"`
+	Found  bool      `json:"found,omitempty"`
+	Failed bool      `json:"failed,omitempty"`
+	Answer string    `json:"answer,omitempty"`
+	Link   string    `json:"link,omitempty"`
+	At     time.Time `json:"at,omitzero"`
+}
+
+// StepBridge is what lies between two of the story's facts, see Bridge,
+// its answer in the model's words and its link the page of the fact.
+const StepBridge = "bridge"
+
+// Bridge says what lies between a fact and the story's news, so a draft
+// that tells both says how they belong together: Eigen Labs closes EigenDA,
+// its data service, to work on AI, so its customers move. Words is that in
+// one sentence, the model's over the facts, and Page the page of the fact
+// the sentence goes to.
+type Bridge struct {
+	Words string `json:"words"`
+	Page  string `json:"page"`
 }
 
 // Fact is one thing a page states, in the page's own words, Quote,
@@ -80,6 +118,18 @@ type Fact struct {
 	// Also is every other page that states it, a second source that
 	// makes it surer but is no new fact.
 	Also []string `json:"also,omitempty"`
+	// Beside is, for a fact of other news kept beside the story, the page's
+	// own sentence that names what the story is about, see
+	// research.state.beside. Empty for a fact of the story's own news. Its
+	// bridge, where it has one, is in Research.Bridges.
+	Beside string `json:"beside,omitempty"`
+}
+
+// OwnNews is r with the facts of the story's own news alone, without
+// those of other news kept beside them, see Fact.Beside.
+func (r Research) OwnNews() Research {
+	r.Facts = slices.DeleteFunc(slices.Clone(r.Facts), func(f Fact) bool { return f.Beside != "" })
+	return r
 }
 
 // Words is what the fact states: the model's words for it when it has
@@ -149,6 +199,9 @@ type Read struct {
 	// Note is what the page gave, in one line, Facts how many facts.
 	Note  string `json:"note,omitempty"`
 	Facts int    `json:"facts,omitempty"`
+	// Strayed is how many facts of other news it gave that were left out,
+	// since no sentence of the page joins them to the story.
+	Strayed int `json:"strayed,omitempty"`
 	// Dead says it gave no fact and answered no question, Failed why it
 	// could not be read.
 	Dead   bool   `json:"dead,omitempty"`

@@ -6,8 +6,11 @@
   // what each run did, the newest first, in the words of lib/research.ts:
   // a run's start with the bigger dot, each page read with a smaller one,
   // filled for a page that found something, hollow for one with nothing
-  // new, and red for one that could not be read, the one colour, and the
-  // drafts landing. A thin line joins the dots of one run. The run going
+  // new, and red for one that could not be read, the one colour, what
+  // it came to that is no page, the bridges between the story's facts or
+  // that there is none, here and nowhere
+  // else on the pane, as Tim asked on 25 December 2026, and the drafts
+  // landing. A thin line joins the dots of one run. The run going
   // shows as it goes: on top the step it is at, with the time it began
   // and the sidebar's pulsing dot, and the closed line says the same
   // step, as Tim asked on 17 December 2026. Each page read is a link,
@@ -47,7 +50,7 @@
     {#if open && opens}
       <ol class="history">
         {#each rows as r, i (i)}
-          <li class="row {r.kind}">
+          <li class="row {r.kind}" class:step={r.answer}>
             <span class="gutter">
               {#if r.up}<span class="up"></span>{/if}
               {#if r.down}<span class="down"></span>{/if}
@@ -55,7 +58,9 @@
             </span>
             {#if r.timed}<span class="time num">{r.time}</span>{/if}
             <span class="words"
-              >{#if r.link}<button class="link page" data-log="A page research read" onclick={() => visit(r.link)}>{r.words}</button>{:else}<span class="name"
+              >{#if r.answer}<span class="asked">{r.words}</span>{#if r.link}<button class="link page" data-log="A page research read" onclick={() => visit(r.link)}
+                    ><span class="answer">{r.answer}</span></button
+                  >{:else}<span class="answer">{r.answer}</span>{/if}{:else if r.link}<button class="link page" data-log="A page research read" onclick={() => visit(r.link)}>{r.words}</button>{:else}<span class="name"
                   >{r.words}</span
                 >{/if}{#if r.more}<span class="more">{` · ${r.more}`}</span>{/if}</span
             >
@@ -228,6 +233,58 @@
     min-width: 0;
     white-space: pre;
     color: var(--muted);
+  }
+
+  /* A step that is no page says what it looked for and under it what it
+     found, each line 18 px in a row with 3 px over and under it, so one
+     line is as high as a row and its dot and time stay on the first. */
+  .step {
+    height: auto;
+    align-items: flex-start;
+    padding-block: 3px;
+    line-height: 18px;
+  }
+
+  .step .gutter {
+    margin-block: -3px;
+  }
+
+  .step .words {
+    display: block;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .step .asked,
+  .step .page {
+    display: block;
+  }
+
+  /* A button's words stay on one line, see app.css, and an answer may take
+     two. */
+  .step .page {
+    width: 100%;
+    white-space: normal;
+    line-height: inherit;
+  }
+
+  /* The answer is a sentence of a page, cut after two lines, and a click
+     opens the page. */
+  .answer {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    text-align: left;
+  }
+
+  .step.found .answer {
+    color: var(--text);
+  }
+
+  .step.nothing .answer {
+    color: var(--faint);
   }
 
   .name,

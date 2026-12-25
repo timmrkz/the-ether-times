@@ -68,6 +68,9 @@ type Result struct {
 	// Echoes is how many drafts were left out for sharing phrases with
 	// another of their round, see echoed.
 	Echoes int `json:"echoes"`
+	// Unwanted is how many bridges the user's note kept out of the drafts,
+	// see wanted.
+	Unwanted int `json:"unwanted"`
 	// Hyped is how many drafts were left out for a word of hype,
 	// LongHeadlines for too long a headline and Torn for being empty or
 	// cut off, and Short how many places of a round nothing filled, see

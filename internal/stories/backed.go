@@ -167,7 +167,11 @@ func inTheirWords(res *store.Research) *store.Research {
 		return nil
 	}
 	q := *res
-	q.Core, q.Background, q.Sides, q.Questions = "", "", nil, nil
+	q.Core, q.Background, q.Sides = "", "", nil
+	// Those with an answer say which facts of other news are read, see given.
+	q.Questions = slices.DeleteFunc(slices.Clone(res.Questions), func(q store.Question) bool {
+		return len(q.Answer) == 0 || q.State == store.QuestionUnfound || q.State == store.QuestionDead
+	})
 	q.Facts = slices.Clone(res.Facts)
 	for i := range q.Facts {
 		if q.Facts[i].Quote != "" {
@@ -785,4 +789,34 @@ func wordsCheck(s store.Story, mine []sentence, blurb string, items map[string]s
 	var user strings.Builder
 	yields := checkSources(&user, s, items, names, s.Note, pages)
 	return factCheck{system: backedSystem, sources: user.String(), context: "\nThe blurb the sentences are from, whole:\n" + cut(oneLine(blurb), polishMost) + "\n", all: mine, yields: yields}
+}
+
+// LookAt is the look of the fact check at says, sentences that no draft
+// tells yet, by sources alone. It begins as the ask before it does, with
+// system and sources, so the model reads only what is new in it.
+func LookAt(system, sources string, says []string) Ask {
+	return lookingAt(system, sources, says).lookAsk()
+}
+
+func lookingAt(system, sources string, says []string) factCheck {
+	c := factCheck{system: system, sources: sources, context: "\nCheck sentences against these sources. " + checkRules + "\n"}
+	for _, s := range says {
+		c.all = append(c.all, sentence{text: s})
+	}
+	return c
+}
+
+// Sure reads the answer to LookAt: for each of says, whether nothing is in
+// doubt about it, by the model's word and by what Go sees by itself.
+func Sure(answer, sources string, says []string) ([]bool, error) {
+	rulings, err := ParseOdds(answer, len(says))
+	if err != nil {
+		return nil, err
+	}
+	pool := amounts(sources)
+	out := make([]bool, len(says))
+	for i, s := range says {
+		out[i] = !settled(s, rulings[i], pool, numberLines(sources, s)).doubted()
+	}
+	return out, nil
 }

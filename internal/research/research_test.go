@@ -31,7 +31,13 @@ type model struct {
 	check func(user string) string
 	// split splits Tim's note, nil for a model whose split fails.
 	split func(user string) string
-	asks  map[string]int
+	// bridges finds the bridges of the story, nil for a model that finds
+	// none.
+	bridges func(user string) string
+	// odds are how sure it is of each bridge, see stories.LookAt, empty for
+	// one that is sure of all.
+	odds string
+	asks map[string]int
 	// schemas is the schema of each ask, by the ask.
 	schemas map[string]string
 }
@@ -68,6 +74,21 @@ func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 		}
 		m.asks["split"]++
 		return m.split(a.User), nil
+	case bridgeSystem:
+		if a.Choices != nil {
+			m.asks["odds"]++
+			if m.odds != "" {
+				return m.odds, nil
+			}
+			_, sentences, _ := strings.Cut(a.Schema, `"minItems":`)
+			n := int(sentences[0] - '0')
+			return "[" + strings.TrimSuffix(strings.Repeat("[1,0,0,0],", n), ",") + "]", nil
+		}
+		m.asks["bridges"]++
+		if m.bridges == nil {
+			return `{"bridges":[]}`, nil
+		}
+		return m.bridges(a.User), nil
 	}
 	return "", errors.New("an ask no step makes")
 }
@@ -645,7 +666,7 @@ func TestTheFileNamesWhereEachFactComesFrom(t *testing.T) {
 	res := &store.Research{Core: "Devnet 3 started", Facts: []store.Fact{{ID: 1, Says: "It holds nine EIPs", Page: "https://github.com/x/y", Kind: KindCode, Quote: "nine EIPs are included"}},
 		Questions: []store.Question{{ID: 1, Text: "Compared to what?", State: store.QuestionUnfound}}}
 	got := stories.ResearchFile(res)
-	if !strings.Contains(got, "- It holds nine EIPs (repository, https://github.com/x/y)") || !strings.Contains(got, "Not found: Compared to what?") ||
+	if !strings.Contains(got, "- (repository) It holds nine EIPs") || !strings.Contains(got, "Not found: Compared to what?") ||
 		!strings.Contains(got, `  The page: "nine EIPs are included"`) {
 		t.Errorf("file %q", got)
 	}
@@ -787,11 +808,12 @@ func FuzzSentenceOf(f *testing.F) {
 func FuzzARunOnAnyAnswer(f *testing.F) {
 	f.Add(`{"facts":[{"quote":"started devnet 3 on Monday","answers":[1]}],"links":[{"n":1,"for":[1,99]}],"note":"n"}`,
 		`{"core":"c","background":"b","drop":[1,1,-4],"same":[{"id":1,"as":1},{"id":2,"as":1}],"sides":[{"who":"w","says":"s","facts":[1,2]}]}`,
-		`{"answered":[{"question":1,"facts":[1,5]}],"leads":[{"question":1,"links":[0,1,999]}],"own":[{"text":"t?","serves":1,"from":1,"guess":"g","links":[-1]}]}`)
-	f.Add("", "null", "[]")
-	f.Fuzz(func(t *testing.T, note, narrow, plan string) {
+		`{"answered":[{"question":1,"facts":[1,5]}],"leads":[{"question":1,"links":[0,1,999]}],"own":[{"text":"t?","serves":1,"from":1,"guess":"g","links":[-1]}]}`,
+		`{"bridges":[{"fact":1,"tells":"t","thing":"devnet 3","is":"a test network of 9 teams","news":"n","says":"Client teams started devnet 3 on Monday, 40 days before the fork."},{"fact":-1,"tells":"","thing":"","is":"","news":"","says":"Client teams started devnet 3 on Monday."}]}`)
+	f.Add("", "null", "[]", `{"bridges":null}`)
+	f.Fuzz(func(t *testing.T, note, narrow, plan, bridges string) {
 		s, items := story()
-		m := &model{note: func(string) string { return note }, narrow: func(string) string { return narrow }, plan: func(string) string { return plan }}
+		m := &model{note: func(string) string { return note }, narrow: func(string) string { return narrow }, plan: func(string) string { return plan }, bridges: func(string) string { return bridges }}
 		read := pages{"https://github.com/ethereum/pm/issues/1": {Text: "The call agreed devnet 3 starts on Monday.", Links: []string{"https://a.example/1", "::"}}}
 		res, _, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?"}}.Research(context.Background(), s, items)
 		if err != nil {
@@ -801,6 +823,14 @@ func FuzzARunOnAnyAnswer(f *testing.F) {
 		for _, fact := range res.Facts {
 			if !quoted(texts[fact.Page], fact.Quote) {
 				t.Fatalf("fact %+v is not on its page", fact)
+			}
+		}
+		var held strings.Builder
+		held.WriteString(items[0].Title + " " + items[0].Text + "\n")
+		listFacts(&held, res.Facts)
+		for _, b := range res.Bridges {
+			if texts[b.Page] == "" || !stories.Stated(b.Words, held.String()) || utf8.RuneCountInString(b.Words) > saysMost {
+				t.Fatalf("the bridge %+v goes to no page read, is too long or states a number no page does", b)
 			}
 		}
 	})
@@ -1424,6 +1454,11 @@ func TestADataStoryKeepsItsFindingAsItsCore(t *testing.T) {
 	res, _, err := run.Research(context.Background(), s, items)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// Its facts are numbers, and what lies between two of them the model
+	// made up.
+	if m.asks["bridges"] != 0 || len(res.Ran[0].Steps) != 0 {
+		t.Errorf("a data story was asked for its bridges %d times and says %+v", m.asks["bridges"], res.Ran[0].Steps)
 	}
 	if res.Core != told || len(cores) == 0 || cores[0] != told {
 		t.Errorf("core %q, the sorting was shown %q, want the finding the headline names, %q", res.Core, cores, told)

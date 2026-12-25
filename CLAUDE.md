@@ -841,6 +841,9 @@ messages, pull request text, code comments and chat replies.
   going as it goes, its step at work on top with the time it began,
   Reading a page, Sorting the facts, Planning the next pages or
   Writing, which the closed line says too, as the user chose on 17
+  December 2026. What a run came to that is no page, like the bridge
+  between the story's facts, is a step in that list and nowhere else on
+  the pane, with its answer under it, or Not found, as they asked on 25
   December 2026. Research pressed while
   it waits its turn leaves the line at once.
   Research or Write pressed again while it runs, or R and W, asks in

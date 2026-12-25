@@ -787,25 +787,114 @@ func TestTheModelSaysItsAimBeforeTheDrafts(t *testing.T) {
 	}
 }
 
-// A draft that tells several facts says what joins them: the thinking
-// and the aim look for it, and the rule stands beside the angles, the
-// last thing read. Eigen Labs' drafts of 18 December 2026 told of tokens
-// burned and of customers moved and never of the move to products for AI
-// both came from, issue 382. A link is only ever the sources' own, and
-// a fact of other news the research read is left out: a draft of 22
-// December on the costs of layer 2s ended on the price of ETH.
+// Every draft says what joins the facts it tells: the model writes
+// the story's bridges once, before the drafts, and each draft has a part of
+// its blurb for one, so it cannot leave it out. A bracket the model leaves
+// open at the end of a part is no part of the blurb. Eigen Labs' drafts of 18
+// December 2026 told of tokens burned and of customers moved, and never of
+// the plan both were part of.
 func TestADraftSaysWhatJoinsItsFacts(t *testing.T) {
 	t.Parallel()
-	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC), nil, nil, "", nil)
-	for _, want := range []string{"what joins them, and what each angle puts first", "what joins the story's facts"} {
-		if !strings.Contains(a.System, want) {
-			t.Errorf("the format does not say %q:\n%s", want, a.System)
+	day := time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)
+	const bridge = "Eigen Labs closes EigenDA, its data service, to work on AI, so its six customers move."
+	parts := func(a Ask) string {
+		var schema struct {
+			Properties struct {
+				Drafts struct{ Items struct{ Required []string } }
+			}
+		}
+		if err := json.Unmarshal([]byte(a.Schema), &schema); err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(schema.Properties.Drafts.Items.Required, " ")
+	}
+	s := store.Story{Research: &store.Research{Bridges: []store.Bridge{{Words: bridge, Page: "https://a.example/"}}}}
+	a := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, day, nil, nil, "", nil)
+	if got := parts(a); got != "angle headline tells joined" {
+		t.Errorf("a draft has %q, want a part for the bridge", got)
+	}
+	if end := a.User[max(len(a.User)-2200, 0):]; !strings.Contains(end, "\n1. "+Angles[0].Key+": "+Angles[0].Says+"\n   Its bridge: "+bridge+"\n2. ") || strings.Count(end, "   Its bridge: "+bridge) != 4 || !strings.Contains(end, "tells, about 26 words") || !strings.Contains(end, "joined, about 24 words in one sentence") {
+		t.Errorf("the end of the ask does not give each angle its bridge, and each part its length:\n%s", end)
+	}
+	// A story without one is told without: asked for a bridge all the
+	// same, the model made one up.
+	s.Research.Bridges = nil
+	if a := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, day, nil, nil, "", nil); parts(a) != "angle headline blurb" || !strings.Contains(a.User, plainRule) || strings.Contains(a.User, "bridge") {
+		t.Errorf("a story with no bridge is asked for one:\n%s\n%s", a.Schema, a.User)
+	}
+
+	const joined = "It is part of one plan, in which Eigen Labs leaves the protocol to run by itself."
+	answer := func(headline, tells, joined string) string {
+		return fmt.Sprintf(`{"angle":"change","headline":%q,"tells":%q,"joined":%q}`, headline, tells, joined)
+	}
+	drafts, err := ParseDrafts(`{"aim":"a","core":["b"],"drafts":[`+
+		answer("Eigen Labs burns its tokens", "Eigen Labs wants to burn 60 million tokens that a committee holds", joined)+`,`+
+		answer("EigenDA closes", "Six large customers of EigenDA move to another service next year. {", joined+" {")+`,`+
+		answer("Cut off", strings.Repeat("word ", 90), joined)+`]}`, 50)
+	if err != nil || len(drafts) != 2 {
+		t.Fatalf("read %+v, %v, want the two whole drafts", drafts, err)
+	}
+	if want := "Eigen Labs wants to burn 60 million tokens that a committee holds. " + joined; drafts[0].Blurb != want {
+		t.Errorf("the blurb is %q, want its two parts as one, %q", drafts[0].Blurb, want)
+	}
+	if want := "Six large customers of EigenDA move to another service next year. " + joined; drafts[1].Blurb != want {
+		t.Errorf("the blurb is %q, want no bracket left open in it, %q", drafts[1].Blurb, want)
+	}
+	if yes, phrase := echoed(drafts[1], drafts[:1], false, true); yes {
+		t.Errorf("a draft echoes another for what joins the facts of both, %q", phrase)
+	}
+	again := store.Draft{Headline: "A burn", Blurb: "Eigen Labs wants to burn 60 million tokens that a committee holds now. " + joined}
+	if yes, _ := echoed(again, drafts[:1], false, true); !yes {
+		t.Error("a draft that says the news in the same words does not echo it")
+	}
+	// With no bridge nothing gives two drafts the same sentence to end on.
+	if yes, _ := echoed(drafts[1], drafts[:1], false, false); !yes {
+		t.Error("two drafts of a story with no bridge that end on the same sentence do not echo")
+	}
+}
+
+// The second part of a blurb goes on with the first whichever way the
+// model wrote the two, as a sentence of its own or the rest of the one
+// before. No sentence starts on a small letter, a name in small letters stays
+// as it is, and an abbreviation keeps its full stop.
+func TestTheTwoPartsOfABlurbReadOnAsOne(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ tells, joined, want string }{
+		{"Six customers move.", "Both are part of one plan.", "Six customers move. Both are part of one plan."},
+		{"Six customers move", "Both are part of one plan.", "Six customers move. Both are part of one plan."},
+		{"Six customers move.", "as the company turns to AI.", "Six customers move as the company turns to AI."},
+		{"Six customers move", "because it closes.", "Six customers move because it closes."},
+		{"Six customers move.", "so, it closes.", "Six customers move, so, it closes."},
+		{"The fund grew.", "ether.fi holds a tenth of it.", "The fund grew. ether.fi holds a tenth of it."},
+		{"", "Both are part of one plan.", " Both are part of one plan."},
+		{"It closes EigenDA.", "requiring its customers to move.", "It closes EigenDA, requiring its customers to move."},
+		{"It closes EigenDA", "leaving six customers without it.", "It closes EigenDA, leaving six customers without it."},
+		{"It closes EigenDA.", "where six customers keep data.", "It closes EigenDA, where six customers keep data."},
+		{"It closes EigenDA.", "to work on AI.", "It closes EigenDA to work on AI."},
+		{"It closes EigenDA.", "the customers move.", "It closes EigenDA. The customers move."},
+		{"It closes EigenDA.", "stETH moves too.", "It closes EigenDA. stETH moves too."},
+		{"It leaves the U.S.", "as it moves to AI.", "It leaves the U.S. as it moves to AI."},
+	} {
+		if got := inOne(c.tells, c.joined); got != c.want {
+			t.Errorf("%q and %q read on as %q, want %q", c.tells, c.joined, got, c.want)
 		}
 	}
-	end := a.User[strings.LastIndex(a.User, "\nEvery draft tells the core's news"):]
-	for _, want := range []string{"and no other news the sources hold", "how it follows from the one before, in the words of the sources, never by a link of your own", "the decision or event of the items it comes from"} {
-		if !strings.Contains(end, want) {
-			t.Errorf("the end of the ask does not say %q:\n%s", want, end)
+}
+
+// Now and then the model ends a text with ” in place of ", and goes on
+// within it. What comes after is no part of the draft, in one piece or in
+// two, and a quote the draft opened itself stays.
+func TestWhatTheModelSaysToItselfAfterATextIsCut(t *testing.T) {
+	t.Parallel()
+	said := aBlurb + "”- (Wait, check word count and structure)"
+	quoted := aBlurb + " The team calls it “a plan for ten years.” It starts now."
+	mixed := aBlurb + " The team calls it \"a plan for ten years.” It starts now."
+	for text, want := range map[string]string{said: aBlurb, quoted: quoted, mixed: mixed, aBlurb + " {": aBlurb} {
+		for _, part := range []string{fmt.Sprintf(`"blurb":%q`, text), fmt.Sprintf(`"tells":"","joined":%q`, text)} {
+			d, err := ParseDrafts(`{"drafts":[{"headline":"Fork date set",`+part+`}]}`, 200)
+			if err != nil || len(d) != 1 || strings.TrimSpace(d[0].Blurb) != want {
+				t.Errorf("%s read as %+v, %v, want %q", part, d, err, want)
+			}
 		}
 	}
 }
@@ -891,7 +980,7 @@ func TestADraftingReadsAShareOfALongStory(t *testing.T) {
 func TestEachDraftTellsTheStoryFromAnAngleOfItsOwn(t *testing.T) {
 	t.Parallel()
 	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", Angles[1:3], 40, time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC), nil, nil, "", nil)
-	if !strings.Contains(a.User, joinRule+".\nWrite 2 drafts from these angles, in this order:\n") || !strings.HasSuffix(a.User, ":\n1. how: how the thing works, as the items tell it and as you would explain it to a friend\n2. why: why it happens now: the cause the items state, or else what led up to it as they tell it, never a cause of your own\n") {
+	if !strings.Contains(a.User, plainRule+".\nWrite 2 drafts from these angles, in this order:\n") || !strings.HasSuffix(a.User, ":\n1. how: how the thing works, as the items tell it and as you would explain it to a friend\n2. why: why it happens now: the cause the items state, or else what led up to it as they tell it, never a cause of your own\n") {
 		t.Errorf("the user turn does not end with the angles in order:\n%s", a.User)
 	}
 	if strings.Contains(a.User, "change:") || strings.Contains(a.System, "how:") {
@@ -1065,7 +1154,7 @@ func TestTheDraftingAsksEachDraftForFactsOfItsOwn(t *testing.T) {
 			t.Errorf("the format still gives every draft one plan, %q:\n%s", plan, news.System)
 		}
 	}
-	for _, rule := range []string{"a draft tells only facts about the core, where there are enough one no other draft has", "never one made up", "End on a fact the items state", "never a guess"} {
+	for _, rule := range []string{"a draft tells only facts about the core, where there are enough one no other draft has", "never one made up", "State a view only as Tim's note states it as his", "never a guess"} {
 		if !strings.Contains(news.System, rule) {
 			t.Errorf("the format does not say %q:\n%s", rule, news.System)
 		}
@@ -1083,7 +1172,8 @@ func TestTheDraftingAsksEachDraftForFactsOfItsOwn(t *testing.T) {
 	if !strings.Contains(data.User, introduced) || strings.Contains(news.User+news.System, introduced) {
 		t.Errorf("a data story's drafts are not asked to say what the thing is, or news is asked too:\n%s\n%s", data.User, news.User)
 	}
-	if data.Schema != news.Schema {
+	const keys = `"angle":{"enum":["change","how","why","fact"]}`
+	if !strings.Contains(data.Schema, keys) || !strings.Contains(news.Schema, keys) {
 		t.Errorf("a data story's drafts are answered under other angles:\n%s\n%s", data.Schema, news.Schema)
 	}
 	seen := map[string]string{}

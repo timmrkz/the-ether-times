@@ -29,7 +29,7 @@ func TestAResearchedStoryIsDraftedFromItsFile(t *testing.T) {
 		{DraftAsk(s, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil), false},
 		{BackedCheck(s, nil, items, nil, "", nil).lookAsk(), true},
 	} {
-		if !strings.Contains(c.ask.User, "- The fork lands on 26 January (repository, https://github.com/ethereum/pm/issues/1)") || strings.Contains(c.ask.User, "A retelling") != c.items {
+		if !strings.Contains(c.ask.User, "- (repository) The fork lands on 26 January") || strings.Contains(c.ask.User, "A retelling") != c.items {
 			t.Errorf("asked %q, want the research file, and the items: %v", c.ask.User, c.items)
 		}
 	}
@@ -50,7 +50,7 @@ func TestTheResearchFileHasNoFactIDs(t *testing.T) {
 	for _, want := range []string{
 		"Core: Old PoolTogether Pods were drained.\n",
 		"Background: PoolTogether runs prize games.\n",
-		"- $157,000 was stolen (dashboard, https://defillama.com/hacks)\n",
+		"- (dashboard) $157,000 was stolen\n",
 		// A quote is the page's own words, never changed.
 		`The page: "about $157,000 stolen (2)"`,
 		"Side of The protocol: Only old Pods were hit.\n",
@@ -66,7 +66,7 @@ func TestTheResearchFileHasNoFactIDs(t *testing.T) {
 func TestAFactOfOnlyThePagesWordsIsDraftedAsAQuote(t *testing.T) {
 	t.Parallel()
 	file := ResearchFile(&store.Research{Facts: []store.Fact{{ID: 1, Quote: "about $157,000 stolen", Page: "https://defillama.com/hacks", Kind: "dashboard"}}})
-	if want := "- \"about $157,000 stolen\" (dashboard, https://defillama.com/hacks)\n"; !strings.Contains(file, want) {
+	if want := "- (dashboard) \"about $157,000 stolen\"\n"; !strings.Contains(file, want) {
 		t.Errorf("file %q, want %q in it", file, want)
 	}
 	if strings.Contains(file, "The page:") {
@@ -102,7 +102,7 @@ func TestADataStoryIsDraftedFromAllItsFindings(t *testing.T) {
 			"1. defillama.com, a finding of 17 December 2026: ", "+235 %",
 			"2. defillama.com, a finding of 18 December 2026: ", "+40 %",
 			"3. defillama.com, a finding of 18 December 2026: ", "-53 %",
-			"- Uniswap was a top loser",
+			") Uniswap was a top loser",
 		} {
 			i := strings.Index(a.User, want)
 			if i <= at {
@@ -178,7 +178,7 @@ func TestADataStoryIsDraftedFromItsNumbersBesideItsResearch(t *testing.T) {
 	research := &store.Research{Facts: []store.Fact{{ID: 1, Says: "BOB is an OP Stack rollup.", Page: "https://l2beat.com/scaling/projects/bob", Kind: "dashboard"}}}
 	numbersThenFile := func(a Ask, wants ...string) bool {
 		at := -1
-		for _, want := range append(wants, "- BOB is an OP Stack rollup.") {
+		for _, want := range append(wants, "- (dashboard) BOB is an OP Stack rollup.") {
 			i := strings.Index(a.User, want)
 			if i <= at {
 				return false
@@ -228,5 +228,48 @@ func TestADataStoryKeepsTheFindingsThatStandOutMost(t *testing.T) {
 	text, _ := numbersText(s, items, nil, true)
 	if !strings.Contains(text, "1. defillama.com, a finding of 18 December 2026: Aave finding 0.") || strings.Contains(text, "Aave finding 9.") || !strings.Contains(text, "and 2 more items\n") {
 		t.Errorf("the findings that stand out most were not kept first and the rest counted:\n%s", text)
+	}
+}
+
+// A fact of other news is read under the page's sentence that joins it to
+// the story, after the story's own, by the drafts and by the fact check,
+// so neither takes it for the story's, and the drafts can say how the two
+// belong together. An earlier build kept none, and its file reads as before.
+func TestAFactOfOtherNewsIsReadUnderWhatNamesTheStory(t *testing.T) {
+	t.Parallel()
+	const joins = "Securitize's tokenized HINC fund is now collateral on Aave Horizon."
+	const page, news = "https://news.example/hinc", "https://news.example/record"
+	s := store.Story{ID: "s", Items: []string{"a"}, Research: &store.Research{Facts: []store.Fact{
+		{ID: 1, Quote: "HINC went live after a vote.", Page: page, Kind: "news", Beside: joins},
+		{ID: 2, Quote: "Securitize added $16.6 billion.", Page: news, Kind: "news"},
+		{ID: 3, Quote: "It began in August.", Page: page, Kind: "news", Beside: joins},
+		{ID: 4, Quote: "A rival fund closed.", Page: "https://news.example/rival", Kind: "news", Beside: "Read next: Securitize has a record year."},
+		{ID: 5, Quote: "Ethereum holds 65 % of all funds.", Page: "https://news.example/share", Kind: "news", Beside: "Securitize runs four of the funds."},
+	}, Bridges: []store.Bridge{{Words: "HINC is a fund of Securitize.", Page: page}}, Questions: []store.Question{{ID: 1, Text: "What is Ethereum's share?", Answer: []int{5}}}}}
+	want := `- (news) "Securitize added $16.6 billion."
+Of other news, joined to the story by this: "` + joins + `"
+- (news) "HINC went live after a vote."
+- (news) "It began in August."
+Of other news, joined to the story by this: "Securitize runs four of the funds."
+- (news) "Ethereum holds 65 % of all funds."
+`
+	items := map[string]store.Item{"a": {ID: "a", Kind: "article", Text: "A record year."}}
+	day := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
+	for name, asked := range map[string]string{
+		"the drafts":     DraftAsk(s, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil).User,
+		"the fact check": BackedCheck(s, nil, items, nil, "", nil).lookAsk().User,
+	} {
+		if !strings.Contains(asked, want) {
+			t.Errorf("%s read\n%s\nwant\n%s", name, asked, want)
+		}
+		// A sentence that names the story joins nothing by itself, so with no
+		// bridge to its page and no question answered a fact stays out.
+		if strings.Contains(asked, "rival") {
+			t.Errorf("%s read a fact nothing joins to the story:\n%s", name, asked)
+		}
+	}
+	own := s.Research.OwnNews()
+	if file := ResearchFile(&own); strings.Contains(file, "HINC") || !strings.Contains(file, "$16.6 billion") || len(s.Research.Facts) != 5 {
+		t.Errorf("the story's own news reads %q, and the file keeps %d facts, want 5", file, len(s.Research.Facts))
 	}
 }

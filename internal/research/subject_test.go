@@ -200,6 +200,225 @@ func TestAnEverydayWordOfAHeadlineIsNoName(t *testing.T) {
 	}
 }
 
+// A post's headline is only its first words, so one cut before it names
+// anything says nothing of what the post is about, and what the items
+// name does: the title of an item, or the post's own words and the
+// account it was posted by. A name given as an example is not the news.
+func TestAPostCutBeforeItsNamesIsAboutWhatItGoesOnToName(t *testing.T) {
+	t.Parallel()
+	const node = "Node operators run client software and trust that it matches its source. Right now they cannot check that. "
+	post := func(text string) store.Item {
+		return store.Item{URL: "https://x.com/builders_fund/status/1", Kind: "post", Author: "@builders_fund", Name: "Builders Fund", Text: text}
+	}
+	for _, c := range []struct {
+		says     string
+		headline string
+		items    []store.Item
+		want     []string
+	}{
+		{"the accounts it names, not the examples", "Node operators run client software and trust that it matches …",
+			[]store.Item{post(node + "@ada_xyz works with 12 clients, including Geth, Lighthouse, and Prysm, on it. More: https://t.co/2SX. @ethereumfndn pays.")},
+			[]string{"Builders Fund", "ada_xyz"}},
+		{"a name in small letters by its parts and number", "last week we launched a network with 24k validators. next up: …",
+			[]store.Item{post("last week we launched a network with 24k validators. next up: orb-devnet-1 with 75k, a layer-2 of 1-in-10.")},
+			[]string{"Builders Fund", "orb-devnet-1"}},
+		{"the title of the first item", "We dealt with 87 incidents over the past week …",
+			[]store.Item{{URL: "https://radar.example/week", Kind: "article", Author: "Ada Byron", Title: "SEAL weekly stats", Text: "We dealt with 87 incidents over the past week."}},
+			[]string{"SEAL"}},
+		{"the title of another that names who posted it", "We dealt with 87 incidents over the past week …",
+			[]store.Item{
+				{URL: "https://x.com/_SEAL_Org/status/1", Kind: "post", Author: "@_SEAL_Org", Text: "We dealt with 87 incidents over the past week."},
+				{URL: "https://radar.example/week", Kind: "article", Title: "SEAL weekly stats", Text: "We dealt with 87 incidents over the past week."},
+			},
+			[]string{"SEAL"}},
+		{"an article's text, never who wrote it", "Migrating the state live, on half the hardware",
+			[]store.Item{{URL: "https://forum.example/1", Kind: "topic", Author: "Ada Byron", Title: "Migrating the state live, on half the hardware", Text: "Work is underway to replace the tree with PBT. The change needs a migration."}},
+			[]string{"PBT"}},
+		{"never the link it was cut at", "We dealt with the worst week so far https://t.co/2SXa",
+			[]store.Item{post("We dealt with the worst week so far https://t.co/2SXa @ada_xyz")},
+			[]string{"Builders Fund", "ada_xyz"}},
+		{"a name after a like that lists nothing", "it all went down so fast today …",
+			[]store.Item{post("it all went down so fast today. it looks like KelpDAO was hit, unlike others, like MorphoLabs.")},
+			[]string{"Builders Fund", "KelpDAO"}},
+	} {
+		text := ""
+		for _, it := range c.items {
+			text += it.Title + "\n" + it.Text + "\n"
+		}
+		if got := subjectIn(c.headline, c.items, text, false, written); !slices.Equal(got.names, c.want) {
+			t.Errorf("%s: about %q, want %q", c.says, got.names, c.want)
+		}
+	}
+}
+
+// A story whose headline names nothing took every page the archive gave
+// that shares a word with it: 26 of the 30 facts of one about the
+// releases of Ethereum's clients were of other news, and closed every
+// question of Settings, report of 24 December 2026, issue 553.
+func TestAPostCutBeforeItsNamesTakesNoOtherNews(t *testing.T) {
+	t.Parallel()
+	const link, own = "https://x.com/builders_fund/status/1", "@ada_xyz works with 12 clients, including Geth, to make their releases reproducible."
+	s := store.Story{ID: "s", Items: []string{"a"}, Headline: "Node operators run client software and trust that it matches its source …"}
+	items := []store.Item{{ID: "a", URL: link, Kind: "post", Author: "@builders_fund", Name: "Builders Fund",
+		Text: "Node operators run client software and trust that it matches its source. " + own}}
+	read := pages{
+		link:                            {Text: own},
+		"https://github.com/a/docs/1":   {Title: "Fix the docs of client software", Text: "Geth uses the gas limit of the block, client software of Geth does."},
+		"https://news.example/zcash":    {Title: "Client software of Zcash is out", Text: "Zcash asks operators to run new client software."},
+		"https://news.example/releases": {Title: "Releases anyone can check", Text: "The work of ada_xyz on client software began in May."},
+	}
+	archive := ArchiveFrom(slices.Values(briefs([]store.Item{
+		{URL: "https://github.com/a/docs/1", Title: read["https://github.com/a/docs/1"].Title, Text: read["https://github.com/a/docs/1"].Text},
+		{URL: "https://news.example/zcash", Title: read["https://news.example/zcash"].Title, Text: read["https://news.example/zcash"].Text},
+		{URL: "https://news.example/releases", Title: read["https://news.example/releases"].Title, Text: read["https://news.example/releases"].Text},
+	})), nil)
+	res, given := aboutIn(t, s, items, read, nil, 0, archive)
+	if want := []string{link, "https://news.example/releases"}; !slices.Equal(given, want) {
+		t.Errorf("the model read %q, want the post and the page on its news, %q", given, want)
+	}
+	for _, f := range res.Facts {
+		if strings.Contains(f.Quote, "gas limit") || strings.Contains(f.Quote, "Zcash") {
+			t.Errorf("kept %q, a fact of other news", f.Quote)
+		}
+	}
+	if len(res.Facts) != 2 {
+		t.Errorf("%d facts, want the story's own two", len(res.Facts))
+	}
+}
+
+// A page about other news that names the story's subject is read, and
+// what it says of its own news is kept with its bridge, the page's own
+// sentence that joins it to the story, so a draft can say how the two
+// belong together. Without one it never enters the file. It closes no
+// question of Settings, only one the story raised, or the note. Every
+// fact of a page the story leads to is the story's own, and so is every
+// one of a short page, a post, that names what the story is about.
+func TestAFactOfOtherNewsKeepsItsBridge(t *testing.T) {
+	t.Parallel()
+	const own, settings = 1, 2
+	const joins = "The fund is larger than Kleros is."
+	// Two pages that begin alike are one, so each begins its own way.
+	long := func(begins, text string) string { return strings.Repeat(begins+" ", 100) + "\n" + text }
+	s, items := kleros()
+	items[0].Links = []string{"https://news.example/budget"}
+	s.Research = &store.Research{Questions: []store.Question{{ID: own, Text: "Who else does?", Own: true, State: store.QuestionOpen}}}
+	read := pages{
+		items[0].URL: {Title: "The vote", Text: long("The hall was full.", "The cooperative of Kleros voted to put half its work into AI."),
+			Links: []string{"https://news.example/franklin", "https://news.example/jurors", "https://x.com/ada/status/1", "https://github.com/court/rules", "https://news.example/prices"}},
+		"https://news.example/budget":    {Title: "Budget", Text: long("The count took an hour.", "It passed with 57.76 % of the votes.")},
+		"https://news.example/franklin":  {Title: "Franklin leads", Text: long("Markets were quiet.", "Its fund holds $3.2 billion.\nIt began in 2021.\nIts rival did so in May.\nThe fund is larger than Kleros is.\nMore news: Kleros votes.")},
+		"https://news.example/jurors":    {Title: "What Kleros pays", Text: long("Courts are slow.", "A juror earns PNK.")},
+		"https://x.com/ada/status/1":     {Title: "A post by Ada", Text: "I am a juror of Kleros.\nIt pays well."},
+		"https://news.example/prices":    {Title: "Prices", Text: long("It was a slow day.", "Its price fell 3 %.\nKleros votes.\nMore: Kleros pays.")},
+		"https://github.com/court/rules": {Title: "Rules", Text: long("This is the text of the rules.", "A ruling takes three jurors.")},
+	}
+	// Each sentence the model notes, and the question it says it answers.
+	notes := []struct {
+		quote   string
+		answers int
+		bridge  string
+		want    bool
+	}{
+		{"The cooperative of Kleros voted to put half its work into AI.", 0, "", true},
+		{"It passed with 57.76 % of the votes.", 0, "", true},
+		{"Its fund holds $3.2 billion.", settings, joins, true},
+		{"It began in 2021.", 0, joins, true},
+		{"Its rival did so in May.", own, joins, true},
+		{joins, settings, "", true},
+		{"Its price fell 3 %.", settings, "", false},
+		{"A juror earns PNK.", 0, "", true},
+		{"It pays well.", 0, "", true},
+		{"A ruling takes three jurors.", 0, "", true},
+	}
+	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
+		var facts []string
+		for _, n := range notes {
+			if strings.Contains(user, n.quote) {
+				facts = append(facts, fmt.Sprintf(`{"quote":%q,"answers":[%d]}`, n.quote, n.answers))
+			}
+		}
+		return `{"facts":[` + strings.Join(facts, ",") + `],"links":[{"n":1,"for":[1]},{"n":2,"for":[1]},{"n":3,"for":[1]},{"n":4,"for":[1]},{"n":5,"for":[1]}],"note":"a page"}`
+	}}
+	strayed, beside := 0, 0
+	res, c, err := Run{Model: m.ask, Read: read.read, Questions: []string{"Compared to what?", "Why this way?", "Since when?"}, Told: func(t Turn) { strayed, beside = strayed+t.Strayed, beside+t.Beside }}.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range notes {
+		i := slices.IndexFunc(res.Facts, func(f store.Fact) bool { return strings.Contains(f.Quote, n.quote) })
+		if (i >= 0) != n.want {
+			t.Errorf("%q is in the file: %v, want %v", n.quote, i >= 0, n.want)
+			continue
+		}
+		if i < 0 {
+			continue
+		}
+		if res.Facts[i].Beside != n.bridge {
+			t.Errorf("%q has beside it %q, want %q", n.quote, res.Facts[i].Beside, n.bridge)
+		}
+		if n.answers == 0 || n.bridge != "" && n.answers == settings {
+			continue
+		}
+		q := res.Questions[slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.ID == n.answers })]
+		if !slices.Equal(q.Answer, []int{res.Facts[i].ID}) {
+			t.Errorf("%q is answered by %v, want only %q", q.Text, q.Answer, n.quote)
+		}
+	}
+	if c.Strayed != 1 || strayed != 1 {
+		t.Errorf("%d facts of other news left out, %d by turn, want 1", c.Strayed, strayed)
+	}
+	// The history of the run says it on the row of the page.
+	onPages := 0
+	for _, p := range res.Trail {
+		onPages += p.Strayed
+	}
+	if onPages != 1 {
+		t.Errorf("the pages read say %d facts of other news were left out, want 1", onPages)
+	}
+	if c.Beside != 3 || beside != 3 {
+		t.Errorf("%d facts of other news kept with a bridge, %d by turn, want 3", c.Beside, beside)
+	}
+}
+
+// The sorting reads the facts of other news apart from the story's own,
+// under what joins them, and what it answers cannot mix the two: a fact
+// of the story never gives way to one of other news, a side of the story
+// rests on none, and they leave the file first when it is full.
+func TestTheSortingKeepsOtherNewsBesideTheStory(t *testing.T) {
+	t.Parallel()
+	const joins = "The fund is larger than Kleros is."
+	s, items := kleros()
+	res := store.Research{Facts: []store.Fact{{ID: 1, Quote: "A fund holds money.", Page: "https://news.example/fund", Beside: joins}}}
+	for i := range maxFacts - 1 {
+		res.Facts = append(res.Facts, store.Fact{ID: i + 2, Quote: fmt.Sprintf("Own fact %d.", i), Page: "https://news.example/own"})
+	}
+	st := newState(&res, s, items, nil, nil)
+	pool := []store.Fact{
+		{ID: 50, Quote: "The vote passed.", Page: "https://news.example/vote"},
+		{ID: 51, Quote: "Its fund grew.", Page: "https://news.example/fund", Beside: joins},
+	}
+	var asked string
+	r := Run{Model: func(_ context.Context, a stories.Ask) (string, error) {
+		asked = a.User
+		return `{"core":"","background":"","drop":[],"same":[{"id":50,"as":1}],"sides":[{"who":"The fund","says":"It grew.","facts":[51]},{"who":"The vote","says":"It passed.","facts":[50,51]}],"maker":""}`, nil
+	}}
+	if _, err := r.narrow(t.Context(), st, pool, map[int][]int{}); err != nil {
+		t.Fatal(err)
+	}
+	if own, other := strings.Index(asked, "50. The vote passed."), strings.Index(asked, "Of other news, beside the story: \""+joins+"\"\n51. Its fund grew."); own < 0 || other < own {
+		t.Errorf("the sorting reads\n%s\nwant the fact of other news after the story's own, under what joins it", asked)
+	}
+	has := func(id int) bool {
+		return slices.ContainsFunc(res.Facts, func(f store.Fact) bool { return f.ID == id })
+	}
+	if len(res.Facts) != maxFacts || !has(50) || has(51) || has(1) {
+		t.Errorf("the file kept the story's new fact: %v, those of other news: %v and %v, %d facts in all", has(50), has(1), has(51), len(res.Facts))
+	}
+	if len(res.Sides) != 1 || !slices.Equal(res.Sides[0].Facts, []int{50}) {
+		t.Errorf("sides %v, want only the one on the vote, resting on fact 50 alone", res.Sides)
+	}
+}
+
 // Research learns which words are everyday ones from the app's archive.
 func TestResearchLeavesOutAnotherWorldThanTheStorys(t *testing.T) {
 	t.Parallel()
@@ -567,5 +786,19 @@ func TestResearchOfTokenizedAssetsAsksForEthereumsShare(t *testing.T) {
 		if qs := ask(share, "Ethereum still holds the most tokenized assets."); len(qs) != 0 {
 			t.Errorf("a story with the share %+v asks %+v", share, qs)
 		}
+	}
+}
+
+// What a brief told of other news beside a story is no fact of the story
+// for the research of the next one on it.
+func TestAnEarlierStoryIsReadWithoutTheOtherNewsBesideIt(t *testing.T) {
+	t.Parallel()
+	s := store.Story{ID: "s", Drafts: []store.Draft{{Headline: "Kleros votes", Blurb: "It chose AI."}}, Research: &store.Research{Facts: []store.Fact{
+		{ID: 1, Quote: "Kleros voted.", Page: "https://news.example/vote"},
+		{ID: 2, Quote: "Its fund holds $3.2 billion.", Page: "https://news.example/fund", Beside: "The fund is larger than Kleros is."},
+	}}}
+	ran := StoriesRan(store.Brief{ID: "2026-12-15", Order: []string{"s"}, Stories: []store.Story{s}})
+	if len(ran) != 1 || !strings.Contains(ran[0].File, "Kleros voted.") || strings.Contains(ran[0].File, "fund") {
+		t.Errorf("the next story reads %+v, want the vote and not the fund", ran)
 	}
 }

@@ -34,6 +34,7 @@ type Spend struct {
 	// Share and Collecting.
 	Day       string `json:"day,omitempty"`
 	DayMicros int64  `json:"day_micros,omitempty"`
+	Newer     Newer  `json:",embed"`
 }
 
 // Micros is a dollar in millionths.

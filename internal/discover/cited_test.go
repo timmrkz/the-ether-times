@@ -321,6 +321,8 @@ func TestThePagesResearchFoundFactsOnArePossibleSources(t *testing.T) {
 		{ID: 3, Page: "https://github.com/newteam/staking/pull/7", Kind: "repository"},
 		{ID: 4, Page: "https://www.coindesk.com/a", Kind: "news"},
 		{ID: 5, Page: "brief:2026-12-08/s", Kind: "earlier brief"},
+		// Other news beside the story says nothing of where it starts.
+		{ID: 6, Page: "https://github.com/otherteam/fund/pull/1", Kind: "repository", Beside: "Its fund holds what Newteam stakes."},
 	}}
 	b := story("Staking moved")
 	b.story.Research = &store.Research{Facts: []store.Fact{{ID: 1, Page: "https://research.newteam.dev/p/2", Kind: "forum"}}}

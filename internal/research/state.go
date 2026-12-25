@@ -536,6 +536,48 @@ func (st *state) aboutStory(lead store.Lead, page Page) bool {
 	})
 }
 
+// tells says a quote of the page of lead is about the story, as
+// aboutStory says it of a page: by its own words, its page's title or
+// its link. A page about other news that names the story's subject
+// somewhere is read, and what else it says closed the questions of
+// Settings and was told by the drafts as the story's: Franklin
+// Templeton's BENJI in a story on Securitize. Such a fact is kept beside the
+// story, see beside. A short page, a post, is one piece, so all of it is about
+// what it names.
+func (st *state) tells(lead store.Lead, page Page, quote string) bool {
+	if len(page.Text) > short {
+		page.Text = quote
+	}
+	return st.aboutStory(lead, page)
+}
+
+// beside is what page says of the story, for its facts of other news: the first of its
+// sentences that names what the story is about, in the page's own words,
+// "Securitize's tokenized HINC fund is now collateral on Aave Horizon".
+// Research keeps single sentences, and the ones about HINC alone say
+// nothing of Securitize, so a draft set them beside the story with
+// nothing between. Empty for a page without one.
+func (st *state) beside(page Page) string {
+	for _, s := range stories.Sentences(page.Text) {
+		if n := len(strings.Fields(s)); n >= bridgeLeast && utf8.RuneCountInString(s) <= sentenceMost && st.subject.in("", "", s) {
+			return s
+		}
+	}
+	return ""
+}
+
+// bridgeLeast is the words such a sentence and a bridge have at least: fewer are a heading or
+// a row of a table, which say of nothing how it belongs.
+const bridgeLeast = 6
+
+// takesOther says a fact of other news may answer q: a question of the
+// note or one the story raised asks for it, and so does the one of
+// Ethereum's share of an industry. One of Settings is asked of every
+// story and names nothing, so it would take any fact.
+func takesOther(q store.Question) bool {
+	return q.Note || q.Own || stories.AsksShare(q.Text)
+}
+
 // termsOf is the terms of q's subject that say what it is about, all of
 // them when none does: of Swarm and Ethereum, Swarm. Nearly every page
 // names Ethereum, so 10 pages of other news were read for a question on
@@ -865,7 +907,8 @@ func (st *state) forQuestion(l store.Lead, open map[int]bool, picked []pick) int
 
 // answer gives each question the facts in the file found for it, and
 // marks answered an open one that is answered well enough, see settled,
-// and says how many it closed.
+// and says how many it closed. A fact of other news answers only what
+// asks for it, see takesOther.
 func (st *state) answer(answers map[int][]int) int {
 	closed := 0
 	for _, q := range st.res.Questions {
@@ -873,7 +916,7 @@ func (st *state) answer(answers map[int][]int) int {
 		var kept []int
 		for _, id := range ids {
 
-			if slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == id }) {
+			if slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == id && (f.Beside == "" || takesOther(q)) }) {
 				kept = append(kept, id)
 			}
 		}

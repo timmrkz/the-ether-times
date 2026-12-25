@@ -266,7 +266,7 @@ Entropy Framework, and 7 of its 8 drafts told that.
   about, where it names anything else: a hack on Base.
 - A headline with no name is about what the titles of its other items
   name, where the first item says it too. With none there either, every
-  page is let through, as before.
+  page was let through, until 24 December 2026, see below.
 - A people is its land, so the Russian Duma's story reads of Russia.
 - A question of the note on Swarm and Ethereum is about Swarm, for the
   pages it brings and for the facts that answer it.
@@ -291,6 +291,65 @@ as the pages of other news.
   as a name. The other rules hold from the start, and this one comes as
   the archive fills. So the same story can read other pages a week later.
 - Rules that changed nothing on these pages were taken out again.
+
+## Later: a post cut before its names, and facts of other news
+
+In the user's report of 24 December 2026 a story on the releases of 12
+Ethereum clients held 30 facts, 26 of other news, and those closed all
+seven questions of Settings. The headline of a post is only its
+first words, and this one was cut before it named anything, so every
+page the archive gave went through.
+
+- Such a story is about what its first item names: its title, then the
+  titles of the others as above, then its own first lines, with the
+  accounts it names and the one who posted it. Names it gives as
+  examples, "clients, including Geth", are left out, since other news of
+  Geth is not its news. A story that names nothing there either, or that
+  the user wrote with no item, takes every page as before.
+- A link is no name. A headline that holds nothing else is about what the
+  post goes on to name.
+- A page about other news may name the story's subject in passing and is
+  read. Each of its facts is now looked at by itself: when neither its
+  words nor its page's title or link name what the story is about, it is
+  of other news. On a short page, a post, every fact counts as the
+  story's when the page names it.
+- A fact of other news is kept beside the story, with the first sentence of
+  its page that names what the story is about, in the page's own words,
+  `store.Fact.Beside`:
+  "Securitize's tokenized HINC fund is now borrowable collateral on Aave
+  Horizon" for what the page says of HINC. Research keeps single
+  sentences, and without that one the drafts set HINC beside Securitize
+  with nothing between. A page with no such sentence gives no fact of
+  other news.
+- Such a sentence is no bridge yet: "Read next: Kleros votes" names the story
+  too. So the drafts and the fact check read, of these facts, those on a
+  page a bridge of the story goes to and those that answer a question. The
+  rest stay in the file, where the next run may find what joins them. The
+  bridges are what the model writes over the sorted facts, see [what joins
+  the facts of a
+  draft](2026-12-24-a-draft-says-what-joins-its-facts.md).
+- The sorting and the drafts read these facts apart from the story's own,
+  under that sentence, and so does the fact check. Go keeps the two apart
+  where the model could mix them: no side rests on one, no fact of the
+  story gives way to one, and they are cut first when the file is full.
+  The research of a later story reads none of them.
+- A question of the note, one the story raised and the one of Ethereum's
+  share of an industry take such a fact as their answer, since they ask
+  for it. One of Settings names nothing and would take any, so it takes
+  none.
+
+Built first were two ways of leaving them out, of the drafts alone and
+then of the file. Both took the wrong thing away. Somewhat related facts
+make a story better, as the user said on 24 December, and what was
+missing is how they belong to it.
+
+Tried on the 26 stories researched on 23 and 24 December, on the 609
+facts in their files. 64 of them were of pages that are no longer read
+and do not enter, and 37 of pages that are, each under a sentence that
+names the story. The story above keeps its own 4 facts and none of the
+26. 13 of 137 settled questions of Settings stay open, 11 of them in the
+two stories whose headline was cut before a name, so research reads on
+there, up to its four turns.
 
 ## Later: a hack says on which chain it happened
 

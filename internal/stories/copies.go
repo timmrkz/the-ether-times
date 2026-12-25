@@ -138,13 +138,19 @@ const headlineEcho = 100
 // of a data story, told, echo only when they share as much from their
 // first number on: before it they all say what the thing is, in the same
 // words, as numbersRule asks, and one was left out for "Goliath AMM, a
-// market maker that".
-func echoed(d store.Draft, round []store.Draft, told bool) (bool, string) {
+// market maker that". Those of a story with a bridge, tied, echo only when
+// they share as much without their last sentences too: there two may say
+// the same bridge, see joinRule.
+func echoed(d store.Draft, round []store.Draft, told, tied bool) (bool, string) {
 	for _, r := range round {
 		mine, theirs := d.Blurb, r.Blurb
 		same := alike(mine, theirs)
 		if told {
 			mine, theirs = introduced(mine), introduced(theirs)
+			same = min(same, alike(mine, theirs))
+		}
+		if tied {
+			mine, theirs = lead(mine), lead(theirs)
 			same = min(same, alike(mine, theirs))
 		}
 		switch {
@@ -155,6 +161,13 @@ func echoed(d store.Draft, round []store.Draft, told bool) (bool, string) {
 		}
 	}
 	return false, ""
+}
+
+// lead is blurb without its last sentence, or the whole of one with a
+// single one.
+func lead(blurb string) string {
+	all := Sentences(blurb)
+	return strings.Join(all[:max(len(all)-1, min(len(all), 1))], " ")
 }
 
 // firstNumber is where a text's first number starts, a word of its own

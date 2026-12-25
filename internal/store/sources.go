@@ -123,7 +123,8 @@ type Source struct {
 	// reader did not know its address, as a build older than the one
 	// that added it does. A build that knows it again brings it back,
 	// see collect.AddStarting, issue 241. One Tim removed has none.
-	Unknown bool `json:"unknown,omitempty"`
+	Unknown bool  `json:"unknown,omitempty"`
+	Newer   Newer `json:",embed"`
 }
 
 // Newest is a source's newest item as Suggested shows it: its title,
@@ -132,6 +133,7 @@ type Newest struct {
 	Title string    `json:"title"`
 	At    time.Time `json:"at"`
 	URL   string    `json:"url,omitempty"`
+	Newer Newer     `json:",embed"`
 }
 
 // KeptCollections is how many collections of a source its health keeps,
@@ -182,7 +184,8 @@ type Collection struct {
 	// Calls is how many calls that walk asked, but for the site's index
 	// and a history filled in the room, what the cut-off on them is worked out from. More says it left
 	// places for the next collection there.
-	Calls int `json:"calls,omitempty"`
+	Calls int   `json:"calls,omitempty"`
+	Newer Newer `json:",embed"`
 }
 
 // Collected keeps what a collection at made of the source: c in its
@@ -203,12 +206,11 @@ func (s *Source) Collected(c Collection) {
 		s.Found = c.At
 	}
 	if c.Cost > 0 {
-		spent, once := c.Cost, min(c.Once, c.Cost)
-		if s.Spent.Month == MonthOf(c.At) {
-			spent += s.Spent.Micros
-			once += s.Spent.Once
+		if month := MonthOf(c.At); s.Spent.Month != month {
+			s.Spent = Spend{Month: month, Newer: s.Spent.Newer}
 		}
-		s.Spent = Spend{Month: MonthOf(c.At), Micros: spent, Once: once}
+		s.Spent.Micros += c.Cost
+		s.Spent.Once += min(c.Once, c.Cost)
 	}
 }
 

@@ -3,6 +3,7 @@ package stories
 import (
 	"cmp"
 	"fmt"
+	"iter"
 	"slices"
 	"strings"
 
@@ -14,8 +15,10 @@ import (
 // background, the facts each with the kind of page behind it, and the
 // sides. Empty when it has no fact. The model's own words in it are read
 // without the fact ids research once wrote into them, which the drafts
-// copied as footnotes, report of 16 December 2026. A quote is the page's
-// and stays as it is.
+// copied as footnotes, report of 16 December 2026, and without the links
+// of the facts, which they copied too, into a core cut off within one. The
+// kind stands before a fact, where a draft no longer takes it along. A
+// quote is the page's and stays as it is.
 func ResearchFile(res *store.Research) string {
 	if res == nil || len(res.Facts) == 0 {
 		return ""
@@ -32,14 +35,19 @@ func ResearchFile(res *store.Research) string {
 	// and the fact check hold to what the page said, not to the model's
 	// retelling of it. A fact noted since the user's choice of 19
 	// December 2026 is only those words.
-	for _, f := range res.Facts {
-		if f.Says == "" {
-			fmt.Fprintf(&w, "- %q (%s, %s)\n", f.Quote, f.Kind, f.Page)
-			continue
+	for beside, facts := range ByBeside(given(res)) {
+		if beside != "" {
+			fmt.Fprintf(&w, "Of other news, joined to the story by this: %q\n", beside)
 		}
-		fmt.Fprintf(&w, "- %s (%s, %s)\n", Uncited(f.Says), f.Kind, f.Page)
-		if f.Quote != "" {
-			fmt.Fprintf(&w, "  The page: %q\n", f.Quote)
+		for _, f := range facts {
+			if f.Says == "" {
+				fmt.Fprintf(&w, "- (%s) %q\n", f.Kind, f.Quote)
+				continue
+			}
+			fmt.Fprintf(&w, "- (%s) %s\n", f.Kind, Uncited(f.Says))
+			if f.Quote != "" {
+				fmt.Fprintf(&w, "  The page: %q\n", f.Quote)
+			}
 		}
 	}
 	for _, s := range res.Sides {
@@ -51,6 +59,41 @@ func ResearchFile(res *store.Research) string {
 		}
 	}
 	return w.String()
+}
+
+// given is the facts of res its readers get: the story's own, and of those of
+// other news the ones on a page a bridge goes to and the ones that answer a
+// question. The rest stay in the file for the next run, which may find what
+// joins them: a sentence that names the story, like "Read next", joins
+// nothing by itself.
+func given(res *store.Research) []store.Fact {
+	return slices.DeleteFunc(slices.Clone(res.Facts), func(f store.Fact) bool {
+		return f.Beside != "" &&
+			!slices.ContainsFunc(res.Bridges, func(b store.Bridge) bool { return b.Page == f.Page }) &&
+			!slices.ContainsFunc(res.Questions, func(q store.Question) bool { return slices.Contains(q.Answer, f.ID) })
+	})
+}
+
+// ByBeside is facts in groups, the story's own first, then those of other
+// news, each under the sentence of its page that names the story, see
+// store.Fact.Beside. Every reader of a file reads them so:
+// a fact of HINC alone says nothing of Securitize, and a draft set the two
+// side by side.
+func ByBeside(facts []store.Fact) iter.Seq2[string, []store.Fact] {
+	sentences, by := []string{""}, map[string][]store.Fact{}
+	for _, f := range facts {
+		if !slices.Contains(sentences, f.Beside) {
+			sentences = append(sentences, f.Beside)
+		}
+		by[f.Beside] = append(by[f.Beside], f)
+	}
+	return func(yield func(string, []store.Fact) bool) {
+		for _, s := range sentences {
+			if len(by[s]) > 0 && !yield(s, by[s]) {
+				return
+			}
+		}
+	}
 }
 
 // ownText is what a story of Tim's own is written from and checked
@@ -89,7 +132,7 @@ func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Sou
 	}
 	if file := ResearchFile(found); file != "" {
 		numbers, rest := numbersText(s, items, names, true)
-		return numbers + "The story's research, each fact with the kind of page that states it and its link. Write only what it states, and never the kind or the link. " +
+		return numbers + "The story's research, each fact with the kind of page that states it. Write only what it states, and never the kind. " +
 			"A fact from an earlier brief is what readers were told already: lead with what is new, and use it only as background:\n\n" + file + hackText(s, items) + shareText(s), rest
 	}
 	if data {

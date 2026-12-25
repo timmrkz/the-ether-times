@@ -94,8 +94,9 @@ type Search struct {
 	Micros   int64 `json:"micros,omitempty"`
 	// Paused leaves it out of the runs until it is resumed, and Removed
 	// takes one of the user's away, until it is put back.
-	Paused  bool `json:"paused,omitempty"`
-	Removed bool `json:"removed,omitempty"`
+	Paused  bool  `json:"paused,omitempty"`
+	Removed bool  `json:"removed,omitempty"`
+	Newer   Newer `json:",embed"`
 }
 
 // LookedKey is how Data.Looked names when the search of key was last
@@ -295,6 +296,7 @@ func (s Source) Taken() bool {
 type Exclusions struct {
 	Added   []string `json:"added,omitempty"`
 	Removed []string `json:"removed,omitempty"`
+	Newer   Newer    `json:",embed"`
 }
 
 // Leave is the sites left out: the built-in ones, defaults, but those

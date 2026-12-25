@@ -36,6 +36,7 @@ type Tag struct {
 	// is never suggested again. Put back takes it back.
 	Never bool      `json:"never,omitempty"`
 	Added time.Time `json:"added"`
+	Newer Newer     `json:",embed"`
 }
 
 // TagField is one thing of a tag Tim types over on Tags: its name, or
