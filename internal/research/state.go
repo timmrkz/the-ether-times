@@ -91,6 +91,12 @@ type state struct {
 	// seen are the pages given the model since they were last kept, see
 	// Run.KeepPages.
 	seen []store.ResearchPage
+	// had is the pages the run gave the model, with their whole text, looked
+	// one more than how many of them lookAgain went through, 0 before its
+	// first look, and placed says Place was asked.
+	had    []Page
+	looked int
+	placed bool
 	// sought says a link was searched for, on the web or in the archive, for
 	// a question the run could not answer, see found. onWeb is those of the
 	// web, for soughtFor, 0 while the web gave none.
@@ -483,7 +489,7 @@ func (st *state) found(leads []store.Lead) int {
 		}
 		n++
 		for _, id := range l.For {
-			if l.Why != FromArchive {
+			if l.Why != FromArchive && l.Why != FromPlace {
 				st.onWeb, st.soughtFor = append(st.onWeb, link), id
 			}
 			if q := st.question(id); q.State != store.QuestionOpen {
@@ -530,8 +536,13 @@ func AnswerFrom(res store.Research, q store.Question, links []string) []store.Fa
 // holds no answer, only reading the page does.
 const archivePerQuestion = 2
 
-// FromArchive is why a lead the archive gave is on the frontier.
-const FromArchive = "found in the app's archive"
+// FromArchive is why a lead the archive gave is on the frontier, FromPlace
+// why one Run.Place gave is, and FromWeb one Run.Seek gave.
+const (
+	FromArchive = "found in the app's archive"
+	FromPlace   = "the page that would answer a question left open"
+	FromWeb     = "found by the search for a question left open"
+)
 
 // search asks the archive once a run for the open questions, and puts the
 // best pages on the frontier for them, a step from the story, read from what
@@ -763,20 +774,28 @@ func (st *state) aboutOnly(ids []int, q store.Question) []int {
 // names no subject, or none but Ethereum, counts too, since nothing says
 // what it is about. The
 // pages the story, its items or its note lead to are about it whatever
-// they name, see cited, and every page is about a story with no subject.
+// they name, see cited, and so is the page Place gave for a question of it.
+// Every page is about a story with no subject.
 func (st *state) aboutStory(lead store.Lead, page Page) bool {
-	if st.subject.none() || st.given[lead.Link] || st.near[lead.Link] || st.first[lead.Link] || st.cited(lead) {
+	if st.subject.none() || lead.Why == FromPlace || st.given[lead.Link] || st.near[lead.Link] || st.first[lead.Link] || st.cited(lead) {
 		return true
 	}
 	return st.named(lead, page)
 }
 
 // named says page names what the story is about, or what a question of the
-// note still open asks about, see aboutStory. News of the day a number
+// note still open asks about, see aboutStory, or the question it was
+// searched for. News of the day a number
 // broke may name the project the story's thing is of in its place: news of
 // Frax tells of Fraxtal's token and names no Fraxtal.
 func (st *state) named(lead store.Lead, page Page) bool {
 	return st.subjectOn(lead.Link).in(page.Title, lead.Link, page.Text) || slices.ContainsFunc(st.res.Questions, func(q store.Question) bool {
+		if q.Own && lead.Why == FromWeb && slices.Contains(lead.For, q.ID) {
+			// The one page on EthBench the search found was put aside, since
+			// its story's headline names no EthBench, report of 25 December
+			// 2026, 22:20. Its question does.
+			return namesOf("so. "+q.Text, q.Text, true, st.written).in(page.Title, lead.Link, page.Text)
+		}
 		if !q.Note || q.Reason || q.State != store.QuestionOpen {
 			return false
 		}

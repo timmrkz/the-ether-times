@@ -2,6 +2,7 @@ package github
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -28,6 +29,7 @@ func serveFollowed(t *testing.T) *followed {
 		"/repos/example/zk-wallet/readme":                    "follow/readme.md",
 		"/repos/example/client/issues/1234":                  "follow/pull.json",
 		"/repos/example/client/releases/tags/v2.4.0":         "follow/release.json",
+		"/repos/example/client/releases/latest":              "follow/release.json",
 		"/repos/example/client/commits/a1b2c3d4e5f6":         "follow/commit.json",
 		"/repos/ethereum/EIPs/contents/EIPS/eip-7702.md":     "follow/eip-7702.md",
 		"/repos/ethereum/ERCs/contents/ERCS/erc-4337.md":     "follow/erc-4337.md",
@@ -84,6 +86,23 @@ func TestARepositoryLinkGivesItsDescriptionAndREADME(t *testing.T) {
 	}
 }
 
+// An item keeps 600 letters of what it links to, and research looks through
+// the whole of it: the notes of a release name what it needs far below its
+// highlights.
+func TestTheWholeOfAReleaseIsRead(t *testing.T) {
+	notes := strings.Repeat("Many small fixes. ", 100) + "Full history needs 2.2 TB."
+	body, err := json.Marshal(map[string]string{"tag_name": "v2.0.0", "body": notes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) }))
+	defer srv.Close()
+	got, err := Reader{Client: srv.Client(), API: srv.URL}.Follow(context.Background(), "https://github.com/example/client/releases/latest", "")
+	if err != nil || len([]rune(got.Text)) > sources.MaxLinked || got.Whole != notes {
+		t.Errorf("got %d letters and the whole %.40q, %v, want at most %d and every word", len([]rune(got.Text)), got.Whole, err, sources.MaxLinked)
+	}
+}
+
 func TestARepositoryWithoutAREADMEIsItsDescription(t *testing.T) {
 	f := serveFollowed(t)
 	got, err := f.follow(t, "https://github.com/example/no-readme/tree/main/docs")
@@ -103,6 +122,10 @@ func TestWhatIsUnderARepository(t *testing.T) {
 		{"https://github.com/example/client/pull/1234/files", "example/client #1234: Raise the gas limit to 60M",
 			"This sets the default gas limit to 60M, as agreed on ACDE #220. tests"},
 		{"https://github.com/example/client/releases/tag/v2.4.0", "example/client release v2.4.0: Fusaka ready",
+			"Highlights Fusaka mainnet date set Faster sync"},
+		{"https://github.com/example/client/releases/latest", "example/client release v2.4.0: Fusaka ready",
+			"Highlights Fusaka mainnet date set Faster sync"},
+		{"https://github.com/example/client/releases", "example/client release v2.4.0: Fusaka ready",
 			"Highlights Fusaka mainnet date set Faster sync"},
 		{"https://github.com/example/client/commit/a1b2c3d4e5f6", "example/client commit: Drop the blob fee floor",
 			"The floor no longer holds once the target is raised."},
@@ -258,7 +281,7 @@ func FuzzParseFollowed(f *testing.F) {
 			if err != nil && (title != "" || text != "") {
 				t.Fatalf("an error with %q %q", title, text)
 			}
-			if len([]rune(title)) > sources.MaxTitle || len([]rune(text)) > sources.MaxLinked || strings.ContainsAny(title+text, "\n\x00") {
+			if len([]rune(title)) > sources.MaxTitle || len([]rune(text)) > sources.MaxWhole || strings.ContainsAny(title+text, "\n\x00") {
 				t.Fatalf("not held: %q %q", title, text)
 			}
 		}

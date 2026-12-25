@@ -55,7 +55,10 @@ type model struct {
 	// kept picks the pages of the archive that may answer a question, nil for
 	// a model that takes none.
 	kept func(user string) string
-	asks map[string]int
+	// again finds the answers in what was read already, nil for a model that
+	// finds none.
+	again func(user string) string
+	asks  map[string]int
 	// schemas is the schema of each ask, by the ask.
 	schemas map[string]string
 }
@@ -124,6 +127,12 @@ func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 			return `{}`, nil
 		}
 		return m.kept(a.User), nil
+	case againSystem:
+		m.asks["again"]++
+		if m.again == nil {
+			return `{}`, nil
+		}
+		return m.again(a.User), nil
 	case shortSystem:
 		m.asks["short"]++
 		if m.short != nil {

@@ -63,12 +63,12 @@ func (m *modelStandIn) ask(_ context.Context, a stories.Ask) (string, error) {
 		return string(b), err
 	}
 	switch {
-	case strings.Contains(a.Schema, `"question"`):
+	case strings.Contains(a.Schema, `"words"`):
 		m.asked = append(m.asked, "gap")
 		if m.gap != "" {
 			return m.gap, nil
 		}
-		return `{"question":1,"maker":"","kind":"blog post","opening":"` + gapOpening + `"}`, nil
+		return `{"facts":[1],"who":"","kind":"blog post","words":"` + gapOpening + `"}`, nil
 	case strings.Contains(a.Schema, `"opening"`):
 		m.asked = append(m.asked, "opening")
 		for word, lines := range m.openings {

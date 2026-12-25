@@ -2623,6 +2623,10 @@ type seekerStandIn struct {
 	heard []string
 }
 
+func (s *seekerStandIn) Place(context.Context, stories.Model, discover.Seeking) (discover.Placed, error) {
+	return discover.Placed{}, nil
+}
+
 func (s *seekerStandIn) Seek(_ context.Context, m stories.Model, of discover.Seeking) (discover.Sought, error) {
 	s.heard = append(s.heard, "sought")
 	return s.seek(m, of), nil

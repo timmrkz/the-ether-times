@@ -140,6 +140,12 @@ func Author(s string) string {
 // people's words, kept in every item that links to the page.
 const MaxLinked = 600
 
+// MaxWhole is the most of a linked page's text that is read, in runes,
+// store.Linked's Whole, which nothing keeps. Of the 774 pages kept with the
+// report of 25 December 2026, 439 went on past the 3,000 letters a page is
+// kept to.
+const MaxWhole = 24_000
+
 // Said is what a source said a link leads to, the page's title and
 // description, made plain, and whether it said anything. X and Neynar
 // send them beside a link, read from the page's own head.

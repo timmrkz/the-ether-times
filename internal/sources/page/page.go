@@ -126,7 +126,7 @@ func (r Reader) read(ctx context.Context, link string) (store.Linked, Date, []Ci
 		}
 		l.Profiles = store.Profiles(l.Links)
 	case strings.HasPrefix(kind, "text/plain"):
-		l = store.Linked{Text: sources.Plain(string(ans.Body), MaxText)}
+		l = store.Linked{Text: sources.Plain(string(ans.Body), MaxText), Whole: sources.Plain(string(ans.Body), sources.MaxWhole)}
 	case kind == "application/pdf" && r.PDF != nil:
 		if l, err = r.PDF(ctx, ans.Body); err != nil {
 			return store.Linked{}, Date{}, nil, err
@@ -247,7 +247,7 @@ func parse(doc []byte) (store.Linked, []Cite) {
 		articleLinks, mainLinks, bodyLinks []*cite
 		open                               []*cite
 	)
-	most := MaxText * 8
+	most := sources.MaxWhole
 	z := xhtml.NewTokenizer(strings.NewReader(string(doc)))
 	put := func(s string) {
 		if inArticle > 0 && article.Len() < most {
@@ -344,10 +344,10 @@ func parse(doc []byte) (store.Linked, []Cite) {
 			}
 		}
 	}
-	text, links := sources.Plain(body.String(), MaxText), bodyLinks
+	said, links := body.String(), bodyLinks
 	for i, part := range []string{article.String(), main.String()} {
-		if t := sources.Plain(part, MaxText); len([]rune(t)) >= enough {
-			text, links = t, [][]*cite{articleLinks, mainLinks}[i]
+		if len([]rune(sources.Plain(part, MaxText))) >= enough {
+			said, links = part, [][]*cite{articleLinks, mainLinks}[i]
 			break
 		}
 	}
@@ -357,7 +357,8 @@ func parse(doc []byte) (store.Linked, []Cite) {
 	}
 	return store.Linked{
 		Title: sources.Plain(first(ogTitle, title), sources.MaxTitle),
-		Text:  joined(sources.Plain(first(ogDesc, desc), sources.MaxTitle), text),
+		Text:  joined(sources.Plain(first(ogDesc, desc), sources.MaxTitle), sources.Plain(said, MaxText)),
+		Whole: sources.Plain(said, sources.MaxWhole),
 	}, cites
 }
 

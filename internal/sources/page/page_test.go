@@ -99,6 +99,20 @@ func TestAnArticleIsReadBelowALongTicker(t *testing.T) {
 	}
 }
 
+// The whole of a long page is read beside the start of it a brief keeps, so
+// research finds what stands far down.
+func TestAPageIsReadWholeBesideItsStart(t *testing.T) {
+	t.Parallel()
+	const last = "Upshift holds $633 million."
+	l := Parse([]byte("<article><p>" + strings.Repeat("A line of the page. ", 400) + "</p><p>" + last + "</p></article>"))
+	if n := len([]rune(l.Text)); n > MaxText || strings.Contains(l.Text, last) {
+		t.Errorf("the text has %d letters, want its start of %d at most", n, MaxText)
+	}
+	if !strings.HasSuffix(l.Whole, last) {
+		t.Errorf("the whole ends with %.60q, want its last line", l.Whole[max(0, len(l.Whole)-60):])
+	}
+}
+
 // A page that says it is not free to read is told from one that is, in
 // each way sites say it, so research can tell a teaser from an article.
 func TestAPageSaysItIsBehindAPaywall(t *testing.T) {

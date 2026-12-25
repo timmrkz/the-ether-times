@@ -258,18 +258,18 @@ func FuzzParseOpening(f *testing.F) {
 }
 
 func FuzzParseGap(f *testing.F) {
-	f.Add(`{"question":2,"maker":"Lodestar","kind":"release notes","opening":"Today we are releasing v1.30."}`, 3)
-	f.Add(`{"question":0,"maker":"","kind":"EIP","opening":""}`, 1)
-	f.Add(`{"question":4,"maker":"x","kind":"EIP","opening":"y"}`, 3)
+	f.Add(`{"facts":[2],"who":"Lodestar","kind":"release notes","words":"Lodestar v1.30 memory"}`, 3)
+	f.Add(`{"facts":[],"who":"","kind":"EIP","words":""}`, 1)
+	f.Add(`{"facts":[4,-1],"who":"x","kind":"EIP","words":"y"}`, 3)
 	f.Fuzz(func(t *testing.T, s string, n int) {
 		g, err := ParseGap(s, n)
 		switch {
 		case err != nil:
-		case g.Question < 0:
-			if g != (Gap{Question: -1}) {
+		case len(g.Facts) == 0:
+			if g.Who+g.Kind+g.Words != "" {
 				t.Errorf("no question with words: %+v", g)
 			}
-		case g.Question >= n || !slices.Contains(PageKinds, g.Kind) || g.Lines == "" || len([]rune(g.Lines)) > openingMost || strings.ContainsAny(g.Lines+g.Maker, "\n\r"):
+		case !slices.IsSorted(g.Facts) || g.Facts[0] < 0 || g.Facts[len(g.Facts)-1] >= n || !slices.Contains(PageKinds, g.Kind) || g.Words == "" || len([]rune(g.Words)) > wordsMost || strings.ContainsAny(g.Words+g.Who, "\n\r"):
 			t.Errorf("a pick that does not fit: %+v of %d", g, n)
 		}
 	})
@@ -319,10 +319,10 @@ func FuzzParseFit(f *testing.F) {
 	})
 }
 
-// The questions research left open are asked as one: which a page would
-// answer, by its number, and that page's opening. None is an answer too,
-// and carries no words to search with.
-func TestTheModelPicksTheOpenQuestionAPageAnswers(t *testing.T) {
+// The questions research left open are asked as one: which somebody can
+// have written the answer to, by their numbers, and where the first of them
+// is asked. None is an answer too, and carries nothing to search with.
+func TestTheModelSaysWhereAnOpenQuestionIsAnswered(t *testing.T) {
 	a := GapAsk([]string{"Will blobs get cheaper?", "What share of blobs\ndo rollups post?"}, "Blob streaming", "Rollups post blobs.")
 	for _, want := range []string{"1. Will blobs get cheaper?\n2. What share of blobs do rollups post?", "Blob streaming", "Rollups post blobs."} {
 		if !strings.Contains(a.User, want) {
@@ -330,8 +330,8 @@ func TestTheModelPicksTheOpenQuestionAPageAnswers(t *testing.T) {
 		}
 	}
 	answers := []string{
-		`{"question":3,"maker":"Someone","kind":"blog post","opening":"A question there is not."}`,
-		`{"question":2,"maker":"Blobscan","kind":"dashboard","opening":"Rollups post 97 % of all blobs."}`,
+		`{"facts":[3],"who":"Someone","kind":"blog post","words":"A question there is not"}`,
+		`{"facts":[3,2,2],"who":"Blobscan","kind":"dashboard","words":"share of blobs posted by rollups"}`,
 	}
 	m := func(context.Context, Ask) (string, error) {
 		next := answers[0]
@@ -339,10 +339,15 @@ func TestTheModelPicksTheOpenQuestionAPageAnswers(t *testing.T) {
 		return next, nil
 	}
 	got, err := PickGap(context.Background(), m, []string{"a", "b"}, "Blob streaming", "")
-	if err != nil || got != (Gap{Question: 1, Opening: Opening{Maker: "Blobscan", Kind: Dashboard, Lines: "Rollups post 97 % of all blobs."}}) {
-		t.Errorf("picked %+v, %v, want the second question", got, err)
+	if err == nil {
+		t.Errorf("took %+v, which names a question there is not twice", got)
 	}
-	if none, err := ParseGap(`{"question":0,"maker":"Someone","kind":"EIP","opening":"An opinion."}`, 2); err != nil || none != (Gap{Question: -1}) {
+	answers = []string{`{"facts":[2,1,2],"who":"Blobscan","kind":"dashboard","words":"share of blobs posted by rollups"}`}
+	got, err = PickGap(context.Background(), m, []string{"a", "b"}, "Blob streaming", "")
+	if err != nil || !slices.Equal(got.Facts, []int{0, 1}) || got.Who != "Blobscan" || got.Kind != Dashboard || got.Words != "share of blobs posted by rollups" {
+		t.Errorf("read %+v, %v, want both questions in their order", got, err)
+	}
+	if none, err := ParseGap(`{"facts":[],"who":"Someone","kind":"EIP","words":"An opinion"}`, 2); err != nil || len(none.Facts) != 0 || none.Words != "" {
 		t.Errorf("none read as %+v, %v", none, err)
 	}
 }

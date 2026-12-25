@@ -67,6 +67,7 @@ func readPDF(doc []byte) (l store.Linked, err error) {
 	l = store.Linked{
 		Title: sources.Plain(r.Trailer().Key("Info").Key("Title").Text(), sources.MaxTitle),
 		Text:  sources.Plain(w.text.String(), MaxText),
+		Whole: sources.Plain(w.text.String(), sources.MaxWhole),
 	}
 	if l.Text == "" {
 		return store.Linked{}, errScan
@@ -101,7 +102,7 @@ type point struct{ x, y float64 }
 
 // full says there is text enough: MaxText runes even where most of what
 // was drawn is space.
-func (w *writing) full() bool { return w.text.Len() >= MaxText*8 }
+func (w *writing) full() bool { return w.text.Len() >= sources.MaxWhole }
 
 // errEnough ends the reading of a page before its end.
 var errEnough = errors.New("enough")

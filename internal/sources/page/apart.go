@@ -41,12 +41,12 @@ const tooMuch = 3
 // answer is what the process says of a PDF: what it reads, or why it
 // gives nothing, in the words of one of whys.
 type answer struct {
-	Title, Text, Why string
+	Title, Whole, Why string
 }
 
 // maxAnswer is the most of the process's answer that is read, in bytes:
 // a title and a text, each letter written as six bytes at most.
-const maxAnswer = 8 * (sources.MaxTitle + MaxText) * 2
+const maxAnswer = 8 * (sources.MaxTitle + sources.MaxWhole)
 
 // Read is what the PDF doc says. It ends with ctx, and the process with
 // it.
@@ -76,7 +76,7 @@ func (a Apart) Read(ctx context.Context, doc []byte) (store.Linked, error) {
 			return store.Linked{}, why
 		}
 	}
-	l := store.Linked{Title: sources.Plain(said.Title, sources.MaxTitle), Text: sources.Plain(said.Text, MaxText)}
+	l := store.Linked{Title: sources.Plain(said.Title, sources.MaxTitle), Text: sources.Plain(said.Whole, MaxText), Whole: sources.Plain(said.Whole, sources.MaxWhole)}
 	if l.Text == "" {
 		return store.Linked{}, errBroken
 	}
@@ -106,7 +106,7 @@ func ServePDF(in io.Reader, out io.Writer) int {
 	if l, err := readPDF(doc); err != nil {
 		a.Why = err.Error()
 	} else {
-		a.Title, a.Text = l.Title, l.Text
+		a.Title, a.Whole = l.Title, l.Whole
 	}
 	if err := json.NewEncoder(out).Encode(a); err != nil {
 		return 1

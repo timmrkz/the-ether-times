@@ -1,0 +1,240 @@
+package research
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"ethertimes/internal/store"
+)
+
+// A question is answered by what the run read already, before the archive,
+// a place or the web is asked: here by a sentence far below the 3,000 letters
+// the model was given of the page. The sentence becomes a fact, one is
+// enough, and nobody else is asked.
+func TestAQuestionIsAnsweredByWhatWasReadAlready(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	const page, answer = "https://devnet.example/p", "Devnet 3 holds 12 million ETH in its test validators."
+	items[0].Links = []string{page}
+	text := strings.Repeat("Devnet 3 is a network for tests. ", 100)
+	for name, c := range map[string]struct {
+		says string
+		want string
+	}{
+		"the answer":               {`{"q1":{"from":%d,"says":"12 million ETH","answers":"yes"}}`, store.QuestionAnswered},
+		"a number nobody said":     {`{"q1":{"from":%d,"says":"15 million ETH","answers":"yes"}}`, ""},
+		"nothing but the question": {`{"q1":{"from":%d,"says":"the ETH devnet 3 holds","answers":"yes"}}`, ""},
+		"no answer":                {`{"q1":{"answer":"","from":0}}`, ""},
+		"a passage there is not":   {`{"q1":{"from":9%d,"says":"12 million ETH","answers":"yes"}}`, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var shown []string
+			m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"nothing"}` },
+				again: func(user string) string {
+					shown = append(shown, user)
+					for l := range strings.Lines(user) {
+						var n int
+						if _, err := fmt.Sscanf(l, "%d.", &n); err == nil && strings.Contains(l, answer) {
+							if !strings.Contains(l, "[Devnet 3 in numbers]") {
+								t.Errorf("shown %q, want the title of its page too", l)
+							}
+							if strings.Contains(c.says, "%d") {
+								return fmt.Sprintf(c.says, n)
+							}
+						}
+					}
+					return c.says
+				}}
+			sought := 0
+			run := Run{Model: m.ask, Read: pages{page: {Title: "Devnet 3 in numbers", Text: text, Whole: text + answer}}.read,
+				Seek: func(_ context.Context, _ store.Research, open []store.Question, _ func(string) bool) []store.Lead {
+					if slices.ContainsFunc(open, func(q store.Question) bool { return q.ID == 1 }) {
+						sought++
+					}
+					return nil
+				}}
+			s := s
+			s.Research = &store.Research{Runs: 1, Questions: []store.Question{{ID: 1, Text: "How much ETH does devnet 3 hold?", Own: true, State: store.QuestionOpen}}}
+			res, got, err := run.Research(context.Background(), s, items)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(shown) == 0 || !strings.Contains(shown[0], "q1: How much ETH does devnet 3 hold?") {
+				t.Fatalf("the model was shown %q", shown)
+			}
+			q := res.Questions[0]
+			if c.want == "" {
+				if q.State == store.QuestionAnswered || got.Again != 0 || len(res.Facts) != 0 || sought == 0 {
+					t.Errorf("the question is %+v with the facts %+v, sought %d times, want it still wanted", q, res.Facts, sought)
+				}
+				return
+			}
+			if q.State != c.want || got.Again != 1 || sought != 0 {
+				t.Errorf("the question is %+v, %d answered, sought %d times, want it answered and nobody asked", q, got.Again, sought)
+			}
+			if len(res.Facts) != 1 || res.Facts[0].Quote != answer || res.Facts[0].Page != page || !slices.Equal(q.Answer, []int{res.Facts[0].ID}) {
+				t.Errorf("the facts are %+v and the answer %v, want the page's sentence", res.Facts, q.Answer)
+			}
+		})
+	}
+}
+
+// A second look goes only through the pages read since the first, and none
+// is asked for with nothing new.
+func TestASecondLookIsOfNewPagesAlone(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	var shown []string
+	m := &model{again: func(user string) string { shown = append(shown, user); return `{}` }}
+	st := newState(&store.Research{Questions: []store.Question{{ID: 1, Text: "Who runs devnet 3?", Own: true, State: store.QuestionOpen}},
+		Facts: []store.Fact{{ID: 1, Quote: "Devnet 3 has a budget.", Page: "https://a.example"}}}, s, items, nil, nil)
+	st.res.Questions = []store.Question{{ID: 1, Text: "Who runs devnet 3?", Own: true, State: store.QuestionOpen}}
+	run := Run{Model: m.ask}
+	var c Counts
+	st.had = []Page{{Link: "https://b.example", Text: "Devnet 3 runs on Monday."}}
+	run.lookAgain(t.Context(), st, &c)
+	run.lookAgain(t.Context(), st, &c)
+	st.had = append(st.had, Page{Link: "https://c.example", Text: "Devnet 3 runs on Tuesday."})
+	run.lookAgain(t.Context(), st, &c)
+	if len(shown) != 2 {
+		t.Fatalf("%d looks, want one for each time there was something new", len(shown))
+	}
+	for i, want := range [][]string{{"budget", "Monday"}, {"Tuesday"}} {
+		for _, w := range []string{"budget", "Monday", "Tuesday"} {
+			if strings.Contains(shown[i], w) != slices.Contains(want, w) {
+				t.Errorf("look %d was shown %q, want %q alone", i+1, shown[i], want)
+			}
+		}
+	}
+}
+
+// A dashboard's text is one long line of numbers with no full stop. It is
+// cut into pieces that overlap, each the page's own words, so no number
+// loses the name before it.
+func TestALongLineIsCutIntoPieces(t *testing.T) {
+	t.Parallel()
+	var words []string
+	for i := range 200 {
+		words = append(words, fmt.Sprintf("Row%d $%dm", i, i))
+	}
+	text := strings.Join(words, " ")
+	got := pieces("Upshift holds $633m. " + text)
+	if got[0] != "Upshift holds $633m." || len(got) < 10 {
+		t.Fatalf("%d pieces, the first %q", len(got), got[0])
+	}
+	for i, p := range got[1:] {
+		if !strings.Contains(text, p) || len([]rune(p)) > againMost {
+			t.Errorf("the piece %q is not the page's own, or over %d letters", p, againMost)
+		}
+		if i > 0 && strings.Index(text, p) >= strings.Index(text, got[i])+len(got[i]) {
+			t.Errorf("the piece %q does not overlap the one before", p)
+		}
+	}
+	if last := got[len(got)-1]; !strings.HasSuffix(text, last) {
+		t.Errorf("the last piece is %q, want the end of the text", last)
+	}
+}
+
+// The page that would answer a question is read before the web is searched,
+// in the turn before the last, and the web is not asked once it answered.
+// The web is asked while there is no such page.
+func TestThePlaceThatWouldKnowIsAskedBeforeTheWeb(t *testing.T) {
+	t.Parallel()
+	const place, web = "https://defillama.example/protocol/relay", "https://web.example/relay"
+	for _, answers := range []bool{true, false} {
+		t.Run(fmt.Sprint(answers), func(t *testing.T) {
+			t.Parallel()
+			s, items := story()
+			items[0].Links = nil
+			says := "The relay earns nothing at all."
+			if answers {
+				says = "The relay earns $4 million a year."
+			}
+			var order []string
+			m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
+				page := strings.SplitN(strings.SplitN(user, "Page: ", 2)[1], "\n", 2)[0]
+				if page == place || page == web {
+					order = append(order, page)
+				}
+				return `{"facts":[],"links":[],"note":"nothing"}`
+			}, again: func(user string) string {
+				if i := strings.Index(user, `"The relay earns $4 million a year."`); i >= 0 {
+					return `{"q1":{"from":1,"says":"$4 million a year","answers":"yes"}}`
+				}
+				return `{}`
+			}}
+			run := Run{Model: m.ask, Read: pages{place: {Title: "Relay", Text: says}, web: {Title: "Devnet 3", Text: "Devnet 3 has a relay."}}.read,
+				Place: func(_ context.Context, _ store.Research, open []store.Question, fresh func(string) bool) []store.Lead {
+					if !fresh(place) {
+						t.Error("the place is asked for once it was read")
+					}
+					return []store.Lead{{Link: place, Why: FromPlace, Step: 1, For: []int{1}}}
+				},
+				Seek: func(_ context.Context, _ store.Research, open []store.Question, _ func(string) bool) []store.Lead {
+					if open[len(open)-1].ID != 1 {
+						return nil
+					}
+					order = append(order, "asked")
+					return []store.Lead{{Link: web, Why: FromWeb, Step: 1, For: []int{1}}}
+				}}
+			s.Research = &store.Research{Runs: 1, Questions: []store.Question{{ID: 1, Text: "How much does the relay earn?", Own: true, State: store.QuestionUnfound}}}
+			res, got, err := run.Research(context.Background(), s, items)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []string{place}
+			if !answers {
+				want = []string{place, "asked", web}
+			}
+			if !slices.Equal(order, want) {
+				t.Errorf("read and asked %q, want %q", order, want)
+			}
+			if got.Placed != 1 || len(got.Answer) != 0 || (res.Questions[0].State == store.QuestionAnswered) != answers {
+				t.Errorf("%d placed, the web's answer %+v, the question %+v", got.Placed, got.Answer, res.Questions[0])
+			}
+		})
+	}
+}
+
+// A page the web gave for a question is about the story when it names what
+// the question names, though the story's headline does not. One that names
+// neither is other news.
+func TestAPageSearchedForIsAboutItsQuestion(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	s.Headline, items[0].Title, items[0].Text = "The client Lodestar passes a test", "The client Lodestar passes a test", "The client Lodestar passes a test of the foundation."
+	st := newState(&store.Research{Questions: []store.Question{{ID: 1, Text: "Which models did EthBench test?", Own: true, State: store.QuestionOpen}}}, s, items, nil, nil)
+	lead := store.Lead{Link: "https://web.example/a", Why: FromWeb, For: []int{1}}
+	about := Page{Title: "EthBench tests 17 models", Text: "The benchmark has three parts."}
+	if !st.aboutStory(lead, about) {
+		t.Error("the page on what the question names is put aside")
+	}
+	if st.aboutStory(lead, Page{Title: "Solana falls", Text: "The price fell."}) {
+		t.Error("a page that names nothing of the question is read")
+	}
+	lead.Why = ""
+	if st.aboutStory(lead, about) {
+		t.Error("a page nobody searched for is about the story by a question's name")
+	}
+}
+
+// A story whose headline names nobody is known by its numbers alone, so the
+// sentence of a page that states none of those its question names is about
+// somebody else.
+func TestAnAnswerIsOfTheSameNumbers(t *testing.T) {
+	t.Parallel()
+	st := newState(&store.Research{}, store.Story{ID: "s", Headline: "This whale swapped 4,408 $BTC"}, nil, nil, nil)
+	st.had = []Page{{Link: "https://other.example", Text: "A whale bought 18,367 ETH in 2026."}, {Link: "https://same.example", Text: "It swapped 4,408 BTC. It used THORChain."}}
+	for link, want := range map[string]bool{"https://other.example": false, "https://same.example": true} {
+		if got := st.sameNumbers("Which exchange was used for the 4,408 BTC in 2026?", again{page: link, words: "It used an exchange."}); got != want {
+			t.Errorf("%s is about the same swap: %v, want %v", link, got, want)
+		}
+	}
+	if !st.sameNumbers("Which exchange was used in 2026?", again{words: "It used an exchange."}) {
+		t.Error("a question with no number of its own is held to one")
+	}
+}

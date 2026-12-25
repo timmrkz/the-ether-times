@@ -140,6 +140,10 @@ type Linked struct {
 	URL   string `json:"url"`
 	Title string `json:"title,omitempty"`
 	Text  string `json:"text,omitempty"`
+	// Whole is the page's text further than Text, which is its start, as
+	// far as its reader keeps one, never written: research looks through
+	// it for the answer to a question, see research.Page.
+	Whole string `json:"-"`
 	// Followed says the kind that knows the link's site read it, rather
 	// than the item's source saying it beside the link, so a later item
 	// with the same link takes it and the link is not read again.

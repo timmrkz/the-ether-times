@@ -62,20 +62,25 @@ const openingSystem = `You read what Ethereum news sources posted about one piec
 	`Answer with JSON.`
 
 // gapSystem says what the gap question asks: which of the questions
-// research left open to search for, and the page that would answer it, in
-// that page's own voice.
-const gapSystem = `Research on an Ethereum story left questions open. One of them can be searched for on the web. ` +
-	`Pick the one whose answer would add most to a short blurb about the story and that a page published by now can state as a fact: who, what, which, when, how much, how it works, or the reason somebody gave. ` +
-	`Never pick one that asks for a guess at the future, an opinion, or an effect on a market, a price or a sentiment, that is answered by what research found, or that is too vague to find. ` +
-	`Answer question 0 and leave the rest empty when none is left. ` +
-	`Otherwise say who would publish the answer: the team, project, company or person whose own page would state it, by its name, or leave it empty rather than guess. ` +
-	`Say what kind of page would state it. A number over time is a dashboard. ` +
-	`Then write the first two sentences of that page as its maker would open it, in their own voice, with the names and numbers the question gives. ` +
-	`Never write as a reporter. Answer with JSON.`
+// research left open anybody can have written the answer to, and where the
+// first of them is asked. It once also wrote the opening of the page that
+// would answer, its answer guessed, as openingSystem does, and of 7 such
+// openings sent on 24 and 25 December 2026 one named no Bank of Japan where
+// the question was about it. A question is asked in its own words.
+const gapSystem = `Research on an Ethereum story left questions open. Say which of them can be looked up, and where to look for the first of these. ` +
+	`facts is the numbers of the questions that ask for something somebody can have written down by now: who, what, which, when, how much, how it works, or the reason somebody gave. ` +
+	`Leave out one that asks for a guess at the future, an opinion, what something means, or an effect on a market, a price, a risk or a sentiment. Leave out one answered by what research found. ` +
+	`Then, for the first question of facts alone, who would know: the team, project, company, authority or person it is about, whose own page would state the answer, by its name alone, or empty rather than a guess. ` +
+	`kind is the kind of page that would state it. An amount somebody holds, earns or trades now or over time is a dashboard. What a new version of a program does or needs is release notes. ` +
+	`words is that question as you would type it into a search engine: the full names it is about, taken from the story where the question only says it or they, and what it asks for, in at most 15 words. Never a guess at its answer. ` +
+	`With no fact left, facts is empty and so is the rest. Answer with JSON.`
 
-// GapAsk is the question that picks one of questions, which research on
-// the story of headline, about core, left open, and writes the opening
-// of the page that would answer it.
+// wordsMost is the most letters of a gap's words.
+const wordsMost = 200
+
+// GapAsk is the question that says which of questions, which research on
+// the story of headline, about core, left open, can be looked up, and where
+// the first of them is.
 func GapAsk(questions []string, headline, core string) Ask {
 	var user strings.Builder
 	user.WriteString("The story: " + cut(headline, 300) + "\n")
@@ -86,52 +91,66 @@ func GapAsk(questions []string, headline, core string) Ask {
 	for i, q := range questions {
 		fmt.Fprintf(&user, "\n%d. %s", i+1, cut(oneLine(q), 400))
 	}
-	return Ask{System: gapSystem, User: user.String(), Schema: gapSchema(len(questions)), MaxTokens: 200}
+	return Ask{System: gapSystem, User: user.String(), Schema: gapSchema(len(questions)), MaxTokens: 160}
 }
 
 // gapSchema is the answer to GapAsk of n questions.
 func gapSchema(n int) string {
-	return `{"type":"object","additionalProperties":false,"required":["question","maker","kind","opening"],"properties":{` +
-		`"question":{"type":"integer","minimum":0,"maximum":` + strconv.Itoa(n) + `},` +
-		`"maker":{"type":"string","maxLength":120},` +
+	return `{"type":"object","additionalProperties":false,"required":["facts","who","kind","words"],"properties":{` +
+		`"facts":{"type":"array","maxItems":` + strconv.Itoa(n) + `,"items":{"type":"integer","minimum":1,"maximum":` + strconv.Itoa(n) + `}},` +
+		`"who":{"type":"string","maxLength":120},` +
 		`"kind":{"enum":` + quoted(PageKinds) + `},` +
-		`"opening":{"type":"string","maxLength":` + fmt.Sprint(openingMost) + `}}}`
+		`"words":{"type":"string","maxLength":` + strconv.Itoa(wordsMost) + `}}}`
 }
 
-// Gap is the open question the model picked to search for, by its place
-// in the questions asked, from 0, and the opening of the page that would
-// answer it. Question is -1 when no page would answer any.
+// Gap is what looking for an answer to the questions research left open
+// starts from. Facts is those anybody can have written the answer to, by
+// their place in the questions asked, from 0, in their order. The rest is of
+// the first of them: Who would know, the Kind of page that would state it,
+// and the Words to search with.
 type Gap struct {
-	Question int
-	Opening
+	Facts            []int
+	Who, Kind, Words string
 }
 
 // ParseGap reads the model's answer to GapAsk of n questions.
 func ParseGap(answer string, n int) (Gap, error) {
 	var v struct {
-		Question *int    `json:"question"`
-		Maker    *string `json:"maker"`
-		Kind     *string `json:"kind"`
-		Opening  *string `json:"opening"`
+		Facts *[]int  `json:"facts"`
+		Who   *string `json:"who"`
+		Kind  *string `json:"kind"`
+		Words *string `json:"words"`
 	}
 	if err := decode(answer, &v); err != nil {
 		return Gap{}, err
 	}
-	if v.Question == nil || *v.Question < 0 || *v.Question > n {
+	if v.Facts == nil || v.Who == nil || v.Kind == nil || v.Words == nil {
+		return Gap{}, errors.New("it left out the facts, who knows, the kind or the words")
+	}
+	facts := slices.Clone(*v.Facts)
+	slices.Sort(facts)
+	facts = slices.Compact(facts)
+	if len(facts) == 0 {
+		return Gap{}, nil
+	}
+	if facts[0] < 1 || facts[len(facts)-1] > n {
 		return Gap{}, errors.New("it named a question there is not")
 	}
-	if *v.Question == 0 {
-		return Gap{Question: -1}, nil
+	for i := range facts {
+		facts[i]--
 	}
-	o, err := openingOf(v.Maker, v.Kind, v.Opening)
-	if err != nil {
-		return Gap{}, err
+	g := Gap{Facts: facts, Who: cut(*v.Who, 120), Kind: oneLine(*v.Kind), Words: cut(*v.Words, wordsMost)}
+	if !slices.Contains(PageKinds, g.Kind) {
+		return Gap{}, errors.New("it named a kind of page there is not")
 	}
-	return Gap{Question: *v.Question - 1, Opening: o}, nil
+	if g.Words == "" {
+		return Gap{}, errors.New("it wrote no words to search with")
+	}
+	return g, nil
 }
 
-// PickGap asks m which of questions to search for, see GapAsk, asked
-// again once when the answer does not fit.
+// PickGap asks m which of questions can be looked up, and where, see
+// GapAsk, asked again once when the answer does not fit.
 func PickGap(ctx context.Context, m Model, questions []string, headline, core string) (Gap, error) {
 	return askFor(ctx, m, GapAsk(questions, headline, core), func(a string) (Gap, error) { return ParseGap(a, len(questions)) }, tries)
 }
