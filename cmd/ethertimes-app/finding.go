@@ -8,6 +8,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/discover"
 	istore "ethertimes/internal/store"
 )
@@ -136,12 +137,15 @@ func (f *finding) begin(find func(context.Context, func(discover.Progress)) (dis
 func (f *finding) run(ctx context.Context, cancel context.CancelFunc, find func(context.Context, func(discover.Progress)) (discover.Result, error), after bool) {
 	started := time.Now()
 	end := SourceFindingEnd{}
+	ctx, timing := startTimed(ctx, "find sources", !after, trace.Yes("after", after))
 	defer f.runs.Done()
 	defer func() {
 		if v := recover(); v != nil {
 			theLog.line(zerolog.ErrorLevel, "sources").Str("stack", string(debug.Stack())).Msgf("finding sources stopped unexpectedly: %v", v)
 			end.Error = fmt.Sprintf("Finding sources stopped unexpectedly: %v", v)
 		}
+		// Before cancel, which would make it look stopped.
+		endTimed(ctx, timing, failedWith(end.Error))
 		cancel()
 		if end.At.IsZero() {
 			end.At = time.Now()

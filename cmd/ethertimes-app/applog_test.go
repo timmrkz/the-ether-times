@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"ethertimes/engine"
+	"ethertimes/engine/trace"
 	"ethertimes/internal/stories"
 
 	"github.com/rs/zerolog"
@@ -542,10 +543,12 @@ func (l *appLog) close() {
 	defer l.mu.Unlock()
 	l.root.Store(nil)
 	l.stepsRoot.Store(nil)
+	l.timesRoot.Store(nil)
 	if l.file != nil {
 		_ = l.file.Close()
 		_ = l.steps.Close()
-		l.file, l.steps = nil, nil
+		_ = l.times.Close()
+		l.file, l.steps, l.times = nil, nil, nil
 	}
 }
 
@@ -567,11 +570,12 @@ func TestTheLogSaysHowEachAskEnded(t *testing.T) {
 		}
 		return true, nil
 	})
-	askEnded(ask, engine.Answer{Finish: "stop", Took: 1500 * time.Millisecond, PromptTokens: 900, Written: 40, Kept: 700}, "whole", nil)
-	askEnded(ask, engine.Answer{Finish: "length"}, "cut", nil)
-	askEnded(ask, engine.Answer{}, "", errors.New("the local model did not answer"))
-	askEnded(ask, engine.Answer{Finish: "length", Written: 1200}, "", errors.New("the local model wrote nothing"))
-	askEnded(ask, engine.Answer{}, "", context.Canceled)
+	askEnded(context.Background(), ask, engine.Answer{Finish: "stop", Took: 1500 * time.Millisecond, PromptTokens: 900, Written: 40, Kept: 700}, "whole", nil)
+	askEnded(context.Background(), ask, engine.Answer{Finish: "length"}, "cut", nil)
+	askEnded(context.Background(), ask, engine.Answer{}, "", errors.New("the local model did not answer"))
+	askEnded(context.Background(), ask, engine.Answer{Finish: "length", Written: 1200}, "", errors.New("the local model wrote nothing"))
+	ctx, _ := trace.Start(trace.NewRecorder(func() time.Time { return testNow }, func(trace.Ended) {}).On(context.Background()), "ask")
+	askEnded(ctx, ask, engine.Answer{}, "", context.Canceled)
 	lines := read()
 	if len(lines) != 5 {
 		t.Fatalf("%d lines, want one an ask: %v", len(lines), lines)
@@ -582,7 +586,7 @@ func TestTheLogSaysHowEachAskEnded(t *testing.T) {
 		{"level": "warn", "ended": "length", "fits": false},
 		{"level": "warn", "error": "the local model did not answer"},
 		{"level": "warn", "error": "the local model wrote nothing", "ended": "length", "wrote": 1200.0},
-		{"level": "info", "error": "context canceled"},
+		{"level": "info", "error": "context canceled", "span": "1"},
 	} {
 		has(t, lines[i], named)
 		has(t, lines[i], want)

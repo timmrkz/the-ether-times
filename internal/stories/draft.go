@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"ethertimes/engine/num"
+	"ethertimes/engine/trace"
 	"ethertimes/internal/store"
 )
 
@@ -1086,18 +1087,21 @@ func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, 
 			// written outside the brief went unheard until he pressed Write,
 			// report of 13 December 2026. The pages it links to are read
 			// only by his Write.
-			s, err := e.wanted(ctx, named(s, in.tags), s.Note, r)
+			at, one := trace.Start(ctx, "draft a story", trace.Word("story", s.ID))
+			s, err := e.wanted(at, named(s, in.tags), s.Note, r)
 			if err != nil {
+				one.End(err)
 				return err
 			}
-			drafts, err := e.round(ctx, set, set.variants, r, nil, func(angles []Angle) Ask {
+			drafts, err := e.round(at, set, set.variants, r, nil, func(angles []Angle) Ask {
 				return DraftAsk(s, set.brief, set.style, in.blurbs, angles, set.words, in.today, in.items, in.names, s.Note, nil)
 			})
 			if err == nil {
-				drafts = e.checked(ctx, r, drafts, func(drafts []store.Draft) factCheck {
+				drafts = e.checked(at, r, drafts, func(drafts []store.Draft) factCheck {
 					return BackedCheck(s, drafts, in.items, in.names, s.Note, nil)
 				})
 			}
+			one.End(err)
 			switch {
 			case errors.Is(err, ErrNoFit):
 				r.Unfit++
@@ -1419,7 +1423,9 @@ const echoNamed = 3
 // told of them, is the last. A round with no draft at all does not fit,
 // and the story is drafted at the next run or Write. r counts the asks,
 // the blurbs off the band, the copies and what the rules left out.
-func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, before []store.Draft, ask func(angles []Angle) Ask) ([]store.Draft, error) {
+func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, before []store.Draft, ask func(angles []Angle) Ask) (_ []store.Draft, err error) {
+	ctx, writing := trace.Start(ctx, "write the drafts", trace.Int("wanted", want))
+	defer func() { writing.End(err) }()
 	var (
 		drafts []store.Draft
 		copies []store.Draft

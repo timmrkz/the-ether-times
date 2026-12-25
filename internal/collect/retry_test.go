@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"ethertimes/engine/trace/tracetest"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
@@ -79,9 +80,28 @@ func TestASourceThatFailsForAMomentIsAskedAgainLater(t *testing.T) {
 	w := &waited{}
 	col := &Collector{Store: st, Parallel: 1, Wait: w.wait, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: r}}}
 	var told []Progress
-	res, err := col.Collect(context.Background(), func(p Progress) { told = append(told, p) })
+	ctx, spans := tracetest.On(context.Background(), st.Now)
+	res, err := col.Collect(ctx, func(p Progress) { told = append(told, p) })
 	if err != nil {
 		t.Fatal(err)
+	}
+	// Each ask and each wait is timed, with which source it was.
+	if got, want := spans.Tree(), `read the briefs before
+read a source failed source=1 kind=feed try=1 found=0
+read a source failed source=2 kind=feed try=1 found=0
+read a source source=3 kind=feed try=1 found=1
+read a source failed source=4 kind=feed try=1 found=0
+save what was read
+wait to ask again sources=2
+read a source source=1 kind=feed try=2 found=1
+read a source failed source=4 kind=feed try=2 found=0
+save what was read
+wait to ask again sources=1
+read a source failed source=4 kind=feed try=3 found=0
+save what was read
+save what was read
+`; got != want {
+		t.Errorf("the spans are\n%s\nwant\n%s", got, want)
 	}
 	if want := map[string]int{"busy": 2, "gone": 1, "fine": 1, "down": 3}; !sameCounts(r.asks, want) {
 		t.Errorf("asked %v, want %v", r.asks, want)

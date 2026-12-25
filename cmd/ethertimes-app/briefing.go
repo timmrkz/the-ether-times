@@ -14,6 +14,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/brief"
 	"ethertimes/internal/keys"
 	"ethertimes/internal/publish"
@@ -95,7 +96,7 @@ func (s *EtherTimes) Polish(id string) (review.Today, error) {
 }
 
 // draft is Redraft, or Polish with polish.
-func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) {
+func (s *EtherTimes) draft(id, asked string, polish bool) (_ review.Today, err error) {
 	brief, err := s.open()
 	if err != nil {
 		return review.Today{}, err
@@ -109,6 +110,12 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) 
 	// leaves the story to this Write while it runs, see redrafts.
 	ctx, done := s.begin(brief, id, workAs{})
 	defer done()
+	name := "write"
+	if polish {
+		name = "polish"
+	}
+	ctx, run := startTimed(ctx, name, true, trace.Word("story", id))
+	defer func() { endTimed(ctx, run, err) }()
 	// The user waits on the Write they pressed, so research's asks wait
 	// while it runs, see engine.Machine.HoldBehind.
 	if s.holdBehind != nil {
@@ -256,6 +263,20 @@ type workAs struct {
 	// taken in began, so Undo knows whether the act it takes back
 	// started it, see redrafts.left.
 	after int64
+}
+
+// by says who began the work, for its line in the timings: a press, the
+// taking in of a story, the app itself, or the app coming back.
+func (w workAs) by() string {
+	switch {
+	case w.resumed:
+		return "relaunch"
+	case w.byApp:
+		return "app"
+	case w.taken:
+		return "taken in"
+	}
+	return "press"
 }
 
 // errStopped is why work Tim stopped by hand ended.

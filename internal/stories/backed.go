@@ -10,6 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/store"
 )
 
@@ -514,6 +515,8 @@ func askChecked[T any](ctx context.Context, e *Editor, r *Result, a Ask, parse f
 // the drafts as they are and marks nothing: Tim reads the sources
 // himself.
 func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, check func(drafts []store.Draft) factCheck) []store.Draft {
+	ctx, checking := trace.Start(ctx, "check the facts")
+	defer func() { checking.End(ctx.Err()) }()
 	c := check(drafts)
 	rulings, ok := e.lookTwice(ctx, r, c)
 	if !ok {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/collect"
 	"ethertimes/internal/discover"
 	"ethertimes/internal/review"
@@ -240,6 +241,13 @@ func (c *collecting) begin(collect bool) Collecting {
 // with its reason, and the app carries on.
 func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collecting bool, reading chan struct{}) {
 	var end CollectionEnd
+	// The work after a collection, carried on or asked for by an act, reads
+	// no source, so it is a run by another name.
+	name := "collect"
+	if !collecting {
+		name = "work on the stories"
+	}
+	ctx, timing := startTimed(ctx, name, collecting)
 	// Done last, after the run it may start again as it ends.
 	defer c.runs.Done()
 	// What was read is written by the time the collection returns, or
@@ -252,6 +260,8 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 			theLog.line(zerolog.ErrorLevel, "collect").Str("stack", string(debug.Stack())).Msgf("the collection stopped unexpectedly: %v", v)
 			end.Error = fmt.Sprintf("The collection stopped unexpectedly: %v", v)
 		}
+		// Before cancel, which would make it look stopped.
+		endTimed(ctx, timing, failedWith(end.Error))
 		cancel()
 		c.mu.Lock()
 		// The work after a collection, run by itself, ends with the
@@ -277,7 +287,9 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 	defer func() { c.keepEnd(&end, laps.End(cmp.Or(edited, time.Now())), laps.Units()) }()
 	if collecting {
 		if c.handed != nil {
-			c.handed(ctx)
+			at, step := trace.Start(ctx, "look for the brief on Substack")
+			c.handed(at)
+			step.End(ctx.Err())
 		}
 		laps.At(stepRead, time.Now())
 		// The embedding model is asked about each source's new items
@@ -289,10 +301,15 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 			ahead = c.editor().Ahead(ctx)
 		}
 		var brief string
-		end, brief = c.collect(ctx, ahead)
+		at, step := trace.Start(ctx, "read the sources")
+		end, brief = c.collect(at, ahead)
+		step.Know(trace.Int("sources", end.Sources), trace.Int("found", end.Found), trace.Int("failed", end.Failed))
+		endTimed(ctx, step, failedWith(end.Error))
 		c.read(reading)
 		laps.Count(stepRead, end.Sources)
+		_, step = trace.Start(ctx, "finish asking the embedding model")
 		c.keepAhead(ahead, brief, &laps, !end.Stopped && end.Error == "")
+		step.End(ctx.Err())
 		if end.Stopped || end.Error != "" {
 			return
 		}
@@ -313,7 +330,13 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 		}()
 		defer func() { <-looked }()
 	}
-	c.edit(ctx, &end, &laps)
+	if collecting {
+		at, step := trace.Start(ctx, "work on the stories")
+		c.edit(at, &end, &laps)
+		endTimed(ctx, step, failedWith(end.Error))
+	} else {
+		c.edit(ctx, &end, &laps)
+	}
 	edited = time.Now()
 	// Find sources runs a batch of its own after a collection, once the
 	// judge is done with the stories, so it asks the model after them and
@@ -338,7 +361,9 @@ func (c *collecting) field(ctx context.Context) {
 		}
 	}()
 	started := time.Now()
-	res, err := c.fielder.Field(ctx)
+	at, step := trace.Start(ctx, "look at the field")
+	res, err := c.fielder.Field(at)
+	step.End(err)
 	for _, src := range res.Added {
 		theLog.line(zerolog.InfoLevel, "sources").Int64("source", src.ID).Str("kind", string(src.Kind)).Str("by", src.By).
 			Str("address", src.Address).Str("why", src.Why).Msg("a home on the field was added")
@@ -554,7 +579,9 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 		Int64("ms", time.Since(started).Milliseconds()).Msg("the work on the stories ended")
 	logJoins(res)
 	if err == nil && !res.Stopped {
+		_, step := trace.Start(ctx, "queue and take in")
 		c.autoQueue(res.Brief)
+		step.End(nil)
 	}
 	// How close the embedding model put the day's items, by pairs at each
 	// step, so the tie of meaning can be set from the Mac's own runs.

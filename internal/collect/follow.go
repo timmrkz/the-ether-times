@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/keys"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
@@ -164,6 +165,11 @@ func (f *follower) followLate(ctx context.Context, items []store.Item, room *sou
 			line = append(line, wait{it.ID, link})
 		}
 	}
+	if len(line) > 0 {
+		var following *trace.Span
+		ctx, following = trace.Start(ctx, "follow the links left over", trace.Int("links", len(line)))
+		defer func() { following.End(ctx.Err()) }()
+	}
 	out := map[string]lateLinks{}
 	var mu sync.Mutex
 	next := 0
@@ -289,7 +295,9 @@ func (f *follower) read1(ctx context.Context, link string, kind Kind, e *followe
 			return
 		}
 	}
-	got, err := kind.Follow.Follow(ctx, link, key)
+	at, reading := trace.Start(ctx, "follow a link")
+	got, err := kind.Follow.Follow(at, link, key)
+	reading.End(err)
 	if err != nil {
 		// A link refused for the limit, or cut short by the stop, is no
 		// link that cannot be read, so it is read at the next collection.
