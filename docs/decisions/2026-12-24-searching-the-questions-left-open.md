@@ -120,7 +120,9 @@ The search is a turn of research, 3, with the one place for the limits.
   story's own questions lose one page to the search.
 - `discover`, layer 3, says whether, for which question and what is
   asked. The model picks the question the drafts need most that a page
-  can state, or none, and writes the opening of that page.
+  can state, or none, and writes the opening of that page. A question the
+  user's note asks is sent as it stands, see
+  [the note steers research](2026-12-25-the-note-steers-research-and-drafts.md).
   - A story of the user's own is never searched for. Its core is written
     from their note, which stays on their Mac.
   - Searches at Exa now count as spent, so two researches at once never

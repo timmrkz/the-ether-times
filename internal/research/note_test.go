@@ -2,6 +2,7 @@ package research
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"slices"
 	"strconv"
@@ -65,7 +66,7 @@ func TestANoteIsSplitIntoTheQuestionsItAsks(t *testing.T) {
 	if !slices.Equal(got[0].Subject, []string{"Goliath", "prop AMM"}) || !slices.Equal(got[1].Subject, []string{"Goliath"}) {
 		t.Errorf("subjects %v and %v, want what the note says, never Uniswap", got[0].Subject, got[1].Subject)
 	}
-	if res.Note != noteKey(s.Note) {
+	if res.Note != stories.NoteKey(s.Note) {
 		t.Errorf("the note split is kept as %q", res.Note)
 	}
 	s.Research = &res
@@ -135,7 +136,7 @@ func TestANoteForTheDraftAloneAsksNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := noteQuestions(res); len(got) != 0 || res.Note != noteKey(s.Note) || len(res.Trail) == 0 {
+	if got := noteQuestions(res); len(got) != 0 || res.Note != stories.NoteKey(s.Note) || len(res.Trail) == 0 {
 		t.Errorf("note questions %+v, note %q, %d pages, want none, the note kept and the run read on", got, res.Note, len(res.Trail))
 	}
 }
@@ -200,20 +201,21 @@ func TestANoteChangedWhileResearchRunsIsSplitAgain(t *testing.T) {
 }
 
 // Go keeps of a split what the note holds: a question once, at most
-// three, and of a subject only the terms the note or headline says, as
-// written or with its spaces and hyphens gone.
+// three, of a subject only the terms the note or headline says, as
+// written or with its spaces and hyphens gone, and as its words only a run
+// of the note's.
 func TestASplitKeepsOnlyWhatTheNoteSays(t *testing.T) {
 	t.Parallel()
 	got := held([]noteQuestion{
-		{Question: "  Is it a  prop AMM? ", Subject: []string{"prop-AMM", "Solana", "A"}},
+		{Question: "  Is it a  prop AMM? ", Words: "is goliath\n a propAMM", Subject: []string{"prop-AMM", "Solana", "A"}},
 		{Question: "Is it a prop AMM?", Subject: []string{"prop AMM"}},
 		{Question: "", Subject: []string{"Goliath"}},
-		{Question: "Who runs Goliath?", Subject: []string{"Goliath", "Goliath"}},
-		{Question: "When?", Subject: nil},
+		{Question: "Who runs Goliath?", Words: "Is Goliath run", Subject: []string{"Goliath", "Goliath"}},
+		{Question: "When?", Words: "?", Subject: nil},
 		{Question: "Why?", Subject: []string{"Goliath"}},
-	}, "Is Goliath a propAMM? Goliath goes live")
+	}, "Is Goliath a propAMM?", "Goliath goes live", nil)
 	want := []noteQuestion{
-		{Question: "Is it a prop AMM?", Subject: []string{"prop-AMM"}},
+		{Question: "Is it a prop AMM?", Words: "is goliath a propAMM", Subject: []string{"prop-AMM"}},
 		{Question: "Who runs Goliath?", Subject: []string{"Goliath"}},
 		{Question: "When?"},
 	}
@@ -221,8 +223,58 @@ func TestASplitKeepsOnlyWhatTheNoteSays(t *testing.T) {
 		t.Fatalf("held %+v, want %+v", got, want)
 	}
 	for i := range want {
-		if got[i].Question != want[i].Question || !slices.Equal(got[i].Subject, want[i].Subject) {
+		if got[i].Question != want[i].Question || got[i].Words != want[i].Words || !slices.Equal(got[i].Subject, want[i].Subject) {
 			t.Errorf("question %d is %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}
+
+// A question is made only from words of the note that ask something: what
+// the user states is theirs to state, and an answer to it is none.
+func TestWhatTheUserOnlyStatesIsNoQuestion(t *testing.T) {
+	t.Parallel()
+	for words, want := range map[string]bool{
+		"why our assets are leaving the sky vault":           true,
+		"It's unclear what RFQ means here":                   true,
+		"I cannot confirm the numbers":                       true,
+		"is this just like a generic automated market maker": true,
+		"the migration, really?":                             true,
+		"unklar ist der Grund":                               true,
+		"Was ist ein prop AMM":                               true,
+		"Monad is also not Ethereum":                         false,
+		"that was the largest one":                           false,
+		"multiple orgs together build a shared verifier":     false,
+	} {
+		got := held([]noteQuestion{{Question: "Which?", Words: words}}, words, "", nil)
+		if (len(got) == 1) != want {
+			t.Errorf("of %q the questions are %+v, want one: %v", words, got, want)
+		}
+	}
+}
+
+// A name dictation got wrong by a letter is asked for as the headline has it,
+// and a word that is another name, or one of the language, stays.
+func TestANameMisheardIsWrittenAsTheHeadlineHasIt(t *testing.T) {
+	t.Parallel()
+	known := func(word string) (small, capital int) {
+		switch word {
+		case "stark":
+			return 0, 9
+		case "bridges":
+			return 9, 1
+		}
+		return 0, 0
+	}
+	for _, c := range []struct{ said, headline, want string }{
+		{"What is Bob AMM?", "bopAMM up 289 % in a week in Prop AMM volume", "What is bopAMM?"},
+		{"What is a prop AM?", "Goliath, a PropAMM, climbs", "What is a PropAMM?"},
+		{"When did Aztek's rollup become stage two?", "Weekly operations on Aztec down", "When did Aztec's rollup become stage two?"},
+		{"What does Stark do?", "Spark lends more", "What does Stark do?"},
+		{"Which Bridges are used?", "Bridged tokens at a high", "Which Bridges are used?"},
+		{"Who runs Swarm?", "Swarm moves to Ethereum", "Who runs Swarm?"},
+	} {
+		if got := heard(c.said, c.headline, known); got != c.want {
+			t.Errorf("%q on %q is %q, want %q", c.said, c.headline, got, c.want)
 		}
 	}
 }
@@ -232,7 +284,7 @@ func TestASplitKeepsOnlyWhatTheNoteSays(t *testing.T) {
 // of its subject a name the note or the headline holds, and the note's
 // link read or waiting, whatever the split said.
 func FuzzANoteOnAnySplit(f *testing.F) {
-	f.Add("Is Goliath a prop AMM? See https://goliath.example/docs", `{"questions":[{"question":"Is Goliath a prop AMM?","subject":["prop AMM","Uniswap","is"]}]}`)
+	f.Add("Is Goliath a prop AMM? See https://goliath.example/docs", `{"questions":[{"question":"Is Goliath a prop AMM?","subject":["prop AMM","Uniswap","is"],"words":"Is Goliath"}]}`)
 	f.Add("Shorter. https://goliath.example/docs", `{"questions":[]}`)
 	f.Add("Why? https://goliath.example/docs", `{"chain":"","score":5}`)
 	f.Add("", "null")
@@ -255,11 +307,14 @@ func FuzzANoteOnAnySplit(f *testing.F) {
 			if q.State != store.QuestionAside {
 				open++
 			}
+			if !strings.Contains(strings.Join(words(note), " "), strings.Join(words(q.Words), " ")) {
+				t.Fatalf("the words %q of %+v are not in the note", q.Words, q)
+			}
 			if len(q.Subject) > subjectsMost {
 				t.Fatalf("question %+v is about more than %d terms", q, subjectsMost)
 			}
 			for _, term := range q.Subject {
-				if !names(noteKey(note)+" "+s.Headline, term) {
+				if !names(stories.NoteKey(note)+" "+s.Headline, term) {
 					t.Fatalf("the term %q of %+v is not in the note or the headline", term, q)
 				}
 			}
@@ -346,6 +401,9 @@ func TestAFactOffTheSubjectNeverClosesTheNotesQuestion(t *testing.T) {
 		t.Fatal(err)
 	}
 	note := noteQuestions(res)
+	if len(note) == 1 && !slices.Equal(note[0].Beside, note[0].Answer) {
+		t.Errorf("of the facts %v tied to the note's question %v are about something else, want all of them", note[0].Answer, note[0].Beside)
+	}
 	if len(note) != 1 || note[0].State == store.QuestionAnswered || len(note[0].Answer) == 0 {
 		t.Errorf("the note's question is %+v, want the dashboard's bopAMM fact tied to it by the plan and the question still open", note)
 	}
@@ -426,5 +484,216 @@ func TestANameIsFoundOnlyAsWholeWords(t *testing.T) {
 		if got := names(c.text, c.term); got != c.want {
 			t.Errorf("names(%q, %q) is %v, want %v", c.text, c.term, got, c.want)
 		}
+	}
+}
+
+// A note that asks why the news happened asks the question every story has
+// for that, once: a fact that only names its subject answers nothing, as 80
+// million ARB for another chain had closed the user's "why was the surge
+// even happening" on 20 December 2026, and what a page gives as the reason
+// does. It keeps the note's words, is the first searched for, and goes back
+// to the story's own once the note asks something else.
+func TestANoteThatAsksWhyIsAnsweredOnlyByAReason(t *testing.T) {
+	t.Parallel()
+	const asks = "Why did the client teams start devnet 3?"
+	for _, says := range []bool{false, true} {
+		s, items := story()
+		s.Note = "Interesting if we knew why devnet 3 was started."
+		m := &model{narrow: keepAll, plan: noPlan, tied: tiedBy("Client teams", "the teams", "Devnet 3 runs because client teams started it on Monday."), split: func(string) string {
+			return `{"questions":[{"words":"why devnet 3 was started","question":"` + asks + `","subject":["devnet 3"],"asks":"reason"}],"part":"none"}`
+		}, note: func(user string) string {
+			if questionOf(user, "Why did") != 0 {
+				t.Error("the page is asked why beside its facts too")
+			}
+			return `{"facts":[{"quote":"Client teams started devnet 3 on Monday","answers":[1,2]}],"links":[],"note":"x"}`
+		}, why: func(user string) string {
+			if !strings.Contains(user, "The question: "+asks) {
+				t.Errorf("the page is asked %q, want the note's words", user)
+			}
+			if says {
+				return `{"why":[{"quote":"Client teams started devnet 3 on Monday","kind":"reason"}]}`
+			}
+			return `{"why":[]}`
+		}}
+		var open []store.Question
+		run := Run{Model: m.ask, Read: pages{}.read, Questions: []string{"What exactly happened?"},
+			Seek: func(_ context.Context, _ store.Research, wanted []store.Question, _ func(string) bool) []store.Lead {
+				open = wanted
+				return nil
+			}}
+		res, _, err := run.Research(context.Background(), s, items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := noteQuestions(res)
+		if len(got) != 1 || !got[0].Reason || got[0].Text != asks || (got[0].State == store.QuestionAnswered) != says {
+			t.Errorf("with a reason %v the note asks %+v, want the one question for the reason, answered only by one", says, got)
+		}
+		if !says && (len(open) == 0 || !open[0].Note || !open[0].Reason) {
+			t.Errorf("the web is asked for %+v, want what the note asks first", open)
+		}
+		s.Note, s.Research = "Keep it short.", &res
+		m.split = func(string) string { return `{"questions":[],"part":"none"}` }
+		m.why = func(string) string { return `{"why":[]}` }
+		if res, _, err = run.Research(context.Background(), s, items); err != nil {
+			t.Fatal(err)
+		}
+		if i := slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.Reason }); i < 0 || res.Questions[i].Note || res.Questions[i].Text == asks || res.Questions[i].State == store.QuestionAside {
+			t.Errorf("once the note asks nothing the questions are %+v, want the reason the story's own again", res.Questions)
+		}
+	}
+}
+
+// What the note asks is searched for on the web whatever leads are left
+// for it, before what the story raised itself. What Ethereum's share
+// answers is not, and neither is a note no model could split, which is the
+// note itself.
+func TestTheWebIsAskedForWhatTheNoteAsksFirst(t *testing.T) {
+	t.Parallel()
+	st := &state{res: &store.Research{Note: "What does it mean for stakers, and for Ethereum?", Questions: []store.Question{
+		{ID: 1, Text: "Compared to what?", State: store.QuestionOpen},
+		{ID: 2, Text: "Who runs it?", Own: true, State: store.QuestionUnfound},
+		{ID: 3, Text: "What does it mean for stakers?", Note: true, State: store.QuestionOpen},
+		{ID: 4, Text: "How much did it cost?", Note: true, State: store.QuestionAside},
+		{ID: 5, Text: "Why did this happen, and why now?", Reason: true, State: store.QuestionOpen},
+		{ID: 6, Text: "What does it mean for Ethereum?", Note: true, Share: &store.Share{By: "DefiLlama"}, State: store.QuestionOpen},
+	}, Frontier: []store.Lead{{Link: "https://a.example/1", For: []int{3}}}}}
+	for note, want := range map[string][]int{st.res.Note: {3, 5, 2}, "": {5, 2}} {
+		st.res.Note = note
+		var got []int
+		for _, q := range st.wanted() {
+			got = append(got, q.ID)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("of the note %q the web is asked for %v, want %v", note, got, want)
+		}
+	}
+}
+
+// A note that asks what the news means for Ethereum gets Ethereum's share
+// of what the news is about, where a dashboard counts it, and no other
+// question does.
+func TestANoteOnEthereumGetsItsShare(t *testing.T) {
+	t.Parallel()
+	shares := []store.Share{{Subject: store.ShareStablecoins, Ethereum: 46.7, By: "DefiLlama"}}
+	for _, c := range []struct {
+		asks, part string
+		judged     *store.Share
+		want       bool
+	}{
+		{asksEthereum, store.ShareStablecoins, nil, true},
+		{asksEthereum, store.ShareLending, nil, false},
+		{asksEthereum, "none", nil, false},
+		{asksEthereum, "none", &shares[0], true},
+		{"other", store.ShareStablecoins, nil, false},
+	} {
+		s, items := story()
+		s.Note, s.Share = "What does this mean for Ethereum?", c.judged
+		m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"x"}` }, split: func(string) string {
+			return `{"questions":[{"question":"What does it mean for Ethereum?","subject":["Ethereum"],"asks":"` + c.asks + `"}],"part":"` + c.part + `"}`
+		}}
+		res, _, err := Run{Model: m.ask, Read: pages{}.read, Questions: []string{"What exactly happened?"}, Shares: shares}.Research(context.Background(), s, items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := noteQuestions(res); len(got) != 1 || (got[0].Share != nil) != c.want || c.want && got[0].Share.Ethereum != 46.7 {
+			t.Errorf("%s of %s: the note asks %+v, want its share %v", c.asks, c.part, got, c.want)
+		}
+	}
+}
+
+// The question for the story's reason stays the reason's when the note asks
+// it: a page is not about the story for being read for it.
+func TestTheReasonANoteAsksKeepsItsOwnRules(t *testing.T) {
+	t.Parallel()
+	st := &state{res: &store.Research{
+		Questions: []store.Question{{ID: 7, Text: "Why did fees on Base rise?", Note: true, Reason: true, State: store.QuestionOpen}},
+	}, subject: subject{names: []string{"Base"}}}
+	if lead := (store.Lead{Link: "https://a.example/solana", For: []int{7}}); st.aboutStory(lead, Page{Link: lead.Link, Title: "Solana hack", Text: "Solana was hacked."}) {
+		t.Error("a page on Solana read for the reason is taken to be about Base")
+	}
+}
+
+// A note's why is the question for the story's reason only when it asks it
+// of the news. Asked of something behind the news it is a question of its
+// own, which any fact on it answers.
+func TestOnlyAWhyOfTheNewsIsTheReasons(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		headline, question, want string
+	}{
+		{"Daily active addresses on ZKsync Era, weekly average up 78 % in a week", "Why did the number of daily active addresses on ZKsync Era increase by 78% in a week?", asksReason},
+		{"USDS at $1.0140, 1.40 % over its dollar peg", "Why is USDS trading at $1.0140 instead of its dollar peg?", asksReason},
+		{"Value secured by Codex at its lowest in a year, $2.64 million", "Why is Codex's thirty-minute transaction settlement time considered a selling point?", asksOther},
+		{"Ethereum Foundation sells 10,000 ETH to BitMine", "Why did the Ethereum Foundation sell ETH to BitMine?", asksReason},
+		{"Ethereum Foundation sells 10,000 ETH to BitMine", "Why does the Ethereum Foundation still hold no public treasury report?", asksOther},
+		{"Weekly fees of Titan Builder up 236 % in a week", "Why is Titan Builder not open source?", asksOther},
+		{"50-47: Senate Fills Four SEC and CFTC Seats With Crypto on the Docket", "Why was there a deadlock in the Senate?", asksOther},
+	} {
+		if got := held([]noteQuestion{{Question: c.question, Asks: asksReason}}, "", c.headline, nil); got[0].Asks != c.want {
+			t.Errorf("on %q, %q asks for %s, want %s", c.headline, c.question, got[0].Asks, c.want)
+		}
+	}
+}
+
+// A run that ends by itself says what the note asks has no answer, though
+// links are left for it, and one that was stopped does not: nobody looked
+// to the end.
+func TestOnlyARunThatEndsSaysTheNoteHasNoAnswer(t *testing.T) {
+	t.Parallel()
+	for _, stopped := range []bool{false, true} {
+		s, items := story()
+		s.Note = "Who pays for devnet 3?"
+		ctx, stop := context.WithCancel(context.Background())
+		defer stop()
+		m := &model{narrow: keepAll, plan: noPlan, note: func(string) string {
+			if stopped {
+				stop()
+			}
+			return `{"facts":[],"links":[],"note":"x"}`
+		}, split: func(string) string {
+			return `{"questions":[{"words":"who pays","question":"Who pays for devnet 3?","subject":["devnet 3"]}]}`
+		}}
+		ask := func(ctx context.Context, a stories.Ask) (string, error) {
+			got, err := m.ask(ctx, a)
+			return got, errors.Join(err, ctx.Err())
+		}
+		res, _, err := Run{Model: ask, Read: pages{}.read, Questions: []string{"What exactly happened?"}}.Research(ctx, s, items)
+		if (err != nil) != stopped {
+			t.Fatalf("stopped %v: %v", stopped, err)
+		}
+		want := store.QuestionUnfound
+		if stopped {
+			want = store.QuestionOpen
+		}
+		if got := noteQuestions(res); len(got) != 1 || got[0].State != want {
+			t.Errorf("stopped %v, the note's question is %+v, want it %s", stopped, got, want)
+		}
+		// The run says it had no answer, and nothing when nobody looked to
+		// the end.
+		var steps []store.Step
+		if !stopped {
+			steps = []store.Step{{What: store.StepAnswer, Words: "Who pays for devnet 3?", Note: "who pays", At: res.At}}
+		}
+		ran := slices.DeleteFunc(slices.Clone(res.Ran[0].Steps), func(s store.Step) bool { return s.What != store.StepAnswer })
+		if !slices.Equal(ran, steps) {
+			t.Errorf("stopped %v, the run says of the note %+v, want %+v", stopped, ran, steps)
+		}
+	}
+	st := &state{res: &store.Research{Questions: []store.Question{{ID: 1, Text: "Who pays?", Note: true, State: store.QuestionOpen}},
+		Frontier: []store.Lead{{Link: "https://a.example/1", For: []int{1}}}}}
+	if st.endNote(); st.res.Questions[0].State != store.QuestionUnfound {
+		t.Errorf("with a link left the question is %+v, want it not found", st.res.Questions[0])
+	}
+}
+
+// A second why of the news is a question of its own, so the pane can say
+// what became of it.
+func TestASecondWhyIsAQuestionOfItsOwn(t *testing.T) {
+	t.Parallel()
+	st := &state{res: &store.Research{}, near: map[string]bool{}}
+	st.setNote("Why, and why now?", []noteQuestion{{Question: "Why did devnet 3 start?", Asks: asksReason}, {Question: "Why does devnet 3 start now?", Asks: asksReason}})
+	if got := noteQuestions(*st.res); len(got) != 2 || got[0].Reason == got[1].Reason {
+		t.Errorf("two whys ask %+v, want both, one of them for the story's reason", got)
 	}
 }

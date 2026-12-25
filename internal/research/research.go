@@ -75,6 +75,10 @@ type Run struct {
 	// Questions are the research questions of Settings, one each, in the
 	// order they are served.
 	Questions []string
+	// Shares is how much of each part of the industry runs on Ethereum, as
+	// the brief has it, for a note that asks what the news means for
+	// Ethereum.
+	Shares []store.Share
 	// Note is the story's note as it stands now, asked before every
 	// turn, so a note Tim writes while research runs steers its next
 	// turn. nil reads the note the story had when the run started.
@@ -156,6 +160,9 @@ type Counts struct {
 	// that answer their question, none while it is not answered.
 	Sought int
 	Answer []store.Fact
+	// Kept is how many pages of the archive the model picked for questions the
+	// web would have been asked for next, see askArchive.
+	Kept int
 	// Course is the shape of the course of a data story's number, see
 	// data.Course, and DayNews how many pages of news of the day it broke
 	// were found, see state.dayNews.
@@ -167,6 +174,9 @@ type Counts struct {
 	Bridges       int
 	BridgesFailed bool
 	ReasonFailed  bool
+	// ShortFailed says a line of the history has no short answer, since the
+	// model's did not fit or said what its sentence does not.
+	ShortFailed bool
 }
 
 // The steps of a run, as Doing hears them: a page read and noted by
@@ -218,19 +228,24 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	// Nobody checked the reason they may have found, so the question for it
 	// is not answered, and the next run ties it to the news.
 	cut := func(c Counts, err error) (store.Research, Counts, error) {
+		r.ended(&whole, c)
 		answerReason(&whole)
-		whole.Turns += c.Turns
-		whole.At = r.now()
 		return whole, c, err
 	}
 	explore, zero := false, 0
 	sought := false
 	// seek searches the web once a run for one question left open, and
 	// says whether there are pages to read for it, which the run then may
-	// read beside those it had.
+	// read beside those it had. What the app kept comes first: while there is
+	// a turn left to read it in, its pages are read and the web waits.
 	seek := func() bool {
 		if sought {
 			return false
+		}
+		if n := r.askArchive(ctx, st, &c); n > 0 && c.Turns < maxTurns-1 {
+			budget = max(budget, c.Pages+n)
+			explore, zero = false, min(zero, 1)
+			return true
 		}
 		sought = true
 		n := r.seek(ctx, st)
@@ -254,7 +269,11 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		}
 		// The last turn reads what the search found, so a run takes no turn
 		// more than it did, and its drafts are written once, from all of it.
-		if c.Turns == maxTurns-1 {
+		// The turn before it reads what the app kept, in the place of links.
+		switch c.Turns {
+		case maxTurns - 2:
+			r.askArchive(ctx, st, &c)
+		case maxTurns - 1:
 			seek()
 		}
 		if st.open() == 0 {
@@ -335,11 +354,14 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	if c.Stopped == "" {
 		c.Stopped = StopTurns
 	}
+	st.endNote()
 	if err := r.findBridges(ctx, st, &c); err != nil {
 		return cut(c, err)
 	}
-	res.Turns += c.Turns
-	res.At = r.now()
+	if err := r.shorten(ctx, st, &c); err != nil {
+		return cut(c, err)
+	}
+	r.ended(&res, c)
 	ran := &res.Ran[len(res.Ran)-1]
 	ran.Steps = append(ran.Steps, st.steps(c)...)
 	c.Bridges = len(res.Bridges)
@@ -347,11 +369,20 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	return res, c, nil
 }
 
+// ended dates res as its run ends, with the turns c counts, and keeps on
+// the run what became of the note.
+func (r Run) ended(res *store.Research, c Counts) {
+	res.Turns += c.Turns
+	res.At = r.now()
+	ran := &res.Ran[len(res.Ran)-1]
+	ran.Steps = append(ran.Steps, stories.NoteSteps(res, res.At, closeness, c.ReasonFailed)...)
+}
+
 // seek asks Seek for pages that answer one of the questions the story
 // raised that are still wanted, and puts them on the frontier, see
 // state.found. It says how many of them are there to read.
 func (r Run) seek(ctx context.Context, st *state) int {
-	open := st.wanted()
+	open := st.forWeb(r.Archive)
 	if r.Seek == nil || len(open) == 0 || ctx.Err() != nil {
 		return 0
 	}
@@ -691,6 +722,7 @@ func clone(res store.Research) store.Research {
 	out.Questions = slices.Clone(res.Questions)
 	for i := range out.Questions {
 		out.Questions[i].Answer = slices.Clone(out.Questions[i].Answer)
+		out.Questions[i].Beside = slices.Clone(out.Questions[i].Beside)
 		out.Questions[i].Subject = slices.Clone(out.Questions[i].Subject)
 	}
 	out.Trail = slices.Clone(res.Trail)

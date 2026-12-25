@@ -6,14 +6,16 @@ import (
 	"iter"
 	"slices"
 	"strings"
+	"time"
 
+	"ethertimes/engine/runes"
 	"ethertimes/internal/store"
 )
 
 // ResearchFile is the research file of res, see internal/research, as
 // drafting, the fact check and research itself read it: the core, the
-// background, why it happened, the facts each with the kind of page behind
-// it, and the sides. Empty when it has no fact. The model's own words in it are read
+// background, what answers the user's note, why it happened, the facts each
+// with the kind of page behind it, and the sides. Empty when it has no fact. The model's own words in it are read
 // without the fact ids research once wrote into them, which the drafts
 // copied as footnotes, report of 16 December 2026, and without the links
 // of the facts, which they copied too, into a core cut off within one. The
@@ -30,29 +32,46 @@ func ResearchFile(res *store.Research) string {
 	if res.Background != "" {
 		fmt.Fprintf(&w, "Background: %s\n", Uncited(res.Background))
 	}
+	// What answers the user's note stands first, under the question it
+	// answers: the drafts read their note at the end and the facts in one
+	// list, and nothing said which of 30 belonged together.
+	facts, taken := given(res), map[int]bool{}
+	for _, q := range res.Questions {
+		if !noteAsks(q) {
+			continue
+		}
+		var answer []store.Fact
+		for _, f := range facts {
+			if toldFor(q, f) && !taken[f.ID] {
+				answer, taken[f.ID] = append(answer, f), true
+			}
+		}
+		if len(answer) > 0 {
+			fmt.Fprintf(&w, "%s. It asks: %s\n", noteHead, q.Text)
+			writeByBeside(&w, answer)
+		}
+	}
+	facts = slices.DeleteFunc(facts, func(f store.Fact) bool { return taken[f.ID] })
 	// Why it happened stands before the rest, as its page says it: among 20
 	// facts a draft passed it over. What a page says led up to it is a fact
 	// like any other, since nothing checked that it did.
-	facts := given(res)
-	if why, ok := res.Why(); ok {
+	if why, ok := res.Why(); ok && !taken[why.ID] {
 		fmt.Fprintf(&w, "%s:\n", whyHead)
 		writeFacts(&w, []store.Fact{why})
 		facts = slices.DeleteFunc(facts, func(f store.Fact) bool { return f.ID == why.ID })
 	}
-	w.WriteString("Facts:\n")
-	for beside, facts := range ByBeside(facts) {
-		if beside != "" {
-			fmt.Fprintf(&w, "Of other news, joined to the story by this: %q\n", beside)
-		}
-		writeFacts(&w, facts)
+	if len(facts) > 0 {
+		w.WriteString("Facts:\n")
+		writeByBeside(&w, facts)
 	}
 	for _, s := range res.Sides {
 		fmt.Fprintf(&w, "Side of %s: %s\n", s.Who, Uncited(s.Says))
 	}
 	for _, q := range res.Questions {
-		// That no page says why it happened is not said here: the drafts
-		// told it to the readers.
-		if !q.Reason && (q.State == store.QuestionUnfound || q.State == store.QuestionDead) {
+		// That no page says why it happened, or answers Tim's note, is not
+		// said here: the drafts told it to the readers. The list of what
+		// research did says it to Tim, see NoteSteps.
+		if !q.Reason && !q.Note && (q.State == store.QuestionUnfound || q.State == store.QuestionDead) {
 			fmt.Fprintf(&w, "Not found: %s\n", q.Text)
 		}
 	}
@@ -63,6 +82,190 @@ func ResearchFile(res *store.Research) string {
 // file. The drafts tell it by the first of the story's bridges, see
 // store.Research.Bridges.
 const whyHead = "Why it happened, as its pages say it"
+
+// noteHead heads what the sources say on what Tim's note asks. The drafts
+// tell it one each, see noted.
+const noteHead = "What answers Tim's note"
+
+// noteAsks says q is a question of the note with facts of its own to answer
+// it. The one for the story's reason has whyHead.
+func noteAsks(q store.Question) bool { return q.Asked() && !q.Reason }
+
+// noteRead is the most of Tim's note, in runes, that research splits into
+// its questions.
+const noteRead = 2000
+
+// NoteKey is the note text as research keeps the one it read.
+func NoteKey(text string) string {
+	text = strings.Join(strings.Fields(text), " ")
+	if r := []rune(text); len(r) > noteRead {
+		return string(r[:noteRead])
+	}
+	return text
+}
+
+// heeded is what research found on s, the questions of a note set aside
+// that is not the one Tim wrote now: Write runs no research, and the
+// drafts asked to tell what his old note asked, and nothing in its place,
+// went against his new one.
+func heeded(s store.Story) *store.Research {
+	r := s.Found()
+	if r == nil || r.Note != "" && r.Note == NoteKey(s.Note) || !slices.ContainsFunc(r.Questions, store.Question.Asked) {
+		return r
+	}
+	now := *r
+	now.Questions = slices.Clone(r.Questions)
+	for i := range now.Questions {
+		// The one for the story's reason is every story's.
+		if q := &now.Questions[i]; q.Reason {
+			q.Note = false
+		} else if q.Note {
+			q.State = store.QuestionAside
+		}
+	}
+	return &now
+}
+
+// answered says the sources hold something on question q of the note: a
+// fact, or Ethereum's share it asks for.
+func answered(r *store.Research, q store.Question) bool { return q.Share != nil || hasFact(r, q) }
+
+// hasFact says a fact research found answers question q of the note.
+func hasFact(r *store.Research, q store.Question) bool {
+	return slices.ContainsFunc(r.Facts, func(f store.Fact) bool { return answeredBy(r, q, f) })
+}
+
+// answeredBy says the fact f of r answers question q of the note. The one
+// for the story's reason is answered by that alone, see store.Research.Why.
+func answeredBy(r *store.Research, q store.Question, f store.Fact) bool {
+	if q.Reason {
+		why, ok := r.Why()
+		return ok && why.ID == f.ID
+	}
+	return toldFor(q, f)
+}
+
+// Answering is the facts of r that answer question q of the note.
+func Answering(r *store.Research, q store.Question) []store.Fact {
+	var out []store.Fact
+	for _, f := range r.Facts {
+		if answeredBy(r, q, f) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// toldFor says the fact f answers question q of the note, and is not only
+// tied to it, see store.Question.Beside.
+func toldFor(q store.Question, f store.Fact) bool {
+	return slices.Contains(q.Answer, f.ID) && !slices.Contains(q.Beside, f.ID)
+}
+
+// NoteSteps is what became of each question of the note in the run of
+// research r that ends at at, for the list of what the run did: the
+// question, and what answers it, the fact its answer in brief is of, or else
+// that of the page closest to the source, by closeness, or Ethereum's share.
+// The drafts leave out what no source says, and nothing told Tim that his
+// note was heard and has no answer. A question a stopped run left open is
+// not in it, since nobody looked to the end, and neither is a reason one
+// read of and did not check.
+// failed says the look for the reason itself went wrong.
+func NoteSteps(r *store.Research, at time.Time, closeness func(kind string) int, failed bool) []store.Step {
+	var out []store.Step
+	for _, q := range r.Questions {
+		step := store.Step{What: store.StepAnswer, Words: q.Text, Note: q.Words, Found: answered(r, q), At: at}
+		step.Failed = q.Reason && failed && !step.Found
+		unchecked := q.State == store.QuestionOpen || q.Reason && q.State == store.QuestionAnswered && !step.Failed
+		if !q.Asked() || !step.Found && unchecked {
+			continue
+		}
+		best := 0
+		for _, f := range Answering(r, q) {
+			if f.ID == q.Short.Fact {
+				step.Asked, step.Short, step.Answer, step.Link = q.Short.Asked, q.Short.Answer, f.Words(), f.Page
+				break
+			}
+			if near := closeness(f.Kind); near > best {
+				best, step.Answer, step.Link = near, f.Words(), f.Page
+			}
+		}
+		if step.Answer == "" && q.Share != nil {
+			step.Short = standing(*q.Share) + " of " + subjectName(q.Share.Subject)
+			step.Answer, step.Link = shareSaid(*q.Share), q.Share.Page
+		}
+		out = append(out, step)
+	}
+	return out
+}
+
+// onlyHeadline says the fact f says no more than the story's headline, as
+// the first post of a story does. Told as an answer it ended all four
+// drafts on Swarm: "It is official: Swarm is coming home to Ethereum."
+func onlyHeadline(f store.Fact, headline string) bool {
+	words := f.Words()
+	return len(runsOf(words)) <= len(runsOf(headline)) && alike(words, headline) >= copyShare
+}
+
+// notedLong is how many letters an answer to a note has at most as a draft
+// is given it, those a bridge may have.
+const notedLong = 260
+
+// noted is what the sources say on what the note of s asks, for its drafts
+// to tell in place of the story's bridges, one each: a fact that answers
+// it, the reason research tied to the news where the note asks why it
+// happened, and Ethereum's share where no fact answers. His note is the
+// condition he put on the story. Each question gives one in turn, so no
+// draft is left to a question with many facts, and at most bridgesTold in
+// all, each no longer than a bridge, so the ask fits. Nil where no source answers.
+func noted(s store.Story) []store.Bridge {
+	r := s.Found()
+	if r == nil {
+		return nil
+	}
+	var by [][]store.Bridge
+	taken := map[int]bool{}
+	for _, q := range r.Questions {
+		if !q.Asked() {
+			continue
+		}
+		var says []store.Bridge
+		if q.Reason {
+			if i := slices.IndexFunc(r.Bridges, func(b store.Bridge) bool { return b.Reason }); i >= 0 && hasFact(r, q) {
+				says = r.Bridges[i : i+1]
+			}
+			by = append(by, says)
+			continue
+		}
+		for _, f := range r.Facts {
+			if !answeredBy(r, q, f) || taken[f.ID] || onlyHeadline(f, s.Headline) {
+				continue
+			}
+			taken[f.ID] = true
+			words := strings.TrimSpace(f.Before + " " + f.Words())
+			if runes.Len(words) > notedLong {
+				words = cut(f.Words(), notedLong)
+			}
+			says = append(says, store.Bridge{Words: words, Page: f.Page})
+		}
+		if len(says) == 0 && q.Share != nil && q.Share.Counted() {
+			says = []store.Bridge{{Words: shareSaid(*q.Share), Page: q.Share.Page}}
+		}
+		by = append(by, says)
+	}
+	var out []store.Bridge
+	for i := 0; ; i++ {
+		n := len(out)
+		for _, says := range by {
+			if i < len(says) {
+				out = append(out, says[i])
+			}
+		}
+		if len(out) == n || len(out) >= bridgesTold {
+			return out[:min(len(out), bridgesTold)]
+		}
+	}
+}
 
 // writeFacts writes facts one a line. Each carries the page's own words
 // that state it, so a draft and the fact check hold to what the page said,
@@ -84,6 +287,17 @@ func writeFacts(w *strings.Builder, facts []store.Fact) {
 	}
 }
 
+// writeByBeside writes facts, those of other news under the sentence that
+// names the story, see ByBeside.
+func writeByBeside(w *strings.Builder, facts []store.Fact) {
+	for beside, facts := range ByBeside(facts) {
+		if beside != "" {
+			fmt.Fprintf(w, "Of other news, joined to the story by this: %q\n", beside)
+		}
+		writeFacts(w, facts)
+	}
+}
+
 // given is the facts of res its readers get: the story's own, and of those of
 // other news the ones on a page a bridge between facts goes to and the ones that answer a
 // question other than why the story happened, see store.Research.Why. The rest stay in the file for the next run, which may find what
@@ -93,7 +307,7 @@ func given(res *store.Research) []store.Fact {
 	return slices.DeleteFunc(slices.Clone(res.Facts), func(f store.Fact) bool {
 		return f.Beside != "" &&
 			!slices.ContainsFunc(res.Bridges, func(b store.Bridge) bool { return !b.Reason && b.Page == f.Page }) &&
-			!slices.ContainsFunc(res.Questions, func(q store.Question) bool { return !q.Reason && slices.Contains(q.Answer, f.ID) })
+			!slices.ContainsFunc(res.Questions, func(q store.Question) bool { return !q.Reason && toldFor(q, f) })
 	})
 }
 

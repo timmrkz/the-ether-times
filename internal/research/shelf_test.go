@@ -68,7 +68,8 @@ func (s *shelfBriefs) reads() map[string]int {
 
 // shelfDays is 12 briefs, oldest first, each of 30 items drawn from 80
 // words and 40 links, so links and words repeat between briefs, and every
-// brief but the open last one ran three of its stories.
+// brief but the open last one ran three of its stories, each with a fact
+// research found.
 func shelfDays() *shelfBriefs {
 	r := rand.New(rand.NewPCG(4, 0))
 	word := func() string { return fmt.Sprintf("term%d", r.IntN(80)) }
@@ -89,7 +90,8 @@ func shelfDays() *shelfBriefs {
 			for i := range 3 {
 				id := fmt.Sprint("s", i)
 				b.Order = append(b.Order, id)
-				b.Stories = append(b.Stories, store.Story{ID: id, Drafts: []store.Draft{{Headline: words(4), Blurb: words(12)}}})
+				b.Stories = append(b.Stories, store.Story{ID: id, Drafts: []store.Draft{{Headline: words(4), Blurb: words(12)}},
+					Research: &store.Research{Facts: []store.Fact{{ID: 1, Quote: words(8), Page: fmt.Sprintf("https://fact.example/%d", r.IntN(20))}}}})
 			}
 		}
 		s.write(b)
