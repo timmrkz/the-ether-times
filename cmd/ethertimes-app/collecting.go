@@ -11,6 +11,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/collect"
 	"ethertimes/internal/discover"
 	"ethertimes/internal/review"
@@ -187,7 +188,7 @@ func (c *collecting) redo() {
 		return
 	}
 	c.mu.Unlock()
-	c.begin(false)
+	c.begin(false, false)
 }
 
 // start begins a collection unless one runs, and says the state at once,
@@ -199,7 +200,7 @@ func (c *collecting) start() Collecting {
 	c.mu.Lock()
 	last := c.state.Last
 	c.mu.Unlock()
-	return c.begin(last == nil || !last.Stopped || last.StoppedIn == "")
+	return c.begin(last == nil || !last.Stopped || last.StoppedIn == "", true)
 }
 
 // modelHere carries on the work on the stories once a language model is
@@ -211,13 +212,14 @@ func (c *collecting) modelHere() {
 	wanted := !c.state.Running && c.state.Last != nil && c.state.Last.NoModel
 	c.mu.Unlock()
 	if wanted && c.editor != nil {
-		c.begin(false)
+		c.begin(false, false)
 	}
 }
 
 // begin is start, with the collection itself left out when collect is
-// false: only the work after it.
-func (c *collecting) begin(collect bool) Collecting {
+// false: only the work after it. pressed says the user pressed Collect or
+// Continue for it.
+func (c *collecting) begin(collect, pressed bool) Collecting {
 	c.mu.Lock()
 	if c.state.Running {
 		st := c.state
@@ -233,13 +235,20 @@ func (c *collecting) begin(collect bool) Collecting {
 		reading = make(chan struct{})
 		c.reading = reading
 	}
-	return c.launch(st, func(ctx context.Context, cancel context.CancelFunc) { c.run(ctx, cancel, collect, reading) })
+	return c.launch(st, func(ctx context.Context, cancel context.CancelFunc) { c.run(ctx, cancel, collect, pressed, reading) })
 }
 
 // run is one collection, behind a recover: a collection that panics ends
 // with its reason, and the app carries on.
-func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collecting bool, reading chan struct{}) {
+func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collecting, pressed bool, reading chan struct{}) {
 	var end CollectionEnd
+	// The work after a collection, carried on or asked for by an act, reads
+	// no source, so it is a run by another name.
+	name := "collect"
+	if !collecting {
+		name = "work on the stories"
+	}
+	ctx, timing := startTimed(ctx, name, pressed)
 	// Done last, after the run it may start again as it ends.
 	defer c.runs.Done()
 	// What was read is written by the time the collection returns, or
@@ -252,6 +261,8 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 			theLog.line(zerolog.ErrorLevel, "collect").Str("stack", string(debug.Stack())).Msgf("the collection stopped unexpectedly: %v", v)
 			end.Error = fmt.Sprintf("The collection stopped unexpectedly: %v", v)
 		}
+		// Before cancel, which would make it look stopped.
+		timing.End(failedWith(end.Error))
 		cancel()
 		c.mu.Lock()
 		// The work after a collection, run by itself, ends with the
@@ -265,7 +276,7 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 		c.again = false
 		c.unlockTell()
 		if again {
-			c.begin(false)
+			c.begin(false, false)
 		}
 	}()
 	// Each step is timed as it is told, and kept with how the run ended,
@@ -277,7 +288,9 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 	defer func() { c.keepEnd(&end, laps.End(cmp.Or(edited, time.Now())), laps.Units()) }()
 	if collecting {
 		if c.handed != nil {
-			c.handed(ctx)
+			at, step := trace.Start(ctx, "look for the brief on Substack")
+			c.handed(at)
+			step.End(nil)
 		}
 		laps.At(stepRead, time.Now())
 		// The embedding model is asked about each source's new items
@@ -289,10 +302,14 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 			ahead = c.editor().Ahead(ctx)
 		}
 		var brief string
-		end, brief = c.collect(ctx, ahead)
+		at, step := trace.Start(ctx, "read the sources")
+		end, brief = c.collect(at, ahead)
+		step.Know(trace.Int("sources", end.Sources), trace.Int("found", end.Found), trace.Int("failed", end.Failed))
+		step.End(failedWith(end.Error))
 		c.read(reading)
 		laps.Count(stepRead, end.Sources)
-		c.keepAhead(ahead, brief, &laps, !end.Stopped && end.Error == "")
+		_, step = trace.Start(ctx, "finish asking the embedding model")
+		step.End(c.keepAhead(ahead, brief, &laps, !end.Stopped && end.Error == ""))
 		if end.Stopped || end.Error != "" {
 			return
 		}
@@ -305,7 +322,8 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 	// only the network, and the model only the stories, so Today waits
 	// for none of it.
 	if collecting {
-		c.age()
+		_, moving := trace.Start(ctx, "move the sources on")
+		moving.End(c.age())
 		looked := make(chan struct{})
 		go func() {
 			defer close(looked)
@@ -313,7 +331,13 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 		}()
 		defer func() { <-looked }()
 	}
-	c.edit(ctx, &end, &laps)
+	if collecting {
+		at, step := trace.Start(ctx, "work on the stories")
+		c.edit(at, &end, &laps)
+		step.End(failedWith(end.Error))
+	} else {
+		c.edit(ctx, &end, &laps)
+	}
 	edited = time.Now()
 	// Find sources runs a batch of its own after a collection, once the
 	// judge is done with the stories, so it asks the model after them and
@@ -338,7 +362,9 @@ func (c *collecting) field(ctx context.Context) {
 		}
 	}()
 	started := time.Now()
-	res, err := c.fielder.Field(ctx)
+	at, step := trace.Start(ctx, "look at the field")
+	res, err := c.fielder.Field(at)
+	step.End(err)
 	for _, src := range res.Added {
 		theLog.line(zerolog.InfoLevel, "sources").Int64("source", src.ID).Str("kind", string(src.Kind)).Str("by", src.By).
 			Str("address", src.Address).Str("why", src.Why).Msg("a home on the field was added")
@@ -376,14 +402,14 @@ func (c *collecting) read(reading chan struct{}) {
 // kept, where grouping finds them, see stories.Ahead. The wait is
 // grouping's, so Collect says Grouping through it. A collection that
 // stopped or failed goes on to no grouping, so the asking stops at once
-// and keeps nothing.
-func (c *collecting) keepAhead(ahead *stories.Ahead, brief string, laps *istore.Laps, grouping bool) {
+// and keeps nothing. It gives why the model did not answer.
+func (c *collecting) keepAhead(ahead *stories.Ahead, brief string, laps *istore.Laps, grouping bool) error {
 	if ahead == nil {
-		return
+		return nil
 	}
 	if !grouping {
 		ahead.Drop()
-		return
+		return nil
 	}
 	started := time.Now()
 	laps.At(stories.StageGroup, started)
@@ -393,13 +419,14 @@ func (c *collecting) keepAhead(ahead *stories.Ahead, brief string, laps *istore.
 	c.unlockTell()
 	made := ahead.Keep(brief)
 	if made.Asked == 0 && made.Failed == "" {
-		return
+		return nil
 	}
 	ev := theLog.line(zerolog.InfoLevel, "stories").Int("asked", made.Asked).Int("after", made.After).Int64("ms", time.Since(started).Milliseconds())
 	if made.Failed != "" {
 		ev = ev.Str("error", made.Failed)
 	}
 	ev.Msg("the embedding model's points of the new items were made while the sources were read")
+	return failedWith(made.Failed)
 }
 
 // stepRead is how Took names the reading of the sources, the step before
@@ -456,9 +483,9 @@ func (c *collecting) keepEnd(end *CollectionEnd, took istore.Took, units istore.
 
 // age moves the sources on by their yield, see discover.Finder.Age, and
 // says each move in the app's log.
-func (c *collecting) age() {
+func (c *collecting) age() error {
 	if c.ager == nil {
-		return
+		return nil
 	}
 	moved, err := c.ager.Age()
 	for _, m := range moved {
@@ -468,6 +495,7 @@ func (c *collecting) age() {
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "sources").Err(err).Msg("the sources could not be moved on by their yield")
 	}
+	return err
 }
 
 // collect is one collection, and how it ended.
@@ -554,7 +582,9 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 		Int64("ms", time.Since(started).Milliseconds()).Msg("the work on the stories ended")
 	logJoins(res)
 	if err == nil && !res.Stopped {
+		_, step := trace.Start(ctx, "queue and take in")
 		c.autoQueue(res.Brief)
+		step.End(nil)
 	}
 	// How close the embedding model put the day's items, by pairs at each
 	// step, so the tie of meaning can be set from the Mac's own runs.

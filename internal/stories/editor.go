@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/store"
 )
 
@@ -338,12 +339,16 @@ func (e *Editor) Run(ctx context.Context, told func(Progress)) (Result, error) {
 	set := e.settings()
 
 	tell(Progress{Stage: StageGroup})
-	seen, err := e.group(ctx, id, &r)
+	at, step := trace.Start(ctx, "group")
+	seen, err := e.group(at, id, &r)
+	step.End(err)
 	if err != nil {
 		return e.ended(ctx, r, err)
 	}
 	if e.Grouped != nil {
+		_, step = trace.Start(ctx, "take in the bookmarked")
 		e.Grouped(id)
+		step.End(nil)
 	}
 	b, err := e.Store.Brief(id)
 	if err != nil {
@@ -354,13 +359,22 @@ func (e *Editor) Run(ctx context.Context, told func(Progress)) (Result, error) {
 		r.NoModel = true
 		return r, nil
 	}
-	if err := e.judge(ctx, id, set, seen, &r, tell); err != nil {
+	at, step = trace.Start(ctx, "judge")
+	err = e.judge(at, id, set, seen, &r, tell)
+	step.End(err)
+	if err != nil {
 		return e.ended(ctx, r, err)
 	}
-	if err := e.draft(ctx, id, set, &r, tell); err != nil {
+	at, step = trace.Start(ctx, "draft")
+	err = e.draft(at, id, set, &r, tell)
+	step.End(err)
+	if err != nil {
 		return e.ended(ctx, r, err)
 	}
-	if err := e.waits(ctx, id, &r); err != nil {
+	at, step = trace.Start(ctx, "mark what can wait")
+	err = e.waits(at, id, &r)
+	step.End(err)
+	if err != nil {
 		return e.ended(ctx, r, err)
 	}
 	return r, nil
@@ -611,6 +625,8 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, seen groupW
 		}
 		s := todo[i]
 		return func(ctx context.Context) (v verdict) {
+			ctx, one := trace.Start(ctx, "judge a story", trace.Word("story", s.ID), trace.Yes("lead", lead[s.ID]))
+			defer one.EndWith(&v.err)
 			if lead[s.ID] {
 				v.read = leadIDs(s, items)
 				picked := slices.Index(v.read, pickedIn(s, items))

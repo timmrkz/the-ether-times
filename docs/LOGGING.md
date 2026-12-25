@@ -23,8 +23,9 @@ The steps of the language model, what llama-server writes as it works,
 are in a file of their own beside it, `llama-server.log`, with the same
 cap of its own. They were 93 of every 100 bytes of the log, and in it
 they pushed out what the user did after four days. A warning or an error
-of llama-server is in the log itself. Settings counts both files and its
-trash can removes both.
+of llama-server is in the log itself. How long each step of the work took
+is in a third, `timings.log`, see [Timings](#timings). Settings counts all
+three and its trash can removes them.
 
 Settings shows the log in an area of its own, Logs: where it is, how
 many files with the older ones, their size and their lines, sent again
@@ -45,7 +46,8 @@ shown in Finder:
 - the screen recordings attached, as `recordings/1.mov` and on, stored
   as they are, since they are squeezed already
 - the log and its older files, unpacked, in `logs/`, and the steps of
-  the language model, `logs/llama-server.log`, with theirs
+  the language model, `logs/llama-server.log`, and how long everything
+  took, `logs/timings.log`, with theirs
 - the trace lines of the last while, which are kept in memory, see
   Levels below, `logs/recent-frames.log`
 - the build, the macOS version, the chip, the memory, the run of the
@@ -255,6 +257,73 @@ line to the next.
 jq -c 'select(.msg | test("reach the screen|took [0-9]+ ms|was slow"))' app.log
 ```
 
+## Timings
+
+How long the work took, down to what an ask of the language model waited
+for, is in `timings.log`, a line for each step as it ends, and one more for
+a run, the outermost step, as it begins:
+
+```json
+{"time":"2026-12-25T19:25:07.512+01:00","run":"9f3a01","span":"2f","in":"2e","of":"1","name":"ask","began":"2026-12-25T19:25:01.100+01:00","ms":6412,"end":"done","ask":"the notes of a page","prompt":"ccb27887","try":1,"fits":true}
+```
+
+| Field | What it is |
+| --- | --- |
+| `time`, `began`, `ms` | when it ended, when it began and how long that is |
+| `run` | the start of the app, as in the log |
+| `span` | the step's own ID, one of a kind within a start of the app |
+| `in`, `of` | the step it is part of, and the outermost one. That one has neither, and says the `build`, and the `act` when a press began it |
+| `name` | what it is, in the app's own words |
+| `end` | `done`, `failed`, or `stopped` when the work was called off while it ran. Why it failed is in the log. `running` is the line of a run that begins |
+
+What the steps are, each inside the one before it:
+
+- **collect**: read the sources, with each source, each link followed and
+  each wait to ask again, forget old items, finish asking the embedding
+  model, move the sources on, look at the field, and work on the stories: group, take in the bookmarked, judge with
+  each story, draft with each story, mark what can wait, queue and take in.
+  Continue and what an act asks for again is a **work on the stories** by
+  itself. A source's time holds the pauses its reader keeps between two
+  calls.
+- **research**, `by` a press, a story taken in, the app or a relaunch: wait
+  in line with the `place`, read the earlier briefs, read the numbers, each
+  turn with the pages read and noted, search for an open question, join the
+  facts, draft.
+- **write**, **polish** and **check the user's words**: read a page, write
+  the drafts, check the facts.
+- **find sources**, `after` a collection or not: follow the trails, search
+  where stories started, ask the sites, read what was found.
+- **ask**, in all of them: wait for a slot, with how many asks had one
+  before it, `after`, the runs they were part of, `behind`, by their
+  `span`, and `held_back` when a Collect's judging or a Write held it
+  back, load the language model or wait for it to load, read the
+  prompt, with the `tokens` it read and those `kept` from the ask before,
+  and write the answer. What is left of an ask is the server getting to
+  it. One that was stopped or failed has the first word it wrote as the
+  line between the two, so its reading holds that rest too. The embedding model says start and ask, with how many `texts`.
+- **load the language model** is a run by itself when the app loads it ahead
+  of any ask, as it opens.
+
+Steps run beside each other, so what is in a step may add up to more than
+it took. A run cut by a crash or a quit has its `running` line alone, with
+the steps that ended.
+The file holds IDs, numbers and the app's own words, never a word of an item, a story, a note
+or a draft, nor an address or an error.
+
+```sh
+# the runs, the slowest first
+jq -sc 'map(select(.in == null and .end != "running")) | sort_by(-.ms)[] | {began, name, ms, end, span, run}' timings.log
+# the runs that never ended
+jq -sc 'map(select(.in == null)) | group_by([.run, .span])[] | select(length == 1)[0] | {began, name, story, build, span, run}' timings.log
+# where the time of one run went, by step
+jq -sc 'map(select(.of == "<span>" and .run == "<run>")) | group_by(.name)[] | {name: .[0].name, times: length, ms: (map(.ms) | add)}' timings.log
+# what each kind of ask costs the language model
+jq -sc 'map(select(.name == "ask")) | group_by(.ask)[] | {ask: .[0].ask, times: length, ms: (map(.ms) | add), unfit: (map(select(.fits == false)) | length)}' timings.log
+```
+
+A new step is `trace.Start` on the context it runs in and `End` where it
+is over, in the package that does the work, see `engine/trace/`.
+
 ## Reading a report
 
 A report holds other people's words: the posts, issues and pages in its
@@ -295,7 +364,8 @@ jq -c 'select(.story == "<id>") | {seq, at, act, note, undoes}' decisions.jsonl
   and `fits` says whether its caller could use it. One that did not fit is
   a `warn`, and so is one with no answer, which says `ended` too where the
   model spent its tokens and wrote nothing. `read`, `wrote`, `kept` and
-  `ms` are what it cost. Never what was asked or answered.
+  `ms` are what it cost, and `span` is its line in the timings. Never
+  what was asked or answered.
 - **Dictation**, `listen`: with the number of the `recording` and, like a
   job, the act that started it. How long it was, how many words, how
   many passes of the speech model and the slowest, never what was said.

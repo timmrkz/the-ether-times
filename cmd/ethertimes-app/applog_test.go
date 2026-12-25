@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"ethertimes/engine"
+	"ethertimes/engine/trace"
 	"ethertimes/internal/stories"
 
 	"github.com/rs/zerolog"
@@ -542,10 +543,12 @@ func (l *appLog) close() {
 	defer l.mu.Unlock()
 	l.root.Store(nil)
 	l.stepsRoot.Store(nil)
+	l.timesRoot.Store(nil)
 	if l.file != nil {
 		_ = l.file.Close()
 		_ = l.steps.Close()
-		l.file, l.steps = nil, nil
+		_ = l.times.Close()
+		l.file, l.steps, l.times = nil, nil, nil
 	}
 }
 
@@ -567,11 +570,28 @@ func TestTheLogSaysHowEachAskEnded(t *testing.T) {
 		}
 		return true, nil
 	})
-	askEnded(ask, engine.Answer{Finish: "stop", Took: 1500 * time.Millisecond, PromptTokens: 900, Written: 40, Kept: 700}, "whole", nil)
-	askEnded(ask, engine.Answer{Finish: "length"}, "cut", nil)
-	askEnded(ask, engine.Answer{}, "", errors.New("the local model did not answer"))
-	askEnded(ask, engine.Answer{Finish: "length", Written: 1200}, "", errors.New("the local model wrote nothing"))
-	askEnded(ask, engine.Answer{}, "", context.Canceled)
+	var text string
+	var answer engine.Answer
+	var err error
+	m := asksTimed(func(context.Context, stories.Ask) (string, engine.Answer, error) { return text, answer, err })
+	for _, one := range []struct {
+		text   string
+		answer engine.Answer
+		err    error
+	}{
+		{"whole", engine.Answer{Finish: "stop", Took: 1500 * time.Millisecond, PromptTokens: 900, Written: 40, Kept: 700}, nil},
+		{"cut", engine.Answer{Finish: "length"}, nil},
+		{"", engine.Answer{}, errors.New("the local model did not answer")},
+		{"", engine.Answer{Finish: "length", Written: 1200}, errors.New("the local model wrote nothing")},
+	} {
+		text, answer, err = one.text, one.answer, one.err
+		if got, gave := m(context.Background(), ask); got != text || gave != err {
+			t.Errorf("the ask gave %q, %v, want %q, %v", got, gave, text, err)
+		}
+	}
+	// One that is timed names its span, the first here.
+	text, answer, err = "", engine.Answer{}, context.Canceled
+	_, _ = m(trace.NewRecorder(func() time.Time { return testNow }, func(trace.Told) {}).On(context.Background()), ask)
 	lines := read()
 	if len(lines) != 5 {
 		t.Fatalf("%d lines, want one an ask: %v", len(lines), lines)
@@ -582,7 +602,7 @@ func TestTheLogSaysHowEachAskEnded(t *testing.T) {
 		{"level": "warn", "ended": "length", "fits": false},
 		{"level": "warn", "error": "the local model did not answer"},
 		{"level": "warn", "error": "the local model wrote nothing", "ended": "length", "wrote": 1200.0},
-		{"level": "info", "error": "context canceled"},
+		{"level": "info", "error": "context canceled", "span": "1"},
 	} {
 		has(t, lines[i], named)
 		has(t, lines[i], want)
