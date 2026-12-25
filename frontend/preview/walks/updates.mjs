@@ -11,7 +11,8 @@
 // it over to a build made on this Mac and back, from a builder of the
 // walk's own whose build never ends, and back from it the channel list
 // never says no build yet of a pull request that has one. A build that did
-// not go in as the app quit says why under the line, until Check.
+// not go in as the app quit says why under the line, beside Relaunch too,
+// until Check or a pick.
 // See The walks in docs/TESTING.md.
 //
 //   node preview/walks/updates.mjs http://127.0.0.1:PORT
@@ -93,12 +94,24 @@ try {
   expect(ready.says.startsWith("0.4.0-pr20.2222222."), `ready, the page says ${JSON.stringify(ready)}`);
   await until(() => document.querySelector('button[aria-label="Updates"] .dot')?.classList.contains("ready"));
 
-  say("Main picked again leaves nothing to relaunch, and the dot goes");
+  say("A build that did not go in as the app quit is found again and offers Relaunch, and says why it did not go in under that, issue 580");
+  const why = () => page.evaluate(() => document.querySelector("section .item .note")?.textContent.trim() ?? "");
+  const notIn = "The last update did not go in: the app was opened again, so it was left as it is.";
+  const saysWhy = () => until((notIn) => document.querySelector("section .item .note")?.textContent.trim() === notIn, notIn);
+  expect((await why()) === "", `with nothing gone wrong the page notes ${await why()}`);
+  await page.evaluate(() => fetch("/step/wrong", { method: "POST" }));
+  // Check for Updates in the app menu, since the page's button is Relaunch.
+  await page.evaluate(() => fetch("/call", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "main.EtherTimes.CheckForUpdates", args: [] }) }));
+  await saysWhy();
+  await standsAs("The build of PR #20 is ready", "Relaunch");
+
+  say("Main picked again leaves nothing to relaunch, and the dot and the note go");
   await channel.click();
   await page.locator('[role="option"]', { hasText: "Branch main" }).click();
   await standsAs("Up to date", "Check");
   await until(() => !document.querySelector('button[aria-label="Updates"] .dot'));
   await settled();
+  expect((await why()) === "", `picked, the page still notes ${await why()}`);
 
   say("With GitHub's API down, Check still lists the pull request it named last, and Up to date turns into GitHub not answering");
   await page.evaluate(() => fetch("/github/down", { method: "POST" }));
@@ -184,12 +197,10 @@ try {
   await page.keyboard.press("Escape");
   await settled();
 
-  say("A build that did not go in because the app was opened again says so under where the build stands, and the next Check puts it away at the click, issue 580");
-  const why = () => page.evaluate(() => document.querySelector("section .item .note")?.textContent.trim() ?? "");
-  expect((await why()) === "", `with nothing gone wrong the page notes ${await why()}`);
+  say("With no build to relaunch into, the note stands under Up to date, and the next Check puts it away at the click, issue 580");
   await page.evaluate(() => fetch("/step/wrong", { method: "POST" }));
   await check.click();
-  await until(() => document.querySelector("section .item .note")?.textContent.trim() === "The last update did not go in: the app was opened again, so it was left as it is.");
+  await saysWhy();
   await standsAs("Up to date", "Check");
   await page.evaluate(() => window.__hold("CheckForUpdates"));
   await check.click();

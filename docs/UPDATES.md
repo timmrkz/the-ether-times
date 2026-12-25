@@ -987,14 +987,16 @@ every open app holds, `running.go`. It finds the build again by itself,
 and it goes in when that app quits.
 
 **A build that did not go in says why.** A step that goes wrong leaves
-why in `$TMPDIR/ethertimes-install-<pid>.log`, before it opens any app,
+why in `update-ended.json` in the app's folder, before it opens any app,
 since it runs before the app's log is open. The app takes it up at its
-next look, `takeStepLogs`, and removes the file: all of it goes into the
-app's log, and so into a report, and the step's own words stand on the
-page under where the build stands, The last update did not go in, until
-Check or a pick. At every look, not only the first, since an app opened
-again while the step was at work is open before the step gives up. A
-step that goes right leaves no log.
+next look, `takeStep`, and removes the file: all of it goes into the
+app's log, and so into a report, and when the build is not in, the
+step's own words stand on the page under where the build stands, The
+last update did not go in, until Check or a pick. At every look, not
+only the first, since an app opened again while the step was at work is
+open before the step gives up. A step that goes right leaves the file
+too, with nothing gone wrong in it, so an older one nobody took up is
+never taken for the last.
 
 **A build that does not start is undone.** Under the hardened runtime
 macOS ends a program whose library it refuses before any of our code

@@ -146,7 +146,7 @@ type UpdateState struct {
 	Problem string `json:"problem"`
 	Detail  string `json:"detail"`
 	// NotIn is why the last build that was to go in did not, as the step
-	// that puts it in place said, see takeSteps. It stays until Check or a
+	// that puts it in place said, see takeStep. It stays until Check or a
 	// pick. Empty when it went in.
 	NotIn string `json:"notIn"`
 }
@@ -325,9 +325,9 @@ type updating struct {
 	failed      func() string
 	started     func()
 	startedOnce sync.Once
-	// stepSaid is why each step that went wrong since the last look did,
-	// see takeStepLogs. Nil reads nothing.
-	stepSaid func() []string
+	// stepSaid is how the last step ended, once, see takeEnded in
+	// trial.go. Nil reads nothing.
+	stepSaid func() (stepEnd, bool)
 	// app is the .app the build is put in place of, runningApp when it
 	// is empty. A test names one of its own.
 	app func() string
@@ -440,7 +440,7 @@ func newUpdating(u *updater.Updater, quit func(), st *store, idle func() (func()
 		install:  startInstall,
 		quit:     quit,
 		failed:   func() string { return failedBuild(appFolder()) },
-		stepSaid: func() []string { return takeStepLogs(afero.NewOsFs(), os.TempDir()) },
+		stepSaid: func() (stepEnd, bool) { return takeEnded(afero.NewOsFs(), appFolder()) },
 		started: func() {
 			if err := endTrial(appFolder(), runningVersion()); err != nil {
 				theLog.line(zerolog.ErrorLevel, "updates").Err(err).Msg("the build before could not be let go of")
@@ -1273,6 +1273,8 @@ func (c *updating) checkNow() {
 	c.mu.Lock()
 	c.listed = time.Now()
 	c.byHand = true
+	// Without telling the page, which put it away at the click.
+	c.state.NotIn = ""
 	c.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	if err := c.readChannels(ctx); err == nil {
@@ -1329,23 +1331,24 @@ func (c *updating) check() {
 	}
 }
 
-// takeSteps takes up why a build that was to go in did not: whole into
-// the app's log, and onto the page the words before what the system said.
-// At every look, not only the first, since an app opened again while the
-// step was at work is open before the step gives up, see running.go. A
-// look asked for by hand puts away what the page said before.
-func (c *updating) takeSteps(hand bool) {
-	if hand {
-		c.change(func(s *UpdateState) { s.NotIn = "" })
-	}
+// takeStep takes up how the last step ended: whole into the app's log, and
+// why its build is not in onto the page. At every look, not only the
+// first, since an app opened again while the step was at work is open
+// before the step gives up, see running.go.
+func (c *updating) takeStep() {
 	if c.stepSaid == nil {
 		return
 	}
-	for _, why := range c.stepSaid() {
-		theLog.line(zerolog.WarnLevel, "updates").Str("why", why).Msg("the last update did not go in")
-		words, _, _ := strings.Cut(why, ": ")
-		c.change(func(s *UpdateState) { s.NotIn = words })
+	end, ok := c.stepSaid()
+	if !ok {
+		return
 	}
+	if end.Why == "" {
+		theLog.line(zerolog.InfoLevel, "updates").Str("build", end.Build).Msg("an update went in")
+	} else {
+		theLog.line(zerolog.WarnLevel, "updates").Str("build", end.Build).Str("why", end.Why).Msg("putting an update in went wrong")
+	}
+	c.change(func(s *UpdateState) { s.NotIn = end.NotIn })
 }
 
 func (c *updating) checkOnce() {
@@ -1365,7 +1368,7 @@ func (c *updating) checkOnce() {
 		c.mu.Unlock()
 	}()
 	mine := func(f func(*UpdateState)) { c.changeIn(round, f) }
-	c.takeSteps(hand)
+	c.takeStep()
 
 	// A look is shown as Checking when it was asked for, by Check or a
 	// pick, and the first time, when there is nothing else to show. A

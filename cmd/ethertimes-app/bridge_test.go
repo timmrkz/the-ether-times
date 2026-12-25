@@ -610,7 +610,7 @@ func TestWalks(t *testing.T) {
 				// A Mac that can build, whose build never ends by itself.
 				u.builder = &fakeBuilder{newest: pushed, hold: make(chan struct{})}
 				u.state.CanBuild = true
-				u.stepSaid = func() []string { return takeStepLogs(steps, "/tmp") }
+				u.stepSaid = func() (stepEnd, bool) { return takeEnded(steps, "/app") }
 				s.updates, o.updates = u, true
 			}
 			g := &gate{}
@@ -659,8 +659,9 @@ func TestWalks(t *testing.T) {
 			// published, and the entries held and let go, so a walk sees
 			// what the channel list says before they are read. For the
 			// walk of Updates.
+			const openedAgain = "the app was opened again, so it was left as it is"
 			mux.HandleFunc("POST /step/wrong", func(w http.ResponseWriter, _ *http.Request) {
-				if err := writeStepLog(steps, "/tmp", 1, errors.New("the app was opened again, so it was left as it is")); err != nil {
+				if err := writeEnded(steps, "/app", stepEnd{NotIn: openedAgain, Why: openedAgain}); err != nil {
 					http.Error(w, err.Error(), http.StatusInternalServerError)
 				}
 			})
