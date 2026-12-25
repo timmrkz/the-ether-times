@@ -739,7 +739,7 @@ func TestTheFileNamesWhereEachFactComesFrom(t *testing.T) {
 // A reason keeps the two sentences its page has right before it, without
 // which "the rescue team had to outbid it" says of nobody who they are, the
 // post behind Titan Builder's fees of 18 December 2026. Long ones are left
-// out rather than cut, and a quote the page lacks has none.
+// out rather than cut.
 func TestAReasonKeepsWhatThePageSaysRightBeforeIt(t *testing.T) {
 	t.Parallel()
 	const first, second, reason = "A whitehat team competed against the attacker's bot.", "The bot pays up to 99.5% of the balance.", "The rescue team had to outbid it."
@@ -749,9 +749,11 @@ func TestAReasonKeepsWhatThePageSaysRightBeforeIt(t *testing.T) {
 		{"one sentence", first + " " + reason, first},
 		{"the first of the page", reason + " " + first, ""},
 		{"a long one", long + " " + second + " " + reason, second},
-		{"not on the page", first, ""},
+		{"a heading before it", first + " " + second + " Why now | " + reason, first + " " + second},
 	} {
-		if got := before(c.text, reason); got != c.want {
+		lines := linesOf(c.text)
+		n := slices.IndexFunc(lines, func(l string) bool { return strings.HasSuffix(l, reason) })
+		if got := before(lines, n+1); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}
@@ -811,6 +813,10 @@ func quoted(text, quote string) bool {
 // does, report of 21 December 2026, issue 397.
 func TestALineOfAPageIsAWholeSentence(t *testing.T) {
 	t.Parallel()
+	points := []string{
+		"Buterin discussed the role of artificial intelligence in decentralized governance in an interview on the stage of a conference that was held in the spring of the year",
+		"He rejected giving such a model access to the root of the chain, since it could be exploited and would act by itself, with nobody there who could still stop it",
+		"A summary of a person in 10,000 tokens would fail to capture what that person wants, he argued, if a model were to use it to vote in the name of the person"}
 	for _, c := range []struct {
 		text string
 		want []string
@@ -824,6 +830,12 @@ func TestALineOfAPageIsAWholeSentence(t *testing.T) {
 		// holds no word is no line.
 		{"Fees\n—\nThe rollup charges a tenth of a cent for each transfer.\nTotal value locked\n$5m", []string{
 			"Fees The rollup charges a tenth of a cent for each transfer.", "Total value locked $5m"}},
+		// A list's number goes with what it counts.
+		{"The apps with the most: 1. Frax Swap, with $4,145 of fees in a day.", []string{
+			"The apps with the most: 1. Frax Swap, with $4,145 of fees in a day."}},
+		// The key points of a news page have no full stops, and together
+		// they are longer than a fact may be.
+		{"Outputs 1 " + points[0] + " 2 " + points[1] + " 3 " + points[2], []string{"Outputs", points[0], points[1], points[2]}},
 		{"", nil},
 	} {
 		if got := linesOf(c.text); !slices.Equal(got, c.want) {
@@ -867,21 +879,23 @@ func TestOnlyASentenceIsAFact(t *testing.T) {
 func TestAPageWhoseFactsWereLostClosesNoQuestion(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
-		name, note string
-		lost, dead int
-		state      string
+		name, note, why string
+		reason          string
+		lost, dead      int
+		state           string
 	}{
-		{"lost", `{"facts":[{"line":99,"answers":[1]}],"links":[],"note":"x"}`, 2, 0, store.QuestionOpen},
-		{"nothing to say", `{"facts":[],"links":[],"note":"x"}`, 0, 2, store.QuestionDead},
+		// The question every story has for its reason is answered but in the
+		// third, so both pages are read for the other.
+		{"lost", `{"facts":[{"line":99,"answers":[1]}],"links":[],"note":"x"}`, `{"why":[]}`, store.QuestionAnswered, 2, 0, store.QuestionOpen},
+		{"nothing to say", `{"facts":[],"links":[],"note":"x"}`, `{"why":[]}`, store.QuestionAnswered, 0, 2, store.QuestionDead},
+		{"a reason lost", `{"facts":[],"links":[],"note":"x"}`, `{"why":[{"line":99,"kind":"reason"}]}`, store.QuestionOpen, 2, 0, store.QuestionOpen},
 	} {
 		s, items := story()
-		// The question every story has for its reason is answered, so both
-		// pages are read for the other.
-		s.Research = &store.Research{Runs: 1, Questions: []store.Question{{ID: 9, Reason: true, State: store.QuestionAnswered}}}
+		s.Research = &store.Research{Runs: 1, Questions: []store.Question{{ID: 9, Text: "Why did this happen?", Reason: true, State: c.reason}}}
 		items[0].Links = []string{"https://a.example/devnet-3"}
 		read := pages{items[0].Links[0]: {Title: "Devnet 3", Text: "Devnet 3 runs on machines of its own."}}
 		var lost, dead int
-		m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return c.note }}
+		m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return c.note }, why: func(string) string { return c.why }}
 		res, _, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"},
 			Told: func(t Turn) { lost, dead = lost+t.Lost, dead+t.Dead }}.Research(context.Background(), s, items)
 		if err != nil {
@@ -943,10 +957,11 @@ func TestALineNamedTwiceIsOneFact(t *testing.T) {
 	}
 }
 
-// Whatever a page says, its lines are no longer than a fact may be, and
-// hold every word of it, in order.
+// Whatever a page says, its lines hold every word of it, in order, and none
+// is empty. The numbers are left out: an entry of a list loses its own.
 func FuzzLinesOf(f *testing.F) {
 	f.Add("Docs · The U.S. pool held $4.28 million. Then it fell.\nNext")
+	f.Add("Outputs 1 " + strings.Repeat("Buterin spoke at a talk about it and more ", 8) + "2 He said (3) no 4) The end")
 	f.Add("a. b! c? d\ne · f • g | h" + strings.Repeat(" Word 1", 100) + strings.Repeat("x", 900))
 	f.Fuzz(func(t *testing.T, text string) {
 		var all []string
@@ -958,7 +973,7 @@ func FuzzLinesOf(f *testing.F) {
 		}
 		bare := func(s string) string {
 			return strings.Map(func(r rune) rune {
-				if unicode.IsLetter(r) || unicode.IsDigit(r) {
+				if unicode.IsLetter(r) {
 					return r
 				}
 				return -1
@@ -2415,21 +2430,25 @@ func TestKeepPagesIsGivenEveryPageTheModelIsGiven(t *testing.T) {
 // was not about the story, and neither are its accounts.
 func TestAPageWithAFactKeepsTheAccountsItLinksTo(t *testing.T) {
 	t.Parallel()
-	const one, two = "https://a.example/one", "https://b.example/two"
+	const one, two, three = "https://a.example/one", "https://b.example/two", "https://c.example/three"
 	items := []store.Item{{ID: "i", Kind: "article", URL: one, Title: "A fork", At: day, Text: "A fork is coming."}}
 	s := store.Story{ID: "s", Items: []string{"i"}, Headline: "A fork is coming"}
 	m := &model{plan: noPlan, narrow: keepAll, note: func(user string) string {
 		if strings.Contains(user, "Page: "+one) {
 			return `{"facts":[{"quote":"The fork ships on 3 March.","answers":[1]}],"links":[{"n":1,"for":[2]}],"note":"the date"}`
 		}
-		return `{"facts":[],"links":[],"note":"nothing"}`
+		if strings.Contains(user, "Page: "+two) {
+			return `{"facts":[],"links":[{"n":1,"for":[2]}],"note":"nothing"}`
+		}
+		// A fact lost on its way ties the page to the story no more than none.
+		return `{"facts":[{"line":99,"answers":[2]}],"links":[],"note":"lost"}`
 	}}
 	run := Run{Model: m.ask, Questions: []string{"When?", "Who?"}, Now: func() time.Time { return day },
 		Read: func(_ context.Context, link string) (Page, error) {
 			if link == one {
 				return Page{Link: one, Text: "The fork ships on 3 March. It is a long page about the fork and when it ships.", Links: []string{two}, Profiles: []string{"https://x.com/forkteam"}}, nil
 			}
-			return Page{Link: link, Text: "Something else entirely, on another page.", Profiles: []string{"https://x.com/publisher"}}, nil
+			return Page{Link: link, Text: "Something else entirely, on another page.", Links: []string{three}, Profiles: []string{"https://x.com/publisher"}}, nil
 		}}
 	res, _, err := run.Research(context.Background(), s, items)
 	if err != nil {
@@ -2439,10 +2458,12 @@ func TestAPageWithAFactKeepsTheAccountsItLinksTo(t *testing.T) {
 	for _, r := range res.Trail {
 		kept[r.Link] = r.Profiles
 	}
-	if _, ok := kept[two]; !ok {
-		t.Fatalf("the second page was not read: %+v", res.Trail)
+	for _, link := range []string{two, three} {
+		if _, ok := kept[link]; !ok {
+			t.Fatalf("%s was not read: %+v", link, res.Trail)
+		}
 	}
-	if !slices.Equal(kept[one], []string{"https://x.com/forkteam"}) || kept[two] != nil {
+	if !slices.Equal(kept[one], []string{"https://x.com/forkteam"}) || kept[two] != nil || kept[three] != nil {
 		t.Errorf("the trail keeps the accounts %q, want only the page with a fact's", kept)
 	}
 }

@@ -568,9 +568,10 @@ func TestTheLogSaysHowEachAskEnded(t *testing.T) {
 	askEnded(ask, engine.Answer{Finish: "stop", Took: 1500 * time.Millisecond, PromptTokens: 900, Written: 40, Kept: 700}, "whole", nil)
 	askEnded(ask, engine.Answer{Finish: "length"}, "cut", nil)
 	askEnded(ask, engine.Answer{}, "", errors.New("the local model did not answer"))
+	askEnded(ask, engine.Answer{Finish: "length", Written: 1200}, "", errors.New("the local model wrote nothing"))
 	askEnded(ask, engine.Answer{}, "", context.Canceled)
 	lines := read()
-	if len(lines) != 4 {
+	if len(lines) != 5 {
 		t.Fatalf("%d lines, want one an ask: %v", len(lines), lines)
 	}
 	named := map[string]any{"from": "stories", "ask": "the notes of a page", "prompt": ask.Print(), "try": 2.0}
@@ -578,6 +579,7 @@ func TestTheLogSaysHowEachAskEnded(t *testing.T) {
 		{"level": "info", "ended": "stop", "fits": true, "ms": 1500.0, "read": 900.0, "wrote": 40.0, "kept": 700.0},
 		{"level": "warn", "ended": "length", "fits": false},
 		{"level": "warn", "error": "the local model did not answer"},
+		{"level": "warn", "error": "the local model wrote nothing", "ended": "length", "wrote": 1200.0},
 		{"level": "info", "error": "context canceled"},
 	} {
 		has(t, lines[i], named)

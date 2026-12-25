@@ -293,8 +293,9 @@ jq -c 'select(.story == "<id>") | {seq, at, act, note, undoes}' decisions.jsonl
   asked differently tell apart. `try` is which ask for one answer it is.
   `ended` is `stop`, or `length` for an answer cut off at its most tokens,
   and `fits` says whether its caller could use it. One that did not fit is
-  a `warn`, and so is one with no answer. `read`, `wrote`, `kept` and `ms`
-  are what it cost. Never what was asked or answered.
+  a `warn`, and so is one with no answer, which says `ended` too where the
+  model spent its tokens and wrote nothing. `read`, `wrote`, `kept` and
+  `ms` are what it cost. Never what was asked or answered.
 - **Dictation**, `listen`: with the number of the `recording` and, like a
   job, the act that started it. How long it was, how many words, how
   many passes of the speech model and the slowest, never what was said.

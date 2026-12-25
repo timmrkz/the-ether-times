@@ -69,6 +69,21 @@ func TestAskSendsTheSchemaAndReadsTheStreamedAnswer(t *testing.T) {
 	}
 }
 
+// A model that thinks until its tokens are spent writes nothing. The error
+// comes with how the answer ended, or the log could not tell it from a
+// server that gave nothing at all.
+func TestAnAnswerWithNoWordsSaysHowItEnded(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `data: {"choices":[{"delta":{},"finish_reason":"length"}],"usage":{"prompt_tokens":120,"completion_tokens":300}}`+"\n\ndata: [DONE]\n\n")
+	}))
+	defer server.Close()
+	a, err := askEngine().Ask(context.Background(), Options{LLMURL: server.URL}, Question{Messages: []Message{{"user", "A story."}}, MaxTokens: 300})
+	if err == nil || a.Finish != "length" || a.Written != 300 || a.PromptTokens != 120 {
+		t.Errorf("answer %+v, error %v, want how it ended with the error", a, err)
+	}
+}
+
 // What the model's helper guessed, and how much of it the model kept, come
 // with the answer beside what it wrote, for the app's log, so a report shows
 // what the helper brings. A model with none guesses nothing.

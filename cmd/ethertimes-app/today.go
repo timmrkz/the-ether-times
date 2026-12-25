@@ -105,13 +105,18 @@ func askEnded(a stories.Ask, answer engine.Answer, text string, err error) {
 		level = zerolog.WarnLevel
 	}
 	line := theLog.line(level, "stories").Str("ask", a.Name).Str("prompt", a.Print()).Int("try", a.Try)
+	// One that thought until its tokens were spent wrote nothing, and how it
+	// ended is what says so.
+	if err == nil || answer.Finish != "" {
+		line.Str("ended", answer.Finish).Int64("ms", answer.Took.Milliseconds()).
+			Int("read", answer.PromptTokens).Int("wrote", answer.Written).Int("kept", answer.Kept).
+			Int("guessed", answer.Guessed).Int("right", answer.Right)
+	}
 	if err != nil {
 		line.Err(err).Msg("the language model gave no answer")
 		return
 	}
-	line.Str("ended", answer.Finish).Bool("fits", fits).Int64("ms", answer.Took.Milliseconds()).
-		Int("read", answer.PromptTokens).Int("wrote", answer.Written).Int("kept", answer.Kept).
-		Int("guessed", answer.Guessed).Int("right", answer.Right).Msg("the language model answered")
+	line.Bool("fits", fits).Msg("the language model answered")
 }
 
 // hasModel says the language model opts name and llama-server are both

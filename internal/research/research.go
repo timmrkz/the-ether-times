@@ -519,8 +519,9 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 				answers[f.Answers[i]] = append(answers[f.Answers[i]], fact.ID)
 			}
 		}
+		facts, missed := st.reasons(p.lead, got, facts, answers, &t)
+		lost += missed
 		t.Lost += lost
-		facts = st.reasons(p.lead, got, facts, answers, &t)
 		pool = append(pool, facts...)
 		for _, l := range note.Links {
 			if l.N < 1 || l.N > len(got.shown) {
@@ -534,7 +535,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 		// say, and says nothing of its question or its site.
 		dead := len(facts) == 0 && lost == 0
 		read := store.Read{Note: oneLine(note.Note, 300), Facts: len(facts), Strayed: strayed, Dead: dead}
-		if !dead {
+		if len(facts) > 0 {
 			// Only a page that gave a fact is about the story, and so are
 			// the accounts it links to.
 			read.Profiles = page.Profiles
@@ -596,10 +597,11 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 // news stays that, see store.Fact.Beside, unless it is held as the reason.
 // A page that says no reason is known gives
 // none, and nothing says so to the drafts, which told it to the readers.
-func (st *state) reasons(lead store.Lead, read reading, facts []store.Fact, answers map[int][]int, t *Turn) []store.Fact {
+// lost is how many of the lines it named can be no fact, see lineAt.
+func (st *state) reasons(lead store.Lead, read reading, facts []store.Fact, answers map[int][]int, t *Turn) (_ []store.Fact, lost int) {
 	why := st.reason()
 	if why == nil {
-		return facts
+		return facts, 0
 	}
 	page := read.page
 	for _, r := range read.joined.Why {
@@ -608,10 +610,10 @@ func (st *state) reasons(lead store.Lead, read reading, facts []store.Fact, answ
 		}
 		quote, ok := lineAt(read.lines, r.Line)
 		if !ok {
-			t.Lost++
+			lost++
 			continue
 		}
-		setting := before(page.Text, quote)
+		setting := before(read.lines, r.Line)
 		tells := st.first[lead.Link] || st.tells(lead, page, strings.TrimSpace(setting+" "+quote))
 		beside := ""
 		if !tells {
@@ -638,7 +640,7 @@ func (st *state) reasons(lead store.Lead, read reading, facts []store.Fact, answ
 		t.Reasons++
 		answers[why.ID] = append(answers[why.ID], facts[i].ID)
 	}
-	return facts
+	return facts, lost
 }
 
 // reading is one page of a turn on its way through: what opening it gave,

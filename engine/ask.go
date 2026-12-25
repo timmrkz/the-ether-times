@@ -261,7 +261,9 @@ func (e *Engine) askAt(ctx context.Context, url string, q Question) (Answer, err
 	a.Took = e.Clock.Now().Sub(started)
 	a.Odds, a.written = odds(a.written, q.Choices), nil
 	if strings.TrimSpace(a.Text) == "" {
-		return Answer{}, renderErr("the local model wrote nothing")
+		// How it ended goes along: one that thought until its tokens were
+		// spent is told by that alone.
+		return a, renderErr("the local model wrote nothing")
 	}
 	return a, nil
 }

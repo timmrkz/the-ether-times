@@ -226,8 +226,12 @@ const (
 	rowNumbers   = 5
 )
 
-// listed is a sentence that ends with the number of a list's next entry.
-var listed = regexp.MustCompile(`(^|\s)\d{1,2}\.$`)
+// listed is a sentence that ends with the number of a list's next entry,
+// and entry the number an entry of a run of text ends with.
+var (
+	listed = regexp.MustCompile(`(^|\s)\d{1,2}\.$`)
+	entry  = regexp.MustCompile(`(^|\s+)\d{1,2}[.)]*$`)
+)
 
 // linesOf is text in the lines the model is shown, each a sentence of the
 // page in its own words, which a fact then is, whole: a clause can lose
@@ -256,11 +260,37 @@ func linesOf(text string) []string {
 			head = s
 			continue
 		}
-		out = append(out, s)
+		out = append(out, entries(s)...)
 	}
 	if head != "" {
 		out = append(out, head)
 	}
+	return out
+}
+
+// entries is s, or where it is longer than a fact may be, the entries of
+// the list in it, cut at their numbers: "1 Buterin spoke at TED 2 He
+// rejected giving AI root access" are two, as news pages sum
+// themselves up, with no full stop between them. Only in a run that reads as
+// words: in a table such a number is a row's, and the row has lost its head.
+func entries(s string) []string {
+	if c := countOf(s); utf8.RuneCountInString(s) <= sentenceMost || c.tabular() {
+		return []string{s}
+	}
+	var out []string
+	from := 0
+	add := func(to int) {
+		if e := entry.ReplaceAllString(strings.TrimSpace(s[from:to]), ""); e != "" {
+			out = append(out, e)
+		}
+		from = to
+	}
+	for i := range s {
+		if i > from && stories.SentenceEnds(s, i, true) {
+			add(i)
+		}
+	}
+	add(len(s))
 	return out
 }
 
@@ -275,56 +305,68 @@ func lineAt(lines []string, n int) (string, bool) {
 }
 
 // row says s is numbers beside names rather than a sentence: rowNumbers
-// numbers or more, under two in five of its words written small, and two
-// numbers side by side, but for a date's, or hardly a small word at all. A
-// page's text runs the cells of a table together, so a row has lost its head
-// and can begin in the row before: "188.53+41.4% 603.98 on 21 Aug 2026
-// 847.46 M+5.23% 1.00 3 Base Chain" holds RISE's numbers beside Base's
-// name, and a draft would tell them of Base. "The attacker drained 4.3B
-// $TAC, 439K $USDT, 5.55 $cbBTC" stays a sentence.
+// numbers or more, few of its words written small, and two numbers side by
+// side, but for a date's, or hardly a small word at all. A page's text runs
+// the cells of a table together, so a row has lost its head and can begin in
+// the row before: "188.53+41.4% 603.98 on 21 Aug 2026 847.46 M+5.23% 1.00 3
+// Base Chain" holds RISE's numbers beside Base's name, and a draft would
+// tell them of Base. "The attacker drained 4.3B $TAC, 439K $USDT, 5.55
+// $cbBTC" stays a sentence.
 func row(s string) bool {
-	words, small, numbers := 0, 0, 0
-	beside, after := false, false
+	c := countOf(s)
+	return c.numbers >= rowNumbers && c.tabular() && (c.beside || 10*c.small < c.words)
+}
+
+// count is what a piece of a page is made of: its words, how many of them
+// are written small and how many hold a number, and whether two numbers
+// stand side by side.
+type count struct {
+	words, small, numbers int
+	beside                bool
+}
+
+// tabular says under two in five words are written small, as in a table or
+// a menu. A sentence has more, but for a headline.
+func (c count) tabular() bool { return 5*c.small < 2*c.words }
+
+func countOf(s string) count {
+	var c count
+	after := false
 	for w := range strings.FieldsSeq(s) {
 		bare := strings.TrimFunc(w, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 		if bare == "" {
 			continue
 		}
-		words++
+		c.words++
 		first, _ := utf8.DecodeRuneInString(bare)
 		if strings.ContainsFunc(bare, unicode.IsDigit) {
-			numbers++
+			c.numbers++
 		} else if unicode.IsLower(first) {
-			small++
+			c.small++
 		}
 		// A name with a number in it, $USDT0, stands beside none.
-		beside = beside || after && unicode.IsDigit(first)
+		c.beside = c.beside || after && unicode.IsDigit(first)
 		after = unicode.IsDigit(first) && !strings.HasSuffix(w, ",")
 	}
-	return numbers >= rowNumbers && 5*small < 2*words && (beside || 10*small < words)
+	return c
 }
 
-// before is the sentences text has right before quote, beforeMost of them
+// before is what lines say right before line n, from 1: beforeMost of them
 // at most, and none that take it over sentenceMost letters: farther back
 // than that is another matter, or a menu.
-func before(text, quote string) string {
-	at := strings.Index(text, quote)
-	if at < 0 {
-		return ""
-	}
-	told := stories.Sentences(text[:at])
+func before(lines []string, n int) string {
 	out := ""
-	for i := len(told) - 1; i >= max(0, len(told)-beforeMost); i-- {
-		more := strings.TrimSpace(told[i] + " " + out)
+	for i := n - 2; i >= max(0, n-1-beforeMost); i-- {
+		more := strings.TrimSpace(lines[i] + " " + out)
 		if utf8.RuneCountInString(more) > sentenceMost {
 			break
 		}
 		out = more
 	}
-	return oneLine(out, sentenceMost)
+	return out
 }
 
-// beforeMost is how many sentences before a reason are kept with it, see
+// beforeMost is how many lines before a reason are kept with it, see
 // before.
 const beforeMost = 2
 
