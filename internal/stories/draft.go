@@ -243,14 +243,11 @@ func joinRule(words int, tied tie) string {
 		}
 		ties = "that ties the core's news to what the sources say under " + under + ", both by name and with its numbers, as they say it, and never says where it was read or that anybody asked. " +
 			"Where they do not say what the one has to do with the other, it states the answer beside the news and claims no more. One is enough where they give one answer.\n"
-		says = "what answers Tim's note, as one of joins has it, in the draft's own words, whatever the angle. It keeps its names and numbers, never tells something else in its place, and adds no fact joins does not have"
-		if tied == tieBoth {
-			says += ". Half of the drafts tell why the news happened, and half the rest of what he asks"
-		}
+		says = "one of joins, going on from what tells told, another in each draft where there are enough, in the draft's own words. It keeps the names and numbers and adds no fact joins does not have"
 	case tieShare:
 		ties = "that states where Ethereum stands in what the core's news is about, with the numbers the sources give under \"" + noteHead + "\", and never says where they were read or that anybody asked. " +
 			"It holds today, beside the news: never what the news could, may or will do to it.\n"
-		says = "where Ethereum stands in what the news is about, as one of joins has it, in the draft's own words, whatever the angle. It keeps its numbers, says what is so today with no could, may or might, and adds no fact joins does not have"
+		says = "one of joins, going on from what tells told, another in each draft where there are enough, in the draft's own words. It keeps the numbers, says what is so today with no could, may or might, and adds no fact joins does not have"
 	case tieWhy:
 		ties = "that ties the core's news to why it happened, both by name and with a word like because, as the sources say it under \"" + whyHead + "\", and never says where it was read. What the news allows or changes is no reason for it. One is enough where they give one reason.\n"
 		says = "one of joins, going on from what tells told, another in each draft where there are enough, in the draft's own words. It keeps the because and adds no fact joins does not have"
