@@ -1,7 +1,6 @@
 package research
 
 import (
-	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"net/url"
@@ -216,27 +215,19 @@ func fingerprint(text string) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// sentenceMost is the longest a fact may be, in letters. A run of text
-// with no sentence's end in that many, a table or a menu, is cut into
-// lines of partMost, see linesOf. lineLeast is how long a line without a
-// full stop stands by itself: a heading or a cell under it goes before the
-// next line, which it is about.
+// sentenceMost is the longest a fact may be, in letters: a run of text with
+// no sentence's end in that many is a table or a menu. lineLeast is how long
+// a line without a full stop stands by itself: a heading or a cell under it
+// goes before the next line, which it is about. rowNumbers is how many
+// numbers make a line a row of a table, see row.
 const (
 	sentenceMost = 400
-	linePart     = 200
 	lineLeast    = 40
+	rowNumbers   = 5
 )
 
 // listed is a sentence that ends with the number of a list's next entry.
 var listed = regexp.MustCompile(`(^|\s)\d{1,2}\.$`)
-
-// line is one line of a page as the model points at it. torn says it starts
-// within a sentence longer than sentenceMost, so what it is about is not
-// known, and it is no fact.
-type line struct {
-	text string
-	torn bool
-}
 
 // linesOf is text in the lines the model is shown, each a sentence of the
 // page in its own words, which a fact then is, whole: a clause can lose
@@ -246,11 +237,10 @@ type line struct {
 // December 2026, issue 397.
 //
 // The model wrote the sentence out before, and one that was not on the
-// page word for word was dropped with nothing said: of a table it wrote
-// the row and its head as one, so whole pages of numbers gave nothing,
-// and two of them closed a question for good, 25 December 2026.
-func linesOf(text string) []line {
-	var out []line
+// page word for word was dropped with nothing said. Of Aave's own report on
+// the rsETH incident that lost the date and the amount, 25 December 2026.
+func linesOf(text string) []string {
+	var out []string
 	head := ""
 	for _, s := range stories.Sentences(text) {
 		s = strings.TrimRight(oneLine(s, utf8.RuneCountInString(s)), " ·•|")
@@ -266,55 +256,52 @@ func linesOf(text string) []line {
 			head = s
 			continue
 		}
-		out = append(out, parts(s)...)
+		out = append(out, s)
 	}
 	if head != "" {
-		out = append(out, line{text: head})
+		out = append(out, head)
 	}
 	return out
 }
 
-// parts is s, one sentence, as one line, or cut into lines of about linePart
-// letters where it is longer than a fact may be. It is cut before a
-// capital where one stands in the second half of a line, which in a table
-// or a menu starts the next cell, else before any word, and the line after
-// such a cut is torn.
-func parts(s string) []line {
-	var out []line
-	torn := false
-	for utf8.RuneCountInString(s) > sentenceMost {
-		at, capital, n := 0, 0, 0
-		before := 'x'
-		for i, r := range s {
-			if n++; n > linePart {
-				break
-			}
-			if unicode.IsSpace(before) {
-				at = i
-				if unicode.IsUpper(r) && n > linePart/2 {
-					capital = i
-				}
-			}
-			before = r
-		}
-		cut := cmp.Or(capital, at)
-		if cut == 0 {
-			// One word longer than a line, an address or a hash.
-			cut = len(string([]rune(s)[:linePart]))
-		}
-		out = append(out, line{text: strings.TrimSpace(s[:cut]), torn: torn})
-		s, torn = strings.TrimSpace(s[cut:]), capital == 0
-	}
-	return append(out, line{text: s, torn: torn})
-}
-
 // lineAt is line n of lines, from 1, as the model named it, and whether it
-// can be a fact.
-func lineAt(lines []line, n int) (string, bool) {
-	if n < 1 || n > len(lines) || lines[n-1].torn {
+// can be a fact: one of the page's own sentences, no run of text longer
+// than sentenceMost and no row of a table.
+func lineAt(lines []string, n int) (string, bool) {
+	if n < 1 || n > len(lines) || utf8.RuneCountInString(lines[n-1]) > sentenceMost || row(lines[n-1]) {
 		return "", false
 	}
-	return lines[n-1].text, true
+	return lines[n-1], true
+}
+
+// row says s is numbers beside names rather than a sentence: rowNumbers
+// numbers or more, under two in five of its words written small, and two
+// numbers side by side, but for a date's, or hardly a small word at all. A
+// page's text runs the cells of a table together, so a row has lost its head
+// and can begin in the row before: "188.53+41.4% 603.98 on 21 Aug 2026
+// 847.46 M+5.23% 1.00 3 Base Chain" holds RISE's numbers beside Base's
+// name, and a draft would tell them of Base. "The attacker drained 4.3B
+// $TAC, 439K $USDT, 5.55 $cbBTC" stays a sentence.
+func row(s string) bool {
+	words, small, numbers := 0, 0, 0
+	beside, after := false, false
+	for w := range strings.FieldsSeq(s) {
+		bare := strings.TrimFunc(w, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+		if bare == "" {
+			continue
+		}
+		words++
+		first, _ := utf8.DecodeRuneInString(bare)
+		if strings.ContainsFunc(bare, unicode.IsDigit) {
+			numbers++
+		} else if unicode.IsLower(first) {
+			small++
+		}
+		// A name with a number in it, $USDT0, stands beside none.
+		beside = beside || after && unicode.IsDigit(first)
+		after = unicode.IsDigit(first) && !strings.HasSuffix(w, ",")
+	}
+	return numbers >= rowNumbers && 5*small < 2*words && (beside || 10*small < words)
 }
 
 // before is the sentences text has right before quote, beforeMost of them

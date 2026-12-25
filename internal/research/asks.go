@@ -82,12 +82,12 @@ func noteSchema(n int) string {
 	return `{"type":"object","properties":{"facts":{"type":"array","maxItems":8,"items":{"type":"object","properties":{"line":{"type":"integer","minimum":1,"maximum":` + strconv.Itoa(max(n, 1)) + `},"answers":{"type":"array","maxItems":10,"items":{"type":"integer"}}},"required":["line","answers"]}},"links":{"type":"array","maxItems":5,"items":{"type":"object","properties":{"n":{"type":"integer"},"for":{"type":"array","maxItems":10,"items":{"type":"integer"}}},"required":["n","for"]}},"note":{"type":"string"}},"required":["facts","links","note"]}`
 }
 
-// note gives the ask of what page states for the open questions, and
-// which of its links to read next, lines being its text, with the links the model is shown, so
-// their numbers can be read back, and what the model reads for it, for why
-// to go on from. The ask reads nothing of st, so it may run beside another
-// page's.
-func (r Run) note(st *state, page Page, lines []line) (func(context.Context) (noted, error), []string, string) {
+// note gives the ask of what page, its text in lines, states for the open
+// questions, and which of its links to read next, with the links the model
+// is shown, so their numbers can be read back, and what the model reads for
+// it, for why to go on from. The ask reads nothing of st, so it may run
+// beside another page's.
+func (r Run) note(st *state, page Page, lines []string) (func(context.Context) (noted, error), []string, string) {
 	var w strings.Builder
 	w.WriteString("Open questions:\n")
 	for _, q := range st.res.Questions {
@@ -102,7 +102,7 @@ func (r Run) note(st *state, page Page, lines []line) (func(context.Context) (no
 	}
 	w.WriteString("Text, in numbered lines:\n")
 	for i, l := range lines {
-		fmt.Fprintf(&w, "%d. %s\n", i+1, l.text)
+		fmt.Fprintf(&w, "%d. %s\n", i+1, l)
 	}
 	var shown []string
 	for _, l := range page.Links {
@@ -156,9 +156,9 @@ func whySchema(n int) string {
 	return `{"type":"object","properties":{"why":{"type":"array","maxItems":2,"items":{"type":"object","properties":{"line":{"type":"integer","minimum":1,"maximum":` + strconv.Itoa(max(n, 1)) + `},"kind":{"enum":["reason","led","none"]}},"required":["line","kind"]}}},"required":["why"]}`
 }
 
-// why gives the ask of which sentences of the page say why the story
-// happened, read being what its note was asked of, its page of lines lines, or nil where none is
-// asked: once the reason is known well enough as the turn begins, see
+// why gives the ask of which lines of the page say why the story happened,
+// of the lines it has, read being what its note was asked of, or nil where
+// none is asked: once the reason is known well enough as the turn begins, see
 // state.settled, or of a dashboard, which says what moved beside what, never
 // why. A story that names nothing of its own has every page read, so only
 // those it leads to itself are asked: a page on Bitcoin's fall gave the

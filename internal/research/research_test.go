@@ -826,67 +826,42 @@ func TestALineOfAPageIsAWholeSentence(t *testing.T) {
 			"Fees The rollup charges a tenth of a cent for each transfer.", "Total value locked $5m"}},
 		{"", nil},
 	} {
-		var got []string
-		for _, l := range linesOf(c.text) {
-			got = append(got, l.text)
-		}
-		if !slices.Equal(got, c.want) {
+		if got := linesOf(c.text); !slices.Equal(got, c.want) {
 			t.Errorf("the lines of %q are %q, want %q", c.text, got, c.want)
 		}
 	}
 }
 
-// A table comes with its cells folded into one run of text. The model wrote
-// a row and its head out as one, no such words stood on the page, and the
-// fact was dropped with nothing said. Now the run is cut into lines, so
-// a number of a table can be pointed at.
-func TestATableIsCutIntoLines(t *testing.T) {
+// A line is a fact only as a whole sentence of the page: a run of text with
+// no end is a table or a menu, and a row of a table has a number beside the
+// wrong name, the numbers of RISE before the name of Base here.
+func TestOnlyASentenceIsAFact(t *testing.T) {
 	t.Parallel()
-	var table strings.Builder
-	table.WriteString("Total Value Locked $34.24m TVL by Chain")
-	for i := range 60 {
-		fmt.Fprintf(&table, " Chain%d $%d.1m", i, i)
-	}
-	lines := linesOf(table.String())
-	if len(lines) < 4 {
-		t.Fatalf("%d lines, want the table cut into several", len(lines))
-	}
-	for i, l := range lines {
-		if _, ok := lineAt(lines, i+1); !ok || utf8.RuneCountInString(l.text) > sentenceMost || !strings.Contains(table.String(), l.text) {
-			t.Errorf("line %d is %q, torn %t, want a part of the table a fact can be", i+1, l.text, l.torn)
-		}
-		if i > 0 && !strings.HasPrefix(l.text, "Chain") {
-			t.Errorf("line %d starts %.20q, want the start of a cell", i+1, l.text)
-		}
-	}
-}
-
-// A sentence longer than a fact may be is cut where no part after the
-// first says what it is about, so none of those is a fact: a fact missing
-// is better than one wrong.
-func TestThePartOfALongSentenceIsNoFact(t *testing.T) {
-	t.Parallel()
-	lines := linesOf("Aave v4 goes live on mainnet today, " + strings.Repeat("and more of the pools move over ", 20) + "by May.")
-	if len(lines) < 2 {
-		t.Fatalf("%d lines, want the sentence cut", len(lines))
-	}
-	if got, ok := lineAt(lines, 1); !ok || !strings.HasPrefix(got, "Aave v4 goes live") {
-		t.Errorf("the first line %q cannot be a fact", got)
-	}
-	for n := 2; n <= len(lines); n++ {
-		if got, ok := lineAt(lines, n); ok {
-			t.Errorf("line %d, %q, can be a fact with nothing to say what it is about", n, got)
+	for _, c := range []struct {
+		name, text string
+		want       bool
+	}{
+		{"a sentence", "On April 18, 2026, an attacker took 116,500 rsETH, about $290 million, from the bridge in 3 steps.", true},
+		{"a headline", "Tokenized Stocks Hit $4.6B, Yet US Issuers Hold Just $190M", true},
+		{"a sentence of numbers", "The attacker drained 4.3B $TAC, 439K $USDT, 5.55 $cbBTC, 107 $WETH and 130K $USDT0.", true},
+		{"a sentence of dates", "Anonick's CFTC term ends June 19, 2031, while Rowland's ends April 13, 2028.", true},
+		{"a row", "188.53+41.4% 603.98 on 21 Aug 2026 847.46 M+5.23% 1.00 3 Base Chain Base Chain Optimistic Rollup This project is based on OP Stack's code base.", false},
+		{"cells", "Ethereum $478.47m Arbitrum $128.08m Sui $59.45m Plasma $22.46m Base $13.04m", false},
+		{"a run of text", "Aave v4 goes live on mainnet today, " + strings.Repeat("and more of the pools move over ", 20) + "by May.", false},
+	} {
+		if got, ok := lineAt([]string{c.text}, 1); ok != c.want || ok && got != c.text {
+			t.Errorf("%s: %q, %t, want %t", c.name, got, ok, c.want)
 		}
 	}
-	for _, n := range []int{-1, 0, len(lines) + 1} {
-		if _, ok := lineAt(lines, n); ok {
+	for _, n := range []int{-1, 0, 2} {
+		if _, ok := lineAt([]string{"Client teams started devnet 3."}, n); ok {
 			t.Errorf("line %d can be a fact, and the page has none such", n)
 		}
 	}
 }
 
 // A page whose facts were lost on their way, a line it does not have or
-// the middle of a sentence, is not one with nothing to say: it closes no
+// a row of a table, is not one with nothing to say: it closes no
 // question and is counted, where before such a page was dead with nothing
 // said, and two of them closed a question for good.
 func TestAPageWhoseFactsWereLostClosesNoQuestion(t *testing.T) {
@@ -976,10 +951,10 @@ func FuzzLinesOf(f *testing.F) {
 	f.Fuzz(func(t *testing.T, text string) {
 		var all []string
 		for _, l := range linesOf(text) {
-			if n := utf8.RuneCountInString(l.text); n == 0 || n > sentenceMost {
-				t.Errorf("a line of %d letters of %q", n, text)
+			if l == "" {
+				t.Errorf("a line with nothing in it of %q", text)
 			}
-			all = append(all, l.text)
+			all = append(all, l)
 		}
 		bare := func(s string) string {
 			return strings.Map(func(r rune) rune {

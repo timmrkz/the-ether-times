@@ -139,6 +139,8 @@ type Run struct {
 // did not fit. Reasons is how many sentences its pages gave as why the
 // news happened, Led as what led up to it, and Elsewhere how many the
 // model gave for one of the two were about other news, see state.reasons.
+// Lost is how many of the lines the model named are no sentence a fact can
+// be, a row of a table above all, see lineAt.
 type Turn struct {
 	Turn, Pages, Dead, Failed, Unfit, Other, Strayed, Beside, Facts, Closed, Archive, Dropped, Cut, Reasons, Led, Elsewhere, Lost int
 	Explore                                                                                                                       bool
@@ -648,7 +650,7 @@ type reading struct {
 	kept store.Read
 	// lines is the page's text as the model points at it, see linesOf,
 	// and shown the links of the page the model is shown, see note.
-	lines []line
+	lines []string
 	shown []string
 	ask   func(context.Context) (noted, error)
 	note  noted
