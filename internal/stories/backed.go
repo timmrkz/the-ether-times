@@ -81,7 +81,7 @@ const backedSystem = "You check a news brief about Ethereum, sentence by sentenc
 const verdictsAsked = "\nGive one verdict for each sentence, in their order:\n" +
 	"- " + verdictRight + ": the sources say the same, in whatever words, rounded or with a part left out, or it is general background a curious reader is told, like what a validator is.\n" +
 	"- " + verdictWrong + ": the sources say otherwise.\n" +
-	"- " + verdictUnsaid + ": it claims something that could be looked up and no source states it. So is " + namedThings + ".\n" +
+	"- " + verdictUnsaid + ": it claims something that could be looked up and no source states it. So is " + namedThings + ". So is a sentence with a true number or deed and a reason for it, after a word like because, that no source gives as the reason.\n" +
 	"- " + verdictOpinion + ": it is only the writer's opinion, joke, mood or outlook.\n" +
 	"A headline sums up what its draft tells. It is right when the sources say what it sums up."
 

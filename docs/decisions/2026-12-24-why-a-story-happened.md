@@ -115,6 +115,13 @@ two stories tried. Told in that part to say why the news happened, the
 model said it twice in one blurb, and told not to it did so more. So only
 what goes into `joins` is held to the reason, and a draft says one of them.
 
+The fact check holds a draft's reasons to the sources too. Tried on 25
+December, it caught 9 of 9 false reasons that stood in a sentence of their
+own, and took none out that was true. A false one behind a true number,
+"rose 78 % in a week because more people started using it", passed, so it is
+told that such a sentence is stated by no source, and caught 5 of 5. It
+cannot see a reason that a page itself gives and that is wrong.
+
 ## What follows
 
 - A data story of a flow, like the fees of a week, asks its dashboard once
