@@ -171,8 +171,14 @@ func inTheirWords(res *store.Research) *store.Research {
 	q := *res
 	q.Core, q.Background, q.Sides, q.Questions = "", "", nil, nil
 	for _, a := range res.Questions {
-		if a.Asked() && a.Share != nil {
-			q.Questions = append(q.Questions, store.Question{Note: true, State: store.QuestionOpen, Share: a.Share})
+		switch {
+		case a.Asked() && a.Share != nil:
+			q.Questions = append(q.Questions, store.Question{Note: true, State: store.QuestionOpen, Share: a.Share, Answer: a.Answer, Beside: a.Beside})
+		case len(a.Answer) > 0 && a.State != store.QuestionUnfound && a.State != store.QuestionDead:
+			// One with an answer says which facts of other news are read,
+			// see given.
+			a.Note = false
+			q.Questions = append(q.Questions, a)
 		}
 	}
 	q.Facts = slices.Clone(res.Facts)

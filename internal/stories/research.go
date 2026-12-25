@@ -35,7 +35,7 @@ func ResearchFile(res *store.Research) string {
 	// What answers the user's note stands first, under the question it
 	// answers: the drafts read their note at the end and the facts in one
 	// list, and nothing said which of 30 belonged together.
-	facts, taken := res.Facts, map[int]bool{}
+	facts, taken := given(res), map[int]bool{}
 	for _, q := range res.Questions {
 		if !noteAsks(q) {
 			continue
@@ -48,7 +48,7 @@ func ResearchFile(res *store.Research) string {
 		}
 		if len(answer) > 0 {
 			fmt.Fprintf(&w, "%s. It asks: %s\n", noteHead, q.Text)
-			writeByBridge(&w, answer)
+			writeByBeside(&w, answer)
 		}
 	}
 	facts = slices.DeleteFunc(slices.Clone(facts), func(f store.Fact) bool { return taken[f.ID] })
@@ -74,7 +74,7 @@ func ResearchFile(res *store.Research) string {
 	}
 	if len(facts) > 0 {
 		w.WriteString("Facts:\n")
-		writeByBridge(&w, facts)
+		writeByBeside(&w, facts)
 	}
 	for _, s := range res.Sides {
 		fmt.Fprintf(&w, "Side of %s: %s\n", s.Who, Uncited(s.Says))
@@ -275,33 +275,46 @@ func writeFacts(w *strings.Builder, facts []store.Fact) {
 	}
 }
 
-// writeByBridge writes facts, those of other news under what joins them to
-// the story, see ByBridge.
-func writeByBridge(w *strings.Builder, facts []store.Fact) {
-	for bridge, facts := range ByBridge(facts) {
-		if bridge != "" {
-			fmt.Fprintf(w, "Of other news, joined to the story by this: %q\n", bridge)
+// writeByBeside writes facts, those of other news under the sentence that
+// names the story, see ByBeside.
+func writeByBeside(w *strings.Builder, facts []store.Fact) {
+	for beside, facts := range ByBeside(facts) {
+		if beside != "" {
+			fmt.Fprintf(w, "Of other news, joined to the story by this: %q\n", beside)
 		}
 		writeFacts(w, facts)
 	}
 }
 
-// ByBridge is facts in groups, the story's own first, under no bridge,
-// then those of other news, each under the sentence that joins them to
-// the story, see store.Fact.Bridge. Every reader of a file reads them so:
+// given is the facts of res its readers get: the story's own, and of those of
+// other news the ones on a page a bridge between facts goes to and the ones that answer a
+// question. The rest stay in the file for the next run, which may find what
+// joins them: a sentence that names the story, like "Read next", joins
+// nothing by itself.
+func given(res *store.Research) []store.Fact {
+	return slices.DeleteFunc(slices.Clone(res.Facts), func(f store.Fact) bool {
+		return f.Beside != "" &&
+			!slices.ContainsFunc(res.Bridges, func(b store.Bridge) bool { return !b.Reason && b.Page == f.Page }) &&
+			!slices.ContainsFunc(res.Questions, func(q store.Question) bool { return toldFor(q, f) })
+	})
+}
+
+// ByBeside is facts in groups, the story's own first, then those of other
+// news, each under the sentence of its page that names the story, see
+// store.Fact.Beside. Every reader of a file reads them so:
 // a fact of HINC alone says nothing of Securitize, and a draft set the two
 // side by side.
-func ByBridge(facts []store.Fact) iter.Seq2[string, []store.Fact] {
-	bridges, by := []string{""}, map[string][]store.Fact{}
+func ByBeside(facts []store.Fact) iter.Seq2[string, []store.Fact] {
+	sentences, by := []string{""}, map[string][]store.Fact{}
 	for _, f := range facts {
-		if !slices.Contains(bridges, f.Bridge) {
-			bridges = append(bridges, f.Bridge)
+		if !slices.Contains(sentences, f.Beside) {
+			sentences = append(sentences, f.Beside)
 		}
-		by[f.Bridge] = append(by[f.Bridge], f)
+		by[f.Beside] = append(by[f.Beside], f)
 	}
 	return func(yield func(string, []store.Fact) bool) {
-		for _, b := range bridges {
-			if len(by[b]) > 0 && !yield(b, by[b]) {
+		for _, s := range sentences {
+			if len(by[s]) > 0 && !yield(s, by[s]) {
 				return
 			}
 		}

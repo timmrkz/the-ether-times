@@ -154,14 +154,18 @@ func draftFormat(words int) string {
 //
 // bridges are what each draft says one of, see joinRule, and a story with
 // none is told without, see plainRule. answers says they are what answers
-// Tim's note, see noted.
-func anglesAsked(angles []Angle, words int, bridges []store.Bridge, answers bool) string {
+// Tim's note, see noted, and asked that his note asks for the drafts, which
+// may want a bridge gone.
+func anglesAsked(angles []Angle, words int, bridges []store.Bridge, answers, asked bool) string {
 	rule := plainRule
 	switch {
 	case answers:
 		rule = answerRule
 	case len(bridges) > 0:
 		rule = joinRule(words)
+		if asked {
+			rule += unjoinedRule
+		}
 	}
 	return fmt.Sprintf("\n%s.\nWrite %d drafts from these angles, in this order:\n%s", rule, len(angles), anglesList(angles, bridges, answers))
 }
@@ -204,6 +208,11 @@ func joinRule(words int) string {
 		"joined, about %d words in one sentence: the angle's bridge, in the draft's own words. "+
 		"It names what the bridge names, says what that is, and keeps what ties the two. It adds no fact of its own", words-joined, joined)
 }
+
+// unjoinedRule is what joinRule adds for the user's note, which comes before
+// a bridge: research keeps one it is told is wrong until it runs again, and
+// every draft had to say it.
+const unjoinedRule = ". A bridge the note does not want is not told: joined is empty"
 
 // tellsLeast and joinedLeast are the shortest the two parts of a blurb may
 // be, in letters a word of theirs, five a word in English with its space.
@@ -396,9 +405,11 @@ func (l *leftOut) said() string {
 
 // draftSchema is a drafting's answer: its aim, its core, then a draft for
 // each of angles, each its angle first. The blurb of a story with a bridge,
-// tied, is in two parts, see joinRule, and of one without is one piece.
+// tied, is in two parts, see joinRule, and of one without is one piece. The
+// second may be empty where the user's note asks for the drafts, noted, see
+// unjoinedRule.
 // llama-server asks for the properties in the order they stand here.
-func draftSchema(angles []Angle, words int, tied bool) string {
+func draftSchema(angles []Angle, words int, tied, noted bool) string {
 	keys := make([]string, len(angles))
 	for i, a := range angles {
 		keys[i] = `"` + a.Key + `"`
@@ -408,8 +419,12 @@ func draftSchema(angles []Angle, words int, tied bool) string {
 	blurb := fmt.Sprintf(`"blurb":{"type":"string","minLength":%d,"maxLength":%d}`, blurbLeast, blurbMost(words))
 	if tied {
 		parts = `"tells","joined"`
+		least := joinedLeast * joined
+		if noted {
+			least = 0
+		}
 		blurb = fmt.Sprintf(`"tells":{"type":"string","minLength":%d,"maxLength":%d},"joined":{"type":"string","minLength":%d,"maxLength":%d}`,
-			tellsLeast*(words-joined), blurbMost(words-joined), joinedLeast*joined, blurbMost(joined))
+			tellsLeast*(words-joined), blurbMost(words-joined), least, blurbMost(joined))
 	}
 	return fmt.Sprintf(`{"type":"object","additionalProperties":false,"required":["aim","core","drafts"],"properties":{"aim":{"type":"string","maxLength":%d},`+
 		`"core":{"type":"array","minItems":1,"maxItems":%d,"items":{"type":"string","minLength":3,"maxLength":%d}},`+
@@ -536,8 +551,8 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 		user.WriteString(shareRule(s))
 	}
 	if asked == "" {
-		user.WriteString(anglesAsked(angles, words, bridges, answers))
-		return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && !answers), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, numbersRead...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told}
+		user.WriteString(anglesAsked(angles, words, bridges, answers, false))
+		return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && !answers, false), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, numbersRead...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(bridges) > 0}
 	}
 	from.WriteString("\n" + asked)
 	if len(pages) > 0 {
@@ -589,13 +604,13 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 			user.WriteString("Tim keeps those polished for him. Write the new drafts each its own way, never their words again.\n")
 		}
 	}
-	user.WriteString(anglesAsked(angles, words, bridges, answers))
+	user.WriteString(anglesAsked(angles, words, bridges, answers, true))
 	// His note comes last, after everything it speaks of, so it is the
 	// last the model reads before it writes, and its aim starts from it.
 	// An ask again puts what it adds before it too, see Ask.add.
 	last := "\nTim asks for new drafts: " + cut(asked, noteMost) + "\n\n" + noteDone + "\n"
 	user.WriteString(last)
-	return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && !answers), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, numbersRead...), last: last, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told}
+	return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && !answers, true), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, numbersRead...), last: last, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(bridges) > 0}
 }
 
 // ToDraft says the drafting after a collection drafts the story: one in
@@ -710,7 +725,8 @@ func parseRound(answer string, words int) ([]string, []store.Draft, leftOut, err
 		case d.Headline == nil:
 			return nil, nil, leftOut{}, errPart
 		case d.Tells != nil && d.Joined != nil:
-			blurb = inOne(unopened(*d.Tells), unopened(*d.Joined))
+			joined := unopened(*d.Joined)
+			blurb = strings.TrimSpace(inOne(untold(unopened(*d.Tells), joined), joined))
 			torn = utf8.RuneCountInString(*d.Tells) >= blurbMost(words-joinedWords(words)) || utf8.RuneCountInString(*d.Joined) >= blurbMost(joinedWords(words))
 		case d.Blurb != nil:
 			blurb = unopened(*d.Blurb)
@@ -757,16 +773,42 @@ const closers = ".!?\"')”"
 var onward = map[string]string{
 	"as": " ", "because": " ", "since": " ", "after": " ", "before": " ",
 	"so": ", ", "and": ", ", "but": ", ", "while": ", ", "which": ", ", "unlike": ", ", "part": ", ", "more": ", ", "less": ", ", "up": ", ", "down": ", ",
+	"to": " ", "by": " ", "for": " ", "from": " ", "until": " ", "through": " ", "if": " ", "when": " ", "once": " ",
+	"with": ", ", "where": ", ", "whose": ", ", "who": ", ", "or": ", ", "though": ", ", "although": ", ", "whereas": ", ", "even": ", ",
 }
+
+// abbreviated is a text that ends on the full stop of an abbreviation, "in
+// the U.S.", which stays whatever follows.
+var abbreviated = regexp.MustCompile(`(?:\.[A-Z]|\b(?:Inc|Corp|Ltd|Co))\.$`)
+
+// plainWord is a word in small letters alone, so never a name like
+// ether.fi, stETH or zkSync.
+var plainWord = regexp.MustCompile(`^[a-z]+$`)
 
 // inOne is a blurb of its two parts, tells and joined. The second is
 // asked for as a sentence and often comes as the rest of the one before,
 // "as Eigen Labs moves its focus to AI", which reads better, so there the
-// full stop between them goes.
+// full stop between them goes, also before a word in -ing, "requiring its
+// customers to move". One that opens on another plain word in small letters
+// is a sentence and gets its capital. An empty second part, where the note
+// wanted no bridge, leaves the first.
 func inOne(tells, joined string) string {
+	if joined == "" {
+		return tells
+	}
 	word, _, _ := strings.Cut(joined, " ")
-	before, on := onward[strings.TrimSuffix(word, ",")]
+	word = strings.TrimSuffix(word, ",")
+	before, on := onward[word]
 	switch {
+	case on || !plainWord.MatchString(word):
+	case strings.HasSuffix(word, "ing"):
+		before, on = ", ", true
+	default:
+		joined = strings.ToUpper(joined[:1]) + joined[1:]
+	}
+	switch {
+	case on && abbreviated.MatchString(tells):
+		return tells + before + joined
 	case on && strings.HasSuffix(tells, "."):
 		return strings.TrimSuffix(tells, ".") + before + joined
 	case tells == "" || strings.HasSuffix(tells, "”") || strings.ContainsAny(tells[len(tells)-1:], closers):
@@ -777,12 +819,31 @@ func inOne(tells, joined string) string {
 	return tells + ". " + joined
 }
 
+// untold is tells without the sentences joined says again: three of four
+// drafts on Titan Builder's fees gave their reason twice, word for word, on
+// 25 December 2026, since the bridge of a data story tells most of its news.
+func untold(tells, joined string) string {
+	wordsOf := func(s string) []string {
+		out := strings.Fields(strings.ToLower(s))
+		for i := range out {
+			out[i] = strings.Trim(out[i], ".,!?:")
+		}
+		return out
+	}
+	said := wordsOf(joined)
+	kept := slices.DeleteFunc(Sentences(tells), func(one string) bool {
+		return !slices.ContainsFunc(wordsOf(one), func(w string) bool { return !slices.Contains(said, w) })
+	})
+	return strings.Join(kept, " ")
+}
+
 // unopened is s without a bracket opened at its very end, "to end
 // inflation. {": now and then the model begins the next part of its answer
 // within the one before.
 func unopened(s string) string { return strings.TrimSpace(strings.TrimRight(closed(s), " \n\t{[(")) }
 
-// closed is s up to a closing quote after a full stop that no quote opened:
+// closed is s up to a closing quote after a full stop that no quote opened,
+// neither “ nor ":
 // there the model ended its text with ” in place of ", and what comes after
 // is it talking to itself, "to EspressoDA.”- (Wait, check word count and
 // structure)", in a draft of 25 December 2026.
@@ -792,6 +853,8 @@ func closed(s string) string {
 		switch {
 		case c == '“':
 			open = true
+		case c == '"':
+			open = !open
 		case c == '”' && !open && i > 0 && strings.ContainsRune(".!?", rune(s[i-1])):
 			return s[:i]
 		case c == '”':
@@ -1290,8 +1353,8 @@ const draftAsks = 4
 
 // echoing says whether d echoes a draft of round, see echoed, and adds
 // the phrase they share to echo, at most echoNamed of them.
-func echoing(d store.Draft, round []store.Draft, told bool, echo *[]string) bool {
-	yes, phrase := echoed(d, round, told)
+func echoing(d store.Draft, round []store.Draft, told, tied bool, echo *[]string) bool {
+	yes, phrase := echoed(d, round, told, tied)
 	if yes && phrase != "" && len(*echo) < echoNamed && !slices.Contains(*echo, phrase) {
 		*echo = append(*echo, phrase)
 	}
@@ -1413,7 +1476,7 @@ func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, b
 			case repeats(d):
 				copies = append(copies, d)
 				r.Copies++
-			case echoing(d, drafts, a.told, &echo):
+			case echoing(d, drafts, a.told, a.tied, &echo):
 				echoes = append(echoes, d)
 				r.Echoes++
 			default:

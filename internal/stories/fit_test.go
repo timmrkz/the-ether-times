@@ -74,7 +74,7 @@ func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 		researched.Research.Sides = append(researched.Research.Sides, store.Side{Who: fmt.Sprint("side ", i), Says: letters(fmt.Sprint("side", i), 300)})
 	} // Three bridges at the letters research lets one have.
 	for i := range 3 {
-		researched.Research.Bridges = append(researched.Research.Bridges, store.Bridge{Words: letters(fmt.Sprint("bridge", i), 260), Page: "https://example.com/story"})
+		researched.Research.Bridges = append(researched.Research.Bridges, store.Bridge{Words: letters(fmt.Sprint("bridge", i), 240), Page: "https://example.com/story"})
 	}
 
 	// The same with a note all its facts answer, whose drafts tell those in

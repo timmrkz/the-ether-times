@@ -554,7 +554,7 @@ func TestANoteOnEthereumGetsItsShare(t *testing.T) {
 func TestTheReasonANoteAsksKeepsItsOwnRules(t *testing.T) {
 	t.Parallel()
 	st := &state{res: &store.Research{
-		Facts:     []store.Fact{{ID: 1, Quote: "It rose because of a hack on Solana", Joins: store.JoinsReason, Bridge: "Solana's fees rose like Base's this week"}},
+		Facts:     []store.Fact{{ID: 1, Quote: "It rose because of a hack on Solana", Joins: store.JoinsReason, Beside: "Solana's fees rose like Base's this week"}},
 		Questions: []store.Question{{ID: 7, Text: "Why did fees on Base rise?", Note: true, Reason: true, State: store.QuestionOpen}},
 	}, subject: subject{names: []string{"Base"}}}
 	if n := st.answer(map[int][]int{7: {1}}); n != 0 || st.res.Questions[0].State != store.QuestionOpen {

@@ -816,6 +816,13 @@ func TestADraftSaysWhatJoinsItsFacts(t *testing.T) {
 	if end := a.User[max(len(a.User)-2200, 0):]; !strings.Contains(end, "\n1. "+Angles[0].Key+": "+Angles[0].Says+"\n   Its bridge: "+bridge+"\n2. ") || strings.Count(end, "   Its bridge: "+bridge) != 4 || !strings.Contains(end, "tells, about 26 words") || !strings.Contains(end, "joined, about 24 words in one sentence") {
 		t.Errorf("the end of the ask does not give each angle its bridge, and each part its length:\n%s", end)
 	}
+	if strings.Contains(a.User, unjoinedRule) || strings.Contains(a.Schema, `"joined":{"type":"string","minLength":0`) {
+		t.Error("a draft no note asks for may leave its bridge out")
+	}
+	// The user's note comes before a bridge: one it calls wrong can go.
+	if noted := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, day, nil, nil, "That link is wrong, tell only the burn.", nil); !strings.Contains(noted.User, unjoinedRule) || !strings.Contains(noted.Schema, `"joined":{"type":"string","minLength":0`) {
+		t.Errorf("no draft may leave out the bridge the note does not want:\n%s", noted.Schema)
+	}
 	// A story without one is told without: asked for a bridge all the
 	// same, the model made one up.
 	s.Research.Bridges = nil
@@ -840,18 +847,23 @@ func TestADraftSaysWhatJoinsItsFacts(t *testing.T) {
 	if want := "Six large customers of EigenDA move to another service next year. " + joined; drafts[1].Blurb != want {
 		t.Errorf("the blurb is %q, want no bracket left open in it, %q", drafts[1].Blurb, want)
 	}
-	if yes, phrase := echoed(drafts[1], drafts[:1], false); yes {
+	if yes, phrase := echoed(drafts[1], drafts[:1], false, true); yes {
 		t.Errorf("a draft echoes another for what joins the facts of both, %q", phrase)
 	}
 	again := store.Draft{Headline: "A burn", Blurb: "Eigen Labs wants to burn 60 million tokens that a committee holds now. " + joined}
-	if yes, _ := echoed(again, drafts[:1], false); !yes {
+	if yes, _ := echoed(again, drafts[:1], false, true); !yes {
 		t.Error("a draft that says the news in the same words does not echo it")
+	}
+	// With no bridge nothing gives two drafts the same sentence to end on.
+	if yes, _ := echoed(drafts[1], drafts[:1], false, false); !yes {
+		t.Error("two drafts of a story with no bridge that end on the same sentence do not echo")
 	}
 }
 
 // The second part of a blurb goes on with the first whichever way the
 // model wrote the two, as a sentence of its own or the rest of the one
-// before.
+// before. No sentence starts on a small letter, a name in small letters stays
+// as it is, and an abbreviation keeps its full stop.
 func TestTheTwoPartsOfABlurbReadOnAsOne(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ tells, joined, want string }{
@@ -862,9 +874,34 @@ func TestTheTwoPartsOfABlurbReadOnAsOne(t *testing.T) {
 		{"Six customers move.", "so, it closes.", "Six customers move, so, it closes."},
 		{"The fund grew.", "ether.fi holds a tenth of it.", "The fund grew. ether.fi holds a tenth of it."},
 		{"", "Both are part of one plan.", " Both are part of one plan."},
+		{"It closes EigenDA.", "requiring its customers to move.", "It closes EigenDA, requiring its customers to move."},
+		{"It closes EigenDA", "leaving six customers without it.", "It closes EigenDA, leaving six customers without it."},
+		{"It closes EigenDA.", "where six customers keep data.", "It closes EigenDA, where six customers keep data."},
+		{"It closes EigenDA.", "to work on AI.", "It closes EigenDA to work on AI."},
+		{"It closes EigenDA.", "the customers move.", "It closes EigenDA. The customers move."},
+		{"It closes EigenDA.", "stETH moves too.", "It closes EigenDA. stETH moves too."},
+		{"It leaves the U.S.", "as it moves to AI.", "It leaves the U.S. as it moves to AI."},
+		{"It closes EigenDA.", "", "It closes EigenDA."},
 	} {
 		if got := inOne(c.tells, c.joined); got != c.want {
 			t.Errorf("%q and %q read on as %q, want %q", c.tells, c.joined, got, c.want)
+		}
+	}
+}
+
+// A sentence of the first part that the second says again is told once.
+func TestABlurbSaysWhatJoinsItsFactsOnce(t *testing.T) {
+	t.Parallel()
+	const why = "Titan Builder fees rose to $3.63 million on 18 December 2026 because a rescue team outbid an attacker's sweeper bot."
+	const news = "Fees reached $6.18 million, up from $1.84 million."
+	for _, c := range []struct{ tells, want string }{
+		{news + " " + why, news},
+		{"Titan Builder fees rose to $3.63 million on 18 December 2026. " + news, news},
+		{news + " Titan Builder is a block builder.", news + " Titan Builder is a block builder."},
+		{why, ""},
+	} {
+		if got := untold(c.tells, why); got != c.want {
+			t.Errorf("beside the reason %q tells %q, want %q", c.tells, got, c.want)
 		}
 	}
 }
@@ -876,7 +913,8 @@ func TestWhatTheModelSaysToItselfAfterATextIsCut(t *testing.T) {
 	t.Parallel()
 	said := aBlurb + "”- (Wait, check word count and structure)"
 	quoted := aBlurb + " The team calls it “a plan for ten years.” It starts now."
-	for text, want := range map[string]string{said: aBlurb, quoted: quoted, aBlurb + " {": aBlurb} {
+	mixed := aBlurb + " The team calls it \"a plan for ten years.” It starts now."
+	for text, want := range map[string]string{said: aBlurb, quoted: quoted, mixed: mixed, aBlurb + " {": aBlurb} {
 		for _, part := range []string{fmt.Sprintf(`"blurb":%q`, text), fmt.Sprintf(`"tells":"","joined":%q`, text)} {
 			d, err := ParseDrafts(`{"drafts":[{"headline":"Fork date set",`+part+`}]}`, 200)
 			if err != nil || len(d) != 1 || strings.TrimSpace(d[0].Blurb) != want {
