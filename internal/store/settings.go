@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/mail"
 	"regexp"
 	"strconv"
 	"strings"
@@ -66,7 +67,10 @@ const (
 	// out to on or off, every place on at once, as Tim chose on 18
 	// December 2026. Ghost takes the brief by its API, in Kit's place, as
 	// Tim asked on 24 December 2026, off until its site is set up, and
-	// GhostAddress is the host of that site's admin. Substack has no way
+	// GhostAddress is the host of that site's admin. GhostTestTo is the
+	// address a test email goes to, "" for the one on the user's own profile
+	// there, whose inbox may not take mail from its own domain, as Tim
+	// found on 25 December 2026. Substack has no way
 	// for an app to post, so the brief is handed to it by the clipboard,
 	// see internal/publish. SubstackAddress is the address of the
 	// publication on Substack, its host alone. PublishX posts the brief
@@ -81,6 +85,7 @@ const (
 	PublishX         = "publish_x"
 	PublishFarcaster = "publish_farcaster"
 	GhostAddress     = "ghost_address"
+	GhostTestTo      = "ghost_test_to"
 	SubstackAddress  = "substack_address"
 	FarcasterChannel = "farcaster_channel"
 	// LinksProfile is the Profile Path of the browser profile links open
@@ -160,8 +165,9 @@ var Defaults = []Default{
 	{"story_count_max", "12", "The most stories a brief aims for", GroupBrief},
 	{"reading_seconds", "90", "The longest the brief may take to read, in seconds", GroupBrief},
 	{"blurb_words", "40", "How many words a blurb has, from 10 to 80. The language model writes to it and keeps every draft, a little shorter or longer. Your own edits are never held to it", GroupBrief},
-	{PublishGhost, "false", "Publish puts the brief on your Ghost site and emails every subscriber. A test email goes to your own address in Ghost alone, with [TEST] before its subject", GroupPublish},
+	{PublishGhost, "false", "Publish puts the brief on your Ghost site and emails every subscriber. A test email goes to the one address in Send tests to alone, or while that is empty to the one on your own profile in Ghost, with [TEST] before its subject", GroupPublish},
 	{GhostAddress, `""`, "The address of your Ghost Admin, like theethertimes.ghost.io. Type your own domain and the app finds the ghost.io address behind it", GroupPublish},
+	{GhostTestTo, `""`, "The address a test email goes to, any inbox of yours. Empty for the one on your own profile in Ghost", GroupPublish},
 	{PublishSubstack, "false", "Substack lets no app post. Copy the subject and the email from the preview, with the pointer on either, paste them into a new post on Substack and send it there. Publish then marks the brief sent", GroupPublish},
 	{PublishX, "true", "Once the brief went out, it is posted on X as a thread, its headline first and then a post for each story, with no links. Sent now or marked sent, it is posted at once. Sent at a set time, it is posted when you press Post the rest", GroupPublish},
 	{PublishFarcaster, "false", "Once the brief went out, it is cast on Farcaster as a thread, its headline first in the channel and then a cast for each story, with no links. Sent now or marked sent, it is cast at once. Sent at a set time, it is cast when you press Post the rest", GroupPublish},
@@ -317,6 +323,16 @@ func (d *Data) SetSetting(key string, value json.RawMessage, at time.Time) error
 			return err
 		}
 		value = json.RawMessage(mustJSON(host))
+	case GhostTestTo:
+		var text string
+		if err := json.Unmarshal(value, &text); err != nil {
+			return err
+		}
+		to, err := EmailAddress(text)
+		if err != nil {
+			return err
+		}
+		value = json.RawMessage(mustJSON(to))
 	case SubstackAddress:
 		var text string
 		if err := json.Unmarshal(value, &text); err != nil {
@@ -383,6 +399,21 @@ func SubstackHost(text string) (string, error) { return hostOf(text, "theetherti
 func GhostHost(text string) (string, error) {
 	site, _, _ := strings.Cut(strings.TrimSpace(text), "/ghost/")
 	return hostOf(strings.TrimSuffix(site, "/ghost"), "theethertimes.ghost.io")
+}
+
+// EmailAddress is one email address as it was typed, alone, with no name
+// and no second one beside it, "" for none. The refusal goes into the
+// log, so it does not say what was typed.
+func EmailAddress(text string) (string, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return "", nil
+	}
+	a, err := mail.ParseAddress(text)
+	if err != nil || a.Address != text || !strings.Contains(text[strings.LastIndex(text, "@"):], ".") {
+		return "", errors.New("this is no email address like editor@example.org")
+	}
+	return text, nil
 }
 
 // hostOf is the host of the address text, like is one that would do.

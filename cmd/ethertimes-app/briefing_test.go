@@ -110,11 +110,11 @@ func (k *fakeGhost) Send(_ context.Context, id string, _ publish.Post, at time.T
 	return nil
 }
 
-func (k *fakeGhost) Test(_ context.Context, p publish.Post) error {
+func (k *fakeGhost) Test(_ context.Context, p publish.Post) (string, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.tests = append(k.tests, p.Subject)
-	return nil
+	return "editor@example.org", nil
 }
 
 // publishingWith is the app after a collection, its brief drafted, with
@@ -219,8 +219,12 @@ func TestNothingIsPublishedWhileTheAppWorks(t *testing.T) {
 // refused and send nothing. Today then shows it with its link.
 func TestABriefIsPublishedOnce(t *testing.T) {
 	s, ghost := publishingWith(t)
-	if _, err := s.TestEmail(); err != nil {
+	test, err := s.TestEmail()
+	if err != nil {
 		t.Fatal(err)
+	}
+	if test.TestTo != "editor@example.org" {
+		t.Errorf("the preview says the test went to %q", test.TestTo)
 	}
 	if len(ghost.tests) != 1 || ghost.sends != 0 {
 		t.Fatalf("the test email made %d tests and %d sends", len(ghost.tests), ghost.sends)

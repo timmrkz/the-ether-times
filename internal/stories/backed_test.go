@@ -346,14 +346,23 @@ func TestTheChecksAnswersKeepTheRules(t *testing.T) {
 }
 
 // FuzzParseOdds reads what comes back for a look, which is untrusted: it
-// never panics, and what it reads is how likely each sentence is wrong.
+// never panics, and what it reads is how likely each sentence is wrong,
+// whether it says the news again and whose the things in it are.
 func FuzzParseOdds(f *testing.F) {
 	f.Add(`[[0.9,0.1,0,0]]`, 1)
 	f.Add(`[]`, 0)
 	f.Add(`[[1e999,0,0,0]]`, 1)
+	f.Add(`[[0.2,0.8]]`, 1)
+	f.Add(`{"whose":["Lido"]}`, 1)
 	f.Fuzz(func(t *testing.T, answer string, n int) {
 		if n < 0 || n > 100 {
 			return
+		}
+		if again, err := SaysAgain(answer, n); err == nil && len(again) != n {
+			t.Errorf("%d answers of %d sentences", len(again), n)
+		}
+		if another, err := Another(answer, make([]Belonging, n)); err == nil && len(another) != n {
+			t.Errorf("%d owners of %d things", len(another), n)
 		}
 		got, err := ParseOdds(answer, n)
 		if err != nil {
