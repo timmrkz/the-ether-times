@@ -110,7 +110,7 @@
 //     quits into a new build and TakeResumes as it comes back.
 //   - The checks: only internal/brief.
 //   - The post in the newsletter service, how far publishing got, the
-//     link, its page on Substack beside Kit's, when it goes out, the
+//     link, its page on Substack beside Ghost's, when it goes out, the
 //     email copied and the email as it went out, with the
 //     reading time cap it went out under, and the threads, the brief
 //     posted on a social network: only internal/publish.

@@ -6,7 +6,7 @@ Farcaster and a few Exa searches, the posts its editor bookmarks on X, and what 
 a few dashboards, groups them into stories, judges them with a
 language model that runs on the Mac, drafts a headline and a blurb for
 each story its editor takes in, and publishes the brief
-through Kit, which emails every subscriber and keeps it on its page of
+through Ghost, which emails every subscriber and keeps it on its page of
 past briefs, once its editor has reviewed it. No paid language model.
 
 Batches 0 to 4 of the spec are in: the scaffold, collecting, Today with
@@ -23,7 +23,7 @@ it is built like, is in
 | collecting | `internal/collect/`, `internal/sources/` | reading every source into the brief of the day | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | finding sources | `internal/discover/` | new sources suggested from what went out in briefs, and sources that live by their yield | [the decision record](docs/decisions/2026-12-11-finding-new-sources.md) |
 | stories, the brief and the review | `internal/stories/`, `internal/brief/`, `internal/review/` | grouping, judging, drafts, the email and its checks, and the editor's acts | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
-| publishing | `internal/publish/` | sending the brief through Kit, never twice | [the decision record](docs/decisions/2026-12-11-the-brief-and-publishing.md) |
+| publishing | `internal/publish/` | sending the brief through Ghost, never twice | [the decision record](docs/decisions/2026-12-24-the-brief-goes-out-through-ghost.md) |
 | store | `internal/store/`, `internal/keys/` | the app's files: settings, sources, briefs, the decision log, the keys | the package comments |
 | engine | `engine/`, `asr/` | the models: dictation and the local language model | [docs/PACKAGING.md](docs/PACKAGING.md) |
 | `ethertimes-release` | `cmd/ethertimes-release/` | makes the update key, signs and publishes builds. Not part of the app | [docs/UPDATES.md](docs/UPDATES.md) |

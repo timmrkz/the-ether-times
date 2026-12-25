@@ -1,6 +1,6 @@
 // Package keys keeps the API keys of the app, each in a file of its
 // own in the app's folder that only Tim's account can read: X, Exa,
-// Neynar, GitHub and Kit, the signer that casts on Farcaster, and the
+// Neynar, GitHub and Ghost, the signer that casts on Farcaster, and the
 // sign-in to X, which the app makes when Tim connects X
 // rather than one he pastes. Ported from Speaker Trail's
 // internal/keys, which keeps its one Exa key this way. Not in the
@@ -38,7 +38,7 @@ const (
 	Exa    Kind = "exa"
 	Neynar Kind = "neynar"
 	GitHub Kind = "github"
-	Kit    Kind = "kit"
+	Ghost  Kind = "ghost"
 	// XPosting is the sign-in to X, which posts in an account's name and
 	// reads the posts it bookmarked, see internal/publish/x.
 	XPosting Kind = "x-posting"
@@ -70,7 +70,7 @@ var All = []About{
 	{Exa, "Exa API key", "exa-key", "EXA_API_KEY", "dashboard.exa.ai, under API keys", false},
 	{Neynar, "Neynar API key", "neynar-key", "NEYNAR_API_KEY", "dev.neynar.com, under your app", false},
 	{GitHub, "GitHub token", "github-key", "ETHERTIMES_GITHUB_TOKEN", "github.com, Settings, Developer settings, a fine-grained token with read access to public repositories only", false},
-	{Kit, "Kit API key", "kit-key", "KIT_API_KEY", "app.kit.com, Settings, Developer, a V4 API key", false},
+	{Ghost, "Ghost staff access token", "ghost-key", "GHOST_STAFF_ACCESS_TOKEN", "your site's Ghost Admin, your own profile, at its foot. Not the key of an integration, which sends no test email", false},
 	{FarcasterSigner, "Farcaster signer", "farcaster-signer", "FARCASTER_SIGNER_UUID", "dev.neynar.com, your app, Agents and bots, the signer UUID of the account the brief is cast from", false},
 	{XPosting, "X account", "x-posting", "X_SIGN_IN", "console.x.com, your app's OAuth 2.0 Client ID under keys and tokens, with Read and write and the callback http://127.0.0.1:47817/x", true},
 }

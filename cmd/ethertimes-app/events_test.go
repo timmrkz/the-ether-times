@@ -40,6 +40,7 @@ var told = map[string]reflect.Type{
 	string(draftingEvent):         carries(draftingEvent),
 	string(keysEvent):             carries(keysEvent),
 	string(damagedEvent):          carries(damagedEvent),
+	string(sendStoppedEvent):      carries(sendStoppedEvent),
 }
 
 func carries[T any](event[T]) reflect.Type { return reflect.TypeFor[T]() }

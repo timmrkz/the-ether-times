@@ -20,7 +20,7 @@ into one story, judge every story but changes to code with the local language mo
 Rejected lists them the best first, let the user take into the brief
 the stories they want, research every story taken in and draft a
 headline and a short blurb from what it found, let the user review, and publish
-the brief through Kit, which emails every subscriber and keeps it on its
+the brief through Ghost, which emails every subscriber and keeps it on its
 page of past briefs.
 
 What the product has to be:
@@ -758,8 +758,8 @@ messages, pull request text, code comments and chat replies.
   place switched on under Publish to in Settings, a tile each, as the
   user chose on 18 December 2026. Substack lets no app post, so with it
   on a copy button shows on the subject and the email while the pointer
-  is on them, and with Kit off Publish marks the brief sent. With both
-  on, a brief found on Substack stays open until Kit has sent it. With no
+  is on them, and with Ghost off Publish marks the brief sent. With both
+  on, a brief found on Substack stays open until Ghost has sent it. With no
   place that emails switched on, Publish posts the brief now on the
   social networks alone, as the user chose on 19 December 2026. The app
   never changes the words of a draft for a network. A story's cashtags,

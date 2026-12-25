@@ -1,10 +1,10 @@
 // The walk of a brief handed to Substack against the real Go side,
 // through the bridge in cmd/ethertimes-app/bridge_test.go, with the
-// clipboard, the browser and the publication's feed stood in for: Kit
+// clipboard, the browser and the publication's feed stood in for: Ghost
 // switched off and Substack on under Publish to in Settings, the copy
 // buttons that show on the subject and the email while the pointer is on
 // them, and Publish, which then marks the brief sent, asking first, and
-// only once the email was copied. Nothing goes through Kit. On its way
+// only once the email was copied. Nothing goes through Ghost. On its way
 // it checks that the tiles of Settings stack rather than squeeze as the
 // window narrows. See The walks in docs/TESTING.md.
 //
@@ -48,7 +48,7 @@ try {
   await page.goto(url);
   await page.evaluate(() => window.__listening);
 
-  say("Under Publish to in Settings, Kit is switched off and Substack on, its address typed on its tile, and all is kept");
+  say("Under Publish to in Settings, Ghost is switched off and Substack on, its address typed on its tile, and all is kept");
   await page.mouse.move(4, 120);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.mouse.move(700, 300);
@@ -108,12 +108,12 @@ try {
   const searchField = page.getByRole("textbox", { name: "Search settings", exact: true });
   await searchField.fill("substack");
   await page.getByRole("switch", { name: "Publish to Substack", exact: true }).waitFor();
-  expect((await page.getByRole("switch", { name: "Publish to Kit", exact: true }).count()) === 0, "the search for Substack shows Kit's tile");
+  expect((await page.getByRole("switch", { name: "Publish to Ghost", exact: true }).count()) === 0, "the search for Substack shows Ghost's tile");
   await searchField.fill("");
-  const kit = page.getByRole("switch", { name: "Publish to Kit", exact: true });
-  await kit.waitFor();
+  const ghost = page.getByRole("switch", { name: "Publish to Ghost", exact: true });
+  await ghost.waitFor();
   const substack = page.getByRole("switch", { name: "Publish to Substack", exact: true });
-  expect((await kit.getAttribute("aria-checked")) === "true" && (await substack.getAttribute("aria-checked")) === "false", "Kit is not the one place on at first");
+  expect((await ghost.getAttribute("aria-checked")) === "true" && (await substack.getAttribute("aria-checked")) === "false", "Ghost is not the one place that emails switched on at first");
   // X is a tile of its own, as Tim asked on 19 December 2026, switched
   // on and saying it needs connecting while it is not.
   const xTile = page.locator(".place", { has: page.getByRole("switch", { name: "Publish to X", exact: true }) });
@@ -125,12 +125,21 @@ try {
   expect((await fcTile.getByRole("switch").getAttribute("aria-checked")) === "false", "Farcaster's tile is switched on at first");
   expect((await fcTile.textContent()).includes("Needs the Neynar key and its signer, under Keys"), "Farcaster's tile does not say what it needs");
   expect((await fcTile.getByRole("textbox", { name: "Channel on Farcaster" }).inputValue()) === "ethereum", "Farcaster's channel is not /ethereum at first");
-  await kit.click();
-  await until(() => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[0] === "publish_kit" && c.args?.[1] === "false" && !c.failed));
+  say("Ghost's tile says what it needs, its address and its token, and once the address is typed, pasted from any page of its admin, only the token, with the site's host alone kept in the field");
+  const ghostSays = () => page.locator(".place", { has: ghost }).textContent();
+  expect((await ghostSays()).includes("Needs its address, and its token under Keys"), `Ghost's tile says ${await ghostSays()}`);
+  const ghostAddress = page.getByRole("textbox", { name: "Ghost address", exact: true });
+  await ghostAddress.fill("https://theethertimes.ghost.io/ghost/#/settings");
+  expect((await ghostSays()).includes("Needs its token, under Keys"), `with its address typed Ghost's tile says ${await ghostSays()}`);
+  await until(() => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[0] === "ghost_address" && !c.failed));
+  await ghostAddress.blur();
+  await until(() => document.querySelector('input[aria-label="Ghost address"]')?.value === "theethertimes.ghost.io");
+  await ghost.click();
+  await until(() => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[0] === "publish_ghost" && c.args?.[1] === "false" && !c.failed));
   await substack.click();
   await until(() => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[0] === "publish_substack" && c.args?.[1] === "true" && !c.failed));
   await until(() => document.querySelector('[role="switch"][aria-label="Publish to Substack"]')?.getAttribute("aria-checked") === "true");
-  expect((await kit.getAttribute("aria-checked")) === "false", "Kit's switch did not turn off");
+  expect((await ghost.getAttribute("aria-checked")) === "false", "Ghost's switch did not turn off");
   // The tile says Ready as the address is typed, before it is saved, as
   // Tim asked on 24 December 2026.
   const substackSays = () => page.locator(".place", { has: substack }).textContent();
@@ -157,7 +166,7 @@ try {
   await page.locator('.today .tabs [data-tab="brief"]').click();
   await until(() => document.querySelectorAll('.today .rows .row[data-drafted="true"]').length === 1);
 
-  say("The preview's Publish is one button with no icon half, since nothing offers a test with Kit off");
+  say("The preview's Publish is one button with no icon half, since nothing offers a test with Ghost off");
   await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
   await press("p");
   await page.locator(".pane .head .split > button", { hasText: "Publish" }).waitFor();
@@ -165,7 +174,7 @@ try {
     const b = document.querySelector(".pane .head .split > button");
     return { halves: b.parentElement.querySelectorAll("button").length, corners: getComputedStyle(b).borderTopRightRadius === getComputedStyle(b).borderTopLeftRadius };
   });
-  expect(alone.halves === 1 && alone.corners, `with Kit off Publish is ${JSON.stringify(alone)}`);
+  expect(alone.halves === 1 && alone.corners, `with Ghost off Publish is ${JSON.stringify(alone)}`);
 
   say("Publish before the email was copied opens no box, says so in a toast, and marks nothing");
   await page.locator(".pane .head .split > button", { hasText: "Publish" }).click();
@@ -196,16 +205,16 @@ try {
   await page.locator(".pane .head .split > button", { hasText: "Publish" }).click();
   await page.locator("dialog", { hasText: "Sent on Substack?" }).waitFor();
   expect((await page.locator("dialog .failed li").count()) === 1, "the box does not name the failing check");
-  expect((await page.locator("dialog .twice").count()) === 0, "the box warns of two lists with Kit off");
+  expect((await page.locator("dialog .twice").count()) === 0, "the box warns of two lists with Ghost off");
   await page.locator("dialog button", { hasText: "Cancel" }).click();
   await until(() => !document.querySelector("dialog[open]"));
   expect((await called("MarkSent")) === 0, "Cancel marked the brief sent");
 
-  say("Mark sent, said yes to in the box, marks the brief sent, read only, and nothing went through Kit");
+  say("Mark sent, said yes to in the box, marks the brief sent, read only, and nothing went through Ghost");
   await page.locator(".pane .head .split > button", { hasText: "Publish" }).click();
   await page.locator("dialog button.danger", { hasText: "Mark sent" }).click();
   await until(() => document.querySelector(".pane .head .status")?.textContent.startsWith("Sent"));
-  expect((await called("Publish")) === 0 && (await called("TestEmail")) === 0, "something went through Kit");
+  expect((await called("Publish")) === 0 && (await called("TestEmail")) === 0, "something went through Ghost");
   expect((await page.locator(".pane .copy").count()) === 0, "the copy buttons stay on a brief that went out");
   // Without its page found on the feed, and on no network, the brief is
   // out nowhere a click could open: the time it went out opens nothing.

@@ -512,6 +512,9 @@ func TestASettingIsCheckedBeforeItIsKept(t *testing.T) {
 		{SubstackAddress, `"http://theethertimes.substack.com"`},
 		{SubstackAddress, `"theethertimes.substack.com/p/one"`},
 		{SubstackAddress, `"localhost"`},
+		{GhostAddress, `"http://theethertimes.ghost.io"`},
+		{GhostAddress, `"theethertimes.ghost.io/p/one"`},
+		{GhostAddress, `"theethertimes.ghost.io@example.org"`},
 	} {
 		if err := d.SetSetting(bad.key, json.RawMessage(bad.value), at); err == nil {
 			t.Errorf("%s took %s", bad.key, bad.value)
@@ -540,6 +543,27 @@ func TestASubstackAddressIsKeptAsItsHost(t *testing.T) {
 			t.Fatalf("%q: %v", typed, err)
 		}
 		if got := d.Text(SubstackAddress); got != want {
+			t.Errorf("%q was kept as %q, want %q", typed, got, want)
+		}
+	}
+}
+
+// The address of a Ghost site is kept as its host, typed or pasted from
+// any page of its admin, whose own address may begin with ghost.
+func TestAGhostAddressIsKeptAsItsHost(t *testing.T) {
+	var d Data
+	d.fill()
+	for typed, want := range map[string]string{
+		"TheEtherTimes.ghost.io":                               "theethertimes.ghost.io",
+		" https://theethertimes.ghost.io/ghost/#/settings/me ": "theethertimes.ghost.io",
+		"https://theethertimes.ghost.io/ghost":                 "theethertimes.ghost.io",
+		"https://ghost.example.org/ghost/":                     "ghost.example.org",
+		"":                                                     "",
+	} {
+		if err := d.SetSetting(GhostAddress, json.RawMessage(mustJSON(typed)), start); err != nil {
+			t.Fatalf("%q: %v", typed, err)
+		}
+		if got := d.Text(GhostAddress); got != want {
 			t.Errorf("%q was kept as %q, want %q", typed, got, want)
 		}
 	}
@@ -608,14 +632,14 @@ func TestAFarcasterChannelIsKeptAsItsID(t *testing.T) {
 }
 
 // A place to publish to is a switch: typed on or off in Settings, it is
-// kept as true or false, and Kit is on and Substack off until Tim says.
+// kept as true or false, and no place that emails is on until Tim says.
 func TestAPlaceToPublishToIsSwitchedOnAndOff(t *testing.T) {
 	var d Data
 	d.fill()
-	if !d.On(PublishKit) || d.On(PublishSubstack) {
-		t.Fatalf("Kit on %v, Substack on %v at first, want Kit alone", d.On(PublishKit), d.On(PublishSubstack))
+	if d.On(PublishGhost) || d.On(PublishSubstack) {
+		t.Fatalf("Ghost on %v, Substack on %v at first, want neither", d.On(PublishGhost), d.On(PublishSubstack))
 	}
-	for key, typed := range map[string]string{PublishSubstack: "true", PublishKit: "false"} {
+	for key, typed := range map[string]string{PublishSubstack: "false", PublishGhost: "true"} {
 		v, err := SettingText(key, typed)
 		if err != nil {
 			t.Fatal(err)
@@ -624,13 +648,13 @@ func TestAPlaceToPublishToIsSwitchedOnAndOff(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if d.On(PublishKit) || !d.On(PublishSubstack) {
-		t.Errorf("switched: Kit on %v, Substack on %v, want Substack alone", d.On(PublishKit), d.On(PublishSubstack))
+	if !d.On(PublishGhost) || d.On(PublishSubstack) {
+		t.Errorf("switched: Ghost on %v, Substack on %v, want Ghost alone", d.On(PublishGhost), d.On(PublishSubstack))
 	}
-	if s, _ := d.Setting(PublishKit); s.Kind != "switch" || s.Group != GroupPublish {
-		t.Errorf("Kit's switch is a %q in %q", s.Kind, s.Group)
+	if s, _ := d.Setting(PublishGhost); s.Kind != "switch" || s.Group != GroupPublish {
+		t.Errorf("Ghost's switch is a %q in %q", s.Kind, s.Group)
 	}
-	if _, err := SettingText(PublishKit, "maybe"); err == nil {
+	if _, err := SettingText(PublishGhost, "maybe"); err == nil {
 		t.Error("a switch took maybe")
 	}
 }
@@ -706,7 +730,7 @@ func TestAFolderWithoutItsBriefIsNoBrief(t *testing.T) {
 	}
 }
 
-// A brief that never went out, because Kit refused the send or Tim did
+// A brief that never went out, because Ghost refused the send or Tim did
 // not press Publish, stays on its day: a Collect up to midnight in
 // Berlin still adds to it, and the first after starts the next brief
 // from where it ended, instead of moving it to the new day, report of

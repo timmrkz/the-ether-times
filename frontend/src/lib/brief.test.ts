@@ -63,6 +63,7 @@ describe("the brief", () => {
     expect(publishWords("draft", "", true)).toBe("Publishing");
     expect(publishWords("scheduled", "", false)).toBe("Scheduled");
     expect(publishWords("sent", "https://x", false)).toBe("Sent");
+    expect(publishWords("sending", "https://x", false, true)).toBe("Stopped");
     expect(out("draft", "")).toBe(false);
     expect(out("", "https://x")).toBe(true);
     expect(stepWords("")).toBe("Not sent");
@@ -71,15 +72,15 @@ describe("the brief", () => {
   // A brief copied for Substack is never out, since only Substack
   // knows whether it went, and the box names the places switched on.
   test("names the places and keeps a copied brief open", () => {
-    expect(placeWords({ kit: true, substack: false })).toBe("Kit");
-    expect(placeWords({ kit: true, substack: true })).toBe("Kit and Substack");
-    expect(placeWords({ kit: false, substack: true })).toBe("Substack");
-    expect(placeWords({ kit: true, substack: false, x: true })).toBe("Kit and X");
-    expect(placeWords({ kit: true, substack: true, x: true })).toBe("Kit, Substack and X");
-    expect(placeWords({ kit: true, substack: false, x: true, farcaster: true })).toBe("Kit, X and Farcaster");
-    expect(socialWords({ kit: true, substack: false, x: true, farcaster: true })).toBe("X and Farcaster");
-    expect(socialWords({ kit: true, substack: false, farcaster: true })).toBe("Farcaster");
-    expect(socialWords({ kit: true, substack: true })).toBe("");
+    expect(placeWords({ ghost: true, substack: false })).toBe("Ghost");
+    expect(placeWords({ ghost: true, substack: true })).toBe("Ghost and Substack");
+    expect(placeWords({ ghost: false, substack: true })).toBe("Substack");
+    expect(placeWords({ ghost: true, substack: false, x: true })).toBe("Ghost and X");
+    expect(placeWords({ ghost: true, substack: true, x: true })).toBe("Ghost, Substack and X");
+    expect(placeWords({ ghost: true, substack: false, x: true, farcaster: true })).toBe("Ghost, X and Farcaster");
+    expect(socialWords({ ghost: true, substack: false, x: true, farcaster: true })).toBe("X and Farcaster");
+    expect(socialWords({ ghost: true, substack: false, farcaster: true })).toBe("Farcaster");
+    expect(socialWords({ ghost: true, substack: true })).toBe("");
     expect(stepWords("email copied")).toBe("Email copied");
     expect(out("email copied", "")).toBe(false);
     expect(publishWords("sent", "https://theethertimes.substack.com/p/one", false)).toBe("Sent");
@@ -265,7 +266,7 @@ describe("the brief's thread", () => {
     // On X alone, with no page of its own.
     expect(places(sent({ threads: [x] })).map((p) => p.network)).toEqual(["X"]);
     expect(places(sent({ step: "", threads: [x] }))).toEqual([]);
-    // On Kit and on Substack, a row each, and none before Kit sent it.
+    // On Ghost and on Substack, a row each, and none before Ghost sent it.
     const both = { link: "https://www.the-ether-times.com/posts/12", substack: "https://theethertimes.substack.com/p/one" };
     expect(places(sent({ ...both, threads: [x] })).map((p) => `${p.words}, ${p.site}, ${p.network}`)).toEqual([
       "The brief on the web, the-ether-times.com, ",

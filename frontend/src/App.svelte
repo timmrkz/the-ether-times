@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { keymap } from "./lib/keymap.svelte";
   import { toasts } from "./lib/toast.svelte";
-  import { api, onAcknowledgements, onUndo, onShowUpdates, onQuit, onKeys, onDamaged } from "./lib/api";
+  import { api, onAcknowledgements, onUndo, onShowUpdates, onQuit, onKeys, onDamaged, onSendStopped } from "./lib/api";
   import { nav, shell } from "./lib/state.svelte";
   import { shows } from "./lib/shows";
   import { buildName, updatesDot, updates } from "./lib/updates.svelte";
@@ -268,6 +268,7 @@
     const noModels = models.listen();
     const noKeys = onKeys((k) => (xConnecting = k.some((key) => key.connecting)));
     const noDamaged = onDamaged((text) => toasts.say("app", text, { report: true }));
+    const noStopped = onSendStopped((text) => toasts.say("app", text, { report: true }));
     // Check for Updates in the app menu shows the answer where it is kept.
     const noShowUpdates = onShowUpdates(() => nav.go({ name: "updates" }));
     // The question lasts as long as the Go side waits for the second
@@ -299,6 +300,7 @@
       noModels();
       noKeys();
       noDamaged();
+      noStopped();
       noShowUpdates();
     };
   });

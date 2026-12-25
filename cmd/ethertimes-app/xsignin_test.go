@@ -376,14 +376,14 @@ func (p *xPosts) said() []string {
 	return slices.Clone(p.posts)
 }
 
-// connectedToX is the app after a collection, Kit stood in for, with X
+// connectedToX is the app after a collection, Ghost stood in for, with X
 // connected and posts paid from the app's months.
-func connectedToX(t *testing.T) (*EtherTimes, *fakeKit, *xPosts) {
+func connectedToX(t *testing.T) (*EtherTimes, *fakeGhost, *xPosts) {
 	t.Helper()
 	for _, a := range keys.All {
 		t.Setenv(a.Env, "")
 	}
-	s, kit := publishingWith(t)
+	s, ghost := publishingWith(t)
 	posts := &xPosts{}
 	srv := posts.server(t)
 	s.xSign.x = &x.X{Client: srv.Client(), Base: srv.URL, Now: testClock}
@@ -393,16 +393,16 @@ func connectedToX(t *testing.T) (*EtherTimes, *fakeKit, *xPosts) {
 		t.Fatal(err)
 	}
 	s.xSign.background = func(fn func()) { fn() }
-	return s, kit, posts
+	return s, ghost, posts
 }
 
-// With Kit and Substack both off, Publish posts the brief on X alone,
-// now, as the user chose on 19 December 2026, with no email: Kit is
+// With Ghost and Substack both off, Publish posts the brief on X alone,
+// now, as the user chose on 19 December 2026, with no email: Ghost is
 // never called, the brief is out, and a time to send at is refused.
 func TestPublishWithNoEmailPostsOnXAlone(t *testing.T) {
-	s, kit, posts := connectedToX(t)
+	s, ghost, posts := connectedToX(t)
 	if err := s.store.data.Update(func(d *istore.Data) error {
-		return d.SetSetting(istore.PublishKit, json.RawMessage("false"), testNow)
+		return d.SetSetting(istore.PublishGhost, json.RawMessage("false"), testNow)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -410,8 +410,8 @@ func TestPublishWithNoEmailPostsOnXAlone(t *testing.T) {
 		t.Error("a brief on X alone was taken for a set time")
 	}
 	p, err := s.Publish("", seen(t, s))
-	if err != nil || kit.sends != 0 {
-		t.Fatalf("Publish gave %v with %d sends through Kit", err, kit.sends)
+	if err != nil || ghost.sends != 0 {
+		t.Fatalf("Publish gave %v with %d sends through Ghost", err, ghost.sends)
 	}
 	b, _ := s.store.data.Brief(p.Brief)
 	said := posts.said()
@@ -420,14 +420,14 @@ func TestPublishWithNoEmailPostsOnXAlone(t *testing.T) {
 	}
 }
 
-// Publish with X connected posts the brief on X as a thread once Kit took
+// Publish with X connected posts the brief on X as a thread once Ghost took
 // the send: a first post, then a reply for each story, each to the one
 // before.
 func TestPublishPostsTheThreadOnceSent(t *testing.T) {
-	s, kit, posts := connectedToX(t)
+	s, ghost, posts := connectedToX(t)
 	p, err := s.Publish("", seen(t, s))
-	if err != nil || kit.sends != 1 {
-		t.Fatalf("Publish gave %v with %d sends", err, kit.sends)
+	if err != nil || ghost.sends != 1 {
+		t.Fatalf("Publish gave %v with %d sends", err, ghost.sends)
 	}
 	b, _ := s.store.data.Brief(p.Brief)
 	said := posts.said()
@@ -486,7 +486,7 @@ func TestAScheduledBriefIsNotPostedByItself(t *testing.T) {
 	if _, err := s.PostAgain(); err == nil || len(posts.said()) != 0 {
 		t.Errorf("Post the rest before the email went gave %v and X took %d", err, len(posts.said()))
 	}
-	// Kit sent it at its time, as a look at Kit reads it.
+	// Ghost sent it at its time, as a look at Ghost reads it.
 	if err := s.store.data.UpdateBrief(p.Brief, func(b *istore.Brief) error { b.Step = istore.StepSent; return nil }); err != nil {
 		t.Fatal(err)
 	}
@@ -624,7 +624,7 @@ func TestPostAgainAtOnceWithThePreviewPostsEachPostOnce(t *testing.T) {
 // X switched off under Publish to posts nothing, connected or not, and
 // the preview says X is no place the brief goes. Switched on, a brief
 // sent through Substack alone is posted on X once Mark sent is pressed,
-// as one sent now through Kit is, and the preview names X while it is
+// as one sent now through Ghost is, and the preview names X while it is
 // connected.
 func TestXPostsOnlyWhileSwitchedOnAndAfterMarkSent(t *testing.T) {
 	s, _, posts := connectedToX(t)

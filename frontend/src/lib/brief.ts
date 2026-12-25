@@ -190,7 +190,7 @@ export function stepWords(step: Step): string {
   switch (step) {
     case "creating":
     case "draft":
-      return "Draft in Kit";
+      return "Draft in Ghost";
     case "sending":
       return "Sending";
     case "scheduled":
@@ -205,13 +205,13 @@ export function stepWords(step: Step): string {
 
 // Places are the places Publish sends the brief to, as Settings switches
 // them.
-type Places = { kit: boolean; substack: boolean; x?: boolean; farcaster?: boolean };
+type Places = { ghost: boolean; substack: boolean; x?: boolean; farcaster?: boolean };
 
 // placeWords names the places switched on, in the order of their tiles
-// in Settings, as the box Publish asks in says them: "Kit", "Kit and
-// X", "Kit, Substack, X and Farcaster".
+// in Settings, as the box Publish asks in says them: "Ghost", "Ghost and
+// X", "Ghost, Substack, X and Farcaster".
 export function placeWords(places: Places): string {
-  return listed([places.kit && "Kit", places.substack && "Substack", places.x && "X", places.farcaster && "Farcaster"]);
+  return listed([places.ghost && "Ghost", places.substack && "Substack", places.x && "X", places.farcaster && "Farcaster"]);
 }
 
 // socialWords names the social networks switched on, which the brief is
@@ -252,10 +252,10 @@ export function out(step: Step, link: string): boolean {
 
 // A place the brief went out to with a page on the web, as the panel
 // under the time it went out lists them, to open in the browser, as Tim
-// asked on 19 December 2026: its own page, Kit's or Substack's, or both
+// asked on 19 December 2026: its own page, Ghost's or Substack's, or both
 // where it went out on both, then the first post of each thread that is
 // out. network names the thread, "" for the brief's own page and SUBSTACK
-// for the one beside Kit's, and site is where the page is.
+// for the one beside Ghost's, and site is where the page is.
 export type Place = { words: string; site: string; network: string };
 
 export const SUBSTACK = "Substack";
@@ -281,9 +281,10 @@ function siteOf(link: string): string {
 }
 
 // What Publish says: Publish while the brief can go out, then how far it
-// went.
-export function publishWords(step: Step, link: string, busy: boolean): string {
+// went, or that its email was stopped.
+export function publishWords(step: Step, link: string, busy: boolean, stopped = false): string {
   if (busy) return "Publishing";
+  if (stopped) return "Stopped";
   return out(step, link) ? stepWords(step === "" ? "sent" : step) : "Publish";
 }
 
