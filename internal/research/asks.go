@@ -73,7 +73,7 @@ type noted struct {
 
 const noteSystem = `You read one web page for the research of a news story about Ethereum. A page of The Ether Times is what an earlier brief told its readers.
 List the facts this page itself states that help answer the open questions: names, numbers, dates, what was done, how it works, why, what it changes and for whom, who disagrees.
-The page's text comes in numbered lines. For each fact give as line the number of the one line that states it and says by itself what it is about, each line once, and as answers the numbers of the open questions it answers.
+The page's text comes in numbered lines. For each fact give as line the number of the one line that states it and says by itself what it is about, each line once, and as answers the numbers of the open questions it answers. A line that starts with | is a row of a table, under the line that names its columns with ||, and one that starts with - stands under the last heading, with #: each is read with them.
 Never state anything the page does not say, nor what you know from elsewhere. A page with nothing on the questions has no facts.
 Then pick up to 5 of the numbered links worth reading next, the closest to the source first: the project's own post, the repository, the specification, the forum thread, the dashboard, each with the questions it may answer.
 Note is one line on what the page is and what it gave.`
@@ -88,7 +88,7 @@ func noteSchema(n int) string {
 // is shown, so their numbers can be read back, and what the model reads for
 // it, for why to go on from. The ask reads nothing of st, so it may run
 // beside another page's.
-func (r Run) note(st *state, page Page, lines []string) (func(context.Context) (noted, error), []string, string) {
+func (r Run) note(st *state, page Page, lines []line) (func(context.Context) (noted, error), []string, string) {
 	var w strings.Builder
 	w.WriteString("Open questions:\n")
 	for _, q := range st.res.Questions {
@@ -103,7 +103,7 @@ func (r Run) note(st *state, page Page, lines []string) (func(context.Context) (
 	}
 	w.WriteString("Text, in numbered lines:\n")
 	for i, l := range lines {
-		fmt.Fprintf(&w, "%d. %s\n", i+1, l)
+		fmt.Fprintf(&w, "%d. %s\n", i+1, l.text)
 	}
 	var shown []string
 	for _, l := range page.Links {

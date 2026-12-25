@@ -786,8 +786,8 @@ func TestAReasonKeepsWhatThePageSaysRightBeforeIt(t *testing.T) {
 		{"a long one", long + " " + second + " " + reason, second},
 		{"a heading before it", first + " " + second + " Why now | " + reason, first + " " + second},
 	} {
-		lines := linesOf(c.text)
-		n := slices.IndexFunc(lines, func(l string) bool { return strings.HasSuffix(l, reason) })
+		lines := linesOf("", c.text)
+		n := slices.IndexFunc(lines, func(l line) bool { return strings.HasSuffix(l.text, reason) })
 		if got := before(lines, n+1); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
@@ -877,7 +877,7 @@ func TestALineOfAPageIsAWholeSentence(t *testing.T) {
 		{long, []string{long}},
 		{"", nil},
 	} {
-		if got := linesOf(c.text); !slices.Equal(got, c.want) {
+		if got := textsOf(linesOf("", c.text)); !slices.Equal(got, c.want) {
 			t.Errorf("the lines of %q are %q, want %q", c.text, got, c.want)
 		}
 	}
@@ -900,12 +900,12 @@ func TestOnlyASentenceIsAFact(t *testing.T) {
 		{"cells", "Ethereum $478.47m Arbitrum $128.08m Sui $59.45m Plasma $22.46m Base $13.04m", false},
 		{"a run of text", "Aave v4 goes live on mainnet today, " + strings.Repeat("and more of the pools move over ", 20) + "by May.", false},
 	} {
-		if got, ok := lineAt([]string{c.text}, 1); ok != c.want || ok && got != c.text {
-			t.Errorf("%s: %q, %t, want %t", c.name, got, ok, c.want)
+		if got := factOf(c.text); (got != "") != c.want || c.want && got != c.text {
+			t.Errorf("%s: %q, want a fact %t", c.name, got, c.want)
 		}
 	}
 	for _, n := range []int{-1, 0, 2} {
-		if _, ok := lineAt([]string{"Client teams started devnet 3."}, n); ok {
+		if _, ok := lineAt(linesOf("", "Client teams started devnet 3."), n); ok {
 			t.Errorf("line %d can be a fact, and the page has none such", n)
 		}
 	}
@@ -998,17 +998,62 @@ func TestALineNamedTwiceIsOneFact(t *testing.T) {
 
 // Whatever a page says, its lines hold every word of it, in order, and none
 // is empty. The numbers are left out: an entry of a list loses its own.
+func textsOf(lines []line) []string {
+	var out []string
+	for _, l := range lines {
+		out = append(out, l.text)
+	}
+	return out
+}
+
+// An entry and a row, as the page reader lays them out, are facts that say
+// what they are of: the page, the heading over them and each number's
+// column. Before, research could keep no number of a table, issue 600.
+func TestARowIsAFactThatNamesItsNumbers(t *testing.T) {
+	t.Parallel()
+	const none = ""
+	long := strings.Repeat("a long name ", 20)
+	for _, c := range []struct {
+		name, title, text string
+		want              []string
+	}{
+		{"a table", "Activity - ETHBEAT", "# Activity\n|| # | — | Name | Past day UOPS 7D | Max UOPS\n| 2 | — | RISE | 255.26 −14.7% | 603.98 on 21 Aug 2026\n| 3 | — | Base Chain | 189.70 +21.4% | —",
+			[]string{"Activity", none, "Activity, RISE, Past day UOPS 7D: 255.26 −14.7%, Max UOPS: 603.98 on 21 Aug 2026", "Activity, Base Chain, Past day UOPS 7D: 189.70 +21.4%"}},
+		{"numbers under a heading", "Uniswap TVL, Fees & Volume - DefiLlama", "# Uniswap ($UNI)\n- Total Value Locked $2.66b\n# Fees by chain\n- Base $14.13m\n#\n- Audits 9",
+			[]string{"Uniswap ($UNI)", "Uniswap ($UNI): Total Value Locked $2.66b", "Fees by chain", "Uniswap ($UNI), Fees by chain: Base $14.13m", "Uniswap ($UNI): Audits 9"}},
+		{"entries under a line with a colon", "", "The losses of the week by cause:\n- Phishing: $1M\n- Two exchanges lost their keys to the same group, and one of them closed.",
+			[]string{"The losses of the week by cause:", "The losses of the week by cause: Phishing: $1M", "Two exchanges lost their keys to the same group, and one of them closed."}},
+		{"a name and a number that only follow each other", "", "Cleared monthly\n$1B\nUsers", []string{none}},
+		{"a row that names nothing", "", "|| Name | Fees\n| 3 | $5m", []string{none, none}},
+		{"a row with no columns", "", "| Base | $5m", []string{none}},
+		{"a row of another table", "", "|| Name | Fees\n| Base | $5m | 3", []string{none, none}},
+		{"a row longer than a fact", "", "|| Name | Fees | About | Users\n| Base | $5m | " + long + long + "| 7", []string{none, "Base, Fees: $5m"}},
+	} {
+		var got []string
+		for _, l := range linesOf(c.title, c.text) {
+			got = append(got, l.fact)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: the facts are %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
 func FuzzLinesOf(f *testing.F) {
 	f.Add("Docs · The U.S. pool held $4.28 million. Then it fell.\nNext")
 	f.Add("Outputs 1 " + strings.Repeat("Buterin spoke at a talk about it and more ", 8) + "2 He said (3) no 4) The end")
+	f.Add("# Fees (30d)\n- Base $14.13m\n#\n|| Name | Fees\n| Base | $5m\n| Ink\nThe top:\n- Aero, which moved to Base.")
 	f.Add("a. b! c? d\ne · f • g | h" + strings.Repeat(" Word 1", 100) + strings.Repeat("x", 900))
 	f.Fuzz(func(t *testing.T, text string) {
 		var all []string
-		for _, l := range linesOf(text) {
-			if l == "" {
+		for _, l := range linesOf("Base - ETHBEAT", text) {
+			if l.text == "" {
 				t.Errorf("a line with nothing in it of %q", text)
 			}
-			all = append(all, l)
+			if utf8.RuneCountInString(l.fact) > sentenceMost {
+				t.Errorf("the fact %q is too long", l.fact)
+			}
+			all = append(all, l.text)
 		}
 		bare := func(s string) string {
 			return strings.Map(func(r rune) rune {

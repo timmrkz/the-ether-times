@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
 
@@ -227,15 +228,20 @@ const (
 	rowNumbers   = 5
 )
 
-// listed is a sentence that ends with the number of a list's next entry,
+// listNumber is a sentence that ends with the number of a list's next entry,
 // and entry such a number within a run of text, before a capital.
 var (
-	listed = regexp.MustCompile(`(^|\s)\d{1,2}\.$`)
-	entry  = regexp.MustCompile(`(?:^|\s)(\d{1,2})([.)]?)\s+(\p{Lu})`)
+	listNumber = regexp.MustCompile(`(^|\s)\d{1,2}\.$`)
+	entry      = regexp.MustCompile(`(?:^|\s)(\d{1,2})([.)]?)\s+(\p{Lu})`)
 )
 
-// linesOf is text in the lines the model is shown, each a sentence of the
-// page in its own words, which a fact then is, whole: a clause can lose
+// line is one line of a page as the model is shown it, and the fact it is
+// when the model points at it, empty for a line that can be none, see
+// linesOf.
+type line struct{ text, fact string }
+
+// linesOf is a page's text in the lines the model is shown, each a sentence of
+// the page in its own words, which a fact then is, whole: a clause can lose
 // what it is about. "Which Sepolia and Hoodi have and mainnet gets on 26
 // January 2027" was kept of "every fork from Frontier to Amsterdam, which
 // ...", and the drafts said the client reaches mainnet then, report of 21
@@ -244,27 +250,180 @@ var (
 // The model wrote the sentence out before, and one that was not on the
 // page word for word was dropped with nothing said. Of Aave's own report on
 // the rsETH incident that lost the date and the amount, 25 December 2026.
-func linesOf(text string) []string {
-	var out []string
-	head := ""
-	for _, s := range stories.Sentences(text) {
-		s = strings.TrimRight(oneLine(s, utf8.RuneCountInString(s)), " ·•|")
-		if !strings.ContainsFunc(s, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) {
-			continue
-		}
+//
+// An entry of a list and a row of a table, as the page reader lays them out,
+// see store.Linked.Laid, are a line each too. The model is shown them as they
+// stand, and the fact says what the page says around them: its title, the
+// heading over them and the names of the columns, see tabled.
+func linesOf(title, text string) []line {
+	var out []line
+	// head is the lines too short to stand alone before the next, glued
+	// says they are more than one. under is
+	// the heading an entry or a row stands under, or the line that ends in a
+	// colon right before it.
+	subject := titled(title, text)
+	head, heading, under := "", "", ""
+	glued := false
+	var columns []string
+	// loose ends a line made of short ones alone.
+	loose := func() {
+		// A name and a number that only stand one after the other may
+		// belong to two things.
 		if head != "" {
-			s, head = head+" "+s, ""
+			l := line{text: head}
+			if !glued || !strings.ContainsFunc(head, unicode.IsDigit) {
+				l.fact = factOf(head)
+			}
+			out = append(out, l)
 		}
-		// A list's number stands with what it counts: "The apps with the
-		// most: 1." and "Frax Swap, $4,145" are one line.
-		if last, _ := utf8.DecodeLastRuneInString(s); listed.MatchString(s) || utf8.RuneCountInString(s) < lineLeast && !strings.ContainsRune(".!?", last) {
-			head = s
+		head, glued = "", false
+	}
+	for raw := range strings.Lines(text) {
+		raw = strings.TrimSpace(raw)
+		if cells, ok := strings.CutPrefix(raw, store.ColumnsMark); ok {
+			loose()
+			columns = strings.Split(cells, store.CellMark)
+			out = append(out, line{text: raw})
 			continue
 		}
-		out = append(out, entries(s)...)
+		if cells, ok := strings.CutPrefix(raw, store.RowMark); ok {
+			loose()
+			out = append(out, line{text: raw, fact: tabled(leading(subject, under), columns, strings.Split(cells, store.CellMark))})
+			continue
+		}
+		listed, isEntry := strings.CutPrefix(raw, store.EntryMark)
+		if isEntry && countOf(listed).tabular() {
+			loose()
+			out = append(out, line{text: raw, fact: fits(leading(subject, under) + listed)})
+			continue
+		}
+		if isEntry {
+			loose()
+			raw = listed
+		} else if h, ok := strings.CutPrefix(raw+" ", store.HeadMark); ok {
+			raw, heading = h, strings.TrimSuffix(strings.TrimSpace(h), ":")
+			under = heading
+		}
+		for _, s := range stories.Sentences(raw) {
+			s = strings.TrimRight(oneLine(s, utf8.RuneCountInString(s)), " ·•|")
+			if !says(s) {
+				continue
+			}
+			last, _ := utf8.DecodeLastRuneInString(s)
+			short := utf8.RuneCountInString(s) < lineLeast && !strings.ContainsRune(".!?", last)
+			if isEntry && short {
+				out = append(out, line{text: s, fact: fits(leading("", under) + s)})
+				continue
+			}
+			if !isEntry {
+				under = heading
+				if last == ':' {
+					under = strings.TrimSuffix(s, ":")
+				}
+			}
+			counted := listNumber.MatchString(head)
+			if head != "" {
+				s, head, glued = head+" "+s, "", true
+			}
+			// A list's number stands with what it counts: "The apps with the
+			// most: 1." and "Frax Swap, $4,145" are one line.
+			if listNumber.MatchString(s) || short && utf8.RuneCountInString(s) < lineLeast {
+				head = s
+				continue
+			}
+			if short && !counted {
+				head = s
+				loose()
+				continue
+			}
+			glued = false
+			for _, e := range entries(s) {
+				out = append(out, line{text: e, fact: factOf(e)})
+			}
+		}
 	}
-	if head != "" {
-		out = append(out, head)
+	loose()
+	return out
+}
+
+// says is whether s holds a letter or a digit.
+func says(s string) bool {
+	return strings.ContainsFunc(s, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) })
+}
+
+// titled is what a page is about: the first of its headings its title begins
+// with, "Uniswap ($UNI)" of "Uniswap TVL, Revenue, Fees & Volume -
+// DefiLlama", or else its title without the site's name and what else follows
+// it. Empty for a title that is a sentence.
+func titled(title, text string) string {
+	title = oneLine(title, 300)
+	for l := range strings.Lines(text) {
+		h, ok := strings.CutPrefix(l, store.HeadMark)
+		if h = oneLine(h, 300); ok && h != "" && utf8.RuneCountInString(h) <= subjectMost {
+			name, _, _ := strings.Cut(h, " (")
+			if after, ok := strings.CutPrefix(title, name); ok && !says(after[:min(1, len(after))]) {
+				return h
+			}
+		}
+	}
+	if at := titleEnds.FindStringIndex(title); at != nil {
+		title = title[:at[0]]
+	}
+	if utf8.RuneCountInString(title) > subjectMost {
+		return ""
+	}
+	return title
+}
+
+var titleEnds = regexp.MustCompile(`\s[-–—|·:]\s|:\s`)
+
+const subjectMost = 60
+
+// leading is what a number is of, written before it: the page's subject and
+// the heading it stands under.
+func leading(subject, under string) string {
+	if utf8.RuneCountInString(under) > 2*subjectMost || under == subject {
+		under = ""
+	}
+	switch {
+	case subject != "" && under != "":
+		return subject + ", " + under + ": "
+	case subject+under != "":
+		return subject + under + ": "
+	}
+	return ""
+}
+
+// tabled is what a row of a table says by itself, each cell with the name of
+// its column, "Activity, Base Chain, Past day UOPS 7D: 189.70 +21.4%, Max
+// UOPS: 470.74 on 2 Nov 2026", of being what it is about. Empty for a row that
+// names nothing or does not fit its columns. A cell that would take it over
+// sentenceMost letters is left out with those after it, never cut.
+func tabled(of string, columns, row []string) string {
+	name := slices.IndexFunc(row, func(c string) bool { r, _ := utf8.DecodeRuneInString(c); return unicode.IsLetter(r) })
+	if name < 0 || len(columns) != len(row) {
+		return ""
+	}
+	out := row[name]
+	if of != "" {
+		out = strings.TrimSuffix(of, ": ") + ", " + out
+	}
+	told := 0
+	for i, c := range row {
+		head := columns[i]
+		// A column with no name, or one for the row's place, #, says nothing.
+		if i == name || c == head || !says(head) || !says(c) {
+			continue
+		}
+		more := ", " + head + ": " + c
+		if utf8.RuneCountInString(out+more) > sentenceMost {
+			break
+		}
+		out += more
+		told++
+	}
+	if told == 0 {
+		return ""
 	}
 	return out
 }
@@ -307,21 +466,37 @@ func entries(s string) []string {
 	return out
 }
 
-// lineAt is line n of lines, from 1, as the model named it, and whether it
-// can be a fact: one of the page's own sentences, no run of text longer
-// than sentenceMost and no row of a table.
-func lineAt(lines []string, n int) (string, bool) {
-	if n < 1 || n > len(lines) || utf8.RuneCountInString(lines[n-1]) > sentenceMost || row(lines[n-1]) {
+// lineAt is the fact line n of lines is, from 1, as the model named it, and
+// whether it is one, see line.
+func lineAt(lines []line, n int) (string, bool) {
+	if n < 1 || n > len(lines) || lines[n-1].fact == "" {
 		return "", false
 	}
-	return lines[n-1], true
+	return lines[n-1].fact, true
+}
+
+// factOf is s where it can be a fact: a sentence, no run of text longer
+// than sentenceMost and no row of a table, or empty.
+func factOf(s string) string {
+	if row(s) {
+		return ""
+	}
+	return fits(s)
+}
+
+// fits is s, or empty where it is longer than a fact may be.
+func fits(s string) string {
+	if utf8.RuneCountInString(s) > sentenceMost {
+		return ""
+	}
+	return s
 }
 
 // row says s is numbers beside names rather than a sentence: rowNumbers
 // numbers or more, few of its words written small, and two numbers side by
-// side, but for a date's, or hardly a small word at all. A page's text runs
-// the cells of a table together, so a row has lost its head and can begin in
-// the row before: "188.53+41.4% 603.98 on 21 Aug 2026 847.46 M+5.23% 1.00 3
+// side, but for a date's, or hardly a small word at all. A page that draws a
+// table without saying it is one runs its cells together, so a row has lost
+// its head and can begin in the row before: "188.53+41.4% 603.98 on 21 Aug 2026 847.46 M+5.23% 1.00 3
 // Base Chain" holds RISE's numbers beside Base's name, and a draft would
 // tell them of Base. "The attacker drained 4.3B $TAC, 439K $USDT, 5.55
 // $cbBTC" stays a sentence.
@@ -367,10 +542,10 @@ func countOf(s string) count {
 // before is what lines say right before line n, from 1: beforeMost of them
 // at most, and none that take it over sentenceMost letters: farther back
 // than that is another matter, or a menu.
-func before(lines []string, n int) string {
+func before(lines []line, n int) string {
 	out := ""
 	for i := n - 2; i >= max(0, n-1-beforeMost); i-- {
-		more := strings.TrimSpace(lines[i] + " " + out)
+		more := strings.TrimSpace(lines[i].text + " " + out)
 		if utf8.RuneCountInString(more) > sentenceMost {
 			break
 		}

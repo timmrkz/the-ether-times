@@ -683,7 +683,7 @@ type reading struct {
 	kept store.Read
 	// lines is the page's text as the model points at it, see linesOf,
 	// and shown the links of the page the model is shown, see note.
-	lines []string
+	lines []line
 	shown []string
 	ask   func(context.Context) (noted, error)
 	note  noted
@@ -717,7 +717,7 @@ func (r Run) open(ctx context.Context, st *state, p pick) reading {
 	if !st.aboutStory(p.lead, page) {
 		return reading{kept: store.Read{Print: print, Note: "names nothing the story is about", Other: true}}
 	}
-	got := reading{page: page, lines: linesOf(page.Text), kept: store.Read{Print: print}}
+	got := reading{page: page, lines: linesOf(page.Title, page.Text), kept: store.Read{Print: print}}
 	var asked string
 	got.ask, got.shown, asked = r.note(st, page, got.lines)
 	got.why = r.why(st, p.lead, len(got.lines), asked)

@@ -134,12 +134,29 @@ func (s Series) Day(i int) time.Time {
 	return s.First.AddDate(0, 0, i)
 }
 
+// The marks of a page's lines, see Linked.Laid.
+const (
+	HeadMark    = "# "
+	EntryMark   = "- "
+	ColumnsMark = "|| "
+	RowMark     = "| "
+	CellMark    = " | "
+)
+
 // Linked is what one link of an item leads to: the link, as it stands in
 // Item.Links, the page's title, and the text that says what it is.
 type Linked struct {
 	URL   string `json:"url"`
 	Title string `json:"title,omitempty"`
 	Text  string `json:"text,omitempty"`
+	// Laid is Text with each paragraph, entry of a list and row of a table
+	// on a line of its own, for research to point at, never written, and
+	// empty where the reader does not give it. A heading starts with
+	// HeadMark, which alone ends the one before, an entry, or a number with
+	// its name, with EntryMark, and a row with RowMark, its cells CellMark
+	// apart, as Markdown has them. A row that starts with ColumnsMark
+	// names the columns of those under it, which have as many cells.
+	Laid string `json:"-"`
 	// Followed says the kind that knows the link's site read it, rather
 	// than the item's source saying it beside the link, so a later item
 	// with the same link takes it and the link is not read again.
