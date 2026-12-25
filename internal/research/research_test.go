@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -1760,6 +1761,34 @@ func TestAFullFileCutsWhatAnswersNothingFirst(t *testing.T) {
 	last := full.Facts[len(full.Facts)-1].ID
 	if len(full.Facts) != maxFacts || got != (sorted{added: 1, cut: 1}) || last != maxFacts+1 || slices.ContainsFunc(full.Facts, func(f store.Fact) bool { return f.ID == maxFacts }) {
 		t.Errorf("a full file kept %d facts, the last %d, %+v, want %d, the new one that answers kept and the newest old one cut", len(full.Facts), last, got, maxFacts)
+	}
+}
+
+// A file full of facts that each answer something, as the first research of
+// a story leaves it, still takes what is found for a note written since, and
+// not the sentence that states no number of a how much.
+func TestAFullFileTakesWhatAnswersTheNote(t *testing.T) {
+	t.Parallel()
+	full := &store.Research{Questions: []store.Question{
+		{ID: 1, Text: "What exactly happened?", State: store.QuestionAnswered},
+		{ID: 2, Text: "How big is the server for Nethermind?", Note: true, Subject: []string{"Nethermind"}, State: store.QuestionOpen},
+	}}
+	for i := range maxFacts {
+		full.Facts = append(full.Facts, store.Fact{ID: i + 1, Quote: "fact " + strconv.Itoa(i+1), Page: "https://a.example"})
+		full.Questions[0].Answer = append(full.Questions[0].Answer, i+1)
+	}
+	st := &state{res: full, told: func(string) bool { return false }, titles: map[string]string{}}
+	m := &model{narrow: func(string) string { return `{"core":"c","drop":[],"same":[]}` }}
+	pool := []store.Fact{
+		{ID: maxFacts + 1, Quote: "Nethermind now fits on an ordinary server.", Page: "https://b.example"},
+		{ID: maxFacts + 2, Quote: "Nethermind takes 2.3 TB on disk.", Page: "https://b.example"},
+	}
+	got, err := Run{Model: m.ask}.narrow(context.Background(), st, pool, map[int][]int{2: {maxFacts + 1, maxFacts + 2}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := full.Facts[len(full.Facts)-1].ID; len(full.Facts) != maxFacts || last != maxFacts+2 || got != (sorted{added: 1, cut: 2}) {
+		t.Errorf("a full file kept %d facts, the last %d, %+v, want %d and the one that says how big", len(full.Facts), last, got, maxFacts)
 	}
 }
 

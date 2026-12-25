@@ -63,6 +63,22 @@ Read from their report of 24 December, with the code of that day:
   page is found too late to be read in the run waits, and the web is not
   asked for it. The archive holds the facts research found for every other
   story too, rejected ones with them.
+- **A question names whose it is.** The model that splits a note reads the
+  story and who posted it, not only the headline. The headline of a post is
+  its first words, cut: a note on Nethermind's new storage was asked as "How
+  much better is it?" and "How big does the server still have to be?", in the
+  research and on the web, and facts on Lido's validators answered it.
+  Nethermind's own release notes had said all of it three months before. A
+  thing in small letters, a server, does not say what a question is about
+  where a name does.
+- **How much is answered by a number.** "Full history now fits on an ordinary
+  server" closed how big that server has to be. A question that asks how
+  much, many, big or fast, whoever asks it, is closed by no sentence
+  without one, `countless`. A date and a number in a name are none.
+- **A full file makes room for the note.** The file holds 30 facts, and after
+  a first research each of them answers something, so what a second one read
+  for a note written since was cut, 17 facts on the Bank of Japan. What
+  answers the note is now cut last.
 - **A note that asks why is the story's question for its reason**, so only
   the reason research tied to the news answers it, see
   [why a story happened](2026-12-24-why-a-story-happened.md).

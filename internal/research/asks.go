@@ -339,18 +339,34 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 	}
 	// What the model did not drop that the file has no room for: first
 	// the newest of the facts the file does not need, those of other news
-	// before the story's own, then the newest of the rest.
+	// before the story's own, then the newest of the rest, and last what
+	// answers the user's note. A note written after a first research found a
+	// file full of what answers something, so all that was read for it went,
+	// 17 facts on the Bank of Japan, report of 25 December 2026, 22:20.
+	noted := map[int]bool{}
+	for _, q := range st.res.Questions {
+		if !q.Note {
+			continue
+		}
+		for _, f := range facts {
+			if (slices.Contains(q.Answer, f.ID) || slices.Contains(answers[q.ID], f.ID)) && st.about(f, q) {
+				noted[f.ID] = true
+			}
+		}
+	}
 	cut := 0
 	for over(facts) {
 		i := len(facts) - 1
 		rank := func(f store.Fact) int {
 			switch {
-			case needed[f.ID]:
+			case noted[f.ID]:
 				return 0
-			case !beside[f.ID]:
+			case needed[f.ID]:
 				return 1
+			case !beside[f.ID]:
+				return 2
 			}
-			return 2
+			return 3
 		}
 		for j := i; j >= 0; j-- {
 			if rank(facts[j]) > rank(facts[i]) {
@@ -799,7 +815,7 @@ func (r Run) readNote(ctx context.Context, st *state, text string, c *Counts) (i
 		return 0, nil
 	}
 	var w strings.Builder
-	about := st.news()
+	about := st.toSplit()
 	fmt.Fprintf(&w, "%s\n\nNote:\n%s\n", about, key)
 	got, err := ask[split](ctx, r.Model, "the questions of the note", stories.Ask{System: splitSystem, User: w.String(), Schema: splitSchema, MaxTokens: 400})
 	if ctx.Err() != nil {

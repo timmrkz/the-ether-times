@@ -277,12 +277,12 @@ func storyOf(s store.Story, items []store.Item) string {
 	return w.String()
 }
 
-// news is the story as the split of its note reads it, so a question names
+// toSplit is the story as the split of its note reads it, so a question names
 // whose it is. The headline of a post is its first words, cut: of
 // Nethermind's "We built a new way" it kept no name, so a note on it was
 // asked as "How much better is it?", and nobody could answer that, report
 // of 25 December 2026, 22:20.
-func (st *state) news() string {
+func (st *state) toSplit() string {
 	told := cmp.Or(st.story, oneLine(st.headline, 300)+"\n- "+st.core)
 	if st.by != "" && !names(told, st.by) {
 		told += "\nPosted by " + st.by
