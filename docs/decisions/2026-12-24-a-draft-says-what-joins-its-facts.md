@@ -78,7 +78,8 @@ user's on Eigen Labs did.
 - Research finds the bridges, in an ask of its own once its facts are
   sorted, `internal/research/bridges.go`. A story has up to three, each a
   sentence from the news over a thing, a product or a plan, to a fact, that
-  says what the thing is. They are kept with the story, `store.Bridge`.
+  says what the thing is. Where the sentence leaves that out, Go puts it
+  after it. They are kept with the story, `store.Bridge`.
 - A bridge is true or it is not there. Go leaves out one that does not name
   what the story is about, goes to no fact of the file, states a number the
   facts do not, gives a reason in passing that they do not, like "fueled

@@ -78,6 +78,24 @@ func TestResearchKeepsWhatJoinsTheFacts(t *testing.T) {
 	}
 }
 
+// What the thing in between is belongs to the bridge, since its name alone
+// says nothing to a reader who does not know it.
+func TestABridgeSaysWhatItsThingIs(t *testing.T) {
+	t.Parallel()
+	const bare = "Eigen Labs is shutting down its EigenDA service, requiring six large customers to migrate to EspressoDA."
+	for _, c := range []struct{ says, thing, is, want string }{
+		{bare, "EigenDA", "a data availability service launched in April 2024", bare + " EigenDA: a data availability service launched in April 2024."},
+		{"Eigen Labs shuts down EigenDA, a data availability service, so six customers move.", "EigenDA", "a data availability service for Ethereum", "Eigen Labs shuts down EigenDA, a data availability service, so six customers move."},
+		{bare, "Yukon", "a product for AI", bare},
+		{bare, "EigenDA", "", bare},
+		{bare, "EigenDA", strings.Repeat("a data availability service ", 7), bare},
+	} {
+		if got := explained(c.says, c.thing, c.is); got != c.want {
+			t.Errorf("%q with %s, %q, reads %q, want %q", c.says, c.thing, c.is, got, c.want)
+		}
+	}
+}
+
 // The note often asks for just this, as the user's on Eigen Labs did: "the
 // story doesn't at all explain how those two different things belong
 // together". So the bridges it asks for come first, and a new note asks

@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"ethertimes/internal/store"
@@ -22,13 +23,15 @@ const (
 	partMost    = 200
 )
 
-// bridged is the model's answer to bridgeAsk. Tells, thing, is and
-// news are what it works the sentence out from, and are read by nothing but
-// says after them.
+// bridged is the model's answer to bridgeAsk. What the fact tells and what
+// the news does to the thing are what it works the sentence out from, and
+// are read by nothing but says after them.
 type bridged struct {
 	Bridges []struct {
-		Fact int    `json:"fact"`
-		Says string `json:"says"`
+		Fact  int    `json:"fact"`
+		Thing string `json:"thing"`
+		Is    string `json:"is"`
+		Says  string `json:"says"`
 	} `json:"bridges"`
 }
 
@@ -52,7 +55,7 @@ thing: what both that fact and the core's news have to do with, a product, a ser
 is: what that thing is and does and whose it is, in a few plain words.
 news: what the core's news does to that thing, and why, as the facts say it.
 says: one sentence of at most 35 words that goes from the core's news over the thing to what the fact tells. It names who the core is about and says what the thing is, like “The farm turns to wine and closes MilkCo, its dairy, so the six shops it supplied need another”.
-Write only what the facts say. That one thing is the reason for another, only where a fact gives it as the reason. A sentence that only tells the fact joins nothing. Facts that share no more than a topic or a day have nothing between them: leave them out, and answer an empty list when there is none.`
+Write only what the facts say. A sentence that only tells the fact joins nothing. Facts that share no more than a topic or a day have nothing between them: leave them out, and answer an empty list when there is none.`
 
 // bridgeSchema has the sentence last, after what it is worked out from.
 var bridgeSchema = fmt.Sprintf(`{"type":"object","additionalProperties":false,"properties":{"bridges":{"type":"array","maxItems":%d,"items":{"type":"object","additionalProperties":false,"properties":{"fact":{"type":"integer"},"tells":{"type":"string","maxLength":%[3]d},"thing":{"type":"string","maxLength":%[3]d},"is":{"type":"string","maxLength":%[3]d},"news":{"type":"string","maxLength":%[3]d},"says":{"type":"string","maxLength":%[2]d}},"required":["fact","tells","thing","is","news","says"]}}},"required":["bridges"]}`, bridgesMost, saysMost, partMost)
@@ -92,6 +95,9 @@ func (r Run) findBridges(ctx context.Context, st *state, c Counts) error {
 		if i < 0 || !st.joins(words, facts) || len(bridges) == bridgesMost {
 			continue
 		}
+		if whole := explained(words, oneLine(b.Thing, partMost), oneLine(b.Is, partMost)); stories.Stated(whole, facts) {
+			words = whole
+		}
 		says, bridges = append(says, words), append(bridges, store.Bridge{Words: words, Page: st.res.Facts[i].Page})
 	}
 	if len(bridges) == 0 {
@@ -107,6 +113,27 @@ func (r Run) findBridges(ctx context.Context, st *state, c Counts) error {
 		}
 	}
 	return nil
+}
+
+// explained is says with what its thing is after it, "EigenDA: a data
+// availability service", where says does not tell: a reader who does not
+// know the thing sees no bridge in its name alone. Asked for it, the model
+// now and then stops at "its EigenDA service". It is left out where the
+// two are longer than a bridge may be.
+func explained(says, thing, is string) string {
+	words := strings.FieldsFunc(strings.ToLower(is), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	words = slices.DeleteFunc(words, func(w string) bool { return utf8.RuneCountInString(w) < 4 })
+	told := 0
+	for _, w := range words {
+		if strings.Contains(strings.ToLower(says), w) {
+			told++
+		}
+	}
+	whole := says + " " + thing + ": " + strings.TrimRight(is, ". ") + "."
+	if thing == "" || len(words) == 0 || 2*told >= len(words) || !strings.Contains(says, thing) || utf8.RuneCountInString(whole) >= saysMost {
+		return says
+	}
+	return whole
 }
 
 // sure says which of says the facts surely say, by the fact check the
