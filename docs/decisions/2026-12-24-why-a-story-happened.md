@@ -124,6 +124,23 @@ joins its facts. Before that each draft was told in words to join its facts
 by the reason, which worked in the drafts tried and had the model work it
 out four times, unchecked.
 
+What the check is told decides what it lets through. Three headings over
+the page's words were tried with Gemma 4 26B, one run each, on the same 15
+sentences, 9 true and 6 wrong, that the model wrote from their pages.
+
+| What the check is told | True ones kept | Wrong ones let through |
+| --- | ---: | ---: |
+| what pages say of why it happened | 9 | 2 |
+| what pages on this news answer to why it happened | 6 | 2 |
+| what pages on this news say | 3 | 1 |
+
+Of the wrong ones, "ONDO dropped 18 % because the founder's estate faces a
+deadline for taxes" passes the first two. The third lets through only an
+empty one, on Bitmine. It is the one built, since a missing reason is
+unfortunate and a wrong one is not acceptable, as the user put it. A true
+reason it drops stays in the file as a fact. Keeping more of them is the
+next thing to make better.
+
 Whether a reason was found is a step in the history of research, in the
 page's words with its page, or Not found, and nothing else on screen says
 it, as the user asked on 25 December: "let's just use the research history
