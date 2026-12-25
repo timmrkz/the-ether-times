@@ -758,13 +758,24 @@ func TestAQuestionNamesWhoseItIs(t *testing.T) {
 }
 
 // What the Bank of Japan's tests have to do with Ethereum is answered by no
-// fact on the bank that leaves Ethereum out, report of 25 December 2026.
-func TestWhatItMeansForEthereumIsAboutEthereum(t *testing.T) {
+// fact that leaves out the bank or Ethereum, report of 25 December 2026.
+func TestWhatItMeansForEthereumNamesBoth(t *testing.T) {
 	t.Parallel()
 	got := held([]noteQuestion{{Of: "Bank of Japan", Question: "What does Ethereum have to do with the Bank of Japan's tests?", Words: "What does Ethereum have to do with this?",
 		Subject: []string{"Ethereum", "Bank of Japan"}, Asks: asksEthereum}}, "What does Ethereum have to do with this?", "Bank of Japan links its ledger", "Bank of Japan links its ledger", nil)
-	if len(got) != 1 || !slices.Equal(got[0].Subject, []string{"Ethereum"}) {
-		t.Errorf("questions %+v, want one about Ethereum alone", got)
+	if len(got) != 1 || !slices.Equal(got[0].Subject, []string{"Ethereum", "Bank of Japan"}) {
+		t.Fatalf("questions %+v, want one about both", got)
+	}
+	st := &state{titles: map[string]string{}}
+	q := store.Question{Note: true, Text: got[0].Question, Subject: got[0].Subject}
+	for quote, want := range map[string]bool{
+		"The Bank of Japan's sandbox reaches Ethereum over a bridge.": true,
+		"Ethereum's gas limit rose to 60 million.":                    false,
+		"The Bank of Japan tests a ledger of its own.":                false,
+	} {
+		if st.about(store.Fact{Quote: quote}, q) != want {
+			t.Errorf("%q answers it: %v, want %v", quote, !want, want)
+		}
 	}
 }
 
@@ -786,6 +797,71 @@ func TestAQuestionIsAboutWhatTheNoteWasOn(t *testing.T) {
 	}, "how fast is it, how fast is Reth", "", "Nethermind built a new way", nil)
 	if len(got) != 2 || got[1].Question != "How fast is Reth?" {
 		t.Errorf("questions %+v, want the second about Reth", got)
+	}
+	for _, c := range []struct{ of, question, subject, want string }{
+		{"", "How much RAM does the server need?", "RAM", "Nethermind: How much RAM does the server need?"},
+		{"server", "How fast is it?", "server", "Nethermind: How fast is it?"},
+		{"", "What does restaking mean?", "restaking", "What does restaking mean?"},
+		{"Nethermind", "What does restaking mean?", "restaking", "What does restaking mean?"},
+		{"", "Who built it?", "it", "Who built it?"},
+	} {
+		got := held([]noteQuestion{
+			{Of: "Nethermind", Question: "How fast is Nethermind?"},
+			{Of: c.of, Question: c.question, Subject: []string{c.subject}},
+		}, "how fast is it, how much RAM does the server need, what is restaking", "", "Nethermind built a new way", nil)
+		if len(got) != 2 || got[1].Question != c.want {
+			t.Errorf("%q of %q gives %+v, want %q", c.question, c.of, got, c.want)
+		}
+	}
+}
+
+// A question is for a number alone only where it asks for nothing else.
+func TestAsksCount(t *testing.T) {
+	t.Parallel()
+	for question, want := range map[string]bool{
+		"How big does the server have to be?":             true,
+		"Nethermind: How big does the server have to be?": true,
+		"By how much did fees fall?":                      true,
+		"Who bought the stake and how much was paid?":     false,
+		"Why did deposits fall, and by how much?":         false,
+		"How much was paid, and who paid it?":             false,
+		"How much does this matter for Aave?":             false,
+		"How does Nethermind keep the history?":           false,
+	} {
+		if asksCount(question) != want {
+			t.Errorf("%q asks for a number: %v, want %v", question, !want, want)
+		}
+	}
+}
+
+// A note an older build read without the name of the story is read again,
+// and the questions it had made give way, answered or not.
+func TestANoteReadTheOldWayIsReadAgain(t *testing.T) {
+	t.Parallel()
+	s, items := nethermind()
+	splits := 0
+	m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[]}` }, split: func(string) string {
+		splits++
+		return `{"questions":[{"words":"How much faster is the new client version","question":"How much faster is Nethermind's new version?","of":"Nethermind","subject":["Nethermind"]}]}`
+	}}
+	s.Research = &store.Research{Note: stories.NoteKey(s.Note), Facts: []store.Fact{{ID: 1, Says: "Lido has 5 new modules.", Quote: "Lido has 5 new modules."}},
+		Questions: []store.Question{{ID: 1, Text: "How much better is it?", Note: true, State: store.QuestionAnswered, Answer: []int{1}}}}
+	res, _, err := Run{Model: m.ask, Read: pages{}.read}.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Research = &res
+	res, _, err = Run{Model: m.ask, Read: pages{}.read}.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if splits != 1 {
+		t.Errorf("the note was read %d times, want once more and not again", splits)
+	}
+	for _, q := range res.Questions {
+		if q.Note && !q.Reason && q.Asked() != (q.Text == "How much faster is Nethermind's new version?") {
+			t.Errorf("question %+v, want the old one aside and the new one asked", q)
+		}
 	}
 }
 

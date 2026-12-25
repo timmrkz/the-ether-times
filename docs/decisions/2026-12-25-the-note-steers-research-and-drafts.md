@@ -71,12 +71,15 @@ Read from their report of 24 December, with the code of that day:
   Nethermind's own release notes had said all of it three months before. The
   model says of each question whose it is, before it writes the question, and
   Go puts that name in where the model left it out, and the one the note was
-  on before where it gives none. What the news has to do with Ethereum is
-  answered only by a fact that names Ethereum.
+  on before where a question of how much gives none. What the news has to do
+  with Ethereum is answered only by a fact that names both. A note read
+  before this is read again at the next Research, `noteWay`.
 - **How much is answered by a number.** "Full history now fits on an ordinary
   server" closed how big that server has to be. A question that asks how
-  much, many, big or fast, whoever asks it, is closed by no sentence
-  without one, `countless`. A date and a number in a name are none.
+  much, many, big or fast and nothing else, whoever asks it, is closed by no
+  sentence without one, `countless`. A date, a version and a number in a name
+  are none, and in doubt a number counts, since a right answer refused is
+  lost.
 - **A full file makes room for the note.** The file holds 30 facts, and after
   a first research each of them answers something, so what a second one read
   for a note written since was cut, 17 facts on the Bank of Japan. What

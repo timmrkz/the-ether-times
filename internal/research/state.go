@@ -288,7 +288,7 @@ func storyOf(s store.Story, items []store.Item) string {
 func (st *state) toSplit() string {
 	told := cmp.Or(st.story, oneLine(st.headline, 300)+"\n- "+st.core)
 	if st.by != "" && !names(told, st.by) {
-		told += "\nPosted by " + st.by
+		told += "\nPosted by " + oneLine(st.by, 60)
 	}
 	return "Headline: " + told
 }
@@ -767,6 +767,9 @@ func (st *state) about(f store.Fact, q store.Question) bool {
 		return true
 	}
 	text := f.Quote + " " + f.Page + " " + st.titles[f.Page]
+	if !st.both(text, q) {
+		return false
+	}
 	for _, term := range termsOf(q) {
 		if names(text, term) {
 			return true
@@ -775,16 +778,34 @@ func (st *state) about(f store.Fact, q store.Question) bool {
 	return false
 }
 
-// howMuch is a question for a number. How long and how old are none, since
-// a date answers them too.
-var howMuch = regexp.MustCompile(`(?i)\bhow (?:much|many|big|large|small|fast|slow|high|low|cheap|expensive)\b`)
+// both says that text may answer q of the note where q asks what the news
+// means for Ethereum: it names Ethereum. What the Bank of Japan's tests have
+// to do with it is answered by nothing that leaves out either, report of 25
+// December 2026.
+func (st *state) both(text string, q store.Question) bool {
+	return !q.Note || !slices.Contains(q.Subject, ethereum) || names(text, ethereum)
+}
+
+// howMuch is a question for a number, after whose it is, see held. How long
+// and how old are none, since a date answers them too, and a question that
+// asks for something else beside it is answered by that alone.
+var howMuch = regexp.MustCompile(`(?i)^(?:[^:]{1,60}: )?(?:\w+ ){0,2}how (?:much|many|big|large|small|fast|slow|high|low|cheap|expensive)\b`)
+
+// alsoAsks is what makes a question of how much one of something else too, or
+// of no number: how much was paid and by whom, how much it matters.
+var alsoAsks = regexp.MustCompile(`(?i)\b(?:who|whom|what|why|which|where|when|matters?|means?)\b`)
+
+// asksCount says question asks for a number and for nothing else.
+func asksCount(question string) bool {
+	return howMuch.MatchString(question) && !alsoAsks.MatchString(question)
+}
 
 // countless says that question asks for a number and the fact f states none,
 // so f does not answer it, whatever the model ties to it: "Full history now
 // fits on an ordinary server" closed how big that server has to be, report
 // of 25 December 2026, 22:20.
 func countless(question string, f store.Fact) bool {
-	return howMuch.MatchString(question) && !stories.Counts(f.Quote+"\n"+f.Words())
+	return asksCount(question) && !stories.Counts(f.Quote+"\n"+f.Words())
 }
 
 // aboutOnly is the facts of ids that may answer q, see about.
@@ -897,7 +918,7 @@ func termsOf(q store.Question) []string {
 	if len(terms) == 0 {
 		return q.Subject
 	}
-	if howMuch.MatchString(q.Text) {
+	if asksCount(q.Text) {
 		if names := slices.DeleteFunc(slices.Clone(terms), func(t string) bool { return !called(t) }); len(names) > 0 {
 			return names
 		}
@@ -905,8 +926,13 @@ func termsOf(q store.Question) []string {
 	return terms
 }
 
+// measured are the terms in capitals that are measured and name nobody.
+var measured = map[string]bool{"api": true, "apr": true, "apy": true, "cpu": true, "gpu": true, "hdd": true, "ram": true, "ssd": true, "tps": true, "tvl": true}
+
 // called says term is a name, by a capital in it, and no general one.
-func called(term string) bool { return strings.ToLower(term) != term && !allGeneral(term) }
+func called(term string) bool {
+	return strings.ToLower(term) != term && !allGeneral(term) && !measured[strings.ToLower(term)]
+}
 
 // cited says an item's own page links to the lead and it is at the
 // source, a repository, a specification, a forum or a dashboard: a
