@@ -112,6 +112,10 @@ type Run struct {
 	// Learned is what the briefs before teach of which pages pay off, see
 	// Shelf.For and state.worth. nil knows nothing yet.
 	Learned *Learned
+	// Embed gives the points a lead is held against the story's news and its
+	// open questions by, before its page is opened, see state.compare.
+	// Without it leads are weighed by the words they share.
+	Embed stories.Embed
 	// Seek looks on the web for pages that answer one of open, the
 	// questions the story raised that the run could not answer, asked once
 	// a run, before its last turn, or when it would stop sooner, see
@@ -189,6 +193,9 @@ type Counts struct {
 	// were found, see state.dayNews.
 	Course  string
 	DayNews int
+	// Compared is how many leads the embedding model compared with the
+	// story's news and its questions, and CompareFailed how often it failed.
+	Compared, CompareFailed int
 	// Bridges is how many bridges the story has as the run ends, and
 	// BridgesFailed and ReasonFailed say the look for them, or for the
 	// one that says why it happened, went wrong, see findBridges.
@@ -315,16 +322,19 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			break
 		}
 		st.most = min(budget, maxTurns*perTurn)
+		r.compare(ctx, st)
 		picks := st.pick(min(perTurn, budget-c.Pages), explore)
 		if len(picks) == 0 {
 			// A question open with no lead left, as one not found last
 			// run and asked again, asks the archive before the run stops.
 			if n := st.search(r.Archive); n > 0 {
 				early += n
+				r.compare(ctx, st)
 				picks = st.pick(min(perTurn, budget-c.Pages), explore)
 			}
 		}
 		if len(picks) == 0 && seek() {
+			r.compare(ctx, st)
 			picks = st.pick(min(perTurn, budget-c.Pages), explore)
 		}
 		if len(picks) == 0 {
@@ -389,7 +399,18 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	ran.Steps = append(ran.Steps, st.steps(c)...)
 	c.Bridges = len(res.Bridges)
 	c.Answer = st.soughtAnswer()
+	c.Compared, c.CompareFailed = st.compared, st.compareFailed
 	return res, c, nil
+}
+
+// compare is state.compare, counted. A failure costs the run nothing but the
+// order it reads in.
+func (r Run) compare(ctx context.Context, st *state) {
+	n, err := st.compare(ctx, r.Embed)
+	st.compared += n
+	if err != nil && ctx.Err() == nil {
+		st.compareFailed++
+	}
 }
 
 // ended dates res as its run ends, with the turns c counts, and keeps on
@@ -502,7 +523,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			read.Turn, read.Run, read.At = st.res.Turns+n, st.res.Runs, r.now()
 			found := p.lead
 			found.Link = ""
-			read.Lead, read.Question = &found, p.question
+			read.Lead, read.Question, read.Weighed = &found, p.question, p.weighed
 			r.keep(st, read)
 		}
 		switch {
@@ -619,6 +640,9 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 	step, ask := StepPlanning, r.ask
 	if n == maxTurns {
 		step, ask = StepSorting, r.check
+	} else {
+		// The plan is shown the leads worth most, see ask.
+		r.compare(ctx, st)
 	}
 	r.doing(step, "")
 	closed, err := ask(ctx, st)

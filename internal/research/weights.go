@@ -1,0 +1,332 @@
+package research
+
+import (
+	"context"
+	"fmt"
+	"math"
+
+	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
+)
+
+// How a link is weighed before its page is read: by how close it is in
+// meaning to the story's news and to its open questions, and by what the
+// briefs before taught of what each of these is worth. See
+// docs/decisions/2026-12-25-research-learns-which-pages-pay-off.md.
+
+// known is what is known of a page before it is read, each as a number: how
+// close it is by meaning to the news and to the open question closest to it,
+// how many words of the news it shares, the logarithm of how often its form
+// pays off, and how many links it lies from the story's items.
+type known [5]float64
+
+// Weights is what each part of known is worth.
+type Weights known
+
+// startWeights is what research weighs by until the briefs teach better.
+// Tried on the 859 pages research chose for the stories of 16 to 24 December
+// 2026: of two pages of one story, one whose fact went out and one without,
+// they put the one that paid first 74 times in 100, the words a link shares
+// with the headline 68 times, and the kind of site alone, as until then, 49.
+var startWeights = Weights{4, 4, 0, 1, -0.5}
+
+// knownOf is w as a page weighed step links away.
+func knownOf(w store.Weighed, step int) known {
+	return known{w.News, w.Asked, float64(w.Words), w.Form, float64(step)}
+}
+
+// of is how likely a page is to give the story a fact it goes out with, of
+// any scale: only the order counts.
+func (w Weights) of(k known) float64 {
+	sum := 0.0
+	for i := range w {
+		sum += w[i] * k[i]
+	}
+	return sum
+}
+
+// weigh is the weights research uses: the ones the briefs taught once they
+// chose better than the ones it started with, on pages they never saw.
+func (l *Learned) weigh() Weights {
+	if l != nil && l.Trial.Better() {
+		return l.Weights
+	}
+	return startWeights
+}
+
+// nearness is how close a lead is by meaning to the story's news, and to
+// the open question it is closest to.
+type nearness struct{ news, asked float64 }
+
+// The words a lead shares with the headline stand in for its closeness
+// where the embedding model gave none: farApart for none, and up to
+// sharedMost of them bring it to what a page on the very news has.
+const (
+	farApart   = 0.35
+	sharedMost = 3
+	wordNear   = 0.1
+)
+
+// weighed is what l is weighed by, nil when the embedding model did not
+// compare it: what the words stand in for teaches nothing of meaning.
+func (st *state) weighed(l store.Lead) *store.Weighed {
+	c, ok := st.close[l.Link]
+	if !ok {
+		return nil
+	}
+	return &store.Weighed{News: c.news, Asked: c.asked, Words: min(st.shared(l), sharedMost), Form: math.Log(st.learned.rate(formOf(l.Link)))}
+}
+
+// worth is how likely the page of l is to give the story a fact it goes out
+// with.
+func (st *state) worth(l store.Lead) float64 {
+	w := st.weighed(l)
+	if w == nil {
+		n := min(st.shared(l), sharedMost)
+		near := farApart + wordNear*float64(n)
+		w = &store.Weighed{News: near, Asked: near, Words: n, Form: math.Log(st.learned.rate(formOf(l.Link)))}
+	}
+	return st.learned.weigh().of(knownOf(*w, l.Step))
+}
+
+// shared is how many words of the story's news stand in what is known of
+// l's page before it is read, each counted once.
+func (st *state) shared(l store.Lead) int {
+	said := map[string]bool{}
+	for _, w := range stories.Terms(st.saidOf(l)) {
+		if st.newsWords[w] {
+			said[w] = true
+		}
+	}
+	return len(said)
+}
+
+// compare asks the embedding model how close what is known of each lead on
+// the frontier is to the story's news and to the questions about the story
+// still open, and says how many leads it asked about. A text is asked about
+// once a run. A question answered since counts no more, and a new one counts
+// for every lead. The questions of Settings are asked of every story, so
+// they tell no page from another. Without the model, or when it fails, the
+// words count, see worth.
+func (st *state) compare(ctx context.Context, embed stories.Embed) (int, error) {
+	news := st.news()
+	if embed == nil || news == "" {
+		return 0, nil
+	}
+	news = stories.PagesOn(news)
+	var texts []string
+	want := map[string]bool{}
+	need := func(text string) bool {
+		if want[text] || st.points[text] != nil {
+			return false
+		}
+		want[text], texts = true, append(texts, text)
+		return true
+	}
+	need(news)
+	var asked []string
+	for _, q := range st.res.Questions {
+		if (q.Own || q.Note) && q.State == store.QuestionOpen && q.Text != "" {
+			text := stories.PagesThatAnswer(oneLine(q.Text, 300))
+			need(text)
+			asked = append(asked, text)
+		}
+	}
+	said, leads := map[string]string{}, 0
+	for _, l := range st.res.Frontier {
+		if text := st.saidOf(l); text != "" {
+			said[l.Link] = text
+			if need(text) {
+				leads++
+			}
+		}
+	}
+	if len(texts) > 0 {
+		points, err := embed(ctx, texts)
+		if err != nil {
+			return 0, err
+		}
+		if len(points) != len(texts) {
+			return 0, fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(texts))
+		}
+		for i, text := range texts {
+			st.points[text] = points[i]
+		}
+	}
+	for link, text := range said {
+		at := st.points[text]
+		c := nearness{news: float64(stories.Dot(st.points[news], at)), asked: -1}
+		for _, q := range asked {
+			c.asked = max(c.asked, float64(stories.Dot(st.points[q], at)))
+		}
+		if len(asked) == 0 {
+			c.asked = c.news
+		}
+		st.close[link] = c
+	}
+	return leads, nil
+}
+
+// example is one page research chose: what was known of it, and whether it
+// paid off.
+type example struct {
+	known known
+	paid  bool
+}
+
+// Trial is how the weights the briefs teach chose beside the ones research
+// started with: of Pairs of two pages of one story, one that paid off and
+// one that did not, how many each put the right way round, a tie half. Each
+// brief is judged by weights the other briefs taught, so none is tried on
+// what it learned from.
+type Trial struct {
+	Pairs          int
+	Start, Learned float64
+}
+
+// trialLeast is the fewest pairs a trial says anything by: the 65 stories of
+// 16 to 24 December 2026 had about 1,000.
+const trialLeast = 200
+
+// trialGain is how much better the weights the briefs teach have to choose,
+// as a share of the pairs. On those stories they were ahead by 3 in 1,000,
+// which is chance.
+const trialGain = 0.01
+
+// Better says the weights the briefs teach are the ones to use.
+func (t Trial) Better() bool {
+	return t.Pairs >= trialLeast && t.Learned-t.Start > trialGain*float64(t.Pairs)
+}
+
+// taught is the weights lessons teach, and how such weights chose.
+func taught(lessons []lesson) (Weights, Trial) {
+	trial := Trial{}
+	for i, l := range lessons {
+		if len(l.chosen) == 0 {
+			continue
+		}
+		w := train(lessons, i)
+		for _, pages := range l.chosen {
+			for _, a := range pages {
+				for _, b := range pages {
+					if a.paid && !b.paid {
+						trial.Pairs++
+						trial.Start += won(startWeights, a, b)
+						trial.Learned += won(w, a, b)
+					}
+				}
+			}
+		}
+	}
+	return train(lessons, -1), trial
+}
+
+// won is how right w has it that a is worth more than b.
+func won(w Weights, a, b example) float64 {
+	switch x, y := w.of(a.known), w.of(b.known); {
+	case x > y:
+		return 1
+	case x < y:
+		return 0
+	}
+	return 0.5
+}
+
+// spread is how far each part of known lies apart from page to page, on the
+// pages startWeights was tried on, so pull holds each weight alike.
+var spread = known{0.11, 0.11, 1.1, 0.4, 0.6}
+
+// pull is how strongly each weight is held to where it started, in pages: a
+// few briefs move them little and twenty as far as they show.
+const pull = 30
+
+// train fits the weights to the pages of every lesson but the one at
+// without: a logistic regression of whether a page paid off, held to
+// startWeights by pull, solved by Newton's steps. Without a page to learn
+// from it is startWeights.
+func train(lessons []lesson, without int) Weights {
+	const n = len(startWeights)
+	var pages []example
+	paid := 0
+	for i, l := range lessons {
+		if i == without {
+			continue
+		}
+		for _, chosen := range l.chosen {
+			pages = append(pages, chosen...)
+		}
+	}
+	mean := 0.0
+	for _, p := range pages {
+		mean += startWeights.of(p.known)
+		if p.paid {
+			paid++
+		}
+	}
+	if paid == 0 || paid == len(pages) {
+		return startWeights
+	}
+	w := startWeights
+	// The last one is how often any page pays, which orders nothing.
+	usual := math.Log(float64(paid)/float64(len(pages)-paid)) - mean/float64(len(pages))
+	for range 12 {
+		var slope [n + 1]float64
+		var curve [n + 1][n + 1]float64
+		for i := range w {
+			hold := pull * spread[i] * spread[i]
+			slope[i], curve[i][i] = hold*(w[i]-startWeights[i]), hold
+		}
+		curve[n][n] = 1e-6
+		for _, p := range pages {
+			x := [n + 1]float64{n: 1}
+			copy(x[:], p.known[:])
+			chance := 1 / (1 + math.Exp(-w.of(p.known)-usual))
+			off := chance
+			if p.paid {
+				off--
+			}
+			for i := range x {
+				slope[i] += off * x[i]
+				for j := range x {
+					curve[i][j] += chance * (1 - chance) * x[i] * x[j]
+				}
+			}
+		}
+		step, ok := solve(curve, slope)
+		if !ok {
+			return startWeights
+		}
+		for i := range w {
+			w[i] -= step[i]
+		}
+		usual -= step[n]
+	}
+	return w
+}
+
+// solve is x of a*x = b by elimination, and false where there is none a
+// number can hold.
+func solve(a [6][6]float64, b [6]float64) ([6]float64, bool) {
+	for i := range a {
+		if !(a[i][i] > 1e-12) {
+			return b, false
+		}
+		for j := i + 1; j < len(a); j++ {
+			f := a[j][i] / a[i][i]
+			for k := i; k < len(a); k++ {
+				a[j][k] -= f * a[i][k]
+			}
+			b[j] -= f * b[i]
+		}
+	}
+	for i := len(a) - 1; i >= 0; i-- {
+		for k := i + 1; k < len(a); k++ {
+			b[i] -= a[i][k] * b[k]
+		}
+		b[i] /= a[i][i]
+		if math.IsNaN(b[i]) || math.IsInf(b[i], 0) {
+			return b, false
+		}
+	}
+	return b, true
+}

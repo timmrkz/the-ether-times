@@ -51,12 +51,13 @@ func (s *EtherTimes) editor() *stories.Editor {
 			return points, err
 		}
 		// While a Collect reads its sources the model is started once and
-		// asked about each source's new items, see stories.Ahead. Each
+		// asked about each source's new items, see stories.Ahead, and so it
+		// is while stories are researched, see meaningShared. Each
 		// answer is a line of the log, held marking it as one of those.
 		e.Hold = func(ctx context.Context) (stories.Embed, func(), error) {
 			started := time.Now()
 			m, err := eng.StartEmbedding(ctx, opts.LLMServer)
-			theLog.line(zerolog.InfoLevel, "stories").Int64("ms", time.Since(started).Milliseconds()).Bool("failed", err != nil).Msg("the embedding model started for the collection")
+			theLog.line(zerolog.InfoLevel, "stories").Int64("ms", time.Since(started).Milliseconds()).Bool("failed", err != nil).Msg("the embedding model started to be asked again")
 			if err != nil {
 				return nil, nil, err
 			}

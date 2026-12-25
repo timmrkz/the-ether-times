@@ -213,13 +213,18 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	s.learnedOf(learned)
 	madeIn := time.Since(built)
 	var best []float64
-	run.Earlier, best = research.Related(ctx, s.earlierPoints.Embed(e.Embed, e.Embedder), story, items, earlier)
+	embed, done := s.meaning.join(e)
+	defer done()
+	run.Embed = embed
+	run.Earlier, best = research.Related(ctx, s.earlierPoints.Embed(embed, e.Embedder), story, items, earlier)
 	// The best scores say how near the line the closest earlier stories
 	// came, to set the line from a report.
 	theLog.line(zerolog.InfoLevel, "research").Int("items", len(items)).Bool("again", story.Found() != nil).Int64("waited_ms", time.Since(waited).Milliseconds()).
 		Int("earlier_stories", len(earlier)).Int("earlier_related", len(run.Earlier)).Floats64("earlier_best", best).
 		Int("archive_items", run.Archive.Len()).Int64("archive_ms", madeIn.Milliseconds()).Msg("research starts")
 	res, c, err := run.Research(ctx, story, items)
+	// The drafts need the memory more than a model nobody asks.
+	done()
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Int("turns", c.Turns).Bool("stopped", stopped(ctx)).
 			Int("note_splits", c.NoteSplits).Int("note_failed", c.NoteFailed).Int("note_questions", c.NoteQuestions).Msg("research failed")
@@ -260,7 +265,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		}
 	}
 	theLog.line(zerolog.InfoLevel, "research").Int("turns", c.Turns).Int("pages", c.Pages).Int("dead", c.Dead).Int("failed", c.Failed).Int("other", c.Other).Int("strayed", c.Strayed).Int("beside", c.Beside).
-		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Int("bridges", c.Bridges).Bool("bridges_failed", c.BridgesFailed).Bool("short_failed", c.ShortFailed).Int("closed", c.Closed).Int("open", open).Str("why", why).Bool("why_failed", c.ReasonFailed).Int("reasons", c.Reasons).Int("led", c.Led).Int("elsewhere", c.Elsewhere).Str("course", c.Course).Int("day_news", c.DayNews).Int("kept_pages", c.Kept).Int("sought_pages", c.Sought).Int("sought_answers", len(c.Answer)).Int("frontier", len(res.Frontier)).
+		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Int("bridges", c.Bridges).Bool("bridges_failed", c.BridgesFailed).Bool("short_failed", c.ShortFailed).Int("closed", c.Closed).Int("open", open).Str("why", why).Bool("why_failed", c.ReasonFailed).Int("reasons", c.Reasons).Int("led", c.Led).Int("elsewhere", c.Elsewhere).Str("course", c.Course).Int("day_news", c.DayNews).Int("compared", c.Compared).Int("compare_failed", c.CompareFailed).Int("kept_pages", c.Kept).Int("sought_pages", c.Sought).Int("sought_answers", len(c.Answer)).Int("frontier", len(res.Frontier)).
 		Str("stopped", c.Stopped).Int("note_splits", c.NoteSplits).Int("note_failed", c.NoteFailed).Int("note_questions", c.NoteQuestions).
 		Int("note_asks", noted).Int("note_unanswered", unanswered).
 		Int("note_terms_given", c.NoteTermsGiven).Int("note_terms", c.NoteTerms).Msg("research ended")
@@ -306,9 +311,82 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	return s.worked(s.review.ResearchDrafted(brief, id, round))
 }
 
+// meaningShared is the embedding model's server the researches going on
+// share, started at the first text one of them asks about and stopped once
+// the last is done, so each run pays for no start of its own, about 0.7 s
+// on the Mac, and two runs hold one model, about 1 GB. Its zero value is
+// ready.
+type meaningShared struct {
+	mu    sync.Mutex
+	users int
+	embed stories.Embed
+	stop  func()
+	// start counts the starts, so who was failed by one stops no later one.
+	start int
+}
+
+// join gives a research e's embedding model to ask, nil without one, and
+// what says it asks no more.
+func (m *meaningShared) join(e *stories.Editor) (stories.Embed, func()) {
+	if e.Hold == nil {
+		return e.Embed, func() {}
+	}
+	m.mu.Lock()
+	m.users++
+	m.mu.Unlock()
+	return func(ctx context.Context, texts []string) ([][]float32, error) {
+			ask, start, err := m.up(ctx, e.Hold)
+			if err != nil {
+				return nil, err
+			}
+			points, err := ask(ctx, texts)
+			if err != nil && ctx.Err() == nil {
+				// One that does not answer is started afresh for the next.
+				m.mu.Lock()
+				defer m.mu.Unlock()
+				if m.start == start {
+					m.downLocked()
+				}
+			}
+			return points, err
+		}, sync.OnceFunc(func() {
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			if m.users--; m.users == 0 {
+				m.downLocked()
+			}
+		})
+}
+
+// downLocked stops the server if one is running.
+func (m *meaningShared) downLocked() {
+	if m.stop != nil {
+		m.stop()
+		m.embed, m.stop = nil, nil
+	}
+}
+
+// up is the server running, started if none is, and which start it is.
+func (m *meaningShared) up(ctx context.Context, hold stories.Hold) (stories.Embed, int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.embed == nil {
+		embed, stop, err := hold(ctx)
+		if err != nil {
+			return nil, 0, err
+		}
+		m.embed, m.stop = embed, stop
+		m.start++
+	}
+	return m.embed, m.start, nil
+}
+
 // learnedOf logs what the briefs teach research once a brief changed it, see
 // research.Learned: how many of the pages it chose paid off in each brief,
 // the newest first, and by form of page, and how many sites are left alone.
+// The weights they teach come with how often those and the ones research
+// started with put the better of two pages first, on pages neither was
+// trained on, and with which of the two research uses.
 func (s *EtherTimes) learnedOf(l *research.Learned) {
 	of := func(ps []research.Paid) *zerolog.Array {
 		out := zerolog.Arr()
@@ -321,7 +399,8 @@ func (s *EtherTimes) learnedOf(l *research.Learned) {
 	defer s.taught.Unlock()
 	if said := fmt.Sprint(*l); said != s.taught.said {
 		s.taught.said = said
-		theLog.line(zerolog.InfoLevel, "research").Array("briefs_paid", of(l.Briefs)).Array("forms_paid", of(l.Forms)).Strs("sites_left", l.Left).Msg("the briefs taught research which pages pay off")
+		theLog.line(zerolog.InfoLevel, "research").Array("briefs_paid", of(l.Briefs)).Array("forms_paid", of(l.Forms)).Strs("sites_left", l.Left).
+			Floats64("weights", l.Weights[:]).Int("tried_pairs", l.Trial.Pairs).Float64("start_right", l.Trial.Start).Float64("learned_right", l.Trial.Learned).Bool("learned_used", l.Trial.Better()).Msg("the briefs taught research which pages pay off")
 	}
 }
 

@@ -795,8 +795,9 @@ messages, pull request text, code comments and chat replies.
   note asks first, each closed only by a fact that names what it is
   about where research could say what that is, keeps what it found on
   the story and drafts it from that. Which page it opens next it weighs by
-  how many words the link shares with the news and by what such pages gave the last 20
-  briefs, learned again after each, and it leaves a site that refused it
+  how close it is in meaning to the news and to the story's open questions, and by what such pages gave the last 20
+  briefs. What each of these counts it learns again after every brief, and
+  uses only once that chose better on pages it never saw. It leaves a site that refused it
   twice alone for 20 briefs, as they picked on 25 December 2026. Before its last turn it looks
   through what the app kept, the facts found for other stories too, as the
   user asked on 25 December 2026, and only then on the

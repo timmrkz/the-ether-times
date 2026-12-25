@@ -2,7 +2,6 @@ package research
 
 import (
 	"cmp"
-	"math"
 	"net/url"
 	"slices"
 	"strings"
@@ -29,6 +28,11 @@ type Learned struct {
 	Forms  []Paid
 	// Left are the sites left alone, see siteAsk, in the order of their names.
 	Left []string
+	// Weights is what the briefs teach of what each thing known of a page
+	// before it is read is worth, see train, and Trial how it chose on pages
+	// it was not trained on. Research uses it only where that was better.
+	Weights Weights
+	Trial   Trial
 }
 
 // Paid is how many of Pages pages research chose to read paid off: the
@@ -80,6 +84,8 @@ type lesson struct {
 	brief string
 	forms map[string]Paid
 	asks  []siteAsk
+	// chosen are the pages research chose by meaning, by story.
+	chosen [][]example
 }
 
 // lessonOf reads what b teaches: of the stories the user took in how the
@@ -119,9 +125,13 @@ func lessonOf(b store.Brief) lesson {
 				}
 			}
 		}
+		var chosen []example
 		for _, r := range found.Trail {
 			if !wasChosen(r, *s, items) {
 				continue
+			}
+			if r.Weighed != nil && r.Lead != nil {
+				chosen = append(chosen, example{known: knownOf(*r.Weighed, r.Lead.Step), paid: paid[r.Link]})
 			}
 			form := formOf(r.Link)
 			p := out.forms[form]
@@ -131,6 +141,9 @@ func lessonOf(b store.Brief) lesson {
 				p.Paid++
 			}
 			out.forms[form] = p
+		}
+		if len(chosen) > 0 {
+			out.chosen = append(out.chosen, chosen)
 		}
 	}
 	return out
@@ -203,54 +216,23 @@ func learnedOf(lessons []lesson, open lesson) *Learned {
 		}
 	}
 	slices.Sort(out.Left)
+	out.Weights, out.Trial = taught(lessons)
 	return out
 }
 
-// How a lead is weighed, see state.worth, tried on the 859 pages research
-// chose for the stories of 16 to 24 December 2026, each with what the
-// briefs before it taught: of two pages of one turn, one whose fact went out
-// and one without, it puts the one that paid first 66 times in 100, and the
-// kind of site alone, as before, 47 times. The embedding model in the place
-// of the words came to 66 as well, and would hold about 1 GB for as long as
-// a story is researched.
-// wordWorth is what each word a lead shares with the story's headline
-// counts, up to sharedMost, beside the logarithm of how often its form pays
-// off, and stepCost what each link away from the story's items costs.
-const (
-	wordWorth  = 0.75
-	sharedMost = 3
-	stepCost   = 0.5
-)
-
-// worth is how likely the page of l is to give the story a fact it goes out
-// with, of any scale: only the order counts.
-func (st *state) worth(l store.Lead) float64 {
-	return math.Log(st.learned.rate(formOf(l.Link))) + wordWorth*float64(min(st.shared(l), sharedMost)) - stepCost*float64(l.Step)
-}
-
-// shared is how many words of the story's news stand in what is known of
-// l's page before it is read, each counted once.
-func (st *state) shared(l store.Lead) int {
-	said := map[string]bool{}
-	for _, w := range stories.Terms(st.saidOf(l)) {
-		if st.newsWords[w] {
-			said[w] = true
-		}
-	}
-	return len(said)
-}
-
 // saidOf is what is known of the page of l before it is read: the words of
-// its address, and where they say little the title of a page the app has or
-// what the page that links it says there. The title of the story's own item
-// is what its news was told from.
+// its address and its title when the app has the page, or without one, where
+// the address says little, what the page that links it says there. Of the
+// story's own item the title alone, which its news was told from.
 func (st *state) saidOf(l store.Lead) string {
 	title := oneLine(st.items[l.Link].Title, 300)
 	switch {
-	case st.own[l.Link] && title != "":
+	case title != "" && st.own[l.Link]:
 		return title
+	case title != "":
+		return strings.TrimSpace(addressWords(l.Link) + " " + title)
 	case saysLittle(l.Link):
-		return strings.TrimSpace(addressWords(l.Link) + " " + cmp.Or(title, l.Said))
+		return strings.TrimSpace(addressWords(l.Link) + " " + l.Said)
 	}
 	return addressWords(l.Link)
 }

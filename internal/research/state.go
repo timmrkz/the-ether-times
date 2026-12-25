@@ -96,6 +96,13 @@ type state struct {
 	// the terms of the story's news, see shared.
 	learned   *Learned
 	newsWords map[string]bool
+	// points is what the embedding model gave for each text compare asked it
+	// about, and close how close each lead is by them, by its link.
+	// compared is how many leads it was asked about, and compareFailed how
+	// often it failed.
+	points                  map[string][]float32
+	close                   map[string]nearness
+	compared, compareFailed int
 }
 
 // Why a lead is on the frontier, beside FromArchive and FromTheDay. The one
@@ -139,7 +146,7 @@ const maxFrontier = 100
 // of Settings open, Tim's note left to readNote, the questions not found last time
 // open again, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string, written usage) *state {
-	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}}
+	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
 	for _, w := range stories.Terms(st.news()) {
 		st.newsWords[w] = true
 	}
@@ -1034,6 +1041,8 @@ func (st *state) itemPage(ctx context.Context, read Read, item Page, finding boo
 type pick struct {
 	lead     store.Lead
 	question int
+	// weighed is what it was picked by, see store.Read.Weighed.
+	weighed *store.Weighed
 }
 
 // pick chooses the next n pages: the best leads for open questions,
@@ -1052,7 +1061,7 @@ func (st *state) pick(n int, explore bool) []pick {
 	taken := map[string]bool{}
 	take := func(l store.Lead) {
 		taken[l.Link] = true
-		out = append(out, pick{lead: l, question: st.forQuestion(l, open, out)})
+		out = append(out, pick{lead: l, question: st.forQuestion(l, open, out), weighed: st.weighed(l)})
 	}
 	best := n - 1
 	switch {

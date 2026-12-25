@@ -2802,3 +2802,129 @@ func TestANoteWrittenBeforeResearchReachesTheDrafts(t *testing.T) {
 		})
 	}
 }
+
+// Research compares the links it saw with the story's news before it opens
+// one, a post by what the page says around its link, since its address says
+// nothing.
+func TestResearchComparesALinkByWhatThePageSaysOfIt(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	before := mustToday(t, s)
+	id := before.LeftOut[0].ID
+	_, items, err := s.storyOf(before.Brief, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.pages = func(_ context.Context, link string) (istore.Linked, error) {
+		if link != items[0].URL {
+			return istore.Linked{}, errors.New("not found")
+		}
+		return istore.Linked{Title: "The rollup", Text: "The rollup cuts its fees.", Links: []string{"https://x.com/dev/status/1"}, Said: []string{"The team [said how]"}}, nil
+	}
+	ask := s.askModel
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		if strings.Contains(a.User, "1. https://x.com/dev/status/1\n") && strings.Contains(a.Schema, `"links"`) {
+			return `{"facts":[],"links":[{"n":1,"for":[1]}],"note":"the item"}`, nil
+		}
+		return ask(ctx, a)
+	}
+	var mu sync.Mutex
+	var asked []string
+	s.embed = func(_ context.Context, texts []string) ([][]float32, error) {
+		mu.Lock()
+		asked = append(asked, texts...)
+		mu.Unlock()
+		out := make([][]float32, len(texts))
+		for i := range texts {
+			out[i] = []float32{1, 0}
+		}
+		return out, nil
+	}
+	if _, err := s.Research(id); err != nil {
+		t.Fatal(err)
+	}
+	s.researchRuns.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	if want := "x.com dev status 1 The team [said how]"; !slices.Contains(asked, want) {
+		t.Errorf("the embedding model was asked about %q, want %q among them", asked, want)
+	}
+}
+
+// The researches going on share one embedding model, started at the first
+// text one of them asks about and stopped once the last is done. One that
+// does not answer is started afresh for the next text.
+func TestResearchesShareOneEmbeddingModel(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	starts, running, most, dead := 0, 0, 0, false
+	e := &stories.Editor{Hold: func(context.Context) (stories.Embed, func(), error) {
+		mu.Lock()
+		defer mu.Unlock()
+		starts++
+		running++
+		most = max(most, running)
+		up := true
+		return func(_ context.Context, texts []string) ([][]float32, error) {
+				mu.Lock()
+				defer mu.Unlock()
+				if !up || dead {
+					return nil, errors.New("the model is gone")
+				}
+				return make([][]float32, len(texts)), nil
+			}, func() {
+				mu.Lock()
+				defer mu.Unlock()
+				up = false
+				running--
+			}, nil
+	}}
+	var m meaningShared
+	_, idle := m.join(e)
+	idle()
+	if starts != 0 {
+		t.Fatalf("%d starts for a research that asked nothing", starts)
+	}
+
+	first, done := m.join(e)
+	if _, err := first(context.Background(), []string{"a"}); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			embed, done := m.join(e)
+			defer done()
+			for range 20 {
+				if _, err := embed(context.Background(), []string{"a", "b"}); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	if starts != 1 || running != 1 {
+		t.Errorf("%d starts and %d running with one research left, want one", starts, running)
+	}
+
+	mu.Lock()
+	dead = true
+	mu.Unlock()
+	if _, err := first(context.Background(), []string{"a"}); err == nil || running != 0 {
+		t.Errorf("a model that does not answer gave %v and %d still run", err, running)
+	}
+	mu.Lock()
+	dead = false
+	mu.Unlock()
+	if _, err := first(context.Background(), []string{"a"}); err != nil || starts != 2 {
+		t.Errorf("the next text gave %v after %d starts, want a second start", err, starts)
+	}
+	done()
+	done()
+	if running != 0 || most != 1 {
+		t.Errorf("%d run once every research is done, %d at once at most, want none and one", running, most)
+	}
+	if embed, _ := m.join(&stories.Editor{}); embed != nil {
+		t.Error("with no embedding model there is one to ask")
+	}
+}

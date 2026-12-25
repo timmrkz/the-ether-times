@@ -338,6 +338,21 @@ type Read struct {
 	// before 25 December 2026.
 	Lead     *Lead `json:"lead,omitempty"`
 	Question int   `json:"question,omitempty"`
+	// Weighed is what it was picked by, nil where the embedding model did
+	// not compare it. Research learns from it, with what the page came to,
+	// what each of these is worth.
+	Weighed *Weighed `json:"weighed,omitempty"`
+}
+
+// Weighed is what was known of a page before it was read: how close it was
+// by meaning to the story's news and to the open question it was closest to,
+// how many words of the news it shared, and the logarithm of how often pages
+// of its form had paid off. How many links away it lay is its Lead's Step.
+type Weighed struct {
+	News  float64 `json:"news"`
+	Asked float64 `json:"asked"`
+	Words int     `json:"words"`
+	Form  float64 `json:"form"`
 }
 
 // Lead is a link research saw and may read: why, from which page, and

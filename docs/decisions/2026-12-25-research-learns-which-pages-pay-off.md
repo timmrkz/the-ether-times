@@ -104,24 +104,41 @@ than about 20 stories of history.
 
 ## The decision
 
-Read from the briefs, 3, with the closeness from the words a link shares
-with the news.
+Read from the briefs, 3, with the closeness by meaning, and with the small
+ranker of 5 trained inside the app from those same briefs.
 
-The closeness was built twice, on the embedding model that groups the
-stories first. On the report below the two are level, 66 times in 100 each,
-the model 1 less, 7 less to 6 more. On the 31 stories since 21 December the
-model did better, 74 against 67, on 74 pairs, too few to build on. The
-words need no server. The model would have held about 1 GB beside the
-language model for as long as a story is researched, on a Mac of 32 GB. It
-is worth trying again once reports say more.
+The closeness was first built on the embedding model that groups the
+stories, held against the headline alone. Counted within one turn it was
+level with the words a link shares with the headline, so it was taken out
+again to save about 1 GB. The user said the same evening that this was no
+learning, and compared "not even on a semantic level". Counted over all
+pages of a story, 979 pairs in place of 173, and held against the story's
+open questions too, meaning puts the better page first 75 times in 100 and
+the words 68. So it is back.
 
-- `research`, layer 3, weighs a lead by three things, `state.worth`: how
-  often pages of its form paid off, how close it is to the story's news,
-  and how many links it lies from the story's items.
-  - The closeness is how many words of the headline stand in the link's
-    address, up to three. An address that says little, a post's, is read
-    with what the page says around the link, or its title when the app has
-    the page. What a page says around a link is never written.
+A ranker that trains itself was asked for in the same words. It reads the
+briefs, never the decision log, whose training stays outside the app. It
+gained nothing yet, see What follows, so it is used only while it proves
+itself on pages it was not trained on.
+
+- `research`, layer 3, weighs a lead by five things, `state.worth`: how
+  close it is in meaning to the story's news, how close to the open question
+  about the story it is closest to, how many words of the news it shares,
+  how often pages of its form paid off, and how many links it lies from the
+  story's items.
+  - What is compared is the link's address, with the page's title when the
+    app has it, or for an address that says little, a post's, with what the
+    page says around the link. That is never written.
+  - The questions of Settings are asked of every story, so they tell no page
+    from another and are not compared.
+  - Without the embedding model the shared words stand in for the meaning.
+  - What each of the five is worth starts at `startWeights` and is learned
+    from the pages of the last 20 briefs, `train`, a logistic regression held
+    to where it started. Each brief is judged by what the others taught,
+    `Trial`, and the learned weights are used only while they put at least 1
+    pair in 100 more the right way round, of 200 or more.
+  - The researches going on share one embedding model, started at the first
+    text and stopped with the last run, `meaningShared`.
   - The user's note, what an earlier brief said, a dashboard's numbers, the
     news of the day a number broke, and a page searched for on the web stay
     before the rest, and the story's own items fill the first turn, as they
@@ -134,8 +151,8 @@ is worth trying again once reports say more.
     has it, built the same day: the model picks among the pages while links
     are left, and they go first. Two pages by words alone would mostly share
     a name with it.
-- `Shelf.For` gives `Learned` beside the archive: the forms of the last 20
-  briefs, `store.ProbationBriefs`, and the sites left alone. It keeps
+- `Shelf.For` gives `Learned` beside the archive: the forms and the weights
+  of the last 20 briefs, `store.ProbationBriefs`, and the sites left alone. It keeps
   nothing on the disk, so it is learned again as soon as a brief is written.
   - A story counts once the user took it in: its brief went out with it, or
     they marked it done. The brief still open teaches only the refusals.
@@ -151,34 +168,43 @@ is worth trying again once reports say more.
     The story's own item, a link in the note and a page the app has are
     read whatever the site did.
 - `store`, layer 4, keeps on each page read its lead, how it was found and
-  from where, and the question it was read for, `Read.Lead`.
+  from where, and the question it was read for, `Read.Lead`, and what it was
+  weighed by, `Read.Weighed`. The weights learn from pages that have it, so
+  they start with the first brief researched by this build.
 
 Nothing of it is on screen. The log says how many of the pages research
-chose paid off in each brief, once whenever that changed.
+chose paid off in each brief, and how often the learned weights and the ones
+at the start chose right, once whenever that changed.
 
 ## What follows
 
 - Tried on the same report with the code as built, each brief with only
-  what the ones before it taught, 859 pages of 70 stories: of two pages in
-  one turn the better one is put first 66 times in 100, and 47 by the old
-  rule, 19 more, 10 to 28 with 90 % certainty. The third of a story's pages
-  it puts first paid off 18 times in 100, and the third it puts last 4
-  times. By the old rule that was 13 and 7. How much each word and each
-  link away count was picked on these same pages, so the gain may be a
-  little smaller on new ones.
-- Nearly all of that comes from the comparison. The learned forms alone
-  neither helped nor hurt yet, 1 less, 4 less to 2 more, since a brief
-  teaches from about 90 pages. They cost nothing, and the log shows whether
-  that changes.
+  what the ones before it taught, 859 pages of 70 stories. Of two pages of
+  one story the better one is put first 75 times in 100, 49 by the old rule
+  and 68 by shared words: 26 more than the old rule, 19 to 34 with 90 %
+  certainty, and 7 more than the words, 1 to 12. Within one turn, 173 pairs,
+  it is 69, 47 and 66, too few to tell meaning from words.
+- The third of a story's pages it puts first paid off 18 times in 100, and
+  the third it puts last 4 times. By the old rule that was 13 and 7.
+- The questions were read as the runs ended with them, some of them raised by
+  the pages counted here, and the start was picked on these same pages, so
+  the gain may be smaller on new ones.
+- The learned weights chose as well as the start and no better, 74 against 74.
+  Started from nothing they rose from 66 after 5 stories to 72 after 40, so
+  there is something to learn. By the end they held closeness to a question
+  worth twice as much as closeness to the news.
 - Only pages research had opened could be counted, so what it gains from
   one it never opened is not known.
 - A page at the source is no longer read first for what it is: of the
   third put first, 52 in 100 were repositories, specifications, forums and
-  dashboards, and now 32. They paid off 8 times in 100 and all others 12.
+  dashboards, and now 34. They paid off 8 times in 100 and all others 12.
   Whether that leaves more questions open is in the log, beside the share
   that pays.
-- Weighing 100 links takes about 1 ms. What the briefs teach is about
-  10 ms a brief, once after each write.
+- What the briefs teach takes about 10 ms a brief once after each write, and
+  the weights 10 ms as a run starts. The embedding model takes 0.7 s to start
+  on the user's Mac and was asked for 100 longer texts in 1 to 2 s, so a
+  research of about 220 s takes 2 to 4 s more. That is reasoned from their
+  log, not measured.
 - Runs read hardly more pages: of 93 in the log, two ended since no link
   was left.
 - It was wrong if the share that pays in the log, about 1 in 10 before, is
