@@ -106,7 +106,7 @@ how many of four drafts tell what the note asks.
   two lines, and why a volume grew was answered with "Ethereum", so each
   question has its line under its own name. Asked for the main one alone,
   who pays the fees on Base was a list of three. Asked for the one that
-  settles it, it was "Traders on decentralized exchanges, 70%". Paragraphs on
+  settles it, it was "DEX traders, mostly new token swaps". Paragraphs on
   quantum-safe wallets, tied to a question on Swarm's move, came back as no
   answer. That EigenDA closes for the sake of AI read "EigenDA shutdown leads
   to AI focus", until told to keep what caused what as the sentence has it.
