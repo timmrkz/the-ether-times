@@ -64,17 +64,17 @@ note, which has no fact to follow it with.
 
 ## What was tried
 
-Gemma 4 26B A4B, one run each, on stories of that report. What counts is
+Gemma 4 26B A4B, one run each unless it says more, on stories of that report. What counts is
 how many of four drafts tell what the note asks.
 
 - **South Korea's banks, what it means for Ethereum.** None before. With
   the share tied to the news like any fact all four told it, each as a
   guess of what the one "could impact" in the other. Told to state where
   Ethereum stands today, all four said it holds 47 % of all stablecoins,
-  and the fact check left them alone.
+  in two runs, and the fact check left them alone.
 - **Swarm, "that is the story".** One before, the one whose angle it
-  fitted. Four with the last line of the ask, which says that an angle is
-  only the way it is told.
+  fitted. Four and then three in two runs with the last line of the ask,
+  which says that an angle is only the way it is told.
 - **ZKsync Era, "if we could answer the question why", which no page did.**
   Told to leave out what no source says, with no word that it is missing,
   two of four told readers that the sources do not say why. Told that
