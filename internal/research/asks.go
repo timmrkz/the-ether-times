@@ -243,7 +243,7 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 		isNew[f.ID] = true
 	}
 	for _, f := range all {
-		beside[f.ID] = f.Bridge != ""
+		beside[f.ID] = f.Beside != ""
 	}
 	// The facts the file needs most: those that answer a question, back a
 	// side, say why the story happened, or state a number the story's drafts tell, so a redraft can
@@ -316,7 +316,7 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 			needed[as] = true
 		}
 		if facts[i].Joins == "" && f.Joins != "" {
-			facts[i].Joins, facts[i].Bridge = f.Joins, ""
+			facts[i].Joins, facts[i].Beside = f.Joins, ""
 		}
 		for q, ids := range answers {
 			for j, id := range ids {
@@ -388,10 +388,10 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 // many words they are.
 func listFacts(w *strings.Builder, facts []store.Fact) int {
 	words := 0
-	for bridge, group := range stories.ByBridge(facts) {
-		if bridge != "" {
-			fmt.Fprintf(w, "Of other news, beside the story: %q\n", bridge)
-			words += len(strings.Fields(bridge))
+	for sentence, group := range stories.ByBeside(facts) {
+		if sentence != "" {
+			fmt.Fprintf(w, "Of other news, beside the story: %q\n", sentence)
+			words += len(strings.Fields(sentence))
 		}
 		for _, f := range group {
 			fmt.Fprintf(w, "%d. %s\n", f.ID, f.Words())

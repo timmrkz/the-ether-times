@@ -313,18 +313,23 @@ page the archive gave went through.
   words nor its page's title or link name what the story is about, it is
   of other news. On a short page, a post, every fact counts as the
   story's when the page names it.
-- A fact of other news is kept with its bridge, the first sentence of its
-  page that names what the story is about, in the page's own words:
+- A fact of other news is kept beside the story, with the first sentence of
+  its page that names what the story is about, in the page's own words,
+  `store.Fact.Beside`:
   "Securitize's tokenized HINC fund is now borrowable collateral on Aave
   Horizon" for what the page says of HINC. Research keeps single
   sentences, and without that one the drafts set HINC beside Securitize
   with nothing between. A page with no such sentence gives no fact of
   other news.
-  The bridges of the whole story, which the model writes over the sorted
-  facts, are in [what joins the facts of a
+- Such a sentence is no bridge yet: "Read next: Kleros votes" names the story
+  too. So the drafts and the fact check read, of these facts, those on a
+  page a bridge of the story goes to and those that answer a question. The
+  rest stay in the file, where the next run may find what joins them. The
+  bridges are what the model writes over the sorted facts, see [what joins
+  the facts of a
   draft](2026-12-24-a-draft-says-what-joins-its-facts.md).
 - The sorting and the drafts read these facts apart from the story's own,
-  under their bridge, and so does the fact check. Go keeps the two apart
+  under that sentence, and so does the fact check. Go keeps the two apart
   where the model could mix them: no side rests on one, no fact of the
   story gives way to one, and they are cut first when the file is full.
   The research of a later story reads none of them.
@@ -340,8 +345,8 @@ missing is how they belong to it.
 
 Tried on the 26 stories researched on 23 and 24 December, on the 609
 facts in their files. 64 of them were of pages that are no longer read
-and do not enter, and 37 of pages that are, each under a bridge. The
-story above keeps its own 4 facts and none of the
+and do not enter, and 37 of pages that are, each under a sentence that
+names the story. The story above keeps its own 4 facts and none of the
 26. 13 of 137 settled questions of Settings stay open, 11 of them in the
 two stories whose headline was cut before a name, so research reads on
 there, up to its four turns.

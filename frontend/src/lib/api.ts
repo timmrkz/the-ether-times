@@ -1325,14 +1325,14 @@ export interface ResearchRun {
   steps?: ResearchStep[];
 }
 
-// One thing a run came to that is no page: a question of the note,
-// "answer", in words, whether it was found, and the answer in the words
-// of the page at link, or what joins the story's facts, "bridge", its
-// sentence the answer.
+// One thing a run came to that is no page: what joins the story's facts,
+// "bridge", in words, whether it was found or the look for it failed, and
+// its sentence, the answer, with the page of its fact at link.
 export interface ResearchStep {
   what: string;
   words?: string;
   found?: boolean;
+  failed?: boolean;
   answer?: string;
   link?: string;
   at?: string;

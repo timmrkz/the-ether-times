@@ -19,7 +19,7 @@ import (
 // have.
 const (
 	bridgesMost = 3
-	saysMost    = 260
+	saysMost    = 240
 	partMost    = 200
 )
 
@@ -91,24 +91,76 @@ type tied struct {
 // findBridges finds what a draft tells to join the story's facts, from the
 // facts the run ends with: first why the news happened, where a page says
 // so, then what lies between the news and other facts. Each is held to the
-// fact check before it is kept. A run with no new fact and no
-// new note keeps the bridges there are, and asks nothing.
-func (r Run) findBridges(ctx context.Context, st *state, c Counts) error {
+// fact check before it is kept, and to what others wrote alone: the core
+// and the background are the model's own words, so what it made up there
+// would stand as its own source. A run with no new fact and no new note
+// keeps the bridges there are, and asks nothing. A look whose answer does
+// not fit keeps what there was and the facts still hold, and c says it
+// failed: that is no story without a bridge.
+func (r Run) findBridges(ctx context.Context, st *state, c *Counts) error {
 	if c.Facts+c.NoteSplits+c.NoteFailed == 0 && len(st.res.Bridges) > 0 {
 		return nil
 	}
-	st.res.Bridges = nil
-	why, by, err := r.tie(ctx, st)
-	if err != nil {
+	var why, between []store.Bridge
+	for _, b := range st.stillHeld(st.res.Bridges) {
+		if b.Reason {
+			why = append(why, b)
+		} else {
+			between = append(between, b)
+		}
+	}
+	now, by, err := r.tie(ctx, st)
+	switch {
+	case errors.Is(err, ErrNoFit):
+		c.ReasonFailed = true
+		for _, b := range why {
+			by = st.reasonOn(b.Page)
+		}
+	case err != nil:
 		return err
+	default:
+		why = now
 	}
 	st.holdTo(by)
-	between, err := r.between(ctx, st, bridgesMost-len(why))
-	if err != nil {
+	room := bridgesMost - len(why)
+	found, err := r.between(ctx, st, room)
+	switch {
+	case errors.Is(err, ErrNoFit):
+		c.BridgesFailed = true
+		between = between[:min(len(between), room)]
+	case err != nil:
 		return err
+	default:
+		between = found
 	}
 	st.res.Bridges = append(why, between...)
 	return nil
+}
+
+// stillHeld is those of bridges the file still holds: the page of its fact
+// is in it, and so is every number it states. A fact goes from a full file
+// as others come.
+func (st *state) stillHeld(bridges []store.Bridge) []store.Bridge {
+	var w strings.Builder
+	fmt.Fprintln(&w, st.res.Course)
+	listFacts(&w, st.res.Facts)
+	return slices.DeleteFunc(slices.Clone(bridges), func(b store.Bridge) bool {
+		if b.Reason && st.reasonOn(b.Page) == 0 {
+			return true
+		}
+		return !stories.Stated(b.Words, w.String()) || !slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.Page == b.Page })
+	})
+}
+
+// reasonOn is the fact of the page that says why the news happened, 0 for
+// none.
+func (st *state) reasonOn(page string) int {
+	for _, f := range st.res.Facts {
+		if f.Joins == store.JoinsReason && f.Page == page {
+			return f.ID
+		}
+	}
+	return 0
 }
 
 // holdTo leaves the fact by as the one reason of the story, 0 for none: a
@@ -142,11 +194,12 @@ func (r Run) tie(ctx context.Context, st *state) ([]store.Bridge, int, error) {
 		return nil, 0, nil
 	}
 	r.doing(StepSorting, "")
-	var w strings.Builder
-	fmt.Fprintf(&w, "The news: %s\n", st.happened())
-	if st.core == "" && st.res.Core != "" {
-		fmt.Fprintf(&w, "In one sentence: %s\n", st.res.Core)
+	news := st.story
+	if st.core != "" {
+		news = st.happened()
 	}
+	var w strings.Builder
+	fmt.Fprintf(&w, "The news: %s\n", news)
 	// The check is not told that these say why it happened: it took that for
 	// true, "ONDO dropped 18 % because the founder's estate faces a deadline
 	// for taxes". What each way of putting it lets through is in
@@ -160,9 +213,6 @@ func (r Run) tie(ctx context.Context, st *state) ([]store.Bridge, int, error) {
 		asked = tiedDay + tiedAsk
 	}
 	got, err := ask[tied](ctx, r.Model, "the reason of the story", stories.Ask{System: bridgeSystem, User: read + asked, Schema: tiedSchema, MaxTokens: 200})
-	if errors.Is(err, ErrNoFit) {
-		return nil, 0, nil
-	}
 	if err != nil {
 		return nil, 0, err
 	}
@@ -192,23 +242,22 @@ func (st *state) reasonsKept() []store.Fact {
 
 // between gives up to most of what lies between the news and facts a reader
 // would not see belong to it. A data story gets none: its facts are
-// numbers. A model whose answer does not fit gives none either, since the
-// facts stand without.
+// numbers.
 func (r Run) between(ctx context.Context, st *state, most int) ([]store.Bridge, error) {
 	if st.core != "" || st.res.Core == "" || len(st.res.Facts) < 2 {
 		return nil, nil
 	}
 	r.doing(StepSorting, "")
 	var w strings.Builder
-	fmt.Fprintf(&w, "The story: %s\nCore: %s\n", st.story, st.res.Core)
-	if st.res.Background != "" {
-		fmt.Fprintf(&w, "Background: %s\n", st.res.Background)
-	}
-	w.WriteString("Facts:\n")
 	listFacts(&w, st.res.Facts)
 	facts := w.String()
-	got, err := ask[bridged](ctx, r.Model, "the bridges of the story", stories.Ask{System: bridgeSystem, User: facts + st.bridgeAsked(), Schema: bridgeSchema, MaxTokens: 800})
-	if err != nil && !errors.Is(err, ErrNoFit) {
+	background := ""
+	if st.res.Background != "" {
+		background = "Background: " + st.res.Background + "\n"
+	}
+	user := fmt.Sprintf("The story: %s\nCore: %s\n%sFacts:\n%s%s", st.story, st.res.Core, background, facts, st.bridgeAsked())
+	got, err := ask[bridged](ctx, r.Model, "the bridges of the story", stories.Ask{System: bridgeSystem, User: user, Schema: bridgeSchema, MaxTokens: 800})
+	if err != nil {
 		return nil, err
 	}
 	var says []string
@@ -231,13 +280,13 @@ func (r Run) between(ctx context.Context, st *state, most int) ([]store.Bridge, 
 	if err != nil {
 		return nil, err
 	}
-	var kept []store.Bridge
+	var held []store.Bridge
 	for i, b := range bridges {
 		if sure[i] {
-			kept = append(kept, b)
+			held = append(held, b)
 		}
 	}
-	return kept, nil
+	return held, nil
 }
 
 // explained is says with what its thing is after it, "EigenDA: a data
@@ -263,7 +312,8 @@ func explained(says, thing, is string) string {
 
 // sure says which of says the facts surely say, by the fact check the
 // drafts get too. A bridge in doubt is left out before a draft tells it: a
-// missing one is fine, a wrong one is a reason made up.
+// missing one is fine, a wrong one is a reason made up. An answer that does
+// not read is ErrNoFit.
 func (r Run) sure(ctx context.Context, facts string, says []string) ([]bool, error) {
 	answer, err := r.Model(ctx, stories.LookAt(bridgeSystem, facts, says))
 	if err != nil {
@@ -271,7 +321,7 @@ func (r Run) sure(ctx context.Context, facts string, says []string) ([]bool, err
 	}
 	sure, err := stories.Sure(answer, facts, says)
 	if err != nil {
-		return make([]bool, len(says)), nil //nolint:nilerr // an answer that does not read is sure of none
+		return nil, fmt.Errorf("%w, the check of the bridges: %w", ErrNoFit, err)
 	}
 	return sure, nil
 }
@@ -287,7 +337,7 @@ func (st *state) bridgeAsked() string {
 
 // joins says a sentence of the model joins something to the story: it names
 // what the story is about, as the page's own sentence has to, see
-// state.bridge, it reads as a bridge and gives no
+// state.beside, it reads as a bridge and gives no
 // reason the facts do not. "Franklin Templeton's BENJI token
 // hit $3.2 billion" is a fact of its own in a story on Securitize.
 func (st *state) joins(says, from string) bool {
@@ -320,18 +370,18 @@ func reads(says, from string) bool {
 
 // steps is what a run came to that is no page, for the history of research:
 // why the story happened, in the words of the page that says so, and what
-// joins its facts, each or that none was found. It stands there and nowhere
+// joins its facts, each, that none was found, or that the look failed. It stands there and nowhere
 // else, as the user asked on 25 December 2026. A data story's facts are
 // numbers with nothing between them, so it says only the first.
-func (st *state) steps() []store.Step {
+func (st *state) steps(c Counts) []store.Step {
 	var steps []store.Step
-	add := func(what, words, answer, link string) {
-		steps = append(steps, store.Step{What: what, Words: words, Found: answer != "", Answer: answer, Link: link, At: st.res.At})
+	add := func(what, words, answer, link string, failed bool) {
+		steps = append(steps, store.Step{What: what, Words: words, Found: answer != "", Failed: failed && answer == "", Answer: answer, Link: link, At: st.res.At})
 	}
 	if why := st.reasonsKept(); len(why) > 0 {
-		add(store.StepReason, reasonWords, why[0].Words(), why[0].Page)
+		add(store.StepReason, reasonWords, why[0].Words(), why[0].Page, false)
 	} else {
-		add(store.StepReason, reasonWords, "", "")
+		add(store.StepReason, reasonWords, "", "", c.ReasonFailed)
 	}
 	if st.core != "" {
 		return steps
@@ -341,12 +391,12 @@ func (st *state) steps() []store.Step {
 	between := 0
 	for _, b := range st.res.Bridges {
 		if !b.Reason {
-			add(store.StepBridge, bridgeWords, b.Words, b.Page)
+			add(store.StepBridge, bridgeWords, b.Words, b.Page, false)
 			between++
 		}
 	}
 	if between == 0 {
-		add(store.StepBridge, bridgeWords, "", "")
+		add(store.StepBridge, bridgeWords, "", "", c.BridgesFailed)
 	}
 	return steps
 }

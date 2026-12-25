@@ -115,8 +115,9 @@ page's sentence to the news, "Titan Builder's fees surged because a
 whitehat rescue team outbid an attacker's bot". The model names the cause
 first, so a sentence that names none, "reached 5 % because it hit its
 target in 17 months", is no reason, and where one day made a number move it
-tells that day. The fact check, given the page's words and not that they say
-why, has to be sure of the sentence. A reason that fails any of this is a
+tells that day. The fact check, given the story's items and the page's words,
+never the model's own core, and not that they say why, has to be sure of the
+sentence. A reason that fails any of this is a
 fact like any other from then on, in the drafts' file and in the history. A data story has this one bridge and no
 other, so all its drafts tell it. A story of news has up to two more, so
 its first draft and its fourth tell the reason, and the others what else

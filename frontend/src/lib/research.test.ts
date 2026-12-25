@@ -104,6 +104,8 @@ describe("the research at the foot of the pane", () => {
       more: "",
     });
     expect(history(ran([{ what: "bridge", words: "Bridge", at: at(13, 9) }]), undefined, today)[0]).toMatchObject({ kind: "nothing", words: "Bridge", answer: "Not found" });
+    // A look that failed is no story without a bridge.
+    expect(history(ran([{ what: "bridge", words: "Bridge", failed: true, at: at(13, 9) }]), undefined, today)[0]).toMatchObject({ kind: "failed", words: "Bridge", answer: "Could not be looked for" });
     const pages = [
       { link, facts: 2, strayed: 3 },
       { link, facts: 0, strayed: 1 },

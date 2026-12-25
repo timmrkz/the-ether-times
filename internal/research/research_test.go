@@ -858,11 +858,12 @@ func FuzzSentenceOf(f *testing.F) {
 func FuzzARunOnAnyAnswer(f *testing.F) {
 	f.Add(`{"facts":[{"quote":"started devnet 3 on Monday","answers":[1]}],"links":[{"n":1,"for":[1,99]}],"note":"n"}`,
 		`{"core":"c","background":"b","drop":[1,1,-4],"same":[{"id":1,"as":1},{"id":2,"as":1}],"sides":[{"who":"w","says":"s","facts":[1,2]}]}`,
-		`{"answered":[{"question":1,"facts":[1,5]}],"leads":[{"question":1,"links":[0,1,999]}],"own":[{"text":"t?","serves":1,"from":1,"guess":"g","links":[-1]}]}`)
-	f.Add("", "null", "[]")
-	f.Fuzz(func(t *testing.T, note, narrow, plan string) {
+		`{"answered":[{"question":1,"facts":[1,5]}],"leads":[{"question":1,"links":[0,1,999]}],"own":[{"text":"t?","serves":1,"from":1,"guess":"g","links":[-1]}]}`,
+		`{"bridges":[{"fact":1,"tells":"t","thing":"devnet 3","is":"a test network of 9 teams","news":"n","says":"Client teams started devnet 3 on Monday, 40 days before the fork."},{"fact":-1,"tells":"","thing":"","is":"","news":"","says":"Client teams started devnet 3 on Monday."}]}`)
+	f.Add("", "null", "[]", `{"bridges":null}`)
+	f.Fuzz(func(t *testing.T, note, narrow, plan, bridges string) {
 		s, items := story()
-		m := &model{note: func(string) string { return note }, narrow: func(string) string { return narrow }, plan: func(string) string { return plan }}
+		m := &model{note: func(string) string { return note }, narrow: func(string) string { return narrow }, plan: func(string) string { return plan }, bridges: func(string) string { return bridges }}
 		read := pages{"https://github.com/ethereum/pm/issues/1": {Text: "The call agreed devnet 3 starts on Monday.", Links: []string{"https://a.example/1", "::"}}}
 		res, _, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?"}}.Research(context.Background(), s, items)
 		if err != nil {
@@ -872,6 +873,13 @@ func FuzzARunOnAnyAnswer(f *testing.F) {
 		for _, fact := range res.Facts {
 			if !quoted(texts[fact.Page], fact.Quote) {
 				t.Fatalf("fact %+v is not on its page", fact)
+			}
+		}
+		var facts strings.Builder
+		listFacts(&facts, res.Facts)
+		for _, b := range res.Bridges {
+			if texts[b.Page] == "" || !stories.Stated(b.Words, facts.String()) || utf8.RuneCountInString(b.Words) > saysMost {
+				t.Fatalf("the bridge %+v goes to no page read, is too long or states a number no fact does", b)
 			}
 		}
 	})
@@ -1944,7 +1952,7 @@ func TestAReasonOfOtherNewsOnThePageIsNoReasonOfTheStory(t *testing.T) {
 	}
 	joins := map[string]string{}
 	for _, f := range res.Facts {
-		joins[f.Quote] = f.Joins + "|" + f.Bridge
+		joins[f.Quote] = f.Joins + "|" + f.Beside
 	}
 	if want := map[string]string{own: store.JoinsReason + "|", other: "|Starknet moved its upgrade forward to Monday."}; !maps.Equal(joins, want) || got.Reasons != 1 || got.Elsewhere != 1 {
 		t.Errorf("kept %q, %d reasons and %d of other news, want %q", joins, got.Reasons, got.Elsewhere, want)

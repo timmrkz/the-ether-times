@@ -32,7 +32,7 @@ func ResearchFile(res *store.Research) string {
 	}
 	// Why it happened stands before the rest, as its pages say it, and
 	// what led up to it after that: among 20 facts a draft passed it over.
-	facts := res.Facts
+	facts := given(res)
 	for _, why := range []struct{ joins, head string }{
 		{store.JoinsReason, whyHead},
 		{store.JoinsLed, "What led up to it, as its pages say it"},
@@ -52,9 +52,9 @@ func ResearchFile(res *store.Research) string {
 		facts = rest
 	}
 	w.WriteString("Facts:\n")
-	for bridge, facts := range ByBridge(facts) {
-		if bridge != "" {
-			fmt.Fprintf(&w, "Of other news, joined to the story by this: %q\n", bridge)
+	for beside, facts := range ByBeside(facts) {
+		if beside != "" {
+			fmt.Fprintf(&w, "Of other news, joined to the story by this: %q\n", beside)
 		}
 		writeFacts(&w, facts)
 	}
@@ -96,22 +96,35 @@ func writeFacts(w *strings.Builder, facts []store.Fact) {
 	}
 }
 
-// ByBridge is facts in groups, the story's own first, under no bridge,
-// then those of other news, each under the sentence that joins them to
-// the story, see store.Fact.Bridge. Every reader of a file reads them so:
+// given is the facts of res its readers get: the story's own, and of those of
+// other news the ones on a page a bridge between facts goes to and the ones that answer a
+// question. The rest stay in the file for the next run, which may find what
+// joins them: a sentence that names the story, like "Read next", joins
+// nothing by itself.
+func given(res *store.Research) []store.Fact {
+	return slices.DeleteFunc(slices.Clone(res.Facts), func(f store.Fact) bool {
+		return f.Beside != "" &&
+			!slices.ContainsFunc(res.Bridges, func(b store.Bridge) bool { return !b.Reason && b.Page == f.Page }) &&
+			!slices.ContainsFunc(res.Questions, func(q store.Question) bool { return slices.Contains(q.Answer, f.ID) })
+	})
+}
+
+// ByBeside is facts in groups, the story's own first, then those of other
+// news, each under the sentence of its page that names the story, see
+// store.Fact.Beside. Every reader of a file reads them so:
 // a fact of HINC alone says nothing of Securitize, and a draft set the two
 // side by side.
-func ByBridge(facts []store.Fact) iter.Seq2[string, []store.Fact] {
-	bridges, by := []string{""}, map[string][]store.Fact{}
+func ByBeside(facts []store.Fact) iter.Seq2[string, []store.Fact] {
+	sentences, by := []string{""}, map[string][]store.Fact{}
 	for _, f := range facts {
-		if !slices.Contains(bridges, f.Bridge) {
-			bridges = append(bridges, f.Bridge)
+		if !slices.Contains(sentences, f.Beside) {
+			sentences = append(sentences, f.Beside)
 		}
-		by[f.Bridge] = append(by[f.Bridge], f)
+		by[f.Beside] = append(by[f.Beside], f)
 	}
 	return func(yield func(string, []store.Fact) bool) {
-		for _, b := range bridges {
-			if len(by[b]) > 0 && !yield(b, by[b]) {
+		for _, s := range sentences {
+			if len(by[s]) > 0 && !yield(s, by[s]) {
 				return
 			}
 		}

@@ -85,12 +85,19 @@ user's on Eigen Labs did.
   facts do not, gives a reason in passing that they do not, like "fueled
   by", or only sets two things side by side with a while. The rest
   are held to the facts by the check the drafts get, `stories.LookAt`, and
-  one in doubt is left out too. Of six wrong bridges put in by hand for
+  one in doubt is left out too. Held to them means to the words of pages
+  alone: the model reads its own core and background to find a bridge, but
+  what it made up there is no source. Of six wrong bridges put in by hand for
   Securitize and Eigen Labs it dropped the five that gave a false reason or
   owner outright, and let "growth is fueled by managing BlackRock's BUIDL
   fund" through, which is why Go looks for such words. Told to hold the tie
   itself to the sources first, it still let that through and doubted the
   right bridge of Eigen Labs, so it is asked as it asks of the drafts.
+- A look that fails, an answer that does not fit, is no story without a
+  bridge. The bridges there were stay as long as the facts hold them, and
+  with none the history says that the look failed.
+- The user's note comes before a bridge. A draft the note asks for may leave
+  its bridge out, where the note calls it wrong or does not want it.
 - With no bridge the drafts are asked for none, and told to make no link of
   their own. Before, every draft had to say one, so the model made one up
   where the story had none.
@@ -106,14 +113,15 @@ user's on Eigen Labs did.
   million just one week earlier". Its bridge is a reason a page states.
 - What research found or missed on the way is said in its history at the
   foot of the story's pane, and nowhere else on screen, as the user asked:
-  each bridge, a click on it opening the page of its fact, or Not found,
+  each bridge, a click on it opening the page of its fact, Not found, or
+  that the look failed,
   and on the row of a page how many facts of other news were left out.
   These are steps of a run, `store.Step`, one list for all that a run
   comes to that is no page.
 - The core is the story's own news. Research keeps facts of other news
   beside the story, and one draft in four told a competitor's.
-- Two drafts are compared for echoes with their last sentences and without
-  them, since there two may say the same bridge.
+- Two drafts of a story with a bridge are compared for echoes with their
+  last sentences and without them, since there two may say the same bridge.
 - The question no longer holds the links of the facts. The model copied
   them into its answer. Over 122 stories of a real report the question is
   11 % shorter.

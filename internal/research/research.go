@@ -131,7 +131,7 @@ type Run struct {
 // ones in, and Cut how many the app cut when it dropped too few. Other
 // is how many pages were left out as other news, see state.aboutStory,
 // Strayed how many facts were, of the pages read, see state.tells,
-// Beside how many facts of other news a bridge joins, see state.bridge, and
+// Beside how many facts of other news are kept beside the story, see state.beside, and
 // Unfit how many of Failed were read but the model's notes on them
 // did not fit. Reasons is how many sentences its pages gave as why the
 // news happened, Led as what led up to it, and Elsewhere how many the
@@ -160,8 +160,12 @@ type Counts struct {
 	// were found, see state.dayNews.
 	Course  string
 	DayNews int
-	// Bridges is how many bridges the story has as the run ends.
-	Bridges int
+	// Bridges is how many bridges the story has as the run ends, and
+	// BridgesFailed and ReasonFailed say the look for them, or for the
+	// one that says why it happened, went wrong, see findBridges.
+	Bridges       int
+	BridgesFailed bool
+	ReasonFailed  bool
 }
 
 // The steps of a run, as Doing hears them: a page read and noted by
@@ -324,7 +328,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	if c.Stopped == "" {
 		c.Stopped = StopTurns
 	}
-	if err := r.findBridges(ctx, st, c); err != nil {
+	if err := r.findBridges(ctx, st, &c); err != nil {
 		whole.Turns += c.Turns
 		whole.At = r.now()
 		return whole, c, err
@@ -332,7 +336,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	res.Turns += c.Turns
 	res.At = r.now()
 	ran := &res.Ran[len(res.Ran)-1]
-	ran.Steps = append(ran.Steps, st.steps()...)
+	ran.Steps = append(ran.Steps, st.steps(c)...)
 	c.Bridges = len(res.Bridges)
 	c.Answer = st.soughtAnswer()
 	return res, c, nil
@@ -466,7 +470,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 		if r.Progress != nil {
 			r.Progress(st.pages, max(st.most, st.pages))
 		}
-		facts, bridge, strayed := make([]store.Fact, 0, len(note.Facts)), st.bridge(page), 0
+		facts, beside, strayed := make([]store.Fact, 0, len(note.Facts)), st.beside(page), 0
 		for _, f := range note.Facts {
 			// A fact is the whole sentence its quote stands in, so it
 			// keeps what it is about, issue 397. A second quote of one
@@ -481,7 +485,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			fact := store.Fact{Quote: quote, Page: p.lead.Link, Kind: KindOf(p.lead.Link)}
 			tells := st.tells(p.lead, page, quote)
 			if !tells {
-				fact.Bridge = bridge
+				fact.Beside = beside
 			}
 			// A fact answers one question, the first it names that it is
 			// about: one tied to every question would close them all at
@@ -492,7 +496,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			})
 			switch {
 			case tells:
-			case bridge != "":
+			case beside != "":
 				t.Beside++
 			case i < 0:
 				t.Strayed++
@@ -589,23 +593,23 @@ func (st *state) reasons(lead store.Lead, page Page, found joined, facts []store
 			continue
 		}
 		setting := before(page.Text, quote)
-		bridge, tells := "", st.tells(lead, page, strings.TrimSpace(setting+" "+quote))
+		beside, tells := "", st.tells(lead, page, strings.TrimSpace(setting+" "+quote))
 		if !tells {
 			t.Elsewhere++
-			if bridge = st.bridge(page); bridge == "" {
+			if beside = st.beside(page); beside == "" {
 				continue
 			}
 		}
 		i := slices.IndexFunc(facts, func(f store.Fact) bool { return f.Quote == quote })
 		if i < 0 {
 			i = len(facts)
-			facts = append(facts, store.Fact{ID: st.nextID(), Quote: quote, Page: lead.Link, Kind: KindOf(lead.Link), Bridge: bridge})
+			facts = append(facts, store.Fact{ID: st.nextID(), Quote: quote, Page: lead.Link, Kind: KindOf(lead.Link), Beside: beside})
 		}
 		if !tells || facts[i].Joins != "" {
 			continue
 		}
 		// The reason itself says how it joins the news, whatever it names.
-		facts[i].Joins, facts[i].Bridge, facts[i].Before = r.Kind, "", setting
+		facts[i].Joins, facts[i].Beside, facts[i].Before = r.Kind, "", setting
 		if r.Kind == store.JoinsLed {
 			t.Led++
 			continue
