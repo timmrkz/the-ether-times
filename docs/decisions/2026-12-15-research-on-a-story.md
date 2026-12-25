@@ -430,7 +430,7 @@ fast as possible. Read from their report of 24 December 2026:
 - 29 of the 702 pages research kept held nothing to read: a post that is
   only a link, an account's page on X, a robot check, a copyright line.
   Each took a turn of the model and one of a run's pages, and two of them
-  closed a question as answered by nothing, issue 595.
+  closed a question as answered by nothing.
 - 73 of 1,089 links on the trail could not be read. Each took one of the
   four places of a turn, so such a turn read three pages or fewer.
 - Each sorting wrote the background, the sides and whose work the news is.
