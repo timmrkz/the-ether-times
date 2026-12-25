@@ -19,7 +19,7 @@ import (
 // have.
 const (
 	bridgesMost = 3
-	saysMost    = 240
+	saysMost    = 260
 	partMost    = 200
 )
 
