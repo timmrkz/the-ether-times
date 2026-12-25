@@ -17,12 +17,13 @@ import (
 // have.
 const (
 	bridgesMost = 3
-	saysMost    = 300
+	saysMost    = 260
 	partMost    = 200
 )
 
-// bridged is the model's answer to bridgeAsk. Thing, Is and News are what it
-// works the sentence out from, and are read by nothing but Says after them.
+// bridged is the model's answer to bridgeAsk. Tells, thing, is and
+// news are what it works the sentence out from, and are read by nothing but
+// says after them.
 type bridged struct {
 	Bridges []struct {
 		Fact int    `json:"fact"`
@@ -39,26 +40,30 @@ const bridgeSystem = `You find what joins the facts of a news story, for its wri
 // EigenDA to work on AI, so EigenDA's customers move, which the user had
 // missed in every draft. Every try is in
 // docs/decisions/2026-12-24-a-draft-says-what-joins-its-facts.md.
+//
+// Tells is there for the sentence to end on the fact: without it the model
+// told of EigenDA and stopped short of the customers who move.
 const bridgeAsk = `
-A reader who does not know this field has read the core. Some of the facts would make them ask: what has that to do with it? Take those, up to 3, the ones that need it most, and say what lies between.
+A reader who does not know this field has read the core. Some of the facts would make them ask: what has that to do with it? Take those, up to 3, %s, and say what lies between.
 fact: the number of the fact.
+tells: what that fact tells, who does what, in a few words.
 thing: what both that fact and the core's news have to do with, a product, a service, a fund or a plan, by its name.
 is: what that thing is and does and whose it is, in a few plain words.
 news: what the core's news does to that thing, and why, as the facts say it.
-says: one sentence of at most 35 words that goes from the core's news over the thing to the fact. It names who the core is about and says what the thing is, like “The farm turns to wine and closes MilkCo, its dairy, so the six shops it supplied need another”.
+says: one sentence of at most 35 words that goes from the core's news over the thing to what the fact tells. It names who the core is about and says what the thing is, like “The farm turns to wine and closes MilkCo, its dairy, so the six shops it supplied need another”.
 Write only what the facts say. A sentence that only tells the fact joins nothing. Facts that share no more than a topic or a day have nothing between them: leave them out, and answer an empty list when there is none.`
 
 // bridgeSchema has the sentence last, after what it is worked out from.
-var bridgeSchema = fmt.Sprintf(`{"type":"object","additionalProperties":false,"properties":{"bridges":{"type":"array","maxItems":%d,"items":{"type":"object","additionalProperties":false,"properties":{"fact":{"type":"integer"},"thing":{"type":"string","maxLength":%[3]d},"is":{"type":"string","maxLength":%[3]d},"news":{"type":"string","maxLength":%[3]d},"says":{"type":"string","maxLength":%[2]d}},"required":["fact","thing","is","news","says"]}}},"required":["bridges"]}`, bridgesMost, saysMost, partMost)
+var bridgeSchema = fmt.Sprintf(`{"type":"object","additionalProperties":false,"properties":{"bridges":{"type":"array","maxItems":%d,"items":{"type":"object","additionalProperties":false,"properties":{"fact":{"type":"integer"},"tells":{"type":"string","maxLength":%[3]d},"thing":{"type":"string","maxLength":%[3]d},"is":{"type":"string","maxLength":%[3]d},"news":{"type":"string","maxLength":%[3]d},"says":{"type":"string","maxLength":%[2]d}},"required":["fact","tells","thing","is","news","says"]}}},"required":["bridges"]}`, bridgesMost, saysMost, partMost)
 
 // findBridges finds the bridges of the story from the facts the run ends with,
 // and keeps what it came to as steps of the run. A data story gets none: its
 // facts are numbers, and asked for what lies between two of them the model
 // made one the reason for the other. A model whose answer does not fit gives
-// none either, since the facts stand without. A run that found no new fact
-// keeps the bridges there are, and asks nothing.
-func (r Run) findBridges(ctx context.Context, st *state, found int) error {
-	if found == 0 && len(st.res.Bridges) > 0 {
+// none either, since the facts stand without. A run with no new fact and
+// no new note keeps the bridges there are, and asks nothing.
+func (r Run) findBridges(ctx context.Context, st *state, c Counts) error {
+	if c.Facts+c.NoteSplits+c.NoteFailed == 0 && len(st.res.Bridges) > 0 {
 		return nil
 	}
 	st.res.Bridges = nil
@@ -74,7 +79,7 @@ func (r Run) findBridges(ctx context.Context, st *state, found int) error {
 	w.WriteString("Facts:\n")
 	listFacts(&w, st.res.Facts)
 	facts := w.String()
-	got, err := ask[bridged](ctx, r.Model, "the bridges of the story", stories.Ask{System: bridgeSystem, User: facts + bridgeAsk, Schema: bridgeSchema, MaxTokens: 700})
+	got, err := ask[bridged](ctx, r.Model, "the bridges of the story", stories.Ask{System: bridgeSystem, User: facts + st.bridgeAsked(), Schema: bridgeSchema, MaxTokens: 800})
 	if err != nil && !errors.Is(err, ErrNoFit) {
 		return err
 	}
@@ -116,6 +121,15 @@ func (r Run) sure(ctx context.Context, facts string, says []string) ([]bool, err
 		return make([]bool, len(says)), nil //nolint:nilerr // an answer that does not read is sure of none
 	}
 	return sure, nil
+}
+
+// bridgeAsked is bridgeAsk, with the user's note first where there is one:
+// it often asks for just this, how two facts belong together.
+func (st *state) bridgeAsked() string {
+	if st.noteTried == "" {
+		return fmt.Sprintf(bridgeAsk, "the ones that need it most")
+	}
+	return fmt.Sprintf("\nThe editor's note on the story: %q\n", st.noteTried) + fmt.Sprintf(bridgeAsk, "first the ones the note asks about, then the ones that need it most")
 }
 
 // joins says a sentence of the model joins something to the story: it names

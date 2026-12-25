@@ -813,7 +813,7 @@ func TestADraftSaysWhatJoinsItsFacts(t *testing.T) {
 	if got := parts(a); got != "angle headline tells joined" {
 		t.Errorf("a draft has %q, want a part for the bridge", got)
 	}
-	if end := a.User[max(len(a.User)-2200, 0):]; !strings.Contains(end, "\n1. "+Angles[0].Key+": "+Angles[0].Says+"\n   Its bridge: "+bridge+"\n2. ") || strings.Count(end, "   Its bridge: the one of 1\n") != 3 || !strings.Contains(end, "tells, about 26 words") || !strings.Contains(end, "joined, about 24 words in one sentence") {
+	if end := a.User[max(len(a.User)-2200, 0):]; !strings.Contains(end, "\n1. "+Angles[0].Key+": "+Angles[0].Says+"\n   Its bridge: "+bridge+"\n2. ") || strings.Count(end, "   Its bridge: "+bridge) != 4 || !strings.Contains(end, "tells, about 26 words") || !strings.Contains(end, "joined, about 24 words in one sentence") {
 		t.Errorf("the end of the ask does not give each angle its bridge, and each part its length:\n%s", end)
 	}
 	// A story without one is told without: asked for a bridge all the
