@@ -18,6 +18,10 @@ type Research struct {
 	// needs to follow it, both the model's words over the facts.
 	Core       string `json:"core,omitempty"`
 	Background string `json:"background,omitempty"`
+	// Untold says facts changed since Background and Sides were written
+	// from them, as after a run stopped before its end, so the next run or
+	// Write writes them again, see ToTell.
+	Untold bool `json:"untold,omitempty"`
 	// Course is how the number of a data story moved, day by day, worked
 	// out from the dashboard's own days, never by the model, see
 	// data.Course. Empty for news, and where the days could not be read.
@@ -66,6 +70,12 @@ func (s *Story) Found() *Research {
 	return s.Research
 }
 
+// ToTell says the background is still to be written from the facts there
+// are: a run was stopped before it wrote one, or since its facts changed.
+func (r *Research) ToTell() bool {
+	return len(r.Facts) > 0 && (r.Untold || r.Background == "")
+}
+
 // Ran is one run of research: when it started, and when the drafts
 // written from what it found landed, zero while none did.
 type Ran struct {
@@ -104,6 +114,11 @@ const StepBridge = "bridge"
 // StepReason is why the story's news happened, its answer the sentence of
 // the page at its link that says so.
 const StepReason = "reason"
+
+// StepBackground is the background, see Research.Background, in the list only
+// where it could not be written, and then again once it is: a story whose
+// drafts were written without it says so.
+const StepBackground = "background"
 
 // Bridge says what lies between a fact and the story's news, so a draft
 // that tells both says how they belong together: Eigen Labs closes EigenDA,
@@ -307,7 +322,8 @@ const (
 type Read struct {
 	Link  string `json:"link"`
 	Print string `json:"print,omitempty"`
-	// Note is what the page gave, in one line, Facts how many facts.
+	// Note is why a page that opened was not read, and on one read before
+	// 25 December 2026 what it gave, in one line. Facts is how many facts.
 	Note  string `json:"note,omitempty"`
 	Facts int    `json:"facts,omitempty"`
 	// Strayed is how many facts of other news it gave that were left out,
@@ -317,6 +333,9 @@ type Read struct {
 	// could not be read.
 	Dead   bool   `json:"dead,omitempty"`
 	Failed string `json:"failed,omitempty"`
+	// Refused says the site let the app in to nothing: a paywall, a login
+	// or a check for robots stood in the page's place.
+	Refused bool `json:"refused,omitempty"`
 	// Other says it names nothing the story is about, so the model never
 	// read it and it says nothing of its site or its question.
 	Other bool `json:"other,omitempty"`

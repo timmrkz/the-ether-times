@@ -29,6 +29,14 @@ type state struct {
 	asksWhy bool
 	items   map[string]Page
 	deadAt  map[string]int
+	// shutAt is how often each site let nobody in, and openAt the sites a
+	// page of was read, see back.
+	shutAt map[string]int
+	openAt map[string]bool
+	// cored says the story's core is written for this run, and
+	// checked is what the last turn's check read, see tell.
+	cored   bool
+	checked string
 	// headline is the story's, which every search of the archive
 	// holds. own are the links of the story's own items, which the
 	// archive never gives, and searched the questions it was asked for
@@ -103,7 +111,7 @@ const maxFrontier = 100
 // of Settings open, Tim's note left to readNote, the questions not found last time
 // open again, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string, written usage) *state {
-	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written}
+	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written}
 	drafts := append(slices.Clone(s.Drafts), s.Worded()...)
 	var told strings.Builder
 	for _, d := range drafts {
@@ -151,7 +159,7 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 		byID[it.ID] = it
 	}
 	if stories.DataStory(s, byID) {
-		st.core = stories.Finding(s, byID).Title
+		st.core, st.cored = stories.Finding(s, byID).Title, true
 		st.again = res.Core == st.core
 		res.Core = st.core
 	} else {
@@ -953,13 +961,18 @@ func (st *state) page(ctx context.Context, read Read, link string) (Page, error)
 // them: the dashboard as it stands that day is longer and holds no
 // change of a week, so research read BOB's page, 7.47 % down in a day,
 // and never the finding's 83 % in a week, report of 17 December 2026.
-// The item as it was kept stands in for a page that cannot be read.
+// The item as it was kept stands in for a page that cannot be read or has
+// nothing to read.
 func (st *state) itemPage(ctx context.Context, read Read, item Page, finding bool) Page {
 	web, err := read(ctx, item.Link)
 	if err != nil {
 		return item
 	}
 	web.Link = item.Link
+	if nothingOn(web) != "" {
+		// A paywall or a login, whose links are the site's own.
+		return item
+	}
 	if web.Title == "" {
 		web.Title = item.Title
 	}
@@ -1030,6 +1043,20 @@ func (st *state) pick(n int, explore bool) []pick {
 	return out
 }
 
+// spares are the n leads after picks, which take the place of those of a
+// turn whose page gives nothing to ask about, in the same turn. They are
+// chosen as it begins, so the pages it reads are the same however many are
+// noted at once.
+func (st *state) spares(picks []pick, n int) []pick {
+	var out []pick
+	for _, p := range st.pick(len(picks)+n, false) {
+		if len(out) < n && !slices.ContainsFunc(picks, func(had pick) bool { return had.lead.Link == p.lead.Link }) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // openIDs is the ids of the open questions.
 func (st *state) openIDs() map[int]bool {
 	open := map[int]bool{}
@@ -1046,6 +1073,18 @@ func serves(l store.Lead, open map[int]bool) bool {
 	return slices.ContainsFunc(l.For, func(q int) bool { return open[q] })
 }
 
+// back says a site's links wait behind the others: its pages gave nothing,
+// or it let nobody in. A site a page of was read in this run lets people
+// in, whatever corner of it does not: a forum that keeps its members' pages
+// to itself gave nine facts from its threads.
+func (st *state) back(site string) bool {
+	n := st.deadAt[site]
+	if !st.openAt[site] {
+		n += st.shutAt[site]
+	}
+	return n >= deadSite
+}
+
 // rank is how soon l is read: the closer to the source and the story,
 // the sooner, a lead for an open question before one for none, a page
 // searched for before both, and beside one what the user's note asks
@@ -1053,7 +1092,7 @@ func serves(l store.Lead, open map[int]bool) bool {
 // dead deadSite times late and a list of headlines last.
 func (st *state) rank(l store.Lead, open map[int]bool) int {
 	s := 2*closeness(KindOf(l.Link)) - 2*l.Step
-	if st.deadAt[host(l.Link)] >= deadSite {
+	if st.back(host(l.Link)) {
 		s -= 20
 	}
 	if waits(l) {

@@ -40,6 +40,9 @@ type model struct {
 	// bridges finds the bridges of the story, nil for a model that finds
 	// none.
 	bridges func(user string) string
+	// tell writes what the file comes to as a run ends, nil for a model
+	// that writes nothing.
+	tell func(file string) string
 	// tied says why the story happened in one sentence, asked once a page
 	// gave a reason, nil for a model that says none.
 	tied func(user string) string
@@ -93,6 +96,26 @@ func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 			return `{"fact":0,"says":""}`, nil
 		}
 		return m.tied(a.User), nil
+	case a.Then == tellAsk:
+		m.asks["tell"]++
+		if m.tell == nil {
+			return `{"background":"What came before.","sides":[],"maker":""}`, nil
+		}
+		return m.tell(a.User), nil
+	case strings.HasPrefix(a.System, narrowSystem):
+		m.asks["narrow"]++
+		if m.schemas == nil {
+			m.schemas = map[string]string{}
+		}
+		m.schemas["narrow"] = a.Schema
+		return m.narrow(a.User), nil
+	case strings.HasPrefix(a.System, askSystem):
+		m.asks["ask"]++
+		if m.schemas == nil {
+			m.schemas = map[string]string{}
+		}
+		m.schemas["ask"] = a.Schema
+		return m.plan(a.User), nil
 	}
 	switch a.System {
 	case keptSystem:
@@ -110,16 +133,6 @@ func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 	case noteSystem:
 		m.asks["note"]++
 		return m.note(a.User), nil
-	case narrowSystem:
-		m.asks["narrow"]++
-		if m.schemas == nil {
-			m.schemas = map[string]string{}
-		}
-		m.schemas["narrow"] = a.Schema
-		return m.narrow(a.User), nil
-	case askSystem:
-		m.asks["ask"]++
-		return m.plan(a.User), nil
 	case checkSystem:
 		m.asks["check"]++
 		if m.check == nil {
@@ -157,7 +170,7 @@ func keepAll(string) string {
 	return `{"core":"A devnet started","background":"","drop":[],"same":[],"sides":[]}`
 }
 
-func noPlan(string) string { return `{"answered":[],"leads":[],"own":[]}` }
+func noPlan(string) string { return `{"open":[],"own":[]}` }
 
 // pages stands in for the page reader.
 type pages map[string]Page
@@ -221,10 +234,10 @@ func TestTwoTurnsWithNothingNewStopTheRun(t *testing.T) {
 		items[0].Links = append(items[0].Links, link)
 	}
 	m := &model{narrow: keepAll, plan: func(string) string {
-		return `{"answered":[],"leads":[{"question":1,"links":[1,2,3,4,5,6]},{"question":2,"links":[1,2,3,4,5,6]}],"own":[]}`
+		return `{"open":[{"question":1,"links":[1,2,3,4,5,6]},{"question":2,"links":[1,2,3,4,5,6]}],"own":[]}`
 	}, note: func(string) string { return `{"facts":[],"links":[],"note":"nothing"}` }}
 	var turns []Turn
-	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?"}, Told: func(t Turn) { turns = append(turns, t) }}
+	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?", "Why this way?", "Who runs it?"}, Told: func(t Turn) { turns = append(turns, t) }}
 	_, c, err := run.Research(context.Background(), s, items)
 	if err != nil {
 		t.Fatal(err)
@@ -439,7 +452,7 @@ func TestAQuestionLeftOpenIsSearchedForBeforeTheLastTurn(t *testing.T) {
 		asked = append(asked, fmt.Sprintf("Compared to what, %d?", i))
 		ids = append(ids, fmt.Sprintf(`{"question":%d,"links":[1,2,3,4,5,6,7,8]}`, 5+i))
 	}
-	plan := func(string) string { return `{"answered":[],"leads":[` + strings.Join(ids, ",") + `],"own":[]}` }
+	plan := func(string) string { return `{"open":[` + strings.Join(ids, ",") + `],"own":[]}` }
 	read := pages{}
 	for i := range 20 {
 		link := fmt.Sprintf("https://devnet%d.example/p", i)
@@ -460,10 +473,13 @@ func TestAQuestionLeftOpenIsSearchedForBeforeTheLastTurn(t *testing.T) {
 		}
 		return `{"facts":[],"links":[],"note":"nothing"}`
 	}}
+	var mu sync.Mutex
 	var order []string
 	turns, searches := 0, 0
 	run := Run{Model: m.ask, Questions: asked, Told: func(Turn) { turns++ },
 		Read: func(ctx context.Context, link string) (Page, error) {
+			mu.Lock()
+			defer mu.Unlock()
 			order = append(order, link)
 			return read.read(ctx, link)
 		},
@@ -486,7 +502,12 @@ func TestAQuestionLeftOpenIsSearchedForBeforeTheLastTurn(t *testing.T) {
 	if searches != 1 || c.Turns != maxTurns || c.Sought != 2 {
 		t.Fatalf("%d searches gave %d pages over %d turns, want one search and no turn more", searches, c.Sought, c.Turns)
 	}
-	after := order[slices.Index(order, "searched")+1:]
+	var after []string
+	for _, r := range res.Trail {
+		if r.Turn == maxTurns {
+			after = append(after, r.Link)
+		}
+	}
 	if len(after) != perTurn || !slices.Contains(after[:2], team) || !slices.Contains(after[:2], forum) {
 		t.Errorf("the last turn read %q, want the two pages found first, of %d", after, perTurn)
 	}
@@ -532,7 +553,7 @@ func TestTheLastTurnPlansNothingNobodyReads(t *testing.T) {
 		return noPlan(user)
 	}, check: func(user string) string {
 		checks = append(checks, user)
-		return `{"answered":[{"question":2,"facts":[1,2]}]}`
+		return `{"open":[{"question":2,"facts":[1,2]}]}`
 	}}
 	var steps []string
 	run := Run{Model: m.ask, Read: read.read, Questions: asked, Doing: func(step, _ string) { steps = append(steps, step) }}
@@ -642,7 +663,7 @@ func TestARunThatStopsSoonerSearchesFirst(t *testing.T) {
 					}
 					// Every question keeps a lead, so none is closed as not
 					// found and the run ends for the reason named.
-					return `{"answered":[],"leads":[{"question":2,"links":[1,2,3,4,5,6,7,8]},{"question":3,"links":[1,2,3,4,5,6,7,8]},{"question":4,"links":[1,2,3,4,5,6,7,8]}],"own":[]}`
+					return `{"open":[{"question":2,"links":[1,2,3,4,5,6,7,8]},{"question":3,"links":[1,2,3,4,5,6,7,8]},{"question":4,"links":[1,2,3,4,5,6,7,8]}],"own":[]}`
 				}, note: func(user string) string {
 					if strings.Contains(user, "The testing team") {
 						return `{"facts":[{"quote":"The testing team of the foundation runs devnet 3","answers":[1]}],"links":[],"note":"who"}`
@@ -701,7 +722,7 @@ func TestAQuestionTheStoryRaisesIsChecked(t *testing.T) {
 		}
 		return `{"facts":[],"links":[],"note":"x"}`
 	}, plan: func(string) string {
-		return `{"answered":[],"leads":[],"own":[` +
+		return `{"open":[],"own":[` +
 			`{"text":"Which clients joined devnet 3 first?","serves":1,"from":1,"guess":"Geth","links":[]},` +
 			`{"text":"What exactly happened here?","serves":1,"from":1,"guess":"","links":[]},` +
 			`{"text":"Who pays for the devnet?","serves":9,"from":1,"guess":"","links":[]},` +
@@ -894,7 +915,7 @@ func FuzzSentenceOf(f *testing.F) {
 func FuzzARunOnAnyAnswer(f *testing.F) {
 	f.Add(`{"facts":[{"quote":"started devnet 3 on Monday","answers":[1]}],"links":[{"n":1,"for":[1,99]}],"note":"n"}`,
 		`{"core":"c","background":"b","drop":[1,1,-4],"same":[{"id":1,"as":1},{"id":2,"as":1}],"sides":[{"who":"w","says":"s","facts":[1,2]}]}`,
-		`{"answered":[{"question":1,"facts":[1,5]}],"leads":[{"question":1,"links":[0,1,999]}],"own":[{"text":"t?","serves":1,"from":1,"guess":"g","links":[-1]}]}`,
+		`{"open":[{"question":1,"facts":[1,5],"links":[0,1,999]}],"own":[{"text":"t?","serves":1,"from":1,"guess":"g","links":[-1]}]}`,
 		`{"bridges":[{"fact":1,"tells":"t","thing":"devnet 3","is":"a test network of 9 teams","news":"n","says":"Client teams started devnet 3 on Monday, 40 days before the fork."},{"fact":-1,"tells":"","thing":"","is":"","news":"","says":"Client teams started devnet 3 on Monday."}]}`)
 	f.Add("", "null", "[]", `{"bridges":null}`)
 	f.Fuzz(func(t *testing.T, note, narrow, plan, bridges string) {
@@ -1027,30 +1048,33 @@ func TestRelatedFindsTheEarlierStoriesOfTheSameThing(t *testing.T) {
 	}
 }
 
-// The maker research names is kept on the story, and a later turn that
+// The maker research names is kept on the story, and a later run that
 // names none leaves it.
 func TestTheMakerResearchNamesIsKept(t *testing.T) {
 	t.Parallel()
 	s, items := story()
-	named := false
-	narrow := func(user string) string {
-		out := keepAll(user)
-		if !named {
-			named = true
-			return strings.Replace(out, `{"core"`, `{"maker":"Ethereum Foundation","core"`, 1)
+	read := pages{"https://github.com/ethereum/pm/issues/1": {Title: "Devnet 3", Text: "The call agreed devnet 3 ships nine EIPs."}}
+	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
+		if strings.Contains(user, "nine EIPs") {
+			return `{"facts":[{"quote":"The call agreed devnet 3 ships nine EIPs","answers":[1]}],"links":[]}`
 		}
-		return out
-	}
-	m := &model{narrow: narrow, plan: noPlan, note: func(string) string {
-		return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[1]}],"links":[],"note":"x"}`
+		return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[1]}],"links":[]}`
 	}}
-	run := Run{Model: m.ask, Read: pages{}.read, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return day }}
-	res, _, err := run.Research(context.Background(), s, items)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Maker != "Ethereum Foundation" {
-		t.Errorf("maker %q", res.Maker)
+	for i, maker := range []string{"Ethereum Foundation", ""} {
+		m.tell = func(string) string { return `{"background":"","sides":[],"maker":"` + maker + `"}` }
+		run := Run{Model: m.ask, Read: pages{}.read, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return day }}
+		if i == 1 {
+			run.Read = read.read
+			s.Research.Frontier = []store.Lead{{Link: "https://github.com/ethereum/pm/issues/1", Step: 1}}
+		}
+		res, _, err := run.Research(context.Background(), s, items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Maker != "Ethereum Foundation" || m.asks["tell"] != i+1 || len(res.Facts) != i+1 {
+			t.Errorf("run %d: maker %q, %d facts, told %d times", i+1, res.Maker, len(res.Facts), m.asks["tell"])
+		}
+		s.Research = &res
 	}
 }
 
@@ -1318,7 +1342,8 @@ func TestEveryListOfAnAnswerHasAnEnd(t *testing.T) {
 			}
 		}
 	}
-	for name, schema := range map[string]string{"note": noteSchema, "narrow": narrowSchema(0, 32), "plan": askSchema, "check": checkSchema, "split": splitSchema} {
+	st := &state{res: &store.Research{Questions: []store.Question{{ID: 1, Text: "Who?", State: store.QuestionOpen}}}}
+	for name, schema := range map[string]string{"note": noteSchema, "narrow": narrowSchema(true, 0, 32), "plan": st.askSchema(ownOpen), "tell": tellSchema, "split": splitSchema} {
 		var v any
 		if err := json.Unmarshal([]byte(schema), &v); err != nil {
 			t.Fatalf("%s: %v", name, err)
@@ -1489,9 +1514,9 @@ func TestTheBackgroundAndSidesKeepNoFactIDs(t *testing.T) {
 	t.Parallel()
 	s, items := story()
 	m := &model{plan: noPlan, narrow: func(user string) string {
-		kept := strings.Replace(keepAll(user), `"core":"A devnet started"`, `"core":"A devnet started (1, 2)"`, 1)
-		kept = strings.Replace(kept, `"background":""`, `"background":"Client teams test a fork on a devnet [1, 2]."`, 1)
-		return strings.Replace(kept, `"sides":[]`, `"sides":[{"who":"Client teams","says":"Devnet 3 runs every change [1].","facts":[1]}]`, 1)
+		return strings.Replace(keepAll(user), `"core":"A devnet started"`, `"core":"A devnet started (1, 2)"`, 1)
+	}, tell: func(string) string {
+		return `{"background":"Client teams test a fork on a devnet [1, 2].","sides":[{"who":"Client teams","says":"Devnet 3 runs every change [1].","facts":[1]}],"maker":""}`
 	}, note: func(user string) string {
 		if strings.Contains(user, "Page: https://news.example/devnet") {
 			return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[1]}],"links":[],"note":"a news post"}`
@@ -1935,7 +1960,7 @@ func TestEveryPageIsAskedWhyTheStoryHappened(t *testing.T) {
 			return of(user, whys, `{"why":[]}`)
 		}, tied: tiedBy("test the fix", "a split", "Devnet 3 starts because the fix of the split of devnet 2 needs a test."), plan: func(string) string {
 			// The plan takes the first fact for the answer to everything.
-			return `{"answered":[{"question":1,"facts":[1]},{"question":2,"facts":[1]}],"leads":[],"own":[]}`
+			return `{"open":[{"question":1,"facts":[1]},{"question":2,"facts":[1]}],"own":[]}`
 		}}
 		run := Run{Model: m.ask, Read: pages{call: {Text: c.text}}.read, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return day }}
 		res, got, err := run.Research(context.Background(), s, items)
@@ -2097,7 +2122,8 @@ func TestADataStoryIsAskedWhatMovedItsNumber(t *testing.T) {
 // 676 pages research read from 16 to 19 December 2026, 42 were such and
 // none gave a fact, issue 345. A channel on t.me, a post on X and a
 // page that names a share are still read. Neither is a page to sign up
-// or log in, or a link with a referral code, issue 395.
+// or log in, or a link with a referral code, issue 395, or a page of X
+// that is no post, issue 595.
 func TestShareButtonsAndStockPhotosAreNeverRead(t *testing.T) {
 	t.Parallel()
 	for _, link := range []string{
@@ -2114,6 +2140,10 @@ func TestShareButtonsAndStockPhotosAreNeverRead(t *testing.T) {
 		"https://www.weex.com/en/register?vipCode=basecampm",
 		"https://weex.com/login",
 		"https://exchange.example/trade?referralCode=abc",
+		"https://x.com/pendle_fi",
+		"https://x.com/i/article/2135495018236227584",
+		"https://x.com/_SEAL_Org/article/2135500405282922915/media/2135492557144473600",
+		"https://twitter.com/safe",
 	} {
 		if !shareLink(clean(link)) {
 			t.Errorf("%s is read", link)
@@ -2122,6 +2152,8 @@ func TestShareButtonsAndStockPhotosAreNeverRead(t *testing.T) {
 	for _, link := range []string{
 		"https://t.me/ethereumnews",
 		"https://x.com/VitalikButerin/status/1",
+		// The address the app gives a post whose author it does not know.
+		"https://x.com/i/status/2135375604316881087",
 		"https://blog.example/share-of-staking",
 		"https://www.reddit.com/r/ethereum/comments/1",
 		"https://facebook.com/ethereumproject",
@@ -2269,10 +2301,10 @@ func TestAProtocolsBreakdownJoinsItsFindingsPage(t *testing.T) {
 		return data.Behind{Pages: []store.Linked{{URL: link, Title: "What bopAMM is, on DefiLlama", Text: "bopAMM: a proprietary AMM on Ethereum."}}}
 	}, nil, s, items)
 	got, err := st.page(context.Background(), func(_ context.Context, l string) (Page, error) {
-		return Page{Link: l, Text: "The dashboard."}, nil
+		return Page{Link: l, Text: "The dashboard as it stands today."}, nil
 	}, link)
 	want := "bopAMM traded $1.2 million in a week, +40 %."
-	if err != nil || !strings.HasPrefix(got.Text, want) || !strings.Contains(got.Text, "What bopAMM is, on DefiLlama: bopAMM: a proprietary AMM on Ethereum.") || !strings.HasSuffix(got.Text, "The dashboard.") {
+	if err != nil || !strings.HasPrefix(got.Text, want) || !strings.Contains(got.Text, "What bopAMM is, on DefiLlama: bopAMM: a proprietary AMM on Ethereum.") || !strings.HasSuffix(got.Text, "The dashboard as it stands today.") {
 		t.Errorf("the finding's page reads %q, %v, want its numbers, what it is, then the dashboard", got.Text, err)
 	}
 }

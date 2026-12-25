@@ -19,6 +19,7 @@ import (
 	"ethertimes/internal/publish"
 	"ethertimes/internal/publish/ghost"
 	"ethertimes/internal/publish/substack"
+	"ethertimes/internal/research"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
 	istore "ethertimes/internal/store"
@@ -148,6 +149,12 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) 
 		return s.worked(err)
 	}
 	theLog.line(zerolog.InfoLevel, "today").Msg("a redraft starts")
+	if err := s.tellFirst(ctx, brief, id, e); err != nil {
+		if stopped(ctx) {
+			return s.stoppedToday()
+		}
+		return review.Today{}, err
+	}
 	round, unread, took, err := e.Redraft(ctx, brief, id, asked)
 	theLog.line(zerolog.InfoLevel, "today").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("unwanted_bridges", took.Unwanted).Int("hyped", took.Hyped).Int("long_headlines", took.LongHeadlines).Int("torn", took.Torn).Int("short", took.Short).Int("core_misses", took.CoreMisses).Int("thin", took.Thin).Int("made", took.Made).EmbedObject(factCheckOf(took)).Msg("the redraft's asks ended")
 	if len(unread) > 0 {
@@ -168,6 +175,30 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) 
 	}
 	drafted = true
 	return s.worked(s.review.Redrafted(brief, id, round, asked))
+}
+
+// tellFirst writes the background of a story whose research was stopped
+// before it wrote one, so no drafts are written from its facts alone. A story
+// never researched has no facts, and is drafted from its items. When no
+// answer of the model fits, the drafts are written without it, as research's
+// own are, the list of what research did says so, and the next Write asks
+// again.
+func (s *EtherTimes) tellFirst(ctx context.Context, brief, id string, e *stories.Editor) error {
+	story, _, err := s.storyOf(brief, id)
+	if err != nil {
+		return err
+	}
+	found := story.Found()
+	if e.Model == nil || found == nil || !found.ToTell() {
+		return nil
+	}
+	began := time.Now()
+	told, fits, err := research.Run{Model: e.Model, Now: s.store.data.Now}.Tell(ctx, *found)
+	theLog.line(zerolog.InfoLevel, "today").Err(err).Int("facts", len(found.Facts)).Bool("background_failed", !fits).Int64("ms", time.Since(began).Milliseconds()).Msg("the background a stopped research left out was written")
+	if err != nil {
+		return err
+	}
+	return s.review.Told(brief, id, told)
 }
 
 // Drafting is how far Write has come on a story, from 0 to 1, what its

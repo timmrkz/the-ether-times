@@ -58,7 +58,7 @@ func TestTheArchiveIsReadBeforeTheWebIsAsked(t *testing.T) {
 				}
 				return c.kept
 			}, plan: func(string) string {
-				return `{"answered":[],"leads":[{"question":7,"links":[1,2,3,4,5,6,7,8]}],"own":[]}`
+				return `{"open":[{"question":7,"links":[1,2,3,4,5,6,7,8]}],"own":[]}`
 			}, note: func(user string) string {
 				page := strings.SplitN(strings.SplitN(user, "Page: ", 2)[1], "\n", 2)[0]
 				if page == team || page == web {
