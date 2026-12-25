@@ -903,6 +903,10 @@ func TestABlurbSaysWhatJoinsItsFactsOnce(t *testing.T) {
 		if got := untold(c.tells, why); got != c.want {
 			t.Errorf("beside the reason %q tells %q, want %q", c.tells, got, c.want)
 		}
+		d, err := ParseDrafts(fmt.Sprintf(`{"drafts":[{"headline":"Fees rose","tells":%q,"joined":%q}]}`, c.tells, why), 200)
+		if err != nil || len(d) != 1 || strings.Count(d[0].Blurb, why) != 1 {
+			t.Errorf("the draft that tells %q reads %+v, %v, want the reason once", c.tells, d, err)
+		}
 	}
 }
 

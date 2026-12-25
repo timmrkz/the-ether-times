@@ -149,7 +149,7 @@ const whySchema = `{"type":"object","properties":{"why":{"type":"array","maxItem
 // ask reads nothing of st, as the note's does.
 func (r Run) why(st *state, lead store.Lead, read string) func(context.Context) (joined, error) {
 	q := st.reason()
-	if q == nil || !st.asksWhy || st.given[lead.Link] || st.findings[lead.Link] || st.subject.none() && !st.near[lead.Link] && !st.cited(lead) {
+	if q == nil || !st.asksWhy || st.given[lead.Link] || st.findings[lead.Link] || st.subject.none() && !st.near[lead.Link] && !st.first[lead.Link] && !st.cited(lead) {
 		return nil
 	}
 	a := stories.Ask{System: noteSystem, User: read, Then: fmt.Sprintf(whyAsk, st.happened(), q.Text), Schema: whySchema, MaxTokens: 500}
@@ -238,12 +238,12 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 		return sorted{}, err
 	}
 	all := append(slices.Clone(st.res.Facts), pool...)
-	isNew, beside := map[int]bool{}, map[int]bool{}
+	isNew, beside, joins := map[int]bool{}, map[int]bool{}, map[int]bool{}
 	for _, f := range pool {
 		isNew[f.ID] = true
 	}
 	for _, f := range all {
-		beside[f.ID] = f.Beside != ""
+		beside[f.ID], joins[f.ID] = f.Beside != "", f.Joins != ""
 	}
 	// The facts the file needs most: those that answer a question, back a
 	// side, say why the story happened, or state a number the story's drafts tell, so a redraft can
@@ -291,6 +291,12 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 	for _, s := range got.Same {
 		_, asRepeats := repeats[s.As]
 		_, already := repeats[s.ID]
+		// Its words say why, and the other's do not: "Eigen Labs closes
+		// EigenDA because its customers are too few" is no repeat of that
+		// it closes EigenDA.
+		if joins[s.ID] && !joins[s.As] {
+			continue
+		}
 		if !isNew[s.ID] || s.ID == s.As || drop[s.ID] || !stays(s.As) || asRepeats || already || slices.Contains(targets, s.ID) || (beside[s.As] && !beside[s.ID]) {
 			continue
 		}
@@ -314,9 +320,6 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 		}
 		if needed[f.ID] {
 			needed[as] = true
-		}
-		if facts[i].Joins == "" && f.Joins != "" {
-			facts[i].Joins, facts[i].Beside = f.Joins, ""
 		}
 		for q, ids := range answers {
 			for j, id := range ids {

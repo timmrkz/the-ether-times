@@ -57,10 +57,15 @@ type state struct {
 	// it whatever they name, see aboutStory.
 	subject subject
 	near    map[string]bool
-	// day is the day a data story's number broke, zero when none did, and
-	// first are the links of the news of it, read before every other.
+	// day is the day a data story's number broke, zero when none did,
+	// first are the links of the news of it, read before every other, and
+	// dayOf is what that news is of, the story or its project.
 	day   time.Time
 	first map[string]bool
+	dayOf subject
+	// again says the last run was on the same finding, so what it knew of
+	// the days of its number still holds.
+	again bool
 	// written is how other news writes a word, from the app's archive.
 	written usage
 	// titles are the titles of the pages read in this run, by link, which
@@ -143,6 +148,7 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 	}
 	if stories.DataStory(s, byID) {
 		st.core = stories.Finding(s, byID).Title
+		st.again = res.Core == st.core
 		res.Core = st.core
 	} else {
 		st.story = storyOf(s, items)
@@ -224,7 +230,8 @@ func (st *state) earlier(earlier []Earlier) {
 // rose 141 % that week, issue 344. Asked once a run, each page read once:
 // Research again asks again, 0.1 to 1 s, and reads a page only if it was
 // not read, since its link is only known from the answer. How the number
-// moved day by day is kept for the drafts, see store.Research.Course, and
+// moved day by day is kept for the drafts, see store.Research.Course, also
+// where the dashboard does not answer a later run on the same finding, and
 // where one day made the change the news of that day is read too, see
 // dayNews. It gives the shape of the course, for the log, and how many
 // pages of news it found.
@@ -237,11 +244,14 @@ func (st *state) numbers(ctx context.Context, numbers func(context.Context, stor
 		byID[it.ID] = it
 	}
 	b := numbers(ctx, stories.Finding(s, byID))
-	st.res.Course, st.day = b.Course.Text, b.Course.Day
+	if b.Course.Text != "" || !st.again {
+		st.res.Course, st.res.CourseDay = b.Course.Text, b.Course.Day
+	}
+	st.day = st.res.CourseDay
 	for _, l := range b.Pages {
 		st.behind(l)
 	}
-	return b.Course.Shape, st.dayNews(archive, b.Course.Day, b.Project)
+	return b.Course.Shape, st.dayNews(archive, st.day, b.Project)
 }
 
 // dayNewsMost is the most pages of news of the day a number broke.
@@ -254,10 +264,12 @@ const FromTheDay = "news of the day the number broke"
 // dayNews puts the news of the day a number broke that names what the
 // story is about, or the project it is of, on the frontier before every
 // other lead, from the app's archive, and says how many pages it put
-// there. They are about the story whatever they name, see aboutStory:
-// news of Frax tells of Fraxtal's token and names no Fraxtal. That it is
-// news of the same day makes it worth reading, never a reason: only a
-// sentence that says why is one.
+// there. Each is read whatever it names, since Titan Builder stood in the
+// tenth line of the post that said why its fees rose, but its facts are the
+// story's own only where they name the story or its project: a list of the
+// day's news that names Starknet once told what Aave paid, see tells. That
+// it is news of the same day makes it worth reading, never a reason: only
+// a sentence that says why is one.
 func (st *state) dayNews(archive *Archive, day time.Time, project string) int {
 	about := subject{names: slices.Clone(st.subject.names), plain: slices.Clone(st.subject.plain)}
 	of := subjectOfTerms(slices.DeleteFunc(strings.Fields(project), func(w string) bool { return !specific(w) }), st.written)
@@ -265,6 +277,7 @@ func (st *state) dayNews(archive *Archive, day time.Time, project string) int {
 	if about.none() {
 		return 0
 	}
+	st.dayOf = about
 	n := 0
 	for _, p := range archive.NewsOf(func(p Page) (title, text bool) {
 		if st.own[p.Link] || st.read(p.Link) {
@@ -273,7 +286,7 @@ func (st *state) dayNews(archive *Archive, day time.Time, project string) int {
 		return about.named(p.Title), about.named(p.Text)
 	}, day, dayNewsMost) {
 		st.items[p.Link] = p
-		st.near[p.Link], st.first[p.Link] = true, true
+		st.first[p.Link] = true
 		st.lead(store.Lead{Link: p.Link, Why: FromTheDay, Step: 1})
 		n++
 	}
@@ -626,10 +639,18 @@ func (st *state) aboutOnly(ids []int, q store.Question) []int {
 // pages the story, its items or its note lead to are about it whatever
 // they name, see cited, and every page is about a story with no subject.
 func (st *state) aboutStory(lead store.Lead, page Page) bool {
-	if st.subject.none() || st.given[lead.Link] || st.near[lead.Link] || st.cited(lead) {
+	if st.subject.none() || st.given[lead.Link] || st.near[lead.Link] || st.first[lead.Link] || st.cited(lead) {
 		return true
 	}
-	return st.subject.in(page.Title, lead.Link, page.Text) || slices.ContainsFunc(st.res.Questions, func(q store.Question) bool {
+	return st.named(lead, page)
+}
+
+// named says page names what the story is about, or what a question of the
+// note still open asks about, see aboutStory. News of the day a number
+// broke may name the project the story's thing is of in its place: news of
+// Frax tells of Fraxtal's token and names no Fraxtal.
+func (st *state) named(lead store.Lead, page Page) bool {
+	return st.subjectOn(lead.Link).in(page.Title, lead.Link, page.Text) || slices.ContainsFunc(st.res.Questions, func(q store.Question) bool {
 		if !q.Note || q.State != store.QuestionOpen {
 			return false
 		}
@@ -652,18 +673,30 @@ func (st *state) tells(lead store.Lead, page Page, quote string) bool {
 	if len(page.Text) > short {
 		page.Text = quote
 	}
+	if st.first[lead.Link] && !st.near[lead.Link] {
+		return st.named(lead, page)
+	}
 	return st.aboutStory(lead, page)
 }
 
-// beside is what page says of the story, for its facts of other news: the first of its
+// subjectOn is what a text on the page at link has to name to be about the
+// story, see dayNews.
+func (st *state) subjectOn(link string) subject {
+	if st.first[link] {
+		return st.dayOf
+	}
+	return st.subject
+}
+
+// beside is what page, the one at link, says of the story, for its facts of other news: the first of its
 // sentences that names what the story is about, in the page's own words,
 // "Securitize's tokenized HINC fund is now collateral on Aave Horizon".
 // Research keeps single sentences, and the ones about HINC alone say
 // nothing of Securitize, so a draft set them beside the story with
 // nothing between. Empty for a page without one.
-func (st *state) beside(page Page) string {
+func (st *state) beside(link string, page Page) string {
 	for _, s := range stories.Sentences(page.Text) {
-		if n := len(strings.Fields(s)); n >= bridgeLeast && utf8.RuneCountInString(s) <= sentenceMost && st.subject.in("", "", s) {
+		if n := len(strings.Fields(s)); n >= bridgeLeast && utf8.RuneCountInString(s) <= sentenceMost && st.subjectOn(link).in("", "", s) {
 			return s
 		}
 	}
@@ -675,11 +708,12 @@ func (st *state) beside(page Page) string {
 const bridgeLeast = 6
 
 // takesOther says a fact of other news may answer q: a question of the
-// note or one the story raised asks for it, and so does the one of
-// Ethereum's share of an industry. One of Settings is asked of every
+// note or one the story raised asks for it, and so do the one of
+// Ethereum's share of an industry and the one for the story's reason,
+// which only a sentence a page gives as that answers, see about. One of Settings is asked of every
 // story and names nothing, so it would take any fact.
 func takesOther(q store.Question) bool {
-	return q.Note || q.Own || stories.AsksShare(q.Text)
+	return q.Note || q.Own || q.Reason || stories.AsksShare(q.Text)
 }
 
 // termsOf is the terms of q's subject that say what it is about, all of

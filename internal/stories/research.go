@@ -30,26 +30,14 @@ func ResearchFile(res *store.Research) string {
 	if res.Background != "" {
 		fmt.Fprintf(&w, "Background: %s\n", Uncited(res.Background))
 	}
-	// Why it happened stands before the rest, as its pages say it, and
-	// what led up to it after that: among 20 facts a draft passed it over.
+	// Why it happened stands before the rest, as its page says it: among 20
+	// facts a draft passed it over. What a page says led up to it is a fact
+	// like any other, since nothing checked that it did.
 	facts := given(res)
-	for _, why := range []struct{ joins, head string }{
-		{store.JoinsReason, whyHead},
-		{store.JoinsLed, "What led up to it, as its pages say it"},
-	} {
-		var joined, rest []store.Fact
-		for _, f := range facts {
-			if f.Joins == why.joins {
-				joined = append(joined, f)
-			} else {
-				rest = append(rest, f)
-			}
-		}
-		if len(joined) > 0 {
-			fmt.Fprintf(&w, "%s:\n", why.head)
-			writeFacts(&w, joined)
-		}
-		facts = rest
+	if why, ok := res.Why(); ok {
+		fmt.Fprintf(&w, "%s:\n", whyHead)
+		writeFacts(&w, []store.Fact{why})
+		facts = slices.DeleteFunc(facts, func(f store.Fact) bool { return f.ID == why.ID })
 	}
 	w.WriteString("Facts:\n")
 	for beside, facts := range ByBeside(facts) {
@@ -71,7 +59,7 @@ func ResearchFile(res *store.Research) string {
 	return w.String()
 }
 
-// whyHead heads the facts that say why the news happened in a research
+// whyHead heads the fact that says why the news happened in a research
 // file. The drafts tell it by the first of the story's bridges, see
 // store.Research.Bridges.
 const whyHead = "Why it happened, as its pages say it"
@@ -98,14 +86,14 @@ func writeFacts(w *strings.Builder, facts []store.Fact) {
 
 // given is the facts of res its readers get: the story's own, and of those of
 // other news the ones on a page a bridge between facts goes to and the ones that answer a
-// question. The rest stay in the file for the next run, which may find what
+// question other than why the story happened, see store.Research.Why. The rest stay in the file for the next run, which may find what
 // joins them: a sentence that names the story, like "Read next", joins
 // nothing by itself.
 func given(res *store.Research) []store.Fact {
 	return slices.DeleteFunc(slices.Clone(res.Facts), func(f store.Fact) bool {
 		return f.Beside != "" &&
 			!slices.ContainsFunc(res.Bridges, func(b store.Bridge) bool { return !b.Reason && b.Page == f.Page }) &&
-			!slices.ContainsFunc(res.Questions, func(q store.Question) bool { return slices.Contains(q.Answer, f.ID) })
+			!slices.ContainsFunc(res.Questions, func(q store.Question) bool { return !q.Reason && slices.Contains(q.Answer, f.ID) })
 	})
 }
 

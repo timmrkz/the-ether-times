@@ -94,11 +94,12 @@ type tied struct {
 // fact check before it is kept, and to what others wrote alone, see heldTo:
 // the core and the background are the model's own words, and so may the
 // headline be, so what it made up there would stand as its own source. A run with no new fact and no new note
-// keeps the bridges there are, and asks nothing. A look whose answer does
+// keeps the bridges there are, and asks nothing, unless a run before was
+// stopped with a reason it had not checked. A look whose answer does
 // not fit keeps what there was and the facts still hold, and c says it
 // failed: that is no story without a bridge.
 func (r Run) findBridges(ctx context.Context, st *state, c *Counts) error {
-	if c.Facts+c.NoteSplits+c.NoteFailed == 0 && len(st.res.Bridges) > 0 {
+	if c.Facts+c.NoteSplits+c.NoteFailed == 0 && len(st.res.Bridges) > 0 && !st.unchecked() {
 		return nil
 	}
 	var why, between []store.Bridge
@@ -109,19 +110,17 @@ func (r Run) findBridges(ctx context.Context, st *state, c *Counts) error {
 			between = append(between, b)
 		}
 	}
-	now, by, err := r.tie(ctx, st)
+	now, err := r.tie(ctx, st)
 	switch {
 	case errors.Is(err, ErrNoFit):
+		// The sentences stay as the pages gave them, for the next run.
 		c.ReasonFailed = true
-		for _, b := range why {
-			by = st.reasonOn(b.Page)
-		}
 	case err != nil:
 		return err
 	default:
 		why = now
+		st.doubt(why)
 	}
-	st.holdTo(by)
 	room := bridgesMost - len(why)
 	found, err := r.between(ctx, st, room)
 	switch {
@@ -134,6 +133,7 @@ func (r Run) findBridges(ctx context.Context, st *state, c *Counts) error {
 		between = found
 	}
 	st.res.Bridges = append(why, between...)
+	answerReason(st.res)
 	return nil
 }
 
@@ -165,50 +165,52 @@ func (st *state) heldTo() string {
 func (st *state) stillHeld(bridges []store.Bridge) []store.Bridge {
 	pages := st.heldTo()
 	return slices.DeleteFunc(slices.Clone(bridges), func(b store.Bridge) bool {
-		return b.Reason && st.reasonOn(b.Page) == 0 || !stories.Stated(b.Words, pages) || !slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.Page == b.Page })
+		return b.Reason && !slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == b.Fact }) || !stories.Stated(b.Words, pages) || !slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.Page == b.Page })
 	})
 }
 
-// reasonOn is the fact of the page that says why the news happened, 0 for
-// none.
-func (st *state) reasonOn(page string) int {
-	for _, f := range st.res.Facts {
-		if f.Joins == store.JoinsReason && f.Page == page {
-			return f.ID
-		}
-	}
-	return 0
+// unchecked says the file has a sentence a page gave as the reason that no
+// look for the bridges saw to its end: one that did left only the reason held.
+func (st *state) unchecked() bool {
+	why, _ := st.res.Why()
+	return slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.Joins == store.JoinsReason && f.ID != why.ID })
 }
 
-// holdTo leaves the fact by as the one reason of the story, 0 for none: a
-// sentence that ties to the news in no way the check is sure of is a fact
-// like any other, so neither the drafts nor the history call it the reason,
-// and Research again asks the next pages for one.
-func (st *state) holdTo(by int) {
+// doubt takes from every fact but the one of why, the reason held, that it is
+// a reason: a sentence that ties to the news in no way the check is sure of
+// is a fact like any other, and Research again asks the next pages for one.
+func (st *state) doubt(why []store.Bridge) {
 	for i := range st.res.Facts {
-		if f := &st.res.Facts[i]; f.Joins == store.JoinsReason && f.ID != by {
+		if f := &st.res.Facts[i]; f.Joins == store.JoinsReason && !slices.ContainsFunc(why, func(b store.Bridge) bool { return b.Fact == f.ID }) {
 			f.Joins, f.Before = "", ""
 		}
 	}
-	q := st.reason()
-	switch {
-	case q == nil:
-	case by != 0:
-		q.Answer = []int{by}
-	case q.State == store.QuestionAnswered:
-		q.Answer, q.State = nil, store.QuestionUnfound
+}
+
+// answerReason has the question for why the story happened answered by the
+// reason held alone, see store.Research.Why, and not found without one.
+func answerReason(res *store.Research) {
+	why, ok := res.Why()
+	for i := range res.Questions {
+		switch q := &res.Questions[i]; {
+		case !q.Reason:
+		case ok:
+			q.Answer, q.State = []int{why.ID}, store.QuestionAnswered
+		case q.State == store.QuestionAnswered:
+			q.Answer, q.State = nil, store.QuestionUnfound
+		}
 	}
 }
 
 // tie gives why the news happened as the first bridge of the story, one or
-// none, with the fact it is told by. Only a page's own words are a reason,
+// none. Only a page's own words are a reason,
 // see store.JoinsReason, so a story none was found for asks nothing: asked
 // what lies between two numbers, the model made one the reason for the
 // other.
-func (r Run) tie(ctx context.Context, st *state) ([]store.Bridge, int, error) {
+func (r Run) tie(ctx context.Context, st *state) ([]store.Bridge, error) {
 	reasons := st.reasonsKept()
 	if len(reasons) == 0 {
-		return nil, 0, nil
+		return nil, nil
 	}
 	r.doing(StepSorting, "")
 	var w strings.Builder
@@ -227,22 +229,22 @@ func (r Run) tie(ctx context.Context, st *state) ([]store.Bridge, int, error) {
 	}
 	got, err := ask[tied](ctx, r.Model, "the reason of the story", stories.Ask{System: bridgeSystem, User: "The news: " + oneLine(st.headline, 300) + "\n" + read + asked, Schema: tiedSchema, MaxTokens: 200})
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	i := slices.IndexFunc(reasons, func(f store.Fact) bool { return f.ID == got.Fact })
 	words := oneLine(stories.Uncited(got.Says), saysMost)
 	if i < 0 || strings.TrimSpace(got.Cause) == "" || !reads(words, read) {
-		return nil, 0, nil
+		return nil, nil
 	}
 	sure, err := r.sure(ctx, read, []string{words})
 	if err != nil || !sure[0] {
-		return nil, 0, err
+		return nil, err
 	}
-	return []store.Bridge{{Words: words, Page: reasons[i].Page, Reason: true}}, got.Fact, nil
+	return []store.Bridge{{Words: words, Page: reasons[i].Page, Reason: true, Fact: got.Fact}}, nil
 }
 
-// reasonsKept are the facts of the file that say why the news happened, the
-// first few.
+// reasonsKept are the facts of the file whose pages give them as why the
+// news happened, the first few, checked or not.
 func (st *state) reasonsKept() []store.Fact {
 	var out []store.Fact
 	for _, f := range st.res.Facts {
@@ -401,8 +403,8 @@ func (st *state) steps(c Counts) []store.Step {
 	add := func(what, words, answer, link string, failed bool) {
 		steps = append(steps, store.Step{What: what, Words: words, Found: answer != "", Failed: failed && answer == "", Answer: answer, Link: link, At: st.res.At})
 	}
-	if why := st.reasonsKept(); len(why) > 0 {
-		add(store.StepReason, reasonWords, why[0].Words(), why[0].Page, false)
+	if why, ok := st.res.Why(); ok {
+		add(store.StepReason, reasonWords, why.Words(), why.Page, false)
 	} else {
 		add(store.StepReason, reasonWords, "", "", c.ReasonFailed)
 	}
