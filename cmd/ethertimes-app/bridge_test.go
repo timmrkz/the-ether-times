@@ -281,14 +281,14 @@ var walkTitles = []string{
 func (walkItems) Read(_ context.Context, req sources.Request) (sources.Result, error) {
 	var out []istore.Item
 	for i, title := range walkTitles {
-		out = append(out, istore.Item{ID: fmt.Sprintf("walk:%d", i), Title: title, URL: fmt.Sprintf("https://example.org/%d", i), At: req.Since, Kind: "article",
+		out = append(out, istore.Item{ID: fmt.Sprintf("walk:%d", i), Title: title, Text: walkText(title), URL: fmt.Sprintf("https://example.org/%d", i), At: req.Since, Kind: "article",
 			// The account its page links to, which Tags suggests.
 			Linked: []istore.Linked{{URL: fmt.Sprintf("https://example.org/%d/about", i), Text: title, Profiles: []string{fmt.Sprintf("https://x.com/walk_site_%d", i)}}}})
 	}
 	// A second report of the devnet, which links to the first, so the
 	// two are grouped by that tie, that story has two sources and the
 	// walk can drag one to the front of its pills.
-	out = append(out, istore.Item{ID: "walk:again", Title: walkAgain, URL: "https://example.org/again", At: req.Since, Kind: "article",
+	out = append(out, istore.Item{ID: "walk:again", Title: walkAgain, Text: walkText(walkAgain), URL: "https://example.org/again", At: req.Since, Kind: "article",
 		Links: []string{"https://example.org/0"}})
 	// More reports of it, so the story has more sources than fit in one
 	// row of its pane, and the walk scrolls to the last of them. Each
@@ -297,12 +297,18 @@ func (walkItems) Read(_ context.Context, req sources.Request) (sources.Result, e
 	before := "https://example.org/again"
 	for i, team := range walkTeams {
 		url := fmt.Sprintf("https://example.org/team/%d", i)
-		out = append(out, istore.Item{ID: fmt.Sprintf("walk:team:%d", i), Title: "Devnet for the next fork live, as " + team + " tells it",
+		title := "Devnet for the next fork live, as " + team + " tells it"
+		out = append(out, istore.Item{ID: fmt.Sprintf("walk:team:%d", i), Title: title, Text: walkText(title),
 			URL: url, At: req.Since, Kind: "article", Links: []string{before}})
 		before = url
 	}
 	return sources.Result{Items: out}, nil
 }
+
+// walkText is what an item of the walk says under its title, since research
+// asks the model nothing about a page with no words: the title again, as
+// words two items share would group them.
+func walkText(title string) string { return title + "." }
 
 // walkTeams tell of the devnet too, each in a report of its own.
 var walkTeams = []string{"Geth", "Nethermind", "Besu", "Erigon", "Reth", "Lighthouse"}
@@ -353,8 +359,8 @@ func walkModel(_ context.Context, a stories.Ask) (string, error) {
 		return `{"facts":[],"links":[],"note":"nothing new"}`, nil
 	case strings.Contains(a.Schema, `"background"`):
 		return `{"core":"","background":"","facts":[],"same":[],"sides":[]}`, nil
-	case strings.Contains(a.Schema, `"answered"`):
-		return `{"answered":[],"leads":[],"own":[]}`, nil
+	case strings.Contains(a.Schema, `"open"`):
+		return `{"open":[],"own":[]}`, nil
 	// The note asks research nothing, so research reads its links alone,
 	// but for one that asks who pays, which no page answers, and who runs
 	// it, which one does.

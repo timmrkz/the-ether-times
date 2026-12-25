@@ -97,8 +97,8 @@ func TestResearchKeepsWhatItFoundAndDraftsFromIt(t *testing.T) {
 			return `{"facts":[],"links":[],"note":"nothing"}`, nil
 		case strings.Contains(a.Schema, `"background"`):
 			return `{"core":"A rollup cuts its fees","background":"","facts":[{"id":1,"says":"The fee floor falls to a tenth"}],"same":[],"sides":[]}`, nil
-		case strings.Contains(a.Schema, `"answered"`):
-			return `{"answered":[],"leads":[],"own":[]}`, nil
+		case strings.Contains(a.Schema, `"open"`):
+			return `{"open":[],"own":[]}`, nil
 		case strings.Contains(a.Schema, `"drafts"`):
 			mu.Lock()
 			researched = a.User
@@ -1235,8 +1235,8 @@ func TestResearchAloneNotesAsManyPagesAsTheModelAnswers(t *testing.T) {
 			return `{"facts":[],"links":[],"note":"nothing"}`, nil
 		case strings.Contains(a.Schema, `"background"`):
 			return `{"core":"A rollup cuts its fees","background":"","facts":[],"same":[],"sides":[]}`, nil
-		case strings.Contains(a.Schema, `"answered"`):
-			return `{"answered":[],"leads":[],"own":[]}`, nil
+		case strings.Contains(a.Schema, `"open"`):
+			return `{"open":[],"own":[]}`, nil
 		}
 		return standInModel(ctx, a)
 	}
@@ -1501,8 +1501,8 @@ func TestStopKeepsWhatResearchFoundInItsFinishedRounds(t *testing.T) {
 			return `{"facts":[],"links":[],"note":"nothing"}`, nil
 		case strings.Contains(a.Schema, `"background"`):
 			return `{"core":"A rollup cuts its fees","background":"","facts":[{"id":1,"says":"The fee floor falls to a tenth"}],"same":[],"sides":[],"maker":""}`, nil
-		case strings.Contains(a.Schema, `"answered"`):
-			return `{"answered":[],"leads":[],"own":[]}`, nil
+		case strings.Contains(a.Schema, `"open"`):
+			return `{"open":[],"own":[]}`, nil
 		}
 		return standInModel(ctx, a)
 	}
@@ -1526,6 +1526,109 @@ func TestStopKeepsWhatResearchFoundInItsFinishedRounds(t *testing.T) {
 	}
 	if !slices.ContainsFunc(res.Frontier, func(l istore.Lead) bool { return l.Link == next }) {
 		t.Errorf("after the stop the page the second round was reading is no lead left: %+v", res.Frontier)
+	}
+}
+
+// Write on a story whose first research was stopped writes the background
+// from the facts it left before the drafts, which read it, and only once. A
+// Write stopped meanwhile keeps none and writes no drafts. One whose
+// background fits no answer drafts without it, and the list of what research
+// did says so, and that the next Write wrote it.
+func TestWriteAfterAStoppedResearchWritesTheBackgroundFirst(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	before := mustToday(t, s)
+	out := before.LeftOut[0].ID
+	left := istore.Research{Runs: 1, Turns: 1, Untold: true, Ran: []istore.Ran{{Start: s.store.data.Now()}}, Core: "A rollup cuts its fees",
+		Facts: []istore.Fact{{ID: 1, Quote: "The change lowers the fee floor to a tenth.", Page: "https://a.example/1"}}}
+	if err := s.review.Researched(before.Brief, out, left, true); err != nil {
+		t.Fatal(err)
+	}
+	const background = "A rollup posts its data to Ethereum and pays for it."
+	var mu sync.Mutex
+	var asks []string
+	stop, fits := true, false
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if strings.Contains(a.Schema, `"background"`) {
+			asks = append(asks, "background")
+			if !strings.Contains(a.User, left.Facts[0].Quote) {
+				t.Errorf("the background is written without the fact: %q", a.User)
+			}
+			if stop {
+				if err := s.StopStory(out); err != nil {
+					t.Error(err)
+				}
+				<-ctx.Done()
+				return "", ctx.Err()
+			}
+			if !fits {
+				return "nothing that fits", nil
+			}
+			return `{"background":"` + background + `","sides":[],"maker":"A rollup"}`, nil
+		}
+		if strings.Contains(a.User, background) {
+			asks = append(asks, "with it")
+		} else {
+			asks = append(asks, "without it")
+		}
+		return standInModel(ctx, a)
+	}
+	found := func() *istore.Research {
+		t.Helper()
+		st, _, err := s.storyOf(before.Brief, out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.Found()
+	}
+	if _, err := s.Redraft(out, ""); err != nil {
+		t.Fatalf("Write stopped by hand failed with %v", err)
+	}
+	if got := found(); !slices.Equal(asks, []string{"background"}) || got.Background != "" || !got.Untold || len(got.Ran[0].Steps) != 0 {
+		t.Errorf("a Write stopped at the background asked %v and keeps %+v, want the background alone and none kept", asks, got)
+	}
+	// says is what the pane lists of the run, the newest first.
+	says := func() []string {
+		t.Helper()
+		st, err := s.Story(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var says []string
+		for _, step := range st.Research.Runs[0].Steps {
+			says = append(says, fmt.Sprintf("%s failed %v found %v %s", step.What, step.Failed, step.Found, step.Answer))
+		}
+		return says
+	}
+	const failed = "background failed true found false "
+	stop, asks = false, nil
+	if _, err := s.Redraft(out, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := says(); !slices.Contains(asks, "without it") || !slices.Equal(got, []string{failed}) || found().Untold != true {
+		t.Errorf("a Write whose background did not fit asked %v and the pane says %q, want drafts without it, said once", asks, got)
+	}
+	fits, asks = true, nil
+	if _, err := s.Redraft(out, ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(asks) < 2 || asks[0] != "background" || asks[1] != "with it" {
+		t.Errorf("Write asked %v, want the background and then drafts that read it", asks)
+	}
+	if got := found(); got.Background != background || got.Maker != "A rollup" || got.Untold || len(got.Facts) != 1 {
+		t.Errorf("the story keeps %+v, want the background and its fact", got)
+	}
+	asks = nil
+	if _, err := s.Redraft(out, ""); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(asks, "background") {
+		t.Errorf("a second Write asked %v, want no background again", asks)
+	}
+	if got := says(); !slices.Equal(got, []string{"background failed false found true " + background, failed}) {
+		t.Errorf("the pane says %q, want that it was written after it could not be", got)
 	}
 }
 
@@ -2648,8 +2751,8 @@ func TestResearchReadsWhatItsSearchFound(t *testing.T) {
 					return `{"facts":[],"links":[],"note":"nothing"}`, nil
 				case strings.Contains(a.Schema, `"background"`):
 					return `{"core":"A rollup cuts its fees","background":"","drop":[],"same":[],"sides":[]}`, nil
-				case strings.Contains(a.Schema, `"answered"`):
-					return `{"answered":[],"leads":[],"own":[]}`, nil
+				case strings.Contains(a.Schema, `"open"`):
+					return `{"open":[],"own":[]}`, nil
 				case strings.Contains(a.Schema, `"drafts"`) && told:
 					return `{"drafts":[{"headline":"Rollup cuts fees","blurb":"The rollup cuts its fees for everyone who uses it, and the foundation pays $12 million a year so that it can. Users of the network see the lower fees at once, with no change to the apps they use every day on it and no step of their own."}]}`, nil
 				}
@@ -2754,8 +2857,8 @@ func TestANoteWrittenBeforeResearchReachesTheDrafts(t *testing.T) {
 					return `{"facts":[],"links":[],"note":"nothing"}`, nil
 				case strings.Contains(a.Schema, `"background"`):
 					return `{"core":"A rollup cuts its fees","background":"","drop":[],"same":[],"sides":[]}`, nil
-				case strings.Contains(a.Schema, `"answered"`):
-					return `{"answered":[],"leads":[],"own":[]}`, nil
+				case strings.Contains(a.Schema, `"open"`):
+					return `{"open":[],"own":[]}`, nil
 				case strings.Contains(a.Schema, `"asked"`):
 					if by == "a page" {
 						return `{"q1":{"from":1,"asked":"Who pays?","answer":"The foundation, $12 million a year"}}`, nil

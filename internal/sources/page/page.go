@@ -111,7 +111,8 @@ func (r Reader) read(ctx context.Context, link string, lay bool) (store.Linked, 
 		if lay {
 			l.Laid = laid(ans.Body, desc)
 		}
-		at = Published(ans.Body)
+		says := saysOf(ans.Body)
+		at, l.Paywall = says.published(), says.paywall()
 		cites = absolute(link, raw)
 		l.Links = make([]string, len(cites))
 		for i, c := range cites {
@@ -428,14 +429,60 @@ var published = []string{"article:published_time", "og:published_time", "datepub
 // application/ld+json holds.
 var datePublished = regexp.MustCompile(`"datePublished"\s*:\s*"([^"]{1,64})"`)
 
+// notFree is a part of a page that is not free to read in its structured
+// data, schema.org's isAccessibleForFree, which a news site gives a
+// search engine for an article behind its paywall, as true or false or
+// in quotes.
+var notFree = regexp.MustCompile(`(?i)"isAccessibleForFree"\s*:\s*"?(?:https?://schema\.org/)?false\b`)
+
+// tiers are the meta tags a page says in who may read it, free, metered
+// or locked, by their name or property in lower case.
+var tiers = []string{"article:content_tier", "og:article:content_tier"}
+
+// said is what a page says about itself to machines: its meta tags, the
+// first of each name, and its structured data.
+type said struct {
+	metas map[string]string
+	data  string
+}
+
 // Published is when a page says it was published: in its meta tags in
 // the order of published, then in its structured data, datePublished,
 // then in a meta tag named date. A page that says none of them, or says
 // it in a way that is no date, gives the zero Date.
-func Published(doc []byte) Date {
+func Published(doc []byte) Date { return saysOf(doc).published() }
+
+// paywall says the page says itself that it is not free to read, in a
+// meta tag of tiers or its structured data. A metered one may still hold
+// its whole text.
+func (s said) paywall() bool {
+	for _, key := range tiers {
+		if t := strings.ToLower(strings.TrimSpace(s.metas[key])); t == "locked" || t == "metered" {
+			return true
+		}
+	}
+	return notFree.MatchString(s.data)
+}
+
+func (s said) published() Date {
+	for _, key := range published {
+		if d := date(s.metas[key]); !d.IsZero() {
+			return d
+		}
+	}
+	if m := datePublished.FindStringSubmatch(s.data); m != nil {
+		if d := date(m[1]); !d.IsZero() {
+			return d
+		}
+	}
+	return date(s.metas["date"])
+}
+
+// saysOf reads what doc says about itself.
+func saysOf(doc []byte) said {
 	var data strings.Builder
 	inData := false
-	metas := map[string]Date{}
+	metas := map[string]string{}
 	z := xhtml.NewTokenizer(strings.NewReader(string(doc)))
 	for done := false; !done; {
 		tt := z.Next()
@@ -466,10 +513,10 @@ func Published(doc []byte) Date {
 						content = string(v)
 					}
 				}
-				if _, ok := metas[key]; !ok {
-					if d := date(content); !d.IsZero() {
-						metas[key] = d
-					}
+				// A date that is none gives way to one that is, as some
+				// pages leave the first empty.
+				if had, ok := metas[key]; !ok || date(had).IsZero() && !date(content).IsZero() {
+					metas[key] = content
 				}
 			case atom.Script:
 				for more := true; more; {
@@ -482,17 +529,7 @@ func Published(doc []byte) Date {
 			}
 		}
 	}
-	for _, key := range published {
-		if d, ok := metas[key]; ok {
-			return d
-		}
-	}
-	if m := datePublished.FindStringSubmatch(data.String()); m != nil {
-		if d := date(m[1]); !d.IsZero() {
-			return d
-		}
-	}
-	return metas["date"]
+	return said{metas: metas, data: data.String()}
 }
 
 // date reads a date as pages write it, with its time and zone or as a

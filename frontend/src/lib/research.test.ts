@@ -149,6 +149,31 @@ describe("the research at the foot of the pane", () => {
     ]);
   });
 
+  // Drafts written without the background say so here, as Tim asked on 25
+  // December 2026, and once a later Write wrote it that stands over the
+  // drafts of the run, with the background to read.
+  test("says when the background could not be written, and when it was", () => {
+    const words = "Background for a newcomer";
+    const failed = { what: "background", words, failed: true, at: at(13, 4) };
+    const written = { what: "background", words, found: true, short: "Written", answer: "A devnet tests a fork.", at: at(13, 9) };
+    const rows = (steps: ResearchStep[], drafted?: string) =>
+      history({ at: at(13, 5), runs: [{ n: 1, start: at(13, 0), pages: [], steps, drafted }] }, undefined, today).map((r) => [r.kind, r.time, r.words, r.whole]);
+    const without = [
+      ["asked", "13:04", words, ""],
+      ["failed", "13:04", "Could not be written", ""],
+      ["start", "13:00", "Research run 1", ""],
+    ];
+    expect(rows([failed], at(13, 5))).toEqual([["drafted", "13:05", "Written", ""], ...without]);
+    expect(rows([written, failed], at(13, 5))).toEqual([
+      ["asked", "13:09", words, ""],
+      ["found", "13:09", "Written", "A devnet tests a fork."],
+      ["drafted", "13:05", "Written", ""],
+      ...without,
+    ]);
+    // A run stopped before its drafts has none to stand over.
+    expect(rows([written, failed]).map((r) => r[2])).toEqual([words, "Written", "Could not be written", "Research run 1"]);
+  });
+
   test("names a page by its site and the last part of its path", () => {
     expect(shortLink("https://www.ethresear.ch/t/state-expiry")).toBe("ethresear.ch/…/state-expiry");
     expect(shortLink("https://ethresear.ch/state-expiry")).toBe("ethresear.ch/state-expiry");
