@@ -1062,6 +1062,8 @@ func TestARowIsAFactThatNamesItsNumbers(t *testing.T) {
 			[]string{none, "Binance Hacked For $6 Billion In October 2026", "Bitcoin Falls to $60K", none, "Read more: Bitcoin Falls to $60K"}},
 		{"a number with a time of its own", "Aave V3", "# Aave V3\n## Fees (30d)\n* Fees (7d) $5.97m\n* Volume (7d) $8m\n* Ethereum $4m\n### Fees (24h)\n* Ethereum $715,816",
 			[]string{none, "Aave V3: Fees (7d) $5.97m", "Aave V3, Fees: Volume (7d) $8m", "Aave V3, Fees (30d): Ethereum $4m", none, "Aave V3, Fees (24h): Ethereum $715,816"}},
+		{"one number for many names", "Aave V3", "## TVL by chain\n* Ethereum $11.105b\n* Base $393.81m\n* Arbitrum $368.07m\n# Key Metrics\n* Fees (30d) $79.88m\n* Fees (7d) $5.97m\n* Users 5k",
+			[]string{none, "Aave V3, TVL by chain: Ethereum $11.105b, Base $393.81m, Arbitrum $368.07m", none, "Aave V3, Key Metrics: Fees (30d) $79.88m", "Aave V3, Key Metrics: Fees (7d) $5.97m", "Aave V3, Key Metrics: Users 5k"}},
 		{"facts kept of a page before", "", "= Base, DEX Volume (24h): $558.31m, DEX Volume (7d): $3.721b, Change (7d): -15.40%, DEX Volume (30d): $25.135b\n= Ink, Key Metrics: RWA Active AUM $35.4m",
 			[]string{"Base, DEX Volume (24h): $558.31m, DEX Volume (7d): $3.721b, Change (7d): -15.40%, DEX Volume (30d): $25.135b", "Ink, Key Metrics: RWA Active AUM $35.4m"}},
 		{"a row that names nothing", "", "|| Name | Fees\n| 3 | $5m", []string{none, none}},

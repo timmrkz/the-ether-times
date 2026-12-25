@@ -511,6 +511,10 @@ one run of text, with RISE's numbers beside Base's name.
   draft and the fact check need no table. "2026 (planned)" over "Costs" is
   another number than "2025". The page's name goes only before a number with
   its name and a row, since a page lists headlines of other news too.
+- **One number for many names is one fact.** "TVL by chain: Ethereum $11.1b,
+  Base $394m" is one line. Told apart, the model took all eight facts it may
+  give from the first list of Aave's page, and none of the fees the story
+  was about.
 - **New heads start new columns,** also in the middle of a table. A row of
   heads with a value in it is a row, like a total.
 - **A fact kept stays one.** The archive gives it to the next story with a

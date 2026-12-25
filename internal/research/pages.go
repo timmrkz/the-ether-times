@@ -409,8 +409,37 @@ func linesOf(title, text string) []line {
 		}
 		return over
 	}
+	// list is the numbers with their names that came right one after the
+	// other, value by chain. Told as one line, since the model took each for
+	// a fact of its own: of Aave's page it kept the value on eight chains and
+	// none of the fees the story was about.
+	var list []string
+	listed := func() {
+		if len(list) < listLeast {
+			for _, s := range list {
+				out = append(out, line{text: store.NumberMark + s, fact: fits(leading(subject, stands(), s) + s)})
+			}
+		} else {
+			s := strings.Join(list, ", ")
+			out = append(out, line{text: store.NumberMark + s, fact: fits(leading(subject, stands(), s) + s)})
+		}
+		list = nil
+	}
 	for raw := range strings.Lines(text) {
 		raw = strings.TrimSpace(raw)
+		if s, ok := strings.CutPrefix(raw, store.NumberMark); ok {
+			loose()
+			// A number with a time of its own, Fees (7d), is no list's.
+			timed := period.MatchString(s)
+			if timed || utf8.RuneCountInString(strings.Join(list, ", ")+s) > listMost {
+				listed()
+			}
+			if list = append(list, s); timed {
+				listed()
+			}
+			continue
+		}
+		listed()
 		if store.Tabled(raw) {
 			loose()
 			l := line{text: raw}
@@ -427,17 +456,10 @@ func linesOf(title, text string) []line {
 			out = append(out, line{text: s, fact: fits(s)})
 			continue
 		}
-		if s, ok := strings.CutPrefix(raw, store.NumberMark); ok {
+		told, isEntry := strings.CutPrefix(raw, store.EntryMark)
+		if isEntry && figure.MatchString(told) {
 			loose()
-			l := line{text: raw}
-			l.fact = fits(leading(subject, stands(), s) + s)
-			out = append(out, l)
-			continue
-		}
-		listed, isEntry := strings.CutPrefix(raw, store.EntryMark)
-		if isEntry && figure.MatchString(listed) {
-			loose()
-			out = append(out, line{text: raw, fact: fits(leading(subject, stands(), listed) + listed)})
+			out = append(out, line{text: raw, fact: fits(leading(subject, stands(), told) + told)})
 			continue
 		}
 		// A short line with a number goes before no line of another
@@ -450,7 +472,7 @@ func linesOf(title, text string) []line {
 		named := false
 		if isEntry {
 			loose()
-			raw = listed
+			raw = told
 		} else if depth, h := store.Heading(raw); depth > 0 {
 			depth = min(depth, headingsMost)
 			for len(over) < depth-1 {
@@ -506,6 +528,7 @@ func linesOf(title, text string) []line {
 			loose()
 		}
 	}
+	listed()
 	loose()
 	return out
 }
@@ -570,6 +593,13 @@ func leading(subject string, over []string, said string) string {
 	}
 	return strings.Join(of, ", ") + ": "
 }
+
+// listLeast is how many numbers with their names make a list, see linesOf,
+// and listMost its longest line, in letters, with room for what it is of.
+const (
+	listLeast = 3
+	listMost  = 200
+)
 
 // headingsMost is how many headings stand over each other at most.
 const headingsMost = 20
