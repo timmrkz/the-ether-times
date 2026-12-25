@@ -1781,14 +1781,24 @@ try {
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
   await briefIs(first);
 
-  say("A sentence typed into a card that the story's sources say otherwise turns red once the field is left, a line of opinion beside it does not, and put right it is plain again, as the user asked on 23 December 2026");
+  say("A sentence typed into a card that the story's sources say otherwise turns red once the check has answered, a line of opinion beside it does not, and put right it is plain again, as the user asked on 23 December 2026");
   const redWords = () => page.evaluate(() => [...(CSS.highlights.get("unstated") ?? [])].map((r) => r.toString()));
   await press("e");
   await page.keyboard.press("Enter");
   await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
   await page.keyboard.press("Control+End");
   await page.keyboard.type(" The teams met on a Sunday. I like it.");
+  // The check answers long after the field was left and the story read
+  // again, as it does on the user's Mac, and nothing else changes the
+  // story by then, issue 589.
+  await fetch(new URL("/model/hold-all", url), { method: "POST" });
+  const wordsLogged = () => page.evaluate(() => window.__calls.filter((c) => c.name === "EditDone" && c.drawn).length);
+  const loggedBefore = await wordsLogged();
   await page.keyboard.press("Escape");
+  await until((n) => window.__calls.filter((c) => c.name === "EditDone" && c.drawn).length > n, loggedBefore);
+  await settled();
+  expect((await redWords()).length === 0, `${JSON.stringify(await redWords())} is red before the check answered`);
+  await fetch(new URL("/model/release", url), { method: "POST" });
   await until(() => [...(CSS.highlights.get("unstated") ?? [])].map((r) => r.toString()).join("|") === "The teams met on a Sunday.");
   await press("e");
   await page.keyboard.press("Enter");
