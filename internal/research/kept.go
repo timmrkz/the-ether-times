@@ -140,7 +140,7 @@ func passage(text, question string) string {
 		asked[w] = true
 	}
 	type scored struct{ at, shares int }
-	all := stories.Sentences(text)
+	all := stories.Sentences(store.Prose(text))
 	best := make([]scored, 0, len(all))
 	for i, s := range all {
 		met := map[string]bool{}
@@ -154,9 +154,9 @@ func passage(text, question string) string {
 	slices.SortStableFunc(best, func(a, b scored) int { return cmp.Compare(b.shares, a.shares) })
 	best = best[:min(len(best), keptSentences)]
 	slices.SortFunc(best, func(a, b scored) int { return cmp.Compare(a.at, b.at) })
-	var out []string
+	out := ""
 	for _, b := range best {
-		out = append(out, oneLine(all[b.at], keptMost/keptSentences))
+		out = strings.TrimSpace(out + " " + all[b.at])
 	}
-	return strings.Join(out, " ")
+	return oneLine(out, keptMost)
 }

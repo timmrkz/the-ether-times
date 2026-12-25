@@ -34,7 +34,7 @@ func AddsAsk(news string, says []string) Ask {
 	}
 	user.WriteString(addsAsked)
 	n := len(says)
-	return Ask{System: addsSystem, User: user.String(), Choices: addsOrNot, Schema: oneOf(addsOrNot, n), MaxTokens: n*6 + 20}
+	return Ask{Name: "whether the bridges add to the news", System: addsSystem, User: user.String(), Choices: addsOrNot, Schema: oneOf(addsOrNot, n), MaxTokens: n*6 + 20}
 }
 
 // SaysAgain reads the answer to AddsAsk: for each of n sentences, whether it only
@@ -122,7 +122,7 @@ func WhoseAsk(news string, things []Belonging) Ask {
 	}
 	user.WriteString(whoseAsked)
 	n := len(things)
-	return Ask{System: whoseSystem, User: user.String(), MaxTokens: n*(whoseMost/3+6) + 20,
+	return Ask{Name: "whose the things in the bridges are", System: whoseSystem, User: user.String(), MaxTokens: n*(whoseMost/3+6) + 20,
 		Schema: fmt.Sprintf(`{"type":"object","additionalProperties":false,"required":["whose"],"properties":{"whose":{"type":"array","minItems":%d,"maxItems":%d,"items":{"type":"string","maxLength":%d}}}}`, n, n, whoseMost)}
 }
 

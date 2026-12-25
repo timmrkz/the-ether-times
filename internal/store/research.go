@@ -115,6 +115,10 @@ const StepBridge = "bridge"
 // the page at its link that says so.
 const StepReason = "reason"
 
+// StepWords is the words the drafts are written from, never found: neither
+// the story's items nor what research read says what the story is.
+const StepWords = "words"
+
 // StepBackground is the background, see Research.Background, in the list only
 // where it could not be written, and then again once it is: a story whose
 // drafts were written without it says so.

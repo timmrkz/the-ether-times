@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -209,7 +210,8 @@ func TestMain(m *testing.M) {
 	// when it is called.
 	if dir := os.Getenv(holdFolder); dir != "" {
 		calls := called()
-		if _, err := lockFolder(dir, holder(os.Getenv(holdAs))); err != nil {
+		lock, err := lockFolder(dir, holder(os.Getenv(holdAs)))
+		if err != nil {
 			os.Exit(1)
 		}
 		fmt.Println("held")
@@ -219,6 +221,9 @@ func TestMain(m *testing.M) {
 			}
 		}()
 		_, _ = io.Copy(io.Discard, os.Stdin)
+		// A lock nobody names any more is closed as Go cleans up, and the
+		// folder was free while this copy still said that it held it.
+		runtime.KeepAlive(lock)
 		os.Exit(0)
 	}
 	// A test that hangs leaves what every goroutine was doing in the log.

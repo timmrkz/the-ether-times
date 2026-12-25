@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"ethertimes/engine/trace/tracetest"
 	"ethertimes/internal/keys"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/github"
@@ -484,7 +485,8 @@ func TestAStopKeepsTheLinksLeftOver(t *testing.T) {
 	p := &pages{hold: make(chan struct{})}
 	links := []string{"https://github.com/a/1", "https://github.com/a/2"}
 	col, id := leftOver(t, st, p, links...)
-	ctx, stop := context.WithCancel(context.Background())
+	timed, spans := tracetest.On(context.Background(), st.Now)
+	ctx, stop := context.WithCancel(timed)
 	defer stop()
 	go func() {
 		<-p.startedChan()
@@ -493,6 +495,9 @@ func TestAStopKeepsTheLinksLeftOver(t *testing.T) {
 	res, err := col.Collect(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if got, want := spans.Tree(), "follow the links left over stopped links=2\n  follow a link stopped\n"; !strings.Contains(got, want) {
+		t.Errorf("the spans are\n%s\nwant among them\n%s", got, want)
 	}
 	if got := waitingFor(t, st, id); res.Followed != (Following{Left: 2}) || !slices.Equal(got, links) || p.times(links[1]) != 0 {
 		t.Errorf("a stop followed %+v and leaves %v, want both links left", res.Followed, got)

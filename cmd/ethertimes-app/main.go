@@ -32,6 +32,7 @@ import (
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/page"
+	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
 	"ethertimes/notices"
 	"ethertimes/updates"
@@ -404,6 +405,9 @@ type EtherTimes struct {
 		sync.Mutex
 		said string
 	}
+	// headlines are what the stories of a brief are called, for the runs on
+	// the Performance page, see performance.go.
+	headlines istore.PerBrief[map[string]string]
 	// reads is the pages the research running now kept, see liveReads.
 	reads liveReads
 	// researchAsked is every story an act took in that research was

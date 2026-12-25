@@ -16,6 +16,8 @@ import (
 	"github.com/spf13/afero"
 
 	"ethertimes/engine/runlog"
+	"ethertimes/engine/trace"
+	"ethertimes/engine/trace/tracetest"
 )
 
 // standIn replaces llama-server for a test: it counts the servers started
@@ -282,6 +284,50 @@ func TestASearchWaitsForTheModelBeingLoaded(t *testing.T) {
 		t.Errorf("%q, %d running", url, s.running.Load())
 	}
 	release(0)
+}
+
+// The time an ask spends on the model being loaded is told by what it
+// waited for: the one that loads it, one that waits that load out, and one
+// that needs another model than the one in use. A load that fails says so.
+func TestTheLoadingOfAModelIsTimed(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s := useStandIn(t)
+		s.loading = 9 * time.Second
+		e := s.engine()
+		ctx, spans := tracetest.On(context.Background(), time.Now) //nolint:forbidigo // synctest bubble
+		var asks sync.WaitGroup
+		ask := func(name string, m LocalModel, size int) {
+			asks.Go(func() {
+				ctx, one := trace.Start(ctx, name)
+				_, release, err := e.holdModel(ctx, m, size)
+				if err == nil {
+					time.Sleep(time.Minute) //nolint:forbidigo // synctest bubble
+					release(0)
+				}
+				one.End(err)
+			})
+			synctest.Wait()
+		}
+		ask("first", LocalModel{Model: "/models/gemma.gguf"}, 32768)
+		time.Sleep(4 * time.Second) //nolint:forbidigo // synctest bubble
+		ask("second", LocalModel{Model: "/models/gemma.gguf"}, 32768)
+		time.Sleep(10 * time.Second) //nolint:forbidigo // synctest bubble
+		s.fail.Store(true)
+		ask("third", LocalModel{Model: "/models/qwen.gguf"}, 65536)
+		asks.Wait()
+		want := `first 1m9s
+  load the language model 9s model=gemma.gguf context=32768
+second 1m5s
+  wait for the language model to load 5s
+third 1m4s failed
+  wait for another language model 55s
+  load the language model 9s failed model=qwen.gguf context=65536
+`
+		if got := spans.Tree(); got != want {
+			t.Errorf("the spans are\n%s\nwant\n%s", got, want)
+		}
+	})
 }
 
 // Everything the app and its jobs can do to the model at once: warm-ups,

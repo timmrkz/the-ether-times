@@ -60,6 +60,11 @@ func (m *model) ask(ctx context.Context, a Ask) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
+	// The app's log tells of every ask by its name and says whether its
+	// answer fitted, so one without either stops every test here.
+	if a.Name == "" || a.Try == 0 || a.Fits == nil {
+		panic("an ask the log could not tell of: " + a.System)
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.asked == nil {
