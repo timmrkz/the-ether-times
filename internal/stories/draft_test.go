@@ -914,11 +914,14 @@ func TestABlurbSaysWhatJoinsItsFactsOnce(t *testing.T) {
 func TestASentenceTheSecondPartGoesOnFromIsToldOnce(t *testing.T) {
 	t.Parallel()
 	const news = "Attackers stole $85.6 million in corporate cash"
-	for _, mark := range []string{"; this", " — this", ": this", ", since this"} {
+	for _, mark := range []string{"; this", " — this", "—this", ": this", ", since this"} {
 		joined := news + mark + " happened through a bug in the deposit software."
 		if got := untold(news+".", joined); got != "" {
 			t.Errorf("before %q the first part still tells %q", joined, got)
 		}
+	}
+	if got := untold("Attackers stole cash – $85.6 million.", "Attackers stole cash, $85.6 million; a bug let them."); got != "" {
+		t.Errorf("a dash keeps %q", got)
 	}
 	if got := untold("It costs €5.", "It costs 5 cents."); got == "" {
 		t.Error("a sentence with another sum is gone")

@@ -27,18 +27,28 @@ func TestWhichSentencesSayTheNewsAgain(t *testing.T) {
 	}
 }
 
-// Whose a thing is that a sentence gives to somebody by name.
+// Whose a thing is that a sentence gives to somebody by name, where the news
+// tells of both. The founder of Frax is nobody the news of Fraxtal can place,
+// a month owns no hack, and a quoted name owns nothing.
 func TestWhoseThingsASentenceNames(t *testing.T) {
 	t.Parallel()
-	for text, want := range map[string][]Belonging{
-		"Lido's breach forces Launchnodes to exit.":                    {{"Lido", "breach forces"}},
-		"Launchnodes’ breach, and the ETH of Lido's operators.":        {{"Launchnodes", "breach"}, {"Lido", "operators"}},
-		"The Bank of Japan's test. The Bank of Japan's test again.":    {{"Japan", "test"}, {"Japan", "test again"}},
-		"It's closing EigenDA, and that's why its six customers move.": nil,
-		"Eigen Labs closes EigenDA, its data service.":                 nil,
+	const exit = "Launchnodes leaves Lido after a breach, with the ETH of its operators."
+	for _, c := range []struct {
+		text, news string
+		want       []Belonging
+	}{
+		{"Lido's breach forces Launchnodes to exit.", exit, []Belonging{{"Lido", "breach forces"}}},
+		{"Launchnodes’ breach, and the ETH of Lido's operators.", exit, []Belonging{{"Launchnodes", "breach"}, {"Lido", "operators"}}},
+		{"The Bank of Japan's test. The Bank of Japan's test.", "The Bank of Japan ends a test.", []Belonging{{"Japan", "test"}}},
+		{"Lido's token fell.", exit, nil},
+		{"It fell because Frax's founder left.", "Fraxtal's token fell 74 %.", nil},
+		{"December's hack hit Coinbase.", "A hack hit Coinbase in December.", nil},
+		{"The 'Glamsterdam' upgrade moves.", "The Glamsterdam upgrade moves.", nil},
+		{"Lido's 32 ETH of operators.", exit, nil},
+		{"It's closing EigenDA, and that's why customers move.", "It is closing EigenDA.", nil},
 	} {
-		if got := Belongings(text); !slices.Equal(got, want) {
-			t.Errorf("%q gives %+v, want %+v", text, got, want)
+		if got := Belongings(c.text, c.news); !slices.Equal(got, c.want) {
+			t.Errorf("%q gives %+v, want %+v", c.text, got, c.want)
 		}
 	}
 }
@@ -54,6 +64,7 @@ func TestAThingTheNewsGivesToAnother(t *testing.T) {
 	for answer, want := range map[string][]bool{
 		`{"whose":["Launchnodes","Ethereum block builders",""]}`: {true, false, false},
 		`{"whose":["the Lido protocol","",""]}`:                  {false, false, false},
+		`{"whose":["","","Coin Base"]}`:                          {false, false, false},
 		`{"whose":["Launchnodes"]}`:                              nil,
 		`Launchnodes`:                                            nil,
 	} {

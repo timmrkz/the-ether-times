@@ -6,11 +6,12 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // addsSystem and addsAsked ask which of the sentences found to join the
-// facts of a story only say its news again. Of the 17 found on 25 December
-// 2026 about half did, "Titan Builder earns millions in fees as it captures
+// facts of a story only say its news again. Of the 21 found for 9 stories on
+// 25 December 2026 the model picks out 6, "Titan Builder earns millions in fees as it captures
 // the vast majority of Ethereum's block building rewards", and a draft that
 // tells the news and then such a sentence says it twice.
 const (
@@ -76,20 +77,38 @@ const (
 type Belonging struct{ Owner, Thing string }
 
 // belongs finds a Belonging: a name, one word or several, with the 's of an
-// owner or the mark alone after an s, and the words after it.
-var belongs = regexp.MustCompile(`(\p{Lu}[\p{L}\p{N}.&-]*(?: \p{Lu}[\p{L}\p{N}.&-]*)*)[’'](?:s\b)? ([\p{L}\p{N}-]+(?: [\p{L}\p{N}-]+)?)`)
+// owner or the mark alone, and the words after it, unless a number comes
+// first, "Aave's 1.8 billion pool", whose first words name nothing.
+var belongs = regexp.MustCompile(`(\p{Lu}[\p{L}\p{N}.&-]*(?: \p{Lu}[\p{L}\p{N}.&-]*)*)([’']s?) (\p{L}[\p{L}\p{N}-]*(?: [\p{L}\p{N}-]+)?)`)
 
-// contracted are the words whose 's is no owner's, "It's closing".
-var contracted = []string{"It", "That", "There", "What", "He", "She", "Here", "Who", "Let", "Where", "This"}
+// noOwners are the words whose 's is no owner's, "It's closing", and the
+// days and months, "December's hack", whose hack is somebody's all the same.
+var noOwners = strings.Fields("it that there what he she here who let where this today yesterday tomorrow christmas " +
+	"monday tuesday wednesday thursday friday saturday sunday " +
+	"january february march april may june july august september october november december")
 
-// Belongings is what text gives to somebody by name, each once.
-func Belongings(text string) []Belonging {
+// Belongings is what text gives to somebody by name that news tells of too,
+// the one and the thing, each once. Of what the news does not name it cannot
+// say whose it is: asked whose the founder was of whom a page on Frax tells,
+// by news of Fraxtal alone, the one name there would have taken a true
+// reason away.
+func Belongings(text, news string) []Belonging {
+	told := Words(news)
+	named := func(s string) bool {
+		return slices.ContainsFunc(Words(s), func(w string) bool { return slices.Contains(told, w) })
+	}
 	var out []Belonging
 	for _, m := range belongs.FindAllStringSubmatch(text, -1) {
-		b := Belonging{Owner: m[1], Thing: m[2]}
-		if !slices.Contains(contracted, b.Owner) && !slices.Contains(out, b) {
-			out = append(out, b)
+		b := Belonging{Owner: m[1], Thing: m[3]}
+		// The mark alone is an owner's only after an s, or it ends a quote.
+		if utf8.RuneCountInString(m[2]) == 1 && !strings.HasSuffix(b.Owner, "s") {
+			continue
 		}
+		words := Words(b.Owner)
+		if len(words) == 0 || slices.Contains(noOwners, words[len(words)-1]) || !named(b.Owner) || !named(b.Thing) || slices.Contains(out, b) {
+			continue
+		}
+		out = append(out, b)
 	}
 	return out
 }
@@ -109,8 +128,8 @@ func WhoseAsk(news string, things []Belonging) Ask {
 
 // Another reads the answer to WhoseAsk: for each of things, whether the news
 // gives it to another by name. A name that shares a word with the owner's is
-// the same one, Ethereum's rewards those of "Ethereum block builders", and
-// no name at all says nothing.
+// the same one, Ethereum's rewards those of "Ethereum block builders", and so
+// is one written in one word, EigenLabs. No name at all says nothing.
 func Another(answer string, things []Belonging) ([]bool, error) {
 	var raw struct {
 		Whose []string `json:"whose"`
@@ -123,8 +142,9 @@ func Another(answer string, things []Belonging) ([]bool, error) {
 	}
 	out := make([]bool, len(things))
 	for i, who := range raw.Whose {
-		names := Words(who)
-		out[i] = len(names) > 0 && !slices.ContainsFunc(Words(things[i].Owner), func(w string) bool { return slices.Contains(names, w) })
+		names, owner := Words(who), Words(things[i].Owner)
+		shared := slices.ContainsFunc(owner, func(w string) bool { return slices.Contains(names, w) })
+		out[i] = len(names) > 0 && !shared && strings.Join(names, "") != strings.Join(owner, "")
 	}
 	return out, nil
 }

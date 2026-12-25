@@ -800,6 +800,10 @@ func inOne(tells, joined string) string {
 	return tells + ". " + joined
 }
 
+// dashes are the marks between two parts of a sentence, "cash—this", which are
+// no word and part the words beside them.
+var dashes = strings.NewReplacer("—", " ", "–", " ")
+
 // untold is tells without the sentences joined says again: three of four
 // drafts on Titan Builder's fees gave their reason twice, word for word, on
 // 25 December 2026, since the bridge of a data story tells most of its news.
@@ -807,9 +811,9 @@ func inOne(tells, joined string) string {
 // part has its full stop, which is no other word.
 func untold(tells, joined string) string {
 	wordsOf := func(s string) []string {
-		out := strings.Fields(strings.ToLower(s))
+		out := strings.Fields(dashes.Replace(strings.ToLower(s)))
 		for i := range out {
-			out[i] = strings.Trim(out[i], ".,!?:;—–\"“”()")
+			out[i] = strings.Trim(out[i], ".,!?:;\"“”()")
 		}
 		return out
 	}

@@ -116,7 +116,10 @@ user's on Eigen Labs did.
   gives to somebody by name, the model hears the core and the thing alone
   and says whose it is, and Go compares the names. On the same 9 stories,
   one run each, both false ones go and no right one does. It is asked only
-  where a sentence names an owner. It does not see a wrong word for a right
+  where the core names both the owner and something of the thing: of "Frax's
+  founder", by news of Fraxtal alone, the one name there would take a true
+  reason away. A reason worded so is left out, but what its page says stays
+  a reason for the next run to word. It does not see a wrong word for a right
   owner: "Q3 adjusted EBITDA: Coinbase's quarterly operating profit" stays.
 - The user's note comes before a bridge. Where the note says no to anything,
   the model is asked first which bridges it calls wrong or does not want,
