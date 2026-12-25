@@ -955,7 +955,7 @@ func TestEachDraftTellsTheStoryFromAnAngleOfItsOwn(t *testing.T) {
 		if first.System != again.System || at < 0 || first.User[:at] != again.User[:at] {
 			t.Errorf("asked %q: an ask of other angles changes more than its end:\n%s\n%s", asked, first.User, again.User)
 		}
-		if asked != "" && !strings.HasSuffix(strings.TrimSpace(first.User), "then write them.") {
+		if asked != "" && !strings.HasSuffix(strings.TrimSpace(first.User), noteDone) {
 			t.Errorf("Tim's note is not the last of the ask:\n%s", first.User)
 		}
 	}
