@@ -684,7 +684,7 @@ func TestOnlyARunThatEndsSaysTheNoteHasNoAnswer(t *testing.T) {
 	}
 	st := &state{res: &store.Research{Questions: []store.Question{{ID: 1, Text: "Who pays?", Note: true, State: store.QuestionOpen}},
 		Frontier: []store.Lead{{Link: "https://a.example/1", For: []int{1}}}}}
-	if st.endNote(); st.res.Questions[0].State != store.QuestionUnfound {
+	if st.end(); st.res.Questions[0].State != store.QuestionUnfound {
 		t.Errorf("with a link left the question is %+v, want it not found", st.res.Questions[0])
 	}
 }

@@ -495,14 +495,24 @@ outage cost it in 2023, and research stopped after two turns. The note on a
 page names a question for every fact it gives, close or not, and one fact
 of a forum or a repository was enough.
 
-So the note on a page only ties its facts to questions, `state.noted`, and
-the file keeps them. The plan, and the check of the last turn, read every
-fact beside every open question and are told what an answer is, so they
-alone close one, by the facts they name then, `state.answer`. A fact tied
-before does not count as the second page one retelling needs. The story's
-reason is closed by its page's own ask, as before. No ask is added.
-
-Asked as before for the ids of the facts alone, the model then left most
-answered questions open. So it writes the answer first, `says`, in at most
-12 words, and names the facts that state it. A question with no answer
-written stays open, whatever facts are named.
+- **The note on a page only attaches** its facts to questions,
+  `state.fromNotes`, so the file keeps them. The plan, and the check of the
+  last turn, read every fact beside every open question, and they alone
+  close one, `state.answer`. The story's reason is closed by its page's own
+  ask, as before. No ask is added.
+- **The answer is written before its facts are named**, in at most 12
+  words. Asked for the facts alone, the app's model named none for 5 of 6
+  questions the facts do answer. Written out, it is held to its facts:
+  words like "unknown" and a number they do not state are no answer,
+  `state.answers`. The schema asks for every open question, since without a
+  least the model went through 2 of 7.
+- **What the plan names adds up over a run**, and once a question is
+  answered only that is kept as its answer. A hack was told to be on Base
+  too, from a fact only attached.
+- **One retelling is enough once nothing is left to read** for the
+  question, `state.settle` and `state.end`. Before, the drafts were told
+  "Not found" beside the very fact. They are told it now only where no fact
+  was attached at all.
+- Accepted: a run reads on where a wrong sentence used to stop it, and the
+  plan writes more. The model still misses some answers it is asked for in
+  an odd way, and those questions stay open with their facts in the file.

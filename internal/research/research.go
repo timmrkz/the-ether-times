@@ -403,7 +403,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		return cut(c, err)
 	}
 	whole = clone(res)
-	st.endNote()
+	c.Closed += st.end()
 	if err := r.findBridges(ctx, st, &c); err != nil {
 		return cut(c, err)
 	}
@@ -607,8 +607,8 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 				fact.Beside = beside
 			}
 			// A fact answers one question, the first it names that it is
-			// about: one tied to every question would close them all at
-			// once.
+			// about: tied to every question it would keep its place in the
+			// file for all of them.
 			i := slices.IndexFunc(f.Answers, func(q int) bool {
 				qq := st.question(q)
 				return qq != nil && st.about(fact, *qq) && (tells || takesOther(*qq))
@@ -669,7 +669,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 		}
 		t.Facts, t.Dropped, t.Cut = got.added, got.dropped, got.cut
 	}
-	t.Closed = st.noted(answers)
+	t.Closed = st.fromNotes(answers)
 	// No turn reads what the last one would plan, so it only says which
 	// questions its facts answer, the last of sorting them. Links a page
 	// gave stay for Research again, whose first turn plans anew.
@@ -687,7 +687,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 	}
 	t.Closed += closed
 	t.Archive = st.search(r.Archive)
-	st.settle(n)
+	t.Closed += st.settle(n)
 	return t, nil
 }
 

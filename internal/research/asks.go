@@ -533,19 +533,6 @@ type asked struct {
 	} `json:"own"`
 }
 
-// answers is the facts that answer each question, by its id. Facts for a
-// question whose answer the model did not write answer none.
-func (a asked) answers() map[int][]int {
-	out := map[int][]int{}
-	for _, q := range a.Open {
-		if strings.TrimSpace(q.Says) == "" {
-			continue
-		}
-		out[q.Question] = append(out[q.Question], q.Facts...)
-	}
-	return out
-}
-
 // openAsk goes through the open questions one by one. Told only to say
 // which were answered, the model listed every question answered before,
 // half of what a plan wrote, and never one of the open. Held to the open
@@ -566,15 +553,15 @@ const askSystem = `You plan the research of a news story about Ethereum.` + open
 Where facts is empty, pick in links the numbered links most likely to answer the question, the closest to the source first.`
 
 // raiseAsk follows askSystem while the story has room for a question of
-// its own, how many, see ownOpen, counted once the turn's pages closed
-// theirs. Room this very plan makes is the next one's. With none the app threw every one of
-// them away, and they were half of what such a plan wrote: 40 of the 77
+// its own, how many, see ownBare. With none the app threw every one of them
+// away, and they were half of what such a plan wrote: 40 of the 77
 // stories researched from 21 to 24 December 2026 ended with three open.
 const raiseAsk = `
 You may raise up to %d new questions this story in particular raises, each under one numbered research question it serves, growing from one fact of the file by its id, with your guess at the answer and the links that may confirm or refute it. Ask only what a page published by now can state as a fact: who, what, which, when, how much, how it works, or the reason somebody gave. Never ask what will happen, what it could lead to, what effect it has on a market, a price or a sentiment, or whether two things go together: no page states it. Raise fewer questions, or none, rather than a guess. Name in the question and the guess the projects, companies, people and numbers the answer would hold: the app's archive is searched by those words. Never ask what the file answers or what was asked before.`
 
-// openSchema is a line for each open question, the facts that answer it
-// and, for the plan, the links that may.
+// openSchema is a line for each open question, its answer, the facts that
+// state it and, for the plan, the links that may. With no least number of
+// lines the model went through 2 of 7 questions.
 func (st *state) openSchema(links bool) string {
 	var ids []string
 	for _, q := range st.res.Questions {
@@ -589,7 +576,7 @@ func (st *state) openSchema(links bool) string {
 	if links {
 		more, need = `,"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}`, `,"links"`
 	}
-	return `"open":{"type":"array","maxItems":` + strconv.Itoa(max(1, len(ids))) + `,"items":{"type":"object","properties":{"question":` + number + `,"says":{"type":"string","maxLength":120},"facts":{"type":"array","maxItems":30,"items":{"type":"integer"}}` + more + `},"required":["question","says","facts"` + need + `]}}`
+	return `"open":{"type":"array","minItems":` + strconv.Itoa(len(ids)) + `,"maxItems":` + strconv.Itoa(max(1, len(ids))) + `,"items":{"type":"object","properties":{"question":` + number + `,"says":{"type":"string","maxLength":120},"facts":{"type":"array","maxItems":30,"items":{"type":"integer"}}` + more + `},"required":["question","says","facts"` + need + `]}}`
 }
 
 // askSchema is the plan's, with room for that many questions of the
@@ -649,7 +636,7 @@ func (r Run) check(ctx context.Context, st *state) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	return st.answer(got.answers()), nil
+	return st.answer(st.answers(got)), nil
 }
 
 // toCheck is the file with its questions and its facts, as the check of
@@ -688,7 +675,7 @@ func (r Run) ask(ctx context.Context, st *state) (int, error) {
 	for i, p := range leads {
 		fmt.Fprintf(&w, "%d. %s %s\n", i+1, p.lead.Link, reason(p.lead))
 	}
-	system, room := askSystem, ownOpen-st.ownOpen()
+	system, room := askSystem, ownOpen-st.ownBare()
 	if room > 0 {
 		system += fmt.Sprintf(raiseAsk, room)
 	}
@@ -696,7 +683,7 @@ func (r Run) ask(ctx context.Context, st *state) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	closed := st.answer(got.answers())
+	closed := st.answer(st.answers(got))
 	link := func(n int) (string, bool) {
 		if n < 1 || n > len(leads) {
 			return "", false
@@ -737,6 +724,19 @@ func (st *state) forLead(link string, q int) {
 			l.For = append(l.For, q)
 		}
 	}
+}
+
+// ownBare is how many of the story's own open questions have no fact yet.
+// Any other may be closed by the very plan that is asked, so the plan may
+// raise one in its place, and ownOpen still holds what is taken.
+func (st *state) ownBare() int {
+	n := 0
+	for _, q := range st.res.Questions {
+		if q.Own && q.State == store.QuestionOpen && len(q.Answer) == 0 {
+			n++
+		}
+	}
+	return n
 }
 
 // ownOpen is how many of the story's own questions are open.

@@ -276,7 +276,8 @@ type Question struct {
 	// State is open, answered, unfound when no page had a lead to it,
 	// or dead after DeadPages pages read for it gave nothing.
 	State string `json:"state"`
-	// Answer is the facts that answer it. For a question of the note,
+	// Answer is the facts that answer it, once it is answered, and until
+	// then those the notes on a page attached to it. For a question of the note,
 	// Beside is those of them about something else than its Subject, which
 	// the plan tied to it: the file keeps them, and they answer nothing.
 	Answer []int `json:"answer,omitempty"`

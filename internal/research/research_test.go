@@ -1099,8 +1099,9 @@ func TestTheMakerResearchNamesIsKept(t *testing.T) {
 // note names a question for every fact, close or not. In the report of 25
 // December 2026, 22:20, what an outage cost in 2023 closed how many
 // validators Launchnodes ran, and research stopped after two turns. The
-// plan, which reads every fact, closes it, by the facts it names alone, so
-// a loose tie never makes up the second page one retelling needs.
+// plan, which reads every fact, closes it, and only the facts it names are
+// kept as the answer. One retelling is enough once no page is left to read,
+// so the drafts are never told Not found beside the answer.
 func TestOnlyThePlanClosesAQuestion(t *testing.T) {
 	t.Parallel()
 	const outage, runs = "losses have been calculated to be 15.15 ETH", "Launchnodes runs 6,900 validators in Lido"
@@ -1111,7 +1112,7 @@ func TestOnlyThePlanClosesAQuestion(t *testing.T) {
 	}{
 		{"nothing answers it", "https://forum.example/outage", nil, false},
 		{"a forum answers it", "https://forum.example/launchnodes", []string{runs}, true},
-		{"one retelling beside a loose fact", "https://wire.example/launchnodes", []string{runs}, false},
+		{"one retelling with no page left", "https://wire.example/launchnodes", []string{runs}, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -1140,23 +1141,68 @@ func TestOnlyThePlanClosesAQuestion(t *testing.T) {
 			if (q.State == store.QuestionAnswered) != c.want {
 				t.Errorf("the question is %s, want it answered: %v", q.State, c.want)
 			}
-			if len(q.Answer) != 2 {
-				t.Errorf("the facts %v are tied to it, want the two the pages' notes name, which the file keeps", q.Answer)
+			if want := map[bool]int{true: 1, false: 2}[c.want]; len(q.Answer) != want {
+				t.Errorf("the facts %v are kept for it, want the one that answers it, or both while it is open", q.Answer)
 			}
 		})
 	}
 }
 
-// A plan that names facts for a question and does not write the answer has
-// none: they are on the subject and state nothing asked.
-func TestFactsWithoutTheAnswerAnswerNothing(t *testing.T) {
+// While pages are left to read one retelling closes nothing, and a fact only
+// a page's note attached never makes up the second one. A second page the
+// plan names in a later turn does.
+func TestASecondPageIsOneThePlanNamed(t *testing.T) {
 	t.Parallel()
-	var got asked
-	if err := json.Unmarshal([]byte(`{"open":[{"question":1,"says":" ","facts":[4]},{"question":2,"says":"8,535 ETH","facts":[5,6]}]}`), &got); err != nil {
-		t.Fatal(err)
+	st := &state{res: &store.Research{
+		Questions: []store.Question{{ID: 1, Text: "How many validators did Launchnodes run?", State: store.QuestionOpen}},
+		Facts: []store.Fact{
+			{ID: 1, Quote: "Launchnodes lost 15.15 ETH in 2023.", Page: "https://a.example/1", Kind: KindNews},
+			{ID: 2, Quote: "Launchnodes ran 6,900 validators.", Page: "https://b.example/1", Kind: KindNews},
+			{ID: 3, Quote: "Its 6,900 validators leave.", Page: "https://c.example/1", Kind: KindNews},
+		},
+		Frontier: []store.Lead{{Link: "https://d.example/1", For: []int{1}}},
+	}}
+	st.fromNotes(map[int][]int{1: {1}})
+	q := &st.res.Questions[0]
+	if n := st.answer(map[int][]int{1: {2}}) + st.settle(2); n != 0 || q.State != store.QuestionOpen {
+		t.Errorf("%d closed and the question is %s on one retelling, want it open while a page is left", n, q.State)
 	}
-	if a := got.answers(); len(a) != 1 || !slices.Equal(a[2], []int{5, 6}) {
-		t.Errorf("answered %v, want question 2 alone by facts 5 and 6", a)
+	if n := st.answer(map[int][]int{1: {3}}); n != 1 || q.State != store.QuestionAnswered || !slices.Equal(q.Answer, []int{2, 3}) {
+		t.Errorf("%d closed and the question is %s by %v, want it answered by the two pages the plan named", n, q.State, q.Answer)
+	}
+}
+
+// What the plan writes for an answer has to be one: words that say there is
+// none, or a number the facts it names do not state, answer nothing.
+func TestAWrittenAnswerIsHeldToItsFacts(t *testing.T) {
+	t.Parallel()
+	st := &state{res: &store.Research{
+		Questions: []store.Question{{ID: 1, Text: "What did Launchnodes run in 2026?"}},
+		Facts:     []store.Fact{{ID: 4, Quote: "Losses have been calculated to be 15.15 ETH."}, {ID: 5, Quote: "Launchnodes runs 6,900 validators."}},
+	}}
+	for _, c := range []struct {
+		says string
+		fact int
+		want bool
+	}{
+		{"6,900 validators", 5, true},
+		{"6,900 validators in 2026", 5, true},
+		{"Validators for Lido", 5, true},
+		{"6,900 validators", 4, false},
+		{"", 4, false},
+		{"None", 4, false},
+		{"unknown.", 4, false},
+		{"Not stated in the facts", 4, false},
+		{"Not explicitly stated", 4, false},
+		{"No information given", 4, false},
+	} {
+		var got asked
+		if err := json.Unmarshal(fmt.Appendf(nil, `{"open":[{"question":1,"says":%q,"facts":[%d]}]}`, c.says, c.fact), &got); err != nil {
+			t.Fatal(err)
+		}
+		if answers := st.answers(got); (len(answers) == 1) != c.want {
+			t.Errorf("%q by fact %d answers %v, want an answer: %v", c.says, c.fact, answers, c.want)
+		}
 	}
 }
 
@@ -1169,7 +1215,7 @@ func TestOneFactDoesNotCloseEveryQuestion(t *testing.T) {
 	s, items := story()
 	read := pages{"https://github.com/ethereum/pm/issues/1": {Text: "Agenda: devnet 3 launched with every change of the fork, and the next call is on Thursday."}}
 	m := &model{narrow: keepAll, plan: func(user string) string {
-		return `{"open":[` + answered(user, 1, "started devnet 3 on Monday") + "," + answered(user, 2, "devnet 3 launched") + `],"own":[]}`
+		return `{"open":[` + answered(user, 2, "devnet 3 launched") + `],"own":[]}`
 	}, note: func(user string) string {
 		switch {
 		case strings.Contains(user, "Page: https://news.example/devnet"):

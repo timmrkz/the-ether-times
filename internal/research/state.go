@@ -50,6 +50,9 @@ type state struct {
 	share    *store.Share
 	own      map[string]bool
 	searched map[int]bool
+	// stating is the facts the plan and the check of this run named as what
+	// answers each question, see answer.
+	stating map[int][]int
 	// findings are the links of the story's findings, whose numbers
 	// their page is read under, see itemPage.
 	findings map[string]bool
@@ -1296,27 +1299,45 @@ func (st *state) setBeside(q *store.Question) {
 	}
 }
 
-// endNote ends what the note asks as the run ends by itself: a question
-// still open has no answer, whatever links are left, and the run says so.
-// A run that was stopped leaves it open, since nobody looked to the end,
-// and the next run opens it again.
-func (st *state) endNote() {
+// end ends the questions still open as the run ends by itself, and says how
+// many it closed. One with its answer named on one page is answered, since
+// nothing more is read. A question of the note without one has no answer,
+// whatever links are left, and the run says so. A run that was stopped
+// leaves both open, since nobody looked to the end, and the next run opens
+// them again.
+func (st *state) end() int {
+	closed := 0
 	for i := range st.res.Questions {
-		if q := &st.res.Questions[i]; q.Note && q.State == store.QuestionOpen {
+		q := &st.res.Questions[i]
+		switch {
+		case q.State != store.QuestionOpen:
+		case len(st.aboutOnly(st.stating[q.ID], *q)) > 0:
+			st.closeStated(q)
+			closed++
+		case q.Note:
 			q.State = store.QuestionUnfound
 		}
 	}
+	return closed
 }
 
 // answer closes each question the facts of answers settle, see settled,
 // and says how many it closed. Only what looks at a question beside every
 // fact of the file may say so, the plan of the next pages and the check of
-// the last turn. It counts the facts named now alone, never one tied to the
-// question before.
+// the last turn. What they name adds up over the turns of a run, and a
+// fact only attached to the question before counts for nothing.
 func (st *state) answer(answers map[int][]int) int {
-	kept, closed := st.tie(answers), 0
+	kept, closed := st.attach(answers), 0
+	if st.stating == nil {
+		st.stating = map[int][]int{}
+	}
 	for i := range st.res.Questions {
 		p := &st.res.Questions[i]
+		for _, id := range kept[p.ID] {
+			if !slices.Contains(st.stating[p.ID], id) {
+				st.stating[p.ID] = append(st.stating[p.ID], id)
+			}
+		}
 		// A fact about something else never settles a question of the
 		// note: Base's fees, Goliath and Sky closed three of Tim's 17
 		// notes, report of 20 December 2026. It stays tied to it, so the
@@ -1324,23 +1345,35 @@ func (st *state) answer(answers map[int][]int) int {
 		//
 		// One page that says why a story happened is enough, and it may
 		// say so after nothing led to it any more.
-		if p.Reason && p.State != store.QuestionAnswered && len(kept[p.ID]) > 0 ||
-			p.State == store.QuestionOpen && st.settled(st.aboutOnly(kept[p.ID], *p)) {
+		if p.Reason && p.State != store.QuestionAnswered && len(kept[p.ID]) > 0 {
 			p.State = store.QuestionAnswered
+			closed++
+		} else if p.State == store.QuestionOpen && st.settled(st.aboutOnly(st.stating[p.ID], *p)) {
+			st.closeStated(p)
 			closed++
 		}
 	}
 	return closed
 }
 
-// noted ties the facts the notes of a page give to their questions and
-// closes the story's reason alone, which its page is asked for by itself,
-// see why. The note on a page names a question for every fact, close or
-// not, and one fact of a forum was enough to close it: what an outage cost
-// in 2023 closed how many validators Launchnodes ran, and research stopped
-// two turns early, report of 25 December 2026, 22:20, issue 613.
-func (st *state) noted(answers map[int][]int) int {
-	st.tie(answers)
+// closeStated marks q answered, by the facts named for it alone: one that
+// was only attached to it is no answer, and the drafts, a hack's chain and
+// the count of what a search answered all read Answer as one.
+func (st *state) closeStated(q *store.Question) {
+	q.State, q.Answer = store.QuestionAnswered, slices.Clone(st.stating[q.ID])
+	if q.Note {
+		st.setBeside(q)
+	}
+}
+
+// fromNotes attaches the facts the notes of a page give to their questions
+// and closes the story's reason alone, which its page is asked for by
+// itself, see why. The note on a page names a question for every fact, close
+// or not, and one fact of a forum was enough to close it: what an outage
+// cost in 2023 closed how many validators Launchnodes ran, and research
+// stopped after two turns, report of 25 December 2026, 22:20, issue 613.
+func (st *state) fromNotes(answers map[int][]int) int {
+	st.attach(answers)
 	why := st.reason()
 	if why == nil {
 		return 0
@@ -1348,11 +1381,11 @@ func (st *state) noted(answers map[int][]int) int {
 	return st.answer(map[int][]int{why.ID: answers[why.ID]})
 }
 
-// tie gives each question the facts in the file found for it, closes none
-// and says which each was given. A fact of other news answers only what
+// attach gives each question the facts in the file found for it, closes
+// none and says which each was given. A fact of other news answers only what
 // asks for it, see takesOther.
-func (st *state) tie(answers map[int][]int) map[int][]int {
-	tied := map[int][]int{}
+func (st *state) attach(answers map[int][]int) map[int][]int {
+	given := map[int][]int{}
 	for i := range st.res.Questions {
 		p := &st.res.Questions[i]
 		var kept []int
@@ -1368,7 +1401,7 @@ func (st *state) tie(answers map[int][]int) map[int][]int {
 		if len(kept) == 0 {
 			continue
 		}
-		tied[p.ID] = kept
+		given[p.ID] = kept
 		for _, id := range kept {
 			if !slices.Contains(p.Answer, id) {
 				p.Answer = append(p.Answer, id)
@@ -1378,7 +1411,34 @@ func (st *state) tie(answers map[int][]int) map[int][]int {
 			st.setBeside(p)
 		}
 	}
-	return tied
+	return given
+}
+
+// noAnswer is what the model writes for an answer where it has none.
+var noAnswer = regexp.MustCompile(`(?i)^\W*(?:none|n/?a|unknown|unclear|unanswered|not (?:\w+ )?(?:stated|specified|given|known|mentioned|found|answered|provided|available)\b.*|no (?:answer|facts?|information|details?)\b.*)?\W*$`)
+
+// answers is the facts that answer each question, by its id: those the
+// model named beside an answer it wrote, whose every number they state. One
+// with no answer written has none, whatever facts are named for it.
+func (st *state) answers(a asked) map[int][]int {
+	out := map[int][]int{}
+	for _, l := range a.Open {
+		q := st.question(l.Question)
+		if q == nil || noAnswer.MatchString(l.Says) {
+			continue
+		}
+		var from strings.Builder
+		from.WriteString(q.Text)
+		for _, f := range st.res.Facts {
+			if slices.Contains(l.Facts, f.ID) {
+				from.WriteString("\n" + f.Quote + "\n" + f.Words())
+			}
+		}
+		if stories.Stated(l.Says, from.String()) {
+			out[q.ID] = append(out[q.ID], l.Facts...)
+		}
+	}
+	return out
 }
 
 // settled says the facts answer a question well enough to stop looking:
@@ -1402,21 +1462,34 @@ func (st *state) settled(answer []int) bool {
 // nothing deadPages times is dead, and after the first turn an open
 // question no lead on the frontier is for is not found, after the last
 // turn too, though it picks no links, see Run.check: no page read answered
-// it, the drafts are told so, and a run pressed again opens it anew.
-func (st *state) settle(turn int) {
+// it, the drafts are told so, and a run pressed again opens it anew. One the
+// plan named an answer to on one page alone, too few while pages are left to
+// read, is answered by it now: the drafts were told "Not found" beside the
+// very fact, the 8,535 ETH taken from Truebit, report of 25 December 2026,
+// 22:20. It says how many it closed so.
+func (st *state) settle(turn int) int {
+	closed := 0
 	for i := range st.res.Questions {
 		q := &st.res.Questions[i]
 		if q.State != store.QuestionOpen {
 			continue
 		}
-		if q.Dead >= deadPages {
-			q.State = store.QuestionDead
+		dead := q.Dead >= deadPages
+		// After the first turn the archive may still have a page for it.
+		if !dead && (turn == 1 || st.hasLead(q.ID, true)) {
 			continue
 		}
-		if turn > 1 && !st.hasLead(q.ID, true) {
+		switch {
+		case len(st.aboutOnly(st.stating[q.ID], *q)) > 0:
+			st.closeStated(q)
+			closed++
+		case dead:
+			q.State = store.QuestionDead
+		default:
 			q.State = store.QuestionUnfound
 		}
 	}
+	return closed
 }
 
 // itemText is the text of it as research reads it: a finding with what
