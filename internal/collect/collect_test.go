@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/spf13/afero"
@@ -1333,5 +1334,200 @@ func TestReadersComeFromTheMachine(t *testing.T) {
 		if got := PerHost(c.parallel); got != c.want {
 			t.Errorf("%d readers: %d a site, want %d", c.parallel, got, c.want)
 		}
+	}
+}
+
+// Issue 563: Collect pressed while Publish sends the brief waits for the
+// answer. When the send fails, what it reads goes into the same brief,
+// which can still be sent, where a next one was begun over it. Stop ends
+// the wait.
+func TestACollectionWaitsForTheBriefBeingSent(t *testing.T) {
+	for _, stopped := range []bool{false, true} {
+		t.Run(fmt.Sprintf("stopped %v", stopped), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				st, _ := open(t)
+				add(t, st, store.KindFeed, "https://a.example/feed")
+				b, err := st.OpenBrief(st.Now())
+				if err != nil {
+					t.Fatal(err)
+				}
+				step := func(to string) {
+					t.Helper()
+					if err := st.UpdateBrief(b.ID, func(b *store.Brief) error { b.Step = to; return nil }); err != nil {
+						t.Fatal(err)
+					}
+				}
+				release, err := st.Hold(b.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer release()
+				step(store.StepSending)
+				feed := &twoPosts{}
+				col := &Collector{Store: st, Parallel: 1, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: feed}}}
+				ctx, stop := context.WithCancel(t.Context())
+				defer stop()
+				var res Result
+				done := make(chan struct{})
+				go func() {
+					defer close(done)
+					res, err = col.Collect(ctx, nil)
+				}()
+				synctest.Wait()
+				if stopped {
+					stop()
+				} else {
+					step(store.StepDraft)
+					release()
+				}
+				<-done
+				if err != nil || res.Stopped != stopped {
+					t.Fatalf("the collection ended with %v, stopped %v, want no error and stopped %v", err, res.Stopped, stopped)
+				}
+				ids, err := st.Briefs()
+				if err != nil || len(ids) != 1 {
+					t.Fatalf("there are the briefs %v, %v, want the one that was not sent alone", ids, err)
+				}
+				want := 2
+				if stopped {
+					want = 0
+				}
+				if got := len(items(t, st, b.ID)); got != want {
+					t.Errorf("the brief has %d items, want %d", got, want)
+				}
+			})
+		})
+	}
+}
+
+// Issue 565: a source that moved keeps its new address with the cursor of
+// it. When another source is listed there already the two become one,
+// the one that is read.
+func TestASourceThatMovedTakesItsNewAddress(t *testing.T) {
+	const from, to = "https://github.com/old/client", "https://github.com/new/client"
+	for _, c := range []struct {
+		name      string
+		other     store.SourceState
+		wantMoved store.SourceState
+		wantOther store.SourceState
+	}{
+		{"alone", "", store.Active, ""},
+		{"onto one that is read", store.Active, store.Removed, store.Active},
+		{"onto one suggested", store.Suggested, store.Active, store.Removed},
+		{"onto one removed before", store.Removed, store.Active, store.Removed},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st, _ := open(t)
+			id := add(t, st, store.KindGitHub, from)[0]
+			var other int64
+			if c.other != "" {
+				other = add(t, st, store.KindGitHub, "https://github.com/New/client")[0]
+				if err := st.Update(func(d *store.Data) error {
+					d.Sources[1].State = c.other
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			mover := reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+				if req.Source.Address != from {
+					return sources.Result{Cursor: "other"}, nil
+				}
+				return sources.Result{Cursor: "new", Address: to, Items: []store.Item{item("v2", start.Add(-time.Hour))}}, nil
+			})
+			var told []string
+			col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindGitHub: {Reader: mover}}}
+			res, err := col.Collect(context.Background(), func(p Progress) {
+				if p.Last.Source == id {
+					told = append(told, p.Last.Moved)
+				}
+			})
+			if err != nil || res.Found != 1 {
+				t.Fatalf("%+v, %v: want its item", res, err)
+			}
+			if !slices.Contains(told, to) {
+				t.Errorf("the log was told %q, want the new address", told)
+			}
+			got := source(st, id)
+			if got.State != c.wantMoved {
+				t.Errorf("the source that moved is %q, want %q", got.State, c.wantMoved)
+			}
+			if got.State == store.Active && (got.Address != to || got.Cursor != "new") {
+				t.Errorf("it is at %q with the cursor %q", got.Address, got.Cursor)
+			}
+			if other != 0 {
+				if got := source(st, other).State; got != c.wantOther {
+					t.Errorf("the other source is %q, want %q", got, c.wantOther)
+				}
+			}
+		})
+	}
+}
+
+// Issue 563: Publish pressed while the sources are read. When the send
+// fails, what was read goes into the brief with its cursor, and a Stop
+// meanwhile does not lose it, since it was paid for. A brief that went
+// out takes nothing, and the next collection reads it again.
+func TestWhatWasReadWaitsForTheBriefBeingSent(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		ends    string
+		stopped bool
+		items   int
+		cursor  string
+	}{
+		{"the send fails", store.StepDraft, false, 2, "v1"},
+		{"stopped, and the send fails", store.StepDraft, true, 2, "v1"},
+		{"the brief goes out", store.StepSent, false, 0, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				st, _ := open(t)
+				id := add(t, st, store.KindFeed, "https://a.example/feed")[0]
+				b, err := st.OpenBrief(st.Now())
+				if err != nil {
+					t.Fatal(err)
+				}
+				step := func(to string) {
+					t.Helper()
+					if err := st.UpdateBrief(b.ID, func(b *store.Brief) error { b.Step = to; return nil }); err != nil {
+						t.Fatal(err)
+					}
+				}
+				var release func()
+				feed := &twoPosts{}
+				during := reader(func(ctx context.Context, req sources.Request) (sources.Result, error) {
+					var err error
+					if release, err = st.Hold(b.ID); err != nil {
+						t.Error(err)
+					}
+					step(store.StepSending)
+					return feed.Read(ctx, req)
+				})
+				ctx, stop := context.WithCancel(t.Context())
+				defer stop()
+				done := make(chan error, 1)
+				go func() {
+					_, err := (&Collector{Store: st, Parallel: 1, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: during}}}).Collect(ctx, nil)
+					done <- err
+				}()
+				synctest.Wait()
+				if c.stopped {
+					stop()
+					synctest.Wait()
+				}
+				step(c.ends)
+				release()
+				if err := <-done; err != nil {
+					t.Fatal(err)
+				}
+				if got := len(items(t, st, b.ID)); got != c.items {
+					t.Errorf("the brief has %d items, want %d", got, c.items)
+				}
+				if got := source(st, id).Cursor; got != c.cursor {
+					t.Errorf("the source is read to %q, want %q", got, c.cursor)
+				}
+			})
+		})
 	}
 }

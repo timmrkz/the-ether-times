@@ -66,7 +66,9 @@ GitHub, and the other names are in `internal/keys/keys.go`. Settings says
 where each key is made.
 
 Ghost takes a staff access token, at the foot of your own profile in Ghost
-Admin, and the address of that admin, which ends in `ghost.io`. The key of
+Admin, and the address of that admin, which ends in `ghost.io`. Typed on
+Ghost's tile, your own domain does too: the app asks it once, with no
+token, for the `ghost.io` address behind it and keeps that. The key of
 an integration does not do: Ghost lets it send no test email. The token
 can do what you can do on the site, so make a new one there, which ends
 the old one, when it may have been seen. Then switch Ghost on under

@@ -2,11 +2,14 @@ package review
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"html"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -151,6 +154,11 @@ type Row struct {
 	// store.Story.Found, so its mark says it was researched before, as
 	// Tim asked on 17 December 2026.
 	ResearchRuns int `json:"research_runs,omitempty"`
+	// Stamp changes with anything its pane shows of its cards, see Cards,
+	// and is "" for a story with none, so the window reads the story open
+	// again also when nothing else of its row changed: a sentence a check
+	// turned red, issue 589.
+	Stamp string `json:"stamp,omitempty"`
 }
 
 // Where a story came from, Row.Kind. A story is of one kind, as Tim asked
@@ -369,6 +377,9 @@ func rowOf(b *store.Brief, s store.Story, srcs map[int64]source, at map[string]i
 	if f := s.Found(); f != nil {
 		row.ResearchRuns = f.Runs
 	}
+	if cards := Cards(&s); len(cards) > 0 {
+		row.Stamp = stamp(cards)
+	}
 	if d, ok := s.Wording(); ok {
 		row.Headline, row.Seconds, row.Drafted = d.Headline, thebrief.Seconds(d), true
 		find = append(find, d.Headline, d.Blurb)
@@ -389,6 +400,14 @@ func rowOf(b *store.Brief, s store.Story, srcs map[int64]source, at map[string]i
 	}
 	row.Find = strings.Join(slices.DeleteFunc(find, func(w string) bool { return w == "" }), " · ")
 	return row
+}
+
+// stamp is short and other for other cards, whatever of them changed.
+func stamp(cards []Card) string {
+	h := fnv.New64a()
+	// Neither a card nor a hash can fail here.
+	_ = json.NewEncoder(h).Encode(cards)
+	return strconv.FormatUint(h.Sum64(), 36)
 }
 
 // itemsAt is where each item of b is in b.Items, by its ID, the first

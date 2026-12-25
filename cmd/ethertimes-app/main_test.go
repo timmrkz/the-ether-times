@@ -1,12 +1,15 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -224,4 +227,43 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 	stop()
 	os.Exit(code)
+}
+
+// The address typed on Ghost's tile is kept as the one the site answers
+// at, one no Ghost answers at is refused and the address before it stays,
+// and an address that is none, or taken out, asks nobody, issue 590.
+func TestTheGhostAddressTypedIsTheOneThatAnswers(t *testing.T) {
+	s := &EtherTimes{store: memoryStore()}
+	s.review = &review.Review{Store: s.store.data}
+	var asked []string
+	s.ghostAt = func(_ context.Context, host string) (string, error) {
+		asked = append(asked, host)
+		if host == "times.example" {
+			return "theethertimes.ghost.io", nil
+		}
+		return "", errors.New("no Ghost Admin answers there")
+	}
+	kept := func() (at string) {
+		s.store.data.Read(func(d *istore.Data) { at = d.Text(istore.GhostAddress) })
+		return at
+	}
+	for _, c := range []struct {
+		typed, want string
+		refused     bool
+	}{
+		{"https://Times.example/ghost/#/settings", "theethertimes.ghost.io", false},
+		{"blog.example", "theethertimes.ghost.io", true},
+		{"http://times.example", "theethertimes.ghost.io", true},
+		{"", "", false},
+	} {
+		if err := s.SetEditorSetting(istore.GhostAddress, c.typed); (err != nil) != c.refused {
+			t.Errorf("%q: %v, want it refused %v", c.typed, err, c.refused)
+		}
+		if got := kept(); got != c.want {
+			t.Errorf("after %q the address is %q, want %q", c.typed, got, c.want)
+		}
+	}
+	if want := []string{"times.example", "blog.example"}; !slices.Equal(asked, want) {
+		t.Errorf("asked %q, want %q", asked, want)
+	}
 }

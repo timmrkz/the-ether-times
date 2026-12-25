@@ -107,8 +107,8 @@ jobs:
       - name: osv-scanner
         if: ${{ !cancelled() }}
         run: |
-          OSV=$ETHERTIMES_CI_TOOLS/osv-scanner-2.7.1/osv-scanner
-          [ -x "$OSV" ] || { echo "::error::osv-scanner 2.7.1 is not in the CI image, raise it in docker/ci/Dockerfile"; exit 1; }
+          OSV=$ETHERTIMES_CI_TOOLS/osv-scanner-2.8.0/osv-scanner
+          [ -x "$OSV" ] || { echo "::error::osv-scanner 2.8.0 is not in the CI image, raise it in docker/ci/Dockerfile"; exit 1; }
           "$OSV" scan source --format json --lockfile go.mod --lockfile frontend/package-lock.json > "$RUNNER_TEMP/osv.json" || [ $? = 1 ]
           ! grep -o '"MAL-[0-9]*-[0-9]*"' "$RUNNER_TEMP/osv.json"
       # The Python packages, cmake among them, which builds llama-server,
@@ -118,7 +118,7 @@ jobs:
       # beside requirements.txt, with why, as audit-ci.jsonc does for npm.
       - name: osv-scanner, Python packages
         if: ${{ !cancelled() }}
-        run: $ETHERTIMES_CI_TOOLS/osv-scanner-2.7.1/osv-scanner scan source --lockfile requirements.txt
+        run: $ETHERTIMES_CI_TOOLS/osv-scanner-2.8.0/osv-scanner scan source --lockfile requirements.txt
 
   npm:
     runs-on: ubuntu-24.04

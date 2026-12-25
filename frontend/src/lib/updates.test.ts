@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import type { UpdateState } from "./api";
+import { api, type UpdateState } from "./api";
 import { buildName, updatesDot, standing, Updates } from "./updates.svelte";
 
 const at = (u: Partial<UpdateState>): UpdateState => ({
@@ -142,6 +142,19 @@ describe("a check", () => {
   });
 });
 
+// Issue 572: Updates was an empty page.
+test("where the updates stand could not be read is said until something is shown", async () => {
+  const asked = vi.spyOn(api, "updates").mockRejectedValue(new Error("no answer"));
+  const u = new Updates();
+  await u.ask();
+  expect(u.problem).toBe("no answer");
+  u.heard(at({}));
+  expect(u.problem).toBe("");
+  await u.ask();
+  expect(u.problem).toBe("");
+  asked.mockRestore();
+});
+
 // The words of the line under the build, one case for each way things
 // stand, so a walk of the Updates page reads them once and does not hold
 // every wording itself. The time a check was made is given, never read
@@ -210,6 +223,18 @@ describe("the line under the build", () => {
     expect([gone.head, gone.note, gone.warned]).toEqual(["PR #400 is merged", "GitHub not answering. Showing the last list.", false]);
     const fine = standing(at({ checked: justNow }), { now });
     expect([fine.mark, fine.head, fine.note, fine.warned]).toEqual(["ok", "Up to date", "", false]);
+  });
+
+  // Quit and opened again at once, the app was the old build and nothing
+  // said why.
+  test("says why the last update did not go in, whatever the line says now", () => {
+    const notIn = "the app was opened again, so it was left as it is";
+    const said = `The last update did not go in: ${notIn}.`;
+    const ready = standing(at({ phase: "ready", next: "0.3.0-pr400.abcdef0", notIn }), { now });
+    expect([ready.mark, ready.head, ready.note]).toEqual(["new", "A newer build is ready", said]);
+    expect(standing(at({ notIn }), { now }).note).toBe(said);
+    expect(standing(at({ phase: "gone", gone: "pr-400", unlisted: true, notIn }), { now }).note).toBe(`GitHub not answering. Showing the last list. ${said}`);
+    expect(standing(at({ unlisted: true, notIn }), { now }).note).toBe(said);
   });
 
   test("says nothing of GitHub's list while it looks", () => {

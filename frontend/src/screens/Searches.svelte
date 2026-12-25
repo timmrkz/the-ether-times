@@ -20,6 +20,7 @@
   // field, not three, and what it adds is shown on the tab it goes to.
   import Empty from "../components/Empty.svelte";
   import Exclusions from "../components/Exclusions.svelte";
+  import Failed from "../components/Failed.svelte";
   import Find from "../components/Find.svelte";
   import Icon from "../components/Icon.svelte";
   import KindPill from "../components/KindPill.svelte";
@@ -52,7 +53,7 @@
   // end: every job event replaces the job, so the effect reads two
   // booleans that change only then, never the job. A ticket on every
   // read, so an answer older than one already shown is dropped. A read
-  // that fails says why in the page's place.
+  // that fails says why in the page's place, until one was shown.
   let reads = 0;
   function load(): Promise<void> {
     const ticket = ++reads;
@@ -66,7 +67,6 @@
       })
       .catch((e) => {
         if (ticket !== reads) return;
-        page = null;
         problem = errorText(e);
       });
   }
@@ -198,7 +198,7 @@
 <section class="page listing" aria-label="Searches" bind:this={here}>
   <div class="bar">
     <span class="tabs">
-      <Tabs tabs={tabs.map(([value, label]) => ({ value, label, count: count[value] }))} value={tab} onpick={show} />
+      <Tabs tabs={tabs.map(([value, label]) => ({ value, label, count: page ? count[value] : undefined }))} value={tab} onpick={show} />
     </span>
     <span class="tools">
       <span class="field">
@@ -218,8 +218,8 @@
   </div>
   <p class="run-line"><Find line /></p>
 
-  {#if problem}
-    <Empty head="Could not read the searches" line={problem} />
+  {#if !page && problem}
+    <Failed head="Could not read the searches" why={problem} again={load} report="The searches could not be read" />
   {:else if page && empty && tab !== "questions"}
     <Empty head={nothing[tab].head} line={nothing[tab].line} />
   {:else if page}

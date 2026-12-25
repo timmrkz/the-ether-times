@@ -22,6 +22,7 @@
   // list at once.
   import AddField from "../components/AddField.svelte";
   import Empty from "../components/Empty.svelte";
+  import Failed from "../components/Failed.svelte";
   import Icon from "../components/Icon.svelte";
   import KindPill from "../components/KindPill.svelte";
   import Table from "../components/Table.svelte";
@@ -49,7 +50,7 @@
   );
 
   $effect(() => {
-    void tags.load();
+    void tags.load(true);
   });
 
   // A row by its key: a tag's id, a suggestion's link.
@@ -161,7 +162,7 @@
 <section class="page listing" aria-label="Tags" bind:this={here}>
   <div class="bar">
     <span class="tabs">
-      <Tabs tabs={names.map(([value, label]) => ({ value, label, count: counts[value] }))} value={tab} onpick={show} />
+      <Tabs tabs={names.map(([value, label]) => ({ value, label, count: tags.now ? counts[value] : undefined }))} value={tab} onpick={show} />
     </span>
     <span class="tools">
       <AddField
@@ -178,13 +179,15 @@
     </span>
   </div>
   <p class="run-line"></p>
-  {#if tags.now && rows.length === 0}
+  {#if !tags.now}
+    {#if tags.problem}<Failed head="Could not read the tags" why={tags.problem} again={() => tags.load(true)} report="The tags could not be read" />{/if}
+  {:else if rows.length === 0}
     {#if tab === "tags"}
       <Empty head="No tags yet" line="Take one from Suggested, or paste a link to a profile on X or Farcaster into the field above." />
     {:else}
       <Empty head="Nothing suggested" line="Accounts that post, are mentioned, linked or named in the brief's stories show here." />
     {/if}
-  {:else if tags.now}
+  {:else}
     <div class="body">
       <Table {columns} rows={visible} {keyOf} {sorting} {left} ontyping={(k) => (typing = k)}>
         {#snippet room()}

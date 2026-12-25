@@ -48,6 +48,7 @@ const (
 	beforeDir    = "update-before"
 	trialName    = "trial.json"
 	failedName   = "update-failed.json"
+	endedName    = "update-ended.json"
 	// startedWithin is how long Relaunch gives the new build to say it
 	// started. It opens its window in a second or two, and the first start
 	// after an update also has macOS check its signature.
@@ -116,6 +117,44 @@ func failedBuild(folder string) string {
 
 func writeFailed(folder, version string) error {
 	return saveFile(filepath.Join(folder, failedName), map[string]string{"version": version})
+}
+
+// stepEnd is how the last step that puts a build in place ended, in
+// update-ended.json. The step runs before the app's log is open, so it
+// leaves this in the app's folder, and the app takes it up into its log
+// and onto the Updates page, see takeStep in updates.go. A step that went
+// right leaves it too, in place of an older one's that nobody took up.
+type stepEnd struct {
+	// Build is the version it was to put in.
+	Build string `json:"build"`
+	// NotIn is why the build is not in, in words for the page. Empty when
+	// it is in.
+	NotIn string `json:"notIn"`
+	// Why is all that went wrong, what the system said too, for the log.
+	// Empty when nothing did.
+	Why string `json:"why"`
+}
+
+// writeEnded is whole or not at all, since an open app may read it at any
+// moment.
+func writeEnded(fsys afero.Fs, folder string, end stepEnd) error {
+	body, err := json.MarshalIndent(end, "", "  ")
+	if err != nil {
+		return err
+	}
+	return fileio.WriteAtomic(fsys, filepath.Join(folder, endedName), body)
+}
+
+// takeEnded reads how the last step ended and removes the file, so it is
+// said once. One that cannot be removed would be said at every look, so
+// it is not said at all.
+func takeEnded(fsys afero.Fs, folder string) (end stepEnd, ok bool) {
+	path := filepath.Join(folder, endedName)
+	body, err := afero.ReadFile(fsys, path)
+	if err != nil || fsys.Remove(path) != nil || json.Unmarshal(body, &end) != nil {
+		return stepEnd{}, false
+	}
+	return end, true
 }
 
 // undo puts the build before back in place of the build on trial, writes

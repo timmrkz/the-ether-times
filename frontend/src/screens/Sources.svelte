@@ -40,6 +40,7 @@
 
   import Collect from "../components/Collect.svelte";
   import Empty from "../components/Empty.svelte";
+  import Failed from "../components/Failed.svelte";
   import Find from "../components/Find.svelte";
   import Icon from "../components/Icon.svelte";
   import AddField from "../components/AddField.svelte";
@@ -63,6 +64,8 @@
   import { toasts } from "../lib/toast.svelte";
 
   let page = $state<SourcesPage | null>(null);
+  // Why the list could not be read, said in its place while there is none.
+  let problem = $state("");
   let now = $state(new Date());
   let typed = $state("");
   let here = $state<HTMLElement>();
@@ -86,10 +89,14 @@
   // through asks.act, so no page read before it is drawn over it, and
   // Undo waits for the page that holds the row before the row stops
   // showing Removed.
-  const asks = asking(api.sources, (p) => {
-    page = p;
-    now = new Date();
-  });
+  const asks = asking(
+    api.sources,
+    (p) => {
+      page = p;
+      now = new Date();
+    },
+    (e) => (problem = errorText(e)),
+  );
   onDestroy(asks.leave);
 
   // Read again as a collection reads each source and as it ends, so the
@@ -253,7 +260,7 @@
 <section class="page listing" aria-label="Sources" bind:this={here}>
   <div class="bar">
     <span class="tabs">
-      <Tabs tabs={names.map(([value, label]) => ({ value, label, count: tabs[value] }))} value={sourcesShow.tab} onpick={(t) => (sourcesShow.tab = t)} />
+      <Tabs tabs={names.map(([value, label]) => ({ value, label, count: page ? tabs[value] : undefined }))} value={sourcesShow.tab} onpick={(t) => (sourcesShow.tab = t)} />
     </span>
     <!-- The search and Find sources stay together, beside the tabs while
          the search has room for its words and on a row of their own under
@@ -283,9 +290,11 @@
        it finds lands, and while it runs on any tab. Elsewhere how the
        last collection went, beside the sources it read. -->
   <p class="run-line">{#if suggesting || findShows(finding.now)}<Find line />{:else}<Collect line />{/if}</p>
-  {#if page && page.sources.length === 0 && gone.length === 0}
+  {#if !page}
+    {#if problem}<Failed head="Could not read the sources" why={problem} again={asks.now} report="The sources could not be read" />{/if}
+  {:else if page.sources.length === 0 && gone.length === 0}
     <Empty head="No sources yet" line="Paste a link, or search: and words, into the field above, and press Enter." />
-  {:else if page}
+  {:else}
     <div class="body">
       <div class="stats">
         {#each stats(page) as s (s.label)}

@@ -16,6 +16,9 @@
   // asked for it on 15 December 2026, over the rule along the tab's foot.
   // It stands outside the words, so they never move as it comes and goes.
   //
+  // A tab with no count says none, on a page not read yet, where 0 would
+  // say its list is empty, issue 572.
+  //
   // of names whose lists the tabs count, the brief on Today. When it
   // changes, the tabs count other lists, and a ring stops at once rather
   // than running off and filling, since the work did not end, it is only
@@ -30,7 +33,7 @@
     of = "",
     share = false,
   }: {
-    tabs: { value: T; label: string; count: number; busy?: boolean }[];
+    tabs: { value: T; label: string; count?: number; busy?: boolean }[];
     value: T;
     onpick: (value: T) => void;
     label?: string;
@@ -51,8 +54,7 @@
       data-log={t.label}
       onclick={() => onpick(t.value)}
       ><span class="words"
-        >{#if t.busy !== undefined}{#key of}<span class="ring"><Mark done={false} busy={t.busy} label="" bare /></span>{/key}{/if}{t.label}
-        <span class="count num">{t.count}</span></span
+        >{#if t.busy !== undefined}{#key of}<span class="ring"><Mark done={false} busy={t.busy} label="" bare /></span>{/key}{/if}{t.label}{#if t.count !== undefined}{" "}<span class="count num">{t.count}</span>{/if}</span
       ></button
     >
   {/each}

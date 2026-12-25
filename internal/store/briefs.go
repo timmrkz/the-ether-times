@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1125,18 +1126,59 @@ var ErrOut = errors.New("this brief went out already, and stays as it went out")
 
 // ErrSending is an act on a brief Publish is sending: what goes out is
 // the brief as Publish read it, so nothing in it may change until the
-// newsletter service answers. It is an ErrOut too, so work running in
-// the background lets it pass quietly as it does a brief that went
-// out, and only Tim's act says it, in its own words.
+// newsletter service answers. Tim's act says it, in its own words, and
+// work running in the background waits for the answer and tries again,
+// see AfterSend, since a send that fails leaves the brief open. It is an
+// ErrOut too, for what only asks whether the brief takes a change now.
 var ErrSending error = sendingError{}
 
-type sendingError struct{}
+// sendingError is ErrSending, with over closed once the send that refused
+// the change has its answer.
+type sendingError struct{ over <-chan struct{} }
 
 func (sendingError) Error() string {
 	return "this brief is being sent, and takes no change until the newsletter service answers"
 }
 
-func (sendingError) Is(target error) bool { return target == ErrOut }
+func (sendingError) Is(target error) bool { return target == ErrOut || target == ErrSending }
+
+// AfterSend runs work, and once more each time a send refused it, see
+// ErrSending, as soon as that send has its answer: work in the background
+// on a brief whose send fails goes on where it was, issue 563, and on one
+// that went out it is refused with ErrOut. It gives ctx's error when ctx
+// ends the wait. Never for Tim's act, which is told at once, and never
+// called holding a lock his acts take.
+func AfterSend(ctx context.Context, work func() error) error {
+	for {
+		err := work()
+		var sending sendingError
+		if !errors.As(err, &sending) || sending.over == nil {
+			return err
+		}
+		select {
+		case <-sending.over:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+// Free refuses with ErrSending the brief id while Publish sends it, for
+// work that reads how far the brief got before it writes: a brief being
+// sent says it is on its way, and is open again when the send fails.
+func (s *Store) Free(id string) error {
+	s.briefs.Lock()
+	defer s.briefs.Unlock()
+	return s.free(id)
+}
+
+// free is Free with the lock held.
+func (s *Store) free(id string) error {
+	if over, ok := s.held[id]; ok {
+		return sendingError{over}
+	}
+	return nil
+}
 
 // Hold closes the brief id to every act, UpdateOpen and UpdateUnsent,
 // until release is called, so the email Publish sends is the brief as
@@ -1148,17 +1190,21 @@ func (sendingError) Is(target error) bool { return target == ErrOut }
 func (s *Store) Hold(id string) (release func(), err error) {
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
-	if s.held[id] {
-		return nil, ErrSending
+	if err := s.free(id); err != nil {
+		return nil, err
 	}
 	if s.held == nil {
-		s.held = map[string]bool{}
+		s.held = map[string]chan struct{}{}
 	}
-	s.held[id] = true
+	over := make(chan struct{})
+	s.held[id] = over
 	return func() {
 		s.briefs.Lock()
 		defer s.briefs.Unlock()
-		delete(s.held, id)
+		if s.held[id] == over {
+			delete(s.held, id)
+			close(over)
+		}
 	}, nil
 }
 
@@ -1172,16 +1218,17 @@ var ErrEarlier = errors.New("an earlier brief is only read, only the newest take
 // ErrEarlier when it is not the newest, so no act on it reaches the
 // decision log. The research and the drafting of a story, which may
 // still run then, write through UpdateWork. While Publish sends it,
-// see Hold, it is refused with ErrSending. Publishing writes a brief
+// see Hold, it is refused with ErrSending, also once the brief says it is
+// on its way, since the send may still fail. Publishing writes a brief
 // that is out, through UpdateBrief, and Queue and Reject reach a story
 // it did not send, through UpdateUnsent.
 func (s *Store) UpdateOpen(id string, fn func(b *Brief) error) error {
 	return s.UpdateBrief(id, func(b *Brief) error {
+		if err := s.free(id); err != nil {
+			return err
+		}
 		if b.Out() {
 			return ErrOut
-		}
-		if s.held[id] {
-			return ErrSending
 		}
 		if err := s.newest(id); err != nil {
 			return err
@@ -1202,8 +1249,8 @@ func (s *Store) UpdateUnsent(id string, fn func(b *Brief) error) error {
 		if err := s.newest(id); err != nil {
 			return err
 		}
-		if s.held[id] {
-			return ErrSending
+		if err := s.free(id); err != nil {
+			return err
 		}
 		if !b.Out() {
 			return fn(b)
@@ -1459,7 +1506,10 @@ const FirstWindow = 24 * time.Hour
 // it has not started going out and its day is not over, see Brief.Over,
 // or else a new one, whose window starts where the last one's ended, or
 // FirstWindow before now for the first. A new brief starts with the
-// stories queued in the one before, see carryQueued.
+// stories queued in the one before, see carryQueued. While Publish sends
+// the newest it is refused with ErrSending: which of the two it is shows
+// only once the send has its answer, and a next brief begun before a send
+// that fails would leave the last one never sent.
 func (s *Store) OpenBrief(now time.Time) (Brief, error) {
 	b, _, err := s.BriefToCollect(now)
 	return b, err
@@ -1472,6 +1522,9 @@ func (s *Store) BriefToCollect(now time.Time) (b Brief, opened bool, err error) 
 	defer s.briefs.Unlock()
 	last, out, ids, err := s.lastBrief()
 	if err != nil {
+		return Brief{}, false, err
+	}
+	if err := s.free(last.ID); err != nil {
 		return Brief{}, false, err
 	}
 	from := now.Add(-FirstWindow)

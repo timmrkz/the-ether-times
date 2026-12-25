@@ -1096,7 +1096,7 @@ func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, 
 			case err != nil:
 				return err
 			default:
-				if _, err := e.addRound(id, s.ID, drafts, "", true); err != nil {
+				if _, err := e.addRound(ctx, id, s.ID, drafts, "", true); err != nil {
 					return err
 				}
 				r.Drafted++
@@ -1140,9 +1140,9 @@ func (e *Editor) reading(id string, b store.Brief) (reading, error) {
 //
 // A draft tags nobody by itself: Tim tags by hand, with @, as he chose
 // on 21 December 2026, until the drafts are good enough to tag well.
-func (e *Editor) addRound(id, story string, drafts []store.Draft, asked string, first bool) (int, error) {
+func (e *Editor) addRound(ctx context.Context, id, story string, drafts []store.Draft, asked string, first bool) (int, error) {
 	round := -1
-	err := e.Store.UpdateWork(id, story, func(b *store.Brief) error {
+	err := e.work(ctx, id, story, func(b *store.Brief) error {
 		for i := range b.Stories {
 			s := &b.Stories[i]
 			if s.ID != story {
@@ -1317,7 +1317,7 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 			drafts[i].Unread = strings.Join(said, "\n")
 		}
 	}
-	round, err := e.addRound(id, story, drafts, oneLine(asked), false)
+	round, err := e.addRound(ctx, id, story, drafts, oneLine(asked), false)
 	return round, unread, r, err
 }
 

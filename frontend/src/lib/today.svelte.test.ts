@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { StoryRow, Today } from "./api";
 
@@ -8,6 +8,8 @@ const merged = vi.hoisted(() => [] as string[][]);
 const read = vi.hoisted(() => [] as string[]);
 // Answers the reads so far, each with its story.
 const answers = vi.hoisted(() => [] as (() => void)[]);
+// Why the next reads of Today or of a story fail, "" while they do not.
+const broken = vi.hoisted(() => ({ why: "" }));
 async function answered() {
   for (const answer of answers.splice(0)) answer();
   await Promise.resolve();
@@ -20,9 +22,10 @@ const told = vi.hoisted(() => {
 });
 vi.mock("./api", () => ({
   api: {
-    today: () => new Promise(() => {}),
+    today: () => (broken.why ? Promise.reject(broken.why) : new Promise(() => {})),
     story: (id: string) => {
       read.push(id);
+      if (broken.why) return Promise.reject(broken.why);
       return new Promise((done) => answers.push(() => done({ id })));
     },
     merge: (keep: string, gone: string) => {
@@ -186,6 +189,45 @@ describe("take", () => {
     expect(shown()?.queued.map((r) => r.id)).toEqual(["q"]);
     today.take(brief({ made: 6, queued: [] }), true);
     expect(shown()?.made).toBe(6);
+  });
+});
+
+// Issue 572: Today said No stories yet, and a story showed its headline
+// alone, when they could not be read.
+describe("what could not be read", () => {
+  beforeEach(() => {
+    today.close();
+    broken.why = "input/output error";
+  });
+  afterEach(() => (broken.why = ""));
+
+  test("Today says why while it has nothing to show, and no longer once told", async () => {
+    today.now = null;
+    await today.load();
+    expect(today.problem).toBe("input/output error");
+    today.take(brief({}), true);
+    expect(today.problem).toBe("");
+    await today.load();
+    expect(today.problem).toBe("");
+    expect(today.now).not.toBeNull();
+  });
+
+  test("a story says why until it is read, and one read stays as it was", async () => {
+    today.now = brief({});
+    today.show("a");
+    await today.reading;
+    expect([today.shown, today.story, today.storyProblem]).toEqual(["a", null, "input/output error"]);
+    broken.why = "no such file";
+    await today.again("a");
+    expect(today.storyProblem).toBe("no such file");
+    broken.why = "";
+    const again = today.again("a");
+    await answered();
+    await again;
+    expect([today.story?.id, today.storyProblem]).toEqual(["a", ""]);
+    broken.why = "input/output error";
+    await today.again("a");
+    expect([today.story?.id, today.storyProblem]).toEqual(["a", ""]);
   });
 });
 

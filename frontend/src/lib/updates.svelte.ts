@@ -6,7 +6,7 @@
 // wore the warning while the sidebar showed nothing. See
 // docs/UPDATES.md.
 
-import { api, onUpdates, size, type UpdateState } from "./api";
+import { api, errorText, onUpdates, size, type UpdateState } from "./api";
 import { said } from "./said";
 
 // A check that finds nothing is over in a tenth of a second, which is
@@ -99,17 +99,22 @@ const stepWords: Record<string, string> = {
 // the same colour. On 20 December 2026 GitHub answered 503 for a minute,
 // and Tim saw main alone with nothing saying why. The next look asks
 // again.
+//
+// A build that did not go in as the app quit is said in the same note, in
+// any state: the build is found again a moment later and is ready as if
+// nothing had happened, and the app opens as the old build.
 export function standing(
   u: UpdateState | null,
   how: { working?: string; now?: number } = {},
 ): { mark: Mark; head: string; more: string; note: string; warned: boolean } {
-  const s = { ...where(u, how), note: "", warned: false };
+  const notIn = u?.notIn ? `The last update did not go in: ${u.notIn}.` : "";
+  const s = { ...where(u, how), note: notIn, warned: false };
   if (!u?.unlisted || u.off || (u.phase !== "current" && u.phase !== "gone")) return s;
   const pulls = (u.channels ?? []).some((c) => c.id.startsWith("pr-"));
   const list = pulls ? "Showing the last list." : "No pull requests yet.";
   if (s.mark === "ok")
     return { ...s, mark: "warn", warned: true, head: "GitHub not answering", more: `${channelName(following(u))} is up to date. ${list}` };
-  return { ...s, note: `GitHub not answering. ${list}` };
+  return { ...s, note: `GitHub not answering. ${list} ${notIn}`.trim() };
 }
 
 function where(
@@ -292,6 +297,9 @@ export class Updates {
   // What is on screen, which trails what the Go side last said while a
   // check is held.
   shown = $state<UpdateState | null>(null);
+  // Why nothing could be read yet, which the page says in its place. Once
+  // something is shown it stays, and no failed read takes it away.
+  problem = $state("");
   #latest: UpdateState | null = null;
   #lookingSince = 0;
   #held: ReturnType<typeof setTimeout> | undefined;
@@ -326,6 +334,7 @@ export class Updates {
 
   #show(u: UpdateState) {
     this.shown = u;
+    this.problem = "";
     const dot = updatesDot(u);
     if (dot === this.#dot) return;
     this.#dot = dot;
@@ -338,12 +347,16 @@ export class Updates {
   // before the answer to the asking does. The answer is then the older of
   // the two, and it emptied the list again, so it only counts while no
   // event has come since it was asked.
-  ask() {
+  ask(): Promise<void> {
     const at = this.#told;
-    api
+    return api
       .updates()
-      .then((u) => this.#told === at && this.heard(u))
-      .catch(() => {});
+      .then((u) => {
+        if (this.#told === at) this.heard(u);
+      })
+      .catch((e) => {
+        if (!this.shown) this.problem = errorText(e);
+      });
   }
 
   // Listens from the start of the app until it closes.
@@ -352,7 +365,7 @@ export class Updates {
       this.#told++;
       this.heard(u);
     });
-    this.ask();
+    void this.ask();
     return () => {
       off();
       clearTimeout(this.#held);

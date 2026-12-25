@@ -100,6 +100,29 @@ func listedAt(d *store.Data, s *store.Source) bool {
 	return slices.ContainsFunc(d.Sources, func(o *store.Source) bool { return same(o, s) })
 }
 
+// readdress gives s, which moved, the address it is at now. Where another
+// source is listed there already the two are one: the one that is read
+// stays, s when both are not, and the other is removed, so nothing is
+// read twice. One the user removed while it was read stays as it was.
+func readdress(d *store.Data, s *store.Source, address string) {
+	if s.State == store.Removed {
+		return
+	}
+	at := *s
+	at.Readdress(s.Kind, address)
+	for _, o := range d.Sources {
+		if o == s || !same(o, &at) {
+			continue
+		}
+		if o.Due() {
+			s.Was, s.State = s.State, store.Removed
+			return
+		}
+		o.Was, o.State = o.State, store.Removed
+	}
+	s.Address = at.Address
+}
+
 // asLink is a source's address as a link. Every source is one, as Tim
 // asked on 17 December 2026, so a source is named the same way on every
 // site. A build before then kept an X account as @name and a Farcaster

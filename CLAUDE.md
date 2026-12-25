@@ -505,8 +505,9 @@ messages, pull request text, code comments and chat replies.
   with the toast's words in it. A field that was typed wrong is still
   said at the field. Work called off by hand says Stopped with Continue,
   because what it did stays and can be carried on. A page that fails
-  while it is drawn says so in its place, `Page.svelte`, with Try again
-  and Report, and the sidebar carries on.
+  while it is drawn, or cannot be read, and a story that cannot be read,
+  says so in its place, `Failed.svelte`, with Try again and Report, and
+  the sidebar carries on. Nothing says it is empty before it was read.
 - **What the app can do by itself, it does, once asked.** Collect on
   Today starts the chain: the collection, then grouping, judging and
   drafting in the background, and a few searches for new sources.
@@ -754,7 +755,9 @@ messages, pull request text, code comments and chat replies.
   December 2026.
   Publish, one split button whose icon turns it over between Send a test
   and Publish, kept, is first in the head of the preview of the email and
-  nowhere else, as the user asked on 15 December 2026. It goes to every
+  nowhere else, as the user asked on 15 December 2026. It cannot be pressed
+  while a Collect, research or writing runs or waits its turn, on a story
+  in any list, as they asked on 25 December 2026. It goes to every
   place switched on under Publish to in Settings, a tile each, as the
   user chose on 18 December 2026. Substack lets no app post, so with it
   on a copy button shows on the subject and the email while the pointer

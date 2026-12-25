@@ -39,6 +39,8 @@
   import Split from "./Split.svelte";
   import { api } from "../lib/api";
   import { cashtagsHold, failedStories, failing, later, out, placeWords, postWords, publishWords, sendWords, socialWords } from "../lib/brief";
+  import { works } from "../lib/collecting";
+  import { collecting } from "../lib/collecting.svelte";
   import { toasts } from "../lib/toast.svelte";
   import { preview } from "../lib/preview.svelte";
   import { today } from "../lib/today.svelte";
@@ -72,6 +74,11 @@
   // A story with more cashtags than X takes keeps the brief from going
   // out, as Tim asked on 21 December 2026: the preview shows them in red.
   const held = $derived(preview.now?.brief === t?.brief && cashtagsHold(preview.now));
+  // While the app works on the brief it may still change, so Publish
+  // cannot be pressed, as Tim asked on 25 December 2026. Go refuses it
+  // too. Send a test can, and so can the mark of an earlier brief, which
+  // no work changes.
+  const working = $derived(works(collecting.now, today.redrafting.length + today.researching.length));
   const earlierCopied = $derived(!!t?.earlier && markOnly && step === "email copied");
   // The brief's thread on X once the email went out, while a post of it
   // is not out, so Publish offers Post the rest in its place, and says
@@ -98,7 +105,7 @@
   // The box shows the brief as it is now, its checks with it, so it is
   // read before the box opens.
   async function ask() {
-    if (busy || gone || !t?.brief || noPlace || held) return;
+    if (busy || gone || !t?.brief || noPlace || held || (working && !earlierCopied)) return;
     // Marked sent before the email was copied, there is nothing yet that
     // went out: said in a toast, since the box is for what can't be taken
     // back.
@@ -170,7 +177,7 @@
          search. -->
     <button data-log="Published" disabled>{publishWords(step, link, false, !!preview.now?.stopped && preview.now.brief === t.brief)}</button>
   {:else}
-    <button data-log="Publish" disabled={busy || noPlace || held || !t?.brief || (!earlierCopied && (t?.in_brief.length ?? 0) === 0)} onclick={ask}
+    <button data-log="Publish" disabled={busy || noPlace || held || !t?.brief || (!earlierCopied && (working || (t?.in_brief.length ?? 0) === 0))} onclick={ask}
       >{markOnly ? (preview.marking ? "Marking" : "Publish") : publishWords(step, link, busy)}</button
     >
   {/if}

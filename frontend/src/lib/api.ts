@@ -856,6 +856,8 @@ export interface UpdateState {
   // system said, as it said it, for a report.
   problem: string;
   detail: string;
+  // Why the last build that was to go in did not, until Check or a pick.
+  notIn?: string;
 }
 
 export function onUpdates(fn: (u: UpdateState) => void): () => void {
@@ -1288,6 +1290,9 @@ export interface StoryRow {
   // How many runs of research the story had, absent for none, or once
   // Undo set what it found aside.
   research_runs?: number;
+  // Changes with anything the pane shows of its cards, a sentence turned
+  // red too, absent for a story with none, see review.Row.Stamp.
+  stamp?: string;
 }
 
 // One story as its pane shows it.

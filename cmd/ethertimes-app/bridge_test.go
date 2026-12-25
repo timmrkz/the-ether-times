@@ -32,7 +32,8 @@ package main
 // open pull requests in the walk of Updates, until POST /github/up. POST
 // /github/publish opens pull request 21 there with a build of its own,
 // and POST /github/hold keeps every channel's entry from answering until
-// POST /github/release.
+// POST /github/release. POST /step/wrong leaves there what the step that
+// puts a build in place leaves when the app was opened again meanwhile.
 
 import (
 	"archive/zip"
@@ -55,6 +56,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/spf13/afero"
 
 	"ethertimes/internal/collect"
 	"ethertimes/internal/discover"
@@ -421,6 +424,14 @@ func bridgeService(t *testing.T) *EtherTimes {
 	// every link of the brief answers.
 	s.service = &fakeGhost{}
 	emailing(t, s)
+	// The one Ghost site of a walk has a domain of its own, and any other
+	// address answers nothing.
+	s.ghostAt = func(_ context.Context, host string) (string, error) {
+		if host == "theethertimes.ghost.io" || host == "theethertimes.example" {
+			return "theethertimes.ghost.io", nil
+		}
+		return "", fmt.Errorf("no Ghost Admin answers at %s", host)
+	}
 	s.getLink = func(context.Context, string) error { return nil }
 	// Substack stood in for: the clipboard takes what it is given, a new
 	// post opens nowhere, and the feed shows no post, so Mark sent asks.
@@ -622,6 +633,7 @@ func TestWalks(t *testing.T) {
 			// of signed builds of its own, as the tests of updating do,
 			// running main's build. Every other walk is told nothing
 			// is followed.
+			steps := afero.NewMemMapFs()
 			if name == "updates" {
 				cs = newChannelServer(t)
 				cs.publish(t, published...)
@@ -630,6 +642,7 @@ func TestWalks(t *testing.T) {
 				// A Mac that can build, whose build never ends by itself.
 				u.builder = &fakeBuilder{newest: pushed, hold: make(chan struct{})}
 				u.state.CanBuild = true
+				u.stepSaid = func() (stepEnd, bool) { return takeEnded(steps, "/app") }
 				s.updates, o.updates = u, true
 			}
 			g := &gate{}
@@ -678,6 +691,12 @@ func TestWalks(t *testing.T) {
 			// published, and the entries held and let go, so a walk sees
 			// what the channel list says before they are read. For the
 			// walk of Updates.
+			const openedAgain = "the app was opened again, so it was left as it is"
+			mux.HandleFunc("POST /step/wrong", func(w http.ResponseWriter, _ *http.Request) {
+				if err := writeEnded(steps, "/app", stepEnd{NotIn: openedAgain, Why: openedAgain}); err != nil {
+					http.Error(w, err.Error(), http.StatusInternalServerError)
+				}
+			})
 			mux.HandleFunc("POST /github/{what}", func(w http.ResponseWriter, r *http.Request) {
 				if cs == nil {
 					http.Error(w, "only the walk of Updates reads GitHub", http.StatusNotFound)

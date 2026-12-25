@@ -252,7 +252,8 @@ const (
 	// NoAnswer is a site the model gave no answer for that fits.
 	NoAnswer = "no answer"
 	// Copy is a source whose posts are mostly pages a source the app
-	// reads gave already, see copied.
+	// reads gave already, see copied, or one that moved to the address
+	// of a source the app has, see newest.
 	Copy = "copy"
 	// NoPosts is a site on a wire's trail that no kind reads, so nothing
 	// shows that it publishes news. One page that told news, a notice in
@@ -705,13 +706,17 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 		if told != nil {
 			told(Progress{Step: StepRead, Done: i, Total: total})
 		}
-		newest, titles, recent, worth := f.newest(ctx, c.Source)
+		src := c.Source
+		newest, titles, recent, worth := f.newest(ctx, &src)
 		if ctx.Err() != nil {
 			break
 		}
-		src := c.Source
 		failed := []string{Quiet}
-		if copied(recent, seen) {
+		again := false
+		if key := keyOf(src.Kind, src.Address); src.Address != c.Source.Address {
+			again, known[key] = known[key], true
+		}
+		if again || copied(recent, seen) {
 			// A copy of a source the app reads is left out before the
 			// model is asked anything of it.
 			failed = []string{Copy}

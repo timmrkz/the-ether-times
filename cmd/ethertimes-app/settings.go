@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -182,6 +183,13 @@ func (s *EtherTimes) EditorSettings() []istore.Setting {
 // told Today again once a change is saved, and it shows the change
 // without waiting for the next act on a story.
 func (s *EtherTimes) SetEditorSetting(key, text string) error {
+	if key == istore.GhostAddress {
+		at, err := s.ghostSite(text)
+		if err != nil {
+			return err
+		}
+		text = at
+	}
 	value, err := istore.SettingText(key, text)
 	if err != nil {
 		return err
@@ -194,6 +202,22 @@ func (s *EtherTimes) SetEditorSetting(key, text string) error {
 	}
 	s.storiesChanged()
 	return nil
+}
+
+// ghostTime is how long the address of a Ghost site has to answer before
+// it is refused, since the field waits on it.
+const ghostTime = 10 * time.Second
+
+// ghostSite is the address of the Ghost site typed as text, the one its
+// Admin API answers at, see ghost.Address, or "" for none.
+func (s *EtherTimes) ghostSite(text string) (string, error) {
+	host, err := istore.GhostHost(text)
+	if err != nil || host == "" || s.ghostAt == nil {
+		return host, err
+	}
+	ctx, done := context.WithTimeout(context.Background(), ghostTime)
+	defer done()
+	return s.ghostAt(ctx, host)
 }
 
 // Budgets are what each paid API spent this month and may spend.

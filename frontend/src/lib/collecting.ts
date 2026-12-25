@@ -53,6 +53,12 @@ const stages: Record<Collecting["stage"], { word: CollectView["button"]; says: (
 // The steps of a collection, in the order they run.
 const runSteps = ["", "group", "judge", "draft"] as const;
 
+// Whether the app works on the brief now: a collection runs, or Research
+// or Write on a story in any list, running or waiting its turn, worked of
+// them. Today pulses for it, and Publish waits for it, as Tim asked on 25
+// December 2026.
+export const works = (c: Collecting | null, worked: number): boolean => worked > 0 || !!c?.running;
+
 // Which pages of the sidebar wear the pulse, `.dot.busy` in app.css,
 // for work running out of sight. Sources or Searches pulses while Find
 // sources runs, whichever it was pressed on, finding, "" for neither.
@@ -64,7 +70,7 @@ const runSteps = ["", "group", "judge", "draft"] as const;
 // sources and grouping name no story yet and are still Today's work,
 // and a story judged after Done keeps its tick but is still worked on.
 export function pulses(c: Collecting | null, finding: "sources" | "searches" | "", worked: number): { sources: boolean; searches: boolean; today: boolean } {
-  return { sources: finding === "sources", searches: finding === "searches", today: worked > 0 || !!c?.running };
+  return { sources: finding === "sources", searches: finding === "searches", today: works(c, worked) };
 }
 
 // at as the clock on the wall says it, 13:02.

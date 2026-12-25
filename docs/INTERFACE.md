@@ -291,6 +291,11 @@ the page says. The icon is now moved by the page, by `top` in
   each took 1.4 seconds. What a screen reads again at every step of a run
   goes through `asking` in `frontend/src/lib/asking.ts`: one ask at a
   time, and nothing read before an act was saved is drawn over it.
+- Today said No stories yet, Sources counted 0 of everything and Updates
+  was an empty page when Go could not read them, as if all were gone. A
+  read that fails with nothing shown yet keeps why, and its page shows it
+  in `Failed.svelte`, and a page says it is empty only once a read has
+  said so. What was shown before stays when a later read fails.
 - A field with the keyboard in it is the hand's until it is left. A card
   typed into was made again as drafts landed, so the next letters pressed
   Today's keys, and WebKit, which tells no field it was removed, saved an

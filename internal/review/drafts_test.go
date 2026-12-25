@@ -1137,7 +1137,9 @@ func TestAStoryTypedIntoInTheEmailIsItsDraft(t *testing.T) {
 
 // The check of Tim's words marks the sentences the sources say otherwise
 // on every card that has them, takes the mark off one they no longer do,
-// and leaves his words, the numbers marked before and the log alone.
+// and leaves his words, the numbers marked before and the log alone. The
+// row says so, since the window reads the story open again only once its
+// row changed, issue 589.
 func TestTheCheckOfYourWordsMarksThemOnTheCard(t *testing.T) {
 	t.Parallel()
 	r, brief := fourDrafts(t)
@@ -1154,7 +1156,17 @@ func TestTheCheckOfYourWordsMarksThemOnTheCard(t *testing.T) {
 		}
 		return out
 	}
-	lines := len(acts(t, r))
+	stamp := func() string {
+		t.Helper()
+		for _, row := range today(t, r, brief).InBrief {
+			if row.ID == "a" {
+				return row.Stamp
+			}
+		}
+		t.Fatal("no row of the story")
+		return ""
+	}
+	lines, unmarked := len(acts(t, r)), stamp()
 	for _, c := range []struct {
 		name    string
 		found   []stories.Checked
@@ -1165,6 +1177,7 @@ func TestTheCheckOfYourWordsMarksThemOnTheCard(t *testing.T) {
 		{"wrong again", []stories.Checked{wrong}, false, []string{wrong.Text, wrong.Text}},
 		{"right now", []stories.Checked{{Text: wrong.Text}}, true, []string{"", ""}},
 	} {
+		before := stamp()
 		changed, err := r.WordsChecked(brief, "a", c.found)
 		if err != nil || changed != c.changed {
 			t.Errorf("%s: changed %v, err %v, want %v", c.name, changed, err, c.changed)
@@ -1172,6 +1185,12 @@ func TestTheCheckOfYourWordsMarksThemOnTheCard(t *testing.T) {
 		if got := marks(); !slices.Equal(got, c.want) {
 			t.Errorf("%s: marked %q, want %q", c.name, got, c.want)
 		}
+		if got := stamp() != before; got != c.changed {
+			t.Errorf("%s: the row changed %v, want %v", c.name, got, c.changed)
+		}
+	}
+	if got := stamp(); got != unmarked {
+		t.Errorf("with its mark gone the row says %q, want %q as before it", got, unmarked)
 	}
 	if got := len(acts(t, r)); got != lines {
 		t.Errorf("%d lines in the log, want the %d before: a mark is no act", got, lines)

@@ -1,11 +1,18 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/spf13/afero"
 
 	"ethertimes/internal/standin"
 )
@@ -79,6 +86,7 @@ func testStep(t *testing.T, target, from string, wait func(int, time.Duration) b
 		launch:     func(string) error { t.Error("the step on quit opened an app"); return nil },
 		started:    func(string, time.Duration) bool { t.Error("the step on quit waited for a start"); return false },
 		stop:       func(int) { t.Error("the step on quit ended a program") },
+		say:        func(stepEnd) {},
 	}
 }
 
@@ -248,6 +256,164 @@ func TestQuittingWithABuildReadyInstallsIt(t *testing.T) {
 	}
 }
 
+// How a step ended is there for the app before any app is opened, so the
+// build before, opened again on Relaunch, takes it up as it starts. On
+// quit, where nothing is opened, it is there too. The page is told only
+// when the build is not in, in words without the system's, and the log is
+// told all of it.
+//
+// On the real disk: an update moves a bundle.
+func TestTheStepSaysHowItEndedBeforeItOpensAnApp(t *testing.T) {
+	const wentIn = `page "" log ""`
+	const doesNotStart = `page "the new build does not start, so the app was left as it is" log "the new build does not start, so the app was left as it is: Library not loaded"`
+	const putBack = "0.3.0-main.5 did not say it started within 1m0s, so the build before was put back"
+	doesNotLoad := func(s *installStep) {
+		s.loads = func(string) error { return errors.New("Library not loaded") }
+	}
+	neverStarts := func(s *installStep) {
+		s.started = func(string, time.Duration) bool { return false }
+	}
+	opensNothing := func(s *installStep) {
+		neverStarts(s)
+		opens := s.launch
+		s.launch = func(app string) error { return errors.Join(opens(app), errors.New("exit status 1")) }
+	}
+	// A copy somebody opened holds the folder, so the new build stays in.
+	openedMeanwhile := func(s *installStep) {
+		s.started = func(string, time.Duration) bool {
+			_, quit := openCopy(t, s.folder)
+			t.Cleanup(quit)
+			return false
+		}
+	}
+	for _, c := range []struct {
+		name string
+		open bool
+		goes func(s *installStep)
+		// ends is how run ends, "" when nothing went wrong.
+		ends string
+		want []string
+	}{
+		{"right on quit", false, func(*installStep) {}, "", []string{wentIn}},
+		{"right on Relaunch", true, func(s *installStep) { s.started = func(string, time.Duration) bool { return true } }, "", []string{wentIn, "opened new"}},
+		{"on quit", false, doesNotLoad, "Library not loaded", []string{doesNotStart}},
+		{"on Relaunch", true, doesNotLoad, "Library not loaded", []string{doesNotStart, "opened old"}},
+		{"undone", true, neverStarts, putBack, []string{wentIn, "opened new", fmt.Sprintf("page %q log %q", putBack, putBack), "opened old"}},
+		{"undone and not opened", true, opensNothing, "exit status 1", []string{
+			wentIn, "opened new", fmt.Sprintf("page %q log %q", putBack, putBack), "opened old", fmt.Sprintf("page %q log %q", putBack, putBack+": exit status 1"),
+		}},
+		{"in, but it could not be undone", true, openedMeanwhile, "another copy of the app is open", []string{
+			wentIn, "opened new", `page "" log "0.3.0-main.5 did not say it started within 1m0s: another copy of the app is open, so the build before was not put back"`,
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			target, from := twoBuilds(t)
+			s := testStep(t, target, from, quitAt)
+			var did []string
+			s.open = c.open
+			s.launch = func(app string) error { did = append(did, "opened "+says(t, app)); return nil }
+			s.say = func(end stepEnd) {
+				if end.Build != s.version {
+					t.Errorf("said of the build %q", end.Build)
+				}
+				did = append(did, fmt.Sprintf("page %q log %q", end.NotIn, end.Why))
+			}
+			c.goes(&s)
+			if err := s.run(); (err != nil) != (c.ends != "") || err != nil && !strings.Contains(err.Error(), c.ends) {
+				t.Errorf("the step ended with %v, want %q", err, c.ends)
+			}
+			if !slices.Equal(did, c.want) {
+				t.Errorf("the step\n%s\nwant\n%s", strings.Join(did, "\n"), strings.Join(c.want, "\n"))
+			}
+		})
+	}
+}
+
+// The app takes up how the last step ended once. A step that went wrong
+// and was not taken up before the next one went right is not the last
+// word.
+func TestTheEndOfTheLastStepIsTakenUpOnce(t *testing.T) {
+	t.Parallel()
+	fsys := afero.NewMemMapFs()
+	if end, ok := takeEnded(fsys, "/app"); ok {
+		t.Errorf("before any step it took up %+v", end)
+	}
+	wrong := stepEnd{Build: "0.3.0-main.5", NotIn: "the new build is not there", Why: "the new build is not there: no such file"}
+	right := stepEnd{Build: "0.3.0-main.6"}
+	for _, ends := range [][]stepEnd{{wrong}, {wrong, right}} {
+		for _, end := range ends {
+			if err := writeEnded(fsys, "/app", end); err != nil {
+				t.Fatal(err)
+			}
+		}
+		last := ends[len(ends)-1]
+		if got, ok := takeEnded(fsys, "/app"); !ok || got != last {
+			t.Errorf("after %+v it took up %+v", ends, got)
+		}
+		if got, ok := takeEnded(fsys, "/app"); ok {
+			t.Errorf("it took up %+v again", got)
+		}
+	}
+}
+
+// A step whose build is not in shows on Updates, in words without the
+// system's, at the app's own look too, since an app opened again while
+// the step was at work is open before the step gives up. It stays while
+// the build is found again and gets ready, and goes with a pick, or with
+// Check before the page hears another word. The app's log has all of it,
+// once. Not in parallel, since the app's log is the process's.
+func TestAnUpdateThatDidNotGoInSaysWhy(t *testing.T) {
+	wrong := stepEnd{Build: "0.3.0-main.5", NotIn: "the new build is not there", Why: "the new build is not there: no such file"}
+	for name, hand := range map[string]func(c *updating){
+		"pick":  func(c *updating) { _ = c.Follow("main") },
+		"check": func(c *updating) { c.checkNow() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, read := testLog(t)
+			cs := newChannelServer(t)
+			cs.publish(t, [3]string{"main", "0.3.0-main.5", "main"})
+			var mu sync.Mutex
+			var pressed bool
+			c := updatingFor(t, cs, false, "main", "", "0.3.0-main.4", func(s UpdateState) {
+				mu.Lock()
+				defer mu.Unlock()
+				if pressed && s.NotIn != "" {
+					t.Errorf("after the %s the page is told %q again", name, s.NotIn)
+				}
+			})
+			cleanStaged(t, c)
+			fsys := afero.NewMemMapFs()
+			c.stepSaid = func() (stepEnd, bool) { return takeEnded(fsys, "/app") }
+			c.check()
+			if s := c.State(); s.NotIn != "" || s.Phase != "ready" {
+				t.Fatalf("before any step the state is %+v", s)
+			}
+			if err := writeEnded(fsys, "/app", wrong); err != nil {
+				t.Fatal(err)
+			}
+			c.check()
+			c.check()
+			if s := c.State(); s.NotIn != wrong.NotIn || s.Phase != "ready" {
+				t.Errorf("after the step the state says %q in phase %s, want %q and ready", s.NotIn, s.Phase, wrong.NotIn)
+			}
+			var logged []any
+			for _, l := range read() {
+				if l["msg"] == "putting an update in went wrong" {
+					logged = append(logged, l["build"], l["why"])
+				}
+			}
+			if !slices.Equal(logged, []any{wrong.Build, wrong.Why}) {
+				t.Errorf("the log says %q, want once %q", logged, wrong.Why)
+			}
+			mu.Lock()
+			pressed = true
+			mu.Unlock()
+			hand(c)
+			waitDone(t, c, "nothing said of the step", func(s UpdateState) bool { return s.NotIn == "" && s.Phase == "ready" })
+		})
+	}
+}
+
 // When the app starts, it removes what updating left in a folder once it
 // is old, and only what is The Ether Times's.
 //
@@ -271,12 +437,10 @@ func TestOldLeftoversAreRemoved(t *testing.T) {
 	}
 	day := 24 * time.Hour
 	gone := []string{
-		put("ethertimes-install-1.log", "went wrong", 8*day),
 		put("wails-update-2.log", "helper start: target=/Applications/The Ether Times.app", 2*day),
 		unpacked("wails-update-3", "The Ether Times.app", 2*day),
 	}
 	kept := []string{
-		put("ethertimes-install-4.log", "went wrong yesterday", day),
 		put("wails-update-5.log", "helper start: target=/Applications/The Ether Times.app", time.Hour),
 		unpacked("wails-update-6", "The Ether Times.app", time.Hour),
 		// Another app made with Wails.

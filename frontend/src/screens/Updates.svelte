@@ -12,6 +12,7 @@
   // Updates in the app menu. See docs/UPDATES.md.
   import { onDestroy, onMount } from "svelte";
   import { api, errorText } from "../lib/api";
+  import Failed from "../components/Failed.svelte";
   import Icon from "../components/Icon.svelte";
   import Info from "../components/Info.svelte";
   import Pick from "../components/Pick.svelte";
@@ -31,7 +32,7 @@
   async function check() {
     if (!update) return;
     problem = "";
-    updates.heard({ ...update, phase: "checking" });
+    updates.heard({ ...update, notIn: "", phase: "checking" });
     try {
       await api.checkForUpdates();
     } catch (e) {
@@ -45,7 +46,7 @@
   async function follow(channel: string) {
     if (!update) return;
     problem = "";
-    updates.heard({ ...update, picked: channel, gone: "", ended: "", building: "", failed: "", next: "", phase: "checking" });
+    updates.heard({ ...update, picked: channel, gone: "", ended: "", building: "", failed: "", notIn: "", next: "", phase: "checking" });
     try {
       await api.followChannel(channel);
     } catch (e) {
@@ -328,6 +329,8 @@
         {/if}
       </div>
     </div>
+  {:else if updates.problem}
+    <Failed head="Could not read the updates" why={updates.problem} again={() => updates.ask()} report="The updates could not be read" />
   {/if}
 </section>
 

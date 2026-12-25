@@ -25,10 +25,21 @@ import (
 // for it on 4 of 16 nights in December 2026, and called it cancelled.
 // When that is all that went wrong, GitHub skips the job tell of the run,
 // so again.yml, which runs when the run has ended, does the rest, see
-// again below: it runs the jobs once more, and a second try that finds no
-// runner either it tells. One beside a job that failed is told with it.
+// again below: it runs the jobs again, and the last of a night's tries,
+// nightTries, that finds no runner either it tells. One beside a job that
+// failed is told with it.
 // Either way with the commit the workflow last passed on, since nothing
 // has tested that job after it.
+
+// nightTries is how often a run on the schedule is tried in all while no
+// runner takes its jobs. GitHub gives a job up after about 15 minutes
+// without a runner, so five tries look for a Mac for about an hour and a
+// quarter. It was two until 25 December 2026: from 22 to 25 December four
+// of eight nightly runs had a job that found none in its half hour, and in
+// three of the four another job got a Mac within 65 minutes of the run's
+// start. A try that finds none uses no machine, but for the minute
+// again.yml runs on Linux.
+const nightTries = 5
 
 // failedLabels are the labels the issue opens with: a failing test is
 // critical, see Priority and size in docs/WORKFLOW.md, and one pull
@@ -41,7 +52,7 @@ func failedTitle(workflow string) string { return workflow + " failed on main" }
 
 // failedLine is the line a failure adds: when, the run, the commit, the
 // jobs that failed, each with its link, those that ran out of time, and
-// the jobs no runner took on the run's second try either, with the commit
+// the jobs no runner took on the run's last try either, with the commit
 // the workflow last passed on, since.
 func failedLine(when time.Time, runURL, commit string, jobs []job, since string) string {
 	var failed, late, unrun []string
@@ -187,8 +198,8 @@ func failedCommand(args []string, gh gitHub, now time.Time, log io.Writer) error
 }
 
 // again sees to a scheduled run on main whose only trouble was jobs no
-// runner took, when the run has ended, see again.yml. After its first try
-// it runs those jobs once more. After its second it tells of them, since
+// runner took, when the run has ended, see again.yml. It runs those jobs
+// again until nightTries are used up. After the last it tells of them, since
 // GitHub skips the job tell of such a run: on 18, 22 and 23 December 2026
 // a nightly found no Mac twice and nobody heard. A job that failed of
 // itself is told by tell, see failed. When GitHub does not run the jobs
@@ -206,14 +217,14 @@ func again(gh gitHub, workflow, runURL, commit string, attempt int, now time.Tim
 		fmt.Fprintln(log, "A job of the run failed of itself, or none failed, so nothing is run again.")
 		return nil
 	}
-	if attempt > 1 {
+	if attempt >= nightTries {
 		return tell(gh, workflow, runURL, commit, run, jobs, now, log)
 	}
 	if err := gh.rerunFailed(run); err != nil {
 		fmt.Fprintf(log, "::error::GitHub did not run %s again: %v\n", names(jobs), err)
 		return errors.Join(err, tell(gh, workflow, runURL, commit, run, jobs, now, log))
 	}
-	fmt.Fprintf(log, "::notice::No runner took %s, so the run's failed jobs run once more.\n", names(jobs))
+	fmt.Fprintf(log, "::notice::No runner took %s, so the run's failed jobs run again, try %d of %d.\n", names(jobs), attempt+1, nightTries)
 	return nil
 }
 

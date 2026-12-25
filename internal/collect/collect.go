@@ -248,6 +248,9 @@ type Outcome struct {
 	Source  int64
 	Kind    store.SourceKind
 	Address string
+	// Moved is the address it is at now, when it moved since it was
+	// added, see sources.Result.Address.
+	Moved string
 	store.Collection
 	// Given is how many items the source gave, and Seen how many of them
 	// the collection had already, so the log says why a read found
@@ -300,8 +303,18 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	c.one.Lock()
 	defer c.one.Unlock()
 	now := c.Store.Now()
-	brief, opened, err := c.Store.BriefToCollect(now)
+	var brief store.Brief
+	var opened bool
+	// Collect pressed while Publish sends waits for the answer, which says
+	// whether the brief goes on or the next one starts.
+	err := store.AfterSend(ctx, func() (err error) {
+		brief, opened, err = c.Store.BriefToCollect(now)
+		return err
+	})
 	if err != nil {
+		if ctx.Err() != nil {
+			return Result{Stopped: true}, nil
+		}
 		return Result{}, err
 	}
 	// Told before the briefs before it are read, which takes a while
@@ -829,11 +842,13 @@ type writer struct {
 }
 
 // reach is how far a read of a source came: the cursor the next one
-// carries on from, and whether it was read whole, so its ReadTo moves.
-// The two are kept together or not at all.
+// carries on from, whether it was read whole, so its ReadTo moves, and
+// the address it is at now when it moved. They are kept together or not
+// at all: a cursor of the new address is no cursor of the old one.
 type reach struct {
-	cursor string
-	whole  bool
+	cursor  string
+	whole   bool
+	address string
 }
 
 // movedTo is the page a source now gives for one of its findings.
@@ -863,10 +878,7 @@ func (w *writer) flush() {
 			w.failed(err)
 			return
 		}
-		err = w.c.Store.UpdateBrief(w.brief, func(b *store.Brief) error {
-			if b.Out() {
-				return store.ErrOut
-			}
+		read := func(b *store.Brief) error {
 			for i, it := range b.Items {
 				// A link Tim fixed by hand stays as he gave it, one
 				// fixed while this collection ran too, see linked.
@@ -887,7 +899,11 @@ func (w *writer) flush() {
 				b.Window.To = w.at
 			}
 			return nil
-		})
+		}
+		// A brief Publish is sending is waited for, on a stop too, since what
+		// was read was paid for: when the send fails the brief is open and
+		// takes it, see store.AfterSend.
+		err = store.AfterSend(context.Background(), func() error { return w.c.Store.UpdateOpen(w.brief, read) })
 		if errors.Is(err, store.ErrOut) {
 			// The brief went out while the sources were read, Publish
 			// pressed during a Collect, and nothing groups a brief that
@@ -927,6 +943,9 @@ func (w *writer) flush() {
 			s.Cursor = to.cursor
 			if to.whole {
 				s.ReadTo = w.at
+			}
+			if to.address != "" {
+				readdress(d, s, to.address)
 			}
 		}
 		return nil
@@ -1031,7 +1050,7 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 		if w.reached == nil {
 			w.reached = map[int64]reach{}
 		}
-		w.reached[src.ID] = reach{cursor: r.res.Cursor, whole: r.err == nil && r.skipped == "" && !r.res.Left}
+		w.reached[src.ID] = reach{cursor: r.res.Cursor, whole: r.err == nil && r.skipped == "" && !r.res.Left, address: r.res.Address}
 	}
 	err := w.c.Store.Update(func(d *store.Data) error {
 		for _, s := range d.Sources {
@@ -1053,7 +1072,7 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 	}
 	if w.told != nil {
 		w.told(Progress{Done: w.done, Total: w.total, Found: w.result.Found, New: fresh,
-			Last: Outcome{Source: src.ID, Kind: src.Kind, Address: src.Address, Collection: health,
+			Last: Outcome{Source: src.ID, Kind: src.Kind, Address: src.Address, Moved: r.res.Address, Collection: health,
 				Given: len(r.res.Items), Seen: seen, Walk: r.res.Walk, Tries: tries}})
 	}
 }

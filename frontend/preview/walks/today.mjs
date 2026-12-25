@@ -1781,14 +1781,24 @@ try {
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
   await briefIs(first);
 
-  say("A sentence typed into a card that the story's sources say otherwise turns red once the field is left, a line of opinion beside it does not, and put right it is plain again, as the user asked on 23 December 2026");
+  say("A sentence typed into a card that the story's sources say otherwise turns red once the check has answered, a line of opinion beside it does not, and put right it is plain again, as the user asked on 23 December 2026");
   const redWords = () => page.evaluate(() => [...(CSS.highlights.get("unstated") ?? [])].map((r) => r.toString()));
   await press("e");
   await page.keyboard.press("Enter");
   await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
   await page.keyboard.press("Control+End");
   await page.keyboard.type(" The teams met on a Sunday. I like it.");
+  // The check answers long after the field was left and the story read
+  // again, as it does on the user's Mac, and nothing else changes the
+  // story by then, issue 589.
+  await fetch(new URL("/model/hold-all", url), { method: "POST" });
+  const wordsLogged = () => page.evaluate(() => window.__calls.filter((c) => c.name === "EditDone" && c.drawn).length);
+  const loggedBefore = await wordsLogged();
   await page.keyboard.press("Escape");
+  await until((n) => window.__calls.filter((c) => c.name === "EditDone" && c.drawn).length > n, loggedBefore);
+  await settled();
+  expect((await redWords()).length === 0, `${JSON.stringify(await redWords())} is red before the check answered`);
+  await fetch(new URL("/model/release", url), { method: "POST" });
   await until(() => [...(CSS.highlights.get("unstated") ?? [])].map((r) => r.toString()).join("|") === "The teams met on a Sunday.");
   await press("e");
   await page.keyboard.press("Enter");
@@ -4103,15 +4113,38 @@ try {
   await page.locator('nav.pages button[aria-label="Sources"]').click();
   await page.getByLabel("Search sources").waitFor();
 
+  say("A story that cannot be read says so under its headline with why, Try again and Report, and Try again brings its drafts and its note back, issue 572");
+  await page.locator('nav.pages button[aria-label="Today"]').click();
+  await tab("brief");
+  await page.locator(".today .rows .row").first().click();
+  await page.locator(".pane").getByRole("button", { name: "Close", exact: true }).click();
+  const storyGone = "the story could not be read: input/output error";
+  await page.route("**/call", (route) => (route.request().postDataJSON().name.endsWith(".Story") ? route.fulfill({ status: 500, body: storyGone }) : route.continue()));
+  const unreadRow = page.locator(".today .rows .row").first();
+  const unreadHeadline = await unreadRow.locator(".headline").textContent();
+  await unreadRow.click();
+  const unread = page.locator(".pane .empty", { hasText: "Could not read the story" });
+  await unread.waitFor();
+  expect((await open()) === unreadHeadline && (await unread.innerText()).includes(storyGone), `the pane reads ${await page.locator(".pane").innerText()}`);
+  expect((await page.locator(".pane textarea").count()) === 0, "a story that could not be read still shows a field for its note");
+  await unread.getByRole("button", { name: "Report", exact: true }).click();
+  await until((why) => window.__calls.some((c) => c.name === "ReportAbout" && c.args[0] === `A story could not be read. ${why}`), storyGone);
+  await page.unroute("**/call");
+  await unread.getByRole("button", { name: "Try again", exact: true }).click();
+  await unread.waitFor({ state: "detached" });
+  await page.locator(".pane textarea").first().waitFor();
+
   // The forum thread typed as a link was refused on purpose, and said at
   // the field, see the step on fixing the main source's link, and so were
   // words alone added on Sources, see the step on what Enter cannot add,
-  // a source removed twice, see the step on a remove Go refuses, and a
-  // suggested tag's wrong handle, see the step on it.
-  const failed = await page.evaluate(() =>
+  // a source removed twice, see the step on a remove Go refuses, a
+  // suggested tag's wrong handle, see the step on it, and the story whose
+  // read the step before this fails.
+  const failed = await page.evaluate((storyGone) =>
     window.__calls
-      .filter((c) => c.failed && !c.failed.includes("no space left on device") && !["Updates", "Chrome"].includes(c.name) && !(c.name === "FixLink" && c.failed === "not a link") && !(c.name === "AddSources" && c.failed.startsWith("this names no source")) && !(c.name === "RemoveSource" && /^there is no source \d+ to remove$/.test(c.failed)) && !(c.name === "EditSuggested" && c.failed.includes("is no handle on X")))
+      .filter((c) => c.failed && !c.failed.includes("no space left on device") && c.failed !== storyGone && !["Updates", "Chrome"].includes(c.name) && !(c.name === "FixLink" && c.failed === "not a link") && !(c.name === "AddSources" && c.failed.startsWith("this names no source")) && !(c.name === "RemoveSource" && /^there is no source \d+ to remove$/.test(c.failed)) && !(c.name === "EditSuggested" && c.failed.includes("is no handle on X")))
       .map((c) => `${c.name}: ${c.failed}`),
+    storyGone,
   );
   expect(failed.length === 0, `calls failed: ${failed.join("; ")}`);
   expect(errors.length === 0, `the page threw: ${errors.join("; ")}`);
