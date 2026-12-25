@@ -136,11 +136,15 @@ sentences, 9 true and 6 wrong, that the model wrote from their pages.
 | what pages on this news say | 3 | 1 |
 
 Of the wrong ones, "ONDO dropped 18 % because the founder's estate faces a
-deadline for taxes" passes the first two. The third lets through only an
-empty one, on Bitmine. It is the one built, since a missing reason is
-unfortunate and a wrong one is not acceptable, as the user put it. A true
-reason it drops stays in the file as a fact. Keeping more of them is the
-next thing to make better.
+deadline for taxes" passes the first two. The third is the one built, since
+a missing reason is unfortunate and a wrong one is not acceptable, as the
+user put it. As built it reads the story's items too, in place of the core,
+and on the same 15 stories, one run, the model wrote its sentences again:
+5 were kept, all true, among them "EIP-8554 implements fast beacon block
+broadcast because post-quantum signatures make beacon blocks large again".
+Of the 10 left out 5 were true, Fraxtal's among them. A true reason it
+drops stays in the file as a fact. Keeping more of them is the next thing
+to make better.
 
 Whether a reason was found is a step in the history of research, in the
 page's words with its page, or Not found, and nothing else on screen says
