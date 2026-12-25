@@ -135,7 +135,9 @@ place that would know, and the web last.
   gives each question the kind of page that would state its answer, a guess
   when none would, and the first that is no guess is looked up. Asked only
   which can be looked up, or which cannot, the model put good ones aside,
-  like what Upshift holds. A guess stays open in the story and is never
+  like what Upshift holds. It writes the number of the question down before
+  the words to search with: it had written the words of the next one, and Go
+  puts aside words of another question. A guess stays open in the story and is never
   looked up. It is not dropped, since the model may be wrong about one.
 - A page found for a question is about the story when it names what the
   question names, or when it is the place.

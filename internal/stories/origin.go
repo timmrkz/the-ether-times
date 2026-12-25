@@ -76,9 +76,10 @@ const gapSystem = `Research on an Ethereum story left questions open. Say where 
 	`kinds is one word for each question, in their order: the kind of page that would state its answer. ` +
 	`An amount somebody holds, earns or trades, now or over time, is a dashboard. How much faster a new version of a program is, what it does and what it needs is release notes. What a team did, plans or says of its own product is a blog post, a forum post or an announcement. ` +
 	`Only a question no page can state the answer to is a "` + noPage + `": what will happen, what something means or could lead to, or its effect on a market, a price, a risk or a sentiment. Who, what, which, when, how much, how it works and the reason somebody gave are never one, however hard they are to find. ` +
-	`Then, for the first question that is no ` + noPage + `, and for that one alone, who would know: the team, project, company, authority or person it is about, whose own page would state the answer. Its name and nothing else, one to four words, such as Lodestar, or empty when nobody is named. ` +
-	`words is that question as you would type it into a search engine: the full names it is about, taken from the story where the question only says it or they, and what it asks for, in at most 15 words. Never a guess at its answer. ` +
-	`When every question is a ` + noPage + `, both are empty. Answer with JSON.`
+	`first is the number of the first question that is no ` + noPage + `, and what follows is of that question alone. ` +
+	`who is who would know: the team, project, company, authority or person it is about, whose own page would state the answer. Its name and nothing else, one to four words, such as Lodestar, and empty only when neither the question nor the story names anybody. ` +
+	`words is question first as you would type it into a search engine: the full names it is about, taken from the story where the question only says it or they, and what it asks for, in at most 15 words. Never empty, and never an answer you suppose. ` +
+	`Answer with JSON.`
 
 // noPage is the kind of a question no page states the answer to.
 const noPage = "guess"
@@ -105,8 +106,9 @@ func GapAsk(questions []string, headline, core string, today time.Time) Ask {
 // gapSchema is the answer to GapAsk of n questions.
 func gapSchema(n int) string {
 	each := strconv.Itoa(n)
-	return `{"type":"object","additionalProperties":false,"required":["kinds","who","words"],"properties":{` +
+	return `{"type":"object","additionalProperties":false,"required":["kinds","first","who","words"],"properties":{` +
 		`"kinds":{"type":"array","minItems":` + each + `,"maxItems":` + each + `,"items":{"enum":` + quoted(append([]string{noPage}, PageKinds...)) + `}},` +
+		`"first":{"type":"integer","minimum":0,"maximum":` + each + `},` +
 		`"who":{"type":"string","maxLength":120},` +
 		`"words":{"type":"string","maxLength":` + strconv.Itoa(wordsMost) + `}}}`
 }
@@ -124,14 +126,15 @@ type Gap struct {
 func ParseGap(answer string, n int) (Gap, error) {
 	var v struct {
 		Kinds []string `json:"kinds"`
+		First *int     `json:"first"`
 		Who   *string  `json:"who"`
 		Words *string  `json:"words"`
 	}
 	if err := decode(answer, &v); err != nil {
 		return Gap{}, err
 	}
-	if v.Who == nil || v.Words == nil {
-		return Gap{}, errors.New("it left out who knows or the words")
+	if v.First == nil || v.Who == nil || v.Words == nil {
+		return Gap{}, errors.New("it left out the question, who knows or the words")
 	}
 	if len(v.Kinds) != n {
 		return Gap{}, errors.New("it did not say where each question would be looked up")
@@ -140,16 +143,21 @@ func ParseGap(answer string, n int) (Gap, error) {
 	if first < 0 {
 		return Gap{}, nil
 	}
-	g := Gap{Number: first + 1, Who: cut(*v.Who, 120), Kind: v.Kinds[first], Words: cut(*v.Words, wordsMost)}
+	g := Gap{Number: first + 1, Kind: v.Kinds[first]}
 	if !slices.Contains(PageKinds, g.Kind) {
 		return Gap{}, errors.New("it named a kind of page there is not")
+	}
+	// Who and the words of another question would look this one up in the
+	// wrong place.
+	if *v.First == g.Number {
+		g.Who, g.Words = cut(*v.Who, 120), cut(*v.Words, wordsMost)
 	}
 	return g, nil
 }
 
 // PickGap asks m which of questions can be looked up, and where, see
 // GapAsk, asked again once when the answer does not fit. One given no words
-// to search with is searched for as it stands.
+// of its own is searched for as it stands.
 func PickGap(ctx context.Context, m Model, questions []string, headline, core string, today time.Time) (Gap, error) {
 	g, err := askFor(ctx, m, GapAsk(questions, headline, core, today), func(a string) (Gap, error) { return ParseGap(a, len(questions)) }, tries)
 	if err == nil && g.Number > 0 && g.Words == "" {

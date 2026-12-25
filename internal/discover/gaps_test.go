@@ -65,7 +65,7 @@ func TestAnOpenQuestionIsSearchedFor(t *testing.T) {
 	t.Parallel()
 	const words = "Ethereum blob fees by day over a year"
 	e := &exaStandIn{answers: map[string][]sources.Origin{}}
-	m := &modelStandIn{gap: `{"kinds":["guess","dashboard"],"who":"Blobscan","words":"` + words + `"}`}
+	m := &modelStandIn{gap: `{"kinds":["guess","dashboard"],"first":2,"who":"Blobscan","words":"` + words + `"}`}
 	f, st, s := left(t, e, m, "10")
 	if err := st.Update(func(d *store.Data) error {
 		d.Excluded = store.Exclusions{Added: []string{"mirror.xyz"}, Removed: []string{"farcaster.xyz"}}
@@ -144,7 +144,7 @@ func TestTheFirstQuestionWithAnAnswerIsLookedUp(t *testing.T) {
 				if !strings.Contains(a.User, "1. What does streaming mean for stakers?\n2. Why did this") {
 					t.Errorf("asked of %q, want every open question in its order", a.User)
 				}
-				return `{"kinds":[` + kinds + `],"who":"","words":"relays"}`, nil
+				return `{"kinds":[` + kinds + `],"first":1,"who":"","words":"relays"}`, nil
 			}, now)
 			if err != nil {
 				t.Fatal(err)
@@ -227,7 +227,7 @@ func TestAnOpenQuestionIsHeldBeforeItCosts(t *testing.T) {
 		}
 	})
 	delete(e.fails, gapOpening)
-	m.gap = `{"kinds":["guess","guess"],"who":"","words":""}`
+	m.gap = `{"kinds":["guess","guess"],"first":0,"who":"","words":""}`
 	if got, err := f.Seek(context.Background(), m.ask, s); err != nil || got.Held != HeldNone {
 		t.Errorf("with no question a page answers %+v, %v", got, err)
 	}
@@ -634,7 +634,7 @@ func TestTheNoteHasASearchOfItsOwn(t *testing.T) {
 	// alone, and one no page would answer asks for nothing else.
 	s.Found.Questions[slices.IndexFunc(s.Found.Questions, func(q store.Question) bool { return q.ID == 4 })].State = store.QuestionAnswered
 	s.Open[0].Text = "Is this any good?"
-	m.gap = `{"kinds":["guess"],"who":"","words":""}`
+	m.gap = `{"kinds":["guess"],"first":0,"who":"","words":""}`
 	before := len(m.asked)
 	if got := seek(); got.Held != HeldNone || len(m.asked) != before+1 {
 		t.Errorf("with a note no page answers %+v after %d asks of the model, want one ask, of the note alone", got, len(m.asked)-before)

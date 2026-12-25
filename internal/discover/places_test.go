@@ -51,7 +51,7 @@ func TestThePageThatWouldAnswerIsKnownByWhoWouldKnow(t *testing.T) {
 		s := Seeking{Story: store.Story{ID: "sy0", Headline: "News"}, Open: []store.Question{{ID: 7, Text: "How much?", Own: true, State: store.QuestionOpen}}, Fresh: func(string) bool { return true }}
 		m := func(context.Context, stories.Ask) (string, error) {
 			asks++
-			return `{"kinds":["` + c.kind + `"],"who":"` + c.who + `","words":"how much"}`, nil
+			return `{"kinds":["` + c.kind + `"],"first":1,"who":"` + c.who + `","words":"how much"}`, nil
 		}
 		got, err := f.Place(t.Context(), m, s)
 		if err != nil {
@@ -82,7 +82,7 @@ func TestAPlaceThatCannotBeFoundIsNone(t *testing.T) {
 	st, _ := fieldStore(t)
 	f := &Finder{Store: st, Client: &http.Client{Transport: client.Transport}, FieldList: "https://api.llama.fi/other"}
 	got, err := f.Place(t.Context(), func(context.Context, stories.Ask) (string, error) {
-		return `{"kinds":["dashboard"],"who":"Upshift","words":"how much"}`, nil
+		return `{"kinds":["dashboard"],"first":1,"who":"Upshift","words":"how much"}`, nil
 	}, Seeking{Story: store.Story{ID: "sy0"}, Open: []store.Question{{ID: 7, Text: "How much?", Own: true}}, Fresh: func(string) bool { return true }})
 	if err == nil || got.Question != 0 {
 		t.Errorf("got %+v, %v, want no page and why", got, err)
