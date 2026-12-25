@@ -679,7 +679,8 @@ func parseRound(answer string, words int) ([]string, []store.Draft, leftOut, err
 		case d.Headline == nil:
 			return nil, nil, leftOut{}, errPart
 		case d.Tells != nil && d.Joined != nil:
-			blurb = inOne(unopened(*d.Tells), unopened(*d.Joined))
+			joined := unopened(*d.Joined)
+			blurb = strings.TrimSpace(inOne(untold(unopened(*d.Tells), joined), joined))
 			torn = utf8.RuneCountInString(*d.Tells) >= blurbMost(words-joinedWords(words)) || utf8.RuneCountInString(*d.Joined) >= blurbMost(joinedWords(words))
 		case d.Blurb != nil:
 			blurb = unopened(*d.Blurb)
@@ -744,6 +745,24 @@ func inOne(tells, joined string) string {
 		return tells + before + joined
 	}
 	return tells + ". " + joined
+}
+
+// untold is tells without the sentences joined says again: three of four
+// drafts on Titan Builder's fees gave their reason twice, word for word, on
+// 25 December 2026, since the bridge of a data story tells most of its news.
+func untold(tells, joined string) string {
+	wordsOf := func(s string) []string {
+		out := strings.Fields(strings.ToLower(s))
+		for i := range out {
+			out[i] = strings.Trim(out[i], ".,!?:")
+		}
+		return out
+	}
+	said := wordsOf(joined)
+	kept := slices.DeleteFunc(Sentences(tells), func(one string) bool {
+		return !slices.ContainsFunc(wordsOf(one), func(w string) bool { return !slices.Contains(said, w) })
+	})
+	return strings.Join(kept, " ")
 }
 
 // unopened is s without a bracket opened at its very end, "to end

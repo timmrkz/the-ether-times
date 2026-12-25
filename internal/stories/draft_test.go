@@ -869,6 +869,23 @@ func TestTheTwoPartsOfABlurbReadOnAsOne(t *testing.T) {
 	}
 }
 
+// A sentence of the first part that the second says again is told once.
+func TestABlurbSaysWhatJoinsItsFactsOnce(t *testing.T) {
+	t.Parallel()
+	const why = "Titan Builder fees rose to $3.63 million on 18 December 2026 because a rescue team outbid an attacker's sweeper bot."
+	const news = "Fees reached $6.18 million, up from $1.84 million."
+	for _, c := range []struct{ tells, want string }{
+		{news + " " + why, news},
+		{"Titan Builder fees rose to $3.63 million on 18 December 2026. " + news, news},
+		{news + " Titan Builder is a block builder.", news + " Titan Builder is a block builder."},
+		{why, ""},
+	} {
+		if got := untold(c.tells, why); got != c.want {
+			t.Errorf("beside the reason %q tells %q, want %q", c.tells, got, c.want)
+		}
+	}
+}
+
 // Now and then the model ends a text with ” in place of ", and goes on
 // within it. What comes after is no part of the draft, in one piece or in
 // two, and a quote the draft opened itself stays.
