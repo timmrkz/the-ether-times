@@ -7,10 +7,15 @@
   // a run's start with the bigger dot, each page read with a smaller one,
   // filled for a page that found something, hollow for one with nothing
   // new, and red for one that could not be read, the one colour, what
-  // it came to that is no page, the bridges between the story's facts or
-  // that there is none, here and nowhere
+  // it came to that is no page, what the note asks, why the story happened
+  // and the bridges between its facts, each found or not, here and nowhere
   // else on the pane, as Tim asked on 25 December 2026, and the drafts
-  // landing. A thin line joins the dots of one run. The run going
+  // landing. A question is one line and its answer in brief the next, and
+  // a click on the answer opens the page's whole sentence and its link in a
+  // bubble over the log, so no row moves, as Tim chose the same day: two
+  // lines of a sentence cut short answered nothing. A click on a question
+  // of the note opens the words of his it was made from the same way, since
+  // he asked how anybody can be sure that the two mean the same. A thin line joins the dots of one run. The run going
   // shows as it goes: on top the step it is at, with the time it began
   // and the sidebar's pulsing dot, and the closed line says the same
   // step, as Tim asked on 17 December 2026. Each page read is a link,
@@ -18,8 +23,9 @@
   // too. It is a disclosure as Finder's list view has it, its chevron
   // pointing right while closed and down while open, the whole width of
   // the pane. A story never researched shows none of it.
+  import { Popover } from "bits-ui";
   import { api, errorText, type ResearchLine } from "../lib/api";
-  import { history, line, type Now } from "../lib/research";
+  import { history, line, shortLink, type Now, type Row } from "../lib/research";
   import { shows } from "../lib/shows";
   import { toasts } from "../lib/toast.svelte";
   import Icon from "./Icon.svelte";
@@ -31,7 +37,13 @@
   const rows = $derived(open ? history(research, now.researching ? now.live : undefined) : []);
   const opens = $derived((research?.runs.length ?? 0) > 0 || !!(now.researching && now.live));
 
+  // The answer whose bubble is open, by its run and words, one at a time,
+  // so it stays open as a run adds rows over it.
+  let whole = $state("");
+  const key = (r: Row) => `${r.run} ${r.words} ${r.whole}`;
+
   $effect(() => shows("what research did", open && opens ? "open" : "closed"));
+  $effect(() => shows("answer of research", whole && rows.some((r) => key(r) === whole) ? "open" : "closed"));
 
   function visit(link: string) {
     api.openReadPage(story, link).catch((e) => toasts.say("today", errorText(e), { report: true }));
@@ -49,8 +61,9 @@
     {/if}
     {#if open && opens}
       <ol class="history">
-        {#each rows as r, i (i)}
-          <li class="row {r.kind}" class:step={r.answer}>
+        <!-- By their place from the foot, since a run adds rows on top. -->
+        {#each rows as r, i (r.kind === "now" ? "now" : rows.length - i)}
+          <li class="row {r.kind}" class:answer={r.answer}>
             <span class="gutter">
               {#if r.up}<span class="up"></span>{/if}
               {#if r.down}<span class="down"></span>{/if}
@@ -58,11 +71,8 @@
             </span>
             {#if r.timed}<span class="time num">{r.time}</span>{/if}
             <span class="words"
-              >{#if r.answer}<span class="asked">{r.words}</span>{#if r.link}<button class="link page" data-log="A page research read" onclick={() => visit(r.link)}
-                    ><span class="answer">{r.answer}</span></button
-                  >{:else}<span class="answer">{r.answer}</span>{/if}{:else if r.link}<button class="link page" data-log="A page research read" onclick={() => visit(r.link)}>{r.words}</button>{:else}<span class="name"
-                  >{r.words}</span
-                >{/if}{#if r.more}<span class="more">{` · ${r.more}`}</span>{/if}</span
+              >{#if r.whole}{@render brief(r)}{:else if r.link}<button class="link page" data-log="A page research read" onclick={() => visit(r.link)}>{r.words}</button
+                >{:else}<span class="name">{r.words}</span>{/if}{#if r.more}<span class="more">{` · ${r.more}`}</span>{/if}</span
             >
           </li>
         {/each}
@@ -70,6 +80,35 @@
     {/if}
   </section>
 {/if}
+
+{#snippet brief(r: Row)}
+  <Popover.Root bind:open={() => whole === key(r), (on) => (whole = on ? key(r) : whole === key(r) ? "" : whole)}>
+    <Popover.Trigger>
+      {#snippet child({ props })}
+        <button {...props} class="quiet brief" data-log={r.answer ? "An answer of research" : "A question of research"}><span class="name">{r.words}</span><Icon name={whole === key(r) ? "ascending" : "descending"} size={12} /></button>
+      {/snippet}
+    </Popover.Trigger>
+    <Popover.Portal>
+      <Popover.Content sideOffset={4} align="start" collisionPadding={8} onCloseAutoFocus={(e) => e.preventDefault()}>
+        {#snippet child({ props, wrapperProps, open: shownNow })}
+          {#if shownNow}
+            <div {...wrapperProps}>
+              <!-- Keys pressed in the bubble are the bubble's: none reaches
+                   Today behind it, where X would reject the story open.
+                   Escape and Tab go on, to close it and leave it. -->
+              <div {...props} class="panel whole selectable" aria-label={r.answer ? "The whole answer" : "The whole question"} data-private onkeydown={(e) => e.key !== "Escape" && e.key !== "Tab" && e.stopPropagation()}>
+                {#if r.question}<p class="question">{r.question}</p>{/if}
+                <p>{r.whole}</p>
+                {#if r.note}<p class="noted">{`From your note: “${r.note}”`}</p>{/if}
+                {#if r.link}<button class="link page" data-log="A page research read" onclick={() => visit(r.link)}>{shortLink(r.link)}</button>{/if}
+              </div>
+            </div>
+          {/if}
+        {/snippet}
+      </Popover.Content>
+    </Popover.Portal>
+  </Popover.Root>
+{/snippet}
 
 {#snippet said()}
   <span class="said num"
@@ -235,55 +274,63 @@
     color: var(--muted);
   }
 
-  /* A step that is no page says what it looked for and under it what it
-     found, each line 18 px in a row with 3 px over and under it, so one
-     line is as high as a row and its dot and time stay on the first. */
-  .step {
-    height: auto;
-    align-items: flex-start;
-    padding-block: 3px;
+  /* An answer in brief is a line like every other, in ink, its words
+     where the question's are and its face a pad wider on either side. */
+  .brief {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    height: 24px;
+    margin-left: -6px;
+    padding: 0 6px;
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  .brief > :global(svg) {
+    flex: none;
+    color: var(--muted);
+  }
+
+  /* The answer whole, over the log, so no row moves, as wide as a line of
+     it reads well and never past the app's edge. */
+  .whole {
+    box-sizing: border-box;
+    max-width: min(460px, var(--bits-popover-content-available-width));
+    max-height: var(--bits-popover-content-available-height);
+    overflow: auto;
+    padding: 10px 12px;
+    font-size: var(--size-s);
     line-height: 18px;
-  }
-
-  .step .gutter {
-    margin-block: -3px;
-  }
-
-  .step .words {
-    display: block;
-    white-space: normal;
     overflow-wrap: anywhere;
   }
 
-  .step .asked,
-  .step .page {
+  .whole:focus {
+    outline: none;
+  }
+
+  .whole p {
+    margin: 0;
+  }
+
+  .whole p.question {
+    margin-bottom: 6px;
+    color: var(--muted);
+  }
+
+  .whole p.noted {
+    margin-top: 6px;
+    color: var(--muted);
+  }
+
+  .whole .page {
     display: block;
+    max-width: 100%;
+    margin-top: 6px;
   }
 
-  /* A button's words stay on one line, see app.css, and an answer may take
-     two. */
-  .step .page {
-    width: 100%;
-    white-space: normal;
-    line-height: inherit;
-  }
-
-  /* The answer is a sentence of a page, cut after two lines, and a click
-     opens the page. */
-  .answer {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    overflow: hidden;
-    text-align: left;
-  }
-
-  .step.found .answer {
-    color: var(--text);
-  }
-
-  .step.nothing .answer {
+  .nothing.answer .words {
     color: var(--faint);
   }
 

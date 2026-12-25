@@ -88,7 +88,7 @@ func judgeSchema(first, need string) string {
 	shape := func(least, most int, need, more string) string {
 		return `{"type":"object","additionalProperties":false,"required":[` + need + `"chain","section","score"` + more + `],"properties":{` + first +
 			`"chain":{"type":"string","maxLength":` + strconv.Itoa(chainMost) + `},` +
-			`"subject":{"enum":` + subjectEnum() + `},"section":{"enum":` + sectionEnum() + `},"score":{"type":"integer","minimum":` + strconv.Itoa(least) + `,"maximum":` + strconv.Itoa(most) + `}`
+			`"subject":{"enum":` + SubjectEnum() + `},"section":{"enum":` + sectionEnum() + `},"score":{"type":"integer","minimum":` + strconv.Itoa(least) + `,"maximum":` + strconv.Itoa(most) + `}`
 	}
 	return `{"anyOf":[` + shape(1, 3, need, "") + `}},` +
 		shape(4, 5, need, `,"event","reach"`) + `,"event":{"type":"boolean"},"reach":{"type":"integer","minimum":1,"maximum":5}}}]}`

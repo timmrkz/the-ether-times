@@ -14,8 +14,8 @@ import (
 
 // Archive is the words of every item the app still keeps, in every
 // brief, and of the stories earlier briefs ran, sent or not, see
-// EarlierFrom, in the draft each ran in with its research file,
-// searched by research for pages
+// EarlierFrom, in the draft each ran in with its research file, and of the
+// facts found for any story, searched by research for pages
 // no link leads to: the same news told in another brief, what came
 // before, a number or a name an item of another story gave, and what
 // Tim wrote about a thing before. It searches by words, BM25, since news retells
@@ -163,6 +163,38 @@ func ItemsOf(b store.Brief) *Part {
 	})
 }
 
+// FactsOf is the part of the facts research found for the stories of b, in
+// the brief, queued or rejected. Each page has the sentences any of the
+// stories kept from it, so what one story's research answered is there for
+// the next.
+func FactsOf(b store.Brief) *Part {
+	var links []string
+	said := map[string][]string{}
+	for _, s := range b.Stories {
+		found := s.Found()
+		if found == nil {
+			continue
+		}
+		for _, f := range found.Facts {
+			// An earlier brief's story is in the archive itself.
+			if f.Page == "" || strings.HasPrefix(f.Page, earlierScheme) || slices.Contains(said[f.Page], f.Quote) {
+				continue
+			}
+			if said[f.Page] == nil {
+				links = append(links, f.Page)
+			}
+			said[f.Page] = append(said[f.Page], f.Quote)
+		}
+	}
+	return partOf(func(yield func(Page) bool) {
+		for _, l := range links {
+			if !yield(Page{Link: l, Text: strings.Join(said[l], "\n")}) {
+				return
+			}
+		}
+	})
+}
+
 // published is when it was published, zero for a finding, which is a number
 // a dashboard showed and no news.
 func published(it store.Item) time.Time {
@@ -186,7 +218,8 @@ func StoriesOf(earlier []Earlier) *Part {
 
 // Join is the archive of parts, searched in their order, each link as
 // the first part that has it kept it: the earlier briefs' stories, then
-// the items of each brief, the newest first.
+// the items of each brief, the newest first, and then the facts found for
+// their stories, since an item has the whole of its page.
 func Join(parts ...*Part) *Archive {
 	a := &Archive{parts: parts, hidden: make([][]bool, len(parts))}
 	seen := map[string]bool{}
@@ -220,10 +253,12 @@ func Join(parts ...*Part) *Archive {
 // not yet read by Tim, never tells research what readers were told.
 func ArchiveFrom(briefs iter.Seq[store.Brief], earlier []Earlier) *Archive {
 	parts := []*Part{StoriesOf(earlier)}
+	var facts []*Part
 	for b := range briefs {
 		parts = append(parts, ItemsOf(b))
+		facts = append(facts, FactsOf(b))
 	}
-	return Join(parts...)
+	return Join(append(parts, facts...)...)
 }
 
 // Len is how many pages the archive holds.

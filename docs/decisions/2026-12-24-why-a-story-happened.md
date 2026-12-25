@@ -156,8 +156,8 @@ Of the 10 left out 5 were true, Fraxtal's among them. A true reason it
 drops stays in the file as a fact. Keeping more of them is the next thing
 to make better.
 
-Whether a reason was found is a step in the history of research, in the
-page's words with its page, or Not found, and nothing else on screen says
+Whether a reason was found is a step in the history of research, in brief
+and with the page's words and its page behind it, or Not found, and nothing else on screen says
 it, as the user asked on 25 December: "let's just use the research history
 to put those updates where they belong". `store.StepReason` is the same
 kind of step a bridge has.

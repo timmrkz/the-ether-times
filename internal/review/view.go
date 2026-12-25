@@ -506,7 +506,7 @@ type ResearchRun struct {
 	Drafted time.Time  `json:"drafted,omitzero"`
 	Pages   []ReadPage `json:"pages"`
 	// Steps is what it came to that is no page, the newest first, said
-	// here and nowhere else on the pane.
+	// here and nowhere else on the pane, as Tim asked on 25 December 2026.
 	Steps []store.Step `json:"steps,omitempty"`
 }
 
@@ -669,7 +669,7 @@ func (r *Review) ReadLink(brief, id, link string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if s.Research == nil || !slices.ContainsFunc(s.Research.Runs, func(run ResearchRun) bool {
+	if link == "" || s.Research == nil || !slices.ContainsFunc(s.Research.Runs, func(run ResearchRun) bool {
 		return slices.ContainsFunc(run.Pages, func(p ReadPage) bool { return p.Link == link }) ||
 			slices.ContainsFunc(run.Steps, func(s store.Step) bool { return s.Link == link })
 	}) {

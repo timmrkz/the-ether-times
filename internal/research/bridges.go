@@ -403,13 +403,17 @@ func reads(says, from string) bool {
 // numbers with nothing between them, so it says only the first.
 func (st *state) steps(c Counts) []store.Step {
 	var steps []store.Step
-	add := func(what, words, answer, link string, failed bool) {
-		steps = append(steps, store.Step{What: what, Words: words, Found: answer != "", Failed: failed && answer == "", Answer: answer, Link: link, At: st.res.At})
+	add := func(what, words, answer, short, link string, failed bool) {
+		steps = append(steps, store.Step{What: what, Words: words, Found: answer != "", Failed: failed && answer == "", Answer: answer, Short: short, Link: link, At: st.res.At})
 	}
-	if why, ok := st.res.Why(); ok {
-		add(store.StepReason, reasonWords, why.Words(), why.Page, false)
-	} else {
-		add(store.StepReason, reasonWords, "", "", c.ReasonFailed)
+	// Where the note asks why it happened, its own row says it, see
+	// stories.NoteSteps.
+	if !slices.ContainsFunc(st.res.Questions, func(q store.Question) bool { return q.Reason && q.Asked() }) {
+		if why, ok := st.res.Why(); ok {
+			add(store.StepReason, reasonWords, why.Words(), st.res.Bridges[slices.IndexFunc(st.res.Bridges, func(b store.Bridge) bool { return b.Reason && b.Fact == why.ID })].Short, why.Page, false)
+		} else {
+			add(store.StepReason, reasonWords, "", "", "", c.ReasonFailed)
+		}
 	}
 	if st.core != "" {
 		return steps
@@ -419,19 +423,19 @@ func (st *state) steps(c Counts) []store.Step {
 	between := 0
 	for _, b := range st.res.Bridges {
 		if !b.Reason {
-			add(store.StepBridge, bridgeWords, b.Words, b.Page, false)
+			add(store.StepBridge, bridgeWords, b.Words, b.Short, b.Page, false)
 			between++
 		}
 	}
 	if between == 0 {
-		add(store.StepBridge, bridgeWords, "", "", c.BridgesFailed)
+		add(store.StepBridge, bridgeWords, "", "", "", c.BridgesFailed)
 	}
 	return steps
 }
 
-// bridgeWords and reasonWords head a bridge and a reason in the history of
-// research.
+// bridgeWords and reasonWords are what a bridge and a reason answer, in the
+// history of research.
 const (
-	bridgeWords = "Bridge"
-	reasonWords = "Why it happened"
+	bridgeWords = "How do the facts connect?"
+	reasonWords = "Why did it happen?"
 )

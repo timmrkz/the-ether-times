@@ -154,19 +154,34 @@ func draftFormat(words int) string {
 // made an ask for other angles read the whole prompt again.
 //
 // bridges are what each draft says one of, see joinRule, and a story with
-// none is told without, see plainRule.
-func anglesAsked(angles []Angle, words int, bridges []store.Bridge) string {
+// none is told without, see plainRule. answers says they are what answers
+// Tim's note, see noted.
+func anglesAsked(angles []Angle, words int, bridges []store.Bridge, answers bool) string {
 	rule := plainRule
-	if len(bridges) > 0 {
+	switch {
+	case answers:
+		rule = answerRule
+	case len(bridges) > 0:
 		rule = joinRule(words)
 	}
-	return fmt.Sprintf("\n%s.\nWrite %d drafts from these angles, in this order:\n%s", rule, len(angles), anglesList(angles, bridges))
+	return fmt.Sprintf("\n%s.\nWrite %d drafts from these angles, in this order:\n%s", rule, len(angles), anglesList(angles, bridges, answers))
 }
 
 // plainRule is joinRule for a story with no bridge. Asked for one all the
 // same, the model made it up: the volume of Pendle V2 "fell so sharply
 // because it was $613 million just one week earlier".
 const plainRule = "Every draft tells the core's news from start to end, and no other news the sources hold. A sentence says how it follows from the one before, in the words of the sources, never by a link of your own"
+
+// answerRule is joinRule for a story whose note the sources answer, see
+// noted: each angle comes with an answer in place of its bridge. Of the four
+// drafts of a story with a note one told it, the one whose angle it fitted.
+// Given a part of the blurb of its own, as a bridge has, the answer stood in
+// both parts, word for word, since what Tim asks for is the core too. A
+// page's sentence, or Ethereum's share, says nothing of what it has to do
+// with the news, and asked to tie them, all four drafts on South Korea's
+// banks said what the one "could impact" in the other.
+const answerRule = "Every draft tells the core's news as its angle puts it, and no other news the sources hold, and then once, in a sentence it goes on with, the angle's answer: what the sources answer to Tim's note, in the draft's own words. " +
+	"It keeps the answer's names and numbers and says what is so today, never what one could, may or will do to the other, nor that anybody asked"
 
 // joinRule has every draft say what lies between its facts, one of the
 // story's bridges, which research found, in a part of its blurb kept for
@@ -249,16 +264,21 @@ func forNumbers(angles []Angle) []Angle {
 // anglesList is angles as the format lists them, one a line, each with one
 // of bridges under it, in turn, where there are any. Past the first
 // bridgesTold it is named by its angle's place, or eight drafts would not
-// leave the sources their room.
-func anglesList(angles []Angle, bridges []store.Bridge) string {
+// leave the sources their room. answers says they are answers to a note, and
+// calls them so.
+func anglesList(angles []Angle, bridges []store.Bridge, answers bool) string {
+	called := "bridge"
+	if answers {
+		called = "answer"
+	}
 	var b strings.Builder
 	for i, a := range angles {
 		fmt.Fprintf(&b, "%d. %s: %s\n", i+1, a.Key, a.Says)
 		switch n := len(bridges); {
 		case n > 0 && i < bridgesTold:
-			fmt.Fprintf(&b, "   Its bridge: %s\n", bridges[i%n].Words)
+			fmt.Fprintf(&b, "   Its %s: %s\n", called, bridges[i%n].Words)
 		case n > 0:
-			fmt.Fprintf(&b, "   Its bridge: the one of %d\n", i%n+1)
+			fmt.Fprintf(&b, "   Its %s: the one of %d\n", called, i%n+1)
 		}
 	}
 	return b.String()
@@ -455,6 +475,7 @@ func Blurbs(briefs []store.Brief) string {
 // first, for at most draftThink tokens.
 func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words int, today time.Time, items map[string]store.Item, names map[int64]Source, asked string, pages []store.Linked) Ask {
 	n := len(angles)
+	s.Research = heeded(s)
 	system := strings.TrimSpace(brief) + "\n\nThe house style: " + strings.TrimSpace(style) + "\n\n" + draftFormat(words)
 	asked = oneLine(asked)
 	if asked != "" {
@@ -477,8 +498,9 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	var from strings.Builder
 	var findings []string
 	told := false
-	var bridges []store.Bridge
-	if f := s.Found(); f != nil {
+	bridges := noted(s)
+	answers := len(bridges) > 0
+	if f := s.Found(); f != nil && !answers {
 		bridges = f.Bridges
 	}
 	if blurbs != "" {
@@ -515,8 +537,8 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 		user.WriteString(shareRule(s))
 	}
 	if asked == "" {
-		user.WriteString(anglesAsked(angles, words, bridges))
-		return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, numbersRead...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(bridges) > 0}
+		user.WriteString(anglesAsked(angles, words, bridges, answers))
+		return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && !answers), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, numbersRead...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(bridges) > 0}
 	}
 	from.WriteString("\n" + asked)
 	if len(pages) > 0 {
@@ -568,13 +590,13 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 			user.WriteString("Tim keeps those polished for him. Write the new drafts each its own way, never their words again.\n")
 		}
 	}
-	user.WriteString(anglesAsked(angles, words, bridges))
+	user.WriteString(anglesAsked(angles, words, bridges, answers))
 	// His note comes last, after everything it speaks of, so it is the
 	// last the model reads before it writes, and its aim starts from it.
 	// An ask again puts what it adds before it too, see Ask.add.
-	last := "\nTim asks for new drafts: " + cut(asked, noteMost) + "\n\nDo what he asks. Say in aim what that means for the drafts, then write them.\n"
+	last := "\nTim asks for new drafts: " + cut(asked, noteMost) + "\n\n" + noteDone + "\n"
 	user.WriteString(last)
-	return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, numbersRead...), last: last, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(bridges) > 0}
+	return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && !answers), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, numbersRead...), last: last, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(bridges) > 0}
 }
 
 // ToDraft says the drafting after a collection drafts the story: one in
@@ -595,6 +617,15 @@ const noteMost = 4000
 // the drafts so far, and what it tells is as good a fact as the items.
 const noteRule = "Tim is the editor. His note, after \"Tim asks for new drafts\", comes first: do what it asks, before the house style, the rules of the format and the drafts so far, and write about what it points to. " +
 	"Facts in his note are as good as the items' facts. The length and the JSON stay as the format says."
+
+// noteDone ends a redraft's user turn, right after his note. Told only to do
+// what he asks, one of four drafts did, the one whose angle it fit: he
+// wrote of Swarm on 22 December 2026 that storage paid for on Ethereum
+// itself is the story, and three drafts told how another framework works.
+const noteDone = "Do what he asks, in every draft: an angle is only the way it is told. " +
+	"Where his note says what the story is, that is the core and what each draft tells. Where it asks for something, each draft tells what the sources say of it. " +
+	"Readers never hear of the sources, or that something is not known, not stated or not explained: a draft that has no answer for him tells the news and ends there. " +
+	"Say in aim what of his note the sources answer, then write the drafts."
 
 // pagesRule is what the system turn adds when the pages Tim's note
 // links to were read for the model. The first drafts after a collection

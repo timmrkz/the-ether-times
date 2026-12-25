@@ -82,6 +82,8 @@ func StoriesRan(b store.Brief) []Earlier {
 		if found := st.Found(); found != nil {
 			// A fact of other news stood beside this story, not the next.
 			own := found.OwnNews()
+			// What its note asked was asked of that story alone.
+			own.Questions = nil
 			e.File = stories.ResearchFile(&own)
 		}
 		out = append(out, e)

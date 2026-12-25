@@ -47,6 +47,12 @@ type model struct {
 	// odds are how sure it is of each bridge, see stories.LookAt, empty for
 	// one that is sure of all.
 	odds string
+	// short gives the history its short lines, nil for a model that takes
+	// every first sentence for the answer and has no fit line for one.
+	short func(user string) string
+	// kept picks the pages of the archive that may answer a question, nil for
+	// a model that takes none.
+	kept func(user string) string
 	asks map[string]int
 	// schemas is the schema of each ask, by the ask.
 	schemas map[string]string
@@ -74,6 +80,23 @@ func pointed(answer, user string) string {
 	})
 }
 
+// shortLines answers shortAsk: each question by its first sentence, with the
+// lines say gives it, and by none where say answers no.
+func shortLines(user string, say func(question string) (asked, answer string)) string {
+	var lines []string
+	for _, q := range shortQuestion.FindAllStringSubmatch(user, -1) {
+		asked, answer := say(q[2])
+		from := 1
+		if answer == "no" {
+			from, answer = 0, ""
+		}
+		lines = append(lines, fmt.Sprintf(`%q:{"from":%d,"asked":%q,"answer":%q}`, q[1], from, asked, answer))
+	}
+	return "{" + strings.Join(lines, ",") + "}"
+}
+
+var shortQuestion = regexp.MustCompile(`(?m)^(q\d+): (.*)$`)
+
 func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 	// The app's log tells of every ask by its name and says whether its
 	// answer fitted, so one without either stops every test here.
@@ -100,6 +123,18 @@ func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 		return m.tied(a.User), nil
 	}
 	switch a.System {
+	case keptSystem:
+		m.asks["kept"]++
+		if m.kept == nil {
+			return `{}`, nil
+		}
+		return m.kept(a.User), nil
+	case shortSystem:
+		m.asks["short"]++
+		if m.short != nil {
+			return m.short(a.User), nil
+		}
+		return shortLines(a.User, func(string) (string, string) { return "", "" }), nil
 	case noteSystem:
 		m.asks["note"]++
 		return pointed(m.note(a.User), a.User), nil

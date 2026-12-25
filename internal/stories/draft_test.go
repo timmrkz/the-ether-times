@@ -700,7 +700,7 @@ func TestARedraftEndsWithTheNote(t *testing.T) {
 		}
 		at = i
 	}
-	if !strings.HasSuffix(a.User, "Do what he asks. Say in aim what that means for the drafts, then write them.\n") {
+	if !strings.HasSuffix(a.User, "Tim asks for new drafts: "+note+"\n\n"+noteDone+"\n") {
 		t.Errorf("the ask does not end with Tim's note:\n%s", a.User)
 	}
 	if !strings.Contains(a.System, noteRule+pagesRule) {
@@ -719,7 +719,7 @@ func TestEveryAskAgainEndsWithTheNote(t *testing.T) {
 	before := store.Draft{Headline: "Before", Blurb: told(aBlurb, "Before")}
 	s := store.Story{Items: []string{"a"}, Drafts: []store.Draft{before}}
 	note := "Lead with the devnet date."
-	tail := "Tim asks for new drafts: " + note + "\n\nDo what he asks. Say in aim what that means for the drafts, then write them.\n"
+	tail := "Tim asks for new drafts: " + note + "\n\n" + noteDone + "\n"
 	draft := func(headline string) string {
 		return fmt.Sprintf(`{"headline":%q,"blurb":%q}`, headline, told(aBlurb, headline))
 	}
@@ -1018,7 +1018,7 @@ func TestEachDraftTellsTheStoryFromAnAngleOfItsOwn(t *testing.T) {
 		if first.System != again.System || at < 0 || first.User[:at] != again.User[:at] {
 			t.Errorf("asked %q: an ask of other angles changes more than its end:\n%s\n%s", asked, first.User, again.User)
 		}
-		if asked != "" && !strings.HasSuffix(strings.TrimSpace(first.User), "then write them.") {
+		if asked != "" && !strings.HasSuffix(strings.TrimSpace(first.User), noteDone) {
 			t.Errorf("Tim's note is not the last of the ask:\n%s", first.User)
 		}
 	}
