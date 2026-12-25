@@ -813,6 +813,7 @@ func quoted(text, quote string) bool {
 // does, report of 21 December 2026, issue 397.
 func TestALineOfAPageIsAWholeSentence(t *testing.T) {
 	t.Parallel()
+	long := "The attacker stole 40 ETH and 2 Bored Apes " + strings.Repeat("and more of the same kind ", 16) + "and left 7 Punks"
 	points := []string{
 		"Buterin discussed the role of artificial intelligence in decentralized governance in an interview on the stage of a conference that was held in the spring of the year",
 		"He rejected giving such a model access to the root of the chain, since it could be exploited and would act by itself, with nobody there who could still stop it",
@@ -836,6 +837,9 @@ func TestALineOfAPageIsAWholeSentence(t *testing.T) {
 		// The key points of a news page have no full stops, and together
 		// they are longer than a fact may be.
 		{"Outputs 1 " + points[0] + " 2 " + points[1] + " 3 " + points[2], []string{"Outputs", points[0], points[1], points[2]}},
+		{points[0] + " 1. " + points[1] + " 1. " + points[2], points},
+		// A number that counts no entry stays with its words.
+		{long, []string{long}},
 		{"", nil},
 	} {
 		if got := linesOf(c.text); !slices.Equal(got, c.want) {

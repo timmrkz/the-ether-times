@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -227,10 +228,10 @@ const (
 )
 
 // listed is a sentence that ends with the number of a list's next entry,
-// and entry the number an entry of a run of text ends with.
+// and entry such a number within a run of text, before a capital.
 var (
 	listed = regexp.MustCompile(`(^|\s)\d{1,2}\.$`)
-	entry  = regexp.MustCompile(`(^|\s+)\d{1,2}[.)]*$`)
+	entry  = regexp.MustCompile(`(?:^|\s)(\d{1,2})([.)]?)\s+(\p{Lu})`)
 )
 
 // linesOf is text in the lines the model is shown, each a sentence of the
@@ -269,25 +270,37 @@ func linesOf(text string) []string {
 }
 
 // entries is s, or where it is longer than a fact may be, the entries of
-// the list in it, cut at their numbers: "1 Buterin spoke at TED 2 He
-// rejected giving AI root access" are two, as news pages sum
-// themselves up, with no full stop between them. Only in a run that reads as
-// words: in a table such a number is a row's, and the row has lost its head.
+// the list in it, cut at their numbers: "4 Consensus-layer security remains
+// under evaluation 5 No date has been set" are two, as news pages sum
+// themselves up, with no full stop between them. A number with a dot
+// after it is such a one, and one without where the next or the last counts
+// on from it, at least lineLeast letters away: "stole 40 ETH" is cut
+// nowhere. Only a run that reads as words holds a list. In a table such a
+// number is a row's, and the row has lost its head.
 func entries(s string) []string {
-	if c := countOf(s); utf8.RuneCountInString(s) <= sentenceMost || c.tabular() {
+	if utf8.RuneCountInString(s) <= sentenceMost || countOf(s).tabular() {
 		return []string{s}
+	}
+	found := entry.FindAllStringSubmatchIndex(s, -1)
+	counts := func(i, j int) bool {
+		if i < 0 || j >= len(found) || found[j][0]-found[i][1] < lineLeast {
+			return false
+		}
+		a, _ := strconv.Atoi(s[found[i][2]:found[i][3]])
+		b, _ := strconv.Atoi(s[found[j][2]:found[j][3]])
+		return b == a+1
 	}
 	var out []string
 	from := 0
 	add := func(to int) {
-		if e := entry.ReplaceAllString(strings.TrimSpace(s[from:to]), ""); e != "" {
+		if e := strings.TrimSpace(s[from:to]); e != "" {
 			out = append(out, e)
 		}
-		from = to
 	}
-	for i := range s {
-		if i > from && stories.SentenceEnds(s, i, true) {
-			add(i)
+	for i, at := range found {
+		if dotted := at[5] > at[4]; dotted || counts(i-1, i) || counts(i, i+1) {
+			add(at[0])
+			from = at[6]
 		}
 	}
 	add(len(s))
