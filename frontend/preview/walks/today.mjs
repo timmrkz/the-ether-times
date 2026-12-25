@@ -2558,14 +2558,14 @@ try {
   await page.keyboard.type(asks);
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
-  const inPane = () => page.evaluate(() => document.querySelector(".pane")?.textContent.includes("No answer found"));
+  const inPane = () => page.evaluate(() => document.querySelector(".pane")?.textContent.includes("Not found"));
   await press("r");
   // While it runs the line says run 1, and 1 run once its drafts landed.
   await until(() => /^Research · 1 run/.test(document.querySelector('.pane [aria-label="Research"] .said')?.textContent ?? ""));
   expect(!(await inPane()), "a question with no answer is said on the pane with the list closed");
   await page.locator('.pane [aria-label="Research"] button.head').click();
-  const ofNote = await page.evaluate(() => [...document.querySelectorAll('.pane [aria-label="Research"] .history .row.step .words')].map((w) => w.textContent.trim()));
-  expect(ofNote.join() === "No answer found: Who pays for the devnet?", `the list says of the note ${JSON.stringify(ofNote)}`);
+  const ofNote = await page.evaluate(() => [...document.querySelectorAll('.pane [aria-label="Research"] .history .row.step .words')].map((w) => [...w.children].map((c) => c.textContent).join(" | ")));
+  expect(ofNote.join() === "Who pays for the devnet? | Not found", `the list says of the note ${JSON.stringify(ofNote)}`);
   await press("z");
   await until(() => !document.querySelector('.pane [aria-label="Research"]'));
   await press("z");

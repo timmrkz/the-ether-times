@@ -48,7 +48,7 @@
     {#if open && opens}
       <ol class="history">
         {#each rows as r, i (i)}
-          <li class="row {r.kind}" class:step={r.step}>
+          <li class="row {r.kind}" class:step={r.answer}>
             <span class="gutter">
               {#if r.up}<span class="up"></span>{/if}
               {#if r.down}<span class="down"></span>{/if}
@@ -56,7 +56,9 @@
             </span>
             {#if r.timed}<span class="time num">{r.time}</span>{/if}
             <span class="words"
-              >{#if r.link}<button class="link page" data-log="A page research read" onclick={() => visit(r.link)}>{r.words}</button>{:else}<span class="name"
+              >{#if r.answer}<span class="asked">{r.words}</span>{#if r.link}<button class="link page" data-log="A page research read" onclick={() => visit(r.link)}
+                    ><span class="answer">{r.answer}</span></button
+                  >{:else}<span class="answer">{r.answer}</span>{/if}{:else if r.link}<button class="link page" data-log="A page research read" onclick={() => visit(r.link)}>{r.words}</button>{:else}<span class="name"
                   >{r.words}</span
                 >{/if}{#if r.more}<span class="more">{` · ${r.more}`}</span>{/if}</span
             >
@@ -231,19 +233,56 @@
     color: var(--muted);
   }
 
-  /* A step that is no page is read whole, over as many lines as it
-     takes, each as high as a row, so its dot and its time stay on the
-     first. */
+  /* A step that is no page says what it looked for and under it what it
+     found, each line 18 px in a row with 3 px over and under it, so one
+     line is as high as a row and its dot and time stay on the first. */
   .step {
     height: auto;
     align-items: flex-start;
-    line-height: 24px;
+    padding-block: 3px;
+    line-height: 18px;
+  }
+
+  .step .gutter {
+    margin-block: -3px;
   }
 
   .step .words {
     display: block;
-    white-space: pre-wrap;
+    white-space: normal;
     overflow-wrap: anywhere;
+  }
+
+  .step .asked,
+  .step .page {
+    display: block;
+  }
+
+  /* A button's words stay on one line, see app.css, and an answer may take
+     two. */
+  .step .page {
+    width: 100%;
+    white-space: normal;
+    line-height: inherit;
+  }
+
+  /* The answer is a sentence of a page, cut after two lines, and a click
+     opens the page. */
+  .answer {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    text-align: left;
+  }
+
+  .step.found .answer {
+    color: var(--text);
+  }
+
+  .step.nothing .answer {
+    color: var(--faint);
   }
 
   .name,

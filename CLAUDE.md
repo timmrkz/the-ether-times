@@ -836,8 +836,8 @@ messages, pull request text, code comments and chat replies.
   Reading a page, Sorting the facts, Planning the next pages or
   Writing, which the closed line says too, as the user chose on 17
   December 2026. What a run came to that is no page, like a question of
-  the note with no answer, is a step in that list and nowhere else on the
-  pane, as they asked on 25 December 2026. Research pressed while
+  the note, is a step in that list and nowhere else on the pane, with its
+  answer under it, or Not found, as they asked on 25 December 2026. Research pressed while
   it waits its turn leaves the line at once.
   Research or Write pressed again while it runs, or R and W, asks in
   the box, and Stop ends the work at once, keeping what research found

@@ -2677,8 +2677,9 @@ func TestANoteWrittenBeforeResearchReachesTheDrafts(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := story.Research.Runs[0].Steps; len(got) != 1 || got[0].What != istore.StepAnswer || got[0].Words != asks || got[0].Found != answered {
-				t.Errorf("the run says of the note %+v, want %q answered %v", got, asks, answered)
+			says := map[string]string{"a page": "The foundation pays the rollup $12 million a year.", "a share": "Ethereum 47 % of stablecoins, as DefiLlama counts it"}
+			if got := story.Research.Runs[0].Steps; len(got) != 1 || got[0].What != istore.StepAnswer || got[0].Words != asks || got[0].Found != answered || got[0].Answer != says[by] {
+				t.Errorf("the run says of the note %+v, want %q answered with %q", got, asks, says[by])
 			}
 		})
 	}

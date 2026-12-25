@@ -72,18 +72,21 @@ type Ran struct {
 }
 
 // Step is one thing a run of research came to that is no page: What names
-// its kind, Words says it, and Found whether it was found or only looked
-// for.
+// its kind, Words says what it looked for, and Found whether it was found.
+// Answer is what was found, in the words of the page at Link, both empty
+// for nothing.
 type Step struct {
-	What  string    `json:"what"`
-	Words string    `json:"words,omitempty"`
-	Found bool      `json:"found,omitempty"`
-	At    time.Time `json:"at,omitzero"`
+	What   string    `json:"what"`
+	Words  string    `json:"words,omitempty"`
+	Found  bool      `json:"found,omitempty"`
+	Answer string    `json:"answer,omitempty"`
+	Link   string    `json:"link,omitempty"`
+	At     time.Time `json:"at,omitzero"`
 }
 
-// StepAnswer is a question of the note, Found when the run answered it. It
-// is kept with the run, so it still says so once the note is changed or a
-// later run finds the answer.
+// StepAnswer is a question of the note, with what answers it. It is kept
+// with the run, words and all, so it still says so once the note is changed
+// or a later run drops the fact.
 const StepAnswer = "answer"
 
 // Fact is one thing a page states, in the page's own words, Quote,

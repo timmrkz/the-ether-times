@@ -446,33 +446,35 @@ func TestANoteOnEthereumIsAnsweredWithItsShare(t *testing.T) {
 	}
 }
 
-// A run says what became of each question of the note once, whatever the
-// note says later: one with a fact or Ethereum's share is answered, one
-// whose facts are about something else or give no reason is not. One a
-// stopped run left open, one of the note before, one not of the note and
-// one an earlier run answered are not in it.
+// A run says what became of each question of the note, with the words that
+// answer it, of the page closest to the source, or Ethereum's share. One
+// whose facts are about something else or give no reason is not found. One
+// a stopped run left open, one of the note before and one not of the note
+// are not in it.
 func TestARunSaysWhatBecameOfTheNote(t *testing.T) {
 	t.Parallel()
-	r := &store.Research{Facts: []store.Fact{{ID: 1, Quote: "Traders pay them"}, {ID: 2, Quote: "Fees doubled"}}, Questions: []store.Question{
-		{ID: 1, Text: "Who pays the fees?", Note: true, State: store.QuestionAnswered, Answer: []int{1}},
-		{ID: 2, Text: "What does it mean for Ethereum?", Note: true, State: store.QuestionOpen, Share: &store.Share{By: "DefiLlama"}},
+	at := time.Date(2026, 12, 25, 13, 0, 0, 0, time.UTC)
+	r := &store.Research{Facts: []store.Fact{
+		{ID: 1, Quote: "Traders pay them, we hear.", Page: "https://news.example/1", Kind: "news"},
+		{ID: 2, Quote: "Fees doubled.", Page: "https://news.example/2", Kind: "news"},
+		{ID: 3, Quote: "Traders pay the fees.", Page: "https://forum.example/3", Kind: "forum"},
+	}, Questions: []store.Question{
+		{ID: 1, Text: "Who pays the fees?", Note: true, State: store.QuestionAnswered, Answer: []int{1, 3}},
+		{ID: 2, Text: "What does it mean for Ethereum?", Note: true, State: store.QuestionOpen, Share: &store.Share{Subject: store.ShareStablecoins, Ethereum: 46.7, Next: "Tron", NextShare: 28, By: "DefiLlama", Page: "https://defillama.example"}},
 		{ID: 3, Text: "Why did fees double?", Note: true, Reason: true, State: store.QuestionUnfound, Answer: []int{2}},
 		{ID: 4, Text: "Who earns them?", Note: true, State: store.QuestionDead, Answer: []int{2}, Beside: []int{2}},
 		{ID: 5, Text: "Who set them?", Note: true, State: store.QuestionOpen},
 		{ID: 6, Text: "What did the note ask before?", Note: true, State: store.QuestionAside},
 		{ID: 7, Text: "Who runs it?", Own: true, State: store.QuestionDead},
 	}}
-	at := time.Date(2026, 12, 25, 13, 0, 0, 0, time.UTC)
 	want := []store.Step{
-		{What: store.StepAnswer, Words: "Who pays the fees?", Found: true, At: at}, {What: store.StepAnswer, Words: "What does it mean for Ethereum?", Found: true, At: at},
-		{What: store.StepAnswer, Words: "Why did fees double?", At: at}, {What: store.StepAnswer, Words: "Who earns them?", At: at},
+		{What: store.StepAnswer, Words: "Who pays the fees?", Found: true, Answer: "Traders pay the fees.", Link: "https://forum.example/3", At: at},
+		{What: store.StepAnswer, Words: "What does it mean for Ethereum?", Found: true, Answer: "Ethereum 47 %, Tron 28 % of stablecoins, as DefiLlama counts it", Link: "https://defillama.example", At: at},
+		{What: store.StepAnswer, Words: "Why did fees double?", At: at},
+		{What: store.StepAnswer, Words: "Who earns them?", At: at},
 	}
-	if got := NoteSteps(r, at); !slices.Equal(got, want) {
+	near := func(kind string) int { return map[string]int{"news": 1, "forum": 4}[kind] }
+	if got := NoteSteps(r, at, near); !slices.Equal(got, want) {
 		t.Errorf("the run says %+v, want %+v", got, want)
-	}
-	// The next run looked again for the two with no answer alone.
-	r.Ran = []store.Ran{{Steps: want}, {}}
-	if got := NoteSteps(r, at); !slices.Equal(got, want[2:]) {
-		t.Errorf("the run after it says %+v, want %+v", got, want[2:])
 	}
 }

@@ -1281,11 +1281,14 @@ export interface ResearchRun {
 }
 
 // One thing a run came to that is no page: a question of the note,
-// "answer", found or only looked for.
+// "answer", in words, whether it was found, and the answer in the words
+// of the page at link.
 export interface ResearchStep {
   what: string;
   words?: string;
   found?: boolean;
+  answer?: string;
+  link?: string;
   at?: string;
 }
 

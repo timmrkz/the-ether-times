@@ -147,12 +147,15 @@ func noteFound(s store.Story) bool {
 // fact, or Ethereum's share it asks for.
 func answered(r *store.Research, q store.Question) bool { return q.Share != nil || hasFact(r, q) }
 
-// hasFact says a fact research found answers question q of the note, one
-// that says why for the one of the story's reason.
+// hasFact says a fact research found answers question q of the note.
 func hasFact(r *store.Research, q store.Question) bool {
-	return slices.ContainsFunc(r.Facts, func(f store.Fact) bool {
-		return toldFor(q, f) && (!q.Reason || f.Joins == store.JoinsReason)
-	})
+	return slices.ContainsFunc(r.Facts, func(f store.Fact) bool { return answeredBy(q, f) })
+}
+
+// answeredBy says the fact f answers question q of the note, one that says
+// why for the one of the story's reason.
+func answeredBy(q store.Question, f store.Fact) bool {
+	return toldFor(q, f) && (!q.Reason || f.Joins == store.JoinsReason)
 }
 
 // toldFor says the fact f answers question q of the note, and is not only
@@ -162,30 +165,31 @@ func toldFor(q store.Question, f store.Fact) bool {
 }
 
 // NoteSteps is what became of each question of the note in the run of
-// research r that ends at at, for the list of what the run did: the drafts
-// leave out what no source says, and nothing told Tim that his note was
-// heard and has no answer. A question a stopped run left open is not in
-// it, since nobody looked to the end, and neither is one an earlier run
-// answered.
-func NoteSteps(r *store.Research, at time.Time) []store.Step {
+// research r that ends at at, for the list of what the run did: the
+// question, and what answers it, the fact of the page closest to the
+// source, by closeness, or Ethereum's share. The drafts leave out what no
+// source says, and nothing told Tim that his note was heard and has no
+// answer. A question a stopped run left open is not in it, since nobody
+// looked to the end.
+func NoteSteps(r *store.Research, at time.Time, closeness func(kind string) int) []store.Step {
 	var out []store.Step
 	for _, q := range r.Questions {
-		found := answered(r, q)
-		if !q.Asked() || !found && q.State == store.QuestionOpen || answeredBefore(r, q) {
+		step := store.Step{What: store.StepAnswer, Words: q.Text, Found: answered(r, q), At: at}
+		if !q.Asked() || !step.Found && q.State == store.QuestionOpen {
 			continue
 		}
-		out = append(out, store.Step{What: store.StepAnswer, Words: q.Text, Found: found, At: at})
+		best := 0
+		for _, f := range r.Facts {
+			if near := closeness(f.Kind); answeredBy(q, f) && near > best {
+				best, step.Answer, step.Link = near, f.Words(), f.Page
+			}
+		}
+		if step.Answer == "" && q.Share != nil {
+			step.Answer, step.Link = standing(*q.Share)+" of "+subjectName(q.Share.Subject)+", as "+q.Share.By+" counts it", q.Share.Page
+		}
+		out = append(out, step)
 	}
 	return out
-}
-
-// answeredBefore says an earlier run of r answered question q of the note.
-func answeredBefore(r *store.Research, q store.Question) bool {
-	return slices.ContainsFunc(r.Ran, func(ran store.Ran) bool {
-		return slices.ContainsFunc(ran.Steps, func(s store.Step) bool {
-			return s.What == store.StepAnswer && s.Found && s.Words == q.Text
-		})
-	})
 }
 
 // whyAsked says the note of s asks why the news happened, and research

@@ -60,19 +60,19 @@ describe("the research at the foot of the pane", () => {
     expect(history(undefined)).toEqual([]);
   });
 
-  // What became of the note is a step of its run, between the pages read
-  // and the drafts written, as Tim asked on 25 December 2026, while the
-  // drafts are written too.
+  // What became of the note is a step of its run, the question and what
+  // answers it, between the pages read and the drafts written, as Tim asked
+  // on 25 December 2026, while the drafts are written too.
   test("says what became of each question of the note", () => {
-    const run = { n: 1, start: at(13, 0), pages: [], steps: [{ what: "answer", words: "Who pays for it?", found: true, at: at(13, 4) }, { what: "answer", words: "Why now?", at: at(13, 4) }] };
+    const run = { n: 1, start: at(13, 0), pages: [], steps: [{ what: "answer", words: "Who pays for it?", found: true, answer: "The foundation pays.", link: "https://a.example/1", at: at(13, 4) }, { what: "answer", words: "Why now?", at: at(13, 4) }] };
     const said = [
-      ["found", "13:04", "Answered: Who pays for it?", "", true],
-      ["nothing", "13:04", "No answer found: Why now?", "", true],
-      ["start", "13:00", "Research run 1", "", false],
+      ["found", "13:04", "Who pays for it?", "The foundation pays.", "https://a.example/1"],
+      ["nothing", "13:04", "Why now?", "Not found", ""],
+      ["start", "13:00", "Research run 1", "", ""],
     ];
-    const rows = (r: ReturnType<typeof history>) => r.map((x) => [x.kind, x.time, x.words, x.more, x.step]);
-    expect(rows(history({ at: at(13, 5), runs: [{ ...run, drafted: at(13, 5) }] }, undefined, today))).toEqual([["drafted", "13:05", "Written", "", false], ...said]);
-    expect(rows(history(undefined, { run, step: "drafting", since: at(13, 4), reading: "" }, today))).toEqual([["now", "13:04", "Writing", "", false], ...said]);
+    const rows = (r: ReturnType<typeof history>) => r.map((x) => [x.kind, x.time, x.words, x.answer, x.link]);
+    expect(rows(history({ at: at(13, 5), runs: [{ ...run, drafted: at(13, 5) }] }, undefined, today))).toEqual([["drafted", "13:05", "Written", "", ""], ...said]);
+    expect(rows(history(undefined, { run, step: "drafting", since: at(13, 4), reading: "" }, today))).toEqual([["now", "13:04", "Writing", "", ""], ...said]);
   });
 
   // While research runs, its run shows as it goes, the step at work on

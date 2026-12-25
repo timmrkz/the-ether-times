@@ -2271,7 +2271,7 @@ func TestThePaneListsWhatResearchDid(t *testing.T) {
 	found := store.Research{
 		Runs: 2,
 		At:   at(34),
-		Ran:  []store.Ran{{Start: at(31), Steps: []store.Step{{What: store.StepAnswer, Words: "Who pays for it?", At: at(33)}, {What: store.StepAnswer, Words: "Why now?", Found: true, At: at(33)}}}},
+		Ran:  []store.Ran{{Start: at(31), Steps: []store.Step{{What: store.StepAnswer, Words: "Who pays for it?", At: at(33)}, {What: store.StepAnswer, Words: "Why now?", Found: true, Answer: "The vote passed.", Link: "https://carried.example/vote", At: at(33)}}}},
 		Trail: []store.Read{
 			{Link: "https://old.example/a", Facts: 2, Turn: 1},
 			{Link: "https://example.org/one", Facts: 3, Turn: 2, Run: 2, At: at(31)},
@@ -2309,6 +2309,9 @@ func TestThePaneListsWhatResearchDid(t *testing.T) {
 	// A page research read opens, and a link it never read does not.
 	if u, err := r.ReadLink(id, "a", "https://example.org/three"); err != nil || u != "https://example.org/three" {
 		t.Errorf("the page read opens %q, %v", u, err)
+	}
+	if u, err := r.ReadLink(id, "a", "https://carried.example/vote"); err != nil || u != "https://carried.example/vote" {
+		t.Errorf("the page of an answer opens %q, %v", u, err)
 	}
 	if u, err := r.ReadLink(id, "a", "https://elsewhere.example/"); err == nil {
 		t.Errorf("a page research never read opens %q", u)

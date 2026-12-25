@@ -330,7 +330,7 @@ func (r Run) ended(res *store.Research, c Counts) {
 	res.Turns += c.Turns
 	res.At = r.now()
 	ran := &res.Ran[len(res.Ran)-1]
-	ran.Steps = append(ran.Steps, stories.NoteSteps(res, res.At)...)
+	ran.Steps = append(ran.Steps, stories.NoteSteps(res, res.At, closeness)...)
 }
 
 // seek asks Seek for pages that answer one of the questions the story

@@ -54,8 +54,8 @@ Read from their report of 24 December, with the code of that day:
   answers nothing. Once the note is changed, Write drafts as if research
   had read no note, until Research reads the new one.
 - **What became of the note is said in the list of what research did**, a
-  step of its run a question, answered or with no answer found, and
-  nowhere else: a draft told that no source answers something repeats that
+  step of its run a question, with the sentence of a page that answers it
+  under it, or Not found, and nowhere else: a draft told that no source answers something repeats that
   to the readers. It first stood under the note on the pane, and the user
   asked the same day for it to go into the list, where they look when they
   want to know, since a line under the note reads as an error. It is kept

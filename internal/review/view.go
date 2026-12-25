@@ -647,8 +647,9 @@ func (r *Review) ReadLink(brief, id, link string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if s.Research == nil || !slices.ContainsFunc(s.Research.Runs, func(run ResearchRun) bool {
-		return slices.ContainsFunc(run.Pages, func(p ReadPage) bool { return p.Link == link })
+	if link == "" || s.Research == nil || !slices.ContainsFunc(s.Research.Runs, func(run ResearchRun) bool {
+		return slices.ContainsFunc(run.Pages, func(p ReadPage) bool { return p.Link == link }) ||
+			slices.ContainsFunc(run.Steps, func(s store.Step) bool { return s.Link == link })
 	}) {
 		return "", errors.New("research read no such page")
 	}
