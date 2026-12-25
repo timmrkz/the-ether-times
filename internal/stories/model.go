@@ -20,8 +20,11 @@ import (
 // the JSON Schema the answer is held to, and how it samples.
 type Ask struct {
 	System, User string
-	Schema       string
-	MaxTokens    int
+	// Then is a second question on a User the model has just read for
+	// another ask, "" for none, see Messages.
+	Then      string
+	Schema    string
+	MaxTokens int
 	// Think is the most tokens the model may think for before its
 	// answer, 0 for none. Only the few asks that decide what Tim reads
 	// think: thinking costs about a second for every 60 tokens on his
@@ -54,6 +57,23 @@ type Ask struct {
 	// tied says the story has a bridge its drafts say, see joinRule and
 	// echoed.
 	tied bool
+}
+
+// thenRead is what the model is taken to have said between User and Then.
+const thenRead = "Read."
+
+// Messages is the ask as the language model gets it. Then comes as a turn
+// of its own after User, so the server goes on from the copy it kept as
+// User ended. Put at the end of User itself, it had the last 512 tokens of
+// User read again: the server's copies stand there and at the very end of
+// a prompt, and Gemma's window can be cut back to nothing else, see
+// checkpoints in engine/language.go.
+func (a Ask) Messages() []engine.Message {
+	m := []engine.Message{{Role: "system", Content: a.System}, {Role: "user", Content: a.User}}
+	if a.Then != "" {
+		m = append(m, engine.Message{Role: "assistant", Content: thenRead}, engine.Message{Role: "user", Content: a.Then})
+	}
+	return m
 }
 
 // add is a with more in its user turn, put before last, so what an ask
@@ -118,7 +138,7 @@ func fit(a Ask) Ask {
 	room := engine.PromptRoom(a.MaxTokens, a.Think)
 	a.yields = slices.Clone(a.yields)
 	for i, y := range a.yields {
-		over := runes.Len(a.System) + runes.Len(a.User) - room
+		over := runes.Len(a.System) + runes.Len(a.User) + runes.Len(a.Then) - room
 		if over <= 0 {
 			break
 		}

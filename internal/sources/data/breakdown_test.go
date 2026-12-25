@@ -37,7 +37,7 @@ func TestAChainsFindingIsReadWithTheAppsBehindIt(t *testing.T) {
 	t.Parallel()
 	a := serve(t)
 	it := store.Item{Kind: "finding", Place: "txcount/fraxtal", URL: "https://www.growthepie.com/fundamentals/transaction-count"}
-	page, ok := lastPage(Breakdown(context.Background(), breakdownClient(a), it))
+	page, ok := lastPage(Breakdown(context.Background(), breakdownClient(a), it).Pages)
 	if !ok {
 		t.Fatal("no breakdown of Fraxtal")
 	}
@@ -105,7 +105,7 @@ func TestAProtocolsFindingIsReadWithWhatItIs(t *testing.T) {
 	t.Parallel()
 	a := serve(t)
 	it := store.Item{Kind: "finding", Place: "protocol-fees/compound-v3", URL: "https://defillama.com/protocol/compound-v3"}
-	page, ok := lastPage(Breakdown(context.Background(), breakdownClient(a), it))
+	page, ok := lastPage(Breakdown(context.Background(), breakdownClient(a), it).Pages)
 	if !ok {
 		t.Fatal("no breakdown of Compound V3")
 	}
@@ -137,7 +137,7 @@ func TestAFindingDefiLlamaDoesNotKnowHasNoBreakdown(t *testing.T) {
 		{Kind: "finding", Place: "txcount/a%2Fb?c", URL: "https://www.growthepie.com/fundamentals/transaction-count"},
 		{Kind: "post", Place: "txcount/fraxtal", URL: "https://www.growthepie.com/fundamentals/transaction-count"},
 	} {
-		if pages := Breakdown(context.Background(), breakdownClient(a), it); len(pages) > 0 {
+		if pages := Breakdown(context.Background(), breakdownClient(a), it).Pages; len(pages) > 0 {
 			t.Errorf("%s has a breakdown: %+v", it.Place, pages)
 		}
 	}
@@ -163,7 +163,7 @@ func FuzzBreakdownAnswers(f *testing.F) {
 	f.Add([]byte(`{"protocols":[{"displayName":"x","total7d":1,"total14dto7d":0,"parentProtocol":"parent#--"}]}`))
 	f.Add([]byte(`{"displayName":"x","chains":[" ","y"],"parentProtocol":"parent#a-"}`))
 	f.Fuzz(func(t *testing.T, body []byte) {
-		_, _ = chainBreakdown(func(string) ([]byte, error) { return body, nil }, "x")
-		_, _ = protocolBreakdown(body, "x")
+		_, _, _ = chainBreakdown(func(string) ([]byte, error) { return body, nil }, "x")
+		_, _, _ = protocolBreakdown(body, "x")
 	})
 }

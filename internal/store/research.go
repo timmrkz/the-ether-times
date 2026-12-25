@@ -18,6 +18,12 @@ type Research struct {
 	// needs to follow it, both the model's words over the facts.
 	Core       string `json:"core,omitempty"`
 	Background string `json:"background,omitempty"`
+	// Course is how the number of a data story moved, day by day, worked
+	// out from the dashboard's own days, never by the model, see
+	// data.Course. Empty for news, and where the days could not be read.
+	// CourseDay is the day it broke, zero when no one day did.
+	Course    string    `json:"course,omitempty"`
+	CourseDay time.Time `json:"course_day,omitzero"`
 	// Facts are the facts of the file, each with the page behind it.
 	Facts []Fact `json:"facts,omitempty"`
 	// Sides is who sees the story how, each naming the facts it rests on.
@@ -89,6 +95,10 @@ type Step struct {
 // its answer in the model's words and its link the page of the fact.
 const StepBridge = "bridge"
 
+// StepReason is why the story's news happened, its answer the sentence of
+// the page at its link that says so.
+const StepReason = "reason"
+
 // Bridge says what lies between a fact and the story's news, so a draft
 // that tells both says how they belong together: Eigen Labs closes EigenDA,
 // its data service, to work on AI, so its customers move. Words is that in
@@ -97,6 +107,10 @@ const StepBridge = "bridge"
 type Bridge struct {
 	Words string `json:"words"`
 	Page  string `json:"page"`
+	// Reason says it is why the news happened, as the page says it, and the
+	// story's first. Fact is then the fact that says so, see Research.Why.
+	Reason bool `json:"reason,omitempty"`
+	Fact   int  `json:"fact,omitempty"`
 }
 
 // Fact is one thing a page states, in the page's own words, Quote,
@@ -118,6 +132,15 @@ type Fact struct {
 	// Also is every other page that states it, a second source that
 	// makes it surer but is no new fact.
 	Also []string `json:"also,omitempty"`
+	// Joins is how the fact joins the news, as its page says it, one of
+	// the kinds below, and empty for a fact of the news itself. It makes no
+	// fact the story's reason: that is the one its bridge holds, see
+	// Research.Why.
+	Joins string `json:"joins,omitempty"`
+	// Before is what the page says right before a fact that joins the news,
+	// word for word: "the rescue team had to outbid it" alone says of no
+	// one who they are.
+	Before string `json:"before,omitempty"`
 	// Beside is, for a fact of other news kept beside the story, the page's
 	// own sentence that names what the story is about, see
 	// research.state.beside. Empty for a fact of the story's own news. Its
@@ -126,11 +149,39 @@ type Fact struct {
 }
 
 // OwnNews is r with the facts of the story's own news alone, without
-// those of other news kept beside them, see Fact.Beside.
+// those of other news kept beside them, see Fact.Beside. Why the story
+// happened is its own, whatever the page tells it beside.
 func (r Research) OwnNews() Research {
-	r.Facts = slices.DeleteFunc(slices.Clone(r.Facts), func(f Fact) bool { return f.Beside != "" })
+	why, _ := r.Why()
+	r.Facts = slices.DeleteFunc(slices.Clone(r.Facts), func(f Fact) bool { return f.Beside != "" && f.ID != why.ID })
 	return r
 }
+
+// Why is the fact that says why the story's news happened, the one its
+// first bridge holds, false for none. A page gives a sentence as the reason,
+// Fact.Joins, before the look for the bridges checked it, and a run that is
+// stopped or fails never checks it: such a sentence is a fact like any
+// other. Whoever asks for the reason asks here, and nowhere else.
+func (r *Research) Why() (Fact, bool) {
+	for _, b := range r.Bridges {
+		if !b.Reason {
+			continue
+		}
+		if i := slices.IndexFunc(r.Facts, func(f Fact) bool { return f.ID == b.Fact }); i >= 0 {
+			return r.Facts[i], true
+		}
+	}
+	return Fact{}, false
+}
+
+// How a fact joins the news of its story. The page says it, in the words
+// kept: a fact out on the same day joins nothing.
+const (
+	// JoinsReason is why it happened, what caused it or made it possible.
+	JoinsReason = "reason"
+	// JoinsLed is an earlier event that led up to it.
+	JoinsLed = "led"
+)
 
 // Words is what the fact states: the model's words for it when it has
 // them, from an earlier build, and else the page's own.
@@ -159,6 +210,10 @@ type Question struct {
 	// Own says the story raised it, Note that it is Tim's note.
 	Own  bool `json:"own,omitempty"`
 	Note bool `json:"note,omitempty"`
+	// Reason says it is the one every story has for why it happened, made
+	// by the app, asked of every page and answered only by a fact that
+	// joins the news as its reason, see Fact.Joins.
+	Reason bool `json:"reason,omitempty"`
 	// Subject is what a question of the note is about, a name or a term
 	// of the note or the headline, one or two: only a fact that names
 	// one answers it, see research's state.answer. None for every other
@@ -178,6 +233,15 @@ type Question struct {
 	Pages int `json:"pages,omitempty"`
 	Dead  int `json:"dead,omitempty"`
 }
+
+// OfSettings says q is one of the research questions of Settings.
+func (q Question) OfSettings() bool { return !q.Own && !q.Note && !q.Reason }
+
+// OfStory says q is the story's own, one it raised or the one for its
+// reason, and may be searched for on the web: those of Settings ask for
+// context any page may give, and those of the user's note stay on their
+// Mac.
+func (q Question) OfStory() bool { return (q.Own || q.Reason) && !q.Note }
 
 // The states of a question. A question set aside is no longer asked: a
 // note rewritten or cleared, or a question taken out of Settings. It is

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -120,6 +121,51 @@ func TestAnOpenQuestionIsSearchedFor(t *testing.T) {
 			t.Errorf("the store keeps %+v, want it without the question and the headline", g)
 		}
 	})
+}
+
+// The question for why a story happened is searched for before every
+// other, part of the design the user picked on 24 December 2026: asked
+// beside the others the model may pick any. Where no page would answer it, one of the others
+// is, and with none for the reason they are asked about once.
+func TestTheReasonIsSearchedForFirst(t *testing.T) {
+	t.Parallel()
+	reason := store.Question{ID: 9, Text: "Why did this happen, and why now?", Reason: true, State: store.QuestionOpen}
+	relays := store.Question{ID: 2, Text: "Who runs the relays?", State: store.QuestionUnfound, Own: true}
+	fees := store.Question{ID: 3, Text: "How did blob fees move over a year?", State: store.QuestionDead, Own: true}
+	const none, last = `{"question":0,"maker":"","kind":"blog post","opening":""}`, `{"question":%d,"maker":"","kind":"blog post","opening":"We did it."}`
+	for _, c := range []struct {
+		name  string
+		open  []store.Question
+		none  bool
+		asked []string
+		want  int
+	}{
+		{"a page may say why", []store.Question{reason, relays, fees}, false, []string{"1. Why"}, 0},
+		{"no page would say why", []store.Question{reason, relays, fees}, true, []string{"1. Why", "1. Who 2. How"}, 2},
+		{"nothing else is open", []store.Question{reason}, true, []string{"1. Why"}, -1},
+		{"no reason is wanted", []store.Question{relays, fees}, false, []string{"1. Who 2. How"}, 1},
+	} {
+		var asked []string
+		s := Seeking{Story: store.Story{ID: "sy0", Headline: "Blob streaming"}, Open: c.open}
+		got, err := s.pick(context.Background(), func(_ context.Context, a stories.Ask) (string, error) {
+			_, list, _ := strings.Cut(a.User, "The questions left open:")
+			var said []string
+			for l := range strings.Lines(strings.TrimSpace(list)) {
+				said = append(said, strings.Join(strings.Fields(l)[:2], " "))
+			}
+			asked = append(asked, strings.Join(said, " "))
+			if c.none && strings.Contains(list, "Why") {
+				return none, nil
+			}
+			return fmt.Sprintf(last, len(said)), nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Question != c.want || !slices.Equal(asked, c.asked) {
+			t.Errorf("%s: picked %d after asking of %q, want %d after %q", c.name, got.Question, asked, c.want, c.asked)
+		}
+	}
 }
 
 // A story is searched for once, and again only when its question was

@@ -12,8 +12,8 @@ import (
 
 // ResearchFile is the research file of res, see internal/research, as
 // drafting, the fact check and research itself read it: the core, the
-// background, the facts each with the kind of page behind it, and the
-// sides. Empty when it has no fact. The model's own words in it are read
+// background, why it happened, the facts each with the kind of page behind
+// it, and the sides. Empty when it has no fact. The model's own words in it are read
 // without the fact ids research once wrote into them, which the drafts
 // copied as footnotes, report of 16 December 2026, and without the links
 // of the facts, which they copied too, into a core cut off within one. The
@@ -30,47 +30,70 @@ func ResearchFile(res *store.Research) string {
 	if res.Background != "" {
 		fmt.Fprintf(&w, "Background: %s\n", Uncited(res.Background))
 	}
+	// Why it happened stands before the rest, as its page says it: among 20
+	// facts a draft passed it over. What a page says led up to it is a fact
+	// like any other, since nothing checked that it did.
+	facts := given(res)
+	if why, ok := res.Why(); ok {
+		fmt.Fprintf(&w, "%s:\n", whyHead)
+		writeFacts(&w, []store.Fact{why})
+		facts = slices.DeleteFunc(facts, func(f store.Fact) bool { return f.ID == why.ID })
+	}
 	w.WriteString("Facts:\n")
-	// Each fact carries the page's own words that state it, so a draft
-	// and the fact check hold to what the page said, not to the model's
-	// retelling of it. A fact noted since the user's choice of 19
-	// December 2026 is only those words.
-	for beside, facts := range ByBeside(given(res)) {
+	for beside, facts := range ByBeside(facts) {
 		if beside != "" {
 			fmt.Fprintf(&w, "Of other news, joined to the story by this: %q\n", beside)
 		}
-		for _, f := range facts {
-			if f.Says == "" {
-				fmt.Fprintf(&w, "- (%s) %q\n", f.Kind, f.Quote)
-				continue
-			}
-			fmt.Fprintf(&w, "- (%s) %s\n", f.Kind, Uncited(f.Says))
-			if f.Quote != "" {
-				fmt.Fprintf(&w, "  The page: %q\n", f.Quote)
-			}
-		}
+		writeFacts(&w, facts)
 	}
 	for _, s := range res.Sides {
 		fmt.Fprintf(&w, "Side of %s: %s\n", s.Who, Uncited(s.Says))
 	}
 	for _, q := range res.Questions {
-		if q.State == store.QuestionUnfound || q.State == store.QuestionDead {
+		// That no page says why it happened is not said here: the drafts
+		// told it to the readers.
+		if !q.Reason && (q.State == store.QuestionUnfound || q.State == store.QuestionDead) {
 			fmt.Fprintf(&w, "Not found: %s\n", q.Text)
 		}
 	}
 	return w.String()
 }
 
+// whyHead heads the fact that says why the news happened in a research
+// file. The drafts tell it by the first of the story's bridges, see
+// store.Research.Bridges.
+const whyHead = "Why it happened, as its pages say it"
+
+// writeFacts writes facts one a line. Each carries the page's own words
+// that state it, so a draft and the fact check hold to what the page said,
+// not to the model's retelling of it. A fact noted since the user's choice
+// of 19 December 2026 is only those words.
+func writeFacts(w *strings.Builder, facts []store.Fact) {
+	for _, f := range facts {
+		if f.Says == "" {
+			fmt.Fprintf(w, "- (%s) %q\n", f.Kind, f.Quote)
+		} else {
+			fmt.Fprintf(w, "- (%s) %s\n", f.Kind, Uncited(f.Says))
+			if f.Quote != "" {
+				fmt.Fprintf(w, "  The page: %q\n", f.Quote)
+			}
+		}
+		if f.Before != "" {
+			fmt.Fprintf(w, "  Right before it the page says: %q\n", f.Before)
+		}
+	}
+}
+
 // given is the facts of res its readers get: the story's own, and of those of
-// other news the ones on a page a bridge goes to and the ones that answer a
-// question. The rest stay in the file for the next run, which may find what
+// other news the ones on a page a bridge between facts goes to and the ones that answer a
+// question other than why the story happened, see store.Research.Why. The rest stay in the file for the next run, which may find what
 // joins them: a sentence that names the story, like "Read next", joins
 // nothing by itself.
 func given(res *store.Research) []store.Fact {
 	return slices.DeleteFunc(slices.Clone(res.Facts), func(f store.Fact) bool {
 		return f.Beside != "" &&
-			!slices.ContainsFunc(res.Bridges, func(b store.Bridge) bool { return b.Page == f.Page }) &&
-			!slices.ContainsFunc(res.Questions, func(q store.Question) bool { return slices.Contains(q.Answer, f.ID) })
+			!slices.ContainsFunc(res.Bridges, func(b store.Bridge) bool { return !b.Reason && b.Page == f.Page }) &&
+			!slices.ContainsFunc(res.Questions, func(q store.Question) bool { return !q.Reason && slices.Contains(q.Answer, f.ID) })
 	})
 }
 
@@ -225,5 +248,27 @@ func numbersText(s store.Story, items map[string]store.Item, names map[int64]Sou
 	if first, rest, ok := strings.Cut(lines, "\n"); ok && researched {
 		give = []yield{{text: rest, lines: true}, {text: first}}
 	}
-	return "The story's numbers, its findings of dashboards, each with its day:\n\n" + lines + "\n", give
+	return "The story's numbers, its findings of dashboards, each with its day:\n\n" + lines + "\n" + courseText(s), give
 }
+
+// courseText is how the number of s moved day by day, worked out by the
+// app from the dashboard's own days, see store.Research.Course, empty when
+// research did not read them. The drafting and the fact check both read
+// it. Of the 62 moves of the briefs of 9 to 23 December 2026 with days to
+// read, 21 were made by one day, 11 were a step and 10 a return to usual,
+// and no draft could say so: ZKsync Era's 78 % more active addresses in a
+// week was told as growth, and was one day.
+func courseText(s store.Story) string {
+	if found := s.Found(); found != nil && found.Course != "" {
+		return "How the number moved, worked out from its daily values, so it is as sure as the number itself:\n" + found.Course + "\n\n"
+	}
+	return ""
+}
+
+// courseRule is what the drafting of a data story whose course is known
+// is told beside numbersRule. No reason is made of what only happened at
+// the same time: news of the same days was not the reason more often than
+// it was, ZKsync's upgrade vote and Starknet's unlock among them.
+const courseRule = "Every draft tells how the number moved, right after the change itself: the day or the days that made it, and what moved with it. " +
+	"One day's jump is told as one day's jump, never as growth or a trend. " +
+	"A draft tells a reason only where a source's own words say it is one: never put news or a number beside the move as if it explained it.\n"

@@ -121,12 +121,15 @@ const DefaultHouseWords = "onchain\noffchain\nL2: layer 2, layer-2\nL1: layer 1,
 // DefaultResearchQuestions are the questions research serves until Tim
 // writes his own, one a line, in the order they are served. Each was
 // read from what his own rewrites of the first briefs said and the
-// model's drafts did not, 15 December 2026, and the first is his.
+// model's drafts did not, 15 December 2026, and the first is his. Why a
+// story happened is none of them since 24 December 2026: "Why is it this
+// way" named nothing, so any fact closed it, and every story has a
+// question of its own for it, see Question.Reason.
 const DefaultResearchQuestions = `What is actually new about this?
 What exactly happened: who did it, with which numbers and on which date?
 What does the key term or number mean, in plain words?
 Compared to what?
-Why is it this way, and what is the trade-off?
+What is the trade-off?
 In what context and time does it unfold?
 What does it change for someone who holds, uses or builds on Ethereum?`
 

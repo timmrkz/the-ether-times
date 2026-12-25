@@ -2560,8 +2560,8 @@ func TestResearchReadsWhatItsSearchFound(t *testing.T) {
 				t.Fatal(err)
 			}
 			seeker := &seekerStandIn{seek: func(m stories.Model, of discover.Seeking) discover.Sought {
-				if m == nil || of.Story.ID != out || of.News.IsZero() || len(of.Open) != 1 || of.Open[0].ID != 1 {
-					t.Errorf("sought for %+v, want the one question left open", of)
+				if m == nil || of.Story.ID != out || of.News.IsZero() || len(of.Open) != 2 || !of.Open[0].Reason || of.Open[1].ID != 1 {
+					t.Errorf("sought for %+v, want the reason of the story and the one question left open", of.Open)
 				}
 				of.Asks()
 				return discover.Sought{Question: 1, Key: "gap 1", Links: []string{page}}

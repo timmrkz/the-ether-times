@@ -246,3 +246,9 @@ Design 4.
 - It costs about 3.5 MB of receipts, 3 calls at once, then up to 10
   calls for names at once, 1.7 s from the cloud, one run, only for
   research of a base fee story with a spike, 11 stories in two years.
+
+## Later: the days that made the move
+
+- Since 24 December 2026 `Breakdown` also says how the number moved day
+  by day, and research reads the news of the day that made it, see [why a
+  story happened](2026-12-24-why-a-story-happened.md).

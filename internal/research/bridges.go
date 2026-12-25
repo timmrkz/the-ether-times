@@ -60,46 +60,220 @@ Write only what the facts say. A sentence that only tells the fact joins nothing
 // bridgeSchema has the sentence last, after what it is worked out from.
 var bridgeSchema = fmt.Sprintf(`{"type":"object","additionalProperties":false,"properties":{"bridges":{"type":"array","maxItems":%d,"items":{"type":"object","additionalProperties":false,"properties":{"fact":{"type":"integer"},"tells":{"type":"string","maxLength":%[3]d},"thing":{"type":"string","maxLength":%[3]d},"is":{"type":"string","maxLength":%[3]d},"news":{"type":"string","maxLength":%[3]d},"says":{"type":"string","maxLength":%[2]d}},"required":["fact","tells","thing","is","news","says"]}}},"required":["bridges"]}`, bridgesMost, saysMost, partMost)
 
-// findBridges finds the bridges of the story from the facts the run ends with,
-// and keeps what it came to as steps of the run. A data story gets none: its
-// facts are numbers, and asked for what lies between two of them the model
-// made one the reason for the other. A run with no new fact and no new note
-// keeps the bridges there are, and asks nothing. One whose answer does not
-// fit keeps them too, those the facts still hold, and says it failed: that
-// is no story without a bridge.
+// tiedAsk asks for the sentence that ties the reasons the pages state to the
+// news, so a draft tells why it happened without working that out itself.
 //
-// The model reads the core and the background to find a bridge, and the
-// bridge is held to the facts and the story's items: those two are the
-// model's own words, so what it made up there would stand as its own source.
-// So may the headline be. The items are read too since no fact says what
-// every reader of them knows, that EigenDA launched in April 2024.
-func (r Run) findBridges(ctx context.Context, st *state, c Counts) (failed bool, err error) {
-	if c.Facts+c.NoteSplits+c.NoteFailed == 0 && len(st.res.Bridges) > 0 {
-		return false, nil
+// Cause is there for the model to see where a sentence names none: without
+// it Bitmine reached 5 % of the supply "because it hit its target in 17
+// months instead of five years".
+const tiedAsk = `
+A reader has read the news and asks why it happened. The numbered sentences are what pages say, word for word, and one of them may tell.
+fact: the number of the sentence that says it best.
+cause: what made the news happen, by that sentence alone, in at most 15 words: what somebody wanted, did or lacked, or what went wrong, before it. Leave it empty when the sentence tells the news again in other words, how large, how fast or how it was, or what it brings: that is no cause.
+says: one sentence of at most 35 words that tells the news in short and then, after because, that cause. It calls what the news is about by the name the news gives it, says who did what, and says of a name a reader may not know what it is. Empty when cause is.
+Write only what the sentences say. When none of them says why this news happened, answer 0 and leave the rest empty.`
+
+// tiedDay stands before tiedAsk where one day made a number move: what
+// happened that day explains the day, not the month. Told as why Fraxtal's
+// token rose 74 % in 30 days, the news of one day was rightly doubted.
+const tiedDay = `
+One day made most of the change, so what pages say explains that day. Give in says what the number did that day, with its date and its number as the news gives them, never the change over the whole time as what they explain.`
+
+var tiedSchema = fmt.Sprintf(`{"type":"object","additionalProperties":false,"properties":{"fact":{"type":"integer"},"cause":{"type":"string","maxLength":%d},"says":{"type":"string","maxLength":%d}},"required":["fact","cause","says"]}`, partMost, saysMost)
+
+// tied is the model's answer to tiedAsk.
+type tied struct {
+	Fact  int    `json:"fact"`
+	Cause string `json:"cause"`
+	Says  string `json:"says"`
+}
+
+// findBridges finds what a draft tells to join the story's facts, from the
+// facts the run ends with: first why the news happened, where a page says
+// so, then what lies between the news and other facts. Each is held to the
+// fact check before it is kept, and to what others wrote alone, see heldTo:
+// the core and the background are the model's own words, and so may the
+// headline be, so what it made up there would stand as its own source. A run with no new fact and no new note
+// keeps the bridges there are, and asks nothing, unless a run before was
+// stopped with a reason it had not checked. A look whose answer does
+// not fit keeps what there was and the facts still hold, and c says it
+// failed: that is no story without a bridge.
+func (r Run) findBridges(ctx context.Context, st *state, c *Counts) error {
+	if c.Facts+c.NoteSplits+c.NoteFailed == 0 && len(st.res.Bridges) > 0 && !st.unchecked() {
+		return nil
 	}
-	before := st.res.Bridges
-	st.res.Bridges = nil
-	if st.core != "" || st.res.Core == "" || len(st.res.Facts) < 2 {
-		return false, nil
+	var why, between []store.Bridge
+	for _, b := range st.stillHeld(st.res.Bridges) {
+		if b.Reason {
+			why = append(why, b)
+		} else {
+			between = append(between, b)
+		}
+	}
+	now, err := r.tie(ctx, st)
+	switch {
+	case errors.Is(err, ErrNoFit):
+		// The sentences stay as the pages gave them, for the next run.
+		c.ReasonFailed = true
+	case err != nil:
+		return err
+	default:
+		why = now
+		st.doubt(why)
+	}
+	room := bridgesMost - len(why)
+	found, err := r.between(ctx, st, room)
+	switch {
+	case errors.Is(err, ErrNoFit):
+		c.BridgesFailed = true
+		between = between[:min(len(between), room)]
+	case err != nil:
+		return err
+	default:
+		between = found
+	}
+	st.res.Bridges = append(why, between...)
+	answerReason(st.res)
+	return nil
+}
+
+// itemsTold is what the story's items say, without its headline, or of a data
+// story its finding with how it moved.
+func (st *state) itemsTold() string {
+	if st.core != "" {
+		return st.happened()
+	}
+	if _, told, ok := strings.Cut(st.story, "\n"); ok {
+		return told
+	}
+	return st.story
+}
+
+// heldTo is what a bridge is held to: the story's items and its facts. The
+// items are read too since no fact says what every reader of them knows,
+// that EigenDA launched in April 2024.
+func (st *state) heldTo() string {
+	var w strings.Builder
+	fmt.Fprintf(&w, "The story's items:\n%s\nFacts:\n", st.itemsTold())
+	listFacts(&w, st.res.Facts)
+	return w.String()
+}
+
+// stillHeld is those of bridges that heldTo, the facts and the items, still
+// hold: the page of its fact is in the file, and so is every number it
+// states. A fact goes from a full file as others come.
+func (st *state) stillHeld(bridges []store.Bridge) []store.Bridge {
+	pages := st.heldTo()
+	return slices.DeleteFunc(slices.Clone(bridges), func(b store.Bridge) bool {
+		return b.Reason && !slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == b.Fact }) || !stories.Stated(b.Words, pages) || !slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.Page == b.Page })
+	})
+}
+
+// unchecked says the file has a sentence a page gave as the reason that no
+// look for the bridges saw to its end: one that did left only the reason held.
+func (st *state) unchecked() bool {
+	why, _ := st.res.Why()
+	return slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.Joins == store.JoinsReason && f.ID != why.ID })
+}
+
+// doubt takes from every fact but the one of why, the reason held, that it is
+// a reason: a sentence that ties to the news in no way the check is sure of
+// is a fact like any other, and Research again asks the next pages for one.
+func (st *state) doubt(why []store.Bridge) {
+	for i := range st.res.Facts {
+		if f := &st.res.Facts[i]; f.Joins == store.JoinsReason && !slices.ContainsFunc(why, func(b store.Bridge) bool { return b.Fact == f.ID }) {
+			f.Joins, f.Before = "", ""
+		}
+	}
+}
+
+// answerReason has the question for why the story happened answered by the
+// reason held alone, see store.Research.Why, and not found without one.
+func answerReason(res *store.Research) {
+	why, ok := res.Why()
+	for i := range res.Questions {
+		switch q := &res.Questions[i]; {
+		case !q.Reason:
+		case ok:
+			q.Answer, q.State = []int{why.ID}, store.QuestionAnswered
+		case q.State == store.QuestionAnswered:
+			q.Answer, q.State = nil, store.QuestionUnfound
+		}
+	}
+}
+
+// tie gives why the news happened as the first bridge of the story, one or
+// none. Only a page's own words are a reason,
+// see store.JoinsReason, so a story none was found for asks nothing: asked
+// what lies between two numbers, the model made one the reason for the
+// other.
+func (r Run) tie(ctx context.Context, st *state) ([]store.Bridge, error) {
+	reasons := st.reasonsKept()
+	if len(reasons) == 0 {
+		return nil, nil
 	}
 	r.doing(StepSorting, "")
 	var w strings.Builder
-	listFacts(&w, st.res.Facts)
-	facts := w.String()
-	_, told, _ := strings.Cut(st.story, "\n")
-	pages := "The story's items:\n" + told + "\nFacts:\n" + facts
+	fmt.Fprintf(&w, "What it says:\n%s\n", st.itemsTold())
+	// The check is not told that these say why it happened: it took that for
+	// true, "ONDO dropped 18 % because the founder's estate faces a deadline
+	// for taxes". What each way of putting it lets through is in
+	// docs/decisions/2026-12-24-why-a-story-happened.md.
+	w.WriteString("What pages on this news say:\n")
+	for _, f := range reasons {
+		fmt.Fprintf(&w, "%d. %s\n", f.ID, strings.TrimSpace(f.Before+" "+f.Words()))
+	}
+	read, asked := w.String(), tiedAsk
+	if !st.day.IsZero() {
+		asked = tiedDay + tiedAsk
+	}
+	got, err := ask[tied](ctx, r.Model, "the reason of the story", stories.Ask{System: bridgeSystem, User: "The news: " + oneLine(st.headline, 300) + "\n" + read + asked, Schema: tiedSchema, MaxTokens: 200})
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(reasons, func(f store.Fact) bool { return f.ID == got.Fact })
+	words := oneLine(stories.Uncited(got.Says), saysMost)
+	if i < 0 || strings.TrimSpace(got.Cause) == "" || !reads(words, read) {
+		return nil, nil
+	}
+	sure, err := r.sure(ctx, read, []string{words})
+	if err != nil || !sure[0] {
+		return nil, err
+	}
+	return []store.Bridge{{Words: words, Page: reasons[i].Page, Reason: true, Fact: got.Fact}}, nil
+}
+
+// reasonsKept are the facts of the file whose pages give them as why the
+// news happened, the first few, checked or not.
+func (st *state) reasonsKept() []store.Fact {
+	var out []store.Fact
+	for _, f := range st.res.Facts {
+		if f.Joins == store.JoinsReason && len(out) < bridgesMost {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// between gives up to most of what lies between the news and facts a reader
+// would not see belong to it. A data story gets none: its facts are
+// numbers.
+func (r Run) between(ctx context.Context, st *state, most int) ([]store.Bridge, error) {
+	if st.core != "" || st.res.Core == "" || len(st.res.Facts) < 2 {
+		return nil, nil
+	}
+	r.doing(StepSorting, "")
+	pages := st.heldTo()
+	var facts strings.Builder
+	listFacts(&facts, st.res.Facts)
 	background := ""
 	if st.res.Background != "" {
 		background = "Background: " + st.res.Background + "\n"
 	}
-	user := fmt.Sprintf("The story: %s\nCore: %s\n%sFacts:\n%s%s", st.story, st.res.Core, background, facts, st.bridgeAsked())
+	user := fmt.Sprintf("The story: %s\nCore: %s\n%sFacts:\n%s%s", st.story, st.res.Core, background, facts.String(), st.bridgeAsked())
 	got, err := ask[bridged](ctx, r.Model, "the bridges of the story", stories.Ask{System: bridgeSystem, User: user, Schema: bridgeSchema, MaxTokens: 800})
-	if errors.Is(err, ErrNoFit) {
-		st.res.Bridges = st.stillHeld(before, pages)
-		return true, nil
-	}
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	// Each bridge is looked at as the model wrote it and, where that is
 	// another sentence, with what its thing is: one in doubt for the second
@@ -110,7 +284,7 @@ func (r Run) findBridges(ctx context.Context, st *state, c Counts) (failed bool,
 	for _, b := range got.Bridges {
 		i := slices.IndexFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == b.Fact })
 		words := oneLine(stories.Uncited(b.Says), saysMost)
-		if i < 0 || !st.joins(words, pages) || len(bridges) == bridgesMost {
+		if i < 0 || !st.joins(words, pages) || len(bridges) == most {
 			continue
 		}
 		says = append(says, words)
@@ -121,16 +295,13 @@ func (r Run) findBridges(ctx context.Context, st *state, c Counts) (failed bool,
 		bridges = append(bridges, store.Bridge{Words: words, Page: st.res.Facts[i].Page})
 	}
 	if len(bridges) == 0 {
-		return false, nil
+		return nil, nil
 	}
 	sure, err := r.sure(ctx, pages, says)
-	if errors.Is(err, ErrNoFit) {
-		st.res.Bridges = st.stillHeld(before, pages)
-		return true, nil
-	}
 	if err != nil {
-		return false, err
+		return nil, err
 	}
+	var held []store.Bridge
 	for i, b := range bridges {
 		switch at := slices.Index(says, b.Words); {
 		case sure[whole[i]]:
@@ -138,18 +309,9 @@ func (r Run) findBridges(ctx context.Context, st *state, c Counts) (failed bool,
 		case !sure[at]:
 			continue
 		}
-		st.res.Bridges = append(st.res.Bridges, b)
+		held = append(held, b)
 	}
-	return false, nil
-}
-
-// stillHeld is those of bridges that pages, the facts and the items, still
-// hold: the page of its fact is in the file, and so is every number it
-// states. A fact goes from a full file as others come.
-func (st *state) stillHeld(bridges []store.Bridge, pages string) []store.Bridge {
-	return slices.DeleteFunc(slices.Clone(bridges), func(b store.Bridge) bool {
-		return !stories.Stated(b.Words, pages) || !slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.Page == b.Page })
-	})
+	return held, nil
 }
 
 // explained is says with what its thing is after it, "EigenDA: a data
@@ -200,13 +362,11 @@ func (st *state) bridgeAsked() string {
 
 // joins says a sentence of the model joins something to the story: it names
 // what the story is about, as the page's own sentence has to, see
-// state.beside, it states no number and gives no reason the facts do not, and it does
-// not only set two things side by side with a while. "Franklin Templeton's BENJI
-// token hit $3.2 billion" is a fact of its own in a story on Securitize.
+// state.beside, it reads as a bridge and gives no
+// reason the facts do not. "Franklin Templeton's BENJI token
+// hit $3.2 billion" is a fact of its own in a story on Securitize.
 func (st *state) joins(says, from string) bool {
-	return len(strings.Fields(says)) >= bridgeLeast && utf8.RuneCountInString(says) < saysMost &&
-		!strings.Contains(says, ", while ") && !strings.HasPrefix(says, "While ") &&
-		(st.subject.none() || st.subject.in("", "", says)) && stories.Stated(says, from) && !credits(says, from)
+	return (st.subject.none() || st.subject.in("", "", says)) && reads(says, from) && !credits(says, from)
 }
 
 // credited is a reason given in passing, "growth is fueled by managing
@@ -223,21 +383,52 @@ func credits(says, from string) bool {
 	})
 }
 
-// bridgeSteps is what a run came to for the bridges of res, for the history
-// of research: each, that there is none, or that the look for them failed.
-func bridgeSteps(res *store.Research, failed bool) []store.Step {
-	if len(res.Bridges) == 0 {
-		if failed {
-			return []store.Step{{What: store.StepBridge, Words: bridgeWords, Failed: true, At: res.At}}
-		}
-		return []store.Step{{What: store.StepBridge, Words: bridgeWords, At: res.At}}
-	}
+// reads says a sentence of the model can be a bridge or a reason: it states
+// no number that from does not, and it does not only set two things side by
+// side with a while. A reason need not name what the story is about, since
+// it is asked of nothing else: Frax's token is Fraxtal's.
+func reads(says, from string) bool {
+	return len(strings.Fields(says)) >= bridgeLeast && utf8.RuneCountInString(says) < saysMost &&
+		!strings.Contains(says, ", while ") && !strings.HasPrefix(says, "While ") &&
+		stories.Stated(says, from)
+}
+
+// steps is what a run came to that is no page, for the history of research:
+// why the story happened, in the words of the page that says so, and what
+// joins its facts, each, that none was found, or that the look failed. It stands there and nowhere
+// else, as the user asked on 25 December 2026. A data story's facts are
+// numbers with nothing between them, so it says only the first.
+func (st *state) steps(c Counts) []store.Step {
 	var steps []store.Step
-	for _, b := range res.Bridges {
-		steps = append(steps, store.Step{What: store.StepBridge, Words: bridgeWords, Found: true, Answer: b.Words, Link: b.Page, At: res.At})
+	add := func(what, words, answer, link string, failed bool) {
+		steps = append(steps, store.Step{What: what, Words: words, Found: answer != "", Failed: failed && answer == "", Answer: answer, Link: link, At: st.res.At})
+	}
+	if why, ok := st.res.Why(); ok {
+		add(store.StepReason, reasonWords, why.Words(), why.Page, false)
+	} else {
+		add(store.StepReason, reasonWords, "", "", c.ReasonFailed)
+	}
+	if st.core != "" {
+		return steps
+	}
+	// The first bridge may be the reason in a draft's words, which its own
+	// row says already in the page's.
+	between := 0
+	for _, b := range st.res.Bridges {
+		if !b.Reason {
+			add(store.StepBridge, bridgeWords, b.Words, b.Page, false)
+			between++
+		}
+	}
+	if between == 0 {
+		add(store.StepBridge, bridgeWords, "", "", c.BridgesFailed)
 	}
 	return steps
 }
 
-// bridgeWords heads a bridge in the history of research.
-const bridgeWords = "Bridge"
+// bridgeWords and reasonWords head a bridge and a reason in the history of
+// research.
+const (
+	bridgeWords = "Bridge"
+	reasonWords = "Why it happened"
+)

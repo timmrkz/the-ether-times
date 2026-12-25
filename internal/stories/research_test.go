@@ -212,6 +212,89 @@ func TestADataStoryIsDraftedFromItsNumbersBesideItsResearch(t *testing.T) {
 	}
 }
 
+// How the number of a data story moved day by day is read by the drafting
+// and by the fact check, also when research found no fact: ZKsync Era's
+// 78 % was one day, and all 4 drafts told it as growth, story of 21
+// December 2026. Only a story whose days are known is told to say them,
+// and one of news with a finding in it is told nothing.
+func TestADataStoryIsDraftedWithTheDaysOfItsNumber(t *testing.T) {
+	t.Parallel()
+	day := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	items := map[string]store.Item{
+		"f": {ID: "f", Kind: "finding", Place: "daa/zksync-era", URL: "https://www.growthepie.com/fundamentals/daily-active-addresses", At: day, Title: "Daily active addresses on ZKsync Era up 78 % in a week"},
+		"n": {ID: "n", Kind: "feed", URL: "https://example.org/a", At: day, Title: "News"},
+	}
+	const course = "One day, 18 December 2026, made most of the rise: 10,212 that day, against 2,282 on a usual day."
+	facts := []store.Fact{{ID: 1, Says: "ZKsync Era is a rollup.", Page: "https://docs.zksync.io", Kind: "docs"}}
+	story := func(res *store.Research, ids ...string) store.Story {
+		return store.Story{ID: "d", Items: ids, Headline: items["f"].Title, Research: res}
+	}
+	for _, c := range []struct {
+		name        string
+		s           store.Story
+		told, ruled bool
+	}{
+		{"researched", story(&store.Research{Course: course, Facts: facts}, "f"), true, true},
+		{"no fact found", story(&store.Research{Course: course}, "f"), true, true},
+		{"days not read", story(&store.Research{Facts: facts}, "f"), false, false},
+		{"set aside", story(&store.Research{Course: course, Facts: facts, Aside: true}, "f"), false, false},
+		{"grouped into news", story(&store.Research{Course: course, Facts: facts}, "f", "n"), true, false},
+	} {
+		draft := DraftAsk(c.s, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil).User
+		check := BackedCheck(c.s, nil, items, nil, "", nil).lookAsk().User
+		if strings.Contains(draft, course) != c.told || strings.Contains(check, course) != c.told {
+			t.Errorf("%s: the drafting read the days %v and the check %v, want %v", c.name, strings.Contains(draft, course), strings.Contains(check, course), c.told)
+		}
+		if strings.Contains(draft, courseRule) != c.ruled || strings.Contains(check, courseRule) {
+			t.Errorf("%s: told to say the days %v, want %v, and the check never", c.name, strings.Contains(draft, courseRule), c.ruled)
+		}
+	}
+}
+
+// Why a story happened stands before its other facts, for the drafts and
+// for the fact check, each fact once: 22 of the 39 stories of 19 to 23
+// December 2026 went out without it, and told among 20 facts it was passed
+// over. What led up to it is a fact like any other, since nothing checked
+// it.
+func TestTheReasonOfAStoryIsReadBeforeItsFacts(t *testing.T) {
+	t.Parallel()
+	fact := func(id int, quote, joins, beside string) store.Fact {
+		return store.Fact{ID: id, Quote: quote, Page: "https://a.example", Kind: "news", Joins: joins, Beside: beside}
+	}
+	res := &store.Research{Core: "Devnet 3 started", Facts: []store.Fact{
+		fact(1, "It holds nine EIPs", "", ""),
+		fact(2, "Another devnet runs", "", "Devnet 3 follows it"),
+		fact(3, "Devnet 2 split on Friday", store.JoinsLed, ""),
+		fact(4, "It tests the fix of the split", store.JoinsReason, ""),
+	}}
+	res.Facts[3].Before = "Devnet 3 changes one client."
+	res.Bridges = []store.Bridge{{Words: "Devnet 3 starts because Devnet 2 split.", Page: "https://a.example", Reason: true, Fact: 4}}
+	res.Questions = []store.Question{{ID: 1, Text: "What follows it?", State: store.QuestionAnswered, Answer: []int{2}}}
+	line := func(quote string) string { return "- (news) \"" + quote + "\"\n" }
+	want := "Core: Devnet 3 started\nWhy it happened, as its pages say it:\n" + line("It tests the fix of the split") + "  Right before it the page says: \"Devnet 3 changes one client.\"\n" +
+		"Facts:\n" + line("It holds nine EIPs") + line("Devnet 2 split on Friday") + "Of other news, joined to the story by this: \"Devnet 3 follows it\"\n" + line("Another devnet runs")
+	if got := ResearchFile(res); got != want {
+		t.Errorf("the file reads\n%s\nwant\n%s", got, want)
+	}
+	// The first draft of either kind says the reason research tied to the
+	// news. A data story with none is told from its numbers, with no part
+	// kept for a reason the model would then make up.
+	tied := []store.Bridge{{Words: "Devnet 3 starts because Devnet 2 split.", Page: "https://a.example", Reason: true}}
+	for _, bridges := range [][]store.Bridge{tied, nil} {
+		for _, kind := range []string{"feed", "finding"} {
+			s := store.Story{ID: "s", Items: []string{"n"}, Headline: "Devnet 3 starts", Research: &store.Research{Facts: res.Facts, Bridges: bridges}}
+			ask := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC), map[string]store.Item{"n": {ID: "n", Kind: kind, Title: "Devnet 3 starts"}}, nil, "", nil)
+			why := len(bridges) > 0
+			if strings.Contains(ask.User, "Its bridge: "+tied[0].Words) != why || strings.Contains(ask.User, plainRule) == why || strings.Contains(ask.Schema, `"joined"`) != why {
+				t.Errorf("%s with %d bridges was asked\n%s", kind, len(bridges), ask.User)
+			}
+		}
+	}
+	if got := ResearchFile(&store.Research{Facts: res.Facts[:1]}); got != "Facts:\n"+line("It holds nine EIPs") {
+		t.Errorf("with no reason found the file reads\n%s", got)
+	}
+}
+
 // A data story read for many days gives drafting the findings that
 // stand out most, as many as the judge reads of a story's items, and
 // counts the rest.

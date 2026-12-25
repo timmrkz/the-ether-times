@@ -60,7 +60,7 @@
         <div class="stat">
           <div class="label muted">
             {c.label}{#if n === 0}<Info label="What open questions are">
-                Before research on a story ends, the app searches the web once for the question left open that its drafts need most, and reads what it finds. A news site may answer it, though Find leaves those out. Reached a draft counts the answers a draft tells. The searches have a share of Exa's monthly budget, so your own always keep the rest.
+                Before research on a story ends, the app searches the web once for a question left open, and reads what it finds: first why the story happened, and otherwise what its drafts need most. A news site may answer it, though Find leaves those out. Reached a draft counts the answers a draft tells. The searches have a share of Exa's monthly budget, so your own always keep the rest.
               </Info>{/if}
           </div>
           <div class="value">{c.value}</div>

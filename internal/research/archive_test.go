@@ -213,7 +213,7 @@ func TestAQuestionAskedLateIsSearchedBeforeItIsClosed(t *testing.T) {
 		case strings.Contains(user, "Page: https://news.example/devnet"):
 			return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[1]}],"links":[],"note":"the item"}`
 		case strings.Contains(user, "Page: https://nodes.example/quicknode"):
-			return `{"facts":[{"quote":"Quicknode and Alchemy run Ethereum nodes","answers":[5]}],"links":[],"note":"a provider"}`
+			return `{"facts":[{"quote":"Quicknode and Alchemy run Ethereum nodes","answers":[6]}],"links":[],"note":"a provider"}`
 		}
 		return `{"facts":[],"links":[],"note":"nothing"}`
 	}}
@@ -224,8 +224,8 @@ func TestAQuestionAskedLateIsSearchedBeforeItIsClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	i := slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.Own })
-	if i < 0 || res.Questions[i].ID != 5 {
-		t.Fatalf("questions %+v, want the model's own as question 5", res.Questions)
+	if i < 0 || res.Questions[i].ID != 6 {
+		t.Fatalf("questions %+v, want the model's own as question 6, after the one for the story's reason", res.Questions)
 	}
 	if q := res.Questions[i]; len(q.Answer) != 1 || !slices.ContainsFunc(res.Facts, func(f store.Fact) bool {
 		return f.ID == q.Answer[0] && f.Page == "https://nodes.example/quicknode"

@@ -72,13 +72,15 @@ const noteSchema = `{"type":"object","properties":{"facts":{"type":"array","maxI
 
 // note gives the ask of what page states for the open questions, and
 // which of its links to read next, with the links the model is shown, so
-// their numbers can be read back. The ask reads nothing of st, so it may
-// run beside another page's.
-func (r Run) note(st *state, page Page) (func(context.Context) (noted, error), []string) {
+// their numbers can be read back, and what the model reads for it, for why
+// to go on from. The ask reads nothing of st, so it may run beside another
+// page's.
+func (r Run) note(st *state, page Page) (func(context.Context) (noted, error), []string, string) {
 	var w strings.Builder
 	w.WriteString("Open questions:\n")
 	for _, q := range st.res.Questions {
-		if q.State == store.QuestionOpen {
+		// The one for the story's reason is asked by itself, see why.
+		if q.State == store.QuestionOpen && !q.Reason {
 			fmt.Fprintf(&w, "%d. %s\n", q.ID, q.Text)
 		}
 	}
@@ -106,7 +108,58 @@ func (r Run) note(st *state, page Page) (func(context.Context) (noted, error), [
 		}
 	}
 	a := stories.Ask{System: noteSystem, User: w.String(), Schema: noteSchema, MaxTokens: 1200}
-	return func(ctx context.Context) (noted, error) { return ask[noted](ctx, r.Model, "the notes of a page", a) }, shown
+	return func(ctx context.Context) (noted, error) { return ask[noted](ctx, r.Model, "the notes of a page", a) }, shown, a.User
+}
+
+// joined is the sentences of a page that say why the news happened, each
+// with how it joins it, a store.Fact.Joins, or none where the page says
+// that no reason is known.
+type joined struct {
+	Why []struct {
+		Quote string `json:"quote"`
+		Kind  string `json:"kind"`
+	} `json:"why"`
+}
+
+// whyAsk is what asks a page why the story happened: what happened and the
+// question go in it. It comes after the page as the note read it, as the
+// ask's Then, so the page is not read twice.
+// Asked in the note itself, beside its facts and its links, the model
+// missed the reasons it finds when asked alone, tried on pages of the
+// report of 24 December 2026.
+const whyAsk = `Leave the facts and the links aside now, and find out from this page why something happened.
+What happened: %s
+The question: %s
+In why give the one or two sentences of the page that answer it best, each copied letter for letter, 5 to 45 words, each with its kind. A sentence answers it when its own words say one of these about this very event:
+- reason: why somebody did it, what they wanted, what caused it, or what made it possible or necessary now.
+- led: an earlier event the page itself joins to it, with words like after, because, following or since.
+A sentence does not answer it when it only tells the event again, says what a thing is or how it works, says what will follow, or is about something else. Two things on the same day are no reason. When the page says that no reason is known or given, copy that sentence with the kind none. When the page says nothing on why, which is so of most pages, why is empty.
+`
+
+const whySchema = `{"type":"object","properties":{"why":{"type":"array","maxItems":2,"items":{"type":"object","properties":{"quote":{"type":"string"},"kind":{"enum":["reason","led","none"]}},"required":["quote","kind"]}}},"required":["why"]}`
+
+// why gives the ask of which sentences of the page say why the story
+// happened, read being what its note was asked of, or nil where none is
+// asked: once the reason is known well enough as the turn begins, see
+// state.settled, or of a dashboard, which says what moved beside what, never
+// why. A story that names nothing of its own has every page read, so only
+// those it leads to itself are asked: a page on Bitcoin's fall gave the
+// reason of that for the costs on layer 2, tried on 24 December 2026. An
+// answer that does not fit is none, and loses nothing the note found. The
+// ask reads nothing of st, as the note's does.
+func (r Run) why(st *state, lead store.Lead, read string) func(context.Context) (joined, error) {
+	q := st.reason()
+	if q == nil || !st.asksWhy || st.given[lead.Link] || st.findings[lead.Link] || st.subject.none() && !st.near[lead.Link] && !st.first[lead.Link] && !st.cited(lead) {
+		return nil
+	}
+	a := stories.Ask{System: noteSystem, User: read, Then: fmt.Sprintf(whyAsk, st.happened(), q.Text), Schema: whySchema, MaxTokens: 500}
+	return func(ctx context.Context) (joined, error) {
+		got, err := ask[joined](ctx, r.Model, "why the story happened", a)
+		if errors.Is(err, ErrNoFit) {
+			return joined{}, nil
+		}
+		return got, err
+	}
 }
 
 // narrowed is the model's answer on the file: which facts leave it,
@@ -185,15 +238,15 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 		return sorted{}, err
 	}
 	all := append(slices.Clone(st.res.Facts), pool...)
-	isNew, beside := map[int]bool{}, map[int]bool{}
+	isNew, beside, joins := map[int]bool{}, map[int]bool{}, map[int]bool{}
 	for _, f := range pool {
 		isNew[f.ID] = true
 	}
 	for _, f := range all {
-		beside[f.ID] = f.Beside != ""
+		beside[f.ID], joins[f.ID] = f.Beside != "", f.Joins != ""
 	}
 	// The facts the file needs most: those that answer a question, back a
-	// side, or state a number the story's drafts tell, so a redraft can
+	// side, say why the story happened, or state a number the story's drafts tell, so a redraft can
 	// still back what the last round said. The model dropped 243 of the
 	// 606 facts that answered a question in the brief of 20 December
 	// 2026, and a second Research on Fraxtal dropped the facts behind the
@@ -217,7 +270,7 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 		}
 	}
 	for _, f := range all {
-		if st.told(f.Quote + "\n" + f.Says) {
+		if f.Joins != "" || st.told(f.Quote+"\n"+f.Says) {
 			needed[f.ID] = true
 		}
 	}
@@ -238,6 +291,12 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 	for _, s := range got.Same {
 		_, asRepeats := repeats[s.As]
 		_, already := repeats[s.ID]
+		// Its words say why, and the other's do not: "Eigen Labs closes
+		// EigenDA because its customers are too few" is no repeat of that
+		// it closes EigenDA.
+		if joins[s.ID] && !joins[s.As] {
+			continue
+		}
 		if !isNew[s.ID] || s.ID == s.As || drop[s.ID] || !stays(s.As) || asRepeats || already || slices.Contains(targets, s.ID) || (beside[s.As] && !beside[s.ID]) {
 			continue
 		}
@@ -459,7 +518,7 @@ func (r Run) ask(ctx context.Context, st *state) (int, error) {
 	w.WriteString("\nResearch questions:\n")
 	fixed := 0
 	for _, q := range st.res.Questions {
-		if !q.Own && !q.Note {
+		if q.OfSettings() {
 			fixed++
 			fmt.Fprintf(&w, "R%d. %s\n", fixed, q.Text)
 		}
