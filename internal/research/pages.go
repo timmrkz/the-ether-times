@@ -196,8 +196,12 @@ func KindOf(link string) string {
 // ownWords is the least words of its own a page must hold to be read, see
 // nothingOn. News can be told in few, "Base is now a Stage 2 rollup", but
 // not in fewer than these: a name, a copyright line, or "Read more" and a
-// link.
-const ownWords = 5
+// link. A handle is a word where at least besideHandles others stand by it,
+// "@coinbase acquires @deribit for $2.9B", and none in a list of names.
+const (
+	ownWords      = 5
+	besideHandles = 3
+)
 
 // The most words of a page that is only the wall before the text. A
 // teaser before a paywall is a paragraph or two, and a check for robots
@@ -219,13 +223,15 @@ const (
 
 // checks are the words a page asks its reader to prove they are a
 // person in, and logins those it asks for an account or a subscription
-// in before it goes on, in lower case. Each speaks to the reader, so a
-// story about either is not taken for one.
+// in before it goes on, in lower case. Each speaks to the reader and asks
+// for something: news of proof of personhood says "apps can now verify you
+// are human" as well, and a feed's teaser "to read the full story".
 var (
 	checks = []string{
-		"complete the captcha", "solve the captcha", "complete the security check", "verify you are human", "verify that you are human",
-		"verifying you are human", "verify you are not a robot", "verify that you are not a robot", "confirm you are human", "confirm that you are human",
-		"confirm you are not a robot", "are you a robot", "i'm not a robot", "i am not a robot", "prove you are human", "if you are human user", "if you are a human user",
+		"complete the captcha", "solve the captcha", "complete the security check", "verify you are human by", "verifying you are human. this may",
+		"please verify you are human", "please verify that you are human", "please confirm you are human", "please confirm that you are human", "please prove you are human",
+		"verify you are not a robot", "verify that you are not a robot", "confirm you are not a robot", "needs to review the security of your connection",
+		"are you a robot", "i'm not a robot", "i am not a robot", "if you are human user", "if you are a human user",
 		"enable javascript and cookies to continue", "checking your browser", "unusual traffic from your", "you have been blocked", "you don't have permission to access",
 	}
 	logins = []string{
@@ -233,7 +239,7 @@ var (
 		"for subscribers only", "is for paid subscribers", "for paying subscribers", "is for subscribers", "available to subscribers", "exclusive to subscribers", "subscribers only",
 		"log in to continue", "log in to read", "log in to view", "login to continue", "login to view", "sign in to continue", "sign in to read", "sign in to view",
 		"sign up to continue", "sign up to read", "sign up to view", "register to continue", "register to read", "you need to log in", "you must log in", "you must be logged in",
-		"create a free account to", "create an account to", "to continue reading this", "to read the full article", "to read the full story", "for members only", "is for members only",
+		"create a free account to", "create an account to", "to continue reading this", "for members only", "is for members only",
 	}
 )
 
@@ -248,10 +254,14 @@ func nothingOn(page Page) string {
 	has := func(phrases []string) bool {
 		return slices.ContainsFunc(phrases, func(p string) bool { return strings.Contains(text, p) })
 	}
-	words := len(stories.Words(page.Text))
+	words := wordsOf(page.Text)
 	switch {
-	case len(stories.Words(ownText(page.Text))) < ownWords:
+	case ownWordsOf(page.Text) < ownWords:
 		return noWords
+	case KindOf(page.Link) == KindPost:
+		// X and Farcaster give a post or nothing, never a wall, and a
+		// post is as short as one.
+		return ""
 	case page.Paywall && words < teaserWords:
 		return paywall
 	case words < checkWords && has(checks):
@@ -262,13 +272,40 @@ func nothingOn(page Page) string {
 	return ""
 }
 
-// notOwn is what stands on a page and says nothing of its own: a link, a
-// handle, the line of a post's author and day that X puts under it, and
-// who holds the copyright.
-var notOwn = regexp.MustCompile(`(?i)https?://\S+|— [^—]*\(@\w+\) \w+ \d{1,2}, \d{4}\s*$|(?:©|\(c\)|copyright)[^.]{0,80}(?:\.? *all rights reserved\.?)?|@\w+`)
+// notOwn is what stands on a page and says nothing of its own: a link, the
+// line of a post's author and day that X puts under it, and who holds the
+// copyright, which is news without its sign, its year or its rights.
+var notOwn = regexp.MustCompile(`(?i)https?://\S+|— [^—]*\(@\w+\) \w+ \d{1,2}, \d{4}\s*$|(?:©|\(c\)|copyright \d{4})[^.]{0,80}|copyright[^.]{0,80}\.? *all rights reserved|all rights reserved`)
 
-// ownText is text without what is not its own words, see notOwn.
-func ownText(text string) string { return notOwn.ReplaceAllString(strings.TrimSpace(text), " ") }
+// handles is somebody's name on X or Farcaster.
+var handles = regexp.MustCompile(`@\w+`)
+
+// ownWordsOf is how many words of its own text holds, see notOwn and
+// ownWords.
+func ownWordsOf(text string) int {
+	text = notOwn.ReplaceAllString(strings.TrimSpace(text), " ")
+	said := wordsOf(handles.ReplaceAllString(text, " "))
+	if said >= besideHandles {
+		said += len(handles.FindAllString(text, -1))
+	}
+	return said
+}
+
+// wordsOf is how many words text holds. Chinese, Japanese and Thai put no
+// space between theirs, so there two letters are counted as one.
+func wordsOf(text string) int {
+	n := 0
+	for _, w := range stories.Words(text) {
+		unspaced := 0
+		for _, r := range w {
+			if unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Thai) {
+				unspaced++
+			}
+		}
+		n += max(1, unspaced/2)
+	}
+	return n
+}
 
 // closeness is how close to the source a kind of page is, the higher
 // the closer.

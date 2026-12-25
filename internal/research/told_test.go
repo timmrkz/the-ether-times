@@ -123,6 +123,57 @@ func TestTheBackgroundIsWrittenOnlyFromNewFacts(t *testing.T) {
 	}
 }
 
+// A run that ends early once its facts moved leaves the background it had,
+// for the drafts, and the next run writes it again from what is there now,
+// though it finds nothing new. One written before the look for the bridges
+// was stopped is kept.
+func TestABackgroundOlderThanItsFactsIsWrittenAgain(t *testing.T) {
+	t.Parallel()
+	const old, fresh = `A devnet tests a fork.`, `New.`
+	for _, c := range []struct {
+		name string
+		// tell answers the ask for the background, and atBridges says the
+		// run is stopped only after it.
+		tell      func(stop func()) string
+		atBridges bool
+		after     string
+		asked     int
+	}{
+		{"stopped as it is written", func(stop func()) string { stop(); return "" }, false, old, 1},
+		{"it does not fit", func(func()) string { return "nothing that fits" }, false, old, 1},
+		{"stopped at the bridges", func(stop func()) string { stop(); return `{"background":"New.","sides":[],"maker":""}` }, true, fresh, 0},
+	} {
+		s, items, read, m := clients(2)
+		s.Research = &store.Research{Runs: 1, Core: "Devnet 3 started", Background: old,
+			Facts: []store.Fact{{ID: 1, Quote: "Devnet 3 runs.", Page: "https://a.example/1", Kind: KindNews}}}
+		ctx, stop := context.WithCancel(t.Context())
+		m.tell = func(string) string { return c.tell(stop) }
+		run := Run{Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?"}, Model: func(asked context.Context, a stories.Ask) (string, error) {
+			// A stop as the background is written loses it, one after
+			// that ends the next ask.
+			if c.atBridges && asked.Err() != nil {
+				return "", asked.Err()
+			}
+			text, err := m.ask(asked, a)
+			if !c.atBridges && asked.Err() != nil {
+				return "", asked.Err()
+			}
+			return text, err
+		}}
+		res, _, err := run.Research(ctx, s, items)
+		if len(res.Facts) != 3 || res.Background != c.after || res.Untold != (c.asked > 0) {
+			t.Errorf("%s: %d facts, background %q, untold %v, %v, want 3, %q and %v", c.name, len(res.Facts), res.Background, res.Untold, err, c.after, c.asked > 0)
+		}
+		s.Research = &res
+		again := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[]}` },
+			tell: func(string) string { return `{"background":"New.","sides":[],"maker":""}` }}
+		res, _, err = Run{Model: again.ask, Read: pages{}.read, Questions: run.Questions}.Research(t.Context(), s, items)
+		if err != nil || res.Background != fresh || res.Untold || again.asks["tell"] != c.asked {
+			t.Errorf("%s: the next run has background %q, untold %v, written %d times, %v, want %q written %d times", c.name, res.Background, res.Untold, again.asks["tell"], err, fresh, c.asked)
+		}
+	}
+}
+
 // The plan is asked only for what is used: which of the open questions the
 // file answers and where to look for them, never one answered before, and
 // as many questions of the story's own as it has room for, none once

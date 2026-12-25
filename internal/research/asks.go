@@ -371,7 +371,7 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 		// report of 16 December 2026.
 		st.res.Core, st.cored = oneLine(stories.Uncited(got.Core), 400), true
 	}
-	st.untold = true
+	st.res.Untold = true
 	return sorted{added: added, dropped: len(drop), cut: cut}, nil
 }
 
@@ -400,7 +400,7 @@ const tellSchema = `{"type":"object","properties":{"background":{"type":"string"
 // most of what a sorting wrote. A run whose facts are as they were keeps
 // what there is, and so does an answer that does not fit, which c says.
 func (r Run) tell(ctx context.Context, st *state, c *Counts) error {
-	if !st.untold || len(st.res.Facts) == 0 {
+	if !st.res.Untold || len(st.res.Facts) == 0 {
 		return nil
 	}
 	r.doing(StepSorting, "")
@@ -413,7 +413,7 @@ func (r Run) tell(ctx context.Context, st *state, c *Counts) error {
 	if err != nil {
 		return err
 	}
-	st.untold = false
+	st.res.Untold = false
 	st.res.Background = oneLine(stories.Uncited(got.Background), 1500)
 	if maker := oneLine(got.Maker, 100); maker != "" {
 		st.res.Maker = maker
@@ -490,7 +490,8 @@ From the file, say which open questions its facts now answer, by the ids of thos
 For each open question still unanswered, pick the numbered links most likely to answer it, the closest to the source first.`
 
 // raiseAsk follows askSystem while the story has room for a question of
-// its own, how many, see ownOpen. With none the app threw every one of
+// its own, how many, see ownOpen, counted once the turn's pages closed
+// theirs. Room this very plan makes is the next one's. With none the app threw every one of
 // them away, and they were half of what such a plan wrote: 40 of the 77
 // stories researched from 21 to 24 December 2026 ended with three open.
 const raiseAsk = `
@@ -498,8 +499,8 @@ You may raise up to %d new questions this story in particular raises, each under
 
 // answeredSchema is the questions the file answers, which the plan and the
 // check of the last turn both say. Only an open one can be named: asked
-// for those, the model went through every question again, and what it says
-// of one answered before changes nothing.
+// for those, the model went through every question again, a list of ids
+// each. So one answered already gains no more facts here.
 func (st *state) answeredSchema() string {
 	return `"answered":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"question":` + st.openSchema() + `,"facts":{"type":"array","maxItems":30,"items":{"type":"integer"}}},"required":["question","facts"]}}`
 }

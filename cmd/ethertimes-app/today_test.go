@@ -25,8 +25,8 @@ type twoPosts struct{}
 
 func (twoPosts) Read(_ context.Context, req sources.Request) (sources.Result, error) {
 	return sources.Result{Items: []istore.Item{
-		{ID: "feed:1", Title: "Devnet goes live", URL: "https://example.org/devnet", At: req.Since, Kind: "article"},
-		{ID: "feed:2", Title: "Rollup cuts fees", URL: "https://example.org/fees", At: req.Since, Kind: "article"},
+		{ID: "feed:1", Title: "Devnet goes live", Text: "Devnet goes live on Monday with every client on it.", URL: "https://example.org/devnet", At: req.Since, Kind: "article"},
+		{ID: "feed:2", Title: "Rollup cuts fees", Text: "Rollup cuts fees by half after the blob change.", URL: "https://example.org/fees", At: req.Since, Kind: "article"},
 	}}, nil
 }
 

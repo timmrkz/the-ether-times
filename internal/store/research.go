@@ -18,6 +18,10 @@ type Research struct {
 	// needs to follow it, both the model's words over the facts.
 	Core       string `json:"core,omitempty"`
 	Background string `json:"background,omitempty"`
+	// Untold says facts changed since Background and Sides were written
+	// from them, as after a run stopped before its end, so the next run
+	// writes them again.
+	Untold bool `json:"untold,omitempty"`
 	// Course is how the number of a data story moved, day by day, worked
 	// out from the dashboard's own days, never by the model, see
 	// data.Course. Empty for news, and where the days could not be read.

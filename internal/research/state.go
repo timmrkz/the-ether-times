@@ -30,11 +30,14 @@ type state struct {
 	asksWhy bool
 	items   map[string]Page
 	deadAt  map[string]int
-	// cored says the story's core is written for this run, untold that the
-	// facts moved since the background and the sides were, see tell, and
-	// checked is what the last turn's check read.
-	cored, untold bool
-	checked       string
+	// shutAt is how often each site let nobody in, and openAt the sites a
+	// page of was read, see back.
+	shutAt map[string]int
+	openAt map[string]bool
+	// cored says the story's core is written for this run, and
+	// checked is what the last turn's check read, see tell.
+	cored   bool
+	checked string
 	// headline is the story's, which every search of the archive
 	// holds. own are the links of the story's own items, which the
 	// archive never gives, and searched the questions it was asked for
@@ -104,7 +107,7 @@ const maxFrontier = 100
 // of Settings open, Tim's note left to readNote, the questions not found last time
 // open again, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string, written usage) *state {
-	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, headline: s.Headline, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written}
+	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written}
 	drafts := append(slices.Clone(s.Drafts), s.Worded()...)
 	var told strings.Builder
 	for _, d := range drafts {
@@ -182,9 +185,9 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 			st.lead(store.Lead{Link: l, Why: "linked by an item of the story", From: clean(it.URL), Step: 1})
 		}
 	}
-	// A run stopped before its end left its facts with nothing written from
-	// them.
-	st.untold = len(res.Facts) > 0 && res.Background == ""
+	// Research kept before Untold was may be of a run stopped before it
+	// wrote any.
+	res.Untold = res.Untold || len(res.Facts) > 0 && res.Background == ""
 	st.subject = subjectIn(s.Headline, items, text.String(), st.core != "", written)
 	return st
 }
@@ -1010,6 +1013,18 @@ func serves(l store.Lead, open map[int]bool) bool {
 	return slices.ContainsFunc(l.For, func(q int) bool { return open[q] })
 }
 
+// back says a site's links wait behind the others: its pages gave nothing,
+// or it let nobody in. A site a page of was read in this run lets people
+// in, whatever corner of it does not: a forum that keeps its members' pages
+// to itself gave nine facts from its threads.
+func (st *state) back(site string) bool {
+	n := st.deadAt[site]
+	if !st.openAt[site] {
+		n += st.shutAt[site]
+	}
+	return n >= deadSite
+}
+
 // rank is how soon l is read: the closer to the source and the story,
 // the sooner, a lead for an open question before one for none, a page
 // searched for before both, and beside one what the user's note asks
@@ -1017,7 +1032,7 @@ func serves(l store.Lead, open map[int]bool) bool {
 // dead deadSite times late and a list of headlines last.
 func (st *state) rank(l store.Lead, open map[int]bool) int {
 	s := 2*closeness(KindOf(l.Link)) - 2*l.Step
-	if st.deadAt[host(l.Link)] >= deadSite {
+	if st.back(host(l.Link)) {
 		s -= 20
 	}
 	if waits(l) {

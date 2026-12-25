@@ -450,20 +450,27 @@ So:
   robots. A page says itself that it is not free to read, in
   `article:content_tier` or schema.org's `isAccessibleForFree`,
   `store.Linked.Paywall`. A long text is read whatever it declares. Such a
-  page is not read, as one the site refused, and the trail says why.
+  page is not read, as one the site refused, and the trail says why. A post
+  is asked only for words of its own, since X never gives a wall, and one
+  that says nothing but where to read on gives its links to the next turns.
 - **The next link takes its place** in the same turn, `state.spares`, also
   for a page that is gone or says what another said. The spares are chosen
   as the turn begins, so what a run finds does not depend on which answer
-  came first. A site that lets nobody in twice waits at the back.
+  came first. A site that lets nobody in twice waits at the back, but for
+  one a page of was read in the run: a forum keeps its members' pages to
+  itself and not its threads.
 - **A turn's pages are read at once**, `Run.ahead`, so a slot of the model
   does not wait for the web.
 - **What is written from the whole file is written once**, as the run
   ends, `Run.tell`, after the last check and on the same words, so the file
   is not read twice. The core is written by the first sorting, since the
   items it tells do not change. A run stopped by hand has no background
-  until the next Research, and its facts are all there.
+  until the next Research, and its facts are all there. One that had a
+  background keeps it, `store.Research.Untold` says it is older than the
+  facts, and the next run writes it again.
 - **The plan is held to what is used** by its schema: only an open question
-  can be named, and only as many new ones raised as there is room for.
+  can be named, and only as many new ones raised as there is room for as it
+  is asked. Room it makes itself, by answering one, is the next plan's.
 - Dropped: sorting only when the file is full, since a fact two pages tell
   would count as two and close its question sooner. Leaving the links out
   of the last turn's notes, since a question with no link left is told to

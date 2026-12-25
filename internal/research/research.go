@@ -60,6 +60,8 @@ const (
 	// links at the back.
 	deadPages = 2
 	deadSite  = 2
+	// postLeads is how many links of a post with no words are read next.
+	postLeads = 2
 	// ownOpen is the most questions of the story's own open at once.
 	ownOpen = 3
 	// maxFacts and maxWords hold the file to a size the model can read
@@ -348,6 +350,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	if err := r.tell(ctx, st, &c); err != nil {
 		return cut(c, err)
 	}
+	whole = clone(res)
 	if err := r.findBridges(ctx, st, &c); err != nil {
 		return cut(c, err)
 	}
@@ -491,7 +494,10 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 				t.Blank++
 			}
 			if got.shut {
-				st.deadAt[host(p.lead.Link)]++
+				st.shutAt[host(p.lead.Link)]++
+			}
+			for _, l := range got.leads {
+				st.lead(store.Lead{Link: l, From: p.lead.Link, Step: p.lead.Step + 1, For: slices.Clone(p.lead.For)})
 			}
 			if got.kept.Other {
 				t.Other++
@@ -501,6 +507,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 		page, note := got.page, got.note
 		t.Pages++
 		st.pages++
+		st.openAt[host(p.lead.Link)] = true
 		if r.Progress != nil {
 			r.Progress(st.pages, max(st.most, st.pages))
 		}
@@ -696,10 +703,11 @@ type reading struct {
 	page Page
 	// kept is what the trail says of a page no model is asked about, with
 	// ask nil, and the print of any page read. blank says it had nothing to
-	// read, and shut that its site let nobody in, so the site's other pages
-	// wait at the back like those of one that gave nothing.
+	// read, shut that its site let nobody in, see state.back, and leads are
+	// the links of a post that says nothing but where to read on.
 	kept        store.Read
 	blank, shut bool
+	leads       []string
 	// shown is the links of the page the model is shown, see note.
 	shown []string
 	ask   func(context.Context) (noted, error)
@@ -721,13 +729,18 @@ func (r Run) open(ctx context.Context, st *state, p pick, read Read) reading {
 		if ctx.Err() != nil {
 			return reading{err: ctx.Err()}
 		}
-		// A page that is gone, or a post, says nothing of the rest of its
-		// site.
-		shut := !errors.Is(err, sources.ErrMissing) && KindOf(p.lead.Link) != KindPost
+		// Only an answer that refuses says something of the rest of its
+		// site, not a page that is gone, a picture or a slow answer, and
+		// never one post's.
+		shut := errors.Is(err, sources.ErrStatus) && !errors.Is(err, sources.ErrMissing) && KindOf(p.lead.Link) != KindPost
 		return reading{kept: store.Read{Failed: oneLine(err.Error(), 200)}, shut: shut}
 	}
 	if why := nothingOn(page); why != "" && !st.given[p.lead.Link] {
-		return reading{kept: store.Read{Failed: why, Refused: why != noWords}, blank: true, shut: KindOf(p.lead.Link) != KindPost}
+		got := reading{kept: store.Read{Failed: why, Refused: why != noWords}, blank: true, shut: why != noWords}
+		if KindOf(p.lead.Link) == KindPost {
+			got.leads = page.Links[:min(len(page.Links), postLeads)]
+		}
+		return got
 	}
 	print := fingerprint(page.Text)
 	if print != "" && st.printed(print) {

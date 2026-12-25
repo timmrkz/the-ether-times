@@ -3,7 +3,6 @@ package collect
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net"
 	"net/url"
 	"strings"
@@ -89,11 +88,11 @@ func plainly(err error) error {
 	case errors.Is(err, sources.ErrMissing):
 		return plain{"the site has no such page", err}
 	case errors.Is(err, sources.ErrLimited):
-		return errors.New("the site takes no more requests for now")
+		return plain{"the site takes no more requests for now", err}
 	case errors.Is(err, sources.ErrStatus):
 		// Fetch ends its error with the status, 403 Forbidden.
 		msg := err.Error()
-		return fmt.Errorf("the site answered %s", msg[strings.LastIndex(msg, ", ")+2:])
+		return plain{"the site answered " + msg[strings.LastIndex(msg, ", ")+2:], err}
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &netErr) && netErr.Timeout():
 		return errors.New("the site did not answer in time")
 	case errors.As(err, new(*url.Error)):
