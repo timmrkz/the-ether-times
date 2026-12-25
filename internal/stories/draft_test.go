@@ -817,6 +817,11 @@ func TestADraftSaysWhatJoinsItsFacts(t *testing.T) {
 	if end := a.User[max(len(a.User)-2200, 0):]; !strings.Contains(end, "\n1. "+Angles[0].Key+": "+Angles[0].Says+"\n   Its bridge: "+bridge+"\n2. ") || strings.Count(end, "   Its bridge: "+bridge) != 4 || !strings.Contains(end, "tells, about 26 words") || !strings.Contains(end, "joined, about 24 words in one sentence") {
 		t.Errorf("the end of the ask does not give each angle its bridge, and each part its length:\n%s", end)
 	}
+	// A reason the core tells already is no bridge to tell beside it.
+	s.Research.Bridges = []store.Bridge{{Words: "Eigen Labs closes it for AI.", Reason: true, Told: true}, {Words: bridge}}
+	if a := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, day, nil, nil, "", nil); strings.Contains(a.User, "closes it for AI") || strings.Count(a.User, "   Its bridge: "+bridge) != 4 {
+		t.Errorf("the drafts are asked for what the core tells already:\n%s", a.User)
+	}
 	// A story without one is told without: asked for a bridge all the
 	// same, the model made one up.
 	s.Research.Bridges = nil
@@ -900,6 +905,26 @@ func TestABlurbSaysWhatJoinsItsFactsOnce(t *testing.T) {
 		if err != nil || len(d) != 1 || strings.Count(d[0].Blurb, why) != 1 {
 			t.Errorf("the draft that tells %q reads %+v, %v, want the reason once", c.tells, d, err)
 		}
+	}
+}
+
+// The second part often says the first again and goes on after a semicolon,
+// a dash or a colon: all four drafts on Coinbase of the user's report of 25
+// December 2026 told their first sentence twice.
+func TestASentenceTheSecondPartGoesOnFromIsToldOnce(t *testing.T) {
+	t.Parallel()
+	const news = "Attackers stole $85.6 million in corporate cash"
+	for _, mark := range []string{"; this", " — this", "—this", ": this", ", since this"} {
+		joined := news + mark + " happened through a bug in the deposit software."
+		if got := untold(news+".", joined); got != "" {
+			t.Errorf("before %q the first part still tells %q", joined, got)
+		}
+	}
+	if got := untold("Attackers stole cash – $85.6 million.", "Attackers stole cash, $85.6 million; a bug let them."); got != "" {
+		t.Errorf("a dash keeps %q", got)
+	}
+	if got := untold("It costs €5.", "It costs 5 cents."); got == "" {
+		t.Error("a sentence with another sum is gone")
 	}
 }
 
