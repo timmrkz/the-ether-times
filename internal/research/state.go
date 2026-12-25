@@ -1300,22 +1300,59 @@ func (st *state) endNote() {
 	}
 }
 
-// answer gives each question the facts in the file found for it, and
-// marks answered an open one that is answered well enough, see settled,
-// and says how many it closed. A fact of other news answers only what
-// asks for it, see takesOther.
+// answer closes each question the facts of answers settle, see settled,
+// and says how many it closed. Only what looks at a question beside every
+// fact of the file may say so, the plan of the next pages and the check of
+// the last turn. It counts the facts named now alone, never one tied to the
+// question before.
 func (st *state) answer(answers map[int][]int) int {
-	closed := 0
-	for _, q := range st.res.Questions {
-		ids := answers[q.ID]
-		var kept []int
-		for _, id := range ids {
+	kept, closed := st.tie(answers), 0
+	for i := range st.res.Questions {
+		p := &st.res.Questions[i]
+		// A fact about something else never settles a question of the
+		// note: Base's fees, Goliath and Sky closed three of Tim's 17
+		// notes, report of 20 December 2026. It stays tied to it, so the
+		// file keeps it, and the question stays open.
+		//
+		// One page that says why a story happened is enough, and it may
+		// say so after nothing led to it any more.
+		if p.Reason && p.State != store.QuestionAnswered && len(kept[p.ID]) > 0 ||
+			p.State == store.QuestionOpen && st.settled(st.aboutOnly(kept[p.ID], *p)) {
+			p.State = store.QuestionAnswered
+			closed++
+		}
+	}
+	return closed
+}
 
-			if slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == id && (f.Beside == "" || takesOther(q)) }) {
+// noted ties the facts the notes of a page give to their questions and
+// closes the story's reason alone, which its page is asked for by itself,
+// see why. The note on a page names a question for every fact, close or
+// not, and one fact of a forum was enough to close it: what an outage cost
+// in 2023 closed how many validators Launchnodes ran, and research stopped
+// two turns early, report of 25 December 2026, 22:20, issue 613.
+func (st *state) noted(answers map[int][]int) int {
+	st.tie(answers)
+	why := st.reason()
+	if why == nil {
+		return 0
+	}
+	return st.answer(map[int][]int{why.ID: answers[why.ID]})
+}
+
+// tie gives each question the facts in the file found for it, closes none
+// and says which each was given. A fact of other news answers only what
+// asks for it, see takesOther.
+func (st *state) tie(answers map[int][]int) map[int][]int {
+	tied := map[int][]int{}
+	for i := range st.res.Questions {
+		p := &st.res.Questions[i]
+		var kept []int
+		for _, id := range answers[p.ID] {
+			if slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == id && (f.Beside == "" || takesOther(*p)) }) {
 				kept = append(kept, id)
 			}
 		}
-		p := st.question(q.ID)
 		if p.Reason {
 			// The plan may take any fact for the reason.
 			kept = st.aboutOnly(kept, *p)
@@ -1323,6 +1360,7 @@ func (st *state) answer(answers map[int][]int) int {
 		if len(kept) == 0 {
 			continue
 		}
+		tied[p.ID] = kept
 		for _, id := range kept {
 			if !slices.Contains(p.Answer, id) {
 				p.Answer = append(p.Answer, id)
@@ -1331,20 +1369,8 @@ func (st *state) answer(answers map[int][]int) int {
 		if p.Note {
 			st.setBeside(p)
 		}
-		// A fact about something else never settles a question of the
-		// note: Base's fees, Goliath and Sky closed three of Tim's 17
-		// notes, report of 20 December 2026. It stays tied to it, so the
-		// file keeps it, and the question stays open.
-		//
-		// One page that says why a story happened is enough, and it may
-		// say so after nothing led to it any more.
-		if p.Reason && p.State != store.QuestionAnswered ||
-			p.State == store.QuestionOpen && st.settled(st.aboutOnly(p.Answer, *p)) {
-			p.State = store.QuestionAnswered
-			closed++
-		}
 	}
-	return closed
+	return tied
 }
 
 // settled says the facts answer a question well enough to stop looking:

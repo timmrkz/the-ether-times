@@ -485,3 +485,19 @@ So:
   of the last turn's notes, since a question with no link left is told to
   the drafts as not found. Reading the length of a page alone: of the 24
   kept pages of 200 to 299 letters 21 gave facts.
+
+## Later: only the plan closes a question
+
+In the user's report of 25 December 2026, 22:20, 8 of the 13 questions a
+story raised itself that were closed were closed by sentences that do not
+answer them. How many validators Launchnodes ran was closed by what an
+outage cost it in 2023, and research stopped after two turns. The note on a
+page names a question for every fact it gives, close or not, and one fact
+of a forum or a repository was enough.
+
+So the note on a page only ties its facts to questions, `state.noted`, and
+the file keeps them. The plan, and the check of the last turn, read every
+fact beside every open question and are told what an answer is, so they
+alone close one, by the facts they name then, `state.answer`. A fact tied
+before does not count as the second page one retelling needs. The story's
+reason is closed by its page's own ask, as before. No ask is added.

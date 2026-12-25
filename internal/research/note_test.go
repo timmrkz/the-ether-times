@@ -90,7 +90,9 @@ func TestANoteQuestionClosesOnlyOnAFactAboutItsSubject(t *testing.T) {
 		"https://github.com/bebop-dex/docs":   {Title: "Bebop", Text: "Bebop said bopAMM was unaffected by the exploit of its settlement contract."},
 		"https://github.com/goliath-xyz/docs": {Title: "Goliath", Text: "Goliath is a prop-AMM that quotes its own prices onchain."},
 	}
-	m := &model{narrow: keepAll, plan: noPlan, split: func(string) string {
+	m := &model{narrow: keepAll, plan: func(user string) string {
+		return `{"open":[` + answered(user, questionOf(user, "prop AMM"), "Goliath is a prop-AMM") + `],"own":[]}`
+	}, split: func(string) string {
 		return `{"questions":[{"question":"What is a prop AMM?","subject":["prop AMM"]}]}`
 	}}
 	m.note = func(user string) string {
@@ -384,7 +386,7 @@ func TestAFactOffTheSubjectNeverClosesTheNotesQuestion(t *testing.T) {
 	items[0].Links = []string{"https://defillama.com/protocol/bebop"}
 	read := pages{"https://defillama.com/protocol/bebop": {Title: "Bebop", Text: "Bebop said bopAMM was unaffected by the exploit."}}
 	plan := func(user string) string {
-		return `{"open":[{"question":` + strconv.Itoa(questionOf(user, "prop AMM")) + `,"facts":[1,2,3]}],"own":[]}`
+		return `{"open":[{"question":` + strconv.Itoa(questionOf(user, "prop AMM")) + `,"facts":[1,2,3]},` + answered(user, questionOf(user, "What exactly happened?"), "bopAMM was unaffected") + `],"own":[]}`
 	}
 	m := &model{narrow: keepAll, plan: plan, split: func(string) string {
 		return `{"questions":[{"question":"What is a prop AMM?","subject":["prop AMM"]}]}`

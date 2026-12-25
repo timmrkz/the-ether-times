@@ -669,7 +669,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 		}
 		t.Facts, t.Dropped, t.Cut = got.added, got.dropped, got.cut
 	}
-	t.Closed = st.answer(answers)
+	t.Closed = st.noted(answers)
 	// No turn reads what the last one would plan, so it only says which
 	// questions its facts answer, the last of sorting them. Links a page
 	// gave stay for Research again, whose first turn plans anew.

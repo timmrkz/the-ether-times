@@ -173,6 +173,20 @@ func keepAll(string) string {
 
 func noPlan(string) string { return `{"open":[],"own":[]}` }
 
+// answered is the line of a plan or a check that says the facts of the file
+// with one of says in them answer question q, and links may.
+func answered(user string, q int, says ...string) string {
+	_, file, _ := strings.Cut(user, "\nFacts by id:\n")
+	file, _, _ = strings.Cut(file, "\nLinks not read yet:")
+	var ids []string
+	for _, f := range regexp.MustCompile(`(?m)^(\d+)\. (.*)$`).FindAllStringSubmatch(file, -1) {
+		if slices.ContainsFunc(says, func(s string) bool { return strings.Contains(f[2], s) }) {
+			ids = append(ids, f[1])
+		}
+	}
+	return fmt.Sprintf(`{"question":%d,"facts":[%s],"links":[1,2,3,4,5,6,7,8]}`, q, strings.Join(ids, ","))
+}
+
 // pages stands in for the page reader.
 type pages map[string]Page
 
@@ -453,7 +467,9 @@ func TestAQuestionLeftOpenIsSearchedForBeforeTheLastTurn(t *testing.T) {
 		asked = append(asked, fmt.Sprintf("Compared to what, %d?", i))
 		ids = append(ids, fmt.Sprintf(`{"question":%d,"links":[1,2,3,4,5,6,7,8]}`, 5+i))
 	}
-	plan := func(string) string { return `{"open":[` + strings.Join(ids, ",") + `],"own":[]}` }
+	plan := func(user string) string {
+		return `{"open":[` + strings.Join(append(slices.Clone(ids), answered(user, 1, "testing team")), ",") + `],"own":[]}`
+	}
 	read := pages{}
 	for i := range 20 {
 		link := fmt.Sprintf("https://devnet%d.example/p", i)
@@ -1079,6 +1095,58 @@ func TestTheMakerResearchNamesIsKept(t *testing.T) {
 	}
 }
 
+// What one page's note ties to a question closes nothing by itself: the
+// note names a question for every fact, close or not. In the report of 25
+// December 2026, 22:20, what an outage cost in 2023 closed how many
+// validators Launchnodes ran, and research stopped after two turns. The
+// plan, which reads every fact, closes it, by the facts it names alone, so
+// a loose tie never makes up the second page one retelling needs.
+func TestOnlyThePlanClosesAQuestion(t *testing.T) {
+	t.Parallel()
+	const outage, runs = "losses have been calculated to be 15.15 ETH", "Launchnodes runs 6,900 validators in Lido"
+	for _, c := range []struct {
+		name, second string
+		plan         []string
+		want         bool
+	}{
+		{"nothing answers it", "https://forum.example/outage", nil, false},
+		{"a forum answers it", "https://forum.example/launchnodes", []string{runs}, true},
+		{"one retelling beside a loose fact", "https://wire.example/launchnodes", []string{runs}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			it := store.Item{ID: "a", URL: "https://news.example/exit", Title: "Launchnodes exits Lido", Text: "Launchnodes exits Lido. In 2023, " + outage + ".", Links: []string{c.second}}
+			s := store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}
+			words := runs
+			if len(c.plan) == 0 {
+				words = outage
+			}
+			read := pages{c.second: {Title: "Launchnodes", Text: "On Launchnodes and Lido: " + words + "."}}
+			m := &model{narrow: keepAll, plan: func(user string) string {
+				return `{"open":[` + answered(user, 1, c.plan...) + `],"own":[]}`
+			}, note: func(user string) string {
+				for _, says := range []string{runs, outage} {
+					if strings.Contains(user, says) {
+						return `{"facts":[{"quote":"` + says + `","answers":[1]}],"links":[]}`
+					}
+				}
+				return `{"facts":[],"links":[]}`
+			}}
+			res, _, err := Run{Model: m.ask, Read: read.read, Questions: []string{"How many validators did Launchnodes run?"}}.Research(context.Background(), s, []store.Item{it})
+			if err != nil {
+				t.Fatal(err)
+			}
+			q := res.Questions[0]
+			if (q.State == store.QuestionAnswered) != c.want {
+				t.Errorf("the question is %s, want it answered: %v", q.State, c.want)
+			}
+			if len(q.Answer) != 2 {
+				t.Errorf("the facts %v are tied to it, want the two the pages' notes name, which the file keeps", q.Answer)
+			}
+		})
+	}
+}
+
 // One fact tied to every question closes at most one, and only once a
 // second page or a page at the source backs it, so a run does not stop
 // after its first page. Research again on a story whose questions are
@@ -1087,7 +1155,9 @@ func TestOneFactDoesNotCloseEveryQuestion(t *testing.T) {
 	t.Parallel()
 	s, items := story()
 	read := pages{"https://github.com/ethereum/pm/issues/1": {Text: "Agenda: devnet 3 launched with every change of the fork, and the next call is on Thursday."}}
-	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
+	m := &model{narrow: keepAll, plan: func(user string) string {
+		return `{"open":[` + answered(user, 1, "started devnet 3 on Monday") + "," + answered(user, 2, "devnet 3 launched") + `],"own":[]}`
+	}, note: func(user string) string {
 		switch {
 		case strings.Contains(user, "Page: https://news.example/devnet"):
 			return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[1,2,3]}],"links":[],"note":"news"}`
