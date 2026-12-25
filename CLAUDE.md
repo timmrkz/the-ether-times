@@ -794,7 +794,9 @@ messages, pull request text, code comments and chat replies.
   pane, or R, reads further than the story's items, the questions the
   note asks first, each closed only by a fact that names what it is
   about where research could say what that is, keeps what it found on
-  the story and drafts it from that. Before its last turn it looks on the
+  the story and drafts it from that. Before its last turn it looks
+  through what the app kept, the facts found for other stories too, as the
+  user asked on 25 December 2026, and only then on the
   web for the one question still open its drafts need most, what the note
   asks before why the story happened and that before any other, one a story
   and one for its note until that is answered, however it is worded again, held to a share of Exa's budget and to a few a

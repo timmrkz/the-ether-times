@@ -3,7 +3,6 @@ package research
 import (
 	"cmp"
 	"context"
-	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -82,9 +81,11 @@ type state struct {
 	// seen are the pages given the model since they were last kept, see
 	// Run.KeepPages.
 	seen []store.ResearchPage
-	// sought says a link was searched for, for soughtFor, a question the
-	// run could not answer, 0 while none was, see found.
+	// sought says a link was searched for, on the web or in the archive, for
+	// a question the run could not answer, see found. onWeb is those of the
+	// web, for soughtFor, 0 while the web gave none.
 	sought    map[string]bool
+	onWeb     []string
 	soughtFor int
 	// told says a fact's words state a number the story's drafts or
 	// Tim's own wording tell, see stories.Told, so the file keeps it.
@@ -428,7 +429,9 @@ func (st *state) found(leads []store.Lead) int {
 		}
 		n++
 		for _, id := range l.For {
-			st.soughtFor = id
+			if l.Why != FromArchive {
+				st.onWeb, st.soughtFor = append(st.onWeb, link), id
+			}
 			if q := st.question(id); q.State != store.QuestionOpen {
 				q.State, q.Dead = store.QuestionOpen, 0
 			}
@@ -444,7 +447,7 @@ func (st *state) soughtAnswer() []store.Fact {
 	if q == nil {
 		return nil
 	}
-	return AnswerFrom(*st.res, *q, slices.Collect(maps.Keys(st.sought)))
+	return AnswerFrom(*st.res, *q, st.onWeb)
 }
 
 // AnswerFrom is the facts of res that answer its question q and stand on
@@ -498,16 +501,10 @@ func (st *state) search(a *Archive) int {
 	}
 	n := 0
 	give := func(query string, questions []int) {
-		skip := func(p Page) bool {
-			return st.own[p.Link] || st.read(p.Link) || !st.aboutStory(store.Lead{Link: p.Link, For: questions}, p)
-		}
-		for _, p := range a.Search(query, archivePerQuestion, skip) {
-			if _, ok := st.items[p.Link]; !ok {
-				st.items[p.Link] = p
-			}
-			was := st.onFrontier(p.Link)
-			st.lead(store.Lead{Link: p.Link, Why: FromArchive, Step: 1, For: questions})
-			if !was && st.onFrontier(p.Link) {
+		for _, l := range st.kept(a, query, archivePerQuestion, questions) {
+			was := st.onFrontier(l.Link)
+			st.lead(l)
+			if !was && st.onFrontier(l.Link) {
 				n++
 			}
 		}
@@ -522,12 +519,33 @@ func (st *state) search(a *Archive) int {
 			fixed = append(fixed, q.ID)
 			continue
 		}
-		give(q.Text+"\n"+q.Guess+"\n"+st.headline, []int{q.ID})
+		give(st.query(q), []int{q.ID})
 	}
 	if len(fixed) > 0 {
 		give(st.headline, fixed)
 	}
 	return n
+}
+
+// query is what the archive is searched by for question q.
+func (st *state) query(q store.Question) string {
+	return q.Text + "\n" + q.Guess + "\n" + st.headline
+}
+
+// kept is the leads to the archive's best n pages for questions, and holds
+// what the app kept of each, which is what is read.
+func (st *state) kept(a *Archive, query string, n int, questions []int) []store.Lead {
+	skip := func(p Page) bool {
+		return st.own[p.Link] || st.read(p.Link) || !st.aboutStory(store.Lead{Link: p.Link, For: questions}, p)
+	}
+	var out []store.Lead
+	for _, p := range a.Search(query, n, skip) {
+		if _, ok := st.items[p.Link]; !ok {
+			st.items[p.Link] = p
+		}
+		out = append(out, store.Lead{Link: p.Link, Why: FromArchive, Step: 1, For: questions})
+	}
+	return out
 }
 
 // hasLead says a lead not read yet is for question q, a list of

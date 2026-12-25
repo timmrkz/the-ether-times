@@ -160,6 +160,9 @@ type Counts struct {
 	// that answer their question, none while it is not answered.
 	Sought int
 	Answer []store.Fact
+	// Kept is how many pages of the archive the model picked for questions the
+	// web would have been asked for next, see askArchive.
+	Kept int
 	// Course is the shape of the course of a data story's number, see
 	// data.Course, and DayNews how many pages of news of the day it broke
 	// were found, see state.dayNews.
@@ -233,10 +236,16 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	sought := false
 	// seek searches the web once a run for one question left open, and
 	// says whether there are pages to read for it, which the run then may
-	// read beside those it had.
+	// read beside those it had. What the app kept comes first: while there is
+	// a turn left to read it in, its pages are read and the web waits.
 	seek := func() bool {
 		if sought {
 			return false
+		}
+		if n := r.askArchive(ctx, st, &c); n > 0 && c.Turns < maxTurns-1 {
+			budget = max(budget, c.Pages+n)
+			explore, zero = false, min(zero, 1)
+			return true
 		}
 		sought = true
 		n := r.seek(ctx, st)
@@ -260,7 +269,11 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		}
 		// The last turn reads what the search found, so a run takes no turn
 		// more than it did, and its drafts are written once, from all of it.
-		if c.Turns == maxTurns-1 {
+		// The turn before it reads what the app kept, in the place of links.
+		switch c.Turns {
+		case maxTurns - 2:
+			r.askArchive(ctx, st, &c)
+		case maxTurns - 1:
 			seek()
 		}
 		if st.open() == 0 {
@@ -369,7 +382,7 @@ func (r Run) ended(res *store.Research, c Counts) {
 // raised that are still wanted, and puts them on the frontier, see
 // state.found. It says how many of them are there to read.
 func (r Run) seek(ctx context.Context, st *state) int {
-	open := st.wanted()
+	open := st.forWeb(r.Archive)
 	if r.Seek == nil || len(open) == 0 || ctx.Err() != nil {
 		return 0
 	}

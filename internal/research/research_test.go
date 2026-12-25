@@ -49,7 +49,10 @@ type model struct {
 	// short gives the history its short lines, nil for a model that takes
 	// every first sentence for the answer and has no fit line for one.
 	short func(user string) string
-	asks  map[string]int
+	// kept picks the pages of the archive that may answer a question, nil for
+	// a model that takes none.
+	kept func(user string) string
+	asks map[string]int
 	// schemas is the schema of each ask, by the ask.
 	schemas map[string]string
 }
@@ -92,6 +95,12 @@ func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 		return m.tied(a.User), nil
 	}
 	switch a.System {
+	case keptSystem:
+		m.asks["kept"]++
+		if m.kept == nil {
+			return `{}`, nil
+		}
+		return m.kept(a.User), nil
 	case shortSystem:
 		m.asks["short"]++
 		if m.short != nil {

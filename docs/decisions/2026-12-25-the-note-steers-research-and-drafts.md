@@ -35,6 +35,17 @@ Read from their report of 24 December, with the code of that day:
   search from one question, never the note: one the model could not split
   is not searched for. The question of a story of the user's own is still
   never searched for.
+- **What the app kept is looked through before the web is asked**, as the
+  user asked the same day: "maybe we already have answered the question".
+  A question got the archive's pages only once the story had no link left
+  for it, so one with links left went to the web and the archive was never
+  asked. Now each question the web would be asked for next is looked for
+  there first, `kept.go`: the four best pages by their words, and the model
+  says which of them answer it, in one ask for up to four questions. Those
+  are read, and the web is asked only for what is still open. A question whose
+  page is found too late to be read in the run waits, and the web is not
+  asked for it. The archive holds the facts research found for every other
+  story too, rejected ones with them.
 - **A note that asks why is the story's question for its reason**, so only
   the reason research tied to the news answers it, see
   [why a story happened](2026-12-24-why-a-story-happened.md).
@@ -110,5 +121,12 @@ how many of four drafts tell what the note asks.
   quantum-safe wallets, tied to a question on Swarm's move, came back as no
   answer. That EigenDA closes for the sake of AI read "EigenDA shutdown leads
   to AI focus", until told to keep what caused what as the sentence has it.
+- **What the archive has for a question.** By their words alone, most of the
+  best two pages only shared a name with it, like Ark Invest with a question
+  on Kleros and Ark, and each would have been read. Shown two sentences of
+  each, the model took none of three for ZKsync Era's active addresses, which
+  none explains, and for how much of a volume of 690 billion was Ethereum's
+  an article and an earlier brief. An ask read 360 to 1265 tokens and wrote 16
+  to 44.
 - **What a note asks.** Told that many notes ask nothing, the model gave no
   question for five that asked none, which had opened up to two each.
