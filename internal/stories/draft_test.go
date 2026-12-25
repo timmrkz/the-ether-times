@@ -816,6 +816,13 @@ func TestADraftSaysWhatJoinsItsFacts(t *testing.T) {
 	if end := a.User[max(len(a.User)-2200, 0):]; !strings.Contains(end, "\n1. "+Angles[0].Key+": "+Angles[0].Says+"\n   Its bridge: "+bridge+"\n2. ") || strings.Count(end, "   Its bridge: "+bridge) != 4 || !strings.Contains(end, "tells, about 26 words") || !strings.Contains(end, "joined, about 24 words in one sentence") {
 		t.Errorf("the end of the ask does not give each angle its bridge, and each part its length:\n%s", end)
 	}
+	if strings.Contains(a.User, unjoinedRule) || strings.Contains(a.Schema, `"joined":{"type":"string","minLength":0`) {
+		t.Error("a draft no note asks for may leave its bridge out")
+	}
+	// The user's note comes before a bridge: one it calls wrong can go.
+	if noted := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, day, nil, nil, "That link is wrong, tell only the burn.", nil); !strings.Contains(noted.User, unjoinedRule) || !strings.Contains(noted.Schema, `"joined":{"type":"string","minLength":0`) {
+		t.Errorf("no draft may leave out the bridge the note does not want:\n%s", noted.Schema)
+	}
 	// A story without one is told without: asked for a bridge all the
 	// same, the model made one up.
 	s.Research.Bridges = nil
@@ -840,12 +847,16 @@ func TestADraftSaysWhatJoinsItsFacts(t *testing.T) {
 	if want := "Six large customers of EigenDA move to another service next year. " + joined; drafts[1].Blurb != want {
 		t.Errorf("the blurb is %q, want no bracket left open in it, %q", drafts[1].Blurb, want)
 	}
-	if yes, phrase := echoed(drafts[1], drafts[:1], false); yes {
+	if yes, phrase := echoed(drafts[1], drafts[:1], false, true); yes {
 		t.Errorf("a draft echoes another for what joins the facts of both, %q", phrase)
 	}
 	again := store.Draft{Headline: "A burn", Blurb: "Eigen Labs wants to burn 60 million tokens that a committee holds now. " + joined}
-	if yes, _ := echoed(again, drafts[:1], false); !yes {
+	if yes, _ := echoed(again, drafts[:1], false, true); !yes {
 		t.Error("a draft that says the news in the same words does not echo it")
+	}
+	// With no bridge nothing gives two drafts the same sentence to end on.
+	if yes, _ := echoed(drafts[1], drafts[:1], false, false); !yes {
+		t.Error("two drafts of a story with no bridge that end on the same sentence do not echo")
 	}
 }
 
@@ -1291,5 +1302,46 @@ func TestAPolishIsNoWayToWriteForNewDrafts(t *testing.T) {
 	both := ask(store.Story{Mine: true, HandEdit: &polish, Edits: []store.Edit{{Of: 1, Draft: store.Draft{Headline: "Typed", Blurb: "His."}}}})
 	if !strings.Contains(both, "Polished for Tim: Polished") || !strings.Contains(both, "Tim's own: Typed: His.") || !strings.Contains(both, "the way he wrote his") {
 		t.Errorf("a polish beside his own words:\n%s", both)
+	}
+}
+
+// The two parts of a blurb read on as one, however the second opens: no
+// sentence starts on a small letter, a name in small letters stays as it is,
+// and an abbreviation keeps its full stop.
+func TestTheTwoPartsOfABlurbReadAsOne(t *testing.T) {
+	t.Parallel()
+	const closes = "It closes EigenDA."
+	for _, c := range []struct{ tells, joined, want string }{
+		{closes, "Its customers move.", "It closes EigenDA. Its customers move."},
+		{closes, "requiring its customers to move.", "It closes EigenDA, requiring its customers to move."},
+		{closes, "leaving six customers without it.", "It closes EigenDA, leaving six customers without it."},
+		{closes, "where six customers keep data.", "It closes EigenDA, where six customers keep data."},
+		{closes, "to work on AI.", "It closes EigenDA to work on AI."},
+		{closes, "because it works on AI.", "It closes EigenDA because it works on AI."},
+		{closes, "the customers move.", "It closes EigenDA. The customers move."},
+		{closes, "ether.fi moves its data.", "It closes EigenDA. ether.fi moves its data."},
+		{closes, "stETH moves too.", "It closes EigenDA. stETH moves too."},
+		{"It leaves the U.S.", "as it moves to AI.", "It leaves the U.S. as it moves to AI."},
+		{"It closes EigenDA", "requiring its customers to move.", "It closes EigenDA, requiring its customers to move."},
+		{closes, "", closes},
+	} {
+		if got := inOne(c.tells, c.joined); got != c.want {
+			t.Errorf("%q and %q read %q, want %q", c.tells, c.joined, got, c.want)
+		}
+	}
+}
+
+// What the model says to itself after a stray closing quote is cut, and a
+// quote closed the way it was not opened loses nothing.
+func TestAMixedPairOfQuotesCutsNothing(t *testing.T) {
+	t.Parallel()
+	for s, want := range map[string]string{
+		"They move to EspressoDA.”- (Wait, check word count)":         "They move to EspressoDA.",
+		"The chief said \"the plan is done.” Six customers move.":     "The chief said \"the plan is done.” Six customers move.",
+		"The chief said “the plan is done.\" Then “it ends.” They go": "The chief said “the plan is done.\" Then “it ends.” They go",
+	} {
+		if got := closed(s); got != want {
+			t.Errorf("%q reads %q, want %q", s, got, want)
+		}
 	}
 }

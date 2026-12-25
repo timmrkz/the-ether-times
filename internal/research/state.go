@@ -541,8 +541,8 @@ func (st *state) aboutStory(lead store.Lead, page Page) bool {
 // its link. A page about other news that names the story's subject
 // somewhere is read, and what else it says closed the questions of
 // Settings and was told by the drafts as the story's: Franklin
-// Templeton's BENJI in a story on Securitize. Such a fact needs a bridge,
-// see bridge. A short page, a post, is one piece, so all of it is about
+// Templeton's BENJI in a story on Securitize. Such a fact is kept beside the
+// story, see beside. A short page, a post, is one piece, so all of it is about
 // what it names.
 func (st *state) tells(lead store.Lead, page Page, quote string) bool {
 	if len(page.Text) > short {
@@ -551,13 +551,13 @@ func (st *state) tells(lead store.Lead, page Page, quote string) bool {
 	return st.aboutStory(lead, page)
 }
 
-// bridge is what joins the news of page to the story: the first of its
+// beside is what page says of the story, for its facts of other news: the first of its
 // sentences that names what the story is about, in the page's own words,
 // "Securitize's tokenized HINC fund is now collateral on Aave Horizon".
 // Research keeps single sentences, and the ones about HINC alone say
 // nothing of Securitize, so a draft set them beside the story with
 // nothing between. Empty for a page without one.
-func (st *state) bridge(page Page) string {
+func (st *state) beside(page Page) string {
 	for _, s := range stories.Sentences(page.Text) {
 		if n := len(strings.Fields(s)); n >= bridgeLeast && utf8.RuneCountInString(s) <= sentenceMost && st.subject.in("", "", s) {
 			return s
@@ -566,7 +566,7 @@ func (st *state) bridge(page Page) string {
 	return ""
 }
 
-// bridgeLeast is the words a bridge has at least: fewer are a heading or
+// bridgeLeast is the words such a sentence and a bridge have at least: fewer are a heading or
 // a row of a table, which say of nothing how it belongs.
 const bridgeLeast = 6
 
@@ -916,7 +916,7 @@ func (st *state) answer(answers map[int][]int) int {
 		var kept []int
 		for _, id := range ids {
 
-			if slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == id && (f.Bridge == "" || takesOther(q)) }) {
+			if slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == id && (f.Beside == "" || takesOther(q)) }) {
 				kept = append(kept, id)
 			}
 		}

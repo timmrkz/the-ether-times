@@ -71,13 +71,15 @@ type Ran struct {
 }
 
 // Step is one thing a run of research came to that is no page: What names
-// its kind, Words says what it looked for, and Found whether it was found.
+// its kind, Words says what it looked for, Found whether it was found, and
+// Failed that the look itself went wrong, so nobody knows.
 // Answer is what was found, in the words of the page at Link, both empty
 // for nothing.
 type Step struct {
 	What   string    `json:"what"`
 	Words  string    `json:"words,omitempty"`
 	Found  bool      `json:"found,omitempty"`
+	Failed bool      `json:"failed,omitempty"`
 	Answer string    `json:"answer,omitempty"`
 	Link   string    `json:"link,omitempty"`
 	At     time.Time `json:"at,omitzero"`
@@ -116,16 +118,17 @@ type Fact struct {
 	// Also is every other page that states it, a second source that
 	// makes it surer but is no new fact.
 	Also []string `json:"also,omitempty"`
-	// Bridge is what joins a fact of other news to the story: the page's
+	// Beside is, for a fact of other news kept beside the story, the page's
 	// own sentence that names what the story is about, see
-	// research.state.bridge. Empty for a fact of the story's own news.
-	Bridge string `json:"bridge,omitempty"`
+	// research.state.beside. Empty for a fact of the story's own news. Its
+	// bridge, where it has one, is in Research.Bridges.
+	Beside string `json:"beside,omitempty"`
 }
 
 // OwnNews is r with the facts of the story's own news alone, without
-// those of other news kept beside them, see Fact.Bridge.
+// those of other news kept beside them, see Fact.Beside.
 func (r Research) OwnNews() Research {
-	r.Facts = slices.DeleteFunc(slices.Clone(r.Facts), func(f Fact) bool { return f.Bridge != "" })
+	r.Facts = slices.DeleteFunc(slices.Clone(r.Facts), func(f Fact) bool { return f.Beside != "" })
 	return r
 }
 

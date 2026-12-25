@@ -134,17 +134,17 @@ func TestASentenceThatJoinsNothingIsNoBridge(t *testing.T) {
 		"two things side by side":    bridgesOf("Eigen Labs puts its work into AI, while six customers move to EspressoDA."),
 		"a number no fact states":    bridgesOf("Eigen Labs closes EigenDA after it lost $40 million, so six customers move."),
 		"a number of the ask's own":  bridgesOf("Eigen Labs closes EigenDA, which costs 35 % of its budget, so six customers move."),
+		"a number of the background": bridgesOf("Eigen Labs closes EigenDA after it lost $7 million, so six customers move."),
 		"a reason in passing":        bridgesOf("The turn of Eigen Labs to AI is fueled by six customers who move to EspressoDA."),
 		"a word or two":              bridgesOf("Eigen Labs closes EigenDA."),
 		"a fact that does not exist": func(string) string { return strings.Replace(bridgesOf(eigenBridge)(""), `"fact":3`, `"fact":9`, 1) },
-		"an answer that does not fit": func(string) string {
-			return "EigenDA joins them."
-		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			s, items, read := dataServiceStory()
-			m := &model{note: eigenNotes, narrow: keepAll, plan: noPlan, bridges: answer}
+			m := &model{note: eigenNotes, narrow: func(string) string {
+				return `{"core":"Eigen Labs turns to AI.","background":"EigenDA lost $7 million.","drop":[],"same":[],"sides":[],"maker":""}`
+			}, plan: noPlan, bridges: answer}
 			res, _, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}}.Research(context.Background(), s, items)
 			if err != nil {
 				t.Fatal(err)
@@ -154,6 +154,68 @@ func TestASentenceThatJoinsNothingIsNoBridge(t *testing.T) {
 			}
 			if want := (store.Step{What: store.StepBridge, Words: bridgeWords, At: res.At}); !slices.Equal(res.Ran[0].Steps, []store.Step{want}) {
 				t.Errorf("the run says %+v, want %+v", res.Ran[0].Steps, want)
+			}
+		})
+	}
+}
+
+// A bridge is held to the words of pages alone. The model reads its own core
+// and background to find one, and what it made up there is no source: the
+// check of the facts was sure of a loss only the background told.
+func TestABridgeIsHeldToThePagesAlone(t *testing.T) {
+	t.Parallel()
+	s, items, read := dataServiceStory()
+	var asked, held string
+	m := &model{note: eigenNotes, narrow: func(string) string {
+		return `{"core":"Eigen Labs turns to AI.","background":"EigenDA lost its largest customer.","drop":[],"same":[],"sides":[],"maker":""}`
+	}, plan: noPlan, bridges: func(user string) string {
+		asked = user
+		return bridgesOf(eigenBridge)(user)
+	}}
+	run := Run{Read: read.read, Questions: []string{"What exactly happened?"}, Model: func(ctx context.Context, a stories.Ask) (string, error) {
+		if a.System == bridgeSystem && a.Choices != nil {
+			held = a.User
+		}
+		return m.ask(ctx, a)
+	}}
+	if _, _, err := run.Research(context.Background(), s, items); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(asked, "lost its largest customer") || strings.Contains(held, "largest customer") || strings.Contains(held, "turns to AI.\n") || !strings.Contains(held, "Six customers move to EspressoDA.") {
+		t.Errorf("a bridge is found from\n%s\nand held to\n%s\nwant the background only in the first", asked, held)
+	}
+}
+
+// A look that fails is no story without a bridge: the ones there are stay as
+// long as the facts hold them, and with none the history says it failed.
+func TestALookForBridgesThatFailsLosesNone(t *testing.T) {
+	t.Parallel()
+	const held, gone, unsaid = "Eigen Labs closes EigenDA, so six customers move.", "Eigen Labs closes EigenDA, as a page no fact is from said.", "Eigen Labs closes EigenDA, which held $9 million."
+	for name, m := range map[string]*model{
+		"an answer that does not fit":        {bridges: func(string) string { return "EigenDA joins them." }},
+		"a check that does not read":         {bridges: bridgesOf(eigenBridge), odds: "right"},
+		"a check that leaves a sentence out": {bridges: bridgesOf(eigenBridge, eigenBridge), odds: "[[1,0,0,0]]"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, items, read := dataServiceStory()
+			page := items[0].URL
+			m.note, m.narrow, m.plan = eigenNotes, keepAll, noPlan
+			run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}}
+			res, c, err := run.Research(context.Background(), s, items)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := (store.Step{What: store.StepBridge, Words: bridgeWords, Failed: true, At: res.At}); len(res.Bridges) != 0 || !c.BridgesFailed || !slices.Equal(res.Ran[0].Steps, []store.Step{want}) {
+				t.Errorf("a first run keeps %+v and says %+v, want none and %+v", res.Bridges, res.Ran[0].Steps, want)
+			}
+			s.Research = &store.Research{Bridges: []store.Bridge{{Words: held, Page: page}, {Words: gone, Page: "https://news.example/gone"}, {Words: unsaid, Page: page}}}
+			res, _, err = run.Research(context.Background(), s, items)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := []store.Bridge{{Words: held, Page: page}}; !slices.Equal(res.Bridges, want) || !res.Ran[0].Steps[0].Found {
+				t.Errorf("a run after one with bridges keeps %+v, want %+v", res.Bridges, want)
 			}
 		})
 	}
@@ -169,9 +231,6 @@ func TestABridgeInDoubtIsLeftOut(t *testing.T) {
 		"[[0.97,0.02,0.01,0],[0.1,0.2,0.7,0]]": {eigenBridge},
 		"[[0.6,0.1,0.3,0],[0.99,0,0.01,0]]":    {paid},
 		"[[0.5,0.5,0,0],[0,1,0,0]]":            nil,
-		// An answer that does not read is sure of none.
-		"[[1,0,0,0]]": nil,
-		"right":       nil,
 	} {
 		t.Run(odds, func(t *testing.T) {
 			t.Parallel()

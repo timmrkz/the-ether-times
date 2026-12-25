@@ -19,7 +19,7 @@ import (
 // have.
 const (
 	bridgesMost = 3
-	saysMost    = 260
+	saysMost    = 240
 	partMost    = 200
 )
 
@@ -63,29 +63,39 @@ var bridgeSchema = fmt.Sprintf(`{"type":"object","additionalProperties":false,"p
 // findBridges finds the bridges of the story from the facts the run ends with,
 // and keeps what it came to as steps of the run. A data story gets none: its
 // facts are numbers, and asked for what lies between two of them the model
-// made one the reason for the other. A model whose answer does not fit gives
-// none either, since the facts stand without. A run with no new fact and
-// no new note keeps the bridges there are, and asks nothing.
-func (r Run) findBridges(ctx context.Context, st *state, c Counts) error {
+// made one the reason for the other. A run with no new fact and no new note
+// keeps the bridges there are, and asks nothing. One whose answer does not
+// fit keeps them too, those the facts still hold, and says it failed: that
+// is no story without a bridge.
+//
+// The model reads the core and the background to find a bridge, and the
+// bridge is held to the facts alone: those two are the model's own words, so
+// what it made up there would stand as its own source.
+func (r Run) findBridges(ctx context.Context, st *state, c Counts) (failed bool, err error) {
 	if c.Facts+c.NoteSplits+c.NoteFailed == 0 && len(st.res.Bridges) > 0 {
-		return nil
+		return false, nil
 	}
+	before := st.res.Bridges
 	st.res.Bridges = nil
 	if st.core != "" || st.res.Core == "" || len(st.res.Facts) < 2 {
-		return nil
+		return false, nil
 	}
 	r.doing(StepSorting, "")
 	var w strings.Builder
-	fmt.Fprintf(&w, "The story: %s\nCore: %s\n", st.story, st.res.Core)
-	if st.res.Background != "" {
-		fmt.Fprintf(&w, "Background: %s\n", st.res.Background)
-	}
-	w.WriteString("Facts:\n")
 	listFacts(&w, st.res.Facts)
 	facts := w.String()
-	got, err := ask[bridged](ctx, r.Model, "the bridges of the story", stories.Ask{System: bridgeSystem, User: facts + st.bridgeAsked(), Schema: bridgeSchema, MaxTokens: 800})
-	if err != nil && !errors.Is(err, ErrNoFit) {
-		return err
+	background := ""
+	if st.res.Background != "" {
+		background = "Background: " + st.res.Background + "\n"
+	}
+	user := fmt.Sprintf("The story: %s\nCore: %s\n%sFacts:\n%s%s", st.story, st.res.Core, background, facts, st.bridgeAsked())
+	got, err := ask[bridged](ctx, r.Model, "the bridges of the story", stories.Ask{System: bridgeSystem, User: user, Schema: bridgeSchema, MaxTokens: 800})
+	if errors.Is(err, ErrNoFit) {
+		st.res.Bridges = st.stillHeld(before, facts)
+		return true, nil
+	}
+	if err != nil {
+		return false, err
 	}
 	var says []string
 	var bridges []store.Bridge
@@ -101,18 +111,31 @@ func (r Run) findBridges(ctx context.Context, st *state, c Counts) error {
 		says, bridges = append(says, words), append(bridges, store.Bridge{Words: words, Page: st.res.Facts[i].Page})
 	}
 	if len(bridges) == 0 {
-		return nil
+		return false, nil
 	}
 	sure, err := r.sure(ctx, facts, says)
+	if errors.Is(err, ErrNoFit) {
+		st.res.Bridges = st.stillHeld(before, facts)
+		return true, nil
+	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	for i, b := range bridges {
 		if sure[i] {
 			st.res.Bridges = append(st.res.Bridges, b)
 		}
 	}
-	return nil
+	return false, nil
+}
+
+// stillHeld is those of bridges the facts still hold: the page of its fact
+// is in the file, and so is every number it states. A fact goes from a full
+// file as others come.
+func (st *state) stillHeld(bridges []store.Bridge, facts string) []store.Bridge {
+	return slices.DeleteFunc(slices.Clone(bridges), func(b store.Bridge) bool {
+		return !stories.Stated(b.Words, facts) || !slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.Page == b.Page })
+	})
 }
 
 // explained is says with what its thing is after it, "EigenDA: a data
@@ -138,7 +161,8 @@ func explained(says, thing, is string) string {
 
 // sure says which of says the facts surely say, by the fact check the
 // drafts get too. A bridge in doubt is left out before a draft tells it: a
-// missing one is fine, a wrong one is a reason made up.
+// missing one is fine, a wrong one is a reason made up. An answer that does
+// not read is ErrNoFit.
 func (r Run) sure(ctx context.Context, facts string, says []string) ([]bool, error) {
 	answer, err := r.Model(ctx, stories.LookAt(bridgeSystem, facts, says))
 	if err != nil {
@@ -146,7 +170,7 @@ func (r Run) sure(ctx context.Context, facts string, says []string) ([]bool, err
 	}
 	sure, err := stories.Sure(answer, facts, says)
 	if err != nil {
-		return make([]bool, len(says)), nil //nolint:nilerr // an answer that does not read is sure of none
+		return nil, fmt.Errorf("%w, the check of the bridges: %w", ErrNoFit, err)
 	}
 	return sure, nil
 }
@@ -162,7 +186,7 @@ func (st *state) bridgeAsked() string {
 
 // joins says a sentence of the model joins something to the story: it names
 // what the story is about, as the page's own sentence has to, see
-// state.bridge, it states no number and gives no reason the facts do not, and it does
+// state.beside, it states no number and gives no reason the facts do not, and it does
 // not only set two things side by side with a while. "Franklin Templeton's BENJI
 // token hit $3.2 billion" is a fact of its own in a story on Securitize.
 func (st *state) joins(says, from string) bool {
@@ -186,9 +210,12 @@ func credits(says, from string) bool {
 }
 
 // bridgeSteps is what a run came to for the bridges of res, for the history
-// of research: each, or that there is none.
-func bridgeSteps(res *store.Research) []store.Step {
+// of research: each, that there is none, or that the look for them failed.
+func bridgeSteps(res *store.Research, failed bool) []store.Step {
 	if len(res.Bridges) == 0 {
+		if failed {
+			return []store.Step{{What: store.StepBridge, Words: bridgeWords, Failed: true, At: res.At}}
+		}
 		return []store.Step{{What: store.StepBridge, Words: bridgeWords, At: res.At}}
 	}
 	var steps []store.Step

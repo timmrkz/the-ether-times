@@ -51,6 +51,9 @@ type Ask struct {
 	// told says the drafts tell a data story, which all say first what
 	// the thing is, see numbersRule and echoed.
 	told bool
+	// tied says the story has a bridge its drafts say, see joinRule and
+	// echoed.
+	tied bool
 }
 
 // add is a with more in its user turn, put before last, so what an ask

@@ -74,8 +74,8 @@ export function doing(live: Live | undefined): string {
 export interface Row {
   kind: "start" | "found" | "nothing" | "failed" | "now" | "drafted";
   // What a step that is no page came to, under what it looked for: the
-  // answer, or Not found, as Tim asked on 25 December 2026. Empty for
-  // every other row.
+  // answer, or Not found, as Tim asked on 25 December 2026, or that the look
+  // itself failed. Empty for every other row.
   answer: string;
   time: string;
   // Whether its run kept any time, so a run from before times were kept
@@ -150,7 +150,10 @@ export function history(r: ResearchLine | undefined, live?: Live, now: Date = ne
       rows.push({ kind, answer, time, timed: false, words, link, more, run: run.n, up: false, down: false });
     if (live && run === live.run) row("now", at(live.since || run.start), doing(live) || "Starting");
     if (run.drafted) row("drafted", at(run.drafted), "Written");
-    for (const s of run.steps ?? []) row(s.found ? "found" : "nothing", at(s.at), s.words ?? "", s.link, "", (s.found && s.answer) || (s.found ? "Found" : "Not found"));
+    for (const s of run.steps ?? []) {
+      const kind = s.found ? "found" : s.failed ? "failed" : "nothing";
+      row(kind, at(s.at), s.words ?? "", s.link, "", s.found ? s.answer || "Found" : s.failed ? "Could not be looked for" : "Not found");
+    }
     for (const p of run.pages) {
       const kind = p.failed ? "failed" : p.facts > 0 ? "found" : "nothing";
       row(kind, at(p.at), shortLink(p.link), p.link, gave(p));

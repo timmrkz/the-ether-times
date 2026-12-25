@@ -235,19 +235,23 @@ func TestADataStoryKeepsTheFindingsThatStandOutMost(t *testing.T) {
 // the story, after the story's own, by the drafts and by the fact check,
 // so neither takes it for the story's, and the drafts can say how the two
 // belong together. An earlier build kept none, and its file reads as before.
-func TestAFactOfOtherNewsIsReadUnderItsBridge(t *testing.T) {
+func TestAFactOfOtherNewsIsReadUnderWhatNamesTheStory(t *testing.T) {
 	t.Parallel()
 	const joins = "Securitize's tokenized HINC fund is now collateral on Aave Horizon."
 	const page, news = "https://news.example/hinc", "https://news.example/record"
 	s := store.Story{ID: "s", Items: []string{"a"}, Research: &store.Research{Facts: []store.Fact{
-		{ID: 1, Quote: "HINC went live after a vote.", Page: page, Kind: "news", Bridge: joins},
+		{ID: 1, Quote: "HINC went live after a vote.", Page: page, Kind: "news", Beside: joins},
 		{ID: 2, Quote: "Securitize added $16.6 billion.", Page: news, Kind: "news"},
-		{ID: 3, Quote: "It began in August.", Page: page, Kind: "news", Bridge: joins},
-	}}}
+		{ID: 3, Quote: "It began in August.", Page: page, Kind: "news", Beside: joins},
+		{ID: 4, Quote: "A rival fund closed.", Page: "https://news.example/rival", Kind: "news", Beside: "Read next: Securitize has a record year."},
+		{ID: 5, Quote: "Ethereum holds 65 % of all funds.", Page: "https://news.example/share", Kind: "news", Beside: "Securitize runs four of the funds."},
+	}, Bridges: []store.Bridge{{Words: "HINC is a fund of Securitize.", Page: page}}, Questions: []store.Question{{ID: 1, Text: "What is Ethereum's share?", Answer: []int{5}}}}}
 	want := `- (news) "Securitize added $16.6 billion."
 Of other news, joined to the story by this: "` + joins + `"
 - (news) "HINC went live after a vote."
 - (news) "It began in August."
+Of other news, joined to the story by this: "Securitize runs four of the funds."
+- (news) "Ethereum holds 65 % of all funds."
 `
 	items := map[string]store.Item{"a": {ID: "a", Kind: "article", Text: "A record year."}}
 	day := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
@@ -258,9 +262,14 @@ Of other news, joined to the story by this: "` + joins + `"
 		if !strings.Contains(asked, want) {
 			t.Errorf("%s read\n%s\nwant\n%s", name, asked, want)
 		}
+		// A sentence that names the story joins nothing by itself, so with no
+		// bridge to its page and no question answered a fact stays out.
+		if strings.Contains(asked, "rival") {
+			t.Errorf("%s read a fact nothing joins to the story:\n%s", name, asked)
+		}
 	}
 	own := s.Research.OwnNews()
-	if file := ResearchFile(&own); strings.Contains(file, "HINC") || !strings.Contains(file, "$16.6 billion") || len(s.Research.Facts) != 3 {
-		t.Errorf("the story's own news reads %q, and the file keeps %d facts, want 3", file, len(s.Research.Facts))
+	if file := ResearchFile(&own); strings.Contains(file, "HINC") || !strings.Contains(file, "$16.6 billion") || len(s.Research.Facts) != 5 {
+		t.Errorf("the story's own news reads %q, and the file keeps %d facts, want 5", file, len(s.Research.Facts))
 	}
 }

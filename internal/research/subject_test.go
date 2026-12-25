@@ -353,8 +353,8 @@ func TestAFactOfOtherNewsKeepsItsBridge(t *testing.T) {
 		if i < 0 {
 			continue
 		}
-		if res.Facts[i].Bridge != n.bridge {
-			t.Errorf("%q has the bridge %q, want %q", n.quote, res.Facts[i].Bridge, n.bridge)
+		if res.Facts[i].Beside != n.bridge {
+			t.Errorf("%q has beside it %q, want %q", n.quote, res.Facts[i].Beside, n.bridge)
 		}
 		if n.answers == 0 || n.bridge != "" && n.answers == settings {
 			continue
@@ -388,14 +388,14 @@ func TestTheSortingKeepsOtherNewsBesideTheStory(t *testing.T) {
 	t.Parallel()
 	const joins = "The fund is larger than Kleros is."
 	s, items := kleros()
-	res := store.Research{Facts: []store.Fact{{ID: 1, Quote: "A fund holds money.", Page: "https://news.example/fund", Bridge: joins}}}
+	res := store.Research{Facts: []store.Fact{{ID: 1, Quote: "A fund holds money.", Page: "https://news.example/fund", Beside: joins}}}
 	for i := range maxFacts - 1 {
 		res.Facts = append(res.Facts, store.Fact{ID: i + 2, Quote: fmt.Sprintf("Own fact %d.", i), Page: "https://news.example/own"})
 	}
 	st := newState(&res, s, items, nil, nil)
 	pool := []store.Fact{
 		{ID: 50, Quote: "The vote passed.", Page: "https://news.example/vote"},
-		{ID: 51, Quote: "Its fund grew.", Page: "https://news.example/fund", Bridge: joins},
+		{ID: 51, Quote: "Its fund grew.", Page: "https://news.example/fund", Beside: joins},
 	}
 	var asked string
 	r := Run{Model: func(_ context.Context, a stories.Ask) (string, error) {
@@ -795,7 +795,7 @@ func TestAnEarlierStoryIsReadWithoutTheOtherNewsBesideIt(t *testing.T) {
 	t.Parallel()
 	s := store.Story{ID: "s", Drafts: []store.Draft{{Headline: "Kleros votes", Blurb: "It chose AI."}}, Research: &store.Research{Facts: []store.Fact{
 		{ID: 1, Quote: "Kleros voted.", Page: "https://news.example/vote"},
-		{ID: 2, Quote: "Its fund holds $3.2 billion.", Page: "https://news.example/fund", Bridge: "The fund is larger than Kleros is."},
+		{ID: 2, Quote: "Its fund holds $3.2 billion.", Page: "https://news.example/fund", Beside: "The fund is larger than Kleros is."},
 	}}}
 	ran := StoriesRan(store.Brief{ID: "2026-12-15", Order: []string{"s"}, Stories: []store.Story{s}})
 	if len(ran) != 1 || !strings.Contains(ran[0].File, "Kleros voted.") || strings.Contains(ran[0].File, "fund") {

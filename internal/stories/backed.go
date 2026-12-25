@@ -167,7 +167,11 @@ func inTheirWords(res *store.Research) *store.Research {
 		return nil
 	}
 	q := *res
-	q.Core, q.Background, q.Sides, q.Questions = "", "", nil, nil
+	q.Core, q.Background, q.Sides = "", "", nil
+	// Those with an answer say which facts of other news are read, see given.
+	q.Questions = slices.DeleteFunc(slices.Clone(res.Questions), func(q store.Question) bool {
+		return len(q.Answer) == 0 || q.State == store.QuestionUnfound || q.State == store.QuestionDead
+	})
 	q.Facts = slices.Clone(res.Facts)
 	for i := range q.Facts {
 		if q.Facts[i].Quote != "" {
