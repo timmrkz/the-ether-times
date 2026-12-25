@@ -68,9 +68,11 @@ Read from their report of 24 December, with the code of that day:
   its first words, cut: a note on Nethermind's new storage was asked as "How
   much better is it?" and "How big does the server still have to be?", in the
   research and on the web, and facts on Lido's validators answered it.
-  Nethermind's own release notes had said all of it three months before. A
-  thing in small letters, a server, does not say what a question is about
-  where a name does.
+  Nethermind's own release notes had said all of it three months before. The
+  model says of each question whose it is, before it writes the question, and
+  Go puts that name in where the model left it out, and the one the note was
+  on before where it gives none. What the news has to do with Ethereum is
+  answered only by a fact that names Ethereum.
 - **How much is answered by a number.** "Full history now fits on an ordinary
   server" closed how big that server has to be. A question that asks how
   much, many, big or fast, whoever asks it, is closed by no sentence

@@ -771,8 +771,10 @@ type split struct {
 }
 
 var splitSystem = `You read the note the editor of The Ether Times wrote on a news story about Ethereum, and say what it asks research to find out.
-Give at most 3 questions, each one thing to find out. Each is read by somebody who sees neither the note nor the story, so it names whose it is: what the note calls it, this, the new version or the server is called by the name the story gives it.
+Give at most 3 questions, each one thing to find out, written so it stands alone, with the names it is about spelled out.
 For each question first copy as words the words of the note that ask it, or that say it is missing or not explained, one run of them, exactly as the note has them. The question asks what those words ask, no more and nothing else.
+Then give as of whose it is: the name of the one project, company, product, person or token of the story those words are about, as the story writes it, also where the note says only this, it, the new version or the server. Never Ethereum itself. Empty where they ask about something in general, or what a word means.
+The question is read by somebody who sees neither the note nor the story, so it names whose it is, and in the place of this, it and here the news they stand for.
 Leave out what is only about how to write the story, its words, its length or its tone, and the editor's own view.
 Never make up a question the note does not ask. Many notes ask research nothing and give no questions: one that only says the story is no news, was told before or does not belong here, or that speaks of the app or of a draft.
 As subject give the one or two names or terms each question is about, copied from the note or the story as they are written there, a name before a thing: an answer has to name one of them. Never a number.
@@ -782,7 +784,7 @@ As asks give what kind of question it is:
 - other: any other question.
 As part give the part of the industry the headline's news is of, only where it is of that whole part, wherever it runs: its size, a rule for it, or companies going into it. News of one chain, one protocol, a hack or a token's price is of none. One of these, or none: ` + stories.SubjectsSaid() + `.`
 
-var splitSchema = `{"type":"object","properties":{"questions":{"type":"array","maxItems":3,"items":{"type":"object","properties":{"words":{"type":"string"},"question":{"type":"string"},"subject":{"type":"array","maxItems":2,"items":{"type":"string"}},"asks":{"enum":["` + asksReason + `","` + asksEthereum + `","` + asksOther + `"]}},"required":["words","question","subject","asks"]}},"part":{"enum":` + stories.SubjectEnum("none") + `}},"required":["questions","part"]}`
+var splitSchema = `{"type":"object","properties":{"questions":{"type":"array","maxItems":3,"items":{"type":"object","properties":{"words":{"type":"string"},"of":{"type":"string"},"question":{"type":"string"},"subject":{"type":"array","maxItems":2,"items":{"type":"string"}},"asks":{"enum":["` + asksReason + `","` + asksEthereum + `","` + asksOther + `"]}},"required":["words","of","question","subject","asks"]}},"part":{"enum":` + stories.SubjectEnum("none") + `}},"required":["questions","part"]}`
 
 // asksReason and asksEthereum are the kinds of a note's question the app
 // has more for than the pages it reads: the story's question for its
@@ -1018,8 +1020,9 @@ func oneApart(a, b string) bool {
 
 // held is the questions of a split as Go keeps them: each on one line,
 // none twice, at most three, and of each subject at most two terms, each
-// a name the note, the headline or the story's items hold, see names, and
-// no word that names nothing, so a subject the model made up asks nothing of a fact.
+// a name the note, the headline or the story's items hold, see names, the
+// one whose it is first, which the question names too, and no word that
+// names nothing, so a subject the model made up asks nothing of a fact.
 // One that asks why of something else than the headline's news is no
 // question for the story's reason, see asksOfNews, and one made from words
 // that ask nothing is none, see asking. A name one letter off the headline's
@@ -1027,14 +1030,38 @@ func oneApart(a, b string) bool {
 // note's or none, see ownWords.
 func held(qs []noteQuestion, note, headline, story string, written usage) []noteQuestion {
 	in := note + " " + headline + " " + story
+	last := ""
 	var out []noteQuestion
 	for _, q := range qs {
 		text := heard(oneLine(q.Question, 300), headline, written)
-		if text == "" || strings.TrimSpace(q.Words) != "" && !asking(q.Words) || slices.ContainsFunc(out, func(o noteQuestion) bool { return o.Question == text }) {
+		if text == "" || strings.TrimSpace(q.Words) != "" && !asking(q.Words) {
+			continue
+		}
+		asks := q.Asks
+		if asks == asksReason && !asksOfNews(text, headline) {
+			asks = asksOther
+		}
+		// Whose it is stands in the question, whatever the model left out,
+		// so nobody is asked how big "the server" is.
+		of := oneLine(q.Of, 60)
+		if allGeneral(of) || !names(story, of) {
+			of = ""
+		}
+		// A note goes on about what it named: how fast Nethermind's new
+		// version is, and then how big "the server" has to be. One that
+		// names something of its own asks about that.
+		if of == "" && !slices.ContainsFunc(q.Subject, called) {
+			of = last
+		}
+		last = cmp.Or(of, last)
+		if of != "" && !names(text, of) {
+			text = of + ": " + text
+		}
+		if slices.ContainsFunc(out, func(o noteQuestion) bool { return o.Question == text }) {
 			continue
 		}
 		var subject []string
-		for _, term := range q.Subject {
+		for _, term := range append([]string{of}, q.Subject...) {
 			term = oneLine(term, 60)
 			joined := strings.Join(words(term), "")
 			if len(joined) <= 2 || notSubject[joined] || slices.Contains(subject, term) || !names(in, term) {
@@ -1045,9 +1072,10 @@ func held(qs []noteQuestion, note, headline, story string, written usage) []note
 				break
 			}
 		}
-		asks := q.Asks
-		if asks == asksReason && !asksOfNews(text, headline) {
-			asks = asksOther
+		// What the news has to do with Ethereum is answered by no fact that
+		// only names the news.
+		if asks == asksEthereum {
+			subject = []string{"Ethereum"}
 		}
 		out = append(out, noteQuestion{Question: text, Words: ownWords(q.Words, note), Subject: subject, Asks: asks})
 		if len(out) == 3 {
