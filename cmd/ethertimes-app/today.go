@@ -30,7 +30,7 @@ import (
 func (s *EtherTimes) editor() *stories.Editor {
 	e := &stories.Editor{Store: s.store.data, Pages: s.pages, Drafting: s.redrafts.has, Slots: s.modelSlots}
 	if s.askModel != nil {
-		e.Model, e.Embed = s.askModel, s.embed
+		e.Model, e.Embed, e.Hold = s.askModel, s.embed, s.holdEmbed
 		return e
 	}
 	opts := s.store.Settings().options()
@@ -50,13 +50,15 @@ func (s *EtherTimes) editor() *stories.Editor {
 			theLog.line(zerolog.InfoLevel, "stories").Int("texts", len(texts)).Int64("ms", time.Since(started).Milliseconds()).Bool("failed", err != nil).Msg("the embedding model answered")
 			return points, err
 		}
-		// While a Collect reads its sources the model is started once and
-		// asked about each source's new items, see stories.Ahead. Each
-		// answer is a line of the log, held marking it as one of those.
+		// While a Collect reads its sources, or a story is researched, the
+		// model is held and asked again and again, see Editor.Asking. Who
+		// holds it at the same time shares one server, see
+		// engine.Embedding. Each answer is a line of the log, held marking
+		// it as one of those.
 		e.Hold = func(ctx context.Context) (stories.Embed, func(), error) {
 			started := time.Now()
 			m, err := eng.StartEmbedding(ctx, opts.LLMServer)
-			theLog.line(zerolog.InfoLevel, "stories").Int64("ms", time.Since(started).Milliseconds()).Bool("failed", err != nil).Msg("the embedding model started for the collection")
+			theLog.line(zerolog.InfoLevel, "stories").Int64("ms", time.Since(started).Milliseconds()).Bool("failed", err != nil).Msg("the embedding model started to be asked again")
 			if err != nil {
 				return nil, nil, err
 			}

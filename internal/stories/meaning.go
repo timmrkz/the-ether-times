@@ -24,9 +24,13 @@ type Embed func(ctx context.Context, texts []string) ([][]float32, error)
 // Instruct, the task, then Query and the text. eventTask is grouping's,
 // and both texts of a pair get it, since neither is the question.
 // topicTask is the one that asks what a text is about, see aside.go.
+// pagesTask and answerTask are research's, given to the story's news and to
+// a question alone: what is known of a page is their answer, and gets none.
 const (
-	eventTask = "Instruct: Find the news items that report the same event\nQuery:"
-	topicTask = "Instruct: Decide whether this news is about cryptocurrency, blockchains or Ethereum\nQuery:"
+	eventTask  = "Instruct: Find the news items that report the same event\nQuery:"
+	topicTask  = "Instruct: Decide whether this news is about cryptocurrency, blockchains or Ethereum\nQuery:"
+	pagesTask  = "Instruct: Given a news story, find the web pages that tell more about it\nQuery: "
+	answerTask = "Instruct: Given a question, find the web pages that answer it\nQuery: "
 )
 
 // meaningRunes is the most of a text that is embedded, about 600
@@ -40,6 +44,14 @@ func Meant(task, text string) string { return task + runes.Prefix(text, meaningR
 // SameEvent is text as it is asked about when what matters is whether
 // two texts tell the same news, as grouping asks.
 func SameEvent(text string) string { return Meant(eventTask, text) }
+
+// PagesOn is a story's news as it is asked about when what matters is which
+// pages tell more about it, as research asks before it opens one.
+func PagesOn(news string) string { return Meant(pagesTask, news) }
+
+// PagesThatAnswer is a question as it is asked about when what matters is
+// which pages answer it.
+func PagesThatAnswer(question string) string { return Meant(answerTask, question) }
 
 // meaningTie is the cosine of two items' points from which they are
 // tied. Measured on the first runs on the Mac, 15 December 2026: pairs

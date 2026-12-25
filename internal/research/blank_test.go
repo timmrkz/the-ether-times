@@ -70,15 +70,15 @@ func TestAWallCostsNoTurnAndTheNextLinkTakesItsPlace(t *testing.T) {
 	t.Parallel()
 	s, items := story()
 	read := pages{
-		items[0].URL:                     {Text: federal, Links: []string{"https://federal.example/about"}},
-		"https://wire.example/bank":      {Title: "Devnet 3", Text: "Devnet 3 starts on Monday, three people told the wire.", Paywall: true},
-		"https://terminal.example/1":     {Title: "Devnet 3", Text: "Sign in to read this report on devnet 3."},
-		"https://client1.example/devnet": {Title: "Devnet 3", Text: "The first client joins devnet 3 on Monday."},
-		"https://client2.example/devnet": {Title: "Devnet 3", Text: "The second client joins devnet 3 on Monday."},
-		"https://client3.example/devnet": {Title: "Devnet 3", Text: "The third client joins devnet 3 on Monday."},
-		"https://client4.example/devnet": {Title: "Devnet 3", Text: "The fourth client joins devnet 3 on Monday."},
+		items[0].URL:                               {Text: federal, Links: []string{"https://federal.example/about"}},
+		"https://wire.example/devnet-3-starts":     {Title: "Devnet 3", Text: "Devnet 3 starts on Monday, three people told the wire.", Paywall: true},
+		"https://terminal.example/devnet-3-starts": {Title: "Devnet 3", Text: "Sign in to read this report on devnet 3."},
+		"https://client1.example/devnet":           {Title: "Devnet 3", Text: "The first client joins devnet 3 on Monday."},
+		"https://client2.example/devnet":           {Title: "Devnet 3", Text: "The second client joins devnet 3 on Monday."},
+		"https://client3.example/devnet":           {Title: "Devnet 3", Text: "The third client joins devnet 3 on Monday."},
+		"https://client4.example/devnet":           {Title: "Devnet 3", Text: "The fourth client joins devnet 3 on Monday."},
 	}
-	items[0].Links = []string{"https://wire.example/bank", "https://terminal.example/1", "https://gone.example/p",
+	items[0].Links = []string{"https://wire.example/devnet-3-starts", "https://terminal.example/devnet-3-starts", "https://gone.example/devnet-3-starts",
 		"https://client1.example/devnet", "https://client2.example/devnet", "https://client3.example/devnet", "https://client4.example/devnet"}
 	var noted []string
 	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
@@ -103,11 +103,15 @@ func TestAWallCostsNoTurnAndTheNextLinkTakesItsPlace(t *testing.T) {
 	if !strings.Contains(all, "with every change of the fork") {
 		t.Error("the item as the app kept it did not stand in for its page")
 	}
-	for link, want := range map[string]string{"https://wire.example/bank": paywall, "https://terminal.example/1": loginAsk, "https://gone.example/p": "not found"} {
+	for link, want := range map[string]string{"https://wire.example/devnet-3-starts": paywall, "https://terminal.example/devnet-3-starts": loginAsk, "https://gone.example/devnet-3-starts": "not found"} {
 		i := slices.IndexFunc(res.Trail, func(r store.Read) bool { return r.Link == link })
-		if i < 0 || res.Trail[i].Failed != want || res.Trail[i].Dead || res.Trail[i].Turn != 1 || res.Trail[i].Refused == (want == "not found") {
+		if i < 0 || res.Trail[i].Failed != want || res.Trail[i].Dead || res.Trail[i].Turn != 1 || res.Trail[i].Refused {
 			t.Errorf("the trail says %+v of %s, want it not read in the first turn, since %s", res.Trail, link, want)
 		}
+	}
+	// A check for robots is the site's no, a paywall or a login one page's.
+	if i := slices.IndexFunc(res.Trail, func(r store.Read) bool { return r.Link == items[0].URL }); i < 0 || !res.Trail[i].Refused {
+		t.Errorf("the trail %+v does not say the item's site refused the app", res.Trail)
 	}
 	asked := 0
 	for _, q := range res.Questions {

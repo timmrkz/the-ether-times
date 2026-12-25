@@ -116,8 +116,9 @@ type modelHost struct {
 	// closed is set when the app quits. No model is loaded after it, and
 	// no embedding model's server started.
 	closed bool
-	// embeds is the embedding model's servers running or starting, see
-	// embed.
+	// embeds is the embedding model's servers running or starting, one
+	// shared by everyone who needs it, and beside it one that did not answer
+	// until its last user has let it go, see embed.
 	embeds map[*embedServer]struct{}
 	// kept is the model that stays loaded when nobody holds it, see
 	// KeepModel, empty for none.

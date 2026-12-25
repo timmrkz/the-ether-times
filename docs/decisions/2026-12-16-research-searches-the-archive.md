@@ -1,5 +1,10 @@
 # Research searches the app's own archive
 
+Replaced in part by
+[2026-12-25-research-learns-which-pages-pay-off.md](2026-12-25-research-learns-which-pages-pay-off.md):
+the archive is asked for the story's news before the first turn, and for the
+questions of Settings also while links are left for them.
+
 16 December 2026, for the user's ask that research answer questions no
 link leads to.
 

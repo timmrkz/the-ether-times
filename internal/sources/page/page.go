@@ -71,6 +71,16 @@ func (r Reader) Article(ctx context.Context, link string) (store.Linked, Date, e
 	return l, at, err
 }
 
+// refusals are the answers of a site that does not let the app read its
+// page: a 401, a 403, a 451, or a 202, the answer of a check for robots.
+var refusals = []int{http.StatusAccepted, http.StatusUnauthorized, http.StatusForbidden, http.StatusUnavailableForLegalReasons}
+
+// refused is such an answer, a sources.ErrRefused in the words Fetch gave.
+type refused struct{ error }
+
+func (e refused) Unwrap() error      { return e.error }
+func (refused) Is(target error) bool { return target == sources.ErrRefused }
+
 // Cite is a link of a page with what the page says where it stands:
 // the words before it and the link's own words, in brackets, as a
 // person reads a link in an article, "the OCC said in a [statement]".
@@ -91,6 +101,9 @@ func (r Reader) read(ctx context.Context, link string) (store.Linked, Date, []Ci
 		return store.Linked{}, Date{}, nil, sources.ErrNotFollowed
 	}
 	ans, err := sources.Fetch(ctx, httpsOnly(r.Client), sources.Call{Address: link, Most: r.most(link)})
+	if slices.Contains(refusals, sources.Status(err)) && !errors.Is(err, sources.ErrLimited) {
+		err = refused{err}
+	}
 	if err != nil {
 		return store.Linked{}, Date{}, nil, err
 	}
@@ -107,9 +120,9 @@ func (r Reader) read(ctx context.Context, link string) (store.Linked, Date, []Ci
 		says := saysOf(ans.Body)
 		at, l.Paywall = says.published(), says.paywall()
 		cites = absolute(link, raw)
-		l.Links = make([]string, len(cites))
+		l.Links, l.Said = make([]string, len(cites)), make([]string, len(cites))
 		for i, c := range cites {
-			l.Links[i] = c.Link
+			l.Links[i], l.Said[i] = c.Link, c.Said
 		}
 		l.Profiles = store.Profiles(l.Links)
 	case strings.HasPrefix(kind, "text/plain"):
