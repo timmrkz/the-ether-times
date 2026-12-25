@@ -464,10 +464,11 @@ So:
 - **What is written from the whole file is written once**, as the run
   ends, `Run.tell`, after the last check and on the same words, so the file
   is not read twice. The core is written by the first sorting, since the
-  items it tells do not change. A run stopped by hand has no background
-  until the next Research, and its facts are all there. One that had a
-  background keeps it, `store.Research.Untold` says it is older than the
-  facts, and the next run writes it again.
+  items it tells do not change. A run stopped by hand has its facts and no
+  background yet, since Stop ends the work at once. One that had a
+  background keeps it, and `store.Research.Untold` says it is older than the
+  facts. Whichever comes next, Write or Research, writes it first,
+  `Run.Tell`, so no drafts are written from the facts alone.
 - **The plan goes through the open questions once each**, with the facts that
   answer one or the links that may, and raises only as many new ones as there
   is room for as it is asked. Room it makes itself, by answering one, is the

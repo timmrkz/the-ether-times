@@ -401,7 +401,7 @@ const tellSchema = `{"type":"object","properties":{"background":{"type":"string"
 // most of what a sorting wrote. A run whose facts are as they were keeps
 // what there is, and so does an answer that does not fit, which c says.
 func (r Run) tell(ctx context.Context, st *state, c *Counts) error {
-	if !st.res.Untold || len(st.res.Facts) == 0 {
+	if !st.res.ToTell() {
 		return nil
 	}
 	r.doing(StepSorting, "")
@@ -432,6 +432,17 @@ func (r Run) tell(ctx context.Context, st *state, c *Counts) error {
 		}
 	}
 	return nil
+}
+
+// Tell gives found with its background, its sides and its maker written
+// from the facts it has, for a Write on a story whose research was stopped
+// before it wrote them. fits is false when no answer of the model did, and
+// found is then as it was.
+func (r Run) Tell(ctx context.Context, found store.Research) (told store.Research, fits bool, err error) {
+	told = clone(found)
+	var c Counts
+	err = r.tell(ctx, &state{res: &told}, &c)
+	return told, !c.TellFailed, err
 }
 
 // listFacts writes facts a line each by its id, those of other news after

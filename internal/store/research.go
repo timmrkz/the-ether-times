@@ -19,8 +19,8 @@ type Research struct {
 	Core       string `json:"core,omitempty"`
 	Background string `json:"background,omitempty"`
 	// Untold says facts changed since Background and Sides were written
-	// from them, as after a run stopped before its end, so the next run
-	// writes them again.
+	// from them, as after a run stopped before its end, so the next run or
+	// Write writes them again, see ToTell.
 	Untold bool `json:"untold,omitempty"`
 	// Course is how the number of a data story moved, day by day, worked
 	// out from the dashboard's own days, never by the model, see
@@ -68,6 +68,12 @@ func (s *Story) Found() *Research {
 		return nil
 	}
 	return s.Research
+}
+
+// ToTell says the background is still to be written from the facts there
+// are: a run was stopped before it wrote one, or since its facts changed.
+func (r *Research) ToTell() bool {
+	return len(r.Facts) > 0 && (r.Untold || r.Background == "")
 }
 
 // Ran is one run of research: when it started, and when the drafts

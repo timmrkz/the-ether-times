@@ -1464,6 +1464,80 @@ func TestStopKeepsWhatResearchFoundInItsFinishedRounds(t *testing.T) {
 	}
 }
 
+// Write on a story whose first research was stopped writes the background
+// from the facts it left before the drafts, which read it, and only once. A
+// Write stopped meanwhile keeps none and writes no drafts.
+func TestWriteAfterAStoppedResearchWritesTheBackgroundFirst(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	before := mustToday(t, s)
+	out := before.LeftOut[0].ID
+	left := istore.Research{Runs: 1, Turns: 1, Untold: true, Core: "A rollup cuts its fees",
+		Facts: []istore.Fact{{ID: 1, Quote: "The change lowers the fee floor to a tenth.", Page: "https://a.example/1"}}}
+	if err := s.review.Researched(before.Brief, out, left, true); err != nil {
+		t.Fatal(err)
+	}
+	const background = "A rollup posts its data to Ethereum and pays for it."
+	var mu sync.Mutex
+	var asks []string
+	stop := true
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if strings.Contains(a.Schema, `"background"`) {
+			asks = append(asks, "background")
+			if !strings.Contains(a.User, left.Facts[0].Quote) {
+				t.Errorf("the background is written without the fact: %q", a.User)
+			}
+			if stop {
+				if err := s.StopStory(out); err != nil {
+					t.Error(err)
+				}
+				<-ctx.Done()
+				return "", ctx.Err()
+			}
+			return `{"background":"` + background + `","sides":[],"maker":"A rollup"}`, nil
+		}
+		if strings.Contains(a.User, background) {
+			asks = append(asks, "with it")
+		} else {
+			asks = append(asks, "without it")
+		}
+		return standInModel(ctx, a)
+	}
+	found := func() *istore.Research {
+		t.Helper()
+		st, _, err := s.storyOf(before.Brief, out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.Found()
+	}
+	if _, err := s.Redraft(out, ""); err != nil {
+		t.Fatalf("Write stopped by hand failed with %v", err)
+	}
+	if got := found(); !slices.Equal(asks, []string{"background"}) || got.Background != "" || !got.Untold {
+		t.Errorf("a Write stopped at the background asked %v and keeps %+v, want the background alone and none kept", asks, got)
+	}
+	stop, asks = false, nil
+	if _, err := s.Redraft(out, ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(asks) < 2 || asks[0] != "background" || asks[1] != "with it" {
+		t.Errorf("Write asked %v, want the background and then drafts that read it", asks)
+	}
+	if got := found(); got.Background != background || got.Maker != "A rollup" || got.Untold || len(got.Facts) != 1 {
+		t.Errorf("the story keeps %+v, want the background and its fact", got)
+	}
+	asks = nil
+	if _, err := s.Redraft(out, ""); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(asks, "background") {
+		t.Errorf("a second Write asked %v, want no background again", asks)
+	}
+}
+
 // A research stopped while it waits its turn behind another leaves the
 // line at once, and never reads.
 func TestStopEndsResearchWaitingItsTurn(t *testing.T) {

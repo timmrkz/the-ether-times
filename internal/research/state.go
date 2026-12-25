@@ -189,9 +189,6 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 			st.lead(store.Lead{Link: l, Why: "linked by an item of the story", From: clean(it.URL), Step: 1})
 		}
 	}
-	// Research kept before Untold was may be of a run stopped before it
-	// wrote any.
-	res.Untold = res.Untold || len(res.Facts) > 0 && res.Background == ""
 	st.subject = subjectIn(s.Headline, items, text.String(), st.core != "", written)
 	return st
 }
