@@ -100,8 +100,9 @@ What it cannot say:
   draft the old prompt wrote, and most of its words often stand in that draft.
   So a Better is one, and a Worse may only be other words for the same.
 - **Trying ten versions makes one of them look better by chance.** Once one
-  wins, ask about more stories, `PROMPTFLAGS="-stories 120"` for the judge
-  and 12 for Write, before it is merged, so most of them are stories it was not chosen on.
+  wins, ask about more stories, `PROMPTFLAGS="-stories 120"` for the
+  judge and 24 for Write, before it is merged, so most of them are stories it
+  was not chosen on.
 - **Not every story is asked about.** Left out are the user's own stories, for
   the judge those told from a dashboard and changes to code, which it never
   reads, and what waited in Queued, and for Write what went out as the
@@ -127,8 +128,8 @@ A cloud session has no graphics chip and 16 GB of memory, hardly more than the
 model takes. So `Machine.ReadInPlace` has llama-server work from the weights
 in their file, which is slow. On 25 December 2026
 the judge took 4 minutes for the first story and then about 31 seconds each,
-so about 35 minutes for the 60 it asks about, and Write about 20 minutes a
-story, so about 2 hours for its 6. That is for one version, and main's is
+so about 35 minutes for the 60 it asks about, and Write about 11 minutes a
+story, so about 2 hours for its 12. That is for one version, and main's is
 asked only once.
 
 The user can run it on their Mac when they want to, with the app quit, since
