@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"ethertimes/internal/store"
@@ -21,13 +23,15 @@ const (
 	partMost    = 200
 )
 
-// bridged is the model's answer to bridgeAsk. Tells, thing, is and
-// news are what it works the sentence out from, and are read by nothing but
-// says after them.
+// bridged is the model's answer to bridgeAsk. What the fact tells and what
+// the news does to the thing are what it works the sentence out from, and
+// are read by nothing but says after them.
 type bridged struct {
 	Bridges []struct {
-		Fact int    `json:"fact"`
-		Says string `json:"says"`
+		Fact  int    `json:"fact"`
+		Thing string `json:"thing"`
+		Is    string `json:"is"`
+		Says  string `json:"says"`
 	} `json:"bridges"`
 }
 
@@ -229,9 +233,33 @@ func (r Run) between(ctx context.Context, st *state, most int) ([]store.Bridge, 
 		if i < 0 || !st.joins(words, facts) || len(bridges) == most {
 			continue
 		}
+		if whole := explained(words, oneLine(b.Thing, partMost), oneLine(b.Is, partMost)); stories.Stated(whole, facts) {
+			words = whole
+		}
 		bridges = append(bridges, store.Bridge{Words: words, Page: st.res.Facts[i].Page})
 	}
 	return bridges, facts, nil
+}
+
+// explained is says with what its thing is after it, "EigenDA: a data
+// availability service", where says does not tell: a reader who does not
+// know the thing sees no bridge in its name alone. Asked for it, the model
+// now and then stops at "its EigenDA service". It is left out where the
+// two are longer than a bridge may be.
+func explained(says, thing, is string) string {
+	words := strings.FieldsFunc(strings.ToLower(is), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	words = slices.DeleteFunc(words, func(w string) bool { return utf8.RuneCountInString(w) < 4 })
+	told := 0
+	for _, w := range words {
+		if strings.Contains(strings.ToLower(says), w) {
+			told++
+		}
+	}
+	whole := says + " " + thing + ": " + strings.TrimRight(is, ". ") + "."
+	if thing == "" || len(words) == 0 || 2*told >= len(words) || !strings.Contains(says, thing) || utf8.RuneCountInString(whole) >= saysMost {
+		return says
+	}
+	return whole
 }
 
 // sure says which of says the facts surely say, by the fact check the
@@ -260,10 +288,25 @@ func (st *state) bridgeAsked() string {
 
 // joins says a sentence of the model joins something to the story: it names
 // what the story is about, as the page's own sentence has to, see
-// state.bridge, and it reads as a bridge. "Franklin Templeton's BENJI token
+// state.bridge, it reads as a bridge and gives no
+// reason the facts do not. "Franklin Templeton's BENJI token
 // hit $3.2 billion" is a fact of its own in a story on Securitize.
 func (st *state) joins(says, from string) bool {
-	return (st.subject.none() || st.subject.in("", "", says)) && reads(says, from)
+	return (st.subject.none() || st.subject.in("", "", says)) && reads(says, from) && !credits(says, from)
+}
+
+// credited is a reason given in passing, "growth is fueled by managing
+// BlackRock's BUIDL fund".
+var credited = regexp.MustCompile(`(?i)\b(?:fuell?ed|driven|powered|facilitated|spurred|boosted|propelled) by\b|\bthanks to\b`)
+
+// credits says says gives a reason in passing that from does not: no fact
+// has those words. The fact check is sure of such a sentence, since both
+// things in it are true alone. Told to look at the tie first, it still was,
+// and doubted the right bridge of Eigen Labs.
+func credits(says, from string) bool {
+	return slices.ContainsFunc(credited.FindAllString(strings.ToLower(says), -1), func(by string) bool {
+		return !strings.Contains(strings.ToLower(from), by)
+	})
 }
 
 // reads says a sentence of the model can be a bridge or a reason: it states

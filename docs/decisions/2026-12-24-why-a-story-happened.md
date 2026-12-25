@@ -112,8 +112,12 @@ The drafts are given the reason worked out, as the first of the story's
 [bridges](2026-12-24-a-draft-says-what-joins-its-facts.md), in
 `internal/research/bridges.go`. At the end of a run one short ask ties the
 page's sentence to the news, "Titan Builder's fees surged because a
-whitehat rescue team outbid an attacker's bot", and the fact check has to
-be sure of it, or it is left out. A data story has this one bridge and no
+whitehat rescue team outbid an attacker's bot". The model names the cause
+first, so a sentence that names none, "reached 5 % because it hit its
+target in 17 months", is no reason, and where one day made a number move it
+tells that day. The fact check, given the page's words and not that they say
+why, has to be sure of the sentence. A reason that fails any of this is a
+fact like any other from then on, in the drafts' file and in the history. A data story has this one bridge and no
 other, so all its drafts tell it. A story of news has up to two more, so
 its first draft and its fourth tell the reason, and the others what else
 joins its facts. Before that each draft was told in words to join its facts

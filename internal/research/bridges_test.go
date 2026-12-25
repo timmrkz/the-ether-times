@@ -101,6 +101,24 @@ func TestResearchKeepsWhatJoinsTheFacts(t *testing.T) {
 	}
 }
 
+// What the thing in between is belongs to the bridge, since its name alone
+// says nothing to a reader who does not know it.
+func TestABridgeSaysWhatItsThingIs(t *testing.T) {
+	t.Parallel()
+	const bare = "Eigen Labs is shutting down its EigenDA service, requiring six large customers to migrate to EspressoDA."
+	for _, c := range []struct{ says, thing, is, want string }{
+		{bare, "EigenDA", "a data availability service launched in April 2024", bare + " EigenDA: a data availability service launched in April 2024."},
+		{"Eigen Labs shuts down EigenDA, a data availability service, so six customers move.", "EigenDA", "a data availability service for Ethereum", "Eigen Labs shuts down EigenDA, a data availability service, so six customers move."},
+		{bare, "Yukon", "a product for AI", bare},
+		{bare, "EigenDA", "", bare},
+		{bare, "EigenDA", strings.Repeat("a data availability service ", 7), bare},
+	} {
+		if got := explained(c.says, c.thing, c.is); got != c.want {
+			t.Errorf("%q with %s, %q, reads %q, want %q", c.says, c.thing, c.is, got, c.want)
+		}
+	}
+}
+
 // The note often asks for just this, as the user's on Eigen Labs did: "the
 // story doesn't at all explain how those two different things belong
 // together". So the bridges it asks for come first, and a new note asks
@@ -139,6 +157,7 @@ func TestASentenceThatJoinsNothingIsNoBridge(t *testing.T) {
 		"two things side by side":    bridgesOf("Eigen Labs puts its work into AI, while six customers move to EspressoDA."),
 		"a number no fact states":    bridgesOf("Eigen Labs closes EigenDA after it lost $40 million, so six customers move."),
 		"a number of the ask's own":  bridgesOf("Eigen Labs closes EigenDA, which costs 35 % of its budget, so six customers move."),
+		"a reason in passing":        bridgesOf("The turn of Eigen Labs to AI is fueled by six customers who move to EspressoDA."),
 		"a word or two":              bridgesOf("Eigen Labs closes EigenDA."),
 		"a fact that does not exist": func(string) string { return strings.Replace(bridgesOf(eigenBridge)(""), `"fact":3`, `"fact":9`, 1) },
 		"an answer that does not fit": func(string) string {
