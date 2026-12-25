@@ -187,6 +187,14 @@ func NoteSteps(r *store.Research, at time.Time, closeness func(kind string) int)
 	return out
 }
 
+// onlyHeadline says the fact f says no more than the story's headline, as
+// the first post of a story does. Told as an answer it ended all four
+// drafts on Swarm: "It is official: Swarm is coming home to Ethereum."
+func onlyHeadline(f store.Fact, headline string) bool {
+	words := f.Words()
+	return len(runsOf(words)) <= len(runsOf(headline)) && alike(words, headline) >= copyShare
+}
+
 // notedLong is how many letters an answer to a note has at most as a draft
 // is given it, those a bridge may have.
 const notedLong = 260
@@ -216,7 +224,7 @@ func noted(s store.Story) []store.Bridge {
 			}
 		}
 		for _, f := range r.Facts {
-			if len(says) > 0 && says[0].Reason || !answeredBy(q, f) || taken[f.ID] {
+			if len(says) > 0 && says[0].Reason || !answeredBy(q, f) || taken[f.ID] || onlyHeadline(f, s.Headline) {
 				continue
 			}
 			taken[f.ID] = true

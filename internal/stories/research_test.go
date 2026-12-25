@@ -358,13 +358,14 @@ func TestWhatAnswersTheNoteIsReadFirstAndToldByEveryDraft(t *testing.T) {
 		{ID: 2, Quote: "Stakers earn 4 % more", Kind: "news"},
 		{ID: 3, Quote: "Pools pay it out weekly", Kind: "news", Bridge: "Pools run devnet 3"},
 		{ID: 4, Quote: "It tests the fix of the split", Kind: "news", Joins: store.JoinsReason},
+		{ID: 5, Quote: "Devnet 3 starts", Kind: "news"},
 	}
 	asks := store.Question{ID: 1, Text: "What do stakers get?", Note: true, State: store.QuestionAnswered, Answer: []int{2, 3}}
 	line := func(quote string) string { return "- (news) \"" + quote + "\"\n" }
 	want := "What answers Tim's note. It asks: What do stakers get?\n" + line("Stakers earn 4 % more") +
 		"Of other news, joined to the story by this: \"Pools run devnet 3\"\n" + line("Pools pay it out weekly") +
 		"Why it happened, as its pages say it:\n" + line("It tests the fix of the split") +
-		"Facts:\n" + line("It holds nine EIPs")
+		"Facts:\n" + line("It holds nine EIPs") + line("Devnet 3 starts")
 	if got := ResearchFile(&store.Research{Facts: facts, Questions: []store.Question{asks}}); got != want {
 		t.Errorf("the file reads\n%s\nwant\n%s", got, want)
 	}
@@ -394,6 +395,7 @@ func TestWhatAnswersTheNoteIsReadFirstAndToldByEveryDraft(t *testing.T) {
 		"for the reason of an earlier build": {q: asksWhy, tells: []string{"It tests the fix of the split"}, answers: true, none: true},
 		"the story's own":                    {q: with(func(q *store.Question) { q.Note, q.Own = false, true }), tells: both},
 		"a share answers it":                 {q: with(func(q *store.Question) { q.Answer, q.Share = nil, &share }), tells: []string{"Of the value held in stablecoins, Ethereum has 47 %, against 33 % on Tron, as DefiLlama counts it."}, answers: true},
+		"with the headline alone":            {q: with(func(q *store.Question) { q.Answer = []int{5} }), tells: both},
 		"on something else":                  {q: with(func(q *store.Question) { q.Beside = q.Answer }), tells: both},
 		"another note now":                   {q: asks, tells: both, note: "Drop the stakers, tell the nine EIPs"},
 		"and the reason":                     {q: asks, tells: []string{stake[0], why, stake[1]}, answers: true, beside: []store.Question{asksWhy}},
