@@ -12,6 +12,7 @@ the tests are run, by `make test` and by CI, is in
 | fuzz targets | `make fuzz` | what reads bytes from outside: a path, the update feed, a patch, a model answer, and from batch 1 on every API answer and feed |
 | interface tests | `make interface`, Vitest, svelte-check and ESLint | the code in `frontend/src/lib/`: where an arrow key takes the cursor, how a toast runs down, what undo takes back |
 | the walks | `make walks`, Playwright against the real Go side | what a person does on a screen and what they see after it, every key and every undo on Today, see [The walks](#the-walks) |
+| the prompts | `make prompts`, by hand on a Mac with the language model, never in CI | whether a prompt got better, on stories the user already decided about, see [The prompts](#the-prompts) |
 | the preview | `frontend/preview/`, by hand and in a session's screenshots | the layout, a picture of any state, see [INTERFACE.md](INTERFACE.md) |
 
 The preview answers every call the interface makes to the Go side from
@@ -55,6 +56,44 @@ the report made.
 
 Every screen is walked but Acknowledgements, Sources from `today.mjs`,
 so a fix to any of them comes with a step in its walk.
+
+## The prompts
+
+`make prompts` asks the language model the app's own questions again, by the
+prompts of this checkout and by those of main, on stories the user already
+decided about, and counts which version comes closer to what they did. It is
+the way to know whether a change to a prompt is better: asked twice, the
+model gives two answers, so one good draft proves nothing. Why it is built
+this way is in
+[its record](decisions/2026-12-25-the-prompts-are-tested-outside-the-app.md).
+
+1. Quit the app. Two copies of the language model do not fit in the memory
+   of a Mac with 32 GB.
+2. `make prompts`, or `make prompts PROMPT=judge` or `PROMPT=write` for one.
+   `FROM="$HOME/Desktop/a report.zip"` reads a report of a problem in place
+   of the app's folder.
+3. Read the first row and the sentence under the table. Could be is how far
+   the change may go either way with other stories of the same days. When it
+   goes from below nothing to above it, the change is not proven.
+
+| Row | What it counts |
+| --- | --- |
+| A story you sent above one you left out | how often the judge scores a story they sent over one of the same day they did not, two alike counted as half. Chance alone gives 50 % |
+| Scored 4 or 5 | how many stories the judge calls good, of those they sent, of those they left out that it called good on the day, and of the rest |
+| Scores another ask would change | how often the judge asked twice gives two scores |
+| What you sent that a draft tells | how many numbers, names and longer words of the headline and blurb they sent are in a draft. It compares two versions and is no mark for one draft, since the same news in other words shares fewer of them |
+| Drafts with something red | how many have a number or a sentence the fact check would leave red |
+| Letters it reads | how much is given to the model, so a shorter prompt shows |
+
+`PROMPTFLAGS="-stories 120"` asks about more stories, which shows a smaller
+change, `-times 4` asks each more often, and `-base v2` compares with another
+version. `-show` prints every story with every answer. That has the words of
+the briefs in it and stays on your own screen, while the table has none and
+can go into a pull request.
+
+It reads the app's folder and writes nothing in it. The answers are kept for
+60 days in `~/Library/Caches/The Ether Times/prompts`, so main is asked once
+however often the prompt is changed.
 
 ## The testing skill in this project
 

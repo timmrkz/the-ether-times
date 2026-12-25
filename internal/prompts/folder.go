@@ -1,0 +1,176 @@
+package prompts
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"path"
+	"slices"
+	"time"
+
+	"ethertimes/internal/store"
+
+	"github.com/spf13/afero"
+)
+
+// Folder is the app's folder as a test reads it: the settings, the sources
+// and the briefs, taken into memory once. Nothing is ever written where they
+// came from.
+type Folder struct {
+	// Model is the language model picked in Settings, empty for none.
+	Model  string
+	main   []byte
+	briefs []store.Brief
+}
+
+// Read reads the app's folder, or a report of a problem, from files. A
+// report from before 25 December 2026 does not say what Settings said to the
+// language model, and is read with what the app came with.
+func Read(files fs.FS) (*Folder, error) {
+	f := &Folder{}
+	if raw, err := fs.ReadFile(files, store.FileName); err == nil {
+		var picked struct {
+			Model string `json:"language_model"`
+		}
+		if err := json.Unmarshal(raw, &picked); err != nil {
+			return nil, fmt.Errorf("%s cannot be read: %w", store.FileName, err)
+		}
+		f.main, f.Model = raw, picked.Model
+		return f, f.read(files, store.BriefsDir+"/*/"+store.BriefFile)
+	}
+	// A report is one folder in a zip.
+	if in, _ := fs.Glob(files, "*/settings.json"); len(in) == 1 {
+		sub, err := fs.Sub(files, path.Dir(in[0]))
+		if err != nil {
+			return nil, err
+		}
+		files = sub
+	}
+	raw, err := fs.ReadFile(files, "settings.json")
+	if err != nil {
+		return nil, errors.New("there is neither the app's folder nor a report of a problem there")
+	}
+	var said struct {
+		Model    string                     `json:"llmModel"`
+		Settings map[string]json.RawMessage `json:"settings"`
+	}
+	if err := json.Unmarshal(raw, &said); err != nil {
+		return nil, fmt.Errorf("the report's settings cannot be read: %w", err)
+	}
+	var from struct {
+		Sources []*store.Source `json:"sources"`
+	}
+	if raw, err = fs.ReadFile(files, "sources.json"); err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(raw, &from); err != nil {
+		return nil, fmt.Errorf("the report's sources cannot be read: %w", err)
+	}
+	f.Model = said.Model
+	d := store.Data{Version: store.Version, Sources: from.Sources, Settings: map[string]store.SettingValue{}}
+	for key, value := range said.Settings {
+		d.Settings[key] = store.SettingValue{Value: value}
+	}
+	if f.main, err = json.Marshal(d); err != nil {
+		return nil, err
+	}
+	return f, f.read(files, "briefs/*.json")
+}
+
+// read takes in the briefs whose files match pattern, the oldest first. One
+// that cannot be read is left out, as the app leaves it out.
+func (f *Folder) read(files fs.FS, pattern string) error {
+	names, err := fs.Glob(files, pattern)
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		raw, err := fs.ReadFile(files, name)
+		if err != nil {
+			return err
+		}
+		var b store.Brief
+		if json.Unmarshal(raw, &b) == nil && b.ID != "" {
+			f.briefs = append(f.briefs, b)
+		}
+	}
+	slices.SortStableFunc(f.briefs, func(a, b store.Brief) int { return a.Window.To.Compare(b.Window.To) })
+	return nil
+}
+
+// Before is the app's folder as it stood before the user did anything with
+// the brief id: no later brief, and in its own nothing decided, drafted or
+// typed on any story, so no answer is read off what they did. Their notes
+// stay, since a note is what Write is asked with. It is a store of its own
+// in memory, on the day of the brief, and what is written into it is gone
+// with it.
+func (f *Folder) Before(id string) (*store.Store, error) {
+	files, now := afero.NewMemMapFs(), time.Time{}
+	if err := afero.WriteFile(files, path.Join(dir, store.FileName), f.main, 0o600); err != nil {
+		return nil, err
+	}
+	at := slices.IndexFunc(f.briefs, func(b store.Brief) bool { return b.ID == id })
+	if at < 0 {
+		return nil, fmt.Errorf("%s: there is no such brief", id)
+	}
+	in := map[string]bool{}
+	for _, s := range f.briefs[at].Stories {
+		in[s.ID] = true
+	}
+	for i, b := range f.briefs[:at+1] {
+		if i == at {
+			now = b.Window.To
+			b.Order, b.Hand, b.Note, b.Title = []string{}, nil, "", ""
+			b.Post, b.Step, b.Link, b.Substack, b.Stopped = "", "", "", "", false
+			b.SendAt, b.Sent, b.Copied, b.Threads, b.Checks = time.Time{}, nil, nil, nil, nil
+		}
+		// A story queued in an earlier brief may hold the very words it went
+		// out with in this one.
+		b.Stories = slices.Clone(b.Stories)
+		for j, s := range b.Stories {
+			if in[s.ID] && !(i < at && b.Out() && slices.Contains(b.Order, s.ID)) {
+				b.Stories[j] = undecided(s)
+			}
+		}
+		raw, err := json.Marshal(b)
+		if err != nil {
+			return nil, err
+		}
+		if err := afero.WriteFile(files, path.Join(dir, store.BriefsDir, b.ID, store.BriefFile), raw, 0o600); err != nil {
+			return nil, err
+		}
+	}
+	return store.Open(files, dir, func() time.Time { return now })
+}
+
+// dir is where the app's folder is in memory.
+const dir = "/app"
+
+// undecided is s before anything was done with it.
+func undecided(s store.Story) store.Story {
+	s.State, s.Done, s.QueuedOn, s.Default = "", false, "", ""
+	s.Drafts, s.HandEdit, s.EditOf, s.Edits = nil, nil, nil, nil
+	s.Round, s.Picked, s.Mine = 0, 0, false
+	return s
+}
+
+// sent is the briefs that went out, the newest first.
+func (f *Folder) sent() []store.Brief {
+	var out []store.Brief
+	for _, b := range slices.Backward(f.briefs) {
+		if b.Out() {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// Says is what the folder holds, in a few words.
+func (f *Folder) Says() string {
+	sent := f.sent()
+	if len(sent) == 0 {
+		return fmt.Sprintf("%d briefs, none of them sent", len(f.briefs))
+	}
+	return fmt.Sprintf("%d briefs, %d of them sent, %s to %s", len(f.briefs), len(sent), sent[len(sent)-1].ID, sent[0].ID)
+}

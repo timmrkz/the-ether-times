@@ -88,3 +88,21 @@ func TestOnlyAWholeValueIsAChoice(t *testing.T) {
 		t.Errorf("the odds are %v, want none", got)
 	}
 }
+
+// A whole number is a choice where it is the value of a key, like the
+// judge's score, not in a list and not as part of a longer number.
+func TestAWholeNumberIsAChoice(t *testing.T) {
+	t.Parallel()
+	var written []token
+	for _, w := range []struct{ piece, top string }{
+		{`{"items":[`, "x"}, {"3", "3"}, {`],"year":`, "x"}, {"2", "2"}, {"026", "026"}, {`,"score":`, "x"}, {" 4", " 4"}, {`}`, "x"},
+	} {
+		written = append(written, token{Token: w.piece})
+		if err := json.Unmarshal([]byte(`[{"token":"`+w.top+`","logprob":0},{"token":"5","logprob":0}]`), &written[len(written)-1].Top); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := odds(written, []string{"1", "2", "3", "4", "5"}); !slices.EqualFunc(got, [][]float64{{0, 0, 0, 0.5, 0.5}}, slices.Equal) {
+		t.Errorf("the odds are %v, want the score's alone, 4 as likely as 5", got)
+	}
+}

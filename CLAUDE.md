@@ -70,6 +70,7 @@ thing belongs. In short:
 | updates | `updates/`, `cmd/ethertimes-release/` | [docs/UPDATES.md](docs/UPDATES.md) |
 | build | `Makefile`, `internal/appbuild/`, `scripts/` | [docs/BUILD.md](docs/BUILD.md) |
 | interface tests | `frontend/src/lib/*.test.ts`, `frontend/preview/` | [docs/TESTING.md](docs/TESTING.md) |
+| how the prompts are tested, by hand on a Mac | `internal/prompts/`, `cmd/ethertimes-prompts/` | [docs/TESTING.md](docs/TESTING.md#the-prompts) |
 | how the interface is changed without seeing it | `frontend/`, `frontend/preview/` | [the interface skill](.claude/skills/interface/SKILL.md), and where it meets this repository in [docs/INTERFACE.md](docs/INTERFACE.md) |
 | how every test is written | `*_test.go`, `*.test.ts` | [the testing skill](.claude/skills/testing/SKILL.md), and where it meets this repository in [docs/TESTING.md](docs/TESTING.md#the-testing-skill-in-this-project) |
 | how a pull request is reviewed | | [the review skill](.claude/skills/review/SKILL.md), and where it meets this repository in [docs/WORKFLOW.md](docs/WORKFLOW.md#the-review-skill-in-this-project) |

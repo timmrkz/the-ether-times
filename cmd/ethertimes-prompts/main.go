@@ -1,0 +1,315 @@
+// Command ethertimes-prompts tests the prompts on the stories the user
+// already decided about, this checkout against main, see internal/prompts.
+// It is run by hand on a machine with the language model, before a change to
+// a prompt is merged, and it is no part of the app.
+//
+//	make prompts
+//	make prompts PROMPT=judge FROM="$HOME/Desktop/a report.zip"
+//
+// It only reads the app's folder, and writes nothing but the answers it
+// keeps to use again, beside the app's own caches. Quit the app first: two
+// copies of the language model do not fit in the memory of a Mac with 32 GB.
+package main
+
+import (
+	"archive/zip"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"ethertimes/engine"
+	"ethertimes/engine/runlog"
+	"ethertimes/internal/prompts"
+
+	"github.com/spf13/afero"
+)
+
+// options is what the command was asked.
+type options struct {
+	prompt, from, base, url, model, server string
+	stories, times                         int
+	show                                   bool
+	// set and out are how one checkout asks the other's: the stories in the
+	// file set are asked, the answers written to the file out, and nothing
+	// is compared.
+	set, out string
+}
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	var o options
+	flag.StringVar(&o.prompt, "prompt", "", "the prompt to test, judge or write, both when empty")
+	flag.StringVar(&o.from, "from", "", "the app's folder, or a report of a problem, a zip or its folder, the app's folder on this machine when empty")
+	flag.StringVar(&o.base, "base", "origin/main", "the version to compare with, empty for none")
+	flag.IntVar(&o.stories, "stories", 0, "about how many stories to ask about, 60 for the judge and 12 for Write when 0")
+	flag.IntVar(&o.times, "times", 0, "how often to ask about each, once for the judge and twice for Write when 0")
+	flag.BoolVar(&o.show, "show", false, "show each story with every answer too, for your own screen only")
+	flag.StringVar(&o.url, "url", "", "a llama-server that runs already, in place of one started here")
+	flag.StringVar(&o.model, "model", "", "the language model's file, the one picked in Settings when empty")
+	flag.StringVar(&o.server, "server", "", "the llama-server to start, the one make put in bin when empty")
+	flag.StringVar(&o.set, "set", "", "")
+	flag.StringVar(&o.out, "out", "", "")
+	flag.Parse()
+	if err := run(ctx, o); err != nil {
+		fmt.Fprintln(os.Stderr, "prompts:", err)
+		os.Exit(1)
+	}
+}
+
+// defaults is how many stories a prompt is asked about, and how often each.
+// The judge's one answer holds how likely every score was, while Write has to
+// be asked again to see how much its drafts differ.
+var defaults = map[string]struct{ stories, times int }{
+	prompts.Judge: {60, 1},
+	prompts.Write: {12, 2},
+}
+
+func run(ctx context.Context, o options) error {
+	folder, err := open(&o)
+	if err != nil {
+		return err
+	}
+	if o.set != "" {
+		var set prompts.Set
+		if err := read(o.set, &set); err != nil {
+			return err
+		}
+		answers, err := ask(ctx, o, folder, set, "before")
+		if err != nil {
+			return err
+		}
+		return write(o.out, answers)
+	}
+	names := []string{prompts.Judge, prompts.Write}
+	if o.prompt != "" {
+		if _, ok := defaults[o.prompt]; !ok {
+			return fmt.Errorf("there is no prompt %q to test, only judge and write", o.prompt)
+		}
+		names = []string{o.prompt}
+	}
+	fmt.Printf("Read %s\n", folder.Says())
+	for _, name := range names {
+		if err := test(ctx, o, folder, name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// test runs one prompt in both versions and prints how they compare.
+func test(ctx context.Context, o options, folder *prompts.Folder, name string) error {
+	if o.stories == 0 {
+		o.stories = defaults[name].stories
+	}
+	if o.times == 0 {
+		o.times = defaults[name].times
+	}
+	set, err := folder.Pick(name, o.stories)
+	if err != nil {
+		return err
+	}
+	before, against, err := base(ctx, o, set)
+	if err != nil {
+		return err
+	}
+	after, err := ask(ctx, o, folder, set, "after")
+	if err != nil {
+		return err
+	}
+	rows := prompts.Compare(set, before, after)
+	fmt.Printf("\n%s, %d stories, each asked %s%s\n\n", name, len(set.Stories), map[bool]string{true: "once", false: strconv.Itoa(o.times) + " times"}[o.times == 1], against)
+	fmt.Print(prompts.Table(rows))
+	fmt.Println("\n" + prompts.Verdict(rows, before, after))
+	if o.show {
+		fmt.Print(prompts.Show(set, before, after))
+	}
+	return nil
+}
+
+// open reads the folder o names and settles what else both versions have to
+// be asked with alike.
+func open(o *options) (*prompts.Folder, error) {
+	if o.from == "" {
+		dir, err := os.UserConfigDir()
+		if err != nil {
+			return nil, err
+		}
+		o.from = filepath.Join(dir, "The Ether Times")
+	}
+	var err error
+	if o.from, err = filepath.Abs(o.from); err != nil {
+		return nil, err
+	}
+	var files fs.FS
+	if strings.EqualFold(filepath.Ext(o.from), ".zip") {
+		z, err := zip.OpenReader(o.from)
+		if err != nil {
+			return nil, err
+		}
+		defer z.Close()
+		files = z
+	} else {
+		// A root, so no link in the folder leads out of it.
+		root, err := os.OpenRoot(o.from)
+		if err != nil {
+			return nil, err
+		}
+		defer root.Close()
+		files = root.FS()
+	}
+	folder, err := prompts.Read(files)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", o.from, err)
+	}
+	if o.url != "" {
+		return folder, nil
+	}
+	if o.model == "" {
+		if o.model = folder.Model; strings.HasPrefix(o.model, "~/") {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return nil, err
+			}
+			o.model = filepath.Join(home, o.model[2:])
+		}
+		// A report made on another machine names a model of that one.
+		if _, err := os.Stat(o.model); err != nil {
+			if o.model, err = engine.DefaultLocalModel(); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if o.server == "" {
+		o.server = filepath.Join("bin", "llama-server")
+	}
+	if o.server, err = filepath.Abs(o.server); err != nil {
+		return nil, err
+	}
+	return folder, nil
+}
+
+// ask asks this checkout's questions about the set.
+func ask(ctx context.Context, o options, folder *prompts.Folder, set prompts.Set, which string) ([]prompts.Answer, error) {
+	files := afero.NewOsFs()
+	machine := engine.NewMachine(files)
+	machine.UseSystem()
+	defer machine.CloseModels()
+	eng := engine.NewEngine(runlog.New(io.Discard, false, false), machine)
+	opts := engine.Options{LLMURL: o.url, LLMServer: o.server, LLMModel: o.model}
+	r := &prompts.Runner{
+		Folder: folder, Slots: 1, Files: files,
+		Ask: func(ctx context.Context, q engine.Question) (engine.Answer, error) { return eng.Ask(ctx, opts, q) },
+		Told: func(done, of int) {
+			fmt.Fprintf(os.Stderr, "\r%s, %s: %d of %d", set.Prompt, which, done, of)
+			if done == of {
+				fmt.Fprintln(os.Stderr)
+			}
+		},
+	}
+	// An answer is kept only for a model this can tell from another, which
+	// it cannot of a server it did not start.
+	if o.url == "" {
+		if err := keep(r, o); err != nil {
+			return nil, err
+		}
+		r.Slots = machine.Slots(o.model)
+	}
+	return r.Run(ctx, set, max(o.times, 1))
+}
+
+// keep has r keep its answers.
+func keep(r *prompts.Runner, o options) error {
+	for _, path := range []string{o.model, o.server} {
+		info, err := os.Stat(path)
+		if err != nil {
+			return err
+		}
+		r.Model += fmt.Sprintf("%s %d ", filepath.Base(path), info.Size())
+	}
+	caches, err := os.UserCacheDir()
+	if err != nil {
+		return err
+	}
+	r.Kept = filepath.Join(caches, "The Ether Times", "prompts")
+	return r.Forget(time.Now())
+}
+
+// base is the answers of the version this checkout began from, asked by its
+// own code in a checkout of its own, and what to call it. None when it is not
+// asked for, or has no test of the prompts yet.
+func base(ctx context.Context, o options, set prompts.Set) ([]prompts.Answer, string, error) {
+	if o.base == "" {
+		return nil, "", nil
+	}
+	commit, err := git(ctx, "merge-base", "HEAD", o.base)
+	if err != nil {
+		return nil, "", err
+	}
+	if _, err := git(ctx, "cat-file", "-e", commit+":cmd/ethertimes-prompts/main.go"); err != nil {
+		return nil, ". The version before, " + commit[:7] + ", cannot be tested, it has no test of the prompts yet", nil
+	}
+	tmp, err := os.MkdirTemp("", "ethertimes-prompts-")
+	if err != nil {
+		return nil, "", err
+	}
+	defer os.RemoveAll(tmp)
+	tree, in, out := filepath.Join(tmp, "source"), filepath.Join(tmp, "set.json"), filepath.Join(tmp, "answers.json")
+	if err := write(in, set); err != nil {
+		return nil, "", err
+	}
+	if _, err := git(ctx, "worktree", "add", "--detach", tree, commit); err != nil {
+		return nil, "", err
+	}
+	// Also once ctx ended, or git keeps the name of a folder that is gone.
+	defer func() { _, _ = git(context.WithoutCancel(ctx), "worktree", "remove", "--force", tree) }()
+	cmd := exec.CommandContext(ctx, "go", "run", "./cmd/ethertimes-prompts", "-set", in, "-out", out,
+		"-from", o.from, "-times", strconv.Itoa(o.times), "-url", o.url, "-model", o.model, "-server", o.server)
+	cmd.Dir, cmd.Stdout, cmd.Stderr = tree, os.Stderr, os.Stderr
+	// An interrupt reaches it from the terminal as well, and it has its
+	// llama-server to stop.
+	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+	if err := cmd.Run(); err != nil {
+		return nil, "", fmt.Errorf("the version before, %s, could not be tested: %w", commit[:7], err)
+	}
+	var answers []prompts.Answer
+	if err := read(out, &answers); err != nil {
+		return nil, "", err
+	}
+	return answers, ". Before is " + commit[:7] + ", after is this checkout", nil
+}
+
+func git(ctx context.Context, args ...string) (string, error) {
+	out, err := exec.CommandContext(ctx, "git", args...).Output()
+	if failed := (*exec.ExitError)(nil); errors.As(err, &failed) {
+		return "", fmt.Errorf("git %s: %s", args[0], strings.TrimSpace(string(failed.Stderr)))
+	}
+	return strings.TrimSpace(string(out)), err
+}
+
+func read(path string, into any) error {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(raw, into)
+}
+
+func write(path string, value any) error {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, raw, 0o600)
+}

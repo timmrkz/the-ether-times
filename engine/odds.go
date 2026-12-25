@@ -45,6 +45,9 @@ func odds(written []token, choices []string) [][]float64 {
 	}
 	var out [][]float64
 	for _, m := range value.FindAllStringSubmatchIndex(text.String(), -1) {
+		if m[2] < 0 {
+			m = m[2:]
+		}
 		if !slices.Contains(choices, text.String()[m[2]:m[3]]) {
 			continue
 		}
@@ -78,8 +81,9 @@ func odds(written []token, choices []string) [][]float64 {
 }
 
 // value is a string of one word that is a value of a JSON answer: what
-// follows it is not the colon a key has.
-var value = regexp.MustCompile(`"([a-z]+)"\s*[,}\]]`)
+// follows it is not the colon a key has. Or it is a whole number, the value
+// of a key, like the judge's score.
+var value = regexp.MustCompile(`(?:"([a-z]+)"|:\s*([0-9]+))\s*[,}\]]`)
 
 // bare is a token without the marks of the JSON around it.
 func bare(token string) string { return strings.Trim(token, "\"[]{},: \t\n") }

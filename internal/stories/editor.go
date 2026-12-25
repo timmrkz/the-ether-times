@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"ethertimes/internal/store"
 )
@@ -584,24 +585,21 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, seen groupW
 	if todo, err = e.byNumbers(ctx, id, todo, items, set.brief, r); err != nil || len(todo) == 0 {
 		return err
 	}
-	recent, err := briefsBefore(e.Store, id, decisionBriefs, false)
+	read, err := e.judging(id, b, set.brief, items)
 	if err != nil {
 		return err
 	}
-	decisions := Decisions(append([]store.Brief{b}, recent...))
-	names := e.sourceNames()
 	wires := map[int64]bool{}
 	e.Store.Read(func(d *store.Data) {
 		for _, s := range d.Sources {
 			wires[s.ID] = s.State == store.Wire
 		}
 	})
-	today := e.Store.Now()
 	told(Progress{Stage: StageJudge, Total: len(todo), Stories: ids(todo)})
 	// A story the judge gives an event of another is judged after the
 	// rest, so todo grows. What each verdict makes of the brief is written
 	// in the order of todo, see SideBySide.
-	since := today
+	since := read.today
 	err = SideBySide(ctx, e.slots(), func(i int) (func(context.Context) verdict, bool) {
 		if i >= len(todo) {
 			return nil, false
@@ -611,12 +609,12 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, seen groupW
 			if lead[s.ID] {
 				v.read = leadIDs(s, items)
 				picked := slices.Index(v.read, pickedIn(s, items))
-				ask := LeadAsk(s, set.brief, decisions, b.Shares, today, items, names, picked)
+				ask := LeadAsk(s, read.brief, read.decisions, read.shares, read.today, items, read.names, picked)
 				v.lead, v.err = askFor(ctx, e.Model, fit(ask), func(text string) (Lead, error) { return ParseLead(text, len(v.read)) }, tries)
 				v.Judgement = v.lead.Judgement
 				return v
 			}
-			v.Judgement, v.err = askFor(ctx, e.Model, JudgeAsk(s, set.brief, decisions, b.Shares, today, items, names), ParseJudgement, tries)
+			v.Judgement, v.err = askFor(ctx, e.Model, read.ask(s), ParseJudgement, tries)
 			return v
 		}, true
 	}, func(i int, v verdict) error {
@@ -660,6 +658,58 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, seen groupW
 		r.Again = markAgain(b, seen.before, seen.back, named, len(seen.points) > 0)
 		return nil
 	})
+}
+
+// judging is what the judge reads beside a story: the editorial brief,
+// Tim's decisions, Ethereum's share of each part of the industry, the day,
+// the items and the names of their sources.
+type judging struct {
+	brief, decisions string
+	shares           []store.Share
+	today            time.Time
+	items            map[string]store.Item
+	names            map[int64]Source
+}
+
+// judging gathers it for the stories of b, the brief id.
+func (e *Editor) judging(id string, b store.Brief, brief string, items map[string]store.Item) (judging, error) {
+	recent, err := briefsBefore(e.Store, id, decisionBriefs, false)
+	if err != nil {
+		return judging{}, err
+	}
+	return judging{
+		brief: brief, decisions: Decisions(append([]store.Brief{b}, recent...)), shares: b.Shares,
+		today: e.Store.Now(), items: items, names: e.sourceNames(),
+	}, nil
+}
+
+// ask is the question that judges s.
+func (j judging) ask(s store.Story) Ask {
+	return JudgeAsk(s, j.brief, j.decisions, j.shares, j.today, j.items, j.names)
+}
+
+// ToJudge is the question the judge is asked of a story of the brief id,
+// for the test of the prompts, see internal/prompts, which asks it again
+// and again and writes nothing. One many items tell is asked for its lead
+// first, see LeadAsk, which that test does not do yet, so it gives no ask.
+func (e *Editor) ToJudge(id, story string) (Ask, bool, error) {
+	b, err := e.Store.Brief(id)
+	if err != nil {
+		return Ask{}, false, err
+	}
+	i := slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.ID == story })
+	if i < 0 {
+		return Ask{}, false, fmt.Errorf("%s: the brief has no such story", story)
+	}
+	items := Items(&b)
+	if ManyItems(b.Stories[i], items) {
+		return Ask{}, false, nil
+	}
+	j, err := e.judging(id, b, e.settings().brief, items)
+	if err != nil {
+		return Ask{}, false, err
+	}
+	return j.ask(b.Stories[i]), true, nil
 }
 
 // verdict is what the judge said of one story, or why it said nothing: its
