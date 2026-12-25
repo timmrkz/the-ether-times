@@ -192,6 +192,12 @@ end of a run asks, `Run.when` in `internal/research/`:
   takes it in, and `review.RejectOld` moves it to Rejected once its drafts
   are there, `auto_reject` in the log.
 
+What was measured, with Gemma 4 26B, one run each, on the user's report of 25
+December 22:20. Of its 104 stories of news with research, 31 name an old day.
+Truebit's was the news' own at 0.99, and every other old day 0.30 or less.
+Ten events of December, asked about as if told again two weeks later, each
+got their own day, from 0.65 to 0.98. So `happenedAt` is 0.6.
+
 Moved rather than marked, since a mark on Today is what the user had taken
 out twice, and the reason stands where all that research found does, in its
 history: When did it happen?, with the day, the sentence and the page. Moved

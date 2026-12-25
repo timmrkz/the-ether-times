@@ -137,9 +137,11 @@ const (
 )
 
 // happenedAt is how sure the model has to be that the news happened on an
-// old day. A story wrongly taken for old leaves the brief, so in doubt it
-// stays.
-const happenedAt = 0.9
+// old day. On stories of the briefs of 14 to 25 December 2026 it gave a day
+// that was not the news' own 0.33 at most, and of ten events told again as if
+// two weeks later it gave each its own day, from 0.65 to 0.98. A story
+// wrongly taken for old leaves the brief, so in doubt it stays.
+const happenedAt = 0.6
 
 // daysOf is the answers to an ask of n days, in the order their odds are
 // given.

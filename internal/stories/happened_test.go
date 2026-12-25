@@ -88,9 +88,9 @@ func TestNewsIsOldOnlyWhenTheModelIsSureOfAnOldDay(t *testing.T) {
 	for _, c := range []struct {
 		name, answer, want string
 	}{
-		{"an old day", `[[0.05,0,0.95,0]]`, "2026-12-05"},
+		{"an old day", `[[0.4,0,0.6,0]]`, "2026-12-05"},
 		{"another", `[[0,0,0.1,0.9]]`, "2026-01-08"},
-		{"not sure enough", `[[0.11,0,0,0.89]]`, ""},
+		{"not sure enough", `[[0.41,0,0,0.59]]`, ""},
 		{"a fresh day", `[[0,1,0,0]]`, ""},
 		{"none of them", `[[1,0,0,0]]`, ""},
 	} {
