@@ -1,0 +1,200 @@
+<script lang="ts">
+  // One number of a page, large, with what it is over it, a line under it
+  // and a bar for each time it was measured, its number on top where
+  // there is room for one: the cards of the open questions on Searches, as
+  // the user picked them on 24 December 2026, and every card of
+  // Performance. The page says which bar the pointer is on and which is
+  // kept, since the cards of Searches show the same week together. A
+  // press on a bar is onpick.
+  import type { Snippet } from "svelte";
+
+  let {
+    label,
+    value,
+    sub,
+    warn = false,
+    corner = "",
+    far = false,
+    bars,
+    on,
+    over,
+    onover,
+    onpick,
+    says,
+    pressed = false,
+    places = 8,
+    info,
+  }: {
+    label: string;
+    value: string;
+    // The line under the number, in the colour of a warning when warn.
+    sub: string;
+    warn?: boolean;
+    // What stands at the right of the label, with a dot in the colour of a
+    // warning when far.
+    corner?: string;
+    far?: boolean;
+    // A bar: its share of the highest, from 0 to 1, its number, "" for
+    // none, its words for who cannot see it, and far, one to look at.
+    bars: { key: string; share: number; says: string; label: string; far?: boolean }[];
+    // The bar kept and the one the pointer is on, by their places, -1 for
+    // none.
+    on: number;
+    over: number;
+    onover: (i: number) => void;
+    onpick: (i: number) => void;
+    // What a press on a bar is to the app's log, and whether a bar stays
+    // pressed.
+    says: string;
+    pressed?: boolean;
+    // How many bars the card is laid out for, so the first ones are as wide
+    // as they stay.
+    places?: number;
+    // The mark after the label.
+    info?: Snippet;
+  } = $props();
+</script>
+
+<div class="stat">
+  <div class="label muted">
+    {label}{@render info?.()}
+    {#if corner}<span class="corner" class:far>{corner}</span>{/if}
+  </div>
+  <div class="value">{value}</div>
+  <div class="sub" class:muted={!warn} class:warn>{sub}</div>
+  <div class="bars" style:--places={places} role="presentation" onpointerleave={() => onover(-1)}>
+    {#each bars as b, i (b.key)}
+      <button class="point" class:on={i === on} class:over={i === over} class:far={b.far} data-log={says} aria-label={b.label} aria-pressed={pressed ? i === on : undefined} onpointerenter={() => onover(i)} onclick={() => onpick(i)}>
+        <span class="says">{b.says}</span>
+        <span class="fill" style:--share={b.share}></span>
+      </button>
+    {/each}
+  </div>
+</div>
+
+<style>
+  .stat {
+    padding: 14px 18px 12px;
+    border-radius: 10px;
+    background: var(--ink-2);
+    border: var(--line-w) solid var(--line);
+  }
+
+  .label,
+  .sub {
+    font-size: var(--size-s);
+    line-height: 16px;
+  }
+
+  /* An info mark is taller than the line, and moves nothing under it. */
+  .label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 16px;
+    white-space: nowrap;
+  }
+
+  .corner {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .corner.far::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--warn);
+  }
+
+  .value {
+    font-size: var(--size-xl);
+    font-weight: 600;
+    line-height: 29px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sub {
+    min-height: 16px;
+    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .warn {
+    color: var(--warn);
+  }
+
+  /* A bar has its place of the card, an eighth on Searches, one for each
+     week kept, so the first week's is as wide as it stays. Its button is as tall as the highest bar and its number, so a low one is
+     as easy to press. */
+  .bars {
+    display: flex;
+    height: 60px;
+    margin: 6px -3px 0;
+  }
+
+  .point {
+    flex: 0 1 calc(100% / var(--places));
+    min-width: 0;
+    height: 60px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 0 clamp(1px, 8%, 3px);
+    border: none;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .fill {
+    width: 100%;
+    height: max(2px, round(var(--share) * 40px, 1px));
+    border-radius: 3px 3px 0 0;
+    background: color-mix(in srgb, var(--text) 24%, transparent);
+  }
+
+  .says {
+    height: 16px;
+    font-size: var(--size-s);
+    line-height: 16px;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: var(--muted);
+  }
+
+  /* The bar the pointer is on is told by itself and by the numbers over
+     it, not by a box behind it. */
+  .point:hover {
+    background: transparent;
+  }
+
+  .point.over .fill {
+    background: color-mix(in srgb, var(--text) 45%, transparent);
+  }
+
+  .point.on .fill {
+    background: var(--text);
+  }
+
+  .point.far .fill {
+    background: color-mix(in srgb, var(--warn) 70%, transparent);
+  }
+
+  .point.far.on .fill,
+  .point.far.over .fill {
+    background: var(--warn);
+  }
+
+  .point.on .says,
+  .point.over .says {
+    color: var(--text);
+  }
+</style>

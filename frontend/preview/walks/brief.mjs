@@ -1404,7 +1404,7 @@ try {
   const searchedNow = Number(answers[0].split(" of ")[1]);
   expect(searchedNow > 0 && answers[0] === `1 of ${searchedNow}` && answers[1] === "last 7 days" && drafted[0] === "1" && / cents$/.test(each[0]), `the last seven days say ${JSON.stringify([answers, drafted, cost, each])}`);
   expect(/ of \$\d+ this month$/.test(cost[1]), `the cost says ${cost[1]}, not the month and its share`);
-  const barsOf = (n) => page.locator('[aria-label="Open questions"] .stat').nth(n).locator(".week");
+  const barsOf = (n) => page.locator('[aria-label="Open questions"] .stat').nth(n).locator(".point");
   expect((await barsOf(2).count()) === 8, `${await barsOf(2).count()} weeks have a bar, want the eight kept`);
   expect((await barsOf(0).evaluateAll((all) => all.map((b) => b.textContent.trim()).join("|"))) === "||||||2|1", "the bars of the first card do not say their numbers");
   // The pointer on a bar shows its week on every card, and off it the week
@@ -1422,7 +1422,7 @@ try {
   expect(then.map((c) => c[0]).join("|") === "2 of 4|1|$0.03|1.4 cents" && then.every((c) => / to /.test(c[1])), `the week before says ${JSON.stringify(then)}`);
   const answersThen = (await listedNow()).map((q) => q[4]).sort().join("|");
   expect(answersThen === "Answered|In a draft|Not found|Not found", `under 2 of 4 the questions say ${answersThen}`);
-  expect((await page.$$eval('[aria-label="Open questions"] .week.on', (all) => all.length)) === 4, "the week picked is not marked on every card");
+  expect((await page.$$eval('[aria-label="Open questions"] .point.on', (all) => all.length)) === 4, "the week picked is not marked on every card");
   await barsOf(0).last().click();
   await until((was) => document.querySelector('[aria-label="Open questions"] .value').textContent.trim() === was, answers[0]);
 

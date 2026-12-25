@@ -85,11 +85,16 @@ func measure(t *testing.T, p Page, key string) Measure {
 // ask is an ask of the language model: ms to wait for a slot, to read the
 // prompt and to write the answer.
 func ask(what string, at, wait, read, write int64) step {
-	return step{name: "ask", at: at, ms: wait + read + write, more: fmt.Sprintf(`"ask":%q,"fits":true`, what), in: []step{
+	a := step{name: "ask", at: at, ms: wait + read + write, more: fmt.Sprintf(`"ask":%q,"fits":true`, what), in: []step{
 		{name: "wait for a slot", at: at, ms: wait, more: `"behind":""`},
 		{name: "read the prompt", at: at + wait, ms: read, more: `"tokens":300,"kept":700`},
 		{name: "write the answer", at: at + wait + read, ms: write, more: `"tokens":100`},
 	}}
+	// An ask given a slot at once says nothing of a wait, see engine/line.go.
+	if wait == 0 {
+		a.in = a.in[1:]
+	}
+	return a
 }
 
 // collect is a Collect that read a source for each of read, all at once,
@@ -325,7 +330,7 @@ func TestTheStepsOfOneRun(t *testing.T) {
 			got = append(got, fmt.Sprintf("%s %s %d+%d", s.Name, s.Ask, s.At, s.MS))
 		}
 	}
-	want := []string{"read a page  100+300", "wait for a slot  400+0", "read the prompt  400+100", "write the answer  500+200", "ask one 400+300", "write  0+900"}
+	want := []string{"read a page  100+300", "read the prompt  400+100", "write the answer  500+200", "ask one 400+300", "write  0+900"}
 	if !slices.Equal(got, want) {
 		t.Errorf("the steps are %q, want %q", got, want)
 	}

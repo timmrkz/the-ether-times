@@ -625,6 +625,11 @@ func TestWalks(t *testing.T) {
 	for _, walk := range walks {
 		name := strings.TrimSuffix(filepath.Base(walk), ".mjs")
 		t.Run(name, func(t *testing.T) {
+			// Performance is read back from the timings, which the other
+			// walks keep none of. On the real disk, as testLog says.
+			if name == "performance" {
+				testLog(t)
+			}
 			s := bridgeService(t)
 			b := newBus()
 			s.tellWindow(b)
