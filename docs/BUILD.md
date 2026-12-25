@@ -208,9 +208,10 @@ only when another of its jobs failed on main and calls `tell.yml`, where
 again adds a line to it. It is closed by the fix, never by a night that
 passes. A job no runner took, which GitHub calls cancelled when it has
 no arm64 Mac, is no failure of ours: when that is all that went wrong,
-`again.yml` runs the run's failed jobs once more as it ends, and when the
-second try finds no runner either, tells of it in the same issue, with
-the commit the workflow last passed on. GitHub skips `tell` for such a
+`again.yml` runs the run's failed jobs again as it ends, up to five tries
+in all, about an hour and a quarter, and when the last finds no runner
+either, tells of it in the same issue, with the commit the workflow last
+passed on. GitHub skips `tell` for such a
 run, so `tell` cannot. A job its time limit ended is told by its name
 on the first try, since another would only run out of time again. An
 issue about a missing runner has no fix of ours and is closed

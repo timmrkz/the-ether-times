@@ -77,12 +77,12 @@ func TestTellingAFailureFailsLoudly(t *testing.T) {
 	}
 }
 
-// A nightly that finds no Mac is run once more, and one that finds none
-// on its second try either is told, once, with the commit the workflow
+// A nightly that finds no Mac is run again, four times at most, and one
+// that finds none on its last try either is told, once, with the commit the workflow
 // last passed on, since nothing tested the job after. GitHub skips the
 // job tell of such a run, as it did on 18, 22 and 23 December 2026, so
 // again tells, and failed says nothing even where GitHub does run it.
-func TestAJobNoRunnerTookTwiceIsTold(t *testing.T) {
+func TestAJobNoRunnerTookAllNightIsTold(t *testing.T) {
 	t.Parallel()
 	const run = "https://github.com/o/r/actions/runs/5"
 	gh := &fakeGitHub{green: "0123456789abcdef", jobs: map[int64][]job{
@@ -101,15 +101,19 @@ func TestAJobNoRunnerTookTwiceIsTold(t *testing.T) {
 		return log.String()
 	}
 	log := ended("1")
-	if !slices.Equal(gh.did, []string{"rerun 5"}) {
-		t.Fatalf("after the first try GitHub was asked %q, want the run once more and nothing told", gh.did)
-	}
-	if want := "::notice::No runner took app, which again.yml sees to when the run ends.\n::notice::No runner took app, so the run's failed jobs run once more.\n"; log != want {
+	if want := "::notice::No runner took app, which again.yml sees to when the run ends.\n::notice::No runner took app, so the run's failed jobs run again, try 2 of 5.\n"; log != want {
 		t.Errorf("the first try's logs said\n%s\nwant\n%s", log, want)
 	}
-	ended("2")
-	if want := "- 2026-11-22, [run](https://github.com/o/r/actions/runs/5), commit c: no runner took [`app`](https://j/a), so it has not passed on main since commit 0123456\n"; len(gh.did) != 2 || !strings.HasPrefix(gh.did[1], `open #1 "Nightly on a Mac failed on main"`) || !strings.Contains(gh.did[1], want) {
-		t.Errorf("after the second try GitHub was asked %q, want one issue more that holds\n%s", gh.did, want)
+	for _, attempt := range []string{"2", "3", "4"} {
+		ended(attempt)
+	}
+	if want := []string{"rerun 5", "rerun 5", "rerun 5", "rerun 5"}; !slices.Equal(gh.did, want) {
+		t.Fatalf("after four tries GitHub was asked %q, want the run again each time and nothing told", gh.did)
+	}
+	gh.did = nil
+	ended("5")
+	if want := "- 2026-11-22, [run](https://github.com/o/r/actions/runs/5), commit c: no runner took [`app`](https://j/a), so it has not passed on main since commit 0123456\n"; len(gh.did) != 1 || !strings.HasPrefix(gh.did[0], `open #1 "Nightly on a Mac failed on main"`) || !strings.Contains(gh.did[0], want) {
+		t.Errorf("after the last try GitHub was asked %q, want one issue that holds\n%s", gh.did, want)
 	}
 }
 
@@ -151,10 +155,10 @@ func TestAJobOutOfTimeIsToldByItsName(t *testing.T) {
 	}
 }
 
-// again runs a run's failed jobs once more only when its only trouble was
+// again runs a run's failed jobs again only when its only trouble was
 // jobs no runner took: a job that failed of itself would only fail again,
-// and tell tells of it, on either try.
-func TestOnlyARunNoRunnerTookIsRunAgainOnce(t *testing.T) {
+// and tell tells of it, on any try.
+func TestOnlyARunNoRunnerTookIsRunAgain(t *testing.T) {
 	t.Parallel()
 	unrun := job{name: "app", url: "https://j/a", unrun: true}
 	for _, c := range []struct {
@@ -164,6 +168,7 @@ func TestOnlyARunNoRunnerTookIsRunAgainOnce(t *testing.T) {
 		want    []string
 	}{
 		{"no runner on the first try", []job{unrun}, 1, []string{"rerun 5"}},
+		{"no runner on the try before the last", []job{unrun}, 4, []string{"rerun 5"}},
 		{"a job failed beside it", []job{{name: "unit"}, unrun}, 1, nil},
 		{"a job failed beside it on the second try", []job{{name: "unit"}, unrun}, 2, nil},
 		{"a job failed alone", []job{{name: "unit"}}, 1, nil},
@@ -183,8 +188,8 @@ func TestOnlyARunNoRunnerTookIsRunAgainOnce(t *testing.T) {
 	if err := again(&fakeGitHub{down: true, jobs: map[int64][]job{5: {unrun}}}, "W", "https://github.com/o/r/actions/runs/5", "c", 1, night, &strings.Builder{}); err == nil {
 		t.Error("with GitHub down, the run was said to run again")
 	}
-	if err := again(&fakeGitHub{down: true, jobs: map[int64][]job{5: {unrun}}}, "W", "https://github.com/o/r/actions/runs/5", "c", 2, night, &strings.Builder{}); err == nil {
-		t.Error("with GitHub down, the second try was said to be told")
+	if err := again(&fakeGitHub{down: true, jobs: map[int64][]job{5: {unrun}}}, "W", "https://github.com/o/r/actions/runs/5", "c", nightTries, night, &strings.Builder{}); err == nil {
+		t.Error("with GitHub down, the last try was said to be told")
 	}
 	whole := []string{"-workflow", "W", "-run", "https://github.com/o/r/actions/runs/5", "-commit", "c", "-attempt", "1"}
 	for _, left := range []int{0, 2, 4, 6} {

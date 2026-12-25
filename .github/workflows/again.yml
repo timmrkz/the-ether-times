@@ -1,15 +1,16 @@
-# Runs a scheduled run on main once more when its only trouble was a job
+# Runs a scheduled run on main again when its only trouble was a job
 # no runner took. GitHub had no arm64 Mac for a nightly on 4 of 16 nights
 # in December 2026, called the job cancelled and the run failed, and
 # nothing tested the Mac those nights. When such a run ends, this asks
-# GitHub to run its failed jobs again, once, the way Re-run failed jobs
-# does on the run's page. A second try that finds no runner either it
+# GitHub to run its failed jobs again, the way Re-run failed jobs does on
+# the run's page, up to five tries in all, which is about an hour and a
+# quarter. A last try that finds no runner either it
 # tells of itself, in the workflow's issue, since GitHub skips the job
 # tell of such a run. It does so too when GitHub does not run the jobs
-# again. What is run again is decided in
+# again. What is run again and how often is decided in
 # Go, ethertimes-release again, see cmd/ethertimes-release/failed.go.
 #
-# It does the same for a build to update to whose Mac went silent. GitHub's
+# It does the same, once, for a build to update to whose Mac went silent. GitHub's
 # Intel Macs did that to six builds from 19 to 23 December 2026: each
 # stood still for 25 minutes, was called cancelled and left no log. Most
 # cancelled builds were stopped by a newer push, and those are left as
@@ -33,7 +34,7 @@ permissions:
   contents: read
   # To run the failed jobs of the run again.
   actions: write
-  # To tell of a run no runner took twice, or GitHub does not run again.
+  # To tell of a run no runner took all night, or GitHub does not run again.
   issues: write
   # To check the release tool's signature.
   attestations: read
@@ -58,7 +59,7 @@ jobs:
       # main's own build of the tool, signed, from no cache anybody else
       # wrote, see .github/actions/release-tool.
       - uses: ./.github/actions/release-tool
-      - name: Run the jobs GitHub let down once more
+      - name: Run the jobs GitHub let down again
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
