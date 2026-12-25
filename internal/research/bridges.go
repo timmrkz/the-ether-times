@@ -132,9 +132,46 @@ func (r Run) findBridges(ctx context.Context, st *state, c *Counts) error {
 	default:
 		between = found
 	}
-	st.res.Bridges = append(why, between...)
+	st.res.Bridges, err = r.adding(ctx, st, append(why, between...), c)
+	if err != nil {
+		return err
+	}
 	answerReason(st.res)
 	return nil
+}
+
+// adding is bridges without those that only say the core again: a draft told
+// one beside the news says it twice, as the drafts of Titan Builder and of
+// Launchnodes did on 25 December 2026. The reason stays, since the history
+// says it, but Told keeps it from the drafts as a bridge. A data story's
+// core is its finding, which holds no reason, so nothing is asked of it. An
+// answer that does not read takes none away.
+func (r Run) adding(ctx context.Context, st *state, bridges []store.Bridge, c *Counts) ([]store.Bridge, error) {
+	if st.core != "" || st.res.Core == "" || len(bridges) == 0 {
+		return bridges, nil
+	}
+	says := make([]string, len(bridges))
+	for i, b := range bridges {
+		says[i] = b.Words
+	}
+	answer, err := r.Model(ctx, stories.AddsAsk(st.res.Core, says))
+	if err != nil {
+		return nil, err
+	}
+	again, err := stories.SaysAgain(answer, len(says))
+	if err != nil {
+		return bridges, nil
+	}
+	var out []store.Bridge
+	for i, b := range bridges {
+		if again[i] {
+			c.BridgesAgain++
+		}
+		if b.Told = b.Reason && again[i]; b.Reason || !again[i] {
+			out = append(out, b)
+		}
+	}
+	return out, nil
 }
 
 // itemsTold is what the story's items say, without its headline, or of a data

@@ -99,6 +99,15 @@ user's on Eigen Labs did.
 - A look that fails, an answer that does not fit, is no story without a
   bridge. The bridges there were stay as long as the facts hold them, and
   with none the history says that the look failed.
+- A bridge that only says the core again is left out too,
+  `stories.AddsAsk`. A draft tells the core and then its bridge, so such a
+  one made it say its news twice. Of the 21 sentences found for 9 stories
+  on 25 December 2026, asked once each whether it adds a fact to the core
+  or says it again, the model picked out 6. Read by hand all 6 do, and 5
+  more that add little stayed. Counting the new words in each did not
+  tell them apart. It reads the core and the sentences alone, a few hundred
+  tokens, and answers with a word for each. A reason the core tells already stays with the
+  story for the history, and the drafts are not asked for it again.
 - The user's note comes before a bridge. Where the note says no to anything,
   the model is asked first which bridges it calls wrong or does not want,
   and the drafts are not given those, `internal/stories/unwanted.go`. It

@@ -181,7 +181,9 @@ type Counts struct {
 	// one that says why it happened, went wrong, see findBridges.
 	Bridges       int
 	BridgesFailed bool
-	ReasonFailed  bool
+	// BridgesAgain is how many bridges only said the core again, see adding.
+	BridgesAgain int
+	ReasonFailed bool
 	// TellFailed says the background and the sides were not written, see
 	// tell.
 	TellFailed bool

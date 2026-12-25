@@ -300,6 +300,58 @@ func TestABridgeInDoubtIsLeftOut(t *testing.T) {
 	}
 }
 
+// A bridge that only says the core again is none, since a draft tells the
+// core and then its bridge: half of those of 25 December 2026 made drafts
+// say their news twice. An answer that does not read takes none away.
+func TestABridgeThatSaysTheCoreAgainIsLeftOut(t *testing.T) {
+	t.Parallel()
+	const again = "Eigen Labs puts its work into AI as it turns to AI."
+	for adds, want := range map[string][]string{
+		"[[0.95,0.05],[0.1,0.9]]": {eigenBridge},
+		"[[0,1],[0,1]]":           nil,
+		"[[0,1]]":                 {eigenBridge, again},
+		"no list":                 {eigenBridge, again},
+	} {
+		t.Run(adds, func(t *testing.T) {
+			t.Parallel()
+			s, items, read := dataServiceStory()
+			m := &model{note: eigenNotes, narrow: keepAll, plan: noPlan, bridges: bridgesOf(eigenBridge, again), adds: adds}
+			res, c, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}}.Research(context.Background(), s, items)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, b := range res.Bridges {
+				got = append(got, b.Words)
+			}
+			if !slices.Equal(got, want) || c.BridgesAgain != 2-len(want) {
+				t.Errorf("kept %q and counted %d, want %q", got, c.BridgesAgain, want)
+			}
+		})
+	}
+}
+
+// The reason a story has is kept though its core tells it: the history says
+// it, and the drafts, which tell the core, are not asked for it once more.
+func TestAReasonTheCoreTellsStaysInTheHistory(t *testing.T) {
+	t.Parallel()
+	const page, reason = "https://news.example/exit", "Launchnodes left Lido because an investigation found a breach of its own systems."
+	it := store.Item{ID: "n", URL: page, Title: "Launchnodes leaves Lido", At: day, Text: reason}
+	m := &model{plan: noPlan, narrow: keepAll, adds: "[[0.1,0.9]]", note: func(string) string { return `{"facts":[],"links":[],"note":"a page"}` },
+		why:  func(string) string { return `{"why":[{"quote":"` + reason + `","kind":"reason"}]}` },
+		tied: tiedBy(reason, "a breach", reason)}
+	res, _, err := Run{Model: m.ask, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return day }, Read: pages{page: {Text: reason}}.read}.Research(context.Background(), store.Story{ID: "s", Items: []string{"n"}, Headline: it.Title}, []store.Item{it})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Bridges) != 1 || !res.Bridges[0].Reason || !res.Bridges[0].Told {
+		t.Fatalf("the bridges are %+v, want the reason, told already", res.Bridges)
+	}
+	if step := res.Ran[0].Steps[0]; step.What != store.StepReason || step.Answer != reason {
+		t.Errorf("the history says %+v, want the reason", step)
+	}
+}
+
 // A model that fails as it looks for the bridges ends the run as one that
 // fails anywhere else does, with what its turns found.
 func TestAModelThatFailsAtTheBridgesKeepsTheTurns(t *testing.T) {

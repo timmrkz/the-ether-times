@@ -132,6 +132,9 @@ type Bridge struct {
 	// story's first. Fact is then the fact that says so, see Research.Why.
 	Reason bool `json:"reason,omitempty"`
 	Fact   int  `json:"fact,omitempty"`
+	// Told says the core tells this reason already, so no draft is asked
+	// for it beside the core.
+	Told bool `json:"told,omitempty"`
 	// Short is Words as the history has it on one line, for a reason what
 	// the sentence of its fact says.
 	Short string `json:"short,omitempty"`
