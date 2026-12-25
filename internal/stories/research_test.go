@@ -377,23 +377,31 @@ func TestWhatAnswersTheNoteIsReadFirstAndToldByEveryDraft(t *testing.T) {
 		return q
 	}
 	for name, c := range map[string]struct {
-		q    store.Question
-		tied tie
+		q      store.Question
+		tied   tie
+		note   string
+		beside []store.Question
 	}{
-		"answered":           {asks, tieNote},
-		"of the note before": {with(func(q *store.Question) { q.State = store.QuestionAside }), tieWhy},
-		"with no answer":     {with(func(q *store.Question) { q.State, q.Answer = store.QuestionUnfound, nil }), tieWhy},
-		"its facts gone":     {with(func(q *store.Question) { q.Answer = []int{9} }), tieWhy},
-		"for the reason":     {with(func(q *store.Question) { q.Reason, q.Answer = true, []int{4} }), tieWhy},
-		"the story's own":    {with(func(q *store.Question) { q.Note, q.Own = false, true }), tieWhy},
-		"a share answers it": {with(func(q *store.Question) {
+		"answered":           {q: asks, tied: tieNote},
+		"of the note before": {q: with(func(q *store.Question) { q.State = store.QuestionAside }), tied: tieWhy},
+		"with no answer":     {q: with(func(q *store.Question) { q.State, q.Answer = store.QuestionUnfound, nil }), tied: tieWhy},
+		"its facts gone":     {q: with(func(q *store.Question) { q.Answer = []int{9} }), tied: tieWhy},
+		"for the reason":     {q: with(func(q *store.Question) { q.Reason, q.Answer = true, []int{4} }), tied: tieWhy},
+		"the story's own":    {q: with(func(q *store.Question) { q.Note, q.Own = false, true }), tied: tieWhy},
+		"a share answers it": {q: with(func(q *store.Question) {
 			q.Answer, q.Share = nil, &store.Share{Subject: store.ShareStablecoins, By: "DefiLlama"}
-		}), tieShare},
-		"a share and a fact": {with(func(q *store.Question) {
+		}), tied: tieShare},
+		"on something else": {q: with(func(q *store.Question) { q.Beside = q.Answer }), tied: tieWhy},
+		"another note now":  {q: asks, tied: tieWhy, note: "Drop the stakers, tell the nine EIPs"},
+		"and the reason":    {q: asks, tied: tieBoth, beside: []store.Question{{ID: 2, Text: "Why now?", Note: true, Reason: true, State: store.QuestionAnswered, Answer: []int{4}}}},
+		"a share and a fact": {q: with(func(q *store.Question) {
 			q.Share = &store.Share{Subject: store.ShareStablecoins, By: "DefiLlama"}
-		}), tieNote},
+		}), tied: tieNote},
 	} {
-		s := store.Story{ID: "s", Items: []string{"n"}, Headline: "Devnet 3 starts", Note: "Say what stakers get", Research: &store.Research{Facts: facts, Questions: []store.Question{c.q}}}
+		if c.note == "" {
+			c.note = "Say what stakers get"
+		}
+		s := store.Story{ID: "s", Items: []string{"n"}, Headline: "Devnet 3 starts", Note: c.note, Research: &store.Research{Note: "Say what stakers get", Facts: facts, Questions: append([]store.Question{c.q}, c.beside...)}}
 		for _, kind := range []string{"feed", "finding"} {
 			ask := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC), map[string]store.Item{"n": {ID: "n", Kind: kind, Title: "Devnet 3 starts"}}, nil, s.Note, nil)
 			if !strings.Contains(ask.User, joinRule(50, c.tied)) || !strings.Contains(ask.Schema, `"joined"`) {
@@ -416,11 +424,16 @@ func TestANoteOnEthereumIsAnsweredWithItsShare(t *testing.T) {
 	const says = "What answers Tim's note: Ethereum's share of stablecoins, by the value held, as DefiLlama counts it on 24 December 2026: Ethereum 47 %, its layer 2s 4 %, Tron 33 %."
 	items := map[string]store.Item{"n": {ID: "n", Kind: "feed", Title: "Banks plan stablecoins"}}
 	s := store.Story{ID: "s", Items: []string{"n"}, Headline: "Banks plan stablecoins", Note: "What does it mean for Ethereum?", Research: &store.Research{
+		Note:      "What does it mean for Ethereum?",
 		Facts:     []store.Fact{{ID: 1, Quote: "71 % of banks plan to enter", Kind: "news"}},
 		Questions: []store.Question{{ID: 1, Text: "What does it mean for Ethereum?", Note: true, State: store.QuestionOpen, Share: share}},
 	}}
 	ask := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, share.At, items, nil, s.Note, nil)
 	check := BackedCheck(s, []store.Draft{{Headline: "Banks", Blurb: "Ethereum holds 47 % of all stablecoins."}}, items, nil, s.Note, nil)
+	if s.Share = share; shareRule(s) != "" {
+		t.Error("the share the note asks for is told by the rule for news of a subject too")
+	}
+	s.Share = nil
 	for name, read := range map[string]string{"drafting": ask.User, "fact check": check.lookAsk().User} {
 		if strings.Count(read, says) != 1 {
 			t.Errorf("the %s reads\n%s\nwant it to hold once\n%s", name, read, says)

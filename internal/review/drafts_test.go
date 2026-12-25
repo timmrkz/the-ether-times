@@ -1179,8 +1179,9 @@ func TestTheCheckOfYourWordsMarksThemOnTheCard(t *testing.T) {
 }
 
 // The pane says which questions of the note research found nothing on, and
-// says nothing of one that was answered, by a fact or a share, of the
-// story's own, or once the note is another than research read.
+// says nothing of one that was answered, by a fact or a share, of one a
+// stopped research left open, of the story's own, or once the note is
+// another than research read. A fact about something else answers nothing.
 func TestThePaneSaysWhatOfTheNoteHasNoAnswer(t *testing.T) {
 	t.Parallel()
 	s := picked("a", "protocol")
@@ -1189,7 +1190,8 @@ func TestThePaneSaysWhatOfTheNoteHasNoAnswer(t *testing.T) {
 		{ID: 1, Text: "Who pays the fees?", Note: true, State: store.QuestionOpen, Answer: []int{1}},
 		{ID: 2, Text: "What does it mean for Ethereum?", Note: true, State: store.QuestionOpen, Share: &store.Share{By: "DefiLlama"}},
 		{ID: 3, Text: "Why did fees double?", Note: true, Reason: true, State: store.QuestionUnfound, Answer: []int{2}},
-		{ID: 4, Text: "Who earns them?", Note: true, State: store.QuestionOpen},
+		{ID: 4, Text: "Who earns them?", Note: true, State: store.QuestionUnfound, Answer: []int{2}, Beside: []int{2}},
+		{ID: 7, Text: "Who set them?", Note: true, State: store.QuestionOpen},
 		{ID: 5, Text: "What did the note ask before?", Note: true, State: store.QuestionAside},
 		{ID: 6, Text: "Who runs it?", Own: true, State: store.QuestionDead},
 	}}

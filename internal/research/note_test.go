@@ -65,7 +65,7 @@ func TestANoteIsSplitIntoTheQuestionsItAsks(t *testing.T) {
 	if !slices.Equal(got[0].Subject, []string{"Goliath", "prop AMM"}) || !slices.Equal(got[1].Subject, []string{"Goliath"}) {
 		t.Errorf("subjects %v and %v, want what the note says, never Uniswap", got[0].Subject, got[1].Subject)
 	}
-	if res.Note != noteKey(s.Note) {
+	if res.Note != stories.NoteKey(s.Note) {
 		t.Errorf("the note split is kept as %q", res.Note)
 	}
 	s.Research = &res
@@ -135,7 +135,7 @@ func TestANoteForTheDraftAloneAsksNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := noteQuestions(res); len(got) != 0 || res.Note != noteKey(s.Note) || len(res.Trail) == 0 {
+	if got := noteQuestions(res); len(got) != 0 || res.Note != stories.NoteKey(s.Note) || len(res.Trail) == 0 {
 		t.Errorf("note questions %+v, note %q, %d pages, want none, the note kept and the run read on", got, res.Note, len(res.Trail))
 	}
 }
@@ -259,7 +259,7 @@ func FuzzANoteOnAnySplit(f *testing.F) {
 				t.Fatalf("question %+v is about more than %d terms", q, subjectsMost)
 			}
 			for _, term := range q.Subject {
-				if !names(noteKey(note)+" "+s.Headline, term) {
+				if !names(stories.NoteKey(note)+" "+s.Headline, term) {
 					t.Fatalf("the term %q of %+v is not in the note or the headline", term, q)
 				}
 			}
@@ -487,22 +487,28 @@ func TestANoteThatAsksWhyIsAnsweredOnlyByAReason(t *testing.T) {
 }
 
 // What the note asks is searched for on the web whatever leads are left
-// for it, before what the story raised itself.
+// for it, before what the story raised itself. What Ethereum's share
+// answers is not, and neither is a note no model could split, which is the
+// note itself.
 func TestTheWebIsAskedForWhatTheNoteAsksFirst(t *testing.T) {
 	t.Parallel()
-	st := &state{res: &store.Research{Questions: []store.Question{
+	st := &state{res: &store.Research{Note: "What does it mean for stakers, and for Ethereum?", Questions: []store.Question{
 		{ID: 1, Text: "Compared to what?", State: store.QuestionOpen},
 		{ID: 2, Text: "Who runs it?", Own: true, State: store.QuestionUnfound},
 		{ID: 3, Text: "What does it mean for stakers?", Note: true, State: store.QuestionOpen},
 		{ID: 4, Text: "How much did it cost?", Note: true, State: store.QuestionAside},
 		{ID: 5, Text: "Why did this happen, and why now?", Reason: true, State: store.QuestionOpen},
+		{ID: 6, Text: "What does it mean for Ethereum?", Note: true, Share: &store.Share{By: "DefiLlama"}, State: store.QuestionOpen},
 	}, Frontier: []store.Lead{{Link: "https://a.example/1", For: []int{3}}}}}
-	var got []int
-	for _, q := range st.wanted() {
-		got = append(got, q.ID)
-	}
-	if want := []int{3, 5, 2}; !slices.Equal(got, want) {
-		t.Errorf("the web is asked for %v, want %v", got, want)
+	for note, want := range map[string][]int{st.res.Note: {3, 5, 2}, "": {5, 2}} {
+		st.res.Note = note
+		var got []int
+		for _, q := range st.wanted() {
+			got = append(got, q.ID)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("of the note %q the web is asked for %v, want %v", note, got, want)
+		}
 	}
 }
 
@@ -564,6 +570,9 @@ func TestOnlyAWhyOfTheNewsIsTheReasons(t *testing.T) {
 		{"Daily active addresses on ZKsync Era, weekly average up 78 % in a week", "Why did the number of daily active addresses on ZKsync Era increase by 78% in a week?", asksReason},
 		{"USDS at $1.0140, 1.40 % over its dollar peg", "Why is USDS trading at $1.0140 instead of its dollar peg?", asksReason},
 		{"Value secured by Codex at its lowest in a year, $2.64 million", "Why is Codex's thirty-minute transaction settlement time considered a selling point?", asksOther},
+		{"Ethereum Foundation sells 10,000 ETH to BitMine", "Why did the Ethereum Foundation sell ETH to BitMine?", asksReason},
+		{"Ethereum Foundation sells 10,000 ETH to BitMine", "Why does the Ethereum Foundation still hold no public treasury report?", asksOther},
+		{"Weekly fees of Titan Builder up 236 % in a week", "Why is Titan Builder not open source?", asksOther},
 		{"50-47: Senate Fills Four SEC and CFTC Seats With Crypto on the Docket", "Why was there a deadlock in the Senate?", asksOther},
 	} {
 		if got := held([]noteQuestion{{Question: c.question, Asks: asksReason}}, "", c.headline); got[0].Asks != c.want {

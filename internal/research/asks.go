@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -556,10 +557,6 @@ func reason(l store.Lead) string {
 	return "(may answer " + strings.Join(ids, ", ") + ")"
 }
 
-// maxNote is the most of Tim's note, in runes, that is split into its
-// questions.
-const maxNote = 2000
-
 // split is the model's reading of Tim's note: what it asks research.
 type split struct {
 	// Questions is nil when the answer lacks them, which is no answer.
@@ -601,7 +598,7 @@ const (
 // questions, is one question, as it was before, and is tried again on
 // the next run. Only a stop is an error.
 func (r Run) readNote(ctx context.Context, st *state, text string, c *Counts) (int, error) {
-	key := noteKey(text)
+	key := stories.NoteKey(text)
 	if st.noteRead && key == st.noteTried {
 		return 0, nil
 	}
@@ -634,7 +631,13 @@ func (r Run) readNote(ctx context.Context, st *state, text string, c *Counts) (i
 	for _, q := range qs {
 		c.NoteTerms += len(q.Subject)
 	}
-	if share := stories.ShareIn(got.Part, r.Shares); share != nil && share.Counted() {
+	// The judge read the story whole, so what it said the news is of comes
+	// before the part read off the headline here.
+	share := st.share
+	if share == nil || !share.Counted() {
+		share = stories.ShareIn(got.Part, r.Shares)
+	}
+	if share != nil && share.Counted() {
 		for i := range qs {
 			if qs[i].Asks == asksEthereum {
 				qs[i].share = share
@@ -645,24 +648,40 @@ func (r Run) readNote(ctx context.Context, st *state, text string, c *Counts) (i
 }
 
 // asksOfNews says that the question text, which asks why, asks it of the
-// headline's own news: it says two of the headline's words or more. The
+// headline's own news: it says two of the headline's things or more. The
 // model calls every why a reason, told not to or given another kind for
 // it: why a thirty-minute settlement is a selling point, on a story of
 // Codex's lowest value in a year, and why there was a deadlock, on the
 // Senate filling four seats. Only a reason for the news answers a
 // question for it, so those two had never been answered. Each says one
-// word of its headline, the name, and the four that ask why of the news
-// said two or more, on the notes of 16 to 24 December 2026.
+// thing of its headline, the name, and the four that ask why of the news
+// said two or more, on the notes of 16 to 24 December 2026. A name of
+// several words is one thing: why the Ethereum Foundation holds no public
+// report is no reason for its sale of ETH.
 func asksOfNews(text, headline string) bool {
 	news := newsWords(headline)
-	said := 0
-	for w := range newsWords(text) {
+	said, left := 0, newsWords(text)
+	for _, name := range longName.FindAllString(text, -1) {
+		held := false
+		for w := range newsWords(name) {
+			held = held || news[w]
+			delete(left, w)
+		}
+		if held {
+			said++
+		}
+	}
+	for w := range left {
 		if news[w] {
 			said++
 		}
 	}
 	return said >= 2
 }
+
+// longName is a name of two words or more, each with a capital, as a
+// question writes it.
+var longName = regexp.MustCompile(`\p{Lu}[\p{L}\p{N}]*(?: \p{Lu}[\p{L}\p{N}]*)+`)
 
 // newsWords are the words of a headline or a question that say what it is
 // about, its numbers too, each without the s it ends on, so starts is

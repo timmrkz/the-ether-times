@@ -2613,8 +2613,9 @@ func TestANoteWrittenBeforeResearchReachesTheDrafts(t *testing.T) {
 				t.Fatal(err)
 			}
 			s.seeker = &seekerStandIn{seek: func(_ stories.Model, of discover.Seeking) discover.Sought {
-				if len(of.Open) == 0 || !of.Open[0].Note || of.Open[0].Text != asks {
-					t.Errorf("sought for %+v, want what the note asks first", of.Open)
+				// A share answers it, so no page is looked for.
+				if len(of.Open) == 0 || (of.Open[0].Note && of.Open[0].Text == asks) != (by != "a share") {
+					t.Errorf("sought for %+v, want what the note asks first where nothing answers it yet", of.Open)
 				}
 				of.Asks()
 				if !found {

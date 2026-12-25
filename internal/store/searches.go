@@ -85,6 +85,10 @@ type Search struct {
 	// model that wrote its Opening, a chart rather than a page: data the
 	// app has no source of, which Searches lists as wanted.
 	Data bool `json:"data,omitempty"`
+	// Note says a gap's question is one the user's note asked: a story has
+	// one search for those beside its own, however the note is worded
+	// again, see internal/discover's Seek.
+	Note bool `json:"note,omitempty"`
 	// Answered says the question of a gap's search was answered by a page
 	// it found, and Told that a draft told the answer. Micros is what the
 	// search cost, in millionths of a dollar. The numbers on Searches are
@@ -146,7 +150,7 @@ func (d *Data) Asked(s Search, now time.Time) {
 	s = s.kept()
 	if had := d.Search(s.Key); had != nil {
 		had.Words, had.From, had.Opening, had.Maker, had.Pages, had.Failed = s.Words, s.From, s.Opening, s.Maker, s.Pages, s.Failed
-		had.Links, had.Data = s.Links, s.Data
+		had.Links, had.Data, had.Note = s.Links, s.Data, s.Note
 		had.Micros += s.Micros
 		return
 	}

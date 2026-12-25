@@ -596,9 +596,10 @@ func TestTheRunAfterACollectionKeepsToTheDaysShare(t *testing.T) {
 
 // What the note asks has a search of its own, since the one of its story
 // may be spent by the time the user writes it, as on every story taken
-// into the brief: it is researched by itself first. No other question gets
-// a second with it, the note one more only once it asks something else, and
-// Searches lists what was asked.
+// into the brief: it is researched by itself first. Neither gets a second
+// while its question is not answered, however the note is worded again, a
+// note searched for first leaves the story its own, and Searches lists what
+// was asked.
 func TestTheNoteHasASearchOfItsOwn(t *testing.T) {
 	t.Parallel()
 	e := &exaStandIn{answers: map[string][]sources.Origin{}}
@@ -633,17 +634,31 @@ func TestTheNoteHasASearchOfItsOwn(t *testing.T) {
 	if got := seek(); got.Held != HeldAsked || len(e.asked) != 2 {
 		t.Errorf("asked again %+v after %d searches, want the note held too", got, len(e.asked))
 	}
-	noted(5, "Who pays for the blobs?")
-	if got := seek(); got.Question != 5 || len(e.asked) != 3 {
-		t.Errorf("with another note %+v after %d searches, want its question searched for", got, len(e.asked))
+	noted(5, "What do stakers get from streaming?")
+	if got := seek(); got.Held != HeldAsked || len(e.asked) != 2 {
+		t.Errorf("with the note worded again %+v after %d searches, want it held", got, len(e.asked))
 	}
-	// No page would answer the note: the story's own question is not
-	// searched for a second time in its place.
-	noted(6, "Is this any good?")
+	// Once its question is answered it has one more, asked of the note
+	// alone, and one no page would answer asks for nothing else.
+	s.Found.Questions[slices.IndexFunc(s.Found.Questions, func(q store.Question) bool { return q.ID == 4 })].State = store.QuestionAnswered
+	s.Open[0].Text = "Is this any good?"
 	m.gap = `{"question":0,"maker":"","kind":"blog post","opening":""}`
 	before := len(m.asked)
 	if got := seek(); got.Held != HeldNone || len(m.asked) != before+1 {
 		t.Errorf("with a note no page answers %+v after %d asks of the model, want one ask, of the note alone", got, len(m.asked)-before)
+	}
+	// The other way round, the note first, the story's own is still there.
+	if err := st.Update(func(d *store.Data) error {
+		d.Searches = slices.DeleteFunc(d.Searches, func(s *store.Search) bool { return s.Way == store.SearchGap && !s.Note })
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	m.gap = ""
+	noted(6, "Who pays for the blobs?")
+	s.Found.Questions[slices.IndexFunc(s.Found.Questions, func(q store.Question) bool { return q.ID == 4 })].State = store.QuestionAside
+	if got := seek(); got.Question != 2 || len(e.asked) != 3 {
+		t.Errorf("with the note's search spent %+v after %d searches, want the story's own question searched for", got, len(e.asked))
 	}
 	if err := st.UpdateBrief(briefOf(t, st), func(b *store.Brief) error {
 		for i := range b.Stories {
@@ -659,7 +674,7 @@ func TestTheNoteHasASearchOfItsOwn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"What does streaming mean for stakers?", "Who pays for the blobs?"} {
+	for _, want := range []string{"What does streaming mean for stakers?"} {
 		if !slices.ContainsFunc(listed.Rows, func(r Row) bool { return r.Words == want }) {
 			t.Errorf("Searches lists %+v, want %q", listed.Rows, want)
 		}

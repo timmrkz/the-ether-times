@@ -40,7 +40,7 @@ func ResearchFile(res *store.Research) string {
 		}
 		var answer []store.Fact
 		for _, f := range facts {
-			if slices.Contains(q.Answer, f.ID) && !taken[f.ID] {
+			if toldFor(q, f) && !taken[f.ID] {
 				answer, taken[f.ID] = append(answer, f), true
 			}
 		}
@@ -100,6 +100,41 @@ const noteHead = "What answers Tim's note"
 // it. The one for the story's reason has whyHead.
 func noteAsks(q store.Question) bool { return q.Asked() && !q.Reason }
 
+// noteRead is the most of Tim's note, in runes, that research splits into
+// its questions.
+const noteRead = 2000
+
+// NoteKey is the note text as research keeps the one it read.
+func NoteKey(text string) string {
+	text = strings.Join(strings.Fields(text), " ")
+	if r := []rune(text); len(r) > noteRead {
+		return string(r[:noteRead])
+	}
+	return text
+}
+
+// heeded is what research found on s, the questions of a note set aside
+// that is not the one Tim wrote now: Write runs no research, and the
+// drafts asked to tell what his old note asked, and nothing in its place,
+// went against his new one.
+func heeded(s store.Story) *store.Research {
+	r := s.Found()
+	if r == nil || r.Note != "" && r.Note == NoteKey(s.Note) || !slices.ContainsFunc(r.Questions, store.Question.Asked) {
+		return r
+	}
+	now := *r
+	now.Questions = slices.Clone(r.Questions)
+	for i := range now.Questions {
+		// The one for the story's reason is every story's.
+		if q := &now.Questions[i]; q.Reason {
+			q.Note = false
+		} else if q.Note {
+			q.State = store.QuestionAside
+		}
+	}
+	return &now
+}
+
 // noteFound says a fact research found answers a question of the note of s
 // but the one for its reason.
 func noteFound(s store.Story) bool {
@@ -115,27 +150,40 @@ func answered(r *store.Research, q store.Question) bool { return q.Share != nil 
 // that says why for the one of the story's reason.
 func hasFact(r *store.Research, q store.Question) bool {
 	return slices.ContainsFunc(r.Facts, func(f store.Fact) bool {
-		return slices.Contains(q.Answer, f.ID) && (!q.Reason || f.Joins == store.JoinsReason)
+		return toldFor(q, f) && (!q.Reason || f.Joins == store.JoinsReason)
 	})
+}
+
+// toldFor says the fact f answers question q of the note, and is not only
+// tied to it, see store.Question.Beside.
+func toldFor(q store.Question, f store.Fact) bool {
+	return slices.Contains(q.Answer, f.ID) && !slices.Contains(q.Beside, f.ID)
 }
 
 // NoteUnfound is the questions of the note of s that research read pages
 // for and found nothing on, for the pane to say so under the note: the
 // drafts leave out what no source says, and nothing told Tim that his
 // note was heard and has no answer. None once the note says something else
-// than what research read.
+// than what research read, and none that a stopped run left open.
 func NoteUnfound(s store.Story) []string {
-	r := s.Found()
-	if r == nil || r.Note == "" || !strings.HasPrefix(oneLine(s.Note), r.Note) {
+	r := heeded(s)
+	if r == nil {
 		return nil
 	}
 	var out []string
 	for _, q := range r.Questions {
-		if q.Asked() && !answered(r, q) {
+		if q.Asked() && (q.State == store.QuestionUnfound || q.State == store.QuestionDead) && !answered(r, q) {
 			out = append(out, q.Text)
 		}
 	}
 	return out
+}
+
+// whyAsked says the note of s asks why the news happened, and research
+// found it.
+func whyAsked(s store.Story) bool {
+	r := s.Found()
+	return r != nil && reasonFound(s) && slices.ContainsFunc(r.Questions, func(q store.Question) bool { return q.Asked() && q.Reason })
 }
 
 // reasonFound says the research of s found why the news happened.

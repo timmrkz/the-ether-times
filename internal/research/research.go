@@ -320,6 +320,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	if c.Stopped == "" {
 		c.Stopped = StopTurns
 	}
+	st.endNote()
 	res.Turns += c.Turns
 	res.At = r.now()
 	c.Answer = st.soughtAnswer()
@@ -594,6 +595,7 @@ func clone(res store.Research) store.Research {
 	out.Questions = slices.Clone(res.Questions)
 	for i := range out.Questions {
 		out.Questions[i].Answer = slices.Clone(out.Questions[i].Answer)
+		out.Questions[i].Beside = slices.Clone(out.Questions[i].Beside)
 		out.Questions[i].Subject = slices.Clone(out.Questions[i].Subject)
 	}
 	out.Trail = slices.Clone(res.Trail)

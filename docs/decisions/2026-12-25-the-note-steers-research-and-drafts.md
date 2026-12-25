@@ -7,7 +7,7 @@ shouldn't be that way."
 
 ## The problem
 
-Read from their report of 24 December, with the code on #581 at 812171d:
+Read from their report of 24 December, with the code of that day:
 
 - The note always reached the model, and research split it into questions.
   Of the 23 questions their notes had asked, 7 were answered, several of
@@ -28,28 +28,35 @@ Read from their report of 24 December, with the code on #581 at 812171d:
 ## What was decided
 
 - **The note is searched for first.** It has a search of its own a story,
-  beside the one for what the story leaves open, and both keep to the
-  limits every search has. What leaves the Mac is what the model writes
-  for the search from one question, never the note. The question of a story
-  of the user's own is still never searched for.
+  beside the one for what the story leaves open, however often it is worded
+  again, and both keep to the limits every search has. A run of research
+  still searches once, so the note takes the first and the story's own
+  question the next. What leaves the Mac is what the model writes for the
+  search from one question, never the note: one the model could not split
+  is not searched for. The question of a story of the user's own is still
+  never searched for.
 - **A note that asks why is the story's question for its reason**, so only
   a fact kept as a reason answers it, see
   [why a story happened](2026-12-24-why-a-story-happened.md).
-  Only a why of the news itself is one, told by two words it shares with
-  the headline. The model called every why a reason, told not to or given
+  Only a why of the news itself is one, told by two things it shares with
+  the headline, a name counting as one. The model called every why a reason, told not to or given
   another kind for it, and asking for that kind had it make questions up.
 - **A note that asks nothing opens no question.** "This is not an Ethereum
   story" had opened two, and a word on the app one.
 - **A note that asks what it means for Ethereum is answered by
   Ethereum's share** of the part of the industry the news is about, when
-  the collection read one. It is a measured number, where every other
-  answer the model gave was a guess.
+  the collection read one, of what the judge said the news is of or else
+  of what the note's reading says. It is a measured number, where every
+  other answer the model gave was a guess, so no page is searched for it.
 - **What answers the note heads what the drafts are written from**, under
   a line that says so, and every draft's second part tells it, whatever
-  its angle.
+  its angle. A fact about something else that the plan tied to the question
+  answers nothing. Once the note is changed, Write drafts as if research
+  had read no note, until Research reads the new one.
 - **What has no answer is said on the pane**, under the note, in the words
   of the question, and to nobody else: a draft told that no source
-  answers something repeats that to the readers.
+  answers something repeats that to the readers. A research that was
+  stopped says nothing, since nobody looked to the end.
 
 Not taken: more rounds of research on the note's own terms, which reads
 the same few pages again, and telling the drafts more firmly to follow the

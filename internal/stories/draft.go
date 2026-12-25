@@ -175,6 +175,9 @@ const (
 	// tieNote is what answers Tim's note, once the sources do. It comes
 	// first: his note is the condition he put on the story.
 	tieNote
+	// tieBoth is tieNote where the note asks why the news happened beside
+	// something else, and both have an answer.
+	tieBoth
 	// tieShare is where Ethereum stands in what the news is about, the one
 	// answer a note that asks what it means for Ethereum has, see noteShare.
 	tieShare
@@ -184,6 +187,8 @@ const (
 // from its numbers.
 func tieOf(s store.Story, told bool) tie {
 	switch {
+	case noteFound(s) && whyAsked(s):
+		return tieBoth
 	case noteFound(s):
 		return tieNote
 	case noteShare(s) != nil:
@@ -231,10 +236,17 @@ func joinRule(words int, tied tie) string {
 		"The first ties the core's own facts. A shared topic or the same days tie nothing.\n"
 	says := "the one of joins that goes on best from what tells told, another in each draft where there are enough, in the draft's own words. It keeps what ties the two, because, so, part of or more than, and adds no fact joins does not have"
 	switch tied {
-	case tieNote:
-		ties = "that ties the core's news to what the sources say under \"" + noteHead + "\", both by name and with its numbers, as they say it, and never says where it was read or that anybody asked. " +
+	case tieNote, tieBoth:
+		under := "\"" + noteHead + "\""
+		if tied == tieBoth {
+			under += " or \"" + whyHead + "\", some for each"
+		}
+		ties = "that ties the core's news to what the sources say under " + under + ", both by name and with its numbers, as they say it, and never says where it was read or that anybody asked. " +
 			"Where they do not say what the one has to do with the other, it states the answer beside the news and claims no more. One is enough where they give one answer.\n"
 		says = "what answers Tim's note, as one of joins has it, in the draft's own words, whatever the angle. It keeps its names and numbers, never tells something else in its place, and adds no fact joins does not have"
+		if tied == tieBoth {
+			says += ". Half of the drafts tell why the news happened, and half the rest of what he asks"
+		}
 	case tieShare:
 		ties = "that states where Ethereum stands in what the core's news is about, with the numbers the sources give under \"" + noteHead + "\", and never says where they were read or that anybody asked. " +
 			"It holds today, beside the news: never what the news could, may or will do to it.\n"
@@ -510,6 +522,7 @@ func Blurbs(briefs []store.Brief) string {
 // first, for at most draftThink tokens.
 func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words int, today time.Time, items map[string]store.Item, names map[int64]Source, asked string, pages []store.Linked) Ask {
 	n := len(angles)
+	s.Research = heeded(s)
 	system := strings.TrimSpace(brief) + "\n\nThe house style: " + strings.TrimSpace(style) + "\n\n" + draftFormat(words)
 	asked = oneLine(asked)
 	if asked != "" {
