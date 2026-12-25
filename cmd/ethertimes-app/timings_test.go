@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -24,8 +25,9 @@ import (
 
 // timesOf reads the timings beside the log at path: the lines as they were
 // written, and the runs in them as trees, a span a line, its name indented
-// under the one it is part of, in the order they began, with the ask it is
-// and how it ended unless it is done.
+// under the one it is part of, in the order they began, with the ask it is,
+// what a research was started by and how it ended unless it is done. A run
+// is told as it begins too, which shows only for one that never ended.
 //
 // On the real disk: lumberjack wrote them and knows only the disk.
 func timesOf(t *testing.T, path string) (raw []byte, trees string) {
@@ -34,14 +36,17 @@ func timesOf(t *testing.T, path string) (raw []byte, trees string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	type line struct{ Span, In, Of, Name, Ask, End string }
-	var all []line
+	type line struct{ Span, In, Of, Name, Ask, By, End string }
+	last := map[string]line{}
 	for scan := bufio.NewScanner(bytes.NewReader(raw)); scan.Scan(); {
 		var l line
 		if err := json.Unmarshal(scan.Bytes(), &l); err != nil {
 			t.Fatalf("a line of the timings is not whole JSON: %v\n%s", err, scan.Text())
 		}
-		all = append(all, l)
+		if l.In == "" && l.End != "running" && last[l.Span].Name != l.Name {
+			t.Errorf("the run %s was not told as it began", l.Name)
+		}
+		last[l.Span] = l
 	}
 	began := func(l line) int64 {
 		n, err := strconv.ParseInt(l.Span, 36, 64)
@@ -50,7 +55,7 @@ func timesOf(t *testing.T, path string) (raw []byte, trees string) {
 		}
 		return n
 	}
-	slices.SortFunc(all, func(a, b line) int { return int(began(a) - began(b)) })
+	all := slices.SortedFunc(maps.Values(last), func(a, b line) int { return int(began(a) - began(b)) })
 	var w strings.Builder
 	var under func(in, indent string)
 	under = func(in, indent string) {
@@ -61,6 +66,9 @@ func timesOf(t *testing.T, path string) (raw []byte, trees string) {
 			w.WriteString(indent + l.Name)
 			if l.Ask != "" {
 				w.WriteString(": " + l.Ask)
+			}
+			if l.By != "" {
+				w.WriteString(" by " + l.By)
 			}
 			if l.End != "done" {
 				w.WriteString(", " + l.End)
@@ -75,7 +83,8 @@ func timesOf(t *testing.T, path string) (raw []byte, trees string) {
 
 // A Collect and the research of the story taken in after it are told step
 // by step, every ask of the language model under the work it was for, and
-// no word of an item, a story or an address gets into the file.
+// no word of an item, a story or an address gets into the file. The model
+// here has no answer to the check of the drafts, which left them unchecked.
 //
 // On the real disk: lumberjack writes the timings and knows only the disk.
 func TestEveryRunIsTimedInItsSteps(t *testing.T) {
@@ -94,7 +103,9 @@ func TestEveryRunIsTimedInItsSteps(t *testing.T) {
     read a source
     save what was read
     save what was read
+    forget old items
   finish asking the embedding model
+  move the sources on
   work on the stories
     group
     take in the bookmarked
@@ -106,7 +117,7 @@ func TestEveryRunIsTimedInItsSteps(t *testing.T) {
     draft
     mark what can wait
     queue and take in
-research
+research by taken in
   read the earlier briefs
   read the numbers
   a turn
@@ -123,7 +134,7 @@ research
       ask: the drafts of a story
       ask: the drafts of a story
       ask: the drafts of a story
-    check the facts
+    check the facts, failed
       ask: the fact check
 `
 	if got != want {
@@ -182,11 +193,72 @@ polish, failed
 	}
 }
 
+// The check of the words the user typed, once they leave the field, is a run
+// of its own with its asks, on the story whose words they are.
+//
+// On the real disk: lumberjack writes the timings and knows only the disk.
+func TestTheCheckOfTheUsersWordsIsTimed(t *testing.T) {
+	path, _ := testLog(t)
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	s.xSign.background = func(fn func()) { fn() }
+	id := mustToday(t, s).InBrief[0].ID
+	s.askModel = checksWords("on a Tuesday", func(context.Context, string) {})
+	if _, err := theLog.remove(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EditDraft(s.newest(), id, 0, "Devnet date set", "The devnet starts on a Tuesday."); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.EditDone(s.newest(), id); err != nil {
+		t.Fatal(err)
+	}
+	raw, got := timesOf(t, path)
+	if want := "check the user's words\n  ask: the fact check\n  ask: the mending of the fact check\n"; got != want {
+		t.Errorf("the timings are\n%s\nwant\n%s", got, want)
+	}
+	if !bytes.Contains(raw, []byte(`"story":"`+id+`"`)) || bytes.Contains(raw, []byte("Tuesday")) {
+		t.Errorf("the timings hold the story's ID and none of its words, not so in %s", raw)
+	}
+}
+
+// Work that panics is behind a recover, and its line says it failed, though
+// it gave no error, down to the step that panicked.
+//
+// On the real disk: lumberjack writes the timings and knows only the disk.
+func TestWorkThatPanicsIsTimedAsFailed(t *testing.T) {
+	path, _ := testLog(t)
+	s, idle, _ := todayWith(t)
+	s.Collect()
+	ended(t, s, idle)
+	if _, err := theLog.remove(); err != nil {
+		t.Fatal(err)
+	}
+	story := mustToday(t, s).LeftOut[0].ID
+	s.askModel = func(context.Context, stories.Ask) (string, error) { panic("no such place") }
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("the Write did not panic")
+			}
+		}()
+		_, _ = s.Redraft(story, "")
+	}()
+	want := `write, failed
+  write the drafts, failed
+`
+	if _, got := timesOf(t, path); got != want {
+		t.Errorf("the timings are\n%s\nwant\n%s", got, want)
+	}
+}
+
 // Find sources says how it ended: found, stopped by hand, or failed.
 //
 // On the real disk: lumberjack writes the timings and knows only the disk.
 func TestFindSourcesIsTimedToHowItEnded(t *testing.T) {
 	path, _ := testLog(t)
+	press := "a9"
+	theLog.act.Store(&press)
 	fails := findingFunc(func(context.Context) error { return errors.New("https://example.org/feed did not answer") })
 	s, idle := findingWith(t, fails)
 	s.FindSources()
@@ -206,6 +278,10 @@ func TestFindSourcesIsTimedToHowItEnded(t *testing.T) {
 	}
 	if bytes.Contains(raw, []byte("example.org")) {
 		t.Errorf("the timings say why it failed, which only the app's log may: %s", raw)
+	}
+	// Four runs, each told as it began and as it ended, each a press.
+	if n := bytes.Count(raw, []byte(`"act":"a9"`)); n != 8 {
+		t.Errorf("%d lines name the press, want 8: %s", n, raw)
 	}
 }
 
@@ -261,7 +337,7 @@ func TestAWaitInLineIsTimed(t *testing.T) {
 func TestTheTimingsAreAFileOfTheirOwn(t *testing.T) {
 	path, _ := testLog(t)
 	began := time.Date(2026, 12, 25, 19, 25, 1, 100_000_000, time.UTC)
-	theLog.took(trace.Ended{ID: "2f", In: "2e", Run: "1", Name: "ask", Began: began, Took: 6412 * time.Millisecond, Outcome: trace.Failed,
+	theLog.took(trace.Told{ID: "2f", In: "2e", Run: "1", Name: "ask", Began: began, Took: 6412 * time.Millisecond, Outcome: trace.Failed,
 		Fields: []trace.Field{trace.Word("ask", "the notes of a page"), trace.Int("try", 2), trace.Yes("fits", false)}})
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Errorf("the log has a line of the timings: %v", err)

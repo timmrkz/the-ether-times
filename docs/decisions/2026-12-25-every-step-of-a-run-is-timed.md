@@ -10,8 +10,13 @@ render later. [...] What we need to have a good idea for is what happens
 with the language model, what happens around the language model, which
 processes feed into it, how long do those take. This needs to be traced
 with all of the steps in between. And then everything that's tied to
-research and writing and polishing and collecting and finding sources."
-A page over it, inside the app, comes after.
+research and writing and polishing and collecting and finding sources.
+Definitely the strictly quantitative facts, like how long does something
+take. And then we also should then be able eventually to figure out how the
+qualitative things can be measured."
+
+A page over it, inside the app, comes after, and so does the quality of the
+briefs. Both are left out here.
 
 What the code is before it, read in the logs of 19 to 24 December:
 
@@ -44,6 +49,9 @@ The Go SDK with an exporter that writes to a file.
 - Cost: one line of its file exporter is 860 bytes, measured, against 235.
   An error recorded the usual way puts its text in the span, and an error
   may hold an address or a page's words.
+- Go's own `runtime/trace` needs no library, but keeps every switch between
+  goroutines of a few seconds, to be looked at with Go's tools, not weeks a
+  page in the app could read.
 
 ### 2. What changes together: fields on the lines there are
 
@@ -88,7 +96,7 @@ A step is started on the context it runs in, and a function hears it end.
 
 - Layers: a small library everything may use, `engine/trace`, that imports
   nothing of the app. Names that cross: `Start`, `Know`, `End`, `Took`,
-  `ID`, and the three kinds of value, `Int`, `Yes`, `Word`. The app alone
+  `EndWith`, `ID`, `Run`, and the three kinds of value, `Int`, `Yes`, `Word`. The app alone
   puts the recorder there.
 - What moves: nothing. The context goes down to every step already, since
   Stop ends the work by it.
@@ -125,8 +133,13 @@ A step is started on the context it runs in, and a function hears it end.
   the build, the press that began it, and the story.
 - An **ask** of the language model is a span wherever it is made, with
   which ask it is and whether the answer fitted. Its own steps are the
-  wait for a slot, with the asks that held them, the loading, and the
-  reading and writing as llama-server timed them.
+  wait for a slot, with how many asks went before it and of which runs,
+  known only as the wait ends, the loading, and the reading and writing as
+  llama-server timed them.
+- **A run is told as it begins too**, so one that a crash or a quit cuts has
+  its name.
+- **Work that panics failed.** A span ended with defer hears of the panic,
+  since the error is still nil then.
 - `engine/trace/tracetest` gives a test the spans as a tree.
 - The log's line of an ask names its span. The line `the ask waited` goes,
   since the span says it with what held the slot.
@@ -135,8 +148,10 @@ A step is started on the context it runs in, and a function hears it end.
 
 - A step costs 3 µs, written to the disk included, so the 5100 of the
   busiest day cost about 17 ms of it.
-- A run that a crash cuts has no line of its own. Its steps are there and
-  name it.
+- A step that a crash cuts has no line. Its run has, and so have the steps
+  that ended.
+- The names of the steps are read by a page over weeks of lines, so one that
+  is renamed breaks its own history.
 - The text of a page's address is not in the file. Which page was slow is
   read from the story, which keeps when each page was read.
 - It was wrong if a report cannot answer what a slow run waited on, or if

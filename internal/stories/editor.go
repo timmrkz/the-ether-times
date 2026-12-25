@@ -626,7 +626,7 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, seen groupW
 		s := todo[i]
 		return func(ctx context.Context) (v verdict) {
 			ctx, one := trace.Start(ctx, "judge a story", trace.Word("story", s.ID), trace.Yes("lead", lead[s.ID]))
-			defer func() { one.End(v.err) }()
+			defer one.EndWith(&v.err)
 			if lead[s.ID] {
 				v.read = leadIDs(s, items)
 				picked := slices.Index(v.read, pickedIn(s, items))

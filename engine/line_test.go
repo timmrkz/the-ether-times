@@ -21,7 +21,7 @@ import (
 func lineState(l *askLine) (held, waiting int, changed <-chan struct{}) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.held, len(l.waiting), l.news.WaitLocked()
+	return len(l.asking), len(l.waiting), l.news.WaitLocked()
 }
 
 // has says whether the ask t has its slot.
@@ -34,6 +34,15 @@ func has(t *askTurn) bool {
 	}
 }
 
+// joined puts an ask in the line, one whose time nobody keeps.
+func joined(l *askLine, behind bool, slots int) *askTurn {
+	t, _ := l.join("", behind, slots)
+	return t
+}
+
+// freed gives back the slot of the ask that had one the longest.
+func freed(l *askLine) { l.leave(l.asking[0]) }
+
 // On 21 December 2026 two runs of research held both slots and each ask
 // of a Collect's judging waited for one of theirs to end, issue 393. Now
 // an ask of a run Tim waits on takes the next slot that frees, and the
@@ -42,17 +51,17 @@ func TestJudgingGoesBeforeResearch(t *testing.T) {
 	t.Parallel()
 	m := NewMachine(nil)
 	l := &m.line
-	if !has(l.join("", true, 2)) || !has(l.join("", true, 2)) {
+	if !has(joined(l, true, 2)) || !has(joined(l, true, 2)) {
 		t.Fatal("two asks of research did not both have a slot of two")
 	}
 	done := m.HoldBehind()
-	research := l.join("", true, 2)
-	judge := l.join("", false, 2)
+	research := joined(l, true, 2)
+	judge := joined(l, false, 2)
 	if has(judge) || has(research) {
 		t.Fatal("an ask had a slot while both were held")
 	}
 	// An ask answering is never cut short: the judge waits for one.
-	l.free()
+	freed(l)
 	if !has(judge) {
 		t.Fatal("the judge did not have the slot research gave back")
 	}
@@ -60,22 +69,22 @@ func TestJudgingGoesBeforeResearch(t *testing.T) {
 		t.Fatal("research had a slot while the judge waited")
 	}
 	// Between two asks of the judging the slot is not research's.
-	l.free()
+	freed(l)
 	if has(research) {
 		t.Fatal("research had the slot freed between two asks of the judging")
 	}
-	if !has(l.join("", false, 2)) {
+	if !has(joined(l, false, 2)) {
 		t.Fatal("the judging's next ask did not have the free slot")
 	}
-	l.free()
+	freed(l)
 	done()
 	if !has(research) {
 		t.Fatal("research did not go on once the judging was over")
 	}
 	// Done twice holds nothing back twice.
 	done()
-	l.free()
-	l.free()
+	freed(l)
+	freed(l)
 	if h, w, _ := lineState(l); h != 0 || w != 0 {
 		t.Errorf("%d asks held and %d waiting at the end, want none", h, w)
 	}
@@ -87,21 +96,21 @@ func TestJudgingGoesBeforeResearch(t *testing.T) {
 func TestResearchTakesEverySlotWhenNothingElseRuns(t *testing.T) {
 	t.Parallel()
 	l := &NewMachine(nil).line
-	if !has(l.join("", true, 2)) || !has(l.join("", true, 2)) {
+	if !has(joined(l, true, 2)) || !has(joined(l, true, 2)) {
 		t.Fatal("two asks of research did not both have a slot")
 	}
-	third, fourth := l.join("", true, 2), l.join("", true, 2)
-	l.free()
+	third, fourth := joined(l, true, 2), joined(l, true, 2)
+	freed(l)
 	if !has(third) || has(fourth) {
 		t.Fatal("the slot freed did not go to the ask that came first")
 	}
-	l.free()
-	l.free()
+	freed(l)
+	freed(l)
 	if !has(fourth) {
 		t.Fatal("the last ask had no slot once two were free")
 	}
-	l.free()
-	if !has(l.join("", true, 1)) || has(l.join("", false, 1)) {
+	freed(l)
+	if !has(joined(l, true, 1)) || has(joined(l, false, 1)) {
 		t.Fatal("a server of one slot did not answer one ask at a time")
 	}
 }
@@ -111,20 +120,20 @@ func TestResearchTakesEverySlotWhenNothingElseRuns(t *testing.T) {
 func TestAnAskThatGivesUpLeavesTheLine(t *testing.T) {
 	t.Parallel()
 	l := &NewMachine(nil).line
-	if !has(l.join("", false, 1)) {
+	if !has(joined(l, false, 1)) {
 		t.Fatal("the first ask had no slot")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := l.wait(ctx, l.join("", false, 1)); !errors.Is(err, context.Canceled) {
+	if _, err := l.wait(ctx, joined(l, false, 1)); !errors.Is(err, context.Canceled) {
 		t.Fatalf("an ask that gave up said %v, want it cancelled", err)
 	}
-	next := l.join("", false, 1)
-	l.free()
+	next := joined(l, false, 1)
+	freed(l)
 	if !has(next) {
 		t.Fatal("the ask behind the one that gave up had no slot")
 	}
-	l.free()
+	freed(l)
 	if h, w, _ := lineState(l); h != 0 || w != 0 {
 		t.Errorf("%d asks held and %d waiting at the end, want none", h, w)
 	}
@@ -276,48 +285,54 @@ func TestAskOfResearchWaitsWhileARunTimWaitsOnGoes(t *testing.T) {
 	}
 }
 
-// The time of an ask is told in its parts: the wait for a slot, with the
-// asks it stood behind, the model loaded for it, and the reading and the
-// writing as the server timed them.
-func TestTheTimeOfAnAskIsToldInItsParts(t *testing.T) {
+// What an ask waited for is told as its wait ends: how many asks had a slot
+// before it, of which runs, and whether a run the user waits on held it
+// back. Here one of research comes while a Write has the slot for 2 s, then
+// a Collect's judging starts and asks three times, 90 s each, before
+// research has its turn. Told as it joined, the wait of 4m32s would have
+// been the Write's alone.
+func TestAWaitForASlotNamesAllItWaitedFor(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		m := NewMachine(nil)
 		ctx, spans := tracetest.On(context.Background(), time.Now) //nolint:forbidigo // synctest bubble
-		first, one := trace.Start(ctx, "ask")
-		release, err := m.line.take(first, false, 1)
-		if err != nil {
-			t.Fatal(err)
+		run := func(name string, asks int, each time.Duration, on func(context.Context) context.Context) func() {
+			var over sync.WaitGroup
+			over.Go(func() {
+				ctx, whole := trace.Start(ctx, name)
+				defer whole.End(nil)
+				for range asks {
+					free, err := m.line.take(on(ctx), IsBehind(on(ctx)), 1)
+					if err != nil {
+						t.Error(err)
+						return
+					}
+					time.Sleep(each) //nolint:forbidigo // synctest bubble
+					free()
+				}
+			})
+			synctest.Wait()
+			return over.Wait
 		}
-		done := m.HoldBehind()
-		second, two := trace.Start(ctx, "ask")
-		var asked sync.WaitGroup
-		asked.Go(func() {
-			free, err := m.line.take(Behind(second), true, 1)
-			if err != nil {
-				t.Error(err)
-				return
-			}
-			free()
-			two.End(nil)
-		})
-		synctest.Wait()
-		time.Sleep(3 * time.Second) //nolint:forbidigo // synctest bubble
-		release()
-		one.End(nil)
-		synctest.Wait()
+		same := func(ctx context.Context) context.Context { return ctx }
+		run("write", 1, 2*time.Second, same)
+		research := run("research", 1, 10*time.Second, Behind)
 		time.Sleep(time.Second) //nolint:forbidigo // synctest bubble
+		done := m.HoldBehind()
+		run("collect", 3, 90*time.Second, same)()
 		done()
-		asked.Wait()
+		research()
 		// The next finds nobody before it, and waits for nothing.
-		third, three := trace.Start(ctx, "ask")
-		if free, err := m.line.take(third, false, 1); err != nil {
-			t.Error(err)
-		} else {
-			free()
-		}
-		three.End(nil)
-		want := "ask 3s\nask 4s\n  wait for a slot 4s behind=1 held_back=true\nask\n"
+		run("polish", 1, time.Second, same)()
+		// The spans are numbered as they start: 1 the write, 2 the research,
+		// 3 its wait, 4 the collect.
+		want := `write 2s
+research 4m42s
+  wait for a slot 4m32s after=4 behind=1 4 held_back=true
+collect 4m31s
+  wait for a slot 1s after=1 behind=1 held_back=false
+polish 1s
+`
 		if got := spans.Tree(); got != want {
 			t.Errorf("the spans are\n%s\nwant\n%s", got, want)
 		}

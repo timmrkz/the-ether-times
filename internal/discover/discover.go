@@ -441,13 +441,13 @@ func (f *Finder) find(ctx context.Context, after bool, tell func(Progress)) (Res
 	}
 	at, step := trace.Start(ctx, "follow the trails")
 	trailed := f.trails(at, &m, briefs, have, in.leave, looked, probed, now, room.trail, &res, told)
-	step.End(ctx.Err())
+	step.End(nil)
 	found := Candidates(f.Kinds, have, briefs, in.leave, now)
 	traced, ask := f.plan(briefs, in, now, room.searches)
 	res.Traced, res.Yours, res.Left = traced.Stories, traced.Yours, traced.Left
 	at, step = trace.Start(ctx, "search where stories started")
 	started := f.origins(at, &m, ask, have, in.leave, probed, after, &res, told)
-	step.End(ctx.Err())
+	step.End(nil)
 	found.Sources = append(found.Sources, traced.Sources...)
 	found.Sources = append(found.Sources, started.Sources...)
 	found.Sources = append(found.Sources, trailed.Sources...)
@@ -505,7 +505,7 @@ func (f *Finder) find(ctx context.Context, after bool, tell func(Progress)) (Res
 			res.LeftOut = append(res.LeftOut, LeftOut{Source: store.Source{Kind: store.KindSite, Address: site.Link, Why: site.why(), By: ByWires}, Failed: []string{why}})
 		}
 	}
-	step.End(ctx.Err())
+	step.End(nil)
 	if told != nil && len(sites) > 0 {
 		told(Progress{Step: StepSites, Done: res.Asked, Total: len(sites)})
 	}
@@ -522,7 +522,7 @@ func (f *Finder) find(ctx context.Context, after bool, tell func(Progress)) (Res
 	gave := yieldOf(kept(briefs, now))
 	at, step = trace.Start(ctx, "read what was found")
 	keep, read := f.readFound(at, &m, found.Sources, readPosts(briefs, have), probed, room.read, &res, told)
-	step.End(ctx.Err())
+	step.End(nil)
 	res.Read = read
 	stopped := ctx.Err() != nil
 	err = f.Store.Update(func(d *store.Data) error {
@@ -718,9 +718,7 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 			told(Progress{Step: StepRead, Done: i, Total: total})
 		}
 		src := c.Source
-		at, reading := trace.Start(ctx, "read a source", trace.Word("kind", string(src.Kind)))
-		newest, titles, recent, worth := f.newest(at, &src)
-		reading.End(ctx.Err())
+		newest, titles, recent, worth := f.newest(ctx, &src)
 		if ctx.Err() != nil {
 			break
 		}

@@ -18,6 +18,7 @@ package trace
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -34,10 +35,14 @@ const (
 	Failed Outcome = "failed"
 	// Stopped is work called off: by Stop, or since what it was for was.
 	Stopped Outcome = "stopped"
+	// Running is a run that has just begun, so one that never ends, cut
+	// by a crash or a quit, has its name all the same.
+	Running Outcome = "running"
 )
 
-// Ended is a span that is over, as its Recorder hears of it.
-type Ended struct {
+// Told is a span as its Recorder hears of it: as it ends, and a run, which
+// is part of none, as it begins too.
+type Told struct {
 	// ID is the span's own, unique in one start of the app. In is the
 	// span it is part of, and Run the outermost one, itself for that one,
 	// so every span of a run is found without walking up.
@@ -67,16 +72,16 @@ func Yes(key string, is bool) Field { return Field{key, is} }
 // Word is a word of the app's own, or an ID.
 func Word(key, word string) Field { return Field{key, word} }
 
-// Recorder hears of every span that ends on the contexts it is on.
+// Recorder hears of every span on the contexts it is on.
 type Recorder struct {
 	now  func() time.Time
-	hear func(Ended)
+	hear func(Told)
 	last atomic.Int64
 }
 
-// NewRecorder is a Recorder that tells the time by now and hands each span
-// that ends to hear, which is called from many goroutines at once.
-func NewRecorder(now func() time.Time, hear func(Ended)) *Recorder {
+// NewRecorder is a Recorder that tells the time by now and hands what it
+// hears to hear, which is called from many goroutines at once.
+func NewRecorder(now func() time.Time, hear func(Told)) *Recorder {
 	return &Recorder{now: now, hear: hear}
 }
 
@@ -122,6 +127,15 @@ func ID(ctx context.Context) string {
 	return ""
 }
 
+// Run is the ID of the run ctx is at work on, its outermost span, "" for
+// none.
+func Run(ctx context.Context) string {
+	if s := of(ctx); s != nil {
+		return s.run
+	}
+	return ""
+}
+
 // Start starts a span of the work name, part of the one ctx is at work on,
 // and gives the context its own parts are started on. Whoever starts it
 // ends it, once.
@@ -132,6 +146,9 @@ func Start(ctx context.Context, name string, fields ...Field) (context.Context, 
 	}
 	s := in.part(ctx, name, fields)
 	s.began = in.rec.now()
+	if s.in == "" {
+		s.rec.hear(s.told(s.began, 0, Running))
+	}
 	return context.WithValue(ctx, key{}, s), s
 }
 
@@ -146,11 +163,17 @@ func (s *Span) part(ctx context.Context, name string, fields []Field) *Span {
 }
 
 // Took records a span that somebody else timed, part of the one ctx is at
-// work on: llama-server says how long it read and how long it wrote. It is
-// done.
-func Took(ctx context.Context, name string, began time.Time, took time.Duration, fields ...Field) {
+// work on, and the error it ended with, nil for work that was done, also
+// when what it is part of was called off after it: llama-server says how
+// long it read and how long it wrote.
+func Took(ctx context.Context, name string, began time.Time, took time.Duration, err error, fields ...Field) {
 	if in := of(ctx); in != nil {
-		in.rec.hear(in.part(ctx, name, fields).over(began, took, Done))
+		s := in.part(ctx, name, fields)
+		outcome := Done
+		if err != nil {
+			outcome = s.outcome(err)
+		}
+		s.rec.hear(s.told(began, took, outcome))
 	}
 }
 
@@ -165,7 +188,9 @@ func (s *Span) Know(fields ...Field) {
 }
 
 // End says the work is over, with the error it ended with, nil for none.
-// Only the first End counts, so one put off with defer may follow another.
+// Work called off while it ran is stopped, whether it gave an error or kept
+// what it had and gave none. Only the first End counts, so one put off with
+// defer may follow another.
 func (s *Span) End(err error) {
 	if s == nil {
 		return
@@ -176,19 +201,39 @@ func (s *Span) End(err error) {
 		return
 	}
 	s.ended = true
-	outcome := Done
-	switch {
-	case err == nil:
-	case s.ctx.Err() != nil:
-		outcome = Stopped
-	default:
-		outcome = Failed
-	}
-	e := s.over(s.began, s.rec.now().Sub(s.began), outcome)
+	t := s.told(s.began, s.rec.now().Sub(s.began), s.outcome(err))
 	s.mu.Unlock()
-	s.rec.hear(e)
+	s.rec.hear(t)
 }
 
-func (s *Span) over(began time.Time, took time.Duration, outcome Outcome) Ended {
-	return Ended{ID: s.id, In: s.in, Run: s.run, Name: s.name, Began: began, Took: max(took, 0), Outcome: outcome, Fields: s.fields}
+// errPanicked is how work that panicked ended.
+var errPanicked = errors.New("the work panicked")
+
+// EndWith is End as the work's function returns, with the error at err by
+// then, nil for work that gives none: defer s.EndWith(&err). Work that
+// panics failed, whatever is at err, and the panic goes on.
+func (s *Span) EndWith(err *error) {
+	if p := recover(); p != nil {
+		s.End(errPanicked)
+		panic(p)
+	}
+	if err == nil {
+		err = new(error)
+	}
+	s.End(*err)
+}
+
+// outcome is how work that gave err ended.
+func (s *Span) outcome(err error) Outcome {
+	switch {
+	case s.ctx.Err() != nil:
+		return Stopped
+	case err != nil:
+		return Failed
+	}
+	return Done
+}
+
+func (s *Span) told(began time.Time, took time.Duration, outcome Outcome) Told {
+	return Told{ID: s.id, In: s.in, Run: s.run, Name: s.name, Began: began, Took: max(took, 0), Outcome: outcome, Fields: s.fields}
 }

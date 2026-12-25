@@ -168,7 +168,7 @@ func (f *follower) followLate(ctx context.Context, items []store.Item, room *sou
 	if len(line) > 0 {
 		var following *trace.Span
 		ctx, following = trace.Start(ctx, "follow the links left over", trace.Int("links", len(line)))
-		defer func() { following.End(ctx.Err()) }()
+		defer following.EndWith(nil)
 	}
 	out := map[string]lateLinks{}
 	var mu sync.Mutex

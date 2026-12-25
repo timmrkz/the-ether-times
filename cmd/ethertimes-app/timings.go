@@ -7,6 +7,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"ethertimes/engine"
 	"ethertimes/engine/trace"
 	"ethertimes/internal/stories"
 )
@@ -35,15 +36,6 @@ func startTimed(ctx context.Context, name string, pressed bool, fields ...trace.
 	return trace.Start(theTimes.On(ctx), name, fields...)
 }
 
-// endTimed ends the span s of a run on ctx that ended with err. One that was
-// stopped keeps what it did and gives no error, so ctx is asked too.
-func endTimed(ctx context.Context, s *trace.Span, err error) {
-	if err == nil {
-		err = ctx.Err()
-	}
-	s.End(err)
-}
-
 // failedWith is the error of a run that keeps why it failed as words, ""
 // when it did not.
 func failedWith(why string) error {
@@ -53,24 +45,27 @@ func failedWith(why string) error {
 	return errors.New(why)
 }
 
-// asksTimed is m with each ask a span: which ask it was, the print of its
-// standing instructions, which try, and whether the answer fitted.
-func asksTimed(m stories.Model) stories.Model {
+// asksTimed is a model that asks ask, each time a span: which ask it was,
+// the print of its standing instructions, which try, and whether the answer
+// fitted. The log has a line of it too, see askEnded.
+func asksTimed(ask func(ctx context.Context, a stories.Ask) (string, engine.Answer, error)) stories.Model {
 	return func(ctx context.Context, a stories.Ask) (string, error) {
 		ctx, asked := trace.Start(ctx, "ask", trace.Word("ask", a.Name), trace.Word("prompt", a.Print()), trace.Int("try", a.Try))
-		text, err := m(ctx, a)
+		text, answer, err := ask(ctx, a)
+		fits := err == nil && (a.Fits == nil || a.Fits(text) == nil)
 		if err == nil {
-			asked.Know(trace.Yes("fits", a.Fits == nil || a.Fits(text) == nil))
+			asked.Know(trace.Yes("fits", fits))
 		}
 		asked.End(err)
+		askEnded(trace.ID(ctx), a, answer, fits, err)
 		return text, err
 	}
 }
 
-// took writes the line of a span that ended, at the moment it did. One
-// that is part of none says the build too, so the times of two builds can
-// be told apart.
-func (l *appLog) took(e trace.Ended) {
+// took writes the line of a span that ended, at the moment it did, or of a
+// run that begins. One that is part of none says the build too, so the
+// times of two builds can be told apart.
+func (l *appLog) took(e trace.Told) {
 	lg := l.timesRoot.Load()
 	if lg == nil {
 		return

@@ -115,7 +115,7 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (_ review.Today, err e
 		name = "polish"
 	}
 	ctx, run := startTimed(ctx, name, true, trace.Word("story", id))
-	defer func() { endTimed(ctx, run, err) }()
+	defer run.EndWith(&err)
 	// The user waits on the Write they pressed, so research's asks wait
 	// while it runs, see engine.Machine.HoldBehind.
 	if s.holdBehind != nil {

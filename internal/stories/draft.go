@@ -1425,7 +1425,7 @@ const echoNamed = 3
 // the blurbs off the band, the copies and what the rules left out.
 func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, before []store.Draft, ask func(angles []Angle) Ask) (_ []store.Draft, err error) {
 	ctx, writing := trace.Start(ctx, "write the drafts", trace.Int("wanted", want))
-	defer func() { writing.End(err) }()
+	defer writing.EndWith(&err)
 	var (
 		drafts []store.Draft
 		copies []store.Draft

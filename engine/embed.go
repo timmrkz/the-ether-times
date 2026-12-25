@@ -204,7 +204,7 @@ func (host *modelHost) embed(e *Engine, ctx context.Context, m LocalModel) (stri
 // server m started.
 func (m *Embedding) Embed(ctx context.Context, texts []string) (points [][]float32, err error) {
 	ctx, s := trace.Start(ctx, "ask the embedding model", trace.Int("texts", len(texts)))
-	defer func() { s.End(err) }()
+	defer s.EndWith(&err)
 	out := make([][]float32, 0, len(texts))
 	for start := 0; start < len(texts); start += embedBatch {
 		batch := texts[start:min(start+embedBatch, len(texts))]

@@ -61,7 +61,7 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.Editor, as workAs) (_ review.Today, err error) {
 	pressed, behind := as.research && !as.taken, as.byApp
 	ctx, timing := startTimed(ctx, "research", pressed && !as.resumed, trace.Word("story", id), trace.Word("by", as.by()))
-	defer func() { endTimed(ctx, timing, err) }()
+	defer timing.EndWith(&err)
 	// The story may be carried into the next brief while the run goes, or
 	// waits its turn, and the run goes with it: everything it reads and
 	// tells is of the brief that holds the story then, issue 494.
@@ -218,7 +218,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	madeIn := time.Since(built)
 	var best []float64
 	run.Earlier, best = research.Related(at, s.earlierPoints.Embed(e.Embed, e.Embedder), story, items, earlier)
-	step.End(ctx.Err())
+	step.End(nil)
 	// The best scores say how near the line the closest earlier stories
 	// came, to set the line from a report.
 	theLog.line(zerolog.InfoLevel, "research").Int("items", len(items)).Bool("again", story.Found() != nil).Int64("waited_ms", time.Since(waited).Milliseconds()).
@@ -459,7 +459,7 @@ func (t *turn) takeAs(ctx context.Context, place func(int), behind bool) (func()
 	}
 	t.line = slices.Insert(t.line, at, w)
 	_, waiting := trace.Start(ctx, "wait in line", trace.Int("place", at+1))
-	defer func() { waiting.End(ctx.Err()) }()
+	defer waiting.EndWith(nil)
 	if at == len(t.line)-1 {
 		place(len(t.line))
 	} else {

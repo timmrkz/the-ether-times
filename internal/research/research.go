@@ -224,7 +224,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	st.earlier(r.Earlier)
 	at, step := trace.Start(ctx, "read the numbers")
 	c.Course, c.DayNews = st.numbers(at, r.Numbers, r.Archive, s, items)
-	step.End(ctx.Err())
+	step.End(nil)
 	// Asked beside every page, so it adds none to what the run may read. A
 	// story whose other questions are all answered reads on for it, up to
 	// that.
@@ -402,9 +402,10 @@ func (r Run) seek(ctx context.Context, st *state) int {
 	// Who searches says StepSearching once the web is asked: until then a
 	// question is picked, and nothing may be searched for at all.
 	r.doing(StepPlanning, "")
-	ctx, seeking := trace.Start(ctx, "search for an open question")
-	defer func() { seeking.End(ctx.Err()) }()
-	return st.found(r.Seek(ctx, clone(*st.res), open, func(link string) bool { return !st.read(clean(link)) }))
+	at, seeking := trace.Start(ctx, "search for an open question")
+	n := st.found(r.Seek(at, clone(*st.res), open, func(link string) bool { return !st.read(clean(link)) }))
+	seeking.End(nil)
+	return n
 }
 
 // questionsOf is the questions of Settings, and of a hack whose items

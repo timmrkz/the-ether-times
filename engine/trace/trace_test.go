@@ -3,6 +3,8 @@ package trace_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -27,7 +29,7 @@ func TestSpansTellWhereARunsTimeWent(t *testing.T) {
 	run, collect := trace.Start(ctx, "collect", trace.Word("act", "a41"))
 	reading, read := trace.Start(run, "read the sources")
 	clock.pass(2 * time.Second)
-	trace.Took(reading, "reading of one", clock.at.Add(-time.Second), time.Second, trace.Int("source", int64(7)))
+	trace.Took(reading, "reading of one", clock.at.Add(-time.Second), time.Second, nil, trace.Int("source", int64(7)))
 	read.Know(trace.Int("found", 12))
 	read.End(errors.New("the network went"))
 	read.End(nil)
@@ -67,9 +69,63 @@ func TestWorkCalledOffIsStoppedNotFailed(t *testing.T) {
 	whole.End(context.Cause(run))
 	_, hung := trace.Start(ctx, "read a source")
 	hung.End(context.DeadlineExceeded)
-	want := "research stopped\n  read a page stopped\nread a source failed\n"
+	// Work called off that kept what it had gives no error.
+	off, call := context.WithCancel(ctx)
+	_, kept := trace.Start(off, "find sources")
+	call()
+	kept.End(nil)
+	want := "research stopped\n  read a page stopped\nread a source failed\nfind sources stopped\n"
 	if got := spans.Tree(); got != want {
 		t.Errorf("the spans are\n%s\nwant\n%s", got, want)
+	}
+}
+
+// Work that panics gives no error, and did not do what it was to do. The
+// panic goes on to whoever recovers it.
+func TestWorkThatPanicsFailed(t *testing.T) {
+	t.Parallel()
+	ctx, spans := tracetest.On(context.Background(), (&steps{}).now)
+	work := func(panics bool, gives error) (err error) {
+		_, s := trace.Start(ctx, "write")
+		defer s.EndWith(&err)
+		if panics {
+			panic("no such place")
+		}
+		return gives
+	}
+	func() {
+		defer func() {
+			if v := recover(); v != "no such place" {
+				t.Errorf("the panic came out as %v", v)
+			}
+		}()
+		_ = work(true, nil)
+	}()
+	if work(false, nil) != nil || work(false, errors.New("no answer")) == nil {
+		t.Error("the work gives another error for being timed")
+	}
+	if got, want := spans.Tree(), "write failed\nwrite\nwrite failed\n"; got != want {
+		t.Errorf("the spans are\n%s\nwant\n%s", got, want)
+	}
+}
+
+// A run is told as it begins too, so one that a crash cuts has its name.
+// Its steps are told only as they end.
+func TestARunIsToldAsItBegins(t *testing.T) {
+	t.Parallel()
+	clock := &steps{at: time.Date(2026, 12, 25, 19, 25, 0, 0, time.UTC)}
+	var heard []string
+	ctx := trace.NewRecorder(clock.now, func(e trace.Told) {
+		heard = append(heard, fmt.Sprintf("%s %s %s %s %v", e.ID, e.Name, e.Took, e.Outcome, e.Fields))
+	}).On(context.Background())
+	run, whole := trace.Start(ctx, "research", trace.Word("story", "s1"))
+	_, part := trace.Start(run, "read a page")
+	clock.pass(time.Second)
+	part.End(nil)
+	whole.End(nil)
+	want := []string{"1 research 0s running [{story s1}]", "2 read a page 1s done []", "1 research 1s done [{story s1}]"}
+	if !slices.Equal(heard, want) {
+		t.Errorf("heard %q, want %q", heard, want)
 	}
 }
 
@@ -79,9 +135,9 @@ func TestNothingIsTimedWithNoRecorder(t *testing.T) {
 	var none *trace.Recorder
 	ctx, s := trace.Start(none.On(context.Background()), "collect")
 	s.Know(trace.Yes("again", true))
-	trace.Took(ctx, "read", time.Time{}, time.Second)
+	trace.Took(ctx, "read", time.Time{}, time.Second, nil)
 	s.End(nil)
-	if s != nil || trace.ID(ctx) != "" {
+	if s != nil || trace.ID(ctx) != "" || trace.Run(ctx) != "" {
 		t.Errorf("a span %v with ID %q on a context with no recorder", s, trace.ID(ctx))
 	}
 }
@@ -108,7 +164,7 @@ func TestSpansSideBySideEachKeepTheirOwn(t *testing.T) {
 	if len(got) != 101 {
 		t.Fatalf("%d spans, want 101", len(got))
 	}
-	of := map[string]trace.Ended{}
+	of := map[string]trace.Told{}
 	for _, e := range got {
 		of[e.ID] = e
 	}
@@ -123,7 +179,7 @@ func TestSpansSideBySideEachKeepTheirOwn(t *testing.T) {
 }
 
 func BenchmarkSpan(b *testing.B) {
-	ctx := trace.NewRecorder(func() time.Time { return time.Time{} }, func(trace.Ended) {}).On(context.Background())
+	ctx := trace.NewRecorder(func() time.Time { return time.Time{} }, func(trace.Told) {}).On(context.Background())
 	run, _ := trace.Start(ctx, "collect")
 	b.ReportAllocs()
 	for b.Loop() {

@@ -104,20 +104,20 @@ func (f *finding) start() SourceFinding {
 	}
 	// Continue after a batch stopped by hand carries on the batch.
 	if last := f.now().Last; last != nil && last.Stopped && last.After && f.batch != nil {
-		return f.begin(f.batch, true)
+		return f.begin(f.batch, true, true)
 	}
-	return f.begin(f.finder.Find, false)
+	return f.begin(f.finder.Find, false, true)
 }
 
 // after begins the batch a collection ends with, unless a run goes: one
 // the user pressed is never stopped for it, and covers it.
 func (f *finding) after() {
 	if f.batch != nil {
-		f.begin(f.batch, true)
+		f.begin(f.batch, true, false)
 	}
 }
 
-func (f *finding) begin(find func(context.Context, func(discover.Progress)) (discover.Result, error), after bool) SourceFinding {
+func (f *finding) begin(find func(context.Context, func(discover.Progress)) (discover.Result, error), after, pressed bool) SourceFinding {
 	f.mu.Lock()
 	if f.state.Running || f.closed {
 		st := f.state
@@ -128,16 +128,16 @@ func (f *finding) begin(find func(context.Context, func(discover.Progress)) (dis
 	f.running = running
 	return f.launch(SourceFinding{Running: true, After: after, Last: f.state.Last}, func(ctx context.Context, cancel context.CancelFunc) {
 		defer close(running)
-		f.run(ctx, cancel, find, after)
+		f.run(ctx, cancel, find, after, pressed)
 	})
 }
 
 // run is one search, behind a recover: a run that panics ends with its
 // reason, and the app carries on.
-func (f *finding) run(ctx context.Context, cancel context.CancelFunc, find func(context.Context, func(discover.Progress)) (discover.Result, error), after bool) {
+func (f *finding) run(ctx context.Context, cancel context.CancelFunc, find func(context.Context, func(discover.Progress)) (discover.Result, error), after, pressed bool) {
 	started := time.Now()
 	end := SourceFindingEnd{}
-	ctx, timing := startTimed(ctx, "find sources", !after, trace.Yes("after", after))
+	ctx, timing := startTimed(ctx, "find sources", pressed, trace.Yes("after", after))
 	defer f.runs.Done()
 	defer func() {
 		if v := recover(); v != nil {
@@ -145,7 +145,7 @@ func (f *finding) run(ctx context.Context, cancel context.CancelFunc, find func(
 			end.Error = fmt.Sprintf("Finding sources stopped unexpectedly: %v", v)
 		}
 		// Before cancel, which would make it look stopped.
-		endTimed(ctx, timing, failedWith(end.Error))
+		timing.End(failedWith(end.Error))
 		cancel()
 		if end.At.IsZero() {
 			end.At = time.Now()

@@ -209,10 +209,7 @@ search where stories started
 ask the sites sites=1
   ask a site
 read what was found
-  read a source kind=feed
-  read a source kind=github
-  read a source kind=github
-  read a source kind=x
+  read a source kind=feed found=1
 `; got != want {
 		t.Errorf("the spans are\n%s\nwant\n%s", got, want)
 	}

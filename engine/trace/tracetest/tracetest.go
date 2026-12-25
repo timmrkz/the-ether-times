@@ -16,14 +16,17 @@ import (
 // Spans are the spans that ended on a test's context.
 type Spans struct {
 	mu  sync.Mutex
-	all []trace.Ended
+	all []trace.Told
 }
 
 // On is ctx with a Recorder that tells the time by now, and the spans it
 // hears of.
 func On(ctx context.Context, now func() time.Time) (context.Context, *Spans) {
 	s := &Spans{}
-	return trace.NewRecorder(now, func(e trace.Ended) {
+	return trace.NewRecorder(now, func(e trace.Told) {
+		if e.Outcome == trace.Running {
+			return
+		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.all = append(s.all, e)
@@ -31,11 +34,11 @@ func On(ctx context.Context, now func() time.Time) (context.Context, *Spans) {
 }
 
 // All are the spans that ended, in the order they were started.
-func (s *Spans) All() []trace.Ended {
+func (s *Spans) All() []trace.Told {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	all := slices.Clone(s.all)
-	slices.SortFunc(all, func(a, b trace.Ended) int { return int(order(a.ID) - order(b.ID)) })
+	slices.SortFunc(all, func(a, b trace.Told) int { return int(order(a.ID) - order(b.ID)) })
 	return all
 }
 

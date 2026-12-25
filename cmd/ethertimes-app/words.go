@@ -110,7 +110,7 @@ func (s *EtherTimes) checkWords(brief, id string) {
 			defer func() { s.wordChecks.ended(ctx, id, w.Key, found) }()
 			at, run := startTimed(ctx, "check the user's words", false, trace.Word("story", id))
 			found, err = s.askWords(at, e, w, id)
-			endTimed(ctx, run, err)
+			run.End(err)
 			if ctx.Err() != nil {
 				// The words changed again, and a check of them runs.
 				return

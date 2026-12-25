@@ -570,12 +570,28 @@ func TestTheLogSaysHowEachAskEnded(t *testing.T) {
 		}
 		return true, nil
 	})
-	askEnded(context.Background(), ask, engine.Answer{Finish: "stop", Took: 1500 * time.Millisecond, PromptTokens: 900, Written: 40, Kept: 700}, "whole", nil)
-	askEnded(context.Background(), ask, engine.Answer{Finish: "length"}, "cut", nil)
-	askEnded(context.Background(), ask, engine.Answer{}, "", errors.New("the local model did not answer"))
-	askEnded(context.Background(), ask, engine.Answer{Finish: "length", Written: 1200}, "", errors.New("the local model wrote nothing"))
-	ctx, _ := trace.Start(trace.NewRecorder(func() time.Time { return testNow }, func(trace.Ended) {}).On(context.Background()), "ask")
-	askEnded(ctx, ask, engine.Answer{}, "", context.Canceled)
+	var text string
+	var answer engine.Answer
+	var err error
+	m := asksTimed(func(context.Context, stories.Ask) (string, engine.Answer, error) { return text, answer, err })
+	for _, one := range []struct {
+		text   string
+		answer engine.Answer
+		err    error
+	}{
+		{"whole", engine.Answer{Finish: "stop", Took: 1500 * time.Millisecond, PromptTokens: 900, Written: 40, Kept: 700}, nil},
+		{"cut", engine.Answer{Finish: "length"}, nil},
+		{"", engine.Answer{}, errors.New("the local model did not answer")},
+		{"", engine.Answer{Finish: "length", Written: 1200}, errors.New("the local model wrote nothing")},
+	} {
+		text, answer, err = one.text, one.answer, one.err
+		if got, gave := m(context.Background(), ask); got != text || gave != err {
+			t.Errorf("the ask gave %q, %v, want %q, %v", got, gave, text, err)
+		}
+	}
+	// One that is timed names its span, the first here.
+	text, answer, err = "", engine.Answer{}, context.Canceled
+	_, _ = m(trace.NewRecorder(func() time.Time { return testNow }, func(trace.Told) {}).On(context.Background()), ask)
 	lines := read()
 	if len(lines) != 5 {
 		t.Fatalf("%d lines, want one an ask: %v", len(lines), lines)

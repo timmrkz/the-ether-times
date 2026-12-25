@@ -502,6 +502,9 @@ func askChecked[T any](ctx context.Context, e *Editor, r *Result, a Ask, parse f
 	return none, false
 }
 
+// errUnchecked is a check of drafts that did not answer, or was stopped.
+var errUnchecked = errors.New("the check of the drafts gave no answer")
+
 // checked is drafts, just written, as they go on their cards: looked at
 // sentence by sentence with check, each doubted sentence written as the
 // sources have it, and looked at again. Only the sentence changes, so no
@@ -515,11 +518,13 @@ func askChecked[T any](ctx context.Context, e *Editor, r *Result, a Ask, parse f
 // the drafts as they are and marks nothing: Tim reads the sources
 // himself.
 func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, check func(drafts []store.Draft) factCheck) []store.Draft {
+	var err error
 	ctx, checking := trace.Start(ctx, "check the facts")
-	defer func() { checking.End(ctx.Err()) }()
+	defer checking.EndWith(&err)
 	c := check(drafts)
 	rulings, ok := e.lookTwice(ctx, r, c)
 	if !ok {
+		err = errUnchecked
 		return drafts
 	}
 	var at []int
@@ -534,12 +539,14 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 	r.Doubted += len(at)
 	mends, ok := askChecked(ctx, e, r, c.mendAsk(at), func(answer string) ([]mend, error) { return ParseMends(answer, at) })
 	if !ok {
+		err = errUnchecked
 		return drafts
 	}
 	drafts, swaps := mended(r, drafts, c, at, mends, rulings)
 	now := check(drafts)
 	again, ok := e.look(ctx, r, now)
 	if !ok {
+		err = errUnchecked
 		return drafts
 	}
 	for k, i := range at {

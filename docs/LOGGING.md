@@ -260,7 +260,8 @@ jq -c 'select(.msg | test("reach the screen|took [0-9]+ ms|was slow"))' app.log
 ## Timings
 
 How long the work took, down to what an ask of the language model waited
-for, is in `timings.log`, a line for each step as it ends:
+for, is in `timings.log`, a line for each step as it ends, and one more for
+a run, the outermost step, as it begins:
 
 ```json
 {"time":"2026-12-25T19:25:07.512+01:00","run":"9f3a01","span":"2f","in":"2e","of":"1","name":"ask","began":"2026-12-25T19:25:01.100+01:00","ms":6412,"end":"done","ask":"the notes of a page","prompt":"ccb27887","try":1,"fits":true}
@@ -273,16 +274,17 @@ for, is in `timings.log`, a line for each step as it ends:
 | `span` | the step's own ID, one of a kind within a start of the app |
 | `in`, `of` | the step it is part of, and the outermost one. That one has neither, and says the `build`, and the `act` when a press began it |
 | `name` | what it is, in the app's own words |
-| `end` | `done`, `failed`, or `stopped` when the work was called off. Why it failed is in the log |
+| `end` | `done`, `failed`, or `stopped` when the work was called off while it ran. Why it failed is in the log. `running` is the line of a run that begins |
 
 What the steps are, each inside the one before it:
 
 - **collect**: read the sources, with each source, each link followed and
-  each wait to ask again, finish asking the embedding model, look at the
-  field, and work on the stories: group, take in the bookmarked, judge with
+  each wait to ask again, forget old items, finish asking the embedding
+  model, move the sources on, look at the field, and work on the stories: group, take in the bookmarked, judge with
   each story, draft with each story, mark what can wait, queue and take in.
   Continue and what an act asks for again is a **work on the stories** by
-  itself.
+  itself. A source's time holds the pauses its reader keeps between two
+  calls.
 - **research**, `by` a press, a story taken in, the app or a relaunch: wait
   in line with the `place`, read the earlier briefs, read the numbers, each
   turn with the pages read and noted, search for an open question, join the
@@ -291,21 +293,28 @@ What the steps are, each inside the one before it:
   the drafts, check the facts.
 - **find sources**, `after` a collection or not: follow the trails, search
   where stories started, ask the sites, read what was found.
-- **ask**, in all of them: wait for a slot, `behind` the asks that held
-  one, by their `span`, and `held_back` when it gave way to what the user
-  waits on, load the language model or wait for it to load, read the
+- **ask**, in all of them: wait for a slot, with how many asks had one
+  before it, `after`, the runs they were part of, `behind`, by their
+  `span`, and `held_back` when a Collect's judging or a Write held it
+  back, load the language model or wait for it to load, read the
   prompt, with the `tokens` it read and those `kept` from the ask before,
   and write the answer. What is left of an ask is the server getting to
-  it. The embedding model says start and ask, with how many `texts`.
+  it. One that was stopped or failed has the first word it wrote as the
+  line between the two, so its reading holds that rest too. The embedding model says start and ask, with how many `texts`.
+- **load the language model** is a run by itself when the app loads it ahead
+  of any ask, as it opens.
 
 Steps run beside each other, so what is in a step may add up to more than
-it took. A run cut by a crash has no line, and its steps name it in `of`.
+it took. A run cut by a crash or a quit has its `running` line alone, with
+the steps that ended.
 The file holds IDs, numbers and the app's own words, never a word of an item, a story, a note
 or a draft, nor an address or an error.
 
 ```sh
 # the runs, the slowest first
-jq -sc 'map(select(.in == null)) | sort_by(-.ms)[] | {began, name, ms, end, span, run}' timings.log
+jq -sc 'map(select(.in == null and .end != "running")) | sort_by(-.ms)[] | {began, name, ms, end, span, run}' timings.log
+# the runs that never ended
+jq -sc 'map(select(.in == null)) | group_by([.run, .span])[] | select(length == 1)[0] | {began, name, story, build, span, run}' timings.log
 # where the time of one run went, by step
 jq -sc 'map(select(.of == "<span>" and .run == "<run>")) | group_by(.name)[] | {name: .[0].name, times: length, ms: (map(.ms) | add)}' timings.log
 # what each kind of ask costs the language model

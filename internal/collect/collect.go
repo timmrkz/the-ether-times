@@ -427,7 +427,10 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	// read is written: a brief that cannot be written now keeps its
 	// words until the next collection, and the day's items are not lost
 	// for it.
-	if w.result.Forgot, err = c.Store.Forget(now.Add(-Kept)); err != nil {
+	_, forgetting := trace.Start(ctx, "forget old items")
+	w.result.Forgot, err = c.Store.Forget(now.Add(-Kept))
+	forgetting.End(err)
+	if err != nil {
 		w.result.ForgetFailed = err.Error()
 	}
 	w.result.Followed = fl.following()

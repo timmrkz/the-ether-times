@@ -127,7 +127,7 @@ func TestAskTellsReadingFromWriting(t *testing.T) {
 	t.Parallel()
 	for timings, want := range map[string]string{
 		`{"prompt_ms":1500.5,"predicted_ms":6000}`: "read the prompt 1.5005s tokens=24 kept=96\nwrite the answer 6s tokens=9\n",
-		`{"prompt_ms":-3,"predicted_ms":9e30}`:     "read the prompt tokens=24 kept=96\nwrite the answer 10s tokens=9\n",
+		`{"prompt_ms":-3,"predicted_ms":9e30}`:     "read the prompt tokens=24 kept=96\nwrite the answer 20s tokens=9\n",
 		`{}`:                                       "read the prompt tokens=24 kept=96\nwrite the answer tokens=9\n",
 	} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -145,11 +145,83 @@ func TestAskTellsReadingFromWriting(t *testing.T) {
 		if got := spans.Tree(); got != want {
 			t.Errorf("with %s the spans are\n%s\nwant\n%s", timings, got, want)
 		}
-		// Asked at 10 s and answered at 20 s, and the writing ends with it.
-		if last := spans.All()[1]; !last.Began.Add(last.Took).Equal(time.Unix(20, 0)) {
+		// Asked at 10 s, its first word at 20 s and answered at 30 s, and the
+		// writing ends with it.
+		if last := spans.All()[1]; !last.Began.Add(last.Took).Equal(time.Unix(30, 0)) {
 			t.Errorf("with %s the writing ended at %v, want with the answer", timings, last.Began.Add(last.Took))
 		}
 	}
+}
+
+// An ask that is stopped or fails while the server reads or writes says
+// which of the two it was at and for how long, though the server never says
+// its own times: those are the slow asks worth looking at. The clock moves
+// on 10 s at every look: asked, at the first word, and at the end.
+func TestAnAskCutShortTellsHowFarItCame(t *testing.T) {
+	t.Parallel()
+	for says, want := range map[string]string{
+		"": "read the prompt 10s failed\n",
+		`data: {"choices":[{"delta":{"role":"assistant","content":null}}]}` + "\n\n":                              "read the prompt 10s failed\n",
+		`data: {"choices":[{"delta":{"content":"ye"}}]}` + "\n\n":                                                 "read the prompt 10s\nwrite the answer 10s failed\n",
+		`data: {"choices":[{"delta":{"content":"","reasoning_content":"Is"}}]}` + "\n\n":                          "read the prompt 10s\nwrite the answer 10s failed\n",
+		`data: {"choices":[{"delta":{"content":"ye"}}]}` + "\n\n" + `data: {"error":{"message":"gone"}}` + "\n\n": "read the prompt 10s\nwrite the answer 10s failed\n",
+	} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, says) }))
+		e := askEngine()
+		e.Clock = &stepClock{heldClock: heldClock{armed: make(chan struct{}, 1)}, step: 10 * time.Second}
+		ctx, spans := tracetest.On(context.Background(), e.Clock.Now)
+		_, err := e.Ask(ctx, Options{LLMURL: server.URL}, Question{Messages: []Message{{"user", "Is it?"}}, MaxTokens: 400})
+		server.Close()
+		if err == nil {
+			t.Fatalf("an answer of %q is whole", says)
+		}
+		if got := spans.Tree(); got != want {
+			t.Errorf("after %q the spans are\n%s\nwant\n%s", says, got, want)
+		}
+	}
+}
+
+// Stopped while it writes, the writing is what was stopped.
+func TestAnAskStoppedWhileItWritesSaysSo(t *testing.T) {
+	t.Parallel()
+	wrote, let := make(chan struct{}), make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `data: {"choices":[{"delta":{"content":"ye"}}]}`+"\n\n")
+		w.(http.Flusher).Flush()
+		<-let
+	}))
+	defer server.Close()
+	defer close(let)
+	e := askEngine()
+	clock := &stepClock{heldClock: heldClock{armed: make(chan struct{}, 1)}, step: 10 * time.Second}
+	e.Clock = &toldClock{stepClock: clock, looks: 2, told: wrote}
+	ctx, stop := context.WithCancel(context.Background())
+	go func() {
+		<-wrote
+		stop()
+	}()
+	ctx, spans := tracetest.On(ctx, clock.Now)
+	if _, err := e.Ask(ctx, Options{LLMURL: server.URL}, Question{Messages: []Message{{"user", "Is it?"}}, MaxTokens: 400}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("the ask stopped said %v", err)
+	}
+	if got, want := spans.Tree(), "read the prompt 10s\nwrite the answer 10s stopped\n"; got != want {
+		t.Errorf("the spans are\n%s\nwant\n%s", got, want)
+	}
+}
+
+// toldClock is a clock that says when it was looked at looks times.
+type toldClock struct {
+	*stepClock
+	looks int32
+	seen  atomic.Int32
+	told  chan struct{}
+}
+
+func (c *toldClock) Now() time.Time {
+	if c.seen.Add(1) == c.looks {
+		defer close(c.told)
+	}
+	return c.stepClock.Now()
 }
 
 func TestAskSaysWhatTheServerRefused(t *testing.T) {
@@ -296,7 +368,7 @@ func FuzzReadAnswer(f *testing.F) {
 	f.Add("data: {\"choices\":[{\"delta\":{\"content\":null},\"finish_reason\":\"length\"}]}\n")
 	f.Add(sure("right", map[string]float64{"right": 0.6, "wrong": 0.4}) + "data: [DONE]\n")
 	f.Fuzz(func(t *testing.T, s string) {
-		a, err := readAnswer(strings.NewReader(s), func() {})
+		a, err := readAnswer(strings.NewReader(s), func() {}, func() {})
 		if err == nil && len(a.Text) > maxAnswer {
 			t.Errorf("an answer of %d bytes", len(a.Text))
 		}

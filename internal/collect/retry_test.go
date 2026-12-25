@@ -100,6 +100,7 @@ wait to ask again sources=1
 read a source failed source=4 kind=feed try=3 found=0
 save what was read
 save what was read
+forget old items
 `; got != want {
 		t.Errorf("the spans are\n%s\nwant\n%s", got, want)
 	}

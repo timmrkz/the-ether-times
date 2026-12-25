@@ -271,6 +271,9 @@ other side relies on, and the pull request says so.
   and a newer build both read. What a build does not know in
   `ethertimes.json` it writes back as it was, `store.Newer`.
 - The update feed, which the builds people run read.
+- The names and fields of `timings.log`, see Timings in
+  [LOGGING.md](LOGGING.md#timings). Lines of older builds stay for weeks, so
+  a step renamed is two steps to whatever reads them.
 - `x.Callback`, the address X sends the browser back to, which is
   written into the app's settings in console.x.com by the user's hand,
   so a change to it signs nobody in until they change it there too.

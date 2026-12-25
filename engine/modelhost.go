@@ -255,7 +255,7 @@ func (e *Engine) hold(ctx context.Context, m LocalModel, size int,
 			case <-h.ready:
 				other.End(nil)
 			case <-ctx.Done():
-				other.End(ctx.Err())
+				other.End(nil)
 				h.release(0)
 				return "", nil, ctx.Err()
 			}
@@ -291,7 +291,7 @@ func (e *Engine) hold(ctx context.Context, m LocalModel, size int,
 			case <-wait:
 			case <-ctx.Done():
 			}
-			busy.End(ctx.Err())
+			busy.End(nil)
 			host.mu.Lock()
 			host.waiting--
 			host.news.WakeLocked()

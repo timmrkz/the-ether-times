@@ -245,16 +245,21 @@ func (e *Engine) askAt(ctx context.Context, url string, q Question) (Answer, err
 	started := e.Clock.Now()
 	response, err := e.localClient().Do(request)
 	if err != nil {
-		return Answer{}, gaveUp(renderErr("the local model did not answer: %s", runes.Scrub(err.Error(), 200)))
+		err = gaveUp(renderErr("the local model did not answer: %s", runes.Scrub(err.Error(), 200)))
+		cutShort(ctx, started, time.Time{}, e.Clock.Now(), err)
+		return Answer{}, err
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
 		raw, _ := io.ReadAll(io.LimitReader(response.Body, 1<<20))
 		return Answer{}, renderErr("the local model reported an error: %s", runes.Scrub(refusal(response.StatusCode, raw), 400))
 	}
-	a, err := readAnswer(response.Body, watch)
+	var began time.Time
+	a, err := readAnswer(response.Body, watch, func() { began = e.Clock.Now() })
 	if err != nil {
-		return Answer{}, gaveUp(err)
+		err = gaveUp(err)
+		cutShort(ctx, started, began, e.Clock.Now(), err)
+		return Answer{}, err
 	}
 	a.Took = e.Clock.Now().Sub(started)
 	a.timed(ctx, started)
@@ -276,8 +281,21 @@ func (a Answer) timed(ctx context.Context, started time.Time) {
 	writing := min(max(a.writing, 0), a.Took)
 	reading := min(max(a.reading, 0), a.Took-writing)
 	wrote := started.Add(a.Took - writing)
-	trace.Took(ctx, "read the prompt", wrote.Add(-reading), reading, trace.Int("tokens", a.PromptTokens-a.Kept), trace.Int("kept", a.Kept))
-	trace.Took(ctx, "write the answer", wrote, writing, trace.Int("tokens", a.Written))
+	trace.Took(ctx, "read the prompt", wrote.Add(-reading), reading, nil, trace.Int("tokens", a.PromptTokens-a.Kept), trace.Int("kept", a.Kept))
+	trace.Took(ctx, "write the answer", wrote, writing, nil, trace.Int("tokens", a.Written))
+}
+
+// cutShort records the parts of an answer asked for at started that ended
+// with err at ended, before the server said its own times. Its first word
+// came at began, zero for none, so the reading holds what the server took
+// to get to it too.
+func cutShort(ctx context.Context, started, began, ended time.Time, err error) {
+	if began.IsZero() {
+		trace.Took(ctx, "read the prompt", started, ended.Sub(started), err)
+		return
+	}
+	trace.Took(ctx, "read the prompt", started, began.Sub(started), nil)
+	trace.Took(ctx, "write the answer", began, ended.Sub(began), err)
 }
 
 // refusal is what llama-server said when it answered status with raw.
@@ -298,6 +316,9 @@ type piece struct {
 	Choices []struct {
 		Delta struct {
 			Content *string `json:"content"`
+			// Thinking is what it writes before its answer, read only to
+			// know that it writes.
+			Thinking *string `json:"reasoning_content"`
 		} `json:"delta"`
 		FinishReason *string `json:"finish_reason"`
 		Logprobs     *struct {
@@ -330,15 +351,19 @@ func milliseconds(ms float64) time.Duration {
 	return time.Duration(min(max(ms, 0), 3.6e6) * float64(time.Millisecond))
 }
 
+// said tells whether a piece brings any of the words at s.
+func said(s *string) bool { return s != nil && *s != "" }
+
 // maxAnswer is the most of an answer that is read, in bytes. A round of
 // drafts writes a few kilobytes.
 const maxAnswer = 1 << 20
 
 // readAnswer reads the server's events, a line "data: {...}" each, until
-// "data: [DONE]". came is told whenever anything arrives. What the model
-// writes is untrusted: it is kept as text, for whoever asked to read
-// with a parser made for it.
-func readAnswer(r io.Reader, came func()) (Answer, error) {
+// "data: [DONE]". came is told whenever anything arrives, and wrote once,
+// with the first word the model writes. What it writes is untrusted: it is
+// kept as text, for whoever asked to read with a parser made for it.
+func readAnswer(r io.Reader, came, wrote func()) (Answer, error) {
+	wrote = sync.OnceFunc(wrote)
 	var a Answer
 	var text strings.Builder
 	finished := false
@@ -363,6 +388,9 @@ func readAnswer(r io.Reader, came func()) (Answer, error) {
 			return Answer{}, renderErr("the local model reported an error: %s", runes.Scrub(p.Error.Message, 400))
 		}
 		for _, choice := range p.Choices {
+			if said(choice.Delta.Content) || said(choice.Delta.Thinking) {
+				wrote()
+			}
 			if choice.Delta.Content != nil {
 				text.WriteString(*choice.Delta.Content)
 			}
