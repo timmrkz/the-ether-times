@@ -273,3 +273,36 @@ func BenchmarkWordsLean(b *testing.B) {
 		}
 	}
 }
+
+// Issue 567: a date with no year is the nearest one, across New Year too,
+// and only the name of a month is one.
+func TestADateWithNoYearIsTheNearest(t *testing.T) {
+	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 12, 0, 0, 0, time.UTC) }
+	for _, c := range []struct {
+		text        string
+		on          time.Time
+		same, ahead int
+	}{
+		{"the upgrade goes live on 14 january", day(2026, 12, 28), 0, 1},
+		{"the upgrade goes live on jan. 14", day(2026, 12, 28), 0, 1},
+		{"the bridge opens on january 1st", day(2026, 12, 31), 1, 0},
+		{"the bridge was drained on 31 december", day(2027, 1, 1), 1, 0},
+		{"the vote ended on 20 december", day(2027, 1, 4), 0, 0},
+		{"the vote ended on 20 december 2026", day(2027, 1, 4), 0, 0},
+		{"the vote ends on 20 december 2027", day(2027, 1, 4), 0, 1},
+		{"the vote ended on 3 march", day(2027, 5, 10), 0, 0},
+		{"the call on 9 sept, then on 24 oct.", day(2027, 9, 8), 1, 1},
+		{"the fork is on 29 february", day(2027, 12, 20), 0, 1},
+		{"the fork is on 29 february", day(2026, 12, 20), 0, 0},
+		{"the call on 31 june", day(2027, 6, 30), 0, 0},
+		{"the call on 0 june and on 45 june", day(2027, 6, 1), 0, 0},
+		{"the fund trades on 30 decentralized exchanges", day(2026, 12, 24), 0, 0},
+		{"it lists 10 markets", day(2027, 1, 4), 0, 0},
+		{"it took 24 decisions", day(2026, 12, 24), 0, 0},
+		{"it joined 5 novel and 3 separate chains", day(2026, 11, 1), 0, 0},
+	} {
+		if same, ahead := dates(c.text, c.on); same != c.same || ahead != c.ahead {
+			t.Errorf("%s, read on %s: %d of the day and %d ahead, want %d and %d", c.text, c.on.Format("2 Jan 2006"), same, ahead, c.same, c.ahead)
+		}
+	}
+}
