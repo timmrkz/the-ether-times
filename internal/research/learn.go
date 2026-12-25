@@ -69,10 +69,15 @@ func (l *Learned) rate(form string) float64 {
 // leaves says the site of link is left alone.
 func (l *Learned) leaves(link string) bool { return l != nil && slices.Contains(l.Left, host(link)) }
 
+// leftFor is how long a site that refused twice is left alone after the
+// last time, as the user chose on 25 December 2026 over 20 briefs, which was
+// too long.
+const leftFor = 5 * 24 * time.Hour
+
 // siteAsk is one time a site was asked for a page, and whether it let the
 // app in to nothing. A site whose last two asks were refused is left alone
-// until they are store.ProbationBriefs briefs old: of the 22 such asks up
-// to 24 December 2026, 21 failed again.
+// for leftFor: of the 22 such asks up to 24 December 2026, 21 failed again.
+// Then it is asked again, and one more no leaves it alone as long.
 type siteAsk struct {
 	link    string
 	at      time.Time
@@ -176,8 +181,8 @@ func wasChosen(r store.Read, s store.Story, items []store.Item) bool {
 
 // learnedOf is what the lessons teach together, the newest brief first. The
 // brief researched, open, teaches only which sites let research in: its
-// wordings are still changing.
-func learnedOf(lessons []lesson, open lesson) *Learned {
+// wordings are still changing. now is when the run starts, for leftFor.
+func learnedOf(lessons []lesson, open lesson, now time.Time) *Learned {
 	out := &Learned{}
 	var asks []siteAsk
 	forms := map[string]Paid{}
@@ -202,16 +207,18 @@ func learnedOf(lessons []lesson, open lesson) *Learned {
 	// A story queued takes its research into the next brief, so two briefs
 	// may tell of one ask.
 	asks = slices.CompactFunc(asks, func(a, b siteAsk) bool { return a.link == b.link && a.at.Equal(b.at) })
-	refused := map[string]int{}
+	refused, last := map[string]int{}, map[string]time.Time{}
 	for _, a := range asks {
+		site := host(a.link)
+		last[site] = a.at
 		if a.refused {
-			refused[host(a.link)]++
+			refused[site]++
 		} else {
-			refused[host(a.link)] = 0
+			refused[site] = 0
 		}
 	}
 	for site, n := range refused {
-		if n >= 2 {
+		if n >= 2 && now.Sub(last[site]) < leftFor {
 			out.Left = append(out.Left, site)
 		}
 	}

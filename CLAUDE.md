@@ -798,7 +798,7 @@ messages, pull request text, code comments and chat replies.
   how close it is in meaning to the news and to the story's open questions, and by what such pages gave the last 20
   briefs. What each of these counts it learns again after every brief, and
   uses only once that chose better on pages it never saw. It leaves a site that refused it
-  twice alone for 20 briefs, as they picked on 25 December 2026. Before its last turn it looks
+  twice alone for five days, as they asked on 25 December 2026. Before its last turn it looks
   through what the app kept, the facts found for other stories too, as the
   user asked on 25 December 2026, and only then on the
   web for the one question still open its drafts need most, what the note

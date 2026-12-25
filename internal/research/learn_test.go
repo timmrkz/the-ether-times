@@ -24,7 +24,13 @@ func shelfOf(bs ...store.Brief) *shelfBriefs {
 // learnedFrom is what the briefs of s teach a run on brief.
 func learnedFrom(t *testing.T, sh *Shelf, s *shelfBriefs, brief string) *Learned {
 	t.Helper()
-	_, _, l, err := sh.For(s, brief)
+	return learnedAt(t, sh, s, brief, day)
+}
+
+// learnedAt is learnedFrom for a run that starts at now.
+func learnedAt(t *testing.T, sh *Shelf, s *shelfBriefs, brief string, now time.Time) *Learned {
+	t.Helper()
+	_, _, l, err := sh.For(s, brief, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,8 +129,8 @@ func TestAPageOfAnEarlierBuildTeachesToo(t *testing.T) {
 }
 
 // A site that let research in to nothing the last two times it was asked is
-// left alone until those are 20 briefs old, whatever leads to it: 21 of the
-// 22 such asks until 24 December 2026 failed again. One page of it read
+// left alone for five days, whatever leads to it: 21 of the 22 such asks
+// until 24 December 2026 failed again. Then one more no is enough again. One page of it read
 // in between, or a refusal told of twice, since a queued story takes its
 // research along, leaves nothing alone.
 func TestASiteThatRefusedTwiceIsLeftAlone(t *testing.T) {
@@ -136,7 +142,7 @@ func TestASiteThatRefusedTwiceIsLeftAlone(t *testing.T) {
 		return store.Read{Link: link, At: at, Failed: "the site answered 403 Forbidden"}
 	}
 	var bs []store.Brief
-	for d := range store.ProbationBriefs + 2 {
+	for d := range 4 {
 		at := day.AddDate(0, 0, d)
 		b := store.Brief{ID: at.Format("2006-01-02")}
 		var trail []store.Read
@@ -160,14 +166,23 @@ func TestASiteThatRefusedTwiceIsLeftAlone(t *testing.T) {
 	var sh Shelf
 	s := shelfOf(bs...)
 	want := []string{"older.example", "wall.example"}
-	// The brief researched teaches it too, and the 20 after it.
-	for _, at := range []int{0, 1, store.ProbationBriefs} {
-		if l := learnedFrom(t, &sh, s, bs[at].ID); !slices.Equal(l.Left, want) {
-			t.Errorf("%d briefs on it leaves %v alone, want %v", at, l.Left, want)
+	// The brief researched teaches it too, and every one after it until the
+	// five days are over, to the minute.
+	over := day.Add(time.Minute + leftFor)
+	for _, at := range []time.Time{day.Add(time.Minute), over.Add(-time.Second)} {
+		for _, b := range bs[:3] {
+			if l := learnedAt(t, &sh, s, b.ID, at); !slices.Equal(l.Left, want) {
+				t.Errorf("researching %s at %v leaves %v alone, want %v", b.ID, at, l.Left, want)
+			}
 		}
 	}
-	if l := learnedFrom(t, &sh, s, bs[store.ProbationBriefs+1].ID); len(l.Left) != 0 {
-		t.Errorf("with the refusals over 20 briefs old it leaves %v alone, want none", l.Left)
+	if l := learnedAt(t, &sh, s, bs[2].ID, over); len(l.Left) != 0 {
+		t.Errorf("five days after the refusals it leaves %v alone, want none", l.Left)
+	}
+	again := store.Brief{ID: over.Format("2006-01-02") + "-2", Stories: []store.Story{{ID: "s", Research: &store.Research{Trail: []store.Read{refused("https://wall.example/3", over)}}}}}
+	s.write(again)
+	if l := learnedAt(t, &sh, s, again.ID, over.Add(time.Hour)); !slices.Equal(l.Left, []string{"wall.example"}) {
+		t.Errorf("asked again and refused, it leaves %v alone, want the site once more", l.Left)
 	}
 }
 

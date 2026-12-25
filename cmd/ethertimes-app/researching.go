@@ -205,7 +205,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	// The other briefs come from the shelf, so the run reads only its
 	// own brief from disk, issue 400.
 	built := time.Now()
-	earlier, archive, learned, err := s.shelf.For(s.store.data, home())
+	earlier, archive, learned, err := s.shelf.For(s.store.data, home(), s.store.data.Now())
 	if err != nil {
 		return review.Today{}, err
 	}

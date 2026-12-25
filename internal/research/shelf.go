@@ -3,6 +3,7 @@ package research
 import (
 	"slices"
 	"sync"
+	"time"
 
 	"ethertimes/internal/store"
 )
@@ -45,8 +46,8 @@ func shelve(b store.Brief) shelved {
 // EarlierFrom, and the archive it searches, see ArchiveFrom: the same
 // as those made from every brief read again, with brief itself read
 // again and the others as kept. With them comes what the briefs before it
-// teach of where to look, see Learned.
-func (sh *Shelf) For(st Briefs, brief string) ([]Earlier, *Archive, *Learned, error) {
+// teach of where to look, as of now, see Learned.
+func (sh *Shelf) For(st Briefs, brief string, now time.Time) ([]Earlier, *Archive, *Learned, error) {
 	ids, err := st.Briefs()
 	if err != nil {
 		return nil, nil, nil, err
@@ -105,5 +106,5 @@ func (sh *Shelf) For(st Briefs, brief string) ([]Earlier, *Archive, *Learned, er
 			open = k.teaches
 		}
 	}
-	return earlier, Join(append(parts, facts...)...), learnedOf(lessons, open), nil
+	return earlier, Join(append(parts, facts...)...), learnedOf(lessons, open, now), nil
 }

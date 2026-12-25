@@ -1263,7 +1263,7 @@ func TestResearchSearchesEveryBriefNewestFirst(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	_, a, _, err := s.shelf.For(s.store.data, s.current())
+	_, a, _, err := s.shelf.For(s.store.data, s.current(), testNow)
 	if err != nil {
 		t.Fatal(err)
 	}

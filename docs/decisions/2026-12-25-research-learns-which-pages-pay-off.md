@@ -163,8 +163,9 @@ itself on pages it was not trained on.
     a 451 or the 202 of a check for robots. Only the page reader says so,
     `sources.ErrRefused`, since the same answer of GitHub's or X's API is
     about a key or one post. A page read from the app's own copy after a
-    refusal counts as one. Nothing turns it back on: 20
-    briefs later the refusals are out of the window, and it is asked again.
+    refusal counts as one. Five days after the last
+    refusal it is asked again, as the user chose the same day over 20
+    briefs, and one more refusal leaves it alone for another five.
     The story's own item, a link in the note and a page the app has are
     read whatever the site did.
 - `store`, layer 4, keeps on each page read its lead, how it was found and
