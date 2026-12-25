@@ -134,6 +134,33 @@ try {
   await until(() => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[0] === "ghost_address" && !c.failed));
   await ghostAddress.blur();
   await until(() => document.querySelector('input[aria-label="Ghost address"]')?.value === "theethertimes.ghost.io");
+
+  say("The site's own domain typed on Ghost's tile becomes the ghost.io address behind it once the field is left, and an address no Ghost answers at is refused at the field, which keeps what was typed and says it still needs its address, issue 590");
+  await ghostAddress.fill("nowhere.example");
+  await until(() => [...document.querySelectorAll(".place .error")].some((e) => e.textContent.startsWith("No Ghost Admin answers at nowhere.example")));
+  expect((await ghostSays()).includes("Needs its address"), `with an address refused Ghost's tile says ${await ghostSays()}`);
+  await ghostAddress.blur();
+  expect((await ghostAddress.inputValue()) === "nowhere.example", "the address refused left the field");
+  await ghostAddress.fill("theethertimes.example");
+  await until(() => !document.querySelector(".place .error"));
+  await settled();
+  // An answer to an address typed over says nothing under the later one.
+  await page.evaluate(() => {
+    window.__refused = [];
+    new MutationObserver(() => window.__refused.push(...[...document.querySelectorAll(".place .error")].map((e) => e.textContent))).observe(document.querySelector("main"), { childList: true, subtree: true });
+    window.__hold("SetEditorSetting");
+  });
+  const slow = "slow.example";
+  await ghostAddress.fill(slow);
+  await until((slow) => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[1] === slow), slow);
+  await ghostAddress.fill("theethertimes.example");
+  await page.evaluate(() => window.__release("SetEditorSetting"));
+  await until((slow) => window.__calls.findIndex((c) => c.args?.[1] === slow) < window.__calls.findLastIndex((c) => c.args?.[1] === "theethertimes.example" && c.drawn), slow);
+  const refused = await page.evaluate(() => window.__refused);
+  expect(refused.length === 0, `the address typed over still said ${JSON.stringify(refused)}`);
+  await ghostAddress.blur();
+  await until(() => document.querySelector('input[aria-label="Ghost address"]')?.value === "theethertimes.ghost.io");
+
   await ghost.click();
   await until(() => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[0] === "publish_ghost" && c.args?.[1] === "false" && !c.failed));
   await substack.click();
@@ -220,7 +247,8 @@ try {
   // out nowhere a click could open: the time it went out opens nothing.
   expect((await page.locator(".pane .head .status button").count()) === 0, "the time a brief went out with no page opens a panel");
 
-  const failed = await page.evaluate(() => window.__calls.filter((c) => c.failed).map((c) => `${c.name}: ${c.failed}`));
+  // The two addresses no Ghost answers at were refused on purpose.
+  const failed = await page.evaluate(() => window.__calls.filter((c) => c.failed && !c.failed.startsWith("no Ghost Admin answers at")).map((c) => `${c.name}: ${c.failed}`));
   expect(failed.length === 0, `calls failed: ${failed.join("; ")}`);
   expect(errors.length === 0, `the page threw: ${errors.join("; ")}`);
   console.log("walk: done");

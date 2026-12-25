@@ -205,14 +205,18 @@
   // read back is ever older than what was saved last.
   let saving: Promise<void> = Promise.resolve();
   function save(s: EditorSetting, raw: string) {
+    // What is typed on over goes with its own save, so an address that is
+    // slow to answer never says its refusal under a later one.
+    const over = () => typedNow[s.key] !== undefined && typedNow[s.key] !== raw;
     saving = saving.then(async () => {
+      if (over()) return;
       try {
         await api.setEditorSetting(s.key, raw);
         fieldError[s.key] = "";
         await readEditor();
         if (typedNow[s.key] === raw) typedNow[s.key] = undefined;
       } catch (err) {
-        fieldError[s.key] = sentence(errorText(err));
+        if (!over()) fieldError[s.key] = sentence(errorText(err));
       }
     });
     return saving;

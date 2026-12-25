@@ -27,6 +27,7 @@ import (
 	"ethertimes/internal/collect"
 	"ethertimes/internal/discover"
 	"ethertimes/internal/publish"
+	"ethertimes/internal/publish/ghost"
 	"ethertimes/internal/research"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
@@ -176,6 +177,9 @@ func main() {
 	svc.collecting.find = svc.finding.after
 	svc.searches = finder.Searches
 	svc.seeker = finder
+	svc.ghostAt = func(ctx context.Context, host string) (string, error) {
+		return ghost.Address(ctx, sources.Client(), host)
+	}
 	// The links of Tim's note are read for a redraft by the kind that
 	// knows them, and any other page only on the internet, see
 	// collect.Looker.
@@ -462,6 +466,9 @@ type EtherTimes struct {
 	publishOnce sync.Once
 	service     publish.Service
 	publishing  *publish.Publisher
+	// ghostAt finds the address a Ghost site answers at behind the one
+	// typed in Settings, see ghostSite. Nil in a test that asks nothing.
+	ghostAt func(ctx context.Context, host string) (string, error)
 	// again is the wait before Ghost is asked once more how a send
 	// stands, the clock's unless a test hands in its own, see follow.
 	again func(time.Duration) <-chan time.Time
