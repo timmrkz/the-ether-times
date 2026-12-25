@@ -2,6 +2,7 @@ package stories
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -442,5 +443,36 @@ func TestANoteOnEthereumIsAnsweredWithItsShare(t *testing.T) {
 	s.Research.Questions[0].State = store.QuestionAside
 	if ask := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, share.At, items, nil, "Keep it short", nil); strings.Contains(ask.User, "Ethereum's share") {
 		t.Errorf("a note that no longer asks it still has the share told:\n%s", ask.User)
+	}
+}
+
+// A run says what became of each question of the note once, whatever the
+// note says later: one with a fact or Ethereum's share is answered, one
+// whose facts are about something else or give no reason is not. One a
+// stopped run left open, one of the note before, one not of the note and
+// one an earlier run answered are not in it.
+func TestARunSaysWhatBecameOfTheNote(t *testing.T) {
+	t.Parallel()
+	r := &store.Research{Facts: []store.Fact{{ID: 1, Quote: "Traders pay them"}, {ID: 2, Quote: "Fees doubled"}}, Questions: []store.Question{
+		{ID: 1, Text: "Who pays the fees?", Note: true, State: store.QuestionAnswered, Answer: []int{1}},
+		{ID: 2, Text: "What does it mean for Ethereum?", Note: true, State: store.QuestionOpen, Share: &store.Share{By: "DefiLlama"}},
+		{ID: 3, Text: "Why did fees double?", Note: true, Reason: true, State: store.QuestionUnfound, Answer: []int{2}},
+		{ID: 4, Text: "Who earns them?", Note: true, State: store.QuestionDead, Answer: []int{2}, Beside: []int{2}},
+		{ID: 5, Text: "Who set them?", Note: true, State: store.QuestionOpen},
+		{ID: 6, Text: "What did the note ask before?", Note: true, State: store.QuestionAside},
+		{ID: 7, Text: "Who runs it?", Own: true, State: store.QuestionDead},
+	}}
+	at := time.Date(2026, 12, 25, 13, 0, 0, 0, time.UTC)
+	want := []store.Step{
+		{What: store.StepAnswer, Words: "Who pays the fees?", Found: true, At: at}, {What: store.StepAnswer, Words: "What does it mean for Ethereum?", Found: true, At: at},
+		{What: store.StepAnswer, Words: "Why did fees double?", At: at}, {What: store.StepAnswer, Words: "Who earns them?", At: at},
+	}
+	if got := NoteSteps(r, at); !slices.Equal(got, want) {
+		t.Errorf("the run says %+v, want %+v", got, want)
+	}
+	// The next run looked again for the two with no answer alone.
+	r.Ran = []store.Ran{{Steps: want}, {}}
+	if got := NoteSteps(r, at); !slices.Equal(got, want[2:]) {
+		t.Errorf("the run after it says %+v, want %+v", got, want[2:])
 	}
 }

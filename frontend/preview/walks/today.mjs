@@ -2550,7 +2550,7 @@ try {
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
 
-  say("R on a story whose note asks what no page answers says so under the note, never while it researches, until Z takes the research back");
+  say("R on a story whose note asks what no page answers says so in the list of what research did, and nowhere else on the pane, until Z takes the research back");
   const asks = " Say who pays for the devnet.";
   await press("n");
   await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
@@ -2558,12 +2558,16 @@ try {
   await page.keyboard.type(asks);
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
-  expect(await page.evaluate(() => !document.querySelector('.pane [aria-label="Questions of the note with no answer"]')), "the note is said to have no answer before R");
+  const inPane = () => page.evaluate(() => document.querySelector(".pane")?.textContent.includes("No answer found"));
   await press("r");
-  await until(() => document.querySelector('.pane [aria-label="Questions of the note with no answer"] li')?.textContent === "No answer found: Who pays for the devnet?");
-  expect(await page.evaluate(() => [...document.querySelectorAll(".pane .head button")].some((b) => b.textContent.trim() === "Research" && !b.disabled)), "the note was said to have no answer while the story was still researched");
+  // While it runs the line says run 1, and 1 run once its drafts landed.
+  await until(() => /^Research · 1 run/.test(document.querySelector('.pane [aria-label="Research"] .said')?.textContent ?? ""));
+  expect(!(await inPane()), "a question with no answer is said on the pane with the list closed");
+  await page.locator('.pane [aria-label="Research"] button.head').click();
+  const ofNote = await page.evaluate(() => [...document.querySelectorAll('.pane [aria-label="Research"] .history .row.step .words')].map((w) => w.textContent.trim()));
+  expect(ofNote.join() === "No answer found: Who pays for the devnet?", `the list says of the note ${JSON.stringify(ofNote)}`);
   await press("z");
-  await until(() => !document.querySelector('.pane [aria-label="Questions of the note with no answer"]'));
+  await until(() => !document.querySelector('.pane [aria-label="Research"]'));
   await press("z");
   await briefIs(first);
   await press("n");

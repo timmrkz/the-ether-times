@@ -540,7 +540,6 @@ var filledWhereBuilt = map[string]bool{
 	"review.Card.unstated":       true,
 	"review.Story.checks":        true,
 	"review.Story.unread":        true,
-	"review.Story.unfound":       true,
 	"review.ResearchLine.runs":   true,
 	"review.ResearchRun.pages":   true,
 	"review.Preview.findings":    true,

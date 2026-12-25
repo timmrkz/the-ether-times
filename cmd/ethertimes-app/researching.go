@@ -236,6 +236,15 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		}
 		return review.Today{}, err
 	}
+	// The run going says what became of the note while its drafts are written.
+	ran := res.Ran[len(res.Ran)-1]
+	live.run.Steps = review.StepsOf(ran)
+	unanswered := 0
+	for _, q := range ran.Steps {
+		if q.What == istore.StepAnswer && !q.Found {
+			unanswered++
+		}
+	}
 	open, noted, why := 0, 0, ""
 	for _, q := range res.Questions {
 		if q.Reason {
@@ -251,7 +260,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	theLog.line(zerolog.InfoLevel, "research").Int("turns", c.Turns).Int("pages", c.Pages).Int("dead", c.Dead).Int("failed", c.Failed).Int("other", c.Other).Int("strayed", c.Strayed).Int("beside", c.Beside).
 		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Int("closed", c.Closed).Int("open", open).Str("why", why).Int("reasons", c.Reasons).Int("led", c.Led).Int("elsewhere", c.Elsewhere).Str("course", c.Course).Int("day_news", c.DayNews).Int("sought_pages", c.Sought).Int("sought_answers", len(c.Answer)).Int("frontier", len(res.Frontier)).
 		Str("stopped", c.Stopped).Int("note_splits", c.NoteSplits).Int("note_failed", c.NoteFailed).Int("note_questions", c.NoteQuestions).
-		Int("note_asks", noted).Int("note_unanswered", len(stories.NoteUnfound(istore.Story{Note: res.Note, Research: &res}))).
+		Int("note_asks", noted).Int("note_unanswered", unanswered).
 		Int("note_terms_given", c.NoteTermsGiven).Int("note_terms", c.NoteTerms).Msg("research ended")
 	if _, err := s.worked(s.review.Researched(brief, id, res, pressed)); err != nil {
 		return review.Today{}, err

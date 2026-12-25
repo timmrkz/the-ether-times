@@ -6,8 +6,9 @@
   // what each run did, the newest first, in the words of lib/research.ts:
   // a run's start with the bigger dot, each page read with a smaller one,
   // filled for a page that found something, hollow for one with nothing
-  // new, and red for one that could not be read, the one colour, and the
-  // drafts landing. A thin line joins the dots of one run. The run going
+  // new, and red for one that could not be read, the one colour, what
+  // it came to that is no page, a question of the note answered or not, here and nowhere else on the
+  // pane, as Tim asked on 25 December 2026, and the drafts landing. A thin line joins the dots of one run. The run going
   // shows as it goes: on top the step it is at, with the time it began
   // and the sidebar's pulsing dot, and the closed line says the same
   // step, as Tim asked on 17 December 2026. Each page read is a link,
@@ -47,7 +48,7 @@
     {#if open && opens}
       <ol class="history">
         {#each rows as r, i (i)}
-          <li class="row {r.kind}">
+          <li class="row {r.kind}" class:step={r.step}>
             <span class="gutter">
               {#if r.up}<span class="up"></span>{/if}
               {#if r.down}<span class="down"></span>{/if}
@@ -228,6 +229,21 @@
     min-width: 0;
     white-space: pre;
     color: var(--muted);
+  }
+
+  /* A step that is no page is read whole, over as many lines as it
+     takes, each as high as a row, so its dot and its time stay on the
+     first. */
+  .step {
+    height: auto;
+    align-items: flex-start;
+    line-height: 24px;
+  }
+
+  .step .words {
+    display: block;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 
   .name,

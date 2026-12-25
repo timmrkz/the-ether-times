@@ -1064,7 +1064,7 @@ func (st *state) setBeside(q *store.Question) {
 }
 
 // endNote ends what the note asks as the run ends by itself: a question
-// still open has no answer, whatever links are left, and the pane says so.
+// still open has no answer, whatever links are left, and the run says so.
 // A run that was stopped leaves it open, since nobody looked to the end,
 // and the next run opens it again.
 func (st *state) endNote() {

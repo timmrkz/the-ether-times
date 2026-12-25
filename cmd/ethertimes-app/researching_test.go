@@ -2677,12 +2677,8 @@ func TestANoteWrittenBeforeResearchReachesTheDrafts(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := []string{}
-			if !answered {
-				want = []string{asks}
-			}
-			if !slices.Equal(story.Unfound, want) {
-				t.Errorf("the pane says no answer was found to %q, want %q", story.Unfound, want)
+			if got := story.Research.Runs[0].Steps; len(got) != 1 || got[0].What != istore.StepAnswer || got[0].Words != asks || got[0].Found != answered {
+				t.Errorf("the run says of the note %+v, want %q answered %v", got, asks, answered)
 			}
 		})
 	}

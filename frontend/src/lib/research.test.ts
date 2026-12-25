@@ -60,6 +60,21 @@ describe("the research at the foot of the pane", () => {
     expect(history(undefined)).toEqual([]);
   });
 
+  // What became of the note is a step of its run, between the pages read
+  // and the drafts written, as Tim asked on 25 December 2026, while the
+  // drafts are written too.
+  test("says what became of each question of the note", () => {
+    const run = { n: 1, start: at(13, 0), pages: [], steps: [{ what: "answer", words: "Who pays for it?", found: true, at: at(13, 4) }, { what: "answer", words: "Why now?", at: at(13, 4) }] };
+    const said = [
+      ["found", "13:04", "Answered: Who pays for it?", "", true],
+      ["nothing", "13:04", "No answer found: Why now?", "", true],
+      ["start", "13:00", "Research run 1", "", false],
+    ];
+    const rows = (r: ReturnType<typeof history>) => r.map((x) => [x.kind, x.time, x.words, x.more, x.step]);
+    expect(rows(history({ at: at(13, 5), runs: [{ ...run, drafted: at(13, 5) }] }, undefined, today))).toEqual([["drafted", "13:05", "Written", "", false], ...said]);
+    expect(rows(history(undefined, { run, step: "drafting", since: at(13, 4), reading: "" }, today))).toEqual([["now", "13:04", "Writing", "", false], ...said]);
+  });
+
   // While research runs, its run shows as it goes, the step at work on
   // top with the time it began, as Tim asked on 17 December 2026, and
   // the closed line says the same step, through the drafts too. A page

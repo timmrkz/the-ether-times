@@ -53,10 +53,15 @@ Read from their report of 24 December, with the code of that day:
   its angle. A fact about something else that the plan tied to the question
   answers nothing. Once the note is changed, Write drafts as if research
   had read no note, until Research reads the new one.
-- **What has no answer is said on the pane**, under the note, in the words
-  of the question, and to nobody else: a draft told that no source
-  answers something repeats that to the readers. A research that was
-  stopped says nothing, since nobody looked to the end.
+- **What became of the note is said in the list of what research did**, a
+  step of its run a question, answered or with no answer found, and
+  nowhere else: a draft told that no source answers something repeats that
+  to the readers. It first stood under the note on the pane, and the user
+  asked the same day for it to go into the list, where they look when they
+  want to know, since a line under the note reads as an error. It is kept
+  with the run, so it stays once the note is changed. A research that was
+  stopped says nothing of a question left open, since nobody looked to the
+  end.
 
 Not taken: more rounds of research on the note's own terms, which reads
 the same few pages again, and telling the drafts more firmly to follow the

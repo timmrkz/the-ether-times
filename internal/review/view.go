@@ -464,9 +464,6 @@ type Story struct {
 	// Unread are the links of Tim's note that could not be read for the
 	// drafts shown, each with why, see store.Draft.Unread.
 	Unread []string `json:"unread"`
-	// Unfound are the questions of Tim's note research found nothing on,
-	// see stories.NoteUnfound.
-	Unfound []string `json:"unfound"`
 	// Research is what research did on it, nil before any run or once
 	// Undo set it aside, see store.Story.Found.
 	Research *ResearchLine `json:"research,omitempty"`
@@ -488,6 +485,9 @@ type ResearchRun struct {
 	Start   time.Time  `json:"start,omitzero"`
 	Drafted time.Time  `json:"drafted,omitzero"`
 	Pages   []ReadPage `json:"pages"`
+	// Steps is what it came to that is no page, the newest first, said
+	// here and nowhere else on the pane, as Tim asked on 25 December 2026.
+	Steps []store.Step `json:"steps,omitempty"`
 }
 
 // ReadPage is a page a run read: how many facts it gave, none for a page
@@ -504,6 +504,13 @@ func PageOf(r store.Read) ReadPage {
 	return ReadPage{Link: r.Link, At: r.At, Facts: r.Facts, Failed: r.Failed != ""}
 }
 
+// StepsOf is the steps of a run as the pane lists them, the newest first.
+func StepsOf(r store.Ran) []store.Step {
+	steps := slices.Clone(r.Steps)
+	slices.Reverse(steps)
+	return steps
+}
+
 // researchLine lists what research did on s for its pane. A page read
 // before runs were kept goes under the first run, and a run before their
 // times were kept has none.
@@ -517,7 +524,7 @@ func researchLine(s *store.Story) *ResearchLine {
 	for i := range runs {
 		runs[i] = ResearchRun{N: i + 1, Pages: []ReadPage{}}
 		if j := i - untimed; j >= 0 {
-			runs[i].Start, runs[i].Drafted = f.Ran[j].Start, f.Ran[j].Drafted
+			runs[i].Start, runs[i].Drafted, runs[i].Steps = f.Ran[j].Start, f.Ran[j].Drafted, StepsOf(f.Ran[j])
 		}
 	}
 	for _, r := range f.Trail {
@@ -557,7 +564,7 @@ func (r *Review) Story(brief, id string) (Story, error) {
 		return Story{}, err
 	}
 	srcs := r.sources()
-	out := Story{Row: rowOf(&b, *s, srcs, itemsAt(&b)), Note: s.Note, Items: []Item{}, Cards: Cards(s), Polishes: stories.Polishes(*s), Checks: []thebrief.Finding{}, Unread: []string{}, Unfound: append([]string{}, stories.NoteUnfound(*s)...), Research: researchLine(s)}
+	out := Story{Row: rowOf(&b, *s, srcs, itemsAt(&b)), Note: s.Note, Items: []Item{}, Cards: Cards(s), Polishes: stories.Polishes(*s), Checks: []thebrief.Finding{}, Unread: []string{}, Research: researchLine(s)}
 	if shown := s.Shown(); len(shown) > 0 && s.Drafts[shown[0]].Unread != "" {
 		out.Unread = strings.Split(s.Drafts[shown[0]].Unread, "\n")
 	}

@@ -620,6 +620,15 @@ func TestOnlyARunThatEndsSaysTheNoteHasNoAnswer(t *testing.T) {
 		if got := noteQuestions(res); len(got) != 1 || got[0].State != want {
 			t.Errorf("stopped %v, the note's question is %+v, want it %s", stopped, got, want)
 		}
+		// The run says it had no answer, and nothing when nobody looked to
+		// the end.
+		var steps []store.Step
+		if !stopped {
+			steps = []store.Step{{What: store.StepAnswer, Words: "Who pays for devnet 3?", At: res.At}}
+		}
+		if ran := res.Ran[0]; !slices.Equal(ran.Steps, steps) {
+			t.Errorf("stopped %v, the run says %+v, want %+v", stopped, ran, steps)
+		}
 	}
 	st := &state{res: &store.Research{Questions: []store.Question{{ID: 1, Text: "Who pays?", Note: true, State: store.QuestionOpen}},
 		Frontier: []store.Lead{{Link: "https://a.example/1", For: []int{1}}}}}

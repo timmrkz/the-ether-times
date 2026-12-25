@@ -2271,7 +2271,7 @@ func TestThePaneListsWhatResearchDid(t *testing.T) {
 	found := store.Research{
 		Runs: 2,
 		At:   at(34),
-		Ran:  []store.Ran{{Start: at(31)}},
+		Ran:  []store.Ran{{Start: at(31), Steps: []store.Step{{What: store.StepAnswer, Words: "Who pays for it?", At: at(33)}, {What: store.StepAnswer, Words: "Why now?", Found: true, At: at(33)}}}},
 		Trail: []store.Read{
 			{Link: "https://old.example/a", Facts: 2, Turn: 1},
 			{Link: "https://example.org/one", Facts: 3, Turn: 2, Run: 2, At: at(31)},
@@ -2296,6 +2296,9 @@ func TestThePaneListsWhatResearchDid(t *testing.T) {
 	last, first := got.Runs[0], got.Runs[1]
 	if last.N != 2 || !last.Start.Equal(at(31)) || !last.Drafted.Equal(at(34)) || len(last.Pages) != 3 {
 		t.Errorf("the last run shows %+v", last)
+	}
+	if s := last.Steps; len(s) != 2 || s[0].Words != "Why now?" || !s[0].Found || s[1].Words != "Who pays for it?" || s[1].Found || !s[1].At.Equal(at(33)) {
+		t.Errorf("the last run's steps show %+v, want the newest first", s)
 	}
 	if p := last.Pages; p[0].Link != "https://example.org/three" || !p[0].Failed || p[1].Facts != 0 || p[1].Failed || p[2].Facts != 3 || !p[2].At.Equal(at(31)) {
 		t.Errorf("the last run's pages show %+v, want the newest first", p)

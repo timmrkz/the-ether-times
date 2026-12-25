@@ -1177,36 +1177,3 @@ func TestTheCheckOfYourWordsMarksThemOnTheCard(t *testing.T) {
 		t.Errorf("%d lines in the log, want the %d before: a mark is no act", got, lines)
 	}
 }
-
-// The pane says which questions of the note research found nothing on, and
-// says nothing of one that was answered, by a fact or a share, of one a
-// stopped research left open, of the story's own, or once the note is
-// another than research read. A fact about something else answers nothing.
-func TestThePaneSaysWhatOfTheNoteHasNoAnswer(t *testing.T) {
-	t.Parallel()
-	s := picked("a", "protocol")
-	s.Note = "Why did fees double?  And who pays them?"
-	s.Research = &store.Research{Runs: 1, Note: "Why did fees double? And who pays them?", Facts: []store.Fact{{ID: 1, Quote: "Traders pay them"}, {ID: 2, Quote: "Fees doubled"}}, Questions: []store.Question{
-		{ID: 1, Text: "Who pays the fees?", Note: true, State: store.QuestionOpen, Answer: []int{1}},
-		{ID: 2, Text: "What does it mean for Ethereum?", Note: true, State: store.QuestionOpen, Share: &store.Share{By: "DefiLlama"}},
-		{ID: 3, Text: "Why did fees double?", Note: true, Reason: true, State: store.QuestionUnfound, Answer: []int{2}},
-		{ID: 4, Text: "Who earns them?", Note: true, State: store.QuestionUnfound, Answer: []int{2}, Beside: []int{2}},
-		{ID: 7, Text: "Who set them?", Note: true, State: store.QuestionOpen},
-		{ID: 5, Text: "What did the note ask before?", Note: true, State: store.QuestionAside},
-		{ID: 6, Text: "Who runs it?", Own: true, State: store.QuestionDead},
-	}}
-	r, brief := briefOf(t, s)
-	st, err := r.Story(brief, "a")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := []string{"Why did fees double?", "Who earns them?"}; !slices.Equal(st.Unfound, want) {
-		t.Errorf("with no answer: %q, want %q", st.Unfound, want)
-	}
-	if err := r.Note(brief, "a", "Shorter."); err != nil {
-		t.Fatal(err)
-	}
-	if st, err := r.Story(brief, "a"); err != nil || st.Unfound == nil || len(st.Unfound) != 0 {
-		t.Errorf("once the note says something else: %q, %v, want none", st.Unfound, err)
-	}
-}

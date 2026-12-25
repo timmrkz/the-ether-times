@@ -66,7 +66,25 @@ func (s *Story) Found() *Research {
 type Ran struct {
 	Start   time.Time `json:"start"`
 	Drafted time.Time `json:"drafted,omitzero"`
+	// Steps is what the run came to that is no page it read, the first
+	// first.
+	Steps []Step `json:"steps,omitempty"`
 }
+
+// Step is one thing a run of research came to that is no page: What names
+// its kind, Words says it, and Found whether it was found or only looked
+// for.
+type Step struct {
+	What  string    `json:"what"`
+	Words string    `json:"words,omitempty"`
+	Found bool      `json:"found,omitempty"`
+	At    time.Time `json:"at,omitzero"`
+}
+
+// StepAnswer is a question of the note, Found when the run answered it. It
+// is kept with the run, so it still says so once the note is changed or a
+// later run finds the answer.
+const StepAnswer = "answer"
 
 // Fact is one thing a page states, in the page's own words, Quote,
 // which the page holds, so no fact is made up. Since 21 December 2026

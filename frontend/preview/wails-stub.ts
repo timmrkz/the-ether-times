@@ -1080,7 +1080,6 @@ const Answers = {
               : [],
           note: st.note,
           items: stubItems(st),
-          unfound: location.search.includes("unfound") ? ["Why did fees on Base double this week?"] : [],
           unread: location.search.includes("unread") ? ["https://x.com/example/status/1: X gave no text of the post"] : [],
         };
       }

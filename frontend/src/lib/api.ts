@@ -1259,8 +1259,6 @@ export interface StoryView extends StoryRow {
   // The links of the note that could not be read for the drafts shown,
   // each with why.
   unread: string[];
-  // The questions of the note research found nothing on.
-  unfound: string[];
   // What research did on it, absent before any run or once Undo set it
   // aside.
   research?: ResearchLine;
@@ -1278,6 +1276,17 @@ export interface ResearchRun {
   start?: string;
   drafted?: string;
   pages: ReadPage[];
+  // What it came to that is no page, the newest first, absent for none.
+  steps?: ResearchStep[];
+}
+
+// One thing a run came to that is no page: a question of the note,
+// "answer", found or only looked for.
+export interface ResearchStep {
+  what: string;
+  words?: string;
+  found?: boolean;
+  at?: string;
 }
 
 export interface ReadPage {

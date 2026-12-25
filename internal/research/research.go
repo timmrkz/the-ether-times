@@ -229,8 +229,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			// A note's questions bring their pages, as every question does.
 			opened, err := r.readNote(ctx, st, r.Note(), &c)
 			if err != nil {
-				whole.Turns += c.Turns
-				whole.At = r.now()
+				r.ended(&whole, c)
 				return whole, c, err
 			}
 			budget += pagesPerQuestion * opened
@@ -278,8 +277,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		r.keepPages(st)
 		t.Archive += early
 		if err != nil {
-			whole.Turns += c.Turns
-			whole.At = r.now()
+			r.ended(&whole, c)
 			return whole, c, err
 		}
 		c.Turns++
@@ -321,10 +319,18 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		c.Stopped = StopTurns
 	}
 	st.endNote()
-	res.Turns += c.Turns
-	res.At = r.now()
+	r.ended(&res, c)
 	c.Answer = st.soughtAnswer()
 	return res, c, nil
+}
+
+// ended dates res as its run ends, with the turns c counts, and keeps on
+// the run what became of the note.
+func (r Run) ended(res *store.Research, c Counts) {
+	res.Turns += c.Turns
+	res.At = r.now()
+	ran := &res.Ran[len(res.Ran)-1]
+	ran.Steps = append(ran.Steps, stories.NoteSteps(res, res.At)...)
 }
 
 // seek asks Seek for pages that answer one of the questions the story

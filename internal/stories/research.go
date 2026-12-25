@@ -6,6 +6,7 @@ import (
 	"iter"
 	"slices"
 	"strings"
+	"time"
 
 	"ethertimes/internal/store"
 )
@@ -79,8 +80,8 @@ func ResearchFile(res *store.Research) string {
 	}
 	for _, q := range res.Questions {
 		// That no page says why it happened, or answers Tim's note, is not
-		// said here: the drafts told it to the readers. The pane says it
-		// to Tim, see NoteUnfound.
+		// said here: the drafts told it to the readers. The list of what
+		// research did says it to Tim, see NoteSteps.
 		if !q.Reason && !q.Note && (q.State == store.QuestionUnfound || q.State == store.QuestionDead) {
 			fmt.Fprintf(&w, "Not found: %s\n", q.Text)
 		}
@@ -160,23 +161,31 @@ func toldFor(q store.Question, f store.Fact) bool {
 	return slices.Contains(q.Answer, f.ID) && !slices.Contains(q.Beside, f.ID)
 }
 
-// NoteUnfound is the questions of the note of s that research read pages
-// for and found nothing on, for the pane to say so under the note: the
-// drafts leave out what no source says, and nothing told Tim that his
-// note was heard and has no answer. None once the note says something else
-// than what research read, and none that a stopped run left open.
-func NoteUnfound(s store.Story) []string {
-	r := heeded(s)
-	if r == nil {
-		return nil
-	}
-	var out []string
+// NoteSteps is what became of each question of the note in the run of
+// research r that ends at at, for the list of what the run did: the drafts
+// leave out what no source says, and nothing told Tim that his note was
+// heard and has no answer. A question a stopped run left open is not in
+// it, since nobody looked to the end, and neither is one an earlier run
+// answered.
+func NoteSteps(r *store.Research, at time.Time) []store.Step {
+	var out []store.Step
 	for _, q := range r.Questions {
-		if q.Asked() && (q.State == store.QuestionUnfound || q.State == store.QuestionDead) && !answered(r, q) {
-			out = append(out, q.Text)
+		found := answered(r, q)
+		if !q.Asked() || !found && q.State == store.QuestionOpen || answeredBefore(r, q) {
+			continue
 		}
+		out = append(out, store.Step{What: store.StepAnswer, Words: q.Text, Found: found, At: at})
 	}
 	return out
+}
+
+// answeredBefore says an earlier run of r answered question q of the note.
+func answeredBefore(r *store.Research, q store.Question) bool {
+	return slices.ContainsFunc(r.Ran, func(ran store.Ran) bool {
+		return slices.ContainsFunc(ran.Steps, func(s store.Step) bool {
+			return s.What == store.StepAnswer && s.Found && s.Words == q.Text
+		})
+	})
 }
 
 // whyAsked says the note of s asks why the news happened, and research
