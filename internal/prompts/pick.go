@@ -11,30 +11,30 @@ import (
 	"ethertimes/internal/stories"
 )
 
-// Pick is the stories to test a prompt on, up to n of them, from the newest
+// Pick is the stories to test a prompt on, about n of them, from the newest
 // briefs that went out. The same folder gives the same stories every time.
 //
 // For the judge a third of them were sent. The rest the user left out, half
 // of those scored 4 or 5 on the day, which stood in their way, and half
 // scored lower, where a new prompt could bring back what the old one kept
-// away. Which of a brief's many are taken is chance, by a hash and not by the
-// score, or a set made of the old prompt's worst mistakes would let any
-// other prompt look better.
+// away. Each then counts for as many of its day as it was drawn from, see
+// Story.For, or the old prompt's scores would decide what it is measured on:
+// too many it scored low favour it, too many it scored high the new one.
 //
-// For Write they are stories that went out, up to writeADay of a brief, so one
-// day's news does not decide it.
+// For Write they are stories the user sent in words of their own. One that
+// went out as the model wrote it says only that the old prompt wrote it.
 func (f *Folder) Pick(prompt string, n int) (Set, error) {
-	set := Set{Prompt: prompt}
+	set, kept := Set{Prompt: prompt}, f.wanted()
 	for _, b := range f.sent() {
 		if len(set.Stories) >= n {
 			break
 		}
 		if prompt == Write {
-			set.Stories = append(set.Stories, chance(ran(b), writeADay)...)
+			set.Stories = append(set.Stories, chance(own(b), writeADay)...)
 			continue
 		}
 		var sent, good, low []Story
-		for _, s := range judged(b) {
+		for _, s := range judged(b, kept) {
 			switch {
 			case s.Sent:
 				sent = append(sent, s)
@@ -47,8 +47,13 @@ func (f *Folder) Pick(prompt string, n int) (Set, error) {
 		// Each brief gives as many of each, so its stories can be compared
 		// with one another.
 		sent = chance(sent, judgeADay)
-		for _, some := range [][]Story{sent, chance(good, len(sent)), chance(low, len(sent))} {
-			set.Stories = append(set.Stories, some...)
+		set.Stories = append(set.Stories, sent...)
+		for _, left := range [][]Story{good, low} {
+			some := chance(left, len(sent))
+			for _, s := range some {
+				s.For = float64(len(left)) / float64(len(some))
+				set.Stories = append(set.Stories, s)
+			}
 		}
 	}
 	if len(set.Stories) == 0 {
@@ -57,11 +62,22 @@ func (f *Folder) Pick(prompt string, n int) (Set, error) {
 	return set, nil
 }
 
+// Days is how many days the stories are from.
+func (s Set) Days() int {
+	days := map[string]bool{}
+	for _, x := range s.Stories {
+		days[x.Brief] = true
+	}
+	return len(days)
+}
+
 // writeADay is how many stories of a brief Write is tested on, and judgeADay
-// how many sent stories of one the judge is, with twice as many left out.
+// how many sent stories of one the judge is, with twice as many left out. Few,
+// so a test covers many days: the stories of one share what the prompt says
+// of the user's decisions, and rise and fall together.
 const (
-	writeADay = 3
-	judgeADay = 5
+	writeADay = 2
+	judgeADay = 3
 )
 
 // chance is up to n of all, picked by the hash of their IDs.
@@ -70,22 +86,40 @@ func chance(all []Story, n int) []Story {
 	return all[:min(n, len(all))]
 }
 
-// ran is the stories b sent whose words the model wrote first: not one of
-// the user's own, whose links would have to be read again.
-func ran(b store.Brief) []Story {
+// own is the stories b sent in words the user changed, but not one they wrote
+// themselves, whose links would have to be read again.
+func own(b store.Brief) []Story {
 	var out []Story
 	for _, s := range b.Ran() {
-		if d, ok := s.Chosen(); ok && !s.Own() && d.Blurb != "" {
-			out = append(out, Story{Brief: b.ID, ID: s.ID, Sent: true, Words: store.Words{Headline: d.Headline, Blurb: d.Blurb}})
+		d, ok := s.Chosen()
+		if !ok || s.Own() || d.Blurb == "" || slices.ContainsFunc(s.Drafts, func(m store.Draft) bool { return m.Blurb == d.Blurb }) {
+			continue
+		}
+		out = append(out, Story{Brief: b.ID, ID: s.ID, Sent: true, Words: store.Words{Headline: d.Headline, Blurb: d.Blurb}})
+	}
+	return out
+}
+
+// wanted is every story some brief sent, or held in Queued or in the brief at
+// the end, by the user or by the app. Where another brief did not send it, it
+// was not left out: it waited.
+func (f *Folder) wanted() map[string]bool {
+	out := map[string]bool{}
+	for _, b := range f.briefs {
+		for _, s := range b.Stories {
+			if s.State != "" && s.State != store.StateReject || s.QueuedOn != "" || slices.Contains(b.Order, s.ID) {
+				out[s.ID] = true
+			}
 		}
 	}
 	return out
 }
 
-// judged is the stories of b the judge can be asked about. One that tells old
-// news again is left out: the user leaves it out because it was told, not
-// because it is no news.
-func judged(b store.Brief) []Story {
+// judged is the stories of b that say something of the judge: those it sent,
+// and those it left out for good. One that tells old news again was left out
+// because it was told, not because it is no news. The judge is never asked
+// about a dashboard's number or a change to code nobody took up.
+func judged(b store.Brief, wanted map[string]bool) []Story {
 	items := stories.Items(&b)
 	went := map[string]bool{}
 	for _, s := range b.Ran() {
@@ -94,7 +128,7 @@ func judged(b store.Brief) []Story {
 	var out []Story
 	for _, s := range b.Stories {
 		forgotten := slices.ContainsFunc(s.Items, func(id string) bool { return items[id].Forgotten() })
-		if s.Judged == "" || s.Own() || s.Again != nil || s.Aside || forgotten || stories.DataStory(s, items) || stories.Code(s, items) || stories.ManyItems(s, items) {
+		if s.Judged == "" || s.Own() || s.Again != nil || s.Aside || forgotten || stories.DataStory(s, items) || stories.Code(s, items) || wanted[s.ID] && !went[s.ID] {
 			continue
 		}
 		out = append(out, Story{Brief: b.ID, ID: s.ID, Sent: went[s.ID], Good: s.Score >= 4})

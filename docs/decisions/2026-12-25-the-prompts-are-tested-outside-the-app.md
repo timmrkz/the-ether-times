@@ -100,15 +100,23 @@ make prompts
 - **The model sees each story as it stood before the user decided.** Later
   briefs are gone, and what they did with the story too, also where it
   waited in an earlier brief. Their note stays.
-- **The judge is counted in pairs:** how often a story they sent scores above
-  one of the same day they left out. The server says how likely each score
-  was, so one question gives what many would.
+- **The judge is counted by the order it gives:** how much of what the user
+  left out that day a story they sent stands above, in the order Today has.
+  The server says how likely each score was, so one question gives nearly what
+  many would.
+- **What was left out is drawn from both kinds,** what the old judge called
+  good and what it did not, and each counts for as many as it was drawn from.
+  As many of each, counted alike, let the old scores decide: on their report
+  the old judge itself got 70 % by all of them and 43 % by the good ones
+  alone. What waited in Queued was not left out.
 - **Write is counted by what they sent:** how many of its numbers, names and
-  longer words a draft tells. Checked against 96 drafts of one story rated
-  by hand, a good draft told 40 % and a bad one 21 %, and a good one stood
-  above a bad one in 89 of 100 pairs.
+  longer words a draft shares with it, against all that either tells. Checked
+  against 96 drafts of one story rated by hand, a good draft stood above a bad
+  one in 92 of 100 pairs. Counting only what a draft leaves out called one 18
+  times as long better.
 - **Every change comes with how large it could be by chance,** by drawing the
-  same stories a thousand times over.
+  days and their stories a thousand times over. A better first row does not
+  win while another that counts got worse: more red, fewer drafts, no answer.
 - **Both versions are asked with the same seeds,** so where they ask the same
   they answer the same.
 - **Answers are kept** in the caches folder for 60 days, so main is asked
@@ -119,12 +127,14 @@ make prompts
 - It costs a run by hand, since CI has no model. What a pull request has to
   show for a changed prompt is not decided here.
 - `internal/stories/` gains one door, `Editor.ToJudge`, on the code `judge`
-  runs on. Nothing the app does changes.
-- A story judged by its lead, one of the user's own, one told from a
-  dashboard and one of changes to code are not in the judge's test. Research,
-  the fact check alone and grouping are not tested at all yet.
-- What was sent grew out of drafts the old prompt wrote, so Write's count
-  favours the old words a little. A new prompt has to be better by more than
-  that.
+  runs on. Nothing the app does changes. A report gains the settings and the
+  tags the questions are made of.
+- One of the user's own, one told from a dashboard and one of changes to code
+  are not in the judge's test. Research, the fact check alone and grouping
+  are not tested at all yet.
+- What was sent grew out of drafts the old prompt wrote. Of 12 stories, 3 held
+  nothing the old draft did not, which are left out now, and 8 more had 63 to
+  93 % of it from there. So Write's count favours the old words, and only its
+  Better can be taken at its word.
 - **It was wrong if** a version it calls better leaves the user typing and
   dragging as much as before.

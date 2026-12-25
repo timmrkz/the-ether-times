@@ -19,6 +19,7 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/spf13/afero"
 
+	"ethertimes/internal/prompts"
 	istore "ethertimes/internal/store"
 )
 
@@ -174,6 +175,16 @@ func TestAReportHoldsTheLogWithTheHomeFolderAsTilde(t *testing.T) {
 	for _, want := range []string{`"editorial_brief": "Only what forks change"`, `"blurb_words": 40`} {
 		if !strings.Contains(files["settings.json"], want) {
 			t.Errorf("the settings in the report do not say %s:\n%s", want, files["settings.json"])
+		}
+	}
+	// The test of the prompts reads what this writes.
+	if whole, err := zip.OpenReader(first); err != nil {
+		t.Error(err)
+	} else {
+		defer whole.Close()
+		read, err := prompts.Read(whole)
+		if err != nil || read.Bare || read.Says() != "0 briefs, none of them sent" {
+			t.Errorf("the test of the prompts reads the report as %+v, %v", read, err)
 		}
 	}
 	var found foundInReport

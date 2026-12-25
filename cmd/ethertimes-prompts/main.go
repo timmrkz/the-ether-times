@@ -26,6 +26,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"ethertimes/engine"
@@ -47,7 +48,9 @@ type options struct {
 }
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	// The last two are a Terminal window closed, which would leave a
+	// llama-server and a checkout behind.
 	defer stop()
 	var o options
 	flag.StringVar(&o.prompt, "prompt", "", "the prompt to test, judge or write, both when empty")
@@ -62,7 +65,7 @@ func main() {
 	flag.StringVar(&o.set, "set", "", "")
 	flag.StringVar(&o.out, "out", "", "")
 	flag.Parse()
-	if err := run(ctx, o); err != nil {
+	if err := run(ctx, os.Stdout, o); err != nil {
 		fmt.Fprintln(os.Stderr, "prompts:", err)
 		os.Exit(1)
 	}
@@ -76,7 +79,7 @@ var defaults = map[string]struct{ stories, times int }{
 	prompts.Write: {12, 2},
 }
 
-func run(ctx context.Context, o options) error {
+func run(ctx context.Context, w io.Writer, o options) error {
 	folder, err := open(&o)
 	if err != nil {
 		return err
@@ -99,9 +102,12 @@ func run(ctx context.Context, o options) error {
 		}
 		names = []string{o.prompt}
 	}
-	fmt.Printf("Read %s\n", folder.Says())
+	fmt.Fprintf(w, "Read %s\n", folder.Says())
+	if folder.Bare {
+		fmt.Fprintln(w, "This report does not say what Settings says to the language model, so the questions are made of what the app comes with, not of your editorial brief and house style.")
+	}
 	for _, name := range names {
-		if err := test(ctx, o, folder, name); err != nil {
+		if err := test(ctx, w, o, folder, name); err != nil {
 			return err
 		}
 	}
@@ -109,7 +115,7 @@ func run(ctx context.Context, o options) error {
 }
 
 // test runs one prompt in both versions and prints how they compare.
-func test(ctx context.Context, o options, folder *prompts.Folder, name string) error {
+func test(ctx context.Context, w io.Writer, o options, folder *prompts.Folder, name string) error {
 	if o.stories == 0 {
 		o.stories = defaults[name].stories
 	}
@@ -129,11 +135,11 @@ func test(ctx context.Context, o options, folder *prompts.Folder, name string) e
 		return err
 	}
 	rows := prompts.Compare(set, before, after)
-	fmt.Printf("\n%s, %d stories, each asked %s%s\n\n", name, len(set.Stories), map[bool]string{true: "once", false: strconv.Itoa(o.times) + " times"}[o.times == 1], against)
-	fmt.Print(prompts.Table(rows))
-	fmt.Println("\n" + prompts.Verdict(rows, before, after))
+	fmt.Fprintf(w, "\n%s, %d stories from %d days, each asked %s%s\n\n", name, len(set.Stories), set.Days(), map[bool]string{true: "once", false: strconv.Itoa(o.times) + " times"}[o.times == 1], against)
+	fmt.Fprint(w, prompts.Table(rows))
+	fmt.Fprintln(w, "\n"+prompts.Verdict(rows, before, after))
 	if o.show {
-		fmt.Print(prompts.Show(set, before, after))
+		fmt.Fprint(w, prompts.Show(set, before, after))
 	}
 	return nil
 }
@@ -221,6 +227,7 @@ func ask(ctx context.Context, o options, folder *prompts.Folder, set prompts.Set
 	// An answer is kept only for a model this can tell from another, which
 	// it cannot of a server it did not start.
 	if o.url == "" {
+		machine.StopLeftoverServer()
 		if err := keep(r, o); err != nil {
 			return nil, err
 		}

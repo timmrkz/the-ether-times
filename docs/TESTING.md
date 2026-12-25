@@ -72,28 +72,48 @@ this way is in
 2. `make prompts`, or `make prompts PROMPT=judge` or `PROMPT=write` for one.
    `FROM="$HOME/Desktop/a report.zip"` reads a report of a problem in place
    of the app's folder.
-3. Read the first row and the sentence under the table. Could be is how far
-   the change may go either way with other stories of the same days. When it
+3. Read the sentence under the table, then the first row. Could be is how
+   far the change may go either way with other days and stories. When it
    goes from below nothing to above it, the change is not proven.
 
 | Row | What it counts |
 | --- | --- |
-| A story you sent above one you left out | how often the judge scores a story they sent over one of the same day they did not, two alike counted as half. Chance alone gives 50 % |
+| A story you sent stands above one you left out | how much of what they left out that day a story they sent stands above, by the judge's answer in the order Today has, two alike counted as half. Chance alone gives 50 % |
+| The same, against those scored 4 or 5 that day | against those that stood in their way alone. It leans to a new prompt, since it is made of what the old one got wrong |
 | Scored 4 or 5 | how many stories the judge calls good, of those they sent, of those they left out that it called good on the day, and of the rest |
 | Scores another ask would change | how often the judge asked twice gives two scores |
-| What you sent that a draft tells | how many numbers, names and longer words of the headline and blurb they sent are in a draft. It compares two versions and is no mark for one draft, since the same news in other words shares fewer of them |
-| Drafts with something red | how many have a number or a sentence the fact check would leave red |
+| How near a draft comes to what you sent | the numbers, names and longer words that are in both, against all that are in either, so leaving something out and telling too much both cost. It compares two versions and is no mark for one draft, since the same news in other words shares fewer of them |
+| What you sent that a draft tells | how many of what they sent are in a draft, whatever else is in it |
+| Drafts with something red | how many have a number or a sentence the fact check leaves red |
 | Letters it reads | how much is given to the model, so a shorter prompt shows |
 
-`PROMPTFLAGS="-stories 120"` asks about more stories, which shows a smaller
-change, `-times 4` asks each more often, and `-base v2` compares with another
-version. `-show` prints every story with every answer. That has the words of
-the briefs in it and stays on your own screen, while the table has none and
-can go into a pull request.
+What it cannot say:
 
-It reads the app's folder and writes nothing in it. The answers are kept for
-60 days in `~/Library/Caches/The Ether Times/prompts`, so main is asked once
-however often the prompt is changed.
+- **Write's first row leans to the old prompt.** What was sent grew out of a
+  draft the old prompt wrote, and most of its words often stand in that draft.
+  So a Better is one, and a Worse may only be other words for the same.
+- **Trying ten versions makes one of them look better by chance.** Once one
+  wins, ask about more stories, `PROMPTFLAGS="-stories 120"`, before it is
+  merged, so most of them are stories it was not chosen on.
+- **Not every story is asked about.** Left out are the user's own stories, for
+  the judge those told from a dashboard and changes to code, which it never
+  reads, and what waited in Queued, and for Write what went out as the
+  model wrote it. Research, grouping and the fact check alone are not tested
+  yet.
+
+`PROMPTFLAGS="-times 4"` asks about each story more often, and `BASE=v2`
+compares with another version. `-show` prints every story with every answer.
+That has the words of the briefs in it and stays on your own screen, while the
+table has none and can go into a pull request.
+
+A report from before 25 December 2026 does not hold what Settings says to the
+language model. The questions are then made of what the app comes with, and the
+tool says so.
+
+It reads the app's folder and writes nothing in it. The answers are kept in
+`~/Library/Caches/The Ether Times/prompts`, so main is asked once however
+often the prompt is changed. Each run removes those older than 60 days, and
+the folder can be removed at any time.
 
 ## The testing skill in this project
 

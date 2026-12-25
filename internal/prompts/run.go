@@ -188,29 +188,28 @@ const seeds = 1000
 const tries = 2
 
 // judge asks for the score. The answer holds one, and how likely each of the
-// others was there, so one question says what many would.
+// others was there, so one question says nearly what many would: what the
+// model wrote before the score, the section and the chain, is one draw of it.
 func (q *asker) judge(ctx context.Context, e *stories.Editor) error {
-	ask, ok, err := e.ToJudge(q.a.Brief, q.a.ID)
+	ask, parse, err := e.ToJudge(q.a.Brief, q.a.ID)
 	if err != nil {
 		return err
 	}
-	if !ok {
-		return errors.New("this version asks for its lead first, which is not tested")
-	}
 	ask.Choices = scores
 	for range tries {
-		var answer engine.Answer
-		if answer, err = q.answer(ctx, ask); err != nil {
-			return err
+		answer, asked := q.answer(ctx, ask)
+		if asked != nil {
+			return asked
 		}
-		if _, err = stories.ParseJudgement(answer.Text); err != nil {
+		var j stories.Judgement
+		if j, err = parse(answer.Text); err != nil {
 			continue
 		}
 		at := place(answer.Text)
-		if at < 0 || at >= len(answer.Odds) {
+		if at < 0 || at >= len(answer.Odds) || len(answer.Odds[at]) != len(scores) {
 			return errors.New("the server did not say how likely each score was")
 		}
-		q.a.Odds = answer.Odds[at]
+		q.a.Odds, q.a.Event, q.a.Reach = answer.Odds[at], j.Event, j.Reach
 		return nil
 	}
 	return err
@@ -219,15 +218,17 @@ func (q *asker) judge(ctx context.Context, e *stories.Editor) error {
 // scores is every score, in the order of Answer.Odds.
 var scores = []string{"1", "2", "3", "4", "5"}
 
-// place is which of the numbers from 1 to 5 in the answer is the score, -1
-// for none. Another may stand before it, like the reach of the story.
+// place is which of the numbers from 1 to 5 in the answer is the story's
+// score, -1 for none. Others may stand around it, its reach, and before it the
+// score of each further event of a story of many items.
 func place(answer string) int {
+	at := -1
 	for i, m := range scored.FindAllStringSubmatch(answer, -1) {
 		if m[1] == "score" {
-			return i
+			at = i
 		}
 	}
-	return -1
+	return at
 }
 
 var scored = regexp.MustCompile(`"?(\w*)"?\s*:\s*[1-5]\s*[,}\]]`)

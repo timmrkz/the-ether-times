@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io/fs"
 	"math"
+	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -150,27 +152,49 @@ func TestNothingTheUserDidIsSeenBefore(t *testing.T) {
 		t.Errorf("the brief sent the day before lost what it sent: %+v", first)
 	}
 	// The folder itself is as it was, for the next question.
-	if set, err := f.Pick(Write, 10); err != nil || len(set.Stories) != 2 || set.Stories[0].Words.Headline != yours {
+	if set, err := f.Pick(Write, 10); err != nil || len(set.Stories) != 1 || set.Stories[0].Words.Headline != yours {
 		t.Errorf("the stories to write after that are %+v, %v", set, err)
 	}
 }
 
 // The judge is tested on what the user sent, and on as many they left out
-// that the app called good and called small. One that told old news again
-// says nothing of the judge.
+// that the app called good and called small. What waited in Queued was not
+// left out, and neither old news told again nor what the judge is never asked
+// says anything of it.
 func TestTheJudgeIsTestedOnWhatWasSentAndLeftOut(t *testing.T) {
 	t.Parallel()
-	set, err := opened(t, folder()).Pick(Judge, 4)
+	files := folder()
+	name := store.BriefsDir + "/2026-12-22/" + store.BriefFile
+	var b store.Brief
+	if err := json.Unmarshal(files[name].Data, &b); err != nil {
+		t.Fatal(err)
+	}
+	number, code, gone := item("number"), item("code"), store.Item{ID: "gone", Kind: "post"}
+	number.Kind, code.Code = "finding", true
+	b.Items = append(b.Items, number, code, gone, item("quiet-2"))
+	for _, s := range []store.Story{{ID: "number"}, {ID: "code"}, {ID: "gone"}, {ID: "quiet-2"}, {ID: "aside", Aside: true}, {ID: "unread"}} {
+		s.Items, s.Score = []string{strings.Replace(strings.Replace(s.ID, "aside", "quiet", 1), "unread", "quiet", 1)}, 3
+		if s.ID != "unread" {
+			s.Judged = "x"
+		}
+		b.Stories = append(b.Stories, s)
+	}
+	files[name] = &fstest.MapFile{Data: marshal(b)}
+	f := opened(t, files)
+	set, err := f.Pick(Judge, 4)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var got []string
 	for _, s := range set.Stories {
-		got = append(got, fmt.Sprintf("%s %s %v %v", s.Brief, s.ID, s.Sent, s.Good))
+		got = append(got, fmt.Sprintf("%s %s %v %v %v", s.Brief, strings.TrimSuffix(s.ID, "-2"), s.Sent, s.Good, s.For))
 	}
-	want := []string{"2026-12-22 bridge true true", "2026-12-22 loud false true", "2026-12-22 quiet false false", "2026-12-21 fork true true", "2026-12-21 bridge false true"}
-	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Errorf("the set is\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	want := []string{"2026-12-22 bridge true true 0", "2026-12-22 loud false true 1", "2026-12-22 quiet false false 2", "2026-12-21 fork true true 0"}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") || set.Days() != 2 {
+		t.Errorf("the set of %d days is\n%s\nwant\n%s", set.Days(), strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if one, err := f.Pick(Judge, 1); err != nil || one.Days() != 1 {
+		t.Errorf("one story asked for gave %d days, %v", one.Days(), err)
 	}
 	if _, err := (&Folder{}).Pick(Judge, 4); err == nil {
 		t.Error("a folder with nothing sent gave stories to test on")
@@ -227,7 +251,7 @@ func TestTheJudgeIsAskedOnceForEachAnswer(t *testing.T) {
 	}
 	seeds := map[string]bool{}
 	for i, a := range answers {
-		if a.ID != set.Stories[i%3].ID || a.Time != i/3 || a.Failed != "" || fmt.Sprint(a.Odds) != "[0 0 0.25 0.5 0.25]" || a.Letters == 0 {
+		if a.ID != set.Stories[i%3].ID || a.Time != i/3 || a.Failed != "" || fmt.Sprint(a.Odds) != "[0 0 0.25 0.5 0.25]" || !a.Event || a.Reach != 2 || a.Letters == 0 {
 			t.Errorf("answer %d is %+v", i, a)
 		}
 	}
@@ -235,6 +259,9 @@ func TestTheJudgeIsAskedOnceForEachAnswer(t *testing.T) {
 		said := says(q)
 		if !strings.Contains(said, "Only what forks change") || strings.Contains(said, yours) {
 			t.Errorf("the question holds what it should not, or not Settings' words:\n%s", said)
+		}
+		if strings.Join(q.Choices, "") != "12345" {
+			t.Errorf("the judge is asked how likely %v are, want every score", q.Choices)
 		}
 		seeds[fmt.Sprint(q.Seed, said)] = true
 	}
@@ -248,6 +275,40 @@ func TestTheJudgeIsAskedOnceForEachAnswer(t *testing.T) {
 	r.Model = "another"
 	if _, err := r.Run(context.Background(), set, 2); err != nil || len(m.asked) != 12 {
 		t.Errorf("another model was answered for by the first, %d questions in all, %v", len(m.asked), err)
+	}
+}
+
+// A story many items tell is asked for its lead first, as in the app, and the
+// score is the lead's, not that of a further event told before it.
+func TestAStoryOfManyItemsIsAskedForItsLead(t *testing.T) {
+	t.Parallel()
+	b := store.Brief{ID: "2026-12-22", Window: store.Window{To: noon}, Step: store.StepSent, Order: []string{"many"},
+		Stories: []store.Story{{ID: "many", Headline: "News of many", Judged: "x", Score: 4}}}
+	for i := range 8 {
+		it := item(fmt.Sprint("many-", i))
+		b.Items, b.Stories[0].Items = append(b.Items, it), append(b.Stories[0].Items, it.ID)
+	}
+	f := &Folder{main: []byte(`{}`), briefs: []store.Brief{b}}
+	m := &model{answer: func(engine.Question) (engine.Answer, error) {
+		return engine.Answer{
+			Text: `{"lead":{"headline":"It is out","items":[1],"title":1},"others":[{"headline":"More","items":[2],"score":2}],"chain":"","section":"defi","score":5,"event":true,"reach":3}`,
+			Odds: [][]float64{{1, 0, 0, 0, 0}, {0, 1, 0, 0, 0}, {0, 0, 0, 0, 1}, {0, 0, 1, 0, 0}},
+		}, nil
+	}}
+	r := &Runner{Folder: f, Ask: m.ask}
+	set, err := f.Pick(Judge, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	answers, err := r.Run(context.Background(), set, 1)
+	if err != nil || len(answers) != 1 || answers[0].Failed != "" {
+		t.Fatalf("the answers are %+v, %v", answers, err)
+	}
+	if answers[0].Reach != 3 || !strings.Contains(says(m.asked[0]), "further events") {
+		t.Errorf("the lead was not asked for:\n%s", says(m.asked[0]))
+	}
+	if got := fmt.Sprint(answers[0].Odds); got != "[0 0 0 0 1]" {
+		t.Errorf("the odds are %s, want the lead's", got)
 	}
 }
 
@@ -303,7 +364,7 @@ func TestWriteIsTheAppsOwn(t *testing.T) {
 func TestAModelThatFailsIsSaid(t *testing.T) {
 	t.Parallel()
 	f := opened(t, folder())
-	set, err := f.Pick(Judge, 5)
+	set, err := f.Pick(Judge, 4)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,8 +383,8 @@ func TestAModelThatFailsIsSaid(t *testing.T) {
 		return engine.Answer{Text: `{"chain":"","section":"defi","score":3}`, Odds: [][]float64{{0, 0, 1, 0, 0}}}, nil
 	}
 	answers, err := r.Run(context.Background(), set, 1)
-	if err != nil || len(answers) != 5 || answers[1].Failed != "busy" || answers[2].Failed != "" {
-		t.Errorf("one failure of five gave %+v, %v", answers, err)
+	if err != nil || len(answers) != 4 || answers[1].Failed != "busy" || answers[2].Failed != "" {
+		t.Errorf("one failure of four gave %+v, %v", answers, err)
 	}
 }
 
@@ -344,9 +405,9 @@ func TestTheJudgesTable(t *testing.T) {
 	t.Parallel()
 	set := Set{Prompt: Judge, Stories: []Story{
 		{Brief: "d", ID: "a", Sent: true, Good: true}, {Brief: "d", ID: "b", Sent: true},
-		{Brief: "d", ID: "x", Good: true}, {Brief: "d", ID: "y"},
+		{Brief: "d", ID: "x", Good: true, For: 1}, {Brief: "d", ID: "y", For: 3},
 		// Another day's story is compared with none of these.
-		{Brief: "e", ID: "z", Good: true},
+		{Brief: "e", ID: "z", Good: true, For: 1},
 	}}
 	other := surely("z", 5)
 	other.Brief = "e"
@@ -356,10 +417,11 @@ func TestTheJudgesTable(t *testing.T) {
 	after := []Answer{torn, surely("b", 4), surely("x", 4), surely("y", 1), other}
 	rows := Compare(set, before, after)
 	for i, want := range []struct{ before, after float64 }{
-		// Before, a is even with x and above y, and b under x and even with
-		// y. After, a is above x half of the time and even the other half,
-		// 0.75, and the rest are above, even and above.
-		{0.5, 0.8125},
+		// Before, a is even with x and above y, which stands for three, and
+		// b under x and even with y. After, a is above x half of the time and
+		// even the other half, and above y, and b even with x and above y.
+		{(3.5/4 + 1.5/4) / 2, (3.75/4 + 3.5/4) / 2},
+		{0.25, 0.625},
 		{0.5, 1},
 		{1, 1},
 		{0, 0},
@@ -378,36 +440,49 @@ func TestTheJudgesTable(t *testing.T) {
 			break
 		}
 	}
-	if !strings.Contains(table, "|   50 % |  81 % |  62 % more |") {
-		t.Errorf("the first row does not say 50, 81 and the change:\n%s", table)
+	if !strings.Contains(table, "|   62 % |  91 % |  45 % more |") {
+		t.Errorf("the first row does not say 62, 91 and the change:\n%s", table)
 	}
-	if one := Table(Compare(set, nil, after)); strings.Contains(one, "Change") || !strings.Contains(one, "81 %") {
+	if one := Table(Compare(set, nil, after)); strings.Contains(one, "Change") || !strings.Contains(one, "91 %") {
 		t.Errorf("one version alone is shown as\n%s", one)
 	}
 }
 
-// A change every story shows is proven, one that hangs on a story is not, and
-// versions that ask the same are said to be the same.
+// A change every story shows is proven, one that hangs on a story or on a day
+// is not, one that costs answers is not better, and versions that ask the same are said to be the same.
 func TestTheVerdictNeedsMoreThanAStory(t *testing.T) {
 	t.Parallel()
 	set := Set{Prompt: Judge}
-	var low, high, one []Answer
-	for i := range 6 {
+	var low, high, one, day []Answer
+	for i := range 12 {
 		sent, left := fmt.Sprint("s", i), fmt.Sprint("l", i)
-		set.Stories = append(set.Stories, Story{Brief: "d", ID: sent, Sent: true}, Story{Brief: "d", ID: left})
-		low = append(low, surely(sent, 3), surely(left, 3))
-		high = append(high, surely(sent, 5), surely(left, 3))
-		if i == 0 {
-			one = append(one, surely(sent, 5), surely(left, 3))
-		} else {
-			one = append(one, surely(sent, 3), surely(left, 3))
+		on := fmt.Sprint("d", i/3)
+		set.Stories = append(set.Stories, Story{Brief: on, ID: sent, Sent: true}, Story{Brief: on, ID: left, For: 1})
+		better := func(yes bool) []Answer {
+			a := []Answer{surely(sent, 3), surely(left, 3)}
+			if yes {
+				a[0] = surely(sent, 5)
+			}
+			a[0].Brief, a[1].Brief = on, on
+			return a
+		}
+		low = append(low, better(false)...)
+		high = append(high, better(true)...)
+		one = append(one, better(i == 0)...)
+		// Every story of one day of four, which shares what the prompt says.
+		day = append(day, better(i/3 == 0)...)
+	}
+	broken := slices.Clone(high)
+	for i := range broken {
+		if i%3 == 0 {
+			broken[i].Failed, broken[i].Odds = "busy", nil
 		}
 	}
 	for _, c := range []struct {
 		before, after []Answer
 		want          string
 	}{
-		{low, high, "Better"}, {high, low, "Worse"}, {low, one, "Not proven"}, {low, low, "Both versions ask the same"}, {nil, low, "Only this version"},
+		{low, high, "Better"}, {high, low, "Worse"}, {low, one, "Not proven"}, {low, day, "Not proven"}, {low, broken, "Not better"}, {low, low, "Both versions ask the same"}, {nil, low, "Only this version"},
 	} {
 		if got := Verdict(Compare(set, c.before, c.after), c.before, c.after); !strings.HasPrefix(got, c.want) {
 			t.Errorf("the verdict is %q, want %q", got, c.want)
@@ -425,13 +500,90 @@ func TestHowMuchADraftTells(t *testing.T) {
 		return Draft{Words: store.Words{Headline: headline, Blurb: "Two words"}, Red: red}
 	}
 	after := []Answer{
-		{Brief: "d", ID: "a", Letters: 10, Drafts: []Draft{draft("The DAO launched 1500 of them", ""), draft("Nothing of it, for the dao", "Nothing")}},
+		{Brief: "d", ID: "a", Letters: 10, Drafts: []Draft{draft("The DAO launched 1500 of them quickly", ""), draft("Nothing of it, for the dao", "Nothing")}},
 		{Brief: "d", ID: "a", Time: 1, Letters: 30, Failed: "busy"},
 	}
 	rows := Compare(set, nil, after)
-	for i, want := range []float64{0.1875, 0.375, 0.5, 1, 2, 20, 0.5} {
+	for i, want := range []float64{
+		// Four things were sent: dao, launch, 1500 and vault. The first draft
+		// tells three of them and two more, quickly and words, the second
+		// none, and the round after that is empty.
+		2 * 3.0 / 9 / 4, 2 * 3.0 / 9 / 2,
+		0.1875, 0.5, 1, 2, 20, 0.5,
+	} {
 		if !same(rows[i].After, want) {
 			t.Errorf("%s is %v, want %v", rows[i].What, rows[i].After, want)
 		}
+	}
+}
+
+// Among stories the judge scored 4 or 5, what happened stands before what only
+// talks, and what touches more people before the higher score, as on Today.
+func TestTheOrderIsTheOneOfToday(t *testing.T) {
+	t.Parallel()
+	told := func(score, reach int, event bool) Answer {
+		a := surely("a", score)
+		a.Event, a.Reach = event, reach
+		return a
+	}
+	order := []Answer{told(2, 0, false), told(3, 0, false), told(5, 5, false), told(5, 2, true), told(4, 3, true), told(5, 3, true)}
+	for i, low := range order {
+		for j, high := range order {
+			want := 0.5
+			if i < j {
+				want = 1
+			} else if i > j {
+				want = 0
+			}
+			if got := over(high, low); got != want {
+				t.Errorf("%d stands over %d by %v, want %v", j, i, got, want)
+			}
+		}
+	}
+}
+
+// Answers of one time are compared with those of the same time, since each
+// time is asked with seeds of its own.
+func TestEachTimeIsComparedWithItself(t *testing.T) {
+	t.Parallel()
+	set := Set{Prompt: Judge, Stories: []Story{{Brief: "d", ID: "a", Sent: true}, {Brief: "d", ID: "x", For: 1}}}
+	again := func(a Answer) Answer { a.Time = 1; return a }
+	rows := Compare(set, nil, []Answer{surely("a", 3), surely("x", 2), again(surely("a", 1)), again(surely("x", 1))})
+	if rows[0].After != 0.75 {
+		t.Errorf("above and then even is %v, want 0.75", rows[0].After)
+	}
+}
+
+// What one version hands another is read by versions already merged, so the
+// recorded files keep their meaning. A field that is new is left out of them.
+func TestWhatVersionsHandEachOtherKeepsItsMeaning(t *testing.T) {
+	t.Parallel()
+	recorded := func(name string, into any) {
+		// On the real disk: the recorded files.
+		raw, err := os.ReadFile("testdata/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := json.NewDecoder(strings.NewReader(string(raw)))
+		d.DisallowUnknownFields()
+		if err := d.Decode(into); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	var set Set
+	var answers []Answer
+	recorded("set.json", &set)
+	recorded("answers.json", &answers)
+	if fmt.Sprintf("%+v", set) != "{Prompt:judge Stories:["+
+		"{Brief:2026-12-22 ID:a Sent:true Good:true For:0 Words:{Headline:A fork is dated Blurb:The fork has a date.}} "+
+		"{Brief:2026-12-22 ID:x Sent:false Good:true For:2 Words:{Headline: Blurb:}} "+
+		"{Brief:2026-12-22 ID:y Sent:false Good:false For:30 Words:{Headline: Blurb:}}]}" {
+		t.Errorf("the set reads %+v", set)
+	}
+	if answers[3].Drafts[0].Red != "a date" || answers[3].Drafts[0].Headline != "A fork" || answers[2].Failed != "busy" || answers[3].Time != 1 {
+		t.Errorf("the answers read %+v", answers)
+	}
+	if rows := Compare(set, nil, answers); rows[0].After != 1 || !same(rows[7].After, 1.0/3) {
+		t.Errorf("the rows are %+v", rows)
 	}
 }

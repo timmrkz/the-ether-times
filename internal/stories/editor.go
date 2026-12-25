@@ -608,13 +608,10 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, seen groupW
 		return func(ctx context.Context) (v verdict) {
 			if lead[s.ID] {
 				v.read = leadIDs(s, items)
-				picked := slices.Index(v.read, pickedIn(s, items))
-				ask := LeadAsk(s, read.brief, read.decisions, read.shares, read.today, items, read.names, picked)
-				v.lead, v.err = askFor(ctx, e.Model, fit(ask), func(text string) (Lead, error) { return ParseLead(text, len(v.read)) }, tries)
-				v.Judgement = v.lead.Judgement
-				return v
 			}
-			v.Judgement, v.err = askFor(ctx, e.Model, read.ask(s), ParseJudgement, tries)
+			ask, parse := read.ask(s, v.read)
+			v.lead, v.err = askFor(ctx, e.Model, ask, parse, tries)
+			v.Judgement = v.lead.Judgement
 			return v
 		}, true
 	}, func(i int, v verdict) error {
@@ -683,33 +680,49 @@ func (e *Editor) judging(id string, b store.Brief, brief string, items map[strin
 	}, nil
 }
 
-// ask is the question that judges s.
-func (j judging) ask(s store.Story) Ask {
-	return JudgeAsk(s, j.brief, j.decisions, j.shares, j.today, j.items, j.names)
+// ask is the question that judges s, and what reads its answer. With read,
+// the items leadIDs gives, it is asked for its lead first, see LeadAsk.
+func (j judging) ask(s store.Story, read []string) (Ask, func(string) (Lead, error)) {
+	if read == nil {
+		return JudgeAsk(s, j.brief, j.decisions, j.shares, j.today, j.items, j.names), func(text string) (Lead, error) {
+			v, err := ParseJudgement(text)
+			return Lead{Judgement: v}, err
+		}
+	}
+	picked := slices.Index(read, pickedIn(s, j.items))
+	return fit(LeadAsk(s, j.brief, j.decisions, j.shares, j.today, j.items, j.names, picked)), func(text string) (Lead, error) {
+		return ParseLead(text, len(read))
+	}
 }
 
-// ToJudge is the question the judge is asked of a story of the brief id,
-// for the test of the prompts, see internal/prompts, which asks it again
-// and again and writes nothing. One many items tell is asked for its lead
-// first, see LeadAsk, which that test does not do yet, so it gives no ask.
-func (e *Editor) ToJudge(id, story string) (Ask, bool, error) {
+// ToJudge is the question the judge is asked of a story of the brief id as
+// it is first judged, and what reads its answer, for the test of the
+// prompts, see internal/prompts, which writes nothing.
+func (e *Editor) ToJudge(id, story string) (Ask, func(string) (Judgement, error), error) {
 	b, err := e.Store.Brief(id)
 	if err != nil {
-		return Ask{}, false, err
+		return Ask{}, nil, err
 	}
 	i := slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.ID == story })
 	if i < 0 {
-		return Ask{}, false, fmt.Errorf("%s: the brief has no such story", story)
+		return Ask{}, nil, fmt.Errorf("%s: the brief has no such story", story)
 	}
 	items := Items(&b)
-	if ManyItems(b.Stories[i], items) {
-		return Ask{}, false, nil
-	}
 	j, err := e.judging(id, b, e.settings().brief, items)
 	if err != nil {
-		return Ask{}, false, err
+		return Ask{}, nil, err
 	}
-	return j.ask(b.Stories[i]), true, nil
+	s := b.Stories[i]
+	s.Beside = nil
+	read := leadIDs(s, items)
+	if len(read) < leadItems {
+		read = nil
+	}
+	ask, parse := j.ask(s, read)
+	return ask, func(text string) (Judgement, error) {
+		l, err := parse(text)
+		return l.Judgement, err
+	}, nil
 }
 
 // verdict is what the judge said of one story, or why it said nothing: its

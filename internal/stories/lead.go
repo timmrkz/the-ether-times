@@ -162,12 +162,6 @@ func leadIDs(s store.Story, items map[string]store.Item) []string {
 	return out[max(0, len(out)-leadRead):]
 }
 
-// ManyItems says so many items tell s that the judge may be asked for its
-// lead first, see leads.
-func ManyItems(s store.Story, items map[string]store.Item) bool {
-	return len(leadIDs(s, items)) >= leadItems
-}
-
 // LeadAsk is the question that judges a story of many items by its lead:
 // JudgeAsk, with leadAsk before the items and every item in it, a line
 // each. picked is the place of the item Tim bookmarked, -1 for none.
@@ -216,7 +210,7 @@ func leadText(ids []string, items map[string]store.Item, names map[int64]Source)
 // asked too while it has no drafts and its research has not begun, for the
 // event of that post.
 func leads(b *store.Brief, s store.Story, items map[string]store.Item, named map[string]bool) bool {
-	if !ManyItems(s, items) || len(s.Drafts) > 0 || s.Research != nil {
+	if len(leadIDs(s, items)) < leadItems || len(s.Drafts) > 0 || s.Research != nil {
 		return false
 	}
 	if !named[s.ID] && !b.Touched(s.ID) {

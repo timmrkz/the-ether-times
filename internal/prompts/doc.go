@@ -48,6 +48,9 @@ type Story struct {
 	// it 4 or 5, which tells the stories that were in their way from the rest.
 	Sent bool `json:"sent,omitempty"`
 	Good bool `json:"good,omitempty"`
+	// For is how many stories of its day one left out stands for, since as
+	// many are taken of the few scored 4 or 5 as of the many scored lower.
+	For float64 `json:"for,omitempty"`
 	// Words is its headline and blurb as they went out.
 	Words store.Words `json:"words,omitzero"`
 }
@@ -64,6 +67,10 @@ type Answer struct {
 	Asked   string `json:"asked"`
 	// Odds is how likely the judge gave each score, from 1 to 5.
 	Odds []float64 `json:"odds,omitempty"`
+	// Event and Reach are what the judge says of a story it scored 4 or 5,
+	// which order those of one score on Today, see stories.Better.
+	Event bool `json:"event,omitempty"`
+	Reach int  `json:"reach,omitempty"`
 	// Drafts is what Write gave.
 	Drafts []Draft `json:"drafts,omitempty"`
 	// Failed is why there is neither, empty when there is one.

@@ -286,12 +286,14 @@ func reportSettings(st *store) []byte {
 	return b
 }
 
-// foundInReport is what a report says of Find sources.
+// foundInReport is what a report says of Find sources, and the tags, which
+// Write names the people and projects of a story by.
 type foundInReport struct {
 	Sources  []*istore.Source  `json:"sources"`
 	Searches []*istore.Search  `json:"searches"`
 	Excluded istore.Exclusions `json:"excluded,omitzero"`
 	Found    *istore.FindEnd   `json:"found,omitempty"`
+	Tags     istore.Tags       `json:"tags,omitempty"`
 }
 
 // reportSources is sources.json: the sources and searches as they are,
@@ -311,7 +313,7 @@ func reportSources(st *istore.Store) []byte {
 		}
 		b, _ = json.MarshalIndent(foundInReport{
 			Sources: srcs, Searches: d.Searches, Excluded: d.Excluded,
-			Found: d.Found,
+			Found: d.Found, Tags: d.Tags,
 		}, "", "  ")
 	})
 	return b

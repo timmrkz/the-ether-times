@@ -208,6 +208,7 @@ ifneq ($(NOTOOLS),1)
 		echo "$(STAMPS)/llama/bin/llama-server is missing, and the app runs no other. Build it with make llama."; \
 		exit 1; \
 	fi
+	@mkdir -p $(BIN)
 	@cp $(STAMPS)/llama/bin/llama-server $(BIN)/
 	@echo "Using our own llama-server"
 endif

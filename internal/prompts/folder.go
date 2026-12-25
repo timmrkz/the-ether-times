@@ -18,6 +18,9 @@ import (
 // and the briefs, taken into memory once. Nothing is ever written where they
 // came from.
 type Folder struct {
+	// Bare says a report did not say what Settings says to the language
+	// model, so the questions are made of what the app comes with.
+	Bare bool
 	// Model is the language model picked in Settings, empty for none.
 	Model  string
 	main   []byte
@@ -63,6 +66,7 @@ func Read(files fs.FS) (*Folder, error) {
 	}
 	var from struct {
 		Sources []*store.Source `json:"sources"`
+		Tags    store.Tags      `json:"tags"`
 	}
 	if raw, err = fs.ReadFile(files, "sources.json"); err != nil {
 		return nil, err
@@ -70,8 +74,8 @@ func Read(files fs.FS) (*Folder, error) {
 	if err := json.Unmarshal(raw, &from); err != nil {
 		return nil, fmt.Errorf("the report's sources cannot be read: %w", err)
 	}
-	f.Model = said.Model
-	d := store.Data{Version: store.Version, Sources: from.Sources, Settings: map[string]store.SettingValue{}}
+	f.Model, f.Bare = said.Model, len(said.Settings) == 0
+	d := store.Data{Version: store.Version, Sources: from.Sources, Tags: from.Tags, Settings: map[string]store.SettingValue{}}
 	for key, value := range said.Settings {
 		d.Settings[key] = store.SettingValue{Value: value}
 	}
