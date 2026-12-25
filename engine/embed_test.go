@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"math"
@@ -14,10 +15,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/spf13/afero"
 
 	"ethertimes/engine/runlog"
+	"ethertimes/engine/trace/tracetest"
 )
 
 // The embedding server is asked each text as it was given, its
@@ -61,6 +64,36 @@ func TestEmbeddingsComeBackInOrderAndOfUnitLength(t *testing.T) {
 				t.Fatalf("points %v, want %v", points, want)
 			}
 		}
+	}
+}
+
+// Asking the embedding model is told by its start and its asks, each with
+// how many texts, and an ask it did not answer failed.
+func TestTheEmbeddingModelIsTimed(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"data":[{"index":0,"embedding":[1,0]},{"index":1,"embedding":[0,1]}]}`)
+	}))
+	defer srv.Close()
+	m := NewMachine(afero.NewMemMapFs())
+	m.host.launch = func(*Engine, context.Context, LocalModel, int) (llamaServer, error) {
+		return llamaServer{url: srv.URL, stop: func() {}}, nil
+	}
+	e := NewEngine(runlog.New(io.Discard, false, false), m)
+	ctx, spans := tracetest.On(context.Background(), func() time.Time { return time.Time{} })
+	if _, err := e.Embed(ctx, "llama-server", []string{"Devnet live", "Fees cut"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Embed(ctx, "llama-server", []string{"Devnet live"}); err == nil {
+		t.Fatal("two points for one text were taken")
+	}
+	want := `start the embedding model
+ask the embedding model texts=2
+start the embedding model
+ask the embedding model failed texts=1
+`
+	if got := spans.Tree(); got != want {
+		t.Errorf("the spans are\n%s\nwant\n%s", got, want)
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/store"
 )
 
@@ -80,7 +81,9 @@ func readNote(ctx context.Context, read Pages, note string) ([]store.Linked, []U
 					why[i] = errors.New("the app failed reading it")
 				}
 			}()
-			got[i], why[i] = read(ctx, link)
+			at, reading := trace.Start(ctx, "read a page")
+			got[i], why[i] = read(at, link)
+			reading.End(why[i])
 		})
 	}
 	wg.Wait()

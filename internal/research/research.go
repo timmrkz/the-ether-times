@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/sources/data"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -221,7 +222,9 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		return res, c, err
 	}
 	st.earlier(r.Earlier)
-	c.Course, c.DayNews = st.numbers(ctx, r.Numbers, r.Archive, s, items)
+	at, step := trace.Start(ctx, "read the numbers")
+	c.Course, c.DayNews = st.numbers(at, r.Numbers, r.Archive, s, items)
+	step.End(nil)
 	// Asked beside every page, so it adds none to what the run may read. A
 	// story whose other questions are all answered reads on for it, up to
 	// that.
@@ -312,7 +315,10 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			c.Stopped = StopNoLead
 			break
 		}
-		t, err := r.turn(ctx, st, picks, c.Turns+1, explore)
+		at, step := trace.Start(ctx, "a turn", trace.Int("turn", c.Turns+1))
+		t, err := r.turn(at, st, picks, c.Turns+1, explore)
+		step.Know(trace.Int("pages", t.Pages), trace.Int("facts", t.Facts))
+		step.End(err)
 		// The pages of a turn are kept as it ends, a stopped one's too,
 		// so what was read is kept like the turns research keeps.
 		r.keepPages(st)
@@ -359,7 +365,10 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		c.Stopped = StopTurns
 	}
 	st.endNote()
-	if err := r.findBridges(ctx, st, &c); err != nil {
+	at, step = trace.Start(ctx, "join the facts")
+	err := r.findBridges(at, st, &c)
+	step.End(err)
+	if err != nil {
 		return cut(c, err)
 	}
 	if err := r.shorten(ctx, st, &c); err != nil {
@@ -393,7 +402,10 @@ func (r Run) seek(ctx context.Context, st *state) int {
 	// Who searches says StepSearching once the web is asked: until then a
 	// question is picked, and nothing may be searched for at all.
 	r.doing(StepPlanning, "")
-	return st.found(r.Seek(ctx, clone(*st.res), open, func(link string) bool { return !st.read(clean(link)) }))
+	at, seeking := trace.Start(ctx, "search for an open question")
+	n := st.found(r.Seek(at, clone(*st.res), open, func(link string) bool { return !st.read(clean(link)) }))
+	seeking.End(nil)
+	return n
 }
 
 // questionsOf is the questions of Settings, and of a hack whose items
@@ -470,9 +482,11 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			return func(context.Context) reading { return got }, true
 		}
 		return func(ctx context.Context) reading {
+			ctx, noting := trace.Start(ctx, "note a page")
 			if got.note, got.err = got.ask(ctx); got.err == nil && got.why != nil {
 				got.joined, got.err = got.why(ctx)
 			}
+			noting.End(got.err)
 			return got
 		}, true
 	}, func(i int, got reading) error {
@@ -698,7 +712,9 @@ type reading struct {
 // the trail says of one the model is not asked about: it could not be
 // read, says the same as one read before, or is other news.
 func (r Run) open(ctx context.Context, st *state, p pick) reading {
-	page, err := st.page(ctx, r.Read, p.lead.Link)
+	at, step := trace.Start(ctx, "read a page")
+	page, err := st.page(at, r.Read, p.lead.Link)
+	step.End(err)
 	if err != nil {
 		if ctx.Err() != nil {
 			return reading{err: ctx.Err()}

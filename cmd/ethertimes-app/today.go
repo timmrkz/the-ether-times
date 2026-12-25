@@ -30,7 +30,10 @@ import (
 func (s *EtherTimes) editor() *stories.Editor {
 	e := &stories.Editor{Store: s.store.data, Pages: s.pages, Drafting: s.redrafts.has, Slots: s.modelSlots}
 	if s.askModel != nil {
-		e.Model, e.Embed = s.askModel, s.embed
+		e.Model, e.Embed = asksTimed(func(ctx context.Context, a stories.Ask) (string, engine.Answer, error) {
+			text, err := s.askModel(ctx, a)
+			return text, engine.Answer{}, err
+		}), s.embed
 		return e
 	}
 	opts := s.store.Settings().options()
@@ -71,7 +74,7 @@ func (s *EtherTimes) editor() *stories.Editor {
 	if !s.hasModel(opts) {
 		return e
 	}
-	e.Model = func(ctx context.Context, a stories.Ask) (string, error) {
+	e.Model = asksTimed(func(ctx context.Context, a stories.Ask) (string, engine.Answer, error) {
 		answer, err := eng.Ask(ctx, opts, engine.Question{
 			Messages:  a.Messages(),
 			Schema:    []byte(a.Schema),
@@ -83,9 +86,8 @@ func (s *EtherTimes) editor() *stories.Editor {
 			odds, err = json.Marshal(answer.Odds)
 			text = string(odds)
 		}
-		askEnded(a, answer, text, err)
-		return text, err
-	}
+		return text, answer, err
+	})
 	return e
 }
 
@@ -95,16 +97,17 @@ func (s *EtherTimes) editor() *stories.Editor {
 // reads. Nothing read how an answer ended, and no line said whose it was,
 // so an answer cut off or thrown away looked like any other, as Tim's
 // look for silent failures found on 25 December 2026. It holds counts and
-// the app's own words, never what was asked or answered.
-func askEnded(a stories.Ask, answer engine.Answer, text string, err error) {
-	level, fits := zerolog.InfoLevel, true
-	if err == nil && a.Fits != nil {
-		fits = a.Fits(text) == nil
-	}
-	if !fits || err != nil && !errors.Is(err, context.Canceled) {
+// the app's own words, never what was asked or answered. span is the ask's
+// line in timings.log, which says what its time went into, see timings.go.
+func askEnded(span string, a stories.Ask, answer engine.Answer, fits bool, err error) {
+	level := zerolog.InfoLevel
+	if !fits && !errors.Is(err, context.Canceled) {
 		level = zerolog.WarnLevel
 	}
 	line := theLog.line(level, "stories").Str("ask", a.Name).Str("prompt", a.Print()).Int("try", a.Try)
+	if span != "" {
+		line.Str("span", span)
+	}
 	// One that thought until its tokens were spent wrote nothing, and how it
 	// ended is what says so.
 	if err == nil || answer.Finish != "" {

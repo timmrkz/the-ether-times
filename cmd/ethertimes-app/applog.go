@@ -60,6 +60,10 @@ type appLog struct {
 	// what the user did was gone after four days of them.
 	steps     *lumberjack.Logger
 	stepsRoot atomic.Pointer[zerolog.Logger]
+	// times is the file of how long each piece of work took, beside the
+	// log and with a cap of its own too, see timings.go.
+	times     *lumberjack.Logger
+	timesRoot atomic.Pointer[zerolog.Logger]
 	// One start of the app, so a restart is seen and two runs never mix.
 	run    string
 	recent recentLines
@@ -77,11 +81,13 @@ type appLog struct {
 
 // The log is at most 10 MB of lines in use and three older files
 // compressed beside it, a few MB more, whatever happens, and so are the
-// steps of the programs the engine started, in stepsName beside it.
+// steps of the programs the engine started, in stepsName beside it, and
+// how long each piece of work took, in timesName.
 const (
 	appLogMB    = 10
 	appLogOlder = 3
 	stepsName   = "llama-server.log"
+	timesName   = "timings.log"
 )
 
 var theLog = &appLog{run: runID(), grew: make(chan struct{}, 1)}
@@ -123,6 +129,9 @@ func (l *appLog) open(path string) {
 	if l.steps != nil {
 		_ = l.steps.Close()
 	}
+	if l.times != nil {
+		_ = l.times.Close()
+	}
 	at := func(path string) (*lumberjack.Logger, *zerolog.Logger) {
 		file := &lumberjack.Logger{Filename: path, MaxSize: appLogMB, MaxBackups: appLogOlder, Compress: true}
 		lg := zerolog.New(byLevel{file: file, recent: &l.recent, grew: l.grew}).Level(zerolog.TraceLevel)
@@ -130,21 +139,27 @@ func (l *appLog) open(path string) {
 	}
 	file, root := at(path)
 	steps, stepsRoot := at(filepath.Join(filepath.Dir(path), stepsName))
-	l.file, l.steps = file, steps
+	times, timesRoot := at(filepath.Join(filepath.Dir(path), timesName))
+	l.file, l.steps, l.times = file, steps, times
 	l.root.Store(root)
 	l.stepsRoot.Store(stepsRoot)
+	l.timesRoot.Store(timesRoot)
 }
 
-// files are the log's files, the steps of the programs first, then the
-// log's own older ones, the one in use last, or none while it is not open.
+// files are the log's files, the steps of the programs and the timings
+// first, then the log's own older ones, the one in use last, or none while
+// it is not open.
 func (l *appLog) files() []string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.file == nil {
 		return nil
 	}
-	files := append(olderOf(l.steps.Filename), l.steps.Filename)
-	return append(append(files, olderOf(l.file.Filename)...), l.file.Filename)
+	var files []string
+	for _, f := range []*lumberjack.Logger{l.steps, l.times, l.file} {
+		files = append(append(files, olderOf(f.Filename)...), f.Filename)
+	}
+	return files
 }
 
 // olderOf are the older files lumberjack keeps beside the one at path,
@@ -355,6 +370,7 @@ func (l *appLog) remove() (LogStatus, error) {
 	if l.file != nil {
 		_ = l.file.Close()
 		_ = l.steps.Close()
+		_ = l.times.Close()
 	}
 	l.mu.Unlock()
 	l.counting.Lock()

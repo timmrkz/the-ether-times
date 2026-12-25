@@ -14,6 +14,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"ethertimes/engine"
+	"ethertimes/engine/trace"
 	"ethertimes/internal/discover"
 	"ethertimes/internal/research"
 	"ethertimes/internal/review"
@@ -58,8 +59,10 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 // taking back what Tim did, not work that ended meanwhile. as says
 // which it is: Research Tim pressed is research that is not taken, and
 // a Research a Relaunch ended is his still, see relaunched.
-func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.Editor, as workAs) (review.Today, error) {
+func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.Editor, as workAs) (_ review.Today, err error) {
 	pressed, behind := as.research && !as.taken, as.byApp
+	ctx, timing := startTimed(ctx, "research", pressed && !as.resumed, trace.Word("story", id), trace.Word("by", as.by()))
+	defer timing.EndWith(&err)
 	// The story may be carried into the next brief while the run goes, or
 	// waits its turn, and the run goes with it: everything it reads and
 	// tells is of the brief that holds the story then, issue 494.
@@ -206,14 +209,17 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	// The other briefs come from the shelf, so the run reads only its
 	// own brief from disk, issue 400.
 	built := time.Now()
+	at, step := trace.Start(ctx, "read the earlier briefs")
 	earlier, archive, err := s.shelf.For(s.store.data, home())
 	if err != nil {
+		step.End(err)
 		return review.Today{}, err
 	}
 	run.Archive = archive
 	madeIn := time.Since(built)
 	var best []float64
-	run.Earlier, best = research.Related(ctx, s.earlierPoints.Embed(e.Embed, e.Embedder), story, items, earlier)
+	run.Earlier, best = research.Related(at, s.earlierPoints.Embed(e.Embed, e.Embedder), story, items, earlier)
+	step.End(nil)
 	// The best scores say how near the line the closest earlier stories
 	// came, to set the line from a report.
 	theLog.line(zerolog.InfoLevel, "research").Int("items", len(items)).Bool("again", story.Found() != nil).Int64("waited_ms", time.Since(waited).Milliseconds()).
@@ -277,7 +283,9 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	draft := func(f float64) { tell(researchShare + (1-researchShare)*f) }
 	draft(0)
 	drafting := asksTold(e, draft)
-	round, _, took, err := drafting.Redraft(ctx, brief, id, "")
+	at, step = trace.Start(ctx, "draft")
+	round, _, took, err := drafting.Redraft(at, brief, id, "")
+	step.End(err)
 	theLog.line(zerolog.InfoLevel, "research").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("unwanted_bridges", took.Unwanted).Int("hyped", took.Hyped).Int("long_headlines", took.LongHeadlines).Int("torn", took.Torn).Int("short", took.Short).Int("core_misses", took.CoreMisses).Int("thin", took.Thin).Int("made", took.Made).EmbedObject(factCheckOf(took)).Msg("the drafts from the research file ended")
 	if err != nil && stopped(ctx) {
 		return s.stoppedToday()
@@ -451,6 +459,8 @@ func (t *turn) takeAs(ctx context.Context, place func(int), behind bool) (func()
 		}
 	}
 	t.line = slices.Insert(t.line, at, w)
+	_, waiting := trace.Start(ctx, "wait in line", trace.Int("place", at+1))
+	defer waiting.EndWith(nil)
 	if at == len(t.line)-1 {
 		place(len(t.line))
 	} else {

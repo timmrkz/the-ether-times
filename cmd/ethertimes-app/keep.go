@@ -79,7 +79,7 @@ func (k *keeping) keep(st *store, said string) string {
 	var reasons []string
 	for _, m := range models {
 		started := time.Now()
-		loaded, err := m.keep(context.Background(), opts)
+		loaded, err := m.keep(theTimes.On(context.Background()), opts)
 		switch {
 		case err != nil:
 			reason := err.Error()
