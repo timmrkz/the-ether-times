@@ -214,7 +214,9 @@ func TestABridgeIsHeldToThePagesAlone(t *testing.T) {
 	s, items, read := dataServiceStory()
 	var asked, held string
 	m := &model{note: eigenNotes, narrow: func(string) string {
-		return `{"core":"Eigen Labs turns to AI.","background":"EigenDA lost its largest customer.","drop":[],"same":[],"sides":[],"maker":""}`
+		return `{"core":"Eigen Labs turns to AI.","drop":[],"same":[]}`
+	}, tell: func(string) string {
+		return `{"background":"EigenDA lost its largest customer.","sides":[],"maker":""}`
 	}, plan: noPlan, bridges: func(user string) string {
 		asked = user
 		return bridgesOf(eigenBridge)(user)

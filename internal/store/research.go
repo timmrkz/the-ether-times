@@ -260,7 +260,8 @@ const (
 type Read struct {
 	Link  string `json:"link"`
 	Print string `json:"print,omitempty"`
-	// Note is what the page gave, in one line, Facts how many facts.
+	// Note is why a page that opened was not read, and on one read before
+	// 25 December 2026 what it gave, in one line. Facts is how many facts.
 	Note  string `json:"note,omitempty"`
 	Facts int    `json:"facts,omitempty"`
 	// Strayed is how many facts of other news it gave that were left out,
@@ -270,6 +271,9 @@ type Read struct {
 	// could not be read.
 	Dead   bool   `json:"dead,omitempty"`
 	Failed string `json:"failed,omitempty"`
+	// Refused says the site let the app in to nothing: a paywall, a login
+	// or a check for robots stood in the page's place.
+	Refused bool `json:"refused,omitempty"`
 	// Other says it names nothing the story is about, so the model never
 	// read it and it says nothing of its site or its question.
 	Other bool `json:"other,omitempty"`

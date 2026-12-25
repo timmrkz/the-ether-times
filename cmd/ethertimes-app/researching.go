@@ -193,7 +193,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 			}
 		},
 		Told: func(t research.Turn) {
-			theLog.line(zerolog.InfoLevel, "research").Int("turn", t.Turn).Int("archive", t.Archive).Int("pages", t.Pages).Int("dead", t.Dead).Int("failed", t.Failed).Int("unfit", t.Unfit).Int("other", t.Other).Int("strayed", t.Strayed).Int("beside", t.Beside).
+			theLog.line(zerolog.InfoLevel, "research").Int("turn", t.Turn).Int("archive", t.Archive).Int("pages", t.Pages).Int("dead", t.Dead).Int("failed", t.Failed).Int("unfit", t.Unfit).Int("blank", t.Blank).Int("other", t.Other).Int("strayed", t.Strayed).Int("beside", t.Beside).
 				Int("facts", t.Facts).Int("dropped", t.Dropped).Int("cut", t.Cut).Int("closed", t.Closed).Int("reasons", t.Reasons).Int("led", t.Led).Int("elsewhere", t.Elsewhere).Bool("explore", t.Explore).Msg("a turn of research ended")
 		},
 	}
@@ -241,8 +241,8 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 			open++
 		}
 	}
-	theLog.line(zerolog.InfoLevel, "research").Int("turns", c.Turns).Int("pages", c.Pages).Int("dead", c.Dead).Int("failed", c.Failed).Int("other", c.Other).Int("strayed", c.Strayed).Int("beside", c.Beside).
-		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Int("bridges", c.Bridges).Bool("bridges_failed", c.BridgesFailed).Int("closed", c.Closed).Int("open", open).Str("why", why).Bool("why_failed", c.ReasonFailed).Int("reasons", c.Reasons).Int("led", c.Led).Int("elsewhere", c.Elsewhere).Str("course", c.Course).Int("day_news", c.DayNews).Int("sought_pages", c.Sought).Int("sought_answers", len(c.Answer)).Int("frontier", len(res.Frontier)).
+	theLog.line(zerolog.InfoLevel, "research").Int("turns", c.Turns).Int("pages", c.Pages).Int("dead", c.Dead).Int("failed", c.Failed).Int("blank", c.Blank).Int("other", c.Other).Int("strayed", c.Strayed).Int("beside", c.Beside).
+		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Int("bridges", c.Bridges).Bool("bridges_failed", c.BridgesFailed).Int("closed", c.Closed).Int("open", open).Str("why", why).Bool("why_failed", c.ReasonFailed).Bool("background_failed", c.TellFailed).Int("reasons", c.Reasons).Int("led", c.Led).Int("elsewhere", c.Elsewhere).Str("course", c.Course).Int("day_news", c.DayNews).Int("sought_pages", c.Sought).Int("sought_answers", len(c.Answer)).Int("frontier", len(res.Frontier)).
 		Str("stopped", c.Stopped).Int("note_splits", c.NoteSplits).Int("note_failed", c.NoteFailed).Int("note_questions", c.NoteQuestions).
 		Int("note_terms_given", c.NoteTermsGiven).Int("note_terms", c.NoteTerms).Msg("research ended")
 	if _, err := s.worked(s.review.Researched(brief, id, res, pressed)); err != nil {
@@ -884,7 +884,7 @@ func (s *EtherTimes) readPage(ctx context.Context, link string) (research.Page, 
 	if err != nil {
 		return research.Page{}, err
 	}
-	return research.Page{Link: link, Title: l.Title, Text: l.Text, Links: l.Links, Profiles: l.Profiles}, nil
+	return research.Page{Link: link, Title: l.Title, Text: l.Text, Links: l.Links, Profiles: l.Profiles, Paywall: l.Paywall}, nil
 }
 
 // placed tells the window a place the app gave a story by itself, see

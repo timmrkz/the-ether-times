@@ -90,6 +90,8 @@ func TestWhyALinkWasNotReadIsSaidPlainly(t *testing.T) {
 		l := Looker{Page: failing{err}}
 		if _, got := l.Look(context.Background(), link); got == nil || got.Error() != want || strings.Contains(got.Error(), link) {
 			t.Errorf("%v is said as %v, want %q", err, got, want)
+		} else if errors.Is(got, sources.ErrMissing) != errors.Is(err, sources.ErrMissing) {
+			t.Errorf("%v says a page that is gone: %v, which research tells from a site that lets nobody in", err, errors.Is(got, sources.ErrMissing))
 		}
 	}
 }

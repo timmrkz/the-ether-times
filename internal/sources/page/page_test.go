@@ -74,6 +74,35 @@ func TestAPageWithoutAnArticleReadsItsBody(t *testing.T) {
 	}
 }
 
+// A page that says it is not free to read is told from one that is, in
+// each way sites say it, so research can tell a teaser from an article.
+func TestAPageSaysItIsBehindAPaywall(t *testing.T) {
+	t.Parallel()
+	const text = `<article><p>The bank moves its deposits onto Ethereum.</p></article>`
+	for name, c := range map[string]struct {
+		head string
+		want bool
+	}{
+		"nothing said":                {``, false},
+		"locked":                      {`<meta property="article:content_tier" content="locked">`, true},
+		"metered, in capitals":        {`<meta name="article:content_tier" content="Metered">`, true},
+		"free":                        {`<meta property="article:content_tier" content="free">`, false},
+		"not free for search engines": {`<script type="application/ld+json">{"@type":"NewsArticle","isAccessibleForFree": false}</script>`, true},
+		"in quotes":                   {`<script type="application/ld+json">{"isAccessibleForFree":"False","hasPart":{"cssSelector":".body"}}</script>`, true},
+		"free for all":                {`<script type="application/ld+json">{"isAccessibleForFree":true}</script>`, false},
+		"in a script that runs":       {`<script>var a = {"isAccessibleForFree":false}</script>`, false},
+	} {
+		srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte("<!doctype html><html><head>" + c.head + "</head><body>" + text + "</body></html>"))
+		}))
+		l, err := Reader{Client: srv.Client()}.Follow(t.Context(), srv.URL, "")
+		srv.Close()
+		if err != nil || l.Paywall != c.want || l.Text != "The bank moves its deposits onto Ethereum." {
+			t.Errorf("%s: paywall %v, text %q, %v, want %v and its text", name, l.Paywall, l.Text, err, c.want)
+		}
+	}
+}
+
 // What the reader asks of a server and what it makes of the answer: an
 // HTML page read, plain text kept, a page drawn by JavaScript, a picture
 // and a page sent on to http not read, each saying why.

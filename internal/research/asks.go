@@ -1,6 +1,7 @@
 package research
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -58,17 +59,18 @@ type noted struct {
 		N   int   `json:"n"`
 		For []int `json:"for"`
 	} `json:"links"`
-	Note string `json:"note"`
 }
 
+// noteSystem asked for a line on what the page is too, until 25 December
+// 2026: nothing in the app read it, and the model wrote about 120 letters
+// of it for every page.
 const noteSystem = `You read one web page for the research of a news story about Ethereum. A page of The Ether Times is what an earlier brief told its readers.
 List the facts this page itself states that help answer the open questions: names, numbers, dates, what was done, how it works, why, what it changes and for whom, who disagrees.
 For each fact give as quote the shortest whole sentence or clause of the page that states it and names what it is about, copied letter for letter, 5 to 25 words, and the numbers of the open questions it answers.
 Never state anything the page does not say, nor what you know from elsewhere. A page with nothing on the questions has no facts.
-Then pick up to 5 of the numbered links worth reading next, the closest to the source first: the project's own post, the repository, the specification, the forum thread, the dashboard, each with the questions it may answer.
-Note is one line on what the page is and what it gave.`
+Then pick up to 5 of the numbered links worth reading next, the closest to the source first: the project's own post, the repository, the specification, the forum thread, the dashboard, each with the questions it may answer.`
 
-const noteSchema = `{"type":"object","properties":{"facts":{"type":"array","maxItems":8,"items":{"type":"object","properties":{"quote":{"type":"string"},"answers":{"type":"array","maxItems":10,"items":{"type":"integer"}}},"required":["quote","answers"]}},"links":{"type":"array","maxItems":5,"items":{"type":"object","properties":{"n":{"type":"integer"},"for":{"type":"array","maxItems":10,"items":{"type":"integer"}}},"required":["n","for"]}},"note":{"type":"string"}},"required":["facts","links","note"]}`
+const noteSchema = `{"type":"object","properties":{"facts":{"type":"array","maxItems":8,"items":{"type":"object","properties":{"quote":{"type":"string"},"answers":{"type":"array","maxItems":10,"items":{"type":"integer"}}},"required":["quote","answers"]}},"links":{"type":"array","maxItems":5,"items":{"type":"object","properties":{"n":{"type":"integer"},"for":{"type":"array","maxItems":10,"items":{"type":"integer"}}},"required":["n","for"]}}},"required":["facts","links"]}`
 
 // note gives the ask of what page states for the open questions, and
 // which of its links to read next, with the links the model is shown, so
@@ -163,40 +165,43 @@ func (r Run) why(st *state, lead store.Lead, read string) func(context.Context) 
 }
 
 // narrowed is the model's answer on the file: which facts leave it,
-// which new ones only repeat another, and what is written from all
-// of them. The facts themselves are not in it: each is written once, by
-// the note of its page, and kept in those words, issue 188.
+// which new ones only repeat another, and, the first time in a run, the
+// core. The facts themselves are not in it: each is written once, by
+// the note of its page, and kept in those words, issue 188. What is
+// written from all of them is told once, as the run ends, see tell.
 type narrowed struct {
-	Maker      string `json:"maker"`
-	Core       string `json:"core"`
-	Background string `json:"background"`
-	Drop       []int  `json:"drop"`
-	Same       []struct {
+	Core string `json:"core"`
+	Drop []int  `json:"drop"`
+	Same []struct {
 		ID int `json:"id"`
 		As int `json:"as"`
 	} `json:"same"`
-	Sides []struct {
-		Who   string `json:"who"`
-		Says  string `json:"says"`
-		Facts []int  `json:"facts"`
-	} `json:"sides"`
 }
 
-// narrowSystem has the core tell what the story's items say, which stand
+const narrowSystem = `You keep the research file of a news story, for a brief about Ethereum whose readers do not follow it every day. The story comes first, as its own items tell it.
+The file has its old facts, and the last pages gave new ones, each by its id. Every fact stays in the file in its own words, unless you list its id in drop.
+The file holds at most 30 facts and 1200 words. Drop, old or new, what such a reader needs least, at least as many as you are told. Keep what they need most: what happened exactly, what the key terms and numbers mean, compared to what, why it is this way, the context, what it changes for those who hold, use or build on Ethereum, and who sees it how. A new fact that only repeats another fact, old or new, goes in same, with the id of the fact it repeats as as. Facts of other news stand beside the story, each group under the sentence that joins it.`
+
+// coreAsk has the core tell what the story's items say, which stand
 // first in the ask, see storyOf. Without them the model wrote the core
 // from the facts alone, a page's other news among them: of the 11
 // stories researched for the brief of 23 December 2026 six had a core
 // about other news, like the market's $16.6 billion of tokenized assets
-// told as what Securitize moved, and every draft tells the core.
-const narrowSystem = `You keep the research file of a news story, for a brief about Ethereum whose readers do not follow it every day. The story comes first, as its own items tell it.
-The file has its old facts, and the last pages gave new ones, each by its id. Every fact stays in the file in its own words, unless you list its id in drop.
-The file holds at most 30 facts and 1200 words. Drop, old or new, what such a reader needs least, at least as many as you are told. Keep what they need most: what happened exactly, what the key terms and numbers mean, compared to what, why it is this way, the context, and what it changes for those who hold, use or build on Ethereum. A new fact that only repeats another fact, old or new, goes in same, with the id of the fact it repeats as as.
-Core is the story's news in one sentence: what its items say happened, who did it and when, never other news of the facts. It says of whom or what a number is, as the items do: what a whole market did is not one company's, and what happened on many chains is not Ethereum's. Name Ethereum in it only where the items do. Background is what a newcomer needs to follow it, from the story's facts only. Sides are who sees it how, each with the ids of the facts behind it in facts. Facts of other news stand beside the story, each group under the sentence that joins it: they are in neither, and never a reason for the story's news. The core, the background and what a side says are plain words, with no fact ids in them, in no kind of bracket. Maker is the team, company or project whose own work the news is, by its name as the facts give it, empty when the facts do not name one.`
+// told as what Securitize moved, and every draft tells the core. The
+// items do not change while a run reads, so it is written once, by the
+// first sorting, for the asks after it.
+const coreAsk = `
+Core is the story's news in one sentence: what its items say happened, who did it and when, never other news of the facts. It says of whom or what a number is, as the items do: what a whole market did is not one company's, and what happened on many chains is not Ethereum's. Name Ethereum in it only where the items do. It is plain words, with no fact ids in them, in no kind of bracket.`
 
 // narrowSchema is the answer of a sorting that has to drop at least
-// least of its most facts to keep the file within maxFacts.
-func narrowSchema(least, most int) string {
-	return `{"type":"object","properties":{"core":{"type":"string"},"background":{"type":"string"},"drop":{"type":"array","minItems":` + strconv.Itoa(least) + `,"maxItems":` + strconv.Itoa(most) + `,"items":{"type":"integer"}},"same":{"type":"array","maxItems":` + strconv.Itoa(most) + `,"items":{"type":"object","properties":{"id":{"type":"integer"},"as":{"type":"integer"}},"required":["id","as"]}},"sides":{"type":"array","maxItems":4,"items":{"type":"object","properties":{"who":{"type":"string"},"says":{"type":"string"},"facts":{"type":"array","maxItems":30,"items":{"type":"integer"}}},"required":["who","says","facts"]}},"maker":{"type":"string"}},"required":["core","background","drop","same","sides","maker"]}`
+// least of its most facts to keep the file within maxFacts, and to write
+// the core where core says so.
+func narrowSchema(core bool, least, most int) string {
+	head, need := "", ""
+	if core {
+		head, need = `"core":{"type":"string"},`, `"core",`
+	}
+	return `{"type":"object","properties":{` + head + `"drop":{"type":"array","minItems":` + strconv.Itoa(least) + `,"maxItems":` + strconv.Itoa(most) + `,"items":{"type":"integer"}},"same":{"type":"array","maxItems":` + strconv.Itoa(most) + `,"items":{"type":"object","properties":{"id":{"type":"integer"},"as":{"type":"integer"}},"required":["id","as"]}}},"required":[` + need + `"drop","same"]}`
 }
 
 // sorted is what a sorting did to the file: the new facts that entered
@@ -205,10 +210,10 @@ func narrowSchema(least, most int) string {
 type sorted struct{ added, dropped, cut int }
 
 // narrow sorts the pool of new facts into the file. The model answers
-// only what changes: the facts that leave, the new ones that repeat
-// another, and the core, the background and the sides, which it writes
-// again from all of them. It no longer writes the file's facts out again
-// each turn, about 1,000 tokens, issue 188. It is told how many facts
+// only what changes: the facts that leave and the new ones that repeat
+// another. It no longer writes the file's facts out again
+// each turn, about 1,000 tokens, issue 188, nor the background and the
+// sides, which only the end of the run reads, see tell. It is told how many facts
 // the file holds and how many it has to drop at least, and may drop
 // more, but never a fact the file needs, see below. When it drops too
 // few the app cuts the newest of those the file does not need first. A fact
@@ -220,11 +225,8 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 	if st.story != "" {
 		fmt.Fprintf(&w, "The story: %s\n", st.story)
 	}
-	if st.res.Core != "" {
-		fmt.Fprintf(&w, "Core: %s\n", st.res.Core)
-	}
-	if st.res.Background != "" {
-		fmt.Fprintf(&w, "Background: %s\n", st.res.Background)
+	if st.core != "" {
+		fmt.Fprintf(&w, "Core: %s\n", st.core)
 	}
 	w.WriteString("Old facts:\n")
 	words := listFacts(&w, st.res.Facts)
@@ -233,7 +235,11 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 	n := len(st.res.Facts) + len(pool)
 	least := max(n-maxFacts, 0)
 	fmt.Fprintf(&w, "\nThe file and the new facts hold %d facts and %d words, of at most %d and %d. Drop at least %d.\n", n, words, maxFacts, maxWords, least)
-	got, err := ask[narrowed](ctx, r.Model, "the sorting of the facts", stories.Ask{System: narrowSystem, User: w.String(), Schema: narrowSchema(least, n), MaxTokens: 1500})
+	system, core := narrowSystem, !st.cored
+	if core {
+		system += coreAsk
+	}
+	got, err := ask[narrowed](ctx, r.Model, "the sorting of the facts", stories.Ask{System: system, User: w.String(), Schema: narrowSchema(core, least, n), MaxTokens: 1000})
 	if err != nil {
 		return sorted{}, err
 	}
@@ -264,7 +270,7 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 			needed[id] = true
 		}
 	}
-	for _, side := range got.Sides {
+	for _, side := range st.res.Sides {
 		for _, id := range side.Facts {
 			needed[id] = !beside[id] || needed[id]
 		}
@@ -359,23 +365,64 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 		}
 	}
 	st.res.Facts = facts
-	st.res.Core = oneLine(stories.Uncited(got.Core), 400)
-	if st.core != "" {
-		st.res.Core = st.core
+	if core {
+		// The model numbers its text by the facts it was shown, "[6, 15]"
+		// or "(21, 44)", and a draft copied those numbers as footnotes,
+		// report of 16 December 2026.
+		st.res.Core, st.cored = oneLine(stories.Uncited(got.Core), 400), true
 	}
+	st.untold = true
+	return sorted{added: added, dropped: len(drop), cut: cut}, nil
+}
+
+// told is what is written from the whole file, for the drafts and the
+// look for the bridges.
+type told struct {
+	Background string `json:"background"`
+	Sides      []struct {
+		Who   string `json:"who"`
+		Says  string `json:"says"`
+		Facts []int  `json:"facts"`
+	} `json:"sides"`
+	Maker string `json:"maker"`
+}
+
+// tellAsk comes after the file as the last turn's check read it, as the
+// ask's Then, so the file is not read twice.
+const tellAsk = `Now write what the file comes to, for a brief about Ethereum whose readers do not follow it every day.
+Background is what a newcomer needs to follow the story, from the story's facts only. Sides are who sees it how, each with the ids of the facts behind it in facts. Facts of other news stand beside the story, each group under the sentence that joins it: they are in neither, and never a reason for the story's news. The background and what a side says are plain words, with no fact ids in them, in no kind of bracket. Maker is the team, company or project whose own work the news is, by its name as the facts give it, empty when the facts do not name one.`
+
+const tellSchema = `{"type":"object","properties":{"background":{"type":"string"},"sides":{"type":"array","maxItems":4,"items":{"type":"object","properties":{"who":{"type":"string"},"says":{"type":"string"},"facts":{"type":"array","maxItems":30,"items":{"type":"integer"}}},"required":["who","says","facts"]}},"maker":{"type":"string"}},"required":["background","sides","maker"]}`
+
+// tell writes the background, the sides and whose work the news is, once,
+// from the facts the run ends with. Until 25 December 2026 every sorting
+// wrote them, and each threw away what the one before wrote: that was
+// most of what a sorting wrote. A run whose facts are as they were keeps
+// what there is, and so does an answer that does not fit, which c says.
+func (r Run) tell(ctx context.Context, st *state, c *Counts) error {
+	if !st.untold || len(st.res.Facts) == 0 {
+		return nil
+	}
+	r.doing(StepSorting, "")
+	read := cmp.Or(st.checked, st.toCheck())
+	got, err := ask[told](ctx, r.Model, "what the file comes to", stories.Ask{System: checkSystem, User: read, Then: tellAsk, Schema: tellSchema, MaxTokens: 1000})
+	if errors.Is(err, ErrNoFit) {
+		c.TellFailed = true
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	st.untold = false
+	st.res.Background = oneLine(stories.Uncited(got.Background), 1500)
 	if maker := oneLine(got.Maker, 100); maker != "" {
 		st.res.Maker = maker
 	}
-	// The model numbers its text by the facts it was shown, "[6, 15]"
-	// or "(21, 44)", in the core, the background and the sides, and a
-	// draft copied those numbers as footnotes, report of 16 December
-	// 2026. The ids of a side are in its Facts.
-	st.res.Background = oneLine(stories.Uncited(got.Background), 1500)
-	st.res.Sides = st.res.Sides[:0]
+	st.res.Sides = nil
 	for _, s := range got.Sides {
 		var ids []int
 		for _, id := range s.Facts {
-			if !beside[id] && slices.ContainsFunc(facts, func(f store.Fact) bool { return f.ID == id }) {
+			if slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == id && f.Beside == "" }) {
 				ids = append(ids, id)
 			}
 		}
@@ -383,7 +430,7 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 			st.res.Sides = append(st.res.Sides, store.Side{Who: oneLine(s.Who, 100), Says: oneLine(stories.Uncited(s.Says), 400), Facts: ids})
 		}
 	}
-	return sorted{added: added, dropped: len(drop), cut: cut}, nil
+	return nil
 }
 
 // listFacts writes facts a line each by its id, those of other news after
@@ -440,23 +487,54 @@ func (a asked) answers() map[int][]int {
 
 const askSystem = `You plan the research of a news story about Ethereum.
 From the file, say which open questions its facts now answer, by the ids of those facts.
-For each open question still unanswered, pick the numbered links most likely to answer it, the closest to the source first.
-You may raise up to 3 new questions this story in particular raises, each under one numbered research question it serves, growing from one fact of the file by its id, with your guess at the answer and the links that may confirm or refute it. Ask only what a page published by now can state as a fact: who, what, which, when, how much, how it works, or the reason somebody gave. Never ask what will happen, what it could lead to, what effect it has on a market, a price or a sentiment, or whether two things go together: no page states it. Raise fewer questions, or none, rather than a guess. Name in the question and the guess the projects, companies, people and numbers the answer would hold: the app's archive is searched by those words. Never ask what the file answers or what was asked before.`
+For each open question still unanswered, pick the numbered links most likely to answer it, the closest to the source first.`
+
+// raiseAsk follows askSystem while the story has room for a question of
+// its own, how many, see ownOpen. With none the app threw every one of
+// them away, and they were half of what such a plan wrote: 40 of the 77
+// stories researched from 21 to 24 December 2026 ended with three open.
+const raiseAsk = `
+You may raise up to %d new questions this story in particular raises, each under one numbered research question it serves, growing from one fact of the file by its id, with your guess at the answer and the links that may confirm or refute it. Ask only what a page published by now can state as a fact: who, what, which, when, how much, how it works, or the reason somebody gave. Never ask what will happen, what it could lead to, what effect it has on a market, a price or a sentiment, or whether two things go together: no page states it. Raise fewer questions, or none, rather than a guess. Name in the question and the guess the projects, companies, people and numbers the answer would hold: the app's archive is searched by those words. Never ask what the file answers or what was asked before.`
 
 // answeredSchema is the questions the file answers, which the plan and the
-// check of the last turn both say.
-const answeredSchema = `"answered":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"question":{"type":"integer"},"facts":{"type":"array","maxItems":30,"items":{"type":"integer"}}},"required":["question","facts"]}}`
+// check of the last turn both say. Only an open one can be named: asked
+// for those, the model went through every question again, and what it says
+// of one answered before changes nothing.
+func (st *state) answeredSchema() string {
+	return `"answered":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"question":` + st.openSchema() + `,"facts":{"type":"array","maxItems":30,"items":{"type":"integer"}}},"required":["question","facts"]}}`
+}
 
-const askSchema = `{"type":"object","properties":{` + answeredSchema + `,"leads":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"question":{"type":"integer"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["question","links"]}},"own":{"type":"array","maxItems":3,"items":{"type":"object","properties":{"text":{"type":"string"},"serves":{"type":"integer"},"from":{"type":"integer"},"guess":{"type":"string"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["text","serves","from","guess","links"]}}},"required":["answered","leads","own"]}`
+// openSchema is the number of an open question.
+func (st *state) openSchema() string {
+	var ids []string
+	for _, q := range st.res.Questions {
+		if q.State == store.QuestionOpen {
+			ids = append(ids, strconv.Itoa(q.ID))
+		}
+	}
+	if len(ids) == 0 {
+		return `{"type":"integer"}`
+	}
+	return `{"enum":[` + strings.Join(ids, ",") + `]}`
+}
 
-// checkSystem and checkSchema are the last turn's, which plans nothing:
+// askSchema is the plan's, with room for that many questions of the
+// story's own.
+func (st *state) askSchema(room int) string {
+	own, need := "", ""
+	if room > 0 {
+		own = `,"own":{"type":"array","maxItems":` + strconv.Itoa(room) + `,"items":{"type":"object","properties":{"text":{"type":"string"},"serves":{"type":"integer"},"from":{"type":"integer"},"guess":{"type":"string"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["text","serves","from","guess","links"]}}`
+		need = `,"own"`
+	}
+	return `{"type":"object","properties":{` + st.answeredSchema() + `,"leads":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"question":` + st.openSchema() + `,"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["question","links"]}}` + own + `},"required":["answered","leads"` + need + `]}`
+}
+
+// checkSystem is the last turn's, which plans nothing:
 // no turn is left to read the links it would pick or to answer the
 // questions it would raise, and they were most of what the plan writes.
 // Which questions the facts answer is still asked, in the plan's words.
 const checkSystem = `You check the research of a news story about Ethereum.
 From the file, say which open questions its facts now answer, by the ids of those facts.`
-
-const checkSchema = `{"type":"object","properties":{` + answeredSchema + `},"required":["answered"]}`
 
 // maxShownLeads is the most links of the frontier the plan is made from.
 const maxShownLeads = 40
@@ -477,16 +555,11 @@ func (st *state) file(w *strings.Builder) {
 	}
 }
 
-// questionsAndFacts shows every question with its state, and every fact,
-// each by its id.
-func (st *state) questionsAndFacts(w *strings.Builder) {
+// questions shows every question with its state, each by its id.
+func (st *state) questions(w *strings.Builder) {
 	w.WriteString("\nQuestions:\n")
 	for _, q := range st.res.Questions {
 		fmt.Fprintf(w, "%d. %s (%s)\n", q.ID, q.Text, q.State)
-	}
-	w.WriteString("\nFacts by id:\n")
-	for _, f := range st.res.Facts {
-		fmt.Fprintf(w, "%d. %s\n", f.ID, f.Words())
 	}
 }
 
@@ -497,14 +570,24 @@ func (r Run) check(ctx context.Context, st *state) (int, error) {
 	if st.open() == 0 {
 		return 0, nil
 	}
-	var w strings.Builder
-	st.file(&w)
-	st.questionsAndFacts(&w)
-	got, err := ask[asked](ctx, r.Model, "the questions the facts answer", stories.Ask{System: checkSystem, User: w.String(), Schema: checkSchema, MaxTokens: 1200})
+	st.checked = st.toCheck()
+	schema := `{"type":"object","properties":{` + st.answeredSchema() + `},"required":["answered"]}`
+	got, err := ask[asked](ctx, r.Model, "the questions the facts answer", stories.Ask{System: checkSystem, User: st.checked, Schema: schema, MaxTokens: 1200})
 	if err != nil {
 		return 0, err
 	}
 	return st.answer(got.answers()), nil
+}
+
+// toCheck is the file with its questions and its facts, as the check of
+// the last turn reads it.
+func (st *state) toCheck() string {
+	var w strings.Builder
+	st.file(&w)
+	st.questions(&w)
+	w.WriteString("\nFacts by id:\n")
+	listFacts(&w, st.res.Facts)
+	return w.String()
 }
 
 // ask asks which questions the file answers, where the open ones may be
@@ -523,12 +606,20 @@ func (r Run) ask(ctx context.Context, st *state) (int, error) {
 			fmt.Fprintf(&w, "R%d. %s\n", fixed, q.Text)
 		}
 	}
-	st.questionsAndFacts(&w)
+	st.questions(&w)
+	w.WriteString("\nFacts by id:\n")
+	for _, f := range st.res.Facts {
+		fmt.Fprintf(&w, "%d. %s\n", f.ID, f.Words())
+	}
 	w.WriteString("\nLinks not read yet:\n")
 	for i, p := range leads {
 		fmt.Fprintf(&w, "%d. %s %s\n", i+1, p.lead.Link, reason(p.lead))
 	}
-	got, err := ask[asked](ctx, r.Model, "the plan of the next pages", stories.Ask{System: askSystem, User: w.String(), Schema: askSchema, MaxTokens: 1200})
+	system, room := askSystem, ownOpen-st.ownOpen()
+	if room > 0 {
+		system += fmt.Sprintf(raiseAsk, room)
+	}
+	got, err := ask[asked](ctx, r.Model, "the plan of the next pages", stories.Ask{System: system, User: w.String(), Schema: st.askSchema(room), MaxTokens: 1200})
 	if err != nil {
 		return 0, err
 	}

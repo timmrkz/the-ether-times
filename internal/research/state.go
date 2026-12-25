@@ -30,6 +30,11 @@ type state struct {
 	asksWhy bool
 	items   map[string]Page
 	deadAt  map[string]int
+	// cored says the story's core is written for this run, untold that the
+	// facts moved since the background and the sides were, see tell, and
+	// checked is what the last turn's check read.
+	cored, untold bool
+	checked       string
 	// headline is the story's, which every search of the archive
 	// holds. own are the links of the story's own items, which the
 	// archive never gives, and searched the questions it was asked for
@@ -147,7 +152,7 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 		byID[it.ID] = it
 	}
 	if stories.DataStory(s, byID) {
-		st.core = stories.Finding(s, byID).Title
+		st.core, st.cored = stories.Finding(s, byID).Title, true
 		st.again = res.Core == st.core
 		res.Core = st.core
 	} else {
@@ -177,6 +182,9 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 			st.lead(store.Lead{Link: l, Why: "linked by an item of the story", From: clean(it.URL), Step: 1})
 		}
 	}
+	// A run stopped before its end left its facts with nothing written from
+	// them.
+	st.untold = len(res.Facts) > 0 && res.Background == ""
 	st.subject = subjectIn(s.Headline, items, text.String(), st.core != "", written)
 	return st
 }
@@ -890,13 +898,18 @@ func (st *state) page(ctx context.Context, read Read, link string) (Page, error)
 // them: the dashboard as it stands that day is longer and holds no
 // change of a week, so research read BOB's page, 7.47 % down in a day,
 // and never the finding's 83 % in a week, report of 17 December 2026.
-// The item as it was kept stands in for a page that cannot be read.
+// The item as it was kept stands in for a page that cannot be read or has
+// nothing to read.
 func (st *state) itemPage(ctx context.Context, read Read, item Page, finding bool) Page {
 	web, err := read(ctx, item.Link)
 	if err != nil {
 		return item
 	}
 	web.Link = item.Link
+	if nothingOn(web) != "" {
+		// A paywall or a login, whose links are the site's own.
+		return item
+	}
 	if web.Title == "" {
 		web.Title = item.Title
 	}
@@ -962,6 +975,20 @@ func (st *state) pick(n int, explore bool) []pick {
 	for _, l := range ranked {
 		if len(out) < n && !taken[l.Link] {
 			take(l)
+		}
+	}
+	return out
+}
+
+// spares are the n leads after picks, which take the place of those of a
+// turn whose page gives nothing to ask about, in the same turn. They are
+// chosen as it begins, so the pages it reads are the same however many are
+// noted at once.
+func (st *state) spares(picks []pick, n int) []pick {
+	var out []pick
+	for _, p := range st.pick(len(picks)+n, false) {
+		if len(out) < n && !slices.ContainsFunc(picks, func(had pick) bool { return had.lead.Link == p.lead.Link }) {
+			out = append(out, p)
 		}
 	}
 	return out

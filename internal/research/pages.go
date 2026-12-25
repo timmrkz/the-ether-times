@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -58,7 +59,9 @@ func clean(link string) string {
 // on X is no share button and is read. Nor is a page to sign up or log
 // in, or a link that carries a referral code: an affiliate link of a
 // news site led research to an exchange's sign-up, log-in and reward
-// pages on 21 December 2026, issue 395.
+// pages on 21 December 2026, issue 395. Nor is a page of X that is no
+// post, 14 of the 702 pages kept from 17 to 24 December 2026, each with no
+// word on it, issue 595.
 func shareLink(link string) bool {
 	u, err := url.Parse(link)
 	if err != nil {
@@ -69,6 +72,12 @@ func shareLink(link string) bool {
 		return true
 	}
 	parts := strings.Split(strings.Trim(p, "/"), "/")
+	// X draws every page but a post's in the browser: an account, a list, an
+	// article or a photo has no word to read. A post is read by X's own way
+	// for it.
+	if (h == "x.com" || h == "twitter.com") && (len(parts) < 3 || parts[1] != "status") {
+		return true
+	}
 	if slices.Contains(signUpPages, parts[len(parts)-1]) {
 		return true
 	}
@@ -183,6 +192,83 @@ func KindOf(link string) string {
 	}
 	return KindNews
 }
+
+// ownWords is the least words of its own a page must hold to be read, see
+// nothingOn. News can be told in few, "Base is now a Stage 2 rollup", but
+// not in fewer than these: a name, a copyright line, or "Read more" and a
+// link.
+const ownWords = 5
+
+// The most words of a page that is only the wall before the text. A
+// teaser before a paywall is a paragraph or two, and a check for robots
+// explains itself at some length: the Federal Register's has 171 words.
+// Over them the page holds the text whatever stands around it, as a
+// newsletter free to read asks its readers to subscribe as well.
+const (
+	teaserWords = 120
+	checkWords  = 220
+)
+
+// Why a page has nothing to read, as the trail says it.
+const (
+	noWords  = "it holds no words of its own"
+	paywall  = "it is behind a paywall"
+	loginAsk = "it asks for a login or a subscription"
+	botCheck = "it asks whether the app is a person"
+)
+
+// checks are the words a page asks its reader to prove they are a
+// person in, and logins those it asks for an account or a subscription
+// in before it goes on, in lower case. Each speaks to the reader, so a
+// story about either is not taken for one.
+var (
+	checks = []string{
+		"complete the captcha", "solve the captcha", "complete the security check", "verify you are human", "verify that you are human",
+		"verifying you are human", "verify you are not a robot", "verify that you are not a robot", "confirm you are human", "confirm that you are human",
+		"confirm you are not a robot", "are you a robot", "i'm not a robot", "i am not a robot", "prove you are human", "if you are human user", "if you are a human user",
+		"enable javascript and cookies to continue", "checking your browser", "unusual traffic from your", "you have been blocked", "you don't have permission to access",
+	}
+	logins = []string{
+		"subscribe to continue", "subscribe to read", "subscribe to keep reading", "subscribe to unlock", "subscribe now to read", "already a subscriber", "already have a subscription",
+		"for subscribers only", "is for paid subscribers", "for paying subscribers", "is for subscribers", "available to subscribers", "exclusive to subscribers", "subscribers only",
+		"log in to continue", "log in to read", "log in to view", "login to continue", "login to view", "sign in to continue", "sign in to read", "sign in to view",
+		"sign up to continue", "sign up to read", "sign up to view", "register to continue", "register to read", "you need to log in", "you must log in", "you must be logged in",
+		"create a free account to", "create an account to", "to continue reading this", "to read the full article", "to read the full story", "for members only", "is for members only",
+	}
+)
+
+// nothingOn says why page has nothing for the model to read, empty for
+// one that has: no words of its own, a paywall with only the teaser before
+// it, a login, or a check for robots. Of the 639 pages research kept from
+// 19 to 24 December 2026, 21 were one of these. Each took a turn of the
+// model and one of the run's pages, and two of them ended a question as
+// answered by nothing, issue 595.
+func nothingOn(page Page) string {
+	text := strings.ReplaceAll(strings.ToLower(page.Text), "’", "'")
+	has := func(phrases []string) bool {
+		return slices.ContainsFunc(phrases, func(p string) bool { return strings.Contains(text, p) })
+	}
+	words := len(stories.Words(page.Text))
+	switch {
+	case len(stories.Words(ownText(page.Text))) < ownWords:
+		return noWords
+	case page.Paywall && words < teaserWords:
+		return paywall
+	case words < checkWords && has(checks):
+		return botCheck
+	case words < teaserWords && has(logins):
+		return loginAsk
+	}
+	return ""
+}
+
+// notOwn is what stands on a page and says nothing of its own: a link, a
+// handle, the line of a post's author and day that X puts under it, and
+// who holds the copyright.
+var notOwn = regexp.MustCompile(`(?i)https?://\S+|— [^—]*\(@\w+\) \w+ \d{1,2}, \d{4}\s*$|(?:©|\(c\)|copyright)[^.]{0,80}(?:\.? *all rights reserved\.?)?|@\w+`)
+
+// ownText is text without what is not its own words, see notOwn.
+func ownText(text string) string { return notOwn.ReplaceAllString(strings.TrimSpace(text), " ") }
 
 // closeness is how close to the source a kind of page is, the higher
 // the closer.

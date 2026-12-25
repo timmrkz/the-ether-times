@@ -1,0 +1,177 @@
+package research
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
+)
+
+// clients is a story whose item leads to n pages, each with a fact of its
+// own, enough for as many turns as there are.
+func clients(n int) (store.Story, []store.Item, pages, *model) {
+	s, items := story()
+	read := pages{}
+	for i := range n {
+		link := fmt.Sprintf("https://client%d.example/devnet", i)
+		read[link] = Page{Title: "Devnet 3", Text: fmt.Sprintf("Devnet 3 has client number %d on it.", i)}
+		items[0].Links = append(items[0].Links, link)
+	}
+	return s, items, read, &model{plan: noPlan, narrow: keepAll, note: func(user string) string {
+		i := strings.Index(user, "Devnet 3 has client number")
+		if i < 0 {
+			return `{"facts":[],"links":[]}`
+		}
+		return `{"facts":[{"quote":"` + strings.SplitN(user[i:], ".", 2)[0] + `","answers":[]}],"links":[]}`
+	}}
+}
+
+// The background, the sides and the maker are written once, as a run ends,
+// from all the facts it found, whether it took every turn or stopped
+// sooner. The core is written once too, by the first sorting. Each sorting
+// wrote them all, and all but the last were thrown away.
+func TestWhatTheFileComesToIsWrittenOnce(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ pages, turns int }{{20, maxTurns}, {5, 2}} {
+		s, items, read, m := clients(c.pages)
+		var sorted []string
+		cores := 0
+		m.narrow = func(user string) string {
+			sorted = append(sorted, user)
+			schema := m.schemas["narrow"]
+			for _, never := range []string{"background", "sides", "maker"} {
+				if strings.Contains(schema, never) {
+					t.Errorf("a sorting is asked for the %s", never)
+				}
+			}
+			if strings.Contains(schema, `"core"`) {
+				cores++
+				return `{"core":"Devnet 3 started on Monday","drop":[],"same":[]}`
+			}
+			return `{"drop":[],"same":[]}`
+		}
+		if c.turns == maxTurns {
+			// Every question keeps a lead, so the run goes on.
+			m.plan = func(string) string {
+				return `{"answered":[],"leads":[{"question":1,"links":[1,2,3,4]},{"question":2,"links":[1,2,3,4,5,6,7,8]},{"question":3,"links":[5,6,7,8]}]}`
+			}
+		}
+		var file string
+		m.tell = func(user string) string {
+			file = user
+			return `{"background":"A devnet tests a fork.","sides":[],"maker":"Client teams"}`
+		}
+		run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?", "Why this way?", "Who runs it?", "Since when?", "How?", "Where?", "How many?"}}
+		res, got, err := run.Research(context.Background(), s, items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Turns != c.turns || len(sorted) != c.turns || cores != 1 || m.asks["tell"] != 1 {
+			t.Fatalf("%d turns sorted %d times, wrote the core %d times and the background %d times, want %d turns, each sorted, and the two written once", got.Turns, len(sorted), cores, m.asks["tell"], c.turns)
+		}
+		if len(res.Facts) < c.pages/2 {
+			t.Fatalf("only %d facts", len(res.Facts))
+		}
+		for _, f := range res.Facts {
+			if !strings.Contains(file, f.Quote) {
+				t.Errorf("the background was written without %q", f.Quote)
+			}
+		}
+		if res.Core != "Devnet 3 started on Monday" || res.Background != "A devnet tests a fork." || res.Maker != "Client teams" {
+			t.Errorf("core %q, background %q, maker %q", res.Core, res.Background, res.Maker)
+		}
+	}
+}
+
+// A run that finds nothing new keeps the background there is and asks for
+// none. One stopped before it was written has it written by the next. An
+// answer that does not fit keeps what was found, and the counts say so.
+func TestTheBackgroundIsWrittenOnlyFromNewFacts(t *testing.T) {
+	t.Parallel()
+	had := store.Research{Runs: 1, Core: "Devnet 3 started", Background: "A devnet tests a fork.",
+		Facts: []store.Fact{{ID: 1, Quote: "Devnet 3 runs.", Page: "https://a.example/1", Kind: KindNews}}}
+	stopped := had
+	stopped.Background = ""
+	for _, c := range []struct {
+		name         string
+		found        *store.Research
+		links, asked int
+		answer, want string
+		failed       bool
+	}{
+		{"nothing new", &had, 0, 0, `{"background":"New.","sides":[],"maker":""}`, "A devnet tests a fork.", false},
+		{"stopped before", &stopped, 0, 1, `{"background":"New.","sides":[],"maker":""}`, "New.", false},
+		{"new facts", &had, 2, 1, `{"background":"New.","sides":[],"maker":""}`, "New.", false},
+		{"no fit", &had, 2, tries, `nothing that fits`, "A devnet tests a fork.", true},
+	} {
+		s, items, read, m := clients(c.links)
+		found := clone(*c.found)
+		s.Research = &found
+		m.tell = func(string) string { return c.answer }
+		res, got, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?"}}.Research(context.Background(), s, items)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if res.Background != c.want || m.asks["tell"] != c.asked || got.TellFailed != c.failed || len(res.Facts) != 1+c.links {
+			t.Errorf("%s: background %q asked %d times, failed %v, %d facts, want %q, %d, %v and %d", c.name, res.Background, m.asks["tell"], got.TellFailed, len(res.Facts), c.want, c.asked, c.failed, 1+c.links)
+		}
+	}
+}
+
+// The plan is asked only for what is used: which of the open questions the
+// file answers and where to look for them, never one answered before, and
+// as many questions of the story's own as it has room for, none once
+// ownOpen are open.
+func TestThePlanIsAskedOnlyForWhatIsUsed(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		own, room int
+		ids       []any
+	}{{0, 3, []any{1.0}}, {2, 1, []any{1.0, 3.0, 4.0}}, {3, 0, []any{1.0, 3.0, 4.0, 5.0}}} {
+		res := &store.Research{Questions: []store.Question{{ID: 1, Text: "What exactly happened?", State: store.QuestionOpen}, {ID: 2, Text: "Compared to what?", State: store.QuestionAnswered}}}
+		for i := range c.own {
+			res.Questions = append(res.Questions, store.Question{ID: 3 + i, Text: fmt.Sprintf("Who runs client %d?", i), Own: true, State: store.QuestionOpen})
+		}
+		m := &model{plan: noPlan}
+		var system string
+		answer := func(ctx context.Context, a stories.Ask) (string, error) {
+			system = a.System
+			return m.ask(ctx, a)
+		}
+		if _, err := (Run{Model: answer}).ask(t.Context(), &state{res: res}); err != nil {
+			t.Fatal(err)
+		}
+		var schema struct {
+			Properties struct {
+				Answered, Leads struct {
+					Items struct {
+						Properties struct{ Question struct{ Enum []any } }
+					}
+				}
+				Own *struct{ MaxItems int }
+			}
+		}
+		if err := json.Unmarshal([]byte(m.schemas["ask"]), &schema); err != nil {
+			t.Fatal(err)
+		}
+		if asks := fmt.Sprintf("up to %d new questions", c.room); strings.Contains(system, asks) != (c.room > 0) || strings.Contains(system, "new questions") != (c.room > 0) {
+			t.Errorf("with %d of its own open the plan is told %q", c.own, system)
+		}
+		p := schema.Properties
+		if got := p.Answered.Items.Properties.Question.Enum; !slices.Equal(got, c.ids) || !slices.Equal(p.Leads.Items.Properties.Question.Enum, c.ids) {
+			t.Errorf("with %d of its own the plan may answer %v, want %v", c.own, got, c.ids)
+		}
+		if room := 0; p.Own != nil {
+			if room = p.Own.MaxItems; room != c.room {
+				t.Errorf("with %d of its own open the plan may raise %d, want %d", c.own, room, c.room)
+			}
+		} else if c.room != 0 {
+			t.Errorf("with %d of its own open the plan may raise none, want %d", c.own, c.room)
+		}
+	}
+}
