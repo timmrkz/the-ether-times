@@ -1,0 +1,332 @@
+package timings
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"ethertimes/engine/trace"
+)
+
+// noon is the day the tests look back from, on a Mac in Berlin.
+var noon = time.Date(2026, 12, 25, 12, 0, 0, 0, time.FixedZone("", 3600))
+
+// file is a timings.log being written: one start of the app, each step a
+// line, as cmd/ethertimes-app/timings.go writes them.
+type file struct {
+	strings.Builder
+	app  string
+	next int
+}
+
+// step is a step of a run, at and ms from its beginning, with the steps in
+// it and what else its line says.
+type step struct {
+	name   string
+	at, ms int64
+	more   string
+	end    trace.Outcome
+	in     []step
+}
+
+// ran writes a run that began at began, and gives back its key.
+func (f *file) ran(began time.Time, s step) string {
+	f.next++
+	id := strconv.FormatInt(int64(f.next), 36)
+	line := func(id, link string, s step, end trace.Outcome) {
+		at := began.Add(time.Duration(s.at) * time.Millisecond)
+		if s.more != "" {
+			s.more = "," + s.more
+		}
+		fmt.Fprintf(f, `{"time":%q,"run":%q,"span":%q%s,"name":%q,"began":%q,"ms":%d,"end":%q%s}`+"\n",
+			at.Add(time.Duration(s.ms)*time.Millisecond).Format(time.RFC3339Nano), f.app, id, link, s.name, at.Format(time.RFC3339Nano), s.ms, end, s.more)
+	}
+	line(id, `,"build":"b"`, step{name: s.name, more: s.more}, trace.Running)
+	var under func(in string, steps []step)
+	under = func(in string, steps []step) {
+		for _, c := range steps {
+			f.next++
+			own := strconv.FormatInt(int64(f.next), 36)
+			under(own, c.in)
+			line(own, fmt.Sprintf(`,"in":%q,"of":%q`, in, id), c, max(c.end, trace.Done))
+		}
+	}
+	under(id, s.in)
+	if s.end != trace.Running {
+		line(id, `,"build":"b"`, s, max(s.end, trace.Done))
+	}
+	return f.app + "/" + id
+}
+
+// page is the page of the last seven days before noon, looked at by app.
+func page(t *testing.T, app string, files ...*file) Page {
+	t.Helper()
+	r := New(app, noon.AddDate(0, 0, -7))
+	for _, f := range files {
+		if err := r.Read(strings.NewReader(f.String())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return r.Page()
+}
+
+func measure(t *testing.T, p Page, key string) Measure {
+	t.Helper()
+	i := slices.IndexFunc(p.Measures, func(m Measure) bool { return m.Key == key })
+	if i < 0 {
+		t.Fatalf("nothing measures %s", key)
+	}
+	return p.Measures[i]
+}
+
+// ask is an ask of the language model: ms to wait for a slot, to read the
+// prompt and to write the answer.
+func ask(what string, at, wait, read, write int64) step {
+	return step{name: "ask", at: at, ms: wait + read + write, more: fmt.Sprintf(`"ask":%q,"fits":true`, what), in: []step{
+		{name: "wait for a slot", at: at, ms: wait, more: `"behind":""`},
+		{name: "read the prompt", at: at + wait, ms: read, more: `"tokens":300,"kept":700`},
+		{name: "write the answer", at: at + wait + read, ms: write, more: `"tokens":100`},
+	}}
+}
+
+// collect is a Collect that read a source for each of read, all at once,
+// and judged judged stories one after the other, each in each ms.
+func collect(read []int64, judged int, each int64) step {
+	longest := slices.Max(read)
+	reading := step{name: "read the sources", ms: longest, more: fmt.Sprintf(`"sources":%d,"found":7`, len(read))}
+	for i, ms := range read {
+		reading.in = append(reading.in, step{name: "read a source", ms: ms, more: fmt.Sprintf(`"source":%d,"kind":"rss","try":1`, i+1)})
+	}
+	judge := step{name: "judge", at: longest, ms: each * int64(judged)}
+	for i := range judged {
+		at := longest + each*int64(i)
+		judge.in = append(judge.in, step{name: "judge a story", at: at, ms: each, in: []step{ask("the judgement of a story", at, 0, each/2, each/2)}})
+	}
+	return step{name: "collect", ms: longest + judge.ms, in: []step{reading, {name: "work on the stories", at: longest, ms: judge.ms, in: []step{judge}}}}
+}
+
+// quick are the times of ten sources that are all read quickly.
+func quick(more ...int64) []int64 {
+	return append([]int64{900, 1000, 800, 700, 1000, 900, 800, 1000, 900, 1000}, more...)
+}
+
+func TestARunSaysWhatItsTimeWentInto(t *testing.T) {
+	f := &file{app: "a"}
+	key := f.ran(noon, collect(quick(), 10, 400))
+	p := page(t, "a", f)
+	want := Run{Key: key, Name: "collect", Began: noon.UnixMilli(), MS: 5000, End: trace.Done, Build: "b", Sources: 10, Found: 7, Judged: 10, Model: 4000}
+	got := p.Runs[0]
+	got.at = time.Time{}
+	if len(p.Runs) != 1 || got != want {
+		t.Errorf("the runs are %+v, want %+v", p.Runs, want)
+	}
+}
+
+// Two asks at once are one stretch of work, and a wait counts only where
+// nothing of the run is worked on.
+func TestWorkAtOnceIsCountedOnce(t *testing.T) {
+	f := &file{app: "a"}
+	f.ran(noon, step{name: "write", ms: 1000, in: []step{ask("one", 0, 0, 200, 400), ask("two", 0, 500, 100, 200)}})
+	if r := page(t, "a", f).Runs[0]; r.Model != 800 || r.Waited != 0 {
+		t.Errorf("the model worked %d ms and %d were waited, want 800 and 0", r.Model, r.Waited)
+	}
+}
+
+func TestStepsAreSummedByName(t *testing.T) {
+	f := &file{app: "a"}
+	f.ran(noon, step{name: "write", ms: 10, in: []step{ask("one", 0, 100, 200, 400), ask("one", 0, 0, 100, 100), ask("two", 0, 0, 1, 1),
+		{name: "ask", ms: 5, end: trace.Failed, more: `"ask":"two"`}, {name: "ask", ms: 6, more: `"ask":"two","fits":false`}}})
+	p := page(t, "a", f)
+	i := slices.IndexFunc(p.Steps, func(s Sum) bool { return s.Name == "ask" })
+	asks := p.Steps[i]
+	if asks.Times != 5 || asks.All != 913 || asks.Most != 700 || asks.Usual != 6 || asks.Failed != 2 {
+		t.Errorf("the asks are %+v", asks)
+	}
+	if len(asks.Parts) != 2 || asks.Parts[0].Name != "one" || asks.Parts[0].Times != 2 {
+		t.Errorf("their parts are %+v", asks.Parts)
+	}
+	// What the model's time went into leaves the wait out.
+	if len(p.Asks) != 2 || p.Asks[0].Name != "one" || p.Asks[0].All != 800 || p.Asks[1].All != 2 || p.Asks[1].Failed != 2 {
+		t.Errorf("the model's time went into %+v", p.Asks)
+	}
+}
+
+// Only the days looked at are listed, and what is usual is taken from all
+// there is.
+func TestOlderRunsSayOnlyWhatIsUsual(t *testing.T) {
+	f := &file{app: "a"}
+	for d := 20; d > 7; d-- {
+		f.ran(noon.AddDate(0, 0, -d), step{name: "find sources", ms: 100_000})
+	}
+	f.ran(noon, step{name: "find sources", ms: 400_000})
+	p := page(t, "a", f)
+	find := measure(t, p, "find")
+	if len(p.Runs) != 1 || len(find.Points) != 1 || find.Usual != 100_000 || !find.Points[0].Far {
+		t.Errorf("%d runs, and finding sources is %+v", len(p.Runs), find)
+	}
+	if len(p.Out) != 1 || p.Out[0].Kind != Far || p.Out[0].Name != "find" || p.Out[0].Usual != 100_000 {
+		t.Errorf("what stands out is %+v", p.Out)
+	}
+}
+
+func TestNothingIsUsualBeforeThereAreEnough(t *testing.T) {
+	f := &file{app: "a"}
+	for h, ms := range []int64{1000, 1000, 90_000} {
+		f.ran(noon.Add(time.Duration(h)*time.Hour), step{name: "find sources", ms: ms})
+	}
+	p := page(t, "a", f)
+	if m := measure(t, p, "find"); m.Usual != 0 || m.Points[2].Far {
+		t.Errorf("three runs say %+v", m)
+	}
+}
+
+// A day's point is its run in the middle and opens its slowest. A day is
+// the Mac's: a research at half past midnight in Berlin is of the new day.
+func TestTheDaysAreTheMacs(t *testing.T) {
+	f := &file{app: "a"}
+	research := func(at time.Time, line, ms int64) string {
+		return f.ran(at, step{name: "research", ms: line + ms, more: `"story":"s"`, in: []step{{name: "wait in line", ms: line}}})
+	}
+	night := time.Date(2026, 12, 25, 0, 30, 0, 0, noon.Location())
+	research(night.Add(-time.Hour), 0, 1000)
+	research(night, 5000, 2000)
+	slow := research(noon, 9000, 8000)
+	research(noon.Add(time.Hour), 0, 3000)
+	p := page(t, "a", f)
+	m := measure(t, p, "research")
+	if len(m.Points) != 2 || m.Points[0].Value != 1000 || m.Points[1].Value != 3000 || m.Points[1].Run != slow || m.Points[1].Of != 3 {
+		t.Errorf("research a day is %+v", m.Points)
+	}
+	if m := measure(t, p, "line"); m.Points[1].Value != 5000 {
+		t.Errorf("the line a day is %+v", m.Points)
+	}
+}
+
+func TestTheLanguageModelIsMeasuredByTheDay(t *testing.T) {
+	f := &file{app: "a"}
+	f.ran(noon, step{name: "write", ms: 3000, in: []step{ask("one", 0, 0, 500, 1000), ask("two", 0, 500, 500, 500)}})
+	p := page(t, "a", f)
+	// 200 tokens in the 1000 ms at least one of the two wrote.
+	for key, want := range map[string]float64{"speed": 200, "slot": 100 * 500. / 3000, "kept": 70} {
+		if m := measure(t, p, key); len(m.Points) != 1 || m.Points[0].Value != want {
+			t.Errorf("%s is %+v, want %v", key, m.Points, want)
+		}
+	}
+}
+
+// One source that answers late keeps the whole Collect waiting, and it is
+// named by how long the Collect waited for it, not by how long it took.
+func TestASourceThatHoldsUpACollectIsNamed(t *testing.T) {
+	f := &file{app: "a"}
+	f.ran(noon.Add(-time.Hour), collect(quick(21_000), 5, 100))
+	worst := f.ran(noon, collect(quick(31_000), 5, 100))
+	p := page(t, "a", f)
+	if len(p.Out) != 1 {
+		t.Fatalf("what stands out is %+v", p.Out)
+	}
+	got := p.Out[0]
+	got.lost = 0
+	want := Outlier{Kind: Held, Source: 11, MS: 30_000, Of: 31_000, Times: 2, Run: worst, At: noon.UnixMilli()}
+	if got != want {
+		t.Errorf("what stands out is %+v, want %+v", got, want)
+	}
+}
+
+func TestSourcesThatEndTogetherHoldNothingUp(t *testing.T) {
+	f := &file{app: "a"}
+	f.ran(noon, collect([]int64{1000, 3000, 5000, 7000, 9000, 11_000, 13_000, 15_000, 17_000}, 5, 100))
+	if p := page(t, "a", f); len(p.Out) != 0 {
+		t.Errorf("what stands out is %+v", p.Out)
+	}
+}
+
+func TestTheSlowestSourceOfMostCollectsIsNamed(t *testing.T) {
+	f := &file{app: "a"}
+	for h := range 4 {
+		f.ran(noon.Add(time.Duration(h)*time.Hour), collect([]int64{9000, 9000, 9000, 9000, 9000, 9000, 9000, 9500 + int64(h)}, 5, 100))
+	}
+	p := page(t, "a", f)
+	if len(p.Out) != 1 || p.Out[0].Kind != Slowest || p.Out[0].Source != 8 || p.Out[0].Times != 4 || p.Out[0].Of != 4 || p.Out[0].MS != 9503 {
+		t.Errorf("what stands out is %+v", p.Out)
+	}
+}
+
+func TestLongWaitsAreNamedWithWhatTheyWaitedFor(t *testing.T) {
+	f := &file{app: "a"}
+	find := f.ran(noon, step{name: "find sources", ms: 900_000, end: trace.Running})
+	behind := strings.TrimPrefix(find, "a/")
+	f.ran(noon, step{name: "write", ms: 300_000, in: []step{{name: "ask", ms: 290_000, more: `"ask":"one"`, in: []step{
+		{name: "wait for a slot", ms: 270_000, more: fmt.Sprintf(`"behind":"%s %s"`, behind, behind)}}}}})
+	f.ran(noon, step{name: "research", ms: 700_000, in: []step{{name: "wait in line", ms: 500_000}}})
+	p := page(t, "a", f)
+	if len(p.Out) != 2 || p.Out[0].Kind != Line || p.Out[0].MS != 500_000 || p.Out[1].Kind != Slot || p.Out[1].Name != "find sources" {
+		t.Errorf("what stands out is %+v", p.Out)
+	}
+	if len(p.Behind) != 1 || p.Behind[0].Name != "find sources" || p.Behind[0].All != 270_000 {
+		t.Errorf("the asks waited behind %+v", p.Behind)
+	}
+}
+
+// A run without an end is going on when this start of the app began it,
+// and was cut off when an earlier one did.
+func TestARunWithNoEndIsGoingOrCutOff(t *testing.T) {
+	was, is := &file{app: "a"}, &file{app: "b"}
+	half := step{name: "collect", ms: 9, end: trace.Running, in: []step{{name: "read the sources", ms: 4000}}}
+	was.ran(noon.Add(-time.Hour), half)
+	is.ran(noon, half)
+	p := page(t, "b", was, is)
+	if len(p.Runs) != 2 || p.Runs[0].End != trace.Running || p.Runs[1].End != Cut || p.Runs[1].MS != 4000 {
+		t.Errorf("the runs are %+v", p.Runs)
+	}
+	if len(p.Out) != 1 || p.Out[0].Kind != Ended || p.Out[0].Name != "collect" {
+		t.Errorf("what stands out is %+v", p.Out)
+	}
+}
+
+// What failed stands first, however little time it took.
+func TestWhatFailedStandsFirst(t *testing.T) {
+	f := &file{app: "a"}
+	f.ran(noon, collect(quick(31_000), 5, 100))
+	f.ran(noon, step{name: "research", ms: 10, end: trace.Failed})
+	p := page(t, "a", f)
+	if len(p.Out) != 2 || p.Out[0].Kind != Failed || p.Out[0].Name != "research" {
+		t.Errorf("what stands out is %+v", p.Out)
+	}
+}
+
+// A line a crash cut short, one that is no JSON and one of a run whose
+// beginning is in a file that is gone take nothing else with them.
+func TestLinesThatSayNothingArePassedOver(t *testing.T) {
+	f := &file{app: "a"}
+	f.WriteString("not a line\n{}\n[1]\n" + `{"run":"a","span":"9","in":"8","of":"8","name":"group","began":"2026-12-25T12:00:00Z","ms":4,"end":"done"}` + "\n")
+	f.ran(noon, step{name: "polish", ms: 1000})
+	f.WriteString(`{"run":"a","span":"z","name":"wri`)
+	p := page(t, "a", f)
+	if len(p.Runs) != 1 || p.Runs[0].Name != "polish" {
+		t.Errorf("the runs are %+v", p.Runs)
+	}
+}
+
+func TestTheStepsOfOneRun(t *testing.T) {
+	f, other := &file{app: "a"}, &file{app: "b"}
+	other.ran(noon, step{name: "write", ms: 1, in: []step{{name: "read a page", ms: 1}}})
+	key := f.ran(noon, step{name: "write", ms: 900, in: []step{{name: "read a page", at: 100, ms: 300}, ask("one", 400, 0, 100, 200)}})
+	f.ran(noon, step{name: "polish", ms: 1000, in: []step{ask("two", 0, 0, 1, 1)}})
+	var got []string
+	for _, r := range []*file{other, f} {
+		steps, err := Steps(strings.NewReader(r.String()), key, noon)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range steps {
+			got = append(got, fmt.Sprintf("%s %s %d+%d", s.Name, s.Ask, s.At, s.MS))
+		}
+	}
+	want := []string{"read a page  100+300", "wait for a slot  400+0", "read the prompt  400+100", "write the answer  500+200", "ask one 400+300", "write  0+900"}
+	if !slices.Equal(got, want) {
+		t.Errorf("the steps are %q, want %q", got, want)
+	}
+}
