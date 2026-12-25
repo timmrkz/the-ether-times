@@ -64,6 +64,8 @@ type appLog struct {
 	// log and with a cap of its own too, see timings.go.
 	times     *lumberjack.Logger
 	timesRoot atomic.Pointer[zerolog.Logger]
+	// ran is told once the line of a run that began or ended is written.
+	ran atomic.Pointer[func()]
 	// One start of the app, so a restart is seen and two runs never mix.
 	run    string
 	recent recentLines
@@ -160,6 +162,24 @@ func (l *appLog) files() []string {
 		files = append(append(files, olderOf(f.Filename)...), f.Filename)
 	}
 	return files
+}
+
+// timings are the files of how long the work took, the oldest first, or
+// none while the log is not open. lumberjack packs an older file beside
+// itself before it removes it, so for a moment, or until the next start
+// after a crash, one is there twice and counts once, as it was.
+func (l *appLog) timings() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.times == nil {
+		return nil
+	}
+	older := olderOf(l.times.Filename)
+	packed := slices.DeleteFunc(slices.Clone(older), func(path string) bool {
+		plain, gz := strings.CutSuffix(path, ".gz")
+		return gz && slices.Contains(older, plain)
+	})
+	return append(packed, l.times.Filename)
 }
 
 // olderOf are the older files lumberjack keeps beside the one at path,

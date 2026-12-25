@@ -66,7 +66,9 @@ func asksTimed(ask func(ctx context.Context, a stories.Ask) (string, engine.Answ
 // run that begins. One that is part of none says the build too, so the
 // times of two builds can be told apart.
 func (l *appLog) took(e trace.Told) {
-	lg := l.timesRoot.Load()
+	// Who is told is read before the line is written, so whoever asks only
+	// once the line is there to read is not told of it as well.
+	lg, ran := l.timesRoot.Load(), l.ran.Load()
 	if lg == nil {
 		return
 	}
@@ -81,4 +83,11 @@ func (l *appLog) took(e trace.Told) {
 		ev = ev.Interface(f.Key, f.Value)
 	}
 	ev.Send()
+	if ran != nil && e.In == "" {
+		(*ran)()
+	}
 }
+
+// hearRuns has fn told of every run that begins or ends, whatever it is, so
+// Performance never says one still runs that is over.
+func (l *appLog) hearRuns(fn func()) { l.ran.Store(&fn) }

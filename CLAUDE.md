@@ -970,9 +970,16 @@ messages, pull request text, code comments and chat replies.
   as a kind does on Sources. A second click, Escape or the cross in the
   search shows every kind again, as the user asked that day.
 - The sidebar is a rail until the pointer reaches it: Today, Sources,
-  Searches and Tags at the top, Settings, Bugs and Updates at the foot. Open, it
+  Searches and Tags at the top, Settings, Performance, Bugs and Updates at
+  the foot. Open, it
   lies over the screen rather than pushing it about. It stays open when
   it is pinned.
+- Performance says how the app is doing, inside the app, as the user asked
+  on 25 December 2026: what stands out, each part against its own usual,
+  every run step by step, and what the language model is busy with. It is
+  read back from the timings when it is opened and changes nothing. It is
+  looked at when they want to, so it marks nothing in the sidebar. A press that takes less than
+  150 ms is not worth a place on it.
 - **The product only serves making the brief.** No training screens and
   no dataset export in the app. Publish is the action that matters.
   Removing a story is a product action, not a verdict to record by hand:

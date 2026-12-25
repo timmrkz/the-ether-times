@@ -6,10 +6,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"ethertimes/internal/collect"
 	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
+	"ethertimes/internal/timings"
 )
 
 // Every list Go hands the window that api.ts reads as always there,
@@ -46,7 +48,21 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sent = append(sent, licences, page, searches, tags, pasted)
+	// Before the first run is timed, and a run whose lines are gone.
+	performance, err := s.Performance(7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	timed, err := s.TimedRun("a/1", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	aRun := timings.New("a", time.Time{})
+	if err := aRun.Read(strings.NewReader(`{"run":"a","span":"1","name":"write","began":"2026-12-25T12:00:00Z","ms":4,"end":"done"}` + "\n")); err != nil {
+		t.Fatal(err)
+	}
+	sent = append(sent, aRun.Page())
+	sent = append(sent, licences, page, searches, tags, pasted, performance, timed)
 	// A dashboard's row, with its map before the first walk.
 	s.kinds = collect.Readers(http.DefaultClient)
 	if err := s.store.data.Update(func(d *istore.Data) error {

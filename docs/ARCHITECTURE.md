@@ -47,7 +47,7 @@ rest.
 
 | Layer | Code | Owns | Never holds |
 | --- | --- | --- | --- |
-| 1 the interface | `frontend/src/App.svelte`, started by `frontend/src/main.ts` | the rail and which screen shows: Today, Sources, Searches and Tags at the top, Settings, Bugs and Updates at the foot | a screen's own layout |
+| 1 the interface | `frontend/src/App.svelte`, started by `frontend/src/main.ts` | the rail and which screen shows: Today, Sources, Searches and Tags at the top, Settings, Performance, Bugs and Updates at the foot | a screen's own layout |
 | 1 | `frontend/src/screens/`, `frontend/src/components/` | layout and wiring | logic worth a test, which goes in `frontend/src/lib/` |
 | 1 | `frontend/src/lib/` | what the interface keeps of what Go sent and of what the hand is doing, tested with Vitest, `frontend/src/lib/api.ts`, the one door to Go, and `frontend/src/lib/calls.ts`, what each call through it is to the app's log | a rule about a story, a source or a brief, but for a copy held to Go's by shared cases, like `internal/review/testdata/typed.json` |
 | 2 the app's Go side | `cmd/ethertimes-app/` | the bindings on `*EtherTimes`, the window and its title bar, settings and keys, updates, Report a Problem, dictation, the app's log | a rule of the store or the engine. A binding asks and passes the answer on |
@@ -60,6 +60,7 @@ rest.
 | 3 | `internal/research/` | a story's research, [one cycle](decisions/2026-12-15-research-on-a-story.md) of pages, each asked [why it happened](decisions/2026-12-24-why-a-story-happened.md), led on by links, [the web](decisions/2026-12-24-searching-the-questions-left-open.md), [the archive](decisions/2026-12-16-research-searches-the-archive.md) or [a dashboard](decisions/2026-12-20-a-data-story-reads-what-moved-its-number.md) | a fact no page states, a tool the model picks, the brief itself |
 | 3 | `internal/brief/` | the brief as it goes out, worked out from the stored brief: its subject, its entries in the user's order, its reading time, its Markdown and the email's HTML, `Email`, the thread on X, `Thread`, and the checks before publishing. The one writer of the checks' results | a click, or a call to a newsletter service |
 | 3 | `internal/review/` | what the user does on Today, and the stories the app queues after a Collect, each act a line of the decision log, Undo and Redo read back from it, the brief as Today shows it. The one writer of a story's state, note, draft picked, the user's own wording, a story of the user's own, a source split out, a story merged in, a link fixed, what research found, and the brief's title, note and order, but on Mark sent | a rule about what the model says, which is the stories' |
+| 3 | `internal/timings/` | how the app does, read back from the lines of `timings.log`: the runs, the steps, what is usual for each part and what stands out, for the Performance page. See [the decision record](decisions/2026-12-25-the-performance-page-reads-the-timings.md) | a file it opens itself, or what a source or a story is called |
 | 3 the collection and the sources | `internal/collect/` | the collection: every due source asked through its reader up to its cut-off, what was seen dropped, the new items written into the open brief, `Looker` for a note's links and `Budgets`, the one holder of a paid API's month and day. The writer of items collected, cursors, health, and the maps and Ethereum's shares the kind `data` gives | a reader of its own, a rule about one kind of source, or a story, which comes after it |
 | 3 | `internal/discover/` | the sources the app finds when Find sources is pressed or after each collection, the page research asks for, the homes of the biggest makers it adds, the field, its searches, and every source moved on by its yield after each collection. The one writer of a suggested source and of the app's own moves of a source's life | a rule about one kind of source, which the table of kinds gives, or the user's act on a source, which is a binding's through `store.Data.Live` |
 | 3 | `internal/sources/` | the one interface every kind of source is read through, `Reader`, and what the kinds share: `Fetch`, a paid API's budget, `Follower`, `PublicClient`, which reaches only the internet, and `Retold`, the sites left out. Each kind is a package under it. See [the decision record](decisions/2026-12-09-sources-read-through-one-interface.md) | a write of any file. A reader gives what it found and the cursor to carry on from, and the collection writes them |
@@ -274,7 +275,8 @@ other side relies on, and the pull request says so.
 - The update feed, which the builds people run read.
 - The names and fields of `timings.log`, see Timings in
   [LOGGING.md](LOGGING.md#timings). Lines of older builds stay for weeks, so
-  a step renamed is two steps to whatever reads them.
+  a step renamed is two steps to whatever reads them, the Performance page
+  first, `internal/timings/`.
 - `x.Callback`, the address X sends the browser back to, which is
   written into the app's settings in console.x.com by the user's hand,
   so a change to it signs nobody in until they change it there too.
