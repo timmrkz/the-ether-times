@@ -85,9 +85,12 @@ user's on Eigen Labs did.
   facts do not, gives a reason in passing that they do not, like "fueled
   by", or only sets two things side by side with a while. The rest
   are held to the facts by the check the drafts get, `stories.LookAt`, and
-  one in doubt is left out too. Held to them means to the words of pages
-  alone: the model reads its own core and background to find a bridge, but
-  what it made up there is no source. Of six wrong bridges put in by hand for
+  one in doubt is left out too. They are held to the facts and the story's
+  items, never to the core or the background: the model reads those to find
+  a bridge, but it wrote them itself, so what it made up there is no source.
+  Held to the facts alone, the right bridge of Eigen Labs was dropped, since
+  only an item says when EigenDA launched. Where just the words on what the
+  thing is are in doubt, the bridge stays without them. Of six wrong bridges put in by hand for
   Securitize and Eigen Labs it dropped the five that gave a false reason or
   owner outright, and let "growth is fueled by managing BlackRock's BUIDL
   fund" through, which is why Go looks for such words. Told to hold the tie

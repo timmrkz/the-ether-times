@@ -91,9 +91,9 @@ type tied struct {
 // findBridges finds what a draft tells to join the story's facts, from the
 // facts the run ends with: first why the news happened, where a page says
 // so, then what lies between the news and other facts. Each is held to the
-// fact check before it is kept, and to what others wrote alone: the core
-// and the background are the model's own words, so what it made up there
-// would stand as its own source. A run with no new fact and no new note
+// fact check before it is kept, and to what others wrote alone, see heldTo:
+// the core and the background are the model's own words, and so may the
+// headline be, so what it made up there would stand as its own source. A run with no new fact and no new note
 // keeps the bridges there are, and asks nothing. A look whose answer does
 // not fit keeps what there was and the facts still hold, and c says it
 // failed: that is no story without a bridge.
@@ -137,18 +137,35 @@ func (r Run) findBridges(ctx context.Context, st *state, c *Counts) error {
 	return nil
 }
 
-// stillHeld is those of bridges the file still holds: the page of its fact
-// is in it, and so is every number it states. A fact goes from a full file
-// as others come.
-func (st *state) stillHeld(bridges []store.Bridge) []store.Bridge {
+// itemsTold is what the story's items say, without its headline, or of a data
+// story its finding with how it moved.
+func (st *state) itemsTold() string {
+	if st.core != "" {
+		return st.happened()
+	}
+	if _, told, ok := strings.Cut(st.story, "\n"); ok {
+		return told
+	}
+	return st.story
+}
+
+// heldTo is what a bridge is held to: the story's items and its facts. The
+// items are read too since no fact says what every reader of them knows,
+// that EigenDA launched in April 2024.
+func (st *state) heldTo() string {
 	var w strings.Builder
-	fmt.Fprintln(&w, st.res.Course)
+	fmt.Fprintf(&w, "The story's items:\n%s\nFacts:\n", st.itemsTold())
 	listFacts(&w, st.res.Facts)
+	return w.String()
+}
+
+// stillHeld is those of bridges that heldTo, the facts and the items, still
+// hold: the page of its fact is in the file, and so is every number it
+// states. A fact goes from a full file as others come.
+func (st *state) stillHeld(bridges []store.Bridge) []store.Bridge {
+	pages := st.heldTo()
 	return slices.DeleteFunc(slices.Clone(bridges), func(b store.Bridge) bool {
-		if b.Reason && st.reasonOn(b.Page) == 0 {
-			return true
-		}
-		return !stories.Stated(b.Words, w.String()) || !slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.Page == b.Page })
+		return b.Reason && st.reasonOn(b.Page) == 0 || !stories.Stated(b.Words, pages) || !slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.Page == b.Page })
 	})
 }
 
@@ -194,12 +211,8 @@ func (r Run) tie(ctx context.Context, st *state) ([]store.Bridge, int, error) {
 		return nil, 0, nil
 	}
 	r.doing(StepSorting, "")
-	news := st.story
-	if st.core != "" {
-		news = st.happened()
-	}
 	var w strings.Builder
-	fmt.Fprintf(&w, "The news: %s\n", news)
+	fmt.Fprintf(&w, "What it says:\n%s\n", st.itemsTold())
 	// The check is not told that these say why it happened: it took that for
 	// true, "ONDO dropped 18 % because the founder's estate faces a deadline
 	// for taxes". What each way of putting it lets through is in
@@ -212,7 +225,7 @@ func (r Run) tie(ctx context.Context, st *state) ([]store.Bridge, int, error) {
 	if !st.day.IsZero() {
 		asked = tiedDay + tiedAsk
 	}
-	got, err := ask[tied](ctx, r.Model, "the reason of the story", stories.Ask{System: bridgeSystem, User: read + asked, Schema: tiedSchema, MaxTokens: 200})
+	got, err := ask[tied](ctx, r.Model, "the reason of the story", stories.Ask{System: bridgeSystem, User: "The news: " + oneLine(st.headline, 300) + "\n" + read + asked, Schema: tiedSchema, MaxTokens: 200})
 	if err != nil {
 		return nil, 0, err
 	}
@@ -248,43 +261,53 @@ func (r Run) between(ctx context.Context, st *state, most int) ([]store.Bridge, 
 		return nil, nil
 	}
 	r.doing(StepSorting, "")
-	var w strings.Builder
-	listFacts(&w, st.res.Facts)
-	facts := w.String()
+	pages := st.heldTo()
+	var facts strings.Builder
+	listFacts(&facts, st.res.Facts)
 	background := ""
 	if st.res.Background != "" {
 		background = "Background: " + st.res.Background + "\n"
 	}
-	user := fmt.Sprintf("The story: %s\nCore: %s\n%sFacts:\n%s%s", st.story, st.res.Core, background, facts, st.bridgeAsked())
+	user := fmt.Sprintf("The story: %s\nCore: %s\n%sFacts:\n%s%s", st.story, st.res.Core, background, facts.String(), st.bridgeAsked())
 	got, err := ask[bridged](ctx, r.Model, "the bridges of the story", stories.Ask{System: bridgeSystem, User: user, Schema: bridgeSchema, MaxTokens: 800})
 	if err != nil {
 		return nil, err
 	}
+	// Each bridge is looked at as the model wrote it and, where that is
+	// another sentence, with what its thing is: one in doubt for the second
+	// stays as the first.
 	var says []string
 	var bridges []store.Bridge
+	var whole []int
 	for _, b := range got.Bridges {
 		i := slices.IndexFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == b.Fact })
 		words := oneLine(stories.Uncited(b.Says), saysMost)
-		if i < 0 || !st.joins(words, facts) || len(bridges) == most {
+		if i < 0 || !st.joins(words, pages) || len(bridges) == most {
 			continue
 		}
-		if whole := explained(words, oneLine(b.Thing, partMost), oneLine(b.Is, partMost)); stories.Stated(whole, facts) {
-			words = whole
+		says = append(says, words)
+		if with := explained(words, oneLine(b.Thing, partMost), oneLine(b.Is, partMost)); with != words && stories.Stated(with, pages) {
+			says = append(says, with)
 		}
-		says, bridges = append(says, words), append(bridges, store.Bridge{Words: words, Page: st.res.Facts[i].Page})
+		whole = append(whole, len(says)-1)
+		bridges = append(bridges, store.Bridge{Words: words, Page: st.res.Facts[i].Page})
 	}
 	if len(bridges) == 0 {
 		return nil, nil
 	}
-	sure, err := r.sure(ctx, facts, says)
+	sure, err := r.sure(ctx, pages, says)
 	if err != nil {
 		return nil, err
 	}
 	var held []store.Bridge
 	for i, b := range bridges {
-		if sure[i] {
-			held = append(held, b)
+		switch at := slices.Index(says, b.Words); {
+		case sure[whole[i]]:
+			b.Words = says[whole[i]]
+		case !sure[at]:
+			continue
 		}
+		held = append(held, b)
 	}
 	return held, nil
 }
@@ -310,16 +333,16 @@ func explained(says, thing, is string) string {
 	return whole
 }
 
-// sure says which of says the facts surely say, by the fact check the
+// sure says which of says the pages surely say, by the fact check the
 // drafts get too. A bridge in doubt is left out before a draft tells it: a
 // missing one is fine, a wrong one is a reason made up. An answer that does
 // not read is ErrNoFit.
-func (r Run) sure(ctx context.Context, facts string, says []string) ([]bool, error) {
-	answer, err := r.Model(ctx, stories.LookAt(bridgeSystem, facts, says))
+func (r Run) sure(ctx context.Context, pages string, says []string) ([]bool, error) {
+	answer, err := r.Model(ctx, stories.LookAt(bridgeSystem, pages, says))
 	if err != nil {
 		return nil, err
 	}
-	sure, err := stories.Sure(answer, facts, says)
+	sure, err := stories.Sure(answer, pages, says)
 	if err != nil {
 		return nil, fmt.Errorf("%w, the check of the bridges: %w", ErrNoFit, err)
 	}
