@@ -10,7 +10,7 @@
   // Mac. There is no Save button, so there is nothing to forget to press.
   // A key is the exception: it is pasted whole and saved with Save, since
   // half a key is no key.
-  import { onMount } from "svelte";
+  import { onDestroy, onMount } from "svelte";
   import {
     api,
     errorText,
@@ -37,6 +37,7 @@
   import { keyLine } from "../lib/apikeys";
   import { onePress } from "../lib/press";
   import { sentence } from "../lib/steps";
+  import { toasts } from "../lib/toast.svelte";
   import { readTheme, setTheme, type Theme } from "../lib/theme";
   import Confirm from "../components/Confirm.svelte";
   import Failed from "../components/Failed.svelte";
@@ -152,6 +153,9 @@
   // refused.
   let typedNow = $state<Record<string, string | undefined>>({});
 
+  // Whether the address typed for Ghost is being asked, see seek.
+  let seeking = $state(false);
+
   // The places Publish sends the brief to, a tile for each, as Tim chose
   // on 18 December 2026: its switch, what it sends, whether it is ready,
   // and the one setting it needs, right on the tile. Publish goes to
@@ -166,6 +170,7 @@
       name: "Ghost",
       on: settingOf("publish_ghost"),
       what: "Emails every subscriber",
+      busy: seeking ? "Checking the address" : "",
       ready: ghostToken && addressTyped("ghost_address"),
       readyText: "Ready",
       needs: ghostToken ? "Needs its address" : addressTyped("ghost_address") ? "Needs its token, under Keys" : "Needs its address, and its token under Keys",
@@ -175,6 +180,7 @@
       name: "Substack",
       on: settingOf("publish_substack"),
       what: "Emails your Substack readers, by copy and paste",
+      busy: "",
       ready: addressTyped("substack_address"),
       readyText: "Ready",
       needs: "Needs its address",
@@ -184,6 +190,7 @@
       name: "X",
       on: settingOf("publish_x"),
       what: "Posts the brief as a thread, a post for each story",
+      busy: "",
       ready: !!xKey?.saved,
       readyText: xKey ? keyLine(xKey) : "",
       needs: "Needs connecting, under Keys",
@@ -194,6 +201,7 @@
       name: "Farcaster",
       on: settingOf("publish_farcaster"),
       what: "Casts the brief as a thread, a cast for each story",
+      busy: "",
       ready: keys.some((k) => k.kind === "neynar" && k.saved) && keys.some((k) => k.kind === "farcaster-signer" && k.saved),
       readyText: "Ready",
       needs: "Needs the Neynar key and its signer, under Keys",
@@ -202,9 +210,11 @@
   ]);
 
   // A change goes once the hand rests, and a refusal is said at the field
-  // that was typed wrong.
+  // that was typed wrong. Ghost's address goes once its field is left,
+  // see seek.
   function change(s: EditorSetting, raw: string) {
     typedNow[s.key] = raw;
+    if (s.key === GHOST) return;
     clearTimeout(timers[s.key]);
     timers[s.key] = afterRest(() => save(s, raw), SAVE_AFTER);
   }
@@ -212,23 +222,57 @@
   // One save goes after the other, so neither what is kept nor what is
   // read back is ever older than what was saved last.
   let saving: Promise<void> = Promise.resolve();
-  function save(s: EditorSetting, raw: string) {
-    // What is typed on over goes with its own save, so an address that is
-    // slow to answer never says its refusal under a later one.
-    const over = () => typedNow[s.key] !== undefined && typedNow[s.key] !== raw;
+  function save(s: EditorSetting, raw: string, saved = () => api.setEditorSetting(s.key, raw)) {
     saving = saving.then(async () => {
-      if (over()) return;
+      if (over(s, raw)) return;
       try {
-        await api.setEditorSetting(s.key, raw);
+        await saved();
         fieldError[s.key] = "";
         await readEditor();
         if (typedNow[s.key] === raw) typedNow[s.key] = undefined;
       } catch (err) {
-        if (!over()) fieldError[s.key] = sentence(errorText(err));
+        if (over(s, raw)) return;
+        fieldError[s.key] = sentence(errorText(err));
+        // With Settings left there is no field to say it at.
+        if (left) toasts.say("settings", fieldError[s.key]);
       }
     });
     return saving;
   }
+  // What is typed on over goes with its own save, so an address that is
+  // slow to answer never says its refusal under a later one.
+  const over = (s: EditorSetting, raw: string) => typedNow[s.key] !== undefined && typedNow[s.key] !== raw;
+
+  // Ghost's address is asked for on the internet before it is saved, up
+  // to 10 seconds. So it goes once its field is left, whole, in a line of
+  // its own that holds up no other setting, and its tile says Checking the
+  // address meanwhile.
+  const GHOST = "ghost_address";
+  let addressLine: Promise<unknown> = Promise.resolve();
+  let last: string | undefined;
+  function seek(s: EditorSetting) {
+    const raw = typedNow[GHOST];
+    if (raw === undefined || raw === last) return;
+    last = raw;
+    fieldError[GHOST] = "";
+    addressLine = addressLine.then(async () => {
+      if (over(s, raw)) return;
+      seeking = raw.trim() !== "";
+      const answer = api.setEditorSetting(GHOST, raw);
+      await answer.catch(() => {});
+      await save(s, raw, () => answer);
+      seeking = false;
+      if (last === raw) last = undefined;
+    });
+  }
+  // Leaving Settings by a key takes the field away with no word that it
+  // was left. What was refused already is not asked again.
+  let left = false;
+  onDestroy(() => {
+    left = true;
+    const s = settingOf(GHOST);
+    if (s && !fieldError[GHOST]) seek(s);
+  });
 
   // holds puts a setting in its field, but never over a hand: a field with
   // the keyboard in it, or with words typed that are not saved yet, keeps
@@ -505,7 +549,7 @@
   // The lines under names that more than one place reads: the row that
   // draws them, and the search.
   const spentLine = (b: (typeof budgets)[number]) => `${dollars(b.spent_micros)} spent this month`;
-  const placeLine = (p: (typeof places)[number]) => (p.ready ? p.readyText : p.needs);
+  const placeLine = (p: (typeof places)[number]) => p.busy || (p.ready ? p.readyText : p.needs);
   const logName = $derived(
     `${plural(appLog.files, "file", "files")}, ${size(appLog.bytes) || "empty"}, ${plural(appLog.lines, "line", "lines")}`,
   );
@@ -822,7 +866,7 @@
                 <Switch {on} label="Publish to {p.name}" onturn={(v) => p.on && save(p.on, String(v))} />
               </div>
               <span class="small muted"><Marked text={p.what} /></span>
-              <span class="small" class:ok={p.ready} class:warn={!p.ready}><Marked text={placeLine(p)} kind="line" /></span>
+              <span class="small" class:muted={p.busy} class:ok={!p.busy && p.ready} class:warn={!p.busy && !p.ready}><Marked text={placeLine(p)} kind="line" /></span>
               {#if p.on && fieldError[p.on.key]}<span class="small error">{fieldError[p.on.key]}</span>{/if}
               {#if p.field}
                 {@const f = p.field}
@@ -833,6 +877,7 @@
                   aria-label={nameOf(f)}
                   placeholder={nameOf(f)}
                   oninput={(e) => change(f, e.currentTarget.value)}
+                  onchange={() => f.key === GHOST && seek(f)}
                 />
                 {#if fieldError[f.key]}<span class="small error">{fieldError[f.key]}</span>{/if}
               {/if}

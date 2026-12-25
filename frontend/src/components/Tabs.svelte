@@ -16,8 +16,8 @@
   // asked for it on 15 December 2026, over the rule along the tab's foot.
   // It stands outside the words, so they never move as it comes and goes.
   //
-  // A tab with no count says none, on a page that could not be read,
-  // where 0 would say its list is empty, issue 572.
+  // A tab with no count says none, on a page not read yet, where 0 would
+  // say its list is empty, issue 572.
   //
   // of names whose lists the tabs count, the brief on Today. When it
   // changes, the tabs count other lists, and a ring stops at once rather

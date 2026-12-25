@@ -131,34 +131,65 @@ try {
   const ghostAddress = page.getByRole("textbox", { name: "Ghost address", exact: true });
   await ghostAddress.fill("https://theethertimes.ghost.io/ghost/#/settings");
   expect((await ghostSays()).includes("Needs its token, under Keys"), `with its address typed Ghost's tile says ${await ghostSays()}`);
-  await until(() => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[0] === "ghost_address" && !c.failed));
   await ghostAddress.blur();
   await until(() => document.querySelector('input[aria-label="Ghost address"]')?.value === "theethertimes.ghost.io");
 
   say("The site's own domain typed on Ghost's tile becomes the ghost.io address behind it once the field is left, and an address no Ghost answers at is refused at the field, which keeps what was typed and says it still needs its address, issue 590");
   await ghostAddress.fill("nowhere.example");
+  await ghostAddress.press("Enter");
   await until(() => [...document.querySelectorAll(".place .error")].some((e) => e.textContent.startsWith("No Ghost Admin answers at nowhere.example")));
   expect((await ghostSays()).includes("Needs its address"), `with an address refused Ghost's tile says ${await ghostSays()}`);
   await ghostAddress.blur();
   expect((await ghostAddress.inputValue()) === "nowhere.example", "the address refused left the field");
   await ghostAddress.fill("theethertimes.example");
+  await ghostAddress.blur();
   await until(() => !document.querySelector(".place .error"));
-  await settled();
-  // An answer to an address typed over says nothing under the later one.
+  await until(() => document.querySelector('input[aria-label="Ghost address"]')?.value === "theethertimes.ghost.io");
+
+  say("While an address is slow to answer Ghost's tile says it is checked and every other setting saves as ever, and its refusal says nothing under an address typed over it");
   await page.evaluate(() => {
     window.__refused = [];
     new MutationObserver(() => window.__refused.push(...[...document.querySelectorAll(".place .error")].map((e) => e.textContent))).observe(document.querySelector("main"), { childList: true, subtree: true });
-    window.__hold("SetEditorSetting");
   });
-  const slow = "slow.example";
-  await ghostAddress.fill(slow);
-  await until((slow) => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[1] === slow), slow);
+  const addressCalls = () => page.evaluate(() => window.__calls.filter((c) => c.name === "SetEditorSetting" && c.args?.[0] === "ghost_address").map((c) => c.args[1]));
+  let answer;
+  const holdAddress = async () => {
+    const held = new Promise((go) => (answer = go));
+    await page.route("**/call", async (route) => {
+      const { name, args } = route.request().postDataJSON();
+      if (name.endsWith(".SetEditorSetting") && args[0] === "ghost_address") await held;
+      await route.continue();
+    });
+  };
+  await holdAddress();
+  await ghostAddress.fill("slow.example");
+  expect((await addressCalls()).at(-1) === "theethertimes.example", "a half typed address was asked for");
+  await ghostAddress.blur();
+  await until(() => [...document.querySelectorAll(".place")].some((p) => p.textContent.includes("Checking the address")));
+  await xTile.getByRole("switch").click();
+  await until(() => document.querySelector('[role="switch"][aria-label="Publish to X"]')?.getAttribute("aria-checked") === "false");
+  await xTile.getByRole("switch").click();
+  await until(() => document.querySelector('[role="switch"][aria-label="Publish to X"]')?.getAttribute("aria-checked") === "true");
   await ghostAddress.fill("theethertimes.example");
-  await page.evaluate(() => window.__release("SetEditorSetting"));
-  await until((slow) => window.__calls.findIndex((c) => c.args?.[1] === slow) < window.__calls.findLastIndex((c) => c.args?.[1] === "theethertimes.example" && c.drawn), slow);
+  await ghostAddress.blur();
+  answer();
+  await until(() => document.querySelector('input[aria-label="Ghost address"]')?.value === "theethertimes.ghost.io");
   const refused = await page.evaluate(() => window.__refused);
   expect(refused.length === 0, `the address typed over still said ${JSON.stringify(refused)}`);
-  await ghostAddress.blur();
+  await until(() => ![...document.querySelectorAll(".place")].some((p) => p.textContent.includes("Checking the address")));
+  await page.unroute("**/call");
+
+  say("An address refused once Settings was left says so in a toast, and the address before it is kept");
+  await holdAddress();
+  await ghostAddress.fill("late.example");
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  answer();
+  await page.locator(".toast", { hasText: "No Ghost Admin answers at late.example" }).waitFor();
+  await page.unroute("**/call");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.mouse.move(700, 300);
+  await ghostAddress.waitFor();
   await until(() => document.querySelector('input[aria-label="Ghost address"]')?.value === "theethertimes.ghost.io");
 
   await ghost.click();
@@ -247,7 +278,7 @@ try {
   // out nowhere a click could open: the time it went out opens nothing.
   expect((await page.locator(".pane .head .status button").count()) === 0, "the time a brief went out with no page opens a panel");
 
-  // The two addresses no Ghost answers at were refused on purpose.
+  // The addresses no Ghost answers at were refused on purpose.
   const failed = await page.evaluate(() => window.__calls.filter((c) => c.failed && !c.failed.startsWith("no Ghost Admin answers at")).map((c) => `${c.name}: ${c.failed}`));
   expect(failed.length === 0, `calls failed: ${failed.join("; ")}`);
   expect(errors.length === 0, `the page threw: ${errors.join("; ")}`);

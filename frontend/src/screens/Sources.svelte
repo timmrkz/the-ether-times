@@ -260,7 +260,7 @@
 <section class="page listing" aria-label="Sources" bind:this={here}>
   <div class="bar">
     <span class="tabs">
-      <Tabs tabs={names.map(([value, label]) => ({ value, label, count: problem && !page ? undefined : tabs[value] }))} value={sourcesShow.tab} onpick={(t) => (sourcesShow.tab = t)} />
+      <Tabs tabs={names.map(([value, label]) => ({ value, label, count: page ? tabs[value] : undefined }))} value={sourcesShow.tab} onpick={(t) => (sourcesShow.tab = t)} />
     </span>
     <!-- The search and Find sources stay together, beside the tabs while
          the search has room for its words and on a row of their own under

@@ -162,7 +162,7 @@
 <section class="page listing" aria-label="Tags" bind:this={here}>
   <div class="bar">
     <span class="tabs">
-      <Tabs tabs={names.map(([value, label]) => ({ value, label, count: tags.problem && !tags.now ? undefined : counts[value] }))} value={tab} onpick={show} />
+      <Tabs tabs={names.map(([value, label]) => ({ value, label, count: tags.now ? counts[value] : undefined }))} value={tab} onpick={show} />
     </span>
     <span class="tools">
       <AddField

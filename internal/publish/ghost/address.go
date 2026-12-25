@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 )
@@ -31,16 +31,12 @@ func Address(ctx context.Context, client *http.Client, host string) (string, err
 	req.Header.Set("Accept", "application/json")
 	resp, err := client.Do(req)
 	if err != nil {
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
-		return "", fmt.Errorf("%s could not be reached, so it was not saved: %w", host, err)
+		return "", unanswered(host, err)
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, siteMost))
 	if err != nil {
-		return "", fmt.Errorf("%s could not be read, so it was not saved: %w", host, err)
+		return "", unanswered(host, err)
 	}
 	var said struct {
 		Site struct {
@@ -52,4 +48,17 @@ func Address(ctx context.Context, client *http.Client, host string) (string, err
 		return "", fmt.Errorf("no Ghost Admin answers at %s. Type the address yours opens at, like theethertimes.ghost.io", host)
 	}
 	return at, nil
+}
+
+// unanswered says why host gave no answer in words for the field it was
+// typed into, in place of the network's own.
+func unanswered(host string, err error) error {
+	var name *net.DNSError
+	switch {
+	case errors.As(err, &name) && name.IsNotFound:
+		return fmt.Errorf("there is no site at %s, so it was not saved", host)
+	case errors.Is(err, context.DeadlineExceeded):
+		return fmt.Errorf("%s did not answer in time, so it was not saved. Type it again to try once more", host)
+	}
+	return fmt.Errorf("%s could not be reached, so it was not saved. Type it again to try once more", host)
 }
