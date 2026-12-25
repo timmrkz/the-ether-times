@@ -433,7 +433,7 @@ func TestWhatAnswersTheNoteIsReadFirstAndToldByEveryDraft(t *testing.T) {
 func TestANoteOnEthereumIsAnsweredWithItsShare(t *testing.T) {
 	t.Parallel()
 	share := &store.Share{Subject: store.ShareStablecoins, Ethereum: 46.7, Layer2: 4.2, Next: "Tron", NextShare: 32.6, By: "DefiLlama", At: time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)}
-	const says = "What answers Tim's note: Ethereum's share of stablecoins, by the value held, as DefiLlama counts it on 24 December 2026: Ethereum 47 %, its layer 2s 4 %, Tron 33 %."
+	const says = "What answers Tim's note, as of 24 December 2026: Of the value held in stablecoins, Ethereum has 47 % and its layer 2s 4 %, against 33 % on Tron, as DefiLlama counts it."
 	items := map[string]store.Item{"n": {ID: "n", Kind: "feed", Title: "Banks plan stablecoins"}}
 	s := store.Story{ID: "s", Items: []string{"n"}, Headline: "Banks plan stablecoins", Note: "What does it mean for Ethereum?", Research: &store.Research{
 		Note:      "What does it mean for Ethereum?",
@@ -452,7 +452,7 @@ func TestANoteOnEthereumIsAnsweredWithItsShare(t *testing.T) {
 		}
 	}
 	s.Research.Questions[0].State = store.QuestionAside
-	if ask := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, share.At, items, nil, "Keep it short", nil); strings.Contains(ask.User, "Ethereum's share") {
+	if ask := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, share.At, items, nil, "Keep it short", nil); strings.Contains(ask.User, "Ethereum has 47 %") {
 		t.Errorf("a note that no longer asks it still has the share told:\n%s", ask.User)
 	}
 }

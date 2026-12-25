@@ -2704,7 +2704,7 @@ func TestANoteWrittenBeforeResearchReachesTheDrafts(t *testing.T) {
 			}
 			answer := "What answers Tim's note. It asks: " + asks + "\n- (repository) \"The foundation pays the rollup $12 million a year.\""
 			if by == "a share" {
-				answer = "What answers Tim's note: Ethereum's share of stablecoins"
+				answer = "What answers Tim's note, as of 1 January 0001: Of the value held in stablecoins, Ethereum has 47 %"
 			}
 			answered := by != "nothing"
 			told := "Its answer: The foundation pays the rollup $12 million a year."

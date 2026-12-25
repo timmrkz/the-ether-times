@@ -150,15 +150,17 @@ const subjectScore = "News of a subject is Ethereum's own news where Ethereum an
 // when. "" where no dashboard counts it, and for any other story but one
 // whose note asks what the news means for Ethereum, see noteShare.
 func shareText(s store.Story) string {
-	share, head := noteShare(s), noteHead+": "
-	if share == nil {
-		share, head = s.Share, ""
+	if share := noteShare(s); share != nil && share.Counted() {
+		// The sentence the drafts are given, so the check finds the one
+		// they tell in what it reads: listed as the numbers alone, it
+		// doubted one of four that told them.
+		return fmt.Sprintf("\n%s, as of %s: %s\n", noteHead, share.At.Format("2 January 2006"), shareSaid(*share))
 	}
-	if share == nil || !share.Counted() {
+	if s.Share == nil || !s.Share.Counted() {
 		return ""
 	}
-	return fmt.Sprintf("\n%sEthereum's share of %s, by the value held, as %s counts it on %s: %s.\n",
-		head, subjectName(share.Subject), cut(share.By, 80), share.At.Format("2 January 2006"), standing(*share))
+	return fmt.Sprintf("\nEthereum's share of %s, by the value held, as %s counts it on %s: %s.\n",
+		subjectName(s.Share.Subject), cut(s.Share.By, 80), s.Share.At.Format("2 January 2006"), standing(*s.Share))
 }
 
 // shareSaid is Ethereum's share as the sentence a draft of a story whose
