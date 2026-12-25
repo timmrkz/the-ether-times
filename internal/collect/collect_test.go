@@ -1463,3 +1463,71 @@ func TestASourceThatMovedTakesItsNewAddress(t *testing.T) {
 		})
 	}
 }
+
+// Issue 563: Publish pressed while the sources are read. When the send
+// fails, what was read goes into the brief with its cursor, and a Stop
+// meanwhile does not lose it, since it was paid for. A brief that went
+// out takes nothing, and the next collection reads it again.
+func TestWhatWasReadWaitsForTheBriefBeingSent(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		ends    string
+		stopped bool
+		items   int
+		cursor  string
+	}{
+		{"the send fails", store.StepDraft, false, 2, "v1"},
+		{"stopped, and the send fails", store.StepDraft, true, 2, "v1"},
+		{"the brief goes out", store.StepSent, false, 0, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				st, _ := open(t)
+				id := add(t, st, store.KindFeed, "https://a.example/feed")[0]
+				b, err := st.OpenBrief(st.Now())
+				if err != nil {
+					t.Fatal(err)
+				}
+				step := func(to string) {
+					t.Helper()
+					if err := st.UpdateBrief(b.ID, func(b *store.Brief) error { b.Step = to; return nil }); err != nil {
+						t.Fatal(err)
+					}
+				}
+				var release func()
+				feed := &twoPosts{}
+				during := reader(func(ctx context.Context, req sources.Request) (sources.Result, error) {
+					var err error
+					if release, err = st.Hold(b.ID); err != nil {
+						t.Error(err)
+					}
+					step(store.StepSending)
+					return feed.Read(ctx, req)
+				})
+				ctx, stop := context.WithCancel(t.Context())
+				defer stop()
+				done := make(chan error, 1)
+				go func() {
+					_, err := (&Collector{Store: st, Parallel: 1, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: during}}}).Collect(ctx, nil)
+					done <- err
+				}()
+				synctest.Wait()
+				if c.stopped {
+					stop()
+					synctest.Wait()
+				}
+				step(c.ends)
+				release()
+				if err := <-done; err != nil {
+					t.Fatal(err)
+				}
+				if got := len(items(t, st, b.ID)); got != c.items {
+					t.Errorf("the brief has %d items, want %d", got, c.items)
+				}
+				if got := source(st, id).Cursor; got != c.cursor {
+					t.Errorf("the source is read to %q, want %q", got, c.cursor)
+				}
+			})
+		})
+	}
+}

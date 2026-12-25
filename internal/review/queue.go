@@ -44,40 +44,48 @@ type Queued struct {
 // the acts, so no act of Tim's comes between them. See
 // docs/decisions/2026-12-16-data-stories-queued-by-themselves.md.
 func (r *Review) AutoQueue(brief string, back int) (q Queued, err error) {
-	if err := afterSend(func() error { return r.Store.Free(brief) }); err != nil {
-		return q, err
-	}
+	err = afterSend(func() error { return r.autoQueue(brief, back, &q) })
+	return q, err
+}
+
+// autoQueue is AutoQueue once, which adds to q what it did. A send that
+// begins between two of its acts refuses the next, and it is run again
+// after it: the log then names what was done, so nothing is done twice.
+func (r *Review) autoQueue(brief string, back int, q *Queued) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if err := r.Store.Free(brief); err != nil {
+		return err
+	}
 	b, err := r.Store.Brief(brief)
 	if err != nil || b.Out() {
-		return q, err
+		return err
 	}
 	ids, err := r.Store.Briefs()
 	if err != nil {
-		return q, err
+		return err
 	}
 	at := slices.Index(ids, brief)
 	if at < 0 {
-		return q, fmt.Errorf("%s: no such brief", brief)
+		return fmt.Errorf("%s: no such brief", brief)
 	}
 	all, err := r.Store.Decisions().All()
 	if err != nil {
-		return q, err
+		return err
 	}
 	app := queuedByApp(&b, all)
 	for _, id := range waited(&b) {
 		if err := r.autoMove(brief, id, store.ActAutoUnqueue, ""); err != nil {
-			return q, err
+			return err
 		}
 		q.Out = append(q.Out, id)
 	}
 	if len(q.Out) > 0 {
 		if b, err = r.Store.Brief(brief); err != nil {
-			return q, err
+			return err
 		}
 		if all, err = r.Store.Decisions().All(); err != nil {
-			return q, err
+			return err
 		}
 		for _, id := range q.Out {
 			delete(app, id)
@@ -85,22 +93,22 @@ func (r *Review) AutoQueue(brief string, back int) (q Queued, err error) {
 	}
 	acted, err := r.actedOn(ids[max(0, at-back+1):at+1], all)
 	if err != nil {
-		return q, err
+		return err
 	}
 	// The two picks never name the same story, since a data story never
 	// waits, so both are made from the brief as it was read.
 	// Each is said in q only once it is in Queued, so a move that
 	// failed is never told as done.
 	waits := stories.WaitsToQueue(&b, acted, app)
-	if id := stories.NumbersToQueue(&b, acted, app); id != "" {
+	if id := stories.NumbersToQueue(&b, acted, app); id != "" && q.Numbers == "" {
 		if err := r.autoMove(brief, id, store.ActAutoQueue, store.StateQueued); err != nil {
-			return q, err
+			return err
 		}
 		q.Numbers = id
 	}
 	for _, id := range waits {
 		if err := r.autoMove(brief, id, store.ActAutoQueue, store.StateQueued); err != nil {
-			return q, err
+			return err
 		}
 		q.Waits = append(q.Waits, id)
 	}
@@ -119,17 +127,17 @@ func (r *Review) AutoQueue(brief string, back int) (q Queued, err error) {
 	in, hacks := stories.ToTakeIn(&b, acted, skip, least)
 	for _, id := range in {
 		if err := r.autoTakeIn(brief, id, store.ActAutoTakeIn, slices.Concat(picks, q.Brief)); err != nil {
-			return q, err
+			return err
 		}
 		q.Brief = append(q.Brief, id)
 	}
 	for _, id := range hacks {
 		if err := r.autoMove(brief, id, store.ActAutoQueue, store.StateQueued); err != nil {
-			return q, err
+			return err
 		}
 		q.Hacks = append(q.Hacks, id)
 	}
-	return q, nil
+	return nil
 }
 
 // TakeBookmarked takes each story of brief with a post Tim bookmarked on
@@ -143,15 +151,23 @@ func (r *Review) AutoQueue(brief string, back int) (q Queued, err error) {
 // brief too, so a bookmark counts once and a story he takes out stays
 // out. A post in no story yet keeps its mark for the next Collect. A
 // brief that went out changes nothing, and one being sent is waited for.
-func (r *Review) TakeBookmarked(brief string) ([]string, error) {
-	if err := afterSend(func() error { return r.Store.Free(brief) }); err != nil {
-		return nil, err
-	}
+func (r *Review) TakeBookmarked(brief string) (in []string, err error) {
+	err = afterSend(func() error { return r.takeBookmarked(brief, &in) })
+	return in, err
+}
+
+// takeBookmarked is TakeBookmarked once, which adds to in the stories it
+// took, run again after a send that began between two of them, as
+// autoQueue is: a story taken has no mark any more.
+func (r *Review) takeBookmarked(brief string, in *[]string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if err := r.Store.Free(brief); err != nil {
+		return err
+	}
 	b, err := r.Store.Brief(brief)
 	if err != nil || b.Out() {
-		return nil, err
+		return err
 	}
 	marked := map[string]bool{}
 	for _, it := range b.Items {
@@ -160,9 +176,8 @@ func (r *Review) TakeBookmarked(brief string) ([]string, error) {
 		}
 	}
 	if len(marked) == 0 {
-		return nil, nil
+		return nil
 	}
-	var in []string
 	for _, s := range b.Stories {
 		if !slices.ContainsFunc(s.Items, func(id string) bool { return marked[id] }) {
 			continue
@@ -173,16 +188,16 @@ func (r *Review) TakeBookmarked(brief string) ([]string, error) {
 				return nil
 			})
 			if err != nil {
-				return in, err
+				return err
 			}
 			continue
 		}
-		if err := r.autoTakeIn(b.ID, s.ID, store.ActBookmark, in); err != nil {
-			return in, err
+		if err := r.autoTakeIn(b.ID, s.ID, store.ActBookmark, *in); err != nil {
+			return err
 		}
-		in = append(in, s.ID)
+		*in = append(*in, s.ID)
 	}
-	return in, nil
+	return nil
 }
 
 // byBookmark is the stories in the brief of b that a bookmark brought

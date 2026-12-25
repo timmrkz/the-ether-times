@@ -2,6 +2,7 @@ package review
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"testing/synctest"
 
@@ -77,5 +78,32 @@ func TestWhatTheAppWritesWaitsForASend(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// A send that begins between two of the app's own acts refuses the next,
+// and the picks are run again after it: what was queued before it is not
+// queued twice, nor another data story in its place, and the rest is.
+func TestQueueingGoesOnWhereASendCutIt(t *testing.T) {
+	t.Parallel()
+	later := store.Story{ID: "roadmap", Score: 4, Wait: &store.Wait{Of: "j", Meaning: 0.05, Would: true}}
+	r, brief := numbersOf(t, []float64{2.5, 1.8}, store.Story{ID: "pancake", Score: 4}, store.Story{ID: "base", Score: 3}, later)
+	noneTakenIn(t, r)
+	// What the run did before the send.
+	if err := r.autoMove(brief, "pancake", store.ActAutoQueue, store.StateQueued); err != nil {
+		t.Fatal(err)
+	}
+	q := Queued{Numbers: "pancake"}
+	if err := r.autoQueue(brief, 7, &q); err != nil {
+		t.Fatal(err)
+	}
+	if q.Numbers != "pancake" || !slices.Equal(q.Waits, []string{"roadmap"}) {
+		t.Errorf("queued %+v, want pancake and roadmap", q)
+	}
+	if groupOf(t, r, brief, "base") != GroupLeftOut {
+		t.Error("a second data story was queued")
+	}
+	if all := acts(t, r); len(all) != 2 {
+		t.Errorf("the log %+v, want one line for each story queued", all)
 	}
 }

@@ -878,10 +878,7 @@ func (w *writer) flush() {
 			w.failed(err)
 			return
 		}
-		err = w.c.Store.UpdateBrief(w.brief, func(b *store.Brief) error {
-			if b.Out() {
-				return store.ErrOut
-			}
+		read := func(b *store.Brief) error {
 			for i, it := range b.Items {
 				// A link Tim fixed by hand stays as he gave it, one
 				// fixed while this collection ran too, see linked.
@@ -902,7 +899,11 @@ func (w *writer) flush() {
 				b.Window.To = w.at
 			}
 			return nil
-		})
+		}
+		// A brief Publish is sending is waited for, on a stop too, since what
+		// was read was paid for: when the send fails the brief is open and
+		// takes it, see store.AfterSend.
+		err = store.AfterSend(context.Background(), func() error { return w.c.Store.UpdateOpen(w.brief, read) })
 		if errors.Is(err, store.ErrOut) {
 			// The brief went out while the sources were read, Publish
 			// pressed during a Collect, and nothing groups a brief that

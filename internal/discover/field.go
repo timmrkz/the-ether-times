@@ -402,7 +402,7 @@ func (f *Finder) homesOf(ctx context.Context, a Actor) (out []home, done bool) {
 			continue
 		}
 		seen[keyOf(src.Kind, src.Address)] = true
-		_, _, _, worth := f.newest(ctx, *src)
+		_, _, _, worth := f.newest(ctx, src)
 		if ctx.Err() != nil {
 			return nil, false
 		}
