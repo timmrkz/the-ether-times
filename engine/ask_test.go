@@ -10,10 +10,13 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/spf13/afero"
+
+	"ethertimes/engine/trace/tracetest"
 )
 
 // streamed writes text as llama-server streams an answer, a few letters
@@ -105,6 +108,46 @@ func TestAskSaysWhatTheHelperGuessed(t *testing.T) {
 		}
 		if got := [2]int{a.Guessed, a.Right}; got != want || a.Written != 353 {
 			t.Errorf("with %s it wrote %d tokens, guessed and right %v, want 353 and %v", timings, a.Written, got, want)
+		}
+	}
+}
+
+// stepClock is a clock that moves on by step at every look.
+type stepClock struct {
+	heldClock
+	step time.Duration
+	at   atomic.Int64
+}
+
+func (c *stepClock) Now() time.Time { return time.Unix(0, c.at.Add(int64(c.step))) }
+
+// llama-server times its reading and its writing itself. What it says is
+// held to the time the ask took, so no part is longer than the whole.
+func TestAskTellsReadingFromWriting(t *testing.T) {
+	t.Parallel()
+	for timings, want := range map[string]string{
+		`{"prompt_ms":1500.5,"predicted_ms":6000}`: "read the prompt 1.5005s tokens=24 kept=96\nwrite the answer 6s tokens=9\n",
+		`{"prompt_ms":-3,"predicted_ms":9e30}`:     "read the prompt tokens=24 kept=96\nwrite the answer 10s tokens=9\n",
+		`{}`:                                       "read the prompt tokens=24 kept=96\nwrite the answer tokens=9\n",
+	} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			fmt.Fprint(w, `data: {"choices":[{"delta":{"content":"yes"},"finish_reason":"stop"}]}`+"\n\n")
+			fmt.Fprint(w, `data: {"choices":[],"usage":{"prompt_tokens":120,"completion_tokens":9,"prompt_tokens_details":{"cached_tokens":96}},"timings":`+timings+"}\n\ndata: [DONE]\n\n")
+		}))
+		e := askEngine()
+		e.Clock = &stepClock{heldClock: heldClock{armed: make(chan struct{}, 1)}, step: 10 * time.Second}
+		ctx, spans := tracetest.On(context.Background(), e.Clock.Now)
+		_, err := e.Ask(ctx, Options{LLMURL: server.URL}, Question{Messages: []Message{{"user", "Is it?"}}, MaxTokens: 400})
+		server.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := spans.Tree(); got != want {
+			t.Errorf("with %s the spans are\n%s\nwant\n%s", timings, got, want)
+		}
+		// Asked at 10 s and answered at 20 s, and the writing ends with it.
+		if last := spans.All()[1]; !last.Began.Add(last.Took).Equal(time.Unix(20, 0)) {
+			t.Errorf("with %s the writing ended at %v, want with the answer", timings, last.Began.Add(last.Took))
 		}
 	}
 }

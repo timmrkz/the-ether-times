@@ -11,6 +11,9 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"ethertimes/engine/trace"
+	"ethertimes/engine/trace/tracetest"
 )
 
 // lineState is how many asks answer and wait, and the channel told
@@ -39,12 +42,12 @@ func TestJudgingGoesBeforeResearch(t *testing.T) {
 	t.Parallel()
 	m := NewMachine(nil)
 	l := &m.line
-	if !has(l.join(true, 2)) || !has(l.join(true, 2)) {
+	if !has(l.join("", true, 2)) || !has(l.join("", true, 2)) {
 		t.Fatal("two asks of research did not both have a slot of two")
 	}
 	done := m.HoldBehind()
-	research := l.join(true, 2)
-	judge := l.join(false, 2)
+	research := l.join("", true, 2)
+	judge := l.join("", false, 2)
 	if has(judge) || has(research) {
 		t.Fatal("an ask had a slot while both were held")
 	}
@@ -61,7 +64,7 @@ func TestJudgingGoesBeforeResearch(t *testing.T) {
 	if has(research) {
 		t.Fatal("research had the slot freed between two asks of the judging")
 	}
-	if !has(l.join(false, 2)) {
+	if !has(l.join("", false, 2)) {
 		t.Fatal("the judging's next ask did not have the free slot")
 	}
 	l.free()
@@ -84,10 +87,10 @@ func TestJudgingGoesBeforeResearch(t *testing.T) {
 func TestResearchTakesEverySlotWhenNothingElseRuns(t *testing.T) {
 	t.Parallel()
 	l := &NewMachine(nil).line
-	if !has(l.join(true, 2)) || !has(l.join(true, 2)) {
+	if !has(l.join("", true, 2)) || !has(l.join("", true, 2)) {
 		t.Fatal("two asks of research did not both have a slot")
 	}
-	third, fourth := l.join(true, 2), l.join(true, 2)
+	third, fourth := l.join("", true, 2), l.join("", true, 2)
 	l.free()
 	if !has(third) || has(fourth) {
 		t.Fatal("the slot freed did not go to the ask that came first")
@@ -98,7 +101,7 @@ func TestResearchTakesEverySlotWhenNothingElseRuns(t *testing.T) {
 		t.Fatal("the last ask had no slot once two were free")
 	}
 	l.free()
-	if !has(l.join(true, 1)) || has(l.join(false, 1)) {
+	if !has(l.join("", true, 1)) || has(l.join("", false, 1)) {
 		t.Fatal("a server of one slot did not answer one ask at a time")
 	}
 }
@@ -108,15 +111,15 @@ func TestResearchTakesEverySlotWhenNothingElseRuns(t *testing.T) {
 func TestAnAskThatGivesUpLeavesTheLine(t *testing.T) {
 	t.Parallel()
 	l := &NewMachine(nil).line
-	if !has(l.join(false, 1)) {
+	if !has(l.join("", false, 1)) {
 		t.Fatal("the first ask had no slot")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := l.wait(ctx, l.join(false, 1)); !errors.Is(err, context.Canceled) {
+	if _, err := l.wait(ctx, l.join("", false, 1)); !errors.Is(err, context.Canceled) {
 		t.Fatalf("an ask that gave up said %v, want it cancelled", err)
 	}
-	next := l.join(false, 1)
+	next := l.join("", false, 1)
 	l.free()
 	if !has(next) {
 		t.Fatal("the ask behind the one that gave up had no slot")
@@ -271,4 +274,52 @@ func TestAskOfResearchWaitsWhileARunTimWaitsOnGoes(t *testing.T) {
 	if came.Load() != 1 {
 		t.Errorf("%d asks reached the model, want 1", came.Load())
 	}
+}
+
+// The time of an ask is told in its parts: the wait for a slot, with the
+// asks it stood behind, the model loaded for it, and the reading and the
+// writing as the server timed them.
+func TestTheTimeOfAnAskIsToldInItsParts(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		m := NewMachine(nil)
+		ctx, spans := tracetest.On(context.Background(), time.Now) //nolint:forbidigo // synctest bubble
+		first, one := trace.Start(ctx, "ask")
+		release, err := m.line.take(first, false, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := m.HoldBehind()
+		second, two := trace.Start(ctx, "ask")
+		var asked sync.WaitGroup
+		asked.Go(func() {
+			free, err := m.line.take(Behind(second), true, 1)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			free()
+			two.End(nil)
+		})
+		synctest.Wait()
+		time.Sleep(3 * time.Second) //nolint:forbidigo // synctest bubble
+		release()
+		one.End(nil)
+		synctest.Wait()
+		time.Sleep(time.Second) //nolint:forbidigo // synctest bubble
+		done()
+		asked.Wait()
+		// The next finds nobody before it, and waits for nothing.
+		third, three := trace.Start(ctx, "ask")
+		if free, err := m.line.take(third, false, 1); err != nil {
+			t.Error(err)
+		} else {
+			free()
+		}
+		three.End(nil)
+		want := "ask 3s\nask 4s\n  wait for a slot 4s behind=1 held_back=true\nask\n"
+		if got := spans.Tree(); got != want {
+			t.Errorf("the spans are\n%s\nwant\n%s", got, want)
+		}
+	})
 }

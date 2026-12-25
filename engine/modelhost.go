@@ -3,9 +3,11 @@ package engine
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"sync"
 	"time"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/wake"
 )
 
@@ -242,10 +244,18 @@ func (e *Engine) hold(ctx context.Context, m LocalModel, size int,
 				h.idle()
 				h.idle = nil
 			}
+			// Loaded for another ask, or on its way for one, which this one
+			// then waits out.
+			var other *trace.Span
+			if !loaded(h) {
+				_, other = trace.Start(ctx, "wait for the language model to load")
+			}
 			host.mu.Unlock()
 			select {
 			case <-h.ready:
+				other.End(nil)
 			case <-ctx.Done():
+				other.End(ctx.Err())
 				h.release(0)
 				return "", nil, ctx.Err()
 			}
@@ -276,10 +286,12 @@ func (e *Engine) hold(ctx context.Context, m LocalModel, size int,
 			host.waiting++
 			host.news.WakeLocked()
 			host.mu.Unlock()
+			_, busy := trace.Start(ctx, "wait for another language model")
 			select {
 			case <-wait:
 			case <-ctx.Done():
 			}
+			busy.End(ctx.Err())
 			host.mu.Lock()
 			host.waiting--
 			host.news.WakeLocked()
@@ -301,9 +313,11 @@ func (e *Engine) load(ctx context.Context, m LocalModel, size int) (string, func
 	host.mu.Unlock()
 
 	// The load ends when the ask gives up or when the app stops the models.
-	loading, cancel := context.WithCancel(ctx)
+	timed, load := trace.Start(ctx, "load the language model", trace.Word("model", filepath.Base(m.Model)), trace.Int("context", size))
+	loading, cancel := context.WithCancel(timed)
 	unwatch := context.AfterFunc(down, cancel)
 	up, err := host.launchFor(e, loading, m, size)
+	load.End(err)
 	unwatch()
 	cancel()
 

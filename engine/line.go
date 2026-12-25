@@ -3,8 +3,10 @@ package engine
 import (
 	"context"
 	"slices"
+	"strings"
 	"sync"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/wake"
 )
 
@@ -30,6 +32,9 @@ type askLine struct {
 	// slots is how many asks the server answers at once, as the last ask
 	// said, and held how many it answers now.
 	slots, held int
+	// asking are the asks it answers now whose time is kept, so one that
+	// waits says which it waited behind.
+	asking []*askTurn
 	// ahead is how many runs the user waits on are under way.
 	ahead   int
 	waiting []*askTurn
@@ -39,7 +44,9 @@ type askLine struct {
 
 // askTurn is one ask in the line, which granted closes when it may go.
 type askTurn struct {
-	behind  bool
+	behind bool
+	// span is the ID of the ask's span, "" when its time is not kept.
+	span    string
 	granted chan struct{}
 }
 
@@ -83,13 +90,34 @@ func (m *Machine) HoldBehind() (done func()) {
 // turn, behind every ask that is not when behind says so. release gives
 // the slot back. It fails only when ctx ends first.
 func (l *askLine) take(ctx context.Context, behind bool, slots int) (release func(), err error) {
-	return l.wait(ctx, l.join(behind, slots))
+	t := l.join(trace.ID(ctx), behind, slots)
+	waiting := l.waits(ctx, t)
+	release, err = l.wait(ctx, t)
+	waiting.End(err)
+	return release, err
+}
+
+// waits starts the span of the wait of the ask t, nil for one that has its
+// slot: which asks held the slots as it came, by their spans, and whether
+// a run the user waits on holds it back.
+func (l *askLine) waits(ctx context.Context, t *askTurn) *trace.Span {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !slices.Contains(l.waiting, t) {
+		return nil
+	}
+	var of []string
+	for _, a := range l.asking {
+		of = append(of, a.span)
+	}
+	_, s := trace.Start(ctx, "wait for a slot", trace.Word("behind", strings.Join(of, " ")), trace.Yes("held_back", t.behind && l.ahead > 0))
+	return s
 }
 
 // join puts an ask in the line, and gives it a slot at once when one is
-// free and it may have it.
-func (l *askLine) join(behind bool, slots int) *askTurn {
-	t := &askTurn{behind: behind, granted: make(chan struct{})}
+// free and it may have it. span is the ID of its span.
+func (l *askLine) join(span string, behind bool, slots int) *askTurn {
+	t := &askTurn{behind: behind, span: span, granted: make(chan struct{})}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.slots = max(slots, 1)
@@ -102,7 +130,7 @@ func (l *askLine) join(behind bool, slots int) *askTurn {
 // wait is take for the ask t in the line.
 func (l *askLine) wait(ctx context.Context, t *askTurn) (release func(), err error) {
 	var once sync.Once
-	release = func() { once.Do(l.free) }
+	release = func() { once.Do(func() { l.leave(t) }) }
 	select {
 	case <-t.granted:
 		return release, nil
@@ -121,6 +149,14 @@ func (l *askLine) wait(ctx context.Context, t *askTurn) (release func(), err err
 	l.mu.Unlock()
 	release()
 	return nil, ctx.Err()
+}
+
+// leave gives back the slot of the ask t.
+func (l *askLine) leave(t *askTurn) {
+	l.mu.Lock()
+	l.asking = slices.DeleteFunc(l.asking, func(o *askTurn) bool { return o == t })
+	l.mu.Unlock()
+	l.free()
 }
 
 // free gives a slot back, to the next ask that may have it.
@@ -147,6 +183,9 @@ func (l *askLine) handLocked() {
 		t := l.waiting[i]
 		l.waiting = slices.Delete(l.waiting, i, i+1)
 		l.held++
+		if t.span != "" {
+			l.asking = append(l.asking, t)
+		}
 		close(t.granted)
 	}
 }

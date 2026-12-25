@@ -16,6 +16,7 @@ import (
 
 	"ethertimes/engine/num"
 	"ethertimes/engine/runes"
+	"ethertimes/engine/trace"
 )
 
 // ---------------------------------------------------------------------------
@@ -75,6 +76,9 @@ type Answer struct {
 	// Guessed is how many of the tokens the model's helper guessed, Right
 	// how many of those the model kept, both 0 without one, see helper.go.
 	Guessed, Right int
+	// reading and writing are how long the server says it read the prompt
+	// and wrote the answer, see timed.
+	reading, writing time.Duration
 	// Odds is, for each place of the answer that holds one of the
 	// question's Choices, how likely each of them was, see odds.
 	Odds [][]float64
@@ -148,16 +152,13 @@ func (e *Engine) Ask(ctx context.Context, opts Options, q Question) (Answer, err
 const askKeep = time.Minute
 
 // askLocal asks the model m on this Mac, loading it when it is not. It
-// waits its turn for one of the server's slots first, see line.go, and
-// the wait is said with the answer.
+// waits its turn for one of the server's slots first, see line.go.
 func (e *Engine) askLocal(ctx context.Context, m LocalModel, q Question) (Answer, error) {
-	queued := e.Clock.Now()
 	free, err := e.line.take(ctx, IsBehind(ctx), e.Slots(m.Model))
 	if err != nil {
 		return Answer{}, err
 	}
 	defer free()
-	waited := e.Clock.Now().Sub(queued)
 	url, release, err := e.hold(ctx, m, askContext(q), false)
 	if err != nil {
 		return Answer{}, err
@@ -166,9 +167,6 @@ func (e *Engine) askLocal(ctx context.Context, m LocalModel, q Question) (Answer
 	a, err := e.askAt(ctx, url, q)
 	if errors.Is(err, ErrStalled) {
 		e.host.stalled(url)
-	}
-	if err == nil && e.Log != nil && waited >= time.Second/10 {
-		e.Log.Info("the ask waited %ss for a slot of the language model", num.Fixed(waited.Seconds(), 1))
 	}
 	return a, err
 }
@@ -259,6 +257,7 @@ func (e *Engine) askAt(ctx context.Context, url string, q Question) (Answer, err
 		return Answer{}, gaveUp(err)
 	}
 	a.Took = e.Clock.Now().Sub(started)
+	a.timed(ctx, started)
 	a.Odds, a.written = odds(a.written, q.Choices), nil
 	if strings.TrimSpace(a.Text) == "" {
 		// How it ended goes along: one that thought until its tokens were
@@ -266,6 +265,19 @@ func (e *Engine) askAt(ctx context.Context, url string, q Question) (Answer, err
 		return a, renderErr("the local model wrote nothing")
 	}
 	return a, nil
+}
+
+// timed records the two parts of an answer asked for at started, as the
+// server timed them: reading the prompt, then writing. The writing ends
+// with the answer, so what is left of it, before the reading, is what the
+// server took to get to it, like turning the schema into a grammar. The
+// server's word is held to the time the ask took.
+func (a Answer) timed(ctx context.Context, started time.Time) {
+	writing := min(max(a.writing, 0), a.Took)
+	reading := min(max(a.reading, 0), a.Took-writing)
+	wrote := started.Add(a.Took - writing)
+	trace.Took(ctx, "read the prompt", wrote.Add(-reading), reading, trace.Int("tokens", a.PromptTokens-a.Kept), trace.Int("kept", a.Kept))
+	trace.Took(ctx, "write the answer", wrote, writing, trace.Int("tokens", a.Written))
 }
 
 // refusal is what llama-server said when it answered status with raw.
@@ -303,10 +315,19 @@ type piece struct {
 	Timings *struct {
 		Guessed int `json:"draft_n"`
 		Right   int `json:"draft_n_accepted"`
+		// How long it read and wrote, in milliseconds.
+		Reading float64 `json:"prompt_ms"`
+		Writing float64 `json:"predicted_ms"`
 	} `json:"timings"`
 	Error *struct {
 		Message string `json:"message"`
 	} `json:"error"`
+}
+
+// milliseconds is ms as the server said it, 0 for less than none and an
+// hour at most, more than any ask takes.
+func milliseconds(ms float64) time.Duration {
+	return time.Duration(min(max(ms, 0), 3.6e6) * float64(time.Millisecond))
 }
 
 // maxAnswer is the most of an answer that is read, in bytes. A round of
@@ -364,6 +385,7 @@ func readAnswer(r io.Reader, came func()) (Answer, error) {
 		if p.Timings != nil {
 			a.Guessed = max(p.Timings.Guessed, 0)
 			a.Right = min(max(p.Timings.Right, 0), a.Guessed)
+			a.reading, a.writing = milliseconds(p.Timings.Reading), milliseconds(p.Timings.Writing)
 		}
 	}
 	if err := lines.Err(); err != nil {
