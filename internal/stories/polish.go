@@ -98,7 +98,8 @@ func PolishAsk(mine store.Draft, style string) Ask {
 var polishSchema = fmt.Sprintf(`{"type":"object","additionalProperties":false,"required":["blurb"],"properties":{"blurb":{"type":"string","minLength":%d,"maxLength":%d}}}`,
 	blurbLeast, polishMost)
 
-// ParsePolish reads the polish's answer: one blurb, on one line.
+// ParsePolish reads the polish's answer: one blurb, on one line, without a
+// count of its words, see uncounted.
 func ParsePolish(answer string) (string, error) {
 	var a struct {
 		Blurb string `json:"blurb"`
@@ -106,7 +107,7 @@ func ParsePolish(answer string) (string, error) {
 	if err := decode(answer, &a); err != nil {
 		return "", err
 	}
-	blurb := oneLine(a.Blurb)
+	blurb := uncounted(oneLine(a.Blurb))
 	switch {
 	case blurb == "":
 		return "", errors.New("its blurb is empty")

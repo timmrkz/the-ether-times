@@ -370,7 +370,7 @@ func TestParseDraftsKeepsTheRules(t *testing.T) {
 	} {
 		got, err := ParseDrafts(c.answer, 40)
 		for _, d := range got {
-			if counted.MatchString(d.Blurb) {
+			if strings.Contains(d.Blurb, "words") {
 				t.Errorf("%s: a blurb ends with a count of its words: %q", c.name, d.Blurb)
 			}
 		}
@@ -662,14 +662,15 @@ func FuzzParseDrafts(f *testing.F) {
 	f.Add(`{"drafts":null}`)
 	f.Add(`{"drafts":[{"headline":"Fork date","blurb":"` + aBlurb + ` (40 words) (41 words)"}]}`)
 	f.Add(`{"drafts":[{"headline":"Fork date","blurb":"` + aBlurb + ` (40 words) (2)"}]}`)
+	f.Add(`{"drafts":[{"headline":"Fork date","tells":"` + aBlurb + ` (40 words)","joined":"because it is ready. (4 words, 1 sentence"}]}`)
 	f.Fuzz(func(t *testing.T, answer string) {
 		ds, err := ParseDrafts(answer, 40)
 		if err != nil {
 			return
 		}
 		for _, d := range ds {
-			if counted.MatchString(d.Blurb) {
-				t.Errorf("a blurb ends with a count of its words: %q", d.Blurb)
+			if uncounted(d.Blurb) != d.Blurb {
+				t.Errorf("a blurb has a count of its words: %q", d.Blurb)
 			}
 			if d.Headline == "" || strings.ContainsAny(d.Headline+d.Blurb, "\n\r\t") || hyped(d.Headline+" "+d.Blurb) || wordsIn(d.Headline) > draftHeadlineWords ||
 				utf8.RuneCountInString(d.Blurb) < blurbLeast || utf8.RuneCountInString(d.Blurb) >= blurbMost(40) {
@@ -917,6 +918,49 @@ func TestWhatTheModelSaysToItselfAfterATextIsCut(t *testing.T) {
 				t.Errorf("%s read as %+v, %v, want %q", part, d, err, want)
 			}
 		}
+	}
+}
+
+// The model counts the words of what it wrote, told how many to write, and
+// no count reaches a draft, a mended sentence or a polish. The first two
+// are drafts on Titan Builder in the report of 25 December 2026, where a
+// count stood after each of a blurb's two parts, the first of them marked red
+// as a number no source states. Issue 123 took off only "(74 words)" at the
+// very end. A count inside a sentence is the story's own.
+func TestTheModelsCountOfItsWordsIsNoPartOfADraft(t *testing.T) {
+	t.Parallel()
+	const tells = "Titan Builder took 7,069 of the 7,568 ETH that Ethereum block builders earned. These rewards came largely from bots."
+	const joined = "The earnings grew because Titan Builder captures 74 percent of bot payments."
+	for _, c := range []struct{ tells, joined, want string }{
+		{tells + " (34 words)", joined + " (19 words, 1 sentence)", tells + " " + joined},
+		{tells, joined + " (21 words, 1 sentence)", tells + " " + joined},
+		{strings.TrimSuffix(tells, ".") + " (34 words)", joined, tells + " " + joined},
+		{tells + " (34 words)", "because it captures 74 percent of bot payments.", strings.TrimSuffix(tells, ".") + " because it captures 74 percent of bot payments."},
+		{"(34 words) " + tells, joined + " [one sentence, about 21 words].", tells + " " + joined},
+		{tells + " (word count: 34)", joined + " (21 words in 1 sentence", tells + " " + joined},
+		{tells + " (34 words) (2 sentences)", joined + " (~120 characters)", tells + " " + joined},
+		{tells + " It asks for a seed phrase (12 words) first.", "Nobody has to type a seed phrase (24 words).", tells + " It asks for a seed phrase (12 words) first. Nobody has to type a seed phrase (24 words)."},
+	} {
+		whole := c.tells + " " + c.joined
+		parts := map[string]string{fmt.Sprintf(`"tells":%q,"joined":%q`, c.tells, c.joined): c.want}
+		// In one piece there is no part to go on with the one before.
+		if !strings.HasPrefix(c.joined, "because") && strings.Contains(c.tells, tells) {
+			parts[fmt.Sprintf(`"blurb":%q`, whole)] = c.want
+		}
+		for part, want := range parts {
+			d, err := ParseDrafts(`{"drafts":[{"headline":"Titan Builder leads (3 words)",`+part+`}]}`, 200)
+			if err != nil || len(d) != 1 || d[0].Blurb != want || d[0].Headline != "Titan Builder leads" {
+				t.Errorf("%s read as %+v, %v, want %q", part, d, err, want)
+			}
+		}
+	}
+	mends, err := ParseMends(fmt.Sprintf(`{"mends":[{"n":1,"says":"x","instead":%q}]}`, joined+" (12 words)"), []int{0})
+	if err != nil || len(mends) != 1 || mends[0].instead != joined {
+		t.Errorf("mended as %+v, %v, want %q", mends, err, joined)
+	}
+	polish, err := ParsePolish(fmt.Sprintf(`{"blurb":%q}`, tells+" (18 words) "+joined+" (30 words, 3 sentences)"))
+	if err != nil || polish != tells+" "+joined {
+		t.Errorf("polished as %q, %v", polish, err)
 	}
 }
 
