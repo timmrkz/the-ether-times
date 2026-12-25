@@ -77,6 +77,7 @@ func TestALineSaysOnlyWhatThePageJoins(t *testing.T) {
 		{"marks of the page's own", "<p>| Base | $1m</p><p># - Fees</p><p>- up</p>", "Base | $1m\nFees\nup"},
 		{"a list's entries in lines of their own", "<ol><li><span>4.</span><div>Ronin Network</div><div>$624,000,000 | 03/23/2022</div></li><li><span>5.</span><div>Poly Network</div><div>$611,000,000 | 08/10/2021</div></li></ol>",
 			"- Ronin Network, $624,000,000, 03/23/2022\n- Poly Network, $611,000,000, 08/10/2021"},
+		{"an entry of two sums", "<ul><li><div>Aave</div><div>Compound</div><div>$5m</div><div>$3m</div></li></ul>", "Aave\nCompound\n$5m\n$3m"},
 		{"a menu", "<ul><li>Protocols<ul><li>Aave</li><li>Aave V3</li></ul></li></ul>", "Protocols\nAave\n- Aave V3"},
 		{"new heads within a table", "<table>" + heads + row("Base", "$1m", "5k") + "<tr><th>Pool</th><th>APY</th><th>TVL</th></tr>" + row("USDC", "5%", "$2b") + "</table>",
 			"|| Chain | Fees | Users\n| Base | $1m | 5k\n|| Pool | APY | TVL\n| USDC | 5% | $2b"},

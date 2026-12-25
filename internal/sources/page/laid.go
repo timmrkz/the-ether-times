@@ -431,8 +431,15 @@ func oneOf(made []string) string {
 	if place.MatchString(made[0]) || ranked.MatchString(made[0]) {
 		made = made[1:]
 	}
+	// Two sums do not say which is whose.
+	sums := 0
+	for _, l := range made {
+		if money.MatchString(l) {
+			sums++
+		}
+	}
 	s := strings.ReplaceAll(strings.Join(made, ", "), " | ", ", ")
-	if len(made) > pairPieces || utf8.RuneCountInString(s) > cellMost || !strings.ContainsFunc(s, unicode.IsDigit) || slices.ContainsFunc(made, func(l string) bool { return store.Unmarked(l) != l }) {
+	if sums > 1 || len(made) > pairPieces || utf8.RuneCountInString(s) > cellMost || !strings.ContainsFunc(s, unicode.IsDigit) || slices.ContainsFunc(made, func(l string) bool { return store.Unmarked(l) != l }) {
 		return ""
 	}
 	return s
