@@ -327,9 +327,9 @@ type Store struct {
 	// Writes, under briefs.
 	writes map[string]uint64
 	// held is the briefs Publish is sending, which take no act, see
-	// Hold. It is kept only in memory: a send cut off by a quit is no
+	// Hold, each with what is closed once it is released. It is kept only in memory: a send cut off by a quit is no
 	// send in hand when the app starts again.
-	held map[string]bool
+	held map[string]chan struct{}
 	// carried is where the queued stories of each brief went as the
 	// next one started, see Home, under briefs.
 	carried map[string]carried

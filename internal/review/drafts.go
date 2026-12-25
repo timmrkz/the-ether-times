@@ -131,8 +131,6 @@ func (r *Review) Polished(brief, id string, p stories.Polished) error {
 // the log has no line of it, and a sentence he changed meanwhile is left
 // alone.
 func (r *Review) WordsChecked(brief, id string, found []stories.Checked) (bool, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
 	b, err := r.Store.Brief(r.Store.Home(brief, id))
 	if err != nil {
 		return false, err
@@ -140,7 +138,7 @@ func (r *Review) WordsChecked(brief, id string, found []stories.Checked) (bool, 
 	if s, err := story(&b, id); err != nil || !markWords(s, found) {
 		return false, err
 	}
-	return true, r.Store.UpdateWork(brief, id, func(b *store.Brief) error {
+	return true, r.onWork(brief, id, func(b *store.Brief) error {
 		s, err := story(b, id)
 		if err != nil {
 			return err
@@ -209,24 +207,27 @@ func polishedCard(s *store.Story, p stories.Polished) (int, bool) {
 // back the drafts, which sets what research found aside. Research of a
 // story taken into the brief, which he did not ask for, logs nothing.
 func (r *Review) Researched(brief, id string, found store.Research, asked bool) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if err := r.Store.UpdateWork(brief, id, func(b *store.Brief) error {
-		brief = b.ID
-		s, err := story(b, id)
-		if err != nil {
+	return afterSend(func() error {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		holds := brief
+		if err := r.Store.UpdateWork(brief, id, func(b *store.Brief) error {
+			holds = b.ID
+			s, err := story(b, id)
+			if err != nil {
+				return err
+			}
+			s.Research = &found
+			return nil
+		}); err != nil {
 			return err
 		}
-		s.Research = &found
-		return nil
-	}); err != nil {
+		if !asked {
+			return nil
+		}
+		_, err := r.Store.Decisions().Append(store.Decision{Act: store.ActResearch, Brief: holds, Story: id})
 		return err
-	}
-	if !asked {
-		return nil
-	}
-	_, err := r.Store.Decisions().Append(store.Decision{Act: store.ActResearch, Brief: brief, Story: id})
-	return err
+	})
 }
 
 // DraftsLanded keeps when the drafts written from the last run of
@@ -234,9 +235,7 @@ func (r *Review) Researched(brief, id string, found store.Research, asked bool) 
 // chose on 17 December 2026. It is no act: Undo takes the drafts back,
 // and the run keeps when they once landed.
 func (r *Review) DraftsLanded(brief, id string, at time.Time) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.Store.UpdateWork(brief, id, func(b *store.Brief) error {
+	return r.onWork(brief, id, func(b *store.Brief) error {
 		s, err := story(b, id)
 		if err != nil {
 			return err

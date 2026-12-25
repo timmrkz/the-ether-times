@@ -116,6 +116,12 @@ waiting for the day the two disagree.
 | words typed on Today that are not saved yet | memory, in the window, with the call that saves them, until it went through or nothing takes them any more, see [its record](decisions/2026-12-24-typed-words-wait-until-they-are-saved.md) | the fields of Today, through `today.saves`, `frontend/src/lib/saves.svelte.ts` |
 | the pass the app's own page shows with every call to Go | memory, in the app's Go side, made at each start and written into the page alone, see [its record](decisions/2026-12-24-only-the-apps-page-calls-the-app.md) | `cmd/ethertimes-app/ourcalls.go` |
 
+While Publish sends a brief, `Store.Hold`, the store refuses every
+change to it. The user's act is told so at once. What the app writes by
+itself, a judgement, research, drafts, what a collection read, goes
+through `store.AfterSend`, waits for the answer and tries again, since a
+send that fails leaves the brief open.
+
 ## The programs that run
 
 One copy of the app runs on the app's folder at a time. A second one

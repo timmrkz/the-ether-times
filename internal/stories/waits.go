@@ -280,7 +280,7 @@ func (e *Editor) waits(ctx context.Context, id string, r *Result) error {
 		w.Would = w.Meaning > waitMargin && w.Words < waitWords
 		found[s.ID] = w
 	}
-	return e.Store.UpdateOpen(id, func(b *store.Brief) error {
+	return e.update(ctx, id, func(b *store.Brief) error {
 		for i := range b.Stories {
 			s := &b.Stories[i]
 			w, ok := found[s.ID]

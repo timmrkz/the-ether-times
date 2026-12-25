@@ -28,6 +28,7 @@
 package review
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -410,8 +411,14 @@ func (r *Review) act(brief, id string, act *string, change func(b *store.Brief, 
 // out without it or in the next one, see store.UpdateWork. The line is
 // logged on the brief that holds it.
 func (r *Review) landing(brief, id, act string, change func(b *store.Brief, s *store.Story) (before, after mark, err error), asked ...string) error {
-	return r.actIn(func(brief string, fn func(*store.Brief) error) error { return r.Store.UpdateWork(brief, id, fn) }, brief, id, &act, change, asked...)
+	update := func(brief string, fn func(*store.Brief) error) error { return r.Store.UpdateWork(brief, id, fn) }
+	return afterSend(func() error { return r.actIn(update, brief, id, &act, change, asked...) })
 }
+
+// afterSend is store.AfterSend for what the app writes by itself, which
+// takes the review's lock inside work, so Tim's acts are answered while
+// it waits. A send always gets its answer, so nothing need end the wait.
+func afterSend(work func() error) error { return store.AfterSend(context.Background(), work) }
 
 // actUnsent is act for Queue, Reject and their take back, which also
 // reach a story a brief that went out did not send, see Unsent and
@@ -684,14 +691,23 @@ func (r *Review) Halted(brief, id string) (bool, error) {
 	})
 }
 
+// onWork writes what work on story id of brief found with no line in the
+// log, wherever the story is by then, see store.UpdateWork, once a send
+// under way has its answer.
+func (r *Review) onWork(brief, id string, fn func(b *store.Brief) error) error {
+	return afterSend(func() error {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return r.Store.UpdateWork(brief, id, fn)
+	})
+}
+
 // placed changes the place of story id of brief by change, which says
 // whether it did, with no line in the log, wherever the story is by
 // then, see store.UpdateWork.
 func (r *Review) placed(brief, id string, change func(b *store.Brief, s *store.Story) bool) (bool, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
 	changed := false
-	err := r.Store.UpdateWork(brief, id, func(b *store.Brief) error {
+	err := r.onWork(brief, id, func(b *store.Brief) error {
 		s, err := story(b, id)
 		if err != nil {
 			return err

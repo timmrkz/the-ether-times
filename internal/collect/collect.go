@@ -300,8 +300,18 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	c.one.Lock()
 	defer c.one.Unlock()
 	now := c.Store.Now()
-	brief, opened, err := c.Store.BriefToCollect(now)
+	var brief store.Brief
+	var opened bool
+	// Collect pressed while Publish sends waits for the answer, which says
+	// whether the brief goes on or the next one starts.
+	err := store.AfterSend(ctx, func() (err error) {
+		brief, opened, err = c.Store.BriefToCollect(now)
+		return err
+	})
 	if err != nil {
+		if ctx.Err() != nil {
+			return Result{Stopped: true}, nil
+		}
 		return Result{}, err
 	}
 	// Told before the briefs before it are read, which takes a while

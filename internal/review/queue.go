@@ -39,10 +39,14 @@ type Queued struct {
 // log names, in brief or in the briefs before it back counts, is queued
 // by itself again, so a story Tim took back or acted on stays where he
 // left it while a finding is carried from brief to brief. A brief that
-// went out changes nothing. The review's lock is held from the picks to
+// went out changes nothing, and one being sent is waited for, since a
+// send that fails leaves it open. The review's lock is held from the picks to
 // the acts, so no act of Tim's comes between them. See
 // docs/decisions/2026-12-16-data-stories-queued-by-themselves.md.
 func (r *Review) AutoQueue(brief string, back int) (q Queued, err error) {
+	if err := afterSend(func() error { return r.Store.Free(brief) }); err != nil {
+		return q, err
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	b, err := r.Store.Brief(brief)
@@ -138,8 +142,11 @@ func (r *Review) AutoQueue(brief string, back int) (q Queued, err error) {
 // The marks of a story go in the same write, one already in the
 // brief too, so a bookmark counts once and a story he takes out stays
 // out. A post in no story yet keeps its mark for the next Collect. A
-// brief that went out changes nothing.
+// brief that went out changes nothing, and one being sent is waited for.
 func (r *Review) TakeBookmarked(brief string) ([]string, error) {
+	if err := afterSend(func() error { return r.Store.Free(brief) }); err != nil {
+		return nil, err
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	b, err := r.Store.Brief(brief)

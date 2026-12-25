@@ -79,8 +79,14 @@ func TestResearchOfAQueuedStoryIsGivenBackAfterItsBriefWentOut(t *testing.T) {
 		}
 		// The mark is made while Publish still sends it, or after.
 		if next {
-			if _, err := s.Hold(b.ID); err != nil {
+			release, err := s.Hold(b.ID)
+			if err != nil {
 				t.Fatal(err)
+			}
+			sent := out
+			out = func() {
+				sent()
+				release()
 			}
 		} else {
 			out()

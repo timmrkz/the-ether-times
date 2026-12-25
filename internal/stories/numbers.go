@@ -1,6 +1,7 @@
 package stories
 
 import (
+	"context"
 	"slices"
 	"strings"
 
@@ -155,7 +156,7 @@ func ranBefore(s store.Story, items map[string]store.Item, ran map[string]bool) 
 // byNumbers scores each data story of todo, writes it as the judge's
 // score would be written, and gives back the stories left for the judge.
 // One of a place that ran lately is scored the least, see ranBefore.
-func (e *Editor) byNumbers(id string, todo []store.Story, items map[string]store.Item, brief string, r *Result) ([]store.Story, error) {
+func (e *Editor) byNumbers(ctx context.Context, id string, todo []store.Story, items map[string]store.Item, brief string, r *Result) ([]store.Story, error) {
 	type scored struct {
 		section string
 		score   int
@@ -184,7 +185,7 @@ func (e *Editor) byNumbers(id string, todo []store.Story, items map[string]store
 	if len(found) == 0 {
 		return rest, nil
 	}
-	return rest, e.Store.UpdateOpen(id, func(b *store.Brief) error {
+	return rest, e.update(ctx, id, func(b *store.Brief) error {
 		for k := range b.Stories {
 			st := &b.Stories[k]
 			f, ok := found[st.ID]

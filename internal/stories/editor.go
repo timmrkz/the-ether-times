@@ -327,9 +327,9 @@ func (e *Editor) Run(ctx context.Context, told func(Progress)) (Result, error) {
 			told(p)
 		}
 	}
-	id, err := Current(e.Store)
+	id, err := e.current(ctx)
 	if err != nil || id == "" {
-		return Result{}, err
+		return e.ended(ctx, Result{}, err)
 	}
 	r := Result{Brief: id}
 	set := e.settings()
@@ -361,6 +361,32 @@ func (e *Editor) Run(ctx context.Context, told func(Progress)) (Result, error) {
 		return e.ended(ctx, r, err)
 	}
 	return r, nil
+}
+
+// current is Current once no send is under way: a brief being sent says
+// it is on its way, and is the one to work on again when the send fails.
+func (e *Editor) current(ctx context.Context) (string, error) {
+	id, err := Shown(e.Store)
+	if err != nil {
+		return "", err
+	}
+	if err := store.AfterSend(ctx, func() error { return e.Store.Free(id) }); err != nil {
+		return "", err
+	}
+	return Current(e.Store)
+}
+
+// update is store.UpdateOpen for the editor's own work, which waits for a
+// send of the brief to have its answer rather than ending on it, see
+// store.AfterSend.
+func (e *Editor) update(ctx context.Context, id string, fn func(b *store.Brief) error) error {
+	return store.AfterSend(ctx, func() error { return e.Store.UpdateOpen(id, fn) })
+}
+
+// work is update through store.UpdateWork, for what the drafting of a
+// story writes.
+func (e *Editor) work(ctx context.Context, id, story string, fn func(b *store.Brief) error) error {
+	return store.AfterSend(ctx, func() error { return e.Store.UpdateWork(id, story, fn) })
 }
 
 // ended is the run that ended with err, which is no failure when it was
@@ -422,7 +448,7 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) (groupWork, er
 	g := plannedApart(&seen, named, m.event, aside)
 	g.Joinings = besideOf(&seen, g.Joinings, m.event)
 	back := retold(&seen, before, m.event)
-	err = e.Store.UpdateOpen(id, func(b *store.Brief) error {
+	err = e.update(ctx, id, func(b *store.Brief) error {
 		if shape(b) != shape(&seen) {
 			aside = setAside(b, m)
 			g = plannedApart(b, named, m.event, aside)
@@ -555,7 +581,7 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, seen groupW
 	if len(todo) == 0 {
 		return nil
 	}
-	if todo, err = e.byNumbers(id, todo, items, set.brief, r); err != nil || len(todo) == 0 {
+	if todo, err = e.byNumbers(ctx, id, todo, items, set.brief, r); err != nil || len(todo) == 0 {
 		return err
 	}
 	recent, err := briefsBefore(e.Store, id, decisionBriefs, false)
@@ -611,7 +637,7 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, seen groupW
 		case v.err != nil:
 			return v.err
 		default:
-			parted, err := e.judged(id, todo[i], set, v.Judgement, v.lead, v.read, items, wires, seen, named, r)
+			parted, err := e.judged(ctx, id, todo[i], set, v.Judgement, v.lead, v.read, items, wires, seen, named, r)
 			if err != nil {
 				return err
 			}
@@ -630,7 +656,7 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, seen groupW
 	// The news of a recent brief is told again by what a story tells,
 	// which is known only now. A run stopped before this leaves it to the
 	// next Collect's grouping.
-	return e.Store.UpdateOpen(id, func(b *store.Brief) error {
+	return e.update(ctx, id, func(b *store.Brief) error {
 		r.Again = markAgain(b, seen.before, seen.back, named, len(seen.points) > 0)
 		return nil
 	})
@@ -662,7 +688,7 @@ func (e *Editor) slots() int {
 // acted on since, whose event is theirs now, see leads. The words of
 // items are compared before the brief is held, so a key pressed on Today
 // meanwhile waits on none of it.
-func (e *Editor) judged(id string, s store.Story, set settings, j Judgement, l Lead, read []string, items map[string]store.Item, wires map[int64]bool, seen groupWork, named map[string]bool, r *Result) ([]store.Story, error) {
+func (e *Editor) judged(ctx context.Context, id string, s store.Story, set settings, j Judgement, l Lead, read []string, items map[string]store.Item, wires map[int64]bool, seen groupWork, named map[string]bool, r *Result) ([]store.Story, error) {
 	if read != nil {
 		tell(&s, l, read, items, seen.points)
 	}
@@ -675,7 +701,7 @@ func (e *Editor) judged(id string, s store.Story, set settings, j Judgement, l L
 	if err != nil {
 		return nil, err
 	}
-	err = e.Store.UpdateOpen(id, func(b *store.Brief) error {
+	err = e.update(ctx, id, func(b *store.Brief) error {
 		k := slices.IndexFunc(b.Stories, func(st store.Story) bool { return st.ID == s.ID })
 		if k < 0 || Judged(b.Stories[k], set.brief) != fp || read != nil && !leads(b, b.Stories[k], items, named) {
 			return nil

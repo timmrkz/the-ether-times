@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/spf13/afero"
@@ -1333,5 +1334,68 @@ func TestReadersComeFromTheMachine(t *testing.T) {
 		if got := PerHost(c.parallel); got != c.want {
 			t.Errorf("%d readers: %d a site, want %d", c.parallel, got, c.want)
 		}
+	}
+}
+
+// Issue 563: Collect pressed while Publish sends the brief waits for the
+// answer. When the send fails, what it reads goes into the same brief,
+// which can still be sent, where a next one was begun over it. Stop ends
+// the wait.
+func TestACollectionWaitsForTheBriefBeingSent(t *testing.T) {
+	for _, stopped := range []bool{false, true} {
+		t.Run(fmt.Sprintf("stopped %v", stopped), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				st, _ := open(t)
+				add(t, st, store.KindFeed, "https://a.example/feed")
+				b, err := st.OpenBrief(st.Now())
+				if err != nil {
+					t.Fatal(err)
+				}
+				step := func(to string) {
+					t.Helper()
+					if err := st.UpdateBrief(b.ID, func(b *store.Brief) error { b.Step = to; return nil }); err != nil {
+						t.Fatal(err)
+					}
+				}
+				release, err := st.Hold(b.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer release()
+				step(store.StepSending)
+				feed := &twoPosts{}
+				col := &Collector{Store: st, Parallel: 1, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: feed}}}
+				ctx, stop := context.WithCancel(t.Context())
+				defer stop()
+				var res Result
+				done := make(chan struct{})
+				go func() {
+					defer close(done)
+					res, err = col.Collect(ctx, nil)
+				}()
+				synctest.Wait()
+				if stopped {
+					stop()
+				} else {
+					step(store.StepDraft)
+					release()
+				}
+				<-done
+				if err != nil || res.Stopped != stopped {
+					t.Fatalf("the collection ended with %v, stopped %v, want no error and stopped %v", err, res.Stopped, stopped)
+				}
+				ids, err := st.Briefs()
+				if err != nil || len(ids) != 1 {
+					t.Fatalf("there are the briefs %v, %v, want the one that was not sent alone", ids, err)
+				}
+				want := 2
+				if stopped {
+					want = 0
+				}
+				if got := len(items(t, st, b.ID)); got != want {
+					t.Errorf("the brief has %d items, want %d", got, want)
+				}
+			})
+		})
 	}
 }
