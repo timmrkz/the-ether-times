@@ -87,9 +87,12 @@ func subjectOf(headline, text string, finding bool, written usage) subject {
 // Names is who and what a headline is about, as its items' text writes
 // them, finding for one told from a dashboard's numbers: Aave, Glamsterdam,
 // none for a headline that names nobody. Of a name of two words each stands
-// by itself too, Tornado Cash and Tornado, but for the general ones.
+// by itself too, Tornado Cash and Tornado, but for the general ones. A first
+// word that has its capital only for being the first is none, though the
+// text never writes it small: Deposits at Aave is about Aave.
 func Names(headline, text string, finding bool) []string {
-	return namesOf(headline, text, finding, nil).names
+	_, guess := properIn(strings.Fields(headline), headline, text, nil)
+	return slices.DeleteFunc(namesOf(headline, text, finding, nil).names, func(n string) bool { return n == guess })
 }
 
 // subjectIn is the subject of the headline, and when that names nothing,

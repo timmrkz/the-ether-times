@@ -120,6 +120,29 @@ A test makes a `store.Brief` in a few lines and checks the page.
   brief looked at, with what each counts for, so a number can be followed to
   the story.
 
+## How true the fact check is
+
+Read against their sources by the session that built this, a language model
+too, before the page was drawn: every draft of 13 stories of 24 and 25
+December, 300 sentences, headlines counted.
+
+| | Were wrong, or in no source | Were right | Together |
+| --- | ---: | ---: | ---: |
+| Put right by the fact check | 16 | 12 | 28 |
+| Let through | 17 | 255 | 272 |
+| Together | 33 | 267 | 300 |
+
+- **It finds about half of what is wrong**, 16 of 33, and 12 of the 28 it put
+  right had been right. Those were only worded anew, and stayed right.
+- **What it lets through is mostly one kind**, a fact given to the wrong one.
+  Six of the 17 are of one story, whose drafts gave the purchases of one
+  wallet to another. Two sentences it had put right there were still wrong.
+- **So the count of sentences put right is no count of errors**, though the
+  two are near each other, 28 and 33. The card is called for what it counts,
+  and its info mark says what this reading found.
+- Nine of the 13 stories were picked because the check had doubted something
+  in them, so the share put right, 9 %, is higher than on other days.
+
 ## What follows
 
 - The sentences checked are counted from this build on. The briefs before

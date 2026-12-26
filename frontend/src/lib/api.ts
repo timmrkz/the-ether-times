@@ -428,6 +428,9 @@ export const api = {
   // began.
   performance: (days: number) => call<PerformancePage>("Performance", days),
   timedRun: (key: string, began: number) => call<TimedRun>("TimedRun", key, began),
+  // How good the briefs that went out in the last days days are, for its
+  // tab Briefs.
+  briefQuality: (days: number) => call<BriefQuality>("BriefQuality", days),
   addExcluded: (site: string) => call<string>("AddExcluded", site),
   // A site let in again gives where it stood, for putBackExcluded.
   removeExcluded: (site: string) => call<number>("RemoveExcluded", site),
@@ -1093,6 +1096,50 @@ export interface Outlier {
   times: number;
   run: string;
   at: number;
+}
+
+// How good the briefs that went out are, see internal/quality: the briefs,
+// the oldest first, and what is counted of each, a point a brief. A point is
+// value of of, 5 of 8 stories, and for words the average of of blurbs. An of
+// of 0 is nothing to count, and in usual not enough to say.
+export interface BriefQuality {
+  briefs: CountedBrief[];
+  measures: BriefMeasure[];
+}
+
+export type BriefMeasureKey = "areas" | "mix" | "new" | "sources" | "words" | "headlines" | "blurbs" | "facts";
+
+export interface BriefMeasure {
+  key: BriefMeasureKey;
+  points: BriefPoint[];
+  usual: BriefPoint;
+}
+
+export interface BriefPoint {
+  value: number;
+  of: number;
+}
+
+export interface CountedBrief {
+  id: string;
+  at: number;
+  stories: CountedStory[];
+}
+
+// A story of it. told is whom it tells of that was told of before, and in
+// the brief of which day. edit is what the user made of the model's words,
+// null for a story of their own.
+export interface CountedStory {
+  id: string;
+  headline: string;
+  kind: StoryKind;
+  area: string;
+  from: string;
+  told: { name: string; at: number } | null;
+  edit: { words: number; changed: number; headline: boolean; blurb: boolean } | null;
+  checked: number;
+  mended: number;
+  red: number;
 }
 
 // One run, step by step.

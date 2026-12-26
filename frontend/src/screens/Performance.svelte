@@ -7,11 +7,13 @@
   //
   // Overview opens on what stands out, each line a way to the run or the
   // step it was in, over a card for each part of the app against its own
-  // usual. Runs is every run with what each second went into, Steps every
+  // usual. Briefs counts how good the briefs that went out are, see
+  // BriefCounts.svelte. Runs is every run with what each second went into, Steps every
   // step by name in the app's one table, the sources and the asks a click
   // further, and Model what the language model is busy with. Nothing here
   // changes anything, and nothing of it is said anywhere else in the app.
   import { onMount, untrack } from "svelte";
+  import BriefCounts from "../components/BriefCounts.svelte";
   import Empty from "../components/Empty.svelte";
   import Failed from "../components/Failed.svelte";
   import Icon from "../components/Icon.svelte";
@@ -36,7 +38,8 @@
   let typed = $state("");
 
   const tab = $derived(performancePage.tab);
-  const page = $derived(performancePage.page);
+  const page = $derived(performancePage.times.page);
+  const counted = $derived(performancePage.briefs.page);
   keepScroll(
     () => typed,
     () => here?.querySelector<HTMLElement>(".body"),
@@ -44,12 +47,17 @@
   );
 
   // Read as the page opens, as the days change, and as any run that is
-  // timed begins or ends.
+  // timed begins or ends. The briefs are read whole for theirs, so only as
+  // their tab opens and as the days change.
   $effect(() => {
     void performancePage.days;
-    void untrack(() => performancePage.load());
+    void untrack(() => performancePage.times.load());
   });
-  onMount(() => onTimed(() => void performancePage.load()));
+  $effect(() => {
+    void performancePage.days;
+    if (tab === "briefs") void untrack(() => performancePage.briefs.load());
+  });
+  onMount(() => onTimed(() => void performancePage.times.load()));
   $effect(() => shows("performance tab", tab));
   $effect(() => shows("timed step", performancePage.step || "every step"));
 
@@ -83,8 +91,16 @@
     </span>
   </div>
 
-  {#if !page && performancePage.problem}
-    <Failed head="Could not read the times" why={performancePage.problem} again={() => performancePage.load()} report="The times on Performance could not be read" />
+  {#if tab === "briefs"}
+    {#if !counted && performancePage.briefs.problem}
+      <Failed head="Could not read the briefs" why={performancePage.briefs.problem} again={() => performancePage.briefs.load()} report="The briefs on Performance could not be read" />
+    {:else if counted && counted.briefs.length === 0}
+      <Empty head="No brief went out in these days" line="Every brief you publish is counted here: its areas, its mix, its sources, what you changed and what the fact check put right." />
+    {:else if counted}
+      <div class="body"><BriefCounts {counted} picked={performancePage.brief} onpick={(id) => (performancePage.brief = id)} /></div>
+    {/if}
+  {:else if !page && performancePage.times.problem}
+    <Failed head="Could not read the times" why={performancePage.times.problem} again={() => performancePage.times.load()} report="The times on Performance could not be read" />
   {:else if page && page.runs.length === 0}
     <Empty head="Nothing was timed yet" line="Collect, Research, Write and Find sources are timed as they run, and show here after the first one." />
   {:else if page}
