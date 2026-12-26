@@ -222,8 +222,8 @@ func TestTheJudgeIsTestedOnWhatWasSentAndLeftOut(t *testing.T) {
 	number, code, gone := item("number"), item("code"), store.Item{ID: "gone", Kind: "post"}
 	number.Kind, code.Code = "finding", true
 	b.Items = append(b.Items, number, code, gone, item("quiet-2"))
-	for _, s := range []store.Story{{ID: "number"}, {ID: "code"}, {ID: "gone"}, {ID: "quiet-2"}, {ID: "aside", Aside: true}, {ID: "unread"}} {
-		s.Items, s.Score = []string{strings.Replace(strings.Replace(s.ID, "aside", "quiet", 1), "unread", "quiet", 1)}, 3
+	for _, s := range []store.Story{{ID: "number"}, {ID: "code"}, {ID: "gone"}, {ID: "quiet-2"}, {ID: "aside", Aside: true}, {ID: "unread"}, {ID: "stale", Research: &store.Research{Happened: &store.Happened{On: noon.AddDate(0, 0, -9)}}}} {
+		s.Items, s.Score = []string{strings.NewReplacer("aside", "quiet", "unread", "quiet", "stale", "quiet").Replace(s.ID)}, 3
 		if s.ID != "unread" {
 			s.Judged = "x"
 		}

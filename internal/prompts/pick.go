@@ -134,8 +134,10 @@ func (f *Folder) wanted() map[string]bool {
 
 // judged is the stories of b that say something of the judge: those it sent,
 // and those it left out for good. One that tells old news again was left out
-// because it was told, not because it is no news. The judge is never asked
-// about a dashboard's number or a change to code nobody took up.
+// because it was told, not because it is no news, and so was one the app left
+// out since research found it happened days before, see review.RejectOld. The
+// judge is never asked about a dashboard's number or a change to code nobody
+// took up.
 func judged(b store.Brief, wanted map[string]bool) []Story {
 	items := stories.Items(&b)
 	went := map[string]bool{}
@@ -145,7 +147,8 @@ func judged(b store.Brief, wanted map[string]bool) []Story {
 	var out []Story
 	for _, s := range b.Stories {
 		forgotten := slices.ContainsFunc(s.Items, func(id string) bool { return items[id].Forgotten() })
-		if s.Judged == "" || s.Own() || s.Again != nil || s.Aside || forgotten || stories.DataStory(s, items) || stories.Code(s, items) || wanted[s.ID] && !went[s.ID] {
+		stale := !went[s.ID] && !s.HappenedOn().IsZero()
+		if stale || s.Judged == "" || s.Own() || s.Again != nil || s.Aside || forgotten || stories.DataStory(s, items) || stories.Code(s, items) || wanted[s.ID] && !went[s.ID] {
 			continue
 		}
 		out = append(out, Story{Brief: b.ID, ID: s.ID, Sent: went[s.ID], Good: stories.Proposed(s)})
