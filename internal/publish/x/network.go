@@ -36,11 +36,9 @@ func Link(id string) string {
 	return "https://x.com/i/status/" + id
 }
 
-// Fits says whether text is one post as it is, for every account or,
-// long, for one that pays for long posts.
-func (x *X) Fits(text string, long bool) bool {
-	return Count(text) <= most(long) && x.Takes(text) == nil
-}
+// Fits says whether text is no longer than a post of an account that pays
+// for long ones.
+func (x *X) Fits(text string) bool { return Count(text) <= Long }
 
 // Takes says X refuses a post with more than one cashtag, see
 // store.CashtagsAPost.

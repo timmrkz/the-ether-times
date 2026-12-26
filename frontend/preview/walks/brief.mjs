@@ -978,15 +978,15 @@ try {
   expect(published === 1, `Publish went through ${published} times`);
 
   say("X stopping at the thread's second post says so after the time in the head of the preview, in red, once in a toast, and Publish says Post the rest, alone, since Post again sounded like the whole brief once more");
-  await until(() => / · X stopped at 2 of 6$/.test(document.querySelector(".pane .status")?.textContent?.trim() ?? ""));
+  await until(() => / · X stopped at 2 of 5$/.test(document.querySelector(".pane .status")?.textContent?.trim() ?? ""));
   expect(
     await page.evaluate(() => {
       const red = document.querySelector(".pane .status .stopped");
-      return red?.textContent === "X stopped at 2 of 6" && getComputedStyle(red).color !== getComputedStyle(red.parentElement).color;
+      return red?.textContent === "X stopped at 2 of 5" && getComputedStyle(red).color !== getComputedStyle(red.parentElement).color;
     }),
     "where X stopped is not said in its own colour",
   );
-  await until(() => document.querySelector(".toast")?.textContent.includes("X stopped at 2 of 6. X says: X is over capacity."));
+  await until(() => document.querySelector(".toast")?.textContent.includes("X stopped at 2 of 5. X says: X is over capacity."));
   await page.locator(".toast .close").first().click();
   expect(
     await page.evaluate(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Post the rest" && !document.querySelector(".pane .head .flip")),
@@ -1013,7 +1013,7 @@ try {
   });
   expect(panel.out === 1 && panel.failed === 1, `the panel marks ${panel.out} posts out and ${panel.failed} failed`);
   expect(panel.pages.join("|") === "The brief on the web|The brief on Substack|Its thread on X", `the panel lists the pages ${panel.pages.join(", ")}`);
-  expect(panel.text.includes("stopped after 1 of its 6 posts") && panel.text.includes("X says: X is over capacity.") && panel.text.includes("4 more wait"), `the panel says ${panel.text}`);
+  expect(panel.text.includes("stopped after 1 of its 5 posts") && panel.text.includes("X says: X is over capacity.") && panel.text.includes("3 more wait"), `the panel says ${panel.text}`);
   expect(panel.inside && panel.email === emailTop, `the panel is not inside the window, or the email moved from ${emailTop} to ${panel.email}`);
 
   say("The post X stopped at is in a field under why, whole, and what is typed there takes its place in the panel, the reason gone, as Tim asked on 21 December 2026 of a post X refused. The keys typed are the field's, never Today's");

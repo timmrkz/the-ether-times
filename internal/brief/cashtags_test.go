@@ -37,8 +37,8 @@ func TestTheEmailColoursAStorysCashtags(t *testing.T) {
 }
 
 // A story with more cashtags than a post takes is a finding, its headline
-// counted with its blurb, and so is the subject. Where the brief is not
-// posted on X, any number is fine.
+// counted with its blurb. The subject may hold any number, since no post
+// says it, and so may a story where the brief is not posted on X.
 func TestAStoryWithTooManyCashtagsIsAFinding(t *testing.T) {
 	t.Parallel()
 	found := func(cashtags int, change func(b *store.Brief)) []string {
@@ -74,7 +74,7 @@ func TestAStoryWithTooManyCashtagsIsAFinding(t *testing.T) {
 		{"two across headline and blurb", 1, say("$ONDO falls", "And $ARB."), []string{first}},
 		{"the same one twice", 1, say("Fees", "$ETH and $ETH."), []string{first}},
 		{"X off", 0, say("$ONDO falls", "And $ARB."), nil},
-		{"the subject", 1, func(b *store.Brief) { b.Title = "$ETH and $ARB" }, []string{""}},
+		{"the subject", 1, func(b *store.Brief) { b.Title = "$ETH and $ARB" }, nil},
 	} {
 		if got := found(c.most, c.change); strings.Join(got, "|") != strings.Join(c.want, "|") || len(got) != len(c.want) {
 			t.Errorf("%s: findings on %q, want %q", c.name, got, c.want)
