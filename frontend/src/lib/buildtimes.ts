@@ -7,31 +7,42 @@
 import type { BuildChange, BuildPart } from "./api";
 import { at as moment, dayOf, inSeconds, partNamed, partOf, seconds } from "./performance";
 import type { Column } from "./table";
+import { channelName } from "./updates.svelte";
 
 // A build by its version as Updates and the sidebar name it, PR #174, with
-// its commit, and Main for one of main. A build made by make has neither.
+// its commit, and Branch main for one of main. A build made by make has neither.
 export function buildSaid(version: string): { name: string; commit: string } {
   const [, tag, commit] = /^[\d.]+-(main|pr\d+)\.([0-9a-f]+)$/.exec(version) ?? [];
   if (!tag) return { name: version.endsWith("-local") ? "Made with make" : version || "Not known", commit: "" };
-  return { name: tag === "main" ? "Main" : `PR #${tag.slice(2)}`, commit };
+  return { name: channelName(tag.replace(/^pr/, "pr-")), commit };
 }
 
 const whole = (b: string): string => Object.values(buildSaid(b)).filter(Boolean).join(" ");
+
+// The build a time moved with and the one before, with their commits only
+// where both are of one pull request or of main: PR #427 after PR #424, and
+// PR #440 4bc29d2 after d853301.
+export function buildsSaid(c: BuildChange): { name: string; commit: string; after: string } {
+  const [is, was] = [buildSaid(c.build), buildSaid(c.from)];
+  if (is.name !== was.name) return { name: is.name, commit: "", after: was.name };
+  return { name: is.name, commit: is.commit, after: was.commit || was.name };
+}
 
 const shareOf = (before: number, after: number): string => {
   const by = before ? Math.round((100 * (after - before)) / before) : 0;
   return by === 0 ? "0 % slower" : `${Math.abs(by).toLocaleString("en-US")} % ${by > 0 ? "slower" : "faster"}`;
 };
 
-// How much faster or slower, beside how much the runs before vary by
-// themselves, so a change that is only that can be told: 42 % faster, ± 3 %.
+// How much faster or slower, beside how far nine in ten of the runs before
+// lie from their middle, so a change that is only that can be told: 42 %
+// faster, ± 8 %.
 export const changeSaid = (c: BuildChange): string => `${shareOf(c.before, c.after)}, ± ${Math.round(c.spread)} %`;
 
 export const runsSaid = (c: BuildChange): string => `${c.runs_before} and ${c.runs_after}`;
 
 export const columns: Column<BuildChange>[] = [
   { key: "part", label: "Part", share: 22, least: 14, words: (c) => partNamed(c.key) },
-  { key: "build", label: "Build", share: 20, least: 10, words: (c) => (c.from === c.build ? "" : whole(c.build)) },
+  { key: "build", label: "Build", share: 24, least: 18, words: (c) => (c.from === c.build ? "" : `${whole(c.build)} after ${whole(c.from)}`) },
   { key: "at", label: "From", share: 13, fit: true, amount: (c) => (c.moved ? c.at : null) },
   { key: "before", label: "Before, s", share: 9, fit: true, n: true, amount: (c) => c.before },
   { key: "after", label: "After, s", share: 9, fit: true, n: true, amount: (c) => c.after },
@@ -111,11 +122,18 @@ export function buildDrawing(p: BuildPart): BuildDrawing {
   };
 }
 
+// As many runs a part has before a step can be found, twice movedRuns in
+// builds.go.
+const stepFrom = 10;
+
 // What the line over the drawing says while the pointer is on no run: the
-// time a run usually takes now, and since when.
+// time a run usually takes now, and since when. That no step was found is
+// not that there is none, and with too few runs nothing can be said of it.
 export function partSays(p: BuildPart): string {
   const now = p.levels[p.levels.length - 1];
-  const usually = `Usually ${seconds(now.usual)}${each(p.key)}`;
-  if (p.levels.length < 2) return p.points.length < 2 ? "One run so far" : `${usually}, about the same over ${p.points.length} runs`;
+  const time = `${seconds(now.usual)}${each(p.key)}`;
+  if (p.runs < stepFrom) return p.runs < 2 ? `${time} in the one run so far. A step shows from ${stepFrom} runs on` : `${time} in the middle of ${p.runs} runs. A step shows from ${stepFrom} on`;
+  const usually = `Usually ${time}`;
+  if (p.levels.length < 2) return `${usually}, no step found in these days`;
   return `${usually} since ${moment(p.points[now.first].at)}, ${shareOf(p.levels[p.levels.length - 2].usual, now.usual)} than before`;
 }

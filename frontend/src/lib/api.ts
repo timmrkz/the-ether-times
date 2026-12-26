@@ -1050,14 +1050,17 @@ export interface Builds {
 
 export interface BuildPart {
   key: string;
+  // As many of its runs were looked at, also older ones than are shown.
+  runs: number;
   points: MeasurePoint[];
   levels: { first: number; usual: number }[];
 }
 
 // What a part took before and after a moment, in the middle of so many runs
 // each. from is the build before and build the one after, and spread how
-// much the runs before vary, in percent. moved says the time stayed where it
-// went, and without it this is how the newest build does so far.
+// far nine in ten of the runs before lie from their middle at most, in
+// percent. moved says the time stayed where it went, and without it this is
+// how the newest build does so far.
 export interface BuildChange {
   key: string;
   run: string;

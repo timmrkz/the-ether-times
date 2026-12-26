@@ -48,8 +48,9 @@ class Read<T> {
 class Performance {
   tab = $state<PerformanceTab>("overview");
   days = $state("7");
-  // The run open on Runs, "" for the newest, the step open on Steps, ""
-  // for the list of them, XX
+  // What is open on a tab, kept as the page is left: the run on Runs, the
+  // step on Steps, the brief on Briefs, the day on Mac and the part on
+  // Builds. "" is the newest, the list of the steps and the first part.
   run = $state("");
   step = $state("");
   brief = $state("");

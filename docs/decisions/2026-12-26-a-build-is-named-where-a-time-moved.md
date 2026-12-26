@@ -99,22 +99,44 @@ A test hands a list of times to a function and gets back where they moved.
   this, found two, one of them a run off, and mixed the last two levels.
 - **It is wrong about once in a hundred lists of times that only vary**, one in
   ten of them far longer. A test holds that at two.
-- **A small step is often missed, and named a build off**: from 40 % on, five
-  runs on either side are found in six of ten tries and nearly always put on
-  the right build. Of a step of 20 %, three in ten are found after ten runs and
-  half of those are a run or more off. The mark on the card says so.
+- **A step is often missed, and more often the more the runs vary.** Tried on
+  600 made up lists each, one run in ten of them held up:
+
+  | Runs vary by | Step | Runs on either side | Found, of 100 |
+  | --- | --- | ---: | ---: |
+  | 12 % | 40 % faster | 5 | 59 |
+  | 12 % | 40 % slower | 5 | 32 |
+  | 12 % | 40 % faster | 10 | 90 |
+  | 12 % | 40 % slower | 10 | 64 |
+  | 12 % | 20 % faster | 10 | 23 |
+  | 50 % | 40 % faster | 5 | 5 |
+  | 50 % | half the time | 20 | 60 |
+
+  Research varies like the last two. Half of the steps of 20 % are named a run
+  or more off. So the card never says that a time stayed the same, only that no
+  step was found, and from ten runs on. Its mark says a step can be missed. A
+  test holds three of these rows.
+- **The build named is the first with a run after the step**, and not the
+  cause. A middle of four builds, and up to twelve, were started between two
+  Collects. So the row names the build before beside it, and the mark says that
+  whatever came in between the two may be it.
 - **No build is made up**: where a time moved while the build stayed, the row
   says No new build.
 - **The newest build is said beside them, and never as a move**, for each part
-  with three runs before it: what it took, against the runs before, with how
-  much those vary and how many there were. That is what a person asks for
-  after an update, and it is not known yet.
+  with five runs before it: what it took, against the runs before, with what
+  nine in ten of those stay within and how many there were. That is what a
+  person asks for after an update, and it is not known yet. Said with what half
+  of them stay within, every second row was news that was none.
 - **Only parts with a time for each run are looked at.** The memory, the wait
   in line and what the language model does in a day are not of one build.
 - **The builds are named as Updates names them**, by the pull request and the
-  commit in the version on the line. What one is about is a click away on
-  GitHub, all that lies between it and the build before. The titles of pull
-  requests are not in the timings, and Updates forgets those that are merged.
+  commit in the version on the line. A click opens on GitHub the commits it has
+  and the build before has not. What only the build before had is not on that
+  page, so back from a pull request to main it can be empty. GitHub's other way
+  to compare two builds shows both sides, but as one change of the files with no
+  commits, which names nothing. The mockup's column with the title of the pull
+  request is left out: titles are not in the timings, Updates forgets those that
+  are merged, and one title would read as the cause.
 
 ## What follows
 

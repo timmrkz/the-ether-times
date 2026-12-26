@@ -51,7 +51,8 @@ func CommitURL(commit string) string {
 }
 
 // ChangesURL is the page of what the build of version to has and the one
-// of version from has not, commit by commit. It is empty when either was
+// of version from has not, commit by commit. What the older one had alone,
+// like the pull request it was a build of, is not on it. It is empty when either was
 // built by make, whose version names no commit, or when they are of one.
 func ChangesURL(from, to string) string {
 	was, is := builtFrom.FindStringSubmatch(from), builtFrom.FindStringSubmatch(to)

@@ -149,10 +149,10 @@ try {
   await here.locator(".one h2").waitFor();
   expect((await here.locator(".one h2").innerText()) === head, "the bar of the Collect on Mac opened another run");
 
-  say("Builds has the one run of each part, and says there is nothing to compare it with yet");
+  say("Builds has the one run of each part, and says from how many on a step shows and that there is nothing to compare yet");
   await tab("builds");
-  await here.getByText("One run so far", { exact: true }).waitFor();
-  await here.getByText("No time moved in these days").waitFor();
+  await here.getByText(/ in the one run so far\. A step shows from 10 runs on$/).waitFor();
+  await here.getByText("Nothing to compare in these days yet").waitFor();
   expect((await here.locator(".slot").count()) === 1, "Reading the sources does not have its one run on Builds");
 
   say("A part that got faster with a newer build is in the table with both times, its name draws it with the build at its line, the arrows go from run to run, a press opens the run, and the build opens what it changed");
@@ -161,12 +161,13 @@ try {
   await row.waitFor();
   const cells = await row.locator("td:not(.act)").allInnerTexts();
   expect(cells.map((c) => c.trim()).join(" | ").endsWith("12.00 | 6.00 | 50 % faster, ± 0 % | 5 and 5"), `the row says ${cells.join(" | ")}`);
+  expect(cells.some((c) => /PR #20\s+after Branch main/.test(c)), `the row does not name the build before: ${cells.join(" | ")}`);
   await row.getByRole("button", { name: "Polish", exact: true }).click();
   await here.locator(".named", { hasText: "PR #20" }).waitFor();
   expect((await here.locator(".slot").count()) === 10, "Polish does not have its ten runs");
   await here.locator(".slot").last().focus();
   for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowLeft");
-  await until(() => /Main 1111111: 12\.0 s a card$/.test(document.querySelector(".says").textContent));
+  await until(() => /Branch main 1111111: 12\.0 s a card$/.test(document.querySelector(".says").textContent));
   await row.getByRole("button", { name: "PR #20", exact: true }).click();
   await until(() => fetch("/outside").then(async (r) => (await r.json()).some((a) => /^OpenBuildChanges/.test(a) && /1111111.*2222222/.test(a))));
   await here.locator(".slot").first().click();

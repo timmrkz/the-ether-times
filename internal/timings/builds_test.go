@@ -65,7 +65,7 @@ func TestAMoveNamesTheBuildItCameWith(t *testing.T) {
 		want []string
 	}{
 		{"every run of a build of its own, as Collects are", append(one("old", slow), one("new", quicker)...),
-			[]string{"write so far from new3 to new4: 11000 to 11200, 4 and 1 runs", "write moved from old4 to new0: 20000 to 11200, 5 and 5 runs"}},
+			[]string{"write moved from old4 to new0: 20000 to 11200, 5 and 5 runs"}},
 		{"a build that stays", []written{{"old", slow}, {"new", quicker}},
 			[]string{"write moved from old to new: 20000 to 11200, 5 and 5 runs"}},
 		{"slower", []written{{"old", quicker}, {"new", slow}},
@@ -102,10 +102,11 @@ func TestAMoveNamesTheBuildItCameWith(t *testing.T) {
 }
 
 func TestAChangeSaysHowMuchItsRunsVary(t *testing.T) {
-	p := page(t, "a", writes(written{"old", []int64{20_000, 16_000, 21_000, 19_000, 60_000}}, written{"new", []int64{10_000}}))
-	// They lie 0, 1, 1, 4 and 40 s from the 20 s in their middle.
-	if c := p.Builds.Changes[0]; c.Spread != 5 {
-		t.Errorf("the runs before vary by %v percent, want 5", c.Spread)
+	p := page(t, "a", writes(written{"old", []int64{20_000, 16_000, 21_000, 19_000, 60_000, 20_000, 20_500, 19_500, 20_000, 20_000}}, written{"new", []int64{10_000}}))
+	// One lies 40 s from the 20 s in their middle, and the other nine no
+	// further than 4 s.
+	if c := p.Builds.Changes[0]; c.Spread != 20 {
+		t.Errorf("nine in ten of the runs before lie within %v percent, want 20", c.Spread)
 	}
 }
 
@@ -172,6 +173,112 @@ func TestTimesThatOnlyVaryDoNotMove(t *testing.T) {
 				t.Errorf("%d of %d lists of %d runs that vary by %v moved", moved, lists, n, by)
 			}
 		}
+	}
+}
+
+// A step is found as often as the decision record says. One time in ten is
+// far longer here too, and a step up is harder to tell from those.
+func TestAStepIsFoundAboutAsOftenAsIsSaid(t *testing.T) {
+	random := rand.New(rand.NewPCG(3, 4))
+	const lists = 300
+	for _, test := range []struct {
+		vary, step  float64
+		least, most int
+	}{
+		{0.12, 0.6, 50, 70},
+		{0.12, 1.4, 25, 40},
+		{0.5, 0.6, 1, 10},
+	} {
+		found := 0
+		for range lists {
+			times := make([]float64, 10)
+			for i := range times {
+				times[i] = random.NormFloat64() * test.vary
+				if random.IntN(10) == 0 {
+					times[i] += math.Log(1.5 + 2.5*random.Float64())
+				}
+				if i >= 5 {
+					times[i] += math.Log(test.step)
+				}
+			}
+			if len(moves(times)) > 0 {
+				found++
+			}
+		}
+		if percent := 100 * found / lists; percent < test.least || percent > test.most {
+			t.Errorf("a step to %v of the time is found in %d of 100 lists that vary by %v, want %d to %d", test.step, percent, test.vary, test.least, test.most)
+		}
+	}
+}
+
+// levels are five times on each of the heights.
+func levels(heights ...float64) (times []float64) {
+	for _, h := range heights {
+		times = append(times, slices.Repeat([]float64{math.Log(h)}, movedRuns)...)
+	}
+	return times
+}
+
+func TestMovesAreEveryStepThatIsBigEnough(t *testing.T) {
+	tests := []struct {
+		name  string
+		times []float64
+		want  []int
+	}{
+		{"times equal to the ms", levels(10, 10, 10), nil},
+		{"four levels", levels(10, 20, 5, 30), []int{5, 10, 15}},
+		// The step of 3 percent goes first, so the one of 9 is one of 10
+		// from where the time was before both.
+		{"a small step before a bigger one", levels(100, 103, 112), []int{10}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := moves(test.times); !slices.Equal(got, test.want) {
+				t.Errorf("the moves are at %v, want %v", got, test.want)
+			}
+		})
+	}
+	if got := moves(levels(1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024)); len(got) != movedMost {
+		t.Errorf("a time that moved ten times is said to have at %v, want %d of them", got, movedMost)
+	}
+}
+
+// How much times vary is counted on one by one, and comes to what counting
+// each list afresh does.
+func TestVariesIsHowFarTimesLieFromTheirMiddle(t *testing.T) {
+	random := rand.New(rand.NewPCG(5, 6))
+	times := make([]float64, 60)
+	for i := range times {
+		times[i] = float64(random.IntN(40))
+	}
+	for i, got := range varies(times) {
+		want := 0.0
+		if i > 0 {
+			mid := middleTime(times[:i])
+			for _, x := range times[:i] {
+				want += math.Abs(x - mid)
+			}
+		}
+		if math.Abs(got-want) > 1e-9 {
+			t.Errorf("the first %d vary by %v, want %v", i, got, want)
+		}
+	}
+}
+
+// A part is looked at over its last runs alone, or a page of many weeks
+// would take ever longer to open, and one that did not run is left out.
+func TestAPartIsItsLastRunsInTheDaysShown(t *testing.T) {
+	f := &file{app: "a", build: "old"}
+	f.ran(noon.AddDate(0, 0, -20), step{name: "polish", ms: 3_000})
+	for i := manyRuns + 20; i > 0; i-- {
+		f.ran(noon.Add(-time.Duration(i)*10*time.Minute), step{name: "write", ms: 20_000})
+	}
+	p := page(t, "a", f)
+	if got := part(t, p, "write"); len(got.Points) != manyRuns || got.Runs != manyRuns {
+		t.Errorf("%d runs are shown of %d looked at, want %d", len(got.Points), got.Runs, manyRuns)
+	}
+	if len(p.Builds.Parts) != 1 {
+		t.Errorf("%d parts are shown, want Write alone", len(p.Builds.Parts))
 	}
 }
 

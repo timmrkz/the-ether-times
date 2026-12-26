@@ -23,6 +23,10 @@ type Builds struct {
 // the oldest first.
 type Part struct {
 	Key string `json:"key"`
+	// Runs is how many of its runs a move was looked for among, also those
+	// older than the days the page looks at. Under twice movedRuns none can
+	// be found.
+	Runs int `json:"runs"`
 	// Points are its runs, manyRuns at most, each far or not by the level it
 	// is on.
 	Points []Point `json:"points"`
@@ -52,7 +56,7 @@ type Change struct {
 	Build string `json:"build"`
 	// Before and After are the times in the middle, in ms, of so many runs
 	// each. Spread is how far the runs before lie from theirs, in percent
-	// of it: half of them lie closer.
+	// of it: nine in ten of them lie no further off.
 	Before     float64 `json:"before"`
 	After      float64 `json:"after"`
 	Spread     float64 `json:"spread"`
@@ -80,9 +84,6 @@ const (
 	// weeks of the part that runs the most, Research.
 	movedMost = 8
 	manyRuns  = 500
-	// steady is the least the runs are taken to vary by, so times equal to
-	// the ms are not a proof of anything.
-	steady = 0.01
 )
 
 // builds works out the Builds. A part is looked at over every run there is,
@@ -109,7 +110,7 @@ func (r *Reading) builds() Builds {
 		for old < len(all) && all[old].At < from {
 			old++
 		}
-		part := Part{Key: m.Key}
+		part := Part{Key: m.Key, Runs: len(all)}
 		for i, a := range starts {
 			b := len(all)
 			if i+1 < len(starts) {
@@ -136,11 +137,11 @@ func (r *Reading) builds() Builds {
 }
 
 // newest is how build does so far against the runs before it on level, the
-// one the part is on now, where there are enough to say what was usual. A
+// one the part is on now, where there are as many as a level has. A
 // level that began with the build has none, and is said as a move.
 func newest(key string, level []Point, build string) (Change, bool) {
 	first := slices.IndexFunc(level, func(p Point) bool { return p.Build == build })
-	if first < usualFrom {
+	if first < movedRuns {
 		return Change{}, false
 	}
 	after := slices.DeleteFunc(slices.Clone(level[first:]), func(p Point) bool { return p.Build != build })
@@ -158,7 +159,7 @@ func changed(key string, before, after []Point) Change {
 	c := Change{Key: key, Run: after[0].Run, At: after[0].At, From: before[len(before)-1].Build, Build: after[0].Build,
 		Before: was, After: middleOf(after), RunsBefore: len(before), RunsAfter: len(after)}
 	if was > 0 {
-		c.Spread = 100 * middle(off) / was
+		c.Spread = 100 * off[(9*len(off)+9)/10-1] / was
 	}
 	return c
 }
@@ -195,8 +196,8 @@ func moves(times []float64) []int {
 	left, cuts := splits(times)
 	at := 0
 	for more := 1; more <= 2 && at+more < len(left); {
-		rest := max(left[at+more], steady*float64(n))
-		if (left[at]-rest)*float64(n) < float64(more)*movedBy*rest {
+		rest := left[at+more]
+		if (left[at]-rest)*float64(n) <= float64(more)*movedBy*rest {
 			more++
 			continue
 		}

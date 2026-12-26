@@ -15,7 +15,7 @@
   import Pick from "./Pick.svelte";
   import Table from "./Table.svelte";
   import { api, errorText, type BuildChange, type Builds } from "../lib/api";
-  import { after, before, buildDrawing, buildSaid, changeSaid, columns, from, partSays, runsSaid } from "../lib/buildtimes";
+  import { after, before, buildDrawing, buildSaid, buildsSaid, changeSaid, columns, from, partSays, runsSaid } from "../lib/buildtimes";
   import { partNamed } from "../lib/performance";
   import { shows } from "../lib/shows";
   import { Sorting } from "../lib/sorting.svelte";
@@ -62,7 +62,7 @@
     <div class="title">
       <h2>
         {partNamed(open.key)}<Info label="What moved means">
-          Each dot is a run, and the line is the time in the middle of the runs around it. The line steps only where at least 5 runs after a moment took another time than at least 5 before it, by a tenth or more and by more than they vary by themselves. The build named is the one that came in there. With a small step it may be the one beside it, and more sources or a busy Mac can move a time too. An amber run took far longer than its neighbours.
+          Each dot is a run, and the line is the time in the middle of the runs around it. The line steps only where at least 5 runs after a moment took another time than at least 5 before it, by a tenth or more and by more than they vary by themselves. The build named is the first with a run after it, so whatever came in since the build before may be the cause, and more sources or a busy Mac can move a time too. A small step may be named a build or two off. A step can be there and not be found, above all for Research, whose runs differ most. An amber run took far longer than its neighbours.
         </Info>
       </h2>
       <Pick label="The part shown" fit value={open.key} options={builds.parts.map((p) => ({ value: p.key, label: partNamed(p.key) }))} onpick={draw} />
@@ -108,19 +108,22 @@
   </section>
 
   {#if builds.changes.length === 0}
-    <p class="muted">No time moved in these days, and the newest build has too few runs before it to compare with.</p>
+    <p class="muted">Nothing to compare in these days yet. That takes 5 runs of a part before a build.</p>
   {:else}
-    <Table {columns} rows={builds.changes} {keyOf} {sorting} left={() => undefined} says="Before and After are the times in the middle of so many runs each, on the left and the right of Runs. The ± is how much the runs before vary by themselves, half of them by less, so a smaller change says nothing. Where it says so far, no time moved, and it is how the newest build does.">
+    <Table {columns} rows={builds.changes} {keyOf} {sorting} left={() => undefined} says="Before and After are the times in the middle of so many runs each, on the left and the right of Runs. The ± is what nine in ten of the runs before stay within, so a smaller change says nothing. Newest so far is how the newest build does where no step was found, and one or two runs beyond the ± can still be chance. A build opens the commits it has and the one before it has not.">
       {#snippet room()}{/snippet}
       {#snippet acts()}{/snippet}
       {#snippet cells(c)}
-        {@const b = buildSaid(c.build)}
+        {@const b = buildsSaid(c)}
         <td class="name"><button class="link part" data-log="Draw {c.key}" onclick={() => draw(c.key)}>{partNamed(c.key)}</button></td>
         <td>
           {#if c.from === c.build}<span class="muted">No new build</span>
-          {:else if b.commit && buildSaid(c.from).commit}
-            <button class="link" data-log="What a build changed" onclick={() => changes(c)}>{b.name}</button> <span class="muted num">{b.commit}</span>
-          {:else}{b.name}{/if}
+          {:else}
+            {#if buildSaid(c.build).commit && buildSaid(c.from).commit}
+              <button class="link" data-log="What a build changed" onclick={() => changes(c)}>{b.name}</button>
+            {:else}{b.name}{/if}
+            <span class="muted num">{b.commit} after {b.after}</span>
+          {/if}
         </td>
         <td class="muted num">{from(c)}</td>
         <td class="n num">{before(c)}</td>
@@ -258,6 +261,12 @@
     background: transparent;
   }
 
+  /* The line between two rows of a card, which these are not. */
+  .slots .slot + .slot {
+    min-height: 0;
+    border: none;
+  }
+
   .slot:hover {
     background: transparent;
   }
@@ -334,8 +343,11 @@
     translate: -100%;
   }
 
-  .part {
+  td .link {
     color: var(--text);
+  }
+
+  .part {
     font-weight: 500;
   }
 
