@@ -142,11 +142,12 @@ func draftOf(p publish.Post) draft {
 // over is the room between the top of the email and the brief, as much as
 // Ghost leaves at its sides. Ghost puts 32 pixels there once the header of
 // the newsletter is switched off, and has no setting for it, so the first
-// headline hung low, as the user saw on 26 December 2026. Ghost writes the
+// headline hung low, as the user saw on 26 December 2026. With the header
+// on, Ghost leaves none, and this adds none. Ghost writes the
 // rules of a style in a card into the email's own elements, so this is no
 // style by the time a mail app reads it. The page on the site has no such
 // row, and nothing changes there.
-const over = "<style>.post-content-row>td{padding-top:20px!important}</style>\n"
+const over = "<style>.body:first-of-type .post-content-row>td{padding-top:20px!important}</style>\n"
 
 // slugOf is marker as the end of a post's address, brief-2026-12-24, by
 // which a draft is found again.
