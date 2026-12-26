@@ -4,7 +4,9 @@ package main
 #include <libproc.h>
 #include <mach/mach_time.h>
 #include <sys/resource.h>
+#include <sys/sysctl.h>
 #include <time.h>
+#include <unistd.h>
 
 struct useOut {
 	double cpu;
@@ -34,8 +36,31 @@ static struct useOut useOf(int pid) {
 static long long awakeMs(void) {
 	return (long long)(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1000000);
 }
+
+// startedAt is when macOS started this program, in microseconds since
+// 1970, 0 where it does not say.
+static long long startedAt(void) {
+	struct proc_bsdinfo info;
+	if (proc_pidinfo(getpid(), PROC_PIDTBSDINFO, 0, &info, sizeof(info)) != (int)sizeof(info)) {
+		return 0;
+	}
+	return (long long)info.pbi_start_tvsec * 1000000 + (long long)info.pbi_start_tvusec;
+}
+
+// memoryPressure is how short of memory macOS says the Mac is, 1 for not
+// at all, 2 for a warning and 4 for critical, -1 where it does not say.
+static int memoryPressure(void) {
+	int level = 0;
+	size_t size = sizeof(level);
+	if (sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &size, NULL, 0) != 0) {
+		return -1;
+	}
+	return level;
+}
 */
 import "C"
+
+import "time"
 
 // useOf is what the process pid has used so far.
 func useOf(pid int) processUse {
@@ -45,3 +70,15 @@ func useOf(pid int) processUse {
 
 // awake is how long the Mac was awake since it started, in ms.
 func awake() int64 { return int64(C.awakeMs()) }
+
+// programStarted is when macOS started this program, zero where it does
+// not say.
+func programStarted() time.Time {
+	if at := int64(C.startedAt()); at > 0 {
+		return time.UnixMicro(at)
+	}
+	return time.Time{}
+}
+
+// memoryPressure is how short of memory the Mac is, see openUse.
+func memoryPressure() int { return int(C.memoryPressure()) }

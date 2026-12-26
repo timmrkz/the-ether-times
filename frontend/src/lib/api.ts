@@ -322,6 +322,8 @@ export const api = {
   // What the person did, so the lines the Go side writes for it carry its
   // id, see Acted in applog.go.
   acted: (act: { id: string; at: number; what: string }) => call<void>("Acted", act),
+  // When the page came how far as the app opened, see lib/opening.ts.
+  opened: (at: { asked: number; loaded: number; today: number; frame: number }) => call<void>("Opened", at),
   // Report a Problem, see bugs.go and report.go.
   reportProblem: (what: string) => call<string>("ReportProblem", what),
   openReport: (how: string) => call<void>("OpenReport", how),

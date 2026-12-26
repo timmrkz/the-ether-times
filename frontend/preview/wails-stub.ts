@@ -1677,8 +1677,8 @@ const Answers = {
       case "RemoveAppLog":
         Object.assign(appLog, { files: 0, bytes: 0, lines: 0, toasts: [] });
         return { ...appLog };
-      // Said, Acted, ReportAbout, WatchAppLog and ShowAppLog only write
-      // or show the log.
+      // Said, Acted, Opened, ReportAbout, WatchAppLog and ShowAppLog only
+      // write or show the log.
       default:
         return null;
     }

@@ -999,7 +999,9 @@ messages, pull request text, code comments and chat replies.
   request made a part faster: it names the build where a time moved and
   stayed there, five runs on either side at least, since nearly every
   Collect runs on a build of its own. A press that takes less than
-  150 ms is not worth a place on it.
+  150 ms is not worth a place on it. Every start of the app is timed until
+  Today is on the screen, as they asked on 26 December 2026 after the window
+  stood empty for a second or two, and the models load only then.
 - **The product only serves making the brief.** No training screens and
   no dataset export in the app. Publish is the action that matters.
   Removing a story is a product action, not a verdict to record by hand:

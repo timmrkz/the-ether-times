@@ -306,8 +306,17 @@ What the steps are, each inside the one before it:
   and write the answer. What is left of an ask is the server getting to
   it. One that was stopped or failed has the first word it wrote as the
   line between the two, so its reading holds that rest too. The embedding model says start and ask, with how many `texts`.
+- **open the app** is each start of it, from macOS starting its program to
+  Today being on the screen, `updated` on the first start of a build: start
+  the program, set up the app, load the page, bring up the window, and draw
+  the window, which is how long it stood there empty. That one waited for
+  Today, the stories in the page, then for a frame, WebKit drawing the page
+  at all, then for the screen, that frame being on it. WebKit says the last
+  on a Mac alone. The log's line, `Today is drawn for the first time`, has its
+  `span` and what the Mac did meanwhile. A start that is `running` for good
+  never showed Today.
 - **load the language model** is a run by itself when the app loads it ahead
-  of any ask, as it opens.
+  of any ask, once Today is on the screen.
 - **dictate**, from the press to the last words written down: open the
   microphone, load the speech model, and write down the rest, which is what
   a person waits for after Stop. One thrown away is stopped.
@@ -373,6 +382,16 @@ jq -c 'select(.story == "<id>") | {seq, at, act, note, undoes}' decisions.jsonl
   out with the reason, a draft kept from before, and the report made
   with how many characters and pictures, never what was written, and a
   brief or the decision log it had to go without, with why.
+- **The first drawing**, `window`: `Today is drawn for the first time`, a
+  `warn` from half a second of an empty window on. `empty_ms` is how long
+  it was empty, `today_ms`, `frame_ms` and `screen_ms` what it waited for,
+  `main_thread_ms` how long the app's main thread took to answer,
+  `web_cpu_ms`, `gpu_cpu_ms` and `app_cpu_ms` what WebKit's two processes
+  and the app worked in that time, and `memory_pressure` how short of
+  memory the Mac was, 1 for not at all, 2 and 4 for more. A long wait in
+  which nobody worked is a wait for the Mac, not for the page. The
+  models are loaded after it, or 5 seconds after the start at the latest,
+  which has a line of its own.
 - **The store**, `store`: a brief that is damaged, by
   its id, and how many lines of the decision log are passed over and the
   number of the first. Never what the file holds.

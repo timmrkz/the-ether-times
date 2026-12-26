@@ -144,8 +144,18 @@ func Start(ctx context.Context, name string, fields ...Field) (context.Context, 
 	if in == nil {
 		return ctx, nil
 	}
+	return StartAt(ctx, name, in.rec.now(), fields...)
+}
+
+// StartAt is Start for work that began before anybody could time it: the
+// app itself, whose program macOS starts.
+func StartAt(ctx context.Context, name string, began time.Time, fields ...Field) (context.Context, *Span) {
+	in := of(ctx)
+	if in == nil {
+		return ctx, nil
+	}
 	s := in.part(ctx, name, fields)
-	s.began = in.rec.now()
+	s.began = began
 	if s.in == "" {
 		s.rec.hear(s.told(s.began, 0, Running))
 	}
@@ -192,6 +202,13 @@ func (s *Span) Know(fields ...Field) {
 // what it had and gave none. Only the first End counts, so one put off with
 // defer may follow another.
 func (s *Span) End(err error) {
+	if s != nil {
+		s.EndAt(s.rec.now(), err)
+	}
+}
+
+// EndAt is End for work that was over at a moment known only later.
+func (s *Span) EndAt(at time.Time, err error) {
 	if s == nil {
 		return
 	}
@@ -201,7 +218,7 @@ func (s *Span) End(err error) {
 		return
 	}
 	s.ended = true
-	t := s.told(s.began, s.rec.now().Sub(s.began), s.outcome(err))
+	t := s.told(s.began, at.Sub(s.began), s.outcome(err))
 	s.mu.Unlock()
 	s.rec.hear(t)
 }
