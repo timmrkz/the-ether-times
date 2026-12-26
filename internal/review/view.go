@@ -723,9 +723,18 @@ type Preview struct {
 	// told, in order, so the window keeps the newest, as Today's Made.
 	// The app sets it, and 0 is a preview another act answered with.
 	Made int64 `json:"made"`
-	// TestTo is the address a test just went to, in the answer to Send a
-	// test alone. The app sets it.
-	TestTo string `json:"test_to,omitempty"`
+	// Test is the last test sent of the brief since the app opened, nil for
+	// none. The app sets it.
+	Test *PreviewTest `json:"test,omitempty"`
+}
+
+// PreviewTest is a test email and what became of it, as far as the
+// newsletter service has heard: the address it went to, when it was sent,
+// and its Status, one of publish.Arrival's.
+type PreviewTest struct {
+	To     string    `json:"to"`
+	At     time.Time `json:"at"`
+	Status string    `json:"status"`
 }
 
 // PreviewTag is a tag of the email: the story whose blurb tags whom,

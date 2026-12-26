@@ -2410,6 +2410,36 @@ try {
   await press("z");
   await until((t) => document.querySelector(".pane .card.on .blurb")?.textContent.endsWith(` first. ${t}`), taken);
 
+  say("A sentence split in two with a full stop is two for the hand as well, whatever letter the second begins with, as the user asked on 26 December 2026: the second alone is dragged out, and Z brings the sentence back whole");
+  const half = "and the date by which to take them.";
+  const comma = await ownAt(`, ${half}`);
+  await page.mouse.click(comma.x, comma.y);
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
+  // The caret is put before or after the comma by which half of it was hit.
+  await page.evaluate((w) => {
+    const text = document.querySelector(".pane .card.on .blurb").firstChild;
+    getSelection().setBaseAndExtent(text, text.data.indexOf(w), text, text.data.indexOf(w) + 1);
+  }, `, ${half}`);
+  await page.keyboard.type(".");
+  await until((t) => document.querySelector(".pane .card.on .blurb").textContent.endsWith(` take there. ${t}`), half);
+  const halfAt = await ownAt(half);
+  await page.mouse.move(halfAt.x + 20, halfAt.y);
+  await page.keyboard.down("Shift");
+  await page.mouse.down();
+  await page.mouse.move(beside.x + beside.width / 2, beside.y + beside.height / 2, { steps: 6 });
+  const halfHeld = await page.evaluate(() => document.querySelector(".pane .cards ~ .lifted")?.textContent.trim());
+  expect(halfHeld === half, `the hand took "${halfHeld}"`);
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  await until(() => document.querySelector(".pane .card.on .blurb").textContent.endsWith(" find the steps to take there."));
+  await settled();
+  await until(() => !document.querySelector(".pane .cards ~ .lifted"));
+  await press("Escape");
+  await until(() => document.activeElement?.getAttribute("aria-label") !== "Blurb");
+  // Typed and dragged in one go, they are taken back in one.
+  await press("z");
+  await until((t) => document.querySelector(".pane .card.on .blurb")?.textContent.endsWith(` first. ${t}`), taken);
+
   say("A sentence goes into any card, whatever is picked, as Tim asked on 21 December 2026: one of the card picked, dragged with Shift onto the draft beside it, goes in where it is let go of, the caret standing there on the way, and that draft is picked with the sentence, the card typed into before keeping his words, and Z takes back the sentence and then the pick");
   const intoEdits = await ownEdits();
   const intoFrom = await ownAt("Readers who run");

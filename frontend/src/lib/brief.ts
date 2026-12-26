@@ -3,7 +3,7 @@
 // internal/brief, as plain values with no page in them, so each is
 // tested on its own.
 
-import type { DraftCard, Finding, Preview, PreviewThread, Step } from "./api";
+import type { DraftCard, Finding, Preview, PreviewTest, PreviewThread, Step } from "./api";
 
 // The reading time of the brief against its cap, as the bar over the
 // list says it, see the spec's Today: the words, and how much of the
@@ -330,14 +330,13 @@ export function wentWords(step: Step, at: string | undefined, now: Date): string
   return when ? `Sent ${when}` : "Sent";
 }
 
-// testWords is the last test in the head of the preview: the address
-// Ghost sent it to, the one on the user's profile there, so he knows which
-// inbox to look in, and when. Ghost says it took the test, never that
-// it arrived. The time stands last, so it is cut before the address
-// where the room runs out.
-export function testWords(test: { at: Date; to: string }): string {
-  const at = test.at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  return `Test sent${test.to ? ` to ${test.to}` : ""} at ${at}`;
+// testWords is the last test in the head of the preview: which it was, by
+// its time, what became of it, never more than Ghost has heard, and the
+// address, so the user knows which inbox to look in.
+export function testWords(test: PreviewTest): string {
+  const at = new Date(test.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const became = { underway: "on its way to", delivered: "delivered to", refused: "refused by" }[test.status];
+  return `Test of ${at} ${became} ${test.to}`;
 }
 
 // later says the time to send at is still ahead, so Publish can offer to

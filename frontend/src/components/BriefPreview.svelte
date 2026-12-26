@@ -386,8 +386,6 @@
   const went = $derived(
     !p?.step || p.stopped ? "" : out(p.step, p.link) ? wentWords(p.step, today.now?.brief === p.brief ? today.now.sent_at : undefined, new Date()) : stepWords(p.step),
   );
-  // The test sent last is the newest brief's, so an earlier brief does
-  // not say it.
   const substack = $derived(!!preview.now?.places.substack && !today.now?.earlier && !out(preview.now.step, preview.now.link));
   let copied = $state<"" | "subject" | "email">("");
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
@@ -399,11 +397,12 @@
     if (!(await preview.copy(what))) copied = "";
   }
 
-  const tested = $derived(preview.tested && !today.now?.earlier ? testWords(preview.tested) : "");
+  const tested = $derived(p?.test ? testWords(p.test) : "");
+  const refused = $derived(p?.test?.status === "refused");
   // An email Ghost stopped is said here for as long as it is, in the
-  // colour of what went wrong.
-  const halted = $derived(p?.stopped ? "Ghost stopped the email" : "");
-  const said = $derived([went, tested].filter(Boolean).join(" · "));
+  // colour of what went wrong, and so is a test the inbox refused.
+  const halted = $derived([p?.stopped ? "Ghost stopped the email" : "", refused ? tested : ""].filter(Boolean).join(" · "));
+  const said = $derived([went, refused ? "" : tested].filter(Boolean).join(" · "));
 
   // How the brief's thread on X stands, after the time it went out, and
   // only while a post of it is not out, as Tim chose on 17 December 2026

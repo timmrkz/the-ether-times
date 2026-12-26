@@ -37,10 +37,11 @@ func (k *oneGhost) Send(_ context.Context, _ string, p Post, at time.Time) error
 	k.sent, k.at = &p, at
 	return nil
 }
-func (k *oneGhost) Test(_ context.Context, p Post) (string, error) {
+func (k *oneGhost) Test(_ context.Context, p Post) (SentTest, error) {
 	k.tests = append(k.tests, p)
-	return "", nil
+	return SentTest{}, nil
 }
+func (k *oneGhost) Tested(context.Context, string) (Arrival, error) { return Arrival{}, nil }
 
 // pastSendTime is a brief in a store whose clock stands on Wednesday 9
 // December 2026 at 17:00 in Berlin, its collection ended after the send

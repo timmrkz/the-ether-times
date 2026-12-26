@@ -153,6 +153,38 @@ refuses it at the field.
 
 Not known before the first real send: whether a site on trial sends mail.
 
+### A test goes the way the brief does, 26 December 2026
+
+Two tests on 25 and 26 December never arrived where the brief itself had.
+Ghost took both and keeps nothing of a test, so nobody could say why. On a
+Ghost 6.84.2 run for it, with a stand-in for its mail service, a test was
+the same email as the brief's but for its links, which led straight to the
+other sites and not through the user's, and it had no record. Five ways were
+weighed:
+
+1. Ghost's own test, with the app claiming less. It stays a guess.
+2. The app sends the test itself, by a mail server. It is no test of what
+   the readers get, and one more key.
+3. The email of a post to one subscriber alone. It is the brief's own way,
+   and Ghost keeps whether it was delivered or refused, and with which words.
+4. A second newsletter with the test's address as its one reader. Its look
+   is set by hand a second time and drifts.
+5. Ghost's test, looked up at its mail service. Ghost(Pro) gives no way in.
+
+The third was built, `internal/publish/ghost/test.go`:
+
+- The address has to be a subscriber's. One that is not, or that Ghost
+  stopped sending to, is said before anything is sent.
+- Ghost emails everybody when a post names no one. So the post is scheduled
+  a year ahead for the one subscriber, and published only when Ghost's
+  answer holds that subscriber. Otherwise it is removed.
+- The post is an email alone, never on the site. It stays until the next
+  test, so the links of its email work, and the next test removes it.
+- `Service` gains `Tested`. The app asks each minute for ten minutes, then
+  less often, for over an hour, since Ghost hears of its emails about every
+  five minutes. The preview says on its way, delivered or refused, and a
+  test refused is in a toast with why.
+
 It was wrong if a test email reaches anyone but the user, if a brief reaches
 a reader twice, or if Ghost blocks the site as Kit did. In the last case the
 next service is one package again.

@@ -488,6 +488,8 @@ type EtherTimes struct {
 	// ghostAt finds the address a Ghost site answers at behind the one
 	// typed in Settings, see ghostSite. Nil in a test that asks nothing.
 	ghostAt func(ctx context.Context, host string) (string, error)
+	// tested is the last test email sent, see mailtest.go.
+	tested lastTest
 	// again is the wait before Ghost is asked once more how a send
 	// stands, the clock's unless a test hands in its own, see follow.
 	again func(time.Duration) <-chan time.Time

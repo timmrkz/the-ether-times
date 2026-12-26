@@ -1670,8 +1670,16 @@ export interface Preview {
   // made counts the previews the Go side made for Preview to read or be
   // told, so the newest is kept, 0 for one another act answered with.
   made: number;
-  // The address a test just went to, in the answer to Send a test alone.
-  test_to?: string;
+  // The last test email of the brief since the app opened, and what became
+  // of it as far as Ghost has heard.
+  test?: PreviewTest;
+}
+
+// See review.PreviewTest.
+export interface PreviewTest {
+  to: string;
+  at: string;
+  status: "underway" | "delivered" | "refused";
 }
 
 // The brief's thread on one network, see review.PreviewThread: each post

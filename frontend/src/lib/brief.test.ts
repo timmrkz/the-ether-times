@@ -106,12 +106,12 @@ describe("the brief", () => {
     expect(later(new Date(2026, 11, 11, 9, 0).toISOString(), now)).toBe(false);
   });
 
-  // A test names the inbox it went to, which Ghost chooses: a test with
-  // no email to be found, on 25 December 2026, said only its time.
-  test("says when a test went and to which address", () => {
-    const at = new Date(2026, 11, 25, 22, 49);
-    expect(testWords({ at, to: "editor@example.org" })).toBe("Test sent to editor@example.org at 22:49");
-    expect(testWords({ at, to: "" })).toBe("Test sent at 22:49");
+  // A test that never came said "Test sent", on 25 and 26 December 2026.
+  test("says which address a test went to and never more of it than is known", () => {
+    const test = { at: new Date(2026, 11, 26, 21, 50).toISOString(), to: "editor@example.org" };
+    expect(testWords({ ...test, status: "underway" })).toBe("Test of 21:50 on its way to editor@example.org");
+    expect(testWords({ ...test, status: "delivered" })).toBe("Test of 21:50 delivered to editor@example.org");
+    expect(testWords({ ...test, status: "refused" })).toBe("Test of 21:50 refused by editor@example.org");
   });
 
   test("tells the checks that failed from those still running", () => {
