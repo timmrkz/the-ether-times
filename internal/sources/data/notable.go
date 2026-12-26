@@ -897,7 +897,7 @@ func (f Finding) text(name string) string {
 		} else {
 			fmt.Fprintf(&b, " A %s this large over %s came %s in the %d days before.", what, spanName(f.Days), timesName(n), of)
 		}
-		if n >= oftenLeast && float64(n*f.Days) > often*float64(of) {
+		if n >= oftenLeast && n*often >= of {
 			b.WriteString(" So it is nothing rare for this number.")
 		}
 	}
@@ -915,11 +915,12 @@ func (f Finding) text(name string) string {
 	return b.String()
 }
 
-// A move is nothing rare when at least oftenLeast as large came before, and
-// they took more than the share often of the days.
+// A move is nothing rare when at least oftenLeast as large came before, one
+// every often days or more. Weekly operations on Gnosis Chain up 88 % in 30
+// days came 5 times in two years, and was their highest since 2023.
 const (
 	oftenLeast = 5
-	often      = 0.05
+	often      = 60
 )
 
 // besideLeast is the least a number must have changed over a span for the

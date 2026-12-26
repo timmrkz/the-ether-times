@@ -83,6 +83,17 @@ func TestTheCommandTestsTheJudgeOnAReport(t *testing.T) {
 		t.Errorf("the table holds a story's words:\n%s", said.String())
 	}
 
+	// Other words for an item leave only the stories told from it.
+	o.texts = filepath.Join(dir, "texts.json")
+	if err := write(o.texts, map[string]prompts.Reworded{"2": {Title: "A token fell"}}); err != nil {
+		t.Fatal(err)
+	}
+	said.Reset()
+	if err := run(context.Background(), &said, o); err != nil || !strings.Contains(said.String(), "1 stories from 1 days") {
+		t.Errorf("with other words for one item the command gives %v and says:\n%s", err, said.String())
+	}
+	o.texts = ""
+
 	// As the version before is asked, by a set and for a file.
 	o.set, o.out, o.times = filepath.Join(dir, "set.json"), filepath.Join(dir, "answers.json"), 1
 	if err := write(o.set, json.RawMessage(`{"prompt":"judge","stories":[{"brief":"2026-12-22","id":"a","sent":true}]}`)); err != nil {

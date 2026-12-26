@@ -459,11 +459,11 @@ func TestATurnComesAfterAMonthOneWay(t *testing.T) {
 }
 
 // A move as large as ones that came every month is said to be nothing rare,
-// and one that came twice is not.
+// and one that came every five months is not.
 func TestAMoveThatComesOftenIsNothingRare(t *testing.T) {
 	t.Parallel()
-	for every, want := range map[int]bool{30: true, 300: false} {
-		v := calm(700, 1e6, 0)
+	for every, want := range map[int]bool{30: true, 140: false} {
+		v := calm(900, 1e6, 0)
 		for i := every; i < len(v); i += every {
 			v[i] = 2e6
 		}

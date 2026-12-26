@@ -150,5 +150,9 @@ make prompts
   nothing the old draft did not, which are left out now, and 8 more had 63 to
   93 % of it from there. So Write's count favours the old words, and only its
   Better can be taken at its word.
+- Later, 26 December 2026: a change to what a source writes of an item changes
+  no prompt and every draft made from it, so the same prompt can be asked with
+  other words for the items, `-texts`. The user wants no change to what the
+  model reads made blindly.
 - **It was wrong if** a version it calls better leaves the user typing and
   dragging as much as before.

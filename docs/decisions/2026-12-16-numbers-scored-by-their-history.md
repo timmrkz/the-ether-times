@@ -211,8 +211,8 @@ So:
   other on 18 December.
 - A row with less than a thousandth of a list's week is not told for its
   week: "RFQ up 194 % in a week" was $1.9 million of $7 billion.
-- A move this large that came five times or more, and took over a
-  twentieth of the days, says it is nothing rare.
+- A move as large as one that came five times or more, and once in 60 days
+  or oftener, says it is nothing rare.
 - A share of a list of fewer than twenty is a share of all of it. A kind of
   DEX says what it is.
 
