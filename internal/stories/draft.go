@@ -316,17 +316,34 @@ func tellsIs(angles []Angle, bridges []store.Bridge, answers bool, is *store.Is)
 	return slices.IndexFunc(angles, func(a Angle) bool { return a.Key == isAngle })
 }
 
+// isOf is what research found that the thing of s is, nil where the headline
+// names another thing since, after a merge or typed over, or research found
+// no fact.
+func isOf(s store.Story) *store.Is {
+	f := s.Found()
+	if f == nil || f.Is == nil || len(f.Facts) == 0 {
+		return nil
+	}
+	head := Words(s.Headline)
+	for _, w := range Words(f.Is.Name) {
+		if !slices.Contains(head, w) {
+			return nil
+		}
+	}
+	return f.Is
+}
+
 // explained counts the drafts that say what the thing of s is, for the log:
 // those with explainedBy words of the sentence that says it, or half of a
 // shorter one, that the headline has not. It is a count of words, so a draft
 // that says it in others is missed.
 func explained(s store.Story, drafts []store.Draft) int {
-	f := s.Found()
-	if f == nil || f.Is == nil {
+	is := isOf(s)
+	if is == nil {
 		return 0
 	}
-	known := append(Terms(s.Headline), Terms(f.Is.Name+" defillama lists under says itself")...)
-	says := slices.DeleteFunc(Terms(f.Is.Words), func(w string) bool { return slices.Contains(known, w) })
+	known := append(Terms(s.Headline), Terms(is.Name+" defillama lists under says itself")...)
+	says := slices.DeleteFunc(Terms(is.Words), func(w string) bool { return slices.Contains(known, w) })
 	slices.Sort(says)
 	says = slices.Compact(says)
 	n := 0
@@ -409,6 +426,14 @@ func sentencesOf(words int) string {
 // 2026 among them, "a major upgrade significantly impacting consensus
 // security". The model is told, and a draft with one is left out.
 var hype = []string{"major", "significant", "significantly", "game-changing", "exciting", "revolutionary", "groundbreaking", "huge", "massive"}
+
+// praise is the words, beside those of hype, by which a project's page or
+// its account of itself says how good it is, not what it is. Of 9,357
+// projects DefiLlama lists, about 930 do.
+var praise = regexp.MustCompile(`(?i)\b(?:the|a|an|world['’]s|its) (?:very )?(?:first|only|leading|largest|fastest|biggest|best|premier|ultimate|top)\b|\b(?:leading|premier|world-class|cutting-edge|best-in-class|next-gen(?:eration)?|state-of-the-art|seamless(?:ly)?|empower\w*|democrati[sz]\w*|revolution\w*|redefin\w*|unlock\w*|unparalleled|first-ever|global leader|lightning-fast|on a mission|most (?:sophisticated|advanced|trusted|popular))\b|#1\b`)
+
+// Praises says text praises what it tells of.
+func Praises(text string) bool { return hyped(text) || praise.MatchString(text) }
 
 // hyped says whether s has a word of hype.
 func hyped(s string) bool { return len(hypeIn(s)) > 0 }
@@ -568,10 +593,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	told := false
 	bridges := noted(s)
 	answers := len(bridges) > 0
-	var is *store.Is
-	if f := s.Found(); f != nil && len(f.Facts) > 0 {
-		is = f.Is
-	}
+	is := isOf(s)
 	if f := s.Found(); f != nil && !answers {
 		bridges = slices.DeleteFunc(slices.Clone(f.Bridges), func(b store.Bridge) bool { return b.Told })
 	}

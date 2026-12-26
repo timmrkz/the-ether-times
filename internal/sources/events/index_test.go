@@ -2,7 +2,11 @@ package events
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -34,8 +38,63 @@ func TestTheListsAreReadOnceADay(t *testing.T) {
 	if hacks, err := x.Hacks(ctx); err == nil || len(hacks) == 0 {
 		t.Errorf("a list that cannot be read gives %d hacks, %v, want those of before and why", len(hacks), err)
 	}
-	if took := l.took(); len(took) != 1 {
-		t.Errorf("a day later it asked for %q, want the hacks once", took)
+	// The next stories do not each wait for it again.
+	for range 3 {
+		if hacks, err := x.Hacks(ctx); err != nil || len(hacks) == 0 {
+			t.Errorf("right after, it gives %d hacks, %v, want those of before", len(hacks), err)
+		}
+	}
+	now = now.Add(listAgain)
+	if _, err := x.Hacks(ctx); err == nil {
+		t.Error("it did not ask again later")
+	}
+	if took := l.took(); len(took) != 2 {
+		t.Errorf("a day later it asked for %q, want the hacks twice", took)
+	}
+}
+
+// held is a client whose one call is answered once release is closed.
+type held struct {
+	to
+	came, release chan struct{}
+	calls         atomic.Int32
+}
+
+func (h *held) RoundTrip(r *http.Request) (*http.Response, error) {
+	h.calls.Add(1)
+	close(h.came)
+	<-h.release
+	return h.to.RoundTrip(r)
+}
+
+// Two researches that need a list at once read it once, and one that waits
+// for the other ends as soon as it is stopped.
+func TestAResearchThatIsStoppedWaitsForNoList(t *testing.T) {
+	t.Parallel()
+	h := &held{to: to{serve(t).Server}, came: make(chan struct{}), release: make(chan struct{})}
+	x := &Index{Client: &http.Client{Transport: h}, Now: func() time.Time { return recordedAt }}
+	var wg sync.WaitGroup
+	for i := range 3 {
+		wg.Go(func() {
+			if i > 0 {
+				<-h.came
+			}
+			if hacks, err := x.Hacks(context.Background()); err != nil || len(hacks) == 0 {
+				t.Errorf("one of three at once got %d hacks, %v", len(hacks), err)
+			}
+		})
+	}
+	<-h.came
+	why := errors.New("stopped by hand")
+	ctx, stop := context.WithCancelCause(context.Background())
+	stop(why)
+	if _, err := x.Hacks(ctx); !errors.Is(err, why) {
+		t.Errorf("the one stopped heard %v, want %v", err, why)
+	}
+	close(h.release)
+	wg.Wait()
+	if n := h.calls.Load(); n != 1 {
+		t.Errorf("the list was asked for %d times, want once", n)
 	}
 }
 
@@ -62,29 +121,33 @@ func TestAProjectIsFoundByItsWholeName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	none := func(string) bool { return false }
 	for name, want := range map[string]string{
 		"Kleros": "DefiLlama lists Kleros under Services. It says of itself: An arbitration service.",
 		"kleros": "", "Titan": "", "Nest": "", "Manta Pacific": "",
 	} {
 		x := Index{projects: list[[]Listing]{all: all}}
 		l, ok, err := x.Project(context.Background(), name)
-		if err != nil || ok != (want != "") || ok && l.Is() != want {
-			t.Errorf("%s is %t, %q, %v, want %q", name, ok, l.Is(), err, want)
+		if err != nil || ok != (want != "") || ok && l.Is(none) != want {
+			t.Errorf("%s is %t, %q, %v, want %q", name, ok, l.Is(none), err, want)
 		}
 	}
 }
 
-// A project's account of itself is cut at a sentence, or at a word.
-func TestAProjectsAccountIsCutShort(t *testing.T) {
+// Of a project's own account the first sentences are used, as many as fit,
+// and none that praises it.
+func TestAProjectsPraiseIsLeftOut(t *testing.T) {
 	t.Parallel()
-	whole := "It lends. " + strings.Repeat("Word ", 60)
-	if got := (Listing{Name: "A", Category: "Lending", Text: whole}).Is(); got != "DefiLlama lists A under Lending. It says of itself: It lends." {
-		t.Errorf("it says %q", got)
-	}
-	if got := (Listing{Name: "A", Text: strings.Repeat("Word ", 60)}).Is(); !strings.HasSuffix(got, "Word…") || len(got) > 260 {
-		t.Errorf("it says %q", got)
-	}
-	if got := (Listing{Name: "A", Category: "Lending"}).Is(); got != "" {
-		t.Errorf("with no account it says %q", got)
+	for _, c := range []struct{ category, text, want string }{
+		{"Lending", "It lends. It is the best.", "DefiLlama lists A under Lending. It says of itself: It lends."},
+		{"Lending", "The best there is. It lends. " + strings.Repeat("Word ", 60), "DefiLlama lists A under Lending. It says of itself: It lends."},
+		{"Lending", "The best there is.", "DefiLlama lists A under Lending."},
+		{"Lending", "", "DefiLlama lists A under Lending."},
+		{"", "It lends.", "A says of itself: It lends."},
+		{"", "The best there is.", ""},
+	} {
+		if got := (Listing{Name: "A", Category: c.category, Text: c.text}).Is(func(s string) bool { return strings.Contains(s, "best") }); got != c.want {
+			t.Errorf("%q says %q, want %q", c.text, got, c.want)
+		}
 	}
 }

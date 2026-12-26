@@ -28,18 +28,48 @@ type Index struct {
 
 // list is one list as it was last read.
 type list[T any] struct {
-	mu   sync.Mutex
-	read time.Time
-	all  T
+	// turn is held by the one that reads or asks, see list.of.
+	turn turn
+	// read is when it was read, and failed when it last could not be.
+	read, failed time.Time
+	all          T
 }
 
+// turn is a lock that a caller who is stopped no longer waits for.
+type turn struct {
+	once sync.Once
+	free chan struct{}
+}
+
+func (t *turn) take(ctx context.Context) error {
+	t.once.Do(func() { t.free = make(chan struct{}, 1) })
+	select {
+	case t.free <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	}
+}
+
+func (t *turn) give() { <-t.free }
+
+// How long a list may take to come, and how long after it could not be read
+// nobody asks for it again: it buys a story one sentence or one date, so no
+// research waits long for it, nor each one after the other.
+const (
+	listTimeout = 10 * time.Second
+	listAgain   = 10 * time.Minute
+)
+
 // of is the list, read again once it is Relist old. A run that needs it
-// while another reads it waits for that one. A list that cannot be read is
-// given as it was, with why it could not, and is asked for again by the next
-// story.
+// while another reads it waits for that one, until it is stopped. A list that
+// cannot be read is given as it was, with why it could not.
 func (l *list[T]) of(ctx context.Context, x *Index, address string, parse func([]byte) (T, error)) (T, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
+	if err := l.turn.take(ctx); err != nil {
+		var none T
+		return none, err
+	}
+	defer l.turn.give()
 	if x.Client == nil {
 		return l.all, nil
 	}
@@ -47,19 +77,34 @@ func (l *list[T]) of(ctx context.Context, x *Index, address string, parse func([
 	if x.Now != nil {
 		now = x.Now()
 	}
-	if !l.read.IsZero() && !l.read.After(now) && now.Sub(l.read) < Relist {
+	within := func(since time.Time, d time.Duration) bool {
+		return !since.IsZero() && !since.After(now) && now.Sub(since) < d
+	}
+	if within(l.read, Relist) || within(l.failed, listAgain) {
 		return l.all, nil
 	}
-	ans, err := sources.Fetch(ctx, x.Client, sources.Call{Address: address, Most: maxIndex})
+	all, err := fetched(ctx, x.Client, address, parse)
 	if err != nil {
-		return l.all, err
-	}
-	all, err := parse(ans.Body)
-	if err != nil {
+		// One who was stopped says nothing of the list.
+		if ctx.Err() == nil {
+			l.failed = now
+		}
 		return l.all, err
 	}
 	l.all, l.read = all, now
 	return all, nil
+}
+
+// fetched is the list at address as it stands there now.
+func fetched[T any](ctx context.Context, client *http.Client, address string, parse func([]byte) (T, error)) (T, error) {
+	ctx, stop := context.WithTimeout(ctx, listTimeout)
+	defer stop()
+	ans, err := sources.Fetch(ctx, client, sources.Call{Address: address, Most: maxIndex})
+	if err != nil {
+		var none T
+		return none, err
+	}
+	return parse(ans.Body)
 }
 
 // Hacks is every hack DefiLlama lists, the newest first.
@@ -99,31 +144,36 @@ var noThing = []string{"CEX", "Canonical Bridge"}
 // Page is DefiLlama's page of the project.
 func (l Listing) Page() string { return "https://defillama.com/protocol/" + l.Slug }
 
-// Is says what the project is: the kind DefiLlama lists it under and its
-// own account of itself there, which is what the project says, not what is
-// so. "" for one with no account.
-func (l Listing) Is() string {
-	if l.Text == "" {
-		return ""
-	}
-	says := l.Text
-	// Its first sentences, as many as fit, or its first words.
-	if r := []rune(says); len(r) > maxAccount {
-		says = string(r[:maxAccount])
-		if i := strings.LastIndex(says, ". "); i > 0 {
-			says = says[:i+1]
-		} else if i := strings.LastIndex(says, " "); i > 0 {
-			says = says[:i] + "…"
+// Is says what the project is: the kind DefiLlama lists it under and the
+// first sentences of its own account of itself there. A project writes that
+// account itself, and the drafts and the fact check read it as a source, so
+// praises leaves out each sentence that says how good it is. "" for one with
+// neither.
+func (l Listing) Is(praises func(string) bool) string {
+	var says string
+	for _, s := range strings.SplitAfter(l.Text, ". ") {
+		if praises(s) {
+			continue
 		}
+		if len([]rune(says+s)) > maxAccount {
+			break
+		}
+		says += s
 	}
-	if l.Category == "" {
+	says = strings.TrimSpace(says)
+	switch {
+	case says == "" && l.Category == "":
+		return ""
+	case says == "":
+		return "DefiLlama lists " + l.Name + " under " + l.Category + "."
+	case l.Category == "":
 		return l.Name + " says of itself: " + says
 	}
 	return "DefiLlama lists " + l.Name + " under " + l.Category + ". It says of itself: " + says
 }
 
 // maxAccount is the most letters of a project's own account that are used.
-const maxAccount = 220
+const maxAccount = 260
 
 // Page is the page that says so: DefiLlama's of what was hacked, or its list
 // of hacks.

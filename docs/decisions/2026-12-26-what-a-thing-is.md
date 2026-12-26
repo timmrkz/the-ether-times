@@ -100,40 +100,56 @@ internal/store         keeps it with the story's research
 ```
 
 - **The places have a fixed order,** and the first that says it is taken: a
-  note of the user's own, the pages the run read, what the app kept, and
-  DefiLlama's list of projects by exactly the name. Nothing is a list
-  somebody keeps up by hand. It gets better on its own as notes and pages
-  are kept.
+  note of the user's own, the story's items and the pages the run read, and
+  DefiLlama's list of projects. No list of names is kept by hand. A list of
+  words is: `kindOfThing`, about 50 kinds of thing a sentence may call it, a
+  protocol, an exchange, a rollup. A kind that is not among them is not
+  found until somebody adds its word.
+- **A name alone proves nothing.** By the name Electra, Ethereum's upgrade,
+  was an exchange, and at least 10 of 104 names found in the list were
+  another project. So the list is believed only where the story leads to the
+  project: a link to its site or to its page on DefiLlama, its account on X,
+  or a number that is DefiLlama's own. What the app kept of other stories is
+  left out for the same reason, since Polygon's Plasma bridge was the chain
+  Plasma there. A note counts only where its own headline has the whole name.
 - **Only a sentence that says it counts.** "Metis, an Ethereum layer-2
-  network" is taken out of the news it stands in. One that says a thing is
-  the first of its kind is left, since it boasts.
-- **Letters alone, ICE, are looked for on the story's own pages only,** and
-  a name two projects share is found nowhere.
+  network" is taken out of the news it stands in. "Kleros is the target of a
+  lawsuit" is not one, nor is a note that holds an opinion.
+- **Praise is left out,** of a page and of a project's account of itself,
+  since the fact check reads both as sources. Where nothing else is left of
+  an account, the kind DefiLlama lists it under is told alone.
 - **Readers told twice are not told again.**
 - **One draft tells it,** the one of how the thing works, in place of its
   bridge, and the others share the bridges. Where four bridges fill the
   drafts, nothing is added. Nor is it where the sources answer the user's
   note, since every draft tells that, as they asked on 25 December.
-- **A project's own account is a source, never words to copy.** It praises
-  itself, and the draft is told so.
+- **A project's own account is a source, never words to copy,** and the
+  draft is told so.
 - **An old hack is dated by DefiLlama's list.** A headline that names what
   was hit, with what was taken to within 5 %, gives the ask that dates the
-  news one more day to choose from. The model still decides, and the move
-  to Rejected is the one there was.
+  news one more day to choose from. Only a headline that tells of the loss
+  itself is looked up, since four of the first five matches were fresh news
+  about an old hack. The model still decides, and the move to Rejected is
+  the one there was.
+- **No research waits long for a list.** It gets 10 seconds, one that failed
+  is not asked for again for 10 minutes, and Stop ends the wait at once.
 
 ## What follows
 
 - On the 74 stories of the briefs of 19 to 26 December in the user's own
-  report, the look-up found a sentence for 20, each about the right thing.
-  Two of them say little, and one explains Coinbase, which needs none. Of
-  the items of all days, five name a hack that was listed before, Truebit's
-  among them.
+  report, the look-up finds a sentence for 16, each about the right thing.
+  Three of them say only the kind. It found 20 before a name alone stopped
+  counting. No wrong one was seen among the 96 names it finds in all stories
+  of 16 to 26 December, read by hand.
+- Of what the user's notes asked about, it does not find Kleros, RFQ, the
+  EEZ or EigenDA.
+- Of the items of all days, one hack matches, Truebit's.
 - What the drafts make of it is not measured, since a cloud session has no
   model of the size the app uses. The log says for every story where the
   sentence came from, `what_it_is`, and how many drafts tell it,
   `explained`, so the next report does.
-- It costs a run about 50 ms, and once a day about 2.5 MB for each list a
-  story needed.
+- It costs a run about 60 ms, and once a day about 2.5 MB for the list of
+  projects and 0.9 MB, unpacked, for that of hacks.
 - It answers neither why a number moved nor how two things belong
   together. Nothing tried for those worked.
 - It was wrong if the drafts told a sentence the user takes out most days,

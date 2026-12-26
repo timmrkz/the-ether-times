@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -3161,5 +3163,77 @@ func TestResearchComparesALinkByWhatThePageSaysOfIt(t *testing.T) {
 	}
 	if want := "x.com dev status 1 The team [said how]"; !slices.Contains(asked, want) {
 		t.Errorf("the embedding model was asked about %q, want %q among them", asked, want)
+	}
+}
+
+// llamaLists answers DefiLlama's two lists and nothing else, and says what it
+// was asked for.
+type llamaLists struct {
+	mu    sync.Mutex
+	asked []string
+}
+
+func (l *llamaLists) RoundTrip(r *http.Request) (*http.Response, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.asked = append(l.asked, r.URL.Path)
+	doc := map[string]string{
+		"/protocols": `[{"name":"Kleros","slug":"kleros","category":"Services","url":"https://kleros.example","description":"The best there is. An arbitration service."}]`,
+		"/hacks":     `[{"date":1736294400,"name":"Kleros","amount":26400000}]`,
+	}[r.URL.Path]
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(doc)), Request: r}, nil
+}
+
+// Research in the app looks a project nobody explains and a hack nobody dates
+// up in DefiLlama's lists, and the drafts are told what the project is.
+func TestResearchLooksInDefiLlamasLists(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	lists := &llamaLists{}
+	s.index.Client = &http.Client{Transport: lists}
+	before := mustToday(t, s)
+	out := before.LeftOut[0].ID
+	const headline = "A hacker drained $26 million from Kleros"
+	if err := s.store.data.UpdateOpen(before.Brief, func(b *istore.Brief) error {
+		for i := range b.Items {
+			b.Items[i].Title, b.Items[i].Text, b.Items[i].Links = headline, "The hacker drained $26 million from Kleros at night.", []string{"https://docs.kleros.example/plan"}
+		}
+		for i := range b.Stories {
+			if b.Stories[i].ID == out {
+				b.Stories[i].Headline = headline
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.pages = func(context.Context, string) (istore.Linked, error) {
+		return istore.Linked{Title: "The plan of Kleros", Text: "Kleros was drained at night by one hacker."}, nil
+	}
+	var mu sync.Mutex
+	drafts, days := "", ""
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case strings.Contains(a.Schema, `"line"`):
+			return `{"facts":[{"line":1,"answers":[1]}],"links":[],"note":"it"}`, nil
+		case strings.Contains(a.User, "The days its pages name:\n"):
+			days = a.User
+		case strings.Contains(a.Schema, `"drafts"`):
+			drafts = a.User
+		}
+		return standInModel(ctx, a)
+	}
+	if _, err := s.Research(out); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !strings.Contains(drafts, "DefiLlama lists Kleros under Services. It says of itself: An arbitration service.") {
+		t.Errorf("the lists were asked for %v, and the drafts are not told what Kleros is:\n%s", lists.asked, drafts)
+	}
+	if !strings.Contains(days, "DefiLlama lists the hack of Kleros on 8 January 2025, with $26.4 million taken.") {
+		t.Errorf("the lists were asked for %v, and the day of the hack is asked from %q", lists.asked, days)
 	}
 }

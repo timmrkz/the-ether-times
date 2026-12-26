@@ -48,9 +48,11 @@ func OldHacks(news store.Item, listed []ListedHack, now time.Time) []store.Fact 
 	return out
 }
 
-// SpeaksOfLoss says it tells of a hack in any words, so its day is worth
-// looking for in a list of them.
-func SpeaksOfLoss(it store.Item) bool { return loss.MatchString(it.Title + "\n" + it.Text) }
+// LossInHeadline says the headline of it tells of a hack, so its day is worth
+// looking for in a list of them. One that only comes back to a hack, its
+// money moved or an exchange open again, is news of its own day, and four of
+// the five matches in the stories of 14 to 26 December 2026 were such.
+func LossInHeadline(it store.Item) bool { return loss.MatchString(Headline(it)) }
 
 // namedAs says text names name as whole words, with its capitals.
 func namedAs(text, name string) bool {

@@ -174,9 +174,10 @@ type Run struct {
 	// state.numbers. nil, or no page, reads none.
 	Numbers func(ctx context.Context, finding store.Item) data.Behind
 	// Listed is what DefiLlama's list of projects says name is, for a
-	// thing nothing the app has says it of, see Run.whatItIs. nil, or
-	// false, knows none.
-	Listed func(ctx context.Context, name string) (store.Is, bool)
+	// thing nothing the app has says it of, see Run.whatItIs. It is told
+	// only of a story that leads to it, see state.leadsTo. nil, or false,
+	// knows none.
+	Listed func(ctx context.Context, name string) (Listed, bool)
 	// Hacks is every hack DefiLlama lists, for the day of one a post tells
 	// again as new, see stories.OldHacks. nil, or none, knows no day.
 	Hacks func(ctx context.Context) []stories.ListedHack

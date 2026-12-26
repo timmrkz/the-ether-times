@@ -32,7 +32,8 @@ func (r Run) when(ctx context.Context, st *state, s store.Story, items []store.I
 		day = r.now()
 	}
 	facts := st.res.OwnNews().Facts
-	if r.Hacks != nil && stories.SpeaksOfLoss(items[i]) {
+	// DefiLlama's own item of a hack, an event, has its day.
+	if r.Hacks != nil && items[i].Kind != "event" && stories.LossInHeadline(items[i]) {
 		old := stories.OldHacks(items[i], r.Hacks(ctx), day)
 		c.OldHacks = len(old)
 		facts = slices.Concat(old, facts)

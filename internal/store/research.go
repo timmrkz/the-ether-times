@@ -85,7 +85,6 @@ type Is struct {
 const (
 	IsNoted = "note"
 	IsRead  = "page"
-	IsKept  = "archive"
 	IsNamed = "list"
 )
 

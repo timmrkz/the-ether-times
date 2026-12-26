@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -54,7 +55,9 @@ type Listing struct {
 	Locked map[string]float64
 	// Site is the protocol's own site, "" for none.
 	Site string
-	Text string
+	// Handle is its account on X, "" for none.
+	Handle string
+	Text   string
 }
 
 // The most protocols a list can hold, and the most chains one names.
@@ -70,6 +73,7 @@ type llamaProtocol struct {
 	Category    *string                    `json:"category"`
 	URL         *string                    `json:"url"`
 	Description *string                    `json:"description"`
+	Twitter     *string                    `json:"twitter"`
 	ListedAt    *int64                     `json:"listedAt"`
 	ChainTvls   map[string]json.RawMessage `json:"chainTvls"`
 }
@@ -103,6 +107,9 @@ func ParseListings(doc []byte) ([]Listing, error) {
 		}
 		l := Listing{Name: name, Slug: slug, Category: plain(r.Category, 60), At: at,
 			Locked: map[string]float64{}, Site: site(plain(r.URL, 200)), Text: plain(r.Description, sources.MaxText-400)}
+		if h := plain(r.Twitter, 40); handle.MatchString(h) {
+			l.Handle = h
+		}
 		// Only the keys that are chains on Ethereum count, see On, so
 		// "Ethereum-borrowed", "staking" and the like, what was lent or
 		// staked, never do.
@@ -120,6 +127,9 @@ func ParseListings(doc []byte) ([]Listing, error) {
 	slices.SortStableFunc(out, func(a, b Listing) int { return b.At.Compare(a.At) })
 	return out, nil
 }
+
+// handle is an account's name on X.
+var handle = regexp.MustCompile(`^[A-Za-z0-9_]{1,15}$`)
 
 // site is a protocol's own site when it is one a person can open, "" for
 // any other.

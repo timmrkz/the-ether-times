@@ -75,3 +75,40 @@ func TestWhatTheThingIsIsASource(t *testing.T) {
 		t.Errorf("%d drafts are counted to say what Kleros is, want the first alone", n)
 	}
 }
+
+// After a merge or a new headline the drafts are not told what the old thing
+// is, before research runs again.
+func TestWhatAnotherThingIsIsNotTold(t *testing.T) {
+	t.Parallel()
+	items := map[string]store.Item{"n": {ID: "n", Kind: "feed", Title: "Metis stops its bridge"}}
+	fact := []store.Fact{{ID: 1, Quote: "The bridge stopped.", Kind: "maker"}}
+	for _, c := range []struct {
+		headline string
+		facts    []store.Fact
+		told     bool
+	}{{"Kleros turns to AI", fact, true}, {"Metis stops its bridge", fact, false}, {"Kleros turns to AI", nil, false}} {
+		s := store.Story{ID: "s", Items: []string{"n"}, Headline: c.headline, Research: &store.Research{Is: isKleros, Facts: c.facts}}
+		ask := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC), items, nil, "", nil)
+		if got := strings.Contains(ask.User, isKleros.Words); got != c.told {
+			t.Errorf("%q with %d facts: the drafts are told of Kleros %t, want %t", c.headline, len(c.facts), got, c.told)
+		}
+	}
+}
+
+// Praise says how good a thing is and not what it is.
+func TestPraiseIsHeard(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]bool{
+		"the first on-chain, permissionless options protocol": true,
+		"a leading decentralized protocol":                    true,
+		"Its V3 brings the industry's first-ever order book":  true,
+		"democratizing the derivatives market":                true,
+		"The #1 AMM on its chain":                             true,
+		"a protocol that settles disputes by jury":            false,
+		"It moves assets first to a bridge":                   false,
+	} {
+		if got := Praises(text); got != want {
+			t.Errorf("%q praises %t, want %t", text, got, want)
+		}
+	}
+}

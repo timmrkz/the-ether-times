@@ -384,6 +384,11 @@ func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Sou
 		told.Core = ""
 		found = &told
 	}
+	if found != nil && found.Is != nil && isOf(s) == nil {
+		told := *found
+		told.Is = nil
+		found = &told
+	}
 	if file := ResearchFile(found); file != "" {
 		numbers, rest := numbersText(s, items, names, true)
 		return numbers + "The story's research, each fact with the kind of page that states it. Write only what it states, and never the kind. " +
