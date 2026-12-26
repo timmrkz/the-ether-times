@@ -801,29 +801,19 @@ func atOnce(a, b func()) {
 
 // together does work for each of n, by its index, atOnce of them at a
 // time, and returns once all are done. A panic in one, in the parser of
-// an answer or the cut of a kept one, is raised again here, on the
-// caller's goroutine, so the recover of the collection fails this source
-// alone rather than the app.
+// an answer or the cut of a kept one, is raised again here, see
+// sources.Group.
 func together(n, atOnce int, work func(i int)) {
-	var wg sync.WaitGroup
-	faults := make([]any, n)
+	var wg sources.Group
 	at := make(chan struct{}, atOnce)
 	for i := range n {
 		at <- struct{}{}
 		wg.Go(func() {
-			defer func() {
-				faults[i] = recover()
-				<-at
-			}()
+			defer func() { <-at }()
 			work(i)
 		})
 	}
 	wg.Wait()
-	for _, fault := range faults {
-		if fault != nil {
-			panic(fault)
-		}
-	}
 }
 
 // keptFor is how long an answer kept on a map is read from there: a

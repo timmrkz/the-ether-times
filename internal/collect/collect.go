@@ -289,6 +289,9 @@ type Result struct {
 	// stopped, for the app's log. The collection stands either way.
 	Forgot       int    `json:"forgot"`
 	ForgetFailed string `json:"forget_failed,omitempty"`
+	// LateFailed is the fault that stopped following the links left over,
+	// for the app's log. They wait for the next collection.
+	LateFailed string `json:"late_failed,omitempty"`
 }
 
 // The reasons a source was not read, which are not its failure: the
@@ -399,7 +402,15 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	// The links the collection before left over are read beside the
 	// sources, in the time the slowest of them usually has to take.
 	var late sync.WaitGroup
+	var lateFailed string
 	late.Go(func() {
+		// A fault here leaves the links where they wait, for the next
+		// collection, and costs this one nothing it read.
+		defer func() {
+			if fault := recover(); fault != nil {
+				lateFailed = fmt.Sprint(fault)
+			}
+		}()
 		var longest time.Duration
 		for _, s := range due {
 			longest = max(longest, usualTook(s))
@@ -420,6 +431,7 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	}
 	late.Wait()
 	w.keepLate(fl.late)
+	w.result.LateFailed = lateFailed
 	w.save(ctx)
 	w.result.Stopped = ctx.Err() != nil && w.done < len(due)
 	// Items are kept Kept, then only what a brief ran keeps its words,
@@ -517,7 +529,64 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 	ctx, over := context.WithCancel(ctx)
 	defer over()
 	hang := newPatience(c, len(round), try)
-	var wg sync.WaitGroup
+	var wg sources.Group
+	turn := func(src store.Source) {
+		at, one := trace.Start(ctx, "read a source", trace.Int("source", src.ID), trace.Word("kind", string(src.Kind)), trace.Int("try", try+1))
+		// The next source on its host waits for this, so a fault says it too.
+		free := sync.OnceFunc(func() { l.done(src) })
+		defer hang.done(ctx)
+		// What is made of what a reader gave is read from outside too, so a
+		// fault in it fails the source, as one in the reader does.
+		defer func() {
+			if recover() != nil {
+				free()
+				err := errors.New(errPanicPlain)
+				one.End(err)
+				p.w.write(ctx, src, read{err: err, at: c.Store.Now()}, try+1)
+			}
+		}()
+		// A kind that keeps its few strongest items, Most, has its
+		// cut-off in them, and the newest are not its strongest.
+		most, from := 0, askedFrom(src, p.from, c.Store.Now())
+		if kind := c.Kinds[src.Kind]; kind.Most == 0 && !kind.Picked {
+			most = cutoff(src, p.usual[src.Kind], from, c.Store.Now(), kind.Fewest, p.w.total)
+		}
+		// The room counts from the round's start, so a source read
+		// late in it has what is left.
+		room := sources.NewRoom(max(0, rooms[src.ID]-c.Store.Now().Sub(start)), c.Store.Now)
+		reading, stop := hang.begin(at, src, c.Kinds[src.Kind])
+		r := c.read(reading, src, from, p.budgets, p.briefs, p.ran[src.ID], p.bars, p.w.isSeen, limits{most, callsCutoff(src, p.w.total), room})
+		stop()
+		free()
+		one.Know(trace.Int("found", len(r.res.Items)))
+		if r.skipped != "" {
+			one.Know(trace.Yes("skipped", true))
+		}
+		// How much of it went into work that could wait, see
+		// sources.Room.
+		if r.filled > 0 {
+			one.Know(trace.Int("filled_ms", r.filled.Milliseconds()))
+		}
+		// What goes past the cut-off is left out before its links
+		// are followed, so a burst of spam costs nothing more.
+		r.cut, r.kept = trim(&r.res, most, cutBelow(src, from), p.w.isSeen)
+		if c.again(ctx, p, src, r, try) {
+			p.mu.Lock()
+			later = append(later, src)
+			p.mu.Unlock()
+			one.End(r.err)
+			return
+		}
+		// A wire's items retell, and link many pages, so what
+		// their links lead to is never read here, and leaves the
+		// links a collection reads to the sources that tell
+		// first. Find sources follows them, see store.Wire.
+		if r.err == nil && r.skipped == "" && src.State != store.Wire {
+			p.fl.follow(at, r.res.Items, p.w.isSeen)
+		}
+		one.End(r.err)
+		p.w.write(ctx, src, r, try+1)
+	}
 	for range min(parallel, len(round)) {
 		wg.Go(func() {
 			for {
@@ -525,50 +594,7 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 				if !ok {
 					return
 				}
-				// A kind that keeps its few strongest items, Most, has its
-				// cut-off in them, and the newest are not its strongest.
-				most, from := 0, askedFrom(src, p.from, c.Store.Now())
-				if kind := c.Kinds[src.Kind]; kind.Most == 0 && !kind.Picked {
-					most = cutoff(src, p.usual[src.Kind], from, c.Store.Now(), kind.Fewest, p.w.total)
-				}
-				// The room counts from the round's start, so a source read
-				// late in it has what is left.
-				room := sources.NewRoom(max(0, rooms[src.ID]-c.Store.Now().Sub(start)), c.Store.Now)
-				at, one := trace.Start(ctx, "read a source", trace.Int("source", src.ID), trace.Word("kind", string(src.Kind)), trace.Int("try", try+1))
-				reading, stop := hang.begin(at, src, c.Kinds[src.Kind])
-				r := c.read(reading, src, from, p.budgets, p.briefs, p.ran[src.ID], p.bars, p.w.isSeen, limits{most, callsCutoff(src, p.w.total), room})
-				stop()
-				l.done(src)
-				one.Know(trace.Int("found", len(r.res.Items)))
-				if r.skipped != "" {
-					one.Know(trace.Yes("skipped", true))
-				}
-				// How much of it went into work that could wait, see
-				// sources.Room.
-				if r.filled > 0 {
-					one.Know(trace.Int("filled_ms", r.filled.Milliseconds()))
-				}
-				// What goes past the cut-off is left out before its links
-				// are followed, so a burst of spam costs nothing more.
-				r.cut, r.kept = trim(&r.res, most, cutBelow(src, from), p.w.isSeen)
-				if c.again(ctx, p, src, r, try) {
-					p.mu.Lock()
-					later = append(later, src)
-					p.mu.Unlock()
-					one.End(r.err)
-					hang.done(ctx)
-					continue
-				}
-				// A wire's items retell, and link many pages, so what
-				// their links lead to is never read here, and leaves the
-				// links a collection reads to the sources that tell
-				// first. Find sources follows them, see store.Wire.
-				if r.err == nil && r.skipped == "" && src.State != store.Wire {
-					p.fl.follow(at, r.res.Items, p.w.isSeen)
-				}
-				one.End(r.err)
-				p.w.write(ctx, src, r, try+1)
-				hang.done(ctx)
+				turn(src)
 			}
 		})
 	}

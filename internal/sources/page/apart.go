@@ -97,6 +97,7 @@ func (c *capped) Write(p []byte) (int, error) {
 // ServePDF is the whole of the process Apart starts: it reads one PDF
 // from in, writes what it says to out, and gives what to end with.
 func ServePDF(in io.Reader, out io.Writer) int {
+	// No recover: this process is not the app, and its end is no harm to it.
 	go watch()
 	doc, err := io.ReadAll(io.LimitReader(in, maxPDF))
 	if err != nil {

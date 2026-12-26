@@ -592,3 +592,31 @@ func TestAnUpToDateReadAsksOnlyNewHours(t *testing.T) {
 		t.Errorf("ten days on, Kraken's ETH keeps no hours")
 	}
 }
+
+// faulty stands for a parser that met an answer it did not expect, on the
+// goroutine that asked for it.
+type faulty struct{ http.RoundTripper }
+
+func (f faulty) RoundTrip(r *http.Request) (*http.Response, error) {
+	if strings.Contains(r.URL.Path, "candles") {
+		panic("a parser met an answer it did not expect")
+	}
+	return f.RoundTripper.RoundTrip(r)
+}
+
+// A fault in the answer of one exchange reaches whoever called Read, where
+// the collection fails this source alone. Raised on the goroutine that
+// asked, it ended the whole app, issue 564.
+func TestAFaultInAnExchangesAnswerReachesTheCaller(t *testing.T) {
+	t.Parallel()
+	c := sources.Client()
+	c.Transport = faulty{to{serve(t).Server}}
+	r := Reader{Client: c, Now: func() time.Time { return gapsAt }, Rand: rand.New(rand.NewPCG(1, 1)), Wait: noWait}
+	defer func() {
+		if fault := recover(); fault != "a parser met an answer it did not expect" {
+			t.Errorf("raised %v, want the exchange's fault", fault)
+		}
+	}()
+	_, err := r.Read(t.Context(), sources.Request{Source: store.Source{Kind: store.KindData, Address: venues.Address}, Since: gapsAt.Add(-24 * time.Hour), Briefs: 3})
+	t.Errorf("read, and gave %v", err)
+}

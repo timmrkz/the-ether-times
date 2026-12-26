@@ -9,10 +9,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"ethertimes/engine/num"
+	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
 
@@ -124,7 +124,7 @@ func spikeBreakdown(fetch func(string) ([]byte, error), trace func() (func(strin
 		ultrasoundGrouped,
 	}
 	bodies := make([][]byte, len(asks))
-	var wg sync.WaitGroup
+	var wg sources.Group
 	for i, address := range asks {
 		wg.Go(func() {
 			if body, err := fetch(address); err == nil {

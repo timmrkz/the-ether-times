@@ -184,7 +184,7 @@ func (f *follower) followLate(ctx context.Context, items []store.Item, room *sou
 		next++
 		return line[next-1], room.Take(), true
 	}
-	var wg sync.WaitGroup
+	var wg sources.Group
 	for range min(readers, len(line)) {
 		wg.Go(func() {
 			for {

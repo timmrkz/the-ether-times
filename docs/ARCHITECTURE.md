@@ -63,7 +63,7 @@ rest.
 | 3 | `internal/timings/` | how the app does, read back from the lines of `timings.log`: the runs, the steps, what is usual for each part and what stands out, for the Performance page. See [the decision record](decisions/2026-12-25-the-performance-page-reads-the-timings.md) | a file it opens itself, or what a source or a story is called |
 | 3 the collection and the sources | `internal/collect/` | the collection: every due source asked through its reader up to its cut-off, what was seen dropped, the new items written into the open brief, `Looker` for a note's links and `Budgets`, the one holder of a paid API's month and day. The writer of items collected, cursors, health, and the maps and Ethereum's shares the kind `data` gives | a reader of its own, a rule about one kind of source, or a story, which comes after it |
 | 3 | `internal/discover/` | the sources the app finds when Find sources is pressed or after each collection, the page research asks for, the homes of the biggest makers it adds, the field, its searches, and every source moved on by its yield after each collection. The one writer of a suggested source and of the app's own moves of a source's life | a rule about one kind of source, which the table of kinds gives, or the user's act on a source, which is a binding's through `store.Data.Live` |
-| 3 | `internal/sources/` | the one interface every kind of source is read through, `Reader`, and what the kinds share: `Fetch`, a paid API's budget, `Follower`, `PublicClient`, which reaches only the internet, and `Retold`, the sites left out. Each kind is a package under it. See [the decision record](decisions/2026-12-09-sources-read-through-one-interface.md) | a write of any file. A reader gives what it found and the cursor to carry on from, and the collection writes them |
+| 3 | `internal/sources/` | the one interface every kind of source is read through, `Reader`, and what the kinds share: `Fetch`, a paid API's budget, `Follower`, `Group`, `PublicClient`, which reaches only the internet, and `Retold`, the sites left out. Each kind is a package under it. See [the decision record](decisions/2026-12-09-sources-read-through-one-interface.md) | a write of any file. A reader gives what it found and the cursor to carry on from, and the collection writes them |
 | 3 | `internal/sources/x/` | X's API v2 read for posts, on the client it is handed: the accounts, a post a note links to, and the bookmarks of the account signed in, each post one the user picked for the brief. See [the decision record](decisions/2026-12-22-a-bookmark-on-x-is-a-pick.md) | the sign-in, which `cmd/ethertimes-app/` hands it from `internal/publish/x/`, or a post made |
 | 3 | `internal/sources/page/` | any web page read with no model, `Reader`, a `sources.Follower` on the client it is handed: its title, description, readable text, publishing day and the accounts it links to, for the links the user gives in a note, on `sources.PublicClient`, and the articles of the kind `site`. See [the decision record](decisions/2026-12-12-the-pages-a-note-links-to.md) | a rule about one site, which its kind gives, or a link on the page but an account's |
 | 4 what the app keeps | `internal/store/` | `ethertimes.json` with the settings, the shortcuts chosen, the sources, what each paid API spent, the searches of Find sources and the sites they leave out, the tags and what was typed over a suggested one, one folder for each brief, and the decision log, `decisions.jsonl`, see the package's own comment | anything about the screen or a binding |
@@ -220,7 +220,11 @@ which reads this file.
    check the mode, and by the review.
 5. A call that goes wrong fails itself, not the app. Held by a recover
    at each place work comes into the Go side, and by the app's
-   `PanicHandler` for the callbacks of Wails.
+   `PanicHandler` for the callbacks of Wails. A recover holds for its own
+   goroutine alone, so work side by side runs in a `sources.Group`, which
+   raises a fault where the work was started, or recovers by itself. Held
+   by `TestNoGoroutineTakesTheAppDown` in `internal/sources` for
+   `internal/` and `updates/`.
 6. Every path is judged by where it really leads, inside the app's
    folder. Held by `SafeChild` in `engine/fileio/` and its tests and
    fuzz target. The updates write outside it, each to a place of its

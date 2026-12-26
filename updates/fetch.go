@@ -95,6 +95,8 @@ func (s *Source) fetchOf(sum string, from from, total int64) *fetching {
 		s.fetches = map[string]*fetching{}
 	}
 	s.fetches[sum] = f
+	// No recover: assemble and unpackInto, which read what nobody checked
+	// yet, each recover by themselves, and stream only copies bytes.
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), fetchTakes)
 		defer cancel()

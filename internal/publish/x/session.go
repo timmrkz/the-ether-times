@@ -133,6 +133,7 @@ func (x *X) Connect(ctx context.Context, s SignIn, ln net.Listener, open func(st
 	answers := make(chan answer, 1)
 	srv := &http.Server{Handler: backHandler(s, answers), ReadHeaderTimeout: 10 * time.Second}
 	served := make(chan struct{})
+	// No recover: the server holds a fault in a request to that request.
 	go func() {
 		defer close(served)
 		_ = srv.Serve(ln)

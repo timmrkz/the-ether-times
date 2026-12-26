@@ -316,7 +316,7 @@ func readNames(fetch func(string) ([]byte, error), takers []*gasTaker, named map
 		}
 	}
 	var mu sync.Mutex
-	var wg sync.WaitGroup
+	var wg sources.Group
 	wg.Go(func() {
 		body, err := fetch(llamaPrices + strings.Join(ask, ","))
 		if err != nil {
@@ -406,7 +406,7 @@ func traceText(fetch func(string) ([]byte, error), post func(string, []byte) ([]
 	blocks = blocks[:min(len(blocks), traceBlocks)]
 	read := make([][]receipt, len(blocks))
 	nodes := make([]string, len(blocks))
-	var wg sync.WaitGroup
+	var wg sources.Group
 	for i, bl := range blocks {
 		wg.Go(func() {
 			if rs, node, ok := readReceipts(post, bl.Number); ok {

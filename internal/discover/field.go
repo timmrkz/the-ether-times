@@ -247,9 +247,10 @@ type FieldResult struct {
 	// stopped.
 	Looked bool
 	// Names is how many names the field has, Asked how many of them were
-	// asked for their homes, and Added the homes found and added.
-	Names, Asked int
-	Added        []store.Source
+	// asked for their homes, Failed how many of those stopped on a fault of
+	// the app's own, and Added the homes found and added.
+	Names, Asked, Failed int
+	Added                []store.Source
 	// LeftOut is each home found that gave nothing in the last Read, so
 	// was not added.
 	LeftOut []store.Source
@@ -313,20 +314,21 @@ func (f *Finder) Field(ctx context.Context) (FieldResult, error) {
 	}
 	ask := left[:min(len(left), FieldHomes)]
 	found := make([][]home, len(ask))
-	done := make([]bool, len(ask))
+	done, failed := make([]bool, len(ask)), make([]bool, len(ask))
 	var wg sync.WaitGroup
-	next := make(chan int)
-	for range max(len(ask), 1) {
+	for i := range ask {
 		wg.Go(func() {
-			for i := range next {
-				found[i], done[i] = f.homesOf(ctx, ask[i])
-			}
+			// A fault in what one name's homes answer leaves out that name
+			// alone. It counts as asked, or the biggest names, asked first,
+			// would hold up the rest of the field at every Collect.
+			defer func() {
+				if recover() != nil {
+					found[i], done[i], failed[i] = nil, true, true
+				}
+			}()
+			found[i], done[i] = f.homesOf(ctx, ask[i])
 		})
 	}
-	for i := range ask {
-		next <- i
-	}
-	close(next)
 	wg.Wait()
 	stopped := ctx.Err() != nil
 	err = f.Store.Update(func(d *store.Data) error {
@@ -345,6 +347,9 @@ func (f *Finder) Field(ctx context.Context) (FieldResult, error) {
 				continue
 			}
 			res.Asked++
+			if failed[i] {
+				res.Failed++
+			}
 			d.Looked[homeKey(domainOf(a.Site))] = now
 			for _, h := range found[i] {
 				src := h.Source

@@ -579,7 +579,7 @@ func (r Reader) readGaps(ctx context.Context, req sources.Request, st site, m st
 	// once, after weeks without a Collect. One asset at least is read.
 	var left []int
 	begun := false
-	var wg sync.WaitGroup
+	var wg sources.Group
 	// Every asset is asked at once: the exchanges' pacers keep the calls
 	// apart, so none waits on another asset's turn at another exchange.
 	for _, i := range turns(m.Places) {

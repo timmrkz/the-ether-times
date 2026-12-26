@@ -106,6 +106,7 @@ func (e *Editor) Ahead(ctx context.Context) *Ahead {
 	a := &Ahead{ctx: ctx, cancel: cancel, st: e.Store, embedder: e.Embedder, embed: embed, stop: stop,
 		asked: map[[32]byte]bool{}, made: map[[32]byte][]float32{},
 		wake: make(chan struct{}, 1), done: make(chan struct{})}
+	// No recover: run recovers by itself.
 	go a.run()
 	return a
 }
