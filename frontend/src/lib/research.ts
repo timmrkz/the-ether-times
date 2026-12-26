@@ -31,13 +31,17 @@ export function when(at: string, now: Date): string {
 // Research · run 3 · Reading example.org/…/page, the step at work as the
 // history's top row says it, as Tim asked on 17 December 2026, and
 // nothing for a story never researched, so the pane says nothing of
-// research it never had.
+// research it never had. Old news says so in place of the runs, Research ·
+// 8 January 2026, old news · 13:09, since the app moved it to Rejected and
+// this is why.
 export function line(r: ResearchLine | undefined, s: Now, now: Date = new Date()): string[] {
   const runs = r?.runs.length ?? 0;
   if (s.researching && s.place > 0) return ["Research", inLine(s.place)];
   if (s.researching) return ["Research", `run ${s.live?.run.n ?? runs + 1}`, doing(s.live) || (s.drafting ? "Writing" : "Starting")];
   if (!r || runs === 0) return [];
   const at = r.at && Date.parse(r.at) > 0 ? when(r.at, now) : "";
+  const old = r.runs.flatMap((run) => run.steps ?? []).find((s) => s.what === "when" && s.found)?.short;
+  if (old) return ["Research", old, ...(at ? [at] : [])];
   if (runs === 1) return ["Research", "1 run", ...(at ? [at] : [])];
   return ["Research", `${runs} runs`, ...(at ? [`last ${at}`] : [])];
 }

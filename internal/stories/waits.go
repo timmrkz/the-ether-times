@@ -122,6 +122,16 @@ var (
 	months   = "janfebmaraprmayjunjulaugsepoctnovdec"
 )
 
+// dateIn is the day, the month and the year of a match of dayMonth, the
+// year "" where none is named.
+func dateIn(m []string) (day string, month time.Month, year string) {
+	day, mon, year := m[1], m[2], m[3]
+	if mon == "" {
+		day, mon, year = m[5], m[4], m[6]
+	}
+	return day, time.Month(strings.Index(months, mon[:3])/3 + 1), year
+}
+
 // waitText is what wordsLean reads of a story: its headline, and each
 // item's title and the start of its text, where what happened is said.
 func waitText(s store.Story, items map[string]store.Item) string {
@@ -180,11 +190,7 @@ func wordsLean(s store.Story, items map[string]store.Item, day time.Time) int {
 func dates(text string, day time.Time) (same, ahead int) {
 	today := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, time.UTC)
 	for _, m := range dayMonth.FindAllStringSubmatch(text, -1) {
-		dd, mon, yr := m[1], m[2], m[3]
-		if mon == "" {
-			dd, mon, yr = m[5], m[4], m[6]
-		}
-		month := time.Month(strings.Index(months, mon[:3])/3 + 1)
+		dd, month, yr := dateIn(m)
 		years := []int{atoi(yr)}
 		if yr == "" {
 			years = []int{day.Year(), day.Year() - 1, day.Year() + 1}

@@ -1545,7 +1545,9 @@ func (b *Brief) Old(at time.Time) bool {
 // before the day of b: one of its items is that old, a post, a release,
 // a finding or an event alike, each by the time it gives, as Tim asked
 // on 21 December 2026. An item with no time says nothing, so a story of
-// Tim's own, whose links are no items, ages only in Queued.
+// Tim's own, whose links are no items, ages only in Queued. So is one whose
+// items are new and whose news is not, by the pages research read, see
+// Story.HappenedOn.
 func (b *Brief) Aged() map[string]bool {
 	old := make(map[string]bool, len(b.Items))
 	for _, it := range b.Items {
@@ -1555,6 +1557,10 @@ func (b *Brief) Aged() map[string]bool {
 	}
 	out := map[string]bool{}
 	for _, s := range b.Stories {
+		if b.Old(s.HappenedOn()) {
+			out[s.ID] = true
+			continue
+		}
 		for _, id := range s.Told() {
 			if old[id] {
 				out[s.ID] = true
