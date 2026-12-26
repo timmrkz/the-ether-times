@@ -69,6 +69,7 @@ var measured = []Measure{
 	{Key: "write", Unit: Millis, Daily: true},
 	{Key: "polish", Unit: Millis, Daily: true},
 	{Key: "dictate", Unit: Millis, Daily: true},
+	{Key: "window", Unit: Millis},
 	{Key: "speed", Unit: Tokens, Daily: true, More: true},
 	{Key: "slot", Unit: Percent, Daily: true},
 	{Key: "kept", Unit: Percent, Daily: true, More: true},
@@ -90,9 +91,11 @@ const (
 	// farBy is how many times the usual something is to be far from it,
 	// beside lying outside of what the measure varies by, the fence of a
 	// box plot, one and a half times the middle half. farPoints is how many
-	// points of a percentage it is at least.
+	// points of a percentage it is at least, and farMillis how much longer a
+	// time, since nobody sees less.
 	farBy     = 1.5
 	farPoints = 10
+	farMillis = 150
 )
 
 // measure takes in what a run says of the measures. Only what was done to
@@ -124,6 +127,8 @@ func (r *Reading) measure(run Run, steps []line) {
 			}
 		case loading:
 			perRun("load", s.MS, 0)
+		case drawing:
+			perRun("window", s.MS, 0)
 		case writeRest:
 			r.daily("dictate", run.at, s.MS, run.Key)
 		case asking, waitForSlot, readPrompt, writeAnswer:
@@ -273,7 +278,7 @@ func (m *Measure) judge(all []Point) float64 {
 		} else {
 			all[i].Far = x > high+1.5*(high-low) && x >= usual*farBy
 		}
-		if m.Unit == Percent && max(x-usual, usual-x) < farPoints {
+		if by := max(x-usual, usual-x); m.Unit == Percent && by < farPoints || m.Unit == Millis && by < farMillis {
 			all[i].Far = false
 		}
 	}

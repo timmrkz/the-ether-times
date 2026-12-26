@@ -52,6 +52,8 @@ const (
 	readPrompt  = "read the prompt"
 	writeAnswer = "write the answer"
 	writeRest   = "write down the rest"
+	opening     = "open the app"
+	drawing     = "draw the window"
 )
 
 // line is one line of timings.log, with the fields the page reads.

@@ -71,6 +71,7 @@ const words: Record<string, { label: string; of: (p: Pick<MeasurePoint, "of">) =
   write: { label: "Write", of: () => "a story", up: "slower", down: "faster" },
   polish: { label: "Polish", of: () => "a card", up: "slower", down: "faster" },
   dictate: { label: "Dictate", of: () => "from Stop to the words", up: "slower", down: "faster" },
+  window: { label: "Opening the window", of: () => "empty until Today is drawn", up: "slower", down: "faster" },
   speed: { label: "Language model", of: () => "tokens a second", up: "faster", down: "slower" },
   slot: { label: "Waiting for the model", of: () => "of the time of its asks", up: "more", down: "less" },
   kept: { label: "Prompts read before", of: () => "of every prompt", up: "more", down: "less" },
