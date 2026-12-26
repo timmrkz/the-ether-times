@@ -520,8 +520,9 @@ var errUnchecked = errors.New("the check of the drafts gave no answer")
 // say of it the model had nothing. A mending that is likelier wrong than
 // what it took the place of goes again, and that comes back. A check that does not answer, or is stopped, keeps
 // the drafts as they are and marks nothing: Tim reads the sources
-// himself. r says that it did not, and which sentences stayed though no
-// source says them, for the story's research log.
+// himself. A draft it read says of how many sentences, store.Draft's
+// Checked. r says that the check did not answer, and which sentences stayed
+// though no source says them, for the story's research log.
 func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, check func(drafts []store.Draft) factCheck) []store.Draft {
 	var err error
 	ctx, checking := trace.Start(ctx, "check the facts")
@@ -531,6 +532,10 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 	if !ok {
 		err, r.Unanswered = errUnchecked, true
 		return drafts
+	}
+	drafts = slices.Clone(drafts)
+	for _, s := range c.all {
+		drafts[s.draft].Checked++
 	}
 	var at []int
 	for i, g := range rulings {

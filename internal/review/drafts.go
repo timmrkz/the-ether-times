@@ -589,6 +589,7 @@ func same(a, b *store.Draft) bool {
 	}
 	x, y := *a, *b
 	x.Unstated, y.Unstated, x.Mended, y.Mended = "", "", "", ""
+	x.Checked, y.Checked = 0, 0
 	return x == y
 }
 

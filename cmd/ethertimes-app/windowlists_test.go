@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"ethertimes/internal/collect"
+	"ethertimes/internal/quality"
 	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/timings"
@@ -57,12 +58,17 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Before the first brief went out.
+	counted, err := s.BriefQuality(7)
+	if err != nil {
+		t.Fatal(err)
+	}
 	aRun := timings.New("a", time.Time{})
 	if err := aRun.Read(strings.NewReader(`{"run":"a","span":"1","name":"write","began":"2026-12-25T12:00:00Z","ms":4,"end":"done"}` + "\n")); err != nil {
 		t.Fatal(err)
 	}
 	sent = append(sent, aRun.Page())
-	sent = append(sent, licences, page, searches, tags, pasted, performance, timed)
+	sent = append(sent, licences, page, searches, tags, pasted, performance, timed, counted)
 	// A dashboard's row, with its map before the first walk.
 	s.kinds = collect.Readers(http.DefaultClient)
 	if err := s.store.data.Update(func(d *istore.Data) error {
@@ -132,6 +138,8 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 		t.Fatalf("Days listed %d briefs, not the one there is", len(days))
 	}
 	sent = append(sent, days)
+	// How good a brief is that went out with no story in it.
+	sent = append(sent, quality.PageOf([]quality.Brief{quality.Of(&istore.Brief{ID: "bare", Step: istore.StepSent}, nil)}, nil, 1))
 	// What adding said, of one source and of a paste of several.
 	one, err := s.AddSources("https://x.com/one", false)
 	if err != nil {

@@ -428,6 +428,9 @@ export const api = {
   // began.
   performance: (days: number) => call<PerformancePage>("Performance", days),
   timedRun: (key: string, began: number) => call<TimedRun>("TimedRun", key, began),
+  // How good the briefs that went out in the last days days are, for its
+  // tab Briefs.
+  briefQuality: (days: number) => call<BriefQuality>("BriefQuality", days),
   addExcluded: (site: string) => call<string>("AddExcluded", site),
   // A site let in again gives where it stood, for putBackExcluded.
   removeExcluded: (site: string) => call<number>("RemoveExcluded", site),
@@ -1095,6 +1098,53 @@ export interface Outlier {
   at: number;
 }
 
+// How good the briefs that went out are, see internal/quality: the briefs,
+// the oldest first, and what is counted of each, a point a brief. A point is
+// value of of, 5 of 8 stories, and for words the average of of blurbs. An of
+// of 0 is nothing to count, and in usual not enough to say.
+export interface BriefQuality {
+  briefs: CountedBrief[];
+  measures: BriefMeasure[];
+}
+
+export type BriefMeasureKey = "areas" | "mix" | "new" | "sources" | "words" | "headlines" | "blurbs" | "facts";
+
+export interface BriefMeasure {
+  key: BriefMeasureKey;
+  points: BriefPoint[];
+  usual: BriefPoint;
+}
+
+export interface BriefPoint {
+  value: number;
+  of: number;
+}
+
+export interface CountedBrief {
+  id: string;
+  at: number;
+  stories: CountedStory[];
+}
+
+// A story of it. told is whom it tells of that was told of before, and in
+// the brief of which day. edit is what the user made of the model's words,
+// null for a story of their own.
+export interface CountedStory {
+  id: string;
+  headline: string;
+  kind: StoryKind;
+  area: string;
+  from: string;
+  // Whether its headline names somebody for certain, so told can be said
+  // of it.
+  named: boolean;
+  told: { name: string; at: number } | null;
+  edit: { words: number; changed: number; headline: boolean; blurb: boolean } | null;
+  checked: number;
+  mended: number;
+  red: number;
+}
+
 // One run, step by step.
 export interface TimedRun {
   steps: TimedStep[];
@@ -1447,9 +1497,10 @@ export interface ResearchRun {
 // One thing a run came to that is no page: a question of the note,
 // "answer", why the story happened, "reason", or what joins its facts,
 // "bridge", or the background where it could not be written at once,
-// "background", or the fact check of its drafts where it did not answer or
-// found no source for a sentence that stayed, which is then the answer,
-// "check", in words, whether it was found or the look for it failed, and
+// "background", or the day old news happened, "when", or the fact check of
+// its drafts where it did not answer or found no source for a sentence that
+// stayed, which is then the answer, "check", in words, whether it was found
+// or the look for it failed, and
 // its sentence, the answer, with the page of its fact at link. Note is the
 // words of the user's note it was made from. Asked and
 // short are words and answer in brief, empty where the language model gave

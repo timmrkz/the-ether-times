@@ -131,6 +131,7 @@ export const CALLS = {
   Searches: "asks",
   Performance: "asks",
   TimedRun: "asks",
+  BriefQuality: "asks",
   AddSearch: kept(plain),
   PauseSearch: kept(plain),
   RemoveSearch: kept(plain),

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"ethertimes/internal/quality"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/timings"
 )
@@ -57,6 +58,12 @@ func (s *EtherTimes) Performance(days int) (PerformancePage, error) {
 	var err error
 	page.Stories, err = s.storyNames(ids, from)
 	return page, err
+}
+
+// BriefQuality is how good the briefs that went out in the last days days
+// are, for the tab Briefs, see internal/quality.
+func (s *EtherTimes) BriefQuality(days int) (quality.Page, error) {
+	return s.quality.Page(s.store.data, days)
 }
 
 // TimedRun is the run named key, one of PerformancePage's, step by step.

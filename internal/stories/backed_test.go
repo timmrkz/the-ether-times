@@ -242,6 +242,10 @@ func TestADoubtedSentenceIsPutRightInPlace(t *testing.T) {
 				return BackedCheck(s, drafts, items, nil, "", nil)
 			})
 			want := store.Draft{Headline: cmp.Or(c.head, "SEAL hit"), Blurb: cmp.Or(c.blurb, blurb), Unstated: c.marks}
+			// A look that reads says how many sentences it read of each.
+			if c.answer["look"] == "" {
+				want.Checked, other.Checked = 4, 2
+			}
 			switch {
 			case c.blurb != "":
 				want.Mended = cmp.Or(c.mended, first)

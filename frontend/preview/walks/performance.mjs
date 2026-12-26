@@ -3,7 +3,8 @@
 // as the app does: the page says so while nothing was timed, a read that
 // fails in its place, a Collect it runs itself is there once it is done,
 // on the cards, in the list of runs with its steps, in the table of steps
-// down to the source it read and what the language model was asked.
+// down to the source it read and what the language model was asked, and the
+// brief once it went out is counted on Briefs.
 // The numbers themselves are tested in internal/timings. See The walks in
 // docs/TESTING.md.
 //
@@ -63,6 +64,18 @@ try {
   await here.getByRole("button", { name: "Try again", exact: true }).click();
   await here.getByText("Nothing was timed yet").waitFor();
 
+  say("Briefs says so while no brief went out, though nothing was timed yet either, and a read of the briefs that fails says why in its place");
+  await page.route("**/call", async (route) => {
+    if (!route.request().postDataJSON().name.endsWith(".BriefQuality")) return route.continue();
+    await route.fulfill({ status: 500, body: "the briefs went away" });
+  });
+  await tab("briefs");
+  await here.getByText("Could not read the briefs").waitFor();
+  await page.unroute("**/call");
+  await here.getByRole("button", { name: "Try again", exact: true }).click();
+  await here.getByText("No brief went out in these days").waitFor();
+  await tab("overview");
+
   say("A Collect shows on Performance once it ran: a card for reading the sources with its one bar, and nothing said to be usual after a single run");
   await goTo("Today");
   // The reading is held until the page has said so, so it took a time that
@@ -114,6 +127,26 @@ try {
   expect(asked.some((a) => /judge/i.test(a)), `the language model was asked ${asked.join(" | ")}`);
   await tab("model");
   expect((await here.locator(".cards .stat").count()) === 4, "Model does not have its four cards");
+
+  say("Briefs counts the brief once it went out: a story taken in and drafted on Today is on its eight cards, a bar each, and in the table under them, kept as the model wrote it");
+  await goTo("Today");
+  await page.locator('.today .tabs [data-tab="left out"]').click();
+  await page.locator(".today .rows .row").first().click();
+  await page.locator(".pane .headline").waitFor();
+  await page.keyboard.press("a");
+  await page.locator('.today .tabs [data-tab="brief"]').click();
+  await page.locator('.today .rows .row[data-drafted="true"]').waitFor();
+  await page.evaluate(() => fetch("/brief/stopped?sent", { method: "POST" }));
+  await goTo("Performance");
+  await tab("briefs");
+  await here.getByRole("heading", { name: /^The brief of / }).waitFor();
+  const counted = await here.evaluate((section) => {
+    const cards = [...section.querySelectorAll(".stat")].map((c) => ({ label: c.querySelector(".label").innerText.trim(), value: c.querySelector(".value").textContent, bars: c.querySelectorAll(".point").length }));
+    return { cards, stories: section.querySelectorAll("tbody td.name").length };
+  });
+  expect(counted.cards.length === 8 && counted.cards.every((c) => c.bars === 1), `the cards are ${JSON.stringify(counted.cards)}`);
+  const said = Object.fromEntries(counted.cards.map((c) => [c.label, c.value]));
+  expect(counted.stories === 1 && said["Headlines kept"] === "1 of 1" && said["Blurbs kept whole"] === "1 of 1" && said["Words you changed"] === "0.0", `the brief has ${counted.stories} stories, and its cards say ${JSON.stringify(said)}`);
 
   expect(errors.length === 0, `the page threw: ${errors.join(" | ")}`);
 } catch (e) {

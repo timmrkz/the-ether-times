@@ -140,7 +140,7 @@ type Row struct {
 	Drafted bool   `json:"drafted"`
 	// Own is a story Tim added himself, see store.Story.Own.
 	Own bool `json:"own"`
-	// Kind is where the story came from, KindNews, KindData or
+	// Kind is where the story came from, stories.KindNews, KindData or
 	// KindBookmark, whose colour and icon its row wears.
 	Kind string `json:"kind"`
 	// Unsent says the story still takes Queue and Reject, and their
@@ -160,19 +160,6 @@ type Row struct {
 	// turned red, issue 589.
 	Stamp string `json:"stamp,omitempty"`
 }
-
-// Where a story came from, Row.Kind. A story is of one kind, as Tim asked
-// on 22 December 2026: the kind says where it came from, not what it is
-// about, so one with a post he bookmarked on X is a bookmark, told from
-// numbers or not.
-const (
-	KindNews = "news"
-	// KindData is a story told from a dashboard's numbers, its items the
-	// findings of a walk.
-	KindData = "data"
-	// KindBookmark is a story with a post Tim bookmarked on X.
-	KindBookmark = "bookmark"
-)
 
 // Today says how Today shows brief, or an empty Today for "".
 func (r *Review) Today(brief string) (Today, error) {
@@ -345,7 +332,6 @@ const Forgotten = "Words removed after 60 days"
 
 func rowOf(b *store.Brief, s store.Story, srcs map[int64]source, at map[string]int) Row {
 	from := map[int64]bool{}
-	kind := KindNews
 	find := []string{s.Headline}
 	// The story's items in the brief's order, found by where each is
 	// rather than by reading every item of the brief for every row.
@@ -357,23 +343,16 @@ func rowOf(b *store.Brief, s store.Story, srcs map[int64]source, at map[string]i
 	}
 	slices.Sort(its)
 	gone := len(its) > 0
+	items := make([]*store.Item, 0, len(its))
 	for _, i := range slices.Compact(its) {
 		it := &b.Items[i]
+		items = append(items, it)
 		gone = gone && it.Forgotten()
 		from[it.Source] = true
-		// The source is asked too, for a bookmark taken in before items
-		// kept that they had one.
-		if it.Bookmarked || it.ByBookmark || srcs[it.Source].bookmarks {
-			kind = KindBookmark
-		} else if it.Kind == "finding" && kind == KindNews && (len(s.Beside) == 0 || slices.Contains(s.Told(), it.ID)) {
-			// A number beside the event the story tells makes it no story
-			// told from a dashboard's numbers.
-			kind = KindData
-		}
 		find = append(find, it.Title, it.Author, srcs[it.Source].name, siteOf(it.URL))
 	}
 	row := Row{ID: s.ID, Headline: s.Headline, Section: stories.SectionName(s.Section), Sources: len(from), Group: Group(s),
-		Accepted: s.Done, Rejected: s.State == store.StateReject, Queued: s.State == store.StateQueued, Own: s.Own(), Kind: kind, ToDraft: stories.ToDraft(s)}
+		Accepted: s.Done, Rejected: s.State == store.StateReject, Queued: s.State == store.StateQueued, Own: s.Own(), Kind: stories.KindOf(&s, items, func(source int64) bool { return srcs[source].bookmarks }), ToDraft: stories.ToDraft(s)}
 	if f := s.Found(); f != nil {
 		row.ResearchRuns = f.Runs
 	}
