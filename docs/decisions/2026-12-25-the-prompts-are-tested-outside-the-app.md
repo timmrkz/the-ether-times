@@ -152,3 +152,19 @@ make prompts
   Better can be taken at its word.
 - **It was wrong if** a version it calls better leaves the user typing and
   dragging as much as before.
+
+## Later: the research plan, 26 December 2026
+
+The plan of the next pages was given new words, tried by hand on one day's
+stories and judged by the session that wrote them. The user asked why the tool
+was not used: "The objective here is that we're not just blindly changing the
+prompts." Nothing the user does says whether a question was a good one, so the
+plan is held to what research itself found:
+
+- It is asked again on what the first turn of a story had read, through
+  `research.Run.Replan`, on the code a run plans with.
+- A question counts for it when a fact of a later turn answers it, and against
+  it when a fact it had already does. The app's own check of a file says which,
+  in two asks, the facts it had first.
+- The later facts were read for the old plan's questions, so the count leans to
+  the old prompt, as Write's does.

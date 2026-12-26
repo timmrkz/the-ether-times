@@ -258,8 +258,9 @@ thing belongs. In short:
   words, their order or what goes in, the session runs `make prompts` on the
   user's newest report, in its own cloud session and without being asked, and
   puts the table and its verdict in Proof. One that is not better needs the
-  user's yes. A prompt it cannot test yet, research, grouping or
-  the fact check, is said in Proof to be untested. The user's Mac is no part
+  user's yes. A prompt it cannot test yet, one of research but its plan,
+  grouping or the fact check, is added to it by the session that changes that
+  prompt, as the user asked on 26 December 2026. The user's Mac is no part
   of it: they run it there only when they want to, as they said on 25 December
   2026. See [docs/TESTING.md](docs/TESTING.md#the-prompts).
 - **End with what the thread is and what the user has to do.** They have several
