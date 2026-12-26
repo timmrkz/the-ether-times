@@ -205,17 +205,15 @@ func checkSources(user *strings.Builder, s store.Story, items map[string]store.I
 	if s.Own() {
 		user.WriteString(ownText(s, items, names, "Tim wrote this story himself. It has no items: its sources are his note and the pages it links to.\n"))
 	} else {
-		text, rest := sourcesText(s, items, names)
+		text, rest := sourcesText(s, items, names, false)
 		numbersRead = rest
 		user.WriteString(text)
-		// Research keeps the facts it needs of the items, and its core, left
-		// out here, has others from them. Without the items the check of 22
-		// December 2026's largest Genesis creditor took out that they still
-		// hold 72,535 ETH, which the item says.
-		if ResearchFile(s.Found()) != "" && !DataStory(s, items) {
-			itemsRead = yield{text: "\nThe story's items, whose words are as good:\n\n" + storyText(s, items, names, reach{item: drafted(len(s.Told())).item, linked: linkedWords})}
-			user.WriteString(itemsRead.text)
-		}
+		// The core of the research, left out here, has facts from the items
+		// too. Without them the check of 22 December 2026's largest Genesis
+		// creditor took out that they still hold 72,535 ETH, which the item
+		// says.
+		itemsRead = yield{text: besideResearch(s, items, names, "\nThe story's items, whose words are as good:")}
+		user.WriteString(itemsRead.text)
 	}
 	var pagesRead yield
 	if len(pages) > 0 {

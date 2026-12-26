@@ -167,12 +167,12 @@ internal/store          Story.Research, written whole in brief.json
   the questions, the trail and the frontier, so Research again starts
   where the last run stopped.
 - **Drafts read the file**, not the items, once a story has one. Both
-  were tried on 26 December 2026 with `make prompts`, at last the items first,
-  with a rule that allows either. The drafts took in small things of the
-  items, a wallet's address or a day's fees, and came no nearer to what the
-  user sent, 49 % after 53 % on 6 stories, for 12 % more to read. It was not
-  tried on a note that asks what only an item says, which is where the drafts
-  missed it.
+  were tried on 26 December 2026 with `make prompts`, the items first, with a
+  rule that allows either. On 6 stories, 4 of which it changes anything for,
+  drafts came 49 % near to what the user sent, after 53 %, which is not
+  proven: it could be 19 % less to 1 % more, in a count that leans to the old
+  prompt. They read 12 % more. One draft took a total from an item that meant
+  something narrower, about 80 times too small, and nothing marked it red.
 - **Pages show their links.** `page.Reader` keeps the links of a page
   for research, `store.Linked.Links`, never written to `brief.json`.
 - **The briefs are the record.** Research reads first what briefs that
