@@ -130,6 +130,19 @@ func TestAReportIsReadAsTheFolder(t *testing.T) {
 			t.Errorf("a report of the settings %s says Bare %v", said, f.Bare)
 		}
 	}
+	// Write is tested only where the report says how long the user's blurbs
+	// are, since drafts of another length say nothing beside what they sent.
+	if _, err := opened(t, report).Pick(Write, 12, 0); err != nil {
+		t.Errorf("a report that says the settings is no test of Write: %v", err)
+	}
+	report["The report/settings.json"] = &fstest.MapFile{Data: []byte(`{"llmModel":"/models/one.gguf"}`)}
+	bare := opened(t, report)
+	if set, err := bare.Pick(Write, 12, 0); err == nil {
+		t.Errorf("Write is tested on %d stories of a report that does not say how long a blurb is", len(set.Stories))
+	}
+	if _, err := bare.Pick(Judge, 12, 0); err != nil {
+		t.Errorf("the judge is not tested on a report without the settings: %v", err)
+	}
 }
 
 // What an earlier brief sent stays sent, also where the story is in this one

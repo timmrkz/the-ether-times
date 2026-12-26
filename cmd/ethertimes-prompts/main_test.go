@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -93,6 +94,18 @@ func TestTheCommandTestsTheJudgeOnAReport(t *testing.T) {
 		t.Errorf("with other words for one item the command gives %v and says:\n%s", err, said.String())
 	}
 	o.texts = ""
+
+	// This report does not say how long a blurb is, so Write is refused where it
+	// is asked for, and left out where every prompt is, as the plan is, since no story
+	// was researched.
+	said.Reset()
+	if err := run(context.Background(), &said, options{prompt: "write", from: report, url: server.URL}); !errors.Is(err, prompts.ErrNoTest) || strings.Contains(said.String(), "questions are made") {
+		t.Errorf("Write alone ends with %v and says:\n%s", err, said.String())
+	}
+	said.Reset()
+	if err := run(context.Background(), &said, options{from: report, url: server.URL}); err != nil || !strings.Contains(said.String(), "| 100 % |") || !strings.Contains(said.String(), "write is left out: this report") || !strings.Contains(said.String(), "plan is left out: this report") {
+		t.Errorf("every prompt ends with %v and says:\n%s", err, said.String())
+	}
 
 	// As the version before is asked, by a set and for a file.
 	o.set, o.out, o.times = filepath.Join(dir, "set.json"), filepath.Join(dir, "answers.json"), 1

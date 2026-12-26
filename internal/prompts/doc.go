@@ -1,9 +1,8 @@
 // Package prompts is the test of the prompts: it asks the local language
 // model the app's own questions again, on stories the user has already
-// decided about, and counts how often the answers match what they did. The
-// session that changes a prompt runs it with make prompts, see
-// cmd/ethertimes-prompts, before the change is merged, and it is no part of
-// the app.
+// decided about, and counts how often the answers match what they did. It
+// runs with make prompts, see cmd/ethertimes-prompts, when the user asks for
+// it, and it is no part of the app.
 //
 // A prompt cannot be proven right, only better or worse than another on
 // the same stories, so everything here is made to compare two versions:

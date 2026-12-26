@@ -12,7 +12,7 @@ the tests are run, by `make test` and by CI, is in
 | fuzz targets | `make fuzz` | what reads bytes from outside: a path, the update feed, a patch, a model answer, and from batch 1 on every API answer and feed |
 | interface tests | `make interface`, Vitest, svelte-check and ESLint | the code in `frontend/src/lib/`: where an arrow key takes the cursor, how a toast runs down, what undo takes back |
 | the walks | `make walks`, Playwright against the real Go side | what a person does on a screen and what they see after it, every key and every undo on Today, see [The walks](#the-walks) |
-| the prompts | `make prompts`, run by the session that changes a prompt, never in CI | whether a prompt got better, on stories the user already decided about, see [The prompts](#the-prompts) |
+| the prompts | `make prompts`, only when the user asks for it, never in CI | whether a prompt got better, on stories the user already decided about, see [The prompts](#the-prompts) |
 | the preview | `frontend/preview/`, by hand and in a session's screenshots | the layout, a picture of any state, see [INTERFACE.md](INTERFACE.md) |
 
 The preview answers every call the interface makes to the Go side from
@@ -69,8 +69,9 @@ model gives two answers, so one good draft proves nothing. Why it is built
 this way is in
 [its record](decisions/2026-12-25-the-prompts-are-tested-outside-the-app.md).
 
-The session that changes a prompt runs it, in its own cloud session, before
-its pull request is ready:
+No session runs it unasked. It takes hours in a cloud session, and what it
+showed so far was which changes were no better. When the user asks for it, in
+a cloud session:
 
 1. Take the user's newest report of a problem from the project's files. It
    holds their stories, what they did with each, and what they changed in
@@ -153,9 +154,10 @@ table has none and can go into a pull request.
 
 A report by a build from before this test does not hold what Settings says to
 the language model. The questions are then made of what the app comes with, and
-the tool says so. A newer one holds what the user changed there and nothing
-they left, so a change to what the app comes with, like the house style, shows
-in the table where it would reach them.
+the tool says so. Write is not tested on it, because the report does not say
+how many words the user's blurbs have either. A newer one holds what the user
+changed there and nothing they left, so a change to what the app comes with,
+like the house style, shows in the table where it would reach them.
 
 It reads the app's folder and writes nothing in it. The answers are kept in
 `KEEP`, or in `~/Library/Caches/The Ether Times/prompts` without it, so main
