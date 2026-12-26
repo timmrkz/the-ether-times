@@ -166,10 +166,12 @@ internal/store          Story.Research, written whole in brief.json
 - **What is kept** on the story: the file, its facts with their pages,
   the questions, the trail and the frontier, so Research again starts
   where the last run stopped.
-- **Drafts read the file**, not the items, once a story has one. Since 26
-  December 2026 they read the items after it: research keeps what it asked
-  for, and the articles on the death of ONDO's founder said when he died,
-  which the note asked and no draft told.
+- **Drafts read the file**, not the items, once a story has one. Both were
+  tried on 26 December 2026 with `make prompts`: the items after the file, and the items before it with a rule that allows either. The
+  drafts took in small things of the items, a wallet's address or a day's fees,
+  and came no nearer to what the user sent, 49 % after 53 % on 6 stories,
+  for 12 % more to read. It was not tried on a note that asks what only an
+  item says, which is where the drafts miss it.
 - **Pages show their links.** `page.Reader` keeps the links of a page
   for research, `store.Linked.Links`, never written to `brief.json`.
 - **The briefs are the record.** Research reads first what briefs that

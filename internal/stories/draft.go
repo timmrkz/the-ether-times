@@ -488,11 +488,10 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	var user strings.Builder
 	// What gives way when the ask is too big for the model as it is
 	// loaded, see fit: the pages the note links to first, then Tim's
-	// blurbs, the oldest first, then the items beside a research, and last
-	// what numbersText lets give way of a researched story's findings. Never
-	// the note, the items of a story with no research, the research, or the
-	// drafts before.
-	var pagesRead, blurbsRead, itemsRead yield
+	// blurbs, the oldest first, and last what numbersText lets give way
+	// of a researched story's findings. Never the note, the story's items
+	// or research, or the drafts before.
+	var pagesRead, blurbsRead yield
 	var numbersRead []yield
 	// from is what the core is held to: the story's sources, the pages
 	// its note links to and the note, never Tim's blurbs of other
@@ -522,8 +521,6 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	} else {
 		text, rest := sourcesText(s, items, names)
 		numbersRead = rest
-		itemsRead = besideResearch(s, items, names)
-		text += itemsRead.text
 		user.WriteString(text)
 		from.WriteString(text + "\n" + s.Note)
 		if DataStory(s, items) {
@@ -542,7 +539,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	}
 	if asked == "" {
 		user.WriteString(anglesAsked(angles, words, bridges, answers))
-		return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && !answers), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead, itemsRead}, numbersRead...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(bridges) > 0}
+		return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && !answers), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, numbersRead...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(bridges) > 0}
 	}
 	from.WriteString("\n" + asked)
 	if len(pages) > 0 {
@@ -600,7 +597,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	// An ask again puts what it adds before it too, see Ask.add.
 	last := "\nTim asks for new drafts: " + cut(asked, noteMost) + "\n\n" + noteDone + "\n"
 	user.WriteString(last)
-	return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && !answers), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead, itemsRead}, numbersRead...), last: last, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(bridges) > 0}
+	return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && !answers), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, numbersRead...), last: last, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(bridges) > 0}
 }
 
 // ToDraft says the drafting after a collection drafts the story: one in
