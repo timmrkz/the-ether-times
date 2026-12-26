@@ -128,6 +128,10 @@ place that would know, and the web last.
     one goes on to the place and the web.
   - Over 21 stories of 24 and 25 December 2026 with 43 questions open, six
     were answered this way and none of the six was wrong, read by hand.
+  - It looks through the lines a page is laid out in, `linesOf`, so a number
+    comes with its heading and its column. Ten of those stories were tried
+    again with them, and with Upshift's page as it is today: five of the six
+    held and none was wrong.
 - `store.Linked.Whole` is the text of a page as far as 24,000 letters. It is
   never written to disk. What GitHub says of a release or a README is given
   to the model as far as any page.

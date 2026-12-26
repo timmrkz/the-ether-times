@@ -279,6 +279,7 @@ func FuzzParseFollowed(f *testing.F) {
 	}
 	f.Add(`{"full_name":"a/b/c"}`)
 	f.Add(`{"number":-1,"title":"x"}`)
+	f.Add(strings.Repeat("long ", sources.MaxWhole/4))
 	f.Fuzz(func(t *testing.T, doc string) {
 		for _, what := range []string{followRepo, followIssue, followRelease, followCommit} {
 			title, text, err := ParseFollowed(what, []byte(doc))
@@ -290,7 +291,7 @@ func FuzzParseFollowed(f *testing.F) {
 			}
 		}
 		title, text := ParseEIP([]byte(doc))
-		if len([]rune(title)) > sources.MaxTitle || len([]rune(text)) > sources.MaxLinked {
+		if len([]rune(title)) > sources.MaxTitle || len([]rune(text)) > sources.MaxWhole {
 			t.Fatalf("an EIP not held: %q %q", title, text)
 		}
 	})
