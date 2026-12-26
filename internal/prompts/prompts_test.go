@@ -319,6 +319,90 @@ func TestWriteIsTestedOnTheUsersWords(t *testing.T) {
 	}
 }
 
+// read is research that found a fact in its first turn and one after it.
+func read() *store.Research {
+	return &store.Research{
+		Facts:     []store.Fact{{ID: 1, Quote: "The fork has a date", Page: "https://news.example/one"}, {ID: 2, Quote: "The date is 3 May", Page: "https://news.example/two"}},
+		Questions: []store.Question{{ID: 1, Text: "What happened?", State: store.QuestionAnswered}},
+		Trail:     []store.Read{{Link: "https://news.example/one", Turn: 1}, {Link: "https://news.example/two", Turn: 2}},
+	}
+}
+
+// The plan is tested on stories whose research went on after its first turn,
+// a few a day, from a brief not sent too. One that waited over two briefs is
+// asked about once, and leaving out the newest day leaves it out with it.
+func TestThePlanIsTestedOnResearchThatWentOn(t *testing.T) {
+	t.Parallel()
+	older, newest := store.Brief{ID: "2026-12-21", Step: store.StepSent}, store.Brief{ID: "2026-12-22"}
+	newest.Stories = []store.Story{{ID: "waited", Research: read()}, {ID: "never read"}}
+	older.Stories = []store.Story{{ID: "waited", Research: read()}}
+	for i := range 7 {
+		older.Stories = append(older.Stories, store.Story{ID: fmt.Sprint("read", i), Research: read()})
+	}
+	f := &Folder{briefs: []store.Brief{older, newest}}
+	for skip, want := range map[int]string{0: "waited 5", 1: "5"} {
+		set, err := f.Pick(Plan, 40, skip)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, n := "", 0
+		for _, s := range set.Stories {
+			if s.ID == "waited" {
+				got += "waited "
+				if s.Brief != newest.ID {
+					t.Errorf("the story that waited is taken from %s", s.Brief)
+				}
+			} else if n++; s.Brief != older.ID {
+				t.Errorf("%s is taken from %s", s.ID, s.Brief)
+			}
+		}
+		if got += fmt.Sprint(n); got != want {
+			t.Errorf("with %d left out the stories are %q, want %q", skip, got, want)
+		}
+	}
+}
+
+// Asked again, the plan's questions come with what the facts say of them, the
+// table counts them, and what is shown says of each what became of it.
+func TestThePlansQuestionsAreHeldToTheFacts(t *testing.T) {
+	t.Parallel()
+	b := store.Brief{ID: "2026-12-22", Window: store.Window{To: noon}, Items: []store.Item{item("fork")},
+		Stories: []store.Story{{ID: "fork", Items: []string{"fork"}, Headline: "News of fork", Research: read()}}}
+	f := &Folder{main: []byte(`{}`), briefs: []store.Brief{b}}
+	n := 0
+	m := &model{answer: func(engine.Question) (engine.Answer, error) {
+		n++
+		return engine.Answer{Text: []string{
+			`{"open":[],"own":[{"missing":"m","text":"Has the fork a date?","serves":1,"from":1,"guess":"g","links":[]},{"missing":"m","text":"Which day does it start?","serves":1,"from":1,"guess":"g","links":[]}]}`,
+			`{"open":[{"question":2,"says":"a date","facts":[1]},{"question":3,"says":"","facts":[]}]}`,
+			`{"open":[{"question":3,"says":"3 May","facts":[2]}]}`,
+		}[n-1]}, nil
+	}}
+	set, err := f.Pick(Plan, 40, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	answers, err := (&Runner{Folder: f, Ask: m.ask}).Run(context.Background(), set, 1)
+	if err != nil || len(answers) != 1 || answers[0].Failed != "" {
+		t.Fatalf("the plan gave %+v, %v", answers, err)
+	}
+	if !strings.Contains(says(m.asked[0]), "https://news.example/fork") {
+		t.Errorf("the plan is not told of the story's own post:\n%s", says(m.asked[0]))
+	}
+	rows := Compare(set, nil, answers)
+	for i, want := range []float64{0.5, 0.5, 2} {
+		if !same(rows[i].After, want) {
+			t.Errorf("%s is %v, want %v", rows[i].What, rows[i].After, want)
+		}
+	}
+	shown := Show(set, nil, answers)
+	for _, want := range []string{"Has the fork a date?: had read it already", "Which day does it start?: a later page answered it"} {
+		if !strings.Contains(shown, want) {
+			t.Errorf("what is shown does not say %q:\n%s", want, shown)
+		}
+	}
+}
+
 // model answers for a language model and keeps what it was asked.
 type model struct {
 	mu     sync.Mutex

@@ -750,13 +750,23 @@ func (r Run) check(ctx context.Context, st *state) (int, error) {
 	if st.open() == 0 {
 		return 0, nil
 	}
+	answers, err := r.stating(ctx, st)
+	if err != nil {
+		return 0, err
+	}
+	return st.answer(answers), nil
+}
+
+// stating asks which facts of the file state the answer of each open
+// question.
+func (r Run) stating(ctx context.Context, st *state) (map[int][]int, error) {
 	st.checked = st.toCheck()
 	schema := `{"type":"object","properties":{` + st.openSchema(false) + `},"required":["open"]}`
 	got, err := ask[asked](ctx, r.Model, "the questions the facts answer", stories.Ask{System: checkSystem, User: st.checked, Schema: schema, MaxTokens: planTokens})
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return st.answer(st.answers(got)), nil
+	return st.answers(got), nil
 }
 
 // toCheck is the file with its questions and its facts, as the check of

@@ -161,6 +161,13 @@ var measures = map[string][]measure{
 		{reads, false, 0, letters},
 		{"Rounds with no draft", true, -1, failed},
 	},
+	Plan: {
+		{"Questions a later page answered", true, 1, raised(func(q Raised) bool { return q.Found })},
+		{"Questions whose answer it had read already", true, -1, raised(func(q Raised) bool { return q.Known })},
+		{"Questions a story", false, 0, asks},
+		{reads, false, 0, letters},
+		{"Plans with no answer", true, -1, failed},
+	},
 }
 
 // reads is the row of how long a prompt is.
@@ -307,6 +314,24 @@ var words = each(func(_ Story, a Answer) []float64 {
 		out = append(out, float64(len(strings.Fields(d.Blurb))))
 	}
 	return out
+})
+
+// raised is how many of a plan's questions are those.
+func raised(those func(Raised) bool) func([]story) float64 {
+	return each(func(_ Story, a Answer) []float64 {
+		var out []float64
+		for _, q := range a.Raised {
+			out = append(out, one(those(q)))
+		}
+		return out
+	})
+}
+
+var asks = each(func(_ Story, a Answer) []float64 {
+	if a.Failed != "" {
+		return nil
+	}
+	return []float64{float64(len(a.Raised))}
 })
 
 // each is the mean of what of gives for every answer, a story counted once
