@@ -50,6 +50,9 @@ type Machine struct {
 	// memory, each the system's when it is empty, see freemem.go.
 	free, total func() int64
 	servers     func() []string
+	// inPlace is whether llama-server leaves the weights in their file,
+	// see ReadInPlace.
+	inPlace bool
 	// slotsOf is how many asks the server of each language model, by its
 	// file, was last started to answer at once, see Machine.Slots.
 	slotsOf sync.Map
@@ -67,6 +70,14 @@ type Machine struct {
 func (m *Machine) UseSystem() {
 	m.network = http.DefaultTransport
 }
+
+// ReadInPlace has llama-server work from the weights where they lie in the
+// model's file, which the system lets go of and reads again as it needs the
+// memory. By itself it makes a copy of them in another order for a machine
+// with no graphics chip, faster to work with and twice the memory. It is for
+// a machine that barely holds the model once, a cloud session of 16 GB, and
+// slow. The app never asks for it.
+func (m *Machine) ReadInPlace() { m.inPlace = true }
 
 // UseMemory has the machine take total for the memory it has, in bytes,
 // in place of what the system says, so a test decides what fits on it.

@@ -216,8 +216,9 @@ type latest struct {
 
 // ParseLatest reads a forum's list of topics and gives those started
 // after after, oldest first and at most MaxTopics, each as an item with
-// its link on base, the forum's root. A pinned topic is left out, since
-// it is pinned for being old.
+// its link on base, the forum's root. A pinned topic is taken by its age
+// like any other: most are old, but an urgent one is pinned the day it is
+// posted, and once it was unpinned it was too old to be read, issue 568.
 func ParseLatest(doc []byte, base *url.URL, after time.Time) ([]Topic, error) {
 	out, _, err := parseLatest(doc, base, after)
 	if err != nil {
@@ -233,7 +234,8 @@ func ParseLatest(doc []byte, base *url.URL, after time.Time) ([]Topic, error) {
 // parseLatest reads one page of a forum's list as ParseLatest does, in
 // the page's order and every topic started after after, and what the
 // page says for sources.Back: every topic on it, when the oldest that is
-// not pinned started, and whether the forum has a next page.
+// not pinned started, since a pinned one may stand above newer topics, and
+// whether the forum has a next page.
 func parseLatest(doc []byte, base *url.URL, after time.Time) (out []Topic, page sources.Paged, err error) {
 	var l latest
 	if err := json.Unmarshal(doc, &l); err != nil || l.TopicList == nil {
@@ -253,7 +255,7 @@ func parseLatest(doc []byte, base *url.URL, after time.Time) (out []Topic, page 
 		if !t.Pinned && (page.Oldest.IsZero() || t.CreatedAt.Before(page.Oldest)) {
 			page.Oldest = t.CreatedAt
 		}
-		if t.ID <= 0 || t.Pinned || (t.Visible != nil && !*t.Visible) || !t.CreatedAt.After(after) {
+		if t.ID <= 0 || (t.Visible != nil && !*t.Visible) || !t.CreatedAt.After(after) {
 			continue
 		}
 		title := sources.Plain(t.Title, sources.MaxTitle)

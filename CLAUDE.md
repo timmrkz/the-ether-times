@@ -70,6 +70,7 @@ thing belongs. In short:
 | updates | `updates/`, `cmd/ethertimes-release/` | [docs/UPDATES.md](docs/UPDATES.md) |
 | build | `Makefile`, `internal/appbuild/`, `scripts/` | [docs/BUILD.md](docs/BUILD.md) |
 | interface tests | `frontend/src/lib/*.test.ts`, `frontend/preview/` | [docs/TESTING.md](docs/TESTING.md) |
+| how a changed prompt is tested, by the session that changed it | `internal/prompts/`, `cmd/ethertimes-prompts/` | [docs/TESTING.md](docs/TESTING.md#the-prompts) |
 | how the interface is changed without seeing it | `frontend/`, `frontend/preview/` | [the interface skill](.claude/skills/interface/SKILL.md), and where it meets this repository in [docs/INTERFACE.md](docs/INTERFACE.md) |
 | how every test is written | `*_test.go`, `*.test.ts` | [the testing skill](.claude/skills/testing/SKILL.md), and where it meets this repository in [docs/TESTING.md](docs/TESTING.md#the-testing-skill-in-this-project) |
 | how a pull request is reviewed | | [the review skill](.claude/skills/review/SKILL.md), and where it meets this repository in [docs/WORKFLOW.md](docs/WORKFLOW.md#the-review-skill-in-this-project) |
@@ -252,6 +253,15 @@ thing belongs. In short:
   accepted that trade-off. The pull request names what got slower, by how
   much and what it buys. Until the user agrees in the thread, the question is
   in their list and the pull request is not ready to merge.
+- **A changed prompt is tested by the session that changes it.** Before a
+  pull request that changes what the judge or Write is asked is ready, its
+  words, their order or what goes in, the session runs `make prompts` on the
+  user's newest report, in its own cloud session and without being asked, and
+  puts the table and its verdict in Proof. One that is not better needs the
+  user's yes. A prompt it cannot test yet, research, grouping or
+  the fact check, is said in Proof to be untested. The user's Mac is no part
+  of it: they run it there only when they want to, as they said on 25 December
+  2026. See [docs/TESTING.md](docs/TESTING.md#the-prompts).
 - **End with what the thread is and what the user has to do.** They have several
   sessions open at once, and a pull request number or a branch name tells
   them nothing about what they are looking at. It is the first thing they look
@@ -861,7 +871,8 @@ messages, pull request text, code comments and chat replies.
   Reading a page, Sorting the facts, Planning the next pages or
   Writing, which the closed line says too, as the user chose on 17
   December 2026. What a run came to that is no page, like a question of
-  the note or the bridge between the story's facts, is a step in that list
+  the note, the bridge between the story's facts or a fact check of its
+  drafts that left something, is a step in that list
   and nowhere else on the pane, as they asked on 25 December 2026: one line
   asks, one line answers in a few words, or says Not found, and a click on
   the answer opens the whole sentence and its page in a bubble over the
@@ -990,7 +1001,9 @@ messages, pull request text, code comments and chat replies.
   read back from the timings when it is opened and changes nothing. It is
   looked at when they want to, so it marks nothing in the sidebar. Its tab
   Briefs counts how good the briefs that went out are, as they asked the
-  same day, and calls no number good or bad. A press that takes less than
+  same day, and calls no number good or bad. Its tab Mac draws the memory of the
+  app over a day, its starts side by side with the runs under them, and names a run that leaves
+  memory behind until the app closes. A press that takes less than
   150 ms is not worth a place on it.
 - **The product only serves making the brief.** No training screens and
   no dataset export in the app. Publish is the action that matters.

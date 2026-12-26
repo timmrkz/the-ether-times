@@ -7,9 +7,9 @@ import (
 	"math"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
+	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
 
@@ -105,7 +105,7 @@ func movers(fetch func(address string, most int64) ([]byte, error), kind, chain 
 		asks = append(asks, growthepieApps, growthepieProjects)
 	}
 	bodies := make([][]byte, 4)
-	var wg sync.WaitGroup
+	var wg sources.Group
 	for i, address := range asks {
 		wg.Go(func() {
 			if body, err := fetch(address, growthepieMost); err == nil {

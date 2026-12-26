@@ -82,6 +82,13 @@ func (l *appLog) took(e trace.Told) {
 	for _, f := range e.Fields {
 		ev = ev.Interface(f.Key, f.Value)
 	}
+	// What the app takes of the Mac is said by a run and by the steps right
+	// under it, a few dozen a run, not by the thousands under those: so it
+	// is known which part of a run it went up in, with nothing that looks
+	// by the clock.
+	if uses := l.uses.Load(); uses != nil && (e.In == "" || e.In == e.Run) {
+		ev = (*uses)().on(ev)
+	}
 	ev.Send()
 	if ran != nil && e.In == "" {
 		(*ran)()
@@ -91,3 +98,6 @@ func (l *appLog) took(e trace.Told) {
 // hearRuns has fn told of every run that begins or ends, whatever it is, so
 // Performance never says one still runs that is over.
 func (l *appLog) hearRuns(fn func()) { l.ran.Store(&fn) }
+
+// sayUse has the timings say what uses gives, see took.
+func (l *appLog) sayUse(uses func() macUse) { l.uses.Store(&uses) }

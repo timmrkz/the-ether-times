@@ -10,13 +10,15 @@
   // usual. Briefs counts how good the briefs that went out are, see
   // BriefCounts.svelte. Runs is every run with what each second went into, Steps every
   // step by name in the app's one table, the sources and the asks a click
-  // further, and Model what the language model is busy with. Nothing here
+  // further, Model what the language model is busy with, and Mac what the app
+  // takes of the Mac, start by start, see MacTimes.svelte. Nothing here
   // changes anything, and nothing of it is said anywhere else in the app.
   import { onMount, untrack } from "svelte";
   import BriefCounts from "../components/BriefCounts.svelte";
   import Empty from "../components/Empty.svelte";
   import Failed from "../components/Failed.svelte";
   import Icon from "../components/Icon.svelte";
+  import MacTimes from "../components/MacTimes.svelte";
   import Measures from "../components/Measures.svelte";
   import ModelTimes from "../components/ModelTimes.svelte";
   import OutOfTheUsual from "../components/OutOfTheUsual.svelte";
@@ -112,6 +114,8 @@
         <TimedRuns {page} {typed} run={performancePage.run} onpick={(key) => (performancePage.run = key)} />
       {:else if tab === "model"}
         <ModelTimes {page} onopen={openRun} />
+      {:else if tab === "mac"}
+        <MacTimes {page} day={performancePage.day} onpick={(day) => (performancePage.day = day)} onopen={openRun} />
       {:else}
         {#if performancePage.step}
           <div class="back">

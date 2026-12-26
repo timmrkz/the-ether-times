@@ -373,6 +373,10 @@ func (m mend) changes(text string) bool {
 	return m.says != "" && m.instead != "" && !restated(text, m.instead)
 }
 
+// agrees says the sources say text already: the model could say what they
+// say of it, and gave it back as it is.
+func (m mend) agrees(text string) bool { return m.says != "" && restated(text, m.instead) }
+
 // ParseMends reads the answer to mendAsk for the sentences at the places
 // of at.
 func ParseMends(answer string, at []int) ([]mend, error) {
@@ -502,6 +506,23 @@ func askChecked[T any](ctx context.Context, e *Editor, r *Result, a Ask, parse f
 	return none, false
 }
 
+// CheckEnd is how the fact check of drafts ended, for the research log.
+type CheckEnd int
+
+const (
+	// CheckWhole is a check that got every answer.
+	CheckWhole CheckEnd = iota
+	// CheckUnanswered is one whose look at the drafts gave none, so nobody
+	// checked them.
+	CheckUnanswered
+	// CheckUnmended is one that read them, and got no better words for the
+	// sentences it doubted.
+	CheckUnmended
+	// CheckNotAgain is one that put sentences right, and did not get to look
+	// at them again.
+	CheckNotAgain
+)
+
 // errUnchecked is a check of drafts that did not answer, or was stopped.
 var errUnchecked = errors.New("the check of the drafts gave no answer")
 
@@ -517,7 +538,8 @@ var errUnchecked = errors.New("the check of the drafts gave no answer")
 // what it took the place of goes again, and that comes back. A check that does not answer, or is stopped, keeps
 // the drafts as they are and marks nothing: Tim reads the sources
 // himself. A draft it read says of how many sentences, store.Draft's
-// Checked.
+// Checked. r says how the check ended, and which sentences stay unmarked
+// though the sources do not say them, for the story's research log.
 func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, check func(drafts []store.Draft) factCheck) []store.Draft {
 	var err error
 	ctx, checking := trace.Start(ctx, "check the facts")
@@ -525,7 +547,7 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 	c := check(drafts)
 	rulings, ok := e.lookTwice(ctx, r, c)
 	if !ok {
-		err = errUnchecked
+		err, r.CheckEnd = errUnchecked, CheckUnanswered
 		return drafts
 	}
 	drafts = slices.Clone(drafts)
@@ -544,14 +566,22 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 	r.Doubted += len(at)
 	mends, ok := askChecked(ctx, e, r, c.mendAsk(at), func(answer string) ([]mend, error) { return ParseMends(answer, at) })
 	if !ok {
-		err = errUnchecked
+		err, r.CheckEnd = errUnchecked, CheckUnmended
+		for _, i := range at {
+			r.stays(c.all[i], rulings[i])
+		}
 		return drafts
 	}
 	drafts, swaps := mended(r, drafts, c, at, mends, rulings)
 	now := check(drafts)
 	again, ok := e.look(ctx, r, now)
 	if !ok {
-		err = errUnchecked
+		err, r.CheckEnd = errUnchecked, CheckNotAgain
+		for _, i := range at {
+			if _, ok := swaps[i]; !ok && slices.Contains(now.all, c.all[i]) {
+				r.stays(c.all[i], rulings[i])
+			}
+		}
 		return drafts
 	}
 	for k, i := range at {
@@ -572,9 +602,22 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 		if g.red() && mends[k].changes(c.all[i].text) {
 			drafts = marked(drafts, s)
 			r.Differs++
+		} else if !mends[k].agrees(c.all[i].text) {
+			r.stays(s, g)
 		}
 	}
 	return drafts
+}
+
+// stays keeps the sentence s in r as one that stays unmarked on its card
+// though the sources do not say it, or say otherwise, when its ruling g says
+// so, once for all drafts. One surely wrong that the model has nothing
+// better for is among them: it is no red on the card, since a right one in
+// red confuses, and here it can be read.
+func (r *Result) stays(s sentence, g ruling) {
+	if (g.gone() || g.red()) && !slices.Contains(r.NoSource, s.text) {
+		r.NoSource = append(r.NoSource, s.text)
+	}
 }
 
 // putBack is drafts with the sentence was again where its mending now

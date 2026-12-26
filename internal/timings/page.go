@@ -34,6 +34,9 @@ type Page struct {
 	// Behind is what the asks that waited for a slot waited for, by the
 	// name of the run that held it.
 	Behind []Sum `json:"behind"`
+	// Starts are the starts of the app in those days with what each took
+	// of the Mac, the newest first.
+	Starts []Start `json:"starts"`
 }
 
 // Run is one run: a Collect, a Research, a Write.
@@ -112,6 +115,13 @@ type Reading struct {
 	holders map[int64]bool
 	// waited is how long the asks of a run waited that are named for it.
 	waited map[string]int64
+	// starts are the readings of the Mac by the start of the app, most the
+	// most memory of each day, quiet what each used while nothing ran, and
+	// kept the runs that left memory behind, see mac.go.
+	starts map[string]*Start
+	most   map[string]*Point
+	quiet  map[string]*rests
+	kept   []Outlier
 }
 
 // going is a run whose end was not read yet, with the steps that ended.
@@ -156,6 +166,7 @@ func New(app string, from time.Time) *Reading {
 		open: map[string]*going{}, names: map[string]string{}, steps: map[string]*tally{}, asks: map[string]*tally{}, work: map[string]*tally{}, behind: map[string]*tally{},
 		points: map[string][]Point{}, days: map[string]map[string]*day{}, speed: map[string]*spoken{}, out: map[string]*Outlier{},
 		slowest: map[int64][]slowed{}, held: map[string]bool{}, holders: map[int64]bool{}, waited: map[string]int64{},
+		starts: map[string]*Start{}, most: map[string]*Point{}, quiet: map[string]*rests{},
 	}
 }
 
@@ -166,6 +177,7 @@ func (r *Reading) Read(file io.Reader) error {
 }
 
 func (r *Reading) add(l line) {
+	r.takes(l)
 	key := l.key()
 	g := r.open[key]
 	if g == nil {
@@ -207,6 +219,7 @@ func (r *Reading) Page() Page {
 	clear(r.open)
 	p := Page{Runs: append([]Run{}, r.runs...), Steps: sums(r.steps), Asks: sums(r.asks), Work: sums(r.work), Behind: sums(r.behind)}
 	slices.SortStableFunc(p.Runs, func(a, b Run) int { return cmp.Compare(b.Began, a.Began) })
+	p.Starts = r.mac()
 	p.Measures = r.measures()
 	p.Out = r.outliers(p.Measures)
 	return p

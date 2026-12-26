@@ -116,9 +116,9 @@ type Ran struct {
 // Failed that the look itself went wrong, so nobody knows.
 // Note is the words of the user's note it was looked for, see
 // Question.Words. Answer is what was found, in the words of the page at
-// Link, both empty for nothing. Asked and Short are Words and Answer as a
-// line of the history has room for them, empty where they are short
-// themselves or where the model gave none.
+// Link, both empty for nothing, but see StepCheck. Asked and Short are
+// Words and Answer as a line of the history has room for them, empty where
+// they are short themselves or where the model gave none.
 type Step struct {
 	What   string    `json:"what"`
 	Words  string    `json:"words,omitempty"`
@@ -148,6 +148,13 @@ const StepWords = "words"
 // where it could not be written, and then again once it is: a story whose
 // drafts were written without it says so.
 const StepBackground = "background"
+
+// StepCheck is the fact check of the drafts, in the list only where it did
+// not end whole, Failed, with how far it got in Short, or found no source
+// for a sentence that stayed, its Answer, and then again once it found
+// nothing. Nothing on the cards says
+// it.
+const StepCheck = "check"
 
 // StepWhen is the day the story's news happened, in the list only where that
 // was old already, see Research.Happened, its answer the sentence of the page

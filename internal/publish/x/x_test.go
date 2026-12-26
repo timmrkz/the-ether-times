@@ -181,7 +181,16 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			// takes for a link as a link of its own.
 			text := strings.ReplaceAll(p.Text, "&", "&amp;")
 			text = strings.ReplaceAll(text, "ethereum.org", "https://t.co/Ab12Cd34Ef")
-			page = append(page, map[string]any{"id": p.ID, "text": text, "referenced_tweets": p.Referenced})
+			one := map[string]any{"id": p.ID, "text": text, "referenced_tweets": p.Referenced}
+			// It cuts the text of a long post, and gives the whole of
+			// it only when it is asked for.
+			if letters := []rune(text); len(letters) > Most {
+				one["text"] = string(letters[:Most-1]) + "…"
+				if strings.Contains(r.URL.Query().Get("tweet.fields"), "note_tweet") {
+					one["note_tweet"] = map[string]string{"text": text}
+				}
+			}
+			page = append(page, one)
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": page, "meta": meta})
 	default:
@@ -308,6 +317,33 @@ func TestAPostWhoseAnswerWasLostIsFound(t *testing.T) {
 	}
 	if got, _, err := y.Find(ctx, "Brief\n\nSee another page", ""); err != nil || got != "" {
 		t.Errorf("a first post with other words was found: %q, %v", got, err)
+	}
+}
+
+// A first post longer than 280 whose answer was lost is found by all its
+// words, so its thread goes on under it and it is posted once. Another
+// that starts with the same 280 letters is not taken for it.
+func TestALongFirstPostWhoseAnswerWasLostIsFound(t *testing.T) {
+	t.Parallel()
+	long := "Friday's brief\n\n" + strings.Repeat("Clients ship & test the next upgrade\n", 11) + "\n11 stories below."
+	f := &fake{lose: map[string]bool{long: true}}
+	x := client(t, f)
+	ctx := context.Background()
+	if _, err := x.Post(ctx, long, ""); err == nil {
+		t.Fatal("a lost answer was taken as a post made")
+	}
+	if got, _, err := x.Find(ctx, long+" More.", ""); err != nil || got != "" {
+		t.Errorf("a longer post was taken for it: %q, %v", got, err)
+	}
+	first, _, err := x.Find(ctx, long, "")
+	if err != nil || first != "1000" {
+		t.Fatalf("Find gave %q, %v, want 1000", first, err)
+	}
+	if _, err := x.Post(ctx, "Fees fall", first); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.posts) != 2 || !f.posts[1].repliesTo(first) {
+		t.Errorf("X holds %+v, want the first post once and a reply to it", f.posts)
 	}
 }
 

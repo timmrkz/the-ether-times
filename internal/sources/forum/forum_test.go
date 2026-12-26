@@ -324,6 +324,25 @@ func TestABusyForumIsReadBackToTheCursor(t *testing.T) {
 	}
 }
 
+// An urgent topic pinned the day it is posted comes in like any other, and
+// once, and one pinned for years does not. Left out while it was pinned, it
+// was too old to be read by the day it was unpinned, issue 568.
+func TestANewPinnedTopicComesIn(t *testing.T) {
+	f, _ := pages(t, "created-pinned.json")
+	src := f.source("")
+	res, err := Reader{Client: f.client()}.Read(context.Background(), sources.Request{Source: src, Since: since})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Items) != 2 || res.Items[0].Title != "Topic 105" || res.Items[1].Title != "Emergency: withdrawals are paused" {
+		t.Fatalf("got %+v, want the topic of the day and the one pinned that day, not the one of 2025", res.Items)
+	}
+	src.Cursor = res.Cursor
+	if again, err := (Reader{Client: f.client()}).Read(context.Background(), sources.Request{Source: src, Since: since}); err != nil || len(again.Items) != 0 {
+		t.Errorf("a second read gave %+v, %v, want nothing new", again.Items, err)
+	}
+}
+
 // More new topics than one read fetches the first posts of leave the
 // rest for the next collection, which then reads the list again rather
 // than hear it is unchanged and wait for the forum to change.

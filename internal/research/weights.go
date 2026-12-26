@@ -41,8 +41,8 @@ func knownOf(w store.Weighed, step int) known {
 	return known{w.News, w.Asked, float64(w.Words), w.Form, float64(step)}
 }
 
-// of is how likely a page is to give the story a fact it goes out with, of
-// any scale: only the order counts.
+// of is how likely a page is to give the story a fact it goes out with. The
+// more, the likelier, and state.chance says how likely that is.
 func (w Weights) of(k known) float64 {
 	sum := 0.0
 	for i := range w {
@@ -114,25 +114,39 @@ func logistic(x float64) float64 { return 1 / (1 + math.Exp(-x)) }
 
 // turnLeast is the least chance the best link of a turn after the first
 // needs for the turn to be taken. On the 73 stories researched from 16 to
-// 25 December 2026 it would have left out 3 of 100 turns in the order they
-// were read then, with none of the 92 pages that paid off, and 18 of 100
-// with the best links read first, with 5 of the 92. A turn takes about 22
+// 25 December 2026 it would have left out 1 of 100 turns in the order they
+// were read then, with none of the 92 pages that paid off, and 11 of 100
+// with the best links read first, with 2 of the 92. A turn takes about 21
 // seconds on an M2 Max, issue 578.
-const turnLeast = 0.05
+const turnLeast = 0.04
 
-// best is the chance of the best link of picks. One nobody can tell the
-// chance of has 1, and so has one that is read whatever it looks like: what
-// the story was handed, what was searched for, and what may answer the
-// user's note.
-func (st *state) best(picks []pick) float64 {
-	most := 0.0
+// best is the chance of the best link of picks, of those it can be told of.
+// always says that one of them is read whatever its chance: what the story
+// was handed, what was searched for, what may answer the user's note, and
+// one the embedding model did not compare.
+func (st *state) best(picks []pick) (chance float64, always bool) {
 	for _, p := range picks {
 		if p.weighed == nil || p.lead.Step == 0 || st.first[p.lead.Link] || st.sought[p.lead.Link] || st.servesNote(p.lead) {
-			return 1
+			always = true
 		}
-		most = max(most, st.chance(p.lead))
+		if p.weighed != nil {
+			chance = max(chance, st.chance(p.lead))
+		}
 	}
-	return most
+	return chance, always
+}
+
+// worthy is the next n pages of those worth a turn, the best first.
+func (st *state) worthy(n int) []pick {
+	open := st.openIDs()
+	var out []pick
+	for _, l := range st.ranked(open) {
+		p := pick{lead: l, question: st.forQuestion(l, open, out), weighed: st.weighed(l)}
+		if chance, always := st.best([]pick{p}); len(out) < n && (always || chance >= turnLeast) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // shared is how many words of the story's news stand in what is known of

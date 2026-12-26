@@ -635,6 +635,9 @@ func TestWalks(t *testing.T) {
 			// walks keep none of. On the real disk, as testLog says.
 			if name == "performance" {
 				testLog(t)
+				theLog.sayUse(func() macUse {
+					return macUse{app: processUse{cpu: 0, memory: 900 << 20}, window: processUse{cpu: 0, memory: 250 << 20}, awake: -1}
+				})
 			}
 			s := bridgeService(t)
 			b := newBus()

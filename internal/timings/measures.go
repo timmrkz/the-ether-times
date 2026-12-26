@@ -12,9 +12,10 @@ import (
 type Unit string
 
 const (
-	Millis  Unit = "ms"
-	Tokens  Unit = "tokens"
-	Percent Unit = "percent"
+	Millis    Unit = "ms"
+	Tokens    Unit = "tokens"
+	Percent   Unit = "percent"
+	Megabytes Unit = "mb"
 )
 
 // Measure is how one part of the app does, run by run or day by day.
@@ -33,8 +34,9 @@ type Measure struct {
 
 	// runs are the runs themselves of the days the page looks at, each
 	// against what is usual for one, for what stands out. None are for a
-	// measure of the language model, which says it on its own card, nor for
-	// the line, whose waits are looked at each on its own.
+	// measure of the language model or the Mac, which says it on its own
+	// card, nor for the line, whose waits are looked at each on its own,
+	// nor for Dictate, whose worst is a part of a second.
 	runs  []Point
 	usual float64
 }
@@ -53,7 +55,8 @@ type Point struct {
 
 // What is measured. One of the language model has a day a point, since an
 // ask alone says little, and so has the work on one story, which takes as
-// long as the story has pages.
+// long as the story has pages. So have Dictate, pressed many times a day,
+// and what the app takes of the Mac.
 var measured = []Measure{
 	{Key: "read", Unit: Millis},
 	{Key: "group", Unit: Millis},
@@ -64,10 +67,13 @@ var measured = []Measure{
 	{Key: "line", Unit: Millis, Daily: true},
 	{Key: "write", Unit: Millis, Daily: true},
 	{Key: "polish", Unit: Millis, Daily: true},
+	{Key: "dictate", Unit: Millis, Daily: true},
 	{Key: "speed", Unit: Tokens, Daily: true, More: true},
 	{Key: "slot", Unit: Percent, Daily: true},
 	{Key: "kept", Unit: Percent, Daily: true, More: true},
 	{Key: "load", Unit: Millis},
+	{Key: "memory", Unit: Megabytes, Daily: true},
+	{Key: "rest", Unit: Percent, Daily: true},
 }
 
 const (
@@ -121,6 +127,8 @@ func (r *Reading) measure(run Run, steps []line) {
 		case waitInLine:
 			inLine = s.MS
 			r.daily("line", s.Began, s.MS, run.Key)
+		case writeRest:
+			r.daily("dictate", run.at, s.MS, run.Key)
 		case asking, waitForSlot, readPrompt, writeAnswer:
 			r.spoke(s, run.Key)
 		}
@@ -215,6 +223,12 @@ func (r *Reading) measures() []Measure {
 		day("speed", d.written, covered(d.writing), 1000)
 		day("slot", d.waited, d.asked, 100)
 		day("kept", d.kept, d.kept+d.read, 100)
+	}
+	for _, top := range r.most {
+		of["memory"] = append(of["memory"], *top)
+	}
+	for _, d := range r.quiet {
+		of["rest"] = append(of["rest"], Point{At: d.at, Value: 100 * float64(d.cpu) / float64(d.ms), Run: d.run})
 	}
 	out := slices.Clone(measured)
 	for i := range out {

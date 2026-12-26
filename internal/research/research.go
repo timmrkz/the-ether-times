@@ -188,12 +188,15 @@ type Run struct {
 // news happened, Led as what led up to it, and Elsewhere how many the
 // model gave for one of the two were about other news, see state.reasons.
 // Lost is how many of the lines the model named are no sentence a fact can
-// be, a row of a table above all, see lineAt. Chance is how likely the best
-// link the turn took was to pay off, before its page was read, see
-// state.best.
+// be, a row of a table above all, see lineAt. Unsorted says the model's
+// sorting of the new facts did not fit, so the app sorted them alone, and
+// Unplanned that its plan, or the last turn's check, did not, so the next
+// turn reads on in the order the links have. Chance is how likely the best
+// link the turn took was to pay off, before its page was read, and Always
+// that it held one read whatever its chance, see state.best.
 type Turn struct {
 	Turn, Pages, Dead, Failed, Unfit, Blank, Other, Strayed, Beside, Facts, Closed, Archive, Dropped, Cut, Reasons, Led, Elsewhere, Lost int
-	Explore                                                                                                                              bool
+	Explore, Unsorted, Unplanned, Always                                                                                                 bool
 	Chance                                                                                                                               float64
 }
 
@@ -393,14 +396,22 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		// The first turn is always taken, so Research pressed again reads
 		// further. After it a turn none of whose links is worth one is as
 		// good as no link: the archive and the web are still asked.
+		// A turn that was to explore reads the links worth one instead, where
+		// the ones it would try are not and others are.
 		c.Left = 0
-		chance := 0.0
+		chance, always := 0.0, false
 		next := func() []pick {
 			r.compare(ctx, st)
-			picks := st.pick(min(perTurn, budget-c.Pages), explore)
-			if chance = st.best(picks); c.Turns > 0 && len(picks) > 0 && chance < turnLeast {
-				c.Left = chance
-				return nil
+			n := min(perTurn, budget-c.Pages)
+			picks := st.pick(n, explore)
+			chance, always = st.best(picks)
+			if c.Turns == 0 || len(picks) == 0 || always || chance >= turnLeast {
+				return picks
+			}
+			c.Left = chance
+			if picks = st.worthy(n); len(picks) > 0 {
+				explore = false
+				chance, always = st.best(picks)
 			}
 			return picks
 		}
@@ -432,7 +443,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		// so what was read is kept like the turns research keeps.
 		r.keepPages(st)
 		t.Archive, early = t.Archive+early, 0
-		t.Chance = chance
+		t.Chance, t.Always = chance, always
 		if err != nil {
 			return cut(c, err)
 		}
@@ -785,7 +796,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 		if err != nil {
 			return t, err
 		}
-		t.Facts, t.Dropped, t.Cut = got.added, got.dropped, got.cut
+		t.Facts, t.Dropped, t.Cut, t.Unsorted = got.added, got.dropped, got.cut, got.unfit
 	}
 	t.Closed = st.fromNotes(answers)
 	// No turn reads what the last one would plan, so it only says which
@@ -799,13 +810,20 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 		r.compare(ctx, st)
 	}
 	r.doing(step, "")
+	// An answer that does not fit costs the run its plan and nothing it
+	// found: it ended two researches on 24 December 2026, one with two whole
+	// turns of facts, and neither story got its drafts.
 	closed, err := ask(ctx, st)
-	if err != nil {
+	if t.Unplanned = errors.Is(err, ErrNoFit); err != nil && !t.Unplanned {
 		return t, err
 	}
 	t.Closed += closed
 	t.Archive = st.search(r.Archive)
-	t.Closed += st.settle(n)
+	if !t.Unplanned {
+		// Without the plan nobody held the questions beside the facts or gave
+		// them links, so none is called not found yet.
+		t.Closed += st.settle(n)
+	}
 	return t, nil
 }
 

@@ -925,7 +925,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 	// each does work for every place in its turn, pricesAtOnce at a time.
 	// spent says the read's cut-off was, as the turn was given, see begun.
 	each := func(work func(i int, p store.Place, spent bool)) {
-		var wg sync.WaitGroup
+		var wg sources.Group
 		at := make(chan struct{}, pricesAtOnce)
 		for _, i := range turns(m.Places) {
 			at <- struct{}{}

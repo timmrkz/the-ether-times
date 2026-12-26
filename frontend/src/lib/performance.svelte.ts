@@ -4,7 +4,7 @@
 // again. See lib/performance.ts and lib/briefquality.ts for the words.
 
 import { api, errorText, type BriefQuality, type PerformancePage } from "./api";
-import type { PerformanceTab } from "./performance";
+import type { OpenAt, PerformanceTab } from "./performance";
 
 // What was read last, and why the last read failed.
 class Read<T> {
@@ -49,16 +49,19 @@ class Performance {
   tab = $state<PerformanceTab>("overview");
   days = $state("7");
   // The run open on Runs, "" for the newest, the step open on Steps, ""
-  // for the list of them, and the brief kept on Briefs, "" for the newest.
+  // for the list of them, the brief kept on Briefs, "" for the newest, and
+  // the day drawn on Mac, "" for the newest.
   run = $state("");
   step = $state("");
   brief = $state("");
+  day = $state("");
   readonly times = new Read<PerformancePage>(() => api.performance(Number(this.days)));
   readonly briefs = new Read<BriefQuality>(() => api.briefQuality(Number(this.days)));
 
-  // One of the page's own links: a run or a step, on its tab.
-  open(to: { tab: "runs"; run: string } | { tab: "steps"; step: string }) {
+  // One of the page's own links: a run, a step or a day, on its tab.
+  open(to: OpenAt) {
     if (to.tab === "runs") this.run = to.run;
+    else if (to.tab === "mac") this.day = to.day;
     else this.step = to.step;
     this.tab = to.tab;
   }

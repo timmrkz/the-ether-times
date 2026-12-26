@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -373,10 +374,10 @@ func TestARunEndsWhereNoLinkLeftIsWorthATurn(t *testing.T) {
 			s, items, read := weakLinks(c.near, c.far)
 			read[found] = Page{Title: "Ethereum", Text: "Ethereum raised its gas limit on Monday."}
 			var asked [][]string
-			var chances []float64
+			var told []Turn
 			run := Run{Model: everyTurnAdds().ask, Read: read.read, Questions: []string{"What is new?", "Compared to what?", "Why this way?", "Who gains?", "Who loses?", "What next?", "How much?", "Since when?"},
 				Embed: meaningOf(&asked, "block grows|gas limit", "builders"),
-				Told:  func(t Turn) { chances = append(chances, t.Chance) }}
+				Told:  func(t Turn) { told = append(told, t) }}
 			if c.unweigh {
 				run.Embed = nil
 			}
@@ -390,15 +391,63 @@ func TestARunEndsWhereNoLinkLeftIsWorthATurn(t *testing.T) {
 				t.Fatal(err)
 			}
 			if got.Turns != c.turns || got.Stopped != c.stopped {
-				t.Errorf("%d turns, stopped %q, want %d and %q, chances %v, left %v", got.Turns, got.Stopped, c.turns, c.stopped, chances, got.Left)
+				t.Errorf("%d turns, stopped %q, want %d and %q, told %+v, left %v", got.Turns, got.Stopped, c.turns, c.stopped, told, got.Left)
 			}
 			if weak := got.Left > 0 && got.Left < turnLeast; weak != (c.stopped == StopWeak) {
 				t.Errorf("the turn not taken had the chance %v", got.Left)
+			}
+			// What the log says of each turn is what it was taken by.
+			for _, turn := range told[1:] {
+				if turn.Always != (c.unweigh || c.web) || !turn.Always && turn.Chance < turnLeast {
+					t.Errorf("turn %d was taken at the chance %v, whatever it was %v", turn.Turn, turn.Chance, turn.Always)
+				}
 			}
 			if c.last != "" && !slices.ContainsFunc(res.Trail, func(r store.Read) bool { return r.Link == c.last }) {
 				t.Errorf("read %+v, want the page of the web too", res.Trail)
 			}
 		})
+	}
+}
+
+// A turn that added nothing has the next one explore the links nobody asked
+// for. Where those are not worth a turn and a link for an open question is,
+// that link is read, and the run does not end over it.
+func TestATurnThatWasToExploreReadsTheLinksWorthOne(t *testing.T) {
+	t.Parallel()
+	s, items, read := weakLinks(6, 8)
+	m := everyTurnAdds()
+	adds := m.note
+	// Only the close links may answer the question left open.
+	m.plan = func(user string) string {
+		var close []string
+		for _, l := range regexp.MustCompile(`(?m)^(\d+)\. .*near`).FindAllStringSubmatch(user, -1) {
+			close = append(close, l[1])
+		}
+		return `{"open":[{"question":1,"says":"","facts":[],"links":[` + strings.Join(close, ",") + `]}],"own":[]}`
+	}
+	pages := 0
+	m.note = func(user string) string {
+		if pages++; pages <= perTurn {
+			return `{"facts":[],"links":[]}`
+		}
+		return adds(user)
+	}
+	var asked [][]string
+	var told []Turn
+	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What is new?", "Compared to what?", "Why this way?", "Who gains?", "Who loses?", "What next?", "How much?", "Since when?"},
+		Embed: meaningOf(&asked, "block grows|gas limit", "builders"), Told: func(t Turn) { told = append(told, t) }}
+	res, c, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(told) < 2 || told[0].Facts != 0 {
+		t.Fatalf("told %+v, stopped %q, want a turn after the first, which adds nothing", told, c.Stopped)
+	}
+	if told[1].Explore || told[1].Chance < turnLeast || told[1].Facts == 0 {
+		t.Errorf("the second turn is %+v, want one of the close links", told[1])
+	}
+	if left := slices.ContainsFunc(res.Frontier, func(l store.Lead) bool { return strings.Contains(l.Link, "near") }); left || c.Stopped != StopWeak {
+		t.Errorf("stopped %q with close links left %v, want every one of them read first", c.Stopped, left)
 	}
 }
 
@@ -457,8 +506,8 @@ func TestSomeLinksAreReadHoweverFarTheyLook(t *testing.T) {
 		for _, l := range c.leads {
 			picks = append(picks, pick{lead: l, weighed: st.weighed(l)})
 		}
-		if got := st.best(picks); (got >= turnLeast) != c.worth {
-			t.Errorf("%s: the best chance is %v, want it worth a turn %v", c.name, got, c.worth)
+		if got, always := st.best(picks); (always || got >= turnLeast) != c.worth {
+			t.Errorf("%s: the best chance is %v, read whatever it is %v, want it worth a turn %v", c.name, got, always, c.worth)
 		}
 	}
 }

@@ -1531,3 +1531,41 @@ func TestWhatWasReadWaitsForTheBriefBeingSent(t *testing.T) {
 		})
 	}
 }
+
+// A fault in what is made of a source after it was read fails that source
+// alone, issue 564: the next on its host is read and the app carries on.
+// What the read cost and took stays on it, and the app's log hears where
+// the fault was.
+func TestAFaultAfterASourceWasReadFailsItAlone(t *testing.T) {
+	col, st, c, ids := paid(t, 3, 1)
+	kind := col.Kinds[store.KindX]
+	kind.PlaceName = func(address string, _ store.Place) string {
+		if strings.HasSuffix(address, "a0") {
+			panic("a site's fault")
+		}
+		return "a place"
+	}
+	kind.Reader = reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+		held := req.Budget.Hold(40_000)
+		req.Budget.Spend(held, 40_000)
+		c.move(time.Second)
+		at := store.Place{Kind: "page", Subject: "one"}
+		return sources.Result{Items: []store.Item{{ID: req.Source.Address, At: c.now()}}, Map: &store.Map{Places: []store.Place{at}}, Walk: []sources.Visit{{Place: at.Key(), Failed: "gone"}}}, nil
+	})
+	col.Kinds[store.KindX] = kind
+	res, err := col.Collect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Failed != 1 {
+		t.Errorf("%d failed, want one", res.Failed)
+	}
+	for i, want := range []string{errPanicPlain, "", ""} {
+		if h := source(st, ids[i]).Health; len(h) != 1 || h[0].Error != want || h[0].Cost != 40_000 || h[0].Took < time.Second {
+			t.Errorf("source %d has %+v, want the error %q, what it cost and what it took", i, h, want)
+		}
+	}
+	if len(res.Faults) != 1 || res.Faults[0].Source != ids[0] || res.Faults[0].Fault.String() != "a site's fault" || !strings.Contains(res.Faults[0].Fault.Stack, "missed") {
+		t.Errorf("the log hears of %+v, want the fault, its source and where it was", res.Faults)
+	}
+}

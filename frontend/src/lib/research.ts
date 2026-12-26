@@ -82,7 +82,8 @@ export interface Row {
   // asked on 25 December 2026.
   kind: "start" | "asked" | "found" | "nothing" | "failed" | "now" | "drafted";
   answer: boolean;
-  // What the row opens on, for an answer that was found: the sentence whole,
+  // What the row opens on, for an answer that was found and for a sentence
+  // of the drafts no source says: the sentence whole,
   // with the question where its line has it in brief, and for a question of
   // the note the whole of it, with note, the words of the user it was made
   // from, so they can see that it asks what they did. Empty for every other
@@ -178,8 +179,10 @@ export function history(r: ResearchLine | undefined, live?: Live, now: Date = ne
       const asked = s.asked || s.words || "";
       if (`${s.what} ${asked}` !== last) row("asked", at(s.at), asked, "", "", s.note ? { whole: s.words ?? "", note: s.note } : {});
       last = `${s.what} ${asked}`;
-      if (s.found) row("found", at(s.at), s.short || s.answer || "Found", s.link, "", { answer: true, whole: s.answer ?? "", question: s.asked ? (s.words ?? "") : "" });
-      else row(s.failed ? "failed" : "nothing", at(s.at), s.failed ? (s.what === "background" ? "Could not be written" : "Could not be looked for") : "Not found", "", "", { answer: true });
+      if (s.found) row("found", at(s.at), s.short || s.answer || (s.what === "check" ? "Checked" : "Found"), s.link, "", { answer: true, whole: s.answer ?? "", question: s.asked ? (s.words ?? "") : "" });
+      else if (s.failed) row("failed", at(s.at), s.short || (s.what === "background" ? "Could not be written" : "Could not be looked for"), "", "", { answer: true });
+      // A sentence of the drafts no source says, the whole of it a click away.
+      else row("nothing", at(s.at), s.answer ? `Not found: ${s.answer}` : "Not found", "", "", { answer: true, whole: s.answer ?? "" });
     }
     lands();
     for (const p of run.pages) {

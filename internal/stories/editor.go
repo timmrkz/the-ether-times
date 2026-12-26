@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"ethertimes/engine/trace"
 	"ethertimes/internal/store"
@@ -98,6 +99,13 @@ type Result struct {
 	FactChecks     int   `json:"fact_checks"`
 	FactCheckFails int   `json:"fact_check_fails"`
 	FactCheckMS    int64 `json:"fact_check_ms"`
+	// CheckEnd is how the fact check ended, and NoSource each sentence of the
+	// drafts that stays, unmarked, though the sources do not say it. Both
+	// are for the research log of the one story drafted, see
+	// review.FactChecked. The second is words of drafts, which the app's
+	// log never holds.
+	CheckEnd CheckEnd `json:"-"`
+	NoSource []string `json:"-"`
 	// Sentences is how many sentences it looked at, Doubted how many of
 	// them it doubted, Mended how many of those it wrote otherwise or took
 	// out, and Differs how many a card now marks since the sources surely
@@ -601,24 +609,21 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, seen groupW
 	if todo, err = e.byNumbers(ctx, id, todo, items, set.brief, r); err != nil || len(todo) == 0 {
 		return err
 	}
-	recent, err := briefsBefore(e.Store, id, decisionBriefs, false)
+	read, err := e.judging(id, b, set.brief, items)
 	if err != nil {
 		return err
 	}
-	decisions := Decisions(append([]store.Brief{b}, recent...))
-	names := e.sourceNames()
 	wires := map[int64]bool{}
 	e.Store.Read(func(d *store.Data) {
 		for _, s := range d.Sources {
 			wires[s.ID] = s.State == store.Wire
 		}
 	})
-	today := e.Store.Now()
 	told(Progress{Stage: StageJudge, Total: len(todo), Stories: ids(todo)})
 	// A story the judge gives an event of another is judged after the
 	// rest, so todo grows. What each verdict makes of the brief is written
 	// in the order of todo, see SideBySide.
-	since := today
+	since := read.today
 	err = SideBySide(ctx, e.slots(), func(i int) (func(context.Context) verdict, bool) {
 		if i >= len(todo) {
 			return nil, false
@@ -629,13 +634,10 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, seen groupW
 			defer one.EndWith(&v.err)
 			if lead[s.ID] {
 				v.read = leadIDs(s, items)
-				picked := slices.Index(v.read, pickedIn(s, items))
-				ask := LeadAsk(s, set.brief, decisions, b.Shares, today, items, names, picked)
-				v.lead, v.err = askFor(ctx, e.Model, fit(ask), func(text string) (Lead, error) { return ParseLead(text, len(v.read)) }, tries)
-				v.Judgement = v.lead.Judgement
-				return v
 			}
-			v.Judgement, v.err = askFor(ctx, e.Model, JudgeAsk(s, set.brief, decisions, b.Shares, today, items, names), ParseJudgement, tries)
+			ask, parse := read.ask(s, v.read)
+			v.lead, v.err = askFor(ctx, e.Model, ask, parse, tries)
+			v.Judgement = v.lead.Judgement
 			return v
 		}, true
 	}, func(i int, v verdict) error {
@@ -681,6 +683,99 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, seen groupW
 	})
 }
 
+// judging is what the judge reads beside a story: the editorial brief,
+// Tim's decisions, Ethereum's share of each part of the industry, the day,
+// the items and the names of their sources.
+type judging struct {
+	brief, decisions string
+	shares           []store.Share
+	today            time.Time
+	items            map[string]store.Item
+	names            map[int64]Source
+}
+
+// judging gathers it for the stories of b, the brief id.
+func (e *Editor) judging(id string, b store.Brief, brief string, items map[string]store.Item) (judging, error) {
+	recent, err := briefsBefore(e.Store, id, decisionBriefs, false)
+	if err != nil {
+		return judging{}, err
+	}
+	return judging{
+		brief: brief, decisions: Decisions(append([]store.Brief{b}, recent...)), shares: b.Shares,
+		today: e.Store.Now(), items: items, names: e.sourceNames(),
+	}, nil
+}
+
+// ask is the question that judges s, and what reads its answer. With read,
+// the items leadIDs gives, it is asked for its lead first, see LeadAsk.
+func (j judging) ask(s store.Story, read []string) (Ask, func(string) (Lead, error)) {
+	if read == nil {
+		return JudgeAsk(s, j.brief, j.decisions, j.shares, j.today, j.items, j.names), func(text string) (Lead, error) {
+			v, err := ParseJudgement(text)
+			return Lead{Judgement: v}, err
+		}
+	}
+	picked := slices.Index(read, pickedIn(s, j.items))
+	return fit(LeadAsk(s, j.brief, j.decisions, j.shares, j.today, j.items, j.names, picked)), func(text string) (Lead, error) {
+		return ParseLead(text, len(read))
+	}
+}
+
+// ToJudge is the question the judge is asked of a story of the brief id as
+// it is first judged, and what reads its answer, for the test of the
+// prompts, see internal/prompts, which writes nothing.
+func (e *Editor) ToJudge(id, story string) (Ask, func(string) (Standing, error), error) {
+	b, err := e.Store.Brief(id)
+	if err != nil {
+		return Ask{}, nil, err
+	}
+	i := slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.ID == story })
+	if i < 0 {
+		return Ask{}, nil, fmt.Errorf("%s: the brief has no such story", story)
+	}
+	items := Items(&b)
+	j, err := e.judging(id, b, e.settings().brief, items)
+	if err != nil {
+		return Ask{}, nil, err
+	}
+	s := b.Stories[i]
+	s.Beside = nil
+	read := leadIDs(s, items)
+	if len(read) < leadItems {
+		read = nil
+	}
+	ask, parse := j.ask(s, read)
+	return ask, func(text string) (Standing, error) {
+		l, err := parse(text)
+		if err != nil {
+			return Standing{}, err
+		}
+		as := s
+		out := settle(&as, l.Judgement, l, read, items, nil)
+		as.Score, as.Elsewhere = max(l.Score, proposedScore), out
+		return Standing{Judgement: l.Judgement, Elsewhere: out, Hack: forward(as, items)}, nil
+	}, nil
+}
+
+// Standing is what decides where a story stands on Today once the judge has
+// answered.
+type Standing struct {
+	Judgement
+	// Elsewhere says it is not news of Ethereum, see the function Elsewhere,
+	// and Hack that it is a hack put before other news once it is scored
+	// high enough to be proposed, see forward.
+	Elsewhere, Hack bool
+}
+
+// settle makes s tell the lead l where it was asked for one, read not nil,
+// and says whether the judgement j puts it elsewhere.
+func settle(s *store.Story, j Judgement, l Lead, read []string, items map[string]store.Item, points map[string][]float32) bool {
+	if read != nil {
+		tell(s, l, read, items, points)
+	}
+	return Elsewhere(j.Chain, j.Subject, *s, items)
+}
+
 // verdict is what the judge said of one story, or why it said nothing: its
 // judgement, and for a story of many items its lead and the items the judge
 // read for it.
@@ -708,10 +803,7 @@ func (e *Editor) slots() int {
 // items are compared before the brief is held, so a key pressed on Today
 // meanwhile waits on none of it.
 func (e *Editor) judged(ctx context.Context, id string, s store.Story, set settings, j Judgement, l Lead, read []string, items map[string]store.Item, wires map[int64]bool, seen groupWork, named map[string]bool, r *Result) ([]store.Story, error) {
-	if read != nil {
-		tell(&s, l, read, items, seen.points)
-	}
-	out := Elsewhere(j.Chain, j.Subject, s, items)
+	out := settle(&s, j, l, read, items, seen.points)
 	unlisted := out && Unlisted(j.Chain, s, items, wires)
 	var share *store.Share
 	fp := Judged(s, set.brief)

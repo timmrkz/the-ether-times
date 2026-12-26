@@ -151,6 +151,7 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (_ review.Today, err e
 		err = s.review.Polished(brief, id, polished)
 		drafted = err == nil
 		if drafted {
+			s.factChecked(brief, id, took, true)
 			s.checkWords(brief, id)
 		}
 		return s.worked(err)
@@ -181,7 +182,16 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (_ review.Today, err e
 		return review.Today{}, err
 	}
 	drafted = true
+	s.factChecked(brief, id, took, false)
 	return s.worked(s.review.Redrafted(brief, id, round, asked))
+}
+
+// factChecked keeps in the story's research log how the fact check of the
+// drafts just written ended, see review.FactChecked.
+func (s *EtherTimes) factChecked(brief, id string, took stories.Result, polish bool) {
+	if err := s.review.FactChecked(brief, id, took, polish, s.store.data.Now()); err != nil {
+		theLog.line(zerolog.WarnLevel, "today").Str("story", id).Err(err).Msg("how the fact check ended could not be kept")
+	}
 }
 
 // tellFirst writes the background of a story whose research was stopped

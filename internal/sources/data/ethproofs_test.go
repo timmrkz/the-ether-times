@@ -246,8 +246,8 @@ func TestEthproofsAsksForBothAnswersAtOnce(t *testing.T) {
 // goroutine, where the collection's recover fails the source alone.
 func TestAPanicReadingTheSecondAnswerReachesTheCaller(t *testing.T) {
 	defer func() {
-		if p := recover(); p != "a fault reading b" {
-			t.Errorf("recovered %v, want the fault reading b", p)
+		if fault, _ := recover().(sources.Fault); fault.What != "a fault reading b" {
+			t.Errorf("recovered %v, want the fault reading b", fault.What)
 		}
 	}()
 	_, _, _ = both(func(address string) ([]byte, error) {

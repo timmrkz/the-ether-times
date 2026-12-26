@@ -311,3 +311,33 @@ func TestThePublishedZipIsTheOneItsEntryNames(t *testing.T) {
 		t.Error("a name that is no channel was read")
 	}
 }
+
+// A fault while one entry is read leaves out that build alone. Each entry
+// is read on a goroutine of its own, so it closed the whole app.
+func TestAFaultInAnEntryLeavesOutItsBuildAlone(t *testing.T) {
+	t.Parallel()
+	key := testKey(t)
+	r, srv := serveRelease(t)
+	main := build(t, key, "main", "0.3.0-main.1", "https://example.com/main.zip", appZip(t, "main"))
+	r.set("/channel-main.json", mustJSON(t, main))
+	entries := srv.Client().Transport
+	src := &Source{
+		Entries: srv.URL + "/",
+		Client: &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+			if strings.Contains(r.URL.Path, "pr-20") {
+				panic("a parser met an answer it did not expect")
+			}
+			return entries.RoundTrip(r)
+		})},
+		Key:      key.Public().(ed25519.PublicKey),
+		Channels: func() ([]string, bool) { return []string{"main", "pr-20"}, true },
+		Picked:   func() string { return "main" },
+	}
+	list, err := src.Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := list.Find("main"); !ok || len(list.Channels) != 1 {
+		t.Errorf("the list holds %+v, want main alone", list.Channels)
+	}
+}

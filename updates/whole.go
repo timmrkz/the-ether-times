@@ -30,6 +30,7 @@ func PackedURL(zipURL string) string { return PackedName(zipURL) }
 func (s *Source) unpackWhole(ctx context.Context, where string, size, total int64, dst sink, progress func(got int64)) error {
 	r, w := io.Pipe()
 	unpacked := make(chan error, 1)
+	// No recover: unpackInto recovers by itself.
 	go func() {
 		err := unpackInto(r, total, dst)
 		// Whatever stopped the unpacking stops the download too.

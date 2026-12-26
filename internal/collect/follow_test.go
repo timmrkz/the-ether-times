@@ -643,3 +643,44 @@ func TestALinkOnlyPostReachesTheJudgeWithItsREADME(t *testing.T) {
 		t.Errorf("the judge reads the card or the badges:\n%s", ask.User)
 	}
 }
+
+// knows is a follower that fails while it is asked whether it follows a
+// link with a word in it.
+type knows struct {
+	*pages
+	not string
+}
+
+func (k knows) Follows(link string) bool {
+	if strings.Contains(link, k.not) {
+		panic("a follower's fault")
+	}
+	return k.pages.Follows(link)
+}
+
+// A link that brings out a fault as the app asks who follows it costs
+// neither its source nor any other link anything, a link left over before
+// neither, and the app's log hears of each.
+func TestAFaultOverOneLinkCostsThatLinkAlone(t *testing.T) {
+	st, _ := open(t)
+	p := &pages{}
+	col, _ := leftOver(t, st, p, "https://github.com/a/faulty", "https://github.com/a/fine")
+	col.Kinds[store.KindFeed] = Kind{Reader: posts()}
+	github := col.Kinds[store.KindGitHub]
+	github.Follow = knows{p, "faulty"}
+	col.Kinds[store.KindGitHub] = github
+	id := add(t, st, store.KindFeed, "https://github.com/b/faulty,https://github.com/b/fine")[0]
+	res, err := col.Collect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Found != 2 || res.Failed != 0 || res.Followed.Read != 2 || res.Followed.Late != 1 {
+		t.Errorf("found %d, %d failed, followed %+v, want both posts, no failure and both fine links read", res.Found, res.Failed, res.Followed)
+	}
+	if h := source(st, id).Health; len(h) != 1 || h[0].Error != "" {
+		t.Errorf("its source has %+v, want no failure", h)
+	}
+	if len(res.Faults) != 2 || res.Faults[0].Fault.String() != "a follower's fault" || !strings.Contains(res.Faults[0].Fault.Stack, "Follows") {
+		t.Errorf("the log hears of %+v, want both faults with where they were", res.Faults)
+	}
+}

@@ -112,7 +112,7 @@ func (x *X) Find(ctx context.Context, text, replyTo string) (id string, all bool
 	if me.Data == nil || !isID(me.Data.ID) {
 		return "", false, errors.New("X did not say which account the keys are for")
 	}
-	q := url.Values{"max_results": {strconv.Itoa(looked)}, "tweet.fields": {"referenced_tweets"}}
+	q := url.Values{"max_results": {strconv.Itoa(looked)}, "tweet.fields": {"note_tweet,referenced_tweets"}}
 	if replyTo != "" {
 		q.Set("since_id", replyTo)
 	}
@@ -129,7 +129,7 @@ func (x *X) Find(ctx context.Context, text, replyTo string) (id string, all bool
 		if !isID(p.ID) {
 			continue
 		}
-		if replyTo != "" && p.repliesTo(replyTo) || replyTo == "" && p.repliesTo("") && same(p.Text, text) {
+		if replyTo != "" && p.repliesTo(replyTo) || replyTo == "" && p.repliesTo("") && same(p.whole(), text) {
 			return p.ID, true, nil
 		}
 	}
@@ -147,6 +147,18 @@ type post struct {
 	ID         string      `json:"id"`
 	Text       string      `json:"text"`
 	Referenced []reference `json:"referenced_tweets"`
+	Note       *struct {
+		Text string `json:"text"`
+	} `json:"note_tweet"`
+}
+
+// whole is every word of p. X cuts the text of a post past Most, and gives
+// the whole of it beside the text, as the note it calls it.
+func (p post) whole() string {
+	if p.Note != nil && p.Note.Text != "" {
+		return p.Note.Text
+	}
+	return p.Text
 }
 
 // repliesTo says whether p answers the post id, or, for "", answers none.

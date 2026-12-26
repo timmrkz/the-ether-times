@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -529,6 +530,42 @@ func TestTheModelAnswersTwoAsksAtOnceWhereTheMemoryAllows(t *testing.T) {
 		if !strings.Contains(out, c.want) {
 			t.Errorf("with %d GiB the server is not started with%s: %q", c.total>>30, c.want, out)
 		}
+	}
+}
+
+// On a machine too small for a second copy of the weights the server works
+// from them in their file, and what has to be free is only what it holds
+// beside them.
+//
+// On the real disk: the stand-in llama-server is a program that is run, and its log is a file.
+func TestAServerThatReadsInPlaceNeedsNoRoomForTheWeights(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in for llama-server is a shell script")
+	}
+	const size = 40 << 20
+	dir := t.TempDir()
+	model := filepath.Join(dir, "of-its-own.gguf")
+	if err := os.WriteFile(model, make([]byte, size), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := heardSaying()
+	m.free = func() int64 { return size + workingAllowance - 1 }
+	if err := m.roomForModel(model, 16384); !errors.Is(err, ErrNoRoom) {
+		t.Errorf("a model that does not fit is taken to: %v", err)
+	}
+	m.ReadInPlace()
+	if err := m.roomForModel(model, 16384); err != nil {
+		t.Errorf("weights left in their file are asked room for: %v", err)
+	}
+	m.free = func() int64 { return workingAllowance - 1 }
+	if err := m.roomForModel(model, 16384); !errors.Is(err, ErrNoRoom) {
+		t.Errorf("what the server holds beside the weights is not asked room for: %v", err)
+	}
+	if out := launchStandInWith(t, dir, "model.gguf", false, (*Machine).ReadInPlace); !strings.Contains(out, " --no-repack") {
+		t.Errorf("the server is not told to leave the weights where they are: %q", out)
+	}
+	if out := launchStandIn(t, dir, "two"); strings.Contains(out, "--no-repack") {
+		t.Errorf("a server of the app is told to: %q", out)
 	}
 }
 

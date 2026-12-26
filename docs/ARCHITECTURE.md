@@ -60,11 +60,11 @@ rest.
 | 3 | `internal/research/` | a story's research, [one cycle](decisions/2026-12-15-research-on-a-story.md) of pages, each asked [why it happened](decisions/2026-12-24-why-a-story-happened.md), led on by links, [places and the web](decisions/2026-12-25-where-research-asks.md), [the archive](decisions/2026-12-16-research-searches-the-archive.md) or [a dashboard](decisions/2026-12-20-a-data-story-reads-what-moved-its-number.md) | a fact no page states, a tool the model picks, the brief itself |
 | 3 | `internal/brief/` | the brief as it goes out, worked out from the stored brief: its subject, its entries in the user's order, its reading time, its Markdown and the email's HTML, `Email`, the thread on X, `Thread`, and the checks before publishing. The one writer of the checks' results | a click, or a call to a newsletter service |
 | 3 | `internal/review/` | what the user does on Today, and the stories the app queues after a Collect, each act a line of the decision log, Undo and Redo read back from it, the brief as Today shows it. The one writer of a story's state, note, draft picked, the user's own wording, a story of the user's own, a source split out, a story merged in, a link fixed, what research found, and the brief's title, note and order, but on Mark sent | a rule about what the model says, which is the stories' |
-| 3 | `internal/timings/` | how the app does, read back from the lines of `timings.log`: the runs, the steps, what is usual for each part and what stands out, for the Performance page. See [the decision record](decisions/2026-12-25-the-performance-page-reads-the-timings.md) | a file it opens itself, or what a source or a story is called |
+| 3 | `internal/timings/` | how the app does, read back from the lines of `timings.log`: the runs, the steps, what is usual for each part, what stands out and [what the app takes of the Mac](decisions/2026-12-26-the-mac-is-read-as-work-begins-and-ends.md), for the Performance page. See [the decision record](decisions/2026-12-25-the-performance-page-reads-the-timings.md) | a file it opens itself, or what a source or a story is called |
 | 3 | `internal/quality/` | how good the briefs that went out are, counted from the briefs as they are kept: their areas, their mix, whom they told of before, their sources, what the user changed and what the fact check put right, for the Performance page. See [the decision record](decisions/2026-12-26-how-good-the-briefs-are-is-counted-from-them.md) | a number written down, a verdict on what is good, or a rule of the judge or the fact check |
 | 3 the collection and the sources | `internal/collect/` | the collection: every due source asked through its reader up to its cut-off, what was seen dropped, the new items written into the open brief, `Looker` for a note's links and `Budgets`, the one holder of a paid API's month and day. The writer of items collected, cursors, health, and the maps and Ethereum's shares the kind `data` gives | a reader of its own, a rule about one kind of source, or a story, which comes after it |
 | 3 | `internal/discover/` | the sources the app finds when Find sources is pressed or after each collection, the page research asks for, the homes of the biggest makers it adds, the field, its searches, and every source moved on by its yield after each collection. The one writer of a suggested source and of the app's own moves of a source's life | a rule about one kind of source, which the table of kinds gives, or the user's act on a source, which is a binding's through `store.Data.Live` |
-| 3 | `internal/sources/` | the one interface every kind of source is read through, `Reader`, and what the kinds share: `Fetch`, a paid API's budget, `Follower`, `PublicClient`, which reaches only the internet, and `Retold`, the sites left out. Each kind is a package under it. See [the decision record](decisions/2026-12-09-sources-read-through-one-interface.md) | a write of any file. A reader gives what it found and the cursor to carry on from, and the collection writes them |
+| 3 | `internal/sources/` | the one interface every kind of source is read through, `Reader`, and what the kinds share: `Fetch`, a paid API's budget, `Follower`, `Group`, `PublicClient`, which reaches only the internet, and `Retold`, the sites left out. Each kind is a package under it. See [the decision record](decisions/2026-12-09-sources-read-through-one-interface.md) | a write of any file. A reader gives what it found and the cursor to carry on from, and the collection writes them |
 | 3 | `internal/sources/x/` | X's API v2 read for posts, on the client it is handed: the accounts, a post a note links to, and the bookmarks of the account signed in, each post one the user picked for the brief. See [the decision record](decisions/2026-12-22-a-bookmark-on-x-is-a-pick.md) | the sign-in, which `cmd/ethertimes-app/` hands it from `internal/publish/x/`, or a post made |
 | 3 | `internal/sources/page/` | any web page read with no model, `Reader`, a `sources.Follower` on the client it is handed: its title, description, readable text, publishing day and the accounts it links to, for the links the user gives in a note, on `sources.PublicClient`, and the articles of the kind `site`. See [the decision record](decisions/2026-12-12-the-pages-a-note-links-to.md) | a rule about one site, which its kind gives, or a link on the page but an account's |
 | 4 what the app keeps | `internal/store/` | `ethertimes.json` with the settings, the shortcuts chosen, the sources, what each paid API spent, the searches of Find sources and the sites they leave out, the tags and what was typed over a suggested one, one folder for each brief, and the decision log, `decisions.jsonl`, see the package's own comment | anything about the screen or a binding |
@@ -87,7 +87,11 @@ Outside the picture, not shipped in the app: `frontend/preview/` holds
 the harness the interface is looked at in without the app,
 `cmd/ethertimes-release/` signs and publishes builds and answers what
 the workflows ask of GitHub, `internal/appbuild/` runs for `make` the
-steps of the build around the compiler, and the rest of `internal/`
+steps of the build around the compiler, `cmd/ethertimes-prompts/` over
+`internal/prompts/` tests the prompts on stories already decided, through
+`internal/stories/` and on a copy of the app's folder in memory, see
+[the decision record](decisions/2026-12-25-the-prompts-are-tested-outside-the-app.md),
+and the rest of `internal/`
 holds the checks and stand-ins the tests share.
 
 ## Where state lives
@@ -113,9 +117,10 @@ waiting for the day the two disagree.
 | what Updates follows and how a build comes, the open pull requests GitHub named last, and when each build it saw was made | `updates.json` and `update-order.json` in the app's folder, written whole | the app's Go side, `cmd/ethertimes-app/updates.go` and `building.go` |
 | the copy of the code Build on this Mac builds from | `~/Library/Caches/The Ether Times/source`, outside the app's folder, since it can always be fetched again | `updates/build`, through git |
 | an update on trial: the build before it, the build that last did not start, and how the last step that puts one in ended | the folder `update-before` and the files `update-failed.json` and `update-ended.json` in the app's folder, see [2026-11-28-a-build-that-does-not-start-is-undone.md](decisions/2026-11-28-a-build-that-does-not-start-is-undone.md) | the step that puts a build in place, `install.go`, and the build on trial as it starts and says it started, `trial.go` |
+| the answers the test of the prompts got, so a version is asked once | `~/Library/Caches/The Ether Times/prompts`, or the folder `KEEP` names, outside the app's folder, a file each, those older than 60 days removed at each run | `internal/prompts/`, `Runner`, never the app |
 | who holds the app's folder, an open copy of the app, one on its way out or a build going in, so nobody else touches it or the bundle | a lock on `open.lock` in the folder, held by the system until the process ends, and in the file what holds it, see [its record](decisions/2026-12-24-one-copy-of-the-app-on-its-folder.md) | the app as it starts, before anything else in the folder, and the step that moves the bundle, both through `cmd/ethertimes-app/running.go` |
 | the app's log | the log folder, rotated, see [LOGGING.md](LOGGING.md) | `cmd/ethertimes-app/applog.go` |
-| how long each step of a run took | `timings.log` beside the app's log, rotated, see [its record](decisions/2026-12-25-every-step-of-a-run-is-timed.md) | `cmd/ethertimes-app/timings.go`, from the spans of `engine/trace/` |
+| how long each step of a run took, and what the app held of the Mac then | `timings.log` beside the app's log, rotated, see [its record](decisions/2026-12-25-every-step-of-a-run-is-timed.md) | `cmd/ethertimes-app/timings.go`, from the spans of `engine/trace/` |
 | which brief Today shows, when it is an earlier one chosen by the arrows or the calendar | memory, in the app's Go side, kept for as long as the app is open and ended by a newer brief, so the app opens on the newest | `cmd/ethertimes-app/today.go`, `ShowBrief`. What takes work is the store's rule, not this choice's, see [the brief's record](decisions/2026-12-11-the-brief-and-publishing.md#later-the-arrows-and-the-calendar-in-the-title-bar) |
 | what is on screen | the interface's stores in `frontend/src/lib/` | from what Go sends, and over it [what the hand is typing into a story](decisions/2026-12-24-what-is-typed-lies-over-today.md), until Go has it |
 | words typed on Today that are not saved yet | memory, in the window, with the call that saves them, until it went through or nothing takes them any more, see [its record](decisions/2026-12-24-typed-words-wait-until-they-are-saved.md) | the fields of Today, through `today.saves`, `frontend/src/lib/saves.svelte.ts` |
@@ -222,7 +227,11 @@ which reads this file.
    check the mode, and by the review.
 5. A call that goes wrong fails itself, not the app. Held by a recover
    at each place work comes into the Go side, and by the app's
-   `PanicHandler` for the callbacks of Wails.
+   `PanicHandler` for the callbacks of Wails. A recover holds for its own
+   goroutine alone, so work side by side runs in a `sources.Group`, which
+   raises a fault where the work was started, or recovers by itself. Held
+   by `TestNoGoroutineTakesTheAppDown` in `internal/sources` for
+   `internal/` and `updates/`.
 6. Every path is judged by where it really leads, inside the app's
    folder. Held by `SafeChild` in `engine/fileio/` and its tests and
    fuzz target. The updates write outside it, each to a place of its
@@ -275,6 +284,11 @@ other side relies on, and the pull request says so.
   and a newer build both read. What a build does not know in
   `ethertimes.json` it writes back as it was, `store.Newer`.
 - The update feed, which the builds people run read.
+- The flags, `prompts.Set` and `prompts.Answer`, which the test of the
+  prompts hands from this checkout to the version it compares with, so a
+  merged version reads them for good. Held by the recorded files in
+  `internal/prompts/testdata/`.
+- What a report of a problem holds, which `prompts.Read` reads.
 - The names and fields of `timings.log`, see Timings in
   [LOGGING.md](LOGGING.md#timings). Lines of older builds stay for weeks, so
   a step renamed is two steps to whatever reads them, the Performance page

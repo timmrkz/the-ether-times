@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"ethertimes/engine/timed"
+	"ethertimes/engine/trace"
 
 	"github.com/gen2brain/malgo"
 	"github.com/rs/zerolog"
@@ -183,6 +184,11 @@ type recording struct {
 	// speechOpener.
 	speech  func(dir string) (engine.Recognizer, error)
 	started time.Time
+	// timed is its run in the timings, from the press to the last words
+	// written down, on ctx, which callOff ends when it is dropped.
+	ctx     context.Context
+	timed   *trace.Span
+	callOff context.CancelFunc
 	// act is what the person did that started it, which its log lines
 	// carry, not whatever they are at by the time it is written down.
 	act string
@@ -450,12 +456,15 @@ func (f *EtherTimes) Listen(who string) (int, error) {
 	quiet := cmp.Or(l.quiet, listenQuiet)
 	l.running.Go(func() { l.write(r, dir, every, quiet) })
 	l.running.Go(func() { l.measure(r) })
+	_, opens := trace.Start(r.ctx, "open the microphone")
 	err = l.asks().may()
 	asking := time.Since(r.started).Round(time.Millisecond)
 	if err == nil {
 		err = r.mic.start(r.heard)
 	}
+	opens.End(err)
 	if err != nil {
+		r.timed.End(err)
 		l.drop(r)
 		var refused micRefused
 		if errors.As(err, &refused) {
@@ -509,6 +518,8 @@ func (l *listening) begin(st *store, who string) (*recording, string, error) {
 	l.last = nil
 	r := &recording{id: l.count, who: who, mic: mic(), speech: st.speechOpener(), started: time.Now(), act: theLog.acting(), most: cmp.Or(l.most, listenMost), running: &l.running,
 		peak: -200, live: make(chan struct{}), over: make(chan struct{}), ended: make(chan struct{}), written: make(chan writtenDown, 1)}
+	r.ctx, r.callOff = context.WithCancel(context.Background())
+	r.ctx, r.timed = startTimed(r.ctx, "dictate", true)
 	l.now = r
 	return r, dir, nil
 }
@@ -591,6 +602,10 @@ func (l *listening) write(r *recording, dir string, every, quiet time.Duration) 
 	defer close(r.over)
 	defer func() { r.written <- out }()
 	defer func() {
+		r.timed.End(out.err)
+		r.callOff()
+	}()
+	defer func() {
 		if caught := recover(); caught != nil {
 			r.line(zerolog.ErrorLevel).Interface("panic", caught).Msg("the speech model stopped unexpectedly")
 			out = writtenDown{err: fmt.Errorf("the speech model stopped unexpectedly: %v", caught)}
@@ -610,7 +625,9 @@ func (l *listening) write(r *recording, dir string, every, quiet time.Duration) 
 			return
 		}
 	}
+	_, load := trace.Start(r.ctx, "load the speech model")
 	rec, err := r.speech(dir)
+	load.End(err)
 	if err != nil {
 		r.line(zerolog.ErrorLevel).Err(err).Msg("the speech model could not load")
 		out.err = fmt.Errorf("the speech model could not load: %s", err)
@@ -895,11 +912,13 @@ func (l *listening) finish(r *recording, rec engine.Recognizer, said []string, s
 		return writtenDown{}
 	}
 	hearing := time.Now()
+	_, rest := trace.Start(r.ctx, "write down the rest")
+	defer rest.End(nil)
 	// What was said and a pause after it, not the silence beyond, see
 	// write.
 	samples = samples[:min(len(samples), r.spoken()+engine.SettleSamples)]
-	if _, rest := heardAround(rec, samples, settled, settled); rest != "" {
-		said = append(said, rest)
+	if _, heard := heardAround(rec, samples, settled, settled); heard != "" {
+		said = append(said, heard)
 	}
 	// How much and how long, never what was said: that goes into the
 	// report only if the person keeps it there.
@@ -985,7 +1004,9 @@ func (f *EtherTimes) BreakListening(recording, pieces int) {
 
 // CancelListening ends the recording and drops what was said, at once,
 // without waiting for the speech model, when Report a Problem goes while
-// it listens. Escape keeps what was said.
+// it listens and on the app's way out. Escape keeps what was said. Its run
+// in the timings ends here too, since the speech model may still be at
+// work when the app is gone.
 func (f *EtherTimes) CancelListening() {
 	l := &f.listening
 	r, _ := l.take()
@@ -993,6 +1014,8 @@ func (f *EtherTimes) CancelListening() {
 		return
 	}
 	r.dropped.Store(true)
+	r.callOff()
+	r.timed.End(nil)
 	r.hush()
 	close(r.ended)
 	r.line(zerolog.InfoLevel).Msg("the recording was dropped")

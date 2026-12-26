@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 	"ethertimes/internal/publish"
 	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // fakeGhost stands in for Ghost in the app's tests and the walks' bridge: the
@@ -652,4 +655,51 @@ func substackOnly(d *istore.Data) error {
 		}
 	}
 	return nil
+}
+
+// Drafts the fact check did not answer for do not look like checked ones:
+// the story's research log says so under the drafts of the run, for
+// research and for Write alike, and that a later Write's were checked,
+// issue 597.
+func TestTheResearchLogSaysTheDraftsWereNotChecked(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	before := mustToday(t, s)
+	id := before.LeftOut[0].ID
+	var answers atomic.Bool
+	good := checksWords("nothing says this", nil)
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		if a.Choices != nil && !answers.Load() {
+			return "", errors.New("the language model gave no answer")
+		}
+		return good(ctx, a)
+	}
+	says := func() []string {
+		t.Helper()
+		st, err := s.Story(id)
+		if err != nil || st.Research == nil {
+			t.Fatalf("no research on the story: %v", err)
+		}
+		run := st.Research.Runs[0]
+		var out []string
+		for _, step := range run.Steps {
+			if step.What == istore.StepCheck {
+				out = append(out, fmt.Sprintf("failed %v found %v over the drafts %v", step.Failed, step.Found, step.At.After(run.Drafted)))
+			}
+		}
+		return out
+	}
+	if _, err := s.Research(id); err != nil {
+		t.Fatal(err)
+	}
+	if got := says(); !slices.Equal(got, []string{"failed true found false over the drafts false"}) {
+		t.Errorf("after research the log says %q", got)
+	}
+	answers.Store(true)
+	if _, err := s.Redraft(id, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := says(); len(got) != 2 || !strings.HasPrefix(got[0], "failed false found true") {
+		t.Errorf("after a Write whose drafts were checked the log says %q", got)
+	}
 }

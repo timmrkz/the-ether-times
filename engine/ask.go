@@ -56,8 +56,9 @@ type Question struct {
 	// is 0 and Temperature nil.
 	Seed        int64
 	Temperature *float64
-	// Choices are the words to say how sure the model was of, wherever
-	// the answer holds one of them, see Answer.Odds, nil for none.
+	// Choices are the words, or the whole numbers, to say how sure the
+	// model was of, wherever the answer holds one of them, see
+	// Answer.Odds, nil for none.
 	Choices []string
 }
 
