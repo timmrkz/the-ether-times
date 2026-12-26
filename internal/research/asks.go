@@ -226,8 +226,12 @@ func narrowSchema(core bool, least, most int) string {
 
 // sorted is what a sorting did to the file: the new facts that entered
 // it, the facts the model dropped, and those the app cut to hold the
-// file to maxFacts and maxWords when the model dropped too few.
-type sorted struct{ added, dropped, cut int }
+// file to maxFacts and maxWords when the model dropped too few. unfit says
+// the model's answer did not fit, so the app sorted alone.
+type sorted struct {
+	added, dropped, cut int
+	unfit               bool
+}
 
 // narrow sorts the pool of new facts into the file. The model answers
 // only what changes: the facts that leave and the new ones that repeat
@@ -239,7 +243,8 @@ type sorted struct{ added, dropped, cut int }
 // few the app cuts the newest of those the file does not need first. A fact
 // enters only from the pool, so none comes without its page. answers
 // are the questions the pool's facts answer, by question: a fact that
-// repeats another answers by the one it repeats.
+// repeats another answers by the one it repeats. An answer that does not
+// fit drops nothing and costs no fact, only what there is no room for.
 func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers map[int][]int) (sorted, error) {
 	var w strings.Builder
 	if st.story != "" {
@@ -260,7 +265,8 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 		system += coreAsk
 	}
 	got, err := ask[narrowed](ctx, r.Model, "the sorting of the facts", stories.Ask{System: system, User: w.String(), Schema: narrowSchema(core, least, n), MaxTokens: 1000})
-	if err != nil {
+	unfit := errors.Is(err, ErrNoFit)
+	if err != nil && !unfit {
 		return sorted{}, err
 	}
 	all := append(slices.Clone(st.res.Facts), pool...)
@@ -406,14 +412,19 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 		}
 	}
 	st.res.Facts = facts
-	if core {
+	switch {
+	case core && unfit:
+		// The next sorting writes it. Until then the story is what its
+		// headline says, so the drafts and the bridges know it.
+		st.res.Core = cmp.Or(st.res.Core, oneLine(st.headline, 400))
+	case core:
 		// The model numbers its text by the facts it was shown, "[6, 15]"
 		// or "(21, 44)", and a draft copied those numbers as footnotes,
 		// report of 16 December 2026.
 		st.res.Core, st.cored = oneLine(stories.Uncited(got.Core), 400), true
 	}
 	st.res.Untold = true
-	return sorted{added: added, dropped: len(drop), cut: cut}, nil
+	return sorted{added: added, dropped: len(drop), cut: cut, unfit: unfit}, nil
 }
 
 // told is what is written from the whole file, for the drafts and the

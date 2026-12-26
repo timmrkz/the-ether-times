@@ -554,3 +554,15 @@ of a forum or a repository was enough.
 - Accepted: a run reads on where a wrong sentence used to stop it, and the
   plan writes more. The model still misses some answers it is asked for in
   an odd way, and those questions stay open with their facts in the file.
+
+## Later: an answer that does not fit
+
+Two researches of 24 December 2026 ended at a plan of the model that did not
+fit, one with two whole turns of facts, and neither story got its drafts.
+
+- **A run needs no answer to go on.** Without a plan it reads the next links
+  in the order it has and calls no question not found that nobody held beside
+  the facts. Without a sorting it keeps every fact there is room for, and the
+  core is the story's headline until the next sorting writes one. Nothing is
+  asked a third time. Only a model that cannot be reached, or a stop, ends a
+  run.

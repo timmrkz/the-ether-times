@@ -1,6 +1,7 @@
 package research
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1622,22 +1623,92 @@ func TestAFailedRunKeepsItsWholeTurns(t *testing.T) {
 		items[0].Links = append(items[0].Links, link)
 	}
 	plans := 0
-	m := &model{narrow: keepAll, note: func(string) string {
+	m := &model{narrow: keepAll, plan: noPlan, note: func(string) string {
 		return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[]}],"links":[],"note":"x"}`
-	}, plan: func(user string) string {
-		plans++
-		if plans > 1 {
-			return "not an answer"
-		}
-		return noPlan(user)
 	}}
-	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?", "Why?", "For whom?"}}
+	gone := func(ctx context.Context, a stories.Ask) (string, error) {
+		if strings.HasPrefix(a.System, askSystem) {
+			if plans++; plans > 1 {
+				return "", errors.New("the language model is gone")
+			}
+		}
+		return m.ask(ctx, a)
+	}
+	run := Run{Model: gone, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?", "Why?", "For whom?"}}
 	res, c, err := run.Research(context.Background(), s, items)
 	if err == nil {
 		t.Fatalf("a run whose second turn failed did not fail: %+v %+v", c, m.asks)
 	}
 	if c.Turns != 1 || res.Turns != 1 || len(res.Facts) == 0 || len(res.Trail) == 0 {
 		t.Errorf("turns %d/%d, %d facts, %d pages read, want the first turn kept", c.Turns, res.Turns, len(res.Facts), len(res.Trail))
+	}
+}
+
+// A plan, a sorting or the last check that does not fit costs the run that
+// answer and nothing it found: it reads on, keeps its facts, asks nothing a
+// third time and ends as any other. Two researches ended at one on 24
+// December 2026, 18:08 and 18:47, the first with two whole turns of facts,
+// and neither story got its drafts.
+func TestARunGoesOnWithoutAnAnswerThatFits(t *testing.T) {
+	t.Parallel()
+	const cutOff = `{"open":[{"question":1,"says":"on Mon`
+	for name, c := range map[string]struct {
+		narrow, plan, check string
+		core                string
+		unsorted, unplanned []bool
+	}{
+		"the plan":       {plan: cutOff, core: "A devnet started", unsorted: []bool{false, false, false, false}, unplanned: []bool{true, true, true, false}},
+		"the last check": {check: cutOff, core: "A devnet started", unsorted: []bool{false, false, false, false}, unplanned: []bool{false, false, false, true}},
+		"the sorting":    {narrow: cutOff, core: "Devnet 3 starts", unsorted: []bool{true, true, true, true}, unplanned: []bool{false, false, false, false}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, items := story()
+			s.Headline = "Devnet 3 starts"
+			read := pages{}
+			for i := range 20 {
+				link := fmt.Sprintf("https://client%d.example/devnet", i)
+				read[link] = Page{Text: fmt.Sprintf("Client %d started devnet 3 on Monday.", i)}
+				items[0].Links = append(items[0].Links, link)
+			}
+			or := func(answer, fits string) func(string) string {
+				return func(string) string { return cmp.Or(answer, fits) }
+			}
+			// A plan that names links, so its question stays open.
+			const reads = `{"open":[{"question":1,"says":"","facts":[],"links":[1,2,3,4,5,6,7,8]}],"own":[]}`
+			m := &model{narrow: or(c.narrow, keepAll("")), plan: or(c.plan, reads), check: or(c.check, noPlan("")), note: func(string) string {
+				return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[]}],"links":[]}`
+			}}
+			var turns []Turn
+			run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?", "For whom?", "How does it work?", "Since when?", "Who says so?", "Who disagrees?", "What next?"}, Told: func(t Turn) { turns = append(turns, t) }}
+			res, count, err := run.Research(context.Background(), s, items)
+			if err != nil {
+				t.Fatalf("one answer that did not fit ended the run: %v", err)
+			}
+			if count.Turns != maxTurns || len(turns) != maxTurns || len(res.Facts) != count.Facts || count.Facts < 2*perTurn {
+				t.Fatalf("%d turns, %d told, %d facts in the file of %d found, want all %d turns read and every fact kept", count.Turns, len(turns), len(res.Facts), count.Facts, maxTurns)
+			}
+			for i, told := range turns {
+				if told.Unsorted != c.unsorted[i] || told.Unplanned != c.unplanned[i] {
+					t.Errorf("turn %d says unsorted %v, unplanned %v, want %v and %v", i+1, told.Unsorted, told.Unplanned, c.unsorted[i], c.unplanned[i])
+				}
+			}
+			if res.Core != c.core {
+				t.Errorf("the core is %q, want %q", res.Core, c.core)
+			}
+			if q := res.Questions[0]; c.check != "" && q.State != store.QuestionOpen {
+				t.Errorf("%q, which the last check never held beside the facts, is %s, want it open", q.Text, q.State)
+			}
+			want := map[string]int{"narrow": maxTurns, "ask": maxTurns - 1, "check": 1}
+			for ask, answer := range map[string]string{"narrow": c.narrow, "ask": c.plan, "check": c.check} {
+				if answer != "" {
+					want[ask] *= tries
+				}
+				if m.asks[ask] != want[ask] {
+					t.Errorf("%s was asked %d times, want %d", ask, m.asks[ask], want[ask])
+				}
+			}
+		})
 	}
 }
 
