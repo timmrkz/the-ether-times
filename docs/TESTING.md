@@ -123,6 +123,23 @@ What it cannot say:
   model wrote it. Research, grouping and the fact check alone are not tested
   yet.
 
+A prompt the test does not have is added to it by the pull request that
+changes it, so nobody tests it by hand again. It takes five things in
+`internal/prompts`:
+
+1. What is right. The answer has to be in the report already: what the user
+   did, or what the app found out later. Without one there is nothing to count.
+2. A constant for its name, with how many stories it is asked about in
+   `defaults` of `cmd/ethertimes-prompts`.
+3. In `Pick`, the stories that hold such an answer, a few from each day.
+4. In `Runner.one`, a call of the app's own code that asks the prompt, never a
+   copy of its words, and what it gave in `Answer`.
+5. In `measures`, its rows, the first the one that says which version is
+   better, and in the table above what each counts.
+
+Everything else, the two versions, the kept answers, the chance and the
+verdict, is there for every prompt.
+
 `PROMPTFLAGS="-times 4"` asks about each story more often, and `BASE=v2`
 compares with another version. `-show` prints every story with every answer.
 That has the words of the briefs in it and stays on your own screen, while the
