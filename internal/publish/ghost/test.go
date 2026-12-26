@@ -59,15 +59,15 @@ func (g *Ghost) Test(ctx context.Context, p publish.Post) (publish.SentTest, err
 	g.clear(ctx)
 	d := draftOf(p)
 	d.Title, d.Slug, d.EmailOnly = "[TEST] "+p.Subject, testSlug+slugOf(p.Marker), true
-	id, err := g.make(ctx, d)
+	made, err := g.make(ctx, d)
 	if err != nil {
 		return publish.SentTest{}, err
 	}
-	if err := g.sendTo(ctx, id, member, letter); err != nil {
-		g.remove(ctx, id)
+	if err := g.sendTo(ctx, made, member, letter); err != nil {
+		g.remove(ctx, made.ID)
 		return publish.SentTest{}, err
 	}
-	return publish.SentTest{ID: id, To: to}, nil
+	return publish.SentTest{ID: made.ID, To: to}, nil
 }
 
 // step is a change of how a post stands and of nothing else in it.
@@ -77,20 +77,16 @@ type step struct {
 	UpdatedAt   string          `json:"updated_at"`
 }
 
-// sendTo emails the post id to the subscriber member alone. Ghost emails
+// sendTo emails the draft was to the subscriber member alone. Ghost emails
 // everybody when a call names no one, so the post is first scheduled for
 // far ahead with whom it is for, and goes out only once Ghost says that it
 // holds that one subscriber: Ghost keeps whom a scheduled post is for as
 // it goes out.
-func (g *Ghost) sendTo(ctx context.Context, id, member string, letter newsletter) error {
-	was, err := g.read(ctx, id)
-	if err != nil {
-		return err
-	}
+func (g *Ghost) sendTo(ctx context.Context, was post, member string, letter newsletter) error {
 	one := "id:'" + member + "'"
 	turn := func(to step, more string) (post, error) {
 		var got posts
-		if err := g.call(ctx, http.MethodPut, "/posts/"+id+"/?formats=plaintext"+more, map[string][]step{"posts": {to}}, &got); err != nil {
+		if err := g.call(ctx, http.MethodPut, "/posts/"+was.ID+"/?formats=plaintext"+more, map[string][]step{"posts": {to}}, &got); err != nil {
 			return post{}, err
 		}
 		if len(got.Posts) != 1 {
@@ -103,7 +99,7 @@ func (g *Ghost) sendTo(ctx context.Context, id, member string, letter newsletter
 	if err != nil {
 		return err
 	}
-	if held.ID != id || held.Status != "scheduled" || held.Segment != one || !held.EmailOnly {
+	if held.ID != was.ID || held.Status != "scheduled" || held.Segment != one || !held.EmailOnly {
 		return errors.New("Ghost did not hold the test for one subscriber alone, so it was not sent")
 	}
 	_, err = turn(step{"published", json.RawMessage("null"), held.UpdatedAt}, "")

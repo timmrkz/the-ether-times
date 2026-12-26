@@ -150,19 +150,20 @@ var notSlug = regexp.MustCompile(`[^a-z0-9]+`)
 func (g *Ghost) Create(ctx context.Context, p publish.Post) (string, error) {
 	d := draftOf(p)
 	d.Slug = slugOf(p.Marker)
-	return g.make(ctx, d)
+	made, err := g.make(ctx, d)
+	return made.ID, err
 }
 
-// make makes the post d and gives its ID.
-func (g *Ghost) make(ctx context.Context, d draft) (string, error) {
+// make makes the post d and gives it as Ghost holds it.
+func (g *Ghost) make(ctx context.Context, d draft) (post, error) {
 	var made posts
 	if err := g.call(ctx, http.MethodPost, "/posts/?source=html&formats=plaintext", map[string][]draft{"posts": {d}}, &made); err != nil {
-		return "", err
+		return post{}, err
 	}
 	if len(made.Posts) != 1 || !isID(made.Posts[0].ID) {
-		return "", errors.New("Ghost made the draft and named no ID for it")
+		return post{}, errors.New("Ghost made the draft and named no ID for it")
 	}
-	return made.Posts[0].ID, nil
+	return made.Posts[0], nil
 }
 
 // Update makes the draft id equal to p.
