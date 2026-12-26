@@ -142,9 +142,9 @@ func TestAFindingIsAnItemThatSaysItsNumbers(t *testing.T) {
 	if it.Title != s.Name+" passes $100 billion for the first time" {
 		t.Errorf("title %q", it.Title)
 	}
-	// A milestone tells no span before it: its day, its record and the
-	// round number passed, see TestAChartFindingTellsOneSpan.
-	if want := s.Name + " was $101 billion on 11 March 2026. Its record: $101 billion on 11 March 2026. It was never over $100 billion before."; it.Text != want {
+	// A milestone tells its day, what it stood at 30 days and a year before,
+	// its record and the round number passed.
+	if want := s.Name + " was $101 billion on 11 March 2026. 30 days before: $80 billion, +26 %. A year before: $79.8 billion, +27 %. Its record: $101 billion on 11 March 2026. It was never over $100 billion before."; it.Text != want {
 		t.Errorf("text %q, want %q", it.Text, want)
 	}
 	if len(it.Series.Values) != Kept || it.Series.Values[Kept-1] != 101e9 || !it.Series.Day(Kept-1).Equal(it.At) {
@@ -340,7 +340,9 @@ func FuzzLists(f *testing.F) {
 // so every draft of it tells the same way. A week, 30 days and a year
 // told side by side could point opposite ways, as a list's week and 30
 // days did in the report of 18 December 2026: here the week fell 20 %
-// while the 30 days and the year before rose 20 %.
+// while the 30 days and the year before rose 20 %. So a move says a year
+// that went the other way with the word still, and a record, a round
+// number and a year's high or low only the spans that went their way.
 func TestAChartFindingTellsOneSpan(t *testing.T) {
 	values := then(calm(380, 100, 0), 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 140, 140, 130, 130, 125, 125, 120)
 	s := made(values)
@@ -351,13 +353,15 @@ func TestAChartFindingTellsOneSpan(t *testing.T) {
 		want string
 	}{
 		{"a week's fall", Finding{Rule: RuleMove, At: at, Day: s.Day(at), Change: 120.0/150 - 1, Days: 7, Series: s},
-			"The value locked was $120 on 3 February 2025. A week before: $150, -20 %."},
+			"The value locked was $120 on 3 February 2025. A week before: $150, -20 %. Before that it had risen from $100 on 28 December 2024. It is still 20 % higher than a year before, when it was $100. It is 20 % under its record"},
 		{"a day's fall", Finding{Rule: RuleMove, At: at, Day: s.Day(at), Change: 120.0/125 - 1, Days: 1, Series: s},
 			"The value locked was $120 on 3 February 2025. A day before: $125, -4 %."},
 		{"the move a walk brings", Finding{Rule: RuleWeek, At: at, Day: s.Day(at), Change: 120.0/150 - 1, Days: 7, Series: s},
 			"The value locked was $120 on 3 February 2025. A week before: $150, -20 %."},
 		{"a record", Finding{Rule: RuleRecord, At: at - 7, Day: s.Day(at - 7), Up: true, Series: s},
-			"The value locked was $150 on 27 January 2025."},
+			"The value locked was $150 on 27 January 2025. 30 days before: $100, +50 %. A year before: $100, +50 %. Its record"},
+		{"a record low over 30 days higher", Finding{Rule: RuleYear, At: at, Day: s.Day(at), Up: false, Series: s},
+			"The value locked was $120 on 3 February 2025. It is 20 % under its record"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := tc.f.text("The value locked")
@@ -365,7 +369,7 @@ func TestAChartFindingTellsOneSpan(t *testing.T) {
 				t.Errorf("text %q, want it to start %q", got, tc.want)
 			}
 			for _, other := range []string{"30 days before", "A year before", "A week before", "A day before"} {
-				if strings.Count(got, "before:") > 1 || (!strings.Contains(tc.want, other) && strings.Contains(got, other+":")) {
+				if !strings.Contains(tc.want, other) && strings.Contains(got, other+":") {
 					t.Errorf("text %q tells %s too", got, other)
 				}
 			}
@@ -451,5 +455,44 @@ func TestATurnComesAfterAMonthOneWay(t *testing.T) {
 	back = append(back, back[len(back)-days]+1)
 	if f, ok := turnOn(back, len(back)-1, days); !ok || !f.Up {
 		t.Errorf("grew after a month of shrinking: %+v, %v", f, ok)
+	}
+}
+
+// A move as large as ones that came every month is said to be nothing rare,
+// and one that came every five months is not.
+func TestAMoveThatComesOftenIsNothingRare(t *testing.T) {
+	t.Parallel()
+	for every, want := range map[int]bool{30: true, 140: false} {
+		v := calm(900, 1e6, 0)
+		for i := every; i < len(v); i += every {
+			v[i] = 2e6
+		}
+		v = append(v, 2e6)
+		s := made(v)
+		i := len(v) - 1
+		f := Finding{Rule: RuleMove, At: i, Day: s.Day(i), Up: true, Change: 1, Days: 7, Series: s}
+		if got := strings.Contains(f.text("Fees"), " So it is nothing rare for this number."); got != want {
+			t.Errorf("a doubling every %d days: %v, want %v in %q", every, got, want, f.text("Fees"))
+		}
+	}
+}
+
+// The record is told with how far under it the number is.
+func TestTheRecordSaysHowFarItIs(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		now, record float64
+		want        string
+	}{
+		{35, 802, "It is 96 % under its record"},
+		{7.06, 22.8, "It is 69 % under its record"},
+		{3501, 465_000, "It is less than 1 % of its record"},
+		{95, 100, "Its record"},
+		{100, 100, "Its record"},
+		{0, 0, "Its record"},
+	} {
+		if got := ofRecord(tc.now, tc.record); got != tc.want {
+			t.Errorf("%v of a record %v is %q, want %q", tc.now, tc.record, got, tc.want)
+		}
 	}
 }

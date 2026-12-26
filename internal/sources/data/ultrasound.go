@@ -64,7 +64,7 @@ var ultrasound = site{
 			name: named("Base fee on Ethereum, daily average"), unit: Gwei, least: 0.01,
 			parse: parseUltrasound(ultrasoundFee), rules: &feeRules},
 		"supply": {address: fixedAddress(ultrasoundSupply), page: fixedAddress(ultrasoundPage),
-			name: named("ETH supply"), unit: ETHWhole,
+			name: named("ETH supply"), unit: ETHWhole, either: true,
 			parse: parseUltrasound(ultrasoundSupplied), rules: &supplyRules},
 	},
 	fixed: []store.Place{

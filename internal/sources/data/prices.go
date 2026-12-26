@@ -78,7 +78,8 @@ type quote struct {
 }
 
 // The addresses the asset list is read from: DefiLlama's protocols, its
-// index of chains, its chains with their tokens, and its prices.
+// index of chains, its chains with their tokens, and its prices, beside
+// ETHBEAT's list of layer 2s, ethbeatProjects.
 const (
 	llamaAll         = "https://api.llama.fi/protocols"
 	llamaAllMost     = 32 << 20
@@ -103,6 +104,15 @@ const (
 // December 2026, about one story in two days over 80 assets.
 const priceBar = 2.5
 
+// tokenOver is how much a token's price is told to stand out by less than
+// it was found to, 7 days in powers of ten. Its rarity is counted in days,
+// and a dashboard's in weeks, so a token's fall seen once a year stood at
+// 2.6 beside a layer 2's transactions seen once in two years at 2.0. From
+// 22 to 26 December 2026 four of the ten data stories the app queued were a
+// price or a coin off its dollar, and the user rejected all four. ETH's own price, a coin off
+// its dollar and a gap between exchanges are news by the day.
+var tokenOver = math.Log10(week)
+
 // pricesAtOnce is how many assets of a venue are read at once.
 const pricesAtOnce = 4
 
@@ -117,8 +127,9 @@ var coinbase = site{
 	Name:    "Coinbase",
 	Section: "defi",
 	// 1 and 3: ETH against bitcoin, see crosses. 2: coins held at a
-	// dollar, see pegs.go.
-	version: 3,
+	// dollar, see pegs.go. 4: only the layer 2s ETHBEAT lists too, see
+	// layerTokens.
+	version: 4,
 	kinds: exchangeKinds(kind{
 		address: func(product string) string {
 			return coinbaseCandles(product, time.Time{}, time.Time{})
@@ -132,6 +143,7 @@ var coinbase = site{
 		llamaAll:        {most: llamaAllMost, cut: protocolsCut},
 		llamaChains:     {most: llamaChainsMost, cut: assetsIndexCut},
 		llamaStableList: {most: pegsMost, cut: pegsCut},
+		ethbeatProjects: {most: sources.MaxAnswer, cut: runningCut},
 	},
 	venue: &venue{
 		stats:   "https://api.exchange.coinbase.com/products/stats",
@@ -365,10 +377,11 @@ func assetsIndexCut(doc []byte) ([]byte, error) {
 // ethereumAssets is every asset DefiLlama counts as Ethereum's, by its
 // CoinGecko ID: ETH, the token of each app, a protocol or its parent,
 // with assetLeast or more locked, assetShare of it on Ethereum and the
-// chains on it, and the token of each chain on Ethereum. protocols is
-// the cut of its protocols, config its index of chains, and chains its
-// chains with their tokens.
-func ethereumAssets(protocols, config, chains []byte) (map[string]asset, error) {
+// chains on it, and the token of each chain on Ethereum that ETHBEAT lists
+// too, see layerTokens. protocols is the cut of its protocols, config its
+// index of chains, chains its chains with their tokens, and projects
+// ETHBEAT's layer 2s and 3s.
+func ethereumAssets(protocols, config, chains, projects []byte) (map[string]asset, error) {
 	on, err := sources.ParseChains(config)
 	if err != nil {
 		return nil, err
@@ -381,6 +394,10 @@ func ethereumAssets(protocols, config, chains []byte) (map[string]asset, error) 
 		Parents []cutParent `json:"parentProtocols"`
 	}
 	if err := decode(config, &index); err != nil {
+		return nil, err
+	}
+	layers, err := layerTokens(projects)
+	if err != nil {
 		return nil, err
 	}
 	parents := map[string]cutParent{}
@@ -435,11 +452,44 @@ func ethereumAssets(protocols, config, chains []byte) (map[string]asset, error) 
 		return nil, err
 	}
 	for _, c := range tokens {
-		if _, ok := slices.BinarySearch(on, c.Name); ok && c.Name != "Ethereum" && c.Gecko != nil && c.Symbol != nil {
+		if _, ok := slices.BinarySearch(on, c.Name); ok && c.Name != "Ethereum" && c.Gecko != nil && c.Symbol != nil && layers(c.Name, *c.Symbol) {
 			add(asset{gecko: *c.Gecko, symbol: *c.Symbol, name: c.Name})
 		}
 	}
 	return out, nil
+}
+
+// layerTokens reads ETHBEAT's layer 2s and 3s, projects, and says whether
+// one of them that still runs has the token symbol of the chain name:
+// ETHBEAT names it as the project's own or as what its fees are paid in, or
+// it lists the chain and the token bears the chain's name, as MegaETH's
+// MEGA does.
+//
+// DefiLlama alone is not enough. On 26 December 2026 it still had Movement
+// as a layer 2, a chain of its own by then, and its token's jump of 42 %
+// stood in Queued: "Nothing should be ranked high or even collected in the
+// first place that is not about Ethereum". It names an exchange's token,
+// Bitget's, as Morph's too, and the tokens of a dozen layer 2s that ended.
+func layerTokens(projects []byte) (func(name, symbol string) bool, error) {
+	v, err := readEthbeatProjects(projects)
+	if err != nil {
+		return nil, fmt.Errorf("ETHBEAT's layer 2s: %w", err)
+	}
+	fold := func(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+	tokens, names := map[string]bool{}, map[string]bool{}
+	for _, p := range v {
+		if !p.running() {
+			continue
+		}
+		names[fold(p.Name)] = true
+		for _, t := range slices.Concat(p.Gas, p.Associated) {
+			tokens[fold(t)] = true
+		}
+	}
+	return func(name, symbol string) bool {
+		name, symbol = fold(name), fold(symbol)
+		return symbol != "" && (tokens[symbol] || strings.HasPrefix(name, symbol) && (names[name] || names[symbol]))
+	}, nil
 }
 
 // parseLlamaPrices reads DefiLlama's current prices, by CoinGecko ID.
@@ -467,7 +517,7 @@ func parseLlamaPrices(doc []byte) (map[string]float64, error) {
 // its symbol with another is never read for it. Each place already on
 // the map keeps when it was visited. It asks for answers through fetch.
 func (st site) remapPrices(fetch func(address string) ([]byte, error), m *store.Map, briefs int) error {
-	var docs [6][]byte
+	var docs [7][]byte
 	stables := ""
 	if _, ok := st.kinds["peg"]; ok {
 		stables = llamaStableList
@@ -475,7 +525,7 @@ func (st site) remapPrices(fetch func(address string) ([]byte, error), m *store.
 	// Without DefiLlama's stablecoins the assets are still mapped, and
 	// the coins the map had are kept, see below.
 	var stablesErr error
-	for i, address := range []string{llamaAll, llamaChains, llamaChainTokens, st.venue.stats, st.venue.pairs, stables} {
+	for i, address := range []string{llamaAll, llamaChains, llamaChainTokens, st.venue.stats, st.venue.pairs, stables, ethbeatProjects} {
 		if address == "" {
 			continue
 		}
@@ -489,9 +539,9 @@ func (st site) remapPrices(fetch func(address string) ([]byte, error), m *store.
 		}
 		docs[i] = doc
 	}
-	assets, err := ethereumAssets(docs[0], docs[1], docs[2])
+	assets, err := ethereumAssets(docs[0], docs[1], docs[2], docs[6])
 	if err != nil {
-		return fmt.Errorf("DefiLlama's assets could not be read: %w", err)
+		return fmt.Errorf("Ethereum's assets could not be read: %w", err)
 	}
 	quotes, err := st.venue.quotes(docs[3], docs[4])
 	if err != nil {
@@ -1079,9 +1129,9 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		seen := func(id string) bool { return req.Seen != nil && req.Seen(id) }
 		// A coin held at a dollar is news for how far it is from it.
 		if p.Kind == "peg" {
-			if it, ok := pegFound(s, h, from, told, ser, st.Name, seen); ok {
-				it.Place, it.Section = p.Key(), st.Section
-				got[i].found = []found{{item: it, weight: ruleWeight[RuleMove]}}
+			if f, ok := pegFound(s, h, from, told, ser, st.Name, seen); ok {
+				f.item.Place, f.item.Section = p.Key(), st.Section
+				got[i].found = []found{f}
 			}
 			return
 		}
@@ -1109,7 +1159,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 			return f.Day.Before(req.Fresh) || not(!token || days.ownDays(f), f.Item(ser).ID, f.stands(0))
 		}); ok && s.Whole && f.stands(0) >= bar {
 			stands = f.stands(0)
-			best = &found{item: f.Item(ser), weight: ruleWeight[f.Rule]}
+			best = &found{item: f.Item(ser), weight: ruleWeight[f.Rule], claim: f.claim(ser.Page)}
 			if p.Kind == "price" {
 				a, b := f.span()
 				best.item.Text += days.said(st.Name, a, b)
@@ -1119,7 +1169,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 			return not(!token || hours.ownHours(m, days), m.item(ser, st.Name, s).ID, m.stands())
 		}); ok && mv.stands() >= bar && (best == nil || mv.stands() > stands) {
 			stands = mv.stands()
-			best = &found{item: mv.item(ser, st.Name, s), weight: ruleWeight[RuleMove]}
+			best = &found{item: mv.item(ser, st.Name, s), weight: ruleWeight[RuleMove], claim: mv.claim(ser.Page)}
 			if p.Kind == "price" {
 				a, b := mv.span()
 				best.item.Text += hours.said(st.Name, a, b)
@@ -1142,6 +1192,19 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 			got[i].found = append(got[i].found, f...)
 		}
 	}
+	// What one exchange's closes say is told once the price of all markets
+	// says it too.
+	var claimed []*found
+	for i, p := range m.Places {
+		for j := range got[i].found {
+			// ETH in bitcoin has no price of all markets of its own.
+			if p.Kind == "cross" {
+				got[i].found[j].claim = nil
+			}
+			claimed = append(claimed, &got[i].found[j])
+		}
+	}
+	unproved := prove(fetch, claimed)
 	if err := ctx.Err(); err != nil {
 		return sources.Result{}, err
 	}
@@ -1172,8 +1235,15 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 					m.Ranges[p.Key()] = rangeFrom(h, ticks[p.Subject], now)
 				}
 			}
-			v.Findings = len(got[i].found)
-			all = append(all, got[i].found...)
+			for _, f := range got[i].found {
+				if v.Unproved = unproved[f.item.ID]; v.Unproved == "" {
+					v.Findings++
+					if p.Kind == "price" && p.Name != marketAsset {
+						f.item.Stands -= tokenOver
+					}
+					all = append(all, f)
+				}
+			}
 		}
 		visits = append(visits, v)
 	}

@@ -247,6 +247,7 @@ func TestAWeekIsHeldToTheBarOfTheRequest(t *testing.T) {
 // one over it keeps it out.
 func TestTheBarsOfARequestReachTheWalk(t *testing.T) {
 	a := serve(t)
+	a.instead = feesOfDataADayEarlier(t)
 	for _, c := range []struct {
 		site  site
 		place store.Place
@@ -254,14 +255,14 @@ func TestTheBarsOfARequestReachTheWalk(t *testing.T) {
 		want  []string
 	}{
 		{llama, store.Place{Kind: "dexs-kinds"}, store.Bars{store.MeasureShare: 0.06}, []string{
-			"AMM's share of the top 7 in DEX volume on Ethereum shrinks to 9 %",
-			"Prop AMM's share of the top 7 in DEX volume on Ethereum grows to 16 %"}},
+			"AMM's share of DEX volume on Ethereum shrinks to 9 %",
+			"Prop AMM's share of DEX volume on Ethereum grows to 16 %"}},
 		{llama, store.Place{Kind: "dexs-kinds"}, store.Bars{store.MeasureShare: 0.065}, []string{
-			"AMM's share of the top 7 in DEX volume on Ethereum shrinks to 9 %"}},
+			"AMM's share of DEX volume on Ethereum shrinks to 9 %"}},
 		{llama, store.Place{Kind: "dexs-kinds"}, store.Bars{store.MeasureShare: 0.07}, nil},
-		{growthepie, store.Place{Kind: "da_fees_paid", Subject: "da_eigenda", Name: "EigenDA"}, store.Bars{store.MeasureWeek: 0.55}, []string{
-			"Weekly fees paid for data on EigenDA down 60 % in a week"}},
-		{growthepie, store.Place{Kind: "da_fees_paid", Subject: "da_eigenda", Name: "EigenDA"}, store.Bars{store.MeasureWeek: 0.65}, nil},
+		{growthepie, store.Place{Kind: "da_fees_paid", Subject: "da_eigenda", Name: "EigenDA"}, store.Bars{store.MeasureWeek: 1.6}, []string{
+			"Weekly fees paid for data on EigenDA up 167 % in a week"}},
+		{growthepie, store.Place{Kind: "da_fees_paid", Subject: "da_eigenda", Name: "EigenDA"}, store.Bars{store.MeasureWeek: 1.7}, nil},
 	} {
 		// A map with no place of the core is read again from the site's
 		// index, see coreLost, so it holds one, whose findings are left
@@ -285,6 +286,46 @@ func TestTheBarsOfARequestReachTheWalk(t *testing.T) {
 		}
 		if !slices.Equal(got, c.want) {
 			t.Errorf("with the bars %v the walk of %s brings %q, want %q", c.bars, c.place.Kind, got, c.want)
+		}
+	}
+}
+
+// A finding of less going on is quiet, wherever it is found, but for a
+// number of which less is no worse news than more.
+func TestAFindingOfLessGoingOnIsQuiet(t *testing.T) {
+	t.Parallel()
+	if !validatorqueue.kinds["exit-queue"].either || !ultrasound.kinds["supply"].either || validatorqueue.kinds["entry-queue"].either {
+		t.Error("fewer who wait to leave staking and less ETH are no worse news, and fewer who wait to stake are")
+	}
+	low := func(up, either bool) store.Item {
+		s := made([]float64{3, 2, 1})
+		return Finding{Rule: RuleRecord, Day: s.Day(2), At: 2, Up: up, Series: s}.Item(series{Name: "The number", Either: either})
+	}
+	hour := func(change float64) store.Item {
+		return hourMove{at: firstDay, hours: 24, change: change, before: 1, after: 1 + change}.item(series{Name: "ETH", Unit: Price}, "Coinbase", store.Series{})
+	}
+	row := func(way string) store.Item {
+		named := standing{}
+		named.row.Name = "Base"
+		b := board{Key: "fees", Name: "fees", Unit: USD}
+		return b.item("https://defillama.com", firstDay, standout{rule: RuleApart, way: way}, named, nil, nil)
+	}
+	for name, tc := range map[string]struct {
+		it   store.Item
+		want bool
+	}{
+		"a high":                      {low(true, false), false},
+		"a low":                       {low(false, false), true},
+		"a low that is no worse news": {low(false, true), false},
+		"a price up":                  {hour(0.1), false},
+		"a price down":                {hour(-0.1), true},
+		"a row up":                    {row(wayUp), false},
+		"a row down":                  {row(wayDown), true},
+		"a share that shrinks":        {row(wayShrinks), true},
+		"a new leader":                {row(""), false},
+	} {
+		if tc.it.Quiet != tc.want {
+			t.Errorf("%s is quiet: %v, want %v", name, tc.it.Quiet, tc.want)
 		}
 	}
 }

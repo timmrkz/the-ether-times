@@ -137,3 +137,51 @@ and the story that can wait `WaitsToQueue` picks, see the record
 - Wrong if the user rejects most of what is queued: then the least
   score goes up to 4. Wrong too if he takes back with Z most of what
   leaves after a week: then the week is too short.
+
+## Later: a token's price no longer goes first
+
+26 December 2026. The user found hardly any data stories in Queued, and
+asked that they be good rather than many. The rules above are as they
+were. What they chose from was not: since the prices of tokens are read,
+the finding that stood out most after a Collect was often a price. From 22
+to 26 December the app queued ten data stories. Four were a price or a
+coin off its dollar, and the user rejected all four.
+
+- A token's price stands out by 0.85 less, seven days in powers of ten,
+  since how rare it is was counted in days and a dashboard's number in
+  weeks. RARI, MOVE and USDS would not have been told at all,
+  see the record of prices, Later.
+- The findings of those days, ranked again: on 26 December "Daily active
+  addresses on Ethereum Mainnet falls back under 500k" would have been
+  queued in place of MOVE, and on 22 December "Weekly volume on Curve DEX
+  falls back under $500 million" in place of RARI. The user rejected the
+  first the same evening, see below.
+- Left as it is: the app takes no data story into the brief by itself. The
+  user takes them from Queued, and asked that no weak one gets in.
+
+## Later the same evening: less going on is not queued
+
+26 December 2026, 23:00. On main the user rejected the three data stories in
+Queued: active addresses on Ethereum under 500k, Native Swap's volume under
+$50 million, and Uniswap V2's volume up 252 %. All three were right and about
+Ethereum. They said why: "we should maybe aim for stories that give people
+hope and are exciting and are inspirational and tell what's happening.
+Telling stories about how much less is going on today, like this is not
+relevant." Of Uniswap V2: V4 is the latest, so the story has to say why V2.
+
+- A finding of less going on is quiet, `store.Item.Quiet`: a number down, at
+  a low, or back under a round number. It scores 2 at most, so it stands
+  under the others in Rejected and is never queued by itself. The user can
+  still take it. From 17 to 26 December the app queued 26 data stories, 11 of
+  them quiet, and none of those 11 went out. Of the 15 others three did.
+- Fewer who wait to leave staking, and less ETH, are no worse news than more,
+  so those two are not quiet. A coin off its dollar is as it was.
+- An older version of an app is quiet too, unless half of the project's
+  number is still its own. Its text names the newest version, so research and
+  Write can say why the old one. Uniswap V2 had 2 % of Uniswap's volume, and
+  Aave V3 has 90 % of Aave's fees.
+- The findings kept on those days, picked from again: every day from 17 to 26
+  December still has one to queue. On 26 December that is Ink up 111 % in
+  blobs, in place of active addresses.
+
+It was wrong if the user takes quiet stories from Rejected by hand.

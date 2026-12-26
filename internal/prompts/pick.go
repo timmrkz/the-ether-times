@@ -55,11 +55,11 @@ func (f *Folder) Pick(prompt string, n, skip int) (Set, error) {
 		var day []Story
 		switch prompt {
 		case Write:
-			day = chance(own(b), writeADay)
+			day = chance(f.told(b, own(b)), writeADay)
 		case Plan:
-			day = chance(planned(b, had), planADay)
+			day = chance(f.told(b, planned(b, had)), planADay)
 		default:
-			day = f.day(b, kept)
+			day = f.told(b, f.day(b, kept))
 		}
 		if skipped < skip {
 			skipped += len(day)
@@ -101,6 +101,19 @@ func (f *Folder) day(b store.Brief, wanted map[string]bool) []Story {
 		}
 	}
 	return day
+}
+
+// told is the stories of all, of b, that are told from an item given other
+// words, see Reword, and all of them where none was.
+func (f *Folder) told(b store.Brief, all []Story) []Story {
+	if f.reworded == nil {
+		return all
+	}
+	in := map[string]bool{}
+	for _, s := range b.Stories {
+		in[s.ID] = slices.ContainsFunc(s.Told(), func(id string) bool { return f.reworded[id] })
+	}
+	return slices.DeleteFunc(all, func(s Story) bool { return !in[s.ID] })
 }
 
 // Days is how many days the stories are from.

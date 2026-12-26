@@ -6,6 +6,15 @@ import (
 	"testing"
 )
 
+// Movement is no chain on Ethereum, whatever DefiLlama's index says of it,
+// and neither is one that runs on it.
+func TestMovementIsNoChainOnEthereum(t *testing.T) {
+	got, err := ParseChains([]byte(`{"chainCoingeckoIds":{"Arbitrum":{"parent":{"chain":"Ethereum"}},"Movement":{"parent":{"chain":"Ethereum"}},"On Movement":{"parent":{"chain":"Movement"}}}}`))
+	if want := []string{"Arbitrum", "Ethereum"}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("chains %q, %v, want %q", got, err, want)
+	}
+}
+
 // DefiLlama's index is untrusted: whatever it says, the chains on
 // Ethereum hold Ethereum, are held to MaxChains, and each is a name.
 func FuzzParseChains(f *testing.F) {

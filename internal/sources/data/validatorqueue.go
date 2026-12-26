@@ -36,6 +36,12 @@ func queue(k kind) kind {
 	return k
 }
 
+// either is k as a number of which less is no worse news than more.
+func either(k kind) kind {
+	k.either = true
+	return k
+}
+
 // validatorqueueDay is a day of validatorqueue.com's history, with the
 // fields the reader reads, null on a day one was not read.
 type validatorqueueDay struct {
@@ -54,7 +60,7 @@ var validatorqueue = site{
 	Section: "protocol",
 	kinds: map[string]kind{
 		"entry-queue": queue(validatorqueueChart(func(d validatorqueueDay) *float64 { return d.Entry }, validatorqueueQueue, "ETH waiting to enter staking")),
-		"exit-queue":  queue(validatorqueueChart(func(d validatorqueueDay) *float64 { return d.Exit }, validatorqueueQueue, "ETH waiting to exit staking")),
+		"exit-queue":  either(queue(validatorqueueChart(func(d validatorqueueDay) *float64 { return d.Exit }, validatorqueueQueue, "ETH waiting to exit staking"))),
 		"staked":      validatorqueueChart(func(d validatorqueueDay) *float64 { return d.Staked }, validatorqueueStake, "ETH staked"),
 		"credentials": {address: fixedAddress(validatorqueueData), boards: validatorqueueCredentials,
 			board: func(string) string { return "validatorqueue:credentials" }},

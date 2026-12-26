@@ -77,6 +77,18 @@ func TestTheLeadersRulesFindWhatMovedAndNothingElse(t *testing.T) {
 	if got := titles(tiny); got != "" {
 		t.Errorf("a week of small numbers gave %s", got)
 	}
+	// A week of $300,000 that was $100,000 is a big rise of next to nothing
+	// on a board of $641 million, and one of $700,000 is worth a line.
+	for week, want := range map[float64]string{300e3: "", 700e3: "P15 up 200 % in a week"} {
+		b := steady(30)
+		b.Rows[14].WeekBefore, b.Rows[14].Week = week/3, week
+		if got := titles(b); (got == "") != (want == "") || !strings.Contains(got, want) {
+			t.Errorf("a week of %.0f gave %q, want %q", week, got, want)
+		}
+		if mv := b.Mover("https://defillama.com", firstDay); mv.move > 1 != (want != "") {
+			t.Errorf("a week of %.0f is brought as a move of %.2f", week, mv.move)
+		}
+	}
 }
 
 // A finding about one row of a list links to that row's own page on the
@@ -180,7 +192,7 @@ func TestAFindingTellsOneSpanSoEveryDraftTellsTheSameWay(t *testing.T) {
 		got               func(t *testing.T) store.Item
 	}{
 		{"a new leader of 30 days whose week fell", "Aave V3 passes Lido to lead fees paid on Ethereum",
-			"Aave V3: $111 million in the last 30 days, 1st of 5 protocols on the board. In the 30 days before: $70.2 million, 2nd. Its share of the top 5, worked out by the app: 38 %. The top 5 now: Aave V3 $111 million, Lido $90 million, Uniswap $40 million, Sky $30 million, Ondo $20 million. The top 5 a month before: Lido $80 million, Aave V3 $70.2 million, Uniswap $38 million, Sky $31 million, Ondo $21 million.",
+			"Aave V3: $111 million in the last 30 days, 1st of 5 protocols on the board. In the 30 days before: $70.2 million, 2nd. Its share of all 5, worked out by the app: 38 %. The top 5 now: Aave V3 $111 million, Lido $90 million, Uniswap $40 million, Sky $30 million, Ondo $20 million. The top 5 a month before: Lido $80 million, Aave V3 $70.2 million, Uniswap $38 million, Sky $31 million, Ondo $21 million.",
 			func(t *testing.T) store.Item { return only(t, fees(111e6).Leaders("https://defillama.com", day)) }},
 		{"a week apart from the rest whose 30 days grew", "Aave V3 down 64 % in a week in fees paid on Ethereum, far from the rest of the top 5",
 			"Aave V3: $18.6 million in the last 7 days, $51.7 million in the 7 days before, -64 %. The top 5 in the last 7 days: Lido $20 million, Aave V3 $18.6 million, Uniswap $9 million, Sky $7 million, Ondo $5 million.",

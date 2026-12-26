@@ -122,10 +122,12 @@ var llama = site{
 			board: func(string) string { return "llama-stablecoins" }},
 		"protocol-fees": {address: func(s string) string { return protocolAddress("fees", s) },
 			page: llamaProtocolPage,
-			name: func(n string) string { return "Weekly fees paid to " + n }, unit: USD, flow: Sum, parse: parseLlamaOverview},
+			name: func(n string) string { return "Weekly fees paid to " + n }, unit: USD, flow: Sum, parse: parseLlamaOverview,
+			split: func(s string) string { return splitAddress("fees", s) }},
 		"protocol-volume": {address: func(s string) string { return protocolAddress("dexs", s) },
 			page: llamaProtocolPage,
-			name: func(n string) string { return "Weekly volume on " + n }, unit: USD, flow: Sum, parse: parseLlamaOverview},
+			name: func(n string) string { return "Weekly volume on " + n }, unit: USD, flow: Sum, parse: parseLlamaOverview,
+			split: func(s string) string { return splitAddress("dexs", s) }},
 	},
 	fixed: []store.Place{
 		{Kind: "tvl", Name: "DeFi TVL on Ethereum"},
@@ -352,6 +354,20 @@ func grouped(rows []row) groups {
 // so neither a draft nor Tim looks for the total on the page it links.
 const llamaKindsNote = "A kind's volume is the app's own sum of the DEXs DefiLlama tags that way, a total its page does not show."
 
+// llamaKindWords says what each kind of DEX is, by DefiLlama's tag, since a
+// share of RFQ that grew to 15 % told nobody anything. A kind of which this
+// says nothing is told by its name alone.
+var llamaKindWords = map[string]string{
+	"AMM":               "An AMM is a DEX that trades against a pool of tokens at a price a formula sets.",
+	"CLMM":              "A CLMM is a DEX with pools whose owners choose the range of prices their tokens trade in, like Uniswap V3.",
+	"Prop AMM":          "A prop AMM is a DEX of one trading firm, which trades its own tokens at prices it sets itself all the time.",
+	"RFQ":               "An RFQ DEX asks trading firms for a price for each trade, and has no pools.",
+	"StableSwap":        "A StableSwap DEX is made for tokens worth the same, like two stablecoins.",
+	"Order Book":        "An order book DEX matches the orders of buyers and sellers, as a stock exchange does.",
+	"Hook-based AMM":    "A hook-based AMM is a DEX whose pools run code of their own at each trade.",
+	"Weighted Pool AMM": "A weighted pool AMM is a DEX whose pools hold their tokens in shares set beforehand.",
+}
+
 // llamaDexKinds is the boards of the DEXs on Ethereum by their kind, the
 // first tag DefiLlama gives each in tagged, its list of every protocol:
 // every kind by the volume of its DEXs, and the DEXs of each kind with
@@ -379,10 +395,13 @@ func llamaDexKinds(doc, tagged []byte) ([]board, error) {
 	if len(g.sums) == 0 {
 		return nil, errNoSeries
 	}
+	for i, r := range g.sums {
+		g.sums[i].About = llamaKindWords[r.Name]
+	}
 	out := []board{{Key: "llama-dexs-kinds", Name: "DEX volume on Ethereum", Of: "kinds of DEX", Page: llamaDexsPage, Unit: USD, Flow: true, Note: llamaKindsNote, Rows: g.sums}}
 	for _, t := range g.order {
 		if len(g.of[t]) >= categoryLeast {
-			out = append(out, board{Key: "llama-dexs:" + t, Name: t + " volume on Ethereum", Of: "DEXs", Page: llamaDexsPage, Unit: USD, Flow: true, Rows: g.of[t]})
+			out = append(out, board{Key: "llama-dexs:" + t, Name: t + " volume on Ethereum", Of: "DEXs", Page: llamaDexsPage, Unit: USD, Flow: true, Note: llamaKindWords[t], Rows: g.of[t]})
 		}
 	}
 	return out, nil

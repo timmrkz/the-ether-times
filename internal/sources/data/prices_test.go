@@ -195,7 +195,7 @@ func TestPricesAreKeptAndOnlyTheMissingDaysAsked(t *testing.T) {
 	}
 	hour := ethItem(res)
 	if hour == nil || hour.URL != "https://www.coingecko.com/en/coins/ethereum" || hour.Title != "ETH down 9 % in 4 hours" ||
-		hour.Text != "ETH fell 9 % on Coinbase, from $1,535.56 to $1,392.50, in the 4 hours to 01:00 UTC on 5 December 2026. A fall this large over 4 hours came on no day of the 353 days before. The median of the 39 assets of Ethereum on Coinbase over the same time: -9 %." ||
+		hour.Text != "ETH fell 9 % on Coinbase, from $1,535.56 to $1,392.50, in the 4 hours to 01:00 UTC on 5 December 2026. A fall this large over 4 hours came on no day of the 353 days before. The median of the 37 assets of Ethereum on Coinbase over the same time: -9 %. Over all markets it went from $1,535.56 to $1,392.50 in that time, -9 %, by the prices DefiLlama keeps." ||
 		!hour.At.Equal(time.Date(2026, 12, 5, 1, 0, 0, 0, time.UTC)) || hour.Series == nil || !hour.Series.Day(len(hour.Series.Values)-1).Equal(time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)) {
 		t.Fatalf("ETH's fall in 4 hours is not told: %+v", hour)
 	}
@@ -362,7 +362,7 @@ func fromFixture(t *testing.T, change func([]byte) []byte) func(string) ([]byte,
 // token of that symbol and is not read.
 func TestAssetsAreEthereumsAndPricedAlike(t *testing.T) {
 	fetch := fromFixture(t, func(doc []byte) []byte { return doc })
-	assets, err := ethereumAssets(mustFetch(t, fetch, llamaAll), mustFetch(t, fetch, llamaChains), mustFetch(t, fetch, llamaChainTokens))
+	assets, err := ethereumAssets(mustFetch(t, fetch, llamaAll), mustFetch(t, fetch, llamaChains), mustFetch(t, fetch, llamaChainTokens), mustFetch(t, fetch, ethbeatProjects))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -374,6 +374,20 @@ func TestAssetsAreEthereumsAndPricedAlike(t *testing.T) {
 	for _, id := range []string{"okb", "solana", "binancecoin", "axelar", "wormhole"} {
 		if a, ok := assets[id]; ok {
 			t.Errorf("%s is an asset of Ethereum: %+v", id, a)
+		}
+	}
+	// Movement left Ethereum for a chain of its own and DefiLlama still has
+	// it as a layer 2, Bitget's token is Morph's by DefiLlama too, and Lisk,
+	// Blast and Degen Chain ended. Of the layer 2s that run, ETHBEAT names
+	// Mode's token and not MegaETH's, which bears its name.
+	for _, id := range []string{"movement", "bitget-token", "lisk", "blast", "degen-base"} {
+		if a, ok := assets[id]; ok {
+			t.Errorf("%s is no layer 2's token, and is an asset of Ethereum: %+v", id, a)
+		}
+	}
+	for id, symbol := range map[string]string{"mode": "MODE", "starknet": "STRK", "megaeth": "MEGA", "zora": "ZORA"} {
+		if assets[id].symbol != symbol {
+			t.Errorf("%s is %+v, want %s", id, assets[id], symbol)
 		}
 	}
 	m := &store.Map{}
@@ -547,7 +561,13 @@ func FuzzPriceAnswers(f *testing.F) {
 		if err != nil {
 			index = doc
 		}
-		if assets, err := ethereumAssets(cut, index, doc); err == nil {
+		// What is kept of ETHBEAT's projects reads as they do.
+		if kept, err := runningCut(doc); err == nil {
+			if _, err := layerTokens(kept); err != nil {
+				t.Fatalf("what is kept of ETHBEAT's projects cannot be read: %v", err)
+			}
+		}
+		if assets, err := ethereumAssets(cut, index, doc, doc); err == nil {
 			for id, a := range assets {
 				if id != a.gecko || !gecko.MatchString(a.gecko) || !symbolOK.MatchString(a.symbol) || a.name == "" {
 					t.Fatalf("asset %+v", a)
@@ -591,7 +611,7 @@ func TestKrakenAsksOnceADayForEveryAsset(t *testing.T) {
 		}
 	}
 	hours := hourCalls(asked)
-	if days := candleCalls(asked) - hours; days != len(m.Places) || hours != len(m.Places) || len(asked) != days+hours+8 {
+	if days := candleCalls(asked) - hours; days != len(m.Places) || hours != len(m.Places) || len(asked) != days+hours+9 {
 		t.Errorf("%d calls for days of %d assets, %d for hours, %d in all: %v", days, len(m.Places), hours, len(asked), asked)
 	}
 	aave := m.Places[0]
@@ -783,7 +803,7 @@ func TestACalendarMonthInsideItsRangeIsNotTold(t *testing.T) {
 	if n, _ := times(s.Values, i, f.Days, f.Change, prices); n != 0 {
 		t.Fatalf("a fall as large came %d times before", n)
 	}
-	if x, half := f.stands(0), -math.Log10(rarest)/2+0.25; math.Abs(x-half) > 0.001 || x >= priceBar {
+	if x, half := f.stands(0), (0.25-math.Log10(rarest))/2; math.Abs(x-half) > 0.001 || x >= priceBar {
 		t.Errorf("the month stands %.2f, want %.2f, under the bar %.1f", x, half, priceBar)
 	}
 }
@@ -940,7 +960,7 @@ func TestHistoryIsReadALittleAtEachCollection(t *testing.T) {
 			}
 		}
 	}
-	// 39 assets' 3 calls of days and 30 of hours, in calls of 80.
+	// 37 assets' 3 calls of days and 30 of hours, in calls of 80.
 	if want := (len(m.Places)*33 + calls - 1) / calls; reads < want || reads > want+2 {
 		t.Errorf("the history took %d collections, want about %d", reads, want)
 	}
@@ -1181,6 +1201,7 @@ func TestAnExchangesRoundNumberTooOldForTheBriefIsNotTold(t *testing.T) {
 	a.instead = func(address string) (int, string, bool) {
 		return 0, string(candles), strings.Contains(address, "/products/ETH-USD/candles?granularity=86400")
 	}
+	a.past = func(string, time.Time) float64 { return 12_000 }
 	for _, tc := range []struct {
 		name  string
 		fresh time.Time

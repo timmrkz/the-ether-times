@@ -172,6 +172,64 @@ are more than 20 back, and a few are offered again.
 It was wrong if data stories the user would take in go missing: then
 the bar follows too few of his picks.
 
+## Later: a number told whole
+
+26 December 2026. The user asked that data stories be good, not only more
+of them: "Data stories are very often very problematic and confusing and
+false and without context". The findings of 12 to 26 December were held
+against the dashboards' numbers of that day. Of 28 findings about a
+protocol 27 had the right number, and still told the wrong story:
+
+- Ave.ai's volume "up 135 % in a week" was 2 % on Ethereum and 91 % on
+  BSC. PancakeSwap AMM's fees were 0.3 % on Ethereum. A protocol's chart
+  counts every chain. Its rise was the one wrong number too: DefiLlama has
+  since put the week before right, and it is a fall of 6 %.
+- Aave V3's fees "up 131 % in a week" only undid the crash of 3 to 5
+  December, as did SMARDEX's "up 1,262 %".
+- Aave V3's fees could fall because they went to Aave V4.
+
+So:
+
+- A finding about a protocol, new and about to be told, asks DefiLlama
+  once more for its number by chain, `tellWhole` in `onethereum.go`. With
+  less than half on Ethereum and the chains on it over 30 days it is not
+  told. Otherwise its text says the share, and what the whole project did
+  over the same time. A fall is not told when the project fell less than
+  half as much, nor a low when the project is at none: "Weekly fees paid to
+  Aave V3 at its lowest in a year" was "half of the truth", since Aave V4
+  had grown. A move is not told when Ethereum and the chains on it had less
+  than half of it, and for a record, a year's high or low and a round number
+  the 30 days that led there count. When the share cannot be read the finding
+  waits for the next Collect, and the log says why.
+- A move that ends where the number stood in the month before it began
+  says ", after a fall" or ", after a rise" in its title, and its text the
+  day and the number. It counts half of all it is scored by, where only
+  its rarity was halved before.
+- A record, a round number and a year's high or low say what the number
+  was 30 days and a year before, where that went the same way and by a
+  tenth or more. A move says a year that went the other way with the word
+  still, since two spans told side by side made drafts contradict each
+  other on 18 December.
+- A row with less than a thousandth of a list's week is not told for its
+  week: "RFQ up 194 % in a week" was $1.9 million of $7 billion.
+- A move as large as one that came five times or more, and once in 60 days
+  or oftener, says it is nothing rare.
+- A number a tenth or more under its record says by how much. Given the two
+  numbers alone, drafts had $35 million "near" a record of $802 million, and
+  the fact check called none of them red.
+- Told so, Write still headed 2 of 12 drafts with "nears its record", at 69 %
+  and 35 % under it. A rule that put "stays under" there was tried and taken
+  out: it also made "nears record low" into "stays under record low".
+- A share of a list of fewer than twenty is a share of all of it. A kind of
+  DEX says what it is.
+
+It was wrong if a protocol the user follows goes missing: then half is
+too much to ask.
+
+The same evening the user asked for stories that give hope over those of less
+going on. Those score 2 at most now, see
+[the record of what is queued](2026-12-16-data-stories-queued-by-themselves.md#later-the-same-evening-less-going-on-is-not-queued).
+
 ## What follows
 
 - Faster: about 40 s less model work in a run like the report's, 40 of
