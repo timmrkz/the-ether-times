@@ -1,6 +1,6 @@
 <script lang="ts">
-  // What the app takes of the Mac on Performance: its memory over one start
-  // of the app, with the runs under it, so what a run adds and what never
+  // What the app takes of the Mac on Performance: its memory over a day,
+  // every start of the app beside the one before, with the runs under it, so what a run adds and what never
   // comes back is seen, and how much of the processor it used while nothing
   // ran, beside the cards of both by the day. The stretch, the run or the
   // rest the pointer is on says what it was in the line over the drawing,
@@ -15,17 +15,18 @@
   import Measures from "./Measures.svelte";
   import Pick from "./Pick.svelte";
   import type { PerformancePage } from "../lib/api";
-  import { macDrawing, startNamed, startSays } from "../lib/mactimes";
+  import { daySays, macDays, macDrawing } from "../lib/mactimes";
   import { ofTheMac } from "../lib/performance";
   import { shows } from "../lib/shows";
 
-  let { page, start, onpick, onopen }: { page: PerformancePage; start: string; onpick: (app: string) => void; onopen: (run: string) => void } = $props();
+  let { page, day, onpick, onopen }: { page: PerformancePage; day: string; onpick: (day: string) => void; onopen: (run: string) => void } = $props();
 
-  const open = $derived(page.starts.find((s) => s.app === start) ?? page.starts[0]);
+  const days = $derived(macDays(page.starts));
+  const open = $derived(days.find((d) => d.day === day) ?? days[0]);
   const drawing = $derived(open && macDrawing(open, page.runs));
   const measures = $derived(page.measures.filter((m) => ofTheMac.includes(m.key)));
   $effect(() => {
-    if (open) shows("start of the app", open.app);
+    if (open) shows("day on Mac", open.day);
   });
 
   let over = $state("");
@@ -37,16 +38,16 @@
   <Empty head="The memory was not read yet" line="It is read as Collect, Research, Write, Polish, Find sources and Dictate begin and end, and shows here after the first one." />
 {:else}
   <div class="mac">
-    <section class="card" aria-label="Memory over a start of the app">
+    <section class="card" aria-label="Memory over a day">
       <div class="title">
         <h2>
           Memory<Info label="What the memory is">
-            What Activity Monitor calls Memory, of the app itself with the speech model it keeps, and of the page in its window. The language model runs beside the app and is not in it. It is read as a run begins and ends and between its steps, so what changes in between shows at the next of them. Left behind is what the app held more after a run than before it until it closed, where no other run was beside it.
+            What Activity Monitor calls Memory, of the app itself with the speech model it keeps, and of the page in its window. The language model runs beside the app and is not in it. It is read as a run begins and ends and between its steps, so what changes in between shows at the next of them. Each time the app is opened it starts anew. Left behind is what it held more after a run than before it for the rest of that start, five minutes at least, where no other run was beside it. A Mac asleep does not count as at rest.
           </Info>
         </h2>
-        <Pick label="The start of the app shown" fit value={open.app} options={page.starts.map((s) => ({ value: s.app, label: startNamed(s) }))} onpick={(v) => onpick(v)} />
+        <Pick label="The day shown" fit value={open.day} options={days.map((d) => ({ value: d.day, label: d.day }))} onpick={(v) => onpick(v)} />
       </div>
-      <p class="says num" aria-live="polite">{over || startSays(open)}</p>
+      <p class="says num" aria-live="polite">{over || daySays(open)}</p>
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="drawing" onpointermove={(e) => (over = saysAt(e))} onpointerleave={() => (over = "")}>
         <div class="grid" aria-hidden="true">
@@ -56,7 +57,7 @@
           <div class="levels num muted" aria-hidden="true">
             {#each drawing.levels as l (l.at)}<span style:--at={l.at}>{l.says}</span>{/each}
           </div>
-          <div class="memory" role="img" aria-label="{startNamed(open)}: {startSays(open)}">
+          <div class="memory" role="img" aria-label="{open.day}: {daySays(open)}">
             {#each drawing.levels as l (l.at)}<i class="level" style:--at={l.at}></i>{/each}
             {#each drawing.stretches as s (s.key)}
               <div class="stretch" data-says={s.says} style:--from={s.from} style:--to={s.to}>
@@ -70,7 +71,7 @@
             <span class="name">{l.name}</span>
             <div class="runs">
               {#each l.bars as b (b.key)}
-                <button class="item bar-of" class:kept={b.kept} data-says={b.says} data-log="Run of {l.name}" aria-label={b.says} style:--from={b.from} style:--to={b.to} onclick={() => onopen(b.run)}></button>
+                <button class="item bar-of" class:kept={b.kept} data-says={b.says} data-log="Run of {l.name}" aria-label={b.says} style:--from={b.from} style:--to={b.to} onclick={() => onopen(b.key)}></button>
               {/each}
             </div>
           </div>
@@ -88,7 +89,7 @@
         </div>
       </div>
       <div class="key muted">
-        <span><i class="app"></i>The app</span><span><i class="page"></i>Its page</span>{#if open.kept.length > 0}<span><i class="kept"></i>Left behind by a run</span>{/if}
+        <span><i class="app"></i>The app</span><span><i class="page"></i>Its page</span>{#if drawing.stretches.some((s) => s.kept > 0)}<span><i class="kept"></i>Left behind by a run</span>{/if}
       </div>
     </section>
     <div class="cards"><Measures label="The Mac" {measures} columns={1} {onopen} /></div>
@@ -191,9 +192,10 @@
   .stretch,
   .bar-of,
   .rest {
+    --least: 1px;
     position: absolute;
-    left: round(calc(var(--from) * 100%), 1px);
-    width: max(1px, calc(round(calc(var(--to) * 100%), 1px) - round(calc(var(--from) * 100%), 1px)));
+    left: min(round(calc(var(--from) * 100%), 1px), calc(100% - var(--least)));
+    width: max(var(--least), calc(round(calc(var(--to) * 100%), 1px) - round(calc(var(--from) * 100%), 1px)));
   }
 
   .stretch {
@@ -251,7 +253,7 @@
 
   .runs .bar-of {
     top: 0;
-    min-width: 3px;
+    --least: 3px;
     min-height: 0;
     height: 14px;
     padding: 0;

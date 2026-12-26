@@ -26,7 +26,7 @@ A run and the steps right under it say what the app holds as they end, and a
 run as it begins too. `internal/timings` reads it back with the rest.
 
 - Layers: `cmd/ethertimes-app` asks the system and writes, `engine/trace`
-  knows nothing of it, `internal/timings` reads. Names that cross: four
+  knows nothing of it, `internal/timings` reads. Names that cross: five
   fields of a line, and `Start` of the page.
 - What moves: which processes are WebKit's is asked apart from what they
   used, so the one function that reads a process serves all three.
@@ -101,14 +101,23 @@ A test writes a few lines with a number on each and asks for the page.
 - **WebKit's processes are asked for on the main thread, and no step waits
   for it**: a reading takes the ones known and asks for the next. The first
   one after the app opens has no page in it.
+- **The drawing is of a day**, every start of the app in it beside the one
+  before, since the logs hold 8 to 22 starts a day, many of them minutes
+  long. That a thing happens at each of them is seen at once.
 - **A run left memory behind** when it ran with no other beside it, something
-  was read after it, and the app never again held as little as before it, by
-  200 MB or more. It stands out on Overview when that was so in two starts
-  of the days shown, and in more than half of those it ran alone in. Such
+  was read five minutes after it or later, and the app never again held as
+  little as before it, by 200 MB or more. In the logs what a Collect took is
+  given back within one to three minutes, so anything sooner would blame it.
+  It stands out on Overview when that was so in two starts of the days
+  shown that are over, and in more than half of those it ran alone in. Such
   lines stand last, two at most, since they are of the app and not of one
   day.
-- **At rest is between two runs, of 30 s or more**, and the processor is said
-  as a share of one core, as Activity Monitor does.
+- **Loading the language model is never blamed.** It is a run by itself as the
+  app opens, and the model is in no reading, so what the app takes as it
+  opens would be laid on it.
+- **At rest is between two runs, of 30 s or more** in which the Mac was awake,
+  by a clock of the system that stands still while it sleeps. The processor
+  is said as a share of one core, as Activity Monitor does.
 - **Dictate is a run**, since the memory was found to go up with it, and
   what a person waits for after Stop has a card of its own.
 - **The language model is named as left out.** Its server reads the model

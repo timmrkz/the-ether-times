@@ -22,6 +22,9 @@ const (
 	// than half of those it ran in.
 	keepsFrom   = 200
 	keepsStarts = 2
+	// keepsAfter is how long after a run its memory still has to be there.
+	// The app gives back what a run took within one to three minutes.
+	keepsAfter = 5 * time.Minute
 	// restFrom is how long nothing has to run until the processor used
 	// meanwhile says anything.
 	restFrom = 30 * time.Second
@@ -52,9 +55,11 @@ type Taken struct {
 	Begins bool   `json:"begins"`
 	Run    string `json:"run"`
 	// whole says it is the run itself, and appCPU and windowCPU are the
-	// processor time used so far, in ms.
+	// processor time used so far, in ms, and awake how long the Mac
+	// was awake.
 	whole             bool
 	appCPU, windowCPU int64
+	awake             int64
 	// at is At where the Mac was, whose day it counts to.
 	at time.Time
 }
@@ -62,7 +67,8 @@ type Taken struct {
 func (t Taken) mb() int64 { return t.AppMB + t.WindowMB }
 
 // Rest is a stretch in which no run was going, and Percent how much of one
-// core of the processor the app and its page used in it.
+// core of the processor the app and its page used while the Mac was awake in
+// it.
 type Rest struct {
 	From    int64   `json:"from"`
 	To      int64   `json:"to"`
@@ -96,7 +102,7 @@ func (r *Reading) takes(l line) {
 	}
 	at := l.ended()
 	s.Taken = append(s.Taken, Taken{At: at.UnixMilli(), AppMB: l.AppMB, WindowMB: l.WindowMB, Name: l.Name, Begins: l.End == trace.Running,
-		Run: l.key(), whole: l.In == "", appCPU: l.AppCPU, windowCPU: l.WindowCPU, at: at})
+		Run: l.key(), whole: l.In == "", appCPU: l.AppCPU, windowCPU: l.WindowCPU, awake: l.Awake, at: at})
 }
 
 // mac is the starts of the days the page looks at, the newest first. What
@@ -121,6 +127,12 @@ func (r *Reading) mac() []Start {
 			continue
 		}
 		s.keeps(alone)
+		out = append(out, *s)
+		// What the app gives back as it closes is not known of the start
+		// that still runs.
+		if app == r.app {
+			continue
+		}
 		names := map[string]bool{}
 		for _, a := range alone {
 			names[s.Taken[a.to].Name] = true
@@ -132,7 +144,6 @@ func (r *Reading) mac() []Start {
 				kept[name] = append(kept[name], slices.MaxFunc(of, mostKept))
 			}
 		}
-		out = append(out, *s)
 	}
 	for name, in := range kept {
 		if times := len(in); times >= keepsStarts && 2*int64(times) > ran[name] {
@@ -151,8 +162,11 @@ func mostKept(a, b Kept) int { return cmp.Compare(a.MB, b.MB) }
 type ranAlone struct{ from, to int }
 
 // stretches keeps the rests of s, where no run was going, and gives the
-// runs that ran by themselves and had a reading after them: only of those
-// is it known what they did to the memory, and whether that stayed.
+// runs that ran by themselves and had a reading long enough after them: only
+// of those is it known what they did to the memory, and whether that
+// stayed. Loading the language model as the app opens is none of them: the
+// model is in no reading, and what the app takes as it opens would be laid
+// on it.
 func (r *Reading) stretches(s *Start) []ranAlone {
 	type begun struct {
 		at    int
@@ -160,7 +174,7 @@ func (r *Reading) stretches(s *Start) []ranAlone {
 	}
 	open := map[string]*begun{}
 	var alone []ranAlone
-	quiet := -1
+	quiet, last := -1, s.Taken[len(s.Taken)-1].At
 	for i, t := range s.Taken {
 		if !t.whole {
 			continue
@@ -175,7 +189,7 @@ func (r *Reading) stretches(s *Start) []ranAlone {
 			open[t.Run] = &begun{at: i, alone: len(open) == 0}
 			continue
 		}
-		if b := open[t.Run]; b != nil && b.alone && i < len(s.Taken)-1 {
+		if b := open[t.Run]; b != nil && b.alone && t.Name != loading && last-t.At >= keepsAfter.Milliseconds() {
 			alone = append(alone, ranAlone{b.at, i})
 		}
 		delete(open, t.Run)
@@ -186,9 +200,13 @@ func (r *Reading) stretches(s *Start) []ranAlone {
 
 // rested keeps the rest between two readings, long enough to say anything.
 // The page's part is left out where the Mac did not say it, or where
-// WebKit started its process again in between.
+// WebKit started its process again in between. The time the Mac slept is
+// no part of it.
 func (r *Reading) rested(s *Start, from, to Taken) {
 	ms := to.At - from.At
+	if from.awake > 0 && to.awake >= from.awake {
+		ms = min(ms, to.awake-from.awake)
+	}
 	if ms < restFrom.Milliseconds() || from.appCPU <= 0 || to.appCPU < from.appCPU {
 		return
 	}

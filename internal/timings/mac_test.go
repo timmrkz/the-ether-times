@@ -48,7 +48,7 @@ func TestWorkThatLeavesItsMemoryBehindStandsOut(t *testing.T) {
 		f.reads("write", at+30, 5000, 1310, 1295+int64(i), 4000)
 		files, worst = append(files, f), key
 	}
-	p := page(t, "a2", files...)
+	p := page(t, "now", files...)
 	got := keepers(p)
 	if len(got) != 1 || got[0].Name != "dictate" || got[0].MB != 502 || got[0].Times != 3 || got[0].Of != 3 || got[0].Run != worst {
 		t.Fatalf("what leaves memory behind is %+v, want the first Dictate of all three starts, 502 MB at its worst in %s", got, worst)
@@ -63,26 +63,67 @@ func TestWorkThatLeavesItsMemoryBehindStandsOut(t *testing.T) {
 
 // Nothing is said of a run with another beside it, since either may have
 // taken the memory, nor of the last one of a start, after which nobody
-// looked, nor of what happened in one start alone.
+// looked, nor of the loading of the model as the app opens, whose memory is
+// in no reading.
 func TestMemoryIsLaidOnARunOnlyWhereItIsKnown(t *testing.T) {
 	var files []*file
 	for i := range 3 {
 		f := &file{app: fmt.Sprintf("a%d", i)}
 		at := 200 * i
+		f.reads("load the language model", at-10, 5000, 400, 800, 500)
 		// Four minutes of research with a Dictate in the middle of it.
 		f.reads("research", at, 240_000, 800, 1400, 1000)
 		f.reads("dictate", at+2, 5000, 1000, 1400, 2000)
-		after := int64(1400)
-		if i == 0 {
-			after = 2000
-		}
-		f.reads("polish", at+10, 5000, 1400, after, 3000)
-		f.reads("write", at+20, 5000, after, after+500, 3000)
+		f.reads("write", at+20, 5000, 1400, 1900, 3000)
 		files = append(files, f)
 	}
-	p := page(t, "a2", files...)
+	p := page(t, "now", files...)
 	if got := keepers(p); len(got) != 0 {
 		t.Errorf("%+v stands out, want nothing", got)
+	}
+}
+
+// What a run left behind is named once it was so in two starts of the days
+// shown that are over, and in more than half of those it ran in, and only
+// while it is still there five minutes later.
+func TestWhenARunIsNamedForItsMemory(t *testing.T) {
+	// A start has a Dictate, by the day, the MB it left and how many
+	// minutes later the Write after it began.
+	type start struct {
+		app  string
+		day  int
+		left int64
+		min  int
+	}
+	kept := func(app string) start { return start{app, 0, 300, 10} }
+	gave := func(app string) start { return start{app, 0, 0, 10} }
+	for name, c := range map[string]struct {
+		starts []start
+		times  int
+	}{
+		"in two":                             {[]start{kept("a"), kept("b")}, 2},
+		"in one alone":                       {[]start{kept("a")}, 0},
+		"in two of three":                    {[]start{kept("a"), kept("b"), gave("c")}, 2},
+		"in two of four, no more than half":  {[]start{kept("a"), kept("b"), gave("c"), gave("d")}, 0},
+		"one still runs":                     {[]start{kept("a"), kept("now")}, 0},
+		"one before the days shown":          {[]start{{"b", -20, 300, 10}, kept("a")}, 0},
+		"looked at too soon after":           {[]start{{"a", 0, 300, 4}, {"b", 0, 300, 4}}, 0},
+		"a little less than is worth a line": {[]start{{"a", 0, 199, 10}, {"b", 0, 199, 10}}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var files []*file
+			for i, s := range c.starts {
+				f := &file{app: s.app}
+				at := 60*i + s.day*24*60
+				f.reads("dictate", at, 1000, 800, 800+s.left, 1000)
+				f.reads("write", at+s.min, 1000, 800+s.left, 900+s.left, 1000)
+				files = append(files, f)
+			}
+			got := keepers(page(t, "now", files...))
+			if times := len(got); times != min(c.times, 1) || times == 1 && got[0].Times != c.times {
+				t.Errorf("named are %+v, want Dictate for %d starts", got, c.times)
+			}
+		})
 	}
 }
 
@@ -104,6 +145,38 @@ func TestTheProcessorIsCountedWhileNothingRuns(t *testing.T) {
 	}
 	if m := measure(t, p, "memory"); len(m.Points) != 1 || m.Points[0].Value != 1050 {
 		t.Errorf("the memory of the day is %+v, want 1050 MB, the app's most and its page's", m.Points)
+	}
+}
+
+// The time a Mac slept is no rest, and a process started again, whose time
+// begins anew, is left out: the page's alone, or the rest where it is the
+// app's.
+func TestARestIsCountedOnlyWhereItsTimeIsKnown(t *testing.T) {
+	at := time.UnixMilli(0)
+	took := func(min, app, window, awake int64) Taken {
+		return Taken{At: min * 60_000, appCPU: app, windowCPU: window, awake: awake, at: at}
+	}
+	from := took(0, 10_000, 10_000, 1_000_000)
+	for name, c := range map[string]struct {
+		to   Taken
+		want float64
+	}{
+		"awake":                     {took(10, 25_000, 25_000, 1_600_000), 5},
+		"asleep for nine of ten":    {took(100, 25_000, 25_000, 1_600_000), 5},
+		"asleep but for a moment":   {took(100, 25_000, 25_000, 1_020_000), 0},
+		"the Mac says no such time": {took(10, 25_000, 25_000, 0), 5},
+		"the page began anew":       {took(10, 40_000, 200, 1_600_000), 5},
+		"the app's time went back":  {took(10, 9_000, 25_000, 1_600_000), 0},
+	} {
+		r, s := New("a", at), &Start{}
+		r.rested(s, from, c.to)
+		var got float64
+		if len(s.Rests) > 0 {
+			got = s.Rests[0].Percent
+		}
+		if got != c.want {
+			t.Errorf("%s: the processor was used %v %%, want %v %%", name, got, c.want)
+		}
 	}
 }
 

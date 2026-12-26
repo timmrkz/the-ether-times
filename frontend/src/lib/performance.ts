@@ -48,6 +48,9 @@ export const perCore = (percent: number): string => `${grouped(percent, percent 
 // When something was, 24 Dec 17:43.
 export const at = (ms: number): string => moment.format(ms).replace(",", "");
 
+// The day of a moment, 24 Dec.
+export const dayOf = (ms: number): string => date.format(ms);
+
 // The name of a step or a run, which the app writes in small letters. An
 // ask is of the language model, which the lines above it say in the log.
 export const named = (name: string): string => (name === "ask" ? "Ask the language model" : name.charAt(0).toUpperCase() + name.slice(1));
@@ -76,8 +79,8 @@ const words: Record<string, { label: string; of: (p: MeasurePoint) => string; up
   rest: { label: "Processor at rest", of: () => "of a core", up: "more", down: "less" },
 };
 
-// The measures of the language model, which are told on Model as well as on
-// Overview.
+// The measures of the language model that are told on Model. The first three
+// are on Overview too, and loading it is not, since that is seldom.
 export const ofTheModel = ["speed", "slot", "kept", "load"];
 
 // Those of the Mac, which are told on Mac as well as on Overview.
@@ -164,7 +167,7 @@ export interface OutLine {
 }
 
 // Where a link of the page goes: a run, a step, or a start of the app.
-export type OpenAt = { tab: "runs"; run: string } | { tab: "steps"; step: string } | { tab: "mac"; start: string };
+export type OpenAt = { tab: "runs"; run: string } | { tab: "steps"; step: string } | { tab: "mac"; day: string };
 
 const counted = (n: number, one: string, many = `${one}s`): string => `${grouped(n, 0)} ${n === 1 ? one : many}`;
 
@@ -188,7 +191,7 @@ export function outLine(o: Outlier, p: PerformancePage): OutLine {
     case "far":
       return { what: `${words[o.name].label} took far longer than usual`, amount: `${seconds(o.ms)}, usually ${seconds(o.usual)}`, when, to: run };
     case "keeps":
-      return { what: `${named(o.name)} leaves memory behind until the app closes`, amount: `${o.times > 1 ? "up to " : ""}${megabytes(o.mb)}`, when: `${o.times} of ${o.of} starts of the app`, to: { tab: "mac", start: o.run.split("/")[0] } };
+      return { what: `${named(o.name)} leaves memory behind until the app closes`, amount: `${o.times > 1 ? "up to " : ""}${megabytes(o.mb)}`, when: `in ${o.times} starts of the app`, to: { tab: "mac", day: dayOf(o.at) } };
   }
 }
 

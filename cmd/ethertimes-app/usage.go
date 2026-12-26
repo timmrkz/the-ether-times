@@ -56,6 +56,10 @@ func ownUse() processUse {
 // and WebKit's two for the page in its window. The timings say it, see took.
 type macUse struct {
 	app, window processUse
+	// awake is how long the Mac was awake since it started, in ms, below
+	// zero where the system does not say. The time it sleeps is no time an
+	// app was at rest in.
+	awake int64
 }
 
 // on puts it on a line, whatever the system says.
@@ -71,6 +75,9 @@ func (u macUse) on(ev *zerolog.Event) *zerolog.Event {
 			ev = ev.Int64(p.name+"_cpu_ms", int64(p.use.cpu))
 		}
 	}
+	if u.awake >= 0 {
+		ev = ev.Int64("awake_ms", u.awake)
+	}
 	return ev
 }
 
@@ -82,7 +89,7 @@ func (u macUse) on(ev *zerolog.Event) *zerolog.Event {
 func macUsed(window *application.WebviewWindow) func() macUse {
 	var web, gpu atomic.Int64
 	return func() macUse {
-		use := macUse{app: ownUse(), window: together(useOf(int(web.Load())), useOf(int(gpu.Load())))}
+		use := macUse{app: ownUse(), window: together(useOf(int(web.Load())), useOf(int(gpu.Load()))), awake: awake()}
 		application.InvokeAsync(func() {
 			page, draws := webProcesses(window.NativeWindow())
 			web.Store(int64(page))

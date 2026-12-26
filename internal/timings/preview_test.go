@@ -24,11 +24,13 @@ func aWeek() *file {
 	f := &file{app: "a"}
 	vary := func(n, by int64, i int) int64 { return n + int64(i*7919%23)*by/23 }
 	for d := 7; d > 0; d-- {
-		// Each day is a start of the app.
-		f.app, f.mac = fmt.Sprintf("a%d", 8-d), aMac(noon.AddDate(0, 0, -d), d)
 		for half := range 2 {
 			i := 14 - 2*d + half
 			at := noon.AddDate(0, 0, -d).Add(time.Duration(1+half*7) * time.Hour)
+			// The app is opened twice a day, before each Collect.
+			opened := at.Add(-time.Duration(60-50*half) * time.Minute)
+			f.app, f.mac = fmt.Sprintf("a%d", i+1), aMac(opened, at.Add(33*time.Minute+10*time.Second), d)
+			f.ran(opened, step{name: loading, ms: vary(7800, 2600, i)})
 			read := make([]int64, 48)
 			for s := range read {
 				read[s] = vary(300+int64(s)*180, 900, s+i)
@@ -74,14 +76,13 @@ func aWeek() *file {
 			f.ran(at.Add(30*time.Minute), step{name: "write", ms: drafts.ms + 14_000, more: `"story":"s2"`, in: []step{{name: "write the drafts", at: 1500, ms: drafts.ms, in: []step{drafts}},
 				{name: "check the facts", at: 1500 + drafts.ms, ms: 12_000, in: []step{ask("the fact check", 1500+drafts.ms, 0, 2000, 10_000)}}}})
 			for n := range 2 {
-				at := at.Add(time.Duration(45+3*n) * time.Minute)
+				at := at.Add(time.Duration(33+3*n) * time.Minute)
 				rest := vary(230, 90, i+n)
 				f.ran(at, step{name: "dictate", ms: 14_000 + rest, in: []step{{name: "open the microphone", ms: 210}, {name: "load the speech model", at: 210, ms: 1}, {name: "write down the rest", at: 14_000, ms: rest}}})
 			}
 			f.ran(at.Add(40*time.Minute), step{name: "polish", ms: vary(7000, 4000, i), more: `"story":"s3"`, in: []step{ask("the polish of a card", 200, 0, 1200, 5000)}})
 		}
 		f.ran(noon.AddDate(0, 0, -d).Add(9*time.Hour), step{name: "find sources", ms: vary(310_000, 60_000, d), more: `"after":false`, in: []step{{name: "follow the trails", ms: 40_000}, {name: "ask the sites", at: 40_000, ms: 180_000, more: `"sites":48`}, {name: "read what was found", at: 220_000, ms: 80_000}}})
-		f.ran(noon.AddDate(0, 0, -d), step{name: "load the language model", ms: vary(7800, 2600, d)})
 	}
 	return f
 }
@@ -91,10 +92,10 @@ func behind(run string) string {
 	return fmt.Sprintf(`"behind":%q`, run[strings.Index(run, "/")+1:])
 }
 
-// aMac is what the app took of the Mac on a day it was opened at noon: more
-// while a Collect or a research runs, 520 MB that stay from the first
-// Dictate on, and on one day a processor that never comes to rest.
-func aMac(opened time.Time, d int) func(time.Time, string, bool) string {
+// aMac is what the app took of the Mac over one start: more while a Collect
+// or a research runs, 520 MB that stay from the first Dictate on, and on
+// one day a processor that never comes to rest.
+func aMac(opened, dictated time.Time, d int) func(time.Time, string, bool) string {
 	return func(at time.Time, name string, run bool) string {
 		open := at.Sub(opened)
 		mb := 760 + int64(d*13) + open.Milliseconds()/60_000%7*6
@@ -106,7 +107,7 @@ func aMac(opened time.Time, d int) func(time.Time, string, bool) string {
 		case !run:
 			mb += 90
 		}
-		if open > 105*time.Minute+10*time.Second {
+		if at.After(dictated) {
 			mb += 520
 		}
 		share := 0.006 + 0.002*float64(d%4)

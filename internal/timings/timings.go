@@ -89,6 +89,8 @@ type line struct {
 	WindowMB  int64 `json:"window_mb"`
 	AppCPU    int64 `json:"app_cpu_ms"`
 	WindowCPU int64 `json:"window_cpu_ms"`
+	// Awake is how long the Mac was awake since it started.
+	Awake int64 `json:"awake_ms"`
 }
 
 // Does is what a step did with its time, for a run's time split in three

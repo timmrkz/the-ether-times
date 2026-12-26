@@ -109,13 +109,13 @@
     <div class="body" class:whole={tab === "runs"}>
       {#if tab === "overview"}
         <OutOfTheUsual {page} onopen={(to) => ((typed = ""), performancePage.open(to))} />
-        <Measures label="How each part does" measures={page.measures} onopen={openRun} />
+        <Measures label="How each part does" measures={page.measures.filter((m) => m.key !== "load")} onopen={openRun} />
       {:else if tab === "runs"}
         <TimedRuns {page} {typed} run={performancePage.run} onpick={(key) => (performancePage.run = key)} />
       {:else if tab === "model"}
         <ModelTimes {page} onopen={openRun} />
       {:else if tab === "mac"}
-        <MacTimes {page} start={performancePage.start} onpick={(app) => (performancePage.start = app)} onopen={openRun} />
+        <MacTimes {page} day={performancePage.day} onpick={(day) => (performancePage.day = day)} onopen={openRun} />
       {:else}
         {#if performancePage.step}
           <div class="back">

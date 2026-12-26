@@ -314,6 +314,7 @@ ends, say what the app takes of the Mac too, where the system gives it:
 | --- | --- |
 | `app_mb`, `window_mb` | the memory held right then, as Activity Monitor counts it: of the app itself with its speech model, and of WebKit's two processes for its window |
 | `app_cpu_ms`, `window_cpu_ms` | the processor time each has used since it started |
+| `awake_ms` | how long the Mac was awake since it started, so the time it slept is told apart |
 
 The language model runs in a process of its own and is in neither.
 

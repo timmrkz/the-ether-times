@@ -1,12 +1,12 @@
-// The drawing of one start of the app on the tab Mac of Performance: what
-// it held of the Mac's memory from each reading to the next, the runs under
-// it, and how much of the processor it used while none was going. The
+// The drawing of a day on the tab Mac of Performance: what the app held of
+// the Mac's memory from each reading to the next, over every start of it in
+// that day, the runs under it, and how much of the processor it used while none was going. The
 // numbers are Go's, see internal/timings/mac.go. Every place is a share of
 // the width or the height, so the stylesheet lays it out alone. See
 // components/MacTimes.svelte.
 
 import type { MacStart, MacTaken, TimedRunRow } from "./api";
-import { at, megabytes, named, perCore, seconds } from "./performance";
+import { dayOf, megabytes, named, perCore, seconds } from "./performance";
 
 // A stretch from one reading to the next: the memory of the app itself, the
 // part of it a run left behind, and that of its page, each its share of
@@ -23,7 +23,6 @@ export interface Stretch {
 
 export interface MacBar {
   key: string;
-  run: string;
   from: number;
   to: number;
   // The run left memory behind.
@@ -45,24 +44,37 @@ const minute = 60_000;
 // What the app held at a reading, both parts of it.
 const held = (t: MacTaken): number => t.appMB + t.windowMB;
 
-// When a start was, from its first reading to its last: 24 Dec 15:00 to
-// 19:05.
-export function startNamed(s: MacStart): string {
-  const [first, last] = [s.taken[0].at, s.taken[s.taken.length - 1].at];
-  const end = at(last);
-  return `${at(first)} to ${end.startsWith(at(first).slice(0, -5)) ? clock.format(last) : end}`;
+// One day of the app: the readings of each of its starts in that day, the
+// first start first.
+export interface MacDay {
+  day: string;
+  starts: { of: MacStart; taken: MacTaken[] }[];
 }
 
-// What a start came to: the most it held and what it held last.
-export function startSays(s: MacStart): string {
-  const last = s.taken[s.taken.length - 1];
-  return `${megabytes(Math.max(...s.taken.map(held)))} at most, ${megabytes(held(last))} at the last reading`;
+// The days there are readings of, the newest first. A start that ran past
+// midnight is in both.
+export function macDays(starts: MacStart[]): MacDay[] {
+  const days = new Map<string, MacDay>();
+  for (const s of starts.toSorted((a, b) => a.taken[0].at - b.taken[0].at)) {
+    for (const day of new Set(s.taken.map((t) => dayOf(t.at)))) {
+      const starts = days.get(day)?.starts ?? [];
+      days.set(day, { day, starts: [...starts, { of: s, taken: s.taken.filter((t) => dayOf(t.at) === day) }] });
+    }
+  }
+  return [...days.values()].reverse();
 }
 
-// The start a run belongs to, which its key begins with.
-export const startOf = (run: string): string => run.split("/")[0];
+const readings = (d: MacDay): MacTaken[] => d.starts.flatMap((s) => s.taken);
 
-// The hours along the foot, or minutes for a short start, at most eight of
+// What a day came to: the most the app held, what it held last, and how
+// often it was opened.
+export function daySays(d: MacDay): string {
+  const all = readings(d);
+  const n = d.starts.length;
+  return `${megabytes(Math.max(...all.map(held)))} at most, ${megabytes(held(all[all.length - 1]))} at the last reading, ${n} ${n === 1 ? "start" : "starts"} of the app`;
+}
+
+// The hours along the foot, or minutes for a short stretch, at most eight of
 // them on the clock's own marks.
 export function hours(from: number, to: number): number[] {
   const step = [1, 5, 10, 30, 60, 120, 180, 360, 720, 1440].map((n) => n * minute).find((n) => (to - from) / n <= 8) ?? 1440 * minute;
@@ -79,35 +91,38 @@ export function levels(most: number): { top: number; lines: number[] } {
   return { top, lines: Array.from({ length: top / step }, (_, i) => (i + 1) * step) };
 }
 
-export function macDrawing(s: MacStart, runs: TimedRunRow[]): MacDrawing {
-  const first = s.taken[0].at;
-  const last = Math.max(s.taken[s.taken.length - 1].at, first + minute);
+export function macDrawing(d: MacDay, runs: TimedRunRow[]): MacDrawing {
+  const all = readings(d);
+  const first = all[0].at;
+  const last = Math.max(...all.map((t) => t.at), first + minute);
   const x = (t: number) => Math.min(1, Math.max(0, (t - first) / (last - first)));
-  const { top, lines } = levels(Math.max(...s.taken.map(held)));
-  const kept = new Map(s.kept.map((k) => [k.run, k]));
-  const ended = new Map(s.taken.filter((t) => !t.begins && kept.has(t.run)).map((t) => [t.run, t.at]));
-  const left = (t: number) => s.kept.reduce((mb, k) => mb + (t >= (ended.get(k.run) ?? Infinity) ? k.mb : 0), 0);
-  const stretches = s.taken.slice(0, -1).map((t, i): Stretch => {
-    const to = s.taken[i + 1].at;
-    const stays = Math.min(left(t.at), t.appMB);
-    const parts = [`the app ${megabytes(t.appMB)}`, ...(t.windowMB ? [`its page ${megabytes(t.windowMB)}`] : []), ...(stays ? [`${megabytes(stays)} of it left behind`] : [])];
-    return { key: `${i}`, from: x(t.at), to: x(to), app: (t.appMB - stays) / top, kept: stays / top, page: t.windowMB / top, says: `${clock.format(t.at)}, ${t.name} ${t.begins ? "began" : "ended"}: ${parts.join(", ")}` };
+  const { top, lines } = levels(Math.max(...all.map(held)));
+  const stretches = d.starts.flatMap(({ of, taken }) => {
+    // What the runs of this start left behind, each from its end on.
+    const left = of.kept.map((k) => ({ mb: k.mb, from: of.taken.find((t) => t.run === k.run && t.name === k.name && !t.begins)?.at ?? Infinity }));
+    return taken.map((t, i): Stretch => {
+      const stays = Math.min(left.reduce((mb, k) => mb + (t.at >= k.from ? k.mb : 0), 0), t.appMB);
+      const parts = [`the app ${megabytes(t.appMB)}`, ...(t.windowMB ? [`its page ${megabytes(t.windowMB)}`] : []), ...(stays ? [`${megabytes(stays)} of it left behind`] : [])];
+      return { key: `${of.app}/${i}`, from: x(t.at), to: x(taken[i + 1]?.at ?? t.at), app: (t.appMB - stays) / top, kept: stays / top, page: t.windowMB / top, says: `${clock.format(t.at)}, ${t.name} ${t.begins ? "began" : "ended"}: ${parts.join(", ")}` };
+    });
   });
   // Over a day many stretches are shorter than a pixel, and what is drawn
   // last covers the rest of its pixel, so the highest are drawn last. The
   // most the app held is then always seen.
   const height = (s: Stretch) => s.app + s.kept + s.page;
   stretches.sort((a, b) => height(a) - height(b));
+  const kept = new Map(d.starts.flatMap((s) => s.of.kept.map((k) => [k.run, k.mb])));
   const lanes = new Map<string, MacBar[]>();
-  for (const r of runs.filter((r) => startOf(r.key) === s.app).sort((a, b) => a.began - b.began)) {
-    const of = kept.get(r.key);
-    const says = `${named(r.name)}, ${clock.format(r.began)}, ${seconds(r.ms)}${of ? `, left ${megabytes(of.mb)} behind` : ""}`;
-    lanes.set(r.name, [...(lanes.get(r.name) ?? []), { key: r.key, run: r.key, from: x(r.began), to: x(r.began + r.ms), kept: !!of, says }]);
+  for (const r of runs.filter((r) => dayOf(r.began) === d.day && r.began >= first && r.began <= last).sort((a, b) => a.began - b.began)) {
+    const mb = kept.get(r.key);
+    const says = `${named(r.name)}, ${clock.format(r.began)}, ${seconds(r.ms)}${mb ? `, left ${megabytes(mb)} behind` : ""}`;
+    lanes.set(r.name, [...(lanes.get(r.name) ?? []), { key: r.key, from: x(r.began), to: x(r.began + r.ms), kept: !!mb, says }]);
   }
+  const rests = d.starts.flatMap((s) => s.of.rests).filter((r) => r.to > first && r.from < last);
   return {
     stretches,
     lanes: [...lanes].map(([name, bars]) => ({ name: named(name), bars })),
-    rests: s.rests.map((r) => ({ key: `${r.from}`, from: x(r.from), to: x(r.to), share: Math.min(1, r.percent / 100), says: `${clock.format(r.from)} to ${clock.format(r.to)}, nothing ran: ${perCore(r.percent)} of a core` })),
+    rests: rests.map((r) => ({ key: `${r.from}`, from: x(r.from), to: x(r.to), share: Math.min(1, r.percent / 100), says: `${clock.format(r.from)} to ${clock.format(r.to)}, nothing ran: ${perCore(r.percent)} of a core` })),
     hours: hours(first, last).map((t) => ({ at: x(t), says: clock.format(t) })),
     levels: lines.map((mb) => ({ at: mb / top, says: megabytes(mb) })),
   };

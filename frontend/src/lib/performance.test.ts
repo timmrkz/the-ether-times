@@ -51,6 +51,9 @@ describe("what stands out", () => {
     expect(line({ kind: "slot", name: "find sources and research" })).toMatchObject({ what: "An ask of the language model waited behind Find sources and Research" });
     expect(line({ kind: "failed", name: "research", times: 3 }).when).toMatch(/^3 times, the last /);
   });
+  it("goes to its day on Mac for what leaves memory behind", () => {
+    expect(line({ kind: "keeps", name: "dictate", mb: 1061.4, times: 5, at: Date.UTC(2026, 11, 24, 12) })).toMatchObject({ what: "Dictate leaves memory behind until the app closes", amount: "up to 1,061 MB", when: "in 5 starts of the app", to: { tab: "mac", day: "24 Dec" } });
+  });
   it("goes to the sources for one that is slow every time", () => {
     expect(line({ kind: "slowest", source: 9, times: 6, of: 7 })).toMatchObject({ what: "A source since removed is the slowest source of most Collects", when: "6 of 7 Collects", to: { tab: "steps", step: "read a source" } });
   });

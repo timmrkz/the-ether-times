@@ -4,6 +4,7 @@ package main
 #include <libproc.h>
 #include <mach/mach_time.h>
 #include <sys/resource.h>
+#include <time.h>
 
 struct useOut {
 	double cpu;
@@ -27,6 +28,12 @@ static struct useOut useOf(int pid) {
 	out.memory = (long long)use.ri_phys_footprint;
 	return out;
 }
+
+// awakeMs is how long the Mac was awake since it started, in ms. This
+// clock stands still while it sleeps.
+static long long awakeMs(void) {
+	return (long long)(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1000000);
+}
 */
 import "C"
 
@@ -35,3 +42,6 @@ func useOf(pid int) processUse {
 	use := C.useOf(C.int(pid))
 	return processUse{cpu: float64(use.cpu), memory: int64(use.memory)}
 }
+
+// awake is how long the Mac was awake since it started, in ms.
+func awake() int64 { return int64(C.awakeMs()) }

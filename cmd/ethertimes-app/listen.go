@@ -452,7 +452,6 @@ func (f *EtherTimes) Listen(who string) (int, error) {
 	if dir == "" {
 		return r.id, nil
 	}
-	r.ctx, r.timed = startTimed(r.ctx, "dictate", true)
 	every := cmp.Or(l.every, listenEvery)
 	quiet := cmp.Or(l.quiet, listenQuiet)
 	l.running.Go(func() { l.write(r, dir, every, quiet) })
@@ -520,6 +519,7 @@ func (l *listening) begin(st *store, who string) (*recording, string, error) {
 	r := &recording{id: l.count, who: who, mic: mic(), speech: st.speechOpener(), started: time.Now(), act: theLog.acting(), most: cmp.Or(l.most, listenMost), running: &l.running,
 		peak: -200, live: make(chan struct{}), over: make(chan struct{}), ended: make(chan struct{}), written: make(chan writtenDown, 1)}
 	r.ctx, r.callOff = context.WithCancel(context.Background())
+	r.ctx, r.timed = startTimed(r.ctx, "dictate", true)
 	l.now = r
 	return r, dir, nil
 }
@@ -1004,7 +1004,9 @@ func (f *EtherTimes) BreakListening(recording, pieces int) {
 
 // CancelListening ends the recording and drops what was said, at once,
 // without waiting for the speech model, when Report a Problem goes while
-// it listens. Escape keeps what was said.
+// it listens and on the app's way out. Escape keeps what was said. Its run
+// in the timings ends here too, since the speech model may still be at
+// work when the app is gone.
 func (f *EtherTimes) CancelListening() {
 	l := &f.listening
 	r, _ := l.take()
@@ -1013,6 +1015,7 @@ func (f *EtherTimes) CancelListening() {
 	}
 	r.dropped.Store(true)
 	r.callOff()
+	r.timed.End(nil)
 	r.hush()
 	close(r.ended)
 	r.line(zerolog.InfoLevel).Msg("the recording was dropped")

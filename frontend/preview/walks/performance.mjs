@@ -135,9 +135,9 @@ try {
   await tab("model");
   expect((await here.locator(".cards .stat").count()) === 4, "Model does not have its four cards");
 
-  say("Mac draws the start of the app the Collect ran in: the memory it held, which the pointer reads out, and the Collect under it, whose bar opens it on Runs");
+  say("Mac draws the day: the memory the app held, which the pointer reads out, and the Collect under it, whose bar opens it on Runs");
   await tab("mac");
-  await here.getByText("1,150 MB at most, 1,150 MB at the last reading").waitFor();
+  await here.getByText("1,150 MB at most, 1,150 MB at the last reading, 1 start of the app").waitFor();
   const memory = await here.locator('.stat:has([data-log="Run of Memory"]) .value').innerText();
   expect(memory === "1,150 MB", `the card of the memory says ${memory}`);
   await here.locator(".stretch").last().hover();

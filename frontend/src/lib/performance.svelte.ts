@@ -50,19 +50,18 @@ class Performance {
   days = $state("7");
   // The run open on Runs, "" for the newest, the step open on Steps, ""
   // for the list of them, the brief kept on Briefs, "" for the newest, and
-  // the start of the app drawn on Mac, "" for the newest.
+  // the day drawn on Mac, "" for the newest.
   run = $state("");
   step = $state("");
   brief = $state("");
-  start = $state("");
+  day = $state("");
   readonly times = new Read<PerformancePage>(() => api.performance(Number(this.days)));
   readonly briefs = new Read<BriefQuality>(() => api.briefQuality(Number(this.days)));
 
-  // One of the page's own links: a run, a step or a start of the app, on
-  // its tab.
+  // One of the page's own links: a run, a step or a day, on its tab.
   open(to: OpenAt) {
     if (to.tab === "runs") this.run = to.run;
-    else if (to.tab === "mac") this.start = to.start;
+    else if (to.tab === "mac") this.day = to.day;
     else this.step = to.step;
     this.tab = to.tab;
   }

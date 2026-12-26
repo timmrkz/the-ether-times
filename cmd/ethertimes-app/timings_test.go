@@ -231,7 +231,7 @@ func TestTheCheckOfTheUsersWordsIsTimed(t *testing.T) {
 func TestARunSaysWhatTheAppTakesOfTheMac(t *testing.T) {
 	path, _ := testLog(t)
 	theLog.sayUse(func() macUse {
-		return macUse{app: processUse{cpu: 1234.5, memory: 900 << 20}, window: processUse{cpu: -1, memory: 210 << 20}}
+		return macUse{app: processUse{cpu: 1234.5, memory: 900 << 20}, window: processUse{cpu: -1, memory: 210 << 20}, awake: 77}
 	})
 	run, whole := startTimed(t.Context(), "collect", false)
 	step, group := trace.Start(run, "group")
@@ -240,7 +240,7 @@ func TestARunSaysWhatTheAppTakesOfTheMac(t *testing.T) {
 	group.End(nil)
 	whole.End(nil)
 	raw, _ := timesOf(t, path)
-	said := `"app_mb":900,"app_cpu_ms":1234,"window_mb":210}`
+	said := `"app_mb":900,"app_cpu_ms":1234,"window_mb":210,"awake_ms":77}`
 	for line := range bytes.Lines(raw) {
 		if deep := bytes.Contains(line, []byte(`"name":"ask"`)); deep == bytes.Contains(line, []byte(said)) || bytes.Contains(line, []byte("window_cpu")) {
 			t.Errorf("the run and the step right under it say %s and an ask does not, not so in %s", said, line)
