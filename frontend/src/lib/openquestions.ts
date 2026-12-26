@@ -76,9 +76,11 @@ export function questionsOf(rows: SearchRow[], w: OpenWeek | undefined, typed: s
 }
 
 // What became of a question, so the rows say which the cards count: a
-// page answered it, and a draft tells the answer.
+// page of its search answered it, and a draft tells the answer. One that
+// research answered from another page is found all the same: who got the
+// $42 million of 26 December 2026 was, and said Not found.
 export function answerOf(r: SearchRow): string {
-  return r.failed ? "Failed" : r.told ? "In a draft" : r.answered ? "Answered" : "Not found";
+  return r.failed ? "Failed" : r.told ? "In a draft" : r.answered ? "Answered" : r.elsewhere ? "Found elsewhere" : "Not found";
 }
 
 // The columns of the questions, a row's story beside its question, since
@@ -88,7 +90,7 @@ export const columns: Column<SearchRow>[] = [
   { key: "story", label: "Story", share: 24, least: 8, words: (r) => r.from },
   { key: "kind", label: "Kind", share: 10, least: 6, words: kindOf },
   { key: "asked", label: "Asked", share: 8, least: 5, amount: (r) => timeOf(r.asked) },
-  { key: "answer", label: "Answer", share: 12, least: 6, amount: (r) => (r.told ? 2 : r.answered ? 1 : 0) },
+  { key: "answer", label: "Answer", share: 12, least: 6, amount: (r) => (r.told ? 3 : r.answered ? 2 : r.elsewhere ? 1 : 0) },
 ];
 export const answersSaid =
-  "Answered is a question a page of its search answered, and In a draft one whose answer a draft tells. Data is a question that asks for a number over time.";
+  "Answered is a question a page of its search answered, and In a draft one whose answer a draft tells. Found elsewhere is one research answered from another page, which the cards do not count. Data is a question that asks for a number over time.";

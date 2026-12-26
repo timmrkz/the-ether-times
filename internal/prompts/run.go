@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"ethertimes/engine"
+	"ethertimes/internal/research"
+	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 
 	"github.com/spf13/afero"
@@ -116,8 +118,34 @@ func (r *Runner) one(ctx context.Context, prompt string, a *Answer) error {
 			return errors.New("it wrote no draft")
 		}
 		return nil
+	case Plan:
+		return q.plan(ctx, st)
 	}
-	return fmt.Errorf("there is no prompt %q to test, only %s and %s", prompt, Judge, Write)
+	return fmt.Errorf("there is no prompt %q to test, only %s, %s and %s", prompt, Judge, Write, Plan)
+}
+
+// plan asks what the story raises after the first turn of its research.
+func (q *asker) plan(ctx context.Context, st *store.Store) error {
+	b, err := st.Brief(q.a.Brief)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.ID == q.a.ID })
+	if i < 0 || !research.Replans(b.Stories[i]) {
+		return fmt.Errorf("%s: the brief has no such story to plan the research of", q.a.ID)
+	}
+	var items []store.Item
+	of := stories.ItemsOf(&b, b.Stories[i])
+	for _, id := range b.Stories[i].Items {
+		if it, ok := of[id]; ok {
+			items = append(items, it)
+		}
+	}
+	raised, err := research.Run{Model: q.ask}.Replan(ctx, b.Stories[i], items)
+	for _, r := range raised {
+		q.a.Raised = append(q.a.Raised, Raised(r))
+	}
+	return err
 }
 
 // asker is the model as the app's code asks it for one answer.

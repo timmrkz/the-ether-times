@@ -25,6 +25,7 @@ const row = (r: Partial<SearchRow>): SearchRow => ({
   data: false,
   day: "",
   answered: false,
+  elsewhere: false,
   told: false,
   ...r,
 });

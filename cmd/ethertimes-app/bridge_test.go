@@ -495,16 +495,20 @@ func bridgeService(t *testing.T) *EtherTimes {
 	return s
 }
 
-// searchedFor is the question "Who runs it?" of each of stories searched
-// for now, the first of them answered and told by a draft, and what such
+// searchedFor is the questions "Who runs it?" and "Who pays for it?" of each
+// of stories searched for now, the first story's first of them answered and
+// told by a draft, and what such
 // searches did in the week before: four, two of them answered and one of
 // those told by a draft.
 func searchedFor(d *istore.Data, stories []string, now time.Time) {
-	h := fnv.New32a()
-	h.Write([]byte("Who runs it?"))
 	for i, id := range stories {
-		// The key discover gives the search of a question, see gapKey there.
-		d.OpenAsked(istore.Search{Key: fmt.Sprintf("gap %s %08x", id, h.Sum32()), Pages: 2, Answered: i == 0, Told: i == 0}, 7_000, now)
+		for _, q := range []string{"Who runs it?", "Who pays for it?"} {
+			h := fnv.New32a()
+			h.Write([]byte(q))
+			first := i == 0 && q == "Who runs it?"
+			// The key discover gives the search of a question, see gapKey there.
+			d.OpenAsked(istore.Search{Key: fmt.Sprintf("gap %s %08x", id, h.Sum32()), Pages: 2, Answered: first, Told: first}, 7_000, now)
+		}
 	}
 	for i := range 4 {
 		d.OpenAsked(istore.Search{Key: fmt.Sprintf("gap before%d q", i), Opening: fmt.Sprintf("Question %d of the week before", i+1), Pages: 10, Answered: i < 2, Told: i < 1}, 7_000, now.AddDate(0, 0, -7))
@@ -770,10 +774,14 @@ func TestWalks(t *testing.T) {
 							// Research left a question open on what waits
 							// in Queued, which both briefs then hold, and
 							// searched for it, so Searches has a search of
-							// a story of two.
+							// a story of two. Another has its answer from
+							// a page no search found.
 							for i := range b.Stories {
 								if st := &b.Stories[i]; review.Group(*st) == review.GroupQueued {
-									st.Research = &istore.Research{Questions: []istore.Question{{Text: "Who runs it?", Own: true, State: istore.QuestionUnfound}}}
+									st.Research = &istore.Research{Questions: []istore.Question{
+										{ID: 1, Text: "Who runs it?", Own: true, State: istore.QuestionUnfound},
+										{ID: 2, Text: "Who pays for it?", Own: true, State: istore.QuestionAnswered},
+									}}
 									waiting = append(waiting, st.ID)
 								}
 							}

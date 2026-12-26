@@ -37,8 +37,8 @@
 #                   Chromium, WALKBROWSER=webkit in its WebKit
 #   make prompts    the prompts of this checkout against main's, asked of
 #                   the language model on stories already decided about.
-#                   PROMPT=judge or write tests one, FROM=a report reads
-#                   that in place of the app's folder and KEEP=a folder
+#                   PROMPT=judge, write or plan tests one, FROM=a report
+#                   reads that in place of the app's folder and KEEP=a folder
 #                   keeps the answers there, see The prompts in
 #                   docs/TESTING.md
 #   make check      what this machine still needs to run ethertimes

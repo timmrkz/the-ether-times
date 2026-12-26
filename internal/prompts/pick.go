@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"ethertimes/internal/research"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -25,14 +26,29 @@ import (
 //
 // For Write they are stories the user sent in words of their own. One that
 // went out as the model wrote it says only that the old prompt wrote it.
+//
+// For the plan they are stories whose research found facts after its first
+// turn, sent or not and of a brief not sent too: it is held to those facts and
+// to nothing the user did. A story that waited over several briefs is taken
+// from the newest alone.
 func (f *Folder) Pick(prompt string, n, skip int) (Set, error) {
 	set, kept, skipped := Set{Prompt: prompt}, f.wanted(), 0
-	for _, b := range f.sent() {
+	briefs, had := f.sent(), map[string]bool{}
+	if prompt == Plan {
+		briefs = slices.Clone(f.briefs)
+		slices.Reverse(briefs)
+	}
+	for _, b := range briefs {
 		if len(set.Stories) >= n {
 			break
 		}
-		day := chance(own(b), writeADay)
-		if prompt != Write {
+		var day []Story
+		switch prompt {
+		case Write:
+			day = chance(own(b), writeADay)
+		case Plan:
+			day = chance(planned(b, had), planADay)
+		default:
 			day = f.day(b, kept)
 		}
 		if skipped < skip {
@@ -42,7 +58,7 @@ func (f *Folder) Pick(prompt string, n, skip int) (Set, error) {
 		set.Stories = append(set.Stories, day...)
 	}
 	if len(set.Stories) == 0 {
-		return Set{}, fmt.Errorf("no brief that went out holds a story to test the prompt %s on, with %d left out", prompt, skipped)
+		return Set{}, fmt.Errorf("no brief holds a story to test the prompt %s on, with %d left out", prompt, skipped)
 	}
 	return set, nil
 }
@@ -83,12 +99,14 @@ func (s Set) Days() int {
 	return len(days)
 }
 
-// writeADay is how many stories of a brief Write is tested on, and judgeADay
-// how many sent stories of one the judge is, with twice as many left out. Few,
+// writeADay is how many stories of a brief Write is tested on, planADay how
+// many the plan is, and judgeADay how many sent stories of one the judge is,
+// with twice as many left out. Few,
 // so a test covers many days: the stories of one share what the prompt says
 // of the user's decisions, and rise and fall together.
 const (
 	writeADay = 2
+	planADay  = 5
 	judgeADay = 3
 )
 
@@ -113,6 +131,19 @@ func own(b store.Brief) []Story {
 			continue
 		}
 		out = append(out, Story{Brief: b.ID, ID: s.ID, Sent: true, Words: store.Words{Headline: d.Headline, Blurb: d.Blurb}})
+	}
+	return out
+}
+
+// planned is the stories of b whose first turn of research can be planned
+// again, without those in had, which it adds them to.
+func planned(b store.Brief, had map[string]bool) []Story {
+	var out []Story
+	for _, s := range b.Stories {
+		if !had[s.ID] && research.Replans(s) {
+			had[s.ID] = true
+			out = append(out, Story{Brief: b.ID, ID: s.ID})
+		}
 	}
 	return out
 }
