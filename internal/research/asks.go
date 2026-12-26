@@ -361,10 +361,11 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 	// answers the user's note, says why the story happened or states a
 	// number its drafts tell. A note written after a first research found a
 	// file full of what answers something, so all that was read for it went,
-	// 17 facts on the Bank of Japan, report of 25 December 2026, 22:20.
+	// 17 facts on the Bank of Japan, report of 25 December 2026, 22:20. What
+	// only led up to the news is not among them, since nothing checks it.
 	noted := map[int]bool{}
 	for _, f := range facts {
-		noted[f.ID] = f.Joins != "" || st.told(f.Quote+"\n"+f.Says)
+		noted[f.ID] = f.Joins == store.JoinsReason || st.told(f.Quote+"\n"+f.Says)
 	}
 	for _, q := range st.res.Questions {
 		if !q.Asked() {

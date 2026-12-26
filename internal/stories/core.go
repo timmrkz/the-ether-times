@@ -389,6 +389,17 @@ func Told(drafts string) func(fact string) bool {
 	}
 }
 
+// Percents compares the per cents two texts state: same says both state one
+// alike, and another that each states some and none is the other's.
+func Percents(a, b string) (same, another bool) {
+	only := func(text string) []amount {
+		return slices.DeleteFunc(amounts(text), func(x amount) bool { return !x.percent })
+	}
+	in, of := only(a), only(b)
+	same = slices.ContainsFunc(in, func(x amount) bool { return holds(of, x) })
+	return same, !same && len(in) > 0 && len(of) > 0
+}
+
 // Reached says a draft of s written in round tells the answer research
 // found, facts of its file, which neither the headline nor the other
 // facts tell too: a sentence of it states an amount the fact alone brought, or two terms of it. One

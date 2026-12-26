@@ -153,8 +153,66 @@ and on the same 15 stories, one run, the model wrote its sentences again:
 5 were kept, all true, among them "EIP-8554 implements fast beacon block
 broadcast because post-quantum signatures make beacon blocks large again".
 Of the 10 left out 5 were true, Fraxtal's among them. A true reason it
-drops stays in the file as a fact. Keeping more of them is the next thing
-to make better.
+drops stays in the file as a fact.
+
+In the user's report of 25 December, 22:20, 4 of 11 stories had a reason,
+and for 6 of the other 7 a page had given one. Three fell at the check, two
+because the model saw no cause in the page's words, rightly, and one because
+the file was full and the newest facts were cut from it. The same stories
+and the 15 from before, tried again with Gemma 4 26B, showed why the check
+doubts a true reason:
+
+- The sentence was broken. "Drained $26 million from Truebit because an
+  integer overflow in the pricing logic" was 5 % right to the check, and
+  with an of after because more than 99 %. So `tiedAsk` says when because
+  takes an of.
+- A detail of the news beside the reason was wrong, like who introduced a
+  draft standard only together with others. So the model says it once more
+  with no number, date or name it can do without, both are checked, and the
+  first the check is sure of is told.
+
+A sentence can pass the check and still not say why the news happened, since
+what it says is true. The trial had counted some as true reasons until the
+review of this change, so `becauseOf` refuses:
+
+- One with no because.
+- One whose cause is the news again, the same per cent: "hit 5 % of all ETH
+  because it reached its target of holding 5 %".
+- One that tells other news: it shares no word with the headline and no name
+  with the story's items. A page of the week before told how another protocol
+  was hacked, and that stood as the reason of a week of 87 incidents. The
+  items count too, since a release's headline is often its code name alone.
+- One that gives the page's reason for one per cent to another. Stablecoin
+  volume rose 46 %, and the page said why the number of payments did, 59 %.
+
+For a number one day moved the shorter sentence is not used, since without
+its day it explains the whole week. In a full file a reason is cut last, but
+not what only led up to the news, which nothing checks. Where a page gave a
+reason and none is held, the log says at which step it fell, `why_lost`.
+
+The reason is the page's sentence that says the cause itself, `saying`. The
+history shows it as why the news happened, and "The stakes reach beyond
+corporate titles" stood there for a cause that only the sentence before
+hinted at.
+
+The first trial of this tied sentences marked by hand and counted 9 reasons
+on the 15 stories where there had been 5, but 3 of the 9 were not true of
+their story, two as above and one that made the Ethereum Foundation's warning
+the reason ZKsync built its proofs, not why it released them early. That one
+no rule refuses, but from the whole page the model says it no more. The trial was done again the way a run does it, from the
+whole page and with what comes before the sentence. On 11 pages the model
+found a reason on, 2 of them of stories the wording was not made on, one run
+each with the same sentences found:
+
+| Version | Reasons kept | Of them false |
+| --- | ---: | ---: |
+| before | 3 | 0 |
+| after | 5 | 0 |
+
+Galaxy's ruling, the iPhone exploits and Coinbase's count of payments came,
+and Bitmine's went: the model saw no cause that time, and did in the run
+before. So a run moves by one or two. Truebit's and Emmer's reasons in the
+report, tied from their sentences alone, are kept now and were not before.
 
 Whether a reason was found is a step in the history of research, in brief
 and with the page's words and its page behind it, or Not found, and nothing else on screen says
