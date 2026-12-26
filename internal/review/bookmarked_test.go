@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // bookmark marks the first item of each story of ids as a post Tim
@@ -148,7 +149,7 @@ func TestAStoryKeepsThatItCameFromABookmark(t *testing.T) {
 	if in, err := r.TakeBookmarked(brief); err != nil || !slices.Equal(in, []string{"weak"}) {
 		t.Fatalf("took in %v, %v, want weak", in, err)
 	}
-	want := map[string]string{"weak": KindBookmark, "plain": KindNews}
+	want := map[string]string{"weak": stories.KindBookmark, "plain": stories.KindNews}
 	kinds(brief, "taken in", want)
 	if undone, err := r.Undo(brief); err != nil || !undone.Did() {
 		t.Fatalf("Z did %v, %v", undone, err)
@@ -157,7 +158,7 @@ func TestAStoryKeepsThatItCameFromABookmark(t *testing.T) {
 	if err := r.Merge(brief, "plain", "weak"); err != nil {
 		t.Fatal(err)
 	}
-	kinds(brief, "merged", map[string]string{"plain": KindBookmark})
+	kinds(brief, "merged", map[string]string{"plain": stories.KindBookmark})
 	b, err := r.Store.Brief(brief)
 	if err != nil {
 		t.Fatal(err)
@@ -170,7 +171,7 @@ func TestAStoryKeepsThatItCameFromABookmark(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kinds(brief, "split", map[string]string{"plain": KindNews, out: KindBookmark})
+	kinds(brief, "split", map[string]string{"plain": stories.KindNews, out: stories.KindBookmark})
 	if err := r.Queue(brief, out); err != nil {
 		t.Fatal(err)
 	}
@@ -178,5 +179,5 @@ func TestAStoryKeepsThatItCameFromABookmark(t *testing.T) {
 	if err != nil || next.ID == brief {
 		t.Fatalf("the next brief is %s, %v", next.ID, err)
 	}
-	kinds(next.ID, "in the next brief", map[string]string{out: KindBookmark})
+	kinds(next.ID, "in the next brief", map[string]string{out: stories.KindBookmark})
 }

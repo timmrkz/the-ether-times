@@ -2299,6 +2299,110 @@ func TestABookmarkedStoryIsResearchedAndDrafted(t *testing.T) {
 	}
 }
 
+// oldPage has every item link a page that dates the news to January, which
+// it returns, and the model sure of that day.
+func oldPage(t *testing.T, s *EtherTimes) string {
+	t.Helper()
+	const page = "https://example.org/devnet-date"
+	if err := s.store.data.UpdateOpen(mustToday(t, s).Brief, func(b *istore.Brief) error {
+		for i := range b.Items {
+			b.Items[i].Links = []string{page}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.pages = func(_ context.Context, link string) (istore.Linked, error) {
+		if link != page {
+			return istore.Linked{}, errors.New("not found")
+		}
+		return istore.Linked{Title: "Devnet date set", Text: "The devnet date was set on January 8, 2026."}, nil
+	}
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		switch {
+		case strings.Contains(a.Schema, `"day"`):
+			return `[[0,1]]`, nil
+		case a.Name == "the notes of a page" && strings.Contains(a.User, "January 8, 2026"):
+			return `{"facts":[{"line":1,"answers":[1]}],"links":[]}`, nil
+		}
+		return standInModel(ctx, a)
+	}
+	return page
+}
+
+// A story whose news a page dates to months ago leaves the brief once its
+// drafts are there, the history of research says when it happened, and one Z
+// brings it back with its drafts, as Tim asked on 25 December 2026. Research
+// of it again leaves it there.
+func TestOldNewsLeavesTheBriefOnceItsDraftsAreThere(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	id := mustToday(t, s).InBrief[0].ID
+	page := oldPage(t, s)
+	in := func(rows []review.Row) bool {
+		return slices.ContainsFunc(rows, func(r review.Row) bool { return r.ID == id })
+	}
+	now, err := s.Research(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in(now.InBrief) || !in(now.LeftOut) || in(mustToday(t, s).InBrief) {
+		t.Fatalf("old news is still in the brief: %+v", now)
+	}
+	st, err := s.Story(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if step := st.Research.Runs[0].Steps[0]; step.What != istore.StepWhen || step.Short != "8 January 2026, old news" || step.Link != page {
+		t.Errorf("the history of research begins with %+v, want the day", step)
+	}
+	if now, err = s.UndoAct(); err != nil || !in(now.InBrief) {
+		t.Fatalf("Z did not bring it back: %+v, %v", now, err)
+	}
+	if st, err = s.Story(id); err != nil || len(st.Cards) == 0 {
+		t.Errorf("back in the brief it has %d drafts, %v", len(st.Cards), err)
+	}
+	if now, err = s.Research(id); err != nil || !in(now.InBrief) {
+		t.Errorf("researched again it left the brief again: %v", err)
+	}
+}
+
+// Old news leaves the brief also when its drafts fail, since the ones it
+// had tell it as new. Stopped while they are written, it stays: the user is
+// on it, and the line of research says the day.
+func TestOldNewsWithNoNewDrafts(t *testing.T) {
+	for _, stop := range []bool{false, true} {
+		t.Run(map[bool]string{false: "failed", true: "stopped"}[stop], func(t *testing.T) {
+			s, idle, _ := todayWith(t)
+			collected(t, s, idle)
+			id := mustToday(t, s).InBrief[0].ID
+			oldPage(t, s)
+			answers := s.askModel
+			s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+				if !strings.Contains(a.Schema, `"drafts"`) {
+					return answers(ctx, a)
+				}
+				if stop {
+					if err := s.StopStory(id); err != nil {
+						t.Error(err)
+					}
+					return "", ctx.Err()
+				}
+				return "", errors.New("the model stopped")
+			}
+			if _, err := s.Research(id); (err == nil) != stop {
+				t.Errorf("research ended with %v", err)
+			}
+			if got := slices.ContainsFunc(mustToday(t, s).InBrief, func(r review.Row) bool { return r.ID == id }); got != stop {
+				t.Errorf("in the brief %v, want %v", got, stop)
+			}
+			if st, err := s.Story(id); err != nil || st.Research.Runs[0].Steps[0].What != istore.StepWhen {
+				t.Errorf("the history does not say the day, %v", err)
+			}
+		})
+	}
+}
+
 // Rejecting a story the app took in by itself after a Collect ends the
 // research and drafting the app started on it, at once and quietly,
 // running or waiting its turn, as Tim asked on the brief of 20

@@ -1,22 +1,22 @@
 // What the Performance page shows, kept outside the page, so it is there on
-// coming back: the tab, the days it looks at, the run and the step opened,
-// and what was read last, which stands until it is read again. See
-// lib/performance.ts for the words.
+// coming back: the tab, the days it looks at, the run, the step and the
+// brief opened, and what was read last, which stands until it is read
+// again. See lib/performance.ts and lib/briefquality.ts for the words.
 
-import { api, errorText, type PerformancePage } from "./api";
+import { api, errorText, type BriefQuality, type PerformancePage } from "./api";
 import type { PerformanceTab } from "./performance";
 
-class Performance {
-  tab = $state<PerformanceTab>("overview");
-  days = $state("7");
-  // The run open on Runs, "" for the newest, and the step open on Steps,
-  // "" for the list of them.
-  run = $state("");
-  step = $state("");
-  page = $state.raw<PerformancePage | null>(null);
+// What was read last, and why the last read failed.
+class Read<T> {
+  page = $state.raw<T | null>(null);
   problem = $state("");
   private reading: Promise<void> | null = null;
   private again = false;
+  private readonly ask: () => Promise<T>;
+
+  constructor(ask: () => Promise<T>) {
+    this.ask = ask;
+  }
 
   // One read at a time: one asked for while another is out is made once
   // that is back, for all who asked, since runs begin and end close
@@ -27,8 +27,7 @@ class Performance {
       this.again = true;
       return this.reading;
     }
-    this.reading = api
-      .performance(Number(this.days))
+    this.reading = this.ask()
       .then((page) => {
         this.page = page;
         this.problem = "";
@@ -44,6 +43,18 @@ class Performance {
       });
     return this.reading;
   }
+}
+
+class Performance {
+  tab = $state<PerformanceTab>("overview");
+  days = $state("7");
+  // The run open on Runs, "" for the newest, the step open on Steps, ""
+  // for the list of them, and the brief kept on Briefs, "" for the newest.
+  run = $state("");
+  step = $state("");
+  brief = $state("");
+  readonly times = new Read<PerformancePage>(() => api.performance(Number(this.days)));
+  readonly briefs = new Read<BriefQuality>(() => api.briefQuality(Number(this.days)));
 
   // One of the page's own links: a run or a step, on its tab.
   open(to: { tab: "runs"; run: string } | { tab: "steps"; step: string }) {

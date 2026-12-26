@@ -1196,3 +1196,19 @@ func TestTheCheckOfYourWordsMarksThemOnTheCard(t *testing.T) {
 		t.Errorf("%d lines in the log, want the %d before: a mark is no act", got, lines)
 	}
 }
+
+// What the app says of a wording, its marks and how many of its sentences
+// the fact check read, is none of the user's words, so a check that lands in
+// between makes no other wording of it.
+func TestAWordingIsTheSameWhateverTheCheckSaysOfIt(t *testing.T) {
+	t.Parallel()
+	a := store.Draft{Headline: "Fork is live", Blurb: "It works now."}
+	b := a
+	b.Unstated, b.Mended, b.Checked = "now", "It works.", 2
+	if !same(&a, &b) {
+		t.Error("a check made another wording of the same words")
+	}
+	if b.Blurb = "It works."; same(&a, &b) {
+		t.Error("other words are the same wording")
+	}
+}

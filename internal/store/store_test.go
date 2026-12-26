@@ -1499,10 +1499,13 @@ func TestAStoryIsAgedFiveDaysAfterItsNewsBegan(t *testing.T) {
 			{ID: "timeless", Items: []string{"timeless", "now"}},
 			{ID: OwnPrefix + "mine", Items: []string{"night"}},
 			{ID: OwnPrefix + "note"},
+			// Told as new, and research found the day it happened.
+			{ID: "told late", Items: []string{"now"}, Research: &Research{Happened: &Happened{On: time.Date(2026, 1, 8, 0, 0, 0, 0, time.UTC)}}},
+			{ID: "set aside", Items: []string{"now"}, Research: &Research{Aside: true, Happened: &Happened{On: time.Date(2026, 1, 8, 0, 0, 0, 0, time.UTC)}}},
 		},
 	}
 	got := b.Aged()
-	if want := map[string]bool{"five": true, "numbers": true, "hack": true, OwnPrefix + "mine": true}; !maps.Equal(got, want) {
+	if want := map[string]bool{"five": true, "numbers": true, "hack": true, OwnPrefix + "mine": true, "told late": true}; !maps.Equal(got, want) {
 		t.Errorf("aged %v, want %v", got, want)
 	}
 	if got := (&Brief{Items: b.Items, Stories: b.Stories}).Aged(); len(got) != 0 {

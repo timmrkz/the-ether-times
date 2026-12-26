@@ -904,7 +904,13 @@ messages, pull request text, code comments and chat replies.
   it back only until the next Collect, as the user asked on 21 December
   2026: after five days it is gone. Such a story, in any list, takes no
   new items, the app takes none into the brief or Queued by itself, and
-  a number that old is not carried. A story the brief did not send is still queued, or
+  a number that old is not carried. A story whose posts are new
+  and whose news is not, by the pages research read, is moved from the brief
+  or Queued to Rejected by itself once its drafts are there, whoever took it
+  in, as the user asked on 25 December 2026 after a post told a hack of
+  January as new. The line of research says the day, and its history the
+  page. Z brings the story back, after what the user did last on another
+  one, and research never moves it again. Its drafts say the day. A story the brief did not send is still queued, or
   rejected, after Publish, and Z takes that back, as the user asked on 15
   December 2026. A brief that did not go out stays on its day: the
   first Collect of a later day in Berlin starts the next brief, as the
@@ -992,7 +998,9 @@ messages, pull request text, code comments and chat replies.
   on 25 December 2026: what stands out, each part against its own usual,
   every run step by step, and what the language model is busy with. It is
   read back from the timings when it is opened and changes nothing. It is
-  looked at when they want to, so it marks nothing in the sidebar. A press that takes less than
+  looked at when they want to, so it marks nothing in the sidebar. Its tab
+  Briefs counts how good the briefs that went out are, as they asked the
+  same day, and calls no number good or bad. A press that takes less than
   150 ms is not worth a place on it.
 - **The product only serves making the brief.** No training screens and
   no dataset export in the app. Publish is the action that matters.

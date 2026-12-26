@@ -2156,6 +2156,35 @@ func TestAFullFileTakesWhatAnswersTheNote(t *testing.T) {
 	}
 }
 
+// A full file whose every fact answers a question makes room for the reason
+// a page gave, by cutting the newest of the others. A second Research on the
+// Bank of Japan's tests read two reasons and cut both, since they were the
+// newest facts, report of 25 December 2026.
+func TestAFullFileKeepsTheReason(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	full := store.Research{}
+	var all []int
+	for i := range maxFacts {
+		full.Facts = append(full.Facts, store.Fact{ID: i + 1, Says: "an old fact", Page: "https://a.example"})
+		all = append(all, i+1)
+	}
+	st := newState(&full, s, items, []string{"What exactly happened?"}, nil)
+	m := &model{narrow: keepAll}
+	reason, led, beside := maxFacts+1, maxFacts+2, maxFacts+3
+	_, err := Run{Model: m.ask}.narrow(context.Background(), st, []store.Fact{
+		{ID: reason, Says: "why it happened", Page: "https://b.example", Joins: store.JoinsReason},
+		{ID: led, Says: "what led up to it", Page: "https://b.example", Joins: store.JoinsLed},
+		{ID: beside, Says: "a new fact", Page: "https://b.example"},
+	}, map[int][]int{1: append(all, reason, beside)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := full.Facts[len(full.Facts)-1].ID; len(full.Facts) != maxFacts || last != reason {
+		t.Errorf("a full file kept %d facts, the last %d, want %d with the reason, %d, kept", len(full.Facts), last, maxFacts, reason)
+	}
+}
+
 // The plan is asked with each fact once, by its id, without the quotes
 // and pages a draft is shown, issue 188.
 func TestThePlanReadsEachFactOnce(t *testing.T) {

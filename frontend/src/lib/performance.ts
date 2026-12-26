@@ -7,9 +7,10 @@
 import type { Measure, MeasurePoint, Outlier, PerformancePage, StepSum, TimedRunRow } from "./api";
 import type { Column } from "./table";
 
-export type PerformanceTab = "overview" | "runs" | "steps" | "model";
+export type PerformanceTab = "overview" | "briefs" | "runs" | "steps" | "model";
 export const tabs: [PerformanceTab, string][] = [
   ["overview", "Overview"],
+  ["briefs", "Briefs"],
   ["runs", "Runs"],
   ["steps", "Steps"],
   ["model", "Model"],

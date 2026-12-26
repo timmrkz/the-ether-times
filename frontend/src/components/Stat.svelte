@@ -7,11 +7,13 @@
   // kept, since the cards of Searches show the same week together. A
   // press on a bar is onpick.
   import type { Snippet } from "svelte";
+  import type { StoryKind } from "../lib/api";
 
   let {
     label,
     value,
     sub,
+    legend,
     warn = false,
     corner = "",
     far = false,
@@ -30,13 +32,17 @@
     // The line under the number, in the colour of a warning when warn.
     sub: string;
     warn?: boolean;
+    // In the place of sub, what the parts of a bar are, each in the colour
+    // of where its stories came from.
+    legend?: { kind: StoryKind; says: string }[];
     // What stands at the right of the label, with a dot in the colour of a
     // warning when far.
     corner?: string;
     far?: boolean;
     // A bar: its share of the highest, from 0 to 1, its number, "" for
-    // none, its words for who cannot see it, and far, one to look at.
-    bars: { share: number; says: string; label: string; far?: boolean }[];
+    // none, its words for who cannot see it, and far, one to look at. Parts
+    // are what it is made of from the foot up, each its share of the bar.
+    bars: { share: number; says: string; label: string; far?: boolean; parts?: { kind: StoryKind; share: number }[] }[];
     // The bar kept and the one the pointer is on, by their places, -1 for
     // none.
     on: number;
@@ -61,12 +67,16 @@
     {#if corner}<span class="corner" class:far>{corner}</span>{/if}
   </div>
   <div class="value">{value}</div>
-  <div class="sub" class:muted={!warn} class:warn>{sub}</div>
+  <div class="sub" class:muted={!warn} class:warn>
+    {#if legend}{#each legend as l (l.kind)}<span class="part" data-kind={l.kind}>{l.says}</span>{/each}{:else}{sub}{/if}
+  </div>
   <div class="bars" style:--places={places} role="presentation" onpointerleave={() => onover(-1)}>
     {#each bars as b, i (i)}
       <button class="point" class:on={i === on} class:over={i === over} class:far={b.far} data-log={says} aria-label={b.label} aria-pressed={pressed ? i === on : undefined} onpointerenter={() => onover(i)} onclick={() => onpick(i)}>
         <span class="says">{b.says}</span>
-        <span class="fill" style:--share={b.share}></span>
+        <span class="fill" class:parted={b.parts} style:--share={b.share}>
+          {#each b.parts ?? [] as p (p.kind)}<span class="part" data-kind={p.kind} style:--part={p.share}></span>{/each}
+        </span>
       </button>
     {/each}
   </div>
@@ -158,6 +168,35 @@
     height: max(2px, round(var(--share) * 40px, 1px));
     border-radius: 3px 3px 0 0;
     background: color-mix(in srgb, var(--text) 24%, transparent);
+  }
+
+  /* The parts of a bar stand on each other in its height, as faint as a bar
+     beside the one kept, and as strong as it on that one. */
+  .fill.parted {
+    display: flex;
+    flex-direction: column-reverse;
+    overflow: hidden;
+  }
+
+  .fill .part {
+    flex: var(--part) 0 0;
+    background: color-mix(in srgb, var(--kind) 45%, var(--ink-2));
+  }
+
+  .point.over .part {
+    background: color-mix(in srgb, var(--kind) 70%, var(--ink-2));
+  }
+
+  .point.on .part {
+    background: var(--kind);
+  }
+
+  .sub .part {
+    color: var(--kind);
+  }
+
+  .sub .part + .part {
+    margin-left: 10px;
   }
 
   .says {

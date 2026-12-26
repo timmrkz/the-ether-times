@@ -165,3 +165,53 @@ to go by.
 It is wrong if the user takes stories in from there: the decision log
 says `again` in what was proposed. It is too narrow if a note says
 yesterday's news came back once more.
+
+## Later, 25 December 2026: news older than any brief
+
+The user bookmarked a post of 24 December that told of a hacker who drained
+$26 million from Truebit, and the brief of 25 December took it in as news.
+The hack was on 8 January. Research had read BlockSec and CertiK, which both
+say so, and no draft did. The user: "make sure that the app can flag this or
+just remove the story then with the reason."
+
+The mark above holds a story against the briefs of five days, so it cannot
+know this one. Only the pages can say it, and research reads them. So the
+end of a run asks, `Run.when` in `internal/research/`:
+
+- Go finds the days that the item telling the story and the facts of its own
+  news name with their year, `DatesToAsk` in `internal/stories/`, and leaves
+  out where a span begins or ends. With no day older than `FreshDays` nothing
+  is asked. The item is read too, since a fact may be a part of its sentence:
+  that of TokenWorks, hacked on 18 December, kept only the day of an earlier
+  hack.
+- The model says on which of them the very event took place, or none, and how
+  sure it is. Asked of each day by itself it was sure of days of other news of
+  the same company, 0.99 for two posts of Uniswap's blog.
+- A day it is sure of is kept, `store.Research.Happened`. The story is then
+  `Brief.Aged`, as one with an old item is, so the app neither queues nor
+  takes it in, and `review.RejectOld` moves it to Rejected once its drafts
+  are there, `auto_reject` in the log.
+
+What was measured, with Gemma 4 26B, one run each, on the user's report of 25
+December 22:20. Of its 104 stories of news with research, 31 name an old day.
+Truebit's was the news' own, at 0.99. The surest wrong one had 0.81: a
+withdrawal of 19 November, for what Sky's vault lost in a month. Then 18
+stories were asked about as if told again two weeks later. Six got their own
+day at 0.97 or more, the others had none or were less sure of it, and a wrong
+day had 0.85 at most. So `happenedAt` is 0.9: it leaves two of three such
+stories in the brief rather than throw out one that is news. It was chosen on
+the stories it is judged by, and Truebit is the one true case.
+
+Moved rather than marked, since a mark on Today is what the user had taken
+out twice. The reason stands where all that research found does: the line of
+research says the day in place of its count of runs, and its history asks When
+did it happen?, with the sentence and the page. A toast would say it as it
+happens, and the user wants no notices of what the engine found. Moved once:
+after Z or a take in research never moves it again, and its drafts say the
+day. In Queued it stays until the next Collect, as every story that old. Z
+takes back what the user did last on another story first, since research ends
+at any moment. Research that was stopped moves nothing.
+
+It misses old news whose pages name no day with a year, and a story nobody
+researched, whose posts alone say nothing of it. It is wrong if the user
+brings such stories back, which the log shows as an undo of `auto_reject`.
