@@ -157,7 +157,9 @@ func draftFormat(words int) string {
 // bridges are what each draft says one of, see joinRule, and a story with
 // none is told without, see plainRule. answers says they are what answers
 // Tim's note, see noted.
-func anglesAsked(angles []Angle, words int, bridges []store.Bridge, answers bool) string {
+//
+// is is what the thing of the story is, nil for nothing to say, see tellsIs.
+func anglesAsked(angles []Angle, words int, bridges []store.Bridge, answers bool, is *store.Is) string {
 	rule := plainRule
 	switch {
 	case answers:
@@ -165,7 +167,7 @@ func anglesAsked(angles []Angle, words int, bridges []store.Bridge, answers bool
 	case len(bridges) > 0:
 		rule = joinRule(words)
 	}
-	return fmt.Sprintf("\n%s.\nWrite %d drafts from these angles, in this order:\n%s", rule, len(angles), anglesList(angles, bridges, answers))
+	return fmt.Sprintf("\n%s.\nWrite %d drafts from these angles, in this order:\n%s", rule, len(angles), anglesList(angles, bridges, answers, is))
 }
 
 // plainRule is joinRule for a story with no bridge. Asked for one all the
@@ -267,23 +269,105 @@ func forNumbers(angles []Angle) []Angle {
 // bridgesTold it is named by its angle's place, or eight drafts would not
 // leave the sources their room. answers says they are answers to a note, and
 // calls them so.
-func anglesList(angles []Angle, bridges []store.Bridge, answers bool) string {
+//
+// The angle tellsIs picks says what the thing of the story is in place of its
+// bridge, and the others share the bridges, so no draft has two to tell.
+func anglesList(angles []Angle, bridges []store.Bridge, answers bool, is *store.Is) string {
 	called := "bridge"
 	if answers {
 		called = "answer"
 	}
+	at := tellsIs(angles, bridges, answers, is)
 	var b strings.Builder
+	told := 0
 	for i, a := range angles {
 		fmt.Fprintf(&b, "%d. %s: %s\n", i+1, a.Key, a.Says)
+		if i == at {
+			if len(bridges) == 0 {
+				called = "extra sentence"
+			}
+			fmt.Fprintf(&b, "   Its %s, for a reader who never heard of %s, said once in the draft's own words with none of its praise: %s\n", called, is.Name, is.Words)
+			continue
+		}
 		switch n := len(bridges); {
 		case n > 0 && i < bridgesTold:
-			fmt.Fprintf(&b, "   Its %s: %s\n", called, bridges[i%n].Words)
+			fmt.Fprintf(&b, "   Its %s: %s\n", called, bridges[told%n].Words)
 		case n > 0:
-			fmt.Fprintf(&b, "   Its %s: the one of %d\n", called, i%n+1)
+			place := told % n
+			if at >= 0 && place >= at {
+				place++
+			}
+			fmt.Fprintf(&b, "   Its %s: the one of %d\n", called, place+1)
 		}
+		told++
 	}
 	return b.String()
 }
+
+// tellsIs is which of angles says what the thing of the story is, the one of
+// how it works, or -1 for none: where nothing says what it is, where the
+// bridges fill the drafts, each worth more than it, and where the sources
+// answer Tim's note, which every draft tells. One draft says it and not all
+// four, so he picks whether his readers need it.
+func tellsIs(angles []Angle, bridges []store.Bridge, answers bool, is *store.Is) int {
+	if is == nil || answers || len(bridges) >= bridgesTold {
+		return -1
+	}
+	return slices.IndexFunc(angles, func(a Angle) bool { return a.Key == isAngle })
+}
+
+// isOf is what research found that the thing of s is, nil where the headline
+// names another thing since, after a merge or typed over, or research found
+// no fact.
+func isOf(s store.Story) *store.Is {
+	f := s.Found()
+	if f == nil || f.Is == nil || len(f.Facts) == 0 {
+		return nil
+	}
+	head := Words(s.Headline)
+	for _, w := range Words(f.Is.Name) {
+		if !slices.Contains(head, w) {
+			return nil
+		}
+	}
+	return f.Is
+}
+
+// explained counts the drafts that say what the thing of s is, for the log:
+// those with explainedBy words of the sentence that says it, or half of a
+// shorter one, that the headline has not. It is a count of words, so a draft
+// that says it in others is missed.
+func explained(s store.Story, drafts []store.Draft) int {
+	is := isOf(s)
+	if is == nil {
+		return 0
+	}
+	known := append(Terms(s.Headline), Terms(is.Name+" defillama lists under says itself")...)
+	says := slices.DeleteFunc(Terms(is.Words), func(w string) bool { return slices.Contains(known, w) })
+	slices.Sort(says)
+	says = slices.Compact(says)
+	n := 0
+	for _, d := range drafts {
+		told := Terms(d.Headline + " " + d.Blurb)
+		has := 0
+		for _, w := range says {
+			if slices.Contains(told, w) {
+				has++
+			}
+		}
+		if has > 0 && has >= min(explainedBy, (len(says)+1)/2) {
+			n++
+		}
+	}
+	return n
+}
+
+// explainedBy is how many words of what a thing is a draft has to have to
+// have said it.
+const explainedBy = 4
+
+// isAngle is the angle that says what the thing of the story is.
+const isAngle = "how"
 
 // bridgesTold is how many angles have their bridge written out: the four
 // drafts Settings asks for as the app comes. Told only to use the one of
@@ -342,6 +426,14 @@ func sentencesOf(words int) string {
 // 2026 among them, "a major upgrade significantly impacting consensus
 // security". The model is told, and a draft with one is left out.
 var hype = []string{"major", "significant", "significantly", "game-changing", "exciting", "revolutionary", "groundbreaking", "huge", "massive"}
+
+// praise is the words, beside those of hype, by which a project's page or
+// its account of itself says how good it is, not what it is. Of 9,357
+// projects DefiLlama lists, about 930 do.
+var praise = regexp.MustCompile(`(?i)\b(?:the|a|an|world['’]s|its) (?:very )?(?:first|only|leading|largest|fastest|biggest|best|premier|ultimate|top)\b|\b(?:leading|premier|world-class|cutting-edge|best-in-class|next-gen(?:eration)?|state-of-the-art|seamless(?:ly)?|empower\w*|democrati[sz]\w*|revolution\w*|redefin\w*|unlock\w*|unparalleled|first-ever|global leader|lightning-fast|on a mission|most (?:sophisticated|advanced|trusted|popular))\b|#1\b`)
+
+// Praises says text praises what it tells of.
+func Praises(text string) bool { return hyped(text) || praise.MatchString(text) }
 
 // hyped says whether s has a word of hype.
 func hyped(s string) bool { return len(hypeIn(s)) > 0 }
@@ -501,6 +593,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	told := false
 	bridges := noted(s)
 	answers := len(bridges) > 0
+	is := isOf(s)
 	if f := s.Found(); f != nil && !answers {
 		bridges = slices.DeleteFunc(slices.Clone(f.Bridges), func(b store.Bridge) bool { return b.Told })
 	}
@@ -538,7 +631,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 		user.WriteString(shareRule(s) + oldRule(s))
 	}
 	if asked == "" {
-		user.WriteString(anglesAsked(angles, words, bridges, answers))
+		user.WriteString(anglesAsked(angles, words, bridges, answers, is))
 		return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && !answers), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, numbersRead...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(bridges) > 0}
 	}
 	from.WriteString("\n" + asked)
@@ -591,7 +684,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 			user.WriteString("Tim keeps those polished for him. Write the new drafts each its own way, never their words again.\n")
 		}
 	}
-	user.WriteString(anglesAsked(angles, words, bridges, answers))
+	user.WriteString(anglesAsked(angles, words, bridges, answers, is))
 	// His note comes last, after everything it speaks of, so it is the
 	// last the model reads before it writes, and its aim starts from it.
 	// An ask again puts what it adds before it too, see Ask.add.
@@ -1221,6 +1314,7 @@ func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, 
 				drafts = e.checked(at, r, drafts, func(drafts []store.Draft) factCheck {
 					return BackedCheck(s, drafts, in.items, in.names, s.Note, nil)
 				})
+				r.Explained += explained(s, drafts)
 			}
 			one.End(err)
 			switch {
@@ -1482,6 +1576,7 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 	if ctx.Err() != nil {
 		return 0, unread, r, context.Cause(ctx)
 	}
+	r.Explained = explained(read, drafts)
 	// With their marks, so Tim's cards keep the numbers no source
 	// states marked after R, issue 363.
 	drafts = carry(drafts, under)

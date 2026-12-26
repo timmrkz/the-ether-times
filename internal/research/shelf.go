@@ -34,12 +34,13 @@ type shelved struct {
 	items   *Part
 	teaches lesson
 	facts   *Part
+	notes   []Noted
 }
 
 // shelve makes what a Shelf keeps of b.
 func shelve(b store.Brief) shelved {
 	ran := StoriesRan(b)
-	return shelved{ran: ran, stories: StoriesOf(ran), items: ItemsOf(b), facts: FactsOf(b), teaches: lessonOf(b)}
+	return shelved{ran: ran, stories: StoriesOf(ran), items: ItemsOf(b), facts: FactsOf(b), notes: NotesOf(b), teaches: lessonOf(b)}
 }
 
 // For is the earlier stories research of a story of brief reads, see
@@ -88,10 +89,12 @@ func (sh *Shelf) For(st Briefs, brief string, now time.Time) ([]Earlier, *Archiv
 		parts = append(parts, k.stories)
 	}
 	var facts []*Part
+	var notes []Noted
 	for i := len(ids) - 1; i >= 0; i-- {
 		if k, ok := part(ids[i]); ok {
 			parts = append(parts, k.items)
 			facts = append(facts, k.facts)
+			notes = append(notes, k.notes...)
 		}
 	}
 	var lessons []lesson
@@ -106,5 +109,7 @@ func (sh *Shelf) For(st Briefs, brief string, now time.Time) ([]Earlier, *Archiv
 			open = k.teaches
 		}
 	}
-	return earlier, Join(append(parts, facts...)...), learnedOf(lessons, open, now), nil
+	archive := Join(append(parts, facts...)...)
+	archive.notes = notes
+	return earlier, archive, learnedOf(lessons, open, now), nil
 }

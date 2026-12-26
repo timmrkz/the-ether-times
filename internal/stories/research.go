@@ -32,6 +32,9 @@ func ResearchFile(res *store.Research) string {
 	if res.Background != "" {
 		fmt.Fprintf(&w, "Background: %s\n", Uncited(res.Background))
 	}
+	if is := res.Is; is != nil {
+		fmt.Fprintf(&w, "What %s is, as %s: %q\n", is.Name, isFrom(is), is.Words)
+	}
 	// What answers the user's note stands first, under the question it
 	// answers: the drafts read their note at the end and the facts in one
 	// list, and nothing said which of 30 belonged together.
@@ -78,6 +81,18 @@ func ResearchFile(res *store.Research) string {
 		}
 	}
 	return w.String()
+}
+
+// isFrom says who says what a thing is: DefiLlama's list gives a project's
+// own account of itself, which is praise at times.
+func isFrom(is *store.Is) string {
+	switch is.From {
+	case store.IsNoted:
+		return "Tim wrote it"
+	case store.IsNamed:
+		return "its own makers say it"
+	}
+	return "its page says it"
 }
 
 // whyHead heads the fact that says why the news happened in a research
@@ -367,6 +382,11 @@ func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Sou
 		// model's to choose, see numbersRule, so no core names one.
 		told := *found
 		told.Core = ""
+		found = &told
+	}
+	if found != nil && found.Is != nil && isOf(s) == nil {
+		told := *found
+		told.Is = nil
 		found = &told
 	}
 	if file := ResearchFile(found); file != "" {
