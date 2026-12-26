@@ -129,8 +129,9 @@ That has the words of the briefs in it and stays on your own screen, while the
 table has none and can go into a pull request.
 
 A report by a build from before this test does not hold what Settings says to
-the language model. The questions are then made of what the app comes with, and
-the tool says so. A newer one holds what the user changed there and nothing
+the language model. The judge's questions are then made of what the app comes
+with, and the tool says so. Write is not tested on it, because the report does
+not say how many words the user's blurbs have either. A newer one holds what the user changed there and nothing
 they left, so a change to what the app comes with, like the house style, shows
 in the table where it would reach them.
 

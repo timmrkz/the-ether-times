@@ -3,6 +3,7 @@ package prompts
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -25,7 +26,14 @@ import (
 //
 // For Write they are stories the user sent in words of their own. One that
 // went out as the model wrote it says only that the old prompt wrote it.
+//
+// A report that does not say what Settings says is no test of Write: asked for
+// the 40 words a blurb has as the app comes, a draft told a third less than
+// what went out of drafts of 70.
 func (f *Folder) Pick(prompt string, n, skip int) (Set, error) {
+	if prompt == Write && f.Bare {
+		return Set{}, errors.New("this report does not say how many words your blurbs have, and drafts of another length cannot be held against what you sent, so take a newer one to test Write")
+	}
 	set, kept, skipped := Set{Prompt: prompt}, f.wanted(), 0
 	for _, b := range f.sent() {
 		if len(set.Stories) >= n {
