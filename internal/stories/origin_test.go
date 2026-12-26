@@ -258,19 +258,24 @@ func FuzzParseOpening(f *testing.F) {
 }
 
 func FuzzParseGap(f *testing.F) {
-	f.Add(`{"question":2,"maker":"Lodestar","kind":"release notes","opening":"Today we are releasing v1.30."}`, 3)
-	f.Add(`{"question":0,"maker":"","kind":"EIP","opening":""}`, 1)
-	f.Add(`{"question":4,"maker":"x","kind":"EIP","opening":"y"}`, 3)
+	f.Add(`{"questions":[{"who":"Lodestar","kind":"EIP"},{"who":"","kind":"guess"},{"who":"Lodestar","kind":"release notes"}],"first":1,"words":"Lodestar v1.30 memory"}`, 3)
+	f.Add(`{"questions":[{"who":"","kind":"guess"}],"first":0,"words":""}`, 1)
+	f.Add(`{"questions":[{"who":"x","kind":"EIP"},{"who":"x","kind":"letter"}],"first":1,"words":"y"}`, 3)
 	f.Fuzz(func(t *testing.T, s string, n int) {
 		g, err := ParseGap(s, n)
 		switch {
 		case err != nil:
-		case g.Question < 0:
-			if g != (Gap{Question: -1}) {
+		case g.Number == 0:
+			if g.Words != "" || slices.ContainsFunc(g.Where, func(w Where) bool { return w != (Where{}) }) {
 				t.Errorf("no question with words: %+v", g)
 			}
-		case g.Question >= n || !slices.Contains(PageKinds, g.Kind) || g.Lines == "" || len([]rune(g.Lines)) > openingMost || strings.ContainsAny(g.Lines+g.Maker, "\n\r"):
+		case len(g.Where) != n || g.Number < 0 || g.Number > n || g.Where[g.Number-1].Kind == "" || len([]rune(g.Words)) > wordsMost || strings.ContainsAny(g.Words, "\n\r"):
 			t.Errorf("a pick that does not fit: %+v of %d", g, n)
+		}
+		for _, w := range g.Where {
+			if w.Kind != "" && !slices.Contains(PageKinds, w.Kind) || strings.ContainsAny(w.Who, "\n\r") {
+				t.Errorf("a place that does not fit: %+v", w)
+			}
 		}
 	})
 }
@@ -319,30 +324,47 @@ func FuzzParseFit(f *testing.F) {
 	})
 }
 
-// The questions research left open are asked as one: which a page would
-// answer, by its number, and that page's opening. None is an answer too,
-// and carries no words to search with.
-func TestTheModelPicksTheOpenQuestionAPageAnswers(t *testing.T) {
-	a := GapAsk([]string{"Will blobs get cheaper?", "What share of blobs\ndo rollups post?"}, "Blob streaming", "Rollups post blobs.")
-	for _, want := range []string{"1. Will blobs get cheaper?\n2. What share of blobs do rollups post?", "Blob streaming", "Rollups post blobs."} {
+// The questions research left open are asked as one: which somebody can
+// have written the answer to, by the page it stands on, and where the first
+// of them is asked. None is an answer too, and carries nothing to search with.
+func TestTheModelSaysWhereAnOpenQuestionIsAnswered(t *testing.T) {
+	day := time.Date(2026, 12, 25, 13, 0, 0, 0, time.UTC)
+	a := GapAsk([]string{"Will blobs get cheaper?", "What share of blobs\ndo rollups post?"}, "Blob streaming", "Rollups post blobs.", day)
+	for _, want := range []string{"1. Will blobs get cheaper?\n2. What share of blobs do rollups post?", "Blob streaming", "Rollups post blobs.", "Today is 25 December 2026."} {
 		if !strings.Contains(a.User, want) {
 			t.Errorf("the ask leaves out %q: %s", want, a.User)
 		}
 	}
 	answers := []string{
-		`{"question":3,"maker":"Someone","kind":"blog post","opening":"A question there is not."}`,
-		`{"question":2,"maker":"Blobscan","kind":"dashboard","opening":"Rollups post 97 % of all blobs."}`,
+		`{"questions":[{"who":"","kind":"guess"},{"who":"Someone","kind":"blog post"},{"who":"Someone","kind":"EIP"}],"first":2,"words":"A question there is not"}`,
+		`{"questions":[{"who":"Blobscan","kind":"dashboard"}],"first":1,"words":"share of blobs posted by rollups"}`,
 	}
 	m := func(context.Context, Ask) (string, error) {
 		next := answers[0]
 		answers = answers[1:]
 		return next, nil
 	}
-	got, err := PickGap(context.Background(), m, []string{"a", "b"}, "Blob streaming", "")
-	if err != nil || got != (Gap{Question: 1, Opening: Opening{Maker: "Blobscan", Kind: Dashboard, Lines: "Rollups post 97 % of all blobs."}}) {
-		t.Errorf("picked %+v, %v, want the second question", got, err)
+	got, err := PickGap(context.Background(), m, []string{"a", "b"}, "Blob streaming", "", day)
+	if err == nil {
+		t.Errorf("took %+v, one kind too many and then one too few", got)
 	}
-	if none, err := ParseGap(`{"question":0,"maker":"Someone","kind":"EIP","opening":"An opinion."}`, 2); err != nil || none != (Gap{Question: -1}) {
+	answers = []string{`{"questions":[{"who":"","kind":"guess"},{"who":"Blobscan","kind":"dashboard"}],"first":2,"words":"share of blobs posted by rollups"}`}
+	got, err = PickGap(context.Background(), m, []string{"a", "b"}, "Blob streaming", "", day)
+	if err != nil || got.Number != 2 || !slices.Equal(got.Where, []Where{{}, {Dashboard, "Blobscan"}}) || got.Words != "share of blobs posted by rollups" {
+		t.Errorf("read %+v, %v, want the first a page can answer", got, err)
+	}
+	answers = []string{`{"questions":[{"who":"","kind":"guess"},{"who":"Which EIP says what blobs cost","kind":"EIP"}],"first":2,"words":""}`}
+	if got, err = PickGap(context.Background(), m, []string{"a", "Which EIP?"}, "Blob streaming", "", day); err != nil || got.Words != "Which EIP?" || got.Where[1].Who != "" {
+		t.Errorf("read %+v, %v, want the question's own words where the model gave none, and no name of six words", got, err)
+	}
+	if got, err := ParseGap(`{"questions":[{"who":"dashboard","kind":"dashboard"}],"first":1,"words":"x"}`, 1); err != nil || got.Where[0].Who != "" {
+		t.Errorf("a kind of page is read as the name %+v, %v", got, err)
+	}
+	answers = []string{`{"questions":[{"who":"","kind":"EIP"},{"who":"Blobscan","kind":"dashboard"}],"first":2,"words":"share of blobs posted by rollups"}`}
+	if got, err = PickGap(context.Background(), m, []string{"Which EIP?", "b"}, "Blob streaming", "", day); err != nil || got.Number != 1 || got.Words != "Which EIP?" || !slices.Equal(got.Where, []Where{{"EIP", ""}, {Dashboard, "Blobscan"}}) {
+		t.Errorf("read %+v, %v, want no words of another question", got, err)
+	}
+	if none, err := ParseGap(`{"questions":[{"who":"","kind":"guess"},{"who":"","kind":"guess"}],"first":0,"words":"An opinion"}`, 2); err != nil || none.Number != 0 || none.Words != "" || !slices.Equal(none.Where, make([]Where, 2)) {
 		t.Errorf("none read as %+v, %v", none, err)
 	}
 }

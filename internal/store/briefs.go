@@ -205,6 +205,11 @@ type Linked struct {
 	// ColumnsMark names the columns of those under it, which have as many
 	// cells, and one with LooseMark has numbers the page does not name.
 	Laid string `json:"-"`
+	// Whole is the page's text further than Text, which is its start, as
+	// far as its reader keeps one, laid out as Laid where that is given,
+	// never written: research looks through it for the answer to a question,
+	// see research.Page.
+	Whole string `json:"-"`
 	// Followed says the kind that knows the link's site read it, rather
 	// than the item's source saying it beside the link, so a later item
 	// with the same link takes it and the link is not read again.

@@ -1,5 +1,8 @@
 # Searching the questions research leaves open
 
+Replaced in part on 25 December 2026: which question is asked and in which
+words, see [where research asks](2026-12-25-where-research-asks.md).
+
 24 December 2026, for the user, who asked for it on 23 December 2026 with
 hard rules, circuit breakers and numbers that show over time what it
 brings and what it costs. It replaces two parts of

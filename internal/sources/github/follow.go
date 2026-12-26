@@ -29,7 +29,8 @@ const (
 type target struct {
 	owner, name string
 	what        string
-	// ref is the issue's or pull request's number, the release's tag,
+	// ref is the issue's or pull request's number, the release's tag, empty
+	// for the latest,
 	// the commit's hash, or the file's path.
 	ref string
 	// at is the branch or commit a file is read at.
@@ -93,8 +94,11 @@ func parseTarget(link string) (target, bool) {
 			t.what, t.ref = followIssue, at(1)
 		}
 	case "releases":
-		if at(1) == "tag" && tag.MatchString(at(2)) {
+		switch {
+		case at(1) == "tag" && tag.MatchString(at(2)):
 			t.what, t.ref = followRelease, at(2)
+		case at(1) == "" || at(1) == "latest":
+			t.what = followRelease
 		}
 	case "commit":
 		if commitSHA.MatchString(at(1)) {
@@ -135,6 +139,9 @@ func (t target) page(api string) string {
 	case followIssue:
 		return repo + "/issues/" + t.ref
 	case followRelease:
+		if t.ref == "" {
+			return repo + "/releases/latest"
+		}
 		return repo + "/releases/tags/" + url.PathEscape(t.ref)
 	case followCommit:
 		return repo + "/commits/" + t.ref
@@ -195,10 +202,10 @@ func (r Reader) Follow(ctx context.Context, link, key string) (store.Linked, err
 			return store.Linked{}, err
 		}
 		if t.eip {
-			out.Title, out.Text = ParseEIP(doc)
+			out.Title, out.Whole = ParseEIP(doc)
 		} else {
 			out.Title = sources.Plain(t.owner+"/"+t.name+": "+t.ref, sources.MaxTitle)
-			out.Text = sources.PlainMarkdown(string(doc), sources.MaxLinked)
+			out.Whole = sources.PlainMarkdown(string(doc), sources.MaxWhole)
 		}
 	case followRepo:
 		doc, err := get(t.page(api), false)
@@ -212,7 +219,7 @@ func (r Reader) Follow(ctx context.Context, link, key string) (store.Linked, err
 		readme, err := get(t.repo(api)+"/readme", true)
 		switch {
 		case err == nil:
-			out.Text = sources.PlainMarkdown(string(readme), sources.MaxLinked)
+			out.Whole = sources.PlainMarkdown(string(readme), sources.MaxWhole)
 		case !errors.Is(err, sources.ErrMissing):
 			return store.Linked{}, err
 		}
@@ -221,15 +228,32 @@ func (r Reader) Follow(ctx context.Context, link, key string) (store.Linked, err
 		if err != nil {
 			return store.Linked{}, err
 		}
-		if out.Title, out.Text, err = ParseFollowed(t.what, doc); err != nil {
+		if out.Title, out.Whole, err = ParseFollowed(t.what, doc); err != nil {
 			return store.Linked{}, err
+		}
+		if t.what == followRelease && t.ref == "" {
+			out.URL = taggedRelease(t, doc)
 		}
 		out.Title = sources.Plain(t.owner+"/"+t.name+" "+out.Title, sources.MaxTitle)
 	}
+	out.Text = sources.Plain(out.Whole, sources.MaxLinked)
 	if out.Title == "" && out.Text == "" {
 		return store.Linked{}, ErrNotFollowable
 	}
 	return out, nil
+}
+
+// taggedRelease is the address of the release doc is, the latest of t, which
+// leads to it when the next one is out too.
+func taggedRelease(t target, doc []byte) string {
+	page := "https://github.com/" + t.owner + "/" + t.name + "/releases/"
+	var f struct {
+		TagName string `json:"tag_name"`
+	}
+	if json.Unmarshal(doc, &f) != nil || !tag.MatchString(f.TagName) {
+		return page + "latest"
+	}
+	return page + "tag/" + f.TagName
 }
 
 // escapePath escapes each part of a path in a repository, keeping the
@@ -299,7 +323,7 @@ func ParseFollowed(what string, doc []byte) (title, text string, err error) {
 	default:
 		return "", "", ErrNotFollowable
 	}
-	return sources.Plain(title, sources.MaxTitle), sources.PlainMarkdown(text, sources.MaxLinked), nil
+	return sources.Plain(title, sources.MaxTitle), sources.PlainMarkdown(text, sources.MaxWhole), nil
 }
 
 // ParseEIP reads an EIP or an ERC as its file in ethereum/EIPs or
@@ -327,6 +351,6 @@ func ParseEIP(doc []byte) (title, text string) {
 		}
 		title = prefix + n + ": " + title
 	}
-	text = sources.PlainMarkdown(head["description"]+"\n\n"+s, sources.MaxLinked)
+	text = sources.PlainMarkdown(head["description"]+"\n\n"+s, sources.MaxWhole)
 	return sources.Plain(title, sources.MaxTitle), text
 }

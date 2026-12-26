@@ -98,12 +98,22 @@ type Seeking struct {
 	Open  []store.Question
 	Fresh func(link string) bool
 	Asks  func()
+	// Picked is what the model made of the open questions, kept from one
+	// call of the run to the next, so Seek asks with what Place asked. Nil
+	// asks the model at every call.
+	Picked *Picked
+}
+
+// Picked is where the questions of ids, in their order, would be looked up,
+// see stories.Gap.
+type Picked struct {
+	ids []int
+	gap stories.Gap
 }
 
 // Seek looks on the web for a page that answers one of the questions of
-// s. m picks the one the drafts need most that a page can state, and
-// writes the opening Exa is asked with. One of the note is asked as it
-// stands.
+// s, the first of them somebody can have written the answer to, in the words
+// m gives it. One of the note is asked as it stands.
 //
 // The limits are hard, as the user asked on 23 December 2026: one search
 // a story and one for what its note asks, the next only once its question is
@@ -144,13 +154,15 @@ func (f *Finder) Seek(ctx context.Context, m stories.Model, s Seeking) (Sought, 
 	if why := f.openHeld(); why != "" {
 		return Sought{Held: why}, nil
 	}
-	gap, err := s.pick(ctx, m)
+	picked, err := s.pick(ctx, m, f.Store.Now())
 	if err != nil {
 		return Sought{}, err
 	}
-	if gap.Question < 0 {
+	i := slices.IndexFunc(s.Open, func(q store.Question) bool { return q.ID == picked.first() })
+	if i < 0 {
 		return Sought{Held: HeldNone}, nil
 	}
+	q, words, where := s.Open[i], picked.gap.Words, picked.where(s.Open[i].ID)
 	why, asked := f.mayAsk()
 	if why != "" {
 		return Sought{Held: why}, nil
@@ -163,18 +175,16 @@ func (f *Finder) Seek(ctx context.Context, m stories.Model, s Seeking) (Sought, 
 	if news.IsZero() {
 		news = now
 	}
-	// What the note asks goes as the question itself. The opening is what
-	// the model makes up of a page that would answer it, its answer
-	// guessed, and a second wording between the user's words and the
-	// search, which nobody could hold to them.
-	q := s.Open[gap.Question]
+	// What the note asks goes as the question itself: a second wording
+	// between the user's words and the search is one nobody could hold to
+	// them.
 	if q.Asked() {
-		gap.Lines = q.Text
+		words = q.Text
 	}
 	var leave []string
 	f.Store.Read(func(d *store.Data) { leave = d.Excluded.Leave(sources.Social) })
 	at, searching := trace.Start(ctx, "search the web")
-	got, cost, err := f.Kinds.Origins(at, f.Keys, f.Budgets, false, gap.Lines, news.Add(-gapBefore), now, leave)
+	got, cost, err := f.Kinds.Origins(at, f.Keys, f.Budgets, false, words, news.Add(-gapBefore), now, leave)
 	searching.End(err)
 	// One Exa was not paid for is no search: the next research of the
 	// story asks it again, and its row keeps why it failed, unless it was
@@ -187,8 +197,8 @@ func (f *Finder) Seek(ctx context.Context, m stories.Model, s Seeking) (Sought, 
 		return Sought{Held: store.OpenMonthSpent}, nil
 	}
 	out := Sought{Question: q.ID, Key: gapKey(s.Story.ID, q), Spent: cost, Links: gapLinks(got, s.Fresh)}
-	kept := store.Search{Key: out.Key, Way: store.SearchGap, Note: q.Asked(), Opening: gap.Lines, Maker: gap.Maker,
-		Pages: len(got), Links: out.Links, Data: gap.Kind == stories.Dashboard}
+	kept := store.Search{Key: out.Key, Way: store.SearchGap, Note: q.Asked(), Opening: words, Maker: where.Who,
+		Pages: len(got), Links: out.Links, Data: where.Kind == stories.Dashboard}
 	if err != nil {
 		kept.Failed = err.Error()
 	}
@@ -210,43 +220,54 @@ func (f *Finder) Seek(ctx context.Context, m stories.Model, s Seeking) (Sought, 
 	return out, err
 }
 
-// pick is the question of s to search for, by its place in s.Open, where
-// those of the user's note come first, then the one for the story's reason,
-// part of the design they picked on 24 December 2026, and then the others.
-// Each kind is asked about only when no page would answer the ones before.
-func (s Seeking) pick(ctx context.Context, m stories.Model) (stories.Gap, error) {
-	headline := headlineOf(&s.Story, store.Item{})
-	ask := func(from int, open []store.Question) (stories.Gap, error) {
-		texts := make([]string, len(open))
-		for i, q := range open {
-			texts[i] = q.Text
+// pick is where each question of s would be looked up, asked once for
+// questions asked about before while the one to search for is still open, or
+// while there was none. They stand in the order they are wanted: those of
+// the user's note, then the one for the story's reason, part of the design
+// they picked on 24 December 2026, and then the others.
+func (s Seeking) pick(ctx context.Context, m stories.Model, today time.Time) (Picked, error) {
+	if had := s.Picked; had != nil && len(had.ids) > 0 {
+		known := !slices.ContainsFunc(s.Open, func(q store.Question) bool { return !slices.Contains(had.ids, q.ID) })
+		if known && (had.gap.Number == 0 || s.has(had.first())) {
+			return *had, nil
 		}
-		gap, err := stories.PickGap(ctx, m, texts, headline, s.Found.Core)
-		if err == nil && gap.Question >= 0 {
-			gap.Question += from
-		}
-		return gap, err
 	}
-	kind := func(q store.Question) int {
-		switch {
-		case q.Asked():
-			return 0
-		case q.Reason:
-			return 1
-		}
-		return 2
+	got := Picked{ids: make([]int, len(s.Open))}
+	texts := make([]string, len(s.Open))
+	for i, q := range s.Open {
+		got.ids[i], texts[i] = q.ID, q.Text
 	}
-	for from := 0; ; {
-		to := from + 1
-		for to < len(s.Open) && kind(s.Open[to]) == kind(s.Open[from]) {
-			to++
-		}
-		gap, err := ask(from, s.Open[from:to])
-		if err != nil || gap.Question >= 0 || to == len(s.Open) {
-			return gap, err
-		}
-		from = to
+	var err error
+	if got.gap, err = stories.PickGap(ctx, m, texts, headlineOf(&s.Story, store.Item{}), s.Found.Core, today); err != nil {
+		return Picked{}, err
 	}
+	if s.Picked != nil {
+		*s.Picked = got
+	}
+	return got, nil
+}
+
+// first is the question to search the web for, by its ID, the first somebody
+// can have written the answer to, 0 for none.
+func (p Picked) first() int {
+	if p.gap.Number == 0 {
+		return 0
+	}
+	return p.ids[p.gap.Number-1]
+}
+
+// where is where question id would be looked up, nowhere for one no page
+// answers.
+func (p Picked) where(id int) stories.Where {
+	if i := slices.Index(p.ids, id); i >= 0 {
+		return p.gap.Where[i]
+	}
+	return stories.Where{}
+}
+
+// has says question id is open.
+func (s Seeking) has(id int) bool {
+	return slices.ContainsFunc(s.Open, func(q store.Question) bool { return q.ID == id })
 }
 
 // mayAsk says why no search may be paid now, or takes the money for one

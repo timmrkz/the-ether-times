@@ -519,3 +519,20 @@ func TestARunSaysWhatBecameOfTheNote(t *testing.T) {
 		}
 	}
 }
+
+// The drafts are told that a question has no answer only when no fact was
+// attached to it: beside one that may state it, Not found could be wrong,
+// and the drafts told it to the readers.
+func TestNotFoundIsSaidOnlyWhereNothingWas(t *testing.T) {
+	t.Parallel()
+	file := ResearchFile(&store.Research{
+		Facts: []store.Fact{{ID: 1, Quote: "Launchnodes ran 6,900 validators.", Page: "https://a.example/1", Kind: "news"}},
+		Questions: []store.Question{
+			{ID: 1, Text: "How many validators did Launchnodes run?", State: store.QuestionUnfound, Answer: []int{1}},
+			{ID: 2, Text: "Who got in?", State: store.QuestionUnfound},
+		},
+	})
+	if strings.Contains(file, "Not found: How many") || !strings.Contains(file, "Not found: Who got in?") {
+		t.Errorf("the drafts read\n%s\nwant Not found for who got in alone", file)
+	}
+}
