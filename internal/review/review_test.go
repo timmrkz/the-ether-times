@@ -2379,11 +2379,11 @@ func TestThePaneSaysWhatTheFactCheckLeft(t *testing.T) {
 			if one.What != store.StepCheck || !one.At.Equal(at) {
 				t.Errorf("the run says %+v", one)
 			}
-			out = append(out, fmt.Sprintf("%s: found %v failed %v %s", one.Words, one.Found, one.Failed, one.Answer))
+			out = append(out, fmt.Sprintf("%s: found %v failed %v %s", one.Words, one.Found, one.Failed, one.Short+one.Answer))
 		}
 		return out
 	}
-	left := stories.Result{Unanswered: true, NoSource: []string{"One.", "Two."}}
+	left := stories.Result{CheckEnd: stories.CheckUnanswered, NoSource: []string{"One.", "Two."}}
 	if got := says(left, false); got != nil {
 		t.Errorf("a story never researched says %q", got)
 	}
@@ -2393,7 +2393,7 @@ func TestThePaneSaysWhatTheFactCheckLeft(t *testing.T) {
 	if got := says(stories.Result{}, false); got != nil {
 		t.Errorf("a check with nothing to say says %q", got)
 	}
-	want := []string{draftsChecked + ": found false failed true ", draftsChecked + ": found false failed false One.", draftsChecked + ": found false failed false Two."}
+	want := []string{draftsChecked + ": found false failed true The check did not answer", draftsChecked + ": found false failed false One.", draftsChecked + ": found false failed false Two."}
 	if got := says(left, false); !slices.Equal(got, want) {
 		t.Errorf("says %q, want %q", got, want)
 	}
@@ -2406,8 +2406,8 @@ func TestThePaneSaysWhatTheFactCheckLeft(t *testing.T) {
 			t.Errorf("says %q, want once that the new drafts were checked, %q", got, want)
 		}
 	}
-	want = append([]string{polishChecked + ": found false failed true "}, want...)
-	if got := says(stories.Result{Unanswered: true}, true); !slices.Equal(got, want) {
+	want = append([]string{polishChecked + ": found false failed true Checked, but not again after it was put right"}, want...)
+	if got := says(stories.Result{CheckEnd: stories.CheckNotAgain}, true); !slices.Equal(got, want) {
 		t.Errorf("a polish not checked says %q, want %q", got, want)
 	}
 }

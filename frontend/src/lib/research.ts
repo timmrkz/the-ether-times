@@ -150,9 +150,6 @@ function gave(p: ReadPage): string {
   return p.facts > 0 ? `${facts}, ${strayed} of other news left out` : `${strayed} of other news left out`;
 }
 
-// What a step that went wrong says where it is no look for something.
-const failures: Record<string, string> = { background: "Could not be written", check: "The check did not answer" };
-
 // Every row of the history, each run the newest first: its drafts
 // landing, its steps that are no page, its pages, then its start at its foot, the line joining the
 // dots of one run and never two. The run going, live, comes first, the
@@ -183,7 +180,7 @@ export function history(r: ResearchLine | undefined, live?: Live, now: Date = ne
       if (`${s.what} ${asked}` !== last) row("asked", at(s.at), asked, "", "", s.note ? { whole: s.words ?? "", note: s.note } : {});
       last = `${s.what} ${asked}`;
       if (s.found) row("found", at(s.at), s.short || s.answer || (s.what === "check" ? "Checked" : "Found"), s.link, "", { answer: true, whole: s.answer ?? "", question: s.asked ? (s.words ?? "") : "" });
-      else if (s.failed) row("failed", at(s.at), failures[s.what] ?? "Could not be looked for", "", "", { answer: true });
+      else if (s.failed) row("failed", at(s.at), s.short || (s.what === "background" ? "Could not be written" : "Could not be looked for"), "", "", { answer: true });
       // A sentence of the drafts no source says, the whole of it a click away.
       else row("nothing", at(s.at), s.answer ? `Not found: ${s.answer}` : "Not found", "", "", { answer: true, whole: s.answer ?? "" });
     }

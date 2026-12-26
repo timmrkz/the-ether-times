@@ -274,6 +274,7 @@ func (s *Source) stream(ctx context.Context, where string, total int64, dst sink
 	// The same watch as a speech model's download, downloadStall in the
 	// engine: each read that brings something starts its wait again.
 	var quiet atomic.Bool
+	// No recover: it stops the download and reads nothing.
 	watch := time.AfterFunc(fetchQuiet, func() {
 		quiet.Store(true)
 		cancel()

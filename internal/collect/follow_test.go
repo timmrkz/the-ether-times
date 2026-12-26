@@ -645,7 +645,7 @@ func TestALinkOnlyPostReachesTheJudgeWithItsREADME(t *testing.T) {
 }
 
 // knows is a follower that fails while it is asked whether it follows a
-// link with a word in it, outside the recover around reading a link.
+// link with a word in it.
 type knows struct {
 	*pages
 	not string
@@ -658,26 +658,29 @@ func (k knows) Follows(link string) bool {
 	return k.pages.Follows(link)
 }
 
-// A fault in what is made of a source after it was read fails that source
-// alone: the others, the next on its host with it, are read, and the app
-// carries on, issue 564.
-func TestAFaultAfterASourceWasReadFailsItAlone(t *testing.T) {
+// A link that brings out a fault as the app asks who follows it costs
+// neither its source nor any other link anything, a link left over before
+// neither, and the app's log hears of each.
+func TestAFaultOverOneLinkCostsThatLinkAlone(t *testing.T) {
 	st, _ := open(t)
-	ids := add(t, st, store.KindX, "https://github.com/a/faulty", "https://github.com/a/fine", "https://github.com/a/fine2")
-	col := following(st, &pages{}, 1)
+	p := &pages{}
+	col, _ := leftOver(t, st, p, "https://github.com/a/faulty", "https://github.com/a/fine")
+	col.Kinds[store.KindFeed] = Kind{Reader: posts()}
 	github := col.Kinds[store.KindGitHub]
-	github.Follow = knows{&pages{}, "faulty"}
+	github.Follow = knows{p, "faulty"}
 	col.Kinds[store.KindGitHub] = github
+	id := add(t, st, store.KindFeed, "https://github.com/b/faulty,https://github.com/b/fine")[0]
 	res, err := col.Collect(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Found != 2 || res.Failed != 1 {
-		t.Errorf("found %d with %d failed, want the two others and one failed", res.Found, res.Failed)
+	if res.Found != 2 || res.Failed != 0 || res.Followed.Read != 2 || res.Followed.Late != 1 {
+		t.Errorf("found %d, %d failed, followed %+v, want both posts, no failure and both fine links read", res.Found, res.Failed, res.Followed)
 	}
-	for i, want := range []string{errPanicPlain, "", ""} {
-		if h := source(st, ids[i]).Health; len(h) != 1 || h[0].Error != want {
-			t.Errorf("source %d has %+v, want the error %q", i, h, want)
-		}
+	if h := source(st, id).Health; len(h) != 1 || h[0].Error != "" {
+		t.Errorf("its source has %+v, want no failure", h)
+	}
+	if len(res.Faults) != 2 || res.Faults[0].Fault.String() != "a follower's fault" || !strings.Contains(res.Faults[0].Fault.Stack, "Follows") {
+		t.Errorf("the log hears of %+v, want both faults with where they were", res.Faults)
 	}
 }

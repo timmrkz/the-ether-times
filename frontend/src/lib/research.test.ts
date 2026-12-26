@@ -191,8 +191,9 @@ describe("the research at the foot of the pane", () => {
       ["nothing", `Not found: ${sentence}`, sentence],
       ["start", "Research run 1", ""],
     ];
-    expect(rows([{ ...step, failed: true }, { ...step, answer: sentence }])).toEqual(left);
-    expect(rows([{ ...step, found: true, at: at(13, 9) }, { ...step, failed: true }, { ...step, answer: sentence }])).toEqual([["asked", words, ""], ["found", "Checked", ""], ...left]);
+    const failed = { ...step, failed: true, short: "The check did not answer" };
+    expect(rows([failed, { ...step, answer: sentence }])).toEqual(left);
+    expect(rows([{ ...step, found: true, at: at(13, 9) }, failed, { ...step, answer: sentence }])).toEqual([["asked", words, ""], ["found", "Checked", ""], ...left]);
   });
 
   // Why the app moved a story to Rejected by itself, as Tim asked on 25

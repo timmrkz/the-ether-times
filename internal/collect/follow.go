@@ -40,6 +40,8 @@ type follower struct {
 	done Following
 	// late is what followLate read, by the item's ID, for the flush.
 	late map[string]lateLinks
+	// faults are the faults met, see Result.Faults.
+	faults []Faulted
 	// waiting, when a test sets it, is told that an asker waits for the
 	// read another started, before it waits.
 	waiting func(link string)
@@ -231,11 +233,33 @@ func (f *follower) followLate(ctx context.Context, items []store.Item, room *sou
 // kindFor is the first kind, in one order, that follows link.
 func (f *follower) kindFor(link string) (Kind, bool) {
 	for _, k := range f.c.Kinds.sorted() {
-		if kind := f.c.Kinds[k]; kind.Follow != nil && kind.Follow.Follows(link) {
+		if kind := f.c.Kinds[k]; kind.Follow != nil && f.follows(kind, link) {
 			return kind, true
 		}
 	}
 	return Kind{}, false
+}
+
+// follows says whether kind follows link, behind a recover, so a link that
+// brings out a fault is one nobody follows, and costs neither its source
+// nor the other links anything.
+func (f *follower) follows(kind Kind, link string) (does bool) {
+	defer func() {
+		if raised := recover(); raised != nil {
+			f.faulted(raised)
+			does = false
+		}
+	}()
+	return kind.Follow.Follows(link)
+}
+
+// faulted keeps a fault met while links were followed, see Result.Faults.
+// Called in the function that recovers it, see sources.Caught.
+func (f *follower) faulted(raised any) {
+	fault := sources.Caught(raised)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.faults = append(f.faults, Faulted{Fault: fault})
 }
 
 // get is what link leads to, read once, and whether it could be read: a
@@ -280,7 +304,8 @@ func (f *follower) get(ctx context.Context, link string, kind Kind, late bool) (
 func (f *follower) read1(ctx context.Context, link string, kind Kind, e *followed) {
 	defer close(e.done)
 	defer func() {
-		if recover() != nil {
+		if raised := recover(); raised != nil {
+			f.faulted(raised)
 			f.count(func(d *Following) { d.Unread++ })
 		}
 	}()

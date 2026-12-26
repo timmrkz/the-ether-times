@@ -289,9 +289,16 @@ type Result struct {
 	// stopped, for the app's log. The collection stands either way.
 	Forgot       int    `json:"forgot"`
 	ForgetFailed string `json:"forget_failed,omitempty"`
-	// LateFailed is the fault that stopped following the links left over,
-	// for the app's log. They wait for the next collection.
-	LateFailed string `json:"late_failed,omitempty"`
+	// Faults are the faults of the app's own that failed a source or a link
+	// alone, for the app's log: Sources says only that there was one.
+	Faults []Faulted `json:"-"`
+}
+
+// Faulted is a fault met while Source was read, 0 for one met while links
+// were followed.
+type Faulted struct {
+	Source int64
+	Fault  sources.Fault
 }
 
 // The reasons a source was not read, which are not its failure: the
@@ -402,13 +409,12 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	// The links the collection before left over are read beside the
 	// sources, in the time the slowest of them usually has to take.
 	var late sync.WaitGroup
-	var lateFailed string
 	late.Go(func() {
 		// A fault here leaves the links where they wait, for the next
 		// collection, and costs this one nothing it read.
 		defer func() {
-			if fault := recover(); fault != nil {
-				lateFailed = fmt.Sprint(fault)
+			if raised := recover(); raised != nil {
+				fl.faulted(raised)
 			}
 		}()
 		var longest time.Duration
@@ -431,7 +437,6 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	}
 	late.Wait()
 	w.keepLate(fl.late)
-	w.result.LateFailed = lateFailed
 	w.save(ctx)
 	w.result.Stopped = ctx.Err() != nil && w.done < len(due)
 	// Items are kept Kept, then only what a brief ran keeps its words,
@@ -446,6 +451,7 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 		w.result.ForgetFailed = err.Error()
 	}
 	w.result.Followed = fl.following()
+	w.result.Faults = append(w.result.Faults, fl.faults...)
 	if w.err == nil {
 		end := &store.CollectionEnd{At: c.Store.Now(), Sources: w.result.Sources, Found: w.result.Found,
 			Failed: w.result.Failed, Stopped: w.result.Stopped, Queue: true}
@@ -536,13 +542,16 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 		free := sync.OnceFunc(func() { l.done(src) })
 		defer hang.done(ctx)
 		// What is made of what a reader gave is read from outside too, so a
-		// fault in it fails the source, as one in the reader does.
+		// fault in it fails the source, as one in the reader does. What the
+		// read cost and took stays.
+		var r read
 		defer func() {
-			if recover() != nil {
+			if raised := recover(); raised != nil {
+				fault := sources.Caught(raised)
 				free()
-				err := errors.New(errPanicPlain)
-				one.End(err)
-				p.w.write(ctx, src, read{err: err, at: c.Store.Now()}, try+1)
+				r = read{err: errors.New(errPanicPlain), fault: &fault, at: c.Store.Now(), took: r.took, filled: r.filled, cost: r.cost, once: r.once}
+				one.End(r.err)
+				p.w.write(ctx, src, r, try+1)
 			}
 		}()
 		// A kind that keeps its few strongest items, Most, has its
@@ -555,7 +564,7 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 		// late in it has what is left.
 		room := sources.NewRoom(max(0, rooms[src.ID]-c.Store.Now().Sub(start)), c.Store.Now)
 		reading, stop := hang.begin(at, src, c.Kinds[src.Kind])
-		r := c.read(reading, src, from, p.budgets, p.briefs, p.ran[src.ID], p.bars, p.w.isSeen, limits{most, callsCutoff(src, p.w.total), room})
+		r = c.read(reading, src, from, p.budgets, p.briefs, p.ran[src.ID], p.bars, p.w.isSeen, limits{most, callsCutoff(src, p.w.total), room})
 		stop()
 		free()
 		one.Know(trace.Int("found", len(r.res.Items)))
@@ -779,6 +788,9 @@ type read struct {
 	res     sources.Result
 	err     error
 	skipped string
+	// fault is the fault of the app's own that err says there was, nil for
+	// none.
+	fault *sources.Fault
 	// took is how long the read took, and filled how much of it went
 	// into work that could wait, see sources.Room.
 	took, filled time.Duration
@@ -804,8 +816,9 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 	kind := c.Kinds[src.Kind]
 	start := c.Store.Now()
 	defer func() {
-		if p := recover(); p != nil {
-			r = read{err: errors.New(errPanicPlain)}
+		if raised := recover(); raised != nil {
+			fault := sources.Caught(raised)
+			r = read{err: errors.New(errPanicPlain), fault: &fault}
 		}
 		r.at = c.Store.Now()
 		r.took, r.filled = r.at.Sub(start), held.room.Filled()
@@ -1057,6 +1070,9 @@ func (w *writer) keepLate(late map[string]lateLinks) {
 func (w *writer) write(ctx context.Context, src store.Source, r read, tries int) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if r.fault != nil {
+		w.result.Faults = append(w.result.Faults, Faulted{Source: src.ID, Fault: *r.fault})
+	}
 	if r.err != nil && ctx.Err() != nil {
 		return
 	}

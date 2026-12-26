@@ -613,8 +613,9 @@ func TestAFaultInAnExchangesAnswerReachesTheCaller(t *testing.T) {
 	c.Transport = faulty{to{serve(t).Server}}
 	r := Reader{Client: c, Now: func() time.Time { return gapsAt }, Rand: rand.New(rand.NewPCG(1, 1)), Wait: noWait}
 	defer func() {
-		if fault := recover(); fault != "a parser met an answer it did not expect" {
-			t.Errorf("raised %v, want the exchange's fault", fault)
+		fault, _ := recover().(sources.Fault)
+		if fault.What != "a parser met an answer it did not expect" || !strings.Contains(fault.Stack, "faulty") {
+			t.Errorf("raised %+v, want the exchange's fault and where it was", fault)
 		}
 	}()
 	_, err := r.Read(t.Context(), sources.Request{Source: store.Source{Kind: store.KindData, Address: venues.Address}, Since: gapsAt.Add(-24 * time.Hour), Briefs: 3})

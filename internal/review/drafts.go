@@ -294,10 +294,17 @@ const (
 	polishChecked = "Does the polish say what its card said?"
 )
 
+// checkEnds is what the research log says of a check that did not end whole.
+var checkEnds = map[stories.CheckEnd]string{
+	stories.CheckUnanswered: "The check did not answer",
+	stories.CheckUnmended:   "Checked, but what it doubted could not be put right",
+	stories.CheckNotAgain:   "Checked, but not again after it was put right",
+}
+
 // FactChecked keeps at the last run of research on story id of brief how
 // the fact check of its new drafts, or of a polish, ended, as took has it:
-// that it did not answer, and each sentence that stayed though no source
-// says it. Drafts nobody checked looked like checked ones, issue 597. A
+// how far it got, and each sentence that stayed though the sources do not
+// say it. Drafts nobody checked looked like checked ones, issue 597. A
 // check with nothing to say is said only over an earlier one that had
 // something, so the log never leaves standing what the new drafts are past.
 // It is no act, and nothing on the cards says it.
@@ -322,8 +329,8 @@ func (r *Review) FactChecked(brief, id string, took stories.Result, polish bool,
 			one.Answer = text
 			steps = append(steps, one)
 		}
-		if took.Unanswered {
-			step.Failed = true
+		if end := checkEnds[took.CheckEnd]; end != "" {
+			step.Failed, step.Short = true, end
 			steps = append(steps, step)
 		}
 		if len(steps) == 0 {

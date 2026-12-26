@@ -27,8 +27,8 @@ func TestAFaultInAGroupIsRaisedByWait(t *testing.T) {
 		})
 	}
 	defer func() {
-		if fault := recover(); fault != "a parser met an answer it did not expect" {
-			t.Errorf("raised %v", fault)
+		if fault, _ := recover().(Fault); fault.What != "a parser met an answer it did not expect" || !strings.Contains(fault.Stack, "group_test.go") {
+			t.Errorf("raised %+v, want the fault and where it was", fault)
 		}
 		did[3] = true
 		if slices.Contains(did, false) {
@@ -69,7 +69,7 @@ func TestNoGoroutineTakesTheAppDown(t *testing.T) {
 			read++
 			bare, err := bareGoroutines(path, nil)
 			for _, line := range bare {
-				t.Errorf("%s: a fault on this goroutine closes the app. Run it in a sources.Group, recover in it, or say why not in a comment that starts with \"No recover:\"", line)
+				t.Errorf("%s: a fault on this goroutine closes the app. Recover in it before it does anything, run it in a sources.Group that is waited for, which updates/ and internal/store/ may not, since they are under the sources, or say why not in a comment that starts with \"No recover:\"", line)
 			}
 			return err
 		})
@@ -91,12 +91,19 @@ func TestABareGoroutineIsFound(t *testing.T) {
 		"a go statement":           {"go func() { work() }()", 1},
 		"a go of a function":       {"go work()", 1},
 		"a plain WaitGroup":        {"var wg sync.WaitGroup\nwg.Go(func() { work() })", 1},
-		"a Group":                  {"var wg sources.Group\nwg.Go(func() { work() })", 0},
+		"a Group":                  {"var wg sources.Group\nwg.Go(func() { work() })\nwg.Wait()", 0},
+		"a Group nobody waits for": {"var wg sources.Group\nwg.Go(func() { work() })", 1},
+		"a Group's name taken":     {"var wg sources.Group\n{ wg := sync.WaitGroup{}\nwg.Go(func() { work() }) }\nwg.Wait()", 1},
+		"a recover after the work": {"go func() { work(); defer func() { _ = recover() }() }()", 1},
+		"a recover Go ignores":     {"go func() { defer func() { func() { _ = recover() }() }(); work() }()", 1},
+		"a call before it":         {"go func() { a := work(); defer func() { a.fault = recover() }() }()", 1},
+		"a timer":                  {"time.AfterFunc(wait, func() { work() })", 1},
+		"a value before it":        {"go func() { var a answer; defer func() { a.fault = recover() }(); work() }()", 0},
 		"one that recovers":        {"var wg sync.WaitGroup\nwg.Go(func() { defer func() { _ = recover() }(); work() })", 0},
 		"a recover too deep":       {"go func() { func() { defer func() { _ = recover() }() }(); work() }()", 1},
 		"one that says why":        {"// No recover: it reads nothing.\ngo work()", 0},
 		"a comment about the work": {"// This one works.\ngo work()", 1},
-		"one inside a Group":       {"var wg sources.Group\nwg.Go(func() { go work() })", 1},
+		"one inside a Group":       {"var wg sources.Group\nwg.Go(func() { go work() })\nwg.Wait()", 1},
 	} {
 		bare, err := bareGoroutines("a.go", "package a\nfunc f() {\n"+c.body+"\n}")
 		if err != nil {
@@ -125,7 +132,17 @@ func bareGoroutines(path string, src any) ([]string, error) {
 	}
 	var bare []string
 	for _, d := range f.Decls {
-		groups := map[string]bool{}
+		// groups are the names that stand for a Group where the walk is, and
+		// waited those somebody waits for.
+		groups, waited := map[string]bool{}, map[string]bool{}
+		ast.Inspect(d, func(n ast.Node) bool {
+			if on, ok := n.(*ast.SelectorExpr); ok && on.Sel.Name == "Wait" {
+				if name, ok := on.X.(*ast.Ident); ok {
+					waited[name.Name] = true
+				}
+			}
+			return true
+		})
 		ast.Inspect(d, func(n ast.Node) bool {
 			var work ast.Expr
 			switch n := n.(type) {
@@ -134,17 +151,34 @@ func bareGoroutines(path string, src any) ([]string, error) {
 					groups[name.Name] = isGroup(n.Type)
 				}
 				return true
+			case *ast.AssignStmt:
+				for _, to := range n.Lhs {
+					if name, ok := to.(*ast.Ident); ok && n.Tok == token.DEFINE {
+						groups[name.Name] = false
+					}
+				}
+				return true
 			case *ast.GoStmt:
 				work = n.Call.Fun
 			case *ast.CallExpr:
 				on, ok := n.Fun.(*ast.SelectorExpr)
-				if !ok || on.Sel.Name != "Go" || len(n.Args) != 1 {
+				name := ""
+				if ok {
+					if x, is := on.X.(*ast.Ident); is {
+						name = x.Name
+					}
+				}
+				switch {
+				case ok && on.Sel.Name == "AfterFunc" && len(n.Args) == 2:
+					work = n.Args[1]
+				case ok && on.Sel.Name == "Go" && len(n.Args) == 1:
+					if groups[name] && waited[name] {
+						return true
+					}
+					work = n.Args[0]
+				default:
 					return true
 				}
-				if name, ok := on.X.(*ast.Ident); ok && groups[name.Name] {
-					return true
-				}
-				work = n.Args[0]
 			default:
 				return true
 			}
@@ -169,19 +203,30 @@ func isGroup(typ ast.Expr) bool {
 }
 
 // recovers says whether work is a function written in place that defers a
-// recover of its own.
+// recover of its own before it does anything.
 func recovers(work ast.Expr) bool {
 	lit, ok := work.(*ast.FuncLit)
 	if !ok {
 		return false
 	}
 	for _, s := range lit.Body.List {
+		if quiet(s) {
+			continue
+		}
 		d, ok := s.(*ast.DeferStmt)
+		if !ok {
+			return false
+		}
+		held, ok := d.Call.Fun.(*ast.FuncLit)
 		if !ok {
 			continue
 		}
 		found := false
-		ast.Inspect(d.Call.Fun, func(n ast.Node) bool {
+		ast.Inspect(held.Body, func(n ast.Node) bool {
+			if _, ok := n.(*ast.FuncLit); ok {
+				// Go gives a fault only to the deferred function itself.
+				return false
+			}
 			if call, ok := n.(*ast.CallExpr); ok {
 				name, ok := call.Fun.(*ast.Ident)
 				found = found || ok && name.Name == "recover"
@@ -193,4 +238,21 @@ func recovers(work ast.Expr) bool {
 		}
 	}
 	return false
+}
+
+// quiet says whether s only names a value and calls nothing, so no fault of
+// the work comes before the recover.
+func quiet(s ast.Stmt) bool {
+	switch s.(type) {
+	case *ast.DeclStmt, *ast.AssignStmt:
+	default:
+		return false
+	}
+	calls := false
+	ast.Inspect(s, func(n ast.Node) bool {
+		_, ok := n.(*ast.CallExpr)
+		calls = calls || ok
+		return true
+	})
+	return !calls
 }

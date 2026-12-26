@@ -150,8 +150,9 @@ const StepWords = "words"
 const StepBackground = "background"
 
 // StepCheck is the fact check of the drafts, in the list only where it did
-// not answer, Failed, or found no source for a sentence that stayed, its
-// Answer, and then again once it found nothing. Nothing on the cards says
+// not end whole, Failed, with how far it got in Short, or found no source
+// for a sentence that stayed, its Answer, and then again once it found
+// nothing. Nothing on the cards says
 // it.
 const StepCheck = "check"
 
