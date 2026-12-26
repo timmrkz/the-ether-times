@@ -67,11 +67,24 @@ var bridgeSchema = fmt.Sprintf(`{"type":"object","additionalProperties":false,"p
 // Cause is there for the model to see where a sentence names none: without
 // it Bitmine reached 5 % of the supply "because it hit its target in 17
 // months instead of five years".
+//
+// Says is told when because takes an of: "drained $26 million from Truebit
+// because an integer overflow in the pricing logic" was 5 % right to the fact
+// check, and with that one word more than 99 %, so Truebit's reason was lost
+// to it, report of 25 December 2026. Asked for a clause alone, the model made
+// one of anything, "because advances in exploits occurred". What says tells
+// before because is tiedNews or tiedMove.
+//
+// Short is there for a true reason beside a detail of the news the model got
+// wrong, "ERC-8551 is introduced by Ethereum Foundation and Succinct Labs
+// because contracts lack a proof of execution", which only came with them.
+// The one with less in it has less to get wrong.
 const tiedAsk = `
 A reader has read the news and asks why it happened. The numbered sentences are what pages say, word for word, and one of them may tell.
 fact: the number of the sentence that says it best.
 cause: what made the news happen, by that sentence alone, in at most 15 words: what somebody wanted, did or lacked, or what went wrong, before it. Leave it empty when the sentence tells the news again in other words, how large, how fast or how it was, or what it brings: that is no cause.
-says: one sentence of at most 35 words that tells the news in short and then, after because, that cause. It calls what the news is about by the name the news gives it, says who did what, and says of a name a reader may not know what it is. Empty when cause is.
+says: one sentence of at most 35 words that tells %s, and then that cause: after because where the cause is a clause with its own verb, “because its contract had a bug”, and after because of where it is a thing, “because of a bug in its contract”. It calls what the news is about by the name the news gives it, says who did what, and says of a name a reader may not know what it is. Empty when cause is.
+short: the same once more in at most 20 words, with no number, date or name that it can do without. Empty when cause is.
 Write only what the sentences say. When none of them says why this news happened, answer 0 and leave the rest empty.`
 
 // tiedDay stands before tiedAsk where one day made a number move: what
@@ -80,13 +93,32 @@ Write only what the sentences say. When none of them says why this news happened
 const tiedDay = `
 One day made most of the change, so what pages say explains that day. Give in says what the number did that day, with its date and its number as the news gives them, never the change over the whole time as what they explain.`
 
-var tiedSchema = fmt.Sprintf(`{"type":"object","additionalProperties":false,"properties":{"fact":{"type":"integer"},"cause":{"type":"string","maxLength":%d},"says":{"type":"string","maxLength":%d}},"required":["fact","cause","says"]}`, partMost, saysMost)
+// What the sentence tells before its cause: the news as its headline puts it,
+// since the model's own words for it said more than the news did, or of a
+// number the one day.
+const (
+	tiedNews = "the news in short, as the news itself puts it"
+	tiedMove = "what the number did that one day"
+)
+
+var tiedSchema = fmt.Sprintf(`{"type":"object","additionalProperties":false,"properties":{"fact":{"type":"integer"},"cause":{"type":"string","maxLength":%d},"says":{"type":"string","maxLength":%[2]d},"short":{"type":"string","maxLength":%[2]d}},"required":["fact","cause","says","short"]}`, partMost, saysMost)
+
+// What became of the reasons the pages gave where the story has none held,
+// see Counts.ReasonLost: the model saw no cause in them, or gave one none of them says, its sentence states
+// what they do not or is no reason of this news, see becauseOf, or the fact
+// check doubted it.
+const (
+	LostNoCause = "no_cause"
+	LostUnread  = "unread"
+	LostDoubted = "doubted"
+)
 
 // tied is the model's answer to tiedAsk.
 type tied struct {
 	Fact  int    `json:"fact"`
 	Cause string `json:"cause"`
 	Says  string `json:"says"`
+	Short string `json:"short"`
 }
 
 // findBridges finds what a draft tells to join the story's facts, from the
@@ -246,7 +278,7 @@ func answerReason(res *store.Research) {
 // none. Only a page's own words are a reason,
 // see store.JoinsReason, so a story none was found for asks nothing: asked
 // what lies between two numbers, the model made one the reason for the
-// other.
+// other. Where the pages gave one and none is held, c says what became of it.
 func (r Run) tie(ctx context.Context, st *state, c *Counts) ([]store.Bridge, error) {
 	reasons := st.reasonsKept()
 	if len(reasons) == 0 {
@@ -263,29 +295,51 @@ func (r Run) tie(ctx context.Context, st *state, c *Counts) ([]store.Bridge, err
 	for _, f := range reasons {
 		fmt.Fprintf(&w, "%d. %s\n", f.ID, strings.TrimSpace(f.Before+" "+f.Words()))
 	}
-	read, asked := w.String(), tiedAsk
+	read, asked := w.String(), fmt.Sprintf(tiedAsk, tiedNews)
 	if !st.day.IsZero() {
-		asked = tiedDay + tiedAsk
+		asked = tiedDay + fmt.Sprintf(tiedAsk, tiedMove)
 	}
-	got, err := ask[tied](ctx, r.Model, "the reason of the story", stories.Ask{System: bridgeSystem, User: "The news: " + oneLine(st.headline, 300) + "\n" + read + asked, Schema: tiedSchema, MaxTokens: 200})
+	got, err := ask[tied](ctx, r.Model, "the reason of the story", stories.Ask{System: bridgeSystem, User: "The news: " + oneLine(st.headline, 300) + "\n" + read + asked, Schema: tiedSchema, MaxTokens: 260})
 	if err != nil {
 		return nil, err
 	}
-	i := slices.IndexFunc(reasons, func(f store.Fact) bool { return f.ID == got.Fact })
-	words := oneLine(stories.Uncited(got.Says), saysMost)
-	if i < 0 || strings.TrimSpace(got.Cause) == "" || !reads(words, read) {
+	i := saying(reasons, got.Cause, got.Fact)
+	if i < 0 || strings.TrimSpace(got.Cause) == "" {
+		c.ReasonLost = LostNoCause
+		return nil, nil
+	}
+	tries := []string{got.Says, got.Short}
+	if !st.day.IsZero() {
+		// The short one leaves out the day, and that day's news would then
+		// explain the whole week.
+		tries = tries[:1]
+	}
+	var says []string
+	for _, words := range tries {
+		words = oneLine(stories.Uncited(words), saysMost)
+		if reads(words, read) && st.becauseOf(words, reasons[i].Before+" "+reasons[i].Words()) {
+			says = append(says, words)
+		}
+	}
+	if len(says) == 0 {
+		c.ReasonLost = LostUnread
 		return nil, nil
 	}
 	another := c.BridgesAnother
-	sure, err := r.sure(ctx, st.gist(), read, []string{words}, c)
-	if err == nil && c.BridgesAnother > another {
+	sure, err := r.sure(ctx, st.gist(), read, says, c)
+	if err != nil {
+		return nil, err
+	}
+	held := slices.Index(sure, true)
+	if held < 0 && c.BridgesAnother > another {
 		// The sentence is wrong, not what the page says, which stays a reason.
 		return nil, fmt.Errorf("%w, the reason gives a thing of the news to another", ErrNoFit)
 	}
-	if err != nil || !sure[0] {
-		return nil, err
+	if held < 0 {
+		c.ReasonLost = LostDoubted
+		return nil, nil
 	}
-	return []store.Bridge{{Words: words, Page: reasons[i].Page, Reason: true, Fact: got.Fact}}, nil
+	return []store.Bridge{{Words: says[held], Page: reasons[i].Page, Reason: true, Fact: reasons[i].ID}}, nil
 }
 
 // reasonsKept are the facts of the file whose pages give them as why the
@@ -455,6 +509,88 @@ func (st *state) bridgeAsked() string {
 // hit $3.2 billion" is a fact of its own in a story on Securitize.
 func (st *state) joins(says, from string) bool {
 	return (st.subject.none() || st.subject.in("", "", says)) && reads(says, from) && !credits(says, from)
+}
+
+// becauseOf says says tells the news and after because a cause of it, by
+// from, what the page says there and right before it. The fact check is sure
+// of each sentence it refuses, as what they say is true, just not why this
+// news happened:
+//
+//   - One with no because.
+//   - One whose cause is the news again, the same per cent: "hit 5 % of all
+//     ETH because it reached its target of holding 5 %". An amount of money
+//     may well stand in both, what somebody paid is why fees rose.
+//   - One that tells other news, see ofNews: "a protocol compromise occurred
+//     because of exchange rate gaps" was the hack of another week, on a page
+//     beside this one's.
+//   - One that gives the page's reason for one per cent to another: stablecoin
+//     volume rose 46 %, and the page said why the number of payments did, 59 %.
+func (st *state) becauseOf(says, from string) bool {
+	news, cause, ok := strings.Cut(says, " because ")
+	if !ok || !st.ofNews(news) {
+		return false
+	}
+	again, _ := stories.Percents(news, cause)
+	_, another := stories.Percents(news, from)
+	return !again && !another
+}
+
+// saying is which of reasons gives cause in its own sentence, -1 for none: the
+// one with most of its words, and at least a third of them. The model saw said,
+// and keeps it where another has no more. It took a cause from what the page
+// says before, "she challenged his authority to lead", and gave as its sentence
+// "The stakes reach beyond corporate titles", which the history would have shown
+// as why ONDO fell.
+func saying(reasons []store.Fact, cause string, said int) int {
+	of := slices.Compact(slices.Sorted(slices.Values(starts(cause))))
+	if len(of) == 0 {
+		return slices.IndexFunc(reasons, func(f store.Fact) bool { return f.ID == said })
+	}
+	best, most := -1, -1
+	for i, f := range reasons {
+		has, n := starts(f.Words()), 0
+		for _, w := range of {
+			if slices.Contains(has, w) {
+				n++
+			}
+		}
+		if 3*n >= len(of) && (n > most || n == most && f.ID == said) {
+			best, most = i, n
+		}
+	}
+	return best
+}
+
+// starts is the words of s of four letters or more, by their first four, so
+// exploit is exploited.
+func starts(s string) []string {
+	var out []string
+	for _, w := range stories.Words(s) {
+		if r := []rune(w); len(r) >= 4 {
+			out = append(out, string(r[:4]))
+		}
+	}
+	return out
+}
+
+// ofNews says text tells of the story's news: it has a word of the headline,
+// by its first four letters, so Frax is Fraxtal's and an exploit is what was
+// exploited, or a name the story's items have. The headline of a release is
+// often its code name alone, and EIP-8560 is in what it says.
+func (st *state) ofNews(text string) bool {
+	of := starts(st.headline)
+	if slices.ContainsFunc(starts(text), func(w string) bool { return slices.Contains(of, w) }) {
+		return true
+	}
+	items := st.itemsTold()
+	for i, w := range strings.Fields(text) {
+		// The first letter of a sentence is a capital in any word.
+		w = bareWord(w)
+		if r := []rune(w); len(r) >= shortest && (i > 0 && unicode.IsUpper(r[0]) || strings.ContainsFunc(string(r[1:]), func(c rune) bool { return unicode.IsUpper(c) || unicode.IsDigit(c) })) && strings.Contains(items, w) {
+			return true
+		}
+	}
+	return false
 }
 
 // credited is a reason given in passing, "growth is fueled by managing
