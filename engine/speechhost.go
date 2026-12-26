@@ -2,6 +2,8 @@ package engine
 
 import (
 	"context"
+	"fmt"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -115,11 +117,20 @@ func (host *speechHost) releaser() func() {
 	return func() { once.Do(host.release) }
 }
 
-// loadSpeech loads the speech model in dir, and says how long it took.
-func (e *Engine) loadSpeech(dir string) (Recognizer, error) {
+// loadSpeech loads the speech model in dir, and says how long it took. A
+// fault in the load is its error: raised, it left the host loading for
+// good, and every dictation after it waited for a model nobody loaded.
+func (e *Engine) loadSpeech(dir string) (rec Recognizer, err error) {
 	e.Log.Progress("loading the speech model")
+	defer func() {
+		if caught := recover(); caught != nil {
+			e.Log.ClearProgress()
+			e.Log.Warn("%s", debug.Stack())
+			rec, err = nil, fmt.Errorf("its load stopped unexpectedly: %v", caught)
+		}
+	}()
 	started := time.Now()
-	rec, err := e.OpenRecognizer(dir)
+	rec, err = e.OpenRecognizer(dir)
 	e.Log.ClearProgress()
 	if err != nil {
 		return nil, err

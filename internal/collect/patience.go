@@ -105,6 +105,7 @@ func (p *patience) look(ctx context.Context) {
 	}
 	if d := last.Sub(p.now()); d > 0 {
 		if p.wait != nil {
+			// No recover: this waits and stops what hangs, and reads nothing.
 			go func() {
 				if p.wait(ctx, d) == nil {
 					p.look(ctx)

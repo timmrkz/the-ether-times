@@ -1573,7 +1573,8 @@ func TestWriteAfterAStoppedResearchWritesTheBackgroundFirst(t *testing.T) {
 		} else {
 			asks = append(asks, "without it")
 		}
-		return standInModel(ctx, a)
+		// The fact check of the drafts is answered, so it has nothing to say.
+		return checksWords("no such words", nil)(ctx, a)
 	}
 	found := func() *istore.Research {
 		t.Helper()
@@ -2325,7 +2326,8 @@ func oldPage(t *testing.T, s *EtherTimes) string {
 		case a.Name == "the notes of a page" && strings.Contains(a.User, "January 8, 2026"):
 			return `{"facts":[{"line":1,"answers":[1]}],"links":[]}`, nil
 		}
-		return standInModel(ctx, a)
+		// The fact check of the drafts is answered, so it has nothing to say.
+		return checksWords("no such words", nil)(ctx, a)
 	}
 	return page
 }

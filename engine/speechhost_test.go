@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"io"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -155,5 +156,23 @@ func TestOneSpeechModelIsLoadedAtATime(t *testing.T) {
 	hearOnce(t, e, "new")
 	if loads, closes := c.loads.Load(), c.closes.Load(); loads != 2 || closes != 1 {
 		t.Errorf("%d loads and %d closes, want 2 and 1", loads, closes)
+	}
+}
+
+// A fault while the speech model loads is the error of the hearing that
+// asked for it, and the next hearing loads it again. It left the host
+// loading for good, so every dictation after it waited for ever.
+func TestAFaultWhileTheSpeechModelLoadsIsItsError(t *testing.T) {
+	t.Parallel()
+	var c countedSpeech
+	e := speechEngine(NewMachine(afero.NewMemMapFs()), &c)
+	e.OpenRecognizer = func(string) (Recognizer, error) { panic("a load's fault") }
+	if _, _, err := e.speech(context.Background(), "speech"); err == nil || !strings.Contains(err.Error(), "a load's fault") {
+		t.Fatalf("the load that failed gave %v", err)
+	}
+	e.OpenRecognizer = c.open
+	hearOnce(t, e, "speech")
+	if got := c.loads.Load(); got != 1 {
+		t.Errorf("loaded %d times after the fault, want 1", got)
 	}
 }

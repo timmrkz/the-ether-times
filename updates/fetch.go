@@ -95,6 +95,8 @@ func (s *Source) fetchOf(sum string, from from, total int64) *fetching {
 		s.fetches = map[string]*fetching{}
 	}
 	s.fetches[sum] = f
+	// No recover: assemble and unpackInto, which read what nobody checked
+	// yet, each recover by themselves, and stream only copies bytes.
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), fetchTakes)
 		defer cancel()
@@ -272,6 +274,7 @@ func (s *Source) stream(ctx context.Context, where string, total int64, dst sink
 	// The same watch as a speech model's download, downloadStall in the
 	// engine: each read that brings something starts its wait again.
 	var quiet atomic.Bool
+	// No recover: it stops the download and reads nothing.
 	watch := time.AfterFunc(fetchQuiet, func() {
 		quiet.Store(true)
 		cancel()

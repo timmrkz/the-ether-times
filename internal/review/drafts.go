@@ -287,6 +287,69 @@ func (r *Review) NothingSaid(brief, id string, at time.Time) error {
 	})
 }
 
+// What the fact check checked, in the research log: a round's drafts, and
+// the polish of a card, which is held to the card's own words.
+const (
+	draftsChecked = "Do the sources say what the drafts say?"
+	polishChecked = "Does the polish say what its card said?"
+)
+
+// checkEnds is what the research log says of a check that did not end whole.
+var checkEnds = map[stories.CheckEnd]string{
+	stories.CheckUnanswered: "The check did not answer",
+	stories.CheckUnmended:   "Checked, but what it doubted could not be put right",
+	stories.CheckNotAgain:   "Checked, but not again after it was put right",
+}
+
+// FactChecked keeps at the last run of research on story id of brief how
+// the fact check of its new drafts, or of a polish, ended, as took has it:
+// how far it got, and each sentence that stayed though the sources do not
+// say it. Drafts nobody checked looked like checked ones, issue 597. A
+// check with nothing to say is said only over an earlier one that had
+// something, so the log never leaves standing what the new drafts are past.
+// It is no act, and nothing on the cards says it.
+func (r *Review) FactChecked(brief, id string, took stories.Result, polish bool, at time.Time) error {
+	return r.onWork(brief, id, func(b *store.Brief) error {
+		s, err := story(b, id)
+		if err != nil {
+			return err
+		}
+		if s.Research == nil || len(s.Research.Ran) == 0 {
+			return nil
+		}
+		ran := &s.Research.Ran[len(s.Research.Ran)-1]
+		step := store.Step{What: store.StepCheck, Words: draftsChecked, At: at}
+		if polish {
+			step.Words = polishChecked
+		}
+		var steps []store.Step
+		// The pane lists the newest first, so the first sentence goes last.
+		for _, text := range slices.Backward(took.NoSource) {
+			one := step
+			one.Answer = text
+			steps = append(steps, one)
+		}
+		if end := checkEnds[took.CheckEnd]; end != "" {
+			step.Failed, step.Short = true, end
+			steps = append(steps, step)
+		}
+		if len(steps) == 0 {
+			for _, was := range slices.Backward(ran.Steps) {
+				if was.What != step.What || was.Words != step.Words {
+					continue
+				}
+				if !was.Found {
+					step.Found = true
+					steps = append(steps, step)
+				}
+				break
+			}
+		}
+		ran.Steps = append(ran.Steps, steps...)
+		return nil
+	})
+}
+
 // ResearchDrafted shows the round of drafts written from what research
 // found, as Redrafted does, Tim's act. Undo takes the drafts back and
 // sets the research aside with them, as he asked on 15 December 2026, so

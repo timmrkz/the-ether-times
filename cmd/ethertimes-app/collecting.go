@@ -369,6 +369,9 @@ func (c *collecting) field(ctx context.Context) {
 		theLog.line(zerolog.InfoLevel, "sources").Int64("source", src.ID).Str("kind", string(src.Kind)).Str("by", src.By).
 			Str("address", src.Address).Str("why", src.Why).Msg("a home on the field was added")
 	}
+	for name, f := range res.Faults {
+		theLog.line(zerolog.ErrorLevel, "sources").Str("name", name).Str("stack", f.Stack).Msgf("looking at a home on the field stopped unexpectedly: %v", f)
+	}
 	for _, src := range res.LeftOut {
 		theLog.line(zerolog.InfoLevel, "sources").Str("kind", string(src.Kind)).Str("by", src.By).Str("address", src.Address).Strs("failed", []string{discover.Quiet}).Msg("a source was left out")
 	}
@@ -377,7 +380,7 @@ func (c *collecting) field(ctx context.Context) {
 		return
 	}
 	if res.Looked {
-		theLog.line(zerolog.InfoLevel, "sources").Int("names", res.Names).Int("asked", res.Asked).Int("added", len(res.Added)).
+		theLog.line(zerolog.InfoLevel, "sources").Int("names", res.Names).Int("asked", res.Asked).Int("failed", len(res.Faults)).Int("added", len(res.Added)).
 			Int64("ms", time.Since(started).Milliseconds()).Msg("the field was looked at")
 	}
 }
@@ -531,6 +534,9 @@ func (c *collecting) collect(ctx context.Context, ahead *stories.Ahead) (Collect
 	}
 	if res.ForgetFailed != "" {
 		theLog.line(zerolog.ErrorLevel, "collect").Str("error", res.ForgetFailed).Msg("the words of old items could not be taken out")
+	}
+	for _, f := range res.Faults {
+		theLog.line(zerolog.ErrorLevel, "collect").Int64("source", f.Source).Str("stack", f.Fault.Stack).Msgf("reading stopped unexpectedly: %v", f.Fault)
 	}
 	theLog.line(zerolog.InfoLevel, "collect").Int("sources", res.Sources).Int("found", res.Found).
 		Int("carried", res.Carried).Int("forgot", res.Forgot).Int("failed", res.Failed).Int("followed", res.Followed.Read).

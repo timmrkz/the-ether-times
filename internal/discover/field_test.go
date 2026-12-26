@@ -455,3 +455,37 @@ func TestALookAsksTheMakerResearchLeftAQuestionOnFirst(t *testing.T) {
 		t.Errorf("the first look asked Maker 0 %d times and Maker 1 %d, want Maker 0, research's, before the small names", asked("maker0.example"), asked("maker1.example"))
 	}
 }
+
+// faultyAt answers as its function says.
+type faultyAt func(r *http.Request) (*http.Response, error)
+
+func (f faultyAt) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// A fault in what one name's site answers leaves out that name alone, and
+// it counts as asked, so the next Collect goes on to the next names.
+func TestAFaultAtOneNamesHomeLeavesOutThatNameAlone(t *testing.T) {
+	t.Parallel()
+	client, _ := makers(t)
+	at := client.Transport
+	faulty := &http.Client{Transport: faultyAt(func(r *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(r.URL.Host, "sky.money") {
+			panic("a parser met an answer it did not expect")
+		}
+		return at.RoundTrip(r)
+	})}
+	st, _ := fieldStore(t)
+	f := &Finder{Store: st, Kinds: collect.Readers(client), Client: faulty, FieldList: "https://api.llama.fi/lite/protocols2"}
+	res, err := f.Field(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Asked != 2 || len(res.Added) != 2 {
+		t.Errorf("asked %d and added %d, want 2 and Lido's 2", res.Asked, len(res.Added))
+	}
+	if f, ok := res.Faults["Sky"]; len(res.Faults) != 1 || !ok || !strings.Contains(f.Stack, "RoundTrip") {
+		t.Errorf("the log hears of %v, want the fault at Sky's home and where it was", res.Faults)
+	}
+	if res, err = f.Field(context.Background()); err != nil || res.Asked != 0 {
+		t.Errorf("the next look asked %d again, %v", res.Asked, err)
+	}
+}

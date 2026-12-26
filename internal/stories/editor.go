@@ -98,6 +98,13 @@ type Result struct {
 	FactChecks     int   `json:"fact_checks"`
 	FactCheckFails int   `json:"fact_check_fails"`
 	FactCheckMS    int64 `json:"fact_check_ms"`
+	// CheckEnd is how the fact check ended, and NoSource each sentence of the
+	// drafts that stays, unmarked, though the sources do not say it. Both
+	// are for the research log of the one story drafted, see
+	// review.FactChecked. The second is words of drafts, which the app's
+	// log never holds.
+	CheckEnd CheckEnd `json:"-"`
+	NoSource []string `json:"-"`
 	// Sentences is how many sentences it looked at, Doubted how many of
 	// them it doubted, Mended how many of those it wrote otherwise or took
 	// out, and Differs how many a card now marks since the sources surely

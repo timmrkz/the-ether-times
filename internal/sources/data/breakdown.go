@@ -310,7 +310,7 @@ func chainBreakdown(fetch func(string) ([]byte, error), chain string) (page stor
 	}
 	// The two are asked at once, so research waits for the slower.
 	bodies := make([][]byte, len(asks))
-	var wg sync.WaitGroup
+	var wg sources.Group
 	for i, o := range asks {
 		wg.Go(func() {
 			if body, err := fetch(o.address); err == nil {

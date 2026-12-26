@@ -149,6 +149,7 @@ func (s *Source) fetchEntries(ctx context.Context) (List, error) {
 			errs[i] = fmt.Errorf("%q is not a channel", ch)
 			continue
 		}
+		// No recover: entry recovers by itself.
 		wg.Go(func() { builds[i], errs[i] = s.entry(ctx, ch) })
 	}
 	wg.Wait()
@@ -192,8 +193,15 @@ func (s *Source) fetchEntries(ctx context.Context) (List, error) {
 	return list, nil
 }
 
-// entry reads the entry of channel, see ParseEntry.
-func (s *Source) entry(ctx context.Context, channel string) (Build, error) {
+// entry reads the entry of channel, see ParseEntry. It is read on a
+// goroutine of its own, before anybody checked a byte of it, so a fault
+// in it is its error and not the end of the app.
+func (s *Source) entry(ctx context.Context, channel string) (b Build, err error) {
+	defer func() {
+		if caught := recover(); caught != nil {
+			b, err = Build{}, fmt.Errorf("reading the entry of %s panicked: %v", channel, caught)
+		}
+	}()
 	data, err := s.read(ctx, s.Entries+"channel-"+channel+".json")
 	if err != nil {
 		return Build{}, err
