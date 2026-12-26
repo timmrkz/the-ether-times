@@ -218,7 +218,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		},
 		Told: func(t research.Turn) {
 			theLog.line(zerolog.InfoLevel, "research").Int("turn", t.Turn).Int("archive", t.Archive).Int("pages", t.Pages).Int("dead", t.Dead).Int("lost", t.Lost).Int("failed", t.Failed).Int("unfit", t.Unfit).Int("blank", t.Blank).Int("other", t.Other).Int("strayed", t.Strayed).Int("beside", t.Beside).
-				Int("facts", t.Facts).Int("dropped", t.Dropped).Int("cut", t.Cut).Int("closed", t.Closed).Int("reasons", t.Reasons).Int("led", t.Led).Int("elsewhere", t.Elsewhere).Bool("explore", t.Explore).Msg("a turn of research ended")
+				Int("facts", t.Facts).Int("dropped", t.Dropped).Int("cut", t.Cut).Int("closed", t.Closed).Int("reasons", t.Reasons).Int("led", t.Led).Int("elsewhere", t.Elsewhere).Bool("explore", t.Explore).Bool("unsorted", t.Unsorted).Bool("unplanned", t.Unplanned).Msg("a turn of research ended")
 		},
 	}
 	// The other briefs come from the shelf, so the run reads only its
@@ -259,9 +259,6 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		}
 		if stopped(ctx) {
 			return s.stoppedToday()
-		}
-		if errors.Is(err, research.ErrNoFit) {
-			return review.Today{}, errors.New("the language model's answers did not keep to their form. What research found so far is kept. Try Research again")
 		}
 		return review.Today{}, err
 	}

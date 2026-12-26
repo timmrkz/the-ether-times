@@ -554,3 +554,32 @@ of a forum or a repository was enough.
 - Accepted: a run reads on where a wrong sentence used to stop it, and the
   plan writes more. The model still misses some answers it is asked for in
   an odd way, and those questions stay open with their facts in the file.
+
+## Later: an answer that does not fit
+
+Two researches of 24 December 2026 ended at a plan of the model that did not
+fit, one with two whole turns of facts, and neither story got its drafts.
+
+- **A run needs no answer to go on.** Without a plan it reads the next links
+  in the order it has and calls no question not found that nobody held beside
+  the facts. Without a sorting it keeps every fact there is room for, and the
+  core is the story's headline until the next sorting writes one. Nothing is
+  asked a third time. Only a model that cannot be reached, or a stop, ends a
+  run.
+
+## Later: a full file weighs its facts
+
+In the user's report of 25 December 2026, 22:20, a second Research on the
+Bank of Japan's tests read for four minutes and kept none of it: the file was
+full, and the newest facts were cut from it.
+
+- **A full file cuts what is needed least, not what is newest,**
+  `cutFirst`. The model is shown every fact and names what a reader needs
+  least. While there is room, what it names is kept where the file needs it,
+  as before. Without room, what it named goes first, old or new, then what
+  answers no question, then a fact of the question that has the most.
+- **The only fact a question has is not taken because the model named it**,
+  nor the only one the plan named as its answer, or the question would stand
+  answered by nothing.
+- What was cut last before stays last: what answers the note, the reason and
+  the numbers the drafts tell.

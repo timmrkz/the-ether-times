@@ -187,10 +187,13 @@ type Run struct {
 // news happened, Led as what led up to it, and Elsewhere how many the
 // model gave for one of the two were about other news, see state.reasons.
 // Lost is how many of the lines the model named are no sentence a fact can
-// be, a row of a table above all, see lineAt.
+// be, a row of a table above all, see lineAt. Unsorted says the model's
+// sorting of the new facts did not fit, so the app sorted them alone, and
+// Unplanned that its plan, or the last turn's check, did not, so the next
+// turn reads on in the order the links have.
 type Turn struct {
 	Turn, Pages, Dead, Failed, Unfit, Blank, Other, Strayed, Beside, Facts, Closed, Archive, Dropped, Cut, Reasons, Led, Elsewhere, Lost int
-	Explore                                                                                                                              bool
+	Explore, Unsorted, Unplanned                                                                                                         bool
 }
 
 // Counts is what a run did, and why it stopped.
@@ -762,7 +765,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 		if err != nil {
 			return t, err
 		}
-		t.Facts, t.Dropped, t.Cut = got.added, got.dropped, got.cut
+		t.Facts, t.Dropped, t.Cut, t.Unsorted = got.added, got.dropped, got.cut, got.unfit
 	}
 	t.Closed = st.fromNotes(answers)
 	// No turn reads what the last one would plan, so it only says which
@@ -776,13 +779,20 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 		r.compare(ctx, st)
 	}
 	r.doing(step, "")
+	// An answer that does not fit costs the run its plan and nothing it
+	// found: it ended two researches on 24 December 2026, one with two whole
+	// turns of facts, and neither story got its drafts.
 	closed, err := ask(ctx, st)
-	if err != nil {
+	if t.Unplanned = errors.Is(err, ErrNoFit); err != nil && !t.Unplanned {
 		return t, err
 	}
 	t.Closed += closed
 	t.Archive = st.search(r.Archive)
-	t.Closed += st.settle(n)
+	if !t.Unplanned {
+		// Without the plan nobody held the questions beside the facts or gave
+		// them links, so none is called not found yet.
+		t.Closed += st.settle(n)
+	}
 	return t, nil
 }
 

@@ -1,6 +1,7 @@
 package research
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1622,22 +1623,92 @@ func TestAFailedRunKeepsItsWholeTurns(t *testing.T) {
 		items[0].Links = append(items[0].Links, link)
 	}
 	plans := 0
-	m := &model{narrow: keepAll, note: func(string) string {
+	m := &model{narrow: keepAll, plan: noPlan, note: func(string) string {
 		return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[]}],"links":[],"note":"x"}`
-	}, plan: func(user string) string {
-		plans++
-		if plans > 1 {
-			return "not an answer"
-		}
-		return noPlan(user)
 	}}
-	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?", "Why?", "For whom?"}}
+	gone := func(ctx context.Context, a stories.Ask) (string, error) {
+		if strings.HasPrefix(a.System, askSystem) {
+			if plans++; plans > 1 {
+				return "", errors.New("the language model is gone")
+			}
+		}
+		return m.ask(ctx, a)
+	}
+	run := Run{Model: gone, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?", "Why?", "For whom?"}}
 	res, c, err := run.Research(context.Background(), s, items)
 	if err == nil {
 		t.Fatalf("a run whose second turn failed did not fail: %+v %+v", c, m.asks)
 	}
 	if c.Turns != 1 || res.Turns != 1 || len(res.Facts) == 0 || len(res.Trail) == 0 {
 		t.Errorf("turns %d/%d, %d facts, %d pages read, want the first turn kept", c.Turns, res.Turns, len(res.Facts), len(res.Trail))
+	}
+}
+
+// A plan, a sorting or the last check that does not fit costs the run that
+// answer and nothing it found: it reads on, keeps its facts, asks nothing a
+// third time and ends as any other. Two researches ended at one on 24
+// December 2026, 18:08 and 18:47, the first with two whole turns of facts,
+// and neither story got its drafts.
+func TestARunGoesOnWithoutAnAnswerThatFits(t *testing.T) {
+	t.Parallel()
+	const cutOff = `{"open":[{"question":1,"says":"on Mon`
+	for name, c := range map[string]struct {
+		narrow, plan, check string
+		core                string
+		unsorted, unplanned []bool
+	}{
+		"the plan":       {plan: cutOff, core: "A devnet started", unsorted: []bool{false, false, false, false}, unplanned: []bool{true, true, true, false}},
+		"the last check": {check: cutOff, core: "A devnet started", unsorted: []bool{false, false, false, false}, unplanned: []bool{false, false, false, true}},
+		"the sorting":    {narrow: cutOff, core: "Devnet 3 starts", unsorted: []bool{true, true, true, true}, unplanned: []bool{false, false, false, false}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, items := story()
+			s.Headline = "Devnet 3 starts"
+			read := pages{}
+			for i := range 20 {
+				link := fmt.Sprintf("https://client%d.example/devnet", i)
+				read[link] = Page{Text: fmt.Sprintf("Client %d started devnet 3 on Monday.", i)}
+				items[0].Links = append(items[0].Links, link)
+			}
+			or := func(answer, fits string) func(string) string {
+				return func(string) string { return cmp.Or(answer, fits) }
+			}
+			// A plan that names links, so its question stays open.
+			const reads = `{"open":[{"question":1,"says":"","facts":[],"links":[1,2,3,4,5,6,7,8]}],"own":[]}`
+			m := &model{narrow: or(c.narrow, keepAll("")), plan: or(c.plan, reads), check: or(c.check, noPlan("")), note: func(string) string {
+				return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[]}],"links":[]}`
+			}}
+			var turns []Turn
+			run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?", "For whom?", "How does it work?", "Since when?", "Who says so?", "Who disagrees?", "What next?"}, Told: func(t Turn) { turns = append(turns, t) }}
+			res, count, err := run.Research(context.Background(), s, items)
+			if err != nil {
+				t.Fatalf("one answer that did not fit ended the run: %v", err)
+			}
+			if count.Turns != maxTurns || len(turns) != maxTurns || len(res.Facts) != count.Facts || count.Facts < 2*perTurn {
+				t.Fatalf("%d turns, %d told, %d facts in the file of %d found, want all %d turns read and every fact kept", count.Turns, len(turns), len(res.Facts), count.Facts, maxTurns)
+			}
+			for i, told := range turns {
+				if told.Unsorted != c.unsorted[i] || told.Unplanned != c.unplanned[i] {
+					t.Errorf("turn %d says unsorted %v, unplanned %v, want %v and %v", i+1, told.Unsorted, told.Unplanned, c.unsorted[i], c.unplanned[i])
+				}
+			}
+			if res.Core != c.core {
+				t.Errorf("the core is %q, want %q", res.Core, c.core)
+			}
+			if q := res.Questions[0]; c.check != "" && q.State != store.QuestionOpen {
+				t.Errorf("%q, which the last check never held beside the facts, is %s, want it open", q.Text, q.State)
+			}
+			want := map[string]int{"narrow": maxTurns, "ask": maxTurns - 1, "check": 1}
+			for ask, answer := range map[string]string{"narrow": c.narrow, "ask": c.plan, "check": c.check} {
+				if answer != "" {
+					want[ask] *= tries
+				}
+				if m.asks[ask] != want[ask] {
+					t.Errorf("%s was asked %d times, want %d", ask, m.asks[ask], want[ask])
+				}
+			}
+		})
 	}
 }
 
@@ -2182,6 +2253,96 @@ func TestAFullFileKeepsTheReason(t *testing.T) {
 	}
 	if last := full.Facts[len(full.Facts)-1].ID; len(full.Facts) != maxFacts || last != reason {
 		t.Errorf("a full file kept %d facts, the last %d, want %d with the reason, %d, kept", len(full.Facts), last, maxFacts, reason)
+	}
+}
+
+// A full file weighs what was just read against what it has: what the model
+// names as needed least goes, old or new, before anything it did not name,
+// then what answers nothing, then a fact of the question that has the most.
+// The only fact a question has stays whatever the model says, and so does the
+// only one the plan named as its answer. Cut by age, a second Research on the
+// Bank of Japan's tests read for four minutes and kept none of it, and the
+// file stayed full of the ECB's rates, report of 25 December 2026, 22:20,
+// issue 618.
+func TestAFullFileTakesTheBetterFact(t *testing.T) {
+	t.Parallel()
+	// Fact 1 is the only one of the first question, and all the others are of
+	// the second, the newest of them last.
+	const lone, newest = 1, maxFacts
+	better, worse := maxFacts+1, maxFacts+2
+	for name, c := range map[string]struct {
+		drop string
+		// set changes the file and what the new facts answer.
+		set  func(st *state, answers map[int][]int)
+		gone []int
+	}{
+		"the model names an old and a new one": {drop: fmt.Sprintf("[7,%d]", worse), gone: []int{7, worse}},
+		"it names the only one of a question":  {drop: fmt.Sprintf("[%d,7]", lone), gone: []int{7, newest}},
+		"it names one too few":                 {drop: "[7]", gone: []int{7, newest}},
+		"a new one it kept answers nothing": {drop: "[7,8]", gone: []int{7, 8}, set: func(_ *state, answers map[int][]int) {
+			answers[3] = []int{worse}
+		}},
+		"it names nothing, and a new one answers nothing": {drop: "[]", gone: []int{newest, better}, set: func(_ *state, answers map[int][]int) {
+			answers[3] = []int{worse}
+		}},
+		"the plan named the newest as the answer": {drop: fmt.Sprintf("[%d]", newest), gone: []int{newest - 2, newest - 1}, set: func(st *state, _ map[int][]int) {
+			st.stateFor(2, newest)
+		}},
+		"the only one of a question answers a crowded one too": {drop: fmt.Sprintf("[%d]", lone), gone: []int{newest - 1, newest}, set: func(st *state, _ map[int][]int) {
+			st.res.Questions[1].Answer = append(st.res.Questions[1].Answer, lone)
+		}},
+		"the question of the only one is set aside": {drop: "[]", gone: []int{lone, newest}, set: func(st *state, _ map[int][]int) {
+			st.res.Questions[0].State = store.QuestionAside
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, items := story()
+			full := store.Research{}
+			for i := range maxFacts {
+				full.Facts = append(full.Facts, store.Fact{ID: i + 1, Quote: "an old fact", Page: "https://a.example"})
+			}
+			st := newState(&full, s, items, []string{"What exactly happened?", "Compared to what?", "Since when?"}, nil)
+			full.Questions[0].Answer = []int{lone}
+			for id := lone + 1; id <= newest; id++ {
+				full.Questions[1].Answer = append(full.Questions[1].Answer, id)
+			}
+			answers := map[int][]int{3: {better, worse}}
+			if c.set != nil {
+				c.set(st, answers)
+			}
+			m := &model{narrow: func(string) string { return `{"core":"c","drop":` + c.drop + `,"same":[]}` }}
+			got, err := Run{Model: m.ask}.narrow(context.Background(), st, []store.Fact{
+				{ID: better, Quote: "a new fact", Page: "https://b.example"},
+				{ID: worse, Quote: "another new fact", Page: "https://b.example"},
+			}, answers)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var gone []int
+			for id := 1; id <= worse; id++ {
+				if !slices.ContainsFunc(full.Facts, func(f store.Fact) bool { return f.ID == id }) {
+					gone = append(gone, id)
+				}
+			}
+			if !slices.Equal(gone, c.gone) || got.cut != 2 || got.dropped != 0 {
+				t.Errorf("facts %v went, %+v, want %v", gone, got, c.gone)
+			}
+		})
+	}
+}
+
+// A fact cut from the file may be named by its question still, so no later
+// run gives its number to another, which would answer that question.
+func TestANumberOfAFactIsNeverGivenTwice(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	res := store.Research{
+		Facts:     []store.Fact{{ID: 4, Quote: "an old fact", Page: "https://a.example"}},
+		Questions: []store.Question{{ID: 1, Text: "Compared to what?", State: store.QuestionAnswered, Answer: []int{4, 9}}},
+	}
+	if id := newState(&res, s, items, nil, nil).nextID(); id != 10 {
+		t.Errorf("the next fact is %d, want 10, since question 1 names 9", id)
 	}
 }
 
