@@ -259,9 +259,11 @@ thing belongs. In short:
   user's newest report, in its own cloud session and without being asked, and
   puts the table and its verdict in Proof. One that is not better needs the
   user's yes. A prompt the tool does not test yet is added to it by the pull
-  request that changes it, and tested there, never by hand or with a script of
-  its own, as the user asked on 26 December 2026, so the next session starts
-  from the tool. The user's Mac is no part of it: they run it there only when
+  request that changes it, never tested by hand or with a script of its own, as
+  the user asked on 26 December 2026. The test goes in first, in a commit that
+  leaves the prompt as it is, and `BASE` names that commit, so there is a
+  before. Only a prompt whose right answer no report holds is not added, and
+  Proof says so and what was looked at in its place. The user's Mac is no part of it: they run it there only when
   they want to, as they said on 25 December 2026. See
   [docs/TESTING.md](docs/TESTING.md#the-prompts).
 - **End with what the thread is and what the user has to do.** They have several

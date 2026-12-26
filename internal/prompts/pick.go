@@ -27,12 +27,11 @@ import (
 // For Write they are stories the user sent in words of their own. One that
 // went out as the model wrote it says only that the old prompt wrote it.
 //
-// A report that does not say what Settings says is no test of Write: asked for
-// the 40 words a blurb has as the app comes, a draft told a third less than
-// what went out of drafts of 70.
+// A report that does not say what Settings says is no test of Write, see
+// ErrBare.
 func (f *Folder) Pick(prompt string, n, skip int) (Set, error) {
 	if prompt == Write && f.Bare {
-		return Set{}, errors.New("this report does not say how many words your blurbs have, and drafts of another length cannot be held against what you sent, so take a newer one to test Write")
+		return Set{}, ErrBare
 	}
 	set, kept, skipped := Set{Prompt: prompt}, f.wanted(), 0
 	for _, b := range f.sent() {
@@ -54,6 +53,12 @@ func (f *Folder) Pick(prompt string, n, skip int) (Set, error) {
 	}
 	return set, nil
 }
+
+// ErrBare is why Write is not tested on a report that does not say what
+// Settings says. Settings of the user's asked for blurbs of 70 words and the
+// app comes with 40, so its drafts were too short to hold much of what they
+// sent, whatever the prompt said.
+var ErrBare = errors.New("this report does not say how long a blurb Settings asks for, and drafts of another length cannot be held against what you sent, so take a newer one to test Write")
 
 // day is the stories of b the judge is tested on. Each brief gives as many of
 // each kind, so its stories can be compared with one another.

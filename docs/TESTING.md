@@ -128,17 +128,24 @@ changes it, so nobody tests it by hand again. It takes five things in
 `internal/prompts`:
 
 1. What is right. The answer has to be in the report already: what the user
-   did, or what the app found out later. Without one there is nothing to count.
-2. A constant for its name, with how many stories it is asked about in
-   `defaults` of `cmd/ethertimes-prompts`.
-3. In `Pick`, the stories that hold such an answer, a few from each day.
+   did, or what the app found out later. Without one there is nothing to
+   count, the prompt is not added, and Proof says so and what was looked at in
+   its place.
+2. A constant for its name. In `cmd/ethertimes-prompts`, how many stories it is
+   asked about, `defaults`, and its place among the names in `run`.
+3. In `Pick`, a case with the stories that hold such an answer, a few from each
+   day. A prompt with no case gets the judge's.
 4. In `Runner.one`, a call of the app's own code that asks the prompt, never a
    copy of its words, and what it gave in `Answer`.
 5. In `measures`, its rows, the first the one that says which version is
    better, and in the table above what each counts.
 
-Everything else, the two versions, the kept answers, the chance and the
-verdict, is there for every prompt.
+Everything else, the kept answers, the chance and the verdict, is there for
+every prompt.
+
+Main cannot ask a prompt it does not know, so the test goes in first, in a
+commit that leaves the prompt as it is. The change comes after it, and
+`make prompts PROMPT=its-name BASE=that-commit` compares the two.
 
 `PROMPTFLAGS="-times 4"` asks about each story more often, and `BASE=v2`
 compares with another version. `-show` prints every story with every answer.

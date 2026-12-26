@@ -110,11 +110,17 @@ func run(ctx context.Context, w io.Writer, o options) error {
 		names = []string{o.prompt}
 	}
 	fmt.Fprintf(w, "Read %s\n", folder.Says())
-	if folder.Bare {
-		fmt.Fprintln(w, "This report does not say what Settings says to the language model, so the questions are made of what the app comes with, not of your editorial brief and house style.")
+	if folder.Bare && o.prompt != prompts.Write {
+		fmt.Fprintln(w, "This report does not say what Settings says to the language model, so the judge's questions are made of what the app comes with, not of your editorial brief and house style.")
 	}
 	for _, name := range names {
-		if err := test(ctx, w, o, folder, name); err != nil {
+		err := test(ctx, w, o, folder, name)
+		if o.prompt == "" && errors.Is(err, prompts.ErrBare) {
+			// Asked for every prompt, the report still says how the judge does.
+			fmt.Fprintf(w, "\nWrite is left out: %v\n", err)
+			continue
+		}
+		if err != nil {
 			return err
 		}
 	}
