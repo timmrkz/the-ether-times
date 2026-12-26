@@ -26,6 +26,7 @@ import (
 	"ethertimes/engine/runlog"
 	"ethertimes/internal/collect"
 	"ethertimes/internal/discover"
+	"ethertimes/internal/lab"
 	"ethertimes/internal/publish"
 	"ethertimes/internal/publish/ghost"
 	"ethertimes/internal/quality"
@@ -178,6 +179,8 @@ func main() {
 	}
 	svc.finding.line = finder.Behind
 	svc.collecting.find = svc.finding.after
+	// The tests of this build, for the Laboratory, see laboratory.go.
+	svc.laboratory.tests, svc.laboratory.make = lab.Tests, svc.newLab
 	svc.searches = finder.Searches
 	svc.seeker = finder
 	svc.ghostAt = func(ctx context.Context, host string) (string, error) {
@@ -317,6 +320,7 @@ func main() {
 	}
 	svc.collecting.atStart(st.data)
 	svc.finding.atStart(st.data)
+	svc.laboratory.atStart(lab.Last(st.data))
 	svc.researchAtStart()
 	err = app.Run()
 	quit()
@@ -436,6 +440,8 @@ type EtherTimes struct {
 	// its runs ask Exa, discover.Finder.Searches, for the Searches page.
 	finding  finding
 	searches func() (discover.Listed, error)
+	// laboratory runs the tests this build has, see laboratory.go.
+	laboratory laboratory
 	// seeker searches the web for a question research left open and
 	// counts what that brought, the discover.Finder, nil to search for
 	// none, see seek.

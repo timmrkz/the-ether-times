@@ -1,0 +1,4 @@
+{"total_count":3,"incomplete_results":false,"items":[
+{"name":"run.go","path":"cmd/run.go","html_url":"https://github.com/example/specs/blob/0a1b2c3d/cmd/run.go","repository":{"full_name":"example/specs"},"text_matches":[{"fragment":"limit"}]},
+{"name":"limits.md","path":"docs/limits.md","html_url":"https://github.com/example/specs/blob/0a1b2c3d/docs/limits.md","repository":{"full_name":"example/specs"},"text_matches":[{"object_type":"FileContent","property":"content","fragment":"The limit is 2,048 ETH."},{"fragment":"Steps of 1 ETH."}]},
+{"name":"more.md","path":"more.md","html_url":"https://github.com/example/other/blob/0a1b2c3d/more.md","repository":{"full_name":"example/other"}}]}

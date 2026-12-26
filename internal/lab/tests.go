@@ -1,0 +1,65 @@
+package lab
+
+import "context"
+
+// The questions of the first two tests are 28 of the 51 research left open in
+// the briefs of 16 to 26 December 2026, each looked up by hand on GitHub on the
+// 26th. Their words stay in the briefs, on the user's Mac.
+
+// Tests are the tests of this build, in the order they run.
+var Tests = []Test{
+	{
+		Key: "had", Tab: "Already had",
+		Name:  "Does research find the answers it already had?",
+		Does:  "Asks 12 questions again that research left open, though the answer stood on a page it had opened or in what it had kept.",
+		Costs: "Costs nothing.", Seconds: 30, Cases: had,
+		try: func(ctx context.Context, l *Lab, s asked, c Case) (Outcome, error) {
+			return l.ask(ctx, s, c, c.Pages, Outcome{})
+		},
+	},
+	{
+		Key: "github", Tab: "Found on GitHub",
+		Name:  "Does GitHub's own search find more?",
+		Does:  "Searches GitHub for 16 questions with your key, and has research read what it finds. A page on GitHub answers 8 of them. For the other 8 none is known, so an answer there may be wrong.",
+		Costs: "Costs nothing.", Seconds: 55, Cases: onGitHub,
+		try: searchGitHub,
+	},
+}
+
+// had are questions whose answer research had: on Pages, which it had opened or
+// which are the story's own, or without any in the facts of its file.
+var had = []Case{
+	{No: 5, Brief: "2026-12-16", Story: "9df9a657b9a76931", Question: 10, Pages: []string{"https://eips.ethereum.org/EIPS/eip-8347"}, Says: []string{"roughly twice", "300 GB", "both trees on every block"}},
+	{No: 6, Brief: "2026-12-16", Story: "9df9a657b9a76931", Question: 11, Pages: []string{"https://eips.ethereum.org/EIPS/eip-8347"}, Says: []string{"hard fork", "both trees"}},
+	{No: 12, Brief: "2026-12-19", Story: "b3943a2f925f9023", Question: 8, Pages: []string{"https://gist.github.com/josephpoon/635f7cc79526cad50278d02e41048778"}, Says: []string{"516,808", "55,624"}},
+	{No: 14, Brief: "2026-12-20", Story: "e45cb719b76130db", Question: 8, Says: []string{"liquidity"}},
+	{No: 20, Brief: "2026-12-21-2", Story: "03da583cb8955b64", Question: 8, Pages: []string{"https://github.com/jiayaoqijia/leanVM-rattle"}, Says: []string{"times slower"}},
+	{No: 21, Brief: "2026-12-21-2", Story: "03da583cb8955b64", Question: 9, Pages: []string{"https://github.com/jiayaoqijia/leanVM-rattle"}, Says: []string{"byte for byte"}},
+	{No: 28, Brief: "2026-12-22", Story: "6405bba68703bb02", Question: 8, Pages: []string{"https://github.com/Lucid-Computing/sekisho"}, Says: []string{"748,509", "311,721"}},
+	{No: 29, Brief: "2026-12-22", Story: "6405bba68703bb02", Question: 9, Pages: []string{"https://github.com/Lucid-Computing/sekisho"}, Says: []string{"87.4", "60.4"}},
+	{No: 36, Brief: "2026-12-23", Story: "375b21da497c79d4", Question: 12, Says: []string{"needs a fork"}},
+	{No: 37, Brief: "2026-12-23", Story: "375b21da497c79d4", Question: 13, Pages: []string{"https://pqtracker.xyz/updates/eth-eip-8554-gossipsub-beacon-chunks-draft-2026-12-23"}, Says: []string{"3 seconds"}},
+	{No: 39, Brief: "2026-12-24", Story: "edf8144f13ee8728", Question: 8, Pages: []string{"https://coinaconda.com/2026/12/24/binance-wallet-blocks-new-approvals-for-butter-network-router-v3-urges-users-to-revoke"}, Says: []string{"0xEE030ec6"}},
+	{No: 51, Brief: "2026-12-26", Story: "9299d4f14278e6e0", Question: 10, Says: []string{"Lighthouse"}},
+}
+
+// onGitHub are questions a page of GitHub answers that research never opened,
+// and then those no page was found for by hand.
+var onGitHub = []Case{
+	{No: 9, Brief: "2026-12-18", Story: "c9e30bf8f1eae2c3", Question: 12, Pages: []string{"https://eips.ethereum.org/EIPS/eip-8148"}, Says: []string{"MIN_ACTIVATION_BALANCE", "2048", "2,048"}},
+	{No: 16, Brief: "2026-12-20", Story: "5c6aa0fce194944d", Question: 10, Pages: []string{"https://eips.ethereum.org/EIPS/eip-8141"}, Says: []string{"6772", "6,772", "23500", "23,500"}},
+	{No: 17, Brief: "2026-12-20", Story: "1aad0cdf62e1d768", Question: 10, Pages: []string{"https://github.com/l2beat/l2beat/pull/14488"}, Says: []string{"hash", "first transaction"}},
+	{No: 32, Brief: "2026-12-23", Story: "802ec6cf33829172", Question: 10, Pages: []string{"https://gist.github.com/josephpoon/635f7cc79526cad50278d02e41048778"}, Says: []string{"55,624"}},
+	{No: 43, Brief: "2026-12-25", Story: "f0f7e297e2ef031d", Question: 10, Pages: []string{"https://github.com/dore202eth/awesome-ethereum-ai"}, Says: []string{"Gemini", "Claude"}},
+	{No: 46, Brief: "2026-12-25", Story: "f4c4862291e407e5", Question: 11, Pages: []string{"https://github.com/NethermindEth/nethermind/releases/tag/2.0.0", "https://github.com/NethermindEth/nethermind/releases/latest"}, Says: []string{"1.8", "2.55"}},
+	{No: 47, Brief: "2026-12-25", Story: "f4c4862291e407e5", Question: 13, Pages: []string{"https://github.com/NethermindEth/docs/blob/main/docs/fundamentals/archive-snapshots.md", "https://github.com/NethermindEth/nethermind/releases/tag/2.0.0", "https://github.com/NethermindEth/nethermind/releases/latest"}, Says: []string{"TB"}},
+	{No: 50, Brief: "2026-12-26", Story: "bb7bf1acbeae750b", Question: 10, Pages: []string{"https://github.com/quantstamp/l2-security-framework"}, Says: []string{"censor", "single sequencer"}},
+	{No: 2, Brief: "2026-12-16", Story: "21721491cda9e094", Question: 11},
+	{No: 4, Brief: "2026-12-16", Story: "9df9a657b9a76931", Question: 8},
+	{No: 10, Brief: "2026-12-19", Story: "972b132ddbe709f3", Question: 8},
+	{No: 13, Brief: "2026-12-19", Story: "881da6c6d49cb787", Question: 10},
+	{No: 19, Brief: "2026-12-21-2", Story: "c33a815d5d085a6b", Question: 12},
+	{No: 26, Brief: "2026-12-22", Story: "78694a55ab5675c8", Question: 11},
+	{No: 41, Brief: "2026-12-24", Story: "37a01abbc3e28933", Question: 10},
+	{No: 44, Brief: "2026-12-25", Story: "f0f7e297e2ef031d", Question: 11},
+}

@@ -1,0 +1,1 @@
+{"total_count":1,"incomplete_results":false,"items":[{"html_url":"https://github.com/example/client/pull/1234","number":1234,"title":"Check the origin of a deposit","body":"The whole text","text_matches":[{"property":"body","fragment":"The origin was left out."}]}]}

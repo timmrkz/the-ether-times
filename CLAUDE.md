@@ -984,7 +984,7 @@ messages, pull request text, code comments and chat replies.
   search shows every kind again, as the user asked that day.
 - The sidebar is a rail until the pointer reaches it: Today, Sources,
   Searches and Tags at the top, Settings, Performance, Bugs and Updates at
-  the foot. Open, it
+  the foot, with the Laboratory over Bugs in a build that has tests. Open, it
   lies over the screen rather than pushing it about. It stays open when
   it is pinned.
 - Performance says how the app is doing, inside the app, as the user asked
@@ -1001,7 +1001,11 @@ messages, pull request text, code comments and chat replies.
   Collect runs on a build of its own. A press that takes less than
   150 ms is not worth a place on it.
 - **The product only serves making the brief.** No training screens and
-  no dataset export in the app. Publish is the action that matters.
+  no dataset export in the app. The Laboratory is the one exception, as the
+  user asked on 27 December 2026: tests a pull request brings, run on their
+  Mac with its model, keys and connection, and sent back with Report a
+  Problem. It is in the app only while a build has tests, `lab.Tests`, and a
+  test goes once it is answered. Publish is the action that matters.
   Removing a story is a product action, not a verdict to record by hand:
   the decision log reads what it means by itself.
 - Everything saves at once. No save buttons on a screen.

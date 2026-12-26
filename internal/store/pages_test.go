@@ -186,3 +186,27 @@ func BenchmarkAddPages(b *testing.B) {
 		}
 	}
 }
+
+// What the Laboratory's tests gave quotes the pages they read, so it goes
+// once it is as old as those words may be.
+func TestForgetTakesWhatTheLaboratoryGave(t *testing.T) {
+	s, files, _ := open(t)
+	if err := s.KeepLab([]byte(`{"build":"b"}`)); err != nil {
+		t.Fatal(err)
+	}
+	written := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	if err := files.Chtimes("/app/"+LabName, written, written); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		before time.Time
+		want   string
+	}{{written, `{"build":"b"}`}, {written.Add(time.Second), ""}} {
+		if _, err := s.Forget(c.before); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := s.Lab(); err != nil || string(got) != c.want {
+			t.Errorf("before %s the file is %q, %v, want %q", c.before, got, err, c.want)
+		}
+	}
+}

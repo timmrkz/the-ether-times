@@ -34,6 +34,7 @@ var told = map[string]reflect.Type{
 	string(showUpdatesEvent):      nil,
 	string(collectingEvent):       carries(collectingEvent),
 	string(findingEvent):          carries(findingEvent),
+	string(laboratoryEvent):       carries(laboratoryEvent),
 	string(todayEvent):            carries(todayEvent),
 	string(previewEvent):          carries(previewEvent),
 	string(researchEvent):         carries(researchEvent),

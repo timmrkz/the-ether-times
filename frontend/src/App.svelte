@@ -19,6 +19,7 @@
   import Tags from "./screens/Tags.svelte";
   import SettingsScreen from "./screens/Settings.svelte";
   import PerformanceScreen from "./screens/Performance.svelte";
+  import LaboratoryScreen from "./screens/Laboratory.svelte";
   import Acknowledgements from "./screens/Acknowledgements.svelte";
   import UpdatesScreen from "./screens/Updates.svelte";
   import { typing } from "./lib/keys";
@@ -30,6 +31,7 @@
   import { pulses } from "./lib/collecting";
   import { finding } from "./lib/finding.svelte";
   import { findShows } from "./lib/finding";
+  import { laboratory } from "./lib/laboratory.svelte";
   import { tags } from "./lib/tags.svelte";
 
   // The sidebar is a rail until the pointer reaches it, and stays open when
@@ -180,6 +182,7 @@
     tags: "Tags",
     settings: "Settings",
     performance: "Performance",
+    laboratory: "Laboratory",
     updates: "Updates",
     acknowledgements: "Acknowledgements",
   };
@@ -382,6 +385,23 @@
         <span class="mark"><Icon name="performance" /></span>
         <span class="label">Performance</span>
       </button>
+      <!-- The tests a build brings, for the user to run on their Mac, as
+           they asked on 27 December 2026. A build without any has no such
+           page. -->
+      {#if laboratory.now?.tests.length}
+        <button
+          class="quiet nav"
+          class:current={nav.view.name === "laboratory"}
+          aria-label="Laboratory"
+          onclick={() => nav.go({ name: "laboratory" })}
+        >
+          <span class="mark">
+            <Icon name="laboratory" />
+            {#if laboratory.now.running}<span class="dot busy"></span>{/if}
+          </span>
+          <span class="label">Laboratory</span>
+        </button>
+      {/if}
       <!-- Report a Problem, in a window of its own, one at a time, so a
            person can talk about a problem while going through it here.
            Lit while that window is open. -->
@@ -432,6 +452,8 @@
           <SettingsScreen />
         {:else if nav.view.name === "performance"}
           <PerformanceScreen />
+        {:else if nav.view.name === "laboratory"}
+          <LaboratoryScreen />
         {:else if nav.view.name === "acknowledgements"}
           <Acknowledgements />
         {/if}

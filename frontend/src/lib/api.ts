@@ -384,6 +384,10 @@ export const api = {
   findSources: () => call<SourceFinding>("FindSources"),
   stopFinding: () => call<SourceFinding>("StopFinding"),
   sourceFinding: () => call<SourceFinding>("SourceFinding"),
+  // The tests this build has, run on this Mac, see laboratory.go.
+  laboratory: () => call<Laboratory>("Laboratory"),
+  startLaboratory: () => call<Laboratory>("StartLaboratory"),
+  stopLaboratory: () => call<Laboratory>("StopLaboratory"),
   sources: () => call<SourcesPage>("Sources"),
   addSources: (text: string, wire: boolean) => call<AddedSources>("AddSources", text, wire),
   sourceAddress: (text: string) => call<string>("SourceAddress", text),
@@ -989,6 +993,61 @@ export interface SourceFindingEnd {
   left?: Record<string, number>;
   // Why it failed, empty when nothing went wrong.
   error: string;
+}
+
+// The Laboratory: the tests of this build, what came of each and the run
+// going, see cmd/ethertimes-app/laboratory.go and internal/lab. With no
+// tests the page is not in the app.
+export interface Laboratory {
+  tests: LabTest[];
+  running: boolean;
+  stopping: boolean;
+  // The next case waits behind research.
+  waiting: boolean;
+  // done of total cases are tried, and the rest, or a new run once all
+  // are, takes about this many seconds.
+  done: number;
+  total: number;
+  seconds: number;
+  ended: string | null;
+  error: string;
+}
+
+export interface LabTest {
+  key: string;
+  tab: string;
+  // The question the test answers, what it does and what it costs.
+  name: string;
+  does: string;
+  costs: string;
+  // About how long a case takes.
+  seconds: number;
+  cases: number;
+  came: LabOutcome[];
+}
+
+export interface LabOutcome {
+  no: number;
+  headline: string;
+  question: string;
+  came: "right" | "other" | "open" | "guess" | "gone" | "failed";
+  why?: string;
+  ms: number;
+  answer: { words: string; page: string }[];
+  // For the report, where whoever wrote the test reads how the app got
+  // there: whether only a look through all it had read found the answer, the
+  // searches, the pages the model picked of theirs, whether a page known to
+  // have the answer was offered and chosen, and what became of each read.
+  again?: boolean;
+  searches?: { in: string; words: string; gave: string[]; why?: string }[];
+  picked?: string[];
+  offered?: boolean;
+  chosen?: boolean;
+  read?: { link: string; facts: number; why?: string }[];
+}
+
+export function onLaboratory(fn: (l: Laboratory) => void): () => void {
+  return Events.On("laboratory", (ev) => fn(ev.data as Laboratory));
 }
 
 export function onFinding(fn: (f: SourceFinding) => void): () => void {

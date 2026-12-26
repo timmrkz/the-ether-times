@@ -110,6 +110,7 @@ func (s *EtherTimes) closeDown() bool {
 	// asks a source or pays Exa while the other writes.
 	s.collecting.stop()
 	s.finding.close()
+	s.laboratory.stop()
 	s.CancelListening()
 	// A Collect writes what it read into the brief once a round of
 	// sources is read, and Find sources what it found as its run ends,
