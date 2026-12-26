@@ -343,7 +343,7 @@ func ownText(s store.Story, items map[string]store.Item, names map[int64]Source,
 	if ResearchFile(s.Found()) == "" {
 		return said
 	}
-	text, _ := sourcesText(s, items, names, false)
+	text, _ := sourcesText(s, items, names)
 	return said + "\n" + text
 }
 
@@ -354,10 +354,8 @@ func ownText(s store.Story, items map[string]store.Item, names map[int64]Source,
 // and in place of the items of a data story, see numbersText, which
 // says what of them gives way beside a research file so the ask fits. A
 // hack's end on the chains its items name, see hackText, and those of news
-// of a part of the industry on Ethereum's share of it, see shareText. beside
-// says that whoever asks gives the items too, see besideResearch, so the
-// drafts may tell what they state.
-func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Source, beside bool) (string, []yield) {
+// of a part of the industry on Ethereum's share of it, see shareText.
+func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Source) (string, []yield) {
 	found := s.Found()
 	data := DataStory(s, items)
 	if found != nil && data {
@@ -373,11 +371,7 @@ func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Sou
 	}
 	if file := ResearchFile(found); file != "" {
 		numbers, rest := numbersText(s, items, names, true)
-		states := "it states"
-		if beside {
-			states = "it or the items state"
-		}
-		return numbers + "The story's research, each fact with the kind of page that states it. Write only what " + states + ", and never the kind. " +
+		return numbers + "The story's research, each fact with the kind of page that states it. Write only what it states, and never the kind. " +
 			"A fact from an earlier brief is what readers were told already: lead with what is new, and use it only as background:\n\n" + file + hackText(s, items) + shareText(s), rest
 	}
 	if data {
@@ -385,17 +379,6 @@ func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Sou
 		return numbers, nil
 	}
 	return "The story's items:\n\n" + storyText(s, items, names, drafted(len(s.Told()))) + hackText(s, items) + shareText(s), nil
-}
-
-// besideResearch is the items of a story whose sources are its research file,
-// under head, empty for a story with no such file, whose items sourcesText
-// gives, and for a data story, whose findings it does. Research keeps the
-// facts it needs of the items, not all they say.
-func besideResearch(s store.Story, items map[string]store.Item, names map[int64]Source, head string) string {
-	if ResearchFile(s.Found()) == "" || DataStory(s, items) {
-		return ""
-	}
-	return head + "\n\n" + storyText(s, items, names, reach{item: drafted(len(s.Told())).item, linked: linkedWords})
 }
 
 // numbersRule is what the drafting of a data story, every item a

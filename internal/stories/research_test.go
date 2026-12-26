@@ -12,9 +12,8 @@ import (
 
 // A story research found facts for is drafted from its research file, not
 // from its items: the file holds what they say and the pages behind them.
-// With a note it reads the items before the file, since the note may ask what
-// only they say. The check reads the items too, since the file's core, which
-// it is not told, may have a fact of theirs that no quote of the file has.
+// The check reads the items too, since the file's core, which it is not
+// told, may have a fact of theirs that no quote of the file has.
 func TestAResearchedStoryIsDraftedFromItsFile(t *testing.T) {
 	t.Parallel()
 	items := map[string]store.Item{"a": {ID: "a", URL: "https://news.example/1", Kind: "article", Text: "A retelling of the fork."}}
@@ -29,16 +28,10 @@ func TestAResearchedStoryIsDraftedFromItsFile(t *testing.T) {
 		items bool
 	}{
 		{DraftAsk(s, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil), false},
-		{DraftAsk(s, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "Who retells it?", nil), true},
 		{BackedCheck(s, nil, items, nil, "", nil).lookAsk(), true},
 	} {
 		if !strings.Contains(c.ask.User, "- (repository) The fork lands on 26 January") || strings.Contains(c.ask.User, "A retelling") != c.items {
 			t.Errorf("asked %q, want the research file, and the items: %v", c.ask.User, c.items)
-		}
-		// The drafts are told to write only what their sources state, so
-		// they are allowed the items exactly where they read them.
-		if strings.Contains(c.ask.User, "only what it or the items state") != (c.items && strings.Contains(c.ask.User, "Who retells it?")) {
-			t.Errorf("asked %q, which does not say what may be told", c.ask.User)
 		}
 	}
 }

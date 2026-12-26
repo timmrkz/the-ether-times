@@ -166,13 +166,15 @@ internal/store          Story.Research, written whole in brief.json
 - **What is kept** on the story: the file, its facts with their pages,
   the questions, the trail and the frontier, so Research again starts
   where the last run stopped.
-- **Drafts read the file**, not the items, once a story has one. Both
-  were tried on 26 December 2026 with `make prompts`, the items first, with a
-  rule that allows either. On 6 stories, 4 of which it changes anything for,
-  drafts came 49 % near to what the user sent, after 53 %, which is not
-  proven: it could be 19 % less to 1 % more, in a count that leans to the old
-  prompt. They read 12 % more. One draft took a total from an item that meant
-  something narrower, about 80 times too small, and nothing marked it red.
+- **Drafts read the file**, not the items, once a story has one. Both, the
+  items first, were tried on 26 December 2026 with `make prompts`. On 6
+  stories, 4 of which it changes anything for, drafts came 49 % near to what
+  the user sent, after 53 %. That is not proven: it could be 19 % less to 1 %
+  more, in a count that leans to the old prompt. One draft took a total from an
+  item that meant something narrower, about 80 times too small, and nothing
+  marked it red. It helped where a note asks what research did not keep. One
+  note asked when a founder died, which only the articles said: 2 of 4 drafts
+  told it, 0 of 4 without the items. One story is too few to build it on.
 - **Pages show their links.** `page.Reader` keeps the links of a page
   for research, `store.Linked.Links`, never written to `brief.json`.
 - **The briefs are the record.** Research reads first what briefs that
