@@ -31,7 +31,9 @@ type Learned struct {
 	// Weights is what the briefs teach of what each thing known of a page
 	// before it is read is worth, see train, and Trial how it chose on pages
 	// it was not trained on. Research uses it only where that was better.
+	// Usual is how often a page pays off beside Weights, see state.chance.
 	Weights Weights
+	Usual   float64
 	Trial   Trial
 }
 
@@ -226,7 +228,7 @@ func learnedOf(lessons []lesson, open lesson, now time.Time) *Learned {
 		}
 	}
 	slices.Sort(out.Left)
-	out.Weights, out.Trial = taught(lessons)
+	out.Weights, out.Usual, out.Trial = taught(lessons)
 	return out
 }
 

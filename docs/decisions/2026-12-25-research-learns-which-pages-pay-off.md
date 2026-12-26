@@ -244,3 +244,45 @@ at the start chose right, once whenever that changed.
   was left.
 - It was wrong if the share that pays in the log, about 1 in 10 before, is
   no higher after ten briefs.
+
+## Later: a turn needs a link worth it
+
+26 December 2026. A run took its fourth turn whenever a question
+was open and a link was left, however little that link promised. The user had
+turned down three turns for every story, since research then finds less. So
+the links say when to stop, not a number of turns.
+
+- **The chance of a link.** What a link is weighed by says how likely its
+  page is to pay off, `state.chance`, once it is known how often any page
+  does, `startUsual`, or `Learned.Usual` beside learned weights. The 694
+  pages it was fitted to, put in eight groups by their chance: told 3 in 100
+  paid 2, told 5 paid 11, 7 paid 7, 9 paid 9, 12 paid 13, 15 paid 16, 21
+  paid 21, and 33 paid 26.
+- **The rule.** After its first turn a run takes another only where the best
+  link of it has a chance of 1 in 20 or more, `turnLeast`. With none it does
+  what it does without a link: it asks the archive and the web, and ends
+  where they have nothing.
+- **What is read however far it looks:** what the story was handed, what was
+  searched for, what may answer an open question of the user's note, and any
+  link the embedding model did not compare. Research pressed again always
+  takes a turn.
+
+Counted on the 73 stories researched from 16 to 25 December 2026, whose
+wordings told a fact of 92 of the pages research chose:
+
+| Pages read | Least chance | Turns left out | Pages that paid, lost |
+| --- | ---: | ---: | ---: |
+| in the order they were | 5 in 100 | 8 of 240 | 0 of 92 |
+| in the order they were | 7 in 100 | 31 of 240 | 2 of 92 |
+| the best first | 4 in 100 | 29 of 255 | 2 of 92 |
+| the best first | 5 in 100 | 46 of 255 | 5 of 92 |
+| the best first | 7 in 100 | 74 of 255 | 7 of 92 |
+
+Research has read the best links first only since the evening of 25
+December, so the truth lies between the two orders. A higher least chance
+leaves out more turns, and each of them loses more. A turn took 21 seconds at
+the end of a run, on the 11 runs of the report of 25 December.
+
+The number was picked on the pages it was counted on. The log says the
+chance of each turn's best link, `chance`, and of the one a run stopped at,
+`left_chance`, so a report shows whether turns just above it pay.

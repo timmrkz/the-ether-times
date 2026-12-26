@@ -160,25 +160,28 @@ func TestTheBriefsTeachWhatIsWorthMost(t *testing.T) {
 		}
 		return known{0.65 + 0.01*float64(i%3), 0.4 + 0.005*float64(b%4), 0, -2, 1}
 	}
-	few, trial := taught(chosenBriefs(3, misled))
+	few, _, trial := taught(chosenBriefs(3, misled))
 	if trial.Pairs != 3*16 || trial.Better() {
 		t.Errorf("three briefs gave the trial %+v, want 48 pairs and no change yet", trial)
 	}
-	many, trial := taught(chosenBriefs(20, misled))
+	many, usual, trial := taught(chosenBriefs(20, misled))
 	if !(many[1] > few[1] && few[1] > startWeights[1]) || !(many[0] < few[0] && few[0] < startWeights[0]) {
 		t.Errorf("the weights went from %v over %v to %v, want the questions to count more with each brief and the news less", startWeights, few, many)
 	}
 	if !trial.Better() || trial.Start != 0 || trial.Learned != 320 {
 		t.Errorf("the trial says %+v, want the learned weights right on every pair", trial)
 	}
-	l := &Learned{Weights: many, Trial: trial}
-	if l.weigh() != many {
+	uses := func(l *Learned, w Weights, usual float64) bool {
+		gotW, gotUsual := l.weigh()
+		return gotW == w && gotUsual == usual
+	}
+	if !uses(&Learned{Weights: many, Usual: usual, Trial: trial}, many, usual) {
 		t.Error("research does not use the weights that chose better")
 	}
-	if chance := (&Learned{Weights: many, Trial: Trial{Pairs: 1000, Start: 700, Learned: 715, Spread: 10}}); chance.weigh() != startWeights {
+	if !uses(&Learned{Weights: many, Usual: usual, Trial: Trial{Pairs: 1000, Start: 700, Learned: 715, Spread: 10}}, startWeights, startUsual) {
 		t.Error("research uses weights that were ahead by what chance gives")
 	}
-	if (&Learned{Weights: few}).weigh() != startWeights || (*Learned)(nil).weigh() != startWeights {
+	if !uses(&Learned{Weights: few}, startWeights, startUsual) || !uses(nil, startWeights, startUsual) {
 		t.Error("research uses weights nothing speaks for")
 	}
 }
@@ -202,7 +205,7 @@ func TestWeightsThatOnlyFitTheirOwnPagesAreNotUsed(t *testing.T) {
 		}
 		lessons = append(lessons, l)
 	}
-	w, trial := taught(lessons)
+	w, _, trial := taught(lessons)
 	if won(w, lessons[0].chosen[0][0], lessons[0].chosen[0][9]) != 1 || won(w, lessons[1].chosen[0][0], lessons[1].chosen[0][9]) != 1 {
 		t.Fatalf("the weights %v do not fit the pages they were trained on, so this shows nothing", w)
 	}
@@ -250,14 +253,14 @@ func TestTheWeightsStayNumbersWhateverTheBriefsHold(t *testing.T) {
 		"not a number":  func(int, int, bool) known { return known{math.NaN(), 1, 1, 1, 1} },
 		"far too large": func(_, i int, _ bool) known { return known{1e200 * float64(i), 1, 1, 1, 1} },
 	} {
-		w, _ := taught(chosenBriefs(20, page))
+		w, _, _ := taught(chosenBriefs(20, page))
 		for _, v := range w {
 			if math.IsNaN(v) || math.IsInf(v, 0) {
 				t.Errorf("%s: the weights are %v", name, w)
 			}
 		}
 	}
-	if w, trial := taught(nil); w != startWeights || trial != (Trial{}) {
+	if w, usual, trial := taught(nil); w != startWeights || usual != startUsual || trial != (Trial{}) {
 		t.Errorf("no brief taught %v, %+v", w, trial)
 	}
 }
@@ -309,5 +312,175 @@ func TestThePlanIsShownTheLinksClosestInMeaningFirst(t *testing.T) {
 	_, links, _ := strings.Cut(plans[0], "Links not read yet:")
 	if a, b := strings.Index(links, near), strings.Index(links, far); a < 0 || b < 0 || a > b {
 		t.Errorf("the plan was shown %q, want the page on the news first", links)
+	}
+}
+
+// weakLinks is a story whose one item links near pages on its very news and
+// far ones on something else, with the pages behind them, none of which
+// answers anything.
+func weakLinks(near, far int) (store.Story, []store.Item, pages) {
+	s := store.Story{ID: "s", Headline: "Ethereum doubles its gas limit", Items: []string{"a"}}
+	it := store.Item{ID: "a", URL: "https://news.example/a", Title: s.Headline, Text: "Ethereum doubles its gas limit today."}
+	read := pages{it.URL: {Title: s.Headline, Text: it.Text}}
+	add := func(link string) {
+		read[link] = Page{Title: "Ethereum", Text: "Ethereum and its gas limit, told at " + link + "."}
+		it.Links = append(it.Links, link)
+	}
+	for i := range far {
+		add(fmt.Sprintf("https://far%d.example/a-tool-to-hold-your-keys-safe", i))
+	}
+	for i := range near {
+		add(fmt.Sprintf("https://near%d.example/capacity-of-each-block-grows", i))
+	}
+	return s, []store.Item{it}, read
+}
+
+// everyTurnAdds is a model that finds a fact on every page, so nothing but
+// the links left ends a run, and leaves every question open with all of the
+// links for it.
+func everyTurnAdds() *model {
+	return &model{narrow: keepAll, note: func(user string) string {
+		_, rest, _ := strings.Cut(user, "in numbered lines:\n1. ")
+		quote, _, _ := strings.Cut(rest, "\n")
+		return `{"facts":[{"quote":"` + quote + `","answers":[]}],"links":[]}`
+	}, plan: func(string) string {
+		return `{"open":[{"question":1,"says":"","facts":[],"links":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]}],"own":[]}`
+	}}
+}
+
+// A run ends once every link left is far from the news and from its
+// questions, and goes on while one of them is close: the user waits about 20
+// seconds for each turn. Before it ends the web is asked, and what it gives
+// is read.
+func TestARunEndsWhereNoLinkLeftIsWorthATurn(t *testing.T) {
+	t.Parallel()
+	const found = "https://found.example/a-page-nobody-can-tell-from-its-address"
+	for _, c := range []struct {
+		name          string
+		near, far     int
+		web, unweigh  bool
+		turns         int
+		stopped, last string
+	}{
+		{"all far", 0, 12, false, false, 1, StopWeak, ""},
+		{"close ones for one more turn", 4, 12, false, false, 2, StopWeak, ""},
+		{"close ones for every turn", 16, 0, false, false, maxTurns, StopTurns, ""},
+		{"the web has a page", 0, 12, true, false, 2, StopWeak, found},
+		{"nothing says how close a link is", 0, 16, false, true, maxTurns, StopTurns, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			s, items, read := weakLinks(c.near, c.far)
+			read[found] = Page{Title: "Ethereum", Text: "Ethereum raised its gas limit on Monday."}
+			var asked [][]string
+			var chances []float64
+			run := Run{Model: everyTurnAdds().ask, Read: read.read, Questions: []string{"What is new?", "Compared to what?", "Why this way?", "Who gains?", "Who loses?", "What next?", "How much?", "Since when?"},
+				Embed: meaningOf(&asked, "block grows|gas limit", "builders"),
+				Told:  func(t Turn) { chances = append(chances, t.Chance) }}
+			if c.unweigh {
+				run.Embed = nil
+			}
+			if c.web {
+				run.Seek = func(context.Context, store.Research, []store.Question, func(string) bool) []store.Lead {
+					return []store.Lead{{Link: found, Step: 1, For: []int{1}}}
+				}
+			}
+			res, got, err := run.Research(context.Background(), s, items)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Turns != c.turns || got.Stopped != c.stopped {
+				t.Errorf("%d turns, stopped %q, want %d and %q, chances %v, left %v", got.Turns, got.Stopped, c.turns, c.stopped, chances, got.Left)
+			}
+			if weak := got.Left > 0 && got.Left < turnLeast; weak != (c.stopped == StopWeak) {
+				t.Errorf("the turn not taken had the chance %v", got.Left)
+			}
+			if c.last != "" && !slices.ContainsFunc(res.Trail, func(r store.Read) bool { return r.Link == c.last }) {
+				t.Errorf("read %+v, want the page of the web too", res.Trail)
+			}
+		})
+	}
+}
+
+// Research pressed again always reads one turn further, however far the
+// links left are.
+func TestResearchAgainReadsOnWhateverIsLeft(t *testing.T) {
+	t.Parallel()
+	s, items, read := weakLinks(0, 12)
+	var asked [][]string
+	run := Run{Model: everyTurnAdds().ask, Read: read.read, Questions: []string{"What is new?", "Compared to what?", "Why this way?"}, Embed: meaningOf(&asked, "block grows|gas limit", "builders")}
+	first, c, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Stopped != StopWeak {
+		t.Fatalf("the first run stopped %q, so this shows nothing", c.Stopped)
+	}
+	s.Research = &first
+	second, c, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Turns != 1 || len(second.Trail) <= len(first.Trail) {
+		t.Errorf("%d turns and %d pages after %d, want one turn further", c.Turns, len(second.Trail), len(first.Trail))
+	}
+}
+
+// What the story was handed, what was searched for and what may answer the
+// user's note is read however far it looks.
+func TestSomeLinksAreReadHoweverFarTheyLook(t *testing.T) {
+	far := store.Lead{Link: "https://far.example/a-tool-to-hold-your-keys-safe", Step: 1}
+	near := store.Lead{Link: "https://near.example/capacity-of-each-block-grows", Step: 1}
+	s, items, _ := weakLinks(0, 0)
+	st := newState(&store.Research{}, s, items, []string{"What is new?"}, nil)
+	st.res.Questions = append(st.res.Questions, store.Question{ID: 7, Text: "Who pays?", Note: true, State: store.QuestionOpen}, store.Question{ID: 8, Text: "Since when?", Note: true, State: store.QuestionAnswered})
+	st.close[far.Link], st.close[near.Link] = nearness{}, nearness{1, 1}
+	st.sought["https://sought.example/x"], st.first["https://first.example/x"] = true, true
+	handed, forNote, answered := far, far, far
+	handed.Step, forNote.For, answered.For = 0, []int{7}, []int{8}
+	for _, c := range []struct {
+		name  string
+		leads []store.Lead
+		worth bool
+	}{
+		{"far", []store.Lead{far}, false},
+		{"far, for a question of the note answered since", []store.Lead{answered}, false},
+		{"near", []store.Lead{near}, true},
+		{"near among far", []store.Lead{far, near, far}, true},
+		{"never compared", []store.Lead{{Link: "https://new.example/x", Step: 1}}, true},
+		{"handed", []store.Lead{handed}, true},
+		{"for the note", []store.Lead{forNote}, true},
+		{"searched for", []store.Lead{{Link: "https://sought.example/x", Step: 1}}, true},
+		{"read first", []store.Lead{{Link: "https://first.example/x", Step: 1}}, true},
+	} {
+		var picks []pick
+		for _, l := range c.leads {
+			picks = append(picks, pick{lead: l, weighed: st.weighed(l)})
+		}
+		if got := st.best(picks); (got >= turnLeast) != c.worth {
+			t.Errorf("%s: the best chance is %v, want it worth a turn %v", c.name, got, c.worth)
+		}
+	}
+}
+
+// The chance of a page is one: of the pages the weights learned from, two in
+// ten paid off, and the chances say so together.
+func TestTheChancesAddUpToThePagesThatPaid(t *testing.T) {
+	lessons := chosenBriefs(20, func(b, i int, paid bool) known {
+		k := known{0.4 + 0.02*float64((b+i)%7), 0.4 + 0.02*float64((b*3+i)%5), 0, -2, 1}
+		if paid {
+			k[1] += 0.1
+		}
+		return k
+	})
+	w, usual, _ := taught(lessons)
+	sum := 0.0
+	for _, l := range lessons {
+		for _, p := range l.chosen[0] {
+			sum += logistic(w.of(p.known) + usual)
+		}
+	}
+	if math.Abs(sum-40) > 0.5 {
+		t.Errorf("the chances of 200 pages add up to %.1f, want the 40 that paid", sum)
 	}
 }

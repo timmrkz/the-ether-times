@@ -30,6 +30,12 @@ type Weights known
 // with the headline 68 times, and the kind of site alone, as until then, 49.
 var startWeights = Weights{4, 4, 0, 1, -0.5}
 
+// startUsual is how often a page pays off beside startWeights, see chance:
+// fitted to 694 of the same pages, 92 of which paid. Put in eight groups by
+// their chance, those told 5 in 100 paid 2 to 10 times and those told 33
+// paid 26.
+const startUsual = -3.6
+
 // knownOf is w as a page weighed step links away.
 func knownOf(w store.Weighed, step int) known {
 	return known{w.News, w.Asked, float64(w.Words), w.Form, float64(step)}
@@ -45,13 +51,14 @@ func (w Weights) of(k known) float64 {
 	return sum
 }
 
-// weigh is the weights research uses: the ones the briefs taught once they
-// chose better than the ones it started with, on pages they never saw.
-func (l *Learned) weigh() Weights {
+// weigh is the weights research uses, and how often a page pays off beside
+// them: the ones the briefs taught once they chose better than the ones it
+// started with, on pages they never saw.
+func (l *Learned) weigh() (w Weights, usual float64) {
 	if l != nil && l.Trial.Better() {
-		return l.Weights
+		return l.Weights, l.Usual
 	}
-	return startWeights
+	return startWeights, startUsual
 }
 
 // nearness is how close a lead is by meaning to the story's news, and to
@@ -92,7 +99,40 @@ func (st *state) worth(l store.Lead) float64 {
 		near := farApart + wordNear*float64(n)
 		w = &store.Weighed{News: near, Asked: near, Words: n, Form: math.Log(st.learned.rate(formOf(l.Link)))}
 	}
-	return st.learned.weigh().of(knownOf(*w, l.Step))
+	weights, _ := st.learned.weigh()
+	return weights.of(knownOf(*w, l.Step))
+}
+
+// chance is how likely the page of l is to give the story a fact it goes
+// out with, from 0 to 1.
+func (st *state) chance(l store.Lead) float64 {
+	_, usual := st.learned.weigh()
+	return logistic(st.worth(l) + usual)
+}
+
+func logistic(x float64) float64 { return 1 / (1 + math.Exp(-x)) }
+
+// turnLeast is the least chance the best link of a turn after the first
+// needs for the turn to be taken. On the 73 stories researched from 16 to
+// 25 December 2026 it would have left out 3 of 100 turns in the order they
+// were read then, with none of the 92 pages that paid off, and 18 of 100
+// with the best links read first, with 5 of the 92. A turn takes about 22
+// seconds on an M2 Max, issue 578.
+const turnLeast = 0.05
+
+// best is the chance of the best link of picks. One nobody can tell the
+// chance of has 1, and so has one that is read whatever it looks like: what
+// the story was handed, what was searched for, and what may answer the
+// user's note.
+func (st *state) best(picks []pick) float64 {
+	most := 0.0
+	for _, p := range picks {
+		if p.weighed == nil || p.lead.Step == 0 || st.first[p.lead.Link] || st.sought[p.lead.Link] || st.servesNote(p.lead) {
+			return 1
+		}
+		most = max(most, st.chance(p.lead))
+	}
+	return most
 }
 
 // shared is how many words of the story's news stand in what is known of
@@ -205,14 +245,15 @@ func (t Trial) Better() bool {
 	return t.Pairs >= trialLeast && t.Learned-t.Start > trialSure*t.Spread
 }
 
-// taught is the weights lessons teach, and how such weights chose.
-func taught(lessons []lesson) (Weights, Trial) {
+// taught is the weights lessons teach, how often a page pays off beside
+// them, and how such weights chose.
+func taught(lessons []lesson) (Weights, float64, Trial) {
 	trial := Trial{}
 	for i, l := range lessons {
 		if len(l.chosen) == 0 {
 			continue
 		}
-		w := train(lessons, i)
+		w, _ := train(lessons, i)
 		for _, pages := range l.chosen {
 			lead := 0.0
 			for _, a := range pages {
@@ -230,7 +271,8 @@ func taught(lessons []lesson) (Weights, Trial) {
 		}
 	}
 	trial.Spread = math.Sqrt(trial.Spread)
-	return train(lessons, -1), trial
+	w, usual := train(lessons, -1)
+	return w, usual, trial
 }
 
 // won is how right w has it that a is worth more than b.
@@ -254,9 +296,10 @@ const pull = 30
 
 // train fits the weights to the pages of every lesson but the one at
 // without: a logistic regression of whether a page paid off, held to
-// startWeights by pull, solved by Newton's steps. Without a page to learn
-// from it is startWeights.
-func train(lessons []lesson, without int) Weights {
+// startWeights by pull, solved by Newton's steps. usual is how often a page
+// pays off beside them. Without a page to learn from they are startWeights
+// and startUsual.
+func train(lessons []lesson, without int) (w Weights, usual float64) {
 	const n = len(startWeights)
 	var pages []example
 	paid := 0
@@ -276,11 +319,11 @@ func train(lessons []lesson, without int) Weights {
 		}
 	}
 	if paid == 0 || paid == len(pages) {
-		return startWeights
+		return startWeights, startUsual
 	}
-	w := startWeights
-	// The last one is how often any page pays, which orders nothing.
-	usual := math.Log(float64(paid)/float64(len(pages)-paid)) - mean/float64(len(pages))
+	w = startWeights
+	// It orders nothing, and says how likely a page is, see chance.
+	usual = math.Log(float64(paid)/float64(len(pages)-paid)) - mean/float64(len(pages))
 	for range 12 {
 		var slope [n + 1]float64
 		var curve [n + 1][n + 1]float64
@@ -292,7 +335,7 @@ func train(lessons []lesson, without int) Weights {
 		for _, p := range pages {
 			x := [n + 1]float64{n: 1}
 			copy(x[:], p.known[:])
-			chance := 1 / (1 + math.Exp(-w.of(p.known)-usual))
+			chance := logistic(w.of(p.known) + usual)
 			off := chance
 			if p.paid {
 				off--
@@ -306,14 +349,14 @@ func train(lessons []lesson, without int) Weights {
 		}
 		step, ok := solve(curve, slope)
 		if !ok {
-			return startWeights
+			return startWeights, startUsual
 		}
 		for i := range w {
 			w[i] -= step[i]
 		}
 		usual -= step[n]
 	}
-	return w
+	return w, usual
 }
 
 // solve is x of a*x = b by elimination, and false where there is none a

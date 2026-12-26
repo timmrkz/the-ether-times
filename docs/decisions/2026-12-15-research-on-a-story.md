@@ -155,8 +155,9 @@ internal/store          Story.Research, written whole in brief.json
   a question with 2 dead pages is dead, a site dead twice goes to the
   back. A turn with no progress is followed by one that only explores,
   and a second stops the run. A run stops too at 4 turns, at 2 pages a
-  question, at 3 steps down the trail, or when no open question has a
-  lead.
+  question, at 3 steps down the trail, when no open question has a
+  lead, or since 26 December 2026 when
+  [no link left is worth a turn](2026-12-25-research-learns-which-pages-pay-off.md#later-a-turn-needs-a-link-worth-it).
 - **Nothing twice.** A page is on the trail by its cleaned link and by a
   fingerprint of its text. A question too close in words to one asked
   before is dropped.
