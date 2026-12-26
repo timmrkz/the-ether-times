@@ -723,8 +723,8 @@ func parseRound(answer string, words int) ([]string, []store.Draft, leftOut, err
 		default:
 			return nil, nil, leftOut{}, errPart
 		}
-		h := num.TextInK(strings.TrimRight(unnoted(*d.Headline), "."))
-		b := num.TextInK(blurb)
+		h := num.TextInK(strings.TrimRight(commaed(unnoted(*d.Headline)), "."))
+		b := num.TextInK(parted(blurb))
 		angle := ""
 		if d.Angle != nil && slices.ContainsFunc(Angles, func(a Angle) bool { return a.Key == *d.Angle }) {
 			angle = *d.Angle
@@ -768,9 +768,9 @@ var onward = map[string]string{
 // the U.S.", which stays whatever follows.
 var abbreviated = regexp.MustCompile(`(?:\.[A-Z]|\b(?:Inc|Corp|Ltd|Co))\.$`)
 
-// plainWord is a word in small letters alone, so never a name like
-// ether.fi, stETH or zkSync.
-var plainWord = regexp.MustCompile(`^[a-z]+$`)
+// plainWord is a word in small letters alone, it's and so-called among
+// them, so never a name like ether.fi, stETH or zkSync.
+var plainWord = regexp.MustCompile(`^[a-z]+(?:['’-][a-z]+)*$`)
 
 // inOne is a blurb of its two parts, tells and joined. The second is
 // asked for as a sentence and often comes as the rest of the one before,
@@ -787,7 +787,7 @@ func inOne(tells, joined string) string {
 	case strings.HasSuffix(word, "ing"):
 		before, on = ", ", true
 	default:
-		joined = strings.ToUpper(joined[:1]) + joined[1:]
+		joined = capital(joined)
 	}
 	switch {
 	case on && abbreviated.MatchString(tells):
@@ -800,6 +800,74 @@ func inOne(tells, joined string) string {
 		return tells + before + joined
 	}
 	return tells + ". " + joined
+}
+
+// capital is s with the capital a sentence starts with, but for a name
+// written small, stETH, see plainWord.
+func capital(s string) string {
+	word, _, _ := strings.Cut(s, " ")
+	if !plainWord.MatchString(strings.TrimRight(word, ".,!?:")) {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// semicolon is one with the space round it, the wide one of Chinese and
+// Japanese pages among them.
+var semicolon = regexp.MustCompile(`\s*[;；]\s*`)
+
+// parted is a blurb of the model's with no semicolon, whatever it wrote:
+// the house style asks for none and the model still writes one now and
+// then, and the two sentences on either side of it could only be dragged as
+// one, as the user found on 26 December 2026. Go takes it out, so nothing is
+// asked again. A full stop stands in its place and the next word gets
+// its capital. A comma does where a sentence must not end: in a quote or a
+// bracket, and in a list, whose last part starts with and or or.
+func parted(s string) string {
+	if !semicolon.MatchString(s) {
+		return s
+	}
+	var out strings.Builder
+	for _, one := range Sentences(s) {
+		if out.Len() > 0 {
+			out.WriteByte(' ')
+		}
+		at := semicolon.FindAllStringIndex(one, -1)
+		list := slices.ContainsFunc(at, func(a []int) bool {
+			word, _, _ := strings.Cut(one[a[1]:], " ")
+			return word == "and" || word == "or"
+		})
+		from := 0
+		for _, a := range at {
+			out.WriteString(one[from:a[0]])
+			from = a[1]
+			switch rest := one[from:]; {
+			case rest == "":
+				out.WriteByte('.')
+			case list || within(out.String()):
+				out.WriteString(", ")
+			default:
+				out.WriteString(". ")
+				rest = capital(rest)
+				one = one[:from] + rest
+			}
+		}
+		out.WriteString(one[from:])
+	}
+	return out.String()
+}
+
+// commaed is s, a text that is one sentence, a headline or the mending of
+// one, with a comma for each semicolon, see parted.
+func commaed(s string) string {
+	return strings.TrimSuffix(semicolon.ReplaceAllString(s, ", "), ", ")
+}
+
+// within says a quote or a bracket opened in before is still open at its end.
+func within(before string) bool {
+	return strings.Count(before, "“") > strings.Count(before, "”") ||
+		strings.Count(before, "(") > strings.Count(before, ")") ||
+		strings.Count(before, `"`)%2 == 1
 }
 
 // dashes are the marks between two parts of a sentence, "cash—this", which are

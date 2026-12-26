@@ -402,7 +402,7 @@ func ParseMends(answer string, at []int) ([]mend, error) {
 			return nil, errors.New("it did not mend the sentences in their order")
 		}
 		// It gives a headline back under the head it read it under.
-		out[k] = mend{says: oneLine(*m.Says), instead: strings.TrimSpace(strings.TrimPrefix(uncounted(oneLine(*m.Instead)), headlineHead))}
+		out[k] = mend{says: oneLine(*m.Says), instead: strings.TrimSpace(strings.TrimPrefix(commaed(uncounted(oneLine(*m.Instead))), headlineHead))}
 	}
 	return out, nil
 }

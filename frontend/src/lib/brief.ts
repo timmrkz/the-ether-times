@@ -58,8 +58,12 @@ export function live(cards: DraftCard[], editing: number | null): number | null 
 // ellipsis, with what closes a quote or a bracket after it, where the
 // next word starts with a capital, a figure, an opening quote or an @,
 // or has a capital in it, as stETH and zkSync do, and at a line typed.
-// A full stop after an initial or a short form the news uses, U.S.,
-// Inc. or Sen., ends no sentence.
+// Before a small word one ends there too, right after its mark: Tim put a
+// full stop between two sentences on 26 December 2026, left the small
+// letter after it, and could only drag them as one. A mark in a quote,
+// “is it?” he asked, or an ellipsis goes on there. A full stop after an
+// initial or a short form the news uses, U.S., Inc. or Sen., ends no
+// sentence.
 export function sentences(text: string): string[] {
   const out: string[] = [];
   let start = 0;
@@ -67,8 +71,9 @@ export function sentences(text: string): string[] {
     const cut = m.index + m[0].length;
     if (m[1] && !m[2].includes("\n")) {
       const next = /^\S*/.exec(text.slice(cut))?.[0] ?? "";
-      if (next && !/^[\p{Lu}\d"“'‘($€£@]|\p{Lu}/u.test(next)) continue;
-      if (m[1].startsWith(".") && SHORT.test(text.slice(start, m.index))) continue;
+      const before = text.slice(start, m.index);
+      if (next && !/^[\p{Lu}\d"“'‘($€£@]|\p{Lu}/u.test(next) && (!/^[.!?]$/.test(m[1]) || !/^\p{L}/u.test(next) || SHORTER.test(before))) continue;
+      if (m[1].startsWith(".") && SHORT.test(before)) continue;
     }
     out.push(text.slice(start, cut));
     start = cut;
@@ -97,6 +102,10 @@ export function spans(text: string): { words: string; start: number; end: number
 // The words before a full stop that ends no sentence: an initial, and
 // the short forms of countries, companies, months, titles and numbers.
 const SHORT = /(?:^|[\s(“"])(?:\p{Lu}|(?:\p{Lu}\.)+\p{Lu}|Inc|Ltd|Corp|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|Mr|Mrs|Ms|Dr|Prof|Sen|Rep|Gov|Gen|Jr|Sr|St|No|[Aa]pprox|vs|e\.g|i\.e)$/u;
+
+// Those that may end a sentence too, so they end none only before a small
+// word: "at 5 p.m. on Friday", "Lido, Aave, etc. and".
+const SHORTER = /(?:^|[\s(“"])(?:(?:\p{L}\.)+\p{L}|\p{L}|etc|al|cf|ca|est|incl|excl|max|min|avg|Co|Bros)$/u;
 
 // joined is the picked card's blurb with a sentence of another draft
 // put at its end, one space between them, see Drafts.

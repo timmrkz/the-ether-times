@@ -297,7 +297,13 @@ describe("sentences of a draft", () => {
       ["The U.S. Treasury and Circle Inc. agreed on Dec. 3. Then it shipped.", ["The U.S. Treasury and Circle Inc. agreed on Dec. 3. ", "Then it shipped."]],
       ["He said “it works.” Then it broke.", ["He said “it works.” ", "Then it broke."]],
       ["Vitalik B. Buterin wrote it, e.g. here. 40 % agreed.", ["Vitalik B. Buterin wrote it, e.g. here. ", "40 % agreed."]],
-      ["A line typed\nand the next. lower case goes on.", ["A line typed\n", "and the next. lower case goes on."]],
+      ["A line typed\nand the next. lower case is one too.", ["A line typed\n", "and the next. ", "lower case is one too."]],
+      // A full stop typed in place of a semicolon, report of 26 December
+      // 2026, and what a small word goes on after.
+      ["It drained $85.6 million in corporate money. this exploit is 26% of its Q3 EBITDA.", ["It drained $85.6 million in corporate money. ", "this exploit is 26% of its Q3 EBITDA."]],
+      ["Is it safe? nobody knows! not yet.", ["Is it safe? ", "nobody knows! ", "not yet."]],
+      ["“Is it safe?” he asked. It fell at 5 p.m. on Friday… and the U.S. regulator, Inc. and etc. and so on (approx. half) agreed.", ["“Is it safe?” he asked. ", "It fell at 5 p.m. on Friday… and the U.S. regulator, Inc. and etc. and so on (approx. half) agreed."]],
+      ["It fell at 5 p.m. The rest held, Lido etc. Then it ended.", ["It fell at 5 p.m. ", "The rest held, Lido etc. ", "Then it ended."]],
       ["Ends with a stop.\nnew line starts low", ["Ends with a stop.\n", "new line starts low"]],
       ["Sen. Warren and Rep. Emmer wrote No. 4, approx. 30 pages. Approx. half agreed.", ["Sen. Warren and Rep. Emmer wrote No. 4, approx. 30 pages. ", "Approx. half agreed."]],
       ["Lido grew. stETH rose. zkSync and ePBS too. @vitalik said so… Then it ended.", ["Lido grew. ", "stETH rose. ", "zkSync and ePBS too. ", "@vitalik said so… ", "Then it ended."]],
