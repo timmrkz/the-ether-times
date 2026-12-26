@@ -38,9 +38,9 @@ var errBanned = errors.New("not that word")
 
 type netPost struct{ id, text, replyTo string }
 
-func (n *network) Name() string                     { return store.PaidX }
-func (n *network) Title() string                    { return "X" }
-func (n *network) Fits(text string, long bool) bool { return len(text) <= netMost(long) }
+func (n *network) Name() string          { return store.PaidX }
+func (n *network) Title() string         { return "X" }
+func (n *network) Fits(text string) bool { return len(text) <= netMost(true) }
 func (n *network) Fit(text string, long bool) string {
 	return text[:min(len(text), netMost(long))]
 }
@@ -435,7 +435,7 @@ func TestWordsOfTheUsersOwnAreNeverCut(t *testing.T) {
 	for _, last := range []string{"Shorter", ""} {
 		n := &network{shortOnly: true, fail: map[string]bool{}}
 		p, _, id := fourStories(t, n, &month{room: 2_000_000})
-		longBlurbs(t, p, id)
+		longBlurbs(t, p, id, 2)
 		posts := send(t, p, id).Threads[0].Posts
 		at := slices.IndexFunc(posts, func(post store.ThreadPost) bool { return post.Short != "" })
 		share := func() error {
@@ -663,12 +663,12 @@ func TestASendAskedAgainKeepsItsThreads(t *testing.T) {
 	}
 }
 
-// longBlurbs gives the third and fourth story of the brief id a blurb
-// longer than a post of every account.
-func longBlurbs(t *testing.T, p *Publisher, id string) {
+// longBlurbs gives the stories of the brief id from the place from on, 0
+// for its first, a blurb longer than a post of every account.
+func longBlurbs(t *testing.T, p *Publisher, id string, from int) {
 	t.Helper()
 	if err := p.step(id, func(b *store.Brief) {
-		for _, s := range b.Stories[2:] {
+		for _, s := range b.Stories[from:] {
 			s.Drafts[0].Blurb = strings.Repeat("A long story told whole. ", 20)
 		}
 	}); err != nil {
@@ -683,7 +683,7 @@ func TestALongStoryIsPostedWhole(t *testing.T) {
 	t.Parallel()
 	n, m := &network{}, &month{room: 1_000_000}
 	p, _, id := fourStories(t, n, m)
-	longBlurbs(t, p, id)
+	longBlurbs(t, p, id, 2)
 	b := send(t, p, id)
 	posts := b.Threads[0].Posts
 	if posts[1].Short != "" || len(posts[2].Text) <= 280 || len(posts[2].Short) != 280 {
@@ -700,29 +700,38 @@ func TestALongStoryIsPostedWhole(t *testing.T) {
 // An account X refuses a long post for gets the thread as every
 // account may post it: the refused post and every post after it short,
 // after one refusal, the thread keeping what was posted and the month
-// paying only the posts made.
+// paying only the posts made. The first story may be the long one, since
+// it opens the thread.
 func TestALongPostRefusedGoesShortForTheRestOfTheThread(t *testing.T) {
 	t.Parallel()
-	n, m := &network{shortOnly: true}, &month{room: 1_000_000}
-	p, _, id := fourStories(t, n, m)
-	longBlurbs(t, p, id)
-	short := send(t, p, id).Threads[0].Posts
-	b, err := p.Share(context.Background(), id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	said := n.said()
-	if len(said) != 4 || n.tooLong != 1 || n.finds != 0 || m.spent != 4*15_000 {
-		t.Fatalf("X took %d posts after %d refusals and %d look ups, the month spent %d", len(said), n.tooLong, n.finds, m.spent)
-	}
-	for j, post := range b.Threads[0].Posts {
-		want := short[j].Text
-		if short[j].Short != "" {
-			want = short[j].Short
-		}
-		if post.Text != want || post.Short != "" || said[j].text != want {
-			t.Errorf("post %d keeps %q and X took %q, want %q", j, post.Text, said[j].text, want)
-		}
+	for name, from := range map[string]int{"the first post": 0, "the third": 2} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			n, m := &network{shortOnly: true}, &month{room: 1_000_000}
+			p, _, id := fourStories(t, n, m)
+			longBlurbs(t, p, id, from)
+			short := send(t, p, id).Threads[0].Posts
+			if len(short[from].Text) <= 280 || len(short[from].Short) != 280 {
+				t.Fatalf("post %d is not a long one: %+v", from, short[from])
+			}
+			b, err := p.Share(context.Background(), id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			said := n.said()
+			if len(said) != 4 || n.tooLong != 1 || n.finds != 0 || m.spent != 4*15_000 {
+				t.Fatalf("X took %d posts after %d refusals and %d look ups, the month spent %d", len(said), n.tooLong, n.finds, m.spent)
+			}
+			for j, post := range b.Threads[0].Posts {
+				want := short[j].Text
+				if short[j].Short != "" {
+					want = short[j].Short
+				}
+				if post.Text != want || post.Short != "" || said[j].text != want {
+					t.Errorf("post %d keeps %q and X took %q, want %q", j, post.Text, said[j].text, want)
+				}
+			}
+		})
 	}
 }
 

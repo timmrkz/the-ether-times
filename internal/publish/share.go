@@ -21,11 +21,12 @@ type Network interface {
 	// store.PaidX for X, and Title as people do, X.
 	Name() string
 	Title() string
-	// Fits says whether text is one post as it is, and Fit cuts text to
-	// one post: short, as every post may be, or long, as the account may
-	// post when the network takes it, X Premium's or any account's long
-	// cast on Farcaster. A long post refused is posted again short.
-	Fits(text string, long bool) bool
+	// Fits says whether text is no longer than the longest post, and Fit
+	// cuts text to one post: short, as every post may be, or long, as the
+	// account may post when the network takes it, X Premium's or any
+	// account's long cast on Farcaster. A long post refused is posted
+	// again short.
+	Fits(text string) bool
 	Fit(text string, long bool) string
 	// Takes says why the network refuses text whatever its length, nil
 	// when it takes it: X a second cashtag. The app never changes the
@@ -305,7 +306,7 @@ func refuses(n Network, text string) error {
 	if err := n.Takes(text); err != nil {
 		return err
 	}
-	if !n.Fits(text, true) {
+	if !n.Fits(text) {
 		return fmt.Errorf("the post is longer than %s takes", n.Title())
 	}
 	return nil

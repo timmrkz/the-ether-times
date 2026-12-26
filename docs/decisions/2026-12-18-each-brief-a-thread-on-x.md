@@ -297,7 +297,9 @@ On 26 December 2026 the user asked why anybody would click the first
 post, which named the brief, three headlines and "Full newsletter: link
 in bio": "So I would prefer to just post the stories from top to bottom."
 A feed shows one post of a thread, so that post is now the brief's first
-story, whole, and each story after it is a reply, on X and on Farcaster.
+story, whole, and each story after it is a reply. They spoke of X. The
+session gave Farcaster the same thread, since the words are made in one
+place for both, and a summary is no better a start there.
 No post names the brief, says how many stories follow or where the
 newsletter is. What the user puts on top of the brief opens the thread:
 they chose to keep picking it themselves over the app picking it for
@@ -305,6 +307,7 @@ them.
 
 What the first post needed goes with it. The subject may hold any number
 of cashtags again, since no post says it, and `brief.Thread` no longer
-asks a network what fits. A brief of eight stories is eight posts, about
+asks a network what fits, so `Network.Fits` says only whether the user's
+own words are too long. A brief of eight stories is eight posts, about
 $0.12 in place of $0.135. A thread kept in a brief before this goes out
 as it was kept.
