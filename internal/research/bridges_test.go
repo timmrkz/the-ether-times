@@ -461,15 +461,25 @@ func TestTheReasonOfAStoryIsItsFirstBridge(t *testing.T) {
 		// the history says beside the reason.
 		kept bool
 		rest []store.Step
+		// lost is what the log says became of the page's reason.
+		lost string
 	}{
-		{"news", news, says, "a rescue", "", true, []store.Step{{What: store.StepBridge, Words: bridgeWords}}},
-		{"a data story", finding, says, "a rescue", "", true, nil},
+		{"news", news, says, "a rescue", "", true, []store.Step{{What: store.StepBridge, Words: bridgeWords}}, ""},
+		{"a data story", finding, says, "a rescue", "", true, nil, ""},
 		// Fraxtal's token is Frax's, and a reason on it may name either.
-		{"by another name", finding, strings.Replace(says, "Titan Builder", "the builder", 1), "a rescue", "", true, nil},
-		{"in doubt", finding, says, "a rescue", "[[0.5,0.5,0,0]]", false, nil},
-		{"a number no page says", finding, strings.Replace(says, "2,200", "3,300", 1), "a rescue", "", false, nil},
-		{"no cause", finding, says, "", "", false, nil},
-		{"none", finding, "", "", "", false, nil},
+		{"by another name", finding, strings.Replace(says, "Titan Builder", "the builder", 1), "a rescue", "", true, nil, ""},
+		{"in doubt", finding, says, "a rescue", "[[0.5,0.5,0,0]]", false, nil, LostDoubted},
+		{"a number no page says", finding, strings.Replace(says, "2,200", "3,300", 1), "a rescue", "", false, nil, LostUnread},
+		{"no cause", finding, says, "", "", false, nil, LostNoCause},
+		{"the news again", finding, "Fees paid to Titan Builder rose 236 % in a week because they reached 236 % more than before.", "a rescue", "", false, nil, LostUnread},
+		// The cause may state an amount of money the news does.
+		{"the same amount", news, "Fees paid to Titan Builder reached 2,200 ETH because a rescue team paid it 2,200 ETH.", "a rescue", "", true, []store.Step{{What: store.StepBridge, Words: bridgeWords}}, ""},
+		// The hack of another week, on a page beside the news of this one.
+		{"other news", news, "A protocol compromise occurred because a rescue team was first.", "a rescue", "", false, []store.Step{{What: store.StepBridge, Words: bridgeWords}}, LostUnread},
+		// The headline of a release is often its code name alone.
+		{"a name of its items", store.Item{ID: "n", URL: page, Title: "geth: Earl of Earth", At: day, Text: reason}, "The Titan rescue came first because a team paid 2,200 ETH.", "a rescue", "", true, []store.Step{{What: store.StepBridge, Words: bridgeWords}}, ""},
+		{"no because", finding, "Fees paid to Titan Builder rose 236 % in a week.", "a rescue", "", false, nil, LostUnread},
+		{"none", finding, "", "", "", false, nil, LostNoCause},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -496,6 +506,9 @@ func TestTheReasonOfAStoryIsItsFirstBridge(t *testing.T) {
 			}
 			if got.Reasons != 1 || !strings.Contains(asked, "The news: "+c.item.Title) || !strings.Contains(asked, "1. "+reason+"\n") {
 				t.Fatalf("%d reasons, and the ask reads\n%s", got.Reasons, asked)
+			}
+			if got.ReasonLost != c.lost {
+				t.Errorf("the log says of the reason %q, want %q", got.ReasonLost, c.lost)
 			}
 			// One day explains itself, not the month, so only its news is
 			// told to say what the number did that day.
@@ -563,6 +576,110 @@ func TestALookForTheReasonThatFailsLosesNone(t *testing.T) {
 		}
 		if kept := len(res.Bridges) == 1 && res.Bridges[0].Words == held; !c.ReasonFailed || kept != before || res.Ran[0].Steps[0].Found != before || res.Ran[0].Steps[0].Failed == before {
 			t.Errorf("with a reason before %v the run keeps %+v and says %+v", before, res.Bridges, res.Ran[0].Steps)
+		}
+	}
+}
+
+// The model says why twice, the second time with less of the news in it, and
+// the first the check is sure of is the reason: a true one fell with a wrong
+// detail of the news beside it, report of 25 December 2026. In doubt of both
+// there is none.
+func TestAReasonBesideAWrongDetailIsToldWithoutIt(t *testing.T) {
+	t.Parallel()
+	const full, short = "Eigen Labs and Succinct close EigenDA because its customers are too few.", "Eigen Labs closes EigenDA because its customers are too few."
+	for odds, want := range map[string]string{
+		"[[1,0,0,0],[1,0,0,0]]":         full,
+		"[[0.1,0.9,0,0],[1,0,0,0]]":     short,
+		"[[0.1,0.9,0,0],[0.5,0.5,0,0]]": "",
+	} {
+		s, items, web, m, _ := eigenReason()
+		m.odds = odds
+		m.tied = func(user string) string {
+			return strings.TrimSuffix(tiedBy("too few", "its customers are too few", full)(user), "}") + `,"short":"` + short + `"}`
+		}
+		res, c, err := Run{Model: m.ask, Read: web.read, Questions: []string{"What exactly happened?"}}.Research(context.Background(), s, items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		for _, b := range res.Bridges {
+			if b.Reason {
+				got = b.Words
+			}
+		}
+		if got != want || (c.ReasonLost == LostDoubted) != (want == "") {
+			t.Errorf("sure by %s, the reason is %q and lost is %q, want %q", odds, got, c.ReasonLost, want)
+		}
+	}
+}
+
+// The short sentence of a number one day moved leaves out the day, and that
+// day's news would explain the whole week. A page that says why one number
+// changed says nothing of why another did.
+func TestAReasonExplainsOnlyWhatItsPageSaysItDoes(t *testing.T) {
+	t.Parallel()
+	const day = "Fees paid to Titan Builder rose on 18 December because a rescue team paid it to be first."
+	const short = "Fees paid to Titan Builder rose because of a rescue."
+	const broad = "Stablecoin payment volume rose 46 % because of a broader base of transactions."
+	for _, c := range []struct {
+		name, headline, before, reason, says, short, odds, want string
+		oneDay                                                  bool
+	}{
+		{"the day is told", "Fees paid to Titan Builder up in a week", "", "A rescue team paid Titan Builder to be first on 18 December.", day, short, "[[1,0,0,0]]", day, true},
+		{"never the week", "Fees paid to Titan Builder up in a week", "", "A rescue team paid Titan Builder to be first on 18 December.", day, short, "[[0.1,0.9,0,0]]", "", true},
+		{"another number", "Stablecoin payment volume up 46 % in 2026", "The number of payments increased 59 %.", "That is a broader base of transactions.", broad, "", "[[1,0,0,0]]", "", false},
+		{"its number", "Stablecoin payment volume up 46 % in 2026", "The volume increased 46 %.", "That is a broader base of transactions.", broad, "", "[[1,0,0,0]]", broad, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			const page = "https://news.example/post"
+			it := store.Item{ID: "n", URL: page, Title: c.headline, Text: c.headline + "."}
+			res := store.Research{Facts: []store.Fact{{ID: 1, Quote: c.reason, Before: c.before, Page: page, Joins: store.JoinsReason}}}
+			st := newState(&res, store.Story{ID: "s", Items: []string{"n"}, Headline: c.headline}, []store.Item{it}, nil, nil)
+			if c.oneDay {
+				st.day = time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)
+			}
+			m := &model{odds: c.odds, tied: func(user string) string {
+				return strings.TrimSuffix(tiedBy(c.reason, c.reason, c.says)(user), "}") + `,"short":"` + c.short + `"}`
+			}}
+			got, err := Run{Model: m.ask}.tie(context.Background(), st, &Counts{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			words := ""
+			if len(got) > 0 {
+				words = got[0].Words
+			}
+			if words != c.want {
+				t.Errorf("the reason is %q, want %q", words, c.want)
+			}
+		})
+	}
+}
+
+// The reason is the sentence of a page that says the cause, whichever the
+// model names, and none where the cause is only in what the page says around
+// it: the history shows that sentence as why the news happened.
+func TestTheReasonIsTheSentenceThatSaysTheCause(t *testing.T) {
+	t.Parallel()
+	reasons := []store.Fact{
+		{ID: 1, Quote: "The company reached its target of holding 5% of the supply."},
+		{ID: 2, Quote: "It said it would not buy beyond 5% for now."},
+		{ID: 3, Before: "She filed a lawsuit that challenged his authority to lead the firm.", Quote: "The stakes reach beyond corporate titles."},
+	}
+	for _, c := range []struct {
+		cause string
+		said  int
+		want  int
+	}{
+		{"it reached its target of holding 5% of the supply", 1, 0},
+		{"it reached its target of holding 5% of the supply", 2, 0},
+		{"she filed a lawsuit challenging his authority to lead", 3, -1},
+		{"too few", 2, 1},
+		{"too few", 0, -1},
+	} {
+		if got := saying(reasons, c.cause, c.said); got != c.want {
+			t.Errorf("%q, said to be sentence %d, is in sentence %d of the list, want %d", c.cause, c.said, got, c.want)
 		}
 	}
 }

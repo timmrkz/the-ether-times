@@ -233,6 +233,13 @@ type Counts struct {
 	AddsFailed     bool
 	BridgesAnother int
 	ReasonFailed   bool
+	// ReasonLost says what became of the reasons the pages gave where none
+	// was held, one of the Lost kinds. It is empty where one is held, where
+	// none is left in the file to look at, where the look failed, see
+	// ReasonFailed, and where the run asked nothing new. In the report
+	// of 25 December 2026 six of eleven stories had lost theirs, and nothing
+	// said where.
+	ReasonLost string
 	// TellFailed says the background and the sides were not written, see
 	// tell.
 	TellFailed bool
