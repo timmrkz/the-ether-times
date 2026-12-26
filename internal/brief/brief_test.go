@@ -607,3 +607,32 @@ func TestTheColumnComesOffWhole(t *testing.T) {
 		}
 	}
 }
+
+// Ghost breaks a style that holds a quote, and Gmail then drops it whole,
+// so the headlines of an email came with no face, no size and a gap over
+// the first one. No style of the email holds one, whatever part it is of.
+func TestNoStyleOfTheEmailHoldsAQuote(t *testing.T) {
+	t.Parallel()
+	email := Email(Brief{
+		Masthead: "Friday's brief", Dateline: "11 December", Footer: "[Unsubscribe](https://times.example)",
+		Sections: []Section{{Entries: []Entry{{
+			Headline: "Fork date set", Links: []Link{{URL: "https://blog.example/fork"}},
+			Blurb: "$ETH holders wait, says @ada.\n\nIn March.",
+			Tag:   &Tagged{Name: "Ada", Handle: "ada", X: "ada", Profile: "https://x.com/ada"},
+		}}}},
+	})
+	for _, part := range []string{"<h1 ", "<h2 ", "<h3 ", "<p ", "<hr ", "data-tag=", "data-cashtag="} {
+		if !strings.Contains(email, part) {
+			t.Errorf("the email has no %q to look at:\n%s", part, email)
+		}
+	}
+	styles := regexp.MustCompile(`style="([^"]*)"`).FindAllStringSubmatch(email, -1)
+	if len(styles) != strings.Count(email, "style=") {
+		t.Errorf("%d styles read of %d", len(styles), strings.Count(email, "style="))
+	}
+	for _, s := range styles {
+		if strings.ContainsAny(s[1], "'&") {
+			t.Errorf("the style %q holds a quote", s[1])
+		}
+	}
+}

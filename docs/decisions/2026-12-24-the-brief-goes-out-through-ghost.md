@@ -151,6 +151,13 @@ call with the token would fail. The app asks a typed address once, with no
 token, where its admin answers, and keeps that, `ghost.Address`, or
 refuses it at the field.
 
+On 26 December 2026 the user saw a gap over the first headline of the
+email, and the same Ghost showed two causes. It breaks a style with a quote
+in it, which Gmail then drops whole, so the email's styles hold none. And it
+leaves 32 pixels over the brief once the newsletter's header is off, with no
+setting for it, so the card brings a rule of its own that makes them 20, as
+at the sides.
+
 Not known before the first real send: whether a site on trial sends mail.
 
 ### A test goes the way the brief does, 26 December 2026
