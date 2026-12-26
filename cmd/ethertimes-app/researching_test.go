@@ -3080,6 +3080,71 @@ func TestANoteWrittenBeforeResearchReachesTheDrafts(t *testing.T) {
 	}
 }
 
+// A note written once the drafts are there asks for what the article they came
+// from says and research did not keep. Research again reads that article no
+// second time, looks through it as it was read, and the drafts are asked to
+// tell its answer, issue 607.
+func TestANoteWrittenAfterResearchIsAnsweredByWhatItRead(t *testing.T) {
+	const answer = "The foundation pays the rollup $12 million a year."
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	before := mustToday(t, s)
+	id := before.LeftOut[0].ID
+	_, items, err := s.storyOf(before.Brief, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := 0
+	s.pages = func(_ context.Context, link string) (istore.Linked, error) {
+		if link != items[0].URL {
+			return istore.Linked{}, errors.New("not found")
+		}
+		read++
+		return istore.Linked{Title: "The rollup", Text: "The rollup cuts its fees. " + answer}, nil
+	}
+	var drafting []string
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		switch {
+		case strings.Contains(a.Schema, `"subject"`):
+			return `{"questions":[{"words":"who pays for it","question":"Who pays for the rollup?","subject":["rollup"],"asks":"other"}],"part":""}`, nil
+		case strings.Contains(a.Schema, `"misses"`):
+			if n := regexp.MustCompile(`(?m)^(\d+)\. .*` + regexp.QuoteMeta(answer)).FindStringSubmatch(a.User); n != nil {
+				return `{"q1":{"from":` + n[1] + `,"misses":"","says":"the foundation, $12 million a year","answers":"yes"}}`, nil
+			}
+			return `{}`, nil
+		case strings.Contains(a.Schema, `"line"`) && !strings.Contains(a.Schema, `"kind"`):
+			return `{"facts":[],"links":[],"note":"nothing"}`, nil
+		case strings.Contains(a.Schema, `"drafts"`):
+			drafting = append(drafting, a.User)
+		}
+		return standInModel(ctx, a)
+	}
+	if _, err := s.Research(id); err != nil {
+		t.Fatal(err)
+	}
+	if len(drafting) == 0 || strings.Contains(strings.Join(drafting, ""), answer) {
+		t.Fatalf("the first drafts are asked %q, want them without what no note asked for", drafting)
+	}
+	if err := s.Note(before.Brief, id, "Interesting, but only if we can say who pays for it."); err != nil {
+		t.Fatal(err)
+	}
+	drafting = nil
+	if _, err := s.Research(id); err != nil {
+		t.Fatal(err)
+	}
+	if read != 1 {
+		t.Errorf("the article was read %d times, want once", read)
+	}
+	if len(drafting) == 0 {
+		t.Fatal("nothing was drafted")
+	}
+	for _, ask := range drafting {
+		if !strings.Contains(ask, "Its answer: "+answer) {
+			t.Errorf("the drafts are asked\n%s\nwant them to tell the article's answer to the note", ask)
+		}
+	}
+}
+
 // Research compares the links it saw with the story's news before it opens
 // one, a post by what the page says around its link, since its address says
 // nothing.

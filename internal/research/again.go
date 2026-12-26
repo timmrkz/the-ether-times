@@ -147,6 +147,34 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 	}
 }
 
+// remember gives the run what was read before it, for lookAgain: the pages
+// earlier runs read, as far as they are kept, and the story's own items, whose
+// page may never be read. A note is mostly written once research is done, and
+// the next run reads no page twice, so what it asked was looked for only in
+// pages new to the story: how Swarm's storage is paid for on Ethereum stood in
+// the post its story came from, and the question stayed open, issue 607.
+func (st *state) remember(pages []store.ResearchPage, items []store.Item) {
+	for _, p := range pages {
+		i := slices.IndexFunc(st.res.Trail, func(r store.Read) bool { return r.Link == p.Link })
+		if i < 0 {
+			continue
+		}
+		if lead := st.res.Trail[i].Lead; lead != nil {
+			st.led[p.Link] = *lead
+		}
+		st.titles[p.Link] = p.Title
+		st.had = append(st.had, Page{Link: p.Link, Title: p.Title, Text: p.Text})
+	}
+	for _, it := range items {
+		link := clean(it.URL)
+		if link == "" || slices.ContainsFunc(st.had, func(p Page) bool { return p.Link == link }) {
+			continue
+		}
+		st.titles[link] = st.items[link].Title
+		st.had = append(st.had, st.items[link])
+	}
+}
+
 // nothing says the model wrote that nothing is missing.
 func nothing(misses string) bool {
 	m := strings.ToLower(strings.Trim(misses, " .\""))
@@ -248,6 +276,10 @@ func (st *state) passages() []again {
 		}
 	}
 	for i, page := range st.had {
+		// One read again is told as it reads now.
+		if slices.ContainsFunc(st.had[i+1:], func(p Page) bool { return p.Link == page.Link }) {
+			continue
+		}
 		// A page searched for is about the story by what its question names.
 		lead := st.led[page.Link]
 		lead.Link = page.Link

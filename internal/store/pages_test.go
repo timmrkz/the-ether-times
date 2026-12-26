@@ -60,6 +60,49 @@ func TestResearchKeepsThePagesItRead(t *testing.T) {
 	}
 }
 
+// A story queued goes into the next brief with the pages research read for
+// it, which its next run looks through, and the brief it was in keeps them for
+// a report. One that stays behind takes none along.
+func TestAQueuedStoryTakesItsPagesAlong(t *testing.T) {
+	t.Parallel()
+	s, _, c := open(t)
+	b, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateBrief(b.ID, func(b *Brief) error {
+		b.Stories = []Story{{ID: "waits", State: StateQueued}, {ID: "bare", State: StateQueued}, {ID: "sent", State: StateBrief}}
+		b.Step = StepSent
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, story := range []string{"waits", "sent"} {
+		if err := s.AddPages(b.ID, story, []ResearchPage{{Link: "https://a.example/" + story, Text: "Their words", At: c.now()}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	next, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.ID == b.ID || len(next.Stories) != 2 {
+		t.Fatalf("the next brief is %s with %d stories, want a new one with the two queued", next.ID, len(next.Stories))
+	}
+	for _, c := range []struct {
+		brief, story string
+		pages        int
+	}{{next.ID, "waits", 1}, {next.ID, "bare", 0}, {next.ID, "sent", 0}, {b.ID, "waits", 1}, {b.ID, "sent", 1}} {
+		got, err := s.Pages(c.brief, c.story)
+		if err != nil || len(got) != c.pages {
+			t.Fatalf("%s holds %d pages of %s, %v, want %d", c.brief, len(got), c.story, err, c.pages)
+		}
+		if c.pages > 0 && (got[0].Link != "https://a.example/"+c.story || got[0].Text != "Their words") {
+			t.Errorf("%s holds %+v of %s, want the page as it was read", c.brief, got[0], c.story)
+		}
+	}
+}
+
 // A story's name never leads out of the brief's folder of pages.
 func TestPagesStayInTheirBrief(t *testing.T) {
 	t.Parallel()
