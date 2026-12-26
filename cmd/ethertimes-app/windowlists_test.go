@@ -139,7 +139,7 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	}
 	sent = append(sent, days)
 	// How good a brief is that went out with no story in it.
-	sent = append(sent, quality.PageOf([]quality.Brief{quality.Of(&istore.Brief{ID: "bare"}, nil)}, nil, 1))
+	sent = append(sent, quality.PageOf([]quality.Brief{quality.Of(&istore.Brief{ID: "bare", Step: istore.StepSent}, nil)}, nil, 1))
 	// What adding said, of one source and of a paste of several.
 	one, err := s.AddSources("https://x.com/one", false)
 	if err != nil {

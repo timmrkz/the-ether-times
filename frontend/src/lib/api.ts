@@ -1135,6 +1135,9 @@ export interface CountedStory {
   kind: StoryKind;
   area: string;
   from: string;
+  // Whether its headline names somebody for certain, so told can be said
+  // of it.
+  named: boolean;
   told: { name: string; at: number } | null;
   edit: { words: number; changed: number; headline: boolean; blurb: boolean } | null;
   checked: number;

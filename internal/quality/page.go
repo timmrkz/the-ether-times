@@ -3,7 +3,6 @@ package quality
 import (
 	"cmp"
 	"slices"
-	"strings"
 
 	thebrief "ethertimes/internal/brief"
 	"ethertimes/internal/store"
@@ -50,11 +49,11 @@ func (p Point) share(average bool) float64 {
 const (
 	// Areas is how many of the sections of a brief its stories are of.
 	Areas = "areas"
-	// Mix is how many stories came from a dashboard's numbers or the
-	// user's bookmarks, the rest from the news.
+	// Mix is how many stories are news, the rest are told from a
+	// dashboard's numbers or the user's bookmarks, see Story.Kind.
 	Mix = "mix"
-	// New is how many stories tell of nobody told of before, see
-	// Story.Told, and Sources how many different ones the stories link to.
+	// New is how many stories tell of nobody told of before, of those that
+	// name somebody, see Story.Named and Story.Told, and Sources how many different ones the stories link to.
 	New     = "new"
 	Sources = "sources"
 	// Words is how many words of a blurb the user changed, and Headlines
@@ -77,9 +76,13 @@ var measured = []struct {
 		return Point{float64(different(b, func(s *Story) string { return s.Area })), len(stories.Sections)}
 	}},
 	{Mix, false, func(b *Brief) Point {
-		return count(b, func(s *Story) (int, int) { return one(s.Kind != stories.KindNews), 1 })
+		return count(b, func(s *Story) (int, int) { return one(s.Kind == stories.KindNews), 1 })
 	}},
-	{New, false, func(b *Brief) Point { return count(b, func(s *Story) (int, int) { return one(s.Told == nil), 1 }) }},
+	{New, false, func(b *Brief) Point {
+
+		return count(b, func(s *Story) (int, int) { return one(s.Named && s.Told == nil), one(s.Named || s.Told != nil) })
+
+	}},
 	{Sources, false, func(b *Brief) Point {
 		p := count(b, func(s *Story) (int, int) { return 0, one(s.From != "") })
 		p.Value = float64(different(b, func(s *Story) string { return s.From }))
@@ -102,13 +105,14 @@ var measured = []struct {
 // timings.Measure.
 const usualFrom = 3
 
-// PageOf is the page of the newest shown of briefs, the oldest first, all
-// that is known of the sources by srcs. The briefs before them say what
-// their stories told of already, and what is usual.
+// PageOf is the page of the newest shown of the briefs that went out, the
+// oldest first, all that is known of the sources by srcs. Those before them
+// say what is usual, and those that did not go out too what their stories
+// told of already.
 func PageOf(briefs []Brief, srcs map[int64]store.Source, shown int) Page {
 	// The briefs are shared, see store.PerBrief, so what is said of one
 	// beside the others is written into a copy.
-	briefs = slices.Clone(briefs)
+	briefs = append([]Brief{}, briefs...)
 	for i := range briefs {
 		briefs[i].Stories = slices.Clone(briefs[i].Stories)
 		for j := range briefs[i].Stories {
@@ -119,6 +123,7 @@ func PageOf(briefs []Brief, srcs map[int64]store.Source, shown int) Page {
 			s.Told = toldBefore(briefs[:i+1], j)
 		}
 	}
+	briefs = slices.DeleteFunc(briefs, func(b Brief) bool { return !b.out })
 	from := max(0, len(briefs)-shown)
 	page := Page{Briefs: briefs[from:], Measures: make([]Measure, len(measured))}
 	for i, m := range measured {
@@ -140,28 +145,6 @@ func usual(all []Point, average bool) Point {
 	}
 	slices.SortStableFunc(before, func(a, b Point) int { return cmp.Compare(a.share(average), b.share(average)) })
 	return before[(len(before)-1)/2]
-}
-
-// toldBefore is who the story at at of the last of briefs tells of that
-// was told of already: by a story over it, or by one of the Recent briefs
-// before, the newest first.
-func toldBefore(briefs []Brief, at int) *Told {
-	last := len(briefs) - 1
-	names := briefs[last].Stories[at].names
-	for i := last; i >= max(0, last-Recent); i-- {
-		before := briefs[i].Stories
-		if i == last {
-			before = before[:at]
-		}
-		for _, s := range before {
-			for _, name := range names {
-				if slices.ContainsFunc(s.names, func(n string) bool { return strings.EqualFold(n, name) }) {
-					return &Told{Name: name, At: briefs[i].At}
-				}
-			}
-		}
-	}
-	return nil
 }
 
 // different is how many different words of gives for the stories of b, ""

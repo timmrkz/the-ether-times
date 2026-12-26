@@ -34,6 +34,7 @@
       label={c.label}
       value={c.value}
       sub={c.sub}
+      legend={c.legend}
       corner={c.corner}
       bars={c.bars}
       on={at}

@@ -7,8 +7,9 @@ import (
 
 // PerBrief keeps in memory what a package makes of each brief until the
 // brief is written again, so work that runs again reads only what
-// changed: the parts of research's archive, research.Shelf, and the
-// briefs finding sources reads, discover.Finder. A brief is read whole
+// changed: the parts of research's archive, research.Shelf, the briefs
+// finding sources reads, discover.Finder, and what the briefs count for
+// Performance, quality.Counts. A brief is read whole
 // for it once after the app opens and once after each write. Its zero
 // value is ready to use, and it is safe from several goroutines at once.
 // What it gives is shared, so nobody writes into it. See the decision

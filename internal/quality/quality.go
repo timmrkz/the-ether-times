@@ -20,16 +20,16 @@ import (
 	"ethertimes/internal/stories"
 )
 
-// Recent is how many briefs before one its stories are held against, for
-// whom they told of already, as many as the five days news stays news.
-const Recent = store.FreshDays
-
-// Brief is a brief that went out, as it is counted.
+// Brief is a brief as it is counted.
 type Brief struct {
 	ID string `json:"id"`
+	// out says it went out. One that did not is on no page, but what was in
+	// it on its day was told, whether a mail service sent it or not, as the
+	// user said on 19 December 2026, see store.Store's RanPlaces.
+	out bool
 	// At is its day, the end of its window, in ms since 1970.
 	At int64 `json:"at"`
-	// Stories are the stories it ran, in its order.
+	// Stories are the stories in it, in its order.
 	Stories []Story `json:"stories"`
 }
 
@@ -45,8 +45,12 @@ type Story struct {
 	// From is who its headline links to, as the brief credits it, "" for
 	// a story with no link.
 	From string `json:"from"`
+	// Named says its headline names somebody or one of the themes, so it
+	// can be held against the others, see toldBefore.
+	Named bool `json:"named"`
 	// Told is who the story tells of that a brief before it, or a story
-	// over it in its own, told of already, nil for none.
+	// over it in its own, told of already, or the theme it shares with a
+	// story over it, nil for none.
 	Told *Told `json:"told"`
 	// Edit is what the user made of the model's drafts, nil for a story
 	// of their own and one that was never drafted.
@@ -58,16 +62,20 @@ type Story struct {
 	Mended  int `json:"mended"`
 	Red     int `json:"red"`
 
-	// names is who and what its headline is about, see research.Names.
-	names []string
+	// names is who and what its headline is about, first the word it opens
+	// with when that may be a name too, see research.Names, and themes what
+	// it is about beside them, see themesOf.
+	names  []string
+	first  string
+	themes []string
 	// main is the item its headline links to, as far as it says whom to
 	// credit. From is made from it when the page is, since a source can be
 	// called something else by then.
 	main store.Item
 }
 
-// Told is a name a story tells of that was told of before, and the day of
-// the brief that did, in ms since 1970.
+// Told is a name or a theme a story tells of that was told of before, and
+// the day of the brief that did, in ms since 1970.
 type Told struct {
 	Name string `json:"name"`
 	At   int64  `json:"at"`
@@ -87,21 +95,25 @@ type Edit struct {
 	Blurb    bool `json:"blurb"`
 }
 
-// Of is b as it is counted, with no stories for one that did not go out.
-// marks says a source is the user's bookmarks on X. It keeps little of b, so it
+// Of is b as it is counted. marks says a source is the user's bookmarks on X. It keeps little of b, so it
 // can be held in memory for every brief, see store.PerBrief.
 func Of(b *store.Brief, marks func(source int64) bool) Brief {
-	ran := b.Ran()
+	var in []store.Story
+	for _, s := range b.Stories {
+		if slices.Contains(b.Order, s.ID) {
+			in = append(in, s)
+		}
+	}
 	items := make(map[string]store.Item, len(b.Items))
 	for _, it := range b.Items {
 		items[it.ID] = it
 	}
-	slices.SortFunc(ran, func(x, y store.Story) int {
+	slices.SortFunc(in, func(x, y store.Story) int {
 		return cmp.Compare(slices.Index(b.Order, x.ID), slices.Index(b.Order, y.ID))
 	})
-	out := Brief{ID: b.ID, At: b.Day().UnixMilli(), Stories: make([]Story, len(ran))}
-	for i := range ran {
-		out.Stories[i] = storyOf(&ran[i], items, marks)
+	out := Brief{ID: b.ID, out: b.Out(), At: b.Day().UnixMilli(), Stories: make([]Story, len(in))}
+	for i := range in {
+		out.Stories[i] = storyOf(&in[i], items, marks)
 	}
 	return out
 }
@@ -129,7 +141,9 @@ func storyOf(s *store.Story, items map[string]store.Item, marks func(source int6
 		out.From = links[0].Name
 	}
 	out.Kind = stories.KindOf(s, its, marks)
-	out.names = research.Names(sent.Headline, text.String()+sent.Blurb, finding)
+	out.names, out.first = research.Names(sent.Headline, text.String()+sent.Blurb, finding)
+	out.themes = themesOf(sent.Headline)
+	out.Named = len(out.names) > 0 || len(out.themes) > 0
 	for _, d := range s.Drafts {
 		// A draft carried under the user's own card was counted where it
 		// was written.

@@ -4,7 +4,7 @@
 // different the stories are, the areas, and the words they changed. The
 // numbers are shown and not judged. See components/BriefCounts.svelte.
 
-import type { BriefMeasure, BriefMeasureKey, BriefPoint, BriefQuality, CountedBrief, CountedStory } from "./api";
+import type { BriefMeasure, BriefMeasureKey, BriefPoint, BriefQuality, CountedBrief, CountedStory, StoryKind } from "./api";
 import type { Column } from "./table";
 
 const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Europe/Berlin" });
@@ -35,20 +35,14 @@ const words: Record<BriefMeasureKey, { label: string; sub: (of: CountedStory[]) 
       return n ? `${n} of ${stories(of.length)} in ${area}` : "";
     },
   },
-  mix: {
-    label: "Data and bookmarks",
-    sub: (of) => {
-      const n = (kind: string) => of.filter((s) => s.kind === kind).length;
-      return `${n("news")} news, ${n("data")} data, ${n("bookmark")} ${n("bookmark") === 1 ? "bookmark" : "bookmarks"}`;
-    },
-  },
+  mix: { label: "News stories", sub: (of) => mixOf(of).map((k) => k.says).join(", ") },
   new: {
     label: "New subjects",
     sub: (of) => {
       const names = [...new Set(of.flatMap((s) => (s.told ? [s.told.name] : [])))];
-      return names.length ? `Told of before: ${names.join(", ")}` : "Nobody told of before";
+      return names.length ? `Told of before: ${names.join(", ")}` : "None told of before";
     },
-    info: "A story has a new subject when nobody its headline names was in the headline of a story over it or of the five briefs before. One whose headline names nobody counts as new.",
+    info: "A subject was told of before when the headline names somebody a story over it or one of the five briefs before named too, or when a story over it is about the same theme, like post-quantum work or stablecoins. A story whose headline is not known to name anybody is not counted.",
   },
   sources: {
     label: "Different sources",
@@ -75,10 +69,18 @@ const words: Record<BriefMeasureKey, { label: string; sub: (of: CountedStory[]) 
       const red = of.reduce((n, s) => n + s.red, 0);
       return red ? `${red} went out red` : "None went out red";
     },
-    info: "The fact check reads every draft before you see it and puts right the sentences it doubts. The model that writes is the one that checks, so this says how often it doubts, not how often it is right. Claude read 300 sentences of 24 and 25 December against their sources: of 28 put right, 16 had been wrong or in no source and 12 had been right. 17 more were wrong or in no source, and got through.",
+    info: "The fact check reads every draft before you see it and puts right the sentences it doubts. The model that writes is the one that checks, so this says how often it doubts, not how often it is right. Claude read 300 sentences against their sources on 26 December 2026, and the check had found about half of the wrong ones.",
     own: true,
   },
 };
+
+// How many stories of a brief came from where, the news first.
+function mixOf(of: CountedStory[]): { kind: StoryKind; n: number; says: string }[] {
+  return (["news", "data", "bookmark"] as const).map((kind) => {
+    const n = of.filter((s) => s.kind === kind).length;
+    return { kind, n, says: `${n} ${kind === "bookmark" && n !== 1 ? "bookmarks" : kind}` };
+  });
+}
 
 const number = (key: BriefMeasureKey, value: number): string => (key === "words" ? value.toFixed(1) : String(value));
 
@@ -95,7 +97,9 @@ export interface BriefCard {
   sub: string;
   corner: string;
   info: string;
-  bars: { share: number; says: string; label: string }[];
+  // Of the mix alone, where the stories came from, in their colours.
+  legend?: { kind: StoryKind; says: string }[];
+  bars: { share: number; says: string; label: string; parts?: { kind: StoryKind; share: number }[] }[];
 }
 
 // As many bars have room for their number over them.
@@ -106,8 +110,12 @@ export function cards(q: BriefQuality, at: number): BriefCard[] {
   return q.measures.map((m) => cardOf(m, q.briefs, at));
 }
 
-// What a brief says whose drafts were checked before the check kept count.
+// What a brief says that has nothing to count. Its drafts may have been
+// checked before the check kept count.
 function uncounted(m: BriefMeasure, briefs: CountedBrief[]): string {
+  if (m.key === "new") return "No headline to go by";
+  if (m.key === "sources") return "No story has a link";
+  if (m.key !== "facts") return "No story the model wrote";
   const first = m.points.findIndex((p) => p.of > 0);
   return first < 0 ? "Counted from the next brief on" : `Counted since ${dayOf(briefs[first].at)}`;
 }
@@ -122,14 +130,17 @@ function cardOf(m: BriefMeasure, briefs: CountedBrief[], at: number): BriefCard 
     key: m.key,
     label,
     value: p.of ? said(m.key, p) : m.key === "facts" ? "Not counted" : "None",
-    sub: p.of ? sub(briefs[at].stories) : m.key === "facts" ? uncounted(m, briefs) : "No story the model wrote",
+    sub: p.of ? sub(briefs[at].stories) : uncounted(m, briefs),
     corner: !last ? dayOf(briefs[at].at) : m.usual.of ? `usually ${said(m.key, m.usual)}` : "",
     info,
-    bars: m.points.map((p, i) => ({
-      share: share(p) / top,
-      says: p.of && briefs.length <= numbered ? number(m.key, p.value) : "",
-      label: `${label}, ${dayOf(briefs[i].at)}: ${p.of ? said(m.key, p) : "none"}`,
-    })),
+    legend: m.key === "mix" ? mixOf(briefs[at].stories).map(({ kind, says }) => ({ kind, says })) : undefined,
+    bars: m.points.map((p, i) => {
+      const bar = { share: share(p) / top, says: p.of && briefs.length <= numbered ? number(m.key, p.value) : "", label: `${label}, ${dayOf(briefs[i].at)}: ${p.of ? said(m.key, p) : "none"}` };
+      if (m.key !== "mix") return bar;
+      // A bar of the mix is the whole brief, in the parts it is made of.
+      const parts = mixOf(briefs[i].stories);
+      return { ...bar, share: p.of ? 1 : 0, says: "", label: `${dayOf(briefs[i].at)}: ${parts.map((k) => k.says).join(", ")}`, parts: parts.filter((k) => k.n > 0).map((k) => ({ kind: k.kind, share: k.n / p.of })) };
+    }),
   };
 }
 
@@ -142,8 +153,10 @@ export function briefAt(briefs: CountedBrief[], id: string): number {
 const kinds = { news: "News", data: "Data", bookmark: "Bookmark" };
 export const kindSaid = (s: CountedStory): string => kinds[s.kind];
 
-// Whom a story tells of that was told of before, and when.
-export const toldSaid = (s: CountedStory, b: CountedBrief): string => (!s.told ? "" : s.told.at === b.at ? `${s.told.name}, the same day` : `${s.told.name}, ${dayOf(s.told.at)}`);
+// Whom a story tells of that was told of before, and when, "" for a new
+// subject, and that it is not counted where the headline names nobody for
+// certain.
+export const toldSaid = (s: CountedStory, b: CountedBrief): string => (!s.told ? (s.named ? "" : "Not counted") : s.told.at === b.at ? `${s.told.name}, the same day` : `${s.told.name}, ${dayOf(s.told.at)}`);
 
 // How much of the model's words went out: the headline and the blurb.
 export const headlineSaid = (s: CountedStory): string => (!s.edit ? "" : s.edit.headline ? "Kept" : "Changed");

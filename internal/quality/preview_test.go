@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -55,9 +56,19 @@ func tenBriefs() []store.Brief {
 	return briefs
 }
 
+// openers are the words the headlines open with that are no names.
+var openers = strings.Fields("A Banks Blobs Borrowing Clients Deposits Fees Fewer Hackers Lenders Lending Our Researchers Rollups Slots Stakers The Tokenized Trading Users Validators Wallets Weekly")
+
 // item is what m was told from, by its source or, a post, its author.
 func (m made) item(at int) store.Item {
 	it := store.Item{ID: fmt.Sprint("i", at), Kind: m.kind, URL: "https://" + strings.ReplaceAll(m.from, " ", "") + "/" + fmt.Sprint(at), Source: sourceOf(m.from)}
+	// The item writes the names of the headline inside a sentence, which
+	// says that they are names.
+	first, rest, _ := strings.Cut(m.headline, " ")
+	if slices.Contains(openers, first) {
+		first = strings.ToLower(first)
+	}
+	it.Title = "We hear that " + first + " " + rest
 	if m.kind == "bookmark" || m.kind == "post" {
 		it.Kind, it.Author, it.URL, it.ByBookmark = "post", m.from, "https://x.com/"+m.from+"/"+fmt.Sprint(at), m.kind == "bookmark"
 	}
@@ -101,7 +112,7 @@ func (m made) story(at int, checked bool) store.Story {
 			d.Mended += "a sentence"
 		}
 		if m.red > 0 {
-			d.Unstated = "word1 "
+			d.Unstated = "word1"
 		}
 	}
 	s.Drafts = []store.Draft{d}

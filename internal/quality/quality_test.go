@@ -145,10 +145,114 @@ func TestWhoWasToldOfBefore(t *testing.T) {
 	if got := at(t, p, New, 1); got != (Point{1, 2}) {
 		t.Errorf("new are %v, want 1 of 2", got)
 	}
+	// A headline that names nobody is held against nothing.
+	if got := at(t, p, New, 2); got != (Point{0, 0}) {
+		t.Errorf("new are %v, want none counted", got)
+	}
 	// The sixth brief before is too long ago.
 	p = pageOf(9, sent(0, told("Deposits at Aave double")), quiet(1), quiet(2), quiet(3), quiet(4), quiet(5), sent(6, told("Borrowing at Aave doubles")))
 	if got := said(6, 0); got != "" {
 		t.Errorf("told of %q before, want nobody", got)
+	}
+}
+
+// What was in a brief on its day was told, whether it went out or not, but
+// only one that went out is on the page.
+func TestABriefThatDidNotGoOutToldOfItAllTheSame(t *testing.T) {
+	t.Parallel()
+	refused := sent(1, told("Users of Metis are paid back"))
+	refused.Step = ""
+	p := pageOf(3, sent(0, told("Deposits at Aave double")), refused, sent(2, told("The bridge of Metis opens")))
+	if len(p.Briefs) != 2 || len(p.Measures[0].Points) != 2 {
+		t.Fatalf("the page shows %d briefs, want the two that went out", len(p.Briefs))
+	}
+	if got := p.Briefs[1].Stories[0].Told; got == nil || got.Name != "Metis" {
+		t.Errorf("the story told of %+v before, want Metis", got)
+	}
+}
+
+// Stories that name different ones are of one subject when their headlines
+// say the same theme, within a brief and not from one day to the next.
+func TestAThemeIsToldOfOnceABrief(t *testing.T) {
+	t.Parallel()
+	p := pageOf(2,
+		sent(0, told("Hegotá is cut for quantum work"), told("PQ Orbit joins the roadmap"), told("Users of Metis are paid back")),
+		sent(1, told("The keys of GenLayer are post-quantum")))
+	var said []string
+	for _, b := range p.Briefs {
+		for _, s := range b.Stories {
+			if s.Told != nil {
+				said = append(said, s.Headline+": "+s.Told.Name)
+			}
+		}
+	}
+	if want := []string{"PQ Orbit joins the roadmap: post-quantum"}; !slices.Equal(said, want) {
+		t.Errorf("told of before are %q, want %q", said, want)
+	}
+	for headline, want := range map[string][]string{
+		"Tokenised stocks and stablecoins": {"stablecoins", "tokenized assets"},
+		"Kleros moves to AI":               {"AI"},
+		"Validators said it is paid":       {"staking"},
+		"Test network checks proof speed":  {"proofs"},
+		"Token waterproofed":               nil,
+	} {
+		if got := themesOf(headline); !slices.Equal(got, want) {
+			t.Errorf("%q is about %q, want %q", headline, got, want)
+		}
+	}
+}
+
+// What a dashboard's numbers count, weekly transactions, is counted of every
+// chain, so two such stories are of one subject only when they name the same
+// one.
+func TestTheSameNumberOfAnotherOneIsNoRepeat(t *testing.T) {
+	t.Parallel()
+	of := func(kind string) *Told {
+		b := sent(0, told("Weekly transactions rise at Metis"), told("Weekly transactions fall at Fraxtal"))
+		for i := range b.Items {
+			b.Items[i].Kind, b.Items[i].Text = kind, "The weekly transactions are out. The weekly transactions are counted by day."
+		}
+		return pageOf(1, b).Briefs[0].Stories[1].Told
+	}
+	if got := of("finding"); got != nil {
+		t.Errorf("a number of Fraxtal told of %q before", got.Name)
+	}
+	if got := of("article"); got == nil || got.Name != "weekly transactions" {
+		t.Errorf("the second article told of %+v before, want weekly transactions", got)
+	}
+}
+
+// The first word of a headline has its capital either way, so it is a name
+// only beside a headline that has it as one.
+func TestAHeadlinesFirstWordIsANameOnceAnotherSaysSo(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ before, after, want string }{
+		{"A bug in Lido is found", "Lido pauses staking", "Lido"},
+		{"Lido pauses its deposits", "A bug in Lido is found", "Lido"},
+		{"Panoptic V2 halts its markets", "Panoptic pauses after a theft", "Panoptic"},
+		{"Deposits fall at Aave", "Deposits rise at Morpho", ""},
+		{"Ethereum PQAI moves on", "Ethereum fees fall", ""},
+	} {
+		p := pageOf(2, sent(0, told(c.before)), sent(1, told(c.after)))
+		got := ""
+		if s := p.Briefs[1].Stories[0]; s.Told != nil {
+			got = s.Told.Name
+		}
+		if got != c.want {
+			t.Errorf("%q after %q told of %q before, want %q", c.after, c.before, got, c.want)
+		}
+	}
+}
+
+// The stories stand in the order of the brief, which says which one was over
+// which, whatever order they are kept in.
+func TestTheStoriesStandInTheBriefsOrder(t *testing.T) {
+	t.Parallel()
+	b := sent(0, told("Users of Metis are paid back"), told("The bridge of Metis is short"))
+	slices.Reverse(b.Order)
+	got := pageOf(1, b).Briefs[0].Stories
+	if got[0].ID != "s1" || got[0].Told != nil || got[1].Told == nil {
+		t.Errorf("the stories are %+v, want s1 first and s0 told of before", got)
 	}
 }
 
@@ -169,6 +273,12 @@ func TestWhatABriefIsMadeOf(t *testing.T) {
 		if got := at(t, p, key, 0); got != want {
 			t.Errorf("%s is %v, want %v", key, got, want)
 		}
+	}
+	// The user's bookmarks on X are a source too, the ninth here.
+	marked := sent(0, told("Fees fall again"))
+	marked.Items[0].Source = 9
+	if got := pageOf(1, marked).Briefs[0].Stories[0].Kind; got != "bookmark" {
+		t.Errorf("a story from the user's bookmarks is %q", got)
 	}
 	first := p.Briefs[0].Stories[0]
 	if first.Kind != "news" || first.Area != "DeFi and apps" || first.From != "site1.example" {
@@ -197,14 +307,39 @@ func TestWhatTheFactCheckDid(t *testing.T) {
 	}
 }
 
+// What is red is counted as the card marks it, a number only where it
+// stands alone. The cases are those of unstatedAt in
+// frontend/src/lib/unstated.test.ts.
+func TestASentenceIsRedWhereItsCardIs(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		text, mark string
+		want       bool
+	}{
+		{"Aztec hit 40,000 a day, worth $1.2 billion.", "$1.2 billion", true},
+		{"It hit 140,000, then 40,000.5 and 40,0001.", "40,000", false},
+		{"v40,000 and 40,000x", "40,000", false},
+		{"Up 47 %, from 47.", "47 %", true},
+		{"Up 14 %, from 2.4 %.", "4 %", false},
+		{"Up 14 %, then 4 %.", "4 %", true},
+		{"It ended at 40,000. Then", "40,000", true},
+		{"SEC keeps the rule", "SEC keeps the rule", true},
+		{"The SEC keeps the rule, for now.", "The SEC keeps the rule.", false},
+	} {
+		if got := red(store.Draft{Headline: c.text, Unstated: c.mark}) > 0; got != c.want {
+			t.Errorf("%q in %q is red: %v, want %v", c.mark, c.text, got, c.want)
+		}
+	}
+}
+
 // What is usual is the brief in the middle of all but the last, of those
 // before the page too, and is said from three on.
 func TestWhatIsUsual(t *testing.T) {
 	t.Parallel()
-	// n of 4 stories from the user's bookmarks.
+	// n of 4 stories from the news, the others from the user's bookmarks.
 	mixed := func(day, n int) store.Brief {
 		b := sent(day, told("A"), told("B"), told("C"), told("D"))
-		for i := range n {
+		for i := n; i < 4; i++ {
 			b.Items[i].ByBookmark = true
 		}
 		return b
@@ -240,11 +375,6 @@ func TestWhatIsKeptOfABriefIsNotWrittenInto(t *testing.T) {
 
 func TestNoBriefWentOut(t *testing.T) {
 	t.Parallel()
-	b := sent(0, told("A"))
-	b.Step = ""
-	if got := Of(&b, func(int64) bool { return false }); len(got.Stories) != 0 {
-		t.Errorf("a brief that did not go out has %d stories", len(got.Stories))
-	}
 	if p := PageOf(nil, nil, 7); len(p.Briefs) != 0 || len(p.Measures) != len(measured) {
 		t.Errorf("the page of no brief is %+v", p)
 	}

@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -82,9 +83,42 @@ func red(d store.Draft) int {
 	marks := strings.Split(d.Unstated, "\n")
 	n := 0
 	for _, s := range append(stories.Sentences(d.Blurb), d.Headline) {
-		if slices.ContainsFunc(marks, func(m string) bool { return m != "" && strings.Contains(s, m) }) {
+		if slices.ContainsFunc(marks, func(m string) bool { return m != "" && standsIn(s, m) }) {
 			n++
 		}
 	}
 	return n
+}
+
+// standsIn says mark, a number or a sentence, stands in text alone, as the
+// card marks it: 4 % is not in 14 % or 2.4 %. The rule is unstatedAt's in
+// frontend/src/lib/unstated.ts.
+func standsIn(text, mark string) bool {
+	for at := 0; ; {
+		i := strings.Index(text[at:], mark)
+		if i < 0 {
+			return false
+		}
+		start, end := at+i, at+i+len(mark)
+		if !goesOn([]rune(text[:start]), true) && !goesOn([]rune(text[end:]), false) {
+			return true
+		}
+		at = end
+	}
+}
+
+// goesOn says text, what stands before a mark or after it, has the mark go
+// on: a letter or a digit beside it, or a point or a comma with a digit
+// behind.
+func goesOn(text []rune, before bool) bool {
+	if before {
+		slices.Reverse(text)
+	}
+	if len(text) == 0 {
+		return false
+	}
+	if unicode.IsLetter(text[0]) || unicode.IsNumber(text[0]) {
+		return true
+	}
+	return (text[0] == '.' || text[0] == ',') && len(text) > 1 && '0' <= text[1] && text[1] <= '9'
 }

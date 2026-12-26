@@ -409,9 +409,8 @@ type EtherTimes struct {
 	// headlines are what the stories of a brief are called, for the runs on
 	// the Performance page, see performance.go.
 	headlines istore.PerBrief[map[string]string]
-	// briefsCounted is what each brief that went out counts for the tab
-	// Briefs there.
-	briefsCounted istore.PerBrief[quality.Brief]
+	// quality is what each brief counts for the tab Briefs there.
+	quality quality.Counts
 	// reads is the pages the research running now kept, see liveReads.
 	reads liveReads
 	// researchAsked is every story an act took in that research was
