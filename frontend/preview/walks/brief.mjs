@@ -1663,6 +1663,40 @@ try {
   expect(noted.every((c) => !c.failed), `a note's call failed after H: ${JSON.stringify(noted)}`);
   expect(new Set(noted.map((c) => c.brief)).size === 1, `the note's calls named more than one brief: ${JSON.stringify(noted)}`);
 
+  say("The list of what research did on another day keeps every row as high as any other and its times in their column, says each day once, and a story of an earlier brief it read is named by its brief and opens there");
+  await press("t");
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, newestDate);
+  await page.locator('.today .tabs [data-tab="brief"]').click();
+  await page.locator(".today .rows .row").first().click();
+  await until(() => !!document.querySelector(".today .rows .row.open") && !!document.querySelector(".pane textarea"));
+  const longAgo = await page.evaluate(() => document.querySelector(".today .rows .row.open").dataset.id);
+  expect((await fetch(new URL(`/research/${longAgo}`, url), { method: "POST" })).ok, "the story could not be researched on the days before");
+  await until(() => /^Research · 1 run · \d+ \w+ \d\d:\d\d$/.test(document.querySelector('.pane [aria-label="Research"] .said')?.textContent ?? ""));
+  if (await page.locator('.pane [aria-label="Research"] button.head[aria-expanded="false"]').count()) await page.locator('.pane [aria-label="Research"] button.head').click();
+  const older = await page.evaluate(() =>
+    [...document.querySelectorAll('.pane [aria-label="Research"] .history .row')].map((r) => {
+      const time = r.querySelector(".time");
+      return { time: time.textContent, fits: time.scrollWidth <= time.clientWidth && time.getBoundingClientRect().height <= 24, high: r.getBoundingClientRect().height, words: r.querySelector(".words").textContent.trim() };
+    }),
+  );
+  expect(
+    older.length === 4 &&
+      older.every((r) => /^\d\d:\d\d$/.test(r.time) && r.fits && r.high === 24) &&
+      /^Written$/.test(older[0].words) &&
+      /^example\.org\/late · nothing new, \d+ \w+$/.test(older[1].words) &&
+      /^Brief of \d+ \w+ · 2 facts$/.test(older[2].words) &&
+      /^Research run 1 · \d+ \w+$/.test(older[3].words),
+    `the list shows ${JSON.stringify(older)}`,
+  );
+  await page.locator('.pane [aria-label="Research"] .page', { hasText: "Brief of" }).click();
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent !== d, newestDate);
+  await until(() => {
+    const row = document.querySelector(".today .rows .row.open .headline")?.textContent;
+    return !!row && document.querySelector(".pane .headline")?.textContent === row;
+  });
+  expect((await page.locator('.today .tabs [data-tab="brief"]').getAttribute("aria-pressed")) === "true", "the story of the earlier brief is not shown in its list, Brief");
+  expect(!(await page.evaluate(() => window.__calls.some((c) => c.name === "OpenReadPage" && String(c.args.at(-1)).startsWith("brief:")))), "a story of an earlier brief was opened in the browser");
+
   // The one Publish refused on purpose, for the brief that changed, is
   // the walk's own doing, and so is the thread on X opened with no
   // browser to open it in.

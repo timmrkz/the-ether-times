@@ -1079,7 +1079,8 @@ export interface BuildChange {
 export type Ending = "done" | "failed" | "stopped" | "running" | "cut";
 
 // A run: how long the language model worked in it, model, and how much
-// more of it something waited, waited.
+// more of it something waited, waited. behind is how long Find sources after
+// a Collect let the research go first, which is in no other number.
 export interface TimedRunRow {
   key: string;
   name: string;
@@ -1093,6 +1094,7 @@ export interface TimedRunRow {
   judged: number;
   model: number;
   waited: number;
+  behind: number;
 }
 
 // A step, or one source or ask of it, over the days looked at: the time in

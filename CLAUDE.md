@@ -866,7 +866,8 @@ messages, pull request text, code comments and chat replies.
   one rule, and its place while it waits its turn. A line at the foot
   of the pane, under the note, on every story and every brief, says
   what research did, and opens on each run, the newest first, the
-  pages it read and when, each opening in the browser, and the run
+  pages it read and when, each opening in the browser, or on Today for
+  a story of an earlier brief, and the run
   going as it goes, its step at work on top with the time it began,
   Reading a page, Sorting the facts, Planning the next pages or
   Writing, which the closed line says too, as the user chose on 17

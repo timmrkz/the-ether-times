@@ -295,7 +295,8 @@ What the steps are, each inside the one before it:
   place that would know, search for an open question, join the facts, draft.
 - **write**, **polish** and **check the user's words**: read a page, write
   the drafts, check the facts.
-- **find sources**, `after` a collection or not: follow the trails, search
+- **find sources**, `after` a collection or not, then begun once its turn
+  behind the research came: follow the trails, search
   where stories started, ask the sites, read what was found.
 - **ask**, in all of them: wait for a slot, with how many asks had one
   before it, `after`, the runs they were part of, `behind`, by their

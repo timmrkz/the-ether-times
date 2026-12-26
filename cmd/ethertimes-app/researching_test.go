@@ -2740,12 +2740,6 @@ func TestOnlyARelaunchStartsResearchAgain(t *testing.T) {
 			go func() { _, err := s.Research(id); done <- err }()
 			<-reading
 			s.closeDown()
-			if !relaunch {
-				// Cmd+Q ends the process, here Stop ends the research.
-				if err := s.StopStory(id); err != nil {
-					t.Fatal(err)
-				}
-			}
 			if err := <-done; err != nil {
 				t.Fatal(err)
 			}

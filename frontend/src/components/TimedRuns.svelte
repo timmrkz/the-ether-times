@@ -66,11 +66,11 @@
       <div class="title">
         <h2 class:story={!!open.story && !!of} data-private={open.story ? true : undefined}>{open.story && of ? of : `${named(open.name)}, ${at(open.began)}`}</h2>
         <Info label="What a run shows">
-          Each row is a step, in the order they began, and each bar one time it ran. Steps beside each other ran at once, so together they may take longer than the run. Language model is the time it read or wrote for this run, and Waiting the time something waited while it did neither. Steps too short to be seen are left out.
+          Each row is a step, in the order they began, and each bar one time it ran. Steps beside each other ran at once, so together they may take longer than the run. Language model is the time it read or wrote for this run, and Waiting the time something waited while it did neither. Wait in line is a story behind others, since only as many are researched at once as the language model answers at once. Steps too short to be seen are left out.
         </Info>
       </div>
       <p class="muted num">
-        {open.story && of ? `${named(open.name)}, ${at(open.began)}, ` : ""}{seconds(open.ms)}{#if !open.story && of}, {of}{/if}{#if endings[open.end]}, {endings[open.end].toLowerCase()}{/if}
+        {open.story && of ? `${named(open.name)}, ${at(open.began)}, ` : ""}{seconds(open.ms)}{#if open.behind >= 50}, after research went first for {seconds(open.behind)}{/if}{#if !open.story && of}, {of}{/if}{#if endings[open.end]}, {endings[open.end].toLowerCase()}{/if}
       </p>
       <div class="spent" role="group" aria-label="What its time was spent on">
         {#each spent(open) as s (s.key)}
@@ -84,7 +84,7 @@
       {#if problem}
         <p class="bad" role="alert">{problem}</p>
       {:else if steps?.of === open.key}
-        <Timeline steps={steps.run.steps} ms={whole} sources={steps.run.sources} />
+        <Timeline steps={steps.run.steps} ms={whole + open.behind} sources={steps.run.sources} />
       {/if}
     </div>
   {/if}
