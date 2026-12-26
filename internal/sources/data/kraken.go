@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
 
@@ -26,8 +27,9 @@ var kraken = site{
 	Name:    "Kraken",
 	Section: "defi",
 	// 1 and 3: ETH against bitcoin, see crosses. 2: coins held at a
-	// dollar, see pegs.go.
-	version: 3,
+	// dollar, see pegs.go. 4: only the layer 2s ETHBEAT lists too, see
+	// layerTokens.
+	version: 4,
 	kinds: exchangeKinds(kind{
 		address: func(product string) string {
 			return krakenCandles(product, time.Time{}, time.Time{})
@@ -41,6 +43,7 @@ var kraken = site{
 		llamaAll:        {most: llamaAllMost, cut: protocolsCut},
 		llamaChains:     {most: llamaChainsMost, cut: assetsIndexCut},
 		llamaStableList: {most: pegsMost, cut: pegsCut},
+		ethbeatProjects: {most: sources.MaxAnswer, cut: runningCut},
 	},
 	venue: &venue{
 		stats:     krakenTicker,

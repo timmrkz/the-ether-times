@@ -49,8 +49,8 @@ func TestAFallOfTheWholeMarketIsOneStory(t *testing.T) {
 		t.Fatalf("told %q, want %q", titles, want)
 	}
 	for i, want := range []string{
-		"The median of the 39 assets of Ethereum on Coinbase over the same time: -1 %.",
-		"The median of the 39 assets of Ethereum on Coinbase over the same time: -42 %.",
+		"The median of the 37 assets of Ethereum on Coinbase over the same time: -1 %.",
+		"The median of the 37 assets of Ethereum on Coinbase over the same time: -42 %.",
 	} {
 		if !strings.HasSuffix(texts[i], want) {
 			t.Errorf("%q says %q, want it to end %q", titles[i], texts[i], want)

@@ -3,6 +3,7 @@ package data
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/url"
@@ -482,12 +483,21 @@ type ethbeatProjectEntry struct {
 	Name       string `json:"name"`
 	Layer      string `json:"layer"`
 	IsArchived bool   `json:"isArchived"`
+	// Gas and Associated are the symbols of the tokens its fees are paid
+	// in and of its own, see liveTokens.
+	Gas        []string `json:"gasTokens,omitempty"`
+	Associated []string `json:"associatedTokens,omitempty"`
 	TVS        *struct {
 		Breakdown struct {
 			Total float64 `json:"total"`
 		} `json:"breakdown"`
 		Change7d float64 `json:"change7d"`
 	} `json:"tvs"`
+}
+
+// running says p is a layer 2 or 3 that still runs.
+func (p ethbeatProjectEntry) running() bool {
+	return !p.IsArchived && strings.HasPrefix(p.Layer, "layer")
 }
 
 // page is the slug of the page of a project, its ID for one that gives
@@ -510,6 +520,26 @@ func readEthbeatProjects(doc []byte) ([]ethbeatProjectEntry, error) {
 	return v, nil
 }
 
+// runningCut is what a site of prices keeps of ETHBEAT's projects: the
+// name and the tokens of each layer 2 and 3 that still runs, as
+// readEthbeatProjects reads them.
+func runningCut(doc []byte) ([]byte, error) {
+	v, err := readEthbeatProjects(doc)
+	if err != nil {
+		return nil, err
+	}
+	out := []ethbeatProjectEntry{}
+	for _, p := range v {
+		if p.running() {
+			out = append(out, ethbeatProjectEntry{ID: p.ID, Name: p.Name, Layer: p.Layer, Gas: p.Gas, Associated: p.Associated})
+		}
+	}
+	if len(out) == 0 {
+		return nil, errors.New("it lists no layer 2 that runs")
+	}
+	return json.Marshal(out)
+}
+
 // ethbeatMap reads ETHBEAT's projects: the value secured and the activity
 // of every layer 2 and 3 that is not archived and secures something.
 func ethbeatMap(doc []byte) (listed, error) {
@@ -519,7 +549,7 @@ func ethbeatMap(doc []byte) (listed, error) {
 	}
 	var out listed
 	for _, p := range v {
-		if p.IsArchived || p.TVS == nil || p.TVS.Breakdown.Total <= 0 || !strings.HasPrefix(p.Layer, "layer") || !slug.MatchString(p.ID) {
+		if !p.running() || p.TVS == nil || p.TVS.Breakdown.Total <= 0 || !slug.MatchString(p.ID) {
 			continue
 		}
 		out.places = append(out.places,

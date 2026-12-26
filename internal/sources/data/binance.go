@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"ethertimes/internal/sources"
 )
 
 // binance is Binance's exchange, read through data-api.binance.vision,
@@ -28,8 +30,9 @@ var binance = site{
 	Address: "https://www.binance.com",
 	Name:    "Binance",
 	Section: "defi",
-	// 1 and 2: ETH against bitcoin, see crosses.
-	version: 2,
+	// 1 and 2: ETH against bitcoin, see crosses. 3: only the layer 2s
+	// ETHBEAT lists too, see layerTokens.
+	version: 3,
 	kinds: exchangeKinds(kind{
 		address: func(product string) string {
 			return binanceCandles(product, time.Time{}, time.Time{})
@@ -40,8 +43,9 @@ var binance = site{
 		parse: parseBinanceCandles,
 	}, false),
 	kept: map[string]keep{
-		llamaAll:    {most: llamaAllMost, cut: protocolsCut},
-		llamaChains: {most: llamaChainsMost, cut: assetsIndexCut},
+		llamaAll:        {most: llamaAllMost, cut: protocolsCut},
+		llamaChains:     {most: llamaChainsMost, cut: assetsIndexCut},
+		ethbeatProjects: {most: sources.MaxAnswer, cut: runningCut},
 	},
 	venue: &venue{
 		stats:     binanceTicker,

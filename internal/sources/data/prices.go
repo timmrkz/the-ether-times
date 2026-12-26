@@ -78,7 +78,8 @@ type quote struct {
 }
 
 // The addresses the asset list is read from: DefiLlama's protocols, its
-// index of chains, its chains with their tokens, and its prices.
+// index of chains, its chains with their tokens, and its prices, beside
+// ETHBEAT's list of layer 2s, ethbeatProjects.
 const (
 	llamaAll         = "https://api.llama.fi/protocols"
 	llamaAllMost     = 32 << 20
@@ -117,8 +118,9 @@ var coinbase = site{
 	Name:    "Coinbase",
 	Section: "defi",
 	// 1 and 3: ETH against bitcoin, see crosses. 2: coins held at a
-	// dollar, see pegs.go.
-	version: 3,
+	// dollar, see pegs.go. 4: only the layer 2s ETHBEAT lists too, see
+	// layerTokens.
+	version: 4,
 	kinds: exchangeKinds(kind{
 		address: func(product string) string {
 			return coinbaseCandles(product, time.Time{}, time.Time{})
@@ -132,6 +134,7 @@ var coinbase = site{
 		llamaAll:        {most: llamaAllMost, cut: protocolsCut},
 		llamaChains:     {most: llamaChainsMost, cut: assetsIndexCut},
 		llamaStableList: {most: pegsMost, cut: pegsCut},
+		ethbeatProjects: {most: sources.MaxAnswer, cut: runningCut},
 	},
 	venue: &venue{
 		stats:   "https://api.exchange.coinbase.com/products/stats",
@@ -365,10 +368,11 @@ func assetsIndexCut(doc []byte) ([]byte, error) {
 // ethereumAssets is every asset DefiLlama counts as Ethereum's, by its
 // CoinGecko ID: ETH, the token of each app, a protocol or its parent,
 // with assetLeast or more locked, assetShare of it on Ethereum and the
-// chains on it, and the token of each chain on Ethereum. protocols is
-// the cut of its protocols, config its index of chains, and chains its
-// chains with their tokens.
-func ethereumAssets(protocols, config, chains []byte) (map[string]asset, error) {
+// chains on it, and the token of each chain on Ethereum that ETHBEAT lists
+// too, see layerTokens. protocols is the cut of its protocols, config its
+// index of chains, chains its chains with their tokens, and projects
+// ETHBEAT's layer 2s and 3s.
+func ethereumAssets(protocols, config, chains, projects []byte) (map[string]asset, error) {
 	on, err := sources.ParseChains(config)
 	if err != nil {
 		return nil, err
@@ -381,6 +385,10 @@ func ethereumAssets(protocols, config, chains []byte) (map[string]asset, error) 
 		Parents []cutParent `json:"parentProtocols"`
 	}
 	if err := decode(config, &index); err != nil {
+		return nil, err
+	}
+	layers, err := layerTokens(projects)
+	if err != nil {
 		return nil, err
 	}
 	parents := map[string]cutParent{}
@@ -435,11 +443,44 @@ func ethereumAssets(protocols, config, chains []byte) (map[string]asset, error) 
 		return nil, err
 	}
 	for _, c := range tokens {
-		if _, ok := slices.BinarySearch(on, c.Name); ok && c.Name != "Ethereum" && c.Gecko != nil && c.Symbol != nil {
+		if _, ok := slices.BinarySearch(on, c.Name); ok && c.Name != "Ethereum" && c.Gecko != nil && c.Symbol != nil && layers(c.Name, *c.Symbol) {
 			add(asset{gecko: *c.Gecko, symbol: *c.Symbol, name: c.Name})
 		}
 	}
 	return out, nil
+}
+
+// layerTokens reads ETHBEAT's layer 2s and 3s, projects, and says whether
+// one of them that still runs has the token symbol of the chain name:
+// ETHBEAT names it as the project's own or as what its fees are paid in, or
+// it lists the chain and the token bears the chain's name, as MegaETH's
+// MEGA does.
+//
+// DefiLlama alone is not enough. On 26 December 2026 it still had Movement
+// as a layer 2, a chain of its own by then, and its token's jump of 42 %
+// stood in Queued: "Nothing should be ranked high or even collected in the
+// first place that is not about Ethereum". It names an exchange's token,
+// Bitget's, as Morph's too, and the tokens of a dozen layer 2s that ended.
+func layerTokens(projects []byte) (func(name, symbol string) bool, error) {
+	v, err := readEthbeatProjects(projects)
+	if err != nil {
+		return nil, fmt.Errorf("ETHBEAT's layer 2s: %w", err)
+	}
+	fold := func(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+	tokens, names := map[string]bool{}, map[string]bool{}
+	for _, p := range v {
+		if !p.running() {
+			continue
+		}
+		names[fold(p.Name)] = true
+		for _, t := range slices.Concat(p.Gas, p.Associated) {
+			tokens[fold(t)] = true
+		}
+	}
+	return func(name, symbol string) bool {
+		name, symbol = fold(name), fold(symbol)
+		return symbol != "" && (tokens[symbol] || strings.HasPrefix(name, symbol) && (names[name] || names[symbol]))
+	}, nil
 }
 
 // parseLlamaPrices reads DefiLlama's current prices, by CoinGecko ID.
@@ -467,7 +508,7 @@ func parseLlamaPrices(doc []byte) (map[string]float64, error) {
 // its symbol with another is never read for it. Each place already on
 // the map keeps when it was visited. It asks for answers through fetch.
 func (st site) remapPrices(fetch func(address string) ([]byte, error), m *store.Map, briefs int) error {
-	var docs [6][]byte
+	var docs [7][]byte
 	stables := ""
 	if _, ok := st.kinds["peg"]; ok {
 		stables = llamaStableList
@@ -475,7 +516,7 @@ func (st site) remapPrices(fetch func(address string) ([]byte, error), m *store.
 	// Without DefiLlama's stablecoins the assets are still mapped, and
 	// the coins the map had are kept, see below.
 	var stablesErr error
-	for i, address := range []string{llamaAll, llamaChains, llamaChainTokens, st.venue.stats, st.venue.pairs, stables} {
+	for i, address := range []string{llamaAll, llamaChains, llamaChainTokens, st.venue.stats, st.venue.pairs, stables, ethbeatProjects} {
 		if address == "" {
 			continue
 		}
@@ -489,9 +530,9 @@ func (st site) remapPrices(fetch func(address string) ([]byte, error), m *store.
 		}
 		docs[i] = doc
 	}
-	assets, err := ethereumAssets(docs[0], docs[1], docs[2])
+	assets, err := ethereumAssets(docs[0], docs[1], docs[2], docs[6])
 	if err != nil {
-		return fmt.Errorf("DefiLlama's assets could not be read: %w", err)
+		return fmt.Errorf("Ethereum's assets could not be read: %w", err)
 	}
 	quotes, err := st.venue.quotes(docs[3], docs[4])
 	if err != nil {
