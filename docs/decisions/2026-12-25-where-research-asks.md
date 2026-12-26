@@ -175,3 +175,44 @@ place that would know, and the web last.
   fall over the next 20 briefs, or if answers come from pages about another
   holder. The log says how often each step answered, `answered_again` and
   `placed_pages`, and every answer in the line of research opens its page.
+
+## Later: what the first day showed, 26 December 2026
+
+The user reported from build 54a181b that "answers to questions that the
+research has can generally not be found still". The eight researches of that
+afternoon answered 14 questions from what they had read, found one page of a
+known place, and searched the web for four. The tab Questions said Not found
+for all four. Looked up one by one:
+
+- **Two had been answered.** Who got the $42 million linked to Trump stood in
+  ProPublica's article and which wallets take JPYSC in a news report, and the
+  run's own check had named both as the answer. The tab only knew of answers
+  on the pages the search itself found.
+- **One was answered in the story's own article**, what Article 17 let
+  Bithumb do. The search did find Bithumb's notice and the Korean paper that
+  quoted it, and both let nobody in. No other page was tried.
+- **One, the CPU use of five clients on a devnet,** was in no page the search
+  gave. The story's post has one of the five. The rest may stand in the
+  releases of a repository the app does not read, which was not confirmed.
+
+Of the questions the plan raised itself, others asked for a number the file
+had, one was no question, and some spoke of "fact 9" or began with "R2.",
+and went to the web like that.
+
+What changed:
+
+- The plan says of each question it raises who would know and the kind of
+  page, in the words `GapAsk` asks it in, `stories.WhereSaid`. One it calls a
+  guess is not raised. That a guess is not dropped, above, still holds for a
+  question that is in the story: here nothing is lost, since a story has
+  three places for such questions and another takes this one.
+- `raised` takes the plan's own numbers out of a question and drops one that
+  asks nothing. `state.states` drops one for an amount that a fact has.
+- The pages read since the first look are looked through right before the web
+  is paid. ProPublica's article was read in the turn between the two.
+- The web gives four pages in place of two. Two are read as before, and the
+  others only take the place of one that lets nobody in, `state.spares`.
+- A question of the tab that research answered from another page says Found
+  elsewhere, worked out from the story as the tab is opened, so those of the
+  days before are right too. The cards go on counting the search's own
+  answers alone, since they say what the search is worth.

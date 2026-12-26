@@ -58,7 +58,7 @@ func brought(st *store.Store) (out store.OpenWeek) {
 
 // The first question somebody can have written the answer to is searched for
 // in the words the model gives it, from a year before the news to now. Research
-// is given the two pages closest to it, each of a site of its own and none
+// is given the pages closest to it, each of a site of its own and none
 // it read, Searches lists the search with its question, and what it cost
 // is counted.
 func TestAnOpenQuestionIsSearchedFor(t *testing.T) {
@@ -89,7 +89,7 @@ func TestAnOpenQuestionIsSearchedFor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"https://fees.example.org/a", "https://old.example.org/fees"}; got.Question != 3 || !slices.Equal(got.Links, want) || got.Spent != 7_000 || got.Kept || got.Key != gapKey("sy0", s.Open[1]) {
+	if want := []string{"https://fees.example.org/a", "https://old.example.org/fees", "https://last.example.org/fees"}; got.Question != 3 || !slices.Equal(got.Links, want) || got.Spent != 7_000 || got.Kept || got.Key != gapKey("sy0", s.Open[1]) {
 		t.Errorf("sought %+v, want question 3 with %q", got, want)
 	}
 	if len(e.asked) != 1 || !e.windows[0][0].Equal(s.News.Add(-gapBefore)) || !e.windows[0][1].Equal(now) {
@@ -409,6 +409,11 @@ func TestAnOlderBuildInBetweenLosesNoAnswer(t *testing.T) {
 			i := slices.IndexFunc(listed.Rows, func(r Row) bool { return r.Way == store.SearchGap })
 			if i < 0 || listed.Rows[i].Answered != (c.want.Answered == 1) || listed.Rows[i].Told != (c.want.Drafted == 1) {
 				t.Errorf("Searches lists %+v, want what the cards count", listed.Rows)
+			}
+			// The two of 26 December 2026 it called Not found had their
+			// answer from an article research read itself.
+			if want := c.state == store.QuestionAnswered && c.want.Answered == 0; i >= 0 && listed.Rows[i].Elsewhere != want {
+				t.Errorf("the question is found elsewhere: %v, want %v", listed.Rows[i].Elsewhere, want)
 			}
 		})
 	}

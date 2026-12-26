@@ -19,8 +19,11 @@ import (
 )
 
 // gapPages is how many pages a gap's search gives research, each of a
-// site of its own: the two pages a question is read for.
-const gapPages = 2
+// site of its own: the two it reads and two to read in the place of one
+// that lets nobody in. Of the 22 pages the searches of 24 to 26 December
+// 2026 gave, four did not, both for Bithumb's freeze among them: its own
+// notice and the Korean paper that quoted it.
+const gapPages = 4
 
 // gapBefore is how far before a story's first item a gap's search
 // looks: the answer to a question research could not find, a number
@@ -447,8 +450,8 @@ func gapMakers(ks []keptStory) map[string]bool {
 // gapsSaid is the words and the headline of every question the kept
 // stories raised, by the key its search as a gap has, since the store
 // keeps neither, see store.Search: the brief is their one home. One
-// research answered since keeps its words, and its data is no longer
-// wanted.
+// research answered since keeps its words, its data is no longer wanted,
+// and Answered says so, whichever page the answer came from.
 func gapsSaid(ks []keptStory) map[string]store.Search {
 	out := map[string]store.Search{}
 	for _, k := range ks {
@@ -458,7 +461,7 @@ func gapsSaid(ks []keptStory) map[string]store.Search {
 		}
 		for _, q := range res.Questions {
 			if q.OfStory() {
-				out[gapKey(k.story.ID, q)] = store.Search{Words: q.Text, From: headlineOf(k.story, k.first), Data: unanswered(q)}
+				out[gapKey(k.story.ID, q)] = store.Search{Words: q.Text, From: headlineOf(k.story, k.first), Data: unanswered(q), Answered: q.State == store.QuestionAnswered}
 			}
 		}
 	}

@@ -640,6 +640,8 @@ type asked struct {
 	} `json:"open"`
 	Own []struct {
 		Text   string `json:"text"`
+		Who    string `json:"who"`
+		Kind   string `json:"kind"`
 		Serves int    `json:"serves"`
 		From   int    `json:"from"`
 		Guess  string `json:"guess"`
@@ -671,7 +673,9 @@ Where facts is empty, pick in links the numbered links most likely to answer the
 // away, and they were half of what such a plan wrote: 40 of the 77
 // stories researched from 21 to 24 December 2026 ended with three open.
 const raiseAsk = `
-You may raise up to %d new questions this story in particular raises, each under one numbered research question it serves, growing from one fact of the file by its id, with your guess at the answer and the links that may confirm or refute it. Ask only what a page published by now can state as a fact: who, what, which, when, how much, how it works, or the reason somebody gave. Never ask what will happen, what it could lead to, what effect it has on a market, a price or a sentiment, or whether two things go together: no page states it. Raise fewer questions, or none, rather than a guess. Name in the question and the guess the projects, companies, people and numbers the answer would hold: the app's archive is searched by those words. Never ask what the file answers or what was asked before.`
+You may raise up to %d new questions this story in particular raises, each under one numbered research question it serves, growing from one fact of the file by its id, with your guess at the answer and the links that may confirm or refute it. Ask only what a page published by now can state as a fact: who, what, which, when, how much, how it works, or the reason somebody gave. Never ask what will happen, what it could lead to, what effect it has on a market, a price or a sentiment, or whether two things go together: no page states it. Raise fewer questions, or none, rather than a guess. Name in the question and the guess the projects, companies, people and numbers the answer would hold: the app's archive is searched by those words. Never ask what the file answers or what was asked before.
+Every question stands alone and ends with a question mark. It never speaks of a fact or a question by its number.
+Say of each question where it would be looked up. ` + stories.WhereSaid
 
 // openSchema is a line for each open question, its answer, the facts that
 // state it and, for the plan, the links that may. With no least number of
@@ -698,7 +702,7 @@ func (st *state) openSchema(links bool) string {
 func (st *state) askSchema(room int) string {
 	own, need := "", ""
 	if room > 0 {
-		own = `,"own":{"type":"array","maxItems":` + strconv.Itoa(room) + `,"items":{"type":"object","properties":{"text":{"type":"string"},"serves":{"type":"integer"},"from":{"type":"integer"},"guess":{"type":"string"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["text","serves","from","guess","links"]}}`
+		own = `,"own":{"type":"array","maxItems":` + strconv.Itoa(room) + `,"items":{"type":"object","properties":{"text":{"type":"string"},"who":{"type":"string","maxLength":60},"kind":{"enum":` + stories.WhereEnum() + `},"serves":{"type":"integer"},"from":{"type":"integer"},"guess":{"type":"string"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["text","who","kind","serves","from","guess","links"]}}`
 		need = `,"own"`
 	}
 	return `{"type":"object","properties":{` + st.openSchema(true) + own + `},"required":["open"` + need + `]}`
@@ -815,8 +819,8 @@ func (r Run) ask(ctx context.Context, st *state) (int, error) {
 		}
 	}
 	for _, o := range got.Own {
-		text := oneLine(o.Text, 300)
-		if text == "" || o.Serves < 1 || o.Serves > fixed || st.ownOpen() >= ownOpen || st.asked(text) ||
+		text := raised(oneLine(o.Text, 300))
+		if text == "" || o.Kind == stories.NoPage || st.states(text, o.Guess) || o.Serves < 1 || o.Serves > fixed || st.ownOpen() >= ownOpen || st.asked(text) ||
 			!slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == o.From }) {
 			continue
 		}

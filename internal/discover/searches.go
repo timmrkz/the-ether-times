@@ -27,6 +27,9 @@ type Row struct {
 	Next, Again  bool
 	Asked        time.Time
 	Found, Added int
+	// Elsewhere says the question of a gap's search has its answer, and
+	// not from a page the search found.
+	Elsewhere bool
 }
 
 // Excluded is one site left out, with how many stories the last run had
@@ -81,7 +84,7 @@ func (f *Finder) Searches() (Listed, error) {
 			}
 			y := yields[s.Key]
 			at := d.Looked[store.LookedKey(s.Key)]
-			return Row{Search: s, Next: next, Again: askedAgain(s, at, score), Asked: at, Found: y.Found, Added: y.Added}
+			return Row{Search: s, Next: next, Again: askedAgain(s, at, score), Asked: at, Found: y.Found, Added: y.Added, Elsewhere: said[s.Key].Answered && !s.Answered}
 		}
 		taken := map[string]bool{}
 		for _, a := range ask {
