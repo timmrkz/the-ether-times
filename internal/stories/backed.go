@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -106,10 +107,11 @@ var verdicts = []string{verdictRight, verdictWrong, verdictUnsaid, verdictOpinio
 // stated by none, from 0 to 1, how likely it gives a number to something
 // else by that number's own lines, mixed. The rest is what Go sees by
 // itself: a number at another scale than the sources', scaled, see offScale,
-// and one given to who may only have told it, told, see onlyTold.
+// one given to who may only have told it, told, see onlyTold, and one called
+// near a record it is far under, near, see nearsRecord.
 type ruling struct {
 	wrong, unsaid, mixed float64
-	scaled, told         bool
+	scaled, told, near   bool
 }
 
 // off is how likely something is wrong with the sentence at all.
@@ -121,7 +123,7 @@ func (r ruling) off() float64 {
 }
 
 // doubted says the sentence is to be written as the sources have it.
-func (r ruling) doubted() bool { return r.told || r.off() >= doubtAt }
+func (r ruling) doubted() bool { return r.told || r.near || r.off() >= doubtAt }
 
 // red says the sentence is marked: the sources surely say otherwise. That
 // it mixes a number up is enough for a doubt and never for red, since the
@@ -410,11 +412,28 @@ func ParseMends(answer string, at []int) ([]mend, error) {
 // settled is the ruling r on the sentence text with what Go sees by itself,
 // since the model reads over both: a number at another scale than in the
 // sources, whose amounts are pool, is wrong, see offScale, and one that a
-// line of lines says who only told is in doubt, see onlyTold.
-func settled(text string, r ruling, pool []amount, lines []string) ruling {
-	r.scaled, r.told = offScale(text, pool), onlyTold(text, lines)
+// line of sources says who only told is in doubt, see onlyTold, and so is a
+// record called near that is far off, see nearsRecord.
+func settled(text string, r ruling, pool []amount, sources string) ruling {
+	r.scaled, r.told, r.near = offScale(text, pool), onlyTold(text, numberLines(sources, text)), nearsRecord(text, sources)
 	return r
 }
+
+// nearsRecord says text has a number near a record that sources, by a data
+// story's own findings, have it far under: "Fraxtal token value nears previous
+// records" at 96 % under. Write headed such drafts now and then in December
+// 2026, and the model read over it. A doubt and no red, since a story can
+// hold two numbers and only one of them be far from its record.
+func nearsRecord(text, sources string) bool {
+	return nearRecord.MatchString(text) && farUnder.MatchString(sources)
+}
+
+// farUnder is how a finding says a number is a quarter or more under its
+// record, see ofRecord in internal/sources/data.
+var (
+	nearRecord = regexp.MustCompile(`(?i)\b(?:near(?:s|ed|ing)?|approach(?:es|ed|ing)?|clos(?:e to|es in on|ing in on))\b.*\b(?:records?|highs?|peaks?)\b`)
+	farUnder   = regexp.MustCompile(`It is (?:(?:2[5-9]|[3-9][0-9]) % under|less than 1 % of) its record`)
+)
 
 // offScale says text states an amount the sources, whose amounts are
 // pool, state only a thousand, a million, a billion or a trillion times as
@@ -448,7 +467,7 @@ func (e *Editor) look(ctx context.Context, r *Result, c factCheck) ([]ruling, bo
 	}
 	pool := amounts(c.sources)
 	for i, s := range c.all {
-		rulings[i] = settled(s.text, rulings[i], pool, numberLines(c.sources, s.text))
+		rulings[i] = settled(s.text, rulings[i], pool, c.sources)
 	}
 	return rulings, true
 }
@@ -885,7 +904,7 @@ func Sure(answer, sources string, says []string) ([]bool, error) {
 	pool := amounts(sources)
 	out := make([]bool, len(says))
 	for i, s := range says {
-		out[i] = !settled(s, rulings[i], pool, numberLines(sources, s)).doubted()
+		out[i] = !settled(s, rulings[i], pool, sources).doubted()
 	}
 	return out, nil
 }

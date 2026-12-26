@@ -38,7 +38,7 @@ func TestANumberIsNotWhoseWhoToldIt(t *testing.T) {
 		t.Errorf("told by %q", got)
 	}
 	// The model says it is right, and it is doubted all the same.
-	if got := settled("@Securitize added $16.6 billion.", ruling{}, nil, []string{securitize}); !got.doubted() || got.red() {
+	if got := settled("@Securitize added $16.6 billion.", ruling{}, nil, securitize); !got.doubted() || got.red() {
 		t.Errorf("settled as %+v", got)
 	}
 }

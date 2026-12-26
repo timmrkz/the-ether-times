@@ -601,3 +601,26 @@ func TestANumberAtAnotherScaleDiffers(t *testing.T) {
 		}
 	}
 }
+
+// A record called near that the finding has far off is in doubt, so the model
+// writes it as the finding has it, and one that is near is not.
+func TestARecordFarOffIsNotNear(t *testing.T) {
+	t.Parallel()
+	far, near := "It is 96 % under its record: $802 million on 31 January 2024.", "It is 12 % under its record: 512k on 1 June 2025."
+	for _, tc := range []struct {
+		text, sources string
+		want          bool
+	}{
+		{"Fraxtal token value nears previous records", far, true},
+		{"Gnosis Chain activity nears 2023 record", "It is 69 % under its record: 22.8 million on 14 December 2023.", true},
+		{"ZKsync Era is close to its all time high", "It is less than 1 % of its record: 465k on 25 January 2024.", true},
+		{"Fraxtal activity nears all time high", near, false},
+		{"Fraxtal market cap trails its all time high", far, false},
+		{"Nearly $35 million is far below the record", far, false},
+		{"Fraxtal token value nears $35 million", far, false},
+	} {
+		if got := settled(tc.text, ruling{}, nil, tc.sources); got.doubted() != tc.want || got.red() {
+			t.Errorf("%q with %q is ruled %+v, want a doubt: %v, and never red", tc.text, tc.sources, got, tc.want)
+		}
+	}
+}
