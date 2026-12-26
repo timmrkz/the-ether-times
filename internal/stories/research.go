@@ -348,8 +348,8 @@ func ownText(s store.Story, items map[string]store.Item, names map[int64]Source,
 }
 
 // sourcesText is what a draft is written from and checked against: the
-// story's research file once research found a fact, which holds what
-// its items say and the pages behind them, or else its items. A story's
+// story's research file once research found a fact, beside which its items
+// stand too, see besideResearch, or else its items. A story's
 // findings, the numbers a dashboard shows, are read before the research,
 // and in place of the items of a data story, see numbersText, which
 // says what of them gives way beside a research file so the ask fits. A
@@ -379,6 +379,21 @@ func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Sou
 		return numbers, nil
 	}
 	return "The story's items:\n\n" + storyText(s, items, names, drafted(len(s.Told()))) + hackText(s, items) + shareText(s), nil
+}
+
+// besideResearch is the items of s as the drafting and the fact check read
+// them after its research file, empty for a story with none, whose items
+// sourcesText gives, and for a data story, whose findings it does. Research
+// keeps the facts it needs of the items, and its core has others from them.
+// Without the items the drafts of ONDO's founder on 21 December 2026 never
+// said when he died, which the note asked and the articles said, issue 607,
+// and the check of 22 December's largest Genesis creditor took out that they
+// still hold 72,535 ETH, which the item says.
+func besideResearch(s store.Story, items map[string]store.Item, names map[int64]Source) yield {
+	if ResearchFile(s.Found()) == "" || DataStory(s, items) {
+		return yield{}
+	}
+	return yield{text: "\nThe story's items, whose words are as good:\n\n" + storyText(s, items, names, reach{item: drafted(len(s.Told())).item, linked: linkedWords})}
 }
 
 // numbersRule is what the drafting of a data story, every item a
