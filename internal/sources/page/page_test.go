@@ -338,6 +338,15 @@ func TestAPageInAnotherLanguageGivesNoAccounts(t *testing.T) {
 	}
 }
 
+// A page drawn by JavaScript has its words in its title alone.
+func TestATitleInAnotherLanguageGivesNoAccounts(t *testing.T) {
+	t.Parallel()
+	doc := `<html><head><title>国内初の信託型円建てステーブルコイン</title></head><body>Loading <a href="https://x.com/sbivc_official">X</a></body></html>`
+	if l := Parse([]byte(doc)); len(l.Profiles) != 0 || len(l.Links) != 1 {
+		t.Errorf("profiles %q, links %q, want no profile and the link kept", l.Profiles, l.Links)
+	}
+}
+
 // Each link keeps what the page says where it stands, the words before
 // it and its own in brackets, as a person reads it, so the model can
 // tell a link an article cites from an advertisement or a menu.

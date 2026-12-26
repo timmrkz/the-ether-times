@@ -269,7 +269,9 @@ posts that led to it, three at most, are read through X's oEmbed instead,
 which is free, and an account whose posts are in another language is left
 out. One whose posts cannot be read is suggested as before. What is left
 out for its language is not read again for 20 briefs, so it does not take
-the room of X's budget from the next account in every run.
+the room of X's budget from the next account in every run. One post alone
+may be the odd one out, so an account told by one is left out of that run
+only.
 
 A source the user adds, and an account whose posts they bookmarked, are
 their choice and are not checked.

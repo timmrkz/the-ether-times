@@ -3,6 +3,7 @@ package discover
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -116,6 +117,111 @@ func TestAnAccountIsLeftOutByTheLanguageOfThePostsThatLedToIt(t *testing.T) {
 		if !c.keeps && (len(res.LeftOut) != 1 || !slices.Equal(res.LeftOut[0].Failed, []string{NotEnglish})) {
 			t.Errorf("%s: left out %+v, want it for its language", name, res.LeftOut)
 		}
+	}
+}
+
+// An account found in two ways is told by the posts of both, and by one
+// post alone it is left out of that run only, since the next may know more
+// of it.
+func TestAnAccountFoundTwiceIsToldByAllItsPosts(t *testing.T) {
+	t.Parallel()
+	post := func(n string) string { return "https://x.com/Yen/status/" + n }
+	ja, en1, en2 := post("1"), post("2"), post("3")
+	for name, c := range map[string]struct {
+		texts map[string]string
+		by    [][]string
+		keeps bool
+		noted bool
+	}{
+		"one Japanese post of three": {map[string]string{ja: "お知らせ", en1: english, en2: english}, [][]string{{ja}, {en1, en2}}, true, false},
+		"two Japanese posts":         {map[string]string{ja: japanese, en1: japanese}, [][]string{{ja}, {en1}}, false, true},
+		"one post alone":             {map[string]string{ja: japanese}, [][]string{{ja}, {ja}}, false, false},
+	} {
+		f, st := reading(t, &items{})
+		x := f.Reading[store.KindX]
+		x.Given = &postsStandIn{texts: c.texts}
+		f.Reading[store.KindX] = x
+		if err := st.Update(func(d *store.Data) error { return d.SetSetting(store.XBudget, []byte("40"), now) }); err != nil {
+			t.Fatal(err)
+		}
+		var found []Candidate
+		for i, posts := range c.by {
+			found = append(found, Candidate{Source: store.Source{Kind: store.KindX, Address: "https://x.com/Yen"}, Weight: 9 - i, posts: posts})
+		}
+		m := fitting()()
+		probed := map[string]time.Time{}
+		keep, _ := f.readFound(context.Background(), &m, found, nil, probed, MaxRead, &Result{}, nil)
+		// The next run may meet the account written another way.
+		next := (kinds{f.Kinds}).unlessNotEnglish([]Candidate{{Source: store.Source{Kind: store.KindX, Address: "https://x.com/yen"}}}, probed, nil)
+		if (len(keep) == 1) != c.keeps || (len(next) == 0) != c.noted {
+			t.Errorf("%s: kept %+v, the next run reads %+v", name, keep, next)
+		}
+	}
+}
+
+// A run does not look again at an account an earlier one left out for its
+// language, so the room of X's budget goes to the next, but one whose
+// posts the user bookmarked since is suggested.
+func TestTheNextRunPassesOverAnAccountLeftOut(t *testing.T) {
+	t.Parallel()
+	f, st := reading(t, &items{})
+	posted := []string{"https://x.com/NewVoice/status/1866", "https://x.com/NewVoice/status/1867"}
+	given := &postsStandIn{texts: map[string]string{posted[0]: japanese, posted[1]: japanese}}
+	x := f.Reading[store.KindX]
+	x.Given = given
+	f.Reading[store.KindX] = x
+	ids, err := st.Briefs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range ids {
+		if err := st.UpdateBrief(id, func(b *store.Brief) error {
+			for i := range b.Items {
+				if b.Items[i].ID == "x1" {
+					b.Items[i].Links = append(b.Items[i].Links, posted[1])
+				}
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for run := range 2 {
+		if _, err := f.Find(context.Background(), nil); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := suggested(st)["x https://x.com/newvoice"]; ok || len(given.asked) != 2 {
+			t.Fatalf("run %d: suggested %v, asked %q, want the account left out by its two posts once", run+1, keys(suggested(st)), given.asked)
+		}
+	}
+	if err := st.Update(func(d *store.Data) error {
+		d.Sources = append(d.Sources, &store.Source{ID: d.NewID(), Kind: store.KindBookmarks, Address: "https://x.com/i/bookmarks", State: store.Active, Added: now, Since: now,
+			Cursor: `{"user":"42","authors":{"8":{"handle":"NewVoice"}},"posts":{"8":["2","3"]}}`})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if s, ok := suggested(st)["x https://x.com/newvoice"]; !ok || s.By != ByPicks {
+		t.Errorf("suggested %v, want the account whose posts the user bookmarked", keys(suggested(st)))
+	}
+}
+
+// One post in another language among many in English does not speak for a
+// source, though it is the newest.
+func TestASourceIsToldByItsItemsTogether(t *testing.T) {
+	t.Parallel()
+	list := []store.Item{{ID: "0", Title: japanese}}
+	for i := range 6 {
+		list = append(list, store.Item{ID: fmt.Sprint(i + 1), Title: english})
+	}
+	if inOther(list) {
+		t.Error("a source of six posts in English and one in Japanese is in another language")
+	}
+	if !inOther(list[:1]) {
+		t.Error("a source of one post in Japanese is in English")
 	}
 }
 

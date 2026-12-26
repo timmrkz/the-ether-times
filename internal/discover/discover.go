@@ -690,8 +690,15 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 	})
 	known := kinds{f.Kinds}.known(all)
 	var todo []Candidate
+	at := map[string]int{}
 	for _, c := range ranked(found) {
 		key := keyOf(c.Source.Kind, c.Source.Address)
+		// A source found in two ways is read once, with the posts of both.
+		if i, ok := at[key]; ok {
+			for _, link := range c.posts {
+				todo[i].posts = kinds{f.Kinds}.free(todo[i].posts, c.Source.Kind, link)
+			}
+		}
 		if known[key] {
 			continue
 		}
@@ -704,6 +711,7 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 			room[paid]--
 		}
 		known[key] = true
+		at[key] = len(todo)
 		todo = append(todo, c)
 	}
 	// What Exa found was paid for, so it is always read, and suggested
@@ -730,15 +738,18 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 		}
 		src := c.Source
 		newest, titles, recent, why := f.newest(ctx, &src)
-		if why == "" && f.postsInOther(ctx, c) {
-			why = NotEnglish
+		sure := true
+		if why == "" {
+			if other, posts := f.postsInOther(ctx, c); other {
+				why, sure = NotEnglish, posts > 1
+			}
 		}
 		if ctx.Err() != nil {
 			break
 		}
 		failed := []string{why}
-		if why == NotEnglish {
-			probed[lookedKey(c.Source.Kind, c.Source.Address)] = now
+		if why == NotEnglish && sure {
+			probed[languageKey(c.Source)] = now
 		}
 		again := false
 		if key := keyOf(src.Kind, src.Address); src.Address != c.Source.Address {

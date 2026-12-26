@@ -20,8 +20,9 @@ import (
 // is an account whose posts they bookmarked: neither is checked. The words
 // alone tell the language, see runes.NotEnglish, so the model is not asked.
 
-// MaxPosts is how many posts of an account tell its language: one alone
-// may be the odd one out.
+// MaxPosts is how many posts of an account tell its language at most. One
+// alone may be the odd one out, so by one an account is left out of that
+// run only, and by more for as long as unlessNotEnglish says.
 const MaxPosts = 3
 
 // tellItems and tellRunes are how much of a source tells its language:
@@ -55,23 +56,26 @@ func (k kinds) free(posts []string, kind store.SourceKind, link string) []string
 // postsInOther says the posts that led to c are in another language than
 // English, taken together, as the kind reads them free of charge. A post
 // that cannot be read, or an account none led to, says nothing, and c is
-// suggested as before. One the user picked is not asked.
-func (f *Finder) postsInOther(ctx context.Context, c Candidate) bool {
+// suggested as before. One the user picked is not asked. It gives how many
+// posts it read.
+func (f *Finder) postsInOther(ctx context.Context, c Candidate) (bool, int) {
 	given := f.readers()[c.Source.Kind].Given
 	if given == nil || len(c.posts) == 0 || c.Source.By == ByPicks {
-		return false
+		return false, 0
 	}
 	ctx, reading := trace.Start(ctx, "read the posts of an account", trace.Int("posts", len(c.posts)))
 	defer reading.End(nil)
 	ctx, cancel := context.WithTimeout(ctx, probeTime)
 	defer cancel()
 	var b strings.Builder
+	n := 0
 	for _, link := range c.posts {
 		if post, err := given.Follow(ctx, link, ""); err == nil {
 			b.WriteString(post.Text + "\n")
+			n++
 		}
 	}
-	return runes.NotEnglish(b.String())
+	return runes.NotEnglish(b.String()), n
 }
 
 // unlessNotEnglish is found without the sources a run read in another
@@ -81,6 +85,12 @@ func (f *Finder) postsInOther(ctx context.Context, c Candidate) bool {
 // run, see room.
 func (k kinds) unlessNotEnglish(found []Candidate, looked map[string]time.Time, sent []time.Time) []Candidate {
 	return slices.DeleteFunc(slices.Clone(found), func(c Candidate) bool {
-		return c.Source.By != ByPicks && !waited(looked, sent, lookedKey(c.Source.Kind, c.Source.Address))
+		return c.Source.By != ByPicks && !waited(looked, sent, languageKey(c.Source))
 	})
+}
+
+// languageKey is how Data.Looked names a source left out for its
+// language, in small letters, since links write an account either way.
+func languageKey(src store.Source) string {
+	return lookedKey(src.Kind, strings.ToLower(src.Address))
 }

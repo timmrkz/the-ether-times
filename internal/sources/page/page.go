@@ -156,7 +156,7 @@ func (r Reader) read(ctx context.Context, link string, lay bool) (store.Linked, 
 // Japanese exchange's own notice links to posts in Japanese, and the
 // brief is in English, as the user asked on 26 December 2026.
 func profilesOf(l store.Linked) []string {
-	if runes.NotEnglish(l.Text) {
+	if runes.NotEnglish(l.Title + "\n" + l.Text) {
 		return nil
 	}
 	return store.Profiles(l.Links)

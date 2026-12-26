@@ -135,6 +135,16 @@ func TestAnItemInAnotherLanguageGivesNoAccount(t *testing.T) {
 	}
 }
 
+// A post of a link alone tells its language by its title.
+func TestATitleTellsTheLanguageOfAnItem(t *testing.T) {
+	t.Parallel()
+	for title, want := range map[string]bool{"国内初の信託型円建てステーブルコイン": true, "The first yen stablecoin": false} {
+		if got := notEnglish(Item{Title: title, Text: "https://sbivc.example/news"}); got != want {
+			t.Errorf("%q is in another language: %v, want %v", title, got, want)
+		}
+	}
+}
+
 func FuzzMentions(f *testing.F) {
 	f.Add("Thanks @VitalikButerin and @dwr.eth.", PaidX)
 	f.Add("@@a.-@b", NetworkFarcaster)

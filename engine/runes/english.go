@@ -19,10 +19,7 @@ import (
 func NotEnglish(text string) bool {
 	var latin, foreign, words, english int
 	var said [len(smallWords)]tally
-	for w := range strings.FieldsFuncSeq(text, IsSpace) {
-		if strings.ContainsAny(w[:1], "@#$") || strings.Contains(w, "://") {
-			continue
-		}
+	count := func(w string) {
 		for _, r := range w {
 			switch {
 			case r <= unicode.MaxASCII:
@@ -38,24 +35,41 @@ func NotEnglish(text string) bool {
 		}
 		w, ok := wordOf(w)
 		if !ok {
-			continue
+			return
 		}
 		words++
 		in := languages[w]
 		if in&inEnglish != 0 {
 			english++
 		}
-		for l := range said {
-			if in&(1<<l) != 0 {
+		for l := 0; in != 0 && l < len(said); l++ {
+			switch {
+			case in&(1<<l) == 0:
+			case in&inEnglish != 0:
+				said[l].shared++
+			default:
 				said[l].add(w)
 			}
 		}
+	}
+	for w := range strings.FieldsFuncSeq(text, IsSpace) {
+		// Chinese and Japanese put no space before or after a link or a
+		// handle, so only its own letters are left out, never the
+		// sentence it runs into.
+		if strings.ContainsAny(w[:1], "@#$") {
+			w = strings.TrimLeftFunc(w[1:], func(r rune) bool { return r <= unicode.MaxASCII })
+		}
+		if i := strings.Index(w, "://"); i >= 0 {
+			count(strings.TrimRightFunc(w[:i], func(r rune) bool { return r <= unicode.MaxASCII }))
+			w = strings.TrimLeftFunc(w[i:], func(r rune) bool { return r <= unicode.MaxASCII })
+		}
+		count(w)
 	}
 	if foreign >= 10 && 2*foreign > latin {
 		return true
 	}
 	for _, t := range said {
-		if t.different == len(t.first) && t.n > 2*english && 10*t.n >= words {
+		if t.different == len(t.first) && t.n > 2*(english-t.shared) && 10*t.n >= words {
 			return true
 		}
 	}
@@ -63,10 +77,12 @@ func NotEnglish(text string) bool {
 }
 
 // tally is how often a text says the small words of one language, and
-// the first few different ones: one word said often is a name.
+// the first few different ones: one word said often is a name. shared is
+// how often it says one that English has too, like the Polish "do" and
+// "to", which tells neither language from the other.
 type tally struct {
-	n, different int
-	first        [3]string
+	n, different, shared int
+	first                [3]string
 }
 
 func (t *tally) add(w string) {
@@ -110,7 +126,10 @@ var languages = func() map[string]uint32 {
 	return out
 }()
 
-const englishWords = "the of and to in for is on that with as are by from it be has have at an was will this or its their which not"
+// englishWords is the words English says most, and those of other
+// languages below that an English post on crypto says as often, "I do", "a
+// mint", "a pro account".
+const englishWords = "the of and to in for is on that with as are by from it be has have at an was will this or its their which not i a do no may care mint pro"
 
 // smallWords is the words a text of each language can hardly do without,
 // of the languages in Latin letters that crypto is written in most. Those
