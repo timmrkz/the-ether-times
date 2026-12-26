@@ -1398,7 +1398,7 @@ const Answers = {
       // internal/timings/preview_test.go. The steps are kept of the newest
       // run of each name and of those that stand out, and stand in for the rest. ?untimed is an app that has timed nothing yet.
       case "Performance": {
-        if (new URLSearchParams(location.search).has("untimed")) return { runs: [], measures: [], out: [], steps: [], asks: [], work: [], behind: [], sources: {}, stories: {} };
+        if (new URLSearchParams(location.search).has("untimed")) return { runs: [], measures: [], out: [], steps: [], asks: [], work: [], behind: [], starts: [], builds: { build: "", parts: [], changes: [] }, sources: {}, stories: {} };
         return { ...timed.page, sources: stubTimedSources, stories: stubTimedStories };
       }
       case "TimedRun": {
@@ -1617,6 +1617,9 @@ const Answers = {
         return null;
       case "OpenCommit":
         (window as any).__openedCommit = true;
+        return null;
+      case "OpenBuildChanges":
+        (window as any).__openedBuilds = args;
         return null;
 
       // A report is made in a moment, and its name is the Go side's.

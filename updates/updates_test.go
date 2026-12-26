@@ -425,6 +425,22 @@ func TestCommitURLOnlyNamesACommit(t *testing.T) {
 	}
 }
 
+func TestChangesURLOnlyNamesTwoBuiltCommits(t *testing.T) {
+	t.Parallel()
+	main, pr := VersionOf("0.4.0", "main", "a1b2c3d4e5f6"), VersionOf("0.4.0", "pr-582", "d853301aa")
+	if got := ChangesURL(main, pr); got != "https://github.com/timmrkz/the-ether-times/compare/a1b2c3d...d853301" {
+		t.Errorf("got %q", got)
+	}
+	for _, v := range []string{"", pr, "0.4.0-local", "0.4.0-main.a1b2c3", "0.4.0-main.a1b2c3d/../x", "0.4.0-main.a1b2c3d?x=1", "x\n" + main, main + "\n"} {
+		if got := ChangesURL(v, pr); got != "" {
+			t.Errorf("from %q gave %q", v, got)
+		}
+		if got := ChangesURL(pr, v); got != "" {
+			t.Errorf("to %q gave %q", v, got)
+		}
+	}
+}
+
 // The claim says which build an entry is: its channel, version, commit,
 // size and checksum, all at once. Change any of them and it no longer
 // holds, and an entry without one is not taken by an app that checks.

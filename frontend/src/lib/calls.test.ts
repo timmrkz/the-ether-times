@@ -63,11 +63,11 @@ describe("what a call says in the log", () => {
       // And which field of a tag was typed over.
       EditTag: "01", EditSuggested: "2", RemoveTag: "0", ForgetTag: "0",
       // Names from the app's own lists: a setting, a model, a kind, a
-      // network, a channel, and a day or a time.
+      // network, a channel, the versions of two builds, and a day or a time.
       OpenReport: "0", Listen: "0", CancelDownload: "0", UseLanguageModel: "0",
       InstallSpeechModel: "0", InstallLanguageModel: "0", InstallEmbeddingModel: "0",
       RemoveSpeechModel: "0", RemoveLanguageModel: "0", RemoveHelper: "0", RemoveEmbeddingModel: "0",
-      SetEditorSetting: "0", SaveKey: "0", RemoveKey: "0", FollowChannel: "0", SetUpdateMode: "0",
+      SetEditorSetting: "0", SaveKey: "0", RemoveKey: "0", FollowChannel: "0", SetUpdateMode: "0", OpenBuildChanges: "01",
       OpenProfile: "0", OpenBriefLink: "0", ShowBrief: "0", Publish: "0",
     };
     const given = ["SECRET0", "SECRET1", "SECRET2", "SECRET3"];

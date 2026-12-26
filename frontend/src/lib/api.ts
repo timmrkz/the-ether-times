@@ -428,6 +428,8 @@ export const api = {
   // began.
   performance: (days: number) => call<PerformancePage>("Performance", days),
   timedRun: (key: string, began: number) => call<TimedRun>("TimedRun", key, began),
+  // What one build has that the one before it has not, on GitHub.
+  openBuildChanges: (from: string, build: string) => call<void>("OpenBuildChanges", from, build),
   // How good the briefs that went out in the last days days are, for its
   // tab Briefs.
   briefQuality: (days: number) => call<BriefQuality>("BriefQuality", days),
@@ -1031,8 +1033,43 @@ export interface PerformancePage {
   // Each start of the app in those days with what it took of the Mac, the
   // newest first.
   starts: MacStart[];
+  builds: Builds;
   sources: Record<string, string>;
   stories: Record<string, string>;
+}
+
+// How the parts of the app do over its builds, see builds.go: every run of
+// each part, the oldest first, the levels its time stayed on, each from its
+// first run on, and where it went from one to the next, the newest first.
+// build is the build looked at now.
+export interface Builds {
+  build: string;
+  parts: BuildPart[];
+  changes: BuildChange[];
+}
+
+export interface BuildPart {
+  key: string;
+  points: MeasurePoint[];
+  levels: { first: number; usual: number }[];
+}
+
+// What a part took before and after a moment, in the middle of so many runs
+// each. from is the build before and build the one after, and spread how
+// much the runs before vary, in percent. moved says the time stayed where it
+// went, and without it this is how the newest build does so far.
+export interface BuildChange {
+  key: string;
+  run: string;
+  at: number;
+  from: string;
+  build: string;
+  before: number;
+  after: number;
+  spread: number;
+  runs_before: number;
+  runs_after: number;
+  moved: boolean;
 }
 
 // How a run or a step ended. cut is a run the end of the app cut off.
@@ -1106,6 +1143,8 @@ export interface MeasurePoint {
   run: string;
   of: number;
   far: boolean;
+  // The build a run was of, and none on a day.
+  build?: string;
 }
 
 // One thing that stands out, at its worst, see outliers.go.

@@ -97,6 +97,7 @@ export const CALLS = {
   CheckForUpdates: plain,
   RestartToUpdate: plain,
   OpenCommit: plain,
+  OpenBuildChanges: (from: string, build: string) => `from ${from} to ${build}`,
 
   // Collecting, and the sources, searches and tags.
   Collect: plain,

@@ -51,8 +51,8 @@ the search, the shortcuts and
 the theme in Settings, and a Collect on Today with an X account to connect
 again. `updates.mjs` walks Check and the channels on
 Updates. `performance.mjs` walks Performance from nothing timed to a
-Collect it ran, step by step, to the memory the app held meanwhile, and to
-its brief once that went out. `report.mjs` walks Report a Problem, from the first words to
+Collect it ran, step by step, to the memory the app held meanwhile, to a
+part that got faster with a newer build, and to its brief once that went out. `report.mjs` walks Report a Problem, from the first words to
 the report made.
 
 Every screen is walked but Acknowledgements, Sources from `today.mjs`,

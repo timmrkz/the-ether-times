@@ -4,8 +4,9 @@
 // fails in its place, a Collect it runs itself is there once it is done,
 // on the cards, in the list of runs with its steps, in the table of steps
 // down to the source it read and what the language model was asked, the
-// memory the app held is on Mac with the Collect under it, and the brief
-// once it went out is counted on Briefs.
+// memory the app held is on Mac with the Collect under it, a part that got
+// faster with a newer build says so on Builds, and the brief once it went
+// out is counted on Briefs.
 // The numbers themselves are tested in internal/timings. See The walks in
 // docs/TESTING.md.
 //
@@ -147,6 +148,29 @@ try {
   await page.keyboard.press("Enter");
   await here.locator(".one h2").waitFor();
   expect((await here.locator(".one h2").innerText()) === head, "the bar of the Collect on Mac opened another run");
+
+  say("Builds has the one run of each part, and says there is nothing to compare it with yet");
+  await tab("builds");
+  await here.getByText("One run so far", { exact: true }).waitFor();
+  await here.getByText("No time moved in these days").waitFor();
+  expect((await here.locator(".slot").count()) === 1, "Reading the sources does not have its one run on Builds");
+
+  say("A part that got faster with a newer build is in the table with both times, its name draws it with the build at its line, the arrows go from run to run, a press opens the run, and the build opens what it changed");
+  await page.evaluate(() => fetch("/timed", { method: "POST" }));
+  const row = here.locator("tbody tr", { hasText: "PR #20" });
+  await row.waitFor();
+  const cells = await row.locator("td:not(.act)").allInnerTexts();
+  expect(cells.map((c) => c.trim()).join(" | ").endsWith("12.00 | 6.00 | 50 % faster, ± 0 % | 5 and 5"), `the row says ${cells.join(" | ")}`);
+  await row.getByRole("button", { name: "Polish", exact: true }).click();
+  await here.locator(".named", { hasText: "PR #20" }).waitFor();
+  expect((await here.locator(".slot").count()) === 10, "Polish does not have its ten runs");
+  await here.locator(".slot").last().focus();
+  for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowLeft");
+  await until(() => /Main 1111111: 12\.0 s a card$/.test(document.querySelector(".says").textContent));
+  await row.getByRole("button", { name: "PR #20", exact: true }).click();
+  await until(() => fetch("/outside").then(async (r) => (await r.json()).some((a) => /^OpenBuildChanges/.test(a) && /1111111.*2222222/.test(a))));
+  await here.locator(".slot").first().click();
+  await here.locator(".one h2", { hasText: /^Polish/ }).waitFor();
 
   say("Briefs counts the brief once it went out: a story taken in and drafted on Today is on its eight cards, a bar each, and in the table under them, kept as the model wrote it");
   await goTo("Today");
