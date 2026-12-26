@@ -87,7 +87,7 @@ and nothing else. `make INSTALL=0` does the same by hand.
 | `make published` | this checkout's build check, the one `publish.yml` runs before it signs, on the build main published last, see [Updates](UPDATES.md) |
 | `make tools` | the installing part of `make` and nothing else |
 | `make models` | downloads the speech model and the language model into `~/.ethertimes/models`, through the engine's own installers, so each is held to its pinned size and SHA-256 |
-| `make prompts` | tests the prompts of this checkout against main's on stories already decided, run by the session that changes a prompt, see [The prompts](TESTING.md#the-prompts) |
+| `make prompts` | tests the prompts of this checkout against main's on stories already decided, only when the user asks for it, see [The prompts](TESTING.md#the-prompts) |
 | `make clean` | removes `bin/`, `.build/`, `frontend/node_modules/` and the preview builds |
 | `make help` | this list |
 

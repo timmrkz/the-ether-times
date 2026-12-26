@@ -1,7 +1,6 @@
 // Command ethertimes-prompts tests the prompts on the stories the user
 // already decided about, this checkout against main, see internal/prompts.
-// The session that changes a prompt runs it before the change is merged, and
-// it is no part of the app.
+// It runs when the user asks for it, and it is no part of the app.
 //
 //	make prompts PROMPT=judge FROM="a report.zip" KEEP=a-folder
 //	make prompts

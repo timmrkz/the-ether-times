@@ -70,7 +70,7 @@ thing belongs. In short:
 | updates | `updates/`, `cmd/ethertimes-release/` | [docs/UPDATES.md](docs/UPDATES.md) |
 | build | `Makefile`, `internal/appbuild/`, `scripts/` | [docs/BUILD.md](docs/BUILD.md) |
 | interface tests | `frontend/src/lib/*.test.ts`, `frontend/preview/` | [docs/TESTING.md](docs/TESTING.md) |
-| how a changed prompt is tested, by the session that changed it | `internal/prompts/`, `cmd/ethertimes-prompts/` | [docs/TESTING.md](docs/TESTING.md#the-prompts) |
+| how two versions of a prompt are compared, when the user asks for it | `internal/prompts/`, `cmd/ethertimes-prompts/` | [docs/TESTING.md](docs/TESTING.md#the-prompts) |
 | how the interface is changed without seeing it | `frontend/`, `frontend/preview/` | [the interface skill](.claude/skills/interface/SKILL.md), and where it meets this repository in [docs/INTERFACE.md](docs/INTERFACE.md) |
 | how every test is written | `*_test.go`, `*.test.ts` | [the testing skill](.claude/skills/testing/SKILL.md), and where it meets this repository in [docs/TESTING.md](docs/TESTING.md#the-testing-skill-in-this-project) |
 | how a pull request is reviewed | | [the review skill](.claude/skills/review/SKILL.md), and where it meets this repository in [docs/WORKFLOW.md](docs/WORKFLOW.md#the-review-skill-in-this-project) |
@@ -253,16 +253,6 @@ thing belongs. In short:
   accepted that trade-off. The pull request names what got slower, by how
   much and what it buys. Until the user agrees in the thread, the question is
   in their list and the pull request is not ready to merge.
-- **A changed prompt is tested by the session that changes it.** Before a
-  pull request that changes what the judge or Write is asked is ready, its
-  words, their order or what goes in, the session runs `make prompts` on the
-  user's newest report, in its own cloud session and without being asked, and
-  puts the table and its verdict in Proof. One that is not better needs the
-  user's yes. A prompt it cannot test yet, one of research but its plan,
-  grouping or the fact check, is added to it by the session that changes that
-  prompt, as the user asked on 26 December 2026. The user's Mac is no part
-  of it: they run it there only when they want to, as they said on 25 December
-  2026. See [docs/TESTING.md](docs/TESTING.md#the-prompts).
 - **End with what the thread is and what the user has to do.** They have several
   sessions open at once, and a pull request number or a branch name tells
   them nothing about what they are looking at. It is the first thing they look
