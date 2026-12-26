@@ -602,25 +602,45 @@ func TestANumberAtAnotherScaleDiffers(t *testing.T) {
 	}
 }
 
-// A record called near that the finding has far off is in doubt, so the model
-// writes it as the finding has it, and one that is near is not.
+// A record the finding has far off is never told as near, in a headline or in
+// a blurb, and one that is near is left as it was.
 func TestARecordFarOffIsNotNear(t *testing.T) {
 	t.Parallel()
-	far, near := "It is 96 % under its record: $802 million on 31 January 2024.", "It is 12 % under its record: 512k on 1 June 2025."
-	for _, tc := range []struct {
-		text, sources string
-		want          bool
-	}{
-		{"Fraxtal token value nears previous records", far, true},
-		{"Gnosis Chain activity nears 2023 record", "It is 69 % under its record: 22.8 million on 14 December 2023.", true},
-		{"ZKsync Era is close to its all time high", "It is less than 1 % of its record: 465k on 25 January 2024.", true},
-		{"Fraxtal activity nears all time high", near, false},
-		{"Fraxtal market cap trails its all time high", far, false},
-		{"Nearly $35 million is far below the record", far, false},
-		{"Fraxtal token value nears $35 million", far, false},
+	const far = "It is 69 % under its record: 22.8 million on 14 December 2023."
+	for _, tc := range []struct{ text, sources, want string }{
+		{"Gnosis Chain activity nears 2023 record", far, "Gnosis Chain activity stays under 2023 record"},
+		{"Token value nears previous records", "It is 96 % under its record: $802 million on 31 January 2024.", "Token value stays under previous records"},
+		{"ZKsync Era is close to its all-time high", "It is less than 1 % of its record: 465k on 25 January 2024.", "ZKsync Era is under its all-time high"},
+		{"Activity grew 88 percent, nearing the old peak.", far, "Activity grew 88 percent, still under the old peak."},
+		{"Fraxtal activity nears all time high", "It is 12 % under its record: 512k on 1 June 2025.", ""},
+		{"Fraxtal activity nears all time high", "Its record: 512k on 1 June 2025.", ""},
+		{"Fraxtal market cap trails its all time high", far, ""},
+		{"Nearly 7 million operations are far below the record", far, ""},
+		{"Fraxtal token value nears $35 million", far, ""},
 	} {
-		if got := settled(tc.text, ruling{}, nil, tc.sources); got.doubted() != tc.want || got.red() {
-			t.Errorf("%q with %q is ruled %+v, want a doubt: %v, and never red", tc.text, tc.sources, got, tc.want)
+		drafts := []store.Draft{{Headline: tc.text, Blurb: "One. " + tc.text + " Two."}}
+		got := underRecord(drafts, tc.sources)
+		if tc.want == "" {
+			if got != nil {
+				t.Errorf("%q with %q became %+v", tc.text, tc.sources, got)
+			}
+			continue
 		}
+		if len(got) != 1 || got[0].Headline != tc.want || got[0].Blurb != "One. "+tc.want+" Two." || drafts[0].Headline != tc.text {
+			t.Errorf("%q with %q became %+v, want %q", tc.text, tc.sources, got, tc.want)
+		}
+	}
+}
+
+// Write's own check puts it right, whatever the model says of the draft.
+func TestTheCheckPutsAFarRecordRight(t *testing.T) {
+	t.Parallel()
+	m := &checker{checks: []map[string]ruling{nil}}
+	check := func(drafts []store.Draft) factCheck {
+		return factCheck{sources: "It is 69 % under its record: 22.8 million on 14 December 2023.", all: sentencesOfDrafts(drafts)}
+	}
+	got := backing(t, m.ask).checked(context.Background(), &Result{}, []store.Draft{{Headline: "Activity nears 2023 record", Blurb: "It grew."}}, check)
+	if len(got) != 1 || got[0].Headline != "Activity stays under 2023 record" {
+		t.Errorf("the check left %+v", got)
 	}
 }

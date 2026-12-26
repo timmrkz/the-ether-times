@@ -107,11 +107,10 @@ var verdicts = []string{verdictRight, verdictWrong, verdictUnsaid, verdictOpinio
 // stated by none, from 0 to 1, how likely it gives a number to something
 // else by that number's own lines, mixed. The rest is what Go sees by
 // itself: a number at another scale than the sources', scaled, see offScale,
-// one given to who may only have told it, told, see onlyTold, and one called
-// near a record it is far under, near, see nearsRecord.
+// and one given to who may only have told it, told, see onlyTold.
 type ruling struct {
 	wrong, unsaid, mixed float64
-	scaled, told, near   bool
+	scaled, told         bool
 }
 
 // off is how likely something is wrong with the sentence at all.
@@ -123,7 +122,7 @@ func (r ruling) off() float64 {
 }
 
 // doubted says the sentence is to be written as the sources have it.
-func (r ruling) doubted() bool { return r.told || r.near || r.off() >= doubtAt }
+func (r ruling) doubted() bool { return r.told || r.off() >= doubtAt }
 
 // red says the sentence is marked: the sources surely say otherwise. That
 // it mixes a number up is enough for a doubt and never for red, since the
@@ -412,28 +411,11 @@ func ParseMends(answer string, at []int) ([]mend, error) {
 // settled is the ruling r on the sentence text with what Go sees by itself,
 // since the model reads over both: a number at another scale than in the
 // sources, whose amounts are pool, is wrong, see offScale, and one that a
-// line of sources says who only told is in doubt, see onlyTold, and so is a
-// record called near that is far off, see nearsRecord.
-func settled(text string, r ruling, pool []amount, sources string) ruling {
-	r.scaled, r.told, r.near = offScale(text, pool), onlyTold(text, numberLines(sources, text)), nearsRecord(text, sources)
+// line of lines says who only told is in doubt, see onlyTold.
+func settled(text string, r ruling, pool []amount, lines []string) ruling {
+	r.scaled, r.told = offScale(text, pool), onlyTold(text, lines)
 	return r
 }
-
-// nearsRecord says text has a number near a record that sources, by a data
-// story's own findings, have it far under: "Fraxtal token value nears previous
-// records" at 96 % under. Write headed such drafts now and then in December
-// 2026, and the model read over it. A doubt and no red, since a story can
-// hold two numbers and only one of them be far from its record.
-func nearsRecord(text, sources string) bool {
-	return nearRecord.MatchString(text) && farUnder.MatchString(sources)
-}
-
-// farUnder is how a finding says a number is a quarter or more under its
-// record, see ofRecord in internal/sources/data.
-var (
-	nearRecord = regexp.MustCompile(`(?i)\b(?:near(?:s|ed|ing)?|approach(?:es|ed|ing)?|clos(?:e to|es in on|ing in on))\b.*\b(?:records?|highs?|peaks?)\b`)
-	farUnder   = regexp.MustCompile(`It is (?:(?:2[5-9]|[3-9][0-9]) % under|less than 1 % of) its record`)
-)
 
 // offScale says text states an amount the sources, whose amounts are
 // pool, state only a thousand, a million, a billion or a trillion times as
@@ -453,6 +435,48 @@ func offScale(text string, pool []amount) bool {
 	})
 }
 
+// underRecord is drafts with every record called near that the sources, a data
+// story's own findings, have far off told as what it is, nil when there is
+// none: "Gnosis Chain activity nears 2023 record" stood over a blurb that
+// said it was 69 percent under it. Of 36 drafts written in a test in December
+// 2026 four had such a headline. The model that checks the facts read over it,
+// and handed it as a doubt left it as it was, so Go puts it right.
+func underRecord(drafts []store.Draft, sources string) []store.Draft {
+	if !farUnder.MatchString(sources) {
+		return nil
+	}
+	out, found := slices.Clone(drafts), false
+	for i, d := range drafts {
+		for _, text := range append([]string{d.Headline}, Sentences(d.Blurb)...) {
+			m := nearRecord.FindStringSubmatchIndex(text)
+			if m == nil {
+				continue
+			}
+			// The word up to the record stays, "2023" of "2023 record".
+			right := text[:m[2]] + under[strings.ToLower(text[m[2]:m[3]])] + text[m[3]:]
+			out[i].Headline = strings.Replace(out[i].Headline, text, right, 1)
+			out[i].Blurb = strings.Replace(out[i].Blurb, text, right, 1)
+			found = true
+		}
+	}
+	if !found {
+		return nil
+	}
+	return out
+}
+
+// farUnder is how a finding says a number is a quarter or more under its
+// record, see ofRecord in internal/sources/data. nearRecord is a sentence that
+// has it near, and under what each of its words becomes.
+var (
+	farUnder   = regexp.MustCompile(`It is (?:(?:2[5-9]|[3-9][0-9]) % under|less than 1 % of) its record`)
+	nearRecord = regexp.MustCompile(`(?i)\b(nears|nearing|near|approaches|approaching|closes in on|close to) (?:[\w'’-]+ ){0,4}(?:records?|highs?|peaks?)\b`)
+	under      = map[string]string{
+		"nears": "stays under", "approaches": "stays under", "closes in on": "stays under",
+		"nearing": "still under", "approaching": "still under", "near": "under", "close to": "under",
+	}
+)
+
 // look asks the check c of its sentences and counts and times it in r. What
 // Go sees by itself comes before the model's word, see settled. It says
 // whether an answer that reads came. A check of no sentence asks nothing.
@@ -467,7 +491,7 @@ func (e *Editor) look(ctx context.Context, r *Result, c factCheck) ([]ruling, bo
 	}
 	pool := amounts(c.sources)
 	for i, s := range c.all {
-		rulings[i] = settled(s.text, rulings[i], pool, c.sources)
+		rulings[i] = settled(s.text, rulings[i], pool, numberLines(c.sources, s.text))
 	}
 	return rulings, true
 }
@@ -564,6 +588,9 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 	ctx, checking := trace.Start(ctx, "check the facts")
 	defer checking.EndWith(&err)
 	c := check(drafts)
+	if right := underRecord(drafts, c.sources); right != nil {
+		drafts, c = right, check(right)
+	}
 	rulings, ok := e.lookTwice(ctx, r, c)
 	if !ok {
 		err, r.CheckEnd = errUnchecked, CheckUnanswered
@@ -904,7 +931,7 @@ func Sure(answer, sources string, says []string) ([]bool, error) {
 	pool := amounts(sources)
 	out := make([]bool, len(says))
 	for i, s := range says {
-		out[i] = !settled(s, rulings[i], pool, sources).doubted()
+		out[i] = !settled(s, rulings[i], pool, numberLines(sources, s)).doubted()
 	}
 	return out, nil
 }

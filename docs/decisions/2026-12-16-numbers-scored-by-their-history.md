@@ -216,6 +216,9 @@ So:
 - A number a tenth or more under its record says by how much. Given the two
   numbers alone, drafts had $35 million "near" a record of $802 million, and
   the fact check called none of them red.
+- Told so, Write still headed 2 of 12 drafts with "nears its record", at 69 %
+  and 35 % under it. From a quarter under it on, the check of a draft writes
+  "stays under" in its place, `underRecord` in `internal/stories/backed.go`.
 - A share of a list of fewer than twenty is a share of all of it. A kind of
   DEX says what it is.
 
