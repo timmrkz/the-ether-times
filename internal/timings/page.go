@@ -233,6 +233,10 @@ func (r *Reading) ended(key string, g *going) {
 	b := g.begin
 	run := Run{Key: key, Name: b.Name, Began: b.Began.UnixMilli(), MS: b.MS, End: b.End, Build: b.Build, Story: b.Story, at: b.Began, batch: b.After == true}
 	var model, waits []span
+	if does(b.Name) == Models {
+		// The language model loaded ahead of any ask is a run by itself.
+		model = append(model, spanOf(b))
+	}
 	for _, s := range g.steps {
 		switch {
 		case s.Name == readSources:

@@ -385,6 +385,17 @@ func TestAStoryStillWorkedOnDidNotWaitTooLong(t *testing.T) {
 	}
 }
 
+// The language model loaded as the app opens is a run by itself, and its
+// time is the model's, not everything else.
+func TestLoadingTheModelIsTheModelsTime(t *testing.T) {
+	f := &file{app: "a"}
+	f.ran(noon, step{name: "load the language model", ms: 3000, end: trace.Stopped})
+	p := page(t, "a", f)
+	if r := p.Runs[0]; r.Model != 3000 || r.End != trace.Stopped || len(p.Out) != 0 {
+		t.Errorf("the load is %+v, and what stands out %+v", r, p.Out)
+	}
+}
+
 func TestLongWaitsAreNamedWithWhatTheyWaitedFor(t *testing.T) {
 	f := &file{app: "a"}
 	find := f.ran(noon, step{name: "find sources", ms: 900_000, end: trace.Running})
