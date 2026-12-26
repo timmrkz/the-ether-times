@@ -40,13 +40,22 @@ const (
 // is taken and its answer lost, once, as a dropped connection loses it,
 // and one named in refuse fails before it is taken.
 type site struct {
-	mu     sync.Mutex
-	posts  map[string]map[string]any
-	next   int
-	sends  int
-	tests  []string
-	lose   map[string]bool
-	refuse map[string]int
+	mu    sync.Mutex
+	posts map[string]map[string]any
+	next  int
+	sends int
+	// tests are the emails of posts that are never on the site, each with
+	// whom it went to. members are who there is, by the address.
+	tests   []string
+	members map[string]map[string]any
+	// forgets has the site keep every post for everybody, whatever a call
+	// asks for, and resets has it take whom a test is for from the call that
+	// publishes it alone. failures are what the inboxes said of its emails.
+	forgets, resets bool
+
+	failures []any
+	lose     map[string]bool
+	refuse   map[string]int
 	// deleted is a call before which every post was deleted in Ghost.
 	deleted string
 	// segments are who each email went to.
@@ -58,7 +67,14 @@ type site struct {
 }
 
 func newSite() *site {
-	return &site{posts: map[string]map[string]any{}, next: 100, lose: map[string]bool{}, refuse: map[string]int{}}
+	return &site{posts: map[string]map[string]any{}, next: 100, lose: map[string]bool{}, refuse: map[string]int{}, members: map[string]map[string]any{
+		"editor@example.org": member(1), "reader@example.org": member(2), "another@example.org": member(3),
+	}}
+}
+
+// member is a subscriber to the brief.
+func member(n int) map[string]any {
+	return map[string]any{"id": fmt.Sprintf("%024x", n), "newsletters": []any{map[string]any{"id": "letter"}}, "email_suppression": map[string]any{"suppressed": false}}
 }
 
 func said(w http.ResponseWriter, status int, message string) {
@@ -107,13 +123,15 @@ func (f *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path = strings.TrimSuffix(path, "/")
 	q := r.URL.Query()
 	var in struct {
-		Posts  []map[string]any `json:"posts"`
-		Emails []string         `json:"emails"`
+		Posts []map[string]any `json:"posts"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&in)
 	call := r.Method + " " + strings.Split(path, "/")[0]
 	if q.Get("newsletter") != "" {
 		call = "send"
+		if f.posts[strings.TrimPrefix(path, "posts/")]["email_only"] == true && in.Posts[0]["status"] == "scheduled" {
+			call = "hold"
+		}
 	}
 	f.calls = append(f.calls, call)
 	if f.deleted == call {
@@ -138,7 +156,7 @@ func (f *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && path == "users/me":
 		answer(map[string]any{"users": []any{map[string]any{"email": "editor@example.org"}}})
 	case r.Method == http.MethodGet && path == "newsletters":
-		answer(map[string]any{"newsletters": []any{map[string]any{"slug": "default-newsletter"}}})
+		answer(map[string]any{"newsletters": []any{map[string]any{"id": "letter", "slug": "default-newsletter"}}})
 	case r.Method == http.MethodPost && path == "posts":
 		f.next++
 		id := fmt.Sprintf("%024x", f.next)
@@ -150,19 +168,23 @@ func (f *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && path == "posts":
 		list := []any{}
 		for _, p := range f.posts {
-			if q.Get("filter") == fmt.Sprintf("slug:'%s'+status:%s", p["slug"], p["status"]) {
+			slug, _ := p["slug"].(string)
+			if q.Get("filter") == fmt.Sprintf("slug:'%s'+status:%s", slug, p["status"]) ||
+				q.Get("filter") == "slug:~^'test-of-brief-'+status:[draft,scheduled,sent]" && strings.HasPrefix(slug, "test-of-brief-") {
 				list = append(list, p)
 			}
 		}
 		answer(map[string]any{"posts": list})
-	case r.Method == http.MethodPost && strings.HasPrefix(path, "email_previews/posts/"):
-		p := f.posts[strings.TrimPrefix(path, "email_previews/posts/")]
-		if p == nil {
-			said(w, http.StatusNotFound, "Post not found.")
-			return
+	case r.Method == http.MethodGet && path == "members":
+		list := []any{}
+		for email, m := range f.members {
+			if q.Get("filter") == "email:'"+email+"'" {
+				list = append(list, m)
+			}
 		}
-		f.tests = append(f.tests, strings.Join(in.Emails, " ")+": "+p["title"].(string))
-		w.WriteHeader(http.StatusNoContent)
+		answer(map[string]any{"members": list})
+	case r.Method == http.MethodGet && strings.HasSuffix(path, "/recipient-failures"):
+		answer(map[string]any{"failures": f.failures})
 	case strings.HasPrefix(path, "posts/"):
 		id := strings.TrimPrefix(path, "posts/")
 		p := f.posts[id]
@@ -213,11 +235,42 @@ func (f *site) put(w http.ResponseWriter, p, in map[string]any, q url.Values) {
 	if p["status"] == "published" {
 		p["url"] = "https://times.ghost.io/" + p["slug"].(string) + "/"
 	}
+	if p["email_only"] == true {
+		f.putTest(p, q)
+		return
+	}
 	if q.Get("newsletter") == "default-newsletter" && was == "draft" && p["status"] != "draft" {
 		f.sends++
 		f.segments = append(f.segments, q.Get("email_segment"))
 		if p["status"] == "published" {
 			p["email"] = map[string]any{"status": "pending", "submitted_at": now.Format(time.RFC3339)}
+		}
+	}
+}
+
+// putTest is put for a post that is never on the site: it keeps whom it is
+// for as it is first given a newsletter, everybody when no one is named,
+// and is emailed to them as it is published.
+func (f *site) putTest(p map[string]any, q url.Values) {
+	if q.Get("newsletter") == "default-newsletter" && p["newsletter"] == nil {
+		p["newsletter"], p["email_segment"] = true, "all"
+		if to := q.Get("email_segment"); to != "" && !f.forgets {
+			p["email_segment"] = to
+		}
+	}
+	if p["status"] != "published" || p["newsletter"] == nil {
+		return
+	}
+	if f.resets {
+		p["email_segment"] = "all"
+		if to := q.Get("email_segment"); to != "" {
+			p["email_segment"] = to
+		}
+	}
+	p["status"], p["email"] = "sent", map[string]any{"id": first, "status": "submitted", "delivered_count": 0}
+	for email, m := range f.members {
+		if p["email_segment"] == "all" || p["email_segment"] == "id:'"+m["id"].(string)+"'" {
+			f.tests = append(f.tests, email+": "+p["title"].(string))
 		}
 	}
 }
@@ -521,57 +574,6 @@ func TestASendGhostDoesNotHaveIsNotMadeAgain(t *testing.T) {
 	}
 }
 
-// A test goes to the address of the person whose token it is alone, and
-// leaves no post behind, sent or not.
-func TestATestGoesToTheUserAlone(t *testing.T) {
-	t.Parallel()
-	f := newSite()
-	p, id := publisher(t, f)
-	to, err := p.Test(t.Context(), id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Whose it was is said, since Ghost never says whether it arrived.
-	if to != "editor@example.org" {
-		t.Errorf("the test is said to have gone to %q", to)
-	}
-	if len(f.tests) != 1 || f.tests[0] != "editor@example.org: Thursday's brief · No. 1 · 24 December" || f.sends != 0 || f.held() != 0 {
-		t.Errorf("tests %q, %d emails, %d posts left", f.tests, f.sends, f.held())
-	}
-	f.refuse["POST email_previews"] = http.StatusTooManyRequests
-	if _, err := p.Test(t.Context(), id); err == nil || !strings.Contains(err.Error(), "about ten test emails an hour") {
-		t.Errorf("a test too many answered %v", err)
-	}
-	if f.held() != 0 {
-		t.Errorf("a test that did not go left %d posts", f.held())
-	}
-	// One Ghost does not remove is told of, and the test went all the same.
-	var kept error
-	p.Service.(*Ghost).Kept = func(err error) { kept = err }
-	f.refuse["DELETE posts"] = http.StatusInternalServerError
-	if _, err := p.Test(t.Context(), id); err != nil || kept == nil {
-		t.Errorf("a test whose post stays answered %v, and told of %v", err, kept)
-	}
-}
-
-// A test goes to the address of Settings alone where there is one.
-func TestATestGoesWhereSettingsSays(t *testing.T) {
-	t.Parallel()
-	f := newSite()
-	p, id := publisher(t, f)
-	to := "reader@example.org"
-	p.Service.(*Ghost).TestTo = func() string { return to }
-	for _, want := range []string{"reader@example.org", "editor@example.org"} {
-		if went, err := p.Test(t.Context(), id); err != nil || went != want {
-			t.Errorf("a test for %q went to %q, %v", to, went, err)
-		}
-		to = ""
-	}
-	if len(f.tests) != 2 || !strings.HasPrefix(f.tests[0], "reader@example.org: ") || !strings.HasPrefix(f.tests[1], "editor@example.org: ") || f.sends != 0 {
-		t.Errorf("tests %q and %d emails", f.tests, f.sends)
-	}
-}
-
 // A refusal by what the site may do says so in Ghost's words, not that
 // the token is wrong: both are a 403.
 func TestARefusalOfTheSiteIsNotTheTokens(t *testing.T) {
@@ -680,7 +682,8 @@ func FuzzParse(f *testing.F) {
 }
 
 // Publish pressed, drafts kept and a test sent from several goroutines
-// at once still send the brief once and make one post.
+// at once still send the brief once and make one post of it, and one of
+// the test sent last.
 func TestPublishFromSeveralGoroutines(t *testing.T) {
 	t.Parallel()
 	f := newSite()
@@ -701,7 +704,7 @@ func TestPublishFromSeveralGoroutines(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	if f.sends != 1 || f.held() != 1 || len(f.tests) != 2 {
+	if f.sends != 1 || f.held() != 2 || len(f.tests) != 2 {
 		t.Errorf("%d emails, %d posts, %d tests", f.sends, f.held(), len(f.tests))
 	}
 }

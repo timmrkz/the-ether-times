@@ -69,10 +69,10 @@ Ghost takes a staff access token, at the foot of your own profile in Ghost
 Admin, and the address of that admin, which ends in `ghost.io`. Typed on
 Ghost's tile, your own domain does too: the app asks it once, with no
 token, for the `ghost.io` address behind it and keeps that. The key of
-an integration does not do: Ghost lets it send no test email. The token
-can do what you can do on the site, so make a new one there, which ends
-the old one, when it may have been seen. Then switch Ghost on under
-Publish to.
+an integration does not do: it cannot say whose it is, and a test goes to
+you. The token can do what you can do on the site, so make a new one
+there, which ends the old one, when it may have been seen. Then switch
+Ghost on under Publish to.
 
 The brief starts with its lead story and the subject says its day, so in
 Ghost Admin, under Settings, Newsletters, switch off the newsletter's own
@@ -81,12 +81,13 @@ and the links to comments. Every post on the site names its author, the
 person whose token it is. For no person's name there, change the full name
 in that profile to the publication's.
 Do it before the first brief goes out, and send a test to see it. A test
-goes to the address in Send tests to on Ghost's tile, or to the one you
-sign in to Ghost with while that is empty. An inbox on the domain the
-brief is sent from may refuse it, so use one elsewhere. The head of the
-preview names where it went. The test says `[TEST]` before its subject,
-and Ghost sends about ten an hour. It leaves nothing to see in Ghost,
-which says that it took the test and never whether it arrived.
+goes out as the brief does, to one subscriber alone, with `[TEST]` before
+its subject. So the address in Send tests to on Ghost's tile, or while that
+is empty the one you sign in to Ghost with, has to subscribe to your site.
+The head of the preview says where the test went and, about five minutes
+later, whether it was delivered. One the inbox refused says why in a toast.
+Delivered and not to be seen, it lies with the spam. Ghost shows the last
+test among its posts, as an email that is not on the site.
 
 ## 6. Before the first build
 

@@ -9,7 +9,10 @@ import (
 
 // Sentences is text cut into its sentences, in their order, each without
 // the space around it, and none of them empty. A line's end ends one too,
-// see SentenceEnds, so each stands word for word on one line of text.
+// see SentenceEnds, so each stands word for word on one line of text. A
+// small letter after a full stop goes on with the sentence here, since this
+// reads web pages too. The drafts on screen are cut by sentences in
+// lib/brief.ts, where the user's own full stop ends one all the same.
 func Sentences(text string) []string {
 	var out []string
 	from := 0

@@ -374,6 +374,7 @@ func (s *EtherTimes) previewOf(id string) (review.Preview, error) {
 		return p, err
 	}
 	p.Places.Farcaster = p.Places.Farcaster && s.farcasterOn()
+	p.Test = s.tested.of(id)
 	if slices.ContainsFunc(p.Threads, func(t review.PreviewThread) bool {
 		return slices.ContainsFunc(t.Posts, func(post review.PreviewPost) bool { return !post.Posted })
 	}) && s.publisher().Shareable(id) != nil {

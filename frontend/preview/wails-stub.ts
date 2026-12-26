@@ -200,9 +200,9 @@ const editorSettings = [
   { key: "story_count_max", value: 12, description: "The most stories a brief aims for", kind: "number", group: "brief", min: 1 },
   { key: "reading_seconds", value: 90, description: "The longest the brief may take to read, in seconds", kind: "number", group: "brief", min: 0 },
   { key: "blurb_words", value: 40, description: "How many words a blurb has, from 10 to 80. The language model writes to it and keeps every draft, a little shorter or longer. Your own edits are never held to it", kind: "number", group: "brief", min: 0 },
-  { key: "publish_ghost", value: !location.search.includes("substack"), description: "Publish puts the brief on your Ghost site and emails every subscriber. A test email goes to the one address in Send tests to alone, or while that is empty to the one on your own profile in Ghost, with [TEST] before its subject", kind: "switch", group: "publish" },
+  { key: "publish_ghost", value: !location.search.includes("substack"), description: "Publish puts the brief on your Ghost site and emails every subscriber. A test email goes out the same way to the one subscriber in Send tests to alone, with [TEST] before its subject, and the preview says whether it was delivered", kind: "switch", group: "publish" },
   { key: "ghost_address", value: "", description: "The address of your Ghost Admin, like theethertimes.ghost.io. Type your own domain and the app finds the ghost.io address behind it", kind: "text", group: "publish" },
-  { key: "ghost_test_to", value: "", description: "The address a test email goes to, any inbox of yours. Empty for the one on your own profile in Ghost", kind: "text", group: "publish" },
+  { key: "ghost_test_to", value: "", description: "The address a test email goes to. It has to subscribe to your site, since a test goes out as the brief does. Empty for the one on your own profile in Ghost", kind: "text", group: "publish" },
   { key: "publish_substack", value: location.search.includes("substack"), description: "Substack lets no app post. Copy the subject and the email from the preview, with the pointer on either, paste them into a new post on Substack and send it there. Publish then marks the brief sent", kind: "switch", group: "publish" },
   { key: "publish_x", value: true, description: "Once the brief went out, it is posted on X as a thread, a post for each story from the top of the brief down, with no links. Sent now or marked sent, it is posted at once. Sent at a set time, it is posted when you press Post the rest", kind: "switch", group: "publish" },
   { key: "publish_farcaster", value: location.search.includes("farcaster"), description: "Once the brief went out, it is cast on Farcaster as a thread, a cast for each story from the top of the brief down, the first in the channel, with no links. Sent now or marked sent, it is cast at once. Sent at a set time, it is cast when you press Post the rest", kind: "switch", group: "publish" },
@@ -1185,7 +1185,7 @@ const Answers = {
         stubBrief.tests++;
         (window as any).__tests = stubBrief.tests;
         if (stubBrief.step === "") stubBrief.step = "draft";
-        return { ...stubPreview(), test_to: "editor@example.org" };
+        return { ...stubPreview(), test: { to: "editor@example.org", at: new Date().toISOString(), status: "underway" } };
       case "Publish":
         if (stubBrief.step === "sending" || stubBrief.step === "scheduled" || stubBrief.step === "sent") throw new Error("the brief went out already");
         if (args[1] !== (args[0] ? stubPreview().version : stubPreview().version_now)) throw new Error("the brief changed since you looked at it, as the work after a collection went on. Look at it again in Preview, then publish");

@@ -3,7 +3,7 @@
 // internal/brief, as plain values with no page in them, so each is
 // tested on its own.
 
-import type { DraftCard, Finding, Preview, PreviewThread, Step } from "./api";
+import type { DraftCard, Finding, Preview, PreviewTest, PreviewThread, Step } from "./api";
 
 // The reading time of the brief against its cap, as the bar over the
 // list says it, see the spec's Today: the words, and how much of the
@@ -58,8 +58,12 @@ export function live(cards: DraftCard[], editing: number | null): number | null 
 // ellipsis, with what closes a quote or a bracket after it, where the
 // next word starts with a capital, a figure, an opening quote or an @,
 // or has a capital in it, as stETH and zkSync do, and at a line typed.
-// A full stop after an initial or a short form the news uses, U.S.,
-// Inc. or Sen., ends no sentence.
+// Before a small word one ends there too, right after its mark: Tim put a
+// full stop between two sentences on 26 December 2026, left the small
+// letter after it, and could only drag them as one. A mark in a quote,
+// “is it?” he asked, or an ellipsis goes on there. A full stop after an
+// initial or a short form the news uses, U.S., Inc. or Sen., ends no
+// sentence.
 export function sentences(text: string): string[] {
   const out: string[] = [];
   let start = 0;
@@ -67,8 +71,9 @@ export function sentences(text: string): string[] {
     const cut = m.index + m[0].length;
     if (m[1] && !m[2].includes("\n")) {
       const next = /^\S*/.exec(text.slice(cut))?.[0] ?? "";
-      if (next && !/^[\p{Lu}\d"“'‘($€£@]|\p{Lu}/u.test(next)) continue;
-      if (m[1].startsWith(".") && SHORT.test(text.slice(start, m.index))) continue;
+      const before = text.slice(start, m.index);
+      if (next && !/^[\p{Lu}\d"“'‘($€£@]|\p{Lu}/u.test(next) && (!/^[.!?]$/.test(m[1]) || !/^\p{L}/u.test(next) || SHORTER.test(before))) continue;
+      if (m[1].startsWith(".") && SHORT.test(before)) continue;
     }
     out.push(text.slice(start, cut));
     start = cut;
@@ -97,6 +102,10 @@ export function spans(text: string): { words: string; start: number; end: number
 // The words before a full stop that ends no sentence: an initial, and
 // the short forms of countries, companies, months, titles and numbers.
 const SHORT = /(?:^|[\s(“"])(?:\p{Lu}|(?:\p{Lu}\.)+\p{Lu}|Inc|Ltd|Corp|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|Mr|Mrs|Ms|Dr|Prof|Sen|Rep|Gov|Gen|Jr|Sr|St|No|[Aa]pprox|vs|e\.g|i\.e)$/u;
+
+// Those that may end a sentence too, so they end none only before a small
+// word: "at 5 p.m. on Friday", "Lido, Aave, etc. and".
+const SHORTER = /(?:^|[\s(“"])(?:(?:\p{L}\.)+\p{L}|\p{L}|etc|al|cf|ca|est|incl|excl|max|min|avg|Co|Bros)$/u;
 
 // joined is the picked card's blurb with a sentence of another draft
 // put at its end, one space between them, see Drafts.
@@ -321,14 +330,13 @@ export function wentWords(step: Step, at: string | undefined, now: Date): string
   return when ? `Sent ${when}` : "Sent";
 }
 
-// testWords is the last test in the head of the preview: the address
-// Ghost sent it to, the one on the user's profile there, so he knows which
-// inbox to look in, and when. Ghost says it took the test, never that
-// it arrived. The time stands last, so it is cut before the address
-// where the room runs out.
-export function testWords(test: { at: Date; to: string }): string {
-  const at = test.at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  return `Test sent${test.to ? ` to ${test.to}` : ""} at ${at}`;
+// testWords is the last test in the head of the preview: which it was, by
+// its time, what became of it, never more than Ghost has heard, and the
+// address, so the user knows which inbox to look in.
+export function testWords(test: PreviewTest): string {
+  const at = new Date(test.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const became = { underway: "on its way to", delivered: "delivered to", refused: "refused by", unheard: "went out, nothing heard from" }[test.status];
+  return `Test of ${at} ${became} ${test.to}`;
 }
 
 // later says the time to send at is still ahead, so Publish can offer to

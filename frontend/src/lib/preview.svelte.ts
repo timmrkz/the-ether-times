@@ -51,12 +51,6 @@ class PreviewState {
     if (t?.posting && this.again !== p.brief && !this.reposting) return null;
     return t;
   }
-  // The brief the last test was of, kept with its time, so another
-  // brief chosen by the arrows never says it.
-  private test_ = $state<{ brief: string; at: Date; to: string } | null>(null);
-  get tested(): { at: Date; to: string } | null {
-    return this.test_ && this.test_.brief === today.now?.brief ? this.test_ : null;
-  }
   // What the split button by Preview does, kept between runs of the app:
   // test, his own address only, as often as Tim likes, or all, every
   // subscriber, which asks first. Tim asked for a kept choice so he can
@@ -261,7 +255,6 @@ class PreviewState {
     try {
       if (await today.unsaved("nothing was sent")) return;
       this.now = await api.testEmail();
-      this.test_ = { brief: this.now.brief, at: new Date(), to: this.now.test_to ?? "" };
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
     } finally {

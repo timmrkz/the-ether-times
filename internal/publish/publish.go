@@ -75,10 +75,40 @@ type Service interface {
 	// then on, which Read gives as SendAt, whatever its status says.
 	// ErrGone when the service has no post id any more, and sent nothing.
 	Send(ctx context.Context, id string, p Post, at time.Time) error
-	// Test sends p to the test address only, marks its subject as a
-	// test's, and gives that address.
-	Test(ctx context.Context, p Post) (string, error)
+	// Test sends p to the test address only, the way Send does, and marks
+	// its subject as a test's.
+	Test(ctx context.Context, p Post) (SentTest, error)
+	// Tested says what became of the test id, as far as the service has
+	// heard by now. ErrGone when it has none any more, as once the next
+	// test was sent.
+	Tested(ctx context.Context, id string) (Arrival, error)
 }
+
+// SentTest is a test email the service took: the post it went as and the address it
+// went to.
+type SentTest struct{ ID, To string }
+
+// Arrival is what became of a test.
+type Arrival struct {
+	Status string
+	// Why is what the inbox or the service said against it: why it was
+	// refused, or, underway, why it was not taken yet, "" for nothing.
+	Why string
+}
+
+const (
+	// ArrivalUnderway is a test nothing was heard of yet, or one the inbox
+	// asked to be sent again later, which the service does by itself.
+	ArrivalUnderway = "underway"
+	// ArrivalDelivered is a test the inbox's server took. Whether it lies
+	// with the spam, nobody is told.
+	ArrivalDelivered = "delivered"
+	// ArrivalRefused is a test that never arrives.
+	ArrivalRefused = "refused"
+	// ArrivalUnheard is a test nothing more will be heard of, so nobody
+	// knows whether it arrived.
+	ArrivalUnheard = "unheard"
+)
 
 // ErrOut is a brief that is out already, or on its way.
 var ErrOut = store.ErrOut
@@ -536,12 +566,12 @@ func (p *Publisher) Settle(ctx context.Context, id string) (store.Brief, error) 
 // send, dated today, and a brief that went out is the email as it went:
 // only where it goes differs, as Tim asked on 11 December 2026, when a
 // test dated by the send day read 14 December on the 11th, and what the
-// service writes before its subject to mark it a test. It gives the
-// address the test went to, which is the service's to choose.
-func (p *Publisher) Test(ctx context.Context, id string) (string, error) {
+// service writes before its subject to mark it a test. The address the
+// test went to is the service's to choose.
+func (p *Publisher) Test(ctx context.Context, id string) (SentTest, error) {
 	b, err := p.Store.Brief(id)
 	if err != nil {
-		return "", err
+		return SentTest{}, err
 	}
 	day := p.Store.Now()
 	if b.Out() {
@@ -551,7 +581,7 @@ func (p *Publisher) Test(ctx context.Context, id string) (string, error) {
 	}
 	post, _, err := PostAt(p.Store, &b, day)
 	if err != nil {
-		return "", err
+		return SentTest{}, err
 	}
 	if b.Out() && b.Sent != nil {
 		// A brief that went out is tested as it went, so Tim can see
@@ -559,9 +589,9 @@ func (p *Publisher) Test(ctx context.Context, id string) (string, error) {
 		// never get it twice, as he picked on 11 December 2026.
 		post.Subject, post.HTML = b.Sent.Subject, b.Sent.HTML
 	}
-	to, err := p.Service.Test(ctx, post)
+	sent, err := p.Service.Test(ctx, post)
 	if err != nil {
-		return "", fmt.Errorf("the test email could not be sent: %w", err)
+		return SentTest{}, fmt.Errorf("the test email could not be sent: %w", err)
 	}
-	return to, nil
+	return sent, nil
 }

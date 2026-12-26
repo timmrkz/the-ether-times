@@ -60,9 +60,10 @@ type Run struct {
 	// What is left is everything else.
 	Model  int64 `json:"model"`
 	Waited int64 `json:"waited"`
-	// Behind is how long the batch of Find sources after a Collect let the
-	// research go first. It runs last by design, so that is no waiting and
-	// in none of the other numbers, MS neither. 0 for every other run.
+	// Behind is how long the run stood in line while others had their turn.
+	// A queue is no problem of its own: it is gone through sooner when each
+	// run is quicker. So that is no waiting and in none of the other
+	// numbers, MS neither, which is how long the run was worked on.
 	Behind int64 `json:"behind"`
 
 	// batch says it is the batch of Find sources after a Collect.
@@ -236,7 +237,7 @@ func (r *Reading) Page() Page {
 func (r *Reading) ended(key string, g *going) {
 	b := g.begin
 	run := Run{Key: key, Name: b.Name, Began: b.Began.UnixMilli(), MS: b.MS, End: b.End, Build: b.Build, Story: b.Story, at: b.Began, batch: b.After == true}
-	var model, waits, first []span
+	var model, waits, inLine []span
 	if does(b.Name) == Models {
 		// The language model loaded ahead of any ask is a run by itself.
 		model = append(model, spanOf(b))
@@ -250,15 +251,15 @@ func (r *Reading) ended(key string, g *going) {
 			run.Judged++
 		case does(s.Name) == Models:
 			model = append(model, spanOf(s))
-		case s.Name == waitInLine && run.batch:
-			first = append(first, spanOf(s))
+		case s.Name == waitInLine:
+			inLine = append(inLine, spanOf(s))
 		case does(s.Name) == Waits:
 			waits = append(waits, spanOf(s))
 		}
 	}
 	run.Model = covered(model)
 	run.Waited = covered(append(waits, model...)) - run.Model
-	run.Behind = covered(first)
+	run.Behind = covered(inLine)
 	run.MS = max(0, run.MS-run.Behind)
 	r.measure(run, g.steps)
 	if b.Began.Before(r.from) {
@@ -286,7 +287,7 @@ func (r *Reading) count(run Run, b line, steps []line) {
 	b.MS = run.MS
 	tallied(r.steps, run.Name, b)
 	for _, s := range steps {
-		if s.Name == waitInLine && run.batch {
+		if s.Name == waitInLine {
 			continue
 		}
 		t := tallied(r.steps, s.Name, s)

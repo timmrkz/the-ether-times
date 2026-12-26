@@ -31,6 +31,11 @@ type fakeGhost struct {
 	// going keeps the email of a send on its way until it is false, and
 	// stops has Ghost stop it then.
 	going, stops bool
+	// arrival is what became of every test, as Ghost has heard, unread is
+	// why it could not be asked, and faulty has the asking panic.
+	arrival publish.Arrival
+	unread  error
+	faulty  bool
 }
 
 type fakePost struct {
@@ -113,11 +118,20 @@ func (k *fakeGhost) Send(_ context.Context, id string, _ publish.Post, at time.T
 	return nil
 }
 
-func (k *fakeGhost) Test(_ context.Context, p publish.Post) (string, error) {
+func (k *fakeGhost) Test(_ context.Context, p publish.Post) (publish.SentTest, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.tests = append(k.tests, p.Subject)
-	return "editor@example.org", nil
+	return publish.SentTest{ID: fmt.Sprint("test ", len(k.tests)), To: "editor@example.org"}, nil
+}
+
+func (k *fakeGhost) Tested(context.Context, string) (publish.Arrival, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.faulty {
+		panic("an answer nobody thought of")
+	}
+	return k.arrival, k.unread
 }
 
 // publishingWith is the app after a collection, its brief drafted, with
@@ -226,8 +240,8 @@ func TestABriefIsPublishedOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if test.TestTo != "editor@example.org" {
-		t.Errorf("the preview says the test went to %q", test.TestTo)
+	if test.Test == nil || test.Test.To != "editor@example.org" || test.Test.Status != publish.ArrivalUnderway {
+		t.Errorf("the preview says of the test %+v", test.Test)
 	}
 	if len(ghost.tests) != 1 || ghost.sends != 0 {
 		t.Fatalf("the test email made %d tests and %d sends", len(ghost.tests), ghost.sends)
@@ -377,6 +391,122 @@ func TestASendIsFollowedUntilItsEmailIsOut(t *testing.T) {
 				t.Errorf("the window heard %q once more", <-heard)
 			}
 		})
+	}
+}
+
+// A test is said to be on its way until Ghost has heard what became of it,
+// since one that never came looked like one that did. The preview says it by
+// itself then, and one refused is in a toast too, once, with why, and never
+// with the address: a toast is in the log.
+func TestATestIsFollowedUntilItsInboxAnswers(t *testing.T) {
+	for name, c := range map[string]struct {
+		became publish.Arrival
+		toast  string
+	}{
+		"delivered": {publish.Arrival{Status: publish.ArrivalDelivered}, ""},
+		"refused": {publish.Arrival{Status: publish.ArrivalRefused, Why: "550 editor@example.org: rejected"},
+			"The test email was refused and never arrives. The answer was: 550 that address: rejected"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, ghost := publishingWith(t)
+			ghost.arrival = publish.Arrival{Status: publish.ArrivalUnderway, Why: "451 try again later"}
+			waits, ticks := make(chan time.Duration), make(chan time.Time)
+			s.again = func(d time.Duration) <-chan time.Time { waits <- d; return ticks }
+			toasts, previews := make(chan string, 10), make(chan review.Preview, 10)
+			s.tell = emitterFunc(func(name string, data ...any) bool {
+				switch name {
+				case string(sendStoppedEvent):
+					toasts <- data[0].(string)
+				case string(previewEvent):
+					previews <- data[0].(review.Preview)
+				}
+				return true
+			})
+			s.Previewing(true, 1)
+			if _, err := s.TestEmail(); err != nil {
+				t.Fatal(err)
+			}
+			<-waits
+			ticks <- testNow
+			// Asked again, so nothing was heard yet.
+			<-waits
+			if p, err := s.Preview(); err != nil || p.Test == nil || p.Test.Status != publish.ArrivalUnderway || len(toasts) != 0 {
+				t.Fatalf("on its way the preview says %+v, %v, with %d toasts", p.Test, err, len(toasts))
+			}
+			ghost.mu.Lock()
+			ghost.arrival = c.became
+			ghost.mu.Unlock()
+			ticks <- testNow
+			for p := range previews {
+				if p.Test != nil && p.Test.Status == c.became.Status {
+					break
+				}
+			}
+			close(toasts)
+			if got := <-toasts; got != c.toast {
+				t.Errorf("the toast says %q, want %q", got, c.toast)
+			}
+		})
+	}
+}
+
+// Nothing heard in over an hour is said, with the last answer there was,
+// and the test sent after one is followed in its place.
+func TestATestNothingIsHeardOfSaysSo(t *testing.T) {
+	s, ghost := publishingWith(t)
+	ghost.arrival = publish.Arrival{Status: publish.ArrivalUnderway, Why: "451 try again later"}
+	asked := 0
+	s.again = func(time.Duration) <-chan time.Time {
+		asked++
+		tick := make(chan time.Time, 1)
+		tick <- testNow
+		return tick
+	}
+	toasts := make(chan string, 10)
+	s.tell = emitterFunc(func(name string, data ...any) bool {
+		if name == string(sendStoppedEvent) {
+			toasts <- data[0].(string)
+		}
+		return true
+	})
+	s.tested.begin("test 1", s.newest(), "editor@example.org", testNow)
+	s.followTest(publish.SentTest{ID: "test 0", To: "editor@example.org"}, s.newest())
+	if asked != 1 || len(toasts) != 0 {
+		t.Errorf("the test before was asked of %d times, with %d toasts", asked, len(toasts))
+	}
+	s.followTest(publish.SentTest{ID: "test 1", To: "editor@example.org"}, s.newest())
+	if got := <-toasts; got != "Ghost has not heard in over an hour whether the test email arrived. The last answer of the inbox was: 451 try again later" || len(toasts) != 0 {
+		t.Errorf("the toast says %q, and %d more", got, len(toasts))
+	}
+	stands := func(what, want string) {
+		t.Helper()
+		if p, err := s.Preview(); err != nil || p.Test == nil || p.Test.Status != want {
+			t.Errorf("%s the preview says %+v, %v, want %q", what, p.Test, err, want)
+		}
+	}
+	stands("with nothing heard", publish.ArrivalUnheard)
+
+	// Ghost out of reach the whole time is not Ghost having heard nothing.
+	ghost.unread = errors.New("no network")
+	s.tested.begin("test 2", s.newest(), "editor@example.org", testNow)
+	s.followTest(publish.SentTest{ID: "test 2", To: "editor@example.org"}, s.newest())
+	if got := <-toasts; got != "Ghost could not be asked in over an hour whether the test email arrived." {
+		t.Errorf("out of reach the toast says %q", got)
+	}
+	stands("out of reach", publish.ArrivalUnheard)
+
+	// One removed in Ghost is not on its way any more, and no failure.
+	ghost.unread = publish.ErrGone
+	s.tested.begin("test 3", s.newest(), "editor@example.org", testNow)
+	s.followTest(publish.SentTest{ID: "test 3", To: "editor@example.org"}, s.newest())
+	stands("once removed", publish.ArrivalUnheard)
+
+	// A fault ends the following and not the app.
+	ghost.faulty = true
+	s.tested.begin("test 4", s.newest(), "editor@example.org", testNow)
+	s.followTest(publish.SentTest{ID: "test 4", To: "editor@example.org"}, s.newest())
+	if len(toasts) != 0 {
+		t.Errorf("a test removed or a fault says %q", <-toasts)
 	}
 }
 

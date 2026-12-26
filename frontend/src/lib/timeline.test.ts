@@ -1,10 +1,29 @@
 // One run drawn step by step, see lib/timeline.ts.
 import { describe, expect, it } from "vitest";
 import type { TimedStep } from "./api";
-import { ticks, tickSaid, timeline } from "./timeline";
+import { sinceItsTurn, ticks, tickSaid, timeline } from "./timeline";
 
 const step = (id: string, inside: string, name: string, at: number, ms: number, more: Partial<TimedStep> = {}): TimedStep => ({ id, in: inside, name, does: "", at, ms, end: "done", ask: "", source: 0, story: "", ...more });
 const root = step("r", "", "collect", 0, 1000);
+
+// A story behind others is drawn from when its turn came, and not as a sliver
+// at the end of its queue.
+describe("a run that stood in line", () => {
+  const turn = (at: number) => [step("t", "r", "a turn", at, 90), step("p", "t", "read a page", at + 10, 20)];
+  it("is drawn from its turn on", () => {
+    const cut = sinceItsTurn([step("r", "", "research", 0, 1090), step("l", "r", "wait in line", 0, 1000, { does: "wait" }), ...turn(1000)], 1090);
+    expect(cut).toEqual({ steps: [step("r", "", "research", 0, 90), ...turn(0)], ms: 90 });
+  });
+
+  it("keeps the steps of one that was in line again between its own", () => {
+    const steps = [step("r", "", "find sources", 0, 500), step("t", "r", "follow the trails", 0, 400), step("l", "t", "wait in line", 100, 200, { does: "wait" })];
+    expect(sinceItsTurn(steps, 500)).toEqual({ steps, ms: 500 });
+  });
+
+  it("has nothing to draw when it was stopped there", () => {
+    expect(sinceItsTurn([step("r", "", "research", 0, 700), step("l", "r", "wait in line", 0, 700, { does: "wait" })], 700)).toEqual({ steps: [step("r", "", "research", 0, 0)], ms: 1 });
+  });
+});
 
 describe("the rows of a run", () => {
   it("put steps that ran beside each other in lanes of one row, each in the first that is free", () => {

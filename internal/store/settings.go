@@ -68,9 +68,9 @@ const (
 	// December 2026. Ghost takes the brief by its API, in Kit's place, as
 	// Tim asked on 24 December 2026, off until its site is set up, and
 	// GhostAddress is the host of that site's admin. GhostTestTo is the
-	// address a test email goes to, "" for the one on the user's own profile
-	// there, whose inbox may not take mail from its own domain, as Tim
-	// found on 25 December 2026. Substack has no way
+	// address a test email goes to, a subscriber's, since a test goes out as
+	// the brief does, "" for the one on the user's own profile there.
+	// Substack has no way
 	// for an app to post, so the brief is handed to it by the clipboard,
 	// see internal/publish. SubstackAddress is the address of the
 	// publication on Substack, its host alone. PublishX posts the brief
@@ -165,9 +165,9 @@ var Defaults = []Default{
 	{"story_count_max", "12", "The most stories a brief aims for", GroupBrief},
 	{"reading_seconds", "90", "The longest the brief may take to read, in seconds", GroupBrief},
 	{"blurb_words", "40", "How many words a blurb has, from 10 to 80. The language model writes to it and keeps every draft, a little shorter or longer. Your own edits are never held to it", GroupBrief},
-	{PublishGhost, "false", "Publish puts the brief on your Ghost site and emails every subscriber. A test email goes to the one address in Send tests to alone, or while that is empty to the one on your own profile in Ghost, with [TEST] before its subject", GroupPublish},
+	{PublishGhost, "false", "Publish puts the brief on your Ghost site and emails every subscriber. A test email goes out the same way to the one subscriber in Send tests to alone, with [TEST] before its subject, and the preview says whether it was delivered", GroupPublish},
 	{GhostAddress, `""`, "The address of your Ghost Admin, like theethertimes.ghost.io. Type your own domain and the app finds the ghost.io address behind it", GroupPublish},
-	{GhostTestTo, `""`, "The address a test email goes to, any inbox of yours. Empty for the one on your own profile in Ghost", GroupPublish},
+	{GhostTestTo, `""`, "The address a test email goes to. It has to subscribe to your site, since a test goes out as the brief does. Empty for the one on your own profile in Ghost", GroupPublish},
 	{PublishSubstack, "false", "Substack lets no app post. Copy the subject and the email from the preview, with the pointer on either, paste them into a new post on Substack and send it there. Publish then marks the brief sent", GroupPublish},
 	{PublishX, "true", "Once the brief went out, it is posted on X as a thread, a post for each story from the top of the brief down, with no links. Sent now or marked sent, it is posted at once. Sent at a set time, it is posted when you press Post the rest", GroupPublish},
 	{PublishFarcaster, "false", "Once the brief went out, it is cast on Farcaster as a thread, a cast for each story from the top of the brief down, the first in the channel, with no links. Sent now or marked sent, it is cast at once. Sent at a set time, it is cast when you press Post the rest", GroupPublish},

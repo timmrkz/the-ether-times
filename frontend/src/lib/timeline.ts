@@ -65,6 +65,19 @@ function without(spans: Span[], holes: Span[]): Span[] {
 
 const span = (s: TimedStep): Span => [s.at, s.at + s.ms];
 
+// The steps of a run of ms as they went once its turn came: a wait in line
+// before anything else began is no part of the drawing, or it would press
+// the work it waited for into the edge.
+export function sinceItsTurn(steps: TimedStep[], ms: number): { steps: TimedStep[]; ms: number } {
+  const inLine = (s: TimedStep) => s.name === "wait in line";
+  const began = Math.min(...steps.filter((s) => s.in && !inLine(s)).map((s) => s.at));
+  const waits = steps.filter((s) => inLine(s) && s.at + s.ms <= began);
+  if (!waits.length) return { steps, ms };
+  const by = Math.max(...waits.map((s) => s.at + s.ms));
+  const left = steps.filter((s) => !waits.includes(s)).map((s) => (s.in ? { ...s, at: s.at - by } : { ...s, ms: Math.max(0, s.ms - by) }));
+  return { steps: left, ms: Math.max(1, ms - by) };
+}
+
 // The rows of a run of ms. A step so short that it could not be seen is
 // left out, with what is in it: hardly is how short, a share of the run.
 export const hardly = 0.002;

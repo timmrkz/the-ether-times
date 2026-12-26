@@ -817,7 +817,7 @@ func (s *EtherTimes) publisher() *publish.Publisher {
 					return to
 				},
 				Kept: func(err error) {
-					theLog.line(zerolog.WarnLevel, "brief").Err(err).Msg("the post of a test email stays in Ghost as a draft")
+					theLog.line(zerolog.WarnLevel, "brief").Err(err).Msg("the post of a test email could not be removed from Ghost")
 				}}
 		}
 		s.publishing = &publish.Publisher{Store: s.store.data, Service: s.service, Networks: s.networks, Posted: s.previewChanged}
@@ -845,28 +845,6 @@ func (s *EtherTimes) sent(id, what string, fn func(ctx context.Context) error) (
 	}
 	s.storiesChanged()
 	return s.previewOf(id)
-}
-
-// TestEmail sends the brief as it is now to Tim's own address
-// only, see store.GhostTestTo, and a brief that went out as it went, as often as Tim likes.
-// The preview says which address that was, and the log never does.
-func (s *EtherTimes) TestEmail() (review.Preview, error) {
-	if !s.ghostOn() {
-		return review.Preview{}, errGhostOff
-	}
-	id := s.shown()
-	if id == "" {
-		return review.Preview{}, errors.New("there is no brief yet")
-	}
-	var to string
-	p, err := s.sent(id, "test email", func(ctx context.Context) (err error) {
-		to, err = s.publisher().Test(ctx, id)
-		return err
-	})
-	if err == nil {
-		p.TestTo = to
-	}
-	return p, err
 }
 
 // errGhostOff is a send through Ghost with Ghost switched off in

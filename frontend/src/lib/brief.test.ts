@@ -106,12 +106,13 @@ describe("the brief", () => {
     expect(later(new Date(2026, 11, 11, 9, 0).toISOString(), now)).toBe(false);
   });
 
-  // A test names the inbox it went to, which Ghost chooses: a test with
-  // no email to be found, on 25 December 2026, said only its time.
-  test("says when a test went and to which address", () => {
-    const at = new Date(2026, 11, 25, 22, 49);
-    expect(testWords({ at, to: "editor@example.org" })).toBe("Test sent to editor@example.org at 22:49");
-    expect(testWords({ at, to: "" })).toBe("Test sent at 22:49");
+  // A test that never came said "Test sent", on 25 and 26 December 2026.
+  test("says which address a test went to and never more of it than is known", () => {
+    const test = { at: new Date(2026, 11, 26, 21, 50).toISOString(), to: "editor@example.org" };
+    expect(testWords({ ...test, status: "underway" })).toBe("Test of 21:50 on its way to editor@example.org");
+    expect(testWords({ ...test, status: "delivered" })).toBe("Test of 21:50 delivered to editor@example.org");
+    expect(testWords({ ...test, status: "refused" })).toBe("Test of 21:50 refused by editor@example.org");
+    expect(testWords({ ...test, status: "unheard" })).toBe("Test of 21:50 went out, nothing heard from editor@example.org");
   });
 
   test("tells the checks that failed from those still running", () => {
@@ -297,7 +298,13 @@ describe("sentences of a draft", () => {
       ["The U.S. Treasury and Circle Inc. agreed on Dec. 3. Then it shipped.", ["The U.S. Treasury and Circle Inc. agreed on Dec. 3. ", "Then it shipped."]],
       ["He said “it works.” Then it broke.", ["He said “it works.” ", "Then it broke."]],
       ["Vitalik B. Buterin wrote it, e.g. here. 40 % agreed.", ["Vitalik B. Buterin wrote it, e.g. here. ", "40 % agreed."]],
-      ["A line typed\nand the next. lower case goes on.", ["A line typed\n", "and the next. lower case goes on."]],
+      ["A line typed\nand the next. lower case is one too.", ["A line typed\n", "and the next. ", "lower case is one too."]],
+      // A full stop typed in place of a semicolon, report of 26 December
+      // 2026, and what a small word goes on after.
+      ["It drained $85.6 million in corporate money. this exploit is 26% of its Q3 EBITDA.", ["It drained $85.6 million in corporate money. ", "this exploit is 26% of its Q3 EBITDA."]],
+      ["Is it safe? nobody knows! not yet.", ["Is it safe? ", "nobody knows! ", "not yet."]],
+      ["“Is it safe?” he asked. It fell at 5 p.m. on Friday… and the U.S. regulator, Inc. and etc. and so on (approx. half) agreed.", ["“Is it safe?” he asked. ", "It fell at 5 p.m. on Friday… and the U.S. regulator, Inc. and etc. and so on (approx. half) agreed."]],
+      ["It fell at 5 p.m. The rest held, Lido etc. Then it ended.", ["It fell at 5 p.m. ", "The rest held, Lido etc. ", "Then it ended."]],
       ["Ends with a stop.\nnew line starts low", ["Ends with a stop.\n", "new line starts low"]],
       ["Sen. Warren and Rep. Emmer wrote No. 4, approx. 30 pages. Approx. half agreed.", ["Sen. Warren and Rep. Emmer wrote No. 4, approx. 30 pages. ", "Approx. half agreed."]],
       ["Lido grew. stETH rose. zkSync and ePBS too. @vitalik said so… Then it ended.", ["Lido grew. ", "stETH rose. ", "zkSync and ePBS too. ", "@vitalik said so… ", "Then it ended."]],

@@ -112,14 +112,17 @@ A test writes a few lines and checks the page.
 - **What stands out** looks at every run of the days, also where a card has a
   day a point. It is six things at most, a list of rules in `outliers.go`:
   what failed or was cut off, a source that held up a Collect, one that is
-  the slowest of most Collects, a story that waited longer than it was
-  worked on, an ask that waited long, and a run far from usual. What cost
+  the slowest of most Collects, an ask that waited long, and a run far from usual. What cost
   the most time altogether comes first.
 - **A run is one stretch of time split three ways**: the language model at
   work, something waited while it was not, and the rest. What runs beside
-  each other is counted once. Find sources after a Collect lets the
-  research go first by design, so that is no waiting and none of its time,
-  as the user said on 26 December 2026. The run says it beside its time.
+  each other is counted once.
+- **A queue is no problem.** What stood in line, a story behind others or
+  Find sources behind the research, is no waiting and none of the run's
+  time, since "the question is just how quickly the items get worked on",
+  as the user said on 26 December 2026. A queue gets shorter by quicker
+  work alone, and that is what the page measures. A run is drawn from when
+  its turn came, and nothing on the page says how long it stood in line.
 
 ## What follows
 

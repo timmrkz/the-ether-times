@@ -6,9 +6,10 @@
 // one email in one step or not at all, and a post never gets a second.
 //
 // The calls are signed with a staff access token, made on a person's own
-// profile in Ghost, since Ghost sends no test email for the key of an
-// integration. The token never goes out itself: it signs a pass good for
-// a few minutes.
+// profile in Ghost. The token never goes out itself: it signs a pass good
+// for a few minutes.
+//
+// A test goes the way the brief does, see test.go.
 //
 // Every answer is untrusted, read by parse, which is fuzzed.
 package ghost
@@ -28,6 +29,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"ethertimes/internal/brief"
@@ -64,9 +66,12 @@ type Ghost struct {
 	// TestTo is the address a test goes to by Settings, "" for the one of
 	// the person whose token it is, and so is nil.
 	TestTo func() string
-	// Kept hears why the post of a test could not be removed again, nil
-	// for nobody.
+	// Kept hears why the post of a test could not be removed, nil for
+	// nobody.
 	Kept func(error)
+	// testing makes one Test at a time, since each removes the posts of
+	// those before it.
+	testing sync.Mutex
 }
 
 var _ publish.Service = (*Ghost)(nil)
@@ -79,10 +84,18 @@ type post struct {
 	URL         string  `json:"url"`
 	PublishedAt *string `json:"published_at"`
 	UpdatedAt   string  `json:"updated_at"`
+	// EmailOnly is a post that is never on the site, and Segment who its
+	// email goes to, set as it is scheduled or published.
+	EmailOnly bool   `json:"email_only"`
+	Segment   string `json:"email_segment"`
 	// Email is the email the post went out as, nil for none.
 	Email *struct {
+		ID          string  `json:"id"`
 		Status      string  `json:"status"`
+		Error       *string `json:"error"`
 		SubmittedAt *string `json:"submitted_at"`
+		// Delivered is how many inboxes took it, as far as Ghost heard.
+		Delivered int `json:"delivered_count"`
 	} `json:"email"`
 }
 
@@ -100,6 +113,8 @@ type draft struct {
 	Slug       string `json:"slug,omitempty"`
 	Status     string `json:"status"`
 	Visibility string `json:"visibility"`
+	// EmailOnly keeps the post of a test off the site.
+	EmailOnly bool `json:"email_only,omitempty"`
 	// PublishedAt is the time a post is scheduled for, null for now, and
 	// left out of a draft.
 	PublishedAt json.RawMessage `json:"published_at,omitempty"`
@@ -135,14 +150,20 @@ var notSlug = regexp.MustCompile(`[^a-z0-9]+`)
 func (g *Ghost) Create(ctx context.Context, p publish.Post) (string, error) {
 	d := draftOf(p)
 	d.Slug = slugOf(p.Marker)
+	made, err := g.make(ctx, d)
+	return made.ID, err
+}
+
+// make makes the post d and gives it as Ghost holds it.
+func (g *Ghost) make(ctx context.Context, d draft) (post, error) {
 	var made posts
 	if err := g.call(ctx, http.MethodPost, "/posts/?source=html&formats=plaintext", map[string][]draft{"posts": {d}}, &made); err != nil {
-		return "", err
+		return post{}, err
 	}
 	if len(made.Posts) != 1 || !isID(made.Posts[0].ID) {
-		return "", errors.New("Ghost made the draft and named no ID for it")
+		return post{}, errors.New("Ghost made the draft and named no ID for it")
 	}
-	return made.Posts[0].ID, nil
+	return made.Posts[0], nil
 }
 
 // Update makes the draft id equal to p.
@@ -267,18 +288,11 @@ func timeOf(s string) time.Time {
 
 // Send publishes the post id at at and emails it to every subscriber of
 // the site's first active newsletter, in the order of Ghost's settings,
-// which is the one Ghost itself takes by default.
+// which is the one Ghost itself takes by default, see newsletter.
 func (g *Ghost) Send(ctx context.Context, id string, p publish.Post, at time.Time) error {
-	var answer struct {
-		Newsletters []struct {
-			Slug string `json:"slug"`
-		} `json:"newsletters"`
-	}
-	if err := g.call(ctx, http.MethodGet, "/newsletters/?limit=1&filter=status:active", nil, &answer); err != nil {
+	letter, err := g.newsletter(ctx)
+	if err != nil {
 		return err
-	}
-	if len(answer.Newsletters) != 1 || answer.Newsletters[0].Slug == "" {
-		return errors.New("Ghost has no active newsletter to email the brief with. Look at Newsletters in Ghost's settings")
 	}
 	d := draftOf(p)
 	d.Status, d.PublishedAt = "published", json.RawMessage("null")
@@ -288,55 +302,28 @@ func (g *Ghost) Send(ctx context.Context, id string, p publish.Post, at time.Tim
 		}
 		d.Status, d.PublishedAt = "scheduled", json.RawMessage(at.UTC().Format(`"2006-01-02T15:04:05.000Z"`))
 	}
-	return g.change(ctx, id, d, "&email_segment=all&newsletter="+url.QueryEscape(answer.Newsletters[0].Slug))
+	return g.change(ctx, id, d, "&email_segment=all&newsletter="+url.QueryEscape(letter.Slug))
 }
 
-// Test sends p to the address TestTo gives, or to the one of the person
-// whose token it is, and to nobody else. Ghost sends a test of a post, so one is made for it and
-// removed again, and writes [TEST] before its subject itself. Ghost
-// answers once it handed the test on to be delivered, and never says
-// whether it arrived, so the address is given for the user to look at.
-func (g *Ghost) Test(ctx context.Context, p publish.Post) (string, error) {
-	to := ""
-	if g.TestTo != nil {
-		to = g.TestTo()
-	}
-	if to == "" {
-		var err error
-		if to, err = g.mine(ctx); err != nil {
-			return "", err
-		}
-	}
-	p.Marker = "Test of " + p.Marker
-	id, err := g.Create(ctx, p)
-	if err != nil {
-		return "", err
-	}
-	// The post goes again however the test ended, and one that stays is a
-	// draft nobody sees but the user, so its removal failing is no failure
-	// of the test, and is only in the log.
-	defer func() {
-		if err := g.call(context.WithoutCancel(ctx), http.MethodDelete, "/posts/"+id+"/", nil, nil); err != nil && g.Kept != nil {
-			g.Kept(err)
-		}
-	}()
-	return to, g.call(ctx, http.MethodPost, "/email_previews/posts/"+id+"/", map[string][]string{"emails": {to}}, nil)
+// newsletter is one of the site's newsletters.
+type newsletter struct {
+	ID   string `json:"id"`
+	Slug string `json:"slug"`
 }
 
-// mine is the address of the person whose token it is.
-func (g *Ghost) mine(ctx context.Context) (string, error) {
-	var me struct {
-		Users []struct {
-			Email string `json:"email"`
-		} `json:"users"`
+// newsletter is the newsletter the brief is emailed with, the site's first
+// active one.
+func (g *Ghost) newsletter(ctx context.Context) (newsletter, error) {
+	var answer struct {
+		Newsletters []newsletter `json:"newsletters"`
 	}
-	if err := g.call(ctx, http.MethodGet, "/users/me/", nil, &me); err != nil {
-		return "", err
+	if err := g.call(ctx, http.MethodGet, "/newsletters/?limit=1&filter=status:active", nil, &answer); err != nil {
+		return newsletter{}, err
 	}
-	if len(me.Users) != 1 || me.Users[0].Email == "" {
-		return "", errors.New("Ghost did not say whose token it is, so the test has nowhere to go")
+	if len(answer.Newsletters) != 1 || answer.Newsletters[0].Slug == "" {
+		return newsletter{}, errors.New("Ghost has no active newsletter to email the brief with. Look at Newsletters in Ghost's settings")
 	}
-	return me.Users[0].Email, nil
+	return answer.Newsletters[0], nil
 }
 
 // isID says id is an ID Ghost gives, 24 hexadecimal digits, so nothing
@@ -450,7 +437,7 @@ func parse(status int, raw []byte, into any) error {
 		case status == http.StatusForbidden && kind != hostLimit:
 			return fmt.Errorf("Ghost does not allow this with that token: %s. It has to be the staff access token of your own profile in Ghost, not the key of an integration", or(said, "no reason given"))
 		case status == http.StatusTooManyRequests:
-			return fmt.Errorf("Ghost asks to wait. It sends about ten test emails an hour: %s", or(said, "no reason given"))
+			return fmt.Errorf("Ghost asks to wait before it is asked again: %s", or(said, "no reason given"))
 		case said != "":
 			return fmt.Errorf("Ghost says: %s", said)
 		}

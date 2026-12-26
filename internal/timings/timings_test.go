@@ -216,9 +216,6 @@ func TestTheDaysAreTheMacs(t *testing.T) {
 	if len(m.Points) != 2 || m.Points[0].Value != 1000 || m.Points[1].Value != 3000 || m.Points[1].Run != slow || m.Points[1].Of != 3 {
 		t.Errorf("research a day is %+v", m.Points)
 	}
-	if m := measure(t, p, "line"); m.Points[1].Value != 5000 {
-		t.Errorf("the line a day is %+v", m.Points)
-	}
 }
 
 func TestTheLanguageModelIsMeasuredByTheDay(t *testing.T) {
@@ -376,12 +373,28 @@ func TestTheModelsTimeIsSaidByTheRun(t *testing.T) {
 	}
 }
 
-// A story just out of the line has not had its work yet.
-func TestAStoryStillWorkedOnDidNotWaitTooLong(t *testing.T) {
+// Stories behind others in line are a queue and nothing that stands out, as
+// the user said on 26 December 2026: what counts is how quickly each is
+// worked on, so that is what every number of a research says.
+func TestAQueueIsNoProblem(t *testing.T) {
 	f := &file{app: "a"}
-	f.ran(noon, step{name: "research", end: trace.Running, in: []step{{name: "wait in line", ms: 180_000}, {name: "a turn", at: 180_000, ms: 20_000}}})
-	if p := page(t, "a", f); len(p.Out) != 0 {
+	for i := range int64(4) {
+		line := i * 340_000
+		f.ran(noon, step{name: "research", ms: line + 90_000, in: []step{{name: "wait in line", ms: line}, {name: "a turn", at: line, ms: 90_000}}})
+	}
+	p := page(t, "a", f)
+	if len(p.Out) != 0 {
 		t.Errorf("what stands out is %+v", p.Out)
+	}
+	for i, r := range p.Runs {
+		if r.MS != 90_000 || r.Waited != 0 {
+			t.Errorf("run %d took %d ms, %d of them waiting, want its 90,000 of work", i, r.MS, r.Waited)
+		}
+	}
+	for _, s := range p.Steps {
+		if s.Name == "wait in line" || s.Name == "research" && s.Most != 90_000 {
+			t.Errorf("Steps says %+v", s)
+		}
 	}
 }
 
@@ -400,9 +413,6 @@ func TestTheBatchBehindTheResearchDidNotWait(t *testing.T) {
 	}
 	if r := p.Runs[0]; r.MS != 90_000 || r.Waited != 0 || r.Behind != 1_246_000 {
 		t.Errorf("the run says %d ms, %d of them waiting, %d behind the research", r.MS, r.Waited, r.Behind)
-	}
-	if n := len(measure(t, p, "line").Points); n != 0 {
-		t.Errorf("%d days have a story that waited in line, want none", n)
 	}
 	for _, s := range p.Steps {
 		if s.Name == "wait in line" || s.Name == "find sources" && s.Most != 90_000 {
@@ -428,9 +438,8 @@ func TestLongWaitsAreNamedWithWhatTheyWaitedFor(t *testing.T) {
 	behind := strings.TrimPrefix(find, "a/")
 	f.ran(noon, step{name: "write", ms: 300_000, in: []step{{name: "ask", ms: 290_000, more: `"ask":"one"`, in: []step{
 		{name: "wait for a slot", ms: 270_000, more: fmt.Sprintf(`"behind":"%s %s"`, behind, behind)}}}}})
-	f.ran(noon, step{name: "research", ms: 700_000, in: []step{{name: "wait in line", ms: 500_000}}})
 	p := page(t, "a", f)
-	if len(p.Out) != 2 || p.Out[0].Kind != Line || p.Out[0].MS != 500_000 || p.Out[1].Kind != Slot || p.Out[1].Name != "find sources" {
+	if len(p.Out) != 1 || p.Out[0].Kind != Slot || p.Out[0].Name != "find sources" {
 		t.Errorf("what stands out is %+v", p.Out)
 	}
 	if len(p.Behind) != 1 || p.Behind[0].Name != "find sources" || p.Behind[0].All != 270_000 {

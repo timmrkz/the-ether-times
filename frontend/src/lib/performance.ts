@@ -68,7 +68,6 @@ const words: Record<string, { label: string; of: (p: Pick<MeasurePoint, "of">) =
   find: { label: "Find sources", of: () => "a press", up: "slower", down: "faster" },
   batch: { label: "Find sources after Collect", of: () => "a batch", up: "slower", down: "faster" },
   research: { label: "Research", of: () => "a story", up: "slower", down: "faster" },
-  line: { label: "Waiting in line", of: () => "a story", up: "longer", down: "shorter" },
   write: { label: "Write", of: () => "a story", up: "slower", down: "faster" },
   polish: { label: "Polish", of: () => "a card", up: "slower", down: "faster" },
   dictate: { label: "Dictate", of: () => "from Stop to the words", up: "slower", down: "faster" },
@@ -189,8 +188,6 @@ export function outLine(o: Outlier, p: PerformancePage): OutLine {
       return { what: `${sourceNamed(p.sources, o.source)} held up ${o.times > 1 ? `${o.times} Collects` : "a Collect"}`, amount: `${seconds(o.ms)} of ${seconds(o.of)}`, when: at(o.at), to: run };
     case "slowest":
       return { what: `${sourceNamed(p.sources, o.source)} is the slowest source of most Collects`, amount: `up to ${seconds(o.ms)}`, when: `${o.times} of ${o.of} Collects`, to: { tab: "steps", step: "read a source" } };
-    case "line":
-      return { what: o.times > 1 ? `${o.times} stories waited behind others for longer than they were worked on` : "A story waited behind others for longer than it was worked on", amount: `${seconds(o.ms)} of ${seconds(o.of)}`, when: at(o.at), to: run };
     case "slot":
       return { what: `${o.times > 1 ? `${o.times} asks` : "An ask"} of the language model waited${o.name ? ` behind ${o.name.split(" and ").map(named).join(" and ")}` : ""}`, amount: seconds(o.ms), when: at(o.at), to: run };
     case "far":

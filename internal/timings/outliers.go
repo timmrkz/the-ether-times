@@ -18,8 +18,6 @@ const (
 	Held Kind = "held"
 	// Slowest is a source that is the slowest of most Collects.
 	Slowest Kind = "slowest"
-	// Line is a story that waited in line for longer than it was worked on.
-	Line Kind = "line"
 	// Slot is an ask that waited long for a slot of the language model.
 	Slot Kind = "slot"
 	// Far is a run far slower than is usual, by the measure Name.
@@ -63,8 +61,7 @@ const (
 	// and heldPart how much of the reading, one part in heldPart.
 	heldFrom = 5 * time.Second
 	heldPart = 4
-	// lineFrom and slotFrom are how long a wait has to be to be named.
-	lineFrom = 2 * time.Minute
+	// slotFrom is how long an ask has to wait for the model to be named.
 	slotFrom = 30 * time.Second
 	// heldFew is how many sources that go on after the others still count
 	// as holding up a Collect, rather than being its ordinary end.
@@ -101,15 +98,6 @@ func (r *Reading) notice(run Run, steps []line) {
 		case readSource:
 			if s.Source != 0 && run.Name == collecting {
 				read = append(read, s)
-			}
-		case waitInLine:
-			// A story still worked on has not had all its work yet, and only
-			// a story waits in line, see Run.Behind.
-			if run.End == trace.Running || run.End == Cut || run.Name != researching {
-				continue
-			}
-			if rest := run.MS - s.MS; s.MS >= lineFrom.Milliseconds() && s.MS > rest {
-				r.stands(run, Outlier{Kind: Line, MS: s.MS, Of: run.MS})
 			}
 		case waitForSlot:
 			if s.MS >= slotFrom.Milliseconds() {

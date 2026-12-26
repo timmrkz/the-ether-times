@@ -928,6 +928,43 @@ func TestASentenceTheSecondPartGoesOnFromIsToldOnce(t *testing.T) {
 	}
 }
 
+// No draft holds a semicolon, whatever the model wrote, so every sentence
+// can be dragged on its own: the user's report of 26 December 2026, whose
+// four drafts on Coinbase all had one. The first is the third of them.
+func TestADraftHoldsNoSemicolon(t *testing.T) {
+	t.Parallel()
+	const flaw = "A flaw in the deposit-processing layer allowed attackers to drain an estimated $85.6 million in corporate money"
+	for _, c := range []struct{ wrote, want string }{
+		{flaw + "; this exploit represents nearly 26% of the company's Q3 adjusted EBITDA.", flaw + ". This exploit represents nearly 26% of the company's Q3 adjusted EBITDA."},
+		{"Lido paused; it's the second pause; however, funds are safe.", "Lido paused. It's the second pause. However, funds are safe."},
+		{"Lido paused ; stETH fell;40% left.", "Lido paused. stETH fell. 40% left."},
+		{"Three grew: Aave, to $5 billion; Lido, to $3 billion; and Sky.", "Three grew: Aave, to $5 billion, Lido, to $3 billion, and Sky."},
+		{"The team said “we paused; funds are safe” on X.", "The team said “we paused, funds are safe” on X."},
+		{"The team said \"It broke. We paused; funds are safe\" on X.", "The team said \"It broke. We paused, funds are safe\" on X."},
+		{"It filed in the U.S.; the court paused it at 3 p.m.; nobody knows why.", "It filed in the U.S., the court paused it at 3 p.m., nobody knows why."},
+		{"Is it safe?; nobody knows.; it paused.;", "Is it safe? Nobody knows. It paused."},
+		{"Two chains (Base; Arbitrum) paused. Both are back；users can trade;", "Two chains (Base, Arbitrum) paused. Both are back. Users can trade."},
+	} {
+		d, err := ParseDrafts(fmt.Sprintf(`{"drafts":[{"headline":"Coinbase loses cash; users safe","blurb":%q}]}`, c.wrote), 40)
+		if err != nil || len(d) != 1 || d[0].Blurb != c.want || d[0].Headline != "Coinbase loses cash, users safe" {
+			t.Errorf("%q reads %+v, %v, want %q", c.wrote, d, err, c.want)
+		}
+		if got, err := ParsePolish(fmt.Sprintf(`{"blurb":%q}`, c.wrote)); err != nil || got != c.want {
+			t.Errorf("the polish %q reads %q, %v, want %q", c.wrote, got, err, c.want)
+		}
+	}
+	// In two parts, as the model writes them, the first said again.
+	d, err := ParseDrafts(fmt.Sprintf(`{"drafts":[{"headline":"Bug leads to theft","tells":%q,"joined":%q}]}`, flaw+".", flaw+"; this exploit was big."), 200)
+	if err != nil || len(d) != 1 || d[0].Blurb != flaw+". This exploit was big." {
+		t.Errorf("in two parts it reads %+v, %v", d, err)
+	}
+	// A mending takes the place of one sentence, so it stays one.
+	m, err := ParseMends(`{"mends":[{"n":1,"says":"It paused.","instead":"Lido paused; funds are safe."}]}`, []int{0})
+	if err != nil || len(m) != 1 || m[0].instead != "Lido paused, funds are safe." {
+		t.Errorf("a mending reads %+v, %v, want one sentence", m, err)
+	}
+}
+
 // Now and then the model ends a text with ” in place of ", and goes on
 // within it. What comes after is no part of the draft, in one piece or in
 // two, and a quote the draft opened itself stays.
