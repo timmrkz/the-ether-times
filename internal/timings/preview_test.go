@@ -38,7 +38,13 @@ func aWeek() *file {
 			opened := at.Add(-time.Duration(60-50*half) * time.Minute)
 			f.app, f.mac = fmt.Sprintf("a%d", i+1), aMac(opened, at.Add(33*time.Minute+10*time.Second), d)
 			f.build = previewBuilds[i]
-			f.ran(opened, step{name: loading, ms: vary(7800, 2600, i)})
+			// The window stood empty once, the day before the last.
+			screen := vary(90, 60, i)
+			if i == 11 {
+				screen = 1420
+			}
+			f.ran(opened, opens(screen))
+			f.ran(opened.Add(3*time.Second), step{name: loading, ms: vary(7800, 2600, i)})
 			read := make([]int64, 48)
 			for s := range read {
 				read[s] = vary(300+int64(s)*180, 900, s+i)
@@ -97,6 +103,22 @@ func aWeek() *file {
 		f.ran(noon.AddDate(0, 0, -d).Add(9*time.Hour), step{name: "find sources", ms: vary(310_000, 60_000, d), more: `"after":false`, in: []step{{name: "follow the trails", ms: 40_000}, {name: "ask the sites", at: 40_000, ms: 180_000, more: `"sites":48`}, {name: "read what was found", at: 220_000, ms: 80_000}}})
 	}
 	return f
+}
+
+// opens is a start of the app whose window waited screen for the screen.
+func opens(screen int64) step {
+	return step{name: "open the app", ms: 480 + screen, more: `"updated":true`, in: []step{
+		{name: "start the program", ms: 80},
+		{name: "set up the app", at: 80, ms: 120},
+		{name: "load the page", at: 200, ms: 200},
+		{name: "draw the window", at: 400, ms: 80 + screen, in: []step{
+			{name: "bring up the window", at: 400, ms: 20},
+			{name: "wait for Today", at: 420, ms: 30},
+			{name: "wait for a frame", at: 450, ms: 20},
+			{name: "wait for the app", at: 470, ms: 10},
+			{name: "wait for the screen", at: 480, ms: screen},
+		}},
+	}}
 }
 
 // behind is what an ask says of the run it waited behind.

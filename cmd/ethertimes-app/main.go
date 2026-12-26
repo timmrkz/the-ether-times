@@ -90,6 +90,7 @@ top of the repository, which builds the interface first, then start <code>bin/et
 </main></body></html>`
 
 func main() {
+	mainRan := time.Now()
 	// Started by the build before, to see that the system loads this
 	// program and every library it links, before it goes in, see
 	// trial.go. Getting here is all it asks.
@@ -288,6 +289,12 @@ func main() {
 	darkBehind(svc.window, "app")
 	watchSight(svc.window)
 	theLog.sayUse(macUsed(svc.window))
+	// How long the window stands empty, and what waits until it does not,
+	// see opening.go.
+	_, updated := readTrial(appFolder())
+	svc.opening = newOpening(theTimes.On(context.Background()), time.Now, programStarted(), mainRan, updated)
+	svc.opening.watch(svc.window)
+	go svc.opening.waitAtMost(time.After(drawnWithin))
 	svc.window.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
 		leave.closing()
 		svc.report.closeWindow("app")
@@ -304,7 +311,7 @@ func main() {
 		theLog.line(zerolog.InfoLevel, "model").Msg("stopped a llama-server the last run of the app left behind")
 	}
 	go svc.keeping.run(st)
-	svc.keeping.ask()
+	svc.modelsAtStart()
 	// The system's first answer about the microphone is slow, so it is
 	// asked now rather than at the first Dictate, see listening.ready.
 	go svc.listening.ready()
@@ -352,6 +359,9 @@ type EtherTimes struct {
 	// the title bar and its buttons, and the watch that follows them.
 	window *application.WebviewWindow
 	chrome *chromeWatch
+	// How this start of the app goes until Today is on the screen, see
+	// opening.go. nil in a test.
+	opening *opening
 	// The same for the report window, the one made last, see bugs.go.
 	reportChrome atomic.Pointer[chromeWatch]
 	store        *store

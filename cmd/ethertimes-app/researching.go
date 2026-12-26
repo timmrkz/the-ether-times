@@ -751,13 +751,16 @@ func (s *EtherTimes) researchAtStart() {
 	if len(ids) == 0 {
 		return
 	}
-	// It starts once the window first asks for Today, so the window
-	// hears each story's place in the line, see resuming.
+	// It starts once the window first asked for Today, so the window
+	// hears each story's place in the line, see resuming, and once Today
+	// is drawn, since it loads the models, see opening.afterDrawn.
 	s.resuming.hold(func() {
-		theLog.line(zerolog.InfoLevel, "research").Int("stories", len(ids)).Msg("the research a Relaunch ended starts again")
-		s.researchAll(brief, ids, func(id string) workAs {
-			m := marks[slices.Index(ids, id)]
-			return workAs{research: true, taken: m.Taken, byApp: m.ByApp, resumed: true}
+		s.opening.afterDrawn(func() {
+			theLog.line(zerolog.InfoLevel, "research").Int("stories", len(ids)).Msg("the research a Relaunch ended starts again")
+			s.researchAll(brief, ids, func(id string) workAs {
+				m := marks[slices.Index(ids, id)]
+				return workAs{research: true, taken: m.Taken, byApp: m.ByApp, resumed: true}
+			})
 		})
 	})
 }
