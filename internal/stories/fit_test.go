@@ -43,9 +43,10 @@ func distinctWords(mark string, n int) string {
 // with twice the room, issue 72. Every ask of its round fits now, the
 // ask again with the drafts kept and the fact check too, and so does a
 // data story's with eight long findings beside research at its caps.
-// The pages give way first, then the blurbs, then a researched story's
-// findings, the first last and only from its end, and the note, the items, the research and the
-// drafts before never do.
+// The pages give way first, then the blurbs, then the items beside a research,
+// then a researched story's findings, the first last and only from its end.
+// The note, the items of a story with no research, the research and the drafts
+// before never do.
 func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 	t.Parallel()
 	words := BlurbWords(1000)
