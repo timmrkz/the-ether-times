@@ -1079,8 +1079,8 @@ export interface BuildChange {
 export type Ending = "done" | "failed" | "stopped" | "running" | "cut";
 
 // A run: how long the language model worked in it, model, and how much
-// more of it something waited, waited. behind is how long Find sources after
-// a Collect let the research go first, which is in no other number.
+// more of it something waited, waited. behind is how long it stood in line
+// while others had their turn, which is in no other number.
 export interface TimedRunRow {
   key: string;
   name: string;
@@ -1154,7 +1154,7 @@ export interface MeasurePoint {
 
 // One thing that stands out, at its worst, see outliers.go.
 export interface Outlier {
-  kind: "held" | "slowest" | "line" | "slot" | "far" | "failed" | "cut" | "keeps";
+  kind: "held" | "slowest" | "slot" | "far" | "failed" | "cut" | "keeps";
   name: string;
   source: number;
   ms: number;

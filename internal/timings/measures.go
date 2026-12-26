@@ -66,7 +66,6 @@ var measured = []Measure{
 	{Key: "find", Unit: Millis},
 	{Key: "batch", Unit: Millis},
 	{Key: "research", Unit: Millis, Daily: true},
-	{Key: "line", Unit: Millis, Daily: true},
 	{Key: "write", Unit: Millis, Daily: true},
 	{Key: "polish", Unit: Millis, Daily: true},
 	{Key: "dictate", Unit: Millis, Daily: true},
@@ -110,7 +109,6 @@ func (r *Reading) measure(run Run, steps []line) {
 		}
 		r.points[key] = append(r.points[key], Point{At: run.Began, Value: float64(ms), Run: run.Key, Of: of, Build: run.Build})
 	}
-	inLine := int64(0)
 	for _, s := range steps {
 		if s.End != trace.Done {
 			continue
@@ -126,12 +124,6 @@ func (r *Reading) measure(run Run, steps []line) {
 			}
 		case loading:
 			perRun("load", s.MS, 0)
-		case waitInLine:
-			inLine += s.MS
-			// Only a story waits in line, see Run.Behind.
-			if run.Name == researching {
-				r.daily("line", s.Began, s.MS, run.Key)
-			}
 		case writeRest:
 			r.daily("dictate", run.at, s.MS, run.Key)
 		case asking, waitForSlot, readPrompt, writeAnswer:
@@ -153,8 +145,8 @@ func (r *Reading) measure(run Run, steps []line) {
 			perRun("find", run.MS, 0)
 		}
 	case researching:
-		perRun("research", run.MS-inLine, 0)
-		r.daily("research", run.at, run.MS-inLine, run.Key)
+		perRun("research", run.MS, 0)
+		r.daily("research", run.at, run.MS, run.Key)
 	case writing:
 		perRun("write", run.MS, 0)
 		r.daily("write", run.at, run.MS, run.Key)

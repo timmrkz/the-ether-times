@@ -127,8 +127,8 @@ A test hands a list of times to a function and gets back where they moved.
   nine in ten of those stay within and how many there were. That is what a
   person asks for after an update, and it is not known yet. Said with what half
   of them stay within, every second row was news that was none.
-- **Only parts with a time for each run are looked at.** The memory, the wait
-  in line and what the language model does in a day are not of one build.
+- **Only parts with a time for each run are looked at.** The memory and
+  what the language model does in a day are not of one build.
 - **The builds are named as Updates names them**, by the pull request and the
   commit in the version on the line. A click opens on GitHub the commits it has
   and the build before has not. What only the build before had is not on that
