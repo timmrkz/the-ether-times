@@ -117,7 +117,9 @@ A test writes a few lines and checks the page.
   the most time altogether comes first.
 - **A run is one stretch of time split three ways**: the language model at
   work, something waited while it was not, and the rest. What runs beside
-  each other is counted once.
+  each other is counted once. Find sources after a Collect lets the
+  research go first by design, so that is no waiting and none of its time,
+  as the user said on 26 December 2026. The run says it beside its time.
 
 ## What follows
 

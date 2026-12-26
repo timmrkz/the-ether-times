@@ -156,6 +156,8 @@ class TodayState {
     await this.go(id);
     if (this.now?.brief !== id || !rowOf(this.now, story)) return;
     this.tab = "brief";
+    // A search typed would leave its row out of the list.
+    this.query = "";
     this.show(story);
   }
 

@@ -352,6 +352,8 @@ func TestQuitDuringFindSourcesKeepsWhatItFound(t *testing.T) {
 func TestQuitWhileFindSourcesIsPressedFromSeveralAtOnce(t *testing.T) {
 	w := newWaiting()
 	s, _ := findingWith(t, w)
+	s.finding.batch = w.Find
+	s.finding.line = func(ctx context.Context) (func(), error) { return s.researchTurn.takeBehind(ctx, func(int) {}) }
 	s.FindSources()
 	<-w.began
 	var wg sync.WaitGroup
@@ -361,6 +363,7 @@ func TestQuitWhileFindSourcesIsPressedFromSeveralAtOnce(t *testing.T) {
 				s.FindSources()
 				s.SourceFinding()
 				s.StopFinding()
+				s.finding.after()
 			}
 		})
 	}
@@ -370,6 +373,7 @@ func TestQuitWhileFindSourcesIsPressedFromSeveralAtOnce(t *testing.T) {
 	})
 	wg.Wait()
 	s.finding.runs.Wait()
+	s.finding.after()
 	if st := s.FindSources(); st.Running {
 		t.Errorf("pressed after Quit, Find sources says %+v, want no run", st)
 	}
@@ -445,6 +449,16 @@ func TestTheBatchBeginsOnceItsTurnComes(t *testing.T) {
 		give()
 		if len(batched.began) != 0 {
 			t.Error("the batch ran after the press that covered it")
+		}
+	})
+	t.Run("its line breaks", func(t *testing.T) {
+		s, _ := findingWith(t, newWaiting())
+		s.finding.batch = newWaiting().Find
+		s.finding.line = func(context.Context) (func(), error) { panic("the line broke") }
+		s.finding.after()
+		s.finding.runs.Wait()
+		if s.finding.waiting != nil {
+			t.Error("a batch still waits, so none after a later collection would")
 		}
 	})
 	t.Run("the app quits", func(t *testing.T) {

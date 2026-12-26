@@ -131,8 +131,9 @@ export function shortLink(link: string): string {
 }
 
 // The brief and the story of a link research keeps an earlier brief's story
-// under, brief:2026-12-18/0f94f3f08105806a, see internal/research/earlier.go,
-// null for any other. The second brief of a day is 2026-12-14-2.
+// under, brief:2026-12-18/0f94f3f08105806a, null for any other. The second
+// brief of a day is 2026-12-14-2. Earlier.link in internal/research writes
+// it, and both read internal/research/testdata/earlier.json in their tests.
 export function earlier(link: string): { brief: string; story: string } | null {
   const [, brief, story] = /^brief:(\d{4}-\d\d-\d\d(?:-\d+)?)\/(\w+)$/.exec(link) ?? [];
   return story ? { brief, story } : null;

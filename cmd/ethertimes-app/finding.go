@@ -142,21 +142,34 @@ func (f *finding) after() {
 	theLog.line(zerolog.InfoLevel, "sources").Msg("finding sources after a collection waits for its turn behind the research")
 	go func() {
 		defer f.runs.Done()
+		defer func() {
+			if v := recover(); v != nil {
+				theLog.line(zerolog.ErrorLevel, "sources").Str("stack", string(debug.Stack())).Msgf("the wait of finding sources stopped unexpectedly: %v", v)
+				f.mu.Lock()
+				defer f.mu.Unlock()
+				// Its own wait, never that of a collection since.
+				if ctx.Err() == nil {
+					f.waitNoMore()
+				}
+			}
+		}()
 		give, err := f.line(ctx)
-		if err != nil {
-			return
+		if err == nil {
+			// Each question takes a turn of its own, see
+			// discover.Finder.Behind.
+			give()
 		}
-		// Each question takes a turn of its own, see discover.Finder.Behind.
-		give()
 		f.mu.Lock()
-		called := ctx.Err() != nil
-		if !called {
+		off := ctx.Err() != nil
+		if !off {
 			f.waitNoMore()
 		}
 		f.mu.Unlock()
-		if !called {
-			f.begin(f.batch, true, false)
+		if off || err != nil {
+			theLog.line(zerolog.InfoLevel, "sources").Msg("finding sources after a collection waits no more: Find sources was pressed, or the app quits")
+			return
 		}
+		f.begin(f.batch, true, false)
 	}()
 }
 

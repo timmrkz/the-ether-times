@@ -70,7 +70,7 @@
         </Info>
       </div>
       <p class="muted num">
-        {open.story && of ? `${named(open.name)}, ${at(open.began)}, ` : ""}{seconds(open.ms)}{#if !open.story && of}, {of}{/if}{#if endings[open.end]}, {endings[open.end].toLowerCase()}{/if}
+        {open.story && of ? `${named(open.name)}, ${at(open.began)}, ` : ""}{seconds(open.ms)}{#if open.behind >= 50}, after research went first for {seconds(open.behind)}{/if}{#if !open.story && of}, {of}{/if}{#if endings[open.end]}, {endings[open.end].toLowerCase()}{/if}
       </p>
       <div class="spent" role="group" aria-label="What its time was spent on">
         {#each spent(open) as s (s.key)}
@@ -84,7 +84,7 @@
       {#if problem}
         <p class="bad" role="alert">{problem}</p>
       {:else if steps?.of === open.key}
-        <Timeline steps={steps.run.steps} ms={whole} sources={steps.run.sources} />
+        <Timeline steps={steps.run.steps} ms={whole + open.behind} sources={steps.run.sources} />
       {/if}
     </div>
   {/if}

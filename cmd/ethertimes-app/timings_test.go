@@ -159,38 +159,50 @@ research by taken in
 }
 
 // Write stopped by hand answers without an error, and its line still says
-// it was stopped, as each step of it does. A polish with no card to polish
+// it was stopped, as each step of it does, and so does one the app is
+// closed on, which is no failure either. A polish with no card to polish
 // failed.
 //
 // On the real disk: lumberjack writes the timings and knows only the disk.
 func TestAStoppedWriteIsTimedAsStopped(t *testing.T) {
-	path, _ := testLog(t)
-	s, idle, _ := todayWith(t)
-	s.Collect()
-	ended(t, s, idle)
-	if _, err := theLog.remove(); err != nil {
-		t.Fatal(err)
+	stops := map[string]func(s *EtherTimes, story string) error{
+		"by hand": func(s *EtherTimes, story string) error { return s.StopStory(story) },
+		"by a quit": func(s *EtherTimes, _ string) error {
+			s.closeDown()
+			return nil
+		},
 	}
-	story := mustToday(t, s).LeftOut[0].ID
-	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
-		if err := s.StopStory(story); err != nil {
-			t.Error(err)
-		}
-		return "", ctx.Err()
-	}
-	if _, err := s.Redraft(story, ""); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.Polish(story); err == nil {
-		t.Fatal("a story with no card was polished")
-	}
-	want := `write, stopped
+	for name, stop := range stops {
+		t.Run(name, func(t *testing.T) {
+			path, _ := testLog(t)
+			s, idle, _ := todayWith(t)
+			s.Collect()
+			ended(t, s, idle)
+			if _, err := theLog.remove(); err != nil {
+				t.Fatal(err)
+			}
+			story := mustToday(t, s).LeftOut[0].ID
+			s.askModel = func(context.Context, stories.Ask) (string, error) {
+				if err := stop(s, story); err != nil {
+					t.Error(err)
+				}
+				return "", errors.New("the models are gone")
+			}
+			if _, err := s.Redraft(story, ""); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.Polish(story); err == nil {
+				t.Fatal("a story with no card was polished")
+			}
+			want := `write, stopped
   write the drafts, stopped
     ask: the drafts of a story, stopped
 polish, failed
 `
-	if _, got := timesOf(t, path); got != want {
-		t.Errorf("the timings are\n%s\nwant\n%s", got, want)
+			if _, got := timesOf(t, path); got != want {
+				t.Errorf("the timings are\n%s\nwant\n%s", got, want)
+			}
+		})
 	}
 }
 

@@ -398,6 +398,17 @@ func TestTheBatchBehindTheResearchDidNotWait(t *testing.T) {
 	if got := measure(t, p, "batch").Points[0].Value; got != 90_000 {
 		t.Errorf("the batch took %v ms, want its 90,000 of work", got)
 	}
+	if r := p.Runs[0]; r.MS != 90_000 || r.Waited != 0 || r.Behind != 1_246_000 {
+		t.Errorf("the run says %d ms, %d of them waiting, %d behind the research", r.MS, r.Waited, r.Behind)
+	}
+	if n := len(measure(t, p, "line").Points); n != 0 {
+		t.Errorf("%d days have a story that waited in line, want none", n)
+	}
+	for _, s := range p.Steps {
+		if s.Name == "wait in line" || s.Name == "find sources" && s.Most != 90_000 {
+			t.Errorf("Steps says %+v", s)
+		}
+	}
 }
 
 // The language model loaded as the app opens is a run by itself, and its

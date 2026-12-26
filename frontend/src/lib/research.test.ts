@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { ReadPage, ResearchLine, ResearchStep } from "./api";
+import told from "../../../internal/research/testdata/earlier.json";
 import { earlier, history, line, shortLink } from "./research";
 
 // Times on the clock of the machine the test runs on, so they read back
@@ -78,8 +79,11 @@ describe("the research at the foot of the pane", () => {
   // A story of an earlier brief is no page of the web: it had no site, and a
   // click on it said that the page has no web address to open.
   test("names a story of an earlier brief by its brief", () => {
-    expect(shortLink("brief:2026-12-18/0f94f3f08105806a")).toBe("Brief of 18 Dec");
-    expect(earlier("brief:2026-12-14-2/0f94f3f08105806a")).toEqual({ brief: "2026-12-14-2", story: "0f94f3f08105806a" });
+    expect(told.length).toBeGreaterThan(0);
+    for (const { brief, story, link, name } of told) {
+      expect(shortLink(link)).toBe(name);
+      expect(earlier(link)).toEqual({ brief, story });
+    }
     expect(earlier("https://example.org/brief:2026-12-18/one")).toBeNull();
   });
 
