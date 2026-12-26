@@ -470,24 +470,10 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	// and a chart can stop days ago.
 	old := func(f found) bool { return f.item.At.Before(req.Fresh) }
 	known := func(f found) bool { return old(f) || req.Seen != nil && req.Seen(f.item.ID) }
-	// tells says whether f, new and about the place p, is to be told, and
-	// tells it whole, see tellWhole. It keeps what it found, since a move
-	// can be asked for more than once.
+	// moveTold is what tellWhole made of a move, by its finding's ID, since
+	// a move can be asked for more than once.
 	type wholly struct{ text, untold string }
-	asWhole := map[string]wholly{}
-	tells := func(p store.Place, f *found, v *sources.Visit) bool {
-		w, ok := asWhole[f.item.ID]
-		if !ok {
-			w.untold = st.tellWhole(fetch, p, f)
-			w.text = f.item.Text
-			asWhole[f.item.ID] = w
-		}
-		f.item.Text = w.text
-		if w.untold != "" {
-			v.Unproved = w.untold
-		}
-		return w.untold == ""
-	}
+	moveTold := map[string]wholly{}
 	// visitAll visits the places picks, atOnce at a time, and takes the
 	// findings in them that stand out by least or more.
 	visitAll := func(picks []int, atOnce int, least float64) error {
@@ -500,8 +486,20 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		together(len(picks), atOnce, func(k int) {
 			got, mv, err := st.visit(fetch, m.Places[picks[k]], from, now)
 			got = slices.DeleteFunc(got, func(f found) bool { return f.item.Stands < least })
-			saw[k] = seen{got, mv, err}
+			saw[k] = seen{got: got, mv: mv, err: err}
 		})
+		// What is new is told whole, see tellWhole, as many at once as the
+		// calls of a core's charts, so a Collect waits for few of them.
+		var fresh []*found
+		var about []store.Place
+		for k, i := range picks {
+			for j := range saw[k].got {
+				if f := &saw[k].got[j]; !known(*f) {
+					fresh, about = append(fresh, f), append(about, m.Places[i])
+				}
+			}
+		}
+		together(len(fresh), coreAtOnce, func(n int) { fresh[n].untold = st.tellWhole(fetch, about[n], fresh[n]) })
 		for k, i := range picks {
 			visited[i] = true
 			p := &m.Places[i]
@@ -527,13 +525,10 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 				visits = append(visits, v)
 				continue
 			}
-			var told []found
-			for _, f := range got {
-				if known(f) || tells(*p, &f, &v) {
-					told = append(told, f)
-				}
-			}
-			got = told
+			got = slices.DeleteFunc(got, func(f found) bool {
+				v.Unproved = cmp.Or(f.untold, v.Unproved)
+				return f.untold != ""
+			})
 			v.Findings = len(got)
 			visits = append(visits, v)
 			if mv != nil {
@@ -551,7 +546,20 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	}
 	news := func() bool { return slices.ContainsFunc(all, func(f found) bool { return !known(f) }) }
 	brought := func() (found, placed, bool) {
-		return bringing(moves, func(mv placed, f *found) bool { return !known(*f) && tells(mv.on, f, &visits[mv.visit]) })
+		return bringing(moves, func(mv placed, f *found) bool {
+			if known(*f) {
+				return false
+			}
+			w, ok := moveTold[f.item.ID]
+			if !ok {
+				w.untold = st.tellWhole(fetch, mv.on, f)
+				w.text = f.item.Text
+				moveTold[f.item.ID] = w
+			}
+			f.item.Text = w.text
+			visits[mv.visit].Unproved = cmp.Or(w.untold, visits[mv.visit].Unproved)
+			return w.untold == ""
+		})
 	}
 	// The places the user follows are visited every walk, before the
 	// walk draws its own.

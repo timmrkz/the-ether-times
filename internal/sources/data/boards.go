@@ -96,6 +96,11 @@ const (
 	// in their spread, and apartMove the least move it must be.
 	apartLeast = 4.0
 	apartMove  = 0.25
+	// smallShare is the least share of the board's last week a row must
+	// hold for its week to be told: "RFQ up 194 % in a week in DEX volume
+	// on Ethereum" was $1.9 million of $7 billion. The smallest the user
+	// took in, bopAMM, held 0.14 % of the prop AMMs.
+	smallShare = 0.001
 	// jumpTimes is how many times its usual week a row's week is, at
 	// least, to be a jump.
 	jumpTimes = 5.0
@@ -117,6 +122,9 @@ type found struct {
 	claim *claim
 	// of is the finding in a chart the item is made from, nil for a list's.
 	of *Finding
+	// untold is why it is not to be told, see tellWhole, empty for one that
+	// is.
+	untold string
 }
 
 // standing is a row's place on a board now and a month before, from 1,
@@ -128,6 +136,8 @@ type standing struct {
 	shareThen  float64
 	weekChange float64
 	weekKnown  bool
+	// small says it is under smallShare of the board's week.
+	small bool
 }
 
 // Leaders is what stands out among the leaders of b, read at day: a new
@@ -163,7 +173,7 @@ func (b board) Mover(dashboard string, day time.Time) *mover {
 		if b.Week {
 			c, ok = s.row.Month/s.row.MonthBefore-1, s.then > 0
 		}
-		if ok && math.Abs(c) >= max(weekLeast, b.Bars[store.MeasureWeek]) && math.Abs(c) > math.Abs(change) {
+		if ok && !s.small && math.Abs(c) >= max(weekLeast, b.Bars[store.MeasureWeek]) && math.Abs(c) > math.Abs(change) {
 			best, change = i, c
 		}
 	}
@@ -205,10 +215,14 @@ func (b board) standings() ([]standing, []row, []row, []float64) {
 	for _, r := range then[:min(top, len(then))] {
 		sumThen += r.MonthBefore
 	}
+	week := 0.0
+	for _, r := range b.Rows {
+		week += b.lately(r)
+	}
 	var st []standing
 	var weeks []float64
 	for i, r := range head {
-		s := standing{row: r, now: i + 1, then: place[r.Name], share: r.Month / sumNow}
+		s := standing{row: r, now: i + 1, then: place[r.Name], share: r.Month / sumNow, small: b.lately(r) < smallShare*week}
 		if s.then > 0 && sumThen > 0 {
 			s.shareThen = r.MonthBefore / sumThen
 		}
@@ -267,7 +281,7 @@ func (b board) rule(s standing, then []row, k int, mid, spread float64) (standou
 		return standout{rule: RuleShare, way: way, weight: 2 + 10*math.Abs(s.share-s.shareThen), stands: 0.5 + 5*math.Abs(s.share-s.shareThen),
 			measure: store.MeasureShare, moved: math.Abs(s.share - s.shareThen),
 			title: fmt.Sprintf("%s's share of %s%s %s to %s", name, ofTop(k), b.Name, way, percent(s.share))}, true
-	case s.weekKnown && spread > 0 && math.Abs(s.weekChange) >= apartMove && math.Abs(s.weekChange-mid)/spread >= apartLeast:
+	case s.weekKnown && !s.small && spread > 0 && math.Abs(s.weekChange) >= apartMove && math.Abs(s.weekChange-mid)/spread >= apartLeast:
 		way := "up"
 		if s.weekChange < 0 {
 			way = "down"
@@ -288,6 +302,14 @@ func ofTop(k int) string {
 		return ""
 	}
 	return fmt.Sprintf("the top %d in ", k)
+}
+
+// lately is what r had over the last week, by whichever span b is ranked by.
+func (b board) lately(r row) float64 {
+	if b.Week {
+		return r.Month
+	}
+	return r.Week
 }
 
 // jumps says r's last 7 days are a jump on b, see RuleJump.

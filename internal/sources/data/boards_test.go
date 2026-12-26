@@ -77,6 +77,18 @@ func TestTheLeadersRulesFindWhatMovedAndNothingElse(t *testing.T) {
 	if got := titles(tiny); got != "" {
 		t.Errorf("a week of small numbers gave %s", got)
 	}
+	// A week of $300,000 that was $100,000 is a big rise of next to nothing
+	// on a board of $641 million, and one of $700,000 is worth a line.
+	for week, want := range map[float64]string{300e3: "", 700e3: "P15 up 200 % in a week"} {
+		b := steady(30)
+		b.Rows[14].WeekBefore, b.Rows[14].Week = week/3, week
+		if got := titles(b); (got == "") != (want == "") || !strings.Contains(got, want) {
+			t.Errorf("a week of %.0f gave %q, want %q", week, got, want)
+		}
+		if mv := b.Mover("https://defillama.com", firstDay); mv.move > 1 != (want != "") {
+			t.Errorf("a week of %.0f is brought as a move of %.2f", week, mv.move)
+		}
+	}
 }
 
 // A finding about one row of a list links to that row's own page on the

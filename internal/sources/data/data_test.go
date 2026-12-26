@@ -286,6 +286,14 @@ func pegAsked(address string) bool {
 	return q == "USD" && slices.Contains([]string{"USDT", "USDC", "USDS", "DAI", "USDE", "RLUSD", "PYUSD", "USDF", "U", "USD1", "USD0"}, base)
 }
 
+// notWhole is asked without where the number of a finding comes from, the
+// summaries of protocols asked for without a query, see splitAddress.
+func notWhole(asked []string) []string {
+	return slices.DeleteFunc(slices.Clone(asked), func(address string) bool {
+		return strings.HasPrefix(address, "https://api.llama.fi/summary/") && !strings.Contains(address, "?")
+	})
+}
+
 func fixture(t testing.TB, address string) []byte {
 	t.Helper()
 	name, ok := answer(address)
@@ -482,8 +490,8 @@ func TestASiteIsMappedFromItsIndexAndWalked(t *testing.T) {
 		t.Errorf("%d places visited, want %d", visited, every+walkSize)
 	}
 	// The index, then one call for each place visited, at most, or two
-	// for a list read from two answers.
-	if len(a.asked) > 2*len(llama.index)+2*(every+walkSize) {
+	// for a list read from two answers, beside what a finding asks once more.
+	if len(notWhole(a.asked)) > 2*len(llama.index)+2*(every+walkSize) {
 		t.Errorf("asked %d addresses: %v", len(a.asked), a.asked)
 	}
 	for _, it := range res.Items {
@@ -782,10 +790,7 @@ func TestAMapIsReadAgainEveryRemapBriefs(t *testing.T) {
 	// The places followed read the overview of DEX volume and the
 	// tagged list, the core and the walk one answer for each place. A
 	// finding asks once more where its number comes from, without a query.
-	a.asked = slices.DeleteFunc(a.asked, func(address string) bool {
-		return strings.HasPrefix(address, "https://api.llama.fi/summary/") && !strings.Contains(address, "?")
-	})
-	if len(a.asked) > 2*llamaCoreSize+2+walkSize || res.Map.Mapped != 0 {
+	if len(notWhole(a.asked)) > 2*llamaCoreSize+2+walkSize || res.Map.Mapped != 0 {
 		t.Errorf("the index was read again after %d briefs: %v", remap-1, a.asked)
 	}
 	before := map[string]store.Place{}
