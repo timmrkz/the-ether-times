@@ -197,8 +197,8 @@ type Counts struct {
 	// NoteSplits is how often the note was split, NoteFailed how often
 	// the split failed and the whole note was asked, NoteQuestions how
 	// many questions the last split kept, and NoteTermsGiven and
-	// NoteTerms how many terms of subject the model gave and Go kept,
-	// see held.
+	// NoteTerms how many terms of subject the model gave, the name whose the
+	// question is among them, and how many the questions have, see held.
 	NoteSplits, NoteFailed, NoteQuestions, NoteTermsGiven, NoteTerms int
 	// Sought is how many pages Seek gave, and Answer the facts of them
 	// that answer their question, none while it is not answered.
@@ -442,7 +442,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		return cut(c, err)
 	}
 	whole = clone(res)
-	st.endNote()
+	c.Closed += st.end()
 	at, step = trace.Start(ctx, "join the facts")
 	err := r.findBridges(at, st, &c)
 	step.End(err)
@@ -680,8 +680,8 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 				fact.Beside = beside
 			}
 			// A fact answers one question, the first it names that it is
-			// about: one tied to every question would close them all at
-			// once.
+			// about: tied to every question it would keep its place in the
+			// file for all of them.
 			i := slices.IndexFunc(f.Answers, func(q int) bool {
 				qq := st.question(q)
 				return qq != nil && st.about(fact, *qq) && (tells || takesOther(*qq))
@@ -746,7 +746,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 		}
 		t.Facts, t.Dropped, t.Cut = got.added, got.dropped, got.cut
 	}
-	t.Closed = st.answer(answers)
+	t.Closed = st.fromNotes(answers)
 	// No turn reads what the last one would plan, so it only says which
 	// questions its facts answer, the last of sorting them. Links a page
 	// gave stay for Research again, whose first turn plans anew.
@@ -764,7 +764,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 	}
 	t.Closed += closed
 	t.Archive = st.search(r.Archive)
-	st.settle(n)
+	t.Closed += st.settle(n)
 	return t, nil
 }
 

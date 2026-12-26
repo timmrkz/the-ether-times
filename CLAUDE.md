@@ -793,7 +793,8 @@ messages, pull request text, code comments and chat replies.
   it gave it, so the best of them stays first. Research on the
   pane, or R, reads further than the story's items, the questions the
   note asks first, each closed only by a fact that names what it is
-  about where research could say what that is, keeps what it found on
+  about where research could say what that is, and a question of how much
+  only by a number, keeps what it found on
   the story and drafts it from that. Which page it opens next it weighs by
   how close it is in meaning to the news and to the story's open questions, and by what such pages gave the last 20
   briefs. What each of these counts it learns again after every brief, and

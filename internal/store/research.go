@@ -41,6 +41,9 @@ type Research struct {
 	// Note is Tim's note as it stood when it was last split into its
 	// questions, so a note not changed since is not asked about again.
 	Note string `json:"note,omitempty"`
+	// NoteWay is the way research read that note, counted up when it reads
+	// one better, so a note read before is read again.
+	NoteWay int `json:"note_way,omitempty"`
 	// Trail is every page read, Frontier every link seen but not read.
 	Trail    []Read `json:"trail,omitempty"`
 	Frontier []Lead `json:"frontier,omitempty"`
@@ -283,7 +286,8 @@ type Question struct {
 	// State is open, answered, unfound when no page had a lead to it,
 	// or dead after DeadPages pages read for it gave nothing.
 	State string `json:"state"`
-	// Answer is the facts that answer it. For a question of the note,
+	// Answer is the facts that answer it, once it is answered, and until
+	// then those the notes on a page attached to it. For a question of the note,
 	// Beside is those of them about something else than its Subject, which
 	// the plan tied to it: the file keeps them, and they answer nothing.
 	Answer []int `json:"answer,omitempty"`
