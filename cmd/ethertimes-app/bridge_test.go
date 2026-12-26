@@ -161,19 +161,20 @@ func (o *outside) answer(name string, args []json.RawMessage) (any, bool) {
 			o.rec++
 			return o.rec
 		},
-		"StopListening":   func() any { return Dictation{Recording: o.rec, Said: []string{heardSentence}} },
-		"CancelListening": func() any { return nil },
-		"SettleListening": func() any { return nil },
-		"BreakListening":  func() any { return nil },
-		"OpenItem":        func() any { return nil },
-		"OpenReadPage":    func() any { return nil },
-		"OpenLink":        func() any { return nil },
-		"OpenProfile":     func() any { return nil },
-		"OpenSource":      func() any { return nil },
-		"OpenReport":      func() any { return nil },
-		"OpenCommit":      func() any { return nil },
-		"CheckForUpdates": func() any { return nil },
-		"Updates":         func() any { return UpdateState{} },
+		"StopListening":    func() any { return Dictation{Recording: o.rec, Said: []string{heardSentence}} },
+		"CancelListening":  func() any { return nil },
+		"SettleListening":  func() any { return nil },
+		"BreakListening":   func() any { return nil },
+		"OpenItem":         func() any { return nil },
+		"OpenReadPage":     func() any { return nil },
+		"OpenLink":         func() any { return nil },
+		"OpenProfile":      func() any { return nil },
+		"OpenSource":       func() any { return nil },
+		"OpenReport":       func() any { return nil },
+		"OpenCommit":       func() any { return nil },
+		"OpenBuildChanges": func() any { return nil },
+		"CheckForUpdates":  func() any { return nil },
+		"Updates":          func() any { return UpdateState{} },
 		"Models": func() any {
 			return ModelsState{Speech: []SpeechModelView{}, Language: []LanguageModelView{}, Embedding: []EmbeddingModelView{}, Downloads: []Download{}}
 		},
@@ -899,6 +900,20 @@ func TestWalks(t *testing.T) {
 					all = append(all, m)
 				}
 				_ = json.NewEncoder(w).Encode(all)
+			})
+			// Ten Polishes of the days before, the second five on a newer
+			// build and twice as fast, as the app would have timed them.
+			mux.HandleFunc("POST /timed", func(w http.ResponseWriter, _ *http.Request) {
+				lg := theLog.timesRoot.Load()
+				for i := range 10 {
+					build, ms := "0.4.0-main.1111111", int64(12_000)
+					if i >= 5 {
+						build, ms = "0.4.0-pr20.2222222", 6000
+					}
+					lg.Log().Str("run", "older").Str("span", fmt.Sprint(i)).Str("build", build).Str("name", "polish").
+						Time("began", testNow.Add(time.Duration(i-24)*time.Hour)).Int64("ms", ms).Str("end", "done").Send()
+				}
+				(*theLog.ran.Load())()
 			})
 			mux.HandleFunc("GET /outside", func(w http.ResponseWriter, r *http.Request) {
 				o.mu.Lock()

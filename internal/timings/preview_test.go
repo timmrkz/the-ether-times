@@ -16,10 +16,17 @@ import (
 
 var update = flag.Bool("update", false, "write what the preview shows of Performance again")
 
+// previewBuilds are the builds of the week's Collects, nearly each its own,
+// as on the user's Mac.
+var previewBuilds = [14]string{"0.4.0-main.5a18f48", "0.4.0-pr408.618a461", "0.4.0-pr408.110ae50", "0.4.0-main.3dd8fe1", "0.4.0-main.3dd8fe1", "0.4.0-pr411.12d1965", "0.4.0-main.80d54f9",
+	"0.4.0-pr424.e657169", "0.4.0-pr427.0536749", "0.4.0-pr431.3dc83ab", "0.4.0-main.a339c74", "0.4.0-pr435.947f500", "0.4.0-pr440.d853301", "0.4.0-pr440.4bc29d2"}
+
 // aWeek is the timings of a made up week with something of every kind to
 // see in it: fourteen Collects, one held up by a source and one that judged
 // slowly, researches in line, a Write behind Find sources, one failed and
-// one cut off. The numbers are near those of the user's Mac.
+// one cut off. Reading got faster in it with one build, and Write takes longer
+// on the last four, too few to say it moved. The numbers are near those of
+// the user's Mac.
 func aWeek() *file {
 	f := &file{app: "a"}
 	vary := func(n, by int64, i int) int64 { return n + int64(i*7919%23)*by/23 }
@@ -30,6 +37,7 @@ func aWeek() *file {
 			// The app is opened twice a day, before each Collect.
 			opened := at.Add(-time.Duration(60-50*half) * time.Minute)
 			f.app, f.mac = fmt.Sprintf("a%d", i+1), aMac(opened, at.Add(33*time.Minute+10*time.Second), d)
+			f.build = previewBuilds[i]
 			f.ran(opened, step{name: loading, ms: vary(7800, 2600, i)})
 			read := make([]int64, 48)
 			for s := range read {
@@ -38,6 +46,10 @@ func aWeek() *file {
 			// The site of source 7 is slow every time, and that of 12 did not
 			// answer once.
 			read[6] = vary(9200, 1500, i)
+			// Until the ninth Collect the sites were read fewer at a time.
+			if i < 8 {
+				read[6] += 6400
+			}
 			if i == 11 {
 				read[11] = 33_900
 			}
@@ -71,7 +83,7 @@ func aWeek() *file {
 			if i == 8 {
 				wait = 271_600
 			}
-			drafts := ask("the drafts of a story", 1500, wait, 3000, vary(24_000, 9000, i))
+			drafts := ask("the drafts of a story", 1500, wait, 3000, vary(24_000, 9000, i)+int64(i/10)*15_000)
 			drafts.in[0].more = behind(found)
 			f.ran(at.Add(30*time.Minute), step{name: "write", ms: drafts.ms + 14_000, more: `"story":"s2"`, in: []step{{name: "write the drafts", at: 1500, ms: drafts.ms, in: []step{drafts}},
 				{name: "check the facts", at: 1500 + drafts.ms, ms: 12_000, in: []step{ask("the fact check", 1500+drafts.ms, 0, 2000, 10_000)}}}})

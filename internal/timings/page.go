@@ -37,6 +37,8 @@ type Page struct {
 	// Starts are the starts of the app in those days with what each took
 	// of the Mac, the newest first.
 	Starts []Start `json:"starts"`
+	// Builds is how the parts do over the builds of the app.
+	Builds Builds `json:"builds"`
 }
 
 // Run is one run: a Collect, a Research, a Write.
@@ -222,6 +224,7 @@ func (r *Reading) Page() Page {
 	p.Starts = r.mac()
 	p.Measures = r.measures()
 	p.Out = r.outliers(p.Measures)
+	p.Builds = r.builds()
 	return p
 }
 

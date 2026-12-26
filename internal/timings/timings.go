@@ -132,7 +132,15 @@ func (l *line) key() string {
 func lines(r io.Reader, take func([]byte) bool, give func(line)) error {
 	in := bufio.NewReaderSize(r, 64<<10)
 	for {
-		b, err := in.ReadBytes('\n')
+		// A line is read where it lies in the buffer, since weeks have a
+		// hundred thousand, and only one longer than that is put together.
+		b, err := in.ReadSlice('\n')
+		if errors.Is(err, bufio.ErrBufferFull) {
+			var rest []byte
+			b = bytes.Clone(b)
+			rest, err = in.ReadBytes('\n')
+			b = append(b, rest...)
+		}
 		if len(b) > 0 && take(b) {
 			var l line
 			if json.Unmarshal(b, &l) == nil && l.Name != "" && l.Span != "" && !l.Began.IsZero() && l.MS >= 0 {

@@ -1003,7 +1003,10 @@ messages, pull request text, code comments and chat replies.
   Briefs counts how good the briefs that went out are, as they asked the
   same day, and calls no number good or bad. Its tab Mac draws the memory of the
   app over a day, its starts side by side with the runs under them, and names a run that leaves
-  memory behind until the app closes. A press that takes less than
+  memory behind until the app closes. Its tab Builds answers whether a pull
+  request made a part faster: it names the build where a time moved and
+  stayed there, five runs on either side at least, since nearly every
+  Collect runs on a build of its own. A press that takes less than
   150 ms is not worth a place on it.
 - **The product only serves making the brief.** No training screens and
   no dataset export in the app. Publish is the action that matters.

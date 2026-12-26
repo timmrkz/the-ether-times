@@ -48,13 +48,14 @@ class Read<T> {
 class Performance {
   tab = $state<PerformanceTab>("overview");
   days = $state("7");
-  // The run open on Runs, "" for the newest, the step open on Steps, ""
-  // for the list of them, the brief kept on Briefs, "" for the newest, and
-  // the day drawn on Mac, "" for the newest.
+  // What is open on a tab, kept as the page is left: the run on Runs, the
+  // step on Steps, the brief on Briefs, the day on Mac and the part on
+  // Builds. "" is the newest, the list of the steps and the first part.
   run = $state("");
   step = $state("");
   brief = $state("");
   day = $state("");
+  part = $state("");
   readonly times = new Read<PerformancePage>(() => api.performance(Number(this.days)));
   readonly briefs = new Read<BriefQuality>(() => api.briefQuality(Number(this.days)));
 

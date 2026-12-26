@@ -13,6 +13,7 @@ import (
 	"ethertimes/internal/quality"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/timings"
+	"ethertimes/updates"
 )
 
 // The Performance page: how the app is doing, read back from timings.log
@@ -76,6 +77,17 @@ func (s *EtherTimes) TimedRun(key string, began int64) (TimedRun, error) {
 		return err
 	})
 	return run, err
+}
+
+// OpenBuildChanges opens on GitHub what one build has that the one before it
+// has not, in the browser. The interface names the two by their versions,
+// and nothing opens but that page of this repository.
+func (s *EtherTimes) OpenBuildChanges(from, build string) error {
+	u := updates.ChangesURL(from, build)
+	if u == "" {
+		return errors.New("one of these builds was made with make and has no commit")
+	}
+	return s.openWeb(u)
 }
 
 // readTimings hands each file of the timings to read, the oldest first,
