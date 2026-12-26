@@ -29,7 +29,7 @@ func TestAQuestionOfThePlanStandsAlone(t *testing.T) {
 // facts have not, or a question for something else, is.
 func TestAnAmountTheFileStatesIsNotAskedFor(t *testing.T) {
 	t.Parallel()
-	st := &state{res: &store.Research{Facts: []store.Fact{{ID: 1, Quote: "The hacker sent 604,095 USDC to Bybit in 17 transactions."}}}}
+	st := &state{res: &store.Research{Facts: []store.Fact{{ID: 1, Quote: "The hacker sent 604,095 USDC to Bybit in 17 transactions."}, {ID: 2, Quote: "The maintenance is on Jan. 6 at 16:00 Japan time."}, {ID: 3, Quote: "The hack of December 25, 2026 is the largest of 2026."}, {ID: 4, Quote: "Thefts took $10 billion this year."}}}}
 	for _, c := range []struct {
 		question, guess string
 		want            bool
@@ -39,6 +39,13 @@ func TestAnAmountTheFileStatesIsNotAskedFor(t *testing.T) {
 		{"How many transactions brought 604,095 USDC to Bybit?", "About 20", false},
 		{"How many transactions brought 604,095 USDC to Bybit?", "604,095 USDC in several", false},
 		{"Who sent 604,095 USDC to Bybit?", "17 wallets", false},
+		{"What is the exact time of the maintenance on Jan. 6?", "16:00 Japan time", true},
+		{"When does the maintenance end?", "18:00 Japan time", false},
+		{"When was the Series B completed?", "2026", false},
+		{"When was the Series B completed?", "March 2026", false},
+		{"When was the hack found?", "On 25 December", true},
+		{"When were the 604,095 USDC frozen?", "On 25 December", false},
+		{"How much was stolen this year?", "$10 million", false},
 	} {
 		if got := st.states(c.question, c.guess); got != c.want {
 			t.Errorf("%q with the guess %q is stated: %v, want %v", c.question, c.guess, got, c.want)

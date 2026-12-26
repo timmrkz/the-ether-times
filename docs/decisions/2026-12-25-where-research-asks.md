@@ -201,13 +201,19 @@ and went to the web like that.
 
 What changed:
 
-- The plan says of each question it raises who would know and the kind of
-  page, in the words `GapAsk` asks it in, `stories.WhereSaid`. One it calls a
-  guess is not raised. That a guess is not dropped, above, still holds for a
-  question that is in the story: here nothing is lost, since a story has
-  three places for such questions and another takes this one.
+- The plan writes what the facts lack before it writes the question,
+  `missing` in `asked`, and asks for that. Asked for a question and a guess
+  alone, it took a fact, asked for what it says and gave it as its guess: how
+  many transactions, 17. It is not asked why the news happened either, which
+  every story is asked already.
+- Having it name who would know and the kind of page for each, as `GapAsk`
+  does, was tried on the eight stories and taken out: it called none a guess,
+  and still asked what the facts said.
+- The plan is given the range a question's `serves` may have. It had written
+  the id of a fact there, and all three questions of a story were lost.
 - `raised` takes the plan's own numbers out of a question and drops one that
-  asks nothing. `state.states` drops one for an amount that a fact has.
+  asks nothing. `state.states` drops one for an amount or a time where one fact
+  has every figure of the question and of its guess.
 - The pages read since the first look are looked through right before the web
   is paid. ProPublica's article was read in the turn between the two.
 - The web gives four pages in place of two. Two are read as before, and the

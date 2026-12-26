@@ -74,24 +74,16 @@ const openingSystem = `You read what Ethereum news sources posted about one piec
 // a page would answer, though most had one.
 const gapSystem = `Research on an Ethereum story left questions open. Say where each would be looked up. ` +
 	`questions is one line for each question, in their order. ` +
-	WhereSaid +
-	`first is the number of the first question that is no ` + NoPage + `. ` +
+	`who is the one who would know: a team, a project, a company, an authority or a person, whose own page would state the answer. Write their name alone, as on their door, never what the question asks of them: Lodestar, Aave, Bank of England. It is empty only when neither the question nor the story names anybody. ` +
+	`kind is the kind of page of theirs that would state it. ` +
+	`An amount somebody holds, earns or trades, now or over time, is a dashboard. How much faster a new version of a program is, what it does and what it needs is release notes. What a team did, plans or says of its own product is a blog post, a forum post or an announcement. ` +
+	`Only a question no page can state the answer to is a "` + noPage + `": what will happen, what something means or could lead to, or its effect on a market, a price, a risk or a sentiment. Who, what, which, when, how much, how it works and the reason somebody gave are never one, however hard they are to find. ` +
+	`first is the number of the first question that is no ` + noPage + `. ` +
 	`words is question first, and that one alone, as you would type it into a search engine: the full names it is about, taken from the story where the question only says it or they, and what it asks for, in at most 15 words. Never empty, and never an answer you suppose. ` +
 	`Answer with JSON.`
 
-// NoPage is the kind of a question no page states the answer to.
-const NoPage = "guess"
-
-// WhereSaid tells the model to say who would know the answer to a question,
-// and on what kind of page of theirs it would stand: asked of every question
-// left open, and of every one the plan of a research raises.
-const WhereSaid = `who is the one who would know: a team, a project, a company, an authority or a person, whose own page would state the answer. Write their name alone, as on their door, never what the question asks of them: Lodestar, Aave, Bank of England. It is empty only when neither the question nor the story names anybody. ` +
-	`kind is the kind of page of theirs that would state it. ` +
-	`An amount somebody holds, earns or trades, now or over time, is a dashboard. How much faster a new version of a program is, what it does and what it needs is release notes. What a team did, plans or says of its own product is a blog post, a forum post or an announcement. ` +
-	`Only a question no page can state the answer to is a "` + NoPage + `": what will happen, what something means or could lead to, or its effect on a market, a price, a risk or a sentiment. Who, what, which, when, how much, how it works and the reason somebody gave are never one, however hard they are to find. `
-
-// WhereEnum is the kinds of page WhereSaid is answered with.
-func WhereEnum() string { return quoted(append([]string{NoPage}, PageKinds...)) }
+// noPage is the kind of a question no page states the answer to.
+const noPage = "guess"
 
 // wordsMost is the most letters of a gap's words.
 const wordsMost = 200
@@ -117,7 +109,7 @@ func gapSchema(n int) string {
 	each := strconv.Itoa(n)
 	return `{"type":"object","additionalProperties":false,"required":["questions","first","words"],"properties":{` +
 		`"questions":{"type":"array","minItems":` + each + `,"maxItems":` + each + `,"items":{"type":"object","additionalProperties":false,"required":["who","kind"],"properties":{` +
-		`"who":{"type":"string","maxLength":60},"kind":{"enum":` + WhereEnum() + `}}}},` +
+		`"who":{"type":"string","maxLength":60},"kind":{"enum":` + quoted(append([]string{noPage}, PageKinds...)) + `}}}},` +
 		`"first":{"type":"integer","minimum":0,"maximum":` + each + `},` +
 		`"words":{"type":"string","maxLength":` + strconv.Itoa(wordsMost) + `}}}`
 }
@@ -159,7 +151,7 @@ func ParseGap(answer string, n int) (Gap, error) {
 	}
 	g := Gap{Where: make([]Where, n)}
 	for i, q := range v.Questions {
-		if q.Kind == NoPage {
+		if q.Kind == noPage {
 			continue
 		}
 		if !slices.Contains(PageKinds, q.Kind) {
