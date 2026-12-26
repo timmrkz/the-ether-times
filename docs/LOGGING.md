@@ -303,6 +303,19 @@ What the steps are, each inside the one before it:
   line between the two, so its reading holds that rest too. The embedding model says start and ask, with how many `texts`.
 - **load the language model** is a run by itself when the app loads it ahead
   of any ask, as it opens.
+- **dictate**, from the press to the last words written down: open the
+  microphone, load the speech model, and write down the rest, which is what
+  a person waits for after Stop. One thrown away is stopped.
+
+A run, as it begins and as it ends, and each step right under one, as it
+ends, say what the app takes of the Mac too, where the system gives it:
+
+| Field | What it is |
+| --- | --- |
+| `app_mb`, `window_mb` | the memory held right then, as Activity Monitor counts it: of the app itself with its speech model, and of WebKit's two processes for its window |
+| `app_cpu_ms`, `window_cpu_ms` | the processor time each has used since it started |
+
+The language model runs in a process of its own and is in neither.
 
 Steps run beside each other, so what is in a step may add up to more than
 it took. A run cut by a crash or a quit has its `running` line alone, with
@@ -319,6 +332,8 @@ jq -sc 'map(select(.in == null)) | group_by([.run, .span])[] | select(length == 
 jq -sc 'map(select(.of == "<span>" and .run == "<run>")) | group_by(.name)[] | {name: .[0].name, times: length, ms: (map(.ms) | add)}' timings.log
 # what each kind of ask costs the language model
 jq -sc 'map(select(.name == "ask")) | group_by(.ask)[] | {ask: .[0].ask, times: length, ms: (map(.ms) | add), unfit: (map(select(.fits == false)) | length)}' timings.log
+# what the app held of memory over each start, in MB
+jq -sc 'map(select(.app_mb)) | group_by(.run)[] | {run: .[0].run, first: .[0].app_mb, most: (map(.app_mb) | max), last: .[-1].app_mb}' timings.log
 ```
 
 A new step is `trace.Start` on the context it runs in and `End` where it

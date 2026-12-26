@@ -16,6 +16,6 @@ func drawingKeep(unsafe.Pointer) int { return drawingNotDropped }
 // a window being resized was not seen.
 func backgroundOff(unsafe.Pointer) int { return backgroundLeft }
 
-// webCPU is not asked away from macOS, where nothing keeps a covered app
-// drawn.
-func webCPU(unsafe.Pointer) cpuUse { return cpuUse{web: -1, gpu: -1, app: -1} }
+// webProcesses is not asked away from macOS, where nobody reads what they
+// use.
+func webProcesses(unsafe.Pointer) (web, gpu int) { return 0, 0 }

@@ -66,6 +66,9 @@ type appLog struct {
 	timesRoot atomic.Pointer[zerolog.Logger]
 	// ran is told once the line of a run that began or ended is written.
 	ran atomic.Pointer[func()]
+	// uses is what the app takes of the Mac now, which the timings say
+	// with a run. Nil says nothing.
+	uses atomic.Pointer[func() macUse]
 	// One start of the app, so a restart is seen and two runs never mix.
 	run    string
 	recent recentLines

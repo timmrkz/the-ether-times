@@ -223,6 +223,42 @@ func TestTheCheckOfTheUsersWordsIsTimed(t *testing.T) {
 	}
 }
 
+// What the app takes of the Mac is said by a run as it begins and ends and
+// by the steps right under it, not by those further down, and only what
+// the system says of it.
+//
+// On the real disk: lumberjack writes the timings and knows only the disk.
+func TestARunSaysWhatTheAppTakesOfTheMac(t *testing.T) {
+	path, _ := testLog(t)
+	theLog.sayUse(func() macUse {
+		return macUse{app: processUse{cpu: 1234.5, memory: 900 << 20}, window: processUse{cpu: -1, memory: 210 << 20}}
+	})
+	run, whole := startTimed(t.Context(), "collect", false)
+	step, group := trace.Start(run, "group")
+	_, ask := trace.Start(step, "ask")
+	ask.End(nil)
+	group.End(nil)
+	whole.End(nil)
+	raw, _ := timesOf(t, path)
+	said := `"app_mb":900,"app_cpu_ms":1234,"window_mb":210}`
+	for line := range bytes.Lines(raw) {
+		if deep := bytes.Contains(line, []byte(`"name":"ask"`)); deep == bytes.Contains(line, []byte(said)) || bytes.Contains(line, []byte("window_cpu")) {
+			t.Errorf("the run and the step right under it say %s and an ask does not, not so in %s", said, line)
+		}
+	}
+}
+
+// What two processes used together is known only where both are, so the
+// window's memory never seems to jump as one of them is found.
+func TestTheWindowsUseIsKnownWhereBothItsProcessesAre(t *testing.T) {
+	t.Parallel()
+	both := together(processUse{cpu: 10, memory: 3}, processUse{cpu: 5, memory: 4})
+	one := together(processUse{cpu: 10, memory: 3}, processUse{cpu: -1, memory: -1})
+	if both != (processUse{cpu: 15, memory: 7}) || one != (processUse{cpu: -1, memory: -1}) {
+		t.Errorf("together they used %+v, and with one unknown %+v", both, one)
+	}
+}
+
 // Work that panics is behind a recover, and its line says it failed, though
 // it gave no error, down to the step that panicked.
 //

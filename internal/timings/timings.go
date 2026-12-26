@@ -2,7 +2,7 @@
 // cmd/ethertimes-app writes into timings.log, and works out what the
 // Performance page shows of them: how each part of the app does against
 // what is usual for it, the runs, the steps, what the language model's
-// time went into, and what stands out. See
+// time went into, what the app takes of the Mac, and what stands out. See
 // docs/decisions/2026-12-25-the-performance-page-reads-the-timings.md, and
 // Timings in docs/LOGGING.md for the lines.
 //
@@ -51,6 +51,7 @@ const (
 	loading     = "load the language model"
 	readPrompt  = "read the prompt"
 	writeAnswer = "write the answer"
+	writeRest   = "write down the rest"
 )
 
 // line is one line of timings.log, with the fields the page reads.
@@ -81,6 +82,13 @@ type line struct {
 	// After says on Find sources that it was the batch after a Collect, and
 	// on a wait for a slot, as a number, how many asks stood before it.
 	After any `json:"after"`
+
+	// What the app and the page in its window took of the Mac by then, 0
+	// where the line does not say.
+	AppMB     int64 `json:"app_mb"`
+	WindowMB  int64 `json:"window_mb"`
+	AppCPU    int64 `json:"app_cpu_ms"`
+	WindowCPU int64 `json:"window_cpu_ms"`
 }
 
 // Does is what a step did with its time, for a run's time split in three

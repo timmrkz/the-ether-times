@@ -20,6 +20,9 @@ type file struct {
 	strings.Builder
 	app  string
 	next int
+	// mac is what a run and the steps right under it say of the Mac at a
+	// moment, nothing where there is none.
+	mac func(at time.Time, name string, run bool) string
 }
 
 // step is a step of a run, at and ms from its beginning, with the steps in
@@ -36,10 +39,14 @@ type step struct {
 func (f *file) ran(began time.Time, s step) string {
 	f.next++
 	id := strconv.FormatInt(int64(f.next), 36)
+	first := id
 	line := func(id, link string, s step, end trace.Outcome) {
 		at := began.Add(time.Duration(s.at) * time.Millisecond)
 		if s.more != "" {
 			s.more = "," + s.more
+		}
+		if whole := strings.Contains(link, "build"); f.mac != nil && (whole || strings.Contains(link, `"in":"`+first+`"`)) {
+			s.more += "," + f.mac(at.Add(time.Duration(s.ms)*time.Millisecond), s.name, whole)
 		}
 		fmt.Fprintf(f, `{"time":%q,"run":%q,"span":%q%s,"name":%q,"began":%q,"ms":%d,"end":%q%s}`+"\n",
 			at.Add(time.Duration(s.ms)*time.Millisecond).Format(time.RFC3339Nano), f.app, id, link, s.name, at.Format(time.RFC3339Nano), s.ms, end, s.more)

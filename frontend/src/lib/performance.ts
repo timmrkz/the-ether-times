@@ -7,13 +7,14 @@
 import type { Measure, MeasurePoint, Outlier, PerformancePage, StepSum, TimedRunRow } from "./api";
 import type { Column } from "./table";
 
-export type PerformanceTab = "overview" | "briefs" | "runs" | "steps" | "model";
+export type PerformanceTab = "overview" | "briefs" | "runs" | "steps" | "model" | "mac";
 export const tabs: [PerformanceTab, string][] = [
   ["overview", "Overview"],
   ["briefs", "Briefs"],
   ["runs", "Runs"],
   ["steps", "Steps"],
   ["model", "Model"],
+  ["mac", "Mac"],
 ];
 
 // The days the page looks at, by the words of its list.
@@ -38,6 +39,12 @@ export const inSeconds = (ms: number, digits = 2): string => grouped(ms / 1000, 
 const moment = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 
+// Memory, always in MB, as the log and a report say it, 1,134 MB.
+export const megabytes = (mb: number): string => `${grouped(mb, 0)} MB`;
+
+// A share of one core of the processor, 0.4 %, 28 %.
+export const perCore = (percent: number): string => `${grouped(percent, percent < 9.95 ? 1 : 0)} %`;
+
 // When something was, 24 Dec 17:43.
 export const at = (ms: number): string => moment.format(ms).replace(",", "");
 
@@ -60,24 +67,33 @@ const words: Record<string, { label: string; of: (p: MeasurePoint) => string; up
   line: { label: "Waiting in line", of: () => "a story", up: "longer", down: "shorter" },
   write: { label: "Write", of: () => "a story", up: "slower", down: "faster" },
   polish: { label: "Polish", of: () => "a card", up: "slower", down: "faster" },
+  dictate: { label: "Dictate", of: () => "from Stop to the words", up: "slower", down: "faster" },
   speed: { label: "Language model", of: () => "tokens a second", up: "faster", down: "slower" },
   slot: { label: "Waiting for the model", of: () => "of the time of its asks", up: "more", down: "less" },
   kept: { label: "Prompts read before", of: () => "of every prompt", up: "more", down: "less" },
   load: { label: "Loading the model", of: () => "a start of it", up: "slower", down: "faster" },
+  memory: { label: "Memory", of: () => "the most of a day", up: "more", down: "less" },
+  rest: { label: "Processor at rest", of: () => "of a core", up: "more", down: "less" },
 };
 
-// The measures of the language model that are told on Model. The first three
-// are on Overview too, and loading it is not, since that is seldom.
+// The measures of the language model, which are told on Model as well as on
+// Overview.
 export const ofTheModel = ["speed", "slot", "kept", "load"];
+
+// Those of the Mac, which are told on Mac as well as on Overview.
+export const ofTheMac = ["memory", "rest"];
 
 // A number of a measure, in its unit.
 export function valued(m: Measure, value: number): string {
   if (m.unit === "ms") return seconds(value);
+  if (m.unit === "mb") return megabytes(value);
+  if (m.key === "rest") return perCore(value);
   return m.unit === "percent" ? `${Math.round(value)} %` : grouped(value, 0);
 }
 
 // The same, as short as a bar is wide.
 function short(m: Measure, value: number): string {
+  if (m.unit === "mb") return grouped(value, 0);
   if (m.unit !== "ms") return valued(m, value).replace(" ", "");
   const s = value / 1000;
   return s < 0.995 ? grouped(s, 1) : s < 9.95 ? grouped(s, 1) : grouped(s, 0);
@@ -144,8 +160,11 @@ export interface OutLine {
   what: string;
   amount: string;
   when: string;
-  to: { tab: "runs"; run: string } | { tab: "steps"; step: string };
+  to: OpenAt;
 }
+
+// Where a link of the page goes: a run, a step, or a start of the app.
+export type OpenAt = { tab: "runs"; run: string } | { tab: "steps"; step: string } | { tab: "mac"; start: string };
 
 const counted = (n: number, one: string, many = `${one}s`): string => `${grouped(n, 0)} ${n === 1 ? one : many}`;
 
@@ -168,6 +187,8 @@ export function outLine(o: Outlier, p: PerformancePage): OutLine {
       return { what: `${o.times > 1 ? `${o.times} asks` : "An ask"} of the language model waited${o.name ? ` behind ${o.name.split(" and ").map(named).join(" and ")}` : ""}`, amount: seconds(o.ms), when: at(o.at), to: run };
     case "far":
       return { what: `${words[o.name].label} took far longer than usual`, amount: `${seconds(o.ms)}, usually ${seconds(o.usual)}`, when, to: run };
+    case "keeps":
+      return { what: `${named(o.name)} leaves memory behind until the app closes`, amount: `${o.times > 1 ? "up to " : ""}${megabytes(o.mb)}`, when: `${o.times} of ${o.of} starts of the app`, to: { tab: "mac", start: o.run.split("/")[0] } };
   }
 }
 

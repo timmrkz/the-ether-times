@@ -1,7 +1,8 @@
 <script lang="ts">
   // What stands out on Performance, at the head of the page: what failed,
   // what held something up and what took far longer than usual, what cost
-  // the most first, each a line that opens the run or the step it was in.
+  // the most first, and what leaves memory behind, each a line that opens
+  // the run, the step or the start of the app it was in.
   // It is on this page and nowhere else, and with nothing to say there is
   // no list, only that nothing does. See internal/timings/outliers.go.
   import Icon from "./Icon.svelte";
@@ -15,7 +16,7 @@
 <section class="card" aria-label="What stands out">
   <div class="top muted">
     What stands out<Info label="What stands out">
-      What failed or was cut off, a source that kept a Collect waiting after the others were read, a story that waited in line for longer than it was worked on, an ask that waited for the language model for over half a minute, and a run far slower than usual. Usual is the one in the middle of all the runs the app still has the times of, about five weeks.
+      What failed or was cut off, a source that kept a Collect waiting after the others were read, a story that waited in line for longer than it was worked on, an ask that waited for the language model for over half a minute, a run far slower than usual, and work after which the app holds at least 200 MB more until it closes, in most of its starts. Usual is the one in the middle of all the runs the app still has the times of, about five weeks.
     </Info>
   </div>
   {#each page.out as o (`${o.kind} ${o.name} ${o.source}`)}

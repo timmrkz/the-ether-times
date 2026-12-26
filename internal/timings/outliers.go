@@ -28,6 +28,9 @@ const (
 	// cut off.
 	Failed Kind = "failed"
 	Ended  Kind = "cut"
+	// Keeps is a run after which the app's memory stays higher until it
+	// closes, in most of its starts, see mac.go.
+	Keeps Kind = "keeps"
 )
 
 // Outlier is one thing that stands out, with the worst of the times it
@@ -39,8 +42,10 @@ type Outlier struct {
 	Name   string `json:"name"`
 	Source int64  `json:"source"`
 	// MS is how long it cost at its worst, of the Of it was part of, and
-	// Usual what is usual. Of is how many Collects there were for Slowest.
+	// Usual what is usual. Of is how many Collects there were for Slowest,
+	// and how many starts for Keeps, whose MB is the memory it left behind.
 	MS    int64 `json:"ms"`
+	MB    int64 `json:"mb"`
 	Of    int64 `json:"of"`
 	Usual int64 `json:"usual"`
 	// Times is how often it happened, Run the worst of them and At when
@@ -69,7 +74,9 @@ const (
 	slowestFrom = 3
 	// shownOut is how many things stand out at most. A list of everything
 	// is no list of what matters.
-	shownOut = 6
+	// shownKept is how many of them may be memory left behind.
+	shownOut  = 6
+	shownKept = 2
 )
 
 // slowed is a Collect a source was the slowest of: how long it took, and
@@ -177,9 +184,9 @@ func (r *Reading) stands(run Run, s Outlier) {
 	was.Times, was.lost = times, lost
 }
 
-// outliers are what stands out, what failed first and then what cost the
-// most. measures are the page's, whose runs are looked at one by one, also
-// where the card has a day a point.
+// outliers are what stands out, what failed first, then what cost the
+// most, and what left memory behind last. measures are the page's, whose
+// runs are looked at one by one, also where the card has a day a point.
 func (r *Reading) outliers(measures []Measure) []Outlier {
 	for _, m := range measures {
 		for _, p := range m.runs {
@@ -222,5 +229,9 @@ func (r *Reading) outliers(measures []Measure) []Outlier {
 	slices.SortFunc(out, func(a, b Outlier) int {
 		return cmp.Or(cmp.Compare(broke(a), broke(b)), cmp.Compare(b.lost, a.lost), cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Name, b.Name), cmp.Compare(a.Source, b.Source))
 	})
-	return out[:min(len(out), shownOut)]
+	// Memory left behind costs no time, so it stands under what does, and
+	// keeps its place there however much that is.
+	slices.SortFunc(r.kept, func(a, b Outlier) int { return cmp.Or(cmp.Compare(b.MB, a.MB), cmp.Compare(a.Name, b.Name)) })
+	kept := r.kept[:min(len(r.kept), shownKept)]
+	return append(out[:min(len(out), shownOut-len(kept))], kept...)
 }

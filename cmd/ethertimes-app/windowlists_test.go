@@ -64,7 +64,7 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 		t.Fatal(err)
 	}
 	aRun := timings.New("a", time.Time{})
-	if err := aRun.Read(strings.NewReader(`{"run":"a","span":"1","name":"write","began":"2026-12-25T12:00:00Z","ms":4,"end":"done"}` + "\n")); err != nil {
+	if err := aRun.Read(strings.NewReader(`{"run":"a","span":"1","name":"write","began":"2026-12-25T12:00:00Z","ms":4,"end":"done","app_mb":900}` + "\n")); err != nil {
 		t.Fatal(err)
 	}
 	sent = append(sent, aRun.Page())

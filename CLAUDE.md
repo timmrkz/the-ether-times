@@ -990,7 +990,9 @@ messages, pull request text, code comments and chat replies.
   read back from the timings when it is opened and changes nothing. It is
   looked at when they want to, so it marks nothing in the sidebar. Its tab
   Briefs counts how good the briefs that went out are, as they asked the
-  same day, and calls no number good or bad. A press that takes less than
+  same day, and calls no number good or bad. Its tab Mac draws the memory of the
+  app over one start, with the runs under it, and names a run that leaves
+  memory behind until the app closes. A press that takes less than
   150 ms is not worth a place on it.
 - **The product only serves making the brief.** No training screens and
   no dataset export in the app. Publish is the action that matters.

@@ -286,6 +286,7 @@ func main() {
 	keepDrawing(svc.window)
 	darkBehind(svc.window, "app")
 	watchSight(svc.window)
+	theLog.sayUse(macUsed(svc.window))
 	svc.window.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
 		leave.closing()
 		svc.report.closeWindow("app")
