@@ -266,10 +266,11 @@ func (f *EtherTimes) ReportProblem(what string) (string, error) {
 }
 
 // reportSettings is settings.json: the models the settings name, and what
-// Settings says of the editor and the brief, as it was in force, changed
-// by hand or not. The prompts are made of those words, the editorial brief
-// above all, so without them no question the app asked can be asked again
-// from a report, see internal/prompts.
+// the user changed in Settings of the editor and the brief. The prompts are
+// made of those words, the editorial brief above all, so without them no
+// question the app asked can be asked again from a report, see
+// internal/prompts. One left as the app came with is not in it, or a change to
+// what the app comes with could not be told from the user's own word.
 func reportSettings(st *store) []byte {
 	said := struct {
 		Settings
@@ -277,7 +278,8 @@ func reportSettings(st *store) []byte {
 	}{Settings: st.Settings(), Said: map[string]json.RawMessage{}}
 	st.data.Read(func(d *istore.Data) {
 		for _, s := range d.AllSettings() {
-			if s.Group == istore.GroupEditor || s.Group == istore.GroupBrief {
+			_, changed := d.Settings[s.Key]
+			if changed && (s.Group == istore.GroupEditor || s.Group == istore.GroupBrief) {
 				said.Said[s.Key] = s.Value
 			}
 		}

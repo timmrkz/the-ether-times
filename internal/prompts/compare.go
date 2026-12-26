@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"math/rand/v2"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -140,13 +141,14 @@ func drawn(set Set) []draw {
 // which version is better.
 var measures = map[string][]measure{
 	Judge: {
-		{"A story you sent stands above one you left out", true, 1, above(func(Story) bool { return true })},
-		{"The same, against those scored 4 or 5 that day", true, 1, above(func(s Story) bool { return s.Good })},
-		{"Scored 4 or 5: stories you sent", true, 0, high(func(s Story) bool { return s.Sent })},
-		{"Scored 4 or 5: left out, scored so that day", true, 0, high(func(s Story) bool { return !s.Sent && s.Good })},
-		{"Scored 4 or 5: left out, scored lower that day", true, 0, high(func(s Story) bool { return !s.Sent && !s.Good })},
+		{"A story you sent stands above one you left out", true, 1, above(every, every)},
+		{"The same, for those you took in yourself", true, 1, above(func(s Story) bool { return s.Hand }, every)},
+		{"The same, against those proposed that day", true, 1, above(every, func(s Story) bool { return s.Good })},
+		{"Proposed now: stories you sent", true, 0, proposed(func(s Story) bool { return s.Sent })},
+		{"Proposed now: left out, proposed that day", true, 0, proposed(func(s Story) bool { return !s.Sent && s.Good })},
+		{"Proposed now: left out, not proposed that day", true, 0, proposed(func(s Story) bool { return !s.Sent && !s.Good })},
 		{"Scores another ask would change", true, 0, unsure},
-		{"Letters it reads for a story", false, 0, letters},
+		{reads, false, 0, letters},
 		{"Questions with no answer", true, -1, failed},
 	},
 	Write: {
@@ -156,19 +158,24 @@ var measures = map[string][]measure{
 		{"Drafts with something red", true, -1, red},
 		{"Drafts a round", false, 1, drafts},
 		{"Words a blurb", false, 0, words},
-		{"Letters it reads for a round", false, 0, letters},
+		{reads, false, 0, letters},
 		{"Rounds with no draft", true, -1, failed},
 	},
 }
 
-// above is how many of those of its day the user left out a story they sent
-// stands above on Today, by the judge alone, one beside it counted as half. A
-// story left out counts for as many as it stands for.
-func above(those func(Story) bool) func([]story) float64 {
+// reads is the row of how long a prompt is.
+const reads = "Letters it reads for an answer"
+
+func every(Story) bool { return true }
+
+// above is how many of those of its day the user left out one of these they
+// sent stands above on Today, by the judge alone, one beside it counted as
+// half. A story left out counts for as many as it stands for.
+func above(these, those func(Story) bool) func([]story) float64 {
 	return func(all []story) float64 {
 		var shares []float64
 		for _, a := range all {
-			if !a.Sent {
+			if !a.Sent || !these(a.Story) {
 				continue
 			}
 			var sum, n float64
@@ -194,8 +201,9 @@ func above(those func(Story) bool) func([]story) float64 {
 }
 
 // over is how likely a stands above b, an even place counted as half, in the
-// order of stories.Better: what happened before what only talks, then how many
-// people it touches, then the score.
+// order of stories.Better: a hack put forward first, then what happened before
+// what only talks, then how many people it touches, then the score. News of
+// another chain stands under all of it.
 func over(a, b Answer) float64 {
 	sum := 0.0
 	for i, p := range a.Odds {
@@ -214,20 +222,22 @@ func over(a, b Answer) float64 {
 // place is where the story stands with the score, the most important first. A
 // story the judge scored lower was not asked for its event and reach, so in
 // the odds that it scored higher it stands last among those.
-func (a Answer) place(score int) [3]int {
+func (a Answer) place(score int) [5]int {
+	ours := int(one(!a.Elsewhere))
 	if score < 4 {
-		return [3]int{0, 0, score}
+		return [5]int{ours, 0, 0, 0, score}
 	}
-	return [3]int{1 + int(one(a.Event)), a.Reach, score}
+	return [5]int{ours, int(one(a.Hack)), 1 + int(one(a.Event)), a.Reach, score}
 }
 
-// high is how many of those stories are scored 4 or 5.
-func high(those func(Story) bool) func([]story) float64 {
+// proposed is how many of those stories the judge proposes, see
+// stories.Proposed.
+func proposed(those func(Story) bool) func([]story) float64 {
 	return each(func(s Story, a Answer) []float64 {
 		if !those(s) || a.Odds == nil {
 			return nil
 		}
-		return []float64{a.Odds[3] + a.Odds[4]}
+		return []float64{(a.Odds[3] + a.Odds[4]) * one(!a.Elsewhere)}
 	})
 }
 
@@ -452,12 +462,8 @@ func Verdict(rows []Row, before, after []Answer) string {
 	if before == nil {
 		return "Only this version was run, so this says how it stands and not whether it is better."
 	}
-	asked := map[string]string{}
-	for _, a := range before {
-		asked[fmt.Sprint(a.Brief, a.ID, a.Time)] = a.Asked
-	}
-	if !slices.ContainsFunc(after, func(a Answer) bool { return asked[fmt.Sprint(a.Brief, a.ID, a.Time)] != a.Asked }) {
-		return "Both versions ask the same questions word for word, so nothing changed."
+	if reflect.DeepEqual(before, after) {
+		return "Both versions ask the same questions word for word and make the same of the answers, so nothing changed."
 	}
 	var worse []string
 	for _, r := range rows[1:] {
@@ -473,6 +479,11 @@ func Verdict(rows []Row, before, after []Answer) string {
 		return "Better: the first row rose by more than chance, and nothing else that counts got worse."
 	case -1:
 		return "Worse: the first row fell by more than chance."
+	}
+	// A prompt can only be shorter and as good, which no row can prove.
+	if at := slices.IndexFunc(rows, func(r Row) bool { return r.What == reads }); at >= 0 && rows[at].High < 0 && rows[0].Before > 0 {
+		return fmt.Sprintf("Shorter, and neither better nor worse by more than chance: it reads %.0f %% less, and the first row could really be up to %.0f %% worse.",
+			100*(1-rows[at].After/rows[at].Before), max(0, -100*rows[0].Low/rows[0].Before))
 	}
 	return "Not proven: the first row could have moved this much by chance. A small change needs more stories to show, see -stories."
 }

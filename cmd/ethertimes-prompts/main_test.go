@@ -95,13 +95,23 @@ func TestTheCommandTestsTheJudgeOnAReport(t *testing.T) {
 	if err := read(o.out, &answers); err != nil || len(answers) != 1 || fmt.Sprint(answers[0]["odds"]) != "[0 0 0 0 1]" {
 		t.Errorf("the version before answers %v, %v", answers, err)
 	}
+	// A prompt only a newer version tests is no answer, and no failure.
+	if err := write(o.set, json.RawMessage(`{"prompt":"poem","stories":[{"brief":"2026-12-22","id":"a"}]}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(context.Background(), io.Discard, o); err != nil {
+		t.Errorf("a prompt this version does not test ends it with %v", err)
+	}
+	if err := read(o.out, &answers); err != nil || answers != nil {
+		t.Errorf("a prompt this version does not test is answered %v, %v", answers, err)
+	}
 	if err := run(context.Background(), io.Discard, options{prompt: "poem", from: report, url: server.URL}); err == nil {
 		t.Error("a prompt there is none of was tested")
 	}
 }
 
-// On the real disk: the answers are told apart by the files of the model and
-// of the server that gave them.
+// On the real disk: the answers are told apart by the file of the model that
+// gave them.
 //
 // The folder a session names is where its answers are kept, whole, so the
 // version before, run in a folder of its own, finds the same one.
@@ -127,8 +137,19 @@ func TestAnswersAreKeptWhereTheSessionSays(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := &prompts.Runner{Files: afero.NewOsFs()}
-	if err := keep(r, o); err != nil {
+	if err := keep(r, o, "build 7"); err != nil {
 		t.Fatal(err)
+	}
+	// Built in another folder it is another file, and the same server.
+	elsewhere := *r
+	if err := os.WriteFile(server, []byte("longer"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := keep(&elsewhere, o, "build 7"); err != nil || elsewhere.Model != r.Model {
+		t.Errorf("the same server gives answers of %q and of %q, %v", r.Model, elsewhere.Model, err)
+	}
+	if err := keep(&elsewhere, o, "build 8"); err != nil || elsewhere.Model == r.Model {
+		t.Errorf("another server gives answers of %q too, %v", r.Model, err)
 	}
 	if want, _ := filepath.Abs("answers"); r.Kept != want {
 		t.Errorf("the answers are kept in %q, want %q", r.Kept, want)

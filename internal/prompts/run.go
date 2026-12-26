@@ -201,7 +201,7 @@ func (q *asker) judge(ctx context.Context, e *stories.Editor) error {
 		if asked != nil {
 			return asked
 		}
-		var j stories.Judgement
+		var j stories.Standing
 		if j, err = parse(answer.Text); err != nil {
 			continue
 		}
@@ -210,6 +210,7 @@ func (q *asker) judge(ctx context.Context, e *stories.Editor) error {
 			return errors.New("the server did not say how likely each score was")
 		}
 		q.a.Odds, q.a.Event, q.a.Reach = answer.Odds[at], j.Event, j.Reach
+		q.a.Elsewhere, q.a.Hack = j.Elsewhere, j.Hack
 		return nil
 	}
 	return err
@@ -234,6 +235,7 @@ func place(answer string) int {
 var scored = regexp.MustCompile(`"?(\w*)"?\s*:\s*[1-5]\s*[,}\]]`)
 
 // Forget removes the answers kept longer than an item's words are, by now.
+// Whoever names the folder may keep other files in it, which stay.
 func (r *Runner) Forget(now time.Time) error {
 	files, err := afero.ReadDir(r.Files, r.Kept)
 	if err != nil {
@@ -241,7 +243,7 @@ func (r *Runner) Forget(now time.Time) error {
 		return nil
 	}
 	for _, f := range files {
-		if now.Sub(f.ModTime()) > keep && filepath.Ext(f.Name()) == ".json" {
+		if now.Sub(f.ModTime()) > keep && ours.MatchString(f.Name()) {
 			if err := r.Files.Remove(filepath.Join(r.Kept, f.Name())); err != nil {
 				return err
 			}
@@ -249,3 +251,6 @@ func (r *Runner) Forget(now time.Time) error {
 	}
 	return nil
 }
+
+// ours is the name of a kept answer, a hash.
+var ours = regexp.MustCompile(`^[0-9a-f]{64}\.json$`)

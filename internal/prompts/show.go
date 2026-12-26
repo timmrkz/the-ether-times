@@ -33,6 +33,12 @@ func Show(set Set, before, after []Answer) string {
 					for at, p := range a.Odds {
 						fmt.Fprintf(&b, "  %d: %3.0f %%", at+1, 100*p)
 					}
+					if a.Elsewhere {
+						b.WriteString("  news of another chain")
+					}
+					if a.Hack {
+						b.WriteString("  a hack, before other news")
+					}
 					b.WriteString("\n")
 				}
 				for _, d := range a.Drafts {

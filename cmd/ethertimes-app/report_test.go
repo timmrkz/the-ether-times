@@ -170,12 +170,11 @@ func TestAReportHoldsTheLogWithTheHomeFolderAsTilde(t *testing.T) {
 	if !strings.Contains(files["settings.json"], `"asrModel": "~/speech"`) {
 		t.Errorf("the settings in the report do not write the home folder as ~:\n%s", files["settings.json"])
 	}
-	// What the prompts are made of, the user's own words and the numbers
-	// left as they came, so a question can be asked again as it was.
-	for _, want := range []string{`"editorial_brief": "Only what forks change"`, `"blurb_words": 40`} {
-		if !strings.Contains(files["settings.json"], want) {
-			t.Errorf("the settings in the report do not say %s:\n%s", want, files["settings.json"])
-		}
+	// What the user changed of what the prompts are made of, and nothing
+	// they left, so a question can be asked again as it was, and a change to
+	// what the app comes with still shows.
+	if !strings.Contains(files["settings.json"], `"editorial_brief": "Only what forks change"`) || strings.Contains(files["settings.json"], istore.HouseStyle) {
+		t.Errorf("the settings in the report are not those the user changed:\n%s", files["settings.json"])
 	}
 	// The test of the prompts reads what this writes.
 	if whole, err := zip.OpenReader(first); err != nil {

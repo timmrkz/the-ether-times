@@ -39,7 +39,7 @@ import (
 // options is what the command was asked.
 type options struct {
 	prompt, from, base, url, model, server, keep string
-	stories, times                               int
+	stories, skip, times                         int
 	show                                         bool
 	// set and out are how one checkout asks the other's: the stories in the
 	// file set are asked, the answers written to the file out, and nothing
@@ -57,6 +57,7 @@ func main() {
 	flag.StringVar(&o.from, "from", "", "the app's folder, or a report of a problem, a zip or its folder, the app's folder on this machine when empty")
 	flag.StringVar(&o.base, "base", "origin/main", "the version to compare with, empty for none")
 	flag.IntVar(&o.stories, "stories", 0, "about how many stories to ask about, 60 for the judge and 12 for Write when 0")
+	flag.IntVar(&o.skip, "skip", 0, "leave out the newest days a test of this many stories asks about, to try a version on others than it was chosen on")
 	flag.IntVar(&o.times, "times", 0, "how often to ask about each, once when 0")
 	flag.BoolVar(&o.show, "show", false, "show each story with every answer too, for your own screen only")
 	flag.StringVar(&o.url, "url", "", "a llama-server that runs already, in place of one started here")
@@ -91,6 +92,10 @@ func run(ctx context.Context, w io.Writer, o options) error {
 		if err := read(o.set, &set); err != nil {
 			return err
 		}
+		if _, ok := defaults[set.Prompt]; !ok {
+			// The newer version tests a prompt this one does not yet.
+			return write(o.out, nil)
+		}
 		answers, err := ask(ctx, o, folder, set, "before")
 		if err != nil {
 			return err
@@ -124,7 +129,7 @@ func test(ctx context.Context, w io.Writer, o options, folder *prompts.Folder, n
 	if o.times == 0 {
 		o.times = defaults[name].times
 	}
-	set, err := folder.Pick(name, o.stories)
+	set, err := folder.Pick(name, o.stories, o.skip)
 	if err != nil {
 		return err
 	}
@@ -243,7 +248,11 @@ func ask(ctx context.Context, o options, folder *prompts.Folder, set prompts.Set
 	// it cannot of a server it did not start.
 	if o.url == "" {
 		machine.StopLeftoverServer()
-		if err := keep(r, o); err != nil {
+		version, err := exec.CommandContext(ctx, o.server, "--version").CombinedOutput()
+		if err != nil {
+			return nil, fmt.Errorf("%s does not say its version: %w", o.server, err)
+		}
+		if err := keep(r, o, string(version)); err != nil {
 			return nil, err
 		}
 		r.Slots = machine.Slots(o.model)
@@ -251,15 +260,15 @@ func ask(ctx context.Context, o options, folder *prompts.Folder, set prompts.Set
 	return r.Run(ctx, set, max(o.times, 1))
 }
 
-// keep has r keep its answers.
-func keep(r *prompts.Runner, o options) error {
-	for _, path := range []string{o.model, o.server} {
-		info, err := os.Stat(path)
-		if err != nil {
-			return err
-		}
-		r.Model += fmt.Sprintf("%s %d ", filepath.Base(path), info.Size())
+// keep has r keep its answers, as those of the model o names and of the
+// llama-server that says it is version. Its file is no measure: the same
+// version built in another folder is of another size.
+func keep(r *prompts.Runner, o options, version string) error {
+	info, err := os.Stat(o.model)
+	if err != nil {
+		return err
 	}
+	r.Model = fmt.Sprintf("%s %d %s", filepath.Base(o.model), info.Size(), version)
 	if r.Kept = o.keep; r.Kept == "" {
 		caches, err := os.UserCacheDir()
 		if err != nil {
@@ -298,13 +307,19 @@ func base(ctx context.Context, o options, set prompts.Set) ([]prompts.Answer, st
 	}
 	// Also once ctx ended, or git keeps the name of a folder that is gone.
 	defer func() { _, _ = git(context.WithoutCancel(ctx), "worktree", "remove", "--force", tree) }()
+	// Built and then started, since go run passes no interrupt on, and the
+	// program has its llama-server to stop.
+	program := filepath.Join(tmp, "ethertimes-prompts")
+	build := exec.CommandContext(ctx, "go", "build", "-o", program, "./cmd/ethertimes-prompts")
+	build.Dir, build.Stdout, build.Stderr = tree, os.Stderr, os.Stderr
+	if err := build.Run(); err != nil {
+		return nil, "", fmt.Errorf("the version before, %s, could not be built: %w", commit[:7], err)
+	}
 	// These flags, the set and the answers are what one version hands
 	// another, so none of them is ever renamed or given another meaning.
-	cmd := exec.CommandContext(ctx, "go", "run", "./cmd/ethertimes-prompts", "-set", in, "-out", out,
+	cmd := exec.CommandContext(ctx, program, "-set", in, "-out", out,
 		"-from", o.from, "-times", strconv.Itoa(o.times), "-url", o.url, "-model", o.model, "-server", o.server, "-keep", o.keep)
 	cmd.Dir, cmd.Stdout, cmd.Stderr = tree, os.Stderr, os.Stderr
-	// An interrupt reaches it from the terminal as well, and it has its
-	// llama-server to stop.
 	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
 	if err := cmd.Run(); err != nil {
 		return nil, "", fmt.Errorf("the version before, %s, could not be tested: %w", commit[:7], err)
@@ -312,6 +327,9 @@ func base(ctx context.Context, o options, set prompts.Set) ([]prompts.Answer, st
 	var answers []prompts.Answer
 	if err := read(out, &answers); err != nil {
 		return nil, "", err
+	}
+	if answers == nil {
+		return nil, ". The version before, " + commit[:7] + ", has no test of this prompt yet", nil
 	}
 	return answers, ". Before is " + commit[:7] + ", after is this checkout", nil
 }

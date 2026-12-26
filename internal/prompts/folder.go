@@ -1,6 +1,7 @@
 package prompts
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,11 +26,15 @@ type Folder struct {
 	Model  string
 	main   []byte
 	briefs []store.Brief
+	// logged says the decision log was there, and app names the stories it
+	// says the app took into a brief by itself.
+	logged bool
+	app    map[string]bool
 }
 
 // Read reads the app's folder, or a report of a problem, from files. A
-// report from before 25 December 2026 does not say what Settings said to the
-// language model, and is read with what the app came with.
+// report by a build from before this test does not say what Settings said to
+// the language model, and is read with what the app came with.
 func Read(files fs.FS) (*Folder, error) {
 	f := &Folder{}
 	raw, err := fs.ReadFile(files, store.FileName)
@@ -74,7 +79,7 @@ func Read(files fs.FS) (*Folder, error) {
 	if err := json.Unmarshal(raw, &from); err != nil {
 		return nil, fmt.Errorf("the report's sources cannot be read: %w", err)
 	}
-	f.Model, f.Bare = said.Model, len(said.Settings) == 0
+	f.Model, f.Bare = said.Model, said.Settings == nil
 	d := store.Data{Version: store.Version, Sources: from.Sources, Tags: from.Tags, Settings: map[string]store.SettingValue{}}
 	for key, value := range said.Settings {
 		d.Settings[key] = store.SettingValue{Value: value}
@@ -85,8 +90,9 @@ func Read(files fs.FS) (*Folder, error) {
 	return f, f.read(files, "briefs/*.json")
 }
 
-// read takes in the briefs whose files match pattern, the oldest first. One
-// that cannot be read is left out, as the app leaves it out.
+// read takes in the briefs whose files match pattern, the oldest first, and
+// the decision log. A brief or a line that cannot be read is left out, as the
+// app leaves it out.
 func (f *Folder) read(files fs.FS, pattern string) error {
 	names, err := fs.Glob(files, pattern)
 	if err != nil {
@@ -103,7 +109,38 @@ func (f *Folder) read(files fs.FS, pattern string) error {
 		}
 	}
 	slices.SortStableFunc(f.briefs, func(a, b store.Brief) int { return a.Window.To.Compare(b.Window.To) })
-	return nil
+	raw, err := fs.ReadFile(files, store.DecisionsName)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	f.logged, f.app = err == nil, takenByApp(raw)
+	return err
+}
+
+// takenByApp is the stories the log says the app took into a brief by
+// itself, but for those the user took out again with Undo. What they pulled in
+// after that they took in themselves.
+func takenByApp(log []byte) map[string]bool {
+	took, undone := map[int64]string{}, map[int64]bool{}
+	for line := range bytes.Lines(log) {
+		var d store.Decision
+		if json.Unmarshal(line, &d) != nil {
+			continue
+		}
+		switch d.Act {
+		case store.ActAutoTakeIn:
+			took[d.Seq] = d.Story
+		case store.ActUndo, store.ActRedo:
+			undone[d.Undoes] = d.Act == store.ActUndo
+		}
+	}
+	out := map[string]bool{}
+	for seq, story := range took {
+		if !undone[seq] {
+			out[story] = true
+		}
+	}
+	return out
 }
 
 // Before is the app's folder as it stood before the user did anything with

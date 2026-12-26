@@ -13,53 +13,65 @@ import (
 
 // Pick is the stories to test a prompt on, about n of them, from the newest
 // briefs that went out. The same folder gives the same stories every time.
+// skip leaves out the days a test of that many stories asks about, so a
+// version chosen on those can be tried on others.
 //
 // For the judge a third of them were sent. The rest the user left out, half
-// of those scored 4 or 5 on the day, which stood in their way, and half
-// scored lower, where a new prompt could bring back what the old one kept
+// of those the judge proposed on the day, which stood in their way, and half
+// of the others, where a new prompt could bring back what the old one kept
 // away. Each then counts for as many of its day as it was drawn from, see
 // Story.For, or the old prompt's scores would decide what it is measured on:
 // too many it scored low favour it, too many it scored high the new one.
 //
 // For Write they are stories the user sent in words of their own. One that
 // went out as the model wrote it says only that the old prompt wrote it.
-func (f *Folder) Pick(prompt string, n int) (Set, error) {
-	set, kept := Set{Prompt: prompt}, f.wanted()
+func (f *Folder) Pick(prompt string, n, skip int) (Set, error) {
+	set, kept, skipped := Set{Prompt: prompt}, f.wanted(), 0
 	for _, b := range f.sent() {
 		if len(set.Stories) >= n {
 			break
 		}
-		if prompt == Write {
-			set.Stories = append(set.Stories, chance(own(b), writeADay)...)
+		day := chance(own(b), writeADay)
+		if prompt != Write {
+			day = f.day(b, kept)
+		}
+		if skipped < skip {
+			skipped += len(day)
 			continue
 		}
-		var sent, good, low []Story
-		for _, s := range judged(b, kept) {
-			switch {
-			case s.Sent:
-				sent = append(sent, s)
-			case s.Good:
-				good = append(good, s)
-			default:
-				low = append(low, s)
-			}
-		}
-		// Each brief gives as many of each, so its stories can be compared
-		// with one another.
-		sent = chance(sent, judgeADay)
-		set.Stories = append(set.Stories, sent...)
-		for _, left := range [][]Story{good, low} {
-			some := chance(left, len(sent))
-			for _, s := range some {
-				s.For = float64(len(left)) / float64(len(some))
-				set.Stories = append(set.Stories, s)
-			}
-		}
+		set.Stories = append(set.Stories, day...)
 	}
 	if len(set.Stories) == 0 {
-		return Set{}, fmt.Errorf("no brief that went out holds a story to test the prompt %s on", prompt)
+		return Set{}, fmt.Errorf("no brief that went out holds a story to test the prompt %s on, with %d left out", prompt, skipped)
 	}
 	return set, nil
+}
+
+// day is the stories of b the judge is tested on. Each brief gives as many of
+// each kind, so its stories can be compared with one another.
+func (f *Folder) day(b store.Brief, wanted map[string]bool) []Story {
+	var sent, good, low []Story
+	for _, s := range judged(b, wanted) {
+		switch {
+		case s.Sent:
+			s.Hand = f.logged && !f.app[s.ID]
+			sent = append(sent, s)
+		case s.Good:
+			good = append(good, s)
+		default:
+			low = append(low, s)
+		}
+	}
+	day := chance(sent, judgeADay)
+	n := len(day)
+	for _, left := range [][]Story{good, low} {
+		some := chance(left, n)
+		for _, s := range some {
+			s.For = float64(len(left)) / float64(len(some))
+			day = append(day, s)
+		}
+	}
+	return day
 }
 
 // Days is how many days the stories are from.
@@ -87,12 +99,17 @@ func chance(all []Story, n int) []Story {
 }
 
 // own is the stories b sent in words the user changed, but not one they wrote
-// themselves, whose links would have to be read again.
+// themselves, whose links would have to be read again. A polish is the
+// model's, so of polished words it is what they were before that counts.
 func own(b store.Brief) []Story {
 	var out []Story
 	for _, s := range b.Ran() {
 		d, ok := s.Chosen()
-		if !ok || s.Own() || d.Blurb == "" || slices.ContainsFunc(s.Drafts, func(m store.Draft) bool { return m.Blurb == d.Blurb }) {
+		typed := d.Blurb
+		if d.From != (store.Words{}) {
+			typed = d.From.Blurb
+		}
+		if !ok || s.Own() || d.Blurb == "" || slices.ContainsFunc(s.Drafts, func(m store.Draft) bool { return m.Blurb == typed }) {
 			continue
 		}
 		out = append(out, Story{Brief: b.ID, ID: s.ID, Sent: true, Words: store.Words{Headline: d.Headline, Blurb: d.Blurb}})
@@ -131,7 +148,7 @@ func judged(b store.Brief, wanted map[string]bool) []Story {
 		if s.Judged == "" || s.Own() || s.Again != nil || s.Aside || forgotten || stories.DataStory(s, items) || stories.Code(s, items) || wanted[s.ID] && !went[s.ID] {
 			continue
 		}
-		out = append(out, Story{Brief: b.ID, ID: s.ID, Sent: went[s.ID], Good: s.Score >= 4})
+		out = append(out, Story{Brief: b.ID, ID: s.ID, Sent: went[s.ID], Good: stories.Proposed(s)})
 	}
 	return out
 }

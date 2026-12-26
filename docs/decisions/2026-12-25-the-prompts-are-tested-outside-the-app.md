@@ -104,8 +104,10 @@ make prompts
   left out that day a story they sent stands above, in the order Today has.
   The server says how likely each score was, so one question gives nearly what
   many would.
-- **What was left out is drawn from both kinds,** what the old judge called
-  good and what it did not, and each counts for as many as it was drawn from.
+- **That order is worked out by the app's own rules,** so news of another chain
+  stands under Ethereum's, and a hack put forward stands first.
+- **What was left out is drawn from both kinds,** what the old judge proposed
+  and what it did not, and each counts for as many as it was drawn from.
   As many of each, counted alike, let the old scores decide: on their report
   the old judge itself got 70 % by all of them and 43 % by the good ones
   alone. What waited in Queued was not left out.
@@ -135,8 +137,12 @@ make prompts
 - `engine.Machine` gains `ReadInPlace`, for a machine that barely holds the
   model. The app never calls it.
 - `internal/stories/` gains one door, `Editor.ToJudge`, on the code `judge`
-  runs on. Nothing the app does changes. A report gains the settings and the
-  tags the questions are made of.
+  runs on. Nothing the app does changes. A report gains the tags and the
+  settings the questions are made of, those the user changed. With the others
+  in it too, a change to what the app comes with looked like none.
+- The app takes the old judge's best stories into the brief by itself, so what
+  was sent is partly its own pick. A row of its own counts the stories the
+  user took in by hand.
 - One of the user's own, one told from a dashboard and one of changes to code
   are not in the judge's test. Research, the fact check alone and grouping
   are not tested at all yet.

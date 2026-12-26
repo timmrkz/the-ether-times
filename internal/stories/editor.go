@@ -717,7 +717,7 @@ func (j judging) ask(s store.Story, read []string) (Ask, func(string) (Lead, err
 // ToJudge is the question the judge is asked of a story of the brief id as
 // it is first judged, and what reads its answer, for the test of the
 // prompts, see internal/prompts, which writes nothing.
-func (e *Editor) ToJudge(id, story string) (Ask, func(string) (Judgement, error), error) {
+func (e *Editor) ToJudge(id, story string) (Ask, func(string) (Standing, error), error) {
 	b, err := e.Store.Brief(id)
 	if err != nil {
 		return Ask{}, nil, err
@@ -738,10 +738,35 @@ func (e *Editor) ToJudge(id, story string) (Ask, func(string) (Judgement, error)
 		read = nil
 	}
 	ask, parse := j.ask(s, read)
-	return ask, func(text string) (Judgement, error) {
+	return ask, func(text string) (Standing, error) {
 		l, err := parse(text)
-		return l.Judgement, err
+		if err != nil {
+			return Standing{}, err
+		}
+		as := s
+		out := settle(&as, l.Judgement, l, read, items, nil)
+		as.Score, as.Elsewhere = max(l.Score, proposedScore), out
+		return Standing{Judgement: l.Judgement, Elsewhere: out, Hack: forward(as, items)}, nil
 	}, nil
+}
+
+// Standing is what decides where a story stands on Today once the judge has
+// answered.
+type Standing struct {
+	Judgement
+	// Elsewhere says it is not news of Ethereum, see the function Elsewhere,
+	// and Hack that it is a hack put before other news once it is scored
+	// high enough to be proposed, see forward.
+	Elsewhere, Hack bool
+}
+
+// settle makes s tell the lead l where it was asked for one, read not nil,
+// and says whether the judgement j puts it elsewhere.
+func settle(s *store.Story, j Judgement, l Lead, read []string, items map[string]store.Item, points map[string][]float32) bool {
+	if read != nil {
+		tell(s, l, read, items, points)
+	}
+	return Elsewhere(j.Chain, j.Subject, *s, items)
 }
 
 // verdict is what the judge said of one story, or why it said nothing: its
@@ -771,10 +796,7 @@ func (e *Editor) slots() int {
 // items are compared before the brief is held, so a key pressed on Today
 // meanwhile waits on none of it.
 func (e *Editor) judged(ctx context.Context, id string, s store.Story, set settings, j Judgement, l Lead, read []string, items map[string]store.Item, wires map[int64]bool, seen groupWork, named map[string]bool, r *Result) ([]store.Story, error) {
-	if read != nil {
-		tell(&s, l, read, items, seen.points)
-	}
-	out := Elsewhere(j.Chain, j.Subject, s, items)
+	out := settle(&s, j, l, read, items, seen.points)
 	unlisted := out && Unlisted(j.Chain, s, items, wires)
 	var share *store.Share
 	fp := Judged(s, set.brief)

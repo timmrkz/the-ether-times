@@ -72,8 +72,8 @@ The session that changes a prompt runs it, in its own cloud session, before
 its pull request is ready:
 
 1. Take the user's newest report of a problem from the project's files. It
-   holds their stories, what they did with each, and from 25 December 2026 on
-   what Settings says to the language model.
+   holds their stories, what they did with each, and what they changed in
+   Settings of what the language model is told.
 2. Run `make prompts PROMPT=judge FROM="a report.zip" KEEP=a-folder`, or
    `PROMPT=write`. The first time it builds llama-server, about 4 minutes, and
    fetches the language model, 14 GB. `KEEP` is a folder in the project's
@@ -83,12 +83,18 @@ its pull request is ready:
 4. Read the sentence under the table, then the first row. Could be is how
    far the change may go either way with other days and stories. When it
    goes from below nothing to above it, the change is not proven.
+5. A prompt made shorter and no better says Shorter, with how much less it
+   reads and how much worse it could be by chance. For a change that set out
+   to be shorter that is what it wanted: both numbers go in the pull request,
+   and the user says whether the risk is worth it. When it could be more than
+   10 % worse, ask about more stories first.
 
 | Row | What it counts |
 | --- | --- |
 | A story you sent stands above one you left out | how much of what they left out that day a story they sent stands above, by the judge's answer in the order Today has, two alike counted as half. Chance alone gives 50 % |
-| The same, against those scored 4 or 5 that day | against those that stood in their way alone. It leans to a new prompt, since it is made of what the old one got wrong |
-| Scored 4 or 5 | how many stories the judge calls good, of those they sent, of those they left out that it called good on the day, and of the rest |
+| The same, for those you took in yourself | without the stories the app took into the brief by itself, by the decision log. Those were the old judge's pick, which the user only left in |
+| The same, against those proposed that day | against those that stood in their way alone. It leans to a new prompt, since it is made of what the old one got wrong |
+| Proposed now | how many stories the judge scores 4 or 5 and calls Ethereum's news, of those they sent, of those they left out that it proposed on the day, and of the rest |
 | Scores another ask would change | how often the judge asked twice gives two scores |
 | How near a draft comes to what you sent | the numbers, names and longer words that are in both, against all that are in either, so leaving something out and telling too much both cost. It compares two versions and is no mark for one draft, since the same news in other words shares fewer of them |
 | What you sent that a draft tells | how many of what they sent are in a draft, whatever else is in it |
@@ -100,10 +106,16 @@ What it cannot say:
 - **Write's first row leans to the old prompt.** What was sent grew out of a
   draft the old prompt wrote, and most of its words often stand in that draft.
   So a Better is one, and a Worse may only be other words for the same.
+- **The judge's first row leans to the old judge.** The app takes its best
+  stories into the brief by itself, 11 of the 21 sent stories a first test
+  asks about on the report of 25 December 2026. The second row leaves them
+  out. Where the two rows disagree, the second is the user's own taste, and a
+  Worse may only be another taste than the old judge's.
 - **Trying ten versions makes one of them look better by chance.** Once one
-  wins, ask about more stories, `PROMPTFLAGS="-stories 120"` for the
-  judge and 24 for Write, before it is merged, so most of them are stories it
-  was not chosen on.
+  wins, ask about others before it is merged, `PROMPTFLAGS="-skip 60"` for the
+  judge and `-skip 12` for Write. That leaves out the newest days, those a
+  test of so many stories asks about, and takes the days before them. The
+  report of 25 December 2026 has 41 more for the judge and 10 for Write.
 - **Not every story is asked about.** Left out are the user's own stories, for
   the judge those told from a dashboard and changes to code, which it never
   reads, and what waited in Queued, and for Write what went out as the
@@ -115,15 +127,19 @@ compares with another version. `-show` prints every story with every answer.
 That has the words of the briefs in it and stays on your own screen, while the
 table has none and can go into a pull request.
 
-A report from before 25 December 2026 does not hold what Settings says to the
-language model. The questions are then made of what the app comes with, and the
-tool says so.
+A report by a build from before this test does not hold what Settings says to
+the language model. The questions are then made of what the app comes with, and
+the tool says so. A newer one holds what the user changed there and nothing
+they left, so a change to what the app comes with, like the house style, shows
+in the table where it would reach them.
 
 It reads the app's folder and writes nothing in it. The answers are kept in
 `KEEP`, or in `~/Library/Caches/The Ether Times/prompts` without it, so main
-is asked once however often the prompt is changed. Each run removes those
-older than 60 days, and the folder can be removed at any time. They hold
-drafts and scores of the user's stories, so `KEEP` is never in the checkout.
+is asked once however often the prompt is changed. They are told apart by the
+question, the model and llama-server's version, so any checkout finds them.
+Each run removes those older than 60 days and no other file, and the folder
+can be removed at any time. They hold drafts and scores of the user's stories,
+so `KEEP` is never in the checkout.
 
 A cloud session has no graphics chip and 16 GB of memory, hardly more than the
 model takes. So `Machine.ReadInPlace` has llama-server work from the weights

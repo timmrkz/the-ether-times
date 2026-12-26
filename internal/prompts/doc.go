@@ -45,12 +45,15 @@ type Set struct {
 type Story struct {
 	Brief string `json:"brief"`
 	ID    string `json:"id"`
-	// Sent says the user sent it. Good says the judge of that day scored
-	// it 4 or 5, which tells the stories that were in their way from the rest.
+	// Sent says the user sent it, and Hand that they took it into the brief
+	// themselves and the app did not, for a brief whose log is there. Good
+	// says the judge of that day proposed it, see stories.Proposed, which
+	// tells the stories that were in their way from the rest.
 	Sent bool `json:"sent,omitempty"`
+	Hand bool `json:"hand,omitempty"`
 	Good bool `json:"good,omitempty"`
 	// For is how many stories of its day one left out stands for, since as
-	// many are taken of the few scored 4 or 5 as of the many scored lower.
+	// many are taken of the few the judge proposed as of the many it did not.
 	For float64 `json:"for,omitempty"`
 	// Words is its headline and blurb as they went out.
 	Words store.Words `json:"words,omitzero"`
@@ -72,6 +75,10 @@ type Answer struct {
 	// which order those of one score on Today, see stories.Better.
 	Event bool `json:"event,omitempty"`
 	Reach int  `json:"reach,omitempty"`
+	// Elsewhere puts it under all of Ethereum's news, and Hack before all
+	// other news once it is scored 4 or 5, see stories.Standing.
+	Elsewhere bool `json:"elsewhere,omitempty"`
+	Hack      bool `json:"hack,omitempty"`
 	// Drafts is what Write gave.
 	Drafts []Draft `json:"drafts,omitempty"`
 	// Failed is why there is neither, empty when there is one.

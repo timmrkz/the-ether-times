@@ -55,8 +55,9 @@ shown in Finder:
   its processor time, its memory and its goroutines, `about.json`
 - every goroutine the app runs, grouped by where it stands, which names
   functions and files and never a text, `goroutines.txt`
-- the models picked and what Settings says of the editor and the brief,
-  which the prompts are made of, `settings.json`. It holds no keys, and
+- the models picked and what the user changed in Settings of the editor and
+  the brief, which the prompts are made of, `settings.json`. What is not in
+  it is as the build came with. It holds no keys, and
   nothing of where the brief goes out
 - what Find sources works from and found: the sources, the searches,
   the sites left out and how its last run ended, `sources.json`, with
