@@ -146,6 +146,10 @@ his words   stories.Words, CheckWords               once a field is left, a
 - Only a sentence the sources say otherwise is marked. One no source speaks
   of is put right in the model's drafts and left alone in the user's, who
   may know more, and a line of voice is never marked.
+- A check that did not answer, and a sentence that stayed though no source
+  says it, a headline or the last of a blurb, are steps in the story's
+  history of research, `store.StepCheck`, and nothing on the cards says
+  them. A story never researched has no history, so it says neither.
 - The check is one word a sentence, and the odds the model gave each word.
   See [The check, built again](#the-check-built-again).
 - The user's words are checked in the background. Nothing waits on it and

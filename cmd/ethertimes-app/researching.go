@@ -330,6 +330,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		}
 		return review.Today{}, err
 	}
+	s.factChecked(brief, id, took, false)
 	if err := s.review.DraftsLanded(brief, id, s.store.data.Now()); err != nil {
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("when the drafts from research landed could not be kept")
 	}

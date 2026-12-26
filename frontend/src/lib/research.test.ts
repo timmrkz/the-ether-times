@@ -174,6 +174,27 @@ describe("the research at the foot of the pane", () => {
     expect(rows([written, failed]).map((r) => r[2])).toEqual([words, "Written", "Could not be written", "Research run 1"]);
   });
 
+  // How the fact check of the drafts ended, where it left something: here
+  // and nowhere on the cards, as the user asked of whatever the engine has
+  // to say. The sentence no source says is cut at the row's end, and whole
+  // a click away.
+  test("says what the fact check of the drafts left", () => {
+    const words = "Do the sources say what the drafts say?";
+    const step = { what: "check", words, at: at(13, 4) };
+    const rows = (steps: ResearchStep[]) =>
+      history({ at: at(13, 5), runs: [{ n: 1, start: at(13, 0), pages: [], steps, drafted: at(13, 4) }] }, undefined, today).map((r) => [r.kind, r.words, r.whole]);
+    const sentence = "Sky's vault is a reserve that backs USDS.";
+    const left = [
+      ["drafted", "Written", ""],
+      ["asked", words, ""],
+      ["failed", "The check did not answer", ""],
+      ["nothing", `Not found: ${sentence}`, sentence],
+      ["start", "Research run 1", ""],
+    ];
+    expect(rows([{ ...step, failed: true }, { ...step, answer: sentence }])).toEqual(left);
+    expect(rows([{ ...step, found: true, at: at(13, 9) }, { ...step, failed: true }, { ...step, answer: sentence }])).toEqual([["asked", words, ""], ["found", "Checked", ""], ...left]);
+  });
+
   test("names a page by its site and the last part of its path", () => {
     expect(shortLink("https://www.ethresear.ch/t/state-expiry")).toBe("ethresear.ch/…/state-expiry");
     expect(shortLink("https://ethresear.ch/state-expiry")).toBe("ethresear.ch/state-expiry");

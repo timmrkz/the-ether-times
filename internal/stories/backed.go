@@ -133,6 +133,10 @@ func (r ruling) red() bool { return r.scaled || r.wrong >= redAt }
 // doubts are now and then of a right one, and nobody sees it go.
 func (r ruling) gone() bool { return r.wrong+r.unsaid >= goneAt }
 
+// unsourced says no source seems to state the sentence, rather than that
+// they say otherwise: by goneAt, as one that goes.
+func (r ruling) unsourced() bool { return r.gone() && r.unsaid >= r.wrong }
+
 // sentence is one sentence the fact check reads, of the draft of that
 // place. Text stands word for word in the draft, so it can be marked
 // there.
@@ -516,7 +520,8 @@ var errUnchecked = errors.New("the check of the drafts gave no answer")
 // say of it the model had nothing. A mending that is likelier wrong than
 // what it took the place of goes again, and that comes back. A check that does not answer, or is stopped, keeps
 // the drafts as they are and marks nothing: Tim reads the sources
-// himself.
+// himself. r says that it did not, and which sentences stayed though no
+// source says them, for the story's research log.
 func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, check func(drafts []store.Draft) factCheck) []store.Draft {
 	var err error
 	ctx, checking := trace.Start(ctx, "check the facts")
@@ -524,7 +529,7 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 	c := check(drafts)
 	rulings, ok := e.lookTwice(ctx, r, c)
 	if !ok {
-		err = errUnchecked
+		err, r.Unanswered = errUnchecked, true
 		return drafts
 	}
 	var at []int
@@ -539,14 +544,22 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 	r.Doubted += len(at)
 	mends, ok := askChecked(ctx, e, r, c.mendAsk(at), func(answer string) ([]mend, error) { return ParseMends(answer, at) })
 	if !ok {
-		err = errUnchecked
+		err, r.Unanswered = errUnchecked, true
+		for _, i := range at {
+			r.stays(c.all[i], rulings[i])
+		}
 		return drafts
 	}
 	drafts, swaps := mended(r, drafts, c, at, mends, rulings)
 	now := check(drafts)
 	again, ok := e.look(ctx, r, now)
 	if !ok {
-		err = errUnchecked
+		err, r.Unanswered = errUnchecked, true
+		for _, i := range at {
+			if _, ok := swaps[i]; !ok && slices.Contains(now.all, c.all[i]) {
+				r.stays(c.all[i], rulings[i])
+			}
+		}
 		return drafts
 	}
 	for k, i := range at {
@@ -567,9 +580,19 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 		if g.red() && mends[k].changes(c.all[i].text) {
 			drafts = marked(drafts, s)
 			r.Differs++
+		} else {
+			r.stays(s, g)
 		}
 	}
 	return drafts
+}
+
+// stays keeps the sentence s in r as one that stays on its card though no
+// source says it, when its ruling g says so, once for all drafts.
+func (r *Result) stays(s sentence, g ruling) {
+	if g.unsourced() && !slices.Contains(r.NoSource, s.text) {
+		r.NoSource = append(r.NoSource, s.text)
+	}
 }
 
 // putBack is drafts with the sentence was again where its mending now

@@ -2354,6 +2354,64 @@ func TestThePaneSaysThereWasNothingToWriteFrom(t *testing.T) {
 	}
 }
 
+// How the fact check of new drafts ended is in the research log: that it
+// did not answer, over each sentence no source says, and once a later one
+// found nothing, that it checked them. One with nothing to say says
+// nothing, and a polish is its own question.
+func TestThePaneSaysWhatTheFactCheckLeft(t *testing.T) {
+	t.Parallel()
+	r, id := briefOf(t, drafted("a"))
+	at := time.Date(2026, 12, 25, 13, 31, 0, 0, time.UTC)
+	says := func(took stories.Result, polish bool) []string {
+		t.Helper()
+		if err := r.FactChecked(id, "a", took, polish, at); err != nil {
+			t.Fatal(err)
+		}
+		s, err := r.Story(id, "a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.Research == nil {
+			return nil
+		}
+		var out []string
+		for _, one := range s.Research.Runs[0].Steps {
+			if one.What != store.StepCheck || !one.At.Equal(at) {
+				t.Errorf("the run says %+v", one)
+			}
+			out = append(out, fmt.Sprintf("%s: found %v failed %v %s", one.Words, one.Found, one.Failed, one.Answer))
+		}
+		return out
+	}
+	left := stories.Result{Unanswered: true, NoSource: []string{"One.", "Two."}}
+	if got := says(left, false); got != nil {
+		t.Errorf("a story never researched says %q", got)
+	}
+	if err := r.Researched(id, "a", store.Research{Runs: 1, Ran: []store.Ran{{Start: at}}}, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := says(stories.Result{}, false); got != nil {
+		t.Errorf("a check with nothing to say says %q", got)
+	}
+	want := []string{draftsChecked + ": found false failed true ", draftsChecked + ": found false failed false One.", draftsChecked + ": found false failed false Two."}
+	if got := says(left, false); !slices.Equal(got, want) {
+		t.Errorf("says %q, want %q", got, want)
+	}
+	if got := says(stories.Result{}, true); !slices.Equal(got, want) {
+		t.Errorf("a polish checked well says %q, want nothing new", got)
+	}
+	want = append([]string{draftsChecked + ": found true failed false "}, want...)
+	for range 2 {
+		if got := says(stories.Result{}, false); !slices.Equal(got, want) {
+			t.Errorf("says %q, want once that the new drafts were checked, %q", got, want)
+		}
+	}
+	want = append([]string{polishChecked + ": found false failed true "}, want...)
+	if got := says(stories.Result{Unanswered: true}, true); !slices.Equal(got, want) {
+		t.Errorf("a polish not checked says %q, want %q", got, want)
+	}
+}
+
 // busyDay fills b as a busy day of Tim's fills a brief, his of 18
 // December 2026: 343 stories of 810 items, about 2.4 MB on the disk,
 // 10 of them in the brief with their drafts, 20 queued and the rest in

@@ -861,7 +861,8 @@ messages, pull request text, code comments and chat replies.
   Reading a page, Sorting the facts, Planning the next pages or
   Writing, which the closed line says too, as the user chose on 17
   December 2026. What a run came to that is no page, like a question of
-  the note or the bridge between the story's facts, is a step in that list
+  the note, the bridge between the story's facts or a fact check of its
+  drafts that did not answer, is a step in that list
   and nowhere else on the pane, as they asked on 25 December 2026: one line
   asks, one line answers in a few words, or says Not found, and a click on
   the answer opens the whole sentence and its page in a bubble over the

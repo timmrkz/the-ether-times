@@ -175,9 +175,11 @@ func TestADoubtedSentenceIsPutRightInPlace(t *testing.T) {
 		answer  map[string]string
 		// blurb is the one it ends with, blurb itself when "", and head
 		// the headline, marks what is red, mended the sentence put right,
-		// first when "", and asks how often the model is asked.
+		// first when "", asks how often the model is asked, and stays the
+		// sentences left on the card though no source says them.
 		blurb, head, marks, mended string
 		asks, fails                int
+		stays                      []string
 	}{
 		"nothing in doubt": {checks: []map[string]ruling{nil}, asks: 2},
 		"a wrong one": {checks: []map[string]ruling{{"SEAL lost": wrong}, nil}, instead: map[string]string{"SEAL lost": "Protocols lost $7.88 million last week."},
@@ -206,11 +208,14 @@ func TestADoubtedSentenceIsPutRightInPlace(t *testing.T) {
 			head: "Protocols lose $7.88 million", asks: 4},
 		"a little in doubt, it does not go": {checks: []map[string]ruling{{"SEAL counted": doubt}}, instead: map[string]string{"SEAL counted": ""}, asks: 4},
 		"one cut off is not put there":      {checks: []map[string]ruling{{"SEAL counted": doubt}}, instead: map[string]string{"SEAL counted": strings.Repeat("Protocols ", 20)}, asks: 4},
-		"a headline is never empty":         {checks: []map[string]ruling{{"SEAL hit": unsaid}}, instead: map[string]string{"SEAL hit": ""}, asks: 4},
-		"no look that reads":                {checks: []map[string]ruling{nil}, answer: map[string]string{"look": `[[1,0,0,0]]`}, asks: 2, fails: 1},
+		"a headline is never empty":         {checks: []map[string]ruling{{"SEAL hit": unsaid}}, instead: map[string]string{"SEAL hit": ""}, asks: 4, stays: []string{"SEAL hit"}},
+		"one it writes anew is there still": {checks: []map[string]ruling{{"SEAL lost": unsaid}}, instead: map[string]string{"SEAL lost": "SEAL lost $9 million."}, asks: 4, stays: []string{first}},
+		"no second look that reads": {checks: []map[string]ruling{{"SEAL hit": unsaid}}, instead: map[string]string{"SEAL hit": ""}, answer: map[string]string{"again": `[]`},
+			asks: 4, fails: 1, stays: []string{"SEAL hit"}},
+		"no look that reads": {checks: []map[string]ruling{nil}, answer: map[string]string{"look": `[[1,0,0,0]]`}, asks: 2, fails: 1},
 		"no reading of the numbers": {checks: []map[string]ruling{{"SEAL lost": wrong}, nil}, instead: map[string]string{"SEAL lost": "Protocols lost $7.88 million last week."}, answer: map[string]string{"numbers": `[]`},
 			blurb: "It was a bad week. Protocols lost $7.88 million last week. SEAL counted 87 incidents.", asks: 4, fails: 1},
-		"no mending that reads": {checks: []map[string]ruling{{"SEAL lost": wrong, "SEAL counted": doubt}}, answer: map[string]string{"mend": `{"mends":[]}`}, asks: 3, fails: 1},
+		"no mending that reads": {checks: []map[string]ruling{{"SEAL lost": unsaid, "SEAL counted": doubt}}, answer: map[string]string{"mend": `{"mends":[]}`}, asks: 3, fails: 1, stays: []string{first}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -219,6 +224,9 @@ func TestADoubtedSentenceIsPutRightInPlace(t *testing.T) {
 				answer, err := m.ask(ctx, a)
 				if ofNumbers(a) && c.answer["numbers"] != "" {
 					return c.answer["numbers"], nil
+				}
+				if looks(a) && len(m.asks) == 4 && c.answer["again"] != "" {
+					return c.answer["again"], nil
 				}
 				if looks(a) && !ofNumbers(a) && c.answer["look"] != "" {
 					return c.answer["look"], nil
@@ -245,6 +253,11 @@ func TestADoubtedSentenceIsPutRightInPlace(t *testing.T) {
 			}
 			if len(m.asks) != c.asks || r.FactChecks != c.asks || r.FactCheckFails != c.fails || (r.Mended > 0) != (want.Mended != "") || (r.Differs > 0) != (c.marks != "") {
 				t.Errorf("%d asks, %+v, want %d asks and %d failed", len(m.asks), r, c.asks, c.fails)
+			}
+			// The reading of the numbers is a help to the look, and the
+			// look alone rules without it.
+			if unanswered := c.fails > 0 && c.answer["numbers"] == ""; r.Unanswered != unanswered || !slices.Equal(r.NoSource, c.stays) {
+				t.Errorf("unanswered %v with %q staying, want %v with %q", r.Unanswered, r.NoSource, unanswered, c.stays)
 			}
 			// The mending begins as the look before it, so the model reads
 			// only its end.

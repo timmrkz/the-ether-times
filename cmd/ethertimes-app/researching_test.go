@@ -1573,7 +1573,8 @@ func TestWriteAfterAStoppedResearchWritesTheBackgroundFirst(t *testing.T) {
 		} else {
 			asks = append(asks, "without it")
 		}
-		return standInModel(ctx, a)
+		// The fact check of the drafts is answered, so it has nothing to say.
+		return checksWords("no such words", nil)(ctx, a)
 	}
 	found := func() *istore.Research {
 		t.Helper()
