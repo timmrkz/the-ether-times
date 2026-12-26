@@ -141,7 +141,8 @@ embedding model, for as long as one call takes, a Collect reads its
 sources or a story is researched, one for all who need it at the same time,
 `modelHost.embed` in `engine/embed.go`. Quitting stops both, `Machine.CloseModels`. The speech model is no program
 of its own: it is loaded into the app and kept loaded the same way,
-`engine/speechhost.go`. The app's Go side starts a few programs of its
+`engine/speechhost.go`, afresh after every Dictate, since only closing it gives
+back the memory a Dictate took. The app's Go side starts a few programs of its
 own, for a recording, a report, showing a file in Finder and opening a
 link in the chosen browser profile, `/usr/bin/open` in
 `internal/browser`, and git and make for Build on this Mac, in

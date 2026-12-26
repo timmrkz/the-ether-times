@@ -3,6 +3,8 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"ethertimes/engine"
 )
 
 // A change of the models in the settings has them kept again, and two
@@ -49,5 +51,37 @@ func TestTheKeeperSaysWhyItKeepsNoModel(t *testing.T) {
 	}
 	if again := k.keep(st, said); again != said {
 		t.Errorf("the same reason came back as %q", again)
+	}
+}
+
+// A Dictate asks the keeper for the models once it is written down, and the
+// keeper loads a fresh speech model in place of the one it heard with,
+// which gives its memory back, issue 631. A test with no keeper, like every
+// other of Dictate, asks nobody.
+func TestADictateHasAFreshSpeechModelLoaded(t *testing.T) {
+	t.Parallel()
+	f := listenTo(t, tone(3))
+	loads, closes := 0, 0
+	f.store.standIns = func(e *engine.Engine, _ *engine.Options) {
+		e.OpenRecognizer = func(string) (engine.Recognizer, error) {
+			loads++
+			return heldSpeech{&speech{}, func() { closes++ }}, nil
+		}
+	}
+	f.keeping = newKeeping()
+	f.keeping.keep(f.store, "")
+	if _, err := f.Listen("note#1"); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := f.StopListening(); err != nil || len(d.Said) == 0 {
+		t.Fatalf("wrote down %q, %v", d.Said, err)
+	}
+	<-f.keeping.wake
+	if loads != 1 || closes != 0 {
+		t.Errorf("once written down %d loads and %d closes, want 1 and 0", loads, closes)
+	}
+	f.keeping.keep(f.store, "")
+	if loads != 2 || closes != 1 {
+		t.Errorf("once kept again %d loads and %d closes, want 2 and 1", loads, closes)
 	}
 }
