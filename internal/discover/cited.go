@@ -599,7 +599,7 @@ func (k kinds) start(link, why, by string, at time.Time, weight int) (pointed, b
 		if k.Kinds[kind].Suggest == 0 {
 			return pointed{}, false
 		}
-		return pointed{source: &Candidate{Source: store.Source{Kind: kind, Address: address, Why: why, By: by}, Weight: weight}}, true
+		return pointed{source: &Candidate{Source: store.Source{Kind: kind, Address: address, Why: why, By: by}, Weight: weight, posts: k.free(nil, kind, link)}}, true
 	case !mine:
 		site := siteOf(link)
 		if site == "" {

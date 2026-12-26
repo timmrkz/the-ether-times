@@ -55,6 +55,9 @@
 // The other repositories of a team the app reads are not asked: they
 // were test suites and libraries, not news, as the user chose on 16 December 2026.
 //
+// A source that writes in another language than English is neither
+// suggested nor added, see english.go.
+//
 // The sites among them are asked through sources.PublicClient once a
 // month, Data.Looked. How the run ended is Data.Found.
 //
@@ -79,6 +82,7 @@
 package discover
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -240,7 +244,7 @@ const (
 func atStart(by string) bool { return by == ByExa || by == ByWires }
 
 // LeftOut is a source found that a run did not suggest, and the tests it
-// failed: Quiet, Copy, NoPosts, NotRead, or the model's tests it did not pass,
+// failed: Quiet, NotEnglish, Copy, NoPosts, NotRead, or the model's tests it did not pass,
 // firsthand, ethereum, news or crypto, or NoAnswer.
 type LeftOut struct {
 	Source store.Source
@@ -252,6 +256,9 @@ const (
 	// Quiet is a source that gave nothing dated in the last Read up to
 	// a day ahead.
 	Quiet = "quiet"
+	// NotEnglish is a source that writes in another language, see
+	// english.go.
+	NotEnglish = "not english"
 	// NoAnswer is a site the model gave no answer for that fits.
 	NoAnswer = "no answer"
 	// Copy is a source whose posts are mostly pages a source the app
@@ -523,7 +530,7 @@ func (f *Finder) find(ctx context.Context, after bool, tell func(Progress)) (Res
 	}
 	gave := yieldOf(kept(briefs, now))
 	at, step = trace.Start(ctx, "read what was found")
-	keep, read := f.readFound(at, &m, found.Sources, readPosts(briefs, have), probed, room.read, &res, told)
+	keep, read := f.readFound(at, &m, kinds{f.Kinds}.unlessNotEnglish(found.Sources, looked, in.sent), readPosts(briefs, have), probed, room.read, &res, told)
 	step.End(nil)
 	res.Read = read
 	stopped := ctx.Err() != nil
@@ -666,7 +673,9 @@ const MaxRead = MaxNew
 // most pointed at first, and gives those worth suggesting, at most
 // MaxNew, each with its newest item, see newest, and each read by the
 // model, see fits. A source whose posts lead mostly to pages a source
-// the app reads gave already, seen, is a copy and left out, see copied. What it leaves
+// the app reads gave already, seen, is a copy and left out, see copied. One
+// that writes in another language than English is left out too, and noted
+// in probed, see unlessNotEnglish. What it leaves
 // unread, or the model went before it could read, is taken out of
 // probed, so the next run finds it again.
 func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candidate, seen map[string]bool, probed map[string]time.Time, most int, res *Result, told func(Progress)) ([]store.Source, int) {
@@ -720,11 +729,17 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 			told(Progress{Step: StepRead, Done: i, Total: total})
 		}
 		src := c.Source
-		newest, titles, recent, worth := f.newest(ctx, &src)
+		newest, titles, recent, why := f.newest(ctx, &src)
+		if why == "" && f.postsInOther(ctx, c) {
+			why = NotEnglish
+		}
 		if ctx.Err() != nil {
 			break
 		}
-		failed := []string{Quiet}
+		failed := []string{why}
+		if why == NotEnglish {
+			probed[lookedKey(c.Source.Kind, c.Source.Address)] = now
+		}
 		again := false
 		if key := keyOf(src.Kind, src.Address); src.Address != c.Source.Address {
 			again, known[key] = known[key], true
@@ -733,7 +748,7 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 			// A copy of a source the app reads is left out before the
 			// model is asked anything of it.
 			failed = []string{Copy}
-		} else if worth {
+		} else if why == "" {
 			// The model reads what the site published before it is
 			// suggested, and a site that is not first-hand, not about
 			// Ethereum or not news is left out, see FitAsk. With the
@@ -897,6 +912,10 @@ type Candidate struct {
 	// noted is what Data.Looked notes of how it was found, taken back
 	// when a run stops before it is read.
 	noted []string
+	// posts are the links to posts of it that pointed at it, at most
+	// MaxPosts, for a kind whose posts are read free of charge, see
+	// kinds.free.
+	posts []string
 }
 
 // Site is a site the stories of briefs link to, that no kind can tell
@@ -937,6 +956,8 @@ type tally struct {
 	posted  string
 	// picked is how many of its posts the user picked himself.
 	picked int
+	// posts are links to its posts, see Candidate.
+	posts []string
 }
 
 // Candidates is what the briefs point at by now, worked out without the
@@ -1039,6 +1060,7 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 							once[key] = true
 							if t := point(kind, address, 1); t != nil {
 								t.wires++
+								t.posts = k.free(t.posts, kind, link)
 							}
 						}
 					case !mine:
@@ -1086,8 +1108,9 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 					case kind != "" && picks[it.Source]:
 						once[keyOf(kind, address)] = true
 					case kind != "":
-						if t := point(kind, address, table[kind].Suggest); t != nil && t.posted == "" {
-							t.posted = b.ID
+						if t := point(kind, address, table[kind].Suggest); t != nil {
+							t.posted = cmp.Or(t.posted, b.ID)
+							t.posts = k.free(t.posts, kind, it.URL)
 						}
 					case !mine:
 						if site := siteOf(it.URL); site != "" && !followed[site] {
@@ -1102,6 +1125,7 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 								once[key] = true
 								if t := point(kind, address, w); t != nil {
 									t.stories++
+									t.posts = k.free(t.posts, kind, link)
 								}
 							}
 						case !mine:
@@ -1124,7 +1148,7 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 		if t.picked > 0 {
 			by = ByPicks
 		}
-		out.Sources = append(out.Sources, Candidate{Source: store.Source{Kind: t.kind, Address: t.address, Why: t.why(), By: by}, Weight: t.weight})
+		out.Sources = append(out.Sources, Candidate{Source: store.Source{Kind: t.kind, Address: t.address, Why: t.why(), By: by}, Weight: t.weight, posts: t.posts})
 	}
 	least := 0
 	if p := k.probing(); len(p) > 0 {

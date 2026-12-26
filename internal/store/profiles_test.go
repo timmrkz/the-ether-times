@@ -113,6 +113,28 @@ func TestASourceIsNamedByWholeWords(t *testing.T) {
 	}
 }
 
+// An item in another language gives no account, not its author, nor whom
+// it mentions or links to. One in English beside it still does, and so
+// does a source the story names, by the title of either.
+func TestAnItemInAnotherLanguageGivesNoAccount(t *testing.T) {
+	t.Parallel()
+	story := Story{ID: "s", Headline: "A yen stablecoin comes to Ethereum", Items: []string{"ja", "en"}}
+	items := map[string]Item{
+		"ja": {ID: "ja", Kind: "post", Author: "@sbivc_official", Title: "Danny Ryan", Text: "国内初の信託型円建てステーブルコインの取扱いを開始します。 @startale_jp",
+			Links: []string{"https://x.com/sbi_holdings"}, Linked: []Linked{{Profiles: []string{"https://x.com/onpage"}}}},
+		"en": {ID: "en", Kind: "post", Author: "@startale", Text: "The first yen stablecoin is live on Ethereum, with @circle"},
+	}
+	got := MetIn(story, items, []Account{{Network: PaidX, Handle: "dannyryan", Name: "Danny Ryan"}})
+	want := []Met{
+		{Link: "https://x.com/startale", How: MetPosted},
+		{Link: "https://x.com/circle", How: MetMentioned},
+		{Link: "https://x.com/dannyryan", Name: "Danny Ryan", How: MetNamed},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("met %+v, want %+v", got, want)
+	}
+}
+
 func FuzzMentions(f *testing.F) {
 	f.Add("Thanks @VitalikButerin and @dwr.eth.", PaidX)
 	f.Add("@@a.-@b", NetworkFarcaster)

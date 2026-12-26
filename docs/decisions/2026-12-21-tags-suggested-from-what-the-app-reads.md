@@ -118,3 +118,22 @@ which story, "Mentioned in Aztec's Alpha goes live".
   Whether it should skip them is research's question, not this one.
 - Drafting meets no account of its own: what it writes from is what
   collecting and research found.
+
+## Later: only accounts met in English, on 26 December 2026
+
+Tags suggested @sbivc_official, an account that posts in Japanese:
+research had read two notices of SBI VC Trade in Japanese on a story of
+the brief, and both link to it. Nothing looked at the language. The user:
+"Probably doesn't even check that it's about English content, which would
+be a requirement actually."
+
+So a post, cast or article in another language gives no account, not its
+author nor whom it mentions or links to, and neither does a page. The
+words alone tell it, `runes.NotEnglish`, with no model and no request. It
+says so only when it is sure, since an account left out is not seen again.
+Tried on the 6,265 items and pages of that report, it named 7, and none of
+them was English.
+
+One way stays open: an account an English page links to, which itself
+posts in another language. Only its posts tell, and reading them costs
+money on X.
