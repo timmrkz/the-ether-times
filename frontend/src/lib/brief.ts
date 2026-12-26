@@ -397,8 +397,8 @@ export function failedStories(failed: Finding[]): { headline: string; wrong: str
   return lines;
 }
 
-// Whether a story of the brief, or its subject, holds more cashtags than
-// X takes in a post, so nothing is published until Tim took the $ off
+// Whether a story of the brief holds more cashtags than X takes in a
+// post, so nothing is published until Tim took the $ off
 // those the preview shows in red, as he asked on 21 December 2026. A
 // brief whose email was copied goes out as it was copied, which held
 // none.

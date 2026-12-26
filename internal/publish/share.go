@@ -168,18 +168,17 @@ func (p *Publisher) threadsOf(out brief.Brief) ([]store.Thread, error) {
 	}
 	var threads []store.Thread
 	for _, n := range p.Networks() {
-		long := brief.Thread(out, n.Name(), func(text string) bool { return n.Fits(text, true) })
-		short := brief.Thread(out, n.Name(), func(text string) bool { return n.Fits(text, false) })
-		if len(long) == 0 || len(short) != len(long) {
+		posts := brief.Thread(out, n.Name())
+		if len(posts) == 0 {
 			continue
 		}
 		t := store.Thread{Network: n.Name()}
-		for j, text := range long {
+		for _, text := range posts {
 			if err := n.Takes(text); err != nil {
 				return nil, err
 			}
 			post := store.ThreadPost{Text: n.Fit(text, true)}
-			if cut := n.Fit(short[j], false); cut != post.Text {
+			if cut := n.Fit(text, false); cut != post.Text {
 				post.Short = cut
 			}
 			t.Posts = append(t.Posts, post)

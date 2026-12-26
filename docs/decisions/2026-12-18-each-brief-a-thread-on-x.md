@@ -290,3 +290,21 @@ Words the network is known to refuse are kept as typed and said under the
 post, and stop the thread before a call that costs money. Nothing of
 this is in the decision log, as nothing of a thread is: the publish line
 keeps what the brief said.
+
+## Later: the first story opens the thread
+
+On 26 December 2026 the user asked why anybody would click the first
+post, which named the brief, three headlines and "Full newsletter: link
+in bio": "So I would prefer to just post the stories from top to bottom."
+A feed shows one post of a thread, so that post is now the brief's first
+story, whole, and each story after it is a reply, on X and on Farcaster.
+No post names the brief, says how many stories follow or where the
+newsletter is. What the user puts on top of the brief opens the thread:
+they chose to keep picking it themselves over the app picking it for
+them.
+
+What the first post needed goes with it. The subject may hold any number
+of cashtags again, since no post says it, and `brief.Thread` no longer
+asks a network what fits. A brief of eight stories is eight posts, about
+$0.12 in place of $0.135. A thread kept in a brief before this goes out
+as it was kept.

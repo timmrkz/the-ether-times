@@ -126,13 +126,13 @@ func (m *month) Spend(held, spent int64) {
 	m.spent += spent
 }
 
-// threeStories is a brief of three stories, past its send time, sent
+// fourStories is a brief of four stories, past its send time, sent
 // through a Publisher signed in to n with the month m.
-func threeStories(t *testing.T, n *network, m *month) (*Publisher, *oneGhost, string) {
+func fourStories(t *testing.T, n *network, m *month) (*Publisher, *oneGhost, string) {
 	t.Helper()
 	st, b, _ := pastSendTime(t)
 	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
-		for _, id := range []string{"fork", "fees", "bridge"} {
+		for _, id := range []string{"blobs", "fork", "fees", "bridge"} {
 			b.Stories = append(b.Stories, store.Story{ID: id, Headline: id,
 				Drafts: []store.Draft{{Headline: "The " + id + " story", Blurb: "What happened to the " + id + "."}}})
 			b.Order = append(b.Order, id)
@@ -171,18 +171,18 @@ func send(t *testing.T, p *Publisher, id string) store.Brief {
 }
 
 // Publish keeps the brief's thread as it was when Publish was pressed,
-// and Share posts it once Ghost took the send: the first post, then one
-// reply per story, each to the one before, every post paid from X's
-// month. Share run again posts nothing more.
+// and Share posts it once Ghost took the send: the brief's first story,
+// then a reply for each other story, each to the one before, every post
+// paid from X's month. Share run again posts nothing more.
 func TestTheThreadIsPostedOnceTheEmailWentOut(t *testing.T) {
 	t.Parallel()
 	n, m := &network{}, &month{room: 1_000_000}
-	p, ghost, id := threeStories(t, n, m)
+	p, ghost, id := fourStories(t, n, m)
 	b := send(t, p, id)
 	if ghost.sent == nil || len(b.Threads) != 1 || len(b.Threads[0].Posts) != 4 {
 		t.Fatalf("sent %v, the brief keeps the threads %+v", ghost.sent != nil, b.Threads)
 	}
-	if first := b.Threads[0].Posts[0].Text; !strings.Contains(first, "3 stories below. Full newsletter: link in bio.") {
+	if first := b.Threads[0].Posts[0].Text; first != "The blobs story\n\nWhat happened to the blobs." {
 		t.Errorf("the first post says %q", first)
 	}
 	if len(n.said()) != 0 {
@@ -220,7 +220,7 @@ func TestTheThreadIsPostedOnceTheEmailWentOut(t *testing.T) {
 func TestAThreadCutOffGoesOnAndPostsNothingTwice(t *testing.T) {
 	t.Parallel()
 	n, m := &network{lose: map[string]bool{}, fail: map[string]bool{}}, &month{room: 1_000_000}
-	p, _, id := threeStories(t, n, m)
+	p, _, id := fourStories(t, n, m)
 	b := send(t, p, id)
 	posts := b.Threads[0].Posts
 	n.lose[posts[1].Text] = true
@@ -254,7 +254,7 @@ func TestAThreadCutOffGoesOnAndPostsNothingTwice(t *testing.T) {
 	// Asked for with its answer lost, and refused as said already when
 	// the look up did not see it yet.
 	n2, m2 := &network{}, &month{room: 1_000_000}
-	p2, _, id2 := threeStories(t, n2, m2)
+	p2, _, id2 := fourStories(t, n2, m2)
 	first := send(t, p2, id2).Threads[0].Posts[0].Text
 	n2.posts = append(n2.posts, netPost{"99", first, ""})
 	if b, err := p2.Share(context.Background(), id2); err != nil || b.Threads[0].Posts[0].ID != "99" || len(n2.said()) != 4 {
@@ -268,7 +268,7 @@ func TestAThreadCutOffGoesOnAndPostsNothingTwice(t *testing.T) {
 func TestAPostAddedByHandIsNotPostedAgain(t *testing.T) {
 	t.Parallel()
 	n, m := &network{}, &month{room: 1_000_000}
-	p, _, id := threeStories(t, n, m)
+	p, _, id := fourStories(t, n, m)
 	posts := send(t, p, id).Threads[0].Posts
 	n.fail = map[string]bool{posts[3].Text: true}
 	if _, err := p.Share(context.Background(), id); err == nil {
@@ -290,7 +290,7 @@ func TestAPostAddedByHandIsNotPostedAgain(t *testing.T) {
 func TestAPostAThreadStoppedAtIsReworded(t *testing.T) {
 	t.Parallel()
 	n, m := &network{lose: map[string]bool{}, fail: map[string]bool{}}, &month{room: 1_000_000}
-	p, _, id := threeStories(t, n, m)
+	p, _, id := fourStories(t, n, m)
 	posts := send(t, p, id).Threads[0].Posts
 	reword := func(text string) store.Thread {
 		t.Helper()
@@ -343,7 +343,7 @@ func TestAPostAThreadStoppedAtIsReworded(t *testing.T) {
 	// The first post, which only its words find again: out, with its
 	// answer lost, it stays as it went, and nothing goes twice.
 	n2 := &network{lose: map[string]bool{}}
-	p2, _, id2 := threeStories(t, n2, &month{room: 1_000_000})
+	p2, _, id2 := fourStories(t, n2, &month{room: 1_000_000})
 	first := send(t, p2, id2).Threads[0].Posts[0].Text
 	n2.lose[first] = true
 	if _, err := p2.Share(context.Background(), id2); err == nil {
@@ -368,7 +368,7 @@ func TestAPostThatMayBeOutGoesOutInNoOtherWords(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	n := &network{lose: map[string]bool{}, fail: map[string]bool{}, buried: true}
-	p, _, id := threeStories(t, n, &month{room: 2_000_000})
+	p, _, id := fourStories(t, n, &month{room: 2_000_000})
 	first := send(t, p, id).Threads[0].Posts[0].Text
 	reword := func(text string) {
 		t.Helper()
@@ -411,7 +411,7 @@ func TestAPostIsLookedForInTheWordsItWasLastAskedForWith(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	n := &network{lose: map[string]bool{"One": true}, fail: map[string]bool{}}
-	p, _, id := threeStories(t, n, &month{room: 2_000_000})
+	p, _, id := fourStories(t, n, &month{room: 2_000_000})
 	n.fail[send(t, p, id).Threads[0].Posts[0].Text] = true
 	for _, words := range []string{"One", "Two"} {
 		if _, err := p.Share(ctx, id); err == nil {
@@ -434,7 +434,7 @@ func TestWordsOfTheUsersOwnAreNeverCut(t *testing.T) {
 	t.Parallel()
 	for _, last := range []string{"Shorter", ""} {
 		n := &network{shortOnly: true, fail: map[string]bool{}}
-		p, _, id := threeStories(t, n, &month{room: 2_000_000})
+		p, _, id := fourStories(t, n, &month{room: 2_000_000})
 		longBlurbs(t, p, id)
 		posts := send(t, p, id).Threads[0].Posts
 		at := slices.IndexFunc(posts, func(post store.ThreadPost) bool { return post.Short != "" })
@@ -478,7 +478,7 @@ func (caster) Title() string { return "Farcaster" }
 func TestWordsGoToTheNetworkTheyWereTypedFor(t *testing.T) {
 	t.Parallel()
 	x, casts := &network{fail: map[string]bool{}}, caster{&network{fail: map[string]bool{}}}
-	p, _, id := threeStories(t, x, nil)
+	p, _, id := fourStories(t, x, nil)
 	p.Networks = func() []Network { return []Network{x, casts} }
 	p.Budgets = func(string) Budget { return &month{room: 1_000_000} }
 	threads := send(t, p, id).Threads
@@ -499,7 +499,7 @@ func TestWordsGoToTheNetworkTheyWereTypedFor(t *testing.T) {
 func TestAPostIsNotRewordedWhileAThreadIsPosting(t *testing.T) {
 	t.Parallel()
 	n := &network{}
-	p, _, id := threeStories(t, n, &month{room: 0})
+	p, _, id := fourStories(t, n, &month{room: 0})
 	send(t, p, id)
 	if _, err := p.Share(context.Background(), id); err == nil {
 		t.Fatal("a month with no room posted")
@@ -526,7 +526,7 @@ func TestAPostIsNotRewordedWhileAThreadIsPosting(t *testing.T) {
 func TestABriefWithAPostNotTakenIsNotPublished(t *testing.T) {
 	t.Parallel()
 	n, m := &network{banned: "bridge."}, &month{room: 1_000_000}
-	p, ghost, id := threeStories(t, n, m)
+	p, ghost, id := fourStories(t, n, m)
 	for name, publish := range map[string]func() error{
 		"Send":      func() error { _, err := p.Send(context.Background(), id, time.Time{}, ""); return err },
 		"PostOnly":  func() error { _, err := p.PostOnly(id, ""); return err },
@@ -555,7 +555,7 @@ func TestABriefWithAPostNotTakenIsNotPublished(t *testing.T) {
 func TestNoThreadBeforeTheEmailOrWithoutASignIn(t *testing.T) {
 	t.Parallel()
 	n, m := &network{}, &month{room: 1_000_000}
-	p, ghost, id := threeStories(t, n, m)
+	p, ghost, id := fourStories(t, n, m)
 	ghost.at = time.Date(2026, 12, 10, 13, 0, 0, 0, store.Berlin)
 	if err := p.step(id, func(b *store.Brief) {
 		b.Step = store.StepScheduled
@@ -567,7 +567,7 @@ func TestNoThreadBeforeTheEmailOrWithoutASignIn(t *testing.T) {
 		t.Errorf("a scheduled brief gave %v and posted %d", err, len(n.said()))
 	}
 
-	p2, _, id2 := threeStories(t, n, m)
+	p2, _, id2 := fourStories(t, n, m)
 	p2.Networks = func() []Network { return nil }
 	if b := send(t, p2, id2); len(b.Threads) != 0 {
 		t.Errorf("a brief published signed in to nothing keeps %+v", b.Threads)
@@ -580,7 +580,7 @@ func TestNoThreadBeforeTheEmailOrWithoutASignIn(t *testing.T) {
 func TestAThreadStopsAtTheBudgetAndWithoutASignIn(t *testing.T) {
 	t.Parallel()
 	n, m := &network{}, &month{room: 2*15_000 + 1}
-	p, _, id := threeStories(t, n, m)
+	p, _, id := fourStories(t, n, m)
 	send(t, p, id)
 	b, err := p.Share(context.Background(), id)
 	if err == nil || !strings.Contains(b.Threads[0].Failed, "budget") || len(n.said()) != 2 || m.spent != 2*15_000 || m.room != 1 {
@@ -600,7 +600,7 @@ func TestAThreadStopsAtTheBudgetAndWithoutASignIn(t *testing.T) {
 func TestSharesAtOncePostEachPostOnce(t *testing.T) {
 	t.Parallel()
 	n, m := &network{}, &month{room: 1_000_000}
-	p, _, id := threeStories(t, n, m)
+	p, _, id := fourStories(t, n, m)
 	send(t, p, id)
 	var wg sync.WaitGroup
 	for range 8 {
@@ -621,7 +621,7 @@ func TestSharesAtOncePostEachPostOnce(t *testing.T) {
 func TestNoThreadBeforeGhostTookTheSend(t *testing.T) {
 	t.Parallel()
 	n, m := &network{}, &month{room: 1_000_000}
-	p, _, id := threeStories(t, n, m)
+	p, _, id := fourStories(t, n, m)
 	if err := p.step(id, func(b *store.Brief) {
 		b.Step = store.StepSending
 		b.Threads = []store.Thread{{Network: store.PaidX, Posts: []store.ThreadPost{{Text: "not yet"}}}}
@@ -639,7 +639,7 @@ func TestNoThreadBeforeGhostTookTheSend(t *testing.T) {
 func TestASendAskedAgainKeepsItsThreads(t *testing.T) {
 	t.Parallel()
 	n, m := &network{}, &month{room: 1_000_000}
-	p, _, id := threeStories(t, n, m)
+	p, _, id := fourStories(t, n, m)
 	ghost := &shakyGhost{sendFails: 1, readFails: 1}
 	p.Service = ghost
 	b, _ := p.Store.Brief(id)
@@ -663,12 +663,12 @@ func TestASendAskedAgainKeepsItsThreads(t *testing.T) {
 	}
 }
 
-// longBlurbs gives the second and third story of the brief id a blurb
+// longBlurbs gives the third and fourth story of the brief id a blurb
 // longer than a post of every account.
 func longBlurbs(t *testing.T, p *Publisher, id string) {
 	t.Helper()
 	if err := p.step(id, func(b *store.Brief) {
-		for _, s := range b.Stories[1:] {
+		for _, s := range b.Stories[2:] {
 			s.Drafts[0].Blurb = strings.Repeat("A long story told whole. ", 20)
 		}
 	}); err != nil {
@@ -682,7 +682,7 @@ func longBlurbs(t *testing.T, p *Publisher, id string) {
 func TestALongStoryIsPostedWhole(t *testing.T) {
 	t.Parallel()
 	n, m := &network{}, &month{room: 1_000_000}
-	p, _, id := threeStories(t, n, m)
+	p, _, id := fourStories(t, n, m)
 	longBlurbs(t, p, id)
 	b := send(t, p, id)
 	posts := b.Threads[0].Posts
@@ -704,7 +704,7 @@ func TestALongStoryIsPostedWhole(t *testing.T) {
 func TestALongPostRefusedGoesShortForTheRestOfTheThread(t *testing.T) {
 	t.Parallel()
 	n, m := &network{shortOnly: true}, &month{room: 1_000_000}
-	p, _, id := threeStories(t, n, m)
+	p, _, id := fourStories(t, n, m)
 	longBlurbs(t, p, id)
 	short := send(t, p, id).Threads[0].Posts
 	b, err := p.Share(context.Background(), id)
@@ -733,7 +733,7 @@ func TestALongPostRefusedGoesShortForTheRestOfTheThread(t *testing.T) {
 func TestAScheduledBriefLeftSendingWaitsForItsTime(t *testing.T) {
 	t.Parallel()
 	n, m := &network{}, &month{room: 1_000_000}
-	p, _, id := threeStories(t, n, m)
+	p, _, id := fourStories(t, n, m)
 	p.Service = &shakyGhost{readFails: 1}
 	b, _ := p.Store.Brief(id)
 	post, _, _ := PostAt(p.Store, &b, p.Store.Now())
@@ -752,7 +752,7 @@ func TestAScheduledBriefLeftSendingWaitsForItsTime(t *testing.T) {
 		t.Errorf("Share gave %v and posted %d hours before the email", err, len(n.said()))
 	}
 
-	p2, _, id2 := threeStories(t, n, m)
+	p2, _, id2 := fourStories(t, n, m)
 	if err := p2.step(id2, func(b *store.Brief) {
 		b.Step = store.StepSent
 		b.Threads = []store.Thread{{Network: store.PaidX, Posts: []store.ThreadPost{{Text: "not taken"}}}}
@@ -768,7 +768,7 @@ func TestAScheduledBriefLeftSendingWaitsForItsTime(t *testing.T) {
 func TestASignedOutThreadNamesItsNetwork(t *testing.T) {
 	t.Parallel()
 	n, m := &network{}, &month{room: 1_000_000}
-	p, _, id := threeStories(t, n, m)
+	p, _, id := fourStories(t, n, m)
 	send(t, p, id)
 	p.Networks = func() []Network { return nil }
 	b, _ := p.Share(context.Background(), id)
@@ -783,7 +783,7 @@ func TestASignedOutThreadNamesItsNetwork(t *testing.T) {
 func TestABriefSentOnSubstackIsPostedOnceMarkedSent(t *testing.T) {
 	t.Parallel()
 	n, m := &network{}, &month{room: 1_000_000}
-	p, _, id := threeStories(t, n, m)
+	p, _, id := fourStories(t, n, m)
 	p.Service = nil
 	if _, _, err := p.CopyEmail(id); err != nil {
 		t.Fatal(err)
@@ -819,7 +819,7 @@ func TestABriefSentOnSubstackIsPostedOnceMarkedSent(t *testing.T) {
 func TestABriefWithNoEmailIsPostedOnTheNetworksAlone(t *testing.T) {
 	t.Parallel()
 	n, m := &network{}, &month{room: 1_000_000}
-	p, ghost, id := threeStories(t, n, m)
+	p, ghost, id := fourStories(t, n, m)
 	if _, err := p.PostOnly(id, "not what the box showed"); !errors.Is(err, ErrChanged) {
 		t.Errorf("a brief changed since the box gave %v", err)
 	}

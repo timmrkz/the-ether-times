@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"ethertimes/internal/brief"
 	"ethertimes/internal/publish"
 )
 
@@ -78,8 +77,7 @@ func TestAStoryTooLongIsCutAtAWholeWord(t *testing.T) {
 }
 
 // X takes one cashtag in a post, so one with more is no post as it is,
-// however short, and its words are never changed for it. A thread's first
-// post then names fewer headlines.
+// however short, and its words are never changed for it.
 func TestAPostWithTwoCashtagsIsNotTaken(t *testing.T) {
 	t.Parallel()
 	x := &X{}
@@ -89,11 +87,6 @@ func TestAPostWithTwoCashtagsIsNotTaken(t *testing.T) {
 	}
 	if !errors.Is(x.Takes(two), ErrCashtags) || x.Fits(two, true) || x.Fit(two, true) != two {
 		t.Errorf("two cashtags: takes %v, fits %v, as %q", x.Takes(two), x.Fits(two, true), x.Fit(two, true))
-	}
-	b := brief.Brief{Title: "Monday", Sections: []brief.Section{{Entries: []brief.Entry{{Headline: "$ETH falls"}, {Headline: "Fees fall"}, {Headline: "$ARB too"}}}}}
-	first := brief.Thread(b, x.Name(), func(p string) bool { return x.Fits(p, true) })[0]
-	if want := "Monday\n\n$ETH falls\nFees fall\n\n3 stories below. Full newsletter: link in bio."; first != want {
-		t.Errorf("the first post is %q, want %q", first, want)
 	}
 }
 
