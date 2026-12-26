@@ -73,6 +73,7 @@ func TestWhatAThingIsComesFromTheFirstPlaceThatSaysIt(t *testing.T) {
 		"his note":             {pages: []Page{page}, brief: store.Brief{Items: []store.Item{item}, Stories: []store.Story{note}}, list: true, want: &store.Is{Name: "Kleros", Words: noted, From: "note"}},
 		"its pages":            {pages: []Page{page}, brief: store.Brief{Items: []store.Item{item}}, list: true, want: &store.Is{Name: "Kleros", Words: paged, Page: page.Link, From: "page"}},
 		"another story's page": {brief: store.Brief{Items: []store.Item{item}}},
+		"the app's own words":  {pages: []Page{{Link: earlierScheme + "2026-12-01/a", Text: paged}}},
 		"the list":             {pages: []Page{{Link: "https://docs.kleros.example/plan", Text: "Half of it."}}, list: true, want: &store.Is{Name: "Kleros", Words: listed, Page: "https://defillama.com/protocol/kleros", From: "list"}},
 		"nothing":              {},
 		"told once":            {pages: []Page{page}, earlier: []Earlier{ran("a")}, want: &store.Is{Name: "Kleros", Words: paged, Page: page.Link, From: "page"}},
@@ -131,6 +132,37 @@ func TestAListedHackDatesOldNews(t *testing.T) {
 	res, c, err := run.Research(context.Background(), s, items)
 	if err != nil || c.OldHacks != 1 || res.Happened == nil || res.Happened.Page != "https://defillama.com/hacks" || !strings.Contains(asked, "$26.4 million") {
 		t.Errorf("it found %d old hacks and keeps %+v, %v, asked\n%s", c.OldHacks, res.Happened, err, asked)
+	}
+}
+
+// The list of hacks is asked for only where it can say more: not for
+// DefiLlama's own item of a hack, which has its day, nor for news that only
+// comes back to one.
+func TestOnlyNewsOfALossAsksForTheHacks(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		change func(*store.Item)
+		asks   bool
+	}{
+		"a post of a loss": {func(*store.Item) {}, true},
+		"the list's own":   {func(it *store.Item) { it.Kind = "event" }, false},
+		"news of after it": {func(it *store.Item) {
+			it.Title, it.Text = "Truebit opens its bridge again", "Truebit opens its bridge again, after a hacker drained $26 million."
+		}, false},
+	} {
+		s, items, _ := truebit()
+		for i := range items {
+			c.change(&items[i])
+		}
+		asked := false
+		m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[]}` }}
+		run := Run{Read: pages{}.read, Questions: []string{"What exactly happened?"}, Now: day.UTC, Model: m.ask, Hacks: func(context.Context) []stories.ListedHack {
+			asked = true
+			return nil
+		}}
+		if _, _, err := run.Research(context.Background(), s, items); err != nil || asked != c.asks {
+			t.Errorf("%s: it asks for the hacks %t, %v, want %t", name, asked, err, c.asks)
+		}
 	}
 }
 
