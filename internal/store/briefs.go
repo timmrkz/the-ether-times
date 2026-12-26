@@ -273,6 +273,12 @@ type Draft struct {
 	// fact check. Nothing shows it: a report holds it, so whether they
 	// were wrong can be read. Text, as Unread is.
 	Mended string `json:"mended,omitempty"`
+	// Checked is how many sentences of the model's draft the fact check
+	// read, its headline one of them, 0 for one it never checked and for
+	// every draft from before 26 December 2026. Nothing shows it by
+	// itself: it is what the sentences put right are counted out of, see
+	// quality.Story.
+	Checked int `json:"checked,omitempty"`
 	// From is what the card read before the polish this wording is, see
 	// stories.Polish, zero for every other: so its card shows what the
 	// polish changed, and nothing reads it as words Tim wrote. Typing
@@ -1795,11 +1801,13 @@ func (s *Store) OutBefore(id string) (int, error) {
 }
 
 // BriefDay is one brief as the calendar shows it: its ID, its day, see
-// Brief.Day, and how far publishing got, Brief.Step.
+// Brief.Day, how far publishing got, Brief.Step, and whether it went out,
+// Brief.Out.
 type BriefDay struct {
 	ID   string
 	Day  time.Time
 	Step string
+	Out  bool
 }
 
 // BriefDays is every brief there is to open, the oldest first, from their index,
@@ -1809,7 +1817,7 @@ func (s *Store) BriefDays() ([]BriefDay, error) {
 	var out []BriefDay
 	err := s.briefsSince(time.Time{}, func(x *briefIndex) {
 		if !x.Damaged {
-			out = append(out, BriefDay{x.ID, dayOf(x.To), x.Step})
+			out = append(out, BriefDay{x.ID, dayOf(x.To), x.Step, x.Out})
 		}
 	})
 	return out, err

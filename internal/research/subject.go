@@ -84,6 +84,14 @@ func subjectOf(headline, text string, finding bool, written usage) subject {
 	return s
 }
 
+// Names is who and what a headline is about, as its items' text writes
+// them, finding for one told from a dashboard's numbers: Aave, Glamsterdam,
+// none for a headline that names nobody. Of a name of two words each stands
+// by itself too, Tornado Cash and Tornado, but for the general ones.
+func Names(headline, text string, finding bool) []string {
+	return namesOf(headline, text, finding, nil).names
+}
+
 // subjectIn is the subject of the headline, and when that names nothing,
 // as a post that says new borrows have been paused, what the items name:
 // the title of the first, the story's own, then the titles of the

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"ethertimes/internal/quality"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/timings"
 )
@@ -57,6 +58,50 @@ func (s *EtherTimes) Performance(days int) (PerformancePage, error) {
 	var err error
 	page.Stories, err = s.storyNames(ids, from)
 	return page, err
+}
+
+// BriefQuality is how good the briefs that went out in the last days days
+// are, for the tab Briefs, see internal/quality. What is usual is said over
+// the most days the page looks at, whichever are shown. Each brief is read
+// whole for it once after it changed.
+func (s *EtherTimes) BriefQuality(days int) (quality.Page, error) {
+	srcs := map[int64]istore.Source{}
+	s.store.data.Read(func(d *istore.Data) {
+		for _, src := range d.Sources {
+			srcs[src.ID] = *src
+		}
+	})
+	all, err := s.store.data.BriefDays()
+	if err != nil {
+		return quality.Page{}, err
+	}
+	all = slices.DeleteFunc(all, func(b istore.BriefDay) bool { return !b.Out })
+	now := s.store.data.Now()
+	// first is where the briefs of the last days days start.
+	first := func(days int) int {
+		from := istore.DayOf(now.AddDate(0, 0, -days))
+		at := slices.IndexFunc(all, func(b istore.BriefDay) bool { return istore.DayOf(b.Day) >= from })
+		if at < 0 {
+			return len(all)
+		}
+		return at
+	}
+	shown := len(all) - first(min(max(days, 1), performanceDays))
+	all = all[max(0, first(performanceDays)-quality.Recent):]
+	ids := make([]string, len(all))
+	briefs := make([]quality.Brief, 0, len(all))
+	for i, b := range all {
+		ids[i] = b.ID
+		counted, err := s.briefsCounted.Of(s.store.data, b.ID, func(b istore.Brief) quality.Brief {
+			return quality.Of(&b, func(source int64) bool { return srcs[source].Kind == istore.KindBookmarks })
+		})
+		if err != nil {
+			return quality.Page{}, err
+		}
+		briefs = append(briefs, counted)
+	}
+	s.briefsCounted.Keep(ids)
+	return quality.PageOf(briefs, srcs, shown), nil
 }
 
 // TimedRun is the run named key, one of PerformancePage's, step by step.

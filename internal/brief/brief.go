@@ -362,7 +362,7 @@ func Links(s *store.Story, items map[string]store.Item, srcs map[int64]store.Sou
 			continue
 		}
 		seen[it.URL] = true
-		out = append(out, Link{Name: credit(it, srcs[it.Source]), URL: it.URL})
+		out = append(out, Link{Name: Credit(it, srcs[it.Source]), URL: it.URL})
 		if len(out) == LinksMost {
 			break
 		}
@@ -410,8 +410,9 @@ func kindRank(kind string) int {
 	return 3
 }
 
-// credit is who an item is credited to.
-func credit(it store.Item, src store.Source) string {
+// Credit is who an item is credited to: the author of a post or a cast by
+// its handle, else its source, src, by its name, else its site.
+func Credit(it store.Item, src store.Source) string {
 	if (it.Kind == "post" || it.Kind == "cast") && it.Author != "" {
 		return "@" + strings.TrimPrefix(it.Author, "@")
 	}

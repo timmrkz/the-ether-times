@@ -1640,7 +1640,7 @@ func typedInto(s store.Story) []keep {
 func carry(drafts []store.Draft, under []keep) []store.Draft {
 	for _, k := range under {
 		d := k.draft
-		drafts = slices.Insert(drafts, min(k.at, len(drafts)), store.Draft{Headline: d.Headline, Blurb: d.Blurb, Kept: true, Unstated: d.Unstated, Mended: d.Mended})
+		drafts = slices.Insert(drafts, min(k.at, len(drafts)), store.Draft{Headline: d.Headline, Blurb: d.Blurb, Kept: true, Unstated: d.Unstated, Mended: d.Mended, Checked: d.Checked})
 	}
 	return drafts
 }

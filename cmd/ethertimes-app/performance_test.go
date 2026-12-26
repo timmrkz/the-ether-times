@@ -147,3 +147,65 @@ func TestOlderTimingsAreReadPackedAndOnce(t *testing.T) {
 		t.Errorf("the runs are %+v, want the two there are, each once", page.Runs)
 	}
 }
+
+// The tab Briefs shows the briefs of the days picked that went out, named
+// by their sources as they are called now, and what is usual and told of
+// before over those before them too.
+func TestTheTabBriefsCountsWhatWentOut(t *testing.T) {
+	t.Parallel()
+	s := &EtherTimes{store: memoryStore()}
+	now := s.store.data.Now()
+	var source int64
+	if err := s.store.data.Update(func(d *istore.Data) error {
+		source = d.NewID()
+		d.Sources = append(d.Sources, &istore.Source{ID: source, Kind: istore.KindFeed, Name: "The Block", State: istore.Active})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sent := func(ago int, headline, step string) string {
+		t.Helper()
+		at := now.AddDate(0, 0, -ago)
+		b, err := s.store.data.NewBrief(at, at.AddDate(0, 0, -1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.store.data.UpdateBrief(b.ID, func(b *istore.Brief) error {
+			b.Items = []istore.Item{{ID: "i", Source: source, Kind: "article", URL: "https://block.example/" + b.ID}}
+			b.Stories = []istore.Story{{ID: "s", Items: []string{"i"}, Headline: headline, Drafts: []istore.Draft{{Headline: headline, Blurb: "It works now."}}}}
+			b.Order, b.Step = []string{"s"}, step
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return b.ID
+	}
+	sent(40, "Deposits at Aave double", istore.StepSent)
+	sent(9, "Users of Metis are paid back", istore.StepSent)
+	sent(8, "Borrowing at Morpho doubles", istore.StepSent)
+	sent(3, "The bridge of Aave opens", "")
+	was := sent(2, "The bridge of Metis opens", istore.StepSent)
+	page, err := s.BriefQuality(7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Briefs) != 1 || page.Briefs[0].ID != was {
+		t.Fatalf("the briefs are %+v, want the one of the week that went out", page.Briefs)
+	}
+	story := page.Briefs[0].Stories[0]
+	if story.From != "The Block" || story.Told == nil || story.Told.Name != "Metis" {
+		t.Errorf("the story is %+v, want one from The Block about Metis, told of before", story)
+	}
+	if usual := page.Measures[0].Usual; usual.Of == 0 {
+		t.Error("nothing is usual, though three briefs went out before")
+	}
+	if err := s.store.data.Update(func(d *istore.Data) error {
+		d.Sources[len(d.Sources)-1].Name = "Block"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if page, err = s.BriefQuality(30); err != nil || len(page.Briefs) != 3 || page.Briefs[2].Stories[0].From != "Block" {
+		t.Errorf("30 days are %+v, %v, want three briefs from Block", page.Briefs, err)
+	}
+}
