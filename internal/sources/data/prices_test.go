@@ -803,7 +803,7 @@ func TestACalendarMonthInsideItsRangeIsNotTold(t *testing.T) {
 	if n, _ := times(s.Values, i, f.Days, f.Change, prices); n != 0 {
 		t.Fatalf("a fall as large came %d times before", n)
 	}
-	if x, half := f.stands(0), -math.Log10(rarest)/2+0.25; math.Abs(x-half) > 0.001 || x >= priceBar {
+	if x, half := f.stands(0), (0.25-math.Log10(rarest))/2; math.Abs(x-half) > 0.001 || x >= priceBar {
 		t.Errorf("the month stands %.2f, want %.2f, under the bar %.1f", x, half, priceBar)
 	}
 }

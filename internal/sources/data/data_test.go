@@ -153,6 +153,15 @@ func answer(address string) (string, bool) {
 		return name, true
 	}
 	switch {
+	case address == splitAddress("dexs", "ave.ai"):
+		// The volume of Ave.ai by chain, and below the fees of Aave V3 and
+		// the volume of Uniswap V2, given for every other protocol, each
+		// recorded on 26 December 2026 and cut to its last 31 days.
+		return "llama-split-ave.ai.json", true
+	case strings.HasPrefix(address, "https://api.llama.fi/summary/fees/") && !strings.Contains(address, "?"):
+		return "llama-split-aave-v3.json", true
+	case strings.HasPrefix(address, "https://api.llama.fi/summary/dexs/") && !strings.Contains(address, "?"):
+		return "llama-split-uniswap-v2.json", true
 	case strings.HasPrefix(address, "https://api.growthepie.com/v1/metrics/chains/") && strings.HasSuffix(address, "/daa.json"):
 		return "growthepie-daa.json", true
 	case strings.HasPrefix(address, "https://api.growthepie.com/v1/metrics/chains/") && strings.HasSuffix(address, "/txcosts.json"):
@@ -568,18 +577,20 @@ func TestTheOtherSitesAreMappedAndSayWhatTheyCannotRead(t *testing.T) {
 // of it says the layer, links the metric's page, and holds to the
 // floor of its kind: Ethereum's blobs cost $664 to $17,177 a week in the
 // six weeks to 20 December 2026, under the $100k of a chain's fees, and
-// their fall to $5,274 in the week to 11 December is told. Data is said
-// in bytes.
+// their rise in the week to 10 December is told, read a day earlier than
+// the others. Data is said in bytes. A fall that ends over where the number
+// stood in November says it comes after a rise.
 func TestALayerOfDataAvailabilityIsReadLikeAChain(t *testing.T) {
 	a := serve(t)
+	a.instead = feesOfDataADayEarlier(t)
 	for _, tc := range []struct {
 		kind, title, link, says string
 	}{
-		{"da_blob_count", "Weekly blobs posted to Ethereum down 22 % in a week", "/data-availability/blob-count", "was 284k on 11 December 2026"},
-		{"da_data_posted", "Weekly data posted to Ethereum down 22 % in a week", "/data-availability/data-posted", "was 284 TB on 11 December 2026"},
+		{"da_blob_count", "Weekly blobs posted to Ethereum down 22 % in a week, after a rise", "/data-availability/blob-count", "was 284k on 11 December 2026"},
+		{"da_data_posted", "Weekly data posted to Ethereum down 22 % in a week, after a rise", "/data-availability/data-posted", "was 284 TB on 11 December 2026"},
 		// $5,274 is under a chain's floor of $100k a week, and over the
 		// floor of the fees paid for data.
-		{"da_fees_paid", "Weekly fees paid for data on Ethereum down 60 % in a week", "/data-availability/fees-paid", "was $5,274 on 11 December 2026"},
+		{"da_fees_paid", "Weekly fees paid for data on Ethereum up 167 % in a week", "/data-availability/fees-paid", "was $13,570 on 10 December 2026"},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
 			places := []store.Place{{Kind: tc.kind, Subject: "da_ethereum_blobs", Name: "Ethereum", Core: true}}
@@ -599,6 +610,35 @@ func TestALayerOfDataAvailabilityIsReadLikeAChain(t *testing.T) {
 				t.Errorf("%q, %s, %q", it.Title, it.URL, it.Text)
 			}
 		})
+	}
+}
+
+// feesOfDataADayEarlier answers for the fees of every layer of data
+// availability with the recorded ones without their last day.
+func feesOfDataADayEarlier(t *testing.T) func(address string) (int, string, bool) {
+	t.Helper()
+	var doc struct {
+		Details struct {
+			Timeseries struct {
+				Daily struct {
+					Types []string    `json:"types"`
+					Data  [][]float64 `json:"data"`
+				} `json:"daily"`
+			} `json:"timeseries"`
+		} `json:"details"`
+	}
+	const metric = "https://api.growthepie.com/v1/metrics/data_availability/"
+	if err := json.Unmarshal(fixture(t, metric+"da_ethereum_blobs/fees_paid.json"), &doc); err != nil {
+		t.Fatal(err)
+	}
+	rows := &doc.Details.Timeseries.Daily.Data
+	*rows = (*rows)[:len(*rows)-1]
+	b, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func(address string) (int, string, bool) {
+		return 0, string(b), strings.HasPrefix(address, metric) && strings.HasSuffix(address, "/fees_paid.json")
 	}
 }
 
@@ -740,7 +780,11 @@ func TestAMapIsReadAgainEveryRemapBriefs(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The places followed read the overview of DEX volume and the
-	// tagged list, the core and the walk one answer for each place.
+	// tagged list, the core and the walk one answer for each place. A
+	// finding asks once more where its number comes from, without a query.
+	a.asked = slices.DeleteFunc(a.asked, func(address string) bool {
+		return strings.HasPrefix(address, "https://api.llama.fi/summary/") && !strings.Contains(address, "?")
+	})
 	if len(a.asked) > 2*llamaCoreSize+2+walkSize || res.Map.Mapped != 0 {
 		t.Errorf("the index was read again after %d briefs: %v", remap-1, a.asked)
 	}
@@ -794,17 +838,17 @@ func TestASmallMapIsWalkedWhole(t *testing.T) {
 // was not brought before, and none that stands out less than a filler.
 func TestAWalkBringsTheMoveThatStandsOutMost(t *testing.T) {
 	move := func(id string, stands float64) placed {
-		return placed{mover: mover{stands: stands, bring: func() found { return found{item: store.Item{ID: id}} }}, place: id}
+		return placed{mover: mover{stands: stands, bring: func() found { return found{item: store.Item{ID: id}} }}, on: store.Place{Subject: id}}
 	}
 	moves := []placed{move("common", 0.3), move("line", 0.9), move("story", 2.1), move("filler", 0.6)}
-	none := func(found) bool { return false }
-	if f, _, ok := bringing(moves, none); !ok || f.item.ID != "story" {
+	all := func(placed, *found) bool { return true }
+	if f, _, ok := bringing(moves, all); !ok || f.item.ID != "story" {
 		t.Errorf("brought %q, want the move that stands out most", f.item.ID)
 	}
-	if f, _, ok := bringing(moves, func(f found) bool { return f.item.ID == "story" }); !ok || f.item.ID != "line" {
+	if f, _, ok := bringing(moves, func(_ placed, f *found) bool { return f.item.ID != "story" }); !ok || f.item.ID != "line" {
 		t.Errorf("with the best brought before, brought %q, want the next", f.item.ID)
 	}
-	if f, _, ok := bringing(moves[:1], none); ok {
+	if f, _, ok := bringing(moves[:1], all); ok {
 		t.Errorf("brought %q, which stands out less than a filler", f.item.ID)
 	}
 }

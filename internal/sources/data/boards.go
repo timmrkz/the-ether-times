@@ -63,6 +63,9 @@ type row struct {
 	Slug               string
 	Month, MonthBefore float64
 	Week, WeekBefore   float64
+	// About is what the row is, in a sentence, for a name that says it to
+	// few, empty for none.
+	About string
 }
 
 // The rules a board's leaders are read by, the names a finding keeps.
@@ -112,6 +115,8 @@ type found struct {
 	// claim is what a price's finding rests on, which the price of all
 	// markets must back before it is told, see prove, nil for any other.
 	claim *claim
+	// of is the finding in a chart the item is made from, nil for a list's.
+	of *Finding
 }
 
 // standing is a row's place on a board now and a month before, from 1,
@@ -261,7 +266,7 @@ func (b board) rule(s standing, then []row, k int, mid, spread float64) (standou
 		}
 		return standout{rule: RuleShare, way: way, weight: 2 + 10*math.Abs(s.share-s.shareThen), stands: 0.5 + 5*math.Abs(s.share-s.shareThen),
 			measure: store.MeasureShare, moved: math.Abs(s.share - s.shareThen),
-			title: fmt.Sprintf("%s's share of the top %d in %s %s to %s", name, k, b.Name, way, percent(s.share))}, true
+			title: fmt.Sprintf("%s's share of %s%s %s to %s", name, ofTop(k), b.Name, way, percent(s.share))}, true
 	case s.weekKnown && spread > 0 && math.Abs(s.weekChange) >= apartMove && math.Abs(s.weekChange-mid)/spread >= apartLeast:
 		way := "up"
 		if s.weekChange < 0 {
@@ -273,6 +278,16 @@ func (b board) rule(s standing, then []row, k int, mid, spread float64) (standou
 			title: fmt.Sprintf("%s %s %s in a week in %s, far from the rest of the top %d", name, way, percent(math.Abs(s.weekChange)), b.Name, k)}, true
 	}
 	return standout{}, false
+}
+
+// ofTop is what a share of a board whose top holds k rows is a share of:
+// the top, or all of it where the board holds fewer rows than top. "The top
+// 9" of a list of nine says nothing but to ask who the tenth is.
+func ofTop(k int) string {
+	if k < top {
+		return ""
+	}
+	return fmt.Sprintf("the top %d in ", k)
 }
 
 // jumps says r's last 7 days are a jump on b, see RuleJump.
@@ -309,14 +324,14 @@ func (b board) item(dashboard string, day time.Time, o standout, s standing, now
 	switch {
 	case o.rule == RuleJump:
 		fmt.Fprintf(&t, "%s: %s in the last 7 days, %s in the last 30 days.", r.Name, amount(r.Week, b.Unit), amount(r.Month, b.Unit))
-		b.weekTop(&t)
+		b.weekTop(&t, r)
 	case !b.Week && (o.rule == RuleApart || o.rule == RuleWeek):
 		span, before := "in the last 7 days", "in the 7 days before"
 		if !b.Flow {
 			span, before = "now", "a week before"
 		}
 		fmt.Fprintf(&t, "%s: %s %s, %s %s, %s.", r.Name, amount(r.Week, b.Unit), span, amount(r.WeekBefore, b.Unit), before, signed(s.weekChange))
-		b.weekTop(&t)
+		b.weekTop(&t, r)
 	default:
 		b.spanText(&t, s, now, then)
 	}
@@ -359,20 +374,29 @@ func (b board) spanText(t *strings.Builder, s standing, now, then []row) {
 	} else {
 		fmt.Fprintf(t, " %s it was not on the board.", before)
 	}
-	if b.Note != "" {
-		fmt.Fprintf(t, " %s", b.Note)
+	b.note(t, r)
+	if len(now) < top {
+		fmt.Fprintf(t, " Its share of all %d, worked out by the app: %s.", len(now), percent(s.share))
+	} else {
+		fmt.Fprintf(t, " Its share of the top %d, worked out by the app: %s.", top, percent(s.share))
 	}
-	fmt.Fprintf(t, " Its share of the top %d, worked out by the app: %s.", min(top, len(now)), percent(s.share))
 	fmt.Fprintf(t, " The top 5 now: %s.", leaders(now, b.Unit, func(r row) float64 { return r.Month }))
 	fmt.Fprintf(t, " The top 5 %s: %s.", then5, leaders(then, b.Unit, func(r row) float64 { return r.MonthBefore }))
 }
 
+// note says what the row r is and b's note.
+func (b board) note(t *strings.Builder, r row) {
+	for _, s := range []string{r.About, b.Note} {
+		if s != "" {
+			t.WriteString(" " + s)
+		}
+	}
+}
+
 // weekTop says b's note and its top five over the last week, which a
 // finding about a week tells in place of the span b is ranked by.
-func (b board) weekTop(t *strings.Builder) {
-	if b.Note != "" {
-		fmt.Fprintf(t, " %s", b.Note)
-	}
+func (b board) weekTop(t *strings.Builder, r row) {
+	b.note(t, r)
 	_, weekFloor := b.least()
 	week := ranked(b.Rows, weekFloor, func(r row) float64 { return r.Week })
 	span := "in the last 7 days"

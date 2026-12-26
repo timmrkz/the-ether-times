@@ -180,7 +180,7 @@ func TestAFindingTellsOneSpanSoEveryDraftTellsTheSameWay(t *testing.T) {
 		got               func(t *testing.T) store.Item
 	}{
 		{"a new leader of 30 days whose week fell", "Aave V3 passes Lido to lead fees paid on Ethereum",
-			"Aave V3: $111 million in the last 30 days, 1st of 5 protocols on the board. In the 30 days before: $70.2 million, 2nd. Its share of the top 5, worked out by the app: 38 %. The top 5 now: Aave V3 $111 million, Lido $90 million, Uniswap $40 million, Sky $30 million, Ondo $20 million. The top 5 a month before: Lido $80 million, Aave V3 $70.2 million, Uniswap $38 million, Sky $31 million, Ondo $21 million.",
+			"Aave V3: $111 million in the last 30 days, 1st of 5 protocols on the board. In the 30 days before: $70.2 million, 2nd. Its share of all 5, worked out by the app: 38 %. The top 5 now: Aave V3 $111 million, Lido $90 million, Uniswap $40 million, Sky $30 million, Ondo $20 million. The top 5 a month before: Lido $80 million, Aave V3 $70.2 million, Uniswap $38 million, Sky $31 million, Ondo $21 million.",
 			func(t *testing.T) store.Item { return only(t, fees(111e6).Leaders("https://defillama.com", day)) }},
 		{"a week apart from the rest whose 30 days grew", "Aave V3 down 64 % in a week in fees paid on Ethereum, far from the rest of the top 5",
 			"Aave V3: $18.6 million in the last 7 days, $51.7 million in the 7 days before, -64 %. The top 5 in the last 7 days: Lido $20 million, Aave V3 $18.6 million, Uniswap $9 million, Sky $7 million, Ondo $5 million.",

@@ -50,7 +50,7 @@ func TestDeriveTellsWhatItsOptionsDo(t *testing.T) {
 	}
 	it := res.Items[0]
 	if it.Title != "Weekly options volume on Derive falls back under $500 million" ||
-		!strings.HasPrefix(it.Text, "Weekly options volume on Derive was $487 million on 14 December 2026. Its record: $1.47 billion on 21 September 2026.") ||
+		!strings.HasPrefix(it.Text, "Weekly options volume on Derive was $487 million on 14 December 2026. 30 days before: $1.04 billion, -53 %. Its record: $1.47 billion on 21 September 2026.") ||
 		it.URL != "https://defillama.com/protocol/derive" || it.Section != "defi" || it.Place != "notional/" {
 		t.Errorf("finding %+v", it)
 	}

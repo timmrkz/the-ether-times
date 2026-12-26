@@ -247,6 +247,7 @@ func TestAWeekIsHeldToTheBarOfTheRequest(t *testing.T) {
 // one over it keeps it out.
 func TestTheBarsOfARequestReachTheWalk(t *testing.T) {
 	a := serve(t)
+	a.instead = feesOfDataADayEarlier(t)
 	for _, c := range []struct {
 		site  site
 		place store.Place
@@ -254,14 +255,14 @@ func TestTheBarsOfARequestReachTheWalk(t *testing.T) {
 		want  []string
 	}{
 		{llama, store.Place{Kind: "dexs-kinds"}, store.Bars{store.MeasureShare: 0.06}, []string{
-			"AMM's share of the top 7 in DEX volume on Ethereum shrinks to 9 %",
-			"Prop AMM's share of the top 7 in DEX volume on Ethereum grows to 16 %"}},
+			"AMM's share of DEX volume on Ethereum shrinks to 9 %",
+			"Prop AMM's share of DEX volume on Ethereum grows to 16 %"}},
 		{llama, store.Place{Kind: "dexs-kinds"}, store.Bars{store.MeasureShare: 0.065}, []string{
-			"AMM's share of the top 7 in DEX volume on Ethereum shrinks to 9 %"}},
+			"AMM's share of DEX volume on Ethereum shrinks to 9 %"}},
 		{llama, store.Place{Kind: "dexs-kinds"}, store.Bars{store.MeasureShare: 0.07}, nil},
-		{growthepie, store.Place{Kind: "da_fees_paid", Subject: "da_eigenda", Name: "EigenDA"}, store.Bars{store.MeasureWeek: 0.55}, []string{
-			"Weekly fees paid for data on EigenDA down 60 % in a week"}},
-		{growthepie, store.Place{Kind: "da_fees_paid", Subject: "da_eigenda", Name: "EigenDA"}, store.Bars{store.MeasureWeek: 0.65}, nil},
+		{growthepie, store.Place{Kind: "da_fees_paid", Subject: "da_eigenda", Name: "EigenDA"}, store.Bars{store.MeasureWeek: 1.6}, []string{
+			"Weekly fees paid for data on EigenDA up 167 % in a week"}},
+		{growthepie, store.Place{Kind: "da_fees_paid", Subject: "da_eigenda", Name: "EigenDA"}, store.Bars{store.MeasureWeek: 1.7}, nil},
 	} {
 		// A map with no place of the core is read again from the site's
 		// index, see coreLost, so it holds one, whose findings are left

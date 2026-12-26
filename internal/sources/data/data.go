@@ -137,6 +137,9 @@ type kind struct {
 	// week would be told again on every day of a surge. 0 leaves it to
 	// the rules and moveLeast.
 	bar float64
+	// split is where a chart's number is given by chain, for a chart that
+	// counts every chain, nil for every other, see tellWhole.
+	split func(subject string) string
 	// rules is how the rules read a chart of this kind, dashboard when
 	// nil.
 	rules *rules
@@ -457,6 +460,34 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	// that stands out most and was not brought before is brought when
 	// nothing new stands out.
 	var moves []placed
+	// What stands out and was brought before is dropped by the
+	// collection, so a walk whose findings are all known brings a move,
+	// the one that stands out most, and only one that stands out at
+	// least moveLeast, as Tim chose on 16 December 2026: a move a series
+	// makes every other week is no news.
+	// What is too old for the brief counts as known, see Request.Fresh: a
+	// round number is dated the day before the one that shows it held,
+	// and a chart can stop days ago.
+	old := func(f found) bool { return f.item.At.Before(req.Fresh) }
+	known := func(f found) bool { return old(f) || req.Seen != nil && req.Seen(f.item.ID) }
+	// tells says whether f, new and about the place p, is to be told, and
+	// tells it whole, see tellWhole. It keeps what it found, since a move
+	// can be asked for more than once.
+	type wholly struct{ text, untold string }
+	asWhole := map[string]wholly{}
+	tells := func(p store.Place, f *found, v *sources.Visit) bool {
+		w, ok := asWhole[f.item.ID]
+		if !ok {
+			w.untold = st.tellWhole(fetch, p, f)
+			w.text = f.item.Text
+			asWhole[f.item.ID] = w
+		}
+		f.item.Text = w.text
+		if w.untold != "" {
+			v.Unproved = w.untold
+		}
+		return w.untold == ""
+	}
 	// visitAll visits the places picks, atOnce at a time, and takes the
 	// findings in them that stand out by least or more.
 	visitAll := func(picks []int, atOnce int, least float64) error {
@@ -496,10 +527,17 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 				visits = append(visits, v)
 				continue
 			}
+			var told []found
+			for _, f := range got {
+				if known(f) || tells(*p, &f, &v) {
+					told = append(told, f)
+				}
+			}
+			got = told
 			v.Findings = len(got)
 			visits = append(visits, v)
 			if mv != nil {
-				moves = append(moves, placed{mover: *mv, place: p.Key(), visit: len(visits) - 1})
+				moves = append(moves, placed{mover: *mv, on: *p, visit: len(visits) - 1})
 			}
 			for _, f := range got {
 				f.item.Place, f.item.Section = p.Key(), st.Section
@@ -511,18 +549,10 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		}
 		return nil
 	}
-	// What stands out and was brought before is dropped by the
-	// collection, so a walk whose findings are all known brings a move,
-	// the one that stands out most, and only one that stands out at
-	// least moveLeast, as Tim chose on 16 December 2026: a move a series
-	// makes every other week is no news.
-	// What is too old for the brief counts as known, see Request.Fresh: a
-	// round number is dated the day before the one that shows it held,
-	// and a chart can stop days ago.
-	old := func(f found) bool { return f.item.At.Before(req.Fresh) }
-	known := func(f found) bool { return old(f) || req.Seen != nil && req.Seen(f.item.ID) }
 	news := func() bool { return slices.ContainsFunc(all, func(f found) bool { return !known(f) }) }
-	brought := func() (found, placed, bool) { return bringing(moves, known) }
+	brought := func() (found, placed, bool) {
+		return bringing(moves, func(mv placed, f *found) bool { return !known(*f) && tells(mv.on, f, &visits[mv.visit]) })
+	}
 	// The places the user follows are visited every walk, before the
 	// walk draws its own.
 	var follow []int
@@ -597,7 +627,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	if !news() {
 		coreNews := slices.ContainsFunc(fromCore, func(f found) bool { return !known(f) })
 		if f, mv, ok := brought(); ok && (!coreNews || mv.stands >= coreLeast) {
-			f.item.Place, f.item.Section = mv.place, st.Section
+			f.item.Place, f.item.Section = mv.on.Key(), st.Section
 			if f.about != "" {
 				f.item.Place += "/" + f.about
 			}
@@ -912,14 +942,14 @@ func (st site) chart(p store.Place, points []point, from, now time.Time) ([]foun
 	var mv *mover
 	if f, ok := weekMove(whole); ok && f.Series.Values[f.At] >= floor && math.Abs(f.Change) >= st.bars[store.MeasureWeek] && k.bar == 0 && !r.rises && r.moves(f.Series.Values, f.At, f.Days) {
 		mv = &mover{move: math.Abs(f.Change), stands: f.stands(floor), bring: func() found {
-			return found{item: f.Item(s), weight: ruleWeight[RuleWeek]}
+			return found{item: f.Item(s), weight: ruleWeight[RuleWeek], of: &f}
 		}}
 	}
 	f, ok := notable(whole, from, r)
 	if !ok || f.Series.Values[f.At] < floor || f.stands(floor) < k.bar {
 		return nil, mv, nil
 	}
-	return []found{{item: f.Item(s), weight: ruleWeight[f.Rule]}}, mv, nil
+	return []found{{item: f.Item(s), weight: ruleWeight[f.Rule], of: &f}}, mv, nil
 }
 
 // notAhead refuses points with one dated after today. One would stretch
@@ -946,7 +976,7 @@ type mover struct {
 // placed is a mover, the place it was seen at, and its visit's index.
 type placed struct {
 	mover
-	place string
+	on    store.Place
 	visit int
 }
 
@@ -1047,16 +1077,15 @@ func walk(places []store.Place, briefs int, ran map[string]store.PlaceCount, rnd
 }
 
 // bringing is the move of moves that stands out most, at least
-// moveLeast, and was not brought before, as a finding, and whether there
-// is one.
-func bringing(moves []placed, known func(found) bool) (found, placed, bool) {
+// moveLeast, and is news, as a finding, and whether there is one.
+func bringing(moves []placed, news func(placed, *found) bool) (found, placed, bool) {
 	moves = slices.Clone(moves)
 	slices.SortStableFunc(moves, func(a, b placed) int { return cmp.Compare(b.stands, a.stands) })
 	for _, mv := range moves {
 		if mv.stands < moveLeast {
 			break
 		}
-		if f := mv.bring(); !known(f) {
+		if f := mv.bring(); news(mv, &f) {
 			return f, mv, true
 		}
 	}
