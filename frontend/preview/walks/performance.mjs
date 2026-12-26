@@ -94,6 +94,12 @@ try {
   });
   expect(card.bars === 1 && card.corner === "" && card.sub.startsWith("a story, ") && !card.sub.includes("usually"), `after one Collect, Judging says ${JSON.stringify(card)}`);
 
+  say("No box comes up behind the bar at the right end under the pointer, the one the card stands on");
+  const last = page.locator('[data-log="Run of Judging"]').last();
+  await last.hover();
+  const behind = await last.evaluate((b) => ({ hovered: b.matches(":hover"), box: getComputedStyle(b).backgroundColor }));
+  expect(behind.hovered && behind.box === "rgba(0, 0, 0, 0)", `under the pointer the last bar is ${JSON.stringify(behind)}`);
+
   say("A press on a bar opens its run on Runs, with what its time was spent on and its steps, and the pointer on a step says what it was and how long it took");
   await page.locator('[data-log="Run of Reading the sources"]').first().click();
   await here.locator(".one h2").waitFor();
