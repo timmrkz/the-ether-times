@@ -2256,6 +2256,72 @@ func TestAFullFileKeepsTheReason(t *testing.T) {
 	}
 }
 
+// A full file whose every fact answers a question weighs what was just read
+// against what it has: what the model names as needed least goes, old or new,
+// and where it named too few, a fact of the question that has the most. The
+// only fact a question has stays whatever the model says. Cut by age, a second
+// Research on the Bank of Japan's tests read for four minutes and kept none
+// of it, and the file stayed full of the ECB's rates, report of 25 December
+// 2026, 22:20, issue 618.
+func TestAFullFileTakesTheBetterFact(t *testing.T) {
+	t.Parallel()
+	const lone, crowded = 1, maxFacts - 1
+	better, worse := maxFacts+1, maxFacts+2
+	for name, c := range map[string]struct {
+		drop string
+		gone []int
+	}{
+		"the model names an old and a new one": {drop: fmt.Sprintf("[7,%d]", worse), gone: []int{7, worse}},
+		"it names the only one of a question":  {drop: fmt.Sprintf("[%d,7]", lone), gone: []int{7, crowded + 1}},
+		"it names one too few":                 {drop: "[7]", gone: []int{7, crowded + 1}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, items := story()
+			full := store.Research{}
+			for i := range maxFacts {
+				full.Facts = append(full.Facts, store.Fact{ID: i + 1, Quote: "an old fact", Page: "https://a.example"})
+			}
+			st := newState(&full, s, items, []string{"What exactly happened?", "Compared to what?", "Since when?"}, nil)
+			full.Questions[0].Answer = []int{lone}
+			for i := range crowded {
+				full.Questions[1].Answer = append(full.Questions[1].Answer, i+2)
+			}
+			m := &model{narrow: func(string) string { return `{"core":"c","drop":` + c.drop + `,"same":[]}` }}
+			got, err := Run{Model: m.ask}.narrow(context.Background(), st, []store.Fact{
+				{ID: better, Quote: "a new fact", Page: "https://b.example"},
+				{ID: worse, Quote: "another new fact", Page: "https://b.example"},
+			}, map[int][]int{3: {better, worse}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var gone []int
+			for id := 1; id <= worse; id++ {
+				if !slices.ContainsFunc(full.Facts, func(f store.Fact) bool { return f.ID == id }) {
+					gone = append(gone, id)
+				}
+			}
+			if !slices.Equal(gone, c.gone) || got.cut != 2 || got.dropped != 0 {
+				t.Errorf("facts %v went, %+v, want %v", gone, got, c.gone)
+			}
+		})
+	}
+}
+
+// A fact cut from the file may be named by its question still, so no later
+// run gives its number to another, which would answer that question.
+func TestANumberOfAFactIsNeverGivenTwice(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	res := store.Research{
+		Facts:     []store.Fact{{ID: 4, Quote: "an old fact", Page: "https://a.example"}},
+		Questions: []store.Question{{ID: 1, Text: "Compared to what?", State: store.QuestionAnswered, Answer: []int{4, 9}}},
+	}
+	if id := newState(&res, s, items, nil, nil).nextID(); id != 10 {
+		t.Errorf("the next fact is %d, want 10, since question 1 names 9", id)
+	}
+}
+
 // The plan is asked with each fact once, by its id, without the quotes
 // and pages a draft is shown, issue 188.
 func TestThePlanReadsEachFactOnce(t *testing.T) {

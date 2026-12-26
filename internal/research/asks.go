@@ -239,8 +239,8 @@ type sorted struct {
 // each turn, about 1,000 tokens, issue 188, nor the background and the
 // sides, which only the end of the run reads, see tell. It is told how many facts
 // the file holds and how many it has to drop at least, and may drop
-// more, but never a fact the file needs, see below. When it drops too
-// few the app cuts the newest of those the file does not need first. A fact
+// more, but never a fact the file needs while there is room for it. When it
+// drops too few the app cuts, see cutFirst. A fact
 // enters only from the pool, so none comes without its page. answers
 // are the questions the pool's facts answer, by question: a fact that
 // repeats another answers by the one it repeats. An answer that does not
@@ -383,10 +383,13 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 			}
 		}
 	}
+	named := map[int]bool{}
+	for _, id := range got.Drop {
+		named[id] = true
+	}
 	cut := 0
 	for over(facts) {
-		i := len(facts) - 1
-		rank := func(f store.Fact) int {
+		i := cutFirst(facts, func(f store.Fact) int {
 			switch {
 			case noted[f.ID]:
 				return 0
@@ -396,12 +399,7 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 				return 2
 			}
 			return 3
-		}
-		for j := i; j >= 0; j-- {
-			if rank(facts[j]) > rank(facts[i]) {
-				i = j
-			}
-		}
+		}, named, st.backing(facts, answers))
 		facts = slices.Delete(facts, i, i+1)
 		cut++
 	}
@@ -425,6 +423,61 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 	}
 	st.res.Untold = true
 	return sorted{added: added, dropped: len(drop), cut: cut, unfit: unfit}, nil
+}
+
+// cutFirst is the one of facts a file with no room loses first, by its
+// place: the least needed by rank, and of those the ones the model named to
+// drop, since it was shown them all and asked which a reader needs least.
+// Of two alike in that goes the one whose question has the most other facts,
+// and then the newest. The only fact a question has goes last, named or not,
+// or a question would stand answered by nothing. Cut by age alone, a second
+// Research on the Bank of Japan's tests lost every fact it read of them, 17,
+// and the file kept the first run's on the ECB's rates and Russia's digital
+// ruble, report of 25 December 2026, 22:20.
+func cutFirst(facts []store.Fact, rank func(store.Fact) int, named map[int]bool, backing map[int]int) int {
+	first := len(facts) - 1
+	before := func(a, b store.Fact) bool {
+		if ra, rb := rank(a), rank(b); ra != rb {
+			return ra > rb
+		}
+		na, nb := named[a.ID] && backing[a.ID] > 1, named[b.ID] && backing[b.ID] > 1
+		if na != nb {
+			return na
+		}
+		return backing[a.ID] > backing[b.ID]
+	}
+	for i := first; i >= 0; i-- {
+		if before(facts[i], facts[first]) {
+			first = i
+		}
+	}
+	return first
+}
+
+// backing is, for each of facts, how many of them its question has: the
+// fewest where it answers several, and more than there are where it answers
+// none, or only one it is not about. answers are the questions the new ones
+// among them answer.
+func (st *state) backing(facts []store.Fact, answers map[int][]int) map[int]int {
+	out := make(map[int]int, len(facts))
+	for _, f := range facts {
+		out[f.ID] = len(facts) + 1
+	}
+	for _, q := range st.res.Questions {
+		if q.State == store.QuestionAside {
+			continue
+		}
+		var has []int
+		for _, f := range facts {
+			if (slices.Contains(q.Answer, f.ID) || slices.Contains(answers[q.ID], f.ID)) && st.about(f, q) {
+				has = append(has, f.ID)
+			}
+		}
+		for _, id := range has {
+			out[id] = min(out[id], len(has))
+		}
+	}
+	return out
 }
 
 // told is what is written from the whole file, for the drafts and the

@@ -566,3 +566,19 @@ fit, one with two whole turns of facts, and neither story got its drafts.
   core is the story's headline until the next sorting writes one. Nothing is
   asked a third time. Only a model that cannot be reached, or a stop, ends a
   run.
+
+## Later: a full file weighs its facts
+
+In the user's report of 25 December 2026, 22:20, a second Research on the
+Bank of Japan's tests read for four minutes and kept none of it: the file was
+full, and the newest facts were cut from it.
+
+- **A full file cuts what is needed least, not what is newest,**
+  `cutFirst`. The model is shown every fact and names what a reader needs
+  least. While there is room, what it names is kept where the file needs it,
+  as before. Without room, those go first, old or new, then a fact of the
+  question that has the most.
+- **The only fact a question has goes last**, whatever the model named, or
+  the question would stand answered by nothing.
+- What was cut last before stays last: what answers the note, the reason and
+  the numbers the drafts tell.
