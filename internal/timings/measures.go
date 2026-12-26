@@ -127,8 +127,11 @@ func (r *Reading) measure(run Run, steps []line) {
 		case loading:
 			perRun("load", s.MS, 0)
 		case waitInLine:
-			inLine = s.MS
-			r.daily("line", s.Began, s.MS, run.Key)
+			inLine += s.MS
+			// Only a story waits in line, see Run.Behind.
+			if run.Name == researching {
+				r.daily("line", s.Began, s.MS, run.Key)
+			}
 		case writeRest:
 			r.daily("dictate", run.at, s.MS, run.Key)
 		case asking, waitForSlot, readPrompt, writeAnswer:

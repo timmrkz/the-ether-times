@@ -60,6 +60,10 @@ type Run struct {
 	// What is left is everything else.
 	Model  int64 `json:"model"`
 	Waited int64 `json:"waited"`
+	// Behind is how long the batch of Find sources after a Collect let the
+	// research go first. It runs last by design, so that is no waiting and
+	// in none of the other numbers, MS neither. 0 for every other run.
+	Behind int64 `json:"behind"`
 
 	// batch says it is the batch of Find sources after a Collect.
 	batch bool
@@ -232,7 +236,11 @@ func (r *Reading) Page() Page {
 func (r *Reading) ended(key string, g *going) {
 	b := g.begin
 	run := Run{Key: key, Name: b.Name, Began: b.Began.UnixMilli(), MS: b.MS, End: b.End, Build: b.Build, Story: b.Story, at: b.Began, batch: b.After == true}
-	var model, waits []span
+	var model, waits, first []span
+	if does(b.Name) == Models {
+		// The language model loaded ahead of any ask is a run by itself.
+		model = append(model, spanOf(b))
+	}
 	for _, s := range g.steps {
 		switch {
 		case s.Name == readSources:
@@ -242,23 +250,28 @@ func (r *Reading) ended(key string, g *going) {
 			run.Judged++
 		case does(s.Name) == Models:
 			model = append(model, spanOf(s))
+		case s.Name == waitInLine && run.batch:
+			first = append(first, spanOf(s))
 		case does(s.Name) == Waits:
 			waits = append(waits, spanOf(s))
 		}
 	}
 	run.Model = covered(model)
 	run.Waited = covered(append(waits, model...)) - run.Model
+	run.Behind = covered(first)
+	run.MS = max(0, run.MS-run.Behind)
 	r.measure(run, g.steps)
 	if b.Began.Before(r.from) {
 		return
 	}
 	r.runs = append(r.runs, run)
-	r.count(b, g.steps)
+	r.count(run, b, g.steps)
 	r.notice(run, g.steps)
 }
 
-// count counts a run and its steps under their names.
-func (r *Reading) count(run line, steps []line) {
+// count counts a run, which began as b says, and its steps under their
+// names.
+func (r *Reading) count(run Run, b line, steps []line) {
 	// The reading and the writing of an ask, by the ask.
 	worked, whole := map[string]int64{}, int64(0)
 	for _, s := range steps {
@@ -270,8 +283,12 @@ func (r *Reading) count(run line, steps []line) {
 	if whole > 0 {
 		tallied(r.work, run.Name, line{MS: whole})
 	}
-	tallied(r.steps, run.Name, run)
+	b.MS = run.MS
+	tallied(r.steps, run.Name, b)
 	for _, s := range steps {
+		if s.Name == waitInLine && run.batch {
+			continue
+		}
 		t := tallied(r.steps, s.Name, s)
 		switch s.Name {
 		case readSource:

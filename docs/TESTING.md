@@ -102,6 +102,13 @@ its pull request is ready:
 | Drafts with something red | how many have a number or a sentence the fact check leaves red |
 | Letters it reads | how much is given to the model, so a shorter prompt shows |
 
+Before it asks anything, a test of the judge prints how the judge did on the
+days themselves, from the scores in the last seven briefs that went out: how
+many stories it called good, how many of the user's own picks were among
+them, and how many of those the app took in went out. It takes a second and
+asks the language model nothing, so it is where to look first, to see what a
+change has to make better.
+
 What it cannot say:
 
 - **Write's first row leans to the old prompt.** What was sent grew out of a

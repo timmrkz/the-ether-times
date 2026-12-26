@@ -61,10 +61,6 @@ func Findings(b *store.Brief, out Brief, bounds Bounds) []Finding {
 	if out.Cap > 0 && out.Seconds > out.Cap {
 		found = append(found, Finding{Kind: CheckLength, Says: fmt.Sprintf("%d seconds to read, Settings allows %d", out.Seconds, out.Cap)})
 	}
-	if n := len(store.Cashtags(out.Title)); tooMany(n, bounds) {
-		// The title is in the first post, see Thread.
-		found = append(found, Finding{Kind: CheckCashtags, Says: fmt.Sprintf("%d cashtags in the subject, X takes %d a post", n, bounds.Cashtags)})
-	}
 	byID := map[string]*store.Story{}
 	for i := range b.Stories {
 		byID[b.Stories[i].ID] = &b.Stories[i]

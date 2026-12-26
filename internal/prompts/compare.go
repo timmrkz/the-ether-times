@@ -381,7 +381,13 @@ func Table(rows []Row) string {
 		}
 		lines = append(lines, []string{r.What, r.number(r.Before), r.number(r.After), change(r.Before, r.After), r.between()})
 	}
-	wide := make([]int, len(head))
+	return inColumns(lines)
+}
+
+// inColumns is lines as a table, the first its head and the first cell of each
+// what it is about.
+func inColumns(lines [][]string) string {
+	wide := make([]int, len(lines[0]))
 	for _, l := range lines {
 		for i, cell := range l {
 			wide[i] = max(wide[i], len([]rune(cell)))

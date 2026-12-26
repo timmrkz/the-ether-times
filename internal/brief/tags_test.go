@@ -80,13 +80,13 @@ func TestATagGoesOutAsEachPlaceKnowsIt(t *testing.T) {
 	if !strings.Contains(html, `<a href="https://x.com/austingriffith" style="`+tagLink+`" data-tag="austingriffith">@austingriffith</a>`) {
 		t.Errorf("the email's tag is not X's blue:\n%s", html)
 	}
-	x := Thread(out, store.PaidX, nil)
-	fc := Thread(out, store.NetworkFarcaster, nil)
-	if !strings.HasSuffix(x[1], "@austingriffith ships a wallet. Dan Romero likes it.") || !strings.HasSuffix(x[2], "Dan Romero says casts grew.") {
-		t.Errorf("X's thread: %q", x[1:3])
+	x := Thread(out, store.PaidX)
+	fc := Thread(out, store.NetworkFarcaster)
+	if !strings.HasSuffix(x[0], "@austingriffith ships a wallet. Dan Romero likes it.") || !strings.HasSuffix(x[1], "Dan Romero says casts grew.") {
+		t.Errorf("X's thread: %q", x[:2])
 	}
-	if !strings.HasSuffix(fc[1], "Austin Griffith ships a wallet. Dan Romero likes it.") || !strings.HasSuffix(fc[2], "@dwr says casts grew.") {
-		t.Errorf("Farcaster's thread: %q", fc[1:3])
+	if !strings.HasSuffix(fc[0], "Austin Griffith ships a wallet. Dan Romero likes it.") || !strings.HasSuffix(fc[1], "@dwr says casts grew.") {
+		t.Errorf("Farcaster's thread: %q", fc[:2])
 	}
 }
 

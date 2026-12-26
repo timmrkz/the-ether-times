@@ -393,6 +393,14 @@ func connectedToX(t *testing.T) (*EtherTimes, *fakeGhost, *xPosts) {
 		t.Fatal(err)
 	}
 	s.xSign.background = func(fn func()) { fn() }
+	// A second story, so the thread has a reply under its first post.
+	if err := s.store.data.UpdateBrief(s.newest(), func(b *istore.Brief) error {
+		b.Stories = append(b.Stories, istore.Story{ID: "fees", Headline: "Fees fall", State: istore.StateAccept, Drafts: []istore.Draft{{Headline: "Fees fall", Blurb: "Swaps cost cents."}}})
+		b.Order = append(b.Order, "fees")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	return s, ghost, posts
 }
 
@@ -421,8 +429,8 @@ func TestPublishWithNoEmailPostsOnXAlone(t *testing.T) {
 }
 
 // Publish with X connected posts the brief on X as a thread once Ghost took
-// the send: a first post, then a reply for each story, each to the one
-// before.
+// the send: the first story, then a reply for each other story, each to
+// the one before.
 func TestPublishPostsTheThreadOnceSent(t *testing.T) {
 	s, ghost, posts := connectedToX(t)
 	p, err := s.Publish("", seen(t, s))

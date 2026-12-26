@@ -978,15 +978,15 @@ try {
   expect(published === 1, `Publish went through ${published} times`);
 
   say("X stopping at the thread's second post says so after the time in the head of the preview, in red, once in a toast, and Publish says Post the rest, alone, since Post again sounded like the whole brief once more");
-  await until(() => / · X stopped at 2 of 6$/.test(document.querySelector(".pane .status")?.textContent?.trim() ?? ""));
+  await until(() => / · X stopped at 2 of 5$/.test(document.querySelector(".pane .status")?.textContent?.trim() ?? ""));
   expect(
     await page.evaluate(() => {
       const red = document.querySelector(".pane .status .stopped");
-      return red?.textContent === "X stopped at 2 of 6" && getComputedStyle(red).color !== getComputedStyle(red.parentElement).color;
+      return red?.textContent === "X stopped at 2 of 5" && getComputedStyle(red).color !== getComputedStyle(red.parentElement).color;
     }),
     "where X stopped is not said in its own colour",
   );
-  await until(() => document.querySelector(".toast")?.textContent.includes("X stopped at 2 of 6. X says: X is over capacity."));
+  await until(() => document.querySelector(".toast")?.textContent.includes("X stopped at 2 of 5. X says: X is over capacity."));
   await page.locator(".toast .close").first().click();
   expect(
     await page.evaluate(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Post the rest" && !document.querySelector(".pane .head .flip")),
@@ -1013,7 +1013,7 @@ try {
   });
   expect(panel.out === 1 && panel.failed === 1, `the panel marks ${panel.out} posts out and ${panel.failed} failed`);
   expect(panel.pages.join("|") === "The brief on the web|The brief on Substack|Its thread on X", `the panel lists the pages ${panel.pages.join(", ")}`);
-  expect(panel.text.includes("stopped after 1 of its 6 posts") && panel.text.includes("X says: X is over capacity.") && panel.text.includes("4 more wait"), `the panel says ${panel.text}`);
+  expect(panel.text.includes("stopped after 1 of its 5 posts") && panel.text.includes("X says: X is over capacity.") && panel.text.includes("3 more wait"), `the panel says ${panel.text}`);
   expect(panel.inside && panel.email === emailTop, `the panel is not inside the window, or the email moved from ${emailTop} to ${panel.email}`);
 
   say("The post X stopped at is in a field under why, whole, and what is typed there takes its place in the panel, the reason gone, as Tim asked on 21 December 2026 of a post X refused. The keys typed are the field's, never Today's");
@@ -1662,6 +1662,40 @@ try {
   expect(noted.some((c) => c.name === "NoteDone"), "the note was never logged");
   expect(noted.every((c) => !c.failed), `a note's call failed after H: ${JSON.stringify(noted)}`);
   expect(new Set(noted.map((c) => c.brief)).size === 1, `the note's calls named more than one brief: ${JSON.stringify(noted)}`);
+
+  say("The list of what research did on another day keeps every row as high as any other and its times in their column, says each day once, and a story of an earlier brief it read is named by its brief and opens there");
+  await press("t");
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, newestDate);
+  await page.locator('.today .tabs [data-tab="brief"]').click();
+  await page.locator(".today .rows .row").first().click();
+  await until(() => !!document.querySelector(".today .rows .row.open") && !!document.querySelector(".pane textarea"));
+  const longAgo = await page.evaluate(() => document.querySelector(".today .rows .row.open").dataset.id);
+  expect((await fetch(new URL(`/research/${longAgo}`, url), { method: "POST" })).ok, "the story could not be researched on the days before");
+  await until(() => /^Research · 1 run · \d+ \w+ \d\d:\d\d$/.test(document.querySelector('.pane [aria-label="Research"] .said')?.textContent ?? ""));
+  if (await page.locator('.pane [aria-label="Research"] button.head[aria-expanded="false"]').count()) await page.locator('.pane [aria-label="Research"] button.head').click();
+  const older = await page.evaluate(() =>
+    [...document.querySelectorAll('.pane [aria-label="Research"] .history .row')].map((r) => {
+      const time = r.querySelector(".time");
+      return { time: time.textContent, fits: time.scrollWidth <= time.clientWidth && time.getBoundingClientRect().height <= 24, high: r.getBoundingClientRect().height, words: r.querySelector(".words").textContent.trim() };
+    }),
+  );
+  expect(
+    older.length === 4 &&
+      older.every((r) => /^\d\d:\d\d$/.test(r.time) && r.fits && r.high === 24) &&
+      /^Written$/.test(older[0].words) &&
+      /^example\.org\/late · nothing new, \d+ \w+$/.test(older[1].words) &&
+      /^Brief of \d+ \w+ · 2 facts$/.test(older[2].words) &&
+      /^Research run 1 · \d+ \w+$/.test(older[3].words),
+    `the list shows ${JSON.stringify(older)}`,
+  );
+  await page.locator('.pane [aria-label="Research"] .page', { hasText: "Brief of" }).click();
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent !== d, newestDate);
+  await until(() => {
+    const row = document.querySelector(".today .rows .row.open .headline")?.textContent;
+    return !!row && document.querySelector(".pane .headline")?.textContent === row;
+  });
+  expect((await page.locator('.today .tabs [data-tab="brief"]').getAttribute("aria-pressed")) === "true", "the story of the earlier brief is not shown in its list, Brief");
+  expect(!(await page.evaluate(() => window.__calls.some((c) => c.name === "OpenReadPage" && String(c.args.at(-1)).startsWith("brief:")))), "a story of an earlier brief was opened in the browser");
 
   // The one Publish refused on purpose, for the brief that changed, is
   // the walk's own doing, and so is the thread on X opened with no

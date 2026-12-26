@@ -15,9 +15,9 @@ import (
 // at once, and kept while nobody hears when it is the one KeepModel
 // named. One model is in memory at a time, never two, the same as the
 // local model: a hearing that needs another waits for the one in use to
-// be let go of, and a keep gives way to it. Loading it took about 5 s on
-// an M2 Max, and a note dictated in well under a second would wait
-// that long first, every time. It is one copy of the model, see asr.Open.
+// be let go of, and a keep gives way to it. A note dictated in well
+// under a second would wait for its load first, every time. It is one copy
+// of the model, see asr.Open.
 type speechHost struct {
 	mu sync.Mutex
 	// dir is the folder of the model loaded or loading, rec the model,
@@ -34,6 +34,15 @@ type speechHost struct {
 	// kept is the folder of the model that stays loaded when nobody holds
 	// it, see KeepModel, empty for none.
 	kept string
+	// heard is set once a dictation was handed the model, and has the
+	// keeper load a fresh one in its place. onnxruntime, which runs the
+	// model, holds on to the memory of every pass, and the passes of a
+	// dictation are all of another length: the app held 262 to 1,061 MB more
+	// after the first Dictate of a start until it closed, issue 631. Only
+	// closing the model gives it back. onnxruntime can be told to keep none,
+	// but then a Mac's malloc held on to ten times as much, 2,250 MB for 230.
+	// A load takes 0.9 s on Tim's M2 Max.
+	heard bool
 	// closed is set when the app quits. No model is kept after it.
 	closed bool
 }
@@ -165,6 +174,7 @@ func (host *speechHost) closeLocked() {
 		host.rec.Close()
 		host.rec = nil
 		host.dir = ""
+		host.heard = false
 	}
 }
 
@@ -173,7 +183,9 @@ func (host *speechHost) closeLocked() {
 // another or none is kept, or the app quits, the way KeepModel keeps the
 // local model. It says whether it loaded the model now. While another
 // model is in use it gives way, and the keeper is asked again when that
-// hearing ends.
+// hearing ends. One a dictation heard with is closed and loaded again, see
+// speechHost.heard: here and not as the dictation lets go of it, so Stop
+// waits for neither.
 func (e *Engine) KeepSpeech(ctx context.Context, opts Options) (bool, error) {
 	return e.keepSpeech(ctx, speechModel(opts))
 }
@@ -187,6 +199,9 @@ func (e *Engine) keepSpeech(ctx context.Context, dir string) (bool, error) {
 		return false, nil
 	}
 	host.kept = dir
+	if host.heard && host.users == 0 {
+		host.closeLocked()
+	}
 	host.dropLocked()
 	there := host.dir == dir && (host.rec != nil || host.loading)
 	busy := host.users > 0 || host.loading
@@ -221,7 +236,15 @@ func (host *speechHost) keepNoSpeech(closed bool) {
 
 // Speech hands out the speech model kept loaded, or loads it, for
 // something outside a job that hears, the app's dictation. It holds the
-// model until the release is called.
+// model until the release is called, and the keeper is to be asked again
+// after that, see speechHost.heard.
 func (e *Engine) Speech(ctx context.Context, dir string) (Recognizer, func(), error) {
-	return e.speech(ctx, dir)
+	rec, release, err := e.speech(ctx, dir)
+	if err == nil {
+		host := &e.speechHost
+		host.mu.Lock()
+		host.heard = true
+		host.mu.Unlock()
+	}
+	return rec, release, err
 }

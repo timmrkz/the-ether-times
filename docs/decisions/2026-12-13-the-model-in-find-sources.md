@@ -253,3 +253,25 @@ Every source a run reads and leaves out is a line in the app's log,
 gave nothing recent. So a report shows whether the tests leave out a
 good source, as the user asked. A source found in a note logs no
 address, like one suggested.
+
+## Later: only sources in English, on 26 December 2026
+
+The user asked that a source found is in English, after Tags suggested an
+account that posts in Japanese. The model's tests never asked for the
+language. A source read before it is suggested, and a home on the field
+read before it is added, is now left out when what it gave is in another
+language, and the log says `not english`. The words tell it,
+`runes.NotEnglish`, before the model is asked anything, so no prompt
+changed.
+
+An account on X is suggested unread, since reading it costs money. The
+posts that led to it, three at most, are read through X's oEmbed instead,
+which is free, and an account whose posts are in another language is left
+out. One whose posts cannot be read is suggested as before. What is left
+out for its language is not read again for 20 briefs, so it does not take
+the room of X's budget from the next account in every run. One post alone
+may be the odd one out, so an account told by one is left out of that run
+only.
+
+A source the user adds, and an account whose posts they bookmarked, are
+their choice and are not checked.

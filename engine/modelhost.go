@@ -313,10 +313,12 @@ func (e *Engine) load(ctx context.Context, m LocalModel, size int) (string, func
 	down := host.downLocked()
 	host.mu.Unlock()
 
-	// The load ends when the ask gives up or when the app stops the models.
-	timed, load := trace.Start(ctx, "load the language model", trace.Word("model", filepath.Base(m.Model)), trace.Int("context", size))
-	loading, cancel := context.WithCancel(timed)
+	// The load ends when the ask gives up or when the app stops the models,
+	// and its span is on the context both end, so a load the app closes on
+	// is timed as stopped and never as one that failed.
+	loading, cancel := context.WithCancel(ctx)
 	unwatch := context.AfterFunc(down, cancel)
+	loading, load := trace.Start(loading, "load the language model", trace.Word("model", filepath.Base(m.Model)), trace.Int("context", size))
 	up, err := host.launchFor(e, loading, m, size)
 	load.End(err)
 	unwatch()

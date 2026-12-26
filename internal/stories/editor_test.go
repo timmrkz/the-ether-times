@@ -275,6 +275,50 @@ func TestNewsARecentBriefRanIsAStoryLikeAnyOther(t *testing.T) {
 	}
 }
 
+// The judge is told which stories of yesterday's brief Tim took in before
+// those the app did, by the decision log, issue 609, and that one the app
+// took in and he bookmarked after is his: the log has no line of that.
+func TestTheJudgeKnowsWhoTookAStoryIn(t *testing.T) {
+	t.Parallel()
+	yesterday := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	st := openStore(t, yesterday)
+	old, err := st.OpenBrief(yesterday)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateBrief(old.ID, func(b *store.Brief) error {
+		b.Stories = []store.Story{
+			{ID: "app", State: store.StateBrief, Headline: "The app's pick"},
+			{ID: "tim", State: store.StateBrief, Headline: "Tim's pick"},
+			{ID: "marked", State: store.StateBrief, Headline: "Marked after", Items: []string{"post"}},
+		}
+		post := item("post", "https://x.example/post", "Marked after", "")
+		post.ByBookmark = true
+		b.Items = append(b.Items, post)
+		b.Order, b.SendAt, b.Step = []string{"app", "tim", "marked"}, yesterday, store.StepSent
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for story, act := range map[string]string{"app": store.ActAutoTakeIn, "marked": store.ActAutoTakeIn, "tim": store.ActTakeIn} {
+		if _, err := st.Decisions().Append(store.Decision{Act: act, Brief: old.ID, Story: story}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	withItems(t, st, yesterday.Add(24*time.Hour), item("a", "https://a.example/1", "One", ""))
+	said := ""
+	m := &model{judge: func(user string) string {
+		said = user
+		return judgement("protocol", 4)
+	}}
+	if _, err := (&Editor{Store: st, Model: m.ask}).Run(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(said, "- accepted: Tim's pick\n- accepted: Marked after\n- accepted: The app's pick\n") {
+		t.Errorf("the judge was told:\n%s", said)
+	}
+}
+
 // Without a model, the items are grouped and nothing is judged.
 func TestWithoutAModelItemsAreGroupedOnly(t *testing.T) {
 	t.Parallel()

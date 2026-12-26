@@ -176,6 +176,7 @@ func main() {
 	finder.Behind = func(ctx context.Context) (func(), error) {
 		return svc.researchTurn.takeBehind(ctx, func(int) {})
 	}
+	svc.finding.line = finder.Behind
 	svc.collecting.find = svc.finding.after
 	svc.searches = finder.Searches
 	svc.seeker = finder

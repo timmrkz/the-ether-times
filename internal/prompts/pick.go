@@ -60,7 +60,7 @@ func (f *Folder) day(b store.Brief, wanted map[string]bool) []Story {
 	for _, s := range judged(b, wanted) {
 		switch {
 		case s.Sent:
-			s.Hand = f.logged && !f.app[s.ID]
+			s.Hand = f.log != nil && !f.app[s.ID]
 			sent = append(sent, s)
 		case s.Good:
 			good = append(good, s)

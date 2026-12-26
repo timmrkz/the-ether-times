@@ -19,14 +19,16 @@
   // shows as it goes: on top the step it is at, with the time it began
   // and the sidebar's pulsing dot, and the closed line says the same
   // step, as Tim asked on 17 December 2026. Each page read is a link,
-  // underlined, and opens in the browser, the run going's
-  // too. It is a disclosure as Finder's list view has it, its chevron
-  // pointing right while closed and down while open, the whole width of
-  // the pane. A story never researched shows none of it.
+  // underlined, and opens in the browser, the run going's too, but for a
+  // story of an earlier brief, which opens on Today. It is a disclosure as
+  // Finder's list view has it, its chevron pointing right while closed and
+  // down while open, the whole width of the pane. A story never researched
+  // shows none of it.
   import { Popover } from "bits-ui";
   import { api, errorText, type ResearchLine } from "../lib/api";
-  import { history, line, shortLink, type Now, type Row } from "../lib/research";
+  import { earlier, history, line, shortLink, type Now, type Row } from "../lib/research";
   import { shows } from "../lib/shows";
+  import { today } from "../lib/today.svelte";
   import { toasts } from "../lib/toast.svelte";
   import Icon from "./Icon.svelte";
 
@@ -55,6 +57,11 @@
   }
 
   function visit(link: string) {
+    const told = earlier(link);
+    if (told) {
+      void today.goTo(told.brief, told.story);
+      return;
+    }
     api.openReadPage(story, link).catch((e) => toasts.say("today", errorText(e), { report: true }));
   }
 </script>
@@ -269,6 +276,7 @@
   .time {
     flex: none;
     width: 44px;
+    white-space: nowrap;
     color: var(--faint);
   }
 

@@ -410,11 +410,12 @@ func TestFarcasterIsANetworkThatFitsByBytes(t *testing.T) {
 		t.Errorf("Farcaster is %q %q, a cast costs %d, a look up %d", fc.Name(), fc.Title(), fc.Cost("Fees fall"), fc.FindCost())
 	}
 	long := strings.Repeat("Gebühr ", 60)
-	if fc.Fits(long, false) || !fc.Fits(fc.Fit(long, false), false) || fc.Fit("short", false) != "short" {
-		t.Errorf("a long cast fits %v, cut %q", fc.Fits(long, false), fc.Fit(long, false))
+	if cut := fc.Fit(long, false); cut == long || len(cut) > 320 || fc.Fit("short", false) != "short" {
+		t.Errorf("a long cast is cut to %q", cut)
 	}
-	if !fc.Fits(long, true) || fc.Fit(long, true) != long {
-		t.Errorf("a long cast fits %v as a long cast, cut %q", fc.Fits(long, true), fc.Fit(long, true))
+	// 1026 bytes in 684 letters.
+	if !fc.Fits(long) || fc.Fit(long, true) != long || fc.Fits(strings.Repeat("aü", 342)) {
+		t.Errorf("a long cast fits %v, cut %q", fc.Fits(long), fc.Fit(long, true))
 	}
 }
 

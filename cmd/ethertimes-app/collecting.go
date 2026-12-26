@@ -372,8 +372,8 @@ func (c *collecting) field(ctx context.Context) {
 	for name, f := range res.Faults {
 		theLog.line(zerolog.ErrorLevel, "sources").Str("name", name).Str("stack", f.Stack).Msgf("looking at a home on the field stopped unexpectedly: %v", f)
 	}
-	for _, src := range res.LeftOut {
-		theLog.line(zerolog.InfoLevel, "sources").Str("kind", string(src.Kind)).Str("by", src.By).Str("address", src.Address).Strs("failed", []string{discover.Quiet}).Msg("a source was left out")
+	for _, l := range res.LeftOut {
+		theLog.line(zerolog.InfoLevel, "sources").Str("kind", string(l.Source.Kind)).Str("by", l.Source.By).Str("address", l.Source.Address).Strs("failed", l.Failed).Msg("a source was left out")
 	}
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "sources").Err(err).Msg("the field could not be looked at")

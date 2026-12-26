@@ -126,9 +126,10 @@ A test writes a few lines with a number on each and asks for the page.
 
 ## What follows
 
-- Why memory stays after Dictate is still not known. The speech model is
-  loaded as the app opens, so it is not that. The page says it of every
-  build from here on, so a fix can be seen to work.
+- Why memory stays after Dictate was not known here, and was found the
+  same day: onnxruntime keeps the memory of every pass until the speech model is
+  closed, see `speechHost.heard` in `engine/speechhost.go`. The page says it
+  of every build from here on, so the fix can be seen to work.
 - What a run and the app at rest take while the app is in the background is
   read the same way.
 - Two runs beside each other share what they took, so neither is said to

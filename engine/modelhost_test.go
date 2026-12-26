@@ -330,6 +330,32 @@ third 1m4s failed
 	})
 }
 
+// A load the app closes on is stopped and not failed: Relaunch pressed five
+// seconds after the app opened was a failure on Performance, as the user
+// reported on 26 December 2026.
+func TestALoadTheAppClosesOnIsStopped(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s := useStandIn(t)
+		s.holding.Store(true)
+		e := s.engine()
+		ctx, spans := tracetest.On(context.Background(), time.Now) //nolint:forbidigo // synctest bubble
+		var asks sync.WaitGroup
+		asks.Go(func() {
+			if _, _, err := e.holdModel(ctx, LocalModel{Model: "/models/gemma.gguf"}, 32768); err == nil {
+				t.Error("the model was given out while the app closed")
+			}
+		})
+		synctest.Wait()
+		time.Sleep(5 * time.Second) //nolint:forbidigo // synctest bubble
+		e.CloseModels()
+		asks.Wait()
+		if got, want := spans.Tree(), "load the language model 5s stopped model=gemma.gguf context=32768\n"; got != want {
+			t.Errorf("the spans are\n%s\nwant\n%s", got, want)
+		}
+	})
+}
+
 // Everything the app and its jobs can do to the model at once: warm-ups,
 // asks, the app keeping a model and giving it up, the app closing. Whatever order they come in, no more than one model is ever in
 // memory, none is left running once everybody has let go, and none loads

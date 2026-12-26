@@ -190,7 +190,7 @@ export function outLine(o: Outlier, p: PerformancePage): OutLine {
     case "slowest":
       return { what: `${sourceNamed(p.sources, o.source)} is the slowest source of most Collects`, amount: `up to ${seconds(o.ms)}`, when: `${o.times} of ${o.of} Collects`, to: { tab: "steps", step: "read a source" } };
     case "line":
-      return { what: o.times > 1 ? `${o.times} stories waited in line for longer than they were worked on` : "A story waited in line for longer than it was worked on", amount: `${seconds(o.ms)} of ${seconds(o.of)}`, when: at(o.at), to: run };
+      return { what: o.times > 1 ? `${o.times} stories waited behind others for longer than they were worked on` : "A story waited behind others for longer than it was worked on", amount: `${seconds(o.ms)} of ${seconds(o.of)}`, when: at(o.at), to: run };
     case "slot":
       return { what: `${o.times > 1 ? `${o.times} asks` : "An ask"} of the language model waited${o.name ? ` behind ${o.name.split(" and ").map(named).join(" and ")}` : ""}`, amount: seconds(o.ms), when: at(o.at), to: run };
     case "far":
