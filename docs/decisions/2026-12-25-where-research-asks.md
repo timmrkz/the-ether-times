@@ -117,7 +117,9 @@ place that would know, and the web last.
   that starts with when, or, in a story that names nobody, one of a page
   with none of the question's numbers.
   - One such sentence closes a question. Two pages are still wanted where
-    the model only ties a fact to it, `state.settled`.
+    the plan names the facts, `state.settled`, while pages are left to read,
+    and a fact a page's note ties to it closes nothing. The web is not paid
+    for a question the plan named an answer to on one page, `state.stated`.
   - Asked for the answer or nothing, the model gave false answers or missed
     true ones. Naming what is wanted first and judging last found what
     Upshift holds.

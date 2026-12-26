@@ -1360,7 +1360,7 @@ func (st *state) end() int {
 		q := &st.res.Questions[i]
 		switch {
 		case q.State != store.QuestionOpen:
-		case len(st.aboutOnly(st.stating[q.ID], *q)) > 0:
+		case st.stated(*q):
 			st.closeStated(q)
 			closed++
 		case q.Note:
@@ -1377,16 +1377,9 @@ func (st *state) end() int {
 // fact only attached to the question before counts for nothing.
 func (st *state) answer(answers map[int][]int) int {
 	kept, closed := st.attach(answers), 0
-	if st.stating == nil {
-		st.stating = map[int][]int{}
-	}
 	for i := range st.res.Questions {
 		p := &st.res.Questions[i]
-		for _, id := range kept[p.ID] {
-			if !slices.Contains(st.stating[p.ID], id) {
-				st.stating[p.ID] = append(st.stating[p.ID], id)
-			}
-		}
+		st.stateFor(p.ID, kept[p.ID]...)
 		// A fact about something else never settles a question of the
 		// note: Base's fees, Goliath and Sky closed three of Tim's 17
 		// notes, report of 20 December 2026. It stays tied to it, so the
@@ -1403,6 +1396,24 @@ func (st *state) answer(answers map[int][]int) int {
 		}
 	}
 	return closed
+}
+
+// stateFor notes the facts named as what answers question q, each once.
+func (st *state) stateFor(q int, facts ...int) {
+	if st.stating == nil {
+		st.stating = map[int][]int{}
+	}
+	for _, id := range facts {
+		if !slices.Contains(st.stating[q], id) {
+			st.stating[q] = append(st.stating[q], id)
+		}
+	}
+}
+
+// stated says a fact about q was named as its answer, though on one page
+// alone, too few to close it while pages are left to read.
+func (st *state) stated(q store.Question) bool {
+	return len(st.aboutOnly(st.stating[q.ID], q)) > 0
 }
 
 // closeStated marks q answered, by the facts named for it alone: one that
@@ -1529,7 +1540,7 @@ func (st *state) settle(turn int) int {
 			continue
 		}
 		switch {
-		case len(st.aboutOnly(st.stating[q.ID], *q)) > 0:
+		case st.stated(*q):
 			st.closeStated(q)
 			closed++
 		case dead:

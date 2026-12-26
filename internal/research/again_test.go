@@ -158,7 +158,9 @@ func TestThePlaceThatWouldKnowIsAskedBeforeTheWeb(t *testing.T) {
 				says = "The relay earns $4 million a year."
 			}
 			var order []string
-			m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
+			m := &model{narrow: keepAll, plan: func(user string) string {
+				return `{"open":[` + answered(user, 1, "earns $4 million") + `],"own":[]}`
+			}, note: func(user string) string {
 				page := strings.SplitN(strings.SplitN(user, "Page: ", 2)[1], "\n", 2)[0]
 				if page == place || page == web {
 					order = append(order, page)
@@ -357,7 +359,8 @@ func TestAnAnswerIsKeptWhole(t *testing.T) {
 	const page, words = "https://a.example", "Butter was exploited through its router 0xEE03."
 	st := newState(&store.Research{}, store.Story{ID: "s"}, nil, nil, nil)
 	st.res.Facts = []store.Fact{{ID: 1, Quote: "Butter was exploited", Page: page}}
-	st.res.Questions = []store.Question{{ID: 1, State: store.QuestionOpen}, {ID: 2, State: store.QuestionOpen}}
+	// Fact 1 was only attached to its question by a page's note.
+	st.res.Questions = []store.Question{{ID: 1, State: store.QuestionOpen, Answer: []int{1}}, {ID: 2, State: store.QuestionOpen}}
 	st.answeredBy(1, again{page: page, words: words})
 	st.answeredBy(2, again{page: page, words: "router 0xEE03"})
 	if len(st.res.Facts) != 2 || st.res.Facts[1].Quote != words {
@@ -367,6 +370,23 @@ func TestAnAnswerIsKeptWhole(t *testing.T) {
 		if !slices.Equal(q.Answer, []int{2}) {
 			t.Errorf("question %d is answered by %v, want the whole sentence", q.ID, q.Answer)
 		}
+	}
+}
+
+// The web is not paid for a question whose answer one page read states, though
+// the question stays open for a second page while the run has any left.
+func TestTheWebIsNotAskedForWhatAPageStates(t *testing.T) {
+	t.Parallel()
+	st := newState(&store.Research{}, store.Story{ID: "s"}, nil, nil, nil)
+	st.res.Facts = []store.Fact{{ID: 1, Quote: "The relay earns $4 million a year.", Page: "https://a.example", Kind: KindNews}}
+	st.res.Questions = []store.Question{{ID: 1, Text: "How much does the relay earn?", Own: true, State: store.QuestionOpen}, {ID: 2, Text: "Who runs the relay?", Own: true, State: store.QuestionOpen}}
+	st.fromNotes(map[int][]int{2: {1}})
+	st.answer(map[int][]int{1: {1}})
+	if st.question(1).State != store.QuestionOpen {
+		t.Fatal("one retelling closed the question while pages may be left")
+	}
+	if got := st.forWeb(nil); len(got) != 1 || got[0].ID != 2 {
+		t.Errorf("the web is asked for %+v, want the question no page answers alone", got)
 	}
 }
 

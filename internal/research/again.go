@@ -222,11 +222,8 @@ func (st *state) answeredBy(id int, p again) {
 		p.fact = st.nextID()
 		st.res.Facts = append(st.res.Facts, store.Fact{ID: p.fact, Quote: p.words, Page: p.page, Kind: KindOf(p.page)})
 	}
-	q := st.question(id)
-	if !slices.Contains(q.Answer, p.fact) {
-		q.Answer = append(q.Answer, p.fact)
-	}
-	q.State = store.QuestionAnswered
+	st.stateFor(id, p.fact)
+	st.closeStated(st.question(id))
 }
 
 // titled is the title of page before what it says, so a passage that names
