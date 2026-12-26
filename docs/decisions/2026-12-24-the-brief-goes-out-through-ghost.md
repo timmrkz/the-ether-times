@@ -177,13 +177,14 @@ The third was built, `internal/publish/ghost/test.go`:
   stopped sending to, is said before anything is sent.
 - Ghost emails everybody when a post names no one. So the post is scheduled
   a year ahead for the one subscriber, and published only when Ghost's
-  answer holds that subscriber. Otherwise it is removed.
+  answer holds that subscriber. Otherwise it is removed. Both calls name the
+  subscriber, so nothing hangs on Ghost keeping it.
 - The post is an email alone, never on the site. It stays until the next
   test, so the links of its email work, and the next test removes it.
 - `Service` gains `Tested`. The app asks each minute for ten minutes, then
   less often, for over an hour, since Ghost hears of its emails about every
-  five minutes. The preview says on its way, delivered or refused, and a
-  test refused is in a toast with why.
+  five minutes. The preview says on its way, delivered, refused or
+  nothing heard, and a test refused is in a toast with why.
 
 It was wrong if a test email reaches anyone but the user, if a brief reaches
 a reader twice, or if Ghost blocks the site as Kit did. In the last case the

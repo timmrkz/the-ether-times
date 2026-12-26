@@ -71,7 +71,7 @@
         </Info>
       </div>
       <p class="muted num">
-        {open.story && of ? `${named(open.name)}, ${at(open.began)}, ` : ""}{seconds(open.ms)}{#if open.behind >= 50}, after {seconds(open.behind)} in line{/if}{#if !open.story && of}, {of}{/if}{#if endings[open.end]}, {endings[open.end].toLowerCase()}{/if}
+        {open.story && of ? `${named(open.name)}, ${at(open.began)}, ` : ""}{seconds(open.ms)}{#if !open.story && of}, {of}{/if}{#if endings[open.end]}, {endings[open.end].toLowerCase()}{/if}
       </p>
       <div class="spent" role="group" aria-label="What its time was spent on">
         {#each spent(open) as s (s.key)}

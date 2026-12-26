@@ -766,7 +766,7 @@ var onward = map[string]string{
 
 // abbreviated is a text that ends on the full stop of an abbreviation, "in
 // the U.S.", which stays whatever follows.
-var abbreviated = regexp.MustCompile(`(?:\.[A-Z]|\b(?:Inc|Corp|Ltd|Co))\.$`)
+var abbreviated = regexp.MustCompile(`(?:\.[A-Z]|\b(?:Inc|Corp|Ltd|Co|[ap]\.m))\.$`)
 
 // plainWord is a word in small letters alone, it's and so-called among
 // them, so never a name like ether.fi, stETH or zkSync.
@@ -822,7 +822,8 @@ var semicolon = regexp.MustCompile(`\s*[;；]\s*`)
 // one, as the user found on 26 December 2026. Go takes it out, so nothing is
 // asked again. A full stop stands in its place and the next word gets
 // its capital. A comma does where a sentence must not end: in a quote or a
-// bracket, and in a list, whose last part starts with and or or.
+// bracket, after a short form like U.S., and in a list, whose last part
+// starts with and or or. No mark is added to one that stands already.
 func parted(s string) string {
 	if !semicolon.MatchString(s) {
 		return s
@@ -841,15 +842,22 @@ func parted(s string) string {
 		for _, a := range at {
 			out.WriteString(one[from:a[0]])
 			from = a[1]
+			before := out.String()
+			ended := before != "" && strings.ContainsAny(before[len(before)-1:], ".!?")
+			short := abbreviated.MatchString(before)
 			switch rest := one[from:]; {
 			case rest == "":
-				out.WriteByte('.')
-			case list || within(out.String()):
+				if !ended {
+					out.WriteByte('.')
+				}
+			case ended && !short:
+				out.WriteByte(' ')
+				one = one[:from] + capital(rest)
+			case list || short || within(before):
 				out.WriteString(", ")
 			default:
 				out.WriteString(". ")
-				rest = capital(rest)
-				one = one[:from] + rest
+				one = one[:from] + capital(rest)
 			}
 		}
 		out.WriteString(one[from:])

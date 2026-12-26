@@ -941,6 +941,8 @@ func TestADraftHoldsNoSemicolon(t *testing.T) {
 		{"Three grew: Aave, to $5 billion; Lido, to $3 billion; and Sky.", "Three grew: Aave, to $5 billion, Lido, to $3 billion, and Sky."},
 		{"The team said “we paused; funds are safe” on X.", "The team said “we paused, funds are safe” on X."},
 		{"The team said \"It broke. We paused; funds are safe\" on X.", "The team said \"It broke. We paused, funds are safe\" on X."},
+		{"It filed in the U.S.; the court paused it at 3 p.m.; nobody knows why.", "It filed in the U.S., the court paused it at 3 p.m., nobody knows why."},
+		{"Is it safe?; nobody knows.; it paused.;", "Is it safe? Nobody knows. It paused."},
 		{"Two chains (Base; Arbitrum) paused. Both are back；users can trade;", "Two chains (Base, Arbitrum) paused. Both are back. Users can trade."},
 	} {
 		d, err := ParseDrafts(fmt.Sprintf(`{"drafts":[{"headline":"Coinbase loses cash; users safe","blurb":%q}]}`, c.wrote), 40)

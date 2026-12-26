@@ -80,13 +80,15 @@ type step struct {
 // sendTo emails the draft was to the subscriber member alone. Ghost emails
 // everybody when a call names no one, so the post is first scheduled for
 // far ahead with whom it is for, and goes out only once Ghost says that it
-// holds that one subscriber: Ghost keeps whom a scheduled post is for as
-// it goes out.
+// holds that one subscriber. Ghost keeps whom a scheduled post is for as
+// it goes out, and both calls name the subscriber all the same, so a later
+// Ghost that did not would still email nobody else.
 func (g *Ghost) sendTo(ctx context.Context, was post, member string, letter newsletter) error {
 	one := "id:'" + member + "'"
-	turn := func(to step, more string) (post, error) {
+	alone := "&email_segment=" + url.QueryEscape(one) + "&newsletter=" + url.QueryEscape(letter.Slug)
+	turn := func(to step) (post, error) {
 		var got posts
-		if err := g.call(ctx, http.MethodPut, "/posts/"+was.ID+"/?formats=plaintext"+more, map[string][]step{"posts": {to}}, &got); err != nil {
+		if err := g.call(ctx, http.MethodPut, "/posts/"+was.ID+"/?formats=plaintext"+alone, map[string][]step{"posts": {to}}, &got); err != nil {
 			return post{}, err
 		}
 		if len(got.Posts) != 1 {
@@ -95,14 +97,14 @@ func (g *Ghost) sendTo(ctx context.Context, was post, member string, letter news
 		return got.Posts[0], nil
 	}
 	at := json.RawMessage(g.now().Add(farAhead).UTC().Format(`"2006-01-02T15:04:05.000Z"`))
-	held, err := turn(step{"scheduled", at, was.UpdatedAt}, "&email_segment="+url.QueryEscape(one)+"&newsletter="+url.QueryEscape(letter.Slug))
+	held, err := turn(step{"scheduled", at, was.UpdatedAt})
 	if err != nil {
 		return err
 	}
 	if held.ID != was.ID || held.Status != "scheduled" || held.Segment != one || !held.EmailOnly {
 		return errors.New("Ghost did not hold the test for one subscriber alone, so it was not sent")
 	}
-	_, err = turn(step{"published", json.RawMessage("null"), held.UpdatedAt}, "")
+	_, err = turn(step{"published", json.RawMessage("null"), held.UpdatedAt})
 	return err
 }
 

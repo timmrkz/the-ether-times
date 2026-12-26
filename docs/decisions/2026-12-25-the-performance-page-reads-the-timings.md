@@ -121,8 +121,8 @@ A test writes a few lines and checks the page.
   Find sources behind the research, is no waiting and none of the run's
   time, since "the question is just how quickly the items get worked on",
   as the user said on 26 December 2026. A queue gets shorter by quicker
-  work alone, and that is what the page measures. The run says beside its
-  time how long it was in line, and it is drawn from when its turn came.
+  work alone, and that is what the page measures. A run is drawn from when
+  its turn came, and nothing on the page says how long it stood in line.
 
 ## What follows
 

@@ -112,6 +112,7 @@ describe("the brief", () => {
     expect(testWords({ ...test, status: "underway" })).toBe("Test of 21:50 on its way to editor@example.org");
     expect(testWords({ ...test, status: "delivered" })).toBe("Test of 21:50 delivered to editor@example.org");
     expect(testWords({ ...test, status: "refused" })).toBe("Test of 21:50 refused by editor@example.org");
+    expect(testWords({ ...test, status: "unheard" })).toBe("Test of 21:50 went out, nothing heard from editor@example.org");
   });
 
   test("tells the checks that failed from those still running", () => {

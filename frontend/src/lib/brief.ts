@@ -335,7 +335,7 @@ export function wentWords(step: Step, at: string | undefined, now: Date): string
 // address, so the user knows which inbox to look in.
 export function testWords(test: PreviewTest): string {
   const at = new Date(test.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  const became = { underway: "on its way to", delivered: "delivered to", refused: "refused by" }[test.status];
+  const became = { underway: "on its way to", delivered: "delivered to", refused: "refused by", unheard: "went out, nothing heard from" }[test.status];
   return `Test of ${at} ${became} ${test.to}`;
 }
 

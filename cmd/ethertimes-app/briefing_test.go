@@ -31,8 +31,11 @@ type fakeGhost struct {
 	// going keeps the email of a send on its way until it is false, and
 	// stops has Ghost stop it then.
 	going, stops bool
-	// arrival is what became of every test, as Ghost has heard.
+	// arrival is what became of every test, as Ghost has heard, unread is
+	// why it could not be asked, and faulty has the asking panic.
 	arrival publish.Arrival
+	unread  error
+	faulty  bool
 }
 
 type fakePost struct {
@@ -125,7 +128,10 @@ func (k *fakeGhost) Test(_ context.Context, p publish.Post) (publish.SentTest, e
 func (k *fakeGhost) Tested(context.Context, string) (publish.Arrival, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	return k.arrival, nil
+	if k.faulty {
+		panic("an answer nobody thought of")
+	}
+	return k.arrival, k.unread
 }
 
 // publishingWith is the app after a collection, its brief drafted, with
@@ -471,6 +477,36 @@ func TestATestNothingIsHeardOfSaysSo(t *testing.T) {
 	s.followTest(publish.SentTest{ID: "test 1", To: "editor@example.org"}, s.newest())
 	if got := <-toasts; got != "Ghost has not heard in over an hour whether the test email arrived. The last answer of the inbox was: 451 try again later" || len(toasts) != 0 {
 		t.Errorf("the toast says %q, and %d more", got, len(toasts))
+	}
+	stands := func(what, want string) {
+		t.Helper()
+		if p, err := s.Preview(); err != nil || p.Test == nil || p.Test.Status != want {
+			t.Errorf("%s the preview says %+v, %v, want %q", what, p.Test, err, want)
+		}
+	}
+	stands("with nothing heard", publish.ArrivalUnheard)
+
+	// Ghost out of reach the whole time is not Ghost having heard nothing.
+	ghost.unread = errors.New("no network")
+	s.tested.begin("test 2", s.newest(), "editor@example.org", testNow)
+	s.followTest(publish.SentTest{ID: "test 2", To: "editor@example.org"}, s.newest())
+	if got := <-toasts; got != "Ghost could not be asked in over an hour whether the test email arrived." {
+		t.Errorf("out of reach the toast says %q", got)
+	}
+	stands("out of reach", publish.ArrivalUnheard)
+
+	// One removed in Ghost is not on its way any more, and no failure.
+	ghost.unread = publish.ErrGone
+	s.tested.begin("test 3", s.newest(), "editor@example.org", testNow)
+	s.followTest(publish.SentTest{ID: "test 3", To: "editor@example.org"}, s.newest())
+	stands("once removed", publish.ArrivalUnheard)
+
+	// A fault ends the following and not the app.
+	ghost.faulty = true
+	s.tested.begin("test 4", s.newest(), "editor@example.org", testNow)
+	s.followTest(publish.SentTest{ID: "test 4", To: "editor@example.org"}, s.newest())
+	if len(toasts) != 0 {
+		t.Errorf("a test removed or a fault says %q", <-toasts)
 	}
 }
 

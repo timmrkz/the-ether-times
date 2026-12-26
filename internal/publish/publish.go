@@ -105,6 +105,9 @@ const (
 	ArrivalDelivered = "delivered"
 	// ArrivalRefused is a test that never arrives.
 	ArrivalRefused = "refused"
+	// ArrivalUnheard is a test nothing more will be heard of, so nobody
+	// knows whether it arrived.
+	ArrivalUnheard = "unheard"
 )
 
 // ErrOut is a brief that is out already, or on its way.

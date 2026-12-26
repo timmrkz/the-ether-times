@@ -48,12 +48,19 @@ func TestATestNeverGoesToEverybody(t *testing.T) {
 	if len(f.tests) != 0 || f.sends != 0 || f.held() != 0 {
 		t.Errorf("tests %q, %d emails, %d posts left", f.tests, f.sends, f.held())
 	}
+	// One that forgets it only as it publishes is told again.
+	f = newSite()
+	p, id = publisher(t, f)
+	f.resets = true
+	if _, err := p.Test(t.Context(), id); err != nil || len(f.tests) != 1 {
+		t.Errorf("a site that asks again whom it is for sent %q, %v", f.tests, err)
+	}
 }
 
 // A test Ghost refused on the way leaves nothing that could go out later.
 func TestATestThatFailedLeavesNothing(t *testing.T) {
 	t.Parallel()
-	for _, call := range []string{"send", "PUT posts"} {
+	for _, call := range []string{"hold", "send"} {
 		f := newSite()
 		p, id := publisher(t, f)
 		f.refuse[call] = http.StatusUnprocessableEntity

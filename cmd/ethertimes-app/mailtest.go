@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -101,13 +102,19 @@ var testWaits = func() []time.Duration {
 
 // followTest asks Ghost what became of the test sent of the brief id until
 // it says so, or the next test was sent. A test that was delivered is said
-// in the preview, and one that was not in a toast too, with why.
+// in the preview, and one that was not in a toast too, with why. It runs
+// behind a recover: a fault ends the following and not the app.
 func (s *EtherTimes) followTest(sent publish.SentTest, id string) {
+	defer func() {
+		if v := recover(); v != nil {
+			theLog.line(zerolog.ErrorLevel, "brief").Str("stack", string(debug.Stack())).Msgf("following a test email stopped unexpectedly: %v", v)
+		}
+	}()
 	again := s.again
 	if again == nil {
 		again = time.After
 	}
-	why := ""
+	why, asked := "", false
 	for _, wait := range testWaits {
 		<-again(wait)
 		if !s.tested.is(sent.ID) {
@@ -115,12 +122,18 @@ func (s *EtherTimes) followTest(sent publish.SentTest, id string) {
 		}
 		got, err := s.publisher().Service.Tested(context.Background(), sent.ID)
 		if errors.Is(err, publish.ErrGone) {
+			// Removed in Ghost, by the user or for the next test, so
+			// nothing more is heard of it.
+			if s.tested.ended(sent.ID, publish.ArrivalUnheard) {
+				s.previewChanged(id)
+			}
 			return
 		}
 		if err != nil {
 			theLog.line(zerolog.WarnLevel, "brief").Err(err).Msg("what became of a test email could not be read")
 			continue
 		}
+		asked = true
 		// What an inbox says often names the address, and a toast is in
 		// the log.
 		why = strings.ReplaceAll(got.Why, sent.To, "that address")
@@ -137,11 +150,15 @@ func (s *EtherTimes) followTest(sent publish.SentTest, id string) {
 		s.previewChanged(id)
 		return
 	}
-	if s.tested.is(sent.ID) {
+	if s.tested.ended(sent.ID, publish.ArrivalUnheard) {
 		says := "Ghost has not heard in over an hour whether the test email arrived."
+		if !asked {
+			says = "Ghost could not be asked in over an hour whether the test email arrived."
+		}
 		if why != "" {
 			says += " The last answer of the inbox was: " + why
 		}
 		sendStoppedEvent.to(s.tell, says)
+		s.previewChanged(id)
 	}
 }

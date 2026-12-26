@@ -1679,7 +1679,7 @@ export interface Preview {
 export interface PreviewTest {
   to: string;
   at: string;
-  status: "underway" | "delivered" | "refused";
+  status: "underway" | "delivered" | "refused" | "unheard";
 }
 
 // The brief's thread on one network, see review.PreviewThread: each post

@@ -49,8 +49,10 @@ type site struct {
 	tests   []string
 	members map[string]map[string]any
 	// forgets has the site keep every post for everybody, whatever a call
-	// asks for, and failures are what the inboxes said of its emails.
-	forgets  bool
+	// asks for, and resets has it take whom a test is for from the call that
+	// publishes it alone. failures are what the inboxes said of its emails.
+	forgets, resets bool
+
 	failures []any
 	lose     map[string]bool
 	refuse   map[string]int
@@ -127,6 +129,9 @@ func (f *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	call := r.Method + " " + strings.Split(path, "/")[0]
 	if q.Get("newsletter") != "" {
 		call = "send"
+		if f.posts[strings.TrimPrefix(path, "posts/")]["email_only"] == true && in.Posts[0]["status"] == "scheduled" {
+			call = "hold"
+		}
 	}
 	f.calls = append(f.calls, call)
 	if f.deleted == call {
@@ -255,6 +260,12 @@ func (f *site) putTest(p map[string]any, q url.Values) {
 	}
 	if p["status"] != "published" || p["newsletter"] == nil {
 		return
+	}
+	if f.resets {
+		p["email_segment"] = "all"
+		if to := q.Get("email_segment"); to != "" {
+			p["email_segment"] = to
+		}
 	}
 	p["status"], p["email"] = "sent", map[string]any{"id": first, "status": "submitted", "delivered_count": 0}
 	for email, m := range f.members {
