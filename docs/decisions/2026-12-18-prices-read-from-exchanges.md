@@ -1141,3 +1141,38 @@ available". They named CoinGecko.
 - CoinGecko stands behind Cloudflare, which may ask whoever comes to
   prove they are a person. It says so in the header `Cf-Mitigated`, and
   the check of a brief's links takes that as no verdict on the link.
+
+## Later: a second price, and layer 2s that are ones
+
+26 December 2026. Two of the data stories on Today were not true. "USDS
+at $1.0290, 2.90 % over its dollar peg", of which the user said: "There
+are stories about stablecoin depegs … That's not true." And "MOVE up 42 %
+in 4 hours" of a chain that is no part of Ethereum: "Nothing should be
+ranked high or even collected in the first place that is not about
+Ethereum".
+
+- No decimal was lost. Kraken closed USDS at $1.0290 in one hour, on a
+  market few trade on. All markets together had it at $1.0000 then.
+- So what an exchange's closes say is told only when the price of all
+  markets says it too: at least half the move, the same way, or a price
+  within 2 % where only the price is told, `prove` in `proof.go`.
+  DefiLlama keeps that price for every hour and gives any number of coins
+  and moments in one call, so an exchange with findings asks once more,
+  and one without asks nothing. The text says that price.
+- When it cannot be read, or knows no price then, the finding is not told
+  and the log says why, `unproved`. The next Collect asks again.
+- A coin held at a dollar is news from 3 % off, `pegLeast`, and no longer
+  from 0.5 %. DAI on 11 March 2023 is still told, 3.2 % under. ETH staked
+  as a token stays at 0.5 % of the ETH behind it, `stakedLeast`.
+- A chain's token is read only when ETHBEAT lists the chain as a layer 2
+  or 3 that still runs, and the token as its own, `layerTokens`.
+  DefiLlama still has Movement as a layer 2. Coinbase's list goes from 39
+  assets to 37 and Binance's from 41 to 38, in the recorded answers.
+- A token's price is told to stand out by 0.85 less, `tokenOver`: its
+  rarity is counted in days and a dashboard's in weeks. The bar a price
+  must pass is the same. See the queue's record of 16 December.
+- Dropped: comparing two exchanges, since most of these coins trade on
+  one of ours alone, and a floor on the trades of an hour, which each
+  exchange counts in its own way.
+- Wrong if real news of a price goes missing: the log says each one left
+  out, and why.

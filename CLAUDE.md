@@ -896,8 +896,10 @@ messages, pull request text, code comments and chat replies.
   drafts of a story taken in are no act: Undo takes back the taking in. Queue on the pane, or
   Q, keeps a story in Queued, where it stays as the brief goes out and
   the next brief starts with it, note and drafts and all, until the
-  user acts on it. After each Collect the app queues the data story
-  that stands out most by itself, and the best stories that can wait a
+  user acts on it. A data story is told only when it is right and about
+  Ethereum, as the user asked on 26 December 2026: a price once all markets together show it, a
+  protocol's number once half of it is on Ethereum. After each Collect the
+  app queues the data story that stands out most by itself, and the best stories that can wait a
   day, up to five, as the user chose on 16 December 2026. A story
   that waited five days in Queued without going out, or whose news
   began five days before, a data story's numbers included, goes back

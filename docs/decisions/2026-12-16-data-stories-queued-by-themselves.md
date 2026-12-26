@@ -137,3 +137,24 @@ and the story that can wait `WaitsToQueue` picks, see the record
 - Wrong if the user rejects most of what is queued: then the least
   score goes up to 4. Wrong too if he takes back with Z most of what
   leaves after a week: then the week is too short.
+
+## Later: a token's price no longer goes first
+
+26 December 2026. The user found hardly any data stories in Queued, and
+asked that they be good rather than many. The rules above are as they
+were. What they chose from was not: since the prices of tokens are read,
+the finding that stood out most after a Collect was often a price. From 22
+to 26 December the app queued ten data stories. Four were a price or a
+coin off its dollar, and the user rejected three of them. The fourth, COMP,
+they left alone.
+
+- A token's price stands out by 0.85 less, seven days in powers of ten,
+  since how rare it is was counted in days and a dashboard's number in
+  weeks. RARI, MOVE and USDS would not have been told at all,
+  see the record of prices, Later.
+- The findings of those days, ranked again: on 26 December "Daily active
+  addresses on Ethereum Mainnet falls back under 500k" would have been
+  queued in place of MOVE, and on 22 December "Weekly volume on Curve DEX
+  falls back under $500 million" in place of RARI.
+- Left as it is: the app takes no data story into the brief by itself. The
+  user takes them from Queued, and asked that no weak one gets in.

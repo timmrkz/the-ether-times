@@ -104,6 +104,15 @@ const (
 // December 2026, about one story in two days over 80 assets.
 const priceBar = 2.5
 
+// tokenOver is how much a token's price is told to stand out by less than
+// it was found to, 7 days in powers of ten. Its rarity is counted in days,
+// and a dashboard's in weeks, so a token's fall seen once a year stood at
+// 2.6 beside a layer 2's transactions seen once in two years at 2.0. From
+// 21 to 26 December 2026 the one data story the app queued a Collect was a
+// price each time, and the user rejected each. ETH's own price, a coin off
+// its dollar and a gap between exchanges are news by the day.
+var tokenOver = math.Log10(week)
+
 // pricesAtOnce is how many assets of a venue are read at once.
 const pricesAtOnce = 4
 
@@ -1229,6 +1238,9 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 			for _, f := range got[i].found {
 				if v.Unproved = unproved[f.item.ID]; v.Unproved == "" {
 					v.Findings++
+					if p.Kind == "price" && p.Name != marketAsset {
+						f.item.Stands -= tokenOver
+					}
 					all = append(all, f)
 				}
 			}

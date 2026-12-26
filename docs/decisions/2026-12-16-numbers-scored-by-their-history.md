@@ -172,6 +172,48 @@ are more than 20 back, and a few are offered again.
 It was wrong if data stories the user would take in go missing: then
 the bar follows too few of his picks.
 
+## Later: a number told whole
+
+26 December 2026. The user asked that data stories be good, not only more
+of them: "Data stories are very often very problematic and confusing and
+false and without context". The findings of 12 to 26 December were held
+against the dashboards' numbers of that day. Of 28 findings about a
+protocol 27 had the right number, and still told the wrong story:
+
+- Ave.ai's volume "up 135 % in a week" was 2 % on Ethereum and 91 % on
+  BSC. PancakeSwap AMM's fees were 0.3 % on Ethereum. A protocol's chart
+  counts every chain. Its rise was the one wrong number too: DefiLlama has
+  since put the week before right, and it is a fall of 6 %.
+- Aave V3's fees "up 131 % in a week" only undid the crash of 3 to 5
+  December, as did SMARDEX's "up 1,262 %".
+- Aave V3's fees could fall because they went to Aave V4.
+
+So:
+
+- A finding about a protocol, new and about to be told, asks DefiLlama
+  once more for its number by chain, `tellWhole` in `onethereum.go`. With
+  less than half on Ethereum and the chains on it over 30 days it is not
+  told. Otherwise its text says the share, and what the whole project did
+  over the same time. A fall is not told when the project fell less than
+  half as much. When the share cannot be read the finding waits for the
+  next Collect, and the log says why.
+- A move that ends where the number stood in the month before it began
+  says ", after a fall" or ", after a rise" in its title, and its text the
+  day and the number. It counts half of all it is scored by, where only
+  its rarity was halved before.
+- A record, a round number and a year's high or low say what the number
+  was 30 days and a year before, where that went the same way and by a
+  tenth or more. A move says a year that went the other way with the word
+  still, since two spans told side by side made drafts contradict each
+  other on 18 December.
+- A move this large that came five times or more, and took over a
+  twentieth of the days, says it is nothing rare.
+- A share of a list of fewer than twenty is a share of all of it. A kind of
+  DEX says what it is.
+
+It was wrong if a protocol the user follows goes missing: then half is
+too much to ask.
+
 ## What follows
 
 - Faster: about 40 s less model work in a run like the report's, 40 of
