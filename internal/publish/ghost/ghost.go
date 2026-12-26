@@ -134,9 +134,20 @@ func (g *Ghost) now() time.Time {
 // keeps as it is, where it would make blocks of its own of bare HTML and
 // drop every style of the email. It goes in without the email's own
 // column, see brief.Bare: Ghost has one for the email and one for the page.
+// over is the room above it in the email.
 func draftOf(p publish.Post) draft {
-	return draft{Title: p.Subject, HTML: "<!--kg-card-begin: html-->\n" + brief.Bare(p.HTML) + "\n<!--kg-card-end: html-->", Status: "draft", Visibility: "public"}
+	return draft{Title: p.Subject, HTML: "<!--kg-card-begin: html-->\n" + over + brief.Bare(p.HTML) + "\n<!--kg-card-end: html-->", Status: "draft", Visibility: "public"}
 }
+
+// over is the room between the top of the email and the brief, as much as
+// Ghost leaves at its sides. Ghost puts 32 pixels there once the header of
+// the newsletter is switched off, and has no setting for it, so the first
+// headline hung low, as the user saw on 26 December 2026. With the header
+// on, Ghost leaves none, and this adds none. Ghost writes the
+// rules of a style in a card into the email's own elements, so this is no
+// style by the time a mail app reads it. The page on the site has no such
+// row, and nothing changes there.
+const over = "<style>.body:first-of-type .post-content-row>td{padding-top:20px!important}</style>\n"
 
 // slugOf is marker as the end of a post's address, brief-2026-12-24, by
 // which a draft is found again.
