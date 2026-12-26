@@ -89,7 +89,7 @@ the harness the interface is looked at in without the app,
 the workflows ask of GitHub, `internal/appbuild/` runs for `make` the
 steps of the build around the compiler, `cmd/ethertimes-prompts/` over
 `internal/prompts/` tests the prompts on stories already decided, through
-`internal/stories/` and on a copy of the app's folder in memory, see
+`internal/stories/` and `internal/research/` and on a copy of the app's folder in memory, see
 [the decision record](decisions/2026-12-25-the-prompts-are-tested-outside-the-app.md),
 and the rest of `internal/`
 holds the checks and stand-ins the tests share.

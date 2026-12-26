@@ -58,7 +58,7 @@ func brought(st *store.Store) (out store.OpenWeek) {
 
 // The first question somebody can have written the answer to is searched for
 // in the words the model gives it, from a year before the news to now. Research
-// is given the two pages closest to it, each of a site of its own and none
+// is given the pages closest to it, each of a site of its own and none
 // it read, Searches lists the search with its question, and what it cost
 // is counted.
 func TestAnOpenQuestionIsSearchedFor(t *testing.T) {
@@ -89,7 +89,7 @@ func TestAnOpenQuestionIsSearchedFor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"https://fees.example.org/a", "https://old.example.org/fees"}; got.Question != 3 || !slices.Equal(got.Links, want) || got.Spent != 7_000 || got.Kept || got.Key != gapKey("sy0", s.Open[1]) {
+	if want := []string{"https://fees.example.org/a", "https://old.example.org/fees", "https://last.example.org/fees"}; got.Question != 3 || !slices.Equal(got.Links, want) || got.Spent != 7_000 || got.Kept || got.Key != gapKey("sy0", s.Open[1]) {
 		t.Errorf("sought %+v, want question 3 with %q", got, want)
 	}
 	if len(e.asked) != 1 || !e.windows[0][0].Equal(s.News.Add(-gapBefore)) || !e.windows[0][1].Equal(now) {
@@ -410,6 +410,11 @@ func TestAnOlderBuildInBetweenLosesNoAnswer(t *testing.T) {
 			if i < 0 || listed.Rows[i].Answered != (c.want.Answered == 1) || listed.Rows[i].Told != (c.want.Drafted == 1) {
 				t.Errorf("Searches lists %+v, want what the cards count", listed.Rows)
 			}
+			// One of 26 December 2026 it called Not found had its answer
+			// from an article research read itself.
+			if want := c.state == store.QuestionAnswered && c.want.Answered == 0; i >= 0 && listed.Rows[i].Elsewhere != want {
+				t.Errorf("the question is found elsewhere: %v, want %v", listed.Rows[i].Elsewhere, want)
+			}
 		})
 	}
 }
@@ -601,7 +606,12 @@ func TestTheRunAfterACollectionKeepsToTheDaysShare(t *testing.T) {
 // was asked.
 func TestTheNoteHasASearchOfItsOwn(t *testing.T) {
 	t.Parallel()
-	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	pages := []string{"https://a.example.org/x", "https://b.example.org/x", "https://c.example.org/x", "https://d.example.org/x"}
+	var found []sources.Origin
+	for i, l := range pages {
+		found = append(found, sources.Origin{Link: l, At: now, Rank: i})
+	}
+	e := &exaStandIn{answers: map[string][]sources.Origin{gapOpening: found}}
 	m := &modelStandIn{}
 	f, st, s := left(t, e, m, "10")
 	seek := func() Sought {
@@ -612,9 +622,11 @@ func TestTheNoteHasASearchOfItsOwn(t *testing.T) {
 		}
 		return got
 	}
-	if got := seek(); got.Question != 2 {
+	if got := seek(); got.Question != 2 || len(got.Links) != len(pages) {
 		t.Fatalf("before the note %+v, want the story's own question searched for", got)
 	}
+	// Two were read. The two to spare, which nobody needed, hold up nothing.
+	s.Fresh = func(link string) bool { return !slices.Contains(pages[:2], link) }
 	noted := func(id int, text string) {
 		s.Found.Questions = slices.Clone(s.Found.Questions)
 		for i := range s.Found.Questions {

@@ -203,6 +203,101 @@ func TestThePlaceThatWouldKnowIsAskedBeforeTheWeb(t *testing.T) {
 	}
 }
 
+// The pages read since the look before the places are looked through too,
+// before the web is paid: the answer stands far down the page of the last
+// turn but one, where no note of it reaches.
+func TestTheLastPagesAreLookedThroughBeforeTheWebIsPaid(t *testing.T) {
+	t.Parallel()
+	const place, says = "https://defillama.com/protocol/relay", "The relay earns $4 million a year."
+	s, items := story()
+	items[0].Links = nil
+	top := strings.Repeat("The relay is one of many. ", 200)
+	m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"nothing"}` },
+		again: func(user string) string {
+			for l := range strings.Lines(user) {
+				var n int
+				if _, err := fmt.Sscanf(l, "%d.", &n); err == nil && strings.Contains(l, says) {
+					return fmt.Sprintf(`{"q1":{"from":%d,"says":"$4 million a year","misses":"nothing","answers":"yes"}}`, n)
+				}
+			}
+			return `{"q1":{"from":1,"says":"","misses":"all","answers":"no"}}`
+		}}
+	paid := 0
+	run := Run{Model: m.ask, Read: pages{place: {Title: "Relay", Text: top, Whole: top + says}}.read,
+		Place: func(context.Context, store.Research, []store.Question, func(string) bool) []store.Lead {
+			return []store.Lead{{Link: place, Why: FromPlace, Step: 1, For: []int{1}}}
+		},
+		Seek: func(_ context.Context, _ store.Research, open []store.Question, _ func(string) bool) []store.Lead {
+			if slices.ContainsFunc(open, func(q store.Question) bool { return q.ID == 1 }) {
+				paid++
+			}
+			return nil
+		}}
+	s.Research = &store.Research{Runs: 1, Questions: []store.Question{{ID: 1, Text: "How much does the relay earn?", Own: true, State: store.QuestionUnfound}}}
+	res, got, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if paid != 0 || got.Again != 1 || res.Questions[0].State != store.QuestionAnswered {
+		t.Errorf("the web was paid %d times, %d answered by the look, the question %+v, want it answered from its page", paid, got.Again, res.Questions[0])
+	}
+}
+
+// The web gives more pages than are read, the closest first, and the next
+// one takes the place of one that lets nobody in. With both open the others
+// are not read, so a run reads no page more.
+func TestAPageOfTheWebThatIsShutGivesItsPlaceToTheNext(t *testing.T) {
+	t.Parallel()
+	links := []string{"https://a.example/x", "https://b.example/x", "https://c.example/x", "https://d.example/x"}
+	for name, c := range map[string]struct {
+		shut int
+		want []string
+	}{
+		"both open":   {0, links[:2]},
+		"one is shut": {1, links[1:3]},
+		"both shut":   {2, links[2:]},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			read := pages{}
+			for i, l := range links[c.shut:] {
+				read[l] = Page{Title: "Relay", Text: fmt.Sprintf("Part %d of what the relay does for devnet 3.", i)}
+			}
+			s, items := story()
+			items[0].Links = nil
+			var noted []string
+			m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
+				if page := strings.SplitN(strings.SplitN(user, "Page: ", 2)[1], "\n", 2)[0]; slices.Contains(links, page) {
+					noted = append(noted, page)
+				}
+				if part := regexp.MustCompile(`Part \d of what the relay does for devnet 3\.`).FindString(user); part != "" {
+					return `{"facts":[{"quote":"` + part + `","answers":[]}],"links":[],"note":"a part"}`
+				}
+				return `{"facts":[],"links":[],"note":"nothing"}`
+			}}
+			run := Run{Model: m.ask, Read: read.read, Seek: func(context.Context, store.Research, []store.Question, func(string) bool) []store.Lead {
+				var out []store.Lead
+				for _, l := range links {
+					out = append(out, store.Lead{Link: l, Why: FromWeb, Step: 1, For: []int{1}})
+				}
+				return out
+			}}
+			s.Research = &store.Research{Runs: 1, Questions: []store.Question{{ID: 1, Text: "How much does the relay earn?", Own: true, State: store.QuestionUnfound}}}
+			res, got, err := run.Research(context.Background(), s, items)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Nobody found it, whatever pages were to spare.
+			if state := res.Questions[0].State; state != store.QuestionUnfound {
+				t.Errorf("the question ends %s, want it not found", state)
+			}
+			if !slices.Equal(noted, c.want) || got.Sought != WebPages {
+				t.Errorf("read %q of the web, room for %d, want %q", noted, got.Sought, c.want)
+			}
+		})
+	}
+}
+
 // A run whose pages are spent as the place is found still reads it, and
 // before the web is paid.
 func TestThePlaceIsReadThoughThePagesAreSpent(t *testing.T) {

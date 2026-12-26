@@ -175,3 +175,63 @@ place that would know, and the web last.
   fall over the next 20 briefs, or if answers come from pages about another
   holder. The log says how often each step answered, `answered_again` and
   `placed_pages`, and every answer in the line of research opens its page.
+
+## Later: what the first day showed, 26 December 2026
+
+The user reported from build 54a181b that "answers to questions that the
+research has can generally not be found still". The eight researches of that
+afternoon answered 14 questions from what they had read, found one page of a
+known place, and searched the web for four. The tab Questions said Not found
+for all four. Looked up one by one:
+
+- **One had been answered.** Who got the $42 million linked to Trump stood in
+  ProPublica's article, and the run's own check had named it. The tab only
+  knew of answers on the pages the search itself found.
+- **One counted as answered and was only half,** which wallets take JPYSC. The
+  news report names none, only wallets and platforms of others.
+- **One was answered in the story's own article**, what Article 17 let
+  Bithumb do. The search did find Bithumb's notice and the Korean paper that
+  quoted it, and both let nobody in. No other page was tried.
+- **One, the CPU use of five clients on a devnet,** was in no page the search
+  gave. The story's post has one of the five. The rest may stand in the
+  releases of a repository the app does not read, which was not confirmed.
+
+Of the questions the plan raised itself, others asked for a number the file
+had, one was no question, and some spoke of "fact 9" or began with "R2.",
+and went to the web like that.
+
+What changed:
+
+- The plan is given the range a question's `serves` may have. It had written
+  the id of a fact there, and every question of a story was lost.
+- `raised` takes the plan's own numbers out of a question and drops one that
+  asks nothing or still names a fact by its number.
+- The pages read since the first look are looked through right before the web
+  is paid. ProPublica's article was read in the turn between the two.
+- The web gives four pages in place of two. Two are read as before, and the
+  others only take the place of one that lets nobody in, `state.spares`.
+  They are no part of the frontier, where a question with a lead left would
+  stay open, and once two were tried they are over.
+- A question of the tab that research answered from another page says Found
+  elsewhere, worked out from the story as the tab is opened, so those of the
+  days before are right too. The cards go on counting the search's own
+  answers alone, since they say what the search is worth.
+
+What was tried and taken out:
+
+- **New words for the plan.** It wrote what the facts lack before each
+  question and was not asked why the news happened. Tried on the eight stories
+  it was made on, once, and judged by the session that wrote it, 3 of its 17
+  questions asked what a fact says against 12 of the old plan's.
+  `make prompts PROMPT=plan` then asked both about 20 stories of the four days
+  before. Of the new plan's questions 8 % were answered by a later page and
+  43 % by what it had read already, against 14 % and 51 % for the old one,
+  neither proven. It asked 38 questions in place of 25 for the same four
+  answers, like what USDC is worth in dollars. So the plan keeps its old words,
+  and about half of what it asks is still known already.
+- **Other words before that.** Told to ask what a reader would ask next, it
+  asked how much of everything. Told to say who would know and the kind of
+  page, as `GapAsk` does, it called none a guess.
+- **A filter in Go** that dropped a question whose figures one fact has. It
+  dropped how much Upshift manages for a fact about its fees. `lookAgain`
+  answers from the facts and costs nothing at Exa.

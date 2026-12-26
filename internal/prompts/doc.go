@@ -18,9 +18,11 @@
 // What the user did after a story is never in what the model reads of it:
 // see Folder.Before.
 //
-// Two steps are tested, each by the code the app runs. The judge is asked
+// Three steps are tested, each by the code the app runs. The judge is asked
 // Editor.ToJudge, and Write is Editor.Redraft, whole, with its asks for more
-// drafts and its fact check.
+// drafts and its fact check. The plan is research.Run.Replan, the questions a
+// story's first turn raises, held to what the facts of that turn and of the
+// ones after it say.
 package prompts
 
 import (
@@ -33,6 +35,7 @@ import (
 const (
 	Judge = "judge"
 	Write = "write"
+	Plan  = "plan"
 )
 
 // Set is the stories one test asks about.
@@ -81,7 +84,10 @@ type Answer struct {
 	Hack      bool `json:"hack,omitempty"`
 	// Drafts is what Write gave.
 	Drafts []Draft `json:"drafts,omitempty"`
-	// Failed is why there is neither, empty when there is one.
+	// Raised is the questions the plan raised, none where it had none to
+	// raise.
+	Raised []Raised `json:"raised,omitempty"`
+	// Failed is why there is none of them, empty when there is one.
 	Failed string `json:"failed,omitempty"`
 }
 
@@ -90,6 +96,15 @@ type Answer struct {
 type Draft struct {
 	store.Words
 	Red string `json:"red,omitempty"`
+}
+
+// Raised is a question the plan raised. Known says the facts it had read
+// answer it already, and Found that those of a later turn do, see
+// research.Replanned.
+type Raised struct {
+	Text  string `json:"text"`
+	Known bool   `json:"known,omitempty"`
+	Found bool   `json:"found,omitempty"`
 }
 
 // keep is how long an answer is kept to be used again: as long as the app

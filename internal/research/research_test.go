@@ -790,7 +790,8 @@ func TestARunThatStopsSoonerSearchesFirst(t *testing.T) {
 }
 
 // A question the story raises must grow from a fact of the file, serve
-// a research question, and differ from every question asked before.
+// a research question, differ from every question asked before, and ask
+// something.
 func TestAQuestionTheStoryRaisesIsChecked(t *testing.T) {
 	t.Parallel()
 	s, items := story()
@@ -802,6 +803,7 @@ func TestAQuestionTheStoryRaisesIsChecked(t *testing.T) {
 	}, plan: func(string) string {
 		return `{"open":[],"own":[` +
 			`{"text":"Which clients joined devnet 3 first?","serves":1,"from":1,"guess":"Geth","links":[]},` +
+			`{"text":"Devnet 3 has two engineers.","serves":1,"from":1,"guess":"Two of the team","links":[]},` +
 			`{"text":"What exactly happened here?","serves":1,"from":1,"guess":"","links":[]},` +
 			`{"text":"Who pays for the devnet?","serves":9,"from":1,"guess":"","links":[]},` +
 			`{"text":"Why Monday?","serves":1,"from":77,"guess":"","links":[]}]}`
@@ -1775,7 +1777,11 @@ func TestEveryListOfAnAnswerHasAnEnd(t *testing.T) {
 		}
 	}
 	st := &state{res: &store.Research{Questions: []store.Question{{ID: 1, Text: "Who?", State: store.QuestionOpen}}}}
-	for name, schema := range map[string]string{"note": noteSchema(12), "why": whySchema(12), "narrow": narrowSchema(true, 0, 32), "plan": st.askSchema(ownOpen), "tell": tellSchema, "split": splitSchema} {
+	for name, schema := range map[string]string{"note": noteSchema(12), "why": whySchema(12), "narrow": narrowSchema(true, 0, 32), "plan": st.askSchema(ownOpen, 8), "tell": tellSchema, "split": splitSchema} {
+		// Without its range the model wrote the id of a fact there.
+		if name == "plan" && !strings.Contains(schema, `"serves":{"type":"integer","minimum":1,"maximum":8}`) {
+			t.Error("the plan may name a research question there is not")
+		}
 		var v any
 		if err := json.Unmarshal([]byte(schema), &v); err != nil {
 			t.Fatalf("%s: %v", name, err)

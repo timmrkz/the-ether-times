@@ -41,6 +41,16 @@ func Show(set Set, before, after []Answer) string {
 					}
 					b.WriteString("\n")
 				}
+				for _, q := range a.Raised {
+					what := "not found"
+					switch {
+					case q.Known:
+						what = "had read it already"
+					case q.Found:
+						what = "a later page answered it"
+					}
+					fmt.Fprintf(&b, "  %s  %s: %s\n", v.name, q.Text, what)
+				}
 				for _, d := range a.Drafts {
 					fmt.Fprintf(&b, "  %s  %s\n          %s\n", v.name, d.Headline, d.Blurb)
 					if d.Red != "" {

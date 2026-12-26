@@ -1404,7 +1404,7 @@ try {
   expect(listed.every((l) => !/: $|“”/.test(l)), `a search says nothing of what it is about: ${listed.join(" | ")}`);
   expect(new Set(listed).size === listed.length, `Searches lists a search twice: ${listed.join(" | ")}`);
 
-  say("The tab Questions says on four cards what searching the questions research left open brings and costs, as Tim picked on 24 December 2026: the last seven days first, and a click on the bar of a week shows that week on all four. Each bar says its number, and under the cards stand the questions and which were answered, as he asked the same day. The cards, the tab and the list always count the same, since three questions stood under 1 of 1 in his window");
+  say("The tab Questions says on four cards what searching the questions research left open brings and costs, as Tim picked on 24 December 2026: the last seven days first, and a click on the bar of a week shows that week on all four. Each bar says its number, and under the cards stand the questions and which were answered, as he asked the same day. The cards, the tab and the list always count the same, since three questions stood under 1 of 1 in his window. A question research answered from a page no search found says so: who got the $42 million of the brief of 26 December 2026 was answered and said Not found");
   const questionsHeld = await searchTab("questions");
   const cardsSay = () => page.$$eval('[aria-label="Open questions"] .stat', (all) => all.map((c) => [".value", ".sub"].map((s) => c.querySelector(s).textContent.trim())));
   const [answers, drafted, cost, each] = await cardsSay();
@@ -1422,7 +1422,10 @@ try {
   await until((was) => document.querySelector('[aria-label="Open questions"] .value').textContent.trim() === was, answers[0]);
   const listedNow = () => page.$$eval('[aria-label="Searches"] tbody tr', (all) => all.map((r) => [...r.querySelectorAll("td")].map((c) => c.textContent.trim())));
   const questions = await listedNow();
-  expect(questionsHeld === searchedNow && questions.length === searchedNow && questions.every((q) => q[0] === "Who runs it?" && q[1] !== "") && questions.filter((q) => q[4] === "In a draft").length === 1 && questions.filter((q) => q[4] === "Not found").length === searchedNow - 1, `the tab counts ${questionsHeld}, and the questions searched say ${JSON.stringify(questions)}`);
+  const saying = (words) => questions.filter((q) => q[4] === words).map((q) => q[0]);
+  const stories = searchedNow / 2;
+  expect(questionsHeld === searchedNow && questions.length === searchedNow && questions.every((q) => q[1] !== ""), `the tab counts ${questionsHeld}, and the questions searched say ${JSON.stringify(questions)}`);
+  expect(saying("In a draft").join() === "Who runs it?" && saying("Not found").length === stories - 1 && saying("Found elsewhere").length === stories && saying("Found elsewhere").every((q) => q === "Who pays for it?"), `the questions searched say ${JSON.stringify(questions)}`);
   await barsOf(2).nth(6).click();
   await until(() => document.querySelector('[aria-label="Open questions"] .value').textContent.trim() === "2 of 4");
   const then = await cardsSay();

@@ -89,7 +89,7 @@
       <td class="muted"><span class="lines" data-private>{r.from}</span></td>
       <td class="muted"><KindPill kind={kindOf(r)} bind:typed /></td>
       <td class="muted num">{lastCollected(r.asked, now)}</td>
-      <td class:good={r.answered} class:muted={!r.answered}>{answerOf(r)}</td>
+      <td class:good={r.answered} class:muted={!r.answered && !r.elsewhere}>{answerOf(r)}</td>
     {/snippet}
     {#snippet under(r)}
       {#if r.failed}

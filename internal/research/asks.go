@@ -694,11 +694,13 @@ func (st *state) openSchema(links bool) string {
 }
 
 // askSchema is the plan's, with room for that many questions of the
-// story's own.
-func (st *state) askSchema(room int) string {
+// story's own, each under one of the fixed research questions. Given no
+// range the model wrote the id of a fact there, and all three of a story
+// were lost.
+func (st *state) askSchema(room, fixed int) string {
 	own, need := "", ""
 	if room > 0 {
-		own = `,"own":{"type":"array","maxItems":` + strconv.Itoa(room) + `,"items":{"type":"object","properties":{"text":{"type":"string"},"serves":{"type":"integer"},"from":{"type":"integer"},"guess":{"type":"string"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["text","serves","from","guess","links"]}}`
+		own = `,"own":{"type":"array","maxItems":` + strconv.Itoa(room) + `,"items":{"type":"object","properties":{"text":{"type":"string"},"serves":{"type":"integer","minimum":1,"maximum":` + strconv.Itoa(max(1, fixed)) + `},"from":{"type":"integer"},"guess":{"type":"string"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["text","serves","from","guess","links"]}}`
 		need = `,"own"`
 	}
 	return `{"type":"object","properties":{` + st.openSchema(true) + own + `},"required":["open"` + need + `]}`
@@ -744,13 +746,23 @@ func (r Run) check(ctx context.Context, st *state) (int, error) {
 	if st.open() == 0 {
 		return 0, nil
 	}
+	answers, err := r.stating(ctx, st)
+	if err != nil {
+		return 0, err
+	}
+	return st.answer(answers), nil
+}
+
+// stating asks which facts of the file state the answer of each open
+// question.
+func (r Run) stating(ctx context.Context, st *state) (map[int][]int, error) {
 	st.checked = st.toCheck()
 	schema := `{"type":"object","properties":{` + st.openSchema(false) + `},"required":["open"]}`
 	got, err := ask[asked](ctx, r.Model, "the questions the facts answer", stories.Ask{System: checkSystem, User: st.checked, Schema: schema, MaxTokens: planTokens})
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return st.answer(st.answers(got)), nil
+	return st.answers(got), nil
 }
 
 // toCheck is the file with its questions and its facts, as the check of
@@ -793,7 +805,7 @@ func (r Run) ask(ctx context.Context, st *state) (int, error) {
 	if room > 0 {
 		system += fmt.Sprintf(raiseAsk, room)
 	}
-	got, err := ask[asked](ctx, r.Model, "the plan of the next pages", stories.Ask{System: system, User: w.String(), Schema: st.askSchema(room), MaxTokens: planTokens})
+	got, err := ask[asked](ctx, r.Model, "the plan of the next pages", stories.Ask{System: system, User: w.String(), Schema: st.askSchema(room, fixed), MaxTokens: planTokens})
 	if err != nil {
 		return 0, err
 	}
@@ -815,7 +827,7 @@ func (r Run) ask(ctx context.Context, st *state) (int, error) {
 		}
 	}
 	for _, o := range got.Own {
-		text := oneLine(o.Text, 300)
+		text := raised(oneLine(o.Text, 300))
 		if text == "" || o.Serves < 1 || o.Serves > fixed || st.ownOpen() >= ownOpen || st.asked(text) ||
 			!slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == o.From }) {
 			continue

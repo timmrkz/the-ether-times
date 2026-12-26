@@ -349,6 +349,10 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			return true
 		}
 		sought = true
+		// The pages read since are looked through first, since the web is
+		// paid for: who got the $42 million of the brief of 26 December
+		// 2026 stood in an article read the turn before it was asked.
+		r.lookAgain(ctx, st, &c, againQuestions)
 		n := r.seek(ctx, st)
 		c.Sought = n
 		if n > 0 {

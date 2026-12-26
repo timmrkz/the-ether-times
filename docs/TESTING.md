@@ -76,7 +76,8 @@ its pull request is ready:
    holds their stories, what they did with each, and what they changed in
    Settings of what the language model is told.
 2. Run `make prompts PROMPT=judge FROM="a report.zip" KEEP=a-folder`, or
-   `PROMPT=write`. The first time it builds llama-server, about 4 minutes, and
+   `PROMPT=write`, or `PROMPT=plan` for the questions research raises. The
+   first time it builds llama-server, about 4 minutes, and
    fetches the language model, 14 GB. `KEEP` is a folder in the project's
    files, so what main answered is there for the next session too.
 3. Run it in the background and go on with other work. A run that is stopped
@@ -100,6 +101,8 @@ its pull request is ready:
 | How near a draft comes to what you sent | the numbers, names and longer words that are in both, against all that are in either, so leaving something out and telling too much both cost. It compares two versions and is no mark for one draft, since the same news in other words shares fewer of them |
 | What you sent that a draft tells | how many of what they sent are in a draft, whatever else is in it |
 | Drafts with something red | how many have a number or a sentence the fact check leaves red |
+| Questions a later page answered | of the questions the plan raises after a story's first turn of research, how many are answered by the facts its later turns found, and not by those it had |
+| Questions whose answer it had read already | how many its own facts answer, which are asked for nothing |
 | Letters it reads | how much is given to the model, so a shorter prompt shows |
 
 Before it asks anything, a test of the judge prints how the judge did on the
@@ -119,15 +122,22 @@ What it cannot say:
   asks about on the report of 25 December 2026. The second row leaves them
   out. Where the two rows disagree, the second is the user's own taste, and a
   Worse may only be another taste than the old judge's.
+- **The plan's first row leans to the old prompt.** What was found later was
+  read for the questions the old plan raised, so a question nobody looked for
+  counts as not found, and the row is no share of what research will answer. A
+  Better is one. Whether a fact answers a question is said by the app's own
+  check at the end of a research, which is wrong at times, for both alike.
 - **Trying ten versions makes one of them look better by chance.** Once one
   wins, ask about others before it is merged, `PROMPTFLAGS="-skip 60"` for the
-  judge and `-skip 12` for Write. That leaves out the newest days, those a
+  judge, `-skip 12` for Write and `-skip 20` for the plan. That leaves out the newest days, those a
   test of so many stories asks about, and takes the days before them. The
   report of 25 December 2026 has 41 more for the judge and 10 for Write.
 - **Not every story is asked about.** Left out are the user's own stories, for
   the judge those told from a dashboard and changes to code, which it never
   reads, and what waited in Queued, and for Write what went out as the
-  model wrote it. Research, grouping and the fact check alone are not tested
+  model wrote it. For the plan it is every story whose research found
+  something after its first turn, sent or not, once each, on what that turn had
+  read. The rest of research, grouping and the fact check alone are not tested
   yet.
 
 What goes into a prompt is tested too, like the text a source writes of an
