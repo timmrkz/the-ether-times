@@ -150,6 +150,15 @@ class TodayState {
     }
   }
 
+  // goTo shows a story of the brief id, as a click on an earlier brief in
+  // what research read does. T brings back the newest.
+  async goTo(id: string, story: string) {
+    await this.go(id);
+    if (this.now?.brief !== id || !rowOf(this.now, story)) return;
+    this.tab = "brief";
+    this.show(story);
+  }
+
   // The latest choice of a brief, by the arrows or the calendar, Today was told under.
   private view = 0;
 

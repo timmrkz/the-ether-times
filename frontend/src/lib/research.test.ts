@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { ReadPage, ResearchLine, ResearchStep } from "./api";
-import { history, line, shortLink } from "./research";
+import { earlier, history, line, shortLink } from "./research";
 
 // Times on the clock of the machine the test runs on, so they read back
 // as written.
@@ -58,6 +58,29 @@ describe("the research at the foot of the pane", () => {
     // Each page opens its link, which the row names.
     expect(rows[1].link).toBe("https://www.example.org/three");
     expect(history(undefined)).toEqual([]);
+  });
+
+  // The times stand in a column as wide as a clock, so the day of another
+  // day is said once, where it begins, or it broke over two lines and the
+  // rows lay over each other, as the user reported on 26 December 2026.
+  test("says the day once, where it begins", () => {
+    const run = { n: 1, start: at(23, 58, 16), drafted: at(0, 3), pages: [{ link: "https://example.org/two", at: at(0, 1), facts: 2 }, { link: "https://example.org/one", at: at(23, 59, 16), facts: 0 }] };
+    const rows = (now: Date) => history({ at: at(0, 3), runs: [run] }, undefined, now).map((r) => [r.time, r.words, r.more]);
+    expect(rows(today)).toEqual([
+      ["00:03", "Written", ""],
+      ["00:01", "example.org/two", "2 facts, 17 Dec"],
+      ["23:59", "example.org/one", "nothing new"],
+      ["23:58", "Research run 1", "16 Dec"],
+    ]);
+    expect(history(two, undefined, new Date(2026, 11, 18, 9, 0)).slice(0, 5).map((r) => [r.time, r.more])).toEqual([["13:34", ""], ["13:33", "could not be read"], ["13:32", "nothing new"], ["13:31", "3 facts"], ["13:31", "17 Dec"]]);
+  });
+
+  // A story of an earlier brief is no page of the web: it had no site, and a
+  // click on it said that the page has no web address to open.
+  test("names a story of an earlier brief by its brief", () => {
+    expect(shortLink("brief:2026-12-18/0f94f3f08105806a")).toBe("Brief of 18 Dec");
+    expect(earlier("brief:2026-12-14-2/0f94f3f08105806a")).toEqual({ brief: "2026-12-14-2", story: "0f94f3f08105806a" });
+    expect(earlier("https://example.org/brief:2026-12-18/one")).toBeNull();
   });
 
   // What became of the note is a step of its run, the question and what

@@ -22,9 +22,9 @@ export interface Now {
 // another day, 16 Dec 13:09.
 export function when(at: string, now: Date): string {
   const t = new Date(at);
-  const day = t.toDateString() === now.toDateString() ? "" : `${t.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} `;
-  return `${day}${clock(t)}`;
+  return `${t.toDateString() === now.toDateString() ? "" : `${dayOf(t)} `}${clock(t)}`;
 }
+const dayOf = (t: Date): string => t.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
 // The closed line, its parts joined by middle dots: Research · 1 run ·
 // 13:09, Research · 2 runs · last 13:34, Research · 2nd in line,
@@ -98,7 +98,9 @@ export interface Row {
   words: string;
   // The page the row names, which a click opens, empty for none.
   link: string;
-  // What the row adds after its words, the facts or why it gave none.
+  // What the row adds after its words, the facts or why it gave none, and
+  // the day where it is another than the row before it was on: the start of
+  // a run says it for the whole run, so the time stays as wide as a clock.
   more: string;
   // The run it belongs to, from 1, and whether the line joining the
   // run's dots runs above and below its dot.
@@ -111,8 +113,11 @@ export interface Row {
 // path when it has one, the parts between left out, so pages of one
 // site tell apart at a glance. The part is read as words, %2B as +, and
 // a long one, an address or a hash, keeps its ends, so the row has room
-// for what the page gave.
+// for what the page gave. A story of an earlier brief is no page of the web
+// and is named by its brief.
 export function shortLink(link: string): string {
+  const told = earlier(link);
+  if (told) return `Brief of ${dayOf(new Date(`${told.brief.slice(0, 10)}T12:00`))}`;
   try {
     const u = new URL(link);
     const host = u.hostname.replace(/^www\./, "");
@@ -123,6 +128,14 @@ export function shortLink(link: string): string {
   } catch {
     return link;
   }
+}
+
+// The brief and the story of a link research keeps an earlier brief's story
+// under, brief:2026-12-18/0f94f3f08105806a, see internal/research/earlier.go,
+// null for any other. The second brief of a day is 2026-12-14-2.
+export function earlier(link: string): { brief: string; story: string } | null {
+  const [, brief, story] = /^brief:(\d{4}-\d\d-\d\d(?:-\d+)?)\/(\w+)$/.exec(link) ?? [];
+  return story ? { brief, story } : null;
 }
 
 function decoded(part: string): string {
@@ -156,7 +169,7 @@ function gave(p: ReadPage): string {
 // step it is at on top, with the time it began.
 export function history(r: ResearchLine | undefined, live?: Live, now: Date = new Date()): Row[] {
   const out: Row[] = [];
-  const at = (t?: string) => (t && Date.parse(t) > 0 ? when(t, now) : "");
+  const at = (t?: string) => (t && Date.parse(t) > 0 ? t : "");
   const runs = live ? [live.run, ...(r?.runs ?? []).filter((x) => x.n !== live.run.n)] : (r?.runs ?? []);
   for (const run of runs) {
     const rows: Row[] = [];
@@ -191,6 +204,14 @@ export function history(r: ResearchLine | undefined, live?: Live, now: Date = ne
     }
     row("start", at(run.start), `Research run ${run.n}`);
     const timed = rows.some((x) => x.time !== "");
+    let day = now.toDateString();
+    for (const x of rows.toReversed()) {
+      if (!x.time) continue;
+      const t = new Date(x.time);
+      if (t.toDateString() !== day) x.more = [x.more, dayOf(t)].filter(Boolean).join(", ");
+      day = t.toDateString();
+      x.time = clock(t);
+    }
     for (const [i, x] of rows.entries()) {
       x.timed = timed;
       x.up = i > 0;

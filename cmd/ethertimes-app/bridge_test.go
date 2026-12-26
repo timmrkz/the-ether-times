@@ -469,6 +469,10 @@ func bridgeService(t *testing.T) *EtherTimes {
 	s.finding.finder = finder
 	// And its batch after each Collect, as the app runs it.
 	s.finding.batch = finder.AfterCollect
+	finder.Behind = func(ctx context.Context) (func(), error) {
+		return s.researchTurn.takeBehind(ctx, func(int) {})
+	}
+	s.finding.line = finder.Behind
 	s.collecting.find = s.finding.after
 	s.searches = finder.Searches
 	s.collecting.ager = finder
@@ -786,6 +790,38 @@ func TestWalks(t *testing.T) {
 				}
 				at := last.Day().AddDate(0, 0, 1)
 				if _, err := s.store.data.OpenBrief(at); err != nil {
+					http.Error(w, err.Error(), http.StatusInternalServerError)
+					return
+				}
+				s.storiesChanged()
+			})
+			// A story researched on the two days before, which read a story
+			// of an earlier brief on the first: what the walk's own
+			// research, all of today, never lists.
+			mux.HandleFunc("POST /research/{id}", func(w http.ResponseWriter, r *http.Request) {
+				ids, err := s.store.data.Briefs()
+				var told string
+				for _, id := range ids {
+					if b, e := s.store.data.Brief(id); e == nil && id != s.newest() && len(b.Order) > 0 {
+						told = "brief:" + id + "/" + b.Order[0]
+						break
+					}
+				}
+				if err != nil || told == "" {
+					http.Error(w, fmt.Sprintf("there is no earlier brief with a story: %v", err), http.StatusInternalServerError)
+					return
+				}
+				err = s.store.data.UpdateBrief(s.newest(), func(b *istore.Brief) error {
+					end := testNow.AddDate(0, 0, -1)
+					start := end.AddDate(0, 0, -1)
+					for i := range b.Stories {
+						if st := &b.Stories[i]; st.ID == r.PathValue("id") {
+							st.Research = &istore.Research{Runs: 1, At: end, Ran: []istore.Ran{{Start: start, Drafted: end}}, Trail: []istore.Read{{Link: told, Run: 1, At: start, Facts: 2}, {Link: "https://example.org/late", Run: 1, At: end}}}
+						}
+					}
+					return nil
+				})
+				if err != nil {
 					http.Error(w, err.Error(), http.StatusInternalServerError)
 					return
 				}
