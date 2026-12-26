@@ -311,7 +311,7 @@ func main() {
 		theLog.line(zerolog.InfoLevel, "model").Msg("stopped a llama-server the last run of the app left behind")
 	}
 	go svc.keeping.run(st)
-	svc.opening.afterDrawn(svc.keeping.ask)
+	svc.modelsAtStart()
 	// The system's first answer about the microphone is slow, so it is
 	// asked now rather than at the first Dictate, see listening.ready.
 	go svc.listening.ready()

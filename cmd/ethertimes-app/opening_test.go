@@ -47,7 +47,7 @@ func TestAnEmptyWindowIsToldByWhatItWaitedFor(t *testing.T) {
 	s.inSight()
 	s.to(430)
 	s.inSight()
-	s.to(500)
+	s.to(490)
 	s.opened(PageOpened{Asked: after(s, 200), Loaded: after(s, 400), Today: after(s, 450), Frame: after(s, 480)})
 	// A page loaded anew says it again, and is no start of the app.
 	s.opened(PageOpened{Asked: after(s, 5000), Loaded: after(s, 5000), Today: after(s, 5000), Frame: after(s, 5000)})
@@ -56,11 +56,39 @@ func TestAnEmptyWindowIsToldByWhatItWaitedFor(t *testing.T) {
   start the program 80ms
   set up the app 120ms
   load the page 200ms
-  bring up the window 20ms
-  draw the window 1.48s
+  draw the window 1.5s
+    bring up the window 20ms
     wait for Today 30ms
     wait for a frame 30ms
-    wait for the screen 1.42s
+    wait for the app 10ms
+    wait for the screen 1.41s
+`
+	if got := s.spans.Tree(); got != want {
+		t.Errorf("the start is\n%s\nwant\n%s", got, want)
+	}
+}
+
+// A main thread that hangs as the window comes up brings both macOS's word
+// that it is in sight and the page's call late. The window was up and empty
+// all the while, so it counts, as the wait for the app that it is.
+func TestABusyMainThreadIsNoShortStart(t *testing.T) {
+	t.Parallel()
+	s := startOfTheApp(t)
+	s.to(1900)
+	s.inSight()
+	s.present = func() presented {
+		s.to(1950)
+		return presented{done: presentDone}
+	}
+	s.opened(PageOpened{Asked: after(s, 200), Loaded: after(s, 400), Today: after(s, 420), Frame: after(s, 480)})
+	want := `open the app 1.95s updated=true
+  start the program 80ms
+  set up the app 120ms
+  load the page 200ms
+  draw the window 1.55s
+    bring up the window 80ms
+    wait for the app 1.42s
+    wait for the screen 50ms
 `
 	if got := s.spans.Tree(); got != want {
 		t.Errorf("the start is\n%s\nwant\n%s", got, want)
@@ -78,14 +106,19 @@ func TestAStartIsTimedWithWhatIsKnown(t *testing.T) {
 		want string
 	}{
 		"nobody says when it is on the screen": {PageOpened{Asked: 200, Loaded: 400, Today: 350, Frame: 480}, presentNotAsked,
-			"open the app 480ms updated=true\n  start the program 80ms\n  set up the app 120ms\n  load the page 200ms\n  draw the window 80ms\n    wait for a frame 80ms\n"},
+			"open the app 600ms updated=true\n  start the program 80ms\n  set up the app 120ms\n  load the page 200ms\n  draw the window 200ms\n    wait for a frame 80ms\n    wait for the app 120ms\n"},
 		"it was not heard in time": {PageOpened{Asked: 200, Loaded: 400, Today: 400, Frame: 480}, presentLate,
-			"open the app 600ms updated=true\n  start the program 80ms\n  set up the app 120ms\n  load the page 200ms\n  draw the window 200ms\n    wait for a frame 80ms\n    wait for the screen 120ms\n"},
+			"open the app 10.6s failed updated=true\n  start the program 80ms\n  set up the app 120ms\n  load the page 200ms\n  draw the window 10.2s failed\n    wait for a frame 80ms\n    wait for the app 120ms\n    wait for the screen 10s failed\n"},
 		"a page with no clock": {PageOpened{Asked: -99, Loaded: -99, Today: -99, Frame: 99_999_999}, presentDone,
 			"open the app 600ms updated=true\n  start the program 80ms\n  draw the window 520ms\n    wait for a frame 520ms\n"},
 	} {
 		s := startOfTheApp(t)
-		s.present = func() presented { return presented{done: c.done, main: -1} }
+		s.present = func() presented {
+			if c.done == presentLate {
+				s.to(10_600)
+			}
+			return presented{done: c.done, main: -1}
+		}
 		s.to(600)
 		s.opened(PageOpened{Asked: after(s, int(c.page.Asked)), Loaded: after(s, int(c.page.Loaded)), Today: after(s, int(c.page.Today)), Frame: after(s, int(c.page.Frame))})
 		if got := s.spans.Tree(); got != c.want {
@@ -100,7 +133,7 @@ func TestWhatIsHeavyWaitsForTheWindow(t *testing.T) {
 	t.Parallel()
 	s := startOfTheApp(t)
 	k := newKeeping()
-	s.afterDrawn(k.ask)
+	(&EtherTimes{opening: s.opening, keeping: k}).modelsAtStart()
 	drawnFirst := false
 	s.present = func() presented {
 		drawnFirst = len(k.wake) == 0
@@ -123,10 +156,12 @@ func TestWhatIsHeavyWaitsForTheWindow(t *testing.T) {
 
 // A window that is never drawn holds the models back no longer than the
 // time they are given, and a late drawing asks for them no second time.
+// A fault in one thing that waited holds up no other, and not the app.
 func TestAWindowNeverDrawnHoldsNothingBack(t *testing.T) {
 	t.Parallel()
 	s := startOfTheApp(t)
 	ran := 0
+	s.afterDrawn(func() { panic("a fault in what waited") })
 	s.afterDrawn(func() { ran++ })
 	late := make(chan time.Time, 1)
 	late <- s.at

@@ -2660,8 +2660,18 @@ func TestResearchARelaunchEndedStartsAgainAsTheAppComesBack(t *testing.T) {
 	mu.Lock()
 	clear(started)
 	mu.Unlock()
+	// It waits until Today is on the screen, see opening.go.
+	s.opening = newOpening(context.Background(), s.store.data.Now, time.Time{}, s.store.data.Now(), false)
 	s.researchAtStart()
 	mustToday(t, s)
+	s.researchRuns.Wait()
+	mu.Lock()
+	early := len(started)
+	mu.Unlock()
+	if early != 0 {
+		t.Errorf("%d researches began before Today was drawn", early)
+	}
+	s.Opened(PageOpened{})
 	s.researchRuns.Wait()
 	for _, id := range []string{mine, apps} {
 		if st, err := s.Story(id); err != nil || len(st.Cards) == 0 {

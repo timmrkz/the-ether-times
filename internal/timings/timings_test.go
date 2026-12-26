@@ -546,8 +546,8 @@ func TestAWindowThatStoodEmptyStandsOut(t *testing.T) {
 	}
 	p := page(t, "b", f)
 	m := measure(t, p, "window")
-	if len(m.Points) != 6 || m.Points[3].Value != 1480 || m.Points[3].Run != slow || !m.Points[3].Far || m.Points[4].Far {
-		t.Errorf("the card has %+v, want six starts, the fourth of 1480 ms alone far", m.Points)
+	if len(m.Points) != 6 || m.Points[3].Value != 1500 || m.Points[3].Run != slow || !m.Points[3].Far || m.Points[4].Far {
+		t.Errorf("the card has %+v, want six starts, the fourth of 1500 ms alone far", m.Points)
 	}
 	if len(p.Out) != 1 || p.Out[0].Kind != Far || p.Out[0].Name != "window" || p.Out[0].Run != slow {
 		t.Errorf("%+v stands out, want the start with the empty window alone", p.Out)

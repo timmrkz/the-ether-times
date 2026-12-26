@@ -1094,6 +1094,8 @@ export interface TimedRunRow {
   sources: number;
   found: number;
   judged: number;
+  // The first start of a build, on a run of opening the app.
+  updated: boolean;
   model: number;
   waited: number;
   behind: number;

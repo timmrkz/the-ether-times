@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"math"
 	"sync"
 	"time"
@@ -20,10 +21,11 @@ import (
 // it ended where the page had its stories, and nothing said when they
 // were drawn.
 //
-// The step that counts is "draw the window", from the window coming into
-// sight to the first drawing of Today in it, which is how long it stands
-// there empty. Its parts say what it waited for: the stories, WebKit
-// giving the page a frame, or that frame reaching the screen.
+// The step that counts is "draw the window", from the page being loaded,
+// when Wails puts the window up, to the first drawing of Today in it, which
+// is how long it stands there empty. Its parts say what it waited for: the
+// window coming into sight, the stories, WebKit giving the page a frame,
+// the app hearing of it, or that frame reaching the screen.
 //
 // Work that takes much of the Mac waits until then, see afterDrawn.
 type opening struct {
@@ -37,10 +39,12 @@ type opening struct {
 	ctx  context.Context
 	run  *trace.Span
 	main time.Time
-	// sight is when macOS said the window was in sight, zero before, and
-	// at what was used by then.
+	// sight is when macOS said the window was in sight, zero before, at
+	// what was used by then, and asked how long the main thread took to
+	// say so.
 	sight time.Time
 	at    openUse
+	asked time.Duration
 	// told says the page has said Today is there, and over that nothing
 	// waits for the window any more.
 	told, over bool
@@ -83,6 +87,9 @@ const drawnWithin = 5 * time.Second
 // log.
 const emptyLong = 500 * time.Millisecond
 
+// errNotDrawn is a start in which WebKit never said it drew the page.
+var errNotDrawn = errors.New("the first drawing was not heard of in time")
+
 // newOpening starts timing the app that began at began, whose own code
 // first ran at main, on a context that hears of spans. updated says it is
 // the first start of a build.
@@ -124,9 +131,11 @@ func (o *opening) inSight() {
 	if !first {
 		return
 	}
+	from := o.now()
 	use := o.uses()
+	took := o.now().Sub(from)
 	o.mu.Lock()
-	o.at = use
+	o.at, o.asked = use, took
 	o.mu.Unlock()
 }
 
@@ -151,6 +160,9 @@ func (o *opening) opened(p PageOpened) {
 	if o == nil {
 		return
 	}
+	// The call comes through the main thread, so one that is busy is seen
+	// in how late this is.
+	heard := o.now()
 	o.mu.Lock()
 	first := !o.told
 	o.told = true
@@ -177,49 +189,64 @@ func (o *opening) opened(p PageOpened) {
 		}
 		return last
 	}
-	asked, loaded := next(p.Asked), next(p.Loaded)
-	// Wails shows the window once the page is loaded, so where macOS did
-	// not say it is in sight that is taken for it.
+	asked, loaded, today, frame := next(p.Asked), next(p.Loaded), next(p.Today), next(p.Frame)
+	// A page out of sight is given no frame, so the window was in sight by
+	// then, however late macOS's word of it came through.
 	sight := loaded
 	if o.sight.After(sight) {
 		sight = o.sight
 	}
-	if sight.After(drawn) {
-		sight = drawn
+	if sight.After(frame) {
+		sight = frame
 	}
-	last = sight
-	today, frame := next(p.Today), next(p.Frame)
-	if shown.done != presentDone && shown.done != presentLate {
+	if today.Before(sight) {
+		today = sight
+	}
+	if heard.Before(frame) {
+		heard = frame
+	}
+	msg, err := "Today is drawn for the first time", error(nil)
+	switch shown.done {
+	case presentDone:
+	case presentLate:
+		// Nobody knows how long the window stood empty, so it is no time to
+		// compare another with.
+		msg, err = "Today was not heard to be drawn", errNotDrawn
+	default:
 		// Nobody says when a frame reached the screen.
-		drawn = frame
+		drawn = heard
 	}
 
-	step := func(ctx context.Context, name string, from, to time.Time) {
+	step := func(ctx context.Context, name string, from, to time.Time, err error) {
 		if to.After(from) {
-			trace.Took(ctx, name, from, to.Sub(from), nil)
+			trace.Took(ctx, name, from, to.Sub(from), err)
 		}
 	}
-	step(o.ctx, "set up the app", o.main, asked)
-	step(o.ctx, "load the page", asked, loaded)
-	step(o.ctx, "bring up the window", loaded, sight)
-	ctx, empty := trace.StartAt(o.ctx, "draw the window", sight)
-	step(ctx, "wait for Today", sight, today)
-	step(ctx, "wait for a frame", today, frame)
-	step(ctx, "wait for the screen", frame, drawn)
-	empty.EndAt(drawn, nil)
-	o.run.EndAt(drawn, nil)
+	step(o.ctx, "set up the app", o.main, asked, nil)
+	step(o.ctx, "load the page", asked, loaded, nil)
+	ctx, empty := trace.StartAt(o.ctx, "draw the window", loaded)
+	step(ctx, "bring up the window", loaded, sight, nil)
+	step(ctx, "wait for Today", sight, today, nil)
+	step(ctx, "wait for a frame", today, frame, nil)
+	step(ctx, "wait for the app", frame, heard, nil)
+	step(ctx, "wait for the screen", heard, drawn, err)
+	empty.EndAt(drawn, err)
+	o.run.EndAt(drawn, err)
 
 	level := zerolog.InfoLevel
-	if drawn.Sub(sight) >= emptyLong {
+	if drawn.Sub(loaded) >= emptyLong {
 		level = zerolog.WarnLevel
 	}
 	line := theLog.line(level, "window").Str("span", trace.ID(o.ctx)).
-		Int64("empty_ms", drawn.Sub(sight).Milliseconds()).
+		Int64("empty_ms", drawn.Sub(loaded).Milliseconds()).
+		Int64("sight_ms", sight.Sub(loaded).Milliseconds()).
 		Int64("today_ms", today.Sub(sight).Milliseconds()).
 		Int64("frame_ms", frame.Sub(today).Milliseconds()).
-		Int64("screen_ms", drawn.Sub(frame).Milliseconds()).
+		Int64("heard_ms", heard.Sub(frame).Milliseconds()).
+		Int64("screen_ms", drawn.Sub(heard).Milliseconds()).
 		Bool("in_sight_heard", !o.sight.IsZero()).
 		Str("screen", presentSaid(shown.done))
+	shown.main = max(shown.main, o.asked)
 	if shown.main >= 0 {
 		line = line.Int64("main_thread_ms", shown.main.Milliseconds())
 	}
@@ -235,7 +262,7 @@ func (o *opening) opened(p PageOpened) {
 	if use.pressure >= 0 {
 		line = line.Int("memory_pressure", use.pressure)
 	}
-	line.Msg("Today is drawn for the first time")
+	line.Msg(msg)
 }
 
 // presentSaid is how the end of the wait for the screen reads in the log.
@@ -280,8 +307,19 @@ func (o *opening) letGo() {
 	o.held, o.over = nil, true
 	o.mu.Unlock()
 	for _, fn := range held {
-		fn()
+		runHeld(fn)
 	}
+}
+
+// runHeld runs one thing that waited, whose fault ends neither the app nor
+// what waited beside it.
+func runHeld(fn func()) {
+	defer func() {
+		if v := recover(); v != nil {
+			theLog.line(zerolog.ErrorLevel, "window").Interface("panic", v).Msg("what waited for the window stopped unexpectedly")
+		}
+	}()
+	fn()
 }
 
 // waitAtMost lets go of what waits for the window when late comes first:

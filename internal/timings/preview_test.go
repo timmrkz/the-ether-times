@@ -111,10 +111,11 @@ func opens(screen int64) step {
 		{name: "start the program", ms: 80},
 		{name: "set up the app", at: 80, ms: 120},
 		{name: "load the page", at: 200, ms: 200},
-		{name: "bring up the window", at: 400, ms: 20},
-		{name: "draw the window", at: 420, ms: 60 + screen, in: []step{
+		{name: "draw the window", at: 400, ms: 80 + screen, in: []step{
+			{name: "bring up the window", at: 400, ms: 20},
 			{name: "wait for Today", at: 420, ms: 30},
-			{name: "wait for a frame", at: 450, ms: 30},
+			{name: "wait for a frame", at: 450, ms: 20},
+			{name: "wait for the app", at: 470, ms: 10},
 			{name: "wait for the screen", at: 480, ms: screen},
 		}},
 	}}

@@ -308,11 +308,14 @@ What the steps are, each inside the one before it:
   line between the two, so its reading holds that rest too. The embedding model says start and ask, with how many `texts`.
 - **open the app** is each start of it, from macOS starting its program to
   Today being on the screen, `updated` on the first start of a build: start
-  the program, set up the app, load the page, bring up the window, and draw
-  the window, which is how long it stood there empty. That one waited for
-  Today, the stories in the page, then for a frame, WebKit drawing the page
-  at all, then for the screen, that frame being on it. WebKit says the last
-  on a Mac alone. The log's line, `Today is drawn for the first time`, has its
+  the program, set up the app, load the page, and draw the window, which is
+  how long it stood there empty, from the page being loaded, when Wails puts
+  the window up. In that one: bring up the window, until macOS says it is in
+  sight, wait for Today, the stories in the page, wait for a frame, WebKit
+  drawing the page at all, wait for the app, whose main thread the page's
+  word of that frame comes through, and wait for the screen, that frame being on it.
+  WebKit says the last on a Mac alone. One it did not say within 10 seconds
+  `failed`. The log's line, `Today is drawn for the first time`, has its
   `span` and what the Mac did meanwhile. A start that is `running` for good
   never showed Today.
 - **load the language model** is a run by itself when the app loads it ahead
@@ -384,14 +387,15 @@ jq -c 'select(.story == "<id>") | {seq, at, act, note, undoes}' decisions.jsonl
   brief or the decision log it had to go without, with why.
 - **The first drawing**, `window`: `Today is drawn for the first time`, a
   `warn` from half a second of an empty window on. `empty_ms` is how long
-  it was empty, `today_ms`, `frame_ms` and `screen_ms` what it waited for,
-  `main_thread_ms` how long the app's main thread took to answer,
-  `web_cpu_ms`, `gpu_cpu_ms` and `app_cpu_ms` what WebKit's two processes
-  and the app worked in that time, and `memory_pressure` how short of
-  memory the Mac was, 1 for not at all, 2 and 4 for more. A long wait in
-  which nobody worked is a wait for the Mac, not for the page. The
-  models are loaded after it, or 5 seconds after the start at the latest,
-  which has a line of its own.
+  it was empty, and `sight_ms`, `today_ms`, `frame_ms`, `heard_ms` and
+  `screen_ms` its parts, in the order of the timings. `main_thread_ms` is
+  the longer of the two answers the app's main thread was asked for. A long
+  `heard_ms` or `main_thread_ms` is that thread being busy.
+  `web_cpu_ms`, `gpu_cpu_ms` and `app_cpu_ms` are what WebKit's two processes
+  and the app worked from the window being in sight on, and
+  `memory_pressure` how short of memory the Mac was, 1 for not at all, 2
+  and 4 for more. The models are loaded after it, or 5 seconds after the
+  start at the latest, which has a line of its own.
 - **The store**, `store`: a brief that is damaged, by
   its id, and how many lines of the decision log are passed over and the
   number of the first. Never what the file holds.

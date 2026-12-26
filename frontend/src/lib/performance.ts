@@ -199,9 +199,10 @@ export function outLine(o: Outlier, p: PerformancePage): OutLine {
 }
 
 // What a run was of, the second line of its row: the story, what a Collect
-// read and judged, or nothing.
+// read and judged, a start of the app after an update, or nothing.
 export function runOf(r: TimedRunRow, stories: Record<string, string>): string {
   if (r.story) return stories[r.story] ?? "";
+  if (r.updated) return "after an update";
   const parts = [r.sources ? counted(r.sources, "source") : "", r.judged ? `${counted(r.judged, "story", "stories")} judged` : ""];
   return parts.filter(Boolean).join(", ");
 }

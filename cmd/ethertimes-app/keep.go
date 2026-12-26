@@ -43,6 +43,10 @@ func (k *keeping) ask() {
 	}
 }
 
+// modelsAtStart has the models loaded as the app starts, once Today is on
+// the screen, see opening.afterDrawn.
+func (s *EtherTimes) modelsAtStart() { s.opening.afterDrawn(s.keeping.ask) }
+
 // run keeps what each ask finds in the settings, one ask at a time, for
 // as long as the app runs.
 func (k *keeping) run(st *store) {
