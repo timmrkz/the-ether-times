@@ -555,3 +555,33 @@ of a forum or a repository was enough.
 - Accepted: a run reads on where a wrong sentence used to stop it, and the
   plan writes more. The model still misses some answers it is asked for in
   an odd way, and those questions stay open with their facts in the file.
+
+## Later: the plan stays on many lines
+
+26 December 2026. About a quarter of what the model writes as it plans the
+next pages and sorts the facts is line breaks and indentation. Kept out of
+the answer, they were to save time.
+
+Tried with the app's own model and its helper, on the same asks of stories
+of 21 December, one answer of each. A pass is one turn of the large
+model, and every pass takes about the same time, 38 ms on the user's Mac.
+
+| Ask | Passes, many lines | Passes, one line | Change | Seconds saved |
+| --- | ---: | ---: | ---: | ---: |
+| The plan, 11 asks | 170 | 139 | 18 % fewer | 1.2 |
+| The plan, the 7 that raised as many questions | 170 | 148 | 13 % fewer | 0.9 |
+| The sorting, 2 asks | 48 | 45 | 6 % fewer | 0.1 |
+
+- **The helper model writes the empty space already.** It guesses it, and
+  the large model takes several tokens in one pass, so a quarter fewer
+  tokens is far less time. A run plans three times at most, so it would be
+  at most 4 seconds shorter, of about 180 with its drafts.
+- **It asks less.** On one line 4 of the 11 plans raised fewer questions of
+  their own and none raised more, 14 in place of 21. The questions answered
+  were as many, 39 and 40.
+- **Asked for in words too, it is worse.** Of two plans one raised no
+  question where it raised three, and the other answered none of the five
+  it had answered.
+
+So nothing was built. It is worth another look only without a helper
+model, or for an answer that is mostly empty space.
