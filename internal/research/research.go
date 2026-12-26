@@ -173,6 +173,13 @@ type Run struct {
 	// trading and what burned the most. A data story reads them as its first pages, see
 	// state.numbers. nil, or no page, reads none.
 	Numbers func(ctx context.Context, finding store.Item) data.Behind
+	// Listed is what DefiLlama's list of projects says name is, for a
+	// thing nothing the app has says it of, see Run.whatItIs. nil, or
+	// false, knows none.
+	Listed func(ctx context.Context, name string) (store.Is, bool)
+	// Hacks is every hack DefiLlama lists, for the day of one a post tells
+	// again as new, see stories.OldHacks. nil, or none, knows no day.
+	Hacks func(ctx context.Context) []stories.ListedHack
 }
 
 // Turn is what one turn did, for the log: counts, never text. Archive
@@ -261,6 +268,9 @@ type Counts struct {
 	// see when.
 	Dates      int
 	WhenFailed bool
+	// OldHacks is how many hacks of DefiLlama's list the story tells again,
+	// see stories.OldHacks.
+	OldHacks int
 }
 
 // The steps of a run, as Doing hears them: a page read and noted by
@@ -508,6 +518,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	if err := r.when(ctx, st, s, items, &c); err != nil {
 		return cut(c, err)
 	}
+	r.whatItIs(ctx, st)
 	r.ended(&res, c)
 	ran := &res.Ran[len(res.Ran)-1]
 	ran.Steps = append(ran.Steps, slices.Concat(st.steps(c), st.whenStep())...)

@@ -31,7 +31,13 @@ func (r Run) when(ctx context.Context, st *state, s store.Story, items []store.I
 	if day.IsZero() {
 		day = r.now()
 	}
-	dates := stories.DatesToAsk(items[i], st.res.OwnNews().Facts, day)
+	facts := st.res.OwnNews().Facts
+	if r.Hacks != nil && stories.SpeaksOfLoss(items[i]) {
+		old := stories.OldHacks(items[i], r.Hacks(ctx), day)
+		c.OldHacks = len(old)
+		facts = slices.Concat(old, facts)
+	}
+	dates := stories.DatesToAsk(items[i], facts, day)
 	if len(dates) == 0 {
 		return nil
 	}

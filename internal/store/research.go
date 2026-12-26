@@ -33,6 +33,9 @@ type Research struct {
 	// post may tell a hack of January as if it were today's. nil for any
 	// other story.
 	Happened *Happened `json:"happened,omitempty"`
+	// Is says what the thing the story is about is, for one draft to tell,
+	// nil where nothing the app reads says so, see research's whatItIs.
+	Is *Is `json:"is,omitempty"`
 	// Facts are the facts of the file, each with the page behind it.
 	Facts []Fact `json:"facts,omitempty"`
 	// Sides is who sees the story how, each naming the facts it rests on.
@@ -67,6 +70,24 @@ type Research struct {
 	// it, Research again starts afresh, and Redo brings it back.
 	Aside bool `json:"aside,omitempty"`
 }
+
+// Is says what Name is in Words, a sentence of Page or the part of it that says so, or
+// one of the user's own notes, which has no page, and From the place it was found in, one of the
+// Is places below.
+type Is struct {
+	Name  string `json:"name"`
+	Words string `json:"words"`
+	Page  string `json:"page,omitempty"`
+	From  string `json:"from"`
+}
+
+// Where the app found what a thing is, in the order it looks.
+const (
+	IsNoted = "note"
+	IsRead  = "page"
+	IsKept  = "archive"
+	IsNamed = "list"
+)
 
 // Happened is the day some news happened, On, as midnight UTC, and Words,
 // the sentence of Page that says so.

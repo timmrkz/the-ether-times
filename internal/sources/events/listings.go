@@ -45,7 +45,8 @@ const Locked = 10_000_000
 // Listing is one protocol DefiLlama listed, as the reader keeps it.
 type Listing struct {
 	Name, Slug, Category string
-	// At is when DefiLlama listed it, which may be long after it began.
+	// At is when DefiLlama listed it, which may be long after it began,
+	// zero for one it gives no day of, one of its oldest.
 	At time.Time
 	// Locked is what it holds by each key DefiLlama counts it under, in
 	// dollars: the chains, and what it lent, staked or holds of its own
@@ -74,8 +75,9 @@ type llamaProtocol struct {
 }
 
 // ParseListings reads DefiLlama's list of protocols, the newest listed
-// first. A protocol with no name, no slug or no day it was listed is left
-// out, and so is a number that is no amount.
+// first and those with no day last. A protocol with no name or no slug is
+// left out, one with a day that is no day too, and so is a number that is
+// no amount.
 func ParseListings(doc []byte) ([]Listing, error) {
 	d := json.NewDecoder(bytes.NewReader(doc))
 	var raw []llamaProtocol
@@ -92,10 +94,14 @@ func ParseListings(doc []byte) ([]Listing, error) {
 	for _, r := range raw {
 		name, slug := sources.Plain(r.Name, sources.MaxTitle), plain(r.Slug, 80)
 		// A day before 2010 or after the year 3000 is no listing's.
-		if name == "" || !isSlug(slug) || r.ListedAt == nil || *r.ListedAt < 1_262_304_000 || *r.ListedAt > 32_503_680_000 {
+		if name == "" || !isSlug(slug) || r.ListedAt != nil && (*r.ListedAt < 1_262_304_000 || *r.ListedAt > 32_503_680_000) {
 			continue
 		}
-		l := Listing{Name: name, Slug: slug, Category: plain(r.Category, 60), At: time.Unix(*r.ListedAt, 0).UTC(),
+		var at time.Time
+		if r.ListedAt != nil {
+			at = time.Unix(*r.ListedAt, 0).UTC()
+		}
+		l := Listing{Name: name, Slug: slug, Category: plain(r.Category, 60), At: at,
 			Locked: map[string]float64{}, Site: site(plain(r.URL, 200)), Text: plain(r.Description, sources.MaxText-400)}
 		// Only the keys that are chains on Ethereum count, see On, so
 		// "Ethereum-borrowed", "staking" and the like, what was lent or
