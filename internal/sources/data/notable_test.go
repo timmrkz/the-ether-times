@@ -353,7 +353,7 @@ func TestAChartFindingTellsOneSpan(t *testing.T) {
 		want string
 	}{
 		{"a week's fall", Finding{Rule: RuleMove, At: at, Day: s.Day(at), Change: 120.0/150 - 1, Days: 7, Series: s},
-			"The value locked was $120 on 3 February 2025. A week before: $150, -20 %. Before that it had risen from $100 on 28 December 2024. It is still 20 % higher than a year before, when it was $100. Its record"},
+			"The value locked was $120 on 3 February 2025. A week before: $150, -20 %. Before that it had risen from $100 on 28 December 2024. It is still 20 % higher than a year before, when it was $100. It is 20 % under its record"},
 		{"a day's fall", Finding{Rule: RuleMove, At: at, Day: s.Day(at), Change: 120.0/125 - 1, Days: 1, Series: s},
 			"The value locked was $120 on 3 February 2025. A day before: $125, -4 %."},
 		{"the move a walk brings", Finding{Rule: RuleWeek, At: at, Day: s.Day(at), Change: 120.0/150 - 1, Days: 7, Series: s},
@@ -361,7 +361,7 @@ func TestAChartFindingTellsOneSpan(t *testing.T) {
 		{"a record", Finding{Rule: RuleRecord, At: at - 7, Day: s.Day(at - 7), Up: true, Series: s},
 			"The value locked was $150 on 27 January 2025. 30 days before: $100, +50 %. A year before: $100, +50 %. Its record"},
 		{"a record low over 30 days higher", Finding{Rule: RuleYear, At: at, Day: s.Day(at), Up: false, Series: s},
-			"The value locked was $120 on 3 February 2025. Its record"},
+			"The value locked was $120 on 3 February 2025. It is 20 % under its record"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := tc.f.text("The value locked")
@@ -473,6 +473,26 @@ func TestAMoveThatComesOftenIsNothingRare(t *testing.T) {
 		f := Finding{Rule: RuleMove, At: i, Day: s.Day(i), Up: true, Change: 1, Days: 7, Series: s}
 		if got := strings.Contains(f.text("Fees"), " So it is nothing rare for this number."); got != want {
 			t.Errorf("a doubling every %d days: %v, want %v in %q", every, got, want, f.text("Fees"))
+		}
+	}
+}
+
+// The record is told with how far under it the number is.
+func TestTheRecordSaysHowFarItIs(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		now, record float64
+		want        string
+	}{
+		{35, 802, "It is 96 % under its record"},
+		{7.06, 22.8, "It is 69 % under its record"},
+		{3501, 465_000, "It is less than 1 % of its record"},
+		{95, 100, "Its record"},
+		{100, 100, "Its record"},
+		{0, 0, "Its record"},
+	} {
+		if got := ofRecord(tc.now, tc.record); got != tc.want {
+			t.Errorf("%v of a record %v is %q, want %q", tc.now, tc.record, got, tc.want)
 		}
 	}
 }

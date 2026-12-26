@@ -879,7 +879,7 @@ func (f Finding) text(name string) string {
 		fmt.Fprintf(&b, " The %s since %s.", way, f.Series.Day(since).Format("January 2006"))
 	}
 	top := slices.Index(v[:i+1], slices.Max(v[:i+1]))
-	fmt.Fprintf(&b, " Its record: %s on %s.", amount(v[top], unit), f.Series.Day(top).Format("2 January 2006"))
+	fmt.Fprintf(&b, " %s: %s on %s.", ofRecord(v[i], v[top]), amount(v[top], unit), f.Series.Day(top).Format("2 January 2006"))
 	if f.Rule == RuleMove || f.Rule == RuleWeek || calendar {
 		n, of := times(v, i, f.Days, f.Change, f.rules)
 		what := "move"
@@ -913,6 +913,20 @@ func (f Finding) text(name string) string {
 		}
 	}
 	return b.String()
+}
+
+// ofRecord names a series' record beside its number now, and how far under it
+// that is. Told the two numbers alone, drafts of December 2026 had $35 million
+// near a record of $802 million, and 7 million operations near 23 million.
+func ofRecord(now, record float64) string {
+	switch under := 1 - now/record; {
+	case under < besideLeast || math.IsNaN(under):
+		return "Its record"
+	case under > 0.99:
+		return "It is less than 1 % of its record"
+	default:
+		return "It is " + percent(under) + " under its record"
+	}
 }
 
 // A move is nothing rare when at least oftenLeast as large came before, one

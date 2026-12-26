@@ -213,6 +213,9 @@ So:
   week: "RFQ up 194 % in a week" was $1.9 million of $7 billion.
 - A move as large as one that came five times or more, and once in 60 days
   or oftener, says it is nothing rare.
+- A number a tenth or more under its record says by how much. Given the two
+  numbers alone, drafts had $35 million "near" a record of $802 million, and
+  the fact check called none of them red.
 - A share of a list of fewer than twenty is a share of all of it. A kind of
   DEX says what it is.
 
