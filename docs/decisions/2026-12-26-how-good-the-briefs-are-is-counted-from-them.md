@@ -134,21 +134,25 @@ December, 300 sentences, headlines counted.
 
 - **It finds about half of what is wrong**, 16 of 33, and 12 of the 28 it put
   right had been right. Those were only worded anew, and stayed right.
-- **What it lets through is mostly one kind**, a fact given to the wrong one.
-  Six of the 17 are of one story, whose drafts gave the purchases of one
-  wallet to another. Two sentences it had put right there were still wrong.
+- **Of the 17 it let through**, 10 said something wrong and 7 what no source
+  says. Six of them are of one story, whose drafts mixed up two wallets, and
+  one sentence it had put right there was still wrong.
 - **So the count of sentences put right is no count of errors**, though the
   two are near each other, 28 and 33. The card is called for what it counts,
   and its info mark says what this reading found.
-- Nine of the 13 stories were picked because the check had doubted something
-  in them, so the share put right, 9 %, is higher than on other days.
+- In nine of the 13 stories the check had doubted something, more than in a
+  usual story, so the share put right, 9 %, is likely higher than elsewhere.
+- It was one reading by one reader, so the numbers say about how much, and
+  nothing finer.
 
 ## What follows
 
 - The sentences checked are counted from this build on. The briefs before
   have none, and their card says so.
 - A headline that names nobody counts as new, and so does one that says the
-  same of somebody by another name.
+  same of somebody by another name. The first word of a headline counts as a
+  name only when more than its capital says so, so one that opens with Lido
+  and names nobody else counts as new too.
 - Words typed into a card after a polish count as changed with the polish,
   since the polish's own words are not kept once they are the user's.
 - It was wrong if the numbers do not move when the briefs get better or worse
