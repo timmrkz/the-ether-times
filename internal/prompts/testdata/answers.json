@@ -1,0 +1,6 @@
+[
+ {"brief":"2026-12-22","id":"a","time":0,"letters":4000,"asked":"1f","odds":[0,0,0,1,0],"event":true,"reach":4,"hack":true},
+ {"brief":"2026-12-22","id":"x","time":0,"letters":4000,"asked":"2f","odds":[0,0,0,0,1],"event":true,"reach":5,"elsewhere":true},
+ {"brief":"2026-12-22","id":"y","time":0,"letters":4000,"asked":"3f","failed":"busy"},
+ {"brief":"2026-12-22","id":"a","time":1,"letters":9000,"asked":"4f","drafts":[{"headline":"A fork","blurb":"It has a date.","red":"a date"}]}
+]

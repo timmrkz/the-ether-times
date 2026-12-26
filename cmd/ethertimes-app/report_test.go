@@ -19,6 +19,7 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/spf13/afero"
 
+	"ethertimes/internal/prompts"
 	istore "ethertimes/internal/store"
 )
 
@@ -80,7 +81,7 @@ func TestAReportHoldsTheLogWithTheHomeFolderAsTilde(t *testing.T) {
 	// where it came from, which his report of 14 December 2026 could not.
 	if err := st.data.Update(func(d *istore.Data) error {
 		d.Sources = append(d.Sources, &istore.Source{ID: 900, Kind: "feed", Address: "https://blog.example.org/feed", State: istore.Probation, By: "Exa"})
-		return nil
+		return d.SetSetting(istore.EditorialBrief, json.RawMessage(`"Only what forks change"`), st.data.Now())
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -168,6 +169,22 @@ func TestAReportHoldsTheLogWithTheHomeFolderAsTilde(t *testing.T) {
 	}
 	if !strings.Contains(files["settings.json"], `"asrModel": "~/speech"`) {
 		t.Errorf("the settings in the report do not write the home folder as ~:\n%s", files["settings.json"])
+	}
+	// What the user changed of what the prompts are made of, and nothing
+	// they left, so a question can be asked again as it was, and a change to
+	// what the app comes with still shows.
+	if !strings.Contains(files["settings.json"], `"editorial_brief": "Only what forks change"`) || strings.Contains(files["settings.json"], istore.HouseStyle) {
+		t.Errorf("the settings in the report are not those the user changed:\n%s", files["settings.json"])
+	}
+	// The test of the prompts reads what this writes.
+	if whole, err := zip.OpenReader(first); err != nil {
+		t.Error(err)
+	} else {
+		defer whole.Close()
+		read, err := prompts.Read(whole)
+		if err != nil || read.Bare || read.Says() != "0 briefs, none of them sent" {
+			t.Errorf("the test of the prompts reads the report as %+v, %v", read, err)
+		}
 	}
 	var found foundInReport
 	if err := json.Unmarshal([]byte(files["sources.json"]), &found); err != nil {

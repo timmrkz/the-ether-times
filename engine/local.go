@@ -291,6 +291,9 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 		// Copied also each time it goes idle, it would be copied for
 		// nothing after every ask.
 		"--no-cache-idle-slots"}
+	if e.inPlace {
+		args = append(args, "--no-repack")
+	}
 	if helper != "" {
 		// The small model that guesses what this one writes next, all of
 		// it on the graphics chip as the model is, see helper.go.

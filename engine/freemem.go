@@ -71,6 +71,9 @@ func (m *Machine) roomWith(model string, ctx, slots int, beside int64) error {
 	if need <= 0 {
 		return nil
 	}
+	if info, err := os.Stat(model); err == nil && m.inPlace {
+		need = max(need-info.Size(), 0)
+	}
 	need += beside
 	free := m.freeMemory()
 	if free <= 0 || need <= free {

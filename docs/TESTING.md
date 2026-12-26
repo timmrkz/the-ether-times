@@ -12,6 +12,7 @@ the tests are run, by `make test` and by CI, is in
 | fuzz targets | `make fuzz` | what reads bytes from outside: a path, the update feed, a patch, a model answer, and from batch 1 on every API answer and feed |
 | interface tests | `make interface`, Vitest, svelte-check and ESLint | the code in `frontend/src/lib/`: where an arrow key takes the cursor, how a toast runs down, what undo takes back |
 | the walks | `make walks`, Playwright against the real Go side | what a person does on a screen and what they see after it, every key and every undo on Today, see [The walks](#the-walks) |
+| the prompts | `make prompts`, run by the session that changes a prompt, never in CI | whether a prompt got better, on stories the user already decided about, see [The prompts](#the-prompts) |
 | the preview | `frontend/preview/`, by hand and in a session's screenshots | the layout, a picture of any state, see [INTERFACE.md](INTERFACE.md) |
 
 The preview answers every call the interface makes to the Go side from
@@ -57,6 +58,101 @@ the report made.
 
 Every screen is walked but Acknowledgements, Sources from `today.mjs`,
 so a fix to any of them comes with a step in its walk.
+
+## The prompts
+
+`make prompts` asks the language model the app's own questions again, by the
+prompts of this checkout and by those of main, on stories the user already
+decided about, and counts which version comes closer to what they did. It is
+the way to know whether a change to a prompt is better: asked twice, the
+model gives two answers, so one good draft proves nothing. Why it is built
+this way is in
+[its record](decisions/2026-12-25-the-prompts-are-tested-outside-the-app.md).
+
+The session that changes a prompt runs it, in its own cloud session, before
+its pull request is ready:
+
+1. Take the user's newest report of a problem from the project's files. It
+   holds their stories, what they did with each, and what they changed in
+   Settings of what the language model is told.
+2. Run `make prompts PROMPT=judge FROM="a report.zip" KEEP=a-folder`, or
+   `PROMPT=write`. The first time it builds llama-server, about 4 minutes, and
+   fetches the language model, 14 GB. `KEEP` is a folder in the project's
+   files, so what main answered is there for the next session too.
+3. Run it in the background and go on with other work. A run that is stopped
+   has kept every answer it got, and the same command goes on from there.
+4. Read the sentence under the table, then the first row. Could be is how
+   far the change may go either way with other days and stories. When it
+   goes from below nothing to above it, the change is not proven.
+5. A prompt made shorter and no better says Shorter, with how much less it
+   reads and how much worse it could be by chance. For a change that set out
+   to be shorter that is what it wanted: both numbers go in the pull request,
+   and the user says whether the risk is worth it. When it could be more than
+   10 % worse, ask about more stories first.
+
+| Row | What it counts |
+| --- | --- |
+| A story you sent stands above one you left out | how much of what they left out that day a story they sent stands above, by the judge's answer in the order Today has, two alike counted as half. Chance alone gives 50 % |
+| The same, for those you took in yourself | without the stories the app took into the brief by itself, by the decision log. Those were the old judge's pick, which the user only left in |
+| The same, against those proposed that day | against those that stood in their way alone. It leans to a new prompt, since it is made of what the old one got wrong |
+| Proposed now | how many stories the judge scores 4 or 5 and calls Ethereum's news, of those they sent, of those they left out that it proposed on the day, and of the rest |
+| Scores another ask would change | how often the judge asked twice gives two scores |
+| How near a draft comes to what you sent | the numbers, names and longer words that are in both, against all that are in either, so leaving something out and telling too much both cost. It compares two versions and is no mark for one draft, since the same news in other words shares fewer of them |
+| What you sent that a draft tells | how many of what they sent are in a draft, whatever else is in it |
+| Drafts with something red | how many have a number or a sentence the fact check leaves red |
+| Letters it reads | how much is given to the model, so a shorter prompt shows |
+
+What it cannot say:
+
+- **Write's first row leans to the old prompt.** What was sent grew out of a
+  draft the old prompt wrote, and most of its words often stand in that draft.
+  So a Better is one, and a Worse may only be other words for the same.
+- **The judge's first row leans to the old judge.** The app takes its best
+  stories into the brief by itself, 11 of the 21 sent stories a first test
+  asks about on the report of 25 December 2026. The second row leaves them
+  out. Where the two rows disagree, the second is the user's own taste, and a
+  Worse may only be another taste than the old judge's.
+- **Trying ten versions makes one of them look better by chance.** Once one
+  wins, ask about others before it is merged, `PROMPTFLAGS="-skip 60"` for the
+  judge and `-skip 12` for Write. That leaves out the newest days, those a
+  test of so many stories asks about, and takes the days before them. The
+  report of 25 December 2026 has 41 more for the judge and 10 for Write.
+- **Not every story is asked about.** Left out are the user's own stories, for
+  the judge those told from a dashboard and changes to code, which it never
+  reads, and what waited in Queued, and for Write what went out as the
+  model wrote it. Research, grouping and the fact check alone are not tested
+  yet.
+
+`PROMPTFLAGS="-times 4"` asks about each story more often, and `BASE=v2`
+compares with another version. `-show` prints every story with every answer.
+That has the words of the briefs in it and stays on your own screen, while the
+table has none and can go into a pull request.
+
+A report by a build from before this test does not hold what Settings says to
+the language model. The questions are then made of what the app comes with, and
+the tool says so. A newer one holds what the user changed there and nothing
+they left, so a change to what the app comes with, like the house style, shows
+in the table where it would reach them.
+
+It reads the app's folder and writes nothing in it. The answers are kept in
+`KEEP`, or in `~/Library/Caches/The Ether Times/prompts` without it, so main
+is asked once however often the prompt is changed. They are told apart by the
+question, the model and llama-server's version, so any checkout finds them.
+Each run removes those older than 60 days and no other file, and the folder
+can be removed at any time. They hold drafts and scores of the user's stories,
+so `KEEP` is never in the checkout.
+
+A cloud session has no graphics chip and 16 GB of memory, hardly more than the
+model takes. So `Machine.ReadInPlace` has llama-server work from the weights
+in their file, which is slow. On 25 December 2026
+the judge took 4 minutes for the first story and then about 31 seconds each,
+so about 35 minutes for the 60 it asks about, and Write about 11 minutes a
+story, so about 2 hours for its 12. That is for one version, and main's is
+asked only once.
+
+The user can run it on their Mac when they want to, with the app quit, since
+two copies of the language model do not fit in 32 GB. `make prompts` alone then
+reads the app's own folder. No session asks them to.
 
 ## The testing skill in this project
 

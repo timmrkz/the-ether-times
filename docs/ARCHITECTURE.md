@@ -87,7 +87,11 @@ Outside the picture, not shipped in the app: `frontend/preview/` holds
 the harness the interface is looked at in without the app,
 `cmd/ethertimes-release/` signs and publishes builds and answers what
 the workflows ask of GitHub, `internal/appbuild/` runs for `make` the
-steps of the build around the compiler, and the rest of `internal/`
+steps of the build around the compiler, `cmd/ethertimes-prompts/` over
+`internal/prompts/` tests the prompts on stories already decided, through
+`internal/stories/` and on a copy of the app's folder in memory, see
+[the decision record](decisions/2026-12-25-the-prompts-are-tested-outside-the-app.md),
+and the rest of `internal/`
 holds the checks and stand-ins the tests share.
 
 ## Where state lives
@@ -113,6 +117,7 @@ waiting for the day the two disagree.
 | what Updates follows and how a build comes, the open pull requests GitHub named last, and when each build it saw was made | `updates.json` and `update-order.json` in the app's folder, written whole | the app's Go side, `cmd/ethertimes-app/updates.go` and `building.go` |
 | the copy of the code Build on this Mac builds from | `~/Library/Caches/The Ether Times/source`, outside the app's folder, since it can always be fetched again | `updates/build`, through git |
 | an update on trial: the build before it, the build that last did not start, and how the last step that puts one in ended | the folder `update-before` and the files `update-failed.json` and `update-ended.json` in the app's folder, see [2026-11-28-a-build-that-does-not-start-is-undone.md](decisions/2026-11-28-a-build-that-does-not-start-is-undone.md) | the step that puts a build in place, `install.go`, and the build on trial as it starts and says it started, `trial.go` |
+| the answers the test of the prompts got, so a version is asked once | `~/Library/Caches/The Ether Times/prompts`, or the folder `KEEP` names, outside the app's folder, a file each, those older than 60 days removed at each run | `internal/prompts/`, `Runner`, never the app |
 | who holds the app's folder, an open copy of the app, one on its way out or a build going in, so nobody else touches it or the bundle | a lock on `open.lock` in the folder, held by the system until the process ends, and in the file what holds it, see [its record](decisions/2026-12-24-one-copy-of-the-app-on-its-folder.md) | the app as it starts, before anything else in the folder, and the step that moves the bundle, both through `cmd/ethertimes-app/running.go` |
 | the app's log | the log folder, rotated, see [LOGGING.md](LOGGING.md) | `cmd/ethertimes-app/applog.go` |
 | how long each step of a run took, and what the app held of the Mac then | `timings.log` beside the app's log, rotated, see [its record](decisions/2026-12-25-every-step-of-a-run-is-timed.md) | `cmd/ethertimes-app/timings.go`, from the spans of `engine/trace/` |
@@ -279,6 +284,11 @@ other side relies on, and the pull request says so.
   and a newer build both read. What a build does not know in
   `ethertimes.json` it writes back as it was, `store.Newer`.
 - The update feed, which the builds people run read.
+- The flags, `prompts.Set` and `prompts.Answer`, which the test of the
+  prompts hands from this checkout to the version it compares with, so a
+  merged version reads them for good. Held by the recorded files in
+  `internal/prompts/testdata/`.
+- What a report of a problem holds, which `prompts.Read` reads.
 - The names and fields of `timings.log`, see Timings in
   [LOGGING.md](LOGGING.md#timings). Lines of older builds stay for weeks, so
   a step renamed is two steps to whatever reads them, the Performance page

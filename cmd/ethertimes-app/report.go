@@ -162,8 +162,7 @@ func (f *EtherTimes) ReportProblem(what string) (string, error) {
 		}
 	}
 	if f.store != nil {
-		settings, _ := json.MarshalIndent(f.store.Settings(), "", "  ")
-		if err := add("settings.json", settings); err != nil {
+		if err := add("settings.json", reportSettings(f.store)); err != nil {
 			return "", err
 		}
 		if err := add("sources.json", reportSources(f.store.data)); err != nil {
@@ -266,12 +265,37 @@ func (f *EtherTimes) ReportProblem(what string) (string, error) {
 	return path, nil
 }
 
-// foundInReport is what a report says of Find sources.
+// reportSettings is settings.json: the models the settings name, and what
+// the user changed in Settings of the editor and the brief. The prompts are
+// made of those words, the editorial brief above all, so without them no
+// question the app asked can be asked again from a report, see
+// internal/prompts. One left as the app came with is not in it, or a change to
+// what the app comes with could not be told from the user's own word.
+func reportSettings(st *store) []byte {
+	said := struct {
+		Settings
+		Said map[string]json.RawMessage `json:"settings"`
+	}{Settings: st.Settings(), Said: map[string]json.RawMessage{}}
+	st.data.Read(func(d *istore.Data) {
+		for _, s := range d.AllSettings() {
+			_, changed := d.Settings[s.Key]
+			if changed && (s.Group == istore.GroupEditor || s.Group == istore.GroupBrief) {
+				said.Said[s.Key] = s.Value
+			}
+		}
+	})
+	b, _ := json.MarshalIndent(said, "", "  ")
+	return b
+}
+
+// foundInReport is what a report says of Find sources, and the tags, which
+// Write names the people and projects of a story by.
 type foundInReport struct {
 	Sources  []*istore.Source  `json:"sources"`
 	Searches []*istore.Search  `json:"searches"`
 	Excluded istore.Exclusions `json:"excluded,omitzero"`
 	Found    *istore.FindEnd   `json:"found,omitempty"`
+	Tags     istore.Tags       `json:"tags,omitempty"`
 }
 
 // reportSources is sources.json: the sources and searches as they are,
@@ -291,7 +315,7 @@ func reportSources(st *istore.Store) []byte {
 		}
 		b, _ = json.MarshalIndent(foundInReport{
 			Sources: srcs, Searches: d.Searches, Excluded: d.Excluded,
-			Found: d.Found,
+			Found: d.Found, Tags: d.Tags,
 		}, "", "  ")
 	})
 	return b
