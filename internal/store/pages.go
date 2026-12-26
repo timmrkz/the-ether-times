@@ -150,22 +150,21 @@ func (s *Store) PagesBytes(brief string) (map[string][]byte, error) {
 }
 
 // carryPages gives the brief to the pages research read for story in the brief
-// from, which keeps its own, with the briefs lock held. A story with none, or
-// whose pages cannot be read, is carried without them.
-func (s *Store) carryPages(from, to, story string) error {
+// from, which keeps its own, with the briefs lock held. A story whose pages
+// cannot be read or written is carried without them, since its brief stands
+// already and every page can be read again.
+func (s *Store) carryPages(from, to, story string) {
 	was, err := s.pagesPath(from, story)
 	if err != nil {
-		return err
-	}
-	all := s.readPages(was)
-	if len(all) == 0 {
-		return nil
+		return
 	}
 	path, err := s.pagesPath(to, story)
 	if err != nil {
-		return err
+		return
 	}
-	return s.writePages(path, all)
+	if all := s.readPages(was); len(all) > 0 {
+		_ = s.writePages(path, all)
+	}
 }
 
 // writePages keeps all in the file at path, with the briefs lock held.

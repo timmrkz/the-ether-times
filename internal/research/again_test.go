@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"ethertimes/internal/store"
 )
@@ -93,16 +94,17 @@ func TestAQuestionIsAnsweredByWhatWasReadAlready(t *testing.T) {
 func TestANewNoteIsAnsweredByWhatWasReadBefore(t *testing.T) {
 	t.Parallel()
 	const post, article = "https://news.example/devnet", "https://blog.example/swarm"
-	const answer = "The storage of devnet 3 is paid for by a contract on mainnet."
+	const answer = "The storage is paid for by a contract on mainnet."
 	for name, c := range map[string]struct {
 		said   string
 		before []store.ResearchPage
 		page   string
 	}{
-		"the article read before": {"Devnet 3 starts.", []store.ResearchPage{{Link: article, Title: "Devnet 3 and its storage", Text: "Devnet 3 started. " + answer}}, article},
-		"the story's own post":    {"Devnet 3 starts. " + answer, nil, post},
-		"nothing says it":         {"Devnet 3 starts.", []store.ResearchPage{{Link: article, Title: "Devnet 3", Text: "Devnet 3 started."}}, ""},
-		"a page never read":       {"Devnet 3 starts.", []store.ResearchPage{{Link: "https://other.example/p", Text: answer}}, ""},
+		"the post, whose page lacks it": {"It starts on Monday. " + answer, []store.ResearchPage{{Link: post, Title: "Devnet 3 starts", Text: "Devnet 3 starts."}}, post},
+		"the article read before":       {"Devnet 3 starts.", []store.ResearchPage{{Link: article, Title: "Devnet 3 and its storage", Text: "Devnet 3 started. " + answer}}, article},
+		"the story's own post":          {"Devnet 3 starts. " + answer, nil, post},
+		"nothing says it":               {"Devnet 3 starts.", []store.ResearchPage{{Link: article, Title: "Devnet 3", Text: "Devnet 3 started."}}, ""},
+		"a page never read":             {"Devnet 3 starts.", []store.ResearchPage{{Link: "https://other.example/p", Text: answer}}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -156,22 +158,53 @@ func TestANewNoteIsAnsweredByWhatWasReadBefore(t *testing.T) {
 	}
 }
 
-// A page read again is looked through as it reads now, not as it did before.
-func TestAPageReadAgainIsLookedThroughOnce(t *testing.T) {
+// A page read before counts as it did when it was read: the one the app knew
+// would answer is about the story though it names nothing of it, and one that
+// nothing led to so is not.
+func TestAPageReadBeforeIsAboutTheStoryAsItWas(t *testing.T) {
 	t.Parallel()
 	s, items := story()
-	const page = "https://blog.example/devnet"
-	st := newState(&store.Research{Trail: []store.Read{{Link: page}}}, s, items, nil, nil)
-	st.remember([]store.ResearchPage{{Link: page, Text: "Devnet 3 runs on Monday."}}, items)
-	st.had = append(st.had, Page{Link: page, Text: "Devnet 3 runs on Tuesday."})
+	s.Headline, items[0].Title, items[0].Text = "Today Swarm moves its storage", "Today Swarm moves its storage", "Today Swarm moves its storage."
+	trail := []store.Read{{Link: "https://dash.example/p", Lead: &store.Lead{Why: FromPlace}}, {Link: "https://other.example/p", Lead: &store.Lead{Why: FromWeb}}}
+	st := newState(&store.Research{Trail: trail}, s, items, nil, nil)
+	st.remember([]store.ResearchPage{{Link: "https://dash.example/p", Text: "It holds $4 billion."}, {Link: "https://other.example/p", Text: "It holds $9 billion."}})
 	var got []string
 	for _, p := range st.passages() {
-		if p.page == page {
+		if p.page != items[0].URL {
 			got = append(got, p.words)
 		}
 	}
-	if !slices.Equal(got, []string{"Devnet 3 runs on Tuesday."}) {
-		t.Errorf("the passages are %q, want the page as it reads now", got)
+	if !slices.Equal(got, []string{"It holds $4 billion."}) {
+		t.Errorf("the passages are %q, want those of the page that was to answer alone", got)
+	}
+}
+
+// A number read on an earlier day is shown with that day, and the model is told
+// what it means, since how much is held now is not what was held four days ago.
+// What is of today is shown with no day.
+func TestWhatWasReadOnAnEarlierDaySaysSo(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 26, 12, 0, 0, 0, store.Berlin)
+	const page, told = "https://blog.example/devnet", ", or of the day its line is as of"
+	for name, c := range map[string]struct {
+		at  time.Time
+		day string
+	}{
+		"four days before": {now.AddDate(0, 0, -4), "(as of 22 December 2026) "},
+		"earlier today":    {now.Add(-3 * time.Hour), ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, items := story()
+			shown := ""
+			m := &model{again: func(user string) string { shown = user; return `{}` }}
+			st := newState(&store.Research{Trail: []store.Read{{Link: page}}, Questions: []store.Question{{ID: 1, Text: "How much ETH does devnet 3 hold?", Own: true, State: store.QuestionOpen}}}, s, items, nil, nil)
+			st.remember([]store.ResearchPage{{Link: page, Text: "Devnet 3 holds 12 million ETH.", At: c.at}})
+			Run{Model: m.ask, Now: func() time.Time { return now }}.lookAgain(t.Context(), st, new(Counts), againQuestions)
+			if !strings.Contains(shown, `. `+c.day+`"Devnet 3 holds 12 million ETH."`) || strings.Contains(shown, told) != (c.day != "") {
+				t.Errorf("the model was shown\n%s\nwant the page's line with the day %q", shown, c.day)
+			}
+		})
 	}
 }
 

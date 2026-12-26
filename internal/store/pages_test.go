@@ -2,7 +2,9 @@ package store
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -100,6 +102,53 @@ func TestAQueuedStoryTakesItsPagesAlong(t *testing.T) {
 		if c.pages > 0 && (got[0].Link != "https://a.example/"+c.story || got[0].Text != "Their words") {
 			t.Errorf("%s holds %+v of %s, want the page as it was read", c.brief, got[0], c.story)
 		}
+	}
+}
+
+// noPages is a disk that keeps no file of pages in the brief of.
+type noPages struct {
+	afero.Fs
+	of string
+}
+
+func (n noPages) MkdirAll(path string, perm os.FileMode) error {
+	if strings.HasSuffix(path, n.of+"/"+PagesDir) {
+		return errors.New("no space left on device")
+	}
+	return n.Fs.MkdirAll(path, perm)
+}
+
+// A story whose pages cannot be written goes into the next brief without
+// them: the brief starts, and the work running on the story finds it there.
+func TestAStoryIsCarriedWithoutPagesThatCannotBeWritten(t *testing.T) {
+	t.Parallel()
+	first, files, c := open(t)
+	b, err := first.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.UpdateBrief(b.ID, func(b *Brief) error {
+		b.Stories, b.Step = []Story{{ID: "waits", State: StateQueued}}, StepSent
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.AddPages(b.ID, "waits", []ResearchPage{{Link: "https://a.example/", Text: "Their words", At: c.now()}}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(noPages{files, b.ID + "-2"}, "/app", c.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := s.OpenBrief(c.now())
+	if err != nil || next.ID != b.ID+"-2" || len(next.Stories) != 1 {
+		t.Fatalf("the next brief is %s with %d stories, %v, want %s-2 with the one queued", next.ID, len(next.Stories), err, b.ID)
+	}
+	if got, err := s.Pages(next.ID, "waits"); err != nil || len(got) != 0 {
+		t.Errorf("the next brief holds %d pages, %v, want none on this disk", len(got), err)
+	}
+	if got := s.Home(b.ID, "waits"); got != next.ID {
+		t.Errorf("the story's work goes to %s, want %s", got, next.ID)
 	}
 }
 

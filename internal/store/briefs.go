@@ -1191,9 +1191,7 @@ func (s *Store) newBrief(ids []string, at, from time.Time, last *Brief) (Brief, 
 		went := carried{brief: b.ID, stories: map[string]bool{}}
 		for _, st := range b.Stories {
 			went.stories[st.ID] = true
-			if err := s.carryPages(last.ID, b.ID, st.ID); err != nil {
-				return Brief{}, err
-			}
+			s.carryPages(last.ID, b.ID, st.ID)
 		}
 		if s.carried == nil {
 			s.carried = map[string]carried{}

@@ -645,12 +645,18 @@ were good without that post and 83 % with it.
 
 - **A run starts with what the runs before read**, `remember` in
   `internal/research/again.go`: the pages kept of them, up to 3,000 letters
-  each, and the story's own items, whose page may never have been read.
+  each. The story's own items are looked through whether or not their page was
+  read, since 21 of 119 say something their page does not.
+- **What is of an earlier day says so.** A story can wait days in Queued, and a
+  number read then is not today's. Its line names the day, and only then is the
+  model told what that means.
 - **It is the look there was**, `lookAgain`, with the same rules: the model
   names one sentence, Go holds the answer to it, and the sentence becomes a
   fact. So Write gets it as it gets every other, and its words are unchanged.
 - **No look of its own, right after the note is read.** That was tried and
-  taken out: it was one more ask in every such run, and the look there is comes
-  before the archive and the web anyway.
+  taken out: it was one more ask in every such run. The look there is comes
+  after a turn or two of reading, before the archive and the web.
+- **Only what a note or a question asks for.** A number of the items that
+  nobody asked for is still left out by research now and then.
 - **Not whole pages.** What an article says past its first 3,000 letters is
   still lost to the next run.
