@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 
 	sherpa "github.com/k2-fsa/sherpa-onnx-go/v2/sherpa_onnx"
@@ -117,6 +118,8 @@ func OpenWith(dir string, o Options) (*Recognizer, error) {
 	config.ModelConfig.Tokens = filepath.Join(dir, "tokens.txt")
 	config.ModelConfig.ModelType = "nemo_transducer"
 	config.ModelConfig.NumThreads = threads
+	provider, loaded := givesBack(provider)
+	defer loaded()
 	config.ModelConfig.Provider = provider
 	config.DecodingMethod = "greedy_search"
 	impl := sherpa.NewOfflineRecognizer(&config)
@@ -124,6 +127,38 @@ func OpenWith(dir string, o Options) (*Recognizer, error) {
 		return nil, fmt.Errorf("the speech model in %s could not be loaded", dir)
 	}
 	return &Recognizer{impl: impl}, nil
+}
+
+// keepsNothing has onnxruntime ask the system for the memory of a pass and
+// give it back after, in place of an arena of its own, which only grows: a
+// pass hears more of the recording than the one before, each length needs
+// blocks of other sizes, and the arena kept every one until the model was
+// closed. On Tim's Mac the app held 262 to 1,061 MB more after the first
+// Dictate of a start, issue 631.
+const keepsNothing = "EnableCpuMemArena=0\n"
+
+// givesBack is provider with keepsNothing said to it, and what to call once
+// the model is loaded. sherpa-onnx reads such a line only from a file it is
+// given the path of, behind the provider's name, and only while it loads,
+// so the file is there for no longer. A provider that names a file already
+// keeps its own, and without one, on a disk with no room, the model hears as
+// well and holds more memory.
+func givesBack(provider string) (string, func()) {
+	nothing := func() {}
+	if strings.Contains(provider, ":") {
+		return provider, nothing
+	}
+	f, err := os.CreateTemp("", "ethertimes-speech-*.conf")
+	if err != nil {
+		return provider, nothing
+	}
+	remove := func() { _ = os.Remove(f.Name()) }
+	_, err = f.WriteString(keepsNothing)
+	if closed := f.Close(); err != nil || closed != nil {
+		remove()
+		return provider, nothing
+	}
+	return provider + ":" + f.Name(), remove
 }
 
 // Recognize transcribes one piece of 16 kHz mono audio. Times are seconds
