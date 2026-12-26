@@ -184,10 +184,11 @@ afternoon answered 14 questions from what they had read, found one page of a
 known place, and searched the web for four. The tab Questions said Not found
 for all four. Looked up one by one:
 
-- **Two had been answered.** Who got the $42 million linked to Trump stood in
-  ProPublica's article and which wallets take JPYSC in a news report, and the
-  run's own check had named both as the answer. The tab only knew of answers
-  on the pages the search itself found.
+- **One had been answered.** Who got the $42 million linked to Trump stood in
+  ProPublica's article, and the run's own check had named it. The tab only
+  knew of answers on the pages the search itself found.
+- **One counted as answered and was only half,** which wallets take JPYSC. The
+  news report names none, only wallets and platforms of others.
 - **One was answered in the story's own article**, what Article 17 let
   Bithumb do. The search did find Bithumb's notice and the Korean paper that
   quoted it, and both let nobody in. No other page was tried.
@@ -202,22 +203,29 @@ and went to the web like that.
 What changed:
 
 - The plan writes what the facts lack before it writes the question,
-  `missing` in `asked`, and asks for that. Asked for a question and a guess
-  alone, it took a fact, asked for what it says and gave it as its guess: how
-  many transactions, 17. It is not asked why the news happened either, which
-  every story is asked already.
-- Having it name who would know and the kind of page for each, as `GapAsk`
-  does, was tried on the eight stories and taken out: it called none a guess,
-  and still asked what the facts said.
+  `missing` in `asked`, and asks for that. It is not asked why the news
+  happened either, which every story is asked already.
+  - Both plans were asked once with Gemma 4 26B about the facts of the first
+    turn of that day's eight stories. Of the 17 questions each raised, about
+    12 of the old plan guessed what a fact says, like how many dollars, and
+    three of the new. The new one asks for small things more, the day of a
+    test or a fee that varies.
+  - Told to ask what a reader would ask next, it asked how much of
+    everything. Told to say who would know and the kind of page, as `GapAsk`
+    does, it called none a guess and still asked what the facts said.
+  - Dropping in Go a question whose figures one fact has was built and taken
+    out: it dropped how much Upshift manages for a fact about its fees.
+    `lookAgain` answers from the facts and costs nothing at Exa.
 - The plan is given the range a question's `serves` may have. It had written
-  the id of a fact there, and all three questions of a story were lost.
+  the id of a fact there, and every question of a story was lost.
 - `raised` takes the plan's own numbers out of a question and drops one that
-  asks nothing. `state.states` drops one for an amount or a time where one fact
-  has every figure of the question and of its guess.
+  asks nothing or still names a fact by its number.
 - The pages read since the first look are looked through right before the web
   is paid. ProPublica's article was read in the turn between the two.
 - The web gives four pages in place of two. Two are read as before, and the
   others only take the place of one that lets nobody in, `state.spares`.
+  They are no part of the frontier, where a question with a lead left would
+  stay open, and once two were tried they are over.
 - A question of the tab that research answered from another page says Found
   elsewhere, worked out from the story as the tab is opened, so those of the
   days before are right too. The cards go on counting the search's own

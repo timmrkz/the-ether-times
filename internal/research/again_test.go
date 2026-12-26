@@ -270,6 +270,9 @@ func TestAPageOfTheWebThatIsShutGivesItsPlaceToTheNext(t *testing.T) {
 				if page := strings.SplitN(strings.SplitN(user, "Page: ", 2)[1], "\n", 2)[0]; slices.Contains(links, page) {
 					noted = append(noted, page)
 				}
+				if part := regexp.MustCompile(`Part \d of what the relay does for devnet 3\.`).FindString(user); part != "" {
+					return `{"facts":[{"quote":"` + part + `","answers":[]}],"links":[],"note":"a part"}`
+				}
 				return `{"facts":[],"links":[],"note":"nothing"}`
 			}}
 			run := Run{Model: m.ask, Read: read.read, Seek: func(context.Context, store.Research, []store.Question, func(string) bool) []store.Lead {
@@ -280,11 +283,15 @@ func TestAPageOfTheWebThatIsShutGivesItsPlaceToTheNext(t *testing.T) {
 				return out
 			}}
 			s.Research = &store.Research{Runs: 1, Questions: []store.Question{{ID: 1, Text: "How much does the relay earn?", Own: true, State: store.QuestionUnfound}}}
-			_, got, err := run.Research(context.Background(), s, items)
+			res, got, err := run.Research(context.Background(), s, items)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !slices.Equal(noted, c.want) || got.Sought != webPages {
+			// Nobody found it, whatever pages were to spare.
+			if state := res.Questions[0].State; state != store.QuestionUnfound {
+				t.Errorf("the question ends %s, want it not found", state)
+			}
+			if !slices.Equal(noted, c.want) || got.Sought != WebPages {
 				t.Errorf("read %q of the web, room for %d, want %q", noted, got.Sought, c.want)
 			}
 		})

@@ -1778,6 +1778,10 @@ func TestEveryListOfAnAnswerHasAnEnd(t *testing.T) {
 	}
 	st := &state{res: &store.Research{Questions: []store.Question{{ID: 1, Text: "Who?", State: store.QuestionOpen}}}}
 	for name, schema := range map[string]string{"note": noteSchema(12), "why": whySchema(12), "narrow": narrowSchema(true, 0, 32), "plan": st.askSchema(ownOpen, 8), "tell": tellSchema, "split": splitSchema} {
+		// Without its range the model wrote the id of a fact there.
+		if name == "plan" && !strings.Contains(schema, `"serves":{"type":"integer","minimum":1,"maximum":8}`) {
+			t.Error("the plan may name a research question there is not")
+		}
 		var v any
 		if err := json.Unmarshal([]byte(schema), &v); err != nil {
 			t.Fatalf("%s: %v", name, err)

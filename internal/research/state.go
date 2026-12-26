@@ -110,9 +110,10 @@ type state struct {
 	// sought says a link was searched for, on the web or in the archive, for
 	// a question the run could not answer, see found. onWeb is those of the
 	// web, for soughtFor, 0 while the web gave none, and spare those of them
-	// past the first webPages, read in the place of one that cannot be.
+	// past the first WebPages. They are no part of the frontier: each is read
+	// only in the place of one that cannot be, see spares.
 	sought    map[string]bool
-	spare     map[string]bool
+	spare     []store.Lead
 	onWeb     []string
 	soughtFor int
 	// told says a fact's words state a number the story's drafts or
@@ -173,7 +174,7 @@ const maxFrontier = 100
 // or closed by pages that gave nothing open again, which nobody could ask
 // again before, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string, written usage) *state {
-	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, spare: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
+	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
 	st.lastFact = lastNamed(res)
 	for _, w := range stories.Terms(st.news()) {
 		st.newsWords[w] = true
@@ -494,9 +495,9 @@ func (st *state) reason() *store.Question {
 	return nil
 }
 
-// webPages is how many pages of a search of the web are read: the two a
+// WebPages is how many pages of a search of the web are read: the two a
 // question is read for.
-const webPages = 2
+const WebPages = 2
 
 // found puts the pages searched for on the frontier, before every other
 // lead, since the links left there are what the turns before did not
@@ -504,8 +505,8 @@ const webPages = 2
 // closed it was that the pages read for it gave nothing, and these were
 // not among them. It may then take deadPages more. A question answered or
 // set aside stays as it is, and no page is read twice. It says how many
-// pages there are to read. Those the web gave past webPages are none of
-// them: they wait right behind, for one that lets nobody in.
+// pages there are to read. Those the web gave past WebPages are none of
+// them, see state.spare.
 func (st *state) found(leads []store.Lead) int {
 	n := 0
 	for _, l := range leads {
@@ -517,19 +518,18 @@ func (st *state) found(leads []store.Lead) int {
 			continue
 		}
 		link := clean(l.Link)
-		spare := l.Why == FromWeb && n >= webPages
-		if !spare {
-			st.sought[link] = true
+		if l.Why == FromWeb && n == WebPages {
+			if l.Link = link; link != "" && !st.read(link) && !st.onFrontier(link) {
+				st.spare, st.onWeb = append(st.spare, l), append(st.onWeb, link)
+			}
+			continue
 		}
+		st.sought[link] = true
 		st.lead(l)
 		if !st.onFrontier(link) {
 			continue
 		}
-		if spare {
-			st.spare[link] = true
-		} else {
-			n++
-		}
+		n++
 		for _, id := range l.For {
 			if l.Why != FromArchive && l.Why != FromPlace {
 				st.onWeb, st.soughtFor = append(st.onWeb, link), id
@@ -1240,17 +1240,18 @@ func (st *state) pick(n int, explore bool) []pick {
 // spares are the n leads after picks, which take the place of those of a
 // turn whose page gives nothing to ask about, in the same turn. They are
 // chosen as it begins, so the pages it reads are the same however many are
-// noted at once. The web's own come first, see webPages.
+// noted at once. The web's own come first, see state.spare.
 func (st *state) spares(picks []pick, n int) []pick {
 	var out []pick
 	open := st.openIDs()
-	for _, l := range st.res.Frontier {
-		if len(out) < n && st.spare[l.Link] && serves(l, open) {
+	for _, l := range st.spare {
+		if len(out) < n && !st.read(l.Link) && serves(l, open) {
 			out = append(out, pick{lead: l, question: st.forQuestion(l, open, picks), weighed: st.weighed(l)})
 		}
 	}
 	for _, p := range st.pick(len(picks)+n, false) {
-		if len(out) < n && !slices.ContainsFunc(picks, func(had pick) bool { return had.lead.Link == p.lead.Link }) {
+		same := func(had pick) bool { return had.lead.Link == p.lead.Link }
+		if len(out) < n && !slices.ContainsFunc(picks, same) && !slices.ContainsFunc(out, same) {
 			out = append(out, p)
 		}
 	}
@@ -1285,18 +1286,15 @@ func (st *state) back(site string) bool {
 	return n >= deadSite
 }
 
-// ranked is the frontier, the lead to read first first, without the pages
-// that only wait for another's place, see spares.
+// ranked is the frontier, the lead to read first first.
 func (st *state) ranked(open map[int]bool) []store.Lead {
 	type weighed struct {
 		lead store.Lead
 		rank float64
 	}
-	var all []weighed
-	for _, l := range st.res.Frontier {
-		if !st.spare[l.Link] {
-			all = append(all, weighed{l, st.rank(l, open)})
-		}
+	all := make([]weighed, len(st.res.Frontier))
+	for i, l := range st.res.Frontier {
+		all[i] = weighed{l, st.rank(l, open)}
 	}
 	slices.SortStableFunc(all, func(a, b weighed) int { return cmp.Compare(b.rank, a.rank) })
 	out := make([]store.Lead, len(all))

@@ -822,7 +822,7 @@ func (r Run) ask(ctx context.Context, st *state) (int, error) {
 	}
 	for _, o := range got.Own {
 		text := raised(oneLine(o.Text, 300))
-		if text == "" || st.states(text, o.Guess) || o.Serves < 1 || o.Serves > fixed || st.ownOpen() >= ownOpen || st.asked(text) ||
+		if text == "" || o.Serves < 1 || o.Serves > fixed || st.ownOpen() >= ownOpen || st.asked(text) ||
 			!slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == o.From }) {
 			continue
 		}

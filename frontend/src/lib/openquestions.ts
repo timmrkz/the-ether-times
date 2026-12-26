@@ -77,8 +77,8 @@ export function questionsOf(rows: SearchRow[], w: OpenWeek | undefined, typed: s
 
 // What became of a question, so the rows say which the cards count: a
 // page of its search answered it, and a draft tells the answer. One that
-// research answered from another page is found all the same: two of the four
-// of 26 December 2026 were, and said Not found.
+// research answered from another page is found all the same: who got the
+// $42 million of 26 December 2026 was, and said Not found.
 export function answerOf(r: SearchRow): string {
   return r.failed ? "Failed" : r.told ? "In a draft" : r.answered ? "Answered" : r.elsewhere ? "Found elsewhere" : "Not found";
 }

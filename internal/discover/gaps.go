@@ -23,7 +23,7 @@ import (
 // that lets nobody in. Of the 22 pages the searches of 24 to 26 December
 // 2026 gave, four did not, both for Bithumb's freeze among them: its own
 // notice and the Korean paper that quoted it.
-const gapPages = 4
+const gapPages = 2 * research.WebPages
 
 // gapBefore is how far before a story's first item a gap's search
 // looks: the answer to a question research could not find, a number
@@ -406,8 +406,10 @@ func soughtBefore(d *store.Data, of Seeking, note bool) Sought {
 		if i < 0 || !unanswered(questions[i]) {
 			continue
 		}
-		if links := slices.DeleteFunc(slices.Clone(s.Links), func(l string) bool { return !of.Fresh(l) }); len(links) > 0 {
-			return Sought{Question: questions[i].ID, Key: s.Key, Links: links[:min(len(links), gapPages)], Kept: true}
+		// Once as many as a run reads were tried, those to spare are over.
+		links := slices.DeleteFunc(slices.Clone(s.Links), func(l string) bool { return !of.Fresh(l) })
+		if len(links) > 0 && len(s.Links)-len(links) < research.WebPages {
+			return Sought{Question: questions[i].ID, Key: s.Key, Links: links, Kept: true}
 		}
 	}
 	return held
