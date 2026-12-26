@@ -676,6 +676,7 @@ func judgeAsk(brief, decisions string, shares []store.Share, today time.Time, sa
 		decisions += "\n"
 	}
 	return Ask{
+		Name:   "the judgement of a story",
 		System: strings.TrimSpace(brief) + "\n\n" + judgeFormat(shares),
 		User:   decisions + "Today is " + today.Format("2 January 2006") + ".\n\n" + said,
 		Schema: judgeSchema("", ""), MaxTokens: 200,

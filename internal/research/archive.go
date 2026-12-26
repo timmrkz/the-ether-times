@@ -166,7 +166,8 @@ func ItemsOf(b store.Brief) *Part {
 // FactsOf is the part of the facts research found for the stories of b, in
 // the brief, queued or rejected. Each page has the sentences any of the
 // stories kept from it, so what one story's research answered is there for
-// the next.
+// the next, each a fact as it stands: a row of a table that names its columns
+// reads like one that lost them.
 func FactsOf(b store.Brief) *Part {
 	var links []string
 	said := map[string][]string{}
@@ -188,7 +189,7 @@ func FactsOf(b store.Brief) *Part {
 	}
 	return partOf(func(yield func(Page) bool) {
 		for _, l := range links {
-			if !yield(Page{Link: l, Text: strings.Join(said[l], "\n")}) {
+			if !yield(Page{Link: l, Text: store.FactMark + strings.Join(said[l], "\n"+store.FactMark)}) {
 				return
 			}
 		}

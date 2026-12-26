@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/page"
 	"ethertimes/internal/store"
@@ -152,9 +153,11 @@ func (f *Finder) trails(ctx context.Context, m *stories.Model, briefs []store.Br
 				cut = true
 				break
 			}
-			pctx, cancel := context.WithTimeout(ctx, probeTime)
+			at, reading := trace.Start(ctx, "read a page")
+			pctx, cancel := context.WithTimeout(at, probeTime)
 			l, all, err := reader.Cites(pctx, h.link)
 			cancel()
+			reading.End(err)
 			if ctx.Err() != nil {
 				cut = true
 				break

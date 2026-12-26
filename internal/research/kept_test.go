@@ -57,8 +57,8 @@ func TestTheArchiveIsReadBeforeTheWebIsAsked(t *testing.T) {
 					t.Errorf("asked of the archive:\n%s", user)
 				}
 				return c.kept
-			}, plan: func(string) string {
-				return `{"open":[{"question":7,"links":[1,2,3,4,5,6,7,8]}],"own":[]}`
+			}, plan: func(user string) string {
+				return `{"open":[` + answered(user, 7, "The testing team of the foundation runs devnet 3") + `],"own":[]}`
 			}, note: func(user string) string {
 				page := strings.SplitN(strings.SplitN(user, "Page: ", 2)[1], "\n", 2)[0]
 				if page == team || page == web {
@@ -114,6 +114,43 @@ func TestAPassageIsWhereAPageSpeaksOfTheQuestion(t *testing.T) {
 	if got, want := passage(text, "Who pays the client teams for the devnet?"), "The foundation pays for the devnet. It pays the client teams of the devnet each month."; got != want {
 		t.Errorf("the passage is %q, want %q", got, want)
 	}
+	// A row kept as a fact is shown whole, its numbers at its end too, and
+	// without its mark.
+	row := "Base, DEX Volume (24h): $558.31m, " + strings.Repeat("DEX Volume (7d): $3.721b, ", 8) + "DEX Volume (30d): $25.135b"
+	if got := passage(store.FactMark+row, "How large is the DEX volume on Base?"); got != row {
+		t.Errorf("the passage is %q, want %q", got, row)
+	}
+}
+
+// What research found in a table for one story is a fact for the next one
+// too: as plain text such a row reads like one that lost its columns.
+func TestAFactOfATableIsOneAgainFromTheArchive(t *testing.T) {
+	t.Parallel()
+	facts := []store.Fact{
+		{Quote: "Uniswap 50 chains, DEX Volume (24h): $558.31m, DEX Volume (7d): $3.721b, Change (7d): -15.40%, DEX Volume (30d): $25.135b", Page: "https://defillama.example"},
+		{Quote: "Ink, Key Metrics: RWA Active AUM $35.4m", Page: "https://defillama.example"},
+	}
+	got := FactsOf(store.Brief{Stories: []store.Story{{ID: "1", Research: &store.Research{Facts: facts}}}})
+	lines := linesOf("", got.pages[0].Text)
+	if len(lines) != 2 || lines[0].fact != facts[0].Quote || lines[1].fact != facts[1].Quote || lines[0].text != facts[0].Quote {
+		t.Errorf("the lines are %q, want the facts as they were kept", lines)
+	}
+}
+
+// What a page says of the story is told by the drafts, so it is one of its
+// sentences, without the marks its lines have.
+func TestWhatAPageSaysOfTheStoryHasNoMarks(t *testing.T) {
+	t.Parallel()
+	st := &state{subject: subject{names: []string{"Aave"}}, first: map[string]bool{}}
+	for text, want := range map[string]string{
+		"# Aave pauses its markets after the attack\nIt was a bad week.":       "Aave pauses its markets after the attack",
+		"- Aave Horizon now holds $550m of collateral\nMore":                   "Aave Horizon now holds $550m of collateral",
+		"|| Chain | Loss of the week | Share\n| Aave on Base | $1m | 5% of it": "",
+	} {
+		if got := st.beside("https://a.example", Page{Text: text}); got != want {
+			t.Errorf("of %q it says %q, want %q", text, got, want)
+		}
+	}
 }
 
 // Facts found for any story are in the archive, each page with all the
@@ -128,7 +165,7 @@ func TestTheArchiveHoldsTheFactsOfEveryStory(t *testing.T) {
 		{ID: "3", Research: &store.Research{Aside: true, Facts: []store.Fact{{Quote: "Goliath is gone.", Page: "https://aside.example"}}}},
 	}}
 	got := Join(FactsOf(brief)).Search("Goliath", 5, nil)
-	if len(got) != 1 || got[0].Link != "https://goliath.example" || got[0].Text != a+"\n"+b {
+	if len(got) != 1 || got[0].Link != "https://goliath.example" || got[0].Text != store.FactMark+a+"\n"+store.FactMark+b {
 		t.Errorf("the archive has %+v", got)
 	}
 }

@@ -8,8 +8,10 @@
 //
 // The app holds the cycle and the model only reads a page, sorts its
 // facts into the file and asks. Every fact names the page that states
-// it, in the page's own words, the whole sentence, see sentenceOf, and progress is counted by the facts and the answers a turn
-// adds, never judged by the model.
+// it, in the page's own words: the model points at a line, a whole
+// sentence, and Go takes the words from the page, see linesOf. Progress is
+// counted by the facts and the answers a turn adds, never judged by the
+// model.
 package research
 
 import (
@@ -21,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/data"
 	"ethertimes/internal/store"
@@ -30,7 +33,10 @@ import (
 // Page is what a link leads to: its title, its text and its links.
 type Page struct {
 	Link, Title, Text string
-	Links             []string
+	// Whole is the page's text further than Text, what the model reads of it,
+	// for lookAgain, empty for a page with no more.
+	Whole string
+	Links []string
 	// refused says the site did not let the app read it, so it is the app's
 	// own copy, see state.itemPage.
 	refused bool
@@ -130,6 +136,10 @@ type Run struct {
 	// discover.Finder.Seek, and gives no leads when nothing is searched
 	// for. nil never searches.
 	Seek func(ctx context.Context, found store.Research, open []store.Question, fresh func(link string) bool) []store.Lead
+	// Place gives the page that would answer one of open where the app
+	// knows it without a search, asked once a run, before Seek and with the
+	// same things, see discover.Finder.Place. nil knows none.
+	Place func(ctx context.Context, found store.Research, open []store.Question, fresh func(link string) bool) []store.Lead
 	// Progress hears, after every page, how many pages the run has read
 	// and how many it may read at most as it stands, so the button can
 	// show how far it has come. The most grows when a note adds a
@@ -176,9 +186,11 @@ type Run struct {
 // see nothingOn. Reasons is how many sentences its pages gave as why the
 // news happened, Led as what led up to it, and Elsewhere how many the
 // model gave for one of the two were about other news, see state.reasons.
+// Lost is how many of the lines the model named are no sentence a fact can
+// be, a row of a table above all, see lineAt.
 type Turn struct {
-	Turn, Pages, Dead, Failed, Unfit, Blank, Other, Strayed, Beside, Facts, Closed, Archive, Dropped, Cut, Reasons, Led, Elsewhere int
-	Explore                                                                                                                        bool
+	Turn, Pages, Dead, Failed, Unfit, Blank, Other, Strayed, Beside, Facts, Closed, Archive, Dropped, Cut, Reasons, Led, Elsewhere, Lost int
+	Explore                                                                                                                              bool
 }
 
 // Counts is what a run did, and why it stopped.
@@ -188,8 +200,8 @@ type Counts struct {
 	// NoteSplits is how often the note was split, NoteFailed how often
 	// the split failed and the whole note was asked, NoteQuestions how
 	// many questions the last split kept, and NoteTermsGiven and
-	// NoteTerms how many terms of subject the model gave and Go kept,
-	// see held.
+	// NoteTerms how many terms of subject the model gave, the name whose the
+	// question is among them, and how many the questions have, see held.
 	NoteSplits, NoteFailed, NoteQuestions, NoteTermsGiven, NoteTerms int
 	// Sought is how many pages Seek gave, and Answer the facts of them
 	// that answer their question, none while it is not answered.
@@ -198,6 +210,9 @@ type Counts struct {
 	// Kept is how many pages of the archive the model picked for questions the
 	// web would have been asked for next, see askArchive.
 	Kept int
+	// Again is how many questions were answered by what the run had read
+	// already, see lookAgain, and Placed how many pages Place gave.
+	Again, Placed int
 	// Course is the shape of the course of a data story's number, see
 	// data.Course, and DayNews how many pages of news of the day it broke
 	// were found, see state.dayNews.
@@ -270,7 +285,9 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		return res, c, err
 	}
 	st.earlier(r.Earlier)
-	c.Course, c.DayNews = st.numbers(ctx, r.Numbers, r.Archive, s, items)
+	at, step := trace.Start(ctx, "read the numbers")
+	c.Course, c.DayNews = st.numbers(at, r.Numbers, r.Archive, s, items)
+	step.End(nil)
 	early := st.lookUp(r.Archive, st.headline, nil)
 	// Asked beside every page, so it adds none to what the run may read. A
 	// story whose other questions are all answered reads on for it, up to
@@ -288,15 +305,27 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	}
 	explore, zero := false, 0
 	sought := false
+	// near is the places asked before the web, each better than the one
+	// after it: what the run read already, what the app kept, and the page
+	// that would state the answer where the app knows it. It says how many
+	// pages there are to read.
+	looked := false
+	near := func() int {
+		if !looked {
+			looked = true
+			r.lookAgain(ctx, st, &c, againQuestions)
+		}
+		return r.askArchive(ctx, st, &c) + r.place(ctx, st, &c)
+	}
 	// seek searches the web once a run for one question left open, and
 	// says whether there are pages to read for it, which the run then may
-	// read beside those it had. What the app kept comes first: while there is
-	// a turn left to read it in, its pages are read and the web waits.
+	// read beside those it had. While there is a turn left to read what is
+	// near in, its pages are read and the web waits.
 	seek := func() bool {
 		if sought {
 			return false
 		}
-		if n := r.askArchive(ctx, st, &c); n > 0 && c.Turns < maxTurns-1 {
+		if n := near(); n > 0 && c.Turns < maxTurns-1 {
 			budget = max(budget, c.Pages+n)
 			explore, zero = false, min(zero, 1)
 			return true
@@ -323,10 +352,10 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		}
 		// The last turn reads what the search found, so a run takes no turn
 		// more than it did, and its drafts are written once, from all of it.
-		// The turn before it reads what the app kept, in the place of links.
+		// The turn before it reads what is near, in the place of links.
 		switch c.Turns {
 		case maxTurns - 2:
-			r.askArchive(ctx, st, &c)
+			near()
 		case maxTurns - 1:
 			seek()
 		}
@@ -366,7 +395,10 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			c.Stopped = StopNoLead
 			break
 		}
-		t, err := r.turn(ctx, st, picks, c.Turns+1, explore)
+		at, step := trace.Start(ctx, "a turn", trace.Int("turn", c.Turns+1))
+		t, err := r.turn(at, st, picks, c.Turns+1, explore)
+		step.Know(trace.Int("pages", t.Pages), trace.Int("facts", t.Facts))
+		step.End(err)
 		// The pages of a turn are kept as it ends, a stopped one's too,
 		// so what was read is kept like the turns research keeps.
 		r.keepPages(st)
@@ -413,12 +445,16 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	if c.Stopped == "" {
 		c.Stopped = StopTurns
 	}
+	r.lookAgain(ctx, st, &c, againLast)
 	if err := r.tell(ctx, st, &c); err != nil {
 		return cut(c, err)
 	}
 	whole = clone(res)
-	st.endNote()
-	if err := r.findBridges(ctx, st, &c); err != nil {
+	c.Closed += st.end()
+	at, step = trace.Start(ctx, "join the facts")
+	err := r.findBridges(at, st, &c)
+	step.End(err)
+	if err != nil {
 		return cut(c, err)
 	}
 	if err := r.shorten(ctx, st, &c); err != nil {
@@ -466,7 +502,34 @@ func (r Run) seek(ctx context.Context, st *state) int {
 	// Who searches says StepSearching once the web is asked: until then a
 	// question is picked, and nothing may be searched for at all.
 	r.doing(StepPlanning, "")
-	return st.found(r.Seek(ctx, clone(*st.res), open, func(link string) bool { return !st.read(clean(link)) && !st.learned.leaves(clean(link)) }))
+	at, seeking := trace.Start(ctx, "search for an open question")
+	n := st.found(r.Seek(at, clone(*st.res), open, func(link string) bool { return !st.read(clean(link)) && !st.learned.leaves(clean(link)) }))
+	seeking.End(nil)
+	return n
+}
+
+// place asks Place, once a run, for the page that would answer the
+// questions still wanted, and puts it on the frontier. It says whether it is
+// there to read for one of them, as askArchive does, 1 or 0: a run whose
+// pages were spent as it was found has room made for it by the next ask, and
+// the web waits until then.
+func (r Run) place(ctx context.Context, st *state, c *Counts) int {
+	if open := st.forWeb(r.Archive); r.Place != nil && !st.placed && len(open) > 0 && ctx.Err() == nil {
+		st.placed = true
+		r.doing(StepPlanning, "")
+		at, placing := trace.Start(ctx, "look for the place that would know")
+		leads := r.Place(at, clone(*st.res), open, func(link string) bool { return !st.read(clean(link)) && !st.learned.leaves(clean(link)) })
+		placing.End(nil)
+		leads = leads[:min(len(leads), 1)]
+		if c.Placed = st.found(leads); c.Placed > 0 {
+			st.place = clean(leads[0].Link)
+		}
+	}
+	open := st.openIDs()
+	if slices.ContainsFunc(st.res.Frontier, func(l store.Lead) bool { return l.Link == st.place && serves(l, open) }) {
+		return 1
+	}
+	return 0
 }
 
 // questionsOf is the questions of Settings, and of a hack whose items
@@ -553,9 +616,11 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			return func(context.Context) reading { return got }, true
 		}
 		return func(ctx context.Context) reading {
+			ctx, noting := trace.Start(ctx, "note a page")
 			if got.note, got.err = got.ask(ctx); got.err == nil && got.why != nil {
 				got.joined, got.err = got.why(ctx)
 			}
+			noting.End(got.err)
 			return got
 		}, true
 	}, func(i int, got reading) error {
@@ -600,19 +665,21 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			return nil
 		}
 		page, note := got.page, got.note
+		st.had, st.led[p.lead.Link] = append(st.had, page), p.lead
 		t.Pages++
 		st.pages++
 		st.openAt[host(p.lead.Link)] = true
 		if r.Progress != nil {
 			r.Progress(st.pages, max(st.most, st.pages))
 		}
-		facts, beside, strayed := make([]store.Fact, 0, len(note.Facts)), st.beside(p.lead.Link, page), 0
+		facts, beside, strayed, lost := make([]store.Fact, 0, len(note.Facts)), st.beside(p.lead.Link, page), 0, 0
 		for _, f := range note.Facts {
-			// A fact is the whole sentence its quote stands in, so it
-			// keeps what it is about, issue 397. A second quote of one
-			// sentence is the same fact, and answers no second question.
-			quote, ok := sentenceOf(page.Text, f.Quote)
+			// A fact is a whole line of the page, a sentence, so it keeps
+			// what it is about, issue 397. A line named twice is one fact,
+			// and answers no second question.
+			quote, ok := lineAt(got.lines, f.Line)
 			if !ok {
+				lost++
 				continue
 			}
 			if slices.ContainsFunc(facts, func(o store.Fact) bool { return o.Quote == quote }) {
@@ -624,8 +691,8 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 				fact.Beside = beside
 			}
 			// A fact answers one question, the first it names that it is
-			// about: one tied to every question would close them all at
-			// once.
+			// about: tied to every question it would keep its place in the
+			// file for all of them.
 			i := slices.IndexFunc(f.Answers, func(q int) bool {
 				qq := st.question(q)
 				return qq != nil && st.about(fact, *qq) && (tells || takesOther(*qq))
@@ -645,7 +712,9 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 				answers[f.Answers[i]] = append(answers[f.Answers[i]], fact.ID)
 			}
 		}
-		facts = st.reasons(p.lead, page, got.joined, facts, answers, &t)
+		facts, missed := st.reasons(p.lead, got, facts, answers, &t)
+		lost += missed
+		t.Lost += lost
 		pool = append(pool, facts...)
 		for _, l := range note.Links {
 			if l.N < 1 || l.N > len(got.shown) {
@@ -655,9 +724,11 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			// plan reads the questions the link may answer, see reason.
 			st.lead(store.Lead{Link: got.shown[l.N-1], From: p.lead.Link, Said: page.saidOf(got.shown[l.N-1]), Step: p.lead.Step + 1, For: st.known(l.For)})
 		}
-		dead := len(facts) == 0
+		// A page whose facts were lost on the way is not one with nothing to
+		// say, and says nothing of its question or its site.
+		dead := len(facts) == 0 && lost == 0
 		read := store.Read{Facts: len(facts), Strayed: strayed, Dead: dead}
-		if !dead {
+		if len(facts) > 0 {
 			// Only a page that gave a fact is about the story, and so are
 			// the accounts it links to.
 			read.Profiles = page.Profiles
@@ -686,7 +757,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 		}
 		t.Facts, t.Dropped, t.Cut = got.added, got.dropped, got.cut
 	}
-	t.Closed = st.answer(answers)
+	t.Closed = st.fromNotes(answers)
 	// No turn reads what the last one would plan, so it only says which
 	// questions its facts answer, the last of sorting them. Links a page
 	// gave stay for Research again, whose first turn plans anew.
@@ -704,7 +775,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 	}
 	t.Closed += closed
 	t.Archive = st.search(r.Archive)
-	st.settle(n)
+	t.Closed += st.settle(n)
 	return t, nil
 }
 
@@ -722,20 +793,23 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 // news stays that, see store.Fact.Beside, unless it is held as the reason.
 // A page that says no reason is known gives
 // none, and nothing says so to the drafts, which told it to the readers.
-func (st *state) reasons(lead store.Lead, page Page, found joined, facts []store.Fact, answers map[int][]int, t *Turn) []store.Fact {
+// lost is how many of the lines it named can be no fact, see lineAt.
+func (st *state) reasons(lead store.Lead, read reading, facts []store.Fact, answers map[int][]int, t *Turn) (_ []store.Fact, lost int) {
 	why := st.reason()
 	if why == nil {
-		return facts
+		return facts, 0
 	}
-	for _, r := range found.Why {
+	page := read.page
+	for _, r := range read.joined.Why {
 		if r.Kind != store.JoinsReason && r.Kind != store.JoinsLed {
 			continue
 		}
-		quote, ok := sentenceOf(page.Text, r.Quote)
+		quote, ok := lineAt(read.lines, r.Line)
 		if !ok {
+			lost++
 			continue
 		}
-		setting := before(page.Text, quote)
+		setting := before(read.lines, r.Line)
 		tells := st.first[lead.Link] || st.tells(lead, page, strings.TrimSpace(setting+" "+quote))
 		beside := ""
 		if !tells {
@@ -762,7 +836,7 @@ func (st *state) reasons(lead store.Lead, page Page, found joined, facts []store
 		t.Reasons++
 		answers[why.ID] = append(answers[why.ID], facts[i].ID)
 	}
-	return facts
+	return facts, lost
 }
 
 // ahead starts reading the pages of picks from the web, all at once, and
@@ -771,11 +845,17 @@ func (st *state) reasons(lead store.Lead, page Page, found joined, facts []store
 // waiting. stop ends those nobody needs any more and waits for them. It
 // reads of st only what stands still while a turn runs.
 func (r Run) ahead(ctx context.Context, st *state, picks []pick) (read Read, stop func()) {
+	fetch := func(ctx context.Context, link string) (Page, error) {
+		at, step := trace.Start(ctx, "read a page")
+		page, err := st.page(at, r.Read, link)
+		step.End(err)
+		return page, err
+	}
 	reading, cancel := context.WithCancel(ctx)
 	var all sync.WaitGroup
 	begun := map[string]func() (Page, error){}
 	for _, p := range picks {
-		one := sync.OnceValues(func() (Page, error) { return st.page(reading, r.Read, p.lead.Link) })
+		one := sync.OnceValues(func() (Page, error) { return fetch(reading, p.lead.Link) })
 		begun[p.lead.Link] = one
 		all.Go(func() {
 			// A fault comes out where the page is asked for, which the
@@ -788,7 +868,7 @@ func (r Run) ahead(ctx context.Context, st *state, picks []pick) (read Read, sto
 			if one := begun[link]; one != nil {
 				return one()
 			}
-			return st.page(ctx, r.Read, link)
+			return fetch(ctx, link)
 		}, func() {
 			cancel()
 			all.Wait()
@@ -806,7 +886,9 @@ type reading struct {
 	kept        store.Read
 	blank, shut bool
 	leads       []store.Lead
-	// shown is the links of the page the model is shown, see note.
+	// lines is the page's text as the model points at it, see linesOf,
+	// and shown the links of the page the model is shown, see note.
+	lines []line
 	shown []string
 	ask   func(context.Context) (noted, error)
 	note  noted
@@ -858,10 +940,10 @@ func (r Run) open(ctx context.Context, st *state, p pick, read Read) reading {
 	if !st.aboutStory(p.lead, page) {
 		return reading{kept: store.Read{Print: print, Refused: page.refused, Note: "names nothing the story is about", Other: true}}
 	}
-	got := reading{page: page, kept: store.Read{Print: print, Refused: page.refused}}
+	got := reading{page: page, lines: linesOf(page.Title, page.Text), kept: store.Read{Print: print, Refused: page.refused}}
 	var asked string
-	got.ask, got.shown, asked = r.note(st, page)
-	got.why = r.why(st, p.lead, asked)
+	got.ask, got.shown, asked = r.note(st, page, got.lines)
+	got.why = r.why(st, p.lead, len(got.lines), asked)
 	return got
 }
 

@@ -3,8 +3,10 @@ package engine
 import (
 	"context"
 	"slices"
+	"strings"
 	"sync"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/wake"
 )
 
@@ -28,8 +30,11 @@ import (
 type askLine struct {
 	mu sync.Mutex
 	// slots is how many asks the server answers at once, as the last ask
-	// said, and held how many it answers now.
-	slots, held int
+	// said.
+	slots int
+	// asking are the asks it answers now, so one that waits says what it
+	// waited behind.
+	asking []*askTurn
 	// ahead is how many runs the user waits on are under way.
 	ahead   int
 	waiting []*askTurn
@@ -41,6 +46,23 @@ type askLine struct {
 type askTurn struct {
 	behind  bool
 	granted chan struct{}
+	// run is the ID of the run the ask is part of, "" when its time is not
+	// kept, see engine/trace.
+	run string
+	// What it waited for: how many asks had a slot before it, those there as
+	// it came and those let past it since, the runs they were part of, and
+	// whether a run the user waits on held it back.
+	after    int
+	runs     []string
+	heldBack bool
+}
+
+// follows notes that the ask o has a slot while t waits.
+func (t *askTurn) follows(o *askTurn) {
+	t.after++
+	if o.run != "" && !slices.Contains(t.runs, o.run) {
+		t.runs = append(t.runs, o.run)
+	}
 }
 
 // behindKey marks a context whose asks give way, see Behind.
@@ -67,6 +89,9 @@ func (m *Machine) HoldBehind() (done func()) {
 	l := &m.line
 	l.mu.Lock()
 	l.ahead++
+	for _, t := range l.waiting {
+		t.heldBack = t.heldBack || t.behind
+	}
 	l.mu.Unlock()
 	var once sync.Once
 	return func() {
@@ -83,26 +108,43 @@ func (m *Machine) HoldBehind() (done func()) {
 // turn, behind every ask that is not when behind says so. release gives
 // the slot back. It fails only when ctx ends first.
 func (l *askLine) take(ctx context.Context, behind bool, slots int) (release func(), err error) {
-	return l.wait(ctx, l.join(behind, slots))
+	t, waits := l.join(trace.Run(ctx), behind, slots)
+	if !waits {
+		return l.wait(ctx, t)
+	}
+	_, waiting := trace.Start(ctx, "wait for a slot")
+	release, err = l.wait(ctx, t)
+	l.mu.Lock()
+	waiting.Know(trace.Int("after", t.after), trace.Word("behind", strings.Join(t.runs, " ")), trace.Yes("held_back", t.heldBack))
+	l.mu.Unlock()
+	waiting.End(err)
+	return release, err
 }
 
-// join puts an ask in the line, and gives it a slot at once when one is
-// free and it may have it.
-func (l *askLine) join(behind bool, slots int) *askTurn {
-	t := &askTurn{behind: behind, granted: make(chan struct{})}
+// join puts an ask of run in the line, and gives it a slot at once when one
+// is free and it may have it. waits says it has none yet.
+func (l *askLine) join(run string, behind bool, slots int) (t *askTurn, waits bool) {
+	t = &askTurn{behind: behind, run: run, granted: make(chan struct{})}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.slots = max(slots, 1)
 	l.waiting = append(l.waiting, t)
 	l.handLocked()
 	l.news.WakeLocked()
-	return t
+	waits = slices.Contains(l.waiting, t)
+	if waits {
+		for _, o := range l.asking {
+			t.follows(o)
+		}
+		t.heldBack = behind && l.ahead > 0
+	}
+	return t, waits
 }
 
 // wait is take for the ask t in the line.
 func (l *askLine) wait(ctx context.Context, t *askTurn) (release func(), err error) {
 	var once sync.Once
-	release = func() { once.Do(l.free) }
+	release = func() { once.Do(func() { l.leave(t) }) }
 	select {
 	case <-t.granted:
 		return release, nil
@@ -123,11 +165,11 @@ func (l *askLine) wait(ctx context.Context, t *askTurn) (release func(), err err
 	return nil, ctx.Err()
 }
 
-// free gives a slot back, to the next ask that may have it.
-func (l *askLine) free() {
+// leave gives back the slot of the ask t, to the next ask that may have it.
+func (l *askLine) leave(t *askTurn) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.held--
+	l.asking = slices.DeleteFunc(l.asking, func(o *askTurn) bool { return o == t })
 	l.handLocked()
 	l.news.WakeLocked()
 }
@@ -136,7 +178,7 @@ func (l *askLine) free() {
 // first not behind, or else the first behind while no run the user waits on
 // is under way. l.mu is held.
 func (l *askLine) handLocked() {
-	for l.held < l.slots {
+	for len(l.asking) < l.slots {
 		i := slices.IndexFunc(l.waiting, func(t *askTurn) bool { return !t.behind })
 		if i < 0 && l.ahead == 0 && len(l.waiting) > 0 {
 			i = 0
@@ -146,7 +188,10 @@ func (l *askLine) handLocked() {
 		}
 		t := l.waiting[i]
 		l.waiting = slices.Delete(l.waiting, i, i+1)
-		l.held++
+		l.asking = append(l.asking, t)
+		for _, o := range l.waiting {
+			o.follows(t)
+		}
 		close(t.granted)
 	}
 }

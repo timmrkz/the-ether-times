@@ -1,0 +1,192 @@
+package timings
+
+import (
+	"bytes"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"ethertimes/engine/trace"
+)
+
+var update = flag.Bool("update", false, "write what the preview shows of Performance again")
+
+// aWeek is the timings of a made up week with something of every kind to
+// see in it: fourteen Collects, one held up by a source and one that judged
+// slowly, researches in line, a Write behind Find sources, one failed and
+// one cut off. The numbers are near those of the user's Mac.
+func aWeek() *file {
+	f := &file{app: "a"}
+	vary := func(n, by int64, i int) int64 { return n + int64(i*7919%23)*by/23 }
+	for d := 7; d > 0; d-- {
+		for half := range 2 {
+			i := 14 - 2*d + half
+			at := noon.AddDate(0, 0, -d).Add(time.Duration(1+half*7) * time.Hour)
+			read := make([]int64, 48)
+			for s := range read {
+				read[s] = vary(300+int64(s)*180, 900, s+i)
+			}
+			// The site of source 7 is slow every time, and that of 12 did not
+			// answer once.
+			read[6] = vary(9200, 1500, i)
+			if i == 11 {
+				read[11] = 33_900
+			}
+			each := vary(900, 300, i)
+			if i == 6 {
+				each = 5400
+			}
+			c := collect(read, 26, each)
+			group := step{name: "group", at: c.in[1].at, ms: vary(3000, 1500, i)}
+			work := &c.in[1]
+			work.in[0].at += group.ms
+			move(work.in[0].in, group.ms)
+			work.ms += group.ms
+			c.ms += group.ms
+			work.in = append([]step{group}, work.in...)
+			f.ran(at, c)
+
+			find := step{name: "find sources", ms: vary(60_000, 90_000, i), more: `"after":true`, in: []step{{name: "follow the trails", ms: 8000}, {name: "ask the sites", at: 8000, ms: 30_000, more: `"sites":12`}, {name: "read what was found", at: 38_000, ms: 20_000}}}
+			found := f.ran(at.Add(10*time.Minute), find)
+			before := found
+			for n := range 4 {
+				line := int64(n/2) * 160_000
+				r := research(line, vary(110_000, 60_000, i+n), n)
+				if i == 9 && n == 3 {
+					r.end = trace.Failed
+				}
+				waitsBehind(r.in, before)
+				before = f.ran(at.Add(20*time.Minute), r)
+			}
+			wait := int64(0)
+			if i == 8 {
+				wait = 271_600
+			}
+			drafts := ask("the drafts of a story", 1500, wait, 3000, vary(24_000, 9000, i))
+			drafts.in[0].more = behind(found)
+			f.ran(at.Add(30*time.Minute), step{name: "write", ms: drafts.ms + 14_000, more: `"story":"s2"`, in: []step{{name: "write the drafts", at: 1500, ms: drafts.ms, in: []step{drafts}},
+				{name: "check the facts", at: 1500 + drafts.ms, ms: 12_000, in: []step{ask("the fact check", 1500+drafts.ms, 0, 2000, 10_000)}}}})
+			f.ran(at.Add(40*time.Minute), step{name: "polish", ms: vary(7000, 4000, i), more: `"story":"s3"`, in: []step{ask("the polish of a card", 200, 0, 1200, 5000)}})
+		}
+		f.ran(noon.AddDate(0, 0, -d).Add(9*time.Hour), step{name: "find sources", ms: vary(310_000, 60_000, d), more: `"after":false`, in: []step{{name: "follow the trails", ms: 40_000}, {name: "ask the sites", at: 40_000, ms: 180_000, more: `"sites":48`}, {name: "read what was found", at: 220_000, ms: 80_000}}})
+		f.ran(noon.AddDate(0, 0, -d), step{name: "load the language model", ms: vary(7800, 2600, d)})
+	}
+	return f
+}
+
+// behind is what an ask says of the run it waited behind.
+func behind(run string) string {
+	return fmt.Sprintf(`"behind":%q`, strings.TrimPrefix(run, "a/"))
+}
+
+// waitsBehind has every ask in steps wait behind run.
+func waitsBehind(steps []step, run string) {
+	for i := range steps {
+		if steps[i].name == waitForSlot {
+			steps[i].more = behind(run)
+		}
+		waitsBehind(steps[i].in, run)
+	}
+}
+
+// move moves the steps by ms.
+func move(steps []step, ms int64) {
+	for i := range steps {
+		steps[i].at += ms
+		move(steps[i].in, ms)
+	}
+}
+
+// research is a research that waited line in line and then took ms: two
+// turns, whose pages are read together and noted two at a time, and the
+// drafts.
+func research(line, ms int64, n int) step {
+	r := step{name: "research", ms: line + ms, more: fmt.Sprintf(`"story":"s%d","by":"taken in"`, n)}
+	if line > 0 {
+		r.in = append(r.in, step{name: "wait in line", ms: line, more: `"place":1`})
+	}
+	at := line
+	for turn := range 2 {
+		length := ms * int64(38-14*turn) / 100
+		t := step{name: "a turn", at: at, ms: length, more: fmt.Sprintf(`"turn":%d`, turn+1)}
+		for p := range int64(4 - 2*turn) {
+			t.in = append(t.in, step{name: "read a page", at: at + 200*p, ms: 700 + 600*p})
+		}
+		for p := range int64(3 - turn) {
+			from := at + 3200 + 6000*(p/2)
+			wait := 2600 * (p % 2)
+			t.in = append(t.in, step{name: "note a page", at: from, ms: 5600 + wait, in: []step{ask("the notes of a page", from, wait, 1600, 4000)}})
+		}
+		plan := at + 17_000
+		t.in = append(t.in, ask("the plan of the next pages", plan, 1800, 2200, at+length-plan-4000))
+		r.in = append(r.in, t)
+		at += length
+	}
+	left := line + ms - at
+	draft := step{name: "draft", at: at, ms: left, more: `"story":"s"`, in: []step{
+		{name: "write the drafts", at: at, ms: left * 6 / 10, in: []step{ask("the drafts of a story", at, 0, 3000, left*6/10-3000)}},
+		{name: "check the facts", at: at + left*6/10, ms: left * 4 / 10, in: []step{ask("the fact check", at+left*6/10, 0, 2000, left*4/10-2000)}},
+	}}
+	r.in = append(r.in, draft)
+	return r
+}
+
+// The preview shows Performance from what Go works out of a week, never
+// from numbers written by hand, so it draws what the app would. After a
+// change to the page, write them again with
+//
+//	go test ./internal/timings -run Preview -update
+//
+// On the real disk: the file is the preview's own source.
+func TestThePreviewShowsWhatGoWorksOut(t *testing.T) {
+	path := filepath.Join("..", "..", "frontend", "preview", "performance.json")
+	week := aWeek()
+	p := page(t, "b", week)
+	type run struct {
+		Key   string `json:"key"`
+		Name  string `json:"name"`
+		Steps []Step `json:"steps"`
+	}
+	got := struct {
+		Page Page  `json:"page"`
+		Runs []run `json:"runs"`
+	}{Page: p}
+	// The steps of the newest run of each name, and of each run that stands
+	// out.
+	seen := map[string]bool{}
+	for _, o := range p.Out {
+		seen[o.Run] = true
+	}
+	for _, r := range p.Runs {
+		if seen[r.Name] && !seen[r.Key] {
+			continue
+		}
+		seen[r.Name] = true
+		steps, err := Steps(strings.NewReader(week.String()), r.Key, time.UnixMilli(r.Began))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got.Runs = append(got.Runs, run{r.Key, r.Name, steps})
+	}
+	var b bytes.Buffer
+	if err := json.NewEncoder(&b).Encode(got); err != nil {
+		t.Fatal(err)
+	}
+	if *update {
+		if err := os.WriteFile(path, b.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	was, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(was, b.Bytes()) {
+		t.Error("the preview shows other numbers than Go works out, write them again: go test ./internal/timings -run Preview -update")
+	}
+}

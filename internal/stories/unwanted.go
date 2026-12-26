@@ -32,7 +32,7 @@ func unwantedAsk(note string, bridges []store.Bridge) Ask {
 		"order: the words of the note that say so, copied, or empty when no words do. A note that asks for more, or for how things belong together, gives no such order. " +
 		"out: the numbers of the sentences that tell just that, none when order is empty.")
 	n := len(bridges)
-	return Ask{System: unwantedSystem, User: b.String(), MaxTokens: 120, Schema: fmt.Sprintf(
+	return Ask{Name: "what the note leaves out", System: unwantedSystem, User: b.String(), MaxTokens: 120, Schema: fmt.Sprintf(
 		`{"type":"object","additionalProperties":false,"required":["order","out"],"properties":{"order":{"type":"string","maxLength":200},"out":{"type":"array","maxItems":%d,"items":{"type":"integer","minimum":1,"maximum":%d}}}}`, n, n)}
 }
 

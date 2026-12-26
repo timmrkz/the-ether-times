@@ -75,6 +75,44 @@ func TestAPageWithoutAnArticleReadsItsBody(t *testing.T) {
 	}
 }
 
+// An article is read however much stands before it on its page, a price
+// ticker or a menu made of lists, and so are its links. One with nothing
+// but such a page gives the start of it.
+func TestAnArticleIsReadBelowALongTicker(t *testing.T) {
+	t.Parallel()
+	ticker := strings.Repeat("<div>Bitcoin (BTC) <a href=\"/btc\">$49,432.00</a> 2.02% Bitcoin price</div>\n", 2000)
+	article := "<p>" + strings.Repeat("The benchmark covers 17 models. ", 10) + `</p><p>See <a href="https://ethbench.example/">the dashboard</a>.</p>`
+	for name, doc := range map[string]string{
+		"article": "<body>" + ticker + "<article>" + article + "</article></body>",
+		"main":    "<body>" + ticker + "<main>" + article + "</main></body>",
+	} {
+		l := Parse([]byte(doc))
+		if !strings.HasPrefix(l.Text, "The benchmark covers 17 models.") || strings.Contains(l.Text, "Bitcoin") {
+			t.Errorf("%s: text %.80q, want the article alone", name, l.Text)
+		}
+		if !slices.Equal(l.Links, []string{"https://ethbench.example/"}) {
+			t.Errorf("%s: links %q, want the one of the article", name, l.Links[:min(3, len(l.Links))])
+		}
+	}
+	if l := Parse([]byte("<body>" + ticker + "</body>")); !strings.HasPrefix(l.Text, "Bitcoin (BTC) $49,432.00") || len(l.Links) == 0 {
+		t.Errorf("a page of a ticker alone: %d links, text %.80q", len(l.Links), l.Text)
+	}
+}
+
+// The whole of a long page is read beside the start of it a brief keeps, so
+// research finds what stands far down.
+func TestAPageIsReadWholeBesideItsStart(t *testing.T) {
+	t.Parallel()
+	const last = "Upshift holds $633 million."
+	l := Parse([]byte("<article><p>" + strings.Repeat("A line of the page. ", 400) + "</p><p>" + last + "</p></article>"))
+	if n := len([]rune(l.Text)); n > MaxText || strings.Contains(l.Text, last) {
+		t.Errorf("the text has %d letters, want its start of %d at most", n, MaxText)
+	}
+	if !strings.HasSuffix(l.Whole, last) {
+		t.Errorf("the whole ends with %.60q, want its last line", l.Whole[max(0, len(l.Whole)-60):])
+	}
+}
+
 // A page that says it is not free to read is told from one that is, in
 // each way sites say it, so research can tell a teaser from an article.
 func TestAPageSaysItIsBehindAPaywall(t *testing.T) {
@@ -249,7 +287,7 @@ func TestAPageKeepsTheLinksOfItsText(t *testing.T) {
 	doc := `<html><body><nav><a href="/menu">Menu</a></nav><article><p>` + strings.Repeat("The fork moves the gas limit for every client team. ", 6) +
 		`<a href="/posts/devnet-3">the devnet</a> <a href="https://github.com/ethereum/pm/issues/1#c">the call</a> <a href="#top">top</a> <a href="mailto:a@b.example">mail</a></p></article>` +
 		`<a href="https://elsewhere.example/">outside the article</a></body></html>`
-	l, raw := parse([]byte(doc))
+	l, raw, _ := parse([]byte(doc))
 	if !slices.Equal(Parse([]byte(doc)).Links, []string{"/posts/devnet-3", "https://github.com/ethereum/pm/issues/1#c", "#top", "mailto:a@b.example"}) {
 		t.Errorf("Parse kept links %q", Parse([]byte(doc)).Links)
 	}

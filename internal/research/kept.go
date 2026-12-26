@@ -124,9 +124,11 @@ func (st *state) keptFor(a *Archive, asked store.Question) []store.Lead {
 // through for each, and every page it had for it is read. One of the note
 // goes only with the words of the note it was made from, see ownWords, so
 // what is paid for is what the user asks, as far as anybody can check.
+// One whose answer a page read states already is not paid for: it is closed
+// by that page as the run ends, see settle.
 func (st *state) forWeb(a *Archive) []store.Question {
 	return slices.DeleteFunc(st.wanted(), func(q store.Question) bool {
-		return q.Note && q.Words == "" || a.Len() > 0 && !st.searched[q.ID] || slices.ContainsFunc(st.res.Frontier, func(l store.Lead) bool {
+		return q.Note && q.Words == "" || st.stated(q) || a.Len() > 0 && !st.searched[q.ID] || slices.ContainsFunc(st.res.Frontier, func(l store.Lead) bool {
 			return st.fromKept(l) && slices.Contains(l.For, q.ID)
 		})
 	})
@@ -140,7 +142,7 @@ func passage(text, question string) string {
 		asked[w] = true
 	}
 	type scored struct{ at, shares int }
-	all := stories.Sentences(text)
+	all := stories.Sentences(store.Prose(text))
 	best := make([]scored, 0, len(all))
 	for i, s := range all {
 		met := map[string]bool{}
@@ -154,9 +156,9 @@ func passage(text, question string) string {
 	slices.SortStableFunc(best, func(a, b scored) int { return cmp.Compare(b.shares, a.shares) })
 	best = best[:min(len(best), keptSentences)]
 	slices.SortFunc(best, func(a, b scored) int { return cmp.Compare(a.at, b.at) })
-	var out []string
+	out := ""
 	for _, b := range best {
-		out = append(out, oneLine(all[b.at], keptMost/keptSentences))
+		out = strings.TrimSpace(out + " " + all[b.at])
 	}
-	return strings.Join(out, " ")
+	return oneLine(out, keptMost)
 }

@@ -38,12 +38,13 @@ func (r Run) when(ctx context.Context, st *state, s store.Story, items []store.I
 	c.Dates = len(dates)
 	r.doing(StepSorting, "")
 	a := stories.HappenedAsk(items[i], st.res.Core, dates)
-	for range tries {
-		answer, err := r.Model(ctx, a)
+	read := func(answer string) (*store.Happened, error) { return stories.ParseHappened(answer, dates, day) }
+	for try := range tries {
+		answer, err := r.Model(ctx, stories.Fitted(a, try+1, read))
 		if err != nil {
 			return err
 		}
-		if st.res.Happened, err = stories.ParseHappened(answer, dates, day); err == nil {
+		if st.res.Happened, err = read(answer); err == nil {
 			return nil
 		}
 	}

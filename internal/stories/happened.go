@@ -178,7 +178,7 @@ func HappenedAsk(news store.Item, core string, dates []Dated) Ask {
 	}
 	user.WriteString(happenedAsk)
 	days := daysOf(len(dates))
-	return Ask{System: happenedSystem, User: user.String(), Choices: days, MaxTokens: 20,
+	return Ask{Name: "the day the news of a story happened", System: happenedSystem, User: user.String(), Choices: days, MaxTokens: 20,
 		Schema: `{"type":"object","additionalProperties":false,"required":["day"],"properties":{"day":{"enum":["` + strings.Join(days, `","`) + `"]}}}`}
 }
 

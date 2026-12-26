@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -49,6 +50,9 @@ type state struct {
 	share    *store.Share
 	own      map[string]bool
 	searched map[int]bool
+	// stating is the facts the plan and the check of this run named as what
+	// answers each question, see answer.
+	stating map[int][]int
 	// findings are the links of the story's findings, whose numbers
 	// their page is read under, see itemPage.
 	findings map[string]bool
@@ -61,6 +65,8 @@ type state struct {
 	// written from, see storyOf, empty for a data story, whose core is
 	// its finding.
 	story string
+	// by is the account that posted the story's first item, see poster.
+	by string
 	// given are the links of pages research was given whole, a data
 	// story's breakdown, see numbers, never read from the web.
 	given map[string]bool
@@ -91,6 +97,15 @@ type state struct {
 	// seen are the pages given the model since they were last kept, see
 	// Run.KeepPages.
 	seen []store.ResearchPage
+	// had is the pages the run gave the model, with their whole text, led the
+	// lead each was read for, and looked how many of them lookAgain went
+	// through for a question, one more than that, 0 for none. place is the
+	// page Place gave, once it was asked, placed.
+	had    []Page
+	led    map[string]store.Lead
+	looked map[int]int
+	place  string
+	placed bool
 	// sought says a link was searched for, on the web or in the archive, for
 	// a question the run could not answer, see found. onWeb is those of the
 	// web, for soughtFor, 0 while the web gave none.
@@ -152,9 +167,10 @@ const maxFrontier = 100
 
 // newState readies res for a run on the story s: the research questions
 // of Settings open, Tim's note left to readNote, the questions not found last time
-// open again, and the story's items and their links on the frontier.
+// or closed by pages that gave nothing open again, which nobody could ask
+// again before, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string, written usage) *state {
-	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
+	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
 	for _, w := range stories.Terms(st.news()) {
 		st.newsWords[w] = true
 	}
@@ -172,8 +188,8 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 	// Research kept before share buttons were left out may hold some.
 	res.Frontier = slices.DeleteFunc(res.Frontier, func(l store.Lead) bool { return shareLink(l.Link) })
 	for i := range res.Questions {
-		if res.Questions[i].State == store.QuestionUnfound {
-			res.Questions[i].State = store.QuestionOpen
+		if q := &res.Questions[i]; q.State == store.QuestionUnfound || q.State == store.QuestionDead {
+			q.State, q.Dead = store.QuestionOpen, 0
 		}
 	}
 	// The questions of Settings as they stand now: one taken out is set
@@ -210,6 +226,9 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 		res.Core = st.core
 	} else {
 		st.story = storyOf(s, items)
+	}
+	if len(items) > 0 {
+		st.by = poster(items[0])
 	}
 	var text strings.Builder
 	for _, it := range items {
@@ -269,6 +288,19 @@ func storyOf(s store.Story, items []store.Item) string {
 		w.WriteString("\n- " + note)
 	}
 	return w.String()
+}
+
+// toSplit is the story as the split of its note reads it, so a question names
+// whose it is. The headline of a post is its first words, cut: of
+// Nethermind's "We built a new way" it kept no name, so a note on it was
+// asked as "How much better is it?", and nobody could answer that, report
+// of 25 December 2026, 22:20.
+func (st *state) toSplit() string {
+	told := cmp.Or(st.story, oneLine(st.headline, 300)+"\n- "+st.core)
+	if st.by != "" && !names(told, st.by) {
+		told += "\nPosted by " + oneLine(st.by, 60)
+	}
+	return "Headline: " + told
 }
 
 // earlier puts the earlier briefs' stories first on the frontier, read
@@ -483,7 +515,7 @@ func (st *state) found(leads []store.Lead) int {
 		}
 		n++
 		for _, id := range l.For {
-			if l.Why != FromArchive {
+			if l.Why != FromArchive && l.Why != FromPlace {
 				st.onWeb, st.soughtFor = append(st.onWeb, link), id
 			}
 			if q := st.question(id); q.State != store.QuestionOpen {
@@ -530,8 +562,13 @@ func AnswerFrom(res store.Research, q store.Question, links []string) []store.Fa
 // holds no answer, only reading the page does.
 const archivePerQuestion = 2
 
-// FromArchive is why a lead the archive gave is on the frontier.
-const FromArchive = "found in the app's archive"
+// FromArchive is why a lead the archive gave is on the frontier, FromPlace
+// why one Run.Place gave is, and FromWeb one Run.Seek gave.
+const (
+	FromArchive = "found in the app's archive"
+	FromPlace   = "the page that would answer a question left open"
+	FromWeb     = "found by the search for a question left open"
+)
 
 // search asks the archive once a run for the open questions, and puts the
 // best pages on the frontier for them, a step from the story, read from what
@@ -633,9 +670,11 @@ func (st *state) onFrontier(link string) bool {
 // noteQuestion is one question Tim's note asks research, with what it
 // is about and the words of the note it asks, see store.Question.
 type noteQuestion struct {
-	Question string   `json:"question"`
-	Words    string   `json:"words"`
-	Subject  []string `json:"subject"`
+	Question string `json:"question"`
+	Words    string `json:"words"`
+	// Of is the name in the story whose it is, empty for none.
+	Of      string   `json:"of"`
+	Subject []string `json:"subject"`
 	// Asks is what kind of question it is, asksReason, asksEthereum or
 	// other, and share Ethereum's share for one of asksEthereum.
 	Asks  string `json:"asks"`
@@ -723,7 +762,9 @@ func (st *state) setNote(text string, qs []noteQuestion) int {
 // or, for the question of a hack's chain, a chain, see
 // stories.HackQuestion, and for the one of Ethereum's share, Ethereum,
 // see stories.ShareQuestion, and for the one of the story's reason, only a
-// fact its page gives as one. A question with no subject takes every fact.
+// fact its page gives as one. One that asks how much is answered by no fact
+// without a number, see countless. A question with no subject takes every
+// other fact.
 func (st *state) about(f store.Fact, q store.Question) bool {
 	if q.Reason {
 		return f.Joins == store.JoinsReason
@@ -734,16 +775,52 @@ func (st *state) about(f store.Fact, q store.Question) bool {
 	if stories.AsksShare(q.Text) {
 		return names(f.Quote+"\n"+st.titles[f.Page], "Ethereum")
 	}
+	if countless(q.Text, f) {
+		return false
+	}
 	if len(q.Subject) == 0 {
 		return true
 	}
 	text := f.Quote + " " + f.Page + " " + st.titles[f.Page]
+	if !st.both(text, q) {
+		return false
+	}
 	for _, term := range termsOf(q) {
 		if names(text, term) {
 			return true
 		}
 	}
 	return false
+}
+
+// both says that text may answer q of the note where q asks what the news
+// means for Ethereum: it names Ethereum. What the Bank of Japan's tests have
+// to do with it is answered by nothing that leaves out either, report of 25
+// December 2026.
+func (st *state) both(text string, q store.Question) bool {
+	return !q.Note || !slices.Contains(q.Subject, ethereum) || names(text, ethereum)
+}
+
+// howMuch is a question for a number, after whose it is, see held. How long
+// and how old are none, since a date answers them too, and a question that
+// asks for something else beside it is answered by that alone.
+var howMuch = regexp.MustCompile(`(?i)^(?:[^:]{1,60}: )?(?:\w+ ){0,2}how (?:much|many|big|large|small|fast|slow|high|low|cheap|expensive)\b`)
+
+// alsoAsks is what makes a question of how much one of something else too, or
+// of no number: how much was paid and by whom, how much it matters.
+var alsoAsks = regexp.MustCompile(`(?i)\b(?:who|whom|what|why|which|where|when|matters?|means?)\b`)
+
+// asksCount says question asks for a number and for nothing else.
+func asksCount(question string) bool {
+	return howMuch.MatchString(question) && !alsoAsks.MatchString(question)
+}
+
+// countless says that question asks for a number and the fact f states none,
+// so f does not answer it, whatever the model ties to it: "Full history now
+// fits on an ordinary server" closed how big that server has to be, report
+// of 25 December 2026, 22:20.
+func countless(question string, f store.Fact) bool {
+	return asksCount(question) && !stories.Counts(f.Quote+"\n"+f.Words())
 }
 
 // aboutOnly is the facts of ids that may answer q, see about.
@@ -763,20 +840,28 @@ func (st *state) aboutOnly(ids []int, q store.Question) []int {
 // names no subject, or none but Ethereum, counts too, since nothing says
 // what it is about. The
 // pages the story, its items or its note lead to are about it whatever
-// they name, see cited, and every page is about a story with no subject.
+// they name, see cited, and so is the page Place gave for a question of it.
+// Every page is about a story with no subject.
 func (st *state) aboutStory(lead store.Lead, page Page) bool {
-	if st.subject.none() || st.given[lead.Link] || st.near[lead.Link] || st.first[lead.Link] || st.cited(lead) {
+	if st.subject.none() || lead.Why == FromPlace || st.given[lead.Link] || st.near[lead.Link] || st.first[lead.Link] || st.cited(lead) {
 		return true
 	}
 	return st.named(lead, page)
 }
 
 // named says page names what the story is about, or what a question of the
-// note still open asks about, see aboutStory. News of the day a number
+// note still open asks about, see aboutStory, or the question it was
+// searched for. News of the day a number
 // broke may name the project the story's thing is of in its place: news of
 // Frax tells of Fraxtal's token and names no Fraxtal.
 func (st *state) named(lead store.Lead, page Page) bool {
 	return st.subjectOn(lead.Link).in(page.Title, lead.Link, page.Text) || slices.ContainsFunc(st.res.Questions, func(q store.Question) bool {
+		if q.Own && lead.Why == FromWeb && slices.Contains(lead.For, q.ID) {
+			// The one page on EthBench the search found was put aside, since
+			// its story's headline names no EthBench, report of 25 December
+			// 2026, 22:20. Its question does.
+			return namesOf("so. "+q.Text, q.Text, true, st.written).in(page.Title, lead.Link, page.Text)
+		}
 		if !q.Note || q.Reason || q.State != store.QuestionOpen {
 			return false
 		}
@@ -821,7 +906,7 @@ func (st *state) subjectOn(link string) subject {
 // nothing of Securitize, so a draft set them beside the story with
 // nothing between. Empty for a page without one.
 func (st *state) beside(link string, page Page) string {
-	for _, s := range stories.Sentences(page.Text) {
+	for _, s := range stories.Sentences(store.Prose(page.Text)) {
 		if n := len(strings.Fields(s)); n >= bridgeLeast && utf8.RuneCountInString(s) <= sentenceMost && st.subjectOn(link).in("", "", s) {
 			return s
 		}
@@ -846,11 +931,30 @@ func takesOther(q store.Question) bool {
 // them when none does: of Swarm and Ethereum, Swarm. Nearly every page
 // names Ethereum, so 10 pages of other news were read for a question on
 // Swarm on 22 December 2026, and kept 15 facts.
+//
+// Of a question of how much, a thing in small letters says nothing either
+// beside a name: of Nethermind and server, Nethermind, since another
+// client's pull request about its engine server closed how big Nethermind's
+// has to be. What a thing is, any page may say.
 func termsOf(q store.Question) []string {
-	if terms := slices.DeleteFunc(slices.Clone(q.Subject), allGeneral); len(terms) > 0 {
-		return terms
+	terms := slices.DeleteFunc(slices.Clone(q.Subject), allGeneral)
+	if len(terms) == 0 {
+		return q.Subject
 	}
-	return q.Subject
+	if asksCount(q.Text) {
+		if names := slices.DeleteFunc(slices.Clone(terms), func(t string) bool { return !called(t) }); len(names) > 0 {
+			return names
+		}
+	}
+	return terms
+}
+
+// measured are the terms in capitals that are measured and name nobody.
+var measured = map[string]bool{"api": true, "apr": true, "apy": true, "cpu": true, "gpu": true, "hdd": true, "ram": true, "ssd": true, "tps": true, "tvl": true}
+
+// called says term is a name, by a capital in it, and no general one.
+func called(term string) bool {
+	return strings.ToLower(term) != term && !allGeneral(term) && !measured[strings.ToLower(term)]
 }
 
 // cited says an item's own page links to the lead and it is at the
@@ -1244,34 +1348,112 @@ func (st *state) setBeside(q *store.Question) {
 	}
 }
 
-// endNote ends what the note asks as the run ends by itself: a question
-// still open has no answer, whatever links are left, and the run says so.
-// A run that was stopped leaves it open, since nobody looked to the end,
-// and the next run opens it again.
-func (st *state) endNote() {
+// end ends the questions still open as the run ends by itself, and says how
+// many it closed. One with its answer named on one page is answered, since
+// nothing more is read. A question of the note without one has no answer,
+// whatever links are left, and the run says so. A run that was stopped
+// leaves both open, since nobody looked to the end, and the next run opens
+// them again.
+func (st *state) end() int {
+	closed := 0
 	for i := range st.res.Questions {
-		if q := &st.res.Questions[i]; q.Note && q.State == store.QuestionOpen {
+		q := &st.res.Questions[i]
+		switch {
+		case q.State != store.QuestionOpen:
+		case st.stated(*q):
+			st.closeStated(q)
+			closed++
+		case q.Note:
 			q.State = store.QuestionUnfound
+		}
+	}
+	return closed
+}
+
+// answer closes each question the facts of answers settle, see settled,
+// and says how many it closed. Only what looks at a question beside every
+// fact of the file may say so, the plan of the next pages and the check of
+// the last turn. What they name adds up over the turns of a run, and a
+// fact only attached to the question before counts for nothing.
+func (st *state) answer(answers map[int][]int) int {
+	kept, closed := st.attach(answers), 0
+	for i := range st.res.Questions {
+		p := &st.res.Questions[i]
+		st.stateFor(p.ID, kept[p.ID]...)
+		// A fact about something else never settles a question of the
+		// note: Base's fees, Goliath and Sky closed three of Tim's 17
+		// notes, report of 20 December 2026. It stays tied to it, so the
+		// file keeps it, and the question stays open.
+		//
+		// One page that says why a story happened is enough, and it may
+		// say so after nothing led to it any more.
+		if p.Reason && p.State != store.QuestionAnswered && len(kept[p.ID]) > 0 {
+			p.State = store.QuestionAnswered
+			closed++
+		} else if p.State == store.QuestionOpen && st.settled(st.aboutOnly(st.stating[p.ID], *p)) {
+			st.closeStated(p)
+			closed++
+		}
+	}
+	return closed
+}
+
+// stateFor notes the facts named as what answers question q, each once.
+func (st *state) stateFor(q int, facts ...int) {
+	if st.stating == nil {
+		st.stating = map[int][]int{}
+	}
+	for _, id := range facts {
+		if !slices.Contains(st.stating[q], id) {
+			st.stating[q] = append(st.stating[q], id)
 		}
 	}
 }
 
-// answer gives each question the facts in the file found for it, and
-// marks answered an open one that is answered well enough, see settled,
-// and says how many it closed. A fact of other news answers only what
-// asks for it, see takesOther.
-func (st *state) answer(answers map[int][]int) int {
-	closed := 0
-	for _, q := range st.res.Questions {
-		ids := answers[q.ID]
-		var kept []int
-		for _, id := range ids {
+// stated says a fact about q was named as its answer, though on one page
+// alone, too few to close it while pages are left to read.
+func (st *state) stated(q store.Question) bool {
+	return len(st.aboutOnly(st.stating[q.ID], q)) > 0
+}
 
-			if slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == id && (f.Beside == "" || takesOther(q)) }) {
+// closeStated marks q answered, by the facts named for it alone: one that
+// was only attached to it is no answer, and the drafts, a hack's chain and
+// the count of what a search answered all read Answer as one.
+func (st *state) closeStated(q *store.Question) {
+	q.State, q.Answer = store.QuestionAnswered, slices.Clone(st.stating[q.ID])
+	if q.Note {
+		st.setBeside(q)
+	}
+}
+
+// fromNotes attaches the facts the notes of a page give to their questions
+// and closes the story's reason alone, which its page is asked for by
+// itself, see why. The note on a page names a question for every fact, close
+// or not, and one fact of a forum was enough to close it: what an outage
+// cost in 2023 closed how many validators Launchnodes ran, and research
+// stopped after two turns, report of 25 December 2026, 22:20, issue 613.
+func (st *state) fromNotes(answers map[int][]int) int {
+	st.attach(answers)
+	why := st.reason()
+	if why == nil {
+		return 0
+	}
+	return st.answer(map[int][]int{why.ID: answers[why.ID]})
+}
+
+// attach gives each question the facts in the file found for it, closes
+// none and says which each was given. A fact of other news answers only what
+// asks for it, see takesOther.
+func (st *state) attach(answers map[int][]int) map[int][]int {
+	given := map[int][]int{}
+	for i := range st.res.Questions {
+		p := &st.res.Questions[i]
+		var kept []int
+		for _, id := range answers[p.ID] {
+			if slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == id && (f.Beside == "" || takesOther(*p)) }) {
 				kept = append(kept, id)
 			}
 		}
-		p := st.question(q.ID)
 		if p.Reason {
 			// The plan may take any fact for the reason.
 			kept = st.aboutOnly(kept, *p)
@@ -1279,6 +1461,7 @@ func (st *state) answer(answers map[int][]int) int {
 		if len(kept) == 0 {
 			continue
 		}
+		given[p.ID] = kept
 		for _, id := range kept {
 			if !slices.Contains(p.Answer, id) {
 				p.Answer = append(p.Answer, id)
@@ -1287,20 +1470,35 @@ func (st *state) answer(answers map[int][]int) int {
 		if p.Note {
 			st.setBeside(p)
 		}
-		// A fact about something else never settles a question of the
-		// note: Base's fees, Goliath and Sky closed three of Tim's 17
-		// notes, report of 20 December 2026. It stays tied to it, so the
-		// file keeps it, and the question stays open.
-		//
-		// One page that says why a story happened is enough, and it may
-		// say so after nothing led to it any more.
-		if p.Reason && p.State != store.QuestionAnswered ||
-			p.State == store.QuestionOpen && st.settled(st.aboutOnly(p.Answer, *p)) {
-			p.State = store.QuestionAnswered
-			closed++
+	}
+	return given
+}
+
+// noAnswer is what the model writes for an answer where it has none.
+var noAnswer = regexp.MustCompile(`(?i)^\W*(?:none|n/?a|unknown|unclear|unanswered|not (?:\w+ )?(?:stated|specified|given|known|mentioned|found|answered|provided|available)\b.*|no (?:answer|facts?|information|details?)\b.*)?\W*$`)
+
+// answers is the facts that answer each question, by its id: those the
+// model named beside an answer it wrote, whose every number they state. One
+// with no answer written has none, whatever facts are named for it.
+func (st *state) answers(a asked) map[int][]int {
+	out := map[int][]int{}
+	for _, l := range a.Open {
+		q := st.question(l.Question)
+		if q == nil || noAnswer.MatchString(l.Says) {
+			continue
+		}
+		var from strings.Builder
+		from.WriteString(q.Text)
+		for _, f := range st.res.Facts {
+			if slices.Contains(l.Facts, f.ID) {
+				from.WriteString("\n" + f.Quote + "\n" + f.Words())
+			}
+		}
+		if stories.Stated(l.Says, from.String()) {
+			out[q.ID] = append(out[q.ID], l.Facts...)
 		}
 	}
-	return closed
+	return out
 }
 
 // settled says the facts answer a question well enough to stop looking:
@@ -1324,21 +1522,34 @@ func (st *state) settled(answer []int) bool {
 // nothing deadPages times is dead, and after the first turn an open
 // question no lead on the frontier is for is not found, after the last
 // turn too, though it picks no links, see Run.check: no page read answered
-// it, the drafts are told so, and a run pressed again opens it anew.
-func (st *state) settle(turn int) {
+// it, the drafts are told so, and a run pressed again opens it anew. One the
+// plan named an answer to on one page alone, too few while pages are left to
+// read, is answered by it now: the drafts were told "Not found" beside the
+// very fact, the 8,535 ETH taken from Truebit, report of 25 December 2026,
+// 22:20. It says how many it closed so.
+func (st *state) settle(turn int) int {
+	closed := 0
 	for i := range st.res.Questions {
 		q := &st.res.Questions[i]
 		if q.State != store.QuestionOpen {
 			continue
 		}
-		if q.Dead >= deadPages {
-			q.State = store.QuestionDead
+		dead := q.Dead >= deadPages
+		// After the first turn the archive may still have a page for it.
+		if !dead && (turn == 1 || st.hasLead(q.ID, true)) {
 			continue
 		}
-		if turn > 1 && !st.hasLead(q.ID, true) {
+		switch {
+		case st.stated(*q):
+			st.closeStated(q)
+			closed++
+		case dead:
+			q.State = store.QuestionDead
+		default:
 			q.State = store.QuestionUnfound
 		}
 	}
+	return closed
 }
 
 // itemText is the text of it as research reads it: a finding with what

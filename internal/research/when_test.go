@@ -37,6 +37,9 @@ func whenRun(t *testing.T, s store.Story, items []store.Item, read pages, notes 
 	run := Run{Read: read.read, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return day }, Model: func(ctx context.Context, a stories.Ask) (string, error) {
 		if strings.Contains(a.User, "The days its pages name:\n") {
 			asked++
+			if a.Name == "" || a.Try != asked || a.Fits == nil {
+				t.Errorf("ask %d is %q, try %d, and says how it went %v", asked, a.Name, a.Try, a.Fits != nil)
+			}
 			if answer == "" {
 				return "", errors.New("the model stopped")
 			}

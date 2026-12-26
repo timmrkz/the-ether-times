@@ -1,6 +1,7 @@
 package stories
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"ethertimes/engine/num"
+	"ethertimes/engine/trace"
 	"ethertimes/internal/store"
 )
 
@@ -537,7 +539,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	}
 	if asked == "" {
 		user.WriteString(anglesAsked(angles, words, bridges, answers))
-		return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && !answers), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, numbersRead...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(bridges) > 0}
+		return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && !answers), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, numbersRead...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(bridges) > 0}
 	}
 	from.WriteString("\n" + asked)
 	if len(pages) > 0 {
@@ -595,7 +597,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	// An ask again puts what it adds before it too, see Ask.add.
 	last := "\nTim asks for new drafts: " + cut(asked, noteMost) + "\n\n" + noteDone + "\n"
 	user.WriteString(last)
-	return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && !answers), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, numbersRead...), last: last, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(bridges) > 0}
+	return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && !answers), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, numbersRead...), last: last, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(bridges) > 0}
 }
 
 // ToDraft says the drafting after a collection drafts the story: one in
@@ -1096,17 +1098,24 @@ func opensNumber(s string) bool {
 // draft writes the first round of every story in the brief that has
 // none. A story of Tim's own is drafted only by his Write, from his
 // note: with no items, there is nothing else to draft it from. Nor is a
-// story his Write drafts now, see Drafting.
+// story his Write drafts now, see Drafting, nor one nothing says a word
+// of, see nothingSaid.
 func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, tell func(Progress)) error {
 	b, err := e.Store.Brief(id)
 	if err != nil {
 		return err
 	}
 	var todo []store.Story
+	items := Items(&b)
 	for _, s := range b.Stories {
-		if ToDraft(s) && (e.Drafting == nil || !e.Drafting(id, s.ID)) {
-			todo = append(todo, s)
+		if !ToDraft(s) || e.Drafting != nil && e.Drafting(id, s.ID) {
+			continue
 		}
+		if nothingSaid(s, items, s.Note) {
+			r.Wordless++
+			continue
+		}
+		todo = append(todo, s)
 	}
 	if len(todo) > 0 {
 		in, err := e.reading(id, b)
@@ -1123,18 +1132,21 @@ func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, 
 			// written outside the brief went unheard until he pressed Write,
 			// report of 13 December 2026. The pages it links to are read
 			// only by his Write.
-			s, err := e.wanted(ctx, named(s, in.tags), s.Note, r)
+			at, one := trace.Start(ctx, "draft a story", trace.Word("story", s.ID))
+			s, err := e.wanted(at, named(s, in.tags), s.Note, r)
 			if err != nil {
+				one.End(err)
 				return err
 			}
-			drafts, err := e.round(ctx, set, set.variants, r, nil, func(angles []Angle) Ask {
+			drafts, err := e.round(at, set, set.variants, r, nil, func(angles []Angle) Ask {
 				return DraftAsk(s, set.brief, set.style, in.blurbs, angles, set.words, in.today, in.items, in.names, s.Note, nil)
 			})
 			if err == nil {
-				drafts = e.checked(ctx, r, drafts, func(drafts []store.Draft) factCheck {
+				drafts = e.checked(at, r, drafts, func(drafts []store.Draft) factCheck {
 					return BackedCheck(s, drafts, in.items, in.names, s.Note, nil)
 				})
 			}
+			one.End(err)
 			switch {
 			case errors.Is(err, ErrNoFit):
 				r.Unfit++
@@ -1265,6 +1277,47 @@ var ErrNothingToResearch = errors.New("write what the story is in its note first
 // it when nothing is asked either, and Research before its run.
 func Empty(s store.Story) bool { return s.Own() && strings.TrimSpace(s.Note) == "" }
 
+// ErrNothingSaid is Write or Research on a story whose items hold no
+// words and of which research found no fact, with no note: whatever the
+// drafts told, the model would have made up.
+var ErrNothingSaid = errors.New("nothing says what this story is: its posts hold no words, and research found nothing. Write what it is in its note, then press Write")
+
+// Wordless says the items s tells hold no words, in their titles, their
+// texts or what their links lead to: a post that is a picture or a link
+// alone. A link and an emoji are no words. The app takes no such story in
+// by itself, see ToTakeIn and WaitsToQueue, and drafts one only from what
+// research found or Tim wrote, see nothingSaid. Uniswap's post on 24 December
+// 2026 was a link alone, and got four made-up drafts that nothing marked:
+// the fact check had no source to hold them to. A story none of whose
+// items is known is not called wordless, nor one of Tim's own, whose note
+// says what it is, see Empty.
+func Wordless(s store.Story, items map[string]store.Item) bool {
+	if s.Own() {
+		return false
+	}
+	known := false
+	for _, id := range s.Told() {
+		it, ok := items[id]
+		if !ok {
+			continue
+		}
+		known = true
+		if wordCount(it) > 0 || len(pagesOf(it)) > 0 {
+			return false
+		}
+	}
+	return known
+}
+
+// nothingSaid says nothing tells a drafting of s what the story is: its items
+// are wordless, research found nothing on it, and asked, his note, is
+// empty. Ethereum's share of the story's part of the industry, Story.Share,
+// is no such word: of that alone four drafts told Ethereum's share in
+// place of the news.
+func nothingSaid(s store.Story, items map[string]store.Item, asked string) bool {
+	return strings.TrimSpace(asked) == "" && ResearchFile(s.Found()) == "" && Wordless(s, items)
+}
+
 // ErrNoModel is a drafting with no language model to ask.
 var ErrNoModel = errors.New("there is no language model to draft with. Choose one in Settings")
 
@@ -1308,6 +1361,9 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 	// Tim's own needs words in the one or the other.
 	if Empty(*s) && strings.TrimSpace(asked) == "" {
 		return 0, nil, Result{}, ErrNothingYet
+	}
+	if nothingSaid(*s, in.items, cmp.Or(strings.TrimSpace(asked), s.Note)) {
+		return 0, nil, Result{}, ErrNothingSaid
 	}
 	pages, unread := readNote(ctx, e.Pages, asked)
 	note := asked
@@ -1412,7 +1468,9 @@ const echoNamed = 3
 // told of them, is the last. A round with no draft at all does not fit,
 // and the story is drafted at the next run or Write. r counts the asks,
 // the blurbs off the band, the copies and what the rules left out.
-func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, before []store.Draft, ask func(angles []Angle) Ask) ([]store.Draft, error) {
+func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, before []store.Draft, ask func(angles []Angle) Ask) (_ []store.Draft, err error) {
+	ctx, writing := trace.Start(ctx, "write the drafts", trace.Int("wanted", want))
+	defer writing.EndWith(&err)
 	var (
 		drafts []store.Draft
 		copies []store.Draft
@@ -1478,7 +1536,10 @@ func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, b
 		if mark == nil {
 			mark = a.unstated
 		}
-		text, err := e.Model(ctx, a)
+		text, err := e.Model(ctx, Fitted(a, asked, func(answer string) (leftOut, error) {
+			_, _, out, err := parseRound(answer, set.words)
+			return out, err
+		}))
 		if err != nil {
 			return nil, err
 		}

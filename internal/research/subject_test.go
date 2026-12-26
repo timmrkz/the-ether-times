@@ -43,6 +43,8 @@ func TestAStoryIsAboutTheNamesOfItsHeadline(t *testing.T) {
 		// What a dashboard counts is counted of every chain.
 		{headline: "Weekly transactions on Ink up 30 % in a week",
 			text: "The weekly transactions on Ink rose. No other weekly transactions did.", finding: true, want: []string{"Ink"}},
+		// What opens a post is no name.
+		{headline: "UPDATE: This whale swapped its bitcoin for ether", text: "UPDATE: This whale swapped its bitcoin for ether.", want: nil},
 		{headline: "UK stablecoin rules cap issuance", text: "The stablecoin rules of the UK are out.", want: nil},
 		// A first word is a guess, so it is never the only name.
 		{headline: "Paying the validators costs more than it brings", text: "The validators are paid more.", want: nil},
@@ -511,7 +513,7 @@ func aboutIn(t *testing.T, s store.Story, items []store.Item, read pages, split 
 		_, rest, _ := strings.Cut(user, "\nPage: ")
 		link, _, _ := strings.Cut(rest, "\n")
 		given = append(given, link)
-		_, text, _ := strings.Cut(user, "Text:\n")
+		_, text, _ := strings.Cut(user, "Text, in numbered lines:\n1. ")
 		text, _, _ = strings.Cut(text, "\n")
 		return `{"facts":[{"quote":"` + text + `","answers":[]}],"links":[` + strings.Join(picked, ",") + `],"note":"a page"}`
 	}}
@@ -725,8 +727,10 @@ func TestResearchOfAHackAsksForItsChain(t *testing.T) {
 	hack := func(text, more string) store.Question {
 		s := store.Story{ID: "s", Items: []string{"a"}, Headline: "Exploit drains Black Check"}
 		items := []store.Item{{ID: "a", URL: "https://news.example/check", Title: "Exploit drains Black Check", Text: text, Links: []string{"https://github.com/check/contract"}}}
-		m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
-			_, page, _ := strings.Cut(user, "Text:\n")
+		m := &model{narrow: keepAll, plan: func(user string) string {
+			return `{"open":[` + answered(user, 1, "The contract is live", "The attacker emptied") + `],"own":[]}`
+		}, note: func(user string) string {
+			_, page, _ := strings.Cut(user, "Text, in numbered lines:\n1. ")
 			page, _, _ = strings.Cut(page, "\n")
 			return `{"facts":[{"quote":"` + page + `","answers":[1]}],"links":[],"note":"a page"}`
 		}}

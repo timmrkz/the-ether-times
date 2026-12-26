@@ -63,6 +63,27 @@ Read from their report of 24 December, with the code of that day:
   page is found too late to be read in the run waits, and the web is not
   asked for it. The archive holds the facts research found for every other
   story too, rejected ones with them.
+- **A question names whose it is.** The model that splits a note reads the
+  story and who posted it, not only the headline. The headline of a post is
+  its first words, cut: a note on Nethermind's new storage was asked as "How
+  much better is it?" and "How big does the server still have to be?", in the
+  research and on the web, and facts on Lido's validators answered it.
+  Nethermind's own release notes had said all of it three months before. The
+  model says of each question whose it is, before it writes the question, and
+  Go puts that name in where the model left it out, and the one the note was
+  on before where a question of how much gives none. What the news has to do
+  with Ethereum is answered only by a fact that names both. A note read
+  before this is read again at the next Research, `noteWay`.
+- **How much is answered by a number.** "Full history now fits on an ordinary
+  server" closed how big that server has to be. A question that asks how
+  much, many, big or fast and nothing else, whoever asks it, is closed by no
+  sentence without one, `countless`. A date, a version and a number in a name
+  are none, and in doubt a number counts, since a right answer refused is
+  lost.
+- **A full file makes room for the note.** The file holds 30 facts, and after
+  a first research each of them answers something, so what a second one read
+  for a note written since was cut, 17 facts on the Bank of Japan. What
+  answers the note is now cut last.
 - **A note that asks why is the story's question for its reason**, so only
   the reason research tied to the news answers it, see
   [why a story happened](2026-12-24-why-a-story-happened.md).

@@ -32,6 +32,7 @@ import (
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/page"
+	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
 	"ethertimes/notices"
 	"ethertimes/updates"
@@ -404,6 +405,9 @@ type EtherTimes struct {
 		sync.Mutex
 		said string
 	}
+	// headlines are what the stories of a brief are called, for the runs on
+	// the Performance page, see performance.go.
+	headlines istore.PerBrief[map[string]string]
 	// reads is the pages the research running now kept, see liveReads.
 	reads liveReads
 	// researchAsked is every story an act took in that research was
@@ -431,6 +435,7 @@ type EtherTimes struct {
 	// counts what that brought, the discover.Finder, nil to search for
 	// none, see seek.
 	seeker interface {
+		Place(context.Context, stories.Model, discover.Seeking) (discover.Placed, error)
 		Seek(context.Context, stories.Model, discover.Seeking) (discover.Sought, error)
 		Answered(key string) error
 		Told(key string) error

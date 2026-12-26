@@ -85,22 +85,42 @@ type Actor struct {
 }
 
 type fieldList struct {
-	Protocols []struct {
-		Name     string  `json:"name"`
-		URL      *string `json:"url"`
-		Category *string `json:"category"`
-		Parent   *string `json:"parentProtocol"`
-		Chains   struct {
-			Ethereum *struct {
-				Now *float64 `json:"tvl"`
-			} `json:"Ethereum"`
-		} `json:"chainTvls"`
-	} `json:"protocols"`
-	Parents []struct {
+	Protocols []fieldRow `json:"protocols"`
+	Parents   []struct {
 		ID   string  `json:"id"`
 		Name string  `json:"name"`
 		URL  *string `json:"url"`
 	} `json:"parentProtocols"`
+	Chains []string `json:"chains"`
+}
+
+// fieldRow is one protocol of the list.
+type fieldRow struct {
+	Name     string  `json:"name"`
+	Holds    float64 `json:"tvl"`
+	URL      *string `json:"url"`
+	Category *string `json:"category"`
+	Parent   *string `json:"parentProtocol"`
+	Chains   struct {
+		Ethereum *struct {
+			Now *float64 `json:"tvl"`
+		} `json:"Ethereum"`
+	} `json:"chainTvls"`
+}
+
+// readList reads DefiLlama's list of every protocol.
+func readList(doc []byte) (v fieldList, err error) {
+	d := json.NewDecoder(bytes.NewReader(doc))
+	if err := d.Decode(&v); err != nil {
+		return v, fmt.Errorf("the answer is not DefiLlama's list of protocols: %w", err)
+	}
+	if d.More() {
+		return v, fmt.Errorf("the answer is not DefiLlama's list of protocols")
+	}
+	if n := max(len(v.Protocols), len(v.Parents), len(v.Chains)); n > maxField {
+		return v, fmt.Errorf("it lists %d protocols, more than %d", n, maxField)
+	}
+	return v, nil
 }
 
 // ParseField reads DefiLlama's list of every protocol into the field:
@@ -109,17 +129,15 @@ type fieldList struct {
 // holds less than FieldLeast, an exchange's own wallets, or one with no
 // site a person can open is left out.
 func ParseField(doc []byte) ([]Actor, error) {
-	d := json.NewDecoder(bytes.NewReader(doc))
-	var v fieldList
-	if err := d.Decode(&v); err != nil {
-		return nil, fmt.Errorf("the answer is not DefiLlama's list of protocols: %w", err)
+	v, err := readList(doc)
+	if err != nil {
+		return nil, err
 	}
-	if d.More() {
-		return nil, fmt.Errorf("the answer is not DefiLlama's list of protocols")
-	}
-	if len(v.Protocols) > maxField || len(v.Parents) > maxField {
-		return nil, fmt.Errorf("it lists %d protocols, more than %d", len(v.Protocols), maxField)
-	}
+	return v.field(), nil
+}
+
+// field is the field of the list, see ParseField.
+func (v fieldList) field() []Actor {
 	parents := map[string]Actor{}
 	for _, p := range v.Parents {
 		if name := sources.Plain(p.Name, sources.MaxTitle); name != "" && p.ID != "" {
@@ -164,7 +182,7 @@ func ParseField(doc []byte) ([]Actor, error) {
 		}
 	}
 	slices.SortStableFunc(out, func(a, b Actor) int { return cmp.Compare(b.Locked, a.Locked) })
-	return out, nil
+	return out
 }
 
 // openable is the https address of a site a person can open, "" for any
@@ -357,19 +375,28 @@ func (f *Finder) Field(ctx context.Context) (FieldResult, error) {
 func (f *Finder) theField(ctx context.Context, now time.Time) ([]Actor, error) {
 	f.fieldMu.Lock()
 	defer f.fieldMu.Unlock()
-	if f.field != nil && now.Sub(f.fieldRead) < FieldEvery {
-		return f.field, nil
+	if err := f.readField(ctx, now); err != nil {
+		return nil, err
+	}
+	return f.field, nil
+}
+
+// readField reads the list where what the app has of it is too old, with
+// fieldMu held.
+func (f *Finder) readField(ctx context.Context, now time.Time) error {
+	if f.listed != nil && now.Sub(f.fieldRead) < FieldEvery {
+		return nil
 	}
 	answer, err := sources.Fetch(ctx, f.Client, sources.Call{Address: f.fieldList(), Most: maxFieldBytes})
 	if err != nil {
-		return nil, fmt.Errorf("DefiLlama's list of protocols could not be read: %w", err)
+		return fmt.Errorf("DefiLlama's list of protocols could not be read: %w", err)
 	}
-	field, err := ParseField(answer.Body)
+	list, err := readList(answer.Body)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	f.field, f.fieldRead = field, now
-	return field, nil
+	f.field, f.listed, f.fieldRead = list.field(), list.pages(), now
+	return nil
 }
 
 // fieldList is the address of the list, FieldList unless a test serves

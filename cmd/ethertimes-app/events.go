@@ -71,6 +71,7 @@ const (
 	keysEvent             event[[]KeyState]     = "keys"
 	damagedEvent          event[string]         = "damaged"
 	sendStoppedEvent      event[string]         = "send-stopped"
+	timedEvent            cue                   = "timed"
 )
 
 // tellWindow hands every part of the Go side that tells the window by
@@ -93,6 +94,8 @@ func (s *EtherTimes) tellWindow(w emitter) {
 	// A brief that is damaged, as it is found, see damaged.go.
 	s.damage.tell = func(text string) { damagedEvent.to(w, text) }
 	s.store.data.HearDamage(s.damage.heard)
+	// A run began or ended, for Performance, see timings.go.
+	theLog.hearRuns(func() { timedEvent.to(w) })
 }
 
 // quietly is fn, or nothing when fn is nil, so a part of the app made

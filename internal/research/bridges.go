@@ -155,11 +155,12 @@ func (r Run) adding(ctx context.Context, st *state, bridges []store.Bridge, c *C
 	for i, b := range bridges {
 		says[i] = b.Words
 	}
-	answer, err := r.Model(ctx, stories.AddsAsk(st.gist(), says))
+	readAgain := func(answer string) ([]bool, error) { return stories.SaysAgain(answer, len(says)) }
+	answer, err := r.Model(ctx, stories.Fitted(stories.AddsAsk(st.gist(), says), 1, readAgain))
 	if err != nil {
 		return nil, err
 	}
-	again, err := stories.SaysAgain(answer, len(says))
+	again, err := readAgain(answer)
 	if err != nil {
 		c.AddsFailed = true
 		return bridges, nil
@@ -385,11 +386,14 @@ func explained(says, thing, is string) string {
 // missing one is fine, a wrong one is a reason made up. An answer that does
 // not read is ErrNoFit.
 func (r Run) sure(ctx context.Context, news, pages string, says []string, c *Counts) ([]bool, error) {
-	answer, err := r.Model(ctx, stories.LookAt(bridgeSystem, pages, says))
+	read := func(answer string) ([]bool, error) { return stories.Sure(answer, pages, says) }
+	a := stories.LookAt(bridgeSystem, pages, says)
+	a.Name = "the check of the bridges"
+	answer, err := r.Model(ctx, stories.Fitted(a, 1, read))
 	if err != nil {
 		return nil, err
 	}
-	sure, err := stories.Sure(answer, pages, says)
+	sure, err := read(answer)
 	if err != nil {
 		return nil, fmt.Errorf("%w, the check of the bridges: %w", ErrNoFit, err)
 	}
@@ -406,10 +410,11 @@ func (r Run) sure(ctx context.Context, news, pages string, says []string, c *Cou
 		return cmp.Or(strings.Compare(a.Owner, b.Owner), strings.Compare(a.Thing, b.Thing))
 	})
 	things = slices.Compact(things)
-	if answer, err = r.Model(ctx, stories.WhoseAsk(news, things)); err != nil {
+	readWhose := func(answer string) ([]bool, error) { return stories.Another(answer, things) }
+	if answer, err = r.Model(ctx, stories.Fitted(stories.WhoseAsk(news, things), 1, readWhose)); err != nil {
 		return nil, err
 	}
-	another, err := stories.Another(answer, things)
+	another, err := readWhose(answer)
 	if err != nil {
 		return nil, fmt.Errorf("%w, whose the things in the bridges are: %w", ErrNoFit, err)
 	}

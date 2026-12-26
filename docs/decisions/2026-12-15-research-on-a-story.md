@@ -485,3 +485,72 @@ So:
   of the last turn's notes, since a question with no link left is told to
   the drafts as not found. Reading the length of a page alone: of the 24
   kept pages of 200 to 299 letters 21 gave facts.
+
+## Later: the model points at a line, and a row says its columns
+
+In the reports of 19 to 24 December 2026 facts were thrown away since the
+model had not copied their sentence word for word, and their questions were
+closed for good. Pointing at a line fixed that, and then lost the numbers
+of dashboards, 22 of the 195 facts of data stories, since a page came as
+one run of text, with RISE's numbers beside Base's name.
+
+- **A number, not a quote.** A page comes to the model in numbered lines,
+  `linesOf`, and it answers with the line of each fact. Go takes the words.
+- **A page followed is read as it is built.** `laid` in
+  `internal/sources/page/` gives a heading, an entry, a number with its
+  name and a row under the names of its columns, each on a line with its
+  mark, `store.Linked.Laid`. The archive keeps it as the text of the page.
+- **What joins a number to its name is the page's own structure,** one
+  element that holds the two, or a cell and the head of its column, never
+  that one stands after the other. An entry of a list ends where the page
+  ends it. A row that does not fit its columns, two sums side by side and a
+  line made of short ones are shown to the model and are no fact: a missing
+  fact is better than a wrong one.
+- **The fact says it whole.** The page, every heading the number stands
+  under, the group of its row, and each number after its column's name, so a
+  draft and the fact check need no table. "2026 (planned)" over "Costs" is
+  another number than "2025". The page's name goes only before a number with
+  its name and a row, since a page lists headlines of other news too.
+- **One number for many names is one fact.** "TVL by chain: Ethereum $11.1b,
+  Base $394m" is one line. Told apart, the model took all eight facts it may
+  give from the first list of Aave's page, and none of the fees the story
+  was about.
+- **New heads start new columns,** also in the middle of a table. A row of
+  heads with a value in it is a row, like a total.
+- **A fact kept stays one.** The archive gives it to the next story with a
+  mark of its own, `store.FactMark`. The marks are for `linesOf` alone:
+  `store.Prose` takes them off what goes into a draft or a question.
+- Dropped: a table given to the model as it stands with a fact of its own
+  words, since that is a copy again, and a reader for each dashboard, since
+  the pages research opens are not known before.
+
+## Later: only the plan closes a question
+
+In the user's report of 25 December 2026, 22:20, 8 of the 13 questions a
+story raised itself that were closed were closed by sentences that do not
+answer them. How many validators Launchnodes ran was closed by what an
+outage cost it in 2023, and research stopped after two turns. The note on a
+page names a question for every fact it gives, close or not, and one fact
+of a forum or a repository was enough.
+
+- **The note on a page only attaches** its facts to questions,
+  `state.fromNotes`, so the file keeps them. The plan, and the check of the
+  last turn, read every fact beside every open question, and they alone
+  close one, `state.answer`. The story's reason is closed by its page's own
+  ask, as before. No ask is added.
+- **The answer is written before its facts are named**, in at most 12
+  words. Asked for the facts alone, the app's model named none for 5 of 6
+  questions the facts do answer. Written out, it is held to its facts:
+  words like "unknown" and a number they do not state are no answer,
+  `state.answers`. The schema asks for every open question, since without a
+  least the model went through 2 of 7.
+- **What the plan names adds up over a run**, and once a question is
+  answered only that is kept as its answer. A hack was told to be on Base
+  too, from a fact only attached.
+- **One retelling is enough once nothing is left to read** for the
+  question, `state.settle` and `state.end`. Before, the drafts were told
+  "Not found" beside the very fact. They are told it now only where no fact
+  was attached at all.
+- Accepted: a run reads on where a wrong sentence used to stop it, and the
+  plan writes more. The model still misses some answers it is asked for in
+  an odd way, and those questions stay open with their facts in the file.

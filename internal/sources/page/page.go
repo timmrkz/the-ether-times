@@ -15,6 +15,7 @@
 package page
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -59,7 +60,7 @@ var ErrNoText = errors.New("the page has no text the app can read, it may be dra
 // PDF. Anything else, a picture, is not read. The key is not used: a page
 // is asked for with none.
 func (r Reader) Follow(ctx context.Context, link, _ string) (store.Linked, error) {
-	l, _, err := r.Article(ctx, link)
+	l, _, _, err := r.read(ctx, link, true)
 	return l, err
 }
 
@@ -67,7 +68,7 @@ func (r Reader) Follow(ctx context.Context, link, _ string) (store.Linked, error
 // it was published too, as the page says it, Published, or the zero
 // Date for a page that does not say.
 func (r Reader) Article(ctx context.Context, link string) (store.Linked, Date, error) {
-	l, at, _, err := r.read(ctx, link)
+	l, at, _, err := r.read(ctx, link, false)
 	return l, at, err
 }
 
@@ -92,11 +93,14 @@ type Cite struct {
 // with what the page says around each, the first of each link, in the
 // order of Links.
 func (r Reader) Cites(ctx context.Context, link string) (store.Linked, []Cite, error) {
-	l, _, cites, err := r.read(ctx, link)
+	l, _, cites, err := r.read(ctx, link, false)
 	return l, cites, err
 }
 
-func (r Reader) read(ctx context.Context, link string) (store.Linked, Date, []Cite, error) {
+// read reads the page link leads to, in lines too where lay says so, see
+// store.Linked.Laid: that reads the page a second time, and only research
+// has a use for it.
+func (r Reader) read(ctx context.Context, link string, lay bool) (store.Linked, Date, []Cite, error) {
 	if !r.Follows(link) {
 		return store.Linked{}, Date{}, nil, sources.ErrNotFollowed
 	}
@@ -116,7 +120,13 @@ func (r Reader) read(ctx context.Context, link string) (store.Linked, Date, []Ci
 	switch {
 	case strings.HasPrefix(kind, "text/html"):
 		var raw []Cite
-		l, raw = parse(ans.Body)
+		var desc string
+		l, raw, desc = parse(ans.Body)
+		if lay {
+			lines := laid(ans.Body, desc)
+			l.Laid = fitting(lines, MaxText)
+			l.Whole = cmp.Or(fitting(lines, sources.MaxWhole), l.Whole)
+		}
 		says := saysOf(ans.Body)
 		at, l.Paywall = says.published(), says.paywall()
 		cites = absolute(link, raw)
@@ -126,7 +136,7 @@ func (r Reader) read(ctx context.Context, link string) (store.Linked, Date, []Ci
 		}
 		l.Profiles = store.Profiles(l.Links)
 	case strings.HasPrefix(kind, "text/plain"):
-		l = store.Linked{Text: sources.Plain(string(ans.Body), MaxText)}
+		l = store.Linked{Text: sources.Plain(string(ans.Body), MaxText), Whole: sources.Plain(string(ans.Body), sources.MaxWhole)}
 	case kind == "application/pdf" && r.PDF != nil:
 		if l, err = r.PDF(ctx, ans.Body); err != nil {
 			return store.Linked{}, Date{}, nil, err
@@ -198,11 +208,14 @@ const enough = 200
 // Parse reads a page's title, from its og:title or its title, its
 // description, from its og:description or its description, and its
 // readable text: what is in its article, or else its main, or else its
-// body, without the parts skipped. It stops reading once it has far
-// more than MaxText runes, so a long page costs no more than a short
-// one past that point. Everything it gives is plain text.
+// body, without the parts skipped. Of each part it keeps far more than
+// MaxText runes and no more, and it stops reading once the article has
+// them. It reads on while only the body has: crypto.news opens every
+// page on three rounds of its price ticker, and what research read of its
+// article on EthBench was the ticker alone, report of 25 December 2026.
+// Everything it gives is plain text.
 func Parse(doc []byte) store.Linked {
-	l, cites := parse(doc)
+	l, cites, _ := parse(doc)
 	l.Links = make([]string, len(cites))
 	for i, c := range cites {
 		l.Links[i] = c.Link
@@ -232,8 +245,8 @@ func (c *cite) said() string {
 }
 
 // parse is Parse with the links as cites, of the part its text is read
-// from, in the order they stand.
-func parse(doc []byte) (store.Linked, []Cite) {
+// from, in the order they stand, and the page's description.
+func parse(doc []byte) (store.Linked, []Cite, string) {
 	var (
 		title, ogTitle, desc, ogDesc string
 		inTitle                      bool
@@ -244,7 +257,7 @@ func parse(doc []byte) (store.Linked, []Cite) {
 		articleLinks, mainLinks, bodyLinks []*cite
 		open                               []*cite
 	)
-	most := MaxText * 8
+	most := sources.MaxWhole
 	z := xhtml.NewTokenizer(strings.NewReader(string(doc)))
 	put := func(s string) {
 		if inArticle > 0 && article.Len() < most {
@@ -257,7 +270,7 @@ func parse(doc []byte) (store.Linked, []Cite) {
 			body.WriteString(s)
 		}
 	}
-	for body.Len() < most {
+	for article.Len() < most {
 		tt := z.Next()
 		if tt == xhtml.ErrorToken {
 			break
@@ -302,7 +315,7 @@ func parse(doc []byte) (store.Linked, []Cite) {
 				if href := attr(z, "href"); href != "" {
 					open = nil
 					add := func(to *[]*cite, part *strings.Builder) {
-						if len(*to) < maxLinks {
+						if len(*to) < maxLinks && part.Len() < most {
 							c := &cite{href: href}
 							tail := part.String()
 							c.before.WriteString(strings.ToValidUTF8(tail[max(0, len(tail)-citeBefore*8):], ""))
@@ -341,10 +354,10 @@ func parse(doc []byte) (store.Linked, []Cite) {
 			}
 		}
 	}
-	text, links := sources.Plain(body.String(), MaxText), bodyLinks
+	said, links := body.String(), bodyLinks
 	for i, part := range []string{article.String(), main.String()} {
-		if t := sources.Plain(part, MaxText); len([]rune(t)) >= enough {
-			text, links = t, [][]*cite{articleLinks, mainLinks}[i]
+		if len([]rune(sources.Plain(part, MaxText))) >= enough {
+			said, links = part, [][]*cite{articleLinks, mainLinks}[i]
 			break
 		}
 	}
@@ -352,10 +365,12 @@ func parse(doc []byte) (store.Linked, []Cite) {
 	for i, c := range links {
 		cites[i] = Cite{Link: c.href, Said: c.said()}
 	}
+	desc = sources.Plain(first(ogDesc, desc), sources.MaxTitle)
 	return store.Linked{
 		Title: sources.Plain(first(ogTitle, title), sources.MaxTitle),
-		Text:  joined(sources.Plain(first(ogDesc, desc), sources.MaxTitle), text),
-	}, cites
+		Text:  joined(desc, sources.Plain(said, MaxText)),
+		Whole: sources.Plain(said, sources.MaxWhole),
+	}, cites, desc
 }
 
 // maxLinks is the most links of a page kept, from the part its text is

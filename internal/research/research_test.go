@@ -13,10 +13,12 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"ethertimes/internal/sources/data"
@@ -61,9 +63,34 @@ type model struct {
 	// kept picks the pages of the archive that may answer a question, nil for
 	// a model that takes none.
 	kept func(user string) string
-	asks map[string]int
+	// again finds the answers in what was read already, nil for a model that
+	// finds none.
+	again func(user string) string
+	asks  map[string]int
 	// schemas is the schema of each ask, by the ask.
 	schemas map[string]string
+}
+
+// quoteOf is a fact as a test writes it, by the words of the page.
+var quoteOf = regexp.MustCompile(`"quote":("(?:[^"\\\\]|\\\\.)*")`)
+
+// pointed is answer with each quote as the model gives it, the number of
+// the first line of the page in user that holds it, so a test names a fact
+// by its words. One no line holds is a line the page has not.
+func pointed(answer, user string) string {
+	_, text, _ := strings.Cut(user, "Text, in numbered lines:\n")
+	text, _, _ = strings.Cut(text, "\nLinks on the page:")
+	return quoteOf.ReplaceAllStringFunc(answer, func(q string) string {
+		var words string
+		_ = json.Unmarshal([]byte(strings.TrimPrefix(q, `"quote":`)), &words)
+		for l := range strings.Lines(text) {
+			n, said, _ := strings.Cut(l, ". ")
+			if quoted(said, words) {
+				return `"line":` + n
+			}
+		}
+		return `"line":9999`
+	})
 }
 
 // shortLines answers shortAsk: each question by its first sentence, with the
@@ -84,18 +111,23 @@ func shortLines(user string, say func(question string) (asked, answer string)) s
 var shortQuestion = regexp.MustCompile(`(?m)^(q\d+): (.*)$`)
 
 func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
+	// The app's log tells of every ask by its name and says whether its
+	// answer fitted, so one without either stops every test here.
+	if a.Name == "" || a.Try == 0 || a.Fits == nil {
+		panic("an ask the log could not tell of: " + a.System)
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.asks == nil {
 		m.asks = map[string]int{}
 	}
 	switch {
-	case a.Schema == whySchema:
+	case strings.Contains(a.Schema, `"why"`):
 		m.asks["why"]++
 		if m.why == nil {
 			return `{"why":[]}`, nil
 		}
-		return m.why(a.User + a.Then), nil
+		return pointed(m.why(a.User+a.Then), a.User), nil
 	case a.Schema == tiedSchema:
 		m.asks["tied"]++
 		if m.tied == nil {
@@ -130,6 +162,12 @@ func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 			return `{}`, nil
 		}
 		return m.kept(a.User), nil
+	case againSystem:
+		m.asks["again"]++
+		if m.again == nil {
+			return `{}`, nil
+		}
+		return m.again(a.User), nil
 	case shortSystem:
 		m.asks["short"]++
 		if m.short != nil {
@@ -138,7 +176,7 @@ func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 		return shortLines(a.User, func(string) (string, string) { return "", "" }), nil
 	case noteSystem:
 		m.asks["note"]++
-		return m.note(a.User), nil
+		return pointed(m.note(a.User), a.User), nil
 	case checkSystem:
 		m.asks["check"]++
 		if m.check == nil {
@@ -191,6 +229,20 @@ func keepAll(string) string {
 }
 
 func noPlan(string) string { return `{"open":[],"own":[]}` }
+
+// answered is the line of a plan or a check that says the facts of the file
+// with one of says in them answer question q, and links may.
+func answered(user string, q int, says ...string) string {
+	_, file, _ := strings.Cut(user, "\nFacts by id:\n")
+	file, _, _ = strings.Cut(file, "\nLinks not read yet:")
+	var ids []string
+	for _, f := range regexp.MustCompile(`(?m)^(\d+)\. (.*)$`).FindAllStringSubmatch(file, -1) {
+		if slices.ContainsFunc(says, func(s string) bool { return strings.Contains(f[2], s) }) {
+			ids = append(ids, f[1])
+		}
+	}
+	return fmt.Sprintf(`{"question":%d,"says":"the answer","facts":[%s],"links":[1,2,3,4,5,6,7,8]}`, q, strings.Join(ids, ","))
+}
 
 // pages stands in for the page reader.
 type pages map[string]Page
@@ -472,7 +524,9 @@ func TestAQuestionLeftOpenIsSearchedForBeforeTheLastTurn(t *testing.T) {
 		asked = append(asked, fmt.Sprintf("Compared to what, %d?", i))
 		ids = append(ids, fmt.Sprintf(`{"question":%d,"links":[1,2,3,4,5,6,7,8]}`, 5+i))
 	}
-	plan := func(string) string { return `{"open":[` + strings.Join(ids, ",") + `],"own":[]}` }
+	plan := func(user string) string {
+		return `{"open":[` + strings.Join(append(slices.Clone(ids), answered(user, 1, "testing team")), ",") + `],"own":[]}`
+	}
 	read := pages{}
 	for i := range 20 {
 		link := fmt.Sprintf("https://devnet%d.example/p", i)
@@ -573,7 +627,7 @@ func TestTheLastTurnPlansNothingNobodyReads(t *testing.T) {
 		return noPlan(user)
 	}, check: func(user string) string {
 		checks = append(checks, user)
-		return `{"open":[{"question":2,"facts":[1,2]}]}`
+		return `{"open":[{"question":2,"says":"yes","facts":[1,2]}]}`
 	}}
 	var steps []string
 	run := Run{Model: m.ask, Read: read.read, Questions: asked, Doing: func(step, _ string) { steps = append(steps, step) }}
@@ -660,7 +714,9 @@ func TestARunThatStopsSoonerSearchesFirst(t *testing.T) {
 		links   int
 		ask     []string
 	}{
-		{StopComplete, 0, nil},
+		// The question closed before opens anew, and two pages that give
+		// nothing close it again.
+		{StopComplete, 2, nil},
 		{StopNoLead, 0, []string{"What exactly happened?"}},
 		{StopProgress, 20, []string{"What exactly happened?", "Compared to what?", "Why this way?"}},
 		{StopPages, 20, []string{"What exactly happened?"}},
@@ -695,10 +751,11 @@ func TestARunThatStopsSoonerSearchesFirst(t *testing.T) {
 					return `{"facts":[],"links":[],"note":"nothing"}`
 				}}
 				if c.stopped == StopComplete {
-					// The question every story has for its reason is answered.
-					m.why = func(string) string {
-						return `{"why":[{"quote":"Client teams started devnet 3 on Monday","kind":"reason"}]}`
-					}
+					// The run before read the story's own page and answered the
+					// question every story has for its reason, so all it has
+					// left is the one question and its two pages.
+					s.Research.Trail = []store.Read{{Link: items[0].URL, Facts: 1, Turn: 1}}
+					s.Research.Questions = append(slices.Clone(s.Research.Questions), store.Question{ID: 2, Reason: true, State: store.QuestionAnswered})
 				}
 				searches, turns := 0, 0
 				res, got, err := (Run{Model: m.ask, Read: read.read, Questions: c.ask, Told: func(Turn) { turns++ },
@@ -784,7 +841,7 @@ func TestTheFileNamesWhereEachFactComesFrom(t *testing.T) {
 // A reason keeps the two sentences its page has right before it, without
 // which "the rescue team had to outbid it" says of nobody who they are, the
 // post behind Titan Builder's fees of 18 December 2026. Long ones are left
-// out rather than cut, and a quote the page lacks has none.
+// out rather than cut.
 func TestAReasonKeepsWhatThePageSaysRightBeforeIt(t *testing.T) {
 	t.Parallel()
 	const first, second, reason = "A whitehat team competed against the attacker's bot.", "The bot pays up to 99.5% of the balance.", "The rescue team had to outbid it."
@@ -794,9 +851,13 @@ func TestAReasonKeepsWhatThePageSaysRightBeforeIt(t *testing.T) {
 		{"one sentence", first + " " + reason, first},
 		{"the first of the page", reason + " " + first, ""},
 		{"a long one", long + " " + second + " " + reason, second},
-		{"not on the page", first, ""},
+		{"a table before it", "# Rates\n- " + second + "\n|| Chain | Loss\n| Base | $1m\n" + reason, ""},
+		{"an entry before it", "# Rates\n- " + second + "\n" + reason, "Rates " + second},
+		{"a heading before it", first + " " + second + " Why now | " + reason, first + " " + second},
 	} {
-		if got := before(c.text, reason); got != c.want {
+		lines := linesOf("", c.text)
+		n := slices.IndexFunc(lines, func(l line) bool { return strings.HasSuffix(l.text, reason) })
+		if got := before(lines, n+1); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}
@@ -840,7 +901,7 @@ func TestLinksAreKeptOnePerPage(t *testing.T) {
 
 // quoted says text holds quote, word for word, ignoring case and
 // punctuation, and that it is at least 3 words: the tests' own check
-// that a fact kept is on its page, read apart from sentenceOf.
+// that a fact kept is on its page, read apart from linesOf.
 func quoted(text, quote string) bool {
 	q := stories.Words(quote)
 	if len(q) < 3 {
@@ -849,46 +910,137 @@ func quoted(text, quote string) bool {
 	return strings.Contains(" "+strings.Join(stories.Words(text), " ")+" ", " "+strings.Join(q, " ")+" ")
 }
 
-// A fact is the whole sentence its quote stands in, so it keeps what it
-// is about. On Tim's Mac research kept "which Sepolia and Hoodi have and
-// mainnet gets on 26 January 2027" of the Rattle client's page, and its
-// drafts said the client reaches mainnet then, when Amsterdam does,
-// report of 21 December 2026, issue 397.
-func TestAFactIsTheWholeSentenceOfItsQuote(t *testing.T) {
+// A line the model points at is a whole sentence of the page, so a fact
+// keeps what it is about. On Tim's Mac research kept "which Sepolia and
+// Hoodi have and mainnet gets on 26 January 2027" of the Rattle client's
+// page, and its drafts said the client reaches mainnet then, when Amsterdam
+// does, report of 21 December 2026, issue 397.
+func TestALineOfAPageIsAWholeSentence(t *testing.T) {
 	t.Parallel()
-	rattle := "Quickstart · How it works · Contributing eth-rattle runs Ethereum blocks and checks them against their headers, under the rules of every fork from Frontier to Amsterdam, which Sepolia and Hoodi have and mainnet gets on 26 January 2027. For test networks of the Hegotá upgrade, it also has Bogota."
-	long := strings.Repeat("word ", 90)
-	for _, c := range []struct{ text, quote, want string }{
-		{rattle, "which Sepolia and Hoodi have and mainnet gets on 26 January 2027",
-			"Contributing eth-rattle runs Ethereum blocks and checks them against their headers, under the rules of every fork from Frontier to Amsterdam, which Sepolia and Hoodi have and mainnet gets on 26 January 2027."},
-		{"The U.S. Treasury said on Monday that the pool held approximately $4.28 million in liquidity. Then it fell.",
-			"held approximately $4.28 million in liquidity", "The U.S. Treasury said on Monday that the pool held approximately $4.28 million in liquidity."},
-		{"Clients, e.g. Reth and Besu, ship it on Monday! Others wait.", "Reth and Besu, ship it", "Clients, e.g. Reth and Besu, ship it on Monday!"},
-		{"Devnet 3 starts. It runs nine EIPs. Testing ends\nin May.", "starts it runs nine", "Devnet 3 starts. It runs nine EIPs."},
-		{"Testing ends\nin May with all of the clients.", "with all of the clients", "in May with all of the clients."},
-		{"Docs | Blog • Aave v4 goes live on mainnet today. Read more", "goes live on mainnet", "Aave v4 goes live on mainnet today."},
-		// A list folded into one line: its number is no date, and a
-		// heading before a capital is not taken in.
-		{"Kaspersky detailed the kit, discovered in early December 2 Six crypto services were targeted: Coinbase and others. 3 More", "Six crypto services were targeted", "Six crypto services were targeted: Coinbase and others."},
-		{"ICE takes USDC as margin from Dec. 21, 2026, subject to haircuts.", "21, 2026, subject to haircuts", "ICE takes USDC as margin from Dec. 21, 2026, subject to haircuts."},
-		{`He said "it ships on Monday." The next one waits.`, "it ships on Monday", `He said "it ships on Monday."`},
-		// A sentence's start farther back than backMost words is not
-		// known, and its end farther on than onMost words is left.
-		{"Aave v4 goes live on mainnet today, " + long + ".", "goes live on mainnet", "Aave v4 goes live on mainnet"},
-		{long + "Aave v4 goes live on mainnet today.", "goes live on mainnet", ""},
-		{rattle, "mainnet gets on 27 January", ""},
-		{rattle, "mainnet gets", ""},
+	long := "The attacker stole 40 ETH and 2 Bored Apes " + strings.Repeat("and more of the same kind ", 16) + "and left 7 Punks"
+	points := []string{
+		"Buterin discussed the role of artificial intelligence in decentralized governance in an interview on the stage of a conference that was held in the spring of the year",
+		"He rejected giving such a model access to the root of the chain, since it could be exploited and would act by itself, with nobody there who could still stop it",
+		"A summary of a person in 10,000 tokens would fail to capture what that person wants, he argued, if a model were to use it to vote in the name of the person"}
+	for _, c := range []struct {
+		text string
+		want []string
+	}{
+		{"Quickstart · How it works · Contributing eth-rattle checks blocks under the rules of every fork to Amsterdam, which mainnet gets on 26 January 2027. For test networks, it also has Bogota.", []string{
+			"Quickstart How it works Contributing eth-rattle checks blocks under the rules of every fork to Amsterdam, which mainnet gets on 26 January 2027.",
+			"For test networks, it also has Bogota."}},
+		{"The U.S. Treasury said on Monday that the pool held $4.28 million. Then it fell.", []string{
+			"The U.S. Treasury said on Monday that the pool held $4.28 million.", "Then it fell."}},
+		// A heading and a cell go before the line under them, and what
+		// holds no word is no line.
+		{"Fees\n—\nThe rollup charges a tenth of a cent for each transfer.\nTotal value locked\n$5m", []string{
+			"Fees The rollup charges a tenth of a cent for each transfer.", "Total value locked $5m"}},
+		// A list's number goes with what it counts.
+		{"The apps with the most: 1. Frax Swap, with $4,145 of fees in a day.", []string{
+			"The apps with the most: 1. Frax Swap, with $4,145 of fees in a day."}},
+		// The key points of a news page have no full stops, and together
+		// they are longer than a fact may be.
+		{"Outputs 1 " + points[0] + " 2 " + points[1] + " 3 " + points[2], []string{"Outputs", points[0], points[1], points[2]}},
+		{points[0] + " 1. " + points[1] + " 1. " + points[2], points},
+		// A number that counts no entry stays with its words.
+		{long, []string{long}},
+		{"", nil},
 	} {
-		got, ok := sentenceOf(c.text, c.quote)
-		if got != c.want || ok != (c.want != "") {
-			t.Errorf("sentenceOf(%q) = %q, %v, want %q", c.quote, got, ok, c.want)
+		if got := textsOf(linesOf("", c.text)); !slices.Equal(got, c.want) {
+			t.Errorf("the lines of %q are %q, want %q", c.text, got, c.want)
 		}
 	}
 }
 
-// Two quotes of one sentence are one fact, which answers one question,
+// A line is a fact only as a whole sentence of the page: a run of text with
+// no end is a table or a menu, and a row of a table has a number beside the
+// wrong name, the numbers of RISE before the name of Base here.
+func TestOnlyASentenceIsAFact(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, text string
+		want       bool
+	}{
+		{"a sentence", "On April 18, 2026, an attacker took 116,500 rsETH, about $290 million, from the bridge in 3 steps.", true},
+		{"a headline", "Tokenized Stocks Hit $4.6B, Yet US Issuers Hold Just $190M", true},
+		{"a sentence of numbers", "The attacker drained 4.3B $TAC, 439K $USDT, 5.55 $cbBTC, 107 $WETH and 130K $USDT0.", true},
+		{"a sentence of dates", "Anonick's CFTC term ends June 19, 2031, while Rowland's ends April 13, 2028.", true},
+		{"a row", "188.53+41.4% 603.98 on 21 Aug 2026 847.46 M+5.23% 1.00 3 Base Chain Base Chain Optimistic Rollup This project is based on OP Stack's code base.", false},
+		{"cells", "Ethereum $478.47m Arbitrum $128.08m Sui $59.45m Plasma $22.46m Base $13.04m", false},
+		{"a run of text", "Aave v4 goes live on mainnet today, " + strings.Repeat("and more of the pools move over ", 20) + "by May.", false},
+	} {
+		if got := factOf(c.text); (got != "") != c.want || c.want && got != c.text {
+			t.Errorf("%s: %q, want a fact %t", c.name, got, c.want)
+		}
+	}
+	for _, n := range []int{-1, 0, 2} {
+		if _, ok := lineAt(linesOf("", "Client teams started devnet 3."), n); ok {
+			t.Errorf("line %d can be a fact, and the page has none such", n)
+		}
+	}
+}
+
+// A page whose facts were lost on their way, a line it does not have or
+// a row of a table, is not one with nothing to say: it closes no
+// question and is counted, where before such a page was dead with nothing
+// said, and two of them closed a question for good.
+func TestAPageWhoseFactsWereLostClosesNoQuestion(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, note, why string
+		reason          string
+		lost, dead      int
+		state           string
+	}{
+		// The question every story has for its reason is answered but in the
+		// third, so both pages are read for the other.
+		{"lost", `{"facts":[{"line":99,"answers":[1]}],"links":[],"note":"x"}`, `{"why":[]}`, store.QuestionAnswered, 2, 0, store.QuestionOpen},
+		{"nothing to say", `{"facts":[],"links":[],"note":"x"}`, `{"why":[]}`, store.QuestionAnswered, 0, 2, store.QuestionDead},
+		{"a reason lost", `{"facts":[],"links":[],"note":"x"}`, `{"why":[{"line":99,"kind":"reason"}]}`, store.QuestionOpen, 2, 0, store.QuestionOpen},
+	} {
+		s, items := story()
+		s.Research = &store.Research{Runs: 1, Questions: []store.Question{{ID: 9, Text: "Why did this happen?", Reason: true, State: c.reason}}}
+		items[0].Links = []string{"https://a.example/devnet-3"}
+		read := pages{items[0].Links[0]: {Title: "Devnet 3", Text: "Devnet 3 runs on machines of its own."}}
+		var lost, dead int
+		m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return c.note }, why: func(string) string { return c.why }}
+		res, _, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"},
+			Told: func(t Turn) { lost, dead = lost+t.Lost, dead+t.Dead }}.Research(context.Background(), s, items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		q := res.Questions[slices.IndexFunc(res.Questions, func(q store.Question) bool { return !q.Reason })]
+		if lost != c.lost || dead != c.dead || q.State != c.state {
+			t.Errorf("%s: %d facts lost, %d pages dead, the question %s, want %d, %d and %s", c.name, lost, dead, q.State, c.lost, c.dead, c.state)
+		}
+	}
+}
+
+// Research pressed again asks a question again whose pages gave nothing,
+// as it does one not found: closed for good, only a new note or a web
+// search could open it.
+func TestResearchAgainAsksAQuestionWhosePagesGaveNothing(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	s.Research = &store.Research{Runs: 1, Questions: []store.Question{{ID: 1, Text: "Who runs devnet 3?", Own: true, State: store.QuestionDead, Pages: 2, Dead: 2}}}
+	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
+		if strings.Contains(user, "1. Who runs devnet 3?") {
+			return `{"facts":[{"quote":"Client teams started devnet 3 on Monday","answers":[1]}],"links":[],"note":"who"}`
+		}
+		return `{"facts":[],"links":[],"note":"nothing"}`
+	}}
+	res, _, err := Run{Model: m.ask, Read: pages{}.read}.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q := res.Questions[0]; q.Dead != 0 || len(q.Answer) != 1 {
+		t.Errorf("the question is %+v, want it asked again and answered in part", q)
+	}
+}
+
+// A line named twice is one fact, which answers one question,
 // as every fact does.
-func TestTwoQuotesOfOneSentenceAreOneFact(t *testing.T) {
+func TestALineNamedTwiceIsOneFact(t *testing.T) {
 	t.Parallel()
 	s, items := story()
 	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
@@ -908,24 +1060,100 @@ func TestTwoQuotesOfOneSentenceAreOneFact(t *testing.T) {
 	}
 	for _, q := range res.Questions {
 		if q.Text == "What changes?" && len(q.Answer) != 0 {
-			t.Errorf("the second quote of the sentence answered %q too", q.Text)
+			t.Errorf("the line named again answered %q too", q.Text)
 		}
 	}
 }
 
-// Whatever a page and the model's quote say, the fact kept is no longer
-// than a fact may be and holds the quote's words, as the page states
-// them.
-func FuzzSentenceOf(f *testing.F) {
-	f.Add("Docs · The U.S. pool held $4.28 million. Then it fell.\nNext", "pool held 4.28")
-	f.Add("a. b! c? d\ne · f • g | h", "b c d")
-	f.Fuzz(func(t *testing.T, text, quote string) {
-		got, ok := sentenceOf(text, quote)
-		if !ok {
-			return
+// Whatever a page says, its lines hold every word of it, in order, and none
+// is empty. The numbers are left out: an entry of a list loses its own.
+func textsOf(lines []line) []string {
+	var out []string
+	for _, l := range lines {
+		out = append(out, l.text)
+	}
+	return out
+}
+
+// An entry and a row, as the page reader lays them out, are facts that say
+// what they are of: the page, the heading over them and each number's
+// column. Before, research could keep no number of a table, issue 600.
+func TestARowIsAFactThatNamesItsNumbers(t *testing.T) {
+	t.Parallel()
+	const none = ""
+	long := strings.Repeat("a long name ", 20)
+	for _, c := range []struct {
+		name, title, text string
+		want              []string
+	}{
+		{"a table", "Activity - ETHBEAT", "# Activity\n|| # | — | Name | Past day UOPS 7D | Max UOPS\n| 2 | — | RISE | 255.26 −14.7% | 603.98 on 21 Aug 2026\n| 3 | — | Base Chain | 189.70 +21.4% | —",
+			[]string{none, none, "Activity, RISE, Past day UOPS 7D: 255.26 −14.7%, Max UOPS: 603.98 on 21 Aug 2026", "Activity, Base Chain, Past day UOPS 7D: 189.70 +21.4%"}},
+		{"numbers under a heading", "Uniswap TVL, Fees & Volume - DefiLlama", "# Uniswap ($UNI)\n* Total Value Locked $2.66b\n## Fees by chain\n* Base $14.13m\n# Uniswap ($UNI)\n* Audits 9",
+			[]string{none, "Uniswap ($UNI): Total Value Locked $2.66b", none, "Uniswap ($UNI), Fees by chain: Base $14.13m", none, "Uniswap ($UNI): Audits 9"}},
+		{"entries under a line with a colon", "", "The losses of the week by cause:\n- Phishing: $1M\n- Two exchanges lost their keys to the same group, and one of them closed.",
+			[]string{"The losses of the week by cause:", "The losses of the week by cause: Phishing: $1M", "Two exchanges lost their keys to the same group, and one of them closed."}},
+		{"entries that leave to the page of whom they are", "Base Metrics Dashboard | growthepie", "# Key facts\n- Daily transactions: 15.5M, up 25.2% week over week.\n- Fees paid by users: $94.2K, up 10.3% week over week.",
+			[]string{none, "Base Metrics Dashboard, Key facts: Daily transactions: 15.5M, up 25.2% week over week.", "Base Metrics Dashboard, Key facts: Fees paid by users: $94.2K, up 10.3% week over week."}},
+		{"a name and a number that only follow each other", "", "Cleared monthly\n$1B\nUsers", []string{none, none}},
+		{"a list's sums in lines of their own", "", "4.\nRonin Network\n$624,000,000 | 03/23/2022\n5.\nPoly Network\n$611,000,000 | 08/10/2021\nThe bridge of BNB Chain was attacked by one who forged a proof.",
+			[]string{none, none, none, none, "The bridge of BNB Chain was attacked by one who forged a proof."}},
+		{"all the headings over a number", "Protocol report", "## 2025\n### Revenue\n- Fees: $5m\n## 2026 (planned)\n### Revenue\n|| Item | Cost\n| Staff | $9m",
+			[]string{none, "Protocol report, 2025, Revenue: Fees: $5m", none, none, "Protocol report, 2026 (planned), Revenue, Staff, Cost: $9m"}},
+		{"rows whose names begin with a number", "ETF flows", "|| — | ETHA | Total\n| 24 Dec 2026 | 0.0 | 36.4\n|| # | Name | Volume\n| 1 | 1inch | $5m\n|| Version | Support\n| 26.04 LTS | May 2031",
+			[]string{none, "ETF flows, 24 Dec 2026, ETHA: 0.0, Total: 36.4", none, "ETF flows, Name: 1inch, Volume: $5m", none, "ETF flows, Version: 26.04 LTS, Support: May 2031"}},
+		{"a row named by a column that is not its first", "", "|| Price | Token\n| $5 | Aero", []string{none, "Token: Aero, Price: $5"}},
+		{"a row whose numbers nothing names", "", "|| Name | Fees\n| Base | $5m\n|- Ink | 12,345,678", []string{none, "Base, Fees: $5m", none}},
+		{"tickers and sums in turn", "", "USDT $44.48 M USDC $36.63 M ETH $13.41 M\nHoldings: ETH USDC $44m $36m", []string{none, none}},
+		{"headlines of other news", "Aave pauses markets - News", "# Aave pauses markets\n- Binance Hacked For $6 Billion In October 2026\n- Bitcoin Falls to $60K\n# Read more\n- Bitcoin Falls to $60K",
+			[]string{none, "Binance Hacked For $6 Billion In October 2026", "Bitcoin Falls to $60K", none, "Read more: Bitcoin Falls to $60K"}},
+		{"a number with a time of its own", "Aave V3", "# Aave V3\n## Fees (30d)\n* Fees (7d) $5.97m\n* Volume (7d) $8m\n* Ethereum $4m\n### Fees (24h)\n* Ethereum $715,816",
+			[]string{none, "Aave V3: Fees (7d) $5.97m", "Aave V3, Fees: Volume (7d) $8m", "Aave V3, Fees (30d): Ethereum $4m", none, "Aave V3, Fees (24h): Ethereum $715,816"}},
+		{"one number for many names", "Aave V3", "## TVL by chain\n* Ethereum $11.105b\n* Base $393.81m\n* Arbitrum $368.07m\n# Key Metrics\n* Fees (30d) $79.88m\n* Fees (7d) $5.97m\n* Users 5k",
+			[]string{none, "Aave V3, TVL by chain: Ethereum $11.105b, Base $393.81m, Arbitrum $368.07m", none, "Aave V3, Key Metrics: Fees (30d) $79.88m", "Aave V3, Key Metrics: Fees (7d) $5.97m", "Aave V3, Key Metrics: Users 5k"}},
+		{"facts kept of a page before", "", "= Base, DEX Volume (24h): $558.31m, DEX Volume (7d): $3.721b, Change (7d): -15.40%, DEX Volume (30d): $25.135b\n= Ink, Key Metrics: RWA Active AUM $35.4m",
+			[]string{"Base, DEX Volume (24h): $558.31m, DEX Volume (7d): $3.721b, Change (7d): -15.40%, DEX Volume (30d): $25.135b", "Ink, Key Metrics: RWA Active AUM $35.4m"}},
+		{"a row that names nothing", "", "|| Name | Fees\n| 3 | $5m", []string{none, none}},
+		{"a row with no columns", "", "| Base | $5m", []string{none}},
+		{"a row of another table", "", "|| Name | Fees\n| Base | $5m | 3", []string{none, none}},
+		{"a row longer than a fact", "", "|| Name | Fees | About | Users\n| Base | $5m | " + long + long + "| 7", []string{none, "Base, Fees: $5m"}},
+	} {
+		var got []string
+		for _, l := range linesOf(c.title, c.text) {
+			got = append(got, l.fact)
 		}
-		if utf8.RuneCountInString(got) > sentenceMost || !quoted(got, quote) || !quoted(text, got) {
-			t.Errorf("sentenceOf(%q, %q) = %q", text, quote, got)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: the facts are %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func FuzzLinesOf(f *testing.F) {
+	f.Add("Docs · The U.S. pool held $4.28 million. Then it fell.\nNext")
+	f.Add("Outputs 1 " + strings.Repeat("Buterin spoke at a talk about it and more ", 8) + "2 He said (3) no 4) The end")
+	f.Add("# Fees (30d)\n- Base $14.13m\n#\n|| Name | Fees\n| Base | $5m\n| Ink\nThe top:\n- Aero, which moved to Base.")
+	f.Add("### a\n# b\n* USDT $4\n|- Ink | $2m | 7\n= A fact.\n##\n4.\nRonin\n$6 | 03/23/2022\n5.\nPoly")
+	f.Add("a. b! c? d\ne · f • g | h" + strings.Repeat(" Word 1", 100) + strings.Repeat("x", 900))
+	f.Fuzz(func(t *testing.T, text string) {
+		var all []string
+		for _, l := range linesOf("Base - ETHBEAT", text) {
+			if l.text == "" {
+				t.Errorf("a line with nothing in it of %q", text)
+			}
+			if utf8.RuneCountInString(l.fact) > sentenceMost {
+				t.Errorf("the fact %q is too long", l.fact)
+			}
+			all = append(all, l.text)
+		}
+		bare := func(s string) string {
+			return strings.Map(func(r rune) rune {
+				if unicode.IsLetter(r) {
+					return r
+				}
+				return -1
+			}, s)
+		}
+		if got, want := bare(strings.Join(all, " ")), bare(text); got != want {
+			t.Errorf("the lines hold %q, want %q", got, want)
 		}
 	})
 }
@@ -933,9 +1161,9 @@ func FuzzSentenceOf(f *testing.F) {
 // Whatever the model answers, a run ends without a panic, and every fact
 // it keeps is one its page states.
 func FuzzARunOnAnyAnswer(f *testing.F) {
-	f.Add(`{"facts":[{"quote":"started devnet 3 on Monday","answers":[1]}],"links":[{"n":1,"for":[1,99]}],"note":"n"}`,
+	f.Add(`{"facts":[{"line":1,"answers":[1]}],"links":[{"n":1,"for":[1,99]}],"note":"n"}`,
 		`{"core":"c","background":"b","drop":[1,1,-4],"same":[{"id":1,"as":1},{"id":2,"as":1}],"sides":[{"who":"w","says":"s","facts":[1,2]}]}`,
-		`{"open":[{"question":1,"facts":[1,5],"links":[0,1,999]}],"own":[{"text":"t?","serves":1,"from":1,"guess":"g","links":[-1]}]}`,
+		`{"open":[{"question":1,"says":"yes","facts":[1,5],"links":[0,1,999]}],"own":[{"text":"t?","serves":1,"from":1,"guess":"g","links":[-1]}]}`,
 		`{"bridges":[{"fact":1,"tells":"t","thing":"devnet 3","is":"a test network of 9 teams","news":"n","says":"Client teams started devnet 3 on Monday, 40 days before the fork."},{"fact":-1,"tells":"","thing":"","is":"","news":"","says":"Client teams started devnet 3 on Monday."}]}`)
 	f.Add("", "null", "[]", `{"bridges":null}`)
 	f.Fuzz(func(t *testing.T, note, narrow, plan, bridges string) {
@@ -1098,6 +1326,117 @@ func TestTheMakerResearchNamesIsKept(t *testing.T) {
 	}
 }
 
+// What one page's note ties to a question closes nothing by itself: the
+// note names a question for every fact, close or not. In the report of 25
+// December 2026, 22:20, what an outage cost in 2023 closed how many
+// validators Launchnodes ran, and research stopped after two turns. The
+// plan, which reads every fact, closes it, and only the facts it names are
+// kept as the answer. One retelling is enough once no page is left to read,
+// so the drafts are never told Not found beside the answer.
+func TestOnlyThePlanClosesAQuestion(t *testing.T) {
+	t.Parallel()
+	const outage, runs = "losses have been calculated to be 15.15 ETH", "Launchnodes runs 6,900 validators in Lido"
+	for _, c := range []struct {
+		name, second string
+		plan         []string
+		want         bool
+	}{
+		{"nothing answers it", "https://forum.example/outage", nil, false},
+		{"a forum answers it", "https://forum.example/launchnodes", []string{runs}, true},
+		{"one retelling with no page left", "https://wire.example/launchnodes", []string{runs}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			it := store.Item{ID: "a", URL: "https://news.example/exit", Title: "Launchnodes exits Lido", Text: "Launchnodes exits Lido. In 2023, " + outage + ".", Links: []string{c.second}}
+			s := store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}
+			words := runs
+			if len(c.plan) == 0 {
+				words = outage
+			}
+			read := pages{c.second: {Title: "Launchnodes", Text: "On Launchnodes and Lido: " + words + "."}}
+			m := &model{narrow: keepAll, plan: func(user string) string {
+				return `{"open":[` + answered(user, 1, c.plan...) + `],"own":[]}`
+			}, note: func(user string) string {
+				for _, says := range []string{runs, outage} {
+					if strings.Contains(user, says) {
+						return `{"facts":[{"quote":"` + says + `","answers":[1]}],"links":[]}`
+					}
+				}
+				return `{"facts":[],"links":[]}`
+			}}
+			res, _, err := Run{Model: m.ask, Read: read.read, Questions: []string{"How many validators did Launchnodes run?"}}.Research(context.Background(), s, []store.Item{it})
+			if err != nil {
+				t.Fatal(err)
+			}
+			q := res.Questions[0]
+			if (q.State == store.QuestionAnswered) != c.want {
+				t.Errorf("the question is %s, want it answered: %v", q.State, c.want)
+			}
+			if want := map[bool]int{true: 1, false: 2}[c.want]; len(q.Answer) != want {
+				t.Errorf("the facts %v are kept for it, want the one that answers it, or both while it is open", q.Answer)
+			}
+		})
+	}
+}
+
+// While pages are left to read one retelling closes nothing, and a fact only
+// a page's note attached never makes up the second one. A second page the
+// plan names in a later turn does.
+func TestASecondPageIsOneThePlanNamed(t *testing.T) {
+	t.Parallel()
+	st := &state{res: &store.Research{
+		Questions: []store.Question{{ID: 1, Text: "How many validators did Launchnodes run?", State: store.QuestionOpen}},
+		Facts: []store.Fact{
+			{ID: 1, Quote: "Launchnodes lost 15.15 ETH in 2023.", Page: "https://a.example/1", Kind: KindNews},
+			{ID: 2, Quote: "Launchnodes ran 6,900 validators.", Page: "https://b.example/1", Kind: KindNews},
+			{ID: 3, Quote: "Its 6,900 validators leave.", Page: "https://c.example/1", Kind: KindNews},
+		},
+		Frontier: []store.Lead{{Link: "https://d.example/1", For: []int{1}}},
+	}}
+	st.fromNotes(map[int][]int{1: {1}})
+	q := &st.res.Questions[0]
+	if n := st.answer(map[int][]int{1: {2}}) + st.settle(2); n != 0 || q.State != store.QuestionOpen {
+		t.Errorf("%d closed and the question is %s on one retelling, want it open while a page is left", n, q.State)
+	}
+	if n := st.answer(map[int][]int{1: {3}}); n != 1 || q.State != store.QuestionAnswered || !slices.Equal(q.Answer, []int{2, 3}) {
+		t.Errorf("%d closed and the question is %s by %v, want it answered by the two pages the plan named", n, q.State, q.Answer)
+	}
+}
+
+// What the plan writes for an answer has to be one: words that say there is
+// none, or a number the facts it names do not state, answer nothing.
+func TestAWrittenAnswerIsHeldToItsFacts(t *testing.T) {
+	t.Parallel()
+	st := &state{res: &store.Research{
+		Questions: []store.Question{{ID: 1, Text: "What did Launchnodes run in 2026?"}},
+		Facts:     []store.Fact{{ID: 4, Quote: "Losses have been calculated to be 15.15 ETH."}, {ID: 5, Quote: "Launchnodes runs 6,900 validators."}},
+	}}
+	for _, c := range []struct {
+		says string
+		fact int
+		want bool
+	}{
+		{"6,900 validators", 5, true},
+		{"6,900 validators in 2026", 5, true},
+		{"Validators for Lido", 5, true},
+		{"6,900 validators", 4, false},
+		{"", 4, false},
+		{"None", 4, false},
+		{"unknown.", 4, false},
+		{"Not stated in the facts", 4, false},
+		{"Not explicitly stated", 4, false},
+		{"No information given", 4, false},
+	} {
+		var got asked
+		if err := json.Unmarshal(fmt.Appendf(nil, `{"open":[{"question":1,"says":%q,"facts":[%d]}]}`, c.says, c.fact), &got); err != nil {
+			t.Fatal(err)
+		}
+		if answers := st.answers(got); (len(answers) == 1) != c.want {
+			t.Errorf("%q by fact %d answers %v, want an answer: %v", c.says, c.fact, answers, c.want)
+		}
+	}
+}
+
 // One fact tied to every question closes at most one, and only once a
 // second page or a page at the source backs it, so a run does not stop
 // after its first page. Research again on a story whose questions are
@@ -1106,7 +1445,9 @@ func TestOneFactDoesNotCloseEveryQuestion(t *testing.T) {
 	t.Parallel()
 	s, items := story()
 	read := pages{"https://github.com/ethereum/pm/issues/1": {Text: "Agenda: devnet 3 launched with every change of the fork, and the next call is on Thursday."}}
-	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
+	m := &model{narrow: keepAll, plan: func(user string) string {
+		return `{"open":[` + answered(user, 2, "devnet 3 launched") + `],"own":[]}`
+	}, note: func(user string) string {
 		switch {
 		case strings.Contains(user, "Page: https://news.example/devnet"):
 			return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[1,2,3]}],"links":[],"note":"news"}`
@@ -1363,7 +1704,7 @@ func TestEveryListOfAnAnswerHasAnEnd(t *testing.T) {
 		}
 	}
 	st := &state{res: &store.Research{Questions: []store.Question{{ID: 1, Text: "Who?", State: store.QuestionOpen}}}}
-	for name, schema := range map[string]string{"note": noteSchema, "narrow": narrowSchema(true, 0, 32), "plan": st.askSchema(ownOpen), "tell": tellSchema, "split": splitSchema} {
+	for name, schema := range map[string]string{"note": noteSchema(12), "why": whySchema(12), "narrow": narrowSchema(true, 0, 32), "plan": st.askSchema(ownOpen), "tell": tellSchema, "split": splitSchema} {
 		var v any
 		if err := json.Unmarshal([]byte(schema), &v); err != nil {
 			t.Fatalf("%s: %v", name, err)
@@ -1783,6 +2124,38 @@ func TestAFullFileCutsWhatAnswersNothingFirst(t *testing.T) {
 	}
 }
 
+// A file full of facts that each answer something, as the first research of
+// a story leaves it, still takes what is found for a note written since, and
+// not the sentence that states no number of a how much.
+func TestAFullFileTakesWhatAnswersTheNote(t *testing.T) {
+	t.Parallel()
+	full := &store.Research{Questions: []store.Question{
+		{ID: 1, Text: "What exactly happened?", State: store.QuestionAnswered},
+		{ID: 2, Text: "How big is the server for Nethermind?", Note: true, Subject: []string{"Nethermind"}, State: store.QuestionOpen},
+	}}
+	for i := range maxFacts {
+		full.Facts = append(full.Facts, store.Fact{ID: i + 1, Quote: "fact " + strconv.Itoa(i+1), Page: "https://a.example"})
+		full.Questions[0].Answer = append(full.Questions[0].Answer, i+1)
+	}
+	full.Facts[maxFacts-1].Joins = store.JoinsReason
+	st := &state{res: full, told: func(string) bool { return false }, titles: map[string]string{}}
+	m := &model{narrow: func(string) string { return `{"core":"c","drop":[],"same":[]}` }}
+	pool := []store.Fact{
+		{ID: maxFacts + 1, Quote: "Nethermind now fits on an ordinary server.", Page: "https://b.example"},
+		{ID: maxFacts + 2, Quote: "Nethermind takes 2.3 TB on disk.", Page: "https://b.example"},
+	}
+	got, err := Run{Model: m.ask}.narrow(context.Background(), st, pool, map[int][]int{2: {maxFacts + 1, maxFacts + 2}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(full.Facts, func(f store.Fact) bool { return f.Joins != "" }) {
+		t.Error("a fact for the note took the place of why the story happened")
+	}
+	if last := full.Facts[len(full.Facts)-1].ID; len(full.Facts) != maxFacts || last != maxFacts+2 || got != (sorted{added: 1, cut: 2}) {
+		t.Errorf("a full file kept %d facts, the last %d, %+v, want %d and the one that says how big", len(full.Facts), last, got, maxFacts)
+	}
+}
+
 // The plan is asked with each fact once, by its id, without the quotes
 // and pages a draft is shown, issue 188.
 func TestThePlanReadsEachFactOnce(t *testing.T) {
@@ -1843,8 +2216,10 @@ func TestADataStoryReadsWhatMovedItsFindingFirst(t *testing.T) {
 	if len(asked) != 1 || asked[0] != "f" || read[breakdown] {
 		t.Errorf("the breakdown was asked for %v and read from the web %v, want asked once for the finding and never read", asked, read[breakdown])
 	}
+	// The page as it reads without the numbers of its lines.
+	numbered := regexp.MustCompile(`\n\d+\. `)
 	for _, page := range []string{apps, others} {
-		if !slices.ContainsFunc(noted, func(u string) bool { return strings.Contains(u, page) }) {
+		if !slices.ContainsFunc(noted, func(u string) bool { return strings.Contains(numbered.ReplaceAllString(u, " "), page) }) {
 			t.Errorf("no page noted says %q of the finding: %q", page, noted)
 		}
 	}
@@ -1980,7 +2355,7 @@ func TestEveryPageIsAskedWhyTheStoryHappened(t *testing.T) {
 			return of(user, whys, `{"why":[]}`)
 		}, tied: tiedBy("test the fix", "a split", "Devnet 3 starts because the fix of the split of devnet 2 needs a test."), plan: func(string) string {
 			// The plan takes the first fact for the answer to everything.
-			return `{"open":[{"question":1,"facts":[1]},{"question":2,"facts":[1]}],"own":[]}`
+			return `{"open":[{"question":1,"says":"yes","facts":[1]},{"question":2,"says":"yes","facts":[1]}],"own":[]}`
 		}}
 		run := Run{Model: m.ask, Read: pages{call: {Text: c.text}}.read, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return day }}
 		res, got, err := run.Research(context.Background(), s, items)
@@ -2265,7 +2640,7 @@ func TestAListOfHeadlinesIsReadLast(t *testing.T) {
 // the questions it may answer, as the user chose on 19 December 2026,
 // since writing them out again took most of the model's time. The plan
 // reads those questions in place of a reason.
-func TestANoteWritesQuotesAndThePlanSeesWhatALinkMayAnswer(t *testing.T) {
+func TestANotePointsAtLinesAndThePlanSeesWhatALinkMayAnswer(t *testing.T) {
 	t.Parallel()
 	s, items := story()
 	var plans, narrows []string
@@ -2286,8 +2661,8 @@ func TestANoteWritesQuotesAndThePlanSeesWhatALinkMayAnswer(t *testing.T) {
 	if _, _, err := run.Research(context.Background(), s, items); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(noteSchema, "says") {
-		t.Errorf("the note's schema still asks for a retelling: %s", noteSchema)
+	if strings.Contains(noteSchema(12), "says") {
+		t.Errorf("the note's schema still asks for a retelling: %s", noteSchema(12))
 	}
 	seen := false
 	for _, p := range plans {
@@ -2384,21 +2759,25 @@ func TestKeepPagesIsGivenEveryPageTheModelIsGiven(t *testing.T) {
 // was not about the story, and neither are its accounts.
 func TestAPageWithAFactKeepsTheAccountsItLinksTo(t *testing.T) {
 	t.Parallel()
-	const one, two = "https://a.example/one", "https://b.example/two"
+	const one, two, three = "https://a.example/one", "https://b.example/two", "https://c.example/three"
 	items := []store.Item{{ID: "i", Kind: "article", URL: one, Title: "A fork", At: day, Text: "A fork is coming."}}
 	s := store.Story{ID: "s", Items: []string{"i"}, Headline: "A fork is coming"}
 	m := &model{plan: noPlan, narrow: keepAll, note: func(user string) string {
 		if strings.Contains(user, "Page: "+one) {
 			return `{"facts":[{"quote":"The fork ships on 3 March.","answers":[1]}],"links":[{"n":1,"for":[2]}],"note":"the date"}`
 		}
-		return `{"facts":[],"links":[],"note":"nothing"}`
+		if strings.Contains(user, "Page: "+two) {
+			return `{"facts":[],"links":[{"n":1,"for":[2]}],"note":"nothing"}`
+		}
+		// A fact lost on its way ties the page to the story no more than none.
+		return `{"facts":[{"line":99,"answers":[2]}],"links":[],"note":"lost"}`
 	}}
 	run := Run{Model: m.ask, Questions: []string{"When?", "Who?"}, Now: func() time.Time { return day },
 		Read: func(_ context.Context, link string) (Page, error) {
 			if link == one {
 				return Page{Link: one, Text: "The fork ships on 3 March. It is a long page about the fork and when it ships.", Links: []string{two}, Profiles: []string{"https://x.com/forkteam"}}, nil
 			}
-			return Page{Link: link, Text: "Something else entirely, on another page.", Profiles: []string{"https://x.com/publisher"}}, nil
+			return Page{Link: link, Text: "Something else entirely, on another page.", Links: []string{three}, Profiles: []string{"https://x.com/publisher"}}, nil
 		}}
 	res, _, err := run.Research(context.Background(), s, items)
 	if err != nil {
@@ -2408,10 +2787,12 @@ func TestAPageWithAFactKeepsTheAccountsItLinksTo(t *testing.T) {
 	for _, r := range res.Trail {
 		kept[r.Link] = r.Profiles
 	}
-	if _, ok := kept[two]; !ok {
-		t.Fatalf("the second page was not read: %+v", res.Trail)
+	for _, link := range []string{two, three} {
+		if _, ok := kept[link]; !ok {
+			t.Fatalf("%s was not read: %+v", link, res.Trail)
+		}
 	}
-	if !slices.Equal(kept[one], []string{"https://x.com/forkteam"}) || kept[two] != nil {
+	if !slices.Equal(kept[one], []string{"https://x.com/forkteam"}) || kept[two] != nil || kept[three] != nil {
 		t.Errorf("the trail keeps the accounts %q, want only the page with a fact's", kept)
 	}
 }
