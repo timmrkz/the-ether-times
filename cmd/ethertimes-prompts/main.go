@@ -113,6 +113,9 @@ func run(ctx context.Context, w io.Writer, o options) error {
 	if folder.Bare {
 		fmt.Fprintln(w, "This report does not say what Settings says to the language model, so the questions are made of what the app comes with, not of your editorial brief and house style.")
 	}
+	if o.prompt != prompts.Write {
+		fmt.Fprint(w, folder.Judged())
+	}
 	for _, name := range names {
 		if err := test(ctx, w, o, folder, name); err != nil {
 			return err

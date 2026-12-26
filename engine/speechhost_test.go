@@ -90,6 +90,40 @@ func TestTheSpeechModelGivenUpWaitsForTheHearing(t *testing.T) {
 	}
 }
 
+// The model a dictation heard with is closed and loaded again the next time
+// it is kept, once, and never under a dictation: the memory its passes took
+// is only given back with it, issue 631. The dictation that lets go of it
+// waits for neither.
+func TestADictationLeavesAFreshSpeechModel(t *testing.T) {
+	t.Parallel()
+	var c countedSpeech
+	e := speechEngine(NewMachine(afero.NewMemMapFs()), &c)
+	keep := func(when string, wantLoaded bool, loads, closes int32) {
+		t.Helper()
+		loaded, err := e.keepSpeech(context.Background(), "speech")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if loaded != wantLoaded || c.loads.Load() != loads || c.closes.Load() != closes {
+			t.Errorf("%s: loaded %v, %d loads and %d closes, want %v, %d and %d", when, loaded, c.loads.Load(), c.closes.Load(), wantLoaded, loads, closes)
+		}
+	}
+	keep("at the start", true, 1, 0)
+	keep("asked again with nothing heard", false, 1, 0)
+	rec, release, err := e.Speech(context.Background(), "speech")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keep("while a dictation holds it", false, 1, 0)
+	rec.Recognize(nil, SampleRate)
+	release()
+	if got := c.closes.Load(); got != 0 {
+		t.Errorf("the dictation closed the model itself, %d times", got)
+	}
+	keep("after the dictation", true, 2, 1)
+	keep("asked again after that", false, 2, 1)
+}
+
 // Hearings, keeps and gives up from several goroutines at once, the way
 // the jobs, the keeper and the settings reach it, leave every model
 // loaded closed once nobody holds one and none is kept, and none closed
@@ -109,6 +143,12 @@ func TestTheSpeechModelIsSharedByHearingsAtOnce(t *testing.T) {
 				m.KeepNoSpeech()
 			case 2:
 				hearOnce(t, e, "other")
+			case 3:
+				if _, release, err := e.Speech(context.Background(), "speech"); err != nil {
+					t.Error(err)
+				} else {
+					release()
+				}
 			default:
 				hearOnce(t, e, "speech")
 			}

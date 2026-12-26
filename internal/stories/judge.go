@@ -131,6 +131,15 @@ func judgeFormat(shares []store.Share) string {
 // report is named as news since Tim picked a post that one is out, 22
 // December 2026: Gemma 4 E4B gave it 1 before and 2 since, 3 with its
 // numbers, and left an advert, a teaser and an outlook of prices at 1.
+//
+// It calls 15 to 57 news stories a day good for the 8 places of a brief,
+// issue 608, and a stricter wording is no cure. On 26 December 2026 Gemma 4
+// 26B was asked about 63 stories Tim had decided on, with the score's rules
+// first and the scale from 5 down to 1, and again with the 8 places and "one
+// story in 20" named too. A 4 went to 48 and 40 % of the stories he sent in
+// place of 69 %, and to 48 and 43 % of those the judge had proposed and he
+// left out in place of 68 %: both fell alike. The words tell news from what
+// is none. Which of the news he wants, they do not know.
 const scoreScale = "score: from 1 to 5, how much the readers the brief is for need to know it today. " +
 	"News is something that happened or was decided: a launch, an upgrade or the date of one, a hack or a flaw found, a vote passed, a ruling or a rule, a company coming or going, a sum or a number that moved far or set a record, a research report or a study out with results of its own, even when its post only says that it is out. " +
 	"1 is no news at all: an opinion, a discussion, a question or a call for help, a reply in a thread, a podcast, a video or an interview, an advert or a call to sign up, a welcome or a regular update. " +
@@ -448,10 +457,26 @@ const Examples = 12
 // exampleMost is the most letters of one part of an example.
 const exampleMost = 160
 
+// AppsPicks is the stories of briefs the app took in by itself, by the log,
+// see store.TakenByApp, but for those Tim bookmarked: a bookmark of a story
+// already in the brief writes no line, see review.TakeBookmarked.
+func AppsPicks(briefs []store.Brief, log []store.Decision) map[string]bool {
+	app := store.TakenByApp(log)
+	for _, b := range briefs {
+		items := Items(&b)
+		for _, s := range b.Stories {
+			if app[s.ID] && pickedIn(s, items) != "" {
+				delete(app, s.ID)
+			}
+		}
+	}
+	return app
+}
+
 // Decisions is Tim's own decisions so far, as the model reads them with
 // the brief: up to Examples stories he took into a brief, the newest
-// first, and as many he rejected, those with his reason first, then the
-// newest. briefs are the newest first, and a story in more than one of
+// first and the app's own picks last, and as many he rejected, those with
+// his reason first, then the newest. briefs are the newest first, and a story in more than one of
 // them counts once. Empty when he decided on nothing yet.
 //
 // A story a brief ran is one he took, whatever a later brief says of it.
@@ -472,7 +497,12 @@ const exampleMost = 160
 //
 // A data story is left out, since Go scores those, see byNumbers, and the
 // judge reads none.
-func Decisions(briefs []store.Brief) string {
+//
+// app is the stories the app took in by itself, see AppsPicks. They
+// come after every one Tim took in, since they are the judge's own picks,
+// which he only left there: of the 12 the judge read as accepted on 22 to 24
+// December 2026, 8, 7 and 6 were, so it learned its own taste, issue 609.
+func Decisions(briefs []store.Brief, app map[string]bool) string {
 	// skip is the stories that are no example: a data story, and one of
 	// Tim's own, which is no verdict on what the app found and whose note
 	// is the story itself, not his reason.
@@ -507,6 +537,9 @@ func Decisions(briefs []store.Brief) string {
 			}
 		}
 	}
+	slices.SortStableFunc(accepted, func(a, b store.Story) int {
+		return cmp.Compare(boolInt(app[a.ID]), boolInt(app[b.ID]))
+	})
 	slices.SortStableFunc(rejected, func(a, b store.Story) int {
 		return cmp.Compare(boolInt(b.Note != ""), boolInt(a.Note != ""))
 	})

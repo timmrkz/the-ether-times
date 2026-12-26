@@ -183,7 +183,7 @@ func TestOldNewsIsNoExampleForTheJudge(t *testing.T) {
 		{ID: "a", Headline: "A meme coin", State: store.StateReject},
 		{ID: "b", Headline: "Truebit drained", State: store.StateReject, Research: &store.Research{Happened: &store.Happened{On: on("2026-01-08")}}},
 	}}
-	if got := Decisions([]store.Brief{b}); !strings.Contains(got, "A meme coin") || strings.Contains(got, "Truebit") {
+	if got := Decisions([]store.Brief{b}, nil); !strings.Contains(got, "A meme coin") || strings.Contains(got, "Truebit") {
 		t.Errorf("the judge reads %s", got)
 	}
 }

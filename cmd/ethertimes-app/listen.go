@@ -454,7 +454,12 @@ func (f *EtherTimes) Listen(who string) (int, error) {
 	}
 	every := cmp.Or(l.every, listenEvery)
 	quiet := cmp.Or(l.quiet, listenQuiet)
-	l.running.Go(func() { l.write(r, dir, every, quiet) })
+	l.running.Go(func() {
+		l.write(r, dir, every, quiet)
+		// The speech model it heard with is loaded afresh, which gives back
+		// the memory its passes took, see KeepSpeech.
+		f.keeping.ask()
+	})
 	l.running.Go(func() { l.measure(r) })
 	_, opens := trace.Start(r.ctx, "open the microphone")
 	err = l.asks().may()
