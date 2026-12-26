@@ -1,0 +1,62 @@
+{
+ "users": [
+  {
+   "id": 1,
+   "username": "alice",
+   "name": "Alice"
+  }
+ ],
+ "topic_list": {
+  "per_page": 30,
+  "topics": [
+   {
+    "id": 9,
+    "title": "Welcome to the forum",
+    "slug": "welcome-to-the-forum",
+    "created_at": "2025-01-01T00:00:00.000Z",
+    "pinned": true,
+    "closed": false,
+    "visible": true,
+    "excerpt": "",
+    "posters": [
+     {
+      "user_id": 1,
+      "description": "Original Poster, Most Recent Poster"
+     }
+    ]
+   },
+   {
+    "id": 106,
+    "title": "Emergency: withdrawals are paused",
+    "slug": "emergency-withdrawals-are-paused",
+    "created_at": "2026-12-08T10:00:00.000Z",
+    "pinned": true,
+    "closed": false,
+    "visible": true,
+    "excerpt": "",
+    "posters": [
+     {
+      "user_id": 1,
+      "description": "Original Poster, Most Recent Poster"
+     }
+    ]
+   },
+   {
+    "id": 105,
+    "title": "Topic 105",
+    "slug": "topic-105",
+    "created_at": "2026-12-08T09:00:00.000Z",
+    "pinned": false,
+    "closed": false,
+    "visible": true,
+    "excerpt": "",
+    "posters": [
+     {
+      "user_id": 1,
+      "description": "Original Poster, Most Recent Poster"
+     }
+    ]
+   }
+  ]
+ }
+}
