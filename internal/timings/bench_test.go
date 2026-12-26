@@ -1,6 +1,7 @@
 package timings
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -8,9 +9,12 @@ import (
 
 // weeks are the timings of five weeks as the busiest day so far wrote
 // them: four Collects of 210 sources and 200 stories, and twenty
-// researches, about 1 MB a day.
+// researches, about 1 MB a day, with what the app took of the Mac.
 func weeks() string {
-	f := &file{app: "a"}
+	f := &file{app: "a", mac: func(at time.Time, _ string, _ bool) string {
+		used := at.Sub(noon.AddDate(0, 0, -36)).Milliseconds()
+		return fmt.Sprintf(`"app_mb":%d,"window_mb":300,"app_cpu_ms":%d,"window_cpu_ms":%d`, 800+used%500, used/50, used/90)
+	}}
 	read := make([]int64, 210)
 	for i := range read {
 		read[i] = int64(200 + i*40)

@@ -8,7 +8,7 @@ import { card, change, inSeconds, outLine, runOf, seconds, shares, shownRuns, sp
 const measure = (more: Partial<Measure>): Measure => ({ key: "judge", unit: "ms", usual: 1000, daily: false, more: true, points: [], ...more });
 const run = (more: Partial<TimedRunRow>): TimedRunRow => ({ key: "a/1", name: "collect", began: 0, ms: 1000, end: "done", build: "", story: "", sources: 0, found: 0, judged: 0, model: 0, waited: 0, ...more });
 const step = (more: Partial<StepSum>): StepSum => ({ name: "read a source", source: 0, times: 1, usual: 1, high: 1, most: 1, all: 1, failed: 0, parts: [], ...more });
-const page = (more: Partial<PerformancePage>): PerformancePage => ({ runs: [], measures: [], out: [], steps: [], asks: [], work: [], behind: [], sources: { 1: "Lido", 2: "Aave" }, stories: { s1: "Fork is live" }, ...more });
+const page = (more: Partial<PerformancePage>): PerformancePage => ({ runs: [], measures: [], out: [], steps: [], asks: [], work: [], behind: [], starts: [], sources: { 1: "Lido", 2: "Aave" }, stories: { s1: "Fork is live" }, ...more });
 
 describe("a time", () => {
   it("is always seconds, with three figures", () => {
@@ -44,12 +44,15 @@ describe("a card", () => {
 });
 
 describe("what stands out", () => {
-  const line = (more: Partial<Outlier>) => outLine({ kind: "far", name: "judge", source: 0, ms: 5000, of: 9000, usual: 1000, times: 1, run: "a/7", at: 0, ...more }, page({}));
+  const line = (more: Partial<Outlier>) => outLine({ kind: "far", name: "judge", source: 0, ms: 5000, mb: 0, of: 9000, usual: 1000, times: 1, run: "a/7", at: 0, ...more }, page({}));
   it("says what it was and goes to its run", () => {
     expect(line({})).toMatchObject({ what: "Judging took far longer than usual", amount: "5.00 s, usually 1.00 s", to: { tab: "runs", run: "a/7" } });
     expect(line({ kind: "held", source: 1 })).toMatchObject({ what: "Lido held up a Collect", amount: "5.00 s of 9.00 s" });
     expect(line({ kind: "slot", name: "find sources and research" })).toMatchObject({ what: "An ask of the language model waited behind Find sources and Research" });
     expect(line({ kind: "failed", name: "research", times: 3 }).when).toMatch(/^3 times, the last /);
+  });
+  it("goes to its day on Mac for what leaves memory behind", () => {
+    expect(line({ kind: "keeps", name: "dictate", mb: 1061.4, times: 5, at: Date.UTC(2026, 11, 24, 12) })).toMatchObject({ what: "Dictate leaves memory behind until the app closes", amount: "up to 1,061 MB", when: "in 5 starts of the app", to: { tab: "mac", day: "24 Dec" } });
   });
   it("goes to the sources for one that is slow every time", () => {
     expect(line({ kind: "slowest", source: 9, times: 6, of: 7 })).toMatchObject({ what: "A source since removed is the slowest source of most Collects", when: "6 of 7 Collects", to: { tab: "steps", step: "read a source" } });

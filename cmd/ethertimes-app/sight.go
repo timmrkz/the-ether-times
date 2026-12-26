@@ -97,10 +97,11 @@ func watchSight(window *application.WebviewWindow) {
 	}
 	s := &sight{}
 	tell := func(*application.WindowEvent) {
-		used := application.InvokeSyncWithResult(func() cpuUse {
-			return webCPU(window.NativeWindow())
+		used := cpuUse{app: ownUse().cpu}
+		application.InvokeSync(func() {
+			web, gpu := webProcesses(window.NativeWindow())
+			used.web, used.gpu = useOf(web).cpu, useOf(gpu).cpu
 		})
-		used.app = ownCPU()
 		change, ok := s.seen(window.IsVisible(), time.Now(), used)
 		if !ok {
 			return

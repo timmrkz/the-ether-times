@@ -3,8 +3,9 @@
 // as the app does: the page says so while nothing was timed, a read that
 // fails in its place, a Collect it runs itself is there once it is done,
 // on the cards, in the list of runs with its steps, in the table of steps
-// down to the source it read and what the language model was asked, and the
-// brief once it went out is counted on Briefs.
+// down to the source it read and what the language model was asked, the
+// memory the app held is on Mac with the Collect under it, and the brief
+// once it went out is counted on Briefs.
 // The numbers themselves are tested in internal/timings. See The walks in
 // docs/TESTING.md.
 //
@@ -94,6 +95,12 @@ try {
   });
   expect(card.bars === 1 && card.corner === "" && card.sub.startsWith("a story, ") && !card.sub.includes("usually"), `after one Collect, Judging says ${JSON.stringify(card)}`);
 
+  say("No box comes up behind the bar at the right end under the pointer, the one the card stands on");
+  const last = page.locator('[data-log="Run of Judging"]').last();
+  await last.hover();
+  const behind = await last.evaluate((b) => ({ hovered: b.matches(":hover"), box: getComputedStyle(b).backgroundColor }));
+  expect(behind.hovered && behind.box === "rgba(0, 0, 0, 0)", `under the pointer the last bar is ${JSON.stringify(behind)}`);
+
   say("A press on a bar opens its run on Runs, with what its time was spent on and its steps, and the pointer on a step says what it was and how long it took");
   await page.locator('[data-log="Run of Reading the sources"]').first().click();
   await here.locator(".one h2").waitFor();
@@ -127,6 +134,19 @@ try {
   expect(asked.some((a) => /judge/i.test(a)), `the language model was asked ${asked.join(" | ")}`);
   await tab("model");
   expect((await here.locator(".cards .stat").count()) === 4, "Model does not have its four cards");
+
+  say("Mac draws the day: the memory the app held, which the pointer reads out, and the Collect under it, whose bar opens it on Runs");
+  await tab("mac");
+  await here.getByText("1,150 MB at most, 1,150 MB at the last reading, 1 start of the app").waitFor();
+  const memory = await here.locator('.stat:has([data-log="Run of Memory"]) .value').innerText();
+  expect(memory === "1,150 MB", `the card of the memory says ${memory}`);
+  await here.locator(".stretch").last().hover();
+  await until(() => /: the app 900 MB, its page 250 MB$/.test(document.querySelector(".says").textContent));
+  const ran = here.locator('.runs [data-log="Run of Collect"]');
+  await ran.focus();
+  await page.keyboard.press("Enter");
+  await here.locator(".one h2").waitFor();
+  expect((await here.locator(".one h2").innerText()) === head, "the bar of the Collect on Mac opened another run");
 
   say("Briefs counts the brief once it went out: a story taken in and drafted on Today is on its eight cards, a bar each, and in the table under them, kept as the model wrote it");
   await goTo("Today");

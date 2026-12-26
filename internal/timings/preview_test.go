@@ -27,6 +27,10 @@ func aWeek() *file {
 		for half := range 2 {
 			i := 14 - 2*d + half
 			at := noon.AddDate(0, 0, -d).Add(time.Duration(1+half*7) * time.Hour)
+			// The app is opened twice a day, before each Collect.
+			opened := at.Add(-time.Duration(60-50*half) * time.Minute)
+			f.app, f.mac = fmt.Sprintf("a%d", i+1), aMac(opened, at.Add(33*time.Minute+10*time.Second), d)
+			f.ran(opened, step{name: loading, ms: vary(7800, 2600, i)})
 			read := make([]int64, 48)
 			for s := range read {
 				read[s] = vary(300+int64(s)*180, 900, s+i)
@@ -71,17 +75,48 @@ func aWeek() *file {
 			drafts.in[0].more = behind(found)
 			f.ran(at.Add(30*time.Minute), step{name: "write", ms: drafts.ms + 14_000, more: `"story":"s2"`, in: []step{{name: "write the drafts", at: 1500, ms: drafts.ms, in: []step{drafts}},
 				{name: "check the facts", at: 1500 + drafts.ms, ms: 12_000, in: []step{ask("the fact check", 1500+drafts.ms, 0, 2000, 10_000)}}}})
+			for n := range 2 {
+				at := at.Add(time.Duration(33+3*n) * time.Minute)
+				rest := vary(230, 90, i+n)
+				f.ran(at, step{name: "dictate", ms: 14_000 + rest, in: []step{{name: "open the microphone", ms: 210}, {name: "load the speech model", at: 210, ms: 1}, {name: "write down the rest", at: 14_000, ms: rest}}})
+			}
 			f.ran(at.Add(40*time.Minute), step{name: "polish", ms: vary(7000, 4000, i), more: `"story":"s3"`, in: []step{ask("the polish of a card", 200, 0, 1200, 5000)}})
 		}
 		f.ran(noon.AddDate(0, 0, -d).Add(9*time.Hour), step{name: "find sources", ms: vary(310_000, 60_000, d), more: `"after":false`, in: []step{{name: "follow the trails", ms: 40_000}, {name: "ask the sites", at: 40_000, ms: 180_000, more: `"sites":48`}, {name: "read what was found", at: 220_000, ms: 80_000}}})
-		f.ran(noon.AddDate(0, 0, -d), step{name: "load the language model", ms: vary(7800, 2600, d)})
 	}
 	return f
 }
 
 // behind is what an ask says of the run it waited behind.
 func behind(run string) string {
-	return fmt.Sprintf(`"behind":%q`, strings.TrimPrefix(run, "a/"))
+	return fmt.Sprintf(`"behind":%q`, run[strings.Index(run, "/")+1:])
+}
+
+// aMac is what the app took of the Mac over one start: more while a Collect
+// or a research runs, 520 MB that stay from the first Dictate on, and on
+// one day a processor that never comes to rest.
+func aMac(opened, dictated time.Time, d int) func(time.Time, string, bool) string {
+	return func(at time.Time, name string, run bool) string {
+		open := at.Sub(opened)
+		mb := 760 + int64(d*13) + open.Milliseconds()/60_000%7*6
+		switch {
+		case !run && name == "work on the stories":
+			mb += 410
+		case !run && name == "read the sources":
+			mb += 180
+		case !run:
+			mb += 90
+		}
+		if at.After(dictated) {
+			mb += 520
+		}
+		share := 0.006 + 0.002*float64(d%4)
+		if d == 2 {
+			share = 0.21
+		}
+		cpu := int64(float64(open.Milliseconds()) * share)
+		return fmt.Sprintf(`"app_mb":%d,"window_mb":%d,"app_cpu_ms":%d,"window_cpu_ms":%d`, mb, 240+open.Milliseconds()/3_600_000*9, 900+cpu, 400+cpu/3)
+	}
 }
 
 // waitsBehind has every ask in steps wait behind run.

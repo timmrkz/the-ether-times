@@ -1429,7 +1429,7 @@ try {
   expect(then.map((c) => c[0]).join("|") === "2 of 4|1|$0.03|1.4 cents" && then.every((c) => / to /.test(c[1])), `the week before says ${JSON.stringify(then)}`);
   const answersThen = (await listedNow()).map((q) => q[4]).sort().join("|");
   expect(answersThen === "Answered|In a draft|Not found|Not found", `under 2 of 4 the questions say ${answersThen}`);
-  expect((await page.$$eval('[aria-label="Open questions"] .point.on', (all) => all.length)) === 4, "the week picked is not marked on every card");
+  expect((await page.$$eval('[aria-label="Open questions"] .point.kept', (all) => all.length)) === 4, "the week picked is not marked on every card");
   await barsOf(0).last().click();
   await until((was) => document.querySelector('[aria-label="Open questions"] .value').textContent.trim() === was, answers[0]);
 

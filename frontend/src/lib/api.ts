@@ -1028,6 +1028,9 @@ export interface PerformancePage {
   asks: StepSum[];
   work: StepSum[];
   behind: StepSum[];
+  // Each start of the app in those days with what it took of the Mac, the
+  // newest first.
+  starts: MacStart[];
   sources: Record<string, string>;
   stories: Record<string, string>;
 }
@@ -1070,11 +1073,31 @@ export interface StepSum {
 // that higher is better, and usual is 0 until there is enough to say.
 export interface Measure {
   key: string;
-  unit: "ms" | "tokens" | "percent";
+  unit: "ms" | "tokens" | "percent" | "mb";
   daily: boolean;
   more: boolean;
   usual: number;
   points: MeasurePoint[];
+}
+
+// One start of the app: a reading of its memory at each run and each part
+// of one, the stretches in which nothing ran with how much of a core the
+// app used, and the runs that left memory behind until the app closed.
+export interface MacStart {
+  app: string;
+  build: string;
+  taken: MacTaken[];
+  rests: { from: number; to: number; percent: number }[];
+  kept: { run: string; name: string; at: number; mb: number }[];
+}
+
+export interface MacTaken {
+  at: number;
+  appMB: number;
+  windowMB: number;
+  name: string;
+  begins: boolean;
+  run: string;
 }
 
 export interface MeasurePoint {
@@ -1087,10 +1110,12 @@ export interface MeasurePoint {
 
 // One thing that stands out, at its worst, see outliers.go.
 export interface Outlier {
-  kind: "held" | "slowest" | "line" | "slot" | "far" | "failed" | "cut";
+  kind: "held" | "slowest" | "line" | "slot" | "far" | "failed" | "cut" | "keeps";
   name: string;
   source: number;
   ms: number;
+  // The memory a run left behind, for keeps alone.
+  mb: number;
   of: number;
   usual: number;
   times: number;

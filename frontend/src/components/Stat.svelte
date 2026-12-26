@@ -72,7 +72,7 @@
   </div>
   <div class="bars" style:--places={places} role="presentation" onpointerleave={() => onover(-1)}>
     {#each bars as b, i (i)}
-      <button class="point" class:on={i === on} class:over={i === over} class:far={b.far} data-log={says} aria-label={b.label} aria-pressed={pressed ? i === on : undefined} onpointerenter={() => onover(i)} onclick={() => onpick(i)}>
+      <button class="point" class:kept={i === on} class:over={i === over} class:far={b.far} data-log={says} aria-label={b.label} aria-pressed={pressed ? i === on : undefined} onpointerenter={() => onover(i)} onclick={() => onpick(i)}>
         <span class="says">{b.says}</span>
         <span class="fill" class:parted={b.parts} style:--share={b.share}>
           {#each b.parts ?? [] as p (p.kind)}<span class="part" data-kind={p.kind} style:--part={p.share}></span>{/each}
@@ -187,7 +187,7 @@
     background: color-mix(in srgb, var(--kind) 70%, var(--ink-2));
   }
 
-  .point.on .part {
+  .point.kept .part {
     background: var(--kind);
   }
 
@@ -210,7 +210,9 @@
   }
 
   /* The bar the pointer is on is told by itself and by the numbers over
-     it, not by a box behind it. */
+     it, not by a box behind it. The one kept is named kept and not on, the
+     name app.css has for a button switched on, whose wash stood behind it
+     under the pointer and behind no other bar. */
   .point:hover {
     background: transparent;
   }
@@ -219,7 +221,7 @@
     background: color-mix(in srgb, var(--text) 45%, transparent);
   }
 
-  .point.on .fill {
+  .point.kept .fill {
     background: var(--text);
   }
 
@@ -227,12 +229,12 @@
     background: color-mix(in srgb, var(--warn) 70%, transparent);
   }
 
-  .point.far.on .fill,
+  .point.far.kept .fill,
   .point.far.over .fill {
     background: var(--warn);
   }
 
-  .point.on .says,
+  .point.kept .says,
   .point.over .says {
     color: var(--text);
   }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"math"
 	"os"
@@ -95,6 +96,8 @@ func bubbleLog(t *testing.T) func() []map[string]any {
 	t.Helper()
 	_, read := testLog(t)
 	theLog.line(zerolog.InfoLevel, "test").Msg("the log is open")
+	_, open := startTimed(t.Context(), "the timings are open", false)
+	open.End(nil)
 	return read
 }
 
@@ -1377,4 +1380,78 @@ func TestListeningFindsTheInstalledSpeechModel(t *testing.T) {
 	if _, err := f.Listen("report#1"); err == nil || err == errNoSpeechModel {
 		t.Errorf("with the speech model in its usual place Listen gives %v, want it to reach the microphone", err)
 	}
+}
+
+// Dictate is a run of its own, from the press to the last words written
+// down, and one that was dropped was stopped. No word that was said is in
+// the timings.
+//
+// On the real disk: lumberjack writes the timings and knows only the disk.
+func TestDictateIsTimed(t *testing.T) {
+	// Not parallel: bubbleLog points the program's one log at this test.
+	bubbleLog(t)
+	path := theLog.file.Filename
+	synctest.Test(t, func(t *testing.T) {
+		f := listenTo(t, tone(3))
+		if _, err := f.Listen("report#1"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.StopListening(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.Listen("report#1"); err != nil {
+			t.Fatal(err)
+		}
+		// Until its speech model is there.
+		synctest.Wait()
+		f.CancelListening()
+		f.listening.running.Wait()
+		// The app may not use the microphone.
+		f.listening.permission = micSystem{state: func() micPermission { return micUndetermined }, ask: func() bool { return false }}
+		if _, err := f.Listen("report#1"); err == nil {
+			t.Fatal("a microphone the app may not use gave no error")
+		}
+		f.listening.running.Wait()
+		raw, got := timesOf(t, path)
+		want := `the timings are open
+dictate
+  open the microphone
+  load the speech model
+  write down the rest
+dictate, stopped
+  open the microphone
+  load the speech model
+dictate, failed
+  open the microphone, failed
+`
+		if got != want {
+			t.Errorf("the timings are\n%s\nwant\n%s", got, want)
+		}
+		if bytes.Contains(raw, []byte("wort")) {
+			t.Errorf("the timings hold what was said: %s", raw)
+		}
+	})
+}
+
+// A quit while Dictate is on ends its run, or Performance would say after
+// every such quit that a Dictate was cut off.
+//
+// On the real disk: lumberjack writes the timings and knows only the disk.
+func TestQuitEndsADictate(t *testing.T) {
+	// Not parallel: bubbleLog points the program's one log at this test.
+	bubbleLog(t)
+	path := theLog.file.Filename
+	synctest.Test(t, func(t *testing.T) {
+		f := listenTo(t, tone(3))
+		if _, err := f.Listen("note#1"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		f.closeDown()
+		_, got := timesOf(t, path)
+		if !strings.Contains(got, "\ndictate, stopped\n") {
+			t.Errorf("the timings are\n%s\nwant the Dictate stopped", got)
+		}
+		f.listening.running.Wait()
+	})
 }
