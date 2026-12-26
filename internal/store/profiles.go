@@ -5,6 +5,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"ethertimes/engine/runes"
 )
 
 // A profile is an account on X or on Farcaster that the app met in what
@@ -172,7 +174,9 @@ func Suggest(b *Brief, tags Tags, accounts []Account) []Suggestion {
 // mention, those its items, the pages they link to and the pages
 // research read and took a fact from link to, and the accounts of
 // sources the story names, see named. A source's name names it where
-// the account met has none.
+// the account met has none. An item in another language than English, see
+// notEnglish, gives no account: a tag sends the brief's readers to what
+// the account posts, as the user asked on 26 December 2026.
 func MetIn(story Story, items map[string]Item, sources []Account) []Met {
 	names := map[string]string{}
 	for _, a := range sources {
@@ -196,10 +200,13 @@ func MetIn(story Story, items map[string]Item, sources []Account) []Met {
 		}
 		out = append(out, Met{Link: link, Name: name, How: how})
 	}
-	var said []Item
+	var all, said []Item
 	for _, id := range story.Told() {
 		if it, ok := items[id]; ok {
-			said = append(said, it)
+			all = append(all, it)
+			if !notEnglish(it) {
+				said = append(said, it)
+			}
 		}
 	}
 	for _, it := range said {
@@ -233,13 +240,23 @@ func MetIn(story Story, items map[string]Item, sources []Account) []Met {
 			}
 		}
 	}
-	w := wordsOf(story, said)
+	w := wordsOf(story, all)
 	for _, a := range sources {
 		if link, err := ProfileOf(a.Network, a.Handle); err == nil && w.name(a) {
 			add(link, a.Name, MetNamed)
 		}
 	}
 	return out
+}
+
+// tells is how much of an item's text tells its language, in runes. Of
+// the 6,265 texts of a report the first 300 told the same as the whole,
+// but for two, both in another language, that only they showed.
+const tells = 300
+
+// notEnglish says the item is in another language than English.
+func notEnglish(it Item) bool {
+	return runes.NotEnglish(it.Title + "\n" + runes.Prefix(it.Text, tells))
 }
 
 // authorNetwork is the network of the author of an item of kind, PaidX

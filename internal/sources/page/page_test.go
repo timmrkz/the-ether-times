@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"ethertimes/internal/sources"
+	"ethertimes/internal/store"
 )
 
 //go:embed testdata
@@ -314,6 +315,35 @@ func TestAPageKeepsTheAccountsItLinksTo(t *testing.T) {
 	want := []string{"https://x.com/LidoFinance", "https://farcaster.xyz/dwr.eth"}
 	if got := Parse([]byte(doc)).Profiles; !slices.Equal(got, want) {
 		t.Errorf("profiles %q, want %q", got, want)
+	}
+}
+
+// A page in another language gives no accounts: the notice of SBI VC Trade
+// in Japanese had Tags suggest an account that posts in Japanese, report of
+// 26 December 2026. It keeps its text and its links, which research reads.
+func TestAPageInAnotherLanguageGivesNoAccounts(t *testing.T) {
+	t.Parallel()
+	doc := `<html><body><article><p>` + strings.Repeat("国内初の信託型円建てステーブルコインの取扱いを開始します。", 10) +
+		`<a href="https://x.com/sbivc_official">公式X</a></p></article></body></html>`
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(doc)) }))
+	defer srv.Close()
+	read, _, err := (Reader{Client: srv.Client()}).Cites(context.Background(), srv.URL+"/a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for how, l := range map[string]store.Linked{"parsed": Parse([]byte(doc)), "read": read} {
+		if len(l.Profiles) != 0 || !slices.Equal(l.Links, []string{"https://x.com/sbivc_official"}) || l.Text == "" {
+			t.Errorf("%s: profiles %q, links %q, text %q, want no profile and the rest kept", how, l.Profiles, l.Links, l.Text)
+		}
+	}
+}
+
+// A page drawn by JavaScript has its words in its title alone.
+func TestATitleInAnotherLanguageGivesNoAccounts(t *testing.T) {
+	t.Parallel()
+	doc := `<html><head><title>国内初の信託型円建てステーブルコイン</title></head><body>Loading <a href="https://x.com/sbivc_official">X</a></body></html>`
+	if l := Parse([]byte(doc)); len(l.Profiles) != 0 || len(l.Links) != 1 {
+		t.Errorf("profiles %q, links %q, want no profile and the link kept", l.Profiles, l.Links)
 	}
 }
 
