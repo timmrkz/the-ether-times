@@ -168,16 +168,27 @@ func (st site) tellWhole(fetch func(address string) ([]byte, error), p store.Pla
 	return untold
 }
 
-// elsewhere is why f, a move, is not to be told when it did not happen on
-// Ethereum and the chains on it, by ours, the part of its series from there.
-// In a week of December 2026 Lista DEX rose 63 % in all and fell 12 % there.
+// elsewhere is why f is not to be told when it did not happen on Ethereum
+// and the chains on it, by ours, the part of its series from there. In a week
+// of December 2026 Lista DEX rose 63 % in all and fell 12 % there. A record, a
+// year's high or low and a round number have no span of their own, so what led
+// to them is measured over the quiet days before.
 func (f Finding) elsewhere(ours store.Series) string {
 	i := int(f.Day.Sub(ours.First) / (24 * time.Hour))
-	if f.Days == 0 || i < 0 || i >= len(ours.Values) {
+	if i < 0 || i >= len(ours.Values) {
 		return ""
 	}
-	if c, ok := change(ours.Values, i, f.Days); ok && c*f.Change < movedThere*f.Change*f.Change {
-		return fmt.Sprintf("on Ethereum and the layer 2s on it, it went %s, and not %s", signed(c), signed(f.Change))
+	all, days := f.Change, f.Days
+	if days == 0 {
+		days = quiet
+		c, ok := change(f.Series.Values, f.At, days)
+		if !ok || c > 0 != f.Up {
+			return ""
+		}
+		all = c
+	}
+	if c, ok := change(ours.Values, i, days); ok && c*all < movedThere*all*all {
+		return fmt.Sprintf("on Ethereum and the layer 2s on it, it went %s in %d days, and not %s", signed(c), days, signed(all))
 	}
 	return ""
 }

@@ -198,8 +198,9 @@ So:
   half as much, nor a low when the project is at none: "Weekly fees paid to
   Aave V3 at its lowest in a year" was "half of the truth", since Aave V4
   had grown. A move is not told when Ethereum and the chains on it had less
-  than half of it. When the share cannot be read the finding waits for the
-  next Collect, and the log says why.
+  than half of it, and for a record, a year's high or low and a round number
+  the 30 days that led there count. When the share cannot be read the finding
+  waits for the next Collect, and the log says why.
 - A move that ends where the number stood in the month before it began
   says ", after a fall" or ", after a rise" in its title, and its text the
   day and the number. It counts half of all it is scored by, where only
@@ -217,8 +218,8 @@ So:
   numbers alone, drafts had $35 million "near" a record of $802 million, and
   the fact check called none of them red.
 - Told so, Write still headed 2 of 12 drafts with "nears its record", at 69 %
-  and 35 % under it. From a quarter under it on, the check of a draft writes
-  "stays under" in its place, `underRecord` in `internal/stories/backed.go`.
+  and 35 % under it. A rule that put "stays under" there was tried and taken
+  out: it also made "nears record low" into "stays under record low".
 - A share of a list of fewer than twenty is a share of all of it. A kind of
   DEX says what it is.
 

@@ -149,10 +149,21 @@ func TestALowOrAMoveElsewhereIsNotTold(t *testing.T) {
 		}
 	}
 	rise := Finding{Rule: RuleMove, Day: high.Day(i), At: i, Up: true, Change: 0.63, Days: 7, Series: high}
-	for there, why := range map[float64]string{8.8e6: "on Ethereum and the layer 2s on it, it went -12 %, and not +63 %", 12e6: "on Ethereum and the layer 2s on it, it went +20 %, and not +63 %", 15e6: ""} {
+	for there, why := range map[float64]string{8.8e6: "on Ethereum and the layer 2s on it, it went -12 % in 7 days, and not +63 %", 12e6: "on Ethereum and the layer 2s on it, it went +20 % in 7 days, and not +63 %", 15e6: ""} {
 		ours := made(append(calm(400, 10e6, 0), there))
 		if got := rise.elsewhere(ours); got != why {
 			t.Errorf("$%.0f there gives %q, want %q", there, got, why)
+		}
+	}
+	// A year's high, a record and a round number are held against it as well,
+	// by what led to them in 30 days: $10 million to $16 million in all.
+	all := made(append(calm(400, 10e6, 0), 16e6))
+	for _, rule := range []string{RuleRecord, RuleYear, RuleMilestone} {
+		f := Finding{Rule: rule, Day: all.Day(400), At: 400, Up: true, Series: all}
+		for there, why := range map[float64]string{5.3e6: "on Ethereum and the layer 2s on it, it went -12 % in 30 days, and not +60 %", 9e6: ""} {
+			if got := f.elsewhere(made(append(calm(400, 6e6, 0), there))); got != why {
+				t.Errorf("%s: $%.0f there gives %q, want %q", rule, there, got, why)
+			}
 		}
 	}
 }

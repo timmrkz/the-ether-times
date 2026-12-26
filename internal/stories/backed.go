@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -435,48 +434,6 @@ func offScale(text string, pool []amount) bool {
 	})
 }
 
-// underRecord is drafts with every record called near that the sources, a data
-// story's own findings, have far off told as what it is, nil when there is
-// none: "Gnosis Chain activity nears 2023 record" stood over a blurb that
-// said it was 69 percent under it. Of 36 drafts written in a test in December
-// 2026 four had such a headline. The model that checks the facts read over it,
-// and handed it as a doubt left it as it was, so Go puts it right.
-func underRecord(drafts []store.Draft, sources string) []store.Draft {
-	if !farUnder.MatchString(sources) {
-		return nil
-	}
-	out, found := slices.Clone(drafts), false
-	for i, d := range drafts {
-		for _, text := range append([]string{d.Headline}, Sentences(d.Blurb)...) {
-			m := nearRecord.FindStringSubmatchIndex(text)
-			if m == nil {
-				continue
-			}
-			// The word up to the record stays, "2023" of "2023 record".
-			right := text[:m[2]] + under[strings.ToLower(text[m[2]:m[3]])] + text[m[3]:]
-			out[i].Headline = strings.Replace(out[i].Headline, text, right, 1)
-			out[i].Blurb = strings.Replace(out[i].Blurb, text, right, 1)
-			found = true
-		}
-	}
-	if !found {
-		return nil
-	}
-	return out
-}
-
-// farUnder is how a finding says a number is a quarter or more under its
-// record, see ofRecord in internal/sources/data. nearRecord is a sentence that
-// has it near, and under what each of its words becomes.
-var (
-	farUnder   = regexp.MustCompile(`It is (?:(?:2[5-9]|[3-9][0-9]) % under|less than 1 % of) its record`)
-	nearRecord = regexp.MustCompile(`(?i)\b(nears|nearing|near|approaches|approaching|closes in on|close to) (?:[\w'’-]+ ){0,4}(?:records?|highs?|peaks?)\b`)
-	under      = map[string]string{
-		"nears": "stays under", "approaches": "stays under", "closes in on": "stays under",
-		"nearing": "still under", "approaching": "still under", "near": "under", "close to": "under",
-	}
-)
-
 // look asks the check c of its sentences and counts and times it in r. What
 // Go sees by itself comes before the model's word, see settled. It says
 // whether an answer that reads came. A check of no sentence asks nothing.
@@ -588,9 +545,6 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 	ctx, checking := trace.Start(ctx, "check the facts")
 	defer checking.EndWith(&err)
 	c := check(drafts)
-	if right := underRecord(drafts, c.sources); right != nil {
-		drafts, c = right, check(right)
-	}
 	rulings, ok := e.lookTwice(ctx, r, c)
 	if !ok {
 		err, r.CheckEnd = errUnchecked, CheckUnanswered

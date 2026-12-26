@@ -141,8 +141,8 @@ What it cannot say:
   yet.
 
 What goes into a prompt is tested too, like the text a source writes of an
-item. `PROMPTFLAGS="-texts new.json"` names a file that holds, by an item's ID,
-its new `title` and `text`. This checkout is asked with them and main with
+item. `PROMPT=write PROMPTFLAGS="-texts new.json"` names a file that holds, by an
+item's ID, its new `title` and `text`. This checkout is asked with them and main with
 those the report has, and only stories told from such an item are asked about.
 The session makes the file with the code it changed.
 
