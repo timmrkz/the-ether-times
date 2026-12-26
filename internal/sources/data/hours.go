@@ -421,6 +421,7 @@ func (h hourMove) item(ser series, venue string, daily store.Series) store.Item 
 		Text:   text,
 		Kind:   "finding",
 		Stands: h.stands(),
+		Quiet:  h.change < 0,
 	}
 	if len(kept.Values) > 0 {
 		it.Series = &kept

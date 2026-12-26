@@ -226,6 +226,10 @@ So:
 It was wrong if a protocol the user follows goes missing: then half is
 too much to ask.
 
+The same evening the user asked for stories that give hope over those of less
+going on. Those score 2 at most now, see
+[the record of what is queued](2026-12-16-data-stories-queued-by-themselves.md#later-the-same-evening-less-going-on-is-not-queued).
+
 ## What follows
 
 - Faster: about 40 s less model work in a run like the report's, 40 of

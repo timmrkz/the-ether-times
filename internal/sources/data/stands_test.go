@@ -289,3 +289,43 @@ func TestTheBarsOfARequestReachTheWalk(t *testing.T) {
 		}
 	}
 }
+
+// A finding of less going on is quiet, wherever it is found, but for a
+// number of which less is no worse news than more.
+func TestAFindingOfLessGoingOnIsQuiet(t *testing.T) {
+	t.Parallel()
+	if !validatorqueue.kinds["exit-queue"].either || !ultrasound.kinds["supply"].either || validatorqueue.kinds["entry-queue"].either {
+		t.Error("fewer who wait to leave staking and less ETH are no worse news, and fewer who wait to stake are")
+	}
+	low := func(up, either bool) store.Item {
+		s := made([]float64{3, 2, 1})
+		return Finding{Rule: RuleRecord, Day: s.Day(2), At: 2, Up: up, Series: s}.Item(series{Name: "The number", Either: either})
+	}
+	hour := func(change float64) store.Item {
+		return hourMove{at: firstDay, hours: 24, change: change, before: 1, after: 1 + change}.item(series{Name: "ETH", Unit: Price}, "Coinbase", store.Series{})
+	}
+	row := func(way string) store.Item {
+		named := standing{}
+		named.row.Name = "Base"
+		b := board{Key: "fees", Name: "fees", Unit: USD}
+		return b.item("https://defillama.com", firstDay, standout{rule: RuleApart, way: way}, named, nil, nil)
+	}
+	for name, tc := range map[string]struct {
+		it   store.Item
+		want bool
+	}{
+		"a high":                      {low(true, false), false},
+		"a low":                       {low(false, false), true},
+		"a low that is no worse news": {low(false, true), false},
+		"a price up":                  {hour(0.1), false},
+		"a price down":                {hour(-0.1), true},
+		"a row up":                    {row(wayUp), false},
+		"a row down":                  {row(wayDown), true},
+		"a share that shrinks":        {row(wayShrinks), true},
+		"a new leader":                {row(""), false},
+	} {
+		if tc.it.Quiet != tc.want {
+			t.Errorf("%s is quiet: %v, want %v", name, tc.it.Quiet, tc.want)
+		}
+	}
+}

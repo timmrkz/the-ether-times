@@ -618,6 +618,7 @@ func (f Finding) Item(s series) store.Item {
 		Kind:   "finding",
 		Series: &kept,
 		Stands: f.stands(s.floor()),
+		Quiet:  !f.Up && !s.Either,
 	}
 	if f.Days == week && (f.Rule == RuleMove || f.Rule == RuleWeek) {
 		it.Measure, it.Moved = store.MeasureWeek, math.Abs(f.Change)

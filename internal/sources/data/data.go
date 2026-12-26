@@ -53,7 +53,10 @@ type series struct {
 	// Least is the smallest number a finding may be about, or 0 for the
 	// floor of its unit and flow, see least.
 	Least float64
-	parse func(doc []byte) ([]point, error)
+	// Either says less of the number is no worse news than more, see
+	// kind.either.
+	Either bool
+	parse  func(doc []byte) ([]point, error)
 }
 
 // floor is the smallest number a finding in the series may be about.
@@ -125,6 +128,10 @@ type kind struct {
 	// its filling is the news, a queue, so a move may start from under
 	// its floor.
 	empties bool
+	// either says less of what this kind counts is no worse news than more,
+	// like the ETH waiting to leave staking, so its falls are not quiet, see
+	// store.Item.Quiet.
+	either bool
 	// A list, read by boards from one answer, or by pair from two, the
 	// one at address and the one at with. A chart may have with too.
 	boards func(doc []byte) ([]board, error)
@@ -472,7 +479,10 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	known := func(f found) bool { return old(f) || req.Seen != nil && req.Seen(f.item.ID) }
 	// moveTold is what tellWhole made of a move, by its finding's ID, since
 	// a move can be asked for more than once.
-	type wholly struct{ text, untold string }
+	type wholly struct {
+		text, untold string
+		quiet        bool
+	}
 	moveTold := map[string]wholly{}
 	// visitAll visits the places picks, atOnce at a time, and takes the
 	// findings in them that stand out by least or more.
@@ -559,10 +569,10 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 			w, ok := moveTold[f.item.ID]
 			if !ok {
 				w.untold = st.tellWhole(fetch, mv.on, f)
-				w.text = f.item.Text
+				w.text, w.quiet = f.item.Text, f.item.Quiet
 				moveTold[f.item.ID] = w
 			}
-			f.item.Text = w.text
+			f.item.Text, f.item.Quiet = w.text, w.quiet
 			visits[mv.visit].Unproved = cmp.Or(w.untold, visits[mv.visit].Unproved)
 			return w.untold == ""
 		})
@@ -934,7 +944,7 @@ func (st site) visit(fetch func(address string) ([]byte, error), p store.Place, 
 // series is the chart of the place p.
 func (st site) series(p store.Place) series {
 	k := st.kinds[p.Kind]
-	return series{Address: k.address(p.Subject), Name: k.name(p.Name), Page: cmp.Or(p.Page, k.page(p.Subject)), Unit: k.unit, Flow: k.flow, Least: k.least, parse: k.parse}
+	return series{Address: k.address(p.Subject), Name: k.name(p.Name), Page: cmp.Or(p.Page, k.page(p.Subject)), Unit: k.unit, Flow: k.flow, Least: k.least, Either: k.either, parse: k.parse}
 }
 
 // chart gives what stands out in points, the values of the chart of the

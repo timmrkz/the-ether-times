@@ -890,7 +890,10 @@ messages, pull request text, code comments and chat replies.
   the next brief starts with it, note and drafts and all, until the
   user acts on it. A data story is told only when it is right and about
   Ethereum, as the user asked on 26 December 2026: a price once all markets together show it, a
-  protocol's number once half of it is on Ethereum. After each Collect the
+  protocol's number once half of it is on Ethereum. One that says less is
+  going on, or is of an older version of an app hardly anybody uses, stands
+  low and is never queued by itself, as they asked the same day: they want
+  stories that give people hope and say what happens and why. After each Collect the
   app queues the data story that stands out most by itself, and the best stories that can wait a
   day, up to five, as the user chose on 16 December 2026. A story
   that waited five days in Queued without going out, or whose news

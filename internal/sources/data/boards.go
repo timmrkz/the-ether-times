@@ -182,9 +182,9 @@ func (b board) Mover(dashboard string, day time.Time) *mover {
 	}
 	return &mover{move: math.Abs(change), stands: min(math.Abs(change), 1) / 2, bring: func() found {
 		s := st[best]
-		way := "up"
+		way := wayUp
 		if change < 0 {
-			way = "down"
+			way = wayDown
 		}
 		o := standout{rule: RuleWeek, way: way, weight: ruleWeight[RuleWeek], stands: min(math.Abs(change), 1) / 2,
 			measure: store.MeasureWeek, moved: math.Abs(change),
@@ -235,6 +235,14 @@ func (b board) standings() ([]standing, []row, []row, []float64) {
 	return st, now, then, weeks
 }
 
+// The ways a row goes, as its title says them.
+const (
+	wayUp      = "up"
+	wayDown    = "down"
+	wayGrows   = "grows"
+	wayShrinks = "shrinks"
+)
+
 // standout is what one row of a board stands out by: the rule, the way
 // it went, up or down, empty for a rule that has one way, its title, and
 // how strongly.
@@ -274,17 +282,17 @@ func (b board) rule(s standing, then []row, k int, mid, spread float64) (standou
 		return standout{rule: RuleClimb, weight: 2 + float64(s.then-s.now)/5, stands: 1.2 + float64(min(s.then-s.now, 16))/20,
 			title: fmt.Sprintf("%s climbs to %s in %s, from %s", name, nth(s.now), b.Name, nth(s.then))}, true
 	case s.now <= shareOf && s.then > 0 && math.Abs(s.share-s.shareThen) >= max(shareLeast, b.Bars[store.MeasureShare]):
-		way := "grows"
+		way := wayGrows
 		if s.share < s.shareThen {
-			way = "shrinks"
+			way = wayShrinks
 		}
 		return standout{rule: RuleShare, way: way, weight: 2 + 10*math.Abs(s.share-s.shareThen), stands: 0.5 + 5*math.Abs(s.share-s.shareThen),
 			measure: store.MeasureShare, moved: math.Abs(s.share - s.shareThen),
 			title: fmt.Sprintf("%s's share of %s%s %s to %s", name, ofTop(k), b.Name, way, percent(s.share))}, true
 	case s.weekKnown && !s.small && spread > 0 && math.Abs(s.weekChange) >= apartMove && math.Abs(s.weekChange-mid)/spread >= apartLeast:
-		way := "up"
+		way := wayUp
 		if s.weekChange < 0 {
-			way = "down"
+			way = wayDown
 		}
 		z := math.Abs(s.weekChange-mid) / spread
 		return standout{rule: RuleApart, way: way, weight: 1.5 + min(z, 10)/5, stands: min(math.Abs(s.weekChange), 1) + min(z, 10)/20,
@@ -370,6 +378,7 @@ func (b board) item(dashboard string, day time.Time, o standout, s standing, now
 		Text:   t.String(),
 		Kind:   "finding",
 		Stands: o.stands,
+		Quiet:  o.way == wayDown || o.way == wayShrinks,
 
 		Measure: o.measure,
 		Moved:   o.moved,

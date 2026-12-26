@@ -2,6 +2,7 @@ package stories
 
 import (
 	"context"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -27,6 +28,37 @@ var standsFor = []struct {
 	stands float64
 	score  int
 }{{2, 4}, {1.2, 3}, {0.5, 2}}
+
+// quietMost is the most a quiet finding stands out by, see
+// store.Item.Quiet: a score of 2, under what the app queues by itself.
+const quietMost = 0.5
+
+// saysLess is a title of a finding of less going on, for the findings a build
+// before Item.Quiet kept, and saysEither one of a number of which less is no
+// worse news, see kind.either in internal/sources/data. A finding is offered
+// for store.FreshDays, so both can go once those are over.
+var (
+	saysLess   = regexp.MustCompile(` down [0-9.,]+ %| falls back under | at its lowest in a year| at a record low | shrinks `)
+	saysEither = regexp.MustCompile(`^ETH (waiting to exit staking|supply) `)
+)
+
+// stands is how strongly the finding it stands out as a story.
+func stands(it store.Item) float64 {
+	if it.Quiet || saysLess.MatchString(it.Title) && !saysEither.MatchString(it.Title) {
+		return min(it.Stands, quietMost)
+	}
+	return it.Stands
+}
+
+// numberScore is the score of a data story whose findings stand out by most.
+func numberScore(most float64) int {
+	for _, f := range standsFor {
+		if most >= f.stands {
+			return f.score
+		}
+	}
+	return 1
+}
 
 // numberSection is the section of a data story whose findings an older
 // build wrote, which name none.
@@ -126,7 +158,7 @@ func dataScore(s store.Story, items map[string]store.Item) (string, int) {
 	var newest store.Item
 	for _, id := range s.Told() {
 		it := items[id]
-		most = max(most, it.Stands)
+		most = max(most, stands(it))
 		if newest.ID == "" || it.At.After(newest.At) {
 			newest = it
 		}
@@ -135,12 +167,7 @@ func dataScore(s store.Story, items map[string]store.Item) (string, int) {
 	if SectionName(newest.Section) != "" {
 		section = newest.Section
 	}
-	for _, f := range standsFor {
-		if most >= f.stands {
-			return section, f.score
-		}
-	}
-	return section, 1
+	return section, numberScore(most)
 }
 
 // ranBefore says a finding of the data story s is of a place a brief
@@ -222,7 +249,7 @@ const (
 // nobody acted on in b, with no finding in acted, the findings of
 // stories Tim or the app acted on before, and about nothing a data story
 // in Queued is about, store.PlaceAbout, the one whose finding stands out
-// most, and whose numbers are not store.FreshDays old, store.Brief.Aged.
+// most, a quiet one never, see store.Item.Quiet, and whose numbers are not store.FreshDays old, store.Brief.Aged.
 // None while queuedMost of the stories the app queued, byApp,
 // wait in Queued already: the ones Tim queued himself do not count.
 func NumbersToQueue(b *store.Brief, acted, byApp map[string]bool) string {
@@ -251,13 +278,14 @@ func NumbersToQueue(b *store.Brief, acted, byApp map[string]bool) string {
 		if s.Score < queueScore || !untouched(b, s, acted) || !DataStory(*s, items) || old[s.ID] {
 			continue
 		}
-		stands, skip := 0.0, false
+		out, skip := 0.0, false
 		for _, id := range s.Told() {
-			stands = max(stands, items[id].Stands)
+			out = max(out, stands(items[id]))
 			skip = skip || about[store.PlaceAbout(items[id].Place)]
 		}
-		if !skip && (best == "" || stands > most || stands == most && s.ID < best) {
-			best, most = s.ID, stands
+		// A story scored by an older build may be quiet with a high score.
+		if !skip && numberScore(out) >= queueScore && (best == "" || out > most || out == most && s.ID < best) {
+			best, most = s.ID, out
 		}
 	}
 	return best

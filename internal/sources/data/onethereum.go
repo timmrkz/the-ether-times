@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -50,6 +52,8 @@ func splitAddress(kind, subject string) string {
 type split struct {
 	share  float64
 	parent string
+	// linked is the names of the parts of that project, by DefiLlama.
+	linked []string
 	// days is what came from Ethereum and the chains on it each day.
 	days []point
 }
@@ -59,6 +63,7 @@ type split struct {
 func parseSplit(doc []byte, on []string) (split, error) {
 	var v struct {
 		Parent string            `json:"parentProtocol"`
+		Linked []string          `json:"linkedProtocols"`
 		Days   []json.RawMessage `json:"totalDataChartBreakdown"`
 	}
 	if err := decode(doc, &v); err != nil {
@@ -108,7 +113,7 @@ func parseSplit(doc []byte, on []string) (split, error) {
 	if err != nil {
 		return split{}, err
 	}
-	out := split{share: ours / all, days: days}
+	out := split{share: ours / all, linked: v.Linked, days: days}
 	if p, ok := strings.CutPrefix(v.Parent, "parent#"); ok && slug.MatchString(p) {
 		out.parent = p
 	}
@@ -150,6 +155,11 @@ func (st site) tellWhole(fetch func(address string) ([]byte, error), p store.Pla
 	if s.share < allLeast {
 		f.item.Text += fmt.Sprintf(" In the last %d days %s of it was on Ethereum and the layer 2s on it.", splitDays, percent(s.share))
 	}
+	quiet := f.item.Quiet
+	if v := newest(p.Name, s.linked); v != "" {
+		f.item.Text += " Its newest version is " + v + "."
+		f.item.Quiet = true
+	}
 	if s.parent == "" || s.parent == p.Subject {
 		return ""
 	}
@@ -163,9 +173,39 @@ func (st site) tellWhole(fetch func(address string) ([]byte, error), p store.Pla
 	if err != nil {
 		return ""
 	}
-	whole, untold := f.of.whole(st.series(p).series(points), keyName(s.parent, "-"))
+	all := st.series(p).series(points)
+	if f.of.mostOf(all) {
+		f.item.Quiet = quiet
+	}
+	whole, untold := f.of.whole(all, keyName(s.parent, "-"))
 	f.item.Text += whole
 	return untold
+}
+
+// versioned is the name of an app that says its version, "Uniswap V2".
+var versioned = regexp.MustCompile(`^(.+ [Vv])([0-9]{1,2})$`)
+
+// newest is the newest version of the app name among linked, the parts of
+// its project, "" when name is it or says no version. Uniswap V2 up 252 % in
+// a week stood in Queued for three days in December 2026, and the user asked
+// why V2 at all, with V4 the latest.
+func newest(name string, linked []string) string {
+	own := versioned.FindStringSubmatch(name)
+	if own == nil {
+		return ""
+	}
+	was, _ := strconv.Atoi(own[2])
+	most := was
+	for _, l := range linked {
+		if m := versioned.FindStringSubmatch(l); m != nil && strings.EqualFold(m[1], own[1]) {
+			n, _ := strconv.Atoi(m[2])
+			most = max(most, n)
+		}
+	}
+	if most == was {
+		return ""
+	}
+	return own[1] + strconv.Itoa(most)
 }
 
 // elsewhere is why f is not to be told when it did not happen on Ethereum
@@ -191,6 +231,15 @@ func (f Finding) elsewhere(ours store.Series) string {
 		return fmt.Sprintf("on Ethereum and the layer 2s on it, it went %s in %d days, and not %s", signed(c), days, signed(all))
 	}
 	return ""
+}
+
+// mostOf says f's number is most of what the whole project, all, had that
+// day: an older version most people still use is no quiet news. In December
+// 2026 Aave V3 took 90 % of Aave's fees, and Uniswap V2 had 2 % of Uniswap's
+// volume.
+func (f Finding) mostOf(all store.Series) bool {
+	i := int(f.Day.Sub(all.First) / (24 * time.Hour))
+	return i >= 0 && i < len(all.Values) && f.Series.Values[f.At] >= mostlyLeast*all.Values[i]
 }
 
 // lowToo says the whole project, all, is as low on day i as f, a low of one

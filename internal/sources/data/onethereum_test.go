@@ -2,6 +2,7 @@ package data
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -222,6 +223,89 @@ func TestTheReaderAsksTheWholeProject(t *testing.T) {
 			t.Errorf("%s: the chains on Ethereum were asked for %d times", tc.name, asked)
 		}
 		a.mu.Unlock()
+	}
+}
+
+// An older version of an app says which is the newest, and is quiet unless
+// most of the project's number is still its own.
+func TestAnOlderVersionSaysWhichIsTheNewest(t *testing.T) {
+	t.Parallel()
+	uniswap := []string{"Uniswap", "Uniswap V1", "Uniswap V2", "Uniswap V3", "Uniswap V4", "Uniswap Auctions"}
+	for _, tc := range []struct {
+		name   string
+		linked []string
+		want   string
+	}{
+		{"Uniswap V2", uniswap, "Uniswap V4"},
+		{"Uniswap V4", uniswap, ""},
+		{"Uniswap Auctions", uniswap, ""},
+		{"Native Swap", []string{"Native", "Native Swap", "Native Core CLOB"}, ""},
+		{"Sky V1", []string{"Other V9"}, ""},
+		{"Pancake v9", []string{"Pancake V10"}, "Pancake v10"},
+		{"Uniswap V2", nil, ""},
+	} {
+		if got := newest(tc.name, tc.linked); got != tc.want {
+			t.Errorf("the newest of %s is %q, want %q", tc.name, got, tc.want)
+		}
+	}
+
+	on, err := sources.ParseChains(fixture(t, llamaChains))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := parseSplit(fixture(t, splitAddress("dexs", "uniswap-v2")), on)
+	if err != nil || !slices.Equal(s.linked, uniswap) {
+		t.Fatalf("read %q, %v", s.linked, err)
+	}
+
+	first := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	f := Finding{Day: first.AddDate(0, 0, 1), At: 1, Series: store.Series{First: first, Values: []float64{1, 2}}}
+	for _, tc := range []struct {
+		all  []float64
+		want bool
+	}{{[]float64{9, 4}, true}, {[]float64{1, 4.1}, false}, {[]float64{1}, false}} {
+		if got := f.mostOf(store.Series{First: first, Values: tc.all}); got != tc.want {
+			t.Errorf("2 of %v is most of it: %v", tc.all, got)
+		}
+	}
+}
+
+// What the reader gives of an older version of an app, read whole.
+func TestTheReaderSaysAnOlderVersionIsQuiet(t *testing.T) {
+	t.Parallel()
+	place := store.Place{Kind: "protocol-fees", Subject: "aave-v3", Name: "Aave V3"}
+	split := strings.Replace(string(fixture(t, splitAddress("fees", "aave-v3"))), "{", `{"linkedProtocols":["Aave V3","Aave V4"],`, 1)
+	day := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name    string
+		project int
+		quiet   bool
+	}{
+		{"most of the project", 15e6, false},
+		{"a small part of it", 90e6, true},
+	} {
+		st := llama
+		f := found{item: store.Item{Text: "A record."}, of: &Finding{Rule: RuleRecord, Day: day, At: 30, Up: true,
+			Series: store.Series{Unit: USD, First: day.AddDate(0, 0, -30), Values: calm(31, 10e6, 0)}}}
+		// A week of the project is seven days of a seventh each.
+		var days []string
+		for i := 40; i >= -1; i-- {
+			days = append(days, fmt.Sprintf("[%d,%d]", day.AddDate(0, 0, -i).Unix(), tc.project/7))
+		}
+		chart := `{"totalDataChart":[` + strings.Join(days, ",") + `]}`
+		fetch := func(address string) ([]byte, error) {
+			switch address {
+			case llamaChains:
+				return fixture(t, llamaChains), nil
+			case splitAddress("fees", "aave-v3"):
+				return []byte(split), nil
+			}
+			return []byte(chart), nil
+		}
+		untold := st.tellWhole(fetch, place, &f)
+		if untold != "" || f.item.Quiet != tc.quiet || !strings.Contains(f.item.Text, " Its newest version is Aave V4.") {
+			t.Errorf("%s: %q, quiet %v, text %q", tc.name, untold, f.item.Quiet, f.item.Text)
+		}
 	}
 }
 
