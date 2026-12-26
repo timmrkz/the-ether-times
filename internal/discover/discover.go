@@ -152,9 +152,11 @@ type Finder struct {
 	// test serves its own, see Field.
 	FieldList string
 	// fieldMu holds field, the field as the list said it when it was
-	// last read, at fieldRead, see Finder.theField.
+	// last read, at fieldRead, see Finder.theField, and listed, the page of
+	// everything it lists, see Finder.numbersOf.
 	fieldMu   sync.Mutex
 	field     []Actor
+	listed    []listed
 	fieldRead time.Time
 	// seekMu holds seeking, how many searches of Seek are at Exa now, see
 	// Finder.mayAsk.

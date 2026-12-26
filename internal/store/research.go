@@ -308,8 +308,7 @@ func (q Question) OfSettings() bool { return !q.Own && !q.Note && !q.Reason }
 // were kept from the web until 25 December 2026, so what the user asked
 // was the one thing nobody looked for: of the 23 questions of their notes
 // in the report of the day before, 7 were answered. The note itself is
-// never sent, only the opening of the page that would answer, which the
-// model writes from the question, see stories.GapAsk.
+// never sent, only its question as it stands, see discover.Finder.Seek.
 func (q Question) OfStory() bool { return q.Own || q.Reason || q.Note }
 
 // Asked says q is a question of the note as it stands: one of a note

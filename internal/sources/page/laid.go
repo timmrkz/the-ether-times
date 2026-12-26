@@ -35,10 +35,10 @@ const (
 // built, never from what stands next to what: a row whose cells do not match
 // the heads has a mark that says so. desc is the page's description, which comes
 // first, as in Linked.Text.
-func laid(doc []byte, desc string) string {
+func laid(doc []byte, desc string) []string {
 	root, err := xhtml.Parse(bytes.NewReader(doc))
 	if err != nil {
-		return ""
+		return nil
 	}
 	var body *xhtml.Node
 	var articles, mains []*xhtml.Node
@@ -74,7 +74,7 @@ func laid(doc []byte, desc string) string {
 	if desc != "" && !strings.HasPrefix(strings.Join(lines, " "), strings.TrimSuffix(desc, "…")) {
 		lines = slices.Insert(lines, 0, desc)
 	}
-	return fitting(lines)
+	return lines
 }
 
 func within(n *xhtml.Node, a atom.Atom) bool {
@@ -94,12 +94,12 @@ func letters(lines []string) int {
 	return n
 }
 
-// fitting is as many of lines as MaxText holds. A line of the page's text
+// fitting is as many of lines as most letters hold. A line of the page's text
 // that goes over is cut, and an entry or a row is left out whole: "$338.92"
 // of "$338.92m" is another number.
-func fitting(lines []string) string {
+func fitting(lines []string, most int) string {
 	var b strings.Builder
-	left := MaxText
+	left := most
 	for _, l := range lines {
 		n := utf8.RuneCountInString(l)
 		if n > left {
@@ -141,12 +141,12 @@ const (
 	levelGroup = 8
 )
 
-func (w *layout) full() bool { return w.runes > MaxText }
+func (w *layout) full() bool { return w.runes > sources.MaxWhole }
 
 // end ends the line being gathered. What the page itself starts with a mark
 // loses it, so only what the reader laid out has one.
 func (w *layout) end() {
-	s := sources.Plain(w.at.String(), MaxText+1)
+	s := sources.Plain(w.at.String(), sources.MaxWhole+1)
 	w.at.Reset()
 	w.edge = false
 	for {

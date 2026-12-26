@@ -126,6 +126,7 @@ research by taken in
       ask: the notes of a page
       ask: why the story happened
     ask: the plan of the next pages
+  look for the place that would know
   search for an open question
   join the facts
   draft

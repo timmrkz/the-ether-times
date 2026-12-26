@@ -15,6 +15,7 @@
 package page
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -122,7 +123,9 @@ func (r Reader) read(ctx context.Context, link string, lay bool) (store.Linked, 
 		var desc string
 		l, raw, desc = parse(ans.Body)
 		if lay {
-			l.Laid = laid(ans.Body, desc)
+			lines := laid(ans.Body, desc)
+			l.Laid = fitting(lines, MaxText)
+			l.Whole = cmp.Or(fitting(lines, sources.MaxWhole), l.Whole)
 		}
 		says := saysOf(ans.Body)
 		at, l.Paywall = says.published(), says.paywall()
@@ -133,7 +136,7 @@ func (r Reader) read(ctx context.Context, link string, lay bool) (store.Linked, 
 		}
 		l.Profiles = store.Profiles(l.Links)
 	case strings.HasPrefix(kind, "text/plain"):
-		l = store.Linked{Text: sources.Plain(string(ans.Body), MaxText)}
+		l = store.Linked{Text: sources.Plain(string(ans.Body), MaxText), Whole: sources.Plain(string(ans.Body), sources.MaxWhole)}
 	case kind == "application/pdf" && r.PDF != nil:
 		if l, err = r.PDF(ctx, ans.Body); err != nil {
 			return store.Linked{}, Date{}, nil, err
@@ -205,9 +208,12 @@ const enough = 200
 // Parse reads a page's title, from its og:title or its title, its
 // description, from its og:description or its description, and its
 // readable text: what is in its article, or else its main, or else its
-// body, without the parts skipped. It stops reading once it has far
-// more than MaxText runes, so a long page costs no more than a short
-// one past that point. Everything it gives is plain text.
+// body, without the parts skipped. Of each part it keeps far more than
+// MaxText runes and no more, and it stops reading once the article has
+// them. It reads on while only the body has: crypto.news opens every
+// page on three rounds of its price ticker, and what research read of its
+// article on EthBench was the ticker alone, report of 25 December 2026.
+// Everything it gives is plain text.
 func Parse(doc []byte) store.Linked {
 	l, cites, _ := parse(doc)
 	l.Links = make([]string, len(cites))
@@ -251,7 +257,7 @@ func parse(doc []byte) (store.Linked, []Cite, string) {
 		articleLinks, mainLinks, bodyLinks []*cite
 		open                               []*cite
 	)
-	most := MaxText * 8
+	most := sources.MaxWhole
 	z := xhtml.NewTokenizer(strings.NewReader(string(doc)))
 	put := func(s string) {
 		if inArticle > 0 && article.Len() < most {
@@ -264,7 +270,7 @@ func parse(doc []byte) (store.Linked, []Cite, string) {
 			body.WriteString(s)
 		}
 	}
-	for body.Len() < most {
+	for article.Len() < most {
 		tt := z.Next()
 		if tt == xhtml.ErrorToken {
 			break
@@ -309,7 +315,7 @@ func parse(doc []byte) (store.Linked, []Cite, string) {
 				if href := attr(z, "href"); href != "" {
 					open = nil
 					add := func(to *[]*cite, part *strings.Builder) {
-						if len(*to) < maxLinks {
+						if len(*to) < maxLinks && part.Len() < most {
 							c := &cite{href: href}
 							tail := part.String()
 							c.before.WriteString(strings.ToValidUTF8(tail[max(0, len(tail)-citeBefore*8):], ""))
@@ -348,10 +354,10 @@ func parse(doc []byte) (store.Linked, []Cite, string) {
 			}
 		}
 	}
-	text, links := sources.Plain(body.String(), MaxText), bodyLinks
+	said, links := body.String(), bodyLinks
 	for i, part := range []string{article.String(), main.String()} {
-		if t := sources.Plain(part, MaxText); len([]rune(t)) >= enough {
-			text, links = t, [][]*cite{articleLinks, mainLinks}[i]
+		if len([]rune(sources.Plain(part, MaxText))) >= enough {
+			said, links = part, [][]*cite{articleLinks, mainLinks}[i]
 			break
 		}
 	}
@@ -362,7 +368,8 @@ func parse(doc []byte) (store.Linked, []Cite, string) {
 	desc = sources.Plain(first(ogDesc, desc), sources.MaxTitle)
 	return store.Linked{
 		Title: sources.Plain(first(ogTitle, title), sources.MaxTitle),
-		Text:  joined(desc, text),
+		Text:  joined(desc, sources.Plain(said, MaxText)),
+		Whole: sources.Plain(said, sources.MaxWhole),
 	}, cites, desc
 }
 

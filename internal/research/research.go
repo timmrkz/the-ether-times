@@ -33,7 +33,10 @@ import (
 // Page is what a link leads to: its title, its text and its links.
 type Page struct {
 	Link, Title, Text string
-	Links             []string
+	// Whole is the page's text further than Text, what the model reads of it,
+	// for lookAgain, empty for a page with no more.
+	Whole string
+	Links []string
 	// refused says the site did not let the app read it, so it is the app's
 	// own copy, see state.itemPage.
 	refused bool
@@ -133,6 +136,10 @@ type Run struct {
 	// discover.Finder.Seek, and gives no leads when nothing is searched
 	// for. nil never searches.
 	Seek func(ctx context.Context, found store.Research, open []store.Question, fresh func(link string) bool) []store.Lead
+	// Place gives the page that would answer one of open where the app
+	// knows it without a search, asked once a run, before Seek and with the
+	// same things, see discover.Finder.Place. nil knows none.
+	Place func(ctx context.Context, found store.Research, open []store.Question, fresh func(link string) bool) []store.Lead
 	// Progress hears, after every page, how many pages the run has read
 	// and how many it may read at most as it stands, so the button can
 	// show how far it has come. The most grows when a note adds a
@@ -200,6 +207,9 @@ type Counts struct {
 	// Kept is how many pages of the archive the model picked for questions the
 	// web would have been asked for next, see askArchive.
 	Kept int
+	// Again is how many questions were answered by what the run had read
+	// already, see lookAgain, and Placed how many pages Place gave.
+	Again, Placed int
 	// Course is the shape of the course of a data story's number, see
 	// data.Course, and DayNews how many pages of news of the day it broke
 	// were found, see state.dayNews.
@@ -287,15 +297,27 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	}
 	explore, zero := false, 0
 	sought := false
+	// near is the places asked before the web, each better than the one
+	// after it: what the run read already, what the app kept, and the page
+	// that would state the answer where the app knows it. It says how many
+	// pages there are to read.
+	looked := false
+	near := func() int {
+		if !looked {
+			looked = true
+			r.lookAgain(ctx, st, &c, againQuestions)
+		}
+		return r.askArchive(ctx, st, &c) + r.place(ctx, st, &c)
+	}
 	// seek searches the web once a run for one question left open, and
 	// says whether there are pages to read for it, which the run then may
-	// read beside those it had. What the app kept comes first: while there is
-	// a turn left to read it in, its pages are read and the web waits.
+	// read beside those it had. While there is a turn left to read what is
+	// near in, its pages are read and the web waits.
 	seek := func() bool {
 		if sought {
 			return false
 		}
-		if n := r.askArchive(ctx, st, &c); n > 0 && c.Turns < maxTurns-1 {
+		if n := near(); n > 0 && c.Turns < maxTurns-1 {
 			budget = max(budget, c.Pages+n)
 			explore, zero = false, min(zero, 1)
 			return true
@@ -322,10 +344,10 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		}
 		// The last turn reads what the search found, so a run takes no turn
 		// more than it did, and its drafts are written once, from all of it.
-		// The turn before it reads what the app kept, in the place of links.
+		// The turn before it reads what is near, in the place of links.
 		switch c.Turns {
 		case maxTurns - 2:
-			r.askArchive(ctx, st, &c)
+			near()
 		case maxTurns - 1:
 			seek()
 		}
@@ -415,6 +437,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	if c.Stopped == "" {
 		c.Stopped = StopTurns
 	}
+	r.lookAgain(ctx, st, &c, againLast)
 	if err := r.tell(ctx, st, &c); err != nil {
 		return cut(c, err)
 	}
@@ -472,6 +495,30 @@ func (r Run) seek(ctx context.Context, st *state) int {
 	n := st.found(r.Seek(at, clone(*st.res), open, func(link string) bool { return !st.read(clean(link)) && !st.learned.leaves(clean(link)) }))
 	seeking.End(nil)
 	return n
+}
+
+// place asks Place, once a run, for the page that would answer the
+// questions still wanted, and puts it on the frontier. It says whether it is
+// there to read for one of them, as askArchive does, 1 or 0: a run whose
+// pages were spent as it was found has room made for it by the next ask, and
+// the web waits until then.
+func (r Run) place(ctx context.Context, st *state, c *Counts) int {
+	if open := st.forWeb(r.Archive); r.Place != nil && !st.placed && len(open) > 0 && ctx.Err() == nil {
+		st.placed = true
+		r.doing(StepPlanning, "")
+		at, placing := trace.Start(ctx, "look for the place that would know")
+		leads := r.Place(at, clone(*st.res), open, func(link string) bool { return !st.read(clean(link)) && !st.learned.leaves(clean(link)) })
+		placing.End(nil)
+		leads = leads[:min(len(leads), 1)]
+		if c.Placed = st.found(leads); c.Placed > 0 {
+			st.place = clean(leads[0].Link)
+		}
+	}
+	open := st.openIDs()
+	if slices.ContainsFunc(st.res.Frontier, func(l store.Lead) bool { return l.Link == st.place && serves(l, open) }) {
+		return 1
+	}
+	return 0
 }
 
 // questionsOf is the questions of Settings, and of a hack whose items
@@ -607,6 +654,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			return nil
 		}
 		page, note := got.page, got.note
+		st.had, st.led[p.lead.Link] = append(st.had, page), p.lead
 		t.Pages++
 		st.pages++
 		st.openAt[host(p.lead.Link)] = true

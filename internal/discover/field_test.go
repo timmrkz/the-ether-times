@@ -135,6 +135,8 @@ func makersOf(t *testing.T, list []byte) (*http.Client, func(host string) int) {
 		case "research.lido.fi/latest.json":
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write(forum)
+		case "api.github.com/repos/NethermindEth/nethermind/releases/latest", "api.github.com/repos/ethereum/go-ethereum/releases/latest":
+			_, _ = w.Write([]byte(`{"tag_name":"v2.0.0","body":"Full history needs 2.2 TB."}`))
 		default:
 			http.NotFound(w, r)
 		}
