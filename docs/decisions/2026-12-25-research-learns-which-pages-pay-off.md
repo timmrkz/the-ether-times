@@ -294,3 +294,20 @@ that report got. So fewer turns are saved than it says.
 The number was picked on the pages it was counted on. The log says the
 chance of each turn's best link, `chance`, whether it held one read whatever
 its chance, `always`, and the chance a run stopped at, `left_chance`, so a report shows whether turns just above it pay.
+
+## Later: three turns, not four
+
+27 December 2026. The user had turned down three turns for every story
+before. They chose them now, over two and over four, once it was counted what
+the last turns bring.
+
+- On 40 stories sent from 21 to 25 December, 383 numbers and names stood in
+  the drafts or the brief. The posts themselves held 75 in 100 of them. Turns
+  1 to 4 brought 8, 4, 3 and 1 in 100 first, and the fourth read the most
+  pages, 220.
+- In 8 runs of 26 December turns 3 and 4 were 27 % of a research's work.
+- What the last two turns were for stays: the archive and the place that
+  would state an answer are asked before the second turn, and the web before
+  the third, so a run follows links alone for one turn less.
+- It was wrong if questions of the user's notes stay open more often in the
+  log, `note_unanswered`, than the week before.

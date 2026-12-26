@@ -76,7 +76,7 @@ type Read func(ctx context.Context, link string) (Page, error)
 // another turn, see turnLeast.
 const (
 	perTurn          = 4
-	maxTurns         = 4
+	maxTurns         = 3
 	pagesPerQuestion = 2
 	maxSteps         = 3
 	// deadPages is how many pages read for a question that gave nothing
