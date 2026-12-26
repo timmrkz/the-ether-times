@@ -132,8 +132,9 @@ make prompts
   the agent life cycle or feedback loop", and "by default, the agents need to
   use this tool". Slow is the price, and answers kept between sessions make
   it bearable.
-- Nothing fails when a table is missing. The rule is in CLAUDE.md, and the
-  agent that reviews the pull request looks for it.
+- That rule was taken out on 26 December 2026, as the user asked. A test took
+  hours, held up the work of the day and only ever found which prompts were no
+  better. The tool stays, for when the user asks for it.
 - `engine.Machine` gains `ReadInPlace`, for a machine that barely holds the
   model. The app never calls it.
 - `internal/stories/` gains one door, `Editor.ToJudge`, on the code `judge`

@@ -3,6 +3,7 @@ package prompts
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -31,7 +32,16 @@ import (
 // turn, sent or not and of a brief not sent too: it is held to those facts and
 // to nothing the user did. A story that waited over several briefs is taken
 // from the newest alone.
+//
+// A report that does not say what Settings says is no test of Write, see
+// ErrNoTest.
 func (f *Folder) Pick(prompt string, n, skip int) (Set, error) {
+	if prompt == Write && f.Bare {
+		// Settings of the user's asked for blurbs of 70 words and the app comes
+		// with 40, so its drafts were too short to hold much of what they
+		// sent, whatever the prompt said.
+		return Set{}, fmt.Errorf("%w %s: it does not say how long a blurb Settings asks for, and drafts of another length cannot be held against what you sent, so take a newer one", ErrNoTest, prompt)
+	}
 	set, kept, skipped := Set{Prompt: prompt}, f.wanted(), 0
 	briefs, had := f.sent(), map[string]bool{}
 	if prompt == Plan {
@@ -58,10 +68,13 @@ func (f *Folder) Pick(prompt string, n, skip int) (Set, error) {
 		set.Stories = append(set.Stories, day...)
 	}
 	if len(set.Stories) == 0 {
-		return Set{}, fmt.Errorf("no brief holds a story to test the prompt %s on, with %d left out", prompt, skipped)
+		return Set{}, fmt.Errorf("%w %s: no brief holds a story to ask about, with %d left out", ErrNoTest, prompt, skipped)
 	}
 	return set, nil
 }
+
+// ErrNoTest is why a prompt is not tested on a report, with what it lacks.
+var ErrNoTest = errors.New("this report is no test of the prompt")
 
 // day is the stories of b the judge is tested on. Each brief gives as many of
 // each kind, so its stories can be compared with one another.

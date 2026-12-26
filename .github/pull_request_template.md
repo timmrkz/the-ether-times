@@ -63,8 +63,8 @@ names in the code. The docs that changed with it.
 <!--
 The tests that ensure it, and that they fail on main and pass here. The
 walks, the measurements before and after that the Performance line stands on,
-and whether CI passed on the last commit. For a changed prompt, the table
-of `make prompts` and its verdict, see The prompts in docs/TESTING.md. What could not be checked
+and whether CI passed on the last commit. When the user asked for a
+test of a prompt, the table of `make prompts` and its verdict. What could not be checked
 here, like WebKit on a Mac, is said. This section may be as long as the
 proof needs.
 -->

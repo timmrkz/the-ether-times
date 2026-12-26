@@ -1,7 +1,6 @@
 // Command ethertimes-prompts tests the prompts on the stories the user
 // already decided about, this checkout against main, see internal/prompts.
-// The session that changes a prompt runs it before the change is merged, and
-// it is no part of the app.
+// It runs when the user asks for it, and it is no part of the app.
 //
 //	make prompts PROMPT=judge FROM="a report.zip" KEEP=a-folder
 //	make prompts
@@ -111,14 +110,20 @@ func run(ctx context.Context, w io.Writer, o options) error {
 		names = []string{o.prompt}
 	}
 	fmt.Fprintf(w, "Read %s\n", folder.Says())
-	if folder.Bare {
+	if folder.Bare && o.prompt != prompts.Write {
 		fmt.Fprintln(w, "This report does not say what Settings says to the language model, so the questions are made of what the app comes with, not of your editorial brief and house style.")
 	}
 	if o.prompt != prompts.Write {
 		fmt.Fprint(w, folder.Judged())
 	}
 	for _, name := range names {
-		if err := test(ctx, w, o, folder, name); err != nil {
+		err := test(ctx, w, o, folder, name)
+		if o.prompt == "" && errors.Is(err, prompts.ErrNoTest) {
+			// Asked for every prompt, the report still tests those it can.
+			fmt.Fprintf(w, "\n%s is left out: %v\n", name, err)
+			continue
+		}
+		if err != nil {
 			return err
 		}
 	}
