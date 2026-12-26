@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // Every row says the one place its story came from: a dashboard's
@@ -27,15 +28,15 @@ func TestEveryRowSaysWhereItsStoryCameFrom(t *testing.T) {
 		want  string
 		items []func(*store.Item)
 	}{
-		"post":            {KindNews, []func(*store.Item){func(*store.Item) {}}},
-		"numbers":         {KindData, []func(*store.Item){finding}},
-		"news-numbers":    {KindData, []func(*store.Item){func(*store.Item) {}, finding}},
-		"waits":           {KindBookmark, []func(*store.Item){marked}},
-		"taken":           {KindBookmark, []func(*store.Item){func(it *store.Item) { it.ByBookmark = true }}},
-		"from-the-source": {KindBookmark, []func(*store.Item){func(it *store.Item) { it.Source = marks }}},
-		"marked-numbers":  {KindBookmark, []func(*store.Item){marked, finding}},
-		"numbers-marked":  {KindBookmark, []func(*store.Item){finding, marked}},
-		"own-mine":        {KindNews, nil},
+		"post":            {stories.KindNews, []func(*store.Item){func(*store.Item) {}}},
+		"numbers":         {stories.KindData, []func(*store.Item){finding}},
+		"news-numbers":    {stories.KindData, []func(*store.Item){func(*store.Item) {}, finding}},
+		"waits":           {stories.KindBookmark, []func(*store.Item){marked}},
+		"taken":           {stories.KindBookmark, []func(*store.Item){func(it *store.Item) { it.ByBookmark = true }}},
+		"from-the-source": {stories.KindBookmark, []func(*store.Item){func(it *store.Item) { it.Source = marks }}},
+		"marked-numbers":  {stories.KindBookmark, []func(*store.Item){marked, finding}},
+		"numbers-marked":  {stories.KindBookmark, []func(*store.Item){finding, marked}},
+		"own-mine":        {stories.KindNews, nil},
 	}
 	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
 		for id, c := range cases {

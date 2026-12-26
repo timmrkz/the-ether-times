@@ -798,7 +798,7 @@ func TestWalks(t *testing.T) {
 					}
 					for i := range b.Items {
 						if it := &b.Items[i]; it.ID == b.Stories[at].Items[0] {
-							if r.PathValue("kind") == review.KindData {
+							if r.PathValue("kind") == stories.KindData {
 								it.Kind = "finding"
 							} else {
 								it.ByBookmark = true

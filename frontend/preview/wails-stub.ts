@@ -16,6 +16,7 @@
 // and those of the updates, see below.
 import noticeList from "../../notices/notices.json";
 import timed from "./performance.json";
+import counted from "./briefs.json";
 import type { OpenQuestions, SearchesPage, SearchRow, TagField, TagRow } from "../src/lib/api";
 
 const noticeTexts = import.meta.glob("../../notices/texts/*.txt", {
@@ -1404,6 +1405,13 @@ const Answers = {
         const run = timed.page.runs.find((r) => r.key === args[0]);
         const steps = timed.runs.find((r) => r.key === run?.key) ?? timed.runs.find((r) => r.name === run?.name);
         return { steps: steps?.steps ?? [], sources: stubTimedSources };
+      }
+      // Ten made up briefs counted by the Go side itself, written by
+      // internal/quality/preview_test.go, the last seven or all of them.
+      // ?unsent is an app that has sent no brief yet.
+      case "BriefQuality": {
+        const last = new URLSearchParams(location.search).has("unsent") ? counted.briefs.length : args[0] === 7 ? 3 : 0;
+        return { briefs: counted.briefs.slice(last), measures: counted.measures.map((m) => ({ ...m, points: m.points.slice(last) })) };
       }
       // Every list of Searches with rows of every kind, one of them
       // failed, and one waiting for a run with room.

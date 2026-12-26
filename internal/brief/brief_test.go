@@ -414,7 +414,7 @@ func TestAFindingIsCreditedToTheSiteItLinks(t *testing.T) {
 		{"finding", "https://www.coingecko.com/en/coins/rarible", "Kraken", "https://www.kraken.com", "coingecko.com"},
 		{"article", "https://links.example/a", "Example blog", "https://blog.example.org/feed", "Example blog"},
 	} {
-		if got := credit(store.Item{Kind: tc.kind, URL: tc.url}, store.Source{Name: tc.name, Address: tc.address}); got != tc.want {
+		if got := Credit(store.Item{Kind: tc.kind, URL: tc.url}, store.Source{Name: tc.name, Address: tc.address}); got != tc.want {
 			t.Errorf("%s from %s is credited %q, want %q", tc.url, tc.name, got, tc.want)
 		}
 	}
