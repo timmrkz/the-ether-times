@@ -352,6 +352,29 @@ func (l *Log) All() ([]Decision, error) {
 	return l.lines[:len(l.lines):len(l.lines)], nil
 }
 
+// TakenByApp is the stories the lines of a log say the app took into a brief
+// by itself, ActAutoTakeIn, but for those Tim took back with Undo: what he
+// took in after that is his own. A story keeps its ID from one brief to the
+// next, so the lines name it across briefs.
+func TakenByApp(all []Decision) map[string]bool {
+	took, undone := map[int64]string{}, map[int64]bool{}
+	for _, d := range all {
+		switch d.Act {
+		case ActAutoTakeIn:
+			took[d.Seq] = d.Story
+		case ActUndo, ActRedo:
+			undone[d.Undoes] = d.Act == ActUndo
+		}
+	}
+	out := map[string]bool{}
+	for seq, story := range took {
+		if !undone[seq] {
+			out[story] = true
+		}
+	}
+	return out
+}
+
 // Bytes is the file of the log as it is on the disk, read under the lock
 // a line is written under, so no line is half there, and nothing before
 // the first act. A report of a problem carries it, and a log this build

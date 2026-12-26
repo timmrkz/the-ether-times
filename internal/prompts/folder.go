@@ -26,10 +26,10 @@ type Folder struct {
 	Model  string
 	main   []byte
 	briefs []store.Brief
-	// logged says the decision log was there, and app names the stories it
-	// says the app took into a brief by itself.
-	logged bool
-	app    map[string]bool
+	// log is the lines of the decision log, nil without one, and app names
+	// the stories it says the app took into a brief by itself.
+	log []store.Decision
+	app map[string]bool
 }
 
 // Read reads the app's folder, or a report of a problem, from files. A
@@ -113,34 +113,18 @@ func (f *Folder) read(files fs.FS, pattern string) error {
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	f.logged, f.app = err == nil, takenByApp(raw)
-	return err
-}
-
-// takenByApp is the stories the log says the app took into a brief by
-// itself, but for those the user took out again with Undo. What they pulled in
-// after that they took in themselves.
-func takenByApp(log []byte) map[string]bool {
-	took, undone := map[int64]string{}, map[int64]bool{}
-	for line := range bytes.Lines(log) {
+	if err != nil {
+		return err
+	}
+	f.log = []store.Decision{}
+	for line := range bytes.Lines(raw) {
 		var d store.Decision
-		if json.Unmarshal(line, &d) != nil {
-			continue
-		}
-		switch d.Act {
-		case store.ActAutoTakeIn:
-			took[d.Seq] = d.Story
-		case store.ActUndo, store.ActRedo:
-			undone[d.Undoes] = d.Act == store.ActUndo
+		if json.Unmarshal(line, &d) == nil {
+			f.log = append(f.log, d)
 		}
 	}
-	out := map[string]bool{}
-	for seq, story := range took {
-		if !undone[seq] {
-			out[story] = true
-		}
-	}
-	return out
+	f.app = store.TakenByApp(f.log)
+	return nil
 }
 
 // Before is the app's folder as it stood before the user did anything with
@@ -185,7 +169,30 @@ func (f *Folder) Before(id string) (*store.Store, error) {
 			return nil, err
 		}
 	}
+	if err := afero.WriteFile(files, path.Join(dir, store.DecisionsName), f.logBefore(at), 0o600); err != nil {
+		return nil, err
+	}
 	return store.Open(files, dir, func() time.Time { return now })
+}
+
+// logBefore is the lines of the decision log about the briefs before the one
+// at at, whose own say what the user did.
+func (f *Folder) logBefore(at int) []byte {
+	earlier := map[string]bool{}
+	for _, b := range f.briefs[:at] {
+		earlier[b.ID] = true
+	}
+	var out bytes.Buffer
+	for _, d := range f.log {
+		if earlier[d.Brief] {
+			line, err := json.Marshal(d)
+			if err != nil {
+				continue
+			}
+			out.Write(append(line, '\n'))
+		}
+	}
+	return out.Bytes()
 }
 
 // dir is where the app's folder is in memory.

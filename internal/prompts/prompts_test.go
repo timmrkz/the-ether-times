@@ -57,7 +57,9 @@ func folder() fstest.MapFS {
 		}}
 	third := store.Brief{ID: "2026-12-23", Window: store.Window{To: noon.Add(24 * time.Hour)}, Order: []string{},
 		Stories: []store.Story{{ID: "later", Headline: "News of later"}}}
-	files := fstest.MapFS{store.DecisionsName: {Data: []byte(`{"seq":1,"act":"auto_take_in","story":"bridge"}`)}, store.FileName: {Data: marshal(map[string]any{
+	files := fstest.MapFS{store.DecisionsName: {Data: []byte(`{"seq":1,"act":"auto_take_in","brief":"2026-12-22","story":"bridge"}
+{"seq":2,"act":"auto_take_in","brief":"2026-12-21","story":"before"}
+a line cut sho`)}, store.FileName: {Data: marshal(map[string]any{
 		"version": 1, "language_model": "/models/one.gguf",
 		"settings": map[string]any{store.EditorialBrief: map[string]any{"value": "Only what forks change"}},
 	})}}
@@ -101,7 +103,7 @@ func TestAReportIsReadAsTheFolder(t *testing.T) {
 	}
 	for name, files := range map[string]fs.FS{"the app's folder": app, "a report": report} {
 		f := opened(t, files)
-		if f.Bare || !f.logged || !f.app["bridge"] || f.app["fork"] {
+		if f.Bare || f.log == nil || !f.app["bridge"] || f.app["fork"] {
 			t.Errorf("%s says Bare %v, and of the stories the app took in %v", name, f.Bare, f.app)
 		}
 		if f.Model != "/models/one.gguf" || f.Says() != "3 briefs, 2 of them sent, 2026-12-21 to 2026-12-22" {
@@ -150,24 +152,6 @@ func TestWhatAnEarlierBriefSentStays(t *testing.T) {
 	}
 }
 
-// A story the user took out with Undo and pulled in again is their own pick,
-// and one they did again with Redo is the app's.
-func TestWhoTookAStoryIn(t *testing.T) {
-	t.Parallel()
-	got := takenByApp([]byte(`{"seq":1,"act":"auto_take_in","story":"kept"}
-{"seq":2,"act":"auto_take_in","story":"theirs"}
-{"seq":3,"act":"auto_take_in","story":"again"}
-{"seq":4,"act":"undo","undoes":3}
-{"seq":5,"act":"undo","undoes":2}
-{"seq":6,"act":"redo","undoes":3}
-a line cut sho
-{"seq":7,"act":"take_in","story":"theirs"}
-{"seq":8,"act":"bookmark","story":"marked"}`))
-	if fmt.Sprint(got) != "map[again:true kept:true]" {
-		t.Errorf("the app took in %v", got)
-	}
-}
-
 // Asked before the user decided, a version sees neither what they did with
 // the brief, nor a later one, nor the words they put on the story while it
 // waited in an earlier one. Their note stays, and what earlier briefs sent.
@@ -193,6 +177,10 @@ func TestNothingTheUserDidIsSeenBefore(t *testing.T) {
 		if raw := string(marshal(b)); strings.Contains(raw, yours) {
 			t.Errorf("%s still holds what the user typed", id)
 		}
+	}
+	// Who took a story in is known of the briefs before, and never of this one.
+	if log, err := st.Decisions().All(); err != nil || len(log) != 1 || log[0].Story != "before" {
+		t.Errorf("the decision log before is %+v, %v", log, err)
 	}
 	b, _ := st.Brief("2026-12-22")
 	if b.Out() || len(b.Order) > 0 || b.Stories[1].State != "" || len(b.Stories[0].Drafts) > 0 || b.Stories[0].Note != "say who gets paid" {

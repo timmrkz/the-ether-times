@@ -700,8 +700,12 @@ func (e *Editor) judging(id string, b store.Brief, brief string, items map[strin
 	if err != nil {
 		return judging{}, err
 	}
+	log, err := e.Store.Decisions().All()
+	if err != nil {
+		return judging{}, err
+	}
 	return judging{
-		brief: brief, decisions: Decisions(append([]store.Brief{b}, recent...)), shares: b.Shares,
+		brief: brief, decisions: Decisions(append([]store.Brief{b}, recent...), store.TakenByApp(log)), shares: b.Shares,
 		today: e.Store.Now(), items: items, names: e.sourceNames(),
 	}, nil
 }

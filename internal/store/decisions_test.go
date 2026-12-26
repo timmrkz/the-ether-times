@@ -143,6 +143,30 @@ func TestTheLogIsReadOnce(t *testing.T) {
 	}
 }
 
+// A story the app took in and Tim took out again with Undo is his own pick
+// once he takes it in, and one he did again with Redo is the app's.
+func TestWhoTookAStoryIn(t *testing.T) {
+	log := func(acts ...Decision) []Decision {
+		for i := range acts {
+			acts[i].Seq = int64(i + 1)
+		}
+		return acts
+	}
+	got := TakenByApp(log(
+		Decision{Act: ActAutoTakeIn, Story: "kept"},
+		Decision{Act: ActAutoTakeIn, Story: "theirs"},
+		Decision{Act: ActAutoTakeIn, Story: "again"},
+		Decision{Act: ActUndo, Undoes: 3},
+		Decision{Act: ActUndo, Undoes: 2},
+		Decision{Act: ActRedo, Undoes: 3},
+		Decision{Act: ActTakeIn, Story: "theirs"},
+		Decision{Act: ActBookmark, Story: "marked"},
+	))
+	if fmt.Sprint(got) != "map[again:true kept:true]" {
+		t.Errorf("the app took in %v", got)
+	}
+}
+
 // Appends, undos and reads from several goroutines at once number every
 // line once, in order, as the disk has them.
 func TestTheLogHeldTakesSeveralAtOnce(t *testing.T) {

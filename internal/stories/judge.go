@@ -450,7 +450,7 @@ const exampleMost = 160
 
 // Decisions is Tim's own decisions so far, as the model reads them with
 // the brief: up to Examples stories he took into a brief, the newest
-// first, and as many he rejected, those with his reason first, then the
+// first and the app's own picks last, and as many he rejected, those with his reason first, then the
 // newest. briefs are the newest first, and a story in more than one of
 // them counts once. Empty when he decided on nothing yet.
 //
@@ -472,7 +472,12 @@ const exampleMost = 160
 //
 // A data story is left out, since Go scores those, see byNumbers, and the
 // judge reads none.
-func Decisions(briefs []store.Brief) string {
+//
+// app is the stories the app took in by itself, see store.TakenByApp. They
+// come after every one Tim took in, since they are the judge's own picks,
+// which he only left there: of the 12 the judge read as accepted on 22 to 24
+// December 2026, 8, 7 and 6 were, so it learned its own taste, issue 609.
+func Decisions(briefs []store.Brief, app map[string]bool) string {
 	// skip is the stories that are no example: a data story, and one of
 	// Tim's own, which is no verdict on what the app found and whose note
 	// is the story itself, not his reason.
@@ -507,6 +512,9 @@ func Decisions(briefs []store.Brief) string {
 			}
 		}
 	}
+	slices.SortStableFunc(accepted, func(a, b store.Story) int {
+		return cmp.Compare(boolInt(app[a.ID]), boolInt(app[b.ID]))
+	})
 	slices.SortStableFunc(rejected, func(a, b store.Story) int {
 		return cmp.Compare(boolInt(b.Note != ""), boolInt(a.Note != ""))
 	})
