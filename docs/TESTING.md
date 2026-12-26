@@ -122,7 +122,7 @@ What it cannot say:
   check at the end of a research, which is wrong at times, for both alike.
 - **Trying ten versions makes one of them look better by chance.** Once one
   wins, ask about others before it is merged, `PROMPTFLAGS="-skip 60"` for the
-  judge, `-skip 12` for Write and `-skip 40` for the plan. That leaves out the newest days, those a
+  judge, `-skip 12` for Write and `-skip 20` for the plan. That leaves out the newest days, those a
   test of so many stories asks about, and takes the days before them. The
   report of 25 December 2026 has 41 more for the judge and 10 for Write.
 - **Not every story is asked about.** Left out are the user's own stories, for
