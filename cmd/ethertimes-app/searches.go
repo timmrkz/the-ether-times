@@ -88,11 +88,13 @@ type SearchRow struct {
 	Data bool `json:"data"`
 	// Day is the day in Berlin a question left open was searched, like
 	// 2026-12-24, which says its week in OpenQuestions, "" for any other
-	// search. Answered says a page the search found answered it, and Told
-	// that a draft tells the answer.
-	Day      string `json:"day"`
-	Answered bool   `json:"answered"`
-	Told     bool   `json:"told"`
+	// search. Answered says a page the search found answered it, Told that
+	// a draft tells the answer, and Elsewhere that research has the answer
+	// from another page, which the cards do not count.
+	Day       string `json:"day"`
+	Answered  bool   `json:"answered"`
+	Told      bool   `json:"told"`
+	Elsewhere bool   `json:"elsewhere"`
 }
 
 // ExcludedSite is one site the searches leave out, with how many stories
@@ -125,7 +127,7 @@ func (s *EtherTimes) Searches() (SearchesPage, error) {
 			at := r.Asked
 			row.Asked = &at
 			if r.Way == istore.SearchGap {
-				row.Day, row.Answered, row.Told = istore.DayOf(at), r.Answered, r.Told
+				row.Day, row.Answered, row.Told, row.Elsewhere = istore.DayOf(at), r.Answered, r.Told, r.Elsewhere
 			}
 		}
 		page.Searches = append(page.Searches, row)

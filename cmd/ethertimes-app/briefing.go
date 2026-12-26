@@ -340,6 +340,10 @@ var errRejected = errors.New("the story the app took in was rejected")
 // to start again as it comes back, see relaunch.
 var errRelaunch = errors.New("the app relaunches")
 
+// errQuit is why work on a story ended as the app quit, before the models
+// go, so its asks are stopped rather than failed.
+var errQuit = errors.New("the app quits")
+
 // begin begins work on story id of brief, see redrafts.begin, which goes
 // with the story as it is carried into the next brief.
 func (s *EtherTimes) begin(brief, id string, as workAs) (context.Context, func()) {
@@ -374,7 +378,7 @@ func (r *redrafts) begin(id string, on func() string, as workAs) (context.Contex
 // quits into a new build, and gives, by brief, the stories it ended and
 // what each was, to start again as the app comes back, see
 // store.Resume, and the channels closed as each has ended. A Write runs
-// on to the quitting, as it did, and is not started again.
+// on to the quitting, see quit, and is not started again.
 func (r *redrafts) relaunch() (map[string]map[string]istore.Resume, []<-chan struct{}) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -395,6 +399,19 @@ func (r *redrafts) relaunch() (map[string]map[string]istore.Resume, []<-chan str
 		}
 	}
 	return cut, ended
+}
+
+// quit ends every Write and Research still going, the way Stop does, as
+// the app quits. The models went from under them before, and work the user
+// closed the app on stood on Performance as failed.
+func (r *redrafts) quit() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, all := range r.now {
+		for _, w := range all {
+			w.cancel(errQuit)
+		}
+	}
 }
 
 // any says whether Write or Research works on any story, work on its way
@@ -481,11 +498,11 @@ func (r *redrafts) end(brief string, keep func(id string) bool, why error, of fu
 }
 
 // stopped says whether the work of ctx was stopped, by hand, by Undo of
-// its taking in, because its story was removed or rejected, or by a
-// Relaunch: it ends quietly, keeping what it found.
+// its taking in, because its story was removed or rejected, by a Relaunch
+// or by a quit: it ends quietly, keeping what it found.
 func stopped(ctx context.Context) bool {
 	cause := context.Cause(ctx)
-	return errors.Is(cause, errStopped) || errors.Is(cause, errUndone) || errors.Is(cause, errGone) || errors.Is(cause, errRejected) || errors.Is(cause, errRelaunch)
+	return errors.Is(cause, errStopped) || errors.Is(cause, errUndone) || errors.Is(cause, errGone) || errors.Is(cause, errRejected) || errors.Is(cause, errRelaunch) || errors.Is(cause, errQuit)
 }
 
 // StopStory stops the Research or the Write running on story id, at

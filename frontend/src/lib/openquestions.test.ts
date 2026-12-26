@@ -70,7 +70,7 @@ describe("the open questions on Searches", () => {
 // which.
 describe("the questions themselves", () => {
   const asked = (key: string, day: string, r: Partial<SearchRow> = {}) =>
-    ({ key, way: "gap", words: `What did ${key} cost?`, from: "Bridge drained", day, failed: "", data: false, answered: false, told: false, ...r }) as SearchRow;
+    ({ key, way: "gap", words: `What did ${key} cost?`, from: "Bridge drained", day, failed: "", data: false, answered: false, told: false, elsewhere: false, ...r }) as SearchRow;
   const rows = [
     asked("a", "2026-12-23", { answered: true, told: true }),
     asked("b", "2026-12-17", { answered: true }),
@@ -100,5 +100,6 @@ describe("the questions themselves", () => {
 
   test("say what became of each", () => {
     expect(rows.slice(0, 4).map(answerOf)).toEqual(["In a draft", "Answered", "Not found", "Failed"]);
+    expect(answerOf(asked("e", "2026-12-26", { elsewhere: true }))).toBe("Found elsewhere");
   });
 });

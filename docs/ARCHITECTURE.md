@@ -60,7 +60,7 @@ rest.
 | 3 | `internal/research/` | a story's research, [one cycle](decisions/2026-12-15-research-on-a-story.md) of pages, each asked [why it happened](decisions/2026-12-24-why-a-story-happened.md), led on by links, [places and the web](decisions/2026-12-25-where-research-asks.md), [the archive](decisions/2026-12-16-research-searches-the-archive.md) or [a dashboard](decisions/2026-12-20-a-data-story-reads-what-moved-its-number.md) | a fact no page states, a tool the model picks, the brief itself |
 | 3 | `internal/brief/` | the brief as it goes out, worked out from the stored brief: its subject, its entries in the user's order, its reading time, its Markdown and the email's HTML, `Email`, the thread on X, `Thread`, and the checks before publishing. The one writer of the checks' results | a click, or a call to a newsletter service |
 | 3 | `internal/review/` | what the user does on Today, and the stories the app queues after a Collect, each act a line of the decision log, Undo and Redo read back from it, the brief as Today shows it. The one writer of a story's state, note, draft picked, the user's own wording, a story of the user's own, a source split out, a story merged in, a link fixed, what research found, and the brief's title, note and order, but on Mark sent | a rule about what the model says, which is the stories' |
-| 3 | `internal/timings/` | how the app does, read back from the lines of `timings.log`: the runs, the steps, what is usual for each part, what stands out and [what the app takes of the Mac](decisions/2026-12-26-the-mac-is-read-as-work-begins-and-ends.md), for the Performance page. See [the decision record](decisions/2026-12-25-the-performance-page-reads-the-timings.md) | a file it opens itself, or what a source or a story is called |
+| 3 | `internal/timings/` | how the app does, read back from `timings.log`: the runs, the steps, what is usual, what stands out, [what the app takes of the Mac](decisions/2026-12-26-the-mac-is-read-as-work-begins-and-ends.md) and [which build moved a time](decisions/2026-12-26-a-build-is-named-where-a-time-moved.md), for the Performance page. See [the decision record](decisions/2026-12-25-the-performance-page-reads-the-timings.md) | a file it opens itself, or what a source or a story is called |
 | 3 | `internal/quality/` | how good the briefs that went out are, counted from the briefs as they are kept: their areas, their mix, whom they told of before, their sources, what the user changed and what the fact check put right, for the Performance page. See [the decision record](decisions/2026-12-26-how-good-the-briefs-are-is-counted-from-them.md) | a number written down, a verdict on what is good, or a rule of the judge or the fact check |
 | 3 the collection and the sources | `internal/collect/` | the collection: every due source asked through its reader up to its cut-off, what was seen dropped, the new items written into the open brief, `Looker` for a note's links and `Budgets`, the one holder of a paid API's month and day. The writer of items collected, cursors, health, and the maps and Ethereum's shares the kind `data` gives | a reader of its own, a rule about one kind of source, or a story, which comes after it |
 | 3 | `internal/discover/` | the sources the app finds when Find sources is pressed or after each collection, the page research asks for, the homes of the biggest makers it adds, the field, its searches, and every source moved on by its yield after each collection. The one writer of a suggested source and of the app's own moves of a source's life | a rule about one kind of source, which the table of kinds gives, or the user's act on a source, which is a binding's through `store.Data.Live` |
@@ -89,7 +89,7 @@ the harness the interface is looked at in without the app,
 the workflows ask of GitHub, `internal/appbuild/` runs for `make` the
 steps of the build around the compiler, `cmd/ethertimes-prompts/` over
 `internal/prompts/` tests the prompts on stories already decided, through
-`internal/stories/` and on a copy of the app's folder in memory, see
+`internal/stories/` and `internal/research/` and on a copy of the app's folder in memory, see
 [the decision record](decisions/2026-12-25-the-prompts-are-tested-outside-the-app.md),
 and the rest of `internal/`
 holds the checks and stand-ins the tests share.
@@ -141,7 +141,8 @@ embedding model, for as long as one call takes, a Collect reads its
 sources or a story is researched, one for all who need it at the same time,
 `modelHost.embed` in `engine/embed.go`. Quitting stops both, `Machine.CloseModels`. The speech model is no program
 of its own: it is loaded into the app and kept loaded the same way,
-`engine/speechhost.go`. The app's Go side starts a few programs of its
+`engine/speechhost.go`, afresh after every Dictate, since only closing it gives
+back the memory a Dictate took. The app's Go side starts a few programs of its
 own, for a recording, a report, showing a file in Finder and opening a
 link in the chosen browser profile, `/usr/bin/open` in
 `internal/browser`, and git and make for Build on this Mac, in

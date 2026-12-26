@@ -16,7 +16,7 @@
 <section class="card" aria-label="What stands out">
   <div class="top muted">
     What stands out<Info label="What stands out">
-      What failed or was cut off, a source that kept a Collect waiting after the others were read, a story that waited in line for longer than it was worked on, an ask that waited for the language model for over half a minute, a run far slower than usual, and work after which the app holds at least 200 MB more until it closes, in most of the starts in which it ran with nothing beside it. Usual is the one in the middle of all the runs the app still has the times of, about five weeks.
+      What failed or was cut off, a source that kept a Collect waiting after the others were read, a story that waited behind others for longer than it was worked on, an ask that waited for the language model for over half a minute, a run far slower than usual, and work after which the app holds at least 200 MB more until it closes, in most of the starts in which it ran with nothing beside it. Usual is the one in the middle of all the runs the app still has the times of, about five weeks.
     </Info>
   </div>
   {#each page.out as o (`${o.kind} ${o.name} ${o.source}`)}

@@ -204,8 +204,8 @@ const editorSettings = [
   { key: "ghost_address", value: "", description: "The address of your Ghost Admin, like theethertimes.ghost.io. Type your own domain and the app finds the ghost.io address behind it", kind: "text", group: "publish" },
   { key: "ghost_test_to", value: "", description: "The address a test email goes to, any inbox of yours. Empty for the one on your own profile in Ghost", kind: "text", group: "publish" },
   { key: "publish_substack", value: location.search.includes("substack"), description: "Substack lets no app post. Copy the subject and the email from the preview, with the pointer on either, paste them into a new post on Substack and send it there. Publish then marks the brief sent", kind: "switch", group: "publish" },
-  { key: "publish_x", value: true, description: "Once the brief went out, it is posted on X as a thread, its headline first and then a post for each story, with no links. Sent now or marked sent, it is posted at once. Sent at a set time, it is posted when you press Post the rest", kind: "switch", group: "publish" },
-  { key: "publish_farcaster", value: location.search.includes("farcaster"), description: "Once the brief went out, it is cast on Farcaster as a thread, its headline first in the channel and then a cast for each story, with no links. Sent now or marked sent, it is cast at once. Sent at a set time, it is cast when you press Post the rest", kind: "switch", group: "publish" },
+  { key: "publish_x", value: true, description: "Once the brief went out, it is posted on X as a thread, a post for each story from the top of the brief down, with no links. Sent now or marked sent, it is posted at once. Sent at a set time, it is posted when you press Post the rest", kind: "switch", group: "publish" },
+  { key: "publish_farcaster", value: location.search.includes("farcaster"), description: "Once the brief went out, it is cast on Farcaster as a thread, a cast for each story from the top of the brief down, the first in the channel, with no links. Sent now or marked sent, it is cast at once. Sent at a set time, it is cast when you press Post the rest", kind: "switch", group: "publish" },
   { key: "farcaster_channel", value: "ethereum", description: "The channel the first cast of the thread goes into, like ethereum for /ethereum. Empty to cast it on the account's own feed", kind: "text", group: "publish" },
   { key: "substack_address", value: "", description: "The address of your publication on Substack, like theethertimes.substack.com or your own domain. Publish reads its feed to find the post you sent", kind: "text", group: "publish" },
   { key: "footer", value: "Reply to this email with a tip or a correction.", description: "The text at the foot of every brief, under a line. Markdown links work, like [Ethereum](https://ethereum.org)", kind: "text", group: "brief" },
@@ -707,9 +707,8 @@ const stubThread = {
   // The words typed for the post it stopped at, see RewordPost.
   words: "",
 };
-function stubThreads(title: string, lines: string[]) {
+function stubThreads(all: string[]) {
   if (!stubThread.on || (stubBrief.step !== "sent" && stubBrief.step !== "sending")) return [];
-  const all = [title, ...lines];
   const at = stubThread.failed || stubThread.words ? stubThread.posted : -1;
   if (stubThread.words) all[at] = stubThread.words.split("\n")[0];
   return [
@@ -793,10 +792,7 @@ function stubPreview() {
     substack: "",
     // The places Publish sends to, as Settings' tiles switch them.
     places: { ghost: stubOn("publish_ghost"), substack: stubOn("publish_substack"), x: stubOn("publish_x") && keysSaved.has("x-posting"), farcaster: stubOn("publish_farcaster") && keysSaved.has("neynar") && keysSaved.has("farcaster-signer") },
-    threads: stubThreads(
-      title,
-      rows.map((r) => stubChosen(stubById(r.id))?.headline ?? r.headline),
-    ),
+    threads: stubThreads(rows.map((r) => stubChosen(stubById(r.id))?.headline ?? r.headline)),
     cashtags_a_post: stubBrief.step ? 0 : 1,
     no_email: false,
     stopped: false,
@@ -1398,7 +1394,7 @@ const Answers = {
       // internal/timings/preview_test.go. The steps are kept of the newest
       // run of each name and of those that stand out, and stand in for the rest. ?untimed is an app that has timed nothing yet.
       case "Performance": {
-        if (new URLSearchParams(location.search).has("untimed")) return { runs: [], measures: [], out: [], steps: [], asks: [], work: [], behind: [], sources: {}, stories: {} };
+        if (new URLSearchParams(location.search).has("untimed")) return { runs: [], measures: [], out: [], steps: [], asks: [], work: [], behind: [], starts: [], builds: { build: "", parts: [], changes: [] }, sources: {}, stories: {} };
         return { ...timed.page, sources: stubTimedSources, stories: stubTimedStories };
       }
       case "TimedRun": {
@@ -1617,6 +1613,9 @@ const Answers = {
         return null;
       case "OpenCommit":
         (window as any).__openedCommit = true;
+        return null;
+      case "OpenBuildChanges":
+        (window as any).__openedBuilds = args;
         return null;
 
       // A report is made in a moment, and its name is the Go side's.

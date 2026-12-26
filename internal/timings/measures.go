@@ -51,6 +51,8 @@ type Point struct {
 	Of int `json:"of"`
 	// Far says it is worse than is usual by more than the measure varies.
 	Far bool `json:"far"`
+	// Build is the build a run was of, "" for a day, which may have many.
+	Build string `json:"build,omitempty"`
 }
 
 // What is measured. One of the language model has a day a point, since an
@@ -106,7 +108,7 @@ func (r *Reading) measure(run Run, steps []line) {
 			last.Value = max(last.Value, float64(ms))
 			return
 		}
-		r.points[key] = append(r.points[key], Point{At: run.Began, Value: float64(ms), Run: run.Key, Of: of})
+		r.points[key] = append(r.points[key], Point{At: run.Began, Value: float64(ms), Run: run.Key, Of: of, Build: run.Build})
 	}
 	inLine := int64(0)
 	for _, s := range steps {
@@ -125,8 +127,11 @@ func (r *Reading) measure(run Run, steps []line) {
 		case loading:
 			perRun("load", s.MS, 0)
 		case waitInLine:
-			inLine = s.MS
-			r.daily("line", s.Began, s.MS, run.Key)
+			inLine += s.MS
+			// Only a story waits in line, see Run.Behind.
+			if run.Name == researching {
+				r.daily("line", s.Began, s.MS, run.Key)
+			}
 		case writeRest:
 			r.daily("dictate", run.at, s.MS, run.Key)
 		case asking, waitForSlot, readPrompt, writeAnswer:

@@ -29,6 +29,7 @@ import (
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
+	"ethertimes/engine/runes"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
@@ -134,7 +135,7 @@ func (r Reader) read(ctx context.Context, link string, lay bool) (store.Linked, 
 		for i, c := range cites {
 			l.Links[i], l.Said[i] = c.Link, c.Said
 		}
-		l.Profiles = store.Profiles(l.Links)
+		l.Profiles = profilesOf(l)
 	case strings.HasPrefix(kind, "text/plain"):
 		l = store.Linked{Text: sources.Plain(string(ans.Body), MaxText), Whole: sources.Plain(string(ans.Body), sources.MaxWhole)}
 	case kind == "application/pdf" && r.PDF != nil:
@@ -148,6 +149,17 @@ func (r Reader) read(ctx context.Context, link string, lay bool) (store.Linked, 
 		return store.Linked{}, Date{}, nil, ErrNoText
 	}
 	return l, at, cites, nil
+}
+
+// profilesOf is the accounts the page l links to, for Tags to suggest,
+// and none of a page in another language than English: the account a
+// Japanese exchange's own notice links to posts in Japanese, and the
+// brief is in English, as the user asked on 26 December 2026.
+func profilesOf(l store.Linked) []string {
+	if runes.NotEnglish(l.Title + "\n" + l.Text) {
+		return nil
+	}
+	return store.Profiles(l.Links)
 }
 
 // absolute is each of links as a whole https link, read from the page
@@ -220,7 +232,7 @@ func Parse(doc []byte) store.Linked {
 	for i, c := range cites {
 		l.Links[i] = c.Link
 	}
-	l.Profiles = store.Profiles(l.Links)
+	l.Profiles = profilesOf(l)
 	return l
 }
 

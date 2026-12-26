@@ -1,6 +1,7 @@
 package timings
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -20,6 +21,8 @@ type file struct {
 	strings.Builder
 	app  string
 	next int
+	// build is the build the runs are of, b where it is not said.
+	build string
 	// mac is what a run and the steps right under it say of the Mac at a
 	// moment, nothing where there is none.
 	mac func(at time.Time, name string, run bool) string
@@ -40,6 +43,7 @@ func (f *file) ran(began time.Time, s step) string {
 	f.next++
 	id := strconv.FormatInt(int64(f.next), 36)
 	first := id
+	build := fmt.Sprintf(`,"build":%q`, cmp.Or(f.build, "b"))
 	line := func(id, link string, s step, end trace.Outcome) {
 		at := began.Add(time.Duration(s.at) * time.Millisecond)
 		if s.more != "" {
@@ -51,7 +55,7 @@ func (f *file) ran(began time.Time, s step) string {
 		fmt.Fprintf(f, `{"time":%q,"run":%q,"span":%q%s,"name":%q,"began":%q,"ms":%d,"end":%q%s}`+"\n",
 			at.Add(time.Duration(s.ms)*time.Millisecond).Format(time.RFC3339Nano), f.app, id, link, s.name, at.Format(time.RFC3339Nano), s.ms, end, s.more)
 	}
-	line(id, `,"build":"b"`, step{name: s.name, more: s.more}, trace.Running)
+	line(id, build, step{name: s.name, more: s.more}, trace.Running)
 	var under func(in string, steps []step)
 	under = func(in string, steps []step) {
 		for _, c := range steps {
@@ -63,7 +67,7 @@ func (f *file) ran(began time.Time, s step) string {
 	}
 	under(id, s.in)
 	if s.end != trace.Running {
-		line(id, `,"build":"b"`, s, max(s.end, trace.Done))
+		line(id, build, s, max(s.end, trace.Done))
 	}
 	return f.app + "/" + id
 }
@@ -381,6 +385,43 @@ func TestAStoryStillWorkedOnDidNotWaitTooLong(t *testing.T) {
 	}
 }
 
+// The batch of Find sources after a Collect runs behind the research on
+// purpose, so its time is its work alone and its place in the line nothing
+// that stands out, as the user said on 26 December 2026.
+func TestTheBatchBehindTheResearchDidNotWait(t *testing.T) {
+	f := &file{app: "a"}
+	f.ran(noon, step{name: "find sources", ms: 1_336_000, more: `"after":true`, in: []step{{name: "follow the trails", ms: 1_256_000, in: []step{{name: "wait in line", ms: 1_200_000}, {name: "wait in line", at: 1_210_000, ms: 46_000}}}}})
+	p := page(t, "a", f)
+	if len(p.Out) != 0 {
+		t.Errorf("what stands out is %+v", p.Out)
+	}
+	if got := measure(t, p, "batch").Points[0].Value; got != 90_000 {
+		t.Errorf("the batch took %v ms, want its 90,000 of work", got)
+	}
+	if r := p.Runs[0]; r.MS != 90_000 || r.Waited != 0 || r.Behind != 1_246_000 {
+		t.Errorf("the run says %d ms, %d of them waiting, %d behind the research", r.MS, r.Waited, r.Behind)
+	}
+	if n := len(measure(t, p, "line").Points); n != 0 {
+		t.Errorf("%d days have a story that waited in line, want none", n)
+	}
+	for _, s := range p.Steps {
+		if s.Name == "wait in line" || s.Name == "find sources" && s.Most != 90_000 {
+			t.Errorf("Steps says %+v", s)
+		}
+	}
+}
+
+// The language model loaded as the app opens is a run by itself, and its
+// time is the model's, not everything else.
+func TestLoadingTheModelIsTheModelsTime(t *testing.T) {
+	f := &file{app: "a"}
+	f.ran(noon, step{name: "load the language model", ms: 3000, end: trace.Stopped})
+	p := page(t, "a", f)
+	if r := p.Runs[0]; r.Model != 3000 || r.End != trace.Stopped || len(p.Out) != 0 {
+		t.Errorf("the load is %+v, and what stands out %+v", r, p.Out)
+	}
+}
+
 func TestLongWaitsAreNamedWithWhatTheyWaitedFor(t *testing.T) {
 	f := &file{app: "a"}
 	find := f.ran(noon, step{name: "find sources", ms: 900_000, end: trace.Running})
@@ -434,6 +475,17 @@ func TestLinesThatSayNothingArePassedOver(t *testing.T) {
 	p := page(t, "a", f)
 	if len(p.Runs) != 1 || p.Runs[0].Name != "polish" {
 		t.Errorf("the runs are %+v", p.Runs)
+	}
+}
+
+// The lines are read a buffer at a time, and one that is longer whole.
+func TestALineLongerThanTheBufferIsRead(t *testing.T) {
+	f := &file{app: "a"}
+	f.ran(noon.Add(-2*time.Hour), step{name: "write", ms: 1000, more: fmt.Sprintf(`"story":%q`, strings.Repeat("s", 200<<10))})
+	f.ran(noon.Add(-time.Hour), step{name: "polish", ms: 2000})
+	p := page(t, "a", f)
+	if len(p.Runs) != 2 || len(p.Runs[1].Story) != 200<<10 || p.Runs[0].Name != "polish" {
+		t.Errorf("%d runs were read, want the long one whole and the one after it", len(p.Runs))
 	}
 }
 

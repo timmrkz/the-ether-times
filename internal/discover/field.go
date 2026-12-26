@@ -253,16 +253,16 @@ type FieldResult struct {
 	// Faults are the faults of the app's own that ended the look at a name's
 	// homes, by the name, for the app's log.
 	Faults map[string]sources.Fault
-	// LeftOut is each home found that gave nothing in the last Read, so
-	// was not added.
-	LeftOut []store.Source
+	// LeftOut is each home found that was not added, with why: it gave
+	// nothing in the last Read, or it writes in another language.
+	LeftOut []LeftOut
 }
 
 // Field looks at the field after a collection: it reads the list, at
 // most once in FieldEvery, and asks the FieldHomes biggest names the app
 // reads nothing of on their own domain, and has not asked within
 // HomeAgain, for their homes, side by side. Every home that gave an item
-// in the last Read is added on probation, ByField, with why. A home of a
+// in the last Read, in English, is added on probation, ByField, with why. A home of a
 // domain the app has any source of, removed ones too, is never added, so
 // one Tim removes stays removed. It runs only after a collection Tim
 // pressed Collect for.
@@ -364,8 +364,8 @@ func (f *Finder) Field(ctx context.Context) (FieldResult, error) {
 					continue
 				}
 				known[key] = true
-				if !h.worth {
-					res.LeftOut = append(res.LeftOut, src)
+				if h.why != "" {
+					res.LeftOut = append(res.LeftOut, LeftOut{Source: src, Failed: []string{h.why}})
 					continue
 				}
 				src.ID, src.State, src.Added, src.Since = d.NewID(), store.Probation, now, now
@@ -414,11 +414,11 @@ func (f *Finder) readField(ctx context.Context, now time.Time) error {
 // its own.
 func (f *Finder) fieldList() string { return cmp.Or(f.FieldList, FieldList) }
 
-// home is a source found at a home of a name of the field, and whether
-// it gave an item in the last Read.
+// home is a source found at a home of a name of the field, and why it is
+// not worth adding, "" when it is, see Finder.newest.
 type home struct {
 	store.Source
-	worth bool
+	why string
 }
 
 // homesOf asks the homes of one name of the field what kind of source
@@ -440,11 +440,11 @@ func (f *Finder) homesOf(ctx context.Context, a Actor) (out []home, done bool) {
 			continue
 		}
 		seen[keyOf(src.Kind, src.Address)] = true
-		_, _, _, worth := f.newest(ctx, src)
+		_, _, _, not := f.newest(ctx, src)
 		if ctx.Err() != nil {
 			return nil, false
 		}
-		out = append(out, home{Source: *src, worth: worth})
+		out = append(out, home{Source: *src, why: not})
 	}
 	return out, true
 }

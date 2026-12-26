@@ -32,34 +32,41 @@ const Read = 90 * 24 * time.Hour
 // that publishes no news look alive.
 const ahead = 24 * time.Hour
 
+// readers is the table whose readers read what a run found, see
+// Finder.Reading.
+func (f *Finder) readers() collect.Kinds {
+	if f.Reading != nil {
+		return f.Reading
+	}
+	return collect.Readers(f.Client)
+}
+
 // newest reads src once, through its kind's reader, from Read back, and
 // gives its newest item, the titles of its items, those of the last
 // Accepted, to tell a copy of a source the app reads, see copied, and
-// whether it is worth suggesting: it gave an
-// item dated no later than ahead from now, or it cannot be read here, a kind without its key, which the
+// why it is not worth suggesting, "" when it is: Quiet for one that gave
+// no item dated no later than ahead from now, and NotEnglish for one that
+// writes in another language, see english.go. It is worth it unread when
+// it cannot be read here, a kind without its key, which the
 // person adding it then gives, or a kind that costs money to read, an
 // account on X, which is suggested unread, held to its budget, see room.
 // A src that moved takes the address it is at now, see
 // sources.Result.Address: a story links to a renamed repository by its
 // old name, and the app may have it by its new one.
-func (f *Finder) newest(ctx context.Context, src *store.Source) (*store.Newest, []string, []store.Item, bool) {
-	table := f.Reading
-	if table == nil {
-		table = collect.Readers(f.Client)
-	}
-	k := table[src.Kind]
+func (f *Finder) newest(ctx context.Context, src *store.Source) (*store.Newest, []string, []store.Item, string) {
+	k := f.readers()[src.Kind]
 	if k.Reader == nil || k.Paid != "" {
-		return nil, nil, nil, true
+		return nil, nil, nil, ""
 	}
 	now := f.Store.Now()
 	req := sources.Request{Source: *src, Since: now.Add(-Read)}
 	if k.Key != "" {
 		if f.Keys == nil {
-			return nil, nil, nil, true
+			return nil, nil, nil, ""
 		}
 		key, err := f.Keys.Get(k.Key)
 		if err != nil {
-			return nil, nil, nil, true
+			return nil, nil, nil, ""
 		}
 		req.Key = key
 	}
@@ -70,16 +77,19 @@ func (f *Finder) newest(ctx context.Context, src *store.Source) (*store.Newest, 
 	reading.Know(trace.Int("found", len(res.Items)))
 	reading.End(err)
 	if err != nil {
-		return nil, nil, nil, false
+		return nil, nil, nil, Quiet
 	}
 	if res.Address != "" {
 		src.Address = res.Address
 	}
 	items := slices.DeleteFunc(slices.Clone(res.Items), func(it store.Item) bool { return it.At.After(now.Add(ahead)) })
 	if len(items) == 0 {
-		return nil, nil, nil, false
+		return nil, nil, nil, Quiet
 	}
 	slices.SortStableFunc(items, func(a, b store.Item) int { return b.At.Compare(a.At) })
+	if inOther(items) {
+		return nil, nil, nil, NotEnglish
+	}
 	var titles []string
 	var recent []store.Item
 	for _, it := range items {
@@ -98,7 +108,7 @@ func (f *Finder) newest(ctx context.Context, src *store.Source) (*store.Newest, 
 	}
 	// Only its title, never a post's text, which is a person's words
 	// kept as long as the source.
-	return &store.Newest{Title: last.Title, At: last.At, URL: last.URL}, titles, recent, true
+	return &store.Newest{Title: last.Title, At: last.At, URL: last.URL}, titles, recent, ""
 }
 
 // read asks a reader behind a recover, so a reader's fault leaves its

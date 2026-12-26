@@ -218,7 +218,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		},
 		Told: func(t research.Turn) {
 			theLog.line(zerolog.InfoLevel, "research").Int("turn", t.Turn).Int("archive", t.Archive).Int("pages", t.Pages).Int("dead", t.Dead).Int("lost", t.Lost).Int("failed", t.Failed).Int("unfit", t.Unfit).Int("blank", t.Blank).Int("other", t.Other).Int("strayed", t.Strayed).Int("beside", t.Beside).
-				Int("facts", t.Facts).Int("dropped", t.Dropped).Int("cut", t.Cut).Int("closed", t.Closed).Int("reasons", t.Reasons).Int("led", t.Led).Int("elsewhere", t.Elsewhere).Bool("explore", t.Explore).Bool("unsorted", t.Unsorted).Bool("unplanned", t.Unplanned).Msg("a turn of research ended")
+				Int("facts", t.Facts).Int("dropped", t.Dropped).Int("cut", t.Cut).Int("closed", t.Closed).Int("reasons", t.Reasons).Int("led", t.Led).Int("elsewhere", t.Elsewhere).Bool("explore", t.Explore).Bool("unsorted", t.Unsorted).Bool("unplanned", t.Unplanned).Float64("chance", t.Chance).Bool("always", t.Always).Msg("a turn of research ended")
 		},
 	}
 	// The other briefs come from the shelf, so the run reads only its
@@ -286,7 +286,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	theLog.line(zerolog.InfoLevel, "research").Int("turns", c.Turns).Int("pages", c.Pages).Int("dead", c.Dead).Int("failed", c.Failed).Int("blank", c.Blank).Int("other", c.Other).Int("strayed", c.Strayed).Int("beside", c.Beside).
 		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Int("bridges", c.Bridges).Int("bridges_again", c.BridgesAgain).Bool("bridges_again_failed", c.AddsFailed).Int("bridges_another", c.BridgesAnother).Bool("bridges_failed", c.BridgesFailed).Bool("short_failed", c.ShortFailed).Int("closed", c.Closed).Int("open", open).Str("why", why).Bool("why_failed", c.ReasonFailed).Bool("background_failed", c.TellFailed).Int("reasons", c.Reasons).Int("led", c.Led).Int("elsewhere", c.Elsewhere).Str("course", c.Course).Int("day_news", c.DayNews).Int("compared", c.Compared).Int("compare_failed", c.CompareFailed).Int("kept_pages", c.Kept).Int("answered_again", c.Again).Int("placed_pages", c.Placed).Int("sought_pages", c.Sought).Int("sought_answers", len(c.Answer)).Int("frontier", len(res.Frontier)).
 		Str("why_lost", c.ReasonLost).
-		Str("stopped", c.Stopped).Int("note_splits", c.NoteSplits).Int("note_failed", c.NoteFailed).Int("note_questions", c.NoteQuestions).
+		Str("stopped", c.Stopped).Float64("left_chance", c.Left).Int("note_splits", c.NoteSplits).Int("note_failed", c.NoteFailed).Int("note_questions", c.NoteQuestions).
 		Int("note_asks", noted).Int("note_unanswered", unanswered).
 		Int("note_terms_given", c.NoteTermsGiven).Int("note_terms", c.NoteTerms).Msg("research ended")
 	if _, err := s.worked(s.review.Researched(brief, id, res, pressed)); err != nil {

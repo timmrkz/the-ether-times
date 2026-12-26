@@ -7,7 +7,7 @@
 import type { Measure, MeasurePoint, Outlier, PerformancePage, StepSum, TimedRunRow } from "./api";
 import type { Column } from "./table";
 
-export type PerformanceTab = "overview" | "briefs" | "runs" | "steps" | "model" | "mac";
+export type PerformanceTab = "overview" | "briefs" | "runs" | "steps" | "model" | "mac" | "builds";
 export const tabs: [PerformanceTab, string][] = [
   ["overview", "Overview"],
   ["briefs", "Briefs"],
@@ -15,6 +15,7 @@ export const tabs: [PerformanceTab, string][] = [
   ["steps", "Steps"],
   ["model", "Model"],
   ["mac", "Mac"],
+  ["builds", "Builds"],
 ];
 
 // The days the page looks at, by the words of its list.
@@ -60,7 +61,7 @@ export const sourceNamed = (names: Record<string, string>, id: number): string =
 
 // Each measure: what its card is called, what one of its numbers is of,
 // and the words for a higher and a lower one.
-const words: Record<string, { label: string; of: (p: MeasurePoint) => string; up: string; down: string }> = {
+const words: Record<string, { label: string; of: (p: Pick<MeasurePoint, "of">) => string; up: string; down: string }> = {
   read: { label: "Reading the sources", of: (p) => counted(p.of, "source"), up: "slower", down: "faster" },
   group: { label: "Grouping", of: () => "a Collect", up: "slower", down: "faster" },
   judge: { label: "Judging", of: () => "a story", up: "slower", down: "faster" },
@@ -78,6 +79,10 @@ const words: Record<string, { label: string; of: (p: MeasurePoint) => string; up
   memory: { label: "Memory", of: () => "the most of a day", up: "more", down: "less" },
   rest: { label: "Processor at rest", of: () => "of a core", up: "more", down: "less" },
 };
+
+// What a part of the app is called, and what one of its times is of.
+export const partNamed = (key: string): string => words[key].label;
+export const partOf = (p: Pick<MeasurePoint, "of">, key: string): string => words[key].of(p);
 
 // The measures of the language model that are told on Model. The first three
 // are on Overview too, and loading it is not, since that is seldom.
@@ -185,7 +190,7 @@ export function outLine(o: Outlier, p: PerformancePage): OutLine {
     case "slowest":
       return { what: `${sourceNamed(p.sources, o.source)} is the slowest source of most Collects`, amount: `up to ${seconds(o.ms)}`, when: `${o.times} of ${o.of} Collects`, to: { tab: "steps", step: "read a source" } };
     case "line":
-      return { what: o.times > 1 ? `${o.times} stories waited in line for longer than they were worked on` : "A story waited in line for longer than it was worked on", amount: `${seconds(o.ms)} of ${seconds(o.of)}`, when: at(o.at), to: run };
+      return { what: o.times > 1 ? `${o.times} stories waited behind others for longer than they were worked on` : "A story waited behind others for longer than it was worked on", amount: `${seconds(o.ms)} of ${seconds(o.of)}`, when: at(o.at), to: run };
     case "slot":
       return { what: `${o.times > 1 ? `${o.times} asks` : "An ask"} of the language model waited${o.name ? ` behind ${o.name.split(" and ").map(named).join(" and ")}` : ""}`, amount: seconds(o.ms), when: at(o.at), to: run };
     case "far":

@@ -42,7 +42,7 @@ func drop(st *store.Store, brief, id string) func() error {
 // it, and what went out is what the brief holds.
 func TestAnActDuringPublishIsRefused(t *testing.T) {
 	t.Parallel()
-	p, _, id := threeStories(t, &network{}, &month{})
+	p, _, id := fourStories(t, &network{}, &month{})
 	st := p.Store
 	ghost := &actingGhost{act: drop(st, id, "fees")}
 	p.Service = ghost
@@ -79,7 +79,7 @@ func TestAnActDuringPublishIsRefused(t *testing.T) {
 // acts again: the hold ends with the send, whatever became of it.
 func TestABriefASendLeftOpenTakesActsAgain(t *testing.T) {
 	t.Parallel()
-	p, _, id := threeStories(t, &network{}, &month{})
+	p, _, id := fourStories(t, &network{}, &month{})
 	st := p.Store
 	ghost := &actingGhost{act: drop(st, id, "fees")}
 	ghost.sendFails = 1

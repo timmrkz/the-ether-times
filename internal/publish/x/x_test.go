@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"ethertimes/internal/brief"
 	"ethertimes/internal/publish"
 )
 
@@ -78,22 +77,16 @@ func TestAStoryTooLongIsCutAtAWholeWord(t *testing.T) {
 }
 
 // X takes one cashtag in a post, so one with more is no post as it is,
-// however short, and its words are never changed for it. A thread's first
-// post then names fewer headlines.
+// however short, and its words are never changed for it.
 func TestAPostWithTwoCashtagsIsNotTaken(t *testing.T) {
 	t.Parallel()
 	x := &X{}
 	one, two := "It lost $12 million in $ETH.", "It lost $ETH and $ARB."
-	if x.Takes(one) != nil || !x.Fits(one, false) {
+	if x.Takes(one) != nil {
 		t.Errorf("one cashtag is refused: %v", x.Takes(one))
 	}
-	if !errors.Is(x.Takes(two), ErrCashtags) || x.Fits(two, true) || x.Fit(two, true) != two {
-		t.Errorf("two cashtags: takes %v, fits %v, as %q", x.Takes(two), x.Fits(two, true), x.Fit(two, true))
-	}
-	b := brief.Brief{Title: "Monday", Sections: []brief.Section{{Entries: []brief.Entry{{Headline: "$ETH falls"}, {Headline: "Fees fall"}, {Headline: "$ARB too"}}}}}
-	first := brief.Thread(b, x.Name(), func(p string) bool { return x.Fits(p, true) })[0]
-	if want := "Monday\n\n$ETH falls\nFees fall\n\n3 stories below. Full newsletter: link in bio."; first != want {
-		t.Errorf("the first post is %q, want %q", first, want)
+	if !errors.Is(x.Takes(two), ErrCashtags) || x.Fit(two, true) != two {
+		t.Errorf("two cashtags: takes %v, as %q", x.Takes(two), x.Fit(two, true))
 	}
 }
 
@@ -325,7 +318,7 @@ func TestAPostWhoseAnswerWasLostIsFound(t *testing.T) {
 // that starts with the same 280 letters is not taken for it.
 func TestALongFirstPostWhoseAnswerWasLostIsFound(t *testing.T) {
 	t.Parallel()
-	long := "Friday's brief\n\n" + strings.Repeat("Clients ship & test the next upgrade\n", 11) + "\n11 stories below."
+	long := "The fork has a date\n\n" + strings.Repeat("Clients ship & test the next upgrade.\n", 11) + "\nOperators upgrade before it."
 	f := &fake{lose: map[string]bool{long: true}}
 	x := client(t, f)
 	ctx := context.Background()
@@ -538,11 +531,11 @@ func TestXIsANetworkThatSaysWhatAPostCosts(t *testing.T) {
 		t.Errorf("a look up costs %d", x.FindCost())
 	}
 	long := strings.Repeat("word ", 80)
-	if x.Fits(long, false) || !x.Fits(x.Fit(long, false), false) || x.Fit("short", false) != "short" {
-		t.Errorf("a long post fits %v, cut %q", x.Fits(long, false), x.Fit(long, false))
+	if cut := x.Fit(long, false); cut == long || Count(cut) > 280 || x.Fit("short", false) != "short" {
+		t.Errorf("a long post is cut to %q", cut)
 	}
-	if !x.Fits(long, true) || x.Fit(long, true) != long {
-		t.Errorf("a long post for an account that pays for long posts fits %v, cut %q", x.Fits(long, true), x.Fit(long, true))
+	if !x.Fits(long) || x.Fit(long, true) != long || x.Fits(strings.Repeat("a", 25_001)) {
+		t.Errorf("a long post for an account that pays for long posts fits %v, cut %q", x.Fits(long), x.Fit(long, true))
 	}
 }
 

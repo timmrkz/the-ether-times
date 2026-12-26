@@ -50,6 +50,18 @@ func CommitURL(commit string) string {
 	return Repository + "/commit/" + commit
 }
 
+// ChangesURL is the page of what the build of version to has and the one
+// of version from has not, commit by commit. What the older one had alone,
+// like the pull request it was a build of, is not on it. It is empty when either was
+// built by make, whose version names no commit, or when they are of one.
+func ChangesURL(from, to string) string {
+	was, is := builtFrom.FindStringSubmatch(from), builtFrom.FindStringSubmatch(to)
+	if was == nil || is == nil || was[1] == is[1] {
+		return ""
+	}
+	return Repository + "/compare/" + was[1] + "..." + is[1]
+}
+
 // MaxRead is the most a file read whole, an entry or a parts file, may
 // weigh. An entry is a few hundred bytes, so this is room to spare.
 const MaxRead = 1 << 20
@@ -144,8 +156,10 @@ type List struct {
 var (
 	channelPattern = regexp.MustCompile(`^(main|pr-[1-9][0-9]{0,5})$`)
 	versionPattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$`)
-	commitPattern  = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
-	sha256Pattern  = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	// builtFrom is a version VersionOf made, with its commit.
+	builtFrom     = regexp.MustCompile(`^[0-9.]+-(?:main|pr[1-9][0-9]{0,5})\.([0-9a-f]{7})$`)
+	commitPattern = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
+	sha256Pattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
 // ValidChannel says whether a name is one a channel can have.

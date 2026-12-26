@@ -592,7 +592,6 @@
         bind:this={title}
         aria-label="Subject"
         readonly={today.readOnly}
-        class:over={p?.findings.some((f) => f.kind === "cashtags" && !f.story)}
         spellcheck="true"
         oninput={(e) => subject.typed(p?.brief ?? "", e.currentTarget.value)}
         onblur={() => subject.left()}
@@ -945,12 +944,6 @@
     color: var(--text);
     font: inherit;
     font-weight: 600;
-  }
-
-  /* A subject with more cashtags than X takes, in the red the email has
-     them in, the whole of it, since a field colours no part of its words. */
-  .subject input.over {
-    color: var(--err);
   }
 
   /* The email, the rest of the pane under the subject, with nothing

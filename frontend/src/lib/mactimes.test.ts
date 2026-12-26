@@ -9,7 +9,7 @@ const noon = new Date(2026, 11, 24, 12).getTime();
 const minute = 60_000;
 const taken = (after: number, appMB: number, more: Partial<MacTaken> = {}): MacTaken => ({ at: noon + after * minute, appMB, windowMB: 200, name: "dictate", begins: false, run: "a/1", ...more });
 const start = (more: Partial<MacStart>): MacStart => ({ app: "a", build: "", taken: [], rests: [], kept: [], ...more });
-const run = (key: string, name: string, after: number): TimedRunRow => ({ key, name, began: noon + after * minute, ms: minute, end: "done", build: "", story: "", sources: 0, found: 0, judged: 0, model: 0, waited: 0 });
+const run = (key: string, name: string, after: number): TimedRunRow => ({ key, name, began: noon + after * minute, ms: minute, end: "done", build: "", story: "", sources: 0, found: 0, judged: 0, model: 0, waited: 0, behind: 0 });
 
 describe("a day", () => {
   const night = start({ app: "b", taken: [taken(11 * 60, 700), taken(13 * 60, 900)] });

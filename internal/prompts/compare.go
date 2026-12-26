@@ -161,6 +161,13 @@ var measures = map[string][]measure{
 		{reads, false, 0, letters},
 		{"Rounds with no draft", true, -1, failed},
 	},
+	Plan: {
+		{"Questions a later page answered", true, 1, raised(func(q Raised) bool { return q.Found })},
+		{"Questions whose answer it had read already", true, -1, raised(func(q Raised) bool { return q.Known })},
+		{"Questions a story", false, 0, asks},
+		{reads, false, 0, letters},
+		{"Plans with no answer", true, -1, failed},
+	},
 }
 
 // reads is the row of how long a prompt is.
@@ -309,6 +316,24 @@ var words = each(func(_ Story, a Answer) []float64 {
 	return out
 })
 
+// raised is how many of a plan's questions are those.
+func raised(those func(Raised) bool) func([]story) float64 {
+	return each(func(_ Story, a Answer) []float64 {
+		var out []float64
+		for _, q := range a.Raised {
+			out = append(out, one(those(q)))
+		}
+		return out
+	})
+}
+
+var asks = each(func(_ Story, a Answer) []float64 {
+	if a.Failed != "" {
+		return nil
+	}
+	return []float64{float64(len(a.Raised))}
+})
+
 // each is the mean of what of gives for every answer, a story counted once
 // however many it gave.
 func each(of func(Story, Answer) []float64) func([]story) float64 {
@@ -381,7 +406,13 @@ func Table(rows []Row) string {
 		}
 		lines = append(lines, []string{r.What, r.number(r.Before), r.number(r.After), change(r.Before, r.After), r.between()})
 	}
-	wide := make([]int, len(head))
+	return inColumns(lines)
+}
+
+// inColumns is lines as a table, the first its head and the first cell of each
+// what it is about.
+func inColumns(lines [][]string) string {
+	wide := make([]int, len(lines[0]))
 	for _, l := range lines {
 		for i, cell := range l {
 			wide[i] = max(wide[i], len([]rune(cell)))

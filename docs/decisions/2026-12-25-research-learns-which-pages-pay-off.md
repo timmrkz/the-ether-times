@@ -244,3 +244,53 @@ at the start chose right, once whenever that changed.
   was left.
 - It was wrong if the share that pays in the log, about 1 in 10 before, is
   no higher after ten briefs.
+
+## Later: a turn needs a link worth it
+
+26 December 2026. A run took its fourth turn whenever a question
+was open and a link was left, however little that link promised. The user had
+turned down three turns for every story, since research then finds less. So
+the links say when to stop, not a number of turns.
+
+- **The chance of a link.** What a link is weighed by says how likely its
+  page is to pay off, `state.chance`, once it is known how often any page
+  does, `startUsual`, or `Learned.Usual` beside learned weights. The 694
+  pages it was fitted to, put in eight groups by their chance: told 3 in 100
+  paid 2, told 5 paid 11, 7 paid 7, 9 paid 9, 12 paid 13, 15 paid 16, 21
+  paid 21, and 33 paid 26.
+- **The rule.** After its first turn a run takes another only where the best
+  link of it has a chance of 4 in 100 or more, `turnLeast`. With none it does
+  what it does without a link: it asks the archive and the web, and ends
+  where they have nothing.
+- **A turn that was to explore does not end a run** while a link worth a turn
+  is left. It reads that one instead, `state.worthy`.
+- **What is read however far it looks:** what the story was handed, what was
+  searched for, what may answer an open question of the user's note, and any
+  link the embedding model did not compare. Research pressed again always
+  takes a turn.
+
+Counted on the 73 stories researched from 16 to 25 December 2026, whose
+wordings told a fact of 92 of the pages research chose:
+
+| Pages read | Least chance | Turns left out | Pages that paid, lost | Facts lost |
+| --- | ---: | ---: | ---: | ---: |
+| in the order they were | 3 in 100 | 0 of 240 | 0 of 92 | 0 of 1982 |
+| in the order they were | 4 in 100 | 2 of 240 | 0 of 92 | 6 of 1982 |
+| in the order they were | 5 in 100 | 8 of 240 | 0 of 92 | 50 of 1982 |
+| the best first | 3 in 100 | 13 of 255 | 2 of 92 | 47 of 1982 |
+| the best first | 4 in 100 | 29 of 255 | 2 of 92 | 131 of 1982 |
+| the best first | 5 in 100 | 46 of 255 | 5 of 92 | 197 of 1982 |
+
+Research has read the best links first only since the evening of 25
+December, so the lower rows are nearer to it now. 4 in 100 leaves out twice
+the turns of 3 and loses no more pages that paid. At 5 it is 5 of them, and
+the user had turned down what finds less. A turn took 21 seconds at the end of
+a run, on the 11 runs of the report of 25 December.
+
+The count leaves out what keeps a turn: a page of the story's own, and one
+the archive or the web gives as a run is about to end, which 5 of 13 runs of
+that report got. So fewer turns are saved than it says.
+
+The number was picked on the pages it was counted on. The log says the
+chance of each turn's best link, `chance`, whether it held one read whatever
+its chance, `always`, and the chance a run stopped at, `left_chance`, so a report shows whether turns just above it pay.

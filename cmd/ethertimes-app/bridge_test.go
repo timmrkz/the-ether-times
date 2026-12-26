@@ -161,19 +161,20 @@ func (o *outside) answer(name string, args []json.RawMessage) (any, bool) {
 			o.rec++
 			return o.rec
 		},
-		"StopListening":   func() any { return Dictation{Recording: o.rec, Said: []string{heardSentence}} },
-		"CancelListening": func() any { return nil },
-		"SettleListening": func() any { return nil },
-		"BreakListening":  func() any { return nil },
-		"OpenItem":        func() any { return nil },
-		"OpenReadPage":    func() any { return nil },
-		"OpenLink":        func() any { return nil },
-		"OpenProfile":     func() any { return nil },
-		"OpenSource":      func() any { return nil },
-		"OpenReport":      func() any { return nil },
-		"OpenCommit":      func() any { return nil },
-		"CheckForUpdates": func() any { return nil },
-		"Updates":         func() any { return UpdateState{} },
+		"StopListening":    func() any { return Dictation{Recording: o.rec, Said: []string{heardSentence}} },
+		"CancelListening":  func() any { return nil },
+		"SettleListening":  func() any { return nil },
+		"BreakListening":   func() any { return nil },
+		"OpenItem":         func() any { return nil },
+		"OpenReadPage":     func() any { return nil },
+		"OpenLink":         func() any { return nil },
+		"OpenProfile":      func() any { return nil },
+		"OpenSource":       func() any { return nil },
+		"OpenReport":       func() any { return nil },
+		"OpenCommit":       func() any { return nil },
+		"OpenBuildChanges": func() any { return nil },
+		"CheckForUpdates":  func() any { return nil },
+		"Updates":          func() any { return UpdateState{} },
 		"Models": func() any {
 			return ModelsState{Speech: []SpeechModelView{}, Language: []LanguageModelView{}, Embedding: []EmbeddingModelView{}, Downloads: []Download{}}
 		},
@@ -468,6 +469,10 @@ func bridgeService(t *testing.T) *EtherTimes {
 	s.finding.finder = finder
 	// And its batch after each Collect, as the app runs it.
 	s.finding.batch = finder.AfterCollect
+	finder.Behind = func(ctx context.Context) (func(), error) {
+		return s.researchTurn.takeBehind(ctx, func(int) {})
+	}
+	s.finding.line = finder.Behind
 	s.collecting.find = s.finding.after
 	s.searches = finder.Searches
 	s.collecting.ager = finder
@@ -490,16 +495,20 @@ func bridgeService(t *testing.T) *EtherTimes {
 	return s
 }
 
-// searchedFor is the question "Who runs it?" of each of stories searched
-// for now, the first of them answered and told by a draft, and what such
+// searchedFor is the questions "Who runs it?" and "Who pays for it?" of each
+// of stories searched for now, the first story's first of them answered and
+// told by a draft, and what such
 // searches did in the week before: four, two of them answered and one of
 // those told by a draft.
 func searchedFor(d *istore.Data, stories []string, now time.Time) {
-	h := fnv.New32a()
-	h.Write([]byte("Who runs it?"))
 	for i, id := range stories {
-		// The key discover gives the search of a question, see gapKey there.
-		d.OpenAsked(istore.Search{Key: fmt.Sprintf("gap %s %08x", id, h.Sum32()), Pages: 2, Answered: i == 0, Told: i == 0}, 7_000, now)
+		for _, q := range []string{"Who runs it?", "Who pays for it?"} {
+			h := fnv.New32a()
+			h.Write([]byte(q))
+			first := i == 0 && q == "Who runs it?"
+			// The key discover gives the search of a question, see gapKey there.
+			d.OpenAsked(istore.Search{Key: fmt.Sprintf("gap %s %08x", id, h.Sum32()), Pages: 2, Answered: first, Told: first}, 7_000, now)
+		}
 	}
 	for i := range 4 {
 		d.OpenAsked(istore.Search{Key: fmt.Sprintf("gap before%d q", i), Opening: fmt.Sprintf("Question %d of the week before", i+1), Pages: 10, Answered: i < 2, Told: i < 1}, 7_000, now.AddDate(0, 0, -7))
@@ -765,10 +774,14 @@ func TestWalks(t *testing.T) {
 							// Research left a question open on what waits
 							// in Queued, which both briefs then hold, and
 							// searched for it, so Searches has a search of
-							// a story of two.
+							// a story of two. Another has its answer from
+							// a page no search found.
 							for i := range b.Stories {
 								if st := &b.Stories[i]; review.Group(*st) == review.GroupQueued {
-									st.Research = &istore.Research{Questions: []istore.Question{{Text: "Who runs it?", Own: true, State: istore.QuestionUnfound}}}
+									st.Research = &istore.Research{Questions: []istore.Question{
+										{ID: 1, Text: "Who runs it?", Own: true, State: istore.QuestionUnfound},
+										{ID: 2, Text: "Who pays for it?", Own: true, State: istore.QuestionAnswered},
+									}}
 									waiting = append(waiting, st.ID)
 								}
 							}
@@ -785,6 +798,38 @@ func TestWalks(t *testing.T) {
 				}
 				at := last.Day().AddDate(0, 0, 1)
 				if _, err := s.store.data.OpenBrief(at); err != nil {
+					http.Error(w, err.Error(), http.StatusInternalServerError)
+					return
+				}
+				s.storiesChanged()
+			})
+			// A story researched on the two days before, which read a story
+			// of an earlier brief on the first: what the walk's own
+			// research, all of today, never lists.
+			mux.HandleFunc("POST /research/{id}", func(w http.ResponseWriter, r *http.Request) {
+				ids, err := s.store.data.Briefs()
+				var told string
+				for _, id := range ids {
+					if b, e := s.store.data.Brief(id); e == nil && id != s.newest() && len(b.Order) > 0 {
+						told = "brief:" + id + "/" + b.Order[0]
+						break
+					}
+				}
+				if err != nil || told == "" {
+					http.Error(w, fmt.Sprintf("there is no earlier brief with a story: %v", err), http.StatusInternalServerError)
+					return
+				}
+				err = s.store.data.UpdateBrief(s.newest(), func(b *istore.Brief) error {
+					end := testNow.AddDate(0, 0, -1)
+					start := end.AddDate(0, 0, -1)
+					for i := range b.Stories {
+						if st := &b.Stories[i]; st.ID == r.PathValue("id") {
+							st.Research = &istore.Research{Runs: 1, At: end, Ran: []istore.Ran{{Start: start, Drafted: end}}, Trail: []istore.Read{{Link: told, Run: 1, At: start, Facts: 2}, {Link: "https://example.org/late", Run: 1, At: end}}}
+						}
+					}
+					return nil
+				})
+				if err != nil {
 					http.Error(w, err.Error(), http.StatusInternalServerError)
 					return
 				}
@@ -899,6 +944,20 @@ func TestWalks(t *testing.T) {
 					all = append(all, m)
 				}
 				_ = json.NewEncoder(w).Encode(all)
+			})
+			// Ten Polishes of the days before, the second five on a newer
+			// build and twice as fast, as the app would have timed them.
+			mux.HandleFunc("POST /timed", func(w http.ResponseWriter, _ *http.Request) {
+				lg := theLog.timesRoot.Load()
+				for i := range 10 {
+					build, ms := "0.4.0-main.1111111", int64(12_000)
+					if i >= 5 {
+						build, ms = "0.4.0-pr20.2222222", 6000
+					}
+					lg.Log().Str("run", "older").Str("span", fmt.Sprint(i)).Str("build", build).Str("name", "polish").
+						Time("began", testNow.Add(time.Duration(i-24)*time.Hour)).Int64("ms", ms).Str("end", "done").Send()
+				}
+				(*theLog.ran.Load())()
 			})
 			mux.HandleFunc("GET /outside", func(w http.ResponseWriter, r *http.Request) {
 				o.mu.Lock()

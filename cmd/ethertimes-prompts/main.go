@@ -53,10 +53,10 @@ func main() {
 	// llama-server and a checkout behind.
 	defer stop()
 	var o options
-	flag.StringVar(&o.prompt, "prompt", "", "the prompt to test, judge or write, both when empty")
+	flag.StringVar(&o.prompt, "prompt", "", "the prompt to test, judge, write or plan, all when empty")
 	flag.StringVar(&o.from, "from", "", "the app's folder, or a report of a problem, a zip or its folder, the app's folder on this machine when empty")
 	flag.StringVar(&o.base, "base", "origin/main", "the version to compare with, empty for none")
-	flag.IntVar(&o.stories, "stories", 0, "about how many stories to ask about, 60 for the judge and 12 for Write when 0")
+	flag.IntVar(&o.stories, "stories", 0, "about how many stories to ask about, 60 for the judge, 12 for Write and 20 for the plan when 0")
 	flag.IntVar(&o.skip, "skip", 0, "leave out the newest days a test of this many stories asks about, to try a version on others than it was chosen on")
 	flag.IntVar(&o.times, "times", 0, "how often to ask about each, once when 0")
 	flag.BoolVar(&o.show, "show", false, "show each story with every answer too, for your own screen only")
@@ -80,6 +80,7 @@ func main() {
 var defaults = map[string]struct{ stories, times int }{
 	prompts.Judge: {60, 1},
 	prompts.Write: {12, 1},
+	prompts.Plan:  {20, 1},
 }
 
 func run(ctx context.Context, w io.Writer, o options) error {
@@ -102,22 +103,25 @@ func run(ctx context.Context, w io.Writer, o options) error {
 		}
 		return write(o.out, answers)
 	}
-	names := []string{prompts.Judge, prompts.Write}
+	names := []string{prompts.Judge, prompts.Write, prompts.Plan}
 	if o.prompt != "" {
 		if _, ok := defaults[o.prompt]; !ok {
-			return fmt.Errorf("there is no prompt %q to test, only judge and write", o.prompt)
+			return fmt.Errorf("there is no prompt %q to test, only judge, write and plan", o.prompt)
 		}
 		names = []string{o.prompt}
 	}
 	fmt.Fprintf(w, "Read %s\n", folder.Says())
 	if folder.Bare && o.prompt != prompts.Write {
-		fmt.Fprintln(w, "This report does not say what Settings says to the language model, so the judge's questions are made of what the app comes with, not of your editorial brief and house style.")
+		fmt.Fprintln(w, "This report does not say what Settings says to the language model, so the questions are made of what the app comes with, not of your editorial brief and house style.")
+	}
+	if o.prompt != prompts.Write {
+		fmt.Fprint(w, folder.Judged())
 	}
 	for _, name := range names {
 		err := test(ctx, w, o, folder, name)
-		if o.prompt == "" && errors.Is(err, prompts.ErrBare) {
-			// Asked for every prompt, the report still says how the judge does.
-			fmt.Fprintf(w, "\nWrite is left out: %v\n", err)
+		if o.prompt == "" && errors.Is(err, prompts.ErrNoTest) {
+			// Asked for every prompt, the report still tests those it can.
+			fmt.Fprintf(w, "\n%s is left out: %v\n", name, err)
 			continue
 		}
 		if err != nil {

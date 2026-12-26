@@ -57,7 +57,9 @@ func folder() fstest.MapFS {
 		}}
 	third := store.Brief{ID: "2026-12-23", Window: store.Window{To: noon.Add(24 * time.Hour)}, Order: []string{},
 		Stories: []store.Story{{ID: "later", Headline: "News of later"}}}
-	files := fstest.MapFS{store.DecisionsName: {Data: []byte(`{"seq":1,"act":"auto_take_in","story":"bridge"}`)}, store.FileName: {Data: marshal(map[string]any{
+	files := fstest.MapFS{store.DecisionsName: {Data: []byte(`{"seq":1,"act":"auto_take_in","brief":"2026-12-22","story":"bridge"}
+{"seq":2,"act":"auto_take_in","brief":"2026-12-21","story":"before"}
+a line cut sho`)}, store.FileName: {Data: marshal(map[string]any{
 		"version": 1, "language_model": "/models/one.gguf",
 		"settings": map[string]any{store.EditorialBrief: map[string]any{"value": "Only what forks change"}},
 	})}}
@@ -101,7 +103,7 @@ func TestAReportIsReadAsTheFolder(t *testing.T) {
 	}
 	for name, files := range map[string]fs.FS{"the app's folder": app, "a report": report} {
 		f := opened(t, files)
-		if f.Bare || !f.logged || !f.app["bridge"] || f.app["fork"] {
+		if f.Bare || f.log == nil || !f.app["bridge"] || f.app["fork"] {
 			t.Errorf("%s says Bare %v, and of the stories the app took in %v", name, f.Bare, f.app)
 		}
 		if f.Model != "/models/one.gguf" || f.Says() != "3 briefs, 2 of them sent, 2026-12-21 to 2026-12-22" {
@@ -163,24 +165,6 @@ func TestWhatAnEarlierBriefSentStays(t *testing.T) {
 	}
 }
 
-// A story the user took out with Undo and pulled in again is their own pick,
-// and one they did again with Redo is the app's.
-func TestWhoTookAStoryIn(t *testing.T) {
-	t.Parallel()
-	got := takenByApp([]byte(`{"seq":1,"act":"auto_take_in","story":"kept"}
-{"seq":2,"act":"auto_take_in","story":"theirs"}
-{"seq":3,"act":"auto_take_in","story":"again"}
-{"seq":4,"act":"undo","undoes":3}
-{"seq":5,"act":"undo","undoes":2}
-{"seq":6,"act":"redo","undoes":3}
-a line cut sho
-{"seq":7,"act":"take_in","story":"theirs"}
-{"seq":8,"act":"bookmark","story":"marked"}`))
-	if fmt.Sprint(got) != "map[again:true kept:true]" {
-		t.Errorf("the app took in %v", got)
-	}
-}
-
 // Asked before the user decided, a version sees neither what they did with
 // the brief, nor a later one, nor the words they put on the story while it
 // waited in an earlier one. Their note stays, and what earlier briefs sent.
@@ -206,6 +190,10 @@ func TestNothingTheUserDidIsSeenBefore(t *testing.T) {
 		if raw := string(marshal(b)); strings.Contains(raw, yours) {
 			t.Errorf("%s still holds what the user typed", id)
 		}
+	}
+	// Who took a story in is known of the briefs before, and never of this one.
+	if log, err := st.Decisions().All(); err != nil || len(log) != 1 || log[0].Story != "before" {
+		t.Errorf("the decision log before is %+v, %v", log, err)
 	}
 	b, _ := st.Brief("2026-12-22")
 	if b.Out() || len(b.Order) > 0 || b.Stories[1].State != "" || len(b.Stories[0].Drafts) > 0 || b.Stories[0].Note != "say who gets paid" {
@@ -328,6 +316,90 @@ func TestWriteIsTestedOnTheUsersWords(t *testing.T) {
 		set, _ := (&Folder{briefs: []store.Brief{b}}).Pick(Write, 12, 0)
 		if len(set.Stories) != c.want {
 			t.Errorf("of four stories sent in %s %d are tested, want %d", c.what, len(set.Stories), c.want)
+		}
+	}
+}
+
+// read is research that found a fact in its first turn and one after it.
+func read() *store.Research {
+	return &store.Research{
+		Facts:     []store.Fact{{ID: 1, Quote: "The fork has a date", Page: "https://news.example/one"}, {ID: 2, Quote: "The date is 3 May", Page: "https://news.example/two"}},
+		Questions: []store.Question{{ID: 1, Text: "What happened?", State: store.QuestionAnswered}},
+		Trail:     []store.Read{{Link: "https://news.example/one", Turn: 1}, {Link: "https://news.example/two", Turn: 2}},
+	}
+}
+
+// The plan is tested on stories whose research went on after its first turn,
+// a few a day, from a brief not sent too. One that waited over two briefs is
+// asked about once, and leaving out the newest day leaves it out with it.
+func TestThePlanIsTestedOnResearchThatWentOn(t *testing.T) {
+	t.Parallel()
+	older, newest := store.Brief{ID: "2026-12-21", Step: store.StepSent}, store.Brief{ID: "2026-12-22"}
+	newest.Stories = []store.Story{{ID: "waited", Research: read()}, {ID: "never read"}}
+	older.Stories = []store.Story{{ID: "waited", Research: read()}}
+	for i := range 7 {
+		older.Stories = append(older.Stories, store.Story{ID: fmt.Sprint("read", i), Research: read()})
+	}
+	f := &Folder{briefs: []store.Brief{older, newest}}
+	for skip, want := range map[int]string{0: "waited 5", 1: "5"} {
+		set, err := f.Pick(Plan, 40, skip)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, n := "", 0
+		for _, s := range set.Stories {
+			if s.ID == "waited" {
+				got += "waited "
+				if s.Brief != newest.ID {
+					t.Errorf("the story that waited is taken from %s", s.Brief)
+				}
+			} else if n++; s.Brief != older.ID {
+				t.Errorf("%s is taken from %s", s.ID, s.Brief)
+			}
+		}
+		if got += fmt.Sprint(n); got != want {
+			t.Errorf("with %d left out the stories are %q, want %q", skip, got, want)
+		}
+	}
+}
+
+// Asked again, the plan's questions come with what the facts say of them, the
+// table counts them, and what is shown says of each what became of it.
+func TestThePlansQuestionsAreHeldToTheFacts(t *testing.T) {
+	t.Parallel()
+	b := store.Brief{ID: "2026-12-22", Window: store.Window{To: noon}, Items: []store.Item{item("fork")},
+		Stories: []store.Story{{ID: "fork", Items: []string{"fork"}, Headline: "News of fork", Research: read()}}}
+	f := &Folder{main: []byte(`{}`), briefs: []store.Brief{b}}
+	n := 0
+	m := &model{answer: func(engine.Question) (engine.Answer, error) {
+		n++
+		return engine.Answer{Text: []string{
+			`{"open":[],"own":[{"text":"Has the fork a date?","serves":1,"from":1,"guess":"g","links":[]},{"text":"Which day does it start?","serves":1,"from":1,"guess":"g","links":[]}]}`,
+			`{"open":[{"question":2,"says":"a date","facts":[1]},{"question":3,"says":"","facts":[]}]}`,
+			`{"open":[{"question":3,"says":"3 May","facts":[2]}]}`,
+		}[n-1]}, nil
+	}}
+	set, err := f.Pick(Plan, 40, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	answers, err := (&Runner{Folder: f, Ask: m.ask}).Run(context.Background(), set, 1)
+	if err != nil || len(answers) != 1 || answers[0].Failed != "" {
+		t.Fatalf("the plan gave %+v, %v", answers, err)
+	}
+	if !strings.Contains(says(m.asked[0]), "https://news.example/fork") {
+		t.Errorf("the plan is not told of the story's own post:\n%s", says(m.asked[0]))
+	}
+	rows := Compare(set, nil, answers)
+	for i, want := range []float64{0.5, 0.5, 2} {
+		if !same(rows[i].After, want) {
+			t.Errorf("%s is %v, want %v", rows[i].What, rows[i].After, want)
+		}
+	}
+	shown := Show(set, nil, answers)
+	for _, want := range []string{"Has the fork a date?: had read it already", "Which day does it start?: a later page answered it"} {
+		if !strings.Contains(shown, want) {
+			t.Errorf("what is shown does not say %q:\n%s", want, shown)
 		}
 	}
 }
@@ -560,6 +632,31 @@ func surely(id string, score int) Answer {
 // same says two numbers are the same but for the rounding of a computer.
 func same(a, b float64) bool {
 	return math.Abs(a-b) < 1e-9 || math.IsNaN(a) && math.IsNaN(b)
+}
+
+// What the judge did on the days themselves is counted from their briefs:
+// fork the user picked, bridge the app did. Old was left aside for its news
+// told before, and still judged.
+func TestHowTheJudgeDidOnTheDays(t *testing.T) {
+	t.Parallel()
+	want := `
+As the app judged them on the day, whatever this checkout changes
+
+| Brief      | News judged | Called good | Picked by the user | Of those good | Taken in by the app | Of those sent |
+| ---------- | ----------: | ----------: | -----------------: | ------------: | ------------------: | ------------: |
+| 2026-12-21 |           2 |           2 |                  1 |             1 |                   0 |             0 |
+| 2026-12-22 |           4 |           3 |                  0 |             0 |                   1 |             1 |
+| Together   |           6 |           5 |                  1 |             1 |                   1 |             1 |
+`
+	if got := opened(t, folder()).Judged(); got != want {
+		t.Errorf("counted\n%s\nwant\n%s", got, want)
+	}
+	// Without a log nobody knows who took a story in.
+	files := folder()
+	delete(files, store.DecisionsName)
+	if got := opened(t, files).Judged(); got != "" {
+		t.Errorf("counted without a log:\n%s", got)
+	}
 }
 
 // The table counts what a person would by hand.

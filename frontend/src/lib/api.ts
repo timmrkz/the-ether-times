@@ -428,6 +428,8 @@ export const api = {
   // began.
   performance: (days: number) => call<PerformancePage>("Performance", days),
   timedRun: (key: string, began: number) => call<TimedRun>("TimedRun", key, began),
+  // What one build has that the one before it has not, on GitHub.
+  openBuildChanges: (from: string, build: string) => call<void>("OpenBuildChanges", from, build),
   // How good the briefs that went out in the last days days are, for its
   // tab Briefs.
   briefQuality: (days: number) => call<BriefQuality>("BriefQuality", days),
@@ -1031,15 +1033,54 @@ export interface PerformancePage {
   // Each start of the app in those days with what it took of the Mac, the
   // newest first.
   starts: MacStart[];
+  builds: Builds;
   sources: Record<string, string>;
   stories: Record<string, string>;
+}
+
+// How the parts of the app do over its builds, see builds.go: every run of
+// each part, the oldest first, the levels its time stayed on, each from its
+// first run on, and where it went from one to the next, the newest first.
+// build is the build looked at now.
+export interface Builds {
+  build: string;
+  parts: BuildPart[];
+  changes: BuildChange[];
+}
+
+export interface BuildPart {
+  key: string;
+  // As many of its runs were looked at, also older ones than are shown.
+  runs: number;
+  points: MeasurePoint[];
+  levels: { first: number; usual: number }[];
+}
+
+// What a part took before and after a moment, in the middle of so many runs
+// each. from is the build before and build the one after, and spread how
+// far nine in ten of the runs before lie from their middle at most, in
+// percent. moved says the time stayed where it went, and without it this is
+// how the newest build does so far.
+export interface BuildChange {
+  key: string;
+  run: string;
+  at: number;
+  from: string;
+  build: string;
+  before: number;
+  after: number;
+  spread: number;
+  runs_before: number;
+  runs_after: number;
+  moved: boolean;
 }
 
 // How a run or a step ended. cut is a run the end of the app cut off.
 export type Ending = "done" | "failed" | "stopped" | "running" | "cut";
 
 // A run: how long the language model worked in it, model, and how much
-// more of it something waited, waited.
+// more of it something waited, waited. behind is how long Find sources after
+// a Collect let the research go first, which is in no other number.
 export interface TimedRunRow {
   key: string;
   name: string;
@@ -1053,6 +1094,7 @@ export interface TimedRunRow {
   judged: number;
   model: number;
   waited: number;
+  behind: number;
 }
 
 // A step, or one source or ask of it, over the days looked at: the time in
@@ -1106,6 +1148,8 @@ export interface MeasurePoint {
   run: string;
   of: number;
   far: boolean;
+  // The build a run was of, and none on a day.
+  build?: string;
 }
 
 // One thing that stands out, at its worst, see outliers.go.
@@ -1222,11 +1266,12 @@ export interface SearchRow {
   // Research wants a number over time that no page gave.
   data: boolean;
   // The day in Berlin a question left open was searched, like 2026-12-24,
-  // "" for any other search, whether a page it found answered it, and
-  // whether a draft tells the answer.
+  // "" for any other search, whether a page it found answered it, whether
+  // a draft tells the answer, and whether research has it from another page.
   day: string;
   answered: boolean;
   told: boolean;
+  elsewhere: boolean;
 }
 
 // The Tags page, see tags.go: the tags kept, and those suggested.

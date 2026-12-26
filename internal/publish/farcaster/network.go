@@ -37,8 +37,8 @@ func Link(id string) string {
 	return source.Explorer + id
 }
 
-// Fits says whether text is one cast as it is, a long cast or not.
-func (f *Farcaster) Fits(text string, long bool) bool { return len(text) <= most(long) }
+// Fits says whether text is no longer than a long cast.
+func (f *Farcaster) Fits(text string) bool { return len(text) <= Long }
 
 // Takes says Farcaster refuses no words the app knows of.
 func (f *Farcaster) Takes(string) error { return nil }

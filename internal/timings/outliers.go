@@ -103,8 +103,9 @@ func (r *Reading) notice(run Run, steps []line) {
 				read = append(read, s)
 			}
 		case waitInLine:
-			// A story still worked on has not had all its work yet.
-			if run.End == trace.Running || run.End == Cut {
+			// A story still worked on has not had all its work yet, and only
+			// a story waits in line, see Run.Behind.
+			if run.End == trace.Running || run.End == Cut || run.Name != researching {
 				continue
 			}
 			if rest := run.MS - s.MS; s.MS >= lineFrom.Milliseconds() && s.MS > rest {

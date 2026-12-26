@@ -109,8 +109,11 @@ type state struct {
 	placed bool
 	// sought says a link was searched for, on the web or in the archive, for
 	// a question the run could not answer, see found. onWeb is those of the
-	// web, for soughtFor, 0 while the web gave none.
+	// web, for soughtFor, 0 while the web gave none, and spare those of them
+	// past the first WebPages. They are no part of the frontier: each is read
+	// only in the place of one that cannot be, see spares.
 	sought    map[string]bool
+	spare     []store.Lead
 	onWeb     []string
 	soughtFor int
 	// told says a fact's words state a number the story's drafts or
@@ -492,13 +495,18 @@ func (st *state) reason() *store.Question {
 	return nil
 }
 
+// WebPages is how many pages of a search of the web are read: the two a
+// question is read for.
+const WebPages = 2
+
 // found puts the pages searched for on the frontier, before every other
 // lead, since the links left there are what the turns before did not
 // think worth reading, and opens the question they are for again: what
 // closed it was that the pages read for it gave nothing, and these were
 // not among them. It may then take deadPages more. A question answered or
 // set aside stays as it is, and no page is read twice. It says how many
-// pages there are to read.
+// pages there are to read. Those the web gave past WebPages are none of
+// them, see state.spare.
 func (st *state) found(leads []store.Lead) int {
 	n := 0
 	for _, l := range leads {
@@ -510,6 +518,12 @@ func (st *state) found(leads []store.Lead) int {
 			continue
 		}
 		link := clean(l.Link)
+		if l.Why == FromWeb && n == WebPages {
+			if l.Link = link; link != "" && !st.read(link) && !st.onFrontier(link) {
+				st.spare, st.onWeb = append(st.spare, l), append(st.onWeb, link)
+			}
+			continue
+		}
 		st.sought[link] = true
 		st.lead(l)
 		if !st.onFrontier(link) {
@@ -1226,11 +1240,18 @@ func (st *state) pick(n int, explore bool) []pick {
 // spares are the n leads after picks, which take the place of those of a
 // turn whose page gives nothing to ask about, in the same turn. They are
 // chosen as it begins, so the pages it reads are the same however many are
-// noted at once.
+// noted at once. The web's own come first, see state.spare.
 func (st *state) spares(picks []pick, n int) []pick {
 	var out []pick
+	open := st.openIDs()
+	for _, l := range st.spare {
+		if len(out) < n && !st.read(l.Link) && serves(l, open) {
+			out = append(out, pick{lead: l, question: st.forQuestion(l, open, picks), weighed: st.weighed(l)})
+		}
+	}
 	for _, p := range st.pick(len(picks)+n, false) {
-		if len(out) < n && !slices.ContainsFunc(picks, func(had pick) bool { return had.lead.Link == p.lead.Link }) {
+		same := func(had pick) bool { return had.lead.Link == p.lead.Link }
+		if len(out) < n && !slices.ContainsFunc(picks, same) && !slices.ContainsFunc(out, same) {
 			out = append(out, p)
 		}
 	}

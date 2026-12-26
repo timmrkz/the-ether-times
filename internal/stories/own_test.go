@@ -130,7 +130,7 @@ func TestAStoryOfYourOwnIsNoVerdict(t *testing.T) {
 	b := store.Brief{Link: "https://paragraph.com/p", Order: []string{"a", "own-1"},
 		Stories: []store.Story{{ID: "a", State: store.StateAccept, Headline: "A"},
 			{ID: "own-1", State: store.StateAccept, Note: "A post I pasted whole"}}}
-	if got := Decisions([]store.Brief{b}); strings.Contains(got, "pasted") || !strings.Contains(got, "accepted: A") {
+	if got := Decisions([]store.Brief{b}, nil); strings.Contains(got, "pasted") || !strings.Contains(got, "accepted: A") {
 		t.Errorf("decisions %q, want the collected story alone", got)
 	}
 }
@@ -151,7 +151,25 @@ func TestAStoryABriefRanIsOneTimTook(t *testing.T) {
 		{ID: "b", State: store.StateBrief, Headline: "A vault opens"},
 	}}
 	want := "- accepted: The fork has a date\n- accepted: A vault opens\n"
-	if got := Decisions([]store.Brief{newer, ran}); !strings.HasSuffix(got, ":\n"+want) {
+	if got := Decisions([]store.Brief{newer, ran}, nil); !strings.HasSuffix(got, ":\n"+want) {
+		t.Errorf("decisions %q, want them to end with %q", got, want)
+	}
+}
+
+// The judge learns from the stories Tim took in before those the app did,
+// which are its own picks, however much older his are, issue 609.
+func TestTheJudgeLearnsFromTimsPicksBeforeTheApps(t *testing.T) {
+	t.Parallel()
+	brief := func(ids ...string) store.Brief {
+		b := store.Brief{Step: store.StepSent, Order: ids}
+		for _, id := range ids {
+			b.Stories = append(b.Stories, store.Story{ID: id, State: store.StateBrief, Headline: "News of " + id})
+		}
+		return b
+	}
+	got := Decisions([]store.Brief{brief("app1", "tim1", "app2"), brief("tim2", "tim3")}, map[string]bool{"app1": true, "app2": true})
+	want := "- accepted: News of tim1\n- accepted: News of tim2\n- accepted: News of tim3\n- accepted: News of app1\n- accepted: News of app2\n"
+	if !strings.HasSuffix(got, ":\n"+want) {
 		t.Errorf("decisions %q, want them to end with %q", got, want)
 	}
 }
@@ -161,7 +179,7 @@ func TestAStoryABriefRanIsOneTimTook(t *testing.T) {
 func TestAStoryOnlyTheAppTookInIsNoExample(t *testing.T) {
 	t.Parallel()
 	b := store.Brief{Order: []string{"a"}, Stories: []store.Story{{ID: "a", State: store.StateBrief, Headline: "Taken in"}}}
-	if got := Decisions([]store.Brief{b}); got != "" {
+	if got := Decisions([]store.Brief{b}, nil); got != "" {
 		t.Errorf("decisions %q, want none", got)
 	}
 }
@@ -178,7 +196,7 @@ func TestAStoryOfNumbersIsNoExampleInAnyBrief(t *testing.T) {
 		Items:   []store.Item{{ID: "post", Kind: "post"}},
 		Stories: []store.Story{{ID: "a", Items: []string{"post"}, State: store.StateAccept, Headline: "World Chain down 25 %"}},
 	}
-	if got := Decisions([]store.Brief{numbers, post}); got != "" {
+	if got := Decisions([]store.Brief{numbers, post}, nil); got != "" {
 		t.Errorf("decisions %q, want none", got)
 	}
 }
@@ -200,10 +218,10 @@ func TestTheJudgeReadsWhyAStoryWasLeftOut(t *testing.T) {
 		},
 	}
 	want := "- accepted: The newest\n- accepted: The one before\n- rejected: Dymension hacked. Tim: This is not Ethereum.\n- rejected: Two wallets\n"
-	if got := Decisions([]store.Brief{b}); !strings.HasSuffix(got, ":\n"+want) {
+	if got := Decisions([]store.Brief{b}, nil); !strings.HasSuffix(got, ":\n"+want) {
 		t.Errorf("decisions %q, want them to end with %q", got, want)
 	}
-	if got := Decisions(nil); got != "" {
+	if got := Decisions(nil, nil); got != "" {
 		t.Errorf("decisions of no brief %q, want none", got)
 	}
 }

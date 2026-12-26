@@ -258,14 +258,15 @@ thing belongs. In short:
   words, their order or what goes in, the session runs `make prompts` on the
   user's newest report, in its own cloud session and without being asked, and
   puts the table and its verdict in Proof. One that is not better needs the
-  user's yes. A prompt the tool does not test yet is added to it by the pull
-  request that changes it, never tested by hand or with a script of its own, as
-  the user asked on 26 December 2026. The test goes in first, in a commit that
+  user's yes. A prompt it cannot test yet, one of research but its plan,
+  grouping or the fact check, is added to it by the pull request that changes
+  that prompt, never tested by hand or with a script of its own, as the user
+  asked on 26 December 2026. The test goes in first, in a commit that
   leaves the prompt as it is, and `BASE` names that commit, so there is a
   before. Only a prompt whose right answer no report holds is not added, and
-  Proof says so and what was looked at in its place. The user's Mac is no part of it: they run it there only when
-  they want to, as they said on 25 December 2026. See
-  [docs/TESTING.md](docs/TESTING.md#the-prompts).
+  Proof says so and what was looked at in its place. The user's Mac is no part
+  of it: they run it there only when they want to, as they said on 25 December
+  2026. See [docs/TESTING.md](docs/TESTING.md#the-prompts).
 - **End with what the thread is and what the user has to do.** They have several
   sessions open at once, and a pull request number or a branch name tells
   them nothing about what they are looking at. It is the first thing they look
@@ -870,7 +871,8 @@ messages, pull request text, code comments and chat replies.
   one rule, and its place while it waits its turn. A line at the foot
   of the pane, under the note, on every story and every brief, says
   what research did, and opens on each run, the newest first, the
-  pages it read and when, each opening in the browser, and the run
+  pages it read and when, each opening in the browser, or on Today for
+  a story of an earlier brief, and the run
   going as it goes, its step at work on top with the time it began,
   Reading a page, Sorting the facts, Planning the next pages or
   Writing, which the closed line says too, as the user chose on 17
@@ -1007,7 +1009,10 @@ messages, pull request text, code comments and chat replies.
   Briefs counts how good the briefs that went out are, as they asked the
   same day, and calls no number good or bad. Its tab Mac draws the memory of the
   app over a day, its starts side by side with the runs under them, and names a run that leaves
-  memory behind until the app closes. A press that takes less than
+  memory behind until the app closes. Its tab Builds answers whether a pull
+  request made a part faster: it names the build where a time moved and
+  stayed there, five runs on either side at least, since nearly every
+  Collect runs on a build of its own. A press that takes less than
   150 ms is not worth a place on it.
 - **The product only serves making the brief.** No training screens and
   no dataset export in the app. Publish is the action that matters.

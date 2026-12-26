@@ -85,13 +85,14 @@ func TestTheCommandTestsTheJudgeOnAReport(t *testing.T) {
 	}
 
 	// This report does not say how long a blurb is, so Write is refused where it
-	// is asked for, and left out where every prompt is.
+	// is asked for, and left out where every prompt is, as the plan is, since no story
+	// was researched.
 	said.Reset()
-	if err := run(context.Background(), &said, options{prompt: "write", from: report, url: server.URL}); !errors.Is(err, prompts.ErrBare) || strings.Contains(said.String(), "questions are made") {
+	if err := run(context.Background(), &said, options{prompt: "write", from: report, url: server.URL}); !errors.Is(err, prompts.ErrNoTest) || strings.Contains(said.String(), "questions are made") {
 		t.Errorf("Write alone ends with %v and says:\n%s", err, said.String())
 	}
 	said.Reset()
-	if err := run(context.Background(), &said, options{from: report, url: server.URL}); err != nil || !strings.Contains(said.String(), "| 100 % |") || !strings.Contains(said.String(), "Write is left out: this report") {
+	if err := run(context.Background(), &said, options{from: report, url: server.URL}); err != nil || !strings.Contains(said.String(), "| 100 % |") || !strings.Contains(said.String(), "write is left out: this report") || !strings.Contains(said.String(), "plan is left out: this report") {
 		t.Errorf("every prompt ends with %v and says:\n%s", err, said.String())
 	}
 

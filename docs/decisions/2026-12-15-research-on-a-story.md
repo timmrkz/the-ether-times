@@ -155,8 +155,9 @@ internal/store          Story.Research, written whole in brief.json
   a question with 2 dead pages is dead, a site dead twice goes to the
   back. A turn with no progress is followed by one that only explores,
   and a second stops the run. A run stops too at 4 turns, at 2 pages a
-  question, at 3 steps down the trail, or when no open question has a
-  lead.
+  question, at 3 steps down the trail, when no open question has a
+  lead, or since 26 December 2026 when
+  [no link left is worth a turn](2026-12-25-research-learns-which-pages-pay-off.md#later-a-turn-needs-a-link-worth-it).
 - **Nothing twice.** A page is on the trail by its cleaned link and by a
   fingerprint of its text. A question too close in words to one asked
   before is dropped.
@@ -591,3 +592,33 @@ full, and the newest facts were cut from it.
   answered by nothing.
 - What was cut last before stays last: what answers the note, the reason and
   the numbers the drafts tell.
+
+## Later: the plan stays on many lines
+
+26 December 2026. About a quarter of what the model writes as it plans the
+next pages and sorts the facts is line breaks and indentation. Kept out of
+the answer, they were to save time.
+
+Tried with the app's own model and its helper, on the same asks of stories
+of 21 December, one answer of each. A pass is one turn of the large
+model, and every pass takes about the same time, 38 ms on the user's Mac.
+
+| Ask | Passes, many lines | Passes, one line | Change | Seconds saved |
+| --- | ---: | ---: | ---: | ---: |
+| The plan, 11 asks | 170 | 139 | 18 % fewer | 1.2 |
+| The plan, the 7 that raised as many questions | 170 | 148 | 13 % fewer | 0.9 |
+| The sorting, 2 asks | 48 | 45 | 6 % fewer | 0.1 |
+
+- **The helper model writes the empty space already.** It guesses it, and
+  the large model takes several tokens in one pass, so a quarter fewer
+  tokens is far less time. A run plans three times at most, so it would be
+  at most 4 seconds shorter, of about 180 with its drafts.
+- **It asks less.** On one line 4 of the 11 plans raised fewer questions of
+  their own and none raised more, 14 in place of 21. The questions answered
+  were as many, 39 and 40.
+- **Asked for in words too, it is worse.** Of two plans one raised no
+  question where it raised three, and the other answered none of the five
+  it had answered.
+
+So nothing was built. It is worth another look only without a helper
+model, or for an answer that is mostly empty space.

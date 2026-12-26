@@ -118,10 +118,11 @@ func (s *EtherTimes) closeDown() bool {
 	s.collecting.written()
 	s.finding.ended()
 	// Research a Relaunch ends starts again as the app comes back, as
-	// Tim asked on 21 December 2026. A quit by hand ends it as before.
+	// Tim asked on 21 December 2026. A quit by hand ends it for good.
 	if s.updates.relaunchingNow() {
 		s.relaunched(time.After(relaunchWait))
 	}
+	s.redrafts.quit()
 	s.store.machine.CloseModels()
 	s.downloads.cancel(kindSpeech)
 	s.downloads.cancel(kindLanguage)

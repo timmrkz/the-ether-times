@@ -71,8 +71,9 @@ type Read func(ctx context.Context, link string) (Page, error)
 
 // How far a run goes. A turn reads perTurn pages, one of them only to
 // explore. A run stops after maxTurns turns, at pagesPerQuestion pages
-// for each question open when it started, or when no lead is maxSteps
-// links or fewer from the story's own items.
+// for each question open when it started, when no lead is maxSteps
+// links or fewer from the story's own items, or when no link left is worth
+// another turn, see turnLeast.
 const (
 	perTurn          = 4
 	maxTurns         = 4
@@ -190,16 +191,22 @@ type Run struct {
 // be, a row of a table above all, see lineAt. Unsorted says the model's
 // sorting of the new facts did not fit, so the app sorted them alone, and
 // Unplanned that its plan, or the last turn's check, did not, so the next
-// turn reads on in the order the links have.
+// turn reads on in the order the links have. Chance is how likely the best
+// link the turn took was to pay off, before its page was read, and Always
+// that it held one read whatever its chance, see state.best.
 type Turn struct {
 	Turn, Pages, Dead, Failed, Unfit, Blank, Other, Strayed, Beside, Facts, Closed, Archive, Dropped, Cut, Reasons, Led, Elsewhere, Lost int
-	Explore, Unsorted, Unplanned                                                                                                         bool
+	Explore, Unsorted, Unplanned, Always                                                                                                 bool
+	Chance                                                                                                                               float64
 }
 
 // Counts is what a run did, and why it stopped.
 type Counts struct {
 	Turns, Pages, Dead, Failed, Blank, Other, Strayed, Beside, Facts, Closed, Reasons, Led, Elsewhere int
 	Stopped                                                                                           string
+	// Left is how likely the best link of the turn not taken was to pay off,
+	// where the run stopped for that, StopWeak.
+	Left float64
 	// NoteSplits is how often the note was split, NoteFailed how often
 	// the split failed and the whole note was asked, NoteQuestions how
 	// many questions the last split kept, and NoteTermsGiven and
@@ -271,6 +278,7 @@ const (
 const (
 	StopComplete = "complete"    // every question answered, unfound or dead
 	StopNoLead   = "no_lead"     // no open question has a page left to read
+	StopWeak     = "weak_leads"  // no link left is worth a turn, see turnLeast
 	StopProgress = "no_progress" // two turns in a row added nothing
 	StopTurns    = "turns"       // maxTurns turns
 	StopPages    = "pages"       // the run's pages are spent
@@ -341,6 +349,10 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			return true
 		}
 		sought = true
+		// The pages read since are looked through first, since the web is
+		// paid for: who got the $42 million of the brief of 26 December
+		// 2026 stood in an article read the turn before it was asked.
+		r.lookAgain(ctx, st, &c, againQuestions)
 		n := r.seek(ctx, st)
 		c.Sought = n
 		if n > 0 {
@@ -385,9 +397,27 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			break
 		}
 		st.most = min(budget, maxTurns*perTurn)
+		// The first turn is always taken, so Research pressed again reads
+		// further. After it a turn none of whose links is worth one is as
+		// good as no link: the archive and the web are still asked.
+		// A turn that was to explore reads the links worth one instead, where
+		// the ones it would try are not and others are.
+		c.Left = 0
+		chance, always := 0.0, false
 		next := func() []pick {
 			r.compare(ctx, st)
-			return st.pick(min(perTurn, budget-c.Pages), explore)
+			n := min(perTurn, budget-c.Pages)
+			picks := st.pick(n, explore)
+			chance, always = st.best(picks)
+			if c.Turns == 0 || len(picks) == 0 || always || chance >= turnLeast {
+				return picks
+			}
+			c.Left = chance
+			if picks = st.worthy(n); len(picks) > 0 {
+				explore = false
+				chance, always = st.best(picks)
+			}
+			return picks
 		}
 		picks := next()
 		if len(picks) == 0 {
@@ -403,8 +433,12 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		}
 		if len(picks) == 0 {
 			c.Stopped = StopNoLead
+			if c.Left > 0 {
+				c.Stopped = StopWeak
+			}
 			break
 		}
+		c.Left = 0
 		at, step := trace.Start(ctx, "a turn", trace.Int("turn", c.Turns+1))
 		t, err := r.turn(at, st, picks, c.Turns+1, explore)
 		step.Know(trace.Int("pages", t.Pages), trace.Int("facts", t.Facts))
@@ -413,6 +447,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		// so what was read is kept like the turns research keeps.
 		r.keepPages(st)
 		t.Archive, early = t.Archive+early, 0
+		t.Chance, t.Always = chance, always
 		if err != nil {
 			return cut(c, err)
 		}

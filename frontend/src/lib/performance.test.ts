@@ -6,9 +6,9 @@ import type { Measure, Outlier, PerformancePage, StepSum, TimedRunRow } from "./
 import { card, change, inSeconds, outLine, runOf, seconds, shares, shownRuns, spent, stepRows } from "./performance";
 
 const measure = (more: Partial<Measure>): Measure => ({ key: "judge", unit: "ms", usual: 1000, daily: false, more: true, points: [], ...more });
-const run = (more: Partial<TimedRunRow>): TimedRunRow => ({ key: "a/1", name: "collect", began: 0, ms: 1000, end: "done", build: "", story: "", sources: 0, found: 0, judged: 0, model: 0, waited: 0, ...more });
+const run = (more: Partial<TimedRunRow>): TimedRunRow => ({ key: "a/1", name: "collect", began: 0, ms: 1000, end: "done", build: "", story: "", sources: 0, found: 0, judged: 0, model: 0, waited: 0, behind: 0, ...more });
 const step = (more: Partial<StepSum>): StepSum => ({ name: "read a source", source: 0, times: 1, usual: 1, high: 1, most: 1, all: 1, failed: 0, parts: [], ...more });
-const page = (more: Partial<PerformancePage>): PerformancePage => ({ runs: [], measures: [], out: [], steps: [], asks: [], work: [], behind: [], starts: [], sources: { 1: "Lido", 2: "Aave" }, stories: { s1: "Fork is live" }, ...more });
+const page = (more: Partial<PerformancePage>): PerformancePage => ({ runs: [], measures: [], out: [], steps: [], asks: [], work: [], behind: [], starts: [], builds: { build: "", parts: [], changes: [] }, sources: { 1: "Lido", 2: "Aave" }, stories: { s1: "Fork is live" }, ...more });
 
 describe("a time", () => {
   it("is always seconds, with three figures", () => {
