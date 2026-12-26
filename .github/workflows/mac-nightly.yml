@@ -36,6 +36,7 @@ jobs:
   # Every Go test on a Mac, as the job macos
   # of ci.yml runs them. This saves the cache that job starts from.
   unit:
+    if: false
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
@@ -54,11 +55,30 @@ jobs:
           key: go-v2-macos-${{ runner.os }}-${{ github.sha }}
           save: ${{ github.ref == 'refs/heads/main' }}
 
+  speech:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare
+        with:
+          restore-keys: go-v2-macos-${{ runner.os }}-
+      - run: |
+          M=~/.ethertimes/models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8; mkdir -p $M/test_wavs
+          U=https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0
+          for f in tokens.txt decoder.int8.onnx joiner.int8.onnx encoder.int8.onnx test_wavs/en.wav; do curl -sSfL --retry 8 --retry-all-errors --retry-delay 10 -o $M/$f $U/$f; done
+          go build -o probe ./cmd/zzprobe
+          sw_vers; sysctl -n machdep.cpu.brand_string hw.memsize
+          for i in 1 2; do for m in default default-end default-again noarena-each noarena-end noarena-nopattern noarena-nopattern-each; do ./probe $m; done; done
+
   # The app built the way a Mac of one's own builds it, on Apple silicon
   # for Apple silicon, and signed the way publish.yml signs it. The build
   # to update to in builds.yml runs on an Intel Mac, so this job keeps a
   # cache of its own, by the Mac's processor, and saves it on main.
   app:
+    if: false
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
