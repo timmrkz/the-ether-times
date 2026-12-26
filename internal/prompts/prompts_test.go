@@ -537,6 +537,31 @@ func same(a, b float64) bool {
 	return math.Abs(a-b) < 1e-9 || math.IsNaN(a) && math.IsNaN(b)
 }
 
+// What the judge did on the days themselves is counted from their briefs:
+// fork the user picked, bridge the app did. Old was left aside for its news
+// told before, and still judged.
+func TestHowTheJudgeDidOnTheDays(t *testing.T) {
+	t.Parallel()
+	want := `
+As the app judged them on the day, whatever this checkout changes
+
+| Brief      | News judged | Called good | Picked by the user | Of those good | Taken in by the app | Of those sent |
+| ---------- | ----------: | ----------: | -----------------: | ------------: | ------------------: | ------------: |
+| 2026-12-21 |           2 |           2 |                  1 |             1 |                   0 |             0 |
+| 2026-12-22 |           4 |           3 |                  0 |             0 |                   1 |             1 |
+| Together   |           6 |           5 |                  1 |             1 |                   1 |             1 |
+`
+	if got := opened(t, folder()).Judged(); got != want {
+		t.Errorf("counted\n%s\nwant\n%s", got, want)
+	}
+	// Without a log nobody knows who took a story in.
+	files := folder()
+	delete(files, store.DecisionsName)
+	if got := opened(t, files).Judged(); got != "" {
+		t.Errorf("counted without a log:\n%s", got)
+	}
+}
+
 // The table counts what a person would by hand.
 func TestTheJudgesTable(t *testing.T) {
 	t.Parallel()
