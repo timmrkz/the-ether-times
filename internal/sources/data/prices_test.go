@@ -195,7 +195,7 @@ func TestPricesAreKeptAndOnlyTheMissingDaysAsked(t *testing.T) {
 	}
 	hour := ethItem(res)
 	if hour == nil || hour.URL != "https://www.coingecko.com/en/coins/ethereum" || hour.Title != "ETH down 9 % in 4 hours" ||
-		hour.Text != "ETH fell 9 % on Coinbase, from $1,535.56 to $1,392.50, in the 4 hours to 01:00 UTC on 5 December 2026. A fall this large over 4 hours came on no day of the 353 days before. The median of the 37 assets of Ethereum on Coinbase over the same time: -9 %." ||
+		hour.Text != "ETH fell 9 % on Coinbase, from $1,535.56 to $1,392.50, in the 4 hours to 01:00 UTC on 5 December 2026. A fall this large over 4 hours came on no day of the 353 days before. The median of the 37 assets of Ethereum on Coinbase over the same time: -9 %. Over all markets it went from $1,535.56 to $1,392.50 in that time, -9 %, by the prices DefiLlama keeps." ||
 		!hour.At.Equal(time.Date(2026, 12, 5, 1, 0, 0, 0, time.UTC)) || hour.Series == nil || !hour.Series.Day(len(hour.Series.Values)-1).Equal(time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)) {
 		t.Fatalf("ETH's fall in 4 hours is not told: %+v", hour)
 	}
@@ -1201,6 +1201,7 @@ func TestAnExchangesRoundNumberTooOldForTheBriefIsNotTold(t *testing.T) {
 	a.instead = func(address string) (int, string, bool) {
 		return 0, string(candles), strings.Contains(address, "/products/ETH-USD/candles?granularity=86400")
 	}
+	a.past = func(string, time.Time) float64 { return 12_000 }
 	for _, tc := range []struct {
 		name  string
 		fresh time.Time

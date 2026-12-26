@@ -1120,9 +1120,9 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		seen := func(id string) bool { return req.Seen != nil && req.Seen(id) }
 		// A coin held at a dollar is news for how far it is from it.
 		if p.Kind == "peg" {
-			if it, ok := pegFound(s, h, from, told, ser, st.Name, seen); ok {
-				it.Place, it.Section = p.Key(), st.Section
-				got[i].found = []found{{item: it, weight: ruleWeight[RuleMove]}}
+			if f, ok := pegFound(s, h, from, told, ser, st.Name, seen); ok {
+				f.item.Place, f.item.Section = p.Key(), st.Section
+				got[i].found = []found{f}
 			}
 			return
 		}
@@ -1150,7 +1150,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 			return f.Day.Before(req.Fresh) || not(!token || days.ownDays(f), f.Item(ser).ID, f.stands(0))
 		}); ok && s.Whole && f.stands(0) >= bar {
 			stands = f.stands(0)
-			best = &found{item: f.Item(ser), weight: ruleWeight[f.Rule]}
+			best = &found{item: f.Item(ser), weight: ruleWeight[f.Rule], claim: f.claim(ser.Page)}
 			if p.Kind == "price" {
 				a, b := f.span()
 				best.item.Text += days.said(st.Name, a, b)
@@ -1160,7 +1160,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 			return not(!token || hours.ownHours(m, days), m.item(ser, st.Name, s).ID, m.stands())
 		}); ok && mv.stands() >= bar && (best == nil || mv.stands() > stands) {
 			stands = mv.stands()
-			best = &found{item: mv.item(ser, st.Name, s), weight: ruleWeight[RuleMove]}
+			best = &found{item: mv.item(ser, st.Name, s), weight: ruleWeight[RuleMove], claim: mv.claim(ser.Page)}
 			if p.Kind == "price" {
 				a, b := mv.span()
 				best.item.Text += hours.said(st.Name, a, b)
@@ -1183,6 +1183,19 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 			got[i].found = append(got[i].found, f...)
 		}
 	}
+	// What one exchange's closes say is told once the price of all markets
+	// says it too.
+	var claimed []*found
+	for i, p := range m.Places {
+		for j := range got[i].found {
+			// ETH in bitcoin has no price of all markets of its own.
+			if p.Kind == "cross" {
+				got[i].found[j].claim = nil
+			}
+			claimed = append(claimed, &got[i].found[j])
+		}
+	}
+	unproved := prove(fetch, claimed)
 	if err := ctx.Err(); err != nil {
 		return sources.Result{}, err
 	}
@@ -1213,8 +1226,12 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 					m.Ranges[p.Key()] = rangeFrom(h, ticks[p.Subject], now)
 				}
 			}
-			v.Findings = len(got[i].found)
-			all = append(all, got[i].found...)
+			for _, f := range got[i].found {
+				if v.Unproved = unproved[f.item.ID]; v.Unproved == "" {
+					v.Findings++
+					all = append(all, f)
+				}
+			}
 		}
 		visits = append(visits, v)
 	}

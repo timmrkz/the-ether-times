@@ -175,6 +175,9 @@ type Visit struct {
 	// Unnamed is why a finding of the place links CoinGecko by the ID
 	// of its asset rather than by CoinGecko's own address, for the log.
 	Unnamed string
+	// Unproved is why what one exchange's closes say of the place is not
+	// told: the price of all markets does not say it, for the log.
+	Unproved string
 }
 
 // Follower reads what a link leads to, for the links on a site its kind

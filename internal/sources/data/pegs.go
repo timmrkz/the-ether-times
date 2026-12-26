@@ -28,10 +28,14 @@ import (
 
 // The coins read: those DefiLlama counts as held at the dollar with
 // pegSupply or more of them on Ethereum. A close is off its peg pegLeast
-// of a dollar or more away from it.
+// of a dollar or more away from it: 0.5 % at first, until USDS at $1.0140
+// for an hour on 24 December 2026. "Like there is just normal arbitrage
+// going on. This shouldn't be a story unless it's maybe three or five
+// percent in difference. Because then there's a dislocation that actually
+// means something."
 const (
 	pegSupply = 500_000_000
-	pegLeast  = 0.005
+	pegLeast  = 0.03
 )
 
 // pegsMost is the most of DefiLlama's list of stablecoins read, 0.6 MB on
@@ -125,6 +129,9 @@ type offPeg struct {
 	close    float64
 	hourly   bool
 	days, of int
+	// least is how far off a close must be to be told, pegLeast for a
+	// coin's.
+	least float64
 }
 
 // off is how far the close is from the dollar, under it below 0.
@@ -144,13 +151,13 @@ func (o offPeg) stands() float64 {
 }
 
 // strongestOff is the close of s, of hours or of days, from the moment
-// from on, pegLeast or more from the dollar, that stands out most, the
+// from on, least or more from the dollar, that stands out most, the
 // farthest on its day, leaving out one told already. An hour's close is
 // counted against the closes of the days of daily while they cover
 // more days of the year before than the hours do: an exchange that
 // gives a month of hours, as Kraken does, keeps a year of them only
 // after a year.
-func strongestOff(s, daily store.Series, from time.Time, told func(offPeg) bool) (offPeg, bool) {
+func strongestOff(s, daily store.Series, from time.Time, least float64, told func(offPeg) bool) (offPeg, bool) {
 	hourly := s.Step == time.Hour
 	if s.Step != 0 && !hourly {
 		return offPeg{}, false
@@ -169,10 +176,10 @@ func strongestOff(s, daily store.Series, from time.Time, told func(offPeg) bool)
 			break
 		}
 		d := v[i] - 1
-		if math.Abs(d) < pegLeast || farther(s, i, d) {
+		if math.Abs(d) < least || farther(s, i, d) {
 			continue
 		}
-		o := offPeg{at: at, close: v[i], hourly: hourly}
+		o := offPeg{at: at, close: v[i], hourly: hourly, least: least}
 		o.days, o.of = offDays(s, day(at), d)
 		if hourly {
 			if days, of := offDays(daily, day(at), d); of > o.of {
@@ -229,14 +236,14 @@ func offDays(s store.Series, today time.Time, d float64) (days, of int) {
 	return len(seen), len(all)
 }
 
-// pegStepsMost is the most times a distance from the dollar doubles
-// from pegLeast: 2⁸ × 0.5 % is past the whole dollar.
+// pegStepsMost is the most times a distance from the dollar doubles from
+// the least told: 2⁸ × 0.5 % is past the whole dollar.
 const pegStepsMost = 8
 
 // step is how many times the close's distance from the dollar doubled
-// from pegLeast, 0 from 0.5 % to 1 %, 1 to 2 % and so on.
+// from o.least, 0 from 3 % to 6 %, 1 to 12 % and so on.
 func (o offPeg) step() int {
-	return min(max(int(math.Floor(math.Log2(math.Abs(o.off())/pegLeast))), 0), pegStepsMost)
+	return min(max(int(math.Floor(math.Log2(math.Abs(o.off())/o.least))), 0), pegStepsMost)
 }
 
 // id is the ID of the close as a finding of the coin of ser, at the
@@ -269,6 +276,16 @@ func (o offPeg) way() string {
 		return "under"
 	}
 	return "over"
+}
+
+// claim is what the close says of the coin whose page on CoinGecko is page.
+func (o offPeg) claim(page string) *claim {
+	to := o.at
+	if !o.hourly {
+		// A day closes at its end.
+		to = to.AddDate(0, 0, 1)
+	}
+	return &claim{gecko: geckoOf(page), to: to, before: 1, after: o.close, unit: PricePeg}
 }
 
 // item is the close as a finding of the coin of the series ser on the
@@ -319,7 +336,7 @@ func (o offPeg) finding(ser series, daily store.Series, title, text string) stor
 // the day from on and the hour told on, that stands out most and
 // priceBar or more, as a finding of ser on the exchange named venue,
 // and whether there is one. seen says an item was told already.
-func pegFound(s, h store.Series, from, told time.Time, ser series, venue string, seen func(id string) bool) (store.Item, bool) {
+func pegFound(s, h store.Series, from, told time.Time, ser series, venue string, seen func(id string) bool) (found, bool) {
 	var best *offPeg
 	for _, c := range []struct {
 		s    store.Series
@@ -328,13 +345,13 @@ func pegFound(s, h store.Series, from, told time.Time, ser series, venue string,
 		if len(c.s.Values) == 0 {
 			continue
 		}
-		o, ok := strongestOff(c.s, s, c.from, func(o offPeg) bool { return o.toldAt(ser, seen) })
+		o, ok := strongestOff(c.s, s, c.from, pegLeast, func(o offPeg) bool { return o.toldAt(ser, seen) })
 		if ok && o.stands() >= priceBar && (best == nil || o.stands() > best.stands()) {
 			best = &o
 		}
 	}
 	if best == nil {
-		return store.Item{}, false
+		return found{}, false
 	}
-	return best.item(ser, venue, s), true
+	return found{item: best.item(ser, venue, s), weight: ruleWeight[RuleMove], claim: best.claim(ser.Page)}, true
 }

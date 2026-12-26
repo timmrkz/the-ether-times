@@ -794,6 +794,9 @@ func logWalk(o collect.Outcome) {
 		if v.Unnamed != "" {
 			ev = ev.Str("unnamed", v.Unnamed)
 		}
+		if v.Unproved != "" {
+			ev = ev.Str("unproved", v.Unproved)
+		}
 		switch {
 		case v.Failed != "":
 			ev.Str("why", v.Failed).Msg("a place of a dashboard could not be read")

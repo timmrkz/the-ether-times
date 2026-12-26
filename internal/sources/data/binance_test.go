@@ -96,7 +96,8 @@ func TestBinanceIsReadLikeTheOtherExchanges(t *testing.T) {
 		t.Errorf("ETH has %d hours, whole %v, in %s", len(hours.Values), hours.Whole, hours.Unit)
 	}
 	for _, it := range res.Items {
-		if !strings.HasPrefix(it.URL, "https://www.coingecko.com/en/coins/") || strings.Contains(it.Text, "$") {
+		own, all, _ := strings.Cut(it.Text, "Over all markets")
+		if !strings.HasPrefix(it.URL, "https://www.coingecko.com/en/coins/") || strings.Contains(own, "$") || !strings.Contains(all, "$") {
 			t.Errorf("%q links to %s and says %q", it.Title, it.URL, it.Text)
 		}
 	}

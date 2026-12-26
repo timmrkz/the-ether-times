@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"math/rand/v2"
-	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -149,63 +148,54 @@ func TestCoinsAreKeptWhenTheirListCannotBeRead(t *testing.T) {
 	}
 }
 
-// When USDC lost its peg on 10 and 11 March 2023, dollars ran to USDT,
-// which closed over its dollar on Coinbase for days: $1.0078 on 12 March,
-// its farthest, and $1.0077 the day before, farther than on any day of
-// the year before. Read from 10 March on, the farthest day is told first,
-// and with it told the next farthest, each in dollars to the hundredth
-// of a cent, linking USDT's page on CoinGecko.
+// When USDC lost its peg on 10 and 11 March 2023, DAI went with it, since
+// USDC backed much of it: it closed at $0.9699 on Coinbase on 11 March,
+// farther under its dollar than on any day of the year before, and all
+// markets together had it at $0.9669. It is told in dollars to the hundredth
+// of a cent, linking DAI's page on CoinGecko, and the day after, 0.63 %
+// under, is ordinary trading and not told.
 func TestACoinOffItsPegIsTold(t *testing.T) {
 	t.Parallel()
-	a := serve(t)
-	a.instead = func(address string) (int, string, bool) {
-		switch {
-		case strings.HasPrefix(address, "https://api.exchange.coinbase.com/products/USDT-USD/candles?granularity=86400"):
-			// USDT's days in dollars on Coinbase from its listing on 4 May
-			// 2021 to 31 December 2023, recorded on 20 December 2026.
-			b, err := testdata.ReadFile("testdata/coinbase-usdt-2023.json")
-			if err != nil {
-				return http.StatusInternalServerError, "", true
-			}
-			return 0, string(b), true
-		case strings.HasPrefix(address, "https://api.exchange.coinbase.com/products/"):
-			return http.StatusNotFound, "", true
+	a := serveDAI(t)
+	a.past = func(coin string, at time.Time) float64 {
+		if coin == "dai" && at.Equal(time.Date(2023, 3, 12, 0, 0, 0, 0, time.UTC)) {
+			return 0.966877
 		}
-		return 0, "", false
+		return 0
 	}
-	at := time.Date(2024, 1, 1, 9, 0, 0, 0, time.UTC)
-	since := time.Date(2023, 3, 10, 12, 0, 0, 0, time.UTC)
-	m := &store.Map{Mapped: 3, Version: coinbase.version, Places: []store.Place{{Kind: "peg", Subject: "USDT-USD", Name: "USDT", Page: "https://www.coingecko.com/en/coins/tether"}}}
-	read := func(m *store.Map, seen func(string) bool) sources.Result {
-		t.Helper()
-		c := sources.Client()
-		c.Transport = to{a.Server}
-		r := Reader{Client: c, Now: func() time.Time { return at }, Rand: rand.New(rand.NewPCG(1, 1)), Wait: noWait}
-		res, err := r.Read(context.Background(), sources.Request{Source: store.Source{Kind: store.KindData, Address: coinbase.Address}, Since: since, Map: m, Briefs: 3, Seen: seen, Room: sources.NewRoom(plenty, r.Now)})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return res
-	}
-	res := read(m, nil)
+	m := &store.Map{Mapped: 3, Version: coinbase.version, Places: []store.Place{{Kind: "peg", Subject: "DAI-USD", Name: "DAI", Page: "https://www.coingecko.com/en/coins/dai"}}}
+	res := readDAI(t, a, m, nil)
 	if len(res.Items) != 1 {
-		t.Fatalf("%d items, want USDT over its peg: %+v", len(res.Items), res.Items)
+		t.Fatalf("%d items, want DAI under its peg: %+v", len(res.Items), res.Items)
 	}
 	first := res.Items[0]
-	if first.Title != "USDT at $1.0078, 0.78 % over its dollar peg" ||
-		first.Text != "USDT closed at $1.0078 on Coinbase on 12 March 2023, 0.78 % over the dollar it is held at. A close this far over came on no day of the 365 days before." ||
-		first.URL != "https://www.coingecko.com/en/coins/tether" || first.Place != "peg/USDT-USD" || first.Stands < priceBar || first.Series == nil {
+	if first.Title != "DAI at $0.9699, 3.01 % under its dollar peg" ||
+		first.Text != "DAI closed at $0.9699 on Coinbase on 11 March 2023, 3.01 % under the dollar it is held at. A close this far under came on no day of the 365 days before. Over all markets it stood at $0.9669 then, by the prices DefiLlama keeps." ||
+		first.URL != "https://www.coingecko.com/en/coins/dai" || first.Place != "peg/DAI-USD" || first.Stands < priceBar || first.Series == nil {
 		t.Fatalf("%+v", first)
 	}
 	// What research reads of it says the closes before to the hundredth
 	// of a cent too, as the title does.
-	if told := Told(first.Author, *first.Series); !strings.Contains(told, "USDT stood at $1.0077.") {
+	if told := Told(first.Author, *first.Series); !strings.Contains(told, "DAI stood at $0.9998.") || !strings.Contains(told, "about where it stood a week before, on 3 March 2023, at $0.9998") {
 		t.Errorf("research reads %q", told)
 	}
-	res = read(res.Map, func(id string) bool { return id == first.ID })
-	if len(res.Items) != 1 || !strings.Contains(res.Items[0].Text, "$1.0077 on Coinbase on 11 March 2023") {
-		t.Errorf("with 12 March told, told %+v", res.Items)
+	if res = readDAI(t, a, res.Map, func(id string) bool { return id == first.ID }); len(res.Items) != 0 {
+		t.Errorf("with 11 March told, told %+v", res.Items)
 	}
+}
+
+// readDAI reads Coinbase from the APIs a from 10 March 2023 on, as of the
+// year after.
+func readDAI(t *testing.T, a *apis, m *store.Map, seen func(string) bool) sources.Result {
+	t.Helper()
+	c := sources.Client()
+	c.Transport = to{a.Server}
+	r := Reader{Client: c, Now: func() time.Time { return time.Date(2024, 1, 1, 9, 0, 0, 0, time.UTC) }, Rand: rand.New(rand.NewPCG(1, 1)), Wait: noWait}
+	res, err := r.Read(context.Background(), sources.Request{Source: store.Source{Kind: store.KindData, Address: coinbase.Address}, Since: time.Date(2023, 3, 10, 12, 0, 0, 0, time.UTC), Map: m, Briefs: 3, Seen: seen, Room: sources.NewRoom(plenty, r.Now)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
 }
 
 // A coin's hours are read for how far each closes from its dollar: of
@@ -233,7 +223,7 @@ func TestACoinsHoursAreReadForHowFarTheyAreOff(t *testing.T) {
 	}
 	var told []time.Time
 	for {
-		o, ok := strongestOff(s, store.Series{}, s.First, func(o offPeg) bool { return slices.Contains(told, o.at) })
+		o, ok := strongestOff(s, store.Series{}, s.First, 0.005, func(o offPeg) bool { return slices.Contains(told, o.at) })
 		if !ok {
 			break
 		}
@@ -269,7 +259,7 @@ func TestACoinsHoursAreReadForHowFarTheyAreOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o, ok := strongestOff(s, Daily(points, Price), s.First, func(offPeg) bool { return false })
+	o, ok := strongestOff(s, Daily(points, Price), s.First, 0.005, func(offPeg) bool { return false })
 	if !ok || !o.at.Equal(want[0]) || o.days != 0 || o.of != year || o.stands() < priceBar {
 		t.Errorf("against a year of days the hour %+v stands %.3f", o, o.stands())
 	}
@@ -291,24 +281,28 @@ func TestABreakThatDeepensIsToldAgain(t *testing.T) {
 	ser := series{Address: coinbasePage("USDC-USD"), Name: "USDC", Page: coinbasePage("USDC-USD"), Unit: Price}
 	told := map[string]bool{}
 	find := func(h store.Series) (store.Item, bool) {
-		it, ok := pegFound(days, h, d, d, ser, "Kraken", func(id string) bool { return told[id] })
+		f, ok := pegFound(days, h, d, d, ser, "Kraken", func(id string) bool { return told[id] })
 		if ok {
-			told[it.ID] = true
+			told[f.item.ID] = true
 		}
-		return it, ok
+		return f.item, ok
 	}
 	calm := slices.Repeat([]float64{1}, 11)
-	// 0.60 % under in the hour to 12:00.
-	it, ok := find(hours(append(slices.Clone(calm), 0.994)...))
-	if !ok || it.Title != "USDC at $0.9940, 0.60 % under its dollar peg" {
+	// 2.90 % under in the hour to 12:00 is ordinary trading, and 3.10 % is
+	// not.
+	if it, ok := find(hours(append(slices.Clone(calm), 0.971)...)); ok {
+		t.Errorf("told %q", it.Title)
+	}
+	it, ok := find(hours(append(slices.Clone(calm), 0.969)...))
+	if !ok || it.Title != "USDC at $0.9690, 3.10 % under its dollar peg" {
 		t.Fatalf("%v %q", ok, it.Title)
 	}
-	// 0.80 % under an hour later is no farther by a step.
-	if it, ok := find(hours(append(slices.Clone(calm), 0.994, 0.992)...)); ok {
+	// 4 % under an hour later is no farther by a step.
+	if it, ok := find(hours(append(slices.Clone(calm), 0.969, 0.96)...)); ok {
 		t.Errorf("told again at %q", it.Title)
 	}
 	// 10 % under in the hour to 21:00 is told.
-	later := append(append(slices.Clone(calm), 0.994, 0.992), slices.Repeat([]float64{0.95}, 8)...)
+	later := append(append(slices.Clone(calm), 0.969, 0.96), slices.Repeat([]float64{0.95}, 8)...)
 	later = append(later, 0.90)
 	it, ok = find(hours(later...))
 	if !ok || it.Title != "USDC at $0.9000, 10.00 % under its dollar peg" {
@@ -319,7 +313,7 @@ func TestABreakThatDeepensIsToldAgain(t *testing.T) {
 	closed := days
 	closed.Values = append(slices.Clone(days.Values), 0.95)
 	if it, ok := pegFound(closed, hours(later...), d, d, ser, "Kraken", func(id string) bool { return told[id] }); ok {
-		t.Errorf("told again at %q", it.Title)
+		t.Errorf("told again at %q", it.item.Title)
 	}
 }
 

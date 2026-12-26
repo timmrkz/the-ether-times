@@ -394,6 +394,11 @@ func withDays(kept store.Series, days map[time.Time]point) store.Series {
 	return s
 }
 
+// stakedLeast is how far from the ETH behind it a token must trade to be
+// told. Its feed is the price of many markets already, so nearer than a
+// coin's one exchange, see pegLeast.
+const stakedLeast = 0.005
+
 // pegETH says what one ETH staked as a token trades at to the thousandth,
 // 0.986 ETH, since what stands behind the token is known to 0.05 %.
 func pegETH(x float64) string { return fmt.Sprintf("%.3f ETH", x) }
@@ -403,7 +408,7 @@ func pegETH(x float64) string { return fmt.Sprintf("%.3f ETH", x) }
 // that day was farthest at, of days, and whether there is one. seen says
 // an item was told already.
 func stakedFound(s store.Series, days map[time.Time]point, from time.Time, ser series, seen func(id string) bool) (store.Item, bool) {
-	o, ok := strongestOff(s, store.Series{}, from, func(o offPeg) bool { return o.toldAt(ser, seen) })
+	o, ok := strongestOff(s, store.Series{}, from, stakedLeast, func(o offPeg) bool { return o.toldAt(ser, seen) })
 	if !ok || o.stands() < priceBar {
 		return store.Item{}, false
 	}

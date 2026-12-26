@@ -379,6 +379,11 @@ func (h hourMove) stands() float64 {
 	return math.Log10(float64(h.of)/float64(h.days+1)) + moved
 }
 
+// claim is what the move says of the asset whose page on CoinGecko is page.
+func (h hourMove) claim(page string) *claim {
+	return &claim{gecko: geckoOf(page), from: h.at.Add(-time.Duration(h.hours) * time.Hour), to: h.at, before: h.before, after: h.after, unit: Price}
+}
+
 // item is the move as a finding of the asset of the series ser on the
 // exchange named venue, keeping the daily closes of the asset, daily, up
 // to the day before it. Its ID is the page, the hours and the moment,

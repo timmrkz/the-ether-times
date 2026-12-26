@@ -40,6 +40,12 @@ func TestAFallOfTheWholeMarketIsOneStory(t *testing.T) {
 		own := strings.Contains(address, "/products/AAVE-USD/candles?granularity=86400")
 		return 0, string(aave), own
 	}
+	a.past = func(coin string, at time.Time) float64 {
+		if coin == "aave" && at.Unix() > halved {
+			return pastPrice(coin, at) / 2
+		}
+		return pastPrice(coin, at)
+	}
 	res, _, _ := readCoinbase(t, a, pricesAt, nil)
 	var titles, texts []string
 	for _, it := range res.Items {
@@ -52,8 +58,8 @@ func TestAFallOfTheWholeMarketIsOneStory(t *testing.T) {
 		"The median of the 37 assets of Ethereum on Coinbase over the same time: -1 %.",
 		"The median of the 37 assets of Ethereum on Coinbase over the same time: -42 %.",
 	} {
-		if !strings.HasSuffix(texts[i], want) {
-			t.Errorf("%q says %q, want it to end %q", titles[i], texts[i], want)
+		if !strings.Contains(texts[i], want+" Over all markets it ") {
+			t.Errorf("%q says %q, want it to say %q and the price of all markets", titles[i], texts[i], want)
 		}
 	}
 }

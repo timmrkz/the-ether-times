@@ -298,8 +298,11 @@ type apis struct {
 	mu    sync.Mutex
 	asked []string
 	// named is what CoinGecko was asked, which is no call of the site
-	// read: what it calls the page of a coin a finding is about.
-	named []string
+	// read: what it calls the page of a coin a finding is about. proved is
+	// what DefiLlama was asked of the prices of all markets, which past
+	// answers by the coin's ID and the moment, pastPrice when nil.
+	named, proved []string
+	past          func(coin string, at time.Time) float64
 	// broken answers each of its addresses with its status, in place of
 	// the recorded answer.
 	broken map[string]int
@@ -325,9 +328,13 @@ func serve(t testing.TB) *apis {
 			address += " " + string(body)
 		}
 		a.mu.Lock()
-		if strings.HasPrefix(address, "https://api.coingecko.com/") {
+		past := a.past
+		switch {
+		case strings.HasPrefix(address, "https://api.coingecko.com/"):
 			a.named = append(a.named, address)
-		} else {
+		case strings.HasPrefix(address, llamaPast):
+			a.proved = append(a.proved, address)
+		default:
 			a.asked = append(a.asked, address)
 		}
 		status := a.broken[address]
@@ -344,6 +351,13 @@ func serve(t testing.TB) *apis {
 		}
 		if refused {
 			_, _ = w.Write([]byte(body))
+			return
+		}
+		if strings.HasPrefix(address, llamaPast) {
+			if past == nil {
+				past = pastPrice
+			}
+			_, _ = w.Write(pastAnswer(t, address, past))
 			return
 		}
 		name, ok := answer(address)

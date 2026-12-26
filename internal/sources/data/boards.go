@@ -109,6 +109,9 @@ type found struct {
 	// about is the row of a list a finding is about, empty for a chart.
 	about  string
 	weight float64
+	// claim is what a price's finding rests on, which the price of all
+	// markets must back before it is told, see prove, nil for any other.
+	claim *claim
 }
 
 // standing is a row's place on a board now and a month before, from 1,

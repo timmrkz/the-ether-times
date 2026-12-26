@@ -625,6 +625,16 @@ func (f Finding) Item(s series) store.Item {
 	return it
 }
 
+// claim is what a finding in an asset's daily closes says of the asset whose
+// page on CoinGecko is page. A day closes at its end.
+func (f Finding) claim(page string) *claim {
+	c := claim{gecko: geckoOf(page), to: f.Day.AddDate(0, 0, 1), after: f.Series.Values[f.At], unit: Price}
+	if f.Days > 0 {
+		c.from, c.before = c.to.AddDate(0, 0, -f.Days), f.Series.Values[f.At-f.Days]
+	}
+	return &c
+}
+
 // How a finding in a chart stands out, see stands.
 const (
 	// rarest is the least share of days a move can be said to happen
