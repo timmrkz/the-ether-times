@@ -57,8 +57,8 @@ func TestTheArchiveIsReadBeforeTheWebIsAsked(t *testing.T) {
 					t.Errorf("asked of the archive:\n%s", user)
 				}
 				return c.kept
-			}, plan: func(string) string {
-				return `{"open":[{"question":7,"links":[1,2,3,4,5,6,7,8]}],"own":[]}`
+			}, plan: func(user string) string {
+				return `{"open":[` + answered(user, 7, "The testing team of the foundation runs devnet 3") + `],"own":[]}`
 			}, note: func(user string) string {
 				page := strings.SplitN(strings.SplitN(user, "Page: ", 2)[1], "\n", 2)[0]
 				if page == team || page == web {

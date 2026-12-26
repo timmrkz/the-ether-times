@@ -2752,6 +2752,9 @@ func TestResearchReadsWhatItsSearchFound(t *testing.T) {
 				case strings.Contains(a.Schema, `"background"`):
 					return `{"core":"A rollup cuts its fees","background":"","drop":[],"same":[],"sides":[]}`, nil
 				case strings.Contains(a.Schema, `"open"`):
+					if strings.Contains(a.User, "1. The foundation pays") {
+						return `{"open":[{"question":1,"says":"The foundation, $12 million a year","facts":[1],"links":[]}],"own":[]}`, nil
+					}
 					return `{"open":[],"own":[]}`, nil
 				case strings.Contains(a.Schema, `"drafts"`) && told:
 					return `{"drafts":[{"headline":"Rollup cuts fees","blurb":"The rollup cuts its fees for everyone who uses it, and the foundation pays $12 million a year so that it can. Users of the network see the lower fees at once, with no change to the apps they use every day on it and no step of their own."}]}`, nil
