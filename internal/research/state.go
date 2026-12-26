@@ -87,7 +87,8 @@ type state struct {
 	again bool
 	// written is how other news writes a word, from the app's archive.
 	written usage
-	// titles are the titles of the pages read in this run, by link, which
+	// titles are the titles of the story's items and of the pages read in this
+	// run and those before it, as far as they are kept, by link, which
 	// a fact may name the subject of a note's question in, see about.
 	titles map[string]string
 	// noteTried is the note last read in this run, split or tried and
@@ -98,10 +99,13 @@ type state struct {
 	// seen are the pages given the model since they were last kept, see
 	// Run.KeepPages.
 	seen []store.ResearchPage
-	// had is the pages the run gave the model, with their whole text, led the
+	// said is what the story's own items say, whether or not their page is
+	// read. had is the pages the run gave the model, with their whole text,
+	// after those the runs before gave it, as they were kept, see remember, led the
 	// lead each was read for, and looked how many of them lookAgain went
 	// through for a question, one more than that, 0 for none. place is the
 	// page Place gave, once it was asked, placed.
+	said   []Page
 	had    []Page
 	led    map[string]store.Lead
 	looked map[int]int
@@ -243,6 +247,8 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 			continue
 		}
 		p := Page{Link: link, Title: it.Title, Text: itemText(it), Links: it.Links}
+		st.said = append(st.said, Page{Link: link, Title: p.Title, Text: p.Text, read: it.At})
+		st.titles[link] = p.Title
 		// Two findings of one page, a price two exchanges show, are both
 		// read.
 		if had, ok := st.items[link]; ok && it.Kind == "finding" {

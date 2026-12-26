@@ -622,3 +622,41 @@ model, and every pass takes about the same time, 38 ms on the user's Mac.
 
 So nothing was built. It is worth another look only without a helper
 model, or for an answer that is mostly empty space.
+
+## Later: a new note is looked for in what was read before
+
+26 December 2026. A note is mostly written once the drafts are
+there, and Research pressed again reads no page twice. Of the pages before, the
+new run had only the facts kept from them, so the look through what was read
+never saw the rest, not even the story's own post.
+
+Counted on the user's report of 26 December, with no model, on the notes of 21
+to 25 December whose stories have their pages kept:
+
+| Note questions left without an answer | Count |
+| --- | ---: |
+| all, on 7 stories | 11 |
+| whose answer stood in a page or post read before | 1 |
+| whose page read before says it in part | 1 |
+
+The first is how Swarm's storage is paid for on Ethereum, in the second
+sentence of the post the story came from. Its drafts were measured before: 54 %
+were good without that post and 83 % with it.
+
+- **A run starts with what the runs before read**, `remember` in
+  `internal/research/again.go`: the pages kept of them, up to 3,000 letters
+  each. The story's own items are looked through whether or not their page was
+  read, since 21 of 119 say something their page does not.
+- **What is of an earlier day says so.** A story can wait days in Queued, and a
+  number read then is not today's. Its line names the day, and only then is the
+  model told what that means.
+- **It is the look there was**, `lookAgain`, with the same rules: the model
+  names one sentence, Go holds the answer to it, and the sentence becomes a
+  fact. So Write gets it as it gets every other, and its words are unchanged.
+- **No look of its own, right after the note is read.** That was tried and
+  taken out: it was one more ask in every such run. The look there is comes
+  after a turn or two of reading, before the archive and the web.
+- **Only what a note or a question asks for.** A number of the items that
+  nobody asked for is still left out by research now and then.
+- **Not whole pages.** What an article says past its first 3,000 letters is
+  still lost to the next run.

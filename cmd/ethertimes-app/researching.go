@@ -231,6 +231,9 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		return review.Today{}, err
 	}
 	run.Archive, run.Learned = archive, learned
+	if run.Before, err = s.store.data.Pages(home(), id); err != nil {
+		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("the pages research read before could not be read")
+	}
 	s.learnedOf(learned)
 	madeIn := time.Since(built)
 	var best []float64
@@ -241,7 +244,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	step.End(nil)
 	// The best scores say how near the line the closest earlier stories
 	// came, to set the line from a report.
-	theLog.line(zerolog.InfoLevel, "research").Int("items", len(items)).Bool("again", story.Found() != nil).Int64("waited_ms", time.Since(waited).Milliseconds()).
+	theLog.line(zerolog.InfoLevel, "research").Int("items", len(items)).Bool("again", story.Found() != nil).Int("pages_before", len(run.Before)).Int64("waited_ms", time.Since(waited).Milliseconds()).
 		Int("earlier_stories", len(earlier)).Int("earlier_related", len(run.Earlier)).Floats64("earlier_best", best).
 		Int("archive_items", run.Archive.Len()).Int64("archive_ms", madeIn.Milliseconds()).Msg("research starts")
 	res, c, err := run.Research(ctx, story, items)

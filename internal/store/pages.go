@@ -19,7 +19,8 @@ import (
 // research read for its stories, a file for each story, see
 // ResearchPage. They are kept so a way of asking can be tried again on
 // the pages Tim's research really read, as Tim chose on 20 December
-// 2026, see docs/decisions/2026-12-20-research-keeps-the-pages-it-read.md.
+// 2026, see docs/decisions/2026-12-20-research-keeps-the-pages-it-read.md,
+// and so the story's next run finds there what a new note asks.
 // They are other people's words, so Forget takes the folder away with
 // the words of the brief's items.
 const PagesDir = "pages"
@@ -80,14 +81,19 @@ func (s *Store) AddPages(brief, story string, pages []ResearchPage) error {
 		}
 		all = append(all, p)
 	}
-	body, err := json.Marshal(all)
+	return s.writePages(path, all)
+}
+
+// Pages is the pages research read for the story of brief, none when none are
+// kept, for the story's next run.
+func (s *Store) Pages(brief, story string) ([]ResearchPage, error) {
+	path, err := s.pagesPath(brief, story)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if err := s.files.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	return fileio.WriteUnflushed(s.files, path, body)
+	s.briefs.Lock()
+	defer s.briefs.Unlock()
+	return s.readPages(path), nil
 }
 
 // readPages is the pages of the file at path, none when there is none
@@ -141,6 +147,36 @@ func (s *Store) PagesBytes(brief string) (map[string][]byte, error) {
 		out[story] = raw
 	}
 	return out, nil
+}
+
+// carryPages gives the brief to the pages research read for story in the brief
+// from, which keeps its own, with the briefs lock held. A story whose pages
+// cannot be read or written is carried without them, since its brief stands
+// already and every page can be read again.
+func (s *Store) carryPages(from, to, story string) {
+	was, err := s.pagesPath(from, story)
+	if err != nil {
+		return
+	}
+	path, err := s.pagesPath(to, story)
+	if err != nil {
+		return
+	}
+	if all := s.readPages(was); len(all) > 0 {
+		_ = s.writePages(path, all)
+	}
+}
+
+// writePages keeps all in the file at path, with the briefs lock held.
+func (s *Store) writePages(path string, all []ResearchPage) error {
+	body, err := json.Marshal(all)
+	if err != nil {
+		return err
+	}
+	if err := s.files.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return fileio.WriteUnflushed(s.files, path, body)
 }
 
 // removePages takes the pages of brief away, with the briefs lock held.

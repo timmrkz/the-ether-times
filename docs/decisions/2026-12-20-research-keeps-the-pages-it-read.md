@@ -114,3 +114,11 @@ engine/fileio        WriteUnflushed, SafeChildIn
   test holds that a brief past it keeps none, a brief whose items an
   older build emptied too. Forget looks for the folder in every brief
   past the line, a check of a folder each.
+
+## Later: the story's next run looks through them
+
+26 December 2026. The pages are no longer only for trying things out. A story
+researched again is given them, `Store.Pages` and `research.Run.Before`, see
+[Research on a story](2026-12-15-research-on-a-story.md). A story queued takes
+a copy into the next brief, and the brief it was in keeps its own for a report.
+Forget takes both, each 60 days after its brief.

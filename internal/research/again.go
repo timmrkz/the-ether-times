@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -62,6 +63,9 @@ type again struct {
 	at    int
 	page  string
 	words string
+	// of is the day an earlier run read the page, or its item was posted, zero
+	// for a page of this run and a fact.
+	of time.Time
 }
 
 // lookAgain looks for the answer to each question still wanted in what the
@@ -111,12 +115,25 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 	}
 	r.doing(StepPlanning, "")
 	var w strings.Builder
-	fmt.Fprintf(&w, "Today is %s. A number a page gives with no date is of today.\nThe news: %s\n", r.now().Format("2 January 2006"), oneLine(st.headline, 300))
+	today, old := r.now().In(store.Berlin).Format(asOf), ""
+	// day is the day a passage is of, where that is not today.
+	day := func(p again) string {
+		if d := p.of.In(store.Berlin).Format(asOf); !p.of.IsZero() && d != today {
+			return "(as of " + d + ") "
+		}
+		return ""
+	}
+	if slices.ContainsFunc(asked, func(l looked) bool {
+		return slices.ContainsFunc(l.passages, func(p again) bool { return day(p) != "" })
+	}) {
+		old = ", or of the day its line is as of"
+	}
+	fmt.Fprintf(&w, "Today is %s. A number a page gives with no date is of today%s.\nThe news: %s\n", today, old, oneLine(st.headline, 300))
 	var counts []int
 	for i, l := range asked {
 		fmt.Fprintf(&w, "\nq%d: %s\n", i+1, l.text)
 		for n, p := range l.passages {
-			fmt.Fprintf(&w, "%d. %s%q\n", n+1, st.titled(p.page), p.words)
+			fmt.Fprintf(&w, "%d. %s%s%q\n", n+1, day(p), st.titled(p.page), p.words)
 		}
 		counts = append(counts, len(l.passages))
 	}
@@ -146,6 +163,27 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 		c.Again++
 	}
 }
+
+// remember gives the run the pages earlier runs read, as far as they are kept,
+// for lookAgain. A note is mostly written once research is done, and the next
+// run reads no page twice, so what it asked was looked for only in pages new to
+// the story.
+func (st *state) remember(pages []store.ResearchPage) {
+	for _, p := range pages {
+		i := slices.IndexFunc(st.res.Trail, func(r store.Read) bool { return r.Link == p.Link })
+		if i < 0 {
+			continue
+		}
+		if lead := st.res.Trail[i].Lead; lead != nil {
+			st.led[p.Link] = *lead
+		}
+		st.titles[p.Link] = p.Title
+		st.had = append(st.had, Page{Link: p.Link, Title: p.Title, Text: p.Text, read: p.At})
+	}
+}
+
+// asOf is how a day is written to the model.
+const asOf = "2 January 2006"
 
 // nothing says the model wrote that nothing is missing.
 func nothing(misses string) bool {
@@ -247,21 +285,29 @@ func (st *state) passages() []again {
 			out = append(out, again{fact: f.ID, page: f.Page, words: f.Words()})
 		}
 	}
-	for i, page := range st.had {
-		// A page searched for is about the story by what its question names.
-		lead := st.led[page.Link]
-		lead.Link = page.Link
+	add := func(at int, page Page, tells func(words string) bool) {
 		for _, l := range linesOf(page.Title, cmp.Or(page.Whole, page.Text)) {
 			told := []string{l.fact}
 			if l.fact == "" && !store.Tabled(l.text) {
 				told = pieces(l.text)
 			}
 			for _, words := range told {
-				if words = factOf(words); words != "" && st.tells(lead, page, words) {
-					out = append(out, again{at: i + 1, page: page.Link, words: words})
+				if words = factOf(words); words != "" && tells(words) {
+					out = append(out, again{at: at, page: page.Link, words: words, of: page.read})
 				}
 			}
 		}
+	}
+	// The page of an item may not say what the item does: of 119 whose page was
+	// kept by 26 December 2026, 21 had a sentence of their own.
+	for _, item := range st.said {
+		add(0, item, func(string) bool { return true })
+	}
+	for i, page := range st.had {
+		// A page searched for is about the story by what its question names.
+		lead := st.led[page.Link]
+		lead.Link = page.Link
+		add(i+1, page, func(words string) bool { return st.tells(lead, page, words) })
 	}
 	return out
 }

@@ -40,6 +40,9 @@ type Page struct {
 	// refused says the site did not let the app read it, so it is the app's
 	// own copy, see state.itemPage.
 	refused bool
+	// read is the day an earlier run read the page, or its item was posted,
+	// zero for a page of this run.
+	read time.Time
 	// Said is what the page says around each of Links, as far as it says it,
 	// see store.Linked.
 	Said []string
@@ -159,6 +162,9 @@ type Run struct {
 	// asking can be tried again on them, see store.ResearchPage. nil
 	// keeps none.
 	KeepPages func([]store.ResearchPage)
+	// Before is the pages KeepPages was given by the story's earlier runs,
+	// which this one does not read again, see remember.
+	Before []store.ResearchPage
 	// Day is the day of the story's brief, which its news is old by, as the
 	// app moves it by, zero for now.
 	Day time.Time
@@ -298,6 +304,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	res.Ran = append(res.Ran, store.Ran{Start: r.now()})
 	st := newState(&res, s, items, questionsOf(r.Questions, s, items), r.Archive.usage)
 	st.learn(r.Learned)
+	st.remember(r.Before)
 	var c Counts
 	if _, err := r.readNote(ctx, st, s.Note, &c); err != nil {
 		return res, c, err

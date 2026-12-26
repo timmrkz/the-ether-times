@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"ethertimes/internal/store"
 )
@@ -81,6 +82,127 @@ func TestAQuestionIsAnsweredByWhatWasReadAlready(t *testing.T) {
 			}
 			if len(res.Facts) != 1 || res.Facts[0].Quote != answer || res.Facts[0].Page != page || !slices.Equal(q.Answer, []int{res.Facts[0].ID}) {
 				t.Errorf("the facts are %+v and the answer %v, want the page's sentence", res.Facts, q.Answer)
+			}
+		})
+	}
+}
+
+// A note written once a story was researched is answered by what the run
+// before read, its article or the story's own post, though neither is read
+// again, and the web is not searched for it.
+// The sentence becomes a fact, which is what Write is given.
+func TestANewNoteIsAnsweredByWhatWasReadBefore(t *testing.T) {
+	t.Parallel()
+	const post, article = "https://news.example/devnet", "https://blog.example/swarm"
+	const answer = "The storage is paid for by a contract on mainnet."
+	for name, c := range map[string]struct {
+		said   string
+		before []store.ResearchPage
+		page   string
+	}{
+		"the post, whose page lacks it": {"It starts on Monday. " + answer, []store.ResearchPage{{Link: post, Title: "Devnet 3 starts", Text: "Devnet 3 starts."}}, post},
+		"the article read before":       {"Devnet 3 starts.", []store.ResearchPage{{Link: article, Title: "Devnet 3 and its storage", Text: "Devnet 3 started. " + answer}}, article},
+		"the story's own post":          {"Devnet 3 starts. " + answer, nil, post},
+		"nothing says it":               {"Devnet 3 starts.", []store.ResearchPage{{Link: article, Title: "Devnet 3", Text: "Devnet 3 started."}}, ""},
+		"a page never read":             {"Devnet 3 starts.", []store.ResearchPage{{Link: "https://other.example/p", Text: answer}}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, items := story()
+			items[0].Text, items[0].Links = c.said, nil
+			s.Note = "How is the storage paid for?"
+			s.Research = &store.Research{Runs: 1, Trail: []store.Read{{Link: post}, {Link: article, Lead: &store.Lead{Why: whyLinked, Step: 1}}},
+				Frontier: []store.Lead{{Link: "https://new.example/devnet", Step: 1}}}
+			m := &model{narrow: keepAll, plan: noPlan,
+				split: func(string) string {
+					return `{"questions":[{"words":"how is the storage paid for","question":"How is the storage of devnet 3 paid for?","subject":["devnet 3"]}]}`
+				},
+				note: func(string) string { return `{"facts":[],"links":[],"note":"nothing"}` },
+				again: func(user string) string {
+					for l := range strings.Lines(user) {
+						var n int
+						if _, err := fmt.Sscanf(l, "%d.", &n); err == nil && strings.Contains(l, answer) {
+							return fmt.Sprintf(`{"q1":{"from":%d,"says":"by a contract on mainnet","answers":"yes"}}`, n)
+						}
+					}
+					return `{}`
+				}}
+			sought := false
+			run := Run{Model: m.ask, Read: pages{"https://new.example/devnet": {Text: "Client teams started devnet 3 on Monday with every change of the fork."}}.read, Before: c.before,
+				Seek: func(_ context.Context, _ store.Research, open []store.Question, _ func(string) bool) []store.Lead {
+					sought = sought || slices.ContainsFunc(open, func(q store.Question) bool { return q.Note })
+					return nil
+				}}
+			res, got, err := run.Research(t.Context(), s, items)
+			if err != nil {
+				t.Fatal(err)
+			}
+			qs := noteQuestions(res)
+			if len(qs) != 1 {
+				t.Fatalf("the note's questions are %+v, want one", qs)
+			}
+			if c.page == "" {
+				if qs[0].State != store.QuestionUnfound || got.Again != 0 || !sought {
+					t.Errorf("the question is %+v, %d answered, sought %v, want it not found though the web was asked", qs[0], got.Again, sought)
+				}
+				return
+			}
+			if got.Again != 1 || sought {
+				t.Errorf("answered %d, sought %v, want it answered with no search", got.Again, sought)
+			}
+			i := slices.IndexFunc(res.Facts, func(f store.Fact) bool { return f.Quote == answer })
+			if i < 0 || res.Facts[i].Page != c.page || qs[0].State != store.QuestionAnswered || !slices.Equal(qs[0].Answer, []int{res.Facts[i].ID}) {
+				t.Errorf("the question is %+v with the facts %+v, want the sentence of %s", qs[0], res.Facts, c.page)
+			}
+		})
+	}
+}
+
+// A page read before counts as it did when it was read: the one the app knew
+// would answer is about the story though it names nothing of it, and one that
+// nothing led to so is not.
+func TestAPageReadBeforeIsAboutTheStoryAsItWas(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	s.Headline, items[0].Title, items[0].Text = "Today Swarm moves its storage", "Today Swarm moves its storage", "Today Swarm moves its storage."
+	trail := []store.Read{{Link: "https://dash.example/p", Lead: &store.Lead{Why: FromPlace}}, {Link: "https://other.example/p", Lead: &store.Lead{Why: FromWeb}}}
+	st := newState(&store.Research{Trail: trail}, s, items, nil, nil)
+	st.remember([]store.ResearchPage{{Link: "https://dash.example/p", Text: "It holds $4 billion."}, {Link: "https://other.example/p", Text: "It holds $9 billion."}})
+	var got []string
+	for _, p := range st.passages() {
+		if p.page != items[0].URL {
+			got = append(got, p.words)
+		}
+	}
+	if !slices.Equal(got, []string{"It holds $4 billion."}) {
+		t.Errorf("the passages are %q, want those of the page that was to answer alone", got)
+	}
+}
+
+// A number read on an earlier day is shown with that day, and the model is told
+// what it means, since how much is held now is not what was held four days ago.
+// What is of today is shown with no day.
+func TestWhatWasReadOnAnEarlierDaySaysSo(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 26, 12, 0, 0, 0, store.Berlin)
+	const page, told = "https://blog.example/devnet", ", or of the day its line is as of"
+	for name, c := range map[string]struct {
+		at  time.Time
+		day string
+	}{
+		"four days before": {now.AddDate(0, 0, -4), "(as of 22 December 2026) "},
+		"earlier today":    {now.Add(-3 * time.Hour), ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, items := story()
+			shown := ""
+			m := &model{again: func(user string) string { shown = user; return `{}` }}
+			st := newState(&store.Research{Trail: []store.Read{{Link: page}}, Questions: []store.Question{{ID: 1, Text: "How much ETH does devnet 3 hold?", Own: true, State: store.QuestionOpen}}}, s, items, nil, nil)
+			st.remember([]store.ResearchPage{{Link: page, Text: "Devnet 3 holds 12 million ETH.", At: c.at}})
+			Run{Model: m.ask, Now: func() time.Time { return now }}.lookAgain(t.Context(), st, new(Counts), againQuestions)
+			if !strings.Contains(shown, `. `+c.day+`"Devnet 3 holds 12 million ETH."`) || strings.Contains(shown, told) != (c.day != "") {
+				t.Errorf("the model was shown\n%s\nwant the page's line with the day %q", shown, c.day)
 			}
 		})
 	}
