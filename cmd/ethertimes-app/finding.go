@@ -59,6 +59,14 @@ type finding struct {
 	// batch is the run after a collection, a few searches only,
 	// discover.Finder.AfterCollect in the app. Nil runs none.
 	batch func(context.Context, func(discover.Progress)) (discover.Result, error)
+	// line gives the batch its turn behind the research of the stories,
+	// see turn.takeBehind, before it begins at all: begun before, it said
+	// Finding for the 21 minutes six stories took, on 26 December 2026,
+	// and a press of Find sources only stopped it. Nil begins at once.
+	line func(context.Context) (func(), error)
+	// waiting ends the wait of a batch for its turn, nil when none waits,
+	// under mu.
+	waiting context.CancelFunc
 	// running is closed once the run going has ended and written what it
 	// found, nil when none runs, under mu, see ended.
 	running chan struct{}
@@ -72,6 +80,7 @@ type finding struct {
 func (f *finding) close() {
 	f.mu.Lock()
 	f.closed = true
+	f.waitNoMore()
 	f.mu.Unlock()
 	f.stop()
 }
@@ -109,11 +118,54 @@ func (f *finding) start() SourceFinding {
 	return f.begin(f.finder.Find, false, true)
 }
 
-// after begins the batch a collection ends with, unless a run goes: one
-// the user pressed is never stopped for it, and covers it.
+// after begins the batch a collection ends with once its turn comes,
+// unless a run goes: one the user pressed is never stopped for it, and
+// covers it, also while the batch still waits. One batch waits at a time,
+// and works from the stories as they are when it begins, so a later
+// collection needs none of its own.
 func (f *finding) after() {
-	if f.batch != nil {
+	if f.batch == nil {
+		return
+	}
+	if f.line == nil {
 		f.begin(f.batch, true, false)
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.state.Running || f.closed || f.waiting != nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	f.waiting = cancel
+	f.runs.Add(1)
+	theLog.line(zerolog.InfoLevel, "sources").Msg("finding sources after a collection waits for its turn behind the research")
+	go func() {
+		defer f.runs.Done()
+		give, err := f.line(ctx)
+		if err != nil {
+			return
+		}
+		// Each question takes a turn of its own, see discover.Finder.Behind.
+		give()
+		f.mu.Lock()
+		called := ctx.Err() != nil
+		if !called {
+			f.waitNoMore()
+		}
+		f.mu.Unlock()
+		if !called {
+			f.begin(f.batch, true, false)
+		}
+	}()
+}
+
+// waitNoMore ends the wait of a batch for its turn, if one waits. mu is
+// held.
+func (f *finding) waitNoMore() {
+	if f.waiting != nil {
+		f.waiting()
+		f.waiting = nil
 	}
 }
 
@@ -124,6 +176,7 @@ func (f *finding) begin(find func(context.Context, func(discover.Progress)) (dis
 		f.mu.Unlock()
 		return st
 	}
+	f.waitNoMore()
 	running := make(chan struct{})
 	f.running = running
 	return f.launch(SourceFinding{Running: true, After: after, Last: f.state.Last}, func(ctx context.Context, cancel context.CancelFunc) {

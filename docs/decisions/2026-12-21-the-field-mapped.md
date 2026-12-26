@@ -233,7 +233,12 @@ December 2026. Five ways were weighed:
    the research of the stories taken in begins. Or it asks in the line
    the app's own research waits in, `turn.takeBehind`, taking it for one
    question and handing it on with the answer, so research waits at
-   most a question, and the user's work goes ahead of both.
+   most a question, and the user's work goes ahead of both. Since 26
+   December 2026 it waits for its first turn before it begins,
+   `finding.line`. Begun before, it said Finding for the 21 minutes the
+   research of six stories took, with 90 seconds of work in them, and a
+   press of Find sources stopped it rather than finding any. A press
+   while it waits covers it.
 5. How big a batch is: a whole run with fewer Exa searches keeps the
    model work of a press after every Collect. A quarter of a run, two
    trail pages, two sites asked, two sources read past those Exa named

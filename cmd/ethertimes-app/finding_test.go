@@ -402,6 +402,62 @@ func TestTheBatchAfterACollectionRunsAsFindSourcesDoes(t *testing.T) {
 	}
 }
 
+// The batch begins once its turn behind the research comes, and until then
+// nothing runs: Sources says so, and Find sources pressed meanwhile is a run
+// of its own, which the batch then leaves to it. A second collection has
+// no second batch wait.
+func TestTheBatchBeginsOnceItsTurnComes(t *testing.T) {
+	queued := func(t *testing.T) (s *EtherTimes, press, batched waiting, idle chan SourceFinding, give func()) {
+		press, batched = newWaiting(), newWaiting()
+		s, idle = findingWith(t, press)
+		s.finding.batch = batched.Find
+		s.finding.line = func(ctx context.Context) (func(), error) { return s.researchTurn.takeBehind(ctx, func(int) {}) }
+		waits := make(chan struct{}, 4)
+		s.researchTurn.waits = func() { waits <- struct{}{} }
+		give, err := s.researchTurn.take(context.Background(), func(int) {})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.finding.after()
+		<-waits
+		s.finding.after()
+		if st := s.finding.now(); st.Running {
+			t.Fatalf("while the research runs, Find sources says %+v, want no run", st)
+		}
+		return s, press, batched, idle, give
+	}
+	t.Run("the research ends", func(t *testing.T) {
+		s, _, batched, idle, give := queued(t)
+		close(batched.let)
+		give()
+		if st := over(t, s, idle); st.Last.Suggested != 2 || len(batched.began) != 1 {
+			t.Errorf("%d batches ran and the last ended as %+v, want one", len(batched.began), st.Last)
+		}
+	})
+	t.Run("a press covers it", func(t *testing.T) {
+		s, press, batched, idle, give := queued(t)
+		if st := s.FindSources(); !st.Running || st.After {
+			t.Errorf("pressed while the batch waits, Find sources says %+v, want a run of its own", st)
+		}
+		<-press.began
+		close(press.let)
+		over(t, s, idle)
+		give()
+		if len(batched.began) != 0 {
+			t.Error("the batch ran after the press that covered it")
+		}
+	})
+	t.Run("the app quits", func(t *testing.T) {
+		s, _, batched, _, give := queued(t)
+		s.finding.close()
+		s.finding.runs.Wait()
+		give()
+		if len(batched.began) != 0 {
+			t.Error("the batch ran though the app quit")
+		}
+	})
+}
+
 // Continue after a batch stopped by hand carries on the batch, not a
 // whole press, and the running state says it is the batch.
 func TestContinueAfterAStoppedBatchRunsTheBatch(t *testing.T) {

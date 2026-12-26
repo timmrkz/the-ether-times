@@ -385,6 +385,21 @@ func TestAStoryStillWorkedOnDidNotWaitTooLong(t *testing.T) {
 	}
 }
 
+// The batch of Find sources after a Collect runs behind the research on
+// purpose, so its time is its work alone and its place in the line nothing
+// that stands out, as the user said on 26 December 2026.
+func TestTheBatchBehindTheResearchDidNotWait(t *testing.T) {
+	f := &file{app: "a"}
+	f.ran(noon, step{name: "find sources", ms: 1_336_000, more: `"after":true`, in: []step{{name: "follow the trails", ms: 1_256_000, in: []step{{name: "wait in line", ms: 1_200_000}, {name: "wait in line", at: 1_210_000, ms: 46_000}}}}})
+	p := page(t, "a", f)
+	if len(p.Out) != 0 {
+		t.Errorf("what stands out is %+v", p.Out)
+	}
+	if got := measure(t, p, "batch").Points[0].Value; got != 90_000 {
+		t.Errorf("the batch took %v ms, want its 90,000 of work", got)
+	}
+}
+
 // The language model loaded as the app opens is a run by itself, and its
 // time is the model's, not everything else.
 func TestLoadingTheModelIsTheModelsTime(t *testing.T) {

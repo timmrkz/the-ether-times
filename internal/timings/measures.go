@@ -127,7 +127,7 @@ func (r *Reading) measure(run Run, steps []line) {
 		case loading:
 			perRun("load", s.MS, 0)
 		case waitInLine:
-			inLine = s.MS
+			inLine += s.MS
 			r.daily("line", s.Began, s.MS, run.Key)
 		case writeRest:
 			r.daily("dictate", run.at, s.MS, run.Key)
@@ -143,9 +143,10 @@ func (r *Reading) measure(run Run, steps []line) {
 		perRun("load", run.MS, 0)
 	case findSources:
 		// The batch after a Collect does a part of what a press does, so
-		// neither says what is usual for the other.
+		// neither says what is usual for the other. It lets research go
+		// first, and how long that takes is no time of its own.
 		if run.batch {
-			perRun("batch", run.MS, 0)
+			perRun("batch", run.MS-inLine, 0)
 		} else {
 			perRun("find", run.MS, 0)
 		}
