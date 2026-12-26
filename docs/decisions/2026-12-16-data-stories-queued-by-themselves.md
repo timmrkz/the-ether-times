@@ -145,8 +145,7 @@ asked that they be good rather than many. The rules above are as they
 were. What they chose from was not: since the prices of tokens are read,
 the finding that stood out most after a Collect was often a price. From 22
 to 26 December the app queued ten data stories. Four were a price or a
-coin off its dollar, and the user rejected three of them. The fourth, COMP,
-they left alone.
+coin off its dollar, and the user rejected all four.
 
 - A token's price stands out by 0.85 less, seven days in powers of ten,
   since how rare it is was counted in days and a dashboard's number in

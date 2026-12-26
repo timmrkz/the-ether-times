@@ -63,6 +63,7 @@ var recorded = map[string]string{
 	"https://eth.drpc.org":                          "node-rounds.json",
 	"https://api.ethbeat.org/v1/tvs?range=max":      "ethbeat-tvs.json",
 	"https://api.ethbeat.org/v1/activity?range=max": "ethbeat-activity.json",
+	// Its gasTokens and associatedTokens are of 26 December 2026.
 	ethbeatProjects:                                 "ethbeat-projects.json",
 	ethbeatAPI:                                      "ethbeat-openapi.json",
 	// Recorded on 15 December 2026, at 21:37 UTC.

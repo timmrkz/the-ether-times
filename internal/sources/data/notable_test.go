@@ -457,3 +457,22 @@ func TestATurnComesAfterAMonthOneWay(t *testing.T) {
 		t.Errorf("grew after a month of shrinking: %+v, %v", f, ok)
 	}
 }
+
+// A move as large as ones that came every month is said to be nothing rare,
+// and one that came twice is not.
+func TestAMoveThatComesOftenIsNothingRare(t *testing.T) {
+	t.Parallel()
+	for every, want := range map[int]bool{30: true, 300: false} {
+		v := calm(700, 1e6, 0)
+		for i := every; i < len(v); i += every {
+			v[i] = 2e6
+		}
+		v = append(v, 2e6)
+		s := made(v)
+		i := len(v) - 1
+		f := Finding{Rule: RuleMove, At: i, Day: s.Day(i), Up: true, Change: 1, Days: 7, Series: s}
+		if got := strings.Contains(f.text("Fees"), " So it is nothing rare for this number."); got != want {
+			t.Errorf("a doubling every %d days: %v, want %v in %q", every, got, want, f.text("Fees"))
+		}
+	}
+}

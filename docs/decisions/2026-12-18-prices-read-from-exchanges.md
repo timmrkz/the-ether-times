@@ -1154,8 +1154,9 @@ Ethereum".
 - No decimal was lost. Kraken closed USDS at $1.0290 in one hour, on a
   market few trade on. All markets together had it at $1.0000 then.
 - So what an exchange's closes say is told only when the price of all
-  markets says it too: at least half the move, the same way, or a price
-  within 2 % where only the price is told, `prove` in `proof.go`.
+  markets says it too: at least three quarters of the move, the same way,
+  or a price within 2 % where only the price is told, `prove` in
+  `proof.go`. A coin is 3 % off its dollar over all markets as well.
   DefiLlama keeps that price for every hour and gives any number of coins
   and moments in one call, so an exchange with findings asks once more,
   and one without asks nothing. The text says that price.
@@ -1168,6 +1169,11 @@ Ethereum".
   or 3 that still runs, and the token as its own, `layerTokens`.
   DefiLlama still has Movement as a layer 2. Coinbase's list goes from 39
   assets to 37 and Binance's from 41 to 38, in the recorded answers.
+- `sources.ParseChains` leaves Movement out too, `notOnEthereum`, so no
+  hack, options venue or share counts it. Of the 17 chains DefiLlama had
+  on Ethereum and ETHBEAT did not list, the others were layer 2s too small
+  for it, and the two spell Arbitrum, Base and Optimism apart, so the names
+  are not held against each other there.
 - A token's price is told to stand out by 0.85 less, `tokenOver`: its
   rarity is counted in days and a dashboard's in weeks. The bar a price
   must pass is the same. See the queue's record of 16 December.

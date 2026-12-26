@@ -3,6 +3,7 @@ package data
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -33,6 +34,9 @@ const (
 	// wholeFell is the least part of a protocol's fall its whole project
 	// must have fallen by. Under it, the money went to another part.
 	wholeFell = 0.5
+	// movedThere is the least part of a protocol's move its number on
+	// Ethereum and the chains on it must have made.
+	movedThere = 0.5
 )
 
 // splitAddress is the address of a protocol's number of every day by chain.
@@ -46,6 +50,8 @@ func splitAddress(kind, subject string) string {
 type split struct {
 	share  float64
 	parent string
+	// days is what came from Ethereum and the chains on it each day.
+	days []point
 }
 
 // parseSplit reads a split from DefiLlama's summary of a protocol, on being
@@ -59,7 +65,8 @@ func parseSplit(doc []byte, on []string) (split, error) {
 		return split{}, err
 	}
 	var all, ours float64
-	for _, raw := range v.Days[max(len(v.Days)-splitDays, 0):] {
+	var days []point
+	for i, raw := range v.Days {
 		var row []json.RawMessage
 		if err := json.Unmarshal(raw, &row); err != nil {
 			return split{}, err
@@ -67,25 +74,41 @@ func parseSplit(doc []byte, on []string) (split, error) {
 		if len(row) != 2 {
 			return split{}, fmt.Errorf("a day has %d parts and not 2", len(row))
 		}
+		var at float64
+		if err := json.Unmarshal(row[0], &at); err != nil {
+			return split{}, err
+		}
+		if at != math.Trunc(at) || math.Abs(at) > 1e11 {
+			return split{}, fmt.Errorf("%v is no time", at)
+		}
 		var chains map[string]map[string]float64
 		if err := json.Unmarshal(row[1], &chains); err != nil {
 			return split{}, err
 		}
+		today, here := 0.0, 0.0
 		for name, parts := range chains {
 			for _, x := range parts {
 				// A refund counts as none, as in parseLlamaOverview.
 				x = min(max(x, 0), maxValue)
-				all += x
+				today += x
 				if slices.Contains(on, name) {
-					ours += x
+					here += x
 				}
 			}
+		}
+		days = append(days, point{At: time.Unix(int64(at), 0).UTC(), Value: min(here, maxValue)})
+		if i >= len(v.Days)-splitDays {
+			all, ours = all+today, ours+here
 		}
 	}
 	if all <= 0 {
 		return split{}, errNoSeries
 	}
-	out := split{share: ours / all}
+	days, err := checked(days)
+	if err != nil {
+		return split{}, err
+	}
+	out := split{share: ours / all, days: days}
 	if p, ok := strings.CutPrefix(v.Parent, "parent#"); ok && slug.MatchString(p) {
 		out.parent = p
 	}
@@ -121,6 +144,9 @@ func (st site) tellWhole(fetch func(address string) ([]byte, error), p store.Pla
 	if s.share < mostlyLeast {
 		return percent(s.share) + " of it is on Ethereum and the layer 2s on it"
 	}
+	if why := f.of.elsewhere(st.series(p).series(s.days)); why != "" {
+		return why
+	}
 	if s.share < allLeast {
 		f.item.Text += fmt.Sprintf(" In the last %d days %s of it was on Ethereum and the layer 2s on it.", splitDays, percent(s.share))
 	}
@@ -142,6 +168,38 @@ func (st site) tellWhole(fetch func(address string) ([]byte, error), p store.Pla
 	return untold
 }
 
+// elsewhere is why f, a move, is not to be told when it did not happen on
+// Ethereum and the chains on it, by ours, the part of its series from there.
+// In a week of December 2026 Lista DEX rose 63 % in all and fell 12 % there.
+func (f Finding) elsewhere(ours store.Series) string {
+	i := int(f.Day.Sub(ours.First) / (24 * time.Hour))
+	if f.Days == 0 || i < 0 || i >= len(ours.Values) {
+		return ""
+	}
+	if c, ok := change(ours.Values, i, f.Days); ok && c*f.Change < movedThere*f.Change*f.Change {
+		return fmt.Sprintf("on Ethereum and the layer 2s on it, it went %s, and not %s", signed(c), signed(f.Change))
+	}
+	return ""
+}
+
+// lowToo says the whole project, all, is as low on day i as f, a low of one
+// of its parts, says of the part.
+func (f Finding) lowToo(all []float64, i int) bool {
+	switch f.Rule {
+	case RuleRecord:
+		up, ok := record(all, 0, i)
+		return ok && !up
+	case RuleYear:
+		up, ok := record(all, i-year, i)
+		return ok && !up
+	}
+	// A round number it fell back under: the project fell as well.
+	v := f.Series.Values
+	part, ok := change(v, f.At, quiet)
+	whole, known := change(all, i, quiet)
+	return !ok || !known || whole <= wholeFell*part
+}
+
 // whole is the sentence that says what the series all, of the project name,
 // did over the span of f, one of its parts, and why f is not to be told when
 // it is a fall the project did not have.
@@ -151,6 +209,11 @@ func (f Finding) whole(all store.Series, name string) (says, untold string) {
 		return "", ""
 	}
 	now := amount(all.Values[i], all.Unit)
+	if f.Days == 0 && !f.Up && !f.lowToo(all.Values, i) {
+		// "Weekly fees paid to Aave V3 at its lowest in a year" was, in the
+		// user's words, "only telling half of the truth": Aave V4 had grown.
+		return "", fmt.Sprintf("%s as a whole, of which it is a part, had %s and is at no such low", name, now)
+	}
 	c, ok := change(all.Values, i, f.Days)
 	if f.Days == 0 || !ok {
 		return fmt.Sprintf(" %s as a whole, of which it is a part, had %s.", name, now), ""

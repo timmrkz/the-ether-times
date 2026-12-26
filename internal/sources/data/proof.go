@@ -32,14 +32,18 @@ type claim struct {
 	gecko         string
 	from, to      time.Time
 	before, after float64
+	// least is the least share it must have moved over all markets too, 0
+	// for none: a coin off its dollar is pegLeast off there as well.
+	least float64
 	// unit is what its prices are said in.
 	unit string
 }
 
 // The price of all markets backs a move that is at least backs of it, and
-// a price told alone that is within backsPrice of it.
+// a price told alone that is within backsPrice of it. The title says the
+// exchange's own percent, so the two must be near each other.
 const (
-	backs      = 0.5
+	backs      = 0.75
 	backsPrice = 0.02
 )
 
@@ -61,7 +65,7 @@ func (c claim) held(past map[string]map[int64]float64) (backed bool, before, aft
 		return math.Abs(after/c.after-1) <= backsPrice, 0, after, true
 	}
 	said, seen := c.after/c.before-1, after/before-1
-	return said*seen > 0 && math.Abs(seen) >= backs*math.Abs(said), before, after, true
+	return said*seen > 0 && math.Abs(seen) >= max(backs*math.Abs(said), c.least), before, after, true
 }
 
 // text says what the prices of all markets were, in a sentence after those

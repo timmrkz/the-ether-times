@@ -100,6 +100,8 @@ func TestAPriceIsToldOnceAllMarketsShowIt(t *testing.T) {
 		{"a fall where all markets rose", claim{gecko: "movement", from: time.Date(2026, 12, 25, 23, 0, 0, 0, time.UTC), to: time.Date(2026, 12, 26, 3, 0, 0, 0, time.UTC), before: 0.0051, after: 0.0036, unit: Price}, "", "all markets together had it at 0.005"},
 		{"a record price nobody else had", claim{gecko: "usds", to: usds, after: 1.1, unit: Price}, "", "all markets together had it at 1.0000"},
 		{"a round number passed everywhere", claim{gecko: "usds", to: usds, after: 1.01, unit: Price}, " Over all markets it stood at $1.00 then", ""},
+		{"a coin only half as far off everywhere", claim{gecko: "dai", to: dai, before: 1, after: 0.95, unit: PricePeg}, "", "all markets together had it at 0.96"},
+		{"a coin near its dollar everywhere", claim{gecko: "dai", to: dai, before: 1, after: 0.965, least: 0.034, unit: PricePeg}, "", "all markets together had it at 0.96"},
 		{"a coin with no price then", claim{gecko: "usds", to: usds.AddDate(0, 0, 1), before: 1, after: 1.05, unit: PricePeg}, "", "all markets together have no price then"},
 		{"a coin CoinGecko does not name", claim{to: usds, before: 1, after: 1.05, unit: PricePeg}, "", "all markets together have no price then"},
 	} {

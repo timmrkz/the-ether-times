@@ -108,8 +108,8 @@ const priceBar = 2.5
 // it was found to, 7 days in powers of ten. Its rarity is counted in days,
 // and a dashboard's in weeks, so a token's fall seen once a year stood at
 // 2.6 beside a layer 2's transactions seen once in two years at 2.0. From
-// 21 to 26 December 2026 the one data story the app queued a Collect was a
-// price each time, and the user rejected each. ETH's own price, a coin off
+// 22 to 26 December 2026 four of the ten data stories the app queued were a
+// price or a coin off its dollar, and the user rejected all four. ETH's own price, a coin off
 // its dollar and a gap between exchanges are news by the day.
 var tokenOver = math.Log10(week)
 

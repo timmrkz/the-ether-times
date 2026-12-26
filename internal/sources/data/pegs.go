@@ -285,7 +285,7 @@ func (o offPeg) claim(page string) *claim {
 		// A day closes at its end.
 		to = to.AddDate(0, 0, 1)
 	}
-	return &claim{gecko: geckoOf(page), to: to, before: 1, after: o.close, unit: PricePeg}
+	return &claim{gecko: geckoOf(page), to: to, before: 1, after: o.close, least: o.least, unit: PricePeg}
 }
 
 // item is the close as a finding of the coin of the series ser on the

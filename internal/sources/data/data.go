@@ -499,6 +499,12 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 				}
 			}
 		}
+		if len(fresh) > 1 {
+			// Each asks for the chains on Ethereum, a large answer, so the
+			// first is told alone and the rest read what it left.
+			fresh[0].untold = st.tellWhole(fetch, about[0], fresh[0])
+			fresh, about = fresh[1:], about[1:]
+		}
 		together(len(fresh), coreAtOnce, func(n int) { fresh[n].untold = st.tellWhole(fetch, about[n], fresh[n]) })
 		for k, i := range picks {
 			visited[i] = true

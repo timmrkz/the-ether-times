@@ -195,7 +195,10 @@ So:
   less than half on Ethereum and the chains on it over 30 days it is not
   told. Otherwise its text says the share, and what the whole project did
   over the same time. A fall is not told when the project fell less than
-  half as much. When the share cannot be read the finding waits for the
+  half as much, nor a low when the project is at none: "Weekly fees paid to
+  Aave V3 at its lowest in a year" was "half of the truth", since Aave V4
+  had grown. A move is not told when Ethereum and the chains on it had less
+  than half of it. When the share cannot be read the finding waits for the
   next Collect, and the log says why.
 - A move that ends where the number stood in the month before it began
   says ", after a fall" or ", after a rise" in its title, and its text the

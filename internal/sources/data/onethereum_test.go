@@ -1,6 +1,7 @@
 package data
 
 import (
+	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
@@ -112,6 +113,8 @@ func TestAPartOfAProjectIsToldBesideTheWhole(t *testing.T) {
 		{"a rise the whole had less of", weeks(1e6, 2e6), weeks(8e6, 10e6), RuleMove, " Aave as a whole, of which it is a part, had $10 million, +25 %.", ""},
 		{"a fall the whole had", weeks(4e6, 2e6), weeks(10e6, 6e6), RuleMove, " Aave as a whole, of which it is a part, had $6 million, -40 %.", ""},
 		{"a fall that went to another part", weeks(4e6, 2e6), weeks(10e6, 9.5e6), RuleMove, "", "Aave as a whole, of which it is a part, went -5 %, and not -50 %"},
+		{"a low the whole is not at", weeks(4e6, 2e6), weeks(6e6, 6.4e6), RuleRecord, "", "Aave as a whole, of which it is a part, had $6.4 million and is at no such low"},
+		{"a low the whole is at", weeks(4e6, 2e6), weeks(10e6, 6e6), RuleRecord, " Aave as a whole, of which it is a part, had $6 million.", ""},
 		{"a record", weeks(1e6, 2e6), weeks(8e6, 10e6), RuleRecord, " Aave as a whole, of which it is a part, had $10 million.", ""},
 		{"the only part", weeks(4e6, 2e6), weeks(4e6, 2e6), RuleMove, "", ""},
 	} {
@@ -123,6 +126,147 @@ func TestAPartOfAProjectIsToldBesideTheWhole(t *testing.T) {
 		}
 		if says, why := f.whole(tc.project, "Aave"); says != tc.says || why != tc.why {
 			t.Errorf("%s: says %q, %q, want %q, %q", tc.name, says, why, tc.says, tc.why)
+		}
+	}
+}
+
+// A year's low and a round number fallen back under are held against the
+// whole project the same way, and a move against what happened on Ethereum.
+func TestALowOrAMoveElsewhereIsNotTold(t *testing.T) {
+	t.Parallel()
+	low, high := made(then(calm(400, 4e6, 0), 2e6)), made(then(calm(400, 10e6, 0), 10e6))
+	low.Unit, high.Unit = USD, USD
+	i := len(low.Values) - 1
+	for _, rule := range []string{RuleYear, RuleMilestone} {
+		f := Finding{Rule: rule, Day: low.Day(i), At: i, Series: low}
+		if says, why := f.whole(high, "Aave"); says != "" || why == "" {
+			t.Errorf("%s: says %q, %q while the whole stood still", rule, says, why)
+		}
+		whole := high
+		whole.Values = append(calm(400, 10e6, 0), 6e6)
+		if says, why := f.whole(whole, "Aave"); says == "" || why != "" {
+			t.Errorf("%s: says %q, %q while the whole fell too", rule, says, why)
+		}
+	}
+	rise := Finding{Rule: RuleMove, Day: high.Day(i), At: i, Up: true, Change: 0.63, Days: 7, Series: high}
+	for there, why := range map[float64]string{8.8e6: "on Ethereum and the layer 2s on it, it went -12 %, and not +63 %", 12e6: "on Ethereum and the layer 2s on it, it went +20 %, and not +63 %", 15e6: ""} {
+		ours := made(append(calm(400, 10e6, 0), there))
+		if got := rise.elsewhere(ours); got != why {
+			t.Errorf("$%.0f there gives %q, want %q", there, got, why)
+		}
+	}
+}
+
+// Reading DefiLlama, a finding of a part of a project says what the project
+// did, and a low is not told when only the part is at one. The chains on
+// Ethereum are asked for once, however many findings ask.
+func TestTheReaderAsksTheWholeProject(t *testing.T) {
+	t.Parallel()
+	split := string(fixture(t, splitAddress("fees", "aave-v3")))
+	for _, tc := range []struct {
+		name           string
+		last, project  float64
+		says, unproved string
+	}{
+		{"a high", 30, 40, " Aave as a whole, of which it is a part, had ", ""},
+		{"a low", 0.6, 1, "", "Aave as a whole, of which it is a part, had $6.97 million and is at no such low"},
+	} {
+		// Every protocol has the same finding, so many ask at once.
+		chart, project := llamaChart(t, tc.last), llamaChart(t, tc.project)
+		a := serve(t)
+		asked := 0
+		a.instead = func(address string) (int, string, bool) {
+			switch {
+			case address == llamaChains:
+				asked++
+			case address == protocolAddress("fees", "aave"):
+				return 0, project, true
+			case strings.HasPrefix(address, "https://api.llama.fi/summary/fees/") && strings.Contains(address, "?"):
+				return 0, chart, true
+			case strings.HasPrefix(address, "https://api.llama.fi/summary/fees/"):
+				return 0, split, true
+			}
+			return 0, "", false
+		}
+		res, err := read(t, a.reader(1), llama.Address, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text, unproved := "", ""
+		for _, it := range res.Items {
+			if strings.HasPrefix(it.Title, curveUp) {
+				text = it.Text
+			}
+		}
+		for _, v := range res.Walk {
+			if v.Place == "protocol-fees/curve-dex" {
+				unproved = v.Unproved
+			}
+		}
+		if (text != "") != (tc.says != "") || !strings.Contains(text, tc.says) || unproved != tc.unproved {
+			t.Errorf("%s: told %q, not told since %q", tc.name, text, unproved)
+		}
+		a.mu.Lock()
+		if asked != 1 {
+			t.Errorf("%s: the chains on Ethereum were asked for %d times", tc.name, asked)
+		}
+		a.mu.Unlock()
+	}
+}
+
+// The move a walk brings in the place of what stands out is held against
+// Ethereum's part too. It is told when the week there moved as far, and not
+// when it did not, nor of a protocol with 2 % of its number there.
+func TestAMoveAWalkBringsIsToldWhole(t *testing.T) {
+	t.Parallel()
+	// Small moves more than any other place the walk visits.
+	up := llamaChart(t, 50)
+	var there struct {
+		Days [][2]json.RawMessage `json:"totalDataChart"`
+	}
+	if err := json.Unmarshal([]byte(up), &there); err != nil {
+		t.Fatal(err)
+	}
+	for i, d := range there.Days {
+		there.Days[i][1] = json.RawMessage(`{"Ethereum":{"Small":` + string(d[1]) + `}}`)
+	}
+	same, err := json.Marshal(map[string]any{"totalDataChartBreakdown": there.Days})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, split string
+		want        bool
+	}{
+		{"all of it on Ethereum", string(same), true},
+		{"a week that stood still there", string(fixture(t, splitAddress("fees", "aave-v3"))), false},
+		{"hardly any on Ethereum", string(fixture(t, splitAddress("dexs", "ave.ai"))), false},
+	} {
+		a := serve(t)
+		a.instead = func(address string) (int, string, bool) {
+			if address == splitAddress("fees", "small") {
+				return 0, tc.split, true
+			}
+			return 0, up, address == protocolAddress("fees", "small") || address == protocolAddress("fees", "aave")
+		}
+		m := store.Map{Mapped: 0, Places: []store.Place{
+			{Kind: "fees-list", Name: "Fees on Ethereum by protocol", Core: true},
+			{Kind: "protocol-fees", Subject: "small", Name: "Small"},
+		}, Version: llama.version}
+		// With all it found known, the second walk brings a move.
+		known, moved := map[string]bool{}, false
+		for range 2 {
+			res, err := read(t, a.reader(1), llama.Address, &m, 1, func(id string) bool { return known[id] })
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, it := range res.Items {
+				known[it.ID] = true
+				moved = moved || strings.HasPrefix(it.Title, "Weekly fees paid to Small up ") && strings.HasSuffix(it.Title, " in a week")
+			}
+		}
+		if moved != tc.want {
+			t.Errorf("%s: the move is brought %v, want %v", tc.name, moved, tc.want)
 		}
 	}
 }
