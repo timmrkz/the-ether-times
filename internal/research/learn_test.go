@@ -133,6 +133,11 @@ func TestTheLastTwentyBriefsTeach(t *testing.T) {
 	if len(l.Briefs) != store.ProbationBriefs || l.Briefs[0].Of != bs[len(bs)-2].ID || l.Briefs[len(l.Briefs)-1].Of != bs[1].ID {
 		t.Errorf("the briefs that teach are %+v, want the %d before this one", l.Briefs, store.ProbationBriefs)
 	}
+	// How often any page pays comes with them, or no link would ever look
+	// unlikely, and no run would end for it.
+	if w, usual, _ := taught([]lesson{lessonOf(bs[1])}); l.Usual >= 0 || w == (Weights{}) || usual >= 0 {
+		t.Errorf("a page is said to pay off %v beside %+v, want it less often than not", l.Usual, l.Weights)
+	}
 	// Numbers made another way teach nothing.
 	if got := lessonOf(bs[0]).chosen; len(got) != 1 || !slices.Equal(got[0], []example{{known: known{0.5, 0.6, 1, -2, 2}}}) {
 		t.Errorf("the pages teach %+v, want the one weighed this way, two links away", got)
