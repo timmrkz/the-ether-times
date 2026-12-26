@@ -276,7 +276,8 @@ func TestNewsARecentBriefRanIsAStoryLikeAnyOther(t *testing.T) {
 }
 
 // The judge is told which stories of yesterday's brief Tim took in before
-// those the app did, by the decision log, issue 609.
+// those the app did, by the decision log, issue 609, and that one the app
+// took in and he bookmarked after is his: the log has no line of that.
 func TestTheJudgeKnowsWhoTookAStoryIn(t *testing.T) {
 	t.Parallel()
 	yesterday := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
@@ -289,13 +290,17 @@ func TestTheJudgeKnowsWhoTookAStoryIn(t *testing.T) {
 		b.Stories = []store.Story{
 			{ID: "app", State: store.StateBrief, Headline: "The app's pick"},
 			{ID: "tim", State: store.StateBrief, Headline: "Tim's pick"},
+			{ID: "marked", State: store.StateBrief, Headline: "Marked after", Items: []string{"post"}},
 		}
-		b.Order, b.SendAt, b.Step = []string{"app", "tim"}, yesterday, store.StepSent
+		post := item("post", "https://x.example/post", "Marked after", "")
+		post.ByBookmark = true
+		b.Items = append(b.Items, post)
+		b.Order, b.SendAt, b.Step = []string{"app", "tim", "marked"}, yesterday, store.StepSent
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	for story, act := range map[string]string{"app": store.ActAutoTakeIn, "tim": store.ActTakeIn} {
+	for story, act := range map[string]string{"app": store.ActAutoTakeIn, "marked": store.ActAutoTakeIn, "tim": store.ActTakeIn} {
 		if _, err := st.Decisions().Append(store.Decision{Act: act, Brief: old.ID, Story: story}); err != nil {
 			t.Fatal(err)
 		}
@@ -309,7 +314,7 @@ func TestTheJudgeKnowsWhoTookAStoryIn(t *testing.T) {
 	if _, err := (&Editor{Store: st, Model: m.ask}).Run(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(said, "- accepted: Tim's pick\n- accepted: The app's pick\n") {
+	if !strings.Contains(said, "- accepted: Tim's pick\n- accepted: Marked after\n- accepted: The app's pick\n") {
 		t.Errorf("the judge was told:\n%s", said)
 	}
 }

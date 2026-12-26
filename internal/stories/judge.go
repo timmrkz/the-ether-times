@@ -457,10 +457,26 @@ const Examples = 12
 // exampleMost is the most letters of one part of an example.
 const exampleMost = 160
 
+// AppsPicks is the stories of briefs the app took in by itself, by the log,
+// see store.TakenByApp, but for those Tim bookmarked: a bookmark of a story
+// already in the brief writes no line, see review.TakeBookmarked.
+func AppsPicks(briefs []store.Brief, log []store.Decision) map[string]bool {
+	app := store.TakenByApp(log)
+	for _, b := range briefs {
+		items := Items(&b)
+		for _, s := range b.Stories {
+			if app[s.ID] && pickedIn(s, items) != "" {
+				delete(app, s.ID)
+			}
+		}
+	}
+	return app
+}
+
 // Decisions is Tim's own decisions so far, as the model reads them with
 // the brief: up to Examples stories he took into a brief, the newest
-// first and the app's own picks last, and as many he rejected, those with his reason first, then the
-// newest. briefs are the newest first, and a story in more than one of
+// first and the app's own picks last, and as many he rejected, those with
+// his reason first, then the newest. briefs are the newest first, and a story in more than one of
 // them counts once. Empty when he decided on nothing yet.
 //
 // A story a brief ran is one he took, whatever a later brief says of it.
@@ -482,7 +498,7 @@ const exampleMost = 160
 // A data story is left out, since Go scores those, see byNumbers, and the
 // judge reads none.
 //
-// app is the stories the app took in by itself, see store.TakenByApp. They
+// app is the stories the app took in by itself, see AppsPicks. They
 // come after every one Tim took in, since they are the judge's own picks,
 // which he only left there: of the 12 the judge read as accepted on 22 to 24
 // December 2026, 8, 7 and 6 were, so it learned its own taste, issue 609.

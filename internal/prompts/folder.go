@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 
 	"github.com/spf13/afero"
 )
@@ -123,7 +124,7 @@ func (f *Folder) read(files fs.FS, pattern string) error {
 			f.log = append(f.log, d)
 		}
 	}
-	f.app = store.TakenByApp(f.log)
+	f.app = stories.AppsPicks(f.briefs, f.log)
 	return nil
 }
 

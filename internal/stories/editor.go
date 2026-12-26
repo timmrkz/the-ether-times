@@ -704,8 +704,9 @@ func (e *Editor) judging(id string, b store.Brief, brief string, items map[strin
 	if err != nil {
 		return judging{}, err
 	}
+	briefs := append([]store.Brief{b}, recent...)
 	return judging{
-		brief: brief, decisions: Decisions(append([]store.Brief{b}, recent...), store.TakenByApp(log)), shares: b.Shares,
+		brief: brief, decisions: Decisions(briefs, AppsPicks(briefs, log)), shares: b.Shares,
 		today: e.Store.Now(), items: items, names: e.sourceNames(),
 	}, nil
 }
