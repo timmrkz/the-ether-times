@@ -254,17 +254,13 @@ thing belongs. In short:
   much and what it buys. Until the user agrees in the thread, the question is
   in their list and the pull request is not ready to merge.
 - **A changed prompt is tested by the session that changes it.** Before a
-  pull request that changes what the language model is asked is ready, its
+  pull request that changes what the judge or Write is asked is ready, its
   words, their order or what goes in, the session runs `make prompts` on the
   user's newest report, in its own cloud session and without being asked, and
   puts the table and its verdict in Proof. One that is not better needs the
   user's yes. A prompt it cannot test yet, one of research but its plan,
-  grouping or the fact check, is added to it by the pull request that changes
-  that prompt, never tested by hand or with a script of its own, as the user
-  asked on 26 December 2026. The test goes in first, in a commit that
-  leaves the prompt as it is, and `BASE` names that commit, so there is a
-  before. Only a prompt whose right answer no report holds is not added, and
-  Proof says so and what was looked at in its place. The user's Mac is no part
+  grouping or the fact check, is added to it by the session that changes that
+  prompt, as the user asked on 26 December 2026. The user's Mac is no part
   of it: they run it there only when they want to, as they said on 25 December
   2026. See [docs/TESTING.md](docs/TESTING.md#the-prompts).
 - **End with what the thread is and what the user has to do.** They have several
