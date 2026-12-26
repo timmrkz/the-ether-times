@@ -334,3 +334,50 @@ func TestANumberSaidShorterIsTheSame(t *testing.T) {
 		}
 	}
 }
+
+// Counts is what answers how much: a small number counts, and one that is a
+// date or part of a name says how much of nothing.
+func TestCountsReadsANumberOfSomething(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]bool{
+		"Full history now fits on an ordinary server instead of a storage array": false,
+		"We also made Nethermind faster under real traffic.":                     false,
+		"That's why @0xProject is moving its Ethereum traffic to us.":            false,
+		"EIP-8483 ships with v6 on L2 by 14:45.":                                 false,
+		"It started on 22 September 2026, and ends on January 7, 2027.":          false,
+		"Released 2026-09-01 at 9:30.":                                           false,
+		"A full archive takes ~2.1 TB.":                                          true,
+		"It takes 2.1TB on disk.":                                                true,
+		"Blocks run 1.8x faster.":                                                true,
+		"It now needs two servers.":                                              true,
+		"The hacker took 8,535 ETH.":                                             true,
+		"It is up 5 % since 2025.":                                               true,
+		"Nethermind 2.0.0 is faster under real traffic.":                         false,
+		"Geth 1.16 is out.":                                                      false,
+		"Zero-knowledge proofs make Nethermind faster.":                          false,
+		"Nethermind is audited by a third party.":                                false,
+		"It is a Layer 2 network, in Phase 2, with EIP 7702.":                    false,
+		"Sent to 0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045.":                    false,
+		"It starts at 3 PM UTC. Released on 22/09/2026.":                         false,
+		"In 2025 transactions rose, and in March 2026 too.":                      false,
+		"It now runs on 12 markets.":                                             true,
+		"1,200 decentralized nodes run it.":                                      true,
+		"It needs 3 separate servers.":                                           true,
+		"Supply decreased 4,200 ETH.":                                            true,
+		"Load times decreased 1.8x.":                                             true,
+		"Nethermind needs 2.3 TB.":                                               true,
+		"In March 2,000 nodes ran it.":                                           true,
+		"A validator may hold up to 2048 ETH.":                                   true,
+		"It handles 2000 transactions per second.":                               true,
+		"It is twenty times faster.":                                             true,
+		"Throughput rose tenfold.":                                               true,
+		"Throughput tripled.":                                                    true,
+		"Fifteen servers are needed.":                                            true,
+		"Gas fell to 1gwei.":                                                     true,
+		"A third of all validators run it.":                                      true,
+	} {
+		if got := Counts(text); got != want {
+			t.Errorf("%q counts %v, want %v", text, got, want)
+		}
+	}
+}

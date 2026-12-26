@@ -803,7 +803,8 @@ messages, pull request text, code comments and chat replies.
   it gave it, so the best of them stays first. Research on the
   pane, or R, reads further than the story's items, the questions the
   note asks first, each closed only by a fact that names what it is
-  about where research could say what that is, keeps what it found on
+  about where research could say what that is, and a question of how much
+  only by a number, keeps what it found on
   the story and drafts it from that. Which page it opens next it weighs by
   how close it is in meaning to the news and to the story's open questions, and by what such pages gave the last 20
   briefs. What each of these counts it learns again after every brief, and
@@ -812,8 +813,11 @@ messages, pull request text, code comments and chat replies.
   a paywall, which is one page's. It looks for the news in what the app kept
   before its first turn, and before its last for its open questions there, the
   facts found for other stories too, as the
-  user asked on 25 December 2026, and only then on the
-  web for the one question still open its drafts need most, what the note
+  user asked on 25 December 2026. Before that it looks through the whole of
+  the pages it read, and after it at the place that would know, a dashboard
+  for a number or a maker's own release, as they asked that day: "there are
+  better and worse places to ask". Only then it asks the
+  web for the first question still open that a page can answer, what the note
   asks before why the story happened and that before any other, one a story
   and one for its note until that is answered, however it is worded again, held to a share of Exa's budget and to a few a
   day while hardly any are answered, as the user asked on 23 December 2026.

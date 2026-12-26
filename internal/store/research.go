@@ -41,6 +41,9 @@ type Research struct {
 	// Note is Tim's note as it stood when it was last split into its
 	// questions, so a note not changed since is not asked about again.
 	Note string `json:"note,omitempty"`
+	// NoteWay is the way research read that note, counted up when it reads
+	// one better, so a note read before is read again.
+	NoteWay int `json:"note_way,omitempty"`
 	// Trail is every page read, Frontier every link seen but not read.
 	Trail    []Read `json:"trail,omitempty"`
 	Frontier []Lead `json:"frontier,omitempty"`
@@ -283,7 +286,8 @@ type Question struct {
 	// State is open, answered, unfound when no page had a lead to it,
 	// or dead after DeadPages pages read for it gave nothing.
 	State string `json:"state"`
-	// Answer is the facts that answer it. For a question of the note,
+	// Answer is the facts that answer it, once it is answered, and until
+	// then those the notes on a page attached to it. For a question of the note,
 	// Beside is those of them about something else than its Subject, which
 	// the plan tied to it: the file keeps them, and they answer nothing.
 	Answer []int `json:"answer,omitempty"`
@@ -304,8 +308,7 @@ func (q Question) OfSettings() bool { return !q.Own && !q.Note && !q.Reason }
 // were kept from the web until 25 December 2026, so what the user asked
 // was the one thing nobody looked for: of the 23 questions of their notes
 // in the report of the day before, 7 were answered. The note itself is
-// never sent, only the opening of the page that would answer, which the
-// model writes from the question, see stories.GapAsk.
+// never sent, only its question as it stands, see discover.Finder.Seek.
 func (q Question) OfStory() bool { return q.Own || q.Reason || q.Note }
 
 // Asked says q is a question of the note as it stands: one of a note

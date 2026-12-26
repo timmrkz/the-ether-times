@@ -56,16 +56,16 @@ func brought(st *store.Store) (out store.OpenWeek) {
 	return out
 }
 
-// The question the model picks is searched for with the opening of the
-// page that would answer it, from a year before the news to now. Research
+// The first question somebody can have written the answer to is searched for
+// in the words the model gives it, from a year before the news to now. Research
 // is given the two pages closest to it, each of a site of its own and none
 // it read, Searches lists the search with its question, and what it cost
 // is counted.
 func TestAnOpenQuestionIsSearchedFor(t *testing.T) {
 	t.Parallel()
-	const opening = "This chart shows blob fees for every day."
+	const words = "Ethereum blob fees by day over a year"
 	e := &exaStandIn{answers: map[string][]sources.Origin{}}
-	m := &modelStandIn{gap: `{"question":2,"maker":"Blobscan","kind":"dashboard","opening":"` + opening + `"}`}
+	m := &modelStandIn{gap: `{"questions":[{"who":"","kind":"guess"},{"who":"Blobscan","kind":"dashboard"}],"first":2,"words":"` + words + `"}`}
 	f, st, s := left(t, e, m, "10")
 	if err := st.Update(func(d *store.Data) error {
 		d.Excluded = store.Exclusions{Added: []string{"mirror.xyz"}, Removed: []string{"farcaster.xyz"}}
@@ -77,7 +77,7 @@ func TestAnOpenQuestionIsSearchedFor(t *testing.T) {
 		t.Fatal(err)
 	}
 	at := func(days int) time.Time { return now.AddDate(0, 0, -days) }
-	e.answers[opening] = []sources.Origin{
+	e.answers[words] = []sources.Origin{
 		{Link: "https://old.example.org/fees", At: at(300), Rank: 3},
 		{Link: "https://fees.example.org/a", At: at(200), Rank: 1},
 		{Link: "https://fees.example.org/b", At: at(100), Rank: 2},
@@ -123,50 +123,49 @@ func TestAnOpenQuestionIsSearchedFor(t *testing.T) {
 	})
 }
 
-// What the user's note asks is searched for before every other, and then the
-// question for why the story happened, part of the design they picked on 24
-// December 2026: asked beside the others the model may pick any. Where no page would answer it, one of the others
-// is, and with none for the reason they are asked about once.
-func TestTheReasonIsSearchedForFirst(t *testing.T) {
+// The open questions are asked about at once, in the order they are wanted:
+// what the user's note asks, then why the story happened, then the others.
+// The first of them somebody can have written the answer to is looked up,
+// and what was picked is kept from Place to Seek, while it is open.
+func TestTheFirstQuestionWithAnAnswerIsLookedUp(t *testing.T) {
 	t.Parallel()
-	reason := store.Question{ID: 9, Text: "Why did this happen, and why now?", Reason: true, State: store.QuestionOpen}
-	relays := store.Question{ID: 2, Text: "Who runs the relays?", State: store.QuestionUnfound, Own: true}
-	fees := store.Question{ID: 3, Text: "How did blob fees move over a year?", State: store.QuestionDead, Own: true}
-	noted := store.Question{ID: 4, Text: "What does streaming mean for stakers?", State: store.QuestionOpen, Note: true}
-	const none, last = `{"question":0,"maker":"","kind":"blog post","opening":""}`, `{"question":%d,"maker":"","kind":"blog post","opening":"We did it."}`
-	for _, c := range []struct {
-		name  string
-		open  []store.Question
-		none  bool
-		asked []string
-		want  int
-	}{
-		{"a page may say why", []store.Question{reason, relays, fees}, false, []string{"1. Why"}, 0},
-		{"no page would say why", []store.Question{reason, relays, fees}, true, []string{"1. Why", "1. Who 2. How"}, 2},
-		{"nothing else is open", []store.Question{reason}, true, []string{"1. Why"}, -1},
-		{"the note asks", []store.Question{noted, reason, relays}, false, []string{"1. What"}, 0},
-		{"no page would answer the note", []store.Question{noted, relays}, true, []string{"1. What", "1. Who"}, 1},
-		{"no reason is wanted", []store.Question{relays, fees}, false, []string{"1. Who 2. How"}, 1},
-	} {
-		var asked []string
-		s := Seeking{Story: store.Story{ID: "sy0", Headline: "Blob streaming"}, Open: c.open}
-		got, err := s.pick(context.Background(), func(_ context.Context, a stories.Ask) (string, error) {
-			_, list, _ := strings.Cut(a.User, "The questions left open:")
-			var said []string
-			for l := range strings.Lines(strings.TrimSpace(list)) {
-				said = append(said, strings.Join(strings.Fields(l)[:2], " "))
+	open := []store.Question{
+		{ID: 4, Text: "What does streaming mean for stakers?", State: store.QuestionOpen, Note: true},
+		{ID: 9, Text: "Why did this happen, and why now?", Reason: true, State: store.QuestionOpen},
+		{ID: 2, Text: "Who runs the relays?", State: store.QuestionUnfound, Own: true},
+	}
+	const eip, guess = `{"who":"","kind":"EIP"}`, `{"who":"","kind":"guess"}`
+	for kinds, want := range map[string]int{eip + "," + eip + "," + eip: 4, guess + "," + eip + "," + eip: 9, guess + "," + guess + "," + eip: 2, guess + "," + guess + "," + guess: 0} {
+		asked := 0
+		s := Seeking{Story: store.Story{ID: "sy0", Headline: "Blob streaming"}, Open: open, Picked: new(Picked)}
+		pick := func() int {
+			t.Helper()
+			p, err := s.pick(context.Background(), func(_ context.Context, a stories.Ask) (string, error) {
+				asked++
+				if !strings.Contains(a.User, "1. What does streaming mean for stakers?\n2. Why did this") {
+					t.Errorf("asked of %q, want every open question in its order", a.User)
+				}
+				return `{"questions":[` + kinds + `],"first":1,"words":"relays"}`, nil
+			}, now)
+			if err != nil {
+				t.Fatal(err)
 			}
-			asked = append(asked, strings.Join(said, " "))
-			if c.none && (strings.Contains(list, "Why") || strings.Contains(list, "stakers")) {
-				return none, nil
-			}
-			return fmt.Sprintf(last, len(said)), nil
-		})
-		if err != nil {
-			t.Fatal(err)
+			return p.first()
 		}
-		if got.Question != c.want || !slices.Equal(asked, c.asked) {
-			t.Errorf("%s: picked %d after asking of %q, want %d after %q", c.name, got.Question, asked, c.want, c.asked)
+		if q := pick(); q != want {
+			t.Errorf("with the kinds %s picked %d, want %d", kinds, q, want)
+		}
+		if q := pick(); q != want || asked != 1 {
+			t.Errorf("with the kinds %s picked %d after %d asks, want the same kept", kinds, q, asked)
+		}
+		// Once it is answered, those left are asked about again.
+		s.Open = slices.DeleteFunc(slices.Clone(open), func(q store.Question) bool { return q.ID == want })
+		_, err := s.pick(context.Background(), func(context.Context, stories.Ask) (string, error) {
+			asked++
+			return "", errors.New("the model is gone")
+		}, now)
+		if (err != nil) != (want != 0) {
+			t.Errorf("with the kinds %s and the question answered %v, want it asked about again only where there was one", kinds, err)
 		}
 	}
 }
@@ -238,7 +237,7 @@ func TestAnOpenQuestionIsHeldBeforeItCosts(t *testing.T) {
 		}
 	})
 	delete(e.fails, gapOpening)
-	m.gap = `{"question":0,"maker":"","kind":"blog post","opening":""}`
+	m.gap = `{"questions":[{"who":"","kind":"guess"},{"who":"","kind":"guess"}],"first":0,"words":""}`
 	if got, err := f.Seek(context.Background(), m.ask, s); err != nil || got.Held != HeldNone {
 		t.Errorf("with no question a page answers %+v, %v", got, err)
 	}
@@ -645,7 +644,7 @@ func TestTheNoteHasASearchOfItsOwn(t *testing.T) {
 	// alone, and one no page would answer asks for nothing else.
 	s.Found.Questions[slices.IndexFunc(s.Found.Questions, func(q store.Question) bool { return q.ID == 4 })].State = store.QuestionAnswered
 	s.Open[0].Text = "Is this any good?"
-	m.gap = `{"question":0,"maker":"","kind":"blog post","opening":""}`
+	m.gap = `{"questions":[{"who":"","kind":"guess"}],"first":0,"words":""}`
 	before := len(m.asked)
 	if got := seek(); got.Held != HeldNone || len(m.asked) != before+1 {
 		t.Errorf("with a note no page answers %+v after %d asks of the model, want one ask, of the note alone", got, len(m.asked)-before)

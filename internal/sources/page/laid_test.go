@@ -7,6 +7,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
 
@@ -42,7 +43,7 @@ func TestANumberKeepsItsNameAndItsColumn(t *testing.T) {
 | Uniswap 50 chains | $558.31m | $3.721b | -15.40% | $25.135b
 | Aero 8 chains | $119.6m | $792.74m | +24.89% | $3.197b`,
 	} {
-		if got := laid(fixture(t, name), ""); got != want {
+		if got := fitting(laid(fixture(t, name), ""), MaxText); got != want {
 			t.Errorf("%s is laid out as\n%s\nwant\n%s", name, got, want)
 		}
 	}
@@ -103,7 +104,7 @@ func TestALineSaysOnlyWhatThePageJoins(t *testing.T) {
 			"* Fees (24h) $2.47m\n* Rank among chains #4 of 176\n# Rank among chains\n* #1 Solana $5m\n- #4 Base"},
 		{"what is hidden", `<p hidden>No</p><nav>No</nav><p>Yes</p>`, "Yes"},
 	} {
-		if got := laid([]byte(c.doc), ""); got != c.want {
+		if got := fitting(laid([]byte(c.doc), ""), MaxText); got != c.want {
 			t.Errorf("%s: laid out as\n%s\nwant\n%s", c.name, got, c.want)
 		}
 	}
@@ -114,7 +115,7 @@ func TestALineSaysOnlyWhatThePageJoins(t *testing.T) {
 func TestARowIsNeverCut(t *testing.T) {
 	t.Parallel()
 	doc := "<table><tr><th>Name</th><th>Volume</th></tr>" + strings.Repeat("<tr><td>FermiSwap</td><td>$338.92m</td></tr>", 400) + "</table>"
-	got := laid([]byte(doc), "Volume by name.")
+	got := fitting(laid([]byte(doc), "Volume by name."), MaxText)
 	if n := utf8.RuneCountInString(got); n > MaxText || n < MaxText-30 {
 		t.Errorf("%d letters, want up to %d", n, MaxText)
 	}
@@ -126,9 +127,12 @@ func TestARowIsNeverCut(t *testing.T) {
 // A long list is read as far as a page may go: lines laid out anew count once.
 func TestALongListIsReadToTheMost(t *testing.T) {
 	t.Parallel()
-	doc := "<ol>" + strings.Repeat("<li><div>Ronin Network</div><div>$624,000,000</div><div>03/23/2022</div></li>", 400) + "</ol>"
-	if n := utf8.RuneCountInString(laid([]byte(doc), "")); n > MaxText || n < MaxText-50 {
-		t.Errorf("%d letters, want up to %d", n, MaxText)
+	doc := "<ol>" + strings.Repeat("<li><div>Ronin Network</div><div>$624,000,000</div><div>03/23/2022</div></li>", 3000) + "</ol>"
+	lines := laid([]byte(doc), "")
+	for _, most := range []int{MaxText, sources.MaxWhole} {
+		if n := utf8.RuneCountInString(fitting(lines, most)); n > most || n < most-50 {
+			t.Errorf("%d letters, want up to %d", n, most)
+		}
 	}
 }
 
@@ -142,7 +146,7 @@ func TestFollowingAPageGivesItsLines(t *testing.T) {
 	defer srv.Close()
 	r := Reader{Client: srv.Client()}
 	l, err := r.Follow(t.Context(), srv.URL, "")
-	if err != nil || !strings.Contains(l.Laid, "\n* Ethereum $1.691b\n") || strings.Contains(l.Text, "\n") {
+	if err != nil || !strings.Contains(l.Laid, "\n* Ethereum $1.691b\n") || l.Whole != l.Laid || strings.Contains(l.Text, "\n") {
 		t.Errorf("followed: %v, lines %q, text %q", err, l.Laid, l.Text)
 	}
 	if l, _, err = r.Article(t.Context(), srv.URL); err != nil || l.Laid != "" {
@@ -157,7 +161,7 @@ func FuzzLaid(f *testing.F) {
 	f.Add(`<table><tr><th colspan=99999999>a<th rowspan=-1>b<tr><td rowspan=9999>1<td>2<tr><td>| 3</table><li><b># 5%</b>x`)
 	f.Add(`<section><h3>a</h3><h2>b</h2><table><tr><td colspan=3>2025<tr><th>x<th>y<tr><th>Total<th>$5<tr><td><b>p</b><td><b>q</b></table><p>Rank <b>#1 of 2</b></p><ol><li>1.<div>a</div>$5`)
 	f.Fuzz(func(t *testing.T, doc string) {
-		got := laid([]byte(doc), "")
+		got := fitting(laid([]byte(doc), ""), MaxText)
 		if n := utf8.RuneCountInString(got); n > MaxText {
 			t.Fatalf("too long: %d", n)
 		}

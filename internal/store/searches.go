@@ -62,7 +62,8 @@ type Search struct {
 	// it from Words, the opening of the page that would have told the
 	// news first, empty when Exa was asked Words, see
 	// docs/decisions/2026-12-13-the-model-in-find-sources.md. Searches
-	// shows it as what was asked. It goes with the search, a month after
+	// shows it as what was asked. For a gap it is its question in the words
+	// of a search, see docs/decisions/2026-12-25-where-research-asks.md. It goes with the search, a month after
 	// it was last asked, and a gap's after OpenDays.
 	Opening string `json:"opening,omitempty"`
 	// Maker is who the model said made the story a story's search asks

@@ -23,7 +23,8 @@ var general = func() map[string]bool {
 		january february march april may june july august september october november december
 		jan feb mar apr jun jul aug sep sept oct nov dec utc
 		monday tuesday wednesday thursday friday saturday sunday today day week month daily weekly monthly fully value
-		the this that and for with from now new why`) {
+		the this that and for with from now new why
+		update updated breaking alert exclusive`) {
 		out[w] = true
 	}
 	return out

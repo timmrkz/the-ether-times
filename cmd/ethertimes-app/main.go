@@ -435,6 +435,7 @@ type EtherTimes struct {
 	// counts what that brought, the discover.Finder, nil to search for
 	// none, see seek.
 	seeker interface {
+		Place(context.Context, stories.Model, discover.Seeking) (discover.Placed, error)
 		Seek(context.Context, stories.Model, discover.Seeking) (discover.Sought, error)
 		Answered(key string) error
 		Told(key string) error
