@@ -639,14 +639,11 @@ type asked struct {
 		Links    []int  `json:"links"`
 	} `json:"open"`
 	Own []struct {
-		// Missing is what the facts lack, written before the question so it
-		// asks for that. Nothing reads it.
-		Missing string `json:"missing"`
-		Text    string `json:"text"`
-		Serves  int    `json:"serves"`
-		From    int    `json:"from"`
-		Guess   string `json:"guess"`
-		Links   []int  `json:"links"`
+		Text   string `json:"text"`
+		Serves int    `json:"serves"`
+		From   int    `json:"from"`
+		Guess  string `json:"guess"`
+		Links  []int  `json:"links"`
 	} `json:"own"`
 }
 
@@ -674,8 +671,7 @@ Where facts is empty, pick in links the numbered links most likely to answer the
 // away, and they were half of what such a plan wrote: 40 of the 77
 // stories researched from 21 to 24 December 2026 ended with three open.
 const raiseAsk = `
-You may raise up to %d new questions this story in particular raises, each under one numbered research question it serves, growing from one fact of the file by its id, with your guess at the answer and the links that may confirm or refute it. Ask only what a page published by now can state as a fact: who, what, which, when, how much or how it works. Never ask why it happened, which is asked already, what will happen, what it could lead to, what effect it has on a market, a price or a sentiment, or whether two things go together: no page states it. Raise fewer questions, or none, rather than a guess. Name in the question and the guess the projects, companies, people and numbers the answer would hold: the app's archive is searched by those words. Never ask what the file answers or what was asked before.
-For each, write in missing first what somebody who has read every fact still does not know, in at most 10 words: a name, a number, a date or how something works that no fact has. Then ask for that alone in text. The question stands alone and ends with a question mark. It never speaks of a fact or a question by its number.`
+You may raise up to %d new questions this story in particular raises, each under one numbered research question it serves, growing from one fact of the file by its id, with your guess at the answer and the links that may confirm or refute it. Ask only what a page published by now can state as a fact: who, what, which, when, how much, how it works, or the reason somebody gave. Never ask what will happen, what it could lead to, what effect it has on a market, a price or a sentiment, or whether two things go together: no page states it. Raise fewer questions, or none, rather than a guess. Name in the question and the guess the projects, companies, people and numbers the answer would hold: the app's archive is searched by those words. Never ask what the file answers or what was asked before.`
 
 // openSchema is a line for each open question, its answer, the facts that
 // state it and, for the plan, the links that may. With no least number of
@@ -704,7 +700,7 @@ func (st *state) openSchema(links bool) string {
 func (st *state) askSchema(room, fixed int) string {
 	own, need := "", ""
 	if room > 0 {
-		own = `,"own":{"type":"array","maxItems":` + strconv.Itoa(room) + `,"items":{"type":"object","properties":{"missing":{"type":"string","maxLength":90},"text":{"type":"string"},"serves":{"type":"integer","minimum":1,"maximum":` + strconv.Itoa(max(1, fixed)) + `},"from":{"type":"integer"},"guess":{"type":"string"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["missing","text","serves","from","guess","links"]}}`
+		own = `,"own":{"type":"array","maxItems":` + strconv.Itoa(room) + `,"items":{"type":"object","properties":{"text":{"type":"string"},"serves":{"type":"integer","minimum":1,"maximum":` + strconv.Itoa(max(1, fixed)) + `},"from":{"type":"integer"},"guess":{"type":"string"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["text","serves","from","guess","links"]}}`
 		need = `,"own"`
 	}
 	return `{"type":"object","properties":{` + st.openSchema(true) + own + `},"required":["open"` + need + `]}`

@@ -168,3 +168,5 @@ plan is held to what research itself found:
   in two asks, the facts it had first.
 - The later facts were read for the old plan's questions, so the count leans to
   the old prompt, as Write's does.
+- Its first test turned down the words the session had called better by hand.
+  Of 13 questions the check called known that were read by hand, 10 were.

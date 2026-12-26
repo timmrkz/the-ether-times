@@ -373,7 +373,7 @@ func TestThePlansQuestionsAreHeldToTheFacts(t *testing.T) {
 	m := &model{answer: func(engine.Question) (engine.Answer, error) {
 		n++
 		return engine.Answer{Text: []string{
-			`{"open":[],"own":[{"missing":"m","text":"Has the fork a date?","serves":1,"from":1,"guess":"g","links":[]},{"missing":"m","text":"Which day does it start?","serves":1,"from":1,"guess":"g","links":[]}]}`,
+			`{"open":[],"own":[{"text":"Has the fork a date?","serves":1,"from":1,"guess":"g","links":[]},{"text":"Which day does it start?","serves":1,"from":1,"guess":"g","links":[]}]}`,
 			`{"open":[{"question":2,"says":"a date","facts":[1]},{"question":3,"says":"","facts":[]}]}`,
 			`{"open":[{"question":3,"says":"3 May","facts":[2]}]}`,
 		}[n-1]}, nil

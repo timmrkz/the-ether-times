@@ -50,7 +50,7 @@ func TestTheFirstPlanIsAskedAgain(t *testing.T) {
 	before := fmt.Sprintf("%+v", *s.Research)
 	var asked []string
 	own := func(text string) string {
-		return `{"missing":"m","text":"` + text + `","serves":1,"from":1,"guess":"g","links":[]}`
+		return `{"text":"` + text + `","serves":1,"from":1,"guess":"g","links":[]}`
 	}
 	model := func(_ context.Context, a stories.Ask) (string, error) {
 		asked = append(asked, a.User)
@@ -97,7 +97,7 @@ func TestAnAnswerThePlanHadIsNotFoundLater(t *testing.T) {
 	model := func(context.Context, stories.Ask) (string, error) {
 		n++
 		return []string{
-			`{"open":[],"own":[{"missing":"m","text":"Which client joined the trial first?","serves":1,"from":1,"guess":"g","links":[]}]}`,
+			`{"open":[],"own":[{"text":"Which client joined the trial first?","serves":1,"from":1,"guess":"g","links":[]}]}`,
 			`{"open":[{"question":2,"says":"","facts":[]}]}`,
 			`{"open":[{"question":2,"says":"Nethermind","facts":[2]}]}`,
 		}[n-1], nil

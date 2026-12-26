@@ -202,20 +202,6 @@ and went to the web like that.
 
 What changed:
 
-- The plan writes what the facts lack before it writes the question,
-  `missing` in `asked`, and asks for that. It is not asked why the news
-  happened either, which every story is asked already.
-  - Both plans were asked once with Gemma 4 26B about the facts of the first
-    turn of that day's eight stories. Of the 17 questions each raised, about
-    12 of the old plan guessed what a fact says, like how many dollars, and
-    three of the new. The new one asks for small things more, the day of a
-    test or a fee that varies.
-  - Told to ask what a reader would ask next, it asked how much of
-    everything. Told to say who would know and the kind of page, as `GapAsk`
-    does, it called none a guess and still asked what the facts said.
-  - Dropping in Go a question whose figures one fact has was built and taken
-    out: it dropped how much Upshift manages for a fact about its fees.
-    `lookAgain` answers from the facts and costs nothing at Exa.
 - The plan is given the range a question's `serves` may have. It had written
   the id of a fact there, and every question of a story was lost.
 - `raised` takes the plan's own numbers out of a question and drops one that
@@ -230,3 +216,22 @@ What changed:
   elsewhere, worked out from the story as the tab is opened, so those of the
   days before are right too. The cards go on counting the search's own
   answers alone, since they say what the search is worth.
+
+What was tried and taken out:
+
+- **New words for the plan.** It wrote what the facts lack before each
+  question and was not asked why the news happened. Tried on the eight stories
+  it was made on, once, and judged by the session that wrote it, 3 of its 17
+  questions asked what a fact says against 12 of the old plan's.
+  `make prompts PROMPT=plan` then asked both about 20 stories of the four days
+  before. Of the new plan's questions 8 % were answered by a later page and
+  43 % by what it had read already, against 14 % and 51 % for the old one,
+  neither proven. It asked 38 questions in place of 25 for the same four
+  answers, like what USDC is worth in dollars. So the plan keeps its old words,
+  and about half of what it asks is still known already.
+- **Other words before that.** Told to ask what a reader would ask next, it
+  asked how much of everything. Told to say who would know and the kind of
+  page, as `GapAsk` does, it called none a guess.
+- **A filter in Go** that dropped a question whose figures one fact has. It
+  dropped how much Upshift manages for a fact about its fees. `lookAgain`
+  answers from the facts and costs nothing at Exa.
