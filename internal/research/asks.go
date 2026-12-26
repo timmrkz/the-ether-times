@@ -283,8 +283,8 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 	// 606 facts that answered a question in the brief of 20 December
 	// 2026, and a second Research on Fraxtal dropped the facts behind the
 	// numbers its first drafts told, issue 369. The answer is untrusted:
-	// the model never drops a fact the file needs, and the app cuts them
-	// last.
+	// the model never drops a fact the file needs while there is room for
+	// it, and without room cutFirst weighs what it named.
 	needed := map[int]bool{}
 	for _, q := range st.res.Questions {
 		for _, id := range q.Answer {
@@ -361,14 +361,12 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 			}
 		}
 	}
-	// What the model did not drop that the file has no room for: first
-	// the newest of the facts the file does not need, those of other news
-	// before the story's own, then the newest of the rest, and last what
-	// answers the user's note, says why the story happened or states a
-	// number its drafts tell. A note written after a first research found a
-	// file full of what answers something, so all that was read for it went,
-	// 17 facts on the Bank of Japan, report of 25 December 2026, 22:20. What
-	// only led up to the news is not among them, since nothing checks it.
+	// What the file has no room for goes in the order cutFirst gives. Last of
+	// all goes what answers the user's note, says why the story happened or
+	// states a number its drafts tell. A note written after a first research
+	// found a file full of what answers something, so all that was read for it
+	// went, 17 facts on the Bank of Japan, report of 25 December 2026, 22:20.
+	// What only led up to the news is not among them, since nothing checks it.
 	noted := map[int]bool{}
 	for _, f := range facts {
 		noted[f.ID] = f.Joins == store.JoinsReason || st.told(f.Quote+"\n"+f.Says)
@@ -387,19 +385,21 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 	for _, id := range got.Drop {
 		named[id] = true
 	}
+	rank := func(f store.Fact) int {
+		switch {
+		case noted[f.ID]:
+			return 0
+		case needed[f.ID]:
+			return 1
+		case !beside[f.ID]:
+			return 2
+		}
+		return 3
+	}
+	backs := st.backs(facts, answers)
 	cut := 0
 	for over(facts) {
-		i := cutFirst(facts, func(f store.Fact) int {
-			switch {
-			case noted[f.ID]:
-				return 0
-			case needed[f.ID]:
-				return 1
-			case !beside[f.ID]:
-				return 2
-			}
-			return 3
-		}, named, st.backing(facts, answers))
+		i := cutFirst(facts, rank, named, backs)
 		facts = slices.Delete(facts, i, i+1)
 		cut++
 	}
@@ -426,26 +426,52 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 }
 
 // cutFirst is the one of facts a file with no room loses first, by its
-// place: the least needed by rank, and of those the ones the model named to
-// drop, since it was shown them all and asked which a reader needs least.
-// Of two alike in that goes the one whose question has the most other facts,
-// and then the newest. The only fact a question has goes last, named or not,
-// or a question would stand answered by nothing. Cut by age alone, a second
+// place. What rank gives 0 goes last of all. Before it goes what the model
+// named to drop, old or new, since it was shown every fact and asked which a
+// reader needs least, then what answers nothing, other news first, and then
+// the fact whose question has the most others, see backs. Of two alike the
+// newest goes. The only fact a question has is never taken as named, or the
+// question would stand answered by nothing. Cut by age alone, a second
 // Research on the Bank of Japan's tests lost every fact it read of them, 17,
 // and the file kept the first run's on the ECB's rates and Russia's digital
 // ruble, report of 25 December 2026, 22:20.
-func cutFirst(facts []store.Fact, rank func(store.Fact) int, named map[int]bool, backing map[int]int) int {
-	first := len(facts) - 1
-	before := func(a, b store.Fact) bool {
-		if ra, rb := rank(a), rank(b); ra != rb {
-			return ra > rb
+func cutFirst(facts []store.Fact, rank func(store.Fact) int, named map[int]bool, backs [][]int) int {
+	// left is how many facts the question of each has, the fewest where it
+	// has several, and more than there are where it has none.
+	left := make(map[int]int, len(facts))
+	for _, f := range facts {
+		left[f.ID] = len(facts) + 1
+	}
+	for _, ids := range backs {
+		n := 0
+		for _, id := range ids {
+			if left[id] > 0 {
+				n++
+			}
 		}
-		na, nb := named[a.ID] && backing[a.ID] > 1, named[b.ID] && backing[b.ID] > 1
+		for _, id := range ids {
+			if left[id] > 0 {
+				left[id] = min(left[id], n)
+			}
+		}
+	}
+	before := func(a, b store.Fact) bool {
+		ra, rb := rank(a), rank(b)
+		if ra == 0 || rb == 0 {
+			if ra != rb {
+				return rb == 0
+			}
+		}
+		na, nb := named[a.ID] && left[a.ID] > 1, named[b.ID] && left[b.ID] > 1
 		if na != nb {
 			return na
 		}
-		return backing[a.ID] > backing[b.ID]
+		if ra != rb {
+			return ra > rb
+		}
+		return left[a.ID] > left[b.ID]
 	}
+	first := len(facts) - 1
 	for i := first; i >= 0; i-- {
 		if before(facts[i], facts[first]) {
 			first = i
@@ -454,28 +480,29 @@ func cutFirst(facts []store.Fact, rank func(store.Fact) int, named map[int]bool,
 	return first
 }
 
-// backing is, for each of facts, how many of them its question has: the
-// fewest where it answers several, and more than there are where it answers
-// none, or only one it is not about. answers are the questions the new ones
-// among them answer.
-func (st *state) backing(facts []store.Fact, answers map[int][]int) map[int]int {
-	out := make(map[int]int, len(facts))
-	for _, f := range facts {
-		out[f.ID] = len(facts) + 1
-	}
+// backs is the facts of each question, by ID, those that are about it. The
+// ones the plan named as what answers it stand once more by themselves, so
+// the last of them stays though many facts are only tied to the question, or
+// its answer would be read and the question called not found. A question set
+// aside holds none. answers are the questions the new facts answer.
+func (st *state) backs(facts []store.Fact, answers map[int][]int) [][]int {
+	var out [][]int
 	for _, q := range st.res.Questions {
 		if q.State == store.QuestionAside {
 			continue
 		}
-		var has []int
+		var tied, stating []int
 		for _, f := range facts {
-			if (slices.Contains(q.Answer, f.ID) || slices.Contains(answers[q.ID], f.ID)) && st.about(f, q) {
-				has = append(has, f.ID)
+			states := slices.Contains(st.stating[q.ID], f.ID)
+			if !states && !slices.Contains(q.Answer, f.ID) && !slices.Contains(answers[q.ID], f.ID) || !st.about(f, q) {
+				continue
+			}
+			tied = append(tied, f.ID)
+			if states {
+				stating = append(stating, f.ID)
 			}
 		}
-		for _, id := range has {
-			out[id] = min(out[id], len(has))
-		}
+		out = append(out, tied, stating)
 	}
 	return out
 }

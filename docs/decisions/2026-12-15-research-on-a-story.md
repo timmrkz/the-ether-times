@@ -576,9 +576,10 @@ full, and the newest facts were cut from it.
 - **A full file cuts what is needed least, not what is newest,**
   `cutFirst`. The model is shown every fact and names what a reader needs
   least. While there is room, what it names is kept where the file needs it,
-  as before. Without room, those go first, old or new, then a fact of the
-  question that has the most.
-- **The only fact a question has goes last**, whatever the model named, or
-  the question would stand answered by nothing.
+  as before. Without room, what it named goes first, old or new, then what
+  answers no question, then a fact of the question that has the most.
+- **The only fact a question has is not taken because the model named it**,
+  nor the only one the plan named as its answer, or the question would stand
+  answered by nothing.
 - What was cut last before stays last: what answers the note, the reason and
   the numbers the drafts tell.

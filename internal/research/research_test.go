@@ -2256,24 +2256,44 @@ func TestAFullFileKeepsTheReason(t *testing.T) {
 	}
 }
 
-// A full file whose every fact answers a question weighs what was just read
-// against what it has: what the model names as needed least goes, old or new,
-// and where it named too few, a fact of the question that has the most. The
-// only fact a question has stays whatever the model says. Cut by age, a second
-// Research on the Bank of Japan's tests read for four minutes and kept none
-// of it, and the file stayed full of the ECB's rates, report of 25 December
-// 2026, 22:20, issue 618.
+// A full file weighs what was just read against what it has: what the model
+// names as needed least goes, old or new, before anything it did not name,
+// then what answers nothing, then a fact of the question that has the most.
+// The only fact a question has stays whatever the model says, and so does the
+// only one the plan named as its answer. Cut by age, a second Research on the
+// Bank of Japan's tests read for four minutes and kept none of it, and the
+// file stayed full of the ECB's rates, report of 25 December 2026, 22:20,
+// issue 618.
 func TestAFullFileTakesTheBetterFact(t *testing.T) {
 	t.Parallel()
-	const lone, crowded = 1, maxFacts - 1
+	// Fact 1 is the only one of the first question, and all the others are of
+	// the second, the newest of them last.
+	const lone, newest = 1, maxFacts
 	better, worse := maxFacts+1, maxFacts+2
 	for name, c := range map[string]struct {
 		drop string
+		// set changes the file and what the new facts answer.
+		set  func(st *state, answers map[int][]int)
 		gone []int
 	}{
 		"the model names an old and a new one": {drop: fmt.Sprintf("[7,%d]", worse), gone: []int{7, worse}},
-		"it names the only one of a question":  {drop: fmt.Sprintf("[%d,7]", lone), gone: []int{7, crowded + 1}},
-		"it names one too few":                 {drop: "[7]", gone: []int{7, crowded + 1}},
+		"it names the only one of a question":  {drop: fmt.Sprintf("[%d,7]", lone), gone: []int{7, newest}},
+		"it names one too few":                 {drop: "[7]", gone: []int{7, newest}},
+		"a new one it kept answers nothing": {drop: "[7,8]", gone: []int{7, 8}, set: func(_ *state, answers map[int][]int) {
+			answers[3] = []int{worse}
+		}},
+		"it names nothing, and a new one answers nothing": {drop: "[]", gone: []int{newest, better}, set: func(_ *state, answers map[int][]int) {
+			answers[3] = []int{worse}
+		}},
+		"the plan named the newest as the answer": {drop: fmt.Sprintf("[%d]", newest), gone: []int{newest - 2, newest - 1}, set: func(st *state, _ map[int][]int) {
+			st.stateFor(2, newest)
+		}},
+		"the only one of a question answers a crowded one too": {drop: fmt.Sprintf("[%d]", lone), gone: []int{newest - 1, newest}, set: func(st *state, _ map[int][]int) {
+			st.res.Questions[1].Answer = append(st.res.Questions[1].Answer, lone)
+		}},
+		"the question of the only one is set aside": {drop: "[]", gone: []int{lone, newest}, set: func(st *state, _ map[int][]int) {
+			st.res.Questions[0].State = store.QuestionAside
+		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -2284,14 +2304,18 @@ func TestAFullFileTakesTheBetterFact(t *testing.T) {
 			}
 			st := newState(&full, s, items, []string{"What exactly happened?", "Compared to what?", "Since when?"}, nil)
 			full.Questions[0].Answer = []int{lone}
-			for i := range crowded {
-				full.Questions[1].Answer = append(full.Questions[1].Answer, i+2)
+			for id := lone + 1; id <= newest; id++ {
+				full.Questions[1].Answer = append(full.Questions[1].Answer, id)
+			}
+			answers := map[int][]int{3: {better, worse}}
+			if c.set != nil {
+				c.set(st, answers)
 			}
 			m := &model{narrow: func(string) string { return `{"core":"c","drop":` + c.drop + `,"same":[]}` }}
 			got, err := Run{Model: m.ask}.narrow(context.Background(), st, []store.Fact{
 				{ID: better, Quote: "a new fact", Page: "https://b.example"},
 				{ID: worse, Quote: "another new fact", Page: "https://b.example"},
-			}, map[int][]int{3: {better, worse}})
+			}, answers)
 			if err != nil {
 				t.Fatal(err)
 			}
