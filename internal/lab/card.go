@@ -69,13 +69,12 @@ func (l *Lab) newcomer(ctx context.Context, s asked) ([]string, error) {
 	for _, it := range s.items {
 		fmt.Fprintf(&user, "\n%s\n%s\n", it.Title, runes.Prefix(it.Text, 1500))
 	}
-	var out struct {
+	out, err := ask[struct {
 		Questions []string `json:"questions"`
-	}
-	err := l.answer(ctx, stories.Ask{
+	}](ctx, l, stories.Ask{
 		Name: "what a newcomer asks", System: newcomerSystem, User: runes.Prefix(user.String(), 6000), MaxTokens: 300,
 		Schema: fmt.Sprintf(`{"type":"object","additionalProperties":false,"required":["questions"],"properties":{"questions":{"type":"array","maxItems":%d,"items":{"type":"string","minLength":8,"maxLength":160}}}}`, newcomerAsks),
-	}, &out)
+	})
 	return firstOf(out.Questions, newcomerAsks), err
 }
 
@@ -90,13 +89,12 @@ func (l *Lab) answers(ctx context.Context, question string, finds []sentence) (i
 		fmt.Fprintf(&user, "%d. %s\n", i+1, runes.Prefix(f.read(), 260))
 	}
 	fmt.Fprintf(&user, "\nQuestion: %s", question)
-	var out struct {
+	out, err := ask[struct {
 		Answer int `json:"answer"`
-	}
-	err := l.answer(ctx, stories.Ask{
+	}](ctx, l, stories.Ask{
 		Name: "which find answers", User: user.String(), MaxTokens: 20,
 		Schema: fmt.Sprintf(`{"type":"object","additionalProperties":false,"required":["answer"],"properties":{"answer":{"type":"integer","minimum":0,"maximum":%d}}}`, len(finds)),
-	}, &out)
+	})
 	if out.Answer < 0 || out.Answer > len(finds) {
 		return 0, errors.Join(err, fmt.Errorf("the language model named find %d of %d", out.Answer, len(finds)))
 	}
@@ -114,11 +112,11 @@ func mentionsAny(text string, names []string) bool {
 // about is who and what question names: its words with a capital that stand
 // together, but for its first. An answer has to name one of them. The language
 // model took a sentence on Figure-Agora for what Project Agorá is and one on
-// the Geth GigaGas Builder for what Titan Builder is: 3 of the 5 answers it
-// named to its own questions on 25 December's stories were about another
-// thing, and none of the 3 named the one asked about. Of 17 right ones to
-// questions asked by hand this leaves out 2. Ethereum counts only where a
-// question names nothing else.
+// the Geth GigaGas Builder for what Titan Builder is: of the 9 answers it named
+// to 38 questions on 9 stories, 3 were about another thing, and none of the 3
+// named the one asked about. This leaves out 1 of the other 6, and 2 of 17 right
+// ones to questions asked by hand. Ethereum counts only where a question names
+// nothing else.
 func about(question string) []string {
 	var names []string
 	var name []string
@@ -155,16 +153,21 @@ func about(question string) []string {
 	return names
 }
 
-// answer asks the language model a, and reads its answer into out.
-func (l *Lab) answer(ctx context.Context, a stories.Ask, out any) error {
-	text, err := l.Model(ctx, a)
+// ask asks the model a, whose answer is a T.
+func ask[T any](ctx context.Context, l *Lab, a stories.Ask) (T, error) {
+	parse := func(answer string) (v T, err error) {
+		err = json.Unmarshal([]byte(strings.TrimSpace(answer)), &v)
+		return v, err
+	}
+	var v T
+	text, err := l.Model(ctx, stories.Fitted(a, 1, parse))
 	if err != nil {
-		return err
+		return v, err
 	}
-	if err := json.Unmarshal([]byte(strings.TrimSpace(text)), out); err != nil {
-		return fmt.Errorf("the language model's answer to %s did not fit: %w", a.Name, err)
+	if v, err = parse(text); err != nil {
+		return v, fmt.Errorf("the language model's answer did not fit, %s: %w", a.Name, err)
 	}
-	return nil
+	return v, nil
 }
 
 // fill is the card of s: its questions, and what m answers of them.

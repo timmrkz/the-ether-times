@@ -166,8 +166,8 @@ func TestAStoryIsDraftedWithItsCardAndWithout(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if o.Came != c.came || !strings.Contains(o.Why, c.why) || len(handed) != c.drafts || len(o.Answer) != 0 {
-				t.Fatalf("came to %s, %q, %+v after %d draftings, want %s, %q after %d", o.Came, o.Why, o.Answer, len(handed), c.came, c.why, c.drafts)
+			if o.Came != c.came || !strings.Contains(o.Why, c.why) || len(handed) != c.drafts {
+				t.Fatalf("came to %s, %q after %d draftings, want %s, %q after %d", o.Came, o.Why, len(handed), c.came, c.why, c.drafts)
 			}
 			if c.came != Told {
 				return

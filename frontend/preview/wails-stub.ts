@@ -406,22 +406,18 @@ function findStart() {
   return { ...found };
 }
 
-// The Laboratory with ?laboratory, the way laboratory.go tells it: two tests,
-// a case every quarter of a second, and none without it, so no page.
+// The Laboratory with ?laboratory, the way laboratory.go tells it: a test of
+// seven stories, one every quarter of a second, and none without it, so no page.
 const labListeners = new Set<(ev: unknown) => void>();
-const labCases = (["right", "open", "right", "other", "guess", "failed", "right"] as const).map((came, i) => ({
+const labCases = (["told", "open", "told", "told", "open", "failed", "told"] as const).map((came, i) => ({
   no: i + 1,
   headline: ["A client cuts its archive to a third", "A draft lets validators set their own sweep threshold"][i % 2],
-  question: ["How large is the archive now, and how long does it take to sync from nothing on a usual machine?", "What are the limits?"][i % 2],
+  question: came === "failed" ? "" : `${came === "told" ? 2 : 0} of 5 questions answered`,
   came,
-  why: came === "failed" ? "the page could not be read" : undefined,
-  ms: 21000 + 7000 * i,
-  answer: came === "open" || came === "failed" ? [] : [{ words: "The archive takes 1.8 TB with the new layout, and a sync from nothing takes two days and a half on the machine the team tests on.", page: "https://github.com/example/client" }],
+  why: came === "failed" ? "the language model gave no drafts" : undefined,
+  ms: 121000 + 17000 * i,
 }));
-const labTests = [
-  { key: "had", tab: "Already had", name: "Does research find the answers it already had?", does: "Asks 4 questions again that research left open, though the answer stood on a page it had opened.", costs: "Costs nothing.", seconds: 30, cases: labCases.slice(0, 4) },
-  { key: "github", tab: "Found on GitHub", name: "Does GitHub's own search find more?", does: "Searches GitHub for 3 questions with your key, and has research read what it finds.", costs: "Costs nothing.", seconds: 55, cases: labCases.slice(4) },
-];
+const labTests = [{ key: "card", tab: "With a card", name: "Do drafts get better with what the app read before?", does: "Looks for answers to the questions of 7 stories in everything the app read on the days before, and drafts each story twice, with the answers and without.", costs: "Costs nothing.", seconds: 245, cases: labCases }];
 let labDone = 0;
 let labRun = { running: false, stopping: false, ended: null as string | null };
 let labTimer: ReturnType<typeof setInterval> | undefined;

@@ -1030,22 +1030,9 @@ export interface LabOutcome {
   no: number;
   headline: string;
   question: string;
-  came: "right" | "aside" | "had" | "other" | "open" | "guess" | "told" | "gone" | "failed";
+  came: "told" | "open" | "gone" | "failed";
   why?: string;
   ms: number;
-  answer: { words: string; page: string }[];
-  // For the report, where whoever wrote the test reads how the app got
-  // there: whether only a look through all it had read found the answer, the
-  // searches, the pages the model picked of theirs, whether a page known to
-  // have the answer was offered and chosen, what became of each read, and what
-  // the model said each time it was asked of whole pages.
-  again?: boolean;
-  looks?: { passage: string; says: string; misses: string; answers: string; taken: boolean }[];
-  searches?: { in: string; words: string; gave: string[]; why?: string }[];
-  picked?: string[];
-  offered?: boolean;
-  chosen?: boolean;
-  read?: { link: string; facts: number; why?: string; aside?: boolean }[];
   // Of a story drafted twice: its card, its drafts without the answers and
   // with them, and what the memory took to make. The page shows none of it, so
   // nobody picks between the drafts knowing which are which.

@@ -1,6 +1,6 @@
 <script lang="ts">
   // The Laboratory: the tests a build brings, run on this Mac with its own
-  // model, keys and connection, "a bunch of automated tests in the app as a
+  // model and what it read, "a bunch of automated tests in the app as a
   // separate page and step", as the user asked on 27 December 2026. Before a
   // run the line beside the button says how long it takes and what it costs,
   // and a press while it runs stops it and keeps what was tried. A tab for each test, what came of its
@@ -9,7 +9,7 @@
   import Run from "../components/Run.svelte";
   import Table from "../components/Table.svelte";
   import Tabs from "../components/Tabs.svelte";
-  import { answerOf, cameSaid, columns, summary } from "../lib/laboratory";
+  import { cameSaid, columns, summary } from "../lib/laboratory";
   import { laboratory } from "../lib/laboratory.svelte";
   import { shows } from "../lib/shows";
   import { Sorting } from "../lib/sorting.svelte";
@@ -36,14 +36,13 @@
         {#if now.error}<p class="bad" role="alert">{now.error}</p>{/if}
       </div>
       {#if test.came.length}
-        <Table {columns} rows={test.came} keyOf={(o) => o.no} of={(o) => `case ${o.no}`} {sorting} left={() => undefined} says="Found is an answer that says what a page is known to say, and Another answer one that does not. Found here only is from a page research itself leaves unread as other news. Had it already is an answer from what research had kept, not from GitHub. Not checked answers a question no page is known for, so it may be right or wrong. Drafted twice is a story drafted with what the app read before and without. The report has both. Failed is work that went wrong, and says nothing of the answer." tall>
+        <Table {columns} rows={test.came} keyOf={(o) => o.no} of={(o) => `case ${o.no}`} {sorting} left={() => undefined} says="Drafted twice is a story drafted with what the app read before, and without. The report has both. No answer found is a story whose questions nothing read before answers, so there was nothing to compare. Failed is work that went wrong." tall>
           {#snippet room()}{/snippet}
           {#snippet acts()}{/snippet}
           {#snippet cells(o)}
-            <td class="name"><span class="lines words" data-private>{o.question}</span></td>
-            <td class="muted"><span class="lines" data-private>{o.headline}</span></td>
-            <td class:good={o.came === "right"} class:bad={o.came === "failed"} class:muted={o.came === "open" || o.came === "gone"}>{cameSaid[o.came]}</td>
-            <td class="muted"><span class="lines" data-private>{answerOf(o) || "—"}</span></td>
+            <td class="name"><span class="lines words" data-private>{o.headline}</span></td>
+            <td class:good={o.came === "told"} class:bad={o.came === "failed"} class:muted={o.came === "open" || o.came === "gone"}>{cameSaid[o.came]}</td>
+            <td class="muted"><span class="lines" data-private>{o.why || o.question || "—"}</span></td>
             <td class="n num">{Math.round(o.ms / 1000)}</td>
           {/snippet}
         </Table>

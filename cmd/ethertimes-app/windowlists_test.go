@@ -68,12 +68,12 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 		t.Fatal(err)
 	}
 	sent = append(sent, aRun.Page())
-	// A build without tests, and one whose test has an answer to none.
+	// A build without tests, and one whose test has an answer for one story of two.
 	sent = append(sent, s.Laboratory())
 	aLaboratory(t, s, answersTheDay)
 	s.StartLaboratory()
 	s.laboratory.runs.Wait()
-	sent = append(sent, s.Laboratory(), searchedInVain(t, s))
+	sent = append(sent, s.Laboratory())
 	sent = append(sent, licences, page, searches, tags, pasted, performance, timed, counted)
 	// A dashboard's row, with its map before the first walk.
 	s.kinds = collect.Readers(http.DefaultClient)
@@ -140,8 +140,8 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(days) != 1 {
-		t.Fatalf("Days listed %d briefs, not the one there is", len(days))
+	if len(days) != 2 {
+		t.Fatalf("Days listed %d briefs, not the two there are", len(days))
 	}
 	sent = append(sent, days)
 	// How good a brief is that went out with no story in it.

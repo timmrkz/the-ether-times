@@ -3,79 +3,76 @@ package main
 import (
 	"context"
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"ethertimes/internal/lab"
-	"ethertimes/internal/sources/github"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
 
-// aLaboratory gives s a brief with a story that has two questions open, and a
-// test with a case for each, whose model answers with answer.
+// aLaboratory gives s two past stories and a brief before them that knows the
+// day of the first one's fork, and the test of a card with a case for each,
+// whose model answers with answer.
 func aLaboratory(t *testing.T, s *EtherTimes, answer stories.Model) {
 	t.Helper()
 	st := s.store.data
-	b, err := st.NewBrief(testNow, testNow.Add(-24*time.Hour))
-	if err != nil {
-		t.Fatal(err)
+	filled := func(day time.Time, fill func(b *istore.Brief)) string {
+		t.Helper()
+		b, err := st.NewBrief(day, day.Add(-24*time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.UpdateBrief(b.ID, func(b *istore.Brief) error { fill(b); return nil }); err != nil {
+			t.Fatal(err)
+		}
+		return b.ID
 	}
-	if err := st.UpdateBrief(b.ID, func(b *istore.Brief) error {
-		b.Items = []istore.Item{{ID: "i", URL: "https://news.example/a", Title: "A fork is dated"}}
-		b.Stories = []istore.Story{{ID: "s", Headline: "A fork is dated", Items: []string{"i"}, Research: &istore.Research{Core: "A fork is dated.",
-			Facts: []istore.Fact{{ID: 1, Quote: forkDay, Page: "https://news.example/a"}},
-			Questions: []istore.Question{
-				{ID: 1, Text: "On which day is the fork?", Own: true, State: istore.QuestionUnfound}, {ID: 2, Text: "Who chose the day?", Own: true, State: istore.QuestionUnfound}}}}}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
+	filled(testNow.Add(-72*time.Hour), func(b *istore.Brief) {
+		b.Items = []istore.Item{{ID: "before", URL: "https://news.example/plan", Title: "A fork is planned", Text: "The fork is on 3 March, the client teams said."}}
+	})
+	brief := filled(testNow, func(b *istore.Brief) {
+		b.Items = []istore.Item{{ID: "i", URL: "https://news.example/a", Title: "A fork is tested"}, {ID: "j", URL: "https://news.example/b", Title: "A client has a new name"}}
+		b.Stories = []istore.Story{{ID: "s", Headline: "A fork is tested", Items: []string{"i"}, Research: &istore.Research{Core: "A fork is tested."}},
+			{ID: "t", Headline: "A client has a new name", Items: []string{"j"}, Research: &istore.Research{Core: "A client has a new name."}}}
+	})
 	test := lab.Tests[0]
-	test.Cases = []lab.Case{{No: 1, Brief: b.ID, Story: "s", Question: 1, Says: [][]string{{"3 March"}}}, {No: 2, Brief: b.ID, Story: "s", Question: 2, Says: [][]string{{"the client teams"}}}}
+	test.Cases = []lab.Case{{No: 1, Brief: brief, Story: "s"}, {No: 2, Brief: brief, Story: "t"}}
 	s.laboratory.tests = []lab.Test{test}
 	s.laboratory.make = func() (*lab.Lab, error) {
-		return &lab.Lab{Store: st, Model: answer, Turn: func(ctx context.Context) (func(), error) {
-			return s.researchTurn.takeBehind(ctx, func(int) {})
-		}}, nil
+		return &lab.Lab{Store: st, Model: answer, Memory: &s.laboratory.memory,
+			Embed: func(_ context.Context, texts []string) ([][]float32, error) {
+				points := make([][]float32, len(texts))
+				for i := range points {
+					points[i] = []float32{1}
+				}
+				return points, nil
+			},
+			Draft: func(context.Context, string, istore.Story, time.Time, []stories.Answer) ([]istore.Draft, error) {
+				return []istore.Draft{{Headline: "The fork nears"}}, nil
+			},
+			Turn: func(ctx context.Context) (func(), error) {
+				return s.researchTurn.takeBehind(ctx, func(int) {})
+			}}, nil
 	}
 	s.laboratory.atStart(lab.Last(st))
 }
 
-const forkDay = "The fork is on 3 March, the client teams said."
-
-// answersTheDay is a model that finds the day of the fork among the facts and
-// no other answer.
+// answersTheDay is a model that asks a question of each story, and finds the
+// day of the fork in what was read before and no other answer.
 func answersTheDay(_ context.Context, a stories.Ask) (string, error) {
-	if a.Name == "the questions the facts answer" && strings.Contains(a.User, "On which day is the fork?") {
-		return `{"open":[{"question":1,"says":"3 March","facts":[1]}]}`, nil
+	fork := strings.Contains(a.User, "A fork is tested") || strings.Contains(a.User, "On which day is the fork?")
+	switch {
+	case a.Name == "what a newcomer asks" && fork:
+		return `{"questions":["On which day is the fork?"]}`, nil
+	case a.Name == "what a newcomer asks":
+		return `{"questions":["Who chose the name?"]}`, nil
+	case fork:
+		return `{"answer":1}`, nil
 	}
-	return `{"open":[]}`, nil
-}
-
-// searchedInVain is the page after a search of GitHub that gave nothing, for a
-// question of aLaboratory.
-func searchedInVain(t *testing.T, s *EtherTimes) Laboratory {
-	t.Helper()
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"items":[]}`))
-	}))
-	t.Cleanup(srv.Close)
-	test := lab.Tests[1]
-	test.Cases = s.laboratory.tests[0].Cases[:1]
-	l := &lab.Lab{Store: s.store.data, GitHub: github.Reader{Client: srv.Client(), API: srv.URL},
-		Model: func(context.Context, stories.Ask) (string, error) {
-			return `{"searches":[{"in":"pulls","words":"fork"}]}`, nil
-		}}
-	var kept lab.Kept
-	if err := l.Run(t.Context(), []lab.Test{test}, kept, func(k lab.Kept) { kept = k }); err != nil {
-		t.Fatal(err)
-	}
-	return (&laboratory{tests: []lab.Test{test}}).view(Laboratory{}, kept)
+	return `{"answer":0}`, nil
 }
 
 func laboratoryWith(t *testing.T, answer stories.Model) *EtherTimes {
@@ -100,8 +97,8 @@ func TestTheLaboratoryKeepsWhatCameOfATest(t *testing.T) {
 	if st.Running || st.Done != 2 || st.Ended == nil || st.Error != "" || len(st.Tests[0].Came) != 2 {
 		t.Fatalf("after the run the page says %+v", st)
 	}
-	if day := st.Tests[0].Came[0]; day.Came != lab.Right || len(day.Answer) != 1 || day.Answer[0].Words != forkDay {
-		t.Errorf("the day came to %+v", day)
+	if came := st.Tests[0].Came; came[0].Came != lab.Told || came[0].Question != "1 of 1 questions answered" || came[1].Came != lab.Open {
+		t.Errorf("the stories came to %+v", came)
 	}
 	again := &EtherTimes{store: s.store}
 	again.laboratory.tests = s.laboratory.tests
@@ -138,13 +135,12 @@ func TestTheLaboratoryWaitsBehindResearch(t *testing.T) {
 	}
 }
 
-// Without the model or the key a press says what is missing and runs nothing.
+// Without the language model a press says what is missing and runs nothing.
 func TestTheLaboratorySaysWhatItNeeds(t *testing.T) {
 	s := laboratoryWith(t, nil)
 	s.laboratory.make = s.newLab
-	s.askModel = func(context.Context, stories.Ask) (string, error) { return "", nil }
-	if st := s.StartLaboratory(); st.Running || st.Error != "The tests need your GitHub key, which goes into Settings." {
-		t.Errorf("without a key the page says %+v", st)
+	if st := s.StartLaboratory(); st.Running || st.Error != "The tests need the language model, which Settings fetches." {
+		t.Errorf("without a model the page says %+v", st)
 	}
 }
 

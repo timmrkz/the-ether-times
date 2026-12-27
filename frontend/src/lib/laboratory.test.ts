@@ -1,17 +1,17 @@
 import { describe, expect, test } from "vitest";
 
 import type { Laboratory, LabOutcome, LabTest } from "./api";
-import { answerOf, labView, pressed, summary } from "./laboratory";
+import { columns, labView, pressed, summary } from "./laboratory";
 
 const now = new Date(2026, 11, 27, 15, 0);
-const outcome = (no: number, came: LabOutcome["came"], more: Partial<LabOutcome> = {}): LabOutcome => ({ no, came, headline: "A story", question: "How much?", ms: 30_000, answer: [], ...more });
-const had: LabTest = { key: "had", tab: "Already had", name: "Found?", does: "Asks again.", costs: "Costs nothing.", seconds: 30, cases: 12, came: [] };
-const idle: Laboratory = { tests: [had, { ...had, key: "github", cases: 15, seconds: 55 }], running: false, stopping: false, waiting: false, done: 0, total: 27, seconds: 1185, ended: null, error: "" };
+const outcome = (no: number, came: LabOutcome["came"], more: Partial<LabOutcome> = {}): LabOutcome => ({ no, came, headline: "A story", question: "1 of 3 questions answered", ms: 30_000, ...more });
+const card: LabTest = { key: "card", tab: "With a card", name: "Better?", does: "Drafts twice.", costs: "Costs nothing.", seconds: 30, cases: 12, came: [] };
+const idle: Laboratory = { tests: [card, { ...card, key: "other", cases: 15, seconds: 55 }], running: false, stopping: false, waiting: false, done: 0, total: 27, seconds: 1185, ended: null, error: "" };
 
 describe("the Laboratory", () => {
   test("says how long a run takes and what it costs before the first press", () => {
     expect(labView(idle, now)).toMatchObject({ button: "Run the tests", press: "start", status: "About 20 min, costs nothing" });
-    expect(summary(had)).toBe("12 to try, about 6 min");
+    expect(summary(card)).toBe("12 to try, about 6 min");
   });
 
   test("shows each press at once, goes on after a stop and runs anew after the end", () => {
@@ -23,20 +23,19 @@ describe("the Laboratory", () => {
     const stopped = { ...idle, done: 9, seconds: 915 };
     expect(labView(stopped, now)).toMatchObject({ button: "Continue", press: "start", status: "9 of 27 tried, about 15 min left, costs nothing" });
     expect(pressed(stopped, "start").done).toBe(9);
-    const ended = { ...idle, done: 27, ended: new Date(2026, 11, 27, 14, 5).toISOString(), tests: [{ ...had, came: [outcome(1, "right")] }] };
+    const ended = { ...idle, done: 27, ended: new Date(2026, 11, 27, 14, 5).toISOString(), tests: [{ ...card, came: [outcome(1, "told")] }] };
     expect(labView(ended, now)).toMatchObject({ button: "Run again", status: "Ended at 14:05, again takes about 20 min" });
     expect(pressed(ended, "start")).toMatchObject({ done: 0, running: true, tests: [{ came: [] }] });
   });
 
   test("says why it did not run", () => {
-    expect(labView({ ...idle, error: "The tests need your GitHub key." }, now)).toMatchObject({ press: "start", status: "Did not run", info: "The tests need your GitHub key." });
+    expect(labView({ ...idle, error: "The tests need the language model." }, now)).toMatchObject({ press: "start", status: "Did not run", info: "The tests need the language model." });
   });
 
-  test("counts what came of a test, and says why where there is no answer", () => {
-    expect(summary({ ...had, came: [outcome(1, "open"), outcome(2, "right"), outcome(3, "right"), outcome(4, "guess"), outcome(5, "aside"), outcome(6, "had")] })).toBe(
-      "6 of 12 tried: 2 found, 1 found here only, 1 had it already, 1 not found, 1 not checked",
-    );
-    expect(answerOf(outcome(1, "right", { answer: [{ words: "1.8 TB", page: "https://example.org" }] }))).toBe("1.8 TB");
-    expect(answerOf(outcome(1, "failed", { why: "the page burst" }))).toBe("the page burst");
+  test("counts what came of a test, and says why where it failed", () => {
+    expect(summary({ ...card, came: [outcome(1, "open"), outcome(2, "told"), outcome(3, "told"), outcome(4, "failed")] })).toBe("4 of 12 tried: 2 drafted twice, 1 no answer found, 1 failed");
+    const said = columns.find((c) => c.key === "answer")?.words;
+    expect(said?.(outcome(1, "told"))).toBe("1 of 3 questions answered");
+    expect(said?.(outcome(1, "failed", { why: "the server is gone" }))).toBe("the server is gone");
   });
 });

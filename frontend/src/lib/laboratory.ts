@@ -53,13 +53,8 @@ export function pressed(l: Laboratory, press: LabView["press"]): Laboratory {
 
 // What came of a case, in words.
 export const cameSaid: Record<LabOutcome["came"], string> = {
-  right: "Found",
-  aside: "Found here only",
-  had: "Had it already",
-  other: "Another answer",
-  open: "Not found",
-  guess: "Not checked",
   told: "Drafted twice",
+  open: "No answer found",
   gone: "Gone",
   failed: "Failed",
 };
@@ -77,14 +72,9 @@ export function summary(t: LabTest): string {
 // What came of a case first, in the order the summary has it.
 const order = Object.keys(cameSaid);
 export const columns: Column<LabOutcome>[] = [
-  { key: "question", label: "Question", share: 34, least: 12, words: (o) => o.question },
-  { key: "story", label: "Story", share: 20, least: 8, words: (o) => o.headline },
-  { key: "came", label: "Came of it", share: 11, fit: true, amount: (o) => -order.indexOf(o.came), given: true },
-  { key: "answer", label: "Answer", share: 28, least: 12, words: answerOf },
-  { key: "ms", label: "Seconds", share: 7, fit: true, n: true, amount: (o) => o.ms },
+  { key: "story", label: "Story", share: 42, least: 12, words: (o) => o.headline },
+  { key: "came", label: "Came of it", share: 14, fit: true, amount: (o) => -order.indexOf(o.came), given: true },
+  // How many of its questions were answered, or why it went wrong.
+  { key: "answer", label: "What came of its questions", share: 36, least: 12, words: (o) => o.why || o.question },
+  { key: "ms", label: "Seconds", share: 8, fit: true, n: true, amount: (o) => o.ms },
 ];
-
-// The first sentence of the answer, or why there is none.
-export function answerOf(o: LabOutcome): string {
-  return o.answer[0]?.words ?? o.why ?? "";
-}

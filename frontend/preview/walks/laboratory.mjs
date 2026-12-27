@@ -1,7 +1,7 @@
 // The walk of the Laboratory against the real Go side, through the bridge in
 // cmd/ethertimes-app/bridge_test.go, which gives this walk alone a test of two
-// questions: how long it takes and what it costs is said before the first
-// press, a run stopped goes on where it was, and what came of each question is
+// stories: how long it takes and what it costs is said before the first
+// press, a run stopped goes on where it was, and what came of each story is
 // in its row, after the page is opened again too. What a case is worth is
 // tested in internal/lab. See The walks in docs/TESTING.md.
 //
@@ -48,24 +48,24 @@ try {
 
   say("The Laboratory, in the sidebar of a build with tests, says how long they take and what they cost before anything runs");
   await goTo("Laboratory");
-  await here.getByText("About 1 min, costs nothing").waitFor();
-  await here.getByText("2 to try, about 1 min").waitFor();
+  await here.getByText("About 8 min, costs nothing").waitFor();
+  await here.getByText("2 to try, about 8 min").waitFor();
 
   say("Run the tests says Running at once, and pressed again it stops with what it had");
   await model("hold-all");
   await button("Run the tests").click();
   await button("Running").waitFor();
-  await here.getByText("0 of 2, about 1 min left").waitFor();
+  await here.getByText("0 of 2, about 8 min left").waitFor();
   await button("Running").click();
   await button("Run the tests").waitFor();
 
-  say("A run let go tries both questions, and each says what came of it in its row");
+  say("A run let go tries both stories, and each says what came of it in its row");
   await model("release");
   await button("Run the tests").click();
   await button("Run again").waitFor();
-  await here.getByText("2 of 2 tried: 1 found, 1 not found").waitFor();
+  await here.getByText("2 of 2 tried: 1 drafted twice, 1 no answer found").waitFor();
   const rows = await here.locator("tbody tr").allInnerTexts();
-  expect(rows.length === 2 && /On which day is the fork\?[\s\S]*Found[\s\S]*3 March/.test(rows[0]) && /Who chose the day\?[\s\S]*Not found/.test(rows[1]), `the rows say ${JSON.stringify(rows)}`);
+  expect(rows.length === 2 && /A fork is tested[\s\S]*Drafted twice[\s\S]*1 of 1 questions answered/.test(rows[0]) && /A client has a new name[\s\S]*No answer found[\s\S]*0 of 1/.test(rows[1]), `the rows say ${JSON.stringify(rows)}`);
 
   say("What came of them is still there after another page and after the app is opened again");
   await goTo("Sources");
