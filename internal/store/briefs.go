@@ -237,6 +237,9 @@ type Linked struct {
 	// text may be the teaser before the wall, never written: only research
 	// asks, as it reads the page.
 	Paywall bool `json:"-"`
+	// Published is when the page says it came out, zero where it does not
+	// say, never written: only research asks, for the day old news happened.
+	Published time.Time `json:"-"`
 	// Profiles is the accounts on X and Farcaster the page links to, or
 	// that its source gives it, kept so Tags can suggest them, see
 	// Profiles.

@@ -146,3 +146,118 @@ func TestTheDayIsNotAskedOfTheUsersOwnStory(t *testing.T) {
 		t.Errorf("stopped, it keeps %d facts, %v", len(res.Facts), err)
 	}
 }
+
+// letter is an article of today on a letter of 3 August 2026, whose own page
+// has the answer as still due on 14 August, as the brief of 27 December 2026
+// had it.
+func letter() (store.Story, []store.Item, pages) {
+	const link = "https://desk.example/letter"
+	it := store.Item{ID: "a", URL: link, Kind: "article", Title: "Senators urge the CFTC to halt wildfire contracts", Text: "Nine senators warned the CFTC of wildfire contracts.",
+		At: time.Date(2026, 12, 14, 17, 0, 0, 0, time.UTC)}
+	return store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}, []store.Item{it}, pages{
+		link: {Title: it.Title, Text: letterDue},
+	}
+}
+
+const (
+	letterDue  = "The CFTC has been asked to answer the senators' questions on wildfire contracts by August 14, 2026."
+	letterSent = "On August 3, 2026, nine senators sent the CFTC a letter on wildfire contracts."
+	letterSoon = "Nine senators sent the CFTC a letter on wildfire contracts this week."
+)
+
+// A letter told as new months later gets its day: from the page the web has
+// for it, or else the latest day it can have been, and never the deadline's
+// own as the day it happened.
+func TestAStoryWithADeadlineLongGoneIsDated(t *testing.T) {
+	t.Parallel()
+	const found = "https://senate.example/letter"
+	for _, c := range []struct {
+		name    string
+		page    Page
+		answer  string
+		want    string
+		latest  bool
+		asked   int
+		history string
+	}{
+		{"the web gives the day", Page{Title: "Senators write to the CFTC", Text: letterSent}, `[[0.02,0.98]]`, "2026-08-03", false, 1, "3 August 2026, old news"},
+		{"the web gives a page of those days", Page{Title: "Senators write to the CFTC", Text: letterSoon, At: time.Date(2026, 8, 5, 9, 0, 0, 0, time.UTC)}, `[[0.02,0.98]]`, "2026-08-05", true, 1, "by 5 August 2026, old news"},
+		{"the page is of something else", Page{Title: "Senators write to the CFTC", Text: letterSoon, At: time.Date(2026, 7, 1, 9, 0, 0, 0, time.UTC)}, `[[0.9,0.1]]`, "2026-08-14", true, 1, "by 14 August 2026, old news"},
+		{"the day is after the deadline", Page{Title: "Senators write to the CFTC", Text: letterSoon, At: time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC)}, `[[0,1]]`, "2026-08-14", true, 1, "by 14 August 2026, old news"},
+		{"it is news of now after all", Page{Title: "Senators write to the CFTC", Text: "On December 14, 2026, nine senators sent the CFTC a letter on wildfire contracts. They wrote on wildfire contracts on August 3, 2026."}, `[[0,1,0]]`, "", false, 1, ""},
+		{"the web gives nothing", Page{}, "", "2026-08-14", true, 0, "by 14 August 2026, old news"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			s, items, read := letter()
+			if c.page.Text != "" {
+				read[found] = c.page
+			}
+			m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
+				var facts []string
+				for _, says := range []string{letterDue, letterSent, letterSoon, "On December 14, 2026, nine senators sent the CFTC a letter on wildfire contracts.", "They wrote on wildfire contracts on August 3, 2026."} {
+					if strings.Contains(user, says) {
+						facts = append(facts, `{"quote":"`+says+`","answers":[]}`)
+					}
+				}
+				return `{"facts":[` + strings.Join(facts, ",") + `],"links":[]}`
+			}}
+			asked := 0
+			var first string
+			run := Run{Read: read.read, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return day },
+				Model: func(ctx context.Context, a stories.Ask) (string, error) {
+					if strings.Contains(a.User, "The days its pages name:\n") {
+						asked++
+						return c.answer, nil
+					}
+					return m.ask(ctx, a)
+				},
+				Seek: func(_ context.Context, _ store.Research, open []store.Question, _ func(string) bool) []store.Lead {
+					first = open[0].Text
+					if c.page.Text == "" {
+						return nil
+					}
+					return []store.Lead{{Link: found, Why: FromWeb, For: []int{open[0].ID}}}
+				}}
+			res, counts, err := run.Research(context.Background(), s, items)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if first != stories.WhenQuestion || !counts.PastDue || asked != c.asked {
+				t.Errorf("the web was asked %q first, past due %v, the model %d times", first, counts.PastDue, asked)
+			}
+			got, short := "", ""
+			if h := res.Happened; h != nil {
+				got = h.On.Format(time.DateOnly)
+				if h.Latest != c.latest {
+					t.Errorf("it keeps %+v, want latest %v", h, c.latest)
+				}
+			}
+			if steps := res.Ran[0].Steps; len(steps) > 0 && steps[len(steps)-1].What == store.StepWhen {
+				short = steps[len(steps)-1].Short
+			}
+			if got != c.want || short != c.history {
+				t.Errorf("it happened on %q, the history says %q, want %q and %q", got, short, c.want, c.history)
+			}
+		})
+	}
+}
+
+// Research again still looks for the day where only the latest is known, and
+// keeps that where it finds none.
+func TestResearchAgainLooksForTheDayStillMissing(t *testing.T) {
+	t.Parallel()
+	s, items, read := letter()
+	s.Research = &store.Research{Runs: 1, Happened: &store.Happened{On: time.Date(2026, 8, 5, 0, 0, 0, 0, time.UTC), Latest: true},
+		Facts:     []store.Fact{{ID: 1, Quote: letterDue, Page: items[0].URL}},
+		Questions: []store.Question{{ID: 1, Text: stories.WhenQuestion, Own: true, State: store.QuestionUnfound}}}
+	notes := func(string) string { return `{"facts":[],"links":[]}` }
+	res, _, asked, err := whenRun(t, s, items, read, notes, `[[1]]`)
+	if err != nil || asked != 0 || res.Happened == nil || res.Happened.On.Day() != 5 || !res.Happened.Latest {
+		t.Fatalf("asked %d times, it keeps %+v, %v, want 5 August", asked, res.Happened, err)
+	}
+	s.Research.Facts = append(s.Research.Facts, store.Fact{ID: 2, Quote: letterSent, Page: "https://senate.example/letter"})
+	if res, _, asked, err = whenRun(t, s, items, read, notes, `[[0,1]]`); err != nil || asked != 1 || res.Happened.On.Day() != 3 || res.Happened.Latest {
+		t.Errorf("asked %d times, it keeps %+v, %v, want 3 August itself", asked, res.Happened, err)
+	}
+}

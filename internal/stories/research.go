@@ -394,13 +394,13 @@ func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Sou
 	if file := ResearchFile(found); file != "" {
 		numbers, rest := numbersText(s, items, names, true)
 		return numbers + "The story's research, each fact with the kind of page that states it. Write only what it states, and never the kind. " +
-			"A fact from an earlier brief is what readers were told already: lead with what is new, and use it only as background:\n\n" + file + hackText(s, items) + shareText(s), rest
+			"A fact from an earlier brief is what readers were told already: lead with what is new, and use it only as background:\n\n" + file + hackText(s, items) + shareText(s) + latestText(s), rest
 	}
 	if data {
 		numbers, _ := numbersText(s, items, names, false)
 		return numbers, nil
 	}
-	return "The story's items:\n\n" + storyText(s, items, names, drafted(len(s.Told()))) + hackText(s, items) + shareText(s), nil
+	return "The story's items:\n\n" + storyText(s, items, names, drafted(len(s.Told()))) + hackText(s, items) + shareText(s) + latestText(s), nil
 }
 
 // numbersRule is what the drafting of a data story, every item a

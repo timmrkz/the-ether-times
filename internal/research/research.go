@@ -43,8 +43,8 @@ type Page struct {
 	// Said is what the page says around each of Links, as far as it says it,
 	// see store.Linked.
 	Said []string
-	// At is when a page of the archive was published, zero for any other
-	// and for a dashboard's number.
+	// At is when the page was published, as the archive has it or the page
+	// says itself, zero where neither does and for a dashboard's number.
 	At time.Time
 	// Profiles is the accounts on X and Farcaster the page links to, or
 	// its source gives it, see store.Profiles, kept on the trail of a
@@ -283,9 +283,11 @@ type Counts struct {
 	ShortFailed bool
 	// Dates is how many days of the facts the model was asked of, on which
 	// the news happened, none where none is old, and WhenFailed that its answer did not fit,
-	// see when.
+	// see when. PastDue says the story's own page has a day long gone as
+	// still to come, see stories.PastDue.
 	Dates      int
 	WhenFailed bool
+	PastDue    bool
 	// OldHacks is how many hacks of DefiLlama's list the story tells again,
 	// see stories.OldHacks.
 	OldHacks int
@@ -352,6 +354,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	}
 	explore, zero := false, 0
 	sought := false
+	news := st.newsOf(s, items)
 	// near is the places asked before the web, each better than the one
 	// after it: what the run read already, what the app kept, and the page
 	// that would state the answer where the app knows it. It says how many
@@ -401,6 +404,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			}
 			budget += pagesPerQuestion * opened
 		}
+		st.askWhen(news, r.briefDay())
 		// The last turn reads what the search found, so a run takes no turn
 		// more than it did, and its drafts are written once, from all of it.
 		// The turn before it reads what is near, in the place of links.
