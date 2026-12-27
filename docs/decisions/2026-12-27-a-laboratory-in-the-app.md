@@ -130,6 +130,23 @@ What it holds to:
 - **It gives its turn back while it waits for GitHub**, whose limit of searches
   lasts a minute.
 
+## The first run, and the third test
+
+The user ran both that noon, in 8 minutes. Of the 12 questions whose answer
+research had, it answered 2 well. A replay of the nine missed, without the model,
+says why: for four the six passages it is shown did not hold the answer, for four
+they did, and one could not be replayed. Of the 7 pages of GitHub known to
+answer, the search offered one and the model picked others. So noticing an answer
+comes before finding more pages.
+
+The third test asks the same 12 questions of every sentence research has read,
+in the same words, so what differs is what the model sees. Each is asked three
+times and the first counts, and the report says what the model said each time,
+which the first run did not. It takes about 5 minutes, and a press runs it alone,
+since the other two have their answers.
+
+## An exception
+
 It is an exception to the rule that the app only serves making the brief, as the
 user asked for it. It tries whether something works. It is no place to try the
 words of a prompt, which the user stopped on 26 December, see

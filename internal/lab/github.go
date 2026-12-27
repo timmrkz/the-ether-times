@@ -121,7 +121,7 @@ func searchGitHub(ctx context.Context, l *Lab, s asked, c Case) (Outcome, error)
 	o.Chosen = slices.ContainsFunc(o.Picked, c.known)
 	if len(o.Picked) == 0 {
 		o.Came = Open
-	} else if o, err = l.ask(ctx, s, c, o.Picked, true, o); err != nil {
+	} else if o, err = l.ask(ctx, s, c, o.Picked, how{found: true}, o); err != nil {
 		return o, err
 	}
 	if o.Came == Open {

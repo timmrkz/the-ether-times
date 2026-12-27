@@ -93,6 +93,9 @@ type Outcome struct {
 	// the look through all it had read found it.
 	Answer []Said `json:"answer"`
 	Again  bool   `json:"again,omitempty"`
+	// Looks are what the language model said each time it was asked of all that
+	// was read, in the test of whole pages.
+	Looks []research.Look `json:"looks,omitempty"`
 	// Searches are the searches made, Picked the pages of theirs the model
 	// chose, and Offered and Chosen say a page known to have the answer was
 	// among what they gave, and among those chosen.
@@ -309,20 +312,24 @@ func (l *Lab) find(c Case) (asked, error) {
 	return out, nil
 }
 
+// how is how a question is asked again. With found, the pages are what a search
+// found, and only an answer from one of them is one. With whole, it is looked
+// for in every sentence that was read, and not in the closest alone.
+type how struct{ found, whole bool }
+
 // ask asks research the question of s again on the pages links, and says what
-// came of it. With found, links are what a search found, and only an answer
-// from one of them is one. No answer where something went wrong is an error, so
+// came of it. No answer where something went wrong is an error, so
 // it never reads as an answer that is not there.
-func (l *Lab) ask(ctx context.Context, s asked, c Case, links []string, found bool, o Outcome) (Outcome, error) {
+func (l *Lab) ask(ctx context.Context, s asked, c Case, links []string, h how, o Outcome) (Outcome, error) {
 	run := research.Run{Model: l.Model, Slots: l.Slots, Read: l.Read, Now: l.Store.Now}
 	if l.Archive != nil {
 		run.Archive = l.Archive(s.brief)
 	}
-	got, err := run.Try(ctx, s.story, s.items, s.question.ID, links)
+	got, err := run.Try(ctx, s.story, s.items, s.question.ID, links, h.whole)
 	if err != nil {
 		return o, err
 	}
-	o.Again = got.Again
+	o.Again, o.Looks = got.Again, got.Looks
 	for _, f := range got.Answer {
 		o.Answer = append(o.Answer, Said{Words: f.Words(), Page: f.Page})
 	}
@@ -340,7 +347,7 @@ func (l *Lab) ask(ctx context.Context, s asked, c Case, links []string, found bo
 			wrong = append(wrong, r.Link+": "+r.Failed)
 		}
 	}
-	if o.Came = c.judge(o.Answer, o.Read, found); o.Came == Open && len(wrong) > 0 {
+	if o.Came = c.judge(o.Answer, o.Read, h.found); o.Came == Open && len(wrong) > 0 {
 		return o, errors.New(strings.Join(wrong, ", "))
 	}
 	return o, nil

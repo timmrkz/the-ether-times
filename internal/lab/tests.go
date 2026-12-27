@@ -2,7 +2,7 @@ package lab
 
 import "context"
 
-// The questions of the first two tests are 27 of the 51 research left open in
+// The questions of the tests are 27 of the 51 research left open in
 // the briefs of 16 to 26 December 2026, each looked up by hand on GitHub on the
 // 26th. Their words stay in the briefs, on the user's Mac. A page goes in only
 // where its answer stands within what the app keeps of it, sources.MaxWhole.
@@ -15,7 +15,7 @@ var Tests = []Test{
 		Does:  "Asks 12 questions again that research left open, though the answer stood on a page it had opened, on a page of the story, or in what it had kept.",
 		Costs: "Costs nothing.", Seconds: 30, Cases: had,
 		try: func(ctx context.Context, l *Lab, s asked, c Case) (Outcome, error) {
-			return l.ask(ctx, s, c, c.Pages, false, Outcome{})
+			return l.ask(ctx, s, c, c.Pages, how{}, Outcome{})
 		},
 	},
 	{
@@ -24,6 +24,15 @@ var Tests = []Test{
 		Does:  "Searches GitHub for 15 questions with your key, its documents, pull requests, issues, projects and their last releases, and has research read what it finds. A page on GitHub answers 7 of them. For the other 8 none is known, so an answer there may be wrong.",
 		Costs: "Costs nothing.", Seconds: 55, Cases: onGitHub,
 		try: searchGitHub,
+	},
+	{
+		Key: "whole", Tab: "Whole pages",
+		Name:  "Does research find more in a whole page?",
+		Does:  "Asks the 12 questions of Already had again, of every sentence research has read, where today it is shown the six that share the rarest words with the question. Each is asked three times, to see whether its answer stays. The first counts.",
+		Costs: "Costs nothing.", Seconds: 25, Cases: had,
+		try: func(ctx context.Context, l *Lab, s asked, c Case) (Outcome, error) {
+			return l.ask(ctx, s, c, c.Pages, how{whole: true}, Outcome{})
+		},
 	},
 }
 
