@@ -38,10 +38,11 @@ it are the last five toasts the app showed, read back from the lines the
 window marked `"toast":true`, newest first, with Report on each.
 
 The report window has one field, for what happened, pictures attached
-under it, and **Report**. The report is one zip file on the Desktop,
-shown in Finder:
+under it, and **Report**. Both may be left empty, since the logs are often
+enough. The report is one zip file on the Desktop, shown in Finder:
 
-- what the person wrote, `what-happened.txt`
+- what the person wrote, `what-happened.txt`, left out when they wrote
+  nothing
 - the pictures attached, as `pictures/1.png` and on
 - the screen recordings attached, as `recordings/1.mov` and on, stored
   as they are, since they are squeezed already

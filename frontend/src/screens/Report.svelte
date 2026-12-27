@@ -22,14 +22,16 @@
   import DictateButton from "../components/Dictate.svelte";
   import { Undo } from "../lib/undo";
   import { afterRest } from "../lib/rest";
+  import { onePress } from "../lib/press";
 
   // Report a Problem, in the window Bugs in the sidebar opens: what the
   // person says happened, the pictures they attach, and one button that
   // puts it on the Desktop with the app's log, as the one file they send
-  // us. The Go side writes it and shows it in Finder, see report.go,
-  // bugs.go and docs/LOGGING.md. What is
-  // written and attached is a draft the Go side keeps until Report, so
-  // closing the window loses nothing.
+  // us. The words and the pictures may both be left out, since the log is
+  // often all we need. The Go side writes it and shows it in Finder, see
+  // report.go, bugs.go and docs/LOGGING.md. What is written and attached
+  // is a draft the Go side keeps until Report, so closing the window
+  // loses nothing.
 
   let what = $state("");
   let making = $state(false);
@@ -90,11 +92,10 @@
   });
   const order = (id: string) => Number(id.slice(1)) || 0;
 
-  // Whether there is nothing to report: no words and no pictures. Report
-  // and Clear are off then. Words still being written down
-  // after a dictation may be on their way, so Report waits for them
-  // rather than being off.
-  const nothing = $derived(!what.trim() && pictures.length === 0 && !d.hearing);
+  // Whether there is nothing to clear: no words and no pictures. Clear is
+  // off then and Report is not, since a report with nothing written still
+  // holds the logs, as Tim asked on 27 December 2026.
+  const nothing = $derived(!what.trim() && pictures.length === 0);
 
   // Clear empties the report, the words and every picture, once the box
   // over the page has asked. A report that turned out to be
@@ -328,9 +329,10 @@
   }
 
   // The draft from before, the window's last time open or the app's last
-  // run, and what a drop on the window attaches.
+  // run, and what a drop on the window attaches. Report waits for it.
+  let drafted: Promise<void> = Promise.resolve();
   onMount(() => {
-    api
+    drafted = api
       .reportDraft()
       .then((d) => {
         if (d.text && !what) {
@@ -360,11 +362,9 @@
     // are in it.
     if (d.hearing) log("report: Report waits for the last words of the dictation", { level: "info" });
     await d.writing;
-    // Nothing was said after all, so there is nothing to report.
-    if (!what.trim() && pictures.length === 0) {
-      making = false;
-      return;
-    }
+    // Pressed as the window opens, it waits for the words kept from
+    // before, or the report would go without them and let go of them.
+    await drafted;
     // Nothing is kept from here: the Go side lets go of the draft and
     // closes the window, which would otherwise keep the text again as it
     // went.
@@ -449,7 +449,8 @@
            before it is made. -->
       <span class="ask always">
         <Info label="How a report works" side="right">
-          Say what happened with the microphone, or type it. Enter or Escape keeps what you said, and Cmd+Z undoes it. Attach
+          Say what happened with the microphone, or type it, or leave it empty when the logs say enough. Enter or Escape
+          keeps what you said, and Cmd+Z undoes it. Attach
           screenshots or screen recordings with the paperclip, by dropping them on this window or by pasting them, up
           to ten of 10 MB each.
           What you write and attach stays here when you close the window, and Clear empties it all after asking, which Cmd+Z undoes. Report saves one zip file on the Desktop,
@@ -469,7 +470,7 @@
       >
         Clear
       </button>
-      <button bind:this={report} class="act primary report" onclick={make} disabled={nothing || making || d.listening || attaching}>
+      <button bind:this={report} class="act primary report" onclick={onePress(make)} disabled={making || d.listening || attaching}>
         {making ? "Making" : "Report"}
         <Rule on={making} />
       </button>

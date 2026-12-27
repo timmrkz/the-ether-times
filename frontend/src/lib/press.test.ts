@@ -10,6 +10,7 @@ const written = import.meta.glob(
     "../components/Story.svelte",
     "../components/ModelCard.svelte",
     "../components/ModelList.svelte",
+    "../screens/Report.svelte",
     "../screens/Settings.svelte",
     "../screens/Today.svelte",
   ],
@@ -57,6 +58,11 @@ describe("one press", () => {
     );
     expect(written["../components/ModelList.svelte"]).toMatch(
       /onclick=\{onePress\(\(\) => void cancel\(\)\)\}/,
+    );
+    // Pressed twice, Report would make a second report, with nothing in it
+    // but the logs.
+    expect(written["../screens/Report.svelte"]).toMatch(
+      /onclick=\{onePress\(make\)\}/,
     );
     // No button keeps a check of its own beside it.
     for (const [file, text] of Object.entries(written))
