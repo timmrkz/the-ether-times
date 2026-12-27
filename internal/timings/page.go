@@ -55,6 +55,8 @@ type Run struct {
 	Sources int `json:"sources"`
 	Found   int `json:"found"`
 	Judged  int `json:"judged"`
+	// Updated says it is the first start of a build.
+	Updated bool `json:"updated"`
 	// Model is how much of it the language model worked, and Waited how
 	// much more of it something waited while the model did nothing for it.
 	// What is left is everything else.
@@ -236,7 +238,7 @@ func (r *Reading) Page() Page {
 // ended takes in a run whose end is known, and lets go of its steps.
 func (r *Reading) ended(key string, g *going) {
 	b := g.begin
-	run := Run{Key: key, Name: b.Name, Began: b.Began.UnixMilli(), MS: b.MS, End: b.End, Build: b.Build, Story: b.Story, at: b.Began, batch: b.After == true}
+	run := Run{Key: key, Name: b.Name, Began: b.Began.UnixMilli(), MS: b.MS, End: b.End, Build: b.Build, Story: b.Story, at: b.Began, batch: b.After == true, Updated: b.Updated}
 	var model, waits, inLine []span
 	if does(b.Name) == Models {
 		// The language model loaded ahead of any ask is a run by itself.

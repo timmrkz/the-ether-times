@@ -306,8 +306,20 @@ What the steps are, each inside the one before it:
   and write the answer. What is left of an ask is the server getting to
   it. One that was stopped or failed has the first word it wrote as the
   line between the two, so its reading holds that rest too. The embedding model says start and ask, with how many `texts`.
+- **open the app** is each start of it, from macOS starting its program to
+  Today being on the screen, `updated` on the first start of a build: start
+  the program, set up the app, load the page, and draw the window, which is
+  how long it stood there empty, from the page being loaded, when Wails puts
+  the window up. In that one: bring up the window, until macOS says it is in
+  sight, wait for Today, the stories in the page, wait for a frame, WebKit
+  drawing the page at all, wait for the app, whose main thread the page's
+  word of that frame comes through, and wait for the screen, that frame being on it.
+  WebKit says the last on a Mac alone. One it did not say within 10 seconds
+  `failed`. The log's line, `Today is drawn for the first time`, has its
+  `span` and what the Mac did meanwhile. A start that is `running` for good
+  never showed Today.
 - **load the language model** is a run by itself when the app loads it ahead
-  of any ask, as it opens.
+  of any ask, once Today is on the screen.
 - **dictate**, from the press to the last words written down: open the
   microphone, load the speech model, and write down the rest, which is what
   a person waits for after Stop. One thrown away is stopped.
@@ -373,6 +385,17 @@ jq -c 'select(.story == "<id>") | {seq, at, act, note, undoes}' decisions.jsonl
   out with the reason, a draft kept from before, and the report made
   with how many characters and pictures, never what was written, and a
   brief or the decision log it had to go without, with why.
+- **The first drawing**, `window`: `Today is drawn for the first time`, a
+  `warn` from half a second of an empty window on. `empty_ms` is how long
+  it was empty, and `sight_ms`, `today_ms`, `frame_ms`, `heard_ms` and
+  `screen_ms` its parts, in the order of the timings. `main_thread_ms` is
+  the longer of the two answers the app's main thread was asked for. A long
+  `heard_ms` or `main_thread_ms` is that thread being busy.
+  `web_cpu_ms`, `gpu_cpu_ms` and `app_cpu_ms` are what WebKit's two processes
+  and the app worked from the window being in sight on, and
+  `memory_pressure` how short of memory the Mac was, 1 for not at all, 2
+  and 4 for more. The models are loaded after it, or 5 seconds after the
+  start at the latest, which has a line of its own.
 - **The store**, `store`: a brief that is damaged, by
   its id, and how many lines of the decision log are passed over and the
   number of the first. Never what the file holds.

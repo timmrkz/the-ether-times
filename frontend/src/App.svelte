@@ -5,6 +5,7 @@
   import { api, onAcknowledgements, onUndo, onShowUpdates, onQuit, onKeys, onDamaged, onSendStopped } from "./lib/api";
   import { nav, shell } from "./lib/state.svelte";
   import { shows } from "./lib/shows";
+  import { opened } from "./lib/opening";
   import { buildName, updatesDot, updates } from "./lib/updates.svelte";
   import { models, settingsDot } from "./lib/downloads.svelte";
   import Icon from "./components/Icon.svelte";
@@ -39,6 +40,11 @@
   // Which page shows, for the app's log, see lib/shows.ts.
   $effect(() => shows("page", nav.view.name));
   $effect(() => shows("sidebar", shell.pinned ? "kept open" : "a rail"));
+  // The app opens on Today, so it is open once Today is there, or says why
+  // not, see lib/opening.ts.
+  $effect(() => {
+    if (today.now || today.problem) opened();
+  });
   // What the sidebar opens over the app lies outside the
   // sidebar, so moving onto one is leaving the sidebar as far as the
   // pointer can tell, and so is the keyboard going into it. The sidebar

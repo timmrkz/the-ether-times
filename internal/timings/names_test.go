@@ -37,7 +37,7 @@ func TestEveryStepReadIsOneTheAppTimes(t *testing.T) {
 		}
 	}
 	for _, name := range []string{collecting, readSources, readSource, grouping, judging, judgeStory, researching, waitInLine, findSources,
-		writing, polishing, asking, waitForSlot, loading, readPrompt, writeAnswer, writeRest} {
+		writing, polishing, asking, waitForSlot, loading, readPrompt, writeAnswer, writeRest, opening, drawing} {
 		if !timed[name] {
 			t.Errorf("the page reads %q, which nothing in the app times", name)
 		}
@@ -67,7 +67,7 @@ func namesTimed(fn ast.Decl, timed map[string]bool) {
 			starts = f.Name == "startTimed"
 		case *ast.SelectorExpr:
 			in, ok := f.X.(*ast.Ident)
-			starts = ok && in.Name == "trace" && (f.Sel.Name == "Start" || f.Sel.Name == "Took")
+			starts = ok && in.Name == "trace" && (f.Sel.Name == "Start" || f.Sel.Name == "StartAt" || f.Sel.Name == "Took")
 		}
 		if !starts {
 			return true

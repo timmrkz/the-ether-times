@@ -523,3 +523,33 @@ func TestTheStepsOfOneRun(t *testing.T) {
 		t.Errorf("the steps are %q, want %q", got, want)
 	}
 }
+
+// The window that stood empty at a start of the app, as Tim saw it twice
+// after an update, is on a card of its own, and stands out against the
+// other starts by what it waited for. A tenth of a second more is seen by
+// nobody and is no news, and what the app holds of memory from its start
+// on is not laid on opening it.
+func TestAWindowThatStoodEmptyStandsOut(t *testing.T) {
+	t.Parallel()
+	f := &file{app: "a"}
+	mb := 200
+	f.mac = func(time.Time, string, bool) string { mb += 150; return fmt.Sprintf(`"app_mb":%d`, mb) }
+	slow := ""
+	for i, screen := range []int64{90, 100, 95, 1420, 190, 92} {
+		f.app, mb = fmt.Sprintf("a%d", i), 200
+		at := noon.Add(time.Duration(i-9) * time.Hour)
+		key := f.ran(at, opens(screen))
+		f.ran(at.Add(10*time.Minute), step{name: "write", ms: 20_000})
+		if screen == 1420 {
+			slow = key
+		}
+	}
+	p := page(t, "b", f)
+	m := measure(t, p, "window")
+	if len(m.Points) != 6 || m.Points[3].Value != 1500 || m.Points[3].Run != slow || !m.Points[3].Far || m.Points[4].Far {
+		t.Errorf("the card has %+v, want six starts, the fourth of 1500 ms alone far", m.Points)
+	}
+	if len(p.Out) != 1 || p.Out[0].Kind != Far || p.Out[0].Name != "window" || p.Out[0].Run != slow {
+		t.Errorf("%+v stands out, want the start with the empty window alone", p.Out)
+	}
+}

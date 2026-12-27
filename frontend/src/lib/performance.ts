@@ -71,6 +71,7 @@ const words: Record<string, { label: string; of: (p: Pick<MeasurePoint, "of">) =
   write: { label: "Write", of: () => "a story", up: "slower", down: "faster" },
   polish: { label: "Polish", of: () => "a card", up: "slower", down: "faster" },
   dictate: { label: "Dictate", of: () => "from Stop to the words", up: "slower", down: "faster" },
+  window: { label: "Opening the window", of: () => "empty until Today is drawn", up: "slower", down: "faster" },
   speed: { label: "Language model", of: () => "tokens a second", up: "faster", down: "slower" },
   slot: { label: "Waiting for the model", of: () => "of the time of its asks", up: "more", down: "less" },
   kept: { label: "Prompts read before", of: () => "of every prompt", up: "more", down: "less" },
@@ -198,9 +199,10 @@ export function outLine(o: Outlier, p: PerformancePage): OutLine {
 }
 
 // What a run was of, the second line of its row: the story, what a Collect
-// read and judged, or nothing.
+// read and judged, a start of the app after an update, or nothing.
 export function runOf(r: TimedRunRow, stories: Record<string, string>): string {
   if (r.story) return stories[r.story] ?? "";
+  if (r.updated) return "after an update";
   const parts = [r.sources ? counted(r.sources, "source") : "", r.judged ? `${counted(r.judged, "story", "stories")} judged` : ""];
   return parts.filter(Boolean).join(", ");
 }

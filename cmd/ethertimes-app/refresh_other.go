@@ -2,7 +2,10 @@
 
 package main
 
-import "unsafe"
+import (
+	"time"
+	"unsafe"
+)
 
 // refreshFree has nothing to do away from macOS: Chromium in WebView2 and
 // WebKitGTK update a page as often as the screen refreshes.
@@ -19,3 +22,8 @@ func backgroundOff(unsafe.Pointer) int { return backgroundLeft }
 // webProcesses is not asked away from macOS, where nobody reads what they
 // use.
 func webProcesses(unsafe.Pointer) (web, gpu int) { return 0, 0 }
+
+// nextPresented is not asked there either.
+func nextPresented(unsafe.Pointer, time.Duration) presented {
+	return presented{done: presentNotAsked, main: -1}
+}
