@@ -21,7 +21,8 @@ import (
 // Tried on 20 stories sent from 21 to 26 December 2026, 520 facts, each read
 // and put down as the story's own or not before its page was measured. Any fact
 // of the story lies closer than any other in 94 of 100 pairs. Held against the
-// headline alone, a fact by itself, it was 71.
+// headline alone, a fact by itself, it was 71. How the drafts came out on the
+// user's Mac is in docs/decisions/2026-12-27-facts-of-other-stories.md.
 
 // ownFrom is how close a page lies to its story from where its facts are the
 // story's. Set on 12 of the 20 stories, it keeps 94 % of their own facts and
@@ -30,8 +31,9 @@ const ownFrom = 0.40
 
 // middleOf is how many items of the brief give the middle of its points. News of
 // one trade all lies on one side of the space, so without it everything is
-// close to everything. 16 did as well as 256.
-const middleOf = 32
+// close to everything. 16 did as well as 256, and with fewer nothing is
+// measured: the middle of a few is about what those few are about.
+const middleOf, middleLeast = 32, 16
 
 // The most of the texts that are asked about: what a page or a post is about it
 // says at its start.
@@ -40,50 +42,65 @@ const (
 	ownItems              = 8
 )
 
-// Apart is a page that lies too far from its story, how close it is and how
-// many facts it gave.
-type Apart struct {
-	Page  string  `json:"page"`
-	Close float64 `json:"close"`
-	Facts int     `json:"facts"`
-}
-
-// OwnFacts is the research of s, a story of a brief of items, without the facts
-// of the pages that lie apart from it, and those pages. A page a bridge goes to
-// stays, and so does the reason: those were looked for, and often on a page about
-// something else. So does what answers the user's note, where its page lies close
-// to what the note asks. That a fact answers it only the language model says, and
-// in the user's run of 27 December 2026 it had closed "What are the details of the
-// Swarm postage batch?" with a standard for quantum safe wallets. All 6 of 24
-// drafts that still told of another matter told such an answer. What is left out
-// marks the background as untold, since it was written from it.
-func OwnFacts(ctx context.Context, embed Embed, items []store.Item, s store.Story) (store.Research, []Apart, error) {
-	found := *s.Research
-	var texts []string
-	said := slices.DeleteFunc(slices.Clone(items), func(it store.Item) bool {
-		return it.Kind == "finding" || strings.TrimSpace(meaningText(it)) == ""
-	})
-	for i := range min(middleOf, len(said)) {
-		texts = append(texts, runes.Prefix(meaningText(said[i*len(said)/min(middleOf, len(said))]), middleRunes))
-	}
-	middle := len(texts)
-	for _, it := range said {
-		if slices.Contains(s.Told(), it.ID) && len(texts) < middle+ownItems {
-			texts = append(texts, runes.Prefix(meaningText(it), ownRunes))
+// MarkApart is found, the research of s, a story of a brief of items, with each
+// fact marked whose page lies apart from the story, see store.Fact.Apart, and
+// each other one not. A page the story's items link to is its own, however far
+// it lies: "ethbench.ai" says little of the news it is the subject of. clean gives
+// a link as research writes a page.
+//
+// A fact that answers the user's note is the story's where its page lies close
+// to what the note asks. That it answers only the language model says, and in
+// the user's run of 27 December 2026 it had closed "What are the details of the
+// Swarm postage batch?" with a standard for quantum safe wallets. 6 of 24 drafts
+// told such an answer.
+//
+// With an error, without embed, or where the items say nothing to measure by,
+// found is as it was given.
+func MarkApart(ctx context.Context, embed Embed, items []store.Item, s store.Story, found store.Research, clean func(link string) string) (store.Research, error) {
+	var ownTexts []string
+	var others []store.Item
+	linked := map[string]bool{}
+	for _, it := range items {
+		says := it.Kind != "finding" && wordCount(it) > 0
+		if !slices.Contains(s.Told(), it.ID) {
+			if says {
+				others = append(others, it)
+			}
+			continue
+		}
+		if says && len(ownTexts) < ownItems {
+			ownTexts = append(ownTexts, runes.Prefix(meaningText(it), ownRunes))
+		}
+		linked[clean(it.URL)] = true
+		for _, link := range it.Links {
+			linked[clean(link)] = true
+		}
+		for _, l := range it.Linked {
+			linked[clean(l.URL)] = true
 		}
 	}
+	middle := min(middleOf, len(others))
+	var texts []string
+	for i := range middle {
+		texts = append(texts, runes.Prefix(meaningText(others[i*len(others)/middle]), middleRunes))
+	}
+	texts = append(texts, ownTexts...)
 	own := len(texts)
 	var pages []string
 	by := map[string][]string{}
 	for _, f := range found.Facts {
+		if linked[f.Page] {
+			continue
+		}
 		if by[f.Page] == nil {
 			pages = append(pages, f.Page)
 		}
 		by[f.Page] = append(by[f.Page], f.Words())
 	}
-	// Told from a dashboard's numbers alone, the story has no words to be near.
-	if own == middle || len(pages) == 0 {
-		return found, nil, nil
+	// Told from a dashboard's numbers or a link alone, the story has no words to
+	// be near.
+	if embed == nil || len(ownTexts) == 0 || middle < middleLeast || len(pages) == 0 {
+		return found, nil
 	}
 	for _, p := range pages {
 		texts = append(texts, runes.Prefix(strings.Join(by[p], " "), ownRunes))
@@ -95,25 +112,18 @@ func OwnFacts(ctx context.Context, embed Embed, items []store.Item, s store.Stor
 	}
 	points, err := embed(ctx, texts)
 	if err != nil {
-		return found, nil, err
+		return found, err
 	}
 	if len(points) != len(texts) {
-		return found, nil, fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(texts))
+		return found, fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(texts))
 	}
 	centre := sumOf(points[:middle], nil, 1/float64(middle))
 	story := unit(sumOf(points[middle:own], centre, 1))
 	// at is the point of the text i as seen from the middle.
 	at := func(i int) []float64 { return unit(sumOf(points[i:i+1], centre, 1)) }
-	var apart []Apart
-	for i, p := range pages {
-		if close := dot(at(own+i), story); close < ownFrom {
-			apart = append(apart, Apart{Page: p, Close: close})
-		}
-	}
-	// answers says f, a fact of the page apart[i], answers a question of the
-	// note its page is close to.
-	answers := func(i int, f store.Fact) bool {
-		page := at(own + slices.Index(pages, apart[i].Page))
+	// answers says the fact f of page answers a question of the note page is
+	// close to.
+	answers := func(f store.Fact, page []float64) bool {
 		for j, q := range noted {
 			if toldFor(q, f) && dot(page, at(asked+j)) >= ownFrom {
 				return true
@@ -121,19 +131,17 @@ func OwnFacts(ctx context.Context, embed Embed, items []store.Item, s store.Stor
 		}
 		return false
 	}
-	why, hasWhy := found.Why()
-	found.Facts = slices.DeleteFunc(slices.Clone(found.Facts), func(f store.Fact) bool {
-		i := slices.IndexFunc(apart, func(a Apart) bool { return a.Page == f.Page })
-		if i < 0 || hasWhy && f.ID == why.ID ||
-			slices.ContainsFunc(found.Bridges, func(b store.Bridge) bool { return b.Page == f.Page }) ||
-			answers(i, f) {
-			return false
+	found.Facts = slices.Clone(found.Facts)
+	for i, f := range found.Facts {
+		n := slices.Index(pages, f.Page)
+		if n < 0 || slices.ContainsFunc(f.Also, func(link string) bool { return linked[link] }) {
+			found.Facts[i].Apart = false
+			continue
 		}
-		apart[i].Facts++
-		found.Untold = true
-		return true
-	})
-	return found, slices.DeleteFunc(apart, func(a Apart) bool { return a.Facts == 0 }), nil
+		page := at(own + n)
+		found.Facts[i].Apart = dot(page, story) < ownFrom && !answers(f, page)
+	}
+	return found, nil
 }
 
 // sumOf is the sum of points, each of unit length once seen from centre, or as

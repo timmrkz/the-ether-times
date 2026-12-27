@@ -1491,25 +1491,6 @@ func nothingSaid(s store.Story, items map[string]store.Item, asked string) bool 
 // ErrNoModel is a drafting with no language model to ask.
 var ErrNoModel = errors.New("there is no language model to draft with. Choose one in Settings")
 
-// written is want drafts of s as asked, held to its sources, with s as the
-// model read it. note is what the user wrote on it, which the fact check
-// takes as a source, and pages those the note links to.
-func (e *Editor) written(ctx context.Context, s store.Story, in reading, set settings, want int, asked, note string, pages []store.Linked, r *Result) (store.Story, []store.Draft, error) {
-	read, err := e.wanted(ctx, named(s, in.tags), asked, r)
-	if err != nil {
-		return s, nil, err
-	}
-	drafts, err := e.round(ctx, set, want, r, read.Drafts, func(angles []Angle) Ask {
-		return DraftAsk(read, set.brief, set.style, in.blurbs, angles, set.words, in.today, in.items, in.names, asked, pages)
-	})
-	if err != nil {
-		return read, nil, err
-	}
-	return read, e.checked(ctx, r, drafts, func(drafts []store.Draft) factCheck {
-		return BackedCheck(read, drafts, in.items, in.names, note, pages)
-	}), nil
-}
-
 // Redraft writes a new round of drafts of the story id of the brief, as
 // Tim asked with asked, and gives the round, the links of his note that
 // could not be read, which the round keeps for the story's pane, and
@@ -1576,10 +1557,19 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 	under := typedInto(*s)
 	want := max(set.variants-len(under), 1)
 	var r Result
-	read, drafts, err := e.written(ctx, *s, in, set, want, asked, note, pages, &r)
+	read, err := e.wanted(ctx, named(*s, in.tags), asked, &r)
+	if err != nil {
+		return 0, nil, Result{}, err
+	}
+	drafts, err := e.round(ctx, set, want, &r, read.Drafts, func(angles []Angle) Ask {
+		return DraftAsk(read, set.brief, set.style, in.blurbs, angles, set.words, in.today, in.items, in.names, asked, pages)
+	})
 	if err != nil {
 		return 0, unread, r, err
 	}
+	drafts = e.checked(ctx, &r, drafts, func(drafts []store.Draft) factCheck {
+		return BackedCheck(read, drafts, in.items, in.names, note, pages)
+	})
 	// A Redraft called off while its facts were checked keeps nothing:
 	// checked gives the round unchecked to a collection that stops, but
 	// Tim stopped this one, and was told its drafts are thrown away.

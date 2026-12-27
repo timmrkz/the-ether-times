@@ -118,7 +118,7 @@ func (s *Story) Found() *Research {
 // ToTell says the background is still to be written from the facts there
 // are: a run was stopped before it wrote one, or since its facts changed.
 func (r *Research) ToTell() bool {
-	return len(r.Facts) > 0 && (r.Untold || r.Background == "")
+	return (r.Untold || r.Background == "") && slices.ContainsFunc(r.Facts, func(f Fact) bool { return !r.LeftOut(f) })
 }
 
 // Ran is one run of research: when it started, and when the drafts
@@ -249,6 +249,16 @@ type Fact struct {
 	// research.state.beside. Empty for a fact of the story's own news. Its
 	// bridge, where it has one, is in Research.Bridges.
 	Beside string `json:"beside,omitempty"`
+	// Apart says the embedding model puts the fact's page far from the story,
+	// see stories.MarkApart. It stays in the file, and no draft is given it,
+	// see Research.LeftOut.
+	Apart bool `json:"apart,omitempty"`
+}
+
+// LeftOut says the drafts of the story do without f: its page is about
+// something else, and no bridge goes to it, which joins two matters on purpose.
+func (r *Research) LeftOut(f Fact) bool {
+	return f.Apart && !slices.ContainsFunc(r.Bridges, func(b Bridge) bool { return b.Page == f.Page })
 }
 
 // OwnNews is r with the facts of the story's own news alone, without

@@ -129,6 +129,9 @@ type Run struct {
 	// open questions by, before its page is opened, see state.compare.
 	// Without it leads are weighed by the words they share.
 	Embed stories.Embed
+	// Apart marks the facts of found whose page is about something else, before
+	// what they come to is written, see the function Apart. nil marks none.
+	Apart func(ctx context.Context, found store.Research) (store.Research, error)
 	// Seek looks on the web for pages that answer one of open, the
 	// questions the story raised that the run could not answer, asked once
 	// a run, before its last turn, or when it would stop sooner, see
@@ -266,6 +269,10 @@ type Counts struct {
 	// TellFailed says the background and the sides were not written, see
 	// tell.
 	TellFailed bool
+	// Apart is how many facts lie on a page about something else, and
+	// ApartFailed says the embedding model could not say, so all stayed.
+	Apart       int
+	ApartFailed bool
 	// ShortFailed says a line of the history has no short answer, since the
 	// model's did not fit or said what its sentence does not.
 	ShortFailed bool

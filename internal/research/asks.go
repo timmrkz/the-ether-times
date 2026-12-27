@@ -532,11 +532,25 @@ const tellSchema = `{"type":"object","properties":{"background":{"type":"string"
 // most of what a sorting wrote. A run whose facts are as they were keeps
 // what there is, and so does an answer that does not fit, which c says.
 func (r Run) tell(ctx context.Context, st *state, c *Counts) error {
+	if r.Apart != nil || st.res.ToTell() {
+		r.doing(StepSorting, "")
+	}
+	if err := r.apart(ctx, st, c); err != nil {
+		return err
+	}
 	if !st.res.ToTell() {
+		if st.res.Untold {
+			// Every fact is of something else, so there is nothing to tell from.
+			st.res.Untold, st.res.Background, st.res.Sides = false, "", nil
+		}
 		return nil
 	}
-	r.doing(StepSorting, "")
 	read := cmp.Or(st.checked, st.toCheck())
+	if slices.ContainsFunc(st.res.Facts, st.res.LeftOut) {
+		// What was told before was told from them too.
+		st.res.Background, st.res.Sides = "", nil
+		read = st.fileOf(slices.DeleteFunc(slices.Clone(st.res.Facts), st.res.LeftOut))
+	}
 	got, err := ask[told](ctx, r.Model, "what the file comes to", stories.Ask{System: checkSystem, User: read, Then: tellAsk, Schema: tellSchema, MaxTokens: 1000})
 	if errors.Is(err, ErrNoFit) {
 		c.TellFailed = true
@@ -574,6 +588,43 @@ func (r Run) tell(ctx context.Context, st *state, c *Counts) error {
 
 // backgroundWords is what the background is, in the history of research.
 const backgroundWords = "Background for a newcomer"
+
+// Apart is Run.Apart for s, a story of a brief of items, by the points embed
+// gives.
+func Apart(embed stories.Embed, items []store.Item, s store.Story) func(context.Context, store.Research) (store.Research, error) {
+	return func(ctx context.Context, found store.Research) (store.Research, error) {
+		return stories.MarkApart(ctx, embed, items, s, found, clean)
+	}
+}
+
+// apart marks the facts of other matters, see Run.Apart. Where that fails they
+// all stay the story's, as they did before the app looked. Its error is that of
+// a run that was stopped.
+func (r Run) apart(ctx context.Context, st *state, c *Counts) error {
+	if r.Apart == nil {
+		return nil
+	}
+	marked, err := r.Apart(ctx, *st.res)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err != nil {
+		c.ApartFailed = true
+		return nil
+	}
+	// A background told from facts that are left out now, or without some that
+	// are back, is written again: in a file older than this look too.
+	if !slices.EqualFunc(marked.Facts, st.res.Facts, func(a, b store.Fact) bool { return a.Apart == b.Apart }) {
+		marked.Untold = true
+	}
+	*st.res = marked
+	for _, f := range marked.Facts {
+		if f.Apart {
+			c.Apart++
+		}
+	}
+	return nil
+}
 
 // saidBackground puts on the last run of res that its background could not
 // be written, and where it says so already, that it now is. One written at
@@ -767,12 +818,15 @@ func (r Run) stating(ctx context.Context, st *state) (map[int][]int, error) {
 
 // toCheck is the file with its questions and its facts, as the check of
 // the last turn reads it.
-func (st *state) toCheck() string {
+func (st *state) toCheck() string { return st.fileOf(st.res.Facts) }
+
+// fileOf is the file with its questions and facts.
+func (st *state) fileOf(facts []store.Fact) string {
 	var w strings.Builder
 	st.file(&w)
 	st.questions(&w)
 	w.WriteString("\nFacts by id:\n")
-	listFacts(&w, st.res.Facts)
+	listFacts(&w, facts)
 	return w.String()
 }
 

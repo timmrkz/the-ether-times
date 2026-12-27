@@ -96,7 +96,6 @@ The first, with the page only where a build has tests.
 frontend/src/screens/Laboratory.svelte     the page: Run the tests, what came of each
 cmd/ethertimes-app/laboratory.go           one run at a time, its state, the app's own parts
 internal/lab/                              the tests, their cases, a run, what a case is worth
-internal/stories/                          a story drafted again, with nothing kept
 internal/store/                            laboratory.json
 ```
 
@@ -162,64 +161,9 @@ its memory of sentences and the extra sentence a draft was handed went out. That
 sentences are found better by their meaning than whole posts by their words, 26
 of 29 against 18, still holds for whoever looks for them next.
 
-## The fifth test: a story drafted from its own facts alone
+## The fifth test, a story drafted from its own facts alone, answered and built
 
-The drafts of that run told of things that are not their story. Research finds
-pages by the words they share, and hands every fact to Write. For "Swarm is
-coming home to Ethereum" 28 of 29 facts were about something else, and 7 of its 8
-drafts told of a framework for swarms of AI agents. In six stories 16 of 36
-drafts told of another matter.
-
-Several ways to tell a story's own facts from the others were tried in a cloud
-session, on stories sent from 21 to 26 December. One reader put down 520 facts of
-20 of them as the story's own or not, before anything was measured. The number is
-how often a fact of the story comes before another one, where 50 is chance. The
-first five rows are the mean of 10 stories, the last is over every fact of the
-12 stories its line was set on.
-
-| Way | Of 100 |
-| --- | ---: |
-| the fact beside the headline, as points of the embedding model | 71 |
-| words the two share | 78 |
-| how much less surprised a small language model is by the fact after the headline | 80 |
-| points turned by what 128 past stories teach of which sentences belong together | 80 |
-| the points with the middle of the space taken out | 76 |
-| the whole page beside the whole post, with the middle taken out | 94 |
-
-- The last one won by what it compares, not by a cleverer model. Learning on top
-  of it added little, so nothing is learned.
-- On the 8 stories its line was not set on it is 95. The line keeps 82 % of their
-  own facts and leaves 88 % of the others.
-- It costs one call of the embedding model a story and asks the language model
-  nothing. It is `OwnFacts` in `internal/stories`.
-- It does not see two things of one kind: the two wallets of a story on a whale lie
-  as close as one would, and so do two deals of one company.
-
-Whether the drafts are better for it is what the test asks. Each of 6 stories is
-drafted twice as Write drafts it, `Editor.Trial`: from every fact, and from its
-own, with the background written again from those. Both go into
-`laboratory.json` and nowhere else. The page says how many facts were left out
-and shows no draft. Whoever wrote the test counts the drafts of each way that
-tell of another matter, without knowing the way. It holds if that number falls
-to a quarter or less and the drafts do not lose what the story itself says.
-
-It did not hold in the user's run of 27 December, one run and one reader: 7 of 24
-drafts told of another matter from every fact, and 6 of 24 from the story's own.
-All 6 told a fact that had stayed because research had it as an answer to the
-user's note. The language model alone says that a fact answers. It closed "What are
-the details of the Swarm postage batch?" with a standard for quantum safe wallets,
-whose page the embedding model puts at 0.10 from the story.
-
-So the two layers now check one another. The language model says what answers, and
-the answer counts where its page lies close to the story or to the question, by the
-same line. Of the pages said to answer a note in three stories the four wrong ones
-lie at 0.34 and less from their question, and the best right one at 0.72. The test
-drafts the two stories that failed again, and four it had not. A story takes about
-a minute.
-
-## What it does not say
-
-Each story is drafted once each way, so a difference on one story may be chance.
-The stories were chosen because they hold facts of other matters, so the count
-says how often leaving them out helps, and not how often the app needs it. The
-labels are one reader's.
+Research hands Write facts of other matters. Six stories were drafted from every
+fact and from their own. The first run failed and showed why, the second held, so
+the mechanism went into the app and the test out. See
+[its record](2026-12-27-facts-of-other-stories.md).

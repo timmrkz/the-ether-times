@@ -70,7 +70,7 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	sent = append(sent, aRun.Page())
 	// A build without tests, and one whose test drafted one story of two.
 	sent = append(sent, s.Laboratory())
-	aLaboratory(t, s, tellsBackground)
+	aLaboratory(t, s, answersAnything)
 	s.StartLaboratory()
 	s.laboratory.runs.Wait()
 	sent = append(sent, s.Laboratory())

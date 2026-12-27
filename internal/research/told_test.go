@@ -3,6 +3,7 @@ package research
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -229,6 +230,60 @@ func TestThePlanIsAskedOnlyForWhatIsUsed(t *testing.T) {
 			}
 		} else if c.room != 0 {
 			t.Errorf("with %d of its own open the plan may raise none, want %d", c.own, c.room)
+		}
+	}
+}
+
+// What a run comes to is told from the facts of the story alone, and not from
+// what was told before from all of them. A file from before the app looked is
+// told again though the run finds nothing new, and one already marked is not.
+// With no fact of the story left nothing is told, and where the embedding model
+// fails every fact stays.
+func TestTheBackgroundIsToldWithoutFactsOfOtherMatters(t *testing.T) {
+	t.Parallel()
+	const old, fresh = "A framework measures agents.", "A devnet tests a fork."
+	had := store.Research{Runs: 1, Core: "Devnet 3 started", Background: old, Sides: []store.Side{{Who: "The framework", Says: "It helps.", Facts: []int{2}}},
+		Facts: []store.Fact{{ID: 1, Quote: "Devnet 3 runs.", Page: "https://a.example/1", Kind: KindNews}, {ID: 2, Quote: "It has nine tasks.", Page: "https://b.example/1", Kind: KindNews}}}
+	known := clone(had)
+	known.Facts[1].Apart, known.Background, known.Sides = true, fresh, nil
+	marks := func(apart ...int) func(context.Context, store.Research) (store.Research, error) {
+		return func(_ context.Context, found store.Research) (store.Research, error) {
+			found = clone(found)
+			for i, f := range found.Facts {
+				found.Facts[i].Apart = slices.Contains(apart, f.ID)
+			}
+			return found, nil
+		}
+	}
+	for _, c := range []struct {
+		name         string
+		found        store.Research
+		apart        func(context.Context, store.Research) (store.Research, error)
+		asked, count int
+		want         string
+		failed       bool
+	}{
+		{"a file never looked at", had, marks(2), 1, 1, fresh, false},
+		{"a file marked before", known, marks(2), 0, 1, fresh, false},
+		{"every fact of another matter", had, marks(1, 2), 0, 2, "", false},
+		{"a model that fails", had, func(context.Context, store.Research) (store.Research, error) {
+			return store.Research{}, errors.New("gone")
+		}, 0, 0, old, true},
+	} {
+		s, items, read, m := clients(0)
+		s.Research = &c.found
+		m.tell = func(user string) string {
+			if strings.Contains(user, "nine tasks") || strings.Contains(user, "framework") || !strings.Contains(user, "Devnet 3 runs.") {
+				t.Errorf("%s: the background is told from %q", c.name, user)
+			}
+			return `{"background":"` + fresh + `","sides":[],"maker":""}`
+		}
+		res, got, err := Run{Model: m.ask, Read: read.read, Apart: c.apart}.Research(t.Context(), s, items)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if m.asks["tell"] != c.asked || got.Apart != c.count || got.ApartFailed != c.failed || res.Background != c.want || len(res.Facts) != 2 || res.ToTell() {
+			t.Errorf("%s: asked %d times, %d apart, failed %v, background %q, %d facts, to tell %v", c.name, m.asks["tell"], got.Apart, got.ApartFailed, res.Background, len(res.Facts), res.ToTell())
 		}
 	}
 }

@@ -166,7 +166,7 @@ func (l *laboratory) waits(on bool) {
 	l.unlockTell()
 }
 
-// newLab is the app's own parts for a run: its models and its drafting.
+// newLab is the app's own parts for a run, its models.
 func (s *EtherTimes) newLab() (*lab.Lab, error) {
 	e := s.editor()
 	if e.Model == nil {
@@ -175,7 +175,7 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 	embed, stop := e.Asking()
 	return &lab.Lab{
 		Store: s.store.data, Build: runningVersion(), Model: e.Model,
-		Embed: embed, Close: stop, Draft: e.Trial,
+		Embed: embed, Close: stop,
 		Turn: func(ctx context.Context) (func(), error) {
 			return s.researchTurn.takeBehind(ctx, func(int) {})
 		},

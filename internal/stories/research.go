@@ -153,13 +153,14 @@ func hasFact(r *store.Research, q store.Question) bool {
 }
 
 // answeredBy says the fact f of r answers question q of the note. The one
-// for the story's reason is answered by that alone, see store.Research.Why.
+// for the story's reason is answered by that alone, see store.Research.Why, and
+// none by a fact the drafts do without.
 func answeredBy(r *store.Research, q store.Question, f store.Fact) bool {
 	if q.Reason {
 		why, ok := r.Why()
 		return ok && why.ID == f.ID
 	}
-	return toldFor(q, f)
+	return toldFor(q, f) && !r.LeftOut(f)
 }
 
 // Answering is the facts of r that answer question q of the note.
@@ -315,14 +316,15 @@ func writeByBeside(w *strings.Builder, facts []store.Fact) {
 	}
 }
 
-// given is the facts of res its readers get: the story's own, and of those of
+// given is the facts of res its readers get, without those whose page is about
+// something else, see store.Research.LeftOut: the story's own, and of those of
 // other news the ones on a page a bridge between facts goes to and the ones that answer a
 // question other than why the story happened, see store.Research.Why. The rest stay in the file for the next run, which may find what
 // joins them: a sentence that names the story, like "Read next", joins
 // nothing by itself.
 func given(res *store.Research) []store.Fact {
 	return slices.DeleteFunc(slices.Clone(res.Facts), func(f store.Fact) bool {
-		return f.Beside != "" &&
+		return res.LeftOut(f) || f.Beside != "" &&
 			!slices.ContainsFunc(res.Bridges, func(b store.Bridge) bool { return !b.Reason && b.Page == f.Page }) &&
 			!slices.ContainsFunc(res.Questions, func(q store.Question) bool { return !q.Reason && toldFor(q, f) })
 	})

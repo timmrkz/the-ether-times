@@ -63,9 +63,9 @@ try {
   await model("release");
   await button("Run the tests").click();
   await button("Run again").waitFor();
-  await here.getByText("2 of 2 tried: 1 drafted twice, 1 nothing to leave out").waitFor();
+  await here.getByText("2 of 2 tried: 1 answered, 1 nothing to ask").waitFor();
   const rows = await here.locator("tbody tr").allInnerTexts();
-  expect(rows.length === 2 && /A fork is tested[\s\S]*Drafted twice[\s\S]*1 of 2 facts/.test(rows[0]) && /A client has a new name[\s\S]*Nothing to leave out[\s\S]*0 of 1 facts/.test(rows[1]), `the rows say ${JSON.stringify(rows)}`);
+  expect(rows.length === 2 && /A fork is tested[\s\S]*Answered[\s\S]*1 fact/.test(rows[0]) && /A client has a new name[\s\S]*Nothing to ask[\s\S]*none/.test(rows[1]), `the rows say ${JSON.stringify(rows)}`);
 
   say("What came of them is still there after another page and after the app is opened again");
   await goTo("Sources");

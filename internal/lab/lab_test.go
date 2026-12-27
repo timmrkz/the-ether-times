@@ -27,13 +27,7 @@ func opened(t *testing.T) (*store.Store, string) {
 		t.Fatal(err)
 	}
 	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
-		b.Items = []store.Item{{ID: "i", URL: "https://news.example/sweep", Title: "The sweep threshold is live", Text: "The sweep threshold is live."}, {ID: "j", URL: "https://news.example/other", Title: "A framework for agents"}}
-		b.Stories = []store.Story{{ID: "s", Headline: "The sweep threshold is live", Items: []string{"i"}, Research: &store.Research{
-			Core: "The threshold is live.", Background: "It is new.",
-			Facts: []store.Fact{
-				{ID: 1, Quote: "A framework measures how agents work.", Page: "https://news.example/other"},
-				{ID: 2, Quote: "Validators asked for it.", Page: "https://news.example/sweep"},
-				{ID: 3, Quote: "The sweep threshold went live on Monday.", Page: "https://news.example/sweep"}}}}}
+		b.Stories = []store.Story{{ID: "s", Headline: "The sweep threshold is live", Research: &store.Research{Core: "The threshold is live."}}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -51,13 +45,13 @@ func TestARunGoesOnWhereItWasStopped(t *testing.T) {
 	var tried []int
 	tests := []Test{{Key: "a", Cases: []Case{
 		{No: 1, Brief: brief, Story: "gone"}, {No: 2, Brief: brief, Story: "s"}, {No: 3, Brief: brief, Story: "s"}, {No: 4, Brief: brief, Story: "s"}},
-		try: func(ctx context.Context, _ *Lab, _ asked, c Case) (Outcome, error) {
-			tried = append(tried, c.No)
-			if c.No == 3 {
+		Try: func(ctx context.Context, _ *Lab, a Asked) (Outcome, error) {
+			tried = append(tried, a.Case.No)
+			if a.Case.No == 3 {
 				stop()
 				return Outcome{}, ctx.Err()
 			}
-			if c.No == 2 {
+			if a.Case.No == 2 {
 				return Outcome{}, errors.New("the page burst")
 			}
 			return Outcome{Came: Told}, nil
@@ -76,8 +70,8 @@ func TestARunGoesOnWhereItWasStopped(t *testing.T) {
 	if got := came(); got != "gone failed" || Last(st).Left(tests) != 2 {
 		t.Fatalf("a run stopped kept %q with %d left", got, Last(st).Left(tests))
 	}
-	tests[0].try = func(_ context.Context, _ *Lab, _ asked, c Case) (Outcome, error) {
-		tried = append(tried, c.No)
+	tests[0].Try = func(_ context.Context, _ *Lab, a Asked) (Outcome, error) {
+		tried = append(tried, a.Case.No)
 		return Outcome{Came: Told}, nil
 	}
 	for i, want := range []struct {

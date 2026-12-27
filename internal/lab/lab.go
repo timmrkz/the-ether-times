@@ -1,5 +1,5 @@
 // Package lab tries out on the user's Mac what no other machine can in the time:
-// a way of drafting, tried on past stories with its own language model. The
+// a new way of working, tried on past stories with its own language model. The
 // user asked for it on 27 December 2026: "a bunch of automated tests in the app as a separate page and step, so
 // that I can check out a pull request, run the tests, use the internet
 // connections that I have". The Laboratory runs them once they are pressed for,
@@ -38,7 +38,21 @@ type Test struct {
 	// the user's Mac before the test ever ran there.
 	Seconds int    `json:"seconds"`
 	Cases   []Case `json:"-"`
-	try     func(ctx context.Context, l *Lab, s asked, c Case) (Outcome, error)
+	// Says is what came of a case in the page's words, Head the head of the
+	// column of Outcome.Said, and Means what these words mean, behind the info
+	// mark.
+	Says  Words  `json:"says"`
+	Head  string `json:"head"`
+	Means string `json:"means"`
+	// Try tries one case with what l has. It writes to no story.
+	Try func(ctx context.Context, l *Lab, a Asked) (Outcome, error) `json:"-"`
+}
+
+// Words are a test's words for what came of a case, "" for what it never comes
+// to. Gone and Failed are said the same of every test.
+type Words struct {
+	Told  string `json:"told,omitempty"`
+	Whole string `json:"whole,omitempty"`
 }
 
 // Case is a story a test is tried on.
@@ -49,10 +63,9 @@ type Case struct {
 
 // What came of a case.
 const (
-	// Told is a story drafted in every way the test compares.
+	// Told is a story the test has its answer for.
 	Told = "told"
-	// Whole is a story all of whose facts are its own, so there is nothing to
-	// compare.
+	// Whole is a story the test finds nothing to try on.
 	Whole = "whole"
 	// Gone is a story no brief has any more, and Failed work that went wrong.
 	Gone   = "gone"
@@ -64,24 +77,11 @@ const (
 type Outcome struct {
 	No       int    `json:"no"`
 	Headline string `json:"headline"`
-	// Said is how many of its facts were left out, and Apart the pages they are
-	// from, see ownFacts.
-	Said  string          `json:"said,omitempty"`
-	Apart []stories.Apart `json:"apart,omitempty"`
-	Came  string          `json:"came"`
-	Why   string          `json:"why,omitempty"`
-	Ms    int64           `json:"ms"`
-	// Ways are its drafts, by each way they were written.
-	Ways []Way `json:"ways,omitempty"`
-}
-
-// Way is one way of drafting a story, by its name, the background it was drafted
-// from and the drafts it gave.
-type Way struct {
-	Name       string        `json:"name"`
-	Background string        `json:"background,omitempty"`
-	Drafts     []store.Draft `json:"drafts"`
-	Ms         int64         `json:"ms"`
+	// Said is what came of it in numbers.
+	Said string `json:"said,omitempty"`
+	Came string `json:"came"`
+	Why  string `json:"why,omitempty"`
+	Ms   int64  `json:"ms"`
 }
 
 // Kept is the last run, as it is kept: the build it ran on, and what came of
@@ -123,18 +123,16 @@ type Lab struct {
 	// Turn waits for the turn of the next case and gives it back, so the
 	// user's own research is never held up by more than one. Nil never waits.
 	Turn func(ctx context.Context) (func(), error)
-	// Draft drafts a story of a brief as Write would on a day.
-	Draft func(ctx context.Context, brief string, s store.Story, day time.Time) ([]store.Draft, error)
 }
 
-// asked is the story of a case.
-type asked struct {
-	brief string
-	// day is when the brief's collection ended.
-	day   time.Time
-	story store.Story
-	// items are those of its brief.
-	items []store.Item
+// Asked is the story of a case.
+type Asked struct {
+	Case Case
+	// Day is when the collection of its brief ended.
+	Day   time.Time
+	Story store.Story
+	// Items are those of its brief.
+	Items []store.Item
 }
 
 // Run runs the cases of tests that kept has nothing of, in their order, or all
@@ -188,7 +186,7 @@ func (l *Lab) one(ctx context.Context, t Test, c Case) (Outcome, error) {
 	s, err := l.find(c)
 	o := Outcome{Came: Gone}
 	if err == nil {
-		if o, err = t.try(ctx, l, s, c); err != nil {
+		if o, err = t.Try(ctx, l, s); err != nil {
 			o.Came = Failed
 		}
 	}
@@ -199,23 +197,23 @@ func (l *Lab) one(ctx context.Context, t Test, c Case) (Outcome, error) {
 	if err != nil {
 		o.Why = err.Error()
 	}
-	o.No, o.Headline, o.Ms = c.No, s.story.Headline, l.Store.Now().Sub(began).Milliseconds()
+	o.No, o.Headline, o.Ms = c.No, s.Story.Headline, l.Store.Now().Sub(began).Milliseconds()
 	return o, nil
 }
 
 // find is the story of c in the user's briefs. A story carried on since is
 // looked for where it went.
-func (l *Lab) find(c Case) (asked, error) {
+func (l *Lab) find(c Case) (Asked, error) {
 	home := l.Store.Home(c.Brief, c.Story)
 	b, err := l.Store.Brief(home)
 	if err != nil {
-		return asked{}, err
+		return Asked{}, err
 	}
 	i := slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.ID == c.Story })
 	if i < 0 || b.Stories[i].Found() == nil {
-		return asked{}, errors.New("no brief has this story's research any more")
+		return Asked{}, errors.New("no brief has this story's research any more")
 	}
-	return asked{brief: home, day: b.Window.To, story: b.Stories[i], items: b.Items}, nil
+	return Asked{Case: c, Day: b.Window.To, Story: b.Stories[i], Items: b.Items}, nil
 }
 
 // Left is how many cases of tests kept has nothing of.

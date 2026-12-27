@@ -5,7 +5,7 @@ import { columns, labView, pressed, summary } from "./laboratory";
 
 const now = new Date(2026, 11, 27, 15, 0);
 const outcome = (no: number, came: LabOutcome["came"], more: Partial<LabOutcome> = {}): LabOutcome => ({ no, came, headline: "A story", said: "28 of 29 facts", ms: 30_000, ...more });
-const one: LabTest = { key: "own", tab: "Own facts only", name: "Better?", does: "Drafts twice.", costs: "Costs nothing.", seconds: 30, cases: 12, came: [] };
+const one: LabTest = { key: "own", tab: "Own facts only", name: "Better?", does: "Drafts twice.", costs: "Costs nothing.", seconds: 30, cases: 12, came: [], says: { told: "Drafted twice", whole: "Nothing to leave out" }, means: "", head: "Left out" };
 const idle: Laboratory = { tests: [one, { ...one, key: "other", cases: 15, seconds: 55 }], running: false, stopping: false, waiting: false, done: 0, total: 27, seconds: 1185, ended: null, error: "" };
 
 describe("the Laboratory", () => {
@@ -34,7 +34,8 @@ describe("the Laboratory", () => {
 
   test("counts what came of a test, and says why where it failed", () => {
     expect(summary({ ...one, came: [outcome(1, "whole"), outcome(2, "told"), outcome(3, "told"), outcome(4, "failed")] })).toBe("4 of 12 tried: 2 drafted twice, 1 nothing to leave out, 1 failed");
-    const said = columns.find((c) => c.key === "said")?.words;
+    expect(summary({ ...one, says: { told: "Answered" }, came: [outcome(1, "gone"), outcome(2, "told")] })).toBe("2 of 12 tried: 1 answered, 1 gone");
+    const said = columns(one).find((c) => c.key === "said")?.words;
     expect(said?.(outcome(1, "told"))).toBe("28 of 29 facts");
     expect(said?.(outcome(1, "failed", { why: "the server is gone" }))).toBe("the server is gone");
   });

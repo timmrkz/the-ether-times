@@ -1015,6 +1015,12 @@ export interface Laboratory {
   error: string;
 }
 
+// What came of a case in a test's words.
+export interface LabWords {
+  told?: string;
+  whole?: string;
+}
+
 export interface LabTest {
   key: string;
   tab: string;
@@ -1022,6 +1028,11 @@ export interface LabTest {
   name: string;
   does: string;
   costs: string;
+  // What came of a case in the test's words, what they mean, and the head of
+  // the column that has it in numbers.
+  says: LabWords;
+  means: string;
+  head: string;
   // About how long a case takes.
   seconds: number;
   cases: number;
@@ -1031,15 +1042,11 @@ export interface LabTest {
 export interface LabOutcome {
   no: number;
   headline: string;
-  // How many of its facts were left out.
+  // What came of it in numbers.
   said?: string;
   came: "told" | "whole" | "gone" | "failed";
   why?: string;
   ms: number;
-  // The pages left out, and its drafts by the way they were written. The page shows none of them, so
-  // nobody picks between drafts knowing which are which.
-  apart?: unknown[];
-  ways?: unknown[];
 }
 
 export function onLaboratory(fn: (l: Laboratory) => void): () => void {
