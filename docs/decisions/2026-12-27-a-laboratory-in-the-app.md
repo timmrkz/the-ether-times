@@ -256,7 +256,8 @@ to the gist, so here it never sees the two together. Each detail of a sentence,
 who, whose, where, when and how much, is taken out and becomes a question. Each
 page alone answers it, in its own words. Then the two answers, a few words each,
 are compared without the page or the sentence: the same, less, or something
-else. A detail no page gives is a hole.
+else. The story's own items are pages too: a story told from a dashboard's
+number has it nowhere else, and every detail of one was a hole without them. A detail no page gives is a hole.
 
 Tried on four of the wrong sentences in a cloud session, one page each. Asked
 whose breach it was, the page gave the firm that had it, not the one the

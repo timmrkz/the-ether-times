@@ -54,23 +54,37 @@ func (b *Blank) filled() bool {
 	return slices.ContainsFunc(b.Fills, func(f Fill) bool { return f.Same >= sameAt })
 }
 
-// pageOf is a page, and what research kept of it.
+// pageOf is a page, and what the app kept of it.
 type pageOf struct {
 	link  string
 	words strings.Builder
 }
 
-// pagesOf are the pages behind facts, each with the facts it states, those
-// too that research kept from another page first.
-func pagesOf(facts []store.Fact) []*pageOf {
+// pagesOf are the pages of s: its own items first, since a story told from a
+// dashboard's numbers has them nowhere else, and then those behind its facts,
+// each with the facts it states, those too that research kept from another page
+// first.
+func pagesOf(s asked) []*pageOf {
 	var pages []*pageOf
-	for _, f := range facts {
+	says := func(link, words string) {
+		if words = strings.TrimSpace(words); words == "" {
+			return
+		}
+		i := slices.IndexFunc(pages, func(p *pageOf) bool { return p.link == link })
+		if i < 0 {
+			i, pages = len(pages), append(pages, &pageOf{link: link})
+		}
+		fmt.Fprintf(&pages[i].words, "- %s\n", words)
+	}
+	for _, it := range s.items {
+		if slices.Contains(s.story.Items, it.ID) {
+			says(it.URL, it.Title)
+			says(it.URL, it.Text)
+		}
+	}
+	for _, f := range s.story.Found().Facts {
 		for _, link := range append([]string{f.Page}, f.Also...) {
-			i := slices.IndexFunc(pages, func(p *pageOf) bool { return p.link == link })
-			if i < 0 {
-				i, pages = len(pages), append(pages, &pageOf{link: link})
-			}
-			fmt.Fprintf(&pages[i].words, "- %s\n", strings.TrimSpace(f.Before+" "+f.Words()))
+			says(link, f.Before+" "+f.Words())
 		}
 	}
 	return pages
@@ -99,10 +113,9 @@ func summed(r *store.Research) []string {
 // of s up in and has its pages fill them in, one page at a time.
 func fillBlanks(ctx context.Context, l *Lab, s asked, _ Case) (Outcome, error) {
 	o := Outcome{}
-	r := s.story.Found()
-	pages := pagesOf(r.Facts)
+	pages := pagesOf(s)
 	details, holes := 0, 0
-	for _, says := range summed(r) {
+	for _, says := range summed(s.story.Found()) {
 		c := Checked{Says: says}
 		var err error
 		if c.Blanks, err = l.blanks(ctx, says); err != nil {

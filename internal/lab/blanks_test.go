@@ -68,6 +68,7 @@ func fillsIn(t *testing.T, a stories.Ask) string {
 // A detail is given by the page that says the same of it, whichever it is, and
 // one no page gives, or only otherwise, is a hole. The background is not asked,
 // no page is once every detail is given, and the page is never shown the detail.
+// An item of another story is no page of this one.
 func TestADetailIsGivenOnlyByAPage(t *testing.T) {
 	t.Parallel()
 	facts := []store.Fact{
@@ -85,6 +86,10 @@ func TestADetailIsGivenOnlyByAPage(t *testing.T) {
 			research: store.Research{Core: "Alba sold Birch (1, 2).", Background: "Nobody Says This."},
 			came:     Told, said: "0 of 2 given by no page", fills: "Alba | Birch", asks: 5,
 		},
+		"only the story's own item gives it": {
+			research: store.Research{Core: "Falk sold Birch."},
+			came:     Told, said: "0 of 2 given by no page", fills: "Falk | Birch", asks: 6,
+		},
 		"another did it": {
 			research: store.Research{Core: "Emil sold Birch."},
 			came:     Hole, said: "1 of 2 given by no page", fills: "Alba, Dorn | Birch", asks: 7,
@@ -98,7 +103,12 @@ func TestADetailIsGivenOnlyByAPage(t *testing.T) {
 			t.Parallel()
 			st, brief := opened(t)
 			tc.research.Facts = facts
-			if err := st.UpdateBrief(brief, func(b *store.Brief) error { b.Stories[0].Research = &tc.research; return nil }); err != nil {
+			if err := st.UpdateBrief(brief, func(b *store.Brief) error {
+				b.Stories[0].Research = &tc.research
+				b.Items[0].Title, b.Items[0].Text = map[bool]string{true: "seller Falk."}[strings.Contains(tc.research.Core, "Falk")], ""
+				b.Items[1].Title = "seller Emil."
+				return nil
+			}); err != nil {
 				t.Fatal(err)
 			}
 			asks := 0
