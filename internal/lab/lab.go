@@ -59,11 +59,12 @@ type Words struct {
 }
 
 // Case is a story a test is tried on, or, with a Name, something else to try,
-// which needs no story.
+// which needs no story. From and To are the time a case about one asks for.
 type Case struct {
 	No           int
 	Brief, Story string
 	Name         string
+	From, To     time.Time
 }
 
 // What came of a case.
@@ -133,6 +134,15 @@ type Lab struct {
 	// Window opens a second window of the app, sees Today's kind of page
 	// drawn in it, and closes it.
 	Window func(ctx context.Context) (Drawn, error)
+	// Past reads what macOS wrote down of the app from from to to.
+	Past func(ctx context.Context, from, to time.Time) (Past, error)
+}
+
+// Past is what macOS wrote down of the app over a few seconds: Said in
+// numbers, and Trace line by line, none where it kept nothing.
+type Past struct {
+	Said  string
+	Trace []string
 }
 
 // Drawn is how a window came up.

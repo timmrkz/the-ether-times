@@ -72,7 +72,9 @@ shown in Finder:
   undo, in the order they came. A brief shows how a story ended, and this
   how it got there
 - what the Laboratory's tests gave, `laboratory.json`, once they were run:
-  each story tried and what came of it, of the last run and the four before it
+  each story tried and what came of it, of the last run and the four before it,
+  and, for a test of a start of the app, the lines macOS itself wrote down
+  about the app in those seconds, with no address and no folder's name
 
 Every name inside the zip is written one way, in small letters with a
 hyphen between words. Only the zip and the folder in it are called

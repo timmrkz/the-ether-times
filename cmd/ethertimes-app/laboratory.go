@@ -178,7 +178,7 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 	embed, stop := e.Asking()
 	return &lab.Lab{
 		Store: s.store.data, Build: runningVersion(), Model: e.Model,
-		Embed: embed, Close: stop, Window: tryWindow,
+		Embed: embed, Close: stop, Window: tryWindow, Past: pastStart,
 		Turn: func(ctx context.Context) (func(), error) {
 			return s.researchTurn.takeBehind(ctx, func(int) {})
 		},

@@ -179,3 +179,13 @@ the first one after a while was slow. A case can have a name in place of a
 story for it, and an outcome a trace that only a report carries: where WebKit's
 processes and the app were, function by function. See
 `cmd/ethertimes-app/trywindow.go`.
+
+## The seventh test, the slow starts read afterwards
+
+None of the windows tried that evening was slow, and a slow start cannot be
+ordered. But macOS keeps what every program wrote down for some days, WebKit's
+own steps included, so the two slow starts of that day are read from there,
+beside a fast one. A case can ask for a time of its own for it. A report
+carries only the lines about the app, with no address and no folder's name, and
+of the rest of macOS how many lines each part wrote. See
+`cmd/ethertimes-app/maclog.go`.

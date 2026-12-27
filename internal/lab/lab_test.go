@@ -120,3 +120,28 @@ func TestTheEmptyWindowIsTried(t *testing.T) {
 		t.Errorf("the windows came to %+v", came)
 	}
 }
+
+// Each start is asked for by its own seconds, one macOS let go of says so, and
+// what a report carries of the others is kept.
+func TestTheSlowStartsAreRead(t *testing.T) {
+	t.Parallel()
+	st, _ := opened(t)
+	var asked []string
+	l := &Lab{Store: st, Past: func(_ context.Context, from, to time.Time) (Past, error) {
+		asked = append(asked, from.In(store.Berlin).Format("15:04:05")+" "+to.Sub(from).String())
+		if len(asked) == 3 {
+			return Past{}, nil
+		}
+		return Past{Said: "3 lines", Trace: []string{"0.100 app"}}, nil
+	}}
+	if err := l.Run(t.Context(), []Test{slowStarts}, Kept{}, func(Kept) {}); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"16:59:39 3s", "18:12:41 3.5s", "18:12:48 1.5s"}; !slices.Equal(asked, want) {
+		t.Errorf("asked for %q, want %q", asked, want)
+	}
+	came := Last(st).Came["slowstarts"]
+	if len(came) != 3 || came[0].Came != Told || !slices.Equal(came[0].Trace, []string{"0.100 app"}) || came[2].Came != Whole {
+		t.Errorf("the starts came to %+v", came)
+	}
+}
