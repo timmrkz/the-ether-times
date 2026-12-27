@@ -241,6 +241,9 @@ type Counts struct {
 	// Compared is how many leads the embedding model compared with the
 	// story's news and its questions, and CompareFailed how often it failed.
 	Compared, CompareFailed int
+	// Undated is how many texts of the file lost a day no page gave to the
+	// one they gave it to, see state.undated.
+	Undated int
 	// Bridges is how many bridges the story has as the run ends, and
 	// BridgesFailed and ReasonFailed say the look for them, or for the
 	// one that says why it happened, went wrong, see findBridges.
@@ -527,7 +530,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	ran.Steps = append(ran.Steps, slices.Concat(st.steps(c), st.whenStep())...)
 	c.Bridges = len(res.Bridges)
 	c.Answer = st.soughtAnswer()
-	c.Compared, c.CompareFailed = st.compared, st.compareFailed
+	c.Compared, c.CompareFailed, c.Undated = st.compared, st.compareFailed, st.noDays
 	return res, c, nil
 }
 
@@ -1004,7 +1007,11 @@ func (r Run) open(ctx context.Context, st *state, p pick, read Read) reading {
 	// pages and is not dead: two dead pages close a question, and no
 	// page was read for this one.
 	if !st.aboutStory(p.lead, page) {
-		return reading{kept: store.Read{Print: print, Refused: page.refused, Note: "names nothing the story is about", Other: true}}
+		note := "names nothing the story is about"
+		if stories.OfAnother(st.from, page.Title, page.Text) {
+			note = "tells of another whale or wallet than the story"
+		}
+		return reading{kept: store.Read{Print: print, Refused: page.refused, Note: note, Other: true}}
 	}
 	got := reading{page: page, lines: linesOf(page.Title, page.Text), kept: store.Read{Print: print, Refused: page.refused}}
 	var asked string
