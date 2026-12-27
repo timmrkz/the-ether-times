@@ -73,7 +73,7 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	aLaboratory(t, s, answersTheDay)
 	s.StartLaboratory()
 	s.laboratory.runs.Wait()
-	sent = append(sent, s.Laboratory())
+	sent = append(sent, s.Laboratory(), searchedInVain(t, s))
 	sent = append(sent, licences, page, searches, tags, pasted, performance, timed, counted)
 	// A dashboard's row, with its map before the first walk.
 	s.kinds = collect.Readers(http.DefaultClient)

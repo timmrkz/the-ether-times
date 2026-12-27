@@ -3,12 +3,15 @@ package main
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"ethertimes/internal/lab"
+	"ethertimes/internal/sources/github"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -52,6 +55,27 @@ func answersTheDay(_ context.Context, a stories.Ask) (string, error) {
 		return `{"open":[{"question":1,"says":"3 March","facts":[1]}]}`, nil
 	}
 	return `{"open":[]}`, nil
+}
+
+// searchedInVain is the page after a search of GitHub that gave nothing, for a
+// question of aLaboratory.
+func searchedInVain(t *testing.T, s *EtherTimes) Laboratory {
+	t.Helper()
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"items":[]}`))
+	}))
+	t.Cleanup(srv.Close)
+	test := lab.Tests[1]
+	test.Cases = s.laboratory.tests[0].Cases[:1]
+	l := &lab.Lab{Store: s.store.data, GitHub: github.Reader{Client: srv.Client(), API: srv.URL},
+		Model: func(context.Context, stories.Ask) (string, error) {
+			return `{"searches":[{"in":"pulls","words":"fork"}]}`, nil
+		}}
+	var kept lab.Kept
+	if err := l.Run(t.Context(), []lab.Test{test}, kept, func(k lab.Kept) { kept = k }); err != nil {
+		t.Fatal(err)
+	}
+	return (&laboratory{tests: []lab.Test{test}}).view(Laboratory{}, kept)
 }
 
 func laboratoryWith(t *testing.T, answer stories.Model) *EtherTimes {
