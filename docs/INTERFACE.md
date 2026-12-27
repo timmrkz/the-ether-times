@@ -62,7 +62,7 @@ The query of the page tells the fake Go side what to pretend,
 | `?deaf` | Dictate hears nothing, and `?ends` stops by itself once the sentences are said |
 | `?makebuild` | a build made by make, which follows nothing until a channel is picked |
 | `?prgone` | a build of a pull request that was merged since, and is not on the list any more |
-| `?unbuilt` | a build to update to that is still being made |
+| `?unbuilt` | a build to update to that is still being made, `?unbuilt=waiting` for a Mac at GitHub, `?unbuilt=late` for longer than usual |
 | `?listfails` | the list of builds cannot be read |
 | `?updatesoff` | updating turned off |
 | `?canbuild` | a Mac with what a build needs, so the icon beside Check turns it over to Build on this Mac, and `?buildmode` that mode picked, a look building for a few seconds |

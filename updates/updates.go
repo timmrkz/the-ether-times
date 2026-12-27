@@ -29,6 +29,7 @@ import (
 	"io"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -239,6 +240,32 @@ func (l List) Find(channel string) (Build, bool) {
 		}
 	}
 	return Build{}, false
+}
+
+// putUp is how long a build takes from its signature, when its entry is
+// written, until that entry is on the release, the median of 149 publishes
+// of 25 to 27 December 2026.
+const putUp = 30 * time.Second
+
+// Usual is how long a build takes from the start of its run until the app
+// can find it, the median of the builds there are, one a channel, so it
+// keeps up with builds as they get slower or faster and asks nothing more
+// of GitHub. Zero when none says. A build that took less than a minute or
+// more than half an hour was published again or its times are wrong, and
+// is left out. The times are only ever said on the page: which build is
+// newer goes by Made and its own signature, see Order.
+func (l List) Usual() time.Duration {
+	var took []time.Duration
+	for _, b := range l.Channels {
+		if d := b.Published.Sub(b.Made); !b.Made.IsZero() && d >= time.Minute && d <= 30*time.Minute {
+			took = append(took, d+putUp)
+		}
+	}
+	if len(took) == 0 {
+		return 0
+	}
+	slices.Sort(took)
+	return (took[(len(took)-1)/2] + took[len(took)/2]) / 2
 }
 
 // Follow is the build of the channel followed: the one picked, or with

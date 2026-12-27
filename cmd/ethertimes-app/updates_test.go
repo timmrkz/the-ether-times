@@ -455,7 +455,7 @@ func TestAMergedPullRequestDownloadsNothing(t *testing.T) {
 type fakeGitHub struct {
 	mu     sync.Mutex
 	newest string
-	what   github.Coming
+	build  github.Build
 	err    error
 	pulls  interface {
 		Open(context.Context) ([]github.Pull, error)
@@ -475,9 +475,14 @@ type fakeGitHub struct {
 }
 
 func (f *fakeGitHub) says(newest string, what github.Coming, err error) {
+	f.saysBuild(newest, github.Build{What: what}, err)
+}
+
+// saysBuild is says with when each part of the build began.
+func (f *fakeGitHub) saysBuild(newest string, b github.Build, err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.newest, f.what, f.err = newest, what, err
+	f.newest, f.build, f.err = newest, b, err
 }
 
 func (f *fakeGitHub) Open(ctx context.Context) ([]github.Pull, error) {
@@ -518,11 +523,11 @@ func (f *fakeGitHub) State(_ context.Context, number int) (github.State, error) 
 	return st, nil
 }
 
-func (f *fakeGitHub) Coming(context.Context, string) (github.Coming, error) {
+func (f *fakeGitHub) Coming(context.Context, string) (github.Build, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.coming++
-	return f.what, f.err
+	return f.build, f.err
 }
 
 // With the GitHub token, the app asks GitHub itself whether the followed
@@ -572,6 +577,103 @@ func TestGitHubSaysWhetherANewerCommitIsBeingBuilt(t *testing.T) {
 	waitFor(t, c, "nothing", func(s UpdateState) bool { return s.Building == "" && s.Failed == "" })
 }
 
+// How long a build on its way still takes is said from the builds
+// published last, and worked out again on every look. Another channel's
+// build published meanwhile changes nothing of what is said of the commit
+// being built, only of the next one.
+func TestTheTimeABuildStillTakesIsSaid(t *testing.T) {
+	const newer, newest = "def5678abcdef0123456789abcdef0123456789a", "fed8765abcdef0123456789abcdef0123456789a"
+	cs := newChannelServer(t)
+	builds := [][3]string{{"main", "0.3.0-main.4", "main"}, {"pr-20", "0.3.0-pr20.9", "twenty"}}
+	// Both took nine and a half minutes until they were signed, so ten.
+	cs.made = map[string]time.Time{
+		"0.3.0-main.4": testNow.Add(-570 * time.Second),
+		"0.3.0-pr20.9": testNow.Add(-570 * time.Second),
+	}
+	cs.publish(t, builds...)
+	c, _ := newTestUpdating(t, cs, false)
+	cleanStaged(t, c)
+	c.after = never
+	gh := &fakeGitHub{pulls: cs}
+	c.github = gh
+	var on atomic.Int64
+	c.now = func() time.Time { return testNow.Add(time.Duration(on.Load())) }
+	onMac := func(commit string) {
+		gh.saysBuild(commit, github.Build{What: github.Building, Begun: testNow.Add(-time.Minute), OnMac: testNow}, nil)
+	}
+	left := func(what string, seconds int) {
+		t.Helper()
+		waitFor(t, c, what, func(s UpdateState) bool { return s.Building != "" && s.Left != nil && s.Left.Seconds == seconds })
+	}
+	onMac(newer)
+	_ = c.Follow("pr-20")
+	left("ten minutes but the wait for a Mac", 558)
+	waitDone(t, c, "ready", func(s UpdateState) bool { return s.Phase == "ready" })
+
+	// main's next build took twenty minutes, so the usual is fifteen.
+	cs.made["0.3.0-main.5"] = testNow.Add(-1170 * time.Second)
+	cs.publish(t, [3]string{"main", "0.3.0-main.5", "main"}, builds[1])
+	on.Store(int64(3 * time.Minute))
+	c.check()
+	left("three minutes less", 378)
+	// The look before has read main's new build, and this one still goes
+	// by what a build usually took when this one began.
+	on.Store(int64(4 * time.Minute))
+	c.check()
+	left("a minute less", 318)
+	// GitHub answers nothing once, and then not when the build began.
+	gh.says("", github.Nothing, errors.New("GitHub answered 503"))
+	c.check()
+	waitFor(t, c, "nothing while GitHub is not answering", func(s UpdateState) bool { return s.Building == "" })
+	on.Store(int64(5 * time.Minute))
+	onMac(newer)
+	c.check()
+	left("still by the ten minutes it began with", 258)
+	gh.says(newer, github.Building, nil)
+	on.Store(int64(5*time.Minute + 30*time.Second))
+	c.check()
+	left("by when it was said to begin before", 228)
+
+	on.Store(0)
+	onMac(newest)
+	c.check()
+	left("fifteen minutes but the wait for a Mac", 837)
+
+	// Another channel picked shows nothing of this one's build from the
+	// pick on, which the rule of Check drew until GitHub answered.
+	var mu sync.Mutex
+	var picked []UpdateState
+	was := c.emit
+	c.emit = func(s UpdateState) {
+		mu.Lock()
+		if s.Picked == "main" && s.Phase == "checking" {
+			picked = append(picked, s)
+		}
+		mu.Unlock()
+		was(s)
+	}
+	gh.says("", github.Nothing, github.ErrNoKey)
+	_ = c.Follow("main")
+	waitDone(t, c, "main is ready", func(s UpdateState) bool { return s.Phase == "ready" })
+	mu.Lock()
+	if len(picked) == 0 {
+		t.Error("the pick was not shown")
+	}
+	for _, s := range picked {
+		if s.Building != "" || s.Left != nil {
+			t.Errorf("main picked, %s is said to be built with %+v left", s.Building, s.Left)
+		}
+	}
+	mu.Unlock()
+	gh.says(newest, github.Building, nil)
+	_ = c.Follow("pr-20")
+	waitDone(t, c, "pr-20 is ready again", func(s UpdateState) bool { return s.Phase == "ready" && s.Building == newest })
+
+	gh.says(newest, github.Failed, nil)
+	c.check()
+	waitFor(t, c, "nothing left of a build that failed", func(s UpdateState) bool { return s.Failed == newest && s.Left == nil })
+}
+
 // What GitHub said of one channel says nothing of another: once main is
 // picked, nothing is said of main until GitHub answers for it. An answer from an ask started before the newest
 // that answered is not taken either.
@@ -582,7 +684,7 @@ func TestGitHubsAnswerIsOfItsChannel(t *testing.T) {
 		{Channel: "main", Commit: "abc1234"},
 		{Channel: "pr-20", Commit: "abc1234"},
 	}}
-	c.coming = comingFact{channel: "pr-20", commit: newer, what: github.Building, ok: true, ask: 2}
+	c.coming = comingFact{channel: "pr-20", commit: newer, build: github.Build{What: github.Building}, ok: true, ask: 2}
 	s := UpdateState{Picked: "pr-20"}
 	c.factsLocked(&s)
 	if s.Building != newer {

@@ -509,3 +509,36 @@ func TestABuildOfferedAsAnotherIsRefused(t *testing.T) {
 		t.Error("the build was downloaded before it was refused")
 	}
 }
+
+// How long a build usually takes is the median of the builds there are,
+// with the time until the release has it, and none whose times cannot be
+// those of one build counts: one published again an hour later, one from
+// before the time its run began was written.
+func TestHowLongABuildUsuallyTakes(t *testing.T) {
+	t.Parallel()
+	signed := time.Date(2026, 12, 27, 20, 52, 27, 0, time.UTC)
+	took := func(minutes ...int) List {
+		var l List
+		for _, m := range minutes {
+			l.Channels = append(l.Channels, Build{Made: signed.Add(-time.Duration(m) * time.Minute), Published: signed})
+		}
+		return l
+	}
+	for _, c := range []struct {
+		name string
+		list List
+		want time.Duration
+	}{
+		{"none", List{}, 0},
+		{"one", took(5), 330 * time.Second},
+		{"the middle of three", took(12, 5, 6), 390 * time.Second},
+		{"between the middle two of four", took(4, 5, 7, 20), 390 * time.Second},
+		{"one published again an hour later", took(60, 5), 330 * time.Second},
+		{"times the wrong way round", took(-5), 0},
+		{"no time its run began", List{Channels: []Build{{Published: signed}}}, 0},
+	} {
+		if got := c.list.Usual(); got != c.want {
+			t.Errorf("%s: %s, want %s", c.name, got, c.want)
+		}
+	}
+}
