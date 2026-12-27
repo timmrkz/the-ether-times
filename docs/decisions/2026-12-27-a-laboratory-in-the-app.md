@@ -201,9 +201,21 @@ own, with the background written again from those. Both go into
 `laboratory.json` and nowhere else. The page says how many facts were left out
 and shows no draft. Whoever wrote the test counts the drafts of each way that
 tell of another matter, without knowing the way. It holds if that number falls
-to a quarter or less and the drafts do not lose what the story itself says. It
-takes about 80 s a story, 8 minutes in all, reckoned from the 32 s a drafting took
-in the run before.
+to a quarter or less and the drafts do not lose what the story itself says.
+
+It did not hold in the user's run of 27 December, one run and one reader: 7 of 24
+drafts told of another matter from every fact, and 6 of 24 from the story's own.
+All 6 told a fact that had stayed because research had it as an answer to the
+user's note. The language model alone says that a fact answers. It closed "What are
+the details of the Swarm postage batch?" with a standard for quantum safe wallets,
+whose page the embedding model puts at 0.10 from the story.
+
+So the two layers now check one another. The language model says what answers, and
+the answer counts where its page lies close to the story or to the question, by the
+same line. Of the pages said to answer a note in three stories the four wrong ones
+lie at 0.34 and less from their question, and the best right one at 0.72. The test
+drafts the two stories that failed again, and four it had not. A story takes about
+a minute.
 
 ## What it does not say
 

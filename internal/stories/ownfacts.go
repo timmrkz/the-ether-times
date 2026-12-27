@@ -50,9 +50,13 @@ type Apart struct {
 
 // OwnFacts is the research of s, a story of a brief of items, without the facts
 // of the pages that lie apart from it, and those pages. A page a bridge goes to
-// stays, and so do the reason and what answers the user's note: those were
-// looked for, and often on a page about something else. What is
-// left out marks the background as untold, since it was written from it.
+// stays, and so does the reason: those were looked for, and often on a page about
+// something else. So does what answers the user's note, where its page lies close
+// to what the note asks. That a fact answers it only the language model says, and
+// in the user's run of 27 December 2026 it had closed "What are the details of the
+// Swarm postage batch?" with a standard for quantum safe wallets. All 6 of 24
+// drafts that still told of another matter told such an answer. What is left out
+// marks the background as untold, since it was written from it.
 func OwnFacts(ctx context.Context, embed Embed, items []store.Item, s store.Story) (store.Research, []Apart, error) {
 	found := *s.Research
 	var texts []string
@@ -84,6 +88,11 @@ func OwnFacts(ctx context.Context, embed Embed, items []store.Item, s store.Stor
 	for _, p := range pages {
 		texts = append(texts, runes.Prefix(strings.Join(by[p], " "), ownRunes))
 	}
+	asked := len(texts)
+	noted := slices.DeleteFunc(slices.Clone(found.Questions), func(q store.Question) bool { return !noteAsks(q) })
+	for _, q := range noted {
+		texts = append(texts, runes.Prefix(q.Text, middleRunes))
+	}
 	points, err := embed(ctx, texts)
 	if err != nil {
 		return found, nil, err
@@ -93,22 +102,31 @@ func OwnFacts(ctx context.Context, embed Embed, items []store.Item, s store.Stor
 	}
 	centre := sumOf(points[:middle], nil, 1/float64(middle))
 	story := unit(sumOf(points[middle:own], centre, 1))
+	// at is the point of the text i as seen from the middle.
+	at := func(i int) []float64 { return unit(sumOf(points[i:i+1], centre, 1)) }
 	var apart []Apart
 	for i, p := range pages {
-		at, close := unit(sumOf(points[own+i:own+i+1], centre, 1)), 0.0
-		for j := range at {
-			close += at[j] * story[j]
-		}
-		if close < ownFrom {
+		if close := dot(at(own+i), story); close < ownFrom {
 			apart = append(apart, Apart{Page: p, Close: close})
 		}
+	}
+	// answers says f, a fact of the page apart[i], answers a question of the
+	// note its page is close to.
+	answers := func(i int, f store.Fact) bool {
+		page := at(own + slices.Index(pages, apart[i].Page))
+		for j, q := range noted {
+			if toldFor(q, f) && dot(page, at(asked+j)) >= ownFrom {
+				return true
+			}
+		}
+		return false
 	}
 	why, hasWhy := found.Why()
 	found.Facts = slices.DeleteFunc(slices.Clone(found.Facts), func(f store.Fact) bool {
 		i := slices.IndexFunc(apart, func(a Apart) bool { return a.Page == f.Page })
 		if i < 0 || hasWhy && f.ID == why.ID ||
 			slices.ContainsFunc(found.Bridges, func(b store.Bridge) bool { return b.Page == f.Page }) ||
-			slices.ContainsFunc(found.Questions, func(q store.Question) bool { return noteAsks(q) && toldFor(q, f) }) {
+			answers(i, f) {
 			return false
 		}
 		apart[i].Facts++
@@ -136,6 +154,15 @@ func sumOf(points [][]float32, centre []float64, by float64) []float64 {
 		for i := range at {
 			sum[i] += at[i] * by
 		}
+	}
+	return sum
+}
+
+// dot is how close two points of unit length are.
+func dot(a, b []float64) float64 {
+	sum := 0.0
+	for i := range a {
+		sum += a[i] * b[i]
 	}
 	return sum
 }

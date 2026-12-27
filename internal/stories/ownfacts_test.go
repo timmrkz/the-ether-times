@@ -29,8 +29,9 @@ func swarmed(_ context.Context, texts []string) ([][]float32, error) {
 }
 
 // The facts of a page about something else are left out, by the page and not by
-// the fact. What was looked for stays whatever its page is about: the reason,
-// what a bridge goes to and what answers the note.
+// the fact. What was looked for stays whatever its page is about: the reason and
+// what a bridge goes to. What answers the note stays where its page is about what
+// the note asks, and goes where only the language model said that it answers.
 func TestFactsOfPagesAboutSomethingElseAreLeftOut(t *testing.T) {
 	t.Parallel()
 	items := []store.Item{{ID: "a", Text: "The storage network comes home."}, {ID: "b", Text: "A swarm of agents wrote a parser."}, {ID: "c", Text: "Prices fell."}, {ID: "d", Kind: "finding", Text: "storage"}}
@@ -42,10 +43,14 @@ func TestFactsOfPagesAboutSomethingElseAreLeftOut(t *testing.T) {
 		{ID: 5, Quote: "The agents asked for it.", Page: "https://why.example"},
 		{ID: 6, Quote: "The agents pay for it.", Page: "https://bridge.example"},
 		{ID: 7, Quote: "The agents are from Zug.", Page: "https://note.example"},
+		{ID: 8, Quote: "Agents sign with new keys.", Page: "https://wrong.example"},
 	}
 	s := store.Story{ID: "s", Items: []string{"a"}, Research: &store.Research{Background: "Told from all of them.", Facts: facts,
-		Bridges:   []store.Bridge{{Reason: true, Fact: 5, Page: "https://why.example"}, {Page: "https://bridge.example"}},
-		Questions: []store.Question{{ID: 1, Text: "Where are they from?", Note: true, State: store.QuestionAnswered, Answer: []int{7}}}}}
+		Bridges: []store.Bridge{{Reason: true, Fact: 5, Page: "https://why.example"}, {Page: "https://bridge.example"}},
+		Questions: []store.Question{
+			{ID: 1, Text: "Where are the agents from?", Note: true, State: store.QuestionAnswered, Answer: []int{7}},
+			{ID: 2, Text: "How is the storage paid for?", Note: true, State: store.QuestionAnswered, Answer: []int{8}},
+		}}}
 	kept, apart, err := OwnFacts(context.Background(), swarmed, items, s)
 	if err != nil {
 		t.Fatal(err)
@@ -57,10 +62,10 @@ func TestFactsOfPagesAboutSomethingElseAreLeftOut(t *testing.T) {
 	if !slices.Equal(ids, []int{1, 2, 5, 6, 7}) || !kept.ToTell() {
 		t.Errorf("kept %v, its background to be told again %v", ids, kept.ToTell())
 	}
-	if len(apart) != 1 || apart[0].Page != "https://other.example" || apart[0].Facts != 2 || apart[0].Close >= ownFrom {
+	if len(apart) != 2 || apart[0].Page != "https://other.example" || apart[0].Facts != 2 || apart[0].Close >= ownFrom || apart[1].Page != "https://wrong.example" {
 		t.Errorf("apart are %+v", apart)
 	}
-	if len(s.Research.Facts) != 7 || s.Research.Untold {
+	if len(s.Research.Facts) != 8 || s.Research.Untold {
 		t.Error("the story's own research was changed")
 	}
 }

@@ -48,14 +48,14 @@ try {
 
   say("The Laboratory, in the sidebar of a build with tests, says how long they take and what they cost before anything runs");
   await goTo("Laboratory");
-  await here.getByText("About 3 min, costs nothing").waitFor();
-  await here.getByText("2 to try, about 3 min").waitFor();
+  await here.getByText("About 2 min, costs nothing").waitFor();
+  await here.getByText("2 to try, about 2 min").waitFor();
 
   say("Run the tests says Running at once, and pressed again it stops with what it had");
   await model("hold-all");
   await button("Run the tests").click();
   await button("Running").waitFor();
-  await here.getByText("0 of 2, about 3 min left").waitFor();
+  await here.getByText("0 of 2, about 2 min left").waitFor();
   await button("Running").click();
   await button("Run the tests").waitFor();
 
