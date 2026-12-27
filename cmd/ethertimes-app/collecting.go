@@ -609,9 +609,9 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 }
 
 // afterCollect is what the app does by itself to brief once a Collect's
-// work on the stories ran through, see review.AutoQueue. A finding is
-// carried through istore.FreshDays briefs, so the app looks that far back
-// for an act on it before it queues one. A story the app takes into the
+// work on the stories ran through, see review.AutoQueue. A story in
+// Queued goes along for istore.FreshDays, so the app looks that many briefs
+// back for an act on an item before it queues one. A story the app takes into the
 // brief is researched and drafted, see tookIn.
 func (s *EtherTimes) afterCollect(brief string) (review.Queued, error) {
 	q, err := s.review.AutoQueue(brief, istore.FreshDays)

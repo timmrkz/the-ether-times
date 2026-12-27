@@ -1461,7 +1461,7 @@ func (b *Brief) Out() bool {
 
 // Used is the items b is done with: those of the stories it ran, or may
 // have run, see copied, and those Tim rejected, told of each, see
-// Story.Told. What a brief that went out did not use is still news,
+// Story.Told. A post Tim bookmarked that a brief did not use still counts,
 // see collect's carry.
 func (b *Brief) Used() map[string]bool {
 	used := map[string]bool{}
@@ -1539,9 +1539,7 @@ func dayOf(to time.Time) time.Time { return to.In(Berlin) }
 // before the brief takes no new items, see stories.Plan, the app picks
 // none, and one in Queued goes back to Rejected after a Collect, as
 // does one that waited that many days there, see review.AutoQueue, so
-// the next brief starts without it. A finding is offered in that many
-// briefs, see collect's carry, and none older is collected, see
-// sources.Request.Fresh. See Aged.
+// the next brief starts without it. See Aged.
 const FreshDays = 3
 
 // DatedBehind is how many days later than a post a finding or a hack grows

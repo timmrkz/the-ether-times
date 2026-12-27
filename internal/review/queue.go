@@ -38,7 +38,7 @@ type Queued struct {
 // All are the app's acts, and Z takes each back. No item of a story the
 // log names, in brief or in the briefs before it back counts, is queued
 // by itself again, so a story Tim took back or acted on stays where he
-// left it while a finding is carried from brief to brief. A brief that
+// left it, also as Queued goes along into the next brief. A brief that
 // went out changes nothing, and one being sent is waited for, since a
 // send that fails leaves it open. The review's lock is held from the picks to
 // the acts, so no act of Tim's comes between them. See

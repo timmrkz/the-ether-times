@@ -159,9 +159,8 @@ smallest week's move he took in was 14 %.
   through `sources.Request.Bars`. A row whose share is under it can
   still be told for a week far from the rest. A move rare in a chart's
   own history, a record and a new leader have no bar.
-- `carry` does not offer a share under the bar again. It cannot tell a
-  week a walk brought from a rare one, so a small week offered before is
-  offered for up to four briefs more.
+- Until 27 December 2026 `carry` did not offer a share under the bar again,
+  and since then it offers no finding again.
 
 The report's briefs give a bar of 22 points for a share, and 14 % for a
 week. Every one of the 11 shares on the brief of 21 December is under it.

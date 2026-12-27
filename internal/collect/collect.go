@@ -22,9 +22,7 @@
 // and only what its last ask gave is kept: one line of health a
 // collection. A page a source does not have is not asked for again.
 //
-// The findings of the last briefs that no brief ran are offered again,
-// see docs/decisions/2026-12-12-stories-told-by-numbers.md, and what the
-// items' links lead to is read through the kinds that follow them, each
+// What the items' links lead to is read through the kinds that follow them, each
 // link once a brief, see docs/decisions/2026-12-11-what-a-link-leads-to.md.
 // The links left over are read first by the next collection, and work
 // that can wait only fills the time the sources take, see
@@ -273,8 +271,8 @@ type Result struct {
 	Found   int    `json:"found"`
 	// Failed is how many sources failed, each said in its health.
 	Failed int `json:"failed"`
-	// Carried is how many findings of the last briefs no brief ran were
-	// offered again, see carry.
+	// Carried is how many posts Tim bookmarked came from the briefs before,
+	// see carry.
 	Carried int `json:"carried"`
 	// Followed is what became of the links of the new items, see
 	// follow.go.
@@ -356,7 +354,7 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	if err != nil {
 		return Result{}, err
 	}
-	carried, err := c.carry(brief, bars)
+	carried, err := c.carry(brief)
 	if err != nil {
 		return Result{}, err
 	}

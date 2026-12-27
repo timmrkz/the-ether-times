@@ -7,28 +7,26 @@ import (
 	"ethertimes/internal/store"
 )
 
-// carry offers the findings of the last briefs again in the open brief,
-// and says how many. A number that stood out is news for some days, not
-// only on its day, so one no brief ran and Tim did not reject comes
-// back, to be grouped and judged with that day's news, in at most
-// store.FreshDays briefs, the one it came in first. One of a place a
-// brief held, in the store.PlaceRests briefs before the one it came in or
-// since, is no news: it was shown once, at the foot, see
-// stories.byNumbers, and does not come back, and nor does one whose
-// numbers are too old, store.Brief.OldItem, or a share of a top
-// that moved less than Tim takes, see store.Bars. See
-// docs/decisions/2026-12-12-stories-told-by-numbers.md.
+// carry takes into the open brief each post Tim bookmarked that one of the
+// briefs before it, as far back as store.FreshDays, took in too late to use,
+// as one published during a Collect, and says how many.
 //
-// A brief is only made once the one before it went out or its day was
-// over, see store.Brief.Over, so the briefs before the open one are all
-// done with, and a finding still offered is in every brief from its first
-// on: one in the store.FreshDays-th brief before the open one was offered
-// store.FreshDays times. Which items a brief used is the brief's to say,
-// Brief.Used.
-func (c *Collector) carry(open store.Brief, bars store.Bars) (int, error) {
+// Nothing else of an earlier brief comes along by itself. A number of a
+// dashboard did until 27 December 2026, for up to five briefs, and Tim said
+// then that an old number is not to be reported again on a new day: only a
+// new reading is. One he or the app put into Queued goes along with its
+// story, see store.OpenBrief. See
+// docs/decisions/2026-12-12-stories-told-by-numbers.md.
+func (c *Collector) carry(open store.Brief) (int, error) {
 	ids, err := c.Store.Briefs()
 	if err != nil {
 		return 0, err
+	}
+	// What is done with: an item the open brief has, and one a brief used,
+	// see store.Brief.Used.
+	done := map[string]bool{}
+	for _, it := range open.Items {
+		done[it.ID] = true
 	}
 	var before []store.Brief
 	for i := len(ids) - 1; i >= 0 && len(before) < store.FreshDays; i-- {
@@ -43,65 +41,30 @@ func (c *Collector) carry(open store.Brief, bars store.Bars) (int, error) {
 			return 0, err
 		}
 		before = append(before, b)
-	}
-	// What is done with: a finding the open brief has, one a brief ran,
-	// or whose story Tim rejected or that covers a story that ran with
-	// nothing new, and one that came in too long ago.
-	done := map[string]bool{}
-	for _, it := range open.Items {
-		done[it.ID] = true
-	}
-	for k, b := range before {
-		if k == store.FreshDays-1 {
-			for _, it := range b.Items {
-				done[it.ID] = true
-			}
-			continue
-		}
 		for id := range b.Used() {
 			done[id] = true
 		}
 	}
-	since, err := c.Store.RanPlaces(open.ID, store.PlaceRests)
-	if err != nil {
-		return 0, err
-	}
-	var offered []store.Item
-	// newer is the items of the briefs after b: a post Tim bookmarked
-	// that came into a later brief counts by its mark there alone, which
-	// goes once its story was taken in.
-	newer := map[string]bool{}
+	var left []store.Item
 	for _, b := range before {
-		ran, err := c.Store.RanPlaces(b.ID, store.PlaceRests)
-		if err != nil {
-			return 0, err
-		}
 		for _, it := range b.Items {
-			// A finding of a brief long gone has had its words taken out,
-			// see store.Forget, and is nothing to offer again.
-			// Nor is one too old, as Tim asked on 21 December
-			// 2026, whichever brief it came in.
-			if it.Bookmarked && !newer[it.ID] && !done[it.ID] && !it.Forgotten() {
-				// A post Tim bookmarked that a brief took in too late to
-				// use, as one published during a Collect, still counts.
-				done[it.ID] = true
-				offered = append(offered, it)
+			// A post that came into a later brief too counts by its mark
+			// there alone, the newest brief first, which goes once its story
+			// was taken in.
+			if done[it.ID] {
 				continue
 			}
-			if it.Kind == "finding" && !done[it.ID] && !it.Forgotten() && !ran[it.Place] && !since[it.Place] && !open.OldItem(it) && !bars.Under(it) {
-				done[it.ID] = true
-				offered = append(offered, it)
+			done[it.ID] = true
+			if it.Bookmarked && !it.Forgotten() {
+				left = append(left, it)
 			}
 		}
-		for _, it := range b.Items {
-			newer[it.ID] = true
-		}
 	}
-	if len(offered) == 0 {
+	if len(left) == 0 {
 		return 0, nil
 	}
-	return len(offered), c.Store.UpdateBrief(open.ID, func(b *store.Brief) error {
-		for _, it := range offered {
+	return len(left), c.Store.UpdateBrief(open.ID, func(b *store.Brief) error {
+		for _, it := range left {
 			if !slices.ContainsFunc(b.Items, func(in store.Item) bool { return in.ID == it.ID }) {
 				b.Items = append(b.Items, it)
 			}

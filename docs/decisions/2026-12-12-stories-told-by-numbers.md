@@ -1056,13 +1056,19 @@ The user on 27 December 2026, on that same report: "that 5-day rule, I think
 I want the rule to be on 3 days", and "the app should not be relying on my
 notes".
 
-- **A finding is offered in three briefs**, `store.FreshDays`, rather than
-  five. In the briefs of 12 to 27 December findings came back 481 times, and
-  would 271 times. Of the findings taken in, 6 would have been gone.
+- **An old number never comes back on a new day.** Five briefs became three
+  first, and then the user said: "what should not happen is that an old number
+  is reported again on a new day". So a finding is in the brief it came in and
+  in no other, and only a new reading of its place is news again. `carry`
+  keeps the posts the user bookmarked alone. A finding in Queued goes along
+  with its story, since it was put there to wait. What this costs: in the briefs of 12 to
+  27 December old findings came back 435 times, and of those the user or the
+  app took 11 into a brief and 13 into Queued, against 12 taken into the brief they came
+  in.
 - **The day of a number counts two days longer**, `store.DatedBehind`, and so
   does a hack's, since their sites list them that late. Three days from the
   day a number gives would have kept 31 of 186 findings from the user
-  altogether, and 12 of those they took in.
+  altogether.
 - **What a brief ran stays away as long as before.** A place of a dashboard
   rests five briefs, `store.PlaceRests`, and news is held against what the
   briefs of five days told, `store.ToldDays`. Three there would bring more
@@ -1070,5 +1076,4 @@ notes".
 - **No rule goes by a note.** One was built that kept a number away once the
   user had written a note on it and left it out. It was taken out before it
   was merged: they do not always write one, and a rule they cannot see and
-  did not ask for is no rule of theirs. Rejecting a number still keeps it
-  away at once.
+  did not ask for is no rule of theirs.

@@ -79,19 +79,6 @@ func TestBarsAreWhatTimTookInAndPassedOver(t *testing.T) {
 
 	brief(MeasureShare, true, []float64{0.05, 0.06, 0.12, 0.07, 0.08})
 	check("ten shares, none taken", since, map[string]string{MeasureWeek: "0.1400", MeasureShare: "0.2200"})
-	bars, err := s.Bars(since)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for moved, under := range map[float64]bool{0.05: true, 0.22: true, 0.23: false} {
-		if got := bars.Under(Item{Kind: "finding", Measure: MeasureShare, Moved: moved}); got != under {
-			t.Errorf("a share that moved %v is under the bar: %v, want %v", moved, got, under)
-		}
-	}
-	if bars.Under(Item{Kind: "finding", Measure: MeasureWeek, Moved: 0.02}) {
-		t.Error("a week's move is held to its bar here, which only its reader can")
-	}
-
 	check("the briefs that showed them long ago", at, map[string]string{MeasureWeek: "0.1400"})
 
 	// A share he takes in is the bar from then on, and his next smaller

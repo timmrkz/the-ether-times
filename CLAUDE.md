@@ -902,11 +902,11 @@ messages, pull request text, code comments and chat replies.
   it back only until the next Collect, as the user asked on 21 December
   2026, for three days rather than five on the 27th: after three days it is
   gone. A dashboard's number and a hack get two days more, since their sites
-  list them that late. A number no brief ran is offered in three briefs at
-  most. No rule goes by whether the user wrote a note, as they said that
+  list them that late. A dashboard's number is news in the brief it came in
+  alone: an old one never comes back on a new day, only a new reading does,
+  as they said on 27 December too, and one in Queued waits with its story. No rule goes by whether the user wrote a note, as they said that
   day: they do not always write one. Such a story, in any list, takes no
-  new items, the app takes none into the brief or Queued by itself, and
-  a number that old is not carried. A story whose posts are new
+  new items, and the app takes none into the brief or Queued by itself. A story whose posts are new
   and whose news is not, by the pages research read, is moved from the brief
   or Queued to Rejected by itself once its drafts are there, whoever took it
   in, as the user asked on 25 December 2026 after a post told a hack of

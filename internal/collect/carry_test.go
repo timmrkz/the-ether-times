@@ -14,115 +14,53 @@ import (
 	"ethertimes/internal/store"
 )
 
-// A finding no brief ran and Tim did not reject is offered again in the
-// briefs after it, in store.FreshDays briefs at most, and one a brief ran
-// or Tim rejected is not, see
-// docs/decisions/2026-12-12-stories-told-by-numbers.md. Nor is one whose
-// numbers are too old, store.DatedBehind days later than a post is.
-func TestAFindingNoBriefRanIsOfferedForThreeBriefs(t *testing.T) {
+// A number of a dashboard is news in the brief it came in and in no other:
+// no brief of a later day has it again, whether or not one ran it, as Tim
+// asked on 27 December 2026 after USDS at $1.0290 stood there two days
+// running. A new reading of the same place is news again.
+func TestAnOldNumberDoesNotComeBackOnANewDay(t *testing.T) {
+	t.Parallel()
 	st, c := open(t)
-	series := &store.Series{Unit: "usd", First: start.AddDate(0, 0, -2), Values: []float64{1, 2, 3}}
-	finding := func(id string, days int) store.Item {
-		return store.Item{ID: id, Kind: "finding", URL: "https://defillama.com/" + id, Title: id, At: start.AddDate(0, 0, -days), Series: series}
-	}
-	asked := 0
-	once := reader(func(context.Context, sources.Request) (sources.Result, error) {
-		asked++
-		if asked > 1 {
+	readings := []string{"USDS at $1.0290", "", "USDS at $1.0310"}
+	day := 0
+	reads := reader(func(context.Context, sources.Request) (sources.Result, error) {
+		title := readings[day]
+		if title == "" {
 			return sources.Result{Unchanged: true}, nil
 		}
-		// Brief n is n-1 days after start, so late is n+2 days old in it,
-		// and too old in the third.
-		return sources.Result{Items: []store.Item{finding("waits", 0), finding("ran", 0), finding("rejected", 0), finding("late", 3),
-			{ID: "news", Kind: "post", URL: "https://example.org/news", At: start}}}, nil
+		return sources.Result{Items: []store.Item{{ID: title, Kind: "finding", URL: "https://defillama.com/usds", Place: "peg/usds", Title: title, At: c.now()}}}, nil
 	})
-	add(t, st, store.KindData, "series")
-	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindData: {Reader: once, Quiet: true}}}
-
-	// collect collects into the next brief, and sends the one before
-	// it with the story of each item, ran in it or rejected.
-	collect := func() store.Brief {
-		t.Helper()
-		res, err := col.Collect(context.Background(), nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		b, err := st.Brief(res.Brief)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return b
-	}
-	send := func(b store.Brief) {
-		t.Helper()
-		err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
-			b.Step = store.StepSent
-			b.Stories = nil
-			for _, it := range b.Items {
-				s := store.Story{ID: "s-" + it.ID, Items: []string{it.ID}}
-				switch it.ID {
-				case "ran":
-					b.Order = append(b.Order, s.ID)
-				case "rejected":
-					s.State = store.StateReject
-				}
-				b.Stories = append(b.Stories, s)
+	add(t, st, store.KindData, "pegs")
+	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindData: {Reader: reads, Quiet: true}}}
+	for ; day < len(readings); day++ {
+		// Two Collects of one day keep the number in the day's brief.
+		var last Result
+		for range 2 {
+			var err error
+			if last, err = col.Collect(context.Background(), nil); err != nil {
+				t.Fatal(err)
 			}
+		}
+		var got []string
+		for _, it := range items(t, st, last.Brief) {
+			got = append(got, it.Title)
+		}
+		if want := strings.Fields(readings[day]); len(want) == 0 && len(got) != 0 || len(want) != 0 && !slices.Equal(got, []string{readings[day]}) {
+			t.Errorf("the brief of day %d has %q, want %q alone", day+1, got, readings[day])
+		}
+		if err := st.UpdateBrief(last.Brief, func(b *store.Brief) error {
+			b.Step = store.StepSent
 			return nil
-		})
-		if err != nil {
+		}); err != nil {
 			t.Fatal(err)
 		}
 		c.move(24 * time.Hour)
 	}
-	ids := func(b store.Brief) []string {
-		var out []string
-		for _, it := range b.Items {
-			out = append(out, it.ID)
-		}
-		return out
-	}
-
-	first := collect()
-	if got := ids(first); len(got) != 5 {
-		t.Fatalf("the first brief has %v", got)
-	}
-	// A second collection into the same brief offers nothing twice.
-	if got := ids(collect()); len(got) != 5 {
-		t.Fatalf("a second collection into the brief makes it %v", got)
-	}
-	send(first)
-	for n := 2; n <= store.FreshDays; n++ {
-		b := collect()
-		want := []string{"waits"}
-		if n+2 < store.FreshDays+store.DatedBehind {
-			want = append(want, "late")
-		}
-		if got := ids(b); !slices.Equal(got, want) {
-			t.Fatalf("brief %d has %v, want %v", n, got, want)
-		}
-		send(b)
-	}
-	if got := ids(collect()); len(got) != 0 {
-		t.Errorf("brief %d, after %d briefs offered it, has %v", store.FreshDays+1, store.FreshDays, got)
-	}
-
-	// Sources counts a finding offered in several briefs once.
-	counts, err := st.SourceCounts(start.AddDate(0, 0, -30))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range counts {
-		if c.Items != 5 {
-			t.Errorf("Sources counts %d items of the series, want the 5 it gave", c.Items)
-		}
-	}
 }
 
-// Ten shares of a top Tim passed over are not offered again, and the
-// dashboards are asked from then on only for one that moved further. A
-// week's move he passed over, one of a few, is still offered.
-func TestSharesTimPassedOverAreNotOfferedAgain(t *testing.T) {
+// Once Tim passed over ten shares of a top, the dashboards are asked only
+// for one that moved further. One week's move he passed over sets no bar.
+func TestSharesTimPassedOverAreNotAskedForAgain(t *testing.T) {
 	t.Parallel()
 	st, c := open(t)
 	var asked []store.Bars
@@ -151,16 +89,8 @@ func TestSharesTimPassedOverAreNotOfferedAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.move(24 * time.Hour)
-	next, err := col.Collect(context.Background(), nil)
-	if err != nil {
+	if _, err := col.Collect(context.Background(), nil); err != nil {
 		t.Fatal(err)
-	}
-	b, err := st.Brief(next.Brief)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(b.Items) != 1 || b.Items[0].ID != "week" || next.Carried != 1 {
-		t.Errorf("the next brief is offered %d findings, %+v, want the week's move alone", next.Carried, b.Items)
 	}
 	if len(asked) != 2 || len(asked[0]) != 0 || len(asked[1]) != 1 || asked[1][store.MeasureShare] <= 0.14 || asked[1][store.MeasureShare] > 0.1401 {
 		t.Errorf("the source was asked with the bars %v, want none and then a share over 14 points", asked)
@@ -168,8 +98,7 @@ func TestSharesTimPassedOverAreNotOfferedAgain(t *testing.T) {
 }
 
 // BenchmarkCarry is what a collection spends on the briefs before the
-// open one: twenty of them there, of 300 items each, three findings, the
-// findings of the last seven offered again, and what the walks learn
+// open one: twenty of them there, of 300 items each, three findings, and what the walks learn
 // from all, from the store's index.
 func BenchmarkCarry(b *testing.B) {
 	at := start
@@ -204,7 +133,7 @@ func BenchmarkCarry(b *testing.B) {
 	}
 	col := &Collector{Store: st}
 	for b.Loop() {
-		if _, err := col.carry(open, nil); err != nil {
+		if _, err := col.carry(open); err != nil {
 			b.Fatal(err)
 		}
 		sent, err := st.Sent()
@@ -216,105 +145,6 @@ func BenchmarkCarry(b *testing.B) {
 		}
 		if _, err := st.Bars(store.Proven(sent)); err != nil {
 			b.Fatal(err)
-		}
-	}
-}
-
-// A finding whose words were taken out, see store.Forget, has nothing
-// left to offer, so it is not carried into the next brief.
-func TestAFindingForgottenIsNotOfferedAgain(t *testing.T) {
-	st, c := open(t)
-	b, err := st.OpenBrief(c.now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = st.UpdateBrief(b.ID, func(b *store.Brief) error {
-		b.Items = []store.Item{{ID: "gone", Kind: "finding", Source: 1, At: c.now(), Place: "protocol-fees/aave-v3"}}
-		b.Step = store.StepSent
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	c.move(24 * time.Hour)
-	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{}}
-	res, err := col.Collect(context.Background(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Carried != 0 || len(items(t, st, res.Brief)) != 0 {
-		t.Errorf("a finding with no words was offered again: %+v", res)
-	}
-}
-
-// A number of a place a brief that went out ran is shown once, at the
-// foot, see stories.byNumbers, and not offered again: not in the briefs
-// after its own, and not once the briefs that ran its place are further
-// back than the open one can see, as Tim asked on 19 December 2026 when
-// Aligned came back the day after it ran. A number of another place no
-// brief ran is offered as before.
-func TestANumberOfAPlaceThatRanIsNotOfferedAgain(t *testing.T) {
-	st, c := open(t)
-	col := &Collector{Store: st}
-	brief := func(sent bool, items ...store.Item) store.Brief {
-		t.Helper()
-		b, err := st.OpenBrief(c.now())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := col.carry(b, nil); err != nil {
-			t.Fatal(err)
-		}
-		err = st.UpdateBrief(b.ID, func(b *store.Brief) error {
-			b.Items = append(b.Items, items...)
-			b.Window.To = c.now()
-			if sent {
-				b.Step = store.StepSent
-				for _, it := range items {
-					if it.ID == "aligned" {
-						b.Stories = []store.Story{{ID: "s-aligned", Items: []string{it.ID}}}
-						b.Order = []string{"s-aligned"}
-					}
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		c.move(24 * time.Hour)
-		b, err = st.Brief(b.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return b
-	}
-	finding := func(id, place string) store.Item {
-		return store.Item{ID: id, Kind: "finding", Source: 1, Place: place, Title: id, At: c.now()}
-	}
-	has := func(b store.Brief, id string) bool {
-		return slices.ContainsFunc(b.Items, func(it store.Item) bool { return it.ID == id })
-	}
-	// Aligned's number of the day before it ran was offered beside it,
-	// and not in its story, and is not offered after.
-	brief(true, finding("aligned-0", "provers-week//Aligned"))
-	brief(true, finding("aligned", "provers-week//Aligned"))
-	brief(true, finding("aligned-1", "provers-week//Aligned"), finding("base", "fees/base"))
-	for n := 2; n <= store.PlaceRests+1; n++ {
-		// Aligned's new numbers keep coming, and none is offered again,
-		// once the brief that ran Aligned is out of sight too.
-		var items []store.Item
-		if n <= store.PlaceRests {
-			items = append(items, finding(fmt.Sprint("aligned-", n), "provers-week//Aligned"))
-		}
-		b := brief(true, items...)
-		for _, it := range b.Items {
-			if strings.HasPrefix(it.ID, "aligned-") && it.ID != fmt.Sprint("aligned-", n) {
-				t.Errorf("brief %d after Aligned ran offers %s again", n, it.ID)
-			}
-		}
-		if want := n <= store.FreshDays; has(b, "base") != want {
-			t.Errorf("brief %d offers Base's number: %v, want %v", n, has(b, "base"), want)
 		}
 	}
 }

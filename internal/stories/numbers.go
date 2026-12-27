@@ -35,8 +35,8 @@ const quietMost = 0.5
 
 // saysLess is a title of a finding of less going on, for the findings a build
 // before Item.Quiet kept, and saysEither one of a number of which less is no
-// worse news, see kind.either in internal/sources/data. A finding is offered
-// for store.FreshDays, so both can go once those are over.
+// worse news, see kind.either in internal/sources/data. A story waits in
+// Queued for store.FreshDays, so both can go once those are over.
 var (
 	saysLess   = regexp.MustCompile(` down [0-9.,]+ %| falls back under | at its lowest in a year| at a record low | shrinks `)
 	saysEither = regexp.MustCompile(`^ETH (waiting to exit staking|supply) `)
