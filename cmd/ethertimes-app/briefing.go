@@ -554,22 +554,22 @@ func (s *EtherTimes) Retitle(brief, title string) error {
 // afterAct researches what an act took into the brief and drafts it
 // from what it found, see takenIn: a story with no drafts, by the rule of
 // stories.ToDraft, read from Today as the act left it. A story Write or
-// Research works on now is left to it. One that moved on after its research is
-// researched again, see catchUp. The work shows on the story, not
-// on Collect, since no collection runs.
+// Research works on now is left to it. One the act took in that moved on after
+// its research is researched again, see catchUp. The work shows on the story,
+// not on Collect, since no collection runs.
 func (s *EtherTimes) afterAct(t review.Today) {
 	// Work on a story removed ends, and a story Undo brings back is
 	// researched again once it is in the brief. A story that only moved
 	// keeps its work, see redrafts.gone, but for the app's own research
 	// of a story it took in, which Rejected ends, see redrafts.rejected.
 	for _, id := range s.redrafts.gone(t.Brief, func(id string) bool { return onToday(t, id) }) {
-		s.researchAsked.forget(t.Brief + "/" + id)
+		s.askAgain(t.Brief, id)
 		theLog.line(zerolog.InfoLevel, "research").Msg("the work on a story ended, as the story was removed")
 	}
 	for _, id := range s.redrafts.rejected(t.Brief, func(id string) bool {
 		return slices.ContainsFunc(t.LeftOut, func(r review.Row) bool { return r.ID == id })
 	}) {
-		s.researchAsked.forget(t.Brief + "/" + id)
+		s.askAgain(t.Brief, id)
 		theLog.line(zerolog.InfoLevel, "research").Msg("the research the app started by itself ended, as its story was rejected")
 	}
 	// A story of the app's own that Z brought back is researched as the
@@ -590,7 +590,7 @@ func (s *EtherTimes) afterAct(t review.Today) {
 	if len(picks) > 0 {
 		s.takenIn(t.Brief, picks, true)
 	}
-	s.catchUp(t)
+	s.catchUp(t, s.arrived(t))
 }
 
 // Preview is the brief as Preview shows it, the email itself, and starts

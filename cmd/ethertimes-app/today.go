@@ -549,8 +549,7 @@ func (s *EtherTimes) undid(st review.Step) {
 	}
 	brief := s.shown()
 	if s.redrafts.left(brief, st.Story, st.Seq) {
-		s.researchAsked.forget(brief + "/" + st.Story)
-		s.researchAsked.forget(outgrown(brief, st.Story))
+		s.askAgain(brief, st.Story)
 		theLog.line(zerolog.InfoLevel, "research").Msg("the research of a story taken in ended, as Undo took back its taking in")
 	}
 }

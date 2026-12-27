@@ -619,7 +619,8 @@ func (s *EtherTimes) afterCollect(brief string) (review.Queued, error) {
 	err = errors.Join(err, s.tookIn(brief, q.Brief))
 	t, stood := s.review.Today(brief)
 	if stood == nil {
-		s.catchUp(t)
+		s.arrived(t)
+		s.catchUp(t, t.InBrief)
 	}
 	return q, errors.Join(err, stood)
 }

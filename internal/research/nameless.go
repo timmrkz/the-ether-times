@@ -16,16 +16,24 @@ import (
 // which users, which changes or who may do something is none, since an answer
 // needs no name.
 var asksWho = regexp.MustCompile(`(?i)^(?:[^:]{1,60}: )?(?:(?:and|at|by|for|from|in|of|on|through|to|with) )?(?:which|who (?:are|is|was|were) (?:the|these|those)) (?:[^\s?]+ ){0,5}?(?:` +
-	`apps?|assets?|banks?|blockchains?|brokers?|chains?|clients?|commodit(?:y|ies)|compan(?:y|ies)|custodians?|developers?|exchanges?|firms?|funds?|institutions?|issuers?|labs?|networks?|platforms?|projects?|protocols?|providers?|rollups?|stablecoins?|teams?|tokens?|venues?|wallets?)\b`)
+	`apps?|assets?|banks?|blockchains?|brokers?|chains?|clients?|compan(?:y|ies)|custodians?|developers?|exchanges?|firms?|funds?|institutions?|issuers?|labs?|networks?|platforms?|projects?|protocols?|providers?|rollups?|stablecoins?|teams?|tokens?|venues?|wallets?)\b`)
 
 // asksMore is what makes a question of which one of something else too, which
 // a fact with no name may answer.
 var asksMore = regexp.MustCompile(`(?i)\b(?:how|what|when|where|why|numbers?|date|day|version|share|percentage)\b`)
 
-// asksNames says question asks for names and for nothing else.
+// offers is a question that names some of what it asks for, Bybit or Coinbase,
+// so its own names may be the answer.
+var offers = regexp.MustCompile(`\p{Lu}\S*,? or \p{Lu}|\be\.g\.|\b(?:such as|like|other than|besides|apart from|except)\b`)
+
+// asksNames says question asks for names it does not offer, and for nothing
+// else.
 func asksNames(question string) bool {
-	return asksWho.MatchString(question) && !asksMore.MatchString(question)
+	return asksWho.MatchString(question) && !asksMore.MatchString(question) && !offers.MatchString(question)
 }
+
+// writtenSmall are names written in small letters.
+var writtenSmall = map[string]bool{"ether": true, "bitcoin": true, "gold": true, "silver": true, "oil": true}
 
 // nobody are words with a capital that name no one of a kind.
 var nobody = func() map[string]bool {
@@ -66,7 +74,7 @@ func nameless(question string, f store.Fact, written usage) bool {
 				continue
 			}
 			known := slices.ContainsFunc(stories.Words(bare), func(part string) bool { return asked[single(part)] })
-			if !known && !nobody[strings.ToLower(bare)] && nameLike(bare, first, written) {
+			if !known && !nobody[strings.ToLower(bare)] && (atName(w) || nameLike(bare, first, written)) {
 				return false
 			}
 			first = strings.ContainsAny(w[len(w)-1:], ".!?:")
@@ -75,13 +83,19 @@ func nameless(question string, f store.Fact, written usage) bool {
 	return true
 }
 
+// atName says the word w names an account, @rainbowdotme, as posts name an app.
+func atName(w string) bool {
+	return strings.HasPrefix(strings.TrimLeft(w, "(.\"“"), "@")
+}
+
 // nameLike says the bare word w may be a name: it has a capital, one that
-// starts a sentence only where it is no word of the language, or it is an
-// address on a chain or a site, 0x6b17 or ether.fi.
+// starts a sentence only where it is no word of the language, it is a name
+// written small, see writtenSmall, or an address on a chain or a site, 0x6b17 or
+// ether.fi.
 func nameLike(w string, first bool, written usage) bool {
 	r, _ := utf8.DecodeRuneInString(w)
 	switch {
-	case strings.HasPrefix(w, "0x"):
+	case strings.HasPrefix(w, "0x"), writtenSmall[strings.ToLower(w)]:
 		return true
 	case unicode.IsUpper(r):
 		return !first || !written.everyday(w)

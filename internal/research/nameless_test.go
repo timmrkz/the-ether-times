@@ -16,6 +16,9 @@ func TestAsksNames(t *testing.T) {
 		"Coinbase: Which exchanges list it?":                          true,
 		"On which networks does it settle?":                           true,
 		"Who are the four unnamed institutions paid from the trust?":  true,
+		"Which exchange was drained, Bybit or Coinbase?":              false,
+		"Which chains, such as Base, does it run on?":                 false,
+		"Which commodities can be traded?":                            false,
 		"Which users can move their coins?":                           false,
 		"Who can use the platform?":                                   false,
 		"Which number is assigned to the protocol?":                   false,
@@ -49,6 +52,8 @@ func TestWhichIsAnsweredByAName(t *testing.T) {
 		"External support starts with MetaMask.":                                                                   true,
 		"Rabby takes the coin from the first day.":                                                                 true,
 		"The coin can be sent to ether.fi and other platforms.":                                                    true,
+		"You can hold it in @rainbowdotme from today.":                                                             true,
+		"It is swapped for ether on the way.":                                                                      true,
 		"The coin can be sent to 0x6b17 alone.":                                                                    true,
 		"JPYSC Opens To External Wallets":                                                                          true,
 	} {

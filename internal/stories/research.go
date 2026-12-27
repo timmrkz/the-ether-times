@@ -438,7 +438,8 @@ func ownText(s store.Story, items map[string]store.Item, names map[int64]Source,
 // sourcesText is what a draft is written from and checked against: the
 // story's research file once research found a fact, which holds what
 // its items say and the pages behind them, or else its items. What an item
-// says that no fact is from comes after it, see unheardText. A story's
+// says that no fact is from is not in it: DraftAsk adds that, see
+// unheardText, and the fact check reads every item by itself. A story's
 // findings, the numbers a dashboard shows, are read before the research,
 // and in place of the items of a data story, see numbersText, which
 // says what of them gives way beside a research file so the ask fits. A

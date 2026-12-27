@@ -983,7 +983,9 @@ var dashes = strings.NewReplacer("—", " ", "–", " ")
 // 25 December 2026, since the bridge of a data story tells most of its news.
 // All four on Coinbase did the same day, with a semicolon where the first
 // part has its full stop, which is no other word. Said again in other words it
-// is gone too, see saidAgain.
+// is gone too, see saidAgain, but only where nothing of the first part follows
+// it: "This allows users to move assets" after it would open the blurb and
+// point at nothing.
 func untold(tells, joined string) string {
 	wordsOf := func(s string) []string {
 		out := strings.Fields(dashes.Replace(strings.ToLower(s)))
@@ -994,9 +996,11 @@ func untold(tells, joined string) string {
 	}
 	said, again := wordsOf(joined), Sentences(joined)
 	kept := slices.DeleteFunc(Sentences(tells), func(one string) bool {
-		return !slices.ContainsFunc(wordsOf(one), func(w string) bool { return !slices.Contains(said, w) }) ||
-			slices.ContainsFunc(again, func(by string) bool { return saidAgain(one, by) })
+		return !slices.ContainsFunc(wordsOf(one), func(w string) bool { return !slices.Contains(said, w) })
 	})
+	for len(kept) > 0 && slices.ContainsFunc(again, func(by string) bool { return saidAgain(kept[len(kept)-1], by) }) {
+		kept = kept[:len(kept)-1]
+	}
 	return strings.Join(kept, " ")
 }
 
@@ -1010,13 +1014,45 @@ const (
 	againLeast = 3
 )
 
+// turning are the words that turn what a sentence says round, each with the
+// way it goes, so "did not pass" is not "passed" and a fall is no rise.
+var turning = func() map[string]string {
+	out := map[string]string{}
+	for way, words := range map[string]string{
+		"not":  "not no never none without cannot neither nor isn aren wasn weren don doesn didn wouldn couldn hasn haven hadn",
+		"up":   "rise rises rose risen rising up gain gains gained grow grows grew grown jumped climbed increase increased higher",
+		"down": "fall falls fell fallen falling down drop drops dropped lost shrank decline declined decrease decreased lower",
+	} {
+		for w := range strings.FieldsSeq(words) {
+			out[w] = way
+		}
+	}
+	return out
+}()
+
+// waysOf are the ways the turning words of s go, each once.
+func waysOf(s string) []string {
+	var out []string
+	for _, w := range Words(s) {
+		if way := turning[w]; way != "" {
+			out = append(out, way)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
 // saidAgain says the sentence by tells all that one does: most of the words that
-// say what one is about, and every name and number of it. "The FBI says
-// FaceStealer stole over $400 million" stood before "The FBI reports that the
-// FaceStealer operation stole more than $400 million from 1,400 victims", brief
-// of 27 December 2026. A sentence with one name or number more is no
-// repeat: 151k transactions are not 152k operations.
+// say what one is about, every name and number of it, and the same way round,
+// see turning. "The FBI says FaceStealer stole over $400 million" stood before
+// "The FBI reports that the FaceStealer operation stole more than $400 million
+// from 1,400 victims", brief of 27 December 2026. A sentence with one name or
+// number more is no repeat: 151k transactions are not 152k operations.
 func saidAgain(one, by string) bool {
+	stated := amounts(by)
+	if !slices.Equal(waysOf(one), waysOf(by)) || slices.ContainsFunc(amounts(one), func(a amount) bool { return !slices.Contains(stated, a) }) {
+		return false
+	}
 	about, said := Terms(one), map[string]bool{}
 	for _, w := range Words(by) {
 		said[strings.TrimSuffix(w, "s")] = true

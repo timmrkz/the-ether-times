@@ -2389,124 +2389,280 @@ func TestABookmarkedStoryIsResearchedAndDrafted(t *testing.T) {
 	}
 }
 
+// movedOn is an app with one story, drafted and researched, that three items
+// joined since its research, with one before, and stand as it stands. The
+// drafts of a model that was shown the new items read "Devnet moves on".
+type movedOn struct {
+	*testing.T
+	app          *EtherTimes
+	brief, story string
+	mu           sync.Mutex
+	told         int
+	reached      chan struct{}
+}
+
+func moved(t *testing.T, stand func(b *istore.Brief, s *istore.Story)) *movedOn {
+	t.Helper()
+	const added = "185,305 ETH is on its way out."
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	now := mustToday(t, s)
+	m := &movedOn{T: t, app: s, brief: now.Brief, story: now.InBrief[0].ID}
+	if err := s.store.data.Update(func(d *istore.Data) error {
+		return d.SetSetting(stories.StoryCountMin, json.RawMessage("0"), testNow)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.data.UpdateBrief(m.brief, func(b *istore.Brief) error {
+		st := &b.Stories[slices.IndexFunc(b.Stories, func(st istore.Story) bool { return st.ID == m.story })]
+		first := b.Items[slices.IndexFunc(b.Items, func(it istore.Item) bool { return it.ID == st.Items[0] })]
+		page := istore.PageLink(first.URL)
+		st.Research = &istore.Research{Runs: 1, Trail: []istore.Read{{Link: page, Facts: 1}}, Facts: []istore.Fact{{ID: 1, Quote: "The devnet has a date.", Page: page, Kind: "post"}}}
+		for n := range 3 {
+			id := fmt.Sprintf("feed:late-%d", n)
+			b.Items = append(b.Items, istore.Item{ID: id, Source: first.Source, URL: fmt.Sprintf("https://example.org/late/%d", n), Title: "Devnet news", Text: added, Kind: "article", At: testNow})
+			st.Items = append(st.Items, id)
+		}
+		stand(b, st)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		m.mu.Lock()
+		reached := m.reached
+		m.reached = nil
+		drafts := a.Name == "the drafts of a story" && strings.Contains(a.User, added)
+		if drafts {
+			m.told++
+		}
+		m.mu.Unlock()
+		if reached != nil {
+			close(reached)
+			<-ctx.Done()
+			return "", ctx.Err()
+		}
+		out, err := standInModel(ctx, a)
+		if drafts {
+			out = strings.Replace(out, oldHead, newHead, 1)
+		}
+		return out, err
+	}
+	return m
+}
+
+// researching is an act that starts the second research, up to the first thing
+// it asks the model, which then waits until something ends it.
+func (m *movedOn) researching(act func()) {
+	m.Helper()
+	reached := make(chan struct{})
+	m.mu.Lock()
+	m.reached = reached
+	m.mu.Unlock()
+	act()
+	<-reached
+}
+
+// collect is the end of a Collect.
+func (m *movedOn) collect() {
+	m.Helper()
+	if _, err := m.app.afterCollect(m.brief); err != nil {
+		m.Fatal(err)
+	}
+}
+
+// act does one act on the story, with what it started run through.
+func (m *movedOn) act(name string, _ review.Today, err error) {
+	m.Helper()
+	if err != nil {
+		m.Fatalf("%s: %v", name, err)
+	}
+	m.app.researchRuns.Wait()
+}
+
+// head is the headline the story shows, and drafts how often the model was
+// asked for drafts from the new items.
+func (m *movedOn) head() string {
+	m.Helper()
+	b, err := m.app.store.data.Brief(m.brief)
+	if err != nil {
+		m.Fatal(err)
+	}
+	for _, st := range b.Stories {
+		if d, ok := st.Wording(); st.ID == m.story && ok {
+			return d.Headline
+		}
+	}
+	return ""
+}
+
+func (m *movedOn) drafts() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.told
+}
+
+func inQueued(b *istore.Brief, s *istore.Story) {
+	s.State = istore.StateQueued
+	b.Order = slices.DeleteFunc(b.Order, func(id string) bool { return id == s.ID })
+}
+
+func isDone(_ *istore.Brief, s *istore.Story) { s.State, s.Done = istore.StateAccept, true }
+
+func asItIs(*istore.Brief, *istore.Story) {}
+
+const (
+	oldHead = "Devnet date set"
+	newHead = "Devnet moves on"
+)
+
 // A story of the brief three items joined since its research, with one before,
 // has moved on: after a Collect the app researches it again, drafts it from
 // those items too and shows the new drafts, as an act of its own that Z takes
 // back. It does so once. One in Queued stays as it is until Tim takes it in,
 // and so do one he is done with and one he typed into.
 func TestAStoryThatMovedOnIsResearchedAgain(t *testing.T) {
-	const added = "185,305 ETH is on its way out."
 	for _, c := range []struct {
 		name  string
 		stand func(b *istore.Brief, s *istore.Story)
-		again bool
 		takes bool
-	}{
-		{"in the brief", func(*istore.Brief, *istore.Story) {}, true, false},
-		{"in Queued, then taken in", func(_ *istore.Brief, s *istore.Story) { s.State = istore.StateQueued }, false, true},
-		{"done", func(_ *istore.Brief, s *istore.Story) { s.State, s.Done = istore.StateAccept, true }, false, false},
-		{"typed into", func(_ *istore.Brief, s *istore.Story) {
-			s.Mine, s.HandEdit = true, &istore.Draft{Headline: "Mine", Blurb: "Mine."}
-		}, false, false},
-	} {
+	}{{"in the brief", asItIs, false}, {"in Queued, then taken in", inQueued, true}} {
 		t.Run(c.name, func(t *testing.T) {
-			s, idle, _ := todayWith(t)
-			collected(t, s, idle)
-			now := mustToday(t, s)
-			devnet := now.InBrief[0].ID
-			if err := s.store.data.Update(func(d *istore.Data) error {
-				return d.SetSetting(stories.StoryCountMin, json.RawMessage("0"), testNow)
-			}); err != nil {
-				t.Fatal(err)
-			}
-			if err := s.store.data.UpdateBrief(now.Brief, func(b *istore.Brief) error {
-				st := &b.Stories[slices.IndexFunc(b.Stories, func(st istore.Story) bool { return st.ID == devnet })]
-				first := b.Items[slices.IndexFunc(b.Items, func(it istore.Item) bool { return it.ID == st.Items[0] })]
-				page := istore.PageLink(first.URL)
-				st.Research = &istore.Research{Runs: 1, Trail: []istore.Read{{Link: page, Facts: 1}}, Facts: []istore.Fact{{ID: 1, Quote: "The devnet has a date.", Page: page, Kind: "post"}}}
-				for n := range 3 {
-					id := fmt.Sprintf("feed:late-%d", n)
-					b.Items = append(b.Items, istore.Item{ID: id, Source: first.Source, URL: fmt.Sprintf("https://example.org/late/%d", n), Title: "Devnet news", Text: added, Kind: "article", At: testNow})
-					st.Items = append(st.Items, id)
-				}
-				c.stand(b, st)
-				return nil
-			}); err != nil {
-				t.Fatal(err)
-			}
-			var mu sync.Mutex
-			told := 0
-			s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
-				if a.Name == "the drafts of a story" && strings.Contains(a.User, added) {
-					mu.Lock()
-					told++
-					mu.Unlock()
-					out, err := standInModel(ctx, a)
-					return strings.Replace(out, "Devnet date set", "Devnet moves on", 1), err
-				}
-				return standInModel(ctx, a)
-			}
-			heads := func() string {
-				t.Helper()
-				b, err := s.store.data.Brief(now.Brief)
-				if err != nil {
-					t.Fatal(err)
-				}
-				for _, st := range b.Stories {
-					if d, ok := st.Wording(); st.ID == devnet && ok {
-						return d.Headline
-					}
-				}
-				return ""
-			}
-			was := heads()
-			collectEnds := func() {
-				t.Helper()
-				if _, err := s.afterCollect(now.Brief); err != nil {
-					t.Fatal(err)
-				}
-				s.researchRuns.Wait()
-			}
-			collectEnds()
+			m := moved(t, c.stand)
+			m.collect()
+			m.app.researchRuns.Wait()
 			if c.takes {
-				if got := heads(); got != was || told != 0 {
-					t.Fatalf("in Queued it reads %q after %d drafts, want %q", got, told, was)
+				if m.head() != oldHead || m.drafts() != 0 {
+					t.Fatalf("in Queued it reads %q after %d drafts", m.head(), m.drafts())
 				}
-				if _, err := s.TakeIn(devnet); err != nil {
-					t.Fatal(err)
-				}
-				s.researchRuns.Wait()
+				now, err := m.app.TakeIn(m.story)
+				m.act("taking it in", now, err)
 			}
-			if !c.again && !c.takes {
-				if got := heads(); got != was || told != 0 {
-					t.Errorf("it reads %q after %d drafts, want %q", got, told, was)
-				}
-				return
-			}
-			if got := heads(); got != "Devnet moves on" {
+			if got := m.head(); got != newHead {
 				t.Fatalf("it reads %q, want the drafts of the new items", got)
 			}
-			asked := told
-			collectEnds()
-			if told != asked {
-				t.Errorf("the next Collect drafted it %d times more, want none", told-asked)
+			asked := m.drafts()
+			m.collect()
+			m.app.researchRuns.Wait()
+			if m.drafts() != asked {
+				t.Errorf("the next Collect drafted it %d times more, want none", m.drafts()-asked)
 			}
-			logged, err := s.store.data.Decisions().All()
+			logged, err := m.app.store.data.Decisions().All()
 			if err != nil {
 				t.Fatal(err)
 			}
-			if last := logged[len(logged)-1]; last.Act != istore.ActAutoRedraft || last.Story != devnet {
-				t.Errorf("the last act is %s on %s, want the app's own on %s", last.Act, last.Story, devnet)
+			if last := logged[len(logged)-1]; last.Act != istore.ActAutoRedraft || last.Story != m.story {
+				t.Errorf("the last act is %s on %s, want the app's own on %s", last.Act, last.Story, m.story)
 			}
-			if _, err := s.UndoAct(); err != nil {
-				t.Fatal(err)
-			}
-			s.researchRuns.Wait()
-			if got := heads(); got != was {
-				t.Errorf("Z leaves %q, want %q back", got, was)
+			now, err := m.app.UndoAct()
+			m.act("Z", now, err)
+			if got := m.head(); got != oldHead {
+				t.Errorf("Z leaves %q, want %q back", got, oldHead)
 			}
 		})
 	}
+	for name, stand := range map[string]func(*istore.Brief, *istore.Story){
+		"done": isDone,
+		"typed into": func(_ *istore.Brief, s *istore.Story) {
+			s.Mine, s.HandEdit = true, &istore.Draft{Headline: "Mine", Blurb: "Mine."}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := moved(t, stand)
+			was := m.head()
+			m.collect()
+			m.app.researchRuns.Wait()
+			if m.head() != was || m.drafts() != 0 {
+				t.Errorf("it reads %q after %d drafts, want %q", m.head(), m.drafts(), was)
+			}
+		})
+	}
+}
+
+// Only a Collect or taking it in researches a story again, so Done taken off
+// and the first act after the app started start nothing.
+func TestAnActOnAStoryThatMovedOnStartsNoResearch(t *testing.T) {
+	for name, starts := range map[string]func(m *movedOn){
+		"Done taken off": func(m *movedOn) {
+			now, err := m.app.Undone(m.story)
+			m.act("taking Done off", now, err)
+		},
+		"Done taken off after a start": func(m *movedOn) {
+			m.app.stands = once{}
+			m.app.researchAtStart()
+			now, err := m.app.Undone(m.story)
+			m.act("taking Done off", now, err)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := moved(t, isDone)
+			starts(m)
+			if m.drafts() != 0 {
+				t.Fatalf("the act had it drafted %d times", m.drafts())
+			}
+			m.collect()
+			m.app.researchRuns.Wait()
+			if got := m.head(); got != newHead {
+				t.Errorf("after the next Collect it reads %q, want %q", got, newHead)
+			}
+		})
+	}
+}
+
+// A second research that Reject or Z ended starts again once the story is back
+// in the brief. One stopped by hand does not.
+func TestASecondResearchThatEndedStartsAgainUnlessItWasStopped(t *testing.T) {
+	t.Run("rejected, and Z", func(t *testing.T) {
+		m := moved(t, asItIs)
+		m.researching(m.collect)
+		now, err := m.app.Reject(m.story)
+		m.act("Reject", now, err)
+		now, err = m.app.UndoAct()
+		m.act("Z", now, err)
+		if got := m.head(); got != newHead {
+			t.Errorf("back in the brief it reads %q, want %q", got, newHead)
+		}
+	})
+	t.Run("taken in, Z, and taken in", func(t *testing.T) {
+		m := moved(t, inQueued)
+		m.collect()
+		m.researching(func() {
+			if _, err := m.app.TakeIn(m.story); err != nil {
+				t.Fatal(err)
+			}
+		})
+		now, err := m.app.UndoAct()
+		m.act("Z", now, err)
+		if got := m.head(); got != oldHead {
+			t.Fatalf("back in Queued it reads %q, want %q", got, oldHead)
+		}
+		now, err = m.app.TakeIn(m.story)
+		m.act("taking it in again", now, err)
+		if got := m.head(); got != newHead {
+			t.Errorf("taken in again it reads %q, want %q", got, newHead)
+		}
+	})
+	t.Run("a Research of his own, stopped", func(t *testing.T) {
+		m := moved(t, asItIs)
+		ended := make(chan error, 1)
+		m.researching(func() {
+			go func() {
+				_, err := m.app.Research(m.story)
+				ended <- err
+			}()
+		})
+		if err := m.app.StopStory(m.story); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-ended; err != nil {
+			t.Fatal(err)
+		}
+		m.collect()
+		m.app.researchRuns.Wait()
+		if m.drafts() != 0 || m.head() != oldHead {
+			t.Errorf("the next Collect drafted it %d times and it reads %q", m.drafts(), m.head())
+		}
+	})
 }
 
 // oldPage has every item link a page that dates the news to January, which

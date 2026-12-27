@@ -84,8 +84,10 @@ Read from their report of 24 December, with the code of that day:
   wallets" closed which wallets take it, as the user reported on 26 December 2026.
   A question that asks which wallets, banks, clients or another kind of thing
   that each has a name, and nothing else, is closed by no sentence without one
-  the question does not have itself, `nameless`. In doubt a word is a name.
-  On the 12 such questions research tied a fact to by 27 December it keeps 5
+  the question does not have itself, `nameless`. In doubt a word is a name, and
+  so are a handle and ether, gold or oil. A question that names some answers
+  itself, "Bybit or Coinbase", is left alone, since its own name may be the one.
+  On the 10 such questions research tied a fact to by 27 December it keeps 5
   facts back, none of which names one, and opens one question again, who the
   four unnamed institutions of a trust are. An answer that names the wrong
   ones still closes a question.

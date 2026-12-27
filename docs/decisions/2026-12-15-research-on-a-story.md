@@ -684,6 +684,10 @@ December had such items, 40 in all. Launchnodes was researched on the evening
 of the 25th and went out on the 26th with drafts that had none of the 1,164
 validators and 185,305 ETH its newer items gave.
 
+An item of which research kept one fact and left the rest is not helped: about
+43 % of the numbers in the items of those stories are in nothing Write reads,
+where it was 57 %, by a rough count.
+
 Every item beside every research was tried before and made drafts no better,
 12 % more to read for nothing. So only what the file has nothing from is added.
 
@@ -696,14 +700,16 @@ Every item beside every research was tried before and made drafts no better,
   brief with at least three items its research never came across, and as many as
   it did. After a Collect, or as it is taken in, the app researches it once
   more behind the user's work and shows new drafts. It is the app's own act,
-  `auto_redraft`, and Z brings the drafts before back. A story the user typed
-  in, picked another draft of or is done with is left alone, also when that
-  comes while the research runs.
+  `auto_redraft`, and Z brings the drafts before back, after what the user did
+  last on another story. A story the user typed in, picked another draft of or
+  is done with is left alone, also when that comes while the research runs. No
+  other act starts one, `arrived`. While it runs, about five minutes, the story
+  takes no Done and the brief no Publish, as with any research, and Stop ends it.
 
 From 17 to 26 December the second rule takes in three stories of a brief:
 Butter Network with 9 new items of 11, Coinbase with 8 of 13 and Launchnodes
 with 8 of 12. On all three the user had chosen another main item by hand, and
 on none of the seven others that went out with one or two late items. The rule
 was drawn from the same report, so the next one has to show whether it holds.
-One or two late items are not worth three minutes of the model again: Write
+One or two late items are not worth five minutes of the model again: Write
 reads them now.

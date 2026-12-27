@@ -936,7 +936,11 @@ func TestASentenceSaidAgainInOtherWordsIsToldOnce(t *testing.T) {
 	for _, c := range []struct{ says, tells, joined, want string }{
 		{"fewer words", "The FBI says FaceStealer stole over $400 million.", stole, ""},
 		{"an opening that points back", "This token is the first yen stablecoin classified as an electronic payment instrument.", "JPYSC: the first yen stablecoin classified as an electronic payment instrument.", ""},
-		{"one of two said again", "FaceStealer stole $400 million. Its members were arrested.", stole, "Its members were arrested."},
+		{"the last of two said again", "The group's members were arrested. FaceStealer stole $400 million.", stole, "The group's members were arrested."},
+		{"what follows leans on it", "The FBI says FaceStealer stole over $400 million. This is a record.", stole, "The FBI says FaceStealer stole over $400 million. This is a record."},
+		{"the other way round", "The Senate did not pass the bill on tokens.", "The Senate passed the bill on tokens today.", "The Senate did not pass the bill on tokens."},
+		{"a fall for a rise", "Aave deposits rose 40 % this week.", "Aave deposits fell 40 % this week after a hack.", "Aave deposits rose 40 % this week."},
+		{"millions for billions", "FaceStealer stole $400 billion from victims.", stole, "FaceStealer stole $400 billion from victims."},
 		{"another number", "FaceStealer stole over $300 million from victims.", stole, "FaceStealer stole over $300 million from victims."},
 		{"another name", "The FBI says Lazarus stole over $400 million from victims.", stole, "The FBI says Lazarus stole over $400 million from victims."},
 		{"a name it opens with", "Europol reports that FaceStealer stole $400 million from victims.", stole, "Europol reports that FaceStealer stole $400 million from victims."},

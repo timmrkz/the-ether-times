@@ -713,17 +713,17 @@ func (s *EtherTimes) takenIn(brief string, ids []string, byApp bool) {
 	s.researchAll(brief, ids, func(string) workAs { return as })
 }
 
-// catchUp researches the stories of t's brief that moved on after their
-// research again, see stories.Outgrown, behind Tim's work, and drafts them from
-// what it finds, see review.CaughtUp: after a Collect, and when an act takes
-// such a story into the brief. Each once a brief, so one that fails, or that
-// Tim stopped, is not tried at every act.
-func (s *EtherTimes) catchUp(t review.Today) {
+// catchUp researches those of rows, stories of t's brief, that moved on after
+// their research again, see stories.Outgrown, behind Tim's work, and drafts them
+// from what it finds, see review.CaughtUp: all of the brief after a Collect, and
+// the one an act took in. Each once a brief, so one that fails, or that Tim
+// stopped, is not tried at every Collect.
+func (s *EtherTimes) catchUp(t review.Today, rows []review.Row) {
 	if s.editor().Model == nil {
 		return
 	}
 	var grown []string
-	for _, row := range t.InBrief {
+	for _, row := range rows {
 		if row.Outgrown && !s.redrafts.has(t.Brief, row.ID) && s.researchAsked.first(outgrown(t.Brief, row.ID)) {
 			s.researchAsked.forget(t.Brief + "/" + row.ID)
 			theLog.line(zerolog.InfoLevel, "research").Str("story", row.ID).Msg("a story that moved on after its research is researched again")
@@ -733,6 +733,30 @@ func (s *EtherTimes) catchUp(t review.Today) {
 	if len(grown) > 0 {
 		s.takenIn(t.Brief, grown, true)
 	}
+}
+
+// arrived are the stories in t's brief that did not stand there when this was
+// last asked.
+func (s *EtherTimes) arrived(t review.Today) []review.Row {
+	for _, left := range [][]review.Row{t.Queued, t.LeftOut} {
+		for _, row := range left {
+			s.stands.forget(t.Brief + "/" + row.ID)
+		}
+	}
+	var came []review.Row
+	for _, row := range t.InBrief {
+		if s.stands.first(t.Brief + "/" + row.ID) {
+			came = append(came, row)
+		}
+	}
+	return came
+}
+
+// askAgain has story id of brief researched by itself once more when it is
+// next taken in, whatever for, see takenIn and catchUp.
+func (s *EtherTimes) askAgain(brief, id string) {
+	s.researchAsked.forget(brief + "/" + id)
+	s.researchAsked.forget(outgrown(brief, id))
 }
 
 // outgrown is the key of researchAsked for catching up story id of brief.
@@ -789,8 +813,8 @@ func (s *EtherTimes) lastAct() int64 {
 }
 
 // researchAtStart counts the stories in the newest brief with no drafts,
-// and those that moved on after their research, as researched already, as the app starts, so the first act after a
-// restart starts no research of stories Tim did not take in this time,
+// as researched already, and every story there as standing in it, see arrived,
+// as the app starts, so the first act after a restart starts no research of stories Tim did not take in this time,
 // which would run for minutes he never asked for. Research or Write on
 // a story's pane drafts it. Only the research a Relaunch ended starts
 // again, as it was, Tim's ahead of the app's own, as he asked on 21
@@ -810,12 +834,10 @@ func (s *EtherTimes) researchAtStart() {
 		}
 	}
 	if t, err := s.review.Today(brief); err == nil {
+		s.arrived(t)
 		for _, row := range t.InBrief {
 			if row.ToDraft && !slices.Contains(ids, row.ID) {
 				s.researchAsked.first(brief + "/" + row.ID)
-			}
-			if row.Outgrown {
-				s.researchAsked.first(outgrown(brief, row.ID))
 			}
 		}
 	}
