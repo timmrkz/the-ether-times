@@ -105,10 +105,11 @@ What it holds to:
 - **It starts only when pressed**, waits behind the user's own research before
   every case, as Find sources after a Collect does, and a press stops it. What
   was tried is kept, and the next press goes on from there.
-- **It says before a run how long it takes and what it costs.** The first two
-  tests cost nothing: GitHub's search is free with the user's key, and neither
+- **It says before a run how long it takes and what it costs.** The tests cost
+  nothing: GitHub's search is free with the user's key, and neither
   X nor Exa is asked. The times are worked out from the timings of the user's
-  Mac: 30 s a case for the first test, 55 s for the second, about 20 minutes.
+  Mac: 30 s a case for the first test, 55 s for the second, about 20 minutes, and
+  245 s for the third, about 74 minutes.
 - **It changes no story and no brief.** Its one file is `laboratory.json`, the
   last run and the four before it, so an answer that comes and goes shows. It goes with the words of a brief's items once it is as old as
   they are, and Report a Problem carries it.
@@ -135,6 +136,32 @@ user asked for it. It tries whether something works. It is no place to try the
 words of a prompt, which the user stopped on 26 December, see
 [the prompts](../TESTING.md#the-prompts).
 
+## The third test: a story drafted with a card and without
+
+Also of 27 December 2026. The user asked how research knows where to look, and
+for "some type of pattern that allows the various intelligence layers to be fed
+and be read, by connecting input and output layers with those little memory
+banks, like the cards". A card is the open questions of one story, each with the
+sentence that answers it from the memory: every sentence the app read, found or
+sent before that brief, each with its point from the embedding model. On 53
+questions asked by hand of a report's briefs, 29 had an answer in the memory. The
+first five sentences by meaning held it for 26, the whole posts research looks
+through by words for 18. Whether the drafts are better for it no count can say.
+
+- A case is a whole story, all 18 of the briefs of 25 and 26 December. The
+  language model asks what a newcomer to the story would, then says which
+  sentence answers each question, or that none does.
+- Where one does, the story is drafted twice as Write drafts it, `Editor.Trial`:
+  as it is, and with the answers handed over as research hands over a fact. Both
+  go into `laboratory.json` and nowhere else.
+- The page says Drafted twice and shows no draft. Whoever wrote the test lays the
+  pairs of the report side by side for the user, who picks without being told
+  which had the card.
+- The memory knows no sentence of the day of the brief or later, none of the
+  story itself, and none of GitHub, where words find a passage as well.
+- The points are made once a run, held in memory alone, with the turn given
+  back while they are made.
+
 ## What it does not say
 
 A case tries reading, not finding. A run of research asks for all of a story's
@@ -142,5 +169,8 @@ questions at once, and leaves a page unread that names nothing the story is
 about, so an answer found here may still be missed there. Where that rule would
 have left the page unread, the answer says Found here only. GitHub's milestones
 are not searched, since its search gives none, and of a project only the last
-eight releases are offered. A page may also have
-changed since the brief.
+eight releases are offered. A page may also have changed since the brief.
+
+The third test says nothing of what research would do with a card while it runs,
+only what the drafts gain from one. Each story is drafted once each way, so a
+difference on one story may be chance.

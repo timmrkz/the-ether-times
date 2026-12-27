@@ -1030,7 +1030,7 @@ export interface LabOutcome {
   no: number;
   headline: string;
   question: string;
-  came: "right" | "aside" | "had" | "other" | "open" | "guess" | "gone" | "failed";
+  came: "right" | "aside" | "had" | "other" | "open" | "guess" | "told" | "gone" | "failed";
   why?: string;
   ms: number;
   answer: { words: string; page: string }[];
@@ -1044,6 +1044,14 @@ export interface LabOutcome {
   offered?: boolean;
   chosen?: boolean;
   read?: { link: string; facts: number; why?: string; aside?: boolean }[];
+  // Of a story drafted twice: its card, its drafts without the answers and
+  // with them, and what the memory took to make. The page shows none of it, so
+  // nobody picks between the drafts knowing which are which.
+  card?: unknown[];
+  plain?: unknown[];
+  carded?: unknown[];
+  sentences?: number;
+  points_ms?: number;
 }
 
 export function onLaboratory(fn: (l: Laboratory) => void): () => void {

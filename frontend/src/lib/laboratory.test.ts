@@ -11,7 +11,7 @@ const idle: Laboratory = { tests: [had, { ...had, key: "github", cases: 15, seco
 describe("the Laboratory", () => {
   test("says how long a run takes and what it costs before the first press", () => {
     expect(labView(idle, now)).toMatchObject({ button: "Run the tests", press: "start", status: "About 20 min, costs nothing" });
-    expect(summary(had)).toBe("12 questions, about 6 min");
+    expect(summary(had)).toBe("12 to try, about 6 min");
   });
 
   test("shows each press at once, goes on after a stop and runs anew after the end", () => {

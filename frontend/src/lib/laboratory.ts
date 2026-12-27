@@ -59,13 +59,14 @@ export const cameSaid: Record<LabOutcome["came"], string> = {
   other: "Another answer",
   open: "Not found",
   guess: "Not checked",
+  told: "Drafted twice",
   gone: "Gone",
   failed: "Failed",
 };
 
 // What came of a test so far, in the order the words above stand.
 export function summary(t: LabTest): string {
-  if (!t.came.length) return `${t.cases} questions, ${about(t.cases * t.seconds)}`;
+  if (!t.came.length) return `${t.cases} to try, ${about(t.cases * t.seconds)}`;
   const parts = Object.entries(cameSaid).flatMap(([came, says]) => {
     const n = t.came.filter((o) => o.came === came).length;
     return n ? [`${n} ${says.toLowerCase()}`] : [];

@@ -142,6 +142,9 @@ func (l *laboratory) run(ctx context.Context, cancel context.CancelFunc, on *lab
 		l.cancel = nil
 		l.unlockTell()
 	}()
+	if on.Close != nil {
+		defer on.Close()
+	}
 	turn := on.Turn
 	on.Turn = func(ctx context.Context) (func(), error) {
 		l.waits(true)
@@ -171,7 +174,8 @@ func (l *laboratory) waits(on bool) {
 // newLab is the app's own parts for a run: the model and the pages as
 // research asks and reads them, and GitHub's search with the user's key.
 func (s *EtherTimes) newLab() (*lab.Lab, error) {
-	model := s.editor().Model
+	e := s.editor()
+	model := e.Model
 	if model == nil {
 		return nil, errors.New("The tests need the language model, which Settings fetches.") //nolint:staticcheck // shown as it is.
 	}
@@ -182,7 +186,9 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 	if key == "" {
 		return nil, errors.New("The tests need your GitHub key, which goes into Settings.") //nolint:staticcheck // shown as it is.
 	}
+	embed, stop := e.Asking()
 	return &lab.Lab{
+		Embed: embed, Close: stop, Draft: e.Trial,
 		Store: s.store.data, Build: runningVersion(), Model: model, Slots: s.modelSlots(), Read: s.readPage,
 		GitHub: github.Reader{Client: sources.Client()}, Key: key, Wait: collect.Sleep,
 		Archive: func(brief string) *research.Archive {

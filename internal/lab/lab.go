@@ -52,7 +52,8 @@ type Case struct {
 	// No is its number in the list the cases were checked by hand in.
 	No           int
 	Brief, Story string
-	Question     int
+	// Question is its ID, 0 for a case that is a whole story.
+	Question int
 	// Pages are the pages known to have the answer, none for a question no
 	// page is known for.
 	Pages []string
@@ -74,6 +75,9 @@ const (
 	Other = "other"
 	Open  = "open"
 	Guess = "guess"
+	// Told is a story drafted twice, with what the memory answered and without,
+	// and one it answered nothing of is Open.
+	Told = "told"
 	// Gone is a story or a question no brief has any more, and Failed work
 	// that went wrong.
 	Gone   = "gone"
@@ -102,6 +106,15 @@ type Outcome struct {
 	Chosen   bool     `json:"chosen,omitempty"`
 	// Read is what became of each page read.
 	Read []Page `json:"read,omitempty"`
+	// Card is each question a story was asked and what the memory gave, and
+	// Plain and Carded its drafts without the answers and with them, see
+	// draftTwice. Sentences is how many the memory has and PointsMs how long
+	// their points took, for the case that made it.
+	Card      []Asked       `json:"card,omitempty"`
+	Plain     []store.Draft `json:"plain,omitempty"`
+	Carded    []store.Draft `json:"carded,omitempty"`
+	Sentences int           `json:"sentences,omitempty"`
+	PointsMs  int64         `json:"points_ms,omitempty"`
 }
 
 // Said is a sentence and the page that says it.
@@ -173,6 +186,14 @@ type Lab struct {
 	// Turn waits for the turn of the next case and gives it back, so the
 	// user's own research is never held up by more than one. Nil never waits.
 	Turn func(ctx context.Context) (func(), error)
+	// Embed asks the embedding model, nil without one, Close ends it once the
+	// run is over, nil where nothing has to, and Draft drafts a
+	// story of a brief as it is given, as Write would on a day.
+	Embed stories.Embed
+	Close func()
+	Draft func(ctx context.Context, brief string, s store.Story, day time.Time) ([]store.Draft, error)
+	// memory is made by the first case that asks it, and kept for the run.
+	memory *memory
 	// give gives back the turn of the case going, nil for none.
 	give func()
 }
@@ -208,7 +229,9 @@ func (l *Lab) waitOut(ctx context.Context, d time.Duration) error {
 
 // asked is the question of a case with its story.
 type asked struct {
-	brief    string
+	brief string
+	// day is when the brief's collection ended.
+	day      time.Time
 	story    store.Story
 	items    []store.Item
 	question store.Question
@@ -273,7 +296,7 @@ func (l *Lab) one(ctx context.Context, t Test, c Case) (Outcome, error) {
 	if err != nil {
 		o.Why = err.Error()
 	}
-	o.No, o.Headline, o.Question, o.Ms = c.No, s.story.Headline, s.question.Text, l.Store.Now().Sub(began).Milliseconds()
+	o.No, o.Headline, o.Question, o.Ms = c.No, s.story.Headline, cmp.Or(o.Question, s.question.Text), l.Store.Now().Sub(began).Milliseconds()
 	if o.Answer == nil {
 		o.Answer = []Said{}
 	}
@@ -292,13 +315,13 @@ func (l *Lab) find(c Case) (asked, error) {
 	if i < 0 || b.Stories[i].Found() == nil {
 		return asked{}, errors.New("no brief has this story's research any more")
 	}
-	out := asked{brief: home, story: b.Stories[i]}
+	out := asked{brief: home, day: b.Window.To, story: b.Stories[i]}
 	for _, q := range out.story.Found().Questions {
 		if q.ID == c.Question {
 			out.question = q
 		}
 	}
-	if out.question.Text == "" {
+	if c.Question != 0 && out.question.Text == "" {
 		return out, errors.New("its research does not have the question any more")
 	}
 	for _, it := range b.Items {

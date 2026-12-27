@@ -75,6 +75,10 @@ const (
 // archive of 21 December 2026 for a name none holds took up to 1.2 s.
 const searchDeep = 100
 
+// PartOf is the part of pages of any kind, for what is searched by words as
+// the archive is and is none of the pieces below.
+func PartOf(pages iter.Seq[Page]) *Part { return partOf(pages) }
+
 // partOf indexes pages, each link once, as the first page that has it,
 // and a page of no words not at all, though its link still hides a later
 // part's.
