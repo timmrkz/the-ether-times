@@ -54,7 +54,8 @@ func TestAPageOlderThanItsOwnDeadlineIsOldNews(t *testing.T) {
 	for _, c := range []struct{ says, want string }{
 		{"What's next The CFTC has been asked to answer the lawmakers' questions by August 14, 2026.", "2026-08-14"},
 		{"Public comments are due 1 December 2026.", "2026-12-01"},
-		{"Issuers have until the 2nd of November 2026 to file, and must report by 2026-10-05.", "2026-10-05"},
+		{"Issuers have until the 2nd of November 2026 to file.", "2026-11-02"},
+		{"The agency has to answer by December 1, 2026, and has been told to publish by 2026-11-05.", "2026-11-05"},
 		{"Public comments are due Feb. 8, 2027.", ""},
 		{"The agency must answer by December 25, 2026.", ""},
 		{"Stablecoin issuers have until January 18, 2026, to come into compliance.", ""},
@@ -62,16 +63,22 @@ func TestAPageOlderThanItsOwnDeadlineIsOldNews(t *testing.T) {
 		{"Three vault pairs created by December 11, 2026.", ""},
 		{"Galaxy never got a version that met their agreement by the July 31, 2022 deadline.", ""},
 		{"The rule takes effect 2026-12-17.", ""},
-		{"The CFTC must answer; the letter was sent by 14 August 2026.", ""},
+		{"The CFTC has been asked to answer. The letter was sent by 14 August 2026.", ""},
+		{"The airdrop will go to wallets that were active before October 1, 2026.", ""},
+		{"Users must have bridged by October 1, 2026.", ""},
+		{"The CFTC has been asked to answer by August 14, 2026, a letter of December 26, 2026 says.", ""},
 	} {
 		got := PastDue(store.Item{}, []store.Fact{dated(1, "Nine senators sent a letter."), dated(2, c.says)}, now)
 		if (got == nil) != (c.want == "") || got != nil && (got.On.Format(time.DateOnly) != c.want || got.Words != c.says || got.Page != dated(2, "").Page || !got.Latest) {
 			t.Errorf("%q gives %+v, want %q", c.says, got, c.want)
 		}
 	}
-	news := store.Item{URL: "https://example.org/letter", Text: "Nine senators wrote to the CFTC. It must answer by August 14, 2026."}
+	news := store.Item{URL: "https://example.org/letter", Text: "Nine senators wrote to the CFTC. It has until August 14, 2026."}
 	if got := PastDue(news, nil, now); got == nil || got.Page != news.URL {
 		t.Errorf("the item's own words give %+v", got)
+	}
+	if got := PastDue(news, []store.Fact{dated(1, "The CFTC refused on December 26, 2026.")}, now); got != nil {
+		t.Errorf("a page of now that looks back gives %+v", got)
 	}
 	if news.Kind = "finding"; PastDue(news, nil, now) != nil {
 		t.Error("a dashboard's number is old by its own day alone")
@@ -90,8 +97,26 @@ func TestAPageFoundForTheDayIsAskedAbout(t *testing.T) {
 	if len(dates) != 2 || !dates[0].Latest || dates[1].Latest {
 		t.Fatalf("asks of %+v, want the page's day and the one the fact names", dates)
 	}
-	if got, err := ParseHappened(`[[0,0.96,0.04]]`, dates); err != nil || !got.Latest || !got.On.Equal(on("2026-08-04")) {
-		t.Errorf("gives %+v, %v, want the day the page came out, as the latest", got, err)
+	dates = append([]Dated{told("2026-08-06"), told("2026-08-05")}, dates...)
+	for answer, want := range map[string]string{
+		`[[0,0,0,0.96,0.04]]`:   "by 2026-08-04",
+		`[[0,0,0,0.04,0.96]]`:   "2026-08-03",
+		`[[0,0,0.5,0.5,0]]`:     "by 2026-08-05",
+		`[[0,0.5,0.5,0,0]]`:     "by 2026-08-06",
+		`[[0,0,0,0.5,0.5]]`:     "by 2026-08-04",
+		`[[0.5,0,0.25,0.25,0]]`: "",
+	} {
+		got, err := ParseHappened(answer, dates)
+		if err != nil {
+			t.Fatal(err)
+		}
+		gave := ""
+		if got != nil {
+			gave = map[bool]string{true: "by "}[got.Latest] + got.On.Format(time.DateOnly)
+		}
+		if gave != want {
+			t.Errorf("%s gives %q, want %q", answer, gave, want)
+		}
 	}
 }
 

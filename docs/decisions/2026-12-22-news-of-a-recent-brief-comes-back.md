@@ -235,18 +235,25 @@ says the page is old, `PastDue` in `internal/stories/`, in plain code:
   articles name no day of their own. That is the latest day the news can have
   happened, and so is the deadline where nothing better is found,
   `store.Happened.Latest`. The drafts are told it is the latest day and never
-  that it is the day.
+  that it is the day. A page that came out in the last days says nothing, since
+  old news is told again. A day a sentence names stands over both.
 - Only a story the app put in the brief or Queued is moved to Rejected. One
   the user took in, queued or marked done stays, with its day in the drafts.
   Queued still empties of old news at the next Collect.
 
-Tried on every item and fact of the briefs of 10 to 27 December in the user's
-report, 6,961 and 5,235: it finds the letter and nothing else. Left out are
-"takes effect", which a right story of 24 December had for a rule that had
-begun, a thing done by a day, and a day over half a year back, which is a
-wrong year more often than an old page: "until January 18, 2026" in a report
-of 14 December 2026.
+The model does not check the deadline itself, so the words that count are few:
+somebody has been asked, told or given until a day, or has to do something by
+it. Read on its own page alone, and never where that page names a day of now
+too. Tried on the briefs of 10 to 27 December in the user's report, 6,961
+items, 5,235 facts and 42,589 sentences of the pages kept, it finds the letter
+and nothing else. Left out are "takes effect", which a right story of 24
+December had for a rule that had begun, "must" and "will", which a page of now
+says of who did something before a day, "gave him a deadline", which a page
+looking back says too, a thing done by a day, and a day over half a year back,
+which is a wrong year more often than an old page: "until January 18, 2026" in
+a report of 14 December 2026.
 
 It misses an old page with no deadline on it. It is wrong if a story of now
 is told with a day it could not have happened by, which the history of
-research shows as "by" that day, `past_due` in the log.
+research shows as "by" that day, `past_due` in the log. An older build does not know the latest day from
+the day itself, and drafts such a story as if it had happened on it.

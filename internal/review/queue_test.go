@@ -618,23 +618,25 @@ func byApp(t *testing.T, r *Review, brief, id, act string) {
 // after the app had taken it in, and so does one he marked done: its drafts say when it was.
 func TestOldNewsTheUserTookInStays(t *testing.T) {
 	t.Parallel()
-	r, brief := briefOf(t, store.Story{ID: "accepted", Score: 4}, store.Story{ID: "queued", Score: 4}, store.Story{ID: "bookmarked", Score: 4}, store.Story{ID: "both", Score: 4}, store.Story{ID: "done", Score: 4})
-	happened(t, r, brief, 350, "accepted", "queued", "bookmarked", "both", "done")
+	r, brief := briefOf(t, store.Story{ID: "accepted", Score: 4}, store.Story{ID: "queued", Score: 4}, store.Story{ID: "bookmarked", Score: 4}, store.Story{ID: "both", Score: 4}, store.Story{ID: "done", Score: 4}, store.Story{ID: "moved", Score: 4})
+	happened(t, r, brief, 350, "accepted", "queued", "bookmarked", "both", "done", "moved")
 	byApp(t, r, brief, "bookmarked", store.ActBookmark)
 	byApp(t, r, brief, "both", store.ActAutoTakeIn)
 	byApp(t, r, brief, "done", store.ActAutoTakeIn)
+	byApp(t, r, brief, "moved", store.ActAutoTakeIn)
 	for _, act := range []func() error{
 		func() error { return r.TakeIn(brief, "accepted") },
 		func() error { return r.Queue(brief, "queued") },
 		func() error { return r.Reject(brief, "both") },
 		func() error { return r.TakeIn(brief, "both") },
 		func() error { return r.Accept(brief, "done") },
+		func() error { return r.Queue(brief, "moved") },
 	} {
 		if err := act(); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, id := range []string{"accepted", "queued", "bookmarked", "both", "done"} {
+	for _, id := range []string{"accepted", "queued", "bookmarked", "both", "done", "moved"} {
 		if moved, err := r.RejectOld(brief, id); err != nil || moved {
 			t.Errorf("%s moved %v, %v, want it left where he put it", id, moved, err)
 		}

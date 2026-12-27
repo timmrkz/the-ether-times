@@ -81,10 +81,11 @@ func daysNamed(text string, leave func(before string) bool) []time.Time {
 }
 
 // due is the words before a day that make it one still to come as the page is
-// written: the CFTC has been asked to answer by it, comments are due on it, an
-// issuer must comply before it. A page that says a thing was done by a day,
-// or will bring something on it, says nothing of the kind.
-var due = regexp.MustCompile(`(?:\b(?:(?:has|have|is|are) (?:now |also )?(?:been )?(?:asked|told|ordered|given|required|requested|expected|set|scheduled|due|supposed|slated)|(?:has|have) (?:until|to)|must|will)\b[^;]*\b(?:by|before|until|no later than)\s+(?:the\s+)?|\b(?:is|are) due\s+(?:on\s+)?(?:the\s+)?)$`)
+// written: the CFTC has been asked to answer by it, has until it, or comments
+// are due on it. A page that says a thing was done by a day says nothing of
+// the kind, nor does one where something must or will be so for who did
+// something before it.
+var due = regexp.MustCompile(`\b(?:(?:has|have|is|are) (?:now |also )?(?:been )?(?:asked|told|ordered|given|required|requested|expected|set|scheduled|due|supposed|slated)\b[^;.!?]*\b(?:by|until|no later than)|(?:has|have) to\b[^;.!?]*\b(?:by|until|no later than)|(?:has|have)(?: \w+)? until|(?:is|are) due(?: on)?)\s+(?:the\s+)?$`)
 
 // dueWithin is how many days ago a day still to come on a page may be. One
 // further back is more likely a wrong year: a report of 14 December 2026 gives
@@ -94,7 +95,8 @@ const dueWithin = 183
 // PastDue is the first day that the news or one of facts, those of the news'
 // own pages, has as still to come, and that was old at now: a page written
 // before it, told again as new, so its news happened by then. nil where
-// there is none, for nearly every story. The letter of nine
+// there is none, for nearly every story, and where they name a fresh day too:
+// a page of now that looks back at a deadline. The letter of nine
 // senators of 3 August 2026 stood in the brief of 27 December as news, and
 // the one sign on its page was that the CFTC "has been asked to answer" by 14
 // August. Of the 6,961 items and 5,235 facts in the briefs of 10 to 27
@@ -104,10 +106,14 @@ func PastDue(news store.Item, facts []store.Fact, now time.Time) *store.Happened
 		return nil
 	}
 	var out *store.Happened
-	from, to := store.DateOf(now).AddDate(0, 0, -dueWithin), store.FreshFrom(now)
+	today, fresh := store.DateOf(now), store.FreshFrom(now)
+	from := today.AddDate(0, 0, -dueWithin)
 	for _, f := range slices.Concat(saysOf(news), facts) {
+		if slices.ContainsFunc(Days(f.Words()), func(on time.Time) bool { return !on.Before(fresh) && !on.After(today) }) {
+			return nil
+		}
 		for _, on := range daysNamed(f.Words(), func(before string) bool { return !due.MatchString(before) }) {
-			if !on.Before(from) && on.Before(to) && (out == nil || on.Before(out.On)) {
+			if !on.Before(from) && on.Before(fresh) && (out == nil || on.Before(out.On)) {
 				out = &store.Happened{On: on, Words: f.Words(), Page: f.Page, Latest: true}
 			}
 		}
@@ -245,6 +251,9 @@ const dayWords = "2 January 2006"
 
 // ParseHappened reads the answer to HappenedAsk of dates: the day the news
 // surely happened on, old or fresh, and nil where the model is sure of none.
+// Pages that told of it on days of their own share its odds between them, or
+// with the day itself, so it had surely happened by the first page's day that
+// together with every day before it is as likely.
 func ParseHappened(answer string, dates []Dated) (*store.Happened, error) {
 	odds, err := parseChoices(answer, 1, len(dates)+1)
 	if err != nil {
@@ -253,6 +262,12 @@ func ParseHappened(answer string, dates []Dated) (*store.Happened, error) {
 	for i, d := range dates {
 		if odds[0][i+1] >= happenedAt {
 			return &store.Happened{On: d.On, Words: d.Facts[0].Words(), Page: d.Facts[0].Page, Latest: d.Latest}, nil
+		}
+	}
+	by := 0.0
+	for i, d := range slices.Backward(dates) {
+		if by += odds[0][i+1]; d.Latest && by >= happenedAt {
+			return &store.Happened{On: d.On, Words: d.Facts[0].Words(), Page: d.Facts[0].Page, Latest: true}, nil
 		}
 	}
 	return nil, nil

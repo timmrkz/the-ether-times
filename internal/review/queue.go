@@ -285,7 +285,13 @@ func (r *Review) RejectOld(brief, id string) (moved bool, err error) {
 		if slices.ContainsFunc(all, func(d store.Decision) bool { return d.Story == id && d.Act == store.ActAutoReject }) {
 			return nil
 		}
-		if b, err := r.Store.Brief(brief); err != nil || !store.TakenByApp(all)[id] && !queuedByApp(&b, all)[id] {
+		b, err := r.Store.Brief(brief)
+		if err != nil {
+			return err
+		}
+		// By who put it in the list it is in: one the app took in and Tim
+		// then queued is his.
+		if s, err := story(&b, id); err != nil || s.State == store.StateQueued && !queuedByApp(&b, all)[id] || s.State != store.StateQueued && !store.TakenByApp(all)[id] {
 			return err
 		}
 		moved = true

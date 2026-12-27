@@ -41,14 +41,14 @@ func (r Run) briefDay() time.Time {
 // web are then searched for it as for any question of the story's, and before
 // any other of them.
 func (st *state) askWhen(news *store.Item, day time.Time) {
-	if news == nil || st.due != nil || st.dayKnown() {
+	if news == nil || st.dayKnown() {
 		return
 	}
 	own := map[string]bool{clean(news.URL): true}
 	for _, l := range news.Links {
 		own[clean(l)] = true
 	}
-	facts := slices.DeleteFunc(slices.Clone(st.res.Facts), func(f store.Fact) bool { return !own[f.Page] })
+	facts := slices.DeleteFunc(st.res.OwnNews().Facts, func(f store.Fact) bool { return !own[f.Page] })
 	if st.due = stories.PastDue(*news, facts, day); st.due != nil && st.whenQuestion() == nil {
 		st.res.Questions = append(st.res.Questions, store.Question{ID: st.nextQuestion(), Text: stories.WhenQuestion, Own: true, State: store.QuestionOpen})
 	}
@@ -65,17 +65,18 @@ func (st *state) whenQuestion() *store.Question {
 	return nil
 }
 
-// toldOn is the pages of the run found for whenQuestion that say when they
-// came out, for stories.DatesToAsk: one that tells the story's own news
-// was written once it had happened.
-func (st *state) toldOn() []stories.Dated {
+// toldOn is the pages of the run found for whenQuestion that came out before
+// fresh, for stories.DatesToAsk: one that tells the story's own news was
+// written once it had happened. A fresh one says nothing: old news is told
+// again, which is how the story came in.
+func (st *state) toldOn(fresh time.Time) []stories.Dated {
 	q := st.whenQuestion()
 	if q == nil {
 		return nil
 	}
 	var out []stories.Dated
 	for _, p := range st.had {
-		if !p.At.IsZero() && st.sought[p.Link] && slices.Contains(st.led[p.Link].For, q.ID) {
+		if !p.At.IsZero() && store.DateOf(p.At).Before(fresh) && st.sought[p.Link] && slices.Contains(st.led[p.Link].For, q.ID) {
 			says := store.Fact{Quote: cmp.Or(p.Title, oneLine(p.Text, 300)), Page: p.Link}
 			out = append(out, stories.Dated{On: store.DateOf(p.At), Facts: []store.Fact{says}, Latest: true})
 		}
@@ -97,18 +98,21 @@ func (r Run) when(ctx context.Context, st *state, s store.Story, items []store.I
 	st.askWhen(news, day)
 	c.PastDue = st.due != nil
 	on, err := r.dayOf(ctx, st, *news, day, c)
-	switch {
-	case err != nil:
+	if err != nil {
 		return err
-	case on != nil && !on.On.Before(store.FreshFrom(day)):
+	}
+	if on != nil && !on.On.Before(store.FreshFrom(day)) {
 		// News of now, whatever an older page of it had to come.
+		st.res.Happened = nil
 		return nil
-	case st.due != nil && (on == nil || on.On.After(st.due.On)):
-		on = st.due
 	}
-	if had := st.res.Happened; on != nil && (had == nil || !on.Latest || on.On.Before(had.On)) {
-		st.res.Happened = on
+	// Each latest day holds, so the first of them says the most.
+	for _, by := range []*store.Happened{st.due, st.res.Happened} {
+		if by != nil && (on == nil || on.Latest && by.On.Before(on.On)) {
+			on = by
+		}
 	}
+	st.res.Happened = on
 	return nil
 }
 
@@ -122,7 +126,7 @@ func (r Run) dayOf(ctx context.Context, st *state, news store.Item, day time.Tim
 		c.OldHacks = len(old)
 		facts = slices.Concat(old, facts)
 	}
-	dates := stories.DatesToAsk(news, facts, st.toldOn(), day)
+	dates := stories.DatesToAsk(news, facts, st.toldOn(store.FreshFrom(day)), day)
 	if len(dates) == 0 {
 		return nil, nil
 	}

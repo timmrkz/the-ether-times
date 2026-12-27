@@ -2421,6 +2421,19 @@ func oldPage(t *testing.T, s *EtherTimes) string {
 	return page
 }
 
+// Research is told when a page it reads came out, for the day old news
+// happened.
+func TestAPageOfResearchKeepsWhenItCameOut(t *testing.T) {
+	s, _, _ := todayWith(t)
+	at := time.Date(2026, 8, 5, 9, 0, 0, 0, time.UTC)
+	s.pages = func(context.Context, string) (istore.Linked, error) {
+		return istore.Linked{Title: "Senators write", Text: "Nine senators wrote to the CFTC.", Published: at}, nil
+	}
+	if p, err := s.readPage(t.Context(), "https://example.org/letter"); err != nil || !p.At.Equal(at) {
+		t.Errorf("it came out %v, %v, want %v", p.At, err, at)
+	}
+}
+
 // appsPick collects and has the app take the story of the devnet into the
 // brief by itself.
 func appsPick(t *testing.T, s *EtherTimes, idle chan Collecting) string {
