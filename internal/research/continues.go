@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -18,6 +16,9 @@ import (
 // What research read in earlier briefs does not say it: of the 36 stories it
 // read for those of eight briefs about half told of another matter, SynFutures
 // for a story on Panoptic.
+//
+// It is not the news of a recent brief come back, see stories.markAgain, which
+// brings nothing new, nor somebody told of before, see quality.Told.
 //
 // Two stories are one going on when they share a name and lie close in
 // meaning. Tried on the 148 stories of the briefs of 10 to 27 December 2026,
@@ -38,8 +39,7 @@ func Continues(ctx context.Context, embed stories.Embed, told store.Draft, earli
 	if embed == nil || len(earlier) < continuesLeast {
 		return nil, nil
 	}
-	written := howWritten(told, earlier)
-	names := written.names(told.Headline, told.Blurb)
+	names := namesOfStory(told.Headline, told.Blurb)
 	if len(names) == 0 {
 		return nil, nil
 	}
@@ -57,48 +57,27 @@ func Continues(ctx context.Context, embed stories.Embed, told store.Draft, earli
 	near := stories.FromTheMiddle(points)
 	var out []store.Continued
 	for i, e := range earlier {
-		if near(0, i+1) >= continuesFrom && slices.ContainsFunc(written.names(e.Headline, e.Blurb), func(n string) bool { return slices.Contains(names, n) }) {
+		if near(0, i+1) >= continuesFrom && slices.ContainsFunc(namesOfStory(e.Headline, e.Blurb), func(n string) bool { return slices.Contains(names, n) }) {
 			out = append(out, store.Continued{Brief: e.Brief, Story: e.Story, Headline: e.Headline, Sent: e.Sent})
 		}
 	}
 	return out, nil
 }
 
-// smallIn is in how many of the stories told each word is written in small
-// letters.
-type smallIn map[string]int
-
-func howWritten(told store.Draft, earlier []Earlier) smallIn {
-	out := smallIn{}
-	count := func(text string) {
-		seen := map[string]bool{}
-		for w := range strings.FieldsSeq(text) {
-			if w = bareWord(w); w != "" && w == strings.ToLower(w) && !seen[w] {
-				seen[w] = true
-				out[w]++
-			}
-		}
+// namesOfStory is who and what a story is about, in small letters, as its
+// headline and the first sentence of its blurb name them, see Names. The first
+// word of a sentence is a name only where the headline starts with it, since a
+// sentence starts with Most or After as often.
+func namesOfStory(headline, blurb string) []string {
+	text := headline + "\n" + blurb
+	sentence, _, _ := strings.Cut(blurb, ". ")
+	names, first := Names(headline, text, false)
+	told, _ := Names(sentence, text, false)
+	if names = append(names, told...); first != "" {
+		names = append(names, first)
 	}
-	count(told.Blurb)
-	for _, e := range earlier {
-		count(e.Blurb)
+	for i, n := range names {
+		names[i] = strings.ToLower(n)
 	}
-	return out
-}
-
-// names is who and what a story is about, in small letters: the words its
-// headline and the first sentence of its blurb write with a capital, but for
-// the general ones and those other stories write small.
-func (s smallIn) names(headline, blurb string) []string {
-	first, _, _ := strings.Cut(blurb, ". ")
-	var out []string
-	for w := range strings.FieldsSeq(headline + " " + first) {
-		w = bareWord(w)
-		low := strings.ToLower(w)
-		if utf8.RuneCountInString(w) >= shortest && strings.ContainsFunc(w, unicode.IsUpper) && specific(w) && s[low] < seldom {
-			out = append(out, low)
-		}
-	}
-	slices.Sort(out)
-	return slices.Compact(out)
+	return names
 }

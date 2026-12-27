@@ -1382,7 +1382,7 @@ export interface TagRow {
   link: string;
   tagged: string | null;
   free: boolean;
-  // When a draft may tag them again, while it may not.
+  // When the first brief that may tag them again goes out, while none may.
   again: string | null;
   // The headline of the story a suggestion came up in, and how: Posted,
   // Mentioned, Linked or Named, see store.Met in Go. Both empty on a tag.

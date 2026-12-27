@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"ethertimes/internal/brief"
 	"ethertimes/internal/collect"
 	istore "ethertimes/internal/store"
 )
@@ -160,7 +161,7 @@ func TestATagSaysWhenItMayBeTaggedAgain(t *testing.T) {
 		if llama.Free != c.free || llama.Tagged == nil || !llama.Tagged.Equal(sent) {
 			t.Errorf("tagged %d days ago: %+v", c.days, llama)
 		}
-		if c.free && llama.Again != nil || !c.free && (llama.Again == nil || !llama.Again.Equal(now.AddDate(0, 0, 6))) {
+		if c.free && llama.Again != nil || !c.free && (llama.Again == nil || !llama.Again.Equal(brief.TagsAgain(s.store.data, sent))) {
 			t.Errorf("tagged %d days ago, free again at %v", c.days, llama.Again)
 		}
 		if !aave.Free || aave.Tagged != nil || aave.Again != nil {

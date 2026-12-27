@@ -1711,9 +1711,11 @@ try {
   say("Back, Escape and T bring back the story left for an earlier brief, in its list and its search and with what research did open, scrolled to where it was, as Tim asked on 27 December 2026, where T opened whichever story stood at the same place. The head of the pane says when that brief went out, the arrows keep the way back, and once back it is gone");
   await until(() => !!document.querySelector(".pane .head .back"));
   await page.locator(".pane .head .back").click();
-  // A low window, so the pane scrolls.
+  // A low window, so the pane scrolls, and a list lower than the one story
+  // of this brief, so the list does too.
   const wide = page.viewportSize();
   await page.setViewportSize({ width: 1280, height: 420 });
+  const low = await page.addStyleTag({ content: ".today .rows { flex: none; height: 40px; }" });
   const standing = () =>
     page.evaluate(() => ({
       date: document.querySelector(".today .step-day .date").textContent,
@@ -1727,9 +1729,11 @@ try {
   await page.evaluate(() => {
     const body = document.querySelector(".pane .body");
     body.scrollTop = body.scrollHeight;
+    const list = document.querySelector(".today .rows");
+    list.scrollTop = list.scrollHeight;
   });
   const leftAt = await standing();
-  expect(leftAt.story === longAgo && leftAt.pane > 0 && !leftAt.back, `Back came to ${JSON.stringify(leftAt)}, and the pane has to scroll`);
+  expect(leftAt.story === longAgo && leftAt.pane > 0 && leftAt.list > 0 && !leftAt.back, `Back came to ${JSON.stringify(leftAt)}, and the pane and the list have to scroll`);
   for (const way of ["Back", "Escape", "t", "h, then Back"]) {
     await page.locator('.pane [aria-label="Research"] .page', { hasText: "Brief of" }).click();
     await until(() => !!document.querySelector(".pane .head .back"));
@@ -1743,6 +1747,7 @@ try {
     const at = await standing();
     expect(JSON.stringify(at) === JSON.stringify(leftAt), `${way} came back to ${JSON.stringify(at)}, left at ${JSON.stringify(leftAt)}`);
   }
+  await low.evaluate((style) => style.remove());
   await page.setViewportSize(wide);
 
   say("Somebody the last brief tagged cannot be tagged again yet: the @ list names them with why, where Tim found on 27 December 2026 only a link to paste, their handle typed is red, and a click on it says why over the account");

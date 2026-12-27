@@ -257,8 +257,8 @@ describe("the research at the foot of the pane", () => {
     const rows = history(research, undefined, today);
     expect(rows.slice(-3).map((r) => [r.kind, r.time, r.words, r.more, r.link, r.up, r.down])).toEqual([
       ["start", "", "Research run 1", "", "", true, true],
-      ["told", "16 Dec", "Fraxtal halts its chain", "sent", "brief:2026-12-16/b2", true, true],
-      ["told", "14 Dec", "Fraxtal finds a bug", "", "brief:2026-12-14-2/a1", true, false],
+      ["told", "16 Dec", "Fraxtal halts its chain", "", "brief:2026-12-16/b2", true, true],
+      ["told", "14 Dec", "Fraxtal finds a bug", "not sent", "brief:2026-12-14-2/a1", true, false],
     ]);
     // Only the oldest run's line goes on, and with nothing told it ends there.
     expect(history(two, undefined, today).filter((r) => r.kind === "start").map((r) => r.down)).toEqual([false, false]);

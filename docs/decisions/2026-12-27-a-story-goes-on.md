@@ -29,6 +29,17 @@ It misses some: the FBI and Binance, Securitize, tokenized stocks of the 21st an
 the 27th. The line of 0.50 was set on these same stories, so the next briefs are
 its first real test.
 
+The app has two other answers to "told before", and neither is this one:
+
+- `markAgain` in `internal/stories/again.go` marks **the same news come back**, by
+  the ties of its items with a brief of the last days. It keeps such a story down, so
+  a story that goes on must not have it: there something new happened.
+- `Told` in `internal/quality` counts for Performance how many stories tell of
+  **somebody** told of before. Swarm the protocol counts there, and rightly.
+
+This one asks for the same matter on another day, whatever is new. A story can have
+any of the three without the others, so none is worked out from another.
+
 ## Five simulations
 
 ### 1. Who may know about whom: the stories point at each other
@@ -47,8 +58,9 @@ Earlier briefs join the items as a Collect groups them.
 - Layers: `internal/stories`, before the judge.
 - What moves: every story gets its tie, researched or not, and Rejected too.
 - Next changes: the tie could change a score.
-- Cost: a story has only its posts then, whose words are not the brief's, and
-  every Collect asks for hundreds of points more, on a path the user waits on.
+- Cost: grouping reads the news of recent briefs already, for `markAgain`, so the
+  points are there, but only of the last days and item by item. A story has only its
+  posts then, whose words are not the brief's.
 
 ### 3. Where state lives and how long: with what research found
 
@@ -70,26 +82,28 @@ briefs and keeps what it found on the story.
 - Cost: the server starts as a story is opened, 0.7 s on the user's Mac, and
   reading a story waits on a model.
 
-### 5. What a test has to build: two texts in, a tie out
+### 5. What decides: the language model is asked
 
-A function of the draft and the earlier stories, with the embedding model its one
-outside, and nothing kept by it.
+Research hands the model the draft and the nearest earlier stories and asks which it
+goes on from.
 
-- Layers: `internal/research`, beside `Related`, which reads the same stories.
-- What moves: a file.
-- Next changes: tried on a report by a loop over its briefs, as was done here.
-- Cost: none.
+- Layers: a prompt in `internal/research`, its answer held to a schema.
+- What moves: one ask more in every run.
+- Next changes: every change is one of a prompt, tried on the user's Mac.
+- Cost: seconds of the model each time, where points take a tenth of one. The marks
+  of 14 December were the model's own, and wrong every time the user looked.
 
 ## What converges
 
-- **One direction.** A story knows the ones before it. In 2, 3 and 5.
+- **One direction.** A story knows the ones before it. In 2, 3, 4 and 5.
 - **Draft beside draft**: both are the user's brief's own words, of like length. In
   3, 4 and 5.
 - **It runs after the drafts**, so nothing waits on it. In 3 and 5.
 
 ## The decision
 
-The third, with the function of the fifth.
+The third. What measures is one function of the draft and the earlier stories with the
+embedding model its one outside, so a loop over the briefs of a report tries it.
 
 ```
 frontend/src/lib/research.ts   the days down the line, the closed line
@@ -100,16 +114,15 @@ internal/stories/              FromTheMiddle, how close two points lie
 internal/store/                Research.Continues, by the IDs of brief and story
 ```
 
-- **Both a name and the meaning.** A name is a word with a capital in the headline
-  or the first sentence of the blurb, but for the general ones of the trade and
-  those other stories write small.
+- **Both a name and the meaning.** The names are those of `research.Names`, which
+  Performance counts with too, in the headline and the first sentence of the blurb.
 - **From the middle** of all the stories told, as in
   [facts of other stories](2026-12-27-facts-of-other-stories.md), and only with 16
   of them at least.
 - **It holds the headline as it was told**, so the pane reads no other brief.
 - **It is shown in the research log alone**, as the user chose: the days run on
   down the line under the oldest run, each with the paper plane, and the closed
-  line says the last one.
+  line says the last one. One whose brief never went out says not sent.
 - **It changes nothing else**: no score, no order, no draft.
 
 ## What follows

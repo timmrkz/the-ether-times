@@ -56,7 +56,7 @@ func TestAStoryGoesOnFromOneOfTheSameNameAndMatter(t *testing.T) {
 	}{
 		"name and matter":           {store.Draft{Headline: "Fraxtal restarts", Blurb: "Blocks came again."}, []string{"Fraxtal restarts", "halts"}, []string{"halt"}},
 		"two days of it":            {store.Draft{Headline: "Fraxtal restarts", Blurb: "Blocks came again."}, []string{"Fraxtal"}, []string{"halt", "bug"}},
-		"a name in the first line":  {store.Draft{Headline: "The chain is back", Blurb: "Fraxtal restarts today. Blocks come."}, []string{"restarts", "halts"}, []string{"halt"}},
+		"a name in the blurb":       {store.Draft{Headline: "The chain is back", Blurb: "Today Fraxtal restarts. Blocks come."}, []string{"restarts", "halts"}, []string{"halt"}},
 		"the name alone":            {store.Draft{Headline: "Swarm lets agents meet", Blurb: "It is a protocol."}, []string{"agents"}, nil},
 		"the matter alone":          {store.Draft{Headline: "Optimism restarts", Blurb: "Blocks came again."}, []string{"restarts", "halts"}, nil},
 		"a name of the whole trade": {store.Draft{Headline: "Ethereum wallets grow", Blurb: "They do."}, []string{"wallets"}, nil},
@@ -95,7 +95,7 @@ func TestWhereNothingCanBeSaidAStoryGoesOnFromNone(t *testing.T) {
 	if got, err := Continues(t.Context(), never, told, onDays()[:continuesLeast-1]); len(got) != 0 || err != nil {
 		t.Errorf("after a few stories it goes on from %v, %v", got, err)
 	}
-	if got, err := Continues(t.Context(), never, store.Draft{Headline: "Prices rose"}, onDays()); len(got) != 0 || err != nil {
+	if got, err := Continues(t.Context(), never, store.Draft{Headline: "Prices rose", Blurb: "Most prices did."}, onDays()); len(got) != 0 || err != nil {
 		t.Errorf("a story that names nobody goes on from %v, %v", got, err)
 	}
 	gone := errors.New("the server is gone")

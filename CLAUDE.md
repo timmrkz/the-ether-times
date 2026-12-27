@@ -877,9 +877,9 @@ messages, pull request text, code comments and chat replies.
   list, so no row moves, and one on a question of the note the words of the
   note it was made from, which the app checks the note has. Where a story goes
   on from one an earlier brief told, the line runs on under the oldest run to
-  those days, each with its day, the headline it had and the paper plane of
-  what went out, a click away, and the closed line says continues 25 Dec, as
-  the user chose on 27 December 2026. It has to be right before it is complete:
+  those days, each with its day, the headline it had and the paper plane, a
+  click away, with not sent after one whose brief never went out, and the
+  closed line says continues 25 Dec, as the user chose on 27 December 2026. It has to be right before it is complete:
   a tie takes a shared name and a like meaning. Research pressed while
   it waits its turn leaves the line at once.
   Research or Write pressed again while it runs, or R and W, asks in

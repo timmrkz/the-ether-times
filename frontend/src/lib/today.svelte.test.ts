@@ -395,6 +395,16 @@ describe("the way back from an earlier brief", () => {
     expect(at()).toEqual(["27", "q", "queued", "q", 0]);
   });
 
+  test("a story moved to another list meanwhile comes back in it, and one gone from the earlier brief still leaves a way back", async () => {
+    days["27"] = of("27", ["a", "c"], { earlier: false, queued: [row("b", "queued")] });
+    await today.back();
+    expect(at()).toEqual(["27", "b", "queued", "", 0]);
+    await today.goTo("24", "gone");
+    expect(at()[0]).toBe("24");
+    await today.back();
+    expect(at()).toEqual(["27", "b", "queued", "", 0]);
+  });
+
   test("a click on from there goes back one brief at a time, and T all the way", async () => {
     await today.back();
     await today.goTo("25", "l");

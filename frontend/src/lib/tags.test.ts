@@ -156,12 +156,17 @@ describe("the tags of a brief", () => {
   // Tim typed @DefiLlama, tagged four days before, and the list offered
   // only a link to paste, 27 December 2026.
   it("says why a name typed cannot be tagged, for each of the three reasons", () => {
-    const rested: TagRow = { ...row(5, "DefiLlama", "DefiLlama", "", false), tagged: "2026-12-23T21:39:34Z", again: "2027-01-02T21:39:34Z" };
+    const rested: TagRow = { ...row(5, "DefiLlama", "DefiLlama", "", false), tagged: "2026-12-23T21:39:34Z", again: "2027-01-03T12:00:00Z" };
     const all = [...tags, rested];
     const said = (typed: string, g: ReturnType<typeof taggingOf>) => refusedIn(all, typed, g).map((r) => `${r.tag.name}: ${r.why}`);
     const alone = taggingOf(today({}), "c");
     for (const typed of ["defi", "DefiLlama", "Defi-Ll"]) expect(said(typed, alone), typed).toEqual(["DefiLlama: Tagged 23 Dec, again 3 Jan"]);
     expect(offeredIn(all, "defi", alone)).toEqual([]);
+    // Typed from its middle too, as the list finds it while it is free, but
+    // not beside a name the list does offer.
+    expect(said("llama", alone)).toEqual(["DefiLlama: Tagged 23 Dec, again 3 Jan"]);
+    const llamas: TagRow = row(6, "Llama Swap", "llamaswap", "", true);
+    expect(refusedIn([...all, llamas], "llama", alone)).toEqual([]);
     // Its days count for a story outside the brief too, and no other story does.
     expect(said("defi", taggingOf(today({ a: "austingriffith" }), "q"))).toEqual(["DefiLlama: Tagged 23 Dec, again 3 Jan"]);
     expect(said("austin", taggingOf(today({ a: "austingriffith" }), "q"))).toEqual([]);

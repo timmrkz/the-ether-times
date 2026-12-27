@@ -234,15 +234,13 @@ export function tagsFull(g: Tagging): boolean {
 // left out a name he had just seen on Tags, as he found on 27 December
 // 2026. A story outside the brief has only the first against it.
 export function whyOut(tag: TagRow, g: Tagging): string {
-  if (!tag.free) return tag.tagged && tag.again ? `Tagged ${dayOf(tag.tagged)}, again ${dayOf(tag.again, 1)}` : "Tagged in the last ten days";
+  if (!tag.free) return tag.tagged && tag.again ? `Tagged ${dayOf(tag.tagged)}, again ${dayOf(tag.again)}` : "Tagged in the last ten days";
   if (g.inBrief && g.others.includes(tag.handle.toLowerCase())) return "Another story tags them";
   return tagsFull(g) ? `The brief tags ${g.most} already` : "";
 }
 
-// The day of at in Berlin, or so many days on: a brief of the day a tag's
-// ten days end may go out an hour before they do, one of the day after
-// never does.
-const dayOf = (at: string, on = 0) => new Date(new Date(at).getTime() + on * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Europe/Berlin" });
+// The day of at in Berlin.
+const dayOf = (at: string) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Europe/Berlin" });
 
 // Whether that tag would go out as its name, which Today shows in red. A
 // story outside the brief tags as it likes until it is taken in.
@@ -282,12 +280,14 @@ export function offeredIn(tags: TagRow[], query: string, g: Tagging): TagRow[] {
 
 // The tags that start with query and that the @ list cannot offer the
 // story, each with why, so a name Tim types and knows is on Tags is
-// never just missing. None before a letter is typed, nor once the brief
-// is full, which the list says once for all of them.
+// never just missing. Where the list offers nobody, those that answer query
+// in any way, as @llama does DefiLlama. None before a letter is typed, nor
+// once the brief is full, which the list says once for all of them.
 export function refusedIn(tags: TagRow[], query: string, g: Tagging, most = 3): { tag: TagRow; why: string }[] {
   if (!plain(query) || tagsFull(g)) return [];
+  const worst = offeredIn(tags, query, g).length === 0 ? 1 : 0;
   return tags
-    .filter((t) => answers(t, query) === 0)
+    .filter((t) => answers(t, query) >= 0 && answers(t, query) <= worst)
     .map((tag) => ({ tag, why: whyOut(tag, g) }))
     .filter((r) => r.why !== "")
     .slice(0, most);

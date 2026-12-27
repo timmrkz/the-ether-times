@@ -2192,7 +2192,7 @@ func TestResearchSaysWhatAStoryGoesOnFrom(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := s.store.data.UpdateBrief(told.ID, func(b *istore.Brief) error {
-		b.Stories = []istore.Story{{ID: "plan", Drafts: []istore.Draft{{Headline: "Devnet planned", Blurb: "The teams agreed on it."}}}}
+		b.Stories = []istore.Story{{ID: "plan", Drafts: []istore.Draft{{Headline: "Aave plans a devnet", Blurb: "The teams agreed on it."}}}}
 		for i := range 20 {
 			b.Stories = append(b.Stories, istore.Story{ID: fmt.Sprint("o", i), Drafts: []istore.Draft{{Headline: "Rollup cuts fees", Blurb: "By a little."}}})
 		}
@@ -2209,13 +2209,18 @@ func TestResearchSaysWhatAStoryGoesOnFrom(t *testing.T) {
 	if err != nil || len(before.LeftOut) == 0 {
 		t.Fatalf("Rejected holds no story, %v", err)
 	}
-	// Whatever it was, the stand-in writes it as Devnet date set.
 	id := before.LeftOut[0].ID
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		if strings.Contains(a.Schema, `"drafts"`) {
+			return `{"drafts":[{"headline":"Aave sets the date","blurb":"It starts in January."}]}`, nil
+		}
+		return standInModel(ctx, a)
+	}
 	s.embed = func(_ context.Context, texts []string) ([][]float32, error) {
 		var out [][]float32
 		for _, text := range texts {
 			p := []float32{1, 0}
-			if strings.Contains(text, "Devnet") {
+			if strings.Contains(text, "Aave") {
 				p = []float32{1, 1}
 			}
 			out = append(out, p)
@@ -2227,11 +2232,11 @@ func TestResearchSaysWhatAStoryGoesOnFrom(t *testing.T) {
 	}
 	s.researchRuns.Wait()
 	got, err := s.Story(id)
-	want := []istore.Continued{{Brief: told.ID, Story: "plan", Headline: "Devnet planned", Sent: true}}
+	want := []istore.Continued{{Brief: told.ID, Story: "plan", Headline: "Aave plans a devnet", Sent: true}}
 	if err != nil || got.Research == nil || !slices.Equal(got.Research.Continues, want) {
 		t.Fatalf("the line of research is %+v, %v, want it to go on from %+v", got.Research, err, want)
 	}
-	if text := fmt.Sprint(log()); !strings.Contains(text, "told_as:plan") || strings.Contains(text, "Devnet planned") {
+	if text := fmt.Sprint(log()); !strings.Contains(text, "told_as:plan") || strings.Contains(text, "Aave plans a devnet") {
 		t.Error("the log has to name the earlier story by its ID, and never by its headline")
 	}
 }

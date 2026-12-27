@@ -182,8 +182,10 @@ class TodayState {
   async goTo(id: string, story: string, pane = 0) {
     const from: Left = { brief: this.now?.brief ?? "", story: this.open ?? "", tab: this.tab, query: this.query, pane, list: this.list?.scrollTop ?? 0 };
     await this.go(id);
-    if (this.now?.brief !== id || !rowOf(this.now, story)) return;
+    if (this.now?.brief !== id) return;
+    // Kept too where the story is no more in that brief: he left all the same.
     if (from.brief !== id) this.left = [...this.left, from];
+    if (!rowOf(this.now, story)) return;
     this.tab = "brief";
     // A search typed would leave its row out of the list.
     this.query = "";
@@ -317,7 +319,8 @@ class TodayState {
     else if (!t.earlier) this.left = [];
     this.returned = to && rowOf(t, to.story) ? to : null;
     if (this.returned) {
-      this.tab = this.returned.tab;
+      // Where the story is now, since the app may have moved it meanwhile.
+      this.tab = groupOf(t, this.returned.story) ?? this.returned.tab;
       this.query = this.returned.query;
     }
     if (!this.open && !this.returned) return;

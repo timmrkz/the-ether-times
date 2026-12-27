@@ -79,7 +79,8 @@ export function doing(live: Live | undefined): string {
 // 2026. A step that is no page has the same two dots, filled for one that
 // found what it looked for. Told is a story of an earlier brief this one goes on
 // from, under the oldest run, with the paper plane for its dot and its day for
-// the time, as Tim chose on 27 December 2026.
+// the time, as Tim chose on 27 December 2026, and not sent after it where its
+// brief never went out.
 export interface Row {
   // What a step that is no page looked for is a row of its own, asked, and
   // what it came to the row under it, answer: found, Not found, or that the
@@ -230,7 +231,7 @@ export function history(r: ResearchLine | undefined, live?: Live, now: Date = ne
   if (told.length > 0 && out.length > 0) out.at(-1)!.down = true;
   for (const [i, t] of told.entries()) {
     const link = `brief:${t.brief}/${t.story}`;
-    out.push({ kind: "told", answer: false, whole: "", question: "", note: "", time: dayOfBrief(t.brief), timed: true, words: t.headline, link, more: t.sent ? "sent" : "", run: 0, up: true, down: i < told.length - 1 });
+    out.push({ kind: "told", answer: false, whole: "", question: "", note: "", time: dayOfBrief(t.brief), timed: true, words: t.headline, link, more: t.sent ? "" : "not sent", run: 0, up: true, down: i < told.length - 1 });
   }
   return out;
 }
