@@ -47,12 +47,18 @@ const (
 	openAsks     = 3
 )
 
-// newcomerSystem says who reads. Asked for a reader who never heard of the
-// story's projects, people and terms, the model asked of 5 stories what the
-// Ethereum Foundation, the CFTC and a block builder are.
+// newcomerSystem names the kinds of question, as an archive of news can answer
+// them. Told only of a reader who never heard of the projects, people and terms
+// of the story, the model asked what the Ethereum Foundation is, and told to ask
+// what the story does not say, which criteria a rule will have. With the kinds
+// it asked what BOOSTRY, EthBench and Titan Builder are.
 const newcomerSystem = `You read a news story for people who follow Ethereum every day. They know its general terms, its large organisations and how a blockchain works, so never ask what those are.
-Ask what they need to know to understand this story and it does not say: what a lesser known project, company or person it names is, what happened to the same thing before, how large it was before or how large others are, why it came to this.
-Each question names what it is about in full and is understood without the story. One thing a question. Ask nothing the story answers, nothing about the future and nothing about how to define a word.`
+An archive of earlier news will be asked your questions. Ask only of these kinds, about the lesser known projects, companies, people and products the story names, and about the thing it is of:
+- What is it, or who is it?
+- What happened to it before?
+- How large is it, or how large was it before?
+- Why did it come to this?
+Each question names in full what it is about and is understood without the story. Ask nothing the story answers, no detail of the story itself, and nothing about what comes next. Fewer questions are better than weak ones.`
 
 // newcomer is what a newcomer to the story s would ask.
 func (l *Lab) newcomer(ctx context.Context, s asked) ([]string, error) {
