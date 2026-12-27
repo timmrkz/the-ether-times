@@ -312,7 +312,7 @@ func TestAChainThatDidNotMoveSoNamesNobody(t *testing.T) {
 		}, "too few read"},
 		// One block in 300 is full of one account's: the few read tell
 		// more of which blocks they are than of the week.
-		{"by chance", "txcount", "Weekly transactions on Fraxtal up 30 % in a week", func(n int64, at time.Time) []madeTx {
+		{"by chance", "txcount", "Weekly transactions on Fraxtal up 20 % in a week", func(n int64, at time.Time) []madeTx {
 			if at.Before(moveBegan) {
 				return []madeTx{usual(n)}
 			}
@@ -416,6 +416,26 @@ func TestOnlyTheUsualCallsOfAnAccountAreNamed(t *testing.T) {
 	n := calledNames{functions: map[string]string{"0x7ccc3ebc": "scan", "0x11112222": "setOwner"}}
 	if got, want := n.did(s, account("a", 1)), "In the blocks read 100 % of its transactions went to "+to+", calling scan."; got != want {
 		t.Errorf("it says %q, want %q", got, want)
+	}
+}
+
+// An outcome that surely changed is still not told when it is a small part
+// of what the chain did: here 1 in 15 of the added calls fails.
+func TestASmallOutcomeIsNotTold(t *testing.T) {
+	t.Parallel()
+	c := madeUp{func(n int64, at time.Time) []madeTx {
+		if at.Before(moveBegan) {
+			return []madeTx{usual(n)}
+		}
+		txs := []madeTx{usual(n)}
+		for i := range 15 {
+			txs = append(txs, madeTx{from: account("a", 1), to: account("b", 1), input: "0x7ccc3ebc", failed: i == 7})
+		}
+		return txs
+	}}
+	page, _ := readChain(t, c, "txcount", "Weekly transactions on Fraxtal up 900 % in a week")
+	if !strings.Contains(page.Text, "What the transactions did") || strings.Contains(page.Text, "more failed") {
+		t.Errorf("want what they did and nothing of the few that failed in\n%s", page.Text)
 	}
 }
 

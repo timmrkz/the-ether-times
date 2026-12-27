@@ -303,5 +303,6 @@ Design 4.
   EVM chain, and BOB and Scroll, too quiet for what a free node gives in
   25 s.
 - It costs 5 to 9 s from the cloud with the other pages, 16 s on Arbitrum,
-  24 s on Robinhood Chain and 26 s on Mantle, one run each, only for research of a data story of a
-  chain. The chain is read for 25 s at the most.
+  24 s on Robinhood Chain and 26 s on Mantle, one run each, only for
+  research of a data story of a chain. The chain is read for 25 s at the
+  most.
