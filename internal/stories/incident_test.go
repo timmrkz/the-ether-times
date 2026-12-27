@@ -17,7 +17,7 @@ func news(headlines ...string) []store.Item {
 	for i, h := range headlines {
 		title, text, _ := strings.Cut(h, "|")
 		it := item(fmt.Sprint(i), fmt.Sprintf("https://%d.example/post", i), title, text)
-		it.At = day.Add(time.Duration(i)*time.Minute)
+		it.At = day.Add(time.Duration(i) * time.Minute)
 		out = append(out, it)
 	}
 	return out
