@@ -108,29 +108,32 @@ func TestGitHubIsSearchedForAQuestion(t *testing.T) {
 	const asks = `{"searches":[{"in":"documents","words":"sweep threshold limits heze eth"}]}`
 	known := []string{"https://github.com/example/specs/blob/main/docs/limits.md"}
 	for name, c := range map[string]struct {
-		pages, says     []string
+		pages           []string
+		says            string
 		answer          func(asked int, q string) string
 		came            string
 		offered, chosen bool
 		searches        []string
 		waits           int
+		why             string
 	}{
-		"the answer": {pages: known, says: []string{"2,048"}, answer: func(int, string) string { return oneFile }, came: Right, offered: true, chosen: true, searches: []string{"sweep threshold limits heze"}},
-		"found with fewer words": {pages: known, says: []string{"2,048"}, answer: func(_ int, q string) string {
+		"the answer": {pages: known, says: "2,048", answer: func(int, string) string { return oneFile }, came: Right, offered: true, chosen: true, searches: []string{"sweep threshold limits heze"}},
+		"found with fewer words": {pages: known, says: "2,048", answer: func(_ int, q string) string {
 			if strings.Contains(q, "limits") {
 				return nothing
 			}
 			return oneFile
 		}, came: Right, offered: true, chosen: true, searches: []string{"sweep threshold limits heze", "sweep threshold"}},
-		"the limit of searches waited out": {pages: known, says: []string{"2,048"}, answer: func(n int, _ string) string {
+		"the limit of searches waited out": {pages: known, says: "2,048", answer: func(n int, _ string) string {
 			if n == 1 {
 				return ""
 			}
 			return oneFile
 		}, came: Right, offered: true, chosen: true, searches: []string{"sweep threshold limits heze"}, waits: 1},
-		"another answer":           {pages: []string{"https://github.com/example/other"}, says: []string{"32 ETH"}, answer: func(int, string) string { return oneFile }, came: Other, searches: []string{"sweep threshold limits heze"}},
+		"another answer":           {pages: []string{"https://github.com/example/other"}, says: "32 ETH", answer: func(int, string) string { return oneFile }, came: Other, searches: []string{"sweep threshold limits heze"}},
 		"an answer nobody knew of": {answer: func(int, string) string { return oneFile }, came: Guess, searches: []string{"sweep threshold limits heze"}},
-		"nothing found":            {pages: known, says: []string{"2,048"}, answer: func(int, string) string { return nothing }, came: Open, searches: []string{"sweep threshold limits heze", "sweep threshold"}},
+		"nothing found":            {pages: known, says: "2,048", answer: func(int, string) string { return nothing }, came: Open, searches: []string{"sweep threshold limits heze", "sweep threshold"}},
+		"no answer of GitHub's":    {pages: known, says: "2,048", answer: func(int, string) string { return "" }, came: Failed, searches: []string{"sweep threshold limits heze"}, waits: 1, why: "its limit of requests is spent"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -142,18 +145,35 @@ func TestGitHubIsSearchedForAQuestion(t *testing.T) {
 				}
 				asked++
 				return c.answer(asked, q)
-			}), Wait: func(context.Context, time.Duration) error { waits++; return nil }}
-			tests := []Test{{Key: "github", Cases: []Case{{No: 9, Brief: brief, Story: "s", Question: 2, Pages: c.pages, Says: c.says}}, try: searchGitHub}}
+			})}
+			// A turn is held while a case is tried, and given back while
+			// GitHub's limit is waited out.
+			held := 0
+			l.Turn = func(context.Context) (func(), error) { held++; return func() { held-- }, nil }
+			l.Wait = func(context.Context, time.Duration) error {
+				if waits++; held != 0 {
+					t.Error("the turn is held while GitHub's limit is waited out")
+				}
+				return nil
+			}
+			var says [][]string
+			if c.says != "" {
+				says = [][]string{{c.says}}
+			}
+			tests := []Test{{Key: "github", Cases: []Case{{No: 9, Brief: brief, Story: "s", Question: 2, Pages: c.pages, Says: says}}, try: searchGitHub}}
 			var last Kept
 			if err := l.Run(t.Context(), tests, Kept{}, func(k Kept) { last = k }); err != nil {
 				t.Fatal(err)
+			}
+			if held != 0 {
+				t.Errorf("%d turns are held after the run", held)
 			}
 			if len(last.Came["github"]) != 1 {
 				t.Fatalf("came to %+v", last)
 			}
 			o := last.Came["github"][0]
-			if o.Came != c.came || o.Offered != c.offered || o.Chosen != c.chosen || o.Why != "" {
-				t.Errorf("came to %+v, want %s, offered %v, chosen %v", o, c.came, c.offered, c.chosen)
+			if o.Came != c.came || o.Offered != c.offered || o.Chosen != c.chosen || (o.Why == "") != (c.why == "") || !strings.Contains(o.Why, c.why) {
+				t.Errorf("came to %+v, want %s, offered %v, chosen %v, why %q", o, c.came, c.offered, c.chosen, c.why)
 			}
 			var words []string
 			for _, s := range o.Searches {
@@ -212,11 +232,117 @@ func TestARunGoesOnWhereItWasStopped(t *testing.T) {
 		came  string
 		tried []int
 	}{{"gone failed open open", []int{2, 3, 3, 4}}, {"gone open open open", []int{2, 3, 3, 4, 2, 3, 4}}} {
+		if got := len(Last(st).Before); got != 0 {
+			t.Errorf("before run %d there are %d runs before it", i+1, got)
+		}
 		if err := l.Run(t.Context(), tests, Last(st), func(Kept) {}); err != nil {
 			t.Fatal(err)
 		}
 		if got := came(); got != want.came || !slices.Equal(tried, want.tried) {
 			t.Errorf("run %d kept %q and tried %v, want %q and %v", i+1, got, tried, want.came, want.tried)
+		}
+	}
+	// The runs before the last stay beside it, the latest first, a few of them.
+	if had := Last(st).Before; len(had) != 1 || had[0].Came["a"][1].Came != Failed {
+		t.Errorf("beside the last run stand %+v", had)
+	}
+	for range 2 * keptBefore {
+		if err := l.Run(t.Context(), tests, Last(st), func(Kept) {}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if had := Last(st).Before; len(had) != keptBefore || had[0].Before != nil {
+		t.Errorf("after many runs %d are kept beside the last", len(had))
+	}
+}
+
+// The last releases of the projects a search finds are offered beside them,
+// since a figure may stand in one six releases back.
+func TestTheReleasesOfAProjectAreOffered(t *testing.T) {
+	t.Parallel()
+	st, brief := opened(t)
+	l := &Lab{Store: st, Model: model(`{"searches":[{"in":"repositories","words":"client"}]}`), Read: reader, GitHub: githubWith(t, func(path, _ string) string {
+		if path == "/repos/example/client/releases" {
+			return `[{"tag_name":"2.3.0"},{"tag_name":"2.0.0"}]`
+		}
+		return `{"items":[{"html_url":"https://github.com/example/client","full_name":"example/client"}]}`
+	})}
+	const old = "https://github.com/example/client/releases/tag/2.0.0"
+	tests := []Test{{Key: "github", Cases: []Case{{No: 1, Brief: brief, Story: "s", Question: 2, Pages: []string{old}, Says: [][]string{{"1.8×"}}}}, try: searchGitHub}}
+	if err := l.Run(t.Context(), tests, Kept{}, func(Kept) {}); err != nil {
+		t.Fatal(err)
+	}
+	o := Last(st).Came["github"][0]
+	if !o.Offered || len(o.Searches) != 2 || !slices.Contains(o.Searches[1].Gave, old) {
+		t.Errorf("came to %+v", o)
+	}
+}
+
+// An answer counts by what it says, as whole words, and by the page it is from:
+// in the test of GitHub's search one research had already is not found there,
+// and one from a page research would have left unread says so.
+func TestWhatAnAnswerIsWorth(t *testing.T) {
+	t.Parallel()
+	const found, other = "https://github.com/example/client", "https://news.example/a"
+	c := Case{Says: [][]string{{"2.1 TB"}, {"3 TB", "archive"}}}
+	for _, w := range []struct {
+		words, page string
+		c           Case
+		found       bool
+		aside       bool
+		want        string
+	}{
+		{"It takes 2.1 TB.", found, c, true, false, Right},
+		{"It takes 2.1 TB.", found, c, true, true, Aside},
+		{"It takes 2.1 TB.", other, c, true, true, Had},
+		{"It takes 2.1 TB.", other, c, false, false, Right},
+		{"It takes 12.1 TB.", found, c, true, false, Other},
+		{"The archive takes 3 TB.", found, c, true, false, Right},
+		{"The archive takes 2.3 TB.", found, c, true, false, Other},
+		{"The node takes 3 TB.", found, c, true, false, Other},
+		{"It takes 2.1 TB.", found, Case{}, true, false, Guess},
+		{"It takes 2.1 TB.", other, Case{}, true, false, Had},
+	} {
+		if got := w.c.judge([]Said{{w.words, w.page}}, []Page{{Link: found, Aside: w.aside}}, w.found); got != w.want {
+			t.Errorf("%q of %s is %s, want %s", w.words, w.page, got, w.want)
+		}
+	}
+}
+
+// Every known answer is told from a sentence that only sounds like it.
+func TestAWrongAnswerIsNotFound(t *testing.T) {
+	t.Parallel()
+	said := map[int][2]string{
+		5:  {"Until the switch a node applies every block to both trees.", "The migration rebuilds both trees offline on a second machine."},
+		6:  {"The tree becomes canonical with a hard fork.", "A hard fork is planned for next year."},
+		12: {"The transfer costs 516,808 gas.", "The transfer costs 1,516,808 gas."},
+		14: {"Smart Collateral earns the fees of the DEX pool too.", "Isolated pools split the liquidity of a market."},
+		20: {"A safe build proves 1.4 times slower.", "The compiler checks each step three times."},
+		21: {"Both builds give the same proof, byte for byte.", "The proof is 180 bytes smaller."},
+		28: {"The call costs 311,721 gas.", "A transfer costs 21,000 gas."},
+		29: {"The proof is ready after 87.4 seconds.", "The model has 187.4 MB."},
+		36: {"The EIP needs a fork.", "The EIP was put forward for the fork."},
+		37: {"The tail that missed the limit of 3 seconds got smaller.", "A slot may last 3 seconds one day."},
+		39: {"The router at 0xEE030ec6F4307411607E55aCD08e628Ae6655B86 was used.", "The router at 0xEE030ec6 was used."},
+		51: {"Teku 26.12.1 has the rule.", "A developer of Teku wrote the EIP."},
+		9:  {"It lies between MIN_ACTIVATION_BALANCE and MAX_EFFECTIVE_BALANCE_ELECTRA.", "The default is 2,048 ETH."},
+		16: {"The signature takes 6,772 bytes.", "It takes 16,772 bytes."},
+		17: {"The hash of the transaction omitted l1TxOrigin.", "The first transaction of each block has a hash."},
+		43: {"GPT 6.3 Astra leads before Claude Fable 5.2.", "Claude wrote parts of the code."},
+		46: {"Blocks are processed 1.80× as fast.", "The archive takes 1.8 TB."},
+		47: {"The archive takes 2.1 TB.", "The rescue was outbid, and the ledger grows to 23.43 TB."},
+		50: {"With only one sequencer censorship can be very effective.", "The sequencer was down for two hours."},
+	}
+	for _, test := range Tests {
+		for _, c := range test.Cases {
+			if len(c.Says) == 0 {
+				continue
+			}
+			for i, want := range []string{Right, Other} {
+				if got := c.judge([]Said{{Words: said[c.No][i]}}, nil, false); got != want {
+					t.Errorf("case %d: %q is %s, want %s", c.No, said[c.No][i], got, want)
+				}
+			}
 		}
 	}
 }

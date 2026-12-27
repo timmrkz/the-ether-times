@@ -72,7 +72,8 @@ shown in Finder:
   undo, in the order they came. A brief shows how a story ended, and this
   how it got there
 - what the Laboratory's tests gave, `laboratory.json`, once they were run:
-  each question asked, the pages read and the sentences that answer it
+  each question asked, the pages read and the sentences that answer it, of
+  the last run and the four before it
 
 Every name inside the zip is written one way, in small letters with a
 hyphen between words. Only the zip and the folder in it are called

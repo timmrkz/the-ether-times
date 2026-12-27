@@ -15,11 +15,12 @@ import (
 type In string
 
 // Documents are the Markdown files of every public repository, the
-// specifications and READMEs among them, Pulls the pull requests and
-// Repositories the names, the descriptions and the topics.
+// specifications and READMEs among them, Pulls the pull requests, Reports the
+// issues and Repositories the names, the descriptions and the topics.
 const (
 	Documents    In = "documents"
 	Pulls        In = "pulls"
+	Reports      In = "issues"
 	Repositories In = "repositories"
 )
 
@@ -46,18 +47,26 @@ func (r Reader) Search(ctx context.Context, in In, words, key string, n int) ([]
 		path, only = "/search/code", " extension:md"
 	case Pulls:
 		path, only = "/search/issues", " is:pr"
+	case Reports:
+		path, only = "/search/issues", " is:issue"
 	}
 	q := url.Values{"q": {plainWords(words, maxWords-len(only)) + only}, "per_page": {strconv.Itoa(n)}}
-	h := http.Header{"Accept": {"application/vnd.github.text-match+json"}, "X-Github-Api-Version": {"2022-11-28"}}
-	if key != "" {
-		h.Set("Authorization", "Bearer "+key)
-	}
-	ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: api + path + "?" + q.Encode(), Header: h})
+	doc, err := r.found(ctx, api+path+"?"+q.Encode(), "application/vnd.github.text-match+json", key)
 	if err != nil {
 		return nil, err
 	}
-	found, err := ParseSearch(ans.Body)
+	found, err := ParseSearch(doc)
 	return found[:min(len(found), n)], err
+}
+
+// found is GitHub's answer at address, of the kind accept.
+func (r Reader) found(ctx context.Context, address, accept, key string) ([]byte, error) {
+	h := http.Header{"Accept": {accept}, "X-Github-Api-Version": {"2022-11-28"}}
+	if key != "" {
+		h.Set("Authorization", "Bearer "+key)
+	}
+	ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: address, Header: h})
+	return ans.Body, err
 }
 
 // plainWords is words with nothing GitHub reads as more than a word, a
@@ -125,12 +134,52 @@ func ParseSearch(doc []byte) ([]Found, error) {
 	return out, nil
 }
 
-// LatestRelease is the page of the latest release of the repository link is
-// in, which GitHub's search never gives, and "" for a link to none.
-func LatestRelease(link string) string {
+// releasesRead is how many releases are asked for, the most recent, so enough
+// are left without the ones that only prepare one.
+const releasesRead = 30
+
+// Releases are the last n releases of the repository link is in, the newest
+// first, which GitHub's search never gives, and none for a link to none.
+func (r Reader) Releases(ctx context.Context, link, key string, n int) ([]Found, error) {
 	t, ok := parseTarget(link)
 	if !ok || t.eip {
-		return ""
+		return nil, nil
 	}
-	return "https://github.com/" + t.owner + "/" + t.name + "/releases/latest"
+	api := r.API
+	if api == "" {
+		api = API
+	}
+	doc, err := r.found(ctx, t.repo(api)+"/releases?per_page="+strconv.Itoa(releasesRead), "application/vnd.github+json", key)
+	if err != nil {
+		return nil, err
+	}
+	found, err := parseReleases(t, doc)
+	return found[:min(len(found), n)], err
+}
+
+// parseReleases reads GitHub's list of the releases of t. A draft and one that
+// only prepares a release are left out.
+func parseReleases(t target, doc []byte) ([]Found, error) {
+	var list []struct {
+		Tag        string `json:"tag_name"`
+		Name       string `json:"name"`
+		Body       string `json:"body"`
+		Draft      bool   `json:"draft"`
+		Prerelease bool   `json:"prerelease"`
+	}
+	if err := json.Unmarshal(doc, &list); err != nil {
+		return nil, ErrNotFollowable
+	}
+	var out []Found
+	for _, f := range list {
+		if f.Draft || f.Prerelease || !tag.MatchString(f.Tag) {
+			continue
+		}
+		title := t.owner + "/" + t.name + " release " + f.Tag
+		if f.Name != "" && f.Name != f.Tag {
+			title += ": " + f.Name
+		}
+		out = append(out, Found{Link: "https://github.com/" + t.owner + "/" + t.name + "/releases/tag/" + f.Tag, Title: sources.Plain(title, sources.MaxTitle), Text: sources.PlainMarkdown(f.Body, sources.MaxLinked)})
+	}
+	return out, nil
 }

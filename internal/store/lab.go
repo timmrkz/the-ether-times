@@ -12,8 +12,8 @@ import (
 )
 
 // LabName is the file in the app's folder that holds what came of the tests of
-// the Laboratory, the last run alone, see internal/lab, which alone reads what
-// is in it. A run can be made again, so it is written without a flush.
+// the Laboratory, the last run and a few before it, see internal/lab, which
+// alone reads what is in it. A run can be made again, so it is written without a flush.
 const LabName = "laboratory.json"
 
 func (s *Store) labPath() string { return filepath.Join(s.dir, LabName) }

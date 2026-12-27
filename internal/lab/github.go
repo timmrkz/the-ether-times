@@ -17,12 +17,17 @@ import (
 // How far GitHub is searched for a question: searches of mostTerms words at
 // most, since GitHub gives only what holds every one, each for perSearch
 // pages, of which the model picks picks, the pages a question is read for.
+// Of the first releasesOf repositories a search gives, the last releases are
+// offered too, since GitHub's search gives none: a figure of a release stood six
+// releases back three weeks later.
 const (
-	searches  = 3
-	mostTerms = 4
-	perSearch = 6
-	picks     = 3
-	mostSaid  = 300
+	releasesOf = 2
+	releases   = 8
+	searches   = 3
+	mostTerms  = 4
+	perSearch  = 6
+	picks      = 3
+	mostSaid   = 300
 	// limitWait is how long GitHub's limit of searches lasts, which it counts
 	// by the minute.
 	limitWait = time.Minute
@@ -32,11 +37,11 @@ const searchSystem = `You look for the answer to a question of a news desk on Gi
 
 const searchAsk = `
 Write up to 3 searches of GitHub that would find the page with the answer, the most likely first. In each:
-in: documents, the Markdown files of all public repositories, with the specifications, EIPs and READMEs. pulls, the pull requests. repositories, the projects by name, for a project's README and its latest release.
+in: documents, the Markdown files of all public repositories, with the specifications, EIPs and READMEs. pulls, the pull requests. issues, the issues. repositories, the projects by name, for a project's README and the notes of its last releases.
 words: 1 to 4 words that all stand on the page that answers, the rarest first: a name, a number of an EIP, the term for what is asked. No common words, no quotes, no operators.
 Make the three differ, in where they look or in their words.`
 
-const searchSchema = `{"type":"object","additionalProperties":false,"properties":{"searches":{"type":"array","minItems":1,"maxItems":3,"items":{"type":"object","additionalProperties":false,"properties":{"in":{"enum":["documents","pulls","repositories"]},"words":{"type":"string","maxLength":80}},"required":["in","words"]}}},"required":["searches"]}`
+const searchSchema = `{"type":"object","additionalProperties":false,"properties":{"searches":{"type":"array","minItems":1,"maxItems":3,"items":{"type":"object","additionalProperties":false,"properties":{"in":{"enum":["documents","pulls","issues","repositories"]},"words":{"type":"string","maxLength":80}},"required":["in","words"]}}},"required":["searches"]}`
 
 const pickAsk = `
 pages: the numbers of the up to 3 pages most likely to state the answer, the best first. A page of the project the question is about, or a specification, comes before one that only shares a word with it. Empty where none may have it.`
@@ -67,16 +72,31 @@ func searchGitHub(ctx context.Context, l *Lab, s asked, c Case) (Outcome, error)
 	for _, w := range wrote.Searches[:min(len(wrote.Searches), searches)] {
 		gave, done := l.search(ctx, w.In, w.Words)
 		o.Searches = append(o.Searches, done...)
-		for _, f := range gave {
+		for i, f := range gave {
 			add(f)
-			if w.In == github.Repositories {
-				// GitHub's search gives no releases.
-				add(github.Found{Link: github.LatestRelease(f.Link), Title: f.Title + ", its latest release"})
+			if w.In == github.Repositories && i < releasesOf {
+				last, err := l.GitHub.Releases(ctx, f.Link, l.Key, releases)
+				o.Searches = append(o.Searches, searched("releases", f.Title, last, err))
+				for _, r := range last {
+					add(r)
+				}
 			}
 		}
 	}
 	if ctx.Err() != nil {
 		return o, ctx.Err()
+	}
+	refused := ""
+	for _, s := range o.Searches {
+		if s.Why != "" {
+			refused = "GitHub refused a search. " + s.Why
+		}
+	}
+	if len(found) == 0 && refused != "" {
+		return o, errors.New(refused)
+	}
+	if len(o.Searches) == 0 {
+		return o, errors.New("the language model wrote no search")
 	}
 	o.Offered = slices.ContainsFunc(found, func(f github.Found) bool { return c.known(f.Link) })
 	if len(found) > 0 {
@@ -101,9 +121,25 @@ func searchGitHub(ctx context.Context, l *Lab, s asked, c Case) (Outcome, error)
 	o.Chosen = slices.ContainsFunc(o.Picked, c.known)
 	if len(o.Picked) == 0 {
 		o.Came = Open
-		return o, nil
+	} else if o, err = l.ask(ctx, s, c, o.Picked, true, o); err != nil {
+		return o, err
 	}
-	return l.ask(ctx, s, c, o.Picked, o)
+	if o.Came == Open {
+		o.Why = refused
+	}
+	return o, nil
+}
+
+// searched is a search as it is kept, with the pages it gave or why none.
+func searched(in, words string, found []github.Found, err error) Search {
+	out := Search{In: in, Words: words, Gave: []string{}}
+	for _, f := range found {
+		out.Gave = append(out.Gave, f.Link)
+	}
+	if err != nil {
+		out.Why = err.Error()
+	}
+	return out
 }
 
 // search searches GitHub for words, and for the first two of them alone when
@@ -111,18 +147,12 @@ func searchGitHub(ctx context.Context, l *Lab, s asked, c Case) (Outcome, error)
 func (l *Lab) search(ctx context.Context, in github.In, words string) (gave []github.Found, done []Search) {
 	terms := strings.Fields(words)
 	for terms = terms[:min(len(terms), mostTerms)]; len(terms) > 0; terms = terms[:2] {
-		one := Search{In: string(in), Words: strings.Join(terms, " "), Gave: []string{}}
-		found, err := l.GitHub.Search(ctx, in, one.Words, l.Key, perSearch)
-		if errors.Is(err, sources.ErrLimited) && l.Wait != nil && l.Wait(ctx, limitWait) == nil {
-			found, err = l.GitHub.Search(ctx, in, one.Words, l.Key, perSearch)
+		say := strings.Join(terms, " ")
+		found, err := l.GitHub.Search(ctx, in, say, l.Key, perSearch)
+		if errors.Is(err, sources.ErrLimited) && l.Wait != nil && l.waitOut(ctx, limitWait) == nil {
+			found, err = l.GitHub.Search(ctx, in, say, l.Key, perSearch)
 		}
-		if err != nil {
-			one.Why = err.Error()
-		}
-		for _, f := range found {
-			one.Gave = append(one.Gave, f.Link)
-		}
-		done = append(done, one)
+		done = append(done, searched(string(in), say, found, err))
 		if len(found) > 0 || err != nil || len(terms) <= 2 {
 			return found, done
 		}

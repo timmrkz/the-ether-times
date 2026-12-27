@@ -3,6 +3,7 @@ package github
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -34,6 +35,8 @@ func TestGitHubIsSearched(t *testing.T) {
 			{"https://github.com/example/specs/blob/0a1b2c3d/docs/limits.md", "example/specs: docs/limits.md", "The limit is 2,048 ETH. Steps of 1 ETH."}}},
 		{Pulls, "devnet origin", "/search/issues?devnet origin is:pr", []Found{
 			{"https://github.com/example/client/pull/1234", "example/client #1234: Check the origin of a deposit", "The origin was left out."}}},
+		{Reports, "devnet origin", "/search/issues?devnet origin is:issue", []Found{
+			{"https://github.com/example/client/pull/1234", "example/client #1234: Check the origin of a deposit", "The origin was left out."}}},
 		{Repositories, "zk wallet", "/search/repositories?zk wallet", []Found{
 			{"https://github.com/example/zk-wallet", "example/zk-wallet", "A wallet"}}},
 	} {
@@ -51,9 +54,48 @@ func TestGitHubIsSearched(t *testing.T) {
 			t.Errorf("%s is not read", got[0].Link)
 		}
 	}
-	if got := LatestRelease("https://github.com/example/client/pull/1234"); got != "https://github.com/example/client/releases/latest" {
-		t.Errorf("the latest release is %q", got)
+}
+
+// The last releases of a repository are read, the newest first, without a
+// draft or one that only prepares a release.
+func TestTheLastReleasesAreRead(t *testing.T) {
+	t.Parallel()
+	var asked string
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = r.URL.Path
+		_, _ = w.Write(fixture(t, "search/releases.json"))
+	}))
+	t.Cleanup(srv.Close)
+	r := Reader{Client: srv.Client(), API: srv.URL}
+	got, err := r.Releases(t.Context(), "https://github.com/example/client", "secret-token", 2)
+	if err != nil {
+		t.Fatal(err)
 	}
+	want := []Found{
+		{"https://github.com/example/client/releases/tag/2.3.0", "example/client release 2.3.0: v2.3.0", "Sync is faster."},
+		{"https://github.com/example/client/releases/tag/2.0.0", "example/client release 2.0.0", "Blocks are processed 1.80× as fast."}}
+	if asked != "/repos/example/client/releases" || !slices.Equal(got, want) {
+		t.Errorf("%s gave %+v, want %+v", asked, got, want)
+	}
+	if got, err := r.Releases(t.Context(), "https://eips.ethereum.org/EIPS/eip-8148", "", 2); len(got) > 0 || err != nil {
+		t.Errorf("an EIP has the releases %+v, %v", got, err)
+	}
+}
+
+func FuzzParseReleases(f *testing.F) {
+	f.Add(fixture(f, "search/releases.json"))
+	f.Add([]byte(`[{"tag_name":"../../x"},{"tag_name":"v1","name":"<b>"}]`))
+	f.Fuzz(func(t *testing.T, doc []byte) {
+		found, err := parseReleases(target{owner: "a", name: "b"}, doc)
+		if err != nil && len(found) > 0 {
+			t.Fatalf("an error with %+v", found)
+		}
+		for _, x := range found {
+			if to, ok := parseTarget(x.Link); !ok || to.what != followRelease || to.ref == "" || len([]rune(x.Title)) > sources.MaxTitle || len([]rune(x.Text)) > sources.MaxLinked {
+				t.Fatalf("not held: %+v", x)
+			}
+		}
+	})
 }
 
 func FuzzParseSearch(f *testing.F) {

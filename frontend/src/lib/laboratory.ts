@@ -54,6 +54,8 @@ export function pressed(l: Laboratory, press: LabView["press"]): Laboratory {
 // What came of a case, in words.
 export const cameSaid: Record<LabOutcome["came"], string> = {
   right: "Found",
+  aside: "Found here only",
+  had: "Had it already",
   other: "Another answer",
   open: "Not found",
   guess: "Not checked",

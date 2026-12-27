@@ -36,7 +36,7 @@
         {#if now.error}<p class="bad" role="alert">{now.error}</p>{/if}
       </div>
       {#if test.came.length}
-        <Table {columns} rows={test.came} keyOf={(o) => o.no} of={(o) => `case ${o.no}`} {sorting} left={() => undefined} says="Found is an answer that says what a page is known to say, and Another answer one that does not. Not checked answers a question no page is known for, so it may be right or wrong." tall>
+        <Table {columns} rows={test.came} keyOf={(o) => o.no} of={(o) => `case ${o.no}`} {sorting} left={() => undefined} says="Found is an answer that says what a page is known to say, and Another answer one that does not. Found here only is from a page research itself leaves unread as other news. Had it already is an answer from what research had kept, not from GitHub. Not checked answers a question no page is known for, so it may be right or wrong. Failed is work that went wrong, and says nothing of the answer." tall>
           {#snippet room()}{/snippet}
           {#snippet acts()}{/snippet}
           {#snippet cells(o)}

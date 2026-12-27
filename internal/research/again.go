@@ -130,6 +130,7 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 	got, err := ask[map[string]line](at, r.Model, "the answers in what was read", stories.Ask{System: againSystem, User: w.String() + againAsk, Schema: againSchema(counts), MaxTokens: 100*len(asked) + 20})
 	looking.End(err)
 	if err != nil {
+		c.AgainFailed = c.AgainFailed || ctx.Err() == nil
 		return
 	}
 	for i, l := range asked {

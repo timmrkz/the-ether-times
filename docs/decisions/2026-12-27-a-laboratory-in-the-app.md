@@ -65,7 +65,7 @@ A switch makes research on Today write down what it would have done otherwise.
 - What moves: the trial into the path of the daily work.
 - Next changes: each trial is a branch in the code people wait on.
 - Cost: the daily work slower while a trial is on, and only the stories of that
-  day tried, where the 28 questions are of eleven days.
+  day tried, where the 27 questions are of eleven days.
 
 ### 5. What a test has to build: cases in a file
 
@@ -108,18 +108,27 @@ What it holds to:
 - **It says before a run how long it takes and what it costs.** The first two
   tests cost nothing: GitHub's search is free with the user's key, and neither
   X nor Exa is asked. The times are worked out from the timings of the user's
-  Mac: 30 s a case for the first test, 55 s for the second, about 21 minutes.
+  Mac: 30 s a case for the first test, 55 s for the second, about 20 minutes.
 - **It changes no story and no brief.** Its one file is `laboratory.json`, the
-  last run, which goes with the words of a brief's items once it is as old as
-  they are, and which Report a Problem carries.
+  last run and the four before it, so an answer that comes and goes shows. It goes with the words of a brief's items once it is as old as
+  they are, and Report a Problem carries it.
 - **The repository is public**, so a case names its brief, story and question
   by ID, with the page that answers and a figure from that page, and never a
   word of a brief. A story of the user's own is never searched for. For any
   other, GitHub is told up to four words the model picks from the story's
-  headline, its research and the question.
+  headline, its research and the question. Three of the questions are of a
+  note of the user's, so words of those may be among the four, as they are when
+  research asks Exa.
 - **A wrong answer shows.** An answer counts as found only when it says what the
-  known page says. Eight questions no page was found for are searched too, and
-  an answer to one is shown as not checked.
+  known page says, in whole words, and a test holds each case to a sentence that
+  only sounds like it. In the test of GitHub it must come from a page the search
+  gave, and one from what research had says so. Eight questions no page was found
+  for are searched too, and an answer to one is shown as not checked.
+- **A failure is no answer.** A page that cannot be read, an answer of the
+  language model that is of no use and a search GitHub refused are Failed with
+  the reason, never Not found.
+- **It gives its turn back while it waits for GitHub**, whose limit of searches
+  lasts a minute.
 
 It is an exception to the rule that the app only serves making the brief, as the
 user asked for it. It tries whether something works. It is no place to try the
@@ -128,6 +137,10 @@ words of a prompt, which the user stopped on 26 December, see
 
 ## What it does not say
 
-A case asks for one question. A run of research asks for all of a story's at
-once, so an answer found here may still be missed there. A page may also have
+A case tries reading, not finding. A run of research asks for all of a story's
+questions at once, and leaves a page unread that names nothing the story is
+about, so an answer found here may still be missed there. Where that rule would
+have left the page unread, the answer says Found here only. GitHub's milestones
+are not searched, since its search gives none, and of a project only the last
+eight releases are offered. A page may also have
 changed since the brief.

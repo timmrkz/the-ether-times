@@ -1030,7 +1030,7 @@ export interface LabOutcome {
   no: number;
   headline: string;
   question: string;
-  came: "right" | "other" | "open" | "guess" | "gone" | "failed";
+  came: "right" | "aside" | "had" | "other" | "open" | "guess" | "gone" | "failed";
   why?: string;
   ms: number;
   answer: { words: string; page: string }[];
@@ -1043,7 +1043,7 @@ export interface LabOutcome {
   picked?: string[];
   offered?: boolean;
   chosen?: boolean;
-  read?: { link: string; facts: number; why?: string }[];
+  read?: { link: string; facts: number; why?: string; aside?: boolean }[];
 }
 
 export function onLaboratory(fn: (l: Laboratory) => void): () => void {

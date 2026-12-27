@@ -14,6 +14,7 @@
 package lab
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"ethertimes/engine/trace"
 	"ethertimes/internal/research"
@@ -52,16 +54,23 @@ type Case struct {
 	Brief, Story string
 	Question     int
 	// Pages are the pages known to have the answer, none for a question no
-	// page is known for, and Says what only the answer says there, any of
-	// them.
-	Pages, Says []string
+	// page is known for.
+	Pages []string
+	// Says are the ways the answer may be told: one of them whose every part
+	// stands in the sentences research kept, as whole words.
+	Says [][]string
 }
 
 // What came of a case.
 const (
-	// Right is an answer that says what was known, Other one that does not,
-	// and Open none. Guess is an answer to a question none was known for.
+	// Right is an answer that says what was known, Aside such an answer from a
+	// page a run of research would have left unread as other news, Other one
+	// that does not say it, and Open none. Guess is an answer to a question
+	// none was known for, and Had one from what research had, where the pages
+	// a search found were tried.
 	Right = "right"
+	Aside = "aside"
+	Had   = "had"
 	Other = "other"
 	Open  = "open"
 	Guess = "guess"
@@ -109,20 +118,39 @@ type Search struct {
 	Why   string   `json:"why,omitempty"`
 }
 
-// Page is a page read, how many facts it gave, and why none.
+// Page is a page read, how many facts it gave, and why none. Aside says a run
+// of research would have left it unread as other news.
 type Page struct {
 	Link  string `json:"link"`
 	Facts int    `json:"facts"`
 	Why   string `json:"why,omitempty"`
+	Aside bool   `json:"aside,omitempty"`
 }
 
 // Kept is the last run, as it is kept: the build it ran on, and what came of
-// the cases of each test, by its key.
+// the cases of each test, by its key. Before are the runs before it, the latest
+// first, since an answer that comes and goes shows only over several.
 type Kept struct {
-	Build string               `json:"build"`
-	Began time.Time            `json:"began"`
-	Ended time.Time            `json:"ended,omitzero"`
-	Came  map[string][]Outcome `json:"came"`
+	Build  string               `json:"build"`
+	Began  time.Time            `json:"began"`
+	Ended  time.Time            `json:"ended,omitzero"`
+	Came   map[string][]Outcome `json:"came"`
+	Before []Kept               `json:"before,omitempty"`
+}
+
+// keptBefore is how many runs before the last are kept.
+const keptBefore = 4
+
+// Next is the run a press starts after k: k itself where it has cases of tests
+// left, and otherwise a new one with k before it.
+func (k Kept) Next(tests []Test) Kept {
+	if k.Left(tests) > 0 {
+		return k
+	}
+	last := k
+	last.Before = nil
+	before := append([]Kept{last}, k.Before...)
+	return Kept{Before: before[:min(len(before), keptBefore)]}
 }
 
 // Lab runs the tests.
@@ -145,6 +173,37 @@ type Lab struct {
 	// Turn waits for the turn of the next case and gives it back, so the
 	// user's own research is never held up by more than one. Nil never waits.
 	Turn func(ctx context.Context) (func(), error)
+	// give gives back the turn of the case going, nil for none.
+	give func()
+}
+
+// take waits for a turn of research, for the case going.
+func (l *Lab) take(ctx context.Context) error {
+	if l.Turn == nil {
+		return nil
+	}
+	give, err := l.Turn(ctx)
+	if err == nil {
+		l.give = give
+	}
+	return err
+}
+
+func (l *Lab) giveBack() {
+	if l.give != nil {
+		l.give()
+		l.give = nil
+	}
+}
+
+// waitOut waits for d with the turn given back, so a story of the user's does
+// not wait for GitHub, and takes a turn again.
+func (l *Lab) waitOut(ctx context.Context, d time.Duration) error {
+	l.giveBack()
+	if err := l.Wait(ctx, d); err != nil {
+		return err
+	}
+	return l.take(ctx)
 }
 
 // asked is the question of a case with its story.
@@ -161,9 +220,7 @@ type asked struct {
 // run without those before them. told hears it too. A case that goes wrong
 // costs no other.
 func (l *Lab) Run(ctx context.Context, tests []Test, kept Kept, told func(Kept)) error {
-	if kept.Left(tests) == 0 {
-		kept = Kept{}
-	}
+	kept = kept.Next(tests)
 	kept.Build, kept.Began, kept.Ended = l.Build, l.Store.Now(), time.Time{}
 	came := map[string][]Outcome{}
 	for key, had := range kept.Came {
@@ -196,13 +253,10 @@ func (l *Lab) Run(ctx context.Context, tests []Test, kept Kept, told func(Kept))
 
 // one tries the case c of t. Its error is that of a run that was stopped.
 func (l *Lab) one(ctx context.Context, t Test, c Case) (Outcome, error) {
-	if l.Turn != nil {
-		give, err := l.Turn(ctx)
-		if err != nil {
-			return Outcome{}, err
-		}
-		defer give()
+	if err := l.take(ctx); err != nil {
+		return Outcome{}, err
 	}
+	defer l.giveBack()
 	ctx, step := trace.Start(ctx, "try a case", trace.Word("test", t.Key), trace.Int("case", c.No))
 	began := l.Store.Now()
 	s, err := l.find(c)
@@ -256,8 +310,10 @@ func (l *Lab) find(c Case) (asked, error) {
 }
 
 // ask asks research the question of s again on the pages links, and says what
-// came of it.
-func (l *Lab) ask(ctx context.Context, s asked, c Case, links []string, o Outcome) (Outcome, error) {
+// came of it. With found, links are what a search found, and only an answer
+// from one of them is one. No answer where something went wrong is an error, so
+// it never reads as an answer that is not there.
+func (l *Lab) ask(ctx context.Context, s asked, c Case, links []string, found bool, o Outcome) (Outcome, error) {
 	run := research.Run{Model: l.Model, Slots: l.Slots, Read: l.Read, Now: l.Store.Now}
 	if l.Archive != nil {
 		run.Archive = l.Archive(s.brief)
@@ -270,32 +326,78 @@ func (l *Lab) ask(ctx context.Context, s asked, c Case, links []string, o Outcom
 	for _, f := range got.Answer {
 		o.Answer = append(o.Answer, Said{Words: f.Words(), Page: f.Page})
 	}
-	for _, r := range got.Read {
-		why := r.Failed
-		if why == "" {
-			why = r.Note
-		}
-		o.Read = append(o.Read, Page{Link: r.Link, Facts: r.Facts, Why: why})
+	wrong := got.Wrong
+	if len(wrong) > 0 {
+		wrong = []string{"the language model's answer was of no use in " + strings.Join(wrong, " and ")}
 	}
-	o.Came = c.judge(o.Answer)
+	unread := 0
+	for _, r := range got.Read {
+		o.Read = append(o.Read, Page{Link: r.Link, Facts: r.Facts, Why: cmp.Or(r.Failed, r.Note), Aside: slices.Contains(got.Aside, r.Link)})
+		if r.Failed != "" {
+			unread++
+		}
+		if r.Failed != "" && (c.known(r.Link) || unread == len(got.Read)) {
+			wrong = append(wrong, r.Link+": "+r.Failed)
+		}
+	}
+	if o.Came = c.judge(o.Answer, o.Read, found); o.Came == Open && len(wrong) > 0 {
+		return o, errors.New(strings.Join(wrong, ", "))
+	}
 	return o, nil
 }
 
-// judge says what answer is worth.
-func (c Case) judge(answer []Said) string {
+// judge says what answer is worth, from the pages read or, unless found says
+// only those count, from what research had.
+func (c Case) judge(answer []Said, read []Page, found bool) string {
+	aside, words := false, ""
+	for _, a := range answer {
+		at := slices.IndexFunc(read, func(p Page) bool { return p.Link == a.Page })
+		if at < 0 && found {
+			continue
+		}
+		words += a.Words + "\n"
+		aside = aside || at >= 0 && read[at].Aside
+	}
 	switch {
 	case len(answer) == 0:
 		return Open
+	case words == "":
+		return Had
 	case len(c.Says) == 0:
 		return Guess
+	case !slices.ContainsFunc(c.Says, func(parts []string) bool {
+		return !slices.ContainsFunc(parts, func(p string) bool { return !says(words, p) })
+	}):
+		return Other
+	case aside:
+		return Aside
 	}
-	for _, a := range answer {
-		words := strings.ToLower(a.Words)
-		if slices.ContainsFunc(c.Says, func(w string) bool { return strings.Contains(words, strings.ToLower(w)) }) {
-			return Right
+	return Right
+}
+
+// says says part stands in words as a whole: TB is not in outbid, nor 3 TB in
+// 2.3 TB or 1.8 in 1.85.
+func says(words, part string) bool {
+	in, p := []rune(strings.ToLower(words)), []rune(strings.ToLower(part))
+	joins := func(edge, next, after rune) bool {
+		if unicode.IsDigit(edge) {
+			return unicode.IsDigit(next) || (next == '.' || next == ',') && unicode.IsDigit(after)
+		}
+		return unicode.IsLetter(edge) && unicode.IsLetter(next)
+	}
+	at := func(i int) rune {
+		if i < 0 || i >= len(in) {
+			return ' '
+		}
+		return in[i]
+	}
+	for i := 0; i+len(p) <= len(in); i++ {
+		end := i + len(p)
+		if slices.Equal(in[i:end], p) && !joins(p[0], at(i-1), at(i-2)) && !joins(p[len(p)-1], at(end), at(end+1)) {
+			return true
 		}
 	}
-	return Other
+	return false
 }
 
 // Left is how many cases of tests kept has nothing of.

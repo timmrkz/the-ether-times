@@ -33,7 +33,7 @@ func aLaboratory(t *testing.T, s *EtherTimes, answer stories.Model) {
 		t.Fatal(err)
 	}
 	test := lab.Tests[0]
-	test.Cases = []lab.Case{{No: 1, Brief: b.ID, Story: "s", Question: 1, Says: []string{"3 March"}}, {No: 2, Brief: b.ID, Story: "s", Question: 2, Says: []string{"the client teams"}}}
+	test.Cases = []lab.Case{{No: 1, Brief: b.ID, Story: "s", Question: 1, Says: [][]string{{"3 March"}}}, {No: 2, Brief: b.ID, Story: "s", Question: 2, Says: [][]string{{"the client teams"}}}}
 	s.laboratory.tests = []lab.Test{test}
 	s.laboratory.make = func() (*lab.Lab, error) {
 		return &lab.Lab{Store: st, Model: answer, Turn: func(ctx context.Context) (func(), error) {

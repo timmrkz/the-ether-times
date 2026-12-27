@@ -119,10 +119,7 @@ func (l *laboratory) start() Laboratory {
 		l.unlockTell()
 		return st
 	}
-	from := l.kept
-	if from.Left(l.tests) == 0 {
-		from = lab.Kept{}
-	}
+	from := l.kept.Next(l.tests)
 	return l.launch(l.view(Laboratory{Running: true}, from), func(ctx context.Context, cancel context.CancelFunc) {
 		l.run(ctx, cancel, on, from)
 	})
