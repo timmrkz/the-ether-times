@@ -207,6 +207,11 @@ func HTML(md string) string {
 // The faces of the email, as the app's: Libre Caslon Text for the
 // headlines and Inter for the rest, with what every mail app has after
 // them, since Gmail loads no face of its own: Georgia and Arial there.
+// Their names go without quotes, which CSS allows. Ghost writes a quote in
+// a style as a character reference and then cuts the style at its
+// semicolon, and Gmail drops a style broken like that whole: the headlines
+// lost their face, their size and their margins, and the user saw a gap
+// over the first one, 26 December 2026.
 //
 // The email names no colour. Its words take the colour of the page they
 // are shown on: the template's in a mail app, Ghost's dark on
@@ -218,8 +223,8 @@ func HTML(md string) string {
 // element's own, and a rule says its colour is the words', since the
 // browser's own style gives a rule grey, which all but vanished on black.
 const (
-	headStyle  = `font-family:'Libre Caslon Text',Georgia,'Times New Roman',serif;font-weight:700;`
-	sansStyle  = `font-family:Inter,-apple-system,'Helvetica Neue',Arial,sans-serif;`
+	headStyle  = `font-family:Libre Caslon Text,Georgia,Times New Roman,serif;font-weight:700;`
+	sansStyle  = `font-family:Inter,-apple-system,Helvetica Neue,Arial,sans-serif;`
 	textStyle  = sansStyle + `font-size:16px;line-height:1.6;`
 	smallStyle = sansStyle + `font-size:13px;line-height:1.5;opacity:.65;`
 	ruleStyle  = `border:0;border-top:1px solid;color:inherit;opacity:.18;`
