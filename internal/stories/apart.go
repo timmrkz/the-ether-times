@@ -62,21 +62,21 @@ var ErrUnmeasured = errors.New("nothing to measure a page by")
 // With an error found is as it was given, ErrUnmeasured among them.
 func MarkApart(ctx context.Context, embed Embed, items []store.Item, s store.Story, found store.Research, clean func(link string) string) (store.Research, error) {
 	var ownTexts []string
-	// say are the items with words, own of the story and others.
+	// say are the items that say anything, a link alone too, own of the story and
+	// others.
 	var say []store.Item
 	linked := map[string]bool{}
 	for _, link := range NoteLinks(s.Note) {
 		linked[clean(link)] = true
 	}
 	for _, it := range items {
-		says := it.Kind != "finding" && wordCount(it) > 0
-		if says {
+		if it.Kind != "finding" && strings.TrimSpace(meaningText(it)) != "" {
 			say = append(say, it)
 		}
 		if !slices.Contains(s.Told(), it.ID) {
 			continue
 		}
-		if says && len(ownTexts) < ownItems {
+		if it.Kind != "finding" && wordCount(it) > 0 && len(ownTexts) < ownItems {
 			ownTexts = append(ownTexts, runes.Prefix(meaningText(it), ownRunes))
 		}
 		linked[clean(it.URL)] = true

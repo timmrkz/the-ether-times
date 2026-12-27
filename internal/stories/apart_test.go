@@ -134,7 +134,7 @@ func TestEveryFactStaysWhereNothingIsMeasured(t *testing.T) {
 		{"no model", "a", many, nil, true},
 		{"a model that fails", "a", many, gone, true},
 		{"a model that gives too few", "a", many, few, true},
-		{"a brief of few items", "a", many[1:], swarmed, true},
+		{"a brief of few items", "a", many[2:], swarmed, true},
 	} {
 		marked, err := MarkApart(t.Context(), c.embed, c.items, store.Story{ID: "s", Items: []string{c.item}}, found, unslashed)
 		if (err != nil) != c.fails || len(given(&marked)) != 1 {
