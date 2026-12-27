@@ -172,6 +172,35 @@ static struct webOut webProcesses(void *nsWindow) {
 	return out;
 }
 
+// veilOver keeps the window out of sight while WebKit draws its page the
+// first time, see opening.go: wholly transparent, and no click lands on it.
+// A window that is not up at all is a hidden page to WebKit, which is given
+// no frame, so the window does come up. macOS counts a transparent window
+// as covered, and drawingKeep has WebKit draw that all the same.
+//
+// It answers 1 where the window is in sight already, and 0 once it is
+// veiled.
+static int veilOver(void *nsWindow) {
+	NSWindow *window = (NSWindow *)nsWindow;
+	if ([window isVisible]) {
+		return 1;
+	}
+	[window setAlphaValue:0];
+	[window setIgnoresMouseEvents:YES];
+	return 0;
+}
+
+// veilOff brings it into sight, and leaves one that was not veiled as it
+// is.
+static void veilOff(void *nsWindow) {
+	NSWindow *window = (NSWindow *)nsWindow;
+	if (window == nil || [window alphaValue] > 0) {
+		return;
+	}
+	[window setIgnoresMouseEvents:NO];
+	[window setAlphaValue:1];
+}
+
 struct presentOut {
 	// 0 no web view in the window, 1 WebKit has no such way, 2 it was not
 	// drawn in time, 3 it was.
@@ -266,6 +295,25 @@ func backgroundOff(window unsafe.Pointer) int {
 	}
 	return int(C.backgroundOff(window))
 }
+
+// veil keeps the window out of sight until unveil, where its page is drawn
+// all the same. Both must be called on the main thread, which is what the
+// caller sees to.
+func veil(window unsafe.Pointer) int {
+	switch drawingKeep(window) {
+	case drawingNoWebView:
+		return veilNoWebView
+	case drawingNoSetting:
+		return veilNotKept
+	}
+	if C.veilOver(window) != 0 {
+		return veilTooLate
+	}
+	return veilOn
+}
+
+// unveil brings the window into sight.
+func unveil(window unsafe.Pointer) { C.veilOff(window) }
 
 // webProcesses is WebKit's processes for the window, the one that runs its
 // page and the one that draws it, 0 where it does not say. It must be

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -33,20 +34,16 @@ func after(s *aStart, ms int) float64 {
 
 func (s *aStart) to(ms int) { s.at = time.UnixMilli(int64(after(s, ms))).UTC() }
 
-// What Tim saw on 26 December 2026: the window came into sight and stood
-// empty for over a second. The steps say so, and that the page had its
+// What Tim saw on 26 December 2026: the window stood empty for over a
+// second. The steps say what it waited for, and that the page had its
 // stories and its frame early, so it was the screen that was waited for.
-func TestAnEmptyWindowIsToldByWhatItWaitedFor(t *testing.T) {
+func TestASlowWindowIsToldByWhatItWaitedFor(t *testing.T) {
 	t.Parallel()
 	s := startOfTheApp(t)
 	s.present = func() presented {
 		s.to(1900)
 		return presented{done: presentDone, main: 3 * time.Millisecond}
 	}
-	s.to(420)
-	s.inSight()
-	s.to(430)
-	s.inSight()
 	s.to(490)
 	s.opened(PageOpened{Asked: after(s, 200), Loaded: after(s, 400), Today: after(s, 450), Frame: after(s, 480)})
 	// A page loaded anew says it again, and is no start of the app.
@@ -57,8 +54,7 @@ func TestAnEmptyWindowIsToldByWhatItWaitedFor(t *testing.T) {
   set up the app 120ms
   load the page 200ms
   draw the window 1.5s
-    bring up the window 20ms
-    wait for Today 30ms
+    wait for Today 50ms
     wait for a frame 30ms
     wait for the app 10ms
     wait for the screen 1.41s
@@ -68,14 +64,12 @@ func TestAnEmptyWindowIsToldByWhatItWaitedFor(t *testing.T) {
 	}
 }
 
-// A main thread that hangs as the window comes up brings both macOS's word
-// that it is in sight and the page's call late. The window was up and empty
-// all the while, so it counts, as the wait for the app that it is.
+// A main thread that hangs as the window comes up brings the page's call
+// late, which counts as the wait for the app that it is.
 func TestABusyMainThreadIsNoShortStart(t *testing.T) {
 	t.Parallel()
 	s := startOfTheApp(t)
 	s.to(1900)
-	s.inSight()
 	s.present = func() presented {
 		s.to(1950)
 		return presented{done: presentDone}
@@ -86,7 +80,8 @@ func TestABusyMainThreadIsNoShortStart(t *testing.T) {
   set up the app 120ms
   load the page 200ms
   draw the window 1.55s
-    bring up the window 80ms
+    wait for Today 20ms
+    wait for a frame 60ms
     wait for the app 1.42s
     wait for the screen 50ms
 `
@@ -95,9 +90,8 @@ func TestABusyMainThreadIsNoShortStart(t *testing.T) {
 	}
 }
 
-// Whatever the page's clock says, and where macOS says neither that the
-// window is in sight nor that its page is drawn, no step is shorter than
-// nothing or ends after the start did.
+// Whatever the page's clock says, and where macOS does not say that the page
+// is drawn, no step is shorter than nothing or ends after the start did.
 func TestAStartIsTimedWithWhatIsKnown(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
@@ -124,6 +118,29 @@ func TestAStartIsTimedWithWhatIsKnown(t *testing.T) {
 		if got := s.spans.Tree(); got != c.want {
 			t.Errorf("%s: the start is\n%s\nwant\n%s", name, got, c.want)
 		}
+	}
+}
+
+// What Tim saw again on 27 December 2026: WebKit gave the page no frame for
+// 1.6 seconds, and the window stood empty all the while. It is out of sight
+// from before it comes up until Today is drawn in it.
+func TestTheWindowIsNeverSeenEmpty(t *testing.T) {
+	t.Parallel()
+	s := startOfTheApp(t)
+	var did []string
+	s.show = func() { did = append(did, "shown") }
+	s.present = func() presented {
+		did = append(did, "drawn")
+		return presented{done: presentDone}
+	}
+	veil := func() int { did = append(did, "veiled"); return veilOn }
+	s.hide(veil)
+	s.afterDrawn(func() { did = append(did, "models") })
+	s.opened(PageOpened{})
+	// The page loaded anew finds its window in sight, and leaves it there.
+	s.hide(veil)
+	if want := []string{"veiled", "drawn", "shown", "models"}; !slices.Equal(did, want) {
+		t.Errorf("the window was %v, want %v", did, want)
 	}
 }
 
@@ -160,15 +177,18 @@ func TestWhatIsHeavyWaitsForTheWindow(t *testing.T) {
 func TestAWindowNeverDrawnHoldsNothingBack(t *testing.T) {
 	t.Parallel()
 	s := startOfTheApp(t)
-	ran := 0
+	ran, shown := 0, 0
+	s.show = func() { shown++ }
+	s.hide(func() int { return veilOn })
 	s.afterDrawn(func() { panic("a fault in what waited") })
 	s.afterDrawn(func() { ran++ })
 	late := make(chan time.Time, 1)
 	late <- s.at
 	s.waitAtMost(late)
-	if ran != 1 {
-		t.Fatalf("what waited ran %d times once it was late, want 1", ran)
+	if ran != 1 || shown != 1 {
+		t.Fatalf("once it was late what waited ran %d times and the window was shown %d times, want 1 and 1", ran, shown)
 	}
+	s.hide(func() int { t.Error("a page that runs after that put its window out of sight for good"); return veilOn })
 	s.opened(PageOpened{})
 	if ran != 1 {
 		t.Errorf("what waited ran %d times, want 1", ran)

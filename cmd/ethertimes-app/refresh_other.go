@@ -19,6 +19,12 @@ func drawingKeep(unsafe.Pointer) int { return drawingNotDropped }
 // a window being resized was not seen.
 func backgroundOff(unsafe.Pointer) int { return backgroundLeft }
 
+// veil does nothing away from macOS, where an empty window was not seen.
+func veil(unsafe.Pointer) int { return veilNotNeeded }
+
+// unveil has nothing to bring back there.
+func unveil(unsafe.Pointer) {}
+
 // webProcesses is not asked away from macOS, where nobody reads what they
 // use.
 func webProcesses(unsafe.Pointer) (web, gpu int) { return 0, 0 }
