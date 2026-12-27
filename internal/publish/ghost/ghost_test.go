@@ -342,8 +342,9 @@ func TestPublishPutsTheBriefOnTheSiteAndEmailsEverybody(t *testing.T) {
 	}
 	sent := f.posts[first]
 	// Ghost's website never breaks a line in a table, so the email's
-	// column stays here.
-	want := "<!--kg-card-begin: html-->\n" + brief.Bare(b.Sent.HTML) + "\n<!--kg-card-end: html-->"
+	// column stays here. The rule before it takes away the gap Ghost
+	// leaves over the first headline of the email.
+	want := "<!--kg-card-begin: html-->\n<style>.body:first-of-type .post-content-row>td{padding-top:20px!important}</style>\n" + brief.Bare(b.Sent.HTML) + "\n<!--kg-card-end: html-->"
 	if strings.Contains(want, "<table") {
 		t.Errorf("the page on Ghost would be cut off in a table: %q", want)
 	}

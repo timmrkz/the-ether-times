@@ -79,6 +79,11 @@ type Item struct {
 	// docs/decisions/2026-12-16-numbers-scored-by-their-history.md.
 	Stands  float64 `json:"stands,omitempty"`
 	Section string  `json:"section,omitempty"`
+	// Quiet says a finding is of less going on, a number that went down, or
+	// of an older version of an app. It is true, and stands low among the
+	// data stories, and the app never queues it by itself, as Tim asked on
+	// 26 December 2026.
+	Quiet bool `json:"quiet,omitempty"`
 	// Measure is what a finding that tells a move moved in, MeasureShare
 	// or MeasureWeek, and Moved how far, as a share, 0.05 for five points
 	// or 5 %. Both are empty for a finding that tells something else, a

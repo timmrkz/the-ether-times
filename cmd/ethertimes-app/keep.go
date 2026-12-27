@@ -14,10 +14,11 @@ import (
 
 // keeping keeps the models loaded while the app is open, the speech model
 // and the local model, see KeepSpeech in engine/speechhost.go and
-// KeepModel in engine/modelhost.go: from the start, and again whenever
-// the settings or an install change which models the app runs, and after
-// every Dictate, for a fresh speech model, see speechHost.heard. Dictate
-// then hears at once, without waiting for its model to load.
+// KeepModel in engine/modelhost.go: once Today is on the screen, see
+// opening.afterDrawn, again whenever the settings or an install change
+// which models the app runs, and after every Dictate, for a fresh speech
+// model, see speechHost.heard. Dictate then hears at once, without waiting
+// for its model to load.
 type keeping struct {
 	// wake asks for the model the settings name to be kept. One ask
 	// waiting is enough, whatever changed since.
@@ -41,6 +42,10 @@ func (k *keeping) ask() {
 	default:
 	}
 }
+
+// modelsAtStart has the models loaded as the app starts, once Today is on
+// the screen, see opening.afterDrawn.
+func (s *EtherTimes) modelsAtStart() { s.opening.afterDrawn(s.keeping.ask) }
 
 // run keeps what each ask finds in the settings, one ask at a time, for
 // as long as the app runs.

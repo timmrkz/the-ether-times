@@ -36,8 +36,9 @@ var venues = site{
 	Address: "https://www.kraken.com/prices",
 	Name:    "Coinbase, Kraken and Binance compared",
 	Section: "defi",
-	// 1: the assets two of the exchanges list, not those all list.
-	version: 1,
+	// 1: the assets two of the exchanges list, not those all list. 2: only
+	// the layer 2s ETHBEAT lists too, see layerTokens.
+	version: 2,
 	kinds: map[string]kind{
 		// A gap is read from the hourly closes of each exchange it is
 		// compared on, through that exchange's own site, see closes. Its
@@ -50,8 +51,9 @@ var venues = site{
 		},
 	},
 	kept: map[string]keep{
-		llamaAll:    {most: llamaAllMost, cut: protocolsCut},
-		llamaChains: {most: llamaChainsMost, cut: assetsIndexCut},
+		llamaAll:        {most: llamaAllMost, cut: protocolsCut},
+		llamaChains:     {most: llamaChainsMost, cut: assetsIndexCut},
+		ethbeatProjects: {most: sources.MaxAnswer, cut: runningCut},
 		// Kraken's ticker of every pair keys some by older names, so its
 		// list of pairs is read with it, about once a day.
 		krakenPairs: {most: krakenPairsMost, cut: krakenPairsCut},

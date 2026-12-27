@@ -2,6 +2,7 @@ package prompts
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -31,6 +32,40 @@ type Folder struct {
 	// the stories it says the app took into a brief by itself.
 	log []store.Decision
 	app map[string]bool
+	// reworded is the items Reword gave other words.
+	reworded map[string]bool
+}
+
+// Reworded is what a source would write of an item now. An empty one stays as
+// the item has it.
+type Reworded struct {
+	Title string `json:"title"`
+	Text  string `json:"text"`
+}
+
+// Reword gives items what a source would write of them now, by their IDs, so
+// a change to what goes into a prompt is tested as one to the prompt is. Pick
+// then takes only stories holding one, since both versions are asked the same
+// about any other. It says which IDs no brief holds, since a test of those
+// would say nothing.
+func (f *Folder) Reword(texts map[string]Reworded) error {
+	f.reworded = map[string]bool{}
+	for i := range f.briefs {
+		items := f.briefs[i].Items
+		for j := range items {
+			if text, ok := texts[items[j].ID]; ok {
+				items[j].Title = cmp.Or(text.Title, items[j].Title)
+				items[j].Text = cmp.Or(text.Text, items[j].Text)
+				f.reworded[items[j].ID] = true
+			}
+		}
+	}
+	for id := range texts {
+		if !f.reworded[id] {
+			return fmt.Errorf("no brief holds the item %s", id)
+		}
+	}
+	return nil
 }
 
 // Read reads the app's folder, or a report of a problem, from files. A

@@ -36,6 +36,10 @@ func Told(name string, s store.Series) string {
 			continue
 		}
 		change := (v - then) / math.Abs(then)
+		if math.Abs(change) < 0.005 {
+			fmt.Fprintf(&w, "That is about where it stood %s before, on %s, at %s.\n", back.name, on(last-back.days), amount(then, s.Unit))
+			continue
+		}
 		way := "higher"
 		if change < 0 {
 			way = "lower"

@@ -106,7 +106,8 @@ A test writes a few lines and checks the page.
   three before it on.
 - **Far from usual** is outside the fence of a box plot, one and a half times
   the middle half beyond it, and half as much again as usual. Both, since a
-  part that never varies would else stand out by a hair.
+  part that never varies would else stand out by a hair. Since 26 December
+  2026 a time has to be 0.15 s longer too, since nobody sees less.
 - **What a step did**, the language model at work or a wait, is said by Go
   on the step, so the drawing of a run and its split never disagree.
 - **What stands out** looks at every run of the days, also where a card has a

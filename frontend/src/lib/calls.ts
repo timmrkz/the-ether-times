@@ -36,6 +36,7 @@ export const CALLS = {
   Chrome: "asks",
   Said: "asks",
   Acted: "asks",
+  Opened: "asks",
   StayOpen: plain,
   Copy: plain,
 

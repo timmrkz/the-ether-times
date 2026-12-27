@@ -171,10 +171,71 @@ static struct webOut webProcesses(void *nsWindow) {
 	out.gpu = webProcess(view, @"_gpuProcessIdentifier");
 	return out;
 }
+
+struct presentOut {
+	// 0 no web view in the window, 1 WebKit has no such way, 2 it was not
+	// drawn in time, 3 it was.
+	int done;
+	// How long the main thread took to get to the question, in ms, -1 when
+	// it did not.
+	double main;
+};
+
+// nextPresented waits on the calling thread, never the main one, until the
+// page of the window has been drawn once more, or for ms at most, see
+// opening.go. The main thread asks WebKit and goes on. The ask is
+// _doAfterNextPresentationUpdate:, in WKWebViewPrivate.h, WebKit's own like
+// the settings above, which calls back once the page as it is now has
+// been drawn.
+static struct presentOut nextPresented(void *nsWindow, long long ms) {
+	SEL after = NSSelectorFromString(@"_doAfterNextPresentationUpdate:");
+	if (![WKWebView instancesRespondToSelector:after]) {
+		return (struct presentOut){1, -1};
+	}
+	if (nsWindow == NULL) {
+		return (struct presentOut){0, -1};
+	}
+	__block struct presentOut out = {0, -1};
+	dispatch_semaphore_t asked = dispatch_semaphore_create(0);
+	dispatch_semaphore_t drawn = dispatch_semaphore_create(0);
+	dispatch_time_t until = dispatch_time(DISPATCH_TIME_NOW, ms * NSEC_PER_MSEC);
+	CFAbsoluteTime from = CFAbsoluteTimeGetCurrent();
+	dispatch_async(dispatch_get_main_queue(), ^{
+		out.main = (CFAbsoluteTimeGetCurrent() - from) * 1000;
+		WKWebView *view = nil;
+		// The window may have closed since, so it is looked for among those
+		// that are open.
+		for (NSWindow *window in [NSApp windows]) {
+			if ((void *)window == nsWindow) {
+				view = webViewIn([window contentView]);
+			}
+		}
+		if (view != nil) {
+			out.done = 2;
+			((void (*)(id, SEL, void (^)(void)))objc_msgSend)(view, after, ^{
+				dispatch_semaphore_signal(drawn);
+			});
+		}
+		dispatch_semaphore_signal(asked);
+	});
+	struct presentOut answer = {2, -1};
+	if (dispatch_semaphore_wait(asked, until) == 0) {
+		answer = out;
+		if (answer.done == 2 && dispatch_semaphore_wait(drawn, until) == 0) {
+			answer.done = 3;
+		}
+	}
+	dispatch_release(asked);
+	dispatch_release(drawn);
+	return answer;
+}
 */
 import "C"
 
-import "unsafe"
+import (
+	"time"
+	"unsafe"
+)
 
 // refreshFree lets the app's window update at the screen's own rate. It
 // must be called on the main thread, which is what the caller sees to.
@@ -215,4 +276,11 @@ func webProcesses(window unsafe.Pointer) (web, gpu int) {
 	}
 	out := C.webProcesses(window)
 	return int(out.web), int(out.gpu)
+}
+
+// nextPresented waits until the page of the window has been drawn once
+// more. It must not be called on the main thread, which has to answer it.
+func nextPresented(window unsafe.Pointer, within time.Duration) presented {
+	out := C.nextPresented(window, C.longlong(within.Milliseconds()))
+	return presented{done: int(out.done), main: time.Duration(float64(out.main) * float64(time.Millisecond))}
 }

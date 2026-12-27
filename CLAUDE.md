@@ -888,8 +888,13 @@ messages, pull request text, code comments and chat replies.
   drafts of a story taken in are no act: Undo takes back the taking in. Queue on the pane, or
   Q, keeps a story in Queued, where it stays as the brief goes out and
   the next brief starts with it, note and drafts and all, until the
-  user acts on it. After each Collect the app queues the data story
-  that stands out most by itself, and the best stories that can wait a
+  user acts on it. A data story is told only when it is right and about
+  Ethereum, as the user asked on 26 December 2026: a price once all markets together show it, a
+  protocol's number once half of it is on Ethereum. One that says less is
+  going on, or is of an older version of an app hardly anybody uses, stands
+  low and is never queued by itself, as they asked the same day: they want
+  stories that give people hope and say what happens and why. After each Collect the
+  app queues the data story that stands out most by itself, and the best stories that can wait a
   day, up to five, as the user chose on 16 December 2026. A story
   that waited five days in Queued without going out, or whose news
   began five days before, a data story's numbers included, goes back
@@ -999,7 +1004,9 @@ messages, pull request text, code comments and chat replies.
   request made a part faster: it names the build where a time moved and
   stayed there, five runs on either side at least, since nearly every
   Collect runs on a build of its own. A press that takes less than
-  150 ms is not worth a place on it.
+  150 ms is not worth a place on it. Every start of the app is timed until
+  Today is on the screen, as they asked on 26 December 2026 after the window
+  stood empty for a second or two, and the models load only then.
 - **The product only serves making the brief.** No training screens and
   no dataset export in the app. The Laboratory is the one exception, as the
   user asked on 27 December 2026: tests a pull request brings, run on their

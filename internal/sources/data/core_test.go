@@ -616,7 +616,8 @@ func serveLlama(t testing.TB) *apis {
 		case protocolAddress("fees", "maple"):
 			return 0, little, true
 		}
-		return 0, held, strings.HasPrefix(address, "https://api.llama.fi/summary/")
+		// Where a number comes from is asked without the query.
+		return 0, held, strings.HasPrefix(address, "https://api.llama.fi/summary/") && strings.Contains(address, "?")
 	}
 	return a
 }

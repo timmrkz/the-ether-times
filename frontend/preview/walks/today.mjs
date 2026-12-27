@@ -108,6 +108,9 @@ try {
   });
   await page.goto(url);
   await page.evaluate(() => window.__listening);
+  // The page says that Today is there, which times the start and has the
+  // models loaded, see lib/opening.ts.
+  await until(() => window.__calls.filter((c) => c.name === "Opened" && !c.failed).length === 1);
 
   say("The sidebar opens with the button that keeps it open alone at its head, and the app's name left to the Mac's menu bar");
   await page.mouse.move(4, 120);

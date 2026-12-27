@@ -63,6 +63,9 @@ type row struct {
 	Slug               string
 	Month, MonthBefore float64
 	Week, WeekBefore   float64
+	// About is what the row is, in a sentence, for a name that says it to
+	// few, empty for none.
+	About string
 }
 
 // The rules a board's leaders are read by, the names a finding keeps.
@@ -93,6 +96,11 @@ const (
 	// in their spread, and apartMove the least move it must be.
 	apartLeast = 4.0
 	apartMove  = 0.25
+	// smallShare is the least share of the board's last week a row must
+	// hold for its week to be told: "RFQ up 194 % in a week in DEX volume
+	// on Ethereum" was $1.9 million of $7 billion. The smallest the user
+	// took in, bopAMM, held 0.14 % of the prop AMMs.
+	smallShare = 0.001
 	// jumpTimes is how many times its usual week a row's week is, at
 	// least, to be a jump.
 	jumpTimes = 5.0
@@ -109,6 +117,14 @@ type found struct {
 	// about is the row of a list a finding is about, empty for a chart.
 	about  string
 	weight float64
+	// claim is what a price's finding rests on, which the price of all
+	// markets must back before it is told, see prove, nil for any other.
+	claim *claim
+	// of is the finding in a chart the item is made from, nil for a list's.
+	of *Finding
+	// untold is why it is not to be told, see tellWhole, empty for one that
+	// is.
+	untold string
 }
 
 // standing is a row's place on a board now and a month before, from 1,
@@ -120,6 +136,8 @@ type standing struct {
 	shareThen  float64
 	weekChange float64
 	weekKnown  bool
+	// small says it is under smallShare of the board's week.
+	small bool
 }
 
 // Leaders is what stands out among the leaders of b, read at day: a new
@@ -155,7 +173,7 @@ func (b board) Mover(dashboard string, day time.Time) *mover {
 		if b.Week {
 			c, ok = s.row.Month/s.row.MonthBefore-1, s.then > 0
 		}
-		if ok && math.Abs(c) >= max(weekLeast, b.Bars[store.MeasureWeek]) && math.Abs(c) > math.Abs(change) {
+		if ok && !s.small && math.Abs(c) >= max(weekLeast, b.Bars[store.MeasureWeek]) && math.Abs(c) > math.Abs(change) {
 			best, change = i, c
 		}
 	}
@@ -164,9 +182,9 @@ func (b board) Mover(dashboard string, day time.Time) *mover {
 	}
 	return &mover{move: math.Abs(change), stands: min(math.Abs(change), 1) / 2, bring: func() found {
 		s := st[best]
-		way := "up"
+		way := wayUp
 		if change < 0 {
-			way = "down"
+			way = wayDown
 		}
 		o := standout{rule: RuleWeek, way: way, weight: ruleWeight[RuleWeek], stands: min(math.Abs(change), 1) / 2,
 			measure: store.MeasureWeek, moved: math.Abs(change),
@@ -197,10 +215,14 @@ func (b board) standings() ([]standing, []row, []row, []float64) {
 	for _, r := range then[:min(top, len(then))] {
 		sumThen += r.MonthBefore
 	}
+	week := 0.0
+	for _, r := range b.Rows {
+		week += b.lately(r)
+	}
 	var st []standing
 	var weeks []float64
 	for i, r := range head {
-		s := standing{row: r, now: i + 1, then: place[r.Name], share: r.Month / sumNow}
+		s := standing{row: r, now: i + 1, then: place[r.Name], share: r.Month / sumNow, small: b.lately(r) < smallShare*week}
 		if s.then > 0 && sumThen > 0 {
 			s.shareThen = r.MonthBefore / sumThen
 		}
@@ -212,6 +234,14 @@ func (b board) standings() ([]standing, []row, []row, []float64) {
 	}
 	return st, now, then, weeks
 }
+
+// The ways a row goes, as its title says them.
+const (
+	wayUp      = "up"
+	wayDown    = "down"
+	wayGrows   = "grows"
+	wayShrinks = "shrinks"
+)
 
 // standout is what one row of a board stands out by: the rule, the way
 // it went, up or down, empty for a rule that has one way, its title, and
@@ -252,17 +282,17 @@ func (b board) rule(s standing, then []row, k int, mid, spread float64) (standou
 		return standout{rule: RuleClimb, weight: 2 + float64(s.then-s.now)/5, stands: 1.2 + float64(min(s.then-s.now, 16))/20,
 			title: fmt.Sprintf("%s climbs to %s in %s, from %s", name, nth(s.now), b.Name, nth(s.then))}, true
 	case s.now <= shareOf && s.then > 0 && math.Abs(s.share-s.shareThen) >= max(shareLeast, b.Bars[store.MeasureShare]):
-		way := "grows"
+		way := wayGrows
 		if s.share < s.shareThen {
-			way = "shrinks"
+			way = wayShrinks
 		}
 		return standout{rule: RuleShare, way: way, weight: 2 + 10*math.Abs(s.share-s.shareThen), stands: 0.5 + 5*math.Abs(s.share-s.shareThen),
 			measure: store.MeasureShare, moved: math.Abs(s.share - s.shareThen),
-			title: fmt.Sprintf("%s's share of the top %d in %s %s to %s", name, k, b.Name, way, percent(s.share))}, true
-	case s.weekKnown && spread > 0 && math.Abs(s.weekChange) >= apartMove && math.Abs(s.weekChange-mid)/spread >= apartLeast:
-		way := "up"
+			title: fmt.Sprintf("%s's share of %s%s %s to %s", name, ofTop(k), b.Name, way, percent(s.share))}, true
+	case s.weekKnown && !s.small && spread > 0 && math.Abs(s.weekChange) >= apartMove && math.Abs(s.weekChange-mid)/spread >= apartLeast:
+		way := wayUp
 		if s.weekChange < 0 {
-			way = "down"
+			way = wayDown
 		}
 		z := math.Abs(s.weekChange-mid) / spread
 		return standout{rule: RuleApart, way: way, weight: 1.5 + min(z, 10)/5, stands: min(math.Abs(s.weekChange), 1) + min(z, 10)/20,
@@ -270,6 +300,24 @@ func (b board) rule(s standing, then []row, k int, mid, spread float64) (standou
 			title: fmt.Sprintf("%s %s %s in a week in %s, far from the rest of the top %d", name, way, percent(math.Abs(s.weekChange)), b.Name, k)}, true
 	}
 	return standout{}, false
+}
+
+// ofTop is what a share of a board whose top holds k rows is a share of:
+// the top, or all of it where the board holds fewer rows than top. "The top
+// 9" of a list of nine says nothing but to ask who the tenth is.
+func ofTop(k int) string {
+	if k < top {
+		return ""
+	}
+	return fmt.Sprintf("the top %d in ", k)
+}
+
+// lately is what r had over the last week, by whichever span b is ranked by.
+func (b board) lately(r row) float64 {
+	if b.Week {
+		return r.Month
+	}
+	return r.Week
 }
 
 // jumps says r's last 7 days are a jump on b, see RuleJump.
@@ -306,14 +354,14 @@ func (b board) item(dashboard string, day time.Time, o standout, s standing, now
 	switch {
 	case o.rule == RuleJump:
 		fmt.Fprintf(&t, "%s: %s in the last 7 days, %s in the last 30 days.", r.Name, amount(r.Week, b.Unit), amount(r.Month, b.Unit))
-		b.weekTop(&t)
+		b.weekTop(&t, r)
 	case !b.Week && (o.rule == RuleApart || o.rule == RuleWeek):
 		span, before := "in the last 7 days", "in the 7 days before"
 		if !b.Flow {
 			span, before = "now", "a week before"
 		}
 		fmt.Fprintf(&t, "%s: %s %s, %s %s, %s.", r.Name, amount(r.Week, b.Unit), span, amount(r.WeekBefore, b.Unit), before, signed(s.weekChange))
-		b.weekTop(&t)
+		b.weekTop(&t, r)
 	default:
 		b.spanText(&t, s, now, then)
 	}
@@ -330,6 +378,7 @@ func (b board) item(dashboard string, day time.Time, o standout, s standing, now
 		Text:   t.String(),
 		Kind:   "finding",
 		Stands: o.stands,
+		Quiet:  o.way == wayDown || o.way == wayShrinks,
 
 		Measure: o.measure,
 		Moved:   o.moved,
@@ -356,20 +405,29 @@ func (b board) spanText(t *strings.Builder, s standing, now, then []row) {
 	} else {
 		fmt.Fprintf(t, " %s it was not on the board.", before)
 	}
-	if b.Note != "" {
-		fmt.Fprintf(t, " %s", b.Note)
+	b.note(t, r)
+	if len(now) < top {
+		fmt.Fprintf(t, " Its share of all %d, worked out by the app: %s.", len(now), percent(s.share))
+	} else {
+		fmt.Fprintf(t, " Its share of the top %d, worked out by the app: %s.", top, percent(s.share))
 	}
-	fmt.Fprintf(t, " Its share of the top %d, worked out by the app: %s.", min(top, len(now)), percent(s.share))
 	fmt.Fprintf(t, " The top 5 now: %s.", leaders(now, b.Unit, func(r row) float64 { return r.Month }))
 	fmt.Fprintf(t, " The top 5 %s: %s.", then5, leaders(then, b.Unit, func(r row) float64 { return r.MonthBefore }))
 }
 
+// note says what the row r is and b's note.
+func (b board) note(t *strings.Builder, r row) {
+	for _, s := range []string{r.About, b.Note} {
+		if s != "" {
+			t.WriteString(" " + s)
+		}
+	}
+}
+
 // weekTop says b's note and its top five over the last week, which a
 // finding about a week tells in place of the span b is ranked by.
-func (b board) weekTop(t *strings.Builder) {
-	if b.Note != "" {
-		fmt.Fprintf(t, " %s", b.Note)
-	}
+func (b board) weekTop(t *strings.Builder, r row) {
+	b.note(t, r)
 	_, weekFloor := b.least()
 	week := ranked(b.Rows, weekFloor, func(r row) float64 { return r.Week })
 	span := "in the last 7 days"

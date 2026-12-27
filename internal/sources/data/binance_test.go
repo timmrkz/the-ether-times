@@ -68,12 +68,12 @@ func TestBinanceIsReadLikeTheOtherExchanges(t *testing.T) {
 		t.Errorf("with no room, Binance was asked %d calls of candles", n)
 	}
 	for _, address := range asked {
-		if !strings.HasPrefix(address, binanceAPI) && !strings.HasPrefix(address, "https://api.llama.fi/") && !strings.HasPrefix(address, "https://coins.llama.fi/") {
+		if !strings.HasPrefix(address, binanceAPI) && !strings.HasPrefix(address, "https://api.llama.fi/") && !strings.HasPrefix(address, "https://coins.llama.fi/") && address != ethbeatProjects {
 			t.Errorf("Binance's read asked %s", address)
 		}
 	}
-	// 40 assets against USDT, and ETH against bitcoin.
-	if len(res.Map.Places) != 41 {
+	// 37 assets against USDT, and ETH against bitcoin.
+	if len(res.Map.Places) != 38 {
 		t.Errorf("Binance lists %d of Ethereum's assets", len(res.Map.Places))
 	}
 	res, asked, _ = readSeen(t, a, binance, before, res.Map, nil)
@@ -96,7 +96,8 @@ func TestBinanceIsReadLikeTheOtherExchanges(t *testing.T) {
 		t.Errorf("ETH has %d hours, whole %v, in %s", len(hours.Values), hours.Whole, hours.Unit)
 	}
 	for _, it := range res.Items {
-		if !strings.HasPrefix(it.URL, "https://www.coingecko.com/en/coins/") || strings.Contains(it.Text, "$") {
+		own, all, _ := strings.Cut(it.Text, "Over all markets")
+		if !strings.HasPrefix(it.URL, "https://www.coingecko.com/en/coins/") || strings.Contains(own, "$") || !strings.Contains(all, "$") {
 			t.Errorf("%q links to %s and says %q", it.Title, it.URL, it.Text)
 		}
 	}

@@ -52,6 +52,8 @@ const (
 	readPrompt  = "read the prompt"
 	writeAnswer = "write the answer"
 	writeRest   = "write down the rest"
+	opening     = "open the app"
+	drawing     = "draw the window"
 )
 
 // line is one line of timings.log, with the fields the page reads.
@@ -79,6 +81,7 @@ type line struct {
 	Kept    int64  `json:"kept"`
 	Place   int    `json:"place"`
 	Behind  string `json:"behind"`
+	Updated bool   `json:"updated"`
 	// After says on Find sources that it was the batch after a Collect, and
 	// on a wait for a slot, as a number, how many asks stood before it.
 	After any `json:"after"`

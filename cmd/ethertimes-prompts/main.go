@@ -37,9 +37,9 @@ import (
 
 // options is what the command was asked.
 type options struct {
-	prompt, from, base, url, model, server, keep string
-	stories, skip, times                         int
-	show                                         bool
+	prompt, from, base, url, model, server, keep, texts string
+	stories, skip, times                                int
+	show                                                bool
 	// set and out are how one checkout asks the other's: the stories in the
 	// file set are asked, the answers written to the file out, and nothing
 	// is compared.
@@ -63,6 +63,7 @@ func main() {
 	flag.StringVar(&o.model, "model", "", "the language model's file, the one picked in Settings when empty")
 	flag.StringVar(&o.server, "server", "", "the llama-server to start, the one make put in bin when empty")
 	flag.StringVar(&o.keep, "keep", "", "the folder answers are kept in to be used again, one beside the app's caches when empty")
+	flag.StringVar(&o.texts, "texts", "", "a file of new words of items by their IDs, in JSON, each with a title and a text, for a change to what goes into a prompt: this checkout is asked with them, the base with those the items have")
 	flag.StringVar(&o.set, "set", "", "")
 	flag.StringVar(&o.out, "out", "", "")
 	flag.Parse()
@@ -101,6 +102,15 @@ func run(ctx context.Context, w io.Writer, o options) error {
 			return err
 		}
 		return write(o.out, answers)
+	}
+	if o.texts != "" {
+		var texts map[string]prompts.Reworded
+		if err := read(o.texts, &texts); err != nil {
+			return err
+		}
+		if err := folder.Reword(texts); err != nil {
+			return err
+		}
 	}
 	names := []string{prompts.Judge, prompts.Write, prompts.Plan}
 	if o.prompt != "" {

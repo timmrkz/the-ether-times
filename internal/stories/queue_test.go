@@ -62,6 +62,28 @@ func TestTheDataStoryThatStandsOutMostIsQueued(t *testing.T) {
 			b.Stories[0].Elsewhere = true
 			return b
 		}(), nil, nil, ""},
+		{"none of less going on, however far it stands out", func() *store.Brief {
+			b := numbersBrief(numbers("addresses", "daa/ethereum", 4), numbers("base", "fees/base", 3))
+			b.Items[0].Quiet = true
+			return b
+		}(), nil, nil, "base"},
+		{"none of less going on that an older build found and scored", func() *store.Brief {
+			b := numbersBrief(numbers("addresses", "daa/ethereum", 4), numbers("native", "volume/native", 3))
+			b.Items[0].Title = "Daily active addresses on Ethereum Mainnet, weekly average falls back under 500k"
+			b.Items[1].Title = "Weekly volume on Native Swap down 1,252 % in a week"
+			return b
+		}(), nil, nil, ""},
+		{"fewer who wait to leave staking is good news", func() *store.Brief {
+			b := numbersBrief(numbers("exit", "exit-queue/ethereum", 4))
+			b.Items[0].Title = "ETH waiting to exit staking down 46 % in a week"
+			return b
+		}(), nil, nil, "exit"},
+		{"a story that tells a rise beside a fall, by the rise", func() *store.Brief {
+			b := numbersBrief(numbers("base", "fees/base", 3))
+			b.Items = append(b.Items, store.Item{ID: "low", Kind: "finding", Place: "fees/base", Stands: 3, Quiet: true})
+			b.Stories[0].Items = append(b.Stories[0].Items, "low")
+			return b
+		}(), nil, nil, "base"},
 		{"no news, only numbers", func() *store.Brief {
 			b := numbersBrief(numbers("pancake", "volume/pancake", 4))
 			b.Items[0].Kind = "post"
