@@ -378,29 +378,50 @@ func (s subject) named(text string) bool {
 		slices.ContainsFunc(s.plain, func(term string) bool { return alone(text, term) > 0 })
 }
 
-// missing is which of the aboutMost names told, the story's items, writes most
-// text never has. A headline names more than whom it is about, a venue or a
-// partner thanked, and that a page leaves one of those out says nothing. Nor
-// does one that leaves out an account in small letters, @titanbuilderxyz, which
-// news calls by its name, or the word a headline opens with, "Active addresses".
+// missing is whom told, the story's headline and items, writes most, the
+// aboutMost of them, and text never names. A headline names more than whom it is
+// about, a venue or a partner thanked, and that a page leaves one of those out
+// says nothing. Nor does one that leaves out an account in small letters,
+// @titanbuilderxyz, which news calls by its name, or the word a headline opens
+// with, "Active addresses". A name and its parts are one: a page that says Buterin
+// names Vitalik Buterin. It is never nil, see store.Fact.Unnamed.
 func (s subject) missing(text, told string) []string {
-	about, in := s.names, mentioned
-	if len(about) == 0 {
-		about, in = s.plain, alone
+	var all []whom
+	count := func(text, name string) int {
+		if slices.Contains(s.names, name) {
+			return mentioned(text, name)
+		}
+		return alone(text, name)
 	}
-	about = slices.DeleteFunc(slices.Compact(slices.Sorted(slices.Values(about))), func(name string) bool {
-		// "CFTC Chair Selig" beside CFTC is said by that one.
-		whole := slices.ContainsFunc(about, func(o string) bool { return o != name && names(name, o) })
-		return whole || !capital(name) || opens(told, name)
-	})
-	slices.SortStableFunc(about, func(a, b string) int { return cmp.Compare(in(told, b), in(told, a)) })
-	var out []string
-	for _, name := range about[:min(len(about), aboutMost)] {
-		if in(text, name) == 0 {
-			out = append(out, name)
+	terms := slices.Compact(slices.Sorted(slices.Values(slices.Concat(s.names, s.plain))))
+	slices.SortStableFunc(terms, func(a, b string) int { return cmp.Compare(len(b), len(a)) })
+	for _, name := range terms {
+		i := slices.IndexFunc(all, func(a whom) bool { return names(a.names[0], name) })
+		if i < 0 {
+			if name == strings.ToLower(name) || opens(told, name) {
+				continue
+			}
+			i = len(all)
+			all = append(all, whom{})
+		}
+		all[i].names = append(all[i].names, name)
+		all[i].told = max(all[i].told, count(told, name))
+	}
+	slices.SortStableFunc(all, func(a, b whom) int { return cmp.Compare(b.told, a.told) })
+	out := []string{}
+	for _, a := range all[:min(len(all), aboutMost)] {
+		if !slices.ContainsFunc(a.names, func(name string) bool { return count(text, name) > 0 }) {
+			out = append(out, a.names...)
 		}
 	}
 	return out
+}
+
+// whom is one a story is about, by every name of it, the longest first, and how
+// often the story writes the one it writes most.
+type whom struct {
+	names []string
+	told  int
 }
 
 // opens says name is one word with a capital at its front alone, which text

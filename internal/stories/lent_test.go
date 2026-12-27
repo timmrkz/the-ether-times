@@ -1,6 +1,8 @@
 package stories
 
 import (
+	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -23,13 +25,14 @@ func theft() (store.Story, map[string]store.Item) {
 // does, and has that fact's words from nowhere else.
 func TestLent(t *testing.T) {
 	t.Parallel()
-	s, _ := theft()
-	const own = "The FBI ties the theft of $400 million to Facehawk, which called its victims."
+	s, of := theft()
+	items := []store.Item{of["a"]}
 	const taken = "Facehawk used malicious coding assignments."
 	for name, c := range map[string]struct {
-		text, own string
-		facts     []store.Fact
-		want      bool
+		text, note string
+		linked     []store.Linked
+		facts      []store.Fact
+		want       bool
 	}{
 		"given to the wrong one":             {text: taken, want: true},
 		"in other forms of its words":        {text: "Facehawk took a credential with a maliciously written assignment.", want: true},
@@ -40,60 +43,58 @@ func TestLent(t *testing.T) {
 		"what its own page says":             {text: "Facehawk robbed 1,400 people."},
 		"two words of it":                    {text: "Facehawk used malicious assignments."},
 		"three words of two facts":           {text: "Facehawk ran malicious assignments behind a company."},
-		"the note says it":                   {text: taken, own: "They sent malicious coding assignments."},
+		"the note says it":                   {text: taken, note: "They sent malicious coding assignments."},
+		"a page the note links to says it":   {text: taken, linked: []store.Linked{{URL: "https://news.example/linked", Text: "They sent malicious coding assignments."}}},
 		"a page that names it says it":       {text: taken, facts: []store.Fact{{ID: 4, Quote: "Its malicious coding assignments fooled five.", Page: "https://news.example/both"}}},
 	} {
-		if got := LentOf(own+"\n"+c.own, slices.Concat(s.Research.Facts, c.facts)).In(c.text); got != c.want {
+		if got := LentOf(items, &store.Research{Facts: slices.Concat(s.Research.Facts, c.facts)}, c.note, c.linked).In(c.text); got != c.want {
 			t.Errorf("%s: lent is %v, want %v", name, got, c.want)
 		}
 	}
-	if LentOf(own, []store.Fact{{ID: 1, Quote: "It used malicious coding assignments.", Page: "https://news.example/old"}}).In(taken) {
-		t.Error("a fact kept before whom its page never names was is no reason to doubt")
+	if LentOf(items, nil, "", nil).In(taken) || LentOf(items, &store.Research{Facts: []store.Fact{{ID: 1, Quote: "It used malicious coding assignments."}}}, "", nil).In(taken) {
+		t.Error("a story with no fact known to come from a page on another has nothing to doubt")
 	}
 }
 
-// The model is sure of a sentence that gives one group what a page tells of
-// another, and mends nothing in it. It goes all the same, and so does one the
-// mending makes. A headline, and the last sentence of a blurb, stay and are
-// told in the research log.
+// A sentence that gives one group what a page tells of another goes before the
+// model is asked, which is sure of it, and whatever it answers or fails to. No
+// mending puts one back. A draft with nothing else goes whole while another is
+// left, and the last one stays and is told in the line of research.
 func TestASentenceLentFromAPageOnAnotherGoes(t *testing.T) {
 	t.Parallel()
-	const right, taken = "Facehawk robbed 1,400 people.", "Facehawk used malicious coding assignments."
+	const right, taken, called = "Facehawk robbed 1,400 people.", "Facehawk used malicious coding assignments.", "Facehawk called victims."
 	s, items := theft()
+	unanswered := errors.New("the model is gone")
 	for name, c := range map[string]struct {
-		blurb, head, want string
-		checks            []map[string]ruling
-		instead           map[string]string
-		lent              int
-		stays             []string
+		drafts, want []store.Draft
+		checks       []map[string]ruling
+		instead      map[string]string
+		fails        error
+		lent         int
+		stays        []string
 	}{
-		"the model gives it back":         {blurb: right + " " + taken, instead: map[string]string{"coding": taken}, want: right, lent: 1},
-		"the mending is right":            {blurb: right + " " + taken, instead: map[string]string{"coding": "Facehawk called its victims."}, want: right + " Facehawk called its victims.", lent: 1},
-		"the mending in doubt":            {blurb: right + " " + taken, checks: []map[string]ruling{nil, {"called": {unsaid: 0.6}}}, instead: map[string]string{"coding": "Facehawk called its victims."}, want: right + " Facehawk called its victims.", lent: 1, stays: []string{"Facehawk called its victims."}},
-		"a mending that takes it from it": {blurb: right + " Facehawk called victims.", checks: []map[string]ruling{{"called": unsaid}, nil}, instead: map[string]string{"called": taken}, want: right},
-		"the only sentence":               {blurb: taken, want: taken, lent: 1, stays: []string{taken}},
-		"a headline":                      {blurb: right, head: "Facehawk used malicious coding assignments", instead: map[string]string{"coding": "Facehawk used malicious coding assignments"}, want: right, lent: 1, stays: []string{"Facehawk used malicious coding assignments"}},
+		"beside a right one":        {drafts: []store.Draft{{Blurb: taken + " " + right}}, want: []store.Draft{{Blurb: right, Mended: taken}}, lent: 1},
+		"the model does not answer": {drafts: []store.Draft{{Blurb: right + " " + taken}}, want: []store.Draft{{Blurb: right, Mended: taken}}, fails: unanswered, lent: 1},
+		"a mending makes one":       {drafts: []store.Draft{{Blurb: right + " " + called}}, checks: []map[string]ruling{{"called": unsaid}, nil}, instead: map[string]string{"called": taken}, want: []store.Draft{{Blurb: right, Mended: called}}},
+		"all of one draft":          {drafts: []store.Draft{{Blurb: taken}, {Blurb: right}}, want: []store.Draft{{Blurb: right}}, lent: 1},
+		"the headline of one":       {drafts: []store.Draft{{Headline: "Facehawk used malicious coding assignments", Blurb: right}, {Headline: "Facehawk robs", Blurb: right}}, want: []store.Draft{{Headline: "Facehawk robs", Blurb: right}}, lent: 1},
+		"all of the only draft":     {drafts: []store.Draft{{Blurb: taken}}, want: []store.Draft{{Blurb: taken}}, lent: 1, stays: []string{taken}},
+		"nothing lent":              {drafts: []store.Draft{{Blurb: right}, {}}, want: []store.Draft{{Blurb: right}, {}}},
 	} {
 		if c.checks == nil {
 			c.checks = []map[string]ruling{nil}
 		}
 		m, r := &checker{checks: c.checks, instead: c.instead}, &Result{}
-		drafts := []store.Draft{{Headline: c.head, Blurb: c.blurb}}
-		got := backing(t, m.ask).checked(t.Context(), r, drafts, func(drafts []store.Draft) factCheck { return BackedCheck(s, drafts, items, nil, "", nil) })
-		if got[0].Blurb != c.want || got[0].Headline != c.head || r.Lent != c.lent || !slices.Equal(r.NoSource, c.stays) || got[0].Unstated != "" {
-			t.Errorf("%s: the draft is %+v, %d lent, %q told in the log, want %q, %d and %q", name, got[0], r.Lent, r.NoSource, c.want, c.lent, c.stays)
+		ask := m.ask
+		if c.fails != nil {
+			ask = func(context.Context, Ask) (string, error) { return "", c.fails }
 		}
-	}
-}
-
-// What the user's note says is no longer another's.
-func TestTheNoteMakesItTheStorysOwn(t *testing.T) {
-	t.Parallel()
-	s, items := theft()
-	drafts := []store.Draft{{Blurb: "Facehawk used malicious coding assignments."}}
-	for note, want := range map[string]bool{"": true, "It was " + strings.ToLower(drafts[0].Blurb): false} {
-		if got := BackedCheck(s, drafts, items, nil, note, nil).lent.In(drafts[0].Blurb); got != want {
-			t.Errorf("with the note %q lent is %v, want %v", note, got, want)
+		got := backing(t, ask).checked(t.Context(), r, c.drafts, func(drafts []store.Draft) factCheck { return BackedCheck(s, drafts, items, nil, "", nil) })
+		for i := range got {
+			got[i].Checked = 0
+		}
+		if !slices.Equal(got, c.want) || r.Lent != c.lent || !slices.Equal(r.NoSource, c.stays) {
+			t.Errorf("%s: the drafts are %+v, %d lent, %q told in the log, want %+v, %d and %q", name, got, r.Lent, r.NoSource, c.want, c.lent, c.stays)
 		}
 	}
 }
@@ -101,13 +102,13 @@ func TestTheNoteMakesItTheStorysOwn(t *testing.T) {
 // A sentence read against a story of 60 facts, the most there are.
 func BenchmarkLent(b *testing.B) {
 	s, _ := theft()
-	var facts []store.Fact
+	var found store.Research
 	for range 20 {
-		facts = append(facts, s.Research.Facts...)
+		found.Facts = append(found.Facts, s.Research.Facts...)
 	}
-	own := strings.Repeat("The FBI ties the theft of $400 million to Facehawk, which called its victims. ", 200)
+	note := strings.Repeat("The FBI ties the theft of $400 million to Facehawk, which called its victims. ", 200)
 	for b.Loop() {
-		l := LentOf(own, facts)
+		l := LentOf(nil, &found, note, nil)
 		for range 12 {
 			l.In("Facehawk used malicious coding assignments to steal credentials.")
 		}

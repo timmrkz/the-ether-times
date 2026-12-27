@@ -252,8 +252,9 @@ type Fact struct {
 	// Unnamed is who the story is about that the fact's page never names, as
 	// Go read the whole of it. A sentence cut out of its page does not say
 	// whose it is: "The operation targeted DevOps personnel" was of another
-	// group than the story's, see stories.Lent.
-	Unnamed []string `json:"unnamed,omitempty"`
+	// group than the story's, see stories.Lent. Empty for a page that names
+	// them all, and nil where that is not known, of a fact kept before this was.
+	Unnamed []string `json:"unnamed,omitzero"`
 	// Apart says the embedding model puts the fact's page far from the story,
 	// see stories.MarkApart. It stays in the file, and no draft is given it,
 	// see Research.LeftOut.

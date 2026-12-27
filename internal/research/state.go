@@ -99,6 +99,9 @@ type state struct {
 	// unnamed is who the story is about that each of them never names, see
 	// store.Fact.Unnamed.
 	unnamed map[string][]string
+	// said is the headline and the items as they are, whole, which says whom
+	// the story is about most, see subject.missing.
+	said string
 	// noteTried is the note last read in this run, split or tried and
 	// failed, once noteRead, so a note the model could not split is not
 	// asked about each turn.
@@ -269,6 +272,7 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 			st.lead(store.Lead{Link: l, Why: whyLinked, From: clean(it.URL), Step: 1})
 		}
 	}
+	st.said = s.Headline + "\n" + text.String()
 	st.subject = subjectIn(s.Headline, items, text.String(), st.core != "", written)
 	return st
 }
@@ -967,7 +971,39 @@ func (st *state) factOf(link, quote string) store.Fact {
 // in all of its text. A page named one of them and is read as about the story:
 // news of what the FBI said of another group than the story's was.
 func (st *state) neverNamed(link string, page Page) []string {
-	return st.subjectOn(link).missing(page.Title+"\n"+link+"\n"+cmp.Or(page.Whole, page.Text), st.story)
+	return st.subjectOn(link).missing(page.Title+"\n"+link+"\n"+cmp.Or(page.Whole, page.Text), st.said)
+}
+
+// recall has every fact kept before store.Fact.Unnamed was, or whose page gave
+// none, say whom its page never names, by pages, what was kept of the pages the
+// story's runs read: no run reads a page again. They hold what the model was
+// shown of a page, so every sentence of it in the file is read with them.
+func (st *state) recall(pages []store.ResearchPage) {
+	kept := map[string]Page{}
+	for _, p := range pages {
+		kept[p.Link] = Page{Title: p.Title, Text: p.Text}
+	}
+	for _, f := range st.res.Facts {
+		if p, ok := kept[f.Page]; ok {
+			p.Text += "\n" + f.Before + "\n" + f.Quote
+			kept[f.Page] = p
+		}
+	}
+	for i := range st.res.Facts {
+		f := &st.res.Facts[i]
+		if p, ok := kept[f.Page]; ok && f.Unnamed == nil {
+			f.Unnamed = st.neverNamed(f.Page, p)
+		}
+	}
+}
+
+// neither is whom two pages that say one fact both leave out, nil where that is
+// not known of one.
+func neither(a, b []string) []string {
+	if a == nil || b == nil {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(a), func(name string) bool { return !slices.Contains(b, name) })
 }
 
 // undated is text, which the model wrote of the file, without a day it gave to

@@ -233,25 +233,19 @@ func (st *state) heldTo() string {
 }
 
 // lent finds the sentences that give the story's own what a page says that
-// never names it, see stories.Lent. Its items are read whole.
+// never names it, see stories.Lent.
 func (st *state) lent() stories.Lent {
-	own := []string{st.note}
-	for _, it := range st.from {
-		own = append(own, it.Title, it.Text)
-		for _, p := range it.Linked {
-			own = append(own, p.Title, p.Text)
-		}
-	}
-	return stories.LentOf(strings.Join(own, "\n"), st.res.Facts)
+	return stories.LentOf(st.from, st.res, st.note, nil)
 }
 
 // stillHeld is those of bridges that heldTo, the facts and the items, still
 // hold: the page of its fact is in the file, and so is every number it
-// states. A fact goes from a full file as others come.
+// states, and it gives nobody what a page tells of another. A fact goes from a full
+// file as others come.
 func (st *state) stillHeld(bridges []store.Bridge) []store.Bridge {
-	pages := st.heldTo()
+	pages, lent := st.heldTo(), st.lent()
 	return slices.DeleteFunc(slices.Clone(bridges), func(b store.Bridge) bool {
-		return b.Reason && !slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == b.Fact }) || !stories.Stated(b.Words, pages) || !slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.Page == b.Page })
+		return lent.In(b.Words) || b.Reason && !slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == b.Fact }) || !stories.Stated(b.Words, pages) || !slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.Page == b.Page })
 	})
 }
 

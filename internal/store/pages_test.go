@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -57,6 +58,9 @@ func TestResearchKeepsThePagesItRead(t *testing.T) {
 	}
 	if len(pages) != 3 || pages[0].Text != "The words now" || pages[1].Links[0] != "https://b.example/more" || pages[2].Link != "https://c.example/" {
 		t.Errorf("kept %v, want the page read again in its place and the new one last: %+v", links, pages)
+	}
+	if back := reopened.Pages(b.ID, "s1"); !reflect.DeepEqual(back, pages) || reopened.Pages(b.ID, "s2") != nil || reopened.Pages(b.ID, "../s1") != nil {
+		t.Errorf("the next run is given %+v, want the pages kept for its story alone", back)
 	}
 }
 

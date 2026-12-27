@@ -95,22 +95,28 @@ internal/stories/    Lent traces a sentence to its page
 ```
 
 - **The names are the two the story's items write most**, of those its headline
-  names. A headline names a venue or a partner thanked too.
+  names. A headline names a venue or a partner thanked too. A name and its parts are
+  one, so a page that says Buterin names Vitalik Buterin.
 - **Three words from one fact and nowhere else** make a sentence that fact's. The
   items, the note, the pages it links to and every fact of a page that names the
   one are elsewhere.
-- **A bridge or a reason found out is left out.** A sentence of a draft goes to the
-  same mending as one the check doubts. One that still gives it to the wrong one
-  goes. A headline, or the only sentence of a blurb, stays and is told in the line
-  of research, as other sentences no source says are.
-- **It is never red by this**, since a right one in red confuses.
-- **A story researched before this is not traced** until Research is pressed again.
+- **It goes before the model is asked**, as a day given to the wrong one does, see
+  `Paged`. First it went the way of a sentence the check doubts, and stayed on the card
+  whenever the mending could not be used or did not come. No mending puts one back.
+- **A draft whose headline is one, or that has nothing else, goes whole** while
+  another is left. The last one stays and is told in the line of research. It is never
+  red by this, since a right one in red confuses.
+- **A story researched before this learns it from the pages kept of it** when Research
+  is pressed again, since no run reads a page twice. What is kept is what the model was
+  shown of a page, about its first 3,000 letters. Not known is kept apart from names
+  everybody, and is no reason to doubt.
 
 ## What it gave
 
-Replayed on the 157 stories the user's app kept from 10 to 27 December, 3,954
-sentences and bridges. Of 3,496 facts 2,063 had their page saved, and only those can
-be found out. One reader judged what was found.
+Replayed with the app's own code on the 157 stories the user's app kept from 10 to 27
+December, 3,954 sentences and bridges. Of 3,496 facts 2,063 had their page kept, and only
+those can be found out. One reader judged what was found. A page read from now on is read
+whole, so a name far down in it counts, and a few of these would then not be found.
 
 | | Found | Wrong | Not wrong |
 | --- | ---: | ---: | ---: |
@@ -119,23 +125,24 @@ be found out. One reader judged what was found.
 
 The seven are the coding assignments, three times, and four times the reason another
 proposal gives for itself, told as the Swarm Meeting Protocol's. The three are what
-the Swarm Entropy Framework does, in a story on Swarm, the storage network. The two
-are bridges and are lost: why the CLARITY Act failed, in a story on who brings a part
-of it back, and what passive liquidity earns, in one on Titan Builder.
+the Swarm Entropy Framework does, in one story on Swarm, the storage network, so they say
+little about how often it is wrong. The two are bridges and are lost: why the CLARITY Act
+failed, in a story on who brings a part of it back, and what passive liquidity earns, in
+one on Titan Builder. That is its cost, a right sentence that names both sides goes too.
 
-It asks the model nothing. A story with such a sentence and no other in doubt gets the
-mending and the second look, which it would not have had. Tracing the drafts of a story
-with 60 facts took under a millisecond, reading a page of 50 kB for the names 6 ms, both
-in a cloud session.
+It asks the model nothing. Tracing the drafts of a story with 60 facts took under a
+millisecond, reading a page of 50 kB for the names 6 ms, both in a cloud session.
 
 ## What follows
 
-- **What the app found once can be used again.** Research reads the app's own briefs,
-  and one of the two pages was the brief of six days before. The more the app reads what
-  it wrote, the more a fact without its owner spreads. One that keeps it can be kept
-  under a name, for every later story on that name.
-- **It does not see a page that names both** and tells of the other one, nor a sentence
-  that calls the story's one "the group".
+- **It is a guard, and learns nothing.** It says whom a fact is not about. The cause is
+  that a fact does not say whom it is about. A fact that keeps the name its page gives,
+  held to the page by Go, would treat that, and could be kept under that name for every
+  later story on it. That is how the app can learn from its own reading without the user's
+  notes, and it was not tried here.
+- **Without that, its own mistakes come back.** Research reads the app's own briefs, and
+  one of the two pages was the brief of six days before.
+- **It does not see a page that names both** and tells of the other one, a sentence that
+  calls the story's one "the group", or one with nothing of the page's own words.
 - It was wrong if right sentences go from drafts because their page calls the story's
-  one by another name. The log counts what it finds, `lent`, and the research log of the
-  story names what it left.
+  one by another name. The log counts what it finds, `lent`.

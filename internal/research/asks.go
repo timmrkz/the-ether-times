@@ -349,8 +349,7 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 		i := slices.IndexFunc(facts, func(k store.Fact) bool { return k.ID == as })
 		if f.Page != facts[i].Page && !slices.Contains(facts[i].Also, f.Page) {
 			facts[i].Also = append(facts[i].Also, f.Page)
-			// Said by a page that names it, it is no longer lent.
-			facts[i].Unnamed = slices.DeleteFunc(slices.Clone(facts[i].Unnamed), func(name string) bool { return !slices.Contains(f.Unnamed, name) })
+			facts[i].Unnamed = neither(facts[i].Unnamed, f.Unnamed)
 		}
 		if needed[f.ID] {
 			needed[as] = true

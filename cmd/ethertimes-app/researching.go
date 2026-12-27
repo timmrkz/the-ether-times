@@ -213,6 +213,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 			s.reads.kept(brief, id, r.Link)
 			tell(live.fraction)
 		},
+		Pages: func() []istore.ResearchPage { return s.store.data.Pages(home(), id) },
 		KeepPages: func(pages []istore.ResearchPage) {
 			if err := s.store.data.AddPages(home(), id, pages); err != nil {
 				theLog.line(zerolog.WarnLevel, "research").Err(err).Int("pages", len(pages)).Msg("the pages research read could not be kept")

@@ -162,6 +162,9 @@ type Run struct {
 	// asking can be tried again on them, see store.ResearchPage. nil
 	// keeps none.
 	KeepPages func([]store.ResearchPage)
+	// Pages is what KeepPages was given in the story's earlier runs, see
+	// state.recall.
+	Pages func() []store.ResearchPage
 	// Day is the day of the story's brief, which its news is old by, as the
 	// app moves it by, zero for now.
 	Day time.Time
@@ -343,6 +346,9 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	// that.
 	budget := pagesPerQuestion * max(1, st.open())
 	st.disown()
+	if r.Pages != nil {
+		st.recall(r.Pages())
+	}
 	st.askReason()
 	whole := clone(res)
 	// cut is what a run that is stopped or fails gives: its whole turns.

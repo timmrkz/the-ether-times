@@ -35,16 +35,23 @@ type lentFact struct {
 	unnamed []string
 }
 
-// LentOf is what told, the story's items, its note and the pages that links to,
-// and facts, research's, say, for In. A fact kept before store.Fact.Unnamed was
-// cannot be found out.
-func LentOf(told string, facts []store.Fact) Lent {
+// LentOf is what the items of a story, its note, linked, the pages that links
+// to, and the facts of found say, for In. A fact not known to come from a page
+// that leaves somebody out, see store.Fact.Unnamed, is the story's own.
+func LentOf(items []store.Item, found *store.Research, note string, linked []store.Linked) Lent {
 	l := Lent{own: map[string]bool{}}
-	if !slices.ContainsFunc(facts, func(f store.Fact) bool { return len(f.Unnamed) > 0 }) {
+	if found == nil || !slices.ContainsFunc(found.Facts, func(f store.Fact) bool { return len(f.Unnamed) > 0 }) {
 		return l
 	}
-	addStems(l.own, told)
-	for _, f := range facts {
+	addStems(l.own, note)
+	for _, it := range items {
+		addStems(l.own, it.Title+"\n"+it.Text)
+		linked = append(slices.Clip(linked), it.Linked...)
+	}
+	for _, p := range linked {
+		addStems(l.own, p.Title+"\n"+p.Text)
+	}
+	for _, f := range found.Facts {
 		words := map[string]bool{}
 		addStems(words, f.Before+"\n"+f.Quote+"\n"+f.Says)
 		l.facts = append(l.facts, lentFact{words: words, unnamed: f.Unnamed})
@@ -87,6 +94,47 @@ func (l Lent) In(text string) bool {
 		}
 		return n >= lentFrom
 	})
+}
+
+// out is drafts without such sentences, each kept in the draft's Mended, and how
+// many they are. A draft with nothing left, or whose headline is one, goes whole
+// while another is left. Where none is they stay, and stay says which, for the
+// line of research.
+func (l Lent) out(drafts []store.Draft) (own []store.Draft, stay []string, n int) {
+	var bad []store.Draft
+	for _, d := range drafts {
+		var kept, lent []string
+		for _, s := range Sentences(d.Blurb) {
+			if l.In(s) {
+				lent = append(lent, s)
+			} else {
+				kept = append(kept, s)
+			}
+		}
+		head := l.In(d.Headline)
+		n += len(lent)
+		if head {
+			n++
+			stay = append(stay, d.Headline)
+		}
+		if len(kept) == 0 {
+			stay = append(stay, lent...)
+		} else if len(lent) > 0 {
+			d.Blurb = strings.Join(kept, " ")
+			for _, s := range lent {
+				d.Mended = wrote(d.Mended, s)
+			}
+		}
+		if head || len(kept) == 0 && len(lent) > 0 {
+			bad = append(bad, d)
+		} else {
+			own = append(own, d)
+		}
+	}
+	if len(own) > 0 {
+		return own, nil, n
+	}
+	return bad, stay, n
 }
 
 // writes says text has name as a name is written, whole and with its capitals:
