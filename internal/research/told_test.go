@@ -288,13 +288,13 @@ func TestTheBackgroundIsToldWithoutFactsOfOtherMatters(t *testing.T) {
 	}
 }
 
-// A bridge to a page of another matter keeps its facts. Once new facts have the
-// bridges looked for again and this one is gone, the background is told again
-// without them.
-func TestTheBackgroundIsToldAgainOnceABridgeIsGone(t *testing.T) {
+// Why the story happened is its own, whatever its page is about. Once new facts
+// have the reason looked for again and it does not hold, the background is told
+// again without it.
+func TestTheBackgroundIsToldAgainOnceTheReasonIsGone(t *testing.T) {
 	t.Parallel()
 	s, items, read, m := clients(2)
-	s.Research = &store.Research{Runs: 1, Core: "Devnet 3 started", Background: "Old.", Bridges: []store.Bridge{{Words: "It has 77 tasks.", Page: "https://b.example/1"}},
+	s.Research = &store.Research{Runs: 1, Core: "Devnet 3 started", Background: "Old.", Bridges: []store.Bridge{{Reason: true, Fact: 2, Words: "It has 77 tasks.", Page: "https://b.example/1"}},
 		Facts: []store.Fact{{ID: 1, Quote: "Devnet 3 runs.", Page: "https://a.example/1", Kind: KindNews}, {ID: 2, Quote: "It has nine tasks.", Page: "https://b.example/1", Kind: KindNews}}}
 	var told []bool
 	m.tell = func(user string) string {

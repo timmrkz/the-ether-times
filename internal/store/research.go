@@ -256,9 +256,22 @@ type Fact struct {
 }
 
 // LeftOut says the drafts of the story do without f: its page is about
-// something else, and no bridge goes to it, which joins two matters on purpose.
+// something else, and it is not why the story happened. A bridge to such a page
+// is no exception. Of ten on the user's Mac four were right, and in his report of
+// 27 December 2026 all 7 of 44 drafts that told another matter had it from one:
+// "Nasdaq plans launch of tokenized equity system", of the CLARITY Act.
 func (r *Research) LeftOut(f Fact) bool {
-	return f.Apart && !slices.ContainsFunc(r.Bridges, func(b Bridge) bool { return b.Page == f.Page })
+	return f.Apart && !slices.ContainsFunc(r.Bridges, func(b Bridge) bool { return b.Reason && b.Fact == f.ID })
+}
+
+// Joined is the bridges of r but those to a page whose every fact is left out,
+// see LeftOut, which a research before that rule may have kept.
+func (r *Research) Joined() []Bridge {
+	return slices.DeleteFunc(slices.Clone(r.Bridges), func(b Bridge) bool {
+		on := func(f Fact) bool { return f.Page == b.Page }
+		return !b.Reason && slices.ContainsFunc(r.Facts, on) &&
+			!slices.ContainsFunc(r.Facts, func(f Fact) bool { return on(f) && !r.LeftOut(f) })
+	})
 }
 
 // OwnNews is r with the facts of the story's own news alone, without

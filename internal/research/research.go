@@ -528,7 +528,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	if err != nil {
 		return cut(c, err)
 	}
-	// Told with a far page a bridge went to, and the bridge is gone since.
+	// Told with a reason on a far page that does not hold any more.
 	if slices.ContainsFunc(told, res.LeftOut) {
 		res.Untold = true
 		if err := r.tell(ctx, st, &c); err != nil {

@@ -81,8 +81,8 @@ func factIDs(facts []store.Fact) (ids []int) {
 }
 
 // No draft is given the facts of a page about something else, told by the page
-// and not by the fact, and they stay in the file. What was looked for is given
-// whatever its page is about: the reason and what a bridge goes to. So is what
+// and not by the fact, and they stay in the file. A bridge to such a page is not
+// given either, only why the story happened is, whatever its page is about. So is what
 // stands on a page the story or the user's note links to. What answers the note is where its page
 // is about what the note asks, and where only the language model said that it
 // answers, the question reads as not found.
@@ -93,8 +93,11 @@ func TestNoDraftIsGivenAFactOfAnotherMatter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := factIDs(given(&marked)); !slices.Equal(got, []int{1, 2, 5, 6, 7, 9, 10, 11, 12, 13}) || len(marked.Facts) != 13 {
+	if got := factIDs(given(&marked)); !slices.Equal(got, []int{1, 2, 5, 7, 9, 10, 11, 12, 13}) || len(marked.Facts) != 13 {
 		t.Errorf("the drafts are given %v of %d facts", got, len(marked.Facts))
+	}
+	if got := marked.Joined(); len(got) != 1 || !got[0].Reason {
+		t.Errorf("the drafts are given the bridges %v", got)
 	}
 	if s.Research.Facts[2].Apart || !s.Research.Facts[1].Apart {
 		t.Error("the research it was given was changed")

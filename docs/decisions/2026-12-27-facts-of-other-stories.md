@@ -117,8 +117,11 @@ internal/store/            Fact.Apart, Research.LeftOut and OwnNews
   beside the point of what the story's items say, with the middle of 32 other
   items of the brief taken out. Under 0.40 its facts are marked.
 - **What stays however far it lies**: a page the story's items or the user's
-  note link to, the reason a story happened, and a page a bridge goes to, which
-  joins two matters on purpose.
+  note link to, and the reason a story happened.
+- **No bridge goes to a far page.** The first version let those through, since a
+  bridge joins two matters on purpose. In the user's report of 27 December 2026,
+  17:49, 7 of 44 drafts told another matter, and all 7 had it from such a bridge.
+  So `between` looks for bridges among the story's own facts alone.
 - **Two layers check one another.** The language model says what answers the user's
   note, and the answer counts where its page lies close to the question. It had
   closed "What are the details of the Swarm postage batch?" with a standard for
@@ -162,8 +165,9 @@ less. A run before it, with every answer to the note let through, had failed, 7 
   belonged to the story, and 5 told of another one and had gone out.
 - **It does not see two things of one kind**: two wallets of one whale, two deals of
   one company, two hacks. Names, amounts and dates tell those apart, not closeness.
-- **Bridges are not checked by it.** Of 24 bridges 4 go to a far page, and 3 of
-  those are right, at 0.23, 0.30 and 0.38. The wrong one is at 0.27.
+- **Right bridges go too.** Of ten to a far page in two reports four were right.
+  The six others joined what only happened at the same time, or gave a purpose
+  nobody stated.
 - **Research still closes questions with such pages.** That is the next place for
   the same check.
 - It was wrong if the user misses facts in drafts more often than they take out

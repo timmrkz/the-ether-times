@@ -132,6 +132,7 @@ type tied struct {
 // not fit keeps what there was and the facts still hold, and c says it
 // failed: that is no story without a bridge.
 func (r Run) findBridges(ctx context.Context, st *state, c *Counts) error {
+	st.res.Bridges = st.res.Joined()
 	if c.Facts+c.NoteSplits+c.NoteFailed == 0 && len(st.res.Bridges) > 0 && !st.unchecked() {
 		return nil
 	}
@@ -358,13 +359,16 @@ func (st *state) reasonsKept() []store.Fact {
 // would not see belong to it. A data story gets none: its facts are
 // numbers.
 func (r Run) between(ctx context.Context, st *state, most int, c *Counts) ([]store.Bridge, error) {
-	if st.core != "" || st.res.Core == "" || len(st.res.Facts) < 2 {
+	// A page about something else is no end of a bridge, see
+	// store.Research.LeftOut.
+	from := slices.DeleteFunc(slices.Clone(st.res.Facts), st.res.LeftOut)
+	if st.core != "" || st.res.Core == "" || len(from) < 2 {
 		return nil, nil
 	}
 	r.doing(StepSorting, "")
 	pages := st.heldTo()
 	var facts strings.Builder
-	listFacts(&facts, st.res.Facts)
+	listFacts(&facts, from)
 	background := ""
 	if st.res.Background != "" {
 		background = "Background: " + st.res.Background + "\n"
@@ -381,7 +385,7 @@ func (r Run) between(ctx context.Context, st *state, most int, c *Counts) ([]sto
 	var bridges []store.Bridge
 	var whole []int
 	for _, b := range got.Bridges {
-		i := slices.IndexFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == b.Fact })
+		i := slices.IndexFunc(from, func(f store.Fact) bool { return f.ID == b.Fact })
 		words := oneLine(stories.Uncited(b.Says), saysMost)
 		if i < 0 || !st.joins(words, pages) || len(bridges) == most {
 			continue
@@ -391,7 +395,7 @@ func (r Run) between(ctx context.Context, st *state, most int, c *Counts) ([]sto
 			says = append(says, with)
 		}
 		whole = append(whole, len(says)-1)
-		bridges = append(bridges, store.Bridge{Words: words, Page: st.res.Facts[i].Page})
+		bridges = append(bridges, store.Bridge{Words: words, Page: from[i].Page})
 	}
 	if len(bridges) == 0 {
 		return nil, nil
