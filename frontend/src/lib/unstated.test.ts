@@ -13,6 +13,7 @@ describe("unstatedAt", () => {
   });
 
   it("marks a number only where it stands alone", () => {
+    expect(unstatedAt("It took $5 billion, 7 % and $5, and 50-million more.", ["$5", "7", "50"])).toEqual([[28, 30]]);
     expect(unstatedAt("It hit 140,000, then 40,000.5 and 40,0001.", ["40,000"])).toEqual([]);
     expect(unstatedAt("v40,000 and 40,000x", ["40,000"])).toEqual([]);
     expect(unstatedAt("Up 47 %, from 47.", ["47 %"])).toEqual([[3, 7]]);

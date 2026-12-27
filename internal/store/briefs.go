@@ -422,7 +422,7 @@ func (s Story) MarksOn(d Draft, round int) string {
 	var out []string
 	add := func(unstated string) {
 		for _, n := range strings.Split(unstated, "\n") {
-			if n != "" && strings.Contains(text, n) && !slices.Contains(out, n) {
+			if MarkStands(text, n) && !slices.Contains(out, n) {
 				out = append(out, n)
 			}
 		}

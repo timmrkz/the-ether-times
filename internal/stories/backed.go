@@ -724,9 +724,10 @@ func mended(r *Result, drafts []store.Draft, c factCheck, at []int, mends []mend
 		r.Mended++
 	}
 	for i := range drafts {
-		// A number marked as made up is gone with its sentence.
+		// A number marked as made up is gone with its sentence, and so is one
+		// that the mending made another.
 		drafts[i].Unstated = strings.Join(slices.DeleteFunc(lines(drafts[i].Unstated), func(m string) bool {
-			return !strings.Contains(drafts[i].Headline+"\n"+drafts[i].Blurb, m)
+			return !store.MarkStands(drafts[i].Headline+"\n"+drafts[i].Blurb, m)
 		}), "\n")
 	}
 	return drafts, swaps
