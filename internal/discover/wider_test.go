@@ -143,7 +143,8 @@ func TestAStorysWiderSearchTakesTheOpeningItHas(t *testing.T) {
 }
 
 // A search for sites like others spends none of its three places on a
-// source the app has: the sites Exa gives after those take them.
+// source the app has, nor on a page on GitHub: the sites Exa gives after
+// those take them.
 func TestASourceTheAppHasTakesNoPlaceOfAWiderSearch(t *testing.T) {
 	t.Parallel()
 	const words = "Release notes of Ethereum consensus clients"
@@ -157,18 +158,17 @@ func TestASourceTheAppHasTakesNoPlaceOfAWiderSearch(t *testing.T) {
 		for _, a := range []string{"https://a.example.org/feed.xml", "https://b.example.org/feed.xml"} {
 			d.Sources = append(d.Sources, &store.Source{ID: d.NewID(), Kind: store.KindFeed, Address: a, State: store.Active})
 		}
-		d.Sources = append(d.Sources, &store.Source{ID: d.NewID(), Kind: store.KindGitHub, Address: "https://github.com/a/b", State: store.Active})
 		_, err := d.AddSearch(words, now)
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
-	e.answers[words] = []sources.Origin{{Link: "https://a.example.org/1", At: at}, {Link: "https://b.example.org/1", At: at}, {Link: "https://github.com/a/b/releases/tag/v1", At: at}, {Link: "https://github.com/maker/client/releases/tag/v1", At: at}}
+	e.answers[words] = []sources.Origin{{Link: "https://a.example.org/1", At: at}, {Link: "https://b.example.org/1", At: at}, {Link: "https://github.com/a/b/releases/tag/v1", At: at}, {Link: "https://forum-maker.example.com/latest.rss", At: at}}
 	if _, err := f.Find(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if got := suggested(st)["github https://github.com/maker/client"]; !strings.HasPrefix(got.Search, "yours ") {
-		t.Errorf("suggested %+v, want the repository after the three the app has", suggested(st))
+	if got := suggested(st)["forum https://forum-maker.example.com"]; !strings.HasPrefix(got.Search, "yours ") {
+		t.Errorf("suggested %+v, want the forum after the two the app has and the page on GitHub", suggested(st))
 	}
 }
 

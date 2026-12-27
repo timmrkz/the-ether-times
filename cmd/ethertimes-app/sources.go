@@ -74,7 +74,7 @@ type SourceRow struct {
 	// Costly is a paid source the app suggests removing, see
 	// store.Data.Costly, which Sources lists under Suggested.
 	Costly bool `json:"costly"`
-	// By is the way Find sources found it, Briefs, Exa or GitHub, empty
+	// By is the way Find sources found it, Briefs or Exa, empty
 	// for one added by hand, and Newest its newest item when it was
 	// found, null when it was not read then, see store.Source.
 	By     string         `json:"by"`

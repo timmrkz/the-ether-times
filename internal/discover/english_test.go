@@ -27,26 +27,26 @@ func TestASourceInAnotherLanguageIsLeftOut(t *testing.T) {
 	t.Parallel()
 	at := now.Add(-time.Hour)
 	r := &items{has: map[string][]store.Item{
-		"https://github.com/briefs/ja": {{ID: "a", Title: "お知らせ", Text: japanese, At: at}},
-		"https://github.com/briefs/en": {{ID: "b", Title: "Notes on a yen stablecoin", Text: english, At: at}, {ID: "c", Title: "お知らせ", At: at.Add(-time.Hour)}},
+		"https://ja.example.org": {{ID: "a", Title: "お知らせ", Text: japanese, At: at}},
+		"https://en.example.org": {{ID: "b", Title: "Notes on a yen stablecoin", Text: english, At: at}, {ID: "c", Title: "お知らせ", At: at.Add(-time.Hour)}},
 	}}
 	f, _ := reading(t, r)
 	found := []Candidate{
-		{Source: store.Source{Kind: store.KindGitHub, Address: "https://github.com/briefs/ja"}, Weight: 9},
-		{Source: store.Source{Kind: store.KindGitHub, Address: "https://github.com/briefs/en"}, Weight: 8},
+		{Source: store.Source{Kind: store.KindForum, Address: "https://ja.example.org"}, Weight: 9},
+		{Source: store.Source{Kind: store.KindForum, Address: "https://en.example.org"}, Weight: 8},
 	}
 	m := fitting()()
 	res := &Result{}
 	probed := map[string]time.Time{}
 	keep, _ := f.readFound(context.Background(), &m, found, nil, probed, MaxRead, res, nil)
-	if len(keep) != 1 || keep[0].Address != "https://github.com/briefs/en" {
+	if len(keep) != 1 || keep[0].Address != "https://en.example.org" {
 		t.Errorf("kept %+v, want the one in English", keep)
 	}
 	if len(res.LeftOut) != 1 || !slices.Equal(res.LeftOut[0].Failed, []string{NotEnglish}) {
 		t.Errorf("left out %+v, want the one in Japanese, for its language", res.LeftOut)
 	}
 	// It is not read again until as many briefs went out as a site waits.
-	if left := (kinds{f.Kinds}).unlessNotEnglish(found, probed, nil); len(left) != 1 || left[0].Source.Address != "https://github.com/briefs/en" {
+	if left := (kinds{f.Kinds}).unlessNotEnglish(found, probed, nil); len(left) != 1 || left[0].Source.Address != "https://en.example.org" {
 		t.Errorf("the next run reads %+v, want only the one in English", left)
 	}
 	sent := make([]time.Time, store.ProbationBriefs)

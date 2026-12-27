@@ -80,7 +80,7 @@ const pressRun = (name, twice = false) =>
     await new Promise((done) => queueMicrotask(done));
     const frame = button.querySelector(".rule-frame");
     const pulse = (page) => !!document.querySelector(`aside [aria-label="${page}"] .dot.busy`);
-    return { words: button.textContent.trim(), waiting: !!frame?.querySelector(".ahead"), done: !!frame?.querySelector(".done"), sources: pulse("Sources"), searches: pulse("Searches"), today: pulse("Today") };
+    return { words: button.textContent.trim(), waiting: !!frame?.querySelector(".ahead"), done: !!frame?.querySelector(".done"), sources: pulse("Sources"), today: pulse("Today") };
   }, [name, twice]);
 
 // Collect is in the head of Today's list, as Tim chose on 16 December
@@ -3788,6 +3788,15 @@ try {
   await page.locator('[aria-label="Sources"] tbody .bin.danger').first().click();
   await until((n) => Number(document.querySelector('[aria-label="Sources"] .tabs [data-tab="wires"] .count')?.textContent) === n, wiresBefore);
 
+  say("A repository on GitHub is no source, as the user chose on 27 December 2026: Sources lists none and offers none to add, and the field keeps the link typed and says why");
+  const kindsShown = await page.$$eval('[aria-label="Sources"] tbody button.kind', (all) => all.map((b) => b.textContent.trim()));
+  expect(!kindsShown.includes("GitHub"), `Sources lists the kinds ${kindsShown.join(", ")}`);
+  await sought.fill("https://github.com/ethereum/go-ethereum");
+  await page.keyboard.press("Enter");
+  await until(() => document.querySelector('[aria-label="Sources"] .field .problem')?.textContent.startsWith("the app reads no source on GitHub"));
+  expect((await sought.inputValue()) === "https://github.com/ethereum/go-ethereum", `the field holds ${await sought.inputValue()}`);
+  await page.keyboard.press("Escape");
+
   say("Find sources is on every tab of Sources and Collect on none, as Tim asked on 16 December 2026, Find sources says Finding with what is done on its rule in the frame it is pressed in, and says how it ended beside it on Suggested");
   const find = page.getByRole("button", { name: "Find sources", exact: true });
   for (const tab of ["sources", "failing", "wires", "retired", "suggested"]) {
@@ -3800,7 +3809,7 @@ try {
   const batchLine = await page.evaluate(() => document.querySelector('[aria-label="Sources"] .run-line .status')?.textContent.trim() ?? "");
   expect(/after Collect at \d\d:\d\d/.test(batchLine), `before a press, Suggested says ${JSON.stringify(batchLine)}, want the batch after Collect`);
   const finding = await pressRun("Find sources");
-  expect(finding.words === "Finding" && finding.done && !finding.waiting && finding.sources && !finding.searches, `pressed, Find sources showed ${JSON.stringify(finding)}`);
+  expect(finding.words === "Finding" && finding.done && !finding.waiting && finding.sources, `pressed, Find sources showed ${JSON.stringify(finding)}`);
   // The walk's app has no brief and no key, so the run has nothing to
   // ask, and says that rather than None found.
   await until(() => /^Nothing new to ask at \d\d:\d\d$/.test(document.querySelector('[aria-label="Sources"] .run-line .status')?.textContent.trim() ?? ""));
@@ -3862,7 +3871,7 @@ try {
   await page.locator('nav.pages button[aria-label="Searches"]').click();
   await until((h) => [...document.querySelectorAll('[aria-label="Searches"] tbody tr')].some((r) => r.querySelector(".words")?.textContent.trim() === h && r.querySelector("button.kind")?.textContent.trim() === "Similar"), taught);
 
-  say("Before any question left open was searched for, the four cards are there and say when that starts, and Find, as the button is called on Searches, pulses Searches in the sidebar and not Sources, as Tim asked on 24 December 2026");
+  say("Before any question left open was searched for, the four cards are there and say when that starts, and no tab of Searches has a button that finds sources, which is on Sources alone, as the user chose on 27 December 2026");
   const searchTab = (tab) => page.locator(`[aria-label="Searches"] .tabs [data-tab="${tab}"]`).click();
   // How many searches or sites the tab holds, as it says.
   const searchCount = (tab, n) => until(([tab, n]) => Number(document.querySelector(`[aria-label="Searches"] .tabs [data-tab="${tab}"] .count`)?.textContent) === n, [tab, n]);
@@ -3870,10 +3879,11 @@ try {
   await searchCount("questions", 0);
   const cardsSay = await page.$$eval('[aria-label="Open questions"] .stat', (all) => all.map((c) => [".value", ".sub"].map((s) => c.querySelector(s).textContent.trim()).join(", ")));
   expect(cardsSay.length === 4 && cardsSay[0] === "None yet, Starts with the next research", `the cards say ${JSON.stringify(cardsSay)}`);
-  const found = await pressRun("Find");
-  expect(found.words === "Finding" && found.searches && !found.sources, `pressed on Searches, Find showed ${JSON.stringify(found)}`);
-  await page.locator('[aria-label="Searches"] .bar').getByRole("button", { name: "Find", exact: true }).waitFor();
-  await until(() => !document.querySelector('aside [aria-label="Searches"] .dot.busy'));
+  for (const tab of ["next", "waiting", "asked", "paused", "sites", "questions"]) {
+    await searchTab(tab);
+    const buttons = await page.$$eval('[aria-label="Searches"] .bar .tools button', (all) => all.map((b) => b.textContent.trim() || b.getAttribute("aria-label")));
+    expect(buttons.length === 0, `${tab} of Searches has the buttons ${buttons.join(", ")} beside its field`);
+  }
 
   say("Searches has a tab for each of its lists, as Sources and Tags have, as Tim asked on 24 December 2026, and its one field finds and adds a search or leaves a site out on every tab and shows the tab it went to. A search paused, resumed or removed says so in its place with Undo");
   const S = '[aria-label="Searches"]';
@@ -4184,11 +4194,12 @@ try {
   // the field, see the step on fixing the main source's link, and so were
   // words alone added on Sources, see the step on what Enter cannot add,
   // a source removed twice, see the step on a remove Go refuses, a
-  // suggested tag's wrong handle, see the step on it, and the story whose
-  // read the step before this fails.
+  // repository on GitHub added as a source, a suggested tag's wrong
+  // handle, see the step on each, and the story whose read the step before
+  // this fails.
   const failed = await page.evaluate((storyGone) =>
     window.__calls
-      .filter((c) => c.failed && !c.failed.includes("no space left on device") && c.failed !== storyGone && !["Updates", "Chrome"].includes(c.name) && !(c.name === "FixLink" && c.failed === "not a link") && !(c.name === "AddSources" && c.failed.startsWith("this names no source")) && !(c.name === "RemoveSource" && /^there is no source \d+ to remove$/.test(c.failed)) && !(c.name === "EditSuggested" && c.failed.includes("is no handle on X")))
+      .filter((c) => c.failed && !c.failed.includes("no space left on device") && !(c.name === "AddSources" && c.failed.startsWith("the app reads no source on GitHub")) && c.failed !== storyGone && !["Updates", "Chrome"].includes(c.name) && !(c.name === "FixLink" && c.failed === "not a link") && !(c.name === "AddSources" && c.failed.startsWith("this names no source")) && !(c.name === "RemoveSource" && /^there is no source \d+ to remove$/.test(c.failed)) && !(c.name === "EditSuggested" && c.failed.includes("is no handle on X")))
       .map((c) => `${c.name}: ${c.failed}`),
     storyGone,
   );

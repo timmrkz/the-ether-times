@@ -15,17 +15,12 @@ import (
 type kinds struct{ collect.Kinds }
 
 // candidate is the source a link points into, its kind and address, by
-// the first kind whose Candidate or Recognise knows it. mine says a kind
-// knows the link's site, even when it names no source of it, like a
-// page of GitHub's own, so the site is not asked whether it is a feed.
+// the first kind whose Recognise knows it. mine says a kind knows the
+// link's site, even when it names no source of it, like any page on
+// GitHub, so the site is not asked whether it is a feed.
 func (k kinds) candidate(link string) (kind store.SourceKind, address string, mine bool) {
 	for _, name := range k.sorted() {
 		kd := k.Kinds[name]
-		if kd.Candidate != nil {
-			if a := kd.Candidate(link); a != "" {
-				return name, a, true
-			}
-		}
 		if kd.Recognise == nil {
 			continue
 		}
@@ -90,18 +85,11 @@ func (k kinds) probing() []store.SourceKind {
 	return out
 }
 
-// known is every source the app has, by kind and address, and by what
-// its kind's Candidate makes of its address, so a repository read for
-// its merged pull requests is not suggested again as a whole.
+// known is every source the app has, by kind and address.
 func (k kinds) known(have []store.Source) map[string]bool {
 	out := make(map[string]bool, len(have))
 	for _, s := range have {
 		out[keyOf(s.Kind, s.Address)] = true
-		if c := k.Kinds[s.Kind].Candidate; c != nil {
-			if a := c(s.Address); a != "" {
-				out[keyOf(s.Kind, a)] = true
-			}
-		}
 	}
 	return out
 }

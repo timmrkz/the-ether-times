@@ -198,17 +198,25 @@ func (f *Finder) numbersOf(ctx context.Context, who string) (string, error) {
 // repositories are makers whose repository goes by another name.
 var repositories = map[string]string{"geth": "goethereum"}
 
-// repositoryOf is the repository of who the app reads, one it stopped
-// reading too: a source the user removed is still its maker's. It is the one
-// named as who, or the only one of an owner named so.
+// ofEthereum are the repositories research asks in a folder that never read
+// one as a source.
+var ofEthereum = []string{"https://github.com/ethereum/go-ethereum", "https://github.com/ethereum/consensus-specs"}
+
+// repositoryOf is the repository of who, by the ones the app read as
+// sources until 27 December 2026, which it keeps as removed, and
+// ofEthereum. It is the one named as who, or the only one of an owner named so.
 func (f *Finder) repositoryOf(_ context.Context, who string) (string, error) {
 	key := strings.ReplaceAll(nameKey(who), " ", "")
 	key = cmp.Or(repositories[key], key)
 	var owned []string
 	named := ""
 	f.Store.Read(func(d *store.Data) {
+		addresses := slices.Clone(ofEthereum)
 		for _, s := range d.Sources {
-			u, err := url.Parse(s.Address)
+			addresses = append(addresses, s.Address)
+		}
+		for _, address := range addresses {
+			u, err := url.Parse(address)
 			if err != nil || sources.Site(u.Host) != "github.com" {
 				continue
 			}

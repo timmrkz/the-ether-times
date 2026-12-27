@@ -294,7 +294,7 @@ func ParseFollowed(what string, doc []byte) (title, text string, err error) {
 	}
 	switch what {
 	case followRepo:
-		if _, _, ok := ownerAndName(f.FullName); !ok {
+		if owner, repo, _ := strings.Cut(f.FullName, "/"); !part(owner) || !part(repo) {
 			return "", "", ErrNotFollowable
 		}
 		title = f.FullName

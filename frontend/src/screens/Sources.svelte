@@ -229,7 +229,8 @@
   }
 
   // A source's name, clicked with Cmd, opens its page on the web in the
-  // browser: the account, the repository, the channel, the site. What went wrong has no place of its own, so a toast.
+  // browser: the account, the channel, the site. What went
+  // wrong has no place of its own, so a toast.
   function openSource(r: SourceRow) {
     api.openSource(r.id).catch(failed);
   }
@@ -284,8 +285,8 @@
     </span>
   </div>
 
-  <!-- How the run in the bar goes or how it ended, under its button, as
-       on Searches, so the bar keeps its room for the field. -->
+  <!-- How the run in the bar goes or how it ended, under its button, so
+       the bar keeps its room for the field. -->
   <!-- Under it, how Find sources goes or went on Suggested, where what
        it finds lands, and while it runs on any tab. Elsewhere how the
        last collection went, beside the sources it read. -->

@@ -50,9 +50,6 @@ func (f *Finder) readers() collect.Kinds {
 // it cannot be read here, a kind without its key, which the
 // person adding it then gives, or a kind that costs money to read, an
 // account on X, which is suggested unread, held to its budget, see room.
-// A src that moved takes the address it is at now, see
-// sources.Result.Address: a story links to a renamed repository by its
-// old name, and the app may have it by its new one.
 func (f *Finder) newest(ctx context.Context, src *store.Source) (*store.Newest, []string, []store.Item, string) {
 	k := f.readers()[src.Kind]
 	if k.Reader == nil || k.Paid != "" {
@@ -78,9 +75,6 @@ func (f *Finder) newest(ctx context.Context, src *store.Source) (*store.Newest, 
 	reading.End(err)
 	if err != nil {
 		return nil, nil, nil, Quiet
-	}
-	if res.Address != "" {
-		src.Address = res.Address
 	}
 	items := slices.DeleteFunc(slices.Clone(res.Items), func(it store.Item) bool { return it.At.After(now.Add(ahead)) })
 	if len(items) == 0 {
