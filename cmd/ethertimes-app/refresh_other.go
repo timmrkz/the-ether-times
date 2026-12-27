@@ -20,10 +20,10 @@ func drawingKeep(unsafe.Pointer) int { return drawingNotDropped }
 func backgroundOff(unsafe.Pointer) int { return backgroundLeft }
 
 // veil does nothing away from macOS, where an empty window was not seen.
-func veil(unsafe.Pointer) int { return veilNotNeeded }
+func veil(unsafe.Pointer) int { return veilNotAsked }
 
 // unveil has nothing to bring back there.
-func unveil(unsafe.Pointer) {}
+func unveil(unsafe.Pointer) bool { return true }
 
 // webProcesses is not asked away from macOS, where nobody reads what they
 // use.

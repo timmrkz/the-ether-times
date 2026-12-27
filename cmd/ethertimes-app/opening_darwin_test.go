@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"os"
@@ -9,14 +10,14 @@ import (
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
-	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 func init() { drawVeiled = drawOutOfSight }
 
-// A window out of sight is up all the same, so WebKit gives its page a
-// frame and draws it, and the app can bring it into sight with Today in
-// it. Were it not so, every start would wait drawnWithin for its window.
+// The app's window is veiled before Wails puts it up, WebKit gives its page
+// a frame and draws it all the same, and then the window is in sight, whole
+// and taking clicks. Were it not so, every start would wait drawnWithin for
+// its window, or show it empty.
 //
 // The test binary is the app, since a window needs the main thread.
 func TestTheMacDrawsAWindowOutOfSight(t *testing.T) {
@@ -29,15 +30,15 @@ func TestTheMacDrawsAWindowOutOfSight(t *testing.T) {
 	cmd.Env = append(os.Environ(), drawsVeiled+"=1")
 	cmd.Stderr = os.Stderr
 	got, err := cmd.Output()
-	want := fmt.Sprintf("veiled %d\ndrawn %d\nup %d\n", veilOn, presentDone, veilTooLate)
+	want := fmt.Sprintf("%s, drawn: %s, in sight whole: true\n", veilSaid(veilOn), presentSaid(presentDone))
 	if err != nil || string(got) != want {
-		t.Errorf("the window was\n%s%v, want\n%s", got, err, want)
+		t.Errorf("the window was %q, %v, want %q", got, err, want)
 	}
 }
 
-// drawOutOfSight is an app with one window, which it veils as the page
-// first runs, the way opening.watch does. The page says when it is given a
-// frame, which is before anything brings the window into sight.
+// drawOutOfSight is an app with the app's own window, watched the way main
+// has it watched. Its page says when it is given a frame, and nothing
+// brings the window into sight before that.
 func drawOutOfSight() {
 	const page = `<!DOCTYPE html><title>A page</title><body>Today<script>
 webkit.messageHandlers.external.postMessage("wails:runtime:ready");
@@ -56,17 +57,29 @@ addEventListener("load", () => requestAnimationFrame(() => fetch("/frame")));
 			fmt.Fprint(w, page)
 		})},
 	})
-	window := app.Window.NewWithOptions(application.WebviewWindowOptions{Width: 400, Height: 300, URL: "/"})
-	over := func() int {
-		return application.InvokeSyncWithResult(func() int { return veil(window.NativeWindow()) })
-	}
-	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
-		fmt.Println("veiled", over())
-		<-framed
-		fmt.Println("drawn", nextPresented(window.NativeWindow(), time.Minute).done)
-		// A window that is up is not veiled again.
-		fmt.Println("up", over())
-		os.Exit(0)
+	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Width: 400, Height: 300, URL: "/", BackgroundColour: behindThePage(), Mac: macWindow(),
 	})
+	now := time.Now()
+	o := newOpening(context.Background(), time.Now, now, now, false)
+	o.watch(window)
+	show, present := o.show, o.present
+	drawn := presentNotAsked
+	o.present = func() presented {
+		p := present()
+		drawn = p.done
+		return p
+	}
+	whole := false
+	o.show = func() bool {
+		whole = show()
+		return whole
+	}
+	go func() {
+		<-framed
+		o.opened(PageOpened{})
+		fmt.Printf("%s, drawn: %s, in sight whole: %v\n", veilSaid(o.veiled), presentSaid(drawn), whole && !window.IsIgnoreMouseEvents())
+		os.Exit(0)
+	}()
 	_ = app.Run()
 }

@@ -32,8 +32,8 @@ function painted(): number {
 let told = false;
 
 // Says that Today is in the page, its stories or why they could not be
-// read, once the page is given the frame that is first drawn in. A page
-// out of sight is given none, and no window stands empty then.
+// read, once the page is given the frame that is first drawn in. The window
+// is transparent until then, which WebKit draws a page in all the same.
 export function opened() {
   if (told) return;
   told = true;

@@ -191,14 +191,17 @@ static int veilOver(void *nsWindow) {
 }
 
 // veilOff brings it into sight, and leaves one that was not veiled as it
-// is.
-static void veilOff(void *nsWindow) {
+// is. It answers 1 where the window is whole then, and takes clicks.
+static int veilOff(void *nsWindow) {
 	NSWindow *window = (NSWindow *)nsWindow;
-	if (window == nil || [window alphaValue] > 0) {
-		return;
+	if (window == nil) {
+		return 0;
 	}
-	[window setIgnoresMouseEvents:NO];
-	[window setAlphaValue:1];
+	if ([window alphaValue] == 0) {
+		[window setIgnoresMouseEvents:NO];
+		[window setAlphaValue:1];
+	}
+	return [window alphaValue] == 1 && ![window ignoresMouseEvents];
 }
 
 struct presentOut {
@@ -312,8 +315,8 @@ func veil(window unsafe.Pointer) int {
 	return veilOn
 }
 
-// unveil brings the window into sight.
-func unveil(window unsafe.Pointer) { C.veilOff(window) }
+// unveil brings the window into sight, and says whether it is there whole.
+func unveil(window unsafe.Pointer) bool { return C.veilOff(window) != 0 }
 
 // webProcesses is WebKit's processes for the window, the one that runs its
 // page and the one that draws it, 0 where it does not say. It must be

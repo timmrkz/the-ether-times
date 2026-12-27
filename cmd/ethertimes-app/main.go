@@ -294,7 +294,7 @@ func main() {
 	darkBehind(svc.window, "app")
 	watchSight(svc.window)
 	theLog.sayUse(macUsed(svc.window))
-	// How long the window stands empty, and what waits until it does not,
+	// The window waits out of sight until Today is drawn, and the models too,
 	// see opening.go.
 	_, updated := readTrial(appFolder())
 	svc.opening = newOpening(theTimes.On(context.Background()), time.Now, programStarted(), mainRan, updated)

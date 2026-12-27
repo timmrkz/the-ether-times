@@ -404,10 +404,12 @@ jq -c 'select(.story == "<id>") | {seq, at, act, note, undoes}' decisions.jsonl
   apart: small, WebKit painted the page early and its GPU process was
   slow to finish, and missing, the screen never asked for a frame until
   then. `seen_ms` is when WebKit began to count the page as in sight,
-  and both are from the page being loaded. The window is out of sight
-  until then, which has a line of its own, a `warn` where it could not
-  be. The models are loaded after it, or 5 seconds after the start at
-  the latest, which has a line of its own.
+  and both are from the page being loaded. `window` says whether the
+  window was out of sight until then, and why where it was not. One that
+  did not come back whole is an `error` of its own. The models are loaded after
+  it, or 5 seconds after the start at the latest, which has a line of its
+  own. macOS may count the transparent window as covered, and then a
+  start also says that the app went out of sight and came back.
 - **The store**, `store`: a brief that is damaged, by
   its id, and how many lines of the decision log are passed over and the
   number of the first. Never what the file holds.

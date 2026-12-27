@@ -40,19 +40,21 @@ type opening struct {
 	// until the page as it is now has been drawn.
 	uses    func() openUse
 	present func() presented
-	// show brings the window into sight, once it has been veiled.
-	show func()
+	// show brings the window into sight and says whether it is, whole.
+	show func() bool
 
 	mu   sync.Mutex
 	ctx  context.Context
 	run  *trace.Span
 	main time.Time
 	// at is what was used by the time the page ran, and asked how long the
-	// main thread took to say so. had is what the Mac had brought back into
-	// memory as the app was set up.
+	// main thread took to say so.
 	at    openUse
 	asked time.Duration
-	had   broughtBack
+	// veiled is what came of keeping the window out of sight, and up says
+	// it was brought into it since.
+	veiled int
+	up     bool
 	// told says the page has said Today is there, and over that nothing
 	// waits for the window any more.
 	told, over bool
@@ -122,17 +124,16 @@ func newOpening(ctx context.Context, now func() time.Time, began, main time.Time
 	if began.IsZero() || began.After(main) {
 		began = main
 	}
-	o := &opening{now: now, main: main, at: noUse(), had: noUse().back, uses: noUse, show: func() {}}
+	o := &opening{now: now, main: main, at: noUse(), uses: noUse, show: func() bool { return true }}
 	o.present = func() presented { return presented{done: presentNotAsked, main: -1} }
 	o.ctx, o.run = trace.StartAt(ctx, "open the app", began, trace.Yes("updated", updated))
 	trace.Took(o.ctx, "start the program", began, main.Sub(began), nil)
 	return o
 }
 
-// watch has the opening veil the window as its page first runs, bring it
+// watch has the opening veil the window before Wails puts it up, bring it
 // into sight once Today is drawn, and ask it what it draws.
 func (o *opening) watch(window *application.WebviewWindow) {
-	o.had = memoryBack()
 	o.uses = func() openUse {
 		use := openUse{cpu: cpuUse{app: ownUse().cpu}, back: memoryBack(), pressure: memoryPressure()}
 		application.InvokeSync(func() {
@@ -142,54 +143,66 @@ func (o *opening) watch(window *application.WebviewWindow) {
 		return use
 	}
 	o.present = func() presented { return nextPresented(window.NativeWindow(), presentWithin) }
-	o.show = func() { application.InvokeSync(func() { unveil(window.NativeWindow()) }) }
-	// The page's script runs before Wails puts the window up, which it does
-	// once the page is loaded.
-	var once sync.Once
-	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
-		once.Do(func() {
+	o.show = func() bool {
+		return application.InvokeSyncWithResult(func() bool { return unveil(window.NativeWindow()) })
+	}
+	// Wails puts the window up once its page is loaded, in a listener of
+	// that event, and runs every hook of it before the first listener. So
+	// the veil is on by then, whatever the main thread is busy with.
+	var loaded, runs sync.Once
+	window.RegisterHook(events.Mac.WebViewDidFinishNavigation, func(*application.WindowEvent) {
+		loaded.Do(func() {
 			o.hide(func() int {
 				return application.InvokeSyncWithResult(func() int { return veil(window.NativeWindow()) })
 			})
-			o.pageRuns()
 		})
 	})
+	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) { runs.Do(o.pageRuns) })
 }
 
 // What came of veiling the window.
 const (
-	veilNoWebView = iota
+	veilNotAsked = iota
+	veilNoWebView
 	veilNotKept
 	veilTooLate
 	veilOn
-	veilNotNeeded
 )
 
-// hide veils the window, unless what waited for it was let go already: a
-// window veiled from then on would never come back.
+// hide veils the window, unless it was brought into sight for good: one
+// veiled from then on would never come back.
 func (o *opening) hide(veil func() int) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.over {
-		return
+	if !o.up {
+		o.veiled = veil()
 	}
-	level, msg := veilSaid(veil())
-	theLog.line(level, "window").Msg(msg)
 }
 
-// veilSaid is how the answer reads in the log.
-func veilSaid(done int) (zerolog.Level, string) {
+// bring brings the window into sight, once.
+func (o *opening) bring() {
+	o.mu.Lock()
+	first := !o.up
+	o.up = true
+	o.mu.Unlock()
+	if first && !o.show() {
+		theLog.line(zerolog.ErrorLevel, "window").Msg("the window did not come into sight whole")
+	}
+}
+
+// veilSaid is how what came of it reads in the log.
+func veilSaid(done int) string {
 	switch done {
 	case veilOn:
-		return zerolog.DebugLevel, "the window waits out of sight until Today is drawn"
-	case veilNotNeeded:
-		return zerolog.DebugLevel, "the window comes up as this system brings it"
+		return "out of sight until then"
 	case veilTooLate:
-		return zerolog.WarnLevel, "the window comes up empty: it was in sight before its page ran"
+		return "in sight before, it was up already"
 	case veilNotKept:
-		return zerolog.WarnLevel, "the window comes up empty: this WebKit draws no page out of sight"
+		return "in sight before, this WebKit draws no page out of sight"
+	case veilNoWebView:
+		return "in sight before, it had no web view yet"
 	default:
-		return zerolog.WarnLevel, "the window comes up empty: it has no web view yet"
+		return "in sight before, not asked on this system"
 	}
 }
 
@@ -241,6 +254,7 @@ func (o *opening) opened(p PageOpened) {
 	defer o.letGo()
 	shown := o.present()
 	drawn := o.now()
+	o.bring()
 	use := o.uses()
 
 	o.mu.Lock()
@@ -298,7 +312,8 @@ func (o *opening) opened(p PageOpened) {
 		Int64("frame_ms", frame.Sub(today).Milliseconds()).
 		Int64("heard_ms", heard.Sub(frame).Milliseconds()).
 		Int64("screen_ms", drawn.Sub(heard).Milliseconds()).
-		Str("screen", presentSaid(shown.done))
+		Str("screen", presentSaid(shown.done)).
+		Str("window", veilSaid(o.veiled))
 	// From the page being loaded too, and 0 for one that came before. Left
 	// out, it had not come by the time Today was given its frame.
 	for _, m := range []struct {
@@ -313,7 +328,7 @@ func (o *opening) opened(p PageOpened) {
 	if shown.main >= 0 {
 		line = line.Int64("main_thread_ms", shown.main.Milliseconds())
 	}
-	used, back := use.cpu.since(o.at.cpu), use.back.since(o.had)
+	used, back := use.cpu.since(o.at.cpu), use.back.since(o.at.back)
 	for _, u := range []struct {
 		name string
 		n    float64
@@ -361,8 +376,9 @@ func (b broughtBack) since(before broughtBack) broughtBack {
 
 // afterDrawn runs fn once Today is on the screen, or at once when it is
 // already, or when nobody times the start, as in a test. Loading the
-// models reads gigabytes into memory, and beside the first drawing of the
-// window it may be what leaves the window empty.
+// models reads gigabytes into memory, which the first drawing of the window
+// is kept clear of. It is not what made the slow one of 27 December 2026,
+// when no model was loading yet.
 func (o *opening) afterDrawn(fn func()) {
 	if o == nil {
 		fn()
@@ -378,14 +394,14 @@ func (o *opening) afterDrawn(fn func()) {
 	fn()
 }
 
-// letGo brings the window into sight and runs what waited for it, once.
-// Over is said first, so no window is veiled after this brought it back.
+// letGo brings the window into sight, where it is not yet, and runs what
+// waited for it, once.
 func (o *opening) letGo() {
 	o.mu.Lock()
 	held := o.held
 	o.held, o.over = nil, true
 	o.mu.Unlock()
-	o.show()
+	o.bring()
 	for _, fn := range held {
 		runHeld(fn)
 	}
