@@ -982,7 +982,8 @@ var dashes = strings.NewReplacer("—", " ", "–", " ")
 // drafts on Titan Builder's fees gave their reason twice, word for word, on
 // 25 December 2026, since the bridge of a data story tells most of its news.
 // All four on Coinbase did the same day, with a semicolon where the first
-// part has its full stop, which is no other word.
+// part has its full stop, which is no other word. Said again in other words it
+// is gone too, see saidAgain.
 func untold(tells, joined string) string {
 	wordsOf := func(s string) []string {
 		out := strings.Fields(dashes.Replace(strings.ToLower(s)))
@@ -991,11 +992,61 @@ func untold(tells, joined string) string {
 		}
 		return out
 	}
-	said := wordsOf(joined)
+	said, again := wordsOf(joined), Sentences(joined)
 	kept := slices.DeleteFunc(Sentences(tells), func(one string) bool {
-		return !slices.ContainsFunc(wordsOf(one), func(w string) bool { return !slices.Contains(said, w) })
+		return !slices.ContainsFunc(wordsOf(one), func(w string) bool { return !slices.Contains(said, w) }) ||
+			slices.ContainsFunc(again, func(by string) bool { return saidAgain(one, by) })
 	})
 	return strings.Join(kept, " ")
+}
+
+// againShare is how much of what a sentence is about another has to have,
+// in percent, to say it again, and againLeast how many words that is at
+// least. Of the 1,454 drafts kept by 27 December 2026 the 12 sentences this
+// finds are all told twice, seven of them in other words. At 60 percent it
+// takes one that is not.
+const (
+	againShare = 70
+	againLeast = 3
+)
+
+// saidAgain says the sentence by tells all that one does: most of the words that
+// say what one is about, and every name and number of it. "The FBI says
+// FaceStealer stole over $400 million" stood before "The FBI reports that the
+// FaceStealer operation stole more than $400 million from 1,400 victims", brief
+// of 27 December 2026. A sentence with one name or number more is no
+// repeat: 151k transactions are not 152k operations.
+func saidAgain(one, by string) bool {
+	about, said := Terms(one), map[string]bool{}
+	for _, w := range Words(by) {
+		said[strings.TrimSuffix(w, "s")] = true
+	}
+	has := func(w string) bool { return said[strings.TrimSuffix(w, "s")] }
+	slices.Sort(about)
+	about = slices.Compact(about)
+	both := 0
+	for _, w := range about {
+		if has(w) {
+			both++
+		}
+	}
+	if len(about) < againLeast || 100*both < againShare*len(about) {
+		return false
+	}
+	for i, w := range strings.Fields(dashes.Replace(one)) {
+		w = strings.TrimSuffix(strings.TrimSuffix(strings.Trim(w, ".,!?:;\"“”()"), "’s"), "'s")
+		// A sentence opens with a capital whether its first word is a name or
+		// not, and This or An says nothing.
+		if w == strings.ToLower(w) || i == 0 && (stopWords[strings.ToLower(w)] || len(w) < 3 && w != strings.ToUpper(w)) {
+			if !strings.ContainsFunc(w, unicode.IsDigit) {
+				continue
+			}
+		}
+		if slices.ContainsFunc(Words(w), func(part string) bool { return !has(part) }) {
+			return false
+		}
+	}
+	return true
 }
 
 // unopened is s without a bracket opened at its very end, "to end

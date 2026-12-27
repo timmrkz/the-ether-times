@@ -928,6 +928,27 @@ func TestASentenceTheSecondPartGoesOnFromIsToldOnce(t *testing.T) {
 	}
 }
 
+// The second part says the first again in other words too, and only a
+// sentence that has nothing of its own goes.
+func TestASentenceSaidAgainInOtherWordsIsToldOnce(t *testing.T) {
+	t.Parallel()
+	const stole = "The FBI reports that the FaceStealer operation stole more than $400 million from 1,400 victims."
+	for _, c := range []struct{ says, tells, joined, want string }{
+		{"fewer words", "The FBI says FaceStealer stole over $400 million.", stole, ""},
+		{"an opening that points back", "This token is the first yen stablecoin classified as an electronic payment instrument.", "JPYSC: the first yen stablecoin classified as an electronic payment instrument.", ""},
+		{"one of two said again", "FaceStealer stole $400 million. Its members were arrested.", stole, "Its members were arrested."},
+		{"another number", "FaceStealer stole over $300 million from victims.", stole, "FaceStealer stole over $300 million from victims."},
+		{"another name", "The FBI says Lazarus stole over $400 million from victims.", stole, "The FBI says Lazarus stole over $400 million from victims."},
+		{"a name it opens with", "Europol reports that FaceStealer stole $400 million from victims.", stole, "Europol reports that FaceStealer stole $400 million from victims."},
+		{"half of it is news", "FaceStealer hid malware inside fake coding tests and stole $400 million.", stole, "FaceStealer hid malware inside fake coding tests and stole $400 million."},
+		{"too short to tell", "FaceStealer stole.", "The FBI caught FaceStealer.", "FaceStealer stole."},
+	} {
+		if got := untold(c.tells, c.joined); got != c.want {
+			t.Errorf("%s: %q tells %q, want %q", c.says, c.tells, got, c.want)
+		}
+	}
+}
+
 // No draft holds a semicolon, whatever the model wrote, so every sentence
 // can be dragged on its own: the user's report of 26 December 2026, whose
 // four drafts on Coinbase all had one. The first is the third of them.

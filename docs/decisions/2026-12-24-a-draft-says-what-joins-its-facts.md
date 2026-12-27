@@ -108,6 +108,16 @@ user's on Eigen Labs did.
   tell them apart. It reads the core and the sentences alone, a few hundred
   tokens, and answers with a word for each. A reason the core tells already stays with the
   story for the history, and the drafts are not asked for it again.
+- A sentence of the first part that the second says again in other words is
+  told once too, `saidAgain`. Word for word was not enough: 7 blurbs of 25
+  to 27 December 2026 opened with "The FBI says FaceStealer stole over $400
+  million" or the like and said it again two lines on, longer. Go drops it
+  where the later sentence has 70 percent of the words that say what it is
+  about and every name and number of it. On the 1,454 blurbs kept by then
+  it finds 12, all told twice by one reader, 5 of which the older rule finds
+  too, and none before the 25th, when a draft first had two parts. At 60 percent
+  it also takes one that says something of its own. A repeat that shares few words
+  stays.
 - A bridge that gives a thing of the news to another is left out,
   `stories.WhoseAsk`. The check of the facts let "Lido's breach forces
   Launchnodes to exit" through twice, though the breach was at Launchnodes,
