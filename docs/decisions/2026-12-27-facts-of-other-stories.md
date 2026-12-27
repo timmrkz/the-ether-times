@@ -66,7 +66,10 @@ the marked ones.
 
 - Layers: `internal/stories` measures, `internal/research` says when, the store
   keeps the mark, `given` reads it.
-- What moves: one field, `Fact.Apart`. One name crosses each boundary.
+- What moves: one field, `Fact.Apart`. It stands beside `Fact.Beside`, a fact of
+  other news that a page about the story tells, which a draft may still be given
+  under its bridge. So they are two marks, and `Research.OwnNews` is the one place
+  that knows both, for whoever wants the story's own news alone.
 - Next changes: a second judge, names and amounts, sets the same mark. The user's
   own word on a fact would take it back.
 - Cost: a mark is as old as its run, so it is made again at each.
@@ -107,27 +110,31 @@ The third, with the function of the fifth.
 cmd/ethertimes-app/        hands the brief's items and the embedding model over
 internal/research/         Run.Apart, asked before what the facts come to is told
 internal/stories/          MarkApart measures, given and answeredBy leave out
-internal/store/            Fact.Apart, Research.LeftOut
+internal/store/            Fact.Apart, Research.LeftOut and OwnNews
 ```
 
 - **A page, not a fact, is compared**: what research kept of it as one point,
   beside the point of what the story's items say, with the middle of 32 other
   items of the brief taken out. Under 0.40 its facts are marked.
-- **What stays however far it lies**: a page the story's items link to, the reason
-  a story happened, and a page a bridge goes to, which joins two matters on
-  purpose.
+- **What stays however far it lies**: a page the story's items or the user's
+  note link to, the reason a story happened, and a page a bridge goes to, which
+  joins two matters on purpose.
 - **Two layers check one another.** The language model says what answers the user's
   note, and the answer counts where its page lies close to the question. It had
   closed "What are the details of the Swarm postage batch?" with a standard for
   quantum safe wallets, at 0.10 from the story. Of the pages said to answer a note
   in three stories the four wrong ones lie at 0.34 and less from their question,
-  and the best right one at 0.72. A question left with no such answer reads as not
-  found.
+  and the best right one at 0.72. A question left with no such answer is not found,
+  and the next run looks for it again.
 - **What the facts come to is told from the story's own**, and not from what was
-  told before, which carried the framework back in.
+  told before, which carried the framework back in. With no fact left the story is
+  drafted from its posts.
+- **Nothing else is told from them**: not the chain of a hack, not the day the news
+  happened. In a full file they go before the story's own.
 - **Where nothing can be measured every fact stays**: a story of a dashboard's
   numbers or a link alone, a brief of fewer than 16 other items, a model that fails.
-  The log says so.
+  The log says which, `apart_unmeasured` or `apart_failed`.
+- **A story researched before this has no marks** until Research is pressed again.
 
 ## What it gave
 

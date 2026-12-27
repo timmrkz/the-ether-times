@@ -391,7 +391,7 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 			return 0
 		case needed[f.ID]:
 			return 1
-		case !beside[f.ID]:
+		case !beside[f.ID] && !f.Apart:
 			return 2
 		}
 		return 3
@@ -428,7 +428,8 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 // cutFirst is the one of facts a file with no room loses first, by its
 // place. What rank gives 0 goes last of all. Before it goes what the model
 // named to drop, old or new, since it was shown every fact and asked which a
-// reader needs least, then what answers nothing, other news first, and then
+// reader needs least, then what answers nothing, other news and other matters
+// first, and then
 // the fact whose question has the most others, see backs. Of two alike the
 // newest goes. The only fact a question has is never taken as named, or the
 // question would stand answered by nothing. Cut by age alone, a second
@@ -590,9 +591,10 @@ func (r Run) tell(ctx context.Context, st *state, c *Counts) error {
 const backgroundWords = "Background for a newcomer"
 
 // Apart is Run.Apart for s, a story of a brief of items, by the points embed
-// gives.
-func Apart(embed stories.Embed, items []store.Item, s store.Story) func(context.Context, store.Research) (store.Research, error) {
+// gives. note is its note as it stands by then.
+func Apart(embed stories.Embed, items []store.Item, s store.Story, note func() string) func(context.Context, store.Research) (store.Research, error) {
 	return func(ctx context.Context, found store.Research) (store.Research, error) {
+		s.Note = note()
 		return stories.MarkApart(ctx, embed, items, s, found, clean)
 	}
 }
@@ -601,15 +603,17 @@ func Apart(embed stories.Embed, items []store.Item, s store.Story) func(context.
 // all stay the story's, as they did before the app looked. Its error is that of
 // a run that was stopped.
 func (r Run) apart(ctx context.Context, st *state, c *Counts) error {
-	if r.Apart == nil {
+	if r.Apart == nil || len(st.res.Facts) == 0 {
 		return nil
 	}
+	c.Apart = 0
 	marked, err := r.Apart(ctx, *st.res)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
 	if err != nil {
-		c.ApartFailed = true
+		c.Unmeasured = errors.Is(err, stories.ErrUnmeasured)
+		c.ApartFailed = !c.Unmeasured
 		return nil
 	}
 	// A background told from facts that are left out now, or without some that
@@ -624,6 +628,19 @@ func (r Run) apart(ctx context.Context, st *state, c *Counts) error {
 		}
 	}
 	return nil
+}
+
+// unanswered sets the questions of the note whose every answer the drafts do
+// without back to not found, so the next run looks for them again. It is asked
+// once the bridges are found, since a page one goes to is left out no longer.
+func (st *state) unanswered() {
+	for i := range st.res.Questions {
+		q := &st.res.Questions[i]
+		if !q.Asked() || q.Reason || q.State != store.QuestionAnswered || q.Share != nil || len(stories.Answering(st.res, *q)) > 0 {
+			continue
+		}
+		q.State, q.Beside, q.Short = store.QuestionUnfound, slices.Clone(q.Answer), store.Short{}
+	}
 }
 
 // saidBackground puts on the last run of res that its background could not
@@ -646,13 +663,12 @@ func saidBackground(res *store.Research, at time.Time, written bool) {
 
 // Tell gives found with its background, its sides and its maker written
 // from the facts it has, for a Write on a story whose research was stopped
-// before it wrote them. fits is false when no answer of the model did, and
+// before it wrote them. c.TellFailed says no answer of the model did, and
 // found then only says so on its last run, see saidBackground.
-func (r Run) Tell(ctx context.Context, found store.Research) (told store.Research, fits bool, err error) {
+func (r Run) Tell(ctx context.Context, found store.Research) (told store.Research, c Counts, err error) {
 	told = clone(found)
-	var c Counts
 	err = r.tell(ctx, &state{res: &told}, &c)
-	return told, !c.TellFailed, err
+	return told, c, err
 }
 
 // listFacts writes facts a line each by its id, those of other news after

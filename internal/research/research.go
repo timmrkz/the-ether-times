@@ -269,10 +269,12 @@ type Counts struct {
 	// TellFailed says the background and the sides were not written, see
 	// tell.
 	TellFailed bool
-	// Apart is how many facts lie on a page about something else, and
-	// ApartFailed says the embedding model could not say, so all stayed.
+	// Apart is how many facts lie on a page about something else. ApartFailed
+	// says the embedding model could not say and Unmeasured that there was
+	// nothing to measure by, see stories.ErrUnmeasured, so all stayed.
 	Apart       int
 	ApartFailed bool
+	Unmeasured  bool
 	// ShortFailed says a line of the history has no short answer, since the
 	// model's did not fit or said what its sentence does not.
 	ShortFailed bool
@@ -520,11 +522,20 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	whole = clone(res)
 	c.Closed += st.end()
 	at, step = trace.Start(ctx, "join the facts")
+	told := slices.DeleteFunc(slices.Clone(res.Facts), res.LeftOut)
 	err := r.findBridges(at, st, &c)
 	step.End(err)
 	if err != nil {
 		return cut(c, err)
 	}
+	// Told with a far page a bridge went to, and the bridge is gone since.
+	if slices.ContainsFunc(told, res.LeftOut) {
+		res.Untold = true
+		if err := r.tell(ctx, st, &c); err != nil {
+			return cut(c, err)
+		}
+	}
+	st.unanswered()
 	if err := r.shorten(ctx, st, &c); err != nil {
 		return cut(c, err)
 	}

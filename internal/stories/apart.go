@@ -2,6 +2,7 @@ package stories
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -31,8 +32,8 @@ const ownFrom = 0.40
 
 // middleOf is how many items of the brief give the middle of its points. News of
 // one trade all lies on one side of the space, so without it everything is
-// close to everything. 16 did as well as 256, and with fewer nothing is
-// measured: the middle of a few is about what those few are about.
+// close to everything. 16 did as well as 256, and with fewer beside the story
+// nothing is measured: the middle of a few is about what those few are about.
 const middleOf, middleLeast = 32, 16
 
 // The most of the texts that are asked about: what a page or a post is about it
@@ -42,10 +43,14 @@ const (
 	ownItems              = 8
 )
 
+// ErrUnmeasured is a story there is nothing to measure by: no embedding model,
+// no words of its own, or a brief of too few items.
+var ErrUnmeasured = errors.New("nothing to measure a page by")
+
 // MarkApart is found, the research of s, a story of a brief of items, with each
 // fact marked whose page lies apart from the story, see store.Fact.Apart, and
-// each other one not. A page the story's items link to is its own, however far
-// it lies: "ethbench.ai" says little of the news it is the subject of. clean gives
+// each other one not. A page the story's items or the user's note link to is its
+// own, however far it lies: "ethbench.ai" says little of the news it is the subject of. clean gives
 // a link as research writes a page.
 //
 // A fact that answers the user's note is the story's where its page lies close
@@ -54,18 +59,21 @@ const (
 // Swarm postage batch?" with a standard for quantum safe wallets. 6 of 24 drafts
 // told such an answer.
 //
-// With an error, without embed, or where the items say nothing to measure by,
-// found is as it was given.
+// With an error found is as it was given, ErrUnmeasured among them.
 func MarkApart(ctx context.Context, embed Embed, items []store.Item, s store.Story, found store.Research, clean func(link string) string) (store.Research, error) {
 	var ownTexts []string
-	var others []store.Item
+	// say are the items with words, own of the story and others.
+	var say []store.Item
 	linked := map[string]bool{}
+	for _, link := range NoteLinks(s.Note) {
+		linked[clean(link)] = true
+	}
 	for _, it := range items {
 		says := it.Kind != "finding" && wordCount(it) > 0
+		if says {
+			say = append(say, it)
+		}
 		if !slices.Contains(s.Told(), it.ID) {
-			if says {
-				others = append(others, it)
-			}
 			continue
 		}
 		if says && len(ownTexts) < ownItems {
@@ -79,10 +87,15 @@ func MarkApart(ctx context.Context, embed Embed, items []store.Item, s store.Sto
 			linked[clean(l.URL)] = true
 		}
 	}
-	middle := min(middleOf, len(others))
+	// Told from a dashboard's numbers or a link alone, the story has no words to
+	// be near.
+	if embed == nil || len(ownTexts) == 0 || len(say) < middleLeast+len(ownTexts) {
+		return found, ErrUnmeasured
+	}
+	middle := min(middleOf, len(say))
 	var texts []string
 	for i := range middle {
-		texts = append(texts, runes.Prefix(meaningText(others[i*len(others)/middle]), middleRunes))
+		texts = append(texts, runes.Prefix(meaningText(say[i*len(say)/middle]), middleRunes))
 	}
 	texts = append(texts, ownTexts...)
 	own := len(texts)
@@ -97,13 +110,16 @@ func MarkApart(ctx context.Context, embed Embed, items []store.Item, s store.Sto
 		}
 		by[f.Page] = append(by[f.Page], f.Words())
 	}
-	// Told from a dashboard's numbers or a link alone, the story has no words to
-	// be near.
-	if embed == nil || len(ownTexts) == 0 || middle < middleLeast || len(pages) == 0 {
-		return found, nil
-	}
 	for _, p := range pages {
 		texts = append(texts, runes.Prefix(strings.Join(by[p], " "), ownRunes))
+	}
+	was := found
+	found.Facts = slices.Clone(found.Facts)
+	for i := range found.Facts {
+		found.Facts[i].Apart = false
+	}
+	if len(pages) == 0 {
+		return found, nil
 	}
 	asked := len(texts)
 	noted := slices.DeleteFunc(slices.Clone(found.Questions), func(q store.Question) bool { return !noteAsks(q) })
@@ -112,10 +128,10 @@ func MarkApart(ctx context.Context, embed Embed, items []store.Item, s store.Sto
 	}
 	points, err := embed(ctx, texts)
 	if err != nil {
-		return found, err
+		return was, err
 	}
 	if len(points) != len(texts) {
-		return found, fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(texts))
+		return was, fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(texts))
 	}
 	centre := sumOf(points[:middle], nil, 1/float64(middle))
 	story := unit(sumOf(points[middle:own], centre, 1))
@@ -131,11 +147,9 @@ func MarkApart(ctx context.Context, embed Embed, items []store.Item, s store.Sto
 		}
 		return false
 	}
-	found.Facts = slices.Clone(found.Facts)
 	for i, f := range found.Facts {
 		n := slices.Index(pages, f.Page)
 		if n < 0 || slices.ContainsFunc(f.Also, func(link string) bool { return linked[link] }) {
-			found.Facts[i].Apart = false
 			continue
 		}
 		page := at(own + n)

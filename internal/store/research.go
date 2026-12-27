@@ -262,11 +262,12 @@ func (r *Research) LeftOut(f Fact) bool {
 }
 
 // OwnNews is r with the facts of the story's own news alone, without
-// those of other news kept beside them, see Fact.Beside. Why the story
+// those of other news kept beside them, see Fact.Beside, and those of a page
+// about something else, see LeftOut. Why the story
 // happened is its own, whatever the page tells it beside.
 func (r Research) OwnNews() Research {
 	why, _ := r.Why()
-	r.Facts = slices.DeleteFunc(slices.Clone(r.Facts), func(f Fact) bool { return f.Beside != "" && f.ID != why.ID })
+	r.Facts = slices.DeleteFunc(slices.Clone(r.Facts), func(f Fact) bool { return (f.Beside != "" || r.LeftOut(f)) && f.ID != why.ID })
 	return r
 }
 

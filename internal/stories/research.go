@@ -22,7 +22,7 @@ import (
 // kind stands before a fact, where a draft no longer takes it along. A
 // quote is the page's and stays as it is.
 func ResearchFile(res *store.Research) string {
-	if res == nil || len(res.Facts) == 0 {
+	if res == nil || len(given(res)) == 0 {
 		return ""
 	}
 	var w strings.Builder

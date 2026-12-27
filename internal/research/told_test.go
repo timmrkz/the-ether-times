@@ -287,3 +287,49 @@ func TestTheBackgroundIsToldWithoutFactsOfOtherMatters(t *testing.T) {
 		}
 	}
 }
+
+// A bridge to a page of another matter keeps its facts. Once new facts have the
+// bridges looked for again and this one is gone, the background is told again
+// without them.
+func TestTheBackgroundIsToldAgainOnceABridgeIsGone(t *testing.T) {
+	t.Parallel()
+	s, items, read, m := clients(2)
+	s.Research = &store.Research{Runs: 1, Core: "Devnet 3 started", Background: "Old.", Bridges: []store.Bridge{{Words: "It has 77 tasks.", Page: "https://b.example/1"}},
+		Facts: []store.Fact{{ID: 1, Quote: "Devnet 3 runs.", Page: "https://a.example/1", Kind: KindNews}, {ID: 2, Quote: "It has nine tasks.", Page: "https://b.example/1", Kind: KindNews}}}
+	var told []bool
+	m.tell = func(user string) string {
+		told = append(told, strings.Contains(user, "nine tasks"))
+		return `{"background":"New.","sides":[],"maker":""}`
+	}
+	res, _, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?"}, Apart: func(_ context.Context, found store.Research) (store.Research, error) {
+		found = clone(found)
+		for i, f := range found.Facts {
+			found.Facts[i].Apart = f.ID == 2
+		}
+		return found, nil
+	}}.Research(t.Context(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Bridges) != 0 || !slices.Equal(told, []bool{true, false}) || res.Background != "New." || res.ToTell() {
+		t.Errorf("with bridges %v the background was told with the far page %v and is %q", res.Bridges, told, res.Background)
+	}
+}
+
+// A question of the note whose every answer is left out is not found, so the
+// next run looks for it again. One with an answer that stays is as it was.
+func TestAQuestionAnsweredByAnotherMatterIsLookedForAgain(t *testing.T) {
+	t.Parallel()
+	res := store.Research{
+		Facts: []store.Fact{{ID: 1, Quote: "Devnet 3 runs.", Page: "https://a.example/1"}, {ID: 2, Quote: "It has nine tasks.", Page: "https://b.example/1", Apart: true}},
+		Questions: []store.Question{
+			{ID: 1, Text: "Does it run?", Note: true, State: store.QuestionAnswered, Answer: []int{1, 2}},
+			{ID: 2, Text: "How many tasks?", Note: true, State: store.QuestionAnswered, Answer: []int{2}},
+		},
+	}
+	st := &state{res: &res}
+	st.unanswered()
+	if a, b := res.Questions[0].State, res.Questions[1].State; a != store.QuestionAnswered || b != store.QuestionUnfound {
+		t.Errorf("the questions are %s and %s", a, b)
+	}
+}
