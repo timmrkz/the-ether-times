@@ -18,7 +18,7 @@ import (
 // 2026-12-11-what-a-link-leads-to.md. A repository is two requests to
 // GitHub: 240 a collection are a small part of the 5000 an hour GitHub
 // allows a key, and 16 leave most of the 60 it allows without one to
-// the GitHub sources. A link left over waits on its item, Item.Later,
+// research. A link left over waits on its item, Item.Later,
 // and the next collection reads it first, see followLate.
 const (
 	FollowMost       = 120

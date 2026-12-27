@@ -238,7 +238,7 @@ type suggesting struct{}
 func (suggesting) Find(context.Context, func(discover.Progress)) (discover.Result, error) {
 	return discover.Result{Suggested: []istore.Source{
 		{ID: 1, Kind: istore.KindFeed, Address: "https://briefs.example.org/feed.xml", Why: "“Out” started here", By: discover.ByBriefs},
-		{ID: 2, Kind: istore.KindGitHub, Address: "https://github.com/noted/repo", Why: "Your note on “Mine” links here", By: discover.ByNote},
+		{ID: 2, Kind: istore.KindForum, Address: "https://forum.noted.example", Why: "Your note on “Mine” links here", By: discover.ByNote},
 	}, LeftOut: []discover.LeftOut{
 		{Source: istore.Source{Kind: istore.KindFeed, Address: "https://notes.example.org/index.xml", By: discover.ByExa}, Failed: []string{"ethereum", "news"}},
 		{Source: istore.Source{Kind: istore.KindFeed, Address: "https://noted.example.org/feed.xml", By: discover.ByNote}, Failed: []string{discover.Quiet}},
@@ -296,7 +296,7 @@ func TestASourceFoundInANoteKeepsTheNoteOutOfTheLog(t *testing.T) {
 		t.Fatalf("suggested lines %v, want two", said)
 	}
 	has(t, said[0], map[string]any{"by": discover.ByBriefs, "address": "https://briefs.example.org/feed.xml", "why": "“Out” started here"})
-	has(t, said[1], map[string]any{"by": discover.ByNote, "kind": "github"})
+	has(t, said[1], map[string]any{"by": discover.ByNote, "kind": "forum"})
 	if _, ok := said[1]["address"]; ok {
 		t.Errorf("the note's link is logged: %v", said[1])
 	}

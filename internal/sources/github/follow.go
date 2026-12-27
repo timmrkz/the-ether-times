@@ -114,6 +114,13 @@ func parseTarget(link string) (target, bool) {
 	return t, true
 }
 
+// Repository is the owner and the name of the repository link is of or
+// leads into, an EIP's too, and false for any other link.
+func Repository(link string) (owner, name string, ok bool) {
+	t, ok := parseTarget(link)
+	return t.owner, t.name, ok
+}
+
 // part says whether p may be one part of a path in a repository: a name
 // GitHub allows, and never one that leads up or stays in place.
 func part(p string) bool {
@@ -294,7 +301,7 @@ func ParseFollowed(what string, doc []byte) (title, text string, err error) {
 	}
 	switch what {
 	case followRepo:
-		if _, _, ok := ownerAndName(f.FullName); !ok {
+		if owner, repo, _ := strings.Cut(f.FullName, "/"); !part(owner) || !part(repo) {
 			return "", "", ErrNotFollowable
 		}
 		title = f.FullName

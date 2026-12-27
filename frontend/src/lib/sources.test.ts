@@ -277,9 +277,8 @@ describe("Sources", () => {
   // latest post how long ago.
   test("says how a suggestion was found, and how long ago its post was", () => {
     expect(foundSaid(row({ kind: "Feed", by: "Exa" }))).toBe("Feed, found by Exa");
-    expect(foundSaid(row({ kind: "GitHub", by: "GitHub" }))).toBe("GitHub, found among the team's repositories");
     expect(foundSaid(row({ kind: "Feed", by: "Briefs" }))).toBe("Feed, found in your briefs");
-    expect(foundSaid(row({ kind: "GitHub", by: "Note" }))).toBe("GitHub, found in your notes");
+    expect(foundSaid(row({ kind: "Forum", by: "Note" }))).toBe("Forum, found in your notes");
     expect(foundSaid(row({ kind: "Forum", by: "Research" }))).toBe("Forum, found by research");
     expect(foundSaid(row({ kind: "Site", by: "Wires" }))).toBe("Site, found behind your wires");
     expect(foundSaid(row({ kind: "X", by: "Picks" }))).toBe("X, found in your bookmarks");
@@ -296,7 +295,7 @@ describe("Sources", () => {
   // read last, and ties keep their names in order.
   test("sorts suggestions by why, and by their latest post", () => {
     const rs = [
-      row({ id: 1, name: "relay", by: "GitHub", life: "Same owner", newest: { title: "v0.4.0", at: "2026-12-12T10:00:00Z" } }),
+      row({ id: 1, name: "relay", by: "Exa", life: "Same owner", newest: { title: "v0.4.0", at: "2026-12-12T10:00:00Z" } }),
       row({ id: 2, name: "blog", by: "Briefs", life: "Linked from 2 stories", newest: { title: "v2.3", at: "2026-12-10T10:00:00Z" } }),
       row({ id: 3, name: "forum", by: "Exa", life: "Where a story started", newest: null }),
       row({ id: 4, name: "another", by: "Briefs", life: "Linked from a story", newest: { title: "x", at: "2026-12-11T10:00:00Z" } }),

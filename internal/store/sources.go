@@ -15,10 +15,13 @@ const (
 	KindX         SourceKind = "x"
 	KindExa       SourceKind = "exa"
 	KindForum     SourceKind = "forum"
-	KindGitHub    SourceKind = "github"
 	KindFeed      SourceKind = "feed"
 	KindFarcaster SourceKind = "farcaster"
 	KindData      SourceKind = "data"
+	// KindGitHub follows links to GitHub, and read repositories until 27
+	// December 2026, whose sources and items folders still hold, see
+	// internal/sources/github.
+	KindGitHub SourceKind = "github"
 	// KindSite is a site with no feed, read from the page that lists
 	// its articles, see internal/sources/site.
 	KindSite SourceKind = "site"
@@ -54,9 +57,9 @@ const (
 )
 
 // Source is one place collections read from: an X account, a forum, a
-// feed, a GitHub repository, a Farcaster account or channel, or an Exa
-// search. The collection, internal/collect, is the one writer of its
-// cursor and its health.
+// feed, a Farcaster account or channel, or an Exa search. The
+// collection, internal/collect, is the one writer of its cursor and its
+// health.
 type Source struct {
 	ID      int64      `json:"id"`
 	Kind    SourceKind `json:"kind"`
@@ -103,8 +106,8 @@ type Source struct {
 	// as active does not run while it is.
 	Resumes SourceState `json:"resumes,omitempty"`
 	Paused  time.Time   `json:"paused,omitzero"`
-	// By is the way Find sources found it, as Sources names it, Briefs,
-	// Exa or GitHub, empty for a source added by hand or found before 12
+	// By is the way Find sources found it, as Sources names it, Briefs or
+	// Exa, empty for a source added by hand or found before 12
 	// December 2026, see internal/discover.
 	By string `json:"by,omitempty"`
 	// Newest is the newest item it had when it was found, so Suggested

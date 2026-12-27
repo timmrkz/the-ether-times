@@ -269,7 +269,7 @@ type FindEnd struct {
 	// Unasked is why stories that wanted asking where they started were
 	// not, NoSearchKey, SearchSpent or SearchToday, empty when they were or none did.
 	Unasked string `json:"unasked,omitempty"`
-	// Failed are the ways in whose asking failed, Exa or GitHub, and Why
+	// Failed are the ways in whose asking failed, like Exa, and Why
 	// the first reason, so the line beside the button says it, after a
 	// restart too. What failed is asked again by the next run.
 	Failed []string `json:"failed,omitempty"`

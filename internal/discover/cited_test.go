@@ -125,7 +125,8 @@ func TestTheStoriesThatStartedAtASourceReadAreCounted(t *testing.T) {
 		story("On a blog read, not read then", post("2", "https://blog.read.org/posts/y"), post("3", "https://blog.read.org/posts/y")),
 		story("Found by a search", store.Item{ID: "exa", Source: 3, URL: "https://newteam.dev/blog/launch", At: at}, post("4", "https://newteam.dev/blog/launch")),
 		story("Elsewhere", post("5", "https://new.example.org/posts/x"), post("6", "https://new.example.org/posts/x")),
-		story("In a new repository", post("7", "https://github.com/new/repo/releases/tag/v1"), post("8", "https://github.com/new/repo/releases/tag/v1")),
+		story("In a new forum", post("7", "https://forum.new.org/latest.rss"), post("8", "https://forum.new.org/latest.rss")),
+		story("On GitHub", post("30", "https://github.com/new/repo/releases/tag/v1"), post("31", "https://github.com/new/repo/releases/tag/v1")),
 		story("At a site suggested already", post("9", "https://blog.suggested.org/posts/x"), post("10", "https://blog.suggested.org/posts/x")),
 		story("One link of one post", post("11", "https://etherscan.io/tx/0x1")),
 		story("Retold", post("13", "https://www.coindesk.com/a"), post("14", "https://coindesk.com/b")),
@@ -139,8 +140,8 @@ func TestTheStoriesThatStartedAtASourceReadAreCounted(t *testing.T) {
 	if !maps.Equal(traced.Left, map[string]int{"coindesk.com": 1}) {
 		t.Errorf("left out %v, want the one story that linked to CoinDesk", traced.Left)
 	}
-	if traced.Stories != 11 || traced.Yours != 4 {
-		t.Errorf("traced %d, %d of them read first-hand, want 11 and 4", traced.Stories, traced.Yours)
+	if traced.Stories != 12 || traced.Yours != 4 {
+		t.Errorf("traced %d, %d of them read first-hand, want 12 and 4", traced.Stories, traced.Yours)
 	}
 	if !traced.ids["Unknown"] || !traced.ids["Retold"] || !traced.ids["A post no link names"] || traced.ids["One link of one post"] || !traced.ids["Elsewhere"] || !traced.ids["Queued"] {
 		t.Errorf("stories sure %v, want all but One link of one post", traced.ids)
@@ -158,7 +159,7 @@ func TestTheStoriesThatStartedAtASourceReadAreCounted(t *testing.T) {
 	if why := traced.Sites[1].Why; why != "“Elsewhere” started here, in the brief of 9 December, 2 of its posts point here" {
 		t.Errorf("why %q", why)
 	}
-	if len(traced.Sources) != 2 || traced.Sources[0].Source.Address != "https://github.com/new/repo" || traced.Sources[0].Weight != 2 {
+	if len(traced.Sources) != 2 || traced.Sources[0].Source.Address != "https://forum.new.org" || traced.Sources[0].Weight != 2 {
 		t.Fatalf("sources %+v", traced.Sources)
 	}
 	if x := traced.Sources[1]; x.Source.Kind != store.KindX || x.Source.Address != "https://x.com/NewDev" || x.Weight != 2 ||
@@ -184,7 +185,7 @@ func TestTheLinksOfANoteArePossibleSources(t *testing.T) {
 	k := kinds{collect.Readers(http.DefaultClient)}
 	have := []store.Source{{ID: 1, Kind: store.KindFeed, Address: "https://blog.read.org/feed.xml", State: store.Active}}
 	own := keptStory{brief: "2026-12-13", story: &store.Story{ID: store.OwnPrefix + "1",
-		Note: "Secret plans. Staking moves https://research.newteam.dev/p/0x02 and https://github.com/newteam/staking/pull/7 " +
+		Note: "Secret plans. Staking moves https://research.newteam.dev/p/0x02 and https://forum.newteam.dev/latest.rss https://github.com/newteam/staking/pull/7 " +
 			"https://research.newteam.dev/p/0x01 " +
 			"https://x.com/donnoh/status/1 https://x.com/NewDev https://blog.read.org/posts/z (see https://www.coindesk.com/a)."}, items: map[string]store.Item{}}
 	collected := story("Collected", post(at, "1", "http://started.example.org/a"), post(at, "2", "http://started.example.org/a"))
@@ -195,9 +196,9 @@ func TestTheLinksOfANoteArePossibleSources(t *testing.T) {
 	collected.story.Items, collected.story.Beside = append(collected.story.Items, aside.ID), []string{aside.ID}
 	traced := k.trace([]keptStory{own, collected}, have, sources.Retellers)
 
-	if len(traced.Sources) != 3 || traced.Sources[0].Source.Address != "https://github.com/newteam/staking" ||
+	if len(traced.Sources) != 3 || traced.Sources[0].Source.Address != "https://forum.newteam.dev" ||
 		traced.Sources[0].Source.By != ByNote || traced.Sources[0].Weight != k.enough() {
-		t.Fatalf("sources %+v, want the repository, found in the note, weighing enough", traced.Sources)
+		t.Fatalf("sources %+v, want the forum, found in the note, weighing enough, and nothing on GitHub", traced.Sources)
 	}
 	if x, page := traced.Sources[1].Source, traced.Sources[2].Source; x.Address != "https://x.com/donnoh" || x.By != ByNote || page.Address != "https://x.com/NewDev" || page.By != ByNote {
 		t.Errorf("accounts %+v and %+v, want those of the note's post and page on X, found in the note", x, page)
@@ -308,8 +309,8 @@ func month() (kinds, []store.Source, []keptStory) {
 }
 
 // The pages research found facts on for kept stories point at sources,
-// one point a story: a repository, a forum, a specification, a dashboard
-// or a blog, never news retold nor an earlier brief. A site research
+// one point a story: a forum, a specification, a dashboard or a blog,
+// never a repository, news retold nor an earlier brief. A site research
 // found facts on for two stories weighs two.
 func TestThePagesResearchFoundFactsOnArePossibleSources(t *testing.T) {
 	t.Parallel()
@@ -342,8 +343,8 @@ func TestThePagesResearchFoundFactsOnArePossibleSources(t *testing.T) {
 	if _, ok := sites["coindesk.com"]; ok {
 		t.Error("news retold was suggested")
 	}
-	if len(traced.Sources) != 1 || traced.Sources[0].Source.Address != "https://github.com/newteam/staking" || traced.Sources[0].Source.By != ByResearch || traced.Sources[0].Weight != 1 {
-		t.Errorf("sources %+v, want the repository research found a fact in, one point", traced.Sources)
+	if len(traced.Sources) != 0 || len(sites) != 1 {
+		t.Errorf("sources %+v and sites %+v, want no repository among them", traced.Sources, sites)
 	}
 }
 
@@ -370,8 +371,8 @@ func TestASiteResearchFoundNothingOnForThreeStoriesIsNotSuggested(t *testing.T) 
 }
 
 // A page research could not read says nothing of its site, and pages of
-// three repositories read in vain leave every other repository on GitHub
-// as a possible source.
+// three accounts read in vain leave every other account on X as a
+// possible source.
 func TestOnlyWhatResearchReadInVainCountsAgainstASite(t *testing.T) {
 	t.Parallel()
 	var kept []keptStory
@@ -380,18 +381,18 @@ func TestOnlyWhatResearchReadInVainCountsAgainstASite(t *testing.T) {
 		s := story(fmt.Sprintf("Story %d", i), post(at, fmt.Sprintf("a%d", i), "https://broken.example.org/a"))
 		s.story.Research = &store.Research{Trail: []store.Read{
 			{Link: fmt.Sprintf("https://broken.example.org/p/%d", i), Failed: "status 503"},
-			{Link: fmt.Sprintf("https://github.com/owner%d/repo/issues/1", i), Dead: true},
-			{Link: fmt.Sprintf("https://github.com/same/repo/pull/%d", i), Dead: true},
+			{Link: fmt.Sprintf("https://x.com/owner%d/status/1", i), Dead: true},
+			{Link: fmt.Sprintf("https://x.com/same/status/%d", i), Dead: true},
 		}}
 		kept = append(kept, s)
 	}
 	dead := deadSites(kept)
-	for _, site := range []string{"broken.example.org", "github.com", "github.com/owner0/repo"} {
+	for _, site := range []string{"broken.example.org", "x.com", "x.com/owner0"} {
 		if dead[site] {
 			t.Errorf("%s counts as dead, %v", site, dead)
 		}
 	}
-	if !dead["github.com/same/repo"] {
-		t.Errorf("a repository read in vain for three stories is not dead: %v", dead)
+	if !dead["x.com/same"] {
+		t.Errorf("an account read in vain for three stories is not dead: %v", dead)
 	}
 }

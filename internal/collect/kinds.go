@@ -28,15 +28,16 @@ import (
 
 // Readers is the table of kinds: every kind of source the app reads, with
 // what it needs, each reading through client. A new kind is a package
-// under internal/sources and a line here.
+// under internal/sources and a line here. GitHub has no Reader: its links
+// are followed, and a repository an older build read is taken off
+// Sources, since Kind.Knows knows none.
 func Readers(client *http.Client) Kinds {
 	return Kinds{
 		store.KindFeed: {Name: "Feed", Reader: feed.Reader{Client: client}, Probe: feed.Probe, Page: feed.Page, Suggest: 2, Starting: picked(store.KindFeed)},
 		store.KindForum: {Name: "Forum", Reader: forum.Reader{Client: client}, Recognise: forum.Recognise, Probe: forum.Probe, Page: forum.Page, Suggest: 1,
 			Starting: picked(store.KindForum)},
-		store.KindGitHub: {Name: "GitHub", Reader: github.Reader{Client: client}, Key: keys.GitHub,
-			Recognise: github.Recognise, Title: github.Title, Page: github.Page, Follow: github.Reader{Client: client},
-			Suggest: 1, Candidate: github.Candidate},
+		store.KindGitHub: {Name: "GitHub", Key: keys.GitHub, Recognise: github.Recognise, Follow: github.Reader{Client: client},
+			Knows: func(string) bool { return false }},
 		store.KindX: {Name: "X", Reader: x.Reader{Client: client}, Key: keys.X, Paid: store.PaidX, Fewest: x.MinPosts, Recognise: x.Recognise, Older: x.Older, Page: x.Page, Account: x.Account,
 			Given: x.Embed{Client: client}, Suggest: 2, Post: x.Post, Starting: picked(store.KindX)},
 		store.KindBookmarks: {Name: "Bookmarks", Reader: x.Bookmarks{Client: client}, Paid: store.PaidX, Picked: true, Picks: x.Picks, Unset: x.NotConnected, Quiet: true, Recognise: x.RecogniseBookmarks,
@@ -70,7 +71,7 @@ var ErrNotASource = errors.New("this names no source. A search is added as searc
 
 // Recognise reads what Tim typed or pasted to add a source: whatever a
 // kind's Recognise knows, the link to an X account, a Farcaster account
-// or channel, a repository's page, or search: or tweets: and words. A link none of them
+// or channel, or search: or tweets: and words. A link none of them
 // knows is given with no kind, for Probe to ask. Words that are none of
 // these name no source, since the field they are typed in also searches
 // the list.
@@ -249,7 +250,7 @@ func (k Kinds) Paid(kind store.SourceKind) bool { return k[kind].Paid != "" }
 
 // looksLikeLink says whether t, written without https://, is a link
 // all the same: one word whose first part is a host, like
-// github.com/ethereum/pm.
+// blog.ethereum.org/en.
 func looksLikeLink(t string) bool {
 	if strings.ContainsAny(t, " \t") {
 		return false

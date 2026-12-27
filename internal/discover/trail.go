@@ -77,8 +77,8 @@ type trailStart struct {
 // their news started, and gives what those point at, as Exa's searches
 // do. It reads at most most pages, MaxTrailPages on a press. The wire's own page, and a
 // page of a site that retells news, leave, is never where news started,
-// only a page to follow on from. A link of a site a kind knows, like a
-// repository, is where the news started without reading it, and a site
+// only a page to follow on from. A link of a site a kind knows, like an
+// account, is where the news started without reading it, and a site
 // the app reads already ends the branch. An item whose trail a stop or
 // the run's pages cut short is followed again by the next run.
 func (f *Finder) trails(ctx context.Context, m *stories.Model, briefs []store.Brief, have []store.Source, leave []string, looked, probed map[string]time.Time, now time.Time, most int, res *Result, told func(Progress)) Found {
@@ -138,10 +138,11 @@ func (f *Finder) trails(ctx context.Context, m *stories.Model, briefs []store.Br
 				continue
 			}
 			if h.step > 0 {
-				if kind, _, _ := k.candidate(h.link); kind != "" {
-					// A repository or an account is where the news
-					// started by itself: what it is, its kind reads when
-					// it is asked.
+				if _, _, mine := k.candidate(h.link); mine {
+					// An account is where the news started by itself:
+					// what it is, its kind reads when it is asked. A
+					// page of a site a kind knows that names no source,
+					// like any on GitHub, ends the branch unread.
 					suggest(h.link, startedWhy(s.wire, h.from), trailKey(s.item.URL))
 					continue
 				}

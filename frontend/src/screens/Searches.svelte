@@ -21,7 +21,6 @@
   import Empty from "../components/Empty.svelte";
   import Exclusions from "../components/Exclusions.svelte";
   import Failed from "../components/Failed.svelte";
-  import Find from "../components/Find.svelte";
   import Icon from "../components/Icon.svelte";
   import KindPill from "../components/KindPill.svelte";
   import OpenQuestions from "../components/OpenQuestions.svelte";
@@ -213,10 +212,9 @@
           onkeydown={fieldKey}
         />
       </span>
-      <Find from="searches" />
     </span>
   </div>
-  <p class="run-line"><Find line /></p>
+  <p class="run-line"></p>
 
   {#if !page && problem}
     <Failed head="Could not read the searches" why={problem} again={load} report="The searches could not be read" />

@@ -356,10 +356,9 @@ func (k kinds) trace(stories []keptStory, have []store.Source, leave []string) T
 }
 
 // researchedKinds are the kinds of page research found a fact on that
-// teach Find sources where news starts: a repository, a specification,
-// a forum, a dashboard or a blog, never news retold or a post, see
-// research.KindOf.
-var researchedKinds = []string{"repository", "specification", "forum", "dashboard", "blog"}
+// teach Find sources where news starts: a specification, a forum, a
+// dashboard or a blog, never news retold or a post, see research.KindOf.
+var researchedKinds = []string{"specification", "forum", "dashboard", "blog"}
 
 // researched points at the pages research on a kept story found facts
 // on, of the kinds close to where news starts, one point a story, so a
@@ -485,9 +484,9 @@ func deadSites(stories []keptStory) map[string]bool {
 }
 
 // deadKey names the site of link the way a dead site is kept: by its
-// host, or on a host where every source is a path of its own, a
-// repository on GitHub or an account on X, by that path, so one
-// repository read in vain never stands for all of GitHub.
+// host, or on a host where every source is a path of its own, an
+// account on X, by that path, so one account read in vain never stands
+// for all of X.
 func deadKey(link string) string {
 	site := siteOf(link)
 	if site == "" || !pathSources[site] {
@@ -497,21 +496,16 @@ func deadKey(link string) string {
 	if err != nil {
 		return ""
 	}
-	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
-	n := 1
-	if site == "github.com" {
-		n = 2
-	}
-	if len(parts) < n || parts[n-1] == "" {
+	account, _, _ := strings.Cut(strings.Trim(u.Path, "/"), "/")
+	if account == "" {
 		return ""
 	}
-	return site + "/" + strings.ToLower(strings.Join(parts[:n], "/"))
+	return site + "/" + strings.ToLower(account)
 }
 
-// pathSources are the hosts where a source is a path, an account or a
-// repository, and the host itself is no one's site.
+// pathSources are the hosts where a source is an account, a path, and
+// the host itself is no one's site.
 var pathSources = map[string]bool{
-	"github.com":    true,
 	"x.com":         true,
 	"twitter.com":   true,
 	"farcaster.xyz": true,
@@ -587,7 +581,7 @@ type pointed struct {
 
 // start is what the page link, where a story started, points at, with
 // why, how it was found and how much it weighs: a source of a kind that
-// suggests, by its Candidate or Recognise, an account on X too, whose
+// suggests, by its Recognise, an account on X too, whose
 // posts are where news can start, or a site no kind knows, to ask. ok is
 // false for a page of a kind that is not suggested, like a Farcaster
 // channel, or of a site a kind knows without naming a source. Exa's

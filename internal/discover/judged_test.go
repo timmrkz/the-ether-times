@@ -210,6 +210,7 @@ ask the sites sites=1
   ask a site
 read what was found
   read a source kind=feed found=1
+  read a source kind=forum found=1
 `; got != want {
 		t.Errorf("the spans are\n%s\nwant\n%s", got, want)
 	}

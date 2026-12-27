@@ -137,3 +137,21 @@ news, and no issue or merged pull request. A page of one list the user
 named, like ethereum/EIPs/pulls or ethereum/pm/issues, still reads what
 it names, as news. No new item is code from then on, and what this record
 built stays for the briefs that hold code already.
+
+## Later: GitHub is no source at all
+
+On 27 December 2026 the user chose that Collect stops reading GitHub and
+that its repositories leave Sources. Of 6,749 items in the 17 briefs of
+10 to 26 December, 1,474 came from GitHub, and one of the 136 stories in
+those briefs did: "those GitHub repositories are not really news". News
+of a release that matters reaches the app through the other sources.
+
+The kind `GitHub` stays in `internal/collect/kinds.go`, with no reader
+and knowing no link, so what was kept as one is marked removed as the
+app starts, the way every source whose site the app no longer knows is.
+A link to GitHub in a post is still followed, and research still opens
+the pages of GitHub a story leads to. The repositories removed stay in
+the file, so research still knows whose they are, and an older build
+shows them again. A maker's repository the app never read is known from
+the stories kept in the last month, their posts, notes and facts, see
+`repositoryOf` in `internal/discover/places.go`.
