@@ -173,8 +173,9 @@ chosen in Settings:
 4. **What is on screen.** The page, the brief, the tab, the story open,
    the preview, a box that asks, the calendar, the runs of research
    opened, the column a table is sorted by, what Publish and Write are
-   turned to, and a tag a draft may not use now, with why, are a line
-   each time one changes, `shows:`, see `frontend/src/lib/shows.ts`.
+   turned to, a tag a draft may not use now, with why, and the story Back
+   leads to from an earlier brief are a line each time one changes,
+   `shows:`, see `frontend/src/lib/shows.ts`.
 
 So a press followed by none of 2 to 4 changed nothing, and stands out.
 Four things have no line of their own, and their press says enough: a

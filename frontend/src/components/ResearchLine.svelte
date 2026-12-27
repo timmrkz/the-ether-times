@@ -20,10 +20,12 @@
   // and the sidebar's pulsing dot, and the closed line says the same
   // step, as Tim asked on 17 December 2026. Each page read is a link,
   // underlined, and opens in the browser, the run going's too, but for a
-  // story of an earlier brief, which opens on Today. It is a disclosure as
+  // story of an earlier brief, which opens on Today, whose Back comes
+  // back here. It is a disclosure as
   // Finder's list view has it, its chevron pointing right while closed and
   // down while open, the whole width of the pane. A story never researched
   // shows none of it.
+  import { onMount, untrack } from "svelte";
   import { Popover } from "bits-ui";
   import { api, errorText, type ResearchLine } from "../lib/api";
   import { earlier, history, line, shortLink, type Now, type Row } from "../lib/research";
@@ -34,7 +36,14 @@
 
   let { story, research, now }: { story: string; research: ResearchLine | undefined; now: Now } = $props();
 
-  let open = $state(false);
+  // Come back to from a story of an earlier brief, the list is open again
+  // and the link clicked is in view, where he left it, see TodayState's
+  // left.
+  const returned = untrack(() => (today.returned?.story === story ? today.returned.link : ""));
+  today.returned = null;
+  let open = $state(returned !== "");
+  let list = $state<HTMLElement>();
+  onMount(() => list?.querySelector(`[data-link="${CSS.escape(returned)}"]`)?.scrollIntoView({ block: "center" }));
   const words = $derived(line(research, now));
   const rows = $derived(open ? history(research, now.researching ? now.live : undefined) : []);
   const opens = $derived((research?.runs.length ?? 0) > 0 || !!(now.researching && now.live));
@@ -59,7 +68,7 @@
   function visit(link: string) {
     const told = earlier(link);
     if (told) {
-      void today.goTo(told.brief, told.story);
+      void today.goTo(told.brief, told.story, link);
       return;
     }
     api.openReadPage(story, link).catch((e) => toasts.say("today", errorText(e), { report: true }));
@@ -78,10 +87,10 @@
       <div class="head">{@render said()}</div>
     {/if}
     {#if open && opens}
-      <ol class="history">
+      <ol class="history" bind:this={list}>
         <!-- By their place from the foot, since a run adds rows on top. -->
         {#each rows as r, i (r.kind === "now" ? "now" : rows.length - i)}
-          <li class="row {r.kind}" class:answer={r.answer}>
+          <li class="row {r.kind}" class:answer={r.answer} data-link={r.link}>
             <span class="gutter">
               {#if r.up}<span class="up"></span>{/if}
               {#if r.down}<span class="down"></span>{/if}

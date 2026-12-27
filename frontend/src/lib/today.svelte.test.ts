@@ -14,14 +14,19 @@ async function answered() {
   for (const answer of answers.splice(0)) answer();
   await Promise.resolve();
 }
+// Today as the Go side answers for each brief gone to, "" the newest.
+const days = vi.hoisted(() => ({}) as Record<string, () => Today>);
+const chosen = vi.hoisted(() => ({ view: 0 }));
 // Tells the window that a check landed, as the Go side does. Today hears
 // it only in a window, so there is one before it is made.
 const told = vi.hoisted(() => {
   vi.stubGlobal("window", {});
+  vi.stubGlobal("document", { activeElement: null });
   return { preview: () => {} };
 });
 vi.mock("./api", () => ({
   api: {
+    showBrief: (id: string) => Promise.resolve({ ...days[id](), view: ++chosen.view }),
     today: () => (broken.why ? Promise.reject(broken.why) : new Promise(() => {})),
     story: (id: string) => {
       read.push(id);
@@ -333,5 +338,80 @@ describe("the story under the preview", () => {
     today.take(brief({ in_brief: [] }));
     expect(today.open).toBeNull();
     expect(today.previewing).toBe(true);
+  });
+});
+
+// Tim, 27 December 2026: he clicked an earlier brief in what research
+// did, and T brought back whichever story stood at the same place.
+// Last in the file: a brief chosen here leaves no older Today behind it.
+describe("the way back from an earlier brief", () => {
+  const of = (id: string, ids: string[], over: Partial<Today> = {}) => () => brief({ brief: id, in_brief: ids.map((s) => row(s, "brief")), queued: [row("q", "queued")], earlier: true, ...over });
+  const at = () => [today.now?.brief, today.open, today.tab, today.query, today.left.length];
+  beforeEach(async () => {
+    days["27"] = of("27", ["a", "b", "c"], { earlier: false });
+    days[""] = days["27"];
+    days["25"] = of("25", ["k", "l"]);
+    days["24"] = of("24", ["x", "y", "z"]);
+    await today.go("");
+    today.close();
+    today.tab = "brief";
+    today.query = "";
+    today.show("b");
+    await today.goTo("24", "z", "brief:24/z");
+  });
+  afterEach(() => {
+    today.left = [];
+    today.tab = "brief";
+    today.query = "";
+  });
+
+  test("the day opens with the story clicked, and Back brings back the one left", async () => {
+    expect(at()).toEqual(["24", "z", "brief", "", 1]);
+    await today.back();
+    expect(at()).toEqual(["27", "b", "brief", "", 0]);
+    expect(today.returned?.link).toBe("brief:24/z");
+  });
+
+  test("T, the arrows and a closed pane come back to it too", async () => {
+    today.show("x");
+    await today.go("");
+    expect(at()).toEqual(["27", "b", "brief", "", 0]);
+    await today.goTo("24", "z");
+    today.close();
+    await today.go("25");
+    expect(at()).toEqual(["25", null, "brief", "", 1]);
+    await today.go("27");
+    expect(at()).toEqual(["27", "b", "brief", "", 0]);
+  });
+
+  test("the list and the search come back with it", async () => {
+    await today.back();
+    today.tab = "queued";
+    today.query = "q";
+    today.show("q");
+    await today.goTo("24", "z");
+    expect(at()).toEqual(["24", "z", "brief", "", 1]);
+    await today.back();
+    expect(at()).toEqual(["27", "q", "queued", "q", 0]);
+  });
+
+  test("a click on from there goes back one brief at a time, and T all the way", async () => {
+    await today.back();
+    await today.goTo("25", "l");
+    await today.goTo("24", "z");
+    await today.back();
+    expect(at()).toEqual(["25", "l", "brief", "", 1]);
+    await today.goTo("24", "z");
+    await today.go("");
+    expect(at()).toEqual(["27", "b", "brief", "", 0]);
+  });
+
+  test("a story gone meanwhile gives way to the one at its place, and a new brief ends the way back", async () => {
+    days["27"] = of("27", ["a", "c", "d"], { earlier: false });
+    await today.back();
+    expect(at()).toEqual(["27", "d", "brief", "", 0]);
+    await today.goTo("24", "y");
+    today.take(brief({ brief: "28", view: chosen.view, in_brief: [row("m", "brief"), row("n", "brief")] }));
+    expect(at()).toEqual(["28", "n", "brief", "", 0]);
   });
 });

@@ -67,6 +67,7 @@
   $effect(() => shows("brief", t?.brief || "none"));
   $effect(() => shows("tab", today.tab));
   $effect(() => shows("story", today.open ?? "none"));
+  $effect(() => shows("way back", today.left.length ? `to story ${today.left.at(-1)!.story} of ${today.left.at(-1)!.brief}` : "none"));
   $effect(() => shows("preview", today.previewing ? "open" : "closed"));
   // The stories the language model works on now, and what each tab shows
   // of that work, see lib/today.ts.
@@ -289,7 +290,8 @@
       }
       case "newest":
         // T goes to today's brief, the newest, as Today in the sidebar
-        // does, which Tim asked for on 12 December 2026.
+        // does, which Tim asked for on 12 December 2026, and to the story
+        // left there for an earlier brief, see TodayState's left.
         if (!t?.earlier) return;
         void today.go("");
         break;
@@ -376,9 +378,11 @@
       case "close":
         // While one kind is shown, Escape shows every kind again and
         // keeps the words typed, as it does on Sources, and the next one
-        // puts away what is open.
+        // puts away what is open. On an earlier brief opened from what
+        // research did it goes back to the story left.
         if (kind) today.query = withKind(today.query, kind);
         else if (today.previewing) today.preview(false);
+        else if (today.left.length > 0) void today.back();
         else if (id) today.close();
         else return;
         break;

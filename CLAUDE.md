@@ -728,7 +728,11 @@ messages, pull request text, code comments and chat replies.
   only, and Today in the sidebar, or T, brings back the newest. Another brief
   keeps the view: the tab, the preview, and a story open, which gives
   its place to the story at the same place in the same list, or the
-  last of a shorter one. How long the
+  last of a shorter one. A story of an earlier brief opened from what
+  research did brings its whole brief with it, as the user chose on 27
+  December 2026, and Back in the head of its pane, Escape or T bring back
+  the very story left, in its brief, its list and at the line clicked.
+  How long the
   brief takes to read is in the head of the preview of the email,
   beside Publish.
 - Today is where the daily work happens, in two columns: the list of
