@@ -1819,8 +1819,9 @@ try {
   await until((h) => !!document.querySelector(".pane .head .back") && document.querySelector(".today .rows .row.open .headline")?.textContent === h, found);
   await until((log) => /goes on \d+ \w+$/.test(document.querySelector(`${log} .said`)?.textContent ?? ""), log);
   if (await page.locator(`${log} button.head[aria-expanded="false"]`).count()) await page.locator(`${log} button.head`).click();
-  // This day's own story of the same brief stands under it, the group is one.
-  await toldAre(2);
+  // The other one of the same brief is no day before or after it.
+  await toldAre(1);
+  expect(!(await page.locator(`${log} .this`).count()), "a story with one other day offers to be taken out twice");
   expect(/not sent yet/.test(await page.locator(`${log} .told .words`).first().textContent()), "the story of the brief being made does not say it is not sent yet");
   expect(await page.evaluate((log) => document.querySelector(`${log} .history .row`).classList.contains("told"), log), "a later day does not stand on top");
   // Taken out from the day it went out on, and connected there again.
@@ -1828,15 +1829,27 @@ try {
   await page.locator(`${log} .add`).click();
   await until(() => document.querySelectorAll(".connect .hit").length === 1);
   await page.keyboard.press("Enter");
-  await toldAre(2);
-  await press("z");
   await toldAre(1);
+  await press("z");
+  await toldAre(0);
   await press("Shift+Z");
-  await toldAre(2);
+  await toldAre(1);
   await page.locator(".pane .head .back").click();
   await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, newestDate);
   await toldAre(2);
   expect((await toldRows()).includes(found), "a story connected on another day is not in the line here");
+
+  say("Take this story out, at the end of the plus's row and only under the hand, takes the story that is open out of the others at once, which is where a wrong one is met, and its place offers it back");
+  await page.mouse.move(5, 5);
+  const thisOut = page.locator(`${log} .this`);
+  await until((log) => getComputedStyle(document.querySelector(`${log} .this`)).opacity === "0", log);
+  await page.locator(`${log} .foot`).hover();
+  await until((log) => getComputedStyle(document.querySelector(`${log} .this`)).opacity === "1", log);
+  await thisOut.click();
+  await until((log) => document.querySelector(`${log} .foot .gone .what`)?.textContent === "Taken out" && !/continues/.test(document.querySelector(`${log} .said`).textContent), log);
+  await page.locator(`${log} .foot button`, { hasText: "Undo" }).click();
+  await until((log) => /continues/.test(document.querySelector(`${log} .said`).textContent) && !document.querySelector(`${log} .foot .gone`), log);
+  await toldAre(2);
 
   say("Somebody the last brief tagged cannot be tagged again yet: the @ list names them with why, where Tim found on 27 December 2026 only a link to paste, their handle typed is red, and a click on it says why beside the name in the same red, as Tim asked the day after");
   await press("t");

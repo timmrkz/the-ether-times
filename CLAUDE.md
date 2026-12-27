@@ -660,7 +660,9 @@ messages, pull request text, code comments and chat replies.
   drawn in its own face, hangs on the left edge and grows into the
   workspace, because a list pushed back from the edge of the app lines up
   with nothing. A list long enough to search has a search field over
-  its rows, from the same file, never a second list of its own.
+  its rows, from the same file, never a second list of its own. The search
+  that connects a story, `Connect.svelte`, is the one exception, since it lies
+  over the pane and each of its rows is a story to read, in three lines.
 - **One table of rows.** Sources, Tags and Searches are one table,
   `Table.svelte`, as the user asked on 22 December 2026 when Tags could not
   be sorted. A page gives it its columns, each with what it sorts by, and
@@ -888,7 +890,9 @@ messages, pull request text, code comments and chat replies.
   a tie takes a shared name and a like meaning. The user puts right what the
   app missed or got wrong, as they chose the same day: the plus at the foot
   of the line, which says Connect a story only under the hand, opens a search
-  over the pane, and the trash can on a day's row takes that story out.
+  over the pane, and the trash can on a day's row takes that story out. Take
+  this story out, at the end of the plus's row, does it to the one open, once
+  it goes on over three days or more.
   The stories of a running story are one group, nobody links two of its days,
   and the day gives each its place. Every day shows them all, the later ones on
   top with goes on 27 Dec on the closed line, on a brief that went out too,

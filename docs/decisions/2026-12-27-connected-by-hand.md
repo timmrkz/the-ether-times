@@ -100,6 +100,11 @@ internal/research/         Continues, and the ten closest it looked at
   brief on, and never so that two stories they said are apart end up as one.
 - **Taking a story out** says it is apart from each of the others and ties those to
   each other, since it may have been what joined them.
+- **The story open can be the one taken out.** A wrong tie is met on the page of the
+  story that does not belong, and taking the others out there, one by one, would break
+  what is right among them.
+- **Another story of the same day** in the group is named on every day but its own, since
+  it is no day before or after.
 - **Connecting** takes back every "apart" between the two groups.
 - **In `ethertimes.json`**, not a file of its own: an older build keeps what it does not
   know there, `store.Newer`, and one lock holds it.
@@ -107,7 +112,9 @@ internal/research/         Continues, and the ten closest it looked at
   what was said goes with it. One merged into another counts as that one.
 - **Undo works on every brief for these two acts**, and only when one is the last act
   there, since neither changes a brief. Each brief has its own Undo, as before, so a
-  story connected on a day is taken back on that day.
+  story connected on a day is taken back on that day. What then holds of two stories is
+  what the last act still standing said of them, read from the log, so two acts of two
+  days are taken back in any order.
 - **The act says how the app had seen the two**: tied by it or not, their place among
   the ten closest, how close, and whether a name is shared. So what the app misses can
   be counted and learned from by a tool outside it.
@@ -122,9 +129,11 @@ internal/research/         Continues, and the ten closest it looked at
   before.
 - A story with drafts and no research has the line too, saying no runs, since its foot
   is where a story is connected.
-- Two acts on two days about the same stories are undone each on its own day, and an
-  Undo gives back only the pairs its own act changed. So after connecting on one day
-  and taking out on another, an Undo of the first can leave the others as the second
-  made them.
+- It does not yet keep an old number from being told again as new, which the user asked
+  for on the same day. Research picks the earlier stories it reads by how close they are,
+  `research.Related`, and does not look at what is connected. Reading those first is its
+  own change.
+- Opening a story reads what every brief told, about 0.1 ms with 30 briefs,
+  `BenchmarkStoryOfThirtyBriefs`.
 - It was wrong if the user still connects by hand most stories that go on. Then the
   app's own rule is what has to change, and the acts say how.

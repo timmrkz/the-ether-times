@@ -1338,7 +1338,7 @@ func (r *Review) stepHeld(brief string, undo bool) (Step, error) {
 		return Step{}, fmt.Errorf("line %d of the log cannot be undone: %w", d.Seq, err)
 	}
 	if m.Running != nil {
-		_, err = r.say(m.Running.Pairs)
+		err = r.stand(d, m.Running.Pairs, false)
 	} else {
 		err = r.Store.UpdateUnsent(brief, func(b *store.Brief) error { return apply(b, d.Story, ownPlace(b, d, m)) })
 	}
@@ -1388,7 +1388,7 @@ func (r *Review) undoAt(brief string, bk *book, i int) (Step, error) {
 	}
 	st := stepOf(d, m)
 	if m.Running != nil {
-		if _, err := r.say(m.Running.Pairs); err != nil {
+		if err := r.stand(d, m.Running.Pairs, true); err != nil {
 			return Step{}, err
 		}
 	} else if err := r.Store.UpdateUnsent(brief, func(b *store.Brief) error {

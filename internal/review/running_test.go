@@ -100,7 +100,8 @@ func TestTwoRunningStoriesBecomeOne(t *testing.T) {
 	t.Parallel()
 	r, b := days(t, []string{"a", "x"}, []string{"b from a", "y from x"}, []string{"c"})
 	must(t, r.Connect(b[0], "a", b[1], "y"))
-	if got := runShown(t, r, b[0], "x"); got != "y b [x] a" {
+	// a is of the same day, so it is no day before x, and none after.
+	if got := runShown(t, r, b[0], "x"); got != "y b [x]" {
 		t.Errorf("it shows %s", got)
 	}
 }
@@ -127,6 +128,74 @@ func TestAStoryTakenOutIsGoneFromEveryDay(t *testing.T) {
 	is("by way of a third", "d c [a]", "[b]", "d [c] a", "[d] c a")
 	must(t, r.Connect(b[1], "b", b[3], "d"))
 	is("connected again", "d c b [a]", "d c [b] a", "d [c] b a", "[d] c b a")
+}
+
+// On the page of the story that does not belong, that one is taken out and the
+// others stay one, and nothing is said of a story that goes on over no days.
+func TestTheStoryOpenIsTakenOutOfItsRunningStory(t *testing.T) {
+	t.Parallel()
+	r, b := days(t, []string{"a"}, []string{"b from a"}, []string{"c from b"})
+	must(t, r.Disconnect(b[2], "c", b[2], "c"))
+	for i, want := range []string{"b [a]", "[b] a", "[c]"} {
+		if got := runShown(t, r, b[i], string(rune('a'+i))); got != want {
+			t.Errorf("day %d shows %s, want %s", i+1, got, want)
+		}
+	}
+	must(t, r.Disconnect(b[2], "c", b[2], "c"))
+	done := acts(t, r)
+	var m mark
+	if len(done) != 1 || json.Unmarshal(done[0].After, &m) != nil || *m.Running.Seen != (runningSeen{Itself: true, With: "b", Made: true, Place: 1, Close: 0.7, Named: true}) {
+		t.Errorf("the log holds %+v, the last with %+v", done, m.Running)
+	}
+	if _, err := r.Undo(b[2]); err != nil {
+		t.Fatal(err)
+	}
+	if got := runShown(t, r, b[2], "c"); got != "[c] b a" {
+		t.Errorf("after Z it shows %s", got)
+	}
+}
+
+// Each day has its own Undo, so two acts on the same stories are taken back in
+// either order, and only what still stands counts.
+func TestActsOfTwoDaysAreTakenBackInAnyOrder(t *testing.T) {
+	t.Parallel()
+	for name, order := range map[string][]int{"the first first": {0, 1}, "the last first": {1, 0}} {
+		r, b := days(t, []string{"a"}, []string{"b"})
+		must(t, r.Connect(b[0], "a", b[1], "b"))
+		must(t, r.Disconnect(b[1], "b", b[0], "a"))
+		is := func(when, want string) {
+			t.Helper()
+			if got := runShown(t, r, b[0], "a"); got != want {
+				t.Errorf("%s, %s: it shows %s, want %s", name, when, got, want)
+			}
+		}
+		_, err := r.Undo(b[order[0]])
+		must(t, err)
+		is("one back", map[int]string{0: "[a]", 1: "b [a]"}[order[0]])
+		_, err = r.Undo(b[order[1]])
+		must(t, err)
+		is("both back", "[a]")
+		_, err = r.Redo(b[0])
+		must(t, err)
+		is("connected again", "b [a]")
+	}
+}
+
+// What was said of a story since merged into another is taken back by
+// connecting that one, or the two would stay apart for good.
+func TestConnectingTakesBackWhatWasSaidOfAMergedStory(t *testing.T) {
+	t.Parallel()
+	r, b := days(t, []string{"a"}, []string{"b", "m from a"})
+	must(t, r.Disconnect(b[1], "m", b[0], "a"))
+	must(t, r.Merge(b[1], "b", "m"))
+	must(t, r.Connect(b[1], "b", b[0], "a"))
+	if got := runShown(t, r, b[0], "a"); got != "b [a]" {
+		t.Errorf("connected it shows %s", got)
+	}
+	must(t, r.Disconnect(b[1], "b", b[0], "a"))
+	if got := runShown(t, r, b[0], "a"); got != "[a]" {
+		t.Errorf("taken out it shows %s", got)
+	}
 }
 
 // Z takes each act back and Shift Z does it again, on the brief it was made
@@ -266,5 +335,37 @@ func TestTheClosestStoriesAreOfferedFirst(t *testing.T) {
 	want := []string{"l: The headline of l, Its blurb.", "d: Listed as this, ", "k: The headline of k, Its blurb."}
 	if !slices.Equal(is, want) {
 		t.Errorf("it offers %q, want %q", is, want)
+	}
+}
+
+// Opening a story reads which others it goes on from out of every brief kept,
+// here 30 days of 200 stories, 12 of them told.
+func BenchmarkStoryOfThirtyBriefs(b *testing.B) {
+	r, id := briefAt(b, now)
+	for day := range 30 {
+		if err := r.Store.UpdateBrief(id, func(b *store.Brief) error {
+			for i := range 200 {
+				s := drafted(fmt.Sprintf("d%ds%d", day, i))
+				s.Drafts = []store.Draft{{Headline: "The headline of " + s.ID, Blurb: strings.Repeat("A sentence of its blurb. ", 15)}}
+				if b.Stories = append(b.Stories, s); i < 12 {
+					b.Order = append(b.Order, s.ID)
+				}
+			}
+			return nil
+		}); err != nil {
+			b.Fatal(err)
+		}
+		if day < 29 {
+			next, err := r.Store.NewBrief(now.Add(time.Duration(day+1)*24*time.Hour), now)
+			if err != nil {
+				b.Fatal(err)
+			}
+			id = next.ID
+		}
+	}
+	for b.Loop() {
+		if _, err := r.Story(id, "d29s1"); err != nil {
+			b.Fatal(err)
+		}
 	}
 }

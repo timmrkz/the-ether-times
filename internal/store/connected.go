@@ -11,7 +11,8 @@ import (
 // queued into the next brief keeps its ID, so what was said follows it.
 //
 // What research finds stays with the story, Research.Continues, and which
-// stories are one is worked out from both, see review.Running. It is kept here
+// stories are one is worked out from both, see running.go in
+// internal/review. It is kept here
 // and not in a brief, since it is of two briefs, and one that went out never
 // changes. See docs/decisions/2026-12-27-connected-by-hand.md.
 type Connected struct {

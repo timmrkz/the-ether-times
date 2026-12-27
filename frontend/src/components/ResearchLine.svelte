@@ -30,7 +30,10 @@
   // and at its foot a plus that says Connect a story under the hand and opens
   // the search over the pane, Connect.svelte, as Tim chose on 27 December 2026.
   // The trash can at the end of a day's row takes that story out of the running
-  // story on every day, and its place offers it back. It is the same on a brief
+  // story on every day, and its place offers it back. Beside the plus, once the
+  // story goes on over three days or more, Take this story out does it to the
+  // one that is open: a wrong tie is met on the page of the story that does not
+  // belong, where taking out the others would break what is right among them. It is the same on a brief
   // that went out and on an earlier one, so a running story is put right from
   // any of its days. A story with no draft and no research shows none of it.
   import { untrack } from "svelte";
@@ -60,7 +63,11 @@
   const same = (a: Continued, b: Continued) => a.brief === b.brief && a.story === b.story;
   const left = $derived(gone.filter((g) => !of[g.when]?.some((t) => same(t, g.told))));
   const withGone = (when: keyof Running) => [...(of[when] ?? []), ...left.filter((g) => g.when === when).map((g) => g.told)].sort((a, b) => b.brief.localeCompare(a.brief));
-  const running = $derived({ later: withGone("later"), earlier: withGone("earlier") });
+  // The other days as they stood while the story open was just taken out of them.
+  let alone = $state.raw<{ was: Required<Running>; act?: number } | null>(null);
+  const apart = $derived(alone && !of.later?.length && !of.earlier?.length ? alone : null);
+  const running = $derived(apart?.was ?? { later: withGone("later"), earlier: withGone("earlier") });
+  const days = $derived((of.later?.length ?? 0) + (of.earlier?.length ?? 0));
   const rows = $derived(open ? history(research, now.researching ? now.live : undefined, new Date(), running) : []);
   // Where the runs end, since a run adds its rows on top.
   const foot = $derived(rows.length - running.earlier.length);
@@ -69,6 +76,10 @@
   async function takeOut(told: Continued) {
     const when = of.later?.some((t) => same(t, told)) ? "later" : "earlier";
     if (await today.disconnect(story, told.brief, told.story)) gone = [...gone.filter((g) => !same(g.told, told)), { told, when, act: today.now?.last }];
+  }
+  async function takeThisOut() {
+    const was = { later: of.later ?? [], earlier: of.earlier ?? [] };
+    if (await today.disconnect(story, today.now?.brief ?? "", story)) alone = { was, act: today.now?.last };
   }
   const ended = (told: Continued) => (gone = gone.filter((g) => !same(g.told, told)));
 
@@ -138,16 +149,25 @@
               >{#if r.whole}{@render brief(r)}{:else if r.link}<button class="link page" data-log={r.told ? "A story of another day" : "A page research read"} onclick={() => visit(r.link, r.told)}>{r.words}</button
                 >{:else}<span class="name">{r.words}</span>{/if}{#if r.more}<span class="more">{` · ${r.more}`}</span>{/if}</span
             >
-            {#if r.told}
-              <button class="quiet away" aria-label="Remove" data-log="Take a story out of the running story" onclick={() => takeOut(r.told!)}><Icon name="trash" size={14} /></button>
+            {#if r.told && !apart}
+              <button class="quiet away" aria-label={`Remove the story of ${r.time}`} data-log="Take a story out of the running story" onclick={() => takeOut(r.told!)}><Icon name="trash" size={14} /></button>
             {/if}
           </li>
           {/if}
         {/each}
         <li class="foot">
+          {#if apart}
+            <div class="out">
+              <Removed what="Taken out" drain={newsShows} back={!!apart.act && apart.act === today.now?.last} onputback={() => today.step("undo")} onend={() => (alone = null)} />
+            </div>
+          {:else}
           <button class="add" data-log="Connect a story" aria-haspopup="dialog" aria-expanded={connecting} bind:this={plus} onclick={() => (connecting = true)}
             ><span class="gutter">{#if rows.length > 0}<span class="up"></span>{/if}<span class="plane"><Icon name="plus" size={12} /></span></span><span class="say">Connect a story</span></button
           >
+          {#if days > 1}
+            <button class="quiet this" data-log="Take this story out of the running story" onclick={takeThisOut}><span>Take this story out</span><Icon name="trash" size={14} /></button>
+          {/if}
+          {/if}
         </li>
       </ol>
     {/if}
@@ -348,6 +368,7 @@
 
   /* One taken out keeps its place, as high as the row it was. */
   .out {
+    flex: 1;
     --card-h: 24px;
     --control-h: 20px;
     display: block;
@@ -375,6 +396,28 @@
 
   .add .up {
     height: 5px;
+  }
+
+  /* At the end of the plus's row, as the trash can of every row stands last. */
+  .this {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    margin-left: auto;
+    padding: 0 5px;
+    font-size: var(--size-s);
+    opacity: 0;
+  }
+
+  .foot:hover .this,
+  .foot:hover .say,
+  .this:focus-visible {
+    opacity: 1;
+  }
+
+  .this:hover {
+    color: var(--err);
   }
 
   .add:hover,

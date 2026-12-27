@@ -1186,7 +1186,7 @@ const Answers = {
       case "Disconnect":
         return stubAct(() => {
           const st = stubById(String(args[0]));
-          st.earlier = st.earlier?.filter((t) => t.story !== args[2]);
+          st.earlier = args[2] === st.id ? [] : st.earlier?.filter((t) => t.story !== args[2]);
         });
       case "PickDraft":
         return stubAct(() => {

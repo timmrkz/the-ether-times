@@ -455,7 +455,7 @@ func (s *EtherTimes) Connect(id, in, other string) (review.Today, error) {
 }
 
 // Disconnect takes the story other of the brief in out of the running story
-// the story id is in, see review.Disconnect.
+// the story id is in, or id itself, see review.Disconnect.
 func (s *EtherTimes) Disconnect(id, in, other string) (review.Today, error) {
 	return s.acted(s.review.Disconnect(s.shown(), id, in, other))
 }
@@ -582,9 +582,10 @@ func (s *EtherTimes) RedoAct() (review.Today, error) {
 	return s.acted(err)
 }
 
-// checkStep checks the user's words of the story of st again.
+// checkStep checks the user's words of the story of st again, which connecting
+// two stories left as they were.
 func (s *EtherTimes) checkStep(st review.Step) {
-	if st.Did() && st.Story != "" {
+	if st.Did() && st.Story != "" && !st.OfRunning() {
 		s.checkWords(s.shown(), st.Story)
 	}
 }

@@ -8,6 +8,10 @@
   // headline answers it, in pieces too, before those whose blurb holds it, see
   // lib/match.ts. The arrow keys and Return pick one, and Escape or a press
   // beside it closes the search alone.
+  //
+  // It is no Pick, the app's one list, on purpose: that list hangs on its
+  // trigger, a line a row, and this one is a page of stories to read, two lines
+  // of words each, over the middle of the pane.
   import { onMount, untrack } from "svelte";
   import { api, errorText, type Connectable } from "../lib/api";
   import { offered } from "../lib/connect";
@@ -74,13 +78,13 @@
 
 <div class="over"></div>
 <div class="connect panel" bind:this={box} role="dialog" aria-label="Connect a story" tabindex="-1" onkeydown={key}>
-  <SearchField bind:value={typed} bind:field placeholder="Search the stories of other days" aria-label="Search the stories of other days" aria-controls="connectable" />
+  <SearchField bind:value={typed} bind:field placeholder="Search the stories of other days" aria-label="Search the stories of other days" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="connectable" aria-activedescendant={hits.length > 0 ? `connectable-${lit}` : undefined} />
   {#if problem}
     <Failed head="Could not read the stories" why={problem} again={read} report="The stories to connect could not be read" />
   {:else}
     <div class="list" id="connectable" role="listbox" aria-label="Stories of other days" bind:this={list}>
       {#each hits as h, i (`${h.of.brief}/${h.of.story}`)}
-        <button class="hit" class:lit={i === lit} role="option" aria-selected={i === lit} tabindex="-1" data-log="A story to connect" onpointermove={() => (lit = i)} onclick={() => pick(h.of)}>
+        <button id={`connectable-${i}`} class="hit" class:lit={i === lit} role="option" aria-selected={i === lit} tabindex="-1" data-log="A story to connect" onpointermove={() => (lit = i)} onclick={() => pick(h.of)}>
           <span class="top"><span class="headline">{@render words(h.of.headline, h.headline)}</span><span class="day num">{dayOfBrief(h.of.brief)}</span></span>
           <span class="blurb">{@render words(h.of.blurb, h.blurb)}</span>
         </button>
