@@ -264,8 +264,8 @@ Design 4.
   and active addresses of 14 chains, `chainNodes`, each from its free
   public node. It reads blocks spread over the days the number compares,
   or over the one day that made the change, until about 1,600
-  transactions of either time are read, half of that of Arbitrum and
-  Mantle. It says which contracts were called more and which less, by name
+  transactions of either time are read, half of that of the
+  four chains with a pace, see below. It says which contracts were called more and which less, by name
   where Sourcify or DefiLlama has one, from the receipts of up to 200
   transactions of either time whether they traded, moved tokens, failed
   or left nothing, and which accounts sent much of it.
@@ -314,7 +314,16 @@ Design 4.
 - Left out: Starknet, Aztec, Paradex, Lighter and other chains that are no
   EVM chain, and BOB and Scroll, too quiet for what a free node gives in
   25 s.
-- It costs 5 to 9 s from the cloud with the other pages, 16 to 25 s on
-  Arbitrum, 24 s on Robinhood Chain and 26 s on Mantle, only for
-  research of a data story of a chain. The chain is read for 25 s at the
-  most.
+- It costs 5 to 9 s from the cloud with the other pages, 16 s on
+  Robinhood Chain, 23 s on Arbitrum and 26 s on Mantle, one run each,
+  only for research of a data story of a chain. The chain is read for
+  25 s at the most.
+- The nodes are public and free, and they know the user's address, which
+  they may block for a while when it asks too much. The user asked about
+  that on 27 December 2026. One research makes 20 to 134 calls to one
+  node. Arbitrum's, Base's, Mantle's and Robinhood Chain's refused some
+  of them, so those four are asked a call at a time, at a `pace` just
+  under what they gave. A run of each then had 1 call refused in all,
+  after 131 before. Any node that refuses is left alone for 1, 2 and
+  4 s, by every call of that research, and when it refuses once more it
+  is asked nothing more until the next research.

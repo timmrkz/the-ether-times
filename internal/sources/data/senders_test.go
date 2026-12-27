@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -377,10 +378,10 @@ func TestAPageCutShortSaysSoInTheLog(t *testing.T) {
 // time is over before anything is said of what the transactions did.
 func TestLessIsReadOfASlowNode(t *testing.T) {
 	c := madeUp{func(n int64, _ time.Time) []madeTx { return slices.Repeat([]madeTx{usual(n)}, 40) }}
-	ask := nodeAsker(func(_ string, body []byte) ([]byte, error) { return []byte(c.answer(t, string(body))), nil }, "", nil)
-	for slow, want := range map[bool]int{false: 1600, true: 800} {
-		if got := len(sampleOf(ask, chainNode{batch: 5, slow: slow}, 1, 1000).txs); got != want {
-			t.Errorf("slow %v: it read %d transactions, want %d", slow, got, want)
+	ask := nodeAsker(func(_ string, body []byte) ([]byte, error) { return []byte(c.answer(t, string(body))), nil }, "", 0, nil)
+	for pace, want := range map[int]int{0: 1600, 30: 800} {
+		if got := len(sampleOf(ask, chainNode{batch: 5, pace: pace}, 1, 1000).txs); got != want {
+			t.Errorf("pace %d: it read %d transactions, want %d", pace, got, want)
 		}
 	}
 }
@@ -487,7 +488,7 @@ func TestAFewReceiptsAreNotTold(t *testing.T) {
 	for most, want := range map[int]bool{30: false, 200: true} {
 		var mu sync.Mutex
 		left := most
-		node := nodeAsker(func(_ string, body []byte) ([]byte, error) { return []byte(c.answer(t, string(body))), nil }, "", nil)
+		node := nodeAsker(func(_ string, body []byte) ([]byte, error) { return []byte(c.answer(t, string(body))), nil }, "", 0, nil)
 		ask := func(method string, params []string) []json.RawMessage {
 			mu.Lock()
 			defer mu.Unlock()
@@ -704,7 +705,7 @@ func TestWhatANodeRefusesIsAskedAgain(t *testing.T) {
 				calls++
 				s, err := tc.answer(calls-1, string(body))
 				return []byte(s), err
-			}, "https://node.example", func(d time.Duration) error { waits = append(waits, d); return nil })
+			}, "https://node.example", 0, func(d time.Duration) error { waits = append(waits, d); return nil })
 			var got []string
 			for _, raw := range ask("eth_x", []string{`["p0"]`, `["p1"]`}) {
 				got = append(got, string(raw))
@@ -713,6 +714,66 @@ func TestWhatANodeRefusesIsAskedAgain(t *testing.T) {
 				t.Errorf("it gave %q after %v, want %q after %v", got, waits, tc.want, tc.waits)
 			}
 		})
+	}
+}
+
+// A node that refuses for good is asked four calls in all and never again,
+// however many want to ask it, since one that asks on gets its address
+// blocked.
+func TestANodeThatKeepsRefusingIsLeftAlone(t *testing.T) {
+	var calls atomic.Int32
+	var waits []time.Duration
+	ask := nodeAsker(func(string, []byte) ([]byte, error) {
+		calls.Add(1)
+		return nil, sources.ErrLimited
+	}, "https://node.example", 0, func(d time.Duration) error { waits = append(waits, d); return nil })
+	together(8, 4, func(int) { ask("eth_x", []string{`["p"]`}) })
+	was := calls.Load()
+	ask("eth_x", []string{`["p"]`})
+	// Four at once may each be refused in each of the four rounds.
+	if was > 16 || calls.Load() != was || !slices.Equal(waits, limitWaits) {
+		t.Errorf("it asked %d times and then %d more, after %v", was, calls.Load()-was, waits)
+	}
+}
+
+// Two calls refused beside each other wait once, and not one after the
+// other, which would spend two of the three waits on one refusal.
+func TestCallsANodeRefusedTogetherWaitOnce(t *testing.T) {
+	var both sync.WaitGroup
+	both.Add(2)
+	var calls atomic.Int32
+	var waits []time.Duration
+	ask := nodeAsker(func(string, []byte) ([]byte, error) {
+		if calls.Add(1) > 2 {
+			return []byte(`[{"id":0,"result":"a"}]`), nil
+		}
+		both.Done()
+		both.Wait()
+		return nil, sources.ErrLimited
+	}, "https://node.example", 0, func(d time.Duration) error { waits = append(waits, d); return nil })
+	together(2, 2, func(int) {
+		if got := ask("eth_x", []string{`["p"]`}); string(got[0]) != `"a"` {
+			t.Errorf("it gave %s", got)
+		}
+	})
+	if !slices.Equal(waits, limitWaits[:1]) {
+		t.Errorf("it waited %v", waits)
+	}
+}
+
+// A node with a pace is asked a call at a time, each held for as long as
+// its answers take at that pace.
+func TestANodeIsAskedAtItsPace(t *testing.T) {
+	var at, most atomic.Int32
+	var waits []time.Duration
+	ask := nodeAsker(func(string, []byte) ([]byte, error) {
+		most.Store(max(most.Load(), at.Add(1)))
+		defer at.Add(-1)
+		return []byte(`[{"id":0,"result":"a"},{"id":1,"result":"b"}]`), nil
+	}, "https://node.example", 20, func(d time.Duration) error { waits = append(waits, d); return nil })
+	together(6, 3, func(int) { ask("eth_x", []string{`["p"]`, `["q"]`}) })
+	if most.Load() != 1 || !slices.Equal(waits, slices.Repeat([]time.Duration{100 * time.Millisecond}, 6)) {
+		t.Errorf("%d calls at once, held for %v", most.Load(), waits)
 	}
 }
 
@@ -728,7 +789,7 @@ func FuzzNodeAnswers(f *testing.F) {
 	}
 	f.Add([]byte(`[{"id":0,"result":{"number":"0x7fffffffffffffff","timestamp":"0x1","transactions":[{"hash":"0x","from":"0x","to":null}]}}]`))
 	f.Fuzz(func(t *testing.T, body []byte) {
-		ask := nodeAsker(func(string, []byte) ([]byte, error) { return body, nil }, "", func(time.Duration) error { return context.Canceled })
+		ask := nodeAsker(func(string, []byte) ([]byte, error) { return body, nil }, "", 0, func(time.Duration) error { return context.Canceled })
 		get := func(string) ([]byte, error) { return body, nil }
 		const oracle = "0xe844701934d9c6085b292e428f41b911cc0b3872"
 		if l := labelsOf(get, 42161, []string{oracle}); len(l) > 0 && !strings.Contains(l[oracle], oracle) {

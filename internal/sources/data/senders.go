@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"ethertimes/engine/num"
@@ -43,10 +44,12 @@ type chainNode struct {
 	// receipts is the node asked for what became of a transaction, where
 	// node keeps that for the last days alone.
 	receipts string
-	// slow is a node that gives so few answers a second that half as much
-	// is read of it, so that what became of the transactions is still read
-	// before sendersWait is over: Arbitrum's gives about 30.
-	slow bool
+	// pace is how many answers a second are asked of a node that refused
+	// calls when it was asked for more, just under what it gave on 27
+	// December 2026. Half as much is read of it, so that what became of
+	// the transactions is still read before sendersWait is over. 0 is a
+	// node that refused none.
+	pace int
 }
 
 // chainNodes is the chains whose blocks can be read, by their key on
@@ -55,20 +58,20 @@ type chainNode struct {
 // here, and nor is one too quiet to sample, like BOB, with a transaction in 22
 // blocks, or Scroll. The addresses are fixed: an answer never says which host is asked.
 var chainNodes = map[string]chainNode{
-	"arbitrum":   {42161, "https://arb1.arbitrum.io/rpc", 30, "arbitrum", "https://arbiscan.io", "", true},
-	"base":       {8453, "https://mainnet.base.org", 5, "base", "https://basescan.org", "", false},
-	"celo":       {42220, "https://forno.celo.org", 10, "celo", "https://celoscan.io", "", false},
-	"ethereum":   {1, "https://ethereum-rpc.publicnode.com", 3, "ethereum", "https://etherscan.io", "https://rpc.mevblocker.io", false},
-	"fraxtal":    {252, "https://rpc.frax.com", 30, "fraxtal", "https://fraxscan.com", "", false},
-	"gnosis":     {100, "https://rpc.gnosischain.com", 10, "xdai", "https://gnosisscan.io", "", false},
-	"ink":        {57073, "https://rpc-gel.inkonchain.com", 10, "ink", "https://explorer.inkonchain.com", "", false},
-	"linea":      {59144, "https://rpc.linea.build", 30, "linea", "https://lineascan.build", "", false},
-	"mantle":     {5000, "https://rpc.mantle.xyz", 30, "mantle", "https://mantlescan.xyz", "", true},
-	"optimism":   {10, "https://mainnet.optimism.io", 10, "optimism", "https://optimistic.etherscan.io", "", false},
-	"robinhood":  {4663, "https://rpc.mainnet.chain.robinhood.com", 30, "robinhood", "https://robinhoodchain.blockscout.com", "", false},
-	"unichain":   {130, "https://mainnet.unichain.org", 10, "unichain", "https://uniscan.xyz", "", false},
-	"worldchain": {480, "https://worldchain-mainnet.g.alchemy.com/public", 10, "wc", "https://worldscan.org", "", false},
-	"zksync_era": {324, "https://mainnet.era.zksync.io", 100, "era", "https://explorer.zksync.io", "", false},
+	"arbitrum":   {42161, "https://arb1.arbitrum.io/rpc", 30, "arbitrum", "https://arbiscan.io", "", 28},
+	"base":       {8453, "https://mainnet.base.org", 5, "base", "https://basescan.org", "", 20},
+	"celo":       {42220, "https://forno.celo.org", 10, "celo", "https://celoscan.io", "", 0},
+	"ethereum":   {1, "https://ethereum-rpc.publicnode.com", 3, "ethereum", "https://etherscan.io", "https://rpc.mevblocker.io", 0},
+	"fraxtal":    {252, "https://rpc.frax.com", 30, "fraxtal", "https://fraxscan.com", "", 0},
+	"gnosis":     {100, "https://rpc.gnosischain.com", 10, "xdai", "https://gnosisscan.io", "", 0},
+	"ink":        {57073, "https://rpc-gel.inkonchain.com", 10, "ink", "https://explorer.inkonchain.com", "", 0},
+	"linea":      {59144, "https://rpc.linea.build", 30, "linea", "https://lineascan.build", "", 0},
+	"mantle":     {5000, "https://rpc.mantle.xyz", 30, "mantle", "https://mantlescan.xyz", "", 35},
+	"optimism":   {10, "https://mainnet.optimism.io", 10, "optimism", "https://optimistic.etherscan.io", "", 0},
+	"robinhood":  {4663, "https://rpc.mainnet.chain.robinhood.com", 30, "robinhood", "https://robinhoodchain.blockscout.com", "", 24},
+	"unichain":   {130, "https://mainnet.unichain.org", 10, "unichain", "https://uniscan.xyz", "", 0},
+	"worldchain": {480, "https://worldchain-mainnet.g.alchemy.com/public", 10, "wc", "https://worldscan.org", "", 0},
+	"zksync_era": {324, "https://mainnet.era.zksync.io", 100, "era", "https://explorer.zksync.io", "", 0},
 }
 
 // sendersKinds is the kinds of place whose number the transactions of a
@@ -155,22 +158,73 @@ type nodeAsk = func(method string, params []string) []json.RawMessage
 // limit of requests is asked again: they count by the second.
 var limitWaits = []time.Duration{time.Second, 2 * time.Second, 4 * time.Second}
 
-// nodeAsker is how the node is asked with post. What it refuses, as those
-// of Arbitrum and Mantle do after some calls at once, it is asked
-// again after each of limitWaits, until wait says the time is over.
-func nodeAsker(post func(string, []byte) ([]byte, error), node string, wait func(time.Duration) error) nodeAsk {
+// nodeAsker is how the node is asked with post, where it has a pace at
+// most so many answers a second, a call at a time. When it refuses one
+// for its limit, no other call goes to it until the next of limitWaits
+// has passed, and what it refused is asked again. One it refuses after
+// the last of them is the end: it is asked nothing more, since the
+// node knows the user's address, and one that asks on is what gets
+// blocked. wait says when the time is over.
+func nodeAsker(post func(string, []byte) ([]byte, error), node string, pace int, wait func(time.Duration) error) nodeAsk {
+	// held is locked by a wait, and read locked by a call, so a call on
+	// its way ends before a wait begins.
+	var held sync.RWMutex
+	// waited is how many of limitWaits have passed, and done that the
+	// node is asked nothing more.
+	waited, done := 0, false
+	one := func(method string, ask []string) (got []json.RawMessage, refused []int, since int, ok bool) {
+		if pace == 0 {
+			held.RLock()
+			defer held.RUnlock()
+			if done {
+				return nil, nil, 0, false
+			}
+			got, refused = askChain(post, node, method, ask)
+			return got, refused, waited, true
+		}
+		held.Lock()
+		defer held.Unlock()
+		if done {
+			return nil, nil, 0, false
+		}
+		atOnce(func() { got, refused = askChain(post, node, method, ask) }, func() {
+			if wait(time.Duration(len(ask))*time.Second/time.Duration(pace)) != nil {
+				done = true
+			}
+		})
+		return got, refused, waited, true
+	}
+	// after says whether to ask again what was refused, once the wait for
+	// it is over. since is how many waits there were when it was asked:
+	// one more by now is the wait of a call refused beside it.
+	after := func(since int) bool {
+		held.Lock()
+		defer held.Unlock()
+		if done || waited > since {
+			return !done
+		}
+		if waited == len(limitWaits) || wait(limitWaits[waited]) != nil {
+			done = true
+			return false
+		}
+		waited++
+		return true
+	}
 	return func(method string, params []string) []json.RawMessage {
 		out := make([]json.RawMessage, len(params))
 		left := make([]int, len(params))
 		for i := range left {
 			left[i] = i
 		}
-		for try := 0; ; try++ {
+		for {
 			ask := make([]string, len(left))
 			for i, k := range left {
 				ask[i] = params[k]
 			}
-			got, refused := askChain(post, node, method, ask)
+			got, refused, since, ok := one(method, ask)
+			if !ok {
+				return out
+			}
 			for i, raw := range got {
 				out[left[i]] = raw
 			}
@@ -178,7 +232,7 @@ func nodeAsker(post func(string, []byte) ([]byte, error), node string, wait func
 			for i, k := range refused {
 				again[i] = left[k]
 			}
-			if left = again; len(left) == 0 || try == len(limitWaits) || wait(limitWaits[try]) != nil {
+			if left = again; len(left) == 0 || !after(since) {
 				return out
 			}
 		}
@@ -236,7 +290,7 @@ func askChain(post func(string, []byte) ([]byte, error), node, method string, pa
 
 // enough is how much of most is read of the chain.
 func (c chainNode) enough(most int) int {
-	if c.slow {
+	if c.pace > 0 {
 		return most / 2
 	}
 	return most
@@ -535,7 +589,11 @@ func senders(ctx context.Context, client *http.Client, host, kind, subject strin
 	defer stop()
 	get, post := askers(within, client)
 	wait := func(d time.Duration) error { return sleep(within, d) }
-	ask := nodeAsker(post, c.node, wait)
+	ask := nodeAsker(post, c.node, c.pace, wait)
+	receipts := ask
+	if c.receipts != "" {
+		receipts = nodeAsker(post, c.receipts, 0, wait)
+	}
 	_, newest, ok := readMined(ask("eth_getBlockByNumber", []string{`["latest",false]`})[0])
 	if !ok {
 		return store.Linked{}, sendersNoAnswer
@@ -554,7 +612,7 @@ func senders(ctx context.Context, client *http.Client, host, kind, subject strin
 	if m := chainTold.FindStringSubmatch(it.Title); m != nil {
 		name = m[1]
 	}
-	page, how = sendersPage(get, nodeAsker(post, cmp.Or(c.receipts, c.node), wait), c, name, w, before, now, kind == "daa", it)
+	page, how = sendersPage(get, receipts, c, name, w, before, now, kind == "daa", it)
 	if how == sendersRead && within.Err() != nil {
 		how = sendersInPart
 	}
