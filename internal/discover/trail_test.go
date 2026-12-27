@@ -116,8 +116,9 @@ func trailFinderOf(t *testing.T, srv *httptest.Server, items []store.Item, group
 // way: the model reads each page and names the links it cites, and only
 // those are followed. Every site on the way is suggested and asked at
 // once, as the user asked on 16 December 2026, each saying how it was
-// reached. A page of other news ends its branch, and a trail followed to its end
-// is not followed again within the month.
+// reached. A page of other news ends its branch, and so does one on GitHub,
+// unread and not suggested. A trail followed to its end is not followed
+// again within the month.
 func TestAWiresTrailIsFollowedToWhereItsNewsStarted(t *testing.T) {
 	t.Parallel()
 	const (
@@ -129,18 +130,19 @@ func TestAWiresTrailIsFollowedToWhereItsNewsStarted(t *testing.T) {
 		beyond  = "https://beyond.example.com/never/read"
 		ad      = "https://ads.example.com/buy/now"
 		related = "https://related.example.com/stories/other"
+		code    = "https://github.com/client/node/releases/tag/v2"
 	)
 	srv, asked := trailSite(t, map[string]trailPage{
 		wire:   {"USD1 is fully backed, the regulator says", []trailLink{{ad, "Buy tokens now"}, {related, "read our other story"}, {retold, "as cryptonews reported"}}},
 		retold: {"USD1 depegs, then the regulator speaks", []trailLink{{again, "bsc.news said"}, {other, "markets moved today"}}},
-		again:  {"The regulator says USD1 is fully backed", []trailLink{{senate, "at the hearing on Tuesday"}, {retold, "as cryptonews reported"}}},
+		again:  {"The regulator says USD1 is fully backed", []trailLink{{senate, "at the hearing on Tuesday"}, {code, "in its release"}, {retold, "as cryptonews reported"}}},
 		senate: {"Oversight of prudential regulators", nil},
 		other:  {"Markets today, all of them", []trailLink{{beyond, "never read past other news"}}},
 	})
 	m := &modelStandIn{
 		verdicts: map[string]stories.Verdict{senate: stories.Origin, other: stories.Unrelated},
 		picks: map[string][]string{
-			wire: {"cryptonews"}, retold: {"bsc.news", "markets"}, again: {"hearing"}, other: {"never read"},
+			wire: {"cryptonews"}, retold: {"bsc.news", "markets"}, again: {"hearing", "release"}, other: {"never read"},
 		},
 	}
 	f, briefs, have := trailFinder(t, srv, []store.Item{{ID: "wired", Source: 1, At: now.Add(-time.Hour), URL: wire, Title: "USD1 is fully backed"}}, m)
@@ -180,6 +182,9 @@ func TestAWiresTrailIsFollowedToWhereItsNewsStarted(t *testing.T) {
 	}
 	if !slices.Equal(sites, want) {
 		t.Fatalf("found %+v, want %+v", sites, want)
+	}
+	if len(got.Sources) != 0 {
+		t.Fatalf("found %+v, want nothing on GitHub", got.Sources)
 	}
 	for _, s := range got.Sites {
 		if !(kinds{f.Kinds}).dueSite(s, nil, nil) {

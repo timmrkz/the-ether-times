@@ -91,7 +91,7 @@ type Item struct {
 	Measure string  `json:"measure,omitempty"`
 	Moved   float64 `json:"moved,omitempty"`
 	// Code says the item is a change to code: a pull request merged or an
-	// issue opened in a repository read whole, set by the GitHub reader.
+	// issue opened in a repository read whole, set until 21 December 2026.
 	// A list Tim named on its own, a repository's pull requests or its
 	// issues alone like EIPs or the calls' agendas, is news, and so is a
 	// release. Changes to code group only with each other, and a story of

@@ -14,7 +14,7 @@ and updates. The spec is the Claude Doc the user wrote it in, and the
 mockups are the artifacts made from `docs/mockups/`.
 
 The chain runs on its own up to one decision point, the user's review:
-collect new posts from curated X accounts, forums, GitHub, feeds,
+collect new posts from curated X accounts, forums, feeds,
 Farcaster and a few Exa searches, group the items about the same thing
 into one story, judge every story but changes to code with the local language model, so
 Rejected lists them the best first, let the user take into the brief
@@ -599,7 +599,7 @@ messages, pull request text, code comments and chat replies.
   rule only ever moves forward, never past where the work stands and
   back. Nothing pulses, shimmers or bounces, but for three things the user
   asked for. One is the dot in the sidebar on a page with work running
-  out of sight, Updates, Settings, Sources, Searches or Today, `.dot.busy` in
+  out of sight, Updates, Settings, Sources or Today, `.dot.busy` in
   `app.css`,
   whose ring widens and fades, and the same dot before the line on
   Updates while a build is looked for, downloading or being built, and

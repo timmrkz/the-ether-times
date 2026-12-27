@@ -150,7 +150,7 @@ func started(t *testing.T, e *exaStandIn, budget string) (*Finder, *store.Store,
 // Each story of a brief that went out is asked where it started, from
 // three days before its first item to a day after. The earliest page's
 // site is asked what it is and suggested as found by Exa, ahead of the
-// briefs' own links to it, and a repository is suggested as it is. A
+// briefs' own links to it, and a forum is suggested as it is. A
 // story that started at a source the app reads suggests nothing. What
 // the searches cost is kept with how the run ended.
 func TestWhereAStoryStartedIsSuggested(t *testing.T) {
@@ -161,7 +161,7 @@ func TestWhereAStoryStartedIsSuggested(t *testing.T) {
 		{Link: blog + "/posts/started-here", At: now.Add(-3 * 24 * time.Hour)},
 		{Link: "https://later.example.org/retold", At: now.Add(-2 * 24 * time.Hour)},
 	}
-	e.answers["New client"] = []sources.Origin{{Link: "https://github.com/origin/client/releases/tag/v1.0.0", At: now.Add(-2 * 24 * time.Hour)}}
+	e.answers["New client"] = []sources.Origin{{Link: "https://forum-origin.example.com/latest.rss", At: now.Add(-2 * 24 * time.Hour)}}
 	var told []Progress
 	res, err := f.Find(context.Background(), func(p Progress) { told = append(told, p) })
 	if err != nil {
@@ -177,7 +177,7 @@ func TestWhereAStoryStartedIsSuggested(t *testing.T) {
 	got := suggested(st)
 	for key, why := range map[string]string{
 		"feed " + strings.ToLower(blog) + "/feed.xml": "“Blob streaming” started here, in the brief of 9 December",
-		"github https://github.com/origin/client":     "“New client” started here, in the brief of 9 December",
+		"forum https://forum-origin.example.com":      "“New client” started here, in the brief of 9 December",
 	} {
 		s, ok := got[key]
 		if !ok {
@@ -188,8 +188,8 @@ func TestWhereAStoryStartedIsSuggested(t *testing.T) {
 			t.Errorf("%s: found by %q, why %q", key, s.By, s.Why)
 		}
 	}
-	if s := got["github https://github.com/newclient/node"]; s.By != ByBriefs {
-		t.Errorf("the briefs' repository is found by %q", s.By)
+	if s := got["forum https://forum-newclient.example.com"]; s.By != ByBriefs {
+		t.Errorf("the briefs' forum is found by %q", s.By)
 	}
 	if res.Searched != 2 || res.Spent != 14_000 {
 		t.Errorf("result %+v, want two searches of 0.7 cents", res)
@@ -331,42 +331,16 @@ func (r *items) Read(_ context.Context, req sources.Request) (sources.Result, er
 	return sources.Result{Items: r.has[req.Source.Address]}, nil
 }
 
-// reading is the fixture with the key of GitHub saved and the
-// repositories read by r.
+// reading is the fixture with the forums read by r.
 func reading(t *testing.T, r *items) (*Finder, *store.Store) {
 	t.Helper()
 	srv, _ := site(t)
 	st, _ := fixture(t, srv.URL)
 	table := collect.Readers(srv.Client())
-	gh := table[store.KindGitHub]
-	gh.Reader = r
-	table[store.KindGitHub] = gh
-	return &Finder{Model: fitting(), Store: st, Kinds: table, Reading: table, Client: srv.Client(), Keys: keyring{ikeys.GitHub: "gh-secret"}, Budgets: &collect.Budgets{Store: st}}, st
-}
-
-// A repository the briefs point at is read once from 90 days back and
-// suggested with its newest, and the other repositories of the team of
-// one the app reads are not asked for: they were test suites and
-// libraries, not news, as Tim chose on 16 December 2026.
-func TestARepositoryIsFoundByTheBriefsNotByItsTeam(t *testing.T) {
-	t.Parallel()
-	r := &items{has: map[string][]store.Item{
-		"https://github.com/ethereum/execution-specs": {{ID: "a", Title: "ethereum/execution-specs: v1.2.0", At: now.Add(-2 * 24 * time.Hour)}},
-		"https://github.com/newclient/node":           {{ID: "c", Title: "newclient/node: v0.9", At: now.Add(-24 * time.Hour)}},
-	}}
-	f, st := reading(t, r)
-	if _, err := f.Find(context.Background(), nil); err != nil {
-		t.Fatal(err)
-	}
-	got := suggested(st)
-	if node := got["github https://github.com/newclient/node"]; node.Newest == nil || node.By != ByBriefs {
-		t.Errorf("the briefs' repository is %+v, want it read and found by the briefs", node)
-	}
-	for k, s := range got {
-		if strings.HasPrefix(s.Why, "Same team") || k == "github https://github.com/ethereum/execution-specs" {
-			t.Errorf("%s was suggested for its team: %q", k, s.Why)
-		}
-	}
+	forums := table[store.KindForum]
+	forums.Reader = r
+	table[store.KindForum] = forums
+	return &Finder{Model: fitting(), Store: st, Kinds: table, Reading: table, Client: srv.Client(), Budgets: &collect.Budgets{Store: st}}, st
 }
 
 // Stopped while it reads what it found, a run keeps what it read and
@@ -375,8 +349,7 @@ func TestARepositoryIsFoundByTheBriefsNotByItsTeam(t *testing.T) {
 func TestAStopWhileReadingFindsTheRestNextTime(t *testing.T) {
 	t.Parallel()
 	r := &items{has: map[string][]store.Item{
-		"https://github.com/ethereum/execution-specs": {{ID: "a", Title: "Version 1.0.0 is out", At: now.Add(-time.Hour)}},
-		"https://github.com/newclient/node":           {{ID: "c", Title: "Version 0.9.0 is out", At: now.Add(-time.Hour)}},
+		"https://forum-newclient.example.com": {{ID: "c", Title: "Version 0.9.0 is out", At: now.Add(-time.Hour)}},
 	}}
 	f, st := reading(t, r)
 	ctx, stop := context.WithCancel(context.Background())
@@ -392,7 +365,7 @@ func TestAStopWhileReadingFindsTheRestNextTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := suggested(st)
-	for _, want := range []string{"feed", "github https://github.com/newclient/node"} {
+	for _, want := range []string{"feed", "forum https://forum-newclient.example.com"} {
 		if !slices.ContainsFunc(keys(got), func(k string) bool { return strings.HasPrefix(k, want) }) {
 			t.Errorf("%s was not suggested after Continue, got %v", want, keys(got))
 		}
@@ -431,12 +404,12 @@ func TestWhatIsFoundIsReadThroughTheFindersClient(t *testing.T) {
 	// Neither way out reaches anything: the app's readers and the
 	// finder's own.
 	app, out := &seen{}, &seen{}
-	f := &Finder{Model: fitting(), Store: st, Kinds: collect.Readers(&http.Client{Transport: app}), Client: &http.Client{Transport: out}, Keys: keyring{ikeys.GitHub: "gh-secret"}}
+	f := &Finder{Model: fitting(), Store: st, Kinds: collect.Readers(&http.Client{Transport: app}), Client: &http.Client{Transport: out}}
 	if _, err := f.Find(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(out.hosts, "api.github.com") {
-		t.Errorf("the finder's client asked %v, want the found repository read through it", out.hosts)
+	if !slices.Contains(out.hosts, "forum-newclient.example.com") {
+		t.Errorf("the finder's client asked %v, want the found forum read through it", out.hosts)
 	}
 	if len(app.hosts) != 0 {
 		t.Errorf("the app's readers asked %v, want nothing", app.hosts)
@@ -591,14 +564,14 @@ func TestWhatExaFoundIsNeverCutByTheCapsOfARun(t *testing.T) {
 	f, _ := reading(t, r)
 	var found []Candidate
 	for i := range MaxRead + 5 {
-		address := fmt.Sprintf("https://github.com/briefs/r%d", i)
+		address := fmt.Sprintf("https://briefs%d.example.org", i)
 		r.has[address] = []store.Item{{ID: "a", Title: "Version 1.0.0 is out", At: now.Add(-time.Hour)}}
-		found = append(found, Candidate{Source: store.Source{Kind: store.KindGitHub, Address: address}, Weight: 9})
+		found = append(found, Candidate{Source: store.Source{Kind: store.KindForum, Address: address}, Weight: 9})
 	}
 	for i := range 3 {
-		address := fmt.Sprintf("https://github.com/exa/r%d", i)
+		address := fmt.Sprintf("https://exa%d.example.org", i)
 		r.has[address] = []store.Item{{ID: "a", Title: "Version 1.0.0 is out", At: now.Add(-time.Hour)}}
-		found = append(found, Candidate{Source: store.Source{Kind: store.KindGitHub, Address: address, By: ByExa}, Weight: 1, noted: []string{"origin " + address}})
+		found = append(found, Candidate{Source: store.Source{Kind: store.KindForum, Address: address, By: ByExa}, Weight: 1, noted: []string{"origin " + address}})
 	}
 	probed := map[string]time.Time{}
 	for _, c := range found {
@@ -686,11 +659,11 @@ func TestAPostDatedMonthsAheadDoesNotMakeASiteLookAlive(t *testing.T) {
 	}}
 	f := &Finder{Store: st, Reading: collect.Kinds{store.KindFeed: {Reader: r}}}
 
-	newest, titles, _, why := f.newest(context.Background(), &store.Source{Kind: store.KindFeed, Address: "https://notes.example.org/index.xml"})
+	newest, titles, _, why := f.newest(context.Background(), store.Source{Kind: store.KindFeed, Address: "https://notes.example.org/index.xml"})
 	if why != Quiet || newest != nil || len(titles) != 0 {
 		t.Errorf("a site of posts dated months ahead: newest %+v, titles %q, why %q, want it quiet", newest, titles, why)
 	}
-	newest, titles, _, why = f.newest(context.Background(), &store.Source{Kind: store.KindFeed, Address: "https://blog.example.org/feed.xml"})
+	newest, titles, _, why = f.newest(context.Background(), store.Source{Kind: store.KindFeed, Address: "https://blog.example.org/feed.xml"})
 	if why != "" || newest == nil || newest.Title != "Lodestar v1.31" || !newest.At.Equal(now) || !slices.Equal(titles, []string{"Lodestar v1.31", "Lodestar v1.30"}) {
 		t.Errorf("newest %+v, titles %q, why %q, want the post hours ahead newest, dated now, and the one months ahead left out", newest, titles, why)
 	}
@@ -708,9 +681,9 @@ func TestARunReadsNoMoreSitesForThoseLeftOut(t *testing.T) {
 	f, _ := reading(t, r)
 	var found []Candidate
 	for i := range MaxRead + 5 {
-		address := fmt.Sprintf("https://github.com/briefs/r%d", i)
+		address := fmt.Sprintf("https://briefs%d.example.org", i)
 		r.has[address] = []store.Item{{ID: "a", Title: "Notes on restaking", At: now.Add(-time.Hour)}}
-		found = append(found, Candidate{Source: store.Source{Kind: store.KindGitHub, Address: address}, Weight: 9, noted: []string{"origin " + address}})
+		found = append(found, Candidate{Source: store.Source{Kind: store.KindForum, Address: address}, Weight: 9, noted: []string{"origin " + address}})
 	}
 	probed := map[string]time.Time{}
 	for _, c := range found {
@@ -739,10 +712,10 @@ func TestARunReadsNoMoreSitesForThoseLeftOut(t *testing.T) {
 func TestAQuietSourceIsLeftOutAsQuiet(t *testing.T) {
 	t.Parallel()
 	r := &items{has: map[string][]store.Item{
-		"https://github.com/briefs/later": {{ID: "a", Title: "NEAR", At: time.Date(2027, 4, 27, 0, 0, 0, 0, time.UTC)}},
+		"https://later.example.org": {{ID: "a", Title: "NEAR", At: time.Date(2027, 4, 27, 0, 0, 0, 0, time.UTC)}},
 	}}
 	f, _ := reading(t, r)
-	found := []Candidate{{Source: store.Source{Kind: store.KindGitHub, Address: "https://github.com/briefs/later"}, Weight: 9}}
+	found := []Candidate{{Source: store.Source{Kind: store.KindForum, Address: "https://later.example.org"}, Weight: 9}}
 	m := fitting()()
 	res := &Result{}
 	keep, _ := f.readFound(context.Background(), &m, found, nil, map[string]time.Time{}, MaxRead, res, nil)
@@ -780,34 +753,34 @@ func TestACopyOfASourceTheAppReadsIsLeftOut(t *testing.T) {
 	}
 	r := &items{has: map[string][]store.Item{
 		// Another address of the same posts, one of them new since.
-		"https://github.com/linkcast/eth-blog": {
+		"https://linkcast.example.org": {
 			post("1", "https://www.blog.ethereum.org/en/2026/12/18/fusaka-update", day),
 			post("2", "https://blog.ethereum.org/en/2026/12/15/esp-allocation", 4*day),
 			post("3", "https://blog.ethereum.org/en/2026/12/10/devcon", 9*day),
 			post("4", "https://blog.ethereum.org/en/2026/12/19/new", time.Hour),
 		},
 		// A first-hand site whose pages an Exa search found.
-		"https://github.com/small/site": {
+		"https://small.example.org": {
 			post("10", "https://small.example.org/first-hand-1", day),
 			post("11", "https://small.example.org/first-hand-2", 2*day),
 			post("12", "https://small.example.org/first-hand-3", 3*day),
 		},
 		// A team's own posts, and one that links the blog.
-		"https://github.com/team/notes": {
+		"https://team.example.org": {
 			post("5", "https://team.example.org/a", day),
 			post("6", "https://team.example.org/b", 2*day),
 			post("7", "https://blog.ethereum.org/en/2026/12/18/fusaka-update", 3*day),
 		},
 		// The same blog's posts, but older than any brief.
-		"https://github.com/old/archive": {
+		"https://archive.example.org": {
 			post("8", "https://blog.ethereum.org/en/2026/12/18/fusaka-update", 40*day),
 			post("9", "https://blog.ethereum.org/en/2026/12/15/esp-allocation", 45*day),
 		},
 	}}
 	f, _ := reading(t, r)
 	var found []Candidate
-	for _, a := range []string{"https://github.com/linkcast/eth-blog", "https://github.com/small/site", "https://github.com/team/notes", "https://github.com/old/archive"} {
-		found = append(found, Candidate{Source: store.Source{Kind: store.KindGitHub, Address: a}, Weight: 9})
+	for _, a := range []string{"https://linkcast.example.org", "https://small.example.org", "https://team.example.org", "https://archive.example.org"} {
+		found = append(found, Candidate{Source: store.Source{Kind: store.KindForum, Address: a}, Weight: 9})
 	}
 	m := fitting()()
 	res := &Result{}
@@ -817,7 +790,7 @@ func TestACopyOfASourceTheAppReadsIsLeftOut(t *testing.T) {
 		kept = append(kept, k.Address)
 	}
 	slices.Sort(kept)
-	if want := []string{"https://github.com/old/archive", "https://github.com/small/site", "https://github.com/team/notes"}; !slices.Equal(kept, want) {
+	if want := []string{"https://archive.example.org", "https://small.example.org", "https://team.example.org"}; !slices.Equal(kept, want) {
 		t.Errorf("suggested %q, want %q", kept, want)
 	}
 	var left []string
@@ -827,7 +800,7 @@ func TestACopyOfASourceTheAppReadsIsLeftOut(t *testing.T) {
 		}
 	}
 	slices.Sort(left)
-	if want := []string{"https://github.com/linkcast/eth-blog"}; len(res.LeftOut) != 1 || !slices.Equal(left, want) {
+	if want := []string{"https://linkcast.example.org"}; len(res.LeftOut) != 1 || !slices.Equal(left, want) {
 		t.Errorf("left out %+v, want the copy, as a copy", res.LeftOut)
 	}
 }
@@ -897,45 +870,5 @@ func BenchmarkReadPosts(b *testing.B) {
 	}
 	for b.Loop() {
 		readPosts(briefs, have)
-	}
-}
-
-// moved is the reader of a repository that was renamed.
-type moved struct{ to string }
-
-func (m moved) Read(context.Context, sources.Request) (sources.Result, error) {
-	return sources.Result{Address: m.to, Items: []store.Item{{ID: "a", Title: "Version 1.0.0 is out", At: now.Add(-20 * 24 * time.Hour)}}}, nil
-}
-
-// Issue 565: a story links to a renamed repository by its old name. It is
-// suggested by its new one, and not at all when the app has that, read or
-// removed by hand.
-func TestARenamedRepositoryIsSuggestedByItsNewName(t *testing.T) {
-	t.Parallel()
-	const from, to = "https://github.com/old/client", "https://github.com/New/client"
-	for _, state := range []store.SourceState{"", store.Active, store.Removed} {
-		f, st := reading(t, &items{})
-		gh := f.Reading[store.KindGitHub]
-		gh.Reader = moved{to}
-		f.Reading[store.KindGitHub] = gh
-		if state != "" {
-			if err := st.Update(func(d *store.Data) error {
-				d.Sources = append(d.Sources, &store.Source{ID: d.NewID(), Kind: store.KindGitHub, Address: "https://github.com/new/client", State: state})
-				return nil
-			}); err != nil {
-				t.Fatal(err)
-			}
-		}
-		m, res := fitting()(), &Result{}
-		keep, _ := f.readFound(context.Background(), &m, []Candidate{{Source: store.Source{Kind: store.KindGitHub, Address: from}, Weight: 9}}, nil, map[string]time.Time{}, MaxRead, res, nil)
-		if state == "" {
-			if len(keep) != 1 || keep[0].Address != to {
-				t.Errorf("suggested %+v, want it by its new name", keep)
-			}
-			continue
-		}
-		if len(keep) != 0 || len(res.LeftOut) != 1 || !slices.Equal(res.LeftOut[0].Failed, []string{Copy}) {
-			t.Errorf("one the app has as %s is suggested %+v, left out %+v", state, keep, res.LeftOut)
-		}
 	}
 }

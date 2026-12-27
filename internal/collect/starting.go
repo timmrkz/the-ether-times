@@ -10,9 +10,9 @@ import (
 )
 
 // Starting are the free sources the spec names by name: the two forums,
-// ethereum/pm, merged EIPs and ERCs, a client and the consensus specs,
-// their releases and security advisories, the EF blog and the
-// Farcaster ethereum channel. The app adds them the first time it opens,
+// the EF blog and the Farcaster ethereum channel, without the spec's
+// repositories on GitHub, which nothing reads any more, see
+// internal/sources/github. The app adds them the first time it opens,
 // so its first collection reads something before Tim has added anything.
 // X accounts and searches cost money and are Tim's to choose, so none are
 // among them. The X accounts Tim took on 21 December 2026 are among the
@@ -20,11 +20,6 @@ import (
 var Starting = []store.Source{
 	{Kind: store.KindForum, Address: "https://ethresear.ch"},
 	{Kind: store.KindForum, Address: "https://ethereum-magicians.org"},
-	{Kind: store.KindGitHub, Address: "https://github.com/ethereum/pm/issues"},
-	{Kind: store.KindGitHub, Address: "https://github.com/ethereum/EIPs/pulls"},
-	{Kind: store.KindGitHub, Address: "https://github.com/ethereum/ERCs/pulls"},
-	{Kind: store.KindGitHub, Address: "https://github.com/ethereum/go-ethereum"},
-	{Kind: store.KindGitHub, Address: "https://github.com/ethereum/consensus-specs"},
 	{Kind: store.KindFeed, Address: "https://blog.ethereum.org/feed.xml"},
 	{Kind: store.KindFarcaster, Address: "https://farcaster.xyz/~/channel/ethereum"},
 }
@@ -98,29 +93,6 @@ func same(o, s *store.Source) bool {
 // listedAt says another source of d is listed at the address of s.
 func listedAt(d *store.Data, s *store.Source) bool {
 	return slices.ContainsFunc(d.Sources, func(o *store.Source) bool { return same(o, s) })
-}
-
-// readdress gives s, which moved, the address it is at now. Where another
-// source is listed there already the two are one: the one that is read
-// stays, s when both are not, and the other is removed, so nothing is
-// read twice. One the user removed while it was read stays as it was.
-func readdress(d *store.Data, s *store.Source, address string) {
-	if s.State == store.Removed {
-		return
-	}
-	at := *s
-	at.Readdress(s.Kind, address)
-	for _, o := range d.Sources {
-		if o == s || !same(o, &at) {
-			continue
-		}
-		if o.Due() {
-			s.Was, s.State = s.State, store.Removed
-			return
-		}
-		o.Was, o.State = o.State, store.Removed
-	}
-	s.Address = at.Address
 }
 
 // asLink is a source's address as a link. Every source is one, as Tim

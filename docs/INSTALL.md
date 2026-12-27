@@ -58,8 +58,8 @@ nodejs.org.
 
 ## 5. The keys
 
-The app reads X, Exa, Farcaster through Neynar and GitHub, and publishes
-through Ghost, with a key each. They go into Settings, which keeps each in
+The app reads X, Exa and Farcaster through Neynar, follows links to
+GitHub, and publishes through Ghost, with a key each. They go into Settings, which keeps each in
 a file of its own in the app's folder, readable only by you. A variable of the environment
 stands in for a key while none is saved, `ETHERTIMES_GITHUB_TOKEN` for
 GitHub, and the other names are in `internal/keys/keys.go`. Settings says

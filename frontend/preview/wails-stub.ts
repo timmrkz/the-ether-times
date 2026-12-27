@@ -276,7 +276,7 @@ const srcRow = (id: number, name: string, kind: string, health: string, says: st
   items,
   in_briefs: inBriefs,
   cost,
-  page: kind === "Search" ? "" : kind === "X" ? `https://x.com/${name.slice(1)}` : `https://${name.includes(".") ? name : `github.com/${name}`}`,
+  page: kind === "Search" ? "" : kind === "X" ? `https://x.com/${name.slice(1)}` : `https://${name}`,
   life: "",
   costly: false,
   by: "",
@@ -316,7 +316,7 @@ const srcRows = location.search.includes("nosources")
   : [
       srcRow(1, "x.com/example_client", "X", "good", "OK", 126, 9, 630_000),
       srcRow(2, "ethresear.ch", "Forum", "good", "OK", 58, 3, -1),
-      srcRow(3, "ethereum/pm", "GitHub", "good", "OK", 31, 4, -1),
+      srcRow(3, "example-news.org/feed.xml", "Feed", "good", "OK", 31, 4, -1),
       srcRow(4, "Exa news scout", "Search", "good", "OK", 140, 3, 2_200_000),
       srcRow(5, "x.com/example_l2", "X", "good", "OK", 204, 4, 1_020_000),
       srcRow(6, "Ethereum Magicians", "Forum", "good", "OK", 92, 2, -1),
@@ -327,8 +327,8 @@ const srcRows = location.search.includes("nosources")
       { ...srcRow(11, "example-client.dev/blog", "Feed", "good", "OK", 0, 0, -1), why: "Nothing new for 14 days" },
       srcSite(srcRow(17, "growthepie", "Data", "some", "1 failed", 9, 1, -1)),
       srcFound(srcLife(srcRow(12, "blog.example-client.dev", "Feed", "new", "New", 0, 0, -1), "suggested", "Linked from 2 stories in briefs"), "Briefs", "Example Client v2.3, the release notes", 2),
-      srcFound(srcLife(srcRow(13, "example-labs/relay", "GitHub", "new", "New", 0, 0, -1), "suggested", "Linked from 2 stories in briefs"), "Briefs", "v0.4.0", 0),
-      srcLife(srcRow(14, "example/node", "GitHub", "good", "OK", 6, 1, -1), "probation", "On probation, 12 briefs left"),
+      srcFound(srcLife(srcRow(13, "forum.example-labs.org", "Forum", "new", "New", 0, 0, -1), "suggested", "Linked from 2 stories in briefs"), "Briefs", "A relay for every block", 0),
+      srcLife(srcRow(14, "example-node.org/blog", "Feed", "good", "OK", 6, 1, -1), "probation", "On probation, 12 briefs left"),
       srcLife(srcRow(15, "forum.example-dao.org", "Forum", "good", "OK", 0, 0, -1), "retired", "Retired. In no brief in its 30 days on probation"),
       srcLife(srcRow(18, "example-wire.news", "Feed", "good", "OK", 212, 0, -1), "wire", "A wire since 15 December, its links followed to where its news started. 15 of its last 20 stories were not Ethereum or scored lowest, so its links are followed instead"),
       srcLife(srcRow(16, "x.com/example_paused", "X", "good", "OK", 12, 0, 40_000), "paused", "Paused"),
@@ -381,7 +381,7 @@ function colStart() {
 }
 
 // Find sources, the way finding.go tells it: Exa asked where six stories
-// started, GitHub for three owners' repositories, the sites found asked
+// started, the sites found asked
 // and what was found read, one after another, a quarter of a second
 // each, then how it ended, with what Exa cost.
 const findListeners = new Set<(ev: unknown) => void>();
@@ -703,7 +703,7 @@ function stubItems(s: StubStory) {
   const items = Array.from({ length: s.sources }, (_, i) => ({
     id: `${s.id}-i${i}`,
     main: false,
-    source: ["ethresear.ch", "x.com/example_client", "EF blog", "ethereum/pm"][i % 4],
+    source: ["ethresear.ch", "x.com/example_client", "EF blog", "example-news.org/feed.xml"][i % 4],
     kind: ["topic", "post", "article", "release"][i % 4],
     author: "example",
     at: at630(),
@@ -1590,17 +1590,16 @@ const Answers = {
         const text = String(args[0]).trim();
         if (srcRows.some((r) => r.name.toLowerCase() === text.toLowerCase())) throw new Error(`${text}: this source is there already`);
         if (/^https?:\/\/[^/]*example\.com/.test(text)) throw new Error("there is no feed and no forum at this link");
+        if (/^(https?:\/\/)?github\.com\//.test(text)) throw new Error("the app reads no source on GitHub. Research opens its pages where a story links to one");
         const kind = /^(https?:\/\/)?(www\.)?(x|twitter)\.com\//.test(text)
           ? "X"
           : /^(https?:\/\/)?(farcaster\.xyz|warpcast\.com)\//.test(text)
             ? "Farcaster"
-            : /^(https?:\/\/)?github\.com\//.test(text)
-              ? "GitHub"
-              : /^(search|tweets):/i.test(text)
-                ? "Search"
-                : text.includes(".")
-                  ? "Feed"
-                  : "";
+            : /^(search|tweets):/i.test(text)
+              ? "Search"
+              : text.includes(".")
+                ? "Feed"
+                : "";
         if (!kind) throw new Error("this names no source. A search is added as search: and its words");
         const row = { ...srcRow(Math.max(0, ...srcRows.map((r) => r.id)) + 1, text, kind, "new", "New", 0, 0, kind === "X" || kind === "Search" ? 0 : -1), checked: null as unknown as string, ...(args[1] ? { state: "wire" } : {}) };
         srcRows.push(row);

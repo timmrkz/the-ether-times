@@ -173,12 +173,13 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 	// at.
 	point := func(a asking, got []sources.Origin, why string) {
 		// A search for sites like others spends none of its places on a
-		// source the app has. One for where a story started does: it
-		// started there.
+		// source the app has, nor on a page nothing is suggested for, like
+		// one on GitHub. One for where a story started does: it started
+		// there.
 		if a.many > 1 {
 			got = slices.DeleteFunc(slices.Clone(got), func(o sources.Origin) bool {
-				kind, address, _ := k.candidate(o.Link)
-				return followed[siteOf(o.Link)] || (kind != "" && known[keyOf(kind, address)])
+				kind, address, mine := k.candidate(o.Link)
+				return followed[siteOf(o.Link)] || (kind == "" && mine) || (kind != "" && known[keyOf(kind, address)])
 			})
 		}
 		for _, page := range pages(got, a.many, func(o sources.Origin) string { return siteOf(o.Link) }) {
