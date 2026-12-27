@@ -39,7 +39,8 @@ type Grouping struct {
 func Plan(b *store.Brief, named map[string]bool, meant func(i, j int) float32) Grouping {
 	n := len(b.Items)
 	meant = cosines(n, meant)
-	tied := ties(b.Items, meant)
+	tells := happenings(b.Items)
+	tied := ties(b.Items, tells, meant)
 	// A unit is a story, or an item in no story, and moves whole. The
 	// first units are the brief's stories, in its order.
 	units := make([][]int, 0, len(b.Stories)+n)
@@ -210,9 +211,8 @@ func Plan(b *store.Brief, named map[string]bool, meant func(i, j int) float32) G
 			}
 			for j := range n {
 				v := unitOf[j]
-				// Two events are two things that happened, see ties.
 				if cluster[v] == c || !alone(cluster[v]) || code[v] != code[u] ||
-					b.Items[j].Kind == "event" && b.Items[first[u]].Kind == "event" || meant(first[u], j) < meaningTie {
+					tells[j].apartFrom(tells[first[u]]) || meant(first[u], j) < meaningTie {
 					continue
 				}
 				clusters[cluster[v]] = nil
@@ -314,8 +314,9 @@ func freeID(taken map[string]bool, it store.Item) string {
 // code ties only to another, see store.Item.Code: a day's merged pull
 // requests are alike in words and meaning, and with the news they
 // chained one heap of 79 items on 16 December 2026, which hid a thread
-// Tim wanted inside it.
-func ties(items []store.Item, meant func(i, j int) float32) [][]int {
+// Tim wanted inside it. Two that tell of two things that happened, by tells,
+// are tied by a key alone, see happening.
+func ties(items []store.Item, tells []happening, meant func(i, j int) float32) [][]int {
 	n := len(items)
 	pairs := make([]map[int]bool, n)
 	tie := func(i, j int) {
@@ -351,9 +352,7 @@ func ties(items []store.Item, meant func(i, j int) float32) [][]int {
 	vecs := weighed(items)
 	for i := range n {
 		for j := i + 1; j < n; j++ {
-			// Two events, two hacks DefiLlama lists, are two things that
-			// happened, however alike their words: it lists each once.
-			if items[i].Kind == "event" && items[j].Kind == "event" {
+			if tells[i].apartFrom(tells[j]) {
 				continue
 			}
 			if cosine(vecs[i], vecs[j]) >= wordTie || meant != nil && meant(i, j) >= sameNews {

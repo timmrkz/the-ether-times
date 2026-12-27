@@ -63,10 +63,10 @@ func tellNewsOf(items, told []store.Item, points map[string][]float32) []bool {
 	n := len(items)
 	out := make([]bool, n)
 	vecs := weighed(slices.Concat(items, told))
+	tells, were := happenings(items), happenings(told)
 	for i, it := range items {
 		for j, t := range told {
-			// Two events are two things that happened, see ties.
-			if it.Kind == "event" && t.Kind == "event" {
+			if tells[i].apartFrom(were[j]) {
 				continue
 			}
 			if tellsAgain(cosine(vecs[i], vecs[n+j]), Dot(points[it.ID], points[t.ID])) {
@@ -213,6 +213,7 @@ func retold(b *store.Brief, before []earlier, points map[string][]float32) lookB
 			ran[k] = append(ran[k], numbers)
 		}
 	}
+	tells := happenings(items)
 	out, next := map[string][]int{}, map[string]bool{}
 	for i := n; i < len(items); i++ {
 		if name, numbers := seriesName(items[i]); name != "" {
@@ -220,8 +221,7 @@ func retold(b *store.Brief, before []earlier, points map[string][]float32) lookB
 			next[items[i].ID] = len(told) > 0 && !slices.ContainsFunc(told, func(was []string) bool { return !goesOn(was, numbers) })
 		}
 		for j := range n {
-			// Two events are two things that happened, see ties.
-			if items[i].Kind == "event" && items[j].Kind == "event" || slices.Contains(out[items[i].ID], of[j]) {
+			if tells[i].apartFrom(tells[j]) || slices.Contains(out[items[i].ID], of[j]) {
 				continue
 			}
 			if tellsAgain(cosine(vecs[i], vecs[j]), Dot(at[i], at[j])) {

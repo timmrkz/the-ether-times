@@ -1978,6 +1978,41 @@ func TestTheBackgroundAndSidesKeepNoFactIDs(t *testing.T) {
 	}
 }
 
+// What the model writes of the file gives no day to one that no page gives it
+// to: the core of 26 December 2026 gave Asset Management One's to Hanwha, and
+// the draft that went out was written from it, issue 653.
+func TestTheFileGivesNoDayToAnother(t *testing.T) {
+	t.Parallel()
+	it := store.Item{ID: "a", URL: "https://news.example/ondo", Title: "Ondo works with Asset Management One",
+		Text: "On Dec. 23, Ondo Finance announced a memorandum with Asset Management One.", Links: []string{"https://ondo.example/hanwha"}}
+	const wrote, want = "Ondo signed with Asset Management One and Hanwha on December 23.", "Ondo signed with Asset Management One and Hanwha."
+	const right = "Ondo signed with Asset Management One on December 23."
+	m := &model{plan: noPlan, narrow: func(user string) string {
+		return strings.Replace(keepAll(user), `"core":"A devnet started"`, `"core":"`+wrote+`"`, 1)
+	}, tell: func(string) string {
+		return `{"background":"Ondo makes tokens. ` + wrote + `","sides":[{"who":"Ondo","says":"` + wrote + `","facts":[1]},{"who":"The manager","says":"` + right + `","facts":[1]}],"maker":""}`
+	}, note: func(user string) string {
+		_, text, _ := strings.Cut(user, "Text, in numbered lines:\n1. ")
+		text, _, _ = strings.Cut(text, "\n")
+		return `{"facts":[{"quote":"` + text + `","answers":[]}],"links":[],"note":"a page"}`
+	}}
+	read := pages{"https://ondo.example/hanwha": {Text: "Ondo Finance has signed an MOU with Hanwha Asset Management."}}
+	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return day }}
+	res, c, err := run.Research(context.Background(), store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}, []store.Item{it})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Core != want || res.Background != "Ondo makes tokens. "+want {
+		t.Errorf("core %q, background %q, want %q in both", res.Core, res.Background, want)
+	}
+	if len(res.Sides) != 2 || res.Sides[0].Says != want || res.Sides[1].Says != right {
+		t.Errorf("sides %+v, want %q and %q", res.Sides, want, right)
+	}
+	if c.Undated < 3 {
+		t.Errorf("%d texts counted, want the core, the background and a side", c.Undated)
+	}
+}
+
 // A data story's core is its finding, as its headline names it, all
 // through a run, whatever a sorting writes. Left to write it, research
 // made Weighted Pool AMM's rise of 235 % the whole chain's fall of 48 %,

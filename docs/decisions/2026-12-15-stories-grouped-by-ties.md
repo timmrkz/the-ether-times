@@ -196,6 +196,26 @@ internal/stories       ties, steps, Join, judging
 internal/store         Brief, Story, Item
 ```
 
+## Two strangers are two things that happened
+
+Added on 27 December 2026. A post on a whale who swapped 4,408
+BTC and an article on another whose wallet sold 16,700 ETH were one story by
+their meaning, and the email told them as one investor. Meaning and words
+are nearly the same for any two whales, and neither has a name.
+
+So the rule two events had, that two things that happened are tied by no
+likeness, holds for them too, `happening` in `internal/stories/stranger.go`.
+Two items whose headlines each tell of a whale, a wallet, a trader or the
+like, with an amount, are two unless an amount of the one's headline stands
+in the other, within 3 %, or they share an address. A link from one to the
+other still ties them. Research asks the same of a page, so the archive does
+not bring the other whale back, `stories.OfAnother`.
+
+Of the 40 such pairs that stood in one story from 14 to 26 December 2026 it
+holds 23 apart, two of which may be of one wallet told of on two days. That
+is the price: two stories on one whale, which the user can merge, rather than
+one that is false.
+
 ## And no simulations
 
 `Editor.simulate`, `Vote`, the lenses and the agreement in Settings go.
