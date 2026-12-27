@@ -307,7 +307,10 @@ func TestThePlaceIsReadThoughThePagesAreSpent(t *testing.T) {
 	items[0].Links = nil
 	read := pages{place: {Title: "Relay", Text: "The relay earns nothing at all."}}
 	s.Research = &store.Research{Runs: 1}
-	for i := range pagesPerQuestion * maxTurns / 2 {
+	// The place is looked for after every turn but the last two, and the
+	// questions give pages for just those.
+	const spent = perTurn * (maxTurns - 2)
+	for i := range spent / pagesPerQuestion {
 		s.Research.Questions = append(s.Research.Questions, store.Question{ID: i + 1, Text: fmt.Sprintf("How much does relay %d earn?", i+1), Own: true, State: store.QuestionOpen})
 	}
 	for i := range 12 {
@@ -337,7 +340,7 @@ func TestThePlaceIsReadThoughThePagesAreSpent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(order, []string{"place", "web"}) || got.Pages < pagesPerQuestion*4 {
+	if !slices.Equal(order, []string{"place", "web"}) || got.Pages <= spent {
 		t.Errorf("after %d pages it went to %q, want the place read and then the web asked", got.Pages, order)
 	}
 }

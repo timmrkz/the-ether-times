@@ -564,14 +564,13 @@ func TestAPageAboutOtherNewsIsNeverNoted(t *testing.T) {
 }
 
 // Pages left out as other news say nothing of the question they were
-// read for, nor of their site: two dead pages close a question, and two
-// turns that add nothing end a run.
+// read for, nor of their site: two dead pages close a question.
 func TestPagesOfOtherNewsCloseNoQuestion(t *testing.T) {
 	t.Parallel()
 	s, items := kleros()
 	read := pages{"https://news.example/kleros": {Text: "The cooperative of Kleros voted to put half its work into AI."}}
 	first := read["https://news.example/kleros"]
-	for _, n := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
+	for _, n := range []string{"a", "b", "c", "d"} {
 		first.Links = append(first.Links, "https://news.example/"+n)
 		read["https://news.example/"+n] = Page{Text: "Coinbase lets agent " + n + " trade."}
 	}
@@ -580,7 +579,7 @@ func TestPagesOfOtherNewsCloseNoQuestion(t *testing.T) {
 	read["https://news.example/court"] = Page{Text: "A juror of Kleros earns PNK for a ruling."}
 	res, given := aboutLinks(t, s, items, read, nil, 9)
 	if !slices.Contains(given, "https://news.example/court") {
-		t.Errorf("the model read %q, want the page about Kleros after two turns of other news", given)
+		t.Errorf("the model read %q, want the page about Kleros after a turn of other news", given)
 	}
 	other := 0
 	for _, r := range res.Trail {
@@ -588,8 +587,8 @@ func TestPagesOfOtherNewsCloseNoQuestion(t *testing.T) {
 			other++
 		}
 	}
-	if other != 8 {
-		t.Errorf("%d pages left out, want 8", other)
+	if other != 4 {
+		t.Errorf("%d pages left out, want 4", other)
 	}
 	for _, q := range res.Questions {
 		if q.Dead != 0 {

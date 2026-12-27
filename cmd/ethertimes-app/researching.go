@@ -167,6 +167,8 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		Numbers: func(ctx context.Context, finding istore.Item) data.Behind {
 			return data.Breakdown(ctx, numbers, finding)
 		},
+		Listed:    s.whatIs,
+		Hacks:     s.oldHacks,
 		Questions: research.Questions(questions),
 		Shares:    held.Shares,
 		// The page that would answer one of them where the app knows it, a
@@ -285,7 +287,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	}
 	theLog.line(zerolog.InfoLevel, "research").Int("turns", c.Turns).Int("pages", c.Pages).Int("dead", c.Dead).Int("failed", c.Failed).Int("blank", c.Blank).Int("other", c.Other).Int("strayed", c.Strayed).Int("beside", c.Beside).
 		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Int("bridges", c.Bridges).Int("bridges_again", c.BridgesAgain).Bool("bridges_again_failed", c.AddsFailed).Int("bridges_another", c.BridgesAnother).Bool("bridges_failed", c.BridgesFailed).Bool("short_failed", c.ShortFailed).Int("closed", c.Closed).Int("open", open).Str("why", why).Bool("why_failed", c.ReasonFailed).Bool("background_failed", c.TellFailed).Int("reasons", c.Reasons).Int("led", c.Led).Int("elsewhere", c.Elsewhere).Str("course", c.Course).Int("day_news", c.DayNews).Int("compared", c.Compared).Int("compare_failed", c.CompareFailed).Int("kept_pages", c.Kept).Int("answered_again", c.Again).Int("placed_pages", c.Placed).Int("sought_pages", c.Sought).Int("sought_answers", len(c.Answer)).Int("frontier", len(res.Frontier)).
-		Str("why_lost", c.ReasonLost).
+		Str("why_lost", c.ReasonLost).Str("what_it_is", isFrom(res.Is)).
 		Str("stopped", c.Stopped).Float64("left_chance", c.Left).Int("note_splits", c.NoteSplits).Int("note_failed", c.NoteFailed).Int("note_questions", c.NoteQuestions).
 		Int("note_asks", noted).Int("note_unanswered", unanswered).
 		Int("note_terms_given", c.NoteTermsGiven).Int("note_terms", c.NoteTerms).Msg("research ended")
@@ -293,7 +295,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		return review.Today{}, err
 	}
 	if c.Dates > 0 {
-		theLog.line(zerolog.InfoLevel, "research").Str("story", id).Int("dates", c.Dates).Bool("old_news", res.Happened != nil).Bool("failed", c.WhenFailed).Msg("the day the news happened was asked for")
+		theLog.line(zerolog.InfoLevel, "research").Str("story", id).Int("dates", c.Dates).Int("old_hacks", c.OldHacks).Bool("old_news", res.Happened != nil).Bool("failed", c.WhenFailed).Msg("the day the news happened was asked for")
 	}
 	if len(c.Answer) > 0 {
 		s.soughtCounted("answered", sought.Key)
@@ -308,7 +310,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	at, step = trace.Start(ctx, "draft")
 	round, _, took, err := drafting.Redraft(at, brief, id, "")
 	step.End(err)
-	theLog.line(zerolog.InfoLevel, "research").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("unwanted_bridges", took.Unwanted).Int("hyped", took.Hyped).Int("long_headlines", took.LongHeadlines).Int("torn", took.Torn).Int("short", took.Short).Int("core_misses", took.CoreMisses).Int("thin", took.Thin).Int("made", took.Made).EmbedObject(factCheckOf(took)).Msg("the drafts from the research file ended")
+	theLog.line(zerolog.InfoLevel, "research").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("unwanted_bridges", took.Unwanted).Int("explained", took.Explained).Int("hyped", took.Hyped).Int("long_headlines", took.LongHeadlines).Int("torn", took.Torn).Int("short", took.Short).Int("core_misses", took.CoreMisses).Int("thin", took.Thin).Int("made", took.Made).EmbedObject(factCheckOf(took)).Msg("the drafts from the research file ended")
 	if err != nil && stopped(ctx) {
 		// Old news stays where it is, since the user who stopped it is on
 		// the story, and the line of research says the day.
@@ -374,6 +376,42 @@ func (s *EtherTimes) rejectOld(brief, id string) {
 		theLog.line(zerolog.InfoLevel, "research").Str("story", id).Msg("a story whose news happened days ago was moved to Rejected")
 		s.storiesChanged()
 	}
+}
+
+// isFrom is where research found what the thing of a story is, for the log,
+// "" for nowhere.
+func isFrom(is *istore.Is) string {
+	if is == nil {
+		return ""
+	}
+	return is.From
+}
+
+// whatIs is what DefiLlama's list of projects says name is, see
+// research.Run.Listed. A list that cannot be read costs the story that one
+// sentence and is in the log.
+func (s *EtherTimes) whatIs(ctx context.Context, name string) (research.Listed, bool) {
+	l, ok, err := s.index.Project(ctx, name)
+	if err != nil {
+		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("DefiLlama's list of projects could not be read")
+	}
+	says := l.Is(stories.Praises)
+	return research.Listed{Words: says, Page: l.Page(), Site: l.Site, Handle: l.Handle}, ok && says != ""
+}
+
+// oldHacks is every hack DefiLlama lists, see research.Run.Hacks.
+func (s *EtherTimes) oldHacks(ctx context.Context) []stories.ListedHack {
+	all, err := s.index.Hacks(ctx)
+	if err != nil {
+		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("DefiLlama's list of hacks could not be read")
+	}
+	var out []stories.ListedHack
+	for _, h := range all {
+		if h.Lost != nil {
+			out = append(out, stories.ListedHack{Name: h.Name, On: h.At, Lost: *h.Lost, Page: h.Page()})
+		}
+	}
+	return out
 }
 
 // learnedOf logs what the briefs teach research once a brief changed it, see

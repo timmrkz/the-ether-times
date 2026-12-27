@@ -32,6 +32,7 @@ import (
 	"ethertimes/internal/research"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
+	srcevents "ethertimes/internal/sources/events"
 	"ethertimes/internal/sources/page"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -151,6 +152,7 @@ func main() {
 	// The kinds of source, and the collection that reads them with the
 	// keys of the app, made once, see collecting.go.
 	svc.kinds = collect.Readers(sources.Client())
+	svc.index.Client = sources.Client()
 	svc.kinds.SignedIn(sources.Client(), svc.xOwner, svc.xAuthors)
 	// The months of the paid APIs are held once for the app, so a
 	// collection and Find sources running at once never both spend the
@@ -402,6 +404,9 @@ type EtherTimes struct {
 	// shelf keeps the parts of research's archive of every brief but the
 	// one researched, so a run reads only its own, see research.Shelf.
 	shelf research.Shelf
+	// index is DefiLlama's lists, for what a thing is and when a hack
+	// happened, see srcevents.Index.
+	index srcevents.Index
 	// taught is what the briefs taught research as it was last logged, see
 	// learnedOf.
 	taught struct {

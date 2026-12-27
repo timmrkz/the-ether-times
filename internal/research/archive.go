@@ -27,6 +27,10 @@ import (
 // docs/decisions/2026-12-21-the-archive-kept-a-brief-at-a-time.md.
 type Archive struct {
 	parts []*Part
+	// notes are what the user's notes on any story say something is, the
+	// newest brief's first, see NotesOf. They are no pages: Search never
+	// gives them.
+	notes []Noted
 	// hidden says, for each part, which of its pages an earlier part
 	// holds the link of, nil for none: each link is searched once, as
 	// the first part that has it kept it.
@@ -255,11 +259,15 @@ func Join(parts ...*Part) *Archive {
 func ArchiveFrom(briefs iter.Seq[store.Brief], earlier []Earlier) *Archive {
 	parts := []*Part{StoriesOf(earlier)}
 	var facts []*Part
+	var notes []Noted
 	for b := range briefs {
 		parts = append(parts, ItemsOf(b))
 		facts = append(facts, FactsOf(b))
+		notes = append(notes, NotesOf(b)...)
 	}
-	return Join(append(parts, facts...)...)
+	a := Join(append(parts, facts...)...)
+	a.notes = notes
+	return a
 }
 
 // Len is how many pages the archive holds.

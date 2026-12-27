@@ -127,7 +127,7 @@ func FuzzParseListings(f *testing.F) {
 				continue
 			}
 			it := l.Item(chains)
-			if l.Name == "" || !isSlug(l.Slug) || l.At.Year() < 2010 || l.At.Year() > 3000 || len(l.Locked) > maxLocked {
+			if l.Name == "" || !isSlug(l.Slug) || !l.At.IsZero() && l.At.Year() < 2010 || l.At.Year() > 3000 || len(l.Locked) > maxLocked {
 				t.Fatalf("listing %+v", l)
 			}
 			if !strings.HasPrefix(it.URL, "https://defillama.com/protocol/") || strings.ContainsAny(it.URL[len("https://defillama.com/protocol/"):], "/?#") || strings.Contains(it.URL, "..") {

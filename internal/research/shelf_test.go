@@ -90,7 +90,7 @@ func shelfDays() *shelfBriefs {
 			for i := range 3 {
 				id := fmt.Sprint("s", i)
 				b.Order = append(b.Order, id)
-				b.Stories = append(b.Stories, store.Story{ID: id, Drafts: []store.Draft{{Headline: words(4), Blurb: words(12)}},
+				b.Stories = append(b.Stories, store.Story{ID: id, Headline: "Move of " + id, Note: fmt.Sprintf("Move is a network, as brief %d says.", d), Drafts: []store.Draft{{Headline: words(4), Blurb: words(12)}},
 					Research: &store.Research{Facts: []store.Fact{{ID: 1, Quote: words(8), Page: fmt.Sprintf("https://fact.example/%d", r.IntN(20))}}}})
 			}
 		}
@@ -131,6 +131,9 @@ func sameAs(t *testing.T, s *shelfBriefs, sh *Shelf, brief string) {
 	wantEarlier, want := fresh(s, brief)
 	if !slices.Equal(earlier, wantEarlier) || a.Len() != want.Len() || a.Len() == 0 {
 		t.Fatalf("%d earlier stories and %d pages kept, want %d and %d", len(earlier), a.Len(), len(wantEarlier), want.Len())
+	}
+	if len(want.notes) == 0 || !slices.Equal(a.notes, want.notes) {
+		t.Fatalf("the notes are %+v, read fresh %+v", a.notes, want.notes)
 	}
 	r := rand.New(rand.NewPCG(5, 0))
 	for range 40 {
