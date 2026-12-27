@@ -1702,28 +1702,42 @@ try {
   expect((await page.locator('.today .tabs [data-tab="brief"]').getAttribute("aria-pressed")) === "true", "the story of the earlier brief is not shown in its list, Brief");
   expect(!(await page.evaluate(() => window.__calls.some((c) => c.name === "OpenReadPage" && String(c.args.at(-1)).startsWith("brief:")))), "a story of an earlier brief was opened in the browser");
 
-  say("Back, Escape and T bring back the story left for an earlier brief, in its list and its search and with what research did open at the line clicked, as Tim asked on 27 December 2026, where T opened whichever story stood at the same place. The head of the pane says when that brief went out, the arrows keep the way back, and once back it is gone");
+  say("Back, Escape and T bring back the story left for an earlier brief, in its list and its search and with what research did open, scrolled to where it was, as Tim asked on 27 December 2026, where T opened whichever story stood at the same place. The head of the pane says when that brief went out, the arrows keep the way back, and once back it is gone");
   await until(() => !!document.querySelector(".pane .head .back"));
-  const leftFor = { story: longAgo, date: newestDate };
+  await page.locator(".pane .head .back").click();
+  // A low window, so the pane scrolls.
+  const wide = page.viewportSize();
+  await page.setViewportSize({ width: 1280, height: 420 });
+  const standing = () =>
+    page.evaluate(() => ({
+      date: document.querySelector(".today .step-day .date").textContent,
+      story: document.querySelector(".today .rows .row.open")?.dataset.id,
+      pane: document.querySelector(".pane .body").scrollTop,
+      list: document.querySelector(".today .rows").scrollTop,
+      log: document.querySelectorAll('.pane [aria-label="Research"] .history .row').length,
+      back: !!document.querySelector(".pane .head .back"),
+    }));
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d && !!document.querySelector('.pane [aria-label="Research"] .history .page'), newestDate);
+  await page.evaluate(() => {
+    const body = document.querySelector(".pane .body");
+    body.scrollTop = body.scrollHeight;
+  });
+  const leftAt = await standing();
+  expect(leftAt.story === longAgo && leftAt.pane > 0 && !leftAt.back, `Back came to ${JSON.stringify(leftAt)}, and the pane has to scroll`);
   for (const way of ["Back", "Escape", "t", "h, then Back"]) {
-    if (way !== "Back") {
-      await page.locator('.pane [aria-label="Research"] .page', { hasText: "Brief of" }).click();
-      await until(() => !!document.querySelector(".pane .head .back"));
-    }
+    await page.locator('.pane [aria-label="Research"] .page', { hasText: "Brief of" }).click();
+    await until(() => !!document.querySelector(".pane .head .back"));
     await settled();
     // Another story of that brief, or another day, is no way back.
     await press("j");
     if (way.startsWith("h") && (await page.locator('[aria-label="The brief before"]').isEnabled())) await press("h");
     if (way.endsWith("Back")) await page.locator(".pane .head .back").click();
     else await page.keyboard.press(way);
-    await until(({ story, date }) => document.querySelector(".today .step-day .date")?.textContent === date && document.querySelector(".today .rows .row.open")?.dataset.id === story && !!document.querySelector('.pane [aria-label="Research"] .history .page'), leftFor);
-    const seen = await page.evaluate(() => {
-      const link = [...document.querySelectorAll('.pane [aria-label="Research"] .page')].find((el) => el.textContent.startsWith("Brief of")).getBoundingClientRect();
-      const body = document.querySelector(".pane .body").getBoundingClientRect();
-      return { inView: link.top >= body.top && link.bottom <= body.bottom, back: !!document.querySelector(".pane .head .back") };
-    });
-    expect(seen.inView && !seen.back, `${way} came back to ${JSON.stringify(seen)}`);
+    await until((d) => document.querySelector(".today .step-day .date")?.textContent === d && !!document.querySelector('.pane [aria-label="Research"] .history .page'), newestDate);
+    const at = await standing();
+    expect(JSON.stringify(at) === JSON.stringify(leftAt), `${way} came back to ${JSON.stringify(at)}, left at ${JSON.stringify(leftAt)}`);
   }
+  await page.setViewportSize(wide);
 
   say("Somebody the last brief tagged cannot be tagged again yet: the @ list names them with why, where Tim found on 27 December 2026 only a link to paste, their handle typed is red, and a click on it says why over the account");
   await press("t");

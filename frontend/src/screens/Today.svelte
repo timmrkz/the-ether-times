@@ -63,6 +63,11 @@
     () => page?.querySelector<HTMLElement>(".rows"),
     () => `${t?.brief}/${today.tab}`,
   );
+  // Come back to from an earlier brief, the list stands where he left it,
+  // once its rows are drawn, see TodayState's returned.
+  $effect(() => {
+    if (today.returned && today.list) today.list.scrollTop = today.returned.list;
+  });
   // What Today shows, for the app's log, see lib/shows.ts.
   $effect(() => shows("brief", t?.brief || "none"));
   $effect(() => shows("tab", today.tab));
@@ -581,7 +586,7 @@
         />
       {/if}
     {:else}
-      <div class="rows" class:one-kind={!!kind} class:sorting={!!drag?.moved} data-private onscroll={(e) => {
+      <div class="rows" bind:this={today.list} class:one-kind={!!kind} class:sorting={!!drag?.moved} data-private onscroll={(e) => {
         under = e.currentTarget.scrollTop > 0;
         onMark = null;
       }}>

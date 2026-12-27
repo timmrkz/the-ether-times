@@ -148,6 +148,13 @@
   // links of its note, so the info mark says so only where it can.
   const merges = $derived(!readOnly && !row?.own);
   let line = $state<HTMLElement>();
+  // What scrolls under the head, whose place the way back keeps, see
+  // TodayState's left.
+  let body = $state<HTMLElement>();
+  onMount(() => {
+    if (body && today.returned?.story === id) body.scrollTop = today.returned.pane;
+    today.returned = null;
+  });
   type Pill = { n: number; front: boolean; out: boolean };
   const pillDrag = new Drag<Pill>({
     lifts: ({ n }) => n > 0 && sorts,
@@ -390,7 +397,7 @@
     <Icon name="close" />
   </button>
 </div>
-<div class="body">
+<div class="body" bind:this={body}>
   {#if items.length > 0}
     <p class="sources" aria-label="Sources" bind:this={line}>
       {#if fixing}
@@ -543,6 +550,7 @@
     <ResearchLine
       story={id}
       research={story.research}
+      scroller={body}
       now={{ researching, place, drafting: researchDrafts, live: today.liveRun(id) }}
     />
   {/if}

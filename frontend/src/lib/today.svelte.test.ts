@@ -357,7 +357,7 @@ describe("the way back from an earlier brief", () => {
     today.tab = "brief";
     today.query = "";
     today.show("b");
-    await today.goTo("24", "z", "brief:24/z");
+    await today.goTo("24", "z", 640);
   });
   afterEach(() => {
     today.left = [];
@@ -369,7 +369,7 @@ describe("the way back from an earlier brief", () => {
     expect(at()).toEqual(["24", "z", "brief", "", 1]);
     await today.back();
     expect(at()).toEqual(["27", "b", "brief", "", 0]);
-    expect(today.returned?.link).toBe("brief:24/z");
+    expect(today.returned?.pane).toBe(640);
   });
 
   test("T, the arrows and a closed pane come back to it too", async () => {

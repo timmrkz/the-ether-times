@@ -12,8 +12,8 @@ export type Act = "accept" | "takeIn" | "reject" | "remove" | "queue" | "reopen"
 
 // A place Tim left by a click on an earlier brief in what research did:
 // the story, the brief and the list it was open in, what was searched
-// for, and the link he clicked, see goTo.
-type Left = { brief: string; story: string; tab: Group; query: string; link: string };
+// for, and how far down its pane and the list stood, see goTo.
+type Left = { brief: string; story: string; tab: Group; query: string; pane: number; list: number };
 
 class TodayState {
   // Today as every screen shows it: as the Go side last said it, said,
@@ -161,9 +161,13 @@ class TodayState {
   // December 2026: T opened the story that stood at the same place in the
   // list, the right one only by chance.
   left = $state.raw<Left[]>([]);
-  // The place come back to, whose list of what research did opens again
-  // at the link clicked, see ResearchLine.svelte.
-  returned: Left | null = null;
+  // The place come back to, until its story is in the pane: the list and
+  // the pane stand again where they stood, and the list of what research
+  // did is open again, as Tim asked the same day, see Today.svelte and
+  // Story.svelte.
+  returned = $state.raw<Left | null>(null);
+  // The list as it is drawn, whose place goTo keeps.
+  list = $state.raw<HTMLElement | null>(null);
 
   // back goes to the place left last.
   async back() {
@@ -172,11 +176,11 @@ class TodayState {
   }
 
   // goTo shows a story of the brief id, as a click on an earlier brief in
-  // what research read does, link. The whole brief of that day comes with
+  // what research read does, with the pane scrolled to pane. The whole brief of that day comes with
   // it, and back brings back the place left, as Tim chose on the mockups
   // of 27 December 2026.
-  async goTo(id: string, story: string, link = "") {
-    const from: Left = { brief: this.now?.brief ?? "", story: this.open ?? "", tab: this.tab, query: this.query, link };
+  async goTo(id: string, story: string, pane = 0) {
+    const from: Left = { brief: this.now?.brief ?? "", story: this.open ?? "", tab: this.tab, query: this.query, pane, list: this.list?.scrollTop ?? 0 };
     await this.go(id);
     if (this.now?.brief !== id || !rowOf(this.now, story)) return;
     if (from.brief !== id) this.left = [...this.left, from];

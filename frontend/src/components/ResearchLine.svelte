@@ -25,7 +25,7 @@
   // Finder's list view has it, its chevron pointing right while closed and
   // down while open, the whole width of the pane. A story never researched
   // shows none of it.
-  import { onMount, untrack } from "svelte";
+  import { untrack } from "svelte";
   import { Popover } from "bits-ui";
   import { api, errorText, type ResearchLine } from "../lib/api";
   import { earlier, history, line, shortLink, type Now, type Row } from "../lib/research";
@@ -34,16 +34,11 @@
   import { toasts } from "../lib/toast.svelte";
   import Icon from "./Icon.svelte";
 
-  let { story, research, now }: { story: string; research: ResearchLine | undefined; now: Now } = $props();
+  let { story, research, now, scroller }: { story: string; research: ResearchLine | undefined; now: Now; scroller: HTMLElement | undefined } = $props();
 
-  // Come back to from a story of an earlier brief, the list is open again
-  // and the link clicked is in view, where he left it, see TodayState's
-  // left.
-  const returned = untrack(() => (today.returned?.story === story ? today.returned.link : ""));
-  today.returned = null;
-  let open = $state(returned !== "");
-  let list = $state<HTMLElement>();
-  onMount(() => list?.querySelector(`[data-link="${CSS.escape(returned)}"]`)?.scrollIntoView({ block: "center" }));
+  // Come back to from a story of an earlier brief, the list is open again,
+  // see TodayState's left.
+  let open = $state(untrack(() => today.returned?.story === story));
   const words = $derived(line(research, now));
   const rows = $derived(open ? history(research, now.researching ? now.live : undefined) : []);
   const opens = $derived((research?.runs.length ?? 0) > 0 || !!(now.researching && now.live));
@@ -68,7 +63,7 @@
   function visit(link: string) {
     const told = earlier(link);
     if (told) {
-      void today.goTo(told.brief, told.story, link);
+      void today.goTo(told.brief, told.story, scroller?.scrollTop);
       return;
     }
     api.openReadPage(story, link).catch((e) => toasts.say("today", errorText(e), { report: true }));
@@ -87,10 +82,10 @@
       <div class="head">{@render said()}</div>
     {/if}
     {#if open && opens}
-      <ol class="history" bind:this={list}>
+      <ol class="history">
         <!-- By their place from the foot, since a run adds rows on top. -->
         {#each rows as r, i (r.kind === "now" ? "now" : rows.length - i)}
-          <li class="row {r.kind}" class:answer={r.answer} data-link={r.link}>
+          <li class="row {r.kind}" class:answer={r.answer}>
             <span class="gutter">
               {#if r.up}<span class="up"></span>{/if}
               {#if r.down}<span class="down"></span>{/if}
