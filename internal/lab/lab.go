@@ -64,12 +64,12 @@ type Case struct {
 // What came of a case.
 const (
 	// Told is a story drafted in every way the test compares, or one whose
-	// every sentence some page says.
+	// every detail some page gives.
 	Told = "told"
 	// Whole is a story all of whose facts are its own, so there is nothing to
 	// compare.
 	Whole = "whole"
-	// Hole is a story research summed up with something no page says, see onePage.
+	// Hole is a story research summed up with a detail no page gives, see fillBlanks.
 	Hole = "hole"
 	// Gone is a story no brief has any more, and Failed work that went wrong.
 	Gone   = "gone"
@@ -90,8 +90,8 @@ type Outcome struct {
 	Ms    int64           `json:"ms"`
 	// Ways are its drafts, by each way they were written.
 	Ways []Way `json:"ways,omitempty"`
-	// Checks is each sentence research summed the story up in, and how likely
-	// one page says it, see onePage.
+	// Checks is each sentence research summed the story up in, and what its
+	// pages filled in for its details, see fillBlanks.
 	Checks []Checked `json:"checks,omitempty"`
 }
 

@@ -3,13 +3,13 @@ package lab
 // Tests are the tests of this build, in the order they run.
 var Tests = []Test{
 	{
-		Key: "onepage", Tab: "One page",
-		Name:  "Does one page say each sentence research summed up?",
-		Does:  "Takes what research summed up of 48 stories you took in, sentence by sentence, and asks of the pages it read whether one alone says it. A sentence no page says is a hole: two pages were joined there that may not belong together. Your stories stay as they are.",
-		Costs: "Costs nothing.", Seconds: 6, Cases: summedUp,
-		Says: Words{Told: "Each has a page", Hole: "Has a hole"}, Head: "Sentences",
-		Means: "Each has a page is a story where one page alone says each sentence, or each thing a sentence says of somebody with a name. A hole is what no page says so. The report has them.",
-		try:   onePage,
+		Key: "blanks", Tab: "Fill the blank",
+		Name:  "Do the pages give each detail of what research summed up?",
+		Does:  "Takes the details out of what research summed up of 48 stories you took in, who, whose, where, when and how much, and has each page fill them in without seeing them. A detail no page gives may be wrong. Your stories stay as they are.",
+		Costs: "Costs nothing.", Seconds: 12, Cases: summedUp,
+		Says: Words{Told: "Each detail has a page", Hole: "Has a hole"}, Head: "Details",
+		Means: "A hole is a story with a detail no page gives, or that a page gives otherwise. It may be wrong, or only not looked up yet. The report has them.",
+		try:   fillBlanks,
 	},
 }
 

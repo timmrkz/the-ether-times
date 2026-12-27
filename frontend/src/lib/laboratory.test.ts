@@ -34,7 +34,7 @@ describe("the Laboratory", () => {
 
   test("counts what came of a test, and says why where it failed", () => {
     expect(summary({ ...one, came: [outcome(1, "whole"), outcome(2, "told"), outcome(3, "told"), outcome(4, "failed")] })).toBe("4 of 12 tried: 2 drafted twice, 1 nothing to leave out, 1 failed");
-    expect(summary({ ...one, says: { told: "Each has a page", hole: "Has a hole" }, came: [outcome(1, "hole"), outcome(2, "told"), outcome(3, "gone")] })).toBe("3 of 12 tried: 1 each has a page, 1 has a hole, 1 gone");
+    expect(summary({ ...one, says: { told: "Each detail has a page", hole: "Has a hole" }, came: [outcome(1, "hole"), outcome(2, "told"), outcome(3, "gone")] })).toBe("3 of 12 tried: 1 each detail has a page, 1 has a hole, 1 gone");
     const said = columns(one).find((c) => c.key === "said")?.words;
     expect(said?.(outcome(1, "told"))).toBe("28 of 29 facts");
     expect(said?.(outcome(1, "failed", { why: "the server is gone" }))).toBe("the server is gone");

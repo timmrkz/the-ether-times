@@ -249,6 +249,30 @@ A build runs the tests of its own pull request alone, so a person presses once
 and it ends by itself. A test that waits in another one lies in `lab.Parked`,
 which nothing runs.
 
+## The seventh test: the model fills the blank
+
+It takes the place of the sixth. A model that sees a claim beside a page says yes
+to the gist, so here it never sees the two together. Each detail of a sentence,
+who, whose, where, when and how much, is taken out and becomes a question. Each
+page alone answers it, in its own words. Then the two answers, a few words each,
+are compared without the page or the sentence: the same, less, or something
+else. A detail no page gives is a hole.
+
+Tried on four of the wrong sentences in a cloud session, one page each. Asked
+whose breach it was, the page gave the firm that had it, not the one the
+sentence blames. Asked who swapped, it gave a whale and not an early Ethereum
+one. Nothing gave that the volumes or the losses were Ethereum's. On the one
+right sentence tried two answers of six were worded otherwise, so false holes are
+what it may fail on.
+
+Only the core and the bridges are asked, not the background. That was chosen after
+the labels were known: six of the seven mistakes are there, and most of the false
+holes of the sixth test were sentences that explain what everybody knows.
+
+It is set before the run when it holds: in at least 5 of those 6 the wrong detail
+itself is a hole, and at most 10 of the 41 right stories have one. It asks about
+16 short questions a story, about 10 minutes in all, reckoned and not timed.
+
 ## What it does not say
 
 Each story is drafted once each way, so a difference on one story may be chance.
