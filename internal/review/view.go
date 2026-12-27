@@ -150,6 +150,9 @@ type Row struct {
 	// ToDraft says the drafting after a collection drafts it, by the
 	// rule of stories.ToDraft, for what an act took into the brief.
 	ToDraft bool `json:"-"`
+	// Outgrown says it moved on after its research, see stories.Outgrown,
+	// while its brief is still to go out.
+	Outgrown bool `json:"-"`
 	// ResearchRuns is how many runs of research the story had, see
 	// store.Story.Found, so its mark says it was researched before, as
 	// Tim asked on 17 December 2026.
@@ -352,7 +355,13 @@ func rowOf(b *store.Brief, s store.Story, srcs map[int64]source, at map[string]i
 		find = append(find, it.Title, it.Author, srcs[it.Source].name, siteOf(it.URL))
 	}
 	row := Row{ID: s.ID, Headline: s.Headline, Section: stories.SectionName(s.Section), Sources: len(from), Group: Group(s),
-		Accepted: s.Done, Rejected: s.State == store.StateReject, Queued: s.State == store.StateQueued, Own: s.Own(), Kind: stories.KindOf(&s, items, func(source int64) bool { return srcs[source].bookmarks }), ToDraft: stories.ToDraft(s)}
+		Accepted: s.Done, Rejected: s.State == store.StateReject, Queued: s.State == store.StateQueued, Own: s.Own(), Kind: stories.KindOf(&s, items, func(source int64) bool { return srcs[source].bookmarks }), ToDraft: stories.ToDraft(s),
+		Outgrown: !b.Out() && stories.Outgrown(&s, func(id string) *store.Item {
+			if i, ok := at[id]; ok {
+				return &b.Items[i]
+			}
+			return nil
+		})}
 	if f := s.Found(); f != nil {
 		row.ResearchRuns = f.Runs
 	}

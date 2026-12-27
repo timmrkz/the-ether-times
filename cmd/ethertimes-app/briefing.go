@@ -523,6 +523,7 @@ func (s *EtherTimes) StopStory(id string) error {
 		return err
 	}
 	s.researchAsked.first(brief + "/" + id)
+	s.researchAsked.first(outgrown(brief, id))
 	if s.redrafts.stop(brief, id) {
 		theLog.line(zerolog.InfoLevel, "today").Msg("the work on a story was stopped by hand")
 	}
@@ -553,7 +554,8 @@ func (s *EtherTimes) Retitle(brief, title string) error {
 // afterAct researches what an act took into the brief and drafts it
 // from what it found, see takenIn: a story with no drafts, by the rule of
 // stories.ToDraft, read from Today as the act left it. A story Write or
-// Research works on now is left to it. The work shows on the story, not
+// Research works on now is left to it. One that moved on after its research is
+// researched again, see catchUp. The work shows on the story, not
 // on Collect, since no collection runs.
 func (s *EtherTimes) afterAct(t review.Today) {
 	// Work on a story removed ends, and a story Undo brings back is
@@ -588,6 +590,7 @@ func (s *EtherTimes) afterAct(t review.Today) {
 	if len(picks) > 0 {
 		s.takenIn(t.Brief, picks, true)
 	}
+	s.catchUp(t)
 }
 
 // Preview is the brief as Preview shows it, the email itself, and starts

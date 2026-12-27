@@ -2389,6 +2389,126 @@ func TestABookmarkedStoryIsResearchedAndDrafted(t *testing.T) {
 	}
 }
 
+// A story of the brief three items joined since its research, with one before,
+// has moved on: after a Collect the app researches it again, drafts it from
+// those items too and shows the new drafts, as an act of its own that Z takes
+// back. It does so once. One in Queued stays as it is until Tim takes it in,
+// and so do one he is done with and one he typed into.
+func TestAStoryThatMovedOnIsResearchedAgain(t *testing.T) {
+	const added = "185,305 ETH is on its way out."
+	for _, c := range []struct {
+		name  string
+		stand func(b *istore.Brief, s *istore.Story)
+		again bool
+		takes bool
+	}{
+		{"in the brief", func(*istore.Brief, *istore.Story) {}, true, false},
+		{"in Queued, then taken in", func(_ *istore.Brief, s *istore.Story) { s.State = istore.StateQueued }, false, true},
+		{"done", func(_ *istore.Brief, s *istore.Story) { s.State, s.Done = istore.StateAccept, true }, false, false},
+		{"typed into", func(_ *istore.Brief, s *istore.Story) {
+			s.Mine, s.HandEdit = true, &istore.Draft{Headline: "Mine", Blurb: "Mine."}
+		}, false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, idle, _ := todayWith(t)
+			collected(t, s, idle)
+			now := mustToday(t, s)
+			devnet := now.InBrief[0].ID
+			if err := s.store.data.Update(func(d *istore.Data) error {
+				return d.SetSetting(stories.StoryCountMin, json.RawMessage("0"), testNow)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.store.data.UpdateBrief(now.Brief, func(b *istore.Brief) error {
+				st := &b.Stories[slices.IndexFunc(b.Stories, func(st istore.Story) bool { return st.ID == devnet })]
+				first := b.Items[slices.IndexFunc(b.Items, func(it istore.Item) bool { return it.ID == st.Items[0] })]
+				page := istore.PageLink(first.URL)
+				st.Research = &istore.Research{Runs: 1, Trail: []istore.Read{{Link: page, Facts: 1}}, Facts: []istore.Fact{{ID: 1, Quote: "The devnet has a date.", Page: page, Kind: "post"}}}
+				for n := range 3 {
+					id := fmt.Sprintf("feed:late-%d", n)
+					b.Items = append(b.Items, istore.Item{ID: id, Source: first.Source, URL: fmt.Sprintf("https://example.org/late/%d", n), Title: "Devnet news", Text: added, Kind: "article", At: testNow})
+					st.Items = append(st.Items, id)
+				}
+				c.stand(b, st)
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			var mu sync.Mutex
+			told := 0
+			s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+				if a.Name == "the drafts of a story" && strings.Contains(a.User, added) {
+					mu.Lock()
+					told++
+					mu.Unlock()
+					out, err := standInModel(ctx, a)
+					return strings.Replace(out, "Devnet date set", "Devnet moves on", 1), err
+				}
+				return standInModel(ctx, a)
+			}
+			heads := func() string {
+				t.Helper()
+				b, err := s.store.data.Brief(now.Brief)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, st := range b.Stories {
+					if d, ok := st.Wording(); st.ID == devnet && ok {
+						return d.Headline
+					}
+				}
+				return ""
+			}
+			was := heads()
+			collectEnds := func() {
+				t.Helper()
+				if _, err := s.afterCollect(now.Brief); err != nil {
+					t.Fatal(err)
+				}
+				s.researchRuns.Wait()
+			}
+			collectEnds()
+			if c.takes {
+				if got := heads(); got != was || told != 0 {
+					t.Fatalf("in Queued it reads %q after %d drafts, want %q", got, told, was)
+				}
+				if _, err := s.TakeIn(devnet); err != nil {
+					t.Fatal(err)
+				}
+				s.researchRuns.Wait()
+			}
+			if !c.again && !c.takes {
+				if got := heads(); got != was || told != 0 {
+					t.Errorf("it reads %q after %d drafts, want %q", got, told, was)
+				}
+				return
+			}
+			if got := heads(); got != "Devnet moves on" {
+				t.Fatalf("it reads %q, want the drafts of the new items", got)
+			}
+			asked := told
+			collectEnds()
+			if told != asked {
+				t.Errorf("the next Collect drafted it %d times more, want none", told-asked)
+			}
+			logged, err := s.store.data.Decisions().All()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if last := logged[len(logged)-1]; last.Act != istore.ActAutoRedraft || last.Story != devnet {
+				t.Errorf("the last act is %s on %s, want the app's own on %s", last.Act, last.Story, devnet)
+			}
+			if _, err := s.UndoAct(); err != nil {
+				t.Fatal(err)
+			}
+			s.researchRuns.Wait()
+			if got := heads(); got != was {
+				t.Errorf("Z leaves %q, want %q back", got, was)
+			}
+		})
+	}
+}
+
 // oldPage has every item link a page that dates the news to January, which
 // it returns, and the model sure of that day.
 func oldPage(t *testing.T, s *EtherTimes) string {

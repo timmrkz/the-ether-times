@@ -352,6 +352,77 @@ func ByBeside(facts []store.Fact) iter.Seq2[string, []store.Fact] {
 	}
 }
 
+// unheardMost is the most items whose own words stand beside a research
+// file, see unheardText.
+const unheardMost = 4
+
+// unheardText is the items of s no fact of its research is from, in their own
+// words, the newest first, for its drafts to read beside the research file.
+// The file stands in for the items it was made of, and a story goes on
+// growing after its research: an item that joined it since, or one the run
+// left unread, reached no draft at all. Launchnodes' drafts of 26 December
+// 2026 were a day old, and none had the 185,305 ETH its newest articles gave.
+// Of 54 stories sent from 17 to 26 December, 11 had such items. Every item
+// beside every research made drafts no better, issue 607, so an item a fact is
+// from stays out. Empty for a data story, whose items are read before its
+// research, see numbersText.
+func unheardText(s store.Story, items map[string]store.Item, names map[int64]Source) string {
+	r := s.Found()
+	if ResearchFile(r) == "" || DataStory(s, items) {
+		return ""
+	}
+	var unheard []string
+	for _, id := range s.Told() {
+		if it, ok := items[id]; ok && it.Kind != "finding" && !it.Forgotten() && !r.Heard(it.URL) {
+			unheard = append(unheard, id)
+		}
+	}
+	if len(unheard) == 0 {
+		return ""
+	}
+	slices.SortStableFunc(unheard, func(a, b string) int { return items[b].At.Compare(items[a].At) })
+	unheard = unheard[:min(len(unheard), unheardMost)]
+	return "\nItems of the story the research has nothing from, the newest first, whose words are as good:\n\n" +
+		storyText(store.Story{Items: unheard}, items, names, reach{item: drafted(len(s.Told())).item, linked: linkedWords, dated: true})
+}
+
+// grownLeast is the fewest items new to its research that make a story one
+// that moved on, see Outgrown.
+const grownLeast = 3
+
+// Outgrown says the story s of the brief moved on after its research: at least
+// as many of its items are new to it as it came across, and grownLeast at
+// least. item is the item of an ID, nil for one the brief lost. Its drafts
+// tell what was known before, so the app researches it again, unless Tim is
+// done with it or chose its words, see Tended. From 17 to 26
+// December 2026 that was so of three stories in a brief, Butter Network,
+// Coinbase and Launchnodes, and Tim put each right by hand: he opened its
+// sources, gave it another main item and typed what the drafts did not have.
+func Outgrown(s *store.Story, item func(id string) *store.Item) bool {
+	r := s.Found()
+	if !InBrief(*s) || s.Done || s.Own() || len(s.Drafts) == 0 || Tended(s) || ResearchFile(r) == "" {
+		return false
+	}
+	met, grown := 0, 0
+	for _, id := range s.Told() {
+		switch it := item(id); {
+		case it == nil || it.Kind == "finding":
+		case r.Met(it.URL):
+			met++
+		default:
+			grown++
+		}
+	}
+	return grown >= grownLeast && grown >= met
+}
+
+// Tended says Tim chose the words of s: he typed into a card, or picked
+// another than the one shown first.
+func Tended(s *store.Story) bool {
+	shown := s.Shown()
+	return len(s.Worded()) > 0 || len(shown) > 0 && s.Picked != shown[0]
+}
+
 // ownText is what a story of Tim's own is written from and checked
 // against: said, that it has no items, and the story's research file
 // once research found a fact, as Tim asked on 17 December 2026, when
@@ -366,7 +437,8 @@ func ownText(s store.Story, items map[string]store.Item, names map[int64]Source,
 
 // sourcesText is what a draft is written from and checked against: the
 // story's research file once research found a fact, which holds what
-// its items say and the pages behind them, or else its items. A story's
+// its items say and the pages behind them, or else its items. What an item
+// says that no fact is from comes after it, see unheardText. A story's
 // findings, the numbers a dashboard shows, are read before the research,
 // and in place of the items of a data story, see numbersText, which
 // says what of them gives way beside a research file so the ask fits. A

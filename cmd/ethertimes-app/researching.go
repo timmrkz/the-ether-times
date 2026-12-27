@@ -350,7 +350,11 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		// Its drafts landing place it with no act, see review.Ended, so
 		// showing them after changes nothing more and logs no act either.
 		s.placed(s.review.Ended(brief, id, as.byApp))
-		err = s.review.Redrafted(brief, id, round, "")
+		if len(story.Drafts) > 0 {
+			err = s.review.CaughtUp(brief, id, round)
+		} else {
+			err = s.review.Redrafted(brief, id, round, "")
+		}
 	} else {
 		err = s.review.ResearchDrafted(brief, id, round)
 	}
@@ -709,6 +713,31 @@ func (s *EtherTimes) takenIn(brief string, ids []string, byApp bool) {
 	s.researchAll(brief, ids, func(string) workAs { return as })
 }
 
+// catchUp researches the stories of t's brief that moved on after their
+// research again, see stories.Outgrown, behind Tim's work, and drafts them from
+// what it finds, see review.CaughtUp: after a Collect, and when an act takes
+// such a story into the brief. Each once a brief, so one that fails, or that
+// Tim stopped, is not tried at every act.
+func (s *EtherTimes) catchUp(t review.Today) {
+	if s.editor().Model == nil {
+		return
+	}
+	var grown []string
+	for _, row := range t.InBrief {
+		if row.Outgrown && !s.redrafts.has(t.Brief, row.ID) && s.researchAsked.first(outgrown(t.Brief, row.ID)) {
+			s.researchAsked.forget(t.Brief + "/" + row.ID)
+			theLog.line(zerolog.InfoLevel, "research").Str("story", row.ID).Msg("a story that moved on after its research is researched again")
+			grown = append(grown, row.ID)
+		}
+	}
+	if len(grown) > 0 {
+		s.takenIn(t.Brief, grown, true)
+	}
+}
+
+// outgrown is the key of researchAsked for catching up story id of brief.
+func outgrown(brief, id string) string { return brief + "/" + id + "/outgrown" }
+
 // researchAll researches each story of ids that no act asked for
 // before, see researchAsked, as what as says it is, see takenIn.
 func (s *EtherTimes) researchAll(brief string, ids []string, as func(id string) workAs) {
@@ -759,8 +788,8 @@ func (s *EtherTimes) lastAct() int64 {
 	return all[len(all)-1].Seq
 }
 
-// researchAtStart counts the stories in the newest brief with no drafts
-// as researched already, as the app starts, so the first act after a
+// researchAtStart counts the stories in the newest brief with no drafts,
+// and those that moved on after their research, as researched already, as the app starts, so the first act after a
 // restart starts no research of stories Tim did not take in this time,
 // which would run for minutes he never asked for. Research or Write on
 // a story's pane drafts it. Only the research a Relaunch ended starts
@@ -784,6 +813,9 @@ func (s *EtherTimes) researchAtStart() {
 		for _, row := range t.InBrief {
 			if row.ToDraft && !slices.Contains(ids, row.ID) {
 				s.researchAsked.first(brief + "/" + row.ID)
+			}
+			if row.Outgrown {
+				s.researchAsked.first(outgrown(brief, row.ID))
 			}
 		}
 	}

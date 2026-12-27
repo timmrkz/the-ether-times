@@ -821,7 +821,10 @@ messages, pull request text, code comments and chat replies.
   is researched and drafted the same way by itself, as the user asked on
   15 December 2026, as many at once as the model answers asks, two on
   the user's Mac, as they chose on 19 December 2026, and Write words it again
-  from what research found. What research read on pages about something else, as
+  from what research found. A story in the brief that moved on since, with three
+  new items at least and as many as its research knew, is researched once more
+  after a Collect or as it is taken in, but not one the user typed in, picked
+  another draft of or is done with, and Z brings the drafts before back. What research read on pages about something else, as
   the embedding model places them, stays in the story's file and reaches no
   draft, tried on the user's Mac on 27 December 2026. Where the posts of a story hold no words, a
   link alone, and research found nothing, no drafts are written, its

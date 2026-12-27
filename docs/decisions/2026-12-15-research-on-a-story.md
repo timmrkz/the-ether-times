@@ -673,3 +673,37 @@ from any other.
 What was tried first and not built: leaving out every fact of a page that
 names a thing the story never does. On 110 pages of 25 to 27 December it left
 out 12, and about half of them belonged to their story.
+
+## Later: a story moves on after its research
+
+Research reads a story once, and the story goes on growing. An item that
+joined after the run, or that the run left unread, reached no draft, since the
+research file stands in for all the items, issue 607. In the report of 27
+December 2026, 11 of the 54 stories of news researched and sent from 17 to 26
+December had such items, 40 in all. Launchnodes was researched on the evening
+of the 25th and went out on the 26th with drafts that had none of the 1,164
+validators and 185,305 ETH its newer items gave.
+
+Every item beside every research was tried before and made drafts no better,
+12 % more to read for nothing. So only what the file has nothing from is added.
+
+- **An item no fact is from is drafted from in its own words**, beside the
+  file, at most four, the newest first, each with its day, `unheardText`. A
+  number only it has is one a source states. It gives way after the pages of the
+  note and the user's blurbs when the ask is too big. A story whose every item
+  gave a fact is asked as before.
+- **A story that moved on is researched again**, `stories.Outgrown`: one in the
+  brief with at least three items its research never came across, and as many as
+  it did. After a Collect, or as it is taken in, the app researches it once
+  more behind the user's work and shows new drafts. It is the app's own act,
+  `auto_redraft`, and Z brings the drafts before back. A story the user typed
+  in, picked another draft of or is done with is left alone, also when that
+  comes while the research runs.
+
+From 17 to 26 December the second rule takes in three stories of a brief:
+Butter Network with 9 new items of 11, Coinbase with 8 of 13 and Launchnodes
+with 8 of 12. On all three the user had chosen another main item by hand, and
+on none of the seven others that went out with one or two late items. The rule
+was drawn from the same report, so the next one has to show whether it holds.
+One or two late items are not worth three minutes of the model again: Write
+reads them now.
