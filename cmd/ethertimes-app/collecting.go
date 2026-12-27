@@ -762,6 +762,10 @@ func logRead(o collect.Outcome) {
 	if o.Cut > 0 || o.More {
 		ev = ev.Int("cut", o.Cut).Bool("left_more", o.More)
 	}
+	// A forum whose list does not answer is read through its feed.
+	if o.By != "" {
+		ev = ev.Str("by", o.By)
+	}
 	// A source asked again, see collect.Waits, says how many times, so
 	// the log shows whether asking again helped.
 	if o.Tries > 1 {

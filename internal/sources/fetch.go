@@ -10,9 +10,11 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -177,6 +179,36 @@ func broke(err error) error {
 // Retry-After, and still be asked again within one collection.
 const MostAfter = 10 * time.Second
 
+// slowError is a request that ran out of time, in words that say how far it
+// came: no connection, a connection and no answer, or an answer that
+// stopped. Go says all three as "context deadline exceeded (Client.Timeout
+// exceeded while awaiting headers)", which stood on Sources beside the
+// Flashbots forum for four days and told the user nothing. It is still a
+// net.Error whose Timeout is true, through what it wraps.
+type slowError struct {
+	host, how string
+	err       error
+}
+
+func (e *slowError) Error() string { return e.host + " " + e.how }
+func (e *slowError) Unwrap() error { return e.err }
+
+const (
+	slowConnect = "could not be reached in time: it took no connection"
+	slowAnswer  = "took the connection and did not answer in time"
+	slowBody    = "began its answer and did not finish it in time"
+)
+
+// slowly is err said as how when it is the time that ran out, not a
+// collection stopped, and err as it is otherwise.
+func slowly(host, how string, err error) error {
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return &slowError{host: host, how: how, err: err}
+	}
+	return err
+}
+
 // Passing says a source that failed with err from Fetch may well answer
 // when asked again a little later: it said it is down for a moment, 500,
 // 502, 503 or 504, or too busy for no longer than MostAfter, a 429 with
@@ -262,6 +294,10 @@ func Fetch(ctx context.Context, client *http.Client, c Call) (Answer, error) {
 	if len(c.Header) > 0 {
 		ctx = context.WithValue(ctx, keyed{}, true)
 	}
+	// Set by the connection's own goroutine, which may outlive a request that
+	// ran out of time.
+	var connected atomic.Bool
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { connected.Store(true) }})
 	req, err := http.NewRequestWithContext(ctx, method, u.String(), send)
 	if err != nil {
 		return Answer{}, err
@@ -285,7 +321,11 @@ func Fetch(ctx context.Context, client *http.Client, c Call) (Answer, error) {
 	if err != nil {
 		// The error names the address, which carries no token: a token
 		// goes in a header, never in an address.
-		return Answer{}, broke(err)
+		how := slowConnect
+		if connected.Load() {
+			how = slowAnswer
+		}
+		return Answer{}, slowly(u.Host, how, broke(err))
 	}
 	defer res.Body.Close()
 	code := res.StatusCode
@@ -305,7 +345,7 @@ func Fetch(ctx context.Context, client *http.Client, c Call) (Answer, error) {
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, most+1))
 	if err != nil {
-		return Answer{}, broke(err)
+		return Answer{}, slowly(u.Host, slowBody, broke(err))
 	}
 	if int64(len(body)) > most {
 		return Answer{}, fmt.Errorf("%s answered with more than the %d bytes a source may", u.Host, most)

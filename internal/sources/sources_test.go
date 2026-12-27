@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"net/url"
 	"strconv"
 	"strings"
@@ -418,6 +419,42 @@ type timedOut struct{}
 func (timedOut) Error() string   { return "Client.Timeout exceeded while awaiting headers" }
 func (timedOut) Timeout() bool   { return true }
 func (timedOut) Temporary() bool { return true }
+
+// slow is a connection that runs out of time: before it was made, after it, or
+// halfway through an answer.
+type slow struct{ connects, answers bool }
+
+func (s slow) RoundTrip(r *http.Request) (*http.Response, error) {
+	if s.connects {
+		httptrace.ContextClientTrace(r.Context()).GotConn(httptrace.GotConnInfo{})
+	}
+	if !s.answers {
+		return nil, timedOut{}
+	}
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, ContentLength: -1, Body: io.NopCloser(io.MultiReader(strings.NewReader("half"), s))}, nil
+}
+
+func (slow) Read([]byte) (int, error) { return 0, timedOut{} }
+
+// A source that ran out of time says how far it came, in words, since they
+// stand beside it on Sources. It is still known as a timeout, and not asked
+// again in the same collection.
+func TestASourceThatRanOutOfTimeSaysHowFarItCame(t *testing.T) {
+	for want, s := range map[string]slow{
+		"forum.example could not be reached in time: it took no connection": {},
+		"forum.example took the connection and did not answer in time":      {connects: true},
+		"forum.example began its answer and did not finish it in time":      {connects: true, answers: true},
+	} {
+		_, err := Fetch(context.Background(), &http.Client{Transport: s}, Call{Address: "https://forum.example/latest.json"})
+		var netErr net.Error
+		if err == nil || err.Error() != want {
+			t.Errorf("it says %q, want %q", err, want)
+		}
+		if !errors.As(err, &netErr) || !netErr.Timeout() || Passing(err) {
+			t.Errorf("%v is no timeout, or passing %v", err, Passing(err))
+		}
+	}
+}
 
 // A page's title is read from its head as plain text, cut short, and a
 // page with none, or a title only in its body, gives none.

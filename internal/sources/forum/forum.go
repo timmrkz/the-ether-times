@@ -3,7 +3,8 @@
 // topics as JSON, the whole forum's or one category's, by when each
 // started, page after page back to the last collection, with the ETag
 // of its last answer, and each topic started since then is one item,
-// with the words of its first post. A forum's own feeds are
+// with the words of its first post. A forum whose list stopped answering is
+// read through its feed of the same topics, see readFeed. A forum's own feeds are
 // known as the forum, see Recognise, so it is never read as a feed that
 // gives every reply.
 package forum
@@ -43,7 +44,10 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	if err != nil {
 		return sources.Result{}, err
 	}
-	cur := sources.ParseCursor(req.Source.Cursor)
+	cur := readCursor(req.Source.Cursor).next(req.Source.Errors)
+	if cur.Feed {
+		return r.readFeed(ctx, req, base, list, cur)
+	}
 	var topics []Topic
 	var validators sources.Validators
 	unchanged := false
@@ -87,7 +91,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	case left:
 		topics, validators = topics[:MaxTopics], sources.Validators{}
 	}
-	next := sources.Cursor{Validators: validators, After: cur.After}
+	next := cursor{Cursor: sources.Cursor{Validators: validators, After: cur.After}}
 	var items []store.Item
 	for _, t := range topics {
 		// The first post's words. A topic whose post cannot be read is

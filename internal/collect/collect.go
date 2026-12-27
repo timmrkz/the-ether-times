@@ -260,6 +260,9 @@ type Outcome struct {
 	// Tries is how many times the collection asked the source, more
 	// than 1 when it failed in a way that may pass, see Waits.
 	Tries int
+	// By is a way other than the usual one the source was read in, see
+	// sources.Result.By.
+	By string
 }
 
 // Result is what a collection did.
@@ -1138,7 +1141,7 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 	if w.told != nil {
 		w.told(Progress{Done: w.done, Total: w.total, Found: w.result.Found, New: fresh,
 			Last: Outcome{Source: src.ID, Kind: src.Kind, Address: src.Address, Collection: health,
-				Given: len(r.res.Items), Seen: seen, Walk: r.res.Walk, Tries: tries}})
+				Given: len(r.res.Items), Seen: seen, Walk: r.res.Walk, Tries: tries, By: r.res.By}})
 	}
 }
 

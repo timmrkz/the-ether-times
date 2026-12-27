@@ -157,6 +157,9 @@ type Result struct {
 	// Calls is how many calls of the network a walk asked, but for the
 	// site's index and what it filled in Room, what its cut-off is worked out from.
 	Calls int
+	// By is how the source was read, for a kind that knows a second way and
+	// took it, for the log. Given with an error too. Empty for the usual way.
+	By string
 }
 
 // Visit is one place a walk visited: its key and name, how many findings
