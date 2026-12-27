@@ -15,7 +15,9 @@ import { highlighter } from "./highlight";
 
 // unstatedAt is where each of marks, a number or a sentence, stands in
 // text, a start and an end for each, in the order they come. One counts
-// only where it stands alone: 40,000 is not marked inside 140,000 or 40,000.5.
+// only where it stands alone: 40,000 is not marked inside 140,000 or 40,000.5,
+// nor $5 inside $5 billion. The rule is store.MarkStands in Go, and both are
+// held to the cases of internal/store/testdata/marks.json.
 export function unstatedAt(text: string, marks: readonly string[]): [number, number][] {
   const out: [number, number][] = [];
   for (const n of marks) {
@@ -28,6 +30,9 @@ export function unstatedAt(text: string, marks: readonly string[]): [number, num
 }
 
 const wordy = /[\p{L}\p{N}]/u;
+// A unit after a number makes it another number, one after a hyphen only a sum of
+// money, as Go reads them.
+const unit = /^\s?(?:%|(?:percent|per cent|k|thousand|m|mn|mln|million|b|bn|bln|billion|t|tn|trn|trillion)\b)/i;
 
 function alone(text: string, start: number, end: number): boolean {
   const before = text[start - 1] ?? "";
@@ -36,7 +41,8 @@ function alone(text: string, start: number, end: number): boolean {
   // A point or a comma between digits keeps the number going.
   if ((before === "." || before === ",") && /\d/.test(text[start - 2] ?? "")) return false;
   if ((after === "." || after === ",") && /\d/.test(text[end + 1] ?? "")) return false;
-  return true;
+  if (!/\d/.test(text[end - 1] ?? "")) return true;
+  return !unit.test(text[start] === "$" ? text.slice(end).replace(/^-/, "") : text.slice(end));
 }
 
 // unstated is the action that marks them in an element's text.

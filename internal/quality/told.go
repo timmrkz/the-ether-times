@@ -9,8 +9,8 @@ import (
 )
 
 // Recent is how many briefs before one its stories are held against, for
-// whom they told of already, as many as the five days news stays news.
-const Recent = store.FreshDays
+// whom they told of already, as many days as the app looks back.
+const Recent = store.ToldDays
 
 // themes are what several stories of a day can be about though each names
 // somebody else, as four of the eight of 10 December 2026 were about

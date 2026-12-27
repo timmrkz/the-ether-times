@@ -60,7 +60,7 @@ func keys(it store.Item, lists map[string]bool) []string {
 	// A finding is about one place of its site, whose page many places
 	// share: a chart of every chain, a list and its chart. It joins the
 	// findings of its place, those that say the same of its chain, see
-	// chainKey, and a price's, ETH's against bitcoin, a
+	// chainKeys, and a price's, ETH's against bitcoin, a
 	// coin's off its peg, or a gap between two exchanges' prices, those
 	// of the same asset on every exchange, which
 	// names its product alike, ETH-USD, so a move two exchanges show, and
@@ -85,7 +85,9 @@ func keys(it store.Item, lists map[string]bool) []string {
 		if strings.HasPrefix(k, "da_") {
 			add("measure:" + it.Place)
 		}
-		add(chainKey(it))
+		for _, k := range chainKeys(it) {
+			add(k)
+		}
 		return out
 	}
 	// An event links to its list's page or to what it happened to, a
@@ -121,33 +123,67 @@ func keys(it store.Item, lists map[string]bool) []string {
 	return out
 }
 
-// chainSays is what the charts of one chain say together, by the kind of
-// their place on growthepie and ETHBEAT: how much it is used, what its
-// token is worth, and the value it secures.
+// chainSays is what the numbers of one chain say together, by the kind of
+// their place on growthepie and ETHBEAT: how much it is used, the data it
+// posts to Ethereum among it, what its token is worth, and the value it
+// secures.
 var chainSays = map[string]string{
-	"txcount": "used", "daa": "used", "throughput": "used", "project-activity": "used",
+	"txcount": "used", "daa": "used", "throughput": "used", "project-activity": "used", "da_consumers": "used",
 	"market_cap": "token", "fdv": "token",
 	"tvl": "secured", "project-tvs": "secured",
 }
 
-// chainKey is what a finding of one chain says of it, "" for any other:
+// chainKeys are what a finding of one chain says of it, none for any other:
 // a chain's transactions, its operations and its active addresses rising
 // in one week are one piece of news. Ink's three, each up 57 to 99 %,
 // came as three stories on 22 December 2026 and Tim merged them by hand.
 // A rise and a fall are two: Soneium's addresses rose 38 % in the week
-// its operations fell 26 %. A finding about no week's move, a record or
-// a fall over 30 days, stays apart, since its last week may have gone
-// the other way.
-func chainKey(it store.Item) string {
-	says, about := chainSays[store.PlaceKind(it.Place)], store.PlaceAbout(it.Place)
-	if says == "" || about == "" || it.Measure != store.MeasureWeek || it.Series == nil || len(it.Series.Values) < 8 {
-		return ""
+// its operations fell 26 %.
+//
+// Two sites have IDs of their own for six chains, zksync_era and zksync2,
+// and one name, so a chain is known by either: ZKsync Era's transactions and
+// its operations, both up in one week, were still two stories on 27 December
+// 2026.
+func chainKeys(it store.Item) []string {
+	says, way := chainSays[store.PlaceKind(it.Place)], wayOf(it)
+	if says == "" || way == "" {
+		return nil
 	}
+	var out []string
+	for _, name := range []string{store.PlaceAbout(it.Place), store.Named(it.About)} {
+		if name != "" {
+			out = append(out, "chain:"+name+"/"+says+"/"+way)
+		}
+	}
+	return out
+}
+
+// wayOf is the way a finding's number went in its last week, up or down, ""
+// for one that does not say. A finding about something else than its week, a
+// record, a round number passed or a move over 30 days, went that way only
+// where its last week did too: a number down 40 % in 30 days may be up in the
+// last of its weeks. Ink's transactions passing 20 million for the first time
+// rose by 128 % in that week, and stood beside its data up 111 % as a story of
+// its own on 27 December 2026.
+func wayOf(it store.Item) string {
 	way := "up"
-	if v := it.Series.Values; v[len(v)-1] < v[len(v)-8] {
+	if less(it) {
 		way = "down"
 	}
-	return "chain:" + about + "/" + says + "/" + way
+	if it.Series == nil || len(it.Series.Values) < 8 {
+		if it.Measure == store.MeasureWeek {
+			return way
+		}
+		return ""
+	}
+	last := "up"
+	if v := it.Series.Values; v[len(v)-1] < v[len(v)-8] {
+		last = "down"
+	}
+	if it.Measure == store.MeasureWeek || last == way {
+		return last
+	}
+	return ""
 }
 
 // mostEIPs is the most EIPs a text can name and still be about each,

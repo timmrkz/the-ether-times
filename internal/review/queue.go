@@ -38,7 +38,7 @@ type Queued struct {
 // All are the app's acts, and Z takes each back. No item of a story the
 // log names, in brief or in the briefs before it back counts, is queued
 // by itself again, so a story Tim took back or acted on stays where he
-// left it while a finding is carried from brief to brief. A brief that
+// left it, also as Queued goes along into the next brief. A brief that
 // went out changes nothing, and one being sent is waited for, since a
 // send that fails leaves it open. The review's lock is held from the picks to
 // the acts, so no act of Tim's comes between them. See
@@ -338,7 +338,7 @@ func queuedByApp(b *store.Brief, all []store.Decision) map[string]bool {
 // or more days before the day of b, store.Story.QueuedOn, and one whose
 // news began that long before, store.Brief.Aged. None stays, whoever
 // queued or wrote it and however often Z brought it back, as Tim asked
-// on 21 December 2026: after five days it is gone, and news that is
+// on 21 December 2026: after three days it is gone, and news that is
 // still news is found again.
 func waited(b *store.Brief) []string {
 	today := store.DateOf(b.Day())

@@ -62,7 +62,7 @@ The query of the page tells the fake Go side what to pretend,
 | `?deaf` | Dictate hears nothing, and `?ends` stops by itself once the sentences are said |
 | `?makebuild` | a build made by make, which follows nothing until a channel is picked |
 | `?prgone` | a build of a pull request that was merged since, and is not on the list any more |
-| `?unbuilt` | a build to update to that is still being made |
+| `?unbuilt` | a build to update to that is still being made, `?unbuilt=waiting` for a Mac at GitHub, `?unbuilt=late` for longer than usual |
 | `?listfails` | the list of builds cannot be read |
 | `?updatesoff` | updating turned off |
 | `?canbuild` | a Mac with what a build needs, so the icon beside Check turns it over to Build on this Mac, and `?buildmode` that mode picked, a look building for a few seconds |
@@ -287,7 +287,8 @@ the page says. The icon is now moved by the page, by `top` in
   the place of Download,
   takes its clicks through `onePress` in `frontend/src/lib/press.ts`,
   which lets only the first click of one press, and `press.test.ts`
-  holds them to it.
+  holds them to it. So does Report in Report a Problem, whose second
+  click would make a second report.
 - Sources asked for its list at every source a collection read and never
   waited for the answer before, so 138 asks piled up in one Collect and
   each took 1.4 seconds. What a screen reads again at every step of a run

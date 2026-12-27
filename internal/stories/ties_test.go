@@ -396,8 +396,8 @@ func TestAStoryFiveDaysOldTakesNoNewItems(t *testing.T) {
 		days  int
 		takes bool
 	}{
-		{"five days old", "s", store.FreshDays, false},
-		{"four days old", "s", store.FreshDays - 1, true},
+		{"three days old", "s", store.FreshDays, false},
+		{"two days old", "s", store.FreshDays - 1, true},
 		{"Tim's own", store.OwnPrefix + "s", store.FreshDays, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

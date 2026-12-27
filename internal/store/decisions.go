@@ -90,7 +90,7 @@ const (
 	// Tim's, so what measures his decisions leaves it out, and Z takes
 	// it back like an act of his.
 	ActAutoQueue = "auto_queue"
-	// ActAutoUnqueue takes a story that waited five days in Queued
+	// ActAutoUnqueue takes a story that waited three days in Queued
 	// without going out back to Rejected, as Tim asked on 18 December
 	// 2026, see review.AutoQueue. It is the app's act too, and Z takes
 	// it back.
@@ -105,6 +105,10 @@ const (
 	// asked on 25 December 2026, see review.RejectOld. It is the app's act
 	// too, and Z takes it back.
 	ActAutoReject = "auto_reject"
+	// ActAutoRedraft is new drafts the app wrote of a story that moved on
+	// after its research, see review.CaughtUp. It is the app's act too, and
+	// Z brings the drafts before back.
+	ActAutoRedraft = "auto_redraft"
 	// ActBookmark is a story the app took into the brief in a Collect
 	// since Tim bookmarked a post of it on X, as he asked on 22 December
 	// 2026, see review.TakeBookmarked. The app makes the act and Z takes it
@@ -121,7 +125,7 @@ const (
 // Decision is one line of the log: one act of Tim's, with their note and
 // what the app proposed at that moment, or the app's own after a
 // Collect, ActAutoQueue, ActAutoUnqueue, ActAutoTakeIn and ActBookmark, or
-// after research, ActAutoReject.
+// after research, ActAutoReject and ActAutoRedraft.
 type Decision struct {
 	// Seq numbers the lines from 1, in the order they were written.
 	Seq   int64     `json:"seq"`

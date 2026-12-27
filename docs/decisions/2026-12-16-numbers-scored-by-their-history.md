@@ -159,9 +159,8 @@ smallest week's move he took in was 14 %.
   through `sources.Request.Bars`. A row whose share is under it can
   still be told for a week far from the rest. A move rare in a chart's
   own history, a record and a new leader have no bar.
-- `carry` does not offer a share under the bar again. It cannot tell a
-  week a walk brought from a rare one, so a small week offered before is
-  offered for up to four briefs more.
+- Until 27 December 2026 `carry` did not offer a share under the bar again,
+  and since then it offers no finding again.
 
 The report's briefs give a bar of 22 points for a share, and 14 % for a
 week. Every one of the 11 shares on the brief of 21 December is under it.
@@ -219,7 +218,11 @@ So:
   the fact check called none of them red.
 - Told so, Write still headed 2 of 12 drafts with "nears its record", at 69 %
   and 35 % under it. A rule that put "stays under" there was tried and taken
-  out: it also made "nears record low" into "stays under record low".
+  out: it also made "nears record low" into "stays under record low". So the
+  next day the fact check got the number itself: a finding keeps
+  the highest and the lowest its number ever was, `Series.Highest`, and a
+  headline that has it near a record it reaches less than three quarters of is
+  put right, or takes the finding's own name. See `internal/stories/record.go`.
 - A share of a list of fewer than twenty is a share of all of it. A kind of
   DEX says what it is.
 

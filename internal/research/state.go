@@ -326,7 +326,7 @@ func (st *state) earlier(earlier []Earlier) {
 }
 
 // numbers puts what the dashboards' APIs say behind a data story's
-// finding first on the frontier, up to three pages given whole: Fraxtal's
+// finding first on the frontier, up to four pages given whole: Fraxtal's
 // research looked on the web for why its transactions rose and read
 // pages of Solana and Abstract, when DefiLlama said Frax Swap's fees
 // rose 141 % that week, issue 344. Asked once a run, each page read once:
@@ -335,11 +335,11 @@ func (st *state) earlier(earlier []Earlier) {
 // moved day by day is kept for the drafts, see store.Research.Course, also
 // where the dashboard does not answer a later run on the same finding, and
 // where one day made the change the news of that day is read too, see
-// dayNews. It gives the shape of the course, for the log, and how many
-// pages of news it found.
-func (st *state) numbers(ctx context.Context, numbers func(context.Context, store.Item) data.Behind, archive *Archive, s store.Story, items []store.Item) (shape string, news int) {
+// dayNews. It gives the shape of the course and how reading
+// the chain ended, for the log, and how many pages of news it found.
+func (st *state) numbers(ctx context.Context, numbers func(context.Context, store.Item) data.Behind, archive *Archive, s store.Story, items []store.Item) (shape, senders string, news int) {
 	if numbers == nil || st.core == "" {
-		return "", 0
+		return "", "", 0
 	}
 	byID := make(map[string]store.Item, len(items))
 	for _, it := range items {
@@ -353,7 +353,7 @@ func (st *state) numbers(ctx context.Context, numbers func(context.Context, stor
 	for _, l := range b.Pages {
 		st.behind(l)
 	}
-	return b.Course.Shape, st.dayNews(archive, st.day, b.Project)
+	return b.Course.Shape, b.Senders, st.dayNews(archive, st.day, b.Project)
 }
 
 // dayNewsMost is the most pages of news of the day a number broke.
@@ -786,7 +786,8 @@ func (st *state) setNote(text string, qs []noteQuestion) int {
 // stories.HackQuestion, and for the one of Ethereum's share, Ethereum,
 // see stories.ShareQuestion, and for the one of the story's reason, only a
 // fact its page gives as one. One that asks how much is answered by no fact
-// without a number, see countless. A question with no subject takes every
+// without a number, see countless, and one that asks which of them by none
+// without a name, see nameless. A question with no subject takes every
 // other fact.
 func (st *state) about(f store.Fact, q store.Question) bool {
 	if q.Reason {
@@ -798,7 +799,7 @@ func (st *state) about(f store.Fact, q store.Question) bool {
 	if stories.AsksShare(q.Text) {
 		return names(f.Quote+"\n"+st.titles[f.Page], "Ethereum")
 	}
-	if countless(q.Text, f) {
+	if countless(q.Text, f) || nameless(q.Text, f, st.written) {
 		return false
 	}
 	if len(q.Subject) == 0 {
@@ -869,6 +870,61 @@ func (st *state) aboutOnly(ids []int, q store.Question) []int {
 func (st *state) aboutStory(lead store.Lead, page Page) bool {
 	return st.ledTo(lead) || !stories.OfAnother(st.from, page.Title, page.Text) && (st.subject.none() || st.named(lead, page))
 }
+
+// disown takes every fact of a page out of the file that only a loose word of
+// the headline let in, see usage.loose, with what rests on it, and says on the
+// trail what it says of such a page now. An update names a story better and
+// reads no page again, so what ERC-8547 is for would have stayed in the file
+// of another draft ERC, and in its drafts, for as long as the story did. The
+// file keeps no title of a page, so one is out only where what it does keep
+// has the loose word and no name of the story.
+func (st *state) disown() {
+	if len(st.subject.loose) == 0 {
+		return
+	}
+	said := map[string]string{}
+	for _, f := range st.res.Facts {
+		said[f.Page] += f.Before + "\n" + f.Beside + "\n" + f.Quote + "\n"
+	}
+	loosely := subject{names: st.subject.loose}
+	gone := map[int]bool{}
+	for page, words := range said {
+		lead := store.Lead{Link: page}
+		at := slices.IndexFunc(st.res.Trail, func(r store.Read) bool { return r.Link == page })
+		if at >= 0 && st.res.Trail[at].Lead != nil {
+			lead = *st.res.Trail[at].Lead
+			lead.Link = page
+		}
+		if st.ledTo(lead) || strings.Contains(st.note, page) || !loosely.named(page+"\n"+words) || st.subject.in("", page, words) || st.dayOf.in("", page, words) {
+			continue
+		}
+		for _, f := range st.res.Facts {
+			gone[f.ID] = gone[f.ID] || f.Page == page
+		}
+		st.res.Bridges = slices.DeleteFunc(st.res.Bridges, func(b store.Bridge) bool { return b.Page == page })
+		if at >= 0 {
+			st.res.Trail[at].Facts, st.res.Trail[at].Other, st.res.Trail[at].Note = 0, true, namesNothing
+		}
+	}
+	left := len(st.res.Facts)
+	st.res.Facts = slices.DeleteFunc(st.res.Facts, func(f store.Fact) bool { return gone[f.ID] })
+	if len(st.res.Facts) == left {
+		return
+	}
+	// They were told from those facts too.
+	st.res.Background, st.res.Sides, st.res.Untold = "", nil, true
+	for i := range st.res.Questions {
+		q := &st.res.Questions[i]
+		had := len(q.Answer)
+		q.Answer = slices.DeleteFunc(q.Answer, func(id int) bool { return gone[id] })
+		if had > 0 && len(q.Answer) == 0 && q.State == store.QuestionAnswered {
+			q.State, q.Short = store.QuestionOpen, store.Short{}
+		}
+	}
+}
+
+// namesNothing is what the trail says of a page that is not about the story.
+const namesNothing = "names nothing the story is about"
 
 // ledTo says the story, its items or its note lead to the page of lead, see
 // aboutStory.

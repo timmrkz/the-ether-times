@@ -102,7 +102,7 @@ func TestAnAccountIsLeftOutByTheLanguageOfThePostsThatLedToIt(t *testing.T) {
 		given := &postsStandIn{texts: c.texts}
 		f, st := reading(t, &items{})
 		x := f.Reading[store.KindX]
-		x.Given = given
+		x.Follow, x.FollowsFree = given, true
 		f.Reading[store.KindX] = x
 		if err := st.Update(func(d *store.Data) error { return d.SetSetting(store.XBudget, []byte("40"), now) }); err != nil {
 			t.Fatal(err)
@@ -139,7 +139,7 @@ func TestAnAccountFoundTwiceIsToldByAllItsPosts(t *testing.T) {
 	} {
 		f, st := reading(t, &items{})
 		x := f.Reading[store.KindX]
-		x.Given = &postsStandIn{texts: c.texts}
+		x.Follow, x.FollowsFree = &postsStandIn{texts: c.texts}, true
 		f.Reading[store.KindX] = x
 		if err := st.Update(func(d *store.Data) error { return d.SetSetting(store.XBudget, []byte("40"), now) }); err != nil {
 			t.Fatal(err)
@@ -168,7 +168,7 @@ func TestTheNextRunPassesOverAnAccountLeftOut(t *testing.T) {
 	posted := []string{"https://x.com/NewVoice/status/1866", "https://x.com/NewVoice/status/1867"}
 	given := &postsStandIn{texts: map[string]string{posted[0]: japanese, posted[1]: japanese}}
 	x := f.Reading[store.KindX]
-	x.Given = given
+	x.Follow, x.FollowsFree = given, true
 	f.Reading[store.KindX] = x
 	ids, err := st.Briefs()
 	if err != nil {

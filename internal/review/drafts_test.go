@@ -117,6 +117,43 @@ func TestEveryActOnTheDraftsIsUndone(t *testing.T) {
 	}
 }
 
+// The drafts the app writes of a story that moved on show, and Z brings the
+// ones before back. What Tim chose or was done with while they were written
+// stays as he left it, and the log has no line of it.
+func TestTheAppsNewDraftsLeaveWhatTimChose(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		meanwhile func(s *store.Story)
+		want      string
+	}{
+		"nothing meanwhile": {func(*store.Story) {}, "Three"},
+		"done":              {func(s *store.Story) { s.State, s.Done = store.StateAccept, true }, "One"},
+		"another picked":    {func(s *store.Story) { s.Picked = 1 }, "Two"},
+		"typed into":        {func(s *store.Story) { s.Mine, s.HandEdit = true, &store.Draft{Headline: "Mine", Blurb: "Mine."} }, "Mine"},
+	} {
+		s := drafted("a")
+		c.meanwhile(&s)
+		r, brief := briefOf(t, s)
+		was := chosen(t, r, brief, "a")
+		if err := r.CaughtUp(brief, "a", 1); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := chosen(t, r, brief, "a"); got != c.want {
+			t.Errorf("%s: %q goes in, want %q", name, got, c.want)
+		}
+		logged := slices.ContainsFunc(acts(t, r), func(d store.Decision) bool { return d.Act == store.ActAutoRedraft })
+		if logged != (was != c.want) {
+			t.Errorf("%s: the new drafts are a line of the log: %v", name, logged)
+		}
+		if !logged {
+			continue
+		}
+		if ok, err := r.Undo(brief); !ok.Did() || err != nil || chosen(t, r, brief, "a") != was {
+			t.Errorf("%s: Z leaves %q, %v, want %q back", name, chosen(t, r, brief, "a"), err, was)
+		}
+	}
+}
+
 // The brief's title as Tim typed it goes out as the subject in place of
 // its own, and Z takes it back.
 func TestTheTitleAsTyped(t *testing.T) {

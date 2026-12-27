@@ -75,6 +75,10 @@ func TestAFindingIsReadWithTheDayThatMadeIt(t *testing.T) {
 			if got.Course.Shape != CourseDay || !got.Course.Day.Equal(tc.day) || got.Course.Text != tc.want {
 				t.Errorf("its course is %s on %s:\n%s\nwant one day, %s:\n%s", got.Course.Shape, got.Course.Day, got.Course.Text, tc.day, tc.want)
 			}
+			// The blocks of a chain are held against the day's own change.
+			if got.Course.change < 1 || got.Course.end.Before(tc.day) {
+				t.Errorf("its day changed by %v and its move ended on %s", got.Course.change, got.Course.end)
+			}
 			for i, address := range a.asked {
 				if slices.Contains(a.asked[i+1:], address) {
 					t.Errorf("%s was asked twice", address)
@@ -157,19 +161,19 @@ func TestACourseSaysWhichDayMadeTheChange(t *testing.T) {
 		want Course
 	}{
 		{"one day of a flow", flowCourse(daysOf(Count, 100, 100, 100, 100, 100, 800, 100, 100), courseDay, week),
-			Course{CourseDay, "One day made most of this rise: 18 December 2026, with 800, against 100 on a usual day of the four weeks before. With a usual day in its place there would be no change.", on(18), true}},
+			Course{Shape: CourseDay, Text: "One day made most of this rise: 18 December 2026, with 800, against 100 on a usual day of the four weeks before. With a usual day in its place there would be no change.", Day: on(18), up: true}},
 		{"one day that stood still", flowCourse(daysOf(Count, 100, 100, 100, 100, 100, 100, 100, 0), courseDay, week),
-			Course{CourseDay, "One day made most of this fall: 20 December 2026, with 0, against 100 on a usual day of the four weeks before. With a usual day in its place there would be no change.", on(20), false}},
+			Course{Shape: CourseDay, Text: "One day made most of this fall: 20 December 2026, with 0, against 100 on a usual day of the four weeks before. With a usual day in its place there would be no change.", Day: on(20), up: false}},
 		{"one day in a week that rose without it too", flowCourse(daysOf(Count, 100, 110, 110, 110, 110, 800, 110, 110), courseDay, week),
-			Course{CourseDay, "One day made most of this rise: 18 December 2026, with 800, against 100 on a usual day of the four weeks before. With a usual day in its place it would be a rise of 9 %.", on(18), true}},
+			Course{Shape: CourseDay, Text: "One day made most of this rise: 18 December 2026, with 800, against 100 on a usual day of the four weeks before. With a usual day in its place it would be a rise of 9 %.", Day: on(18), up: true}},
 		{"one day the week before counts", flowCourse(daysOf(Count, 100, append([]float64{100, 100, 100, 100, 800, 100, 100}, usual...)...), courseDay, week),
-			Course{CourseBefore, "This fall comes from one earlier day: 11 December 2026, with 800, against 100 on a usual day, which the week it is compared with counts. With a usual day in its place there would be no change.", on(11), true}},
+			Course{Shape: CourseBefore, Text: "This fall comes from one earlier day: 11 December 2026, with 800, against 100 on a usual day, which the week it is compared with counts. With a usual day in its place there would be no change.", Day: on(11), up: true}},
 		{"one day of a move of 30 days", flowCourse(daysOf(Count, 100, 100, 100, 100, 100, 800, 100, 100), courseDay, monthDays),
-			Course{CourseDay, "One day made most of this rise: 18 December 2026, with 800, against 100 on a usual day of the four weeks before. With a usual day in its place there would be no change.", on(18), true}},
+			Course{Shape: CourseDay, Text: "One day made most of this rise: 18 December 2026, with 800, against 100 on a usual day of the four weeks before. With a usual day in its place there would be no change.", Day: on(18), up: true}},
 		{"a step that stayed", flowCourse(daysOf(Count, 100, 100, 100, 300, 300, 310, 290, 300), courseDay, week),
-			Course{CourseStep, "This rise came at once and stayed: every day since 16 December 2026 was higher than any of the 14 days before it, 300 a day on average against 100.", on(16), true}},
+			Course{Shape: CourseStep, Text: "This rise came at once and stayed: every day since 16 December 2026 was higher than any of the 14 days before it, 300 a day on average against 100.", Day: on(16), up: true}},
 		{"a return to usual", flowCourse(daysOf(Count, 100, append([]float64{300, 300, 300, 300, 300, 300, 300}, usual...)...), courseDay, week),
-			Course{CourseBack, "This fall is a return to usual: the week it is compared with stood far over it, 300 a day on average against 100 on a usual day, and the last week had 100 a day.", time.Time{}, false}},
+			Course{Shape: CourseBack, Text: "This fall is a return to usual: the week it is compared with stood far over it, 300 a day on average against 100 on a usual day, and the last week had 100 a day.", Day: time.Time{}, up: false}},
 		{"no one day", flowCourse(daysOf(Count, 100, 100, 120, 90, 140, 130, 150, 95), courseDay, week),
 			Course{Shape: CourseSpread, Text: "No one day made this rise: it is spread over the days."}},
 		{"two days", flowCourse(daysOf(Count, 100, 100, 100, 600, 100, 700, 100, 100), courseDay, week),
@@ -179,9 +183,9 @@ func TestACourseSaysWhichDayMadeTheChange(t *testing.T) {
 		{"nothing the week before", flowCourse(daysOf(Count, 0, 5, 5, 5, 5, 5, 5, 5), courseDay, week), Course{}},
 
 		{"one day of a level", levelCourse(daysOf(USD, 100e6, 100e6, 101e6, 100e6, 180e6, 182e6, 181e6, 180e6), courseDay, week),
-			Course{CourseDay, "One day made most of this rise: 17 December 2026, from $100 million the day before to $180 million.", on(17), true}},
+			Course{Shape: CourseDay, Text: "One day made most of this rise: 17 December 2026, from $100 million the day before to $180 million.", Day: on(17), up: true}},
 		{"a level back from a jump", levelCourse(daysOf(USD, 100e6, 200e6, 150e6, 105e6, 100e6, 100e6, 100e6, 100e6, 100e6), courseDay, week),
-			Course{CourseBack, "This fall is a return to usual: on 13 December 2026, the day it is compared with, it stood at $200 million, far over the $100 million of a usual day of the four weeks before. It got there in one day, 13 December 2026, from $100 million.", on(13), true}},
+			Course{Shape: CourseBack, Text: "This fall is a return to usual: on 13 December 2026, the day it is compared with, it stood at $200 million, far over the $100 million of a usual day of the four weeks before. It got there in one day, 13 December 2026, from $100 million.", Day: on(13), up: true}},
 		{"a level that drifted", levelCourse(daysOf(USD, 100e6, 102e6, 104e6, 106e6, 108e6, 110e6, 112e6, 114e6), courseDay, week),
 			Course{Shape: CourseSpread, Text: "No one day made this rise: it is spread over the days."}},
 		{"a fall of a day", levelCourse(daysOf(USD, 100e6, 90e6), courseDay, 1), Course{Shape: CourseDay, Day: courseDay}},

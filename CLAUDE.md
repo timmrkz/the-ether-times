@@ -799,7 +799,7 @@ messages, pull request text, code comments and chat replies.
   pane, or R, reads further than the story's items, the questions the
   note asks first, each closed only by a fact that names what it is
   about where research could say what that is, and a question of how much
-  only by a number, keeps what it found on
+  only by a number and one of which only by a name, keeps what it found on
   the story and drafts it from that. Which page it opens next it weighs by
   how close it is in meaning to the news and to the story's open questions, and by what such pages gave the last 20
   briefs. What each of these counts it learns again after every brief, and
@@ -825,7 +825,10 @@ messages, pull request text, code comments and chat replies.
   is researched and drafted the same way by itself, as the user asked on
   15 December 2026, as many at once as the model answers asks, two on
   the user's Mac, as they chose on 19 December 2026, and Write words it again
-  from what research found. What research read on pages about something else, as
+  from what research found. A story in the brief that moved on since, with three
+  new items at least and as many as its research knew, is researched once more
+  after a Collect or as it is taken in, but not one the user typed in, picked
+  another draft of or is done with, and Z brings the drafts before back. What research read on pages about something else, as
   the embedding model places them, stays in the story's file and reaches no
   draft, tried on the user's Mac on 27 December 2026. Where the posts of a story hold no words, a
   link alone, and research found nothing, no drafts are written, its
@@ -907,13 +910,17 @@ messages, pull request text, code comments and chat replies.
   stories that give people hope and say what happens and why. After each Collect the
   app queues the data story that stands out most by itself, and the best stories that can wait a
   day, up to five, as the user chose on 16 December 2026. A story
-  that waited five days in Queued without going out, or whose news
-  began five days before, a data story's numbers included, goes back
+  that waited three days in Queued without going out, or whose news
+  began three days before, goes back
   to Rejected after a Collect, whoever made or queued it, and Z brings
   it back only until the next Collect, as the user asked on 21 December
-  2026: after five days it is gone. Such a story, in any list, takes no
-  new items, the app takes none into the brief or Queued by itself, and
-  a number that old is not carried. A story whose posts are new
+  2026, for three days rather than five on the 27th: after three days it is
+  gone. A dashboard's number and a hack get two days more, since their sites
+  list them that late. A dashboard's number is news in the brief it came in
+  alone: an old one never comes back on a new day, only a new reading does,
+  as they said on 27 December too, and one in Queued waits with its story. No rule goes by whether the user wrote a note, as they said that
+  day: they do not always write one. Such a story, in any list, takes no
+  new items, and the app takes none into the brief or Queued by itself. A story whose posts are new
   and whose news is not, by the pages research read, is moved from the brief
   or Queued to Rejected by itself once its drafts are there, whoever took it
   in, as the user asked on 25 December 2026 after a post told a hack of
@@ -980,7 +987,11 @@ messages, pull request text, code comments and chat replies.
   the user asked on 14 December 2026. New story, at the end
   of Brief and of Queued, or Cmd+N, adds a story of the user's own: its
   note is what Write drafts it from, its links are its sources, and
-  Remove on its pane, or X, takes it away rather than rejecting it. The
+  Remove on its pane, or X, takes it away rather than rejecting it. Escape
+  in one with nothing written goes straight back to what was open before,
+  and Escape in a draft leaves the words whatever lies over them, a tag's
+  menu or the @ list, so the next key is Today's, as the user asked on 27
+  December 2026. The
   slash puts the keyboard in the search, on Sources and Settings too,
   and Cmd+1, 2 and 3 go to Brief, Queued and Rejected. The keys are one
   set, as the user chose on 23 December 2026: a button's key is its
@@ -1017,7 +1028,9 @@ messages, pull request text, code comments and chat replies.
   Collect runs on a build of its own. A press that takes less than
   150 ms is not worth a place on it. Every start of the app is timed until
   Today is on the screen, as they asked on 26 December 2026 after the window
-  stood empty for a second or two, and the models load only then.
+  stood empty for a second or two. The window comes into sight only once
+  Today is drawn in it, five seconds after the start at the latest, and the
+  models load only then.
 - **The product only serves making the brief.** No training screens and
   no dataset export in the app. The Laboratory is the one exception, as the
   user asked on 27 December 2026: tests a pull request brings, run on their

@@ -657,7 +657,7 @@ func BenchmarkPreviewAndBriefs(b *testing.B) {
 
 // A story about another chain that Today does not show is there for good
 // once anything acted on it: taken in for its bookmark and taken back
-// with Z, or taken out of Queued by the app after five days. The others
+// with Z, or taken out of Queued by the app after three days. The others
 // do not come with it.
 func TestAStoryOfAnotherChainStaysOnceItWasActedOn(t *testing.T) {
 	t.Parallel()
@@ -1134,7 +1134,7 @@ func TestAStoryMovedGoesOnTopOfItsList(t *testing.T) {
 	}
 
 	// The app's own acts move a story where its list puts it: one it
-	// takes back to Rejected five days on stands by its score, not on top.
+	// takes back to Rejected three days on stands by its score, not on top.
 	step("r1 rejected", r.Reject(brief, "r1"), b("b1", "b2", "b3"), b("q1", "q2"), b("r1", "r2", "lo"))
 	r.mu.Lock()
 	err = r.autoMove(brief, "q2", store.ActAutoUnqueue, "")
@@ -2690,7 +2690,7 @@ func TestResearchByItselfOrdersLikeAPress(t *testing.T) {
 // In Rejected, Done looks for the lowest story done among those Tim
 // moved or pressed there, its hand order, alone: a story done that
 // stands there by its score, as the app put it back from Queued after
-// five days, neither takes the press under it nor pins the stories over
+// three days, neither takes the press under it nor pins the stories over
 // it into the hand order, which would count them as touched.
 func TestDoneInRejectedLooksOnlyAtTheStoriesPutThereByHand(t *testing.T) {
 	t.Parallel()

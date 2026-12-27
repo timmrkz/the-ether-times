@@ -96,6 +96,9 @@ Ethereum, that nobody acted on, the one whose finding stands out most.
   day its numbers give, and a story the user wrote goes back too after
   five days in Queued. Z brings it back only until the next Collect:
   after five days it is gone, whoever made it, as the user said.
+  Since 27 December 2026 it is three days, as the user asked, and two more
+  for the day of a number, see Three days in place of five in
+  [stories told by numbers](2026-12-12-stories-told-by-numbers.md).
 
 It is logged as `auto_queue`, `review.QueueByNumbers`, later `review.AutoQueue`, the app's act,
 and the week's end as `auto_unqueue`, the app's too,

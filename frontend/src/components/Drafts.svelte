@@ -216,8 +216,19 @@
   // Enter in the headline goes on to the blurb, and in the blurb, or
   // Escape anywhere, lets go of the card. Shift Enter breaks a line of
   // the blurb, as Tim asked on 19 December 2026, issue 322, and in the
-  // headline goes on to the blurb too: a headline is one line.
+  // headline goes on to the blurb too: a headline is one line. Escape
+  // comes before the panel of a tag, which goes with the keyboard: one
+  // that only closed the panel looked like a press that did nothing, and
+  // the next ones closed the story, as Tim found on 27 December 2026.
   function key(e: KeyboardEvent, where: "headline" | "blurb") {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      // From the headline too, whose card can still have it open.
+      pop = null;
+      (e.currentTarget as HTMLElement).blur();
+      return;
+    }
     if (pop && where === "blurb" && panel?.key(e)) {
       e.preventDefault();
       e.stopPropagation();
@@ -227,10 +238,6 @@
       e.preventDefault();
       if (where === "headline") caretAtEnd(blurb);
       else (e.currentTarget as HTMLElement).blur();
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      (e.currentTarget as HTMLElement).blur();
     }
   }
 

@@ -54,13 +54,13 @@ func dated(id int, words string) store.Fact {
 func TestOnlyAnOldDateIsAskedAbout(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
-	fresh, old := dated(1, "On December 21, 2026 it was drained."), dated(2, "On December 20, 2026 it was drained.")
-	again, ahead := dated(3, "Drained on 20 December 2026."), dated(4, "It ends on January 3, 2027.")
+	fresh, old := dated(1, "On December 23, 2026 it was drained."), dated(2, "On December 22, 2026 it was drained.")
+	again, ahead := dated(3, "Drained on 22 December 2026."), dated(4, "It ends on January 3, 2027.")
 	if got := DatesToAsk(store.Item{}, []store.Fact{fresh, ahead}, now); got != nil {
 		t.Errorf("with no old day it asks of %+v", got)
 	}
 	got := DatesToAsk(store.Item{}, []store.Fact{old, ahead, fresh, again, old}, now)
-	if len(got) != 2 || !got[0].On.Equal(on("2026-12-21")) || !got[1].On.Equal(on("2026-12-20")) || len(got[1].Facts) != datedBy || got[1].Facts[1].ID != 3 {
+	if len(got) != 2 || !got[0].On.Equal(on("2026-12-23")) || !got[1].On.Equal(on("2026-12-22")) || len(got[1].Facts) != datedBy || got[1].Facts[1].ID != 3 {
 		t.Errorf("asks of %+v, want the fresh day and then the old one with two facts", got)
 	}
 	// The hack of TokenWorks of 18 December: its fact kept a part of the
@@ -81,13 +81,13 @@ func TestOnlyAnOldDateIsAskedAbout(t *testing.T) {
 	if got := DatesToAsk(store.Item{}, many, now); len(got) != datesMost || !got[0].On.Equal(on("2026-12-01")) {
 		t.Errorf("asks of %d days, want the %d newest", len(got), datesMost)
 	}
-	// Five fresh days and more old ones than there is room for.
+	// The fresh days and more old ones than there is room for.
 	for i := range store.FreshDays {
 		many = append(many, dated(i, store.DateOf(now).AddDate(0, 0, -i).Format(time.DateOnly)))
 	}
 	got = DatesToAsk(store.Item{}, many, now)
-	if len(got) != datesMost || !got[0].On.Equal(on("2026-12-25")) || !got[datesMost/2].On.Equal(on("2026-12-01")) {
-		t.Errorf("asks of %+v, want half of them fresh and the rest old", got)
+	if len(got) != datesMost || !got[0].On.Equal(on("2026-12-25")) || !got[store.FreshDays].On.Equal(on("2026-12-01")) {
+		t.Errorf("asks of %+v, want the fresh ones and the newest of the old", got)
 	}
 }
 

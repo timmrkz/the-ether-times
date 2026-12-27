@@ -116,7 +116,8 @@ func Plan(b *store.Brief, named map[string]bool, meant func(i, j int) float32) G
 	// story is every item its ties reach, and grouping the same items
 	// again finds nothing more to join.
 	//
-	// A theme is the one tie that does not chain. Meaning from sameNews
+	// A theme is the one tie that does not chain, but between two items of
+	// one incident, see oneIncident. Meaning from sameNews
 	// on is the same news retold and chains like any tie, see ties. Below
 	// it, from meaningTie, a theme, Tim's choice of 15 December 2026, ties
 	// the items near the cluster's first item, by time, to it, and goes
@@ -130,8 +131,8 @@ func Plan(b *store.Brief, named map[string]bool, meant func(i, j int) float32) G
 	// nothing further. A theme of 0.71 from a Dogecoin hack's first item
 	// to a new article on TAC's bridge, whose same news reached TAC's
 	// story, joined the hack's story to TAC's in the brief on 21
-	// December 2026, issue 394. Stories join by a key, their words or
-	// the same news.
+	// December 2026, issue 394. Stories join by a key, their words,
+	// the same news or one incident.
 	//
 	// A story whose news began store.FreshDays before the brief is past
 	// news, store.Brief.Aged, as Tim asked on 21 December 2026, issue
@@ -333,7 +334,8 @@ func freeID(taken map[string]bool, it store.Item) string {
 
 // ties is, for each item, the items it is tied to: by a key both have,
 // by their words, or by meaning that is the same news, from sameNews on.
-// A theme ties only to a story's first item, see Plan. A change to
+// A theme ties only to a story's first item, see Plan, but for two items of
+// one incident, see oneIncident. A change to
 // code ties only to another, see store.Item.Code: a day's merged pull
 // requests are alike in words and meaning, and with the news they
 // chained one heap of 79 items on 16 December 2026, which hid a thread
@@ -378,12 +380,16 @@ func ties(items []store.Item, tells []happening, meant func(i, j int) float32) (
 		keyed[i] = maps.Clone(p)
 	}
 	vecs := weighed(items)
+	var told []incident
+	if meant != nil {
+		told = incidentsOf(items)
+	}
 	for i := range n {
 		for j := i + 1; j < n; j++ {
 			if tells[i].apartFrom(tells[j]) {
 				continue
 			}
-			if cosine(vecs[i], vecs[j]) >= wordTie || meant != nil && meant(i, j) >= sameNews {
+			if cosine(vecs[i], vecs[j]) >= wordTie || meant != nil && (meant(i, j) >= sameNews || meant(i, j) >= meaningTie && oneIncident(told, i, j)) {
 				tie(i, j)
 			}
 		}

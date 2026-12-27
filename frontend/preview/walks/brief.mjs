@@ -531,15 +531,18 @@ try {
   await settled();
   const actsAsked = await page.evaluate((n) => window.__calls.slice(n).filter((c) => ["EditEmail", "EditDone", "AddStory"].includes(c.name)).map((c) => c.name), onFrom);
   expect(actsAsked.slice(-3).join() === "EditEmail,EditDone,AddStory" && actsAsked.filter((n) => n === "EditDone").length === 2, `Cmd and N in the email asked ${actsAsked.join(", ")}`);
+  // Escape in the empty New story takes it back by itself and brings the
+  // email back, so Z has the words of the two stories to take back.
   await page.keyboard.press("Escape");
-  for (let i = 0; i < 3; i++) {
+  await page.getByRole("region", { name: "Preview", exact: true }).waitFor();
+  await until((n) => window.__calls.slice(n).some((c) => c.name === "LeaveStory"), onFrom);
+  for (let i = 0; i < 2; i++) {
     await press("z");
     await settled();
   }
-  if (!(await page.$(".pane iframe.email"))) await press("p");
   await mailShows((h) => document.querySelectorAll("h3[data-field]")[1]?.textContent === h, secondWas);
   await settled();
-  expect(JSON.stringify(await emailLines()) === JSON.stringify(atRest), "after Z three times the email does not read as before");
+  expect(JSON.stringify(await emailLines()) === JSON.stringify(atRest), "after Z twice the email does not read as before");
 
   say("Words typed in the email once new drafts landed under the caret stand on a card of their own over the new drafts, as those typed into a card do, issue 510, and Z takes back the words, the drafts and the press. While Write runs Publish cannot be pressed and Send a test can, as Tim asked on 25 December 2026");
   await fetch(new URL("/model/hold", url), { method: "POST" });
@@ -1789,7 +1792,6 @@ try {
   await page.mouse.click(redAt.x, redAt.y);
   await until(() => !!document.querySelector(".pane .card.on .pop[role=menu]"));
   expect(resting.test(await page.locator(".pane .card.on .pop").textContent()), `the menu of the red tag says ${await page.locator(".pane .card.on .pop").textContent()}`);
-  await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await settled();
 

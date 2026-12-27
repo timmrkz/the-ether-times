@@ -287,7 +287,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		}
 	}
 	theLog.line(zerolog.InfoLevel, "research").Int("turns", c.Turns).Int("pages", c.Pages).Int("dead", c.Dead).Int("failed", c.Failed).Int("blank", c.Blank).Int("other", c.Other).Int("strayed", c.Strayed).Int("beside", c.Beside).
-		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Int("bridges", c.Bridges).Int("bridges_again", c.BridgesAgain).Bool("bridges_again_failed", c.AddsFailed).Int("bridges_another", c.BridgesAnother).Bool("bridges_failed", c.BridgesFailed).Bool("short_failed", c.ShortFailed).Int("closed", c.Closed).Int("open", open).Str("why", why).Bool("why_failed", c.ReasonFailed).Bool("background_failed", c.TellFailed).Int("facts_apart", c.Apart).Bool("apart_failed", c.ApartFailed).Bool("apart_unmeasured", c.Unmeasured).Int("reasons", c.Reasons).Int("led", c.Led).Int("elsewhere", c.Elsewhere).Str("course", c.Course).Int("day_news", c.DayNews).Int("compared", c.Compared).Int("compare_failed", c.CompareFailed).Int("undated", c.Undated).Int("kept_pages", c.Kept).Int("answered_again", c.Again).Bool("answered_again_failed", c.AgainFailed).Int("placed_pages", c.Placed).Int("sought_pages", c.Sought).Int("sought_answers", len(c.Answer)).Int("frontier", len(res.Frontier)).
+		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Int("bridges", c.Bridges).Int("bridges_again", c.BridgesAgain).Bool("bridges_again_failed", c.AddsFailed).Int("bridges_another", c.BridgesAnother).Bool("bridges_failed", c.BridgesFailed).Bool("short_failed", c.ShortFailed).Int("closed", c.Closed).Int("open", open).Str("why", why).Bool("why_failed", c.ReasonFailed).Bool("background_failed", c.TellFailed).Int("facts_apart", c.Apart).Bool("apart_failed", c.ApartFailed).Bool("apart_unmeasured", c.Unmeasured).Int("reasons", c.Reasons).Int("led", c.Led).Int("elsewhere", c.Elsewhere).Str("course", c.Course).Str("senders", c.Senders).Int("day_news", c.DayNews).Int("compared", c.Compared).Int("compare_failed", c.CompareFailed).Int("undated", c.Undated).Int("kept_pages", c.Kept).Int("answered_again", c.Again).Bool("answered_again_failed", c.AgainFailed).Int("placed_pages", c.Placed).Int("sought_pages", c.Sought).Int("sought_answers", len(c.Answer)).Int("frontier", len(res.Frontier)).
 		Str("why_lost", c.ReasonLost).Str("what_it_is", isFrom(res.Is)).
 		Str("stopped", c.Stopped).Float64("left_chance", c.Left).Int("note_splits", c.NoteSplits).Int("note_failed", c.NoteFailed).Int("note_questions", c.NoteQuestions).
 		Int("note_asks", noted).Int("note_unanswered", unanswered).
@@ -351,7 +351,11 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		// Its drafts landing place it with no act, see review.Ended, so
 		// showing them after changes nothing more and logs no act either.
 		s.placed(s.review.Ended(brief, id, as.byApp))
-		err = s.review.Redrafted(brief, id, round, "")
+		if len(story.Drafts) > 0 {
+			err = s.review.CaughtUp(brief, id, round)
+		} else {
+			err = s.review.Redrafted(brief, id, round, "")
+		}
 	} else {
 		err = s.review.ResearchDrafted(brief, id, round)
 	}
@@ -735,6 +739,55 @@ func (s *EtherTimes) takenIn(brief string, ids []string, byApp bool) {
 	s.researchAll(brief, ids, func(string) workAs { return as })
 }
 
+// catchUp researches those of rows, stories of t's brief, that moved on after
+// their research again, see stories.Outgrown, behind Tim's work, and drafts them
+// from what it finds, see review.CaughtUp: all of the brief after a Collect, and
+// the one an act took in. Each once a brief, so one that fails, or that Tim
+// stopped, is not tried at every Collect.
+func (s *EtherTimes) catchUp(t review.Today, rows []review.Row) {
+	if s.editor().Model == nil {
+		return
+	}
+	var grown []string
+	for _, row := range rows {
+		if row.Outgrown && !s.redrafts.has(t.Brief, row.ID) && s.researchAsked.first(outgrown(t.Brief, row.ID)) {
+			s.researchAsked.forget(t.Brief + "/" + row.ID)
+			theLog.line(zerolog.InfoLevel, "research").Str("story", row.ID).Msg("a story that moved on after its research is researched again")
+			grown = append(grown, row.ID)
+		}
+	}
+	if len(grown) > 0 {
+		s.takenIn(t.Brief, grown, true)
+	}
+}
+
+// arrived are the stories in t's brief that did not stand there when this was
+// last asked.
+func (s *EtherTimes) arrived(t review.Today) []review.Row {
+	for _, left := range [][]review.Row{t.Queued, t.LeftOut} {
+		for _, row := range left {
+			s.stands.forget(t.Brief + "/" + row.ID)
+		}
+	}
+	var came []review.Row
+	for _, row := range t.InBrief {
+		if s.stands.first(t.Brief + "/" + row.ID) {
+			came = append(came, row)
+		}
+	}
+	return came
+}
+
+// askAgain has story id of brief researched by itself once more when it is
+// next taken in, whatever for, see takenIn and catchUp.
+func (s *EtherTimes) askAgain(brief, id string) {
+	s.researchAsked.forget(brief + "/" + id)
+	s.researchAsked.forget(outgrown(brief, id))
+}
+
+// outgrown is the key of researchAsked for catching up story id of brief.
+func outgrown(brief, id string) string { return brief + "/" + id + "/outgrown" }
+
 // researchAll researches each story of ids that no act asked for
 // before, see researchAsked, as what as says it is, see takenIn.
 func (s *EtherTimes) researchAll(brief string, ids []string, as func(id string) workAs) {
@@ -785,9 +838,9 @@ func (s *EtherTimes) lastAct() int64 {
 	return all[len(all)-1].Seq
 }
 
-// researchAtStart counts the stories in the newest brief with no drafts
-// as researched already, as the app starts, so the first act after a
-// restart starts no research of stories Tim did not take in this time,
+// researchAtStart counts the stories in the newest brief with no drafts,
+// as researched already, and every story there as standing in it, see arrived,
+// as the app starts, so the first act after a restart starts no research of stories Tim did not take in this time,
 // which would run for minutes he never asked for. Research or Write on
 // a story's pane drafts it. Only the research a Relaunch ended starts
 // again, as it was, Tim's ahead of the app's own, as he asked on 21
@@ -807,6 +860,7 @@ func (s *EtherTimes) researchAtStart() {
 		}
 	}
 	if t, err := s.review.Today(brief); err == nil {
+		s.arrived(t)
 		for _, row := range t.InBrief {
 			if row.ToDraft && !slices.Contains(ids, row.ID) {
 				s.researchAsked.first(brief + "/" + row.ID)

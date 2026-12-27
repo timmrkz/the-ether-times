@@ -42,6 +42,7 @@ var told = map[string]reflect.Type{
 	string(keysEvent):             carries(keysEvent),
 	string(damagedEvent):          carries(damagedEvent),
 	string(sendStoppedEvent):      carries(sendStoppedEvent),
+	string(sendNewsEvent):         carries(sendNewsEvent),
 	string(timedEvent):            nil,
 }
 

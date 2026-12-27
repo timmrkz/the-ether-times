@@ -241,6 +241,9 @@ type Counts struct {
 	// were found, see state.dayNews.
 	Course  string
 	DayNews int
+	// Senders is how reading a chain's own blocks ended for a data story,
+	// see data.Behind.
+	Senders string
 	// Compared is how many leads the embedding model compared with the
 	// story's news and its questions, and CompareFailed how often it failed.
 	Compared, CompareFailed int
@@ -329,13 +332,14 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	}
 	st.earlier(r.Earlier)
 	at, step := trace.Start(ctx, "read the numbers")
-	c.Course, c.DayNews = st.numbers(at, r.Numbers, r.Archive, s, items)
+	c.Course, c.Senders, c.DayNews = st.numbers(at, r.Numbers, r.Archive, s, items)
 	step.End(nil)
 	early := st.lookUp(r.Archive, st.headline, nil)
 	// Asked beside every page, so it adds none to what the run may read. A
 	// story whose other questions are all answered reads on for it, up to
 	// that.
 	budget := pagesPerQuestion * max(1, st.open())
+	st.disown()
 	st.askReason()
 	whole := clone(res)
 	// cut is what a run that is stopped or fails gives: its whole turns.
@@ -1025,7 +1029,7 @@ func (r Run) open(ctx context.Context, st *state, p pick, read Read) reading {
 	// pages and is not dead: two dead pages close a question, and no
 	// page was read for this one.
 	if !st.aboutStory(p.lead, page) {
-		note := "names nothing the story is about"
+		note := namesNothing
 		if stories.OfAnother(st.from, page.Title, page.Text) {
 			note = "tells of another whale or wallet than the story"
 		}

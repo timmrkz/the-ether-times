@@ -604,7 +604,7 @@ func elsewhere() string {
 // comes back.
 func TestAStoryNotAboutEthereumStaysOutOfTheBrief(t *testing.T) {
 	t.Parallel()
-	now := time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
 	st := openStore(t, now)
 	wired(t, st)
 	id := withItems(t, st, now,

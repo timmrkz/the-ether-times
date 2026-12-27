@@ -496,3 +496,17 @@ func TestTheRecordSaysHowFarItIs(t *testing.T) {
 		}
 	}
 }
+
+// A finding keeps the last year of its series and the highest and the lowest
+// of all of it up to its day, so a record of years ago is known to whoever
+// reads the drafts, issue 645.
+func TestAFindingKeepsItsRecord(t *testing.T) {
+	t.Parallel()
+	v := slices.Repeat([]float64{100}, 800)
+	v[10], v[20], v[799] = 900, 5, 2000
+	f := Finding{Series: made(v), At: 798}
+	got := f.Item(series{Address: llamaStableTotal}).Series
+	if got.Highest != 900 || got.Lowest != 5 || len(got.Values) > 400 || slices.Max(got.Values) != 100 {
+		t.Errorf("kept %d values, highest %v, lowest %v, want a year of them, 900 and 5", len(got.Values), got.Highest, got.Lowest)
+	}
+}

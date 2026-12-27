@@ -321,7 +321,7 @@ func TestWhatASourcePublishedWhileItWasNotReadComesLater(t *testing.T) {
 		{"its key was gone", func(_ *store.Store, _ int64, k keyring) {
 			delete(k, keys.Exa)
 		}, nil, 1, start},
-		{"it failed for a week", nil, sources.ErrMissing, 7, time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)},
+		{"it failed for a week", nil, sources.ErrMissing, 7, time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC)},
 		{"it was paused", func(st *store.Store, id int64, _ keyring) {
 			_ = st.Update(func(d *store.Data) error { d.Source(id).State = store.Paused; return nil })
 		}, nil, 1, start.Add(day)},
@@ -1014,7 +1014,7 @@ func TestAWalkKeepsItsMapAndItsStrongestFindings(t *testing.T) {
 	fail := false
 	walker := reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
 		got = append(got, req.Map)
-		if want := store.FreshFrom(start); !req.Fresh.Equal(want) {
+		if want := store.NumbersFrom(start); !req.Fresh.Equal(want) {
 			t.Errorf("the walk was told news is fresh from %s, want %s", req.Fresh, want)
 		}
 		m := store.Map{Mapped: req.Briefs, Places: []store.Place{{Kind: "tvl", Name: "Value locked", Visited: true}}}

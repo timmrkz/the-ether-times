@@ -258,14 +258,14 @@ func TestWhatTheUserOnlyStatesIsNoQuestion(t *testing.T) {
 // and a word that is another name, or one of the language, stays.
 func TestANameMisheardIsWrittenAsTheHeadlineHasIt(t *testing.T) {
 	t.Parallel()
-	known := func(word string) (small, capital int) {
+	known := func(word string) ways {
 		switch word {
 		case "stark":
-			return 0, 9
+			return ways{capital: 9}
 		case "bridges":
-			return 9, 1
+			return ways{small: 9, capital: 1}
 		}
-		return 0, 0
+		return ways{}
 	}
 	for _, c := range []struct{ said, headline, want string }{
 		{"What is Bob AMM?", "bopAMM up 289 % in a week in Prop AMM volume", "What is bopAMM?"},

@@ -3,6 +3,7 @@ package collect
 import (
 	"context"
 	"errors"
+	"net/http"
 	"slices"
 	"testing"
 	"time"
@@ -18,6 +19,14 @@ func whole(ds ...time.Duration) []store.Collection {
 		out = append(out, store.Collection{At: start.Add(-24 * time.Hour), Took: d})
 	}
 	return out
+}
+
+// silent is a site that answers nothing until nobody waits for it.
+type silent struct{}
+
+func (silent) RoundTrip(r *http.Request) (*http.Response, error) {
+	<-r.Context().Done()
+	return nil, r.Context().Err()
 }
 
 // A site that hangs holds a Collect no longer than the others need: once
@@ -45,8 +54,9 @@ func TestASiteThatHangsIsGivenUpAndAskedAgainNextTime(t *testing.T) {
 		if hangs {
 			<-ctx.Done()
 			// A reader may keep what it had when it was cut short, and
-			// call that its answer.
-			return sources.Result{Cursor: "half", Items: []store.Item{item("half", start)}}, nil
+			// say how far it came.
+			_, err := sources.Fetch(ctx, &http.Client{Transport: silent{}}, sources.Call{Address: "https://hangs.example/feed"})
+			return sources.Result{Cursor: "half", Items: []store.Item{item("half", start)}, By: "feed"}, err
 		}
 		return sources.Result{Cursor: "all", Items: []store.Item{item("half", start), item("rest", start.Add(-time.Hour))}}, nil
 	})
@@ -61,10 +71,10 @@ func TestASiteThatHangsIsGivenUpAndAskedAgainNextTime(t *testing.T) {
 		t.Errorf("%+v: want what the quick source gave alone, and one source failed", res)
 	}
 	h := source(st, ids[0])
-	if got := h.Health[len(h.Health)-1]; !got.Hung || got.Error != errHung.Error() || h.Cursor != "" || !h.ReadTo.IsZero() {
+	if got := h.Health[len(h.Health)-1]; !got.Hung || got.Error != errHung.Error()+": hangs.example could not be reached in time: it took no connection" || h.Cursor != "" || !h.ReadTo.IsZero() {
 		t.Errorf("the source given up says %+v, cursor %q, read to %v, want it hung and nothing kept of it", got, h.Cursor, h.ReadTo)
 	}
-	if !slices.ContainsFunc(last, func(o Outcome) bool { return o.Source == ids[0] && o.Hung && o.Tries == 1 }) {
+	if !slices.ContainsFunc(last, func(o Outcome) bool { return o.Source == ids[0] && o.Hung && o.Tries == 1 && o.By == "feed" }) {
 		t.Errorf("told %+v, want the source given up once and not asked again in this Collect", last)
 	}
 	hangs = false

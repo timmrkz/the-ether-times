@@ -280,6 +280,12 @@
     note?.focus();
   }
 
+  // talking says the note is dictated into, or its last words are being
+  // written down, and would be lost with the pane.
+  export function talking(): boolean {
+    return note?.talking() ?? false;
+  }
+
   // Write asks the model for new drafts, with the note as what to
   // change, as W does, see the spec's Redraft.
   let drafts = $state<Drafts>();
@@ -315,6 +321,13 @@
   // from yet, so Write waits for its first words.
   let blank = $state(true);
   const empty = $derived(own && blank);
+  // Escape in the note of a New story with nothing written goes straight
+  // back to what Tim was at, see today.close.
+  function putAway(): boolean {
+    if (!today.unwritten(id)) return false;
+    today.close();
+    return true;
+  }
   const checks = $derived(paneChecks(story?.checks ?? [], own));
   $effect(() => {
     if (today.fresh === id && story) {
@@ -527,6 +540,7 @@
         : "Note. Say or type why, or what to change, with links to read: Write uses it, and the judge learns from it"}
       tall={own}
       bind:blank
+      {putAway}
       typed={noteTyped}
       save={keepNote}
       done={noteDone}

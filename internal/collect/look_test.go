@@ -36,7 +36,7 @@ func TestALinkTimGivesIsReadByTheKindThatKnowsIt(t *testing.T) {
 	l := Looker{
 		Kinds: Kinds{
 			store.KindGitHub: {Key: keys.GitHub, Follow: reads{"github", "https://github.com/"}},
-			store.KindX:      {Key: keys.X, Given: reads{"x", "https://x.com/"}},
+			store.KindX:      {Key: keys.X, Follow: reads{"x", "https://x.com/"}, FollowsFree: true},
 		},
 		Keys: keyring{keys.GitHub: "gh-key", keys.X: "x-key"},
 		Page: reads{"page", "https://"},
@@ -60,14 +60,13 @@ func TestALinkTimGivesIsReadByTheKindThatKnowsIt(t *testing.T) {
 	}
 }
 
-// The collection never reads a post on X an item links to: the reader
-// for links Tim gives is not a follower of the collection, see the
-// decision record 2026-12-11-what-a-link-leads-to.md.
-func TestTheCollectionDoesNotReadPostsOnX(t *testing.T) {
+// The collection reads a post on X an item links to, free and with no key.
+// A link that names no account is left: X is not known to take one.
+func TestTheCollectionReadsPostsOnXWithNoKey(t *testing.T) {
 	t.Parallel()
 	kind := Readers(http.DefaultClient)[store.KindX]
-	if kind.Follow != nil || kind.Given == nil || !kind.Given.Follows("https://x.com/a/status/1") {
-		t.Errorf("X follows %v and reads links Tim gives with %v", kind.Follow, kind.Given)
+	if kind.Follow == nil || !kind.FollowsFree || kind.followKey() != "" || !kind.Follow.Follows("https://x.com/a/status/1") || kind.Follow.Follows("https://x.com/i/status/1") {
+		t.Errorf("X follows %v, free %v", kind.Follow, kind.FollowsFree)
 	}
 }
 

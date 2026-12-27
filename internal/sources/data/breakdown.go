@@ -72,12 +72,16 @@ type Behind struct {
 	Course  Course
 	Project string
 	Pages   []store.Linked
+	// Senders is how reading the chain's own blocks ended, for the log, see
+	// senders, empty when there was no chain to read.
+	Senders string
 }
 
 // Breakdown is what the dashboards say behind the number of the finding
 // it: its course, see Course, for every chart the reader knows, and a
 // page for each place that says it, the first to be read first: for a
-// finding of a chain of growthepie or ETHBEAT, the apps that moved
+// finding of a chain of growthepie or ETHBEAT, who made its transactions,
+// from its own blocks, see senders, the apps that moved
 // the number and the other chains that moved the same way on growthepie,
 // see movers, then the apps that took the most fees and trades of the
 // week on DefiLlama, for a finding of a protocol of DefiLlama, what the
@@ -113,11 +117,18 @@ func Breakdown(ctx context.Context, client *http.Client, it store.Item) Behind {
 	fetch := once(func(address string) ([]byte, error) { return most(address, breakdownMost) })
 	var course Course
 	var got looked
+	var sent store.Linked
+	var how string
 	// The days are asked for beside the pages, so research waits for the
 	// slowest answer and not for one more.
 	atOnce(func() {
 		if rest == "" && (!row || rowMoved(it) && onlyOnEthereum(fetch, kind, subject)) {
 			course = courseOf(fetch, host, kind, subject, it)
+		}
+		// The course says on which day the number moved, so whose blocks
+		// to read.
+		if rest == "" && (host == "growthepie.com" || host == "ethbeat.org") {
+			sent, how = senders(ctx, client, host, kind, subject, it, course)
 		}
 	}, func() {
 		if subject != "" {
@@ -127,7 +138,7 @@ func Breakdown(ctx context.Context, client *http.Client, it store.Item) Behind {
 	if too := sameDay(got.chains, got.chain, course); too != "" {
 		course.Text = strings.TrimSpace(course.Text + " " + too)
 	}
-	return Behind{Course: course, Project: got.project, Pages: got.pages}
+	return Behind{Course: course, Project: got.project, Pages: append(page(sent, sent.Text != ""), got.pages...), Senders: how}
 }
 
 // protocolOfRow is the finding of one row of a list of DefiLlama as one

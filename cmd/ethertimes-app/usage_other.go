@@ -13,5 +13,8 @@ func awake() int64 { return -1 }
 // programStarted is not asked there either.
 func programStarted() time.Time { return time.Time{} }
 
+// memoryBack is not asked there either.
+func memoryBack() broughtBack { return noUse().back }
+
 // memoryPressure is not asked there either.
 func memoryPressure() int { return -1 }

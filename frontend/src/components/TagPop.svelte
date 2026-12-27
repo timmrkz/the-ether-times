@@ -15,8 +15,9 @@
   // on 21 December 2026. A name typed that cannot be tagged now stands
   // under the ones that can with why, refused, and the menu of a red tag
   // says the same, why, as he missed on 27 December 2026. The keyboard stays where it
-  // types, and the arrow keys, Return and Escape reach the panel through
-  // key, which the field calls.
+  // types, and the arrow keys and Return reach the panel through
+  // key, which the field calls. Escape leaves the words, and the panel
+  // goes with them, from its field for a link too.
   import Icon from "./Icon.svelte";
   import { handleSaid } from "../lib/tags";
   import type { TagRow } from "../lib/api";
@@ -89,7 +90,7 @@
     else field?.focus();
   }
 
-  // key takes the arrow keys, Return, Tab and Escape while the panel is
+  // key takes the arrow keys, Return and Tab while the panel is
   // open, and says whether it took the key.
   export function key(e: KeyboardEvent): boolean {
     if ((e.key === "ArrowDown" || e.key === "ArrowUp") && rows.length === 0) return true;
@@ -104,10 +105,6 @@
       if (r) take(r);
       return true;
     }
-    if (e.key === "Escape") {
-      onclose?.();
-      return true;
-    }
     return false;
   }
 
@@ -118,8 +115,12 @@
       if (pasted.trim()) onpaste?.(pasted.trim());
     } else if (e.key === "Escape" || e.key === "ArrowUp") {
       e.preventDefault();
-      if (e.key === "Escape") onclose?.();
-      else active = Math.max(0, rows.length - 2);
+      if (e.key === "Escape") {
+        // Left before it goes, so its card hears that it was left: WebKit
+        // says nothing of a field that is taken away.
+        field?.blur();
+        onclose?.();
+      } else active = Math.max(0, rows.length - 2);
     }
   }
 </script>

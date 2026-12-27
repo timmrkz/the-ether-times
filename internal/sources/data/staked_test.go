@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"math/big"
 	"net/http"
 	"slices"
@@ -208,7 +209,7 @@ func weiOf(behind map[string]string, token string) float64 {
 func (n *node) instead(down ...string) func(address string) (int, string, bool) {
 	return func(address string) (int, string, bool) {
 		host, body, _ := strings.Cut(address, " ")
-		if !slices.Contains([]string{"https://eth.drpc.org/", "https://rpc.mevblocker.io/"}, host) {
+		if !slices.Contains([]string{"https://eth.drpc.org/", "https://ethereum-rpc.publicnode.com/", "https://rpc.mevblocker.io/"}, host) {
 			return 0, "", false
 		}
 		if slices.Contains(down, host) {
@@ -369,6 +370,44 @@ func TestStakedETHIsReadWithWhatAnswers(t *testing.T) {
 	none, err := readStakes(t, n, res.Map, nil, first, "https://rpc.mevblocker.io/")
 	if err == nil || none.Map == nil || len(none.Map.Series["staked/steth-eth"].Values) < 365 {
 		t.Errorf("with no node: %v, the map %+v", err, none.Map)
+	}
+}
+
+// The newest prices are asked of a third node too, which has no old blocks and
+// is never asked for one. On 27 December 2026 the first two gave the ETH
+// behind the tokens and nothing one ask later, and Sources said why three
+// times over.
+func TestStakedETHIsReadFromANodeWithoutOldBlocks(t *testing.T) {
+	t.Parallel()
+	n := newNode(t, december(5).Add(11*time.Hour))
+	const newest = "https://ethereum-rpc.publicnode.com/"
+	read := func(down ...string) (sources.Result, error) {
+		a := serve(t)
+		all, asks := n.instead(), 0
+		a.instead = func(address string) (int, string, bool) {
+			host, body, node := strings.Cut(address, " ")
+			if !node {
+				return all(address)
+			}
+			if asks++; asks > 1 && slices.Contains(down, host) {
+				return http.StatusTooManyRequests, "", true
+			}
+			if old := strings.Contains(body, `"0x1`) && host == newest; old {
+				t.Errorf("%s is asked for an old block", host)
+			}
+			return all(address)
+		}
+		r := a.reader(1)
+		r.Now = func() time.Time { return n.now }
+		return r.Read(context.Background(), sources.Request{Source: store.Source{Kind: store.KindData, Address: "https://data.chain.link"}, Since: n.now.AddDate(0, 0, -1), Briefs: 3})
+	}
+	first, second := "https://eth.drpc.org/", "https://rpc.mevblocker.io/"
+	if res, err := read(first, second); err != nil || len(res.Items) != 2 {
+		t.Errorf("with the third node alone told %q, %v", titles(res.Items), err)
+	}
+	_, err := read(first, newest, second)
+	if err == nil || strings.Count(err.Error(), "eth.drpc.org") != 1 || !errors.Is(err, sources.ErrLimited) {
+		t.Errorf("with no node it says %q", err)
 	}
 }
 

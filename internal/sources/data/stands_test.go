@@ -194,13 +194,6 @@ func TestAShareIsHeldToTheBarOfTheRequest(t *testing.T) {
 	if told.Measure != store.MeasureShare || math.Abs(told.Moved-0.06) > 1e-9 {
 		t.Errorf("the finding moved %v in %q, want 0.06 in share", told.Moved, told.Measure)
 	}
-	old := told
-	old.Measure, old.Moved = "", 0
-	for _, it := range []store.Item{told, old} {
-		if !(store.Bars{store.MeasureShare: 0.061}).Under(it) || (store.Bars{store.MeasureShare: 0.059}).Under(it) {
-			t.Errorf("a finding of six points, measure %q, is not held to its bar", it.Measure)
-		}
-	}
 }
 
 // The largest week of a list or a chart is brought only when it moved as

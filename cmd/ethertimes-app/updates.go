@@ -64,7 +64,9 @@ const checkEvery = time.Minute
 // each pull request listed among them. Most are answers of no change,
 // which count against no limit, so about three a minute at this pace
 // count against the token's 5,000 an hour, and one more for each pull
-// request a push moved. Only a build it does not have yet is downloaded.
+// request a push moved and each step the build comes on by. Only a build
+// it does not have yet is downloaded. How long the build still takes is
+// worked out again on each look, see github.Left.
 const checkBuilding = 20 * time.Second
 
 // nextCheck is how long to wait before looking again.
@@ -114,6 +116,10 @@ type UpdateState struct {
 	// has not come yet, so the page does not offer the build there is as
 	// the newest. Empty when the build is the newest.
 	Building string `json:"building"`
+	// Left is how long the build in Building still takes, about, see
+	// github.Left. Nil with none being built, and when GitHub does not
+	// say. It is worked out again on every look, every checkBuilding.
+	Left *github.Left `json:"left"`
 	// Failed is the newest commit of the channel followed when its build
 	// ended without one, so the page says that build failed rather than
 	// that the build there is up to date. Empty when there is none, and
@@ -224,7 +230,15 @@ type updating struct {
 	// channel's newest commit, see askComing. asks counts the asks
 	// started, so only the newest that answers counts, and refusedSaid
 	// is set once a refused token was written to the log.
-	coming      comingFact
+	coming comingFact
+	// usual is how long a build usually took when a time left was first
+	// said of commit. It stays as it is while that commit is built, also
+	// over an ask GitHub did not answer: another channel's build published
+	// meanwhile would move what is said to be done back.
+	usual struct {
+		commit string
+		took   time.Duration
+	}
 	asks        int
 	refusedSaid bool
 	// states is what GitHub said last of each pull request the page
@@ -319,6 +333,9 @@ type updating struct {
 	install     func(target, from, version string, open bool) error
 	quit        func()
 	relaunching bool
+	// readied is told once a newer build is ready for Relaunch. Nil in a
+	// test.
+	readied func()
 	// failed is the build that last did not start, which is not taken by
 	// itself again, and started says this build started, once. Both are
 	// about the app's folder, see trial.go.
@@ -336,6 +353,9 @@ type updating struct {
 	// whatever arrives after it: the step that puts it in place reads it
 	// once the app is gone.
 	leaving bool
+	// now is the clock how long a build still takes is worked out by,
+	// time.Now unless a test hands in its own.
+	now func() time.Time
 	// looking is set once the loop that looks now and then has started,
 	// see loop. after is the wait between two looks, which ends when the
 	// channel it gives says so, nextCheck from now unless a test hands
@@ -378,7 +398,7 @@ type localBuilder interface {
 type askGitHub interface {
 	Open(ctx context.Context) ([]github.Pull, error)
 	Head(ctx context.Context, channel string) (string, error)
-	Coming(ctx context.Context, commit string) (github.Coming, error)
+	Coming(ctx context.Context, commit string) (github.Build, error)
 	State(ctx context.Context, number int) (github.State, error)
 }
 
@@ -386,7 +406,7 @@ type askGitHub interface {
 // commit. ok is false when it said nothing: no key, or no answer.
 type comingFact struct {
 	channel, commit string
-	what            github.Coming
+	build           github.Build
 	ok              bool
 	ask             int
 }
@@ -538,6 +558,9 @@ func (c *updating) setUp(u *updater.Updater, keyText string, src *updates.Source
 				c.ours[p.Channel()] = true
 			}
 		}
+	}
+	if c.now == nil {
+		c.now = time.Now
 	}
 	if c.after == nil {
 		c.after = func(s UpdateState) <-chan time.Time { return time.After(nextCheck(s)) }
@@ -722,7 +745,7 @@ func (c *updating) seen(l updates.List) {
 // of it, see askComing. With no answer from GitHub, nothing is said.
 // Never of the commit its build is of.
 func (c *updating) factsLocked(s *UpdateState) {
-	s.Building, s.Failed = "", ""
+	s.Building, s.Failed, s.Left = "", "", nil
 	followed := updates.Followed(s.Picked, c.own)
 	b, ok := c.list.Find(followed)
 	switch {
@@ -731,9 +754,16 @@ func (c *updating) factsLocked(s *UpdateState) {
 		if ok && sameCommit(b.Commit, c.coming.commit) {
 			return
 		}
-		switch c.coming.what {
+		switch c.coming.build.What {
 		case github.Building:
 			s.Building = c.coming.commit
+			if !c.listRead {
+				return
+			}
+			if c.usual.commit != c.coming.commit {
+				c.usual.commit, c.usual.took = c.coming.commit, c.list.Usual()
+			}
+			s.Left = c.coming.build.Left(c.now(), c.usual.took)
 		case github.Failed:
 			s.Failed = c.coming.commit
 		}
@@ -764,7 +794,7 @@ func (c *updating) askComing(ctx context.Context, round int) {
 	if err == nil {
 		fact.commit = commit
 		if !sameCommit(listed.Commit, commit) {
-			fact.what, err = c.github.Coming(ctx, commit)
+			fact.build, err = c.github.Coming(ctx, commit)
 		}
 	}
 	fact.ok = err == nil
@@ -786,6 +816,12 @@ func (c *updating) askComing(ctx context.Context, round int) {
 		// what was, not what is.
 		if fact.ask < c.coming.ask {
 			return
+		}
+		// The jobs of a build may go unread once, which takes nothing
+		// away of when it began.
+		if was := c.coming; fact.ok && fact.build.What == github.Building && fact.build.Begun.IsZero() &&
+			was.commit == commit && was.channel == followed && was.build.What == github.Building {
+			fact.build = was.build
 		}
 		c.coming = fact
 		c.factsLocked(s)
@@ -1230,6 +1266,8 @@ func (c *updating) Follow(channel string) error {
 		s.Phase, s.Problem, s.Detail, s.NotIn = "checking", "", "", ""
 		s.Next, s.NextName, s.NextCommit, s.Written, s.Total = "", "", "", 0, 0
 		s.Follows, s.Gone, s.Ended = "", "", ""
+		// What is being built of the channel before is not of this one.
+		c.factsLocked(s)
 		for _, ch := range s.Channels {
 			if ch.ID == updates.Followed(channel, c.own) {
 				s.Follows = ch.ID
@@ -1556,6 +1594,14 @@ func (c *updating) checkOnce() {
 	if gone != staged(w) {
 		theLog.line(zerolog.InfoLevel, "updates").Str("channel", rel.Channel).Str("build", rel.Version).Str("file", w.DownloadedPath()).
 			Msg("the build is ready for Relaunch")
+		c.sayReady()
+	}
+}
+
+// sayReady tells that a newer build is ready for Relaunch.
+func (c *updating) sayReady() {
+	if c.readied != nil {
+		c.readied()
 	}
 }
 

@@ -17,6 +17,7 @@ import (
 	"ethertimes/internal/keys"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/github"
+	"ethertimes/internal/sources/x"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -246,6 +247,75 @@ func TestTheAPIsLimitSpentLeavesTheRest(t *testing.T) {
 	}
 	if res.Followed != (Following{Read: 1, Left: 3}) || p.times("https://github.com/a/3") != 0 {
 		t.Errorf("%+v, asked %v", res.Followed, p.asked)
+	}
+}
+
+// quoted reads posts on X, and fails with refusal for the post "9".
+type quoted struct {
+	mu      sync.Mutex
+	asked   []string
+	refusal error
+}
+
+func (*quoted) Follows(link string) bool { return strings.HasPrefix(link, "https://x.com/") }
+
+func (q *quoted) Follow(ctx context.Context, link, key string) (store.Linked, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if _, ends := ctx.Deadline(); !ends {
+		key += " without an end"
+	}
+	q.asked = append(q.asked, link+key)
+	if strings.HasSuffix(link, "/9") {
+		return store.Linked{}, q.refusal
+	}
+	return store.Linked{Title: "A post by MetaMask", Text: "Money Account is live."}, nil
+}
+
+// "RWAs are thriving on Arbitrum", a post of December 2026, says so of the
+// post it quotes, which the judge never read. The quoted post is read with
+// no key and the post's own picture is not. X out of its limit, or hanging,
+// is asked no more in this collection, and costs the links to GitHub nothing.
+func TestAPostIsReadWithThePostItQuotes(t *testing.T) {
+	for name, refusal := range map[string]error{"the limit spent": sources.ErrLimited, "no answer in time": context.DeadlineExceeded} {
+		t.Run(name, func(t *testing.T) { quotedPost(t, refusal) })
+	}
+}
+
+func quotedPost(t *testing.T, refusal error) {
+	t.Helper()
+	st, _ := open(t)
+	add(t, st, store.KindX, "https://x.com/ethereumJoseph")
+	links := [][]string{
+		{"https://x.com/a/status/1/photo/1", "https://x.com/MetaMask/status/7"},
+		{"https://x.com/b/status/9", "https://x.com/b/status/10", "https://github.com/a/b"},
+	}
+	q, p := &quoted{refusal: refusal}, &pages{}
+	col := following(st, p, 1)
+	col.Keys = keyring{keys.GitHub: "gh-token", keys.X: "x-key"}
+	col.Kinds[store.KindX] = Kind{Post: x.Post, Follow: q, FollowsFree: true, Reader: reader(func(context.Context, sources.Request) (sources.Result, error) {
+		var out []store.Item
+		for i, l := range links {
+			it := post(fmt.Sprint(i+1), l[0])
+			it.Links, it.Linked = l, nil
+			out = append(out, it)
+		}
+		return sources.Result{Items: out}, nil
+	})}
+	res, err := col.Collect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range items(t, st, res.Brief) {
+		if strings.HasSuffix(it.URL, "/1") && (len(it.Linked) != 1 || it.Linked[0].Text != "Money Account is live." || !it.Linked[0].Followed) {
+			t.Errorf("the post's links lead to %+v: want the post it quotes alone", it.Linked)
+		}
+	}
+	if want := []string{"https://x.com/MetaMask/status/7", "https://x.com/b/status/9"}; !slices.Equal(q.asked, want) {
+		t.Errorf("X was asked for %q, want %q", q.asked, want)
+	}
+	if res.Followed != (Following{Read: 2, Left: 2}) || p.times("https://github.com/a/b") != 1 {
+		t.Errorf("%+v: want the quoted post and GitHub's page read, and X's other two left", res.Followed)
 	}
 }
 

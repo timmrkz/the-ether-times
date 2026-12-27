@@ -622,3 +622,94 @@ model, and every pass takes about the same time, 38 ms on the user's Mac.
 
 So nothing was built. It is worth another look only without a helper
 model, or for an answer that is mostly empty space.
+
+## Later: a word that only stands beside names is no name
+
+27 December 2026. The drafts of a story on one draft ERC gave a false reason:
+the one another standard, ERC-8547, gives for itself. The app took ERC for a
+name of the story, so every page on any ERC counted as about it, and 17 such
+pages were read.
+
+- How other news writes a word says this too. The archive counts on how many
+  pages a word is a name in a sentence, and on how many it is one by itself at
+  least every other time: with no name at its side, none it is of, no number on
+  it, and not as a kind of thing, this ERC. One by itself on less than one page
+  in six is a part of names, a loose word, and no page is about the story for
+  it alone. No list of words is kept.
+- A page counts once, so one post that says ERC forty times changes little. A
+  word is judged only once 20 pages name it.
+- It is counted in sentences only, since a headline writes every word with a
+  capital.
+- The whole name still counts, Tornado Cash, and so do its other words, the
+  Japan of the Bank of Japan. A story with no name but such a word keeps it,
+  before the chain it is on.
+- Without South, South Korean banks had no South Korea, so a people is now its
+  land for Korean as it was for Russian.
+
+| Word | Pages that name it | By itself |
+| --- | ---: | ---: |
+| South | 63 | 0 % |
+| Act | 137 | 6 % |
+| EIP | 511 | 10 % |
+| ERC | 110 | 11 % |
+| Bank | 119 | 12 % |
+| BNB | 84 | 26 % |
+| Korea | 85 | 31 % |
+| Aave | 112 | 44 % |
+| Coinbase | 170 | 78 % |
+
+Tried on the report of 27 December, 145 stories researched and the first
+3,000 letters of 886 pages read for them. The names of 19 stories change, each
+by losing a word like these. 22 pages no longer count: 17 on other standards,
+of the draft ERC, and 5 of three other stories, two of which are near their
+story.
+
+A page read before this is not read again. So Research takes every fact out of
+the file whose page only a loose word let in, by what the file keeps of the
+page, and tells the background again. In that report this takes 16 facts of
+other standards from the one story, the false reason among them, and nothing
+from any other.
+
+What was tried first and not built: leaving out every fact of a page that
+names a thing the story never does. On 110 pages of 25 to 27 December it left
+out 12, and about half of them belonged to their story.
+
+## Later: a story moves on after its research
+
+Research reads a story once, and the story goes on growing. An item that
+joined after the run, or that the run left unread, reached no draft, since the
+research file stands in for all the items. In the report of 27
+December 2026, 11 of the 54 stories of news researched and sent from 17 to 26
+December had such items, 40 in all. Launchnodes was researched on the evening
+of the 25th and went out on the 26th with drafts that had none of the 1,164
+validators and 185,305 ETH its newer items gave.
+
+An item of which research kept one fact and left the rest is not helped: about
+43 % of the numbers in the items of those stories are in nothing Write reads,
+where it was 57 %, by a rough count.
+
+Every item beside every research was tried before and made drafts no better,
+12 % more to read for nothing. So only what the file has nothing from is added.
+
+- **An item no fact is from is drafted from in its own words**, beside the
+  file, at most four, the newest first, each with its day, `unheardText`. A
+  number only it has is one a source states. It gives way after the pages of the
+  note and the user's blurbs when the ask is too big. A story whose every item
+  gave a fact is asked as before.
+- **A story that moved on is researched again**, `stories.Outgrown`: one in the
+  brief with at least three items its research never came across, and as many as
+  it did. After a Collect, or as it is taken in, the app researches it once
+  more behind the user's work and shows new drafts. It is the app's own act,
+  `auto_redraft`, and Z brings the drafts before back, after what the user did
+  last on another story. A story the user typed in, picked another draft of or
+  is done with is left alone, also when that comes while the research runs. No
+  other act starts one, `arrived`. While it runs, about five minutes, the story
+  takes no Done and the brief no Publish, as with any research, and Stop ends it.
+
+From 17 to 26 December the second rule takes in three stories of a brief:
+Butter Network with 9 new items of 11, Coinbase with 8 of 13 and Launchnodes
+with 8 of 12. On all three the user had chosen another main item by hand, and
+on none of the seven others that went out with one or two late items. The rule
+was drawn from the same report, so the next one has to show whether it holds.
+One or two late items are not worth five minutes of the model again: Write
+reads them now.

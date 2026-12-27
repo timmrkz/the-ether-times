@@ -151,7 +151,8 @@ or costs minutes. 4 and 5 lose what a shared link says for certain. So:
   December, with the cosines its log names at 23:32, the story takes
   none of the 15, which go to stories of their own or join others. A
   limit worked out from a story's size was the first idea, and the
-  user's five days are simpler and say the same everywhere.
+  user's five days are simpler and say the same everywhere. Since 27
+  December 2026 they are three, as the user asked.
 - **Every run, the same answer.** Grouping runs on every collection
   over all of the day's items, not only the new ones, since a new item
   can tie two stories together. Grouping the same items again changes
@@ -219,6 +220,47 @@ price: a whale still at it is told of with new amounts, so its next post
 starts a story of its own. It is still marked as told before, since a mark
 joins nothing. Two stories on one whale can be merged, and one story on two
 is false.
+
+## Two headlines on one incident are one story
+
+Added on 27 December 2026. What comes of an event is told in other words than
+the event: "Manta Pacific restarts block output" and "Bithumb Halts MANTA
+Transfers" were two stories, and so were the theft at Coinbase and what Bybit
+froze of it. The user merged both by hand. Alike in meaning as a theme is, 0.69
+to 0.80, they were tied to a story's first item at most.
+
+Each of three signs says too little by itself. A theme is chained nowhere, since
+every piece of post-quantum news became one story by it. A rare name two items
+share was right in 3 or 4 of 12 ties. And two thefts are not one. The three
+together are enough, `oneIncident` in `internal/stories/incident.go`:
+
+- Both headlines tell of the same kind of incident, something taken or
+  something stopped.
+- Every name in one headline is in the other, so two thefts the same firm
+  counted are two.
+- They are as alike in meaning as a theme is, `meaningTie`.
+
+Two headlines that pass all three are still two when one has more to it:
+
+- A victim more, one another headline tells of alone. "Panoptic and EVAA Lose
+  $1.5M in Twin Exploits" stood in a story with Gala's bridge, and would have
+  brought EVAA's into it.
+- Something else that was stopped. An outage at Coinbase is not its halt of
+  BLUR.
+- Data taken and not money. The same company may have had both.
+
+Replayed on the 18 briefs of 10 to 27 December, with the same embedding model:
+
+- Both pairs the user merged are one story, and so are two more that stood
+  apart, Coinbase's theft on 27 December and Hylo's on the 12th.
+- No two stories of other news are tied. Of the pairs a kind and a name alone
+  would tie, the nearest wrong one is 0.62 alike. Two flaws of one project
+  that shared only the words CVE and API were 0.69, too near the line, so
+  those words are no names here. Neither is Christmas Eve, the day of two
+  thefts at two places.
+
+It was wrong if a report shows two incidents of one name in one story, a second
+theft at the same place in three days.
 
 ## And no simulations
 
