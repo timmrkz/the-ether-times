@@ -750,6 +750,10 @@ type Brief struct {
 	// send, so readers may not have it. It goes once the service sends it
 	// after all, as when the user asks it to there.
 	Stopped bool `json:"stopped,omitempty"`
+	// Asked is when the service was last asked for a send it has not
+	// answered, zero once it is known what became of it. The send may
+	// still land for a while after, see publish's lateMost.
+	Asked time.Time `json:"asked,omitzero"`
 	// Substack is the brief's page on Substack, found before Ghost sent
 	// it with both switched on. The brief is not out by it, as it is by
 	// a Link: Ghost still sends it, issue 496.

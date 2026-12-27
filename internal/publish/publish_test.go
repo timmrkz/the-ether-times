@@ -199,6 +199,39 @@ func TestASendTriedAgainPastMidnightKeepsItsDay(t *testing.T) {
 	}
 }
 
+// refusing is oneGhost whose making of a draft fails with why.
+type refusing struct {
+	oneGhost
+	why error
+}
+
+func (k *refusing) Create(context.Context, Post) (string, error) { return "", k.why }
+
+// Whatever stops a send, Publish says whether anybody got the brief, and to
+// press it again only where that helps.
+func TestAFailedPublishSaysWhoGotTheBrief(t *testing.T) {
+	t.Parallel()
+	const nobody = ". This Publish sent nothing, so nobody got an email from it"
+	for name, tt := range map[string]struct {
+		why  error
+		want string
+	}{
+		"down":              {Away(errors.New("Ghost answered 503")), "Ghost answered 503" + nobody + ". Press Publish again in a few minutes"},
+		"the Mac offline":   {NotOut(errors.New("Ghost could not be reached")), "Ghost could not be reached" + nobody},
+		"any other failure": {errors.New("Ghost answered 500"), "Ghost answered 500" + nobody},
+		"sent by hand":      {ErrPublished, ErrPublished.Error()},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			st, b, _ := pastSendTime(t)
+			p := &Publisher{Store: st, Service: &refusing{why: tt.why}}
+			if _, err := p.Send(t.Context(), b.ID, time.Time{}, ""); !errors.Is(err, tt.why) || err.Error() != tt.want {
+				t.Errorf("Publish says %q, want %q", err, tt.want)
+			}
+		})
+	}
+}
+
 // capTo sets Reading time, at most, in Settings.
 func capTo(t *testing.T, st *store.Store, seconds string, at time.Time) {
 	t.Helper()
@@ -309,8 +342,12 @@ func TestASendThatNeverArrivedOpensTheBriefAgain(t *testing.T) {
 	if _, err := p.Send(ctx, b.ID, time.Time{}, Version(post)); err == nil {
 		t.Fatal("a send that never arrived said nothing")
 	}
-	if b, _ = st.Brief(b.ID); b.Step != store.StepSending {
-		t.Fatalf("after a send whose answer was lost the brief is %q, want sending", b.Step)
+	if b, _ = st.Brief(b.ID); b.Step != store.StepSending || !b.Asked.Equal(now) {
+		t.Fatalf("after a send whose answer was lost the brief is %q, asked at %s, want sending", b.Step, b.Asked)
+	}
+	// Two minutes on, it can land no more.
+	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error { b.Asked = now.Add(-lateMost); return nil }); err != nil {
+		t.Fatal(err)
 	}
 	b, err = p.Settle(ctx, b.ID)
 	if !errors.Is(err, ErrNeverArrived) {

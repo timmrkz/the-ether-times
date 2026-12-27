@@ -452,6 +452,28 @@ func TestPublishPostsTheThreadOnceSent(t *testing.T) {
 	}
 }
 
+// A brief whose send Ghost took without an answer has its thread posted
+// too, once, when following it finds that out.
+func TestAThreadIsPostedOnceASendIsFoundOut(t *testing.T) {
+	s, ghost, posts := connectedToX(t)
+	// The one try of the send and its look, each unanswered.
+	ghost.away, ghost.takes = 2, true
+	s.publisher().After = nil
+	ticks := make(chan time.Time)
+	s.again = func(time.Duration) <-chan time.Time { return ticks }
+	posted := make(chan struct{}, 10)
+	s.xSign.background = func(fn func()) { fn(); posted <- struct{}{} }
+	if _, err := s.Publish("", seen(t, s)); !errors.Is(err, publish.ErrAway) || len(posts.said()) != 0 {
+		t.Fatalf("Publish answered %v, and X took %q", err, posts.said())
+	}
+	ticks <- testNow
+	<-posted
+	b, _ := s.store.data.Brief(s.newest())
+	if said := posts.said(); b.Step != istore.StepSent || len(b.Threads) != 1 || !b.Threads[0].Posted() || len(said) != len(b.Threads[0].Posts) || ghost.sends != 1 {
+		t.Errorf("the brief is %q with %+v, X took %q, %d emails", b.Step, b.Threads, said, ghost.sends)
+	}
+}
+
 // Once the thread is out, the preview links its first post, which the
 // head of the preview lists with the brief's own page, and OpenThread
 // opens it from the brief, as Tim asked on 19 December 2026. A network

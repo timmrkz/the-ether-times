@@ -216,20 +216,33 @@ nothing happened, and three ways to try again were weighed:
    written into the brief already says what to ask first.
 
 The third was built, in `Publisher.Send`. An answer that may pass is
-`publish.ErrAway`. Publish then waits 2, 4, 8, 16, 30 and 30 seconds, for two
-minutes at the most, and the brief takes no act meanwhile. Ghost's own
-scheduler asks a site being worked on every 5 seconds, 30 times. Three things
-follow:
+`publish.ErrAway`: a 503, and any failure of 500 or more with no word of
+Ghost's in it. Publish then waits 2, 4, 8, 16, 30 and 30 seconds, and begins
+no try after two minutes, by the wall clock, so a Mac that slept meanwhile
+sends nothing as it wakes. The brief takes no act all the while. Ghost's own
+scheduler asks a site being worked on every 5 seconds, 30 times. This
+follows:
 
 - A send whose answer was lost, and which Ghost says it has, counts as sent
   at once. It was an error before.
-- When Ghost stays away, the error says that the brief did not go out, or that
-  it is not known yet. In the second case the app goes on asking, and a toast
-  says when Ghost never got it.
+- A send with no answer may land after the app looked and saw a draft, since
+  Ghost goes on with a call that what stands before it gave up on. So a draft
+  found then proves nothing. `Brief.Asked` keeps when the send was asked for,
+  and the brief says it is sending until Ghost has it, or has had only a draft
+  for two minutes, longer than a call runs.
+- Every error says that nobody got an email, or that it is not known yet. In
+  the second case the app goes on asking for a day, and a toast says whether
+  Ghost took the brief or never got it. Once it did, its threads are posted
+  as Publish would have.
+- That a draft is gone counts only in Ghost's own words, and when Ghost finds
+  that very draft all the same, it is taken. A page that said 404 once,
+  after a send that landed late, would have made a second post and a second
+  email.
 - A draft whose answer was lost is looked for whatever became of it. Only a
   draft was looked for, so one sent by hand in Ghost would have been made
   and sent a second time.
 
 On a Ghost 6.85.1 killed and started again at the making of the draft and at
-the send, before and after it took the call, each brief ended as one post with
-one email.
+the send, before and after it took the call, and with a send that arrived 1 to
+4 seconds after it was given up on, each brief ended as one post with one
+email.

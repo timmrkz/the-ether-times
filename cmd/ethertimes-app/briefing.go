@@ -848,7 +848,7 @@ func (s *EtherTimes) after(wait time.Duration) <-chan time.Time {
 func (s *EtherTimes) tryingAgain(failed int, why error) {
 	theLog.line(zerolog.WarnLevel, "brief").Int("failed", failed).Err(why).Msg("Ghost did not answer Publish, which tries again")
 	if failed == 1 {
-		sendStoppedEvent.to(s.tell, "Ghost is not answering for the moment. Publish tries again by itself for up to two minutes, and never sends the brief twice.")
+		sendNewsEvent.to(s.tell, "Ghost is not answering for the moment. Publish tries again by itself for up to two minutes, and never sends the brief twice.")
 	}
 }
 
@@ -1007,13 +1007,33 @@ func (s *EtherTimes) settleSoon(ids []string) {
 // email is out, each time after twice the wait, up to a quarter of an
 // hour: Ghost hands the email over after it answered the send, and Today
 // would say Sending until it was opened again. After that, Today asks as
-// it is opened.
+// it is opened. A send Ghost gave no answer to is asked after every ten
+// minutes for a day, as Publish said, and once Ghost turns out to have
+// taken it, its threads are posted as Publish would have done.
 func (s *EtherTimes) follow(id string) {
-	for wait := 2 * time.Second; wait < 10*time.Minute; wait *= 2 {
+	const most = 10 * time.Minute
+	b, err := s.store.data.Brief(id)
+	open := err == nil && !b.Asked.IsZero()
+	wait := 2 * time.Second
+	for range 24 * time.Hour / most {
 		<-s.after(wait)
 		s.settle([]string{id})
-		if b, err := s.store.data.Brief(id); err != nil || b.Step != istore.StepSending || b.Stopped {
+		b, err := s.store.data.Brief(id)
+		if err != nil {
 			return
+		}
+		if open && b.Asked.IsZero() && b.Out() {
+			open = false
+			s.shareAfter(b)
+		}
+		if b.Step != istore.StepSending || b.Stopped {
+			return
+		}
+		if wait *= 2; wait > most {
+			if !open {
+				return
+			}
+			wait = most
 		}
 	}
 }
@@ -1050,6 +1070,11 @@ func (s *EtherTimes) settle(ids []string) {
 		}
 		if now.ID == "" {
 			continue
+		}
+		if !was.Asked.IsZero() && now.Asked.IsZero() && now.Out() {
+			theLog.line(zerolog.InfoLevel, "brief").Str("step", now.Step).Msg("Ghost had taken a brief it gave no answer to")
+			sendNewsEvent.to(s.tell, "Ghost did take the brief after all. It goes out once, and there is nothing left to press.")
+			changed = true
 		}
 		changed = changed || now.Step != was.Step || now.Link != was.Link || now.Stopped != was.Stopped
 	}

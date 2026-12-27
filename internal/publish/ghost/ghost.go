@@ -182,24 +182,20 @@ func (g *Ghost) Update(ctx context.Context, id string, p publish.Post) error {
 	return g.change(ctx, id, draftOf(p), "")
 }
 
-// errSent is a post that is no draft any more, as one published in Ghost
-// by hand.
-var errSent = errors.New("Ghost has this brief published or scheduled already. Look at it there")
-
 // change writes d over the draft id, with more in the call's query. A
-// post that went out is never written over. ErrGone when Ghost has no
-// such post, and has then changed and sent nothing.
+// post that went out is never written over, ErrPublished. ErrGone when
+// Ghost has no such post, and has then changed and sent nothing.
 func (g *Ghost) change(ctx context.Context, id string, d draft, more string) error {
 	was, err := g.read(ctx, id)
 	if err != nil {
-		return err
+		return publish.NotOut(err)
 	}
 	if was.Status != "draft" || was.Email != nil {
-		return errSent
+		return publish.ErrPublished
 	}
 	d.UpdatedAt = was.UpdatedAt
 	err = g.call(ctx, http.MethodPut, "/posts/"+id+"/?source=html&formats=plaintext"+more, map[string][]draft{"posts": {d}}, nil)
-	if errors.Is(err, errNotFound) {
+	if errors.Is(err, errNoPost) {
 		return publish.ErrGone
 	}
 	return err
@@ -241,7 +237,7 @@ func (g *Ghost) read(ctx context.Context, id string) (post, error) {
 	}
 	var answer posts
 	err := g.call(ctx, http.MethodGet, "/posts/"+id+"/?include=email&formats=plaintext", nil, &answer)
-	if errors.Is(err, errNotFound) {
+	if errors.Is(err, errNoPost) {
 		return post{}, publish.ErrGone
 	}
 	if err != nil {
@@ -306,7 +302,7 @@ func timeOf(s string) time.Time {
 func (g *Ghost) Send(ctx context.Context, id string, p publish.Post, at time.Time) error {
 	letter, err := g.newsletter(ctx)
 	if err != nil {
-		return err
+		return publish.NotOut(err)
 	}
 	d := draftOf(p)
 	d.Status, d.PublishedAt = "published", json.RawMessage("null")
@@ -419,8 +415,13 @@ func (g *Ghost) call(ctx context.Context, method, path string, send any, into an
 	return parse(status, raw, into)
 }
 
-// errNotFound is Ghost's answer that it does not have what was asked for.
-var errNotFound = errors.New("Ghost does not have what the app asked for. Check the address of your site in Settings, the one that ends in ghost.io")
+// errNotFound is an answer that what was asked for is not there, and
+// errNoPost is that one in Ghost's own words. A page that says so may come
+// from what stands before Ghost, and proves nothing about a post.
+var (
+	errNotFound = errors.New("Ghost does not have what the app asked for. Check the address of your site in Settings, the one that ends in ghost.io")
+	errNoPost   = fmt.Errorf("%w", errNotFound)
+)
 
 // hostLimit is the type of Ghost's refusal by what the site itself may
 // do, too many subscribers or an account in review, which no other token
@@ -444,6 +445,8 @@ func parse(status int, raw []byte, into any) error {
 			kind = e.Errors[0].Type
 		}
 		switch {
+		case status == http.StatusNotFound && said != "":
+			return errNoPost
 		case status == http.StatusNotFound:
 			return errNotFound
 		case status == http.StatusUnauthorized:
@@ -452,11 +455,12 @@ func parse(status int, raw []byte, into any) error {
 			return fmt.Errorf("Ghost does not allow this with that token: %s. It has to be the staff access token of your own profile in Ghost, not the key of an integration", or(said, "no reason given"))
 		case status == http.StatusTooManyRequests:
 			return fmt.Errorf("Ghost asks to wait before it is asked again: %s", or(said, "no reason given"))
-		case status == http.StatusBadGateway, status == http.StatusServiceUnavailable, status == http.StatusGatewayTimeout:
+		case status == http.StatusServiceUnavailable, status >= 500 && said == "":
 			// Ghost itself answers 503 with a page while it starts or is
-			// worked on, before it looks at the call. What stands before it
-			// answers the same when Ghost is too slow, and Ghost may have
-			// taken the call then.
+			// worked on, before it looks at the call. Any other failure with
+			// no word of Ghost's comes from what stands before it, a 502, a
+			// 504 or one of Cloudflare's own, 520 to 524, and Ghost may
+			// have taken the call then.
 			return publish.Away(fmt.Errorf("Ghost is down for the moment and answered %d", status))
 		case said != "":
 			return fmt.Errorf("Ghost says: %s", said)

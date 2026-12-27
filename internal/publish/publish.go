@@ -121,6 +121,10 @@ var ErrAborted = errors.New("the newsletter service stopped sending this brief. 
 // and nobody has it.
 var ErrNeverArrived = errors.New("the newsletter service never got this brief, so it did not go out")
 
+// ErrPublished is a post the service published or scheduled with no ask of
+// the app's, as one sent by hand there.
+var ErrPublished = errors.New("the newsletter service has this brief published or scheduled already. Look at it there")
+
 // ErrGone is a post the service has no more, as one deleted there by
 // hand.
 var ErrGone = errors.New("the newsletter service no longer has the draft of this brief")
@@ -221,13 +225,11 @@ func (p *Publisher) draft(ctx context.Context, id string, post Post) (store.Brie
 		b.Post, b.Step = at, step
 		return nil
 	}
-	gone := ""
 	if b.Post != "" {
 		err := p.Service.Update(ctx, b.Post, post)
 		if !errors.Is(err, ErrGone) {
 			return b, err
 		}
-		gone = b.Post
 		if err := stands("", store.StepCreating); err != nil {
 			return b, err
 		}
@@ -239,7 +241,10 @@ func (p *Publisher) draft(ctx context.Context, id string, post Post) (store.Brie
 		if err != nil {
 			return b, err
 		}
-		if found != "" && found != gone {
+		// Taken also when it is the very post the service just said it had
+		// no more: it may have gone out by now, and a second one beside it
+		// would reach every reader twice.
+		if found != "" {
 			if err := stands(found, store.StepDraft); err != nil {
 				return b, err
 			}
@@ -269,17 +274,22 @@ func Version(p Post) string { return brief.Version(p.Subject, p.HTML) }
 // away, a minute and a half in all, and patience is how long one is tried
 // again at the most, as a call that is never answered takes its time too:
 // the brief takes no act meanwhile. Ghost asks itself again for two and a
-// half minutes when it is being worked on.
+// half minutes when it is being worked on. lateMost is how long a send with
+// no answer may still land in the service, longer than any call runs.
 var sendWaits = []time.Duration{2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second, 30 * time.Second, 30 * time.Second}
 
-const patience = 2 * time.Minute
+const (
+	patience = 2 * time.Minute
+	lateMost = 2 * time.Minute
+)
 
 // Send sends the brief id to every subscriber at at, now when at is zero
 // or past, see send. While the service is away, ErrAway, it does by itself
 // what a second press of Publish would, after each of sendWaits: every try
 // goes by the step the brief is at, so it first finds out what became of
-// the one before, and nothing is made or sent twice. An error of a service
-// that did not answer says whether the brief went out.
+// the one before, and nothing is made or sent twice. An error says whether
+// the brief went out. Others may ask the service between two tries, while
+// the brief itself stays held.
 func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want string) (store.Brief, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -294,41 +304,69 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 	// The email is dated the day it goes out: a brief sent now after a
 	// collection past the send time carries today, not the next day, and
 	// one tried again past midnight still the day it was pressed.
-	began := p.Store.Now()
-	if at.Before(began) {
-		at = began
+	now := p.Store.Now()
+	if at.Before(now) {
+		at = now
 	}
+	// Read from the wall clock, as Round leaves it: the other one Go keeps
+	// stands still while the Mac sleeps, and a send of last night is not
+	// made in the morning.
+	last := now.Round(0).Add(patience)
 	for failed := 1; ; failed++ {
 		b, err := p.send(ctx, id, at, want)
-		if !errors.Is(err, ErrAway) || p.After == nil || failed > len(sendWaits) || p.Store.Now().Sub(began) > patience {
+		if failed > 1 && errors.Is(err, ErrOut) {
+			// A look at the service while this waited, see Settle, found
+			// out that the try before had gone through.
+			return b, nil
+		}
+		if !errors.Is(err, ErrAway) || p.After == nil || failed > len(sendWaits) {
+			return b, p.became(id, err)
+		}
+		wait := sendWaits[failed-1]
+		if p.Store.Now().Round(0).Add(wait).After(last) {
 			return b, p.became(id, err)
 		}
 		if p.Trying != nil {
 			p.Trying(failed, err)
 		}
-		select {
-		case <-p.After(sendWaits[failed-1]):
-		case <-ctx.Done():
+		if !p.waited(ctx, wait) || p.Store.Now().Round(0).After(last) {
 			return b, p.became(id, err)
 		}
 	}
 }
 
+// waited lets others ask the service for wait, and says whether ctx still
+// holds after it.
+func (p *Publisher) waited(ctx context.Context, wait time.Duration) bool {
+	p.mu.Unlock()
+	defer p.mu.Lock()
+	select {
+	case <-p.After(wait):
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
 // became is err, why the send of the brief id failed, with what became of
-// the brief when the service gave no answer or could not be asked, since
-// its words alone leave open whether the readers got it.
+// the brief where its own words leave open whether the readers got it.
 func (p *Publisher) became(id string, err error) error {
-	if !errors.Is(err, ErrAway) && !errors.Is(err, ErrNotOut) {
-		return err
+	for _, says := range []error{nil, ErrOut, ErrChanged, ErrAborted, ErrPublished} {
+		if errors.Is(err, says) {
+			return err
+		}
 	}
 	b, rerr := p.Store.Brief(id)
 	if rerr != nil {
 		return err
 	}
 	if b.Step == store.StepSending {
-		return fmt.Errorf("%w. It may have taken the brief before that, so whether it went out is not known yet. The app goes on asking and says so here, and it never sends the brief twice", err)
+		return fmt.Errorf("%w. Whether the brief went out is not known yet. The app goes on asking and says so here, and it never sends the brief twice", err)
 	}
-	return fmt.Errorf("%w. It did not send the brief, so nobody got an email from it. Press Publish again in a few minutes", err)
+	if errors.Is(err, ErrAway) {
+		return fmt.Errorf("%w. This Publish sent nothing, so nobody got an email from it. Press Publish again in a few minutes", err)
+	}
+	return fmt.Errorf("%w. This Publish sent nothing, so nobody got an email from it", err)
 }
 
 // send is one try of Send: it makes the draft equal to the brief and sends
@@ -344,6 +382,9 @@ func (p *Publisher) send(ctx context.Context, id string, at time.Time, want stri
 	if err != nil {
 		return b, err
 	}
+	// late is an ask before this one that may still land.
+	now := p.Store.Now()
+	late := mayLand(b, now)
 	day := at
 	if b.Step == store.StepSending {
 		// A send asked for before carries the day it was asked for.
@@ -427,7 +468,7 @@ func (p *Publisher) send(ctx context.Context, id string, at time.Time, want stri
 		if b.Step != store.StepSending {
 			b.Threads = threads
 		}
-		b.Step, b.SendAt, b.Sent = store.StepSending, at, sent
+		b.Step, b.SendAt, b.Sent, b.Asked = store.StepSending, at, sent, now
 	}); err != nil {
 		return b, err
 	}
@@ -437,20 +478,23 @@ func (p *Publisher) send(ctx context.Context, id string, at time.Time, want stri
 		err = p.Service.Send(ctx, b.Post, post, at)
 	}
 	if err != nil {
-		// Whether the send arrived is not known. When the service says
-		// it has a draft still, it did not, and the brief is open again.
-		// Nor did one for a draft it has no more, and the next Publish
-		// finds it gone too and makes another, see draft. When it says the
-		// brief is out, only the answer was lost, and the send is done.
+		// A send for a draft the service has no more sent nothing, and the
+		// next Publish finds it gone too and makes another, see draft.
 		if errors.Is(err, ErrGone) {
 			_, _ = p.reopened(id)
 			return b, err
 		}
+		// When the service says the brief is out, only the answer was lost,
+		// and the send is done. When it says it has a draft still, a send it
+		// refused did not arrive, and the brief is open again. One it gave
+		// no answer to may still land after this look, so the brief goes on
+		// saying it is sending, and the next try or Settle finds out.
+		late = late || errors.Is(err, ErrAway) && !errors.Is(err, ErrNotOut)
 		state, rerr := p.Service.Read(ctx, b.Post)
-		if rerr == nil && neverSent(state) {
-			_, _ = p.reopened(id)
-		}
 		if rerr != nil || !onItsWay(state) {
+			if !late && (rerr == nil && neverSent(state) || rerr != nil && errors.Is(err, ErrNotOut)) {
+				_, _ = p.reopened(id)
+			}
 			return b, err
 		}
 	}
@@ -484,19 +528,30 @@ func onItsWay(state State) bool {
 }
 
 // logged writes the publish act of the brief id with the Markdown that
-// went out, once: a send whose answer was lost and that is found sent
-// later is logged then.
+// went out, once, and that its send is no longer without an answer: a send
+// whose answer was lost and that is found sent later is logged then.
 func (p *Publisher) logged(id, md string) error {
 	sent, err := p.published(id)
-	if err != nil || sent {
-		return err
-	}
-	after, err := json.Marshal(md)
 	if err != nil {
 		return err
 	}
-	_, err = p.Store.Decisions().Append(store.Decision{Act: store.ActPublish, Brief: id, After: after})
-	return err
+	if !sent {
+		after, err := json.Marshal(md)
+		if err != nil {
+			return err
+		}
+		if _, err := p.Store.Decisions().Append(store.Decision{Act: store.ActPublish, Brief: id, After: after}); err != nil {
+			return err
+		}
+	}
+	return p.step(id, func(b *store.Brief) { b.Asked = time.Time{} })
+}
+
+// mayLand says whether the service may still take a send of b it gave no
+// answer to, at now: what stands before it may give up on a call the
+// service goes on with, so a draft found meanwhile proves nothing.
+func mayLand(b store.Brief, now time.Time) bool {
+	return b.Step == store.StepSending && now.Round(0).Sub(b.Asked.Round(0)) < lateMost
 }
 
 // neverSent says the service has the post as a draft with no send
@@ -513,6 +568,7 @@ func neverSent(state State) bool {
 // may be out there, so the look at the feed and Mark sent still find it.
 func (p *Publisher) reopened(id string) (store.Brief, error) {
 	if err := p.step(id, func(b *store.Brief) {
+		b.Asked = time.Time{}
 		if c := b.Copied; c != nil {
 			b.Step, b.SendAt, b.Sent, b.Threads, b.Copied = store.StepEmailCopied, c.At, c.Email, c.Threads, nil
 			return
@@ -608,12 +664,12 @@ func (p *Publisher) Settle(ctx context.Context, id string) (store.Brief, error) 
 	}
 	if state.Status == StatusDraft {
 		sent, err := p.published(id)
-		if err != nil || sent || !neverSent(state) || b.Step != store.StepSending {
+		if err != nil || sent || !neverSent(state) || b.Step != store.StepSending || mayLand(b, p.Store.Now()) {
 			return b, err
 		}
-		// Sending was asked for, and the service has the post as a
-		// draft with no send time, and no publish line says it took the
-		// send: the ask never arrived. Nobody got it, so the brief is
+		// Sending was asked for longer ago than a send can take, and the
+		// service has the post as a draft with no send time, and no
+		// publish line says it took the send: the ask never arrived. Nobody got it, so the brief is
 		// open again, and Publish can ask first and send it. Left as it
 		// was, it said Sending for good: Publish refuses a brief that is
 		// out, and so does every act on it.
