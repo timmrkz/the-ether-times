@@ -1,7 +1,6 @@
-// Package lab tries out on the user's Mac what no other machine can: a way of
-// drafting, tried on past stories, with its own language model and what it read
-// before. The user asked for it on 27 December
-// 2026: "a bunch of automated tests in the app as a separate page and step, so
+// Package lab tries out on the user's Mac what no other machine can in the time:
+// a way of drafting, tried on past stories with its own language model. The
+// user asked for it on 27 December 2026: "a bunch of automated tests in the app as a separate page and step, so
 // that I can check out a pull request, run the tests, use the internet
 // connections that I have". The Laboratory runs them once they are pressed for,
 // and a report of a problem carries what came of them. See
@@ -50,12 +49,12 @@ type Case struct {
 
 // What came of a case.
 const (
-	// Told is a story drafted twice, with what the memory answered and without,
-	// and Open one it answered nothing of.
+	// Told is a story drafted in every way the test compares.
 	Told = "told"
-	Open = "open"
-	// Gone is a story no brief has any more, and Failed work
-	// that went wrong.
+	// Whole is a story all of whose facts are its own, so there is nothing to
+	// compare.
+	Whole = "whole"
+	// Gone is a story no brief has any more, and Failed work that went wrong.
 	Gone   = "gone"
 	Failed = "failed"
 )
@@ -65,20 +64,24 @@ const (
 type Outcome struct {
 	No       int    `json:"no"`
 	Headline string `json:"headline"`
-	// Question says how many of its questions were answered.
-	Question string `json:"question"`
-	Came     string `json:"came"`
-	Why      string `json:"why,omitempty"`
-	Ms       int64  `json:"ms"`
-	// Card is each question a story was asked and what the memory gave, and
-	// Plain and Carded its drafts without the answers and with them, see
-	// draftTwice. Sentences is how many the memory has and PointsMs how long
-	// their points took, for the case that made it.
-	Card      []Asked       `json:"card,omitempty"`
-	Plain     []store.Draft `json:"plain,omitempty"`
-	Carded    []store.Draft `json:"carded,omitempty"`
-	Sentences int           `json:"sentences,omitempty"`
-	PointsMs  int64         `json:"points_ms,omitempty"`
+	// Said is how many of its facts were left out, and Apart the pages they are
+	// from, see ownFacts.
+	Said  string          `json:"said,omitempty"`
+	Apart []stories.Apart `json:"apart,omitempty"`
+	Came  string          `json:"came"`
+	Why   string          `json:"why,omitempty"`
+	Ms    int64           `json:"ms"`
+	// Ways are its drafts, by each way they were written.
+	Ways []Way `json:"ways,omitempty"`
+}
+
+// Way is one way of drafting a story, by its name, the background it was drafted
+// from and the drafts it gave.
+type Way struct {
+	Name       string        `json:"name"`
+	Background string        `json:"background,omitempty"`
+	Drafts     []store.Draft `json:"drafts"`
+	Ms         int64         `json:"ms"`
 }
 
 // Kept is the last run, as it is kept: the build it ran on, and what came of
@@ -113,48 +116,24 @@ type Lab struct {
 	Build string
 	// Model is the language model.
 	Model stories.Model
+	// Embed gives the points of texts, and Close lets go of the embedding model
+	// once the run ends. Nil Close has nothing to let go of.
+	Embed stories.Embed
+	Close func()
 	// Turn waits for the turn of the next case and gives it back, so the
 	// user's own research is never held up by more than one. Nil never waits.
 	Turn func(ctx context.Context) (func(), error)
-	// Embed asks the embedding model, nil without one, Close ends it once the
-	// run is over, nil where nothing has to, and Draft drafts a
-	// story of a brief as Write would on a day, its drafts telling answers too.
-	Embed stories.Embed
-	Close func()
-	Draft func(ctx context.Context, brief string, s store.Story, day time.Time, answers []stories.Answer) ([]store.Draft, error)
-	// Memory is what the test of a card searches, made by its first case.
-	Memory *Memory
-	// give gives back the turn of the case going, nil for none.
-	give func()
-}
-
-// take waits for a turn of research, for the case going.
-func (l *Lab) take(ctx context.Context) error {
-	if l.Turn == nil {
-		return nil
-	}
-	give, err := l.Turn(ctx)
-	if err == nil {
-		l.give = give
-	}
-	return err
-}
-
-func (l *Lab) giveBack() {
-	if l.give != nil {
-		l.give()
-		l.give = nil
-	}
+	// Draft drafts a story of a brief as Write would on a day.
+	Draft func(ctx context.Context, brief string, s store.Story, day time.Time) ([]store.Draft, error)
 }
 
 // asked is the story of a case.
 type asked struct {
 	brief string
-	// last is the latest brief a case of its test is of.
-	last string
 	// day is when the brief's collection ended.
 	day   time.Time
 	story store.Story
+	// items are those of its brief.
 	items []store.Item
 }
 
@@ -195,20 +174,19 @@ func (l *Lab) Run(ctx context.Context, tests []Test, kept Kept, told func(Kept))
 	return nil
 }
 
-// one tries the case c of t. Its error is that of a run that was stopped, or
-// that no other case could do without either, see errUnmade.
+// one tries the case c of t. Its error is that of a run that was stopped.
 func (l *Lab) one(ctx context.Context, t Test, c Case) (Outcome, error) {
-	if err := l.take(ctx); err != nil {
-		return Outcome{}, err
+	if l.Turn != nil {
+		give, err := l.Turn(ctx)
+		if err != nil {
+			return Outcome{}, err
+		}
+		defer give()
 	}
-	defer l.giveBack()
 	ctx, step := trace.Start(ctx, "try a case", trace.Word("test", t.Key), trace.Int("case", c.No))
 	began := l.Store.Now()
 	s, err := l.find(c)
 	o := Outcome{Came: Gone}
-	for _, c := range t.Cases {
-		s.last = max(s.last, c.Brief)
-	}
 	if err == nil {
 		if o, err = t.try(ctx, l, s, c); err != nil {
 			o.Came = Failed
@@ -217,9 +195,6 @@ func (l *Lab) one(ctx context.Context, t Test, c Case) (Outcome, error) {
 	step.End(err)
 	if ctx.Err() != nil {
 		return Outcome{}, ctx.Err()
-	}
-	if errors.Is(err, errUnmade) {
-		return Outcome{}, err
 	}
 	if err != nil {
 		o.Why = err.Error()
@@ -240,13 +215,7 @@ func (l *Lab) find(c Case) (asked, error) {
 	if i < 0 || b.Stories[i].Found() == nil {
 		return asked{}, errors.New("no brief has this story's research any more")
 	}
-	out := asked{brief: home, day: b.Window.To, story: b.Stories[i]}
-	for _, it := range b.Items {
-		if slices.Contains(out.story.Told(), it.ID) {
-			out.items = append(out.items, it)
-		}
-	}
-	return out, nil
+	return asked{brief: home, day: b.Window.To, story: b.Stories[i], items: b.Items}, nil
 }
 
 // Left is how many cases of tests kept has nothing of.

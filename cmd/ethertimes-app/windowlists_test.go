@@ -68,9 +68,9 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 		t.Fatal(err)
 	}
 	sent = append(sent, aRun.Page())
-	// A build without tests, and one whose test has an answer for one story of two.
+	// A build without tests, and one whose test drafted one story of two.
 	sent = append(sent, s.Laboratory())
-	aLaboratory(t, s, answersTheDay)
+	aLaboratory(t, s, tellsBackground)
 	s.StartLaboratory()
 	s.laboratory.runs.Wait()
 	sent = append(sent, s.Laboratory())
@@ -140,8 +140,8 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(days) != 2 {
-		t.Fatalf("Days listed %d briefs, not the two there are", len(days))
+	if len(days) != 1 {
+		t.Fatalf("Days listed %d briefs, not the one there is", len(days))
 	}
 	sent = append(sent, days)
 	// How good a brief is that went out with no story in it.

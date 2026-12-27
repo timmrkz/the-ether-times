@@ -36,13 +36,13 @@
         {#if now.error}<p class="bad" role="alert">{now.error}</p>{/if}
       </div>
       {#if test.came.length}
-        <Table {columns} rows={test.came} keyOf={(o) => o.no} of={(o) => `case ${o.no}`} {sorting} left={() => undefined} says="Drafted twice is a story drafted with what the app read before, and without. The report has both. No answer found is a story whose questions nothing read before answers, so there was nothing to compare. Failed is work that went wrong." tall>
+        <Table {columns} rows={test.came} keyOf={(o) => o.no} of={(o) => `case ${o.no}`} {sorting} left={() => undefined} says="Drafted twice is a story drafted from every fact research kept, and from those of pages about the story alone. Left out is how many facts the second time did without. The report has both. Failed is work that went wrong." tall>
           {#snippet room()}{/snippet}
           {#snippet acts()}{/snippet}
           {#snippet cells(o)}
             <td class="name"><span class="lines words" data-private>{o.headline}</span></td>
-            <td class:good={o.came === "told"} class:bad={o.came === "failed"} class:muted={o.came === "open" || o.came === "gone"}>{cameSaid[o.came]}</td>
-            <td class="muted"><span class="lines" data-private>{o.why || o.question || "—"}</span></td>
+            <td class:good={o.came === "told"} class:bad={o.came === "failed"} class:muted={o.came === "whole" || o.came === "gone"}>{cameSaid[o.came]}</td>
+            <td class="muted"><span class="lines" data-private>{o.why || o.said || "—"}</span></td>
             <td class="n num">{Math.round(o.ms / 1000)}</td>
           {/snippet}
         </Table>

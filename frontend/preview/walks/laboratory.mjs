@@ -48,14 +48,14 @@ try {
 
   say("The Laboratory, in the sidebar of a build with tests, says how long they take and what they cost before anything runs");
   await goTo("Laboratory");
-  await here.getByText("About 8 min, costs nothing").waitFor();
-  await here.getByText("2 to try, about 8 min").waitFor();
+  await here.getByText("About 3 min, costs nothing").waitFor();
+  await here.getByText("2 to try, about 3 min").waitFor();
 
   say("Run the tests says Running at once, and pressed again it stops with what it had");
   await model("hold-all");
   await button("Run the tests").click();
   await button("Running").waitFor();
-  await here.getByText("0 of 2, about 8 min left").waitFor();
+  await here.getByText("0 of 2, about 3 min left").waitFor();
   await button("Running").click();
   await button("Run the tests").waitFor();
 
@@ -63,9 +63,9 @@ try {
   await model("release");
   await button("Run the tests").click();
   await button("Run again").waitFor();
-  await here.getByText("2 of 2 tried: 1 drafted twice, 1 no answer found").waitFor();
+  await here.getByText("2 of 2 tried: 1 drafted twice, 1 nothing to leave out").waitFor();
   const rows = await here.locator("tbody tr").allInnerTexts();
-  expect(rows.length === 2 && /A fork is tested[\s\S]*Drafted twice[\s\S]*1 of 1 questions answered/.test(rows[0]) && /A client has a new name[\s\S]*No answer found[\s\S]*0 of 1/.test(rows[1]), `the rows say ${JSON.stringify(rows)}`);
+  expect(rows.length === 2 && /A fork is tested[\s\S]*Drafted twice[\s\S]*1 of 2 facts/.test(rows[0]) && /A client has a new name[\s\S]*Nothing to leave out[\s\S]*0 of 1 facts/.test(rows[1]), `the rows say ${JSON.stringify(rows)}`);
 
   say("What came of them is still there after another page and after the app is opened again");
   await goTo("Sources");

@@ -675,7 +675,7 @@ func TestWalks(t *testing.T) {
 			// A test of two cases, which no other walk has, so no other
 			// shows the page.
 			if name == "laboratory" {
-				aLaboratory(t, s, g.model(answersTheDay))
+				aLaboratory(t, s, g.model(tellsBackground))
 			}
 			reads := &gate{}
 			feed := s.collecting.collector.Kinds[istore.KindFeed]

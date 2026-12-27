@@ -54,7 +54,7 @@ export function pressed(l: Laboratory, press: LabView["press"]): Laboratory {
 // What came of a case, in words.
 export const cameSaid: Record<LabOutcome["came"], string> = {
   told: "Drafted twice",
-  open: "No answer found",
+  whole: "Nothing to leave out",
   gone: "Gone",
   failed: "Failed",
 };
@@ -74,7 +74,7 @@ const order = Object.keys(cameSaid);
 export const columns: Column<LabOutcome>[] = [
   { key: "story", label: "Story", share: 42, least: 12, words: (o) => o.headline },
   { key: "came", label: "Came of it", share: 14, fit: true, amount: (o) => -order.indexOf(o.came), given: true },
-  // How many of its questions were answered, or why it went wrong.
-  { key: "answer", label: "What came of its questions", share: 36, least: 12, words: (o) => o.why || o.question },
+  // How many facts were left out, or why it went wrong.
+  { key: "said", label: "Left out", share: 36, least: 12, words: (o) => o.why || o.said || "" },
   { key: "ms", label: "Seconds", share: 8, fit: true, n: true, amount: (o) => o.ms },
 ];

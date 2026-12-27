@@ -990,9 +990,6 @@ func (st *state) cited(lead store.Lead) bool {
 // "based" or coinbase.com, Sky never by "skyrocketed".
 func names(text, term string) bool { return named(text, term) > 0 }
 
-// Mentions is names for what reads sentences outside a run of research.
-func Mentions(text, term string) bool { return names(text, term) }
-
 // named is how often text names term, see names.
 func named(text, term string) int {
 	want := strings.Join(words(term), "")

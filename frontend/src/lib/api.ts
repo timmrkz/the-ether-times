@@ -1031,18 +1031,15 @@ export interface LabTest {
 export interface LabOutcome {
   no: number;
   headline: string;
-  question: string;
-  came: "told" | "open" | "gone" | "failed";
+  // How many of its facts were left out.
+  said?: string;
+  came: "told" | "whole" | "gone" | "failed";
   why?: string;
   ms: number;
-  // Of a story drafted twice: its card, its drafts without the answers and
-  // with them, and what the memory took to make. The page shows none of it, so
-  // nobody picks between the drafts knowing which are which.
-  card?: unknown[];
-  plain?: unknown[];
-  carded?: unknown[];
-  sentences?: number;
-  points_ms?: number;
+  // The pages left out, and its drafts by the way they were written. The page shows none of them, so
+  // nobody picks between drafts knowing which are which.
+  apart?: unknown[];
+  ways?: unknown[];
 }
 
 export function onLaboratory(fn: (l: Laboratory) => void): () => void {

@@ -15,8 +15,7 @@ import (
 
 var noon = time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
 
-// opened is a store with a brief whose story left question 2 open, and the
-// brief's ID.
+// opened is a store with a brief of one researched story, and the brief's ID.
 func opened(t *testing.T) (*store.Store, string) {
 	t.Helper()
 	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return noon })
@@ -28,9 +27,13 @@ func opened(t *testing.T) (*store.Store, string) {
 		t.Fatal(err)
 	}
 	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
-		b.Items = []store.Item{{ID: "i", URL: "https://news.example/sweep", Title: "The sweep threshold is live", Text: "The sweep threshold is live."}}
-		b.Stories = []store.Story{{ID: "s", Headline: "The sweep threshold is live", Items: []string{"i"}, Research: &store.Research{Core: "The sweep threshold is live.", Questions: []store.Question{
-			{ID: 2, Text: "What are the limits of the sweep threshold?", Own: true, State: store.QuestionUnfound}}}}}
+		b.Items = []store.Item{{ID: "i", URL: "https://news.example/sweep", Title: "The sweep threshold is live", Text: "The sweep threshold is live."}, {ID: "j", URL: "https://news.example/other", Title: "A framework for agents"}}
+		b.Stories = []store.Story{{ID: "s", Headline: "The sweep threshold is live", Items: []string{"i"}, Research: &store.Research{
+			Core: "The threshold is live.", Background: "It is new.",
+			Facts: []store.Fact{
+				{ID: 1, Quote: "A framework measures how agents work.", Page: "https://news.example/other"},
+				{ID: 2, Quote: "Validators asked for it.", Page: "https://news.example/sweep"},
+				{ID: 3, Quote: "The sweep threshold went live on Monday.", Page: "https://news.example/sweep"}}}}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -57,7 +60,7 @@ func TestARunGoesOnWhereItWasStopped(t *testing.T) {
 			if c.No == 2 {
 				return Outcome{}, errors.New("the page burst")
 			}
-			return Outcome{Came: Open}, nil
+			return Outcome{Came: Told}, nil
 		}}}
 	l := &Lab{Store: st, Build: "b"}
 	came := func() string {
@@ -75,12 +78,12 @@ func TestARunGoesOnWhereItWasStopped(t *testing.T) {
 	}
 	tests[0].try = func(_ context.Context, _ *Lab, _ asked, c Case) (Outcome, error) {
 		tried = append(tried, c.No)
-		return Outcome{Came: Open}, nil
+		return Outcome{Came: Told}, nil
 	}
 	for i, want := range []struct {
 		came  string
 		tried []int
-	}{{"gone failed open open", []int{2, 3, 3, 4}}, {"gone open open open", []int{2, 3, 3, 4, 2, 3, 4}}} {
+	}{{"gone failed told told", []int{2, 3, 3, 4}}, {"gone told told told", []int{2, 3, 3, 4, 2, 3, 4}}} {
 		if got := len(Last(st).Before); got != 0 {
 			t.Errorf("before run %d there are %d runs before it", i+1, got)
 		}

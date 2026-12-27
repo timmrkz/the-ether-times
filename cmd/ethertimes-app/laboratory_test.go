@@ -13,44 +13,31 @@ import (
 	"ethertimes/internal/stories"
 )
 
-// aLaboratory gives s two past stories and a brief before them that knows the
-// day of the first one's fork, and the test of a card with a case for each,
-// whose model answers with answer.
+// aLaboratory gives s two past stories and the test that drafts a story from
+// all its facts and from its own, with a case for each, whose model answers with
+// answer.
 func aLaboratory(t *testing.T, s *EtherTimes, answer stories.Model) {
 	t.Helper()
 	st := s.store.data
-	filled := func(day time.Time, fill func(b *istore.Brief)) string {
-		t.Helper()
-		b, err := st.NewBrief(day, day.Add(-24*time.Hour))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := st.UpdateBrief(b.ID, func(b *istore.Brief) error { fill(b); return nil }); err != nil {
-			t.Fatal(err)
-		}
-		return b.ID
+	b, err := st.NewBrief(testNow, testNow.Add(-24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
 	}
-	filled(testNow.Add(-72*time.Hour), func(b *istore.Brief) {
-		b.Items = []istore.Item{{ID: "before", URL: "https://news.example/plan", Title: "A fork is planned", Text: "The fork is on 3 March, the client teams said."}}
-	})
-	brief := filled(testNow, func(b *istore.Brief) {
-		b.Items = []istore.Item{{ID: "i", URL: "https://news.example/a", Title: "A fork is tested"}, {ID: "j", URL: "https://news.example/b", Title: "A client has a new name"}}
-		b.Stories = []istore.Story{{ID: "s", Headline: "A fork is tested", Items: []string{"i"}, Research: &istore.Research{Core: "A fork is tested."}},
-			{ID: "t", Headline: "A client has a new name", Items: []string{"j"}, Research: &istore.Research{Core: "A client has a new name."}}}
-	})
+	if err := st.UpdateBrief(b.ID, func(b *istore.Brief) error {
+		b.Items = []istore.Item{{ID: "i", URL: "https://news.example/a", Title: "A fork is tested"}, {ID: "j", URL: "https://news.example/b", Title: "A client has a new name"}, {ID: "k", URL: "https://news.example/c", Title: "Agents wrote a parser"}}
+		b.Stories = []istore.Story{
+			{ID: "s", Headline: "A fork is tested", Items: []string{"i"}, Research: &istore.Research{Core: "A fork is tested.", Facts: []istore.Fact{{ID: 1, Quote: "Two client teams tested the fork.", Page: "https://news.example/a"}, {ID: 2, Quote: "Agents wrote a parser.", Page: "https://news.example/c"}}}},
+			{ID: "t", Headline: "A client has a new name", Items: []string{"j"}, Research: &istore.Research{Core: "A client has a new name.", Facts: []istore.Fact{{ID: 1, Quote: "The client is now called Reef.", Page: "https://news.example/b"}}}}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	test := lab.Tests[0]
-	test.Cases = []lab.Case{{No: 1, Brief: brief, Story: "s"}, {No: 2, Brief: brief, Story: "t"}}
+	test.Cases = []lab.Case{{No: 1, Brief: b.ID, Story: "s"}, {No: 2, Brief: b.ID, Story: "t"}}
 	s.laboratory.tests = []lab.Test{test}
 	s.laboratory.make = func() (*lab.Lab, error) {
-		return &lab.Lab{Store: st, Model: answer, Memory: &s.laboratory.memory,
-			Embed: func(_ context.Context, texts []string) ([][]float32, error) {
-				points := make([][]float32, len(texts))
-				for i := range points {
-					points[i] = []float32{1}
-				}
-				return points, nil
-			},
-			Draft: func(context.Context, string, istore.Story, time.Time, []stories.Answer) ([]istore.Draft, error) {
+		return &lab.Lab{Store: st, Model: answer, Embed: agentsApart,
+			Draft: func(context.Context, string, istore.Story, time.Time) ([]istore.Draft, error) {
 				return []istore.Draft{{Headline: "The fork nears"}}, nil
 			},
 			Turn: func(ctx context.Context) (func(), error) {
@@ -60,19 +47,22 @@ func aLaboratory(t *testing.T, s *EtherTimes, answer stories.Model) {
 	s.laboratory.atStart(lab.Last(st))
 }
 
-// answersTheDay is a model that asks a question of each story, and finds the
-// day of the fork in what was read before and no other answer.
-func answersTheDay(_ context.Context, a stories.Ask) (string, error) {
-	fork := strings.Contains(a.User, "A fork is tested") || strings.Contains(a.User, "On which day is the fork?")
-	switch {
-	case a.Name == "what a newcomer asks" && fork:
-		return `{"questions":["On which day is the fork?"]}`, nil
-	case a.Name == "what a newcomer asks":
-		return `{"questions":["Who chose the name?"]}`, nil
-	case fork:
-		return `{"answer":1}`, nil
+// agentsApart gives a text of agents a point across from every other.
+func agentsApart(_ context.Context, texts []string) ([][]float32, error) {
+	var points [][]float32
+	for _, t := range texts {
+		if strings.Contains(t, "Agents") {
+			points = append(points, []float32{0, 1})
+		} else {
+			points = append(points, []float32{1, 0})
+		}
 	}
-	return `{"answer":0}`, nil
+	return points, nil
+}
+
+// tellsBackground is a model that writes a background.
+func tellsBackground(context.Context, stories.Ask) (string, error) {
+	return `{"background":"Teams test every fork.","sides":[],"maker":""}`, nil
 }
 
 func laboratoryWith(t *testing.T, answer stories.Model) *EtherTimes {
@@ -85,7 +75,7 @@ func laboratoryWith(t *testing.T, answer stories.Model) *EtherTimes {
 // The tests run once pressed for, and what came of them is there after a
 // restart and goes into a report as it is kept.
 func TestTheLaboratoryKeepsWhatCameOfATest(t *testing.T) {
-	s := laboratoryWith(t, answersTheDay)
+	s := laboratoryWith(t, tellsBackground)
 	if st := s.Laboratory(); st.Running || st.Total != 2 || st.Done != 0 || st.Seconds != 2*lab.Tests[0].Seconds {
 		t.Fatalf("before a run the page says %+v", st)
 	}
@@ -97,7 +87,7 @@ func TestTheLaboratoryKeepsWhatCameOfATest(t *testing.T) {
 	if st.Running || st.Done != 2 || st.Ended == nil || st.Error != "" || len(st.Tests[0].Came) != 2 {
 		t.Fatalf("after the run the page says %+v", st)
 	}
-	if came := st.Tests[0].Came; came[0].Came != lab.Told || came[0].Question != "1 of 1 questions answered" || came[1].Came != lab.Open {
+	if came := st.Tests[0].Came; came[0].Came != lab.Told || came[0].Said != "1 of 2 facts" || len(came[0].Ways) != 2 || came[1].Came != lab.Whole {
 		t.Errorf("the stories came to %+v", came)
 	}
 	again := &EtherTimes{store: s.store}

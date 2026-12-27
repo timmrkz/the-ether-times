@@ -4,14 +4,14 @@ import type { Laboratory, LabOutcome, LabTest } from "./api";
 import { columns, labView, pressed, summary } from "./laboratory";
 
 const now = new Date(2026, 11, 27, 15, 0);
-const outcome = (no: number, came: LabOutcome["came"], more: Partial<LabOutcome> = {}): LabOutcome => ({ no, came, headline: "A story", question: "1 of 3 questions answered", ms: 30_000, ...more });
-const card: LabTest = { key: "card", tab: "With a card", name: "Better?", does: "Drafts twice.", costs: "Costs nothing.", seconds: 30, cases: 12, came: [] };
-const idle: Laboratory = { tests: [card, { ...card, key: "other", cases: 15, seconds: 55 }], running: false, stopping: false, waiting: false, done: 0, total: 27, seconds: 1185, ended: null, error: "" };
+const outcome = (no: number, came: LabOutcome["came"], more: Partial<LabOutcome> = {}): LabOutcome => ({ no, came, headline: "A story", said: "28 of 29 facts", ms: 30_000, ...more });
+const one: LabTest = { key: "own", tab: "Own facts only", name: "Better?", does: "Drafts twice.", costs: "Costs nothing.", seconds: 30, cases: 12, came: [] };
+const idle: Laboratory = { tests: [one, { ...one, key: "other", cases: 15, seconds: 55 }], running: false, stopping: false, waiting: false, done: 0, total: 27, seconds: 1185, ended: null, error: "" };
 
 describe("the Laboratory", () => {
   test("says how long a run takes and what it costs before the first press", () => {
     expect(labView(idle, now)).toMatchObject({ button: "Run the tests", press: "start", status: "About 20 min, costs nothing" });
-    expect(summary(card)).toBe("12 to try, about 6 min");
+    expect(summary(one)).toBe("12 to try, about 6 min");
   });
 
   test("shows each press at once, goes on after a stop and runs anew after the end", () => {
@@ -23,7 +23,7 @@ describe("the Laboratory", () => {
     const stopped = { ...idle, done: 9, seconds: 915 };
     expect(labView(stopped, now)).toMatchObject({ button: "Continue", press: "start", status: "9 of 27 tried, about 15 min left, costs nothing" });
     expect(pressed(stopped, "start").done).toBe(9);
-    const ended = { ...idle, done: 27, ended: new Date(2026, 11, 27, 14, 5).toISOString(), tests: [{ ...card, came: [outcome(1, "told")] }] };
+    const ended = { ...idle, done: 27, ended: new Date(2026, 11, 27, 14, 5).toISOString(), tests: [{ ...one, came: [outcome(1, "told")] }] };
     expect(labView(ended, now)).toMatchObject({ button: "Run again", status: "Ended at 14:05, again takes about 20 min" });
     expect(pressed(ended, "start")).toMatchObject({ done: 0, running: true, tests: [{ came: [] }] });
   });
@@ -33,9 +33,9 @@ describe("the Laboratory", () => {
   });
 
   test("counts what came of a test, and says why where it failed", () => {
-    expect(summary({ ...card, came: [outcome(1, "open"), outcome(2, "told"), outcome(3, "told"), outcome(4, "failed")] })).toBe("4 of 12 tried: 2 drafted twice, 1 no answer found, 1 failed");
-    const said = columns.find((c) => c.key === "answer")?.words;
-    expect(said?.(outcome(1, "told"))).toBe("1 of 3 questions answered");
+    expect(summary({ ...one, came: [outcome(1, "whole"), outcome(2, "told"), outcome(3, "told"), outcome(4, "failed")] })).toBe("4 of 12 tried: 2 drafted twice, 1 nothing to leave out, 1 failed");
+    const said = columns.find((c) => c.key === "said")?.words;
+    expect(said?.(outcome(1, "told"))).toBe("28 of 29 facts");
     expect(said?.(outcome(1, "failed", { why: "the server is gone" }))).toBe("the server is gone");
   });
 });

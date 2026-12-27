@@ -409,15 +409,15 @@ function findStart() {
 // The Laboratory with ?laboratory, the way laboratory.go tells it: a test of
 // seven stories, one every quarter of a second, and none without it, so no page.
 const labListeners = new Set<(ev: unknown) => void>();
-const labCases = (["told", "open", "told", "told", "open", "failed", "told"] as const).map((came, i) => ({
+const labCases = (["told", "whole", "told", "told", "gone", "failed", "told"] as const).map((came, i) => ({
   no: i + 1,
   headline: ["A client cuts its archive to a third", "A draft lets validators set their own sweep threshold"][i % 2],
-  question: came === "failed" ? "" : `${came === "told" ? 2 : 0} of 5 questions answered`,
+  said: came === "told" ? `${[28, 12, 21, 7][i % 4]} of ${[29, 30, 22, 24][i % 4]} facts` : came === "whole" ? "0 of 24 facts" : undefined,
   came,
-  why: came === "failed" ? "the language model gave no drafts" : undefined,
+  why: came === "failed" ? "the language model gave no drafts" : came === "gone" ? "no brief has this story's research any more" : undefined,
   ms: 121000 + 17000 * i,
 }));
-const labTests = [{ key: "card", tab: "With a card", name: "Do drafts get better with what the app read before?", does: "Looks for answers to the questions of 7 stories in everything the app read on the days before, and drafts each story twice, with the answers and without.", costs: "Costs nothing.", seconds: 245, cases: labCases }];
+const labTests = [{ key: "own", tab: "Own facts only", name: "Do drafts stay with their story once the facts of other matters are left out?", does: "Research often keeps facts of pages about something else. This looks for them with the embedding model in 7 stories and drafts each story twice, with all its facts and with its own alone. Your drafts stay as they are.", costs: "Costs nothing.", seconds: 80, cases: labCases }];
 let labDone = 0;
 let labRun = { running: false, stopping: false, ended: null as string | null };
 let labTimer: ReturnType<typeof setInterval> | undefined;

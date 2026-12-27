@@ -66,10 +66,6 @@ type laboratory struct {
 	make func() (*lab.Lab, error)
 	// kept is the last run, under mu.
 	kept lab.Kept
-	// memory is what a test searches, of the run going alone. A run stopped or
-	// failed leaves it to the next, which goes on from there, and one that
-	// came to its end lets go of it.
-	memory lab.Memory
 }
 
 // view is what the page shows of kept, with the rest of st as it is.
@@ -157,9 +153,6 @@ func (l *laboratory) run(ctx context.Context, cancel context.CancelFunc, on *lab
 		l.state = l.view(l.state, k)
 		l.unlockTell()
 	})
-	if err == nil {
-		l.memory = lab.Memory{}
-	}
 	if err != nil && ctx.Err() == nil {
 		theLog.line(zerolog.ErrorLevel, "laboratory").Err(err).Msg("the tests failed")
 		why = "The tests failed. " + err.Error()
@@ -173,8 +166,7 @@ func (l *laboratory) waits(on bool) {
 	l.unlockTell()
 }
 
-// newLab is the app's own parts for a run: its models, its drafting and what
-// was read before.
+// newLab is the app's own parts for a run: its models and its drafting.
 func (s *EtherTimes) newLab() (*lab.Lab, error) {
 	e := s.editor()
 	if e.Model == nil {
@@ -183,7 +175,7 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 	embed, stop := e.Asking()
 	return &lab.Lab{
 		Store: s.store.data, Build: runningVersion(), Model: e.Model,
-		Embed: embed, Close: stop, Draft: e.Trial, Memory: &s.laboratory.memory,
+		Embed: embed, Close: stop, Draft: e.Trial,
 		Turn: func(ctx context.Context) (func(), error) {
 			return s.researchTurn.takeBehind(ctx, func(int) {})
 		},

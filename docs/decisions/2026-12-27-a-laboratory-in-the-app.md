@@ -141,48 +141,73 @@ So noticing an answer comes before finding more pages, and neither GitHub's
 search nor whole pages went into research. The tests, the search and the way to
 ask one question again went out with their answers.
 
-## The fourth test: a story drafted with a card and without
+## The fourth test, a card of questions, answered and taken out
 
 Also of 27 December 2026. The user asked how research knows where to look, and
 for "some type of pattern that allows the various intelligence layers to be fed
 and be read. By connecting input and output layers with those little memory
-banks, like the cards or the forms". A card is the open questions of one story, each with the
-sentence that answers it from the memory: every sentence the app read, found or
-sent before that brief, each with its point from the embedding model. On 53
-questions asked by hand of a report's briefs, 29 had an answer in the memory. The
-first five sentences by meaning held it for 26, the whole posts research looks
-through by words for 18. Whether the drafts are better for it no count can say.
+banks, like the cards or the forms". A card was the questions a newcomer has of
+one story, each with the sentence that answers it from the memory: every
+sentence the app read, found or sent before that brief, found by its meaning.
+Each of 18 stories was to be drafted with the answers and without.
 
-- A case is a whole story, all 18 of the briefs of 25 and 26 December. The
-  language model asks what a newcomer to the story would, then says which
-  sentence answers each question, or that none does.
-- The sentence it names counts only where it names what the question names. Tried
-  on 9 of the stories, the model took Figure-Agora for Project Agorá.
-- Where one does, the story is drafted twice as Write drafts it, `Editor.Trial`:
-  as it is, and with each answer an extra sentence one draft tells beside all it
-  would have told. Handed over as a bridge or as an answer to a note, as research
-  does, an answer changes the format of every draft and takes the place of
-  others, so a difference would say nothing of the card. Both draftings go into
-  `laboratory.json` and nowhere else.
-- The page says Drafted twice and shows no draft. Whoever wrote the test lays the
-  pairs of the report side by side for the user, each draft given an answer
-  beside the one of the same angle without, who picks without being told which
-  had the card. The page says how many questions were answered, and no answer.
-- The memory knows no sentence of the day of the brief or later, none of the
-  story itself, and none of GitHub, where words find a passage as well.
-- It takes about 245 s a story, 74 minutes in all, and less where no question has
-  an answer. It costs nothing.
-- The points are made once, held in memory alone, with the turn given back while
-  they are made. A run that stops or fails leaves them for the next press while
-  the app is open, and a failure to make them ends the run with its reason and
-  no story counted as tried.
-- Of the sentences found, only the one that answers keeps its words in the
-  report. The others leave their page and day.
+- The user ran 6 of the 18. Of 27 questions 2 had an answer. One was the
+  advertising of a company, the other stood in the story's own facts already.
+- In a cloud session, over 9 of the stories, 5 answers were kept, and 4 of them
+  stood in the story's facts. The test never read those facts when it chose what
+  to ask, which was its mistake.
+
+So what a draft lacks is not in what the app read on the days before. The card,
+its memory of sentences and the extra sentence a draft was handed went out. That
+sentences are found better by their meaning than whole posts by their words, 26
+of 29 against 18, still holds for whoever looks for them next.
+
+## The fifth test: a story drafted from its own facts alone
+
+The drafts of that run told of things that are not their story. Research finds
+pages by the words they share, and hands every fact to Write. For "Swarm is
+coming home to Ethereum" 28 of 29 facts were about something else, and 7 of its 8
+drafts told of a framework for swarms of AI agents. In six stories 16 of 36
+drafts told of another matter.
+
+Several ways to tell a story's own facts from the others were tried in a cloud
+session, on stories sent from 21 to 26 December. One reader put down 520 facts of
+20 of them as the story's own or not, before anything was measured. The number is
+how often a fact of the story comes before another one, where 50 is chance. The
+first five rows are the mean of 10 stories, the last is over every fact of the
+12 stories its line was set on.
+
+| Way | Of 100 |
+| --- | ---: |
+| the fact beside the headline, as points of the embedding model | 71 |
+| words the two share | 78 |
+| how much less surprised a small language model is by the fact after the headline | 80 |
+| points turned by what 128 past stories teach of which sentences belong together | 80 |
+| the points with the middle of the space taken out | 76 |
+| the whole page beside the whole post, with the middle taken out | 94 |
+
+- The last one won by what it compares, not by a cleverer model. Learning on top
+  of it added little, so nothing is learned.
+- On the 8 stories its line was not set on it is 95. The line keeps 82 % of their
+  own facts and leaves 88 % of the others.
+- It costs one call of the embedding model a story and asks the language model
+  nothing. It is `OwnFacts` in `internal/stories`.
+- It does not see two things of one kind: the two wallets of a story on a whale lie
+  as close as one would, and so do two deals of one company.
+
+Whether the drafts are better for it is what the test asks. Each of 6 stories is
+drafted twice as Write drafts it, `Editor.Trial`: from every fact, and from its
+own, with the background written again from those. Both go into
+`laboratory.json` and nowhere else. The page says how many facts were left out
+and shows no draft. Whoever wrote the test counts the drafts of each way that
+tell of another matter, without knowing the way. It holds if that number falls
+to a quarter or less and the drafts do not lose what the story itself says. It
+takes about 80 s a story, 8 minutes in all, reckoned from the 32 s a drafting took
+in the run before.
 
 ## What it does not say
 
-The fourth test says nothing of what research would do with a card while it runs,
-only what the drafts gain from one. Each story is drafted once each way, so a
-difference on one story may be chance. The memory holds the
-opening of an article and none of the pages research read, since the app keeps
-no more, so the card may do better than the test shows.
+Each story is drafted once each way, so a difference on one story may be chance.
+The stories were chosen because they hold facts of other matters, so the count
+says how often leaving them out helps, and not how often the app needs it. The
+labels are one reader's.
