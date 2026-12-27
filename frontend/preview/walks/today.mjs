@@ -1714,7 +1714,7 @@ try {
     await until((n) => document.querySelectorAll(".toasts .toast").length < n, n);
   }
 
-  say("@ typed where a word starts in the picked card's blurb opens the list of tags over the card, a profile link pasted in its last row keeps the account as a tag and puts its handle there in X's blue, a click on the handle opens its menu with the account on X, whose row opens the profile, Remove tag puts the name back, and Z takes each back, as Tim chose on 20 December 2026");
+  say("@ typed where a word starts in the picked card's blurb opens the list of tags over the card, a profile link pasted in its last row keeps the account as a tag and puts its handle there in X's blue, a click on the handle opens its menu with the account on X, whose row opens the profile, Remove tag puts the name back, and Z takes each back, as Tim chose on 20 December 2026. One Escape leaves the words whatever lies over them, the list, its field for a link or the menu, and D is Done at once, as Tim asked on 27 December 2026");
   await press("e");
   await page.keyboard.press("Enter");
   await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
@@ -1748,6 +1748,39 @@ try {
     return { left: Math.round(pop.left - card.left), right: Math.round(card.right - pop.right) };
   });
   expect(listBox.left === 0 && listBox.right === 0, `the list lies ${JSON.stringify(listBox)} off the card's edges`);
+  // One Escape, looked at before anything else moves.
+  const escapeLeaves = async (what) => {
+    const edits = await callsOf("EditDone");
+    await page.keyboard.press("Escape");
+    const over = await page.evaluate(() => ({ on: document.activeElement?.getAttribute("aria-label") ?? "", pop: !!document.querySelector(".pane .pop"), open: !!document.querySelector(".pane .card.on") }));
+    expect(over.on === "" && !over.pop && over.open, `one Escape over ${what} left the keyboard on "${over.on}", what lay over the words ${over.pop ? "open" : "closed"} and the story ${over.open ? "open" : "closed"}`);
+    await until((n) => window.__calls.filter((c) => c.name === "EditDone").length > n, edits);
+    await settled();
+  };
+  await escapeLeaves("the @ list");
+  const doneShows = (want) => until((want) => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === want, want);
+  const doneWas = await page.evaluate(() => document.querySelector(".pane .head .done").getAttribute("aria-pressed"));
+  await press("d");
+  await doneShows(doneWas === "true" ? "false" : "true");
+  await press("z");
+  await doneShows(doneWas);
+  await press("e");
+  await page.keyboard.press("Enter");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("@");
+  await until(() => !!document.querySelector(".pane .card.on .pop[role=listbox]"));
+  await page.locator(".pane .card.on .pop input").click();
+  await escapeLeaves("the list's field for a link");
+  await press("z");
+  await press("z");
+  await press("e");
+  await page.keyboard.press("Enter");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" @");
+  await until(() => !!document.querySelector(".pane .card.on .pop[role=listbox]"));
   await page.locator(".pane .card.on .pop input").click();
   await page.keyboard.type("https://x.com/go_ethereum");
   await page.keyboard.press("Enter");
@@ -1770,6 +1803,23 @@ try {
   // to yet, so it is opened by its handle and not as a link of the email.
   await page.locator(".pane .card.on .pop button", { hasText: "@go_ethereum" }).click();
   await until(() => window.__calls.some((c) => c.name === "OpenProfile" && c.args?.join() === "x,go_ethereum") && !document.querySelector(".pane .pop"));
+  await page.mouse.click(tagAt.x, tagAt.y);
+  await until(() => document.querySelector(".pane .card.on .pop[role=menu]")?.textContent.includes("@go_ethereum"));
+  await page.keyboard.press("Escape");
+  expect(
+    await page.evaluate(() => document.activeElement === document.body && !document.querySelector(".pane .pop") && !!document.querySelector(".pane .card.on")),
+    "one Escape over a tag's menu did not close it and leave the words, the story still open",
+  );
+  // From the headline of the same card, which the menu stays open for.
+  await page.mouse.click(tagAt.x, tagAt.y);
+  await until(() => document.querySelector(".pane .card.on .pop[role=menu]")?.textContent.includes("@go_ethereum"));
+  await page.keyboard.press("Shift+Tab");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Headline" && !!document.querySelector(".pane .card.on .pop[role=menu]"));
+  await page.keyboard.press("Escape");
+  expect(
+    await page.evaluate(() => document.activeElement === document.body && !document.querySelector(".pane .pop") && !!document.querySelector(".pane .card.on")),
+    "Escape in the headline left a tag's menu open, or closed the story",
+  );
   await page.mouse.click(tagAt.x, tagAt.y);
   await until(() => document.querySelector(".pane .card.on .pop[role=menu]")?.textContent.includes("@go_ethereum"));
   await page.locator(".pane .card.on .pop button", { hasText: "Remove tag" }).click();
@@ -1883,10 +1933,8 @@ try {
   );
   await page.keyboard.type("lido_finance");
   await until(() => [...(CSS.highlights.get("tag-out") ?? [])].map((r) => r.toString()).join() === "@lido_finance");
-  // The first Escape closes the list, the second leaves the words.
   await page.keyboard.press("Escape");
   await until(() => !document.querySelector(".pane .pop"));
-  await page.keyboard.press("Escape");
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
   await settled();
   for (const h of [first[2], first[1], first[0]]) {
@@ -3177,6 +3225,10 @@ try {
   await page.mouse.move(300, 300);
   await page.mouse.move(...onSlot);
   await until(() => getComputedStyle(document.querySelector(".today .slot")).opacity === "1");
+  const cameFrom = await page.evaluate(() => document.querySelector(".today .rows .row.open")?.dataset.id);
+  const cameFromSays = await open();
+  expect(!!cameFrom && !!cameFromSays, "no story is open to come back to");
+  const rowOpenIs = (id) => until((id) => document.querySelector(".today .rows .row.open")?.dataset.id === id, id);
   await page.mouse.click(...onSlot);
   await settled();
   await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
@@ -3201,10 +3253,26 @@ try {
     "New story under the list showed while a new story was being added",
   );
   await page.mouse.move(700, 300);
+  // Pressed by accident, one Escape brings back the story he was at, the
+  // keyboard out of the note at once, and New story is gone, as Tim asked
+  // on 27 December 2026.
   await page.keyboard.press("Escape");
-  await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
-  await press("Escape");
+  expect(await page.evaluate(() => document.activeElement === document.body), "one Escape in an empty New story left the keyboard in its note");
+  await rowOpenIs(cameFrom);
+  await openIs(cameFromSays);
   await countIs("brief", inBrief + 1);
+  // From the email's preview, back to the preview over the same story.
+  await press("p");
+  const previewUp = () => page.getByRole("region", { name: "Preview", exact: true }).waitFor();
+  await previewUp();
+  await press("Meta+n");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await page.keyboard.press("Escape");
+  await previewUp();
+  await rowOpenIs(cameFrom);
+  await countIs("brief", inBrief + 1);
+  await press("p");
+  await openIs(cameFromSays);
   // One chosen and left before it came, its pane never shown, goes too.
   await page.evaluate(() => window.__hold("Story"));
   await page.keyboard.press("Meta+n");
@@ -3219,8 +3287,8 @@ try {
   // shows the story that took its place, not the one gone, issue 472.
   await press("Meta+n");
   await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
-  await press("Escape");
-  await press("p");
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await settled();
   await countIs("brief", inBrief + 1);
   await until(() => document.querySelector(".today .rows .row.open .headline:not(.untitled)"));
   await page.getByRole("region", { name: "Preview", exact: true }).waitFor();
@@ -3242,13 +3310,36 @@ try {
   await page.mouse.move(700, 300);
   await press("x");
   await countIs("brief", inBrief + 1);
+  // One dictated into is not empty while its words are being written
+  // down: Escape leaves the note, a second one does nothing, and the
+  // words land in it.
+  await press("Meta+n");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await page.evaluate(() => window.__hold("StopListening"));
+  await page.locator(".pane .dictate").click();
+  await micSays("Stop");
+  const stopsWere = await stops();
+  await page.locator(".pane .dictate").click();
+  await until((n) => window.__calls.filter((c) => c.name === "StopListening").length > n, stopsWere);
+  await page.keyboard.press("n");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await page.keyboard.press("Escape");
+  expect(await page.evaluate(() => document.activeElement === document.body), "Escape did not leave a note whose words are being written down");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => window.__release("StopListening"));
+  await until(() => document.querySelector(".today .rows .row.open .headline")?.textContent.startsWith("Every operator has to act on it."));
+  await countIs("brief", inBrief + 2);
+  // The words put the keyboard back in the note.
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await page.keyboard.press("Escape");
+  await press("x");
+  await countIs("brief", inBrief + 1);
   // An empty one marked done and left behind is no story being added:
   // with another story open, the slot shows and adds.
   await press("Meta+n");
   await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
-  await page.keyboard.press("Escape");
-  await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
-  await press("d");
+  await page.locator(".pane .head .done").click();
+  await settled();
   // Done put it on top of the brief, so another story is opened.
   await page.locator(".today .rows .row:not(:has(.headline.untitled))").first().click();
   await until(() => !document.querySelector(".today .rows .row.open .headline.untitled"));

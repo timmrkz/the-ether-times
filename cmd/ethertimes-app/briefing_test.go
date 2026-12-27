@@ -28,6 +28,10 @@ type fakeGhost struct {
 	tests []string
 	// refuse, when set, is what the next Send answers.
 	refuse error
+	// away is how many more calls to Send and Read find Ghost down, and
+	// takes has it take a send all the same.
+	away  int
+	takes bool
 	// going keeps the email of a send on its way until it is false, and
 	// stops has Ghost stop it then.
 	going, stops bool
@@ -66,11 +70,20 @@ func (k *fakeGhost) Update(_ context.Context, id string, p publish.Post) error {
 	return nil
 }
 
+// down is the answer of a Ghost that is down, for the calls away counts.
+func (k *fakeGhost) down() error {
+	if k.away == 0 {
+		return nil
+	}
+	k.away--
+	return publish.Away(errors.New("Ghost is down for the moment and answered 503"))
+}
+
 func (k *fakeGhost) Find(_ context.Context, marker string) (string, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	for id, p := range k.posts {
-		if p.post.Marker == marker && p.status == publish.StatusDraft {
+		if p.post.Marker == marker {
 			return id, nil
 		}
 	}
@@ -80,6 +93,9 @@ func (k *fakeGhost) Find(_ context.Context, marker string) (string, error) {
 func (k *fakeGhost) Read(_ context.Context, id string) (publish.State, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	if err := k.down(); err != nil {
+		return publish.State{}, err
+	}
 	p, ok := k.posts[id]
 	if !ok {
 		return publish.State{}, errors.New("no such post")
@@ -100,6 +116,10 @@ func (k *fakeGhost) Read(_ context.Context, id string) (publish.State, error) {
 func (k *fakeGhost) Send(_ context.Context, id string, _ publish.Post, at time.Time) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	down := k.down()
+	if down != nil && !k.takes {
+		return down
+	}
 	if err := k.refuse; err != nil {
 		k.refuse = nil
 		return err
@@ -115,7 +135,7 @@ func (k *fakeGhost) Send(_ context.Context, id string, _ publish.Post, at time.T
 	if at.After(testNow.Add(time.Minute)) {
 		p.status = publish.StatusScheduled
 	}
-	return nil
+	return down
 }
 
 func (k *fakeGhost) Test(_ context.Context, p publish.Post) (publish.SentTest, error) {
@@ -512,6 +532,116 @@ func TestATestNothingIsHeardOfSaysSo(t *testing.T) {
 	s.followTest(publish.SentTest{ID: "test 4", To: "editor@example.org"}, s.newest())
 	if len(toasts) != 0 {
 		t.Errorf("a test removed or a fault says %q", <-toasts)
+	}
+}
+
+// Ghost down for a moment is said in one toast while Publish tries again by
+// itself, and the brief goes out once with nothing pressed.
+func TestPublishTriesAgainWhileGhostIsDown(t *testing.T) {
+	s, ghost := publishingWith(t)
+	ghost.away = 2
+	s.again = atOnce
+	toasts := make(chan string, 10)
+	s.tell = emitterFunc(func(name string, data ...any) bool {
+		if name == string(sendNewsEvent) {
+			toasts <- data[0].(string)
+		}
+		return true
+	})
+	p, err := s.Publish("", seen(t, s))
+	if err != nil || p.Step != istore.StepSent || ghost.sends != 1 {
+		t.Fatalf("the brief is %q, err %v, sent %d times", p.Step, err, ghost.sends)
+	}
+	if len(toasts) != 1 {
+		t.Fatalf("%d toasts, want one", len(toasts))
+	}
+	if got := <-toasts; !strings.Contains(got, "tries again by itself") {
+		t.Errorf("the toast says %q", got)
+	}
+}
+
+// atOnce is a wait that is over as it begins.
+func atOnce(time.Duration) <-chan time.Time {
+	over := make(chan time.Time)
+	close(over)
+	return over
+}
+
+// A send Ghost gave no answer to, for as long as Publish tries, is followed
+// all the same: a toast says what became of it once Ghost is back, whether
+// it took the brief or never got it, and the window is told.
+func TestASendWithNoAnswerIsFollowed(t *testing.T) {
+	for name, tt := range map[string]struct {
+		takes bool
+		event string
+		toast string
+		step  string
+	}{
+		"Ghost never got it": {false, string(sendStoppedEvent), "nobody got an email", istore.StepDraft},
+		"Ghost took it":      {true, string(sendNewsEvent), "did take the brief after all", istore.StepSent},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, ghost := publishingWith(t)
+			ghost.away, ghost.takes = 1000, tt.takes
+			toasts := make(chan string, 10)
+			told := make(chan string, 10)
+			ticks := make(chan time.Time)
+			tries := 0
+			s.again = func(d time.Duration) <-chan time.Time {
+				// The waits of Publish itself are over at once, and those of
+				// following it when the test says so.
+				if tries++; tries <= 6 {
+					return atOnce(d)
+				}
+				return ticks
+			}
+			inner := s.tell
+			s.tell = emitterFunc(func(name string, data ...any) bool {
+				switch name {
+				case string(sendStoppedEvent), string(sendNewsEvent):
+					toasts <- name + ": " + data[0].(string)
+				case string(todayEvent):
+					if today := data[0].(review.Today); today.Step != istore.StepSending {
+						told <- today.Step
+					}
+				}
+				return inner.Emit(name, data...)
+			})
+			saw := seen(t, s)
+			for len(told) > 0 {
+				<-told
+			}
+			if _, err := s.Publish("", saw); !errors.Is(err, publish.ErrAway) || !strings.Contains(err.Error(), "not known yet") {
+				t.Fatalf("Publish answered %v", err)
+			}
+			<-toasts
+			// Two minutes on, the send can land no more, and Ghost is back.
+			if err := s.store.data.UpdateBrief(s.newest(), func(b *istore.Brief) error {
+				b.Asked = b.Asked.Add(-2 * time.Minute)
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			ghost.mu.Lock()
+			ghost.away = 0
+			ghost.mu.Unlock()
+			ticks <- testNow
+			if got := <-toasts; !strings.HasPrefix(got, tt.event+": ") || !strings.Contains(got, tt.toast) {
+				t.Errorf("the toast says %q, want %q on %s", got, tt.toast, tt.event)
+			}
+			if step := <-told; step != tt.step {
+				t.Errorf("the window was told %q, want %q", step, tt.step)
+			}
+			if tt.takes {
+				if ghost.sends != 1 {
+					t.Errorf("Ghost sent %d times", ghost.sends)
+				}
+				return
+			}
+			if p, err := s.Publish("", seen(t, s)); err != nil || p.Step != istore.StepSent || ghost.sends != 1 {
+				t.Errorf("pressed again the brief is %q, err %v, sent %d times", p.Step, err, ghost.sends)
+			}
+		})
 	}
 }
 

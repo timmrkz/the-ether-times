@@ -793,8 +793,10 @@ func (st *state) setNote(text string, qs []noteQuestion) int {
 // or, for the question of a hack's chain, a chain, see
 // stories.HackQuestion, and for the one of Ethereum's share, Ethereum,
 // see stories.ShareQuestion, and for the one of the day it happened, a day,
-// and for the one of the story's reason, only a fact its page gives as one. One that asks how much is answered by no fact
-// without a number, see countless. A question with no subject takes every
+// and for the one of the story's reason, only a fact its page gives as one.
+// One that asks how much is answered by no fact without a number, see
+// countless, and one that asks which of them by none without a name, see
+// nameless. A question with no subject takes every
 // other fact.
 func (st *state) about(f store.Fact, q store.Question) bool {
 	if q.Reason {
@@ -810,7 +812,7 @@ func (st *state) about(f store.Fact, q store.Question) bool {
 	if stories.AsksShare(q.Text) {
 		return names(f.Quote+"\n"+st.titles[f.Page], "Ethereum")
 	}
-	if countless(q.Text, f) {
+	if countless(q.Text, f) || nameless(q.Text, f, st.written) {
 		return false
 	}
 	if len(q.Subject) == 0 {

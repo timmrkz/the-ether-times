@@ -32,8 +32,10 @@ package main
 // open pull requests in the walk of Updates, until POST /github/up. POST
 // /github/publish opens pull request 21 there with a build of its own,
 // and POST /github/hold keeps every channel's entry from answering until
-// POST /github/release. POST /step/wrong leaves there what the step that
-// puts a build in place leaves when the app was opened again meanwhile.
+// POST /github/release. POST /github/build has GitHub build a newer commit
+// of the channel followed there, until POST /github/built. POST /step/wrong
+// leaves there what the step that puts a build in place leaves when the app
+// was opened again meanwhile.
 
 import (
 	"archive/zip"
@@ -67,6 +69,7 @@ import (
 	"ethertimes/internal/sources"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
+	"ethertimes/updates/github"
 )
 
 // bus is what the Go side tells the interface, Wails's app.Event.Emit,
@@ -667,6 +670,7 @@ func TestWalks(t *testing.T) {
 				// A Mac that can build, whose build never ends by itself.
 				u.builder = &fakeBuilder{newest: pushed, hold: make(chan struct{})}
 				u.state.CanBuild = true
+				u.now = func() time.Time { return testNow }
 				u.stepSaid = func() (stepEnd, bool) { return takeEnded(steps, "/app") }
 				s.updates, o.updates = u, true
 			}
@@ -730,6 +734,19 @@ func TestWalks(t *testing.T) {
 			mux.HandleFunc("POST /github/{what}", func(w http.ResponseWriter, r *http.Request) {
 				if cs == nil {
 					http.Error(w, "only the walk of Updates reads GitHub", http.StatusNotFound)
+					return
+				}
+				// A newer commit of the channel followed that a Mac at
+				// GitHub has had for two minutes, and none again. With
+				// no build that says how long one takes, that is six
+				// minutes, 25 seconds of them before the Mac.
+				gh := s.updates.github.(*fakeGitHub)
+				switch r.PathValue("what") {
+				case "build":
+					gh.saysBuild(pushed, github.Build{What: github.Building, Begun: testNow.Add(-150 * time.Second), OnMac: testNow.Add(-2 * time.Minute)}, nil)
+					return
+				case "built":
+					gh.saysBuild("", github.Build{}, nil)
 					return
 				}
 				if r.PathValue("what") == "publish" {

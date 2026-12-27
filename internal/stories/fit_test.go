@@ -204,6 +204,35 @@ func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 	}
 }
 
+// The items research has nothing from give way when an ask is too big, after
+// the user's blurbs and before anything of the research.
+func TestLatePostsGiveWayBeforeTheResearch(t *testing.T) {
+	t.Parallel()
+	day := time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
+	items := map[string]store.Item{"late": {ID: "late", URL: "https://news.example/late", At: day, Kind: "post", Text: "1,200 validators are out."}}
+	s := store.Story{ID: "s", Items: []string{"late"}, Research: &store.Research{Facts: []store.Fact{{ID: 1, Says: "The operator is leaving", Page: "https://news.example/read", Kind: "news"}}}}
+	ask := func(style string) Ask {
+		return DraftAsk(s, "Brief.", style, "- Head: a blurb of his.\n", Angles[:2], 40, day, items, nil, "", nil)
+	}
+	size := func(a Ask) int { return runes.Len(a.System) + runes.Len(a.User) }
+	whole := ask("")
+	room := engine.PromptRoom(whole.MaxTokens, whole.Think)
+	for _, c := range []struct {
+		over               int
+		blurb, late, facts bool
+	}{{0, true, true, true}, {5, false, true, true}, {60, false, false, true}} {
+		got := fit(ask(letters("x", room-size(whole)+c.over)))
+		if size(got) > room {
+			t.Errorf("%d over: %d letters, more than the %d there is room for", c.over, size(got), room)
+		}
+		for text, want := range map[string]bool{"a blurb of his": c.blurb, "1,200 validators are out.": c.late, "The operator is leaving": c.facts} {
+			if strings.Contains(got.User, text) != want {
+				t.Errorf("%d over: %q is read: %v, want %v", c.over, text, !want, want)
+			}
+		}
+	}
+}
+
 // What gives way gives way only as far as it must: an ask that fits is
 // asked as it is, and a part that has to give keeps what still fits, a
 // part of lines whole lines and its head with them.

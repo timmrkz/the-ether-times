@@ -65,7 +65,7 @@ const meaningTie = 0.70
 // sameNews is the cosine from which two items' points are the same news
 // retold, and tie the way a key or their words do, in a chain. Below it,
 // from meaningTie, a theme ties only to the first item of a story, see
-// Plan. Measured on 20 December 2026 by grouping again the briefs of 18
+// Plan, but for two items of one incident, see oneIncident. Measured on 20 December 2026 by grouping again the briefs of 18
 // and 19 December with the cosines their log named: chained from 0.80 on,
 // as few pairs of 0.80 or more stood in two stories as when every
 // meaning tie chained, 11 of 360 and 2 of 159, and the largest story was

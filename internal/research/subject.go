@@ -16,20 +16,7 @@ import (
 // general are words a name may be made of that say nothing of which news
 // a page is about: nearly every page research reads holds one. A story
 // whose names are all general has no subject, and takes every page.
-var general = func() map[string]bool {
-	out := map[string]bool{}
-	for w := range strings.FieldsSeq(`
-		ethereum eth ether bitcoin btc crypto defi web3 ai us u.s usd eu uk u.k l1 l2 l2s tvl amm dao nft nfts stablecoin stablecoins
-		ethereumfndn token tokens bridge protocol network chain layer finance foundation labs builder wallet exchange market mainnet
-		january february march april may june july august september october november december
-		jan feb mar apr jun jul aug sep sept oct nov dec utc
-		monday tuesday wednesday thursday friday saturday sunday today day week month daily weekly monthly fully value
-		the this that and for with from now new why
-		update updated breaking alert exclusive`) {
-		out[w] = true
-	}
-	return out
-}()
+var general = stories.GeneralNames
 
 // subject is what a story is about, as names a text can be looked
 // through for: names are its own, see namesOf, and beside the others its
@@ -670,16 +657,7 @@ func properNames(text string) map[string]bool {
 	out := map[string]bool{}
 	for line := range strings.Lines(text) {
 		fields := strings.Fields(line)
-		up, letters := 0, 0
-		for _, w := range fields {
-			if r, _ := utf8.DecodeRuneInString(bareWord(w)); unicode.IsLetter(r) {
-				letters++
-				if unicode.IsUpper(r) {
-					up++
-				}
-			}
-		}
-		if letters > 3 && up*10 > letters*6 {
+		if headlined(fields) {
 			continue
 		}
 		first := true

@@ -1,7 +1,9 @@
 package store
 
 import (
+	"net/url"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -219,6 +221,55 @@ type Short struct {
 // with the run, words and all, so it still says so once the note is changed
 // or a later run drops the fact.
 const StepAnswer = "answer"
+
+// PageLink is link as a story's research keeps it, so one page under two
+// links is one page: https, the host in lower case without www, no fragment,
+// no tracking parameters and no slash at the end. Empty for a link that is
+// no web page.
+func PageLink(link string) string {
+	u, err := url.Parse(strings.TrimSpace(link))
+	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil {
+		return ""
+	}
+	u.Scheme = "https"
+	u.Host = strings.TrimPrefix(strings.ToLower(u.Host), "www.")
+	u.Fragment, u.RawFragment = "", ""
+	q := u.Query()
+	for k := range q {
+		if k = strings.ToLower(k); strings.HasPrefix(k, "utm_") || k == "ref" || k == "ref_src" || k == "fbclid" || k == "gclid" || k == "s" || k == "t" {
+			q.Del(k)
+		}
+	}
+	u.RawQuery = q.Encode()
+	if u.Path != "/" {
+		u.Path = strings.TrimSuffix(u.Path, "/")
+	}
+	// A photo or a video of a post on X is the post: its page is the
+	// post's text again. 6 of the 16 pages of one story on 21 December
+	// 2026 were x.com/<name>/status/<id>/photo/1 to 3, issue 395.
+	if u.Host == "x.com" || u.Host == "twitter.com" {
+		parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+		if len(parts) > 3 && parts[1] == "status" && (parts[3] == "photo" || parts[3] == "video") {
+			u.Path = "/" + strings.Join(parts[:3], "/")
+		}
+	}
+	return u.String()
+}
+
+// Heard says a fact of the file is from the page of link, one the drafts do
+// without too, see LeftOut.
+func (r *Research) Heard(link string) bool {
+	link = PageLink(link)
+	return slices.ContainsFunc(r.Facts, func(f Fact) bool { return f.Page == link })
+}
+
+// Met says research came across the page of link: it read it, or saw its
+// link and left it. A link that is no web page is one it cannot read.
+func (r *Research) Met(link string) bool {
+	link = PageLink(link)
+	return link == "" || slices.ContainsFunc(r.Trail, func(p Read) bool { return p.Link == link }) ||
+		slices.ContainsFunc(r.Frontier, func(l Lead) bool { return l.Link == link })
+}
 
 // Fact is one thing a page states, in the page's own words, Quote,
 // which the page holds, so no fact is made up. Since 21 December 2026

@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"ethertimes/updates"
 )
@@ -125,21 +126,22 @@ func ParseHead(data []byte, number int) (string, error) {
 
 // Coming asks what became of the build of a commit, by its newest run of
 // builds.yml for a push or a pull request of a branch of this repository,
-// see Became. Only with a key. One call while the build runs, up to three
+// see Became, and when each part of a build on its way began, see
+// Build.Left. Only with a key. Two calls while the build runs, up to three
 // once it has ended, each an answer of no change that counts against no
 // limit when it was asked before.
-func (c *Client) Coming(ctx context.Context, commit string) (Coming, error) {
+func (c *Client) Coming(ctx context.Context, commit string) (Build, error) {
 	if !FullCommit.MatchString(commit) {
-		return Nothing, fmt.Errorf("%q is not a commit", commit)
+		return Build{}, fmt.Errorf("%q is not a commit", commit)
 	}
 	q := url.Values{"head_sha": {commit}, "per_page": {"10"}}
 	data, err := c.getKeyed(ctx, "actions/workflows/"+BuildsWorkflow+"/runs?"+q.Encode(), "the builds of "+commit)
 	if err != nil {
-		return Nothing, err
+		return Build{}, err
 	}
 	run, err := ParseRuns(data, c.Repo, commit)
 	if err != nil {
-		return Nothing, err
+		return Build{}, err
 	}
 	built := func() (bool, error) {
 		data, err := c.getKeyed(ctx, fmt.Sprintf("actions/runs/%d/artifacts?per_page=100", run.ID), "what the build of "+commit+" left")
@@ -156,7 +158,29 @@ func (c *Client) Coming(ctx context.Context, commit string) (Coming, error) {
 		return ParseReady(data)
 	}
 	what, _, err := Became(commit, run, built, ready)
-	return what, err
+	b := Build{What: what}
+	switch {
+	case err != nil || what != Building:
+		return b, err
+	case run.Status == "completed":
+		b.Begun, b.Made = run.Begun, run.Changed
+		return b, nil
+	}
+	// Jobs that cannot be read take only the time left away, never that
+	// the build is on its way.
+	data, err = c.getKeyed(ctx, fmt.Sprintf("actions/runs/%d/jobs?per_page=100", run.ID), "the jobs of the build of "+commit)
+	if err != nil {
+		return b, nil //nolint:nilerr // said above
+	}
+	jobs, err := ParseJobs(data)
+	switch {
+	case err != nil:
+	case jobs.Skipped:
+		return Build{}, nil
+	default:
+		b.Begun, b.OnMac, b.LlamaFirst = run.Begun, jobs.OnMac, jobs.Llama
+	}
+	return b, nil //nolint:nilerr // said above
 }
 
 // Became is what became of the build of commit, from its run, a Run with
@@ -198,6 +222,10 @@ func Became(commit string, run Run, built func() (bool, error), ready func() (st
 type Run struct {
 	ID                 int64
 	Status, Conclusion string
+	// Begun is when its newest attempt began, and Changed when GitHub
+	// last changed it, which of one that is over is when it ended. Zero
+	// when GitHub does not say.
+	Begun, Changed time.Time
 }
 
 type apiRuns struct {
@@ -207,6 +235,8 @@ type apiRuns struct {
 		Status     string  `json:"status"`
 		Conclusion *string `json:"conclusion"`
 		HeadSHA    string  `json:"head_sha"`
+		Begun      string  `json:"run_started_at"`
+		Changed    string  `json:"updated_at"`
 		HeadRepo   *struct {
 			FullName string `json:"full_name"`
 		} `json:"head_repository"`
@@ -231,7 +261,7 @@ func ParseRuns(data []byte, repo, commit string) (Run, error) {
 		if !ours || r.ID <= 0 || r.HeadSHA != commit {
 			continue
 		}
-		run := Run{ID: r.ID, Status: r.Status}
+		run := Run{ID: r.ID, Status: r.Status, Begun: stamp(r.Begun), Changed: stamp(r.Changed)}
 		if r.Conclusion != nil {
 			run.Conclusion = *r.Conclusion
 		}

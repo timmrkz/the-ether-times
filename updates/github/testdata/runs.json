@@ -7,6 +7,8 @@
       "status": "completed",
       "conclusion": "success",
       "head_sha": "764324c24b251e4fbd3be33b10c22556b992e0f0",
+      "run_started_at": "2026-12-18T13:41:52Z",
+      "updated_at": "2026-12-18T13:45:24Z",
       "head_repository": {
         "full_name": "timmrkz/the-ether-times"
       }

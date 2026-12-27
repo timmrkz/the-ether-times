@@ -15,42 +15,13 @@ import (
 	"ethertimes/internal/stories"
 )
 
-// clean is link as research keeps it, so one page under two links is
-// one page: https, the host in lower case without www, no fragment, no
-// tracking parameters and no slash at the end. Empty for a link that is
-// no web page.
+// clean is link as research keeps it, see store.PageLink, and an earlier
+// brief's story under its own, see Earlier.
 func clean(link string) string {
 	if strings.HasPrefix(link, earlierScheme) {
-		// An earlier brief's story, as research keeps it, see Earlier.
 		return link
 	}
-	u, err := url.Parse(strings.TrimSpace(link))
-	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil {
-		return ""
-	}
-	u.Scheme = "https"
-	u.Host = strings.TrimPrefix(strings.ToLower(u.Host), "www.")
-	u.Fragment, u.RawFragment = "", ""
-	q := u.Query()
-	for k := range q {
-		if k = strings.ToLower(k); strings.HasPrefix(k, "utm_") || k == "ref" || k == "ref_src" || k == "fbclid" || k == "gclid" || k == "s" || k == "t" {
-			q.Del(k)
-		}
-	}
-	u.RawQuery = q.Encode()
-	if u.Path != "/" {
-		u.Path = strings.TrimSuffix(u.Path, "/")
-	}
-	// A photo or a video of a post on X is the post: its page is the
-	// post's text again. 6 of the 16 pages of one story on 21 December
-	// 2026 were x.com/<name>/status/<id>/photo/1 to 3, issue 395.
-	if u.Host == "x.com" || u.Host == "twitter.com" {
-		parts := strings.Split(strings.Trim(u.Path, "/"), "/")
-		if len(parts) > 3 && parts[1] == "status" && (parts[3] == "photo" || parts[3] == "video") {
-			u.Path = "/" + strings.Join(parts[:3], "/")
-		}
-	}
-	return u.String()
+	return store.PageLink(link)
 }
 
 // shareLink says a cleaned link is a button to share a page or a stock

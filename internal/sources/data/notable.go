@@ -607,7 +607,8 @@ func roundOver(x float64) float64 {
 func (f Finding) Item(s series) store.Item {
 	sum := sha256.Sum256([]byte(s.Address + "\n" + f.Rule + "\n" + f.Day.Format(time.DateOnly)))
 	from := max(f.At+1-Kept, 0)
-	kept := store.Series{Unit: f.Series.Unit, First: f.Series.Day(from), Values: slices.Clone(f.Series.Values[from : f.At+1])}
+	read := f.Series.Values[:f.At+1]
+	kept := store.Series{Unit: f.Series.Unit, First: f.Series.Day(from), Values: slices.Clone(read[from:]), Highest: slices.Max(read), Lowest: slices.Min(read)}
 	it := store.Item{
 		ID:     "data:" + hex.EncodeToString(sum[:12]),
 		Author: s.Name,
