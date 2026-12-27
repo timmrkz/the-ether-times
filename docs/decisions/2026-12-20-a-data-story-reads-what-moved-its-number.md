@@ -263,31 +263,45 @@ Design 4.
 - `senders`, in `senders.go`, reads it for the transactions, operations
   and active addresses of 14 chains, `chainNodes`, each from its free
   public node. It reads blocks spread over the days the number compares,
-  or over the one day that made the change, until about 800 transactions
-  of either time are read. It says which accounts made the change, which
-  contracts they called, by name where Sourcify or DefiLlama has one, and
-  from the receipts of up to 200 transactions of either time whether the
-  new ones traded, moved tokens, failed or left nothing.
-- A sample is off by chance, and a wrong reason is worse than none. So
-  the change of the sample has to go the number's way, be at least half
-  of it and stand out from how much the blocks differ, and an account, a
-  contract or an outcome is told only when its own change is 3 times what
-  chance makes. Else there is no page, and the line of the log says
-  `moved otherwise` or `too few read` as `senders`.
-- Tried on the 12 past findings of 12 to 27 December it was made for, one
-  run each: 9 say who or what, two whose change was small say nothing,
-  Ethereum's addresses and World Chain's, and BOB is too quiet to sample.
-  Ink's rise of 30 % in the week to 15 December was largely one contract
-  that had no call in the blocks read of the week before. Fraxtal's rise in the week to 17
-  December was 7 accounts, trades and failed calls. ZKsync Era's new
-  addresses of 18 December called two contracts, for the most part, that
-  had none in the blocks of a week before.
-- It says who and what, by address where nothing has a name. It does not
-  say whose a contract is or why they came, and research may ask on.
+  or over the one day that made the change, until about 1,600
+  transactions of either time are read, half of that of Arbitrum and
+  Mantle. It says which contracts were called more and which less, by name
+  where Sourcify or DefiLlama has one, from the receipts of up to 200
+  transactions of either time whether they traded, moved tokens, failed
+  or left nothing, and which accounts sent much of it.
+- A wrong reason is worse than none, so what it says is held down:
+  - A sample is off by chance. Its whole change has to go the number's way
+    and stand out from how much the blocks differ, and a contract, an
+    account or an outcome is told only when its own change is over 3 times
+    what chance makes.
+  - The transactions have to move by half as much as the dashboard says at
+    least, of the week or of the one day. Active addresses are held to the
+    direction alone, since the accounts of a few blocks are those that
+    send often, and so is a title that tells no change, like a record.
+  - What fell is told beside what rose, and a share is of all that rose or
+    of all that fell. The first build gave shares of the change between
+    the two, and four contracts of Ink made 203 % of it.
+  - None in the blocks read is said as that, never as none. A trade is one
+    only by the whole name of its event. Why somebody sent what they sent
+    is never guessed.
+  - Contracts come first: in a second sample of Ink they were the same,
+    while of four accounts one was. An account is told alone only when it
+    made a tenth of the change.
+- Where there is no page the log says why as `senders`: `moved otherwise`,
+  `too few read` or `no answer`. A page the time ran out on is `read in
+  part`.
+- Tried on the 12 past findings of 12 to 27 December it was made for: 9
+  say what moved, two whose change was small say nothing, Ethereum's
+  addresses and World Chain's, and BOB is too quiet to sample. Of Ink's
+  rise of 30 % in the week to 15 December it says that one contract with no
+  call in the earlier blocks read had about 1.4 million, while another lost
+  about 1.2 million.
+- Most of what it names is an address, since few contracts on these chains
+  have a published name. It does not say whose they are, and research may
+  ask on.
 - Left out: Starknet, Aztec, Paradex, Lighter and other chains that are no
   EVM chain, and BOB and Scroll, too quiet for what a free node gives in
   25 s.
-- It costs 4 to 7 s from the cloud with the other pages, 10 to 26 s on
-  Arbitrum, Mantle, Base and Robinhood Chain, whose nodes refuse calls that
-  come too fast, one run each, only for research of a data story of a
+- It costs 5 to 9 s from the cloud with the other pages, 16 s on Arbitrum,
+  24 s on Robinhood Chain and 26 s on Mantle, one run each, only for research of a data story of a
   chain. The chain is read for 25 s at the most.

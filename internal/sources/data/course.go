@@ -66,6 +66,11 @@ type Course struct {
 	Day         time.Time
 	// up says the number broke upwards on Day.
 	up bool
+	// end is the last day of a flow's move, and change how far Day was off
+	// the same day a week before, 0.5 for half as much again, where one day
+	// made the move: what senders holds a chain's blocks against.
+	end    time.Time
+	change float64
 }
 
 // siteAt is the site on that host, with no www, nil for one the reader does not know.
@@ -126,7 +131,12 @@ func courseOf(fetch func(address string) ([]byte, error), host, kind, subject st
 	if !ok {
 		return Course{}
 	}
-	return flowCourse(flow, at, days)
+	c := flowCourse(flow, at, days)
+	c.end = at
+	if v, ok := lastDays(flow, c.Day, week+1); ok && c.Shape == CourseDay && v[0] > 0 {
+		c.change = v[week]/v[0] - 1
+	}
+	return c
 }
 
 // changeTold is how much a finding's title says its number moved, " up

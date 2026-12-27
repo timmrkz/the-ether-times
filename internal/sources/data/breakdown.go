@@ -138,7 +138,7 @@ func Breakdown(ctx context.Context, client *http.Client, it store.Item) Behind {
 	if too := sameDay(got.chains, got.chain, course); too != "" {
 		course.Text = strings.TrimSpace(course.Text + " " + too)
 	}
-	return Behind{Course: course, Project: got.project, Pages: append(page(sent, how == sendersRead), got.pages...), Senders: how}
+	return Behind{Course: course, Project: got.project, Pages: append(page(sent, sent.Text != ""), got.pages...), Senders: how}
 }
 
 // protocolOfRow is the finding of one row of a list of DefiLlama as one

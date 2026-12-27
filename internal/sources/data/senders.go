@@ -43,6 +43,10 @@ type chainNode struct {
 	// receipts is the node asked for what became of a transaction, where
 	// node keeps that for the last days alone.
 	receipts string
+	// slow is a node that gives so few answers a second that half as much
+	// is read of it, so that what became of the transactions is still read
+	// before sendersWait is over: Arbitrum's gives about 30.
+	slow bool
 }
 
 // chainNodes is the chains whose blocks can be read, by their key on
@@ -51,20 +55,20 @@ type chainNode struct {
 // here, and nor is one too quiet to sample, like BOB, with a transaction in 22
 // blocks, or Scroll. The addresses are fixed: an answer never says which host is asked.
 var chainNodes = map[string]chainNode{
-	"arbitrum":   {42161, "https://arb1.arbitrum.io/rpc", 10, "arbitrum", "https://arbiscan.io", ""},
-	"base":       {8453, "https://mainnet.base.org", 5, "base", "https://basescan.org", ""},
-	"celo":       {42220, "https://forno.celo.org", 10, "celo", "https://celoscan.io", ""},
-	"ethereum":   {1, "https://ethereum-rpc.publicnode.com", 3, "ethereum", "https://etherscan.io", "https://rpc.mevblocker.io"},
-	"fraxtal":    {252, "https://rpc.frax.com", 30, "fraxtal", "https://fraxscan.com", ""},
-	"gnosis":     {100, "https://rpc.gnosischain.com", 10, "xdai", "https://gnosisscan.io", ""},
-	"ink":        {57073, "https://rpc-gel.inkonchain.com", 10, "ink", "https://explorer.inkonchain.com", ""},
-	"linea":      {59144, "https://rpc.linea.build", 30, "linea", "https://lineascan.build", ""},
-	"mantle":     {5000, "https://rpc.mantle.xyz", 30, "mantle", "https://mantlescan.xyz", ""},
-	"optimism":   {10, "https://mainnet.optimism.io", 10, "optimism", "https://optimistic.etherscan.io", ""},
-	"robinhood":  {4663, "https://rpc.mainnet.chain.robinhood.com", 30, "robinhood", "https://robinhoodchain.blockscout.com", ""},
-	"unichain":   {130, "https://mainnet.unichain.org", 10, "unichain", "https://uniscan.xyz", ""},
-	"worldchain": {480, "https://worldchain-mainnet.g.alchemy.com/public", 10, "wc", "https://worldscan.org", ""},
-	"zksync_era": {324, "https://mainnet.era.zksync.io", 100, "era", "https://explorer.zksync.io", ""},
+	"arbitrum":   {42161, "https://arb1.arbitrum.io/rpc", 30, "arbitrum", "https://arbiscan.io", "", true},
+	"base":       {8453, "https://mainnet.base.org", 5, "base", "https://basescan.org", "", false},
+	"celo":       {42220, "https://forno.celo.org", 10, "celo", "https://celoscan.io", "", false},
+	"ethereum":   {1, "https://ethereum-rpc.publicnode.com", 3, "ethereum", "https://etherscan.io", "https://rpc.mevblocker.io", false},
+	"fraxtal":    {252, "https://rpc.frax.com", 30, "fraxtal", "https://fraxscan.com", "", false},
+	"gnosis":     {100, "https://rpc.gnosischain.com", 10, "xdai", "https://gnosisscan.io", "", false},
+	"ink":        {57073, "https://rpc-gel.inkonchain.com", 10, "ink", "https://explorer.inkonchain.com", "", false},
+	"linea":      {59144, "https://rpc.linea.build", 30, "linea", "https://lineascan.build", "", false},
+	"mantle":     {5000, "https://rpc.mantle.xyz", 30, "mantle", "https://mantlescan.xyz", "", true},
+	"optimism":   {10, "https://mainnet.optimism.io", 10, "optimism", "https://optimistic.etherscan.io", "", false},
+	"robinhood":  {4663, "https://rpc.mainnet.chain.robinhood.com", 30, "robinhood", "https://robinhoodchain.blockscout.com", "", false},
+	"unichain":   {130, "https://mainnet.unichain.org", 10, "unichain", "https://uniscan.xyz", "", false},
+	"worldchain": {480, "https://worldchain-mainnet.g.alchemy.com/public", 10, "wc", "https://worldscan.org", "", false},
+	"zksync_era": {324, "https://mainnet.era.zksync.io", 100, "era", "https://explorer.zksync.io", "", false},
 }
 
 // sendersKinds is the kinds of place whose number the transactions of a
@@ -75,12 +79,13 @@ var sendersKinds = map[string]bool{"txcount": true, "project-activity": true, "d
 // sampleCalls calls for each of the two times or when sendersWait is over.
 // Under sampleLeast it says nothing, since a handful of transactions names
 // anybody. An account behind a tenth of a time's transactions is then
-// seen about 80 times.
+// seen about 160 times. Each time is read with sampleAtOnce calls at once:
+// with four, Arbitrum's node refused every other one.
 const (
-	sampleEnough = 800
+	sampleEnough = 1600
 	sampleLeast  = 200
 	sampleCalls  = 60
-	sampleAtOnce = 4
+	sampleAtOnce = 2
 	sendersWait  = 25 * time.Second
 )
 
@@ -98,23 +103,20 @@ const (
 	partSure  = 3
 )
 
-// The change is made by few when sendersFew accounts or less made
-// fewShare of it. sendersTold is how many of them, and of the contracts,
-// the page tells one by one. The outcome is looked up of receiptsRead
+// A contract, an account or an outcome is told when it moved by partTold
+// of the change left between all that rose and all that fell, whichever
+// way it moved, and sendersTold is how many contracts and accounts of
+// either way are told one by one. The outcome is looked up of receiptsRead
 // transactions of each of the two times and of receiptsEach of each
-// account told, receiptsAsk in a call. An outcome is told when it made
-// outcomeTold of the change, and an account calls many addresses, or takes
-// tokens from many or gives them to many, at sweepLeast.
+// account told, receiptsAsk or more in a call. An account calls many addresses at
+// sweepLeast.
 const (
-	sendersFew    = 20
-	fewShare      = 0.5
-	sendersTold   = 4
-	receiptsRead  = 200
-	receiptsEach  = 20
-	receiptsAsk   = 10
-	sweepLeast    = 20
-	outcomeTold   = 0.1
-	contractShare = 0.05
+	sendersTold  = 4
+	partTold     = 0.1
+	receiptsRead = 200
+	receiptsEach = 20
+	receiptsAsk  = 10
+	sweepLeast   = 20
 )
 
 // systemSenders is the accounts a chain's own software sends from, once a
@@ -183,6 +185,10 @@ func nodeAsker(post func(string, []byte) ([]byte, error), node string, wait func
 	}
 }
 
+// limitSaid is how a node says inside its answer that its limit is spent.
+// Any other error would be the same a second later.
+var limitSaid = regexp.MustCompile(`(?i)limit|too many|capacity`)
+
 // askChain asks a node for method of each of the params in one call. It
 // gives the answers by the place of their params, nil where there is none,
 // and the places the node refused.
@@ -207,7 +213,9 @@ func askChain(post func(string, []byte) ([]byte, error), node, method string, pa
 	var a []struct {
 		ID     *int            `json:"id"`
 		Result json.RawMessage `json:"result"`
-		Error  json.RawMessage `json:"error"`
+		Error  *struct {
+			Message string `json:"message"`
+		} `json:"error"`
 	}
 	if err != nil || json.Unmarshal(body, &a) != nil {
 		return out, nil
@@ -216,7 +224,7 @@ func askChain(post func(string, []byte) ([]byte, error), node, method string, pa
 		switch {
 		case r.ID == nil || *r.ID < 0 || *r.ID >= len(out) || out[*r.ID] != nil:
 		case r.Error != nil:
-			if !slices.Contains(refused, *r.ID) {
+			if limitSaid.MatchString(r.Error.Message) && !slices.Contains(refused, *r.ID) {
 				refused = append(refused, *r.ID)
 			}
 		case string(r.Result) != "null":
@@ -224,6 +232,14 @@ func askChain(post func(string, []byte) ([]byte, error), node, method string, pa
 		}
 	}
 	return out, refused
+}
+
+// enough is how much of most is read of the chain.
+func (c chainNode) enough(most int) int {
+	if c.slow {
+		return most / 2
+	}
+	return most
 }
 
 // blockParams is the params that ask for block number, with its
@@ -311,7 +327,7 @@ func spread(i int, n int64) int64 {
 func sampleOf(ask nodeAsk, c chainNode, first, n int64) sampled {
 	var s sampled
 	seen := map[int64]bool{}
-	for next, round := 0, 0; len(s.txs) < sampleEnough && round < sampleCalls/sampleAtOnce && int64(len(seen)) < n; round++ {
+	for next, round := 0, 0; len(s.txs) < c.enough(sampleEnough) && round < sampleCalls/sampleAtOnce && int64(len(seen)) < n; round++ {
 		asks := make([][]string, sampleAtOnce)
 		for i := range asks {
 			for range c.batch {
@@ -426,31 +442,59 @@ func function(t sent) string {
 type part struct {
 	address     string
 	before, now float64
-	// share is its part of the whole change, 0.4 for 40 %.
+	// share is its part of all that rose, or of all that fell when it fell,
+	// 0.4 for 40 %. It is no share of the change left between the two: on
+	// Ink one contract's calls rose by 86 % of that while another's fell by
+	// 68 %, in the week to 15 December 2026.
 	share float64
 }
 
-// changes is what each key of the two samples surely did to the whole
-// change by, the largest part first.
-func changes(before, now map[string]tally, by float64) []part {
-	var out []part
-	add := func(k string) {
-		if b, n := before[k], now[k]; surely(b, n, partSure) {
-			out = append(out, part{k, b.many, n.many, (n.many - b.many) / by})
-		}
+func (p part) rose() bool { return p.now > p.before }
+
+// changes is the keys of the two samples that surely rose and those that
+// surely fell, the largest change first.
+func changes(before, now map[string]tally) (rose, fell []part) {
+	keys := map[string]bool{}
+	for k := range before {
+		keys[k] = true
 	}
 	for k := range now {
-		add(k)
+		keys[k] = true
 	}
-	for k := range before {
-		if _, ok := now[k]; !ok {
-			add(k)
+	var more, less float64
+	for k := range keys {
+		by := now[k].many - before[k].many
+		more, less = more+max(0, by), less+max(0, -by)
+	}
+	for k := range keys {
+		b, n := before[k], now[k]
+		if !surely(b, n, partSure) {
+			continue
+		}
+		if p := (part{address: k, before: b.many, now: n.many}); p.rose() {
+			p.share = (n.many - b.many) / more
+			rose = append(rose, p)
+		} else {
+			p.share = (b.many - n.many) / less
+			fell = append(fell, p)
 		}
 	}
-	slices.SortFunc(out, func(a, b part) int {
-		return cmp.Or(cmp.Compare(b.share, a.share), strings.Compare(a.address, b.address))
-	})
-	return out
+	for _, list := range [][]part{rose, fell} {
+		slices.SortFunc(list, func(a, b part) int {
+			return cmp.Or(cmp.Compare(b.share, a.share), strings.Compare(a.address, b.address))
+		})
+	}
+	return rose, fell
+}
+
+// told is the parts large enough beside the change by to be told one by
+// one.
+func told(parts []part, by float64) []part {
+	n := 0
+	for n < min(sendersTold, len(parts)) && math.Abs(parts[n].now-parts[n].before) >= partTold*by {
+		n++
+	}
+	return parts[:n]
 }
 
 // chainKey is a chain's key on growthepie from a finding's subject.
@@ -462,11 +506,12 @@ func chainKey(host, subject string) string {
 	return key
 }
 
-// How senders ended, for the log: it read the page, the node did not
-// answer, it gave too few transactions, or they did not move as the number
+// How senders ended, for the log: it read the page, or all of it that
+// sendersWait left time for, the node did not answer, it gave too few transactions, or they did not move as the number
 // did.
 const (
 	sendersRead      = "read"
+	sendersInPart    = "read in part"
 	sendersNoAnswer  = "no answer"
 	sendersFewRead   = "too few read"
 	sendersOtherwise = "moved otherwise"
@@ -478,7 +523,8 @@ const (
 // the week before, or else those of the finding's days against as many
 // before, as its title compares. how says how it ended, empty when the
 // finding is of no such number or the chain has no node here, and there is
-// a page only where it is sendersRead. Every answer is untrusted, read by code made for it, and the page gives only numbers,
+// a page only where it is sendersRead or sendersInPart. Every answer is
+// untrusted, read by code made for it, and the page gives only numbers,
 // addresses, and names held to their form.
 func senders(ctx context.Context, client *http.Client, host, kind, subject string, it store.Item, course Course) (page store.Linked, how string) {
 	c, ok := chainNodes[chainKey(host, subject)]
@@ -508,124 +554,162 @@ func senders(ctx context.Context, client *http.Client, host, kind, subject strin
 	if m := chainTold.FindStringSubmatch(it.Title); m != nil {
 		name = m[1]
 	}
-	if kind == "daa" {
-		before, now = accountsOf(before, now)
+	page, how = sendersPage(get, nodeAsker(post, cmp.Or(c.receipts, c.node), wait), c, name, w, before, now, kind == "daa", it)
+	if how == sendersRead && within.Err() != nil {
+		how = sendersInPart
 	}
-	return sendersPage(get, nodeAsker(post, cmp.Or(c.receipts, c.node), wait), c, name, w, before, now, kind == "daa", it)
+	return page, how
 }
 
-// windows is the two times whose blocks are compared, each long.
+// windows is the two times whose blocks are compared, each long. change is
+// how far the dashboard has the second off the first, and 0 where it was
+// not told.
 type windows struct {
 	now, before time.Time
 	long        time.Duration
+	change      float64
 }
 
 // windowsOf is the times a finding is read at.
 func windowsOf(it store.Item, course Course) windows {
-	day := it.At.UTC().Truncate(24 * time.Hour)
+	midnight := func(t time.Time) time.Time { return t.UTC().Truncate(24 * time.Hour) }
 	if course.Shape == CourseDay && !course.Day.IsZero() {
-		d := course.Day.UTC().Truncate(24 * time.Hour)
-		return windows{d, d.AddDate(0, 0, -week), 24 * time.Hour}
+		d := midnight(course.Day)
+		return windows{d, d.AddDate(0, 0, -week), 24 * time.Hour, course.change}
 	}
-	from := day.AddDate(0, 0, 1-week)
-	return windows{from, from.AddDate(0, 0, -max(week, movedDays(it))), week * 24 * time.Hour}
+	end := it.At
+	if !course.end.IsZero() {
+		end = course.end
+	}
+	from := midnight(end).AddDate(0, 0, 1-week)
+	return windows{from, from.AddDate(0, 0, -max(week, movedDays(it))), week * 24 * time.Hour, changeOf(it.Title)}
 }
 
+// day says one day is held against another.
+func (w windows) day() bool { return w.long <= 24*time.Hour }
+
+// said is the time that begins at from, "on 18 December 2026" or "from 9
+// December to 15 December 2026".
 func (w windows) said(from time.Time) string {
-	if w.long <= 24*time.Hour {
-		return from.Format("2 January 2006")
+	if w.day() {
+		return "on " + from.Format("2 January 2006")
 	}
-	return from.Format("2 January") + " to " + from.Add(w.long-time.Hour).Format("2 January 2006")
+	return "from " + from.Format("2 January") + " to " + from.Add(w.long-time.Hour).Format("2 January 2006")
 }
 
-// sendersPage is what the two samples say of who made the change.
+// sendersPage is what the two samples say of who made the change: the
+// contracts first, since what they were called held from one sample of Ink
+// to another while the accounts that stood first did not.
 func sendersPage(get func(string) ([]byte, error), ask nodeAsk, c chainNode, name string, w windows, before, now sampled, accountsOnly bool, it store.Item) (page store.Linked, how string) {
-	total := func(s sampled) tally { return s.counted(func(sent) string { return "all" })["all"] }
-	was, is := total(before).many, total(now).many
-	by := is - was
-	up := wentUp(it)
 	if max(len(before.txs), len(now.txs)) < sampleLeast || min(before.blocks, now.blocks) == 0 {
 		return store.Linked{}, sendersFewRead
 	}
-	if !surely(total(before), total(now), wholeSure) || by > 0 != up {
+	// pairs is the samples the contracts are counted in.
+	pairsBefore, pairsNow := before, now
+	if accountsOnly {
+		pairsBefore, pairsNow = onceEach(before, now, func(t sent) string { return t.From + called(t) })
+		before, now = onceEach(before, now, sender)
+	}
+	total := func(s sampled) tally { return s.counted(func(sent) string { return "all" })["all"] }
+	was, is := total(before).many, total(now).many
+	up := wentUp(it)
+	if !surely(total(before), total(now), wholeSure) || is > was != up {
 		return store.Linked{}, sendersOtherwise
 	}
-	if told, ok := changeOf(it.Title); ok && !accountsOnly && w.long > 24*time.Hour && was > 0 && math.Abs(by/was) < sampleShare*told {
+	// The accounts of a few blocks are those that send often, more than
+	// those of a day are, so how far they moved is another number than the
+	// dashboard's.
+	if !accountsOnly && w.change != 0 && was > 0 && (is/was-1)/w.change < sampleShare {
 		return store.Linked{}, sendersOtherwise
 	}
+	by := math.Abs(is - was)
 	m := said{thing: "transactions", moved: "rise", more: "more"}
+	if accountsOnly {
+		m.thing = "accounts"
+	}
 	if !up {
 		m.moved, m.more = "fall", "fewer"
 	}
-	accounts := changes(before.counted(sender), now.counted(sender), by)
-	contracts := changes(before.counted(called), now.counted(called), by)
-	few, sum := 0, 0.0
-	for few < min(sendersFew, len(accounts)) && sum < fewShare && accounts[few].share > 0 {
-		sum += accounts[few].share
-		few++
-	}
-	var b strings.Builder
-	switch {
-	case accountsOnly:
-		m.thing = "accounts"
-		fmt.Fprintf(&b, "%s has %s active accounts by its own blocks: in %s blocks of %s %s accounts sent a transaction, and in as many of %s %s.",
-			name, m.more, num.Thousands(before.blocks), w.said(w.before), num.Thousands(int(was)), w.said(w.now), num.Thousands(int(is)))
-	case sum >= fewShare:
-		fmt.Fprintf(&b, "%s made %s of the %s in transactions on %s.", accountsSaid(few), percent(min(1, sum)), m.moved, name)
-	default:
-		fmt.Fprintf(&b, "No few accounts made the %s in transactions on %s.", m.moved, name)
-		if few > 0 {
-			fmt.Fprintf(&b, " Those that surely sent %s, %s, made %s of it.", m.more, strings.ToLower(accountsSaid(few)), percent(sum))
+	rose, fell := changes(pairsBefore.counted(called), pairsNow.counted(called))
+	var callers []part
+	if !accountsOnly {
+		more, less := changes(before.counted(sender), now.counted(sender))
+		if callers = more; !up {
+			callers = less
 		}
 	}
-	if !accountsOnly {
-		fmt.Fprintf(&b, " %s blocks of %s and %s of %s, spread over the days, were read from %s itself: about %s transactions in the days before and %s in these, %s %s.",
-			num.Thousands(before.blocks), w.said(w.before), num.Thousands(now.blocks), w.said(w.now), name, about(was), about(is), about(math.Abs(by)), m.more)
-	}
+	single, more, less := told(callers, by), told(rose, by), told(fell, by)
 	side := now
 	if !up {
 		side = before
 	}
-	top := accounts[:min(few, sendersTold)]
-	if accountsOnly {
-		top = nil
-	}
-	what := contracts[:min(len(contracts), sendersTold)]
-	for i, a := range what {
-		if a.share < contractShare {
-			what = what[:i]
-			break
-		}
-	}
-	names := namesFor(get, c, side, top, what)
-	did := outcomesText(ask, get, c, before, now, m)
-	if len(top) == 0 && len(what) == 0 && did == "" {
+	var names calledNames
+	var did string
+	atOnce(func() { names = namesFor(get, c, side, single, slices.Concat(more, less)) }, func() { did = outcomesText(ask, get, c, before, now, m) })
+	if len(single) == 0 && len(more) == 0 && len(less) == 0 && did == "" {
 		return store.Linked{}, sendersOtherwise
+	}
+
+	var b strings.Builder
+	if w.day() {
+		fmt.Fprintf(&b, "This is about one day, %s, which made most of the %s, and not about the whole week. ", w.now.Format("2 January 2006"), m.moved)
+	}
+	if accountsOnly {
+		fmt.Fprintf(&b, "%s accounts sent a transaction in %s blocks of %s itself %s, against %s in as many blocks %s.",
+			num.Thousands(int(is)), num.Thousands(now.blocks), name, w.said(w.now), num.Thousands(int(was)), w.said(w.before))
+	} else {
+		fmt.Fprintf(&b, "%s had about %s transactions %s, against about %s %s, %s %s. This and all below is worked out from %s and %s of its own blocks, spread over the days.",
+			name, about(is), w.said(w.now), about(was), w.said(w.before), about(by), m.more, num.Thousands(now.blocks), num.Thousands(before.blocks))
+	}
+	lists := []struct {
+		head, way string
+		parts     []part
+	}{{"Called more than before", "rose", more}, {"Called less than before", "fell", less}}
+	if !up {
+		slices.Reverse(lists)
+	}
+	for _, l := range lists {
+		if len(l.parts) == 0 {
+			continue
+		}
+		b.WriteString("\n" + l.head + ", the largest change first:")
+		for i, a := range l.parts {
+			s := pairsNow
+			if !a.rose() {
+				s = pairsBefore
+			}
+			fmt.Fprintf(&b, " %d. %s: %s, %s of all that %s", i+1, names.called(a.address), m.against(a), percent(a.share), l.way)
+			if !accountsOnly {
+				fmt.Fprintf(&b, ", from %s in the blocks read", plural(sendersTo(s, a.address), "account"))
+			}
+			b.WriteString(".")
+		}
 	}
 	if did != "" {
 		b.WriteString("\n" + did)
 	}
-	if len(top) > 0 {
-		b.WriteString("\nThe accounts, the largest part first:")
-		for i, a := range top {
-			fmt.Fprintf(&b, " %d. %s: %s transactions, %s, %s of the %s. %s", i+1, shortened(a.address), about(a.now), had(a.before), percent(a.share), m.moved, names.did(side, a.address))
+	if len(callers) > 0 {
+		sum, way := 0.0, "rose"
+		for _, a := range callers {
+			sum += a.share
+		}
+		if !up {
+			way = "fell"
+		}
+		fmt.Fprintf(&b, "\n%s surely sent %s than before, %s of all that %s.", accountsSaid(len(callers)), m.more, percent(sum), way)
+		for i, a := range single {
+			fmt.Fprintf(&b, " %d. %s: %s. %s", i+1, a.address, m.against(a), names.did(side, a.address))
 			if s := handled(ask, c, side, a.address); s != "" {
 				b.WriteString(" " + s)
 			}
 		}
 	}
-	if len(what) > 0 {
-		b.WriteString("\nWhere the transactions went, the largest part first:")
-		for i, a := range what {
-			fmt.Fprintf(&b, " %d. %s: %s %s, %s, %s of the %s", i+1, names.called(a.address), about(a.now), m.thing, had(a.before), percent(a.share), m.moved)
-			if !accountsOnly {
-				fmt.Fprintf(&b, ", from %s in the blocks read", plural(sendersTo(side, a.address), "account"))
-			}
-			b.WriteString(".")
-		}
+	first := slices.Concat(more, less, single)
+	if !up {
+		first = slices.Concat(less, more, single)
 	}
 	link := c.explorer
-	if first := slices.Concat(top, what); len(first) > 0 {
+	if len(first) > 0 {
 		link += "/address/" + first[0].address
 	}
 	return store.Linked{
@@ -636,25 +720,28 @@ func sendersPage(get func(string) ([]byte, error), ask nodeAsk, c chainNode, nam
 }
 
 // about is a number worked out from a sample, held to two figures, since
-// it is no more exact than that, and no where the blocks read hold none.
+// it is no more exact than that, so x is above 0.
 func about(x float64) string {
-	if x <= 0 {
-		return "no"
-	}
 	p := math.Pow(10, math.Floor(math.Log10(x))-1)
 	return num.Words(math.Round(x/p) * p)
 }
 
-// had is how many there were of something before.
-func had(x float64) string {
-	if x <= 0 {
-		return "none before"
-	}
-	return about(x) + " before"
-}
-
 // said is the words of a page: what it counts, and which way it moved.
 type said struct{ thing, moved, more string }
+
+// against is how many there were in the days of the finding, and before.
+// None in the blocks read is said as that and no more: an account of
+// Gnosis Chain with none in 40 blocks of a week had some in 80 others.
+func (m said) against(p part) string {
+	was, is := "about "+about(p.before)+" before", "about "+about(p.now)+" "+m.thing
+	if p.before <= 0 {
+		was = "none in the earlier blocks read"
+	}
+	if p.now <= 0 {
+		is = "no " + m.thing + " in the blocks read"
+	}
+	return is + ", against " + was
+}
 
 func accountsSaid(n int) string {
 	if n == 1 {
@@ -676,17 +763,17 @@ func wentUp(it store.Item) bool {
 	return !it.Quiet
 }
 
-// accountsOf is the two samples with one transaction of each account, the
-// first read, of as many blocks of each: how many accounts a sample holds
-// grows with its blocks, but not evenly, since many send more than once.
-func accountsOf(before, now sampled) (was, is sampled) {
+// onceEach is the two samples with one transaction of each key, the first
+// read, of as many blocks of each: how many accounts a sample holds grows
+// with its blocks, but not evenly, since many send more than once.
+func onceEach(before, now sampled, key func(sent) string) (was, is sampled) {
 	blocks := min(before.blocks, now.blocks)
 	one := func(s sampled) sampled {
 		out := sampled{blocks: blocks, each: 1}
 		seen := map[string]bool{}
 		for i, t := range s.txs {
-			if s.block[i] < blocks && !seen[t.From] {
-				seen[t.From] = true
+			if k := key(t); s.block[i] < blocks && !seen[k] {
+				seen[k] = true
 				out.txs, out.block = append(out.txs, t), append(out.block, s.block[i])
 			}
 		}
@@ -695,14 +782,20 @@ func accountsOf(before, now sampled) (was, is sampled) {
 	return one(before), one(now)
 }
 
-// changeOf is the change a finding's title tells, a share.
-func changeOf(title string) (float64, bool) {
+// changeOf is the change a finding's title tells, a share, 0 for none.
+func changeOf(title string) float64 {
 	m := changeTold.FindStringSubmatch(title)
 	if m == nil {
-		return 0, false
+		return 0
 	}
 	f, err := strconv.ParseFloat(strings.ReplaceAll(m[2], ",", ""), 64)
-	return f / 100, err == nil
+	if err != nil {
+		return 0
+	}
+	if m[1] == "down" {
+		f = -f
+	}
+	return f / 100
 }
 
 // sendersTo is how many accounts of a sample called a contract.
@@ -781,16 +874,16 @@ func madeBy(s sampled, from string) (to, by map[string]int) {
 // called is what a contract or account called is said as.
 func (n calledNames) called(address string) string {
 	if t := n.tokens[address]; t != "" {
-		return "the token " + t + " (" + shortened(address) + ")"
+		return "the token " + t + " (" + address + ")"
 	}
 	if c, ok := n.code[address]; ok {
-		s := c.name() + " (" + shortened(address) + "), the name of its verified code on Sourcify"
+		s := c.name() + " (" + address + "), the name of its verified code on Sourcify"
 		if c.behind() != "" {
 			s += ", a proxy for the code of " + c.behind()
 		}
 		return s
 	}
-	return shortened(address)
+	return address
 }
 
 // did is what the transactions of an account did, by where they went and
@@ -827,9 +920,6 @@ func (n calledNames) did(s sampled, from string) string {
 	return out + "."
 }
 
-// shortened is an address as an explorer shortens it.
-func shortened(address string) string { return address[:6] + "…" + address[len(address)-4:] }
-
 // receiptsOf looks up the receipts of up to most of the transactions,
 // spread over all of them, each with its transaction.
 func receiptsOf(ask nodeAsk, c chainNode, txs []sent, most int) (of []sent, read []receipt) {
@@ -842,7 +932,7 @@ func receiptsOf(ask nodeAsk, c chainNode, txs []sent, most int) (of []sent, read
 			params = append(params, `["`+t.Hash+`"]`)
 		}
 	}
-	asks := slices.Collect(slices.Chunk(params, receiptsAsk))
+	asks := slices.Collect(slices.Chunk(params, max(receiptsAsk, c.batch)))
 	got := make([][]json.RawMessage, len(asks))
 	together(len(asks), sampleAtOnce, func(i int) { got[i] = ask("eth_getTransactionReceipt", asks[i]) })
 	for i, raw := range slices.Concat(got...) {
@@ -854,17 +944,19 @@ func receiptsOf(ask nodeAsk, c chainNode, txs []sent, most int) (of []sent, read
 	return of, read
 }
 
-// tradeEvent is the names of the events the exchanges log at a trade.
-var tradeEvent = regexp.MustCompile(`(?i)swap|exchange|trade|fill`)
+// tradeEvent is the names of the events exchanges log at a trade, whole,
+// since a name with one of these words in it is often no trade, like
+// SwapFeeUpdated, ExchangeRateUpdated or FilledRelay.
+var tradeEvent = regexp.MustCompile(`^(?i:(log_?)?swap(ped|executed)?|token(s_?swapped|swap|exchange|exchangeunderlying)|exchanged?|(log)?trade|(rfq|limit)?orderfilled|ordersmatched)$`)
 
 // The outcomes of a transaction, in the words the page has for them, the
 // first that fits.
 const (
 	outFailed = "failed"
 	outTraded = "traded on an exchange"
-	outTokens = "moved tokens with no trade"
+	outTokens = "moved tokens and logged no trade by a name known"
 	outEther  = "only sent the chain's own coin"
-	outNone   = "went through and left no event, so they moved no token"
+	outNone   = "went through and left no event, so no standard token moved"
 	outOther  = "did something else"
 )
 
@@ -897,11 +989,11 @@ func outcomesOf(of []sent, read []receipt, events map[string]string) (outs, toke
 			outs[outFailed]++
 		case trade:
 			outs[outTraded]++
-		case len(moved) > 0 && (value == "" || function(of[i]) != ""):
+		case len(moved) > 0 && len(events) > 0 && (value == "" || function(of[i]) != ""):
 			outs[outTokens]++
 		case value != "" && function(of[i]) == "":
 			outs[outEther]++
-		case left == 0:
+		case left == 0 && value == "":
 			outs[outNone]++
 		default:
 			outs[outOther]++
@@ -917,8 +1009,8 @@ func outcomesText(ask nodeAsk, get func(string) ([]byte, error), c chainNode, be
 	var of [2][]sent
 	var read [2][]receipt
 	both := [2]sampled{before, now}
-	atOnce(func() { of[0], read[0] = receiptsOf(ask, c, both[0].txs, receiptsRead) }, func() { of[1], read[1] = receiptsOf(ask, c, both[1].txs, receiptsRead) })
-	if min(len(read[0]), len(read[1])) < receiptsRead/3 {
+	atOnce(func() { of[0], read[0] = receiptsOf(ask, c, both[0].txs, c.enough(receiptsRead)) }, func() { of[1], read[1] = receiptsOf(ask, c, both[1].txs, c.enough(receiptsRead)) })
+	if min(len(read[0]), len(read[1])) < c.enough(receiptsRead)/3 {
 		return ""
 	}
 	seen := map[string]int{}
@@ -942,26 +1034,29 @@ func outcomesText(ask nodeAsk, get func(string) ([]byte, error), c chainNode, be
 		}
 		return m
 	}
-	by := float64(len(now.txs))*now.each - float64(len(before.txs))*before.each
-	did := changes(stands(was, 0), stands(is, 1), by)
+	b, n := stands(was, 0), stands(is, 1)
+	by := math.Abs(float64(len(now.txs))*now.each - float64(len(before.txs))*before.each)
+	rose, fell := changes(b, n)
 	var parts []string
-	none := false
-	for _, o := range did {
-		if o.share < outcomeTold || o.address == outOther {
-			continue
+	for _, o := range slices.Concat(rose, fell) {
+		if d := math.Abs(o.now - o.before); d >= partTold*by && o.address != outOther {
+			more := "more"
+			if !o.rose() {
+				more = "fewer"
+			}
+			had := "none of the earlier ones read"
+			if o.before > 0 {
+				had = "about " + about(o.before) + " before"
+			}
+			parts = append(parts, fmt.Sprintf("%s %s %s, against %s", about(d), more, o.address, had))
 		}
-		none = none || o.address == outNone && o.share >= fewShare
-		parts = append(parts, fmt.Sprintf("%s %s %s, %s", about(math.Abs(o.now-o.before)), m.more, o.address, had(o.before)))
 	}
 	if len(parts) == 0 {
 		return ""
 	}
-	out := fmt.Sprintf("What the %s did, worked out from the receipts of %d transactions: about %s.", m.thing, len(read[0])+len(read[1]), strings.Join(parts, ". About "))
-	if none {
-		out += " A call that goes through and leaves nothing is what a bot often makes when it looks for a trade and finds none."
-	}
+	out := fmt.Sprintf("What the %s did, by the receipts of %d transactions: about %s.", m.thing, len(read[0])+len(read[1]), strings.Join(parts, ". About "))
 	tokens, share := tokensIs, len(read[1])
-	if by < 0 {
+	if m.more == "fewer" {
 		tokens, share = tokensWas, len(read[0])
 	}
 	list := mostFirst(tokens)
@@ -990,8 +1085,9 @@ func feeOf(topics []string) bool {
 }
 
 // handled says of an account whether its transactions took tokens from
-// many addresses to one, as emptying wallets does, or from one to many, as
-// a payout does.
+// many addresses to one, or from one to many. It never says why: many
+// wallets emptied into one and an exchange that gathers what was paid in
+// look the same.
 func handled(ask nodeAsk, c chainNode, s sampled, from string) string {
 	var own []sent
 	for _, t := range s.txs {
@@ -1026,12 +1122,12 @@ func handled(ask nodeAsk, c chainNode, s sampled, from string) string {
 		many, one map[string]int
 		says      string
 	}{
-		{givers, takers, "In %d of them looked up, tokens went from %d different addresses, nearly all into one, %s, as when many wallets are emptied into one."},
-		{takers, givers, "In %d of them looked up, tokens went to %d different addresses, nearly all out of one, %s, as in a payout to many."},
+		{givers, takers, "In %d of them looked up, tokens went from %d different addresses, nearly all into one, %s."},
+		{takers, givers, "In %d of them looked up, tokens went to %d different addresses, nearly all out of one, %s."},
 	} {
 		top := mostFirst(way.one)[0]
 		if 4*len(way.many) >= 3*with && 4*way.one[top] >= 3*with {
-			return fmt.Sprintf(way.says, with, len(way.many), shortened("0x"+top[26:]))
+			return fmt.Sprintf(way.says, with, len(way.many), "0x"+top[26:])
 		}
 	}
 	return ""
