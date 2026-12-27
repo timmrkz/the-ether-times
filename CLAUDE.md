@@ -463,8 +463,8 @@ messages, pull request text, code comments and chat replies.
   and only where it earns its place on that one thing, like why a run
   failed or what a count means. Nothing is said in hover alone: it is on
   screen or behind a mark. `frontend/src/components/hover.test.ts` fails
-  on a new `title`, and allows only a frame's own, which shows nothing,
-  and the head of `Confirm.svelte` and `Bar.svelte`, which they draw.
+  on a new `title`, a frame's own too, and allows only the head of
+  `Confirm.svelte` and `Bar.svelte`, which they draw.
 - **A button fits the words it shows.** It is as wide as its words and
   `--control-pad` on either side, from `frontend/src/app.css`, never a
   width of its own. When its words change, Check again to Checking, its
