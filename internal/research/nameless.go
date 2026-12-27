@@ -42,7 +42,7 @@ var nobody = func() map[string]bool {
 // nameless says that question asks for names and the fact f gives none it did
 // not have itself, so f does not answer it, whatever the model ties to it:
 // "users can send JPYSC to self-custody wallets" closed which wallets take it,
-// report of 26 December 2026, issue 640. In doubt it names one, since a right
+// report of 26 December 2026. In doubt it names one, since a right
 // answer refused is lost: a line in the capitals of a headline does, and so
 // does the first word of a sentence other news does not write small, see
 // usage.everyday.

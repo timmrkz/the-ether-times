@@ -85,10 +85,10 @@ Read from their report of 24 December, with the code of that day:
   A question that asks which wallets, banks, clients or another kind of thing
   that each has a name, and nothing else, is closed by no sentence without one
   the question does not have itself, `nameless`. In doubt a word is a name.
-  Of the 11 such questions research tied a fact to by 27 December,
-  it opens again who the four unnamed institutions of a trust are, and of the
-  answers it kept back every one names nobody. An answer that names the
-  wrong ones still closes a question.
+  On the 12 such questions research tied a fact to by 27 December it keeps 5
+  facts back, none of which names one, and opens one question again, who the
+  four unnamed institutions of a trust are. An answer that names the wrong
+  ones still closes a question.
 - **A full file makes room for the note.** The file holds 30 facts, and after
   a first research each of them answers something, so what a second one read
   for a note written since was cut, 17 facts on the Bank of Japan. What
