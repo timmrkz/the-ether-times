@@ -84,9 +84,10 @@ func partOf(pages iter.Seq[Page]) *Part {
 	// for the next, so a build of 15,000 items makes two maps rather
 	// than two each.
 	counts, wrote := map[string]int{}, map[string][2]bool{}
-	// named is how often the pages name each word, as they write it: put in
-	// small letters each time it would be made again for every name.
-	named := map[string]ways{}
+	// named is in how many pages each word is a name, as they write it: put in
+	// small letters each time it would be made again for every name. here is one
+	// page's, emptied for the next.
+	here, named := map[string]ways{}, map[string]ways{}
 	for pg := range pages {
 		if pg.Link == "" || seen[pg.Link] {
 			continue
@@ -108,7 +109,7 @@ func partOf(pages iter.Seq[Page]) *Part {
 		p.pages = append(p.pages, pg)
 		p.lens = append(p.lens, n)
 		p.total += n
-		p.write(pg, wrote, named)
+		p.write(pg, wrote, here, named)
 		for w, c := range counts {
 			p.terms[w] = append(p.terms[w], posting{page: at, count: c})
 		}
@@ -125,7 +126,7 @@ func partOf(pages iter.Seq[Page]) *Part {
 // write counts how pg writes its words. wrote is one page's, whether it
 // writes a word small and whether with a capital, emptied for the next, and
 // named is added to, see partOf.
-func (p *Part) write(pg Page, wrote map[string][2]bool, named map[string]ways) {
+func (p *Part) write(pg Page, wrote map[string][2]bool, here, named map[string]ways) {
 	clear(wrote)
 	for _, text := range [...]string{pg.Title, pg.Text} {
 		for w := range strings.FieldsFuncSeq(text, notLetter) {
@@ -149,13 +150,24 @@ func (p *Part) write(pg Page, wrote map[string][2]bool, named map[string]ways) {
 		}
 		p.written[w] = n
 	}
+	// A page counts once for each name, or a post that says "this ERC" twenty
+	// times would outweigh all the others.
+	clear(here)
 	for name, byItself := range namesIn(pg.Text) {
-		n := named[name]
+		n := here[name]
 		n.named++
 		if byItself {
 			n.alone++
 		}
-		named[name] = n
+		here[name] = n
+	}
+	for name, n := range here {
+		in := named[name]
+		in.named++
+		if n.alone*2 >= n.named {
+			in.alone++
+		}
+		named[name] = in
 	}
 }
 

@@ -627,39 +627,48 @@ model, or for an answer that is mostly empty space.
 
 27 December 2026. The drafts of a story on one draft ERC gave a false reason:
 the one another standard, ERC-8547, gives for itself. The app took ERC for a
-name of the story, so every page on any ERC counted as about it, and ten
-pages of other standards were read.
+name of the story, so every page on any ERC counted as about it, and 17 such
+pages were read.
 
-- How other news writes a word says this too. The archive counts how often a
-  word is a name in a sentence, and how often it is one by itself, with no name
-  at its side, none it is of and no number on it. One that stands by itself in
-  less than one in six is a part of names, and no page is about the story for
+- How other news writes a word says this too. The archive counts on how many
+  pages a word is a name in a sentence, and on how many it is one by itself at
+  least every other time: with no name at its side, none it is of, no number on
+  it, and not as a kind of thing, this ERC. One by itself on less than one page
+  in six is a part of names, a loose word, and no page is about the story for
   it alone. No list of words is kept.
+- A page counts once, so one post that says ERC forty times changes little. A
+  word is judged only once 20 pages name it.
 - It is counted in sentences only, since a headline writes every word with a
-  capital, and only where a word is a name 20 times or more.
+  capital.
 - The whole name still counts, Tornado Cash, and so do its other words, the
-  Japan of the Bank of Japan. A story with no name but such a word keeps it.
+  Japan of the Bank of Japan. A story with no name but such a word keeps it,
+  before the chain it is on.
+- Without South, South Korean banks had no South Korea, so a people is now its
+  land for Korean as it was for Russian.
 
-| Word | Names in the report | By itself |
+| Word | Pages that name it | By itself |
 | --- | ---: | ---: |
-| South | 88 | 0 % |
-| Tornado | 31 | 3 % |
-| Act | 190 | 7 % |
-| ERC | 223 | 10 % |
-| Bank | 188 | 13 % |
-| EIP | 1329 | 14 % |
-| PancakeSwap | 35 | 20 % |
-| Korea | 132 | 29 % |
-| Aave | 249 | 38 % |
-| Coinbase | 364 | 78 % |
+| South | 63 | 0 % |
+| Act | 137 | 6 % |
+| EIP | 511 | 10 % |
+| ERC | 110 | 11 % |
+| Bank | 119 | 12 % |
+| BNB | 84 | 26 % |
+| Korea | 85 | 31 % |
+| Aave | 112 | 44 % |
+| Coinbase | 170 | 78 % |
 
-Tried on the 145 stories of the report of 27 December that had been
-researched: the names of 22 change, each by losing a word like these.
+Tried on the report of 27 December, 145 stories researched and the first
+3,000 letters of 886 pages read for them. The names of 19 stories change, each
+by losing a word like these. 22 pages no longer count: 17 on other standards,
+of the draft ERC, and 5 of three other stories, two of which are near their
+story.
 
-A page read before this is not read again, so a sentence kept as the reason
-loses that at the next Research where its page no longer counts as about the
-story, by its words, its link and how it was found. Of the 12 reasons in that
-report one goes, the false one.
+A page read before this is not read again. So Research takes every fact out of
+the file whose page only a loose word let in, by what the file keeps of the
+page, and tells the background again. In that report this takes 16 facts of
+other standards from the one story, the false reason among them, and nothing
+from any other.
 
 What was tried first and not built: leaving out every fact of a page that
 names a thing the story never does. On 110 pages of 25 to 27 December it left

@@ -60,7 +60,7 @@ func TestAStoryIsAboutTheNamesOfItsHeadline(t *testing.T) {
 // 2026 write a word: in how many in small letters and in how many with a
 // capital.
 func written(word string) ways {
-	n := map[string][2]int{
+	n := map[string][2]int32{
 		"world": {96, 32}, "swarm": {5, 2}, "another": {295, 21}, "sells": {22, 7}, "largest": {170, 6}, "creditor": {6, 1},
 		"genesis": {70, 11}, "trading": {364, 75}, "median": {38, 11}, "digital": {212, 87}, "galaxy": {0, 21}, "bitgo": {0, 12},
 		"base": {246, 171}, "curve": {108, 25}, "panoptic": {0, 5}, "tokenized": {144, 66}, "gold": {29, 14}, "pauses": {31, 2},
@@ -465,7 +465,7 @@ func TestANameStandsByItselfOrIsAPartOfAnother(t *testing.T) {
 		text string
 		want string
 	}{
-		{"This draft builds on ERC-8004 and on another ERC for agents.", "ERC:no ERC:yes"},
+		{"This draft builds on ERC-8004 and on another ERC for agents.", "ERC:no ERC:no"},
 		{"In the vote the Senate rejected the CLARITY Act in September.", "Senate:yes CLARITY:no Act:no September:yes"},
 		{"A pilot by the Bank of Japan and the Bank of the West runs now.", "Bank:no Japan:yes Bank:no West:yes"},
 		{"It runs on Base, Arbitrum and Optimism's mainnet since May.", "Base:yes Arbitrum:yes Optimism:yes May:yes"},
@@ -494,6 +494,32 @@ func ercs() *Archive {
 			Text: fmt.Sprintf("Its authors say that ERC-%d helps wallets. They wrote that the court of Kleros could use it.", 8000+n)})
 	}
 	return ArchiveFrom(slices.Values(briefs(out)), nil)
+}
+
+// How often a word stands by itself says whether it is more than a part of
+// names, and one post says it once, however often it writes the word. A word
+// few pages name says nothing yet.
+func TestAWordHardlyEverAloneIsLoose(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		alone, named int32
+		want         bool
+	}{{0, 20, true}, {0, 19, false}, {9, 60, true}, {10, 60, false}, {0, 0, false}} {
+		if got := usage(func(string) ways { return ways{alone: c.alone, named: c.named} }).loose("ERC"); got != c.want {
+			t.Errorf("a name by itself on %d of %d pages is loose: %v, want %v", c.alone, c.named, got, c.want)
+		}
+	}
+	post := store.Item{ID: "p", URL: "https://news.example/post", Title: "A post", Text: strings.Repeat("They say that ERC is good. ", 40) + "It is, says Kleros, by ERC-8000. "}
+	a := ercs()
+	a.parts = append(a.parts, ItemsOf(store.Brief{Items: []store.Item{post}}))
+	if got := a.usage("ERC"); got.named != 31 || got.alone != 1 || !usage(a.usage).loose("ERC") {
+		t.Errorf("after a post that says ERC 40 times it is written %+v, want it once by itself on 31 pages", got)
+	}
+	// A page that says it now and then is not one that has it by itself.
+	a.parts = append(a.parts, ItemsOf(store.Brief{Items: []store.Item{{ID: "q", URL: "https://news.example/q", Title: "A page", Text: "They say that ERC-1 is good. They say that ERC-2 is good. They say that ERC is good."}}}))
+	if got := a.usage("ERC"); got.named != 32 || got.alone != 1 {
+		t.Errorf("after a page that says ERC by itself once in three it is written %+v, want it by itself on 1 of 32", got)
+	}
 }
 
 // A word that is only ever a part of names tells no page of the story: for
@@ -525,32 +551,98 @@ func TestAPartOfNamesTellsNoPageOfTheStory(t *testing.T) {
 			t.Errorf("facts %+v, want one of the other ERC: %v", res.Facts, len(c.want) > 1)
 		}
 	}
-	// A file from before the update keeps no such reason once Research is
-	// pressed again, though it finds nothing new, and keeps one that is the
-	// story's.
-	for page, want := range map[string]bool{own: true, other: false} {
-		before, _ := aboutIn(t, s, []store.Item{it}, read, nil, 1, nil)
-		for i := range before.Facts {
-			if f := &before.Facts[i]; f.Page == page {
-				f.Joins = store.JoinsReason
-				before.Bridges = []store.Bridge{{Words: "It is written because agents have no way to prove it.", Page: page, Reason: true, Fact: f.ID}, {Words: "The Swarm Meeting Protocol keeps the minutes of agents.", Page: own}}
-				why := slices.IndexFunc(before.Questions, func(q store.Question) bool { return q.Reason })
-				before.Questions[why].State, before.Questions[why].Answer = store.QuestionAnswered, []int{f.ID}
+	for _, c := range []struct{ headline, text, names, beside string }{
+		{"Every ERC gets a number", "Now every ERC gets a number.", "ERC", ""},
+		{"Kleros writes an ERC", "The court of Kleros writes an ERC.", "Kleros", ""},
+		// The chain it is on does not take the place of the loose name.
+		{"An ERC for agents goes live on Base", "It is an ERC for agents. The ERC is live on Base now.", "ERC", ""},
+		// Nor does the word come back as one of the names beside.
+		{"Kleros writes an ERC", "Kleros writes an ERC. The ERC needs Solidity. It is an ERC with Solidity, and Solidity is short.", "Kleros", "Solidity"},
+	} {
+		if got := subjectOf(c.headline, c.text, false, ercs().usage); strings.Join(got.names, " ") != c.names || strings.Join(got.beside, " ") != c.beside {
+			t.Errorf("%q is about %q beside %q, want %q beside %q", c.headline, got.names, got.beside, c.names, c.beside)
+		}
+	}
+	if got := subjectOfTerms([]string{"Kleros", "ERC"}, ercs().usage); !slices.Equal(got.names, []string{"Kleros"}) {
+		t.Errorf("a question on Kleros and an ERC is about %q, want Kleros", got.names)
+	}
+	if got := subjectOfTerms([]string{"ERC"}, ercs().usage); !slices.Equal(got.names, []string{"ERC"}) {
+		t.Errorf("a question on ERC alone is about %q, want ERC", got.names)
+	}
+}
+
+// A file from before the app knew a loose word loses every fact of the pages
+// only that word let in, once Research is pressed again, and nothing told from
+// them stays: the drafts of one draft ERC told the motive of another. A page
+// that names the story, one its item, its note or its maker's own page led to,
+// and one the file cannot tell about stay.
+func TestResearchAgainTakesOutWhatALooseWordLetIn(t *testing.T) {
+	t.Parallel()
+	const own, other = "https://forum.example/t/swarm-meeting-protocol", "https://news.example/erc-8547"
+	const motive = "ERC-8004 gives agents an identity, but no standard way to prove their own history."
+	it := store.Item{ID: "a", URL: own, Title: "Draft ERC: Swarm Meeting Protocol for open meetings", Text: "This draft ERC says how agents hold a meeting. The Swarm Meeting Protocol keeps its minutes."}
+	fact := func(page, quote, before, beside string) store.Fact {
+		return store.Fact{ID: 2, Page: page, Quote: quote, Before: before, Beside: beside, Joins: store.JoinsReason, Kind: KindNews}
+	}
+	for _, c := range []struct {
+		name string
+		fact store.Fact
+		lead store.Lead
+		note string
+		// stays says the fact is still in the file.
+		stays bool
+	}{
+		{"another standard", fact(other, motive, "", ""), store.Lead{}, "", false},
+		{"its sentence before names the story", fact(other, motive, "The Swarm Meeting Protocol answers this ERC.", ""), store.Lead{}, "", true},
+		{"what it stands beside names the story", fact(other, motive, "", "The Swarm Meeting Protocol answers this ERC."), store.Lead{}, "", true},
+		{"its link names the story", fact("https://news.example/meeting-protocol", motive, "", ""), store.Lead{}, "", true},
+		{"cited by the item", fact("https://github.com/ethereum/ERCs/pull/1", motive, "", ""), store.Lead{From: own}, "", true},
+		{"found at its place", fact(other, motive, "", ""), store.Lead{Why: FromPlace}, "", true},
+		{"linked in the note", fact(other, motive, "", ""), store.Lead{}, "See " + other, true},
+		{"names what the news of the day is of", fact(other, "The ERC was written after Frax asked for it.", "", ""), store.Lead{}, "", true},
+		{"nothing says why it was let in", fact("https://news.example/1", "Agents have no way to prove their own history.", "", ""), store.Lead{}, "", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			before := store.Research{Runs: 1, NoteWay: noteWay, Note: c.note, Core: "Agents hold meetings.", Background: "Old.", Sides: []store.Side{{Who: "Its authors", Says: "Agents cannot prove it.", Facts: []int{2}}},
+				Facts:     []store.Fact{{ID: 1, Page: own, Quote: "This draft ERC says how agents hold a meeting.", Kind: KindNews}, c.fact},
+				Bridges:   []store.Bridge{{Words: "It is written because agents cannot prove it.", Page: c.fact.Page, Reason: true, Fact: 2}},
+				Questions: []store.Question{{ID: 1, Text: "Why did this happen, and why now?", Reason: true, State: store.QuestionAnswered, Answer: []int{2}}, {ID: 2, Text: "Who?", Own: true, State: store.QuestionAnswered, Answer: []int{1, 2}}},
+				Trail:     []store.Read{{Link: c.fact.Page, Facts: 1, Lead: &c.lead}}}
+			st := newState(&before, store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title, Note: c.note}, []store.Item{it}, nil, ercs().usage)
+			st.dayOf = subject{names: []string{"Frax"}}
+			st.disown()
+			_, why := before.Why()
+			if got := len(before.Facts) == 2; got != c.stays || why != c.stays || (before.Background == "Old.") != c.stays || (len(before.Sides) == 1) != c.stays || before.Untold == c.stays || before.Trail[0].Other == c.stays {
+				t.Fatalf("the fact stays: %v, the reason: %v, want %v, in %+v", got, why, c.stays, before)
 			}
-		}
-		again := s
-		again.Research = &before
-		res, _ := aboutIn(t, again, []store.Item{it}, read, nil, 1, ercs())
-		q := slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.Reason })
-		if _, ok := res.Why(); ok != want || len(res.Facts) != 2 || (res.Questions[q].State == store.QuestionAnswered) != want {
-			t.Errorf("researched again, a reason of %s is held: %v, want %v, with %+v and facts %+v", page, ok, want, res.Questions[q], res.Facts)
-		}
+			if q := before.Questions; (q[0].State == store.QuestionAnswered) != c.stays || q[1].State != store.QuestionAnswered || slices.Contains(q[1].Answer, 2) != c.stays {
+				t.Errorf("the questions are %+v", q)
+			}
+			if file := stories.ResearchFile(&before); strings.Contains(file, c.fact.Quote) != c.stays {
+				t.Errorf("the drafts are given\n%s", file)
+			}
+		})
 	}
-	if got := subjectOf("Every ERC gets a number", "Now every ERC gets a number.", false, ercs().usage); !slices.Contains(got.names, "ERC") {
-		t.Errorf("a story on every ERC is about %q, want ERC", got.names)
+
+	// A whole run does it, though it finds nothing new.
+	read := pages{own: {Title: it.Title, Text: it.Text, Links: []string{other}}, other: {Title: "ERC-8547: Attestations of agents", Text: motive}}
+	s := store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}
+	was, _ := aboutIn(t, s, []store.Item{it}, read, nil, 1, nil)
+	s.Research = &was
+	res, given := aboutIn(t, s, []store.Item{it}, read, nil, 1, ercs())
+	if before, after := stories.ResearchFile(&was), stories.ResearchFile(&res); !strings.Contains(before, motive) || strings.Contains(after, motive) || slices.Contains(given, other) {
+		t.Errorf("researched again with %q read, the drafts are given\n%s", given, after)
 	}
-	if got := subjectOf("Kleros writes an ERC", "The court of Kleros writes an ERC.", false, ercs().usage); !slices.Equal(got.names, []string{"Kleros"}) {
-		t.Errorf("a story on Kleros is about %q, want Kleros alone", got.names)
+}
+
+// A people is its land: with South a loose word, a story on South Korean banks
+// lost five pages on the rules of South Korea.
+func TestAPeopleIsItsLand(t *testing.T) {
+	t.Parallel()
+	s := subject{names: []string{"South Korean"}}
+	if !s.in("South Korea proposes rules", "https://news.example/1", "Banks would own them.") || s.in("South Africa proposes rules", "https://news.example/2", "Banks would own them.") {
+		t.Error("a story on South Korean banks is not about South Korea, or about South Africa")
 	}
 }
 
@@ -890,7 +982,7 @@ func FuzzSubject(f *testing.F) {
 		// Every other word is an everyday one, and every third is only ever
 		// a part of names.
 		s := subjectOf(headline, text, finding, func(w string) ways {
-			return ways{small: 2 * (len(w) % 2), capital: 2, named: oftenNamed, alone: oftenNamed * (len(w) % 3)}
+			return ways{small: int32(2 * (len(w) % 2)), capital: 2, named: oftenNamed, alone: int32(oftenNamed * (len(w) % 3))}
 		})
 		if slices.Contains(slices.Concat(s.names, s.plain, s.beside), "") {
 			t.Errorf("%q is about nothing named, %q, %q beside %q", headline, s.names, s.plain, s.beside)
