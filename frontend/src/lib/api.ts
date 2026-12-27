@@ -1049,6 +1049,8 @@ export interface LabOutcome {
   came: "told" | "whole" | "gone" | "failed";
   why?: string;
   ms: number;
+  // What a report alone carries of it, never sent to the page.
+  trace?: string[];
 }
 
 export function onLaboratory(fn: (l: Laboratory) => void): () => void {
