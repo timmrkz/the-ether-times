@@ -357,14 +357,14 @@ func TestEveryQuestionIsLookedForInEveryPage(t *testing.T) {
 	st := newState(&store.Research{}, s, items, nil, nil)
 	st.res.Questions = []store.Question{{ID: 1, Text: "Which models did EthBench test?", Own: true, State: store.QuestionOpen}}
 	const link = "https://web.example/a"
-	st.had = []Page{{Link: link, Title: "EthBench tests 17 models", Text: "It has three parts. The models it tests come from six labs."}}
+	st.had = []Page{{Link: link, Title: "EthBench tests 17 models", Text: "It has three parts. The models it tests come from Acme and five labs more."}}
 	st.led[link] = store.Lead{Link: link, Why: FromWeb, For: []int{1}}
 	run := Run{Model: m.ask}
 	var c Counts
 	run.lookAgain(t.Context(), st, &c, againQuestions)
 	st.res.Questions = append(st.res.Questions, store.Question{ID: 2, Text: "Which labs made the models?", Own: true, State: store.QuestionOpen})
 	run.lookAgain(t.Context(), st, &c, againLast)
-	if len(shown) != 2 || !strings.Contains(shown[0], "come from six labs") || !strings.Contains(shown[1], "q1: Which labs made the models?") || !strings.Contains(shown[1], "come from six labs") {
+	if len(shown) != 2 || !strings.Contains(shown[0], "come from Acme and five labs more") || !strings.Contains(shown[1], "q1: Which labs made the models?") || !strings.Contains(shown[1], "come from Acme and five labs more") {
 		t.Errorf("the model was shown %q, want the page for each question once", shown)
 	}
 }

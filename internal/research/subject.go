@@ -670,16 +670,7 @@ func properNames(text string) map[string]bool {
 	out := map[string]bool{}
 	for line := range strings.Lines(text) {
 		fields := strings.Fields(line)
-		up, letters := 0, 0
-		for _, w := range fields {
-			if r, _ := utf8.DecodeRuneInString(bareWord(w)); unicode.IsLetter(r) {
-				letters++
-				if unicode.IsUpper(r) {
-					up++
-				}
-			}
-		}
-		if letters > 3 && up*10 > letters*6 {
+		if headlined(fields) {
 			continue
 		}
 		first := true
