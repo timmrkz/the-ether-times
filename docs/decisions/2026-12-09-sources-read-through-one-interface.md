@@ -203,7 +203,8 @@ The user asked: "What are we doing about this?"
   request each. A forum is read through it only while its list fails.
 - **What the log says.** `by` is `feed` on the line `a source was read`. A
   source out of time says how far it came: it took no connection, it took it
-  and did not answer, or it began its answer and did not finish it.
+  and did not answer, or it began its answer and did not finish it. One
+  given up because every other source was read says so too.
 - **It would be wrong** if the whole forum refuses the app, list and feed
   alike. Then only the forum can change that. The app keeps its own name in
   what it sends and never says it is a browser.

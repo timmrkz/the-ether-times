@@ -823,7 +823,11 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 		// Whatever a read given up on brought may be part of what there
 		// is, and the next Collect reads it whole.
 		if errors.Is(context.Cause(ctx), errHung) {
-			r.res, r.err, r.skipped = sources.Result{}, errHung, ""
+			said := errHung
+			if how := sources.Slow(r.err); how != "" {
+				said = fmt.Errorf("%w: %s", errHung, how)
+			}
+			r.res, r.err, r.skipped = sources.Result{By: r.res.By}, said, ""
 		}
 	}()
 	req := sources.Request{Source: src, Since: from, Fresh: store.FreshFrom(start), Most: held.most, Room: held.room}

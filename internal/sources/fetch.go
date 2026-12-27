@@ -199,14 +199,25 @@ const (
 	slowBody    = "began its answer and did not finish it in time"
 )
 
-// slowly is err said as how when it is the time that ran out, not a
-// collection stopped, and err as it is otherwise.
-func slowly(host, how string, err error) error {
+// slowly is err said as how when it is the time that ran out, or whoever
+// asked gave the source up and says so in the cause of ctx, and err as it is
+// otherwise, as when a collection is stopped.
+func slowly(ctx context.Context, host, how string, err error) error {
 	var netErr net.Error
-	if errors.As(err, &netErr) && netErr.Timeout() {
+	if errors.As(err, &netErr) && netErr.Timeout() || ctx.Err() != nil && context.Cause(ctx) != ctx.Err() {
 		return &slowError{host: host, how: how, err: err}
 	}
 	return err
+}
+
+// Slow is how far a source came that ran out of time or was given up, in
+// words, and "" for any other failure.
+func Slow(err error) string {
+	var e *slowError
+	if errors.As(err, &e) {
+		return e.Error()
+	}
+	return ""
 }
 
 // Passing says a source that failed with err from Fetch may well answer
@@ -325,7 +336,7 @@ func Fetch(ctx context.Context, client *http.Client, c Call) (Answer, error) {
 		if connected.Load() {
 			how = slowAnswer
 		}
-		return Answer{}, slowly(u.Host, how, broke(err))
+		return Answer{}, slowly(ctx, u.Host, how, broke(err))
 	}
 	defer res.Body.Close()
 	code := res.StatusCode
@@ -345,7 +356,7 @@ func Fetch(ctx context.Context, client *http.Client, c Call) (Answer, error) {
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, most+1))
 	if err != nil {
-		return Answer{}, slowly(u.Host, slowBody, broke(err))
+		return Answer{}, slowly(ctx, u.Host, slowBody, broke(err))
 	}
 	if int64(len(body)) > most {
 		return Answer{}, fmt.Errorf("%s answered with more than the %d bytes a source may", u.Host, most)

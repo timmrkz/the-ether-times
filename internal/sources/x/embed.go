@@ -22,8 +22,7 @@ var embedAPIs = []string{"https://publish.x.com/oembed", "https://publish.twitte
 // endpoint, since a post's page on x.com is drawn by JavaScript and has
 // no text to read, and a post another post quotes, as the collection reads
 // what an item links to. It costs nothing and asks with no key. A post is
-// often nothing but a word on the one it quotes, "So fired up for this to play
-// out", see the decision record 2026-12-11-what-a-link-leads-to.md.
+// often nothing but a word on the one it quotes, "Great overview", see the decision record 2026-12-11-what-a-link-leads-to.md.
 type Embed struct {
 	Client *http.Client
 	// Endpoints are X's oEmbed endpoints, in the order asked, embedAPIs

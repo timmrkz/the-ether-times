@@ -248,23 +248,29 @@ Each uses only the ones under it.
 
 The decision above follows no link to a post on X, since a quoted post is an
 item of its own when its author is a source. On 27 December 2026 the user
-asked whether the app recognised a post of Joseph Lubin's as close to
-Ethereum. It did not: the judge gave it 2 of 5. The post says "So fired up for
-this" of a post of MetaMask's it quotes, which the app never read.
+asked whether the app recognised a post of Joseph Lubin's on MetaMask's Money
+Account as close to Ethereum. It did, since the story was not set aside, but
+the judge gave it 2 of 5. Why is not known. Looking into it showed that the
+post quotes one of MetaMask's, and that the app reads no quoted post.
 
 - **How often.** Of the 444 posts from X in the briefs of 20 to 27 December,
-  113 link to a post of somebody else's. 17 of those were in the brief, so 96
-  were judged without what they are about.
+  129 link to a post of somebody else's. 88 of those name its account, and
+  the quoted post was in a brief for 20 of the 88. So 68 were judged without
+  what they quote, and 26 of them hold fewer than 120 letters, like "RWAs are
+  thriving on Arbitrum" and "Great overview".
 - **What is read.** The quoted post, through X's oEmbed endpoint, which the
   links in a note were read with already. It costs nothing and is asked with
-  no key, `Kind.FollowsFree`, about 14 posts a day. `Kind.Given`, the second
+  no key, `Kind.FollowsFree`, about 10 posts a day. `Kind.Given`, the second
   field for it, is gone.
 - **What is not.** A post's own picture or film, which X links as the post
-  itself, 279 of 410 links. A link that names no account,
-  `x.com/i/status/<number>`, since X does not say its endpoint takes one.
-- **Limits.** X's answer that its limit is spent leaves the links to X for
-  the next collection, and those to GitHub are still read, and the other way
-  round.
-- **It would be wrong** if the scores of such posts do not move once
-  their quoted posts are read. The quoted post stands in the story as the
-  page the item links to, so a report shows both.
+  itself, 279 of 410 links. And a link that names no account,
+  `x.com/i/status/<number>`, since X does not say its endpoint takes one. 41
+  of the 129 posts have no other link, so they are judged as before.
+- **Limits.** X's answer that its limit is spent, or no answer within 10
+  seconds, `followWait`, leaves the links to X for the next collection, and
+  those to GitHub are still read, and the other way round. Without that nine
+  posts of one account could have held a Collect for minutes.
+- **It would be wrong** if the scores of such posts do not move once their
+  quoted posts are read. No model has judged one with its quoted post yet, so
+  what it does for a score is not measured. The quoted post stands in the
+  story as the page the item links to, so a report shows both.

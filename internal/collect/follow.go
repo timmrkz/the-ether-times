@@ -3,8 +3,10 @@ package collect
 import (
 	"context"
 	"errors"
+	"net"
 	"slices"
 	"sync"
+	"time"
 
 	"ethertimes/engine/trace"
 	"ethertimes/internal/keys"
@@ -18,13 +20,20 @@ import (
 // 2026-12-11-what-a-link-leads-to.md. A repository is two requests to
 // GitHub: 240 a collection are a small part of the 5000 an hour GitHub
 // allows a key, and 16 leave most of the 60 it allows without one to
-// research. A link left over waits on its item, Item.Later,
+// research. A post on X takes from the same count, one request each, about
+// 10 a day. A link left over waits on its item, Item.Later,
 // and the next collection reads it first, see followLate.
 const (
 	FollowMost       = 120
 	FollowWithoutKey = 8
 	followPerItem    = 3
 )
+
+// followWait is how long one link is waited for. The three followed in the
+// user's log of 22 to 27 December 2026 took under a third of a second, and the
+// links of a source are read one after another, so an API that hangs must
+// cost a collection this once and not for each.
+const followWait = 10 * time.Second
 
 // follower reads what the links of a collection's new items lead to,
 // through the kinds that follow them, each link once a brief.
@@ -36,8 +45,9 @@ type follower struct {
 	// many of its most are kept for those left over before, so the new
 	// items read beside them take none of theirs.
 	left, aside int
-	// spent is the APIs that said their limit is spent, each under the key
-	// its links are read with, so X's refusal costs GitHub's links nothing.
+	// spent is the APIs that said their limit is spent or did not answer in
+	// time, each under the key its links are read with, so X's refusal costs
+	// GitHub's links nothing.
 	spent map[keys.Kind]bool
 	// done counts what became of the links, for the log.
 	done Following
@@ -324,8 +334,9 @@ func (f *follower) get(ctx context.Context, link string, kind Kind, late bool) (
 }
 
 // read1 reads one link behind a recover, so a kind's fault leaves the
-// link unread and the collection goes on. The API's limit spent leaves
-// every link of that API not yet started, since each would be refused too.
+// link unread and the collection goes on. The API's limit spent, or no
+// answer within followWait, leaves every link of that API not yet started,
+// since each would be refused or waited for too.
 func (f *follower) read1(ctx context.Context, link string, kind Kind, e *followed) {
 	defer close(e.done)
 	defer func() {
@@ -346,15 +357,19 @@ func (f *follower) read1(ctx context.Context, link string, kind Kind, e *followe
 		}
 	}
 	at, reading := trace.Start(ctx, "follow a link")
+	at, enough := context.WithTimeout(at, followWait)
 	got, err := kind.Follow.Follow(at, link, key)
+	enough()
 	reading.End(err)
 	if err != nil {
-		// A link refused for the limit, or cut short by the stop, is no
-		// link that cannot be read, so it is read at the next collection.
-		limited := errors.Is(err, sources.ErrLimited)
-		e.left = limited || ctx.Err() != nil
+		// A link refused for the limit, not answered in time or cut short by
+		// the stop is no link that cannot be read, so it is read at the next
+		// collection.
+		var netErr net.Error
+		spent := errors.Is(err, sources.ErrLimited) || errors.As(err, &netErr) && netErr.Timeout()
+		e.left = spent || ctx.Err() != nil
 		f.count(func(d *Following) {
-			if limited {
+			if spent {
 				f.spent[kind.followKey()] = true
 			}
 			if !e.left {

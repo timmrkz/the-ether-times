@@ -250,36 +250,47 @@ func TestTheAPIsLimitSpentLeavesTheRest(t *testing.T) {
 	}
 }
 
-// quoted reads posts on X, and says its limit is spent for the post "9".
+// quoted reads posts on X, and fails with refusal for the post "9".
 type quoted struct {
-	mu    sync.Mutex
-	asked []string
+	mu      sync.Mutex
+	asked   []string
+	refusal error
 }
 
 func (*quoted) Follows(link string) bool { return strings.HasPrefix(link, "https://x.com/") }
 
-func (q *quoted) Follow(_ context.Context, link, key string) (store.Linked, error) {
+func (q *quoted) Follow(ctx context.Context, link, key string) (store.Linked, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	if _, ends := ctx.Deadline(); !ends {
+		key += " without an end"
+	}
 	q.asked = append(q.asked, link+key)
 	if strings.HasSuffix(link, "/9") {
-		return store.Linked{}, sources.ErrLimited
+		return store.Linked{}, q.refusal
 	}
 	return store.Linked{Title: "A post by MetaMask", Text: "Money Account is live."}, nil
 }
 
-// Joseph Lubin's post of 27 December 2026 said "So fired up for this" of a
-// post of MetaMask's it quoted, and the judge never read that one. The
-// quoted post is read with no key, the post's own picture is not, and what
-// X refuses costs the links to GitHub nothing.
+// "RWAs are thriving on Arbitrum", a post of December 2026, says so of the
+// post it quotes, which the judge never read. The quoted post is read with
+// no key and the post's own picture is not. X out of its limit, or hanging,
+// is asked no more in this collection, and costs the links to GitHub nothing.
 func TestAPostIsReadWithThePostItQuotes(t *testing.T) {
+	for name, refusal := range map[string]error{"the limit spent": sources.ErrLimited, "no answer in time": context.DeadlineExceeded} {
+		t.Run(name, func(t *testing.T) { quotedPost(t, refusal) })
+	}
+}
+
+func quotedPost(t *testing.T, refusal error) {
+	t.Helper()
 	st, _ := open(t)
 	add(t, st, store.KindX, "https://x.com/ethereumJoseph")
 	links := [][]string{
 		{"https://x.com/a/status/1/photo/1", "https://x.com/MetaMask/status/7"},
 		{"https://x.com/b/status/9", "https://x.com/b/status/10", "https://github.com/a/b"},
 	}
-	q, p := &quoted{}, &pages{}
+	q, p := &quoted{refusal: refusal}, &pages{}
 	col := following(st, p, 1)
 	col.Keys = keyring{keys.GitHub: "gh-token", keys.X: "x-key"}
 	col.Kinds[store.KindX] = Kind{Post: x.Post, Follow: q, FollowsFree: true, Reader: reader(func(context.Context, sources.Request) (sources.Result, error) {
