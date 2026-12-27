@@ -398,8 +398,11 @@ jq -c 'select(.story == "<id>") | {seq, at, act, note, undoes}' decisions.jsonl
   processes and the app worked from the page's script running on, and
   `memory_pressure` how short of memory the Mac was, 1 for not at all, 2
   and 4 for more. `sounds_ms` is how long macOS took to name its audio
-  parts, which WebKit waits for before it draws anything and the app asks
-  for as it starts, see `soundparts.go`, and `sounds` how many it named.
+  units, which the app asks for as it starts to wake the part of macOS
+  that WebKit waits for before it draws, see `soundparts.go`, and `sounds`
+  how many it named. One of a second or more beside a short `frame_ms` is
+  a wait the app took off the window. A short one beside a long `frame_ms`
+  says the app wakes the wrong part.
   `sounds_waited_for` says it had not answered yet. `mac_read_mb`, `mac_swapped_in_mb` and
   `mac_decompressed_mb` are what the whole Mac brought back into memory
   from the app being set up on, from files, the swap and memory it had

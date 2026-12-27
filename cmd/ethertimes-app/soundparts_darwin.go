@@ -6,16 +6,17 @@ package main
 
 #import <AVFAudio/AVFAudio.h>
 
-// soundDecoders asks macOS which decoders of sound it has, and waits for the
-// answer, which comes from AudioComponentRegistrar. It loads none of them,
-// opens no device and reads no microphone. It answers with how many there are.
-static int soundDecoders(void) {
+// soundUnits asks macOS which audio units it has, the parts that change or play
+// sound, and waits for the answer. It loads none of them, opens no device and
+// reads no microphone. It answers with how many there are, which says that
+// macOS answered. WebKit asks for decoders, which this list of Apple's never
+// holds. The call that has them is in AudioToolbox, which the app does not
+// link, see linked in cmd/ethertimes-release/inputs.go.
+static int soundUnits(void) {
 	@autoreleasepool {
 		@try {
-			// kAudioDecoderComponentType, the kind WebKit asks for.
-			AudioComponentDescription kind = {0};
-			kind.componentType = 'adec';
-			return (int)[[[AVAudioUnitComponentManager sharedAudioUnitComponentManager] componentsMatchingDescription:kind] count];
+			AudioComponentDescription every = {0};
+			return (int)[[[AVAudioUnitComponentManager sharedAudioUnitComponentManager] componentsMatchingDescription:every] count];
 		} @catch (NSException *exception) {
 			return -1;
 		}
@@ -24,5 +25,5 @@ static int soundDecoders(void) {
 */
 import "C"
 
-// askSounds waits for macOS to name its decoders of sound, see soundParts.
-func askSounds() int { return int(C.soundDecoders()) }
+// askSounds waits for macOS to name its audio units, see soundParts.
+func askSounds() int { return int(C.soundUnits()) }
