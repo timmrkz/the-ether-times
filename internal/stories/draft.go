@@ -227,7 +227,10 @@ func joinedWords(words int) int { return (words*48 + 50) / 100 }
 // Angle is one way of telling a story: Key is what a draft answers,
 // Says what the model is told it puts first, and Numbers what it puts
 // first in a data story, every item a finding, see forNumbers.
-type Angle struct{ Key, Says, Numbers string }
+//
+// Also is a sentence its draft tells beside all else, empty for none, which
+// only a trial hands over so far, see Editor.Trial.
+type Angle struct{ Key, Says, Numbers, Also string }
 
 // Angles are the ways a round's drafts tell a story, one each, the
 // first first: the news as a reader hears it first, then how it works,
@@ -243,14 +246,14 @@ type Angle struct{ Key, Says, Numbers string }
 // another told a fall and a rise of the same thing, report of 18
 // December 2026.
 var Angles = []Angle{
-	{"change", "what happened, and what it changes and for whom, as the items say", "the change the finding states, from what to what"},
-	{"how", "how the thing works, as the items tell it and as you would explain it to a friend", "what the number counts, and what one of it is"},
-	{"why", "why it happens now: the cause the items state, or else what led up to it as they tell it, never a cause of your own", "the cause of the change the items state, or else how the number stands against its record"},
-	{"fact", "the one fact or number of the items that tells it best, the decision or event of the items it comes from, and what the items say it means", "how rare a move this large is, or else the number against the one span before it the finding states"},
-	{"who", "who is behind it, and what they say they set out to do", "who the number is about, and what they do"},
-	{"before", "how it differs from what there was before", "the number against the one span before it, or its rank before, as the finding states"},
-	{"user", "what a person who uses Ethereum notices of it, as the items tell it", "what a person who uses it notices of the change, as the items tell it"},
-	{"next", "what comes next and when, only as far as the items say", "where it stands on the board the finding names, or else against its record"},
+	{"change", "what happened, and what it changes and for whom, as the items say", "the change the finding states, from what to what", ""},
+	{"how", "how the thing works, as the items tell it and as you would explain it to a friend", "what the number counts, and what one of it is", ""},
+	{"why", "why it happens now: the cause the items state, or else what led up to it as they tell it, never a cause of your own", "the cause of the change the items state, or else how the number stands against its record", ""},
+	{"fact", "the one fact or number of the items that tells it best, the decision or event of the items it comes from, and what the items say it means", "how rare a move this large is, or else the number against the one span before it the finding states", ""},
+	{"who", "who is behind it, and what they say they set out to do", "who the number is about, and what they do", ""},
+	{"before", "how it differs from what there was before", "the number against the one span before it, or its rank before, as the finding states", ""},
+	{"user", "what a person who uses Ethereum notices of it, as the items tell it", "what a person who uses it notices of the change, as the items tell it", ""},
+	{"next", "what comes next and when, only as far as the items say", "where it stands on the board the finding names, or else against its record", ""},
 }
 
 // forNumbers is angles as a data story is told from them: each says
@@ -259,7 +262,7 @@ var Angles = []Angle{
 func forNumbers(angles []Angle) []Angle {
 	out := make([]Angle, len(angles))
 	for i, a := range angles {
-		out[i] = Angle{Key: a.Key, Says: a.Numbers, Numbers: a.Numbers}
+		out[i] = Angle{Key: a.Key, Says: a.Numbers, Numbers: a.Numbers, Also: a.Also}
 	}
 	return out
 }
@@ -282,6 +285,9 @@ func anglesList(angles []Angle, bridges []store.Bridge, answers bool, is *store.
 	told := 0
 	for i, a := range angles {
 		fmt.Fprintf(&b, "%d. %s: %s\n", i+1, a.Key, a.Says)
+		if a.Also != "" {
+			fmt.Fprintf(&b, "   Beside that, for a reader who does not know it, said once where it helps the news, in the draft's own words with none of its praise: %s\n", a.Also)
+		}
 		if i == at {
 			if len(bridges) == 0 {
 				called = "extra sentence"
@@ -1493,13 +1499,17 @@ var ErrNoModel = errors.New("there is no language model to draft with. Choose on
 
 // written is want drafts of s as asked, held to its sources, with s as the
 // model read it. note is what the user wrote on it, which the fact check
-// takes as a source, and pages those the note links to.
-func (e *Editor) written(ctx context.Context, s store.Story, in reading, set settings, want int, asked, note string, pages []store.Linked, r *Result) (store.Story, []store.Draft, error) {
+// takes as a source, pages those the note links to, and also what the draft of
+// an angle tells beside all else, by its key, see Angle.Also.
+func (e *Editor) written(ctx context.Context, s store.Story, in reading, set settings, want int, asked, note string, pages []store.Linked, also map[string]string, r *Result) (store.Story, []store.Draft, error) {
 	read, err := e.wanted(ctx, named(s, in.tags), asked, r)
 	if err != nil {
 		return s, nil, err
 	}
 	drafts, err := e.round(ctx, set, want, r, read.Drafts, func(angles []Angle) Ask {
+		for i, a := range angles {
+			angles[i].Also = also[a.Key]
+		}
 		return DraftAsk(read, set.brief, set.style, in.blurbs, angles, set.words, in.today, in.items, in.names, asked, pages)
 	})
 	if err != nil {
@@ -1576,7 +1586,7 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 	under := typedInto(*s)
 	want := max(set.variants-len(under), 1)
 	var r Result
-	read, drafts, err := e.written(ctx, *s, in, set, want, asked, note, pages, &r)
+	read, drafts, err := e.written(ctx, *s, in, set, want, asked, note, pages, nil, &r)
 	if err != nil {
 		return 0, unread, r, err
 	}

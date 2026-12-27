@@ -32,12 +32,12 @@ type Asked struct {
 	Answer int `json:"answer"`
 }
 
-// Found is a sentence of the memory.
+// Found is a sentence of the memory, and where it is from. Only the one that
+// answers keeps its words: the others are of posts whose words the app forgets.
 type Found struct {
-	Words string `json:"words"`
-	Head  string `json:"head,omitempty"`
+	Words string `json:"words,omitempty"`
 	Page  string `json:"page"`
-	Day   string `json:"day"`
+	From  string `json:"from"`
 }
 
 const (
@@ -47,9 +47,12 @@ const (
 	openAsks     = 3
 )
 
-const newcomerSystem = `You read a news story for readers who know Ethereum but never heard of the projects, people and terms in it.
-Ask what such a reader has to know to follow the story and what it does not say: what a thing it names is, who a person is, what happened to them before, how large it is, how it works.
-Each question names what it is about in full and is understood without the story. Ask nothing the story answers, nothing about the future and nothing every reader of news about Ethereum knows.`
+// newcomerSystem says who reads. Asked for a reader who never heard of the
+// story's projects, people and terms, the model asked of 5 stories what the
+// Ethereum Foundation, the CFTC and a block builder are.
+const newcomerSystem = `You read a news story for people who follow Ethereum every day. They know its general terms, its large organisations and how a blockchain works, so never ask what those are.
+Ask what they need to know to understand this story and it does not say: what a lesser known project, company or person it names is, what happened to the same thing before, how large it was before or how large others are, why it came to this.
+Each question names what it is about in full and is understood without the story. One thing a question. Ask nothing the story answers, nothing about the future and nothing about how to define a word.`
 
 // newcomer is what a newcomer to the story s would ask.
 func (l *Lab) newcomer(ctx context.Context, s asked) ([]string, error) {
@@ -144,7 +147,7 @@ func (l *Lab) fill(ctx context.Context, s asked, m *recall) ([]Asked, []stories.
 		finds := m.find(q.Question, points[i], own)
 		q.Finds = make([]Found, len(finds))
 		for k, f := range finds {
-			q.Finds[k] = Found{Words: f.words, Head: f.head, Page: f.page, Day: f.day.Format("2006-01-02")}
+			q.Finds[k] = Found{Page: f.page, From: f.from}
 		}
 		if q.Answer, err = l.answers(ctx, q.Question, finds); err != nil {
 			return card, nil, err
@@ -153,6 +156,7 @@ func (l *Lab) fill(ctx context.Context, s asked, m *recall) ([]Asked, []stories.
 			continue
 		}
 		f := finds[q.Answer-1]
+		q.Finds[q.Answer-1].Words = f.read()
 		if slices.ContainsFunc(answers, func(a stories.Answer) bool { return a.Fact.Quote == f.words }) {
 			continue
 		}
@@ -163,36 +167,36 @@ func (l *Lab) fill(ctx context.Context, s asked, m *recall) ([]Asked, []stories.
 		answers = append(answers, stories.Answer{Question: q.Question, Fact: store.Fact{
 			// The day goes with the sentence: a number of last week is no
 			// number of today.
-			Quote: f.words, Page: f.page, Kind: f.kind + " of " + f.day.Format("2 January 2006"), Before: before,
+			Quote: f.words, Page: f.page, Kind: f.from, Before: before,
 		}})
 	}
 	return card, answers, nil
 }
 
 // draftTwice drafts the story of c as Write does, and again with the answers of
-// its card handed to it. The report carries both, so the user can compare them
-// without being told which is which.
+// its card handed to it, one to a draft, see stories.Editor.Trial. The report
+// carries both, and whoever wrote the test lays them side by side for the user,
+// each draft that was given an answer beside the one of the same angle without.
+// The page says how many questions were answered and no answer, which would
+// tell the drafts apart.
 func draftTwice(ctx context.Context, l *Lab, s asked, _ Case) (Outcome, error) {
 	o := Outcome{}
-	made := l.memory == nil
-	if made {
+	made := l.Memory.made()
+	if !made {
 		// The points take minutes and ask nothing of the language model, so a
 		// story of the user's does not wait for them.
 		l.giveBack()
 	}
-	m, err := l.memorise(ctx)
-	if err != nil {
+	if err := l.memorise(ctx, s.last); err != nil {
 		return o, err
 	}
-	if made {
+	if !made {
 		if err := l.take(ctx); err != nil {
 			return o, err
 		}
+		o.Sentences, o.PointsMs = len(l.Memory.said), l.Memory.took.Milliseconds()
 	}
-	if made {
-		o.Sentences, o.PointsMs = len(m.said), m.took.Milliseconds()
-	}
-	card, answers, err := l.fill(ctx, s, m.before(s.brief))
+	card, answers, err := l.fill(ctx, s, l.Memory.before(s.brief))
 	o.Card = card
 	if err != nil {
 		return o, err
@@ -204,16 +208,13 @@ func draftTwice(ctx context.Context, l *Lab, s asked, _ Case) (Outcome, error) {
 		}
 	}
 	o.Question = fmt.Sprintf("%d of %d questions answered", answered, len(card))
-	for _, a := range answers {
-		o.Answer = append(o.Answer, Said{Words: a.Fact.Quote, Page: a.Fact.Page})
-	}
 	if o.Came = Open; len(answers) == 0 {
 		return o, nil
 	}
-	if o.Plain, err = l.Draft(ctx, s.brief, s.story, s.day); err != nil {
+	if o.Plain, err = l.Draft(ctx, s.brief, s.story, s.day, nil); err != nil {
 		return o, err
 	}
-	o.Carded, err = l.Draft(ctx, s.brief, stories.Handed(s.story, answers), s.day)
+	o.Carded, err = l.Draft(ctx, s.brief, s.story, s.day, answers)
 	o.Came = Told
 	return o, err
 }

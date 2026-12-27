@@ -317,7 +317,9 @@ func briefsBefore(st *store.Store, id string, n int, sent bool) ([]store.Brief, 
 	}
 	var out []store.Brief
 	for i := len(ids) - 1; i >= 0 && len(out) < n; i-- {
-		if ids[i] == id {
+		// Not one after it either: a past story drafted again, see Trial,
+		// would read the news of the days that followed.
+		if ids[i] >= id {
 			continue
 		}
 		b, err := st.Brief(ids[i])

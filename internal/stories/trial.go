@@ -14,7 +14,12 @@ import (
 // wants it read, so its drafts so far and the user's own words for it are left
 // out, and out of the blurbs they published too: with the blurb that went out
 // among its examples, a drafting would only copy it.
-func (e *Editor) Trial(ctx context.Context, id string, s store.Story, day time.Time) ([]store.Draft, error) {
+//
+// answers are sentences of what the app read before, at most one for each
+// angle. The draft of the first angle tells the first beside all it would have
+// told, and so on, so a trial with answers differs from one without in the
+// answers alone.
+func (e *Editor) Trial(ctx context.Context, id string, s store.Story, day time.Time, answers []Answer) ([]store.Draft, error) {
 	if e.Model == nil {
 		return nil, ErrNoModel
 	}
@@ -33,8 +38,12 @@ func (e *Editor) Trial(ctx context.Context, id string, s store.Story, day time.T
 		return nil, ErrNothingSaid
 	}
 	set := e.settings()
+	also := map[string]string{}
+	for i, a := range answers[:min(len(answers), set.variants, len(Angles))] {
+		also[Angles[i].Key] = cut(a.Fact.Words(), notedLong)
+	}
 	var r Result
-	_, drafts, err := e.written(ctx, s, in, set, set.variants, s.Note, s.Note, nil, &r)
+	_, drafts, err := e.written(ctx, handed(s, answers), in, set, set.variants, s.Note, s.Note, nil, also, &r)
 	if err == nil && ctx.Err() != nil {
 		err = context.Cause(ctx)
 	}
@@ -47,15 +56,19 @@ type Answer struct {
 	Fact     store.Fact
 }
 
-// Handed is s with answers among what research found, each under its question,
-// and one for each draft that has nothing to tell beside the news yet, see
-// noted and joinRule. s itself is unchanged.
-func Handed(s store.Story, answers []Answer) store.Story {
+// handed is s with answers among what research found, each under its question,
+// since a draft and its fact check hold to those alone. A question of the
+// user's note is answered as one of the story here: the drafts of an answered
+// note are asked for in another way, see answerRule. s itself is unchanged.
+func handed(s store.Story, answers []Answer) store.Story {
+	if len(answers) == 0 {
+		return s
+	}
 	r := store.Research{}
 	if s.Research = heeded(s); s.Research != nil {
 		r = *s.Research
 	}
-	r.Facts, r.Bridges, r.Questions = slices.Clone(r.Facts), slices.Clone(r.Bridges), slices.Clone(r.Questions)
+	r.Facts, r.Questions = slices.Clone(r.Facts), slices.Clone(r.Questions)
 	fact, question := 0, 0
 	for _, f := range r.Facts {
 		fact = max(fact, f.ID)
@@ -63,7 +76,6 @@ func Handed(s store.Story, answers []Answer) store.Story {
 	for _, q := range r.Questions {
 		question = max(question, q.ID)
 	}
-	noting := len(noted(s)) > 0
 	for _, a := range answers {
 		fact++
 		a.Fact.ID = fact
@@ -72,15 +84,10 @@ func Handed(s store.Story, answers []Answer) store.Story {
 		if at < 0 {
 			question++
 			at = len(r.Questions)
-			r.Questions = append(r.Questions, store.Question{ID: question, Text: a.Question, Own: true})
+			r.Questions = append(r.Questions, store.Question{ID: question, Text: a.Question})
 		}
-		// Where the sources answer the user's note, the drafts tell answers
-		// and no bridges, so this is one of them.
 		q := &r.Questions[at]
-		q.State, q.Answer, q.Note = store.QuestionAnswered, []int{fact}, q.Note || noting
-		if !noting {
-			r.Bridges = append(r.Bridges, store.Bridge{Words: cut(a.Fact.Words(), notedLong), Page: a.Fact.Page})
-		}
+		q.State, q.Answer, q.Own, q.Note = store.QuestionAnswered, []int{fact}, true, false
 	}
 	s.Research = &r
 	return s

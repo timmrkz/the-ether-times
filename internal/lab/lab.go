@@ -188,12 +188,12 @@ type Lab struct {
 	Turn func(ctx context.Context) (func(), error)
 	// Embed asks the embedding model, nil without one, Close ends it once the
 	// run is over, nil where nothing has to, and Draft drafts a
-	// story of a brief as it is given, as Write would on a day.
+	// story of a brief as Write would on a day, its drafts telling answers too.
 	Embed stories.Embed
 	Close func()
-	Draft func(ctx context.Context, brief string, s store.Story, day time.Time) ([]store.Draft, error)
-	// memory is made by the first case that asks it, and kept for the run.
-	memory *memory
+	Draft func(ctx context.Context, brief string, s store.Story, day time.Time, answers []stories.Answer) ([]store.Draft, error)
+	// Memory is what the third test searches, made by its first case.
+	Memory *Memory
 	// give gives back the turn of the case going, nil for none.
 	give func()
 }
@@ -230,6 +230,8 @@ func (l *Lab) waitOut(ctx context.Context, d time.Duration) error {
 // asked is the question of a case with its story.
 type asked struct {
 	brief string
+	// last is the latest brief a case of its test is of.
+	last string
 	// day is when the brief's collection ended.
 	day      time.Time
 	story    store.Story
@@ -274,7 +276,8 @@ func (l *Lab) Run(ctx context.Context, tests []Test, kept Kept, told func(Kept))
 	return nil
 }
 
-// one tries the case c of t. Its error is that of a run that was stopped.
+// one tries the case c of t. Its error is that of a run that was stopped, or
+// that no other case could do without either, see errUnmade.
 func (l *Lab) one(ctx context.Context, t Test, c Case) (Outcome, error) {
 	if err := l.take(ctx); err != nil {
 		return Outcome{}, err
@@ -284,6 +287,9 @@ func (l *Lab) one(ctx context.Context, t Test, c Case) (Outcome, error) {
 	began := l.Store.Now()
 	s, err := l.find(c)
 	o := Outcome{Came: Gone}
+	for _, c := range t.Cases {
+		s.last = max(s.last, c.Brief)
+	}
 	if err == nil {
 		if o, err = t.try(ctx, l, s, c); err != nil {
 			o.Came = Failed
@@ -292,6 +298,9 @@ func (l *Lab) one(ctx context.Context, t Test, c Case) (Outcome, error) {
 	step.End(err)
 	if ctx.Err() != nil {
 		return Outcome{}, ctx.Err()
+	}
+	if errors.Is(err, errUnmade) {
+		return Outcome{}, err
 	}
 	if err != nil {
 		o.Why = err.Error()

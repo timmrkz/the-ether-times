@@ -28,7 +28,7 @@ var Tests = []Test{
 	{
 		Key: "card", Tab: "With a card",
 		Name:  "Do drafts get better with what the app read before?",
-		Does:  "Asks of 18 stories what a newcomer would, looks for the answers in everything the app read on the days before, and drafts each story twice, with the answers and without. Your drafts stay as they are.",
+		Does:  "Asks of 18 stories what a newcomer would, looks for the answers in everything the app read on the days before, and drafts each story twice, with the answers and without. Before the first story it reads all of that again, which takes up to half an hour. Your drafts stay as they are.",
 		Costs: "Costs nothing.", Seconds: 245, Cases: withCard,
 		try: draftTwice,
 	},

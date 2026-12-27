@@ -152,15 +152,23 @@ through by words for 18. Whether the drafts are better for it no count can say.
   language model asks what a newcomer to the story would, then says which
   sentence answers each question, or that none does.
 - Where one does, the story is drafted twice as Write drafts it, `Editor.Trial`:
-  as it is, and with the answers handed over as research hands over a fact. Both
-  go into `laboratory.json` and nowhere else.
+  as it is, and with each answer an extra sentence one draft tells beside all it
+  would have told. Handed over as a bridge or as an answer to a note, as research
+  does, an answer changes the format of every draft and takes the place of
+  others, so a difference would say nothing of the card. Both draftings go into
+  `laboratory.json` and nowhere else.
 - The page says Drafted twice and shows no draft. Whoever wrote the test lays the
-  pairs of the report side by side for the user, who picks without being told
-  which had the card.
+  pairs of the report side by side for the user, each draft given an answer
+  beside the one of the same angle without, who picks without being told which
+  had the card. The page says how many questions were answered, and no answer.
 - The memory knows no sentence of the day of the brief or later, none of the
   story itself, and none of GitHub, where words find a passage as well.
-- The points are made once a run, held in memory alone, with the turn given
-  back while they are made.
+- The points are made once, held in memory alone, with the turn given back while
+  they are made. A run that stops or fails leaves them for the next press while
+  the app is open, and a failure to make them ends the run with its reason and
+  no story counted as tried.
+- Of the sentences found, only the one that answers keeps its words in the
+  report. The others leave their page and day.
 
 ## What it does not say
 

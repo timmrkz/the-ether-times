@@ -16,26 +16,31 @@ import (
 	"ethertimes/internal/stories"
 )
 
-// A memory is every sentence the app read, kept as a fact or sent, each with
+// A Memory is every sentence the app read, kept as a fact or sent, each with
 // its point, so that a question finds the few sentences closest to it in
 // meaning, and by its words. The app's archive has one page for each article
 // and searches it by words alone. On 53 questions asked by hand over the briefs
 // of 10 to 24 December 2026, of which 29 had an answer in them, that way had
 // the answer among its first five for 18 and sentences by meaning for 26.
-type memory struct {
-	said   []sentence
+//
+// The zero Memory is empty and ready. It outlives a run that was stopped or
+// failed, since its points take minutes and the next press goes on from those
+// there are.
+type Memory struct {
+	said []sentence
+	// points are those of the first of said, as many as were made.
 	points [][]float32
-	// took is how long the points took to make.
+	// took is how long they took to make.
 	took time.Duration
 }
 
-// sentence is one of the memory. head is the title it stood under, which it is
+// sentence is one of the memory, and from says what it is from and of which
+// day. head is the title it stood under, which it is
 // read with, since "It lost $1.6 million" alone says of nobody what they lost.
 type sentence struct {
-	words, head, page, kind string
-	// brief is the brief it came with, and day the day of that.
+	words, head, page, from string
+	// brief is the brief it came with.
 	brief string
-	day   time.Time
 	// story is the story whose research kept it or whose blurb it is, and
 	// items is the item it stands in.
 	story, item string
@@ -71,25 +76,24 @@ const (
 const sentenceTask = "Instruct: Given a question, find the sentences that answer it\nQuery: "
 
 // remembered is every sentence of briefs, each once. GitHub's own pages are
-// left out: on long files of repositories meaning found no more than words.
+// left out: on long files of repositories meaning found no more than words. An
+// item has the day it was written, and a fact the day it was read, since
+// nothing says how old its page is.
 func remembered(briefs []store.Brief) []sentence {
 	var out []sentence
 	seen := map[string]bool{}
 	add := func(s sentence) {
 		s.words = runes.Prefix(strings.Join(strings.Fields(s.words), " "), sentenceLong)
-		if len(strings.Fields(s.words)) < 4 || seen[s.read()] {
+		if len(strings.Fields(s.words)) < 4 || strings.HasPrefix(s.page, "https://github.com/") || seen[s.read()] {
 			return
 		}
 		seen[s.read()] = true
 		out = append(out, s)
 	}
 	for _, b := range briefs {
-		day := b.Window.To
+		day := b.Window.To.Format(dayLong)
 		for _, it := range b.Items {
-			if strings.HasPrefix(it.URL, "https://github.com/") {
-				continue
-			}
-			from := sentence{head: runes.Prefix(it.Title, headLong), page: it.URL, kind: "news", brief: b.ID, day: day, item: it.ID}
+			from := sentence{head: runes.Prefix(it.Title, headLong), page: it.URL, from: "news of " + it.At.Format(dayLong), brief: b.ID, item: it.ID}
 			for _, w := range firstOf(append([]string{it.Title}, stories.Sentences(it.Text)...), sentencesOf) {
 				from.words = w
 				add(from)
@@ -98,12 +102,12 @@ func remembered(briefs []store.Brief) []sentence {
 		for _, s := range b.Stories {
 			if f := s.Found(); f != nil {
 				for _, f := range f.Facts {
-					add(sentence{words: f.Words(), page: f.Page, kind: f.Kind, brief: b.ID, day: day, story: s.ID})
+					add(sentence{words: f.Words(), page: f.Page, from: f.Kind + ", read on " + day, brief: b.ID, story: s.ID})
 				}
 			}
 			if d, ok := s.Chosen(); ok && b.Out() && slices.Contains(b.Order, s.ID) {
 				for _, w := range stories.Sentences(d.Blurb) {
-					add(sentence{words: w, head: runes.Prefix(d.Headline, headLong), page: "brief " + b.ID, kind: "brief", brief: b.ID, day: day, story: s.ID})
+					add(sentence{words: w, head: runes.Prefix(d.Headline, headLong), page: "brief " + b.ID, from: "brief of " + day, brief: b.ID, story: s.ID})
 				}
 			}
 		}
@@ -111,59 +115,72 @@ func remembered(briefs []store.Brief) []sentence {
 	return out
 }
 
+// dayLong is how a day is written for the language model.
+const dayLong = "2 January 2006"
+
 func firstOf[T any](s []T, n int) []T { return s[:min(len(s), n)] }
 
-// memorise makes the memory of the briefs of the store, once a run.
-func (l *Lab) memorise(ctx context.Context) (*memory, error) {
-	if l.memory != nil {
-		return l.memory, nil
-	}
+// errUnmade is a memory whose points could not all be made. It ends the run
+// with its case untried: every other would only fail the same way.
+var errUnmade = errors.New("what the app read before could not be searched")
+
+// memorise makes the points l.Memory lacks. Its sentences are those of the
+// briefs before last, the latest a case of the test is of.
+func (l *Lab) memorise(ctx context.Context, last string) error {
+	m := l.Memory
 	if l.Embed == nil {
-		return nil, errors.New("this test needs the embedding model, which Settings fetches")
+		return fmt.Errorf("%w: this test needs the embedding model, which Settings fetches", errUnmade)
 	}
-	ids, err := l.Store.Briefs()
-	if err != nil {
-		return nil, err
-	}
-	var briefs []store.Brief
-	for _, id := range ids {
-		b, err := l.Store.Brief(id)
+	if m.said == nil {
+		ids, err := l.Store.Briefs()
 		if err != nil {
-			return nil, err
+			return err
 		}
-		briefs = append(briefs, b)
+		var briefs []store.Brief
+		for _, id := range ids {
+			if id >= last {
+				continue
+			}
+			b, err := l.Store.Brief(id)
+			if err != nil {
+				return err
+			}
+			briefs = append(briefs, b)
+		}
+		m.said = remembered(briefs)
 	}
-	m := &memory{said: remembered(briefs)}
-	began := l.Store.Now()
-	for part := range slices.Chunk(m.said, pointsAt) {
+	for part := range slices.Chunk(m.said[len(m.points):], pointsAt) {
+		began := l.Store.Now()
 		texts := make([]string, len(part))
 		for i, s := range part {
 			texts[i] = s.read()
 		}
 		points, err := l.Embed(ctx, texts)
 		if err != nil {
-			return nil, err
+			return fmt.Errorf("%w: %w", errUnmade, err)
 		}
 		if len(points) != len(texts) {
-			return nil, fmt.Errorf("the embedding model gave %d points for %d sentences", len(points), len(texts))
+			return fmt.Errorf("%w: the embedding model gave %d points for %d sentences", errUnmade, len(points), len(texts))
 		}
 		m.points = append(m.points, points...)
+		m.took += l.Store.Now().Sub(began)
 	}
-	m.took = l.Store.Now().Sub(began)
-	l.memory = m
-	return m, nil
+	return nil
 }
+
+// made says every sentence of m has its point.
+func (m *Memory) made() bool { return m.said != nil && len(m.points) == len(m.said) }
 
 // A recall is the part of a memory there was before a brief, searched by words
 // too. It leaves out what came later rather than passing over it, since a
 // search by words looks at no more than its best hundred.
 type recall struct {
-	memory
+	Memory
 	words *research.Archive
 }
 
 // before is what m had before the brief id began.
-func (m *memory) before(id string) *recall {
+func (m *Memory) before(id string) *recall {
 	r := &recall{}
 	for i, s := range m.said {
 		if s.brief < id {
