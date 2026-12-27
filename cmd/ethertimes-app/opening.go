@@ -26,12 +26,12 @@ import (
 // parts say what it waited for: the stories, WebKit giving the page a
 // frame, the app hearing of it, or that frame reaching the screen.
 //
-// The next day the window stood empty for 1.6 seconds, 1.58 of them for
-// WebKit to give the page its frame, with the page, the app and WebKit's
-// GPU process at rest and no model loading. A second of that is not the
-// app's to take away, but the empty window is: it is in no one's sight
-// until Today is drawn in it, see veil, the way Electron has a window wait
-// for its ready-to-show.
+// The next day it stood empty twice, for 1.6 and 2.0 seconds, nearly all of
+// it for WebKit to give the page its frame. WebKit waited for macOS's audio
+// parts, which the app wakes earlier now, see soundParts. What is left of the
+// wait nobody sees as an empty window: it is in no one's sight until Today is
+// drawn in it, see veil, the way Electron has a window wait for its
+// ready-to-show.
 //
 // Work that takes much of the Mac waits until then, see afterDrawn.
 type opening struct {
@@ -42,6 +42,9 @@ type opening struct {
 	present func() presented
 	// show brings the window into sight and says whether it is, whole.
 	show func() bool
+	// sounds is how long macOS took to name its audio parts, which WebKit
+	// waits for before it draws, see soundParts.
+	sounds func() soundAnswer
 
 	mu   sync.Mutex
 	ctx  context.Context
@@ -124,7 +127,8 @@ func newOpening(ctx context.Context, now func() time.Time, began, main time.Time
 	if began.IsZero() || began.After(main) {
 		began = main
 	}
-	o := &opening{now: now, main: main, at: noUse(), uses: noUse, show: func() bool { return true }}
+	o := &opening{now: now, main: main, at: noUse(), uses: noUse, show: func() bool { return true },
+		sounds: func() soundAnswer { return soundAnswer{parts: -1} }}
 	o.present = func() presented { return presented{done: presentNotAsked, main: -1} }
 	o.ctx, o.run = trace.StartAt(ctx, "open the app", began, trace.Yes("updated", updated))
 	trace.Took(o.ctx, "start the program", began, main.Sub(began), nil)
@@ -169,14 +173,6 @@ const (
 	veilOn
 )
 
-// How a start ends in the log, which the Laboratory's window reads too, see
-// trywindow.go.
-const (
-	drawnSaid    = "Today is drawn for the first time"
-	notDrawnSaid = "Today was not heard to be drawn"
-	notWholeSaid = "the window did not come into sight whole"
-)
-
 // hide veils the window, unless it was brought into sight for good: one
 // veiled from then on would never come back.
 func (o *opening) hide(veil func() int) {
@@ -194,7 +190,7 @@ func (o *opening) bring() {
 	o.up = true
 	o.mu.Unlock()
 	if first && !o.show() {
-		theLog.line(zerolog.ErrorLevel, "window").Msg(notWholeSaid)
+		theLog.line(zerolog.ErrorLevel, "window").Msg("the window did not come into sight whole")
 	}
 }
 
@@ -283,13 +279,13 @@ func (o *opening) opened(p PageOpened) {
 	if heard.Before(frame) {
 		heard = frame
 	}
-	msg, err := drawnSaid, error(nil)
+	msg, err := "Today is drawn for the first time", error(nil)
 	switch shown.done {
 	case presentDone:
 	case presentLate:
 		// Nobody knows how long the window stood empty, so it is no time to
 		// compare another with.
-		msg, err = notDrawnSaid, errNotDrawn
+		msg, err = "Today was not heard to be drawn", errNotDrawn
 	default:
 		// Nobody says when a frame reached the screen.
 		drawn = heard
@@ -351,7 +347,7 @@ func (o *opening) opened(p PageOpened) {
 	if use.pressure >= 0 {
 		line = line.Int("memory_pressure", use.pressure)
 	}
-	line.Msg(msg)
+	o.sounds().on(line).Msg(msg)
 }
 
 // presentSaid is how the end of the wait for the screen reads in the log.

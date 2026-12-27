@@ -215,6 +215,7 @@ func TestTheLogSaysWhyAWindowWasSlow(t *testing.T) { // the log is one for the w
 	use.back = broughtBack{read: 1400, swapped: 210, unpacked: 31}
 	s.present = func() presented { return presented{done: presentDone, main: -1} }
 	s.show = func() bool { return false }
+	s.sounds = func() soundAnswer { return soundAnswer{took: 1900 * time.Millisecond, parts: 21} }
 	s.to(2000)
 	s.opened(PageOpened{Asked: after(s, 200), Loaded: after(s, 400), Seen: after(s, 405), Painted: after(s, 430), Today: after(s, 410), Frame: after(s, 1990)})
 
@@ -222,16 +223,17 @@ func TestTheLogSaysWhyAWindowWasSlow(t *testing.T) { // the log is one for the w
 	for _, line := range read() {
 		said[line["msg"].(string)] = line
 	}
-	got := said[drawnSaid]
+	got := said["Today is drawn for the first time"]
 	for name, want := range map[string]any{
 		"level": "warn", "window": veilSaid(veilOn), "seen_ms": 5.0, "painted_ms": 30.0, "frame_ms": 1580.0,
 		"mac_read_mb": 1300.0, "mac_swapped_in_mb": 200.0, "mac_decompressed_mb": 30.0,
+		"sounds_ms": 1900.0, "sounds": 21.0,
 	} {
 		if got[name] != want {
 			t.Errorf("the log says %s is %v, want %v", name, got[name], want)
 		}
 	}
-	if said[notWholeSaid]["level"] != "error" {
+	if said["the window did not come into sight whole"]["level"] != "error" {
 		t.Error("the log does not say that the window did not come into sight whole")
 	}
 }

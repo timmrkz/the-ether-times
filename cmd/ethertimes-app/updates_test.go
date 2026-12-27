@@ -1372,8 +1372,12 @@ func TestANewerBuildReplacesTheOneReady(t *testing.T) {
 	// Nothing looks again by itself while the test runs, and every check
 	// below is the test's own: each waits for the one before to end.
 	c.after = never
+	readied := make(chan struct{}, 8)
+	c.readied = func() { readied <- struct{}{} }
 	_ = c.Follow("main")
 	waitDone(t, c, "ready", func(s UpdateState) bool { return s.Phase == "ready" && s.Next == "0.3.0-main.5" })
+	// The app wakes what the new build waits for as it opens, see soundparts.go.
+	<-readied
 	first, says := quit()
 	if says != "five" {
 		t.Fatalf("ready with main.5, quitting installs %q saying %q", first, says)

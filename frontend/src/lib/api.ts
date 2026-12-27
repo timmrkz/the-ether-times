@@ -1033,8 +1033,6 @@ export interface LabTest {
   says: LabWords;
   means: string;
   head: string;
-  // The head of the column with the cases' names, none for stories.
-  of?: string;
   // About how long a case takes.
   seconds: number;
   cases: number;
@@ -1049,8 +1047,6 @@ export interface LabOutcome {
   came: "told" | "whole" | "gone" | "failed";
   why?: string;
   ms: number;
-  // What a report alone carries of it, never sent to the page.
-  trace?: string[];
 }
 
 export function onLaboratory(fn: (l: Laboratory) => void): () => void {

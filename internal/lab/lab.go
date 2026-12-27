@@ -13,7 +13,6 @@
 package lab
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -42,9 +41,7 @@ type Test struct {
 	// Says is what came of a case in the page's words, Head the head of the
 	// column of Outcome.Said, and Means what these words mean, behind the info
 	// mark.
-	Says Words `json:"says"`
-	// Of is the head of the column with the cases' names, "" for stories.
-	Of    string `json:"of,omitempty"`
+	Says  Words  `json:"says"`
 	Head  string `json:"head"`
 	Means string `json:"means"`
 	// Try tries one case with what l has. It writes to no story.
@@ -58,13 +55,10 @@ type Words struct {
 	Whole string `json:"whole,omitempty"`
 }
 
-// Case is a story a test is tried on, or, with a Name, something else to try,
-// which needs no story. From and To are the time a case about one asks for.
+// Case is a story a test is tried on.
 type Case struct {
 	No           int
 	Brief, Story string
-	Name         string
-	From, To     time.Time
 }
 
 // What came of a case.
@@ -87,9 +81,7 @@ type Outcome struct {
 	Said string `json:"said,omitempty"`
 	Came string `json:"came"`
 	Why  string `json:"why,omitempty"`
-	// Trace is what a report carries of it and the page does not show.
-	Trace []string `json:"trace,omitempty"`
-	Ms    int64    `json:"ms"`
+	Ms   int64  `json:"ms"`
 }
 
 // Kept is the last run, as it is kept: the build it ran on, and what came of
@@ -131,28 +123,6 @@ type Lab struct {
 	// Turn waits for the turn of the next case and gives it back, so the
 	// user's own research is never held up by more than one. Nil never waits.
 	Turn func(ctx context.Context) (func(), error)
-	// Window opens a second window of the app, sees Today's kind of page
-	// drawn in it, and closes it.
-	Window func(ctx context.Context) (Drawn, error)
-	// Past reads what macOS wrote down of the app from from to to.
-	Past func(ctx context.Context, from, to time.Time) (Past, error)
-}
-
-// Past is what macOS wrote down of the app over a few seconds: Said in
-// numbers, and Trace line by line, none where it kept nothing.
-type Past struct {
-	Said  string
-	Trace []string
-}
-
-// Drawn is how a window came up.
-type Drawn struct {
-	// Hidden is one that was out of sight until its page was drawn, and whole
-	// from then on.
-	Hidden bool
-	// Said is what it waited for, and Trace all that is known of it.
-	Said  string
-	Trace []string
 }
 
 // Asked is the story of a case.
@@ -227,16 +197,13 @@ func (l *Lab) one(ctx context.Context, t Test, c Case) (Outcome, error) {
 	if err != nil {
 		o.Why = err.Error()
 	}
-	o.No, o.Headline, o.Ms = c.No, cmp.Or(c.Name, s.Story.Headline), l.Store.Now().Sub(began).Milliseconds()
+	o.No, o.Headline, o.Ms = c.No, s.Story.Headline, l.Store.Now().Sub(began).Milliseconds()
 	return o, nil
 }
 
 // find is the story of c in the user's briefs. A story carried on since is
 // looked for where it went.
 func (l *Lab) find(c Case) (Asked, error) {
-	if c.Name != "" {
-		return Asked{Case: c}, nil
-	}
 	home := l.Store.Home(c.Brief, c.Story)
 	b, err := l.Store.Brief(home)
 	if err != nil {

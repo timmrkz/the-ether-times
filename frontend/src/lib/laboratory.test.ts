@@ -38,7 +38,5 @@ describe("the Laboratory", () => {
     const said = columns(one).find((c) => c.key === "said")?.words;
     expect(said?.(outcome(1, "told"))).toBe("28 of 29 facts");
     expect(said?.(outcome(1, "failed", { why: "the server is gone" }))).toBe("the server is gone");
-    expect(columns(one)[0].label).toBe("Story");
-    expect(columns({ ...one, of: "Window" })[0].label).toBe("Window");
   });
 });

@@ -72,9 +72,7 @@ shown in Finder:
   undo, in the order they came. A brief shows how a story ended, and this
   how it got there
 - what the Laboratory's tests gave, `laboratory.json`, once they were run:
-  each story tried and what came of it, of the last run and the four before it,
-  and, for a test of a start of the app, the lines macOS itself wrote down
-  about the app in those seconds, with no address and no folder's name
+  each story tried and what came of it, of the last run and the four before it
 
 Every name inside the zip is written one way, in small letters with a
 hyphen between words. Only the zip and the folder in it are called
@@ -398,7 +396,10 @@ jq -c 'select(.story == "<id>") | {seq, at, act, note, undoes}' decisions.jsonl
   `web_cpu_ms`, `gpu_cpu_ms` and `app_cpu_ms` are what WebKit's two
   processes and the app worked from the page's script running on, and
   `memory_pressure` how short of memory the Mac was, 1 for not at all, 2
-  and 4 for more. `mac_read_mb`, `mac_swapped_in_mb` and
+  and 4 for more. `sounds_ms` is how long macOS took to name its audio
+  parts, which WebKit waits for before it draws anything and the app asks
+  for as it starts, see `soundparts.go`, and `sounds` how many it named.
+  `sounds_waited_for` says it had not answered yet. `mac_read_mb`, `mac_swapped_in_mb` and
   `mac_decompressed_mb` are what the whole Mac brought back into memory
   from the app being set up on, from files, the swap and memory it had
   compressed. After a long `frame_ms`, `painted_ms` tells two causes
