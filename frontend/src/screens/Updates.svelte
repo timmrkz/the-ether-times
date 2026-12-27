@@ -17,7 +17,7 @@
   import Info from "../components/Info.svelte";
   import Pick from "../components/Pick.svelte";
   import Split from "../components/Split.svelte";
-  import { channelName, conflicted as conflictedIn, ended as endedIn, following as followingIn, standing as standingOf, updates, updatesDot } from "../lib/updates.svelte";
+  import { buildShare, channelName, conflicted as conflictedIn, ended as endedIn, following as followingIn, standing as standingOf, updates, updatesDot } from "../lib/updates.svelte";
 
   // What is on screen, which the sidebar's dot on Updates is read from
   // too, so the two say the same, see lib/updates.svelte.ts.
@@ -174,8 +174,10 @@
 
   // Work the page started is the rule along the foot of its button,
   // waiting while Check looks or Relaunch restarts, filling while a build
-  // downloads, as Tim asked.
-  const share = $derived(downloading && update && update.total > 0 ? update.written / update.total : -1);
+  // downloads, as Tim asked. While GitHub builds a newer commit it fills
+  // too, as far as that build is, under a Check that can still be pressed.
+  const atGitHub = $derived(buildShare(update));
+  const share = $derived(downloading && update && update.total > 0 ? update.written / update.total : atGitHub);
 
   onMount(() => {
     // The app listens from its start, see App.svelte. Opening the page
@@ -221,7 +223,7 @@
               The list says where this app updates from: main, or one pull request. Every push to
               it makes a new build. The app looks when it starts, when you choose a channel and every
               minute, every twenty seconds while a newer commit is being built, and downloads the
-              newest build by itself. <b>Relaunch</b> restarts the app into it, and if you quit instead,
+              newest build by itself. How long that still takes is a guess from the last builds. <b>Relaunch</b> restarts the app into it, and if you quit instead,
               it goes in on the way out. A build made on this Mac follows nothing until you choose a
               channel. The commit under the version opens on GitHub. The icon beside <b>Check</b>, on a
               Mac with Xcode's tools, Go and Node, says how a newer build comes, and a click turns it over: the arrow down
@@ -252,7 +254,7 @@
             value={update.mode === "build" ? "build" : "github"}
             onpick={pickMode}
             disabled={restarting}
-            on={restarting || looking || downloading || building}
+            on={restarting || looking || downloading || building || atGitHub >= 0}
             fraction={update.phase === "ready" ? -1 : share}
           >
             {#if update.phase === "ready"}

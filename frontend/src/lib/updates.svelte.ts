@@ -77,6 +77,29 @@ function when(checked: string | undefined, now: number): string {
 
 const short = (commit: string) => commit.slice(0, 7);
 
+// How long GitHub's build still takes, as Tim asked on 27 December 2026.
+// In whole minutes, since nine in ten are right within two, and with no
+// time at all for one that runs over its usual time, where any would be
+// made up.
+function timeLeft(u: UpdateState): string {
+  if (!u.left) return "";
+  const { seconds, slow } = u.left;
+  const minutes = Math.round(seconds / 60);
+  const about = minutes < 1 ? "less than a minute" : minutes === 1 ? "about a minute" : `about ${minutes} minutes`;
+  if (slow === "waiting") return `It waits for a Mac at GitHub, then ${about}.`;
+  if (slow === "late") return "It takes longer than usual.";
+  return `${about[0].toUpperCase()}${about.slice(1)} left.`;
+}
+
+// How much of the newer commit's build GitHub has done, for the rule along
+// the foot of Check, which stays a button to press, or -1 where the page
+// says nothing of that build. A look asked for meanwhile leaves the rule
+// as it stands, since what is done is still done.
+export function buildShare(u: UpdateState | null): number {
+  if (!u?.building || !u.left || u.mode === "build") return -1;
+  return u.phase === "current" || u.phase === "checking" ? u.left.share : -1;
+}
+
 // The step a build on this Mac is at, in what it does.
 const stepWords: Record<string, string> = {
   fetch: "Fetching it from GitHub.",
@@ -137,7 +160,8 @@ function where(
   // what this Mac waits for.
   const here = u.mode === "build";
   const building = u.building && !here ? short(u.building) : "";
-  const stillBuilding = building ? ` ${building} is being built.` : "";
+  const left = building ? timeLeft(u) : "";
+  const stillBuilding = building ? ` ${building} is being built. ${left}`.trimEnd() : "";
   // GitHub's build of the very commit made on this Mac, which takes its
   // place for the Developer ID, is not newer, so it is not called so.
   const signed = !here && u.here && next !== "" && next === u.version;
@@ -201,7 +225,7 @@ function where(
         return {
           mark: "look",
           head: "Its first build is being built",
-          more: `${building}. ${followingName} has no build yet. ${when(u.checked, now)}`.trim(),
+          more: `${building}.${left && ` ${left}`} ${followingName} has no build yet. ${when(u.checked, now)}`.trim(),
         };
       if (unbuilt(u) && u.failed)
         return {
@@ -219,7 +243,7 @@ function where(
         return {
           mark: "look",
           head: "A newer commit is being built",
-          more: `${building}. This is the build before it, the newest of ${followingName} so far. ${when(u.checked, now)}`.trim(),
+          more: `${building}.${left && ` ${left}`} This is the build before it, the newest of ${followingName} so far. ${when(u.checked, now)}`.trim(),
         };
       // The newest commit's build failed, was cancelled or was not
       // published, so the build there is is not the channel as it is.

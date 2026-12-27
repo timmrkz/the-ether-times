@@ -5,7 +5,8 @@
 // list names main and the pull request open, a pick looks at once and
 // the pull request's build comes in by itself until Relaunch is offered,
 // with the dot on Updates in the sidebar saying so, and main picked
-// again leaves nothing to relaunch. With GitHub's API down, the list
+// again leaves nothing to relaunch. A newer commit GitHub builds says how
+// long it still takes, with the rule of Check that far. With GitHub's API down, the list
 // still names the pull request and Up to date turns into GitHub not
 // answering, in the colour of a warning. The icon beside Check turns
 // it over to a build made on this Mac and back, from a builder of the
@@ -112,6 +113,23 @@ try {
   await until(() => !document.querySelector('button[aria-label="Updates"] .dot'));
   await settled();
   expect((await why()) === "", `picked, the page still notes ${await why()}`);
+
+  say("A newer commit GitHub builds says how long it still takes, and the rule along the foot of Check fills that far while Check can still be pressed, as Tim asked on 27 December 2026");
+  await page.evaluate(() => fetch("/github/build", { method: "POST" }));
+  await check.click();
+  await standsAs("A newer commit is being built", "Check");
+  const coming = await standing();
+  expect(coming.says.startsWith("9f8e7d6. About 4 minutes left. "), `with a newer commit being built the page says ${JSON.stringify(coming)}`);
+  // Two minutes on the Mac after a wait of 25 seconds, of six in all.
+  const filled = () => page.evaluate(() => Number(document.querySelector("section .item .split .done")?.style.width.match(/\* ([\d.]+)\)/)?.[1] ?? -1));
+  await until(() => / 0\.[1-9]/.test(document.querySelector("section .item .split .done")?.style.width ?? ""));
+  expect(Math.abs((await filled()) - 0.4) < 0.01, `the rule of Check is ${await filled()} full, want 0.4`);
+  expect(await check.isEnabled(), "Check cannot be pressed while GitHub builds a newer commit");
+  await page.evaluate(() => fetch("/github/built", { method: "POST" }));
+  await check.click();
+  await standsAs("Up to date", "Check");
+  await until(() => !document.querySelector("section .item .split .rule-frame"));
+  await settled();
 
   say("With GitHub's API down, Check still lists the pull request it named last, and Up to date turns into GitHub not answering");
   await page.evaluate(() => fetch("/github/down", { method: "POST" }));

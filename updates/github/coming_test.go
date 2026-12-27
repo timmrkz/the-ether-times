@@ -143,32 +143,32 @@ func TestWhatBecameOfACommitsBuild(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got != c.want {
-				t.Errorf("said %d, want %d", got, c.want)
+			if got.What != c.want {
+				t.Errorf("said %d, want %d", got.What, c.want)
 			}
 		})
 	}
 }
 
-// A build that is still running is said from its run alone, so a look
-// while a build runs costs one call, and none that counts once GitHub
-// answers that nothing changed.
-func TestARunningBuildCostsOneCall(t *testing.T) {
+// A build that is still running is said from its run and its jobs alone,
+// so a look while a build runs costs two calls, and none that counts once
+// GitHub answers that nothing changed.
+func TestARunningBuildCostsTwoCalls(t *testing.T) {
 	t.Parallel()
-	g := newFakeGitHub(t, answers(map[string]string{runsPath: `"status": "completed"=>"status": "in_progress"`}))
+	g := newFakeGitHub(t, answers(map[string]string{runsPath: `"status": "completed"=>"status": "in_progress"`, jobsPath: string(jobsAnswer)}))
 	c := g.client("a-token")
 	for range 3 {
-		if got, err := c.Coming(context.Background(), built); err != nil || got != Building {
-			t.Fatalf("said %d, %v", got, err)
+		if got, err := c.Coming(context.Background(), built); err != nil || got.What != Building {
+			t.Fatalf("said %+v, %v", got, err)
 		}
 	}
-	if g.times(runsPath) != 3 || g.times(artifactsPath) != 0 || g.times(statusPath) != 0 {
-		t.Errorf("asked runs %d, artifacts %d, status %d times", g.times(runsPath), g.times(artifactsPath), g.times(statusPath))
+	if g.times(runsPath) != 3 || g.times(jobsPath) != 3 || g.times(artifactsPath) != 0 || g.times(statusPath) != 0 {
+		t.Errorf("asked runs %d, jobs %d, artifacts %d, status %d times", g.times(runsPath), g.times(jobsPath), g.times(artifactsPath), g.times(statusPath))
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.same != 2 {
-		t.Errorf("%d of the two asks after the first were answered as no change", g.same)
+	if g.same != 4 {
+		t.Errorf("%d of the four calls after the first look were answered as no change", g.same)
 	}
 }
 

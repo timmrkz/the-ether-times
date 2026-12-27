@@ -805,6 +805,20 @@ build:
   being built. A commit that needed no build, or whose build GitHub has
   not started or cannot say, is named as neither, so the page never says
   for good that a build is coming.
+- **How long that build still takes** is said beside it, About 4 minutes
+  left, and the rule along the foot of Check fills as far as the build is,
+  while Check can still be pressed. GitHub says when the build began, when
+  a Mac took it and when it ended, two calls a look. How long a whole one
+  usually takes is the median of the entries read anyway, from `made` to
+  `published`, `Usual` in `updates/updates.go`, so it keeps up as builds
+  get slower or faster. `Left` in `updates/github/left.go` puts the two
+  together on every look. What is left never goes up: a part that runs
+  over its time holds it at what comes after that part, and more than a
+  minute over, the page says It takes longer than usual, or It waits for a
+  Mac at GitHub, in place of a time it would have to make up. Tried on
+  the 154 builds of 25 to 27 December 2026, which took 6 minutes in the
+  middle and from 4 to 26 in all, half of what it says is less than 30
+  seconds off, and nine in ten less than two minutes.
 - **What became of a pull request is GitHub's to say too.** With the
   token, a look asks what became of each pull request the page lists and
   of the one followed, `State` in `updates/github`, so a merged or
@@ -882,7 +896,8 @@ build:
    version, `0.3.0-prN.a1b2c3d`, and the commit, which opens on GitHub.
 4. **Claude pushes to that pull request.** Once GitHub starts its build,
    the app hears it from GitHub with the token in Settings, and the page
-   says a newer commit is being built, naming it, the next time it looks. A few minutes later the workflow
+   says a newer commit is being built, naming it, and about how long it
+   still takes, the next time it looks. A few minutes later the workflow
    has built `0.3.0-prN.e4f5a6b`, signed it, and put up its entry.
    The app looks by itself the moment it starts and every minute after,
    and every twenty seconds while a commit is being built, so the build

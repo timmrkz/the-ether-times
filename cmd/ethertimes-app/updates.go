@@ -64,7 +64,9 @@ const checkEvery = time.Minute
 // each pull request listed among them. Most are answers of no change,
 // which count against no limit, so about three a minute at this pace
 // count against the token's 5,000 an hour, and one more for each pull
-// request a push moved. Only a build it does not have yet is downloaded.
+// request a push moved and each step the build comes on by. Only a build
+// it does not have yet is downloaded. How long the build still takes is
+// worked out again on each look, see github.Left.
 const checkBuilding = 20 * time.Second
 
 // nextCheck is how long to wait before looking again.
@@ -114,6 +116,10 @@ type UpdateState struct {
 	// has not come yet, so the page does not offer the build there is as
 	// the newest. Empty when the build is the newest.
 	Building string `json:"building"`
+	// Left is how long the build in Building still takes, about, see
+	// github.Left. Nil with none being built, and when GitHub does not
+	// say. It is worked out again on every look, every checkBuilding.
+	Left *github.Left `json:"left"`
 	// Failed is the newest commit of the channel followed when its build
 	// ended without one, so the page says that build failed rather than
 	// that the build there is up to date. Empty when there is none, and
@@ -339,6 +345,9 @@ type updating struct {
 	// whatever arrives after it: the step that puts it in place reads it
 	// once the app is gone.
 	leaving bool
+	// now is the clock how long a build still takes is worked out by,
+	// time.Now unless a test hands in its own.
+	now func() time.Time
 	// looking is set once the loop that looks now and then has started,
 	// see loop. after is the wait between two looks, which ends when the
 	// channel it gives says so, nextCheck from now unless a test hands
@@ -381,7 +390,7 @@ type localBuilder interface {
 type askGitHub interface {
 	Open(ctx context.Context) ([]github.Pull, error)
 	Head(ctx context.Context, channel string) (string, error)
-	Coming(ctx context.Context, commit string) (github.Coming, error)
+	Coming(ctx context.Context, commit string) (github.Build, error)
 	State(ctx context.Context, number int) (github.State, error)
 }
 
@@ -389,9 +398,14 @@ type askGitHub interface {
 // commit. ok is false when it said nothing: no key, or no answer.
 type comingFact struct {
 	channel, commit string
-	what            github.Coming
+	build           github.Build
 	ok              bool
 	ask             int
+	// usual is how long a build usually took when the entries were first
+	// read after this one began, zero until then. It stays as it is while
+	// the commit is built: another channel's build published meanwhile
+	// would move what is said to be done back.
+	usual time.Duration
 }
 
 // githubAPI is GitHub's REST API, which says which pull requests are open.
@@ -541,6 +555,9 @@ func (c *updating) setUp(u *updater.Updater, keyText string, src *updates.Source
 				c.ours[p.Channel()] = true
 			}
 		}
+	}
+	if c.now == nil {
+		c.now = time.Now
 	}
 	if c.after == nil {
 		c.after = func(s UpdateState) <-chan time.Time { return time.After(nextCheck(s)) }
@@ -725,7 +742,7 @@ func (c *updating) seen(l updates.List) {
 // of it, see askComing. With no answer from GitHub, nothing is said.
 // Never of the commit its build is of.
 func (c *updating) factsLocked(s *UpdateState) {
-	s.Building, s.Failed = "", ""
+	s.Building, s.Failed, s.Left = "", "", nil
 	followed := updates.Followed(s.Picked, c.own)
 	b, ok := c.list.Find(followed)
 	switch {
@@ -734,9 +751,16 @@ func (c *updating) factsLocked(s *UpdateState) {
 		if ok && sameCommit(b.Commit, c.coming.commit) {
 			return
 		}
-		switch c.coming.what {
+		switch c.coming.build.What {
 		case github.Building:
 			s.Building = c.coming.commit
+			if !c.listRead {
+				return
+			}
+			if c.coming.usual == 0 {
+				c.coming.usual = c.list.Usual()
+			}
+			s.Left = c.coming.build.Left(c.now(), c.coming.usual)
 		case github.Failed:
 			s.Failed = c.coming.commit
 		}
@@ -767,7 +791,7 @@ func (c *updating) askComing(ctx context.Context, round int) {
 	if err == nil {
 		fact.commit = commit
 		if !sameCommit(listed.Commit, commit) {
-			fact.what, err = c.github.Coming(ctx, commit)
+			fact.build, err = c.github.Coming(ctx, commit)
 		}
 	}
 	fact.ok = err == nil
@@ -789,6 +813,9 @@ func (c *updating) askComing(ctx context.Context, round int) {
 		// what was, not what is.
 		if fact.ask < c.coming.ask {
 			return
+		}
+		if fact.commit == c.coming.commit {
+			fact.usual = c.coming.usual
 		}
 		c.coming = fact
 		c.factsLocked(s)
