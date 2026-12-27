@@ -23,6 +23,13 @@ const (
 // DefiLlama's never is: an answer that is not its index.
 var ErrNoEthereum = errors.New("the answer names no chain on Ethereum")
 
+// notOnEthereum is what DefiLlama's index has on Ethereum by mistake.
+// Movement began as a layer 2 and is a chain of its own since, which the
+// user met as a story in Queued on 26 December 2026. That day the index
+// had 17 chains on Ethereum that ETHBEAT, which looks at how a chain works,
+// does not list, and the other 16 were layer 2s too small for it.
+var notOnEthereum = []string{"Movement"}
+
 // ParseChains reads DefiLlama's index of everything it lists and gives
 // Ethereum and every chain that runs on it, a layer 2 or a chain on one,
 // in the names its hacks use, sorted.
@@ -39,6 +46,9 @@ func ParseChains(doc []byte) ([]string, error) {
 	}
 	on := func(name string) bool {
 		for range maxDepth {
+			if slices.Contains(notOnEthereum, name) {
+				return false
+			}
 			c, ok := v.Chains[name]
 			if !ok || c.Parent == nil {
 				return false

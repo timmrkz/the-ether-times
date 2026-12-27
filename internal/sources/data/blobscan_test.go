@@ -46,8 +46,8 @@ func TestBlobscanTellsWhatBlobsDo(t *testing.T) {
 		t.Errorf("unread %q", res.Map.Unread)
 	}
 	want := map[string]string{
-		"Weekly blobs posted to Ethereum down 22 % in a week": "Weekly blobs posted to Ethereum was 284k on 11 December 2026. A week before: 364k, -22 %.",
-		"Weekly ETH burned by blob fees up 771 % in 30 days":  "Weekly ETH burned by blob fees was 10.9 ETH on 5 December 2026. 30 days before: 1.26 ETH, +771 %.",
+		"Weekly blobs posted to Ethereum down 22 % in a week, after a rise": "Weekly blobs posted to Ethereum was 284k on 11 December 2026. A week before: 364k, -22 %. Before that it had risen from 252k on 4 November 2026.",
+		"Weekly ETH burned by blob fees up 771 % in 30 days":                "Weekly ETH burned by blob fees was 10.9 ETH on 5 December 2026. 30 days before: 1.26 ETH, +771 %.",
 	}
 	if len(res.Items) != len(want) {
 		t.Errorf("%d findings, want %d", len(res.Items), len(want))

@@ -320,6 +320,35 @@ func TestWriteIsTestedOnTheUsersWords(t *testing.T) {
 	}
 }
 
+// With other words for an item, only the stories told from it are tested, and
+// the model reads those words. An item no brief holds is said.
+func TestItemsAreAskedAboutInOtherWords(t *testing.T) {
+	t.Parallel()
+	f := opened(t, folder())
+	if err := f.Reword(map[string]Reworded{"loud": {Text: "What a source writes of loud now."}}); err != nil {
+		t.Fatal(err)
+	}
+	set, err := f.Pick(Judge, 60, 0)
+	if err != nil || len(set.Stories) != 1 || set.Stories[0].ID != "loud" {
+		t.Fatalf("tested on %+v, %v, want loud alone", set.Stories, err)
+	}
+	if set, err := f.Pick(Write, 12, 0); err == nil {
+		t.Errorf("Write is tested on %+v, none of which has other words", set.Stories)
+	}
+	m := &model{answer: func(engine.Question) (engine.Answer, error) {
+		return engine.Answer{Text: `{"chain":"","section":"defi","score":2}`}, nil
+	}}
+	if _, err := (&Runner{Folder: f, Ask: m.ask}).Run(context.Background(), set, 1); err != nil {
+		t.Fatal(err)
+	}
+	if first := says(m.asked[0]); !strings.Contains(first, "What a source writes of loud now.") || strings.Contains(first, "What happened at loud.") {
+		t.Errorf("the model does not read the other words:\n%s", first)
+	}
+	if err := f.Reword(map[string]Reworded{"nowhere": {Text: "x"}}); err == nil {
+		t.Error("an item no brief holds was given other words")
+	}
+}
+
 // read is research that found a fact in its first turn and one after it.
 func read() *store.Research {
 	return &store.Research{

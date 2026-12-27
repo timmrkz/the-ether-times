@@ -27,7 +27,7 @@ func TestADataStoryIsScoredByItsNumbersNotByTheModel(t *testing.T) {
 	now := time.Date(2026, 12, 16, 21, 0, 0, 0, time.UTC)
 	st := openStore(t, now)
 	id := withItems(t, st, now,
-		finding("year", "protocol-volume/pancake", "Weekly volume on PancakeSwap at its lowest in a year", 2.56, "protocol"),
+		finding("year", "protocol-volume/pancake", "Weekly volume on PancakeSwap at its highest in a year", 2.56, "protocol"),
 		finding("leader", "credentials//0x02", "0x02 passes 0x01 to lead ETH staked", 2, "protocol"),
 		finding("newcomer", "projects/layer2/X Layer", "X Layer enters the top 10 of value secured by layer 2s", 1.5, "layer2"),
 		finding("drift", "project-activity/mantle", "Weekly operations on Mantle up 6 % in a week", 0.11, "layer2"),
@@ -74,7 +74,7 @@ func TestADataStoryIsScoredByItsNumbersNotByTheModel(t *testing.T) {
 		section string
 		score   int
 	}{
-		"Weekly volume on PancakeSwap at its lowest in a year":   {"protocol", 4},
+		"Weekly volume on PancakeSwap at its highest in a year":  {"protocol", 4},
 		"0x02 passes 0x01 to lead ETH staked":                    {"protocol", 4},
 		"X Layer enters the top 10 of value secured by layer 2s": {"layer2", 3},
 		"Weekly operations on Mantle up 6 % in a week":           {"layer2", 1},

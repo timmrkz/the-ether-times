@@ -2,6 +2,7 @@ package data
 
 import (
 	"encoding/json"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -40,20 +41,34 @@ func TestAFallOfTheWholeMarketIsOneStory(t *testing.T) {
 		own := strings.Contains(address, "/products/AAVE-USD/candles?granularity=86400")
 		return 0, string(aave), own
 	}
+	a.past = func(coin string, at time.Time) float64 {
+		if coin == "aave" && at.Unix() > halved {
+			return pastPrice(coin, at) / 2
+		}
+		return pastPrice(coin, at)
+	}
 	res, _, _ := readCoinbase(t, a, pricesAt, nil)
 	var titles, texts []string
 	for _, it := range res.Items {
 		titles, texts = append(titles, it.Title), append(texts, it.Text)
 	}
-	if want := []string{"AAVE down 50 % in a day", "ETH at a record low of $1,413.68"}; !slices.Equal(titles, want) {
+	if want := []string{"ETH at a record low of $1,413.68", "AAVE down 50 % in a day"}; !slices.Equal(titles, want) {
 		t.Fatalf("told %q, want %q", titles, want)
 	}
 	for i, want := range []string{
-		"The median of the 39 assets of Ethereum on Coinbase over the same time: -1 %.",
-		"The median of the 39 assets of Ethereum on Coinbase over the same time: -42 %.",
+		"The median of the 37 assets of Ethereum on Coinbase over the same time: -42 %.",
+		"The median of the 37 assets of Ethereum on Coinbase over the same time: -1 %.",
 	} {
-		if !strings.HasSuffix(texts[i], want) {
-			t.Errorf("%q says %q, want it to end %q", titles[i], texts[i], want)
+		if !strings.Contains(texts[i], want+" Over all markets it ") {
+			t.Errorf("%q says %q, want it to say %q and the price of all markets", titles[i], texts[i], want)
+		}
+	}
+	// Both were never seen in the two years before, 2.86. AAVE halved, 0.5
+	// more, and a token's price is told 0.85 lower, so it is weighed by the
+	// week beside a layer 2's numbers, where ETH's is not.
+	for i, want := range []float64{2.86, 2.52} {
+		if got := res.Items[i].Stands; math.Abs(got-want) > 0.005 {
+			t.Errorf("%q stands %.2f, want %.2f", titles[i], got, want)
 		}
 	}
 }

@@ -84,6 +84,17 @@ func TestTheCommandTestsTheJudgeOnAReport(t *testing.T) {
 		t.Errorf("the table holds a story's words:\n%s", said.String())
 	}
 
+	// Other words for an item leave only the stories told from it.
+	o.texts = filepath.Join(dir, "texts.json")
+	if err := write(o.texts, map[string]prompts.Reworded{"2": {Title: "A token fell"}}); err != nil {
+		t.Fatal(err)
+	}
+	said.Reset()
+	if err := run(context.Background(), &said, o); err != nil || !strings.Contains(said.String(), "1 stories from 1 days") {
+		t.Errorf("with other words for one item the command gives %v and says:\n%s", err, said.String())
+	}
+	o.texts = ""
+
 	// This report does not say how long a blurb is, so Write is refused where it
 	// is asked for, and left out where every prompt is, as the plan is, since no story
 	// was researched.

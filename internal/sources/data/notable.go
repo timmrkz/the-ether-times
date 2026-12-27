@@ -618,11 +618,22 @@ func (f Finding) Item(s series) store.Item {
 		Kind:   "finding",
 		Series: &kept,
 		Stands: f.stands(s.floor()),
+		Quiet:  !f.Up && !s.Either,
 	}
 	if f.Days == week && (f.Rule == RuleMove || f.Rule == RuleWeek) {
 		it.Measure, it.Moved = store.MeasureWeek, math.Abs(f.Change)
 	}
 	return it
+}
+
+// claim is what a finding in an asset's daily closes says of the asset whose
+// page on CoinGecko is page. A day closes at its end.
+func (f Finding) claim(page string) *claim {
+	c := claim{gecko: geckoOf(page), to: f.Day.AddDate(0, 0, 1), after: f.Series.Values[f.At], unit: Price}
+	if f.Days > 0 {
+		c.from, c.before = c.to.AddDate(0, 0, -f.Days), f.Series.Values[f.At-f.Days]
+	}
+	return &c
 }
 
 // How a finding in a chart stands out, see stands.
@@ -645,14 +656,19 @@ const (
 // chose on 16 December 2026. For a move: how rare it is in the series'
 // own history, as the powers of ten of one in how many spans of the
 // move it comes, 1.3 for a week's move seen once in 20 weeks and 1.7
-// for one seen once a year, halved when the number stays
-// inside the range of the month before the move. A record, a round
+// for one seen once a year. A record, a round
 // number or a year's high or low is rare by its rule. Either is weighed
 // by its number's size over floor, the least a finding may be about,
 // from half for a number at its floor to whole for one sizeSpan powers
 // of ten over it. A move then adds itself, 1 for a doubling or more, as
 // Tim chose on 16 December 2026: a large percent is news to him even on
 // a series that often moves that much, or one too young to say.
+//
+// The whole is halved when the number stays inside the range of the month
+// before the move, so a rebound counts half its percent too. After the
+// crash of 5 December 2026 the fees of Aave V3 stood 131 % up in a week
+// and were lower than ten days before, and a rebound after a crash is as
+// large as the crash was.
 func (f Finding) stands(floor float64) float64 {
 	v, i := f.Series.Values, f.At
 	rare := rarest
@@ -666,23 +682,53 @@ func (f Finding) stands(floor float64) float64 {
 		// its days before, not only the months or quarters, so it is
 		// as rare as a rolling move would be.
 		moved = min(math.Abs(f.Change), 1)
+		_, back := f.inside()
+		breaks = !back
 		n, of := times(v, i, f.Days, f.Change, f.rules)
 		if of < historyLeast {
 			// Too young to say how rare: the move alone counts.
-			return moved
+			rare = 1
+			break
 		}
 		rare = max(float64(n*f.Days)/float64(of), rarest)
-		before := v[max(i-f.Days-rangeBack, 0) : i-f.Days+1]
-		breaks = f.Up && v[i] > slices.Max(before) || !f.Up && v[i] < slices.Min(before)
 	}
 	score := -math.Log10(rare)
+	if !f.rules.unweighed {
+		score *= weigh(v[i], floor)
+	}
+	score += moved
 	if !breaks {
 		score /= 2
 	}
-	if f.rules.unweighed {
-		return score + moved
+	return score
+}
+
+// takesBack says the move f takes back one the other way: the number stood
+// as high as now, for a rise, or as low, for a fall, in the rangeBack days
+// before the move began. It gives the day it stood highest, or lowest, by
+// its index in the series. A number of which only a rise is news, the base
+// fee, spikes and falls back each time, and a spike undoes no fall.
+func (f Finding) takesBack() (int, bool) {
+	j, ok := f.inside()
+	return j, ok && !f.rules.rises
+}
+
+// inside says the number stayed inside the range of the rangeBack days
+// before the move f, and the day it stood furthest the way it moved.
+func (f Finding) inside() (int, bool) {
+	switch f.Rule {
+	case RuleMove, RuleWeek, RuleMonth, RuleQuarter:
+	default:
+		return 0, false
 	}
-	return score*weigh(v[i], floor) + moved
+	v, from := f.Series.Values, max(f.At-f.Days-rangeBack, 0)
+	before := v[from : f.At-f.Days+1]
+	if f.Up {
+		at := slices.Index(before, slices.Max(before))
+		return from + at, before[at] >= v[f.At]
+	}
+	at := slices.Index(before, slices.Min(before))
+	return from + at, before[at] <= v[f.At]
 }
 
 // weigh is how much a number x weighs by its size over floor, from half
@@ -734,6 +780,18 @@ func timesName(n int) string {
 	return fmt.Sprintf("%d times", n)
 }
 
+// after is what the title of a move says when it takes back one the other
+// way, so a rebound never reads as growth.
+func (f Finding) after() string {
+	if _, back := f.takesBack(); !back {
+		return ""
+	}
+	if f.Up {
+		return ", after a fall"
+	}
+	return ", after a rise"
+}
+
 // title says the finding in a line.
 func (f Finding) title(name string) string {
 	v := f.Series.Values[f.At]
@@ -754,13 +812,13 @@ func (f Finding) title(name string) string {
 		if !f.Up {
 			way = "down"
 		}
-		return fmt.Sprintf("%s %s %s in %s", name, way, percent(math.Abs(f.Change)), spanName(f.Days))
+		return fmt.Sprintf("%s %s %s in %s%s", name, way, percent(math.Abs(f.Change)), spanName(f.Days), f.after())
 	case RuleMonth, RuleQuarter:
 		way := "up"
 		if !f.Up {
 			way = "down"
 		}
-		return fmt.Sprintf("%s %s %s in %s", name, way, percent(math.Abs(f.Change)), periodName(f.Day, f.Rule))
+		return fmt.Sprintf("%s %s %s in %s%s", name, way, percent(math.Abs(f.Change)), periodName(f.Day, f.Rule), f.after())
 	case RuleTurn:
 		if f.Up {
 			return fmt.Sprintf("%s grows over %s again", name, spanName(f.Days))
@@ -774,10 +832,11 @@ func (f Finding) title(name string) string {
 }
 
 // text says the numbers of the finding's day and what the history says.
-// A move tells the one span it was measured over, and every other rule
-// none: a week, 30 days and a year told side by side can point opposite
-// ways, and then one draft tells a fall and another a rise, as the
-// drafts of a list did in the report of 18 December 2026.
+// A move tells the one span it was measured over: a week, 30 days and a
+// year told side by side can point opposite ways, and then one draft tells
+// a fall and another a rise, as the drafts of a list did in the report of
+// 18 December 2026. What stands beside it says how the two go together, a
+// fall it takes back and a year before it stands far from, see beside.
 func (f Finding) text(name string) string {
 	v, i, unit := f.Series.Values, f.At, f.Series.Unit
 	var b strings.Builder
@@ -787,6 +846,14 @@ func (f Finding) text(name string) string {
 			fmt.Fprintf(&b, " %s: %s, %s.", beforeName(f.Days), amount(v[i-f.Days], unit), signed(c))
 		}
 	}
+	if j, ok := f.takesBack(); ok {
+		gone := "fallen"
+		if !f.Up {
+			gone = "risen"
+		}
+		fmt.Fprintf(&b, " Before that it had %s from %s on %s.", gone, amount(v[j], unit), f.Series.Day(j).Format("2 January 2006"))
+	}
+	b.WriteString(f.beside())
 	if f.Rule == RuleTurn {
 		// The difference of the two as said, so the three numbers add up.
 		fmt.Fprintf(&b, " %s: %s, %s.", beforeName(f.Days), amount(v[i-f.Days], unit), signedAmount(math.Round(v[i])-math.Round(v[i-f.Days]), unit))
@@ -813,7 +880,7 @@ func (f Finding) text(name string) string {
 		fmt.Fprintf(&b, " The %s since %s.", way, f.Series.Day(since).Format("January 2006"))
 	}
 	top := slices.Index(v[:i+1], slices.Max(v[:i+1]))
-	fmt.Fprintf(&b, " Its record: %s on %s.", amount(v[top], unit), f.Series.Day(top).Format("2 January 2006"))
+	fmt.Fprintf(&b, " %s: %s on %s.", ofRecord(v[i], v[top]), amount(v[top], unit), f.Series.Day(top).Format("2 January 2006"))
 	if f.Rule == RuleMove || f.Rule == RuleWeek || calendar {
 		n, of := times(v, i, f.Days, f.Change, f.rules)
 		what := "move"
@@ -831,6 +898,9 @@ func (f Finding) text(name string) string {
 		} else {
 			fmt.Fprintf(&b, " A %s this large over %s came %s in the %d days before.", what, spanName(f.Days), timesName(n), of)
 		}
+		if n >= oftenLeast && n*often >= of {
+			b.WriteString(" So it is nothing rare for this number.")
+		}
 	}
 	if f.Rule == RuleMilestone && f.Up {
 		fmt.Fprintf(&b, " It was never over %s before.", amount(f.Round, unit))
@@ -841,6 +911,73 @@ func (f Finding) text(name string) string {
 				// Merge is a moment of the day, not its end.
 				fmt.Fprintf(&b, " It passed %s in %s.", amount(f.Round-step, unit), f.Series.Day(j).Format("January 2006"))
 			}
+		}
+	}
+	return b.String()
+}
+
+// ofRecord names a series' record beside its number now, and how far under it
+// that is. Told the two numbers alone, drafts of December 2026 had $35 million
+// near a record of $802 million, and 7 million operations near 23 million.
+func ofRecord(now, record float64) string {
+	switch under := 1 - now/record; {
+	case under < besideLeast || math.IsNaN(under):
+		return "Its record"
+	case under > 0.99:
+		return "It is less than 1 % of its record"
+	default:
+		return "It is " + percent(under) + " under its record"
+	}
+}
+
+// A move is nothing rare when at least oftenLeast as large came before, one
+// every often days or more. Weekly operations on Gnosis Chain up 88 % in 30
+// days came 5 times in two years, and was their highest since 2023.
+const (
+	oftenLeast = 5
+	often      = 60
+)
+
+// besideLeast is the least a number must have changed over a span for the
+// span to be told beside a finding.
+const besideLeast = 0.1
+
+// beside is what f's number did over the 30 days and the year before, which
+// says how much a finding means: a record a tenth over the month before, or
+// one twice as high. A record, a round number and a year's high or low tell
+// only what went their own way, and a move the year alone, with "still" where
+// it went the other way, so nothing it says can be read as its opposite.
+func (f Finding) beside() string {
+	if f.rules.rises {
+		// A spike stands beside days near nothing: 24245 % says nothing.
+		return ""
+	}
+	v, i, unit := f.Series.Values, f.At, f.Series.Unit
+	var b strings.Builder
+	move := false
+	spans := []struct {
+		days int
+		name string
+	}{{30, "30 days"}, {year, "A year"}}
+	switch f.Rule {
+	case RuleMove, RuleWeek:
+		spans, move = spans[1:], true
+	case RuleMilestone, RuleRecord, RuleYear:
+	default:
+		return ""
+	}
+	for _, s := range spans {
+		c, ok := change(v, i, s.days)
+		if !ok || math.Abs(c) < besideLeast {
+			continue
+		}
+		switch same := (c > 0) == f.Up; {
+		case same:
+			fmt.Fprintf(&b, " %s before: %s, %s.", s.name, amount(v[i-s.days], unit), signed(c))
+		case move && c > 0:
+			fmt.Fprintf(&b, " It is still %s higher than a year before, when it was %s.", percent(c), amount(v[i-s.days], unit))
+		case move:
+			fmt.Fprintf(&b, " It is still %s lower than a year before, when it was %s.", percent(-c), amount(v[i-s.days], unit))
 		}
 	}
 	return b.String()
