@@ -20,10 +20,10 @@ var embedAPIs = []string{"https://publish.x.com/oembed", "https://publish.twitte
 
 // Embed reads a post Tim links to in a story's note through X's oEmbed
 // endpoint, since a post's page on x.com is drawn by JavaScript and has
-// no text to read. It costs nothing and asks with no key. The collection
-// does not use it: a post an item links to is an item of its own when
-// its author is a source, see the decision record
-// 2026-12-12-the-pages-a-note-links-to.md.
+// no text to read, and a post another post quotes, as the collection reads
+// what an item links to. It costs nothing and asks with no key. A post is
+// often nothing but a word on the one it quotes, "So fired up for this to play
+// out", see the decision record 2026-12-11-what-a-link-leads-to.md.
 type Embed struct {
 	Client *http.Client
 	// Endpoints are X's oEmbed endpoints, in the order asked, embedAPIs

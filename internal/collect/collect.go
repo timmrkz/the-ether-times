@@ -36,7 +36,7 @@
 // Budgets holds a paid API's month for its readers. It is the app's one
 // holder, made once in main and shared with Find sources, so two runs
 // never both spend its last. Looker reads a link the user gives in a
-// note through the kind that knows it, Kind.Given before Kind.Follow,
+// note through the kind that knows it, Kind.Follow,
 // and any other page through internal/sources/page, and writes nothing.
 // AddStarting adds the starting sources each kind's table line names and
 // removes a source whose kind's reader no longer knows its address,
@@ -124,12 +124,13 @@ type Kind struct {
 	// which its name in Sources opens, see Kinds.Page.
 	Page func(address string) string
 	// Follow reads what a link on a site the kind knows leads to, with
-	// the kind's Key, nil for a kind that follows none.
+	// the kind's Key, nil for a kind that follows none. The collection reads
+	// the links of its items with it, and Looker those Tim gives in a note.
 	Follow sources.Follower
-	// Given reads what a link on a site the kind knows leads to when Tim
-	// gives the link in a note, where Follow reads none or the collection
-	// must not, a post on X, see Looker. Nil reads it with Follow.
-	Given sources.Follower
+	// FollowsFree says Follow costs nothing and is asked with no key, though
+	// the kind has one for what it reads: a post on X, which X gives to
+	// anybody who shows it in a page.
+	FollowsFree bool
 	// Suggest is how much a source of this kind must be pointed at
 	// before the app suggests it, see internal/discover: a link from a
 	// story in a brief counts 1, 2 for a story pulled in from Left out,

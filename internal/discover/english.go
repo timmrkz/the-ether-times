@@ -44,10 +44,10 @@ func inOther(items []store.Item) bool {
 }
 
 // free is posts with link, when it leads to a post its kind reads free of
-// charge, collect.Kind.Given, each once and at most MaxPosts.
+// charge, collect.Kind.FollowsFree, each once and at most MaxPosts.
 func (k kinds) free(posts []string, kind store.SourceKind, link string) []string {
-	given := k.Kinds[kind].Given
-	if given == nil || len(posts) >= MaxPosts || slices.Contains(posts, link) || !given.Follows(link) {
+	of := k.Kinds[kind]
+	if !of.FollowsFree || len(posts) >= MaxPosts || slices.Contains(posts, link) || !of.Follow.Follows(link) {
 		return posts
 	}
 	return append(posts, link)
@@ -59,8 +59,8 @@ func (k kinds) free(posts []string, kind store.SourceKind, link string) []string
 // suggested as before. One the user picked is not asked. It gives how many
 // posts it read.
 func (f *Finder) postsInOther(ctx context.Context, c Candidate) (bool, int) {
-	given := f.readers()[c.Source.Kind].Given
-	if given == nil || len(c.posts) == 0 || c.Source.By == ByPicks {
+	kind := f.readers()[c.Source.Kind]
+	if !kind.FollowsFree || len(c.posts) == 0 || c.Source.By == ByPicks {
 		return false, 0
 	}
 	ctx, reading := trace.Start(ctx, "read the posts of an account", trace.Int("posts", len(c.posts)))
@@ -70,7 +70,7 @@ func (f *Finder) postsInOther(ctx context.Context, c Candidate) (bool, int) {
 	var b strings.Builder
 	n := 0
 	for _, link := range c.posts {
-		if post, err := given.Follow(ctx, link, ""); err == nil {
+		if post, err := kind.Follow.Follow(ctx, link, ""); err == nil {
 			b.WriteString(post.Text + "\n")
 			n++
 		}

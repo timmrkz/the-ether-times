@@ -243,3 +243,28 @@ Each uses only the ones under it.
   links: `follow_unknown` against `followed` says how many there are.
   It would be wrong too if following spends what the GitHub sources
   need: their rows on Sources would fail with GitHub's limit.
+
+## Later: the post a post quotes
+
+The decision above follows no link to a post on X, since a quoted post is an
+item of its own when its author is a source. On 27 December 2026 the user
+asked whether the app recognised a post of Joseph Lubin's as close to
+Ethereum. It did not: the judge gave it 2 of 5. The post says "So fired up for
+this" of a post of MetaMask's it quotes, which the app never read.
+
+- **How often.** Of the 444 posts from X in the briefs of 20 to 27 December,
+  113 link to a post of somebody else's. 17 of those were in the brief, so 96
+  were judged without what they are about.
+- **What is read.** The quoted post, through X's oEmbed endpoint, which the
+  links in a note were read with already. It costs nothing and is asked with
+  no key, `Kind.FollowsFree`, about 14 posts a day. `Kind.Given`, the second
+  field for it, is gone.
+- **What is not.** A post's own picture or film, which X links as the post
+  itself, 279 of 410 links. A link that names no account,
+  `x.com/i/status/<number>`, since X does not say its endpoint takes one.
+- **Limits.** X's answer that its limit is spent leaves the links to X for
+  the next collection, and those to GitHub are still read, and the other way
+  round.
+- **It would be wrong** if the scores of such posts do not move once
+  their quoted posts are read. The quoted post stands in the story as the
+  page the item links to, so a report shows both.
