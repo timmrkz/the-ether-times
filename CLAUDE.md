@@ -1012,7 +1012,9 @@ messages, pull request text, code comments and chat replies.
   Collect runs on a build of its own. A press that takes less than
   150 ms is not worth a place on it. Every start of the app is timed until
   Today is on the screen, as they asked on 26 December 2026 after the window
-  stood empty for a second or two, and the models load only then.
+  stood empty for a second or two. The window comes into sight only once
+  Today is drawn in it, five seconds after the start at the latest, and the
+  models load only then.
 - **The product only serves making the brief.** No training screens and
   no dataset export in the app. The Laboratory is the one exception, as the
   user asked on 27 December 2026: tests a pull request brings, run on their

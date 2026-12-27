@@ -354,6 +354,7 @@ func (c *updating) checkBuild(ctx context.Context, round int, hand bool, mine fu
 	unstage(gone)
 	theLog.line(zerolog.InfoLevel, "updates").Str("channel", channel).Str("build", built.Version).Str("file", built.App).
 		Dur("took", time.Since(began)).Msg("the build made here is ready for Relaunch")
+	c.sayReady()
 }
 
 // notBuilt says in s that the build of commit made here failed, and why.

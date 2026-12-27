@@ -103,6 +103,10 @@ func main() {
 	if os.Getenv(envReadPDF) == "1" {
 		os.Exit(page.ServePDF(os.Stdin, os.Stdout))
 	}
+	// macOS wakes what WebKit waits for before it draws the window, see
+	// soundparts.go. The step below wakes it for the build it opens.
+	sounds := newSoundParts(time.Now, askSounds)
+	sounds.wake()
 	// Started again to put a new build in place once the app has quit,
 	// on quit and on Relaunch, see install.go.
 	installIfAsked()
@@ -262,6 +266,7 @@ func main() {
 	svc.updates = newUpdating(app.Updater, app.Quit, st, svc.idle, func(u UpdateState) {
 		updatesEvent.to(svc.tell, u)
 	})
+	svc.updates.readied = func() { sounds.wake() }
 	app.Menu.Set(appMenu(app, svc.tell, func() {
 		go svc.updates.checkNow()
 		showUpdatesEvent.to(svc.tell)
@@ -294,10 +299,11 @@ func main() {
 	darkBehind(svc.window, "app")
 	watchSight(svc.window)
 	theLog.sayUse(macUsed(svc.window))
-	// How long the window stands empty, and what waits until it does not,
+	// The window waits out of sight until Today is drawn, and the models too,
 	// see opening.go.
 	_, updated := readTrial(appFolder())
 	svc.opening = newOpening(theTimes.On(context.Background()), time.Now, programStarted(), mainRan, updated)
+	svc.opening.sounds = sounds.answer
 	svc.opening.watch(svc.window)
 	go svc.opening.waitAtMost(time.After(drawnWithin))
 	svc.window.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {

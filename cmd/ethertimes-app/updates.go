@@ -319,6 +319,9 @@ type updating struct {
 	install     func(target, from, version string, open bool) error
 	quit        func()
 	relaunching bool
+	// readied is told once a newer build is ready for Relaunch. Nil in a
+	// test.
+	readied func()
 	// failed is the build that last did not start, which is not taken by
 	// itself again, and started says this build started, once. Both are
 	// about the app's folder, see trial.go.
@@ -1556,6 +1559,14 @@ func (c *updating) checkOnce() {
 	if gone != staged(w) {
 		theLog.line(zerolog.InfoLevel, "updates").Str("channel", rel.Channel).Str("build", rel.Version).Str("file", w.DownloadedPath()).
 			Msg("the build is ready for Relaunch")
+		c.sayReady()
+	}
+}
+
+// sayReady tells that a newer build is ready for Relaunch.
+func (c *updating) sayReady() {
+	if c.readied != nil {
+		c.readied()
 	}
 }
 

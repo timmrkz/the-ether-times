@@ -342,6 +342,8 @@ func TestTheModeIsKeptAndLooksAtOnce(t *testing.T) {
 	if err := c.SetMode("nonsense"); err == nil {
 		t.Error("SetMode took a mode that is none")
 	}
+	readied := make(chan struct{}, 1)
+	c.readied = func() { readied <- struct{}{} }
 	if err := c.SetMode("build"); err != nil {
 		t.Fatal(err)
 	}
@@ -352,6 +354,8 @@ func TestTheModeIsKeptAndLooksAtOnce(t *testing.T) {
 		t.Errorf("built %s", got)
 	}
 	waitDone(t, c, "ready", func(s UpdateState) bool { return s.Phase == "ready" })
+	// The app wakes what the new build waits for as it opens, see soundparts.go.
+	<-readied
 	if err := c.SetMode(""); err != nil || kept != "" || c.State().Mode != "" {
 		t.Errorf("back to GitHub: %v, kept %q, mode %q", err, kept, c.State().Mode)
 	}

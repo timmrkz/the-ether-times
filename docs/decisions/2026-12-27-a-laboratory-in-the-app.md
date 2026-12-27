@@ -167,3 +167,21 @@ Research hands Write facts of other matters. Six stories were drafted from every
 fact and from their own. The first run failed and showed why, the second held, so
 the mechanism went into the app and the test out. See
 [its record](2026-12-27-facts-of-other-stories.md).
+
+## The sixth and seventh test, the window that stands empty, answered and taken out
+
+The user, the same day: "If you want to test something, put it in the
+laboratory, I click a button, we test some stuff, and then I give you the
+report." The app's window had stood empty for one to two seconds.
+
+- One test opened the window again in a program of its own. Eight windows, none
+  slow: what makes a start slow cannot be ordered.
+- One read what macOS had written down of two slow starts and a fast one, WebKit's
+  own steps included. In both slow ones WebKit's GPU process asked macOS for its
+  audio parts and wrote nothing more, for 1.6 and 2.1 seconds until the window was
+  drawn. In the fast one it went on after 2 ms.
+
+So the app wakes that part of macOS before WebKit needs it, `soundparts.go`, and
+the log says at every start how long it took. macOS keeps such a log for some
+days, so a slow start is best read afterwards, from what was written while it
+was slow.

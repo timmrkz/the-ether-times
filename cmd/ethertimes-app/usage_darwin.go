@@ -2,6 +2,7 @@ package main
 
 /*
 #include <libproc.h>
+#include <mach/mach.h>
 #include <mach/mach_time.h>
 #include <sys/resource.h>
 #include <sys/sysctl.h>
@@ -57,6 +58,30 @@ static int memoryPressure(void) {
 	}
 	return level;
 }
+
+struct backOut {
+	double read, swapped, unpacked;
+};
+
+// memoryBack is what the whole Mac brought back into memory since it
+// started, in MB, see broughtBack in opening.go, -1 for each where it does
+// not say. vm_stat prints the same counts.
+static struct backOut memoryBack(void) {
+	struct backOut out = {-1, -1, -1};
+	vm_statistics64_data_t vm;
+	mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
+	mach_port_t host = mach_host_self();
+	kern_return_t ok = host_statistics64(host, HOST_VM_INFO64, (host_info64_t)&vm, &count);
+	mach_port_deallocate(mach_task_self(), host);
+	if (ok != KERN_SUCCESS) {
+		return out;
+	}
+	double page = (double)vm_kernel_page_size / (1 << 20);
+	out.read = vm.pageins * page;
+	out.swapped = vm.swapins * page;
+	out.unpacked = vm.decompressions * page;
+	return out;
+}
 */
 import "C"
 
@@ -78,6 +103,12 @@ func programStarted() time.Time {
 		return time.UnixMicro(at)
 	}
 	return time.Time{}
+}
+
+// memoryBack is what the Mac has brought back into memory, see broughtBack.
+func memoryBack() broughtBack {
+	back := C.memoryBack()
+	return broughtBack{read: float64(back.read), swapped: float64(back.swapped), unpacked: float64(back.unpacked)}
 }
 
 // memoryPressure is how short of memory the Mac is, see openUse.
