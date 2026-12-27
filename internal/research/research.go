@@ -241,6 +241,9 @@ type Counts struct {
 	// were found, see state.dayNews.
 	Course  string
 	DayNews int
+	// Senders is how reading a chain's own blocks ended for a data story,
+	// see data.Behind.
+	Senders string
 	// Compared is how many leads the embedding model compared with the
 	// story's news and its questions, and CompareFailed how often it failed.
 	Compared, CompareFailed int
@@ -329,7 +332,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	}
 	st.earlier(r.Earlier)
 	at, step := trace.Start(ctx, "read the numbers")
-	c.Course, c.DayNews = st.numbers(at, r.Numbers, r.Archive, s, items)
+	c.Course, c.Senders, c.DayNews = st.numbers(at, r.Numbers, r.Archive, s, items)
 	step.End(nil)
 	early := st.lookUp(r.Archive, st.headline, nil)
 	// Asked beside every page, so it adds none to what the run may read. A

@@ -326,7 +326,7 @@ func (st *state) earlier(earlier []Earlier) {
 }
 
 // numbers puts what the dashboards' APIs say behind a data story's
-// finding first on the frontier, up to three pages given whole: Fraxtal's
+// finding first on the frontier, up to four pages given whole: Fraxtal's
 // research looked on the web for why its transactions rose and read
 // pages of Solana and Abstract, when DefiLlama said Frax Swap's fees
 // rose 141 % that week, issue 344. Asked once a run, each page read once:
@@ -335,11 +335,11 @@ func (st *state) earlier(earlier []Earlier) {
 // moved day by day is kept for the drafts, see store.Research.Course, also
 // where the dashboard does not answer a later run on the same finding, and
 // where one day made the change the news of that day is read too, see
-// dayNews. It gives the shape of the course, for the log, and how many
-// pages of news it found.
-func (st *state) numbers(ctx context.Context, numbers func(context.Context, store.Item) data.Behind, archive *Archive, s store.Story, items []store.Item) (shape string, news int) {
+// dayNews. It gives the shape of the course and how reading
+// the chain ended, for the log, and how many pages of news it found.
+func (st *state) numbers(ctx context.Context, numbers func(context.Context, store.Item) data.Behind, archive *Archive, s store.Story, items []store.Item) (shape, senders string, news int) {
 	if numbers == nil || st.core == "" {
-		return "", 0
+		return "", "", 0
 	}
 	byID := make(map[string]store.Item, len(items))
 	for _, it := range items {
@@ -353,7 +353,7 @@ func (st *state) numbers(ctx context.Context, numbers func(context.Context, stor
 	for _, l := range b.Pages {
 		st.behind(l)
 	}
-	return b.Course.Shape, st.dayNews(archive, st.day, b.Project)
+	return b.Course.Shape, b.Senders, st.dayNews(archive, st.day, b.Project)
 }
 
 // dayNewsMost is the most pages of news of the day a number broke.

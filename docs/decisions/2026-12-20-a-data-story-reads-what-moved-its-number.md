@@ -173,9 +173,9 @@ Design 4.
   as they come compressed, the slowest in 0.4 s from the cloud, and
   parses them in 0.1 s, only for research of a data story of a chain.
   Collect asks for nothing more.
-- Still open: which apps moved a chain growthepie names no apps of, like
-  Ink and Fraxtal. DefiLlama's fees and trades stay the only word on
-  them.
+- Which apps moved a chain growthepie names no apps of, like Ink and
+  Fraxtal, was still open. Since 27 December 2026 the chain's own blocks
+  say it, see the last section.
 - DefiLlama is asked by its own name for a chain, `llamaKeys` in
   `breakdown.go`, since 22 December 2026. It was asked by the name of
   the dashboard, "worldchain", and answers 500 for one it does not know,
@@ -252,3 +252,42 @@ Design 4.
 - Since 24 December 2026 `Breakdown` also says how the number moved day
   by day, and research reads the news of the day that made it, see [why a
   story happened](2026-12-24-why-a-story-happened.md).
+
+## Later: who made a chain's transactions, from its own blocks
+
+- On 27 December 2026 the user said: "We need to figure out what the
+  reason for data is on chain. The data is there. The app is just not
+  able to look for it in the right place." The app read a chain itself
+  only for a spike of the base fee. This is design 4 with one more page
+  through the same function, first of the pages, no new design.
+- `senders`, in `senders.go`, reads it for the transactions, operations
+  and active addresses of 14 chains, `chainNodes`, each from its free
+  public node. It reads blocks spread over the days the number compares,
+  or over the one day that made the change, until about 800 transactions
+  of either time are read. It says which accounts made the change, which
+  contracts they called, by name where Sourcify or DefiLlama has one, and
+  from the receipts of up to 200 transactions of either time whether the
+  new ones traded, moved tokens, failed or left nothing.
+- A sample is off by chance, and a wrong reason is worse than none. So
+  the change of the sample has to go the number's way, be at least half
+  of it and stand out from how much the blocks differ, and an account, a
+  contract or an outcome is told only when its own change is 3 times what
+  chance makes. Else there is no page, and the line of the log says
+  `moved otherwise` or `too few read` as `senders`.
+- Tried on the 12 past findings of 12 to 27 December it was made for, one
+  run each: 9 say who or what, two whose change was small say nothing,
+  Ethereum's addresses and World Chain's, and BOB is too quiet to sample.
+  Ink's rise of 30 % in the week to 15 December was largely one contract
+  that had no call in the blocks read of the week before. Fraxtal's rise in the week to 17
+  December was 7 accounts, trades and failed calls. ZKsync Era's new
+  addresses of 18 December called two contracts, for the most part, that
+  had none in the blocks of a week before.
+- It says who and what, by address where nothing has a name. It does not
+  say whose a contract is or why they came, and research may ask on.
+- Left out: Starknet, Aztec, Paradex, Lighter and other chains that are no
+  EVM chain, and BOB and Scroll, too quiet for what a free node gives in
+  25 s.
+- It costs 3 to 5 s from the cloud beside the other pages, 10 to 25 s on
+  Arbitrum, Mantle, Base and Robinhood Chain, whose nodes refuse calls that
+  come too fast, one run each, only for research of a data story of a
+  chain. It never takes longer than 25 s.
