@@ -336,6 +336,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	// story whose other questions are all answered reads on for it, up to
 	// that.
 	budget := pagesPerQuestion * max(1, st.open())
+	st.disown()
 	st.askReason()
 	whole := clone(res)
 	// cut is what a run that is stopped or fails gives: its whole turns.
@@ -1025,7 +1026,7 @@ func (r Run) open(ctx context.Context, st *state, p pick, read Read) reading {
 	// pages and is not dead: two dead pages close a question, and no
 	// page was read for this one.
 	if !st.aboutStory(p.lead, page) {
-		note := "names nothing the story is about"
+		note := namesNothing
 		if stories.OfAnother(st.from, page.Title, page.Text) {
 			note = "tells of another whale or wallet than the story"
 		}

@@ -2,6 +2,7 @@ package research
 
 import (
 	"cmp"
+	"iter"
 	"maps"
 	"slices"
 	"strings"
@@ -34,14 +35,23 @@ var general = func() map[string]bool {
 // through for: names are its own, see namesOf, and beside the others its
 // items write often, see besideOf. plain are its own that are everyday
 // words too, Swarm or Curve, so only a page that writes one as a name by
-// itself is about it, see alone.
+// itself is about it, see alone. loose are words of its headline that are only
+// parts of other names, see usage.loose: they say of no page that it is about
+// the story, and are kept to know a page they let in before, see
+// state.disown. One that is an everyday word too is not, since a page may write
+// it for its own sake.
 type subject struct {
-	names, plain, beside []string
+	names, plain, beside, loose []string
 }
 
-// usage is how a word is written in the texts the app keeps: in how many
-// in small letters, and in how many with a capital, see Archive.usage.
-type usage func(word string) (small, capital int)
+// ways is in how many of the texts the app keeps a word stands: small in
+// small letters, capital with a capital, named as a name in a sentence, and
+// alone as one by itself at least every other time, see namesIn.
+type ways struct{ small, capital, named, alone int32 }
+
+// usage is how a word is written in the texts the app keeps, see
+// Archive.usage.
+type usage func(word string) ways
 
 // everyday says a word is one of the language, not a name: other news
 // writes it in small letters about as often as with a capital, or more.
@@ -52,8 +62,8 @@ func (u usage) everyday(word string) bool {
 	if u == nil {
 		return false
 	}
-	small, capital := u(word)
-	return small >= seldom && small*2 >= capital
+	w := u(word)
+	return w.small >= seldom && w.small*2 >= w.capital
 }
 
 // name says other news knows a word as a name.
@@ -61,8 +71,22 @@ func (u usage) name(word string) bool {
 	if u == nil {
 		return false
 	}
-	_, capital := u(word)
-	return capital >= seldom && !u.everyday(word)
+	return u(word).capital >= seldom && !u.everyday(word)
+}
+
+// loose says a word is hardly ever more than a part of names: the ERC of
+// ERC-8004, the Act of the CLARITY Act, the Bank of the Bank of Japan. A page
+// that has it may be about any of them: for a story on one draft ERC every
+// page on any ERC was its own, and the motive of ERC-8547 was told as the
+// reason of it. In the report of 27 December 2026 ERC stood by itself on
+// 11 % of the pages that name it, EIP on 10 %, Act on 6 %, South on none, and
+// BNB on 26 %, Korea on 31 %, Aave on 44 %, Coinbase on 78 %.
+func (u usage) loose(word string) bool {
+	if u == nil {
+		return false
+	}
+	w := u(word)
+	return w.named >= oftenNamed && w.alone*6 < w.named
 }
 
 // inside says a word has a capital after its first letter, and small
@@ -72,8 +96,97 @@ func inside(word string) bool {
 	return strings.ContainsFunc(word[n:], unicode.IsUpper) && strings.ContainsFunc(word, unicode.IsLower)
 }
 
-// seldom is the texts a word is in at least to say how it is written.
-const seldom = 2
+// seldom is the texts a word is in at least to say how it is written, and
+// oftenNamed those it is a name in to say whether it is ever one alone.
+const (
+	seldom     = 2
+	oftenNamed = 20
+)
+
+// namesIn are the words text writes as names, with a capital, in its
+// sentences, and whether each stands by itself there, with no name at its
+// side and none it is of, the Bank of Japan. A name with a number on it,
+// ERC-8004, is its first part's, not by itself, and neither is a kind of
+// thing, this ERC. A headline writes every word
+// with a capital, so what reads like one says nothing, nor does the first
+// word of a sentence.
+func namesIn(text string) iter.Seq2[string, bool] {
+	return func(yield func(string, bool) bool) {
+		words := make([]string, 0, 64)
+		for line := range strings.Lines(text) {
+			for w := range strings.FieldsSeq(line) {
+				words = append(words, w)
+				if strings.IndexByte(".!?:;", w[len(w)-1]) < 0 {
+					continue
+				}
+				if !namesOfSentence(words, yield) {
+					return
+				}
+				words = words[:0]
+			}
+			if !namesOfSentence(words, yield) {
+				return
+			}
+			words = words[:0]
+		}
+	}
+}
+
+// namesOfSentence yields the names of one sentence, see namesIn, and says
+// whether more are wanted.
+func namesOfSentence(words []string, yield func(string, bool) bool) bool {
+	capitals := 0
+	for _, w := range words {
+		if capital(w) {
+			capitals++
+		}
+	}
+	if len(words) < sentenceLeast || capitals*2 > len(words) {
+		return true
+	}
+	// The first word has its capital either way, so it is no name at the
+	// side of another.
+	at := func(i int) bool { return i > 0 && i < len(words) && capital(words[i]) }
+	for i := 1; i < len(words); i++ {
+		if !at(i) {
+			continue
+		}
+		bare := bareWord(words[i])
+		if name, number, ok := strings.Cut(bare, "-"); ok && number != "" && strings.Trim(number, "0123456789") == "" {
+			if !yield(name, false) {
+				return false
+			}
+			continue
+		}
+		beside := at(i-1) && !strings.HasSuffix(words[i-1], ",") || kindOf[words[i-1]]
+		// A comma, or what else stands after a name, ends it.
+		if !beside && strings.HasSuffix(words[i], bare) {
+			beside = at(i+1) || i+1 < len(words) && words[i+1] == "of" && (at(i+2) || i+2 < len(words) && words[i+2] == "the" && at(i+3))
+		}
+		if !yield(bare, !beside) {
+			return false
+		}
+	}
+	return true
+}
+
+// kindOf are the words before one that is a kind of thing and no name of one:
+// this ERC, an ETF.
+var kindOf = map[string]bool{"a": true, "an": true, "another": true, "any": true, "each": true, "every": true, "no": true, "this": true}
+
+// capital says the first letter or digit of w is a capital.
+func capital(w string) bool {
+	for _, r := range w {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.IsUpper(r)
+		}
+	}
+	return false
+}
+
+// sentenceLeast is the words a sentence has at least to say how it writes
+// its names.
+const sentenceLeast = 5
 
 // subjectOf is the subject of a story from its headline and its items'
 // text, finding for one told from a dashboard's numbers, and written how
@@ -81,7 +194,7 @@ const seldom = 2
 // model nothing.
 func subjectOf(headline, text string, finding bool, written usage) subject {
 	s := namesOf(headline, text, finding, written)
-	s.beside = besideOf(append(slices.Clone(s.names), s.plain...), text)
+	s.beside = besideOf(append(slices.Clone(s.names), s.plain...), text, written)
 	return s
 }
 
@@ -152,7 +265,7 @@ func subjectOfPost(it store.Item, text string, written usage) subject {
 	}
 	slices.Sort(s.names)
 	s.names = slices.Compact(s.names)
-	s.beside = besideOf(append(slices.Clone(s.names), s.plain...), text)
+	s.beside = besideOf(append(slices.Clone(s.names), s.plain...), text, written)
 	return s
 }
 
@@ -205,7 +318,12 @@ func withoutExamples(text string) string {
 // subjectOfTerms is what a question of the note is about, by its terms.
 func subjectOfTerms(terms []string, written usage) subject {
 	var s subject
+	firm := func(t string) bool { return !written.loose(t) }
 	for _, t := range terms {
+		// Beside another term a loose one says nothing, see usage.loose.
+		if !firm(t) && slices.ContainsFunc(terms, firm) {
+			continue
+		}
 		if written.everyday(t) {
 			s.plain = append(s.plain, t)
 		} else {
@@ -262,13 +380,13 @@ func (s subject) named(text string) bool {
 
 // mentioned is how often text names term, or one of what term names many
 // of, a headline's "Tokenized Stocks" one stock on a page, or the land of
-// a people, the Russian Duma's Russia.
+// a people, the Russian Duma's Russia and South Korean banks' South Korea.
 func mentioned(text, term string) int {
 	n := named(text, term)
 	if one := strings.TrimSuffix(term, "s"); one != term {
 		n = max(n, named(text, one))
 	}
-	if strings.HasSuffix(term, "ian") {
+	if strings.HasSuffix(term, "ian") || strings.HasSuffix(term, "ean") {
 		n += named(text, strings.TrimSuffix(term, "n"))
 	}
 	return n
@@ -289,15 +407,9 @@ func linked(link, term string) bool {
 func alone(text, term string) int {
 	n := 0
 	fields := strings.Fields(text)
-	capital := func(i int) bool {
-		if i < 0 || i >= len(fields) {
-			return false
-		}
-		r, _ := utf8.DecodeRuneInString(bareWord(fields[i]))
-		return unicode.IsUpper(r)
-	}
+	named := func(i int) bool { return i >= 0 && i < len(fields) && capital(fields[i]) }
 	for i, w := range fields {
-		if bareWord(w) == term && !capital(i-1) && !capital(i+1) {
+		if bareWord(w) == term && !named(i-1) && !named(i+1) {
 			n++
 		}
 	}
@@ -334,6 +446,8 @@ func namesOf(headline, text string, finding bool, written usage) subject {
 		for _, w := range r.words {
 			switch {
 			case utf8.RuneCountInString(w) < shortest || !specific(w):
+			case written.loose(w):
+				to.loose = append(to.loose, w)
 			case !written.everyday(w):
 				to.names = append(to.names, w)
 			case !slices.ContainsFunc(r.words, func(o string) bool { return o != w && specific(o) }):
@@ -351,9 +465,15 @@ func namesOf(headline, text string, finding bool, written usage) subject {
 	if len(own.names) == 1 && own.names[0] == guess {
 		own.names = nil
 	}
-	if own.none() {
+	// A story that has no name but loose ones is about those, and not about
+	// the chain it is on: a new ERC on Base is no news of Base.
+	if own.none() && len(own.loose) == 0 {
 		own = places
 	}
+	if own.none() {
+		own.names = slices.Clone(own.loose)
+	}
+	own.loose = slices.DeleteFunc(own.loose, func(w string) bool { return written.everyday(w) || slices.Contains(own.names, w) })
 	// What a finding counts, weekly transactions, is counted of every
 	// chain, so it is no topic.
 	if !finding && !own.none() {
@@ -475,8 +595,9 @@ const (
 // besideOf are the other names the items' text writes at least often
 // times and never small, the coin of a story whose headline only says a
 // coin lost its peg. One of them alone says little, since pages about
-// other news name the same exchange or judge, so a page has to name two.
-func besideOf(own []string, text string) []string {
+// other news name the same exchange or judge, so a page has to name two. A
+// loose word says nothing even so, see usage.loose.
+func besideOf(own []string, text string, written usage) []string {
 	low := small(text)
 	count := map[string]int{}
 	for _, w := range strings.Fields(text) {
@@ -486,7 +607,7 @@ func besideOf(own []string, text string) []string {
 	for _, w := range slices.Sorted(maps.Keys(properNames(text))) {
 		l := strings.ToLower(w)
 		known := func(term string) bool { return names(term, w) }
-		if count[w] < often || utf8.RuneCountInString(w) < shortest || general[l] || low[l] || slices.ContainsFunc(own, known) || slices.ContainsFunc(out, known) {
+		if count[w] < often || utf8.RuneCountInString(w) < shortest || general[l] || low[l] || written.loose(w) || slices.ContainsFunc(own, known) || slices.ContainsFunc(out, known) {
 			continue
 		}
 		out = append(out, w)

@@ -622,3 +622,54 @@ model, and every pass takes about the same time, 38 ms on the user's Mac.
 
 So nothing was built. It is worth another look only without a helper
 model, or for an answer that is mostly empty space.
+
+## Later: a word that only stands beside names is no name
+
+27 December 2026. The drafts of a story on one draft ERC gave a false reason:
+the one another standard, ERC-8547, gives for itself. The app took ERC for a
+name of the story, so every page on any ERC counted as about it, and 17 such
+pages were read.
+
+- How other news writes a word says this too. The archive counts on how many
+  pages a word is a name in a sentence, and on how many it is one by itself at
+  least every other time: with no name at its side, none it is of, no number on
+  it, and not as a kind of thing, this ERC. One by itself on less than one page
+  in six is a part of names, a loose word, and no page is about the story for
+  it alone. No list of words is kept.
+- A page counts once, so one post that says ERC forty times changes little. A
+  word is judged only once 20 pages name it.
+- It is counted in sentences only, since a headline writes every word with a
+  capital.
+- The whole name still counts, Tornado Cash, and so do its other words, the
+  Japan of the Bank of Japan. A story with no name but such a word keeps it,
+  before the chain it is on.
+- Without South, South Korean banks had no South Korea, so a people is now its
+  land for Korean as it was for Russian.
+
+| Word | Pages that name it | By itself |
+| --- | ---: | ---: |
+| South | 63 | 0 % |
+| Act | 137 | 6 % |
+| EIP | 511 | 10 % |
+| ERC | 110 | 11 % |
+| Bank | 119 | 12 % |
+| BNB | 84 | 26 % |
+| Korea | 85 | 31 % |
+| Aave | 112 | 44 % |
+| Coinbase | 170 | 78 % |
+
+Tried on the report of 27 December, 145 stories researched and the first
+3,000 letters of 886 pages read for them. The names of 19 stories change, each
+by losing a word like these. 22 pages no longer count: 17 on other standards,
+of the draft ERC, and 5 of three other stories, two of which are near their
+story.
+
+A page read before this is not read again. So Research takes every fact out of
+the file whose page only a loose word let in, by what the file keeps of the
+page, and tells the background again. In that report this takes 16 facts of
+other standards from the one story, the false reason among them, and nothing
+from any other.
+
+What was tried first and not built: leaving out every fact of a page that
+names a thing the story never does. On 110 pages of 25 to 27 December it left
+out 12, and about half of them belonged to their story.

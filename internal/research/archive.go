@@ -52,9 +52,8 @@ type Part struct {
 	// links is every link the part has, the first time each, a page of
 	// no words too, so a later part's page of the same link is hidden.
 	links []string
-	// written is how many pages write each word in small letters, and
-	// how many with a capital, see usage.
-	written map[string][2]int
+	// written is how the pages write each word, see usage.
+	written map[string]ways
 }
 
 // posting is one page a word is in, and how often it is there.
@@ -79,12 +78,16 @@ const searchDeep = 100
 // and a page of no words not at all, though its link still hides a later
 // part's.
 func partOf(pages iter.Seq[Page]) *Part {
-	p := &Part{terms: map[string][]posting{}, written: map[string][2]int{}}
+	p := &Part{terms: map[string][]posting{}, written: map[string]ways{}}
 	seen := map[string]bool{}
-	// counts is one page's words, and ways how it writes them, emptied
+	// counts is one page's words, and wrote how it writes them, emptied
 	// for the next, so a build of 15,000 items makes two maps rather
 	// than two each.
-	counts, ways := map[string]int{}, map[string][2]bool{}
+	counts, wrote := map[string]int{}, map[string][2]bool{}
+	// named is in how many pages each word is a name, as they write it: put in
+	// small letters each time it would be made again for every name. here is one
+	// page's, emptied for the next.
+	here, named := map[string]ways{}, map[string]ways{}
 	for pg := range pages {
 		if pg.Link == "" || seen[pg.Link] {
 			continue
@@ -106,53 +109,80 @@ func partOf(pages iter.Seq[Page]) *Part {
 		p.pages = append(p.pages, pg)
 		p.lens = append(p.lens, n)
 		p.total += n
-		p.write(pg, ways)
+		p.write(pg, wrote, here, named)
 		for w, c := range counts {
 			p.terms[w] = append(p.terms[w], posting{page: at, count: c})
 		}
 	}
+	for name, n := range named {
+		low := strings.ToLower(name)
+		w := p.written[low]
+		w.named, w.alone = w.named+n.named, w.alone+n.alone
+		p.written[low] = w
+	}
 	return p
 }
 
-// write counts how pg writes its words. ways is one page's, whether it
-// writes a word small and whether with a capital, emptied for the next.
-func (p *Part) write(pg Page, ways map[string][2]bool) {
-	clear(ways)
+// write counts how pg writes its words. wrote is one page's, whether it
+// writes a word small and whether with a capital, emptied for the next, and
+// named is added to, see partOf.
+func (p *Part) write(pg Page, wrote map[string][2]bool, here, named map[string]ways) {
+	clear(wrote)
 	for _, text := range [...]string{pg.Title, pg.Text} {
 		for w := range strings.FieldsFuncSeq(text, notLetter) {
 			low := strings.ToLower(w)
-			way := ways[low]
+			way := wrote[low]
 			if w == low {
 				way[0] = true
 			} else {
 				way[1] = true
 			}
-			ways[low] = way
+			wrote[low] = way
 		}
 	}
-	for w, way := range ways {
+	for w, way := range wrote {
 		n := p.written[w]
-		for i, in := range way {
-			if in {
-				n[i]++
-			}
+		if way[0] {
+			n.small++
+		}
+		if way[1] {
+			n.capital++
 		}
 		p.written[w] = n
 	}
+	// A page counts once for each name, or a post that says "this ERC" twenty
+	// times would outweigh all the others.
+	clear(here)
+	for name, byItself := range namesIn(pg.Text) {
+		n := here[name]
+		n.named++
+		if byItself {
+			n.alone++
+		}
+		here[name] = n
+	}
+	for name, n := range here {
+		in := named[name]
+		in.named++
+		if n.alone*2 >= n.named {
+			in.alone++
+		}
+		named[name] = in
+	}
 }
 
-// usage is how many pages of the archive write word in small letters,
-// and how many with a capital. A page two briefs have counts in both,
-// which says the same of how it is written.
-func (a *Archive) usage(word string) (small, capital int) {
+// usage is how the pages of the archive write word. A page two briefs
+// have counts in both, which says the same of how it is written.
+func (a *Archive) usage(word string) ways {
+	var out ways
 	if a == nil {
-		return 0, 0
+		return out
 	}
 	for _, p := range a.parts {
 		n := p.written[strings.ToLower(word)]
-		small, capital = small+n[0], capital+n[1]
+		out.small, out.capital, out.named, out.alone = out.small+n.small, out.capital+n.capital, out.named+n.named, out.alone+n.alone
 	}
-	return small, capital
+	return out
 }
 
 // ItemsOf is the part of the items of b. An item whose words Forget took

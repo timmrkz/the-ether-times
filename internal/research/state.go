@@ -870,6 +870,61 @@ func (st *state) aboutStory(lead store.Lead, page Page) bool {
 	return st.ledTo(lead) || !stories.OfAnother(st.from, page.Title, page.Text) && (st.subject.none() || st.named(lead, page))
 }
 
+// disown takes every fact of a page out of the file that only a loose word of
+// the headline let in, see usage.loose, with what rests on it, and says on the
+// trail what it says of such a page now. An update names a story better and
+// reads no page again, so what ERC-8547 is for would have stayed in the file
+// of another draft ERC, and in its drafts, for as long as the story did. The
+// file keeps no title of a page, so one is out only where what it does keep
+// has the loose word and no name of the story.
+func (st *state) disown() {
+	if len(st.subject.loose) == 0 {
+		return
+	}
+	said := map[string]string{}
+	for _, f := range st.res.Facts {
+		said[f.Page] += f.Before + "\n" + f.Beside + "\n" + f.Quote + "\n"
+	}
+	loosely := subject{names: st.subject.loose}
+	gone := map[int]bool{}
+	for page, words := range said {
+		lead := store.Lead{Link: page}
+		at := slices.IndexFunc(st.res.Trail, func(r store.Read) bool { return r.Link == page })
+		if at >= 0 && st.res.Trail[at].Lead != nil {
+			lead = *st.res.Trail[at].Lead
+			lead.Link = page
+		}
+		if st.ledTo(lead) || strings.Contains(st.note, page) || !loosely.named(page+"\n"+words) || st.subject.in("", page, words) || st.dayOf.in("", page, words) {
+			continue
+		}
+		for _, f := range st.res.Facts {
+			gone[f.ID] = gone[f.ID] || f.Page == page
+		}
+		st.res.Bridges = slices.DeleteFunc(st.res.Bridges, func(b store.Bridge) bool { return b.Page == page })
+		if at >= 0 {
+			st.res.Trail[at].Facts, st.res.Trail[at].Other, st.res.Trail[at].Note = 0, true, namesNothing
+		}
+	}
+	left := len(st.res.Facts)
+	st.res.Facts = slices.DeleteFunc(st.res.Facts, func(f store.Fact) bool { return gone[f.ID] })
+	if len(st.res.Facts) == left {
+		return
+	}
+	// They were told from those facts too.
+	st.res.Background, st.res.Sides, st.res.Untold = "", nil, true
+	for i := range st.res.Questions {
+		q := &st.res.Questions[i]
+		had := len(q.Answer)
+		q.Answer = slices.DeleteFunc(q.Answer, func(id int) bool { return gone[id] })
+		if had > 0 && len(q.Answer) == 0 && q.State == store.QuestionAnswered {
+			q.State, q.Short = store.QuestionOpen, store.Short{}
+		}
+	}
+}
+
+// namesNothing is what the trail says of a page that is not about the story.
+const namesNothing = "names nothing the story is about"
+
 // ledTo says the story, its items or its note lead to the page of lead, see
 // aboutStory.
 func (st *state) ledTo(lead store.Lead) bool {
