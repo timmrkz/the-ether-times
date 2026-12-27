@@ -595,7 +595,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	answers := len(bridges) > 0
 	is := isOf(s)
 	if f := s.Found(); f != nil && !answers {
-		bridges = slices.DeleteFunc(slices.Clone(f.Bridges), func(b store.Bridge) bool { return b.Told })
+		bridges = slices.DeleteFunc(f.Joined(), func(b store.Bridge) bool { return b.Told })
 	}
 	if blurbs != "" {
 		user.WriteString(blurbs + "\n")

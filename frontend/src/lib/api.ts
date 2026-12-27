@@ -1015,6 +1015,12 @@ export interface Laboratory {
   error: string;
 }
 
+// What came of a case in a test's words.
+export interface LabWords {
+  told?: string;
+  whole?: string;
+}
+
 export interface LabTest {
   key: string;
   tab: string;
@@ -1022,6 +1028,11 @@ export interface LabTest {
   name: string;
   does: string;
   costs: string;
+  // What came of a case in the test's words, what they mean, and the head of
+  // the column that has it in numbers.
+  says: LabWords;
+  means: string;
+  head: string;
   // About how long a case takes.
   seconds: number;
   cases: number;
@@ -1031,23 +1042,11 @@ export interface LabTest {
 export interface LabOutcome {
   no: number;
   headline: string;
-  question: string;
-  came: "right" | "aside" | "had" | "other" | "open" | "guess" | "gone" | "failed";
+  // What came of it in numbers.
+  said?: string;
+  came: "told" | "whole" | "gone" | "failed";
   why?: string;
   ms: number;
-  answer: { words: string; page: string }[];
-  // For the report, where whoever wrote the test reads how the app got
-  // there: whether only a look through all it had read found the answer, the
-  // searches, the pages the model picked of theirs, whether a page known to
-  // have the answer was offered and chosen, what became of each read, and what
-  // the model said each time it was asked of whole pages.
-  again?: boolean;
-  looks?: { passage: string; says: string; misses: string; answers: string; taken: boolean }[];
-  searches?: { in: string; words: string; gave: string[]; why?: string }[];
-  picked?: string[];
-  offered?: boolean;
-  chosen?: boolean;
-  read?: { link: string; facts: number; why?: string; aside?: boolean }[];
 }
 
 export function onLaboratory(fn: (l: Laboratory) => void): () => void {

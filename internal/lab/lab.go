@@ -1,7 +1,6 @@
-// Package lab tries out on the user's Mac what no other machine can: a way of
-// finding an answer, tried on stories the app researched, with its own language
-// model, its keys and its connection. The user asked for it on 27 December
-// 2026: "a bunch of automated tests in the app as a separate page and step, so
+// Package lab tries out on the user's Mac what no other machine can in the time:
+// a new way of working, tried on past stories with its own language model. The
+// user asked for it on 27 December 2026: "a bunch of automated tests in the app as a separate page and step, so
 // that I can check out a pull request, run the tests, use the internet
 // connections that I have". The Laboratory runs them once they are pressed for,
 // and a report of a problem carries what came of them. See
@@ -9,24 +8,19 @@
 //
 // A test comes with the pull request whose question it answers, and goes once
 // it is answered: Tests is the whole list, and with none in it the page is not
-// in the app. The repository is public, so a case names its story and its
-// question by their IDs, and never holds a word of a brief.
+// in the app. The repository is public, so a case names its story by its
+// ID, and never holds a word of a brief.
 package lab
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
-	"unicode"
 
 	"ethertimes/engine/trace"
-	"ethertimes/internal/research"
-	"ethertimes/internal/sources/github"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -44,38 +38,36 @@ type Test struct {
 	// the user's Mac before the test ever ran there.
 	Seconds int    `json:"seconds"`
 	Cases   []Case `json:"-"`
-	try     func(ctx context.Context, l *Lab, s asked, c Case) (Outcome, error)
+	// Says is what came of a case in the page's words, Head the head of the
+	// column of Outcome.Said, and Means what these words mean, behind the info
+	// mark.
+	Says  Words  `json:"says"`
+	Head  string `json:"head"`
+	Means string `json:"means"`
+	// Try tries one case with what l has. It writes to no story.
+	Try func(ctx context.Context, l *Lab, a Asked) (Outcome, error) `json:"-"`
 }
 
-// Case is a question research left open.
+// Words are a test's words for what came of a case, "" for what it never comes
+// to. Gone and Failed are said the same of every test.
+type Words struct {
+	Told  string `json:"told,omitempty"`
+	Whole string `json:"whole,omitempty"`
+}
+
+// Case is a story a test is tried on.
 type Case struct {
-	// No is its number in the list the cases were checked by hand in.
 	No           int
 	Brief, Story string
-	Question     int
-	// Pages are the pages known to have the answer, none for a question no
-	// page is known for.
-	Pages []string
-	// Says are the ways the answer may be told: one of them whose every part
-	// stands in the sentences research kept, as whole words.
-	Says [][]string
 }
 
 // What came of a case.
 const (
-	// Right is an answer that says what was known, Aside such an answer from a
-	// page a run of research would have left unread as other news, Other one
-	// that does not say it, and Open none. Guess is an answer to a question
-	// none was known for, and Had one from what research had, where the pages
-	// a search found were tried.
-	Right = "right"
-	Aside = "aside"
-	Had   = "had"
-	Other = "other"
-	Open  = "open"
-	Guess = "guess"
-	// Gone is a story or a question no brief has any more, and Failed work
-	// that went wrong.
+	// Told is a story the test has its answer for.
+	Told = "told"
+	// Whole is a story the test finds nothing to try on.
+	Whole = "whole"
+	// Gone is a story no brief has any more, and Failed work that went wrong.
 	Gone   = "gone"
 	Failed = "failed"
 )
@@ -85,49 +77,11 @@ const (
 type Outcome struct {
 	No       int    `json:"no"`
 	Headline string `json:"headline"`
-	Question string `json:"question"`
-	Came     string `json:"came"`
-	Why      string `json:"why,omitempty"`
-	Ms       int64  `json:"ms"`
-	// Answer is the sentences research kept as the answer. Again says only
-	// the look through all it had read found it.
-	Answer []Said `json:"answer"`
-	Again  bool   `json:"again,omitempty"`
-	// Looks are what the language model said each time it was asked of all that
-	// was read, in the test of whole pages.
-	Looks []research.Look `json:"looks,omitempty"`
-	// Searches are the searches made, Picked the pages of theirs the model
-	// chose, and Offered and Chosen say a page known to have the answer was
-	// among what they gave, and among those chosen.
-	Searches []Search `json:"searches,omitempty"`
-	Picked   []string `json:"picked,omitempty"`
-	Offered  bool     `json:"offered,omitempty"`
-	Chosen   bool     `json:"chosen,omitempty"`
-	// Read is what became of each page read.
-	Read []Page `json:"read,omitempty"`
-}
-
-// Said is a sentence and the page that says it.
-type Said struct {
-	Words string `json:"words"`
-	Page  string `json:"page"`
-}
-
-// Search is one search and the pages it gave.
-type Search struct {
-	In    string   `json:"in"`
-	Words string   `json:"words"`
-	Gave  []string `json:"gave"`
-	Why   string   `json:"why,omitempty"`
-}
-
-// Page is a page read, how many facts it gave, and why none. Aside says a run
-// of research would have left it unread as other news.
-type Page struct {
-	Link  string `json:"link"`
-	Facts int    `json:"facts"`
-	Why   string `json:"why,omitempty"`
-	Aside bool   `json:"aside,omitempty"`
+	// Said is what came of it in numbers.
+	Said string `json:"said,omitempty"`
+	Came string `json:"came"`
+	Why  string `json:"why,omitempty"`
+	Ms   int64  `json:"ms"`
 }
 
 // Kept is the last run, as it is kept: the build it ran on, and what came of
@@ -160,61 +114,25 @@ func (k Kept) Next(tests []Test) Kept {
 type Lab struct {
 	Store *store.Store
 	Build string
-	// Model is the language model, Slots how many asks it answers at once,
-	// and Read reads a page, as research does.
+	// Model is the language model.
 	Model stories.Model
-	Slots int
-	Read  research.Read
-	// Archive is the archive of the story of a brief, for how other news
-	// writes a word, nil for none.
-	Archive func(brief string) *research.Archive
-	// GitHub is GitHub's search and Key the user's token for it.
-	GitHub github.Reader
-	Key    string
-	// Wait waits out GitHub's limit of searches, nil for never.
-	Wait func(ctx context.Context, d time.Duration) error
+	// Embed gives the points of texts, and Close lets go of the embedding model
+	// once the run ends. Nil Close has nothing to let go of.
+	Embed stories.Embed
+	Close func()
 	// Turn waits for the turn of the next case and gives it back, so the
 	// user's own research is never held up by more than one. Nil never waits.
 	Turn func(ctx context.Context) (func(), error)
-	// give gives back the turn of the case going, nil for none.
-	give func()
 }
 
-// take waits for a turn of research, for the case going.
-func (l *Lab) take(ctx context.Context) error {
-	if l.Turn == nil {
-		return nil
-	}
-	give, err := l.Turn(ctx)
-	if err == nil {
-		l.give = give
-	}
-	return err
-}
-
-func (l *Lab) giveBack() {
-	if l.give != nil {
-		l.give()
-		l.give = nil
-	}
-}
-
-// waitOut waits for d with the turn given back, so a story of the user's does
-// not wait for GitHub, and takes a turn again.
-func (l *Lab) waitOut(ctx context.Context, d time.Duration) error {
-	l.giveBack()
-	if err := l.Wait(ctx, d); err != nil {
-		return err
-	}
-	return l.take(ctx)
-}
-
-// asked is the question of a case with its story.
-type asked struct {
-	brief    string
-	story    store.Story
-	items    []store.Item
-	question store.Question
+// Asked is the story of a case.
+type Asked struct {
+	Case Case
+	// Day is when the collection of its brief ended.
+	Day   time.Time
+	Story store.Story
+	// Items are those of its brief.
+	Items []store.Item
 }
 
 // Run runs the cases of tests that kept has nothing of, in their order, or all
@@ -256,16 +174,19 @@ func (l *Lab) Run(ctx context.Context, tests []Test, kept Kept, told func(Kept))
 
 // one tries the case c of t. Its error is that of a run that was stopped.
 func (l *Lab) one(ctx context.Context, t Test, c Case) (Outcome, error) {
-	if err := l.take(ctx); err != nil {
-		return Outcome{}, err
+	if l.Turn != nil {
+		give, err := l.Turn(ctx)
+		if err != nil {
+			return Outcome{}, err
+		}
+		defer give()
 	}
-	defer l.giveBack()
 	ctx, step := trace.Start(ctx, "try a case", trace.Word("test", t.Key), trace.Int("case", c.No))
 	began := l.Store.Now()
 	s, err := l.find(c)
 	o := Outcome{Came: Gone}
 	if err == nil {
-		if o, err = t.try(ctx, l, s, c); err != nil {
+		if o, err = t.Try(ctx, l, s); err != nil {
 			o.Came = Failed
 		}
 	}
@@ -276,135 +197,23 @@ func (l *Lab) one(ctx context.Context, t Test, c Case) (Outcome, error) {
 	if err != nil {
 		o.Why = err.Error()
 	}
-	o.No, o.Headline, o.Question, o.Ms = c.No, s.story.Headline, s.question.Text, l.Store.Now().Sub(began).Milliseconds()
-	if o.Answer == nil {
-		o.Answer = []Said{}
-	}
+	o.No, o.Headline, o.Ms = c.No, s.Story.Headline, l.Store.Now().Sub(began).Milliseconds()
 	return o, nil
 }
 
-// find is the question of c in the user's briefs. A story carried on since is
+// find is the story of c in the user's briefs. A story carried on since is
 // looked for where it went.
-func (l *Lab) find(c Case) (asked, error) {
+func (l *Lab) find(c Case) (Asked, error) {
 	home := l.Store.Home(c.Brief, c.Story)
 	b, err := l.Store.Brief(home)
 	if err != nil {
-		return asked{}, err
+		return Asked{}, err
 	}
 	i := slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.ID == c.Story })
 	if i < 0 || b.Stories[i].Found() == nil {
-		return asked{}, errors.New("no brief has this story's research any more")
+		return Asked{}, errors.New("no brief has this story's research any more")
 	}
-	out := asked{brief: home, story: b.Stories[i]}
-	for _, q := range out.story.Found().Questions {
-		if q.ID == c.Question {
-			out.question = q
-		}
-	}
-	if out.question.Text == "" {
-		return out, errors.New("its research does not have the question any more")
-	}
-	for _, it := range b.Items {
-		if slices.Contains(out.story.Told(), it.ID) {
-			out.items = append(out.items, it)
-		}
-	}
-	return out, nil
-}
-
-// how is how a question is asked again. With found, the pages are what a search
-// found, and only an answer from one of them is one. With whole, it is looked
-// for in every sentence that was read, and not in the closest alone.
-type how struct{ found, whole bool }
-
-// ask asks research the question of s again on the pages links, and says what
-// came of it. No answer where something went wrong is an error, so
-// it never reads as an answer that is not there.
-func (l *Lab) ask(ctx context.Context, s asked, c Case, links []string, h how, o Outcome) (Outcome, error) {
-	run := research.Run{Model: l.Model, Slots: l.Slots, Read: l.Read, Now: l.Store.Now}
-	if l.Archive != nil {
-		run.Archive = l.Archive(s.brief)
-	}
-	got, err := run.Try(ctx, s.story, s.items, s.question.ID, links, h.whole)
-	if err != nil {
-		return o, err
-	}
-	o.Again, o.Looks = got.Again, got.Looks
-	for _, f := range got.Answer {
-		o.Answer = append(o.Answer, Said{Words: f.Words(), Page: f.Page})
-	}
-	wrong := got.Wrong
-	if len(wrong) > 0 {
-		wrong = []string{"the language model's answer was of no use in " + strings.Join(wrong, " and ")}
-	}
-	unread := 0
-	for _, r := range got.Read {
-		o.Read = append(o.Read, Page{Link: r.Link, Facts: r.Facts, Why: cmp.Or(r.Failed, r.Note), Aside: slices.Contains(got.Aside, r.Link)})
-		if r.Failed != "" {
-			unread++
-		}
-		if r.Failed != "" && (c.known(r.Link) || unread == len(got.Read)) {
-			wrong = append(wrong, r.Link+": "+r.Failed)
-		}
-	}
-	if o.Came = c.judge(o.Answer, o.Read, h.found); o.Came == Open && len(wrong) > 0 {
-		return o, errors.New(strings.Join(wrong, ", "))
-	}
-	return o, nil
-}
-
-// judge says what answer is worth, from the pages read or, unless found says
-// only those count, from what research had.
-func (c Case) judge(answer []Said, read []Page, found bool) string {
-	aside, words := false, ""
-	for _, a := range answer {
-		at := slices.IndexFunc(read, func(p Page) bool { return p.Link == a.Page })
-		if at < 0 && found {
-			continue
-		}
-		words += a.Words + "\n"
-		aside = aside || at >= 0 && read[at].Aside
-	}
-	switch {
-	case len(answer) == 0:
-		return Open
-	case words == "":
-		return Had
-	case len(c.Says) == 0:
-		return Guess
-	case !slices.ContainsFunc(c.Says, func(parts []string) bool {
-		return !slices.ContainsFunc(parts, func(p string) bool { return !says(words, p) })
-	}):
-		return Other
-	case aside:
-		return Aside
-	}
-	return Right
-}
-
-// says says part stands in words as a whole: TB is not in outbid, nor 3 TB in
-// 2.3 TB or 1.8 in 1.85.
-func says(words, part string) bool {
-	in, p := []rune(strings.ToLower(words)), []rune(strings.ToLower(part))
-	joins := func(edge, next, after rune) bool {
-		if unicode.IsDigit(edge) {
-			return unicode.IsDigit(next) || (next == '.' || next == ',') && unicode.IsDigit(after)
-		}
-		return unicode.IsLetter(edge) && unicode.IsLetter(next)
-	}
-	at := func(i int) rune {
-		if i < 0 || i >= len(in) {
-			return ' '
-		}
-		return in[i]
-	}
-	for i := 0; i+len(p) <= len(in); i++ {
-		end := i + len(p)
-		if slices.Equal(in[i:end], p) && !joins(p[0], at(i-1), at(i-2)) && !joins(p[len(p)-1], at(end), at(end+1)) {
-			return true
-		}
-	}
-	return false
+	return Asked{Case: c, Day: b.Window.To, Story: b.Stories[i], Items: b.Items}, nil
 }
 
 // Left is how many cases of tests kept has nothing of.

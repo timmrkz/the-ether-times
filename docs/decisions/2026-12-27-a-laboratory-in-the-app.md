@@ -96,7 +96,6 @@ The first, with the page only where a build has tests.
 frontend/src/screens/Laboratory.svelte     the page: Run the tests, what came of each
 cmd/ethertimes-app/laboratory.go           one run at a time, its state, the app's own parts
 internal/lab/                              the tests, their cases, a run, what a case is worth
-internal/research/  internal/sources/github/  one question again, GitHub's search
 internal/store/                            laboratory.json
 ```
 
@@ -105,59 +104,66 @@ What it holds to:
 - **It starts only when pressed**, waits behind the user's own research before
   every case, as Find sources after a Collect does, and a press stops it. What
   was tried is kept, and the next press goes on from there.
-- **It says before a run how long it takes and what it costs.** The first two
-  tests cost nothing: GitHub's search is free with the user's key, and neither
-  X nor Exa is asked. The times are worked out from the timings of the user's
-  Mac: 30 s a case for the first test, 55 s for the second, about 20 minutes.
+- **It says before a run how long it takes and what it costs.** The times are
+  worked out from the timings of the user's Mac, and a test that costs money says
+  so.
 - **It changes no story and no brief.** Its one file is `laboratory.json`, the
   last run and the four before it, so an answer that comes and goes shows. It goes with the words of a brief's items once it is as old as
   they are, and Report a Problem carries it.
-- **The repository is public**, so a case names its brief, story and question
-  by ID, with the page that answers and a figure from that page, and never a
-  word of a brief. A story of the user's own is never searched for. For any
-  other, GitHub is told up to four words the model picks from the story's
-  headline, its research and the question. Three of the questions are of a
-  note of the user's, so words of those may be among the four, as they are when
-  research asks Exa.
-- **A wrong answer shows.** An answer counts as found only when it says what the
-  known page says, in whole words, and a test holds each case to a sentence that
-  only sounds like it. In the test of GitHub it must come from a page the search
-  gave, and one from what research had says so. Eight questions no page was found
-  for are searched too, and an answer to one is shown as not checked.
-- **A failure is no answer.** A page that cannot be read, an answer of the
-  language model that is of no use and a search GitHub refused are Failed with
-  the reason, never Not found.
-- **It gives its turn back while it waits for GitHub**, whose limit of searches
-  lasts a minute.
-
-## The first run, and the third test
-
-The user ran both that noon, in 8 minutes. Of the 12 questions whose answer
-research had, it answered 2 well. A replay of the nine missed, without the model,
-says why: for four the six passages it is shown did not hold the answer, for four
-they did, and one could not be replayed. Of the 7 pages of GitHub known to
-answer, the search offered one and the model picked others. So noticing an answer
-comes before finding more pages.
-
-The third test asks the same 12 questions of every sentence research has read,
-in the same words, so what differs is what the model sees. Each is asked three
-times and the first counts, and the report says what the model said each time,
-which the first run did not. It takes about 5 minutes, and a press runs it alone,
-since the other two have their answers.
-
-## An exception
+- **The repository is public**, so a case names its brief and story by ID, and
+  never a word of a brief.
+- **A failure is no answer.** Work that went wrong is Failed with the reason.
+- **It gives its turn back while it waits** for what needs no language model.
 
 It is an exception to the rule that the app only serves making the brief, as the
 user asked for it. It tries whether something works. It is no place to try the
 words of a prompt, which the user stopped on 26 December, see
 [the prompts](../TESTING.md#the-prompts).
 
-## What it does not say
+## The first three tests, answered and taken out
 
-A case tries reading, not finding. A run of research asks for all of a story's
-questions at once, and leaves a page unread that names nothing the story is
-about, so an answer found here may still be missed there. Where that rule would
-have left the page unread, the answer says Found here only. GitHub's milestones
-are not searched, since its search gives none, and of a project only the last
-eight releases are offered. A page may also have
-changed since the brief.
+The user ran them on 27 December, in 11 minutes. They asked whether GitHub's
+pages answer what research leaves open.
+
+- Of 12 questions whose answer research had on a page or in its facts, it
+  answered 2 well. A replay of the nine it left open, without the model, says
+  why: for four the six passages it is shown did not hold the answer, for four
+  they did, and one could not be replayed.
+- Shown every sentence it had read, it answered 4 well, one of them by chance,
+  and the look took 7.4 s where it took 1.6. What loses answers there is that
+  a sentence that answers a part of a question is thrown away.
+- Of 15 questions the language model searched GitHub for by itself, none got the
+  known answer. Of the 7 pages known to have one the search offered one, and the
+  model picked others.
+
+So noticing an answer comes before finding more pages, and neither GitHub's
+search nor whole pages went into research. The tests, the search and the way to
+ask one question again went out with their answers.
+
+## The fourth test, a card of questions, answered and taken out
+
+Also of 27 December 2026. The user asked how research knows where to look, and
+for "some type of pattern that allows the various intelligence layers to be fed
+and be read. By connecting input and output layers with those little memory
+banks, like the cards or the forms". A card was the questions a newcomer has of
+one story, each with the sentence that answers it from the memory: every
+sentence the app read, found or sent before that brief, found by its meaning.
+Each of 18 stories was to be drafted with the answers and without.
+
+- The user ran 6 of the 18. Of 27 questions 2 had an answer. One was the
+  advertising of a company, the other stood in the story's own facts already.
+- In a cloud session, over 9 of the stories, 5 answers were kept, and 4 of them
+  stood in the story's facts. The test never read those facts when it chose what
+  to ask, which was its mistake.
+
+So what a draft lacks is not in what the app read on the days before. The card,
+its memory of sentences and the extra sentence a draft was handed went out. That
+sentences are found better by their meaning than whole posts by their words, 26
+of 29 against 18, still holds for whoever looks for them next.
+
+## The fifth test, a story drafted from its own facts alone, answered and built
+
+Research hands Write facts of other matters. Six stories were drafted from every
+fact and from their own. The first run failed and showed why, the second held, so
+the mechanism went into the app and the test out. See
+[its record](2026-12-27-facts-of-other-stories.md).

@@ -442,8 +442,13 @@ func TestATestIsFollowedUntilItsInboxAnswers(t *testing.T) {
 					break
 				}
 			}
-			close(toasts)
-			if got := <-toasts; got != c.toast {
+			// The check of the links tells the preview too, so this one may
+			// come before the toast.
+			if c.toast == "" {
+				if len(toasts) != 0 {
+					t.Errorf("a toast says %q, want none", <-toasts)
+				}
+			} else if got := <-toasts; got != c.toast {
 				t.Errorf("the toast says %q, want %q", got, c.toast)
 			}
 		})

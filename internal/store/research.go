@@ -118,7 +118,7 @@ func (s *Story) Found() *Research {
 // ToTell says the background is still to be written from the facts there
 // are: a run was stopped before it wrote one, or since its facts changed.
 func (r *Research) ToTell() bool {
-	return len(r.Facts) > 0 && (r.Untold || r.Background == "")
+	return (r.Untold || r.Background == "") && slices.ContainsFunc(r.Facts, func(f Fact) bool { return !r.LeftOut(f) })
 }
 
 // Ran is one run of research: when it started, and when the drafts
@@ -249,14 +249,38 @@ type Fact struct {
 	// research.state.beside. Empty for a fact of the story's own news. Its
 	// bridge, where it has one, is in Research.Bridges.
 	Beside string `json:"beside,omitempty"`
+	// Apart says the embedding model puts the fact's page far from the story,
+	// see stories.MarkApart. It stays in the file, and no draft is given it,
+	// see Research.LeftOut.
+	Apart bool `json:"apart,omitempty"`
+}
+
+// LeftOut says the drafts of the story do without f: its page is about
+// something else, and it is not why the story happened. A bridge to such a page
+// is no exception. Of ten on the user's Mac four were right, and in his report of
+// 27 December 2026 all 7 of 44 drafts that told another matter had it from one:
+// "Nasdaq plans launch of tokenized equity system", of the CLARITY Act.
+func (r *Research) LeftOut(f Fact) bool {
+	return f.Apart && !slices.ContainsFunc(r.Bridges, func(b Bridge) bool { return b.Reason && b.Fact == f.ID })
+}
+
+// Joined is the bridges of r but those to a page whose every fact is left out,
+// see LeftOut, which a research before that rule may have kept.
+func (r *Research) Joined() []Bridge {
+	return slices.DeleteFunc(slices.Clone(r.Bridges), func(b Bridge) bool {
+		on := func(f Fact) bool { return f.Page == b.Page }
+		return !b.Reason && slices.ContainsFunc(r.Facts, on) &&
+			!slices.ContainsFunc(r.Facts, func(f Fact) bool { return on(f) && !r.LeftOut(f) })
+	})
 }
 
 // OwnNews is r with the facts of the story's own news alone, without
-// those of other news kept beside them, see Fact.Beside. Why the story
+// those of other news kept beside them, see Fact.Beside, and those of a page
+// about something else, see LeftOut. Why the story
 // happened is its own, whatever the page tells it beside.
 func (r Research) OwnNews() Research {
 	why, _ := r.Why()
-	r.Facts = slices.DeleteFunc(slices.Clone(r.Facts), func(f Fact) bool { return f.Beside != "" && f.ID != why.ID })
+	r.Facts = slices.DeleteFunc(slices.Clone(r.Facts), func(f Fact) bool { return (f.Beside != "" || r.LeftOut(f)) && f.ID != why.ID })
 	return r
 }
 
