@@ -1859,8 +1859,9 @@ export function onDamaged(fn: (text: string) => void): () => void {
   return Events.On("damaged", (ev) => fn(String(ev.data)));
 }
 
-// A brief whose email Ghost stopped after it took the send, in the words
-// of its toast, see follow in briefing.go.
+// What Ghost did with a send that the user would not see otherwise, in the
+// words of its toast: an email it stopped, a send it never got, or that it
+// is not answering, see follow and tryingAgain in briefing.go.
 export function onSendStopped(fn: (text: string) => void): () => void {
   return Events.On("send-stopped", (ev) => fn(String(ev.data)));
 }

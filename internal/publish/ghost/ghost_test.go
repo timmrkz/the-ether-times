@@ -56,6 +56,10 @@ type site struct {
 	failures []any
 	lose     map[string]bool
 	refuse   map[string]int
+	// outages are when Ghost goes down, by the call it happens at, once,
+	// and down is how many more calls it answers as it does then.
+	outages map[string]outage
+	down    int
 	// deleted is a call before which every post was deleted in Ghost.
 	deleted string
 	// segments are who each email went to.
@@ -64,6 +68,13 @@ type site struct {
 	// post and its change, once.
 	between func(posts map[string]map[string]any)
 	calls   []string
+}
+
+// outage is Ghost gone down at a call, which it took or not, for that call
+// and as many after it.
+type outage struct {
+	took  bool
+	after int
 }
 
 func newSite() *site {
@@ -134,6 +145,23 @@ func (f *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	f.calls = append(f.calls, call)
+	if at, ok := f.outages[call]; ok && f.down == 0 {
+		delete(f.outages, call)
+		f.down = at.after
+		if !at.took {
+			f.down++
+		} else {
+			f.lose[call] = true
+		}
+	}
+	if f.down > 0 && !f.lose[call] {
+		// The page Ghost gives while it starts, before it looks at a call.
+		f.down--
+		w.Header().Set("Content-Type", "text/html")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte("<!DOCTYPE html><title>We'll be right back.</title>"))
+		return
+	}
 	if f.deleted == call {
 		f.deleted = ""
 		clear(f.posts)
@@ -169,7 +197,7 @@ func (f *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		list := []any{}
 		for _, p := range f.posts {
 			slug, _ := p["slug"].(string)
-			if q.Get("filter") == fmt.Sprintf("slug:'%s'+status:%s", slug, p["status"]) ||
+			if q.Get("filter") == fmt.Sprintf("slug:'%s'", slug) ||
 				q.Get("filter") == "slug:~^'test-of-brief-'+status:[draft,scheduled,sent]" && strings.HasPrefix(slug, "test-of-brief-") {
 				list = append(list, p)
 			}
@@ -378,9 +406,9 @@ func TestARetrySendsNothingTwice(t *testing.T) {
 		t.Fatalf("brief %q %q, err %v, %d posts in Ghost", b.Post, b.Step, err, f.held())
 	}
 
-	f.lose["send"] = true
-	if _, err := p.Send(ctx, id, time.Time{}, ""); err == nil {
-		t.Fatal("a send whose answer was lost said it went")
+	f.outages = map[string]outage{"send": {took: true, after: 1}}
+	if _, err := p.Send(ctx, id, time.Time{}, ""); err == nil || !strings.Contains(err.Error(), "not known yet") {
+		t.Fatalf("a send whose answer was lost, and Ghost down after it, says %v", err)
 	}
 	if b, _ := p.Store.Brief(id); b.Step != store.StepSending || !b.Out() {
 		t.Errorf("after the lost answer the brief says %q", b.Step)
@@ -403,6 +431,156 @@ func TestARetrySendsNothingTwice(t *testing.T) {
 	}
 }
 
+// Ghost down for a moment, at any call of Publish, whether it took that
+// call or not, holds the brief up and nothing more: Publish finds out by
+// itself what became of it, and every reader gets one email. On 27 December
+// 2026 Ghost answered the first call with 503, and Publish gave up with
+// that number and not a word on whether the brief went out.
+func TestPublishOutlastsAnOutageAndSendsOnce(t *testing.T) {
+	t.Parallel()
+	calls := map[string][]string{
+		"the first press":   {"POST posts", "GET newsletters", "GET posts", "send"},
+		"with a draft made": {"PUT posts", "GET newsletters", "GET posts", "send"},
+	}
+	for press, calls := range calls {
+		for _, call := range calls {
+			for _, took := range []bool{false, true} {
+				for _, after := range []int{0, 1, 2, 5} {
+					t.Run(fmt.Sprintf("%s, down at %s, taken %v, and for %d more", press, call, took, after), func(t *testing.T) {
+						t.Parallel()
+						f := newSite()
+						p, id := publisher(t, f)
+						if press != "the first press" {
+							if _, err := p.Draft(t.Context(), id); err != nil {
+								t.Fatal(err)
+							}
+						}
+						f.outages = map[string]outage{call: {took, after}}
+						p.After = atOnce
+						failed := 0
+						p.Trying = func(n int, _ error) { failed = n }
+						b, err := p.Send(t.Context(), id, time.Time{}, "")
+						if err != nil || !b.Out() || b.Link != "https://times.ghost.io/brief-2026-12-24/" {
+							t.Fatalf("after %d failed tries the brief is %q on %q, err %v", failed, b.Step, b.Link, err)
+						}
+						if len(f.outages) != 0 || f.down != 0 {
+							t.Fatalf("Ghost was not down as long as asked: %v, %d more calls", f.outages, f.down)
+						}
+						if call == "send" && took && after == 0 && failed != 0 {
+							t.Errorf("Ghost has the brief and says so at once, and Publish tried again")
+						}
+						all, _ := p.Store.Decisions().All()
+						if f.sends != 1 || f.held() != 1 || len(all) != 1 {
+							t.Errorf("%d emails, %d posts, %d lines in the log, want one of each", f.sends, f.held(), len(all))
+						}
+					})
+				}
+			}
+		}
+	}
+}
+
+// atOnce is a wait that is over as it begins.
+func atOnce(time.Duration) <-chan time.Time {
+	over := make(chan time.Time)
+	close(over)
+	return over
+}
+
+// Ghost down for longer than Publish waits ends it, with whether the brief
+// went out: surely not before Ghost was asked to send it, and not known
+// after. A press once Ghost is back sends it, or finds it sent, once.
+func TestPublishSaysWhatBecameOfTheBriefWhenGhostStaysDown(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		call string
+		took bool
+		want string
+	}{
+		"before the send":          {"POST posts", false, "did not send the brief, so nobody got an email"},
+		"at the send, not taken":   {"send", false, "not known yet"},
+		"at the send, and took it": {"send", true, "not known yet"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newSite()
+			p, id := publisher(t, f)
+			f.outages = map[string]outage{tt.call: {tt.took, 1000}}
+			var waited time.Duration
+			p.After = func(d time.Duration) <-chan time.Time { waited += d; return atOnce(d) }
+			_, err := p.Send(t.Context(), id, time.Time{}, "")
+			if !errors.Is(err, publish.ErrAway) || !strings.Contains(err.Error(), tt.want) || !strings.Contains(err.Error(), "answered 50") {
+				t.Fatalf("Publish says %v, want %q", err, tt.want)
+			}
+			if waited != 90*time.Second {
+				t.Errorf("Publish waited %s in all, want 1m30s", waited)
+			}
+			f.mu.Lock()
+			f.down = 0
+			f.mu.Unlock()
+			b, err := p.Send(t.Context(), id, time.Time{}, "")
+			if err != nil || !b.Out() || f.sends != 1 || f.held() != 1 {
+				t.Errorf("pressed again the brief is %q, err %v, %d emails, %d posts", b.Step, err, f.sends, f.held())
+			}
+		})
+	}
+}
+
+// Calls that are never answered take their time too, and the brief takes no
+// act meanwhile, so Publish ends after two minutes however few tries fit.
+func TestPublishDoesNotTryForLongerThanItSays(t *testing.T) {
+	t.Parallel()
+	f := newSite()
+	p, id := publisher(t, f)
+	clock := now
+	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return clock })
+	if err != nil {
+		t.Fatal(err)
+	}
+	was, err := p.Store.Brief(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.OpenBrief(now); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateBrief(id, func(b *store.Brief) error {
+		b.Items, b.Stories, b.Order = was.Items, was.Stories, was.Order
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p.Store = st
+	f.outages = map[string]outage{"POST posts": {after: 1000}}
+	tries := 0
+	p.Trying = func(int, error) { tries++ }
+	p.After = func(d time.Duration) <-chan time.Time { clock = clock.Add(d + time.Minute); return atOnce(d) }
+	if _, err := p.Send(t.Context(), id, time.Time{}, ""); !errors.Is(err, publish.ErrAway) || tries != 2 {
+		t.Errorf("Publish tried again %d times, want 2, and says %v", tries, err)
+	}
+}
+
+// A draft whose answer was lost, sent by hand in Ghost before Publish is
+// pressed again, is found out, and no second post is made and sent beside
+// it. Before, only a draft was looked for, and every reader would have got
+// the brief twice.
+func TestADraftSentByHandAfterItsAnswerWasLost(t *testing.T) {
+	t.Parallel()
+	f := newSite()
+	p, id := publisher(t, f)
+	f.lose["POST posts"] = true
+	if _, err := p.Send(t.Context(), id, time.Time{}, ""); err == nil {
+		t.Fatal("a draft whose answer was lost said it was made")
+	}
+	f.set(first, "status", "published")
+	f.set(first, "published_at", now.Format("2006-01-02T15:04:05.000Z"))
+	f.set(first, "email", map[string]any{"status": "submitted"})
+	b, err := p.Send(t.Context(), id, time.Time{}, "")
+	if err != nil || b.Step != store.StepSent || f.sends != 0 || f.held() != 1 {
+		t.Errorf("the brief is %q, err %v, %d more emails, %d posts", b.Step, err, f.sends, f.held())
+	}
+}
+
 // A send Ghost never took, as one over the plan's subscribers, leaves the
 // brief open with Ghost's words, and the next press sends it once, at the
 // time set.
@@ -411,6 +589,10 @@ func TestASendGhostRefusedIsSentOnce(t *testing.T) {
 	f := newSite()
 	p, id := publisher(t, f)
 	at := now.Add(time.Hour)
+	p.After = func(time.Duration) <-chan time.Time {
+		t.Error("a send Ghost refused was tried again")
+		return atOnce(0)
+	}
 	f.refuse["send"] = http.StatusUnprocessableEntity
 	if _, err := p.Send(t.Context(), id, at, ""); err == nil || !strings.Contains(err.Error(), "Refused by the test") {
 		t.Fatalf("a refused send answered %v", err)

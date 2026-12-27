@@ -110,13 +110,9 @@ func (s *EtherTimes) followTest(sent publish.SentTest, id string) {
 			theLog.line(zerolog.ErrorLevel, "brief").Str("stack", string(debug.Stack())).Msgf("following a test email stopped unexpectedly: %v", v)
 		}
 	}()
-	again := s.again
-	if again == nil {
-		again = time.After
-	}
 	why, asked := "", false
 	for _, wait := range testWaits {
-		<-again(wait)
+		<-s.after(wait)
 		if !s.tested.is(sent.ID) {
 			return
 		}

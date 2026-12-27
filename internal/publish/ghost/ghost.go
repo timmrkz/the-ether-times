@@ -205,16 +205,19 @@ func (g *Ghost) change(ctx context.Context, id string, d draft, more string) err
 	return err
 }
 
-// Find gives the draft made of marker.
+// Find gives the post made of marker. It is mostly a draft whose answer was
+// lost, and one published by hand in Ghost since is given too, so no other
+// is made and sent beside it: Update and Send refuse it, see change.
 func (g *Ghost) Find(ctx context.Context, marker string) (string, error) {
 	slug := slugOf(marker)
 	var found posts
-	filter := url.QueryEscape("slug:'" + slug + "'+status:draft")
+	// Ghost gives a post of any status when none is named.
+	filter := url.QueryEscape("slug:'" + slug + "'")
 	if err := g.call(ctx, http.MethodGet, "/posts/?limit=1&formats=plaintext&filter="+filter, nil, &found); err != nil {
 		return "", err
 	}
 	for _, p := range found.Posts {
-		if p.Slug == slug && p.Status == "draft" && p.Email == nil && isID(p.ID) {
+		if p.Slug == slug && isID(p.ID) {
 			return p.ID, nil
 		}
 	}
@@ -449,6 +452,12 @@ func parse(status int, raw []byte, into any) error {
 			return fmt.Errorf("Ghost does not allow this with that token: %s. It has to be the staff access token of your own profile in Ghost, not the key of an integration", or(said, "no reason given"))
 		case status == http.StatusTooManyRequests:
 			return fmt.Errorf("Ghost asks to wait before it is asked again: %s", or(said, "no reason given"))
+		case status == http.StatusBadGateway, status == http.StatusServiceUnavailable, status == http.StatusGatewayTimeout:
+			// Ghost itself answers 503 with a page while it starts or is
+			// worked on, before it looks at the call. What stands before it
+			// answers the same when Ghost is too slow, and Ghost may have
+			// taken the call then.
+			return publish.Away(fmt.Errorf("Ghost is down for the moment and answered %d", status))
 		case said != "":
 			return fmt.Errorf("Ghost says: %s", said)
 		}

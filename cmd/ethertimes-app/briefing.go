@@ -826,12 +826,30 @@ func (s *EtherTimes) publisher() *publish.Publisher {
 					theLog.line(zerolog.WarnLevel, "brief").Err(err).Msg("the post of a test email could not be removed from Ghost")
 				}}
 		}
-		s.publishing = &publish.Publisher{Store: s.store.data, Service: s.service, Networks: s.networks, Posted: s.previewChanged}
+		s.publishing = &publish.Publisher{Store: s.store.data, Service: s.service, Networks: s.networks, Posted: s.previewChanged, After: s.after, Trying: s.tryingAgain}
 		if s.budgets != nil {
 			s.publishing.Budgets = func(api string) publish.Budget { return s.budgets.Of(api) }
 		}
 	})
 	return s.publishing
+}
+
+// after is the wait before Ghost is asked once more, see EtherTimes.again.
+func (s *EtherTimes) after(wait time.Duration) <-chan time.Time {
+	if s.again != nil {
+		return s.again(wait)
+	}
+	return time.After(wait)
+}
+
+// tryingAgain logs why a try of Publish failed that is made again by
+// itself, and says so in a toast after the first, since Publishing then
+// stands on the button for longer than ever.
+func (s *EtherTimes) tryingAgain(failed int, why error) {
+	theLog.line(zerolog.WarnLevel, "brief").Int("failed", failed).Err(why).Msg("Ghost did not answer Publish, which tries again")
+	if failed == 1 {
+		sendStoppedEvent.to(s.tell, "Ghost is not answering for the moment. Publish tries again by itself for up to two minutes, and never sends the brief twice.")
+	}
 }
 
 // sent is how a publishing act ended: the preview after it, or why it
@@ -928,9 +946,13 @@ func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 		b, err := s.publisher().Send(ctx, id, when, version)
 		if err == nil {
 			s.shareAfter(b)
-			if b.Step == istore.StepSending {
-				go s.follow(b.ID)
-			}
+		} else {
+			b, _ = s.store.data.Brief(id)
+		}
+		// On its way, or asked for with no answer from Ghost, which leaves
+		// open whether it is.
+		if b.Step == istore.StepSending && !b.Stopped {
+			go s.follow(id)
 		}
 		return err
 	})
@@ -987,12 +1009,8 @@ func (s *EtherTimes) settleSoon(ids []string) {
 // would say Sending until it was opened again. After that, Today asks as
 // it is opened.
 func (s *EtherTimes) follow(id string) {
-	again := s.again
-	if again == nil {
-		again = time.After
-	}
 	for wait := 2 * time.Second; wait < 10*time.Minute; wait *= 2 {
-		<-again(wait)
+		<-s.after(wait)
 		s.settle([]string{id})
 		if b, err := s.store.data.Brief(id); err != nil || b.Step != istore.StepSending || b.Stopped {
 			return
@@ -1019,6 +1037,12 @@ func (s *EtherTimes) settle(ids []string) {
 				sendStoppedEvent.to(s.tell, "Ghost stopped the email of the brief, so readers may not have it. Look at it in Ghost, which can try again.")
 				changed = true
 			}
+			continue
+		}
+		if errors.Is(err, publish.ErrNeverArrived) {
+			theLog.line(zerolog.WarnLevel, "brief").Msg("Ghost never got a brief, which is open again")
+			sendStoppedEvent.to(s.tell, "Ghost never got the brief, so it did not go out, and nobody got an email. Press Publish to send it.")
+			changed = true
 			continue
 		}
 		if err != nil {

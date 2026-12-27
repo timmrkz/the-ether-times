@@ -196,3 +196,40 @@ The third was built, `internal/publish/ghost/test.go`:
 It was wrong if a test email reaches anyone but the user, if a brief reaches
 a reader twice, or if Ghost blocks the site as Kit did. In the last case the
 next service is one package again.
+
+### Publish outlasts an outage, 27 December 2026
+
+On 27 December Ghost answered the first call of Publish with 503. The app
+said "Ghost answered 503" and nothing else, so the user could not know
+whether the brief had gone out. It had not: only its draft was being made.
+
+Ghost answers 503 with a page while it starts or is worked on, before it
+looks at a call. What stands before Ghost can answer 502, 503 or 504 too, and
+Ghost may have taken the call then. So a 503 never says by itself that
+nothing happened, and three ways to try again were weighed:
+
+1. Each call made again where it is made, in `ghost.call`. Making a draft
+   again could make a second, and only the publisher knows what to look for.
+2. Each step of the publisher with a way of its own to try again. It is a
+   second set of rules beside the ones for a second press.
+3. The whole of Publish done again, as a second press does it. The step
+   written into the brief already says what to ask first.
+
+The third was built, in `Publisher.Send`. An answer that may pass is
+`publish.ErrAway`. Publish then waits 2, 4, 8, 16, 30 and 30 seconds, for two
+minutes at the most, and the brief takes no act meanwhile. Ghost's own
+scheduler asks a site being worked on every 5 seconds, 30 times. Three things
+follow:
+
+- A send whose answer was lost, and which Ghost says it has, counts as sent
+  at once. It was an error before.
+- When Ghost stays away, the error says that the brief did not go out, or that
+  it is not known yet. In the second case the app goes on asking, and a toast
+  says when Ghost never got it.
+- A draft whose answer was lost is looked for whatever became of it. Only a
+  draft was looked for, so one sent by hand in Ghost would have been made
+  and sent a second time.
+
+On a Ghost 6.85.1 killed and started again at the making of the draft and at
+the send, before and after it took the call, each brief ended as one post with
+one email.
