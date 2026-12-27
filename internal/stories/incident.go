@@ -25,7 +25,9 @@ import (
 // meaning as a theme is, are of one incident. On the briefs of 10 to 27 December
 // this ties the two stories the user merged, two more that stood apart, and
 // nothing that is other news. Of the pairs a name and a kind alone would tie, the
-// nearest wrong one is 0.62 alike, and most others are under 0.60.
+// nearest wrong one is 0.62 alike, two thefts at one exchange. Two flaws of one
+// project that shared no more than the words CVE and API were 0.69, so those two
+// are no names here, and neither is Christmas Eve, the day of two thefts.
 
 // incident is what a headline says happened: of which kinds, the names it has,
 // and of those the ones it says were stopped, see haltedIn. The zero incident is
@@ -65,7 +67,7 @@ var GeneralNames = func() map[string]bool {
 		ethereumfndn token tokens bridge protocol network chain layer finance foundation labs builder wallet exchange market mainnet
 		january february march april may june july august september october november december
 		jan feb mar apr jun jul aug sep sept oct nov dec utc
-		monday tuesday wednesday thursday friday saturday sunday today day week month daily weekly monthly fully value
+		monday tuesday wednesday thursday friday saturday sunday today day week month daily weekly monthly fully value cve api christmas eve
 		the this that and for with from now new why
 		update updated breaking alert exclusive`) {
 		out[w] = true

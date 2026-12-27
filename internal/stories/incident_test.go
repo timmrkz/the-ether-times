@@ -61,7 +61,11 @@ func TestWhatCameOfAnEventJoinsIt(t *testing.T) {
 		"two thefts of crypto":               {items: news("Crypto Fund Hacked|Someone wrote that Crypto was gone.", "Attackers Drain Crypto Wallets|The headline about Crypto was short."), meant: 0.74, want: 2},
 		"two thefts of one day":              {items: news("Friday Hack Empties a Pool|It was on Friday at noon.", "Bridge Drained Friday|Everyone left early on Friday."), meant: 0.74, want: 2},
 		"two thefts of one month":            {items: news("December Hack Empties a Pool|It was in December at noon.", "Bridge Drained in December|Everyone left early in December."), meant: 0.74, want: 2},
-		"two thefts of funds":                {items: news("Hackers Move Stolen Funds|He said Funds once, and wrote of funds, more funds and funds again.", "Bridge Attack Leaves Users Without Funds|Users ask for their funds."), meant: 0.74, want: 2},
+		"two thefts at Christmas": {items: news("1M GNOT Stolen on Christmas Eve Halts Gno.land Transfers|On Christmas Eve GNOT was minted out of nothing.",
+			"Christmas Eve Exploit Hits o2 Exchange, Losses Kept to Protocol Liquidity|Late on Christmas Eve someone emptied it."), meant: 0.71, want: 2},
+		"two thefts of funds": {items: news("Hackers Move Stolen Funds|He said Funds once, and wrote of funds, more funds and funds again.", "Bridge Attack Leaves Users Without Funds|Users ask for their funds."), meant: 0.74, want: 2},
+		"two flaws of one project": {items: news("CVE-2026-146862: Execution API: kwargs stored unencrypted in the metadata database|The CVE has a fix, and so has the API.",
+			"CVE-2026-146861: DagWarnings API leaks code the user cannot read|A CVE of the project, in its API."), meant: 0.71, want: 2},
 		"two tokens one exchange halts": {items: news("Coinbase Halts BLUR Trading|From January trading of BLUR ends at Coinbase.",
 			"Coinbase Halts DOLO Trading|Holders of the lending token DOLO can still withdraw, wrote Coinbase."), meant: 0.78, want: 2},
 	} {

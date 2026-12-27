@@ -254,7 +254,10 @@ Replayed on the 18 briefs of 10 to 27 December, with the same embedding model:
 - Both pairs the user merged are one story, and so are two more that stood
   apart, Coinbase's theft on 27 December and Hylo's on the 12th.
 - No two stories of other news are tied. Of the pairs a kind and a name alone
-  would tie, the nearest wrong one is 0.62 alike.
+  would tie, the nearest wrong one is 0.62 alike. Two flaws of one project
+  that shared only the words CVE and API were 0.69, too near the line, so
+  those words are no names here. Neither is Christmas Eve, the day of two
+  thefts at two places.
 
 It was wrong if a report shows two incidents of one name in one story, a second
 theft at the same place in three days.
