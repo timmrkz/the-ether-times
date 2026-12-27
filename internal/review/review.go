@@ -548,7 +548,7 @@ func forgetsUndone(act string) bool { return !appAct(act) }
 
 // appAct says the act is the app's own, not Tim's.
 func appAct(act string) bool {
-	return act == store.ActAutoQueue || act == store.ActAutoUnqueue || act == store.ActAutoTakeIn || act == store.ActAutoReject || act == store.ActBookmark
+	return act == store.ActAutoQueue || act == store.ActAutoUnqueue || act == store.ActAutoTakeIn || act == store.ActAutoReject || act == store.ActAutoRedraft || act == store.ActBookmark
 }
 
 // Accept marks the story done and leaves it in its list, Brief, Queued
@@ -1232,7 +1232,7 @@ func isAct(act string) bool {
 	switch act {
 	case store.ActAccept, store.ActReject, store.ActPullIn, store.ActTakeIn, store.ActQueue, store.ActUndecide, store.ActReopen, store.ActMain,
 		store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft, store.ActPolish, store.ActAddStory, store.ActRemoveStory, store.ActSplit, store.ActMerge,
-		store.ActFixLink, store.ActAutoQueue, store.ActAutoUnqueue, store.ActAutoTakeIn, store.ActAutoReject, store.ActBookmark, store.ActWork:
+		store.ActFixLink, store.ActAutoQueue, store.ActAutoUnqueue, store.ActAutoTakeIn, store.ActAutoReject, store.ActAutoRedraft, store.ActBookmark, store.ActWork:
 		return true
 	}
 	return false
@@ -1340,15 +1340,21 @@ func (r *Review) stepHeld(brief string, undo bool) (Step, error) {
 	return stepOf(d, m), nil
 }
 
-// next is the act Undo takes back, the last one, but for a story the app
-// moved to Rejected as old news, see RejectOld: its research ends at any
-// moment, so Z pressed for what the user did on another story just before
-// takes that back first, and the move after it. Without this the old news
-// came back into the brief for good by a Z meant for something else.
+// next is the act Undo takes back, the last one, but for what the app did as
+// research it started by itself ended, a story moved to Rejected as old news,
+// see RejectOld, or shown with new drafts, see CaughtUp: that research ends at
+// any moment, so Z pressed for what the user did on another story just before
+// takes that back first, and the app's act after it. Without this the old news
+// came back into the brief for good by a Z meant for something else. It steps
+// over the app's act once: with an act taken back already, the next Z is for
+// what the app did, never for an act older still.
 func (bk *book) next() int {
 	last := len(bk.done) - 1
+	if len(bk.undone) > 0 {
+		return last
+	}
 	i, moved := last, map[string]bool{}
-	for ; i >= 0 && bk.done[i].Act == store.ActAutoReject; i-- {
+	for ; i >= 0 && (bk.done[i].Act == store.ActAutoReject || bk.done[i].Act == store.ActAutoRedraft); i-- {
 		moved[bk.done[i].Story] = true
 	}
 	if i < 0 || appAct(bk.done[i].Act) || moved[bk.done[i].Story] {
