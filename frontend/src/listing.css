@@ -83,8 +83,9 @@
   text-overflow: ellipsis;
 }
 
-/* The run's line, at the right under its button, as tall as the
-   summary line on Searches, and the body starts a gap under it. */
+/* The run's line, at the right under its button on Sources, and empty on
+   Tags and Searches, whose lists start as far down. The body starts a gap
+   under it. */
 .listing .run-line {
   flex: none;
   display: flex;
