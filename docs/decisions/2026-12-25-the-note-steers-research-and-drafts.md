@@ -87,9 +87,10 @@ Read from their report of 24 December, with the code of that day:
   the question does not have itself, `nameless`. In doubt a word is a name, and
   so are a handle and ether, gold or oil. A question that names some answers
   itself, "Bybit or Coinbase", is left alone, since its own name may be the one.
-  On the 10 such questions research tied a fact to by 27 December it keeps 5
-  facts back, none of which names one, and opens one question again, who the
-  four unnamed institutions of a trust are. An answer that names the wrong
+  On the 12 such questions research tied a fact to by 27 December it keeps 6
+  facts back, none of which names one, and opens two questions again: who the
+  four unnamed institutions of a trust are, and which fifteen tickers drew most
+  of the volume, closed by "Fifteen tickers generated $77.07 billion". An answer that names the wrong
   ones still closes a question.
 - **A full file makes room for the note.** The file holds 30 facts, and after
   a first research each of them answers something, so what a second one read

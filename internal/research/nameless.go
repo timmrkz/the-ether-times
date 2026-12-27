@@ -11,12 +11,20 @@ import (
 	"ethertimes/internal/stories"
 )
 
+// countedOut opens a question for names with what, where it says how many there
+// are or asks for the names themselves: what are the fifteen tickers. Any other
+// what, like the implications for other protocols, asks for no name.
+const countedOut = `what (?:are|were) the (?:names of|\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty)`
+
 // asksWho is a question for names: which of a kind of things that each have
 // one, or who those things are, after whose it is, see held. A question of
 // which users, which changes or who may do something is none, since an answer
 // needs no name.
-var asksWho = regexp.MustCompile(`(?i)^(?:[^:]{1,60}: )?(?:(?:and|at|by|for|from|in|of|on|through|to|with) )?(?:which|who (?:are|is|was|were) (?:the|these|those)) (?:[^\s?]+ ){0,5}?(?:` +
-	`apps?|assets?|banks?|blockchains?|brokers?|chains?|clients?|compan(?:y|ies)|custodians?|developers?|exchanges?|firms?|funds?|institutions?|issuers?|labs?|networks?|platforms?|projects?|protocols?|providers?|rollups?|stablecoins?|teams?|tokens?|venues?|wallets?)\b`)
+var asksWho = regexp.MustCompile(`(?i)^(?:[^:]{1,60}: )?(?:(?:and|at|by|for|from|in|of|on|through|to|with) )?(?:which|who (?:are|is|was|were) (?:the|these|those)|` + countedOut + `) (?:[^\s?]+ ){0,5}?(?:` +
+	`addresses|apps?|assets?|banks?|blockchains?|brokers?|chains?|clients?|compan(?:y|ies)|custodians?|developers?|equities|exchanges?|firms?|funds?|institutions?|issuers?|labs?|makers?|models?|networks?|platforms?|projects?|protocols?|providers?|rollups?|stablecoins?|stocks?|teams?|tickers?|tokens?|venues?|wallets?)\b`)
+
+// asksCounted is a question's opening by countedOut, whose what asks for names.
+var asksCounted = regexp.MustCompile(`(?i)\b` + countedOut + `\b`)
 
 // asksMore is what makes a question of which one of something else too, which
 // a fact with no name may answer.
@@ -29,7 +37,7 @@ var offers = regexp.MustCompile(`\p{Lu}\S*,? or \p{Lu}|\be\.g\.|\b(?:such as|lik
 // asksNames says question asks for names it does not offer, and for nothing
 // else.
 func asksNames(question string) bool {
-	return asksWho.MatchString(question) && !asksMore.MatchString(question) && !offers.MatchString(question)
+	return asksWho.MatchString(question) && !asksMore.MatchString(asksCounted.ReplaceAllString(question, "")) && !offers.MatchString(question)
 }
 
 // writtenSmall are names written in small letters.
@@ -55,9 +63,11 @@ var nobody = func() map[string]bool {
 // does the first word of a sentence other news does not write small, see
 // usage.everyday.
 func nameless(question string, f store.Fact, written usage) bool {
-	if !asksNames(question) {
-		return false
-	}
+	return asksNames(question) && namesNone(question, f, written)
+}
+
+// namesNone says f gives no name question does not have.
+func namesNone(question string, f store.Fact, written usage) bool {
 	asked := map[string]bool{}
 	for _, w := range stories.Words(question) {
 		asked[single(w)] = true

@@ -810,8 +810,7 @@ func parseRound(answer string, words int) ([]string, []store.Draft, leftOut, err
 		case d.Tells != nil && d.Joined != nil:
 			// Each part is cleaned before they are one: the model counts
 			// the words of each.
-			joined := unnoted(*d.Joined)
-			blurb = strings.TrimSpace(inOne(untold(unnoted(*d.Tells), joined), joined))
+			blurb = onceTold(unnoted(*d.Tells), unnoted(*d.Joined))
 			torn = utf8.RuneCountInString(*d.Tells) >= blurbMost(words-joinedWords(words)) || utf8.RuneCountInString(*d.Joined) >= blurbMost(joinedWords(words))
 		case d.Blurb != nil:
 			blurb = unnoted(*d.Blurb)
@@ -978,6 +977,19 @@ func within(before string) bool {
 // no word and part the words beside them.
 var dashes = strings.NewReplacer("—", " ", "–", " ")
 
+// onceTold is a blurb of its two parts, tells and joined, without what one of
+// them says again. A second part the first says already, as a whole, goes: the
+// first draft on the OECD's rules of 27 December 2026 opened and ended on
+// seventy-nine jurisdictions exchanging tax data, and the user asked why drafts
+// repeat themselves.
+func onceTold(tells, joined string) string {
+	tells = untold(tells, joined)
+	if saidAgain(joined, tells) {
+		return strings.TrimSpace(tells)
+	}
+	return strings.TrimSpace(inOne(tells, joined))
+}
+
 // untold is tells without the sentences joined says again: three of four
 // drafts on Titan Builder's fees gave their reason twice, word for word, on
 // 25 December 2026, since the bridge of a data story tells most of its news.
@@ -1006,9 +1018,9 @@ func untold(tells, joined string) string {
 
 // againShare is how much of what a sentence is about another has to have,
 // in percent, to say it again, and againLeast how many words that is at
-// least. Of the 1,454 drafts kept by 27 December 2026 the 12 sentences this
-// finds are all told twice, seven of them in other words. At 60 percent it
-// takes one that is not.
+// least. What it finds in the drafts kept by 27 December 2026 is all told
+// twice, and at 60 percent it takes one that is not, see the record on what
+// joins a draft's facts.
 const (
 	againShare = 70
 	againLeast = 3
@@ -1019,7 +1031,7 @@ const (
 var turning = func() map[string]string {
 	out := map[string]string{}
 	for way, words := range map[string]string{
-		"not":  "not no never none without cannot neither nor isn aren wasn weren don doesn didn wouldn couldn hasn haven hadn",
+		"not":  "not never cannot neither nor isn aren wasn weren don doesn didn wouldn couldn hasn haven hadn",
 		"up":   "rise rises rose risen rising up gain gains gained grow grows grew grown jumped climbed increase increased higher",
 		"down": "fall falls fell fallen falling down drop drops dropped lost shrank decline declined decrease decreased lower",
 	} {
@@ -1049,15 +1061,23 @@ func waysOf(s string) []string {
 // from 1,400 victims", brief of 27 December 2026. A sentence with one name or
 // number more is no repeat: 151k transactions are not 152k operations.
 func saidAgain(one, by string) bool {
-	stated := amounts(by)
-	if !slices.Equal(waysOf(one), waysOf(by)) || slices.ContainsFunc(amounts(one), func(a amount) bool { return !slices.Contains(stated, a) }) {
+	stated, ways, turned := amounts(by), waysOf(one), waysOf(by)
+	if slices.Contains(turned, "not") != slices.Contains(ways, "not") || slices.ContainsFunc(ways, func(w string) bool { return !slices.Contains(turned, w) }) || slices.ContainsFunc(amounts(one), func(a amount) bool { return !slices.Contains(stated, a) }) {
 		return false
 	}
 	about, said := Terms(one), map[string]bool{}
+	initials := ""
 	for _, w := range Words(by) {
-		said[strings.TrimSuffix(w, "s")] = true
+		said[strings.TrimSuffix(w, "s")], said[monthOf(w)] = true, true
+		initials += w[:1]
 	}
-	has := func(w string) bool { return said[strings.TrimSuffix(w, "s")] }
+	// CARF is said where the Crypto-Asset Reporting Framework is.
+	for _, w := range strings.Fields(one) {
+		if w = strings.Trim(w, ".,!?:;\"“”()"); len(w) >= againLeast && w == strings.ToUpper(w) && strings.Contains(initials, strings.ToLower(w)) {
+			said[strings.ToLower(w)] = true
+		}
+	}
+	has := func(w string) bool { return said[strings.TrimSuffix(w, "s")] || monthOf(w) != "" && said[monthOf(w)] }
 	slices.Sort(about)
 	about = slices.Compact(about)
 	both := 0
@@ -1084,6 +1104,17 @@ func saidAgain(one, by string) bool {
 	}
 	return true
 }
+
+// monthOf is the first three letters of the month w names, whole or cut short,
+// jan for January and Jan, empty for any other word.
+func monthOf(w string) string {
+	if len(w) < 3 || !slices.ContainsFunc(monthNames, func(m string) bool { return m == w || w == m[:3] || w == "sept" && m == "september" }) {
+		return ""
+	}
+	return w[:3]
+}
+
+var monthNames = strings.Fields("january february march april may june july august september october november december")
 
 // unopened is s without a bracket opened at its very end, "to end
 // inflation. {": now and then the model begins the next part of its answer
