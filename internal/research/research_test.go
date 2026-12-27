@@ -518,8 +518,8 @@ func TestAQuestionLeftOpenIsSearchedForBeforeTheLastTurn(t *testing.T) {
 		{ID: 3, Text: "Asked no more", Own: true, State: store.QuestionAside},
 		{ID: 4, Text: "Did my friend say this first?", Note: true, State: store.QuestionDead},
 	}}
-	// Eight questions of Settings give the run pages enough for four
-	// turns, and keep their leads.
+	// Eight questions of Settings give the run pages enough for every
+	// turn, and keep their leads.
 	var asked, ids []string
 	for i := range 8 {
 		asked = append(asked, fmt.Sprintf("Compared to what, %d?", i))
@@ -560,8 +560,8 @@ func TestAQuestionLeftOpenIsSearchedForBeforeTheLastTurn(t *testing.T) {
 		},
 		Seek: func(_ context.Context, found store.Research, open []store.Question, fresh func(string) bool) []store.Lead {
 			searches++
-			if turns != 3 || len(open) != 2 || !open[0].Reason || open[1].ID != 1 || len(found.Facts) == 0 {
-				t.Errorf("searched after %d turns for %+v with %d facts, want the one for the reason and the one question left before the fourth turn", turns, open, len(found.Facts))
+			if turns != maxTurns-1 || len(open) != 2 || !open[0].Reason || open[1].ID != 1 || len(found.Facts) == 0 {
+				t.Errorf("searched after %d turns for %+v with %d facts, want the one for the reason and the one question left before the last turn", turns, open, len(found.Facts))
 			}
 			if fresh(order[0]) || fresh(order[0]+"?utm_source=exa") || !fresh(team) {
 				t.Error("a page read is said to be new, or a new one read")
@@ -762,7 +762,8 @@ func TestARunThatStopsSoonerSearchesFirst(t *testing.T) {
 				res, got, err := (Run{Model: m.ask, Read: read.read, Questions: c.ask, Told: func(Turn) { turns++ },
 					Seek: func(context.Context, store.Research, []store.Question, func(string) bool) []store.Lead {
 						searches++
-						if turns >= maxTurns-1 {
+						// A run stops for want of progress after two turns.
+						if turns >= maxTurns-1 && c.stopped != StopProgress {
 							t.Errorf("searched after %d turns, want the run to stop sooner", turns)
 						}
 						if !finds {
@@ -1659,9 +1660,9 @@ func TestARunGoesOnWithoutAnAnswerThatFits(t *testing.T) {
 		core                string
 		unsorted, unplanned []bool
 	}{
-		"the plan":       {plan: cutOff, core: "A devnet started", unsorted: []bool{false, false, false, false}, unplanned: []bool{true, true, true, false}},
-		"the last check": {check: cutOff, core: "A devnet started", unsorted: []bool{false, false, false, false}, unplanned: []bool{false, false, false, true}},
-		"the sorting":    {narrow: cutOff, core: "Devnet 3 starts", unsorted: []bool{true, true, true, true}, unplanned: []bool{false, false, false, false}},
+		"the plan":       {plan: cutOff, core: "A devnet started", unsorted: []bool{false, false, false}, unplanned: []bool{true, true, false}},
+		"the last check": {check: cutOff, core: "A devnet started", unsorted: []bool{false, false, false}, unplanned: []bool{false, false, true}},
+		"the sorting":    {narrow: cutOff, core: "Devnet 3 starts", unsorted: []bool{true, true, true}, unplanned: []bool{false, false, false}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
