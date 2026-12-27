@@ -173,9 +173,9 @@ Design 4.
   as they come compressed, the slowest in 0.4 s from the cloud, and
   parses them in 0.1 s, only for research of a data story of a chain.
   Collect asks for nothing more.
-- Still open: which apps moved a chain growthepie names no apps of, like
-  Ink and Fraxtal. DefiLlama's fees and trades stay the only word on
-  them.
+- Which apps moved a chain growthepie names no apps of, like Ink and
+  Fraxtal, was still open. Since 27 December 2026 the chain's own blocks
+  say it, see the last section.
 - DefiLlama is asked by its own name for a chain, `llamaKeys` in
   `breakdown.go`, since 22 December 2026. It was asked by the name of
   the dashboard, "worldchain", and answers 500 for one it does not know,
@@ -252,3 +252,78 @@ Design 4.
 - Since 24 December 2026 `Breakdown` also says how the number moved day
   by day, and research reads the news of the day that made it, see [why a
   story happened](2026-12-24-why-a-story-happened.md).
+
+## Later: who made a chain's transactions, from its own blocks
+
+- On 27 December 2026 the user said: "We need to figure out what the
+  reason for data is on chain. The data is there. The app is just not
+  able to look for it in the right place." The app read a chain itself
+  only for a spike of the base fee. This is design 4 with one more page
+  through the same function, first of the pages, no new design.
+- `senders`, in `senders.go`, reads it for the transactions, operations
+  and active addresses of 14 chains, `chainNodes`, each from its free
+  public node. It reads blocks spread over the days the number compares,
+  or over the one day that made the change, until about 1,600
+  transactions of either time are read, half of that of the
+  four chains with a pace, see below. It says which contracts were called more and which less, by name
+  where Sourcify or DefiLlama has one, from the receipts of up to 200
+  transactions of either time whether they traded, moved tokens, failed
+  or left nothing, and which accounts sent much of it.
+- A wrong reason is worse than none, so what it says is held down:
+  - A sample is off by chance. Its whole change has to go the number's way
+    and stand out from how much the blocks differ, and a contract, an
+    account or an outcome is told only when its own change is over 3 times
+    what chance makes.
+  - The transactions have to move by half as much as the dashboard says at
+    least, of the week or of the one day. Active addresses are held to the
+    direction alone, since the accounts of a few blocks are those that
+    send often, and so is a title that tells no change, like a record.
+  - What fell is told beside what rose, and a share is of all that rose or
+    of all that fell. The first build gave shares of the change between
+    the two, and four contracts of Ink made 203 % of it.
+  - None in the blocks read is said as that, never as none. A trade is one
+    only by the whole name of its event. Why somebody sent what they sent
+    is never guessed.
+  - Contracts come first: in a second sample of Ink they were the same,
+    while of four accounts one was. An account is told alone only when it
+    made a tenth of the change.
+- Where there is no page the log says why as `senders`: `moved otherwise`,
+  `too few read` or `no answer`. A page the time ran out on is `read in
+  part`.
+- Tried on the 12 past findings of 12 to 27 December it was made for: 9
+  say what moved, Mantle only when its slow node gives enough in time,
+  two whose change was small say nothing, Ethereum's addresses and World
+  Chain's, and BOB is too quiet to sample. Of Ink's rise of 30 % in the
+  week to 15 December it says that one contract with no call in the
+  earlier blocks read had about 1.4 million, while another lost about
+  1.2 million.
+- A contract is called by its token's symbol on DefiLlama, else by the
+  label growthepie has of it, else by the name of its verified code on
+  Sourcify, and the page says which functions were called, by Sourcify's
+  list of their hashes. The user asked on 27 December 2026 for the
+  services that look these up. Of the 41 contracts that moved the most in
+  the 9 findings, 11 had a name before, 14 do with growthepie's labels,
+  17 have their function named and 21 have either.
+- The other 20 have no name on these: most are private bots whose
+  functions stand in no list, and growthepie does not follow Ink,
+  Fraxtal, Gnosis Chain or Mantle in its labels. Blockscout and the whole
+  list of the Open Labels Initiative give more only with a free key,
+  Etherscan's tags only with its highest plan. People send growthepie's
+  labels in and some are wrong, the oracle of Arbitrum One has a token
+  manager's name on Base, so the page says whose word a label is.
+- Left out: Starknet, Aztec, Paradex, Lighter and other chains that are no
+  EVM chain, and BOB and Scroll, too quiet for what a free node gives in
+  25 s.
+- It costs 5 to 9 s from the cloud with the other pages, 16 s on
+  Robinhood Chain, 23 s on Arbitrum and 26 s on Mantle, one run each,
+  only for research of a data story of a chain. The chain is read for
+  25 s at the most.
+- The nodes are public and free, and they know the user's address, which
+  they may block for a while when it asks too much. The user asked about
+  that on 27 December 2026. One research makes 20 to 134 calls to one
+  node. Arbitrum's, Base's, Mantle's and Robinhood Chain's refused some
+  of them, so those four are asked a call at a time, at a `pace` just
+  under what they gave. A run of each then had 1 call refused in all,
+  after 131 before. Any node that refuses is left alone for 1, 2 and
+  4 s, by every call of that research, and when it refuses once more it
+  is asked nothing more until the next research.

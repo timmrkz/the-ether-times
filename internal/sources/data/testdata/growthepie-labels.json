@@ -1,0 +1,6 @@
+{"data":{"sort":{"by": "txcount", "direction": "desc"},"types":["address", "origin_key", "chain_id", "name", "owner_project", "owner_project_clear", "usage_category", "deployment_tx", "deployer_address", "deployment_date", "txcount", "txcount_change", "gas_fees_usd", "gas_fees_usd_change", "daa", "daa_change"],"data":[
+["0xE844701934D9C6085B292e428F41b911cC0b3872", "arbitrum", "eip155:42161", "Compressed Oracle", "metric-xyz", "Metric", "oracle", "0xb94f6939033bf83ef4368d822560071c695d8835f2f32f0d74579ec31a88d78c", "0x3141592d77D9E92E4839Bf462f8565b4d78fD1D1", null, 893385.0, -0.4262, 1602.8637, -0.2985, 700.0, 0.0],
+["0xE844701934D9C6085B292e428F41b911cC0b3872", "base", "eip155:8453", "HYPASSLA-Fartcoin-TokenManager", "metric-xyz", "Metric", "oracle", null, null, null, 6656424.0, 0.2787, 10691.5601, 0.4413, 732.0, 0.0],
+["0x278d858f05b94576C1E6f73285886876ff6eF8D2", "arbitrum", "eip155:42161", "StrategyExecutor", null, null, "trading", null, null, null, 483607.0, -0.1862, 4032.2955, -0.0562, 1072.0, 0.1356],
+["0xe5af4835c8723A38E5f08833d2A72a5C28F92781", "arbitrum", "eip155:42161", null, null, null, null, null, null, null, 568209.0, 0.4396, 729.0107, 0.4468, 7.0, -0.125]
+]},"last_updated_utc":"2026-12-27 05:30:13"}

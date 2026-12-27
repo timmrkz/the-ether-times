@@ -38,8 +38,9 @@ import (
 // The addresses traceText reads besides the nodes, which are asked with
 // a POST.
 const (
-	sourcifyContract = "https://sourcify.dev/server/v2/contract/1/%s?fields=compilation.name,devdoc,proxyResolution"
-	sourcifyEvents   = "https://api.4byte.sourcify.dev/signature-database/v1/lookup?filter=true&event="
+	sourcifyContract = "https://sourcify.dev/server/v2/contract/%d/%s?fields=compilation.name,devdoc,proxyResolution"
+	sourcifyList     = "https://api.4byte.sourcify.dev/signature-database/v1/lookup?filter=true&"
+	sourcifyEvents   = sourcifyList + "event="
 )
 
 // receiptNodes are the public nodes asked for a block's receipts, in
@@ -97,15 +98,19 @@ var (
 // contract, the gas it used, whether it went through, and what the
 // contracts it reached logged.
 type receipt struct {
-	Block   string  `json:"blockNumber"`
-	From    string  `json:"from"`
-	To      *string `json:"to"`
-	GasUsed string  `json:"gasUsed"`
-	Status  string  `json:"status"`
-	Logs    []struct {
-		Address string   `json:"address"`
-		Topics  []string `json:"topics"`
-	} `json:"logs"`
+	Block   string       `json:"blockNumber"`
+	From    string       `json:"from"`
+	To      *string      `json:"to"`
+	GasUsed string       `json:"gasUsed"`
+	Status  string       `json:"status"`
+	Logs    []receiptLog `json:"logs"`
+}
+
+// receiptLog is an event a transaction logged: of which contract, and its
+// topics, the first what it is.
+type receiptLog struct {
+	Address string   `json:"address"`
+	Topics  []string `json:"topics"`
 }
 
 // readReceipts is the receipts of block number from the first node of
@@ -286,13 +291,13 @@ func (c sourcifyCode) behind() string {
 // contract named nowhere else, all at once. A source that does not
 // answer names nothing.
 func readNames(fetch func(string) ([]byte, error), takers []*gasTaker, named map[string]string) traceNames {
-	n := traceNames{tokens: map[string]string{}, events: map[string]string{}, code: map[string]sourcifyCode{}, unverified: map[string]bool{}}
+	n := traceNames{code: map[string]sourcifyCode{}, unverified: map[string]bool{}}
 	var ask, events, code []string
 	seen := map[string]bool{}
 	add := func(a string) {
 		if !seen[a] && len(ask) < traceAsk {
 			seen[a] = true
-			ask = append(ask, "ethereum:"+a)
+			ask = append(ask, a)
 		}
 	}
 	for _, g := range takers {
@@ -318,74 +323,112 @@ func readNames(fetch func(string) ([]byte, error), takers []*gasTaker, named map
 	var mu sync.Mutex
 	var wg sources.Group
 	wg.Go(func() {
-		body, err := fetch(llamaPrices + strings.Join(ask, ","))
-		if err != nil {
-			return
-		}
-		var a struct {
-			Coins map[string]struct {
-				Symbol string `json:"symbol"`
-			} `json:"coins"`
-		}
-		if json.Unmarshal(body, &a) != nil {
-			return
-		}
-		mu.Lock()
-		defer mu.Unlock()
-		for id, c := range a.Coins {
-			address := strings.ToLower(strings.TrimPrefix(id, "ethereum:"))
-			if seen[address] && tokenName.MatchString(c.Symbol) {
-				n.tokens[address] = c.Symbol
-			}
-		}
+		n.tokens = tokenSymbols(fetch, "ethereum", ask)
 	})
 	if len(events) > 0 {
 		wg.Go(func() {
-			body, err := fetch(sourcifyEvents + strings.Join(events, ","))
-			if err != nil {
-				return
-			}
-			var a struct {
-				Result struct {
-					Event map[string][]struct {
-						Name string `json:"name"`
-					} `json:"event"`
-				} `json:"result"`
-			}
-			if json.Unmarshal(body, &a) != nil {
-				return
-			}
-			mu.Lock()
-			defer mu.Unlock()
-			for _, e := range events {
-				// An event is known by the whole of its hash, which no
-				// name is made to match, so the first name is its own.
-				if found := a.Result.Event[e]; len(found) > 0 {
-					name, _, _ := strings.Cut(found[0].Name, "(")
-					if eventName.MatchString(name) {
-						n.events[e] = name
-					}
-				}
-			}
+			n.events = signatures(fetch, "event", events)
 		})
 	}
 	for _, address := range code {
 		wg.Go(func() {
-			body, err := fetch(fmt.Sprintf(sourcifyContract, address))
+			c, missing := codeOf(fetch, 1, address)
 			mu.Lock()
 			defer mu.Unlock()
-			var c sourcifyCode
-			switch {
-			case errors.Is(err, sources.ErrMissing):
+			if missing {
 				n.unverified[address] = true
-			case err == nil && json.Unmarshal(body, &c) == nil && c.name() != "":
-				c.Devdoc.Title, c.Devdoc.Author = clip(c.Devdoc.Title), clip(c.Devdoc.Author)
+			} else if c.name() != "" {
 				n.code[address] = c
 			}
 		})
 	}
 	wg.Wait()
 	return n
+}
+
+// tokenSymbols is the symbols DefiLlama has for the addresses that are
+// tokens of the chain it calls by that name, by their address.
+func tokenSymbols(fetch func(string) ([]byte, error), chain string, addresses []string) map[string]string {
+	symbols := map[string]string{}
+	if len(addresses) == 0 {
+		return symbols
+	}
+	body, err := fetch(llamaPrices + chain + ":" + strings.Join(addresses, ","+chain+":"))
+	if err != nil {
+		return symbols
+	}
+	var a struct {
+		Coins map[string]struct {
+			Symbol string `json:"symbol"`
+		} `json:"coins"`
+	}
+	if json.Unmarshal(body, &a) != nil {
+		return symbols
+	}
+	for id, c := range a.Coins {
+		address := strings.ToLower(strings.TrimPrefix(id, chain+":"))
+		if slices.Contains(addresses, address) && tokenName.MatchString(c.Symbol) {
+			symbols[address] = c.Symbol
+		}
+	}
+	return symbols
+}
+
+// signature is a name Sourcify's list has for a hash, and whether a
+// contract whose code it verified has it.
+type signature struct {
+	Name     string `json:"name"`
+	Verified bool   `json:"hasVerifiedContract"`
+}
+
+// signatures is the names Sourcify's list has for the hashes, of events or
+// of the functions a call starts with, as kind says, "event" or
+// "function". An event is known by the whole of its hash, which no name is
+// made to match, so the first name is its own. A function is known by four
+// bytes of it, which many names are made to match, so only the one name a
+// verified contract has counts.
+func signatures(fetch func(string) ([]byte, error), kind string, hashes []string) map[string]string {
+	names := map[string]string{}
+	if len(hashes) == 0 {
+		return names
+	}
+	body, err := fetch(sourcifyList + kind + "=" + strings.Join(hashes, ","))
+	if err != nil {
+		return names
+	}
+	var a struct {
+		Result map[string]map[string][]signature `json:"result"`
+	}
+	if json.Unmarshal(body, &a) != nil {
+		return names
+	}
+	for _, h := range hashes {
+		found := a.Result[kind][h]
+		if kind == "function" {
+			found = slices.DeleteFunc(found, func(f signature) bool { return !f.Verified })
+		}
+		if len(found) == 0 || kind == "function" && len(found) > 1 {
+			continue
+		}
+		if name, _, _ := strings.Cut(found[0].Name, "("); eventName.MatchString(name) {
+			names[h] = name
+		}
+	}
+	return names
+}
+
+// codeOf is the verified code Sourcify has of a contract of the chain of
+// that id, missing when it answers that it has none.
+func codeOf(fetch func(string) ([]byte, error), chain int64, address string) (c sourcifyCode, missing bool) {
+	body, err := fetch(fmt.Sprintf(sourcifyContract, chain, address))
+	if err != nil {
+		return sourcifyCode{}, errors.Is(err, sources.ErrMissing)
+	}
+	if json.Unmarshal(body, &c) != nil {
+		return sourcifyCode{}, false
+	}
+	c.Devdoc.Title, c.Devdoc.Author = clip(c.Devdoc.Title), clip(c.Devdoc.Author)
+	return c, false
 }
 
 // mostFirst is the keys of counts, the most counted first.
