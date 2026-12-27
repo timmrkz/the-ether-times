@@ -89,8 +89,14 @@ type Outcome struct {
 
 // Way is one way a story was drafted, and its drafts.
 type Way struct {
-	Name   string        `json:"name"`
-	Drafts []store.Draft `json:"drafts"`
+	Name   string    `json:"name"`
+	Drafts []Written `json:"drafts"`
+}
+
+// Written is a draft as the page and a report show it.
+type Written struct {
+	Headline string `json:"headline"`
+	Blurb    string `json:"blurb"`
 }
 
 // Kept is the last run, as it is kept: the build it ran on, and what came of

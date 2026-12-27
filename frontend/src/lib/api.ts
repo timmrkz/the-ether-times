@@ -1048,7 +1048,7 @@ export interface LabOutcome {
   why?: string;
   ms: number;
   // The drafts of a test that writes a story in more than one way.
-  ways?: { name: string; drafts: { headline: string; blurb: string }[] }[];
+  ways?: { name: string; drafts: { headline: string; blurb: string }[] | null }[];
 }
 
 export function onLaboratory(fn: (l: Laboratory) => void): () => void {

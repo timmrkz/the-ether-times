@@ -826,7 +826,9 @@ messages, pull request text, code comments and chat replies.
   draft, tried on the user's Mac on 27 December 2026. Where the posts of a story hold no words, a
   link alone, and research found nothing, no drafts are written, its
   research says so, and the app takes no such story into the brief or
-  Queued by itself, as the user chose on 25 December 2026. Every sentence of a draft is washed under
+  Queued by itself, as the user chose on 25 December 2026. A number of which
+  research found neither who moved it nor why gets none either, as they chose
+  on 27 December 2026: its research says No story yet, and Write still writes. Every sentence of a draft is washed under
   the pointer and dragged with Shift held, the one way, as the user
   chose on 21 December 2026, on every card alike, whichever is picked:
   into any card, where it is let go of, or out of every card to remove

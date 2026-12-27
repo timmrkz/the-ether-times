@@ -67,7 +67,11 @@ func tryWho(ctx context.Context, l *Lab, a Asked) (Outcome, error) {
 		if err != nil {
 			return o, err
 		}
-		o.Ways = append(o.Ways, Way{Name: w.name, Drafts: drafts})
+		way := Way{Name: w.name}
+		for _, d := range drafts {
+			way.Drafts = append(way.Drafts, Written{Headline: d.Headline, Blurb: d.Blurb})
+		}
+		o.Ways = append(o.Ways, way)
 	}
 	return o, nil
 }

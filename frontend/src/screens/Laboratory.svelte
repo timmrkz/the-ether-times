@@ -55,7 +55,7 @@
             {#each o.ways as way (way.name)}
               <div class="way">
                 <h3>{way.name}</h3>
-                {#each way.drafts as d, i (i)}
+                {#each way.drafts ?? [] as d, i (i)}
                   <p data-private><strong>{d.headline}</strong><br />{d.blurb}</p>
                 {/each}
               </div>

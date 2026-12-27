@@ -60,6 +60,9 @@ func TestAStoryIsDraftedWithAndWithoutWhoMovedItsNumber(t *testing.T) {
 			t.Fatalf("%s: the story came to %+v from %q", c.name, o, read)
 		}
 		for i, want := range c.read {
+			if len(o.Ways[i].Drafts) != 1 || o.Ways[i].Drafts[0].Headline != "Up" {
+				t.Errorf("%s: %s kept the drafts %+v", c.name, o.Ways[i].Name, o.Ways[i].Drafts)
+			}
 			if read[i] != want || o.Ways[i].Name != []string{withoutWho, withWho}[i] {
 				t.Errorf("%s: %s was drafted from %q, want %q", c.name, o.Ways[i].Name, read[i], want)
 			}
