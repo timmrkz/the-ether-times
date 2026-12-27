@@ -291,18 +291,29 @@ Design 4.
   `too few read` or `no answer`. A page the time ran out on is `read in
   part`.
 - Tried on the 12 past findings of 12 to 27 December it was made for: 9
-  say what moved, two whose change was small say nothing, Ethereum's
+  say what moved, Mantle only when its slow node gives enough in time, two whose change was small say nothing, Ethereum's
   addresses and World Chain's, and BOB is too quiet to sample. Of Ink's
   rise of 30 % in the week to 15 December it says that one contract with no
   call in the earlier blocks read had about 1.4 million, while another lost
   about 1.2 million.
-- Most of what it names is an address, since few contracts on these chains
-  have a published name. It does not say whose they are, and research may
-  ask on.
+- A contract is called by its token's symbol on DefiLlama, else by the
+  label growthepie has of it, else by the name of its verified code on
+  Sourcify, and the page says which functions were called, by Sourcify's
+  list of their hashes. The user asked on 27 December 2026 for the
+  services that look these up. Of the 41 contracts that moved the most in
+  the 9 findings, 11 had a name before, 14 do with growthepie's labels,
+  17 have their function named and 21 have either.
+- The other 20 have no name on these: most are private bots whose
+  functions stand in no list, and growthepie does not follow Ink,
+  Fraxtal, Gnosis Chain or Mantle in its labels. Blockscout and the whole
+  list of the Open Labels Initiative give more only with a free key,
+  Etherscan's tags only with its highest plan. People send growthepie's
+  labels in and some are wrong, the oracle of Arbitrum One has a token
+  manager's name on Base, so the page says whose word a label is.
 - Left out: Starknet, Aztec, Paradex, Lighter and other chains that are no
   EVM chain, and BOB and Scroll, too quiet for what a free node gives in
   25 s.
-- It costs 5 to 9 s from the cloud with the other pages, 16 s on Arbitrum,
-  24 s on Robinhood Chain and 26 s on Mantle, one run each, only for
+- It costs 5 to 9 s from the cloud with the other pages, 16 to 25 s on
+  Arbitrum, 24 s on Robinhood Chain and 26 s on Mantle, only for
   research of a data story of a chain. The chain is read for 25 s at the
   most.

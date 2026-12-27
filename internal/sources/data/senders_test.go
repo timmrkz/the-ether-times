@@ -201,6 +201,7 @@ func TestAChainsFindingSaysWhoMadeItsTransactions(t *testing.T) {
 		}, []string{
 			"Fraxtal had about 7", " transactions from 11 December to 17 December 2026, against about 300k from 4 December to 10 December 2026, ",
 			"Called more than before, the largest change first: 1. ScanVault (" + account("b", 1) + "), the name of its verified code on Sourcify: about 300k transactions, against none in the earlier blocks read, ",
+			" from 1 account in the blocks read, calling scan.",
 			" 2. the token frxUSD (" + account("c", 7) + "): ",
 			"about 310k more went through and left no event, so no standard token moved, against about 300k before",
 			" more moved tokens and logged no trade by a name known, against none of the earlier ones read",
@@ -217,6 +218,7 @@ func TestAChainsFindingSaysWhoMadeItsTransactions(t *testing.T) {
 		}, []string{
 			" fewer. This and all below",
 			"Called less than before, the largest change first: 1. ScanVault (" + account("b", 1) + "), the name of its verified code on Sourcify: no transactions in the blocks read, against about 300k before, ",
+			" from 1 account in the blocks read, calling scan.",
 			"2 accounts surely sent fewer than before, ",
 			"In the blocks read 100 % of its transactions went to ScanVault",
 		}},
@@ -402,6 +404,35 @@ func TestAChangeChanceMakesIsNotTold(t *testing.T) {
 	}
 }
 
+// A contract is called what growthepie labels it on its own chain, and it
+// is said that growthepie does: the same address has another name on Base,
+// and one with no name has none here. Recorded on 27 December 2026, cut to
+// four of the 10,000.
+func TestAContractIsCalledWhatGrowthepieLabelsIt(t *testing.T) {
+	body, err := testdata.ReadFile("testdata/growthepie-labels.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const oracle, executor, nameless = "0xe844701934d9c6085b292e428f41b911cc0b3872", "0x278d858f05b94576c1e6f73285886876ff6ef8d2", "0xe5af4835c8723a38e5f08833d2a72a5c28f92781"
+	get := func(string) ([]byte, error) { return body, nil }
+	names := calledNames{labels: labelsOf(get, 42161, []string{oracle, nameless})}
+	for address, want := range map[string]string{
+		oracle:   "Compressed Oracle of Metric (" + oracle + "), as growthepie labels it, under oracle",
+		executor: executor, // not asked for
+		nameless: nameless,
+	} {
+		if got := names.called(address); got != want {
+			t.Errorf("it is called %q, want %q", got, want)
+		}
+	}
+	if got, want := labelsOf(get, 42161, []string{executor})[executor], "StrategyExecutor ("+executor+"), as growthepie labels it, under trading"; got != want {
+		t.Errorf("it is labelled %q, want %q", got, want)
+	}
+	if got := labelsOf(get, 10, []string{oracle}); len(got) > 0 {
+		t.Errorf("a label of another chain is told: %v", got)
+	}
+}
+
 // A call an account makes once in a while is not what it does.
 func TestOnlyTheUsualCallsOfAnAccountAreNamed(t *testing.T) {
 	to := account("b", 1)
@@ -562,7 +593,8 @@ func TestNewAccountsAreToldByWhatTheyCalled(t *testing.T) {
 		return []madeTx{{from: account("1", n), to: account("b", 1), input: "0x"}, usual(n), {from: account("3", n), to: account("b", 2), input: "0x"}}
 	}}, "daa", "Daily active addresses on Fraxtal, weekly average up 900 % in a week")
 	want := "Called more than before, the largest change first: 1. " + account("b", 2) + ": "
-	if how != "read" || page.URL != "https://fraxscan.com/address/"+account("b", 2) || !strings.Contains(page.Text, " accounts sent a transaction in ") || !strings.Contains(page.Text, want) || strings.Contains(page.Text, account("b", 1)) || strings.Contains(page.Text, "surely sent") {
+	const none = " of all that rose, most of them with no function called."
+	if how != "read" || page.URL != "https://fraxscan.com/address/"+account("b", 2) || !strings.Contains(page.Text, " accounts sent a transaction in ") || !strings.Contains(page.Text, want) || !strings.Contains(page.Text, none) || strings.Contains(page.Text, account("b", 1)) || strings.Contains(page.Text, "surely sent") {
 		t.Errorf("it ended %q, %s\n%s", how, page.URL, page.Text)
 	}
 }
@@ -687,7 +719,7 @@ func TestWhatANodeRefusesIsAskedAgain(t *testing.T) {
 // Whatever a node answers is read without a fault: it is a stranger's
 // server.
 func FuzzNodeAnswers(f *testing.F) {
-	for _, name := range []string{"node-blocks-ink.json", "node-receipts-ink.json"} {
+	for _, name := range []string{"node-blocks-ink.json", "node-receipts-ink.json", "growthepie-labels.json"} {
 		b, err := testdata.ReadFile("testdata/" + name)
 		if err != nil {
 			f.Fatal(err)
@@ -698,6 +730,10 @@ func FuzzNodeAnswers(f *testing.F) {
 	f.Fuzz(func(t *testing.T, body []byte) {
 		ask := nodeAsker(func(string, []byte) ([]byte, error) { return body, nil }, "", func(time.Duration) error { return context.Canceled })
 		get := func(string) ([]byte, error) { return body, nil }
+		const oracle = "0xe844701934d9c6085b292e428f41b911cc0b3872"
+		if l := labelsOf(get, 42161, []string{oracle}); len(l) > 0 && !strings.Contains(l[oracle], oracle) {
+			t.Errorf("a label is told without its address: %q", l)
+		}
 		c := chainNode{id: 1, batch: 3, explorer: "https://explorer.example"}
 		_, newest, ok := readMined(ask("eth_getBlockByNumber", []string{"[]"})[0])
 		if ok {

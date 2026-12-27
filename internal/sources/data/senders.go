@@ -639,13 +639,22 @@ func sendersPage(get func(string) ([]byte, error), ask nodeAsk, c chainNode, nam
 		}
 	}
 	single, more, less := told(callers, by), told(rose, by), told(fell, by)
+	// calls is how often each function of a contract told was called in
+	// the time it was called more.
+	calls := map[string]map[string]int{}
+	for _, a := range slices.Concat(more, less) {
+		calls[a.address] = functionsOf(pairsNow, a.address)
+		if !a.rose() {
+			calls[a.address] = functionsOf(pairsBefore, a.address)
+		}
+	}
 	side := now
 	if !up {
 		side = before
 	}
 	var names calledNames
 	var did string
-	atOnce(func() { names = namesFor(get, c, side, single, slices.Concat(more, less)) }, func() { did = outcomesText(ask, get, c, before, now, m) })
+	atOnce(func() { names = namesFor(get, c, side, single, slices.Concat(more, less), calls) }, func() { did = outcomesText(ask, get, c, before, now, m) })
 	if len(single) == 0 && len(more) == 0 && len(less) == 0 && did == "" {
 		return store.Linked{}, sendersOtherwise
 	}
@@ -682,6 +691,7 @@ func sendersPage(get func(string) ([]byte, error), ask nodeAsk, c chainNode, nam
 			if !accountsOnly {
 				fmt.Fprintf(&b, ", from %s in the blocks read", plural(sendersTo(s, a.address), "account"))
 			}
+			b.WriteString(names.calling(calls[a.address]))
 			b.WriteString(".")
 		}
 	}
@@ -809,15 +819,73 @@ func sendersTo(s sampled, address string) int {
 	return len(from)
 }
 
+// functionsOf is how often each function of a contract was called in a
+// sample, a call with none under "".
+func functionsOf(s sampled, address string) map[string]int {
+	by := map[string]int{}
+	for _, t := range s.txs {
+		if called(t) == address {
+			by[function(t)]++
+		}
+	}
+	return by
+}
+
+// growthepieLabels is what growthepie calls the 10,000 contracts called
+// the most on the chains it follows, with no key, 1.9 MB: the name, the
+// project and the kind of use, each only where it has one. People send the
+// labels in and some are wrong, so the page says whose word it is.
+const growthepieLabels = "https://api.growthepie.com/v1/labels/full.json"
+
+// labelsOf is what growthepie's labels say of the addresses of a chain,
+// each in the words of the page, for those it has a name of. The answer is
+// untrusted.
+func labelsOf(get func(string) ([]byte, error), chain int64, addresses []string) map[string]string {
+	out := map[string]string{}
+	if len(addresses) == 0 {
+		return out
+	}
+	body, err := get(growthepieLabels)
+	if err != nil {
+		return out
+	}
+	t, at, ok := readTable(body, "address", "chain_id", "name", "owner_project_clear", "usage_category")
+	if !ok {
+		return out
+	}
+	on := fmt.Sprintf("eip155:%d", chain)
+	for _, r := range t.Data.Rows {
+		word := func(i int) string { s, _ := r[at[i]].(string); return clip(s) }
+		address := strings.ToLower(word(0))
+		if word(1) != on || !slices.Contains(addresses, address) {
+			continue
+		}
+		name := word(2)
+		if name == "" {
+			continue
+		}
+		if project := word(3); project != "" {
+			name += " of " + project
+		}
+		name += " (" + address + "), as growthepie labels it"
+		if kind := strings.ReplaceAll(word(4), "_", " "); kind != "" {
+			name += ", under " + kind
+		}
+		out[address] = name
+	}
+	return out
+}
+
 // calledNames is what free sources call the contracts and calls told.
 type calledNames struct {
-	tokens, functions map[string]string
-	code              map[string]sourcifyCode
+	tokens, functions, labels map[string]string
+	code                      map[string]sourcifyCode
 }
 
 // namesFor reads the names of the contracts the page tells: those the
-// accounts called the most, and those of what, with the calls made.
-func namesFor(get func(string) ([]byte, error), c chainNode, s sampled, top, what []part) calledNames {
+// accounts called the most, and those of what, with the calls made, which
+// calls has of each of what.
+func namesFor(get func(string) ([]byte, error), c chainNode, s sampled, top, what []part, calls map[string]map[string]int) calledNames {
 	n := calledNames{code: map[string]sourcifyCode{}}
 	var ask, functions []string
 	add := func(list *[]string, s string, most int) {
@@ -827,6 +895,10 @@ func namesFor(get func(string) ([]byte, error), c chainNode, s sampled, top, wha
 	}
 	for _, a := range what {
 		add(&ask, a.address, traceAsk)
+		by := calls[a.address]
+		for _, k := range mostFirst(by)[:min(2, len(by))] {
+			add(&functions, k, traceAsk)
+		}
 	}
 	for _, a := range top {
 		to, by := madeBy(s, a.address)
@@ -840,6 +912,7 @@ func namesFor(get func(string) ([]byte, error), c chainNode, s sampled, top, wha
 	code := make([]sourcifyCode, min(len(ask), traceCode))
 	var wg sources.Group
 	wg.Go(func() { n.tokens = tokenSymbols(get, c.coins, ask) })
+	wg.Go(func() { n.labels = labelsOf(get, c.id, ask) })
 	wg.Go(func() { n.functions = signatures(get, "function", functions) })
 	for i := range code {
 		wg.Go(func() { code[i], _ = codeOf(get, c.id, ask[i]) })
@@ -854,7 +927,7 @@ func namesFor(get func(string) ([]byte, error), c chainNode, s sampled, top, wha
 }
 
 // madeBy is how often an account of a sample called each contract, and
-// each function.
+// each function, a transaction that calls none under "".
 func madeBy(s sampled, from string) (to, by map[string]int) {
 	to, by = map[string]int{}, map[string]int{}
 	for _, t := range s.txs {
@@ -864,9 +937,7 @@ func madeBy(s sampled, from string) (to, by map[string]int) {
 		if t.To != nil {
 			to[*t.To]++
 		}
-		if f := function(t); f != "" {
-			by[f]++
-		}
+		by[function(t)]++
 	}
 	return to, by
 }
@@ -875,6 +946,9 @@ func madeBy(s sampled, from string) (to, by map[string]int) {
 func (n calledNames) called(address string) string {
 	if t := n.tokens[address]; t != "" {
 		return "the token " + t + " (" + address + ")"
+	}
+	if l := n.labels[address]; l != "" {
+		return l
 	}
 	if c, ok := n.code[address]; ok {
 		s := c.name() + " (" + address + "), the name of its verified code on Sourcify"
@@ -905,6 +979,20 @@ func (n calledNames) did(s sampled, from string) string {
 	default:
 		out = fmt.Sprintf("In the blocks read %s of its transactions went to %s", percent(float64(to[first])/float64(all)), n.called(first))
 	}
+	return out + n.calling(by) + "."
+}
+
+// calling says which functions were called, up to two that a tenth of the
+// transactions called, or that most called none. It is "" where no list
+// has their names.
+func (n calledNames) calling(by map[string]int) string {
+	all := 0
+	for _, k := range by {
+		all += k
+	}
+	if 2*by[""] > all {
+		return ", most of them with no function called"
+	}
 	var calls []string
 	for _, f := range mostFirst(by) {
 		if len(calls) == 2 || 10*by[f] < all {
@@ -914,10 +1002,10 @@ func (n calledNames) did(s sampled, from string) string {
 			calls = append(calls, name)
 		}
 	}
-	if len(calls) > 0 {
-		out += ", calling " + andList(calls)
+	if len(calls) == 0 {
+		return ""
 	}
-	return out + "."
+	return ", calling " + andList(calls)
 }
 
 // receiptsOf looks up the receipts of up to most of the transactions,
