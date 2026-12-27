@@ -230,7 +230,15 @@ type updating struct {
 	// channel's newest commit, see askComing. asks counts the asks
 	// started, so only the newest that answers counts, and refusedSaid
 	// is set once a refused token was written to the log.
-	coming      comingFact
+	coming comingFact
+	// usual is how long a build usually took when a time left was first
+	// said of commit. It stays as it is while that commit is built, also
+	// over an ask GitHub did not answer: another channel's build published
+	// meanwhile would move what is said to be done back.
+	usual struct {
+		commit string
+		took   time.Duration
+	}
 	asks        int
 	refusedSaid bool
 	// states is what GitHub said last of each pull request the page
@@ -401,11 +409,6 @@ type comingFact struct {
 	build           github.Build
 	ok              bool
 	ask             int
-	// usual is how long a build usually took when the entries were first
-	// read after this one began, zero until then. It stays as it is while
-	// the commit is built: another channel's build published meanwhile
-	// would move what is said to be done back.
-	usual time.Duration
 }
 
 // githubAPI is GitHub's REST API, which says which pull requests are open.
@@ -757,10 +760,10 @@ func (c *updating) factsLocked(s *UpdateState) {
 			if !c.listRead {
 				return
 			}
-			if c.coming.usual == 0 {
-				c.coming.usual = c.list.Usual()
+			if c.usual.commit != c.coming.commit {
+				c.usual.commit, c.usual.took = c.coming.commit, c.list.Usual()
 			}
-			s.Left = c.coming.build.Left(c.now(), c.coming.usual)
+			s.Left = c.coming.build.Left(c.now(), c.usual.took)
 		case github.Failed:
 			s.Failed = c.coming.commit
 		}
@@ -814,8 +817,11 @@ func (c *updating) askComing(ctx context.Context, round int) {
 		if fact.ask < c.coming.ask {
 			return
 		}
-		if fact.commit == c.coming.commit {
-			fact.usual = c.coming.usual
+		// The jobs of a build may go unread once, which takes nothing
+		// away of when it began.
+		if was := c.coming; fact.ok && fact.build.What == github.Building && fact.build.Begun.IsZero() &&
+			was.commit == commit && was.channel == followed && was.build.What == github.Building {
+			fact.build = was.build
 		}
 		c.coming = fact
 		c.factsLocked(s)
@@ -1260,6 +1266,8 @@ func (c *updating) Follow(channel string) error {
 		s.Phase, s.Problem, s.Detail, s.NotIn = "checking", "", "", ""
 		s.Next, s.NextName, s.NextCommit, s.Written, s.Total = "", "", "", 0, 0
 		s.Follows, s.Gone, s.Ended = "", "", ""
+		// What is being built of the channel before is not of this one.
+		c.factsLocked(s)
 		for _, ch := range s.Channels {
 			if ch.ID == updates.Followed(channel, c.own) {
 				s.Follows = ch.ID

@@ -172,10 +172,15 @@ func (c *Client) Coming(ctx context.Context, commit string) (Build, error) {
 	if err != nil {
 		return b, nil //nolint:nilerr // said above
 	}
-	if onMac, err := ParseOnMac(data); err == nil {
-		b.Begun, b.OnMac = run.Begun, onMac
+	jobs, err := ParseJobs(data)
+	switch {
+	case err != nil:
+	case jobs.Skipped:
+		return Build{}, nil
+	default:
+		b.Begun, b.OnMac, b.LlamaFirst = run.Begun, jobs.OnMac, jobs.Llama
 	}
-	return b, nil
+	return b, nil //nolint:nilerr // said above
 }
 
 // Became is what became of the build of commit, from its run, a Run with

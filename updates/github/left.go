@@ -9,8 +9,8 @@ package github
 //
 // Measured on the 154 builds of 25 to 27 December 2026, worked out again
 // every 20 seconds from what GitHub had said by then: half of what is said
-// is less than 30 seconds off, and nine in ten less than two minutes. What
-// is left over is the Mac GitHub gives, some take twice as long as others,
+// is less than 30 seconds off, and nine in ten less than about three
+// minutes. What is left over is the Mac GitHub gives, some take twice as long as others,
 // which nothing says beforehand.
 
 import (
@@ -28,6 +28,9 @@ type Build struct {
 	// began to build the app, and Made when the run ended with the app
 	// built, so only its publish is still to come.
 	Begun, OnMac, Made time.Time
+	// LlamaFirst is a build that waits for llama-server, which a Mac
+	// compiles before it when it changed.
+	LlamaFirst bool
 }
 
 // Slow is why a build takes longer than usual.
@@ -35,8 +38,11 @@ type Slow string
 
 const (
 	// Waiting is a build no Mac has begun yet, well after one usually
-	// has: GitHub has none free, or llama-server is compiled before it.
+	// has: GitHub has none free.
 	Waiting Slow = "waiting"
+	// Llama is a build that waits for llama-server, see
+	// Build.LlamaFirst.
+	Llama Slow = "llama"
 	// Late is a part that runs well over the time it usually takes.
 	Late Slow = "late"
 )
@@ -100,7 +106,10 @@ func (b Build) Left(now time.Time, usual time.Duration) *Left {
 		}
 	default:
 		left = usual - min(since(b.Begun), wait)
-		if since(b.Begun) > wait+slack {
+		switch {
+		case b.LlamaFirst:
+			slow = Llama
+		case since(b.Begun) > wait+slack:
 			slow = Waiting
 		}
 	}
@@ -111,30 +120,52 @@ func (b Build) Left(now time.Time, usual time.Duration) *Left {
 	}
 }
 
-// buildJob is the job of builds.yml that builds the app on a Mac.
-const buildJob = "build"
+// buildJob is the job of builds.yml that builds the app on a Mac, and
+// llamaJob the one that compiles llama-server on one before it.
+const (
+	buildJob = "build"
+	llamaJob = "llama"
+)
 
-// ParseOnMac reads GitHub's answer of a run's jobs, which is untrusted
-// like every answer, and gives when a Mac began to build the app, zero
-// while none has. A job that waits for a machine has a start too, the
-// time it was made.
-func ParseOnMac(data []byte) (time.Time, error) {
+// Jobs is where a run of builds.yml stands, by its jobs.
+type Jobs struct {
+	// OnMac is when a Mac began to build the app, zero while none has.
+	OnMac time.Time
+	// Llama is set while llama-server is compiled.
+	Llama bool
+	// Skipped is a run that builds no app, though it may go on: a push to
+	// main that changes only the release tool builds that alone.
+	Skipped bool
+}
+
+// ParseJobs reads GitHub's answer of a run's jobs, which is untrusted like
+// every answer. A job that waits for a machine has a start too, the time
+// it was made, and so has one that was skipped.
+func ParseJobs(data []byte) (Jobs, error) {
 	var raw struct {
 		Jobs []struct {
-			Name    string `json:"name"`
-			Status  string `json:"status"`
-			Started string `json:"started_at"`
+			Name       string  `json:"name"`
+			Status     string  `json:"status"`
+			Conclusion *string `json:"conclusion"`
+			Started    string  `json:"started_at"`
 		} `json:"jobs"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
-		return time.Time{}, fmt.Errorf("GitHub's list of a build's jobs is not one: %w", err)
+		return Jobs{}, fmt.Errorf("GitHub's list of a build's jobs is not one: %w", err)
 	}
+	var jobs Jobs
 	for _, j := range raw.Jobs {
-		if j.Name == buildJob && (j.Status == "in_progress" || j.Status == "completed") {
-			return stamp(j.Started), nil
+		begun := j.Status == "in_progress" || j.Status == "completed"
+		switch {
+		case j.Name == llamaJob:
+			jobs.Llama = j.Status == "in_progress"
+		case j.Name == buildJob && j.Conclusion != nil && *j.Conclusion == "skipped":
+			jobs.Skipped = true
+		case j.Name == buildJob && begun:
+			jobs.OnMac = stamp(j.Started)
 		}
 	}
-	return time.Time{}, nil
+	return jobs, nil
 }
 
 // stamp is a time GitHub wrote, zero when it is not one, since a time that

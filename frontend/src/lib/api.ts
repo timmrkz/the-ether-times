@@ -854,11 +854,12 @@ export interface UpdateState {
   // yet, empty when the build is the newest.
   building: string;
   // How long the build in building still takes, about: the seconds, how
-  // much of it is done, 0 up to but never 1, and why it is slow, waiting
-  // for a Mac at GitHub, which the seconds are then counted from, or
-  // late. Nothing while none is built or GitHub does not say. See
+  // much of it is done, 0 up to but never 1, and why it is slow: waiting
+  // for a Mac at GitHub or for llama, llama-server compiled before it,
+  // either of which the seconds are then counted from, or late, which
+  // takes the seconds at least. Nothing while none is built or GitHub does not say. See
   // updates/github/left.go.
-  left?: { seconds: number; share: number; slow: "" | "waiting" | "late" } | null;
+  left?: { seconds: number; share: number; slow: "" | "waiting" | "llama" | "late" } | null;
   // The newest commit of the channel followed when its build ended
   // without one, empty when there is none and while a commit is built.
   failed: string;

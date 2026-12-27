@@ -621,10 +621,53 @@ func TestTheTimeABuildStillTakesIsSaid(t *testing.T) {
 	on.Store(int64(4 * time.Minute))
 	c.check()
 	left("a minute less", 318)
+	// GitHub answers nothing once, and then not when the build began.
+	gh.says("", github.Nothing, errors.New("GitHub answered 503"))
+	c.check()
+	waitFor(t, c, "nothing while GitHub is not answering", func(s UpdateState) bool { return s.Building == "" })
+	on.Store(int64(5 * time.Minute))
+	onMac(newer)
+	c.check()
+	left("still by the ten minutes it began with", 258)
+	gh.says(newer, github.Building, nil)
+	on.Store(int64(5*time.Minute + 30*time.Second))
+	c.check()
+	left("by when it was said to begin before", 228)
+
 	on.Store(0)
 	onMac(newest)
 	c.check()
 	left("fifteen minutes but the wait for a Mac", 837)
+
+	// Another channel picked shows nothing of this one's build from the
+	// pick on, which the rule of Check drew until GitHub answered.
+	var mu sync.Mutex
+	var picked []UpdateState
+	was := c.emit
+	c.emit = func(s UpdateState) {
+		mu.Lock()
+		if s.Picked == "main" && s.Phase == "checking" {
+			picked = append(picked, s)
+		}
+		mu.Unlock()
+		was(s)
+	}
+	gh.says("", github.Nothing, github.ErrNoKey)
+	_ = c.Follow("main")
+	waitDone(t, c, "main is ready", func(s UpdateState) bool { return s.Phase == "ready" })
+	mu.Lock()
+	if len(picked) == 0 {
+		t.Error("the pick was not shown")
+	}
+	for _, s := range picked {
+		if s.Building != "" || s.Left != nil {
+			t.Errorf("main picked, %s is said to be built with %+v left", s.Building, s.Left)
+		}
+	}
+	mu.Unlock()
+	gh.says(newest, github.Building, nil)
+	_ = c.Follow("pr-20")
+	waitDone(t, c, "pr-20 is ready again", func(s UpdateState) bool { return s.Phase == "ready" && s.Building == newest })
 
 	gh.says(newest, github.Failed, nil)
 	c.check()

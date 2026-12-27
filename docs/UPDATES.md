@@ -814,11 +814,11 @@ build:
   get slower or faster. `Left` in `updates/github/left.go` puts the two
   together on every look. What is left never goes up: a part that runs
   over its time holds it at what comes after that part, and more than a
-  minute over, the page says It takes longer than usual, or It waits for a
-  Mac at GitHub, in place of a time it would have to make up. Tried on
+  minute over, the page says Longer than usual, with only what comes after that
+  part, or Waiting for a Mac at GitHub. Tried on
   the 154 builds of 25 to 27 December 2026, which took 6 minutes in the
   middle and from 4 to 26 in all, half of what it says is less than 30
-  seconds off, and nine in ten less than two minutes.
+  seconds off, and nine in ten less than about three minutes.
 - **What became of a pull request is GitHub's to say too.** With the
   token, a look asks what became of each pull request the page lists and
   of the one followed, `State` in `updates/github`, so a merged or

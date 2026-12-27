@@ -78,16 +78,17 @@ function when(checked: string | undefined, now: number): string {
 const short = (commit: string) => commit.slice(0, 7);
 
 // How long GitHub's build still takes, as Tim asked on 27 December 2026.
-// In whole minutes, since nine in ten are right within two, and with no
-// time at all for one that runs over its usual time, where any would be
-// made up.
+// In whole minutes, since half are off by 30 seconds and more. A build
+// that runs over its usual time says only what comes after the part it is
+// in, since when that part ends nobody knows.
 function timeLeft(u: UpdateState): string {
   if (!u.left) return "";
   const { seconds, slow } = u.left;
   const minutes = Math.round(seconds / 60);
   const about = minutes < 1 ? "less than a minute" : minutes === 1 ? "about a minute" : `about ${minutes} minutes`;
-  if (slow === "waiting") return `It waits for a Mac at GitHub, then ${about}.`;
-  if (slow === "late") return "It takes longer than usual.";
+  if (slow === "waiting") return `Waiting for a Mac at GitHub, then ${about}.`;
+  if (slow === "llama") return `llama-server is built first, then ${about}.`;
+  if (slow === "late") return minutes < 1 ? "Longer than usual." : `Longer than usual, at least ${minutes} more minute${minutes === 1 ? "" : "s"}.`;
   return `${about[0].toUpperCase()}${about.slice(1)} left.`;
 }
 
