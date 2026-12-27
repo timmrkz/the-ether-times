@@ -249,6 +249,11 @@ type Fact struct {
 	// research.state.beside. Empty for a fact of the story's own news. Its
 	// bridge, where it has one, is in Research.Bridges.
 	Beside string `json:"beside,omitempty"`
+	// Unnamed is who the story is about that the fact's page never names, as
+	// Go read the whole of it. A sentence cut out of its page does not say
+	// whose it is: "The operation targeted DevOps personnel" was of another
+	// group than the story's, see stories.Lent.
+	Unnamed []string `json:"unnamed,omitempty"`
 	// Apart says the embedding model puts the fact's page far from the story,
 	// see stories.MarkApart. It stays in the file, and no draft is given it,
 	// see Research.LeftOut.

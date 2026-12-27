@@ -95,6 +95,11 @@ steps of the build around the compiler, `cmd/ethertimes-prompts/` over
 and the rest of `internal/`
 holds the checks and stand-ins the tests share.
 
+A fact of research keeps whom its page never names, and what the model words
+from the facts, a bridge, a reason or a draft, is held to that in Go, by
+`Lent` in `internal/stories/`, before anybody reads it, see
+[the decision record](decisions/2026-12-27-a-sentence-is-traced-to-its-page.md).
+
 ## Where state lives
 
 Every piece of state has one home and one writer. A second copy is a bug

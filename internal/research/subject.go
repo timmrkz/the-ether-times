@@ -378,6 +378,50 @@ func (s subject) named(text string) bool {
 		slices.ContainsFunc(s.plain, func(term string) bool { return alone(text, term) > 0 })
 }
 
+// missing is which of the aboutMost names told, the story's items, writes most
+// text never has. A headline names more than whom it is about, a venue or a
+// partner thanked, and that a page leaves one of those out says nothing. Nor
+// does one that leaves out an account in small letters, @titanbuilderxyz, which
+// news calls by its name, or the word a headline opens with, "Active addresses".
+func (s subject) missing(text, told string) []string {
+	about, in := s.names, mentioned
+	if len(about) == 0 {
+		about, in = s.plain, alone
+	}
+	about = slices.DeleteFunc(slices.Compact(slices.Sorted(slices.Values(about))), func(name string) bool {
+		// "CFTC Chair Selig" beside CFTC is said by that one.
+		whole := slices.ContainsFunc(about, func(o string) bool { return o != name && names(name, o) })
+		return whole || !capital(name) || opens(told, name)
+	})
+	slices.SortStableFunc(about, func(a, b string) int { return cmp.Compare(in(told, b), in(told, a)) })
+	var out []string
+	for _, name := range about[:min(len(about), aboutMost)] {
+		if in(text, name) == 0 {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// opens says name is one word with a capital at its front alone, which text
+// writes only where a sentence begins, so nothing tells it from any other word.
+func opens(text, name string) bool {
+	r, size := utf8.DecodeRuneInString(name)
+	if !unicode.IsUpper(r) || name[size:] != strings.ToLower(name[size:]) || strings.Contains(name, " ") {
+		return false
+	}
+	fields := strings.Fields(text)
+	for i := 1; i < len(fields); i++ {
+		if last, _ := utf8.DecodeLastRuneInString(fields[i-1]); bareWord(fields[i]) == name && (last == ',' || unicode.IsLetter(last) || unicode.IsDigit(last)) {
+			return false
+		}
+	}
+	return true
+}
+
+// aboutMost is how many names a story is taken to be about, see missing.
+const aboutMost = 2
+
 // mentioned is how often text names term, or one of what term names many
 // of, a headline's "Tokenized Stocks" one stock on a page, or the land of
 // a people, the Russian Duma's Russia and South Korean banks' South Korea.

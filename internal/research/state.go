@@ -96,6 +96,9 @@ type state struct {
 	// titles are the titles of the pages read in this run, by link, which
 	// a fact may name the subject of a note's question in, see about.
 	titles map[string]string
+	// unnamed is who the story is about that each of them never names, see
+	// store.Fact.Unnamed.
+	unnamed map[string][]string
 	// noteTried is the note last read in this run, split or tried and
 	// failed, once noteRead, so a note the model could not split is not
 	// asked about each turn.
@@ -180,7 +183,7 @@ const maxFrontier = 100
 // or closed by pages that gave nothing open again, which nobody could ask
 // again before, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string, written usage) *state {
-	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
+	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, unnamed: map[string][]string{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
 	st.from, st.note = items, s.Note
 	st.lastFact = lastNamed(res)
 	for _, w := range stories.Terms(st.news()) {
@@ -952,6 +955,19 @@ func (st *state) named(lead store.Lead, page Page) bool {
 		}
 		return subjectOfTerms(termsOf(q), st.written).in(page.Title, lead.Link, page.Text)
 	})
+}
+
+// factOf is the sentence quote of the page at link as a fact, with whom that
+// page never names, see store.Fact.Unnamed.
+func (st *state) factOf(link, quote string) store.Fact {
+	return store.Fact{Quote: quote, Page: link, Kind: KindOf(link), Unnamed: st.unnamed[link]}
+}
+
+// neverNamed is who the story is about that page, the one at link, never names,
+// in all of its text. A page named one of them and is read as about the story:
+// news of what the FBI said of another group than the story's was.
+func (st *state) neverNamed(link string, page Page) []string {
+	return st.subjectOn(link).missing(page.Title+"\n"+link+"\n"+cmp.Or(page.Whole, page.Text), st.story)
 }
 
 // undated is text, which the model wrote of the file, without a day it gave to

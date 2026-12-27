@@ -106,15 +106,16 @@ var verdicts = []string{verdictRight, verdictWrong, verdictUnsaid, verdictOpinio
 // stated by none, from 0 to 1, how likely it gives a number to something
 // else by that number's own lines, mixed. The rest is what Go sees by
 // itself: a number at another scale than the sources', scaled, see offScale,
-// and one given to who may only have told it, told, see onlyTold.
+// one given to who may only have told it, told, see onlyTold, and what a page
+// says that never names whom the sentence gives it to, lent, see Lent.
 type ruling struct {
 	wrong, unsaid, mixed float64
-	scaled, told         bool
+	scaled, told, lent   bool
 }
 
 // off is how likely something is wrong with the sentence at all.
 func (r ruling) off() float64 {
-	if r.scaled {
+	if r.scaled || r.lent {
 		return 1
 	}
 	return max(r.wrong+r.unsaid, r.mixed)
@@ -130,8 +131,9 @@ func (r ruling) red() bool { return r.scaled || r.wrong >= redAt }
 
 // gone says the sentence goes where the sources say nothing to put in its
 // place: by the look alone, since the reading of the numbers and Go's own
-// doubts are now and then of a right one, and nobody sees it go.
-func (r ruling) gone() bool { return r.wrong+r.unsaid >= goneAt }
+// doubts are now and then of a right one, and nobody sees it go. But for one
+// that is lent, which the model is sure of.
+func (r ruling) gone() bool { return r.lent || r.wrong+r.unsaid >= goneAt }
 
 // sentence is one sentence the fact check reads, of the draft of that
 // place. Text stands word for word in the draft, so it can be marked
@@ -266,6 +268,7 @@ type factCheck struct {
 	all                      []sentence
 	yields                   []yield
 	paged                    Paged
+	lent                     Lent
 }
 
 // asked is an ask of the check that ends with question and may write
@@ -330,7 +333,14 @@ func BackedCheck(s store.Story, drafts []store.Draft, items map[string]store.Ite
 	for _, id := range s.Items {
 		told = append(told, items[id])
 	}
-	return factCheck{system: backedSystem, sources: user.String(), all: sentencesOfDrafts(drafts), yields: yields, paged: PagedOf(told, s.Found(), note, pages)}
+	c := factCheck{system: backedSystem, sources: user.String(), all: sentencesOfDrafts(drafts), yields: yields, paged: PagedOf(told, s.Found(), note, pages)}
+	if found := s.Found(); found != nil {
+		var own strings.Builder
+		s.Research = nil
+		checkSources(&own, s, items, names, note, pages)
+		c.lent = LentOf(own.String(), found.Facts)
+	}
+	return c
 }
 
 // ParseOdds reads the odds of the four verdicts for n sentences, a list
@@ -454,6 +464,7 @@ func (e *Editor) look(ctx context.Context, r *Result, c factCheck) ([]ruling, bo
 	pool := amounts(c.sources)
 	for i, s := range c.all {
 		rulings[i] = settled(s.text, rulings[i], pool, numberLines(c.sources, s.text))
+		rulings[i].lent = c.lent.In(s.text)
 	}
 	return rulings, true
 }
@@ -571,6 +582,9 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 		if g.doubted() {
 			at = append(at, i)
 		}
+		if g.lent {
+			r.Lent++
+		}
 	}
 	if len(at) == 0 {
 		return drafts
@@ -617,7 +631,7 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 		if g.red() && mends[k].changes(c.all[i].text) {
 			drafts = marked(drafts, s)
 			r.Differs++
-		} else if !mends[k].agrees(c.all[i].text) {
+		} else if g.lent || !mends[k].agrees(c.all[i].text) {
 			r.stays(s, g)
 		}
 	}
@@ -657,7 +671,7 @@ func putBack(drafts []store.Draft, now, was sentence) []store.Draft {
 
 // mended is drafts with the sentences of c at the places of at written as
 // mends has them, and by each place what stands there now. One the sources say nothing of is taken out of its
-// blurb when its ruling of rulings says so, see ruling.gone, and so is one that then says what another of its draft says. A
+// blurb when its ruling of rulings says so, see ruling.gone, as is one still lent, and one that then says what another of its draft says. A
 // headline stays when there is nothing to put in its place, and so does
 // the last sentence of a blurb, and one whose mending states a number no
 // source does, was cut off at the most it may have or is several sentences.
@@ -666,6 +680,9 @@ func mended(r *Result, drafts []store.Draft, c factCheck, at []int, mends []mend
 	pool := amounts(c.sources)
 	for k, i := range at {
 		s, now := c.all[i], mends[k].instead
+		if c.lent.In(now) {
+			now = ""
+		}
 		d := &drafts[s.draft]
 		if now == "" && !rulings[i].gone() || utf8.RuneCountInString(now) >= mendMost(s) {
 			continue

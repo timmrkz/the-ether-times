@@ -3,6 +3,7 @@ package research
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -1038,5 +1039,57 @@ func TestAnEarlierStoryIsReadWithoutTheOtherNewsBesideIt(t *testing.T) {
 	ran := StoriesRan(store.Brief{ID: "2026-12-15", Order: []string{"s"}, Stories: []store.Story{s}})
 	if len(ran) != 1 || !strings.Contains(ran[0].File, "Kleros voted.") || strings.Contains(ran[0].File, "fund") {
 		t.Errorf("the next story reads %+v, want the vote and not the fund", ran)
+	}
+}
+
+// A page may name one of the two a story is about and tell of somebody else:
+// what the FBI said of another group of hackers. Its facts keep that, and those
+// of a page that names both, anywhere in its text or its link, do not.
+func TestAFactKeepsWhomItsPageNeverNames(t *testing.T) {
+	t.Parallel()
+	it := store.Item{ID: "a", URL: "https://news.example/theft", Title: "FBI ties a theft to Facehawk",
+		Text: "The FBI ties the theft at an exchange to Facehawk, a group of hackers."}
+	s := store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}
+	read := pages{
+		"https://news.example/theft": {Text: it.Text, Links: []string{"https://news.example/other", "https://news.example/both", "https://news.example/far", "https://news.example/facehawk"}},
+		"https://news.example/other": {Title: "FBI on fake interviews", Text: "The FBI says Ravenjob ran the operation with fake job interviews."},
+		"https://news.example/both":  {Text: "The FBI says Facehawk is not the group of the fake interviews."},
+		"https://news.example/far": {Text: "The FBI says the machines of two directors were broken into.",
+			Whole: "The FBI says the machines of two directors were broken into. It was Facehawk."},
+		"https://news.example/facehawk": {Text: "The FBI says the servers kept a list of whom they had robbed."},
+	}
+	res, _ := about(t, s, []store.Item{it}, read, nil)
+	never := map[string][]string{}
+	for _, f := range res.Facts {
+		never[strings.TrimPrefix(f.Page, "https://news.example/")] = f.Unnamed
+	}
+	want := map[string][]string{"theft": nil, "other": {"Facehawk"}, "both": nil, "far": nil, "facehawk": nil}
+	if !maps.EqualFunc(never, want, slices.Equal[[]string]) {
+		t.Errorf("the pages never name %q, want %q", never, want)
+	}
+}
+
+// Who a story is about are the two names its items write most, as a page would
+// write them: not an account in small letters, nor one name twice.
+func TestWhomATextNeverNames(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		names, plain []string
+		told, text   string
+		want         []string
+	}{
+		{names: []string{"Kraken", "Facehawk", "FBI"}, told: "The FBI ties Facehawk to it. Facehawk hit Kraken, the FBI says.", text: "A page on nobody.", want: []string{"FBI", "Facehawk"}},
+		{names: []string{"Kraken", "Facehawk", "FBI"}, told: "The FBI ties Facehawk to it. Facehawk hit Kraken, the FBI says.", text: "The FBI on Facehawk."},
+		{names: []string{"CFTC Chair Selig", "CFTC"}, told: "CFTC Chair Selig", text: "The CFTC votes."},
+		{names: []string{"Titan", "titanbuilderxyz"}, told: "@titanbuilderxyz of Titan", text: "Titan earns."},
+		{names: []string{"South Korean"}, told: "South Korean banks", text: "Banks of South Korea."},
+		{names: []string{"Lido"}, plain: []string{"Curve"}, told: "Lido on Curve", text: "Lido pauses."},
+		{plain: []string{"Curve"}, told: "Yields on Curve", text: "The curve bends.", want: []string{"Curve"}},
+		{plain: []string{"Active"}, told: "Active addresses rise. Active accounts too.", text: "A page on nobody."},
+		{told: "Markets fall", text: "A page on nobody."},
+	} {
+		if got := (subject{names: c.names, plain: c.plain}).missing(c.text, c.told); !slices.Equal(got, c.want) {
+			t.Errorf("of %q and %q, %q never names %q, want %q", c.names, c.plain, c.text, got, c.want)
+		}
 	}
 }
