@@ -2,6 +2,7 @@ package collect
 
 import (
 	"errors"
+	"maps"
 	"slices"
 
 	"ethertimes/internal/store"
@@ -11,7 +12,9 @@ import (
 // and says how many. A number that stood out is news for some days, not
 // only on its day, so one no brief ran and Tim did not reject comes
 // back, to be grouped and judged with that day's news, in at most
-// store.Carried briefs, the one it came in first. One of a place a
+// store.Carried briefs, the one it came in first, and in two when it hardly
+// stood out. One Tim wrote a note on and left out does not, see
+// store.Passed. One of a place a
 // brief held, in the store.Carried briefs before the one it came in or
 // since, is no news: it was shown once, at the foot, see
 // stories.byNumbers, and does not come back, and nor does one whose
@@ -62,6 +65,7 @@ func (c *Collector) carry(open store.Brief, bars store.Bars) (int, error) {
 			done[id] = true
 		}
 	}
+	maps.Copy(done, store.Passed(before))
 	since, err := c.Store.RanPlaces(open.ID, store.Carried)
 	if err != nil {
 		return 0, err

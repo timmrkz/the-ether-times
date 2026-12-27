@@ -1225,6 +1225,51 @@ func TestAProjectLinksThePageOfItsSlug(t *testing.T) {
 	}
 }
 
+// Every chain growthepie and ETHBEAT both have a chart of its use for is
+// known as one, by its ID or by the name a finding keeps in About, in their
+// lists of December 2026. ZKsync Era is zksync_era on one and zksync2 on the
+// other, and Tim merged its two stories by hand on 27 December 2026.
+func TestTwoSitesKnowAChainByItsIDOrItsName(t *testing.T) {
+	list := func(file string, read func([]byte) (listed, error), st site, kind string) (ids map[string]string) {
+		doc, err := testdata.ReadFile("testdata/" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := read(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = map[string]string{}
+		for _, p := range got.places {
+			if p.Kind == kind {
+				ids[p.Subject] = store.Named(Finding{Series: store.Series{Values: []float64{1}}}.Item(st.series(p)).About)
+			}
+		}
+		return ids
+	}
+	here := list("growthepie-master.json", growthepieMap, growthepie, "txcount")
+	there := list("ethbeat-projects.json", ethbeatMap, ethbeat, "project-activity")
+	names := map[string]bool{}
+	for _, name := range there {
+		names[name] = true
+	}
+	byName := 0
+	for id, name := range here {
+		if _, ok := there[id]; ok {
+			continue
+		}
+		if names[name] {
+			byName++
+		}
+	}
+	if here["zksync_era"] == "" || here["zksync_era"] != there["zksync2"] {
+		t.Errorf("ZKsync Era is %q on growthepie and %q on ETHBEAT", here["zksync_era"], there["zksync2"])
+	}
+	if byName != 6 {
+		t.Errorf("%d chains are known by their name alone, want 6: %v and %v", byName, here, there)
+	}
+}
+
 // A walk where one place cannot be read gives what the others found and
 // says why on that place, and a place read well again says nothing of
 // its failure before. A place the site says is not there leaves the map

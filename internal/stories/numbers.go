@@ -42,9 +42,15 @@ var (
 	saysEither = regexp.MustCompile(`^ETH (waiting to exit staking|supply) `)
 )
 
+// less says the finding it is of less going on, or of an older version of
+// an app.
+func less(it store.Item) bool {
+	return it.Quiet || saysLess.MatchString(it.Title) && !saysEither.MatchString(it.Title)
+}
+
 // stands is how strongly the finding it stands out as a story.
 func stands(it store.Item) float64 {
-	if it.Quiet || saysLess.MatchString(it.Title) && !saysEither.MatchString(it.Title) {
+	if less(it) {
 		return min(it.Stands, quietMost)
 	}
 	return it.Stands
@@ -240,7 +246,7 @@ func (e *Editor) byNumbers(ctx context.Context, id string, todo []store.Story, i
 // queueing itself is review.AutoQueue. See
 // docs/decisions/2026-12-16-data-stories-queued-by-themselves.md.
 const (
-	queueScore = 3
+	queueScore = store.WorthALine
 	queuedMost = 5
 )
 

@@ -118,6 +118,58 @@ func TestAFindingNoBriefRanIsOfferedForAWeek(t *testing.T) {
 	}
 }
 
+// What Tim is done with though no brief ran it stays away: a finding he wrote
+// a note on and left out, USDS at $1.0290 with "This is false." on 26 December
+// 2026, and one that hardly stands out, once two briefs had it. One worth a
+// line comes back as before, and a faint one once.
+func TestAFindingTimPassedForGoodIsNotOfferedAgain(t *testing.T) {
+	st, c := open(t)
+	brief := func(score map[string]int, note string) []string {
+		t.Helper()
+		b, err := st.OpenBrief(c.now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := (&Collector{Store: st}).carry(b, nil); err != nil {
+			t.Fatal(err)
+		}
+		var has []string
+		err = st.UpdateBrief(b.ID, func(b *store.Brief) error {
+			if len(b.Items) == 0 && note != "" {
+				for id := range score {
+					b.Items = append(b.Items, store.Item{ID: id, Kind: "finding", Place: "peg/" + id, Title: id, At: start})
+				}
+			}
+			for _, it := range b.Items {
+				has = append(has, it.ID)
+				s := store.Story{ID: "s-" + it.ID, Items: []string{it.ID}, Score: score[it.ID]}
+				if it.ID == "noted" {
+					s.Note = note
+				}
+				b.Stories = append(b.Stories, s)
+			}
+			b.Step = store.StepSent
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.move(24 * time.Hour)
+		slices.Sort(has)
+		return has
+	}
+	score := map[string]int{"noted": 4, "faint": store.WorthALine - 1, "stands": store.WorthALine}
+	for n, want := range [][]string{{"faint", "noted", "stands"}, {"faint", "stands"}, {"stands"}} {
+		note := ""
+		if n == 0 {
+			note = "This is false."
+		}
+		if got := brief(score, note); !slices.Equal(got, want) {
+			t.Errorf("brief %d has %v, want %v", n+1, got, want)
+		}
+	}
+}
+
 // Ten shares of a top Tim passed over are not offered again, and the
 // dashboards are asked from then on only for one that moved further. A
 // week's move he passed over, one of a few, is still offered.

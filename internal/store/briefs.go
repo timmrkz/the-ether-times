@@ -70,6 +70,13 @@ type Item struct {
 	// the walk learns from its kind which kinds of place give stories Tim
 	// keeps, see PlaceCounts and internal/sources/data.
 	Place string `json:"place,omitempty"`
+	// About is what a chart's finding is about by its name on the site,
+	// "ZKsync Era", where Place has it by the site's own ID, zksync_era on
+	// growthepie and zksync2 on ETHBEAT, so the numbers two sites have of
+	// one chain are known as one chain's, see stories.chainKeys. Empty for
+	// a list's finding, whose Place ends in the name, for every other item,
+	// and for one read before 28 December 2026.
+	About string `json:"about,omitempty"`
 	// Stands is how strongly a finding stands out, worked out by the
 	// reader that found it from its numbers alone, and Section the
 	// section of the brief it belongs in, a key of stories.Sections.
@@ -1747,6 +1754,46 @@ func (s *Store) briefsSince(since time.Time, fn func(x *briefIndex)) error {
 // December 2026: a number goes stale, and one in a brief is reported.
 const Carried = 5
 
+// WorthALine is the least score of a story that is worth a line in a brief,
+// as the judge's scale and the numbers' have it: the app queues a data story
+// from it on by itself. A finding scored less comes back in one brief only
+// after its own, see Passed.
+const WorthALine = 3
+
+// Passed is the findings of before, briefs Tim is done with, the newest first,
+// that he looked past for good though no brief ran them, so they are offered
+// no more. One is a finding whose story he wrote a note on and left out: he
+// read it and said what is wrong with it. "This is false", he wrote of USDS
+// at $1.0290 on 26 December 2026, and the next day it stood there again.
+// The other is one of a story scored under WorthALine that was in two
+// briefs already.
+//
+// Played over his briefs of 12 to 27 December 2026, findings came back 481
+// times and would have 226 times. Of the 11 times he took one in that he had
+// passed over before, 4 would be gone: two numbers that fell, in their third
+// brief or later, and the two of RFQ, of which he wrote "this is here again".
+func Passed(before []Brief) map[string]bool {
+	passed, faint := map[string]bool{}, map[string]int{}
+	for _, b := range before {
+		for _, s := range b.Stories {
+			for _, id := range s.Told() {
+				switch {
+				case strings.TrimSpace(s.Note) != "":
+					passed[id] = true
+				case s.Score > 0 && s.Score < WorthALine:
+					faint[id]++
+				}
+			}
+		}
+	}
+	for id, n := range faint {
+		if n > 1 {
+			passed[id] = true
+		}
+	}
+	return passed
+}
+
 // RanPlaces is the places, Item.Place, of the findings in the stories
 // of the back briefs before the brief id, Brief.Order, or of the last
 // back briefs when there is no brief id. A brief that did not go out
@@ -1967,7 +2014,13 @@ func PlaceKind(place string) string {
 // about one thing. Two sites that name one thing apart, like
 // "Arbitrum One" and "arbitrum", stay two.
 func PlaceAbout(place string) string {
-	return strings.ReplaceAll(strings.ToLower(place[strings.LastIndex(place, "/")+1:]), " ", "-")
+	return Named(place[strings.LastIndex(place, "/")+1:])
+}
+
+// Named is the name of a chain or an app as two sites are compared by it, in
+// small letters with a dash for each space.
+func Named(name string) string {
+	return strings.ReplaceAll(strings.ToLower(name), " ", "-")
 }
 
 // PlaceCount is how the findings of one kind of place fared: how many

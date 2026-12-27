@@ -330,12 +330,35 @@ func TestWhatOneChainsChartsSayTogetherIsOneStory(t *testing.T) {
 	// Down over 30 days, and up a little in the last of its weeks.
 	month := finding("m", 8, "project-activity/ink", "Weekly operations on Ink down 40 % in 30 days", 6_000_000, 6_100_000)
 	month.Measure = ""
+	// The two of 27 December 2026: a round number passed in a week that rose,
+	// and a row of the rollups' data, which has no series.
+	passes := finding("n", 7, "txcount/ink", "Weekly transactions on Ink passes 20 million for the first time", 8_800_000, 20_100_000)
+	passes.Measure = ""
+	posted := finding("o", 7, "da_consumers/da_ethereum_blobs/Ink", "Ink up 111 % in a week in data posted to Ethereum in blobs, far from the rest of the top 7", 0, 0)
+	posted.Series = nil
+	leads := posted
+	leads.ID, leads.Measure, leads.Title = "p", "", "Ink passes Base to lead data posted to Ethereum in blobs"
+	shrinks := posted
+	shrinks.ID, shrinks.Quiet, shrinks.Title = "q", true, "Ink down 60 % in a week in data posted to Ethereum in blobs, far from the rest of the top 7"
+	named := func(it store.Item, about string) store.Item {
+		it.About = about
+		return it
+	}
+	// growthepie and ETHBEAT have IDs of their own for the chain.
+	era := named(finding("r", 7, "txcount/zksync_era", "Weekly transactions on ZKsync Era up 77 % in a week, after a fall", 100, 177), "ZKsync Era")
+	era2 := named(finding("s", 8, "project-activity/zksync2", "Weekly operations on ZKsync Era up 78 % in a week", 100, 178), "ZKsync Era")
 	for _, tc := range []struct {
 		a, b store.Item
 		want bool
 	}{
 		{used, operations, true},
 		{used, month, false},
+		{passes, posted, true},
+		{passes, month, false},
+		{passes, leads, false},
+		{passes, shrinks, false},
+		{era, era2, true},
+		{era, named(used, "Ink"), false},
 		{used, addresses, true},
 		{operations, addresses, true},
 		{token, diluted, true},
