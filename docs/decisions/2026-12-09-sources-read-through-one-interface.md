@@ -185,3 +185,26 @@ the app and the Sources page, then each other kind.
   so a collection stopped halfway reads the same posts again, which X
   charges for once a day in most cases, see 5. If that costs real
   money, the reader gains a way to hand back a cursor as it goes.
+
+## Later: a forum read through its feed
+
+From 24 to 27 December 2026 the Flashbots forum gave seven collections in a
+row no answer in time, while about 40 other forums on the same software
+answered. Until then a source that fails was only asked the same thing again.
+The user asked: "What are we doing about this?"
+
+- **The feed after two failures.** Every Discourse forum has its newest
+  topics as a list, `/latest.json`, and as a feed, `/latest.rss`, which
+  [Discourse documents](https://meta.discourse.org/t/finding-discourse-rss-feeds/264134).
+  The reader in `internal/sources/forum` asks the other one after every two
+  failures in a row, and stays with the one that answers. A topic has the
+  same ID either way, so none comes twice.
+- **What the feed lacks.** Tags and the posts of a topic, which cost a
+  request each. A forum is read through it only while its list fails.
+- **What the log says.** `by` is `feed` on the line `a source was read`. A
+  source out of time says how far it came: it took no connection, it took it
+  and did not answer, or it began its answer and did not finish it. One
+  given up because every other source was read says so too.
+- **It would be wrong** if the whole forum refuses the app, list and feed
+  alike. Then only the forum can change that. The app keeps its own name in
+  what it sends and never says it is a browser.

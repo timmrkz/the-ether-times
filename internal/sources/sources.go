@@ -52,9 +52,9 @@ type Request struct {
 	// it has, often months of it, and only the window's part is news.
 	Since time.Time
 	// Fresh is the first day whose news is still news, see
-	// store.FreshFrom. The days of a site that is walked run behind, and
-	// one before it is too old for the brief, so it takes no place of a
-	// newer one. A post a feed lists later than it dates it is news from
+	// store.FreshFrom, and store.NumbersFrom for a site that is walked, whose
+	// days run behind. There, one before it is too old for the brief, so it
+	// takes no place of a newer one. A post a feed lists later than it dates it is news from
 	// this day on. Zero for no such day.
 	Fresh time.Time
 	// Budget is the month's money of a paid API, nil for a kind that
@@ -157,6 +157,9 @@ type Result struct {
 	// Calls is how many calls of the network a walk asked, but for the
 	// site's index and what it filled in Room, what its cut-off is worked out from.
 	Calls int
+	// By is how the source was read, for a kind that knows a second way and
+	// took it, for the log. Given with an error too. Empty for the usual way.
+	By string
 }
 
 // Visit is one place a walk visited: its key and name, how many findings

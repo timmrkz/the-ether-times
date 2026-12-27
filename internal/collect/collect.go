@@ -22,9 +22,7 @@
 // and only what its last ask gave is kept: one line of health a
 // collection. A page a source does not have is not asked for again.
 //
-// The findings of the last briefs that no brief ran are offered again,
-// see docs/decisions/2026-12-12-stories-told-by-numbers.md, and what the
-// items' links lead to is read through the kinds that follow them, each
+// What the items' links lead to is read through the kinds that follow them, each
 // link once a brief, see docs/decisions/2026-12-11-what-a-link-leads-to.md.
 // The links left over are read first by the next collection, and work
 // that can wait only fills the time the sources take, see
@@ -36,7 +34,7 @@
 // Budgets holds a paid API's month for its readers. It is the app's one
 // holder, made once in main and shared with Find sources, so two runs
 // never both spend its last. Looker reads a link the user gives in a
-// note through the kind that knows it, Kind.Given before Kind.Follow,
+// note through the kind that knows it, Kind.Follow,
 // and any other page through internal/sources/page, and writes nothing.
 // AddStarting adds the starting sources each kind's table line names and
 // removes a source whose kind's reader no longer knows its address,
@@ -124,12 +122,13 @@ type Kind struct {
 	// which its name in Sources opens, see Kinds.Page.
 	Page func(address string) string
 	// Follow reads what a link on a site the kind knows leads to, with
-	// the kind's Key, nil for a kind that follows none.
+	// the kind's Key, nil for a kind that follows none. The collection reads
+	// the links of its items with it, and Looker those Tim gives in a note.
 	Follow sources.Follower
-	// Given reads what a link on a site the kind knows leads to when Tim
-	// gives the link in a note, where Follow reads none or the collection
-	// must not, a post on X, see Looker. Nil reads it with Follow.
-	Given sources.Follower
+	// FollowsFree says Follow costs nothing and is asked with no key, though
+	// the kind has one for what it reads: a post on X, which X gives to
+	// anybody who shows it in a page.
+	FollowsFree bool
 	// Suggest is how much a source of this kind must be pointed at
 	// before the app suggests it, see internal/discover: a link from a
 	// story in a brief counts 1, 2 for a story pulled in from Left out,
@@ -260,6 +259,9 @@ type Outcome struct {
 	// Tries is how many times the collection asked the source, more
 	// than 1 when it failed in a way that may pass, see Waits.
 	Tries int
+	// By is a way other than the usual one the source was read in, see
+	// sources.Result.By.
+	By string
 }
 
 // Result is what a collection did.
@@ -269,8 +271,8 @@ type Result struct {
 	Found   int    `json:"found"`
 	// Failed is how many sources failed, each said in its health.
 	Failed int `json:"failed"`
-	// Carried is how many findings of the last briefs no brief ran were
-	// offered again, see carry.
+	// Carried is how many posts Tim bookmarked came from the briefs before,
+	// see carry.
 	Carried int `json:"carried"`
 	// Followed is what became of the links of the new items, see
 	// follow.go.
@@ -352,7 +354,7 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	if err != nil {
 		return Result{}, err
 	}
-	carried, err := c.carry(brief, bars)
+	carried, err := c.carry(brief)
 	if err != nil {
 		return Result{}, err
 	}
@@ -464,19 +466,28 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	return w.result, w.err
 }
 
-// askedFrom is the moment a read of src at now asks from: the start of
+// fresh is the first day whose news is still news at now in what a source of
+// the kind gives. A dashboard's days run behind, see store.DatedBehind.
+func (k Kind) fresh(now time.Time) time.Time {
+	if k.Walks {
+		return store.NumbersFrom(now)
+	}
+	return store.FreshFrom(now)
+}
+
+// askedFrom is the moment a read of src asks from: the start of
 // the brief's window, window, or the source's own last whole read where
 // that is earlier. One that failed, was not reached, or was read only
 // in part in the last Collect of the brief before is asked for what it published since it
 // was last read, issue 492, as far back as news stays news, see
-// store.FreshDays. One added an hour ago brings the window's news too:
+// fresh. One added an hour ago brings the window's news too:
 // the brief covers its window.
-func askedFrom(src store.Source, window, now time.Time) time.Time {
+func askedFrom(src store.Source, window, fresh time.Time) time.Time {
 	from := src.ReadTo
 	if from.IsZero() {
 		return window
 	}
-	if fresh := store.FreshFrom(now); from.Before(fresh) {
+	if from.Before(fresh) {
 		from = fresh
 	}
 	if from.After(window) {
@@ -550,8 +561,9 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 		}()
 		// A kind that keeps its few strongest items, Most, has its
 		// cut-off in them, and the newest are not its strongest.
-		most, from := 0, askedFrom(src, p.from, c.Store.Now())
-		if kind := c.Kinds[src.Kind]; kind.Most == 0 && !kind.Picked {
+		kind := c.Kinds[src.Kind]
+		most, from := 0, askedFrom(src, p.from, kind.fresh(c.Store.Now()))
+		if kind.Most == 0 && !kind.Picked {
 			most = cutoff(src, p.usual[src.Kind], from, c.Store.Now(), kind.Fewest, p.w.total)
 		}
 		// The room counts from the round's start, so a source read
@@ -819,10 +831,14 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 		// Whatever a read given up on brought may be part of what there
 		// is, and the next Collect reads it whole.
 		if errors.Is(context.Cause(ctx), errHung) {
-			r.res, r.err, r.skipped = sources.Result{}, errHung, ""
+			said := errHung
+			if how := sources.Slow(r.err); how != "" {
+				said = fmt.Errorf("%w: %s", errHung, how)
+			}
+			r.res, r.err, r.skipped = sources.Result{By: r.res.By}, said, ""
 		}
 	}()
-	req := sources.Request{Source: src, Since: from, Fresh: store.FreshFrom(start), Most: held.most, Room: held.room}
+	req := sources.Request{Source: src, Since: from, Fresh: kind.fresh(start), Most: held.most, Room: held.room}
 	if kind.Walks {
 		m, err := c.Store.Map(src.ID)
 		if err != nil {
@@ -1138,7 +1154,7 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 	if w.told != nil {
 		w.told(Progress{Done: w.done, Total: w.total, Found: w.result.Found, New: fresh,
 			Last: Outcome{Source: src.ID, Kind: src.Kind, Address: src.Address, Collection: health,
-				Given: len(r.res.Items), Seen: seen, Walk: r.res.Walk, Tries: tries}})
+				Given: len(r.res.Items), Seen: seen, Walk: r.res.Walk, Tries: tries, By: r.res.By}})
 	}
 }
 

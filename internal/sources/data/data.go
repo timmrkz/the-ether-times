@@ -47,6 +47,8 @@ type series struct {
 	Name    string
 	Page    string
 	Unit    string
+	// About is the name of what the chart is about, see store.Item.About.
+	About string
 	// Flow is how a number counted anew each day becomes a series, Sum or
 	// Mean of the week, see Week, empty for a level like a TVL.
 	Flow string
@@ -944,7 +946,7 @@ func (st site) visit(fetch func(address string) ([]byte, error), p store.Place, 
 // series is the chart of the place p.
 func (st site) series(p store.Place) series {
 	k := st.kinds[p.Kind]
-	return series{Address: k.address(p.Subject), Name: k.name(p.Name), Page: cmp.Or(p.Page, k.page(p.Subject)), Unit: k.unit, Flow: k.flow, Least: k.least, Either: k.either, parse: k.parse}
+	return series{Address: k.address(p.Subject), Name: k.name(p.Name), About: p.Name, Page: cmp.Or(p.Page, k.page(p.Subject)), Unit: k.unit, Flow: k.flow, Least: k.least, Either: k.either, parse: k.parse}
 }
 
 // chart gives what stands out in points, the values of the chart of the

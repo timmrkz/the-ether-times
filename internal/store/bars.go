@@ -96,15 +96,6 @@ func (s *Store) Bars(since time.Time) (Bars, error) {
 	return bars, err
 }
 
-// Under says it is a share of a top that moved less than its bar, so it
-// is not offered again in the next brief. A week's move is not held to it
-// here: one of a chart may be rare in the chart's own history, which its
-// reader knows and the item does not say.
-func (b Bars) Under(it Item) bool {
-	measure, moved := it.move()
-	return measure == MeasureShare && moved < b[measure]
-}
-
 // weekMoved reads how far a week's move went from a finding's own title.
 var weekMoved = regexp.MustCompile(` (?:up|down) (\d+) % in a week\b`)
 

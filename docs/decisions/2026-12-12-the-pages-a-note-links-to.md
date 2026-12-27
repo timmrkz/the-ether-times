@@ -187,6 +187,13 @@ Each uses only the ones under it.
 - The same reader can later read the links of items no rule knows,
   simulation 5, if stories are still judged on a line or two.
 
+## Later: the collection reads posts on X too
+
+Since 27 December 2026 the collection reads the post an item quotes with the
+same follower, so `Kind.Given` is gone and X's is `Kind.Follow` like
+GitHub's, see Later in
+[what a link leads to](2026-12-11-what-a-link-leads-to.md#later-the-post-a-post-quotes).
+
 ## Later: a PDF is a page too
 
 Since 23 December 2026 the page reader reads a PDF as well, see

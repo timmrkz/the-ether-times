@@ -165,15 +165,31 @@ func farthest(prices []point, b backing) map[time.Time]point {
 	return out
 }
 
-// askNodes asks each node in turn for all of asked, until one gives an
-// answer the app can read.
+// newestNodes are asked for what stands at the newest block, which a public
+// node has though it keeps no old ones: PublicNode's, which refuses old
+// blocks with no token, between the two of receiptNodes. On 27 December 2026
+// the first of those had its limit spent and the second did not answer, one
+// ask after they had given the ETH behind each token, and every price of the
+// day was lost.
+var newestNodes = []string{receiptNodes[0], "https://ethereum-rpc.publicnode.com", receiptNodes[1]}
+
+// nodesFor is the nodes that have the blocks all is asked at.
+func nodesFor(all []readsAt) []string {
+	if slices.ContainsFunc(all, func(a readsAt) bool { return a.block != "latest" }) {
+		return receiptNodes
+	}
+	return newestNodes
+}
+
+// askNodes asks each node that has the blocks in turn for all of asked, until
+// one gives an answer the app can read.
 func (r Reader) askNodes(ctx context.Context, asked *calls, all []readsAt) ([][][]byte, error) {
 	body, err := askNode(all)
 	if err != nil {
 		return nil, err
 	}
 	var failed []error
-	for _, node := range receiptNodes {
+	for _, node := range nodesFor(all) {
 		ans, err := asked.fetch(ctx, r.Client, sources.Call{Method: http.MethodPost, Address: node,
 			Header: http.Header{"Content-Type": {"application/json"}}, Body: body})
 		if err == nil {
@@ -185,7 +201,12 @@ func (r Reader) askNodes(ctx context.Context, asked *calls, all []readsAt) ([][]
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		failed = append(failed, fmt.Errorf("%s: %w", strings.TrimPrefix(node, "https://"), err))
+		// Fetch names the host itself, and what cannot be read has none.
+		host := strings.TrimPrefix(node, "https://")
+		if !strings.HasPrefix(err.Error(), host) {
+			err = fmt.Errorf("%s: %w", host, err)
+		}
+		failed = append(failed, err)
 	}
 	return nil, errors.Join(failed...)
 }
@@ -293,10 +314,15 @@ func (r Reader) readStaked(ctx context.Context, req sources.Request, st site, m 
 		return sources.Result{Map: &m, Calls: int(asked.made.Load())}, err
 	}
 	res := sources.Result{Map: &m}
-	var failed []error
+	failed := 0
+	var why []error
 	fail := func(i int, err error) {
 		places[i].Failed = short(err.Error())
-		failed = append(failed, fmt.Errorf("%s: %w", places[i].Name, err))
+		failed++
+		// One ask is of every token, so one that failed is said once.
+		if !slices.ContainsFunc(why, func(w error) bool { return w.Error() == err.Error() }) {
+			why = append(why, err)
+		}
 	}
 	days := make([]map[time.Time]point, len(places))
 	left := make([]int, len(places))
@@ -367,8 +393,8 @@ func (r Reader) readStaked(ctx context.Context, req sources.Request, st site, m 
 		res.Walk = append(res.Walk, v)
 	}
 	res.Calls = int(asked.made.Load())
-	if len(failed) == len(places) {
-		return res, errors.Join(failed...)
+	if failed == len(places) {
+		return res, errors.Join(why...)
 	}
 	slices.SortStableFunc(res.Items, func(a, b store.Item) int { return cmp.Compare(b.Stands, a.Stands) })
 	return res, nil

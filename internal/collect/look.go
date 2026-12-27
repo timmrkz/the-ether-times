@@ -14,9 +14,8 @@ import (
 
 // Looker reads what a link Tim gives in a story's note leads to, for the
 // drafts, see the decision record 2026-12-12-the-pages-a-note-links-to.md:
-// through the kind that knows the link, its Given before its Follow, and
-// any other page through Page. It writes nothing, and reads only when
-// asked, link by link.
+// through the kind that knows the link, and any other page through Page.
+// It writes nothing, and reads only when asked, link by link.
 type Looker struct {
 	Kinds Kinds
 	Keys  Keys
@@ -50,15 +49,12 @@ func (l Looker) Look(ctx context.Context, link string) (store.Linked, error) {
 }
 
 // readerFor is the reader of link and the key it reads with: the first
-// kind, in one order, whose Given or Follow reads it, or Page.
+// kind, in one order, whose Follow reads it, or Page.
 func (l Looker) readerFor(link string) (sources.Follower, keys.Kind) {
 	for _, k := range l.Kinds.sorted() {
 		kind := l.Kinds[k]
-		if kind.Given != nil && kind.Given.Follows(link) {
-			return kind.Given, ""
-		}
 		if kind.Follow != nil && kind.Follow.Follows(link) {
-			return kind.Follow, kind.Key
+			return kind.Follow, kind.followKey()
 		}
 	}
 	if l.Page != nil && l.Page.Follows(link) {

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0" xmlns:discourse="http://www.discourse.org/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>Ethereum Research - Latest topics</title>
+    <link>https://FORUM/latest</link>
+    <description>Latest topics</description>
+    <lastBuildDate>Wed, 09 Dec 2026 11:00:00 +0000</lastBuildDate>
+    <atom:link href="https://FORUM/latest.rss" rel="self" type="application/rss+xml" />
+    <item>
+      <title>Proposer lookahead in practice</title>
+      <dc:creator><![CDATA[potuz]]></dc:creator>
+      <category>Proof-of-Stake</category>
+      <description><![CDATA[<p>Lookahead lets a proposer prepare.</p>
+        <p><small>1 post - 1 participant</small></p>
+        <p><a href="https://FORUM/t/proposer-lookahead-in-practice/24120">Read full topic</a></p>]]></description>
+      <link>https://FORUM/t/proposer-lookahead-in-practice/24120</link>
+      <pubDate>Wed, 09 Dec 2026 09:00:00 +0000</pubDate>
+      <discourse:topicPinned>No</discourse:topicPinned>
+      <discourse:topicClosed>No</discourse:topicClosed>
+      <guid isPermaLink="false">FORUM-topic-24120</guid>
+    </item>
+    <item>
+      <title>PeerDAS: lowering the custody requirement &amp; what it costs</title>
+      <dc:creator><![CDATA[@dankrad Dankrad Feist]]></dc:creator>
+      <category>Sharding</category>
+      <description><![CDATA[<p>We propose lowering the custody requirement to <strong>4 columns</strong>.</p>
+<pre><code>custody = 4</code></pre>
+<p>Details below.</p>
+        <p><small>12 posts - 5 participants</small></p>
+        <p><a href="https://FORUM/t/peerdas-lowering-the-custody-requirement/24117">Read full topic</a></p>]]></description>
+      <link>https://FORUM/t/peerdas-lowering-the-custody-requirement/24117</link>
+      <pubDate>Tue, 08 Dec 2026 15:20:11 +0000</pubDate>
+      <discourse:topicPinned>No</discourse:topicPinned>
+      <discourse:topicClosed>No</discourse:topicClosed>
+      <guid isPermaLink="false">FORUM-topic-24117</guid>
+    </item>
+    <item>
+      <title>An old topic with a new reply</title>
+      <dc:creator><![CDATA[someone]]></dc:creator>
+      <description><![CDATA[<p>From October.</p>]]></description>
+      <link>https://FORUM/t/an-old-topic-with-a-new-reply/23001</link>
+      <pubDate>Fri, 02 Oct 2026 12:00:00 +0000</pubDate>
+      <guid isPermaLink="false">FORUM-topic-23001</guid>
+    </item>
+  </channel>
+</rss>

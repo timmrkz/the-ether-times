@@ -119,7 +119,7 @@ type collecting struct {
 	find func()
 	// queue puts the data story that stands out most and the best
 	// stories that can wait in Queued after a Collect, takes back to
-	// Rejected those that waited five days in Queued, takes the judge's
+	// Rejected those that waited three days in Queued, takes the judge's
 	// best news into the brief up to Settings' least, and says which, see
 	// review.AutoQueue. Nil queues none.
 	queue func(brief string) (review.Queued, error)
@@ -609,12 +609,12 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 }
 
 // afterCollect is what the app does by itself to brief once a Collect's
-// work on the stories ran through, see review.AutoQueue. A finding is
-// carried through istore.Carried briefs, so the app looks that far back
-// for an act on it before it queues one. A story the app takes into the
+// work on the stories ran through, see review.AutoQueue. A story in
+// Queued goes along for istore.FreshDays, so the app looks that many briefs
+// back for an act on an item before it queues one. A story the app takes into the
 // brief is researched and drafted, see tookIn.
 func (s *EtherTimes) afterCollect(brief string) (review.Queued, error) {
-	q, err := s.review.AutoQueue(brief, istore.Carried)
+	q, err := s.review.AutoQueue(brief, istore.FreshDays)
 	return q, errors.Join(err, s.tookIn(brief, q.Brief))
 }
 
@@ -684,7 +684,7 @@ func (c *collecting) autoQueue(brief string) {
 	}
 	q, err := c.queue(brief)
 	for _, o := range q.Out {
-		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", o).Msg("a story that waited five days in Queued went back to Rejected by itself")
+		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", o).Msg("a story that waited three days in Queued went back to Rejected by itself")
 	}
 	if q.Numbers != "" {
 		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", q.Numbers).Msg("a data story was queued by itself")
@@ -761,6 +761,10 @@ func logRead(o collect.Outcome) {
 	}
 	if o.Cut > 0 || o.More {
 		ev = ev.Int("cut", o.Cut).Bool("left_more", o.More)
+	}
+	// A forum whose list does not answer is read through its feed.
+	if o.By != "" {
+		ev = ev.Str("by", o.By)
 	}
 	// A source asked again, see collect.Waits, says how many times, so
 	// the log shows whether asking again helped.

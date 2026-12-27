@@ -16,7 +16,7 @@ import (
 // 20th. Grouping reads only its own brief, so neither knew.
 //
 // So grouping holds the brief's new stories against the stories the
-// briefs of the last store.FreshDays ran and those Tim rejected there,
+// briefs of the last store.ToldDays ran and those Tim rejected there,
 // by the ties it groups with, and marks one that tells their news again,
 // store.Story.Again. The app takes no such story into the brief or
 // Queued by itself, and it stands under the day's other news in
@@ -86,7 +86,7 @@ type earlier struct {
 }
 
 // earlierNews is every story told in the briefs before b whose day is
-// not store.FreshDays past, see store.Brief.Used, the newest brief
+// not store.ToldDays past, see store.Brief.Used, the newest brief
 // first. Numbers of a dashboard and changes to code are left out: they
 // come back by rules of their own, see store.RanPlaces and Code, and so
 // is an item whose words are gone, see store.Forget.
@@ -104,7 +104,7 @@ func earlierNews(st *store.Store, b *store.Brief) ([]earlier, error) {
 		if err != nil {
 			return nil, err
 		}
-		if b.Old(p.Day()) {
+		if store.DateOf(p.Day()).Before(store.DateOf(b.Day()).AddDate(0, 0, 1-store.ToldDays)) {
 			break
 		}
 		used := p.Used()

@@ -1018,16 +1018,62 @@ Three things the user met on 22 and 23 December 2026.
   empty at times, and their filling is the news.
 - **What one chain's charts say of one thing is one story.** Ink's
   transactions, operations and active addresses rose in one week and
-  came as three stories, which the user merged by hand. `chainKey` in
+  came as three stories, which the user merged by hand. `chainKeys` in
   `internal/stories/group.go` ties a chain's charts of its use, those of
   its token's worth and those of the value it secures, on growthepie
   and ETHBEAT alike, when each tells a week's move and they went the same
   way. A rise and a fall stay two stories, and so do a record and a fall
-  over 30 days. Six chains the two sites name apart, ZKsync Era among
-  them, still come as two.
+  over 30 days. What this left as two is in the next part.
 - **ETHBEAT's page of a project is named by its slug.** World Chain's ID
   is `worldchain` and its page `/projects/world`, so its link led to a
   page that is not there. The map keeps the page by the slug on
   `store.Place.Page`. Seven of 88 projects had a wrong link. A map with
   a page missing, `pagesLost`, is read again at the next Collect, also
   when an older build the user went back to dropped it.
+
+## Later: one chain by its name, and what is not offered again
+
+The report of 27 December 2026. The user: "I had to merge stories manually
+here again", and "why do we keep collecting stuff that was already told or
+that was already rejected?"
+
+- **A chain is known by its name too.** ZKsync Era is `zksync_era` on
+  growthepie and `zksync2` on ETHBEAT, and five more chains have two IDs.
+  A chart's finding keeps the name its site gives the chain,
+  `store.Item.About`, and `chainKeys` ties by the ID or the name.
+- **A number that says no week's move counts by the way it went.** Ink's
+  transactions passing 20 million for the first time stood beside Ink's
+  data up 111 % in a week. A record, a round number or a move over 30 days
+  joins the chain's other numbers where its last week went the way it
+  tells of, `wayOf`. The data a chain posts to Ethereum is one more number
+  of how much it is used.
+- **A new number of a place the user rejected still comes in.** There were
+  5 such in these briefs, too few to tell which of them are news.
+
+## Later: three days in place of five
+
+The user on 27 December 2026, on that same report: "that 5-day rule, I think
+I want the rule to be on 3 days", and "the app should not be relying on my
+notes".
+
+- **An old number never comes back on a new day.** Five briefs became three
+  first, and then the user said: "what should not happen is that an old number
+  is reported again on a new day". So a finding is in the brief it came in and
+  in no other, and only a new reading of its place is news again. `carry`
+  keeps the posts the user bookmarked alone. A finding in Queued goes along
+  with its story, since it was put there to wait. What this costs: in the briefs of 12 to
+  27 December old findings came back 435 times, and of those the user or the
+  app took 11 into a brief and 13 into Queued, against 12 taken into the brief they came
+  in.
+- **The day of a number counts two days longer**, `store.DatedBehind`, and so
+  does a hack's, since their sites list them that late. Three days from the
+  day a number gives would have kept 31 of 186 findings from the user
+  altogether.
+- **What a brief ran stays away as long as before.** A place of a dashboard
+  rests five briefs, `store.PlaceRests`, and news is held against what the
+  briefs of five days told, `store.ToldDays`. Three there would bring more
+  back, not less.
+- **No rule goes by a note.** One was built that kept a number away once the
+  user had written a note on it and left it out. It was taken out before it
+  was merged: they do not always write one, and a rule they cannot see and
+  did not ask for is no rule of theirs.

@@ -611,6 +611,7 @@ func (f Finding) Item(s series) store.Item {
 	it := store.Item{
 		ID:     "data:" + hex.EncodeToString(sum[:12]),
 		Author: s.Name,
+		About:  s.About,
 		At:     f.Day,
 		URL:    s.Page,
 		Title:  f.title(s.Name),

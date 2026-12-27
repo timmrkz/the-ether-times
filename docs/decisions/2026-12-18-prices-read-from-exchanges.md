@@ -1182,3 +1182,11 @@ Ethereum".
   exchange counts in its own way.
 - Wrong if real news of a price goes missing: the log says each one left
   out, and why.
+
+## Later: a third node for what stands now
+
+On 27 December 2026 every price of staked ETH was lost: eth.drpc.org had its
+limit spent and rpc.mevblocker.io did not answer, one ask after both had. What
+stands at the newest block is now asked of PublicNode too, between the two,
+`newestNodes` in `staked.go`. It keeps no old blocks for a caller with no
+token, so asks about earlier days go to the two alone.

@@ -3,8 +3,10 @@ package collect
 import (
 	"context"
 	"errors"
+	"net"
 	"slices"
 	"sync"
+	"time"
 
 	"ethertimes/engine/trace"
 	"ethertimes/internal/keys"
@@ -18,13 +20,20 @@ import (
 // 2026-12-11-what-a-link-leads-to.md. A repository is two requests to
 // GitHub: 240 a collection are a small part of the 5000 an hour GitHub
 // allows a key, and 16 leave most of the 60 it allows without one to
-// research. A link left over waits on its item, Item.Later,
+// research. A post on X takes from the same count, one request each, about
+// 10 a day. A link left over waits on its item, Item.Later,
 // and the next collection reads it first, see followLate.
 const (
 	FollowMost       = 120
 	FollowWithoutKey = 8
 	followPerItem    = 3
 )
+
+// followWait is how long one link is waited for. The three followed in the
+// user's log of 22 to 27 December 2026 took under a third of a second, and the
+// links of a source are read one after another, so an API that hangs must
+// cost a collection this once and not for each.
+const followWait = 10 * time.Second
 
 // follower reads what the links of a collection's new items lead to,
 // through the kinds that follow them, each link once a brief.
@@ -36,6 +45,10 @@ type follower struct {
 	// many of its most are kept for those left over before, so the new
 	// items read beside them take none of theirs.
 	left, aside int
+	// spent is the APIs that said their limit is spent or did not answer in
+	// time, each under the key its links are read with, so X's refusal costs
+	// GitHub's links nothing.
+	spent map[keys.Kind]bool
 	// done counts what became of the links, for the log.
 	done Following
 	// late is what followLate read, by the item's ID, for the flush.
@@ -80,9 +93,9 @@ type lateLinks struct {
 // newFollower starts from what the brief's items already followed, so a
 // link shared by ten items of a day is read once.
 func newFollower(c *Collector, b store.Brief) *follower {
-	f := &follower{c: c, links: map[string]*followed{}, left: FollowMost}
+	f := &follower{c: c, links: map[string]*followed{}, spent: map[keys.Kind]bool{}, left: FollowMost}
 	for _, kind := range c.Kinds {
-		if kind.Follow == nil || kind.Key == "" {
+		if kind.Follow == nil || kind.followKey() == "" {
 			continue
 		}
 		if _, err := c.Keys.Get(kind.Key); err != nil {
@@ -102,6 +115,25 @@ func newFollower(c *Collector, b store.Brief) *follower {
 	f.aside = min(f.aside, f.left)
 	f.left -= f.aside
 	return f
+}
+
+// followKey is the key Follow is asked with, none for a kind it is free of.
+func (k Kind) followKey() keys.Kind {
+	if k.FollowsFree {
+		return ""
+	}
+	return k.Key
+}
+
+// itself says link leads to the post at url, as X links a post's own picture:
+// 279 of the 410 links to posts in the user's briefs of 20 to 27 December 2026.
+func (k Kind) itself(link, url string) bool {
+	if k.Post == nil {
+		return false
+	}
+	to, _, _ := k.Post(link)
+	own, _, _ := k.Post(url)
+	return to != "" && to == own
 }
 
 // follow reads the links of items not seen before, each up to
@@ -124,6 +156,9 @@ func (f *follower) follow(ctx context.Context, items []store.Item, seen func(id 
 			kind, ok := f.kindFor(link)
 			if !ok {
 				f.count(func(d *Following) { d.Unknown++ })
+				continue
+			}
+			if kind.itself(link, it.URL) {
 				continue
 			}
 			n++
@@ -275,7 +310,7 @@ func (f *follower) get(ctx context.Context, link string, kind Kind, late bool) (
 		if late && f.aside > 0 {
 			most = &f.aside
 		}
-		if *most == 0 || ctx.Err() != nil {
+		if *most == 0 || f.spent[kind.followKey()] || ctx.Err() != nil {
 			f.mu.Unlock()
 			return store.Linked{}, false, true
 		}
@@ -299,8 +334,9 @@ func (f *follower) get(ctx context.Context, link string, kind Kind, late bool) (
 }
 
 // read1 reads one link behind a recover, so a kind's fault leaves the
-// link unread and the collection goes on. The API's limit spent leaves
-// every link not yet started, since each would be refused too.
+// link unread and the collection goes on. The API's limit spent, or no
+// answer within followWait, leaves every link of that API not yet started,
+// since each would be refused or waited for too.
 func (f *follower) read1(ctx context.Context, link string, kind Kind, e *followed) {
 	defer close(e.done)
 	defer func() {
@@ -310,27 +346,31 @@ func (f *follower) read1(ctx context.Context, link string, kind Kind, e *followe
 		}
 	}()
 	key := ""
-	if kind.Key != "" {
+	if k := kind.followKey(); k != "" {
 		// A kind that follows links reads them without its key too, only
 		// with less room, so no key is no reason to leave a link.
-		if k, err := f.c.Keys.Get(kind.Key); err == nil {
-			key = k
+		if got, err := f.c.Keys.Get(k); err == nil {
+			key = got
 		} else if !errors.Is(err, keys.ErrNoKey) {
 			f.count(func(d *Following) { d.Unread++ })
 			return
 		}
 	}
 	at, reading := trace.Start(ctx, "follow a link")
+	at, enough := context.WithTimeout(at, followWait)
 	got, err := kind.Follow.Follow(at, link, key)
+	enough()
 	reading.End(err)
 	if err != nil {
-		// A link refused for the limit, or cut short by the stop, is no
-		// link that cannot be read, so it is read at the next collection.
-		limited := errors.Is(err, sources.ErrLimited)
-		e.left = limited || ctx.Err() != nil
+		// A link refused for the limit, not answered in time or cut short by
+		// the stop is no link that cannot be read, so it is read at the next
+		// collection.
+		var netErr net.Error
+		spent := errors.Is(err, sources.ErrLimited) || errors.As(err, &netErr) && netErr.Timeout()
+		e.left = spent || ctx.Err() != nil
 		f.count(func(d *Following) {
-			if limited {
-				f.left, f.aside = 0, 0
+			if spent {
+				f.spent[kind.followKey()] = true
 			}
 			if !e.left {
 				d.Unread++
