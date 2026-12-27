@@ -8,8 +8,8 @@ import (
 	"ethertimes/internal/store"
 )
 
-// gnosis is the story of 27 December 2026, issue 645: a number 69 % under its
-// record, whose own year holds no higher one than 8 million.
+// gnosis is a story of a number 69 % under its record, of whose own year the
+// highest is 8 million, as the prompt test of 26 December 2026 had it.
 func gnosis() (store.Story, map[string]store.Item) {
 	f := store.Item{ID: "f", Kind: "finding", Title: "Weekly operations on Gnosis Chain up 88 % in 30 days",
 		Text:   "Weekly operations on Gnosis Chain were 7.2 million. It is 69 % under its record: 23.1 million on 12 March 2023.",
@@ -47,7 +47,7 @@ func TestAHeadlineNearARecordItIsFarFromIsPutRight(t *testing.T) {
 		}).checked(context.Background(), &r, []store.Draft{{Headline: said, Blurb: "It was a busy week."}}, func(d []store.Draft) factCheck {
 			return BackedCheck(s, d, items, nil, "", nil)
 		})
-		if got[0].Headline != c.want || got[0].Mended != said || got[0].Unstated != "" || got[0].Blurb != "It was a busy week." || r.Mended != 1 {
+		if got[0].Headline != c.want || got[0].Mended != said || got[0].Unstated != "" || len(r.NoSource) > 0 || got[0].Blurb != "It was a busy week." || r.Mended != 1 {
 			t.Errorf("%s: got %+v, %+v, want the headline %q", what, got[0], r, c.want)
 		}
 	}
@@ -63,7 +63,7 @@ func TestWhatIsNearARecordIsReadFromTheNumber(t *testing.T) {
 		sources                string
 		want                   bool
 	}{
-		{text: "Weekly operations near 2023 record", value: 7.2, highest: 23.1, lowest: 1.1, want: true},
+		{text: "Weekly operations near 2023 record", value: 0.152, highest: 13.3, lowest: 0.08, want: true},
 		{text: "World Chain value rises toward record high", value: 39, highest: 100, lowest: 29, want: true},
 		{text: "RARI surge nears historical high gap", value: 25, highest: 100, lowest: 17, want: true},
 		{text: "Fraxtal transaction surge nears all time high", value: 334536, highest: 511943, lowest: 60000, want: true},
@@ -71,6 +71,17 @@ func TestWhatIsNearARecordIsReadFromTheNumber(t *testing.T) {
 		{text: "Ink transactions approach all time record", value: 7.82, highest: 9.79, lowest: 0.9},
 		{text: "Arbitrum One activity nears record low", value: 23, highest: 100, lowest: 20},
 		{text: "Arbitrum One activity nears record low", value: 23, highest: 100, lowest: 10, want: true},
+		// A low, however it is said, is held to the lowest.
+		{text: "Activity near record-low levels", value: 11, highest: 100, lowest: 10},
+		{text: "Fees near the lowest on record", value: 11, highest: 100, lowest: 10},
+		{text: "Fees are close to their lowest level on record.", value: 11, highest: 100, lowest: 10},
+		{text: "Volume near record weekly low", value: 11, highest: 100, lowest: 10},
+		{text: "Fees near the lowest on record", value: 40, highest: 100, lowest: 10, want: true},
+		{text: "Fees near the highest on record", value: 40, highest: 100, lowest: 10, want: true},
+		// A share of the record, and a day that is over.
+		{text: "Operations are close to a third of their record.", value: 36, highest: 100, lowest: 4},
+		{text: "Operations are just under half their record.", value: 48, highest: 100, lowest: 4},
+		{text: "Operations have fallen since nearing a record in June.", value: 36, highest: 100, lowest: 4},
 		// Another number of the chain that a page says is near its record.
 		{text: "USDe on Ink nears its all-time high", value: 1, highest: 9, lowest: 1, sources: "USDe supply on Ink is approaching an all-time high."},
 		// What is no claim of being near one.

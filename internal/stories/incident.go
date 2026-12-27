@@ -15,7 +15,7 @@ import (
 // 2026 "Manta Pacific restarts block output" and "Bithumb Halts MANTA Transfers"
 // were two stories, and so were the theft at Coinbase and the 604,000 USDC of it
 // that Bybit froze, issue 659. The user merged both by hand, after the app had
-// researched and drafted each twice. Their meaning is 0.70 to 0.80 alike, where a
+// researched and drafted each twice. Their meaning is 0.69 to 0.80 alike, where a
 // theme is, and a theme ties only to a story's first item, see Plan, or the
 // news of every whale would be one. A name they share says as little alone:
 // tried on the briefs of 12 to 27 December, 3 or 4 of 12 such ties were right.
@@ -24,15 +24,15 @@ import (
 // something taken or something stopped, at the same name, and are alike in
 // meaning as a theme is, are of one incident. On the briefs of 10 to 27 December
 // this ties the two stories the user merged, two more that stood apart, and
-// nothing that is other news. Of the pairs a name and a kind alone would tie,
-// the first wrong one, a theft at Initia beside Binance's loss of October, is
-// 0.64 alike, and most others are under 0.60.
+// nothing that is other news. Of the pairs a name and a kind alone would tie, the
+// nearest wrong one is 0.62 alike, and most others are under 0.60.
 
-// incident is what a headline says happened: of which kinds, and the names it
-// has. The zero incident is none.
+// incident is what a headline says happened: of which kinds, the names it has,
+// and of those the ones it says were stopped, see haltedIn. The zero incident is
+// none.
 type incident struct {
-	kinds kindOfIncident
-	names []string
+	kinds         kindOfIncident
+	names, halted []string
 }
 
 type kindOfIncident uint8
@@ -40,6 +40,9 @@ type kindOfIncident uint8
 const (
 	taken kindOfIncident = 1 << iota
 	stopped
+	// leaked is data taken, not money. A headline that tells of it tells of no
+	// theft, since the same company may have had both.
+	leaked
 )
 
 // incidentWords are the first letters of the words a headline tells of an
@@ -50,6 +53,7 @@ var incidentWords = []struct {
 }{
 	{taken, strings.Fields("hack exploit heist theft thieves thief breach attack drain stole siphon compromise")},
 	{stopped, strings.Fields("halt outage offline interrupt resum restart stall paus reopen")},
+	{leaked, strings.Fields("data leak")},
 }
 
 // GeneralNames are words a name may be made of that say nothing of which
@@ -102,7 +106,9 @@ func incidentsOf(items []store.Item) []incident {
 	}
 	for i := range out {
 		if out[i].kinds != 0 {
-			out[i].names = incidentNames(headOf(items[i]), out[i].kinds, func(low string) bool { return capital[low] > 3*small[low] })
+			head := headOf(items[i])
+			out[i].names = incidentNames(head, out[i].kinds, func(low string) bool { return capital[low] > 3*small[low] })
+			out[i].halted = haltedIn(head, out[i].names)
 		}
 	}
 	return out
@@ -129,6 +135,9 @@ func incidentKinds(head string) kindOfIncident {
 			}
 		}
 	}
+	if kinds&leaked != 0 {
+		kinds &^= taken
+	}
 	return kinds
 }
 
@@ -139,7 +148,7 @@ func incidentNames(head string, kinds kindOfIncident, name func(low string) bool
 	for w := range wordsOfHead(head) {
 		low := strings.ToLower(w)
 		if r, _ := utf8.DecodeRuneInString(w); !unicode.IsUpper(r) && !unicode.IsDigit(r) || !name(low) ||
-			GeneralNames[low] || writtenMonth.MatchString(low) || weekday.MatchString(low) || slices.Contains(out, low) ||
+			GeneralNames[low] || slices.Contains(out, low) ||
 			kinds&stopped == 0 && slices.Contains(chainWords, low) || incidentKinds(w) != 0 {
 			continue
 		}
@@ -147,6 +156,30 @@ func incidentNames(head string, kinds kindOfIncident, name func(low string) bool
 	}
 	return out
 }
+
+// haltedIn is those of names that head says were stopped: the ones after the
+// word for it, up to where it tells what else happened, the BLUR of "Coinbase
+// Halts BLUR Trading" and no Bithumb in "Manta Pacific Halts Blocks as Bithumb
+// Freezes MANTA Transfers".
+func haltedIn(head string, names []string) []string {
+	var out []string
+	after := false
+	for w := range wordsOfHead(head) {
+		low := strings.ToLower(w)
+		switch {
+		case incidentKinds(w)&stopped != 0:
+			after = true
+		case slices.Contains(clauseStarts, low):
+			after = false
+		case after && slices.Contains(names, low):
+			out = append(out, low)
+		}
+	}
+	return out
+}
+
+// clauseStarts are the words that begin what else a headline tells.
+var clauseStarts = strings.Fields("after as amid while following when because over before until")
 
 // chainWords are the names of the chains, see plainChains.
 var chainWords = strings.Split(strings.ToLower(plainChains+"|"+wordChains), "|")
@@ -170,7 +203,9 @@ func wordsOfHead(head string) func(yield func(string) bool) {
 // their headlines: of one kind, and every name of one is in the other, so
 // CertiK's word on two thefts makes them no one. A headline that names a victim
 // more, one another headline tells of without this one, is of two: "Panoptic
-// and EVAA Lose $1.5M in Twin Exploits" would join the two.
+// and EVAA Lose $1.5M in Twin Exploits" would join the two. Neither is one that
+// says something else was stopped: an outage at Coinbase is not its halt of
+// BLUR.
 func oneIncident(all []incident, i, j int) bool {
 	a, b := all[i], all[j]
 	kinds := a.kinds & b.kinds
@@ -187,8 +222,8 @@ func oneIncident(all []incident, i, j int) bool {
 		return false
 	}
 	return !slices.ContainsFunc(b.names, func(n string) bool {
-		return !in(a.names)(n) && slices.ContainsFunc(all, func(o incident) bool {
+		return !in(a.names)(n) && (kinds&stopped != 0 && in(b.halted)(n) || slices.ContainsFunc(all, func(o incident) bool {
 			return o.kinds&kinds != 0 && in(o.names)(n) && !slices.ContainsFunc(a.names, in(o.names))
-		})
+		}))
 	})
 }

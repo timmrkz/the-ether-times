@@ -116,7 +116,8 @@ func Plan(b *store.Brief, named map[string]bool, meant func(i, j int) float32) G
 	// story is every item its ties reach, and grouping the same items
 	// again finds nothing more to join.
 	//
-	// A theme is the one tie that does not chain. Meaning from sameNews
+	// A theme is the one tie that does not chain, but between two items of
+	// one incident, see oneIncident. Meaning from sameNews
 	// on is the same news retold and chains like any tie, see ties. Below
 	// it, from meaningTie, a theme, Tim's choice of 15 December 2026, ties
 	// the items near the cluster's first item, by time, to it, and goes
@@ -130,8 +131,8 @@ func Plan(b *store.Brief, named map[string]bool, meant func(i, j int) float32) G
 	// nothing further. A theme of 0.71 from a Dogecoin hack's first item
 	// to a new article on TAC's bridge, whose same news reached TAC's
 	// story, joined the hack's story to TAC's in the brief on 21
-	// December 2026, issue 394. Stories join by a key, their words or
-	// the same news.
+	// December 2026, issue 394. Stories join by a key, their words,
+	// the same news or one incident.
 	//
 	// A story whose news began store.FreshDays before the brief is past
 	// news, store.Brief.Aged, as Tim asked on 21 December 2026, issue

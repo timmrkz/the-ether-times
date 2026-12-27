@@ -585,11 +585,13 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 	mends, ok := askChecked(ctx, e, r, c.mendAsk(at), func(answer string) ([]mend, error) { return ParseMends(answer, at) })
 	if !ok {
 		err, r.CheckEnd = errUnchecked, CheckUnmended
-		for _, i := range at {
-			r.stays(c.all[i], rulings[i])
-		}
 		far := c.farHeadlines(at, rulings)
-		drafts, _ = mended(r, drafts, c, far, make([]mend, len(far)), rulings)
+		drafts, swaps := mended(r, drafts, c, far, make([]mend, len(far)), rulings)
+		for _, i := range at {
+			if _, ok := swaps[i]; !ok {
+				r.stays(c.all[i], rulings[i])
+			}
+		}
 		return drafts
 	}
 	for k := range mends {

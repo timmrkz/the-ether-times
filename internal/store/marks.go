@@ -24,7 +24,7 @@ func MarkStands(text, mark string) bool {
 			return false
 		}
 		start, end := at+i, at+i+len(mark)
-		if !goesOnBefore(text[:start]) && !goesOnAfter(text[end:], digitAt(mark, len(mark)-1)) {
+		if !goesOnBefore(text[:start]) && !goesOnAfter(text[end:], mark) {
 			return true
 		}
 		at = end
@@ -32,8 +32,10 @@ func MarkStands(text, mark string) bool {
 }
 
 // unitNext is a unit after a number, which makes it another number. The units
-// are those of the numbers the app reads, amountPattern in internal/stories.
-var unitNext = regexp.MustCompile(`(?i)^[\s\x{a0}\x{202f}-]?(?:%|(?:percent|per cent|k|thousand|m|mn|mln|million|b|bn|bln|billion|t|tn|trn|trillion)\b)`)
+// are those of the numbers the app reads, amountPattern in internal/stories. It
+// reads one after a hyphen only as a sum of money's, so the 50 of a made-up
+// "50-million sale" is marked as 50 and stands there.
+var unitNext = regexp.MustCompile(`(?i)^[\s\x{a0}\x{202f}]?(?:%|(?:percent|per cent|k|thousand|m|mn|mln|million|b|bn|bln|billion|t|tn|trn|trillion)\b)`)
 
 // goesOnBefore says text, what stands before a mark, runs on into it: a letter
 // or a digit at its end, or a digit and a point or a comma.
@@ -42,11 +44,17 @@ func goesOnBefore(text string) bool {
 	return unicode.IsLetter(r) || unicode.IsNumber(r) || (r == '.' || r == ',') && digitAt(text, len(text)-n-1)
 }
 
-// goesOnAfter says a mark, one that ends in a digit when number says so, runs on
-// into text, what stands after it: as before it, or with the number's unit.
-func goesOnAfter(text string, number bool) bool {
+// goesOnAfter says mark runs on into text, what stands after it: as before it,
+// or with the unit of the number it ends in.
+func goesOnAfter(text, mark string) bool {
 	r, n := utf8.DecodeRuneInString(text)
-	return unicode.IsLetter(r) || unicode.IsNumber(r) || (r == '.' || r == ',') && digitAt(text, n) || number && unitNext.MatchString(text)
+	if unicode.IsLetter(r) || unicode.IsNumber(r) || (r == '.' || r == ',') && digitAt(text, n) {
+		return true
+	}
+	if strings.HasPrefix(mark, "$") {
+		text = strings.TrimPrefix(text, "-")
+	}
+	return digitAt(mark, len(mark)-1) && unitNext.MatchString(text)
 }
 
 // digitAt says the byte of text at i is a digit.

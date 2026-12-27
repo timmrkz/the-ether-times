@@ -36,7 +36,7 @@ func TestWhatCameOfAnEventJoinsIt(t *testing.T) {
 		freeze  = "Bybit freezes about 604,000 USDC linked to Coinbase exploit|The exchange said that Bybit holds a part of what was taken from Coinbase."
 		gala    = "Gala Bridge hacked: $4,630,000 lost on Ethereum|A flaw in the bridge of Gala was used."
 		evaa    = "TON Lending Protocol EVAA Halts Pools After $1.21M Exploit|The team of EVAA paused every pool."
-		twins   = "Audited DeFi Protocols Panoptic and EVAA Lose $1.5M in Twin Exploits|Both Panoptic and EVAA had audits, and so had Panoptic before."
+		twins   = "Audited DeFi Protocols Panoptic and EVAA Lose $1.5M in Twin Exploits|Audits did not help EVAA."
 	)
 	panoptic := store.Item{ID: "event", Kind: "event", Title: "Panoptic V2 hacked: $404,500 lost on Ethereum", At: day.Add(-time.Hour)}
 	for name, c := range map[string]struct {
@@ -55,6 +55,13 @@ func TestWhatCameOfAnEventJoinsIt(t *testing.T) {
 		"two thefts by one country": {items: news("FBI Exposes Fake Companies Behind North Korean Crypto Theft|The agency FBI says that North Korean teams did it.",
 			"North Korea Linked to Nearly $8B in Crypto Theft|A report has hackers of North Korea take most of it."), meant: 0.71, want: 2},
 		"two thefts on one chain": {items: news("Lending Pool Exploited on Base|A pool on Base lost it.", "Attackers Drain a Base Bridge|A bridge to Base lost it."), meant: 0.74, want: 2},
+		"an outage and a halt of a token": {items: news("Coinbase Outage Leaves Users Unable to Trade|For two hours nobody could log in at Coinbase.",
+			"Coinbase Halts BLUR Trading|Holders of the token BLUR can still withdraw."), meant: 0.72, want: 2},
+		"a theft and a breach of data there": {items: news(theft, "Coinbase Customer Data Stolen in Breach of Support Vendor|Names and addresses of clients of Coinbase are for sale."), meant: 0.71, want: 2},
+		"two thefts of crypto":               {items: news("Crypto Fund Hacked|Someone wrote that Crypto was gone.", "Attackers Drain Crypto Wallets|The headline about Crypto was short."), meant: 0.74, want: 2},
+		"two thefts of one day":              {items: news("Friday Hack Empties a Pool|It was on Friday at noon.", "Bridge Drained Friday|Everyone left early on Friday."), meant: 0.74, want: 2},
+		"two thefts of one month":            {items: news("December Hack Empties a Pool|It was in December at noon.", "Bridge Drained in December|Everyone left early in December."), meant: 0.74, want: 2},
+		"two thefts of funds":                {items: news("Hackers Move Stolen Funds|He said Funds once, and wrote of funds, more funds and funds again.", "Bridge Attack Leaves Users Without Funds|Users ask for their funds."), meant: 0.74, want: 2},
 		"two tokens one exchange halts": {items: news("Coinbase Halts BLUR Trading|From January trading of BLUR ends at Coinbase.",
 			"Coinbase Halts DOLO Trading|Holders of the lending token DOLO can still withdraw, wrote Coinbase."), meant: 0.78, want: 2},
 	} {

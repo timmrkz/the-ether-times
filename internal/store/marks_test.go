@@ -1,32 +1,31 @@
 package store
 
-import "testing"
+import (
+	_ "embed"
+	"encoding/json"
+	"testing"
+)
+
+// marksRead is where a mark stands in a text, by the letter each begins at. The
+// card is held to the same, frontend/src/lib/unstated.test.ts.
+//
+//go:embed testdata/marks.json
+var marksRead []byte
 
 // A mark is red on a card only where it stands as itself, since a right number
 // in red makes the user look up what was right all along.
 func TestAMarkStandsOnlyAsItself(t *testing.T) {
 	t.Parallel()
-	for _, c := range []struct {
-		text, mark string
-		want       bool
-	}{
-		{"It took $5 billion.", "$5", false},
-		{"It took $5 billion, then $5.", "$5", true},
-		{"It took $5$ billion.", "$5", true},
-		{"It took $5bn.", "$5", false},
-		{"It took $5 by mistake.", "$5", true},
-		{"Up 14 %.", "4 %", false},
-		{"Up 2.4 %.", "4 %", false},
-		{"Up 4 %.", "4", false},
-		{"Up 4 % today.", "4 %", true},
-		{"It hit 40,000.5.", "40,000", false},
-		{"It ended at 40,000.", "40,000", true},
-		{"SEAL lost $7.88 million. It grew.", "SEAL lost $7.88 million.", true},
-		{"SEAL leads", "SEAL leads", true},
-		{"SEAL leads", "", false},
-	} {
-		if got := MarkStands(c.text, c.mark); got != c.want {
-			t.Errorf("%q in %q is %v, want %v", c.mark, c.text, got, c.want)
+	var cases []struct {
+		Text, Mark string
+		At         []int
+	}
+	if err := json.Unmarshal(marksRead, &cases); err != nil || len(cases) == 0 {
+		t.Fatalf("read %d cases: %v", len(cases), err)
+	}
+	for _, c := range cases {
+		if got := MarkStands(c.Text, c.Mark); got != (len(c.At) > 0) {
+			t.Errorf("%q in %q is %v, want it at %v", c.Mark, c.Text, got, c.At)
 		}
 	}
 }

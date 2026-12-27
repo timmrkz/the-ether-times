@@ -226,7 +226,7 @@ is false.
 Added on 27 December 2026. What comes of an event is told in other words than
 the event: "Manta Pacific restarts block output" and "Bithumb Halts MANTA
 Transfers" were two stories, and so were the theft at Coinbase and what Bybit
-froze of it. The user merged both by hand. Alike in meaning as a theme is, 0.70
+froze of it. The user merged both by hand. Alike in meaning as a theme is, 0.69
 to 0.80, they were tied to a story's first item at most.
 
 Each of three signs says too little by itself. A theme is chained nowhere, since
@@ -240,16 +240,21 @@ together are enough, `oneIncident` in `internal/stories/incident.go`:
   counted are two.
 - They are as alike in meaning as a theme is, `meaningTie`.
 
-A headline with a victim more, one another headline tells of alone, ties
-nothing: "Panoptic and EVAA Lose $1.5M in Twin Exploits" stood in a story with
-Gala's bridge, and would have brought EVAA's into it.
+Two headlines that pass all three are still two when one has more to it:
+
+- A victim more, one another headline tells of alone. "Panoptic and EVAA Lose
+  $1.5M in Twin Exploits" stood in a story with Gala's bridge, and would have
+  brought EVAA's into it.
+- Something else that was stopped. An outage at Coinbase is not its halt of
+  BLUR.
+- Data taken and not money. The same company may have had both.
 
 Replayed on the 18 briefs of 10 to 27 December, with the same embedding model:
 
 - Both pairs the user merged are one story, and so are two more that stood
   apart, Coinbase's theft on 27 December and Hylo's on the 12th.
 - No two stories of other news are tied. Of the pairs a kind and a name alone
-  would tie, the nearest wrong one is 0.64 alike.
+  would tie, the nearest wrong one is 0.62 alike.
 
 It was wrong if a report shows two incidents of one name in one story, a second
 theft at the same place in three days.
