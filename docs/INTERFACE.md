@@ -287,7 +287,8 @@ the page says. The icon is now moved by the page, by `top` in
   the place of Download,
   takes its clicks through `onePress` in `frontend/src/lib/press.ts`,
   which lets only the first click of one press, and `press.test.ts`
-  holds them to it.
+  holds them to it. So does Report in Report a Problem, whose second
+  click would make a second report.
 - Sources asked for its list at every source a collection read and never
   waited for the answer before, so 138 asks piled up in one Collect and
   each took 1.4 seconds. What a screen reads again at every step of a run
