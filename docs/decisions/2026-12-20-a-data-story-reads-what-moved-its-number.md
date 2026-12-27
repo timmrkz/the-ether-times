@@ -287,7 +287,7 @@ Design 4.
 - Left out: Starknet, Aztec, Paradex, Lighter and other chains that are no
   EVM chain, and BOB and Scroll, too quiet for what a free node gives in
   25 s.
-- It costs 3 to 5 s from the cloud beside the other pages, 10 to 25 s on
+- It costs 4 to 7 s from the cloud with the other pages, 10 to 26 s on
   Arbitrum, Mantle, Base and Robinhood Chain, whose nodes refuse calls that
   come too fast, one run each, only for research of a data story of a
-  chain. It never takes longer than 25 s.
+  chain. The chain is read for 25 s at the most.

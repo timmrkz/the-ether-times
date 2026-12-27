@@ -22,10 +22,11 @@ type madeUp struct {
 }
 
 // madeTx is a transaction of a madeUp chain: who called what, and the
-// tokens it moved, each from an account to an account.
+// tokens it moved, each from an account to an account. odd is one that
+// logs an event nobody has a name for.
 type madeTx struct {
 	from, to, input string
-	failed          bool
+	failed, odd     bool
 	moves           [][2]string
 }
 
@@ -90,6 +91,9 @@ func (c madeUp) answer(t testing.TB, body string) string {
 			logs := []map[string]any{}
 			for _, m := range x.moves {
 				logs = append(logs, map[string]any{"address": account("c", 7), "topics": []string{transferEvent, "0x" + strings.Repeat("0", 24) + m[0][2:], "0x" + strings.Repeat("0", 24) + m[1][2:]}})
+			}
+			if x.odd {
+				logs = append(logs, map[string]any{"address": x.to, "topics": []string{"0x" + strings.Repeat("9", 64)}})
 			}
 			result = map[string]any{"status": status, "gasUsed": "0x5208", "from": x.from, "to": x.to, "logs": logs}
 		}
@@ -342,6 +346,28 @@ func TestOneFullBlockNamesNobody(t *testing.T) {
 		return append(burst(n, 30), usual(n), madeTx{from: account("3", n), to: account("b", 2), input: "0x"}, madeTx{from: account("4", n), to: account("b", 2), input: "0x"})
 	}}, "txcount", "Weekly transactions on Fraxtal up 200 % in a week")
 	if how != "read" || !strings.HasPrefix(page.Text, "No few accounts made the rise") || strings.Contains(page.Text, "0xa000…0001") || !strings.Contains(page.Text, "0xb000…0002") {
+		t.Errorf("it ended %q\n%s", how, page.Text)
+	}
+}
+
+// What says nothing is left out: a contract with a small part of the
+// change, and transactions of which only that they did something is known.
+func TestWhatSaysNothingIsLeftOut(t *testing.T) {
+	t.Parallel()
+	page, how := readChain(t, madeUp{func(n int64, at time.Time) []madeTx {
+		txs := []madeTx{usual(n)}
+		if at.Before(moveBegan) {
+			return txs
+		}
+		for i := range int64(6) {
+			txs = append(txs, madeTx{from: account("3", 10*n+i), to: account("b", 2), input: "0x33334444", odd: true})
+		}
+		if n%4 == 0 {
+			txs = append(txs, madeTx{from: account("4", n), to: account("b", 3), input: "0x33334444", odd: true})
+		}
+		return txs
+	}}, "txcount", "Weekly transactions on Fraxtal up 600 % in a week")
+	if how != "read" || !strings.Contains(page.Text, "1. 0xb000…0002") || strings.Contains(page.Text, "0xb000…0003") || strings.Contains(page.Text, "something else") {
 		t.Errorf("it ended %q\n%s", how, page.Text)
 	}
 }
