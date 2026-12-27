@@ -334,6 +334,28 @@ describe("New story closed", () => {
     expect(today.open).toBeNull();
   });
 
+  test("goes back to the story clicked while it was being added", async () => {
+    today.show("a");
+    let told = (_: Today) => {};
+    vi.mocked(api.today).mockReturnValueOnce(new Promise((done) => (told = done)));
+    const added = today.add("brief");
+    today.show("b");
+    told(withOwn());
+    await added;
+    expect(today.open).toBe("own");
+    today.close();
+    expect(today.open).toBe("b");
+  });
+
+  test("closes as any story does once it was left and opened again", async () => {
+    today.show("a");
+    await add();
+    today.show("b");
+    today.show("own");
+    today.close();
+    expect(at()).toEqual({ open: null, last: "own", previewing: false });
+  });
+
   test("with words in its note closes as any story does", async () => {
     today.show("a");
     await add();

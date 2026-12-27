@@ -223,6 +223,8 @@
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
+      // From the headline too, whose card can still have it open.
+      pop = null;
       (e.currentTarget as HTMLElement).blur();
       return;
     }

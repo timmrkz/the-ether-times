@@ -1810,6 +1810,16 @@ try {
     await page.evaluate(() => document.activeElement === document.body && !document.querySelector(".pane .pop") && !!document.querySelector(".pane .card.on")),
     "one Escape over a tag's menu did not close it and leave the words, the story still open",
   );
+  // From the headline of the same card, which the menu stays open for.
+  await page.mouse.click(tagAt.x, tagAt.y);
+  await until(() => document.querySelector(".pane .card.on .pop[role=menu]")?.textContent.includes("@go_ethereum"));
+  await page.keyboard.press("Shift+Tab");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Headline" && !!document.querySelector(".pane .card.on .pop[role=menu]"));
+  await page.keyboard.press("Escape");
+  expect(
+    await page.evaluate(() => document.activeElement === document.body && !document.querySelector(".pane .pop") && !!document.querySelector(".pane .card.on")),
+    "Escape in the headline left a tag's menu open, or closed the story",
+  );
   await page.mouse.click(tagAt.x, tagAt.y);
   await until(() => document.querySelector(".pane .card.on .pop[role=menu]")?.textContent.includes("@go_ethereum"));
   await page.locator(".pane .card.on .pop button", { hasText: "Remove tag" }).click();
@@ -3298,6 +3308,30 @@ try {
   await pointAtSlot();
   await slotIs(true);
   await page.mouse.move(700, 300);
+  await press("x");
+  await countIs("brief", inBrief + 1);
+  // One dictated into is not empty while its words are being written
+  // down: Escape leaves the note, a second one does nothing, and the
+  // words land in it.
+  await press("Meta+n");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await page.evaluate(() => window.__hold("StopListening"));
+  await page.locator(".pane .dictate").click();
+  await micSays("Stop");
+  const stopsWere = await stops();
+  await page.locator(".pane .dictate").click();
+  await until((n) => window.__calls.filter((c) => c.name === "StopListening").length > n, stopsWere);
+  await page.keyboard.press("n");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await page.keyboard.press("Escape");
+  expect(await page.evaluate(() => document.activeElement === document.body), "Escape did not leave a note whose words are being written down");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => window.__release("StopListening"));
+  await until(() => document.querySelector(".today .rows .row.open .headline")?.textContent.startsWith("Every operator has to act on it."));
+  await countIs("brief", inBrief + 2);
+  // The words put the keyboard back in the note.
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await page.keyboard.press("Escape");
   await press("x");
   await countIs("brief", inBrief + 1);
   // An empty one marked done and left behind is no story being added:

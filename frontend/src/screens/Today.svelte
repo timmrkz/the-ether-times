@@ -376,10 +376,11 @@
       case "close":
         // While one kind is shown, Escape shows every kind again and
         // keeps the words typed, as it does on Sources, and the next one
-        // puts away what is open.
+        // puts away what is open, but no story whose note is still being
+        // written down, since its words would be lost.
         if (kind) today.query = withKind(today.query, kind);
         else if (today.previewing) today.preview(false);
-        else if (id) today.close();
+        else if (id && !pane?.talking()) today.close();
         else return;
         break;
     }

@@ -368,6 +368,7 @@ class TodayState {
   // on is the brief the story was open on, which follow names, since
   // this.now already holds the brief that came.
   private leave(on: Today | null = this.now) {
+    this.cameFrom = null;
     const id = this.open;
     if (!id || id === this.shown || !rowOf(on, id)?.own) return;
     const brief = on?.brief ?? "";
@@ -442,8 +443,8 @@ class TodayState {
   // keyboard in its note as it opens.
   fresh = $state<string | null>(null);
 
-  // What Tim was at as he pressed New story, for the story id it added,
-  // see close.
+  // What Tim was at as he pressed New story, for the story id it added
+  // and only until that story is left, see close.
   private cameFrom: { id: string; open: string | null; last: string | null; previewing: boolean } | null = null;
   // unwritten says the New story id, the latest added, has no words,
   // none that could not be saved either. Its row is called by the first
@@ -467,14 +468,15 @@ class TodayState {
   // list and C do, which Tim asked for on 13 December 2026.
   async add(group: Group) {
     if (this.readOnly || group === "left out") return;
-    // Pressed again over one with nothing written, it was at what that
-    // one was at.
-    const at = this.open && this.unwritten(this.open) ? this.cameFrom! : { open: this.open, last: this.last, previewing: this.previewing };
     (document.activeElement as HTMLElement | null)?.blur?.();
     try {
       await this.saves.settled();
       const id = await api.addStory(group);
       this.take(await api.today());
+      // Read only now, since another story can be clicked meanwhile.
+      // Pressed again over one with nothing written, it was at what that
+      // one was at.
+      const at = this.open && this.unwritten(this.open) ? this.cameFrom! : { open: this.open, last: this.last, previewing: this.previewing };
       this.tab = group;
       this.fresh = id;
       this.show(id);

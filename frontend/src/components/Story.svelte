@@ -273,6 +273,12 @@
     note?.focus();
   }
 
+  // talking says the note is dictated into, or its last words are being
+  // written down, and would be lost with the pane.
+  export function talking(): boolean {
+    return note?.talking() ?? false;
+  }
+
   // Write asks the model for new drafts, with the note as what to
   // change, as W does, see the spec's Redraft.
   let drafts = $state<Drafts>();
