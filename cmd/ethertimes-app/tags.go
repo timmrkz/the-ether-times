@@ -36,9 +36,11 @@ type TagRow struct {
 	Handle string `json:"handle"`
 	Link   string `json:"link"`
 	// Tagged is when a brief that went out last tagged them, null
-	// before, and Free whether a draft may tag them now.
+	// before, and Free whether a draft may tag them now. Again is when
+	// it may once more, while it may not, see store.TagDays.
 	Tagged *time.Time `json:"tagged"`
 	Free   bool       `json:"free"`
+	Again  *time.Time `json:"again"`
 	// From is the headline of the story a suggestion came up in, and
 	// Met how, a store.Met word: Posted, Mentioned, Linked or Named.
 	From string `json:"from"`
@@ -69,7 +71,9 @@ func (s *EtherTimes) Tags() (TagsPage, error) {
 		if at, ok := istore.LastTagged(*t, tagged); ok {
 			row.Tagged = &at
 		}
-		row.Free = istore.Free(*t, tagged, now)
+		if row.Free = istore.Free(*t, tagged, now); !row.Free && row.Tagged != nil {
+			row.Again = new(row.Tagged.AddDate(0, 0, istore.TagDays))
+		}
 		page.Tags = append(page.Tags, row)
 	}
 	page.Suggested, err = s.suggestedTags(tags)

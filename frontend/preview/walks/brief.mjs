@@ -1702,6 +1702,49 @@ try {
   expect((await page.locator('.today .tabs [data-tab="brief"]').getAttribute("aria-pressed")) === "true", "the story of the earlier brief is not shown in its list, Brief");
   expect(!(await page.evaluate(() => window.__calls.some((c) => c.name === "OpenReadPage" && String(c.args.at(-1)).startsWith("brief:")))), "a story of an earlier brief was opened in the browser");
 
+  say("Somebody the last brief tagged cannot be tagged again yet: the @ list names them with why, where Tim found on 27 December 2026 only a link to paste, their handle typed is red, and a click on it says why over the account");
+  await press("t");
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, newestDate);
+  expect((await fetch(new URL("/brief/tagged/DefiLlama", url), { method: "POST" })).ok, "nobody could be tagged by the brief that went out");
+  await page.locator('.today .tabs [data-tab="queued"]').click();
+  const takenIn = await page.locator(".today .rows .row .headline").first().textContent();
+  await page.locator(".today .rows .row").first().click();
+  await until((h) => document.querySelector(".pane .headline")?.textContent === h, takenIn);
+  // Taken into the brief it is researched and drafted by itself. The Tags
+  // page reads the tags again, as Tim opened it.
+  await press("a");
+  await page.locator("nav button.nav", { hasText: "Tags" }).click();
+  await until(() => !!document.querySelector('[aria-label="Tags"] tbody tr'));
+  await page.locator("nav.pages button.nav").first().click();
+  await page.locator('.today .tabs [data-tab="brief"]').click();
+  await page.locator(".today .rows .row", { hasText: takenIn }).click();
+  await until(() => !!document.querySelector(".pane .card.on .blurb"));
+  await press("e");
+  await page.keyboard.press("Enter");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" @defi");
+  const resting = /DefiLlama\s*Tagged \d+ \w+, again \d+ \w+/;
+  await until(() => !!document.querySelector(".pane .card.on .pop[role=listbox] .said"));
+  expect(resting.test(await page.locator(".pane .card.on .pop").textContent()), `the list says ${await page.locator(".pane .card.on .pop").textContent()}`);
+  expect((await page.locator(".pane .card.on .pop [role=option]", { hasText: "DefiLlama" }).count()) === 0, "the list offers somebody the last brief tagged");
+  const over = await page.locator(".pane .card.on .pop .said .why").evaluate((el) => el.getBoundingClientRect().right - el.closest(".pop").getBoundingClientRect().right);
+  expect(over < 0, `why runs ${over} px out of the list`);
+  await page.keyboard.type("Llama");
+  await until(() => [...(CSS.highlights.get("tag-out") ?? [])].map((r) => r.toString()).join() === "@defiLlama");
+  await page.keyboard.press("Escape");
+  await until(() => !document.querySelector(".pane .pop"));
+  const redAt = await page.evaluate(() => {
+    const r = [...CSS.highlights.get("tag-out")][0].getClientRects()[0];
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  await page.mouse.click(redAt.x, redAt.y);
+  await until(() => !!document.querySelector(".pane .card.on .pop[role=menu]"));
+  expect(resting.test(await page.locator(".pane .card.on .pop").textContent()), `the menu of the red tag says ${await page.locator(".pane .card.on .pop").textContent()}`);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await settled();
+
   // The one Publish refused on purpose, for the brief that changed, is
   // the walk's own doing, and so is the thread on X opened with no
   // browser to open it in.

@@ -523,15 +523,15 @@ let stubShortcuts: Record<string, string> = {};
 const stubDay = 24 * 60 * 60 * 1000;
 let stubTagID = 100;
 const stubTags: TagRow[] = [
-  { id: 1, name: "Geth", x: "go_ethereum", farcaster: "", handle: "go_ethereum", link: "https://x.com/go_ethereum", tagged: null, free: true, from: "", met: "" },
-  { id: 2, name: "Vitalik Buterin", x: "VitalikButerin", farcaster: "vitalik.eth", handle: "VitalikButerin", link: "https://x.com/VitalikButerin", tagged: new Date(Date.now() - 12 * stubDay).toISOString(), free: true, from: "", met: "" },
-  { id: 3, name: "Dan Romero", x: "", farcaster: "dwr", handle: "dwr", link: "https://farcaster.xyz/dwr", tagged: new Date(Date.now() - 3 * stubDay).toISOString(), free: false, from: "", met: "" },
-  { id: 4, name: "Aave", x: "aave", farcaster: "aave", handle: "aave", link: "https://x.com/aave", tagged: null, free: true, from: "", met: "" },
+  { id: 1, name: "Geth", x: "go_ethereum", farcaster: "", handle: "go_ethereum", link: "https://x.com/go_ethereum", tagged: null, free: true, again: null, from: "", met: "" },
+  { id: 2, name: "Vitalik Buterin", x: "VitalikButerin", farcaster: "vitalik.eth", handle: "VitalikButerin", link: "https://x.com/VitalikButerin", tagged: new Date(Date.now() - 12 * stubDay).toISOString(), free: true, again: null, from: "", met: "" },
+  { id: 3, name: "Dan Romero", x: "", farcaster: "dwr", handle: "dwr", link: "https://farcaster.xyz/dwr", tagged: new Date(Date.now() - 3 * stubDay).toISOString(), free: false, again: new Date(Date.now() + 7 * stubDay).toISOString(), from: "", met: "" },
+  { id: 4, name: "Aave", x: "aave", farcaster: "aave", handle: "aave", link: "https://x.com/aave", tagged: null, free: true, again: null, from: "", met: "" },
 ];
 const stubNever: TagRow[] = [];
 const stubSuggested: TagRow[] = [
-  { id: 0, name: "Austin Griffith", x: "austingriffith", farcaster: "", handle: "austingriffith", link: "https://x.com/austingriffith", tagged: null, free: true, from: "A wallet adds passkeys for new accounts", met: "Posted" },
-  { id: 0, name: "Lido", x: "LidoFinance", farcaster: "", handle: "LidoFinance", link: "https://x.com/LidoFinance", tagged: null, free: true, from: "DAO votes to hold part of its treasury in stablecoins", met: "Named" },
+  { id: 0, name: "Austin Griffith", x: "austingriffith", farcaster: "", handle: "austingriffith", link: "https://x.com/austingriffith", tagged: null, free: true, again: null, from: "A wallet adds passkeys for new accounts", met: "Posted" },
+  { id: 0, name: "Lido", x: "LidoFinance", farcaster: "", handle: "LidoFinance", link: "https://x.com/LidoFinance", tagged: null, free: true, again: null, from: "DAO votes to hold part of its treasury in stablecoins", met: "Named" },
 ];
 // The searches of Find sources, see searches.go, in the order Go sends
 // them: what the next run asks, those asked, the newest first, those
@@ -1504,7 +1504,7 @@ const Answers = {
         const m = /^(?:https?:\/\/)?(?:www\.)?(x\.com|twitter\.com|farcaster\.xyz|warpcast\.com)\/@?([A-Za-z0-9_.-]+)/i.exec(link);
         if (!m) throw new Error("paste a link to a profile on X or Farcaster, like x.com/name or farcaster.xyz/name");
         const onX = /x\.com|twitter\.com/i.test(m[1]);
-        const t: TagRow = { id: ++stubTagID, name: String(args[1] || m[2]), x: onX ? m[2] : "", farcaster: onX ? "" : m[2].toLowerCase(), handle: m[2], link: onX ? `https://x.com/${m[2]}` : `https://farcaster.xyz/${m[2]}`, tagged: null, free: true, from: "", met: "" };
+        const t: TagRow = { id: ++stubTagID, name: String(args[1] || m[2]), x: onX ? m[2] : "", farcaster: onX ? "" : m[2].toLowerCase(), handle: m[2], link: onX ? `https://x.com/${m[2]}` : `https://farcaster.xyz/${m[2]}`, tagged: null, free: true, again: null, from: "", met: "" };
         if (stubTags.some((o) => o.handle.toLowerCase() === t.handle.toLowerCase())) throw new Error("that account is tagged already");
         (args[2] ? stubNever : stubTags).push(t);
         return t;

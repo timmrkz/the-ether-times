@@ -82,22 +82,25 @@ export function typing(text: string, caret: number, tags: TagRow[] = []): { star
 // ether.fi in a draft, EtherFi as the tag and ether_fi as the handle.
 const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
-// The tags the @ list offers for query: those a draft may tag now, free,
-// whose name or handle answers it as a list's search field does, the
-// letters in order, see match.ts, with a dot, an underscore or a hyphen
-// or without, as Tim asked on 24 December 2026. Those whose name or
-// handle starts with it come first, at most most.
-export function offered(tags: TagRow[], query: string, most = 6): TagRow[] {
+// How well a tag answers query, by its name and its handles: 0 when one
+// starts with it, 1 when one holds its letters in order, as a list's
+// search field matches, see match.ts, with a dot, an underscore or a
+// hyphen or without, as Tim asked on 24 December 2026, and -1 when none
+// does.
+function answers(t: TagRow, query: string): number {
   const q = plain(query);
-  const rank = (t: TagRow) => {
-    const words = [t.name, t.x, t.farcaster].filter((w) => w);
-    if (!q) return 1;
-    if (words.some((w) => plain(w).startsWith(q) || w.split(/\s+/).some((p) => plain(p).startsWith(q)))) return 0;
-    return words.some((w) => matches(w, q)) ? 1 : -1;
-  };
+  const words = [t.name, t.x, t.farcaster].filter((w) => w);
+  if (!q) return 1;
+  if (words.some((w) => plain(w).startsWith(q) || w.split(/\s+/).some((p) => plain(p).startsWith(q)))) return 0;
+  return words.some((w) => matches(w, q)) ? 1 : -1;
+}
+
+// The tags the @ list offers for query: those a draft may tag now, free,
+// that answer it, those that start with it first, at most most.
+export function offered(tags: TagRow[], query: string, most = 6): TagRow[] {
   return tags
-    .filter((t) => t.free && rank(t) >= 0)
-    .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
+    .filter((t) => t.free && answers(t, query) >= 0)
+    .sort((a, b) => answers(a, query) - answers(b, query) || a.name.localeCompare(b.name))
     .slice(0, most);
 }
 
@@ -224,12 +227,27 @@ export function tagsFull(g: Tagging): boolean {
   return g.inBrief && g.others.length >= g.most;
 }
 
-// Whether the tag tag in a draft of the story would go out as its name,
-// not tagged: the brief is full, another story tags them, or a brief
-// tagged them in the last ten days. Today shows it in red. A story
-// outside the brief tags as it likes until it is taken in.
+// Why the tag tag in a draft of the story would go out as its name, not
+// tagged, in the words its menu and the @ list say, or empty when it is
+// tagged: a brief tagged them in the last ten days, another story tags
+// them, or the brief is full. Red alone told Tim nothing, and the @ list
+// left out a name he had just seen on Tags, as he found on 27 December
+// 2026. A story outside the brief has only the first against it.
+export function whyOut(tag: TagRow, g: Tagging): string {
+  if (!tag.free) return tag.tagged && tag.again ? `Tagged ${dayOf(tag.tagged)}, again ${dayOf(tag.again, 1)}` : "Tagged in the last ten days";
+  if (g.inBrief && g.others.includes(tag.handle.toLowerCase())) return "Another story tags them";
+  return tagsFull(g) ? `The brief tags ${g.most} already` : "";
+}
+
+// The day of at in Berlin, or so many days on: a brief of the day a tag's
+// ten days end may go out an hour before they do, one of the day after
+// never does.
+const dayOf = (at: string, on = 0) => new Date(new Date(at).getTime() + on * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Europe/Berlin" });
+
+// Whether that tag would go out as its name, which Today shows in red. A
+// story outside the brief tags as it likes until it is taken in.
 export function staysOut(tag: TagRow, g: Tagging): boolean {
-  return g.inBrief && (tagsFull(g) || g.others.includes(tag.handle.toLowerCase()) || !tag.free);
+  return g.inBrief && whyOut(tag, g) !== "";
 }
 
 // What is coloured in a text, from start to end, and out in the red of
@@ -260,4 +278,17 @@ export function offeredIn(tags: TagRow[], query: string, g: Tagging): TagRow[] {
     tags.filter((t) => !g.inBrief || !g.others.includes(t.handle.toLowerCase())),
     query,
   );
+}
+
+// The tags that start with query and that the @ list cannot offer the
+// story, each with why, so a name Tim types and knows is on Tags is
+// never just missing. None before a letter is typed, nor once the brief
+// is full, which the list says once for all of them.
+export function refusedIn(tags: TagRow[], query: string, g: Tagging, most = 3): { tag: TagRow; why: string }[] {
+  if (!plain(query) || tagsFull(g)) return [];
+  return tags
+    .filter((t) => answers(t, query) === 0)
+    .map((tag) => ({ tag, why: whyOut(tag, g) }))
+    .filter((r) => r.why !== "")
+    .slice(0, most);
 }

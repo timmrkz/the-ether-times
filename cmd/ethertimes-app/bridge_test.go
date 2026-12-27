@@ -909,6 +909,28 @@ func TestWalks(t *testing.T) {
 				}
 				s.storiesChanged()
 			})
+			// Somebody kept as a tag whom the last brief that went out
+			// tagged.
+			mux.HandleFunc("POST /brief/tagged/{handle}", func(w http.ResponseWriter, r *http.Request) {
+				handle := r.PathValue("handle")
+				_, err := s.AddTag("https://x.com/"+handle, "", false)
+				ids, listed := s.store.data.Briefs()
+				err = errors.Join(err, listed)
+				for _, id := range slices.Backward(ids) {
+					b, e := s.store.data.Brief(id)
+					if e != nil || b.Step != istore.StepSent || b.Sent == nil {
+						continue
+					}
+					err = errors.Join(err, s.store.data.UpdateBrief(id, func(b *istore.Brief) error {
+						b.Sent.Tags = append(b.Sent.Tags, istore.Key(handle))
+						return nil
+					}))
+					break
+				}
+				if err != nil {
+					http.Error(w, err.Error(), http.StatusInternalServerError)
+				}
+			})
 			// The checks landing on the newest brief, which tell the
 			// window its preview whatever brief Today shows.
 			mux.HandleFunc("POST /brief/checked", func(w http.ResponseWriter, r *http.Request) {

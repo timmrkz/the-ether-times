@@ -10,13 +10,14 @@
   import { afterRest } from "../lib/rest";
   import type { Where, Wording } from "../lib/saves.svelte";
   import { mark, rangeOf, tagged, tagIn } from "../lib/tagmark";
-  import { findCashtags, offeredIn, staysOut, tagEdits, taggingOf, tagsFull, typing, type TagSpan } from "../lib/tags";
+  import { findCashtags, offeredIn, refusedIn, staysOut, tagEdits, taggingOf, tagsFull, typing, whyOut, type TagSpan } from "../lib/tags";
   import { tags } from "../lib/tags.svelte";
   import { Drag, type Hand } from "../lib/drag.svelte";
   import { placeUnder } from "../lib/bubble";
   import Found from "./Found.svelte";
   import Icon from "./Icon.svelte";
   import TagPop from "./TagPop.svelte";
+  import { shows } from "../lib/shows";
   import { oneLine } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import { toasts } from "../lib/toast.svelte";
@@ -335,7 +336,7 @@
   // TagPop. Both are put in by the field's own editing, insertText, so
   // Cmd+Z takes them back like anything typed, and the input it sends
   // saves them as typed.
-  type Pop = { tag: TagRow | null; span: TagSpan | null; start: number; end: number; items: TagRow[]; full: boolean; top: number | null; bottom: number | null };
+  type Pop = { tag: TagRow | null; span: TagSpan | null; start: number; end: number; items: TagRow[]; refused: { tag: TagRow; why: string }[]; why: string; full: boolean; top: number | null; bottom: number | null };
   // Where the story stands among the tags of its brief, as Today tells
   // it: a tag that would go out as its name is red, and the @ list
   // offers no more names once the brief has all it sends, see
@@ -356,6 +357,12 @@
   });
   let pop = $state<Pop | null>(null);
   let panel = $state<ReturnType<typeof TagPop>>();
+  // Whom the list or the menu says cannot be tagged now, and why, by the
+  // tag's number, so a report tells why a name was not to be had.
+  $effect(() => {
+    const kept = pop?.tag && pop.why ? [{ tag: pop.tag, why: pop.why }] : (pop?.refused ?? []);
+    shows("tag kept out", kept.map((r) => `${r.tag.id}, ${r.why}`).join(", ") || "none");
+  });
 
   // Where the panel lies, under the words at the range or over them when
   // the window has no room under them, in the card's own pixels.
@@ -385,8 +392,9 @@
       return;
     }
     const items = offeredIn(tags.kept, t.query, tagging);
+    const refused = refusedIn(tags.kept, t.query, tagging);
     const full = tagsFull(tagging);
-    pop = { tag: null, span: null, start: t.start, end: t.end, items, full, ...placed(range, full ? 1 : items.length + 1) };
+    pop = { tag: null, span: null, start: t.start, end: t.end, items, refused, why: "", full, ...placed(range, full ? 1 : items.length + refused.length + 1) };
   }
 
   // A click on the tag of the picked draft opens its menu.
@@ -400,8 +408,9 @@
       listAtCaret();
       return;
     }
-    const rows = (span.tag.x ? 1 : 0) + (span.tag.farcaster ? 1 : 0) + 1;
-    pop = { tag: span.tag, span, start: span.start, end: span.end, items: [], full: false, ...placed(range, rows) };
+    const why = staysOut(span.tag, tagging) ? whyOut(span.tag, tagging) : "";
+    const rows = (why ? 1 : 0) + (span.tag.x ? 1 : 0) + (span.tag.farcaster ? 1 : 0) + 1;
+    pop = { tag: span.tag, span, start: span.start, end: span.end, items: [], refused: [], why, full: false, ...placed(range, rows) };
   }
 
   // replace puts words in place of the blurb's text from start to end,
@@ -972,6 +981,8 @@
             bind:this={panel}
             tag={pop.tag}
             items={pop.items}
+            refused={pop.refused}
+            why={pop.why}
             full={pop.full ? tagging.most : 0}
             top={pop.top}
             bottom={pop.bottom}

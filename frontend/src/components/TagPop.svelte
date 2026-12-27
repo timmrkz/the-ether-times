@@ -12,7 +12,9 @@
   // each with its handle, and last a field a profile link is pasted
   // into, which adds the account as a tag. Once the brief tags full, as
   // many as it sends, the list says so and offers nothing, as Tim asked
-  // on 21 December 2026. The keyboard stays where it
+  // on 21 December 2026. A name typed that cannot be tagged now stands
+  // under the ones that can with why, refused, and the menu of a red tag
+  // says the same, why, as he missed on 27 December 2026. The keyboard stays where it
   // types, and the arrow keys, Return and Escape reach the panel through
   // key, which the field calls.
   import Icon from "./Icon.svelte";
@@ -24,6 +26,8 @@
   let {
     tag = null,
     items = [],
+    refused = [],
+    why = "",
     top = null,
     bottom = null,
     left = null,
@@ -38,6 +42,8 @@
   }: {
     tag?: TagRow | null;
     items?: TagRow[];
+    refused?: { tag: TagRow; why: string }[];
+    why?: string;
     top?: number | null;
     bottom?: number | null;
     left?: number | null;
@@ -135,12 +141,16 @@
 >
   {#if tag}
     <div class="head">{tag.name}</div>
+    {#if why}<div class="row said">{why}</div>{/if}
   {/if}
   {#if !tag && full}
-    <div class="row full">The brief tags {full} already</div>
+    <div class="row said">The brief tags {full} already</div>
   {/if}
   {#each rows as r, i (i)}
     {#if r.kind === "paste"}
+      {#each refused as out (out.tag.id)}
+        <div class="row said"><span class="who">{out.tag.name}</span><span class="why">{out.why}</span></div>
+      {/each}
       <label class="row paste" class:on={i === active}>
         <Icon name="plus" />
         <input bind:this={field} bind:value={pasted} placeholder="Paste a profile link" aria-label="Paste a profile link" onfocus={() => (active = i)} onkeydown={fieldKey} />
@@ -227,12 +237,21 @@
     border-top: var(--line-w) solid var(--line);
   }
 
-  .row.full {
+  .row.said {
     color: var(--muted);
   }
 
-  .what {
+  .what,
+  .why {
     flex: none;
+  }
+
+  /* A long name gives way to why it is refused. */
+  .who {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .handle {
