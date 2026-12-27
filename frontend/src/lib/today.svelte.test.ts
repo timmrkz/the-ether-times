@@ -18,16 +18,19 @@ async function answered() {
 // it only in a window, so there is one before it is made.
 const told = vi.hoisted(() => {
   vi.stubGlobal("window", {});
+  vi.stubGlobal("document", { activeElement: null });
   return { preview: () => {} };
 });
 vi.mock("./api", () => ({
   api: {
-    today: () => (broken.why ? Promise.reject(broken.why) : new Promise(() => {})),
+    today: vi.fn(() => (broken.why ? Promise.reject(broken.why) : new Promise(() => {}))),
     story: (id: string) => {
       read.push(id);
       if (broken.why) return Promise.reject(broken.why);
       return new Promise((done) => answers.push(() => done({ id })));
     },
+    addStory: async () => "own",
+    leaveStory: async () => false,
     merge: (keep: string, gone: string) => {
       merged.push([keep, gone]);
       return Promise.reject(new Error("only counted"));
@@ -43,6 +46,7 @@ vi.mock("./api", () => ({
   onToday: () => () => {},
 }));
 
+import { api } from "./api";
 import { today } from "./today.svelte";
 
 const row = (id: string, group: StoryRow["group"]): StoryRow => ({ id, group, headline: id, section: "Protocol", sources: [] }) as unknown as StoryRow;
@@ -270,6 +274,81 @@ describe("the place a story closed leaves", () => {
     today.take(brief({ in_brief: [], queued: [], left_out: [] }));
     expect(today.open).toBeNull();
     expect(today.last).toBeNull();
+  });
+});
+
+// Tim, 27 December 2026: New story pressed by accident took two presses of
+// Escape, and left him on a list with nothing open, not where he was.
+describe("New story closed", () => {
+  const own = (headline: string): StoryRow => ({ ...row("own", "brief"), own: true, headline });
+  const withOwn = (headline = "") => brief({ in_brief: [row("a", "brief"), row("b", "brief"), own(headline)] });
+  const at = () => ({ open: today.open, last: today.last, previewing: today.previewing });
+  const add = async () => {
+    vi.mocked(api.today).mockResolvedValueOnce(withOwn());
+    await today.add("brief");
+    expect(at()).toEqual({ open: "own", last: null, previewing: today.previewing });
+  };
+  beforeEach(() => {
+    today.close();
+    today.last = null;
+    today.now = brief({ in_brief: [row("a", "brief"), row("b", "brief")] });
+  });
+
+  test("with nothing written goes back to the story open before, or its preview", async () => {
+    today.show("a");
+    await add();
+    today.close();
+    expect(at()).toEqual({ open: "a", last: null, previewing: false });
+    today.preview(true);
+    await add();
+    today.close();
+    expect(at()).toEqual({ open: "a", last: null, previewing: true });
+  });
+
+  test("with nothing written goes back to nothing open, and the place J and K go on from", async () => {
+    today.show("b");
+    today.close();
+    await add();
+    today.close();
+    expect(at()).toEqual({ open: null, last: "b", previewing: false });
+  });
+
+  test("with nothing written, added over another with nothing written, goes back to before both", async () => {
+    today.show("a");
+    await add();
+    await add();
+    today.close();
+    expect(today.open).toBe("a");
+  });
+
+  test("goes back only once, and never to a story that left the lists meanwhile", async () => {
+    today.show("a");
+    await add();
+    today.close();
+    today.close();
+    expect(today.open).toBeNull();
+    today.show("a");
+    await add();
+    today.take({ ...withOwn(), in_brief: [row("b", "brief"), own("")] });
+    today.close();
+    expect(today.open).toBeNull();
+  });
+
+  test("with words in its note closes as any story does", async () => {
+    today.show("a");
+    await add();
+    today.typing("own", { headline: "Mine" });
+    today.close();
+    expect(at()).toEqual({ open: null, last: "own", previewing: false });
+  });
+
+  test("with words that could not be saved closes as any story does", async () => {
+    today.show("a");
+    await add();
+    const where = { brief: "b", story: "own", field: "note" } as const;
+    await today.saves.keep(where, "Mine", () => Promise.reject(new Error("the disk is full"))).catch(() => {});
+    today.close();
+    expect(at()).toEqual({ open: null, last: "own", previewing: false });
   });
 });
 

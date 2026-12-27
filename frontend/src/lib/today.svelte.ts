@@ -267,7 +267,7 @@ class TodayState {
     if (next !== id) this.choose(next);
     else {
       const previewing = this.previewing;
-      this.close();
+      this.shut();
       this.previewing = previewing;
       this.last = null;
     }
@@ -321,7 +321,17 @@ class TodayState {
     this.read(id);
   }
 
+  // close puts away the story open, its row marked as the place in the
+  // list. A New story with nothing written, mostly pressed by accident,
+  // gives way to what Tim was at as he pressed it, as he asked on 27
+  // December 2026.
   close() {
+    const at = this.cameFrom;
+    if (at && at.id === this.open && this.unwritten(at.id)) this.backTo(at);
+    else this.shut();
+  }
+
+  private shut() {
     this.leave();
     if (this.open) this.last = this.open;
     this.open = null;
@@ -432,11 +442,34 @@ class TodayState {
   // keyboard in its note as it opens.
   fresh = $state<string | null>(null);
 
+  // What Tim was at as he pressed New story, for the story id it added,
+  // see close.
+  private cameFrom: { id: string; open: string | null; last: string | null; previewing: boolean } | null = null;
+  // unwritten says the New story id, the latest added, has no words,
+  // none that could not be saved either. Its row is called by the first
+  // line of its note at every key.
+  unwritten(id: string): boolean {
+    return this.cameFrom?.id === id && !rowOf(this.now, id)?.headline && !this.saves.places.some((p) => p.story === id);
+  }
+  private backTo(at: NonNullable<TodayState["cameFrom"]>) {
+    this.cameFrom = null;
+    if (at.open && rowOf(this.now, at.open)) this.choose(at.open);
+    else {
+      this.shut();
+      this.last = at.last;
+    }
+    this.previewing = at.previewing;
+    this.leaving = false;
+  }
+
   // add adds a story of Tim's own to the list group, Brief or Queued,
   // and opens it with the keyboard in its note, as New story under the
   // list and C do, which Tim asked for on 13 December 2026.
   async add(group: Group) {
     if (this.readOnly || group === "left out") return;
+    // Pressed again over one with nothing written, it was at what that
+    // one was at.
+    const at = this.open && this.unwritten(this.open) ? this.cameFrom! : { open: this.open, last: this.last, previewing: this.previewing };
     (document.activeElement as HTMLElement | null)?.blur?.();
     try {
       await this.saves.settled();
@@ -445,6 +478,7 @@ class TodayState {
       this.tab = group;
       this.fresh = id;
       this.show(id);
+      this.cameFrom = { open: at.open, last: at.last, previewing: at.previewing, id };
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
     }
