@@ -2352,6 +2352,12 @@ func TestThePaneSaysThereWasNothingToWriteFrom(t *testing.T) {
 	if len(steps) != 2 || steps[0].What != store.StepWords || steps[0].Words == "" || steps[0].Found || steps[0].Failed || !steps[0].At.Equal(at) {
 		t.Errorf("the run's steps show %+v, want the words looked for and not found on top", steps)
 	}
+	if err := r.NoStoryYet(id, "a", at); err != nil {
+		t.Fatal(err)
+	}
+	if s, err = r.Story(id, "a"); err != nil || len(s.Research.Runs[0].Steps) != 3 || s.Research.Runs[0].Steps[0].What != store.StepStory || s.Research.Runs[0].Steps[0].Found {
+		t.Errorf("the run's steps show %+v, %v, want on top that it has no story yet", s.Research.Runs[0].Steps, err)
+	}
 }
 
 // How the fact check of new drafts ended is in the research log: that it

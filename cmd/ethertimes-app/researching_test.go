@@ -403,19 +403,41 @@ func TestAStoryTakenInIsResearchedThenDrafted(t *testing.T) {
 }
 
 // A story whose post holds no words, and of which research finds nothing,
-// gets no drafts: its pane says there was nothing to write them from, no
+// gets no drafts, and neither does a number research finds nobody behind: its
+// pane says why, no
 // toast comes, and it no longer counts as worked on. The model made up four
-// drafts of such a story, report of 24 December 2026.
-func TestAStoryNothingSaysAWordOfGetsNoDrafts(t *testing.T) {
+// drafts of a story of a link alone, report of 24 December 2026.
+func TestAStoryWithNothingToTellGetsNoDrafts(t *testing.T) {
+	for _, c := range []struct {
+		name, step string
+		change     func(b *istore.Brief)
+	}{
+		{"no words", istore.StepWords, func(b *istore.Brief) {
+			for i := range b.Items {
+				b.Items[i].Title, b.Items[i].Text = "", "https://t.co/x"
+			}
+		}},
+		{"a number nobody moved", istore.StepStory, func(b *istore.Brief) {
+			for i := range b.Items {
+				b.Items[i].Kind = "finding"
+			}
+			for i := range b.Stories {
+				b.Stories[i].Research = &istore.Research{Nobody: true, Core: b.Stories[i].Headline}
+			}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) { nothingToTell(t, c.step, c.change) })
+	}
+}
+
+func nothingToTell(t *testing.T, step string, change func(b *istore.Brief)) {
 	s, idle, _ := todayWith(t)
 	s.Collect()
 	ended(t, s, idle)
 	now := mustToday(t, s)
 	bare := now.LeftOut[0].ID
 	if err := s.store.data.UpdateOpen(now.Brief, func(b *istore.Brief) error {
-		for i := range b.Items {
-			b.Items[i].Title, b.Items[i].Text = "", "https://t.co/x"
-		}
+		change(b)
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -455,8 +477,8 @@ func TestAStoryNothingSaysAWordOfGetsNoDrafts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(st.Cards) != 0 || st.Research == nil || len(st.Research.Runs) != 1 || len(st.Research.Runs[0].Steps) == 0 || st.Research.Runs[0].Steps[0].What != istore.StepWords {
-		t.Errorf("the pane shows %d cards and the research %+v, want none, and that no words were found", len(st.Cards), st.Research)
+	if len(st.Cards) != 0 || st.Research == nil || len(st.Research.Runs) != 1 || len(st.Research.Runs[0].Steps) == 0 || st.Research.Runs[0].Steps[0].What != step {
+		t.Errorf("the pane shows %d cards and the research %+v, want none, and why", len(st.Cards), st.Research)
 	}
 	b, err := s.store.data.Brief(now.Brief)
 	if err != nil {

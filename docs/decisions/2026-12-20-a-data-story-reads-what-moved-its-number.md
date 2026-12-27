@@ -327,3 +327,42 @@ Design 4.
   after 131 before. Any node that refuses is left alone for 1, 2 and
   4 s, by every call of that research, and when it refuses once more it
   is asked nothing more until the next research.
+
+## Later: who moved it goes straight to the drafts
+
+On 27 December 2026, after the first evening with the section above, the
+user said that nothing of the work on data stories helped. ZKsync Era's page
+was right and named both accounts, and one draft of four said "One account".
+RFQ, a sum the app makes itself, was not covered at all. The page went the
+way of any page of the web: notes, the thirty facts of the story, then the
+drafts. They chose "who moved the number goes straight into the drafts. If
+nobody is worth naming, the app tells you there's no story yet", with RFQ
+in it.
+
+- `Course` is extended, not copied beside: `Research.Who` is a second
+  thing the app works out itself in `sources/data`, kept on the story and
+  handed as it stands to the drafts, `whoText`, and to the fact check.
+  Addresses are cut short as wallets do, 0xde36…e537, the page keeps them
+  whole.
+- Worth naming is decided in code, never by the model: an account that
+  alone made a tenth of the change, or a contract a source has a name for.
+  A contract with no name that many small accounts called is not, and a
+  token everybody moves makes no story by itself.
+- `Research.Nobody` is said only when the blocks were read whole and named
+  nobody. A chain with no node, a page cut short or a number that moved
+  otherwise says neither, and its drafts are written as before.
+- A story of numbers alone with `Nobody` has no story yet, `NoStoryYet`: no
+  draft is written and the line of research says so. It still has one when a
+  page gave a reason, when a question of the user's note was answered, or
+  when the note says something itself. It ends the way a story without words
+  does, `StepWords`, with a step of its own, `StepStory`.
+- A kind of DEX, like RFQ, is added up from its members once more, from
+  DefiLlama's days of each, on Ethereum alone, and said only when the days
+  give the change the title tells. RFQ's 219 % was PancakeSwap X, $1.66
+  million of its $1.88 million on 22 December 2026. The Weighted Pool AMMs'
+  235 % was Balancer V2. That takes 0.5 to 1 s of a research.
+- Tried on the chains of 12 to 27 December: ZKsync Era, Fraxtal and Arbitrum
+  One name somebody, Ink on two days, Gnosis Chain and ZKsync Era's active
+  addresses name nobody.
+- A change spread over the days names its largest day where that was a
+  third of the change or more: ZKsync Era's 18 December was about half.

@@ -622,6 +622,9 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 			if courseText(s) != "" {
 				user.WriteString(courseRule)
 			}
+			if whoText(s) != "" {
+				user.WriteString(whoRule)
+			}
 			angles = forNumbers(angles)
 			findings = findingsOf(s, items)
 		}
@@ -1268,7 +1271,8 @@ func opensNumber(s string) bool {
 // none. A story of Tim's own is drafted only by his Write, from his
 // note: with no items, there is nothing else to draft it from. Nor is a
 // story his Write drafts now, see Drafting, nor one nothing says a word
-// of, see nothingSaid.
+// of, see nothingSaid, nor one of a number nobody worth naming moved, see
+// NoStoryYet.
 func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, tell func(Progress)) error {
 	b, err := e.Store.Brief(id)
 	if err != nil {
@@ -1282,6 +1286,10 @@ func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, 
 		}
 		if nothingSaid(s, items, s.Note) {
 			r.Wordless++
+			continue
+		}
+		if NoStoryYet(s, items) {
+			r.NoStory++
 			continue
 		}
 		todo = append(todo, s)

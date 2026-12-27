@@ -41,7 +41,8 @@ const (
 )
 
 // The usual day of a flow is the middle one of usualDays, those before
-// its last week. One day made a change when it is dayShare of it or more
+// its last week. A day is much of a change from dayMuch of it on. One day
+// made a change when it is dayShare of it or more
 // and dayAlone times any other, and a change is a return to usual when
 // the time before was off the usual by backShare of it. A step has held
 // for stepLeast to stepMost days, each past all of the stepBefore days
@@ -49,6 +50,7 @@ const (
 const (
 	usualDays  = 28
 	dayShare   = 0.5
+	dayMuch    = 1. / 3
 	dayAlone   = 2
 	backShare  = 0.6
 	stepLeast  = 3
@@ -269,7 +271,17 @@ func flowCourse(s store.Series, at time.Time, days int) Course {
 			"This %s is a return to usual: the week it is compared with stood far %s it, %s a day on average against %s on a usual day, and the last week had %s a day.",
 			move, far, amount(total(before)/week, s.Unit), amount(usual, s.Unit), amount(total(now)/week, s.Unit))}
 	}
-	return Course{Shape: CourseSpread, Text: fmt.Sprintf("No one day made this %s: it is spread over the days.", move)}
+	text := fmt.Sprintf("No one day made this %s: it is spread over the days.", move)
+	// The largest day is named where it was much of the change and at
+	// least twice a usual day or half of it: ZKsync Era's
+	// 78 % in the week to 23 December 2026 was half of it one day, the 18th,
+	// and "spread over the days" told nobody to look there.
+	off := over(now, up)
+	if i := slices.Index(off, slices.Max(off)); off[i] >= dayMuch*math.Abs(change) && (now[i] >= 2*usual || now[i] <= usual/2) {
+		text = fmt.Sprintf("No one day made all of this %s. The day furthest from usual was %s, with %s, against %s on a usual day of the four weeks before.",
+			move, longDay(at, week-1-i), amount(now[i], s.Unit), amount(usual, s.Unit))
+	}
+	return Course{Shape: CourseSpread, Text: text}
 }
 
 // levelCourse is the course of a level whose days are s, between the day

@@ -252,6 +252,72 @@ func TestADataStoryIsDraftedWithTheDaysOfItsNumber(t *testing.T) {
 	}
 }
 
+// Who moved a number reaches the drafts and the fact check as the app wrote
+// it, past the facts research sorts, and only the drafting is told to name
+// it: in the brief of 27 December 2026 the chain's page named two accounts of
+// ZKsync Era and one of four drafts said "One account".
+func TestADraftIsWrittenFromWhoMovedTheNumber(t *testing.T) {
+	t.Parallel()
+	day := time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)
+	items := map[string]store.Item{
+		"f": {ID: "f", Kind: "finding", Place: "txcount/zksync_era", URL: "https://www.growthepie.com/fundamentals/transaction-count", At: day, Title: "Weekly transactions on ZKsync Era up 77 % in a week"},
+		"n": {ID: "n", Kind: "feed", URL: "https://example.org/a", At: day, Title: "News"},
+	}
+	const who = "The account 0xde36…e537 sent about 12,000 transactions."
+	for _, c := range []struct {
+		name        string
+		research    store.Research
+		items       []string
+		told, ruled bool
+	}{
+		{"known", store.Research{Who: who}, []string{"f"}, true, true},
+		{"known beside news", store.Research{Who: who, Facts: []store.Fact{{ID: 1, Says: "ZKsync Era is a rollup.", Page: "https://docs.zksync.io", Kind: "docs"}}}, []string{"f", "n"}, true, false},
+		{"not known", store.Research{Nobody: true}, []string{"f"}, false, false},
+	} {
+		s := store.Story{ID: "d", Items: c.items, Headline: items["f"].Title, Research: &c.research}
+		draft := DraftAsk(s, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil).User
+		check := BackedCheck(s, nil, items, nil, "", nil).lookAsk().User
+		if strings.Contains(draft, who) != c.told || strings.Contains(check, who) != c.told {
+			t.Errorf("%s: the drafting read who %v and the check %v, want %v", c.name, strings.Contains(draft, who), strings.Contains(check, who), c.told)
+		}
+		if strings.Contains(draft, whoRule) != c.ruled || strings.Contains(check, whoRule) {
+			t.Errorf("%s: told to name them %v, want %v, and the check never", c.name, strings.Contains(draft, whoRule), c.ruled)
+		}
+	}
+}
+
+// A number nobody worth naming moved has no story yet, unless a page says why
+// it moved or the user's note brings one. Only a story of numbers alone is
+// held to it.
+func TestANumberNobodyMovedHasNoStoryYet(t *testing.T) {
+	t.Parallel()
+	items := map[string]store.Item{"f": {ID: "f", Kind: "finding"}, "n": {ID: "n", Kind: "feed"}}
+	asked := func(answer ...int) []store.Question {
+		return []store.Question{{ID: 1, Text: "Why?", Note: true, State: store.QuestionUnfound, Answer: answer}}
+	}
+	fact := []store.Fact{{ID: 1, Quote: "A campaign began.", Page: "https://a.example"}}
+	for _, c := range []struct {
+		name     string
+		research *store.Research
+		note     string
+		items    []string
+		want     bool
+	}{
+		{"nobody", &store.Research{Nobody: true, Facts: fact}, "", []string{"f"}, true},
+		{"never researched", nil, "", []string{"f"}, false},
+		{"not looked for", &store.Research{Facts: fact}, "", []string{"f"}, false},
+		{"with a reason", &store.Research{Nobody: true, Facts: fact, Bridges: []store.Bridge{{Reason: true, Fact: 1}}}, "", []string{"f"}, false},
+		{"a note no page answers", &store.Research{Nobody: true, Facts: fact, Note: "why?", Questions: asked()}, "why?", []string{"f"}, true},
+		{"a note a page answers", &store.Research{Nobody: true, Facts: fact, Note: "why?", Questions: asked(1)}, "why?", []string{"f"}, false},
+		{"a note that tells the story", &store.Research{Nobody: true, Facts: fact}, "A campaign of a wallet began.", []string{"f"}, false},
+		{"news with a number", &store.Research{Nobody: true, Facts: fact}, "", []string{"f", "n"}, false},
+	} {
+		if got := NoStoryYet(store.Story{ID: "s", Items: c.items, Note: c.note, Research: c.research}, items); got != c.want {
+			t.Errorf("%s: no story yet is %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
 // Why a story happened stands before its other facts, for the drafts and
 // for the fact check, each fact once: 22 of the 39 stories of 19 to 23
 // December 2026 went out without it, and told among 20 facts it was passed

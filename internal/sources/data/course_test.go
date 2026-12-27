@@ -91,7 +91,8 @@ func TestAFindingIsReadWithTheDayThatMadeIt(t *testing.T) {
 // A row of a list of DefiLlama is read as its protocol, by the slug
 // DefiLlama makes of its name, and has a course only where the title says
 // how much it moved and the protocol runs on Ethereum alone, since its
-// days are of every chain. A row of kinds or of categories is no protocol.
+// days are of every chain. A row of kinds is
+// read otherwise, see TestAKindOfDEXIsReadWithTheDEXThatMovedIt.
 func TestARowOfAListIsReadAsItsProtocol(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -100,7 +101,6 @@ func TestARowOfAListIsReadAsItsProtocol(t *testing.T) {
 	}{
 		{"on more chains", "fees-list//Aave V3", "Aave V3 up 40 % in a week in fees paid on Ethereum", protocolAddress("fees", "aave-v3"), `{"displayName":"Aave V3","chains":["Ethereum","Base"],"totalDataChart":[[1798070400,5]]}`, 1},
 		{"a place taken", "dexs-kind/Prop AMM/Goliath AMM", "Goliath AMM climbs to 3rd in Prop AMM volume on Ethereum, from 7th", protocolAddress("dexs", "goliath-amm"), `{"displayName":"Goliath AMM","chains":["Ethereum"],"totalDataChart":[[1798070400,5]]}`, 1},
-		{"a kind of DEX", "dexs-kinds//Weighted Pool AMM", "Weighted Pool AMM up 235 % in a week in DEX volume on Ethereum", "", "", 0},
 		{"no slug", "fees-list//../../x", "x up 40 % in a week in fees paid on Ethereum", "", "", 0},
 	} {
 		a := serve(t)
@@ -177,7 +177,13 @@ func TestACourseSaysWhichDayMadeTheChange(t *testing.T) {
 		{"no one day", flowCourse(daysOf(Count, 100, 100, 120, 90, 140, 130, 150, 95), courseDay, week),
 			Course{Shape: CourseSpread, Text: "No one day made this rise: it is spread over the days."}},
 		{"two days", flowCourse(daysOf(Count, 100, 100, 100, 600, 100, 700, 100, 100), courseDay, week),
+			Course{Shape: CourseSpread, Text: "No one day made all of this rise. The day furthest from usual was 18 December 2026, with 700, against 100 on a usual day of the four weeks before."}},
+		{"a day of a rise made on others too", flowCourse(daysOf(Count, 100, 150, 180, 170, 340, 190, 180, 95), courseDay, week),
+			Course{Shape: CourseSpread, Text: "No one day made all of this rise. The day furthest from usual was 17 December 2026, with 340, against 100 on a usual day of the four weeks before."}},
+		{"no day much of a rise", flowCourse(daysOf(Count, 100, 200, 180, 210, 110, 190, 180, 95), courseDay, week),
 			Course{Shape: CourseSpread, Text: "No one day made this rise: it is spread over the days."}},
+		{"two days of a fall", flowCourse(daysOf(Count, 100, 100, 100, 20, 100, 10, 100, 100), courseDay, week),
+			Course{Shape: CourseSpread, Text: "No one day made all of this fall. The day furthest from usual was 18 December 2026, with 10, against 100 on a usual day of the four weeks before."}},
 		{"days it does not hold", flowCourse(store.Series{Unit: Count, First: on(1), Values: usual}, courseDay, week), Course{}},
 		{"days that end before the finding's", flowCourse(daysOf(Count, 100, 100, 800), courseDay.AddDate(0, 0, 1), week), Course{}},
 		{"nothing the week before", flowCourse(daysOf(Count, 0, 5, 5, 5, 5, 5, 5, 5), courseDay, week), Course{}},

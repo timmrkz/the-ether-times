@@ -486,7 +486,7 @@ func numbersText(s store.Story, items map[string]store.Item, names map[int64]Sou
 	if first, rest, ok := strings.Cut(lines, "\n"); ok && researched {
 		give = []yield{{text: rest, lines: true}, {text: first}}
 	}
-	return "The story's numbers, its findings of dashboards, each with its day:\n\n" + lines + "\n" + courseText(s), give
+	return "The story's numbers, its findings of dashboards, each with its day:\n\n" + lines + "\n" + courseText(s) + whoText(s), give
 }
 
 // courseText is how the number of s moved day by day, worked out by the
@@ -501,6 +501,50 @@ func courseText(s store.Story) string {
 		return "How the number moved, worked out from its daily values, so it is as sure as the number itself:\n" + found.Course + "\n\n"
 	}
 	return ""
+}
+
+// whoText is who made the number of s move, see store.Research.Who, read by
+// the drafting and the fact check as courseText is. The chain's own page said
+// it of ZKsync Era on 27 December 2026, and of its four drafts one said "One
+// account completed 12,000 transactions": the page was read into facts, and
+// 30 of all the facts went to the drafts.
+func whoText(s store.Story) string {
+	if found := s.Found(); found != nil && found.Who != "" {
+		return "Who moved the number, worked out by the app from the source of the number itself, so it is as sure as that. Addresses are cut short:\n" + found.Who + "\n\n"
+	}
+	return ""
+}
+
+// whoRule is what the drafting of a data story is told where whoText says who
+// moved its number, as the user asked on 27 December 2026: a number alone
+// means nothing. Why they did it is told only where a source says so.
+const whoRule = "Every draft names who moved the number, as given above: the name, or the address cut short exactly as it stands there, with what it did and how much. " +
+	"What says about says about in the draft too. Why they did it is told only where a source's own words say so.\n"
+
+// NoStoryYet says research on s, a story told from numbers alone, looked for
+// who moved its number and found nobody worth naming, and no page says why it
+// moved, so no drafts are written by themselves, as the user chose on 27
+// December 2026: "the numbers themselves by themselves are meaningless". His
+// note is a story of its own where it says something, or asks something the
+// sources answer. Write still writes, since he then asks for it.
+func NoStoryYet(s store.Story, items map[string]store.Item) bool {
+	found := heeded(s)
+	if found == nil || !found.Nobody || !DataStory(s, items) {
+		return false
+	}
+	if _, ok := found.Why(); ok {
+		return false
+	}
+	asks := false
+	for _, q := range found.Questions {
+		if !q.Asked() {
+			continue
+		}
+		if asks = true; answered(found, q) {
+			return false
+		}
+	}
+	return asks || strings.TrimSpace(s.Note) == ""
 }
 
 // courseRule is what the drafting of a data story whose course is known

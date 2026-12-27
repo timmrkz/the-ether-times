@@ -242,6 +242,67 @@ func TestAChainsFindingSaysWhoMadeItsTransactions(t *testing.T) {
 	}
 }
 
+// Who made the change goes to the drafts as the app writes it, addresses cut
+// short: each account that made a tenth of it, with what it did, and a contract
+// a source has a name for. A contract with no name that many small accounts
+// called, and a common token, are nobody worth naming, and a chain that gave
+// no answer says neither.
+func TestWhoMovedANumberIsSaidForTheDrafts(t *testing.T) {
+	t.Parallel()
+	since := func(added func(n int64) []madeTx) madeUp {
+		return madeUp{func(n int64, at time.Time) []madeTx {
+			if at.Before(moveBegan) {
+				return []madeTx{usual(n)}
+			}
+			return append([]madeTx{usual(n)}, added(n)...)
+		}}
+	}
+	for _, tc := range []struct {
+		name   string
+		chain  madeUp
+		want   []string
+		nobody bool
+	}{
+		{"two accounts", since(func(n int64) []madeTx {
+			txs := []madeTx{{from: account("a", 1), to: account("b", 2), input: "0x33334444"}}
+			if n%2 == 0 {
+				txs = append(txs, madeTx{from: account("a", 2), to: account("c", 7), input: "0x11112222", moves: [][2]string{{account("d", n), account("e", 5)}}})
+			}
+			return txs
+		}), []string{
+			"In a sample of Fraxtal's blocks from 11 December to 17 December 2026: ",
+			"The account 0xa000…0001 sent about 300k transactions, against none in the earlier blocks read, ",
+			"In the blocks read 100 % of its transactions went to 0xb000…0002.",
+			"The account 0xa000…0002 sent about 150k transactions, ",
+			" different addresses, nearly all into one, 0xe000…0005.",
+		}, false},
+		{"a contract with a name", since(func(n int64) []madeTx {
+			return []madeTx{{from: account("3", n), to: account("b", 1), input: "0x7ccc3ebc"}}
+		}), []string{" transactions, against none in the earlier blocks read, called ScanVault (0xb000…0001), the name of its verified code on Sourcify, "}, false},
+		{"a contract with no name", since(func(n int64) []madeTx {
+			return []madeTx{{from: account("3", n), to: account("b", 2), input: "0x33334444"}}
+		}), nil, true},
+		{"a common token", since(func(n int64) []madeTx {
+			return []madeTx{{from: account("3", n), to: account("c", 7), input: "0x33334444"}}
+		}), nil, true},
+		{"moved otherwise", madeUp{func(n int64, _ time.Time) []madeTx { return []madeTx{usual(n)} }}, nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			it := store.Item{Kind: "finding", Place: "txcount/fraxtal", URL: "https://www.growthepie.com/fundamentals/transaction-count", Title: "Weekly transactions on Fraxtal up 100 % in a week", At: time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)}
+			b := Breakdown(context.Background(), breakdownClient(serveChain(t, tc.chain)), it)
+			if b.Nobody != tc.nobody || (b.Who != "") != (len(tc.want) > 0) || wholeAddress.MatchString(b.Who) {
+				t.Errorf("it ended %q, nobody %v, and says %q", b.Senders, b.Nobody, b.Who)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(b.Who, want) {
+					t.Errorf("it does not say %q:\n%s", want, b.Who)
+				}
+			}
+		})
+	}
+}
+
 // An account that empties many wallets into one, or pays many from one,
 // is told so, and one that trades is not.
 func TestWalletsEmptiedIntoOneAreTold(t *testing.T) {
@@ -369,8 +430,8 @@ func TestAPageCutShortSaysSoInTheLog(t *testing.T) {
 		return answers(address)
 	}
 	it := store.Item{Title: "Weekly transactions on Fraxtal up 100 % in a week", At: time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)}
-	if page, how := senders(ctx, breakdownClient(a), "growthepie.com", "txcount", "fraxtal", it, Course{}); how != "read in part" || !strings.Contains(page.Text, account("b", 1)) {
-		t.Errorf("it ended %q\n%s", how, page.Text)
+	if page, how := senders(ctx, breakdownClient(a), "growthepie.com", "txcount", "fraxtal", it, Course{}); how != "read in part" || !strings.Contains(page.page.Text, account("b", 1)) {
+		t.Errorf("it ended %q\n%s", how, page.page.Text)
 	}
 }
 
@@ -642,8 +703,8 @@ func TestAOneDayMoveIsHeldAgainstThatDay(t *testing.T) {
 	}{{1, "read"}, {9, "moved otherwise"}} {
 		w := windowsOf(store.Item{}, Course{Shape: CourseDay, Day: day, change: tc.change})
 		page, how := sendersPage(none, ask, chainNodes["mantle"], "Mantle", w, sample(2), sample(4), false, store.Item{Title: "Weekly operations on Mantle up 6 % in a week"})
-		if how != tc.want || how == "read" && !strings.HasPrefix(page.Text, "This is about one day, 5 December 2026, which made most of the rise, and not about the whole week. ") {
-			t.Errorf("a day the dashboard has up %v: it ended %q\n%s", tc.change, how, page.Text)
+		if how != tc.want || how == "read" && !strings.HasPrefix(page.page.Text, "This is about one day, 5 December 2026, which made most of the rise, and not about the whole week. ") {
+			t.Errorf("a day the dashboard has up %v: it ended %q\n%s", tc.change, how, page.page.Text)
 		}
 	}
 }
