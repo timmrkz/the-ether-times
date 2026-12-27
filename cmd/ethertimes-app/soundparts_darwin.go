@@ -6,16 +6,16 @@ package main
 
 #import <AVFAudio/AVFAudio.h>
 
-// soundDecoders asks macOS which decoders of sound it has, and waits for the
-// answer, which comes from AudioComponentRegistrar. It loads none of them,
-// opens no device and reads no microphone. It answers with how many there are.
-static int soundDecoders(void) {
+// soundPartsNamed asks macOS which audio parts it has, of every kind, and waits
+// for the answer. It loads none of them, opens no device and reads no
+// microphone. It answers with how many there are. Asked for decoders alone,
+// the kind WebKit wants to know about, macOS named none here, so nobody could
+// tell an answer from no answer.
+static int soundPartsNamed(void) {
 	@autoreleasepool {
 		@try {
-			// kAudioDecoderComponentType, the kind WebKit asks for.
-			AudioComponentDescription kind = {0};
-			kind.componentType = 'adec';
-			return (int)[[[AVAudioUnitComponentManager sharedAudioUnitComponentManager] componentsMatchingDescription:kind] count];
+			AudioComponentDescription every = {0};
+			return (int)[[[AVAudioUnitComponentManager sharedAudioUnitComponentManager] componentsMatchingDescription:every] count];
 		} @catch (NSException *exception) {
 			return -1;
 		}
@@ -24,5 +24,5 @@ static int soundDecoders(void) {
 */
 import "C"
 
-// askSounds waits for macOS to name its decoders of sound, see soundParts.
-func askSounds() int { return int(C.soundDecoders()) }
+// askSounds waits for macOS to name its audio parts, see soundParts.
+func askSounds() int { return int(C.soundPartsNamed()) }
