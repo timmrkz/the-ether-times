@@ -59,7 +59,7 @@ func TestAStoryIsAboutTheNamesOfItsHeadline(t *testing.T) {
 // written is how the 4,383 items of the user's report of 22 December
 // 2026 write a word: in how many in small letters and in how many with a
 // capital.
-func written(word string) (small, capital int) {
+func written(word string) ways {
 	n := map[string][2]int{
 		"world": {96, 32}, "swarm": {5, 2}, "another": {295, 21}, "sells": {22, 7}, "largest": {170, 6}, "creditor": {6, 1},
 		"genesis": {70, 11}, "trading": {364, 75}, "median": {38, 11}, "digital": {212, 87}, "galaxy": {0, 21}, "bitgo": {0, 12},
@@ -67,7 +67,7 @@ func written(word string) (small, capital int) {
 		"lighter": {3, 5}, "paying": {43, 5}, "russian": {0, 17}, "duma": {0, 7}, "prison": {10, 3}, "terms": {175, 5}, "rattle": {5, 19},
 		"draft": {111, 47}, "adjusts": {4, 6}, "pools": {120, 22}, "twocrypto": {0, 4}, "flaw": {40, 6}, "withdrawal": {60, 20}, "verifiable": {15, 3}, "inference": {11, 4}, "llamalend": {4, 6},
 	}[strings.ToLower(word)]
-	return n[0], n[1]
+	return ways{small: n[0], capital: n[1]}
 }
 
 // article is text as an article has it, whose end is the headlines of other
@@ -457,6 +457,82 @@ func TestResearchLeavesOutAnotherWorldThanTheStorys(t *testing.T) {
 	}
 }
 
+// A word of a sentence is a name by itself only with no name at its side,
+// none it is of and no number on it.
+func TestANameStandsByItselfOrIsAPartOfAnother(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		text string
+		want string
+	}{
+		{"This draft builds on ERC-8004 and on another ERC for agents.", "ERC:no ERC:yes"},
+		{"In the vote the Senate rejected the CLARITY Act in September.", "Senate:yes CLARITY:no Act:no September:yes"},
+		{"A pilot by the Bank of Japan and the Bank of the West runs now.", "Bank:no Japan:yes Bank:no West:yes"},
+		{"It runs on Base, Arbitrum and Optimism's mainnet since May.", "Base:yes Arbitrum:yes Optimism:yes May:yes"},
+		// A headline has every word with a capital, and too short a line says
+		// nothing either, nor does the first word of a sentence.
+		{"Bank Of Japan Links Its Ledger", ""},
+		{"See the ERC page.", ""},
+		{"Coinbase will open it next week.", ""},
+	} {
+		var got []string
+		for name, alone := range namesIn(c.text) {
+			got = append(got, name+":"+map[bool]string{true: "yes", false: "no"}[alone])
+		}
+		if strings.Join(got, " ") != c.want {
+			t.Errorf("%q names %q, want %q", c.text, got, c.want)
+		}
+	}
+}
+
+// ercs is an archive whose items name ERC as the items of the report of 27
+// December 2026 do, nearly always with a number, and Kleros by itself.
+func ercs() *Archive {
+	var out []store.Item
+	for n := range 30 {
+		out = append(out, store.Item{ID: fmt.Sprint("e", n), URL: fmt.Sprintf("https://news.example/%d", n), Title: "A look at standards",
+			Text: fmt.Sprintf("Its authors say that ERC-%d helps wallets. They wrote that the court of Kleros could use it.", 8000+n)})
+	}
+	return ArchiveFrom(slices.Values(briefs(out)), nil)
+}
+
+// A word that is only ever a part of names tells no page of the story: for
+// one draft ERC every page on any ERC was read, and the drafts told why
+// another was written as the reason of this one, report of 27 December
+// 2026. A story that has no name but such a word keeps it.
+func TestAPartOfNamesTellsNoPageOfTheStory(t *testing.T) {
+	t.Parallel()
+	const own, other = "https://forum.example/t/swarm-meeting-protocol", "https://news.example/erc-8547"
+	it := store.Item{ID: "a", URL: own, Title: "Draft ERC: Swarm Meeting Protocol for open meetings", Text: "This draft ERC says how agents hold a meeting. The Swarm Meeting Protocol keeps its minutes."}
+	s := store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}
+	read := pages{
+		own:   {Title: it.Title, Text: it.Text, Links: []string{other}},
+		other: {Title: "ERC-8547: Attestations of agents", Text: "ERC-8004 gives agents an identity, but no standard way to prove their own history."},
+	}
+	for _, c := range []struct {
+		archive *Archive
+		want    []string
+	}{
+		{ercs(), []string{own}},
+		// Nothing says how others write ERC, so it may be the story's name.
+		{nil, []string{own, other}},
+	} {
+		res, given := aboutIn(t, s, []store.Item{it}, read, nil, 1, c.archive)
+		if !slices.Equal(given, c.want) {
+			t.Errorf("the model read %q, want %q", given, c.want)
+		}
+		if told := slices.ContainsFunc(res.Facts, func(f store.Fact) bool { return f.Page == other }); told != (len(c.want) > 1) {
+			t.Errorf("facts %+v, want one of the other ERC: %v", res.Facts, len(c.want) > 1)
+		}
+	}
+	if got := subjectOf("Every ERC gets a number", "Now every ERC gets a number.", false, ercs().usage); !slices.Contains(got.names, "ERC") {
+		t.Errorf("a story on every ERC is about %q, want ERC", got.names)
+	}
+	if got := subjectOf("Kleros writes an ERC", "The court of Kleros writes an ERC.", false, ercs().usage); !slices.Equal(got.names, []string{"Kleros"}) {
+		t.Errorf("a story on Kleros is about %q, want Kleros alone", got.names)
+	}
+}
+
 // A question of the note on Swarm and Ethereum is about Swarm: nearly
 // every page names Ethereum, and 10 of other news were read for one. One
 // on Ethereum alone keeps the pages read for it, and no others.
@@ -785,8 +861,16 @@ func FuzzSubject(f *testing.F) {
 	f.Add("bopAMM up 289 % in a week", "Volume of bopAMM rose.", true)
 	f.Add("Sky\u2019s vault lost $2.66B", "\xff\u0130 -- \u2019", false)
 	f.Fuzz(func(t *testing.T, headline, text string, finding bool) {
-		// Every other word is an everyday one.
-		s := subjectOf(headline, text, finding, func(w string) (small, capital int) { return 2 * (len(w) % 2), 2 })
+		for name := range namesIn(text) {
+			if name == "" {
+				t.Errorf("%q writes a name of no letters", text)
+			}
+		}
+		// Every other word is an everyday one, and every third is only ever
+		// a part of names.
+		s := subjectOf(headline, text, finding, func(w string) ways {
+			return ways{small: 2 * (len(w) % 2), capital: 2, named: oftenNamed, alone: oftenNamed * (len(w) % 3)}
+		})
 		if slices.Contains(slices.Concat(s.names, s.plain, s.beside), "") {
 			t.Errorf("%q is about nothing named, %q, %q beside %q", headline, s.names, s.plain, s.beside)
 		}

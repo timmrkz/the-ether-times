@@ -622,3 +622,40 @@ model, and every pass takes about the same time, 38 ms on the user's Mac.
 
 So nothing was built. It is worth another look only without a helper
 model, or for an answer that is mostly empty space.
+
+## Later: a word that only stands beside names is no name
+
+27 December 2026. The drafts of a story on one draft ERC gave a false reason:
+the one another standard, ERC-8547, gives for itself. The app took ERC for a
+name of the story, so every page on any ERC counted as about it, and ten
+pages of other standards were read.
+
+- How other news writes a word says this too. The archive counts how often a
+  word is a name in a sentence, and how often it is one by itself, with no name
+  at its side, none it is of and no number on it. One that stands by itself in
+  less than one in six is a part of names, and no page is about the story for
+  it alone. No list of words is kept.
+- It is counted in sentences only, since a headline writes every word with a
+  capital, and only where a word is a name 20 times or more.
+- The whole name still counts, Tornado Cash, and so do its other words, the
+  Japan of the Bank of Japan. A story with no name but such a word keeps it.
+
+| Word | Names in the report | By itself |
+| --- | ---: | ---: |
+| South | 88 | 0 % |
+| Tornado | 31 | 3 % |
+| Act | 190 | 7 % |
+| ERC | 223 | 10 % |
+| Bank | 188 | 13 % |
+| EIP | 1329 | 14 % |
+| PancakeSwap | 35 | 20 % |
+| Korea | 132 | 29 % |
+| Aave | 249 | 38 % |
+| Coinbase | 364 | 78 % |
+
+Tried on the 145 stories of the report of 27 December that had been
+researched: the names of 22 change, each by losing a word like these.
+
+What was tried first and not built: leaving out every fact of a page that
+names a thing the story never does. On 110 pages of 25 to 27 December it left
+out 12, and about half of them belonged to their story.
