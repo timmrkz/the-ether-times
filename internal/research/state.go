@@ -350,7 +350,7 @@ func (st *state) numbers(ctx context.Context, numbers func(context.Context, stor
 	if b.Course.Text != "" || !st.again {
 		st.res.Course, st.res.CourseDay = b.Course.Text, b.Course.Day
 	}
-	if b.Who != "" || b.Nobody || !st.again {
+	if b.Who+b.Nobody != "" || !st.again {
 		st.res.Who, st.res.Nobody = b.Who, b.Nobody
 	}
 	st.day = st.res.CourseDay

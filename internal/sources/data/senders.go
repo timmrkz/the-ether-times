@@ -572,11 +572,11 @@ const (
 )
 
 // sendersSaid is what the blocks of a chain say: the page of it, and of that
-// who made the change, for the drafts, see Behind.Who, empty where nobody
-// worth naming did.
+// who made the change, for the drafts, see Behind.Who, or what they show where
+// nobody worth naming did, see Behind.Nobody.
 type sendersSaid struct {
-	page store.Linked
-	who  string
+	page        store.Linked
+	who, nobody string
 }
 
 // senders says who made the change of the finding it of a chain and what
@@ -786,9 +786,12 @@ func sendersPage(get func(string) ([]byte, error), ask nodeAsk, c chainNode, nam
 	if !up {
 		at, way = less, "fell"
 	}
-	var who string
+	in := "In a sample of " + name + "'s blocks " + w.said(w.now) + ": "
+	var who, nobody string
 	if s := whoSaid(names, side, m, at, single, moved, way); s != "" {
-		who = "In a sample of " + name + "'s blocks " + w.said(w.now) + ": " + s
+		who = in + s
+	} else if names.whole {
+		nobody = in + nobodySaid(names, m, at, callers, way)
 	}
 	first := slices.Concat(more, less, single)
 	if !up {
@@ -802,25 +805,42 @@ func sendersPage(get func(string) ([]byte, error), ask nodeAsk, c chainNode, nam
 		URL:   link,
 		Title: "Who made the " + m.moved + " on " + name + ", from its own blocks",
 		Text:  b.String(),
-	}, who}, sendersRead
+	}, who, nobody}, sendersRead
 }
 
 // whoSaid is who made the change, for the drafts: the contracts a source has
 // a name for, and the accounts that made a tenth of it each, with what they
-// did. It is "" where there is neither: a contract nobody has a name for says
-// nothing of who called it, and that the token of half a chain was called more
-// is no news of it.
+// did, then how much of it they made together, since the rest is not known. It
+// is "" where there is neither: a contract nobody has a name for says nothing
+// of who called it, and that the token of half a chain was called more is no
+// news of it. One larger than everybody named is told by its address, or the
+// largest would be left out without a word.
 func whoSaid(n calledNames, s sampled, m said, contracts, accounts []part, moved []string, way string) string {
 	var out []string
 	known := len(accounts) > 0
+	shares, largest := [2]float64{}, 0.0
 	for _, a := range contracts {
 		if n.named(a.address) {
 			known = known || n.tokens[a.address] == ""
-			out = append(out, fmt.Sprintf("%s, called %s, %s of all that %s.", m.against(a), n.called(a.address), percent(a.share), way))
+			largest = max(largest, a.share)
 		}
 	}
 	if !known {
 		return ""
+	}
+	for _, a := range accounts {
+		largest = max(largest, a.share)
+	}
+	for _, a := range contracts {
+		switch {
+		case n.named(a.address):
+			out = append(out, fmt.Sprintf("%s, called %s, %s of all that %s.", m.against(a), n.briefly(a.address), percent(a.share), way))
+		case a.share > largest:
+			out = append(out, fmt.Sprintf("%s, called a contract no source has a name for, %s, %s of all that %s.", m.against(a), a.address, percent(a.share), way))
+		default:
+			continue
+		}
+		shares[0] += a.share
 	}
 	for i, a := range accounts {
 		line := fmt.Sprintf("The account %s sent %s, %s of all that %s.", a.address, m.against(a), percent(a.share), way)
@@ -831,9 +851,49 @@ func whoSaid(n calledNames, s sampled, m said, contracts, accounts []part, moved
 			line += " " + n.did(s, a.address)
 		}
 		out = append(out, line)
+		shares[1] += a.share
 	}
-	for i, l := range out {
-		// Each begins in English words of the app's own.
+	// What an account sent is counted at the contract it called too, so the
+	// two are no sum.
+	made := max(shares[0], shares[1])
+	switch {
+	case made < kindMade:
+		out = append(out, fmt.Sprintf("That is a part of the %s, about %s, and not what made most of it: who made the rest is not known.", m.moved, percent(made)))
+	case made < 0.9:
+		out = append(out, fmt.Sprintf("That is most of the %s, about %s. Who made the rest is not known.", m.moved, percent(made)))
+	}
+	return sentences(out)
+}
+
+// nobodySaid is what the blocks show where nobody worth naming made the
+// change, for the user to judge: how many accounts did, and what they called.
+func nobodySaid(n calledNames, m said, contracts, callers []part, way string) string {
+	var out []string
+	if len(callers) > 0 {
+		sum := 0.0
+		for _, a := range callers {
+			sum += a.share
+		}
+		out = append(out, fmt.Sprintf("%s surely sent %s than before, %s of all that %s, and none of them a tenth of the %s.", accountsSaid(len(callers)), m.more, percent(sum), way, m.moved))
+	}
+	for _, a := range contracts {
+		called := n.briefly(a.address)
+		if !n.named(a.address) {
+			called = "a contract no source has a name for, " + a.address
+		}
+		out = append(out, fmt.Sprintf("%s, called %s, %s of all that %s.", m.against(a), called, percent(a.share), way))
+	}
+	if len(out) == 0 {
+		return "No account and no contract stands out."
+	}
+	return sentences(out)
+}
+
+// sentences joins lines of the app's own words, each with a capital and its
+// addresses cut short.
+func sentences(lines []string) string {
+	out := make([]string, len(lines))
+	for i, l := range lines {
 		out[i] = cutAddresses(strings.ToUpper(l[:1]) + l[1:])
 	}
 	return strings.Join(out, " ")
@@ -975,20 +1035,20 @@ func functionsOf(s sampled, address string) map[string]int {
 const growthepieLabels = "https://api.growthepie.com/v1/labels/full.json"
 
 // labelsOf is what growthepie's labels say of the addresses of a chain,
-// each in the words of the page, for those it has a name of. The answer is
-// untrusted.
-func labelsOf(get func(string) ([]byte, error), chain int64, addresses []string) map[string]string {
-	out := map[string]string{}
+// each in the words of the page, for those it has a name of, and whether it
+// answered. The answer is untrusted.
+func labelsOf(get func(string) ([]byte, error), chain int64, addresses []string) (out map[string]string, answered bool) {
+	out = map[string]string{}
 	if len(addresses) == 0 {
-		return out
+		return out, true
 	}
 	body, err := get(growthepieLabels)
 	if err != nil {
-		return out
+		return out, false
 	}
 	t, at, ok := readTable(body, "address", "chain_id", "name", "owner_project_clear", "usage_category")
 	if !ok {
-		return out
+		return out, false
 	}
 	on := fmt.Sprintf("eip155:%d", chain)
 	for _, r := range t.Data.Rows {
@@ -998,25 +1058,36 @@ func labelsOf(get func(string) ([]byte, error), chain int64, addresses []string)
 			continue
 		}
 		name := word(2)
-		if name == "" {
+		if !labelName.MatchString(name) {
 			continue
 		}
-		if project := word(3); project != "" {
+		if project := word(3); labelName.MatchString(project) {
 			name += " of " + project
 		}
 		name += " (" + address + "), as growthepie labels it"
 		if kind := strings.ReplaceAll(word(4), "_", " "); kind != "" {
-			name += ", under " + kind
+			name += labelKind + kind
 		}
 		out[address] = name
 	}
-	return out
+	return out, true
 }
+
+// labelKind stands before the kind of use a label gives, which a draft has no
+// use for, see briefly.
+const labelKind = ", under "
+
+// labelName is the form of a label, with no link in it: 12 of the 5,691 names and
+// projects of 27 December 2026 had another.
+var labelName = regexp.MustCompile(`^[\p{L}\p{N}](?:[\p{L}\p{N}_ .,'&+()#|-]|/[A-Z]){0,59}$`)
 
 // calledNames is what free sources call the contracts and calls told.
 type calledNames struct {
 	tokens, functions, labels map[string]string
 	code                      map[string]sourcifyCode
+	// whole says every source answered for every contract asked about, so one
+	// without a name here has none there.
+	whole bool
 }
 
 // namesFor reads the names of the contracts the page tells: those the
@@ -1047,14 +1118,21 @@ func namesFor(get func(string) ([]byte, error), c chainNode, s sampled, top, wha
 		}
 	}
 	code := make([]sourcifyCode, min(len(ask), traceCode))
+	// Those of what are asked first, and they are no more than traceCode.
+	answered := make([]bool, len(code)+2)
 	var wg sources.Group
-	wg.Go(func() { n.tokens = tokenSymbols(get, c.coins, ask) })
-	wg.Go(func() { n.labels = labelsOf(get, c.id, ask) })
+	wg.Go(func() { n.tokens, answered[len(code)] = tokenSymbols(get, c.coins, ask) })
+	wg.Go(func() { n.labels, answered[len(code)+1] = labelsOf(get, c.id, ask) })
 	wg.Go(func() { n.functions = signatures(get, "function", functions) })
 	for i := range code {
-		wg.Go(func() { code[i], _ = codeOf(get, c.id, ask[i]) })
+		wg.Go(func() {
+			var missing bool
+			code[i], missing = codeOf(get, c.id, ask[i])
+			answered[i] = missing || code[i].name() != ""
+		})
 	}
 	wg.Wait()
+	n.whole = !slices.Contains(answered, false)
 	for i, k := range code {
 		if k.name() != "" {
 			n.code[ask[i]] = k
@@ -1095,6 +1173,12 @@ func (n calledNames) called(address string) string {
 		return s
 	}
 	return address
+}
+
+// briefly is called without the kind of use a label has.
+func (n calledNames) briefly(address string) string {
+	s, _, _ := strings.Cut(n.called(address), labelKind)
+	return s
 }
 
 // did is what the transactions of an account did, by where they went and
@@ -1286,7 +1370,7 @@ func outcomesText(ask nodeAsk, get func(string) ([]byte, error), c chainNode, be
 	}
 	list := mostFirst(tokens)
 	list = list[:min(len(list), traceTokens)]
-	symbols := tokenSymbols(get, c.coins, list)
+	symbols, _ := tokenSymbols(get, c.coins, list)
 	var said []string
 	for _, a := range list {
 		if s := symbols[a]; s != "" && !slices.Contains(said, s) && float64(tokens[a]) >= 0.05*float64(share) {

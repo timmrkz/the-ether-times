@@ -226,14 +226,15 @@ describe("the research at the foot of the pane", () => {
   // Why the app moved a story to Rejected by itself, as Tim asked on 25
   // December 2026 after a hack of January came as new: the closed
   // line says it, and in the list it stands over all else its run found.
-  test("says a number has no story yet, until a later run finds one", () => {
-    const run = { n: 1, start: at(13, 0), pages: [], steps: [{ what: "story", words: "Who moved the number, or why did it move?", at: at(13, 4) }] };
+  test("says a number has no story yet, until a later run or Write", () => {
+    const run = { n: 1, start: at(13, 0), pages: [], steps: [{ what: "story", words: "Who moved the number, or why did it move?", answer: "17 accounts sent more.", at: at(13, 4) }] };
     const closed = { researching: false, place: 0, drafting: false };
     expect(line({ at: at(13, 5), runs: [run] }, closed, today)).toEqual(["Research", "No story yet", "13:05"]);
-    expect(history({ at: at(13, 5), runs: [run] }, undefined, today).map((r) => [r.kind, r.words])).toEqual([
-      ["asked", "Who moved the number, or why did it move?"],
-      ["nothing", "No story yet"],
-      ["start", "Research run 1"],
+    expect(line({ at: at(13, 5), runs: [run] }, { ...closed, written: true }, today)).toEqual(["Research", "1 run", "13:05"]);
+    expect(history({ at: at(13, 5), runs: [run] }, undefined, today).map((r) => [r.kind, r.words, r.whole ?? ""])).toEqual([
+      ["asked", "Who moved the number, or why did it move?", ""],
+      ["nothing", "No story yet", "17 accounts sent more."],
+      ["start", "Research run 1", ""],
     ]);
     expect(line({ at: at(13, 9), runs: [{ n: 2, start: at(13, 6), pages: [] }, run] }, closed, today)).toEqual(["Research", "2 runs", "last 13:09"]);
   });

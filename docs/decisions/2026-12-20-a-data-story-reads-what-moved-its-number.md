@@ -348,9 +348,16 @@ in it.
   alone made a tenth of the change, or a contract a source has a name for.
   A contract with no name that many small accounts called is not, and a
   token everybody moves makes no story by itself.
-- `Research.Nobody` is said only when the blocks were read whole and named
-  nobody. A chain with no node, a page cut short or a number that moved
-  otherwise says neither, and its drafts are written as before.
+- How much of the change those named made is said with them, and that the
+  rest is not known. ZKsync Era's two accounts made 20 % of its rise, and
+  told as who moved the number they would be a reason that is not true. A
+  contract with no name is told too where it is larger than all of them. The
+  counts are vouched for, the names others gave a contract are not.
+- `Research.Nobody` is said only when every source of names answered and
+  none named anybody, and it holds what there was to see, a click away in
+  the line of research. A chain with no node, a source that is down, a page
+  cut short, a number that moved otherwise or a look for the reason that
+  failed says nothing, and the drafts are written as before.
 - A story of numbers alone with `Nobody` has no story yet, `NoStoryYet`: no
   draft is written and the line of research says so. It still has one when a
   page gave a reason, when a question of the user's note was answered, or
@@ -360,9 +367,10 @@ in it.
   DefiLlama's days of each, on Ethereum alone, and said only when the days
   give the change the title tells. RFQ's 219 % was PancakeSwap X, $1.66
   million of its $1.88 million on 22 December 2026. The Weighted Pool AMMs'
-  235 % was Balancer V2. That takes 0.5 to 1 s of a research.
+  235 % was Balancer V2. That takes 0.5 to 1.2 s of a research.
 - Tried on the chains of 12 to 27 December: ZKsync Era, Fraxtal and Arbitrum
   One name somebody, Ink on two days, Gnosis Chain and ZKsync Era's active
   addresses name nobody.
-- A change spread over the days names its largest day where that was a
-  third of the change or more: ZKsync Era's 18 December was about half.
+- A change of any flow spread over the days names its highest day, or its
+  lowest in a fall, where that was a third of the change or more: ZKsync
+  Era's 18 December was about half.

@@ -22,7 +22,7 @@ func TestAStoryIsDraftedWithAndWithoutWhoMovedItsNumber(t *testing.T) {
 		read   []string
 	}{
 		{"somebody", data.Behind{Who: somebody, Course: data.Course{Text: "One day."}}, Told, []string{"/It rose.", somebody + "/One day."}},
-		{"nobody", data.Behind{Nobody: true}, Whole, nil},
+		{"nobody", data.Behind{Nobody: "Many small ones did."}, Whole, nil},
 		{"not known", data.Behind{Senders: "no answer"}, Told, []string{"/It rose.", "/It rose."}},
 	} {
 		st, brief := opened(t)

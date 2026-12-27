@@ -15,6 +15,8 @@ export interface Now {
   researching: boolean;
   place: number;
   drafting: boolean;
+  // The story has drafts.
+  written?: boolean;
   live?: Live;
 }
 
@@ -34,7 +36,8 @@ const dayOf = (t: Date): string => t.toLocaleDateString("en-GB", { day: "numeric
 // research it never had. Old news says so in place of the runs, Research ·
 // 8 January 2026, old news · 13:09, since the app moved it to Rejected and
 // this is why, and so does a run that wrote no drafts, since it found neither
-// who moved the number nor why, as Tim chose on 27 December 2026.
+// who moved the number nor why, as Tim chose on 27 December 2026, until Write
+// wrote them.
 export function line(r: ResearchLine | undefined, s: Now, now: Date = new Date()): string[] {
   const runs = r?.runs.length ?? 0;
   if (s.researching && s.place > 0) return ["Research", inLine(s.place)];
@@ -43,7 +46,7 @@ export function line(r: ResearchLine | undefined, s: Now, now: Date = new Date()
   const at = r.at && Date.parse(r.at) > 0 ? when(r.at, now) : "";
   const old = r.runs.flatMap((run) => run.steps ?? []).find((s) => s.what === "when" && s.found)?.short;
   if (old) return ["Research", old, ...(at ? [at] : [])];
-  if (r.runs[0]?.steps?.some((s) => s.what === "story")) return ["Research", noStory, ...(at ? [at] : [])];
+  if (!s.written && r.runs[0]?.steps?.some((s) => s.what === "story")) return ["Research", noStory, ...(at ? [at] : [])];
   if (runs === 1) return ["Research", "1 run", ...(at ? [at] : [])];
   return ["Research", `${runs} runs`, ...(at ? [`last ${at}`] : [])];
 }
@@ -199,7 +202,7 @@ export function history(r: ResearchLine | undefined, live?: Live, now: Date = ne
       last = `${s.what} ${asked}`;
       if (s.found) row("found", at(s.at), s.short || s.answer || (s.what === "check" ? "Checked" : "Found"), s.link, "", { answer: true, whole: s.answer ?? "", question: s.asked ? (s.words ?? "") : "" });
       else if (s.failed) row("failed", at(s.at), s.short || (s.what === "background" ? "Could not be written" : "Could not be looked for"), "", "", { answer: true });
-      else if (s.what === "story") row("nothing", at(s.at), noStory, "", "", { answer: true });
+      else if (s.what === "story") row("nothing", at(s.at), noStory, "", "", { answer: true, whole: s.answer ?? "" });
       // A sentence of the drafts no source says, the whole of it a click away.
       else row("nothing", at(s.at), s.answer ? `Not found: ${s.answer}` : "Not found", "", "", { answer: true, whole: s.answer ?? "" });
     }

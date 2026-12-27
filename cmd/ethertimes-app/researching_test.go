@@ -422,7 +422,7 @@ func TestAStoryWithNothingToTellGetsNoDrafts(t *testing.T) {
 				b.Items[i].Kind = "finding"
 			}
 			for i := range b.Stories {
-				b.Stories[i].Research = &istore.Research{Nobody: true, Core: b.Stories[i].Headline}
+				b.Stories[i].Research = &istore.Research{Nobody: "Many small ones did.", Core: b.Stories[i].Headline}
 			}
 		}},
 	} {

@@ -127,7 +127,7 @@ func TestADraftingPassesOverAWordlessStory(t *testing.T) {
 			b.Stories[i].State = store.StateBrief
 			// Research found nobody who moved the number of the third.
 			if b.Stories[i].Headline == "Fees up 40 % in a week" {
-				b.Stories[i].Research = &store.Research{Runs: 1, Nobody: true}
+				b.Stories[i].Research = &store.Research{Runs: 1, Nobody: "Many small ones did."}
 				k := slices.IndexFunc(b.Items, func(it store.Item) bool { return it.ID == b.Stories[i].Items[0] })
 				b.Items[k].Kind = "finding"
 			}

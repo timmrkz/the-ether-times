@@ -272,7 +272,7 @@ func TestADraftIsWrittenFromWhoMovedTheNumber(t *testing.T) {
 	}{
 		{"known", store.Research{Who: who}, []string{"f"}, true, true},
 		{"known beside news", store.Research{Who: who, Facts: []store.Fact{{ID: 1, Says: "ZKsync Era is a rollup.", Page: "https://docs.zksync.io", Kind: "docs"}}}, []string{"f", "n"}, true, false},
-		{"not known", store.Research{Nobody: true}, []string{"f"}, false, false},
+		{"not known", store.Research{Nobody: "Many small ones did."}, []string{"f"}, false, false},
 	} {
 		s := store.Story{ID: "d", Items: c.items, Headline: items["f"].Title, Research: &c.research}
 		draft := DraftAsk(s, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil).User
@@ -303,14 +303,16 @@ func TestANumberNobodyMovedHasNoStoryYet(t *testing.T) {
 		items    []string
 		want     bool
 	}{
-		{"nobody", &store.Research{Nobody: true, Facts: fact}, "", []string{"f"}, true},
+		{"nobody", &store.Research{Nobody: "Many small ones did.", Facts: fact}, "", []string{"f"}, true},
 		{"never researched", nil, "", []string{"f"}, false},
 		{"not looked for", &store.Research{Facts: fact}, "", []string{"f"}, false},
-		{"with a reason", &store.Research{Nobody: true, Facts: fact, Bridges: []store.Bridge{{Reason: true, Fact: 1}}}, "", []string{"f"}, false},
-		{"a note no page answers", &store.Research{Nobody: true, Facts: fact, Note: "why?", Questions: asked()}, "why?", []string{"f"}, true},
-		{"a note a page answers", &store.Research{Nobody: true, Facts: fact, Note: "why?", Questions: asked(1)}, "why?", []string{"f"}, false},
-		{"a note that tells the story", &store.Research{Nobody: true, Facts: fact}, "A campaign of a wallet began.", []string{"f"}, false},
-		{"news with a number", &store.Research{Nobody: true, Facts: fact}, "", []string{"f", "n"}, false},
+		{"with a reason", &store.Research{Nobody: "Many small ones did.", Facts: fact, Bridges: []store.Bridge{{Reason: true, Fact: 1}}}, "", []string{"f"}, false},
+		{"a look for the reason that failed", &store.Research{Nobody: "Many small ones did.", Ran: []store.Ran{{}, {Steps: []store.Step{{What: store.StepReason, Failed: true}}}}}, "", []string{"f"}, false},
+		{"a look of a run before that failed", &store.Research{Nobody: "Many small ones did.", Ran: []store.Ran{{Steps: []store.Step{{What: store.StepReason, Failed: true}}}, {}}}, "", []string{"f"}, true},
+		{"a note no page answers", &store.Research{Nobody: "Many small ones did.", Facts: fact, Note: "why?", Questions: asked()}, "why?", []string{"f"}, true},
+		{"a note a page answers", &store.Research{Nobody: "Many small ones did.", Facts: fact, Note: "why?", Questions: asked(1)}, "why?", []string{"f"}, false},
+		{"a note that tells the story", &store.Research{Nobody: "Many small ones did.", Facts: fact}, "A campaign of a wallet began.", []string{"f"}, false},
+		{"news with a number", &store.Research{Nobody: "Many small ones did.", Facts: fact}, "", []string{"f", "n"}, false},
 	} {
 		if got := NoStoryYet(store.Story{ID: "s", Items: c.items, Note: c.note, Research: c.research}, items); got != c.want {
 			t.Errorf("%s: no story yet is %v, want %v", c.name, got, c.want)

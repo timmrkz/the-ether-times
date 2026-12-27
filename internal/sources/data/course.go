@@ -278,8 +278,12 @@ func flowCourse(s store.Series, at time.Time, days int) Course {
 	// and "spread over the days" told nobody to look there.
 	off := over(now, up)
 	if i := slices.Index(off, slices.Max(off)); off[i] >= dayMuch*math.Abs(change) && (now[i] >= 2*usual || now[i] <= usual/2) {
-		text = fmt.Sprintf("No one day made all of this %s. The day furthest from usual was %s, with %s, against %s on a usual day of the four weeks before.",
-			move, longDay(at, week-1-i), amount(now[i], s.Unit), amount(usual, s.Unit))
+		end := "highest"
+		if !up {
+			end = "lowest"
+		}
+		text = fmt.Sprintf("No one day made all of this %s. The %s day was %s, with %s, against %s on a usual day of the four weeks before.",
+			move, end, longDay(at, week-1-i), amount(now[i], s.Unit), amount(usual, s.Unit))
 	}
 	return Course{Shape: CourseSpread, Text: text}
 }

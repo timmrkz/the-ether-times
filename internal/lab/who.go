@@ -24,7 +24,7 @@ var who = Test{
 	Does:  "Asks for each of 5 past data stories who moved its number, and writes its drafts without it and with it, from the research it has and not from your note. Your stories stay as they are.",
 	Costs: "Costs nothing.", Seconds: 150,
 	Says: Words{Told: "Written", Whole: "No story yet"}, Head: "Who moved it",
-	Means: "Written is a story with drafts before and after, under the table. No story yet is one whose number nobody worth naming moved, so nothing is written.",
+	Means: "Written is a story with drafts before and after, under the table, After also with the days of the number read again. Each way is written once, so a small difference may be chance. No story yet is one whose number nobody worth naming moved, so nothing is written.",
 	Cases: []Case{
 		{No: 1, Brief: "2026-12-27", Story: "c485f211bb0aeea1"},
 		{No: 2, Brief: "2026-12-27", Story: "2e2b920f767e77ab"},
@@ -45,7 +45,7 @@ func tryWho(ctx context.Context, l *Lab, a Asked) (Outcome, error) {
 	// would be tried as no new one is.
 	a.Story.Note = ""
 	before, after := *a.Story.Research, *a.Story.Research
-	before.Who, before.Nobody = "", false
+	before.Who, before.Nobody = "", ""
 	after.Who, after.Nobody = b.Who, b.Nobody
 	if b.Course.Text != "" {
 		after.Course, after.CourseDay = b.Course.Text, b.Course.Day
@@ -53,7 +53,7 @@ func tryWho(ctx context.Context, l *Lab, a Asked) (Outcome, error) {
 	o := Outcome{Came: Told, Said: b.Who}
 	if s := a.Story; b.Who == "" {
 		if s.Research = &after; stories.NoStoryYet(s, items) {
-			return Outcome{Came: Whole, Said: "Nobody worth naming"}, nil
+			return Outcome{Came: Whole, Said: b.Nobody}, nil
 		}
 		o.Said = "Not known: " + b.Senders
 	}

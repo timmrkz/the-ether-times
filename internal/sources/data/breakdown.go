@@ -74,12 +74,12 @@ type Behind struct {
 	Pages   []store.Linked
 	// Who is who made the number move, in whole sentences with the numbers,
 	// accounts and contracts by their address cut short, as people write
-	// them: for the drafts as it stands, see store.Research.Who. Nobody says
-	// it was looked for whole and nobody worth naming did: many small
-	// accounts, or a contract nothing has a name for. Both are empty where the
-	// app has nowhere to look, or got no answer.
-	Who    string
-	Nobody bool
+	// them: for the drafts as it stands, see store.Research.Who. Nobody is
+	// what there was to see where it was looked for whole and nobody worth
+	// naming did: many small accounts, or a contract nothing has a name for.
+	// Both are empty where the app has nowhere to look, or a source did not
+	// answer.
+	Who, Nobody string
 	// Senders is how reading the chain's own blocks ended, for the log, see
 	// senders, empty when there was no chain to read.
 	Senders string
@@ -151,7 +151,7 @@ func Breakdown(ctx context.Context, client *http.Client, it store.Item) Behind {
 	if too := sameDay(got.chains, got.chain, course); too != "" {
 		course.Text = strings.TrimSpace(course.Text + " " + too)
 	}
-	return Behind{Course: course, Project: got.project, Pages: append(page(sent.page, sent.page.Text != ""), got.pages...), Senders: how, Who: sent.who, Nobody: how == sendersRead && sent.who == ""}
+	return Behind{Course: course, Project: got.project, Pages: append(page(sent.page, sent.page.Text != ""), got.pages...), Senders: how, Who: sent.who, Nobody: sent.nobody}
 }
 
 // protocolOfRow is the finding of one row of a list of DefiLlama as one

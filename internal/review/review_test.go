@@ -2352,11 +2352,14 @@ func TestThePaneSaysThereWasNothingToWriteFrom(t *testing.T) {
 	if len(steps) != 2 || steps[0].What != store.StepWords || steps[0].Words == "" || steps[0].Found || steps[0].Failed || !steps[0].At.Equal(at) {
 		t.Errorf("the run's steps show %+v, want the words looked for and not found on top", steps)
 	}
+	if err := r.Researched(id, "a", store.Research{Runs: 1, Nobody: "Many small ones did.", Ran: []store.Ran{{Start: at}}}, false); err != nil {
+		t.Fatal(err)
+	}
 	if err := r.NoStoryYet(id, "a", at); err != nil {
 		t.Fatal(err)
 	}
-	if s, err = r.Story(id, "a"); err != nil || len(s.Research.Runs[0].Steps) != 3 || s.Research.Runs[0].Steps[0].What != store.StepStory || s.Research.Runs[0].Steps[0].Found {
-		t.Errorf("the run's steps show %+v, %v, want on top that it has no story yet", s.Research.Runs[0].Steps, err)
+	if s, err = r.Story(id, "a"); err != nil || len(s.Research.Runs[0].Steps) != 1 || s.Research.Runs[0].Steps[0].What != store.StepStory || s.Research.Runs[0].Steps[0].Found || s.Research.Runs[0].Steps[0].Answer != "Many small ones did." {
+		t.Errorf("the run's steps show %+v, %v, want that it has no story yet, and what there was to see", s.Research.Runs[0].Steps, err)
 	}
 }
 

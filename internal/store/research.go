@@ -31,10 +31,10 @@ type Research struct {
 	// Who is who made the number of a data story move, in sentences the app
 	// wrote from what the chain or the dashboard says, never by the model, see
 	// data.Behind. The drafts read it as it stands: noted from a page like any
-	// other fact, it was one of 30 and reached one draft of 12. Nobody says
-	// it was looked for and nobody worth naming did.
+	// other fact, it was one of 30 and reached one draft of 12. Nobody is
+	// what there was to see where nobody worth naming did, for the user alone.
 	Who    string `json:"who,omitempty"`
-	Nobody bool   `json:"nobody,omitempty"`
+	Nobody string `json:"nobody,omitempty"`
 	// Happened is the day the story's news happened and the page that says
 	// so, kept only where it was old as research read it, see FreshDays: a
 	// post may tell a hack of January as if it were today's. nil for any
@@ -173,7 +173,7 @@ const StepWords = "words"
 
 // StepStory is what a data story tells beside its number: who moved it, or
 // why. It is in the list only where research found neither and so wrote no
-// drafts, see Research.Nobody.
+// drafts, its answer what there was to see, see Research.Nobody.
 const StepStory = "story"
 
 // StepBackground is the background, see Research.Background, in the list only

@@ -536,7 +536,7 @@
     <ResearchLine
       story={id}
       research={story.research}
-      now={{ researching, place, drafting: researchDrafts, live: today.liveRun(id) }}
+      now={{ researching, place, drafting: researchDrafts, written: cards.length > 0, live: today.liveRun(id) }}
     />
   {/if}
 </div>

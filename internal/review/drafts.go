@@ -295,6 +295,9 @@ func (r *Review) unwritten(brief, id string, step store.Step) error {
 			return nil
 		}
 		ran := &s.Research.Ran[len(s.Research.Ran)-1]
+		if step.What == store.StepStory {
+			step.Answer = s.Research.Nobody
+		}
 		ran.Steps = append(ran.Steps, step)
 		return nil
 	})

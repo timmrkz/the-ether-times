@@ -910,8 +910,8 @@ func TestTheDaysOfANumberStayWhenTheDashboardIsDown(t *testing.T) {
 		if res.Course != want || res.CourseDay.IsZero() != (want == "") || strings.Contains(res.Questions[0].Text, "13 December") != (want != "") {
 			t.Errorf("after %q the course is %q of %v, asked %q, want %q", core, res.Course, res.CourseDay, res.Questions[0].Text, want)
 		}
-		if (res.Who == who) != (want != "") || res.Nobody {
-			t.Errorf("after %q who moved it is %q, nobody %v", core, res.Who, res.Nobody)
+		if (res.Who == who) != (want != "") || res.Nobody != "" {
+			t.Errorf("after %q who moved it is %q, nobody %q", core, res.Who, res.Nobody)
 		}
 	}
 }
