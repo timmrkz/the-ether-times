@@ -291,11 +291,12 @@ Design 4.
   `too few read` or `no answer`. A page the time ran out on is `read in
   part`.
 - Tried on the 12 past findings of 12 to 27 December it was made for: 9
-  say what moved, Mantle only when its slow node gives enough in time, two whose change was small say nothing, Ethereum's
-  addresses and World Chain's, and BOB is too quiet to sample. Of Ink's
-  rise of 30 % in the week to 15 December it says that one contract with no
-  call in the earlier blocks read had about 1.4 million, while another lost
-  about 1.2 million.
+  say what moved, Mantle only when its slow node gives enough in time,
+  two whose change was small say nothing, Ethereum's addresses and World
+  Chain's, and BOB is too quiet to sample. Of Ink's rise of 30 % in the
+  week to 15 December it says that one contract with no call in the
+  earlier blocks read had about 1.4 million, while another lost about
+  1.2 million.
 - A contract is called by its token's symbol on DefiLlama, else by the
   label growthepie has of it, else by the name of its verified code on
   Sourcify, and the page says which functions were called, by Sourcify's
