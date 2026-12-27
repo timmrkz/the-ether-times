@@ -101,3 +101,22 @@ func TestARunGoesOnWhereItWasStopped(t *testing.T) {
 		t.Errorf("after many runs %d are kept beside the last", len(had))
 	}
 }
+
+// A case with a name of its own needs no story, a window that came up empty
+// says so, and what a report carries of it is kept with it.
+func TestTheEmptyWindowIsTried(t *testing.T) {
+	t.Parallel()
+	st, _ := opened(t)
+	opens := 0
+	l := &Lab{Store: st, Window: func(context.Context) (Drawn, error) {
+		opens++
+		return Drawn{Hidden: opens == 1, Said: "0.1 s", Trace: []string{"all of it"}}, nil
+	}}
+	if err := l.Run(t.Context(), []Test{emptyWindow}, Kept{}, func(Kept) {}); err != nil {
+		t.Fatal(err)
+	}
+	came := Last(st).Came["window"]
+	if len(came) != 2 || came[0].Came != Told || came[1].Came != Whole || came[0].Headline != "The first window" || !slices.Equal(came[1].Trace, []string{"all of it"}) {
+		t.Errorf("the windows came to %+v", came)
+	}
+}

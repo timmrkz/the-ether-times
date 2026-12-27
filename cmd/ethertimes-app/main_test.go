@@ -175,12 +175,6 @@ const (
 	foundLock  = "found-lock.txt"
 )
 
-// drawsVeiled has the test binary be an app that draws a window out of
-// sight, which drawVeiled does on a Mac alone.
-const drawsVeiled = "ETHERTIMES_TEST_DRAWS_VEILED"
-
-var drawVeiled = func() {}
-
 // On the real disk: the stand-in for open is another process, and a file
 // is how the test hears of it.
 func TestMain(m *testing.M) {
@@ -232,11 +226,10 @@ func TestMain(m *testing.M) {
 		runtime.KeepAlive(lock)
 		os.Exit(0)
 	}
-	// Started to be an app with a window out of sight on a Mac, see
+	// Started to open one window and end, as main is, see
 	// opening_darwin_test.go.
-	if os.Getenv(drawsVeiled) == "1" {
-		drawVeiled()
-		os.Exit(1)
+	if dir := os.Getenv(envTryWindow); dir != "" {
+		openTried(dir)
 	}
 	// A test that hangs leaves what every goroutine was doing in the log.
 	flag.Parse()

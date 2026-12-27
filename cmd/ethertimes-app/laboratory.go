@@ -74,6 +74,9 @@ func (l *laboratory) view(st Laboratory, kept lab.Kept) Laboratory {
 	all := 0
 	for _, t := range l.tests {
 		came := append([]lab.Outcome{}, kept.Came[t.Key]...)
+		for i := range came {
+			came[i].Trace = nil
+		}
 		st.Tests = append(st.Tests, LabTest{Test: t, Cases: len(t.Cases), Came: came})
 		st.Total += len(t.Cases)
 		st.Done += len(came)
@@ -175,7 +178,7 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 	embed, stop := e.Asking()
 	return &lab.Lab{
 		Store: s.store.data, Build: runningVersion(), Model: e.Model,
-		Embed: embed, Close: stop,
+		Embed: embed, Close: stop, Window: tryWindow,
 		Turn: func(ctx context.Context) (func(), error) {
 			return s.researchTurn.takeBehind(ctx, func(int) {})
 		},

@@ -1033,6 +1033,8 @@ export interface LabTest {
   says: LabWords;
   means: string;
   head: string;
+  // The head of the column with the cases' names, none for stories.
+  of?: string;
   // About how long a case takes.
   seconds: number;
   cases: number;

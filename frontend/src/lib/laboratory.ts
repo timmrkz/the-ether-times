@@ -68,7 +68,7 @@ export function summary(t: LabTest): string {
 }
 
 export const columns = (t: LabTest): Column<LabOutcome>[] => [
-  { key: "story", label: "Story", share: 42, least: 12, words: (o) => o.headline },
+  { key: "story", label: t.of ?? "Story", share: 42, least: 12, words: (o) => o.headline },
   { key: "came", label: "Came of it", share: 14, fit: true, amount: (o) => -order.indexOf(o.came), given: true },
   // What came of it in numbers, or why it went wrong.
   { key: "said", label: t.head, share: 36, least: 12, words: (o) => o.why || o.said || "" },

@@ -103,6 +103,11 @@ func main() {
 	if os.Getenv(envReadPDF) == "1" {
 		os.Exit(page.ServePDF(os.Stdin, os.Stdout))
 	}
+	// Started by a test of the Laboratory to open one window and end, see
+	// trywindow.go.
+	if dir := os.Getenv(envTryWindow); dir != "" {
+		openTried(dir)
+	}
 	// Started again to put a new build in place once the app has quit,
 	// on quit and on Relaunch, see install.go.
 	installIfAsked()

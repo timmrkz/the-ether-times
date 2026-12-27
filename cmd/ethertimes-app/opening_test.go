@@ -222,7 +222,7 @@ func TestTheLogSaysWhyAWindowWasSlow(t *testing.T) { // the log is one for the w
 	for _, line := range read() {
 		said[line["msg"].(string)] = line
 	}
-	got := said["Today is drawn for the first time"]
+	got := said[drawnSaid]
 	for name, want := range map[string]any{
 		"level": "warn", "window": veilSaid(veilOn), "seen_ms": 5.0, "painted_ms": 30.0, "frame_ms": 1580.0,
 		"mac_read_mb": 1300.0, "mac_swapped_in_mb": 200.0, "mac_decompressed_mb": 30.0,
@@ -231,7 +231,7 @@ func TestTheLogSaysWhyAWindowWasSlow(t *testing.T) { // the log is one for the w
 			t.Errorf("the log says %s is %v, want %v", name, got[name], want)
 		}
 	}
-	if said["the window did not come into sight whole"]["level"] != "error" {
+	if said[notWholeSaid]["level"] != "error" {
 		t.Error("the log does not say that the window did not come into sight whole")
 	}
 }

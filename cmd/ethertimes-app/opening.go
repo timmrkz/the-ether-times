@@ -169,6 +169,14 @@ const (
 	veilOn
 )
 
+// How a start ends in the log, which the Laboratory's window reads too, see
+// trywindow.go.
+const (
+	drawnSaid    = "Today is drawn for the first time"
+	notDrawnSaid = "Today was not heard to be drawn"
+	notWholeSaid = "the window did not come into sight whole"
+)
+
 // hide veils the window, unless it was brought into sight for good: one
 // veiled from then on would never come back.
 func (o *opening) hide(veil func() int) {
@@ -186,7 +194,7 @@ func (o *opening) bring() {
 	o.up = true
 	o.mu.Unlock()
 	if first && !o.show() {
-		theLog.line(zerolog.ErrorLevel, "window").Msg("the window did not come into sight whole")
+		theLog.line(zerolog.ErrorLevel, "window").Msg(notWholeSaid)
 	}
 }
 
@@ -275,13 +283,13 @@ func (o *opening) opened(p PageOpened) {
 	if heard.Before(frame) {
 		heard = frame
 	}
-	msg, err := "Today is drawn for the first time", error(nil)
+	msg, err := drawnSaid, error(nil)
 	switch shown.done {
 	case presentDone:
 	case presentLate:
 		// Nobody knows how long the window stood empty, so it is no time to
 		// compare another with.
-		msg, err = "Today was not heard to be drawn", errNotDrawn
+		msg, err = notDrawnSaid, errNotDrawn
 	default:
 		// Nobody says when a frame reached the screen.
 		drawn = heard

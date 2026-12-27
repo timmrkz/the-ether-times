@@ -40,7 +40,7 @@ func aLaboratory(t *testing.T, s *EtherTimes, answer stories.Model) {
 				return lab.Outcome{Came: lab.Whole, Said: "none"}, nil
 			}
 			_, err := l.Model(ctx, stories.Ask{User: a.Story.Found().Core})
-			return lab.Outcome{Came: lab.Told, Said: fmt.Sprintf("%d fact", n)}, err
+			return lab.Outcome{Came: lab.Told, Said: fmt.Sprintf("%d fact", n), Trace: []string{"for the report"}}, err
 		},
 	}}
 	s.laboratory.make = func() (*lab.Lab, error) {
@@ -78,6 +78,9 @@ func TestTheLaboratoryKeepsWhatCameOfATest(t *testing.T) {
 	}
 	if came := st.Tests[0].Came; came[0].Came != lab.Told || came[0].Said != "1 fact" || came[1].Came != lab.Whole {
 		t.Errorf("the stories came to %+v", came)
+	}
+	if came := st.Tests[0].Came[0]; came.Trace != nil || len(lab.Last(s.store.data).Came["made"][0].Trace) != 1 {
+		t.Errorf("the page is told %q, which only a report carries", came.Trace)
 	}
 	again := &EtherTimes{store: s.store}
 	again.laboratory.tests = s.laboratory.tests

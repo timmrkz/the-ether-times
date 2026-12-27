@@ -167,3 +167,15 @@ Research hands Write facts of other matters. Six stories were drafted from every
 fact and from their own. The first run failed and showed why, the second held, so
 the mechanism went into the app and the test out. See
 [its record](2026-12-27-facts-of-other-stories.md).
+
+## The sixth test, the window that stands empty
+
+The user, the same day: "If you want to test something, put it in the
+laboratory, I click a button, we test some stuff, and then I give you the
+report." Why the first drawing of the window sometimes takes one to two seconds
+shows on their Mac alone. The test starts the program again for one window, as
+WebKit starts its processes once for a program, and does it twice, since only
+the first one after a while was slow. A case can have a name in place of a
+story for it, and an outcome a trace that only a report carries: where WebKit's
+processes and the app were, function by function. See
+`cmd/ethertimes-app/trywindow.go`.
