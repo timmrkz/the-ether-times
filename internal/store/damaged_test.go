@@ -63,7 +63,7 @@ func TestADamagedBriefIsSetAsideAndTheRestGoesOn(t *testing.T) {
 				if seen, err := s.ItemIDs(start.AddDate(0, 0, -60)); err != nil || !seen["a"] {
 					t.Errorf("what the brief told is new again: %v, %v", seen, err)
 				}
-				if _, err := s.RanPlaces(b.ID, Carried); err != nil {
+				if _, err := s.RanPlaces(b.ID, PlaceRests); err != nil {
 					t.Error(err)
 				}
 				if _, err := s.Forget(start.AddDate(0, 0, -60)); err != nil {

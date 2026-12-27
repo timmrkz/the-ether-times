@@ -1047,14 +1047,28 @@ that was already rejected?"
   joins the chain's other numbers where its last week went the way it
   tells of, `wayOf`. The data a chain posts to Ethereum is one more number
   of how much it is used.
-- **A finding the user passed over for good stays away.** Until now every
-  finding no brief ran came back for up to five briefs, but for one they
-  rejected. One in Rejected that they wrote a note on, "This is false."
-  on USDS at $1.0290, was not rejected in the log and came back. Now a
-  note on a story left out ends its findings, and one of a story scored
-  under 3 comes back once, `store.Passed`. In the briefs of 12 to 27
-  December that takes away 255 of 481 returns. Of 11 findings taken in
-  after they were passed over, 4 would have been gone: two numbers that
-  fell, and the two of RFQ, on which the note says "this is here again".
 - **A new number of a place the user rejected still comes in.** There were
   5 such in these briefs, too few to tell which of them are news.
+
+## Later: three days in place of five
+
+The user on 27 December 2026, on that same report: "that 5-day rule, I think
+I want the rule to be on 3 days", and "the app should not be relying on my
+notes".
+
+- **A finding is offered in three briefs**, `store.FreshDays`, rather than
+  five. In the briefs of 12 to 27 December findings came back 481 times, and
+  would 271 times. Of the findings taken in, 6 would have been gone.
+- **The day of a number counts two days longer**, `store.DatedBehind`, and so
+  does a hack's, since their sites list them that late. Three days from the
+  day a number gives would have kept 31 of 186 findings from the user
+  altogether, and 12 of those they took in.
+- **What a brief ran stays away as long as before.** A place of a dashboard
+  rests five briefs, `store.PlaceRests`, and news is held against what the
+  briefs of five days told, `store.ToldDays`. Three there would bring more
+  back, not less.
+- **No rule goes by a note.** One was built that kept a number away once the
+  user had written a note on it and left it out. It was taken out before it
+  was merged: they do not always write one, and a rule they cannot see and
+  did not ask for is no rule of theirs. Rejecting a number still keeps it
+  away at once.

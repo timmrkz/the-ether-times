@@ -115,7 +115,7 @@ in memory and asks for the page of a week.
   Today, so their ratio is read across the briefs.
 - **A subject is a name or a theme.** A name in the headline, as research finds
   what a story is about, was told of before when a story over it or one of the
-  five briefs before named it too, as many as the days news stays news. A
+  five briefs before named it too, as many as the days `store.ToldDays` looks back. A
   theme, like post-quantum work or stablecoins, only when a story over it in
   the same brief has it, since stablecoins are news of most days. The themes are a short
   list in `told.go`. A headline that names nobody for certain is left out of

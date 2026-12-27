@@ -468,19 +468,28 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	return w.result, w.err
 }
 
-// askedFrom is the moment a read of src at now asks from: the start of
+// fresh is the first day whose news is still news at now in what a source of
+// the kind gives. A dashboard's days run behind, see store.DatedBehind.
+func (k Kind) fresh(now time.Time) time.Time {
+	if k.Walks {
+		return store.NumbersFrom(now)
+	}
+	return store.FreshFrom(now)
+}
+
+// askedFrom is the moment a read of src asks from: the start of
 // the brief's window, window, or the source's own last whole read where
 // that is earlier. One that failed, was not reached, or was read only
 // in part in the last Collect of the brief before is asked for what it published since it
 // was last read, issue 492, as far back as news stays news, see
-// store.FreshDays. One added an hour ago brings the window's news too:
+// fresh. One added an hour ago brings the window's news too:
 // the brief covers its window.
-func askedFrom(src store.Source, window, now time.Time) time.Time {
+func askedFrom(src store.Source, window, fresh time.Time) time.Time {
 	from := src.ReadTo
 	if from.IsZero() {
 		return window
 	}
-	if fresh := store.FreshFrom(now); from.Before(fresh) {
+	if from.Before(fresh) {
 		from = fresh
 	}
 	if from.After(window) {
@@ -554,8 +563,9 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 		}()
 		// A kind that keeps its few strongest items, Most, has its
 		// cut-off in them, and the newest are not its strongest.
-		most, from := 0, askedFrom(src, p.from, c.Store.Now())
-		if kind := c.Kinds[src.Kind]; kind.Most == 0 && !kind.Picked {
+		kind := c.Kinds[src.Kind]
+		most, from := 0, askedFrom(src, p.from, kind.fresh(c.Store.Now()))
+		if kind.Most == 0 && !kind.Picked {
 			most = cutoff(src, p.usual[src.Kind], from, c.Store.Now(), kind.Fewest, p.w.total)
 		}
 		// The room counts from the round's start, so a source read
@@ -830,7 +840,7 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 			r.res, r.err, r.skipped = sources.Result{By: r.res.By}, said, ""
 		}
 	}()
-	req := sources.Request{Source: src, Since: from, Fresh: store.FreshFrom(start), Most: held.most, Room: held.room}
+	req := sources.Request{Source: src, Since: from, Fresh: kind.fresh(start), Most: held.most, Room: held.room}
 	if kind.Walks {
 		m, err := c.Store.Map(src.ID)
 		if err != nil {

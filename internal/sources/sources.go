@@ -52,9 +52,9 @@ type Request struct {
 	// it has, often months of it, and only the window's part is news.
 	Since time.Time
 	// Fresh is the first day whose news is still news, see
-	// store.FreshFrom. The days of a site that is walked run behind, and
-	// one before it is too old for the brief, so it takes no place of a
-	// newer one. A post a feed lists later than it dates it is news from
+	// store.FreshFrom, and store.NumbersFrom for a site that is walked, whose
+	// days run behind. There, one before it is too old for the brief, so it
+	// takes no place of a newer one. A post a feed lists later than it dates it is news from
 	// this day on. Zero for no such day.
 	Fresh time.Time
 	// Budget is the month's money of a paid API, nil for a kind that

@@ -663,8 +663,8 @@ const (
 	StateReject = "reject"
 	// StateQueued is a story Tim queued, with Q, the Queue button or a
 	// drop on Queued's tab, or one the app queued by itself after a
-	// Collect, ActAutoQueue, until it has waited five days, Story.QueuedOn
-	// and ActAutoUnqueue, or its news is five days old, Brief.Aged: it
+	// Collect, ActAutoQueue, until it has waited three days, Story.QueuedOn
+	// and ActAutoUnqueue, or its news is too old, Brief.Aged: it
 	// waits in
 	// Queued, and when the brief goes out or its day is over the next
 	// brief starts with it, see OpenBrief. Tim asked for it on 14 December 2026, in place of
@@ -1534,18 +1534,34 @@ func dayOf(to time.Time) time.Time { return to.In(Berlin) }
 
 // FreshDays is how many days news stays news, as Tim asked on 21
 // December 2026: after that nothing is dragged along, whoever made it
-// and whatever it is about. A story whose news began that many days
+// and whatever it is about. They asked for 5 days then and for 3 on the 27th.
+// A story whose news began that many days
 // before the brief takes no new items, see stories.Plan, the app picks
 // none, and one in Queued goes back to Rejected after a Collect, as
 // does one that waited that many days there, see review.AutoQueue, so
-// the next brief starts without it. A finding that old is not carried,
-// see collect's carry, and none is collected, see sources.Request.Fresh.
-// See Aged.
-const FreshDays = 5
+// the next brief starts without it. A finding is offered in that many
+// briefs, see collect's carry, and none older is collected, see
+// sources.Request.Fresh. See Aged.
+const FreshDays = 3
+
+// DatedBehind is how many days later than a post a finding or a hack grows
+// old. Its site dates it by the day it tells of and lists it afterwards: of
+// 186 findings the app found from 10 to 27 December 2026, 81 were 2 days
+// old when they came. With FreshDays alone they would be news for one day,
+// and 31 never.
+const DatedBehind = 2
+
+// ToldDays is how many days back a story is held against what was told or
+// rejected, see stories' earlierNews. It is longer than FreshDays on purpose:
+// the longer the app looks back, the less comes back.
+const ToldDays = 5
 
 // FreshFrom is the first day whose news is still news at now, by the
 // dates in Berlin, as midnight UTC.
 func FreshFrom(now time.Time) time.Time { return DateOf(now).AddDate(0, 0, 1-FreshDays) }
+
+// NumbersFrom is FreshFrom for what a site dates by the day it tells of.
+func NumbersFrom(now time.Time) time.Time { return FreshFrom(now).AddDate(0, 0, -DatedBehind) }
 
 // Old says at is FreshDays or more days before the day of b, by their
 // dates in Berlin. A zero time is never old.
@@ -1553,9 +1569,17 @@ func (b *Brief) Old(at time.Time) bool {
 	return !at.IsZero() && DateOf(at).Before(FreshFrom(b.Day()))
 }
 
-// Aged is the stories of b whose news began FreshDays or more days
-// before the day of b: one of its items is that old, a post, a release,
-// a finding or an event alike, each by the time it gives, as Tim asked
+// OldItem says the news of it is too old for b: Old by the time it gives,
+// or DatedBehind days later for a finding or an event.
+func (b *Brief) OldItem(it Item) bool {
+	if it.Kind == "finding" || it.Kind == "event" {
+		return !it.At.IsZero() && DateOf(it.At).Before(NumbersFrom(b.Day()))
+	}
+	return b.Old(it.At)
+}
+
+// Aged is the stories of b whose news is too old for b: one of its items is,
+// a post, a release, a finding or an event alike, see OldItem, as Tim asked
 // on 21 December 2026. An item with no time says nothing, so a story of
 // Tim's own, whose links are no items, ages only in Queued. So is one whose
 // items are new and whose news is not, by the pages research read, see
@@ -1563,7 +1587,7 @@ func (b *Brief) Old(at time.Time) bool {
 func (b *Brief) Aged() map[string]bool {
 	old := make(map[string]bool, len(b.Items))
 	for _, it := range b.Items {
-		if b.Old(it.At) {
+		if b.OldItem(it) {
 			old[it.ID] = true
 		}
 	}
@@ -1746,53 +1770,10 @@ func (s *Store) briefsSince(since time.Time, fn func(x *briefIndex)) error {
 	return nil
 }
 
-// Carried is how many briefs a finding of a dashboard is news in: one
-// no brief ran is offered again in the briefs after its own, in Carried
-// briefs at most, the one it came in counted, see collect's carry, and
-// a new number of a place a brief ran is no news in the Carried briefs
-// after it, see RanPlaces. Tim asked for 5 briefs rather than 7 on 19
-// December 2026: a number goes stale, and one in a brief is reported.
-const Carried = 5
-
-// WorthALine is the least score of a story that is worth a line in a brief,
-// as the judge's scale and the numbers' have it: the app queues a data story
-// from it on by itself. A finding scored less comes back in one brief only
-// after its own, see Passed.
-const WorthALine = 3
-
-// Passed is the findings of before, briefs Tim is done with, the newest first,
-// that he looked past for good though no brief ran them, so they are offered
-// no more. One is a finding whose story he wrote a note on and left out: he
-// read it and said what is wrong with it. "This is false", he wrote of USDS
-// at $1.0290 on 26 December 2026, and the next day it stood there again.
-// The other is one of a story scored under WorthALine that was in two
-// briefs already.
-//
-// Played over his briefs of 12 to 27 December 2026, findings came back 481
-// times and would have 226 times. Of the 11 times he took one in that he had
-// passed over before, 4 would be gone: two numbers that fell, in their third
-// brief or later, and the two of RFQ, of which he wrote "this is here again".
-func Passed(before []Brief) map[string]bool {
-	passed, faint := map[string]bool{}, map[string]int{}
-	for _, b := range before {
-		for _, s := range b.Stories {
-			for _, id := range s.Told() {
-				switch {
-				case strings.TrimSpace(s.Note) != "":
-					passed[id] = true
-				case s.Score > 0 && s.Score < WorthALine:
-					faint[id]++
-				}
-			}
-		}
-	}
-	for id, n := range faint {
-		if n > 1 {
-			passed[id] = true
-		}
-	}
-	return passed
-}
+// PlaceRests is how many briefs after one that ran a place of a dashboard a
+// new number of it is no news, see RanPlaces. Tim asked for 5 briefs rather
+// than 7 on 19 December 2026: one in a brief is reported.
+const PlaceRests = 5
 
 // RanPlaces is the places, Item.Place, of the findings in the stories
 // of the back briefs before the brief id, Brief.Order, or of the last

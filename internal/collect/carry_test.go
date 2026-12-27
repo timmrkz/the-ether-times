@@ -15,11 +15,11 @@ import (
 )
 
 // A finding no brief ran and Tim did not reject is offered again in the
-// briefs after it, in store.Carried briefs at most, and one a brief ran
+// briefs after it, in store.FreshDays briefs at most, and one a brief ran
 // or Tim rejected is not, see
 // docs/decisions/2026-12-12-stories-told-by-numbers.md. Nor is one whose
-// numbers are store.FreshDays old, as Tim asked on 21 December 2026.
-func TestAFindingNoBriefRanIsOfferedForAWeek(t *testing.T) {
+// numbers are too old, store.DatedBehind days later than a post is.
+func TestAFindingNoBriefRanIsOfferedForThreeBriefs(t *testing.T) {
 	st, c := open(t)
 	series := &store.Series{Unit: "usd", First: start.AddDate(0, 0, -2), Values: []float64{1, 2, 3}}
 	finding := func(id string, days int) store.Item {
@@ -31,7 +31,8 @@ func TestAFindingNoBriefRanIsOfferedForAWeek(t *testing.T) {
 		if asked > 1 {
 			return sources.Result{Unchanged: true}, nil
 		}
-		// Brief n is n-1 days after start, so late is n+2 days old in it.
+		// Brief n is n-1 days after start, so late is n+2 days old in it,
+		// and too old in the third.
 		return sources.Result{Items: []store.Item{finding("waits", 0), finding("ran", 0), finding("rejected", 0), finding("late", 3),
 			{ID: "news", Kind: "post", URL: "https://example.org/news", At: start}}}, nil
 	})
@@ -91,10 +92,10 @@ func TestAFindingNoBriefRanIsOfferedForAWeek(t *testing.T) {
 		t.Fatalf("a second collection into the brief makes it %v", got)
 	}
 	send(first)
-	for n := 2; n <= store.Carried; n++ {
+	for n := 2; n <= store.FreshDays; n++ {
 		b := collect()
 		want := []string{"waits"}
-		if n+2 < store.FreshDays {
+		if n+2 < store.FreshDays+store.DatedBehind {
 			want = append(want, "late")
 		}
 		if got := ids(b); !slices.Equal(got, want) {
@@ -103,7 +104,7 @@ func TestAFindingNoBriefRanIsOfferedForAWeek(t *testing.T) {
 		send(b)
 	}
 	if got := ids(collect()); len(got) != 0 {
-		t.Errorf("brief %d, after %d briefs offered it, has %v", store.Carried+1, store.Carried, got)
+		t.Errorf("brief %d, after %d briefs offered it, has %v", store.FreshDays+1, store.FreshDays, got)
 	}
 
 	// Sources counts a finding offered in several briefs once.
@@ -114,58 +115,6 @@ func TestAFindingNoBriefRanIsOfferedForAWeek(t *testing.T) {
 	for _, c := range counts {
 		if c.Items != 5 {
 			t.Errorf("Sources counts %d items of the series, want the 5 it gave", c.Items)
-		}
-	}
-}
-
-// What Tim is done with though no brief ran it stays away: a finding he wrote
-// a note on and left out, USDS at $1.0290 with "This is false." on 26 December
-// 2026, and one that hardly stands out, once two briefs had it. One worth a
-// line comes back as before, and a faint one once.
-func TestAFindingTimPassedForGoodIsNotOfferedAgain(t *testing.T) {
-	st, c := open(t)
-	brief := func(score map[string]int, note string) []string {
-		t.Helper()
-		b, err := st.OpenBrief(c.now())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := (&Collector{Store: st}).carry(b, nil); err != nil {
-			t.Fatal(err)
-		}
-		var has []string
-		err = st.UpdateBrief(b.ID, func(b *store.Brief) error {
-			if len(b.Items) == 0 && note != "" {
-				for id := range score {
-					b.Items = append(b.Items, store.Item{ID: id, Kind: "finding", Place: "peg/" + id, Title: id, At: start})
-				}
-			}
-			for _, it := range b.Items {
-				has = append(has, it.ID)
-				s := store.Story{ID: "s-" + it.ID, Items: []string{it.ID}, Score: score[it.ID]}
-				if it.ID == "noted" {
-					s.Note = note
-				}
-				b.Stories = append(b.Stories, s)
-			}
-			b.Step = store.StepSent
-			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		c.move(24 * time.Hour)
-		slices.Sort(has)
-		return has
-	}
-	score := map[string]int{"noted": 4, "faint": store.WorthALine - 1, "stands": store.WorthALine}
-	for n, want := range [][]string{{"faint", "noted", "stands"}, {"faint", "stands"}, {"stands"}} {
-		note := ""
-		if n == 0 {
-			note = "This is false."
-		}
-		if got := brief(score, note); !slices.Equal(got, want) {
-			t.Errorf("brief %d has %v, want %v", n+1, got, want)
 		}
 	}
 }
@@ -351,11 +300,11 @@ func TestANumberOfAPlaceThatRanIsNotOfferedAgain(t *testing.T) {
 	brief(true, finding("aligned-0", "provers-week//Aligned"))
 	brief(true, finding("aligned", "provers-week//Aligned"))
 	brief(true, finding("aligned-1", "provers-week//Aligned"), finding("base", "fees/base"))
-	for n := 2; n <= store.Carried+1; n++ {
+	for n := 2; n <= store.PlaceRests+1; n++ {
 		// Aligned's new numbers keep coming, and none is offered again,
 		// once the brief that ran Aligned is out of sight too.
 		var items []store.Item
-		if n <= store.Carried {
+		if n <= store.PlaceRests {
 			items = append(items, finding(fmt.Sprint("aligned-", n), "provers-week//Aligned"))
 		}
 		b := brief(true, items...)
@@ -364,7 +313,7 @@ func TestANumberOfAPlaceThatRanIsNotOfferedAgain(t *testing.T) {
 				t.Errorf("brief %d after Aligned ran offers %s again", n, it.ID)
 			}
 		}
-		if want := n <= store.Carried; has(b, "base") != want {
+		if want := n <= store.FreshDays; has(b, "base") != want {
 			t.Errorf("brief %d offers Base's number: %v, want %v", n, has(b, "base"), want)
 		}
 	}

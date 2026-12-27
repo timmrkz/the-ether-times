@@ -177,7 +177,7 @@ func dataScore(s store.Story, items map[string]store.Item) (string, int) {
 }
 
 // ranBefore says a finding of the data story s is of a place a brief
-// held in the last store.Carried briefs, ran, sent or not, see
+// held in the last store.PlaceRests briefs, ran, sent or not, see
 // store.RanPlaces: a new number of what was reported already. It is scored 1, the least, so it
 // stands at the foot of the data stories and is never queued by itself.
 // Aligned ran on 16 December 2026, and its new week came the next day
@@ -205,7 +205,7 @@ func (e *Editor) byNumbers(ctx context.Context, id string, todo []store.Story, i
 		}
 		if ran == nil {
 			var err error
-			if ran, err = e.Store.RanPlaces(id, store.Carried); err != nil {
+			if ran, err = e.Store.RanPlaces(id, store.PlaceRests); err != nil {
 				return rest, err
 			}
 		}
@@ -246,7 +246,7 @@ func (e *Editor) byNumbers(ctx context.Context, id string, todo []store.Story, i
 // queueing itself is review.AutoQueue. See
 // docs/decisions/2026-12-16-data-stories-queued-by-themselves.md.
 const (
-	queueScore = store.WorthALine
+	queueScore = 3
 	queuedMost = 5
 )
 
@@ -255,7 +255,7 @@ const (
 // nobody acted on in b, with no finding in acted, the findings of
 // stories Tim or the app acted on before, and about nothing a data story
 // in Queued is about, store.PlaceAbout, the one whose finding stands out
-// most, a quiet one never, see store.Item.Quiet, and whose numbers are not store.FreshDays old, store.Brief.Aged.
+// most, a quiet one never, see store.Item.Quiet, and whose numbers are not too old, store.Brief.Aged.
 // None while queuedMost of the stories the app queued, byApp,
 // wait in Queued already: the ones Tim queued himself do not count.
 func NumbersToQueue(b *store.Brief, acted, byApp map[string]bool) string {

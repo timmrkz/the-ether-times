@@ -107,7 +107,7 @@ func TestADataStoryIsScoredByItsNumbersNotByTheModel(t *testing.T) {
 // Tim asked on 19 December 2026 when Aligned came back the day after it
 // ran. A brief that did not go out counts as one that did, since what
 // was in the brief on its day is what matters, and a place in a brief
-// further back than store.Carried briefs is news again.
+// further back than store.PlaceRests briefs is news again.
 func TestANumberOfAPlaceABriefRanIsScoredTheLeast(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
@@ -134,7 +134,7 @@ func TestANumberOfAPlaceABriefRanIsScoredTheLeast(t *testing.T) {
 		now = now.Add(24 * time.Hour)
 	}
 	brief(finding("long-ago", "fees/zora", "Weekly fees on Zora up 300 % in a week", 3, "layer2"), true)
-	for range store.Carried - 2 {
+	for range store.PlaceRests - 2 {
 		brief(item("filler", "https://blog.example/"+now.Format("0102"), "Something else", ""), true)
 	}
 	brief(finding("aligned", "provers-week//Aligned", "Aligned proves 437 % more blocks in a week", 2.5, "protocol"), true)

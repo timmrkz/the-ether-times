@@ -128,7 +128,7 @@ nothing asks for. The items of the days before come along the same way.
 ```
 internal/review    a story marked is under the news and over the changes
                    to code in Rejected, and the app's picks leave it out
-internal/stories   earlierNews: what the briefs of the last FreshDays told
+internal/stories   earlierNews: what the briefs of the last ToldDays told
                    retold: the ties between their items and the brief's,
                    before the brief is held, and which of the brief's
                    are the next post of a series told

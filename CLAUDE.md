@@ -896,11 +896,15 @@ messages, pull request text, code comments and chat replies.
   stories that give people hope and say what happens and why. After each Collect the
   app queues the data story that stands out most by itself, and the best stories that can wait a
   day, up to five, as the user chose on 16 December 2026. A story
-  that waited five days in Queued without going out, or whose news
-  began five days before, a data story's numbers included, goes back
+  that waited three days in Queued without going out, or whose news
+  began three days before, goes back
   to Rejected after a Collect, whoever made or queued it, and Z brings
   it back only until the next Collect, as the user asked on 21 December
-  2026: after five days it is gone. Such a story, in any list, takes no
+  2026, for three days rather than five on the 27th: after three days it is
+  gone. A dashboard's number and a hack get two days more, since their sites
+  list them that late. A number no brief ran is offered in three briefs at
+  most. No rule goes by whether the user wrote a note, as they said that
+  day: they do not always write one. Such a story, in any list, takes no
   new items, the app takes none into the brief or Queued by itself, and
   a number that old is not carried. A story whose posts are new
   and whose news is not, by the pages research read, is moved from the brief

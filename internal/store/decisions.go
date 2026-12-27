@@ -90,7 +90,7 @@ const (
 	// Tim's, so what measures his decisions leaves it out, and Z takes
 	// it back like an act of his.
 	ActAutoQueue = "auto_queue"
-	// ActAutoUnqueue takes a story that waited five days in Queued
+	// ActAutoUnqueue takes a story that waited three days in Queued
 	// without going out back to Rejected, as Tim asked on 18 December
 	// 2026, see review.AutoQueue. It is the app's act too, and Z takes
 	// it back.

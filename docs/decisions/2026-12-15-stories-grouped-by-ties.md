@@ -151,7 +151,8 @@ or costs minutes. 4 and 5 lose what a shared link says for certain. So:
   December, with the cosines its log names at 23:32, the story takes
   none of the 15, which go to stories of their own or join others. A
   limit worked out from a story's size was the first idea, and the
-  user's five days are simpler and say the same everywhere.
+  user's five days are simpler and say the same everywhere. Since 27
+  December 2026 they are three, as the user asked.
 - **Every run, the same answer.** Grouping runs on every collection
   over all of the day's items, not only the new ones, since a new item
   can tie two stories together. Grouping the same items again changes

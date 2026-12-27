@@ -338,7 +338,7 @@ func queuedByApp(b *store.Brief, all []store.Decision) map[string]bool {
 // or more days before the day of b, store.Story.QueuedOn, and one whose
 // news began that long before, store.Brief.Aged. None stays, whoever
 // queued or wrote it and however often Z brought it back, as Tim asked
-// on 21 December 2026: after five days it is gone, and news that is
+// on 21 December 2026: after three days it is gone, and news that is
 // still news is found again.
 func waited(b *store.Brief) []string {
 	today := store.DateOf(b.Day())
