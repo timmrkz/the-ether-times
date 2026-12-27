@@ -81,7 +81,7 @@ Read from their report of 24 December, with the code of that day:
   are none, and in doubt a number counts, since a right answer refused is
   lost.
 - **Which of them is answered by a name.** "Users can send JPYSC to self-custody
-  wallets" closed which wallets take it, report of 26 December 2026, issue 640.
+  wallets" closed which wallets take it, as the user reported on 26 December 2026.
   A question that asks which wallets, banks, clients or another kind of thing
   that each has a name, and nothing else, is closed by no sentence without one
   the question does not have itself, `nameless`. In doubt a word is a name.

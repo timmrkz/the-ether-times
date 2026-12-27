@@ -678,7 +678,7 @@ out 12, and about half of them belonged to their story.
 
 Research reads a story once, and the story goes on growing. An item that
 joined after the run, or that the run left unread, reached no draft, since the
-research file stands in for all the items, issue 607. In the report of 27
+research file stands in for all the items. In the report of 27
 December 2026, 11 of the 54 stories of news researched and sent from 17 to 26
 December had such items, 40 in all. Launchnodes was researched on the evening
 of the 25th and went out on the 26th with drafts that had none of the 1,164
