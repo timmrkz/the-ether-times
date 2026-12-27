@@ -28,7 +28,8 @@ import (
 // left alone while it has not gone out, since it is the one Today works
 // on. A damaged brief loses all that is in its file. A brief whose items
 // have nothing left to forget is not read, its index says so, see briefIndex.Words, so a collection pays for this only once a brief
-// is old. It gives how many items it emptied, for the app's log.
+// is old. What came of the tests of the Laboratory goes too, once it is as old,
+// see LabName. It gives how many items it emptied, for the app's log.
 func (s *Store) Forget(before time.Time) (int, error) {
 	old, pages, damaged, err := s.toForget(before)
 	if err != nil {
@@ -53,6 +54,7 @@ func (s *Store) Forget(before time.Time) (int, error) {
 	for _, id := range damaged {
 		errs = append(errs, s.forgetDamaged(id))
 	}
+	errs = append(errs, s.forgetLab(before))
 	return n, errors.Join(errs...)
 }
 

@@ -21,6 +21,9 @@
 //   - briefs/<id>/pages/<story>.json holds the pages research gave the
 //     model for a story, see pages.go, written as each turn of research
 //     ends and removed by Forget with the words of the brief's items.
+//   - laboratory.json holds what came of the last run of the Laboratory's
+//     tests, see lab.go. Only internal/lab writes it, and Forget removes it
+//     once it is old.
 //   - decisions.jsonl is the decision log, one line per act, only ever
 //     appended to, see decisions.go.
 //
@@ -341,6 +344,9 @@ type Store struct {
 	log *Log
 	// maps keeps one site's map read or written at a time, see Map.
 	maps sync.Mutex
+	// lab keeps what the tests of the Laboratory gave read or written at a
+	// time, see Lab.
+	lab sync.Mutex
 }
 
 // Open reads the app's folder dir on files, or starts a new one there.

@@ -406,6 +406,54 @@ function findStart() {
   return { ...found };
 }
 
+// The Laboratory with ?laboratory, the way laboratory.go tells it: two tests,
+// a case every quarter of a second, and none without it, so no page.
+const labListeners = new Set<(ev: unknown) => void>();
+const labCases = (["right", "open", "right", "other", "guess", "failed", "right"] as const).map((came, i) => ({
+  no: i + 1,
+  headline: ["A client cuts its archive to a third", "A draft lets validators set their own sweep threshold"][i % 2],
+  question: ["How large is the archive now, and how long does it take to sync from nothing on a usual machine?", "What are the limits?"][i % 2],
+  came,
+  why: came === "failed" ? "the page could not be read" : undefined,
+  ms: 21000 + 7000 * i,
+  answer: came === "open" || came === "failed" ? [] : [{ words: "The archive takes 1.8 TB with the new layout, and a sync from nothing takes two days and a half on the machine the team tests on.", page: "https://github.com/example/client" }],
+}));
+const labTests = [
+  { key: "had", tab: "Already had", name: "Does research find the answers it already had?", does: "Asks 4 questions again that research left open, though the answer stood on a page it had opened.", costs: "Costs nothing.", seconds: 30, cases: labCases.slice(0, 4) },
+  { key: "github", tab: "Found on GitHub", name: "Does GitHub's own search find more?", does: "Searches GitHub for 3 questions with your key, and has research read what it finds.", costs: "Costs nothing.", seconds: 55, cases: labCases.slice(4) },
+];
+let labDone = 0;
+let labRun = { running: false, stopping: false, ended: null as string | null };
+let labTimer: ReturnType<typeof setInterval> | undefined;
+function labNow() {
+  if (!location.search.includes("laboratory")) return { tests: [], running: false, stopping: false, waiting: false, done: 0, total: 0, seconds: 0, ended: null, error: "" };
+  let before = labDone;
+  let seconds = 0;
+  const tests = labTests.map((t) => {
+    const came = t.cases.slice(0, Math.max(0, before));
+    before -= t.cases.length;
+    seconds += (labDone === labCases.length ? t.cases.length : t.cases.length - came.length) * t.seconds;
+    return { ...t, cases: t.cases.length, came };
+  });
+  return { tests, ...labRun, waiting: false, done: labDone, total: labCases.length, seconds, error: "" };
+}
+const labSend = () => labListeners.forEach((fn) => fn({ data: labNow() }));
+function labStart() {
+  if (labRun.running) return labNow();
+  if (labDone === labCases.length) labDone = 0;
+  labRun = { running: true, stopping: false, ended: null };
+  labSend();
+  labTimer = setInterval(() => {
+    if (!labRun.stopping) labDone++;
+    if (labRun.stopping || labDone === labCases.length) {
+      clearInterval(labTimer);
+      labRun = { running: false, stopping: false, ended: labRun.stopping ? null : new Date().toISOString() };
+    }
+    labSend();
+  }, 250);
+  return labNow();
+}
+
 // Today, the way internal/review tells it: stories in the brief, queued
 // and left out, and every act undone and done again from a stack of what
 // was before it. The headlines are made up.
@@ -1094,6 +1142,14 @@ const Answers = {
         return { ...found };
       case "SourceFinding":
         return { ...found };
+      case "Laboratory":
+        return labNow();
+      case "StartLaboratory":
+        return labStart();
+      case "StopLaboratory":
+        if (labRun.running) labRun = { ...labRun, stopping: true };
+        labSend();
+        return labNow();
       case "Today":
         return todayNow();
       case "Story": {
@@ -1985,6 +2041,10 @@ export const Events = {
     if (name === "finding") {
       findListeners.add(fn);
       return () => findListeners.delete(fn);
+    }
+    if (name === "laboratory") {
+      labListeners.add(fn);
+      return () => labListeners.delete(fn);
     }
     if (name === "today") {
       todayListeners.add(fn);

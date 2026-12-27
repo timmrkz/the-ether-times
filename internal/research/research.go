@@ -229,8 +229,10 @@ type Counts struct {
 	// web would have been asked for next, see askArchive.
 	Kept int
 	// Again is how many questions were answered by what the run had read
-	// already, see lookAgain, and Placed how many pages Place gave.
+	// already, see lookAgain, AgainFailed that a look for them went wrong,
+	// and Placed how many pages Place gave.
 	Again, Placed int
+	AgainFailed   bool
 	// Course is the shape of the course of a data story's number, see
 	// data.Course, and DayNews how many pages of news of the day it broke
 	// were found, see state.dayNews.

@@ -64,6 +64,7 @@ const (
 	showUpdatesEvent      cue                   = "show-updates"
 	collectingEvent       event[Collecting]     = "collecting"
 	findingEvent          event[SourceFinding]  = "finding"
+	laboratoryEvent       event[Laboratory]     = "laboratory"
 	todayEvent            event[review.Today]   = "today"
 	previewEvent          event[review.Preview] = "preview"
 	researchEvent         event[Researching]    = "research"
@@ -91,6 +92,8 @@ func (s *EtherTimes) tellWindow(w emitter) {
 	s.collecting.told = func(c Collecting) { collectingEvent.to(w, c) }
 	// Find sources, as it goes, see finding.go.
 	s.finding.told = func(f SourceFinding) { findingEvent.to(w, f) }
+	// The tests of the Laboratory, as they go, see laboratory.go.
+	s.laboratory.told = func(l Laboratory) { laboratoryEvent.to(w, l.filled()) }
 	// A brief that is damaged, as it is found, see damaged.go.
 	s.damage.tell = func(text string) { damagedEvent.to(w, text) }
 	s.store.data.HearDamage(s.damage.heard)

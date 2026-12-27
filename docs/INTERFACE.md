@@ -69,6 +69,7 @@ The query of the page tells the fake Go side what to pretend,
 | `?openfew` | hardly any open question was answered lately, so the first card of Searches says how few are searched, `?openfirst` the first week of them alone and `?opennone` none searched yet. Otherwise there are eight |
 | `?untimed` | Performance has nothing timed yet. Otherwise it shows a week worked out by Go, `frontend/preview/performance.json`, written again by `go test ./internal/timings -run Preview -update` |
 | `?unsent` | no brief went out yet, so Briefs on Performance has none to count. Otherwise it shows ten made up ones counted by Go, `frontend/preview/briefs.json`, written again by `go test ./internal/quality -run Preview -update` |
+| `?laboratory` | a build with two tests of seven cases, one tried every quarter of a second. Otherwise the build has none and the Laboratory is not in the sidebar |
 | `?nosources` | no sources added yet. Otherwise Sources shows the sources under the table |
 | `?nostories` | no brief yet on Today. Otherwise Today has eleven stories, of all three kinds: six in the brief, each with four drafts, and five in Rejected, and every act undoes from a stack |
 | `?failing` | a link of the brief's first story answers 404, so the preview and Publish name a failing check |

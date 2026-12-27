@@ -63,7 +63,7 @@
 <rect class="box" x="64" y="374" width="672" height="108" rx="8"/>
 <text class="n" x="76" y="396">the stories, the brief and the review</text>
 <text class="p" x="76" y="414">internal/stories/, internal/research/, internal/brief/, internal/review/</text>
-<text class="p" x="76" y="432">internal/timings/, internal/quality/</text>
+<text class="p" x="76" y="432">internal/timings/, internal/quality/, internal/lab/</text>
 <rect class="chip" x="76" y="442" width="200" height="22" rx="6"/>
 <text class="c" x="84" y="457">stories, the ties, the judge</text>
 <rect class="chip" x="282" y="442" width="116" height="22" rx="6"/>
