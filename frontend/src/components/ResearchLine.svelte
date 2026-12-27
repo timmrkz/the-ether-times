@@ -89,11 +89,11 @@
             <span class="gutter">
               {#if r.up}<span class="up"></span>{/if}
               {#if r.down}<span class="down"></span>{/if}
-              <span class="mark" class:dot={r.kind === "now"} class:busy={r.kind === "now"}></span>
+              {#if r.kind === "told"}<span class="plane"><Icon name="today" size={12} /></span>{:else}<span class="mark" class:dot={r.kind === "now"} class:busy={r.kind === "now"}></span>{/if}
             </span>
             {#if r.timed}<span class="time num">{r.time}</span>{/if}
             <span class="words"
-              >{#if r.whole}{@render brief(r)}{:else if r.link}<button class="link page" data-log="A page research read" onclick={() => visit(r.link)}>{r.words}</button
+              >{#if r.whole}{@render brief(r)}{:else if r.link}<button class="link page" data-log={r.kind === "told" ? "A story this one goes on from" : "A page research read"} onclick={() => visit(r.link)}>{r.words}</button
                 >{:else}<span class="name">{r.words}</span>{/if}{#if r.more}<span class="more">{` · ${r.more}`}</span>{/if}</span
             >
           </li>
@@ -235,6 +235,36 @@
 
   .start .down {
     top: 18px;
+  }
+
+  /* A story of an earlier brief: the paper plane of Today and Publish where
+     a page has its dot, the line stopping a pixel short of it. */
+  .plane {
+    position: absolute;
+    left: 0;
+    top: 6px;
+    display: block;
+    width: 12px;
+    height: 12px;
+    color: var(--text);
+  }
+
+  .plane :global(svg) {
+    display: block;
+  }
+
+  /* The headline it was told under, in ink, since it is what the user looks
+     for here. */
+  .told .page {
+    color: var(--text);
+  }
+
+  .told .up {
+    height: 5px;
+  }
+
+  .told .down {
+    top: 19px;
   }
 
   .mark {
@@ -382,7 +412,8 @@
   }
 
   .start .words,
-  .now .words {
+  .now .words,
+  .told .time {
     color: var(--text);
   }
 

@@ -269,6 +269,21 @@ func (r *Review) DraftsLanded(brief, id string, at time.Time) error {
 	})
 }
 
+// GoesOn keeps the stories of earlier briefs that the story id of brief goes
+// on from, see research.Continues, with what research found. It is no act.
+func (r *Review) GoesOn(brief, id string, from []store.Continued) error {
+	return r.onWork(brief, id, func(b *store.Brief) error {
+		s, err := story(b, id)
+		if err != nil {
+			return err
+		}
+		if found := s.Found(); found != nil {
+			found.Continues = from
+		}
+		return nil
+	})
+}
+
 // NothingSaid keeps at the last run of research on story id of brief that
 // nothing says what the story is, so no drafts were written from it, see
 // stories.ErrNothingSaid. The research log at the foot of the pane shows

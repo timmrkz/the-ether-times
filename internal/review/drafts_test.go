@@ -1212,3 +1212,29 @@ func TestAWordingIsTheSameWhateverTheCheckSaysOfIt(t *testing.T) {
 		t.Error("other words are the same wording")
 	}
 }
+
+// The stories of earlier briefs a story goes on from are on its line of
+// research, and keeping them is no act, so Z takes nothing of it back. A
+// story with no research has no line to say it on.
+func TestTheLineOfResearchSaysWhatAStoryGoesOnFrom(t *testing.T) {
+	t.Parallel()
+	researched := drafted("a")
+	researched.Research = &store.Research{Runs: 1}
+	r, id := briefOf(t, researched, drafted("b"))
+	from := []store.Continued{{Brief: "2026-12-08", Story: "x", Headline: "It halted", Sent: true}}
+	for _, story := range []string{"a", "b"} {
+		if err := r.GoesOn(id, story, from); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, err := r.Story(id, "a")
+	if err != nil || a.Research == nil || !slices.Equal(a.Research.Continues, from) {
+		t.Errorf("the line of research is %+v, %v, want it to go on from %+v", a.Research, err, from)
+	}
+	if b, err := r.Story(id, "b"); err != nil || b.Research != nil {
+		t.Errorf("a story never researched has the line %+v, %v", b.Research, err)
+	}
+	if today(t, r, id).Undo {
+		t.Error("what a story goes on from is an act to undo")
+	}
+}

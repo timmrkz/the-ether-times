@@ -341,6 +341,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	if err := s.review.DraftsLanded(brief, id, s.store.data.Now()); err != nil {
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("when the drafts from research landed could not be kept")
 	}
+	s.goesOn(ctx, brief, id, e, earlier)
 	if len(c.Answer) > 0 {
 		s.answerReached(brief, id, round, c.Answer, sought.Key)
 	}
@@ -360,6 +361,31 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		s.rejectOld(home(), id)
 	}
 	return s.worked(err)
+}
+
+// goesOn keeps which stories of earlier the story id of brief goes on from, by
+// the draft it has now, see research.Continues. Without the answer the drafts
+// stand all the same, and the research log says nothing of it.
+func (s *EtherTimes) goesOn(ctx context.Context, brief, id string, e *stories.Editor, earlier []research.Earlier) {
+	ctx, step := trace.Start(ctx, "find what the story goes on from")
+	story, _, err := s.storyOf(brief, id)
+	var from []istore.Continued
+	if d, ok := story.Chosen(); err == nil && ok {
+		embed, done := e.Asking()
+		from, err = research.Continues(ctx, s.earlierPoints.Embed(embed, e.Embedder), d, earlier)
+		done()
+	}
+	step.End(err)
+	if err == nil {
+		err = s.review.GoesOn(brief, id, from)
+	}
+	if err != nil {
+		theLog.line(zerolog.WarnLevel, "research").Err(err).Str("story", id).Msg("what the story goes on from could not be found")
+		return
+	}
+	for _, f := range from {
+		theLog.line(zerolog.InfoLevel, "research").Str("story", id).Str("told_in", f.Brief).Str("told_as", f.Story).Msg("the story goes on from one an earlier brief told")
+	}
 }
 
 // rejectOld moves a story to Rejected whose news research found to be days

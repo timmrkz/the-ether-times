@@ -63,6 +63,7 @@ import (
 	"ethertimes/internal/discover"
 	"ethertimes/internal/keys"
 	"ethertimes/internal/publish/x"
+	"ethertimes/internal/research"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
 	istore "ethertimes/internal/store"
@@ -814,9 +815,13 @@ func TestWalks(t *testing.T) {
 			mux.HandleFunc("POST /research/{id}", func(w http.ResponseWriter, r *http.Request) {
 				ids, err := s.store.data.Briefs()
 				var told string
+				var from []istore.Continued
 				for _, id := range ids {
 					if b, e := s.store.data.Brief(id); e == nil && id != s.newest() && len(b.Order) > 0 {
 						told = "brief:" + id + "/" + b.Order[0]
+						for _, e := range research.StoriesRan(b)[:1] {
+							from = append(from, istore.Continued{Brief: e.Brief, Story: e.Story, Headline: e.Headline, Sent: e.Sent})
+						}
 						break
 					}
 				}
@@ -829,7 +834,7 @@ func TestWalks(t *testing.T) {
 					start := end.AddDate(0, 0, -1)
 					for i := range b.Stories {
 						if st := &b.Stories[i]; st.ID == r.PathValue("id") {
-							st.Research = &istore.Research{Runs: 1, At: end, Ran: []istore.Ran{{Start: start, Drafted: end}}, Trail: []istore.Read{{Link: told, Run: 1, At: start, Facts: 2}, {Link: "https://example.org/late", Run: 1, At: end}}}
+							st.Research = &istore.Research{Runs: 1, At: end, Ran: []istore.Ran{{Start: start, Drafted: end}}, Trail: []istore.Read{{Link: told, Run: 1, At: start, Facts: 2}, {Link: "https://example.org/late", Run: 1, At: end}}, Continues: from}
 						}
 					}
 					return nil

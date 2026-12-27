@@ -2182,6 +2182,60 @@ func TestResearchAsksTheEmbeddingModelAboutEarlierStoriesOnce(t *testing.T) {
 	}
 }
 
+// A story researched says which story of an earlier brief it goes on from, by
+// the draft research wrote, and the log says which by their IDs alone.
+func TestResearchSaysWhatAStoryGoesOnFrom(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	_, log := testLog(t)
+	told, err := s.store.data.NewBrief(testNow.Add(-72*time.Hour), testNow.Add(-96*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.data.UpdateBrief(told.ID, func(b *istore.Brief) error {
+		b.Stories = []istore.Story{{ID: "plan", Drafts: []istore.Draft{{Headline: "Devnet planned", Blurb: "The teams agreed on it."}}}}
+		for i := range 20 {
+			b.Stories = append(b.Stories, istore.Story{ID: fmt.Sprint("o", i), Drafts: []istore.Draft{{Headline: "Rollup cuts fees", Blurb: "By a little."}}})
+		}
+		for _, st := range b.Stories {
+			b.Order = append(b.Order, st.ID)
+		}
+		b.Step = istore.StepSent
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	collected(t, s, idle)
+	before, err := s.Today()
+	if err != nil || len(before.LeftOut) == 0 {
+		t.Fatalf("Rejected holds no story, %v", err)
+	}
+	// Whatever it was, the stand-in writes it as Devnet date set.
+	id := before.LeftOut[0].ID
+	s.embed = func(_ context.Context, texts []string) ([][]float32, error) {
+		var out [][]float32
+		for _, text := range texts {
+			p := []float32{1, 0}
+			if strings.Contains(text, "Devnet") {
+				p = []float32{1, 1}
+			}
+			out = append(out, p)
+		}
+		return out, nil
+	}
+	if _, err := s.Research(id); err != nil {
+		t.Fatal(err)
+	}
+	s.researchRuns.Wait()
+	got, err := s.Story(id)
+	want := []istore.Continued{{Brief: told.ID, Story: "plan", Headline: "Devnet planned", Sent: true}}
+	if err != nil || got.Research == nil || !slices.Equal(got.Research.Continues, want) {
+		t.Fatalf("the line of research is %+v, %v, want it to go on from %+v", got.Research, err, want)
+	}
+	if text := fmt.Sprint(log()); !strings.Contains(text, "told_as:plan") || strings.Contains(text, "Devnet planned") {
+		t.Error("the log has to name the earlier story by its ID, and never by its headline")
+	}
+}
+
 // Research on a story of Tim's own whose note says nothing yet says so
 // at once, at the press, and leaves the story where it was: it waited
 // 26 minutes in line on Tim's Mac before it failed, issue 192. The turn

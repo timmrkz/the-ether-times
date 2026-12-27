@@ -875,7 +875,12 @@ messages, pull request text, code comments and chat replies.
   asks, one line answers in a few words, or says Not found, and a click on
   the answer opens the whole sentence and its page in a bubble over the
   list, so no row moves, and one on a question of the note the words of the
-  note it was made from, which the app checks the note has. Research pressed while
+  note it was made from, which the app checks the note has. Where a story goes
+  on from one an earlier brief told, the line runs on under the oldest run to
+  those days, each with its day, the headline it had and the paper plane of
+  what went out, a click away, and the closed line says continues 25 Dec, as
+  the user chose on 27 December 2026. It has to be right before it is complete:
+  a tie takes a shared name and a like meaning. Research pressed while
   it waits its turn leaves the line at once.
   Research or Write pressed again while it runs, or R and W, asks in
   the box, and Stop ends the work at once, keeping what research found

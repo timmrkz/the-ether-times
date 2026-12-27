@@ -1619,6 +1619,18 @@ export interface StoryView extends StoryRow {
 export interface ResearchLine {
   at: string;
   runs: ResearchRun[];
+  // The stories of earlier briefs this one goes on from, the newest first,
+  // absent for none.
+  continues?: Continued[];
+}
+
+// A story an earlier brief told, under the headline it had there. sent says
+// that brief went out.
+export interface Continued {
+  brief: string;
+  story: string;
+  headline: string;
+  sent?: boolean;
 }
 
 export interface ResearchRun {

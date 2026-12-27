@@ -295,7 +295,9 @@ What the steps are, each inside the one before it:
 - **research**, `by` a press, a story taken in, the app or a relaunch: wait
   in line with the `place`, read the earlier briefs, read the numbers, each
   turn with the pages read and noted, look through what was read, look for the
-  place that would know, search for an open question, join the facts, draft.
+  place that would know, search for an open question, join the facts, draft,
+  find what the story goes on from. For each story of an earlier brief it found
+  the log has a line, with `told_in`, its brief, and `told_as`, its ID.
 - **write**, **polish** and **check the user's words**: read a page, write
   the drafts, check the facts.
 - **find sources**, `after` a collection or not, then begun once its turn
