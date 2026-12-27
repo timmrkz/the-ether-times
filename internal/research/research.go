@@ -336,6 +336,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	// story whose other questions are all answered reads on for it, up to
 	// that.
 	budget := pagesPerQuestion * max(1, st.open())
+	st.disown()
 	st.askReason()
 	whole := clone(res)
 	// cut is what a run that is stopped or fails gives: its whole turns.

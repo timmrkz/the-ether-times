@@ -534,13 +534,16 @@ func TestAPartOfNamesTellsNoPageOfTheStory(t *testing.T) {
 			if f := &before.Facts[i]; f.Page == page {
 				f.Joins = store.JoinsReason
 				before.Bridges = []store.Bridge{{Words: "It is written because agents have no way to prove it.", Page: page, Reason: true, Fact: f.ID}, {Words: "The Swarm Meeting Protocol keeps the minutes of agents.", Page: own}}
+				why := slices.IndexFunc(before.Questions, func(q store.Question) bool { return q.Reason })
+				before.Questions[why].State, before.Questions[why].Answer = store.QuestionAnswered, []int{f.ID}
 			}
 		}
 		again := s
 		again.Research = &before
 		res, _ := aboutIn(t, again, []store.Item{it}, read, nil, 1, ercs())
-		if _, ok := res.Why(); ok != want || len(res.Facts) != 2 {
-			t.Errorf("researched again, a reason of %s is held: %v, want %v, with facts %+v", page, ok, want, res.Facts)
+		q := slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.Reason })
+		if _, ok := res.Why(); ok != want || len(res.Facts) != 2 || (res.Questions[q].State == store.QuestionAnswered) != want {
+			t.Errorf("researched again, a reason of %s is held: %v, want %v, with %+v and facts %+v", page, ok, want, res.Questions[q], res.Facts)
 		}
 	}
 	if got := subjectOf("Every ERC gets a number", "Now every ERC gets a number.", false, ercs().usage); !slices.Contains(got.names, "ERC") {

@@ -133,9 +133,7 @@ type tied struct {
 // failed: that is no story without a bridge.
 func (r Run) findBridges(ctx context.Context, st *state, c *Counts) error {
 	st.res.Bridges = st.res.Joined()
-	st.disown()
 	if c.Facts+c.NoteSplits+c.NoteFailed == 0 && len(st.res.Bridges) > 0 && !st.unchecked() {
-		answerReason(st.res)
 		return nil
 	}
 	var why, between []store.Bridge
@@ -263,15 +261,22 @@ func (st *state) doubt(why []store.Bridge) {
 }
 
 // disown takes from every sentence of a page that is no longer about the
-// story that it is the reason, with the bridge told from it. What the story is
+// story that it is the reason, with the bridge told from it, so the run asks
+// for the reason again and tells its background without it. What the story is
 // named by gets better with an update, see usage.loose, and a page read before
 // it is not read again, so the motive of another ERC would have stayed the
 // reason for as long as the story did.
 func (st *state) disown() {
 	for i := range st.res.Facts {
-		if f := &st.res.Facts[i]; f.Joins == store.JoinsReason && !st.ofStory(*f) {
-			f.Joins, f.Before = "", ""
-			st.res.Bridges = slices.DeleteFunc(st.res.Bridges, func(b store.Bridge) bool { return b.Reason && b.Fact == f.ID })
+		f := &st.res.Facts[i]
+		if f.Joins != store.JoinsReason || st.ofStory(*f) {
+			continue
+		}
+		f.Joins, f.Before = "", ""
+		st.res.Bridges = slices.DeleteFunc(st.res.Bridges, func(b store.Bridge) bool { return b.Reason && b.Fact == f.ID })
+		st.res.Untold = true
+		if q := st.reason(); q != nil {
+			q.Answer, q.State = slices.DeleteFunc(q.Answer, func(id int) bool { return id == f.ID }), store.QuestionOpen
 		}
 	}
 }
