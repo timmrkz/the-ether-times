@@ -37,7 +37,6 @@ import (
 	"context"
 	"os/exec"
 	"strconv"
-	"time"
 )
 
 // graphicsCompiler is what the Mac's compilers for the graphics chip used so
