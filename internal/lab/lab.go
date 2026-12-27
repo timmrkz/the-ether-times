@@ -38,7 +38,21 @@ type Test struct {
 	// the user's Mac before the test ever ran there.
 	Seconds int    `json:"seconds"`
 	Cases   []Case `json:"-"`
-	try     func(ctx context.Context, l *Lab, s asked, c Case) (Outcome, error)
+	// Says is what came of a case in the page's words, Head the head of the
+	// column of Outcome.Said, and Means what these words mean, behind the info
+	// mark.
+	Says  Words  `json:"says"`
+	Head  string `json:"head"`
+	Means string `json:"means"`
+	try   func(ctx context.Context, l *Lab, s asked, c Case) (Outcome, error)
+}
+
+// Words are a test's words for what came of a case, "" for what it never comes
+// to. Gone and Failed are said the same of every test.
+type Words struct {
+	Told  string `json:"told,omitempty"`
+	Whole string `json:"whole,omitempty"`
+	Hole  string `json:"hole,omitempty"`
 }
 
 // Case is a story a test is tried on.
@@ -49,11 +63,14 @@ type Case struct {
 
 // What came of a case.
 const (
-	// Told is a story drafted in every way the test compares.
+	// Told is a story drafted in every way the test compares, or one whose
+	// every sentence some page says.
 	Told = "told"
 	// Whole is a story all of whose facts are its own, so there is nothing to
 	// compare.
 	Whole = "whole"
+	// Hole is a story research summed up with something no page says, see onePage.
+	Hole = "hole"
 	// Gone is a story no brief has any more, and Failed work that went wrong.
 	Gone   = "gone"
 	Failed = "failed"
@@ -64,8 +81,8 @@ const (
 type Outcome struct {
 	No       int    `json:"no"`
 	Headline string `json:"headline"`
-	// Said is how many of its facts were left out, and Apart the pages they are
-	// from, see ownFacts.
+	// Said is what came of it in numbers, and Apart the pages whose facts were
+	// left out, see ownFacts.
 	Said  string          `json:"said,omitempty"`
 	Apart []stories.Apart `json:"apart,omitempty"`
 	Came  string          `json:"came"`
@@ -73,6 +90,9 @@ type Outcome struct {
 	Ms    int64           `json:"ms"`
 	// Ways are its drafts, by each way they were written.
 	Ways []Way `json:"ways,omitempty"`
+	// Checks is each sentence research summed the story up in, and how likely
+	// one page says it, see onePage.
+	Checks []Checked `json:"checks,omitempty"`
 }
 
 // Way is one way of drafting a story, by its name, the background it was drafted

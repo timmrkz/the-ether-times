@@ -417,7 +417,7 @@ const labCases = (["told", "whole", "told", "told", "gone", "failed", "told"] as
   why: came === "failed" ? "the language model gave no drafts" : came === "gone" ? "no brief has this story's research any more" : undefined,
   ms: 121000 + 17000 * i,
 }));
-const labTests = [{ key: "own", tab: "Own facts only", name: "Do drafts stay with their story once the facts of other matters are left out?", does: "Research often keeps facts of pages about something else. This looks for them with the embedding model in 7 stories and drafts each story twice, with all its facts and with its own alone. Your drafts stay as they are.", costs: "Costs nothing.", seconds: 80, cases: labCases }];
+const labTests = [{ key: "own", tab: "Own facts only", name: "Do drafts stay with their story once the facts of other matters are left out?", does: "Research often keeps facts of pages about something else. This looks for them with the embedding model in 7 stories and drafts each story twice, with all its facts and with its own alone. Your drafts stay as they are.", costs: "Costs nothing.", says: { told: "Drafted twice", whole: "Nothing to leave out" }, means: "Drafted twice is a story drafted from every fact and from its own alone.", head: "Left out", seconds: 80, cases: labCases }];
 let labDone = 0;
 let labRun = { running: false, stopping: false, ended: null as string | null };
 let labTimer: ReturnType<typeof setInterval> | undefined;

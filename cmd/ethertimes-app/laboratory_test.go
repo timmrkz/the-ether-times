@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -12,6 +13,16 @@ import (
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
+
+// ownFactsTest is the test whose cases are drafted twice.
+func ownFactsTest(t *testing.T) lab.Test {
+	t.Helper()
+	i := slices.IndexFunc(lab.Tests, func(l lab.Test) bool { return l.Key == "near" })
+	if i < 0 {
+		t.Fatal("no test drafts stories from their own facts")
+	}
+	return lab.Tests[i]
+}
 
 // aLaboratory gives s two past stories and the test that drafts a story from
 // all its facts and from its own, with a case for each, whose model answers with
@@ -32,7 +43,7 @@ func aLaboratory(t *testing.T, s *EtherTimes, answer stories.Model) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	test := lab.Tests[0]
+	test := ownFactsTest(t)
 	test.Cases = []lab.Case{{No: 1, Brief: b.ID, Story: "s"}, {No: 2, Brief: b.ID, Story: "t"}}
 	s.laboratory.tests = []lab.Test{test}
 	s.laboratory.make = func() (*lab.Lab, error) {
@@ -76,7 +87,7 @@ func laboratoryWith(t *testing.T, answer stories.Model) *EtherTimes {
 // restart and goes into a report as it is kept.
 func TestTheLaboratoryKeepsWhatCameOfATest(t *testing.T) {
 	s := laboratoryWith(t, tellsBackground)
-	if st := s.Laboratory(); st.Running || st.Total != 2 || st.Done != 0 || st.Seconds != 2*lab.Tests[0].Seconds {
+	if st := s.Laboratory(); st.Running || st.Total != 2 || st.Done != 0 || st.Seconds != 2*ownFactsTest(t).Seconds {
 		t.Fatalf("before a run the page says %+v", st)
 	}
 	if st := s.StartLaboratory(); !st.Running {

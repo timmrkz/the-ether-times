@@ -51,30 +51,26 @@ export function pressed(l: Laboratory, press: LabView["press"]): Laboratory {
   return { ...l, running: true, error: "", done: anew ? 0 : l.done, tests: anew ? l.tests.map((t) => ({ ...t, came: [] })) : l.tests };
 }
 
-// What came of a case, in words.
-export const cameSaid: Record<LabOutcome["came"], string> = {
-  told: "Drafted twice",
-  whole: "Nothing to leave out",
-  gone: "Gone",
-  failed: "Failed",
-};
+// What can come of a case, in the order the summary and the column have it.
+const order: LabOutcome["came"][] = ["told", "whole", "hole", "gone", "failed"];
 
-// What came of a test so far, in the order the words above stand.
+// What came of a case of t, in the words of the test.
+export const cameSaid = (t: LabTest, came: LabOutcome["came"]): string => ({ ...t.says, gone: "Gone", failed: "Failed" })[came] ?? came;
+
+// What came of a test so far.
 export function summary(t: LabTest): string {
   if (!t.came.length) return `${t.cases} to try, ${about(t.cases * t.seconds)}`;
-  const parts = Object.entries(cameSaid).flatMap(([came, says]) => {
+  const parts = order.flatMap((came) => {
     const n = t.came.filter((o) => o.came === came).length;
-    return n ? [`${n} ${says.toLowerCase()}`] : [];
+    return n ? [`${n} ${cameSaid(t, came).toLowerCase()}`] : [];
   });
   return `${t.came.length} of ${t.cases} tried: ${parts.join(", ")}`;
 }
 
-// What came of a case first, in the order the summary has it.
-const order = Object.keys(cameSaid);
-export const columns: Column<LabOutcome>[] = [
+export const columns = (t: LabTest): Column<LabOutcome>[] => [
   { key: "story", label: "Story", share: 42, least: 12, words: (o) => o.headline },
   { key: "came", label: "Came of it", share: 14, fit: true, amount: (o) => -order.indexOf(o.came), given: true },
-  // How many facts were left out, or why it went wrong.
-  { key: "said", label: "Left out", share: 36, least: 12, words: (o) => o.why || o.said || "" },
+  // What came of it in numbers, or why it went wrong.
+  { key: "said", label: t.head, share: 36, least: 12, words: (o) => o.why || o.said || "" },
   { key: "ms", label: "Seconds", share: 8, fit: true, n: true, amount: (o) => o.ms },
 ];

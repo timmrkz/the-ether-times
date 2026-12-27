@@ -217,6 +217,29 @@ lie at 0.34 and less from their question, and the best right one at 0.72. The te
 drafts the two stories that failed again, and four it had not. A story takes about
 a minute.
 
+## The sixth test: one page must say it
+
+Research joins facts of two pages that do not belong together, and says so in
+what it sums the story up in: a purchase one page tells of and a sale another
+does, by one investor. The fact check finds each half in some source and lets it
+through. Of 48 stories of 21 to 26 December, 7 were summed up wrong in some way,
+by one reader's labels.
+
+So each sentence of the core, the background and the bridges is asked of one page
+at a time, from the facts kept of that page alone, and it counts only where one
+page says all of it, as in [MiniCheck](https://arxiv.org/abs/2404.10774). A
+sentence no page says is taken apart into its statements, since a true one may
+put together what two pages say of one name. What no page says then is a hole. So
+is a sentence with a statement of somebody without a name, an investor or a
+wallet, that no one page says whole: told to keep two such statements together,
+the model took them apart, and Go holds them together now.
+
+It is set before the run when it holds: at least 5 of the 7 wrong ones have a
+hole, and at most 4 of the 41 right ones. The rule for nobody's name was made on
+one of the 7, so at least 4 of the other 6 have to be among them. It
+asks the language model about 6 short questions a story and drafts nothing, about
+5 minutes in all, reckoned and not timed.
+
 ## What it does not say
 
 Each story is drafted once each way, so a difference on one story may be chance.
