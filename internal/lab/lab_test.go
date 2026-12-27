@@ -21,7 +21,7 @@ import (
 var noon = time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
 
 const (
-	limits = "https://github.com/example/specs/blob/0a1b2c3d/docs/limits.md"
+	limits = "https://github.com/example/specs/blob/0a1b2c3d/text/limits.md"
 	states = "The sweep threshold may be 2,048 ETH at most."
 )
 
@@ -65,7 +65,7 @@ func model(searches string) stories.Model {
 			return searches, nil
 		case "the pages of GitHub to read":
 			for l := range strings.Lines(a.User) {
-				if n, title, ok := strings.Cut(l, ". "); ok && strings.HasPrefix(title, "example/specs: docs/limits.md") {
+				if n, title, ok := strings.Cut(l, ". "); ok && strings.HasPrefix(title, "example/specs: text/limits.md") {
 					return `{"pages":[` + n + `,99]}`, nil
 				}
 			}
@@ -96,7 +96,7 @@ func githubWith(t *testing.T, answer func(path, q string) string) github.Reader 
 
 const (
 	nothing = `{"items":[]}`
-	oneFile = `{"items":[{"path":"docs/limits.md","html_url":"` + limits + `","repository":{"full_name":"example/specs"},"text_matches":[{"fragment":"at most"}]}]}`
+	oneFile = `{"items":[{"path":"text/limits.md","html_url":"` + limits + `","repository":{"full_name":"example/specs"},"text_matches":[{"fragment":"at most"}]}]}`
 )
 
 // A question is searched for on GitHub, read on and answered, and the outcome
@@ -106,7 +106,7 @@ const (
 func TestGitHubIsSearchedForAQuestion(t *testing.T) {
 	t.Parallel()
 	const asks = `{"searches":[{"in":"documents","words":"sweep threshold limits heze eth"}]}`
-	known := []string{"https://github.com/example/specs/blob/main/docs/limits.md"}
+	known := []string{"https://github.com/example/specs/blob/main/text/limits.md"}
 	for name, c := range map[string]struct {
 		pages           []string
 		says            string
