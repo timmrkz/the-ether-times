@@ -21,7 +21,7 @@
 // noted in cited.go. Each is read
 // through the table of kinds,
 // collect.Kinds, so this package names no kind of source: a kind's
-// Recognise or Candidate says what a link is, and its Probe asks a site
+// Recognise says what a link is, and its Probe asks a site
 // the kinds cannot tell from the link alone. What is pointed at enough,
 // by the kind's Suggest, is read once, and written as a suggested source
 // with why and its newest item only when it gave one, for the user to
@@ -735,7 +735,7 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 			told(Progress{Step: StepRead, Done: i, Total: total})
 		}
 		src := c.Source
-		newest, titles, recent, why := f.newest(ctx, &src)
+		newest, titles, recent, why := f.newest(ctx, src)
 		sure := true
 		if why == "" {
 			if other, posts := f.postsInOther(ctx, c); other {

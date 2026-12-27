@@ -302,7 +302,7 @@ def today(t, preview=False):
 SOURCES = [
     ("@example_client", "X", ("good", "OK"), "06:30", 126, 9, "$0.63"),
     ("ethresear.ch", "Forum", ("good", "OK"), "06:30", 58, 3, "—"),
-    ("ethereum/pm", "GitHub", ("good", "OK"), "06:30", 31, 4, "—"),
+    ("example-news.org/feed.xml", "Feed", ("good", "OK"), "06:30", 31, 4, "—"),
     ("Exa news scout", "Search", ("good", "OK"), "06:30", 140, 3, "$2.20"),
     ("@example_l2", "X", ("good", "OK"), "06:30", 204, 4, "$1.02"),
     ("Ethereum Magicians", "Forum", ("good", "OK"), "06:30", 92, 2, "—"),

@@ -50,13 +50,13 @@ func (f *Finder) readers() collect.Kinds {
 // it cannot be read here, a kind without its key, which the
 // person adding it then gives, or a kind that costs money to read, an
 // account on X, which is suggested unread, held to its budget, see room.
-func (f *Finder) newest(ctx context.Context, src *store.Source) (*store.Newest, []string, []store.Item, string) {
+func (f *Finder) newest(ctx context.Context, src store.Source) (*store.Newest, []string, []store.Item, string) {
 	k := f.readers()[src.Kind]
 	if k.Reader == nil || k.Paid != "" {
 		return nil, nil, nil, ""
 	}
 	now := f.Store.Now()
-	req := sources.Request{Source: *src, Since: now.Add(-Read)}
+	req := sources.Request{Source: src, Since: now.Add(-Read)}
 	if k.Key != "" {
 		if f.Keys == nil {
 			return nil, nil, nil, ""

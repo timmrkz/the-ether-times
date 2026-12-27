@@ -163,7 +163,7 @@ func TestASourceTheAppHasTakesNoPlaceOfAWiderSearch(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	e.answers[words] = []sources.Origin{{Link: "https://a.example.org/1", At: at}, {Link: "https://b.example.org/1", At: at}, {Link: "https://github.com/a/b/releases/tag/v1", At: at}, {Link: "https://forum-maker.example.com/latest.rss", At: at}}
+	e.answers[words] = []sources.Origin{{Link: "https://a.example.org/1", At: at}, {Link: "https://b.example.org/1", At: at}, {Link: "https://github.com/a/b/releases/tag/v1", At: at}, {Link: "https://forum-one.example.com/latest.rss", At: at}, {Link: "https://forum-two.example.com/latest.rss", At: at}, {Link: "https://forum-maker.example.com/latest.rss", At: at}}
 	if _, err := f.Find(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}

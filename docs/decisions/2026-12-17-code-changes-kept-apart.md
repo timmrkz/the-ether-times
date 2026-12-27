@@ -152,4 +152,6 @@ app starts, the way every source whose site the app no longer knows is.
 A link to GitHub in a post is still followed, and research still opens
 the pages of GitHub a story leads to. The repositories removed stay in
 the file, so research still knows whose they are, and an older build
-shows them again.
+shows them again. A maker's repository the app never read is known from
+the stories kept in the last month, their posts, notes and facts, see
+`repositoryOf` in `internal/discover/places.go`.

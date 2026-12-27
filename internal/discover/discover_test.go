@@ -172,7 +172,7 @@ func suggested(st *store.Store) map[string]store.Source {
 // post Exa found in a story is an account on X the story points at, so
 // it is suggested, unread, since X costs money to read, but not one the
 // followed accounts only named this week.
-func TestAcceptedStoriesSuggestTheExpectedFeedAndRepository(t *testing.T) {
+func TestAcceptedStoriesSuggestTheExpectedFeedForumAndAccount(t *testing.T) {
 	t.Parallel()
 	srv, _ := site(t)
 	st, _ := fixture(t, srv.URL)

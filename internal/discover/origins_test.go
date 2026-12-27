@@ -659,11 +659,11 @@ func TestAPostDatedMonthsAheadDoesNotMakeASiteLookAlive(t *testing.T) {
 	}}
 	f := &Finder{Store: st, Reading: collect.Kinds{store.KindFeed: {Reader: r}}}
 
-	newest, titles, _, why := f.newest(context.Background(), &store.Source{Kind: store.KindFeed, Address: "https://notes.example.org/index.xml"})
+	newest, titles, _, why := f.newest(context.Background(), store.Source{Kind: store.KindFeed, Address: "https://notes.example.org/index.xml"})
 	if why != Quiet || newest != nil || len(titles) != 0 {
 		t.Errorf("a site of posts dated months ahead: newest %+v, titles %q, why %q, want it quiet", newest, titles, why)
 	}
-	newest, titles, _, why = f.newest(context.Background(), &store.Source{Kind: store.KindFeed, Address: "https://blog.example.org/feed.xml"})
+	newest, titles, _, why = f.newest(context.Background(), store.Source{Kind: store.KindFeed, Address: "https://blog.example.org/feed.xml"})
 	if why != "" || newest == nil || newest.Title != "Lodestar v1.31" || !newest.At.Equal(now) || !slices.Equal(titles, []string{"Lodestar v1.31", "Lodestar v1.30"}) {
 		t.Errorf("newest %+v, titles %q, why %q, want the post hours ahead newest, dated now, and the one months ahead left out", newest, titles, why)
 	}
