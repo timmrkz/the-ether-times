@@ -928,6 +928,52 @@ func TestASentenceTheSecondPartGoesOnFromIsToldOnce(t *testing.T) {
 	}
 }
 
+// The second part says the first again in other words too, and only a
+// sentence that has nothing of its own goes.
+func TestASentenceSaidAgainInOtherWordsIsToldOnce(t *testing.T) {
+	t.Parallel()
+	const stole = "The FBI reports that the FaceStealer operation stole more than $400 million from 1,400 victims."
+	for _, c := range []struct{ says, tells, joined, want string }{
+		{"fewer words", "The FBI says FaceStealer stole over $400 million.", stole, ""},
+		{"an opening that points back", "This token is the first yen stablecoin classified as an electronic payment instrument.", "JPYSC: the first yen stablecoin classified as an electronic payment instrument.", ""},
+		{"the last of two said again", "The group's members were arrested. FaceStealer stole $400 million.", stole, "The group's members were arrested."},
+		{"what follows leans on it", "The FBI says FaceStealer stole over $400 million. This is a record.", stole, "The FBI says FaceStealer stole over $400 million. This is a record."},
+		{"the other way round", "The Senate did not pass the bill on tokens.", "The Senate passed the bill on tokens today.", "The Senate did not pass the bill on tokens."},
+		{"a fall for a rise", "Aave deposits rose 40 % this week.", "Aave deposits fell 40 % this week after a hack.", "Aave deposits rose 40 % this week."},
+		{"millions for billions", "FaceStealer stole $400 billion from victims.", stole, "FaceStealer stole $400 billion from victims."},
+		{"another number", "FaceStealer stole over $300 million from victims.", stole, "FaceStealer stole over $300 million from victims."},
+		{"another name", "The FBI says Lazarus stole over $400 million from victims.", stole, "The FBI says Lazarus stole over $400 million from victims."},
+		{"a name it opens with", "Europol reports that FaceStealer stole $400 million from victims.", stole, "Europol reports that FaceStealer stole $400 million from victims."},
+		{"half of it is news", "FaceStealer hid malware inside fake coding tests and stole $400 million.", stole, "FaceStealer hid malware inside fake coding tests and stole $400 million."},
+		{"too short to tell", "FaceStealer stole.", "The FBI caught FaceStealer.", "FaceStealer stole."},
+	} {
+		if got := untold(c.tells, c.joined); got != c.want {
+			t.Errorf("%s: %q tells %q, want %q", c.says, c.tells, got, c.want)
+		}
+	}
+}
+
+// A second part the first says already as a whole goes, and one that says
+// something of its own stays.
+func TestADraftDoesNotEndOnWhatItSaid(t *testing.T) {
+	t.Parallel()
+	const tax = "Seventy-nine jurisdictions will exchange crypto tax data under the OECD's Crypto-Asset Reporting Framework from 2027. This shift follows a 2021 G20 request for the OECD to develop this framework."
+	const yen = "SBI VC Trade will allow users to deposit JPYSC on Ethereum from January 6, 2027, without transfer caps. The token can move to external wallets after the cabinet approved the tax reform."
+	const chain = "Weekly transactions on the network reached 151k on 23 December 2026. This is 77 percent more than a week before."
+	for _, c := range []struct{ says, tells, joined, want string }{
+		{"a short form of the name", tax, "Seventy-nine jurisdictions will exchange crypto tax data under the OECD's CARF starting in 2027.", tax},
+		{"two sentences in one", yen, "SBI VC Trade will allow JPYSC transfers to external Ethereum wallets from Jan. 6, 2027, because the cabinet approved the tax reform.", yen},
+		{"another number", chain, "Weekly operations on the network reached 152k on 23 December 2026.", chain + " Weekly operations on the network reached 152k on 23 December 2026."},
+		{"another short form", tax, "Seventy-nine jurisdictions will exchange crypto tax data under the OECD's CRS starting in 2027.", tax + " Seventy-nine jurisdictions will exchange crypto tax data under the OECD's CRS starting in 2027."},
+		{"the other way round", chain, "Weekly transactions on the network did not reach 151k on 23 December 2026.", chain + " Weekly transactions on the network did not reach 151k on 23 December 2026."},
+		{"nothing told first", "", "Weekly transactions reached 151k.", "Weekly transactions reached 151k."},
+	} {
+		if got := onceTold(c.tells, c.joined); got != c.want {
+			t.Errorf("%s: it reads %q, want %q", c.says, got, c.want)
+		}
+	}
+}
+
 // No draft holds a semicolon, whatever the model wrote, so every sentence
 // can be dragged on its own: the user's report of 26 December 2026, whose
 // four drafts on Coinbase all had one. The first is the third of them.

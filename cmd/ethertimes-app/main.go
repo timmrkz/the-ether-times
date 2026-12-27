@@ -443,6 +443,9 @@ type EtherTimes struct {
 	// researchAsked is every story an act took in that research was
 	// started for, so each is researched once, see takenIn.
 	researchAsked once
+	// stands is every story that stood in a brief when it was last looked
+	// at, so an act that takes one in is told from any other, see arrived.
+	stands once
 	// appPicks is every story the app took into the brief by itself
 	// after a Collect while this run of the app went on, so its research
 	// stays the app's own when Z brings it back after a Reject, see

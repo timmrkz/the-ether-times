@@ -295,6 +295,25 @@ func TestAMarkGoesWithItsSentence(t *testing.T) {
 	}
 }
 
+// A sum the model wrote as "$5$ billion" reads as five dollars and is red. Put
+// right to $5 billion, which the sources state, it is red no longer, issue 643.
+func TestARightNumberPutInItsPlaceIsNotRed(t *testing.T) {
+	t.Parallel()
+	items := map[string]store.Item{"a": {ID: "a", Title: "The fund took $5 billion."}}
+	m := &checker{checks: []map[string]ruling{{"$5$": wrong}, nil}, instead: map[string]string{"$5$": "The fund took $5 billion."}}
+	drafts := []store.Draft{{Headline: "The fund grows", Blurb: "The fund took $5$ billion."}}
+	drafts[0].Unstated = unstatedRule("The fund took $5 billion.")(drafts[0])
+	if drafts[0].Unstated != "$5" {
+		t.Fatalf("marked %q before the check, want $5", drafts[0].Unstated)
+	}
+	got := backing(t, m.ask).checked(context.Background(), &Result{}, drafts, func(d []store.Draft) factCheck {
+		return BackedCheck(store.Story{Items: []string{"a"}}, d, items, nil, "", nil)
+	})
+	if got[0].Blurb != "The fund took $5 billion." || got[0].Unstated != "" {
+		t.Errorf("%+v, want the sum put right and nothing red", got[0])
+	}
+}
+
 // The fact check reads the items, the pages of Tim's note and the note,
 // whose facts count as sources, and every sentence of the model's drafts
 // by its number, the headline last, never Tim's own wording.

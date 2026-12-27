@@ -136,6 +136,13 @@ type Series struct {
 	// whole once read back to its start. A series without it, as one a
 	// build from before it was written, is read back once more to know.
 	Whole bool `json:"whole,omitempty"`
+	// Highest and Lowest are the highest and the lowest value the number ever
+	// had up to the last of Values, in all the days read, of which Values is
+	// the last year. Only an item's series has them, so what is written of the
+	// number can be held to its record, see stories.standing. Both are 0 for
+	// one read before 28 December 2026.
+	Highest float64 `json:"highest,omitempty"`
+	Lowest  float64 `json:"lowest,omitempty"`
 }
 
 // Day is the day of the value at i, or its moment for a series of Step.
@@ -415,7 +422,7 @@ func (s Story) MarksOn(d Draft, round int) string {
 	var out []string
 	add := func(unstated string) {
 		for _, n := range strings.Split(unstated, "\n") {
-			if n != "" && strings.Contains(text, n) && !slices.Contains(out, n) {
+			if MarkStands(text, n) && !slices.Contains(out, n) {
 				out = append(out, n)
 			}
 		}

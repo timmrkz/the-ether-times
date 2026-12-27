@@ -22,7 +22,8 @@ func TestAResearchedStoryIsDraftedFromItsFile(t *testing.T) {
 	if a := DraftAsk(s, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil); !strings.Contains(a.User, "A retelling of the fork.") {
 		t.Fatalf("a story with no research is not drafted from its items: %q", a.User)
 	}
-	s.Research = &store.Research{Core: "The fork is set", Facts: []store.Fact{{ID: 1, Says: "The fork lands on 26 January", Page: "https://github.com/ethereum/pm/issues/1", Kind: "repository"}}}
+	s.Research = &store.Research{Core: "The fork is set", Facts: []store.Fact{{ID: 1, Says: "The fork lands on 26 January", Page: "https://github.com/ethereum/pm/issues/1", Kind: "repository"},
+		{ID: 2, Says: "The fork is near", Page: "https://news.example/1", Kind: "news"}}}
 	for _, c := range []struct {
 		ask   Ask
 		items bool
@@ -32,6 +33,102 @@ func TestAResearchedStoryIsDraftedFromItsFile(t *testing.T) {
 	} {
 		if !strings.Contains(c.ask.User, "- (repository) The fork lands on 26 January") || strings.Contains(c.ask.User, "A retelling") != c.items {
 			t.Errorf("asked %q, want the research file, and the items: %v", c.ask.User, c.items)
+		}
+	}
+}
+
+// A story grows after its research. An item no fact of the file is from is
+// drafted from in its own words, dated, the newest first and at most four, one
+// the file has a fact of never twice, under any of its links.
+func TestAnItemResearchHasNothingFromIsDraftedInItsOwnWords(t *testing.T) {
+	t.Parallel()
+	day := time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
+	items := map[string]store.Item{
+		"read":    {ID: "read", URL: "https://www.news.example/read/?utm_source=x", At: day, Kind: "article", Text: "The operator leaves the pool."},
+		"other":   {ID: "other", URL: "https://news.example/other", At: day, Kind: "article", Text: "A bridge opened elsewhere."},
+		"number":  {ID: "number", URL: "https://news.example/number", At: day, Kind: "finding", Text: "Deposits up 5 % in a week."},
+		"oldest":  {ID: "oldest", URL: "https://news.example/0", At: day.Add(-time.Hour), Kind: "article", Text: "The first of five."},
+		"second":  {ID: "second", URL: "https://news.example/2", At: day.Add(2 * time.Hour), Kind: "article", Text: "The second of five."},
+		"third":   {ID: "third", URL: "https://news.example/3", At: day.Add(3 * time.Hour), Kind: "article", Text: "The third of five."},
+		"fourth":  {ID: "fourth", URL: "https://news.example/4", At: day.Add(4 * time.Hour), Kind: "article", Text: "The fourth of five."},
+		"nowhere": {ID: "nowhere", At: day.Add(24 * time.Hour), Kind: "post", Text: "1,200 validators are out."},
+	}
+	s := store.Story{ID: "s", Items: []string{"read", "other", "number", "oldest", "second", "third", "fourth", "nowhere"}, Beside: []string{"other"},
+		Research: &store.Research{Facts: []store.Fact{{ID: 1, Says: "The operator is leaving", Page: "https://news.example/read", Kind: "news"}}}}
+	got := DraftAsk(s, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil)
+	last := -1
+	for _, want := range []string{"- (news) The operator is leaving", "a post of 27 December 2026: 1,200 validators are out.", "The fourth of five.", "The third of five.", "The second of five."} {
+		at := strings.Index(got.User, want)
+		if at <= last {
+			t.Errorf("%q stands at %d, after %d, want them in this order in %q", want, at, last, got.User)
+		}
+		last = at
+	}
+	for _, not := range []string{"The operator leaves the pool.", "A bridge opened elsewhere.", "The first of five."} {
+		if strings.Contains(got.User, not) {
+			t.Errorf("the drafts read %q", not)
+		}
+	}
+	// A number only such an item has is one a source states.
+	if marks := got.unstated(store.Draft{Headline: "Validators leave", Blurb: "1,200 validators are out."}); marks != "" {
+		t.Errorf("%q is marked, though an item says it", marks)
+	}
+	if again := DraftAsk(s, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "Say how many.", nil); !strings.Contains(again.User, "1,200 validators are out.") {
+		t.Errorf("Write with a note leaves it out: %q", again.User)
+	}
+}
+
+// A story of the brief whose items new to its research are three at least and
+// as many as the ones it came across has moved on.
+func TestAStoryOutgrowsItsResearch(t *testing.T) {
+	t.Parallel()
+	items := map[string]store.Item{}
+	var ids []string
+	for i := range 7 {
+		id := fmt.Sprint("i", i)
+		ids = append(ids, id)
+		items[id] = store.Item{ID: id, URL: "https://news.example/" + id, Kind: "article", Text: "News."}
+	}
+	base := func(n int) store.Story {
+		return store.Story{ID: "s", Items: ids[:n], State: store.StateBrief, Drafts: []store.Draft{{Headline: "h", Blurb: "b"}}, Research: &store.Research{
+			Facts:    []store.Fact{{ID: 1, Says: "It happened", Page: "https://news.example/i0", Kind: "news"}},
+			Trail:    []store.Read{{Link: "https://news.example/i0"}, {Link: "https://news.example/i1"}},
+			Frontier: []store.Lead{{Link: "https://news.example/i2"}}}}
+	}
+	for name, c := range map[string]struct {
+		items  int
+		change func(s *store.Story)
+		want   bool
+	}{
+		"three new beside three met": {6, nil, true},
+		"two new":                    {5, nil, false},
+		"more met than new": {6, func(s *store.Story) {
+			s.Research.Frontier = append(s.Research.Frontier, store.Lead{Link: "https://news.example/i3"})
+		}, false},
+		"two new, none met":          {2, func(s *store.Story) { s.Research.Trail, s.Research.Frontier = nil, nil }, false},
+		"one new tells other news":   {6, func(s *store.Story) { s.Beside = []string{"i5"} }, false},
+		"out of the brief":           {7, func(s *store.Story) { s.State = store.StateQueued }, false},
+		"done":                       {7, func(s *store.Story) { s.Done = true }, false},
+		"typed into":                 {7, func(s *store.Story) { s.HandEdit = &store.Draft{Headline: "Mine"} }, false},
+		"typed into on another card": {7, func(s *store.Story) { s.Edits = []store.Edit{{Of: 0, Draft: store.Draft{Headline: "Mine"}}} }, false},
+		"another draft picked":       {7, func(s *store.Story) { s.Drafts, s.Picked = append(s.Drafts, store.Draft{Headline: "i"}), 1 }, false},
+		"no drafts yet":              {7, func(s *store.Story) { s.Drafts = nil }, false},
+		"no fact found":              {7, func(s *store.Story) { s.Research.Facts = nil }, false},
+		"never researched":           {7, func(s *store.Story) { s.Research = nil }, false},
+	} {
+		s := base(c.items)
+		if c.change != nil {
+			c.change(&s)
+		}
+		got := Outgrown(&s, func(id string) *store.Item {
+			it, ok := items[id]
+			if !ok {
+				return nil
+			}
+			return &it
+		})
+		if got != c.want {
+			t.Errorf("%s: outgrown %v, want %v", name, got, c.want)
 		}
 	}
 }
@@ -176,7 +273,8 @@ func TestADataStoryIsDraftedFromItsNumbersBesideItsResearch(t *testing.T) {
 		"f": {ID: "f", URL: "https://ethbeat.org/scaling/projects/bob", Kind: "finding", At: day, Title: "Weekly operations on BOB down 83 % in a week", Text: finding},
 		"n": {ID: "n", URL: "https://news.example/bob", Kind: "article", Text: "A retelling of BOB's gateway."},
 	}
-	research := &store.Research{Facts: []store.Fact{{ID: 1, Says: "BOB is an OP Stack rollup.", Page: "https://l2beat.com/scaling/projects/bob", Kind: "dashboard"}}}
+	research := &store.Research{Facts: []store.Fact{{ID: 1, Says: "BOB is an OP Stack rollup.", Page: "https://l2beat.com/scaling/projects/bob", Kind: "dashboard"},
+		{ID: 2, Says: "BOB has a gateway.", Page: "https://news.example/bob", Kind: "news"}}}
 	numbersThenFile := func(a Ask, wants ...string) bool {
 		at := -1
 		for _, want := range append(wants, "- (dashboard) BOB is an OP Stack rollup.") {

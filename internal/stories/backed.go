@@ -106,15 +106,16 @@ var verdicts = []string{verdictRight, verdictWrong, verdictUnsaid, verdictOpinio
 // stated by none, from 0 to 1, how likely it gives a number to something
 // else by that number's own lines, mixed. The rest is what Go sees by
 // itself: a number at another scale than the sources', scaled, see offScale,
-// and one given to who may only have told it, told, see onlyTold.
+// one said to be near a record it is far from, far, see heights.denies, and
+// one given to who may only have told it, told, see onlyTold.
 type ruling struct {
 	wrong, unsaid, mixed float64
-	scaled, told         bool
+	scaled, far, told    bool
 }
 
 // off is how likely something is wrong with the sentence at all.
 func (r ruling) off() float64 {
-	if r.scaled {
+	if r.scaled || r.far {
 		return 1
 	}
 	return max(r.wrong+r.unsaid, r.mixed)
@@ -126,7 +127,7 @@ func (r ruling) doubted() bool { return r.told || r.off() >= doubtAt }
 // red says the sentence is marked: the sources surely say otherwise. That
 // it mixes a number up is enough for a doubt and never for red, since the
 // reading of the numbers alone is now and then sure of a right one.
-func (r ruling) red() bool { return r.scaled || r.wrong >= redAt }
+func (r ruling) red() bool { return r.scaled || r.far || r.wrong >= redAt }
 
 // gone says the sentence goes where the sources say nothing to put in its
 // place: by the look alone, since the reading of the numbers and Go's own
@@ -261,12 +262,14 @@ func writeSentences(user *strings.Builder, all []sentence) {
 // factCheck is the sentences all to check against sources, for the two asks
 // of it, see lookAsk and mendAsk, with what stands between the two in both,
 // context. Both begin alike, so the second reads only what is new in it.
+// heights is where the number of a data story stands.
 type factCheck struct {
 	system, sources, context string
 	all                      []sentence
 	yields                   []yield
 	paged                    Paged
 	lent                     Lent
+	heights                  heights
 }
 
 // asked is an ask of the check that ends with question and may write
@@ -331,7 +334,7 @@ func BackedCheck(s store.Story, drafts []store.Draft, items map[string]store.Ite
 	for _, id := range s.Items {
 		told = append(told, items[id])
 	}
-	return factCheck{system: backedSystem, sources: user.String(), all: sentencesOfDrafts(drafts), yields: yields, paged: PagedOf(told, s.Found(), note, pages), lent: LentOf(told, s.Found(), note, pages)}
+	return factCheck{system: backedSystem, sources: user.String(), all: sentencesOfDrafts(drafts), yields: yields, paged: PagedOf(told, s.Found(), note, pages), lent: LentOf(told, s.Found(), note, pages), heights: heightsOf(s, items)}
 }
 
 // ParseOdds reads the odds of the four verdicts for n sentences, a list
@@ -455,6 +458,7 @@ func (e *Editor) look(ctx context.Context, r *Result, c factCheck) ([]ruling, bo
 	pool := amounts(c.sources)
 	for i, s := range c.all {
 		rulings[i] = settled(s.text, rulings[i], pool, numberLines(c.sources, s.text))
+		rulings[i].far = c.heights.denies(s.text, c.sources)
 	}
 	return rulings, true
 }
@@ -546,6 +550,8 @@ var errUnchecked = errors.New("the check of the drafts gave no answer")
 // himself. A draft it read says of how many sentences, store.Draft's
 // Checked. r says how the check ended, and which sentences stay unmarked
 // though the sources do not say them, for the story's research log.
+// A headline that still has its number near a record it is far from takes the
+// finding's own name, see mended.
 //
 // Before all of it a day that no page gives to the one a sentence gives it to
 // goes out of the sentence, see Undated, and out of every mending. So does a
@@ -585,8 +591,12 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 	mends, ok := askChecked(ctx, e, r, c.mendAsk(at), func(answer string) ([]mend, error) { return ParseMends(answer, at) })
 	if !ok {
 		err, r.CheckEnd = errUnchecked, CheckUnmended
+		far := c.farHeadlines(at, rulings)
+		drafts, swaps := mended(r, drafts, c, far, make([]mend, len(far)), rulings)
 		for _, i := range at {
-			r.stays(c.all[i], rulings[i])
+			if _, ok := swaps[i]; !ok {
+				r.stays(c.all[i], rulings[i])
+			}
 		}
 		return drafts
 	}
@@ -670,24 +680,31 @@ func putBack(drafts []store.Draft, now, was sentence) []store.Draft {
 // headline stays when there is nothing to put in its place, and so does
 // the last sentence of a blurb, and one whose mending states a number no
 // source does, was cut off at the most it may have or is several sentences.
+// But one that has its number near a record it is far from takes the finding's
+// own name.
 func mended(r *Result, drafts []store.Draft, c factCheck, at []int, mends []mend, rulings []ruling) ([]store.Draft, map[int]sentence) {
 	drafts, swaps := slices.Clone(drafts), map[int]sentence{}
 	pool := amounts(c.sources)
 	for k, i := range at {
 		s, now := c.all[i], mends[k].instead
 		d := &drafts[s.draft]
-		if now == "" && !rulings[i].gone() || utf8.RuneCountInString(now) >= mendMost(s) {
-			continue
-		}
-		if restated(s.text, now) || len(Sentences(now)) > 1 || slices.ContainsFunc(amounts(now), func(a amount) bool { return !holds(pool, a) }) {
-			continue
-		}
+		refused := now == "" && !rulings[i].gone() || utf8.RuneCountInString(now) >= mendMost(s) ||
+			restated(s.text, now) || len(Sentences(now)) > 1 || slices.ContainsFunc(amounts(now), func(a amount) bool { return !holds(pool, a) })
 		if s.headline {
-			if now != "" && wordsIn(now) <= draftHeadlineWords {
+			fits := !refused && now != "" && wordsIn(now) <= draftHeadlineWords
+			// What a dashboard calls its number is right, and a headline
+			// cannot be left out as a sentence can.
+			if rulings[i].far && (!fits || c.heights.denies(now, c.sources)) {
+				now, fits = c.heights.title, true
+			}
+			if fits {
 				d.Headline, d.Mended = strings.TrimSuffix(now, "."), wrote(d.Mended, s.text)
 				swaps[i] = sentence{draft: s.draft, text: d.Headline, headline: true}
 				r.Mended++
 			}
+			continue
+		}
+		if refused {
 			continue
 		}
 		// The model often leaves out the full stop, and then the next
@@ -718,9 +735,10 @@ func mended(r *Result, drafts []store.Draft, c factCheck, at []int, mends []mend
 		r.Mended++
 	}
 	for i := range drafts {
-		// A number marked as made up is gone with its sentence.
+		// A number marked as made up is gone with its sentence, and so is one
+		// that the mending made another.
 		drafts[i].Unstated = strings.Join(slices.DeleteFunc(lines(drafts[i].Unstated), func(m string) bool {
-			return !strings.Contains(drafts[i].Headline+"\n"+drafts[i].Blurb, m)
+			return !store.MarkStands(drafts[i].Headline+"\n"+drafts[i].Blurb, m)
 		}), "\n")
 	}
 	return drafts, swaps
@@ -881,7 +899,7 @@ func typedSentences(s store.Story) []sentence {
 func wordsCheck(s store.Story, mine []sentence, blurb string, items map[string]store.Item, names map[int64]Source, pages []store.Linked) factCheck {
 	var user strings.Builder
 	yields := checkSources(&user, s, items, names, s.Note, pages)
-	return factCheck{system: backedSystem, sources: user.String(), context: "\nThe blurb the sentences are from, whole:\n" + cut(oneLine(blurb), polishMost) + "\n", all: mine, yields: yields}
+	return factCheck{system: backedSystem, sources: user.String(), context: "\nThe blurb the sentences are from, whole:\n" + cut(oneLine(blurb), polishMost) + "\n", all: mine, yields: yields, heights: heightsOf(s, items)}
 }
 
 // LookAt is the look of the fact check at says, sentences that no draft

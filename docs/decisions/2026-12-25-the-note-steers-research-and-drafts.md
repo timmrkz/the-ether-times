@@ -80,6 +80,18 @@ Read from their report of 24 December, with the code of that day:
   sentence without one, `countless`. A date, a version and a number in a name
   are none, and in doubt a number counts, since a right answer refused is
   lost.
+- **Which of them is answered by a name.** "Users can send JPYSC to self-custody
+  wallets" closed which wallets take it, as the user reported on 26 December 2026.
+  A question that asks which wallets, banks, clients or another kind of thing
+  that each has a name, and nothing else, is closed by no sentence without one
+  the question does not have itself, `nameless`. In doubt a word is a name, and
+  so are a handle and ether, gold or oil. A question that names some answers
+  itself, "Bybit or Coinbase", is left alone, since its own name may be the one.
+  On the 12 such questions research tied a fact to by 27 December it keeps 6
+  facts back, none of which names one, and opens two questions again: who the
+  four unnamed institutions of a trust are, and which fifteen tickers drew most
+  of the volume, closed by "Fifteen tickers generated $77.07 billion". An answer that names the wrong
+  ones still closes a question.
 - **A full file makes room for the note.** The file holds 30 facts, and after
   a first research each of them answers something, so what a second one read
   for a note written since was cut, 17 facts on the Bank of Japan. What
