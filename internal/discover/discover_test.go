@@ -27,7 +27,9 @@ var testdata embed.FS
 var now = time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 
 // site is a client's blog that names its feed in its head, and is no
-// forum, recorded in testdata, with how often it was asked.
+// forum, recorded in testdata, with how often it was asked. Its client
+// takes every host under example.com to it, where one that starts with
+// forum- is a forum with one topic.
 func site(t *testing.T) (*httptest.Server, *atomic.Int32) {
 	t.Helper()
 	page, err := testdata.ReadFile("testdata/post.html")
@@ -45,6 +47,8 @@ func site(t *testing.T) (*httptest.Server, *atomic.Int32) {
 		case strings.HasPrefix(r.URL.Path, "/posts/"):
 			w.Header().Set("Content-Type", "text/html")
 			_, _ = w.Write(page)
+		case strings.HasPrefix(r.Host, "forum-") && r.URL.Path == "/latest.json":
+			_, _ = fmt.Fprintf(w, `{"topic_list":{"topics":[{"id":7,"title":"Blobs in our node","slug":"blobs","created_at":%q}]}}`, now.Add(-2*time.Hour).Format(time.RFC3339))
 		case r.URL.Path == "/feed.xml":
 			w.Header().Set("Content-Type", "application/rss+xml")
 			_, _ = w.Write(feed)
@@ -79,8 +83,8 @@ func fixture(t *testing.T, blog string) (*store.Store, sourcesHad) {
 		had.followed = add(store.KindX, "https://x.com/followed", store.Active, now.Add(-10*24*time.Hour))
 		had.forum = add(store.KindForum, "https://ethresear.ch", store.Active, now.Add(-90*24*time.Hour))
 		add(store.KindExa, "tweets: blob streaming", store.Active, now.Add(-90*24*time.Hour))
-		add(store.KindGitHub, "https://github.com/ethereum/EIPs/pulls", store.Active, now.Add(-90*24*time.Hour))
-		had.dismissed = add(store.KindGitHub, "https://github.com/dismissed/repo", store.Removed, now.Add(-20*24*time.Hour))
+		add(store.KindGitHub, "https://github.com/ethereum/EIPs/pulls", store.Removed, now.Add(-90*24*time.Hour))
+		had.dismissed = add(store.KindForum, "https://forum-dismissed.example.com", store.Removed, now.Add(-20*24*time.Hour))
 		had.quiet = add(store.KindFeed, "https://quiet.example.org/feed.xml", store.Probation, now.Add(-31*24*time.Hour))
 		return nil
 	})
@@ -97,15 +101,15 @@ func fixture(t *testing.T, blog string) (*store.Store, sourcesHad) {
 		b.Items = []store.Item{
 			// A post Exa's tweet search found, by an account nobody follows.
 			{ID: "x1", Source: exa, URL: "https://x.com/NewVoice/status/1866", At: yesterday, Kind: "post",
-				Links: []string{blog + "/posts/blob-streaming", "https://github.com/dismissed/repo/pull/3"}},
-			// A forum topic that links the same blog, and a repository.
+				Links: []string{blog + "/posts/blob-streaming", "https://forum-dismissed.example.com/latest.rss"}},
+			// A forum topic that links the same blog, and another forum.
 			{ID: "f1", Source: had.forum, URL: "https://ethresear.ch/t/blob-streaming/1", At: yesterday, Kind: "topic",
-				Links: []string{blog + "/posts/why-streaming", "https://github.com/newclient/node/pull/7", "https://ethresear.ch/t/other/2"}},
+				Links: []string{blog + "/posts/why-streaming", "https://forum-newclient.example.com/latest.rss", "https://ethresear.ch/t/other/2"}},
 			// A story the brief left out, whose links point at nothing.
 			{ID: "f2", Source: had.forum, URL: "https://ethresear.ch/t/unpicked/3", At: yesterday, Kind: "topic",
-				Links: []string{"https://github.com/unpicked/repo"}},
-			// The merged EIPs are read already, so their repository is
-			// not suggested again for its releases.
+				Links: []string{"https://forum-unpicked.example.com/latest.rss"}},
+			// A merged EIP an older build read. Nothing on GitHub is
+			// suggested.
 			{ID: "e1", Source: 4, URL: "https://github.com/ethereum/EIPs/pull/9000", At: yesterday, Kind: "issue",
 				Links: []string{"https://github.com/ethereum/EIPs/blob/master/EIPS/eip-9000.md"}},
 		}
@@ -162,13 +166,13 @@ func suggested(st *store.Store) map[string]store.Source {
 // The spec's Done when of batch 4: "Accepted stories from fixtures
 // suggest the expected feed and account." Two stories of a brief that
 // went out link to a client's blog, one of them pulled in from Left out,
-// so its feed is found in the page's head, and a repository linked from
-// one suggests its releases. What was linked from a story left out of
+// so its feed is found in the page's head, and a forum linked from one is
+// suggested. What was linked from a story left out of
 // the brief, removed by hand, or read already, is not. The author of a
 // post Exa found in a story is an account on X the story points at, so
 // it is suggested, unread, since X costs money to read, but not one the
 // followed accounts only named this week.
-func TestAcceptedStoriesSuggestTheExpectedFeedAndRepository(t *testing.T) {
+func TestAcceptedStoriesSuggestTheExpectedFeedForumAndAccount(t *testing.T) {
 	t.Parallel()
 	srv, _ := site(t)
 	st, _ := fixture(t, srv.URL)
@@ -183,7 +187,7 @@ func TestAcceptedStoriesSuggestTheExpectedFeedAndRepository(t *testing.T) {
 		// One post of one story links to the blog, which is not sure
 		// enough to say the story started there.
 		"feed " + strings.ToLower(srv.URL) + "/feed.xml": "Linked from 2 stories in briefs",
-		"github https://github.com/newclient/node":       "Linked from a story in a brief",
+		"forum https://forum-newclient.example.com":      "Linked from a story in a brief",
 		"x https://x.com/newvoice":                       "Posted in a story of the brief of 9 December",
 	}
 	if len(got) != len(want) {
@@ -215,14 +219,13 @@ func TestAcceptedStoriesSuggestTheExpectedFeedAndRepository(t *testing.T) {
 		t.Errorf("the account on X was read before it was suggested: %+v", x.Newest)
 	}
 	// Each is read once before it is suggested, and shows its newest
-	// item. The repository waits for the key of GitHub, which is not
-	// saved here, so it is suggested unread.
+	// item.
 	feed := got["feed "+strings.ToLower(srv.URL)+"/feed.xml"]
 	if feed.Newest == nil || feed.Newest.Title != "Our node ships blob streaming" || !feed.Newest.At.Equal(time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)) {
 		t.Errorf("the feed's newest is %+v", feed.Newest)
 	}
-	if repo := got["github https://github.com/newclient/node"]; repo.Newest != nil {
-		t.Errorf("the repository was read without its key: %+v", repo.Newest)
+	if forum := got["forum https://forum-newclient.example.com"]; forum.Newest == nil || forum.Newest.Title != "Blobs in our node" {
+		t.Errorf("the forum's newest is %+v", forum.Newest)
 	}
 }
 
@@ -261,12 +264,12 @@ func TestARemovedSuggestionIsNotSuggestedAgain(t *testing.T) {
 	}
 	err := st.Update(func(d *store.Data) error {
 		for _, s := range d.Sources {
-			if s.State == store.Suggested && s.Address == "https://github.com/newclient/node" {
+			if s.State == store.Suggested && s.Address == "https://forum-newclient.example.com" {
 				_, err := d.RemoveSource(s.ID)
 				return err
 			}
 		}
-		t.Fatal("newclient/node was not suggested")
+		t.Fatal("the forum was not suggested")
 		return nil
 	})
 	if err != nil {
@@ -365,7 +368,10 @@ func TestASiteThatCannotBeReadIsNotAskedAtEveryCollection(t *testing.T) {
 	t.Parallel()
 	var asked atomic.Int32
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		asked.Add(1)
+		// The forum the briefs link to is a source, read by its address.
+		if !strings.HasPrefix(r.Host, "forum-") {
+			asked.Add(1)
+		}
 		http.Error(w, "down", http.StatusBadGateway)
 	}))
 	t.Cleanup(srv.Close)
@@ -447,8 +453,8 @@ func TestAMissedStoryCountsDouble(t *testing.T) {
 	b := store.Brief{
 		ID: day.In(store.Berlin).Format("2006-01-02"), Window: store.Window{From: day.Add(-24 * time.Hour), To: day},
 		Items: []store.Item{
-			{ID: "1", URL: "https://ethresear.ch/t/missed/1", At: day, Links: []string{"https://missed.example/posts/a", "https://github.com/missed/repo"}},
-			{ID: "2", URL: "https://ethresear.ch/t/picked/2", At: day, Links: []string{"https://picked.example/posts/b", "https://github.com/picked/repo"}},
+			{ID: "1", URL: "https://ethresear.ch/t/missed/1", At: day, Links: []string{"https://missed.example/posts/a", "https://forum.missed.org/latest.rss"}},
+			{ID: "2", URL: "https://ethresear.ch/t/picked/2", At: day, Links: []string{"https://picked.example/posts/b", "https://forum.picked.org/latest.rss"}},
 		},
 		Stories: []store.Story{
 			{ID: "missed", Items: []string{"1"}},
@@ -467,7 +473,7 @@ func TestAMissedStoryCountsDouble(t *testing.T) {
 	for _, c := range found.Sources {
 		weights[c.Source.Address] = c.Weight
 	}
-	for name, want := range map[string]int{"missed.example": 2, "picked.example": 1, "https://github.com/missed/repo": 2, "https://github.com/picked/repo": 1} {
+	for name, want := range map[string]int{"missed.example": 2, "picked.example": 1, "https://forum.missed.org": 2, "https://forum.picked.org": 1} {
 		if weights[name] != want {
 			t.Errorf("%s weighs %d, want %d, all %v", name, weights[name], want, weights)
 		}
@@ -484,7 +490,7 @@ func TestAnAccountIsSuggestedOnceTwoOfItsPostsAreBookmarked(t *testing.T) {
 	day := now.Add(-24 * time.Hour)
 	b := store.Brief{
 		ID: day.In(store.Berlin).Format("2006-01-02"), Window: store.Window{From: day.Add(-24 * time.Hour), To: day},
-		Items: []store.Item{{ID: "1", Source: 1, URL: "https://x.com/Once/status/1", At: day, Links: []string{"https://x.com/Once/status/1/photo/1", "https://github.com/linked/repo"}}},
+		Items: []store.Item{{ID: "1", Source: 1, URL: "https://x.com/Once/status/1", At: day, Links: []string{"https://x.com/Once/status/1/photo/1", "https://forum.linked.org/latest.rss"}}},
 		// A story pulled in from Left out, whose links count double.
 		Stories: []store.Story{{ID: "s", Items: []string{"1"}}},
 		Order:   []string{"s"},
@@ -500,8 +506,8 @@ func TestAnAccountIsSuggestedOnceTwoOfItsPostsAreBookmarked(t *testing.T) {
 		got[string(c.Source.Kind)+" "+c.Source.Address] = c.Source
 	}
 	twice, ok := got["x https://x.com/Twice"]
-	if _, linked := got["github https://github.com/linked/repo"]; !ok || !linked || len(got) != 2 {
-		t.Fatalf("found %v, want the account bookmarked twice and the repository linked", keys(got))
+	if _, linked := got["forum https://forum.linked.org"]; !ok || !linked || len(got) != 2 {
+		t.Fatalf("found %v, want the account bookmarked twice and the forum linked", keys(got))
 	}
 	if twice.Why != "You bookmarked 2 of its posts" || twice.By != ByPicks {
 		t.Errorf("the account is suggested by %q, %q", twice.By, twice.Why)
@@ -630,7 +636,7 @@ func TestTheFirstItemOfAStoryCountsDouble(t *testing.T) {
 // The items of a wire, a news wire, told by its source, point at what they link to in any
 // brief of the last month, sent or not, 1 for each item: a site two of
 // them link to is a trail, one that one links to is not, and a
-// repository needs the same two. A reteller two link to is a wire
+// forum needs the same two. A repository on GitHub is none. A reteller two link to is a wire
 // linking a wire, and no trail. Each says it was linked from wires.
 func TestAWiresItemsPointAtWhatTheyLinkTo(t *testing.T) {
 	t.Parallel()
@@ -644,9 +650,11 @@ func TestAWiresItemsPointAtWhatTheyLinkTo(t *testing.T) {
 			wire("1", "https://client.example/blog/v2"),
 			wire("2", "https://client.example/blog/v2-notes"),
 			wire("3", "https://aside.example/post"),
-			wire("4", "https://github.com/client/node"),
-			wire("5", "https://github.com/client/node/pull/12"),
-			wire("6", "https://github.com/lone/repo"),
+			wire("4", "https://forum.client.example/latest.rss"),
+			wire("5", "https://forum.client.example/posts.rss"),
+			wire("6", "https://forum.lone.example/latest.rss"),
+			wire("9", "https://github.com/client/node"),
+			wire("10", "https://github.com/client/node/pull/12"),
 			wire("7", "https://www.coindesk.com/markets/a"),
 			wire("8", "https://coindesk.com/markets/b"),
 		},
@@ -661,8 +669,8 @@ func TestAWiresItemsPointAtWhatTheyLinkTo(t *testing.T) {
 		whys[c.Source.Address] = c.Source.Why
 	}
 	want := map[string]string{
-		"client.example":                 "Linked from 2 wire items",
-		"https://github.com/client/node": "Linked from 2 wire items",
+		"client.example":               "Linked from 2 wire items",
+		"https://forum.client.example": "Linked from 2 wire items",
 	}
 	if !maps.Equal(whys, want) {
 		t.Errorf("found %v, want %v", whys, want)

@@ -82,12 +82,12 @@ The query of the page tells the fake Go side what to pretend,
 | `?nobriefs` | there is no brief before the one of the day. Otherwise two went out before it, which the arrows and the calendar of the date in the head of Today go to |
 
 Without `?nosources`, Sources lists the mockup's eleven, the costliest X
-account suggested for removal, two suggested sources, one found in the
-briefs and one on GitHub, one on probation, a wire, one retired and one paused,
+account suggested for removal, two suggested sources, both found in the
+briefs, one on probation, a wire, one retired and one paused,
 and a dashboard, growthepie, whose Places opens its map with a place that
 could not be read and parts of the site no reader reads. Collect reads
-one every quarter of a second, then judges four stories. Find sources asks Exa where six stories started, GitHub for
-three owners, and four sites, reads five found and suggests two.
+one every quarter of a second, then judges four stories. Find sources asks Exa where six stories started and
+four sites, reads five found and suggests two.
 
 A new argument of a Go call goes in `api.ts`, in whatever passes it down,
 and in `wails-stub.ts`, or the harness cannot reach it.
@@ -191,8 +191,7 @@ are not.
   in: the pulse for work running, `.dot.busy` in `app.css`, the accent
   for something ready, red for a failure. Updates has `updatesDot`, which its page wears too, Settings
   has `settingsDot`, which pulses while a model downloads and shows
-  nothing else, Sources or Searches, whichever it was pressed on, pulses
-  while Find sources runs, and Today
+  nothing else, Sources pulses while Find sources runs, and Today
   pulses while a collection runs, from the press of Collect on, and
   while a story is drafted or researched, `pulses` in `lib/collecting.ts`, so work on a page is seen from any page. A
   failed download is said on the Settings page alone, which clears it

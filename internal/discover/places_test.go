@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 	"testing"
+	"time"
 
 	"ethertimes/internal/collect"
 	"ethertimes/internal/sources/github"
@@ -94,6 +95,49 @@ func TestThePageThatWouldAnswerIsKnownByWhoWouldKnow(t *testing.T) {
 	}
 	if n := asked("api.llama.fi"); n != 1 {
 		t.Errorf("DefiLlama's list was read %d times, want once", n)
+	}
+}
+
+// A repository nobody read as a source is known from the stories the user
+// kept: from a post's links, their note and what research found, by its name
+// or as the only one of its owner. One a story left out links to is not, nor
+// a page of GitHub's own, and a new install knows where Geth's releases are.
+func TestAMakersRepositoryIsKnownFromTheStoriesKept(t *testing.T) {
+	t.Parallel()
+	client, _ := makersOf(t, nil)
+	st, _ := fieldStore(t)
+	b := taken("2026-12-09", now.Add(-24*time.Hour), map[string]int64{"post": 1, "note": 1, "research": 1}, "post", "note", "research")
+	b.Items[0].Links = []string{"https://github.com/orgs/orgteam/people", "https://github.com/freshteam/prover/pull/12"}
+	b.Stories[1].Note = "See https://github.com/noted/wallet, it says why"
+	b.Stories[2].Research = &store.Research{Facts: []store.Fact{{Page: "https://github.com/someone/Lighthouse/blob/main/README.md"}}}
+	b.Stories = append(b.Stories, store.Story{ID: "out", Items: []string{"out"}, State: store.StateReject})
+	b.Items = append(b.Items, store.Item{ID: "out", URL: "https://github.com/leftout/thing", At: now.Add(-25 * time.Hour)})
+	open, err := st.NewBrief(b.Window.To, b.Window.From)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateBrief(open.ID, func(o *store.Brief) error {
+		o.Stories, o.Items, o.Order = b.Stories, b.Items, b.Order
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f := &Finder{Store: st, Kinds: collect.Kinds{store.KindGitHub: {Follow: github.Reader{Client: client}}}, Client: client}
+	for who, want := range map[string]string{
+		"Freshteam":  "https://github.com/freshteam/prover",
+		"Prover":     "https://github.com/freshteam/prover",
+		"noted":      "https://github.com/noted/wallet",
+		"Lighthouse": "https://github.com/someone/Lighthouse",
+		"Geth":       "https://github.com/ethereum/go-ethereum",
+		"leftout":    "",
+		"orgteam":    "",
+	} {
+		if got, err := f.repositoryOf(t.Context(), who); err != nil || got != want {
+			t.Errorf("the repository of %s is %q, %v, want %q", who, got, err, want)
+		}
+	}
+	if got, err := f.releasesOf(t.Context(), "Geth"); err != nil || got != "https://github.com/ethereum/go-ethereum/releases/tag/v2.0.0" {
+		t.Errorf("Geth's latest release is %q, %v", got, err)
 	}
 }
 

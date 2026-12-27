@@ -24,7 +24,7 @@ func sourcesApp() *EtherTimes {
 // at the field.
 func TestASourceTypedInSourcesIsAdded(t *testing.T) {
 	s := sourcesApp()
-	for _, typed := range []string{"https://x.com/VitalikButerin", "github.com/ethereum/pm", "https://farcaster.xyz/~/channel/ethereum"} {
+	for _, typed := range []string{"https://x.com/VitalikButerin", "https://gov.uniswap.org/latest.rss", "https://farcaster.xyz/~/channel/ethereum"} {
 		r, err := s.addSource(typed, istore.Active)
 		if err != nil {
 			t.Fatalf("%q: %v", typed, err)
@@ -44,11 +44,11 @@ func TestASourceTypedInSourcesIsAdded(t *testing.T) {
 	for _, r := range page.Sources {
 		kinds = append(kinds, r.Kind)
 	}
-	if len(page.Sources) != 3 || kinds[0] != "X" || kinds[1] != "GitHub" || kinds[2] != "Farcaster" {
+	if len(page.Sources) != 3 || kinds[0] != "X" || kinds[1] != "Forum" || kinds[2] != "Farcaster" {
 		t.Fatalf("Sources shows %+v", page.Sources)
 	}
 	if page.Sources[0].Cost != 0 || page.Sources[1].Cost != -1 {
-		t.Fatalf("an X account costs %d and a repository %d, want 0 and -1", page.Sources[0].Cost, page.Sources[1].Cost)
+		t.Fatalf("an X account costs %d and a forum %d, want 0 and -1", page.Sources[0].Cost, page.Sources[1].Cost)
 	}
 	decisions, err := s.store.data.Decisions().All()
 	if err != nil {
@@ -343,7 +343,7 @@ func TestANameTypedOverASourceStandsUntilItIsEmptied(t *testing.T) {
 // and the parts of the site no reader reads. Every other row has no map.
 func TestADashboardsRowSaysWhatItsWalkCannotRead(t *testing.T) {
 	s := sourcesApp()
-	if _, err := s.addSource("github.com/ethereum/pm", istore.Active); err != nil {
+	if _, err := s.addSource("https://gov.uniswap.org/latest.rss", istore.Active); err != nil {
 		t.Fatal(err)
 	}
 	var id int64
@@ -416,7 +416,7 @@ func TestAPastedListAddsASourceForEachLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := AddedSources{Added: 2, There: 1, Left: "https://x.com/home https://github.com/ethereum",
-		Why: `https://x.com/home: "https://x.com/home" is not an X account. https://github.com/ethereum: "https://github.com/ethereum" is not a repository on github.com.`}
+		Why: `https://x.com/home: "https://x.com/home" is not an X account. https://github.com/ethereum: the app reads no source on GitHub. Research opens its pages where a story links to one.`}
 	if got.Added != want.Added || got.There != want.There || got.Left != want.Left || got.Why != want.Why || len(got.IDs) != 2 {
 		t.Fatalf("got %+v\nwant %+v", got, want)
 	}

@@ -1,7 +1,7 @@
 # The Ether Times
 
 A Mac app that turns the day's Ethereum news into a daily email brief. It
-collects new posts from curated X accounts, forums, GitHub, feeds,
+collects new posts from curated X accounts, forums, feeds,
 Farcaster and a few Exa searches, the posts its editor bookmarks on X, and what stands out in the numbers of
 a few dashboards, groups them into stories, judges them with a
 language model that runs on the Mac, drafts a headline and a blurb for

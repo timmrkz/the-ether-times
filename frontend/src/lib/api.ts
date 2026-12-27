@@ -976,7 +976,7 @@ export interface SourceFindingEnd {
   // Why Exa was not asked where the stories started, absent when it was
   // or there was nothing to ask.
   unasked?: "no key" | "spent" | "today";
-  // The ways in whose asking failed, Exa or GitHub, and the first
+  // The ways in whose asking failed, like Exa, and the first
   // reason. What failed is asked again by the next run.
   failed?: string[];
   why?: string;
@@ -1454,7 +1454,7 @@ export interface SourceRow {
   life: string;
   // A paid source the app suggests removing, listed under Suggested.
   costly: boolean;
-  // The way Find sources found it, Briefs, Exa or GitHub, "" for one
+  // The way Find sources found it, Briefs or Exa, "" for one
   // added by hand, and its newest item when it was found, null when it
   // was not read then.
   by: string;

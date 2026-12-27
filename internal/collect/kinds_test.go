@@ -3,6 +3,7 @@ package collect
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -38,9 +39,6 @@ func TestWhatIsTypedToAddASource(t *testing.T) {
 		"https://farcaster.xyz/~/channel/ethereum": {Kind: store.KindFarcaster, Address: "https://farcaster.xyz/~/channel/ethereum"},
 		"https://warpcast.com/~/channel/ethereum":  {Kind: store.KindFarcaster, Address: "https://farcaster.xyz/~/channel/ethereum"},
 		"https://farcaster.xyz/vitalik.eth":        {Kind: store.KindFarcaster, Address: "https://farcaster.xyz/vitalik.eth"},
-		"https://github.com/ethereum/go-ethereum":  {Kind: store.KindGitHub, Address: "https://github.com/ethereum/go-ethereum"},
-		"github.com/ethereum/pm/issues":            {Kind: store.KindGitHub, Address: "https://github.com/ethereum/pm/issues"},
-		"https://github.com/ethereum/EIPs/pulls":   {Kind: store.KindGitHub, Address: "https://github.com/ethereum/EIPs/pulls"},
 		"search: Ethereum protocol upgrades":       {Kind: store.KindExa, Address: "Ethereum protocol upgrades"},
 		"tweets: Ethereum client releases":         {Kind: store.KindExa, Address: "tweets: Ethereum client releases"},
 		"https://blog.ethereum.org/en/feed.xml":    {Address: "https://blog.ethereum.org/en/feed.xml"},
@@ -61,7 +59,7 @@ func TestWhatIsTypedToAddASource(t *testing.T) {
 			t.Errorf("%q gave %+v, %v: want %+v", in, got, err, want)
 		}
 	}
-	for _, bad := range []string{"", "   ", "@example_client", "/ethereum", "@vitalik.eth", "https://x.com/not-a-handle!", "ftp://example.org/feed", "https://user@example.org/feed", "https://github.com/ethereum", "https://explorer.neynar.com/0x1a2b3c4d5e6f708192a3b4c5d6e7f80912345678", "geth", "Ethereum protocol upgrades", "search:"} {
+	for _, bad := range []string{"", "   ", "@example_client", "/ethereum", "@vitalik.eth", "https://x.com/not-a-handle!", "ftp://example.org/feed", "https://user@example.org/feed", "https://github.com/ethereum", "github.com/ethereum/pm/issues", "https://github.com/ethereum/go-ethereum", "https://github.com/ethereum/go-ethereum/releases.atom", "https://explorer.neynar.com/0x1a2b3c4d5e6f708192a3b4c5d6e7f80912345678", "geth", "Ethereum protocol upgrades", "search:"} {
 		if got, err := kinds.Recognise(bad); err == nil {
 			t.Errorf("%q was taken as %+v", bad, got)
 		}
@@ -170,8 +168,7 @@ func TestTitle(t *testing.T) {
 		src  store.Source
 		want string
 	}{
-		{store.Source{Kind: store.KindGitHub, Address: "https://github.com/ethereum/pm/issues"}, "ethereum/pm issues"},
-		{store.Source{Kind: store.KindGitHub, Address: "https://github.com/ethereum/go-ethereum"}, "ethereum/go-ethereum"},
+		{store.Source{Kind: store.KindGitHub, Address: "https://github.com/ethereum/pm/issues"}, "github.com/ethereum/pm/issues"},
 		// A feed is its link, its feed's ending too: two feeds of one site
 		// are two rows, as Tim found adding etherworld.co's on 17 December
 		// 2026.
@@ -223,16 +220,13 @@ func TestANameThatIsALinkOpensThatLink(t *testing.T) {
 }
 
 // Each source's name in Sources opens its page on the web: the account,
-// the repository or what is read of it, the channel, the feed itself,
-// the forum, and nothing for a search.
+// the channel, the feed itself, the forum, and nothing for a search.
 func TestEachSourceHasItsPageOnTheWeb(t *testing.T) {
 	for _, c := range []struct {
 		src  store.Source
 		want string
 	}{
 		{store.Source{Kind: store.KindX, Address: "https://x.com/example_client"}, "https://x.com/example_client"},
-		{store.Source{Kind: store.KindGitHub, Address: "https://github.com/ethereum/go-ethereum"}, "https://github.com/ethereum/go-ethereum"},
-		{store.Source{Kind: store.KindGitHub, Address: "https://github.com/ethereum/pm/issues"}, "https://github.com/ethereum/pm/issues"},
 		{store.Source{Kind: store.KindFarcaster, Address: "https://farcaster.xyz/~/channel/ethereum"}, "https://farcaster.xyz/~/channel/ethereum"},
 		{store.Source{Kind: store.KindFarcaster, Address: "https://farcaster.xyz/vitalik.eth"}, "https://farcaster.xyz/vitalik.eth"},
 		{store.Source{Kind: store.KindFeed, Address: "https://blog.ethereum.org/en/feed.xml"}, "https://blog.ethereum.org/en/feed.xml"},
@@ -333,6 +327,66 @@ func TestTheDashboardsStartInAFolderMadeBeforeThem(t *testing.T) {
 			t.Errorf("DefiLlama's hacks were added %d times", hacks)
 		}
 	})
+}
+
+// The repositories a folder read until 27 December 2026 leave Sources as
+// the app opens, in every state, and no collection reads one. An older
+// build, whose GitHub reader knows them, has each back as it was, but the
+// one Tim removed himself, and going to and fro changes nothing more.
+func TestTheRepositoriesOnGitHubLeaveSources(t *testing.T) {
+	st, _ := open(t)
+	at := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	was := map[string]store.SourceState{
+		"https://github.com/ethereum/go-ethereum": store.Active, "https://github.com/ethereum/EthLib": store.Probation,
+		"https://github.com/new/repo": store.Suggested, "https://github.com/slow/repo": store.Paused, "https://github.com/tim/removed": store.Removed,
+	}
+	err := st.Update(func(d *store.Data) error {
+		d.Started = true
+		for _, a := range slices.Sorted(maps.Keys(was)) {
+			d.Sources = append(d.Sources, &store.Source{ID: d.NewID(), Kind: store.KindGitHub, Address: a, State: was[a], Cursor: "read to here"})
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	older := Readers(http.DefaultClient)
+	gh := older[store.KindGitHub]
+	gh.Knows = nil
+	older[store.KindGitHub] = gh
+	for range 2 {
+		if err := AddStarting(st, Readers(http.DefaultClient), at); err != nil {
+			t.Fatal(err)
+		}
+		st.Read(func(d *store.Data) {
+			for _, s := range d.Sources {
+				if s.Kind == store.KindGitHub && (s.State != store.Removed || s.Due()) {
+					t.Errorf("%s is %s, want it off Sources", s.Address, s.State)
+				}
+			}
+		})
+		if err := AddStarting(st, older, at); err != nil {
+			t.Fatal(err)
+		}
+		st.Read(func(d *store.Data) {
+			for _, s := range d.Sources {
+				if s.Kind == store.KindGitHub && (s.State != was[s.Address] || s.Cursor != "read to here") {
+					t.Errorf("back on an older build %s is %s with the cursor %q, want it as it was", s.Address, s.State, s.Cursor)
+				}
+			}
+		})
+	}
+}
+
+// A source of a kind that reads no source is left alone by a collection,
+// like a repository a folder still lists.
+func TestAKindWithNoReaderIsNotRead(t *testing.T) {
+	st, _ := open(t)
+	add(t, st, store.KindGitHub, "https://github.com/ethereum/go-ethereum")
+	res, err := (&Collector{Store: st, Keys: keyring{}, Kinds: Kinds{store.KindGitHub: kinds[store.KindGitHub]}}).Collect(context.Background(), nil)
+	if err != nil || res.Sources != 0 || res.Failed != 0 {
+		t.Errorf("read %+v, %v, want no source read", res, err)
+	}
 }
 
 // A starting source a newer build added, which an older build removed

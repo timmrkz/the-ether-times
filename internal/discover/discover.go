@@ -21,7 +21,7 @@
 // noted in cited.go. Each is read
 // through the table of kinds,
 // collect.Kinds, so this package names no kind of source: a kind's
-// Recognise or Candidate says what a link is, and its Probe asks a site
+// Recognise says what a link is, and its Probe asks a site
 // the kinds cannot tell from the link alone. What is pointed at enough,
 // by the kind's Suggest, is read once, and written as a suggested source
 // with why and its newest item only when it gave one, for the user to
@@ -52,8 +52,7 @@
 // One that brought them stories first hand is asked again and one that
 // brought none is dropped once its finds had their trial, see wider.go
 // and docs/decisions/2026-12-23-searches-that-learn-from-the-brief.md.
-// The other repositories of a team the app reads are not asked: they
-// were test suites and libraries, not news, as the user chose on 16 December 2026.
+// Nothing on GitHub is suggested, see internal/sources/github.
 //
 // A source that writes in another language than English is neither
 // suggested nor added, see english.go.
@@ -262,8 +261,7 @@ const (
 	// NoAnswer is a site the model gave no answer for that fits.
 	NoAnswer = "no answer"
 	// Copy is a source whose posts are mostly pages a source the app
-	// reads gave already, see copied, or one that moved to the address
-	// of a source the app has, see newest.
+	// reads gave already, see copied.
 	Copy = "copy"
 	// NoPosts is a site on a wire's trail that no kind reads, so nothing
 	// shows that it publishes news. One page that told news, a notice in
@@ -737,7 +735,7 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 			told(Progress{Step: StepRead, Done: i, Total: total})
 		}
 		src := c.Source
-		newest, titles, recent, why := f.newest(ctx, &src)
+		newest, titles, recent, why := f.newest(ctx, src)
 		sure := true
 		if why == "" {
 			if other, posts := f.postsInOther(ctx, c); other {
@@ -751,11 +749,7 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 		if why == NotEnglish && sure {
 			probed[languageKey(c.Source)] = now
 		}
-		again := false
-		if key := keyOf(src.Kind, src.Address); src.Address != c.Source.Address {
-			again, known[key] = known[key], true
-		}
-		if again || copied(recent, seen) {
+		if copied(recent, seen) {
 			// A copy of a source the app reads is left out before the
 			// model is asked anything of it.
 			failed = []string{Copy}

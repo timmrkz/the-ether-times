@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"ethertimes/internal/sources"
+	"ethertimes/internal/sources/github"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -198,38 +199,68 @@ func (f *Finder) numbersOf(ctx context.Context, who string) (string, error) {
 // repositories are makers whose repository goes by another name.
 var repositories = map[string]string{"geth": "goethereum"}
 
-// repositoryOf is the repository of who the app reads, one it stopped
-// reading too: a source the user removed is still its maker's. It is the one
-// named as who, or the only one of an owner named so.
+// ofEthereum are the repositories research asks in a folder that never read
+// one as a source.
+var ofEthereum = []string{"https://github.com/ethereum/go-ethereum", "https://github.com/ethereum/consensus-specs"}
+
+// repositoryOf is the repository of who, by those the app knows: the ones it
+// read as sources until 27 December 2026, which it keeps as removed,
+// ofEthereum, and those the stories the user kept in the last month lead to,
+// so research gets to know a new maker's from the news. It is the one named
+// as who, the first of these, or the only one of an owner named so.
 func (f *Finder) repositoryOf(_ context.Context, who string) (string, error) {
 	key := strings.ReplaceAll(nameKey(who), " ", "")
 	key = cmp.Or(repositories[key], key)
-	var owned []string
-	named := ""
+	same := func(name string) bool { return strings.ReplaceAll(makerKey(name), " ", "") == key }
+	var known []string
 	f.Store.Read(func(d *store.Data) {
 		for _, s := range d.Sources {
-			u, err := url.Parse(s.Address)
-			if err != nil || sources.Site(u.Host) != "github.com" {
-				continue
-			}
-			parts := strings.Split(strings.Trim(u.Path, "/"), "/")
-			if len(parts) < 2 {
-				continue
-			}
-			same := func(name string) bool { return strings.ReplaceAll(makerKey(name), " ", "") == key }
-			repo := "https://github.com/" + parts[0] + "/" + parts[1]
-			if named == "" && same(parts[1]) {
-				named = repo
-			}
-			if same(parts[0]) && !slices.Contains(owned, repo) {
-				owned = append(owned, repo)
-			}
+			known = append(known, s.Address)
 		}
 	})
-	if named == "" && len(owned) == 1 {
+	now := f.Store.Now()
+	briefs, err := f.briefs(now)
+	if err != nil {
+		return "", err
+	}
+	known = append(known, ofEthereum...)
+	for _, k := range kept(briefs, now) {
+		known = append(known, k.leadsTo()...)
+	}
+	var owned []string
+	for _, link := range known {
+		owner, name, ok := github.Repository(link)
+		if !ok {
+			continue
+		}
+		repo := "https://github.com/" + owner + "/" + name
+		if same(name) {
+			return repo, nil
+		}
+		if same(owner) && !slices.ContainsFunc(owned, func(o string) bool { return strings.EqualFold(o, repo) }) {
+			owned = append(owned, repo)
+		}
+	}
+	if len(owned) == 1 {
 		return owned[0], nil
 	}
-	return named, nil
+	return "", nil
+}
+
+// leadsTo is every link of the story: those of its own items, of the user's
+// note on it, and the pages research found its facts on.
+func (k keptStory) leadsTo() []string {
+	var out []string
+	for _, id := range k.story.Told() {
+		out = append(append(out, k.items[id].URL), k.items[id].Links...)
+	}
+	out = append(out, stories.NoteLinks(k.story.Note)...)
+	if found := k.story.Found(); found != nil {
+		for _, fact := range found.OwnNews().Facts {
+			out = append(out, fact.Page)
+		}
+	}
+	return out
 }
 
 // releasesOf is the notes of the latest release of who, on GitHub, by the

@@ -109,7 +109,7 @@ func posts() reader {
 func following(st *store.Store, p *pages, parallel int) *Collector {
 	return &Collector{Store: st, Keys: keyring{keys.GitHub: "gh-token"}, Parallel: parallel, Kinds: map[store.SourceKind]Kind{
 		store.KindX:      {Reader: posts()},
-		store.KindGitHub: {Reader: reader(func(context.Context, sources.Request) (sources.Result, error) { return sources.Result{}, nil }), Key: keys.GitHub, Follow: p},
+		store.KindGitHub: {Key: keys.GitHub, Follow: p},
 	}}
 }
 
@@ -618,7 +618,7 @@ func TestALinkOnlyPostReachesTheJudgeWithItsREADME(t *testing.T) {
 	add(t, st, store.KindX, "https://github.com/example/zk-wallet")
 	col := &Collector{Store: st, Keys: keyring{}, Parallel: 1, Kinds: map[store.SourceKind]Kind{
 		store.KindX:      {Reader: posts()},
-		store.KindGitHub: {Reader: reader(func(context.Context, sources.Request) (sources.Result, error) { return sources.Result{}, nil }), Key: keys.GitHub, Follow: github.Reader{Client: client, API: gh.URL}},
+		store.KindGitHub: {Key: keys.GitHub, Follow: github.Reader{Client: client, API: gh.URL}},
 	}}
 	res, err := col.Collect(context.Background(), nil)
 	if err != nil {
