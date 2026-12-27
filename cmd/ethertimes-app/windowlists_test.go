@@ -68,12 +68,12 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 		t.Fatal(err)
 	}
 	sent = append(sent, aRun.Page())
-	// A build without tests, and one whose test has an answer to none.
+	// A build without tests, and one whose test drafted one story of two.
 	sent = append(sent, s.Laboratory())
-	aLaboratory(t, s, answersTheDay)
+	aLaboratory(t, s, answersAnything)
 	s.StartLaboratory()
 	s.laboratory.runs.Wait()
-	sent = append(sent, s.Laboratory(), searchedInVain(t, s))
+	sent = append(sent, s.Laboratory())
 	sent = append(sent, licences, page, searches, tags, pasted, performance, timed, counted)
 	// A dashboard's row, with its map before the first walk.
 	s.kinds = collect.Readers(http.DefaultClient)

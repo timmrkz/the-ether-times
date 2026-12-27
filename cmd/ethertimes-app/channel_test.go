@@ -519,8 +519,6 @@ var filledWhereBuilt = map[string]bool{
 	"main.Dictation.said":           true,
 	"main.LabTest.came":             true,
 	"main.Laboratory.tests":         true,
-	"lab.Outcome.answer":            true,
-	"lab.Search.gave":               true,
 	"main.ModelsState.downloads":    true,
 	"main.ModelsState.embedding":    true,
 	"main.ModelsState.language":     true,

@@ -73,22 +73,14 @@ type verdict struct {
 	Answers string `json:"answers"`
 }
 
-// passage is the passage of shown v names, false where there is none.
-func (v verdict) passage(shown []again) (again, bool) {
-	if v.From < 1 || v.From > len(shown) {
-		return again{}, false
-	}
-	return shown[v.From-1], true
-}
-
 // answer is the passage of shown that answers question by v, false where none
 // does.
 func (v verdict) answer(question string, shown []again) (again, bool) {
-	p, ok := v.passage(shown)
 	// It said yes to a score and that how it is made was missing.
-	if !ok || v.Answers != "yes" || !nothing(v.Misses) || strings.TrimSpace(v.Says) == "" {
+	if v.From < 1 || v.From > len(shown) || v.Answers != "yes" || !nothing(v.Misses) || strings.TrimSpace(v.Says) == "" {
 		return again{}, false
 	}
+	p := shown[v.From-1]
 	return p, !repeats(v.Says, question) && stories.Stated(v.Says, p.words)
 }
 
@@ -105,11 +97,6 @@ func (st *state) mayAnswer(q store.Question) func(again) bool {
 		}
 		return same[p.page]
 	}
-}
-
-// lookHead is what the model is told before the questions of a look.
-func (r Run) lookHead(st *state) string {
-	return fmt.Sprintf("Today is %s. A number a page gives with no date is of today.\nThe news: %s\n", r.now().Format("2 January 2006"), oneLine(st.headline, 300))
 }
 
 // lookAgain looks for the answer to each question still wanted in what the
@@ -151,7 +138,7 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 	}
 	r.doing(StepPlanning, "")
 	var w strings.Builder
-	w.WriteString(r.lookHead(st))
+	fmt.Fprintf(&w, "Today is %s. A number a page gives with no date is of today.\nThe news: %s\n", r.now().Format("2 January 2006"), oneLine(st.headline, 300))
 	var counts []int
 	for i, l := range asked {
 		fmt.Fprintf(&w, "\nq%d: %s\n", i+1, l.text)

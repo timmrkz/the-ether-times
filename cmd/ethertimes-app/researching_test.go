@@ -1635,6 +1635,93 @@ func TestWriteAfterAStoppedResearchWritesTheBackgroundFirst(t *testing.T) {
 	}
 }
 
+// What research read of another matter stays in the file and reaches no draft:
+// not those of a Write after a stopped research, which marks its facts first,
+// and not those a research ends with.
+func TestNoDraftIsWrittenFromAnotherMatter(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	before := mustToday(t, s)
+	out := before.LeftOut[0].ID
+	if err := s.store.data.UpdateOpen(before.Brief, func(b *istore.Brief) error {
+		for i := range 16 {
+			b.Items = append(b.Items, istore.Item{ID: fmt.Sprintf("other%d", i), Title: "Prices fell"})
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	const own, other = "The change lowers the fee floor to a tenth.", "A framework measures how agents work."
+	s.embed = func(_ context.Context, texts []string) ([][]float32, error) {
+		points := make([][]float32, len(texts))
+		for i, text := range texts {
+			points[i] = []float32{1, 1, 0}
+			if strings.Contains(text, "Prices fell") {
+				points[i] = []float32{1, 0, 0}
+			}
+			if strings.Contains(text, "agents") {
+				points[i] = []float32{1, 0, 1}
+			}
+		}
+		return points, nil
+	}
+	var mu sync.Mutex
+	drafted := 0
+	ask := s.askModel
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if strings.Contains(a.Schema, `"background"`) {
+			return `{"background":"A rollup posts its data to Ethereum.","sides":[],"maker":""}`, nil
+		}
+		if strings.Contains(a.Schema, `"drafts"`) {
+			drafted++
+			if !strings.Contains(a.User, own) || strings.Contains(a.User, "framework") {
+				t.Errorf("the drafts are written from %q", a.User)
+			}
+		}
+		return ask(ctx, a)
+	}
+	// marked says which facts of the story are marked, and unmarks them.
+	marked := func() (is []bool) {
+		t.Helper()
+		if err := s.store.data.UpdateOpen(before.Brief, func(b *istore.Brief) error {
+			for i := range b.Stories {
+				if b.Stories[i].ID != out {
+					continue
+				}
+				for j, f := range b.Stories[i].Research.Facts {
+					is = append(is, f.Apart)
+					b.Stories[i].Research.Facts[j].Apart = false
+				}
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return is
+	}
+	left := istore.Research{Runs: 1, Turns: 1, Untold: true, Ran: []istore.Ran{{Start: s.store.data.Now()}}, Core: "A rollup cuts its fees",
+		Facts: []istore.Fact{{ID: 1, Quote: own, Page: "https://a.example/1"}, {ID: 2, Quote: other, Page: "https://b.example/1"}}}
+	if err := s.review.Researched(before.Brief, out, left, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Redraft(out, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := marked(); drafted == 0 || !slices.Equal(got, []bool{false, true}) {
+		t.Errorf("after Write %d rounds were drafted and the facts are marked %v", drafted, got)
+	}
+	drafted = 0
+	if _, err := s.Research(out); err != nil {
+		t.Fatal(err)
+	}
+	s.researchRuns.Wait()
+	if got := marked(); drafted == 0 || len(got) < 2 || got[0] || !got[1] {
+		t.Errorf("after Research %d rounds were drafted and the facts are marked %v", drafted, got)
+	}
+}
+
 // A research stopped while it waits its turn behind another leaves the
 // line at once, and never reads.
 func TestStopEndsResearchWaitingItsTurn(t *testing.T) {
