@@ -17,11 +17,11 @@ import (
 // ownFactsTest is the test whose cases are drafted twice.
 func ownFactsTest(t *testing.T) lab.Test {
 	t.Helper()
-	i := slices.IndexFunc(lab.Tests, func(l lab.Test) bool { return l.Key == "near" })
+	i := slices.IndexFunc(lab.Parked, func(l lab.Test) bool { return l.Key == "near" })
 	if i < 0 {
 		t.Fatal("no test drafts stories from their own facts")
 	}
-	return lab.Tests[i]
+	return lab.Parked[i]
 }
 
 // aLaboratory gives s two past stories and the test that drafts a story from

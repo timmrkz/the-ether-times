@@ -240,6 +240,15 @@ one of the 7, so at least 4 of the other 6 have to be among them. It
 asks the language model about 6 short questions a story and drafts nothing, about
 5 minutes in all, reckoned and not timed.
 
+It failed. In the user's run of 27 December, 138 seconds on their Mac, 2 of the 7
+wrong ones had a hole and 6 of the 41 right ones. The five it missed fit a page
+but for one thing the page does not say, who or which, and the model says yes to
+the gist, at 0.55 to 0.96. So a model shown a claim is no judge of it.
+
+A build runs the tests of its own pull request alone, so a person presses once
+and it ends by itself. A test that waits in another one lies in `lab.Parked`,
+which nothing runs.
+
 ## What it does not say
 
 Each story is drafted once each way, so a difference on one story may be chance.

@@ -11,6 +11,10 @@ var Tests = []Test{
 		Means: "Each has a page is a story where one page alone says each sentence, or each thing a sentence says of somebody with a name. A hole is what no page says so. The report has them.",
 		try:   onePage,
 	},
+}
+
+// Parked are tests that wait in another pull request. Nothing runs them.
+var Parked = []Test{
 	{
 		Key: "near", Tab: "Own facts only",
 		Name:  "Do drafts stay with their story once the facts of other matters are left out?",
