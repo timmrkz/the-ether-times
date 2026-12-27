@@ -584,6 +584,27 @@ class TodayState {
     }
   }
 
+  // connect makes the story id one running story with a story of another
+  // day, and disconnect takes that one out of it, on every day. Neither
+  // changes a brief, so both work on one that went out and on an earlier
+  // one. They say whether it was kept.
+  connect(id: string, brief: string, other: string) {
+    return this.running(() => api.connect(id, brief, other));
+  }
+  disconnect(id: string, brief: string, other: string) {
+    return this.running(() => api.disconnect(id, brief, other));
+  }
+  private async running(act: () => Promise<Today>): Promise<boolean> {
+    try {
+      await this.saves.settled();
+      this.take(await act());
+      return true;
+    } catch (e) {
+      toasts.say("today", errorText(e), { report: true });
+      return false;
+    }
+  }
+
   // place puts a story before another of its list, or last for "",
   // where a drag let go of it, in the brief or Queued. Rejected takes no
   // drag within it.

@@ -2232,9 +2232,9 @@ func TestResearchSaysWhatAStoryGoesOnFrom(t *testing.T) {
 	}
 	s.researchRuns.Wait()
 	got, err := s.Story(id)
-	want := []istore.Continued{{Brief: told.ID, Story: "plan", Headline: "Aave plans a devnet", Sent: true}}
-	if err != nil || got.Research == nil || !slices.Equal(got.Research.Continues, want) {
-		t.Fatalf("the line of research is %+v, %v, want it to go on from %+v", got.Research, err, want)
+	want := []review.Continued{{Brief: told.ID, Story: "plan", Headline: "Aave plans a devnet", Sent: true}}
+	if err != nil || !slices.Equal(got.Earlier, want) {
+		t.Fatalf("the pane shows the earlier days %+v, %v, want %+v", got.Earlier, err, want)
 	}
 	if text := fmt.Sprint(log()); !strings.Contains(text, "told_as:plan") || strings.Contains(text, "Aave plans a devnet") {
 		t.Error("the log has to name the earlier story by its ID, and never by its headline")

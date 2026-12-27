@@ -2806,7 +2806,7 @@ try {
   const inBubble = await page.evaluate((n) => window.__calls.slice(n).map((c) => c.name).filter((name) => !["Said", "Acted", "OpenReadPage"].includes(name)), beforeX);
   expect(inBubble.length === 0 && (await page.evaluate(() => !!document.querySelector(".pane .history"))), `the bubble let through ${inBubble}, or Escape closed more than it`);
   await press("z");
-  await until(() => !document.querySelector('.pane [aria-label="Research"]'));
+  await until(() => document.querySelector('.pane [aria-label="Research"] .said')?.textContent === "Research · no runs" && !document.querySelector('.pane [aria-label="Research"] .row'));
   await press("z");
   await briefIs(first);
   await press("n");

@@ -244,25 +244,45 @@ describe("the research at the foot of the pane", () => {
   });
 
   // Whether the user talked about it yesterday or last week, as they asked on
-  // 27 December 2026: the days run on down the line under the oldest run, and
-  // the closed line says the last one.
-  test("says which earlier stories this one goes on from", () => {
-    const continues = [
-      { brief: "2026-12-16", story: "b2", headline: "Fraxtal halts its chain", sent: true },
-      { brief: "2026-12-14-2", story: "a1", headline: "Fraxtal finds a bug" },
+  // 27 December 2026: the days run on down the line, the later ones over the
+  // newest run and the earlier ones under the oldest, and the closed line says
+  // the last one before and the next one after.
+  test("says the other days of its running story", () => {
+    const later = [
+      { brief: "2026-12-20", story: "d4", headline: "Fraxtal runs again", open: true },
+      { brief: "2026-12-18", story: "c3", headline: "Fraxtal names the bug", sent: true },
     ];
-    const research = { ...two, continues };
-    expect(line(research, rest, today)).toEqual(["Research", "2 runs", "last 13:34", "continues 16 Dec"]);
-    expect(line(research, { researching: true, place: 2, drafting: false })).toEqual(["Research", "2nd in line"]);
-    const rows = history(research, undefined, today);
-    expect(rows.slice(-3).map((r) => [r.kind, r.time, r.words, r.more, r.link, r.up, r.down])).toEqual([
-      ["start", "", "Research run 1", "", "", true, true],
-      ["told", "16 Dec", "Fraxtal halts its chain", "", "brief:2026-12-16/b2", true, true],
-      ["told", "14 Dec", "Fraxtal finds a bug", "not sent", "brief:2026-12-14-2/a1", true, false],
+    const earlier = [
+      { brief: "2026-12-16", story: "b2", headline: "Fraxtal halts its chain", sent: true },
+      { brief: "2026-12-14-2", story: "own-a1", headline: "Fraxtal finds a bug" },
+    ];
+    expect(line(two, rest, today, { later, earlier })).toEqual(["Research", "2 runs", "last 13:34", "continues 16 Dec", "goes on 18 Dec"]);
+    expect(line(two, { researching: true, place: 2, drafting: false }, today, { earlier })).toEqual(["Research", "2nd in line"]);
+    const rows = history(two, undefined, today, { later, earlier });
+    const told = (r: (typeof rows)[number]) => [r.kind, r.time, r.words, r.more, r.told, r.up, r.down];
+    expect(rows.slice(0, 2).map(told)).toEqual([
+      ["told", "20 Dec", "Fraxtal runs again", "not sent yet", later[0], false, true],
+      ["told", "18 Dec", "Fraxtal names the bug", "", later[1], true, true],
     ]);
-    // Only the oldest run's line goes on, and with nothing told it ends there.
+    expect(rows[2].up).toBe(true);
+    expect(rows.slice(-3).map(told)).toEqual([
+      ["start", "", "Research run 1", "", null, true, true],
+      ["told", "16 Dec", "Fraxtal halts its chain", "", earlier[0], true, true],
+      ["told", "14 Dec", "Fraxtal finds a bug", "not sent", earlier[1], true, false],
+    ]);
+    // Only the runs at either end join the days, and with none told they end there.
     expect(history(two, undefined, today).filter((r) => r.kind === "start").map((r) => r.down)).toEqual([false, false]);
     expect(rows.filter((r) => r.kind === "start").map((r) => r.down)).toEqual([false, true]);
+  });
+
+  // A story is connected from the foot of this list, so one with words and no
+  // research has it too, and one with neither has nothing to say.
+  test("says of a story never researched that it has no runs once it has words", () => {
+    const earlier = [{ brief: "2026-12-16", story: "b2", headline: "Fraxtal halts its chain", sent: true }];
+    expect(line(undefined, rest, today)).toEqual([]);
+    expect(line(undefined, rest, today, {}, true)).toEqual(["Research", "no runs"]);
+    expect(line(undefined, rest, today, { earlier })).toEqual(["Research", "no runs", "continues 16 Dec"]);
+    expect(history(undefined, undefined, today, { earlier }).map((r) => [r.words, r.up, r.down])).toEqual([["Fraxtal halts its chain", false, false]]);
   });
 
   test("names a page by its site and the last part of its path", () => {

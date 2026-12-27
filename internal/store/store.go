@@ -64,6 +64,8 @@
 //   - The tags, and what the user typed over a suggestion: only the
 //     bindings, cmd/ethertimes-app/tags.go, through Data.AddTag, EditTag,
 //     EditSuggested, NeverTag and ForgetTag, which hold the rules.
+//   - Which stories of different days are one, by hand: only
+//     internal/review, through Data.Say.
 //
 // Who writes what in a brief, through Store.UpdateBrief and
 // Store.UpdateOpen, with Store.Newest for an act logged without a
@@ -215,7 +217,10 @@ type Data struct {
 	// Edited is what Tim typed over a suggestion on Tags he has not taken
 	// yet, by its account, see EditSuggested.
 	Edited map[string]Tag `json:"suggestions_edited,omitempty"`
-	Newer  Newer          `json:",embed"`
+	// Connected is what the user said by hand of two stories of different
+	// days, see connected.go.
+	Connected []Connected `json:"connected,omitempty"`
+	Newer     Newer       `json:",embed"`
 }
 
 // Where is one profile of one browser: the browser's app, and the folder

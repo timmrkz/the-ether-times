@@ -23,25 +23,62 @@
   // story of an earlier brief, which opens on Today, whose Back comes
   // back here. It is a disclosure as
   // Finder's list view has it, its chevron pointing right while closed and
-  // down while open, the whole width of the pane. A story never researched
-  // shows none of it.
+  // down while open, the whole width of the pane.
+  //
+  // The stories of other days one with this stand in the same line, the later
+  // ones on top and the earlier ones under the oldest run, each with its day,
+  // and at its foot a plus that says Connect a story under the hand and opens
+  // the search over the pane, Connect.svelte, as Tim chose on 27 December 2026.
+  // The trash can at the end of a day's row takes that story out of the running
+  // story on every day, and its place offers it back. It is the same on a brief
+  // that went out and on an earlier one, so a running story is put right from
+  // any of its days. A story with no draft and no research shows none of it.
   import { untrack } from "svelte";
   import { Popover } from "bits-ui";
-  import { api, errorText, type ResearchLine } from "../lib/api";
-  import { earlier, history, line, shortLink, type Now, type Row } from "../lib/research";
+  import { api, errorText, type Continued, type StoryView } from "../lib/api";
+  import { newsShows } from "../lib/removed";
+  import { earlier, history, line, shortLink, type Now, type Row, type Running } from "../lib/research";
   import { shows } from "../lib/shows";
   import { today } from "../lib/today.svelte";
   import { toasts } from "../lib/toast.svelte";
+  import Connect from "./Connect.svelte";
   import Icon from "./Icon.svelte";
+  import Removed from "./Removed.svelte";
 
-  let { story, research, now, scroller }: { story: string; research: ResearchLine | undefined; now: Now; scroller: HTMLElement | undefined } = $props();
+  let { of, now, scroller }: { of: StoryView; now: Now; scroller: HTMLElement | undefined } = $props();
+  const story = $derived(of.id);
+  const research = $derived(of.research);
 
   // Come back to from a story of an earlier brief, the list is open again,
   // see TodayState's left.
   let open = $state(untrack(() => today.returned?.story === story));
-  const words = $derived(line(research, now));
-  const rows = $derived(open ? history(research, now.researching ? now.live : undefined) : []);
-  const opens = $derived((research?.runs.length ?? 0) > 0 || !!(now.researching && now.live));
+  const words = $derived(line(research, now, new Date(), of, of.cards.length > 0));
+
+  // The stories just taken out, each in the place it had for a moment. Its
+  // Undo is that of the act, so it goes once another act came after it.
+  let gone = $state.raw<{ told: Continued; when: keyof Running; act?: number }[]>([]);
+  const same = (a: Continued, b: Continued) => a.brief === b.brief && a.story === b.story;
+  const left = $derived(gone.filter((g) => !of[g.when]?.some((t) => same(t, g.told))));
+  const withGone = (when: keyof Running) => [...(of[when] ?? []), ...left.filter((g) => g.when === when).map((g) => g.told)].sort((a, b) => b.brief.localeCompare(a.brief));
+  const running = $derived({ later: withGone("later"), earlier: withGone("earlier") });
+  const rows = $derived(open ? history(research, now.researching ? now.live : undefined, new Date(), running) : []);
+  // Where the runs end, since a run adds its rows on top.
+  const foot = $derived(rows.length - running.earlier.length);
+  const opens = $derived(words.length > 0 && !(now.researching && !now.live && !research?.runs.length && of.cards.length === 0));
+
+  async function takeOut(told: Continued) {
+    const when = of.later?.some((t) => same(t, told)) ? "later" : "earlier";
+    if (await today.disconnect(story, told.brief, told.story)) gone = [...gone.filter((g) => !same(g.told, told)), { told, when, act: today.now?.last }];
+  }
+  const ended = (told: Continued) => (gone = gone.filter((g) => !same(g.told, told)));
+
+  let connecting = $state(false);
+  let plus = $state<HTMLElement>();
+  $effect(() => shows("search to connect", connecting ? "open" : "closed"));
+  function closed() {
+    connecting = false;
+    plus?.focus({ preventScroll: true });
+  }
 
   // The answer whose bubble is open, by its run and words, one at a time,
   // so it stays open as a run adds rows over it.
@@ -60,8 +97,8 @@
     if (bubble && e.key !== "Escape" && e.key !== "Tab") e.stopPropagation();
   }
 
-  function visit(link: string) {
-    const told = earlier(link);
+  function visit(link: string, to: Continued | null = null) {
+    const told = to ?? earlier(link);
     if (told) {
       void today.goTo(told.brief, told.story, scroller?.scrollTop);
       return;
@@ -83,23 +120,38 @@
     {/if}
     {#if open && opens}
       <ol class="history">
-        <!-- By their place from the foot, since a run adds rows on top. -->
-        {#each rows as r, i (r.kind === "now" ? "now" : rows.length - i)}
+        {#each rows as r, i (r.told ? `${r.told.brief}/${r.told.story}` : r.kind === "now" ? "now" : foot - i)}
+          {@const out = r.told && left.find((g) => same(g.told, r.told!))}
+          {#if out}
+            <li class="row out">
+              <Removed drain={newsShows} back={!!out.act && out.act === today.now?.last} onputback={() => today.step("undo")} onend={() => ended(out.told)} />
+            </li>
+          {:else}
           <li class="row {r.kind}" class:answer={r.answer}>
             <span class="gutter">
               {#if r.up}<span class="up"></span>{/if}
-              {#if r.down}<span class="down"></span>{/if}
+              <span class="down"></span>
               {#if r.kind === "told"}<span class="plane"><Icon name="today" size={12} /></span>{:else}<span class="mark" class:dot={r.kind === "now"} class:busy={r.kind === "now"}></span>{/if}
             </span>
             {#if r.timed}<span class="time num">{r.time}</span>{/if}
             <span class="words"
-              >{#if r.whole}{@render brief(r)}{:else if r.link}<button class="link page" data-log={r.kind === "told" ? "A story this one goes on from" : "A page research read"} onclick={() => visit(r.link)}>{r.words}</button
+              >{#if r.whole}{@render brief(r)}{:else if r.link}<button class="link page" data-log={r.told ? "A story of another day" : "A page research read"} onclick={() => visit(r.link, r.told)}>{r.words}</button
                 >{:else}<span class="name">{r.words}</span>{/if}{#if r.more}<span class="more">{` · ${r.more}`}</span>{/if}</span
             >
+            {#if r.told}
+              <button class="quiet away" aria-label="Remove" data-log="Take a story out of the running story" onclick={() => takeOut(r.told!)}><Icon name="trash" size={14} /></button>
+            {/if}
           </li>
+          {/if}
         {/each}
+        <li class="foot">
+          <button class="add" data-log="Connect a story" aria-haspopup="dialog" aria-expanded={connecting} bind:this={plus} onclick={() => (connecting = true)}
+            ><span class="gutter">{#if rows.length > 0}<span class="up"></span>{/if}<span class="plane"><Icon name="plus" size={12} /></span></span><span class="say">Connect a story</span></button
+          >
+        </li>
       </ol>
     {/if}
+    {#if connecting}<Connect {story} onclose={closed} />{/if}
   </section>
 {/if}
 
@@ -193,7 +245,8 @@
      its 6th pixel, so a dot of an odd size sits whole on it: 7 px for
      a page, the drafts and the step at work, 11 px for a run's start,
      the bigger dots Tim asked for on 17 December 2026. */
-  .row {
+  .row,
+  .foot {
     position: relative;
     display: flex;
     align-items: center;
@@ -257,6 +310,87 @@
      for here. */
   .told .page {
     color: var(--text);
+  }
+
+  /* Under the hand the whole row is one, with the trash can at its end over
+     what the headline leaves, as in a table. */
+  .told:hover::before,
+  .told:focus-within::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0 -4px 0 -6px;
+    border-radius: var(--radius-s);
+    background: var(--ink-3);
+  }
+
+  .told {
+    isolation: isolate;
+  }
+
+  .away {
+    flex: none;
+    display: none;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+  }
+
+  .told:hover .away,
+  .told:focus-within .away {
+    display: grid;
+  }
+
+  .away:hover {
+    color: var(--err);
+  }
+
+  /* One taken out keeps its place, as high as the row it was. */
+  .out {
+    --card-h: 24px;
+    --control-h: 20px;
+    display: block;
+    margin: 0 -4px 0 -6px;
+    border-radius: var(--radius-s);
+    overflow: hidden;
+  }
+
+  /* The plus the line ends at, whose words come under the hand. */
+  .add {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 24px;
+    padding: 0 8px 0 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font-size: var(--size-s);
+  }
+
+  .add .plane {
+    color: inherit;
+  }
+
+  .add .up {
+    height: 5px;
+  }
+
+  .add:hover,
+  .add:focus-visible,
+  .add[aria-expanded="true"] {
+    color: var(--text);
+  }
+
+  .say {
+    opacity: 0;
+  }
+
+  .add:hover .say,
+  .add:focus-visible .say,
+  .add[aria-expanded="true"] .say {
+    opacity: 1;
   }
 
   .told .up {

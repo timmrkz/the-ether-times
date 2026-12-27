@@ -63,6 +63,9 @@ type Today struct {
 	// Undo and Redo say there is an act to take back and one to do again.
 	Undo bool `json:"undo"`
 	Redo bool `json:"redo"`
+	// Last is the line of the log Undo takes back, 0 for none, so a row that
+	// offers its own act back does so only while that is the one.
+	Last int64 `json:"last,omitempty"`
 	// Seconds is how long the brief takes to read, and Cap the longest
 	// Settings allows, as the head of the preview of the email says it.
 	Seconds int `json:"seconds"`
@@ -189,14 +192,9 @@ func (r *Review) Today(brief string) (Today, error) {
 		t.Cap, t.Drafts = thebrief.CapOf(d, &b), stories.DraftsWanted(d.Int(stories.VariantsSetting))
 		t.Least, t.Most = d.Int(stories.StoryCountMin), d.Int(stories.StoryCountMax)
 	})
-	t.Undo, t.Redo, err = r.stepsOf(brief, &b)
+	t.Undo, t.Redo, t.Last, err = r.stepsOf(brief, &b)
 	if err != nil {
 		return Today{}, err
-	}
-	if t.Earlier {
-		// Nothing of an earlier brief is taken back. Of a brief that
-		// went out only what was done after Publish is, see stacks.
-		t.Undo, t.Redo = false, false
 	}
 	srcs := r.sources()
 	at := itemsAt(&b)
@@ -475,19 +473,20 @@ type Story struct {
 	// Research is what research did on it, nil before any run or once
 	// Undo set it aside, see store.Story.Found.
 	Research *ResearchLine `json:"research,omitempty"`
+	// Later and Earlier are the stories of other days it is one running story
+	// with, the newest first, see running, on top of what research did and at
+	// its foot, as the user chose on 27 December 2026.
+	Later   []Continued `json:"later,omitempty"`
+	Earlier []Continued `json:"earlier,omitempty"`
 }
 
 // ResearchLine is what research did on a story, as the line at the foot of
 // its pane lists it: each run, the newest first, with the pages it
 // read, the newest first, as Tim chose on 17 December 2026. At is when
 // the last run ended.
-//
-// Continues are the stories of earlier briefs it goes on from, the newest
-// first, under the runs, as the user chose on 27 December 2026.
 type ResearchLine struct {
-	At        time.Time         `json:"at"`
-	Runs      []ResearchRun     `json:"runs"`
-	Continues []store.Continued `json:"continues,omitempty"`
+	At   time.Time     `json:"at"`
+	Runs []ResearchRun `json:"runs"`
 }
 
 // ResearchRun is one run of research, N from 1, with when it started
@@ -549,7 +548,7 @@ func researchLine(s *store.Story) *ResearchLine {
 		slices.Reverse(runs[i].Pages)
 	}
 	slices.Reverse(runs)
-	return &ResearchLine{At: f.At, Runs: runs, Continues: f.Continues}
+	return &ResearchLine{At: f.At, Runs: runs}
 }
 
 // Item is one item of a story, as the pane lists it under Sources.
@@ -579,6 +578,9 @@ func (r *Review) Story(brief, id string) (Story, error) {
 	}
 	srcs := r.sources()
 	out := Story{Row: rowOf(&b, *s, srcs, itemsAt(&b)), Note: s.Note, Items: []Item{}, Cards: Cards(s), Polishes: stories.Polishes(*s), Checks: []thebrief.Finding{}, Unread: []string{}, Research: researchLine(s)}
+	if out.Later, out.Earlier, err = r.running(brief, s); err != nil {
+		return Story{}, err
+	}
 	if shown := s.Shown(); len(shown) > 0 && s.Drafts[shown[0]].Unread != "" {
 		out.Unread = strings.Split(s.Drafts[shown[0]].Unread, "\n")
 	}

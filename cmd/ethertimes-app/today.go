@@ -442,6 +442,24 @@ func (s *EtherTimes) Merge(keep, gone string) (review.Today, error) {
 	return t, err
 }
 
+// Connectable is the stories of other days the search on a story's pane
+// offers, see review.Connectable.
+func (s *EtherTimes) Connectable(id string) ([]review.Connectable, error) {
+	return s.review.Connectable(s.shown(), id)
+}
+
+// Connect makes the story id and the story other of the brief in one running
+// story, see review.Connect.
+func (s *EtherTimes) Connect(id, in, other string) (review.Today, error) {
+	return s.acted(s.review.Connect(s.shown(), id, in, other))
+}
+
+// Disconnect takes the story other of the brief in out of the running story
+// the story id is in, see review.Disconnect.
+func (s *EtherTimes) Disconnect(id, in, other string) (review.Today, error) {
+	return s.acted(s.review.Disconnect(s.shown(), id, in, other))
+}
+
 // Move moves a story of the brief up, -1, or down, 1, in its order.
 func (s *EtherTimes) Move(id string, by int) (review.Today, error) {
 	return s.acted(s.review.Move(s.shown(), id, by))
