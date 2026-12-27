@@ -391,7 +391,7 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 			return 0
 		case needed[f.ID]:
 			return 1
-		case !beside[f.ID]:
+		case !beside[f.ID] && !f.Apart:
 			return 2
 		}
 		return 3
@@ -428,7 +428,8 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 // cutFirst is the one of facts a file with no room loses first, by its
 // place. What rank gives 0 goes last of all. Before it goes what the model
 // named to drop, old or new, since it was shown every fact and asked which a
-// reader needs least, then what answers nothing, other news first, and then
+// reader needs least, then what answers nothing, other news and other matters
+// first, and then
 // the fact whose question has the most others, see backs. Of two alike the
 // newest goes. The only fact a question has is never taken as named, or the
 // question would stand answered by nothing. Cut by age alone, a second
@@ -532,11 +533,25 @@ const tellSchema = `{"type":"object","properties":{"background":{"type":"string"
 // most of what a sorting wrote. A run whose facts are as they were keeps
 // what there is, and so does an answer that does not fit, which c says.
 func (r Run) tell(ctx context.Context, st *state, c *Counts) error {
+	if r.Apart != nil || st.res.ToTell() {
+		r.doing(StepSorting, "")
+	}
+	if err := r.apart(ctx, st, c); err != nil {
+		return err
+	}
 	if !st.res.ToTell() {
+		if st.res.Untold {
+			// Every fact is of something else, so there is nothing to tell from.
+			st.res.Untold, st.res.Background, st.res.Sides = false, "", nil
+		}
 		return nil
 	}
-	r.doing(StepSorting, "")
 	read := cmp.Or(st.checked, st.toCheck())
+	if slices.ContainsFunc(st.res.Facts, st.res.LeftOut) {
+		// What was told before was told from them too.
+		st.res.Background, st.res.Sides = "", nil
+		read = st.fileOf(slices.DeleteFunc(slices.Clone(st.res.Facts), st.res.LeftOut))
+	}
 	got, err := ask[told](ctx, r.Model, "what the file comes to", stories.Ask{System: checkSystem, User: read, Then: tellAsk, Schema: tellSchema, MaxTokens: 1000})
 	if errors.Is(err, ErrNoFit) {
 		c.TellFailed = true
@@ -575,6 +590,59 @@ func (r Run) tell(ctx context.Context, st *state, c *Counts) error {
 // backgroundWords is what the background is, in the history of research.
 const backgroundWords = "Background for a newcomer"
 
+// Apart is Run.Apart for s, a story of a brief of items, by the points embed
+// gives. note is its note as it stands by then.
+func Apart(embed stories.Embed, items []store.Item, s store.Story, note func() string) func(context.Context, store.Research) (store.Research, error) {
+	return func(ctx context.Context, found store.Research) (store.Research, error) {
+		s.Note = note()
+		return stories.MarkApart(ctx, embed, items, s, found, clean)
+	}
+}
+
+// apart marks the facts of other matters, see Run.Apart. Where that fails they
+// all stay the story's, as they did before the app looked. Its error is that of
+// a run that was stopped.
+func (r Run) apart(ctx context.Context, st *state, c *Counts) error {
+	if r.Apart == nil || len(st.res.Facts) == 0 {
+		return nil
+	}
+	c.Apart = 0
+	marked, err := r.Apart(ctx, *st.res)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err != nil {
+		c.Unmeasured = errors.Is(err, stories.ErrUnmeasured)
+		c.ApartFailed = !c.Unmeasured
+		return nil
+	}
+	// A background told from facts that are left out now, or without some that
+	// are back, is written again: in a file older than this look too.
+	if !slices.EqualFunc(marked.Facts, st.res.Facts, func(a, b store.Fact) bool { return a.Apart == b.Apart }) {
+		marked.Untold = true
+	}
+	*st.res = marked
+	for _, f := range marked.Facts {
+		if f.Apart {
+			c.Apart++
+		}
+	}
+	return nil
+}
+
+// unanswered sets the questions of the note whose every answer the drafts do
+// without back to not found, so the next run looks for them again. It is asked
+// once the bridges are found, since a page one goes to is left out no longer.
+func (st *state) unanswered() {
+	for i := range st.res.Questions {
+		q := &st.res.Questions[i]
+		if !q.Asked() || q.Reason || q.State != store.QuestionAnswered || q.Share != nil || len(stories.Answering(st.res, *q)) > 0 {
+			continue
+		}
+		q.State, q.Beside, q.Short = store.QuestionUnfound, slices.Clone(q.Answer), store.Short{}
+	}
+}
+
 // saidBackground puts on the last run of res that its background could not
 // be written, and where it says so already, that it now is. One written at
 // once is no news.
@@ -595,13 +663,12 @@ func saidBackground(res *store.Research, at time.Time, written bool) {
 
 // Tell gives found with its background, its sides and its maker written
 // from the facts it has, for a Write on a story whose research was stopped
-// before it wrote them. fits is false when no answer of the model did, and
+// before it wrote them. c.TellFailed says no answer of the model did, and
 // found then only says so on its last run, see saidBackground.
-func (r Run) Tell(ctx context.Context, found store.Research) (told store.Research, fits bool, err error) {
+func (r Run) Tell(ctx context.Context, found store.Research) (told store.Research, c Counts, err error) {
 	told = clone(found)
-	var c Counts
 	err = r.tell(ctx, &state{res: &told}, &c)
-	return told, !c.TellFailed, err
+	return told, c, err
 }
 
 // listFacts writes facts a line each by its id, those of other news after
@@ -767,12 +834,15 @@ func (r Run) stating(ctx context.Context, st *state) (map[int][]int, error) {
 
 // toCheck is the file with its questions and its facts, as the check of
 // the last turn reads it.
-func (st *state) toCheck() string {
+func (st *state) toCheck() string { return st.fileOf(st.res.Facts) }
+
+// fileOf is the file with its questions and facts.
+func (st *state) fileOf(facts []store.Fact) string {
 	var w strings.Builder
 	st.file(&w)
 	st.questions(&w)
 	w.WriteString("\nFacts by id:\n")
-	listFacts(&w, st.res.Facts)
+	listFacts(&w, facts)
 	return w.String()
 }
 

@@ -209,9 +209,15 @@ func (s *EtherTimes) tellFirst(ctx context.Context, brief, id string, e *stories
 	if e.Model == nil || found == nil || !found.ToTell() {
 		return nil
 	}
+	held, err := s.store.data.Brief(s.store.data.Home(brief, id))
+	if err != nil {
+		return err
+	}
+	embed, done := e.Asking()
+	defer done()
 	began := time.Now()
-	told, fits, err := research.Run{Model: e.Model, Now: s.store.data.Now}.Tell(ctx, *found)
-	theLog.line(zerolog.InfoLevel, "today").Err(err).Int("facts", len(found.Facts)).Bool("background_failed", !fits).Int64("ms", time.Since(began).Milliseconds()).Msg("the background a stopped research left out was written")
+	told, c, err := research.Run{Model: e.Model, Now: s.store.data.Now, Apart: research.Apart(embed, held.Items, story, func() string { return story.Note })}.Tell(ctx, *found)
+	theLog.line(zerolog.InfoLevel, "today").Err(err).Int("facts", len(found.Facts)).Int("facts_apart", c.Apart).Bool("apart_failed", c.ApartFailed).Bool("apart_unmeasured", c.Unmeasured).Bool("background_failed", c.TellFailed).Int64("ms", time.Since(began).Milliseconds()).Msg("the background a stopped research left out was written")
 	if err != nil {
 		return err
 	}

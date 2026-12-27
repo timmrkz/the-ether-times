@@ -102,6 +102,53 @@ func TestResearchKeepsWhatJoinsTheFacts(t *testing.T) {
 	}
 }
 
+// A page about something else is no end of a bridge: in the user's report of 27
+// December 2026 every draft that told another matter had it from such a bridge.
+// So the facts of that page are not offered, one named all the same is not
+// taken, and a bridge to it that an earlier run kept goes.
+func TestNoBridgeGoesToAPageOfAnotherMatter(t *testing.T) {
+	t.Parallel()
+	const far = "https://far.example/six"
+	for _, c := range []struct {
+		name   string
+		apart  bool
+		answer func(string) string
+		want   int
+	}{
+		{"about the story", false, bridgesOf(eigenBridge), 1},
+		{"about something else", true, bridgesOf(eigenBridge), 0},
+		{"about something else, with an answer that does not fit", true, func(string) string { return "EigenDA joins them." }, 0},
+	} {
+		s, items, read := dataServiceStory()
+		s.Research = &store.Research{Runs: 1, Core: "Eigen Labs puts its work into AI", Bridges: []store.Bridge{{Words: "Six customers move to EspressoDA.", Page: far}},
+			Facts: []store.Fact{{ID: 1, Quote: "Eigen Labs puts its work into AI.", Page: items[0].URL, Kind: KindNews}, {ID: 2, Quote: "Eigen Labs closes EigenDA, its data service.", Page: items[0].URL, Kind: KindNews}, {ID: 3, Quote: "Six customers move to EspressoDA.", Page: far, Kind: KindNews}}}
+		var asked string
+		m := &model{note: eigenNotes, narrow: keepAll, plan: noPlan, bridges: func(user string) string {
+			asked = user
+			return c.answer(user)
+		}}
+		res, _, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}, Apart: func(_ context.Context, found store.Research) (store.Research, error) {
+			found = clone(found)
+			for i, f := range found.Facts {
+				found.Facts[i].Apart = c.apart && f.Page == far
+			}
+			return found, nil
+		}}.Research(t.Context(), s, items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		to := 0
+		for _, b := range res.Bridges {
+			if b.Page == far {
+				to++
+			}
+		}
+		if to != c.want || strings.Contains(asked, "3. Six customers") == c.apart {
+			t.Errorf("with a page %s the bridges are %+v, asked with\n%s", c.name, res.Bridges, asked)
+		}
+	}
+}
+
 // What the thing in between is belongs to the bridge, since its name alone
 // says nothing to a reader who does not know it.
 func TestABridgeSaysWhatItsThingIs(t *testing.T) {

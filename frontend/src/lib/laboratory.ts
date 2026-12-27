@@ -51,39 +51,26 @@ export function pressed(l: Laboratory, press: LabView["press"]): Laboratory {
   return { ...l, running: true, error: "", done: anew ? 0 : l.done, tests: anew ? l.tests.map((t) => ({ ...t, came: [] })) : l.tests };
 }
 
-// What came of a case, in words.
-export const cameSaid: Record<LabOutcome["came"], string> = {
-  right: "Found",
-  aside: "Found here only",
-  had: "Had it already",
-  other: "Another answer",
-  open: "Not found",
-  guess: "Not checked",
-  gone: "Gone",
-  failed: "Failed",
-};
+// What can come of a case, in the order the summary and the column have it.
+const order: LabOutcome["came"][] = ["told", "whole", "gone", "failed"];
 
-// What came of a test so far, in the order the words above stand.
+// What came of a case of t, in the words of the test.
+export const cameSaid = (t: LabTest, came: LabOutcome["came"]): string => ({ ...t.says, gone: "Gone", failed: "Failed" })[came] ?? came;
+
+// What came of a test so far.
 export function summary(t: LabTest): string {
-  if (!t.came.length) return `${t.cases} questions, ${about(t.cases * t.seconds)}`;
-  const parts = Object.entries(cameSaid).flatMap(([came, says]) => {
+  if (!t.came.length) return `${t.cases} to try, ${about(t.cases * t.seconds)}`;
+  const parts = order.flatMap((came) => {
     const n = t.came.filter((o) => o.came === came).length;
-    return n ? [`${n} ${says.toLowerCase()}`] : [];
+    return n ? [`${n} ${cameSaid(t, came).toLowerCase()}`] : [];
   });
   return `${t.came.length} of ${t.cases} tried: ${parts.join(", ")}`;
 }
 
-// What came of a case first, in the order the summary has it.
-const order = Object.keys(cameSaid);
-export const columns: Column<LabOutcome>[] = [
-  { key: "question", label: "Question", share: 34, least: 12, words: (o) => o.question },
-  { key: "story", label: "Story", share: 20, least: 8, words: (o) => o.headline },
-  { key: "came", label: "Came of it", share: 11, fit: true, amount: (o) => -order.indexOf(o.came), given: true },
-  { key: "answer", label: "Answer", share: 28, least: 12, words: answerOf },
-  { key: "ms", label: "Seconds", share: 7, fit: true, n: true, amount: (o) => o.ms },
+export const columns = (t: LabTest): Column<LabOutcome>[] => [
+  { key: "story", label: "Story", share: 42, least: 12, words: (o) => o.headline },
+  { key: "came", label: "Came of it", share: 14, fit: true, amount: (o) => -order.indexOf(o.came), given: true },
+  // What came of it in numbers, or why it went wrong.
+  { key: "said", label: t.head, share: 36, least: 12, words: (o) => o.why || o.said || "" },
+  { key: "ms", label: "Seconds", share: 8, fit: true, n: true, amount: (o) => o.ms },
 ];
-
-// The first sentence of the answer, or why there is none.
-export function answerOf(o: LabOutcome): string {
-  return o.answer[0]?.words ?? o.why ?? "";
-}

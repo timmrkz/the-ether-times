@@ -181,7 +181,7 @@ func FoundOn(res *store.Research) []string {
 			continue
 		}
 		for _, f := range res.Facts {
-			if slices.Contains(q.Answer, f.ID) {
+			if slices.Contains(q.Answer, f.ID) && !res.LeftOut(f) {
 				text.WriteString(f.Words() + "\n")
 			}
 		}

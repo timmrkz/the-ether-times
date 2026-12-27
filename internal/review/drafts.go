@@ -242,7 +242,8 @@ func (r *Review) Told(brief, id string, found store.Research) error {
 			return err
 		}
 		if now := s.Found(); now != nil && now.Runs == found.Runs && now.Turns == found.Turns {
-			now.Background, now.Sides, now.Maker, now.Untold = found.Background, found.Sides, found.Maker, found.Untold
+			// Its facts are the same ones, marked, see store.Fact.Apart.
+			now.Facts, now.Background, now.Sides, now.Maker, now.Untold = found.Facts, found.Background, found.Sides, found.Maker, found.Untold
 			if n := len(found.Ran); n > 0 && n == len(now.Ran) {
 				now.Ran[n-1].Steps = found.Ran[n-1].Steps
 			}

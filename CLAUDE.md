@@ -821,7 +821,9 @@ messages, pull request text, code comments and chat replies.
   is researched and drafted the same way by itself, as the user asked on
   15 December 2026, as many at once as the model answers asks, two on
   the user's Mac, as they chose on 19 December 2026, and Write words it again
-  from what research found. Where the posts of a story hold no words, a
+  from what research found. What research read on pages about something else, as
+  the embedding model places them, stays in the story's file and reaches no
+  draft, tried on the user's Mac on 27 December 2026. Where the posts of a story hold no words, a
   link alone, and research found nothing, no drafts are written, its
   research says so, and the app takes no such story into the brief or
   Queued by itself, as the user chose on 25 December 2026. Every sentence of a draft is washed under
