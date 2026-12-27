@@ -330,11 +330,7 @@ func BackedCheck(s store.Story, drafts []store.Draft, items map[string]store.Ite
 	for _, id := range s.Items {
 		told = append(told, items[id])
 	}
-	var facts []store.Fact
-	if s.Research != nil {
-		facts = s.Research.Facts
-	}
-	return factCheck{system: backedSystem, sources: user.String(), all: sentencesOfDrafts(drafts), yields: yields, paged: PagedOf(told, facts, note, pages)}
+	return factCheck{system: backedSystem, sources: user.String(), all: sentencesOfDrafts(drafts), yields: yields, paged: PagedOf(told, s.Found(), note, pages)}
 }
 
 // ParseOdds reads the odds of the four verdicts for n sentences, a list

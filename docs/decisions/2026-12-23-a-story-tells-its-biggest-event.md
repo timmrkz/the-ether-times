@@ -235,8 +235,9 @@ reads the facts of all pages together, so each half had its source.
 
 Go now holds a day and the names of its sentence to one page, `Paged` in
 `internal/stories/dated.go`. A name that is told of, but on no page that
-gives the day, takes the day out of the sentence, "on December 23" and
-nothing else. It runs on what research writes, the core, the background and
+gives the day or a day of the week, takes the day out of the sentence, "on
+December 23" and nothing else. A sentence that would not read without it, or
+names two days, stays, and so does the day old news happened. It runs on what research writes, the core, the background and
 the sides, on the drafts before the check, and on each mending. A day that
 is missing is no mistake, so nothing turns red and nobody is asked. Of the
 420 sentences with a day in the report of 26 December it changes two, that

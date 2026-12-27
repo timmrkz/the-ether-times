@@ -23,40 +23,89 @@ func ondo() (store.Story, map[string]store.Item) {
 
 // A day no page gives to the one a sentence names beside it goes out of the
 // sentence, and every other day stays, since a right one taken out is a fact
-// lost.
+// lost, and a broken sentence worse than a day too many.
 func TestADayOnlyOnePageGivesIsNotGivenToAnother(t *testing.T) {
 	t.Parallel()
 	s, items := ondo()
-	paged := PagedOf([]store.Item{items["a"]}, s.Research.Facts, "Kraken joins on January 5.", []store.Linked{{URL: "https://b.example", Text: "Aave votes on 2026-12-30."}})
+	it := items["a"]
+	it.Linked = []store.Linked{{URL: "https://c.example", Text: "The bank Paribu grew on December 12."}}
+	s.Research.Facts = append(s.Research.Facts,
+		store.Fact{ID: 2, Page: "https://d.example", Also: []string{"https://e.example"}, Quote: "The vote at Lido was on December 20."},
+		store.Fact{ID: 3, Page: "https://f.example", Quote: "The team of Lido Finance and Securitize counts votes."},
+		store.Fact{ID: 4, Page: "https://e.example", Quote: "The vote of Morpho counts too."},
+		store.Fact{ID: 5, Page: "https://g.example", Quote: "On Wednesday the bank Garanti said so."},
+		store.Fact{ID: 6, Page: "https://h.example", Quote: "It runs on Ethereum since December 17."})
+	later := store.Item{ID: "l", URL: "https://l.example", Title: "The bank Akbank rose", At: time.Date(2026, 12, 18, 6, 0, 0, 0, time.UTC)}
+	paged := PagedOf([]store.Item{it, later}, s.Research, "The exchange Kraken joins on January 5.", []store.Linked{{URL: "https://b.example", Text: "The lender Aave votes on 2026-12-30."}})
 	for _, c := range []struct{ text, want string }{
 		{"Ondo Finance Inc. signed MOUs with Asset Management One and Hanwha Asset Management on December 23 to explore tokenizing ETFs. It is early.",
 			"Ondo Finance Inc. signed MOUs with Asset Management One and Hanwha Asset Management to explore tokenizing ETFs. It is early."},
 		{"On December 23, 2026, Ondo signed with Hanwha.", "Ondo signed with Hanwha."},
+		{"On December 23 Ondo signed with Hanwha.", "Ondo signed with Hanwha."},
 		{"Ondo signed with Hanwha, on 23 December 2026, for its ETFs.", "Ondo signed with Hanwha for its ETFs."},
 		// The page that names Asset Management One gives the day.
-		{"Ondo Finance signed with Asset Management One on December 23.", "Ondo Finance signed with Asset Management One on December 23."},
-		// Its item is of the 24th, and tells what is new that day.
-		{"Ondo rose on December 24.", "Ondo rose on December 24."},
+		{"Ondo Finance signed with Asset Management One on December 23.", ""},
+		// Its item is of the 24th, and tells what is new that day, or the day
+		// before.
+		{"Ondo rose on December 24.", ""},
+		{"The bank Akbank rose on December 17.", ""},
 		// Each sentence stands by itself.
-		{"Ondo signed on December 23. Hanwha is one of the largest.", "Ondo signed on December 23. Hanwha is one of the largest."},
-		// A page a note links to and the note give days too.
-		{"Aave votes on December 30.", "Aave votes on December 30."},
-		{"Kraken joins on January 5.", "Kraken joins on January 5."},
-		{"Next Aave votes on December 23.", "Next Aave votes."},
+		{"Ondo signed on December 23. Hanwha is one of the largest.", ""},
+		// The pages an item or a note links to, the note, and every page a fact
+		// stands on give days too, and take them from who is not on them.
+		{"The bank Paribu grew on December 12.", ""},
+		{"The bank Hanwha grew on December 12.", "The bank Hanwha grew."},
+		{"The lender Aave votes on December 30.", ""},
+		{"The lender Hanwha votes on December 30.", "The lender Hanwha votes."},
+		{"The exchange Kraken joins on January 5.", ""},
+		{"The exchange Hanwha joins on January 5.", "The exchange Hanwha joins."},
+		{"The people of Morpho voted on December 20.", ""},
+		{"The people of Securitize voted on December 20.", "The people of Securitize voted."},
+		// Its first word names it, and a page that says Wednesday may mean
+		// that day.
+		{"The people of Lido Finance voted on December 20.", ""},
+		{"The bank Garanti signed on December 23.", ""},
 		// A name no page tells of, and a day none gives, are for the model's
 		// check, which reads what they were made from.
-		{"Binance signed on December 23.", "Binance signed on December 23."},
-		{"Hanwha signed on December 1.", "Hanwha signed on December 1."},
-		// A span would not read without its first day.
-		{"Hanwha trades on December 23 and 24.", "Hanwha trades on December 23 and 24."},
-		// What every page may leave out says nothing by it.
-		{"Ondo's ETFs reach Ethereum on December 23.", "Ondo's ETFs reach Ethereum on December 23."},
+		{"Binance signed on December 23.", ""},
+		{"Hanwha signed on December 1.", ""},
+		// A sentence that would not read, or say something else, without it.
+		{"Hanwha trades on December 23 and 24.", ""},
+		{"Hanwha met on December 20, 21 and 22.", ""},
+		{"Hanwha trades on December 23 to January 5.", ""},
+		{"Hanwha signed on December 20 and shares rose.", "Hanwha signed and shares rose."},
+		{"Hanwha sells on December 20 and buys on December 23.", ""},
+		{"A vote at Hanwha closes on December 20.", ""},
+		{"Hanwha paid based on December 20 prices.", ""},
+		{"Hanwha voted on December 20's plan.", ""},
+		// What nearly every page names says nothing by it.
+		{"Ondo reaches Ethereum on December 23.", ""},
 		// The space a text has is its own where nothing goes.
-		{"Ondo signed on December 23.\nIt is early.", "Ondo signed on December 23.\nIt is early."},
+		{"Ondo signed on December 23.\nIt is early.", ""},
 	} {
-		if got := paged.Undated(c.text); got != c.want {
-			t.Errorf("%q\nis  %q\nwant %q", c.text, got, c.want)
+		if c.want == "" {
+			c.want = c.text
 		}
+		if got := paged.Undated(c.text); got != c.want {
+			t.Errorf("%q\nis   %q\nwant %q", c.text, got, c.want)
+		}
+	}
+}
+
+// The day old news happened is said by every draft, as the user asked on 25
+// December 2026, so it stays though the page that gives it names nobody. Set
+// aside, research says nothing of it.
+func TestTheDayOfOldNewsStays(t *testing.T) {
+	t.Parallel()
+	const told = "An attacker took $26 million from Truebit Protocol on January 8."
+	it := store.Item{ID: "a", URL: "https://a.example", Title: "The hack of Truebit Protocol"}
+	found := &store.Research{Facts: []store.Fact{{ID: 1, Page: "https://b.example", Quote: "On January 8, an attacker drained the bridge."}}}
+	if got := PagedOf([]store.Item{it}, found, "", nil).Undated(told); got != "An attacker took $26 million from Truebit Protocol." {
+		t.Fatalf("with no day kept for it %q, so the fixture does not show the case", got)
+	}
+	found.Happened = &store.Happened{On: time.Date(2026, 1, 8, 0, 0, 0, 0, time.UTC)}
+	if got := PagedOf([]store.Item{it}, found, "", nil).Undated(told); got != told {
+		t.Errorf("%q, want the day kept", got)
 	}
 }
 
@@ -102,15 +151,14 @@ func TestADraftLosesADayItGaveToAnother(t *testing.T) {
 // written, over a full research file.
 func BenchmarkUndated(b *testing.B) {
 	s, items := ondo()
-	var facts []store.Fact
-	for range 60 {
-		facts = append(facts, s.Research.Facts...)
+	for range 6 {
+		s.Research.Facts = append(s.Research.Facts, s.Research.Facts...)
 	}
 	drafts := make([]store.Draft, 4)
 	for i := range drafts {
 		drafts[i].Blurb = "Ondo signed MOUs with Asset Management One and Hanwha on December 23. It is early. The estate is in court. More will follow."
 	}
 	for b.Loop() {
-		PagedOf([]store.Item{items["a"]}, facts, "", nil).undated(drafts)
+		PagedOf([]store.Item{items["a"]}, s.Research, "", nil).undated(drafts)
 	}
 }

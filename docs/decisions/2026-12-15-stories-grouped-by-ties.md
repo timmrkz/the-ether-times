@@ -205,16 +205,20 @@ are nearly the same for any two whales, and neither has a name.
 
 So the rule two events had, that two things that happened are tied by no
 likeness, holds for them too, `happening` in `internal/stories/stranger.go`.
-Two items whose headlines each tell of a whale, a wallet, a trader or the
-like, with an amount, are two unless an amount of the one's headline stands
-in the other, within 3 %, or they share an address. A link from one to the
-other still ties them. Research asks the same of a page, so the archive does
-not bring the other whale back, `stories.OfAnother`.
+Two items whose headlines each tell of a whale, a trader, a borrower or a
+wallet nobody is named for, with an amount, are two unless an amount of the
+one's headline stands in the other, as long or rounded, or they share an
+address. A link the two share still ties them. Nothing between brings them
+together either: a story that tells of one takes no item of another. Research
+asks the same of a page, so the archive does not bring the other whale back,
+`stories.OfAnother`.
 
-Of the 40 such pairs that stood in one story from 14 to 26 December 2026 it
-holds 23 apart, two of which may be of one wallet told of on two days. That
-is the price: two stories on one whale, which the user can merge, rather than
-one that is false.
+Of the 30 such pairs that stood in one story from 14 to 26 December 2026 it
+holds 20 apart. One may be of one borrower told of on two days. That is the
+price: a whale still at it is told of with new amounts, so its next post
+starts a story of its own. It is still marked as told before, since a mark
+joins nothing. Two stories on one whale can be merged, and one story on two
+is false.
 
 ## And no simulations
 

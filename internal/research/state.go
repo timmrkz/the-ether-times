@@ -902,7 +902,7 @@ func (st *state) named(lead store.Lead, page Page) bool {
 // undated is text, which the model wrote of the file, without a day it gave to
 // one no page gives it to, see stories.Paged.
 func (st *state) undated(text string) string {
-	out := stories.PagedOf(st.from, st.res.Facts, st.note, nil).Undated(text)
+	out := stories.PagedOf(st.from, st.res, st.note, nil).Undated(text)
 	if out != text {
 		st.noDays++
 	}

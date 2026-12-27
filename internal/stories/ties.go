@@ -3,6 +3,7 @@ package stories
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 
@@ -40,7 +41,7 @@ func Plan(b *store.Brief, named map[string]bool, meant func(i, j int) float32) G
 	n := len(b.Items)
 	meant = cosines(n, meant)
 	tells := happenings(b.Items)
-	tied := ties(b.Items, tells, meant)
+	tied, keyed := ties(b.Items, tells, meant)
 	// A unit is a story, or an item in no story, and moves whole. The
 	// first units are the brief's stories, in its order.
 	units := make([][]int, 0, len(b.Stories)+n)
@@ -143,6 +144,19 @@ func Plan(b *store.Brief, named map[string]bool, meant func(i, j int) float32) G
 	for u, s := range b.Stories {
 		aged[u] = old[s.ID]
 	}
+	// A story told of one stranger takes nothing of another, see happening,
+	// through whatever item that is like both, a post on whales at large. Only
+	// a key the two share proves them one, so a reply that is like the one post
+	// and answers the other brings neither to the other. strange is the items of
+	// each unit that tell of one.
+	strange := make([][]int, len(units))
+	for u, members := range units {
+		for _, i := range members {
+			if tells[i].who != nil {
+				strange[u] = append(strange[u], i)
+			}
+		}
+	}
 	apart := map[[2]int]bool{}
 	index := map[string]int{}
 	for u, s := range b.Stories {
@@ -166,11 +180,13 @@ func Plan(b *store.Brief, named map[string]bool, meant func(i, j int) float32) G
 		}
 		c := len(clusters)
 		members := []int{}
+		var strangers []int
 		held := []int{}
 		var queue []int
 		take := func(v int) {
 			cluster[v] = c
 			members = append(members, v)
+			strangers = append(strangers, strange[v]...)
 			if v < stories {
 				held = append(held, v)
 			}
@@ -181,7 +197,9 @@ func Plan(b *store.Brief, named map[string]bool, meant func(i, j int) float32) G
 			if cluster[v] >= 0 || aged[v] || code[v] != code[u] || v < stories && slices.ContainsFunc(held, func(h int) bool { return apart[[2]int{h, v}] }) {
 				return
 			}
-			take(v)
+			if !twoIn(tells, keyed, strangers, strange[v]) {
+				take(v)
+			}
 		}
 		take(u)
 		if aged[u] {
@@ -209,12 +227,17 @@ func Plan(b *store.Brief, named map[string]bool, meant func(i, j int) float32) G
 			if aged[u] {
 				continue
 			}
+			var strangers []int
+			for _, v := range clusters[c] {
+				strangers = append(strangers, strange[v]...)
+			}
 			for j := range n {
 				v := unitOf[j]
 				if cluster[v] == c || !alone(cluster[v]) || code[v] != code[u] ||
-					tells[j].apartFrom(tells[first[u]]) || meant(first[u], j) < meaningTie {
+					tells[j].apartFrom(tells[first[u]]) || meant(first[u], j) < meaningTie || twoIn(tells, keyed, strangers, strange[v]) {
 					continue
 				}
+				strangers = append(strangers, strange[v]...)
 				clusters[cluster[v]] = nil
 				cluster[v] = c
 				clusters[c] = append(clusters[c], v)
@@ -315,8 +338,9 @@ func freeID(taken map[string]bool, it store.Item) string {
 // requests are alike in words and meaning, and with the news they
 // chained one heap of 79 items on 16 December 2026, which hid a thread
 // Tim wanted inside it. Two that tell of two things that happened, by tells,
-// are tied by a key alone, see happening.
-func ties(items []store.Item, tells []happening, meant func(i, j int) float32) [][]int {
+// are tied by a key alone, see happening. keyed is the ties a key makes, by
+// both their items.
+func ties(items []store.Item, tells []happening, meant func(i, j int) float32) (tied [][]int, keyed []map[int]bool) {
 	n := len(items)
 	pairs := make([]map[int]bool, n)
 	tie := func(i, j int) {
@@ -349,6 +373,10 @@ func ties(items []store.Item, tells []happening, meant func(i, j int) float32) [
 			}
 		}
 	}
+	keyed = make([]map[int]bool, n)
+	for i, p := range pairs {
+		keyed[i] = maps.Clone(p)
+	}
 	vecs := weighed(items)
 	for i := range n {
 		for j := i + 1; j < n; j++ {
@@ -367,7 +395,7 @@ func ties(items []store.Item, tells []happening, meant func(i, j int) float32) [
 		}
 		slices.Sort(out[i])
 	}
-	return out
+	return out, keyed
 }
 
 // weighed is each item's words, each weighed by how rare it is among the

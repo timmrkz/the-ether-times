@@ -33,6 +33,9 @@ import (
 type page struct {
 	words map[string]bool
 	days  map[monthDay]bool
+	// weekday says it names a day of the week, so it may give the day in
+	// other words.
+	weekday bool
 }
 
 // monthDay is a day without its year, which a draft and a page often leave
@@ -50,12 +53,24 @@ type Paged struct {
 	// letters. The first word of a sentence has its capital either way, and
 	// is a name only when it is one of them.
 	names map[string]bool
+	// happened is the day the news of a story happened that was old already,
+	// which every draft is to say, see oldRule, zero for any other.
+	happened time.Time
 }
 
-// PagedOf is what the pages of items, facts and linked, the pages a note
-// links to, tell. The note is a page of its own: its facts are as good.
-func PagedOf(items []store.Item, facts []store.Fact, note string, linked []store.Linked) Paged {
-	t := Paged{pages: map[string]*page{}, names: map[string]bool{}}
+// PagedOf is what the pages of items, the story's, of its research and of
+// linked, the pages a note links to, tell. The note is a page of its own: its
+// facts are as good.
+func PagedOf(items []store.Item, found *store.Research, note string, linked []store.Linked) Paged {
+	var facts []store.Fact
+	var happened time.Time
+	if found != nil {
+		facts = found.Facts
+		if found.Happened != nil {
+			happened = found.Happened.On
+		}
+	}
+	t := Paged{pages: map[string]*page{}, names: map[string]bool{}, happened: happened}
 	for _, it := range items {
 		t.add(it.URL, it.Title+"\n"+it.Text)
 		// What it says of today or of yesterday it says of a day too.
@@ -95,6 +110,7 @@ func (t Paged) add(link, text string) {
 	for _, w := range Words(text) {
 		on.words[w] = true
 	}
+	on.weekday = on.weekday || weekday.MatchString(text)
 	small := false
 	for w := range strings.FieldsSeq(text) {
 		r, _ := utf8.DecodeRuneInString(w)
@@ -108,9 +124,19 @@ func (t Paged) add(link, text string) {
 	}
 }
 
+// weekday is a day of the week.
+var weekday = regexp.MustCompile(`(?i)\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b`)
+
 // tells says the page has every word of name.
 func (p *page) tells(name []string) bool {
 	return !slices.ContainsFunc(name, func(w string) bool { return !p.words[w] })
+}
+
+// mayDate says the page may give the day on to name: it gives that day or
+// says a day of the week, and has the first word of the name, since Lido
+// Finance is Lido on many a page.
+func (p *page) mayDate(name []string, on monthDay) bool {
+	return p.words[name[0]] && (p.days[on] || p.weekday)
 }
 
 // dayIn is a day a text names, and where the text writes it.
@@ -196,7 +222,8 @@ func endsPart(w string) bool { return strings.ContainsAny(w[len(w)-1:], ".,:;!?)
 
 // misdated is the days of the sentence text that it gives to a name some page
 // tells of, and no page that gives the day. A day no page gives is another
-// matter, one the model may have counted out.
+// matter, one the model may have counted out, and the day old news happened
+// stays, whoever it names, see Paged.happened.
 func (t Paged) misdated(text string) []dayIn {
 	days := daysIn(text)
 	if len(days) == 0 {
@@ -204,6 +231,9 @@ func (t Paged) misdated(text string) []dayIn {
 	}
 	names := t.namesTold(text)
 	return slices.DeleteFunc(days, func(d dayIn) bool {
+		if t.happened.Month() == d.on.month && t.happened.Day() == d.on.day && !t.happened.IsZero() {
+			return true
+		}
 		given := false
 		for _, p := range t.pages {
 			given = given || p.days[d.on]
@@ -211,11 +241,10 @@ func (t Paged) misdated(text string) []dayIn {
 		return !given || !slices.ContainsFunc(names, func(name []string) bool {
 			known := false
 			for _, p := range t.pages {
-				if p.tells(name) {
-					if known = true; p.days[d.on] {
-						return false
-					}
+				if p.mayDate(name, d.on) {
+					return false
 				}
+				known = known || p.tells(name)
 			}
 			return known
 		})
@@ -224,12 +253,12 @@ func (t Paged) misdated(text string) []dayIn {
 
 // Undated is text without the days its sentences give to a name on no page of
 // t together with it, see misdated. Only a day a sentence can lose is taken
-// out, "on December 23" and what sets it off, so of a span it stays.
+// out, "on December 23" and what sets it off, see without.
 func (t Paged) Undated(text string) string {
 	sentences, cut := Sentences(text), false
 	for i, was := range sentences {
-		for _, d := range slices.Backward(t.misdated(was)) {
-			sentences[i] = without(sentences[i], d)
+		if d := t.misdated(was); len(d) == 1 {
+			sentences[i] = without(was, d[0])
 		}
 		cut = cut || sentences[i] != was
 	}
@@ -259,17 +288,26 @@ func (t Paged) undated(drafts []store.Draft) ([]store.Draft, int) {
 	return drafts, n
 }
 
-// onDay is what stands before a day a sentence can lose, and spanAfter what
-// stands after one it cannot: December 23 and 24, December 23 to January 5.
 var (
-	onDay     = regexp.MustCompile(`(?i)(^|,?\s+)on\s+$`)
-	spanAfter = regexp.MustCompile(`(?i)^\s*(?:and|or|to|through|until|[–-])\s*(?:\d|` + monthName + `\b)`)
+	// onDay is what stands before a day a sentence can lose.
+	onDay = regexp.MustCompile(`(?i)(^|,?\s+)on\s+$`)
+	// needsDay are words that say nothing without the day after them, "voting
+	// closes" and "based on December 20 prices".
+	needsDay = regexp.MustCompile(`(?i)\b(?:is|are|was|were|be|been|opens?|opened|opening|closes?|closed|closing|begins?|began|starts?|started|starting|ends?|ended|ending|expires?|expired|falls?|fell|lands?|due|based|effective|scheduled|set|slated|planned|expected|held|occurs?|occurred|happens?|happened|died|dated|lives?|live)$`)
+	// afterDay is what may stand after one that goes: the end of the sentence
+	// or of a part of it, or a word that goes on from what stood before it. A
+	// thing the day belongs to, December 20 prices, is none, nor is a span.
+	afterDay = regexp.MustCompile(`(?i)^(?:$|[.!?;:)]|,\s*[^\d\s]|\s+(?:and|but|to|for|with|in|at|by|after|before|as|that|which|while|when|where|because|amid|under|from|via|through|over|despite|following)\s+[^\d\s])`)
+	// newPart is the sentence going on after a day it begins with.
+	newPart = regexp.MustCompile(`^\s+\p{Lu}`)
 )
 
-// without is the sentence s without its day d, or s where it cannot lose it.
+// without is the sentence s without its day d, or s where it cannot lose it,
+// so one that names a second day, "opens on December 20 and closes on December
+// 27", stays whole.
 func without(s string, d dayIn) string {
 	at := onDay.FindStringIndex(s[:d.from])
-	if at == nil || spanAfter.MatchString(s[d.to:]) {
+	if at == nil || len(daysIn(s)) > 1 || !afterDay.MatchString(s[d.to:]) && (at[0] > 0 || !newPart.MatchString(s[d.to:])) || needsDay.MatchString(s[:at[0]]) {
 		return s
 	}
 	before, after := s[:at[0]], s[d.to:]
