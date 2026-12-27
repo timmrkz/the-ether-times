@@ -133,7 +133,9 @@ type tied struct {
 // failed: that is no story without a bridge.
 func (r Run) findBridges(ctx context.Context, st *state, c *Counts) error {
 	st.res.Bridges = st.res.Joined()
+	st.disown()
 	if c.Facts+c.NoteSplits+c.NoteFailed == 0 && len(st.res.Bridges) > 0 && !st.unchecked() {
+		answerReason(st.res)
 		return nil
 	}
 	var why, between []store.Bridge
@@ -258,6 +260,35 @@ func (st *state) doubt(why []store.Bridge) {
 			f.Joins, f.Before = "", ""
 		}
 	}
+}
+
+// disown takes from every sentence of a page that is no longer about the
+// story that it is the reason, with the bridge told from it. What the story is
+// named by gets better with an update, see usage.loose, and a page read before
+// it is not read again, so the motive of another ERC would have stayed the
+// reason for as long as the story did.
+func (st *state) disown() {
+	for i := range st.res.Facts {
+		if f := &st.res.Facts[i]; f.Joins == store.JoinsReason && !st.ofStory(*f) {
+			f.Joins, f.Before = "", ""
+			st.res.Bridges = slices.DeleteFunc(st.res.Bridges, func(b store.Bridge) bool { return b.Reason && b.Fact == f.ID })
+		}
+	}
+}
+
+// ofStory says the page of f is about the story by what the file keeps of
+// it: how it was found, its link, and what it says beside f, which names the
+// story where f does not, see store.Fact.Beside.
+func (st *state) ofStory(f store.Fact) bool {
+	lead := store.Lead{Link: f.Page}
+	for _, r := range st.res.Trail {
+		if r.Link == f.Page && r.Lead != nil {
+			lead = *r.Lead
+			lead.Link = f.Page
+		}
+	}
+	words := f.Before + "\n" + f.Beside + "\n" + f.Quote
+	return st.subject.none() || st.ledTo(lead) || st.subject.in("", f.Page, words) || st.dayOf.in("", f.Page, words)
 }
 
 // answerReason has the question for why the story happened answered by the

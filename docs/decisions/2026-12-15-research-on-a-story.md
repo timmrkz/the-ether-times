@@ -656,6 +656,11 @@ pages of other standards were read.
 Tried on the 145 stories of the report of 27 December that had been
 researched: the names of 22 change, each by losing a word like these.
 
+A page read before this is not read again, so a sentence kept as the reason
+loses that at the next Research where its page no longer counts as about the
+story, by its words, its link and how it was found. Of the 12 reasons in that
+report one goes, the false one.
+
 What was tried first and not built: leaving out every fact of a page that
 names a thing the story never does. On 110 pages of 25 to 27 December it left
 out 12, and about half of them belonged to their story.

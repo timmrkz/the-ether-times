@@ -525,6 +525,24 @@ func TestAPartOfNamesTellsNoPageOfTheStory(t *testing.T) {
 			t.Errorf("facts %+v, want one of the other ERC: %v", res.Facts, len(c.want) > 1)
 		}
 	}
+	// A file from before the update keeps no such reason once Research is
+	// pressed again, though it finds nothing new, and keeps one that is the
+	// story's.
+	for page, want := range map[string]bool{own: true, other: false} {
+		before, _ := aboutIn(t, s, []store.Item{it}, read, nil, 1, nil)
+		for i := range before.Facts {
+			if f := &before.Facts[i]; f.Page == page {
+				f.Joins = store.JoinsReason
+				before.Bridges = []store.Bridge{{Words: "It is written because agents have no way to prove it.", Page: page, Reason: true, Fact: f.ID}, {Words: "The Swarm Meeting Protocol keeps the minutes of agents.", Page: own}}
+			}
+		}
+		again := s
+		again.Research = &before
+		res, _ := aboutIn(t, again, []store.Item{it}, read, nil, 1, ercs())
+		if _, ok := res.Why(); ok != want || len(res.Facts) != 2 {
+			t.Errorf("researched again, a reason of %s is held: %v, want %v, with facts %+v", page, ok, want, res.Facts)
+		}
+	}
 	if got := subjectOf("Every ERC gets a number", "Now every ERC gets a number.", false, ercs().usage); !slices.Contains(got.names, "ERC") {
 		t.Errorf("a story on every ERC is about %q, want ERC", got.names)
 	}
