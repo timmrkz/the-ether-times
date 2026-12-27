@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"ethertimes/engine"
 	"ethertimes/internal/store"
 )
 
@@ -72,7 +73,7 @@ func TestAQuestionIsTriedAgainOnPagesOfItsOwn(t *testing.T) {
 				read = append(read, link)
 				return pages{spec: page, acme: other}.read(ctx, link)
 			}}
-			got, err := run.Try(t.Context(), s, items, 3, c.links)
+			got, err := run.Try(t.Context(), s, items, 3, c.links, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -101,7 +102,93 @@ func TestAQuestionIsTriedAgainOnPagesOfItsOwn(t *testing.T) {
 		})
 	}
 	s, items := researched()
-	if _, err := (Run{}).Try(t.Context(), s, items, 99, nil); err == nil {
+	if _, err := (Run{}).Try(t.Context(), s, items, 99, nil, false); err == nil {
 		t.Error("a question the research does not have was tried")
+	}
+}
+
+// With whole, the model is shown every sentence of a page, also the one that
+// shares no word with the question, which lookAgain never shows it. It is asked
+// three times, the first counts, and each is told, so an answer that comes and
+// goes is seen.
+func TestAQuestionIsTriedOnAWholePage(t *testing.T) {
+	t.Parallel()
+	const spec, limit = "https://spec.example/devnet", "Blocks there stop at 150 million."
+	page := Page{Title: "Devnet 3 in numbers", Text: "Devnet 3 is a network for tests.",
+		Whole: strings.Repeat("The gas limit of devnet 3 is told below. ", 3) + "What is a gas limit? Devnet 3 has one. Who sets the gas limit? Devnet 3 is new. Is the gas limit of devnet 3 high? The limit is on gas. Devnet 3 counts gas. " + limit}
+	const yes, no, partly = `"says":"150 million","misses":"nothing","answers":"yes"`, `"says":"","misses":"the limit","answers":"no"`, `"says":"150 million","misses":"its unit","answers":"yes"`
+	for name, c := range map[string]struct {
+		whole   bool
+		answers []string
+		taken   string
+		want    string
+	}{
+		"every time":            {whole: true, answers: []string{yes, yes, yes}, taken: "true true true", want: limit},
+		"the first counts":      {whole: true, answers: []string{no, yes, yes}, taken: "false true true"},
+		"something is missing":  {whole: true, answers: []string{partly, partly, partly}, taken: "false false false"},
+		"the closest are asked": {answers: []string{yes}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, items := researched()
+			s.Headline = "Nethermind joins Devnet 3 first"
+			asked := 0
+			m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[]}` }, check: func(string) string { return `{"open":[]}` },
+				again: func(user string) string {
+					n := 0
+					for l := range strings.Lines(user) {
+						if strings.Contains(l, limit) {
+							_, _ = fmt.Sscanf(l, "%d.", &n)
+						}
+					}
+					if (n > 0) != c.whole {
+						t.Errorf("shown the sentence: %v, want %v, in\n%s", n > 0, c.whole, user)
+					}
+					asked++
+					return fmt.Sprintf(`{"q1":{"from":%d,%s}}`, n, c.answers[min(asked, len(c.answers))-1])
+				}}
+			got, err := Run{Model: m.ask, Read: pages{spec: page}.read}.Try(t.Context(), s, items, 3, []string{spec}, c.whole)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var taken []string
+			for _, l := range got.Looks {
+				taken = append(taken, fmt.Sprint(l.Taken))
+				if l.Passage != limit {
+					t.Errorf("a look names %q, want %q", l.Passage, limit)
+				}
+			}
+			said := ""
+			if len(got.Answer) > 0 {
+				said = got.Answer[0].Quote
+			}
+			if strings.Join(taken, " ") != c.taken || said != c.want || asked != len(c.answers) {
+				t.Errorf("taken %q of %d asks and answered %q, want %q and %q", taken, asked, said, c.taken, c.want)
+			}
+		})
+	}
+}
+
+// What is shown of what was read ends before it needs the model loaded with
+// more room, see wholeMost.
+func TestALookThroughAllThatWasReadHasAnEnd(t *testing.T) {
+	t.Parallel()
+	s, items := researched()
+	var lines strings.Builder
+	for i := range 3000 {
+		fmt.Fprintf(&lines, "Devnet 3 ran its test number %d. ", i)
+	}
+	st := newState(s.Research, s, items, nil, nil)
+	st.had = []Page{{Link: "https://spec.example/devnet", Whole: lines.String()}}
+	shown := 0
+	m := &model{again: func(user string) string {
+		shown = len(user)
+		return `{"q1":{"from":1,"says":"","misses":"all","answers":"no"}}`
+	}}
+	if _, _, err := (Run{Model: m.ask}).lookThrough(t.Context(), st, store.Question{ID: 3, Text: "What is the gas limit of devnet 3?"}); err != nil {
+		t.Fatal(err)
+	}
+	if room := engine.PromptRoom(120, 0); shown < wholeMost || shown+len(againSystem) > room {
+		t.Errorf("%d letters were shown, want about %d and at most %d", shown, wholeMost, room)
 	}
 }

@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 
 	"ethertimes/engine/runes"
+	"ethertimes/internal/research"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -98,7 +100,59 @@ func (l *Lab) answers(ctx context.Context, question string, finds []sentence) (i
 	if out.Answer < 0 || out.Answer > len(finds) {
 		return 0, errors.Join(err, fmt.Errorf("the language model named find %d of %d", out.Answer, len(finds)))
 	}
+	if out.Answer > 0 && !mentionsAny(finds[out.Answer-1].read(), about(question)) {
+		return 0, err
+	}
 	return out.Answer, err
+}
+
+// mentionsAny says text names one of names, or there are none.
+func mentionsAny(text string, names []string) bool {
+	return len(names) == 0 || slices.ContainsFunc(names, func(n string) bool { return research.Mentions(text, n) })
+}
+
+// about is who and what question names: its words with a capital that stand
+// together, but for its first. An answer has to name one of them. The language
+// model took a sentence on Figure-Agora for what Project Agorá is and one on
+// the Geth GigaGas Builder for what Titan Builder is: 3 of the 5 answers it
+// named to its own questions on 25 December's stories were about another
+// thing, and none of the 3 named the one asked about. Of 17 right ones to
+// questions asked by hand this leaves out 2. Ethereum counts only where a
+// question names nothing else.
+func about(question string) []string {
+	var names []string
+	var name []string
+	end := func() {
+		for len(name) > 0 && name[len(name)-1] == "of" {
+			name = name[:len(name)-1]
+		}
+		if len(name) > 0 {
+			names = append(names, strings.Join(name, " "))
+		}
+		name = nil
+	}
+	for i, w := range strings.Fields(question) {
+		bare := strings.TrimFunc(w, unicode.IsPunct)
+		bare = strings.TrimSuffix(strings.TrimSuffix(bare, "'s"), "’s")
+		switch {
+		case i > 0 && strings.ContainsFunc(bare, unicode.IsUpper), bare == "of" && len(name) > 0:
+			if strings.HasPrefix(w, "(") {
+				end()
+			}
+			name = append(name, bare)
+		default:
+			end()
+		}
+		if strings.ContainsAny(w[len(w)-1:], ",;:?)") {
+			end()
+		}
+	}
+	end()
+	others := slices.DeleteFunc(slices.Clone(names), func(n string) bool { return n == "Ethereum" || n == "ETH" })
+	if len(others) > 0 {
+		return others
+	}
+	return names
 }
 
 // answer asks the language model a, and reads its answer into out.

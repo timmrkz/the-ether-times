@@ -109,7 +109,7 @@ What it holds to:
   nothing: GitHub's search is free with the user's key, and neither
   X nor Exa is asked. The times are worked out from the timings of the user's
   Mac: 30 s a case for the first test, 55 s for the second, about 20 minutes, and
-  245 s for the third, about 74 minutes.
+  245 s for the fourth, about 74 minutes.
 - **It changes no story and no brief.** Its one file is `laboratory.json`, the
   last run and the four before it, so an answer that comes and goes shows. It goes with the words of a brief's items once it is as old as
   they are, and Report a Problem carries it.
@@ -131,12 +131,29 @@ What it holds to:
 - **It gives its turn back while it waits for GitHub**, whose limit of searches
   lasts a minute.
 
+## The first run, and the third test
+
+The user ran both that noon, in 8 minutes. Of the 12 questions whose answer
+research had, it answered 2 well. A replay of the nine missed, without the model,
+says why: for four the six passages it is shown did not hold the answer, for four
+they did, and one could not be replayed. Of the 7 pages of GitHub known to
+answer, the search offered one and the model picked others. So noticing an answer
+comes before finding more pages.
+
+The third test asks the same 12 questions of every sentence research has read,
+in the same words, so what differs is what the model sees. Each is asked three
+times and the first counts, and the report says what the model said each time,
+which the first run did not. It takes about 5 minutes, and a press runs it alone,
+since the other two have their answers.
+
+## An exception
+
 It is an exception to the rule that the app only serves making the brief, as the
 user asked for it. It tries whether something works. It is no place to try the
 words of a prompt, which the user stopped on 26 December, see
 [the prompts](../TESTING.md#the-prompts).
 
-## The third test: a story drafted with a card and without
+## The fourth test: a story drafted with a card and without
 
 Also of 27 December 2026. The user asked how research knows where to look, and
 for "some type of pattern that allows the various intelligence layers to be fed
@@ -151,6 +168,8 @@ through by words for 18. Whether the drafts are better for it no count can say.
 - A case is a whole story, all 18 of the briefs of 25 and 26 December. The
   language model asks what a newcomer to the story would, then says which
   sentence answers each question, or that none does.
+- The sentence it names counts only where it names what the question names. Tried
+  on 9 of the stories, the model took Figure-Agora for Project Agorá.
 - Where one does, the story is drafted twice as Write drafts it, `Editor.Trial`:
   as it is, and with each answer an extra sentence one draft tells beside all it
   would have told. Handed over as a bridge or as an answer to a note, as research
@@ -179,6 +198,6 @@ have left the page unread, the answer says Found here only. GitHub's milestones
 are not searched, since its search gives none, and of a project only the last
 eight releases are offered. A page may also have changed since the brief.
 
-The third test says nothing of what research would do with a card while it runs,
+The fourth test says nothing of what research would do with a card while it runs,
 only what the drafts gain from one. Each story is drafted once each way, so a
 difference on one story may be chance.

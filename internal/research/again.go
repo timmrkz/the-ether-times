@@ -64,6 +64,54 @@ type again struct {
 	words string
 }
 
+// verdict is what the model says of a question and the passages under it, see
+// againAsk.
+type verdict struct {
+	From    int    `json:"from"`
+	Says    string `json:"says"`
+	Misses  string `json:"misses"`
+	Answers string `json:"answers"`
+}
+
+// passage is the passage of shown v names, false where there is none.
+func (v verdict) passage(shown []again) (again, bool) {
+	if v.From < 1 || v.From > len(shown) {
+		return again{}, false
+	}
+	return shown[v.From-1], true
+}
+
+// answer is the passage of shown that answers question by v, false where none
+// does.
+func (v verdict) answer(question string, shown []again) (again, bool) {
+	p, ok := v.passage(shown)
+	// It said yes to a score and that how it is made was missing.
+	if !ok || v.Answers != "yes" || !nothing(v.Misses) || strings.TrimSpace(v.Says) == "" {
+		return again{}, false
+	}
+	return p, !repeats(v.Says, question) && stories.Stated(v.Says, p.words)
+}
+
+// mayAnswer says of a passage whether it is about what q asks, and of the same
+// news.
+func (st *state) mayAnswer(q store.Question) func(again) bool {
+	same := map[string]bool{}
+	return func(p again) bool {
+		if !st.about(store.Fact{Quote: p.words, Page: p.page}, q) || timeless(q.Text, p.words) {
+			return false
+		}
+		if _, known := same[p.page]; !known {
+			same[p.page] = st.sameNews(q.Text, p.page)
+		}
+		return same[p.page]
+	}
+}
+
+// lookHead is what the model is told before the questions of a look.
+func (r Run) lookHead(st *state) string {
+	return fmt.Sprintf("Today is %s. A number a page gives with no date is of today.\nThe news: %s\n", r.now().Format("2 January 2006"), oneLine(st.headline, 300))
+}
+
 // lookAgain looks for the answer to each question still wanted in what the
 // run has read, the facts of its file and the whole text of its pages,
 // before anybody else is asked. Of the 46 questions the stories of 24 and
@@ -91,16 +139,8 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 		if q.Reason || len(asked) == most {
 			continue
 		}
-		same := map[string]bool{}
-		ps := closest(all, q.Text, againPassages, func(p again) bool {
-			if p.at < st.looked[q.ID] || !st.about(store.Fact{Quote: p.words, Page: p.page}, q) || timeless(q.Text, p.words) {
-				return false
-			}
-			if _, known := same[p.page]; !known {
-				same[p.page] = st.sameNews(q.Text, p.page)
-			}
-			return same[p.page]
-		})
+		may := st.mayAnswer(q)
+		ps := closest(all, q.Text, againPassages, func(p again) bool { return p.at >= st.looked[q.ID] && may(p) })
 		st.looked[q.ID] = len(st.had) + 1
 		if len(ps) > 0 {
 			asked = append(asked, looked{q.ID, q.Text, ps})
@@ -111,7 +151,7 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 	}
 	r.doing(StepPlanning, "")
 	var w strings.Builder
-	fmt.Fprintf(&w, "Today is %s. A number a page gives with no date is of today.\nThe news: %s\n", r.now().Format("2 January 2006"), oneLine(st.headline, 300))
+	w.WriteString(r.lookHead(st))
 	var counts []int
 	for i, l := range asked {
 		fmt.Fprintf(&w, "\nq%d: %s\n", i+1, l.text)
@@ -120,31 +160,18 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 		}
 		counts = append(counts, len(l.passages))
 	}
-	type line struct {
-		From    int    `json:"from"`
-		Misses  string `json:"misses"`
-		Says    string `json:"says"`
-		Answers string `json:"answers"`
-	}
 	at, looking := trace.Start(ctx, "look through what was read", trace.Int("questions", len(asked)))
-	got, err := ask[map[string]line](at, r.Model, "the answers in what was read", stories.Ask{System: againSystem, User: w.String() + againAsk, Schema: againSchema(counts), MaxTokens: 100*len(asked) + 20})
+	got, err := ask[map[string]verdict](at, r.Model, "the answers in what was read", stories.Ask{System: againSystem, User: w.String() + againAsk, Schema: againSchema(counts), MaxTokens: 100*len(asked) + 20})
 	looking.End(err)
 	if err != nil {
 		c.AgainFailed = c.AgainFailed || ctx.Err() == nil
 		return
 	}
 	for i, l := range asked {
-		a := got[fmt.Sprintf("q%d", i+1)]
-		// It said yes to a score and that how it is made was missing.
-		if a.Answers != "yes" || !nothing(a.Misses) || strings.TrimSpace(a.Says) == "" || a.From < 1 || a.From > len(l.passages) {
-			continue
+		if p, ok := got[fmt.Sprintf("q%d", i+1)].answer(l.text, l.passages); ok {
+			st.answeredBy(l.id, p)
+			c.Again++
 		}
-		p := l.passages[a.From-1]
-		if repeats(a.Says, l.text) || !stories.Stated(a.Says, p.words) {
-			continue
-		}
-		st.answeredBy(l.id, p)
-		c.Again++
 	}
 }
 

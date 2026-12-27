@@ -1037,8 +1037,10 @@ export interface LabOutcome {
   // For the report, where whoever wrote the test reads how the app got
   // there: whether only a look through all it had read found the answer, the
   // searches, the pages the model picked of theirs, whether a page known to
-  // have the answer was offered and chosen, and what became of each read.
+  // have the answer was offered and chosen, what became of each read, and what
+  // the model said each time it was asked of whole pages.
   again?: boolean;
+  looks?: { passage: string; says: string; misses: string; answers: string; taken: boolean }[];
   searches?: { in: string; words: string; gave: string[]; why?: string }[];
   picked?: string[];
   offered?: boolean;

@@ -73,7 +73,7 @@ func points(_ context.Context, texts []string) ([][]float32, error) {
 	return out, nil
 }
 
-// card is the third test with one case.
+// card is the test of a card with one case.
 func card(brief string) Test {
 	return Test{Key: "card", try: draftTwice, Cases: []Case{{No: 1, Brief: brief, Story: "s"}}}
 }
@@ -184,6 +184,44 @@ func TestAStoryIsDraftedWithItsCardAndWithout(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// An answer names what was asked about, whole, and a like name is another thing.
+func TestAnAnswerNamesWhatWasAskedAbout(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		question, answer string
+		counts           bool
+	}{
+		{"What is Project Agorá?", "Figure sells a bond | Agora keeps running its own underwriting.", false},
+		{"What is Titan Builder?", "The Geth GigaGas Builder", false},
+		{"What is Titan Builder?", "Titan Builder's fees | It builds blocks for others.", true},
+		{"What is the Bank of Japan Financial Network System (BOJ-NET)?", "BOJ-NET settles payments between banks.", true},
+		{"What is the Bank of Japan Financial Network System (BOJ-NET)?", "A bank in Japan joined a network.", false},
+		{"Why did Frax’s token jump on Ethereum?", "Ethereum rose too.", false},
+		{"Why did Frax’s token jump on Ethereum?", "Frax is ready for a licence.", true},
+		{"When is Ethereum safe from quantum computers?", "Bitcoin is not.", false},
+		{"What made transactions so cheap?", "Blobs cut the cost.", true},
+	} {
+		if got := mentionsAny(c.answer, about(c.question)); got != c.counts {
+			t.Errorf("%q answers %q: %v, want %v, of %q", c.answer, c.question, got, c.counts, about(c.question))
+		}
+	}
+	st, brief := remember(t)
+	l := &Lab{Store: st, Memory: &Memory{}, Embed: points, Model: func(_ context.Context, a stories.Ask) (string, error) {
+		if a.Name == "what a newcomer asks" {
+			return `{"questions":["What is the sweep threshold of Example Labs?"]}`, nil
+		}
+		return `{"answer":1}`, nil
+	}, Draft: func(_ context.Context, _ string, _ store.Story, _ time.Time, answers []stories.Answer) ([]store.Draft, error) {
+		if len(answers) > 0 && answers[0].Question != "What are the limits of the sweep threshold?" {
+			t.Errorf("a draft was handed %+v", answers)
+		}
+		return nil, nil
+	}}
+	if o, err := l.one(context.Background(), card(brief), card(brief).Cases[0]); err != nil || o.Question != "1 of 2 questions answered" {
+		t.Errorf("of a question on what no sentence names came %q, %v", o.Question, err)
 	}
 }
 
