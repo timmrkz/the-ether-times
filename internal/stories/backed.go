@@ -265,6 +265,7 @@ type factCheck struct {
 	system, sources, context string
 	all                      []sentence
 	yields                   []yield
+	paged                    Paged
 }
 
 // asked is an ask of the check that ends with question and may write
@@ -325,7 +326,11 @@ func mendMost(s sentence) int {
 func BackedCheck(s store.Story, drafts []store.Draft, items map[string]store.Item, names map[int64]Source, note string, pages []store.Linked) factCheck {
 	var user strings.Builder
 	yields := checkSources(&user, s, items, names, note, pages)
-	return factCheck{system: backedSystem, sources: user.String(), all: sentencesOfDrafts(drafts), yields: yields}
+	var told []store.Item
+	for _, id := range s.Items {
+		told = append(told, items[id])
+	}
+	return factCheck{system: backedSystem, sources: user.String(), all: sentencesOfDrafts(drafts), yields: yields, paged: PagedOf(told, s.Found(), note, pages)}
 }
 
 // ParseOdds reads the odds of the four verdicts for n sentences, a list
@@ -540,11 +545,18 @@ var errUnchecked = errors.New("the check of the drafts gave no answer")
 // himself. A draft it read says of how many sentences, store.Draft's
 // Checked. r says how the check ended, and which sentences stay unmarked
 // though the sources do not say them, for the story's research log.
+//
+// Before all of it a day that no page gives to the one a sentence gives it to
+// goes out of the sentence, see Undated, and out of every mending.
 func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, check func(drafts []store.Draft) factCheck) []store.Draft {
 	var err error
 	ctx, checking := trace.Start(ctx, "check the facts")
 	defer checking.EndWith(&err)
 	c := check(drafts)
+	if undated, n := c.paged.undated(drafts); n > 0 {
+		r.Undated += n
+		drafts, c = undated, check(undated)
+	}
 	rulings, ok := e.lookTwice(ctx, r, c)
 	if !ok {
 		err, r.CheckEnd = errUnchecked, CheckUnanswered
@@ -571,6 +583,9 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 			r.stays(c.all[i], rulings[i])
 		}
 		return drafts
+	}
+	for k := range mends {
+		mends[k].instead = c.paged.Undated(mends[k].instead)
 	}
 	drafts, swaps := mended(r, drafts, c, at, mends, rulings)
 	now := check(drafts)

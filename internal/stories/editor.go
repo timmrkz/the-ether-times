@@ -112,11 +112,13 @@ type Result struct {
 	// Sentences is how many sentences it looked at, Doubted how many of
 	// them it doubted, Mended how many of those it wrote otherwise or took
 	// out, and Differs how many a card now marks since the sources surely
-	// say otherwise.
+	// say otherwise. Undated is how many sentences lost a day no page gave
+	// to the one they gave it to, before it looked, see Paged.
 	Sentences int `json:"sentences"`
 	Doubted   int `json:"doubted"`
 	Mended    int `json:"mended"`
 	Differs   int `json:"differs"`
+	Undated   int `json:"undated"`
 	// Near is how many pairs of the day's items the embedding model put
 	// at each of nearSteps or closer, empty when it was not asked, so the
 	// log shows where the tie of meaning belongs. NoMeaning is why the

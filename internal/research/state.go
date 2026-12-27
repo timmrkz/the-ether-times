@@ -62,6 +62,12 @@ type state struct {
 	// core is a data story's finding, see stories.Finding, which stays
 	// its core whatever a sorting writes, empty for any other story.
 	core string
+	// from are the story's items and note its note, for what a text of the
+	// model joins together, see undated, and whom the story is of where it
+	// names nobody, see aboutStory. noDays is how many texts lost a day.
+	from   []store.Item
+	note   string
+	noDays int
 	// story is what the story's own items tell, which the core is
 	// written from, see storyOf, empty for a data story, whose core is
 	// its finding.
@@ -175,6 +181,7 @@ const maxFrontier = 100
 // again before, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string, written usage) *state {
 	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
+	st.from, st.note = items, s.Note
 	st.lastFact = lastNamed(res)
 	for _, w := range stories.Terms(st.news()) {
 		st.newsWords[w] = true
@@ -857,12 +864,16 @@ func (st *state) aboutOnly(ids []int, q store.Question) []int {
 // what it is about. The
 // pages the story, its items or its note lead to are about it whatever
 // they name, see cited, and so is the page Place gave for a question of it.
-// Every page is about a story with no subject.
+// Every page is about a story with no subject, but for one that tells of
+// another whale than the story does, see stories.OfAnother.
 func (st *state) aboutStory(lead store.Lead, page Page) bool {
-	if st.subject.none() || lead.Why == FromPlace || st.given[lead.Link] || st.near[lead.Link] || st.first[lead.Link] || st.cited(lead) {
-		return true
-	}
-	return st.named(lead, page)
+	return st.ledTo(lead) || !stories.OfAnother(st.from, page.Title, page.Text) && (st.subject.none() || st.named(lead, page))
+}
+
+// ledTo says the story, its items or its note lead to the page of lead, see
+// aboutStory.
+func (st *state) ledTo(lead store.Lead) bool {
+	return lead.Why == FromPlace || st.given[lead.Link] || st.near[lead.Link] || st.first[lead.Link] || st.cited(lead)
 }
 
 // named says page names what the story is about, or what a question of the
@@ -888,6 +899,16 @@ func (st *state) named(lead store.Lead, page Page) bool {
 	})
 }
 
+// undated is text, which the model wrote of the file, without a day it gave to
+// one no page gives it to, see stories.Paged.
+func (st *state) undated(text string) string {
+	out := stories.PagedOf(st.from, st.res, st.note, nil).Undated(text)
+	if out != text {
+		st.noDays++
+	}
+	return out
+}
+
 // tells says a quote of the page of lead is about the story, as
 // aboutStory says it of a page: by its own words, its page's title or
 // its link. A page about other news that names the story's subject
@@ -895,7 +916,8 @@ func (st *state) named(lead store.Lead, page Page) bool {
 // Settings and was told by the drafts as the story's: Franklin
 // Templeton's BENJI in a story on Securitize. Such a fact is kept beside the
 // story, see beside. A short page, a post, is one piece, so all of it is about
-// what it names.
+// what it names. Whom the page tells of is known by the whole of it, so
+// that is asked before it is read.
 func (st *state) tells(lead store.Lead, page Page, quote string) bool {
 	if len(page.Text) > short {
 		page.Text = quote
@@ -903,7 +925,7 @@ func (st *state) tells(lead store.Lead, page Page, quote string) bool {
 	if st.first[lead.Link] && !st.near[lead.Link] {
 		return st.named(lead, page)
 	}
-	return st.aboutStory(lead, page)
+	return st.ledTo(lead) || st.subject.none() || st.named(lead, page)
 }
 
 // subjectOn is what a text on the page at link has to name to be about the

@@ -419,7 +419,7 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 		// The model numbers its text by the facts it was shown, "[6, 15]"
 		// or "(21, 44)", and a draft copied those numbers as footnotes,
 		// report of 16 December 2026.
-		st.res.Core, st.cored = oneLine(stories.Uncited(got.Core), 400), true
+		st.res.Core, st.cored = st.undated(oneLine(stories.Uncited(got.Core), 400)), true
 	}
 	st.res.Untold = true
 	return sorted{added: added, dropped: len(drop), cut: cut, unfit: unfit}, nil
@@ -546,7 +546,7 @@ func (r Run) tell(ctx context.Context, st *state, c *Counts) error {
 	if err != nil {
 		return err
 	}
-	background := oneLine(stories.Uncited(got.Background), 1500)
+	background := st.undated(oneLine(stories.Uncited(got.Background), 1500))
 	if background != "" {
 		st.res.Untold, st.res.Background = false, background
 	} else {
@@ -566,7 +566,7 @@ func (r Run) tell(ctx context.Context, st *state, c *Counts) error {
 			}
 		}
 		if len(ids) > 0 && strings.TrimSpace(s.Who) != "" {
-			st.res.Sides = append(st.res.Sides, store.Side{Who: oneLine(s.Who, 100), Says: oneLine(stories.Uncited(s.Says), 400), Facts: ids})
+			st.res.Sides = append(st.res.Sides, store.Side{Who: oneLine(s.Who, 100), Says: st.undated(oneLine(stories.Uncited(s.Says), 400)), Facts: ids})
 		}
 	}
 	return nil

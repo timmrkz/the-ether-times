@@ -563,6 +563,30 @@ func TestAPageAboutOtherNewsIsNeverNoted(t *testing.T) {
 	}
 }
 
+// A page on another whale is left out though it reads as if it were the
+// story's, one on the same whale and one on whales at large are read: the
+// email of 25 December 2026 told two as one investor, issue 653.
+func TestAPageOnAnotherWhaleIsNeverNoted(t *testing.T) {
+	t.Parallel()
+	const post = "https://news.example/whale"
+	it := store.Item{ID: "a", URL: post, Kind: "post", Author: "lookonchain", Text: "This mysterious whale has swapped a total of 4,408 $BTC for 142,358 $ETH since Nov 24."}
+	read := pages{
+		post:                         {Text: it.Text, Links: []string{"https://news.example/other", "https://news.example/same", "https://news.example/none"}},
+		"https://news.example/other": {Title: "$30M USDT Buys 18,367 ETH as ICO-Era Whale Reverses", Text: "Lookonchain saw it. Lookonchain says the wallet sold 16,700 ETH in November."},
+		"https://news.example/same":  {Title: "Whale swaps $208M of BTC", Text: "Lookonchain counts 4,408 BTC. Lookonchain names nobody."},
+		"https://news.example/none":  {Title: "Whales are back", Text: "Lookonchain sees more of them. Lookonchain counts each."},
+	}
+	res, given := about(t, store.Story{ID: "s", Items: []string{"a"}, Headline: "This mysterious whale has swapped a total of 4,408 $BTC"}, []store.Item{it}, read, nil)
+	i := slices.IndexFunc(res.Trail, func(r store.Read) bool { return r.Link == "https://news.example/other" })
+	if i < 0 || !res.Trail[i].Other {
+		t.Errorf("trail %+v, want the other whale's page on it, left out", res.Trail)
+	}
+	want := []string{"https://news.example/none", "https://news.example/same", post}
+	if slices.Sort(given); !slices.Equal(given, want) {
+		t.Errorf("the model read %q, want %q", given, want)
+	}
+}
+
 // Pages left out as other news say nothing of the question they were
 // read for, nor of their site: two dead pages close a question.
 func TestPagesOfOtherNewsCloseNoQuestion(t *testing.T) {

@@ -226,6 +226,28 @@ for this and let Securitize through.
 `Ask.Choices` names the words whose odds are wanted, `engine/odds.go` reads
 them from the answer, and any other question of one word can use it.
 
+## A day is told only of whom a page gives it to
+
+Added on 27 December 2026. The email of the 26th said Ondo signed
+with Asset Management One and Hanwha on December 23. One page gives that day
+to the first, another tells of the second and gives none. The fact check
+reads the facts of all pages together, so each half had its source.
+
+Go now holds a day and the names of its sentence to one page, `Paged` in
+`internal/stories/dated.go`. A name that is told of, but on no page that
+gives the day or a day of the week, takes the day out of the sentence, "on
+December 23" and nothing else. A sentence that would not read without it, or
+names two days, stays, and so does the day old news happened. It runs on what research writes, the core, the background and
+the sides, on the drafts before the check, and on each mending. A day that
+is missing is no mistake, so nothing turns red and nobody is asked. Of the
+420 sentences with a day in the report of 26 December it changes two, that
+draft and the core it was written from.
+
+Tried and left out: numbers held to one page, which found 18 of 766
+sentences, nearly all right, and the words of a core held to one page, which
+found far too many. Not caught: a join with no day and no stranger in it,
+like one company's voting power given to another.
+
 ## What follows
 
 - Collect gets longer by the lead asks, which read more than the judge did,
