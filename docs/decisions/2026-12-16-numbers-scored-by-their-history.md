@@ -219,7 +219,7 @@ So:
 - Told so, Write still headed 2 of 12 drafts with "nears its record", at 69 %
   and 35 % under it. A rule that put "stays under" there was tried and taken
   out: it also made "nears record low" into "stays under record low". So the
-  next day, issue 645, the fact check got the number itself: a finding keeps
+  next day the fact check got the number itself: a finding keeps
   the highest and the lowest its number ever was, `Series.Highest`, and a
   headline that has it near a record it reaches less than three quarters of is
   put right, or takes the finding's own name. See `internal/stories/record.go`.

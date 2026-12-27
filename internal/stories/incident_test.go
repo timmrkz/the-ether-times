@@ -1,0 +1,84 @@
+package stories
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"ethertimes/internal/store"
+)
+
+// news is items of one story each unless the meaning ties them: a headline and
+// under it the sentence that names who it is about.
+func news(headlines ...string) []store.Item {
+	var out []store.Item
+	for i, h := range headlines {
+		title, text, _ := strings.Cut(h, "|")
+		it := item(fmt.Sprint(i), fmt.Sprintf("https://%d.example/post", i), title, text)
+		it.At = day.Add(time.Duration(i)*time.Minute)
+		out = append(out, it)
+	}
+	return out
+}
+
+// What came of an event stands in the story of the event, so the user has one
+// story to read, research and write rather than two to merge, issue 659. Most
+// headlines are of the briefs of 12 to 27 December 2026, each alike in
+// meaning as a theme is, which joins nothing by itself.
+func TestWhatCameOfAnEventJoinsIt(t *testing.T) {
+	t.Parallel()
+	const (
+		halt    = "Manta Pacific Halts Blocks as Bithumb Freezes MANTA Transfers|Blocks on Manta Pacific stopped, and so did transfers at Bithumb."
+		restart = "Manta Pacific restarts block output after network interruption|The team behind Manta Pacific said blocks are back."
+		theft   = "Christmas Day Exploit Drains Coinbase of Up to $85.6 Million|Money of the company was taken from Coinbase through a bug."
+		freeze  = "Bybit freezes about 604,000 USDC linked to Coinbase exploit|The exchange said that Bybit holds a part of what was taken from Coinbase."
+		gala    = "Gala Bridge hacked: $4,630,000 lost on Ethereum|A flaw in the bridge of Gala was used."
+		evaa    = "TON Lending Protocol EVAA Halts Pools After $1.21M Exploit|The team of EVAA paused every pool."
+		twins   = "Audited DeFi Protocols Panoptic and EVAA Lose $1.5M in Twin Exploits|Both Panoptic and EVAA had audits, and so had Panoptic before."
+	)
+	panoptic := store.Item{ID: "event", Kind: "event", Title: "Panoptic V2 hacked: $404,500 lost on Ethereum", At: day.Add(-time.Hour)}
+	for name, c := range map[string]struct {
+		items []store.Item
+		meant float32
+		want  int
+	}{
+		"a halt and its restart":           {items: news(halt, restart), meant: 0.70, want: 1},
+		"a theft and a freeze of it":       {items: news(theft, freeze), meant: 0.73, want: 1},
+		"alike no more than any two":       {items: news(theft, freeze), meant: 0.69, want: 2},
+		"a halt and a theft":               {items: news("Coinbase halts withdrawals|Users of Coinbase wait.", theft), meant: 0.73, want: 2},
+		"a theft and other news of it":     {items: news("Coinbase lists a token|A new token is on Coinbase.", theft), meant: 0.73, want: 2},
+		"a recap of two thefts joins none": {items: append(news(evaa, twins, gala), panoptic), meant: 0.74, want: 4},
+		"two thefts one firm told of": {items: news("PeckShield: Butter Router Drained|The firm PeckShield says the router of Butter lost it.",
+			"PeckShield: Hylo Exploited|On Solana a flash loan emptied what lenders left at Hylo, by the count of PeckShield."), meant: 0.74, want: 2},
+		"two thefts by one country": {items: news("FBI Exposes Fake Companies Behind North Korean Crypto Theft|The agency FBI says that North Korean teams did it.",
+			"North Korea Linked to Nearly $8B in Crypto Theft|A report has hackers of North Korea take most of it."), meant: 0.71, want: 2},
+		"two thefts on one chain": {items: news("Lending Pool Exploited on Base|A pool on Base lost it.", "Attackers Drain a Base Bridge|A bridge to Base lost it."), meant: 0.74, want: 2},
+		"two tokens one exchange halts": {items: news("Coinbase Halts BLUR Trading|From January trading of BLUR ends at Coinbase.",
+			"Coinbase Halts DOLO Trading|Holders of the lending token DOLO can still withdraw, wrote Coinbase."), meant: 0.78, want: 2},
+	} {
+		tied, _ := ties(c.items, happenings(c.items), func(int, int) float32 { return c.meant })
+		if got := parts(tied); got != c.want {
+			t.Errorf("%s: %d stories, want %d, ties %v", name, got, c.want, tied)
+		}
+	}
+}
+
+// parts is into how many stories the ties part the items, chained.
+func parts(tied [][]int) int {
+	seen, n := make([]bool, len(tied)), 0
+	for i := range tied {
+		if seen[i] {
+			continue
+		}
+		n++
+		for queue := []int{i}; len(queue) > 0; queue = queue[1:] {
+			if !seen[queue[0]] {
+				seen[queue[0]] = true
+				queue = slices.Concat(queue, tied[queue[0]])
+			}
+		}
+	}
+	return n
+}

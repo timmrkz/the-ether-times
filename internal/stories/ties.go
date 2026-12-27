@@ -333,7 +333,8 @@ func freeID(taken map[string]bool, it store.Item) string {
 
 // ties is, for each item, the items it is tied to: by a key both have,
 // by their words, or by meaning that is the same news, from sameNews on.
-// A theme ties only to a story's first item, see Plan. A change to
+// A theme ties only to a story's first item, see Plan, but for two items of
+// one incident, see oneIncident. A change to
 // code ties only to another, see store.Item.Code: a day's merged pull
 // requests are alike in words and meaning, and with the news they
 // chained one heap of 79 items on 16 December 2026, which hid a thread
@@ -378,12 +379,16 @@ func ties(items []store.Item, tells []happening, meant func(i, j int) float32) (
 		keyed[i] = maps.Clone(p)
 	}
 	vecs := weighed(items)
+	var told []incident
+	if meant != nil {
+		told = incidentsOf(items)
+	}
 	for i := range n {
 		for j := i + 1; j < n; j++ {
 			if tells[i].apartFrom(tells[j]) {
 				continue
 			}
-			if cosine(vecs[i], vecs[j]) >= wordTie || meant != nil && meant(i, j) >= sameNews {
+			if cosine(vecs[i], vecs[j]) >= wordTie || meant != nil && (meant(i, j) >= sameNews || meant(i, j) >= meaningTie && oneIncident(told, i, j)) {
 				tie(i, j)
 			}
 		}
