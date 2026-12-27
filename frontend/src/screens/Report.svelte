@@ -360,11 +360,19 @@
     // Pressed while the last words of a dictation are written down, it
     // shows it is making the report at once and waits for them, so they
     // are in it.
-    if (d.hearing) log("report: Report waits for the last words of the dictation", { level: "info" });
+    const heard = d.hearing;
+    if (heard) log("report: Report waits for the last words of the dictation", { level: "info" });
     await d.writing;
     // Pressed as the window opens, it waits for the words kept from
     // before, or the report would go without them and let go of them.
     await drafted;
+    // They said something and none of it was written down. The window stays
+    // with the reason, and pressed again Report sends the logs alone.
+    if (heard && nothing) {
+      log("report: no report, since the dictation gave no words", { level: "info" });
+      making = false;
+      return;
+    }
     // Nothing is kept from here: the Go side lets go of the draft and
     // closes the window, which would otherwise keep the text again as it
     // went.

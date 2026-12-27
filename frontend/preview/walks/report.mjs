@@ -176,6 +176,31 @@ try {
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await until(() => document.querySelector('textarea[aria-label="What happened"]')?.value.includes("Every operator has to act on it."));
 
+  say("Report pressed while the words of a dictation are written down, which then fails, makes no report, since they said something, and pressed again it sends the logs alone");
+  await field.fill("");
+  await settled();
+  const before = (await reportsMade()).length;
+  let fail = () => {};
+  const failing = new Promise((done) => (fail = done));
+  await page.route("**/call", async (route) => {
+    if (!route.request().postDataJSON().name.endsWith("StopListening")) return route.continue();
+    await failing;
+    await route.fulfill({ status: 500, body: "the speech model stopped" });
+  });
+  await page.getByRole("button", { name: "Dictate", exact: true }).click();
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await report.click();
+  await page.getByRole("button", { name: "Making", exact: true }).waitFor();
+  fail();
+  await report.waitFor();
+  await settled();
+  await page.unroute("**/call");
+  expect((await reportsMade()).length === before, "a dictation that failed was sent as a report with nothing written");
+  await report.click();
+  await until(() => window.__calls.some((c) => c.name === "ReportProblem" && c.args?.[0] === "" && !c.failed));
+  await settled();
+  expect((await reportsMade()).length === before + 1, "Report pressed again made no report of the logs alone");
+
   expect(errors.length === 0, `the page threw: ${errors.join(" | ")}`);
 } catch (e) {
   console.error(`walk: failed at "${step}": ${e.message}`);
