@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { Laboratory, LabOutcome, LabTest } from "./api";
-import { columns, labView, pressed, summary } from "./laboratory";
+import { columns, labView, pressed, shownCases, summary } from "./laboratory";
 
 const now = new Date(2026, 11, 27, 15, 0);
 const outcome = (no: number, came: LabOutcome["came"], more: Partial<LabOutcome> = {}): LabOutcome => ({ no, came, headline: "A story", said: "28 of 29 facts", ms: 30_000, ...more });
@@ -30,6 +30,16 @@ describe("the Laboratory", () => {
 
   test("says why it did not run", () => {
     expect(labView({ ...idle, error: "The tests need the language model." }, now)).toMatchObject({ press: "start", status: "Did not run", info: "The tests need the language model." });
+  });
+
+  test("shows the cases that came to what was clicked, and those that hold the words typed", () => {
+    const t = { ...one, came: [outcome(1, "whole"), outcome(2, "told"), outcome(3, "failed", { why: "the server is gone" }), outcome(4, "told", { headline: "Fork is live" })] };
+    const nos = (typed: string) => shownCases(t, typed).map((o) => o.no);
+    expect(nos("")).toEqual([1, 2, 3, 4]);
+    expect(nos('came:"drafted twice"')).toEqual([2, 4]);
+    expect(nos("came:failed")).toEqual([3]);
+    expect(nos('came:"drafted twice" fork')).toEqual([4]);
+    expect(nos("server")).toEqual([3]);
   });
 
   test("counts what came of a test, and says why where it failed", () => {

@@ -220,7 +220,16 @@ type Data struct {
 	// Connected is what the user said by hand of two stories of different
 	// days, see connected.go.
 	Connected []Connected `json:"connected,omitempty"`
-	Newer     Newer       `json:",embed"`
+	// Judged is what the user said of two stories alone, that the later goes
+	// on from the earlier or is another matter, on the Laboratory's page and by
+	// the pair a press on Today names. What the memory is judged by, see
+	// internal/memory: Connected puts whole groups together and apart, so its
+	// pairs are not each a word of the user's.
+	Judged []Connected `json:"judged,omitempty"`
+	// Remembers says the memory grows by itself after every research, from the
+	// press of Grow to that of Stop.
+	Remembers bool  `json:"remembers,omitempty"`
+	Newer     Newer `json:",embed"`
 }
 
 // Where is one profile of one browser: the browser's app, and the folder

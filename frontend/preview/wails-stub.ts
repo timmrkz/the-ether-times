@@ -467,27 +467,20 @@ const memLinks = [
   by: string;
   said: string;
 }[];
-let mem = { done: 0, running: false, stopping: false };
+let mem = { done: 0, begun: false, running: false, stopping: false };
 let memTimer: ReturnType<typeof setInterval> | undefined;
 function memNow() {
   const total = 12;
   const there = location.search.includes("memory") ? memLinks.slice(0, Math.floor(mem.done / 3)) : [];
   const said = there.filter((l) => l.said);
-  const right = said.filter((l) => l.said === "one").length;
-  const found: Record<string, { right: number; of: number }> = {};
-  for (const l of said) {
-    found[l.by] ??= { right: 0, of: 0 };
-    found[l.by].of++;
-    if (l.said === "one") found[l.by].right++;
-  }
   return {
     ask: there.filter((l) => !l.said),
-    links: there.filter((l) => l.said !== "apart"),
+    links: there.filter((l) => l.said),
     open: there.map((l) => ({ story: l.old, question: l.question, fact: { words: "" }, yours: false, answered: l.said === "one" ? l.new : null })),
     stories: mem.done,
     left: total - mem.done,
-    score: { said: said.length, right, differ: Math.min(1, said.length), won: Math.min(1, right), enough: 20, verdict: "", found },
-    begun: mem.done > 0 || mem.running,
+    score: { said: said.length, differ: Math.min(1, said.length), enough: 20, verdict: "", won: 0, early: { right: 0, of: 0 }, late: { right: 0, of: 0 }, found: {} },
+    begun: mem.begun,
     running: mem.running,
     stopping: mem.stopping,
     waiting: false,
@@ -499,7 +492,8 @@ function memNow() {
 }
 const memSend = () => memListeners.forEach((fn) => fn({ data: memNow() }));
 function memGrow() {
-  mem = { ...mem, running: true, stopping: false };
+  mem = { ...mem, begun: true, running: mem.done < 12, stopping: false };
+  if (!mem.running) return memNow();
   memSend();
   memTimer = setInterval(() => {
     if (!mem.stopping) mem.done++;
@@ -1223,7 +1217,7 @@ const Answers = {
       case "GrowMemory":
         return memGrow();
       case "StopMemory":
-        mem = { ...mem, stopping: mem.running };
+        mem = { ...mem, begun: false, stopping: mem.running };
         memSend();
         return memNow();
       case "JudgeMemory": {
@@ -2124,6 +2118,12 @@ export const Events = {
     if (name === "report-draft") {
       (window as any).__dropPictures = (n: number) => fn({ data: attachStub(n) });
       return () => delete (window as any).__dropPictures;
+    }
+    // What the Go side says of a research, with window.__research({...}),
+    // see Researching in api.ts.
+    if (name === "research") {
+      (window as any).__research = (r: unknown) => fn({ data: r });
+      return () => delete (window as any).__research;
     }
     if (name === "dictation") {
       dictListeners.add(fn);

@@ -24,14 +24,14 @@
   import Empty from "../components/Empty.svelte";
   import Failed from "../components/Failed.svelte";
   import Icon from "../components/Icon.svelte";
-  import KindPill from "../components/KindPill.svelte";
   import Table from "../components/Table.svelte";
   import { shows } from "../lib/shows";
   import Tabs from "../components/Tabs.svelte";
   import Typed from "../components/Typed.svelte";
+  import ValuePill from "../components/ValuePill.svelte";
   import { api, errorText, type AddedTags, type TagField, type TagRow } from "../lib/api";
   import { keepScroll } from "../lib/keepscroll.svelte";
-  import { asked, withKind } from "../lib/kindsearch";
+  import { widened } from "../lib/narrow";
   import { pageKey } from "../lib/pagekey";
   import { Sorting } from "../lib/sorting.svelte";
   import { withGone, type Gone } from "../lib/table";
@@ -86,8 +86,7 @@
   // kept has none, so it would show no row.
   function show(t: TagsTab) {
     tags.tab = t;
-    const { kind } = asked(typed);
-    if (kind) typed = withKind(typed, kind);
+    typed = widened(typed);
   }
 
   function failed(e: unknown) {
@@ -189,7 +188,7 @@
     {/if}
   {:else}
     <div class="body">
-      <Table {columns} rows={visible} {keyOf} {sorting} {left} ontyping={(k) => (typing = k)}>
+      <Table {columns} rows={visible} {keyOf} {sorting} {typed} {left} ontyping={(k) => (typing = k)}>
         {#snippet room()}
           {#if tab === "suggested"}<button class="quiet bin" tabindex="-1"><Icon name="check" /></button>{/if}
           <button class="quiet danger bin" tabindex="-1"><Icon name="trash" /></button>
@@ -213,7 +212,7 @@
           {#if tab === "tags"}
             <td class="muted num">{taggedSaid(r.tagged)}</td>
           {:else}
-            <td class="muted"><KindPill kind={r.met} bind:typed /></td>
+            <td class="muted"><ValuePill of="kind" value={r.met} bind:typed /></td>
             <td class="muted"><span class="line">{r.from}</span></td>
           {/if}
         {/snippet}

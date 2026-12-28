@@ -3061,6 +3061,46 @@ func TestTurnPutsTimsWorkAheadOfTheAppsOwn(t *testing.T) {
 	}
 }
 
+// Work that waits until no research runs begins neither beside one nor
+// before one that waits, with room for two, and holds up none that comes
+// while it runs.
+func TestTurnGivesIdleWorkTheTurnOnlyWhenNoResearchRuns(t *testing.T) {
+	tr := turn{room: func() int { return 2 }}
+	none := func(int) {}
+	take := func(take func(context.Context, func(int)) (func(), error)) func() {
+		give, err := take(t.Context(), none)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return give
+	}
+	first := take(tr.take)
+	waits := make(chan struct{}, 1)
+	tr.waits = func() { waits <- struct{}{} }
+	idle := make(chan func())
+	go func() {
+		give, err := tr.takeIdle(t.Context(), none)
+		if err != nil {
+			t.Error(err)
+		}
+		idle <- give
+	}()
+	<-waits
+	// The app's own research goes ahead of it, into the room there is.
+	second := take(tr.takeBehind)
+	first()
+	if len(tr.line) != 1 {
+		t.Fatal("the idle work began beside a research")
+	}
+	second()
+	give := <-idle
+	take(tr.take)()
+	give()
+	if tr.held != 0 || len(tr.line) != 0 {
+		t.Errorf("it ends with %d running and %d waiting", tr.held, len(tr.line))
+	}
+}
+
 // A Relaunch ends the research running and the research waiting its
 // turn the way Stop does, with no toast, marks their stories, and the
 // app starts both again as it comes back, each as it was, and only
@@ -3727,5 +3767,47 @@ func TestResearchLooksInDefiLlamasLists(t *testing.T) {
 	}
 	if !strings.Contains(days, "DefiLlama lists the hack of Kleros on 8 January 2025, with $26.4 million taken.") {
 		t.Errorf("the lists were asked for %v, and the day of the hack is asked from %q", lists.asked, days)
+	}
+}
+
+// A research tells the window what is usual from the runs the brief keeps.
+func TestAResearchTellsWhatIsUsual(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	s.Collect()
+	ended(t, s, idle)
+	now, err := s.Today()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ran []istore.Ran
+	for i := range 5 {
+		at := time.Date(2026, 12, 10, 12, i, 0, 0, time.UTC)
+		ran = append(ran, istore.Ran{Start: at, Drafted: at.Add(4 * time.Minute)})
+	}
+	if err := s.store.data.UpdateBrief(now.Brief, func(b *istore.Brief) error {
+		i := slices.IndexFunc(b.Stories, func(st istore.Story) bool { return st.ID == now.LeftOut[1].ID })
+		b.Stories[i].Research = &istore.Research{Runs: len(ran), Ran: ran}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	usual := map[int]bool{}
+	s.tell = emitterFunc(func(name string, data ...any) bool {
+		if r, ok := firstOf[Researching](data); ok && name == string(researchEvent) && !r.Done {
+			mu.Lock()
+			usual[r.Usual] = true
+			mu.Unlock()
+		}
+		return true
+	})
+	if _, err := s.TakeIn(now.LeftOut[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	s.researchRuns.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	if !usual[240] {
+		t.Errorf("the window was told %v seconds, want 240 among them", usual)
 	}
 }

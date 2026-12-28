@@ -4,7 +4,7 @@
 
 import { actOf, NONE_CHOSEN, numbered, NUMBERED, SHORTCUTS, shortcutOf, type Act } from "./shortcuts";
 import type { Collecting, ResearchRun, StoryItem, StoryRow, Today } from "./api";
-import { asked } from "./kindsearch";
+import { asked, says, type Values } from "./narrow";
 import { matches } from "./match";
 
 export type Group = StoryRow["group"];
@@ -75,9 +75,10 @@ let answered: { typed: string; by: Map<string, Map<string, boolean>> } = { typed
 // that answer the search, its words and the kind it asks for, kind:data,
 // which a click on a row's icon puts there, as Tim asked on 22 December
 // 2026.
+const values: Values<StoryRow> = { kind: (r) => r.kind };
 export function walked(t: Today | null, tab: Group, typed = ""): StoryRow[] {
-  const { kind, words } = asked(typed);
-  return rowsIn(t, tab).filter((r) => (!kind || r.kind === kind) && found(r, words));
+  const of = asked(typed);
+  return rowsIn(t, tab).filter((r) => says(of, values, r) && found(r, of.words));
 }
 
 // The rows of every tab that answer the search, each story looked at

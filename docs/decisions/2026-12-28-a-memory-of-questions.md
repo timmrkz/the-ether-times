@@ -78,10 +78,9 @@ Links and questions are lines of the log, and the memory is made from it.
 
 ## What converges
 
-- **The user's word lives where it lives now**, in `store.Connected`, in 1, 2 and 4.
-  A press on Today and an answer in the Laboratory are one act.
-- **What the model says is kept apart from it**, in 1, 3 and 4, so it can be thrown
-  away and made again.
+- **The user's word is kept apart from what the model says**, in 1, 3 and 4, and in
+  the store with the rest of what they said, so nothing the model does loses it.
+- **A press on Today is a word too**, in 1, 2 and 4.
 - **It grows from the stories of today, not from a list of old ones**, in 1, 2, 4
   and 5.
 
@@ -94,7 +93,7 @@ frontend/src/components/Memory.svelte      the page: a pair to answer, the links
 cmd/ethertimes-app/remembering.go          one growth at a time, behind research
 internal/memory/                           facts, questions and links, a growth, what the answers say
 internal/review/running.go                 Judge, the user's word on two stories
-internal/store/                            memory.json, and Connected as before
+internal/store/                            memory.json, and Judged, an answer about two stories
 ```
 
 How a story joins:
@@ -112,31 +111,49 @@ What feeds it:
 - **a story told in a brief** is a new point, held against the earlier ones once its
   research ends
 - **the user's note** asks the first of its open questions
-- **Connect and the trash can on Today** make and cut links
+- **Connect and the trash can on Today** make and cut the link of the two stories
+  they name
 - **an answer in the Laboratory** does the same, one press each
 
-An answer is for the two stories alone. It never writes a draft, and no fact goes
-from one story to the other, as [connecting by hand](2026-12-27-connected-by-hand.md)
-says.
+An answer is for the two stories alone, in `store.Data.Judged`. A running story on
+Today is a group, `store.Data.Connected`, and a story may answer one of its days and
+not another. So an answer reaches Today only where it means the same there: two that
+go on are connected, and two that do not are taken apart only where they are the
+whole running story. It never changes what was said of another pair. It writes no
+draft, and no fact goes from one story to the other, as
+[connecting by hand](2026-12-27-connected-by-hand.md) says.
+
+Research keeps open questions too, `Research.Questions`. Those are what one story
+still lacks, asked to be answered the same day from pages there are. These are what
+later news has to say, so a story researched to the end still leaves some, and only
+the note's own unanswered ones are both.
 
 ## What would prove it, and what would not
 
-Every pair the embedding model finds is read twice: from the two stories alone, and
-with what the memory holds of them, the open questions, the links and what the user
-said of pairs like it. The user sees the pair and the question and not which way
-read it how. The line was set before the first answer:
+Two ways read the news side by side, one with the memory and one without.
 
-- **It works** when, of the pairs the two ways read differently, the memory is right
-  on 15 of 20, or as large a share of more. A coin does that one time in fifty.
+- **The same words.** Both are asked the same, with the questions the older story left
+  open. The one with the memory is also told the links the older story is in and what
+  the user said of pairs like it, and nothing else.
+- **The same chances.** Both read the four closest stories. For each one more a link or
+  an open question leads the memory to, the way without it reads the next closest.
+
+Where one way takes a pair for a link and the other does not, the user's answer says
+which was right. The user sees the pair and the question, and neither which way found it
+nor a count that would tell. The line was set before the first answer:
+
+- **It works** when the way with the memory is right on 15 of 20 such pairs, or as large
+  a share of more. A coin does that one time in fifty.
 - **It does harm** when it is wrong as often.
-- **In between it does nothing**, or too little to pay for.
+- **In between it makes no difference**, or too little to pay for.
 
-Pairs read differently come first on the page, since only they decide. The page also
-counts how often a pair found by likeness, by a link and by an open question was
-right, which says whether the links find what likeness does not.
+Once there are 20 the page also says how the first half of them went and how the
+second, since a memory should get better as it grows, and how often a pair found by
+likeness, by a link and by an open question went on.
 
-A pair neither way took for a link is never shown, so what both miss is seen only
-where the user connects two stories on Today.
+What this cannot see: a pair neither way took for a link is never shown, so what both
+miss is seen only where the user connects two stories on Today. And each pair is shown
+with the question that would join it, which leans towards Goes on for both ways alike.
 
 This says whether the memory reads the news better for being used. Whether drafts
 get better by it is the next question, and it is asked only once this one is
@@ -144,10 +161,14 @@ answered.
 
 ## What follows
 
-- The app takes about half a minute of the language model more for each story of the
-  brief, behind the user's own work, from the first press of Grow on.
-- The sentences of other people leave the file after 60 days, as those of a brief's
-  items do. The questions stay.
+- From the first press of Grow on, each story of the brief takes the language model
+  about half a minute more, an estimate. It starts only while no research runs or waits
+  and gives its turn back after every pair, so research pressed meanwhile waits for one
+  pair at most. Stop holds until Grow is pressed again.
+- The sentences of other people and the links to them leave the file after 60 days, as
+  those of a brief's items do. The questions stay.
+- A pair the model has no fitting answer for is left out, and its story is not.
+- A damaged file begins anew. The user's answers are not in it.
 - Report a Problem carries the file.
 - If it does not work the package, the file and the page go out, and what the user
   connected stays.

@@ -370,37 +370,66 @@ func BenchmarkStoryOfThirtyBriefs(b *testing.B) {
 	}
 }
 
-// Judge keeps the user's word on two stories research has as one already, takes
-// it back wherever it stands among the acts, and says of a wrong pair that it is
-// none without taking the story out of the rest it is in.
-func TestAPairIsJudgedAndTheJudgementTakenBack(t *testing.T) {
+// An answer in the Laboratory is of two stories alone: it reaches the running
+// story on Today only where it says the same there, it changes no other
+// answer, and Undo on Today passes over it. What a press on Today names is an
+// answer too, and no other pair the press changes.
+func TestAPairIsJudgedForItselfAlone(t *testing.T) {
 	t.Parallel()
-	r, b := days(t, []string{"a"}, []string{"b from a"}, []string{"c from b", "d"})
-	said := func(x, y string) (was store.Said) {
-		r.Store.Read(func(d *store.Data) { was = d.Said(x, y) })
-		return was
+	r, b := days(t, []string{"a"}, []string{"b from a"}, []string{"c from b", "d", "e from a"})
+	answers := func() string {
+		var out []string
+		r.Store.Read(func(d *store.Data) {
+			for _, c := range d.Judged {
+				out = append(out, c.A+c.B+" "+string(d.JudgedAs(c.A, c.B)))
+			}
+		})
+		return strings.Join(out, ", ")
 	}
-	must(t, r.Judge(b[1], "b", b[0], "a", store.SaidOne))
-	if said("a", "b") != store.SaidOne {
-		t.Error("the word on two stories research has as one is not kept")
-	}
-	must(t, r.Judge(b[1], "b", b[0], "a", store.SaidOne))
-	must(t, r.Judge(b[2], "c", b[0], "a", store.SaidApart))
-	if got := runShown(t, r, b[2], "c"); got != "[c]" {
-		t.Errorf("said apart from the first, the last shows %s", got)
-	}
-	if got := runShown(t, r, b[1], "b"); got != "[b] a" {
-		t.Errorf("the others show %s", got)
-	}
-	must(t, r.Judge(b[2], "d", b[0], "a", store.SaidOne))
-	must(t, r.Judge(b[2], "c", b[0], "a", store.SaidNothing))
-	if got := runShown(t, r, b[2], "c"); got != "[c] b a" || said("a", "d") != store.SaidOne {
-		t.Errorf("taken back, the last shows %s", got)
-	}
-	if n := len(acts(t, r)); n != 4 {
-		t.Errorf("the log holds %d lines, want three acts and an undo", n)
+	for i, w := range []struct {
+		do      func() error
+		answers string
+		// The running story of c, and of d.
+		c, d string
+	}{
+		{func() error { return r.Judge(b[2], "c", b[0], "a", store.SaidApart) }, "ac apart", "[c] b a", "[d]"},
+		{func() error { return r.Judge(b[2], "c", b[1], "b", store.SaidOne) }, "ac apart, bc one", "[c] b a", "[d]"},
+		{func() error { return r.Judge(b[2], "d", b[0], "a", store.SaidOne) }, "ac apart, ad one, bc one", "[c] b a", "[d] b a"},
+		{func() error { return r.Judge(b[2], "d", b[0], "a", store.SaidOne) }, "ac apart, ad one, bc one", "[c] b a", "[d] b a"},
+		{func() error { return r.Judge(b[2], "d", b[0], "a", store.SaidApart) }, "ac apart, ad apart, bc one", "[c] b a", "[d]"},
+		{func() error { return r.Judge(b[2], "d", b[0], "a", store.SaidNothing) }, "ac apart, bc one", "[c] b a", "[d]"},
+		{func() error { return r.Connect(b[2], "d", b[1], "b") }, "ac apart, bc one, bd one", "[c] b a", "[d] b a"},
+		{func() error { _, err := r.Undo(b[2]); return err }, "ac apart, bc one", "[c] b a", "[d]"},
+		{func() error { _, err := r.Undo(b[2]); return err }, "ac apart, bc one", "[c] b a", "[d]"},
+		{func() error { return r.Disconnect(b[2], "c", b[1], "b") }, "ac apart, bc apart", "[c] a", "[d]"},
+	} {
+		if err := w.do(); err != nil {
+			t.Fatalf("act %d: %v", i, err)
+		}
+		if got := answers(); got != w.answers {
+			t.Errorf("after act %d the answers are %q, want %q", i, got, w.answers)
+		}
+		if c, d := runShown(t, r, b[2], "c"), runShown(t, r, b[2], "d"); c != w.c || d != w.d {
+			t.Errorf("after act %d Today shows %s and %s, want %s and %s", i, c, d, w.c, w.d)
+		}
 	}
 	if r.Judge(b[2], "c", b[2], "d", store.SaidOne) == nil {
 		t.Error("two stories of one day were judged")
+	}
+}
+
+// A running story of two alone that is no such thing is taken apart by the
+// answer, and put together by the next.
+func TestAnAnswerTakesTwoApart(t *testing.T) {
+	t.Parallel()
+	r, b := days(t, []string{"a"}, []string{"b from a"})
+	for _, w := range []struct {
+		said store.Said
+		want string
+	}{{store.SaidApart, "[b]"}, {store.SaidNothing, "[b] a"}, {store.SaidApart, "[b]"}, {store.SaidOne, "[b] a"}} {
+		must(t, r.Judge(b[1], "b", b[0], "a", w.said))
+		if got := runShown(t, r, b[1], "b"); got != w.want {
+			t.Errorf("said %q, Today shows %s, want %s", w.said, got, w.want)
+		}
 	}
 }

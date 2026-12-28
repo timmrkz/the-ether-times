@@ -5,13 +5,15 @@
 
 import type { Memory, MemoryLeft, MemoryLink, Said } from "./api";
 import { about, type LabView } from "./laboratory";
+import { asked, says, type Values } from "./narrow";
 import type { Column } from "./table";
 
 export type MemoryTab = "answer" | "links" | "open";
 
 const stories = (n: number) => `${n} ${n === 1 ? "story" : "stories"}`;
 
-const what = "It holds the stories of your briefs against earlier ones and keeps the question that joins two of them. Once you pressed Grow it goes on after every research, behind your own work. It changes no draft.";
+const what =
+  "It holds the stories of your briefs against earlier ones and keeps the question that joins two of them. It grows after every research, only while no other research runs, and takes the language model about half a minute a story, until you press Stop growing. An answer changes no draft. Where it connects two stories, or takes apart two that are connected with nothing else, Today shows it too.";
 
 export function memoryView(m: Memory): LabView {
   if (m.running) {
@@ -20,32 +22,34 @@ export function memoryView(m: Memory): LabView {
     const at = `${m.done} of ${stories(m.total)}`;
     return { button: "Growing", press: "stop", busy: true, fraction, status: m.waiting ? `${at}, waiting behind research` : `${at}, ${about(m.seconds)} left`, info: "" };
   }
-  const idle = { button: "Grow", busy: false, fraction: -1 } as const;
-  if (m.error) return { ...idle, press: "start", status: "Did not finish", info: m.error };
-  if (m.left === 0) return { ...idle, press: "", status: "Every story of the last week is read", info: what };
-  return { ...idle, press: "start", status: `${stories(m.left)} to read, ${about(m.seconds)}, costs nothing`, info: what };
+  const grow = { button: "Grow", press: "start", busy: false, fraction: -1 } as const;
+  if (m.error) return { ...grow, status: "Did not finish", info: m.error };
+  if (m.left > 0) return { ...grow, status: `${stories(m.left)} to read, ${about(m.seconds)}, costs nothing`, info: what };
+  // With every story read the press is only about those to come.
+  if (m.begun) return { ...grow, button: "Stop growing", press: "stop", status: "Every story is read, and it goes on after each research", info: what };
+  return { ...grow, status: "Every story is read, and it does not grow by itself", info: what };
 }
 
 // What the window shows the moment the button is pressed, before the Go side
 // answers.
 export function memoryPressed(m: Memory, press: LabView["press"]): Memory {
-  if (press === "stop") return { ...m, stopping: true };
+  if (press === "stop") return m.running ? { ...m, stopping: true } : { ...m, begun: false };
   if (press !== "start") return m;
   return { ...m, running: true, error: "", done: 0, total: m.left };
 }
 
-// What the answers prove, in a sentence, and the counts under it.
+// What the answers prove, in a sentence, and the counts under it, which only
+// come with it: one that moved with each answer would tell how the app had read
+// the pair.
 export function proofSaid(m: Memory): string {
   const { differ, enough, verdict } = m.score;
   switch (verdict) {
     case "better":
-      return "It works: what it remembers makes it read the news better";
-    case "leaning":
-      return "It leans towards working, and more answers tell";
+      return "It works: with its memory the app reads the news better than without";
     case "worse":
-      return "It does harm: it reads the news worse for what it remembers";
+      return "It does harm: with its memory the app reads the news worse than without";
     case "same":
-      return "It makes no difference so far";
+      return "It makes no difference: the app reads the news as well without its memory";
     default:
       return `Not proven yet: ${differ} of the ${enough} answers that decide`;
   }
@@ -53,29 +57,45 @@ export function proofSaid(m: Memory): string {
 
 const found = [
   ["close", "likeness"],
+  ["next", "less likeness"],
   ["link", "a link"],
   ["question", "an open question"],
 ] as const;
 
 export function countsSaid(m: Memory): string[] {
-  const { said, right, differ, won, found: by } = m.score;
-  if (said === 0) return [];
+  const { said, differ, verdict, won, early, late, found: by } = m.score;
+  const answered = said === 0 ? [] : [`${said} ${said === 1 ? "pair" : "pairs"} answered`];
+  if (!verdict) return answered;
   const ways = found.flatMap(([key, name]) => (by[key] ? [`${name} ${by[key].right} of ${by[key].of}`] : []));
-  return [`Read as you do: ${right} of ${said}`, ...(differ ? [`Right where its memory changed the reading: ${won} of ${differ}`] : []), `Went on, found by ${ways.join(", by ")}`];
+  return [
+    ...answered,
+    `Right with the memory where the two ways differ: ${won} of ${differ}, at first ${early.right} of ${early.of} and since then ${late.right} of ${late.of}`,
+    `Pairs that go on, found by ${ways.join(", by ")}`,
+  ];
 }
 
-export const foundBy = (l: MemoryLink): string => (l.by === "close" ? "Likeness" : l.by === "link" ? "A link" : "An open question");
-export const saidOf = (said: Said): string => (said === "one" ? "Goes on" : said === "apart" ? "Another matter" : "");
+export const saidOf = (said: Said): string => (said === "one" ? "Goes on" : "Another matter");
 
 export const keyOfLink = (l: MemoryLink): string => `${l.new.story}/${l.old.story}`;
 export const keyOfLeft = (q: MemoryLeft): string => `${q.story.story}/${q.question}`;
 
+const values: Values<MemoryLink> = { came: (l) => saidOf(l.said) };
+
+// The rows of the two lists a search shows.
+export function shownLinks(links: MemoryLink[], typed: string): MemoryLink[] {
+  const want = asked(typed);
+  return links.filter((l) => says(want, values, l) && [l.question, l.new.headline, l.old.headline].some((w) => w.toLowerCase().includes(want.words)));
+}
+export function shownLeft(open: MemoryLeft[], typed: string): MemoryLeft[] {
+  const want = asked(typed);
+  return open.filter((q) => says(want, {}, q) && [q.question, q.story.headline, q.answered?.headline ?? ""].some((w) => w.toLowerCase().includes(want.words)));
+}
+
 export const linkColumns: Column<MemoryLink>[] = [
-  { key: "question", label: "Question", share: 32, least: 12, words: (l) => l.question },
-  { key: "new", label: "Answered by", share: 24, least: 10, words: (l) => l.new.headline },
-  { key: "old", label: "Raised by", share: 24, least: 10, words: (l) => l.old.headline },
-  { key: "by", label: "Found by", share: 10, fit: true, words: foundBy },
-  { key: "said", label: "You said", share: 10, fit: true, words: (l) => saidOf(l.said) },
+  { key: "question", label: "Question", share: 34, least: 12, words: (l) => l.question },
+  { key: "new", label: "Answered by", share: 27, least: 10, words: (l) => l.new.headline },
+  { key: "old", label: "Raised by", share: 27, least: 10, words: (l) => l.old.headline },
+  { key: "said", label: "You said", share: 12, fit: true, words: (l) => saidOf(l.said) },
 ];
 
 export const leftColumns: Column<MemoryLeft>[] = [

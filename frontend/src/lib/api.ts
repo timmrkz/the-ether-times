@@ -1068,8 +1068,8 @@ export interface LabOutcome {
 }
 
 // The Laboratory's memory of the stories told, see internal/memory: ask are the
-// links nothing was said of yet, links all there are, and open the questions
-// the stories left open.
+// pairs still to answer, links those answered, and open the questions the
+// stories left open.
 export interface Memory {
   ask: MemoryLink[];
   links: MemoryLink[];
@@ -1078,7 +1078,7 @@ export interface Memory {
   stories: number;
   left: number;
   score: MemoryScore;
-  // Pressed for once, so it grows after every research.
+  // Grow was pressed and not Stop since, so it grows after every research.
   begun: boolean;
   running: boolean;
   stopping: boolean;
@@ -1110,8 +1110,9 @@ export interface MemoryLink {
   question: string;
   raised: MemoryFact;
   answer: MemoryFact;
-  // How the older story was found, close, link or question, and whether the
-  // question was left open before the newer story came.
+  // How the older story was found, close, link, question or next, which the
+  // page never shows, and whether the question was left open before the newer
+  // story came.
   by: string;
   foreseen: boolean;
   said: Said;
@@ -1126,12 +1127,15 @@ export interface MemoryLeft {
 }
 
 export interface MemoryScore {
+  // The pairs answered, and those of them the two ways read differently, of
+  // which enough decide. The rest says nothing before there are as many.
   said: number;
-  right: number;
   differ: number;
-  won: number;
   enough: number;
   verdict: string;
+  won: number;
+  early: MemoryTally;
+  late: MemoryTally;
   found: Record<string, MemoryTally>;
 }
 
@@ -1938,6 +1942,8 @@ export interface Researching {
   place?: number;
   // How many researches run at once.
   room?: number;
+  // How many seconds one usually takes, once enough have run to say.
+  usual?: number;
   // The research ended and the drafts from it are written.
   drafting?: boolean;
   // The run as it goes, its pages the newest first, the step it is at

@@ -193,6 +193,18 @@ try {
   const said = Object.fromEntries(counted.cards.map((c) => [c.label, c.value]));
   expect(counted.stories === 1 && said["Headlines kept"] === "1 of 1" && said["Blurbs kept whole"] === "1 of 1" && said["Words you changed"] === "0.0", `the brief has ${counted.stories} stories, and its cards say ${JSON.stringify(said)}`);
 
+  say("A click on what a story of the brief says, its kind, its area or whether its headline was kept, shows those that say it alone, in the search of the page, and Escape every story again, as Tim asked of every table on 28 December 2026");
+  const finds = here.getByLabel("Find a story");
+  const headline = here.locator('tbody button[data-column="headline"]');
+  await headline.click();
+  expect((await finds.inputValue()) === "headline:kept", `the search says ${await finds.inputValue()}`);
+  await finds.fill("headline:changed");
+  await headline.waitFor({ state: "detached" });
+  await finds.evaluate((field) => field.blur());
+  await page.keyboard.press("Escape");
+  await headline.waitFor();
+  expect((await finds.inputValue()) === "", `Escape left the search saying ${await finds.inputValue()}`);
+
   expect(errors.length === 0, `the page threw: ${errors.join(" | ")}`);
 } catch (e) {
   console.error(`walk: failed at "${step}": ${e.message}`);

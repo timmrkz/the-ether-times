@@ -259,6 +259,13 @@ type saidPair struct {
 	A    string     `json:"a"`
 	B    string     `json:"b"`
 	Said store.Said `json:"said,omitempty"`
+	// Judged says it is the answer of the two alone, store.Data.Judged, and not
+	// the running story's, store.Data.Connected.
+	Judged bool `json:"judged,omitempty"`
+}
+
+func (p saidPair) of(o saidPair) bool {
+	return p.Judged == o.Judged && (p.A == o.A && p.B == o.B || p.A == o.B && p.B == o.A)
 }
 
 // runningSeen is how the app saw the story With beside the one the line names:
@@ -284,63 +291,69 @@ func (r *Review) Connect(brief, id, in, other string) error {
 		return errors.New("a running story goes on over several days, and this one is of the same day")
 	}
 	return r.said(store.ActConnect, brief, id, in, other, func(all *runs) []saidPair {
-		if slices.Contains(all.with(id), all.id(other)) {
+		a, b := all.id(id), all.id(other)
+		if slices.Contains(all.with(a), b) {
 			return nil
 		}
-		return all.connected(id, other)
+		return append(all.takenBack(all.with(a), all.with(b), true), saidPair{A: a, B: b, Said: store.SaidOne}, saidPair{A: a, B: b, Said: store.SaidOne, Judged: true})
 	})
 }
 
-// connected is the pairs that make the running stories of a and b one.
-func (r *runs) connected(a, b string) []saidPair {
-	return append(r.takenBack(r.with(a), r.with(b), true), saidPair{A: r.id(a), B: r.id(b), Said: store.SaidOne})
-}
-
-// Judge says of the story id of brief and the story other of the brief in, an
-// earlier one's, whether they are one running story, as the Laboratory's memory
-// asks, see internal/memory. It is Connect, but for two stories research has as
-// one already, of which it keeps that the user said so. And where they are not
-// it says so of these two alone, where Disconnect takes a story out of all it is
-// in. Nothing takes back what was said here before.
+// Judge keeps the user's answer of the story id of brief and the story other of
+// the brief in, another day's: that the later goes on from the earlier, that
+// they are two matters, or nothing any more. It is of these two alone, see
+// store.Data.Judged, where the running story Today shows is a group. So it
+// reaches Today only where it says the same there: two that go on are connected
+// unless they are one already, and two that do not are taken apart only where
+// they are the whole running story. It never changes what was said of another
+// pair, and Undo on Today passes over it.
 func (r *Review) Judge(brief, id, in, other string, said store.Said) error {
 	if in == brief {
 		return errors.New("a running story goes on over several days, and this one is of the same day")
 	}
-	var was store.Said
-	r.Store.Read(func(d *store.Data) { was = d.Said(id, other) })
-	switch {
-	case said == was:
-		return nil
-	case said == store.SaidOne:
-		return r.said(store.ActConnect, brief, id, in, other, func(all *runs) []saidPair { return all.connected(id, other) })
-	case said == store.SaidApart:
-		return r.said(store.ActDisconnect, brief, id, in, other, func(all *runs) []saidPair {
-			a, b := []string{all.id(id)}, []string{all.id(other)}
-			return append(all.takenBack(a, b, false), saidPair{A: a[0], B: b[0], Said: store.SaidApart})
-		})
-	default:
-		return r.unsaid(brief, id, other)
-	}
-}
-
-// unsaid takes back the last act of a running story that names the story id of
-// brief and the story other, wherever it stands among the acts of that brief.
-func (r *Review) unsaid(brief, id, other string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	bk, err := r.bookOf(brief)
+	b, err := r.Store.Brief(brief)
 	if err != nil {
 		return err
 	}
-	for i, d := range slices.Backward(bk.done) {
-		var m mark
-		if !ofRunning(d.Act) || d.Story != id || json.Unmarshal(d.After, &m) != nil || m.Running == nil || m.Running.Seen == nil || m.Running.Seen.With != other {
-			continue
-		}
-		_, err := r.undoAt(brief, bk, i)
+	s, err := story(&b, id)
+	if err != nil {
 		return err
 	}
-	return nil
+	all, err := r.runs(brief, s)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(all.told, func(t store.Told) bool { return t.Brief == in && t.Story == other }) {
+		return errors.New("that brief does not tell this story")
+	}
+	x, y := all.id(id), all.id(other)
+	var was, today store.Said
+	r.Store.Read(func(d *store.Data) { was, today = d.JudgedAs(x, y), d.Said(x, y) })
+	if said == was {
+		return nil
+	}
+	pairs := []saidPair{{A: x, B: y, Said: said, Judged: true}}
+	with := all.with(x)
+	switch one := slices.Contains(with, y); {
+	case said == store.SaidOne && !one:
+		pairs = append(pairs, saidPair{A: x, B: y, Said: said})
+	case said == store.SaidApart && one && len(with) == 2:
+		pairs = append(pairs, saidPair{A: x, B: y, Said: said})
+	case said != today && today != store.SaidNothing && today == was:
+		// What the answer before had put there goes with it.
+		pairs = append(pairs, saidPair{A: x, B: y})
+	}
+	seen, err := r.seen(all, &b, s, in, other)
+	if err != nil {
+		return err
+	}
+	before, err := r.say(pairs)
+	if err != nil {
+		return err
+	}
+	return r.log(store.Decision{Act: store.ActJudge, Brief: brief, Story: id}, proposalOf(&b, s), mark{Running: &runningMark{Pairs: before}}, mark{Running: &runningMark{Pairs: pairs, Seen: seen}})
 }
 
 // Disconnect takes the story other of the brief in out of the running story it
@@ -357,6 +370,10 @@ func (r *Review) Disconnect(brief, id, in, other string) error {
 		}
 		rest := slices.DeleteFunc(slices.Clone(with), func(x string) bool { return x == out })
 		pairs := all.takenBack([]string{out}, rest, false)
+		// The two the press names, none where the story open is the one out.
+		if self := all.id(id); self != out {
+			pairs = append(pairs, saidPair{A: self, B: out, Said: store.SaidApart, Judged: true})
+		}
 		for i, x := range rest {
 			pairs = append(pairs, saidPair{A: out, B: x, Said: store.SaidApart})
 			// They may have been one by way of the story taken out.
@@ -433,8 +450,12 @@ func (r *Review) said(act, brief, id, in, other string, work func(all *runs) []s
 func (r *Review) say(pairs []saidPair) (before []saidPair, err error) {
 	err = r.Store.Update(func(d *store.Data) error {
 		for _, p := range pairs {
-			before = append(before, saidPair{A: p.A, B: p.B, Said: d.Said(p.A, p.B)})
-			d.Say(p.A, p.B, p.Said)
+			said, say := d.Said, d.Say
+			if p.Judged {
+				said, say = d.JudgedAs, d.Judge
+			}
+			before = append(before, saidPair{A: p.A, B: p.B, Said: said(p.A, p.B), Judged: p.Judged})
+			say(p.A, p.B, p.Said)
 		}
 		return nil
 	})
@@ -457,7 +478,7 @@ func (r *Review) stand(d store.Decision, pairs []saidPair, undo bool) error {
 	}
 	for _, o := range all {
 		switch _, known := acts[o.Undoes]; {
-		case ofRunning(o.Act):
+		case ofRunning(o.Act) || o.Act == store.ActJudge:
 			acts[o.Seq], order = o, append(order, o.Seq)
 		case o.Act == store.ActUndo:
 			gone(o.Undoes)
@@ -472,7 +493,7 @@ func (r *Review) stand(d store.Decision, pairs []saidPair, undo bool) error {
 	}
 	now := make([]saidPair, len(pairs))
 	for i, p := range pairs {
-		now[i] = saidPair{A: p.A, B: p.B}
+		now[i] = saidPair{A: p.A, B: p.B, Judged: p.Judged}
 	}
 	for _, seq := range order {
 		var m mark
@@ -484,7 +505,7 @@ func (r *Review) stand(d store.Decision, pairs []saidPair, undo bool) error {
 		}
 		for _, p := range m.Running.Pairs {
 			for i := range now {
-				if now[i].A == p.A && now[i].B == p.B || now[i].A == p.B && now[i].B == p.A {
+				if now[i].of(p) {
 					now[i].Said = p.Said
 				}
 			}

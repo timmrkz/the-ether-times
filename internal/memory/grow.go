@@ -3,6 +3,7 @@ package memory
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -18,8 +19,8 @@ type Grower struct {
 	Model stories.Model
 	// Embed gives the points of texts.
 	Embed stories.Embed
-	// Turn waits for the turn of the next story and gives it back, so the
-	// user's own research is held up by one at most. Nil never waits.
+	// Turn waits for the turn of the next pair and gives it back, so the
+	// user's own research is held up by one pair at most. Nil never waits.
 	Turn func(ctx context.Context) (func(), error)
 }
 
@@ -27,7 +28,7 @@ const (
 	// closest is how many of the earlier stories closest in meaning are read:
 	// of 24 a reader would have connected and the app had not, 17 were among
 	// the two closest. byLinks and byQuestions are how many more the links of
-	// those and the open questions bring.
+	// those and the open questions bring, and as many the next closest.
 	closest, byLinks, byQuestions = 4, 2, 2
 	// farthest is how close an earlier story has to be to be read at all, seen
 	// from the middle of them all, which takes middle of them: that of a few is
@@ -91,13 +92,6 @@ func (g *Grower) Grow(ctx context.Context, heard func()) error {
 }
 
 func (g *Grower) story(ctx context.Context, h *Held, t told, s store.Told) (err error) {
-	if g.Turn != nil {
-		give, err := g.Turn(ctx)
-		if err != nil {
-			return err
-		}
-		defer give()
-	}
 	ctx, step := trace.Start(ctx, "remember a story", trace.Word("story", s.Story))
 	defer step.EndWith(&err)
 	facts := reader{store: g.Store, briefs: map[string]*store.Brief{}}
@@ -105,8 +99,12 @@ func (g *Grower) story(ctx context.Context, h *Held, t told, s store.Told) (err 
 	if err != nil {
 		return err
 	}
-	found, close, err := g.find(ctx, *h, t, s)
-	if err != nil {
+	var found []candidate
+	var close func(string) float64
+	if err := g.turn(ctx, func() (err error) {
+		found, close, err = g.find(ctx, *h, t, s)
+		return err
+	}); err != nil {
 		return err
 	}
 	looks := make([]Look, 0, len(found))
@@ -118,33 +116,71 @@ func (g *Grower) story(ctx context.Context, h *Held, t told, s store.Told) (err 
 		if len(newer.facts) == 0 || len(older.facts) == 0 {
 			continue
 		}
-		if err := g.open(ctx, h, older); err != nil {
-			return err
-		}
 		l := Look{New: Story{s.Brief, s.Story}, Old: Story{f.story.Brief, f.story.Story}, By: f.by, At: g.Store.Now()}
 		l.Said = t.saidOf(l)
-		if f.by == ByCloseness {
-			if l.Alone, err = g.read(ctx, older, newer, known{}); err != nil {
-				return err
-			}
+		err = g.turn(ctx, func() error { return g.look(ctx, h, &l, older, newer, h.known(t, l, close), f.alone) })
+		// A pair the language model has no fitting answer for is left out, and
+		// the others of the story are not.
+		if errors.Is(err, errNoAnswer) {
+			continue
 		}
-		if k := h.known(t, l, close); !k.empty() {
-			if l.Known, err = g.read(ctx, older, newer, k); err != nil {
-				return err
-			}
+		if err != nil {
+			return err
 		}
 		looks = append(looks, l)
 	}
-	if err := g.open(ctx, h, newer); err != nil {
+	if err := g.turn(ctx, func() error { return g.open(ctx, h, newer) }); err != nil {
 		return err
 	}
 	h.Looks, h.Read[s.Story] = append(h.Looks, looks...), true
 	return h.keep(g.Store)
 }
 
+// turn does work in a turn of its own.
+func (g *Grower) turn(ctx context.Context, work func() error) error {
+	if g.Turn != nil {
+		give, err := g.Turn(ctx)
+		if err != nil {
+			return err
+		}
+		defer give()
+	}
+	return work()
+}
+
+// look reads the pair l the ways it was found: alone for the way without the
+// memory, and with k for the one with it. The two asks have the same words but
+// for k, so nothing else can make one of them better.
+func (g *Grower) look(ctx context.Context, h *Held, l *Look, older, newer sourced, k known, alone bool) (err error) {
+	if err := g.open(ctx, h, older); err != nil {
+		return err
+	}
+	left := h.Open[older.Story].Questions
+	plain := l.By != ByNext && k.empty()
+	if alone || plain {
+		r, err := g.read(ctx, older, newer, left, known{})
+		if err != nil {
+			return err
+		}
+		if alone {
+			l.Alone = r
+		}
+		if plain && l.By != ByCloseness {
+			l.Known = r
+		}
+	}
+	if l.By != ByNext && !k.empty() {
+		l.Known, err = g.read(ctx, older, newer, left, k)
+	}
+	return err
+}
+
+// candidate is an earlier story found, and whether the way without the memory
+// reads it.
 type candidate struct {
 	story store.Told
 	by    string
+	alone bool
 }
 
 // find gives the earlier stories s is held against, and how close any story is
@@ -169,7 +205,7 @@ func (g *Grower) find(ctx context.Context, h Held, t told, s store.Told) ([]cand
 	}
 	var open []asked
 	for i, o := range earlier {
-		for _, q := range h.Open[o.Story] {
+		for _, q := range h.Open[o.Story].Questions {
 			open = append(open, asked{i, len(texts)})
 			texts = append(texts, stories.SameEvent(q.Text))
 		}
@@ -196,13 +232,14 @@ func (g *Grower) find(ctx context.Context, h Held, t told, s store.Told) ([]cand
 	slices.SortStableFunc(near, func(a, b store.Told) int { return cmp.Compare(close(b.Story), close(a.Story)) })
 	for _, o := range near[:min(closest, len(near))] {
 		if close(o.Story) >= farthest {
-			out = append(out, candidate{o, ByCloseness})
+			out = append(out, candidate{o, ByCloseness, true})
 		}
 	}
+	first := len(out)
 	// What the links of those lead to, on either side.
-	left := byLinks
+	left, pairs := byLinks, h.pairs(t)
 	for _, c := range slices.Clone(out) {
-		for _, l := range h.Looks {
+		for _, l := range pairs {
 			to := l.Old.Story
 			if to == c.story.Story {
 				to = l.New.Story
@@ -210,7 +247,7 @@ func (g *Grower) find(ctx context.Context, h Held, t told, s store.Told) ([]cand
 				continue
 			}
 			if o, ok := t.of(to); ok && at[to] > 0 && left > 0 && !has(to) && t.stands(l) {
-				out, left = append(out, candidate{o, ByLink}), left-1
+				out, left = append(out, candidate{o, ByLink, false}), left-1
 			}
 		}
 	}
@@ -229,8 +266,18 @@ func (g *Grower) find(ctx context.Context, h Held, t told, s store.Told) ([]cand
 		left := byQuestions
 		for _, i := range order {
 			if o := earlier[open[i].of]; left > 0 && !has(o.Story) {
-				out, left = append(out, candidate{o, ByQuestion}), left-1
+				out, left = append(out, candidate{o, ByQuestion, false}), left-1
 			}
+		}
+	}
+	// The way without the memory reads as many more, the next closest, which
+	// may be the same ones.
+	near = near[min(len(near), first):]
+	for _, o := range near[:min(len(near), len(out)-first)] {
+		if i := slices.IndexFunc(out, func(c candidate) bool { return c.story.Story == o.Story }); i >= 0 {
+			out[i].alone = true
+		} else {
+			out = append(out, candidate{o, ByNext, true})
 		}
 	}
 	return out, close, nil

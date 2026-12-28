@@ -188,7 +188,7 @@ func main() {
 	svc.collecting.find = svc.finding.after
 	// The tests of this build, for the Laboratory, see laboratory.go.
 	svc.laboratory.tests, svc.laboratory.make = lab.Tests, svc.newLab
-	svc.remembering.store, svc.remembering.make = st.data, svc.newGrower
+	svc.remembering.store, svc.remembering.make, svc.remembering.line = st.data, svc.newGrower, svc.researchTurn.takeIdle
 	svc.searches = finder.Searches
 	svc.seeker = finder
 	svc.ghostAt = func(ctx context.Context, host string) (string, error) {
@@ -337,7 +337,7 @@ func main() {
 	svc.collecting.atStart(st.data)
 	svc.finding.atStart(st.data)
 	svc.laboratory.atStart(lab.Last(st.data))
-	svc.remembering.refresh()
+	svc.remembering.atStart()
 	svc.researchAtStart()
 	err = app.Run()
 	quit()
@@ -419,6 +419,8 @@ type EtherTimes struct {
 	// researchTurn lets as many researches run at once as the language
 	// model answers asks at once, see Research and modelSlots.
 	researchTurn turn
+	// usual is how long a research usually takes, see research.Usual.
+	usual research.Usual
 	// earlierPoints keeps what the embedding model said of the stories
 	// of earlier briefs, which research compares each story to, so the
 	// next research asks it only about its own story, see stories.Memo.

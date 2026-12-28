@@ -92,7 +92,7 @@ func (w *world) shows() Picture {
 
 func (w *world) say(a, b string, said store.Said) {
 	w.t.Helper()
-	if err := w.Store.Update(func(d *store.Data) error { d.Say(a, b, said); return nil }); err != nil {
+	if err := w.Store.Update(func(d *store.Data) error { d.Judge(a, b, said); return nil }); err != nil {
 		w.t.Fatal(err)
 	}
 }
@@ -111,7 +111,7 @@ func (w *world) answer(_ context.Context, a stories.Ask) (string, error) {
 		}
 		return `{"open":[]}`, nil
 	}
-	newer, memory, _ := strings.Cut(newer, "\nWhat is known already.")
+	newer, memory, _ := cutKnown(newer)
 	for _, of := range slices.Sorted(maps.Keys(w.pairs)) {
 		x, y, _ := strings.Cut(of, " then ")
 		if strings.Contains(older, x) && strings.Contains(newer, y) {
@@ -123,6 +123,20 @@ func (w *world) answer(_ context.Context, a stories.Ask) (string, error) {
 		}
 	}
 	return stranged, nil
+}
+
+// cutKnown takes what the memory holds off an ask.
+func cutKnown(user string) (pair, known string, ok bool) {
+	at := -1
+	for _, head := range []string{"\nThe older news is part of a story told before:", "\nWhat the reader said of other pairs:"} {
+		if i := strings.Index(user, head); i >= 0 && (at < 0 || i < at) {
+			at = i
+		}
+	}
+	if at < 0 {
+		return user, "", false
+	}
+	return user[:at], user[at:], true
 }
 
 func goesOn(open int, question string) string {
@@ -146,7 +160,7 @@ func TestALaterStoryAnswersWhatAnEarlierOneLeftOpen(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	w.open["Aave votes"] = `{"open":[{"question":"Does the vote on the bridge pass?","raised":1},{"question":"Who pays?","raised":1}]}`
-	w.pairs["Aave votes then Aave closes"] = goesOn(0, "How did it end?") + "/" + goesOn(1, "")
+	w.pairs["Aave votes then Aave closes"] = goesOn(1, "")
 	first := w.day("Aave votes on its bridge", "Base has a new name")
 	w.grow()
 	if p := w.shows(); len(p.Links) != 0 || len(p.Open) != 2 || p.Stories != 2 || p.Left != 0 {
@@ -164,8 +178,12 @@ func TestALaterStoryAnswersWhatAnEarlierOneLeftOpen(t *testing.T) {
 		Raised: Fact{"Aave votes on its bridge, as its team wrote today.", "https://x.com/a/status/aave-votes"},
 		Answer: Fact{"Aave closes its bridge, as its team wrote today.", "https://x.com/a/status/aave-closes"},
 	}
-	if len(p.Links) != 1 || p.Links[0] != want || len(p.Ask) != 1 {
-		t.Fatalf("the link is\n%+v, want\n%+v", p.Links, want)
+	if len(p.Ask) != 1 || p.Ask[0] != want || len(p.Links) != 0 || p.Open[0].Answered != nil {
+		t.Fatalf("to answer is\n%+v, want\n%+v, and the page tells of it in %+v and %+v", p.Ask, want, p.Links, p.Open)
+	}
+	w.say("aave-votes", "aave-closes", store.SaidOne)
+	if p = w.shows(); len(p.Ask) != 0 || len(p.Links) != 1 {
+		t.Errorf("answered, there are %+v to answer and the links %+v", p.Ask, p.Links)
 	}
 	if len(p.Open) != 2 || p.Open[0].Answered == nil || p.Open[0].Answered.Story.Story != "aave-closes" || p.Open[1].Answered != nil {
 		t.Errorf("the open questions are %+v", p.Open)
@@ -177,52 +195,18 @@ func TestALaterStoryAnswersWhatAnEarlierOneLeftOpen(t *testing.T) {
 	}
 }
 
-// What the user says of two stories, on Today or in the Laboratory, makes and
-// cuts links, takes the pair off the list to answer, and says which reading was
-// right where the memory changed it. What was said before a pair was read says
-// nothing of how it was read.
-func TestTheUsersWordSaysWhichReadingWasRight(t *testing.T) {
+// The way with the memory and the way without read the same words but for what
+// the memory holds, and as many pairs each: what a link and an open question
+// lead to, and as many of the next closest.
+func TestBothWaysHaveTheSameChances(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	for _, name := range []string{"Aave", "Base", "Celo", "Dai"} {
-		w.open[name] = `{"open":[{"question":"What next?","raised":1}]}`
-	}
-	w.pairs["Aave votes then Aave closes"] = stranged + "/" + goesOn(1, "")
-	w.pairs["Base moves then Base stops"] = goesOn(0, "Why?") + "/" + stranged
-	w.pairs["Celo grows then Celo falls"] = goesOn(0, "How much?")
-	w.day("Aave votes on it", "Base moves on now", "Celo grows a lot", "Dai is one")
-	w.day("Aave closes it now", "Base stops it now", "Celo falls a lot", "Dai is other")
-	w.say("dai-is", "aave-votes", store.SaidApart)
-	w.grow()
-	p := w.shows()
-	if len(p.Ask) != 3 || p.Ask[2].New.Headline != "Celo falls a lot" || len(p.Links) != 2 {
-		t.Fatalf("to answer are %+v, links %+v", p.Ask, p.Links)
-	}
-	w.say("aave-votes", "aave-closes", store.SaidOne)
-	w.say("base-moves", "base-stops", store.SaidOne)
-	w.say("celo-grows", "celo-falls", store.SaidApart)
-	p = w.shows()
-	s := p.Score
-	if s.Said != 3 || s.Right != 1 || s.Differ != 2 || s.Won != 1 || s.Verdict != "" || s.Found[ByCloseness] != (Tally{2, 3}) {
-		t.Errorf("the answers say %+v", s)
-	}
-	if len(p.Ask) != 0 || len(p.Links) != 2 || slices.ContainsFunc(p.Links, func(l Link) bool { return l.Said != store.SaidOne }) {
-		t.Errorf("after the answers there are %+v to answer and the links %+v", p.Ask, p.Links)
-	}
-}
-
-// A link of a close story and a question left open lead to stories that are not
-// close themselves, and those are read with the memory alone.
-func TestLinksAndOpenQuestionsFindWhatIsNotClose(t *testing.T) {
-	t.Parallel()
-	w := newWorld(t)
-	w.day("Lido asks for less", "Zora says it waits")
-	w.day("Aave follows it now")
-	w.say("lido-asks", "aave-follows", store.SaidOne)
 	w.open["Zora says"] = `{"open":[{"question":"Aave to list Zora?","raised":1}]}`
-	// Read once with nothing close, the pair is there only by a question of its own.
-	w.open["Lido asks"] = `{"open":[{"question":"Aave to follow?","raised":1}]}`
+	w.day("Base moves on now", "Celo grows a lot", "Lido asks for less", "Zora says it waits")
+	w.day("Aave follows it now")
+	w.pairs["Lido asks then Aave follows"] = stranged
 	w.grow()
+	w.say("lido-asks", "aave-follows", store.SaidOne)
 	w.day("Aave ends it now")
 	w.asked = nil
 	w.grow()
@@ -230,17 +214,105 @@ func TestLinksAndOpenQuestionsFindWhatIsNotClose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	by := map[string]string{}
+	by, alone, with := map[string]string{}, 0, 0
 	for _, l := range h.Looks {
-		if l.New.Story == "aave-ends" {
-			by[l.Old.Story] = l.By
-			if (l.Alone == nil) != (l.By != ByCloseness) || l.Known == nil && l.By != ByCloseness {
-				t.Errorf("%s, found by %s, was read alone %v, with the memory %v", l.Old.Story, l.By, l.Alone, l.Known)
-			}
+		if l.New.Story != "aave-ends" {
+			continue
+		}
+		by[l.Old.Story] = l.By
+		if l.Alone != nil {
+			alone++
+		}
+		if l.With() != nil {
+			with++
 		}
 	}
-	if !maps.Equal(by, map[string]string{"aave-follows": ByCloseness, "lido-asks": ByLink, "zora-says": ByQuestion}) {
-		t.Errorf("held against %v", by)
+	if by["aave-follows"] != ByCloseness || by["zora-says"] != ByQuestion || !slices.Contains(slices.Collect(maps.Values(by)), ByNext) || alone != with {
+		t.Errorf("held against %v, %d without the memory and %d with it", by, alone, with)
+	}
+	asks := map[string]map[string]bool{}
+	for _, a := range w.asked {
+		if pair, known, _ := cutKnown(a.User); strings.Contains(pair, "Newer news") {
+			if asks[a.System+pair] == nil {
+				asks[a.System+pair] = map[string]bool{}
+			}
+			asks[a.System+pair][known] = true
+		}
+	}
+	twice := 0
+	for _, known := range asks {
+		if len(known) == 2 {
+			twice++
+		}
+	}
+	if twice == 0 {
+		t.Error("no pair was read with the same words, with what the memory holds and without")
+	}
+}
+
+// The first pair there is was never read with a memory, so it decides nothing.
+func TestAPairReadWithNothingHeldDecidesNothing(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.open["Aave votes"] = `{"open":[{"question":"Does it pass?","raised":1}]}`
+	w.pairs["Aave votes then Aave closes"] = goesOn(1, "")
+	w.day("Aave votes on it")
+	w.day("Aave closes it now")
+	w.grow()
+	w.say("aave-votes", "aave-closes", store.SaidApart)
+	if s := w.shows().Score; s.Said != 1 || s.Differ != 0 {
+		t.Errorf("the answer says %+v", s)
+	}
+}
+
+// Where the two ways read a pair differently the user's answer says which was
+// right, and nothing on the page says so before there are enough of them.
+func TestTheUsersAnswersDecide(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	h := Held{Open: map[string]Asks{}, Read: map[string]bool{}}
+	goes, not := &Reading{Is: "A", Question: "What next?"}, &Reading{Is: "Z"}
+	kinds := []struct {
+		look Look
+		said store.Said
+	}{
+		// The memory found and read these right.
+		{Look{By: ByLink, Known: goes}, store.SaidOne},
+		{Look{By: ByCloseness, Alone: goes, Known: not}, store.SaidApart},
+		{Look{By: ByNext, Alone: goes}, store.SaidApart},
+		// And this one wrong.
+		{Look{By: ByNext, Alone: goes}, store.SaidOne},
+	}
+	at := 0
+	add := func(l Look, said store.Said) {
+		a, b := fmt.Sprintf("Old story%d", at), fmt.Sprintf("New story%d", at)
+		l.Old, l.New = Story{w.day(a), idOf(a)}, Story{w.day(b), idOf(b)}
+		at++
+		l.At = noon.Add(time.Duration(at) * time.Hour)
+		h.Looks = append(h.Looks, l)
+		w.say(l.Old.Story, l.New.Story, said)
+	}
+	for i := range 16 {
+		add(kinds[i%4].look, kinds[i%4].said)
+	}
+	// Read alike, and answered before it was read: neither decides.
+	add(Look{By: ByCloseness, Alone: goes, Known: goes}, store.SaidOne)
+	add(Look{By: ByLink, Known: goes, Said: store.SaidOne}, store.SaidOne)
+	if err := h.keep(w.Store); err != nil {
+		t.Fatal(err)
+	}
+	if s := w.shows().Score; s.Said != 17 || s.Differ != 16 || s.Verdict != "" || s.Won != 0 || len(s.Found) != 0 || s.Late.Of != 0 {
+		t.Errorf("before there are enough it tells %+v", s)
+	}
+	for range 4 {
+		add(kinds[0].look, kinds[0].said)
+	}
+	if err := h.keep(w.Store); err != nil {
+		t.Fatal(err)
+	}
+	s := w.shows().Score
+	if s.Differ != 20 || s.Won != 16 || s.Verdict != Better || s.Early != (Tally{8, 10}) || s.Late != (Tally{8, 10}) || s.Found[ByNext] != (Tally{4, 8}) {
+		t.Errorf("with enough it says %+v", s)
 	}
 }
 
@@ -260,7 +332,7 @@ func TestAnAskNeverHoldsItsOwnAnswer(t *testing.T) {
 	w.grow()
 	seen := 0
 	for _, a := range w.asked {
-		if _, memory, ok := strings.Cut(a.User, "What is known already."); ok {
+		if _, memory, ok := cutKnown(a.User); ok {
 			seen++
 			if !strings.Contains(memory, "“Aave votes on it”, then “Aave closes it now”: goes on") || strings.Contains(memory, "opens") || strings.Contains(memory, "another matter") {
 				t.Errorf("the memory is given as %s", memory)
@@ -292,42 +364,81 @@ func TestAStoryThatFailsWaitsForTheNextGrowth(t *testing.T) {
 	if err := w.Grow(ctx, stop); !errors.Is(err, context.Canceled) || w.shows().Left != 4 {
 		t.Errorf("stopped after one it gives %v and leaves %d", err, w.shows().Left)
 	}
+	// One the model has no fitting answer for costs that pair alone.
+	w.pairs["Base moves then Base stops"], w.asked = `{"is":"A","raised":0,"answer":0,"open":0,"question":""}`, nil
+	stopped := errors.New("enough")
+	ctx, end := context.WithCancelCause(t.Context())
+	if err := w.Grow(ctx, func() { end(stopped) }); !errors.Is(err, context.Canceled) || w.shows().Left != 3 {
+		t.Errorf("with a pair that has no answer it gives %v and leaves %d", err, w.shows().Left)
+	}
 	w.asked, w.fail = nil, "as its team wrote"
 	if err := w.Grow(t.Context(), func() {}); err == nil || len(w.asked) != failsMost {
 		t.Errorf("with a model that is gone it gives %v after %d asks", err, len(w.asked))
 	}
 }
 
-// The sentences of other people leave the file after 60 days, the questions
+// The sentences of other people and the links to them leave the file after 60
+// days, also those of a story in no pair and with no growth, and the questions
 // stay.
 func TestSentencesAreForgottenAndQuestionsStay(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	w.open["Aave votes"] = `{"open":[{"question":"Does it pass?","raised":1}]}`
-	w.pairs["Aave votes then Aave closes"] = stranged + "/" + goesOn(1, "")
-	w.day("Aave votes on it")
+	w.open["Zora waits"] = `{"open":[{"question":"For whom?","raised":1}]}`
+	w.pairs["Aave votes then Aave closes"] = goesOn(1, "")
+	w.day("Aave votes on it", "Zora waits for one")
 	w.day("Aave closes it now")
 	w.grow()
-	w.days += 61
-	w.day("Base moves on now")
-	w.grow()
+	w.days += 58
+	if err := Forget(w.Store); err != nil {
+		t.Fatal(err)
+	}
+	if body, _ := w.Store.Memory(); !strings.Contains(string(body), "closes it now, as its team") || !strings.Contains(string(body), "https://x.com") {
+		t.Errorf("before its time the file holds %s", body)
+	}
+	w.days += 5
+	if err := Forget(w.Store); err != nil {
+		t.Fatal(err)
+	}
 	body, err := w.Store.Memory()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p := w.shows(); strings.Contains(string(body), "as its team wrote today") != strings.Contains(string(body), "Base moves on now, as") || strings.Contains(string(body), "it, as its team") || len(p.Links) != 1 || p.Links[0].Question != "Does it pass?" {
-		t.Errorf("after 61 days the file holds %s", body)
+	if p := w.shows(); strings.Contains(string(body), "as its team") || strings.Contains(string(body), "https") || len(p.Ask) != 1 || p.Ask[0].Question != "Does it pass?" || len(p.Open) != 2 {
+		t.Errorf("after 63 days the file holds %s", body)
 	}
 }
 
-func TestTheAnswersDecide(t *testing.T) {
+// A damaged file begins anew.
+func TestADamagedMemoryBeginsAnew(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.day("Aave votes on it")
+	for _, body := range []string{"", "{", `{"looks":7}`} {
+		if err := w.Store.KeepMemory([]byte(body)); err != nil {
+			t.Fatal(err)
+		}
+		if w.shows().Left != 1 {
+			t.Errorf("%q leaves %d to read", body, w.shows().Left)
+		}
+		if w.grow(); w.shows().Left != 0 {
+			t.Errorf("%q cannot be grown from", body)
+		}
+	}
+}
+
+func TestTheLineThatDecides(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
 		differ, won int
 		want        string
-	}{{19, 19, ""}, {20, 15, Better}, {20, 14, Leaning}, {20, 10, Same}, {20, 6, Same}, {20, 5, Worse}, {40, 29, Leaning}, {40, 30, Better}} {
-		s := Score{Differ: c.differ, Won: c.won}
-		if s.decide(); s.Verdict != c.want {
+	}{{19, 19, ""}, {20, 15, Better}, {20, 14, Same}, {20, 6, Same}, {20, 5, Worse}, {40, 29, Same}, {40, 30, Better}} {
+		pairs := make([]deciding, c.differ)
+		for i := range c.won {
+			pairs[i].won = true
+		}
+		var s Score
+		if s.decide(pairs); s.Verdict != c.want {
 			t.Errorf("%d of %d right says %q, want %q", c.won, c.differ, s.Verdict, c.want)
 		}
 	}

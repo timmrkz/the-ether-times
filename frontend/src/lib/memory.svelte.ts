@@ -30,12 +30,21 @@ class MemoryState {
     (press === "stop" ? api.stopMemory() : api.growMemory()).catch(failed);
   }
 
-  // say keeps what the user says of a pair, "" for nothing any more.
-  async say(l: MemoryLink, said: Said) {
+  // say keeps what the user says of a pair, "" for nothing any more, one after
+  // the other, so an Undo pressed at once never comes before its answer.
+  say(l: MemoryLink, said: Said) {
+    const before = this.saying;
+    return (this.saying = this.said(before, l, said));
+  }
+  private saying: Promise<unknown> = Promise.resolve();
+
+  private async said(before: Promise<unknown>, l: MemoryLink, said: Said) {
     const key = keyOfLink(l);
     if (said) this.going = [...this.going, key];
-    this.answered = said ? [...this.answered, l] : this.answered.filter((a) => keyOfLink(a) !== key);
+    const others = this.answered.filter((a) => keyOfLink(a) !== key);
+    this.answered = said ? [...others, l] : others;
     try {
+      await before;
       this.now = await api.judgeMemory(l.new.brief, l.new.story, l.old.brief, l.old.story, said);
     } catch (e) {
       this.answered = this.answered.filter((a) => a !== l);

@@ -625,7 +625,13 @@ messages, pull request text, code comments and chat replies.
   Judging or Writing, with no count, its rule sharing the run by the
   units of work of each step. A tab of Today holding a
   story worked on shows the same ring beside its name, with no disc, as
-  the user chose over the rule along the tab's foot. The third is the
+  the user chose over the rule along the tab's foot. While stories of the
+  tab are researched or wait for it, how many stands in that ring, as a
+  place in line does in a row's mark, and the minutes until the last has its
+  drafts stand after the tab's count, as the user asked on 28 December 2026.
+  They come from how long the last 20 researches took, and nothing is said
+  before five ran. They move no name, widen no tab, and are left out where
+  they do not fit. The third is the
   empty draft cards of a story being drafted, which breathe, `.breathing` in `app.css`,
   their opacity falling and coming back as Frame Fairy's waiting places
   do, in place of a rule along each, as the user asked on 17 December
@@ -671,8 +677,12 @@ messages, pull request text, code comments and chat replies.
   restart, a removed row offers itself back, and a narrow window scrolls
   the table under its first column. One tab holds one list, in every page
   with more than one, `Tabs.svelte`, never one under the other on a long
-  page, as the user asked on 24 December 2026. A kind clicked, `KindPill.svelte`,
-  shows that kind alone, the keys are `lib/pagekey.ts`, a search emptied puts
+  page, as the user asked on 24 December 2026. In a column that holds one of
+  a few values, a kind, a health, an answer, a value clicked,
+  `ValuePill.svelte`, shows the rows that say it alone, `health:paused` in
+  the search, two columns at once too, and such a column sorts by the words
+  it shows, so the same stand together, as the user asked on 28 December
+  2026. The keys are `lib/pagekey.ts`, a search emptied puts
   the list back where it stood, `lib/keepscroll.svelte.ts`, and the field
   that takes a paste of links is `AddField.svelte`. What one page
   needs goes into the table, never into a copy: `table.test.ts` fails on
@@ -1058,8 +1068,8 @@ messages, pull request text, code comments and chat replies.
   Problem. A test, `lab.Tests`, goes once it is answered. Beside them it holds
   what is tried in daily use, as the user asked on 28 December 2026: a memory
   of the stories told, whose links are questions, with a page where they say
-  whether a story goes on from another, the act Connect on Today makes. It is
-  proven or goes. Publish is the action that matters.
+  whether a story goes on from another. It grows only while no research runs,
+  and is proven or goes. Publish is the action that matters.
   Removing a story is a product action, not a verdict to record by hand:
   the decision log reads what it means by itself.
 - Everything saves at once. No save buttons on a screen.

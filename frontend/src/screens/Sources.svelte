@@ -18,10 +18,10 @@
   // it stands, as Tim asked on 24 December 2026, and a click on it with
   // Cmd opens its page, see Typed.svelte. A row's trash can, always last,
   // removes the source, and the row says so in its place with Put it
-  // back. A click on a
-  // source's kind shows the sources of that kind alone, kind:forum in the
-  // search, the way Finder searches by kind, and a second click shows
-  // every kind again.
+  // back. A click on a source's kind or its health shows the sources that
+  // say it alone, kind:forum or health:paused in the search, the way Finder
+  // searches by kind, both at once too, and a second click shows every one
+  // again, see ValuePill.svelte.
   //
   // The table, its sort, its columns' widths and a row's Undo, is the
   // app's one, Table.svelte.
@@ -45,15 +45,15 @@
   import Icon from "../components/Icon.svelte";
   import AddField from "../components/AddField.svelte";
   import Info from "../components/Info.svelte";
-  import KindPill from "../components/KindPill.svelte";
   import { api, errorText, type AddedSources, type SourceRow, type SourcesPage } from "../lib/api";
   import { asking } from "../lib/asking";
   import { collecting } from "../lib/collecting.svelte";
   import { finding } from "../lib/finding.svelte";
   import { findShows } from "../lib/finding";
   import { keepScroll } from "../lib/keepscroll.svelte";
+  import { asked, widened } from "../lib/narrow";
   import { pageKey } from "../lib/pagekey";
-  import { actSaid, buttonRoom, wires, columnsOf, numbersSaid, placesSaid, counts, dollars, lastCollected, lifeAct, agoSaid, foundSaid, inView, readsWhen, standing, stats, type LifeAct, type Tab } from "../lib/sources";
+  import { actSaid, buttonRoom, wires, columnsOf, numbersSaid, placesSaid, counts, dollars, lastCollected, lifeAct, agoSaid, healthOf, foundSaid, inView, readsWhen, standing, stats, type LifeAct, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
   import { shows } from "../lib/shows";
   import { Sorting } from "../lib/sorting.svelte";
@@ -61,6 +61,7 @@
   import Table from "../components/Table.svelte";
   import Tabs from "../components/Tabs.svelte";
   import Typed from "../components/Typed.svelte";
+  import ValuePill from "../components/ValuePill.svelte";
   import { toasts } from "../lib/toast.svelte";
 
   let page = $state<SourcesPage | null>(null);
@@ -187,11 +188,15 @@
 
   // An act on a source's life. Add, Bring back and Wire leave the row
   // saying so in its place with Undo. Pause and Resume, each the other's undo, turn
-  // the row's button over in the frame of the click.
+  // the row's button over in the frame of the click. Where that takes the
+  // row off the list, on Failing, which holds no paused source, and while
+  // the search asks for a health, which the row then no longer says, they
+  // leave the row saying so too, so none goes from under the pointer.
   function live(r: SourceRow, act: LifeAct) {
-    if (act === "accept" || act === "bring back" || act === "keep" || act === "wire") {
+    const leaves = !(act === "pause" || act === "resume") || sourcesShow.tab === "failing" || !!asked(typed).values.health;
+    if (leaves) {
       gone = [...gone, { row: r, at: placeOf(r), act, tab: sourcesShow.tab }];
-      const save = { accept: api.acceptSource, "bring back": api.bringBackSource, keep: api.keepSource, wire: api.wireSource }[act];
+      const save = { accept: api.acceptSource, "bring back": api.bringBackSource, keep: api.keepSource, wire: api.wireSource, pause: api.pauseSource, resume: api.resumeSource }[act];
       asks.act(save(r.id)).catch((e) => {
         gone = gone.filter((g) => g.row.id !== r.id);
         failed(e);
@@ -247,6 +252,12 @@
 
   const lifeIcon = { accept: "check", keep: "check", pause: "pause", resume: "play", "bring back": "back", wire: "wire" } as const;
 
+  // Another tab keeps the words typed and the kind asked for, which every
+  // tab has, but not the health: what is paused is on Sources alone.
+  function show(t: Tab) {
+    sourcesShow.tab = t;
+    typed = widened(typed, ["kind"]);
+  }
   const names: [Tab, string][] = [
     ["sources", "Sources"],
     ["suggested", "Suggested"],
@@ -261,7 +272,7 @@
 <section class="page listing" aria-label="Sources" bind:this={here}>
   <div class="bar">
     <span class="tabs">
-      <Tabs tabs={names.map(([value, label]) => ({ value, label, count: page ? tabs[value] : undefined }))} value={sourcesShow.tab} onpick={(t) => (sourcesShow.tab = t)} />
+      <Tabs tabs={names.map(([value, label]) => ({ value, label, count: page ? tabs[value] : undefined }))} value={sourcesShow.tab} onpick={show} />
     </span>
     <!-- The search and Find sources stay together, beside the tabs while
          the search has room for its words and on a row of their own under
@@ -306,7 +317,7 @@
           </div>
         {/each}
       </div>
-      <Table {columns} rows={visible} {keyOf} of={(r) => `source ${r.id}`} {sorting} start={sourcesShow.tab === "retired" ? "moved" : "name"} {left} tall={suggesting} says={suggesting ? "" : numbersSaid} asks={(r) => !suggesting && !!standing(r).more} ontyping={(k) => (typing = k === null ? null : [Number(k), sourcesShow.tab])}>
+      <Table {columns} rows={visible} {keyOf} of={(r) => `source ${r.id}`} {sorting} {typed} start={sourcesShow.tab === "retired" ? "moved" : "name"} {left} tall={suggesting} says={suggesting ? "" : numbersSaid} asks={(r) => !suggesting && !!standing(r).more} ontyping={(k) => (typing = k === null ? null : [Number(k), sourcesShow.tab])}>
         {#snippet room()}
           {#if offers.places}<button class="word" tabindex="-1">Places</button>{/if}
           {#if offers.life}<button class="quiet bin" tabindex="-1"><Icon name="pause" /></button>{/if}
@@ -338,17 +349,13 @@
             <td class="why"><span class="lines">{r.life}</span></td>
             <td class="muted num">{r.moved ? agoSaid(r.moved, now) : "—"}</td>
           {:else}
-            <td class="muted"><KindPill kind={r.kind} bind:typed /></td>
+            <td class="muted"><ValuePill of="kind" value={r.kind} bind:typed /></td>
             <!-- Where the source is in its life and why it failed,
                  behind an info mark that shows while the pointer
                  is on the row, never on hover of the words, see
                  No hover text in CLAUDE.md. -->
             <td class="health {stands.tone}"
-              ><span class="says"
-                ><span class="dot {stands.tone || 'ok'}"></span><span class="words">{stands.words}</span>{#if stands.more}<span class="ask"
-                    ><Info label="About {r.name}" side="left">{stands.more}.</Info></span
-                  >{/if}</span
-              ></td
+              >{#if stands.more}<span class="says">{@render health(r, stands)}<span class="ask"><Info label="About {r.name}" side="left">{stands.more}.</Info></span></span>{:else}{@render health(r, stands)}{/if}</td
             >
             <td class="muted num">{lastCollected(r.checked, now)}</td>
             <td class="n num">{r.items}</td>
@@ -416,6 +423,10 @@
   {/if}
 </section>
 
+{#snippet health(r: SourceRow, stands: ReturnType<typeof standing>)}
+  <ValuePill of="health" value={healthOf(r)} shows={stands.words} dot={stands.tone || "ok"} bind:typed />
+{/snippet}
+
 <style>
 
   /* As many numbers to a row as fit at 12em each, and a card left alone
@@ -460,34 +471,20 @@
     overflow: hidden;
   }
 
-  /* The dot, the words and the info mark in a line, where only the words
-     end in an ellipsis, so the mark that says the rest stays in reach
-     in a narrow column. */
+  /* The health and its info mark in a line, on a row that has one. */
   .health .says {
     display: flex;
     align-items: center;
     height: 20px;
   }
 
-  .health .words {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .health .dot {
-    flex: none;
-    margin-right: 8px;
-    width: 7px;
-    height: 7px;
-  }
-
   /* The info mark after the words, which keeps its room whether it shows
-     or not, so a row the pointer reaches moves nothing. */
+     or not, so a row the pointer reaches moves nothing. It stands past the
+     pill round the words, which reaches 8 px beyond them at most. */
   .health .ask {
     flex: none;
     display: inline-flex;
-    margin-left: 4px;
+    margin-left: 9px;
   }
 
   .health.warn {

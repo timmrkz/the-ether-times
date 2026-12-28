@@ -69,6 +69,13 @@ try {
   const rows = await here.locator("tbody tr").allInnerTexts();
   expect(rows.length === 2 && /A fork is tested[\s\S]*Answered[\s\S]*1 fact/.test(rows[0]) && /A client has a new name[\s\S]*Nothing to ask[\s\S]*none/.test(rows[1]), `the rows say ${JSON.stringify(rows)}`);
 
+  say("A click on what came of a story shows those it came of alone, and Escape every story again, as Tim asked of every table on 28 December 2026");
+  await here.locator("tbody").getByRole("button", { name: "Nothing to ask", exact: true }).click();
+  await here.getByText("A fork is tested").waitFor({ state: "detached" });
+  expect((await here.getByLabel("Find a story").inputValue()) === 'came:"nothing to ask"', "the search does not say what it asks for");
+  await page.keyboard.press("Escape");
+  await here.getByText("A fork is tested").waitFor();
+
   say("What came of them is still there after another page and after the app is opened again");
   await goTo("Sources");
   await goTo("Laboratory");
@@ -89,18 +96,28 @@ try {
   await pair.getByText("How does the vote on the bridge end?").waitFor();
   const told = await pair.innerText();
   expect(/A lender votes on its bridge[\s\S]*How does the vote on the bridge end\?[\s\S]*The lender closes its bridge/.test(told), `the pair says ${JSON.stringify(told)}`);
-  await here.getByText("Every story of the last week is read").waitFor();
+  await here.getByText("Every story is read, and it goes on after each research").waitFor();
 
-  say("An answer counts at once, Undo takes it back, and the link says it in its row");
+  say("An answer counts at once, Undo takes it back, and its row turns it round");
   await button("Goes on").click();
-  await here.getByText("Read as you do: 1 of 1").waitFor();
+  await here.getByText("1 pair answered").waitFor();
   await here.getByText("No pair to answer").waitFor();
   await button("Undo").click();
   await pair.waitFor();
-  await here.getByText("Read as you do").waitFor({ state: "detached" });
+  await here.getByText("1 pair answered").waitFor({ state: "detached" });
   await button("Goes on").click();
-  await button("Links 1").click();
-  await here.locator("tbody tr", { hasText: "Goes on" }).getByText("The lender closes its bridge").waitFor();
+  await button("Answered 1").click();
+  const row = here.locator("tbody tr", { hasText: "The lender closes its bridge" });
+  await row.getByText("Goes on", { exact: true }).waitFor();
+  await row.hover();
+  await row.getByLabel("Another matter").click();
+  await row.getByText("Another matter", { exact: true }).waitFor();
+  await row.getByLabel("Goes on").click();
+  await row.getByText("Goes on", { exact: true }).waitFor();
+
+  say("Stop growing keeps what it read and lets no research begin it again");
+  await button("Stop growing").click();
+  await here.getByText("Every story is read, and it does not grow by itself").waitFor();
 
   say("What a story left open is listed with the story that answered it, after the app is opened again too");
   await page.reload();

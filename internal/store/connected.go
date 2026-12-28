@@ -34,28 +34,45 @@ const (
 
 func pairOf(a, b string) (string, string) { return min(a, b), max(a, b) }
 
-// Said is what the user said of the stories a and b.
-func (d *Data) Said(a, b string) Said {
+// Said is what the user said of the stories a and b, for the running stories
+// Today shows.
+func (d *Data) Said(a, b string) Said { return saidOf(d.Connected, a, b) }
+
+// Say keeps what the user says of a and b in place of what they said before.
+func (d *Data) Say(a, b string, said Said) { d.Connected = saying(d.Connected, a, b, said) }
+
+// JudgedAs is what the user answered of the stories a and b alone, see
+// Data.Judged.
+func (d *Data) JudgedAs(a, b string) Said { return saidOf(d.Judged, a, b) }
+
+// Judge keeps the answer said of a and b in place of the one before.
+func (d *Data) Judge(a, b string, said Said) { d.Judged = saying(d.Judged, a, b, said) }
+
+func saidOf(pairs []Connected, a, b string) Said {
 	a, b = pairOf(a, b)
-	for _, c := range d.Connected {
+	for _, c := range pairs {
 		if c.A == a && c.B == b {
-			if c.Apart {
-				return SaidApart
-			}
-			return SaidOne
+			return c.said()
 		}
 	}
 	return SaidNothing
 }
 
-// Say keeps what the user says of a and b in place of what they said before.
-func (d *Data) Say(a, b string, said Said) {
-	a, b = pairOf(a, b)
-	d.Connected = slices.DeleteFunc(slices.Clone(d.Connected), func(c Connected) bool { return c.A == a && c.B == b })
-	if said != SaidNothing {
-		d.Connected = append(d.Connected, Connected{A: a, B: b, Apart: said == SaidApart})
+func (c Connected) said() Said {
+	if c.Apart {
+		return SaidApart
 	}
-	slices.SortFunc(d.Connected, func(x, y Connected) int { return cmp.Or(cmp.Compare(x.A, y.A), cmp.Compare(x.B, y.B)) })
+	return SaidOne
+}
+
+func saying(pairs []Connected, a, b string, said Said) []Connected {
+	a, b = pairOf(a, b)
+	pairs = slices.DeleteFunc(slices.Clone(pairs), func(c Connected) bool { return c.A == a && c.B == b })
+	if said != SaidNothing {
+		pairs = append(pairs, Connected{A: a, B: b, Apart: said == SaidApart})
+	}
+	slices.SortFunc(pairs, func(x, y Connected) int { return cmp.Or(cmp.Compare(x.A, y.A), cmp.Compare(x.B, y.B)) })
+	return pairs
 }
 
 // Told is a story in a brief, or in the one being made, as the running stories

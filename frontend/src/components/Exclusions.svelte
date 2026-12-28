@@ -52,7 +52,7 @@
   }
 </script>
 
-<Table columns={siteColumns} {rows} {keyOf} {sorting} {left} {before} bare={!!before && rows.length === 0}>
+<Table columns={siteColumns} {rows} {keyOf} {sorting} {typed} {left} {before} bare={!!before && rows.length === 0}>
   {#snippet room()}
     <button class="quiet danger bin" tabindex="-1"><Icon name="trash" /></button>
   {/snippet}

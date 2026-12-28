@@ -36,7 +36,8 @@ func aMemory(t *testing.T, s *EtherTimes, answer stories.Model) (yesterday, toda
 	yesterday = tell(testNow.Add(-24*time.Hour), map[string]string{"vote": "A lender votes on its bridge"})
 	today = tell(testNow, map[string]string{"end": "The lender closes its bridge"})
 	s.remembering.store = st
-	s.remembering.make = func() (*memory.Grower, func(), error) {
+	s.remembering.line = s.researchTurn.takeIdle
+	s.remembering.make = func() (*memory.Grower, error) {
 		return &memory.Grower{Store: st, Model: answer,
 			Embed: func(_ context.Context, texts []string) ([][]float32, error) {
 				points := make([][]float32, len(texts))
@@ -45,8 +46,7 @@ func aMemory(t *testing.T, s *EtherTimes, answer stories.Model) (yesterday, toda
 				}
 				return points, nil
 			},
-			Turn: func(ctx context.Context) (func(), error) { return s.researchTurn.takeBehind(ctx, func(int) {}) },
-		}, func() {}, nil
+		}, nil
 	}
 	s.remembering.refresh()
 	return yesterday, today
@@ -92,5 +92,44 @@ func TestTheMemoryGrowsAndTakesAnAnswer(t *testing.T) {
 	again.remembering.store = s.store.data
 	if m := again.Memory(); !m.Begun || len(m.Links) != 1 {
 		t.Errorf("after a restart it is %+v", m)
+	}
+}
+
+// A growth waits while a research runs, with room for two, and once stopped no
+// research begins another, also after a restart, nor does one that ends while
+// the app quits.
+func TestTheMemoryWaitsForResearchAndStaysStopped(t *testing.T) {
+	s, _, _ := todayWith(t)
+	aMemory(t, s, answersTheVote)
+	s.researchTurn.room = func() int { return 2 }
+	give, err := s.researchTurn.take(t.Context(), func(int) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waits := make(chan struct{}, 1)
+	s.researchTurn.waits = func() { waits <- struct{}{} }
+	s.GrowMemory()
+	<-waits
+	if m := s.Memory(); !m.Running || !m.Waiting || m.Done != 0 {
+		t.Errorf("beside a research it is %+v", m)
+	}
+	if m := s.StopMemory(); m.Begun || !m.Stopping {
+		t.Errorf("stopped it is %+v", m)
+	}
+	s.remembering.runs.Wait()
+	give()
+	s.remembering.after()
+	if m := s.Memory(); m.Running || m.Begun || m.Left != m.Total || m.Left == 0 {
+		t.Errorf("after the next research it is %+v", m)
+	}
+	s.GrowMemory()
+	s.remembering.runs.Wait()
+	if m := s.Memory(); !m.Begun || m.Left != 0 {
+		t.Errorf("pressed for again it is %+v", m)
+	}
+	s.remembering.close()
+	s.remembering.after()
+	if s.Memory().Running {
+		t.Error("a research that ended on the way out began a growth")
 	}
 }
