@@ -456,6 +456,9 @@ func TestTheBuildBeforeGoesBackWhereNoAppIs(t *testing.T) {
 	if !left || len(opened) != 1 || opened[0] != "old" || says(t, s.target) != "old" {
 		t.Errorf("ended %v, opened %v, the app says %q", left, opened, says(t, s.target))
 	}
+	if got := failedBuild(s.folder); got != "" {
+		t.Errorf("a build in the Trash is written down as one that did not start: %q", got)
+	}
 }
 
 // The build before with no trial is the only app there may be, so it goes

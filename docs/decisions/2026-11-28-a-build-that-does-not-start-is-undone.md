@@ -133,8 +133,10 @@ last step writes over.
 
 Since 28 December 2026 the build before opens the build on trial when it
 is opened itself, and ends. It is a whole app in the app's folder, and
-macOS opened it in place of the new one on the user's Mac, how is not
-known. It took the trial for one of another build that was over, removed
+macOS opened it in place of the new one on the user's Mac. What made it
+do so is not known. The log of 24 December 2026 most likely shows it once
+more: after a build went in on Cmd+Q, the build before started first. All
+78 updates by Relaunch in the same logs opened the new build. It took the trial for one of another build that was over, removed
 `update-before` and with it its own bundle, and ran on. Build on this Mac
 then failed on the missing folder, and Relaunch on the missing program.
 Keeping it under a name that is no app's was dropped: the new build

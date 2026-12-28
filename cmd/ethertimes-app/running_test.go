@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"golang.org/x/sys/unix"
+
+	"ethertimes/internal/standin"
 )
 
 // neverWaits is a wait for a holder that is not on its way out, which
@@ -468,6 +470,64 @@ func TestTheProgramUndoesItsBuild(t *testing.T) {
 	}
 	if got, err := os.ReadFile(filepath.Join(appFolder(), foundLock)); err != nil || string(got) != string(leavingApp) {
 		t.Errorf("as it opened the build before, the lock said %q, %v", got, err)
+	}
+}
+
+// The program opened from where the last update set it aside opens the
+// build in its place and ends, on its way out as it does.
+//
+// On the real disk: the program is another process, run from its bundle.
+// Not parallel, since it changes the environment.
+func TestTheProgramSetAsideOpensTheOneInItsPlace(t *testing.T) {
+	awayFromHome(t)
+	target, _ := twoBuilds(t)
+	aside := filepath.Join(appFolder(), beforeDir, filepath.Base(target))
+	bundle(t, aside, "before")
+	itself, err := os.ReadFile(os.Args[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := asTheApp(t)
+	app.Path = filepath.Join(aside, "Contents", "MacOS", "ethertimes-app")
+	if err := standin.Write(app.Path, itself, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeTrial(appFolder(), trial{Version: "0.3.0-main.9", App: target}); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := app.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if tr, on := readTrial(appFolder()); !on || tr.Handed != 1 || tr.Starts != 0 {
+		t.Errorf("on trial %v, %+v, want one hand-over", on, tr)
+	}
+	if got, err := os.ReadFile(filepath.Join(appFolder(), foundLock)); err != nil || string(got) != string(leavingApp) {
+		t.Errorf("as it opened the build in its place, the lock said %q, %v", got, err)
+	}
+}
+
+// A build in its place that macOS does not open this once stays, on trial,
+// and the copy set aside goes on as an open app.
+//
+// On the real disk: the two builds are bundles.
+// Not parallel, since it changes the environment.
+func TestTheBuildBeforeGoesOnWhenTheOtherDoesNotOpen(t *testing.T) {
+	awayFromHome(t)
+	target, _ := twoBuilds(t)
+	aside := filepath.Join(appFolder(), beforeDir, filepath.Base(target))
+	bundle(t, aside, "before")
+	if err := writeTrial(appFolder(), trial{Version: "0.3.0-main.9", App: target}); err != nil {
+		t.Fatal(err)
+	}
+	lock, _ := openCopy(t, appFolder())
+	if leftToTrial(lock, aside, func(string) error { return errors.New("not now") }) {
+		t.Error("it ended with no app open")
+	}
+	if as, _ := whoHolds(appFolder()); as != openApp {
+		t.Errorf("the app goes on and says it is %q", as)
+	}
+	if tr, on := readTrial(appFolder()); !on || tr.Handed != 1 || failedBuild(appFolder()) != "" || says(t, target) != "old" {
+		t.Errorf("on trial %v, %+v, failed %q, in place %q", on, tr, failedBuild(appFolder()), says(t, target))
 	}
 }
 

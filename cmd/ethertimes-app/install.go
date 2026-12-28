@@ -329,12 +329,8 @@ func copyFile(src, dst string, mode os.FileMode) error {
 }
 
 // startInstall starts the step, on its own, so it outlives the app. open
-// is set on Relaunch. The step empties update-before first, so an app that
-// runs from there, see handOver, is told apart before it quits for it.
+// is set on Relaunch.
 func startInstall(target, from, version string, open bool) error {
-	if setAside(appFolder(), target) {
-		return errors.New("this app is the copy the last update set aside, so no update can go in. Quit it, and open The Ether Times from the Applications folder")
-	}
 	exe, err := os.Executable()
 	if err != nil {
 		return err

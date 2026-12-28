@@ -1034,10 +1034,11 @@ as usual. See
 While it is kept, the build before is a whole app with the name of the
 new one, so macOS can open it in the new one's place. It then opens the
 build on trial and ends, `handOver` in `trial.go`, and is known by the
-folder it runs from, never by its version. When that build cannot be
-opened, or two of these did not bring it to say it started, the build
-before goes back in its place. An app that runs from `update-before` all
-the same takes no update, since the step empties that folder first.
+folder it runs from, never by its version. When that build is gone,
+or two of these did not bring it to say it started, the build before goes
+back in its place. An app that runs on from `update-before` all the same
+says on Updates that it cannot update itself, since the step empties that
+folder first.
 
 **Wails unpacks a build beside the app**, in a `wails-update-` folder in
 `/Applications` when the app is there, so moving it into place is a

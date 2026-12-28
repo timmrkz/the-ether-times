@@ -187,6 +187,7 @@ func undo(folder string, stop func(pid int), alone func() (free func(), ok bool)
 	if !ok {
 		return false, errors.New("another copy of the app is open, so the build before was not put back")
 	}
+	_, gone := os.Stat(t.App)
 	if err := putBack(folder, t); err != nil {
 		free()
 		return false, err
@@ -194,6 +195,10 @@ func undo(folder string, stop func(pid int), alone func() (free func(), ok bool)
 	// The build before holds the lock itself as it opens, so it must not
 	// find it held alone.
 	free()
+	// One put in the Trash is not known to fail.
+	if gone != nil {
+		return true, launch(t.App)
+	}
 	return true, errors.Join(writeFailed(folder, t.Version), launch(t.App))
 }
 
@@ -248,25 +253,26 @@ func setAside(folder, app string) bool {
 // was gone. The app opened on 28 December 2026 could then neither build
 // nor put in an update.
 //
-// A build on trial that cannot be opened, or still has not said it started
-// after failedStarts of these, is undone. That also ends two builds
-// opening each other for good. left says whether this copy has to end.
-// With no trial there is nothing to hand over to, and the app goes on.
+// A build on trial that is gone, or still has not said it started after
+// failedStarts of these, is undone. That also ends two builds opening each
+// other for good. left says whether this copy has to end. With no trial
+// there is nothing to hand over to, and with a build that macOS did not
+// open this once the next start tries again: the app goes on from here, and
+// Updates says that it cannot update itself.
 func handOver(folder string, alone func() (free func(), ok bool), launch func(app string) error) (left bool, err error) {
 	t, ok := readTrial(folder)
 	if !ok {
 		return false, nil
 	}
-	if t.Handed < failedStarts {
-		t.Handed++
-		if err = writeTrial(folder, t); err == nil {
-			if err = launch(t.App); err == nil {
-				return true, nil
-			}
-		}
+	if _, err := os.Stat(t.App); err != nil || t.Handed >= failedStarts {
+		return undo(folder, nil, alone, launch)
 	}
-	put, undoErr := undo(folder, nil, alone, launch)
-	return put, errors.Join(err, undoErr)
+	t.Handed++
+	if err := writeTrial(folder, t); err != nil {
+		return false, err
+	}
+	err = launch(t.App)
+	return err == nil, err
 }
 
 // startTrial is the first thing a start does once its log is open, before
@@ -362,14 +368,20 @@ func leftToTrial(lock *folderLock, app string, launch func(app string) error) bo
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "updates").Err(err).Msg("the build on trial could not be counted, opened or put back")
 	}
-	if !left {
+	said := ""
+	// The trial goes on after a hand-over, and ends with an undo.
+	t, on := readTrial(appFolder())
+	switch {
+	case left && on:
+		said = "this is the build before, which the last update set aside, so the build in its place was opened"
+	case left:
+		said = "the build on trial is gone or did not say it started, so the build before it was put back"
+	case setAside(appFolder(), app):
+		said = "this is the build before, which goes on from where the last update set it aside, so it cannot update itself"
+	default:
 		return false
 	}
-	// The trial ends with an undo, and goes on after a hand-over.
-	said := "the build on trial did not say it started, so the build before it was put back"
-	if _, on := readTrial(appFolder()); on {
-		said = "this is the build before, which the last update set aside, so the build in its place was opened"
-	}
-	theLog.line(zerolog.WarnLevel, "updates").Str("build", runningVersion()).Msg(said)
-	return true
+	theLog.line(zerolog.WarnLevel, "updates").Str("build", runningVersion()).
+		Str("trial", t.Version).Int("starts", t.Starts).Int("handed", t.Handed).Msg(said)
+	return left
 }
