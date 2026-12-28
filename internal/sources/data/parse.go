@@ -144,26 +144,47 @@ func parseLlamaOverview(doc []byte) ([]point, error) {
 	return checked(out)
 }
 
-// parseGrowthepie reads growthepie's /v1/metrics/chains/{chain}/{metric}.json:
-// details.timeseries.daily, rows of a time in milliseconds and the values
-// its types name, of which the reader takes "usd" or else "value".
+// growthepieSeries is growthepie's /v1/metrics/chains/{chain}/{metric}.json: a
+// chart's days and, for the transactions of a chain, the hours of the last 14
+// of them.
+type growthepieSeries struct {
+	Details struct {
+		Timeseries struct {
+			Daily  growthepieRows `json:"daily"`
+			Hourly growthepieRows `json:"hourly"`
+		} `json:"timeseries"`
+	} `json:"details"`
+}
+
+// growthepieRows is rows of a time in milliseconds and the values its types
+// name.
+type growthepieRows struct {
+	Types []string    `json:"types"`
+	Data  [][]float64 `json:"data"`
+}
+
+// parseGrowthepie reads the days of a growthepieSeries.
 func parseGrowthepie(doc []byte) ([]point, error) {
-	var v struct {
-		Details struct {
-			Timeseries struct {
-				Daily struct {
-					Types []string    `json:"types"`
-					Data  [][]float64 `json:"data"`
-				} `json:"daily"`
-			} `json:"timeseries"`
-		} `json:"details"`
-	}
+	var v growthepieSeries
 	if err := decode(doc, &v); err != nil {
 		return nil, err
 	}
-	daily := v.Details.Timeseries.Daily
+	return v.Details.Timeseries.Daily.points()
+}
+
+// parseGrowthepieHours reads its hours, none for a chain it gives none of.
+func parseGrowthepieHours(doc []byte) ([]point, error) {
+	var v growthepieSeries
+	if err := decode(doc, &v); err != nil {
+		return nil, err
+	}
+	return v.Details.Timeseries.Hourly.points()
+}
+
+// points is the value "usd" of each row, or else "value".
+func (rows growthepieRows) points() ([]point, error) {
 	at, val := -1, -1
-	for i, t := range daily.Types {
+	for i, t := range rows.Types {
 		switch {
 		case t == "unix":
 			at = i
@@ -172,12 +193,12 @@ func parseGrowthepie(doc []byte) ([]point, error) {
 		}
 	}
 	if at < 0 || val < 0 {
-		return nil, fmt.Errorf("its types %q name no time and value", daily.Types)
+		return nil, fmt.Errorf("its types %q name no time and value", rows.Types)
 	}
-	out := make([]point, 0, len(daily.Data))
-	for _, row := range daily.Data {
-		if len(row) != len(daily.Types) {
-			return nil, fmt.Errorf("a row has %d values for %d types", len(row), len(daily.Types))
+	out := make([]point, 0, len(rows.Data))
+	for _, row := range rows.Data {
+		if len(row) != len(rows.Types) {
+			return nil, fmt.Errorf("a row has %d values for %d types", len(row), len(rows.Types))
 		}
 		ms := row[at]
 		if ms != math.Trunc(ms) || math.Abs(ms) > 1e14 {

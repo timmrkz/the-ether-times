@@ -397,3 +397,40 @@ in it.
   0xde36…e537 "drives ZKsync Era growth", though its own draft said 12 %. The
   angle had asked for the name in the headline. So it asks for it there only
   where who is told made at least half of the change, `madePart`.
+
+## Later: what appeared in the hour it began
+
+On 28 December 2026 the user said: "let's figure out creative ways on finding
+out why data changes on chain." Two weeks held against each other hide who
+moved a number: one contract is one of thousands in either. In the hour the
+number jumped it stands alone, and in seven of eight jumps looked at by hand
+one contract or one account made a fifth or more.
+
+- It is `senders` with other times, no second reader. `jumpIn`, in `hour.go`,
+  finds the hours a chain's transactions jumped in, in the answer of growthepie
+  the course is read from, which has each hour of the last 14 days. Those 6
+  hours are read against the same ones the day before, since every chain has
+  busy hours. Where they name nobody the days are read as before, but not of a
+  node with a pace. Active addresses, and the chains growthepie gives no hours
+  of, Gnosis Chain, Shape, Abstract and BOB, are read by their days alone.
+- A jump has to be 1.3 times the hours before it and the same hours the day
+  before, and what came of it up to the end of the finding a third of the
+  finding's change, or it would explain something else.
+- Each one told, on the days too, is asked about once more, `seenOf` in
+  `appeared.go`: whether its code was there a day, a week and 30 days before,
+  and what came of up to 60 of its transactions. That is known of a contract
+  whatever it is called, so one with no name is worth telling from 15 % of a
+  change once its age is known, those of one age together, and from a third
+  where only its transactions say something.
+- A line says how much of the rise that began then somebody made, never of the
+  week's. What a contract is for, and why anybody called it, is not said.
+- Tried on 12 chains from the cloud, 3 runs each, on moves of 18 to 27
+  December: 8 name somebody, 2 did before. Of Ink it says that two contracts
+  made in those 6 hours took 38 % of the rise of 22 December and that nearly
+  none of their calls moved a token. Looked up block by block, the 8 contracts
+  whose age it told were all made when it says.
+- The nodes of Arbitrum, Mantle and Robinhood Chain keep nothing that old, so
+  there it says no age.
+- The chain is read for a minute at the most, 25 s of it for the blocks of each
+  time.
+- Not in it yet: which coin the calls were after, and the news of that coin.

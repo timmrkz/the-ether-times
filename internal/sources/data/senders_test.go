@@ -23,6 +23,11 @@ import (
 // with the transactions that in gives of a block by its number and time.
 type madeUp struct {
 	in func(n int64, at time.Time) []madeTx
+	// since is when a contract was made or an account sent its first
+	// transaction, for those that were not always there. forgets is a node
+	// that keeps nothing but the newest of either.
+	since   map[string]time.Time
+	forgets bool
 }
 
 // madeTx is a transaction of a madeUp chain: who called what, and the
@@ -81,6 +86,25 @@ func (c madeUp) answer(t testing.TB, body string) string {
 				b["transactions"] = txs
 			}
 			result = b
+		case "eth_getCode", "eth_getTransactionCount":
+			block, _ := a.Params[1].(string)
+			at := madeNewest
+			if block != "latest" {
+				n, _ := strconv.ParseInt(strings.TrimPrefix(block, "0x"), 16, 64)
+				at, _ = c.block(n)
+			}
+			switch {
+			case c.forgets && block != "latest":
+				out = append(out, map[string]any{"id": a.ID, "error": map[string]any{"code": -32000, "message": "missing trie node"}})
+				continue
+			case at.Before(c.since[tag]):
+				result = "0x"
+			// Contracts of the tests are b and c, and all others accounts.
+			case a.Method == "eth_getCode" && !strings.HasPrefix(tag, "0xb") && !strings.HasPrefix(tag, "0xc"):
+				result = "0x"
+			default:
+				result = "0x60"
+			}
 		case "eth_getTransactionReceipt":
 			h, _ := strconv.ParseInt(strings.TrimPrefix(tag, "0x"), 16, 64)
 			_, made := c.block(h >> 8)
@@ -233,7 +257,7 @@ func TestAChainsFindingSaysWhoMadeItsTransactions(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			page, how := readChain(t, madeUp{tc.in}, "txcount", tc.title)
+			page, how := readChain(t, madeUp{in: tc.in}, "txcount", tc.title)
 			if how != "read" || page.URL != "https://fraxscan.com/address/"+account("b", 1) {
 				t.Fatalf("it ended %q with the page %q", how, page.URL)
 			}
@@ -259,7 +283,7 @@ func TestAChainsFindingSaysWhoMadeItsTransactions(t *testing.T) {
 func TestWhoMovedANumberIsSaidForTheDrafts(t *testing.T) {
 	t.Parallel()
 	since := func(added func(n int64) []madeTx) madeUp {
-		return madeUp{func(n int64, at time.Time) []madeTx {
+		return madeUp{in: func(n int64, at time.Time) []madeTx {
 			if at.Before(moveBegan) {
 				return []madeTx{usual(n)}
 			}
@@ -284,8 +308,8 @@ func TestWhoMovedANumberIsSaidForTheDrafts(t *testing.T) {
 			}
 			return txs
 		}), "", []string{
-			"The account 0xa000…0001 sent about 300k transactions, about 40 % of the rise.\nThe account 0xa000…0002 sent about 150k transactions, about ",
-			" of the rise. It gathered tokens from many addresses into one, 0xe000…0005.",
+			"The account 0xa000…0002 sent about 150k transactions, about ",
+			" of the rise. It gathered tokens from many addresses into one, 0xe000…0005.\nAbout 300k transactions, about 62 % of the rise, went to the contract 0xb000…0002. Nearly all of them came from one account, 0xa000…0001. Nearly none of them moved a token.",
 		}, false, "looked up"},
 		{"a small part by nothing with a name", since(func(n int64) []madeTx {
 			txs := []madeTx{{from: account("a", 1), to: account("4", n), input: "0x33334444"}}
@@ -310,11 +334,11 @@ func TestWhoMovedANumberIsSaidForTheDrafts(t *testing.T) {
 		}), "", []string{"The account 0xa000…0001 sent about ", " transactions, about 14 % of the rise. Most of them went to ScanVault (0xb000…0001)."}, false, ""},
 		{"a contract with a name", since(func(n int64) []madeTx {
 			return []madeTx{{from: account("3", n), to: account("b", 1), input: "0x7ccc3ebc"}}
-		}), "", []string{"ScanVault (0xb000…0001) was called by about 300k transactions, nearly all of the rise."}, false, "none"},
+		}), "", []string{"ScanVault (0xb000…0001) was called by about 300k transactions, nearly all of the rise. Nearly none of them moved a token."}, false, "against none"},
 		{"a larger one without a name", since(func(n int64) []madeTx {
 			txs := []madeTx{{from: account("3", n), to: account("b", 1), input: "0x7ccc3ebc"}}
 			for i := range int64(3) {
-				txs = append(txs, madeTx{from: account("5", 10*n+i), to: account("b", 2), input: "0x33334444"})
+				txs = append(txs, madeTx{from: account("5", 10*n+i), to: account("b", 2), input: "0x33334444", odd: true})
 			}
 			return txs
 		}), "", []string{"ScanVault (0xb000…0001)", " of the rise."}, false, "0xb000…0002"},
@@ -329,30 +353,30 @@ func TestWhoMovedANumberIsSaidForTheDrafts(t *testing.T) {
 			return []madeTx{{from: account("3", n), to: account("b", 7), input: "0x33334444"}}
 		}), "", []string{"ScanPool (0xb000…0007) was called by "}, false, "Proxy"},
 		{"a contract with a label", since(func(n int64) []madeTx {
-			return []madeTx{{from: account("3", n), to: account("b", 5), input: "0x33334444"}}
+			return []madeTx{{from: account("3", n), to: account("b", 5), input: "0x33334444", odd: true}}
 		}), "", []string{"Night Market of Lantern (0xb000…0005) was called by "}, false, "nft"},
 		{"a label that is no name", since(func(n int64) []madeTx {
-			return []madeTx{{from: account("3", n), to: account("b", 6), input: "0x33334444"}}
+			return []madeTx{{from: account("3", n), to: account("b", 6), input: "0x33334444", odd: true}}
 		}), "", nil, true, "a.example"},
 		{"a name while Sourcify is down", since(func(n int64) []madeTx {
-			return []madeTx{{from: account("3", n), to: account("b", 1), input: "0x7ccc3ebc"}}
+			return []madeTx{{from: account("3", n), to: account("b", 1), input: "0x7ccc3ebc", odd: true}}
 		}), "https://sourcify.dev/server/v2/contract/", nil, false, ""},
 		{"no name while the labels are down", since(func(n int64) []madeTx {
-			return []madeTx{{from: account("3", n), to: account("b", 2), input: "0x33334444"}}
+			return []madeTx{{from: account("3", n), to: account("b", 2), input: "0x33334444", odd: true}}
 		}), growthepieLabels, nil, false, ""},
 		{"no name while the tokens are down", since(func(n int64) []madeTx {
-			return []madeTx{{from: account("3", n), to: account("b", 2), input: "0x33334444"}}
+			return []madeTx{{from: account("3", n), to: account("b", 2), input: "0x33334444", odd: true}}
 		}), llamaPrices, nil, false, ""},
 		{"a proxy for nobody knows what", since(func(n int64) []madeTx {
-			return []madeTx{{from: account("3", n), to: account("b", 4), input: "0x33334444"}}
+			return []madeTx{{from: account("3", n), to: account("b", 4), input: "0x33334444", odd: true}}
 		}), "", nil, true, "Proxy"},
 		{"a contract with no name", since(func(n int64) []madeTx {
-			return []madeTx{{from: account("3", n), to: account("b", 2), input: "0x33334444"}}
+			return []madeTx{{from: account("3", n), to: account("b", 2), input: "0x33334444", odd: true}}
 		}), "", []string{"In a sample of Fraxtal's blocks from ", "called a contract no source has a name for, 0xb000…0002, "}, true, ""},
 		{"a common token", since(func(n int64) []madeTx {
 			return []madeTx{{from: account("3", n), to: account("c", 7), input: "0x33334444"}}
 		}), "", []string{"called the token frxUSD (0xc000…0007)"}, true, ""},
-		{"moved otherwise", madeUp{func(n int64, _ time.Time) []madeTx { return []madeTx{usual(n)} }}, "", nil, false, ""},
+		{"moved otherwise", madeUp{in: func(n int64, _ time.Time) []madeTx { return []madeTx{usual(n)} }}, "", nil, false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -424,7 +448,7 @@ func TestWalletsEmptiedIntoOneAreTold(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			page, how := readChain(t, madeUp{func(n int64, at time.Time) []madeTx {
+			page, how := readChain(t, madeUp{in: func(n int64, at time.Time) []madeTx {
 				if at.Before(moveBegan) {
 					return []madeTx{usual(n)}
 				}
@@ -485,7 +509,7 @@ func TestAChainThatDidNotMoveSoNamesNobody(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			page, how := readChain(t, madeUp{tc.in}, tc.place, tc.title)
+			page, how := readChain(t, madeUp{in: tc.in}, tc.place, tc.title)
 			if how != tc.want || strings.HasPrefix(page.Title, "Who made") {
 				t.Errorf("it ended %q with the page %q, want %q and none", how, page.Title, tc.want)
 			}
@@ -496,7 +520,7 @@ func TestAChainThatDidNotMoveSoNamesNobody(t *testing.T) {
 // Ethereum's node keeps no receipts of last week, so another is asked.
 func TestReceiptsComeFromANodeThatKeepsThem(t *testing.T) {
 	t.Parallel()
-	c := madeUp{func(n int64, at time.Time) []madeTx {
+	c := madeUp{in: func(n int64, at time.Time) []madeTx {
 		txs := slices.Repeat([]madeTx{usual(n)}, 10)
 		if at.Before(moveBegan) {
 			return txs
@@ -510,13 +534,16 @@ func TestReceiptsComeFromANodeThatKeepsThem(t *testing.T) {
 	}
 }
 
+// noHours is a growthepie that does not answer.
+func noHours(string) ([]byte, error) { return nil, errors.New("down") }
+
 // A page the time ran out on is kept, and the log says it is not whole. Whose
 // the change was is then not known, and it is not said to be nobody's.
 func TestAPageCutShortSaysSoInTheLog(t *testing.T) {
 	t.Parallel()
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
-	a := serveChain(t, madeUp{func(n int64, at time.Time) []madeTx {
+	a := serveChain(t, madeUp{in: func(n int64, at time.Time) []madeTx {
 		if at.Before(moveBegan) {
 			return []madeTx{usual(n)}
 		}
@@ -530,7 +557,7 @@ func TestAPageCutShortSaysSoInTheLog(t *testing.T) {
 		return answers(address)
 	}
 	it := store.Item{Title: "Weekly transactions on Fraxtal up 100 % in a week", At: time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)}
-	if page, how := senders(ctx, breakdownClient(a), "growthepie.com", "txcount", "fraxtal", it, Course{}); how != "read in part" || !strings.Contains(page.page.Text, account("b", 1)) || page.nobody != "" {
+	if page, how := senders(ctx, breakdownClient(a), noHours, "growthepie.com", "txcount", "fraxtal", it, Course{}); how != "read in part" || !strings.Contains(page.page.Text, account("b", 1)) || page.nobody != "" {
 		t.Errorf("it ended %q, nobody %q\n%s", how, page.nobody, page.page.Text)
 	}
 }
@@ -538,10 +565,10 @@ func TestAPageCutShortSaysSoInTheLog(t *testing.T) {
 // Of a node that gives few answers a second half as much is read, or the
 // time is over before anything is said of what the transactions did.
 func TestLessIsReadOfASlowNode(t *testing.T) {
-	c := madeUp{func(n int64, _ time.Time) []madeTx { return slices.Repeat([]madeTx{usual(n)}, 40) }}
+	c := madeUp{in: func(n int64, _ time.Time) []madeTx { return slices.Repeat([]madeTx{usual(n)}, 40) }}
 	ask := nodeAsker(func(_ string, body []byte) ([]byte, error) { return []byte(c.answer(t, string(body))), nil }, "", 0, nil)
 	for pace, want := range map[int]int{0: 1600, 30: 800} {
-		if got := len(sampleOf(ask, chainNode{batch: 5, pace: pace}, 1, 1000).txs); got != want {
+		if got := len(sampleOf(t.Context(), ask, chainNode{batch: 5, pace: pace}, 1, 1000).txs); got != want {
 			t.Errorf("pace %d: it read %d transactions, want %d", pace, got, want)
 		}
 	}
@@ -618,7 +645,7 @@ func TestOnlyTheUsualCallsOfAnAccountAreNamed(t *testing.T) {
 // of what the chain did: here 1 in 15 of the added calls fails.
 func TestASmallOutcomeIsNotTold(t *testing.T) {
 	t.Parallel()
-	c := madeUp{func(n int64, at time.Time) []madeTx {
+	c := madeUp{in: func(n int64, at time.Time) []madeTx {
 		if at.Before(moveBegan) {
 			return []madeTx{usual(n)}
 		}
@@ -637,7 +664,7 @@ func TestASmallOutcomeIsNotTold(t *testing.T) {
 // A few receipts of one of the two times say nothing of what its
 // transactions did, so nothing is told of what changed.
 func TestAFewReceiptsAreNotTold(t *testing.T) {
-	c := madeUp{func(n int64, _ time.Time) []madeTx {
+	c := madeUp{in: func(n int64, _ time.Time) []madeTx {
 		return []madeTx{{from: account("a", n), to: account("b", 1), input: "0x7ccc3ebc", failed: n >= 1000}}
 	}}
 	from := func(first int64, each float64) sampled {
@@ -663,7 +690,7 @@ func TestAFewReceiptsAreNotTold(t *testing.T) {
 			}
 			return node(method, params)
 		}
-		got := outcomesText(ask, func(string) ([]byte, error) { return nil, errors.New("down") }, chainNode{}, from(1, 1), from(5000, 3), said{"transactions", "rise", "more"})
+		got := outcomesText(ask, func(string) ([]byte, error) { return nil, errors.New("down") }, chainNode{}, from(1, 1), from(5000, 3), said{thing: "transactions", moved: "rise", more: "more"})
 		if (got != "") != want {
 			t.Errorf("with %d receipts of the time before it says %q", most, got)
 		}
@@ -710,7 +737,7 @@ func TestATransactionIsSortedByWhatItDid(t *testing.T) {
 // for a rise that many made.
 func TestOneFullBlockNamesNobody(t *testing.T) {
 	t.Parallel()
-	page, how := readChain(t, madeUp{func(n int64, at time.Time) []madeTx {
+	page, how := readChain(t, madeUp{in: func(n int64, at time.Time) []madeTx {
 		if at.Before(moveBegan) {
 			return []madeTx{usual(n)}
 		}
@@ -725,7 +752,7 @@ func TestOneFullBlockNamesNobody(t *testing.T) {
 // change, and transactions of which only that they did something is known.
 func TestWhatSaysNothingIsLeftOut(t *testing.T) {
 	t.Parallel()
-	page, how := readChain(t, madeUp{func(n int64, at time.Time) []madeTx {
+	page, how := readChain(t, madeUp{in: func(n int64, at time.Time) []madeTx {
 		txs := []madeTx{usual(n)}
 		if at.Before(moveBegan) {
 			return txs
@@ -750,7 +777,7 @@ func TestWhatSaysNothingIsLeftOut(t *testing.T) {
 // of a day's, so the page is there though the title says far more.
 func TestNewAccountsAreToldByWhatTheyCalled(t *testing.T) {
 	t.Parallel()
-	page, how := readChain(t, madeUp{func(n int64, at time.Time) []madeTx {
+	page, how := readChain(t, madeUp{in: func(n int64, at time.Time) []madeTx {
 		if at.Before(moveBegan) {
 			return []madeTx{usual(n), {from: account("1", n), to: account("b", 1), input: "0x"}}
 		}
@@ -768,7 +795,7 @@ func TestNewAccountsAreToldByWhatTheyCalled(t *testing.T) {
 func TestWhatFellIsToldBesideWhatRose(t *testing.T) {
 	t.Parallel()
 	bot := func(i int64) madeTx { return madeTx{from: account("a", i), to: account("b", i), input: "0x7ccc3ebc"} }
-	page, how := readChain(t, madeUp{func(n int64, at time.Time) []madeTx {
+	page, how := readChain(t, madeUp{in: func(n int64, at time.Time) []madeTx {
 		if at.Before(moveBegan) {
 			return []madeTx{usual(n), bot(1), bot(1), bot(1)}
 		}
@@ -804,7 +831,7 @@ func TestAOneDayMoveIsHeldAgainstThatDay(t *testing.T) {
 		want   string
 	}{{1, "read"}, {9, "moved otherwise"}} {
 		w := windowsOf(store.Item{}, Course{Shape: CourseDay, Day: day, change: tc.change})
-		page, how := sendersPage(none, ask, chainNodes["mantle"], "Mantle", w, sample(2), sample(4), false, store.Item{Title: "Weekly operations on Mantle up 6 % in a week"})
+		page, how := chainReader{get: none, ask: ask, receipts: ask, c: chainNodes["mantle"]}.sendersPage("Mantle", w, sample(2), sample(4), false, store.Item{Title: "Weekly operations on Mantle up 6 % in a week"})
 		if how != tc.want || how == "read" && !strings.HasPrefix(page.page.Text, "This is about one day, 5 December 2026, which made most of the rise, and not about the whole week. ") {
 			t.Errorf("a day the dashboard has up %v: it ended %q\n%s", tc.change, how, page.page.Text)
 		}
@@ -963,10 +990,10 @@ func FuzzNodeAnswers(f *testing.F) {
 		if ok {
 			_, _ = blockMadeAt(ask, newest, madeFirst)
 		}
-		s := sampleOf(ask, c, 1, 9)
+		s := sampleOf(t.Context(), ask, c, 1, 9)
 		w := windows{now: madeFirst, before: madeFirst, long: week * 24 * time.Hour}
 		// The change a sample shows against nothing, whatever is in it.
-		_, _ = sendersPage(get, ask, c, "X", w, sampled{blocks: 1, each: 1}, repeated(s), false, store.Item{Title: "up 1 % in a week"})
+		_, _ = chainReader{get, ask, ask, c, mined{9, madeNewest}}.sendersPage("X", w, sampled{blocks: 1, each: 1}, repeated(s), false, store.Item{Title: "up 1 % in a week"})
 		if s.blocks > 0 && len(s.txs) != len(s.block) {
 			t.Errorf("%d transactions are of %d blocks", len(s.txs), len(s.block))
 		}
