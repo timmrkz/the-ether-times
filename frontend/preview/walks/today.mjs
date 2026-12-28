@@ -2110,7 +2110,7 @@ try {
   await until(() => document.querySelector(".pane .card")?.classList.contains("on"));
   await settled();
 
-  say("Picking a draft changes its edge and its dot and nothing else, as Tim asked on 22 December 2026: its words are one run of text in every card, which WebKit needs to break its lines at the same places, and the lines stay, the card picked keeps the ground a card has under the pointer, and its headline and blurb show no ground or frame of their own, under the pointer or typed in");
+  say("Picking a draft changes its dot and nothing else, as Tim asked on 22 December 2026, and its edge is of ink only while it is typed in, gone with Escape, as he asked on the 28th: its words are one run of text in every card, which WebKit needs to break its lines at the same places, and the lines stay, the card picked keeps the ground a card has under the pointer, and its headline and blurb show no ground or frame of their own, under the pointer or typed in");
   const cardLook = (n) =>
     page.evaluate((n) => {
       const card = document.querySelectorAll(".pane .card")[n];
@@ -2132,6 +2132,8 @@ try {
         lines: JSON.stringify(lines),
         whole: fields.every((el) => el.childNodes.length === 1 && el.firstChild instanceof Text),
         ground: getComputedStyle(card).backgroundColor,
+        edge: `${getComputedStyle(card).borderTopColor} ${getComputedStyle(card).boxShadow}`,
+        dot: getComputedStyle(card.querySelector(".dot"), "::after").content !== "none",
         fields: fields.map((el) => `${getComputedStyle(el).backgroundColor} ${getComputedStyle(el).boxShadow}`),
       };
     }, n);
@@ -2145,20 +2147,24 @@ try {
   await press("2");
   await until(() => document.querySelectorAll(".pane .card")[1].classList.contains("on"));
   await page.mouse.move(lookAway.x + 4, lookAway.y + lookAway.height + 4);
-  for (const [where, act] of [
-    ["at rest", async () => {}],
-    ["with the headline typed in", () => page.locator(".pane .card.on .headline").click()],
-    ["with the blurb typed in", () => page.locator(".pane .card.on .blurb").click()],
+  const leave = async () => {
+    await press("Escape");
+    await until(() => !document.activeElement?.closest(".pane .card"));
+  };
+  for (const [where, typed, act] of [
+    ["at rest", false, async () => {}],
+    ["with the headline typed in", true, () => page.locator(".pane .card.on .headline").click()],
+    ["after Escape in the headline", false, leave],
+    ["with the blurb typed in", true, () => page.locator(".pane .card.on .blurb").click()],
+    ["after Escape in the blurb", false, leave],
   ]) {
     await act();
     const look = await cardLook(1);
     expect(
-      look.lines === restLook.lines && look.whole && restLook.whole && look.ground === hoverLook.ground && look.fields.every((f) => f === bare),
+      (look.edge !== restLook.edge) === typed && look.dot && !restLook.dot && look.lines === restLook.lines && look.whole && restLook.whole && look.ground === hoverLook.ground && look.fields.every((f) => f === bare),
       `the card picked, ${where}, looks ${JSON.stringify(look)}, not picked ${JSON.stringify(restLook)}, under the pointer ${hoverLook.ground}`,
     );
   }
-  await press("Escape");
-  await until(() => !document.activeElement?.closest(".pane .card"));
   await settled();
   await press("z");
   await until(() => document.querySelector(".pane .card")?.classList.contains("on"));

@@ -1028,7 +1028,8 @@ messages, pull request text, code comments and chat replies.
   in one with nothing written goes straight back to what was open before,
   and Escape in a draft leaves the words whatever lies over them, a tag's
   menu or the @ list, the caret with them, so the next key is Today's, as
-  the user asked on 27 December 2026. The
+  the user asked on 27 December 2026. The ink edge of a draft shows only while
+  it is typed in, and its dot says it is picked, as they asked on the 28th. The
   slash puts the keyboard in the search, on Sources and Settings too,
   and Cmd+1, 2 and 3 go to Brief, Queued and Rejected. The keys are one
   set, as the user chose on 23 December 2026: a button's key is its

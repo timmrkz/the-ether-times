@@ -1120,7 +1120,7 @@
 
   /* A card as the mockup draws it: its name and reading time on top, the
      headline in the face of the headlines, the blurb under it. The one
-     in the brief has an edge of ink, 1.5 px, the others a line. The
+     typed in has an edge of ink, 1.5 px, every other a line. The
      tag's menu and the @ list hang over the card's foot onto what is
      under it, so a draft card does not clip as app.css's cards do. */
   .card {
@@ -1139,9 +1139,15 @@
   }
 
   .card.on {
+    cursor: default;
+  }
+
+  /* The edge says the keyboard is in the card and goes with it, and the dot
+     says which card is picked: an edge that stayed after Escape read as
+     focus, as Tim said on 28 December 2026. */
+  .card:has(.field:focus) {
     border-color: var(--text);
     box-shadow: 0 0 0 0.5px var(--text);
-    cursor: default;
   }
 
   /* A card with words marked is a layer of its own, so the yellow lies
@@ -1152,7 +1158,7 @@
 
   /* The ground of the page's lists, under the pointer and for as long as
      the card is picked, so a press changes nothing that shows but the
-     edge and the dot, and the headline and the blurb typed into have no
+     dot, and the edge once it is typed in, and the headline and the blurb typed into have no
      ground of their own, as Tim asked on 22 December 2026. */
   .card.on,
   .card:not(.waiting):hover {
