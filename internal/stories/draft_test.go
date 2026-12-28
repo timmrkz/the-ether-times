@@ -242,10 +242,21 @@ func TestTheDraftsAfterResearchFollowTheNote(t *testing.T) {
 	if strings.Contains(drafted, "Tim asks for new drafts") || strings.Contains(drafted, "The drafts so far") {
 		t.Errorf("a story with drafts and no note was not drafted afresh:\n%s", drafted)
 	}
+	if err := st.Update(func(d *store.Data) error {
+		d.Tags = append(d.Tags, &store.Tag{ID: 1, Name: "Sky", X: "SkyEcosystem"})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		name, blurb string
 		shown       bool
-	}{{"a name tagged", "@sky " + aBlurb, false}, {"a sentence of his", aBlurb + " It began on Monday.", true}} {
+	}{
+		{"a tag beside the name", "@SkyEcosystem " + aBlurb, false},
+		{"a tag in place of two words", "@SkyEcosystem " + strings.SplitN(aBlurb, " ", 3)[2], false},
+		{"a sentence of his", aBlurb + " It began on Monday.", true},
+		{"a tag and a sentence of his", "@SkyEcosystem " + aBlurb + " It began on Monday.", true},
+	} {
 		if err := st.UpdateBrief(id, func(b *store.Brief) error {
 			s := &b.Stories[0]
 			s.Drafts = append(s.Drafts, store.Draft{Headline: "Sky", Blurb: aBlurb, Round: s.Round})
@@ -259,6 +270,25 @@ func TestTheDraftsAfterResearchFollowTheNote(t *testing.T) {
 		}
 		if got := strings.Contains(drafted, "Tim's own: Sky: "); got != tc.shown {
 			t.Errorf("with %s his card is shown: %v, want %v:\n%s", tc.name, got, tc.shown, drafted)
+		}
+	}
+	// Write always sends the note, so the drafts written for it say nothing of
+	// how they should change, and one he changed since does.
+	for asked, shown := range map[string]bool{note: false, note + " Shorter": true} {
+		if err := st.UpdateBrief(id, func(b *store.Brief) error {
+			s := &b.Stories[0]
+			s.Round++
+			s.Note, s.HandEdit, s.EditOf = asked, nil, nil
+			s.Drafts = append(s.Drafts, store.Draft{Headline: "Sky", Blurb: aBlurb, Round: s.Round, Asked: note})
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, _, err := e.Redraft(context.Background(), id, story, asked); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(drafted, "The drafts so far"); got != shown || !strings.Contains(drafted, "Tim asks for new drafts: "+asked) {
+			t.Errorf("asked %q the drafts before are shown: %v, want %v:\n%s", asked, got, shown, drafted)
 		}
 	}
 }

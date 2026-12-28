@@ -19,7 +19,7 @@ import (
 // a month before. Only its leaders are read, see Leaders.
 type board struct {
 	// Key names the board in a finding's ID, Name in its words, "fees
-	// paid on Ethereum", and Of what its rows are, "protocols".
+	// on Ethereum", and Of what its rows are, "protocols".
 	Key  string
 	Name string
 	Of   string

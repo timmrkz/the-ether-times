@@ -220,23 +220,29 @@ and three more took a page of last year for today's. That is mended here:
 
 - **Research on a story with drafts showed them to the writer.** Its words were "the
   drafts so far", to write others. The writer told their mistakes again, in all six
-  drafts of two stories. Now drafts asked for with no word of the user's are written
-  as the first ones are, from the sources alone. A copy of a draft before is still
-  left out, by Go. The user's own cards are shown as before, but not one where all
-  they did was to tag somebody. Asked in the user's words, "shorter", the drafts
-  before are shown, since that is what the words are about.
+  drafts of two stories. Now they are written from the sources alone, as the
+  first ones are, unless the note changed since the drafts before were written. Write
+  always sends the note, so a note alone says nothing about them. Changed to
+  "shorter", it is about them, and they are shown. A copy of a draft before is still
+  left out, by Go, which may ask up to three times more. The user's own cards are
+  shown as before, but not one where all they did was to tag somebody.
 - **A thread was read backwards.** The items go newest first, and the posts of one
   thread are seconds apart, so "these funds" in the fourth stood after the fifth. The
-  newest day still goes first, and the items of one day stand in the order they were
-  written.
+  newest eight are still the ones read, the newest day first, and those of one day
+  stand in the order they were written.
 - **A page did not say its day.** One of May 2025 was told as today's news. The day a
   page was published is kept with it, `ResearchPage.Day`, and shown where it has one.
   Pages kept before have none.
 - **Sentences the app made about numbers were bent.** See
   [2026-12-12-stories-told-by-numbers.md](2026-12-12-stories-told-by-numbers.md) for
-  the share, the short list and who paid the fees. What a thing is now reads "lists
+  the share, the short list and what the fees are. What a thing is now reads "lists
   the project X in its category Y", since "lists X under Y" became that X is a Y.
 
 What is left is the model's own: a word added, or two matters of one page joined, in
 seven to ten of the 34 drafts of news. Nothing here mends that. The fact check marked
 none of the 16 red.
+
+So what the first evening says of the decision above is this: whole pages without the
+model's notes are not enough. If about a quarter of the drafts of new stories is still
+false with these mended, the proposal is no further change to what the writer reads
+but a check that finds the mistakes. That is the user's to choose.

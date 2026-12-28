@@ -3,6 +3,7 @@ package data
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
@@ -335,9 +336,6 @@ func TestTheListsOfFeesTellOnlyWhatEachProtocolEarned(t *testing.T) {
 	lending := false
 	for _, b := range boards {
 		lending = lending || b.Key == "llama-fees:Lending"
-		if b.Note != llamaFeesNote {
-			t.Errorf("%s does not say who paid the fees", b.Key)
-		}
 		if b.Of != "protocols" || len(b.Rows) == 0 {
 			t.Errorf("%s lists %d %s", b.Key, len(b.Rows), b.Of)
 		}
@@ -439,5 +437,30 @@ func TestAListKeptByAnotherVersionIsAskedForAgain(t *testing.T) {
 	}
 	if k := res.Map.Kept[llamaTagged]; k.Version != llama.version {
 		t.Errorf("the list was kept again as of version %d, want %d", k.Version, llama.version)
+	}
+}
+
+// The fees of a protocol are whatever DefiLlama counts as such, what borrowers
+// pay or the yield holders receive, so a finding says it in DefiLlama's words,
+// as a whole sentence, and never that they were paid.
+func TestAListOfFeesSaysWhatIsCounted(t *testing.T) {
+	t.Parallel()
+	fund := `{"name":"Fund","slug":"fund","category":"RWA","total30d":3e6,"total60dto30d":2e6,"total7d":7e5,"total14dto7d":7e5,"methodology":%s}`
+	for _, c := range []struct{ name, methodology, want string }{
+		{"a sentence", `{"Fees":"The yield its holders receive.\n","Revenue":"A tenth."}`, "What DefiLlama counts as its fees: The yield its holders receive."},
+		{"a dot in a sentence", `{"Fees":"Yield of U.S. Treasuries. Counted daily."}`, "What DefiLlama counts as its fees: Yield of U.S. Treasuries. Counted daily."},
+		{"the first sentence of a long one", `{"Fees":"The yield its holders receive. ` + strings.Repeat("yield ", 60) + `"}`, "What DefiLlama counts as its fees: The yield its holders receive."},
+		{"too long to say whole", `{"Fees":"` + strings.Repeat("yield ", 60) + `"}`, ""},
+		{"none", `null`, ""},
+		{"of another shape", `"yield"`, ""},
+		{"a number", `{"Fees":7}`, ""},
+	} {
+		boards, err := llamaFees([]byte(`{"protocols":[` + fmt.Sprintf(fund, c.methodology) + `]}`))
+		if err != nil || len(boards) != 1 {
+			t.Fatalf("%s: %d boards, %v", c.name, len(boards), err)
+		}
+		if got := boards[0].Rows[0].About; got != c.want || strings.Contains(boards[0].Name, "paid") {
+			t.Errorf("%s: on %q it says %q, want %q", c.name, boards[0].Name, got, c.want)
+		}
 	}
 }

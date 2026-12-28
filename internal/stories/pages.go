@@ -197,7 +197,10 @@ func whole(s store.Story, items map[string]store.Item, pages []store.ResearchPag
 	told := slices.Clone(s.Told())
 	if !DataStory(s, items) {
 		if len(told) > 1 {
-			slices.SortStableFunc(told[1:], func(a, b string) int { return newestDay(read[a].At, read[b].At) })
+			// The newest are picked first, since a model reads only the first of
+			// many, and then those of one day are put in the order they were written.
+			slices.SortStableFunc(told[1:], func(a, b string) int { return read[b].At.Compare(read[a].At) })
+			slices.SortStableFunc(told[1:min(len(told), judgeItems)], func(a, b string) int { return newestDay(read[a].At, read[b].At) })
 		}
 		s.Main = ""
 	}
@@ -291,7 +294,7 @@ func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Sou
 		// report of 28 December 2026.
 		of := ""
 		if !p.At.IsZero() {
-			of = ", of " + p.At.UTC().Format("2 January 2006")
+			of = ", published " + p.At.UTC().Format("2 January 2006")
 		}
 		fmt.Fprintf(&pages, "%d. %s%s%s: %s. %s\n", n, cut(host, 80), of, whose, cut(p.Title, 200), cut(p.Text, pageRunes))
 		if n == 1 && slices.Contains(own, p.URL) {

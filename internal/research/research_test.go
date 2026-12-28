@@ -2388,7 +2388,7 @@ func TestADataStoryReadsWhatMovedItsFindingFirst(t *testing.T) {
 	const told = "Weekly transactions on Fraxtal up 61 % in a week"
 	items := []store.Item{{ID: "f", Kind: "finding", Place: "txcount/fraxtal", URL: "https://www.growthepie.com/fundamentals/transaction-count", Title: told, At: day, Text: "Weekly transactions on Fraxtal: 1.2 million, +61 %."}}
 	s := store.Story{ID: "d", Items: []string{"f"}, Headline: told}
-	const apps = "Fees paid on Fraxtal in the last 7 days: $6,550. The apps with the most: 1. Frax Swap (Dexs, part of Frax Finance), $4,145, $1,723 the week before, +141 %."
+	const apps = "Fees on Fraxtal in the last 7 days: $6,550. The apps with the most: 1. Frax Swap (Dexs, part of Frax Finance), $4,145, $1,723 the week before, +141 %."
 	const others = "Of the 24 other chains it follows, 5 went up by 10 % or more over the same days."
 	breakdown := "https://defillama.com/chain/Fraxtal"
 	var asked []string

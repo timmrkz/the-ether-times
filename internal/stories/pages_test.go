@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -131,12 +132,31 @@ func TestAThreadIsReadFromItsStartAndAPageSaysItsDay(t *testing.T) {
 	s, items = whole(s, items, []store.ResearchPage{old}, nil)
 	text, _ := sourcesText(s, items, nil, false)
 	at := -1
-	for _, want := range []string{"1/ A thief", "He was caught.", "2/ He stole", "3/ He moved these", "4/ His group", "old.example, of 31 March 2025: A thief of last year"} {
+	for _, want := range []string{"1/ A thief", "He was caught.", "2/ He stole", "3/ He moved these", "4/ His group", "old.example, published 31 March 2025: A thief of last year"} {
 		next := strings.Index(text, want)
 		if next <= at {
 			t.Fatalf("%q is not read where it belongs:\n%s", want, text)
 		}
 		at = next
+	}
+}
+
+// Of a story with more posts than a model reads the newest are read, and only
+// then those of one day in the order they were written.
+func TestTheNewestPostsOfALongDayAreRead(t *testing.T) {
+	t.Parallel()
+	page := keptPage("https://news.example/hack", "A bridge is robbed", "It lost 40 million.")
+	items := map[string]store.Item{}
+	s := store.Story{ID: "s", Research: &store.Research{NewsPages: []string{page.Link}, NewsPicked: true}}
+	for i := range 12 {
+		id := fmt.Sprintf("post%02d", i)
+		items[id] = store.Item{ID: id, Kind: "post", URL: "https://posts.example/" + id, Text: "This is " + id + ".", At: day.Add(time.Duration(i) * time.Minute)}
+		s.Items = append(s.Items, id)
+	}
+	s, items = whole(s, items, []store.ResearchPage{page}, nil)
+	text, _ := sourcesText(s, items, nil, false)
+	if newest, older := strings.Index(text, "This is post11."), strings.Index(text, "This is post05."); older < 0 || newest < older || strings.Contains(text, "This is post04.") {
+		t.Errorf("of twelve posts of a day the newest are not read, in their order:\n%s", text)
 	}
 }
 

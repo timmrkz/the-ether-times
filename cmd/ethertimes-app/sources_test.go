@@ -375,7 +375,7 @@ func TestADashboardsRowSaysWhatItsWalkCannotRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := page.Sources[1].Places
-	want := []PlaceFailed{{Name: "The site's index of its places", Why: "api.llama.fi: 502 Bad Gateway"}, {Name: "Weekly fees paid to Aave V3", Why: "it answered 404"}}
+	want := []PlaceFailed{{Name: "The site's index of its places", Why: "api.llama.fi: 502 Bad Gateway"}, {Name: "Weekly fees of Aave V3", Why: "it answered 404"}}
 	if p.Count != 3 || p.Seen != 2 || !slices.Equal(p.Failed, want) || len(p.Unread) != 1 || p.Unread[0] != "Yields" {
 		t.Errorf("the dashboard's places are %+v", p)
 	}

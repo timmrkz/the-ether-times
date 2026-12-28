@@ -101,7 +101,7 @@ var llama = site{
 		"stablecoins": {address: fixedAddress(llamaStableTotal), page: fixedAddress(llamaStablecoinsPage),
 			name: named("Stablecoins on Ethereum"), unit: USD, parse: parseLlamaStablecoins},
 		"fees": {address: fixedAddress(llamaFeesOverview), page: fixedAddress(llamaFeesPage),
-			name: named("Weekly fees paid on Ethereum"), unit: USD, flow: Sum, parse: parseLlamaOverview},
+			name: named("Weekly fees on Ethereum"), unit: USD, flow: Sum, parse: parseLlamaOverview},
 		"dexs": {address: fixedAddress(llamaDexsOverview), page: fixedAddress(llamaDexsPage),
 			name: named("Weekly DEX volume on Ethereum"), unit: USD, flow: Sum, parse: parseLlamaOverview},
 		"fees-list": {address: fixedAddress(llamaFeesOverview), boards: llamaFees,
@@ -122,7 +122,7 @@ var llama = site{
 			board: func(string) string { return "llama-stablecoins" }},
 		"protocol-fees": {address: func(s string) string { return protocolAddress("fees", s) },
 			page: llamaProtocolPage,
-			name: func(n string) string { return "Weekly fees paid to " + n }, unit: USD, flow: Sum, parse: parseLlamaOverview,
+			name: func(n string) string { return "Weekly fees of " + n }, unit: USD, flow: Sum, parse: parseLlamaOverview,
 			split: func(s string) string { return splitAddress("fees", s) }},
 		"protocol-volume": {address: func(s string) string { return protocolAddress("dexs", s) },
 			page: llamaProtocolPage,
@@ -132,7 +132,7 @@ var llama = site{
 	fixed: []store.Place{
 		{Kind: "tvl", Name: "DeFi TVL on Ethereum"},
 		{Kind: "stablecoins", Name: "Stablecoins on Ethereum"},
-		{Kind: "fees", Name: "Fees paid on Ethereum"},
+		{Kind: "fees", Name: "Fees on Ethereum"},
 		{Kind: "dexs", Name: "DEX volume on Ethereum"},
 		{Kind: "tvl-list", Name: "TVL on Ethereum by protocol"},
 		{Kind: "fees-list", Name: "Fees on Ethereum by protocol"},
@@ -292,11 +292,42 @@ func or0(p *float64) float64 {
 	return max(*p, 0)
 }
 
-// llamaFeesNote says who paid a protocol's fees. Without it drafts
-// of 28 December 2026 told that a fund paid the fees its holders had.
-const llamaFeesNote = "The fees of a protocol are what its users paid, not what it paid itself."
+// llamaCounted is what DefiLlama says it counts as the fees of each protocol
+// of its overview, by the protocol's name. Its fees are of many kinds: what
+// borrowers pay Aave, the staking rewards of Lido, and the yield that the
+// holders of BlackRock's BUIDL receive. Told as fees paid, a draft of 28
+// December 2026 had the fund pay them. It is told whole, or its first sentence
+// where it is longer than aboutMost, and never cut.
+func llamaCounted(doc []byte) map[string]string {
+	var v struct {
+		Protocols []struct {
+			Name        string          `json:"name"`
+			Methodology json.RawMessage `json:"methodology"`
+		} `json:"protocols"`
+	}
+	if decode(doc, &v) != nil {
+		return nil
+	}
+	out := map[string]string{}
+	for _, p := range v.Protocols {
+		var m struct{ Fees string }
+		if json.Unmarshal(p.Methodology, &m) != nil {
+			continue
+		}
+		// Whole where that is short enough, since its sentences belong together
+		// and the first of BUIDL's has "U.S. Treasuries" in it.
+		said := sources.Plain(m.Fees, sources.MaxText)
+		if len([]rune(said)) > aboutMost {
+			said = firstSentence(said)
+		}
+		if said = strings.TrimSuffix(said, "."); said != "" {
+			out[p.Name] = "What DefiLlama counts as its fees: " + said + "."
+		}
+	}
+	return out
+}
 
-// llamaFees is the boards of the fees paid on Ethereum: every protocol,
+// llamaFees is the boards of the fees on Ethereum: every protocol,
 // and the protocols of each category with at least categoryLeast of
 // them. No board sums a category: the overview DefiLlama's page of fees
 // on Ethereum is drawn from gives each protocol's totals and no total of
@@ -307,12 +338,16 @@ func llamaFees(doc []byte) ([]board, error) {
 	if err != nil {
 		return nil, err
 	}
-	name := "fees paid on Ethereum"
-	out := []board{{Key: "llama-fees", Name: name, Of: "protocols", Page: llamaFeesPage, Unit: USD, Flow: true, Note: llamaFeesNote, Rows: rows}}
+	counted := llamaCounted(doc)
+	for i := range rows {
+		rows[i].About = counted[rows[i].Name]
+	}
+	name := "fees on Ethereum"
+	out := []board{{Key: "llama-fees", Name: name, Of: "protocols", Page: llamaFeesPage, Unit: USD, Flow: true, Rows: rows}}
 	g := grouped(rows)
 	for _, c := range g.order {
 		if len(g.of[c]) >= categoryLeast {
-			out = append(out, board{Key: "llama-fees:" + c, Name: name + " in " + c, Of: "protocols", Page: llamaFeesPage, Unit: USD, Flow: true, Note: llamaFeesNote, Rows: g.of[c]})
+			out = append(out, board{Key: "llama-fees:" + c, Name: name + " in " + c, Of: "protocols", Page: llamaFeesPage, Unit: USD, Flow: true, Rows: g.of[c]})
 		}
 	}
 	return out, nil

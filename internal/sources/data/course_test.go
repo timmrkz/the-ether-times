@@ -47,12 +47,12 @@ func TestAFindingIsReadWithTheDayThatMadeIt(t *testing.T) {
 			"One day made most of this rise: 18 December 2026, with 10,212, against 2,282 on a usual day of the four weeks before. With a usual day in its place it would be a rise of 20 %. " +
 				"On 18 December 2026 other chains stood far over their usual day too, by growthepie's numbers: Robinhood Chain, 2.52 million against 437k, Base, 1.25 million against 334k, Ink, 19,001 against 8,056, Scroll, 8,612 against 1,725, Linea, 8,423 against 2,907."},
 		{"one day of a protocol", "protocol-fees/titan-builder", "https://defillama.com/protocol/titan-builder",
-			"Weekly fees paid to Titan Builder up 311 % in a week",
+			"Weekly fees of Titan Builder up 311 % in a week",
 			time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC),
 			map[string]string{protocolAddress("fees", "titan-builder"): "llama-summary-titan-builder.json"},
 			"One day made most of this rise: 18 December 2026, with $3.63 million, against $230k on a usual day of the four weeks before. With a usual day in its place it would be a rise of 89 %."},
 		{"one day of a row of a list", "fees-list//Titan Builder", "https://defillama.com/fees/chain/ethereum",
-			"Titan Builder up 236 % in a week in fees paid on Ethereum, far from the rest of the top 20",
+			"Titan Builder up 236 % in a week in fees on Ethereum, far from the rest of the top 20",
 			time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC),
 			map[string]string{protocolAddress("fees", "titan-builder"): "llama-summary-titan-builder.json"},
 			"One day made most of this rise: 18 December 2026, with $3.63 million, against $240k on a usual day of the four weeks before. With a usual day in its place it would be a rise of 51 %."},
@@ -99,9 +99,9 @@ func TestARowOfAListIsReadAsItsProtocol(t *testing.T) {
 		name, place, title, address, answer string
 		pages                               int
 	}{
-		{"on more chains", "fees-list//Aave V3", "Aave V3 up 40 % in a week in fees paid on Ethereum", protocolAddress("fees", "aave-v3"), `{"displayName":"Aave V3","chains":["Ethereum","Base"],"totalDataChart":[[1798070400,5]]}`, 1},
+		{"on more chains", "fees-list//Aave V3", "Aave V3 up 40 % in a week in fees on Ethereum", protocolAddress("fees", "aave-v3"), `{"displayName":"Aave V3","chains":["Ethereum","Base"],"totalDataChart":[[1798070400,5]]}`, 1},
 		{"a place taken", "dexs-kind/Prop AMM/Goliath AMM", "Goliath AMM climbs to 3rd in Prop AMM volume on Ethereum, from 7th", protocolAddress("dexs", "goliath-amm"), `{"displayName":"Goliath AMM","chains":["Ethereum"],"totalDataChart":[[1798070400,5]]}`, 1},
-		{"no slug", "fees-list//../../x", "x up 40 % in a week in fees paid on Ethereum", "", "", 0},
+		{"no slug", "fees-list//../../x", "x up 40 % in a week in fees on Ethereum", "", "", 0},
 	} {
 		a := serve(t)
 		a.instead = func(address string) (int, string, bool) { return 0, tc.answer, address == tc.address }
