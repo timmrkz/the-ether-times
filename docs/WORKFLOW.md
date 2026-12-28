@@ -234,7 +234,8 @@ the same one you run on your Mac, see
   macOS in [BUILD.md](BUILD.md#no-build-warnings-on-macos). Before it,
   **llama** builds and keeps llama-server, only when the cache has none.
 
-A push to `main` runs every job but **macos**. A pull request of docs
+A push to `main` runs every job but **macos**, and **caches** after them,
+which takes away the old copies of main's caches. A pull request of docs
 alone runs only **build**. Every night `mac-nightly.yml` runs on main
 what only a Mac can tell, every Go test and the bundle with the
 hardened runtime, and Run

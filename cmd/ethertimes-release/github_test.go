@@ -41,6 +41,8 @@ type fakeGitHub struct {
 	green    string          // the commit the workflow last passed on
 	issues   map[string]int  // the open issues a workflow opened, by title
 	said     map[int]string  // the comments of an issue or a pull request
+	cached   []cache
+	stuck    map[string]error // what removing a cache of a key says
 	down     bool
 	// What was done, in order, for the tests to read.
 	did []string
@@ -246,6 +248,16 @@ func (f *fakeGitHub) closeIssue(number int, why string) error {
 	return f.failing()
 }
 
+func (f *fakeGitHub) caches(string) ([]cache, error) { return slices.Clone(f.cached), f.failing() }
+
+func (f *fakeGitHub) removeCache(c cache) error {
+	if err := f.stuck[c.key]; err != nil {
+		return err
+	}
+	f.cached = slices.DeleteFunc(f.cached, func(k cache) bool { return k.id == c.id })
+	return f.failing()
+}
+
 // A build is published for main or a pull request only when that
 // channel's history holds its commit. A tag named main, pushed at any
 // commit, reads to GitHub like a push to main.
@@ -342,6 +354,7 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 			"/repos/o/r/issues": `[{"number":20,"title":"Nightly on a Mac failed on main","pull_request":{}},{"number":21,"title":"Nightly on a Mac failed"},` +
 				`{"number":22,"title":"Nightly on a Mac failed on main"}]`,
 			"/repos/o/r/issues/7/comments": `[{"body":"first"},{"body":"<!-- conflicts h m2 -->"}]`,
+			"/repos/o/r/actions/caches":    `{"total_count":1,"actions_caches":[{"id":31,"ref":"refs/heads/main","key":"fuzz-v2-macOS-nightly-9","size_in_bytes":67000000,"created_at":"2026-11-14T10:00:00.123456Z"}]}`,
 			"/stored/3":                    `an entry`,
 		}[r.URL.Path]
 		switch {
@@ -430,6 +443,14 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 	if want := "GET /repos/o/r/issues?creator=github-actions%5Bbot%5D&page=1&per_page=100&state=open"; asked != want {
 		t.Errorf("the open issues were asked for as %q, want %q, only those a workflow opened", asked, want)
 	}
+	cs, err := gh.caches("refs/heads/main")
+	check("the caches main saved", cs, []cache{{id: 31, key: "fuzz-v2-macOS-nightly-9", size: 67000000, created: time.Date(2026, 11, 14, 10, 0, 0, 123456000, time.UTC)}}, err)
+	mu.Lock()
+	asked = heard[len(heard)-1]
+	mu.Unlock()
+	if want := "GET /repos/o/r/actions/caches?page=1&per_page=100&ref=refs%2Fheads%2Fmain&sort=created_at"; asked != want {
+		t.Errorf("the caches were asked for as %q, want %q, only main's", asked, want)
+	}
 	if _, err := gh.compare("x", "y"); !errors.Is(err, errNotFound) {
 		t.Errorf("a compare GitHub had no answer to said %v", err)
 	}
@@ -443,6 +464,7 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 		gh.closeIssue(22, "Done"),
 		gh.rerunFailed(6),
 		gh.startPublish(),
+		gh.removeCache(cache{id: 31}),
 	} {
 		if err != nil {
 			t.Error(err)
@@ -462,6 +484,7 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 		`PATCH /repos/o/r/issues/22 application/json {"state":"closed","state_reason":"completed"}`,
 		`POST /repos/o/r/actions/runs/6/rerun-failed-jobs`,
 		`POST /repos/o/r/actions/workflows/publish.yml/dispatches application/json {"ref":"main"}`,
+		`DELETE /repos/o/r/actions/caches/31`,
 		`POST /repos/o/r/issues application/json {"body":"B","labels":["tests"],"title":"T"}`,
 	}
 	if n, err := gh.newIssue("T", "B", []string{"tests"}); err != nil || n != 23 {

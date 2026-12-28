@@ -61,6 +61,9 @@
 //	ethertimes-release tidy
 //	    take away the entries of pull requests that ended, and what no
 //	    entry reaches any more
+//	ethertimes-release tidy-caches
+//	    for ci.yml on main: take away the Actions caches main saved that
+//	    newer ones took the place of, see caches.go
 //	ethertimes-release failed -workflow W -run URL -commit X -event E
 //	    open the issue that says a scheduled run of W failed on main, or
 //	    add the run to the one that is open, see failed.go
@@ -181,6 +184,8 @@ func main() {
 		err = notPublishedCommand(args, github())
 	case "tidy":
 		err = tidyRelease(github(), time.Now(), os.Stdout)
+	case "tidy-caches":
+		err = tidyCaches(github(), os.Stdout)
 	case "failed":
 		err = failedCommand(args, github(), time.Now(), os.Stdout)
 	case "again":
@@ -216,7 +221,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: ethertimes-release key | build-plan | publish-waiting | publish-next | pack | check | sign | publish | not-published | tidy | failed | again | behind | certificate | fits | self | keep | conflicts | toolchain | carry-libs | bundle, see the head of main.go")
+	fmt.Fprintln(os.Stderr, "usage: ethertimes-release key | build-plan | publish-waiting | publish-next | pack | check | sign | publish | not-published | tidy | tidy-caches | failed | again | behind | certificate | fits | self | keep | conflicts | toolchain | carry-libs | bundle, see the head of main.go")
 	os.Exit(2)
 }
 
