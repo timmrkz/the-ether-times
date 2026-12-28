@@ -398,7 +398,8 @@
         // While one kind is shown, Escape shows every kind again and
         // keeps the words typed, as it does on Sources, and the next one
         // puts away what is open, but no story whose note is still being
-        // written down, since its words would be lost. On an earlier brief
+        // written down: the first Escape ended the dictation, and its words
+        // are to be seen landing. On an earlier brief
         // opened from what research did it goes back to the story left.
         if (kind) today.query = withOnly(today.query, "kind", kind);
         else if (today.previewing) today.preview(false);

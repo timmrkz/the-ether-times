@@ -356,11 +356,15 @@ func (f *Finder) Age() ([]store.Moved, error) {
 		counts[id] = c
 	}
 	var moved []store.Moved
+	// A regulator tells of crypto a few times a month, and the rest is set
+	// aside, which counts as weak: read as a wire it would be one that leads
+	// on to others, where it is what the wires lead to.
+	quiet := func(s store.Source) bool { return f.Kinds[s.Kind].Quiet || sources.Official(s.Address) }
 	// A home the app added by itself, see Field, is retired when its
 	// stories are weak rather than read as a wire: it is a maker's own
 	// site, which Tim never took in, not a wire whose links lead on.
 	err = f.Store.Update(func(d *store.Data) error {
-		moved = d.Age(now, counts, sent, func(k store.SourceKind) bool { return f.Kinds[k].Quiet }, func(s store.Source) bool { return f.Kinds[s.Kind].Paid == "" && s.By != ByField })
+		moved = d.Age(now, counts, sent, quiet, func(s store.Source) bool { return f.Kinds[s.Kind].Paid == "" && s.By != ByField })
 		return nil
 	})
 	return moved, err

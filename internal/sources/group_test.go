@@ -52,7 +52,9 @@ var notTheApp = []string{"appbuild", "hangdump", "maccode", "machotest", "naming
 func TestNoGoroutineTakesTheAppDown(t *testing.T) {
 	t.Parallel()
 	read := 0
-	for _, top := range []string{"../../internal", "../../updates"} {
+	// helds are the functions of each package that recover, by its folder.
+	helds := map[string]map[string]bool{}
+	for _, top := range []string{"../../internal", "../../updates", "../../engine", "../../cmd/ethertimes-app"} {
 		err := filepath.WalkDir(top, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
@@ -67,7 +69,12 @@ func TestNoGoroutineTakesTheAppDown(t *testing.T) {
 				return nil
 			}
 			read++
-			bare, err := bareGoroutines(path, nil)
+			held, ok := helds[filepath.Dir(path)]
+			if !ok {
+				held = heldFunctions(t, filepath.Dir(path))
+				helds[filepath.Dir(path)] = held
+			}
+			bare, err := bareGoroutines(path, nil, held)
 			for _, line := range bare {
 				t.Errorf("%s: a fault on this goroutine closes the app. Recover in it before it does anything, run it in a sources.Group that is waited for, which updates/ and internal/store/ may not, since they are under the sources, or say why not in a comment that starts with \"No recover:\"", line)
 			}
@@ -103,9 +110,15 @@ func TestABareGoroutineIsFound(t *testing.T) {
 		"a recover too deep":       {"go func() { func() { defer func() { _ = recover() }() }(); work() }()", 1},
 		"one that says why":        {"// No recover: it reads nothing.\ngo work()", 0},
 		"a comment about the work": {"// This one works.\ngo work()", 1},
+		"a function that recovers": {"go held(work)", 0},
+		"a method that recovers":   {"a.wg.Go(func() { defer done(); a.held(func() { work() }) })", 0},
+		"work beside it":           {"go func() { a.held(work); work() }()", 1},
+		"work to call it with":     {"go func() { held(work()) }()", 1},
+		"a name taken from it":     {"held := work\ngo held(work)", 1},
+		"a function it only names": {"go func() { failed := func() { work() }; defer func() { _ = recover(); failed() }(); work() }()", 0},
 		"one inside a Group":       {"var wg sources.Group\nwg.Go(func() { go work() })\nwg.Wait()", 1},
 	} {
-		bare, err := bareGoroutines("a.go", "package a\nfunc f() {\n"+c.body+"\n}")
+		bare, err := bareGoroutines("a.go", "package a\nfunc f() {\n"+c.body+"\n}", map[string]bool{"held": true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -115,9 +128,39 @@ func TestABareGoroutineIsFound(t *testing.T) {
 	}
 }
 
+// heldFunctions are the names of the functions and methods of the package in
+// dir that recover before they do anything, so a goroutine that runs one is
+// held. A name two of them share is held only when both recover, since a
+// call says no type.
+func heldFunctions(t *testing.T, dir string) map[string]bool {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := map[string]bool{}
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range f.Decls {
+			if fn, ok := d.(*ast.FuncDecl); ok && fn.Body != nil {
+				before, had := held[fn.Name.Name]
+				held[fn.Name.Name] = recoversFirst(fn.Body) && (before || !had)
+			}
+		}
+	}
+	return held
+}
+
 // bareGoroutines is where the Go file at path, or src when it is given,
-// starts a goroutine nothing recovers.
-func bareGoroutines(path string, src any) ([]string, error) {
+// starts a goroutine nothing recovers. held are the functions of its package
+// that do.
+func bareGoroutines(path string, src any, held map[string]bool) ([]string, error) {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, path, src, parser.ParseComments)
 	if err != nil {
@@ -135,14 +178,42 @@ func bareGoroutines(path string, src any) ([]string, error) {
 		// groups are the names that stand for a Group where the walk is, and
 		// waited those somebody waits for.
 		groups, waited := map[string]bool{}, map[string]bool{}
+		// taken are the names the declaration gives to something of its own,
+		// which are no function of the package's there.
+		taken := map[string]bool{}
 		ast.Inspect(d, func(n ast.Node) bool {
 			if on, ok := n.(*ast.SelectorExpr); ok && on.Sel.Name == "Wait" {
 				if name, ok := on.X.(*ast.Ident); ok {
 					waited[name.Name] = true
 				}
 			}
+			switch n := n.(type) {
+			case *ast.Field:
+				for _, name := range n.Names {
+					taken[name.Name] = true
+				}
+			case *ast.ValueSpec:
+				for _, name := range n.Names {
+					taken[name.Name] = true
+				}
+			case *ast.AssignStmt:
+				for _, to := range n.Lhs {
+					if name, ok := to.(*ast.Ident); ok && n.Tok == token.DEFINE {
+						taken[name.Name] = true
+					}
+				}
+			}
 			return true
 		})
+		isHeld := func(fn ast.Expr) bool {
+			switch fn := fn.(type) {
+			case *ast.Ident:
+				return held[fn.Name] && !taken[fn.Name]
+			case *ast.SelectorExpr:
+				return held[fn.Sel.Name]
+			}
+			return false
+		}
 		ast.Inspect(d, func(n ast.Node) bool {
 			var work ast.Expr
 			switch n := n.(type) {
@@ -183,7 +254,7 @@ func bareGoroutines(path string, src any) ([]string, error) {
 				return true
 			}
 			at := fset.Position(n.Pos())
-			if !recovers(work) && !said[at.Line] {
+			if !recovers(work, isHeld) && !said[at.Line] {
 				bare = append(bare, fmt.Sprintf("%s:%d", at.Filename, at.Line))
 			}
 			return true
@@ -202,14 +273,40 @@ func isGroup(typ ast.Expr) bool {
 	return ok && name.Name == "Group"
 }
 
-// recovers says whether work is a function written in place that defers a
-// recover of its own before it does anything.
-func recovers(work ast.Expr) bool {
+// recovers says whether work is a function that recovers, or one written in
+// place that defers a recover of its own before it does anything, or that
+// leaves all it does to a function that recovers.
+func recovers(work ast.Expr, isHeld func(ast.Expr) bool) bool {
 	lit, ok := work.(*ast.FuncLit)
 	if !ok {
-		return false
+		return isHeld(work)
 	}
-	for _, s := range lit.Body.List {
+	return recoversFirst(lit.Body) || leavesTo(lit.Body, isHeld)
+}
+
+// leavesTo says whether body does nothing but call one function that
+// recovers, beside what it defers.
+func leavesTo(body *ast.BlockStmt, isHeld func(ast.Expr) bool) bool {
+	for i, s := range body.List {
+		if _, ok := s.(*ast.DeferStmt); ok {
+			continue
+		}
+		does, ok := s.(*ast.ExprStmt)
+		if !ok || i != len(body.List)-1 {
+			return false
+		}
+		call, ok := does.X.(*ast.CallExpr)
+		if !ok || !isHeld(call.Fun) {
+			return false
+		}
+		return !slices.ContainsFunc(call.Args, func(arg ast.Expr) bool { return calls(arg) })
+	}
+	return false
+}
+
+// recoversFirst says whether body defers a recover before it does anything.
+func recoversFirst(body *ast.BlockStmt) bool {
+	for _, s := range body.List {
 		if quiet(s) {
 			continue
 		}
@@ -248,11 +345,20 @@ func quiet(s ast.Stmt) bool {
 	default:
 		return false
 	}
-	calls := false
-	ast.Inspect(s, func(n ast.Node) bool {
+	return !calls(s)
+}
+
+// calls says whether n calls anything, but in a function it only writes
+// down.
+func calls(n ast.Node) bool {
+	found := false
+	ast.Inspect(n, func(n ast.Node) bool {
+		if _, ok := n.(*ast.FuncLit); ok {
+			return false
+		}
 		_, ok := n.(*ast.CallExpr)
-		calls = calls || ok
+		found = found || ok
 		return true
 	})
-	return !calls
+	return found
 }

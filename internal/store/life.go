@@ -41,12 +41,12 @@ type Moved struct {
 // Store.SourceCounts and Quiet. A source on probation that was in a brief
 // since its probation began is active, and one that was not after
 // ProbationBriefs briefs is retired. An active source in none of the last
-// QuietBriefs briefs goes back on probation, unless quiet says its kind
-// gives nothing most days and is well all the same, like a series of a
-// dashboard's numbers, kept until the user removes it. wire says a
-// source of weak stories may be a wire, one that costs nothing to read,
-// nil for none. It gives what it moved, for the app's log.
-func (d *Data) Age(now time.Time, counts map[int64]SourceCount, sent []time.Time, quiet func(SourceKind) bool, wire func(Source) bool) []Moved {
+// QuietBriefs briefs goes back on probation, unless quiet says it gives
+// nothing of Ethereum most days and is well all the same, like a series of a
+// dashboard's numbers or a regulator, kept until the user removes it. wire
+// says a source of weak stories may be a wire, one that costs nothing to
+// read, nil for none. It gives what it moved, for the app's log.
+func (d *Data) Age(now time.Time, counts map[int64]SourceCount, sent []time.Time, quiet func(Source) bool, wire func(Source) bool) []Moved {
 	var out []Moved
 	for _, src := range d.Sources {
 		// The newest item of a suggestion was only for Suggested to show.
@@ -55,7 +55,7 @@ func (d *Data) Age(now time.Time, counts map[int64]SourceCount, sent []time.Time
 		}
 		before := *src
 		since, last := src.since(), counts[src.ID].Last
-		if src.Due() && src.State != Wire && (quiet == nil || !quiet(src.Kind)) {
+		if src.Due() && src.State != Wire && (quiet == nil || !quiet(*src)) {
 			if judged, weak := counts[src.ID].weakIn(since); judged >= WeakStories && 2*weak > judged {
 				src.State, src.Since, src.Why = Retired, now, fmt.Sprintf("%d of its last %d stories were not Ethereum or scored lowest", weak, judged)
 				if wire != nil && wire(*src) {
@@ -74,7 +74,7 @@ func (d *Data) Age(now time.Time, counts map[int64]SourceCount, sent []time.Time
 				src.State, src.Since, src.Why = Retired, now, fmt.Sprintf("In none of its %d briefs on probation", ProbationBriefs)
 			}
 		case Active:
-			if quiet != nil && quiet(src.Kind) {
+			if quiet != nil && quiet(*src) {
 				break
 			}
 			if last.After(since) {

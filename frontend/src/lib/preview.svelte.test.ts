@@ -68,7 +68,7 @@ describe("preview", () => {
   test("Post the rest waits for the words of the post, and stops when they are not kept", async () => {
     let done = () => {};
     go.keep = new Promise<void>((ok) => (done = ok));
-    preview.words = preview.reword("b", "X", "mine");
+    preview.waitFor(preview.reword("b", "X", "mine"));
     const posting = preview.postAgain();
     expect(preview.reposting).toBe(true);
     await Promise.resolve();
@@ -80,7 +80,7 @@ describe("preview", () => {
 
     go.keep = Promise.reject(new Error("the disk is full"));
     // As Note says a save that failed, in a toast.
-    preview.words = preview.reword("b", "X", "lost").catch(() => {});
+    preview.waitFor(preview.reword("b", "X", "lost").catch(() => {}));
     await preview.postAgain();
     expect(go.asked).toEqual(["X: mine", "post", "X: lost"]);
     expect(preview.reposting).toBe(false);
@@ -97,7 +97,7 @@ describe("preview", () => {
     let done = () => {};
     go.keep = new Promise<void>((ok) => (done = ok));
     preview.now = made(20, "b");
-    preview.words = preview.reword("b", "X", "mine");
+    preview.waitFor(preview.reword("b", "X", "mine"));
     const posting = preview.postAgain();
     go.shown.now = { brief: "c" };
     done();
@@ -107,11 +107,36 @@ describe("preview", () => {
     go.shown.now = { brief: "b" };
 
     go.keep = Promise.reject(new Error("the disk is full"));
-    preview.words = preview.reword("another", "X", "lost").catch(() => {});
+    preview.waitFor(preview.reword("another", "X", "lost").catch(() => {}));
     preview.now = made(21, "b");
     await preview.postAgain();
     expect(go.asked).toEqual(["X: mine", "X: lost", "post"]);
     go.keep = Promise.resolve();
+  });
+
+  // A field that went mid-dictation still has its last words to come. Post
+  // the rest waits for them, whatever field was opened since, and posts
+  // nothing when they could not be written down.
+  test("Post the rest waits for the words of a field that went, and stops when its dictation broke off", async () => {
+    go.asked.length = 0;
+    preview.now = made(25, "b");
+    let written = (_: string) => {};
+    const left = () => preview.reword("b", "X", new Promise<string>((ok) => (written = ok)));
+    preview.waitFor(left());
+    preview.waitFor(Promise.resolve());
+    expect([preview.coming("b", "X"), preview.coming("c", "X")]).toEqual([true, false]);
+    let posting = preview.postAgain();
+    written("all of it");
+    await posting;
+    expect(go.asked).toEqual(["X: all of it", "post"]);
+    expect(preview.coming("b", "X")).toBe(false);
+
+    preview.waitFor(left().then(() => preview.cut("b")));
+    posting = preview.postAgain();
+    written("half of it");
+    await posting;
+    expect(go.asked).toEqual(["X: all of it", "post", "X: half of it"]);
+    expect(go.toasts.at(-1)).toContain("nothing was posted");
   });
 
   // A field open in the panel says once the last words of a dictation

@@ -43,8 +43,9 @@ const nightTries = 5
 
 // failedLabels are the labels the issue opens with: a failing test is
 // critical, see Priority and size in docs/WORKFLOW.md, and one pull
-// request is the size a fix usually is.
-var failedLabels = []string{"tests", "priority/critical", "size/medium"}
+// request is the size a fix usually is. The nights matter whatever way
+// stories are made.
+var failedLabels = []string{"tests", "priority/critical", "size/medium", "foundation"}
 
 // failedTitle is the issue's title for a workflow, which is how the next
 // failure finds it again.

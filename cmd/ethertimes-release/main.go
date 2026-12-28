@@ -61,6 +61,9 @@
 //	ethertimes-release tidy
 //	    take away the entries of pull requests that ended, and what no
 //	    entry reaches any more
+//	ethertimes-release tidy-caches
+//	    for ci.yml on main: take away the Actions caches main saved that
+//	    newer ones took the place of, see caches.go
 //	ethertimes-release failed -workflow W -run URL -commit X -event E
 //	    open the issue that says a scheduled run of W failed on main, or
 //	    add the run to the one that is open, see failed.go
@@ -83,6 +86,9 @@
 //	    keep the issue of the tools the app ships that are behind their
 //	    newest release, from how scripts/upstream.sh --behind ended and
 //	    what it wrote, see behind.go
+//	ethertimes-release certificate [-team-file F]
+//	    keep the issue of the Developer ID certificate that ends within
+//	    sixty days, as main's published build carries it, see ending.go
 //	ethertimes-release conflicts [-branch B -pushed X]
 //	    for conflicts.yml: comment on each pull request that no longer
 //	    merges into main, in a checkout of main, see conflicts.go
@@ -178,12 +184,16 @@ func main() {
 		err = notPublishedCommand(args, github())
 	case "tidy":
 		err = tidyRelease(github(), time.Now(), os.Stdout)
+	case "tidy-caches":
+		err = tidyCaches(github(), os.Stdout)
 	case "failed":
 		err = failedCommand(args, github(), time.Now(), os.Stdout)
 	case "again":
 		err = againCommand(args, github(), time.Now(), os.Stdout)
 	case "behind":
 		err = behindCommand(args, github(), time.Now(), os.Stdout)
+	case "certificate":
+		err = certificateCommand(args, github(), time.Now(), os.Stdout)
 	case "fits":
 		err = fitsCommand(os.Stdout)
 	case "self":
@@ -211,7 +221,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: ethertimes-release key | build-plan | publish-waiting | publish-next | pack | check | sign | publish | not-published | tidy | failed | again | behind | fits | self | keep | conflicts | toolchain | carry-libs | bundle, see the head of main.go")
+	fmt.Fprintln(os.Stderr, "usage: ethertimes-release key | build-plan | publish-waiting | publish-next | pack | check | sign | publish | not-published | tidy | tidy-caches | failed | again | behind | certificate | fits | self | keep | conflicts | toolchain | carry-libs | bundle, see the head of main.go")
 	os.Exit(2)
 }
 

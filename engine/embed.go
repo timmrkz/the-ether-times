@@ -224,6 +224,7 @@ func (host *modelHost) startEmbed(e *Engine, ctx context.Context, m LocalModel) 
 	host.mu.Unlock()
 
 	loading, cancel := context.WithCancel(ctx)
+	// No recover: it calls the load off.
 	unwatch := context.AfterFunc(down, cancel)
 	up, err := host.launchFor(e, loading, m, embedContext)
 	unwatch()

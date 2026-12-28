@@ -39,8 +39,9 @@ this order, because what happens now comes first:
    has opened its own, see the end of Tests in
    [BUILD.md](BUILD.md#tests). A red run with none gets one.
 2. **Labels.** Every open issue without a priority or a size gets one
-   from the table in [WORKFLOW.md](WORKFLOW.md#priority-and-size). An
-   issue whose facts changed is looked at again, a flaky test seen
+   from the table in [WORKFLOW.md](WORKFLOW.md#priority-and-size), and
+   `foundation` when it matters however stories are made, as said under
+   that table. An issue whose facts changed is looked at again, a flaky test seen
    failing again for example. Every open `feature` is read against Bug
    or feature in [the issue template](../.github/ISSUE_TEMPLATE/issue.md),
    and one that reports something going wrong becomes a `bug`. The user's

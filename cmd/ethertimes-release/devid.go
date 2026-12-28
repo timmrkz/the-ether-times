@@ -107,6 +107,9 @@ type devID struct {
 	// the real ones when nil. Tests hand in their own.
 	now  func() time.Time
 	wait func(time.Duration)
+	// log is where a certificate about to end is said, the run's log when
+	// nil.
+	log io.Writer
 }
 
 // harden is the command.
@@ -311,14 +314,33 @@ func (d devID) signApp(app string) (err error) {
 	}
 	if d.team != "" {
 		own := filepath.Join(app, "Contents", "MacOS", appProgram)
+		var leaf *x509.Certificate
 		for _, code := range append([]string{own}, inner...) {
-			if err := d.signedByTeam(code); err != nil {
+			if leaf, err = d.signedByTeam(code); err != nil {
 				return err
 			}
 		}
+		// Every part is signed with the one certificate, a kept copy
+		// too, see kept.go, so the last says it for all.
+		d.warnOfTheEnd(leaf)
 	}
 	fmt.Printf("Signed %s with the hardened runtime: %d programs and libraries, then the app\n", app, len(inner))
 	return nil
+}
+
+// warnOfTheEnd says in the run's log that the certificate leaf ends soon,
+// see ending.go.
+func (d devID) warnOfTheEnd(leaf *x509.Certificate) {
+	log, at := d.log, d.at
+	if log == nil {
+		log = os.Stdout
+	}
+	if at.IsZero() {
+		at = time.Now()
+	}
+	if said := ending(leaf.NotAfter, at); said != "" {
+		fmt.Fprintf(log, "::warning::%s How to make a new one is in docs/UPDATES.md, The Developer ID.\n", said)
+	}
 }
 
 // signAgain signs once, and once more when only Apple's time-stamp
@@ -372,39 +394,55 @@ func stampLine(err error) string {
 // signedByTeam says whether every architecture of code is signed by a
 // certificate Apple's own authority gave to the team for signing code,
 // the requirement teamRequirement writes for codesign, read from the
-// certificates the signature carries. A Developer ID of another team,
-// or one not Apple's, is refused, and nothing of it is published.
-func (d devID) signedByTeam(code string) error {
+// certificates the signature carries, and which certificate that is. A
+// Developer ID of another team, or one not Apple's, is refused, and
+// nothing of it is published.
+func (d devID) signedByTeam(code string) (*x509.Certificate, error) {
 	data, err := os.ReadFile(code)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	arches, err := certificatesOf(data)
+	if err != nil {
+		return nil, fmt.Errorf("%s %w", code, err)
+	}
+	var leaf *x509.Certificate
+	for _, certs := range arches {
+		if leaf, err = d.byTeam(certs); err != nil {
+			return nil, fmt.Errorf("%s: %w", code, err)
+		}
+	}
+	return leaf, nil
+}
+
+// certificatesOf are the certificates the signature of each architecture
+// of a program carries, one architecture at least.
+func certificatesOf(data []byte) ([][]*x509.Certificate, error) {
 	arches, err := archesOf(data)
 	if err != nil || len(arches) == 0 {
-		return fmt.Errorf("%s is no program: %v", code, err)
+		return nil, fmt.Errorf("is no program: %v", err)
 	}
+	out := make([][]*x509.Certificate, 0, len(arches))
 	for _, a := range arches {
 		blob, err := signatureBlob(a.f, a.data, cmsSlot, cmsMagic)
 		if err != nil || blob == nil {
-			return fmt.Errorf("%s carries no certificate: %v", code, err)
+			return nil, fmt.Errorf("carries no certificate: %v", err)
 		}
 		ders, err := cmsCertificates(blob)
 		if err != nil {
-			return fmt.Errorf("%s: %w", code, err)
+			return nil, fmt.Errorf("carries no certificate that can be read: %w", err)
 		}
 		certs := make([]*x509.Certificate, 0, len(ders))
 		for _, der := range ders {
 			c, err := x509.ParseCertificate(der)
 			if err != nil {
-				return fmt.Errorf("%s carries a certificate that is none: %w", code, err)
+				return nil, fmt.Errorf("carries a certificate that is none: %w", err)
 			}
 			certs = append(certs, c)
 		}
-		if err := d.byTeam(certs); err != nil {
-			return fmt.Errorf("%s: %w", code, err)
-		}
+		out = append(out, certs)
 	}
-	return nil
+	return out, nil
 }
 
 // developerIDApplication is the extension Apple marks a Developer ID
@@ -414,32 +452,42 @@ func (d devID) signedByTeam(code string) error {
 // Developer ID Application certificate.
 var developerIDApplication = asn1.ObjectIdentifier{1, 2, 840, 113635, 100, 6, 1, 13}
 
-// byTeam is nil when one of certs is the team's Developer ID
-// Application certificate, for signing code, and leads through the
-// others to one of the roots.
-func (d devID) byTeam(certs []*x509.Certificate) error {
+// teamCertificate is the team's Developer ID Application certificate
+// among certs.
+func teamCertificate(certs []*x509.Certificate, team string) (*x509.Certificate, error) {
+	for _, c := range certs {
+		if !slices.Contains(c.Subject.OrganizationalUnit, team) {
+			continue
+		}
+		if !slices.ContainsFunc(c.Extensions, func(e pkix.Extension) bool { return e.Id.Equal(developerIDApplication) }) {
+			return nil, fmt.Errorf("its certificate of team %s is no Developer ID Application certificate", team)
+		}
+		return c, nil
+	}
+	return nil, fmt.Errorf("it is signed by no certificate of team %s", team)
+}
+
+// byTeam is the team's Developer ID Application certificate among certs,
+// when it is for signing code and leads through the others to one of the
+// roots, and an error otherwise.
+func (d devID) byTeam(certs []*x509.Certificate) (*x509.Certificate, error) {
+	c, err := teamCertificate(certs, d.team)
+	if err != nil {
+		return nil, err
+	}
 	between := x509.NewCertPool()
 	for _, c := range certs {
 		between.AddCert(c)
 	}
-	for _, c := range certs {
-		if !slices.Contains(c.Subject.OrganizationalUnit, d.team) {
-			continue
-		}
-		if !slices.ContainsFunc(c.Extensions, func(e pkix.Extension) bool { return e.Id.Equal(developerIDApplication) }) {
-			return fmt.Errorf("its certificate of team %s is no Developer ID Application certificate", d.team)
-		}
-		leaf := *c
-		leaf.UnhandledCriticalExtensions = slices.DeleteFunc(slices.Clone(c.UnhandledCriticalExtensions),
-			func(id asn1.ObjectIdentifier) bool { return id.Equal(developerIDApplication) })
-		_, err := leaf.Verify(x509.VerifyOptions{Roots: d.roots, Intermediates: between, CurrentTime: d.at,
-			KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageCodeSigning}})
-		if err != nil {
-			return fmt.Errorf("its certificate of team %s is not Apple's: %w", d.team, err)
-		}
-		return nil
+	leaf := *c
+	leaf.UnhandledCriticalExtensions = slices.DeleteFunc(slices.Clone(c.UnhandledCriticalExtensions),
+		func(id asn1.ObjectIdentifier) bool { return id.Equal(developerIDApplication) })
+	_, err = leaf.Verify(x509.VerifyOptions{Roots: d.roots, Intermediates: between, CurrentTime: d.at,
+		KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageCodeSigning}})
+	if err != nil {
+		return nil, fmt.Errorf("its certificate of team %s is not Apple's: %w", d.team, err)
 	}
-	return fmt.Errorf("it is signed by no certificate of team %s", d.team)
+	return c, nil
 }
 
 // innerCode is what is signed before the app: every library in

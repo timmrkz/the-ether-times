@@ -62,6 +62,7 @@ func (l *leaving) shouldQuit() bool {
 	}
 	l.going = true
 	l.say("going")
+	// No recover: stop has its own, so a fault in it still quits, see main.
 	go func() {
 		l.stop()
 		l.mu.Lock()

@@ -142,7 +142,7 @@ func (c *updating) SetMode(mode string) error {
 		return nil
 	}
 	if !c.loop() {
-		go c.check()
+		go behind("updates", aLook, c.check)
 	}
 	return nil
 }
