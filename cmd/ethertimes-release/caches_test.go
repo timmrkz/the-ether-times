@@ -11,9 +11,10 @@ import (
 
 // The Mac's fuzzing saves its cache once a night, and every push to main
 // saves seven more. After a day of pushes the night's cache is still
-// there, and so is every cache whose key names what it holds, since only
-// the caches a newer one took the place of go. The keys are those the
-// repository had on 28 December 2026.
+// there, with those of the two nights before and no older one, and so is
+// every cache whose key names what it holds, since only the caches a newer
+// one took the place of go. The keys are those the repository had on 28
+// December 2026.
 func TestADayOfPushesLeavesTheNightsCache(t *testing.T) {
 	t.Parallel()
 	gh := &fakeGitHub{}
@@ -23,8 +24,12 @@ func TestADayOfPushesLeavesTheNightsCache(t *testing.T) {
 		gh.cached = append(gh.cached, cache{id: int64(len(gh.cached) + 1), key: key, size: 100_000_000, created: at})
 	}
 	const sum = "b4aa4f14567a27404de0a37604f5eb68a3cf40df189fd8d287a6364858f1276b"
+	for _, night := range []string{"51770023898", "51930660997"} {
+		save("fuzz-v2-macOS-nightly-" + night)
+	}
 	stay := []string{
-		"fuzz-v2-macOS-nightly-52254410231", "go-v2-macos-macOS-" + commitOf(900),
+		"fuzz-v2-macOS-nightly-52093030212", "fuzz-v2-macOS-nightly-52254410231", "fuzz-v2-macOS-nightly-52284138840",
+		"go-v2-macos-macOS-" + commitOf(900),
 		"gomod-Linux-" + sum, "gomod-macOS-" + sum, "node-cache-Linux-x64-npm-" + sum,
 		"llama-macOS-arm64-562317099-2797606116", "llama-macOS-arm64-562317099-2797606117",
 		"llama-macOS-arm64-562317099-2797606118", "llama-macOS-arm64-562317099-2797606119",

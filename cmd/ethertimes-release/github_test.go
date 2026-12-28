@@ -320,6 +320,11 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 			http.Error(w, "no token", http.StatusUnauthorized)
 			return
 		}
+		// The second page of the caches holds one, the first a whole hundred.
+		if r.URL.Path == "/repos/o/r/actions/caches" && r.URL.Query().Get("page") == "1" {
+			_, _ = w.Write([]byte(`{"actions_caches":[` + strings.Repeat(`{"id":30,"key":"k"},`, 99) + `{"id":30,"key":"k"}]}`))
+			return
+		}
 		answer := map[string]string{
 			"/repos/o/r/git/ref/heads/main": `{"object":{"sha":"m2"}}`,
 			"/repos/o/r/commits/abc":        `{"sha":"abcdef"}`,
@@ -444,11 +449,12 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 		t.Errorf("the open issues were asked for as %q, want %q, only those a workflow opened", asked, want)
 	}
 	cs, err := gh.caches("refs/heads/main")
-	check("the caches main saved", cs, []cache{{id: 31, key: "fuzz-v2-macOS-nightly-9", size: 67000000, created: time.Date(2026, 11, 14, 10, 0, 0, 123456000, time.UTC)}}, err)
+	check("how many caches main saved, over two pages", len(cs), 101, err)
+	check("the last of them", cs[len(cs)-1:], []cache{{id: 31, key: "fuzz-v2-macOS-nightly-9", size: 67000000, created: time.Date(2026, 11, 14, 10, 0, 0, 123456000, time.UTC)}}, err)
 	mu.Lock()
 	asked = heard[len(heard)-1]
 	mu.Unlock()
-	if want := "GET /repos/o/r/actions/caches?page=1&per_page=100&ref=refs%2Fheads%2Fmain&sort=created_at"; asked != want {
+	if want := "GET /repos/o/r/actions/caches?page=2&per_page=100&ref=refs%2Fheads%2Fmain&sort=created_at"; asked != want {
 		t.Errorf("the caches were asked for as %q, want %q, only main's", asked, want)
 	}
 	if _, err := gh.compare("x", "y"); !errors.Is(err, errNotFound) {

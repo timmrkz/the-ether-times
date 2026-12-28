@@ -264,10 +264,11 @@ Tests live next to what they test, so `store.go` is tested by
 to main. Its first job, `changes`, reads which files the pull request
 changed, and every other job starts only when what it tests changed, see
 [One way to test](#one-way-to-test). A push to main starts all but
-`macos` and `published`, and `caches` after them. The
-jobs run all at once, after `image`, which the jobs in the CI image wait
-for. A job is its machine, the checkout, the setup every job shares,
-`.github/actions/prepare`, and one make command, the one a person runs:
+`macos` and `published`. The jobs run all at once, after `image`, which
+the jobs in the CI image wait for. A job is its machine, the checkout,
+the setup every job shares, `.github/actions/prepare`, and one make
+command, the one a person runs. Only `caches`, on a push to main, comes
+after the others and tests nothing:
 
 | Job | Machine | Starts for | What it runs |
 | --- | --- | --- | --- |

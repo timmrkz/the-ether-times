@@ -708,15 +708,15 @@ from it. `make install` in a checkout puts a build made on the Mac back
 in `/Applications`, and Updates works again from there. Removing
 `build/team-id.txt` on main sends builds out signed ad hoc again.
 
-The certificate made in December 2026 runs out on 8 January 2028, the date
-Keychain Access shows, and from then on no build is published. From sixty days before,
-every publish warns of it in its log, and the weekly check in
-`security.yml` opens an issue, `ethertimes-release certificate`. Both read
-the day from the certificate itself, the check from main's published
-build, see `cmd/ethertimes-release/ending.go`. A new one is
-made with steps 1 to 4, and the issue closes itself once main has a build
-signed with it. Every signature carries Apple's time stamp, so a
-build signed before then stays good after.
+The certificate runs out on the date Keychain Access shows, which the
+weekly run of `security.yml` says in its log too, and from then on no
+build is published. From sixty days before, every publish warns of it in
+its log, and the weekly run opens an issue, `ethertimes-release
+certificate`. Both read the day from the certificate itself, the weekly
+run from main's published build, see `cmd/ethertimes-release/ending.go`.
+A new one is made with steps 1 to 4, and the issue closes itself once main
+has a build signed with it. Every signature carries Apple's time stamp, so
+a build signed before then stays good after.
 
 The builds are not notarised. Notarising is what lets a downloaded app
 open past Gatekeeper on any Mac. The app downloads its updates itself,

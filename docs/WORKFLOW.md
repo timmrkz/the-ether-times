@@ -209,7 +209,7 @@ request and every push to `main`, as up to eight jobs at the same time,
 so the answer comes back in the time the slowest takes. A first job,
 **changes**, reads which files the pull request changed, and only the
 jobs whose code it changed start: no Go changed, no Go tests, no
-interface changed, no interface tests. Each job runs one make command,
+interface changed, no interface tests. Each of them runs one make command,
 the same one you run on your Mac, see
 [One way to test](BUILD.md#one-way-to-test):
 
