@@ -1857,6 +1857,8 @@ export interface Researching {
   place?: number;
   // How many researches run at once.
   room?: number;
+  // How many seconds one usually takes, once enough have run to say.
+  usual?: number;
   // The research ended and the drafts from it are written.
   drafting?: boolean;
   // The run as it goes, its pages the newest first, the step it is at

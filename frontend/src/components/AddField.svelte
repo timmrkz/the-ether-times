@@ -9,7 +9,7 @@
   import SearchField from "./SearchField.svelte";
   import { addedProblem, oneLine } from "../lib/added";
   import { errorText, type Added } from "../lib/api";
-  import { asked } from "../lib/kindsearch";
+  import { narrowed } from "../lib/narrow";
 
   let {
     typed = $bindable(),
@@ -40,11 +40,11 @@
   // What the last paste of several links added, for Undo.
   let pasted = $state.raw<A | null>(null);
 
-  // A search for a kind, kind:forum, only narrows the rows, as words do,
-  // and adds nothing.
+  // A search for a value, kind:forum or health:paused, only narrows the
+  // rows, as words do, and adds nothing.
   function take() {
     const text = typed.trim();
-    if (!text || adding || asked(text).kind) return;
+    if (!text || adding || narrowed(text)) return;
     adding = true;
     problem = "";
     add(text)

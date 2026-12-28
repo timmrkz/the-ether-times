@@ -10,6 +10,8 @@ const read = vi.hoisted(() => [] as string[]);
 const answers = vi.hoisted(() => [] as (() => void)[]);
 // Why the next reads of Today or of a story fail, "" while they do not.
 const broken = vi.hoisted(() => ({ why: "" }));
+// Answers the presses of Research so far.
+const researched = vi.hoisted(() => [] as (() => void)[]);
 async function answered() {
   for (const answer of answers.splice(0)) answer();
   await Promise.resolve();
@@ -35,6 +37,7 @@ vi.mock("./api", () => ({
     },
     addStory: async () => "own",
     leaveStory: async () => false,
+    research: () => new Promise((done) => researched.push(() => done(today.now))),
     merge: (keep: string, gone: string) => {
       merged.push([keep, gone]);
       return Promise.reject(new Error("only counted"));
@@ -523,5 +526,30 @@ describe("the way back from an earlier brief", () => {
     await today.goTo("24", "y");
     today.take(brief({ brief: "28", view: chosen.view, in_brief: [row("m", "brief"), row("n", "brief")] }));
     expect(at()).toEqual(["28", "n", "brief", "", 0]);
+  });
+});
+
+// Go says a research is done a moment before it answers the press, and the
+// tab took the story in between for one just begun: its minutes jumped up
+// to a whole research, found by the review of 28 December 2026.
+describe("the line of research", () => {
+  const start = "2026-12-28T12:00:00Z";
+  const says = (over: object) => today.heard({ brief: "b", story: "a", fraction: 0, ...over });
+
+  test("a pressed research leaves it once Go says it is done, and is in it again when pressed again", async () => {
+    today.take(brief({}));
+    for (let again = 0; again < 2; again++) {
+      const pressed = today.research("a");
+      expect(today.line).toEqual([{ id: "a", place: 0, since: 0 }]);
+      says({ step: "reading", run: { n: 1, start, pages: [] }, usual: 240 });
+      expect(today.line).toEqual([{ id: "a", place: 0, since: Date.parse(start) }]);
+      says({ fraction: 1, done: true });
+      expect(today.researching).toEqual(["a"]);
+      expect(today.line).toEqual([]);
+      while (researched.length === 0) await Promise.resolve();
+      researched.shift()!();
+      await pressed;
+      expect(today.researching).toEqual([]);
+    }
   });
 });

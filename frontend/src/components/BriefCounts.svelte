@@ -4,18 +4,21 @@
   // is on, and a click on a bar keeps it, as the cards of the open questions
   // on Searches do, the way the user picked on 24 December 2026. Under them
   // the stories of the brief kept, which the cards are counted from. No
-  // number has a colour: what is good is the user's to say. See
+  // number has a colour: what is good is the user's to say. A click on a
+  // kind, an area or a headline kept shows the stories that say it alone,
+  // in the search of the page. See
   // lib/briefquality.ts for the words and internal/quality for the numbers.
   import Info from "./Info.svelte";
   import Stat from "./Stat.svelte";
   import Stats from "./Stats.svelte";
   import Table from "./Table.svelte";
+  import ValuePill from "./ValuePill.svelte";
   import type { BriefQuality } from "../lib/api";
-  import { briefAt, cards, columns, headlineSaid, headOf, kindSaid, toldSaid } from "../lib/briefquality";
+  import { briefAt, cards, columns, headlineSaid, headOf, kindSaid, shownStories, toldSaid } from "../lib/briefquality";
   import { shows } from "../lib/shows";
   import { Sorting } from "../lib/sorting.svelte";
 
-  let { counted, picked, onpick }: { counted: BriefQuality; picked: string; onpick: (id: string) => void } = $props();
+  let { counted, picked, typed = $bindable(), onpick }: { counted: BriefQuality; picked: string; typed: string; onpick: (id: string) => void } = $props();
 
   const briefs = $derived(counted.briefs);
   const at = $derived(briefAt(briefs, picked));
@@ -50,16 +53,16 @@
   {/each}
 </Stats>
 <h2>{headOf(kept)}</h2>
-<Table columns={columns(kept)} rows={kept.stories} keyOf={(s) => s.id} {sorting} left={() => undefined} says="Words changed is of the words of the blurb that went out. Put right is of the sentences the fact check read in every draft of the story.">
+<Table columns={columns(kept)} rows={shownStories(kept.stories, typed)} keyOf={(s) => s.id} {sorting} {typed} left={() => undefined} says="Words changed is of the words of the blurb that went out. Put right is of the sentences the fact check read in every draft of the story.">
   {#snippet room()}{/snippet}
   {#snippet acts()}{/snippet}
   {#snippet cells(s)}
     <td class="name"><span class="line" data-private>{s.headline}</span></td>
-    <td class="muted">{kindSaid(s)}</td>
-    <td class="muted"><span class="line">{s.area || "—"}</span></td>
+    <td class="muted"><ValuePill of="kind" value={kindSaid(s)} bind:typed /></td>
+    <td class="muted">{#if s.area}<ValuePill of="area" value={s.area} bind:typed />{:else}—{/if}</td>
     <td class="muted"><span class="line" data-private>{s.from || "—"}</span></td>
     <td class="muted"><span class="line" data-private>{toldSaid(s, kept) || "—"}</span></td>
-    <td class="muted">{headlineSaid(s) || "—"}</td>
+    <td class="muted">{#if s.edit}<ValuePill of="headline" value={headlineSaid(s)} bind:typed />{:else}—{/if}</td>
     <td class="n num">{s.edit ? `${s.edit.changed} of ${s.edit.words}` : "—"}</td>
     <td class="n num">{s.checked ? `${s.mended} of ${s.checked}` : "—"}</td>
   {/snippet}

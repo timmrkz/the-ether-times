@@ -421,6 +421,8 @@ type EtherTimes struct {
 	// numbers for every research.
 	nodesOnce sync.Once
 	nodes     *http.Client
+	// usual is how long a research usually takes, see research.Usual.
+	usual research.Usual
 	// earlierPoints keeps what the embedding model said of the stories
 	// of earlier briefs, which research compares each story to, so the
 	// next research asks it only about its own story, see stories.Memo.

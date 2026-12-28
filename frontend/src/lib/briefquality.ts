@@ -5,6 +5,7 @@
 // numbers are shown and not judged. See components/BriefCounts.svelte.
 
 import type { BriefMeasure, BriefMeasureKey, BriefPoint, BriefQuality, CountedBrief, CountedStory, StoryKind } from "./api";
+import { asked, says, type Values } from "./narrow";
 import type { Column } from "./table";
 
 const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Europe/Berlin" });
@@ -160,6 +161,14 @@ export const toldSaid = (s: CountedStory, b: CountedBrief): string => (!s.told ?
 
 // How much of the model's words went out: the headline and the blurb.
 export const headlineSaid = (s: CountedStory): string => (!s.edit ? "" : s.edit.headline ? "Kept" : "Changed");
+
+// What a search can ask for of a story, see lib/narrow.ts, and the stories
+// that say it and whose headline, area or source holds the words typed.
+const values: Values<CountedStory> = { kind: kindSaid, area: (s) => s.area, headline: headlineSaid };
+export function shownStories(of: CountedStory[], typed: string): CountedStory[] {
+  const want = asked(typed);
+  return of.filter((s) => says(want, values, s) && [s.headline, s.area, s.from].some((w) => w.toLowerCase().includes(want.words)));
+}
 
 // The table of the stories of the brief kept, which the cards are counted
 // from.
