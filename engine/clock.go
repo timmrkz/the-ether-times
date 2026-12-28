@@ -23,5 +23,6 @@ func (SystemClock) Now() time.Time { return time.Now() }
 
 // AfterFunc calls f once d has passed.
 func (SystemClock) AfterFunc(d time.Duration, f func()) func() bool {
+	// No recover: it is the clock alone, and whoever gives f says why f needs none.
 	return time.AfterFunc(d, f).Stop
 }

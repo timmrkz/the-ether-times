@@ -960,7 +960,7 @@ func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 		// On its way, or asked for with no answer from Ghost, which leaves
 		// open whether it is.
 		if b.Step == istore.StepSending && !b.Stopped {
-			go s.follow(id)
+			go behind("brief", "following a brief on its way", func() { s.follow(id) })
 		}
 		return err
 	})
@@ -1007,6 +1007,7 @@ func (s *EtherTimes) settleShown(t review.Today) {
 // a key for Ghost.
 func (s *EtherTimes) settleSoon(ids []string) {
 	if len(ids) > 0 && s.store.keys.Has(keys.Ghost) {
+		// No recover: settle has its own.
 		go s.settle(ids)
 	}
 }

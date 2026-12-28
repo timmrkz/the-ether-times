@@ -325,6 +325,7 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 		_, moving := trace.Start(ctx, "move the sources on")
 		moving.End(c.age())
 		looked := make(chan struct{})
+		// No recover: field has its own.
 		go func() {
 			defer close(looked)
 			c.field(ctx)

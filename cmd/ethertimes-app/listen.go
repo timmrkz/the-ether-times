@@ -454,13 +454,14 @@ func (f *EtherTimes) Listen(who string) (int, error) {
 	}
 	every := cmp.Or(l.every, listenEvery)
 	quiet := cmp.Or(l.quiet, listenQuiet)
+	// No recover: write has its own, and says how the recording ended.
 	l.running.Go(func() {
 		l.write(r, dir, every, quiet)
 		// The speech model it heard with is loaded afresh, which gives back
 		// the memory its passes took, see KeepSpeech.
 		f.keeping.ask()
 	})
-	l.running.Go(func() { l.measure(r) })
+	l.running.Go(func() { behind("listen", "the level of a recording", func() { l.measure(r) }) })
 	_, opens := trace.Start(r.ctx, "open the microphone")
 	err = l.asks().may()
 	asking := time.Since(r.started).Round(time.Millisecond)
@@ -486,7 +487,9 @@ func (f *EtherTimes) Listen(who string) (int, error) {
 	r.line(zerolog.InfoLevel).Dur("starting", time.Since(r.started).Round(time.Millisecond)).Dur("asking", asking).Msg("recording for a report")
 	r.sound("start", r.mic.chime(startSound))
 	if _, system := r.mic.(*systemMicrophone); system {
-		l.running.Go(func() { describeDevices(r, &l.audio) })
+		l.running.Go(func() {
+			behind("listen", "looking at the microphone and the speakers", func() { describeDevices(r, &l.audio) })
+		})
 	}
 	return r.id, nil
 }
@@ -1223,13 +1226,15 @@ func (m *systemMicrophone) chime(sound []float32) <-chan bool {
 func (m *systemMicrophone) stop() {
 	m.sounds.halt()
 	m.running.Go(func() {
-		// The speakers are opened on the context, so it is freed last.
-		m.sounds.wait()
-		m.audio.Lock()
-		defer m.audio.Unlock()
-		m.dev.Uninit()
-		_ = m.ctx.Uninit()
-		m.ctx.Free()
+		behind("listen", "letting go of the microphone", func() {
+			// The speakers are opened on the context, so it is freed last.
+			m.sounds.wait()
+			m.audio.Lock()
+			defer m.audio.Unlock()
+			m.dev.Uninit()
+			_ = m.ctx.Uninit()
+			m.ctx.Free()
+		})
 	})
 }
 

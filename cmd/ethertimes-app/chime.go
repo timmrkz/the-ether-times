@@ -76,6 +76,7 @@ func chimePair(notes ...float64) []float32 {
 // sound logs the sound of dictation named what once it has played, and
 // nothing when it was not played.
 func (r *recording) sound(what string, played <-chan bool) {
+	// No recover: it waits for the sound and says that it played.
 	r.running.Go(func() {
 		if <-played {
 			r.line(zerolog.DebugLevel).Str("sound", what).
@@ -153,14 +154,16 @@ func (c *chimes) chime(sound []float32) <-chan bool {
 	go func() {
 		defer c.playing.Done()
 		defer close(over)
-		if before != nil {
-			<-before
-		}
-		<-c.live
-		c.mu.Lock()
-		picked := c.picked
-		c.mu.Unlock()
-		played <- picked && c.play(sound)
+		behind("listen", "a sound of dictation", func() {
+			if before != nil {
+				<-before
+			}
+			<-c.live
+			c.mu.Lock()
+			picked := c.picked
+			c.mu.Unlock()
+			played <- picked && c.play(sound)
+		}, func(any) { played <- false })
 	}()
 	return played
 }
