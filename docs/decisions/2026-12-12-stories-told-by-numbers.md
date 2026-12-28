@@ -1084,9 +1084,12 @@ The user on 28 December 2026, on Coin Metrics' count: "If you can hopefully
 verify and think this is reliable, then let's please build this."
 
 - **It is right about the level and the month, not about a day.** Checked on
-  28 December: every day since Ethereum began is there, 4,169 with no gap,
-  and what moved in less what moved out makes the change of the day on all
-  but three days since 2019. CryptoQuant's own count stands 4.6 % lower and
+  28 December: every day since Ethereum began is there, 4,169 with no gap.
+  Of the 2,918 days since 2019, what moved in less what moved out is off from
+  the change of the day by over 1,000 ETH on 279, by over 5,000 on 11 and by
+  over 50,000 on 3: 1 October, 27 October and 4 November 2026, the last by
+  146,231 ETH. The gaps of 2026 add 202,212 ETH together, so they did not
+  make its lows. CryptoQuant's own count stands 4.6 % lower and
   turns in the same months. DefiLlama's sum of 12 exchanges moves with it
   over 30 days, 0.82 of 1. Which addresses are an exchange's is each
   counter's own work, so two never give the same number, and Coin Metrics

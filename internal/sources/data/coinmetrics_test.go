@@ -45,7 +45,7 @@ func TestCoinMetricsTellsWhenLittleETHIsLeftOnExchanges(t *testing.T) {
 	if it.Title != "ETH on the exchanges Coin Metrics counts falls back under 15 million ETH" || it.Section != "protocol" || it.Quiet {
 		t.Errorf("told %q in %s, quiet %v", it.Title, it.Section, it.Quiet)
 	}
-	if want := "ETH on the exchanges Coin Metrics counts was 15 million ETH on 14 November 2026. A year before: 17.9 million ETH, -16 %. The lowest since February 2016."; !strings.HasPrefix(it.Text, want) {
+	if want := "ETH on the exchanges Coin Metrics counts was 14,986,444 ETH on 14 November 2026. A year before: 17.9 million ETH, -16 %. The lowest since February 2016."; !strings.HasPrefix(it.Text, want) {
 		t.Errorf("says %q, want it to start with %q", it.Text, want)
 	}
 	if it.URL != coinmetricsPage {

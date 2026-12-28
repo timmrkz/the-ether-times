@@ -1386,9 +1386,9 @@ func TestOnlyThePlanClosesAQuestion(t *testing.T) {
 }
 
 // One page is enough where it is the regulator's own, as a specification's
-// is, and a news site on the same rule takes a second one. A link a story's
-// own page gives to the regulator is read though it names nothing of the
-// story, as its number alone says little.
+// is, and a news site on the same rule takes a second one. But a link a story's
+// own page gives to an authority is not about the story for that alone, as one
+// to a repository is: an article on a vote of Aave links to a rate decision.
 func TestARegulatorsPageIsTheSource(t *testing.T) {
 	t.Parallel()
 	const item = "https://wire.example/pools"
@@ -1401,9 +1401,12 @@ func TestARegulatorsPageIsTheSource(t *testing.T) {
 		if got := st.settled([]int{1}); got != want {
 			t.Errorf("a fact of %s settles a question: %v, want %v", link, got, want)
 		}
-		if got := st.cited(store.Lead{Link: link, From: item}); got != want {
-			t.Errorf("%s, linked by the story's own page, is cited: %v, want %v", link, got, want)
+		if st.cited(store.Lead{Link: link, From: item}) {
+			t.Errorf("%s, linked by the story's own page, counts as about the story unread", link)
 		}
+	}
+	if st := (&state{own: map[string]bool{item: true}}); !st.cited(store.Lead{Link: "https://github.com/aave/aave-v4", From: item}) {
+		t.Error("a repository the story's own page links to no longer counts as about the story")
 	}
 }
 

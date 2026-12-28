@@ -270,78 +270,20 @@ func TestARegulatorsItemsAreSetAsideByTheirWords(t *testing.T) {
 }
 
 // A regulator does not always say what the matter has to do with crypto: the
-// SEC's charge over a blockchain fund's kickbacks of 21 December 2026 named
-// neither, and two wires that did linked to it the day after. An item about
-// crypto that links to it brings it back, into its own story, and one it
-// linked to first is never set aside. One Tim rejected stays where he left it.
-func TestNewsOfCryptoBringsARegulatorsItemBack(t *testing.T) {
+// end of a price rule on 18 December 2026 named nothing of it, and was news
+// for tokenized stocks. An item about crypto that links to its page keeps it
+// from being set aside, and one that says nothing of crypto does not.
+func TestNewsOfCryptoVouchesForARegulatorsItem(t *testing.T) {
 	t.Parallel()
-	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
-	st := openStore(t, now)
 	page := func(id string) string { return "https://www.sec.gov/newsroom/press-releases/" + id }
-	said := func(id, title string) store.Item {
-		return store.Item{ID: id, Source: 1, URL: page(id), Title: title, At: now, Kind: "article"}
-	}
-	told := func(id, title, of string) store.Item {
-		return store.Item{ID: id, Source: 2, URL: "https://wire.example/" + id, Title: title, Links: []string{of}, At: now.Add(time.Hour), Kind: "article"}
-	}
-	id := withItems(t, st, now,
-		said("2026-137", "SEC Charges Broad Street Capital Markets, Its CEO, and Head Trader in $68 Million Fraud Scheme"),
-		said("2026-138", "SEC Charges a Whiskey Company With Inflating Its Revenue"),
-		said("2026-136", "SEC Rescinds Regulation NMS Rules 611 and 610(e)"),
-		told("rule", "Tokenized stocks gain as the SEC drops its price rule", page("2026-136")),
-		said("2026-139", "SEC Charges an Adviser With Late Reports"))
-	j := &model{judge: func(string) string { return judgement("protocol", 3) }}
-	e := &Editor{Store: st, Model: j.ask}
-	storyOf := func(item string) store.Story {
-		t.Helper()
-		b, err := st.Brief(id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, s := range b.Stories {
-			if slices.Contains(s.Items, item) {
-				return s
-			}
-		}
-		t.Fatalf("%s is in no story", item)
-		return store.Story{}
-	}
-	if _, err := e.Run(context.Background(), nil); err != nil {
-		t.Fatal(err)
-	}
-	for item, want := range map[string]bool{"2026-136": false, "2026-137": true, "2026-138": true, "2026-139": true} {
-		if s := storyOf(item); s.Aside != want {
-			t.Errorf("%s set aside %v, want %v", item, s.Aside, want)
-		}
-	}
-	rejected := storyOf("2026-139").ID
-	if err := st.UpdateBrief(id, func(b *store.Brief) error {
-		for i := range b.Stories {
-			if b.Stories[i].ID == rejected {
-				b.Stories[i].State = store.StateReject
-			}
-		}
-		b.Items = append(b.Items,
-			told("etf", "Blockchain ETF fraud: the SEC says kickbacks were paid in crypto", page("2026-137")),
-			told("late", "A crypto adviser filed late, the SEC says", page("2026-139")),
-			// A wire that says nothing of crypto vouches for nothing.
-			told("barrels", "Whiskey maker inflated its revenue", page("2026-138")))
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.Run(context.Background(), nil); err != nil {
-		t.Fatal(err)
-	}
-	if s := storyOf("2026-137"); s.Aside || !slices.Contains(s.Items, "etf") || s.Score != 3 {
-		t.Errorf("the charge is in %+v, want it in one story with the wire's item, judged", s)
-	}
-	if s := storyOf("2026-138"); !s.Aside {
-		t.Error("the whiskey company came back, though nothing about crypto links to it")
-	}
-	if s := storyOf("2026-139"); !s.Aside || s.State != store.StateReject {
-		t.Errorf("the story Tim rejected is %+v, want it as he left it", s)
+	b := &store.Brief{Items: []store.Item{
+		{ID: "rule", URL: page("2026-136"), Title: "SEC Rescinds Regulation NMS Rules 611 and 610(e)"},
+		{ID: "whiskey", URL: page("2026-138"), Title: "SEC Charges a Whiskey Company With Inflating Its Revenue"},
+		{ID: "stocks", URL: "https://wire.example/1", Title: "Tokenized stocks gain as the SEC drops its price rule", Links: []string{page("2026-136")}},
+		{ID: "barrels", URL: "https://wire.example/2", Title: "Whiskey maker inflated its revenue", Links: []string{page("2026-138")}},
+	}}
+	if got, want := setAside(b, meanings{}), map[string]bool{"whiskey": true}; !maps.Equal(got, want) {
+		t.Errorf("set aside %v, want %v", got, want)
 	}
 }
 

@@ -15,6 +15,8 @@ func TestOfficial(t *testing.T) {
 		"https://www.esma.europa.eu/rss.xml":                                                              true,
 		"https://www.mas.gov.sg/news/x":                                                                   true,
 		"https://www.gov.uk/government/news/x":                                                            true,
+		"https://treasury.gov.au/x":                                                                       true,
+		"https://pay.gov.cc/x":                                                                            false,
 		"https://gov.uniswap.org/t/x/1":                                                                   false,
 		"https://gov.optimism.io/t/x/1":                                                                   false,
 		"https://sec.gov.example.com/x":                                                                   false,

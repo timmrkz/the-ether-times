@@ -1121,13 +1121,15 @@ func called(term string) bool {
 }
 
 // cited says an item's own page links to the lead and it is at the
-// source, a repository, a specification, an authority's page, a forum or a
-// dashboard: a source rarely names the story told of it. Its links to other news are
-// what the site wants read next. The links of a finding's dashboard are
+// source, a repository, a specification, a forum or a dashboard: a
+// source rarely names the story told of it. Its links to other news are
+// what the site wants read next. An authority's page is held to naming the
+// story: an article on a coin links to a rate decision or a tax form too. The links of a finding's dashboard are
 // the other rows of its lists, and cite nothing.
 func (st *state) cited(lead store.Lead) bool {
-	near := closeness(KindOf(lead.Link))
-	return st.own[lead.From] && !st.findings[lead.From] && (near == 4 || near == 5)
+	kind := KindOf(lead.Link)
+	near := closeness(kind)
+	return st.own[lead.From] && !st.findings[lead.From] && (near == 4 || near == 5) && kind != KindOfficial
 }
 
 // names says text names term: the term's words stand in text as whole

@@ -274,13 +274,14 @@ func (m meanings) about(it store.Item, worded bool) bool {
 
 // The other checks do not hold for what a regulator says on its own site,
 // sources.Official. Its source gives a few items a day, so it vouches for
-// them all, its statements have a title and no text, and one of the examples
-// of crypto is rules for it, which any regulator's rules are like. But a regulator names what a rule is about, so the words
+// them all, its statements can be a title and no text, and one of the
+// examples of crypto is rules for it, which any regulator's rules are like.
+// But a regulator names what a rule is about in its first lines, so the words
 // alone say it, tried on the 96 entries of six feeds, see
 // docs/decisions/2026-12-28-news-from-the-regulators.md. What it does not
-// name, others may: the SEC's charge over the kickbacks of a blockchain fund
-// said nothing of crypto, and two items about crypto linked to it the day
-// after. So an item about crypto that links to a page vouches for it.
+// name, others may: an item about crypto grouped with it that links to its
+// page vouches for it. One of a later Collect does not bring it back: that
+// item's own story tells the news, and research follows its link.
 
 // silent says the item is a regulator's and names nothing of crypto.
 func silent(it store.Item) bool { return sources.Official(it.URL) && !CryptoWords(it) }
@@ -299,41 +300,6 @@ func linkedByCrypto(b *store.Brief) map[string]bool {
 	}
 	delete(out, "")
 	return out
-}
-
-// vouchedLater is the regulators' items of b that were set aside and that an
-// item about crypto links to by now, by ID, as the news of what a regulator
-// did comes after it did it. One in a story Tim touched stays as he left it.
-func vouchedLater(b *store.Brief) map[string]bool {
-	aside := map[string]bool{}
-	for _, s := range b.Stories {
-		if s.Aside && len(s.Items) == 1 && !b.Touched(s.ID) {
-			aside[s.Items[0]] = true
-		}
-	}
-	var out, linked map[string]bool
-	for _, it := range b.Items {
-		if !aside[it.ID] || !sources.Official(it.URL) {
-			continue
-		}
-		if linked == nil {
-			out, linked = map[string]bool{}, linkedByCrypto(b)
-		}
-		if linked[PageKey(it.URL)] {
-			out[it.ID] = true
-		}
-	}
-	return out
-}
-
-// letIn makes each story of b that set one of these items aside a story like
-// any other.
-func letIn(b *store.Brief, vouched map[string]bool) {
-	for i, s := range b.Stories {
-		if s.Aside && len(s.Items) == 1 && vouched[s.Items[0]] {
-			b.Stories[i].Aside = false
-		}
-	}
 }
 
 // setAside is the items of b in no story that are not about crypto: a

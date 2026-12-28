@@ -30,11 +30,13 @@ have misread them in four ways:
   it, and settle no question alone.
 
 Counted by their words, with the agencies' own names for crypto added, 14
-of the 96 name crypto. Read by hand, two that do not are about it: the
-SEC's charge of 21 December over the kickbacks of a blockchain fund, and
-the end of a price rule on 18 December, which the wires told as news for
-tokenized stocks.
-Two wires linked to the first the day after.
+of the 96 name crypto. Read by hand, more are about it and do not say so in
+what the feed gives. The CFTC's 20 entries are titles alone, and its approval
+of an exchange built on a blockchain, on 16 November, is called "Statement on
+American Innovation and the Future of Market Infrastructure". The SEC's
+charge of 21 December over the kickbacks of a blockchain fund, and the end
+of a price rule on 18 December, which the wires told as news for tokenized
+stocks, name nothing of it either.
 
 ## Five simulations
 
@@ -82,29 +84,50 @@ place to go if a regulator is ever read in another way than by a feed.
 
 ```
 internal/collect  Picked: the seven feeds, once in every folder
+                  lede: a title alone gets the first lines of its page
 internal/sources  Official(link): .gov, .gov.<country>, .europa.eu
 internal/stories  silent: official and no word of crypto, set aside
                   linkedByCrypto: unless an item about crypto links to it
-                  vouchedLater: also when that item comes days after
 internal/research KindOfficial, as close to the source as a specification
 internal/discover Age leaves an official source as it is
 ```
 
-The words alone decide, with no embedding model, and a title is enough. A
-story set aside that a later item vouches for goes into grouping like any
-other, and the link they share joins the two. One the user touched stays.
+The words alone decide, with no embedding model, and a title is enough.
+
+- **A title alone gets the first 300 letters of its page**, about what the
+  SEC's feeds say of theirs. Of the CFTC's 20 entries, 4 name crypto there, 2
+  by their title. In their first 3,000 letters 12 do, the remarks to
+  the makers of beer among them, since every speech comes to crypto at some
+  point. It is read by the reader of a note's links, on the internet alone,
+  and counts as one of the links a collection reads.
+- **An item about crypto vouches for a page it links to**, when the two are
+  grouped at once. Bringing one back that was set aside before was built and
+  taken out after the review: a Collect of a later day starts a new brief,
+  which the item is not in, so it failed for the very case it was built for.
+  Little is lost. The item that links to the page is a story of its own, and
+  research follows its link.
+- **Research settles a question by one page of an authority**, but takes it
+  for being about the story only when it names it, as it does a news site. An
+  article on a coin links to a rate decision or a tax form too.
 
 ## What follows
 
-It costs nothing a person waits on. The feeds are read beside the others,
-and what is set aside is never judged.
+The feeds are read beside the others, and what is set aside is never judged.
+What comes through is, about 2 s for each story.
 
-What it cannot do: www.sec.gov refuses the app's reader of pages with 403,
-on the user's Mac too, since it asks a program for a name and an address to
-write to. Its feeds are open. So a story of the SEC has what the feed says,
-at most about 250 letters, and what others wrote. Pages of cftc.gov,
-federalregister.gov and esma.europa.eu were read in the runs of 21 to 28
-December.
+What it cannot do:
+
+- www.sec.gov refuses the app's reader of pages with 403, on the user's Mac
+  too, since it asks a program for a name and an address to write to. Its
+  feeds are open. So a story of the SEC has what the feed says, at most about
+  250 letters, and what others wrote. Pages of cftc.gov, federalregister.gov
+  and esma.europa.eu were read in the runs of 21 to 28 December.
+- Regulators on a host that ends otherwise are not known by it: fca.org.uk,
+  bafin.de, finma.ch, fsa.go.jp. A feed of one the user adds is held to the
+  checks of any other source, and becomes a wire once 20 of its stories are
+  weak. Adding one of them to `Picked` is the time to give `Official` a list.
+- The OCC's feed was in the user's folder before, and was read there without
+  a fault. It is not among the 96, since the cloud does not reach it.
 
 It was wrong if news of a regulator the user wanted lies at the foot of
 Rejected with nothing linking to it, or if what is no news of crypto still
