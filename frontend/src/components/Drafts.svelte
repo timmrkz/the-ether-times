@@ -416,7 +416,7 @@
       return;
     }
     const why = staysOut(span.tag, tagging) ? whyOut(span.tag, tagging) : "";
-    const rows = (why ? 1 : 0) + (span.tag.x ? 1 : 0) + (span.tag.farcaster ? 1 : 0) + 1;
+    const rows = (span.tag.x ? 1 : 0) + (span.tag.farcaster ? 1 : 0) + 1;
     pop = { tag: span.tag, span, start: span.start, end: span.end, items: [], refused: [], why, full: false, ...placed(range, rows) };
   }
 

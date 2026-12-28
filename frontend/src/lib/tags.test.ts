@@ -160,25 +160,25 @@ describe("the tags of a brief", () => {
     const all = [...tags, rested];
     const said = (typed: string, g: ReturnType<typeof taggingOf>) => refusedIn(all, typed, g).map((r) => `${r.tag.name}: ${r.why}`);
     const alone = taggingOf(today({}), "c");
-    for (const typed of ["defi", "DefiLlama", "Defi-Ll"]) expect(said(typed, alone), typed).toEqual(["DefiLlama: Tagged 23 Dec, again 3 Jan"]);
+    for (const typed of ["defi", "DefiLlama", "Defi-Ll"]) expect(said(typed, alone), typed).toEqual(["DefiLlama: Not until 3 Jan"]);
     expect(offeredIn(all, "defi", alone)).toEqual([]);
     // Typed from its middle too, as the list finds it while it is free, but
     // not beside a name the list does offer.
-    expect(said("llama", alone)).toEqual(["DefiLlama: Tagged 23 Dec, again 3 Jan"]);
+    expect(said("llama", alone)).toEqual(["DefiLlama: Not until 3 Jan"]);
     const llamas: TagRow = row(6, "Llama Swap", "llamaswap", "", true);
     expect(refusedIn([...all, llamas], "llama", alone)).toEqual([]);
     // Its days count for a story outside the brief too, and no other story does.
-    expect(said("defi", taggingOf(today({ a: "austingriffith" }), "q"))).toEqual(["DefiLlama: Tagged 23 Dec, again 3 Jan"]);
+    expect(said("defi", taggingOf(today({ a: "austingriffith" }), "q"))).toEqual(["DefiLlama: Not until 3 Jan"]);
     expect(said("austin", taggingOf(today({ a: "austingriffith" }), "q"))).toEqual([]);
-    expect(said("austin", taggingOf(today({ a: "austingriffith" }), "c"))).toEqual(["Austin Griffith: Another story tags them"]);
+    expect(said("austin", taggingOf(today({ a: "austingriffith" }), "c"))).toEqual(["Austin Griffith: In another story"]);
     // A full brief says so once, a name that can be tagged is offered, and
     // before a letter is typed there is nobody to miss.
     const full = taggingOf(today({ a: "austingriffith", b: "VitalikButerin" }), "c");
     expect(said("defi", full)).toEqual([]);
     expect(said("vitalik", alone)).toEqual([]);
     expect(said("", alone)).toEqual([]);
-    expect(whyOut(rested, full)).toBe("Tagged 23 Dec, again 3 Jan");
-    expect(whyOut(tags[3], full)).toBe("The brief tags 2 already");
+    expect(whyOut(rested, full)).toBe("Not until 3 Jan");
+    expect(whyOut(tags[3], full)).toBe("2 tagged already");
     expect(whyOut(tags[3], alone)).toBe("");
   });
 });

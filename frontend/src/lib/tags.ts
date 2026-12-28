@@ -232,11 +232,13 @@ export function tagsFull(g: Tagging): boolean {
 // tagged: a brief tagged them in the last ten days, another story tags
 // them, or the brief is full. Red alone told Tim nothing, and the @ list
 // left out a name he had just seen on Tags, as he found on 27 December
-// 2026. A story outside the brief has only the first against it.
+// 2026. It stands beside the name, so it is as short as it can be, as he
+// asked on 28 December. A story outside the brief has only the first
+// against it.
 export function whyOut(tag: TagRow, g: Tagging): string {
-  if (!tag.free) return tag.tagged && tag.again ? `Tagged ${dayOf(tag.tagged)}, again ${dayOf(tag.again)}` : "Tagged in the last ten days";
-  if (g.inBrief && g.others.includes(tag.handle.toLowerCase())) return "Another story tags them";
-  return tagsFull(g) ? `The brief tags ${g.most} already` : "";
+  if (!tag.free) return tag.again ? `Not until ${dayOf(tag.again)}` : "Tagged lately";
+  if (g.inBrief && g.others.includes(tag.handle.toLowerCase())) return "In another story";
+  return tagsFull(g) ? `${g.most} tagged already` : "";
 }
 
 // The day of at in Berlin.

@@ -1753,7 +1753,7 @@ try {
   await low.evaluate((style) => style.remove());
   await page.setViewportSize(wide);
 
-  say("Somebody the last brief tagged cannot be tagged again yet: the @ list names them with why, where Tim found on 27 December 2026 only a link to paste, their handle typed is red, and a click on it says why over the account");
+  say("Somebody the last brief tagged cannot be tagged again yet: the @ list names them with why, where Tim found on 27 December 2026 only a link to paste, their handle typed is red, and a click on it says why beside the name in the same red, as Tim asked the day after");
   await press("t");
   await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, newestDate);
   expect((await fetch(new URL("/brief/tagged/DefiLlama", url), { method: "POST" })).ok, "nobody could be tagged by the brief that went out");
@@ -1775,7 +1775,7 @@ try {
   await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
   await page.keyboard.press("Control+End");
   await page.keyboard.type(" @defi");
-  const resting = /DefiLlama\s*Tagged \d+ \w+, again \d+ \w+/;
+  const resting = /DefiLlama\s*Not until \d+ \w+/;
   await until(() => !!document.querySelector(".pane .card.on .pop[role=listbox] .said"));
   expect(resting.test(await page.locator(".pane .card.on .pop").textContent()), `the list says ${await page.locator(".pane .card.on .pop").textContent()}`);
   expect((await page.locator(".pane .card.on .pop [role=option]", { hasText: "DefiLlama" }).count()) === 0, "the list offers somebody the last brief tagged");
@@ -1792,6 +1792,11 @@ try {
   await page.mouse.click(redAt.x, redAt.y);
   await until(() => !!document.querySelector(".pane .card.on .pop[role=menu]"));
   expect(resting.test(await page.locator(".pane .card.on .pop").textContent()), `the menu of the red tag says ${await page.locator(".pane .card.on .pop").textContent()}`);
+  const beside = await page.locator(".pane .card.on .pop .head").evaluate((el) => {
+    const [who, why] = [el.querySelector(".who"), el.querySelector(".why")].map((s) => s.getBoundingClientRect());
+    return { gap: why.left - who.right, level: why.top === who.top, colour: getComputedStyle(el.querySelector(".why")).color, red: getComputedStyle(document.querySelector(".pane .card.on .blurb"), "::highlight(tag-out)").color };
+  });
+  expect(beside.gap === 8 && beside.level && beside.colour === beside.red, `why stands ${JSON.stringify(beside)} from the name`);
   await page.keyboard.press("Escape");
   await settled();
 

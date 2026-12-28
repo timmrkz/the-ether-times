@@ -14,7 +14,8 @@
   // many as it sends, the list says so and offers nothing, as Tim asked
   // on 21 December 2026. A name typed that cannot be tagged now stands
   // under the ones that can with why, refused, and the menu of a red tag
-  // says the same, why, as he missed on 27 December 2026. The keyboard stays where it
+  // says the same, why, as he missed on 27 December 2026, beside the name
+  // and in the red of the tag, as he asked the day after. The keyboard stays where it
   // types, and the arrow keys and Return reach the panel through
   // key, which the field calls. Escape leaves the words, and the panel
   // goes with them, from its field for a link too.
@@ -141,8 +142,7 @@
   style:left={left === null ? null : `${left}px`}
 >
   {#if tag}
-    <div class="head">{tag.name}</div>
-    {#if why}<div class="row said">{why}</div>{/if}
+    <div class="head"><span class="who">{tag.name}</span>{#if why}<span class="why">{why}</span>{/if}</div>
   {/if}
   {#if !tag && full}
     <div class="row said">The brief tags {full} already</div>
@@ -212,6 +212,8 @@
   }
 
   .head {
+    display: flex;
+    gap: 8px;
     padding: 8px;
     font-weight: 600;
     border-bottom: var(--line-w) solid var(--line);
@@ -245,6 +247,11 @@
   .what,
   .why {
     flex: none;
+  }
+
+  .why {
+    font-weight: 400;
+    color: var(--err);
   }
 
   /* A long name gives way to why it is refused. */
