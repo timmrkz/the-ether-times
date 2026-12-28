@@ -90,7 +90,7 @@ func TestAPageAboutTheStoryIsClose(t *testing.T) {
 // told it first.
 func TestASentenceIsWrittenFromOneSentence(t *testing.T) {
 	t.Parallel()
-	page := store.Item{ID: "p", Kind: PageKind, Title: "Two whales", Text: "Menu\nThe first whale bought 11 ether on Monday. It had sold them six weeks before that.\nNobody knows who the owner of it is. The second whale swapped 77 bitcoin for ether."}
+	page := store.Item{ID: "p", Kind: PageKind, Title: "Two whales", Text: "Menu\nWallet 0xBE42 bought 11 ether on Monday. It had sold them six weeks before that.\nNobody knows who the owner of it is. The second whale swapped 77 bitcoin for ether."}
 	var asked []Ask
 	picks := []string{`{"news":1,"more":[4,2]}`, `{"news":1,"more":[2]}`}
 	m := func(_ context.Context, a Ask) (string, error) {
@@ -130,7 +130,7 @@ func TestASentenceIsWrittenFromOneSentence(t *testing.T) {
 	if _, _, err := BySentences(t.Context(), m, s, page, Angles[1], taken); err != nil {
 		t.Fatal(err)
 	}
-	if u := asked[0].User; strings.Contains(u, "six weeks") || !strings.Contains(u, "1. The first whale") || !strings.Contains(u, "2. Nobody knows") {
+	if u := asked[0].User; strings.Contains(u, "six weeks") || !strings.Contains(u, "1. Wallet 0xBE42") || !strings.Contains(u, "2. Nobody knows") {
 		t.Errorf("the next draft can pick from %q", u)
 	}
 	if !strings.Contains(asked[2].User, "stands for: It had sold them") {
