@@ -392,3 +392,8 @@ in it.
 - In that test two accounts were told with nothing of what they did, 0xacc8…2a0e
   on ZKsync Era and 0x917f…51b2 on Fraxtal, which says nothing to a reader. So
   a tenth is no longer enough by itself, and Fraxtal has no story yet.
+- In the third test all 12 drafts named somebody, four headlines did and none
+  said it twice, and Ink and Fraxtal had no story yet. One headline said that
+  0xde36…e537 "drives ZKsync Era growth", though its own draft said 12 %. The
+  angle had asked for the name in the headline. So it asks for it there only
+  where who is told made at least half of the change, `madePart`.
