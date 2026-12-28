@@ -80,14 +80,13 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	sent = append(sent, s.Memory())
 	// And one of an app of its own, since it tells stories, with an answer.
 	learns, _, _ := todayWith(t)
-	aMemory(t, learns, guessesYes)
-	learns.GrowMemory()
+	aMemory(t, learns, theirPoints)
+	learns.OpenMemory()
 	learns.remembering.runs.Wait()
-	answered, err := learns.AnswerMemory("storyline/vote/end", memory.Yes)
+	answered, err := learns.AnswerMemory("vote/end", memory.Yes)
 	if err != nil {
 		t.Fatal(err)
 	}
-	learns.remembering.runs.Wait()
 	sent = append(sent, answered)
 	sent = append(sent, licences, page, searches, tags, pasted, performance, timed, counted)
 	// A dashboard's row, with its map before the first walk.

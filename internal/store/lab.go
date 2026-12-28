@@ -18,10 +18,9 @@ const LabName = "laboratory.json"
 
 // MemoryName is the file in the app's folder that holds what the app learns in
 // the Laboratory, see internal/memory, which alone reads what is in it: the
-// cases it answered and what the user said of each. What they said of two
-// stories is in Data.Judged too. It cannot be made again, so it is written with
-// a flush. It holds the app's own questions and no word of anybody else, so it
-// is kept.
+// pairs of stories the user answered and what the app had guessed of each. What
+// they said is in Data.Judged too, the guesses nowhere else, so it is written
+// with a flush. It holds no words, so it is kept.
 const MemoryName = "memory.json"
 
 // Lab is the file as it is on disk, nil where there is none.

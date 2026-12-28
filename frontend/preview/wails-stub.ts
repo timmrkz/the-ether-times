@@ -450,60 +450,52 @@ function labStart() {
   return labNow();
 }
 
-// What the app learns with ?memory, the way remembering.go tells it: two of
-// each task, all ready from the start, guessed Yes or the first headline, and
-// with =done the counts of 40 answers each. Without it nothing is ready.
+// What the app learns with ?memory, the way remembering.go tells it: three
+// pairs of stories to answer, and with =done what 60 answers came to. Without
+// it there is nothing to ask.
 const memListeners = new Set<(ev: unknown) => void>();
-const memStory = (day: number, headline: string, blurb = "") => ({ brief: `2026-12-${day}`, story: headline, headline, blurb });
-const memVote = memStory(21, "A lender votes on closing its bridge", "Holders of its token decide until Tuesday whether the bridge to a smaller chain closes. The team says hardly anybody uses it, and that each month costs more than it brings in.");
+const memStory = (day: number, headline: string, blurb: string) => ({ brief: `2026-12-${day}`, story: headline, headline, blurb });
 const memEnd = memStory(23, "The lender closes its bridge", "Deposits stop today, and whoever still has money on the other side has until March to bring it back.");
-const memFork = memStory(20, "Two clients test the next fork together", "The two ran the same blocks for a week and came to the same end each time.");
-const memName = memStory(24, "A client has a new name and a new logo", "The team says the old name was mixed up with a wallet too often.");
-const memReady: Record<string, { key: string; stories: ReturnType<typeof memStory>[]; question: string }[]> = {
-  storyline: [
-    { key: "storyline/1", stories: [memVote, memEnd], question: "" },
-    { key: "storyline/2", stories: [memFork, memName], question: "" },
-  ],
-  answer: [
-    { key: "answer/1", stories: [memEnd], question: "Until when can users bring their money back?" },
-    { key: "answer/2", stories: [memFork], question: "When does the fork go live?" },
-  ],
-  stranger: [
-    { key: "stranger/1", stories: [memVote, memFork, memEnd, memStory(25, "Users of the closed bridge are paid back")], question: "" },
-    { key: "stranger/2", stories: [memFork, memStory(25, "The next fork has a day"), memEnd, memName], question: "" },
-  ],
-};
+const memReady = [
+  {
+    key: "vote/end",
+    earlier: memStory(21, "A lender votes on closing its bridge", "Holders of its token decide until Tuesday whether the bridge to a smaller chain closes. The team says hardly anybody uses it, and that each month costs more than it brings in."),
+    later: memEnd,
+    app: 1,
+    by: "",
+    kept_out: "",
+  },
+  { key: "end/paid", earlier: memEnd, later: memStory(26, "Users of the closed bridge are paid back", "The first of them have their money, and the team wants to be done by March."), app: 1, by: "A lender votes on closing its bridge", kept_out: "" },
+  {
+    key: "fork/name",
+    earlier: memStory(20, "Two clients test the next fork together", "The two ran the same blocks for a week and came to the same end each time."),
+    later: memStory(24, "A client has a new name and a new logo", "The team says the old name was mixed up with a wallet too often."),
+    app: 2,
+    by: "",
+    kept_out: "A wallet has a new name",
+  },
+];
 const memSaid = new Map<string, number>();
 const memSend = () => memListeners.forEach((fn) => fn({ data: memNow() }));
 function memNow() {
   const there = location.search.includes("memory");
   const done = location.search.includes("memory=done");
-  const of = (task: string) => (there ? memReady[task] : []);
-  const tasks = Object.keys(memReady);
+  const next = there ? memReady.find((a) => !memSaid.has(a.key)) : undefined;
+  const last = [...memSaid].at(-1);
+  const of = last && memReady.find((a) => a.key === last[0]);
+  const yes = [...memSaid.values()].filter((n) => n === 1).length;
+  const way = { right: yes, found: yes, let_in: 0 };
   return {
-    ready: Object.fromEntries(tasks.map((t) => [t, of(t).filter((a) => !memSaid.has(a.key))])),
-    last: Object.fromEntries(
-      tasks.flatMap((t) => {
-        const last = [...memSaid].filter(([key]) => key.startsWith(`${t}/`)).at(-1);
-        const a = last && of(t).find((a) => a.key === last[0]);
-        return a ? [[t, { ...a, you: last[1], app: 1 }]] : [];
-      }),
-    ),
-    score: {
-      tasks: tasks.map((task, i) => {
-        const said = [...memSaid].filter(([key]) => key.startsWith(`${task}/`));
-        const right = said.filter(([, you]) => you === 1).length;
-        return done
-          ? { task, said: 40, first: { right: 9 + i, of: 20 }, last: { right: 15 + (i % 3), of: 20 }, alone: { right: 10 + i, of: 20 } }
-          : { task, said: said.length, first: { right, of: said.length }, last: { right: 0, of: 0 }, alone: { right: 0, of: 0 } };
-      }),
-      differ: done ? 31 : 0,
-      won: done ? 24 : 0,
-      enough: 20,
-      verdict: done ? "better" : "",
-    },
+    next: next ? { key: next.key, earlier: next.earlier, later: next.later } : null,
+    last: of && last ? { key: of.key, you: last[1], app: of.app, by: of.by, kept_out: of.kept_out } : null,
+    lines: done ? 14 : yes,
+    stories: done ? 37 : yes * 2,
+    own: done ? 11 : 0,
+    yours: done ? 24 : yes,
+    score: done
+      ? { said: 60, yes: 27, taught: { right: 49, found: 22, let_in: 6 }, own: { right: 41, found: 19, let_in: 11 }, alone: { right: 36, found: 14, let_in: 11 }, differ: 23, won: 18, verdict: "better" }
+      : { said: memSaid.size, yes, taught: way, own: way, alone: way, differ: 0, won: 0, verdict: "" },
     running: false,
-    waiting: false,
     error: "",
   };
 }
@@ -1216,7 +1208,7 @@ const Answers = {
         return labNow();
       case "Memory":
         return memNow();
-      case "GrowMemory":
+      case "OpenMemory":
         memSend();
         return memNow();
       case "AnswerMemory":

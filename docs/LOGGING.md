@@ -73,7 +73,8 @@ enough. The report is one zip file on the Desktop, shown in Finder:
   undo, in the order they came. A brief shows how a story ended, and this
   how it got there
 - what the app learns in the Laboratory, `memory.json`, once its page was
-  opened: each case, what the app said of it and what the user did
+  answered: each pair of stories, what the app guessed of it and what the
+  user said
 - what the Laboratory's tests gave, `laboratory.json`, once they were run:
   each story tried and what came of it, of the last run and the four before it
 

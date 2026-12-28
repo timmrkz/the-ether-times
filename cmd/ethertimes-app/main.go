@@ -189,7 +189,7 @@ func main() {
 	svc.collecting.find = svc.finding.after
 	// The tests of this build, for the Laboratory, see laboratory.go.
 	svc.laboratory.tests, svc.laboratory.make = lab.Tests, svc.newLab
-	svc.remembering.memory, svc.remembering.make, svc.remembering.line = &memory.Memory{Store: st.data}, svc.newGrower, svc.researchTurn.takeIdle
+	svc.remembering.memory, svc.remembering.embedder = &memory.Memory{Store: st.data}, svc.memoryEmbedder
 	svc.searches = finder.Searches
 	svc.seeker = finder
 	svc.ghostAt = func(ctx context.Context, host string) (string, error) {

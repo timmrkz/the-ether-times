@@ -393,7 +393,7 @@ export const api = {
   // What the app remembers of the stories told, tried in the Laboratory, see
   // remembering.go.
   memory: () => call<Memory>("Memory"),
-  growMemory: () => call<Memory>("GrowMemory"),
+  openMemory: () => call<Memory>("OpenMemory"),
   answerMemory: (key: string, said: number) => call<Memory>("AnswerMemory", key, said),
   sources: () => call<SourcesPage>("Sources"),
   addSources: (text: string, wire: boolean) => call<AddedSources>("AddSources", text, wire),
@@ -1066,46 +1066,58 @@ export interface LabOutcome {
   ms: number;
 }
 
-// What the app learns in the Laboratory from small tasks, see
-// internal/memory: of each the ones ready to answer, which never say what the
-// app guessed, and the one answered last, with how the app does.
-export type MemoryTask = "storyline" | "answer" | "stranger";
-
+// What the app learned of how its stories belong together, see internal/memory:
+// the next two stories to ask of, which never say what the app guessed, the
+// answer given last, the storylines it knows and of how many stories, how many
+// links it made itself and how many the user did, and how it does.
 export interface Memory {
-  ready: Record<MemoryTask, MemoryAsked[]>;
-  last: Record<MemoryTask, MemorySaid | null>;
+  next: { key: string; earlier: MemoryShown; later: MemoryShown } | null;
+  last: MemorySaid | null;
+  lines: number;
+  stories: number;
+  own: number;
+  yours: number;
   score: MemoryScore;
-  // The app answers the next ones now, or waits for that behind research.
+  // The app reads the briefs now.
   running: boolean;
-  waiting: boolean;
   error: string;
 }
 
-export interface MemoryAsked {
-  key: string;
-  stories: { brief: string; story: string; headline: string; blurb: string }[];
-  question: string;
+export interface MemoryShown {
+  brief: string;
+  story: string;
+  headline: string;
+  blurb: string;
 }
 
-// 1 is Yes and 2 is No, and of the headline that does not belong its place.
-export interface MemorySaid extends MemoryAsked {
+// 1 is Yes and 2 is No. by is the headline of the linked story that led the app
+// to its guess, and kept_out of the one kept out that did.
+export interface MemorySaid {
+  key: string;
   you: number;
   app: number;
+  by: string;
+  kept_out: string;
 }
 
+// How many answers there are and how many a Yes, how the app did with all it
+// learned, with its own links and with neither, how often the first and the
+// last differ, and how often the first was then right.
 export interface MemoryScore {
-  tasks: { task: MemoryTask; said: number; first: MemoryTally; last: MemoryTally; alone: MemoryTally }[];
-  // The answers where the app said one thing knowing the user's and another
-  // without them, how many it had right with them, and how many decide.
+  said: number;
+  yes: number;
+  taught: MemoryWay;
+  own: MemoryWay;
+  alone: MemoryWay;
   differ: number;
   won: number;
-  enough: number;
   verdict: string;
 }
 
-export interface MemoryTally {
+export interface MemoryWay {
   right: number;
-  of: number;
+  found: number;
+  let_in: number;
 }
 
 export function onMemory(fn: (m: Memory) => void): () => void {

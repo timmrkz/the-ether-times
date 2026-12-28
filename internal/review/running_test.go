@@ -418,6 +418,33 @@ func TestAPairIsJudgedForItselfAlone(t *testing.T) {
 	}
 }
 
+// An answer in the Laboratory taken back leaves what the user had said on Today
+// before it.
+func TestAnAnswerTakenBackLeavesWhatTodaySaid(t *testing.T) {
+	t.Parallel()
+	r, b := days(t, []string{"a"}, []string{"b from a"}, []string{"c from b"})
+	must(t, r.Disconnect(b[1], "b", b[1], "b"))
+	for _, other := range []struct{ brief, story, in, of string }{{b[1], "b", b[0], "a"}, {b[2], "c", b[1], "b"}} {
+		for _, said := range []store.Said{store.SaidOne, store.SaidNothing, store.SaidApart, store.SaidNothing} {
+			must(t, r.Judge(other.brief, other.story, other.in, other.of, said))
+		}
+	}
+	if got := runShown(t, r, b[1], "b"); got != "[b]" {
+		t.Errorf("a story taken out on its own page is back as %s", got)
+	}
+
+	r, b = days(t, []string{"a"}, []string{"b"})
+	must(t, r.Connect(b[1], "b", b[0], "a"))
+	// A build before the Laboratory kept no answer of the two alone.
+	must(t, r.Store.Update(func(d *store.Data) error { d.Judged = nil; return nil }))
+	for _, said := range []store.Said{store.SaidOne, store.SaidNothing, store.SaidApart, store.SaidNothing} {
+		must(t, r.Judge(b[1], "b", b[0], "a", said))
+	}
+	if got := runShown(t, r, b[1], "b"); got != "[b] a" {
+		t.Errorf("two connected on Today are left as %s", got)
+	}
+}
+
 // A running story of two alone that is no such thing is taken apart by the
 // answer, and put together by the next.
 func TestAnAnswerTakesTwoApart(t *testing.T) {

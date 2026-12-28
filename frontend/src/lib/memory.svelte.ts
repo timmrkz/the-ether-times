@@ -1,13 +1,13 @@
 // What the app learns in the Laboratory, as every part of the window shows it:
 // one state, told by the Go side on the memory event, see remembering.go there.
 
-import { api, errorText, onMemory, type Memory, type MemoryTask } from "./api";
+import { api, errorText, onMemory, type Memory } from "./api";
 import { toasts } from "./toast.svelte";
 
 class MemoryState {
   now = $state.raw<Memory | null>(null);
-  // Those answered here, gone from the page at once.
-  private going = $state.raw<string[]>([]);
+  // An answer on its way, so none is given twice.
+  going = $state(false);
 
   constructor() {
     if (typeof window === "undefined") return;
@@ -18,39 +18,27 @@ class MemoryState {
       .catch(() => {});
   }
 
-  // next is the one to answer now.
-  next(task: MemoryTask) {
-    return this.now?.ready[task].find((a) => !this.going.includes(a.key));
-  }
-
-  // prepare has the app answer the next ones, as their page is opened. How it
+  // open has the app read the briefs told since, as the page is opened. How it
   // goes comes by the event alone, since a call's own answer may come after it
   // and be older.
-  prepare = async () => {
+  open = async () => {
     try {
-      await api.growMemory();
+      await api.openMemory();
     } catch (e) {
       failed(e);
     }
   };
 
-  // say keeps what the user says of one, 0 for nothing any more, one after the
-  // other, so an Undo pressed at once never comes before its answer.
-  say(key: string, said: number) {
-    const before = this.saying;
-    return (this.saying = this.said(before, key, said));
-  }
-  private saying: Promise<unknown> = Promise.resolve();
-
-  private async said(before: Promise<unknown>, key: string, said: number) {
-    const others = this.going.filter((k) => k !== key);
-    this.going = said ? [...others, key] : others;
+  // say keeps what the user says of two stories, 0 for nothing any more.
+  async say(key: string, said: number) {
+    if (this.going) return;
+    this.going = true;
     try {
-      await before;
       await api.answerMemory(key, said);
     } catch (e) {
-      this.going = this.going.filter((k) => k !== key);
       failed(e);
+    } finally {
+      this.going = false;
     }
   }
 }

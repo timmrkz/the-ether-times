@@ -1,54 +1,49 @@
 import { describe, expect, test } from "vitest";
 
 import type { Memory, MemorySaid } from "./api";
-import { doing, lastSaid, memoryTabs, NO, nothing, proofSaid, YES } from "./memory";
+import { knows, lastSaid, NO, nothing, proofSaid, share, ways, YES } from "./memory";
 
-const none = { right: 0, of: 0 };
+const none = { right: 0, found: 0, let_in: 0 };
 const fresh: Memory = {
-  ready: { storyline: [], answer: [], stranger: [] },
-  last: { storyline: null, answer: null, stranger: null },
-  score: { tasks: [], differ: 0, won: 0, enough: 20, verdict: "" },
+  next: null,
+  last: null,
+  lines: 0,
+  stories: 0,
+  own: 0,
+  yours: 0,
+  score: { said: 0, yes: 0, taught: none, own: none, alone: none, differ: 0, won: 0, verdict: "" },
   running: false,
-  waiting: false,
   error: "",
 };
 
-describe("the tasks in the Laboratory", () => {
-  test("have a tab each, and one for how the app does", () => {
-    expect(memoryTabs.map((t) => t.label)).toEqual(["Storylines", "Answers", "Odd one out", "How it is doing"]);
+describe("the memory in the Laboratory", () => {
+  test("says what an answer did, what the app had guessed and what led it there", () => {
+    const said = (you: number, app: number, of: Partial<MemorySaid> = {}) => lastSaid({ key: "a/b", you, app, by: "", kept_out: "", ...of });
+    expect(said(NO, YES)).toBe("You said No, so a story like the later one is held back. The app had guessed Yes.");
+    expect(said(YES, YES, { by: "The vote" })).toBe("You said Yes, so the two are linked. The app had guessed Yes too, by way of “The vote”.");
+    expect(said(YES, NO, { kept_out: "A new name" })).toBe("You said Yes, so the two are linked. The app had guessed No, since it is like “A new name”, which you kept out.");
   });
 
-  test("say what the app had guessed once an answer is in", () => {
-    const four = ["One", "Two", "Three", "Four"].map((headline) => ({ brief: "2026-12-28", story: headline, headline, blurb: "" }));
-    const said = (you: number, app: number): MemorySaid => ({ key: "k", question: "", stories: four, you, app });
-    expect(lastSaid("answer", said(NO, YES))).toBe("You said No. The app had guessed Yes, and learns from it.");
-    expect(lastSaid("storyline", said(YES, YES))).toBe("You said Yes. The app had guessed Yes too.");
-    expect(lastSaid("stranger", said(3, 1))).toBe("You picked “Three”. The app had picked “One”, and learns from it.");
-    expect(lastSaid("stranger", said(4, 4))).toBe("You picked “Four”. The app had picked it too.");
-  });
-
-  test("say why there is nothing to answer", () => {
+  test("says why there is nothing to answer", () => {
     expect(nothing(fresh).head).toBe("Nothing to answer right now");
-    expect(nothing({ ...fresh, running: true }).head).toBe("The next ones are on their way");
-    expect(nothing({ ...fresh, running: true, waiting: true }).head).toBe("The next ones wait behind research");
+    expect(nothing({ ...fresh, running: true }).head).toBe("The app reads your briefs");
   });
 
-  test("prove nothing before enough answers, and then one way or the other", () => {
-    const says = (verdict: string) => proofSaid({ ...fresh, score: { ...fresh.score, differ: 7, verdict } });
-    expect(says("")).toBe("Not proven yet: 7 of the 20 answers that decide");
+  test("says what it knows and who made its links", () => {
+    expect(knows(fresh)).toMatch(/^It knows no storyline yet\./);
+    expect(knows({ ...fresh, lines: 1, stories: 2, own: 1, yours: 0 })).toBe("It knows 1 storyline of 2 stories. 1 link came from the pages research read for your stories, and 0 from you.");
+  });
+
+  test("proves nothing before enough answers, and then one way or the other", () => {
+    const says = (verdict: string) => proofSaid({ ...fresh, score: { ...fresh.score, differ: 7, won: 5, verdict } });
+    expect(says("")).toBe("Not proven yet: what it learned changed 7 guesses, 5 of them for the better, and it takes 20 at least");
     expect(says("better")).toMatch(/^It learns:/);
     expect(says("worse")).toMatch(/^It gets worse:/);
     expect(says("same")).toMatch(/^It does not learn:/);
   });
 
-  test("count the first answers beside the last, and none as a dash", () => {
-    const tasks: Memory["score"]["tasks"] = [
-      { task: "storyline", said: 27, first: { right: 11, of: 20 }, last: { right: 6, of: 7 }, alone: { right: 4, of: 7 } },
-      { task: "stranger", said: 0, first: none, last: none, alone: none },
-    ];
-    expect(doing({ ...fresh, score: { ...fresh.score, tasks } })).toEqual([
-      { task: "storyline", name: "Storylines", said: 27, first: "11 of 20", last: "6 of 7", alone: "4 of 7" },
-      { task: "stranger", name: "Odd one out", said: 0, first: "—", last: "—", alone: "—" },
-    ]);
+  test("puts what the links of the daily work add before what the answers add", () => {
+    expect(ways(fresh).map((w) => w.key)).toEqual(["alone", "own", "taught"]);
+    expect([share(0, 0), share(2, 9)]).toEqual(["—", "2 of 9"]);
   });
 });

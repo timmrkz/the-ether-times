@@ -205,8 +205,6 @@ type mark struct {
 	// Running is what the user said of the story and others of the running
 	// story it is in, see Connect. It is kept beside the briefs, never in one.
 	Running *runningMark `json:"running,omitempty"`
-	// Taught is what the user answered in the Laboratory, see Teach.
-	Taught any `json:"taught,omitempty"`
 }
 
 // splitMark is the item Item of the story From, in a story of its own

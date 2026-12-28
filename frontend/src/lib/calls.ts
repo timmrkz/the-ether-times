@@ -111,7 +111,7 @@ export const CALLS = {
   StartLaboratory: plain,
   StopLaboratory: plain,
   Memory: "asks",
-  GrowMemory: plain,
+  OpenMemory: plain,
   AnswerMemory: kept((key: string, said: number) => `${key}, ${said || "taken back"}`),
   Sources: "asks",
   AddSources: kept(plain),

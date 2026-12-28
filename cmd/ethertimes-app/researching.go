@@ -589,21 +589,11 @@ type turn struct {
 // waiter is a piece of work in the line: ready is closed when the turn
 // is handed to it, and place hears where it stands, 1 for the next.
 type waiter struct {
-	ready  chan struct{}
-	place  func(int)
-	behind behind
+	ready chan struct{}
+	place func(int)
+	// behind is the app's own work, which Tim's goes ahead of.
+	behind bool
 }
-
-// behind is what goes ahead of a piece of work in the line: nothing of
-// Tim's own, his work of the app's own, and any research at all of what
-// may wait until none runs, see turn.takeIdle.
-type behind int
-
-const (
-	behindNone behind = iota
-	behindHis
-	behindAll
-)
 
 // take waits for the turn, telling place where it stands in the line
 // while the turn is taken, and gives what hands it on. Work stopped
@@ -611,7 +601,7 @@ const (
 // behind it moves up. The places are told under the turn's lock, so
 // they never reach the window out of order.
 func (t *turn) take(ctx context.Context, place func(int)) (func(), error) {
-	return t.takeAs(ctx, place, behindNone)
+	return t.takeAs(ctx, place, false)
 }
 
 // takeBehind is take for the app's own work, the research of the
@@ -619,36 +609,28 @@ func (t *turn) take(ctx context.Context, place func(int)) (func(), error) {
 // it waits goes ahead of it, so his Research and the stories he takes
 // in never wait behind the app's picks, only behind what already runs.
 func (t *turn) takeBehind(ctx context.Context, place func(int)) (func(), error) {
-	return t.takeAs(ctx, place, behindHis)
+	return t.takeAs(ctx, place, true)
 }
 
-// takeIdle is take for work nobody waits for, which begins only while
-// nothing else runs or waits: a research alone uses all the language
-// model has, so beside it would make it slower. What it holds up is what
-// is pressed for meanwhile on a Mac whose model answers one, by as long as
-// it holds the turn.
-func (t *turn) takeIdle(ctx context.Context, place func(int)) (func(), error) {
-	return t.takeAs(ctx, place, behindAll)
-}
-
-// takeAs is take, takeBehind and takeIdle. Work that was stopped never gets the
+// takeAs is take and takeBehind. Work that was stopped never gets the
 // turn, also when the turn is free or comes at the same moment.
-func (t *turn) takeAs(ctx context.Context, place func(int), as behind) (func(), error) {
+func (t *turn) takeAs(ctx context.Context, place func(int), behind bool) (func(), error) {
 	if ctx.Err() != nil {
 		return nil, context.Cause(ctx)
 	}
 	t.mu.Lock()
-	ahead := slices.IndexFunc(t.line, func(o *waiter) bool { return o.behind > as })
-	if ahead < 0 {
-		ahead = len(t.line)
-	}
-	if ahead == 0 && t.held < t.roomFor(as) {
+	if t.held < t.roomNow() && len(t.line) == 0 {
 		t.held++
 		t.mu.Unlock()
 		return t.give, nil
 	}
-	w := &waiter{ready: make(chan struct{}), place: place, behind: as}
-	at := ahead
+	w := &waiter{ready: make(chan struct{}), place: place, behind: behind}
+	at := len(t.line)
+	if !behind {
+		if i := slices.IndexFunc(t.line, func(o *waiter) bool { return o.behind }); i >= 0 {
+			at = i
+		}
+	}
 	t.line = slices.Insert(t.line, at, w)
 	_, waiting := trace.Start(ctx, "wait in line", trace.Int("place", at+1))
 	defer waiting.EndWith(nil)
@@ -717,15 +699,6 @@ func (t *turn) roomNow() int {
 	return n
 }
 
-// roomFor is how many may run at once for work of as to begin. t.mu is
-// held.
-func (t *turn) roomFor(as behind) int {
-	if as == behindAll {
-		return 1
-	}
-	return t.roomNow()
-}
-
 // size is how many may run at once, as room last said, at least one.
 // It takes no lock, so a place told under the turn's lock may ask it.
 func (t *turn) size() int { return max(int(t.last.Load()), 1) }
@@ -743,8 +716,8 @@ func (t *turn) give() {
 // pump hands the turn to the line, its first first, while there is
 // room, and tells those left their places. t.mu is held.
 func (t *turn) pump() {
-	handed := false
-	for len(t.line) > 0 && t.held < t.roomFor(t.line[0].behind) {
+	room, handed := t.roomNow(), false
+	for t.held < room && len(t.line) > 0 {
 		first := t.line[0]
 		t.line = t.line[1:]
 		close(first.ready)

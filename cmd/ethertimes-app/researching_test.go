@@ -3057,46 +3057,6 @@ func TestTurnPutsTimsWorkAheadOfTheAppsOwn(t *testing.T) {
 	}
 }
 
-// Work that waits until no research runs begins neither beside one nor
-// before one that waits, with room for two, and holds up none that comes
-// while it runs.
-func TestTurnGivesIdleWorkTheTurnOnlyWhenNoResearchRuns(t *testing.T) {
-	tr := turn{room: func() int { return 2 }}
-	none := func(int) {}
-	take := func(take func(context.Context, func(int)) (func(), error)) func() {
-		give, err := take(t.Context(), none)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return give
-	}
-	first := take(tr.take)
-	waits := make(chan struct{}, 1)
-	tr.waits = func() { waits <- struct{}{} }
-	idle := make(chan func())
-	go func() {
-		give, err := tr.takeIdle(t.Context(), none)
-		if err != nil {
-			t.Error(err)
-		}
-		idle <- give
-	}()
-	<-waits
-	// The app's own research goes ahead of it, into the room there is.
-	second := take(tr.takeBehind)
-	first()
-	if len(tr.line) != 1 {
-		t.Fatal("the idle work began beside a research")
-	}
-	second()
-	give := <-idle
-	take(tr.take)()
-	give()
-	if tr.held != 0 || len(tr.line) != 0 {
-		t.Errorf("it ends with %d running and %d waiting", tr.held, len(tr.line))
-	}
-}
-
 // A Relaunch ends the research running and the research waiting its
 // turn the way Stop does, with no toast, marks their stories, and the
 // app starts both again as it comes back, each as it was, and only

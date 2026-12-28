@@ -306,7 +306,8 @@ func (r *Review) Connect(brief, id, in, other string) error {
 // reaches Today only where it says the same there: two that go on are connected
 // unless they are one already, and two that do not are taken apart only where
 // they are the whole running story. It never changes what was said of another
-// pair, and Undo on Today passes over it.
+// pair, and Undo on Today passes over it. An answer in place of one before
+// takes that one back first, and so does nothing any more.
 func (r *Review) Judge(brief, id, in, other string, said store.Said) error {
 	if in == brief {
 		return errors.New("a running story goes on over several days, and this one is of the same day")
@@ -329,21 +330,26 @@ func (r *Review) Judge(brief, id, in, other string, said store.Said) error {
 		return errors.New("that brief does not tell this story")
 	}
 	x, y := all.id(id), all.id(other)
-	var was, today store.Said
-	r.Store.Read(func(d *store.Data) { was, today = d.JudgedAs(x, y), d.Said(x, y) })
+	var was store.Said
+	r.Store.Read(func(d *store.Data) { was = d.JudgedAs(x, y) })
 	if said == was {
+		return nil
+	}
+	if was != store.SaidNothing {
+		if err := r.judgedBack(x, y); err != nil {
+			return err
+		}
+		if all, err = r.runs(brief, s); err != nil {
+			return err
+		}
+	}
+	if said == store.SaidNothing {
 		return nil
 	}
 	pairs := []saidPair{{A: x, B: y, Said: said, Judged: true}}
 	with := all.with(x)
-	switch one := slices.Contains(with, y); {
-	case said == store.SaidOne && !one:
+	if one := slices.Contains(with, y); said == store.SaidOne && !one || said == store.SaidApart && one && len(with) == 2 {
 		pairs = append(pairs, saidPair{A: x, B: y, Said: said})
-	case said == store.SaidApart && one && len(with) == 2:
-		pairs = append(pairs, saidPair{A: x, B: y, Said: said})
-	case said != today && today != store.SaidNothing && today == was:
-		// What the answer before had put there goes with it.
-		pairs = append(pairs, saidPair{A: x, B: y})
 	}
 	seen, err := r.seen(all, &b, s, in, other)
 	if err != nil {
@@ -356,20 +362,32 @@ func (r *Review) Judge(brief, id, in, other string, said store.Said) error {
 	return r.log(store.Decision{Act: store.ActJudge, Brief: brief, Story: id}, proposalOf(&b, s), mark{Running: &runningMark{Pairs: before}}, mark{Running: &runningMark{Pairs: pairs, Seen: seen}})
 }
 
-// Teach keeps in the log what the user answered of a story of brief in the
-// Laboratory, case as internal/memory keeps it. It changes nothing on Today.
-func (r *Review) Teach(brief, id string, of any) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	b, err := r.Store.Brief(brief)
+// judgedBack takes the answer Judge last kept of the stories x and y back, as an
+// undo in the log, so what Today said of them before it stands again. An answer
+// that a press on Today gave is not Judge's to take back.
+func (r *Review) judgedBack(x, y string) error {
+	acts, order, err := r.standing()
 	if err != nil {
 		return err
 	}
-	s, err := story(&b, id)
-	if err != nil {
+	for _, seq := range slices.Backward(order) {
+		if acts[seq].Act != store.ActJudge {
+			continue
+		}
+		var m mark
+		if err := json.Unmarshal(acts[seq].After, &m); err != nil {
+			return fmt.Errorf("line %d of the log cannot be read: %w", seq, err)
+		}
+		if m.Running == nil || !slices.ContainsFunc(m.Running.Pairs, saidPair{A: x, B: y, Judged: true}.of) {
+			continue
+		}
+		if err := r.stand(acts[seq], m.Running.Pairs, true); err != nil {
+			return err
+		}
+		_, err := r.Store.Decisions().Undo(seq, "")
 		return err
 	}
-	return r.log(store.Decision{Act: store.ActTeach, Brief: brief, Story: id}, proposalOf(&b, s), mark{}, mark{Taught: of})
+	return nil
 }
 
 // Disconnect takes the story other of the brief in out of the running story it
@@ -484,26 +502,11 @@ func (r *Review) say(pairs []saidPair) (before []saidPair, err error) {
 // have come after d, and what was said before d alone would bring back what
 // that one took away. Called with r.mu held.
 func (r *Review) stand(d store.Decision, pairs []saidPair, undo bool) error {
-	all, err := r.Store.Decisions().All()
+	acts, order, err := r.standing()
 	if err != nil {
 		return err
 	}
-	acts, order := map[int64]store.Decision{}, []int64{}
-	gone := func(seq int64) {
-		order = slices.DeleteFunc(order, func(x int64) bool { return x == seq })
-	}
-	for _, o := range all {
-		switch _, known := acts[o.Undoes]; {
-		case ofRunning(o.Act) || o.Act == store.ActJudge:
-			acts[o.Seq], order = o, append(order, o.Seq)
-		case o.Act == store.ActUndo:
-			gone(o.Undoes)
-		case o.Act == store.ActRedo && known:
-			gone(o.Undoes)
-			order = append(order, o.Undoes)
-		}
-	}
-	gone(d.Seq)
+	order = slices.DeleteFunc(order, func(x int64) bool { return x == d.Seq })
 	if !undo {
 		order = append(order, d.Seq)
 	}
@@ -529,6 +532,31 @@ func (r *Review) stand(d store.Decision, pairs []saidPair, undo bool) error {
 	}
 	_, err = r.say(now)
 	return err
+}
+
+// standing is the acts of the log that say something of two stories, by their
+// line, and the lines of those that were not taken back, the last one last.
+func (r *Review) standing() (acts map[int64]store.Decision, order []int64, err error) {
+	all, err := r.Store.Decisions().All()
+	if err != nil {
+		return nil, nil, err
+	}
+	acts = map[int64]store.Decision{}
+	gone := func(seq int64) {
+		order = slices.DeleteFunc(order, func(x int64) bool { return x == seq })
+	}
+	for _, o := range all {
+		switch _, known := acts[o.Undoes]; {
+		case ofRunning(o.Act) || o.Act == store.ActJudge:
+			acts[o.Seq], order = o, append(order, o.Seq)
+		case o.Act == store.ActUndo:
+			gone(o.Undoes)
+		case o.Act == store.ActRedo && known:
+			gone(o.Undoes)
+			order = append(order, o.Undoes)
+		}
+	}
+	return acts, order, nil
 }
 
 // seen is how research saw the story s of b beside the story other of the brief

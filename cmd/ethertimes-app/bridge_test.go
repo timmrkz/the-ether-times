@@ -700,7 +700,12 @@ func TestWalks(t *testing.T) {
 			// Stories the app learns from, and a test of two cases, which no
 			// other walk has.
 			if name == "laboratory" {
-				aMemory(t, s, g.model(guessesYes))
+				aMemory(t, s, func(ctx context.Context, texts []string) ([][]float32, error) {
+					if err := g.wait(ctx); err != nil {
+						return nil, err
+					}
+					return theirPoints(ctx, texts)
+				})
 				aLaboratory(t, s, g.model(answersAnything))
 			}
 			reads := &gate{}

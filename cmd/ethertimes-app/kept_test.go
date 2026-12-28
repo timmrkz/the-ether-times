@@ -102,10 +102,10 @@ func TestEveryCallMarkedKeptLeavesTheLineOfItsDecision(t *testing.T) {
 		{"Disconnect", func() error { return day(s.Disconnect("s2", before.ID, "s0")) }},
 		{"AnswerMemory", func() error {
 			s.remembering.memory = &memory.Memory{Store: s.store.data}
-			if err := s.store.data.KeepMemory([]byte(`{"cases":[{"task":"storyline","stories":[{"brief":"` + before.ID + `","story":"s0"},{"brief":"` + b.ID + `","story":"s2"}]}]}`)); err != nil {
+			if err := s.store.data.KeepMemory([]byte(`{"answered":[{"earlier":{"brief":"` + before.ID + `","story":"s0"},"later":{"brief":"` + b.ID + `","story":"s2"}}]}`)); err != nil {
 				return err
 			}
-			return day(s.AnswerMemory("storyline/s0/s2", memory.Yes))
+			return day(s.AnswerMemory("s0/s2", memory.Yes))
 		}},
 		{"Move", func() error { return day(s.Move("s3", -1)) }},
 		{"Place", func() error { return day(s.Place("s3", "")) }},

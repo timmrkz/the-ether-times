@@ -2,6 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"hash/fnv"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -11,10 +15,10 @@ import (
 	"ethertimes/internal/stories"
 )
 
-// aMemory gives s stories of yesterday and of today, three of them of one
-// bridge and two of one fork, a question research asked of the first, and a
-// model that answers what the Laboratory's tasks ask.
-func aMemory(t *testing.T, s *EtherTimes, answer stories.Model) (yesterday, today string) {
+// aMemory gives s stories of three days, of which one of today and one of
+// yesterday tell of the same bridge and two of the same fork, and an embedding
+// model that gives their points.
+func aMemory(t *testing.T, s *EtherTimes, embed stories.Embed) (yesterday, today string) {
 	t.Helper()
 	st := s.store.data
 	tell := func(at time.Time, told ...[2]string) string {
@@ -24,12 +28,8 @@ func aMemory(t *testing.T, s *EtherTimes, answer stories.Model) (yesterday, toda
 		}
 		if err := st.UpdateBrief(b.ID, func(b *istore.Brief) error {
 			for _, s := range told {
-				story := istore.Story{ID: s[0], Items: []string{"i" + s[0]}, Drafts: []istore.Draft{{Headline: s[1], Blurb: "A blurb."}}}
-				if s[0] == "vote" {
-					story.Research = &istore.Research{Questions: []istore.Question{{ID: 1, Text: "When does the vote on the bridge end?", Own: true}}}
-				}
 				b.Items = append(b.Items, istore.Item{ID: "i" + s[0], URL: "https://news.example/" + s[0], Text: s[1] + ", as its team wrote."})
-				b.Stories = append(b.Stories, story)
+				b.Stories = append(b.Stories, istore.Story{ID: s[0], Items: []string{"i" + s[0]}, Drafts: []istore.Draft{{Headline: s[1]}}})
 				b.Order = append(b.Order, s[0])
 			}
 			return nil
@@ -38,115 +38,94 @@ func aMemory(t *testing.T, s *EtherTimes, answer stories.Model) (yesterday, toda
 		}
 		return b.ID
 	}
-	yesterday = tell(testNow.Add(-24*time.Hour), [2]string{"vote", "A lender votes on its bridge"}, [2]string{"fork", "Clients test the next fork"}, [2]string{"gas", "Validators want a higher gas limit"}, [2]string{"name", "A wallet has a new name"})
-	today = tell(testNow, [2]string{"end", "The lender closes its bridge"}, [2]string{"back", "Users of the bridge are paid back"}, [2]string{"date", "Clients agree on a day for the fork"}, [2]string{"fund", "A bank opens a money market fund"})
-	s.remembering.memory = &memory.Memory{Store: st}
-	s.remembering.line = s.researchTurn.takeIdle
-	s.remembering.make = func() (*memory.Grower, error) {
-		return &memory.Grower{Memory: s.remembering.memory, Model: answer,
-			Embed: func(_ context.Context, texts []string) ([][]float32, error) {
-				points := make([][]float32, len(texts))
-				for i, text := range texts {
-					points[i] = make([]float32, 5)
-					for j, about := range []string{"bridge", "fork", "gas limit", "wallet", "bank"} {
-						if strings.Contains(text, about) {
-							points[i][j] = 1
-						}
-					}
-				}
-				return points, nil
-			},
-		}, nil
+	var others [][2]string
+	for i := range 20 {
+		others = append(others, [2]string{fmt.Sprintf("other%d", i), fmt.Sprintf("Wallet%d opens%d", i, i)})
 	}
+	tell(testNow.Add(-48*time.Hour), others...)
+	yesterday = tell(testNow.Add(-24*time.Hour), [2]string{"vote", "The lender votes on its bridge"}, [2]string{"fork", "Clients test the next fork"})
+	today = tell(testNow, [2]string{"end", "The lender closes its bridge"}, [2]string{"date", "Clients test a date for the next fork"})
+	s.remembering.memory = &memory.Memory{Store: st}
+	s.remembering.embedder = func() (stories.Embed, error) { return embed, nil }
 	s.remembering.refresh()
 	return yesterday, today
 }
 
-// guessesYes is a model that says Yes to every task, and that the first
-// headline is the one that does not belong.
-func guessesYes(_ context.Context, a stories.Ask) (string, error) {
-	if strings.Contains(a.System, "four headlines") {
-		return `{"is":1}`, nil
+// theirPoints puts texts as close as the words they share.
+func theirPoints(_ context.Context, texts []string) ([][]float32, error) {
+	points := make([][]float32, len(texts))
+	for i, text := range texts {
+		words := strings.Fields(strings.TrimPrefix(text, stories.SameEvent("")))
+		points[i] = make([]float32, 4096)
+		for _, w := range words {
+			f := fnv.New32a()
+			f.Write([]byte(strings.ToLower(w))) //nolint:errcheck // a hash takes every write.
+			points[i][f.Sum32()%4096] += float32(1 / math.Sqrt(float64(len(words))))
+		}
 	}
-	return `{"is":"yes"}`, nil
+	return points, nil
 }
 
-// Its page opened has the app answer the next ones of every task, and what is
-// said of two stories there is the act Connect on Today makes, which Undo there
-// passes over.
+// Its page opened has the app read the briefs, what is said of two stories
+// there shows on Today, and it is all there after a restart.
 func TestTheLaboratoryAsksAndLearns(t *testing.T) {
 	s, _, _ := todayWith(t)
-	yesterday, today := aMemory(t, s, guessesYes)
-	if m := s.Memory(); m.Running || len(m.Ready[memory.Storyline]) != 0 {
+	yesterday, today := aMemory(t, s, theirPoints)
+	if m := s.Memory(); m.Running || m.Next != nil {
 		t.Fatalf("before its page was opened it is %+v", m)
 	}
-	if m := s.GrowMemory(); !m.Running {
+	if m := s.OpenMemory(); !m.Running {
 		t.Fatalf("its page opened it is %+v", m)
 	}
 	s.remembering.runs.Wait()
 	m := s.Memory()
-	if m.Running || m.Error != "" {
-		t.Fatalf("grown it is %+v", m)
+	if m.Running || m.Error != "" || m.Next == nil || m.Next.Key != "fork/date" {
+		t.Fatalf("the briefs read it is %+v", m)
 	}
-	for _, task := range memory.Tasks() {
-		if len(m.Ready[task]) == 0 {
-			t.Errorf("nothing of %s is ready", task)
-		}
-	}
-	m, err := s.AnswerMemory("storyline/vote/end", memory.Yes)
-	if err != nil || m.Last[memory.Storyline] == nil || m.Last[memory.Storyline].App != memory.Yes {
+	m, err := s.AnswerMemory("vote/end", memory.Yes)
+	if err != nil || m.Last == nil || m.Last.You != memory.Yes || m.Yours != 1 {
 		t.Fatalf("answered it is %+v, %v", m, err)
 	}
 	if story, err := s.review.Story(today, "end"); err != nil || len(story.Earlier) != 1 || story.Earlier[0].Story != "vote" || story.Earlier[0].Brief != yesterday {
 		t.Errorf("Today shows the story after %+v, %v", story.Earlier, err)
 	}
-	if _, err := s.AnswerMemory(m.Ready[memory.Answer][0].Key, memory.No); err != nil {
-		t.Fatal(err)
-	}
-	s.remembering.runs.Wait()
-	var acts []string
-	log, err := s.store.data.Decisions().All()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, d := range log {
-		acts = append(acts, d.Act)
-	}
-	if n := len(acts); n < 2 || acts[n-2] != istore.ActJudge || acts[n-1] != istore.ActTeach {
-		t.Errorf("the log holds %v", acts)
-	}
 	again := &EtherTimes{store: s.store}
 	again.remembering.memory = &memory.Memory{Store: s.store.data}
-	if m := again.Memory(); m.Last[memory.Answer] == nil || m.Score.Tasks[0].Said != 1 {
+	if m := again.Memory(); m.Score.Said != 1 {
 		t.Errorf("after a restart it is %+v", m)
+	}
+	if m, err = s.AnswerMemory("vote/end", 0); err != nil || m.Last != nil {
+		t.Errorf("taken back it is %+v, %v", m, err)
+	}
+	if story, err := s.review.Story(today, "end"); err != nil || len(story.Earlier) != 0 {
+		t.Errorf("taken back Today shows the story after %+v, %v", story.Earlier, err)
 	}
 }
 
-// It waits while a research runs, with room for two, and an answer given on the
-// way out starts nothing.
-func TestTheLaboratoryWaitsForResearch(t *testing.T) {
+// What goes wrong is said on the page, and nothing starts on the way out.
+func TestTheMemoryThatCannotReadTheBriefs(t *testing.T) {
 	s, _, _ := todayWith(t)
-	aMemory(t, s, guessesYes)
-	s.researchTurn.room = func() int { return 2 }
-	give, err := s.researchTurn.take(t.Context(), func(int) {})
-	if err != nil {
-		t.Fatal(err)
-	}
-	waits := make(chan struct{}, 1)
-	s.researchTurn.waits = func() { waits <- struct{}{} }
-	s.GrowMemory()
-	<-waits
-	if m := s.Memory(); !m.Running || !m.Waiting || len(m.Ready[memory.Storyline]) != 0 {
-		t.Errorf("beside a research it is %+v", m)
-	}
-	s.researchTurn.waits = nil
-	give()
+	aMemory(t, s, func(context.Context, []string) ([][]float32, error) { return nil, errors.New("the server is gone") })
+	s.OpenMemory()
 	s.remembering.runs.Wait()
-	if m := s.Memory(); m.Running || m.Waiting || len(m.Ready[memory.Storyline]) == 0 {
-		t.Errorf("after the research it is %+v", m)
+	if m := s.Memory(); m.Running || !strings.Contains(m.Error, "the server is gone") {
+		t.Errorf("with no server it is %+v", m)
+	}
+	s.remembering.embedder = func() (stories.Embed, error) {
+		return func(context.Context, []string) ([][]float32, error) { panic("a point too many") }, nil
+	}
+	s.OpenMemory()
+	s.remembering.runs.Wait()
+	if m := s.Memory(); m.Running || !strings.Contains(m.Error, "a point too many") {
+		t.Errorf("after a panic it is %+v", m)
+	}
+	s.remembering.embedder = func() (stories.Embed, error) { return nil, errors.New("no embedding model") }
+	if m := s.OpenMemory(); m.Running || m.Error != "no embedding model" {
+		t.Errorf("with no model it is %+v", m)
 	}
 	s.remembering.close()
-	if m, err := s.AnswerMemory("storyline/vote/end", memory.No); err != nil || m.Running {
-		t.Errorf("on the way out it is %+v, %v", m, err)
+	s.remembering.embedder = func() (stories.Embed, error) { return theirPoints, nil }
+	if m := s.OpenMemory(); m.Running {
+		t.Errorf("on the way out it is %+v", m)
 	}
 }

@@ -85,10 +85,10 @@ try {
   await goTo("Laboratory");
   await here.getByText("2 of 2 tried").waitFor();
 
-  say("Storylines says the next ones are on their way, and then asks one question of two stories");
+  say("Storylines says the app reads the briefs, and then asks one question of two stories");
   await model("hold-all");
   await button("Storylines").click();
-  await here.getByText("The next ones are on their way").waitFor();
+  await here.getByText("The app reads your briefs").waitFor();
   await model("release");
   await here.getByText("Does the later story continue the earlier one?").waitFor();
   const cards = here.getByRole("article");
@@ -99,40 +99,25 @@ try {
 
   say("An answer brings the next two, says what the app had guessed, and Undo brings back the two before");
   await button("No").click();
-  await here.getByText("You said No. The app had guessed Yes, and learns from it.").waitFor();
+  await here.getByText("You said No, so a story like the later one is held back. The app had guessed Yes.").waitFor();
   expect(JSON.stringify(await shown()) !== JSON.stringify(pair), "the same two stories are asked of again");
   await button("Undo").click();
   await cards.filter({ hasText: pair[1] }).first().waitFor();
-  await here.getByText("You said No.").waitFor({ state: "detached" });
+  await here.getByText("You said No").waitFor({ state: "detached" });
 
-  say("Answers shows the question before the story");
-  await button("Answers").click();
-  await here.getByText("Does this story answer the question?").waitFor();
-  const [question] = await shown();
-  expect(question === "When does the vote on the bridge end?", `it shows ${JSON.stringify(await shown())}`);
-  await button("No").click();
-  await here.getByText("You said No. The app had guessed Yes, and learns from it.").waitFor();
+  say("Both answered with Yes, there is nothing left to ask, and What it learned counts them, after the app is opened again too");
+  await button("Yes").click();
+  await here.getByText("You said Yes, so the two are linked. The app had guessed Yes too.").waitFor();
+  await cards.filter({ hasText: pair[1] }).waitFor({ state: "detached" });
+  await button("Yes").click();
   await here.getByText("Nothing to answer right now").waitFor();
-
-  say("Odd one out takes a press on the headline that does not belong");
-  await button("Odd one out").click();
-  await here.getByText("Which headline does not belong with the others?").waitFor();
-  const four = here.locator("button.card");
-  expect((await four.count()) === 4, "there are not four headlines");
-  const picked = await four.nth(1).locator("h2").innerText();
-  await four.nth(1).click();
-  await here.getByText(`You picked “${picked}”.`).waitFor();
-
-  say("How it is doing counts the answers of each task, after the app is opened again too");
   await page.reload();
   await page.evaluate(() => window.__listening);
   await goTo("Laboratory");
-  await button("How it is doing").click();
-  const line = (name) => here.getByRole("row").filter({ hasText: name });
-  await line("Answers").getByText("0 of 1").waitFor();
-  await line("Storylines").getByText("—").first().waitFor();
-  await line("Odd one out").getByText("0 of 1").waitFor();
-  await here.getByText("Not proven yet: 0 of the 20 answers that decide").waitFor();
+  await button("What it learned").click();
+  await here.getByText("It knows 2 storylines of 4 stories. 0 links came from the pages research read for your stories, and 2 from you.").waitFor();
+  await here.getByRole("row").filter({ hasText: "With your answers too" }).getByText("1 of 1").first().waitFor();
+  await here.getByText("Not proven yet").waitFor();
 
   expect(errors.length === 0, `the page threw: ${errors.join(" | ")}`);
 } catch (e) {

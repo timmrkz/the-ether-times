@@ -4,9 +4,9 @@
   // separate page and step", as the user asked on 27 December 2026. Before a
   // run the line beside the button says how long it takes and what it costs,
   // and a press while it runs stops it and keeps what was tried. A tab for each test, what came of its
-  // cases as each ends, and nothing here changes a story. A build without
+  // cases as each ends, and no test changes a story. A build without
   // tests has no such tab. The tabs after them are what the app
-  // learns from the user, which lasts and is no test, see Memory.svelte. The field finds a case, and a click on what
+  // learns of its storylines, which lasts and is no test, see Memory.svelte. The field finds a case, and a click on what
   // came of one shows all it came of, as in every table. For the rest, see cmd/ethertimes-app/laboratory.go.
   import Memory from "../components/Memory.svelte";
   import Run from "../components/Run.svelte";
