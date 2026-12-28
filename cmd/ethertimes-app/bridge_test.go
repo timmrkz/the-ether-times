@@ -57,6 +57,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -655,7 +656,16 @@ func TestWalks(t *testing.T) {
 			}
 			s := bridgeService(t)
 			b := newBus()
-			s.tellWindow(b)
+			// What POST /usual says, in seconds, over what the walk's own
+			// researches took, which are over in no time.
+			var usual atomic.Int64
+			s.tellWindow(emitterFunc(func(name string, data ...any) bool {
+				if r, ok := firstOf[Researching](data); ok && usual.Load() > 0 {
+					r.Usual = int(usual.Load())
+					data = []any{r}
+				}
+				return b.Emit(name, data...)
+			}))
 			o := &outside{}
 			var cs *channelServer
 			published := [][3]string{{"main", "0.4.0-main.1111111", "main"}, {"pr-20", "0.4.0-pr20.2222222", "twenty"}}
@@ -863,15 +873,13 @@ func TestWalks(t *testing.T) {
 				}
 				s.storiesChanged()
 			})
-			// The researches of a walk are over in no time, so what is usual
-			// is said for them, see usualRun.
 			mux.HandleFunc("POST /usual/{minutes}", func(w http.ResponseWriter, r *http.Request) {
 				took, err := time.ParseDuration(r.PathValue("minutes") + "m")
 				if err != nil {
 					http.Error(w, err.Error(), http.StatusBadRequest)
 					return
 				}
-				s.usualRun.told.Store(int64(took / time.Second))
+				usual.Store(int64(took / time.Second))
 				w.WriteHeader(http.StatusNoContent)
 			})
 			// A story made one of another kind, as if its first item came

@@ -3401,29 +3401,26 @@ try {
         label: mark?.getAttribute("aria-label") ?? "",
       };
     });
-  // What Brief's tab says of the line, and where its name stands.
-  const lineOnTab = () =>
+  // What the tabs say of the line, where in the window each name stands and
+  // how wide each tab is.
+  const tabsNow = () =>
     page.evaluate(() => {
-      const t = document.querySelector('.today .tabs [data-tab="brief"]');
-      const box = t.getBoundingClientRect();
-      const ring = t.querySelector(".mark").getBoundingClientRect();
-      const words = t.querySelector(".words").getBoundingClientRect();
-      const left = t.querySelector(".left")?.getBoundingClientRect();
+      const tabs = [...document.querySelectorAll(".today .tabs [data-tab]")];
+      const seen = (el, box) => !!el && el.getBoundingClientRect().top < box.bottom && el.getBoundingClientRect().right <= box.right;
       return {
-        count: t.querySelector(".place")?.textContent ?? "",
-        runs: !!t.querySelector(".mark.working"),
-        left: t.querySelector(".left")?.textContent ?? "",
-        name: words.left - box.left,
-        inside: ring.left >= box.left && (left?.right ?? 0) <= box.right && t.scrollWidth <= t.clientWidth,
+        at: tabs.flatMap((t) => [t.getBoundingClientRect().width, t.querySelector(".words").getBoundingClientRect().left]),
+        says: tabs.map((t) => ({ count: t.querySelector(".place")?.textContent ?? "", left: seen(t.querySelector(".time"), t.getBoundingClientRect()) ? parseInt(t.querySelector(".time").textContent) : 0 })),
+        cut: tabs[0].parentElement.scrollWidth - tabs[0].parentElement.clientWidth,
       };
     });
+  const stands = (now, was) => now.cut === 0 && now.at.every((x, i) => Math.abs(x - was.at[i]) < 0.5);
   // Two stories of the brief, so neither moves to another tab.
   await tab("brief");
   // A research is said to take 40 minutes, so what the walk itself takes
   // changes no answer: two take more than one does, and one never more.
   await fetch(new URL("/usual/40", url), { method: "POST" });
-  const noLine = await lineOnTab();
-  expect(noLine.count === "" && noLine.left === "", `with no research Brief's tab says ${JSON.stringify(noLine)}`);
+  const noLine = await tabsNow();
+  expect(noLine.says.every((t) => t.count === "" && t.left === 0), `with no research the tabs say ${JSON.stringify(noLine.says)}`);
   // Its drafts change its headline, so it is found again by its id.
   const researchedFirst = await page.evaluate(() => document.querySelector(".today .rows .row")?.dataset.id);
   await page.locator(`.today .rows .row[data-id="${researchedFirst}"]`).click();
@@ -3459,10 +3456,11 @@ try {
   expect(!inLine.rule && inLine.waits && inLine.place === "1" && !inLine.dot && inLine.label === "1st in line", `the story in line showed ${JSON.stringify(inLine)}`);
   // Brief's tab says how many are in the line inside its running ring, and
   // the minutes until the last is ready, as Tim asked on 28 December 2026.
-  // Its name stays where it stood.
+  // No name moves and no tab changes its width.
   await until(() => document.querySelector('.today .tabs [data-tab="brief"] .place')?.textContent === "2");
-  const twoInLine = await lineOnTab();
-  expect(twoInLine.runs && /^\d+ min$/.test(twoInLine.left) && parseInt(twoInLine.left) > 40 && parseInt(twoInLine.left) <= 80 && twoInLine.inside && Math.abs(twoInLine.name - noLine.name) < 1, `with two in the line Brief's tab says ${JSON.stringify(twoInLine)}, its name stood at ${noLine.name}`);
+  const twoInLine = await tabsNow();
+  expect(twoInLine.says[0].left > 40 && twoInLine.says[0].left <= 80 && twoInLine.says[1].count === "", `with two in the line the tabs say ${JSON.stringify(twoInLine.says)}`);
+  expect(stands(twoInLine, noLine), `with two in the line the tabs stand at ${JSON.stringify(twoInLine)}, and stood at ${JSON.stringify(noLine)}`);
   // Narrow, the pane's acts are squares, and Research's says the place
   // in place of its icon, as Tim chose on 17 December 2026.
   const paneEdge = page.getByRole("separator", { name: "Width of the story" });
@@ -3485,8 +3483,8 @@ try {
   const leftLine = await research();
   const boxed = await page.evaluate(() => !!document.querySelector("dialog[open]"));
   expect(!leftLine.waits && leftLine.place === "" && !boxed, `the story taken out of the line showed ${JSON.stringify(leftLine)}, a box: ${boxed}`);
-  const oneInLine = await lineOnTab();
-  expect(oneInLine.count === "1" && /^\d+ min$/.test(oneInLine.left) && parseInt(oneInLine.left) <= 40, `with one left in the line Brief's tab says ${JSON.stringify(oneInLine)}`);
+  const oneInLine = await tabsNow();
+  expect(oneInLine.says[0].count === "1" && oneInLine.says[0].left > 0 && oneInLine.says[0].left <= 40 && stands(oneInLine, noLine), `with one left in the line the tabs say ${JSON.stringify(oneInLine)}`);
   await fetch(new URL("/model/release", url), { method: "POST" });
   await settled();
   await page.locator(`.today .rows .row[data-id="${researchedFirst}"]`).click();

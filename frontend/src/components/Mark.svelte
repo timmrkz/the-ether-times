@@ -44,7 +44,7 @@
   // while work runs, on a tab of Today whose stories are worked on, as
   // Tim asked on 15 December 2026.
   //
-  // There count, where it is over 0, stands inside the running strokes: how
+  // There count, where it is over 0, stands inside the ring: how
   // many stories of the tab are researched or wait for it, in the numeral of
   // the place in line, as Tim asked on 28 December 2026.
   //
@@ -179,7 +179,7 @@
   const shows = $derived(done && (phase === "rest" || phase === "finishing"));
   // In line shows while the story waits and nothing else runs on it.
   const waits = $derived(place > 0 && phase === "rest");
-  const numeral = $derived(waits ? place : phase === "waiting" ? count : 0);
+  const numeral = $derived(waits ? place : count);
   const dot = $derived(before && !waits && !shows && phase === "rest");
   // Under the strokes and the place in line the disc is faint, so they
   // read on it.

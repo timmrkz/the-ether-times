@@ -18,8 +18,8 @@
   // running is how many of its stories are researched or wait for it, a
   // numeral in that ring, and left the time until the last is ready, after
   // the count, as Tim asked on 28 December 2026, see lib/researchline.ts.
-  // The name stands in the middle of the tab with or without them, as long
-  // as the tab has the room.
+  // Neither moves a name nor widens a tab: the time takes the room right of
+  // the count, and is left out where it does not fit there.
   //
   // A tab with no count says none, on a page not read yet, where 0 would
   // say its list is empty, issue 572.
@@ -58,10 +58,10 @@
       data-tab={t.value}
       data-log={t.label}
       onclick={() => onpick(t.value)}
-      ><span class="face" class:busy={t.busy}
+      ><span class="face"
         ><span class="words"
           >{#if t.busy !== undefined}{#key of}<span class="ring"><Mark done={false} busy={t.busy} label={t.running ? `${t.running} in research` : ""} count={t.running} bare /></span>{/key}{/if}{t.label}{#if t.count !== undefined}{" "}<span class="count num">{t.count}</span>{/if}</span
-        >{#if t.left}<span class="left num">{t.left}</span>{/if}</span
+        >{#if t.left}<span class="left num"><span class="time">{t.left}</span></span>{/if}</span
       ></button
     >
   {/each}
@@ -100,33 +100,42 @@
     box-shadow: 0 0 0 3px var(--accent-wash);
   }
 
-  /* The words stand in the middle, with as much room on either side: the
-     ring's on the left, the time left on the right. A tab too narrow for
-     that gives each side only what it needs, and the words move over. */
+  /* The words stand in the middle of the tab, with as much room on either
+     side of them. */
   .face {
-    --side: 0px;
     display: grid;
-    grid-template-columns: minmax(var(--side), 1fr) auto minmax(max-content, 1fr);
-    align-items: baseline;
-  }
-
-  .face.busy {
-    --side: 24px;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   }
 
   .words {
     grid-column: 2;
   }
 
+  /* The time left has the room right of the words and counts for nothing in
+     the width of the tab. It is one line high and wraps, so a time wider
+     than that room falls out of it whole, under the line of nothing before
+     it, and is never cut in two. */
   .left {
-    padding-left: 8px;
-    text-align: left;
+    contain: inline-size;
+    display: flex;
+    flex-wrap: wrap;
+    height: 1lh;
+    overflow: hidden;
     color: var(--muted);
     font-weight: 500;
   }
 
+  .left::before {
+    content: "";
+    height: 1lh;
+  }
+
+  .time {
+    padding-left: 8px;
+  }
+
   /* The ring stands left of the words, one small space from them, and
-     takes no room of its own at rest. */
+     takes no room of its own. */
   .words {
     position: relative;
   }

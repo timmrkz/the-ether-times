@@ -82,12 +82,15 @@ class TodayState {
   // usual is how many seconds one research usually takes, as the Go side
   // last said, 0 before enough of them ran.
   usual = $state(0);
+  // The stories whose research the Go side says is done, while the press
+  // that started it has no answer yet.
+  private over = $state<string[]>([]);
   // The stories researched now and those that wait, for what the tabs say
   // of them, see lib/researchline.ts. One stopped before its turn is out of
-  // it from the click on.
+  // it from the click on, and one done as soon as the Go side says so.
   line = $derived(
     this.researching
-      .filter((id) => !this.leavesLine(id))
+      .filter((id) => !this.leavesLine(id) && !this.over.includes(id))
       .map((id): InLine => ({ id, place: this.placeOf(id), since: Date.parse(this.liveRun(id)?.run.start ?? "") || 0 })),
   );
   // The story open that Done, Research or Write moved up the list shown,
@@ -736,6 +739,7 @@ class TodayState {
       toasts.say("today", errorText(e), { report: true });
     } finally {
       this.pressed = this.pressed.filter((r) => r !== id);
+      this.over = this.over.filter((r) => r !== id);
       this.stopping = this.stopping.filter((r) => r !== id);
       const done = { ...this.heardOf.done };
       const places = { ...this.heardOf.places };
@@ -773,6 +777,7 @@ class TodayState {
     if (r.room) this.room = r.room;
     if (r.usual) this.usual = r.usual;
     this.heardOf = heardResearch(this.heardOf, this.pressed, r);
+    if (r.done && this.pressed.includes(r.story)) this.over = [...this.over, r.story];
     if (r.done && !this.pressed.includes(r.story)) this.stopping = this.stopping.filter((s) => s !== r.story);
     if (r.done && r.error) toasts.say("today", r.error, { report: true });
   }

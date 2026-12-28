@@ -630,7 +630,8 @@ messages, pull request text, code comments and chat replies.
   place in line does in a row's mark, and the minutes until the last has its
   drafts stand after the tab's count, as the user asked on 28 December 2026.
   They come from how long the last 20 researches took, and nothing is said
-  before five ran. The third is the
+  before five ran. They move no name, widen no tab, and are left out where
+  they do not fit. The third is the
   empty draft cards of a story being drafted, which breathe, `.breathing` in `app.css`,
   their opacity falling and coming back as Frame Fairy's waiting places
   do, in place of a rule along each, as the user asked on 17 December

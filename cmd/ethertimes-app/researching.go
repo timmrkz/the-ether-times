@@ -107,7 +107,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	// December 2026. Only the research's own goroutine touches it.
 	var live *liveRun
 	tell := func(f float64) {
-		r := Researching{Brief: home(), Story: id, Fraction: f, Room: s.researchTurn.size(), Usual: s.usualRun.seconds()}
+		r := Researching{Brief: home(), Story: id, Fraction: f, Room: s.researchTurn.size(), Usual: s.usual.Seconds()}
 		if live != nil {
 			live.fraction = f
 			r.Run, r.Step, r.Reading, r.Since = live.told(), live.step, live.reading, live.since
@@ -122,7 +122,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		take = s.researchTurn.takeBehind
 	}
 	given, err := take(ctx, func(place int) {
-		researchEvent.to(s.tell, Researching{Brief: home(), Story: id, Fraction: -1, Place: place, Room: s.researchTurn.size(), Usual: s.usualRun.seconds()})
+		researchEvent.to(s.tell, Researching{Brief: home(), Story: id, Fraction: -1, Place: place, Room: s.researchTurn.size(), Usual: s.usual.Seconds()})
 	})
 	if err != nil {
 		return s.stoppedToday()
@@ -143,7 +143,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	s.reads.start(brief, id)
 	defer s.reads.end(brief, id)
 	tell(0)
-	s.usualRun.read(s.store.data)
+	s.usual.Read(s.store.data)
 	held, err := s.store.data.Brief(home())
 	if err != nil {
 		return review.Today{}, err
@@ -1004,7 +1004,7 @@ type Researching struct {
 	// press, see placeAtPress in the window.
 	Room int `json:"room,omitempty"`
 	// Usual is how many seconds a research usually takes from its turn to
-	// its drafts, 0 while too few ran to say, see usualRun, so the tabs of
+	// its drafts, 0 while too few ran to say, see research.Usual, so the tabs of
 	// Today say how many minutes are left, see readyIn in the window.
 	Usual    int  `json:"usual,omitempty"`
 	Drafting bool `json:"drafting,omitempty"`
