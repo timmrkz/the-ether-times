@@ -168,6 +168,13 @@ sees one differently says so in a comment on the issue, as Kubernetes
 asks. The weekly [triage](TRIAGE.md) labels every open issue that
 lacks one, and turns a session's `feature` that is a bug into a `bug`. The table itself changes only when the user says so.
 
+An issue also carries `foundation` when it matters whatever way stories
+are found, researched and written: the window, publishing, updates, the
+builds, the tests, the app's files. One about how the app finds, groups,
+judges, researches, remembers or drafts today carries none, because a
+trial of another way can leave it without a point. So work that lasts can
+be picked while such trials run, as the user asked on 28 December 2026.
+
 ## The review skill in this project
 
 The skill in `.claude/skills/review/` is written for any project, so it
