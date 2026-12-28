@@ -190,36 +190,6 @@ among all lines, so a wire's headline gives way to one that says more.
 - **To let the judge point**, as the review proposed. It reads the start of each item,
   and every story of a Collect, while about ten a day are drafted.
 
-## A page has a second way in
-
-The user, once this was built: "what about pages that answer questions that the drafts
-determine for themselves?" The rule above says which pages tell the news. It must not
-say that no other page counts.
-
-Of the 42 questions research raised itself and answered on 28 December, 22 had their
-answer on a page that does not tell the news. No draft was given one of them, and none
-was before this change either, since the first record: only what answers the user's
-note, and why the news happened, came through. Read by one reader, 11 of the 22 were
-right, 5 right in part and 6 wrong.
-
-So a page also comes in by a **link**, `store.Link`: a question the news raises and the
-one sentence that answers it, with its page and day. The model points at the sentence
-by its number, or at none, the way it points at the news. A link says why a page is
-here, where a likeness only says that it is near, so what the app remembers of earlier
-stories can come in the same way.
-
-It is not in Write yet. The Laboratory tries it first, `internal/lab/links.go`, on seven
-past stories in three ways:
-
-| Way | What a draft sees |
-| --- | --- |
-| The news alone | the pages that tell the news, as decided above |
-| All answers | those and every link of the story |
-| One answer a draft | those and one link, so it can mix up nothing of the others |
-
-The third would tell more than which draft is better. A draft with one link says, once
-the user picks it, which link was worth it, with nothing for them to press.
-
 ## What follows
 
 - **As fast, by reasoning.** A drafting writes about 120 tokens less, some 3 s on the

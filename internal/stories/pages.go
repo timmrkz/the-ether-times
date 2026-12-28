@@ -366,6 +366,6 @@ func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Sou
 			writeFacts(&w, []store.Fact{why})
 		}
 	}
-	w.WriteString(linksText(s) + hackText(s, items) + shareText(s) + latestText(s))
+	w.WriteString(hackText(s, items) + shareText(s) + latestText(s))
 	return w.String(), append(give, numbers...)
 }

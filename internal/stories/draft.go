@@ -183,19 +183,16 @@ func anglesAsked(angles []Angle, tells []string, called string, is *store.Is) st
 		rule = answerRule
 	case aMover:
 		rule = moverRule
-	case aLink:
-		rule = linkRule
 	}
 	return fmt.Sprintf("\n%s.\nWrite %d drafts from these angles, in this order:\n%s", rule, len(angles), anglesList(angles, tells, called, is))
 }
 
 // What a draft is given one of to tell, as its angle calls it: an answer to
-// Tim's note, see noted, who moved the number of a data story, see movers, or
-// what answers a question the news raises, see linked, each told once.
+// Tim's note, see noted, or who moved the number of a data story, see movers,
+// each told once.
 const (
 	anAnswer = "answer"
 	aMover   = "mover"
-	aLink    = "question"
 )
 
 // plainRule is how the drafts of a story tell it. Until 28 December 2026 each
@@ -221,11 +218,6 @@ const answerRule = "Every draft tells the news and then its angle, and no other 
 // the news of such a story too, as an answer to a note is, see answerRule.
 const moverRule = "Every draft tells the news and then its angle, and no other news the sources hold. Each angle below comes with its mover: who was behind the change of the number, or why it changed. " +
 	"Each draft says its mover once, in one sentence of its own words, and never comes back to it. " + whoRule
-
-// linkRule is answerRule for a story whose news raised a question a page
-// answers, see store.Link.
-const linkRule = "Every draft tells the news and then its angle, and no other news the sources hold, and then once, in a sentence it goes on with, what answers the angle's question, in the draft's own words. " +
-	"It keeps the answer's names and numbers and says whose they are and what is so today, never what one could, may or will do to the other, nor that anybody asked"
 
 // Angle is one way of telling a story: Key is what a draft answers,
 // a question the news raises, Says what the model is told it tells past the
@@ -618,9 +610,6 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 				}
 			}
 			angles = forNumbers(angles, who)
-		}
-		if links := linked(s); called == "" && len(links) > 0 {
-			tells, called, is = links, aLink, nil
 		}
 		if Hack(s, items) {
 			user.WriteString(hackRule(hackOn(s, items)))

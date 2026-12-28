@@ -68,22 +68,6 @@
           {/snippet}
         </Table>
       {/if}
-      {#each test.came.filter((o) => o.ways) as o (o.no)}
-        <div class="about ways">
-          <h2 data-private>{o.headline}</h2>
-          {#if o.said}<p class="muted said" data-private>{o.said}</p>{/if}
-          <div class="pair">
-            {#each o.ways as way (way.name)}
-              <div class="way">
-                <h3>{way.name}</h3>
-                {#each way.drafts ?? [] as d, i (i)}
-                  <p data-private><strong>{d.headline}</strong><br />{d.blurb}</p>
-                {/each}
-              </div>
-            {/each}
-          </div>
-        </div>
-      {/each}
     </div>
   {/if}
 </section>
@@ -101,33 +85,6 @@
     padding: 14px 18px;
     border-radius: 10px;
     background: var(--ink-2);
-  }
-
-  /* What each way wrote of one story, side by side. */
-  .ways {
-    gap: var(--gap);
-  }
-
-  .pair {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-    gap: var(--gap);
-  }
-
-  .way {
-    display: grid;
-    align-content: start;
-    gap: 12px;
-  }
-
-  .said {
-    white-space: pre-line;
-    overflow-wrap: anywhere;
-  }
-
-  h3 {
-    font-size: var(--size-m);
-    font-weight: 600;
   }
 
   h2 {
