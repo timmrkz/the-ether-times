@@ -169,7 +169,10 @@ func main() {
 	// last of one, see collect.Budgets.
 	budgets := &collect.Budgets{Store: st.data}
 	svc.budgets = budgets
-	svc.collecting.collector = &collect.Collector{Store: st.data, Keys: st.keys, Kinds: svc.kinds, Budgets: budgets, Wait: collect.Sleep}
+	// A regulator's page is asked for only on the internet, and no PDF is
+	// read while the sources are.
+	regulators := page.Reader{Client: sources.PublicClient(10 * time.Second)}
+	svc.collecting.collector = &collect.Collector{Store: st.data, Keys: st.keys, Kinds: svc.kinds, Budgets: budgets, Page: regulators, Wait: collect.Sleep}
 	// New sources are found when Find sources is pressed, and a few
 	// after each collection by themselves, asking Exa
 	// where the stories of the briefs started, and only sites on the

@@ -323,13 +323,15 @@ func TestAgeMakesAFeedOfWeakStoriesAWire(t *testing.T) {
 	st, _ := fixture(t, srv.URL)
 	f := &Finder{Model: fitting(), Store: st, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
 	// A home the app added by itself, of a maker's own site, is retired
-	// rather than read as a wire.
-	var wire, home int64
+	// rather than read as a wire, and a regulator, most of whose news is not
+	// about crypto, stays as it is.
+	var wire, home, regulator int64
 	if err := st.Update(func(d *store.Data) error {
-		wire, home = d.NewID(), d.NewID()
+		wire, home, regulator = d.NewID(), d.NewID(), d.NewID()
 		d.Sources = append(d.Sources,
 			&store.Source{ID: wire, Kind: store.KindFeed, Address: "https://wire.example.org/feed.xml", State: store.Probation, Added: now.Add(-48 * time.Hour), Since: now.Add(-48 * time.Hour)},
-			&store.Source{ID: home, Kind: store.KindFeed, Address: "https://maker.example.org/feed.xml", State: store.Probation, By: ByField, Added: now.Add(-48 * time.Hour), Since: now.Add(-48 * time.Hour)})
+			&store.Source{ID: home, Kind: store.KindFeed, Address: "https://maker.example.org/feed.xml", State: store.Probation, By: ByField, Added: now.Add(-48 * time.Hour), Since: now.Add(-48 * time.Hour)},
+			&store.Source{ID: regulator, Kind: store.KindFeed, Address: "https://www.sec.gov/news/pressreleases.rss", State: store.Active, Added: now.Add(-48 * time.Hour), Since: now.Add(-48 * time.Hour)})
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -340,7 +342,7 @@ func TestAgeMakesAFeedOfWeakStoriesAWire(t *testing.T) {
 	}
 	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
 		for i := range store.WeakStories {
-			for _, src := range []int64{wire, home} {
+			for _, src := range []int64{wire, home, regulator} {
 				id := fmt.Sprintf("%d-%d", src, i)
 				b.Items = append(b.Items, store.Item{ID: id, Source: src, At: now.Add(-2 * time.Hour), Title: "Bitcoin moves"})
 				b.Stories = append(b.Stories, store.Story{ID: "s-" + id, Items: []string{id}, Elsewhere: true})
@@ -359,6 +361,9 @@ func TestAgeMakesAFeedOfWeakStoriesAWire(t *testing.T) {
 	}
 	if !slices.ContainsFunc(moved, func(m store.Moved) bool { return m.After.ID == home && m.After.State == store.Retired }) {
 		t.Errorf("moved %+v, want the home the app added retired", moved)
+	}
+	if slices.ContainsFunc(moved, func(m store.Moved) bool { return m.After.ID == regulator }) {
+		t.Errorf("moved %+v, want the regulator left as it is", moved)
 	}
 }
 
