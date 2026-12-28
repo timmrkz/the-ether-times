@@ -2050,6 +2050,12 @@ export const Events = {
       (window as any).__dropPictures = (n: number) => fn({ data: attachStub(n) });
       return () => delete (window as any).__dropPictures;
     }
+    // What the Go side says of a research, with window.__research({...}),
+    // see Researching in api.ts.
+    if (name === "research") {
+      (window as any).__research = (r: unknown) => fn({ data: r });
+      return () => delete (window as any).__research;
+    }
     if (name === "dictation") {
       dictListeners.add(fn);
       return () => dictListeners.delete(fn);

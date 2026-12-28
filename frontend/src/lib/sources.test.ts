@@ -2,8 +2,8 @@ import { describe, expect, test } from "vitest";
 
 import type { Collecting, SourceFinding, SourceRow, SourcesPage } from "./api";
 import type { Tab } from "./sources";
-import { wires, actSaid, agoSaid, buttonRoom, placesSaid, columnsOf, counts, dollars, lastCollected, lifeAct, foundSaid, numbersSaid, inView, readsWhen, shown, standing, stats } from "./sources";
-import { withKind } from "./kindsearch";
+import { wires, actSaid, agoSaid, buttonRoom, placesSaid, columnsOf, counts, dollars, lastCollected, lifeAct, foundSaid, healthOf, healthPlace, numbersSaid, inView, readsWhen, shown, standing, stats } from "./sources";
+import { withOnly } from "./narrow";
 import { firstSort, sorted } from "./table";
 
 const row = (r: Partial<SourceRow>): SourceRow => ({
@@ -93,7 +93,7 @@ describe("Sources", () => {
   });
 
   // A click on a kind shows the sources of that kind alone, see
-  // kindsearch.ts. Kind matches whole: kind:x is X, not every kind with an
+  // narrow.ts. Kind matches whole: kind:x is X, not every kind with an
   // x in it.
   test("a click on a kind shows that kind alone", () => {
     const rows = [
@@ -104,12 +104,60 @@ describe("Sources", () => {
       row({ id: 5, name: "rwa.xyz", kind: "Data" }),
     ];
     const ids = (rs: SourceRow[]) => rs.map((r) => r.id);
-    expect(ids(shown(rows, "sources", withKind("", "Forum")))).toEqual([2, 3]);
-    expect(ids(shown(rows, "sources", withKind("magicians", "Forum")))).toEqual([3]);
+    expect(ids(shown(rows, "sources", withOnly("", "kind", "Forum")))).toEqual([2, 3]);
+    expect(ids(shown(rows, "sources", withOnly("magicians", "kind", "Forum")))).toEqual([3]);
     expect(ids(shown(rows, "sources", "kind:x"))).toEqual([1]);
     expect(ids(shown(rows, "sources", "KIND:Data"))).toEqual([5]);
     // A kind still being typed narrows nothing yet.
     expect(ids(shown(rows, "sources", "kind:"))).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  // Tim clicked Paused on 28 December 2026 to filter by it and nothing
+  // happened, and Health sorted a paused source among those that are OK,
+  // since it went by how each was read last, and a source can be paused
+  // after a good read or a bad one.
+  describe("health", () => {
+    const rows = [
+      row({ id: 1, name: "a", health: "good", says: "OK" }),
+      row({ id: 2, name: "b", health: "good", says: "OK", state: "paused" }),
+      row({ id: 3, name: "c", health: "bad", says: "Failed" }),
+      row({ id: 4, name: "d", health: "bad", says: "Failed", state: "paused" }),
+      row({ id: 5, name: "e", health: "good", says: "Cut" }),
+      row({ id: 6, name: "f", health: "some", says: "2 failed" }),
+      row({ id: 7, name: "g", health: "new", says: "New" }),
+      row({ id: 8, name: "h", health: "wait", says: "Skipped" }),
+      row({ id: 9, name: "i", health: "good", says: "OK", state: "probation" }),
+      row({ id: 10, name: "j", health: "some", says: "5 failed" }),
+      row({ id: 11, name: "k", health: "some", says: "5 failed", state: "paused" }),
+    ];
+    const by = (down: boolean) => sorted(rows, columnsOf("sources"), { key: "health", down }).map(healthOf);
+
+    test("sorted stands in groups, all that are OK, then all paused, then all failed, and turned round the failed first", () => {
+      const up = ["OK", "OK", "Cut", "New", "Paused", "Paused", "Paused", "Skipped", "Some failed", "Some failed", "Failed"];
+      expect(by(false)).toEqual(up);
+      expect(by(true)).toEqual([...up].reverse());
+      expect(firstSort(columnsOf("sources").find((c) => c.key === "health")!).down).toBe(true);
+    });
+
+    // Go words a health, and a word of its own anew must not move a source
+    // that needs a look to the end of those that are OK.
+    test("keeps its place when Go words it anew", () => {
+      const anew = (health: SourceRow["health"]) => healthPlace(row({ health, says: "Worded anew" }));
+      expect(anew("wait")).toBe(healthPlace(rows[7]));
+      expect(anew("bad")).toBe(healthPlace(rows[2]));
+      expect(anew("good")).toBe(healthPlace(rows[4]));
+    });
+
+    test("clicked shows the sources that say it alone, and with a kind both", () => {
+      const ids = (typed: string) => shown(rows, "sources", typed).map((r) => r.id);
+      expect(ids(withOnly("", "health", "Paused"))).toEqual([2, 4, 11]);
+      expect(ids(withOnly("", "health", "OK"))).toEqual([1, 9]);
+      expect(ids(withOnly("", "health", "Failed"))).toEqual([3]);
+      // 2 failed and 5 failed are one health: some places of a site failed.
+      expect(ids(withOnly("", "health", healthOf(rows[5])))).toEqual([6, 10]);
+      expect(ids("health:paused kind:x")).toEqual([2, 4, 11]);
+      expect(ids("health:paused kind:feed")).toEqual([]);
+    });
   });
 
   test("says the three numbers on top as the mockup does", () => {
@@ -222,8 +270,8 @@ describe("Sources", () => {
     const rs = [
       row({ id: 1, name: "ethresear.ch", kind: "Forum", items: 7, cost: -1, health: "good" }),
       row({ id: 2, name: "x.com/avsa", kind: "X", items: 6, cost: 40000, health: "good" }),
-      row({ id: 3, name: "x.com/dannyryan", kind: "X", items: 0, cost: 10000, health: "bad" }),
-      row({ id: 4, name: "blog.ethereum.org", kind: "Feed", items: 0, cost: -1, health: "wait" }),
+      row({ id: 3, name: "x.com/dannyryan", kind: "X", items: 0, cost: 10000, health: "bad", says: "Failed" }),
+      row({ id: 4, name: "blog.ethereum.org", kind: "Feed", items: 0, cost: -1, health: "wait", says: "Skipped" }),
     ];
     const names = (key: string) => {
       const columns = columnsOf("sources");

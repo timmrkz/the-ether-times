@@ -4,6 +4,7 @@
 
 import type { LabOutcome, Laboratory, LabTest } from "./api";
 import { clock } from "./collecting";
+import { asked, says, type Values } from "./narrow";
 import type { Column } from "./table";
 
 export type LabView = {
@@ -65,6 +66,14 @@ export function summary(t: LabTest): string {
     return n ? [`${n} ${cameSaid(t, came).toLowerCase()}`] : [];
   });
   return `${t.came.length} of ${t.cases} tried: ${parts.join(", ")}`;
+}
+
+// The cases of t whose story and what was said of it hold the words typed,
+// of what a click on Came of it asks for, came:failed, see lib/narrow.ts.
+export function shownCases(t: LabTest, typed: string): LabOutcome[] {
+  const want = asked(typed);
+  const values: Values<LabOutcome> = { came: (o) => cameSaid(t, o.came) };
+  return t.came.filter((o) => says(want, values, o) && [o.headline, o.why ?? "", o.said ?? ""].some((w) => w.toLowerCase().includes(want.words)));
 }
 
 export const columns = (t: LabTest): Column<LabOutcome>[] => [

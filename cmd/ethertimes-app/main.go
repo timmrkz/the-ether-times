@@ -417,6 +417,8 @@ type EtherTimes struct {
 	// researchTurn lets as many researches run at once as the language
 	// model answers asks at once, see Research and modelSlots.
 	researchTurn turn
+	// usual is how long a research usually takes, see research.Usual.
+	usual research.Usual
 	// earlierPoints keeps what the embedding model said of the stories
 	// of earlier briefs, which research compares each story to, so the
 	// next research asks it only about its own story, see stories.Memo.

@@ -5,9 +5,10 @@
 // questions themselves, see components/OpenQuestions.svelte.
 
 import type { OpenQuestions, OpenWeek, SearchRow } from "./api";
+import type { Values } from "./narrow";
 import { isQuestion, kindOf, shownSearches } from "./searches";
 import { dollars } from "./sources";
-import { timeOf, type Column } from "./table";
+import { placeIn, timeOf, type Column } from "./table";
 
 // A card: its label, the number of the week shown, the line under it, in
 // the colour of a warning when warn, and its bars, one a week.
@@ -68,11 +69,14 @@ export function weekAt(weeks: OpenWeek[], picked: string): number {
   return i < 0 ? weeks.length - 1 : i;
 }
 
+// What a search can ask for of a question, see lib/narrow.ts.
+const values: Values<SearchRow> = { kind: kindOf, answer: answerOf };
+
 // The questions searched for in week w, or, while something is typed in
 // the field of Searches, those of every week that hold it.
 export function questionsOf(rows: SearchRow[], w: OpenWeek | undefined, typed: string): SearchRow[] {
   const all = rows.filter(isQuestion);
-  return typed.trim() || !w ? shownSearches(all, typed) : all.filter((r) => r.day >= w.from && r.day <= w.to);
+  return typed.trim() || !w ? shownSearches(all, typed, values) : all.filter((r) => r.day >= w.from && r.day <= w.to);
 }
 
 // What became of a question, so the rows say which the cards count: a
@@ -83,6 +87,11 @@ export function answerOf(r: SearchRow): string {
   return r.failed ? "Failed" : r.told ? "In a draft" : r.answered ? "Answered" : r.elsewhere ? "Found elsewhere" : "Not found";
 }
 
+// What can become of a question, the best last, so Answer sorted from the
+// most puts those a draft tells on top and those whose search failed at
+// the foot, each together.
+const answers = ["Failed", "Not found", "Found elsewhere", "Answered", "In a draft"];
+
 // The columns of the questions, a row's story beside its question, since
 // a question alone seldom says what it is about.
 export const columns: Column<SearchRow>[] = [
@@ -90,7 +99,7 @@ export const columns: Column<SearchRow>[] = [
   { key: "story", label: "Story", share: 24, least: 8, words: (r) => r.from },
   { key: "kind", label: "Kind", share: 10, least: 6, words: kindOf },
   { key: "asked", label: "Asked", share: 8, least: 5, amount: (r) => timeOf(r.asked) },
-  { key: "answer", label: "Answer", share: 12, least: 6, amount: (r) => (r.told ? 3 : r.answered ? 2 : r.elsewhere ? 1 : 0) },
+  { key: "answer", label: "Answer", share: 12, least: 6, amount: placeIn(answers, answerOf) },
 ];
 export const answersSaid =
   "Answered is a question a page of its search answered, and In a draft one whose answer a draft tells. Found elsewhere is one research answered from another page, which the cards do not count. Data is a question that asks for a number over time.";

@@ -3,7 +3,7 @@
 
 import type { Collecting, SourceFinding, SourcePlaces, SourceRow, SourcesPage } from "./api";
 import { clock } from "./collecting";
-import { asked } from "./kindsearch";
+import { asked, says, type Values } from "./narrow";
 import { timeOf, type Column } from "./table";
 
 // Money comes in millionths of a dollar and is said in cents, $13.40. A
@@ -36,19 +36,20 @@ export type Tab = "sources" | "suggested" | "failing" | "wires" | "retired";
 const readForStories = (r: SourceRow) => r.state === "active" || r.state === "probation" || r.state === "paused";
 
 // The rows of a tab whose name, kind or address holds what was typed,
-// of the kind asked for, or whose address is the one what was typed
+// of the kind and the health asked for, or whose address is the one what was typed
 // names, address, as Go writes it, see SourceAddress in sources.go, so a
 // link pasted from twitter.com or with a share's ?s= finds its account.
 // Which source is under Failing or Suggested is Go's to say, look,
 // state and costly, so this only filters. Suggested holds what the app
 // found, to add or remove, and the paid sources it suggests removing.
 export function shown(rows: SourceRow[], tab: Tab, typed: string, address = ""): SourceRow[] {
-  const { kind, words: q } = asked(typed);
+  const of = asked(typed);
+  const q = of.words;
   const at = address.toLowerCase();
   return rows.filter(
     (r) =>
       (tab === "sources" ? readForStories(r) : tab === "suggested" ? r.state === "suggested" || r.costly : tab === "retired" ? r.state === "retired" : tab === "wires" ? r.state === "wire" : r.look) &&
-      (!kind || r.kind.toLowerCase() === kind) &&
+      says(of, values, r) &&
       (!q || r.name.toLowerCase().includes(q) || r.kind.toLowerCase().includes(q) || r.address.toLowerCase().includes(q) || (at !== "" && r.address.toLowerCase() === at)),
   );
 }
@@ -162,9 +163,29 @@ export function actSaid(act: LifeAct, briefs: number): string {
   }[act];
 }
 
-// How bad a source's health is, the worst the most, so Health sorted
-// from the most puts what needs a look on top.
-const badness: Record<SourceRow["health"], number> = { bad: 4, some: 3, wait: 2, new: 1, good: 0 };
+// The health of a source as a click on it asks for it and as Health sorts
+// it: what its row says, but one word for every site that some places
+// failed of, 2 failed or 5 failed.
+export function healthOf(r: SourceRow): string {
+  const { words } = standing(r);
+  return r.health === "some" && words === r.says ? "Some failed" : words;
+}
+
+// Where a source stands when Health sorts them, the worst last, so sorted
+// from the most what needs a look is on top, and turned round come first
+// all that are OK, then all paused, then all failed, as Tim asked on 28
+// December 2026. It goes by the state and the health Go sends and not by
+// its words, so one worded anew keeps its place and the compiler asks for
+// the place of a new one. Of those read well, OK stands before Cut.
+const places: Record<SourceRow["health"], number> = { good: 1, new: 2, wait: 5, some: 6, bad: 7 };
+export function healthPlace(r: SourceRow): number {
+  if (r.state === "retired") return 3;
+  if (r.state === "paused") return 4;
+  return r.health === "good" && r.says === "OK" ? 0 : places[r.health];
+}
+
+// What a search can ask for of a source, see lib/narrow.ts.
+const values: Values<SourceRow> = { kind: (r) => r.kind, health: healthOf };
 
 // The columns of a tab. Suggested shows what judges a suggestion, as
 // Tim asked on 12 December 2026: the source with its kind and who found
@@ -202,7 +223,7 @@ export function columnsOf(tab: Tab): Column<SourceRow, SortKey>[] {
   return [
     name,
     { key: "kind", label: "Kind", share: 10, fit: true, words: (r) => r.kind },
-    { key: "health", label: "Health", share: 15, fit: true, amount: (r) => badness[r.health] },
+    { key: "health", label: "Health", share: 15, fit: true, amount: healthPlace },
     { key: "checked", label: "Collected", share: 12, fit: true, amount: (r) => timeOf(r.checked) },
     { key: "items", label: "Items", share: 10, fit: true, n: true, amount: (r) => r.items },
     { key: "in_briefs", label: "In briefs", share: 11, fit: true, n: true, amount: (r) => r.in_briefs },
