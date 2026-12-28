@@ -472,6 +472,10 @@ messages, pull request text, code comments and chat replies.
   wider than its words most of the time, and the user did not want that.
 - **Controls in one row have the same size.** No one-off sizes for a single
   button. All controls use `--control-h` from `frontend/src/app.css`.
+- **What closes lets go of the keyboard.** A box, a list, a calendar or a
+  search that closes hands the keyboard to nobody, never back to the button
+  that opened it, which would stand there in the ring of focus, as the user
+  asked on 28 December 2026. The ring is for Tab.
 - **What cannot be taken back asks first**, in the one box over the
   workspace, `Confirm.svelte`, and nothing else uses a box. It opens on the
   safe answer and its buttons take the arrow keys and Tab, because macOS only

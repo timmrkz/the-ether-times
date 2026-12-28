@@ -84,12 +84,7 @@
   const ended = (told: Continued) => (gone = gone.filter((g) => !same(g.told, told)));
 
   let connecting = $state(false);
-  let plus = $state<HTMLElement>();
   $effect(() => shows("search to connect", connecting ? "open" : "closed"));
-  function closed() {
-    connecting = false;
-    plus?.focus({ preventScroll: true });
-  }
 
   // The answer whose bubble is open, by its run and words, one at a time,
   // so it stays open as a run adds rows over it.
@@ -161,7 +156,7 @@
               <Removed what="Taken out" drain={newsShows} back={!!apart.act && apart.act === today.now?.last} onputback={() => today.step("undo")} onend={() => (alone = null)} />
             </div>
           {:else}
-          <button class="add" data-log="Connect a story" aria-haspopup="dialog" aria-expanded={connecting} bind:this={plus} onclick={() => (connecting = true)}
+          <button class="add" data-log="Connect a story" aria-haspopup="dialog" aria-expanded={connecting} onclick={() => (connecting = true)}
             ><span class="gutter">{#if rows.length > 0}<span class="up"></span>{/if}<span class="plane"><Icon name="plus" size={12} /></span></span><span class="say">Connect a story</span></button
           >
           {#if days > 1}
@@ -171,7 +166,7 @@
         </li>
       </ol>
     {/if}
-    {#if connecting}<Connect {story} onclose={closed} />{/if}
+    {#if connecting}<Connect {story} onclose={() => (connecting = false)} />{/if}
   </section>
 {/if}
 

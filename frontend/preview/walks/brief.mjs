@@ -1819,8 +1819,12 @@ try {
   await page.keyboard.type("x");
   await page.keyboard.press("Escape");
   await until(() => !document.querySelector(".connect"));
-  expect(await page.evaluate((log) => !!document.activeElement?.closest(log), log), "the keyboard did not go back to the plus");
-  await page.keyboard.press("Enter");
+  // Nothing wears the ring of focus after it, as the user asked on 28
+  // December 2026, and Tab still shows it on what it goes to.
+  expect(await page.evaluate(() => document.activeElement === document.body && !document.querySelector(":focus-visible")), "the search to connect left the keyboard on a button as it closed");
+  await press("Tab");
+  expect(await page.evaluate(() => document.activeElement !== document.body && document.activeElement.matches(":focus-visible")), "Tab shows no ring on what it goes to");
+  await page.locator(`${log} .add`).click();
   await until(() => document.querySelectorAll(".connect .hit").length > 0 && document.activeElement?.closest(".connect"));
   await page.keyboard.type("rllp cuts fees");
   await until(() => document.querySelectorAll(".connect .hit").length === 1 && document.querySelectorAll(".connect .headline mark").length > 0);
