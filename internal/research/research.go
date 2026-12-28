@@ -1084,7 +1084,7 @@ func clone(res store.Research) store.Research {
 		out.Questions[i].Subject = slices.Clone(out.Questions[i].Subject)
 	}
 	out.Trail = slices.Clone(res.Trail)
-	out.Near = slices.Clone(res.Near)
+	out.NewsPages = slices.Clone(res.NewsPages)
 	out.Ran = slices.Clone(res.Ran)
 	for i := range out.Ran {
 		out.Ran[i].Steps = slices.Clone(out.Ran[i].Steps)

@@ -33,13 +33,13 @@ func TestARunPicksThePagesToWriteFrom(t *testing.T) {
 		{"nobody to pick", nil, before, false},
 	} {
 		s, items, read, m := clients(1)
-		s.Research = &store.Research{Near: []string{before}}
+		s.Research = &store.Research{NewsPages: []string{before}}
 		var kept []store.ResearchPage
 		res, got, err := Run{Model: m.ask, Read: read.read, Near: c.near,
 			KeepPages: func(p []store.ResearchPage) { kept = append(kept, p...) },
 			Pages:     func() []store.ResearchPage { return kept }}.Research(t.Context(), s, items)
-		if err != nil || !slices.Equal(res.Near, []string{c.want}) || got.NearFailed != c.failed {
-			t.Errorf("%s: the pages picked are %q, failed %v, %v, want %q", c.name, res.Near, got.NearFailed, err, c.want)
+		if err != nil || !slices.Equal(res.NewsPages, []string{c.want}) || got.NearFailed != c.failed {
+			t.Errorf("%s: the pages picked are %q, failed %v, %v, want %q", c.name, res.NewsPages, got.NearFailed, err, c.want)
 		}
 	}
 	// A page that never names whom the story is of is not among those to pick
@@ -56,8 +56,8 @@ func TestARunPicksThePagesToWriteFrom(t *testing.T) {
 		}
 		return links, nil
 	}}
-	if err := run.near(t.Context(), st, &Counts{}); err != nil || !st.res.NearPicked || !slices.Equal(st.res.Near, []string{"https://news.example/own"}) {
-		t.Errorf("the pages picked from are %q, %v", st.res.Near, err)
+	if err := run.near(t.Context(), st, &Counts{}); err != nil || !st.res.NewsPicked || !slices.Equal(st.res.NewsPages, []string{"https://news.example/own"}) {
+		t.Errorf("the pages picked from are %q, %v", st.res.NewsPages, err)
 	}
 	// A run stopped as it picks is a stopped run.
 	s, items, read, m := clients(1)

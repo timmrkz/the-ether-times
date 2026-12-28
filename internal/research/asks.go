@@ -641,9 +641,9 @@ func (r Run) near(ctx context.Context, st *state, c *Counts) error {
 	case err != nil:
 		c.NearFailed = true
 	case !unmeasured:
-		st.res.Near, st.res.NearPicked = links, true
+		st.res.NewsPages, st.res.NewsPicked = links, true
 	}
-	c.Near = len(st.res.Near)
+	c.Near = len(st.res.NewsPages)
 	return nil
 }
 

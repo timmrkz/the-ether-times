@@ -70,7 +70,7 @@ them tell the news, by their links, and whoever writes or checks reads those.
 
 - Layers: the store keeps the links, `internal/stories` picks and reads,
   `internal/research` says when.
-- What moves: one field, `Research.Near`, and `Store.PagesOf`, a story's pages in
+- What moves: one field, `Research.NewsPages`, and `Store.PagesOf`, a story's pages in
   every brief it was in.
 - Next changes: another way to pick, by names or by the user's own word, sets the
   same field.
@@ -116,7 +116,7 @@ The third, with the function of the fifth.
 cmd/ethertimes-app/        hands the brief's items and the embedding model over
 internal/research/         Run.Near, asked as a run ends
 internal/stories/          Nearest picks, whole reads, pagesText is what Write and the check get
-internal/store/            Research.Near, Store.PagesOf
+internal/store/            Research.NewsPages, Store.PagesOf
 ```
 
 - **What is read whole**: up to five pages of the story's own, those its items are

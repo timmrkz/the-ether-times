@@ -61,7 +61,7 @@ func TestAStoryGoesOnFromOneOfTheSameNameAndMatter(t *testing.T) {
 		"the matter alone":          {store.Draft{Headline: "Optimism restarts", Blurb: "Blocks came again."}, []string{"restarts", "halts"}, nil},
 		"a name of the whole trade": {store.Draft{Headline: "Ethereum wallets grow", Blurb: "They do."}, []string{"wallets"}, nil},
 	} {
-		got, err := Continues(t.Context(), sameWay(c.close...), c.told, onDays())
+		got, _, err := Continues(t.Context(), sameWay(c.close...), c.told, onDays())
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
@@ -73,7 +73,7 @@ func TestAStoryGoesOnFromOneOfTheSameNameAndMatter(t *testing.T) {
 			t.Errorf("%s: it goes on from %v, want %v", name, ids, c.want)
 		}
 	}
-	got, err := Continues(t.Context(), sameWay("restarts", "halts"), store.Draft{Headline: "Fraxtal restarts"}, onDays())
+	got, _, err := Continues(t.Context(), sameWay("restarts", "halts"), store.Draft{Headline: "Fraxtal restarts"}, onDays())
 	if want := []store.Continued{{Brief: "2026-12-25", Story: "halt", Headline: "Fraxtal halts its chain", Sent: true}}; err != nil || !slices.Equal(got, want) {
 		t.Errorf("it goes on from %+v, %v, want %+v", got, err, want)
 	}
@@ -85,24 +85,40 @@ func TestAStoryGoesOnFromOneOfTheSameNameAndMatter(t *testing.T) {
 func TestWhereNothingCanBeSaidAStoryGoesOnFromNone(t *testing.T) {
 	t.Parallel()
 	told := store.Draft{Headline: "Fraxtal restarts"}
-	if got, err := Continues(t.Context(), nil, told, onDays()); len(got) != 0 || err != nil {
+	if got, _, err := Continues(t.Context(), nil, told, onDays()); len(got) != 0 || err != nil {
 		t.Errorf("with no model it goes on from %v, %v", got, err)
 	}
 	never := func(context.Context, []string) ([][]float32, error) {
 		t.Error("the model was asked")
 		return nil, nil
 	}
-	if got, err := Continues(t.Context(), never, told, onDays()[:continuesLeast-1]); len(got) != 0 || err != nil {
+	if got, _, err := Continues(t.Context(), never, told, onDays()[:continuesLeast-1]); len(got) != 0 || err != nil {
 		t.Errorf("after a few stories it goes on from %v, %v", got, err)
 	}
-	if got, err := Continues(t.Context(), never, store.Draft{Headline: "Prices rose", Blurb: "Most prices did."}, onDays()); len(got) != 0 || err != nil {
-		t.Errorf("a story that names nobody goes on from %v, %v", got, err)
-	}
 	gone := errors.New("the server is gone")
-	if _, err := Continues(t.Context(), func(context.Context, []string) ([][]float32, error) { return nil, gone }, told, onDays()); !errors.Is(err, gone) {
+	if _, _, err := Continues(t.Context(), func(context.Context, []string) ([][]float32, error) { return nil, gone }, told, onDays()); !errors.Is(err, gone) {
 		t.Errorf("a model that failed says %v", err)
 	}
-	if _, err := Continues(t.Context(), func(context.Context, []string) ([][]float32, error) { return [][]float32{{1, 0}}, nil }, told, onDays()); err == nil {
+	if _, _, err := Continues(t.Context(), func(context.Context, []string) ([][]float32, error) { return [][]float32{{1, 0}}, nil }, told, onDays()); err == nil {
 		t.Error("one point for every text is taken as an answer")
+	}
+}
+
+// The closest earlier stories come with it, the closest first and ten at most,
+// so the user can connect one it does not go on from: one that lies close and
+// shares no name, for a story that names nobody too.
+func TestTheClosestEarlierStoriesAreKept(t *testing.T) {
+	t.Parallel()
+	from, near, err := Continues(t.Context(), sameWay("Most chains", "halts", "bug"), store.Draft{Headline: "Most chains restarted", Blurb: "Blocks came again."}, onDays())
+	if err != nil || len(from) != 0 || len(near) != nearest {
+		t.Fatalf("it goes on from %v with %d kept, %v, want none and %d", from, len(near), err, nearest)
+	}
+	want := store.Continued{Brief: "2026-12-25", Story: "halt", Headline: "Fraxtal halts its chain", Sent: true}
+	if near[0].Continued != want || near[0].Close != 1 || near[0].Named || near[1].Story != "bug" || near[2].Close >= continuesFrom {
+		t.Errorf("the closest are %+v", near[:3])
+	}
+	_, near, err = Continues(t.Context(), sameWay("restarts"), store.Draft{Headline: "Fraxtal restarts"}, onDays())
+	if err != nil || !slices.ContainsFunc(near, func(n store.Near) bool { return n.Story == "halt" && n.Named }) {
+		t.Errorf("%+v, %v, want the one that shares the name marked", near, err)
 	}
 }

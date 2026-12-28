@@ -62,7 +62,9 @@
     waiting = 0,
     drafting = false,
     stopping = false,
-  }: { id: string; cards: DraftCard[]; waiting?: number; drafting?: boolean; stopping?: boolean } = $props();
+    inert = false,
+    // inert is a brief that takes no change: every card shows, and none takes a press or a word.
+  }: { id: string; cards: DraftCard[]; waiting?: number; drafting?: boolean; stopping?: boolean; inert?: boolean } = $props();
   const id = untrack(() => given);
   // The brief the cards are of, which what is typed on them is kept on
   // though the next one opens under the hand, issue 570.
@@ -901,6 +903,7 @@
 
 <div
   class="cards"
+  {inert}
   role={cards.length > 0 ? "radiogroup" : "group"}
   aria-label="Drafts"
   bind:this={root}

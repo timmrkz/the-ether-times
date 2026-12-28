@@ -862,8 +862,6 @@ func TestAnEarlierBriefIsShownAndTakesNoAct(t *testing.T) {
 		},
 		"EditDone": func() error { _, err := s.EditDone(first, story); return err },
 		"Retitle":  func() error { return s.Retitle(first, "A title") },
-		"UndoAct":  func() error { _, err := s.UndoAct(); return err },
-		"RedoAct":  func() error { _, err := s.RedoAct(); return err },
 		"Redraft":  func() error { _, err := s.Redraft(story, ""); return err },
 		"Polish":   func() error { _, err := s.Polish(story); return err },
 		"Research": func() error { _, err := s.Research(story); return err },
@@ -871,6 +869,13 @@ func TestAnEarlierBriefIsShownAndTakesNoAct(t *testing.T) {
 	} {
 		if err := act(); !errors.Is(err, istore.ErrEarlier) {
 			t.Errorf("%s on an earlier brief answered %v", name, err)
+		}
+	}
+	// Undo and Redo reach a story connected here, see review.reach, and find
+	// nothing in the acts that are the brief's own.
+	for name, act := range map[string]func() (review.Today, error){"UndoAct": s.UndoAct, "RedoAct": s.RedoAct} {
+		if _, err := act(); err != nil {
+			t.Errorf("%s on an earlier brief: %v", name, err)
 		}
 	}
 	// Reading its story and its email ran no checks into it either.

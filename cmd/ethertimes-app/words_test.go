@@ -9,8 +9,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"ethertimes/internal/review"
+	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
 
@@ -119,6 +121,42 @@ func TestTheUsersWordsAreCheckedOnceTheFieldIsLeft(t *testing.T) {
 	}
 	if strings.Contains(asked[0], "Devnet date set") {
 		t.Errorf("the model's own headline is checked again:\n%s", asked[0])
+	}
+}
+
+// Connecting a story with one of another day changes no words, so Undo and Redo
+// of it ask the model nothing, also of a brief whose words nobody can change
+// and which were not checked since the app started.
+func TestConnectingChecksNoWords(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	s.xSign.background = func(fn func()) { fn() }
+	first, id := s.newest(), mustToday(t, s).InBrief[0].ID
+	if err := s.EditDraft(first, id, 0, "Devnet date set", "The devnet starts on a Tuesday."); err != nil {
+		t.Fatal(err)
+	}
+	asked := 0
+	s.askModel = checksWords("on a Tuesday", func(context.Context, string) { asked++ })
+	next, err := s.store.data.NewBrief(testNow.Add(48*time.Hour), testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.data.UpdateBrief(next.ID, func(b *istore.Brief) error {
+		b.Stories, b.Order = []istore.Story{{ID: "later", State: istore.StateBrief}}, []string{"later"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ShowBrief(first); err != nil {
+		t.Fatal(err)
+	}
+	for _, do := range []func() (review.Today, error){func() (review.Today, error) { return s.Connect(id, next.ID, "later") }, s.UndoAct, s.RedoAct} {
+		if _, err := do(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if st, err := s.Story(id); err != nil || len(st.Later) != 1 || asked != 0 {
+		t.Errorf("the model was asked %d times, and the story goes on in %+v, %v", asked, st.Later, err)
 	}
 }
 

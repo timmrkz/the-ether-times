@@ -133,7 +133,8 @@ class TodayState {
   // readOnly says Today shows a brief that went out, or is on its way,
   // or an earlier brief chosen by the arrows or the calendar: it is only read, and
   // every act below does nothing, see review.Today's Went and Earlier,
-  // but Queue and Reject on a story the newest did not send, see unsent.
+  // but Queue and Reject on a story the newest did not send, see unsent, and
+  // connecting two stories, which changes no brief.
   // The Go side refuses them too, since it acts on neither.
   get readOnly(): boolean {
     return !!this.now?.went || !!this.now?.earlier;
@@ -584,6 +585,27 @@ class TodayState {
     }
   }
 
+  // connect makes the story id one running story with a story of another
+  // day, and disconnect takes that one out of it, on every day. Neither
+  // changes a brief, so both work on one that went out and on an earlier
+  // one. They say whether it was kept.
+  connect(id: string, brief: string, other: string) {
+    return this.running(() => api.connect(id, brief, other));
+  }
+  disconnect(id: string, brief: string, other: string) {
+    return this.running(() => api.disconnect(id, brief, other));
+  }
+  private async running(act: () => Promise<Today>): Promise<boolean> {
+    try {
+      await this.saves.settled();
+      this.take(await act());
+      return true;
+    } catch (e) {
+      toasts.say("today", errorText(e), { report: true });
+      return false;
+    }
+  }
+
   // place puts a story before another of its list, or last for "",
   // where a drag let go of it, in the brief or Queued. Rejected takes no
   // drag within it.
@@ -614,7 +636,8 @@ class TodayState {
   // again.
   async step(how: "undo" | "redo") {
     // The Go side says what Z reaches: on a brief that went out, only
-    // what was done after Publish, see review.Today's Undo.
+    // what was done after Publish, see review.Today's Undo, and on every
+    // brief two stories connected or taken apart, whenever that was.
     if (!this.now?.[how]) return;
     try {
       await this.saves.settled();

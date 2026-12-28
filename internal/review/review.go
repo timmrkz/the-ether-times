@@ -77,7 +77,7 @@ type book struct {
 // and Redo to reach it, and whether any can: 0 for a brief that has not
 // gone out, the line Publish logged for one that did, since what was done
 // before it stays as it went, and none while the brief is still on its
-// way and that line is not written yet. b is the brief as the caller
+// way and that line is not written yet, or an earlier one. b is the brief as the caller
 // read it, nil to read it here. Called with r.mu held.
 func (r *Review) after(brief string, b *store.Brief, bk *book) (int64, bool, error) {
 	if b == nil {
@@ -87,12 +87,12 @@ func (r *Review) after(brief string, b *store.Brief, bk *book) (int64, bool, err
 		}
 		b = &read
 	}
-	if !b.Out() {
-		return 0, true, nil
-	}
 	if r.Store.Newest(brief) != nil {
 		// An earlier brief has nothing to take back, which is no failure.
 		return 0, false, nil
+	}
+	if !b.Out() {
+		return 0, true, nil
 	}
 	if bk.sent > 0 {
 		return bk.sent, true, nil
@@ -111,18 +111,24 @@ func (r *Review) after(brief string, b *store.Brief, bk *book) (int64, bool, err
 }
 
 // reach is the acts done and undone on brief that Undo and Redo reach,
-// see after, which b is handed to. Called with r.mu held.
+// see after, which b is handed to. One of a running story changes no brief, so
+// the last act is reached on every brief when it is one. Called with r.mu held.
 func (r *Review) reach(brief string, b *store.Brief) (bk *book, undo, redo bool, err error) {
 	if bk, err = r.bookOf(brief); err != nil {
 		return nil, false, false, err
 	}
 	from, ok, err := r.after(brief, b, bk)
-	if err != nil || !ok {
+	if err != nil {
 		return bk, false, false, err
 	}
-	undo = len(bk.done) > 0 && bk.done[len(bk.done)-1].Seq > from
-	redo = len(bk.undone) > 0 && bk.undone[len(bk.undone)-1].Seq > from
-	return bk, undo, redo, nil
+	reached := func(acts []store.Decision) bool {
+		if len(acts) == 0 {
+			return false
+		}
+		last := acts[len(acts)-1]
+		return ok && last.Seq > from || ofRunning(last.Act)
+	}
+	return bk, reached(bk.done), reached(bk.undone), nil
 }
 
 // bookOf is the book of brief, read from the log the first time. Called
@@ -196,6 +202,9 @@ type mark struct {
 	// Link is the link of an item of the story, as collected or as Tim
 	// fixed it, see FixLink.
 	Link *linkMark `json:"link,omitempty"`
+	// Running is what the user said of the story and others of the running
+	// story it is in, see Connect. It is kept beside the briefs, never in one.
+	Running *runningMark `json:"running,omitempty"`
 }
 
 // splitMark is the item Item of the story From, in a story of its own
@@ -1231,7 +1240,7 @@ func noteLogged(done []store.Decision, id string) (string, bool) {
 func isAct(act string) bool {
 	switch act {
 	case store.ActAccept, store.ActReject, store.ActPullIn, store.ActTakeIn, store.ActQueue, store.ActUndecide, store.ActReopen, store.ActMain,
-		store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft, store.ActPolish, store.ActAddStory, store.ActRemoveStory, store.ActSplit, store.ActMerge,
+		store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft, store.ActPolish, store.ActAddStory, store.ActRemoveStory, store.ActSplit, store.ActMerge, store.ActConnect, store.ActDisconnect,
 		store.ActFixLink, store.ActAutoQueue, store.ActAutoUnqueue, store.ActAutoTakeIn, store.ActAutoReject, store.ActAutoRedraft, store.ActBookmark, store.ActWork:
 		return true
 	}
@@ -1328,7 +1337,12 @@ func (r *Review) stepHeld(brief string, undo bool) (Step, error) {
 	if err := json.Unmarshal(d.After, &m); err != nil {
 		return Step{}, fmt.Errorf("line %d of the log cannot be undone: %w", d.Seq, err)
 	}
-	if err := r.Store.UpdateUnsent(brief, func(b *store.Brief) error { return apply(b, d.Story, ownPlace(b, d, m)) }); err != nil {
+	if m.Running != nil {
+		err = r.stand(d, m.Running.Pairs, false)
+	} else {
+		err = r.Store.UpdateUnsent(brief, func(b *store.Brief) error { return apply(b, d.Story, ownPlace(b, d, m)) })
+	}
+	if err != nil {
 		return Step{}, err
 	}
 	if _, err := r.Store.Decisions().Redo(d.Seq, ""); err != nil {
@@ -1373,7 +1387,11 @@ func (r *Review) undoAt(brief string, bk *book, i int) (Step, error) {
 		return Step{}, fmt.Errorf("line %d of the log cannot be undone: %w", d.Seq, err)
 	}
 	st := stepOf(d, m)
-	if err := r.Store.UpdateUnsent(brief, func(b *store.Brief) error {
+	if m.Running != nil {
+		if err := r.stand(d, m.Running.Pairs, true); err != nil {
+			return Step{}, err
+		}
+	} else if err := r.Store.UpdateUnsent(brief, func(b *store.Brief) error {
 		was := inBrief(b, d.Story)
 		if err := apply(b, d.Story, ownPlace(b, d, m)); err != nil {
 			return err
@@ -1422,17 +1440,21 @@ func ownPlace(b *store.Brief, d store.Decision, m mark) mark {
 
 // Steps says whether brief has an act to undo and one to redo.
 func (r *Review) Steps(brief string) (undo, redo bool, err error) {
-	return r.stepsOf(brief, nil)
+	undo, redo, _, err = r.stepsOf(brief, nil)
+	return undo, redo, err
 }
 
 // stepsOf is Steps of the brief b as the caller read it, so Today reads
 // the brief once, not twice, see issue 225: a busy day's brief is
-// 2.4 MB to read and decode.
-func (r *Review) stepsOf(brief string, b *store.Brief) (undo, redo bool, err error) {
+// 2.4 MB to read and decode. last is the line Undo takes back.
+func (r *Review) stepsOf(brief string, b *store.Brief) (undo, redo bool, last int64, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	_, undo, redo, err = r.reach(brief, b)
-	return undo, redo, err
+	bk, undo, redo, err := r.reach(brief, b)
+	if err == nil && undo {
+		last = bk.done[bk.next()].Seq
+	}
+	return undo, redo, last, err
 }
 
 // placeInList puts the story s before the story before in the list

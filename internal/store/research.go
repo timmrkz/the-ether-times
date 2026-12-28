@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/json"
 	"net/url"
 	"slices"
 	"strings"
@@ -38,6 +39,10 @@ type Research struct {
 	// Continues are the stories of earlier briefs this one goes on from, the
 	// newest first, see research.Continues.
 	Continues []Continued `json:"continues,omitempty"`
+	// Near are the stories of earlier briefs closest to this one, the closest
+	// first, whether it goes on from them or not: the user connects one the
+	// app missed from there, see Data.Connected.
+	Near []Near `json:"near,omitempty"`
 	// Is says what the thing the story is about is, for one draft to tell,
 	// nil where nothing the app reads says so, see research's whatItIs.
 	Is *Is `json:"is,omitempty"`
@@ -60,12 +65,12 @@ type Research struct {
 	// Trail is every page read, Frontier every link seen but not read.
 	Trail    []Read `json:"trail,omitempty"`
 	Frontier []Lead `json:"frontier,omitempty"`
-	// Near is the links of the pages read that tell the news best beside the
-	// story's own, the closest first, for Write and the fact check to read
-	// whole, see stories.Nearest. NearPicked says a run looked for them, so none
+	// NewsPages is the links of the pages read that tell the news best beside
+	// the story's own, the closest first, for Write and the fact check to read
+	// whole, see stories.Nearest. NewsPicked says a run looked for them, so none
 	// means that none is close.
-	Near       []string `json:"near,omitempty"`
-	NearPicked bool     `json:"near_picked,omitempty"`
+	NewsPages  []string `json:"news_pages,omitempty"`
+	NewsPicked bool     `json:"news_picked,omitempty"`
 	// Runs is how many runs researched the story, Turns their turns.
 	Runs  int `json:"runs,omitempty"`
 	Turns int `json:"turns,omitempty"`
@@ -90,6 +95,27 @@ type Continued struct {
 	Story    string `json:"story"`
 	Headline string `json:"headline"`
 	Sent     bool   `json:"sent,omitempty"`
+}
+
+// Near is a story of an earlier brief close to another: how close, Close, as
+// research.Continues measures it, and whether the two share a name, Named.
+type Near struct {
+	Continued
+	Close float64 `json:"close"`
+	Named bool    `json:"named,omitempty"`
+}
+
+// UnmarshalJSON reads a link as no story. For an hour on 28 December 2026 a
+// build of another pull request kept NewsPages as Research.Near, and a brief it
+// wrote would be damaged for every build since.
+func (n *Near) UnmarshalJSON(raw []byte) error {
+	type plain Near
+	var link string
+	if json.Unmarshal(raw, &link) == nil {
+		*n = Near{}
+		return nil
+	}
+	return json.Unmarshal(raw, (*plain)(n))
 }
 
 // Is says what Name is in Words, a sentence of Page or the part of it that says so, or

@@ -111,7 +111,7 @@ func Nearest(ctx context.Context, embed Embed, items []store.Item, s store.Story
 
 // whole is s and items as the drafting and the fact check read news: beside the
 // items it tells the pages of its own, those the user's note links to and those
-// closest to it, see store.Research.Near, whole, out of pages, what research
+// closest to it, see store.Research.NewsPages, whole, out of pages, what research
 // kept for s. given are pages of the note the ask holds already. The first item
 // stays first, then come the newest, since a model reads only the first of many.
 //
@@ -120,7 +120,7 @@ func Nearest(ctx context.Context, embed Embed, items []store.Item, s store.Story
 // and where they say too little.
 func whole(s store.Story, items map[string]store.Item, pages []store.ResearchPage, given []store.Linked) (store.Story, map[string]store.Item) {
 	found := s.Found()
-	if found == nil || !found.NearPicked || s.Own() || DataStory(s, items) {
+	if found == nil || !found.NewsPicked || s.Own() || DataStory(s, items) {
 		return s, items
 	}
 	kept := map[string]store.ResearchPage{}
@@ -163,7 +163,7 @@ func whole(s store.Story, items map[string]store.Item, pages []store.ResearchPag
 	take(noted, noteLinks)
 	// A page known to leave out whom the story is of is no page of it, however
 	// close: what it tells of another would count as the story's own, see LentOf.
-	take(slices.DeleteFunc(slices.Clone(found.Near), func(link string) bool {
+	take(slices.DeleteFunc(slices.Clone(found.NewsPages), func(link string) bool {
 		return slices.ContainsFunc(found.Facts, func(f store.Fact) bool { return f.Page == link && len(f.Unnamed) > 0 })
 	}), nearPages)
 	told := slices.Clone(s.Told())

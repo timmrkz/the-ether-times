@@ -1119,7 +1119,7 @@ try {
   expect(!opened.failed?.includes("not out yet"), `the thread on X did not open: ${opened.failed}`);
   await page.evaluate(() => document.querySelectorAll(".toast .close").forEach((b) => b.click()));
 
-  say("Sent, the brief stays on Today, read only: its stories, its wording, and no act");
+  say("Sent, the brief stays on Today, read only: a story's page is the one it had, every draft, its note and its research, with its buttons grey, as Tim asked on 27 December 2026");
   expect(
     !(await page.evaluate(() => [...document.querySelectorAll(".pane .head button")].some((b) => b.textContent.trim() === "Publish" && !b.disabled))),
     "Publish is offered again",
@@ -1136,10 +1136,14 @@ try {
   await page.locator(".rows .row").first().click();
   await until(() => !!document.querySelector(".pane .headline"));
   expect(
-    await page.evaluate(() => ![...document.querySelectorAll(".pane .head button")].some((b) => /Reject|Write|Done/.test(b.textContent ?? ""))),
-    "the pane of a sent story offers an act",
+    await page.evaluate(() => {
+      const acts = [...document.querySelectorAll(".pane .head button:not(.close)")];
+      return ["Queue", "Reject", "Research", "Write", "Done"].every((w) => acts.some((b) => b.textContent.trim() === w)) && acts.every((b) => b.disabled);
+    }),
+    "the pane of a sent story does not show its buttons grey",
   );
-  expect(!(await page.evaluate(() => !!document.querySelector(".pane textarea"))), "the pane of a sent story takes a note");
+  expect((await page.locator(".pane .card").count()) > 1, "the pane of a sent story lost its other drafts");
+  expect(await page.evaluate(() => [...document.querySelectorAll(".pane .card, .pane textarea")].every((e) => e.closest("[inert]"))), "the pane of a sent story takes a note");
   const acts = await page.evaluate(() => window.__calls.length);
   await press("d");
   await press("x");
@@ -1190,9 +1194,9 @@ try {
   const carried = await page.evaluate(() => document.querySelector(".today .rows .row .headline")?.textContent?.trim());
   await page.locator(".today .rows .row").first().click();
   await until((h) => document.querySelector(".pane .headline")?.textContent?.trim() === h, carried);
-  const unsentActs = await page.evaluate(() => [...document.querySelectorAll(".pane .head button")].map((b) => b.textContent.trim()).filter(Boolean));
+  const unsentActs = await page.evaluate(() => [...document.querySelectorAll(".pane .head button:enabled")].map((b) => b.textContent.trim()).filter(Boolean));
   expect(unsentActs.join() === "Queue,Reject", `the pane of a story the sent brief did not send offers ${JSON.stringify(unsentActs)}`);
-  expect(!(await page.evaluate(() => !!document.querySelector(".pane textarea"))), "the pane of a story the sent brief did not send takes a note");
+  expect(await page.evaluate(() => [...document.querySelectorAll(".pane .card, .pane textarea")].every((e) => e.closest("[inert]"))), "the pane of a story the sent brief did not send takes a note");
   const queuedIs = (n) => until((n) => Number(document.querySelector('.today [data-tab="queued"]')?.textContent.match(/\d+/)?.[0]) === n, n);
   const open = async (g) => {
     await tab(g).click();
@@ -1507,7 +1511,7 @@ try {
   await until(() => document.querySelectorAll(".today .rows .row").length > 0);
   await page.locator(".today .rows .row").first().click();
   await until(() => !!document.querySelector(".pane .headline"));
-  expect(!(await page.evaluate(() => !!document.querySelector(".pane textarea"))), "the pane of an earlier story takes a note");
+  expect(await page.evaluate(() => [...document.querySelectorAll(".pane .card, .pane textarea")].every((e) => e.closest("[inert]"))), "the pane of an earlier story takes a note");
   // The grip is hidden on a brief that is only read, never taken out:
   // its headlines start where they did while it took work.
   const earlierIndent = await indent();
@@ -1671,7 +1675,7 @@ try {
   expect(noted.every((c) => !c.failed), `a note's call failed after H: ${JSON.stringify(noted)}`);
   expect(new Set(noted.map((c) => c.brief)).size === 1, `the note's calls named more than one brief: ${JSON.stringify(noted)}`);
 
-  say("The list of what research did on another day keeps every row as high as any other and its times in their column, says each day once, and a story of an earlier brief it read is named by its brief and opens there. Under its first run the line goes on to the stories of earlier briefs this one continues, each with its day, its headline and the paper plane, and the closed line says the last day, as Tim chose on 27 December 2026");
+  say("The list of what research did on another day keeps every row as high as any other and its times in their column, says each day once, and a story of an earlier brief it read is named by its brief and opens there. Under its first run the line goes on to the stories of earlier briefs this one continues, each with its day, its headline and the paper plane, down to the plus that connects one by hand, and the closed line says the last day, as Tim chose on 27 December 2026");
   await press("t");
   await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, newestDate);
   await page.locator('.today .tabs [data-tab="brief"]').click();
@@ -1689,7 +1693,7 @@ try {
   );
   expect(
     older.length === 5 &&
-      older.every((r, i) => (i < 4 ? /^\d\d:\d\d$/ : /^\d+ \w+$/).test(r.time) && r.fits && r.high === 24 && r.plane === (i === 4) && r.joined === i < 4) &&
+      older.every((r, i) => (i < 4 ? /^\d\d:\d\d$/ : /^\d+ \w+$/).test(r.time) && r.fits && r.high === 24 && r.plane === (i === 4) && r.joined) &&
       older[4].words.length > 0 &&
       /^Written$/.test(older[0].words) &&
       /^example\.org\/late · nothing new, \d+ \w+$/.test(older[1].words) &&
@@ -1752,6 +1756,100 @@ try {
   }
   await low.evaluate((style) => style.remove());
   await page.setViewportSize(wide);
+
+  say("The plus at the foot of what research did connects a story of another day: it says so only under the hand, its search opens over the middle of the pane, as wide as the buttons and the cards, finds a headline by pieces of its words, and takes every key, as Tim chose on 27 December 2026. Z takes the connecting back and Shift Z does it again");
+  const log = '.pane [aria-label="Research"]';
+  const toldRows = () => page.evaluate((log) => [...document.querySelectorAll(`${log} .told .page`)].map((p) => p.textContent.trim()), log);
+  const toldAre = (n) => until((q) => document.querySelectorAll(`${q.log} .told .page`).length === q.n, { log, n });
+  const saysPlus = () => page.evaluate((log) => getComputedStyle(document.querySelector(`${log} .add .say`)).opacity === "1", log);
+  const actsFrom = await page.evaluate(() => window.__calls.length);
+  const ownDay = await toldRows();
+  expect(ownDay.length === 1, `the story goes on from ${JSON.stringify(ownDay)}`);
+  await page.mouse.move(5, 5);
+  await until((log) => getComputedStyle(document.querySelector(`${log} .add .say`)).opacity === "0", log);
+  await page.locator(`${log} .add`).hover();
+  expect(await saysPlus(), "the plus does not say what it does under the hand");
+  await page.locator(`${log} .add`).click();
+  const search = page.getByRole("dialog", { name: "Connect a story" });
+  await until(() => document.querySelectorAll(".connect .hit").length > 0 && document.activeElement?.closest(".connect"));
+  const searchStands = await page.evaluate(() => {
+    const box = (q) => document.querySelector(q).getBoundingClientRect();
+    const [pane, head, cards, own] = [box(".pane"), box(".pane .head"), box(".pane .card"), box(".connect")];
+    return { left: own.left - cards.left, right: pane.right - own.right - (own.left - pane.left), over: own.top - head.bottom - (pane.bottom - own.bottom) };
+  });
+  expect(Math.abs(searchStands.left) < 1 && Math.abs(searchStands.right) <= 1 && Math.abs(searchStands.over) <= 1, `the search stands ${JSON.stringify(searchStands)} from the middle of the pane and the edge of its cards`);
+  await page.keyboard.type("x");
+  await page.keyboard.press("Escape");
+  await until(() => !document.querySelector(".connect"));
+  expect(await page.evaluate((log) => !!document.activeElement?.closest(log), log), "the keyboard did not go back to the plus");
+  await page.keyboard.press("Enter");
+  await until(() => document.querySelectorAll(".connect .hit").length > 0 && document.activeElement?.closest(".connect"));
+  await page.keyboard.type("rllp cuts fees");
+  await until(() => document.querySelectorAll(".connect .hit").length === 1 && document.querySelectorAll(".connect .headline mark").length > 0);
+  const found = await search.locator(".hit .headline").textContent();
+  expect(found === "Rollup cuts fees after blob change", `pieces of its headline found ${found}`);
+  await page.keyboard.press("Enter");
+  await toldAre(2);
+  expect((await toldRows()).includes(found), `the story connected is not in the line, ${JSON.stringify(await toldRows())}`);
+  await press("z");
+  await toldAre(1);
+  await press("Shift+Z");
+  await toldAre(2);
+  const connectActs = await page.evaluate((n) => window.__calls.slice(n).map((c) => c.name).filter((n) => ["Connect", "Disconnect", "Reject", "Accept", "UndoAct", "RedoAct"].includes(n)), actsFrom);
+  expect(connectActs.join() === "Connect,UndoAct,RedoAct", `connecting a story made ${connectActs}`);
+
+  say("The trash can on a day's row takes that story out of the running story, and its place offers it back");
+  const mineIs = page.locator(`${log} .row.told`, { hasText: found });
+  await page.mouse.move(5, 5);
+  expect(!(await mineIs.getByRole("button", { name: "Remove" }).isVisible()), "the trash can shows with no hand on the row");
+  const highAt = await page.evaluate((log) => document.querySelector(`${log} .history`).getBoundingClientRect().height, log);
+  const takeOut = async (row) => {
+    await row.hover();
+    await row.getByRole("button", { name: "Remove" }).click();
+    await until((log) => !!document.querySelector(`${log} .row.out .gone`), log);
+  };
+  await takeOut(mineIs);
+  expect((await page.evaluate((log) => document.querySelector(`${log} .history`).getBoundingClientRect().height, log)) === highAt, "the list moved as a story was taken out");
+  await page.locator(`${log} .row.out button`, { hasText: "Undo" }).click();
+  await toldAre(2);
+  expect(!(await page.locator(`${log} .row.out`).count()), "the row put back still says Removed");
+
+  say("Every day of a running story shows the same: on the brief that went out the story says it goes on, and one connected there, on a page that takes nothing else, stands on this day too");
+  await page.locator(`${log} .told .page`, { hasText: found }).click();
+  await until((h) => !!document.querySelector(".pane .head .back") && document.querySelector(".today .rows .row.open .headline")?.textContent === h, found);
+  await until((log) => /goes on \d+ \w+$/.test(document.querySelector(`${log} .said`)?.textContent ?? ""), log);
+  if (await page.locator(`${log} button.head[aria-expanded="false"]`).count()) await page.locator(`${log} button.head`).click();
+  // The other one of the same brief is no day before or after it.
+  await toldAre(1);
+  expect(!(await page.locator(`${log} .this`).count()), "a story with one other day offers to be taken out twice");
+  expect(/not sent yet/.test(await page.locator(`${log} .told .words`).first().textContent()), "the story of the brief being made does not say it is not sent yet");
+  expect(await page.evaluate((log) => document.querySelector(`${log} .history .row`).classList.contains("told"), log), "a later day does not stand on top");
+  // Taken out from the day it went out on, and connected there again.
+  await takeOut(page.locator(`${log} .row.told`).first());
+  await page.locator(`${log} .add`).click();
+  await until(() => document.querySelectorAll(".connect .hit").length === 1);
+  await page.keyboard.press("Enter");
+  await toldAre(1);
+  await press("z");
+  await toldAre(0);
+  await press("Shift+Z");
+  await toldAre(1);
+  await page.locator(".pane .head .back").click();
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, newestDate);
+  await toldAre(2);
+  expect((await toldRows()).includes(found), "a story connected on another day is not in the line here");
+
+  say("Take this story out, at the end of the plus's row and only under the hand, takes the story that is open out of the others at once, which is where a wrong one is met, and its place offers it back");
+  await page.mouse.move(5, 5);
+  const thisOut = page.locator(`${log} .this`);
+  await until((log) => getComputedStyle(document.querySelector(`${log} .this`)).opacity === "0", log);
+  await page.locator(`${log} .foot`).hover();
+  await until((log) => getComputedStyle(document.querySelector(`${log} .this`)).opacity === "1", log);
+  await thisOut.click();
+  await until((log) => document.querySelector(`${log} .foot .gone .what`)?.textContent === "Taken out" && !/continues/.test(document.querySelector(`${log} .said`).textContent), log);
+  await page.locator(`${log} .foot button`, { hasText: "Undo" }).click();
+  await until((log) => /continues/.test(document.querySelector(`${log} .said`).textContent) && !document.querySelector(`${log} .foot .gone`), log);
+  await toldAre(2);
 
   say("Somebody the last brief tagged cannot be tagged again yet: the @ list names them with why, where Tim found on 27 December 2026 only a link to paste, their handle typed is red, and a click on it says why beside the name in the same red, as Tim asked the day after");
   await press("t");

@@ -60,7 +60,7 @@ func whale() (store.Story, map[string]store.Item, []store.ResearchPage) {
 		"new":  {ID: "new", Kind: "post", URL: "https://posts.example/new", Text: "The newest post.", At: day.Add(time.Hour)},
 	}
 	s := store.Story{ID: "s", Headline: "A whale buys", Items: []string{"main", "old", "new"}, Note: "Who sold to it?", Research: &store.Research{
-		Note: "Who sold to it?", Core: "One whale made both trades.", Background: "Whales trade together.", Near: []string{"https://second.example/whale"}, NearPicked: true,
+		Note: "Who sold to it?", Core: "One whale made both trades.", Background: "Whales trade together.", NewsPages: []string{"https://second.example/whale"}, NewsPicked: true,
 		Sides:   []store.Side{{Who: "Traders", Says: "It is one investor."}},
 		Bridges: []store.Bridge{{Words: "The whale also sold bitcoin.", Page: far}},
 		Facts: []store.Fact{
@@ -146,9 +146,9 @@ func TestAPageTheNoteLinksToIsRead(t *testing.T) {
 func TestAStoryWithNoPageIsDraftedFromItsResearch(t *testing.T) {
 	t.Parallel()
 	for name, change := range map[string]func(s *store.Story, items map[string]store.Item, pages *[]store.ResearchPage){
-		"nobody picked its pages": func(s *store.Story, _ map[string]store.Item, _ *[]store.ResearchPage) { s.Research.NearPicked = false },
+		"nobody picked its pages": func(s *store.Story, _ map[string]store.Item, _ *[]store.ResearchPage) { s.Research.NewsPicked = false },
 		"one short post": func(s *store.Story, _ map[string]store.Item, pages *[]store.ResearchPage) {
-			s.Research.Near = nil
+			s.Research.NewsPages = nil
 			*pages = []store.ResearchPage{{Link: "https://posts.example/new", Text: "The newest post." + strings.Repeat(" and so on", pageWords)}}
 		},
 		"no page kept": func(_ *store.Story, _ map[string]store.Item, pages *[]store.ResearchPage) { *pages = nil },
@@ -226,7 +226,7 @@ func TestAPageOnAnotherIsNoPageOfTheStory(t *testing.T) {
 	t.Parallel()
 	const other, taken = "https://news.example/other", "Facehawk used malicious coding assignments."
 	s, items := theft()
-	s.Research.NearPicked, s.Research.Near = true, []string{other, "https://news.example/second"}
+	s.Research.NewsPicked, s.Research.NewsPages = true, []string{other, "https://news.example/second"}
 	for i := range s.Research.Facts {
 		if len(s.Research.Facts[i].Unnamed) > 0 {
 			s.Research.Facts[i].Page = other

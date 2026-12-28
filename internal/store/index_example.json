@@ -52,6 +52,22 @@
         "d:1"
       ]
     ],
+    "told": [
+      {
+        "story": "a",
+        "headline": "Our own headline",
+        "blurb": "Our own blurb.",
+        "merged": [
+          "f"
+        ],
+        "from": [
+          "earlier"
+        ]
+      },
+      {
+        "story": "b"
+      }
+    ],
     "judged": [
       {
         "id": "a",
@@ -98,6 +114,19 @@
         "x:1",
         "x:2"
       ]
+    ],
+    "told": [
+      {
+        "story": "a",
+        "headline": "Our own headline",
+        "blurb": "Our own blurb.",
+        "merged": [
+          "f"
+        ],
+        "from": [
+          "earlier"
+        ]
+      }
     ],
     "judged": [
       {

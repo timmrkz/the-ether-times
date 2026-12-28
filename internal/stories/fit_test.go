@@ -114,10 +114,10 @@ func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 		kept = append(kept, store.ResearchPage{Link: fmt.Sprint("https://a.example/i", i), Text: letters(fmt.Sprint("own", i), pageRunes)})
 	}
 	near := *researched.Research
-	near.NearPicked = true
+	near.NewsPicked = true
 	for i := range nearPages {
 		link := fmt.Sprint("https://near.example/", i)
-		near.Near = append(near.Near, link)
+		near.NewsPages = append(near.NewsPages, link)
 		kept = append(kept, store.ResearchPage{Link: link, Text: letters(fmt.Sprint("near", i), pageRunes)})
 	}
 	paged := researched
