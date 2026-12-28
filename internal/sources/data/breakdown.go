@@ -141,7 +141,7 @@ func Breakdown(ctx context.Context, client *http.Client, it store.Item) Behind {
 		// The course says on which day the number moved, so whose blocks
 		// to read.
 		if rest == "" && (host == "growthepie.com" || host == "ethbeat.org") {
-			sent, how = senders(ctx, client, host, kind, subject, it, course)
+			sent, how = senders(ctx, client, fetch, host, kind, subject, it, course)
 		}
 	}, func() {
 		if subject != "" {
