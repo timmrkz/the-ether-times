@@ -388,7 +388,7 @@ func walkModel(_ context.Context, a stories.Ask) (string, error) {
 
 // walkDrafts are the drafts of the story asked about: the first keeps
 // its item's title as the headline, so the list reads the same before and
-// after drafting, and a redraft starts each headline with what was asked.
+// after drafting, and a redraft with a note starts it with what was asked.
 func walkDrafts(a stories.Ask) string {
 	title := "A story"
 	for _, t := range walkTitles {
@@ -550,14 +550,21 @@ func (g *gate) release() {
 func (g *gate) model(m stories.Model) stories.Model {
 	return func(ctx context.Context, a stories.Ask) (string, error) {
 		g.mu.Lock()
-		all := g.all
+		all, held := g.all, g.held != nil
 		g.mu.Unlock()
-		if all || strings.Contains(a.Schema, `"drafts"`) {
+		drafting := strings.Contains(a.Schema, `"drafts"`)
+		if all || drafting {
 			if err := g.wait(ctx); err != nil {
 				return "", err
 			}
 		}
-		return m(ctx, a)
+		answer, err := m(ctx, a)
+		if held && drafting {
+			// A walk that held a Write sees by the headline that its drafts
+			// landed, since the stand-in writes the same ones each time.
+			answer = strings.Replace(answer, `{"headline":"`, `{"headline":"Again: `, 1)
+		}
+		return answer, err
 	}
 }
 
