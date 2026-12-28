@@ -472,6 +472,11 @@ messages, pull request text, code comments and chat replies.
   wider than its words most of the time, and the user did not want that.
 - **Controls in one row have the same size.** No one-off sizes for a single
   button. All controls use `--control-h` from `frontend/src/app.css`.
+- **What closes lets go of the keyboard.** A box, a list, a calendar or a
+  search that closes hands the keyboard to nobody, never back to the button
+  that opened it, which would stand there in the ring of focus, as the user
+  asked on 28 December 2026. The ring is for Tab, so an info mark Tab went
+  to keeps it as its bubble closes.
 - **What cannot be taken back asks first**, in the one box over the
   workspace, `Confirm.svelte`, and nothing else uses a box. It opens on the
   safe answer and its buttons take the arrow keys and Tab, because macOS only
@@ -1022,8 +1027,9 @@ messages, pull request text, code comments and chat replies.
   Remove on its pane, or X, takes it away rather than rejecting it. Escape
   in one with nothing written goes straight back to what was open before,
   and Escape in a draft leaves the words whatever lies over them, a tag's
-  menu or the @ list, so the next key is Today's, as the user asked on 27
-  December 2026. The
+  menu or the @ list, the caret with them, so the next key is Today's, as
+  the user asked on 27 December 2026. The ink edge of a draft shows only while
+  it is typed in, and its dot says it is picked, as they asked on the 28th. The
   slash puts the keyboard in the search, on Sources and Settings too,
   and Cmd+1, 2 and 3 go to Brief, Queued and Rejected. The keys are one
   set, as the user chose on 23 December 2026: a button's key is its

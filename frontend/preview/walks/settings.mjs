@@ -123,11 +123,18 @@ try {
   await open();
   expect((await keySays("Exa API key")) === "Saved" && !(await shown()), `opened again, the Exa key says ${await keySays("Exa API key")}`);
 
-  say("Its bin asks first, in the box that opens on Cancel, and Remove there takes the key away and gives its field back");
+  say("Its bin asks first, in the box that opens on Cancel, Escape puts the box away with no ring on the bin, as the user asked on 28 December 2026, and Remove there takes the key away and gives its field back");
   await page.getByRole("button", { name: "Remove the Exa API key", exact: true }).click();
   const box = page.getByRole("dialog");
   await box.waitFor();
   expect(await page.evaluate(() => document.activeElement?.textContent.trim() === "Cancel"), "the box for the key does not open on Cancel");
+  await page.keyboard.press("Escape");
+  await box.waitFor({ state: "detached" });
+  await settled();
+  expect(await page.evaluate(() => document.activeElement === document.body), "the box left the keyboard on the bin as it closed");
+  expect((await keySays("Exa API key")) === "Saved", "Escape in the box removed the key");
+  await page.getByRole("button", { name: "Remove the Exa API key", exact: true }).click();
+  await box.waitFor();
   await box.getByRole("button", { name: "Remove", exact: true }).click();
   await box.waitFor({ state: "detached" });
   await exa.waitFor();

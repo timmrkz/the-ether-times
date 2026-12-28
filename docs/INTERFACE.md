@@ -234,6 +234,15 @@ What wears a highlight is `.selectable`. And WebKit clears a selection when what
 holds it loses the focus, where Chromium keeps it, so nothing takes the
 focus off a card whose words are selected.
 
+Words typed into where they stand, a draft and the email, are the other
+way round: when a script lets go of them, WebKit leaves the caret
+blinking there, and a key that is nobody's is typed in and takes the
+keyboard back. Chromium keeps the selection too, but draws no caret and
+types nothing. The user pressed Escape in a draft, saw the caret, and the
+second Escape closed the story, with every walk in Chromium green.
+`caretLeaves` in `lib/keys.ts` takes the caret away with the keyboard,
+however it leaves.
+
 New story under Today's list stayed in sight after the pointer had left
 it, as WebKit on a Mac takes no move of the pointer while another app is
 in front, so what the pointer was on when the app went to the back keeps

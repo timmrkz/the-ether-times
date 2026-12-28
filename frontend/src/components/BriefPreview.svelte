@@ -35,6 +35,7 @@
   import { SubjectTyping } from "../lib/subject.svelte";
   import { act } from "../lib/said";
   import { findTags, marksIn, taggingOf, tagOf, withoutTag } from "../lib/tags";
+  import { caretLeaves } from "../lib/keys";
   import { emailFrame, type FromFrame, type ToFrame } from "../lib/emailframe";
   import { tags } from "../lib/tags.svelte";
   import { today } from "../lib/today.svelte";
@@ -256,7 +257,7 @@
   // context lacks.
   const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
   const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src https: data:; font-src data:; base-uri 'none'; form-action 'none'">`;
-  const script = `<script nonce="${nonce}">(${emailFrame})()<\/script>`;
+  const script = `<script nonce="${nonce}">(${caretLeaves})();(${emailFrame})()<\/script>`;
   // The email as a page of the pane, not a box in it, as Tim asked, 12
   // December 2026: no frame round it, the pane's own colour under it, no
   // room of its own round it, and its column the width of the pane, so
