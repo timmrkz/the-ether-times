@@ -119,9 +119,23 @@ try {
   await page.evaluate(() => window.__listening);
   await goTo("Laboratory");
   await button("What it learned").click();
-  await here.getByText("It knows 2 storylines of 4 stories. 0 links came from the pages research read for your stories, 0 of them new to Today, and 2 from you.").waitFor();
+  await here.getByText("It knows 2 storylines of 4 stories. It made 0 links itself, 0 of them new to Today, and 2 came from you.").waitFor();
   await here.getByRole("row").filter({ hasText: "With your answers too" }).getByText("0 of 1").first().waitFor();
   await here.getByText("Not proven yet").waitFor();
+
+  say("Grow has the app link the stories itself, says how far it is, stops at a press and goes on at the next");
+  await here.getByText("2 to read, about 4 s, costs nothing").waitFor();
+  await model("hold-all");
+  await button("Grow").click();
+  await button("Growing").waitFor();
+  await here.getByText("0 of 2 stories, about 4 s left").waitFor();
+  await button("Growing").click();
+  await button("Grow").waitFor();
+  await model("release");
+  await button("Grow").click();
+  await here.getByText("All 2 stories read").waitFor();
+  await here.getByText("It made 2 links itself, 1 of them new to Today, and 2 came from you.").waitFor();
+  expect(await button("Grow").isDisabled(), "Grow can be pressed with nothing left to read");
 
   expect(errors.length === 0, `the page threw: ${errors.join(" | ")}`);
 } catch (e) {

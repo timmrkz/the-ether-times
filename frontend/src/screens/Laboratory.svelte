@@ -56,6 +56,12 @@
           <Run {view} onpress={() => laboratory.press()} line>{view.status}</Run>
           <Run {view} onpress={() => laboratory.press()}>{view.button}</Run>
         </span>
+      {:else if learns && memory.view}
+        {@const view = memory.view}
+        <span class="tools">
+          <Run {view} onpress={() => memory.press()} line>{view.status}</Run>
+          <Run {view} onpress={() => memory.press()}>{view.button}</Run>
+        </span>
       {/if}
     </div>
     <div class="body">

@@ -26,6 +26,10 @@ type space struct {
 	// on it read a page the earlier one was told from, and they lie as close as
 	// a storyline does. Either alone is wrong too often.
 	read [][2]int
+	// took is every two the language model linked, the later one first, and
+	// apart every two it said do not go on from one another, see grow.go.
+	took  [][2]int
+	apart map[[2]int]bool
 }
 
 // spaceOf places told at points, pages being what each was told from and what
@@ -129,16 +133,18 @@ func (s *space) headline(id string) string {
 // alone being one of its own, and every two the user kept apart.
 type lines struct {
 	*space
-	in    []int
-	of    [][]int
-	apart [][2]int
+	in  []int
+	of  [][]int
+	cut [][2]int
+	// own says the app's own links count, and what the model kept apart too.
+	own bool
 }
 
 // linked is the storylines that links make of the stories told up to the brief
 // until, "" for all: those the user made, judged, and with own the app's, where
 // the user kept nothing apart.
 func (s *space) linked(until string, judged []store.Connected, own bool) *lines {
-	l := &lines{space: s, in: make([]int, len(s.told)), of: make([][]int, len(s.told))}
+	l := &lines{space: s, own: own, in: make([]int, len(s.told)), of: make([][]int, len(s.told))}
 	for i := range s.told {
 		l.in[i], l.of[i] = i, []int{i}
 	}
@@ -149,13 +155,13 @@ func (s *space) linked(until string, judged []store.Connected, own bool) *lines 
 		switch {
 		case !ok || !ok2 || !s.by(until, a) || !s.by(until, b):
 		case c.Apart:
-			l.apart = append(l.apart, [2]int{a, b}, [2]int{b, a})
+			l.cut = append(l.cut, [2]int{a, b}, [2]int{b, a})
 		default:
 			one = append(one, [2]int{a, b})
 		}
 	}
 	if own {
-		one = append(one, s.read...)
+		one = slices.Concat(one, s.read, s.took)
 	}
 	for _, p := range one {
 		if s.by(until, p[0]) && !l.kept(p[0], p[1]) {
@@ -169,14 +175,15 @@ func (s *space) linked(until string, judged []store.Connected, own bool) *lines 
 func (s *space) by(until string, i int) bool { return until == "" || s.told[i].Brief <= until }
 
 // goOn puts into the storylines of l the stories that go on from one of theirs,
-// as Today does it, but where one lies closer to a story the user kept out. It
-// is what the app guesses, and never a link.
+// as Today does it, but where one lies closer to a story the user kept out, or
+// where the model read the two and said no. It is what the app guesses, and
+// never a link.
 //
 // Which storyline a story is nearest to is said here and nowhere else. A way
 // that moves the points, as was tried beside this one, takes its place here.
 func (l *lines) goOn(until string) *lines {
 	for _, t := range l.ties {
-		if l.by(until, t[0]) && !l.kept(t[0], t[1]) && l.nearer(t[0], t[1]) < 0 && l.nearer(t[1], t[0]) < 0 {
+		if l.by(until, t[0]) && !(l.own && l.apart[t]) && !l.kept(t[0], t[1]) && l.nearer(t[0], t[1]) < 0 && l.nearer(t[1], t[0]) < 0 {
 			l.join(t[0], t[1])
 		}
 	}
@@ -185,14 +192,14 @@ func (l *lines) goOn(until string) *lines {
 
 // kept says the user kept a story of the one apart from a story of the other.
 func (l *lines) kept(a, b int) bool {
-	return slices.ContainsFunc(l.apart, func(p [2]int) bool { return l.in[p[0]] == l.in[a] && l.in[p[1]] == l.in[b] })
+	return slices.ContainsFunc(l.cut, func(p [2]int) bool { return l.in[p[0]] == l.in[a] && l.in[p[1]] == l.in[b] })
 }
 
 // nearer is the closest story kept out of the storyline of at that the story x
 // lies closer to than to at, -1 for none.
 func (l *lines) nearer(at, x int) int {
 	out, close := -1, l.close[x][at]
-	for _, p := range l.apart {
+	for _, p := range l.cut {
 		if c := l.close[x][p[1]]; l.in[p[0]] == l.in[at] && c > close {
 			out, close = p[1], c
 		}
@@ -256,7 +263,7 @@ func (s *space) guess(earlier, later int, taught, own, today *lines) Guess {
 		through = append(through, taught.of[taught.in[earlier]]...)
 		out := -1
 		for _, p := range [][2]int{{earlier, later}, {later, earlier}} {
-			for _, a := range taught.apart {
+			for _, a := range taught.cut {
 				if c := s.close[p[1]][a[1]]; taught.one(a[0], p[0]) && (out < 0 || c > s.close[p[1]][out]) {
 					out = a[1]
 				}

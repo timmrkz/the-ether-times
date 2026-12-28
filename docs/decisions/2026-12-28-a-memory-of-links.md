@@ -107,8 +107,10 @@ what it learned. Once it is proven the sixth is what follows, and this package g
 
 ```
 frontend/src/components/Memory.svelte      the page: two stories to answer, and what it learned
+frontend/src/screens/Laboratory.svelte     Grow, the button that has the app make its links
 cmd/ethertimes-app/remembering.go          places the stories once the page is opened
 internal/memory/                           the space, the storylines, the guesses, what the answers prove
+internal/stories/chapter.go                the question the language model answers, which earlier story goes on
 internal/review/running.go                 Judge, the user's word on two stories in the log
 internal/store/                            memory.json, and Judged, what the user said of two stories
 ```
@@ -128,6 +130,11 @@ internal/store/                            memory.json, and Judged, what the use
    be autonomous in the first place, so that the app can actually get better by being
    used by me, so that I don't just have to make a bunch of stuff on top."
 
+4. **The daily work alone.** The first build made links only where research had read an
+   earlier story's page. On the user's Mac that gave 3 links over 130 stories, none of them
+   new to Today, and all that was left was to answer. They said: "I found it weird that the
+   laboratory doesn't do work. There was no grow button for me to click."
+
 ### How it learns
 
 - **A story is a point**, where the embedding model puts its headline and blurb, seen
@@ -142,11 +149,20 @@ internal/store/                            memory.json, and Judged, what the use
   a storyline does. Somebody who wrote the news linked the two, and nobody has to press
   anything. Under that line most shared pages of one report were of
   other matters.
+- **Grow makes the rest of them.** For each story told, the closeness of the space finds
+  the six earlier ones closest to it, and the language model says which of them it goes
+  on from, or none. One it is 90 % sure of is a link. None keeps the pair apart where
+  Today's rule would tie them, since closeness finds a chapter but never says that there
+  is none. A story is read once, the newest first, each is kept as it comes, and Stop
+  ends it.
 - **The user's word comes on top**: Connect and the trash can on Today, and Yes and No
   on the page. What they said last stands, wherever they said it.
 - **What the app guesses is never a link.**
 
-Nothing of the space moves, and no language model is asked.
+Nothing of the space moves. The language model is given no examples of the user's
+answers and its question never changes: it makes links, and the links are what is learned.
+What the user says stands over any of them. Grow runs only when it is pressed, and each
+story waits its turn behind research.
 
 ### What was measured
 
@@ -170,6 +186,22 @@ ties already by its own rule. The other two change what is said of 5 pairs, in t
 storylines. So the pages research reads bring hardly any link that Today lacks, and
 what learns so far is what the user says. A better source of links with no press is
 what this needs most.
+
+**The links of authors.** In everything collected in 19 days, 3,643 stories, authors link
+66 pairs of stories of different days, half of them from lists such as a weekly digest.
+Nearly all the others are true. Only one joins two stories that were told, and going over
+the untold ones between two told stories was mostly wrong. So they are taken where they
+are, and are too few.
+
+**The language model as the one that links.** A cloud session asked it the question Grow
+asks of 22 stories of the marked ones, by headline and a sentence, with six earlier
+stories out of all 3,717 to pick from. One run, still small.
+
+| | Stories | Linked rightly | Linked wrongly | No link made |
+| --- | --- | --- | --- | --- |
+| the earlier part was among the six | 13 | 12 | 0 | 1 |
+| it was not among the six | 4 | 0 | 0 | 4 |
+| there is no earlier part | 5 | 0 | 1 | 4 |
 
 **Pulling linked stories together**, each held to its own place, is a way another session
 tried beside this one, and scored above keeping stories out on the same marks, 28 to 23.
@@ -219,7 +251,7 @@ compare, not how often the app is right on a day's news.
 
 - Nothing runs before the page is opened. Then every headline and blurb is placed once,
   and the numbers are kept while the app is open.
-- The file holds the pairs answered, by their ids and the guesses, and no words. The
+- The file holds the pairs answered and what the language model linked, by their ids, and no words. The
   user's word is in `Data.Judged`. A damaged file is set aside and it begins anew.
 - Report a Problem carries the file.
 - If it does not learn, the package, the file and the page go out, and what the user

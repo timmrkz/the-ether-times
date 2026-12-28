@@ -476,6 +476,20 @@ const memReady = [
   },
 ];
 const memSaid = new Map<string, number>();
+// The stories the app read of 40, a few at a time once Grow is pressed.
+let memRead = 0;
+let memGrows: ReturnType<typeof setInterval> | undefined;
+function memGrow(on: boolean) {
+  clearInterval(memGrows);
+  memGrows = on
+    ? setInterval(() => {
+        memRead = Math.min(40, memRead + 1);
+        if (memRead === 40) memGrow(false);
+        memSend();
+      }, 250)
+    : undefined;
+  return memNow();
+}
 const memSend = () => memListeners.forEach((fn) => fn({ data: memNow() }));
 function memNow() {
   const there = location.search.includes("memory");
@@ -491,13 +505,19 @@ function memNow() {
     last: of && last ? { key: of.key, you: last[1], app: of.app, by: of.by, kept_out: of.kept_out } : null,
     lines: done ? 14 : yes,
     stories: done ? 37 : yes * 2,
-    own: done ? 11 : 0,
-    new: done ? 2 : 0,
+    own: done ? 11 : Math.round(memRead / 4),
+    new: done ? 2 : Math.round(memRead / 8),
     yours: done ? 24 : yes,
     score: done
       ? { said: 60, yes: 27, taught: { right: 49, found: 22, let_in: 6 }, own: { right: 41, found: 19, let_in: 11 }, today: { right: 36, found: 14, let_in: 11 }, differ: 16, won: 14, verdict: "better" }
       : { said: memSaid.size, yes, taught: way, own: way, today: way, differ: 0, won: 0, verdict: "" },
-    running: false,
+    left: there && !done ? 40 - memRead : 0,
+    all: there ? 40 : 0,
+    running: !!memGrows,
+    growing: !!memGrows,
+    stopping: false,
+    waiting: false,
+    seconds: (40 - memRead) * 2,
     error: "",
   };
 }
@@ -1213,6 +1233,12 @@ const Answers = {
       case "OpenMemory":
         memSend();
         return memNow();
+      case "GrowMemory":
+      case "StopMemory": {
+        const m = memGrow(name === "GrowMemory");
+        memSend();
+        return m;
+      }
       case "AnswerMemory":
         memSaid.delete(String(args[0]));
         if (args[1]) memSaid.set(String(args[0]), Number(args[1]));

@@ -706,6 +706,8 @@ func TestWalks(t *testing.T) {
 					}
 					return theirPoints(ctx, texts)
 				})
+				s.remembering.model = func() (stories.Model, error) { return g.model(picksTheClosest), nil }
+				s.remembering.turn = func(context.Context) (func(), error) { return func() {}, nil }
 				aLaboratory(t, s, g.model(answersAnything))
 			}
 			reads := &gate{}

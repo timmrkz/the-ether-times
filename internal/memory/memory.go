@@ -1,10 +1,12 @@
 // Package memory is what the app learns of how the stories it told belong
-// together, with no prompt and no language model.
+// together.
 //
 // Every story is a point, where the embedding model puts its headline and its
-// blurb, and a storyline is points with links between them. Most links come
+// blurb, and a storyline is points with links between them. Some links come
 // with the daily work: research on a story read a page an earlier one was told
-// from, so somebody who wrote about the one named the other. What the user says
+// from, so somebody who wrote about the one named the other. The language model
+// makes the rest once Grow is pressed, see grow.go. It is one question that
+// never changes, and no answer of the user's is put into it. What the user says
 // of two stories, on Today or in the Laboratory, is a link too, or keeps the two
 // apart. A new story is compared with every story of a storyline, by the rule
 // Today has, so each link lets the app find chapters it would have missed. One
@@ -84,7 +86,8 @@ func (c Case) Key() string { return c.Earlier.Story + "/" + c.Later.Story }
 // held is the memory as it is kept, in memory.json. What the user said is in
 // store.Data.Judged too, which is what the app learns from.
 type held struct {
-	Answered []Case `json:"answered"`
+	Answered []Case    `json:"answered"`
+	Read     []Reading `json:"read,omitempty"`
 }
 
 // Memory is the one that reads and writes the file.
@@ -127,6 +130,11 @@ func (m *Memory) Place(ctx context.Context, embed stories.Embed) error {
 	sp := spaceOf(told, points, read)
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	h, err := m.read()
+	if err != nil {
+		return err
+	}
+	sp.take(h.Read)
 	m.space = sp
 	return nil
 }
@@ -253,14 +261,7 @@ func (m *Memory) Say(key string, said int, also func(Case) error) error {
 	if err := also(*c); err != nil {
 		return err
 	}
-	body, err := json.MarshalIndent(h, "", " ")
-	if err != nil {
-		return err
-	}
-	if err := m.Store.KeepMemory(body); err != nil {
-		return fmt.Errorf("what the app learned could not be kept: %w", err)
-	}
-	return nil
+	return m.keep(h)
 }
 
 // Shown is a story as the page shows it, in the words that were compared.
@@ -307,6 +308,10 @@ type Picture struct {
 	New     int    `json:"new"`
 	Yours   int    `json:"yours"`
 	Score   Score  `json:"score"`
+	// The model has read all but Left of the All stories it has something to
+	// read beside, see Grow.
+	Left int `json:"left"`
+	All  int `json:"all"`
 }
 
 // Shows is the memory as the page shows it. Nothing is asked before Place.
@@ -325,12 +330,16 @@ func (m *Memory) Shows() (Picture, error) {
 	}
 	p.Read = true
 	p.Lines, p.Stories = m.space.linked("", judged, true).known()
-	p.Own = len(m.space.read)
-	for _, r := range m.space.read {
-		if !slices.Contains(m.space.ties, r) {
+	own := map[[2]int]bool{}
+	for _, l := range slices.Concat(m.space.read, m.space.took) {
+		if !own[l] && !slices.Contains(m.space.ties, l) {
 			p.New++
 		}
+		own[l] = true
 	}
+	p.Own = len(own)
+	left, all := m.space.left(h.Read)
+	p.Left, p.All = len(left), all
 	for _, c := range judged {
 		if !c.Apart {
 			p.Yours++

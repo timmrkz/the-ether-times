@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { Memory, MemorySaid } from "./api";
-import { knows, lastSaid, NO, nothing, proofSaid, share, ways, YES } from "./memory";
+import { growView, knows, lastSaid, NO, nothing, pressedGrow, proofSaid, share, ways, YES } from "./memory";
 
 const none = { right: 0, found: 0, let_in: 0 };
 const fresh: Memory = {
@@ -14,7 +14,13 @@ const fresh: Memory = {
   new: 0,
   yours: 0,
   score: { said: 0, yes: 0, taught: none, own: none, today: none, differ: 0, won: 0, verdict: "" },
+  left: 3,
+  all: 3,
   running: false,
+  growing: false,
+  stopping: false,
+  waiting: false,
+  seconds: 6,
   error: "",
 };
 
@@ -33,12 +39,31 @@ describe("the memory in the Laboratory", () => {
   test("says why there is nothing to answer", () => {
     expect(nothing(fresh).head).toBe("Nothing to answer right now");
     expect(nothing({ ...fresh, running: true }).head).toBe("The app reads your briefs");
+    expect(nothing({ ...fresh, running: true, growing: true }).head).toBe("Nothing to answer right now");
     expect(nothing({ ...fresh, read: false }).head).toBe("The app reads your briefs");
   });
 
   test("says what it knows and who made its links", () => {
     expect(knows(fresh)).toMatch(/^It knows no storyline yet\./);
-    expect(knows({ ...fresh, lines: 1, stories: 2, own: 1, new: 1, yours: 0 })).toBe("It knows 1 storyline of 2 stories. 1 link came from the pages research read for your stories, 1 of them new to Today, and 0 from you.");
+    expect(knows({ ...fresh, lines: 1, stories: 2, own: 1, new: 1, yours: 0 })).toBe("It knows 1 storyline of 2 stories. It made 1 link itself, 1 of them new to Today, and 0 came from you.");
+  });
+
+  test("Grow says how long it takes, how far it is and what is left, and is no button with nothing to read", () => {
+    const at = (of: Partial<Memory>) => {
+      const { button, press, status, fraction } = growView({ ...fresh, ...of });
+      return { button, press, status, fraction };
+    };
+    expect(at({})).toEqual({ button: "Grow", press: "start", status: "3 to read, about 6 s, costs nothing", fraction: -1 });
+    const going = pressedGrow({ ...fresh, left: 2, seconds: 4 }, "start");
+    expect(at(going)).toEqual({ button: "Growing", press: "stop", status: "1 of 3 stories, about 4 s left", fraction: 1 / 3 });
+    expect(at({ ...going, waiting: true }).status).toBe("1 of 3 stories, waiting behind research");
+    expect(at(pressedGrow(going, "stop"))).toEqual({ button: "Stopping", press: "", status: "Stopping", fraction: 1 / 3 });
+    expect(at({ left: 2, seconds: 4 }).button).toBe("Continue");
+    expect(at({ left: 0 })).toEqual({ button: "Grow", press: "", status: "All 3 stories read", fraction: -1 });
+    expect(at({ error: "the server is gone" }).status).toBe("Did not go on");
+    expect(growView({ ...fresh, error: "the server is gone" }).info).toBe("the server is gone");
+    expect(at({ read: false, left: 0, all: 0 })).toEqual({ button: "Grow", press: "", status: "", fraction: -1 });
+    expect(at({ running: true }).press).toBe("");
   });
 
   test("proves nothing before enough answers, and then one way or the other", () => {

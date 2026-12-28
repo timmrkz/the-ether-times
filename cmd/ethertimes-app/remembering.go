@@ -8,32 +8,53 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"ethertimes/engine"
 	"ethertimes/internal/memory"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
 
 // Memory is what the app learned of how its stories belong together, as the
-// Laboratory shows it, and whether it reads the briefs now, see
-// internal/memory.
+// Laboratory shows it, whether it reads the briefs now, and whether it grows,
+// see internal/memory.
 type Memory struct {
 	memory.Picture
 	Running bool `json:"running"`
-	// Error is why the briefs could not be read last.
+	// Growing is a run started with Grow, Stopping one asked to stop, and
+	// Waiting one whose next story waits behind research. Seconds is about how
+	// long the stories not read yet take.
+	Growing  bool `json:"growing"`
+	Stopping bool `json:"stopping"`
+	Waiting  bool `json:"waiting"`
+	Seconds  int  `json:"seconds"`
+	// Error is why the briefs could not be read last, or why it stopped
+	// growing.
 	Error string `json:"error"`
 }
 
 func (m Memory) running() bool { return m.Running }
 
-func (m Memory) stopping() Memory { return m }
+func (m Memory) stopping() Memory {
+	m.Stopping = m.Growing
+	return m
+}
 
-// remembering reads the briefs as its page is opened, one reading at a time.
-// It asks the embedding model alone, and only for stories it does not know yet.
+// growSeconds is about how long one story takes, from the timings of the user's
+// Mac: an ask of one letter for half as much text took a second there.
+const growSeconds = 2
+
+// remembering reads the briefs as its page is opened, which asks the embedding
+// model alone, and only for stories it does not know yet. Grow then has the
+// language model read them, behind research. One of the two goes at a time.
 type remembering struct {
 	runner[Memory]
 	memory *memory.Memory
 	// embedder gives the points of texts, or why there are none yet.
 	embedder func() (stories.Embed, error)
+	// model gives the language model, or why there is none yet, and turn the
+	// turn of one ask behind research.
+	model func() (stories.Model, error)
+	turn  func(context.Context) (func(), error)
 	// closed says the app is on its way out, so nothing starts. Under mu.
 	closed bool
 	// points are those of the stories read so far.
@@ -50,7 +71,7 @@ func (r *remembering) read(st Memory) Memory {
 		theLog.line(zerolog.ErrorLevel, "memory").Err(err).Msg("the memory could not be read")
 		st.Error = err.Error()
 	}
-	st.Picture = p
+	st.Picture, st.Seconds = p, p.Left*growSeconds
 	return st
 }
 
@@ -78,7 +99,44 @@ func (r *remembering) open() Memory {
 		r.unlockTell()
 		return st
 	}
-	return r.launch(r.read(Memory{Running: true}), func(ctx context.Context, cancel context.CancelFunc) { r.run(ctx, cancel, embed) })
+	return r.launch(r.read(Memory{Running: true}), func(ctx context.Context, cancel context.CancelFunc) {
+		r.run(ctx, cancel, func(ctx context.Context) error { return r.memory.Place(ctx, embed) })
+	})
+}
+
+// grow has the language model read the stories it has not read yet, once the
+// briefs were read, unless a run goes.
+func (r *remembering) grow() Memory {
+	r.mu.Lock()
+	if r.state.Running || r.closed || r.model == nil || !r.state.Read {
+		st := r.state
+		r.mu.Unlock()
+		return st
+	}
+	model, err := r.model()
+	if err != nil {
+		r.state = r.read(Memory{Error: err.Error()})
+		st := r.state
+		r.unlockTell()
+		return st
+	}
+	return r.launch(r.read(Memory{Running: true, Growing: true}), func(ctx context.Context, cancel context.CancelFunc) {
+		r.run(ctx, cancel, func(ctx context.Context) error {
+			return r.memory.Grow(engine.Behind(ctx), model, r.waited, func() { r.refresh() })
+		})
+	})
+}
+
+// waited is turn, with Waiting said while it lasts.
+func (r *remembering) waited(ctx context.Context) (func(), error) {
+	waits := func(on bool) {
+		r.mu.Lock()
+		r.state.Waiting = on
+		r.unlockTell()
+	}
+	waits(true)
+	defer waits(false)
+	return r.turn(ctx)
 }
 
 // close ends the reading going on the way out.
@@ -89,8 +147,8 @@ func (r *remembering) close() {
 	r.stop()
 }
 
-// run is one reading, behind a recover.
-func (r *remembering) run(ctx context.Context, cancel context.CancelFunc, embed stories.Embed) {
+// run is one run of work, behind a recover.
+func (r *remembering) run(ctx context.Context, cancel context.CancelFunc, work func(context.Context) error) {
 	defer r.runs.Done()
 	ctx, timing := startTimed(ctx, "memory", true)
 	why := ""
@@ -106,11 +164,11 @@ func (r *remembering) run(ctx context.Context, cancel context.CancelFunc, embed 
 		r.state = r.read(Memory{Error: why})
 		p := r.state.Picture
 		r.unlockTell()
-		theLog.line(zerolog.InfoLevel, "memory").Int("lines", p.Lines).Int("stories", p.Stories).Int("own_links", p.Own).Int("your_links", p.Yours).
-			Int("said", p.Score.Said).Int("differ", p.Score.Differ).Int("won", p.Score.Won).Msg("the memory read the briefs")
+		theLog.line(zerolog.InfoLevel, "memory").Int("lines", p.Lines).Int("stories", p.Stories).Int("own_links", p.Own).Int("your_links", p.Yours).Int("left", p.Left).
+			Int("said", p.Score.Said).Int("differ", p.Score.Differ).Int("won", p.Score.Won).Msg("the memory stands")
 	}()
-	if err := r.memory.Place(ctx, embed); err != nil && ctx.Err() == nil {
-		theLog.line(zerolog.ErrorLevel, "memory").Err(err).Msg("the memory could not read the briefs")
+	if err := work(ctx); err != nil && ctx.Err() == nil {
+		theLog.line(zerolog.ErrorLevel, "memory").Err(err).Msg("the memory could not go on")
 		why = err.Error()
 	}
 }
@@ -134,6 +192,20 @@ func (s *EtherTimes) Memory() Memory { return s.remembering.refresh() }
 
 // OpenMemory has the app read the briefs told since, as the page is opened.
 func (s *EtherTimes) OpenMemory() Memory { return s.remembering.open() }
+
+// GrowMemory has the app link the stories it told by itself, or go on with that.
+func (s *EtherTimes) GrowMemory() Memory { return s.remembering.grow() }
+
+// StopMemory stops that. What was read is kept.
+func (s *EtherTimes) StopMemory() Memory { return s.remembering.stop() }
+
+// memoryModel is the app's language model for the memory.
+func (s *EtherTimes) memoryModel() (stories.Model, error) {
+	if m := s.editor().Model; m != nil {
+		return m, nil
+	}
+	return nil, errors.New("It needs the language model, which Settings fetches.") //nolint:staticcheck // shown as it is.
+}
 
 // AnswerMemory keeps what the user says of the two stories key names, 0 for
 // nothing any more. It shows on Today too where it says the same there, see

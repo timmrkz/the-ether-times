@@ -1070,8 +1070,9 @@ messages, pull request text, code comments and chat replies.
   Problem. A test, `lab.Tests`, goes once it is answered. Beside them it holds
   what is tried in daily use, as the user asked on 28 December 2026: a
   memory of which stories belong together. It makes its links from the pages
-  research read for their stories, with no press of theirs, and their Yes or
-  No to one question adds to them. It learns in the number space, never by
+  research read for their stories, and Grow has the language model link the
+  rest, since the Laboratory is to do the work itself, as they asked that day.
+  Their Yes or No to one question adds to the links. It learns in the number space, never by
   examples in a prompt, which they called tinkering. The app says what it had
   guessed only after their answer, and the page says whether it learns. It is
   proven or goes. Publish is the action that matters.

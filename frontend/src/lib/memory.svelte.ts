@@ -2,10 +2,12 @@
 // one state, told by the Go side on the memory event, see remembering.go there.
 
 import { api, errorText, onMemory, type Memory } from "./api";
+import { growView, pressedGrow } from "./memory";
 import { toasts } from "./toast.svelte";
 
 class MemoryState {
   now = $state.raw<Memory | null>(null);
+  view = $derived(this.now && growView(this.now));
   // An answer on its way, so none is given twice.
   going = $state(false);
 
@@ -28,6 +30,13 @@ class MemoryState {
       failed(e);
     }
   };
+
+  press() {
+    const press = this.view?.press;
+    if (!press || !this.now) return;
+    this.now = pressedGrow(this.now, press);
+    (press === "stop" ? api.stopMemory() : api.growMemory()).catch(failed);
+  }
 
   // say keeps what the user says of two stories, 0 for nothing any more.
   async say(key: string, said: number) {

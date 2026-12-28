@@ -66,6 +66,12 @@ func theirPoints(_ context.Context, texts []string) ([][]float32, error) {
 	return points, nil
 }
 
+// picksTheClosest is a language model that has every story go on from the
+// closest earlier one.
+func picksTheClosest(_ context.Context, a stories.Ask) (string, error) {
+	return "[[0,1" + strings.Repeat(",0", len(a.Choices)-2) + "]]", nil
+}
+
 // Its page opened has the app read the briefs, what is said of two stories
 // there shows on Today, and it is all there after a restart.
 func TestTheLaboratoryAsksAndLearns(t *testing.T) {
@@ -99,6 +105,76 @@ func TestTheLaboratoryAsksAndLearns(t *testing.T) {
 	}
 	if story, err := s.review.Story(today, "end"); err != nil || len(story.Earlier) != 0 {
 		t.Errorf("taken back Today shows the story after %+v, %v", story.Earlier, err)
+	}
+}
+
+// Grow has the language model link the stories, once the briefs were read, and
+// says why it can't.
+func TestTheMemoryGrows(t *testing.T) {
+	s, _, _ := todayWith(t)
+	aMemory(t, s, theirPoints)
+	turns, asks := make(chan struct{}), 0
+	s.remembering.turn = func(ctx context.Context) (func(), error) {
+		select {
+		case turns <- struct{}{}:
+			return func() {}, nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	s.remembering.model = func() (stories.Model, error) { return nil, errors.New("no language model") }
+	if m := s.GrowMemory(); m.Growing {
+		t.Fatalf("before the briefs are read it grows: %+v", m)
+	}
+	s.OpenMemory()
+	s.remembering.runs.Wait()
+	if m := s.GrowMemory(); m.Running || m.Error != "no language model" || m.Left != 2 || m.Seconds != 2*growSeconds {
+		t.Fatalf("with no model it is %+v", m)
+	}
+	s.remembering.model = func() (stories.Model, error) {
+		return func(ctx context.Context, a stories.Ask) (string, error) {
+			asks++
+			return picksTheClosest(ctx, a)
+		}, nil
+	}
+	if m := s.GrowMemory(); !m.Growing || !m.Running || m.Error != "" {
+		t.Fatalf("pressed it is %+v", m)
+	}
+	// The second turn is asked for once the first story is read and kept.
+	<-turns
+	<-turns
+	s.remembering.runs.Wait()
+	if m := s.Memory(); m.Growing || m.Waiting || m.Left != 0 || m.Own != 2 || asks != 2 {
+		t.Errorf("grown, with %d asks, it is %+v", asks, m)
+	}
+}
+
+// Stop ends it while it waits its turn, and what it read stays.
+func TestTheMemoryStopsWhileItWaits(t *testing.T) {
+	s, _, _ := todayWith(t)
+	aMemory(t, s, theirPoints)
+	waits := make(chan struct{})
+	s.remembering.turn = func(ctx context.Context) (func(), error) {
+		close(waits)
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	s.remembering.model = func() (stories.Model, error) {
+		return func(context.Context, stories.Ask) (string, error) { return "", errors.New("not its turn") }, nil
+	}
+	s.OpenMemory()
+	s.remembering.runs.Wait()
+	s.GrowMemory()
+	<-waits
+	if m := s.Memory(); !m.Waiting || !m.Growing {
+		t.Errorf("behind research it is %+v", m)
+	}
+	if m := s.StopMemory(); !m.Stopping {
+		t.Errorf("stopped it is %+v", m)
+	}
+	s.remembering.runs.Wait()
+	if m := s.Memory(); m.Running || m.Growing || m.Stopping || m.Error != "" || m.Left != 2 {
+		t.Errorf("once stopped it is %+v", m)
 	}
 }
 

@@ -394,6 +394,8 @@ export const api = {
   // remembering.go.
   memory: () => call<Memory>("Memory"),
   openMemory: () => call<Memory>("OpenMemory"),
+  growMemory: () => call<Memory>("GrowMemory"),
+  stopMemory: () => call<Memory>("StopMemory"),
   answerMemory: (key: string, said: number) => call<Memory>("AnswerMemory", key, said),
   sources: () => call<SourcesPage>("Sources"),
   addSources: (text: string, wire: boolean) => call<AddedSources>("AddSources", text, wire),
@@ -1081,8 +1083,16 @@ export interface Memory {
   new: number;
   yours: number;
   score: MemoryScore;
-  // The app reads the briefs now.
+  // The language model has read all but left of all the stories.
+  left: number;
+  all: number;
+  // The app reads the briefs now, or grows, stops growing, or waits behind
+  // research to, and seconds is about how long what is left takes.
   running: boolean;
+  growing: boolean;
+  stopping: boolean;
+  waiting: boolean;
+  seconds: number;
   error: string;
 }
 

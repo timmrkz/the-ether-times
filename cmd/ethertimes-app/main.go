@@ -196,6 +196,7 @@ func main() {
 	// The tests of this build, for the Laboratory, see laboratory.go.
 	svc.laboratory.tests, svc.laboratory.make = lab.Tests, svc.newLab
 	svc.remembering.memory, svc.remembering.embedder = &memory.Memory{Store: st.data}, svc.memoryEmbedder
+	svc.remembering.model, svc.remembering.turn = svc.memoryModel, finder.Behind
 	svc.searches = finder.Searches
 	svc.seeker = finder
 	svc.ghostAt = func(ctx context.Context, host string) (string, error) {
