@@ -304,6 +304,18 @@ func (r *Review) GoesOn(brief, id string, from []store.Continued, near []store.N
 // stories.ErrNothingSaid. The research log at the foot of the pane shows
 // it, as every other thing a run came to that is no page. It is no act.
 func (r *Review) NothingSaid(brief, id string, at time.Time) error {
+	return r.unwritten(brief, id, store.Step{What: store.StepWords, Words: "What the story is, to write drafts from", At: at})
+}
+
+// NoStoryYet is NothingSaid for a story of a number research found neither
+// who moved nor why, see stories.NoStoryYet.
+func (r *Review) NoStoryYet(brief, id string, at time.Time) error {
+	return r.unwritten(brief, id, store.Step{What: store.StepStory, Words: "Who moved the number, or why did it move?", At: at})
+}
+
+// unwritten keeps at the last run of research on story id of brief the step
+// that says why no drafts were written from it.
+func (r *Review) unwritten(brief, id string, step store.Step) error {
 	return r.onWork(brief, id, func(b *store.Brief) error {
 		s, err := story(b, id)
 		if err != nil {
@@ -313,7 +325,10 @@ func (r *Review) NothingSaid(brief, id string, at time.Time) error {
 			return nil
 		}
 		ran := &s.Research.Ran[len(s.Research.Ran)-1]
-		ran.Steps = append(ran.Steps, store.Step{What: store.StepWords, Words: "What the story is, to write drafts from", At: at})
+		if step.What == store.StepStory {
+			step.Answer = s.Research.Nobody
+		}
+		ran.Steps = append(ran.Steps, step)
 		return nil
 	})
 }

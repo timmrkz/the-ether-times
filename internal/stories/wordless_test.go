@@ -102,12 +102,13 @@ func TestNoDraftsAreWrittenFromNothing(t *testing.T) {
 }
 
 // The drafting after a collection passes over a wordless story in the
-// brief, and counts it for the log.
+// brief, and one of a number research found nobody behind, and counts each
+// for the log.
 func TestADraftingPassesOverAWordlessStory(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
 	st := openStore(t, now)
-	id := withItems(t, st, now, item("a", "https://x.example/1", "", "https://t.co/x"), item("b", "https://b.example/1", "The fork has a date", ""))
+	id := withItems(t, st, now, item("a", "https://x.example/1", "", "https://t.co/x"), item("b", "https://b.example/1", "The fork has a date", ""), item("c", "https://c.example/1", "Fees up 40 % in a week", ""))
 	var drafted []string
 	m := &model{
 		judge: func(string) string { return judgement("protocol", 4) },
@@ -124,6 +125,12 @@ func TestADraftingPassesOverAWordlessStory(t *testing.T) {
 	if err := st.UpdateBrief(id, func(b *store.Brief) error {
 		for i := range b.Stories {
 			b.Stories[i].State = store.StateBrief
+			// Research found nobody who moved the number of the third.
+			if b.Stories[i].Headline == "Fees up 40 % in a week" {
+				b.Stories[i].Research = &store.Research{Runs: 1, Nobody: "Many small ones did."}
+				k := slices.IndexFunc(b.Items, func(it store.Item) bool { return it.ID == b.Stories[i].Items[0] })
+				b.Items[k].Kind = "finding"
+			}
 		}
 		Order(b)
 		return nil
@@ -131,7 +138,7 @@ func TestADraftingPassesOverAWordlessStory(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, err := e.Run(context.Background(), nil)
-	if err != nil || r.Wordless != 1 || r.Drafted != 1 || len(drafted) == 0 || !strings.Contains(drafted[0], "The fork has a date") {
-		t.Errorf("%d wordless and %d drafted, %v, want one of each", r.Wordless, r.Drafted, err)
+	if err != nil || r.Wordless != 1 || r.NoStory != 1 || r.Drafted != 1 || len(drafted) == 0 || !strings.Contains(drafted[0], "The fork has a date") {
+		t.Errorf("%d wordless, %d with no story and %d drafted, %v, want one of each", r.Wordless, r.NoStory, r.Drafted, err)
 	}
 }

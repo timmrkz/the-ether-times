@@ -97,6 +97,9 @@ type Result struct {
 	// Wordless is how many stories in the brief got no drafts since
 	// nothing says a word of them, see nothingSaid.
 	Wordless int `json:"wordless"`
+	// NoStory is how many got none since research found neither who moved
+	// their number nor why, see NoStoryYet.
+	NoStory int `json:"no_story"`
 	// FactChecks is how often the model was asked by the fact check,
 	// FactCheckFails how often its answer did not come or did not read,
 	// so the drafts went as they were, and FactCheckMS how many

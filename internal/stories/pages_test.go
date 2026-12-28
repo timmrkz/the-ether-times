@@ -310,3 +310,21 @@ func TestTheReasonIsOfferedAsItsPageSaysIt(t *testing.T) {
 		}
 	}
 }
+
+// News with a dashboard's number among its items keeps what the app worked out
+// of that number, which no page says.
+func TestNewsWithANumberKeepsWhoMovedIt(t *testing.T) {
+	t.Parallel()
+	s, items, pages := whale()
+	items["n"] = store.Item{ID: "n", Kind: "finding", URL: "https://defillama.com/dex", Text: "The volume rose 40 %.", At: day}
+	s.Items = append(s.Items, "n")
+	s.Research.Course, s.Research.Who = "It was one day.", "0x12ab…34cd traded $4 million, half of the change."
+	s, items = whole(s, items, pages, nil)
+	check := BackedCheck(s, nil, items, nil, "", nil).sources
+	draft, _ := sourcesText(s, items, nil)
+	for _, want := range []string{"The volume rose 40 %.", "It was one day.", "0x12ab…34cd traded $4 million"} {
+		if !onPages(s, items) || !strings.Contains(draft, want) || !strings.Contains(check, want) {
+			t.Errorf("%q is not in what the drafts or the check read:\n%s", want, draft)
+		}
+	}
+}

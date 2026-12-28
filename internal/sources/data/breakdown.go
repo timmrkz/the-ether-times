@@ -72,6 +72,14 @@ type Behind struct {
 	Course  Course
 	Project string
 	Pages   []store.Linked
+	// Who is who made the number move, in whole sentences with the numbers,
+	// accounts and contracts by their address cut short, as people write
+	// them: for the drafts as it stands, see store.Research.Who. Nobody is
+	// what there was to see where it was looked for whole and nobody worth
+	// naming did: many small accounts, or a contract nothing has a name for.
+	// Both are empty where the app has nowhere to look, or a source did not
+	// answer.
+	Who, Nobody string
 	// Senders is how reading the chain's own blocks ended, for the log, see
 	// senders, empty when there was no chain to read.
 	Senders string
@@ -85,7 +93,8 @@ type Behind struct {
 // the number and the other chains that moved the same way on growthepie,
 // see movers, then the apps that took the most fees and trades of the
 // week on DefiLlama, for a finding of a protocol of DefiLlama, what the
-// protocol is, and for a finding of the base fee of ultrasound.money,
+// protocol is, for one of a kind of DEX, what the DEX is that moved it, see
+// kindMoved, and for a finding of the base fee of ultrasound.money,
 // the hours of a spike, see spikeBreakdown. There is none when the
 // finding is of none of them, or when a site knows nothing of it, as
 // DefiLlama of most chains of ETHBEAT, for which it answers 500, or its
@@ -115,9 +124,13 @@ func Breakdown(ctx context.Context, client *http.Client, it store.Item) Behind {
 		return ans.Body, err
 	}
 	fetch := once(func(address string) ([]byte, error) { return most(address, breakdownMost) })
+	if host == "defillama.com" && kind == "dexs-kinds" && rest != "" {
+		c, who, got := kindMoved(fetch, most, rest, it)
+		return Behind{Course: c, Who: who, Project: got.project, Pages: got.pages}
+	}
 	var course Course
 	var got looked
-	var sent store.Linked
+	var sent sendersSaid
 	var how string
 	// The days are asked for beside the pages, so research waits for the
 	// slowest answer and not for one more.
@@ -138,7 +151,7 @@ func Breakdown(ctx context.Context, client *http.Client, it store.Item) Behind {
 	if too := sameDay(got.chains, got.chain, course); too != "" {
 		course.Text = strings.TrimSpace(course.Text + " " + too)
 	}
-	return Behind{Course: course, Project: got.project, Pages: append(page(sent, sent.Text != ""), got.pages...), Senders: how}
+	return Behind{Course: course, Project: got.project, Pages: append(page(sent.page, sent.page.Text != ""), got.pages...), Senders: how, Who: sent.who, Nobody: sent.nobody}
 }
 
 // protocolOfRow is the finding of one row of a list of DefiLlama as one

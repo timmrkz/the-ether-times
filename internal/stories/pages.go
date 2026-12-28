@@ -253,6 +253,9 @@ func pagesText(s store.Story, items map[string]store.Item, names map[int64]Sourc
 	w.WriteString("The story's items, the newest news by its day:\n\n" + storyText(s, short, names, r))
 	w.WriteString("\nThe pages that tell of it, whole, whose words are as good:\n\n" + pages.String())
 	give := []yield{{text: pages.String()[first:], lines: true}}
+	// News with a dashboard's number among its items has what the app itself
+	// worked out of that number.
+	w.WriteString("\n" + courseText(s) + whoText(s))
 	if found := s.Found(); found != nil {
 		if is := isOf(s); is != nil {
 			fmt.Fprintf(&w, "\nWhat %s is, as %s: %q\n", is.Name, isFrom(is), is.Words)

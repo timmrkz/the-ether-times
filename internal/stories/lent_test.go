@@ -29,10 +29,10 @@ func TestLent(t *testing.T) {
 	items := []store.Item{of["a"]}
 	const taken = "Facehawk used malicious coding assignments."
 	for name, c := range map[string]struct {
-		text, note string
-		linked     []store.Linked
-		facts      []store.Fact
-		want       bool
+		text, note, who, course string
+		linked                  []store.Linked
+		facts                   []store.Fact
+		want                    bool
 	}{
 		"given to the wrong one":             {text: taken, want: true},
 		"in other forms of its words":        {text: "Facehawk took a credential with a maliciously written assignment.", want: true},
@@ -46,8 +46,10 @@ func TestLent(t *testing.T) {
 		"the note says it":                   {text: taken, note: "They sent malicious coding assignments."},
 		"a page the note links to says it":   {text: taken, linked: []store.Linked{{URL: "https://news.example/linked", Text: "They sent malicious coding assignments."}}},
 		"a page that names it says it":       {text: taken, facts: []store.Fact{{ID: 4, Quote: "Its malicious coding assignments fooled five.", Page: "https://news.example/both"}}},
+		"who moved its number says it":       {text: taken, who: "The assignments were malicious, of coding."},
+		"how its number moved says it":       {text: taken, course: "The assignments were malicious, of coding."},
 	} {
-		if got := LentOf(items, &store.Research{Facts: slices.Concat(s.Research.Facts, c.facts)}, c.note, c.linked).In(c.text); got != c.want {
+		if got := LentOf(items, &store.Research{Who: c.who, Course: c.course, Facts: slices.Concat(s.Research.Facts, c.facts)}, c.note, c.linked).In(c.text); got != c.want {
 			t.Errorf("%s: lent is %v, want %v", name, got, c.want)
 		}
 	}

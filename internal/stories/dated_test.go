@@ -162,3 +162,25 @@ func BenchmarkUndated(b *testing.B) {
 		PagedOf([]store.Item{items["a"]}, s.Research, "", nil).undated(drafts)
 	}
 }
+
+// The day the app worked out for who moved a number stays beside that name,
+// though a page of the web tells of the same app and gives no day.
+func TestTheDayOfWhoMovedANumberStays(t *testing.T) {
+	t.Parallel()
+	finding := store.Item{ID: "f", Kind: "finding", URL: "https://dash.example/rfq", Title: "RFQ volume at its highest", Text: "The volume of RFQ on Ethereum rose."}
+	other := store.Item{ID: "o", URL: "https://news.example/rfq", Title: "The volume rose on December 22"}
+	facts := []store.Fact{{ID: 1, Page: "https://web.example", Quote: "The exchange PancakeSwap has a new version."}}
+	const text = "The exchange PancakeSwap handled $1.66 million on December 22."
+	for name, c := range map[string]struct {
+		found store.Research
+		want  string
+	}{
+		"who moved it says so":  {store.Research{Facts: facts, Who: "The app PancakeSwap X made $1.66 million of it on 22 December 2026."}, text},
+		"how it moved says so":  {store.Research{Facts: facts, Course: "The app PancakeSwap X made $1.66 million of it on 22 December 2026."}, text},
+		"nothing of it says so": {store.Research{Facts: facts}, "The exchange PancakeSwap handled $1.66 million."},
+	} {
+		if got := PagedOf([]store.Item{finding, other}, &c.found, "", nil).Undated(text); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}

@@ -323,7 +323,7 @@ func readNames(fetch func(string) ([]byte, error), takers []*gasTaker, named map
 	var mu sync.Mutex
 	var wg sources.Group
 	wg.Go(func() {
-		n.tokens = tokenSymbols(fetch, "ethereum", ask)
+		n.tokens, _ = tokenSymbols(fetch, "ethereum", ask)
 	})
 	if len(events) > 0 {
 		wg.Go(func() {
@@ -347,15 +347,16 @@ func readNames(fetch func(string) ([]byte, error), takers []*gasTaker, named map
 }
 
 // tokenSymbols is the symbols DefiLlama has for the addresses that are
-// tokens of the chain it calls by that name, by their address.
-func tokenSymbols(fetch func(string) ([]byte, error), chain string, addresses []string) map[string]string {
-	symbols := map[string]string{}
+// tokens of the chain it calls by that name, by their address, and whether
+// it answered.
+func tokenSymbols(fetch func(string) ([]byte, error), chain string, addresses []string) (symbols map[string]string, answered bool) {
+	symbols = map[string]string{}
 	if len(addresses) == 0 {
-		return symbols
+		return symbols, true
 	}
 	body, err := fetch(llamaPrices + chain + ":" + strings.Join(addresses, ","+chain+":"))
 	if err != nil {
-		return symbols
+		return symbols, false
 	}
 	var a struct {
 		Coins map[string]struct {
@@ -363,7 +364,7 @@ func tokenSymbols(fetch func(string) ([]byte, error), chain string, addresses []
 		} `json:"coins"`
 	}
 	if json.Unmarshal(body, &a) != nil {
-		return symbols
+		return symbols, false
 	}
 	for id, c := range a.Coins {
 		address := strings.ToLower(strings.TrimPrefix(id, chain+":"))
@@ -371,7 +372,7 @@ func tokenSymbols(fetch func(string) ([]byte, error), chain string, addresses []
 			symbols[address] = c.Symbol
 		}
 	}
-	return symbols
+	return symbols, true
 }
 
 // signature is a name Sourcify's list has for a hash, and whether a

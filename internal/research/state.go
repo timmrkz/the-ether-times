@@ -342,7 +342,8 @@ func (st *state) earlier(earlier []Earlier) {
 // rose 141 % that week, issue 344. Asked once a run, each page read once:
 // Research again asks again, 0.1 to 1 s, and reads a page only if it was
 // not read, since its link is only known from the answer. How the number
-// moved day by day is kept for the drafts, see store.Research.Course, also
+// moved day by day and who moved it are kept for the drafts, see
+// store.Research.Course and Who, also
 // where the dashboard does not answer a later run on the same finding, and
 // where one day made the change the news of that day is read too, see
 // dayNews. It gives the shape of the course and how reading
@@ -358,6 +359,9 @@ func (st *state) numbers(ctx context.Context, numbers func(context.Context, stor
 	b := numbers(ctx, stories.Finding(s, byID))
 	if b.Course.Text != "" || !st.again {
 		st.res.Course, st.res.CourseDay = b.Course.Text, b.Course.Day
+	}
+	if b.Who+b.Nobody != "" || !st.again {
+		st.res.Who, st.res.Nobody = b.Who, b.Nobody
 	}
 	st.day = st.res.CourseDay
 	for _, l := range b.Pages {

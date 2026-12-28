@@ -1011,14 +1011,14 @@ func TestNewsOfTheDayGivesTheStoryNoFactOfOtherNews(t *testing.T) {
 }
 
 // How a number moved stays known when the dashboard does not answer a later
-// run, with the day it broke, and goes when the story tells another finding.
+// run, with the day it broke and who moved it, and goes when the story tells another finding.
 func TestTheDaysOfANumberStayWhenTheDashboardIsDown(t *testing.T) {
 	t.Parallel()
-	const told, course = "Active addresses of Starknet up 78 % in a week", "One day made most of this rise."
+	const told, course, who = "Active addresses of Starknet up 78 % in a week", "One day made most of this rise.", "The account 0xde36…e537 sent most."
 	broke := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
 	it := store.Item{ID: "f", Kind: "finding", URL: "https://www.growthepie.com/fundamentals/daily-active-addresses", Title: told, At: day, Text: told + "."}
 	for core, want := range map[string]string{told: course, "Active addresses of Starknet up 40 % in a week": ""} {
-		s := store.Story{ID: "s", Items: []string{"f"}, Headline: told, Research: &store.Research{Core: core, Course: course, CourseDay: broke}}
+		s := store.Story{ID: "s", Items: []string{"f"}, Headline: told, Research: &store.Research{Core: core, Course: course, CourseDay: broke, Who: who}}
 		m := &model{plan: noPlan, narrow: keepAll, note: func(string) string { return `{"facts":[],"links":[],"note":""}` }}
 		res, _, err := Run{Model: m.ask, Numbers: func(context.Context, store.Item) data.Behind { return data.Behind{} }, Read: pages{}.read}.Research(context.Background(), s, []store.Item{it})
 		if err != nil {
@@ -1026,6 +1026,9 @@ func TestTheDaysOfANumberStayWhenTheDashboardIsDown(t *testing.T) {
 		}
 		if res.Course != want || res.CourseDay.IsZero() != (want == "") || strings.Contains(res.Questions[0].Text, "13 December") != (want != "") {
 			t.Errorf("after %q the course is %q of %v, asked %q, want %q", core, res.Course, res.CourseDay, res.Questions[0].Text, want)
+		}
+		if (res.Who == who) != (want != "") || res.Nobody != "" {
+			t.Errorf("after %q who moved it is %q, nobody %q", core, res.Who, res.Nobody)
 		}
 	}
 }

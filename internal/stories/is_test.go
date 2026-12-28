@@ -38,8 +38,12 @@ func TestOneDraftSaysWhatTheThingIs(t *testing.T) {
 		{"answers to his note", 4, bridge("A1"), isKleros, []string{"A1", "A1", "A1", "A1"}},
 		{"nothing found", 4, bridge("B1", "B2"), nil, []string{"B1", "B2", "B1", "B2"}},
 	} {
+		called := aBridge
+		if c.name == "answers to his note" {
+			called = anAnswer
+		}
 		var got []string
-		for line := range strings.SplitSeq(strings.TrimSpace(anglesList(Angles[:c.angles], c.bridges, c.name == "answers to his note", c.is)), "\n") {
+		for line := range strings.SplitSeq(strings.TrimSpace(anglesList(Angles[:c.angles], c.bridges, called, c.is)), "\n") {
 			if !strings.HasPrefix(line, "   ") {
 				got = append(got, "")
 				continue
