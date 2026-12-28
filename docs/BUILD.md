@@ -182,9 +182,9 @@ make fuzz FUZZTARGETS='FuzzSafeChild FuzzParse'   # only these
 ```
 
 Every run keeps the inputs it found interesting, in Go's build cache, and
-replays them before it starts fuzzing. `go clean -fuzzcache`, which `make
-clean` also does, puts it back to the seeds. CI keeps that cache too, in
-the Actions cache under `fuzz-v3-`, on a Mac `fuzz-v2-`. A push to main
+replays them before it starts fuzzing. `go clean -fuzzcache`, which
+`make clean` also does, puts it back to the seeds. CI keeps that cache
+too, in the Actions cache under `fuzz-v3-`, on a Mac `fuzz-v2-`. A push to main
 and the nightly run save it, on a Mac the nightly run alone, and every
 pull request starts from the newest, so a run goes on from where the last
 one stopped. Should the replay ever take longer than the fuzzing, raise
