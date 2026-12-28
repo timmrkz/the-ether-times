@@ -234,8 +234,10 @@ func (st *state) answeredBy(id int, p again) {
 		p.fact = st.res.Facts[i].ID
 	}
 	if p.fact == 0 {
-		p.fact = st.nextID()
-		st.res.Facts = append(st.res.Facts, store.Fact{ID: p.fact, Quote: p.words, Page: p.page, Kind: KindOf(p.page)})
+		f := st.factOf(p.page, p.words)
+		f.ID = st.nextID()
+		p.fact = f.ID
+		st.res.Facts = append(st.res.Facts, f)
 	}
 	st.stateFor(id, p.fact)
 	st.closeStated(st.question(id))

@@ -273,6 +273,13 @@ which reads this file.
     its line, held by
     `TestEveryCallMarkedKeptLeavesTheLineOfItsDecision`, see
     [2026-12-22-the-log-hears-an-act-where-every-act-passes.md](decisions/2026-12-22-the-log-hears-an-act-where-every-act-passes.md).
+13. No bridge, no reason and no sentence of a draft gives somebody what only a
+    page that never names them tells. A fact keeps whom its page leaves out, and Go
+    holds the words to it before the model is asked, by `Lent` in
+    `internal/stories/`. The background and the sides, which only the drafting
+    reads, are not held to it. Held by `TestASentenceLentFromAPageOnAnotherGoes` and
+    `TestABridgeGivesNobodyWhatAPageTellsOfAnother`, see
+    [2026-12-27-a-sentence-is-traced-to-its-page.md](decisions/2026-12-27-a-sentence-is-traced-to-its-page.md).
 
 ## Boundaries
 
