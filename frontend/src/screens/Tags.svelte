@@ -24,7 +24,7 @@
   import Empty from "../components/Empty.svelte";
   import Failed from "../components/Failed.svelte";
   import Icon from "../components/Icon.svelte";
-    import Table from "../components/Table.svelte";
+  import Table from "../components/Table.svelte";
   import { shows } from "../lib/shows";
   import Tabs from "../components/Tabs.svelte";
   import Typed from "../components/Typed.svelte";
@@ -188,7 +188,7 @@
     {/if}
   {:else}
     <div class="body">
-      <Table {columns} rows={visible} {keyOf} {sorting} {left} ontyping={(k) => (typing = k)}>
+      <Table {columns} rows={visible} {keyOf} {sorting} {typed} {left} ontyping={(k) => (typing = k)}>
         {#snippet room()}
           {#if tab === "suggested"}<button class="quiet bin" tabindex="-1"><Icon name="check" /></button>{/if}
           <button class="quiet danger bin" tabindex="-1"><Icon name="trash" /></button>

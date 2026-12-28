@@ -45,6 +45,7 @@
     says = "",
     asks,
     ontyping,
+    typed = "",
     tall = false,
     bare = false,
   }: {
@@ -77,6 +78,8 @@
     says?: string;
     // Whether a row has an info mark of its own.
     asks?: (r: R) => boolean;
+    // What the page's search says, since other words give other rows.
+    typed?: string;
     // Rows of two lines, and a table with no rows to sort, without heads.
     tall?: boolean;
     bare?: boolean;
@@ -91,17 +94,27 @@
   // name was saved took the keyboard out of its next field, and its check
   // out from under the press on it, so neither did what the person meant,
   // and a source paused in a list sorted by health would go from under the
-  // pointer.
-  let held = $state.raw<(string | number)[] | null>(null);
-  const shown = $derived(held ? inOrder(fresh, held, keyOf) : fresh);
+  // pointer. Other words in the search give another list, which is sorted
+  // from the start.
+  let held = $state.raw<{ keys: (string | number)[]; typed: string } | null>(null);
+  const shown = $derived(held?.typed === typed ? inOrder(fresh, held.keys, keyOf) : fresh);
+  function stay() {
+    if (held?.typed !== typed) held = { keys: shown.map(keyOf), typed };
+  }
   let body = $state<HTMLElement>();
   function hold(e: FocusEvent, r: R) {
     if (!(e.target instanceof HTMLInputElement)) return;
-    held ??= shown.map(keyOf);
+    stay();
     ontyping?.(keyOf(r));
   }
-  function press(e: Event) {
-    if ((e.target as Element).closest(".act button")) held ??= shown.map(keyOf);
+  // The button last pressed with the pointer, none for one pressed with
+  // the keyboard, whose click counts no press of a mouse.
+  let pressed: Element | null = null;
+  function press(e: MouseEvent) {
+    const button = (e.target as Element).closest(".act button");
+    if (!button) return;
+    pressed = e.detail > 0 ? button : null;
+    stay();
   }
   function release() {
     if (!held) return;
@@ -110,9 +123,10 @@
   }
   // The window losing the keyboard leaves it in the field, so that is no
   // leaving. A button pressed with the pointer keeps the focus in Chromium
-  // and not in WebKit, and is no place the keyboard is at.
+  // and not in WebKit, and is no place the keyboard is at, so there the
+  // pointer leaving decides alone.
   const within = (to: EventTarget | null = null) =>
-    !!body && (body.contains(to as Node | null) || (body.contains(document.activeElement) && !document.activeElement?.matches("button:not(:focus-visible)")));
+    !!body && (body.contains(to as Node | null) || (body.contains(document.activeElement) && document.activeElement !== pressed));
 
   // Why the words typed over a row were refused, by the row's key and the
   // field's name.

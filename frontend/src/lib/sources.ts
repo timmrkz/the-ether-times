@@ -4,7 +4,7 @@
 import type { Collecting, SourceFinding, SourcePlaces, SourceRow, SourcesPage } from "./api";
 import { clock } from "./collecting";
 import { asked, says, type Values } from "./narrow";
-import { placeIn, timeOf, type Column } from "./table";
+import { timeOf, type Column } from "./table";
 
 // Money comes in millionths of a dollar and is said in cents, $13.40. A
 // source that costs nothing says so with a dash.
@@ -171,11 +171,18 @@ export function healthOf(r: SourceRow): string {
   return r.health === "some" && words === r.says ? "Some failed" : words;
 }
 
-// Every health there is, as store.Source.HealthAt and standing say them,
-// the worst last, so Health sorted from the most puts what needs a look on
-// top, and turned round first all that are OK, then all paused, then all
-// failed, as Tim asked on 28 December 2026.
-export const healths = ["OK", "Cut", "New", "Retired", "Paused", "Skipped", "Some failed", "Failed"];
+// Where a source stands when Health sorts them, the worst last, so sorted
+// from the most what needs a look is on top, and turned round come first
+// all that are OK, then all paused, then all failed, as Tim asked on 28
+// December 2026. It goes by the state and the health Go sends and not by
+// its words, so one worded anew keeps its place and the compiler asks for
+// the place of a new one. Of those read well, OK stands before Cut.
+const places: Record<SourceRow["health"], number> = { good: 1, new: 2, wait: 5, some: 6, bad: 7 };
+export function healthPlace(r: SourceRow): number {
+  if (r.state === "retired") return 3;
+  if (r.state === "paused") return 4;
+  return r.health === "good" && r.says === "OK" ? 0 : places[r.health];
+}
 
 // What a search can ask for of a source, see lib/narrow.ts.
 const values: Values<SourceRow> = { kind: (r) => r.kind, health: healthOf };
@@ -216,7 +223,7 @@ export function columnsOf(tab: Tab): Column<SourceRow, SortKey>[] {
   return [
     name,
     { key: "kind", label: "Kind", share: 10, fit: true, words: (r) => r.kind },
-    { key: "health", label: "Health", share: 15, fit: true, amount: placeIn(healths, healthOf) },
+    { key: "health", label: "Health", share: 15, fit: true, amount: healthPlace },
     { key: "checked", label: "Collected", share: 12, fit: true, amount: (r) => timeOf(r.checked) },
     { key: "items", label: "Items", share: 10, fit: true, n: true, amount: (r) => r.items },
     { key: "in_briefs", label: "In briefs", share: 11, fit: true, n: true, amount: (r) => r.in_briefs },

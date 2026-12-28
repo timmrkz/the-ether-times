@@ -3878,6 +3878,48 @@ try {
   await until(() => document.querySelector('[aria-label="Sources"] tbody button[data-column="health"]')?.textContent.trim() === "OK");
   expect((await sought.inputValue()) === "", `Escape left the search saying ${await sought.inputValue()}`);
 
+  say("A source paused in a list sorted by health keeps its place until the pointer leaves the rows, and then stands with the paused. Taking a kind out of the search after a pause sorts every source again at once, with the pointer still on the rows and a key pressed");
+  const pick = (selector) => page.$$eval(`[aria-label="Sources"] tbody ${selector}`, (all) => all.map((e) => e.value || e.textContent.trim()));
+  const sourceNames = () => pick("td.name input");
+  const rowsAre = (n) => until((n) => document.querySelectorAll('[aria-label="Sources"] tbody td.name').length === n, n);
+  await sought.fill("https://x.com/afirst https://x.com/thelast");
+  await page.keyboard.press("Enter");
+  await rowsAre(3);
+  await until(() => document.querySelector('[aria-label="Search sources"]')?.value === "");
+  const healthHead = page.locator('[aria-label="Sources"] thead').getByRole("button", { name: "Health", exact: true });
+  await healthHead.click();
+  await healthHead.click();
+  const byHealth = await sourceNames();
+  const steady = page.locator('[aria-label="Sources"] tbody tr').first();
+  await steady.hover();
+  await steady.getByRole("button", { name: /^Pause / }).click();
+  await until(() => document.querySelector('[aria-label="Sources"] tbody tr button[data-column="health"]')?.textContent.trim() === "Paused");
+  await page.keyboard.press("Shift");
+  expect((await sourceNames()).join() === byHealth.join(), `the source paused moved from under the pointer: ${(await sourceNames()).join()}`);
+  await sought.hover();
+  await until(() => document.querySelector('[aria-label="Sources"] tbody tr button[data-column="health"]')?.textContent.trim() === "New");
+  await page.locator('[aria-label="Sources"] thead').getByRole("button", { name: "Source", exact: true }).click();
+  const byName = await sourceNames();
+  const sorts = await pick('button[data-column="kind"]');
+  const other = sorts.findIndex((k) => k !== sorts[0]);
+  expect(other > 0, `the sources are all of one kind, ${sorts.join()}`);
+  await page.locator('[aria-label="Sources"] tbody button[data-column="kind"]').nth(other).click();
+  await rowsAre(2);
+  await steady.hover();
+  await steady.getByRole("button", { name: /^(Pause|Resume) / }).click();
+  await page.keyboard.press("Escape");
+  await rowsAre(3);
+  expect((await sourceNames()).join() === byName.join(), `after a pause and Escape the sources stand as ${(await sourceNames()).join()}`);
+  await steady.hover();
+  await steady.getByRole("button", { name: /^Resume / }).click();
+  for (const left of [2, 1]) {
+    const added = page.locator('[aria-label="Sources"] tbody tr', { has: page.locator('input[aria-label^="Name of x.com/"]') }).first();
+    await added.hover();
+    await added.locator(".bin.danger").click();
+    await rowsAre(left);
+  }
+  await until(() => !document.querySelector('[aria-label="Sources"] td.gone'));
+
   say("The heads of Sources are a word each, and the mark in the table's corner, shown with the pointer on the table, says the numbers count the last 30 days");
   const sourceHeads = await page.$$eval('[aria-label="Sources"] thead th .words', (words) => words.map((w) => w.textContent.trim()));
   expect(!sourceHeads.some((h) => /30 days|this month/.test(h)), `the heads say ${sourceHeads.join(", ")}`);

@@ -188,11 +188,12 @@
 
   // An act on a source's life. Add, Bring back and Wire leave the row
   // saying so in its place with Undo. Pause and Resume, each the other's undo, turn
-  // the row's button over in the frame of the click, and while the search
-  // asks for a health, which the row then no longer says, they leave the
-  // row saying so too, so none goes from under the pointer.
+  // the row's button over in the frame of the click. Where that takes the
+  // row off the list, on Failing, which holds no paused source, and while
+  // the search asks for a health, which the row then no longer says, they
+  // leave the row saying so too, so none goes from under the pointer.
   function live(r: SourceRow, act: LifeAct) {
-    const leaves = !(act === "pause" || act === "resume") || !!asked(typed).values.health;
+    const leaves = !(act === "pause" || act === "resume") || sourcesShow.tab === "failing" || !!asked(typed).values.health;
     if (leaves) {
       gone = [...gone, { row: r, at: placeOf(r), act, tab: sourcesShow.tab }];
       const save = { accept: api.acceptSource, "bring back": api.bringBackSource, keep: api.keepSource, wire: api.wireSource, pause: api.pauseSource, resume: api.resumeSource }[act];
@@ -316,7 +317,7 @@
           </div>
         {/each}
       </div>
-      <Table {columns} rows={visible} {keyOf} of={(r) => `source ${r.id}`} {sorting} start={sourcesShow.tab === "retired" ? "moved" : "name"} {left} tall={suggesting} says={suggesting ? "" : numbersSaid} asks={(r) => !suggesting && !!standing(r).more} ontyping={(k) => (typing = k === null ? null : [Number(k), sourcesShow.tab])}>
+      <Table {columns} rows={visible} {keyOf} of={(r) => `source ${r.id}`} {sorting} {typed} start={sourcesShow.tab === "retired" ? "moved" : "name"} {left} tall={suggesting} says={suggesting ? "" : numbersSaid} asks={(r) => !suggesting && !!standing(r).more} ontyping={(k) => (typing = k === null ? null : [Number(k), sourcesShow.tab])}>
         {#snippet room()}
           {#if offers.places}<button class="word" tabindex="-1">Places</button>{/if}
           {#if offers.life}<button class="quiet bin" tabindex="-1"><Icon name="pause" /></button>{/if}

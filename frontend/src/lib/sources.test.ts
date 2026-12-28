@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import type { Collecting, SourceFinding, SourceRow, SourcesPage } from "./api";
 import type { Tab } from "./sources";
-import { wires, actSaid, agoSaid, buttonRoom, placesSaid, columnsOf, counts, dollars, lastCollected, lifeAct, foundSaid, healthOf, healths, numbersSaid, inView, readsWhen, shown, standing, stats } from "./sources";
+import { wires, actSaid, agoSaid, buttonRoom, placesSaid, columnsOf, counts, dollars, lastCollected, lifeAct, foundSaid, healthOf, healthPlace, numbersSaid, inView, readsWhen, shown, standing, stats } from "./sources";
 import { withOnly } from "./narrow";
 import { firstSort, sorted } from "./table";
 
@@ -139,9 +139,13 @@ describe("Sources", () => {
       expect(firstSort(columnsOf("sources").find((c) => c.key === "health")!).down).toBe(true);
     });
 
-    test("has a place for every word a row says", () => {
-      expect(rows.map(healthOf).filter((h) => !healths.includes(h))).toEqual([]);
-      expect(healths).toContain(healthOf(row({ state: "retired" })));
+    // Go words a health, and a word of its own anew must not move a source
+    // that needs a look to the end of those that are OK.
+    test("keeps its place when Go words it anew", () => {
+      const anew = (health: SourceRow["health"]) => healthPlace(row({ health, says: "Worded anew" }));
+      expect(anew("wait")).toBe(healthPlace(rows[7]));
+      expect(anew("bad")).toBe(healthPlace(rows[2]));
+      expect(anew("good")).toBe(healthPlace(rows[4]));
     });
 
     test("clicked shows the sources that say it alone, and with a kind both", () => {

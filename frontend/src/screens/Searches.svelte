@@ -22,7 +22,7 @@
   import Exclusions from "../components/Exclusions.svelte";
   import Failed from "../components/Failed.svelte";
   import Icon from "../components/Icon.svelte";
-    import OpenQuestions from "../components/OpenQuestions.svelte";
+  import OpenQuestions from "../components/OpenQuestions.svelte";
   import SearchField from "../components/SearchField.svelte";
   import Table from "../components/Table.svelte";
   import Tabs from "../components/Tabs.svelte";
@@ -226,7 +226,7 @@
       {:else if tab === "sites"}
         <Exclusions sites={page.excluded} {typed} onchange={load} before={offered.length > 0 ? offerRows : undefined} />
       {:else}
-        <Table {columns} rows={visible} {keyOf} {sorting} {left} says={numbersSaid} before={offerRows} bare={offered.length > 0 && visible.length === 0}>
+        <Table {columns} rows={visible} {keyOf} {sorting} {typed} {left} says={numbersSaid} before={offerRows} bare={offered.length > 0 && visible.length === 0}>
           {#snippet room()}
             <button class="quiet bin" tabindex="-1"><Icon name="pause" /></button>
             <button class="quiet danger bin" tabindex="-1"><Icon name="trash" /></button>

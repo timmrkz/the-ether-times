@@ -53,7 +53,7 @@
   {/each}
 </Stats>
 <h2>{headOf(kept)}</h2>
-<Table columns={columns(kept)} rows={shownStories(kept.stories, typed)} keyOf={(s) => s.id} {sorting} left={() => undefined} says="Words changed is of the words of the blurb that went out. Put right is of the sentences the fact check read in every draft of the story.">
+<Table columns={columns(kept)} rows={shownStories(kept.stories, typed)} keyOf={(s) => s.id} {sorting} {typed} left={() => undefined} says="Words changed is of the words of the blurb that went out. Put right is of the sentences the fact check read in every draft of the story.">
   {#snippet room()}{/snippet}
   {#snippet acts()}{/snippet}
   {#snippet cells(s)}

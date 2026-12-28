@@ -98,12 +98,9 @@ export function sorted<R, K extends string>(rows: R[], columns: Column<R, K>[], 
   return [...rows].sort((a, b) => compare(a, b, by, way) || (by.given ? 0 : compare(a, b, columns[0], 1)));
 }
 
-// A column of a few words with an order of their own, a health or what
-// became of a question, sorts by the place of what a row says in that
-// order, so the rows that say the same stand together. It is worked out
-// from the words shown and from nothing else: Health sorted by how a
-// source was read last put paused sources among those that are OK, as Tim
-// found on 28 December 2026.
+// A column of a few words with an order of their own, like what became of
+// a question, sorts by the place of what a row says in that order, so the
+// rows that say the same stand together.
 export const placeIn = <R>(order: string[], said: (r: R) => string) => (r: R): number => order.indexOf(said(r));
 
 // A time as an amount to sort by, null for never.

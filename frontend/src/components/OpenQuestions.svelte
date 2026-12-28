@@ -81,7 +81,7 @@
   </Info>
 {/snippet}
 {#if questions.length > 0 || before || typed.trim()}
-  <Table {columns} rows={questions} keyOf={(r) => r.key} {sorting} left={() => undefined} says={answersSaid} {before} bare={!!before && questions.length === 0} tall>
+  <Table {columns} rows={questions} keyOf={(r) => r.key} {sorting} {typed} left={() => undefined} says={answersSaid} {before} bare={!!before && questions.length === 0} tall>
     {#snippet room()}{/snippet}
     {#snippet acts()}{/snippet}
     {#snippet cells(r)}

@@ -41,9 +41,13 @@
     {@const view = laboratory.view}
     <div class="bar">
       <span class="tabs"><Tabs tabs={now.tests.map((t) => ({ value: t.key, label: t.tab, count: t.came.length }))} value={test.key} onpick={show} /></span>
-      <span class="field"><SearchField framed bind:value={typed} bind:field={search} aria-label="Find a story" placeholder="Find a story" autocomplete="off" /></span>
-      <Run {view} onpress={() => laboratory.press()} line>{view.status}</Run>
-      <Run {view} onpress={() => laboratory.press()}>{view.button}</Run>
+      <!-- On a narrow window the field and the run go on a row of their own,
+           so the line that says how long a run takes is never cut. -->
+      <span class="tools">
+        <span class="field"><SearchField framed bind:value={typed} bind:field={search} aria-label="Find a story" placeholder="Find a story" autocomplete="off" /></span>
+        <Run {view} onpress={() => laboratory.press()} line>{view.status}</Run>
+        <Run {view} onpress={() => laboratory.press()}>{view.button}</Run>
+      </span>
     </div>
     <div class="body">
       <div class="about">
@@ -53,7 +57,7 @@
         {#if now.error}<p class="bad" role="alert">{now.error}</p>{/if}
       </div>
       {#if test.came.length}
-        <Table columns={columns(test)} rows={shownCases(test, typed)} keyOf={(o) => o.no} of={(o) => `case ${o.no}`} {sorting} left={() => undefined} says={`${test.means} Failed is work that went wrong.`} tall>
+        <Table columns={columns(test)} rows={shownCases(test, typed)} keyOf={(o) => o.no} of={(o) => `case ${o.no}`} {sorting} {typed} left={() => undefined} says={`${test.means} Failed is work that went wrong.`} tall>
           {#snippet room()}{/snippet}
           {#snippet acts()}{/snippet}
           {#snippet cells(o)}
