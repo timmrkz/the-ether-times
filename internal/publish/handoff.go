@@ -40,6 +40,47 @@ var ErrNotCopied = errors.New("copy the email first, then paste it into a new po
 // may be dated and still be the brief's, for a clock that is behind.
 const Lead = 10 * time.Minute
 
+// Hands says a copy of the brief id from the preview hands it to the
+// service: Substack is switched on, and the brief is the newest and not
+// out yet. Every other copy is the user's own, to paste where they like,
+// and moves nothing, see Shown.
+func (p *Publisher) Hands(id string) (bool, error) {
+	b, err := p.Store.Brief(id)
+	if err != nil {
+		return false, err
+	}
+	var on bool
+	p.Store.Read(func(d *store.Data) { on = d.On(store.PublishSubstack) })
+	if !on || b.Out() {
+		return false, nil
+	}
+	err = p.Store.Newest(id)
+	if errors.Is(err, store.ErrEarlier) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// Shown gives the brief id as the preview shows it, and its Markdown for
+// a paste that takes only text: what went out, once it is out, and until
+// then the brief as it is, dated by Settings. It writes nothing and waits
+// for no send, so the brief is copied whatever Settings publishes to.
+func (p *Publisher) Shown(id string) (Post, string, error) {
+	b, err := p.Store.Brief(id)
+	if err != nil {
+		return Post{}, "", err
+	}
+	post, md, err := PostOf(p.Store, &b)
+	if err != nil || !b.Out() || b.Sent == nil {
+		return post, md, err
+	}
+	post.Subject, post.HTML = b.Sent.Subject, b.Sent.HTML
+	if b.Sent.Markdown != "" {
+		md = b.Sent.Markdown
+	}
+	return post, md, nil
+}
+
 // CopySubject gives the brief id as it would go out now, for its subject
 // to be put on the clipboard. It writes nothing: the email copied is
 // what is kept, see CopyEmail.

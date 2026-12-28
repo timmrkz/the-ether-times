@@ -117,6 +117,76 @@ func TestABriefHandedOverIsMarkedSentFromTheFeed(t *testing.T) {
 	}
 }
 
+// A copy hands the newest brief to Substack only while Substack is on and
+// the brief is not out. Every other copy is the preview's own words, and
+// writes nothing: the subject and the email by Settings, and once the
+// brief is out, what went out, whatever Settings says since.
+func TestACopyThatHandsNothingOverIsWhatThePreviewShows(t *testing.T) {
+	t.Parallel()
+	st, b, now := pastSendTime(t)
+	set := func(key, value string) {
+		t.Helper()
+		if err := st.Update(func(d *store.Data) error { return d.SetSetting(key, json.RawMessage(value), now) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p, r := &Publisher{Store: st}, &review.Review{Store: st}
+	hands := func(id string, want bool) {
+		t.Helper()
+		if got, err := p.Hands(id); err != nil || got != want {
+			t.Errorf("a copy of %s hands it over %v, %v, want %v", id, got, err, want)
+		}
+	}
+	same := func(when string) string {
+		t.Helper()
+		shown, err := r.Preview(b.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		post, md, err := p.Shown(b.ID)
+		if err != nil || post.Subject != shown.Title || post.HTML != shown.HTML || md == "" {
+			t.Errorf("%s, copied %q, the preview shows %q, the emails equal %v, text %v, %v", when, post.Subject, shown.Title, post.HTML == shown.HTML, md != "", err)
+		}
+		return post.Subject
+	}
+	set(store.PublishSubstack, "false")
+	hands(b.ID, false)
+	same("not out")
+	if got, _ := st.Brief(b.ID); got.Step != b.Step || got.Sent != nil {
+		t.Errorf("a copy moved the brief to %q", got.Step)
+	}
+	set(store.PublishSubstack, "true")
+	hands(b.ID, true)
+
+	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
+		b.Step, b.Sent = store.StepSent, &store.Email{Subject: "As it went", HTML: "<p>As it went</p>"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	set(brief.SubjectSetting, `"Another subject"`)
+	hands(b.ID, false)
+	if got := same("out"); got != "As it went" {
+		t.Errorf("the brief that went out is copied as %q", got)
+	}
+
+	// An earlier brief that never went out is read only, so a copy of it
+	// is handed to nobody either.
+	next, err := st.OpenBrief(now.Add(24 * time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error { b.Step, b.Sent = "", nil; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	hands(b.ID, false)
+	hands(next.ID, true)
+	same("left behind")
+	if _, _, err := p.Shown("../brief"); err == nil {
+		t.Error("a brief outside the folder was read")
+	}
+}
+
 // A post the feed does not show is not marked sent by itself: Tim is
 // asked, and his yes marks it sent without a page, at the time he said
 // so. Nothing is marked before the email was copied.

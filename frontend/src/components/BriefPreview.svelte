@@ -18,11 +18,12 @@
   // test picked on its icon, see Publish.svelte, and the head says when
   // the last went.
   //
-  // With Substack switched on in Settings, a copy button shows at the end
-  // of the subject and in the top right corner of the email while the
-  // pointer is on either, for a new post on Substack, which lets no app
-  // post, as Tim asked on 18 December 2026. It says it copied in the same
-  // frame, as the copy on Updates does.
+  // A copy button shows at the end of the subject and in the top right
+  // corner of the email while the pointer is on either, on every brief,
+  // sent or not, whatever Settings publishes to, as Tim asked on 28
+  // December 2026. With Substack on, which lets no app post, it is also
+  // how the brief gets there. It says it copied in the same frame, as the
+  // copy on Updates does.
   //
   // Everything here is what the brief says, so the pane is data-private.
   import { onDestroy, onMount, untrack } from "svelte";
@@ -386,7 +387,6 @@
   const went = $derived(
     !p?.step || p.stopped ? "" : out(p.step, p.link) ? wentWords(p.step, today.now?.brief === p.brief ? today.now.sent_at : undefined, new Date()) : stepWords(p.step),
   );
-  const substack = $derived(!!preview.now?.places.substack && !today.now?.earlier && !out(preview.now.step, preview.now.link));
   let copied = $state<"" | "subject" | "email">("");
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
   onDestroy(() => clearTimeout(copiedTimer));
@@ -600,7 +600,7 @@
       />
     </label>
     {#if lost !== null}<span class="lost">Not saved</span>{/if}
-    {#if substack}
+    {#if p}
       <button
         class="quiet copy"
         class:away={onMail}
@@ -633,18 +633,16 @@
           onclose={() => (tagMenu = null)}
         />
       {/if}
-      {#if substack}
-        <!-- The same button as the subject's, a copy icon that turns
-             into a check, with no words, as Tim asked on 18 December 2026. -->
-        <button
-          class="quiet copy corner"
-          class:shown={onMail}
-          class:copied={copied === "email"}
-          aria-label={copied === "email" ? "Copied" : "Copy the email"}
-          onclick={() => copy("email")}
-          >{#if copied === "email"}<Icon name="check" size={14} />{:else}<Icon name="copy" size={14} />{/if}</button
-        >
-      {/if}
+      <!-- The same button as the subject's, a copy icon that turns
+           into a check, with no words, as Tim asked on 18 December 2026. -->
+      <button
+        class="quiet copy corner"
+        class:shown={onMail}
+        class:copied={copied === "email"}
+        aria-label={copied === "email" ? "Copied" : "Copy the email"}
+        onclick={() => copy("email")}
+        >{#if copied === "email"}<Icon name="check" size={14} />{:else}<Icon name="copy" size={14} />{/if}</button
+      >
     </div>
   {/if}
 </div>
@@ -869,10 +867,9 @@
     gap: 10px;
   }
 
-  /* The copy buttons for Substack show while the pointer is on what they
-     copy, or the keyboard is on them, and take no room from it: the
-     subject's sits at the end of its line, the email's over its top right
-     corner. */
+  /* The copy buttons show while the pointer is on what they copy, or the
+     keyboard is on them, and take no room from it: the subject's sits at
+     the end of its line, the email's over its top right corner. */
   .copy {
     flex: none;
     display: inline-flex;
@@ -902,10 +899,23 @@
     display: flex;
   }
 
+  /* Beside the first headline, whose line mostly ends before it, and
+     over the blurb under it not at all. */
   .copy.corner {
     position: absolute;
-    top: var(--gap);
+    top: 0;
     right: 0;
+  }
+
+  /* It lies over the words of the email, so none of them shows through
+     it, under the pointer too. */
+  .mail .copy.corner,
+  .mail .copy.corner:hover {
+    background: var(--ink-0);
+  }
+
+  .mail .copy.corner:hover {
+    background-image: linear-gradient(var(--lift), var(--lift));
   }
 
   .mail:hover .copy.corner,

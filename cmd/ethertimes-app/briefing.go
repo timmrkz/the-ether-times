@@ -1146,7 +1146,7 @@ func (s *EtherTimes) substackHost() string {
 	return host
 }
 
-// handed is the brief a copy or a mark is for: the newest, never one
+// handed is the brief a mark is for: the newest, never one
 // Today shows from before.
 func (s *EtherTimes) handed() (string, error) {
 	if _, err := s.open(); err != nil {
@@ -1162,15 +1162,22 @@ func (s *EtherTimes) handed() (string, error) {
 	return id, nil
 }
 
-// CopySubject puts the subject of the brief, sent now, on the clipboard,
-// for it to be pasted as the title of a new post on Substack.
-func (s *EtherTimes) CopySubject() (review.Preview, error) {
-	id, err := s.handed()
-	if err != nil {
-		return review.Preview{}, err
-	}
+// CopySubject puts the subject of the brief id, the one the preview
+// shows, on the clipboard, whatever Settings publishes to. With Substack
+// on, it is the title of a new post there, see publish.Hands.
+func (s *EtherTimes) CopySubject(id string) (review.Preview, error) {
 	return s.sent(id, "copy subject", func(context.Context) error {
-		post, err := s.publisher().CopySubject(id)
+		p := s.publisher()
+		hands, err := p.Hands(id)
+		if err != nil {
+			return err
+		}
+		var post publish.Post
+		if hands {
+			post, err = p.CopySubject(id)
+		} else {
+			post, _, err = p.Shown(id)
+		}
 		if err != nil {
 			return err
 		}
@@ -1181,15 +1188,22 @@ func (s *EtherTimes) CopySubject() (review.Preview, error) {
 	})
 }
 
-// CopyEmail puts the brief's email, sent now, on the clipboard as
-// formatted text, with its Markdown for a paste that takes only text.
-func (s *EtherTimes) CopyEmail() (review.Preview, error) {
-	id, err := s.handed()
-	if err != nil {
-		return review.Preview{}, err
-	}
+// CopyEmail puts the email of the brief id on the clipboard as formatted
+// text, with its Markdown for a paste that takes only text. With Substack
+// on, that hands the brief over, which Mark sent then waits for. Any
+// other copy changes nothing on the brief, see publish.Hands.
+func (s *EtherTimes) CopyEmail(id string) (review.Preview, error) {
 	return s.sent(id, "copy email", func(context.Context) error {
-		post, md, err := s.publisher().CopyEmail(id)
+		p := s.publisher()
+		hands, err := p.Hands(id)
+		if err != nil {
+			return err
+		}
+		take := p.Shown
+		if hands {
+			take = p.CopyEmail
+		}
+		post, md, err := take(id)
 		if err != nil {
 			return err
 		}
