@@ -571,6 +571,14 @@ const (
 	sendersOtherwise = "moved otherwise"
 )
 
+// sendersSaid is what the blocks of a chain say: the page of it, and of that
+// who made the change, for the drafts, see Behind.Who, or what they show where
+// nobody worth naming did, see Behind.Nobody.
+type sendersSaid struct {
+	page        store.Linked
+	who, nobody string
+}
+
 // senders says who made the change of the finding it of a chain and what
 // their transactions did, read from the chain's own blocks: those of the
 // day that made the change, where course found one, against the same day of
@@ -580,10 +588,10 @@ const (
 // a page only where it is sendersRead or sendersInPart. Every answer is
 // untrusted, read by code made for it, and the page gives only numbers,
 // addresses, and names held to their form.
-func senders(ctx context.Context, client *http.Client, host, kind, subject string, it store.Item, course Course) (page store.Linked, how string) {
+func senders(ctx context.Context, client *http.Client, host, kind, subject string, it store.Item, course Course) (says sendersSaid, how string) {
 	c, ok := chainNodes[chainKey(host, subject)]
 	if !ok || !sendersKinds[kind] {
-		return store.Linked{}, ""
+		return sendersSaid{}, ""
 	}
 	within, stop := context.WithTimeout(ctx, sendersWait)
 	defer stop()
@@ -596,7 +604,7 @@ func senders(ctx context.Context, client *http.Client, host, kind, subject strin
 	}
 	_, newest, ok := readMined(ask("eth_getBlockByNumber", []string{`["latest",false]`})[0])
 	if !ok {
-		return store.Linked{}, sendersNoAnswer
+		return sendersSaid{}, sendersNoAnswer
 	}
 	w := windowsOf(it, course)
 	edges := []time.Time{w.now, w.now.Add(w.long), w.before, w.before.Add(w.long)}
@@ -604,7 +612,7 @@ func senders(ctx context.Context, client *http.Client, host, kind, subject strin
 	found := make([]bool, len(edges))
 	together(len(edges), len(edges), func(i int) { at[i], found[i] = blockMadeAt(ask, newest, edges[i]) })
 	if slices.Contains(found, false) || at[1] <= at[0] || at[3] <= at[2] {
-		return store.Linked{}, sendersNoAnswer
+		return sendersSaid{}, sendersNoAnswer
 	}
 	var now, before sampled
 	atOnce(func() { now = sampleOf(ask, c, at[0], at[1]-at[0]) }, func() { before = sampleOf(ask, c, at[2], at[3]-at[2]) })
@@ -612,11 +620,11 @@ func senders(ctx context.Context, client *http.Client, host, kind, subject strin
 	if m := chainTold.FindStringSubmatch(it.Title); m != nil {
 		name = m[1]
 	}
-	page, how = sendersPage(get, receipts, c, name, w, before, now, kind == "daa", it)
+	says, how = sendersPage(get, receipts, c, name, w, before, now, kind == "daa", it)
 	if how == sendersRead && within.Err() != nil {
 		how = sendersInPart
 	}
-	return page, how
+	return says, how
 }
 
 // windows is the two times whose blocks are compared, each long. change is
@@ -658,9 +666,9 @@ func (w windows) said(from time.Time) string {
 // sendersPage is what the two samples say of who made the change: the
 // contracts first, since what they were called held from one sample of Ink
 // to another while the accounts that stood first did not.
-func sendersPage(get func(string) ([]byte, error), ask nodeAsk, c chainNode, name string, w windows, before, now sampled, accountsOnly bool, it store.Item) (page store.Linked, how string) {
+func sendersPage(get func(string) ([]byte, error), ask nodeAsk, c chainNode, name string, w windows, before, now sampled, accountsOnly bool, it store.Item) (says sendersSaid, how string) {
 	if max(len(before.txs), len(now.txs)) < sampleLeast || min(before.blocks, now.blocks) == 0 {
-		return store.Linked{}, sendersFewRead
+		return sendersSaid{}, sendersFewRead
 	}
 	// pairs is the samples the contracts are counted in.
 	pairsBefore, pairsNow := before, now
@@ -672,13 +680,13 @@ func sendersPage(get func(string) ([]byte, error), ask nodeAsk, c chainNode, nam
 	was, is := total(before).many, total(now).many
 	up := wentUp(it)
 	if !surely(total(before), total(now), wholeSure) || is > was != up {
-		return store.Linked{}, sendersOtherwise
+		return sendersSaid{}, sendersOtherwise
 	}
 	// The accounts of a few blocks are those that send often, more than
 	// those of a day are, so how far they moved is another number than the
 	// dashboard's.
 	if !accountsOnly && w.change != 0 && was > 0 && (is/was-1)/w.change < sampleShare {
-		return store.Linked{}, sendersOtherwise
+		return sendersSaid{}, sendersOtherwise
 	}
 	by := math.Abs(is - was)
 	m := said{thing: "transactions", moved: "rise", more: "more"}
@@ -714,7 +722,7 @@ func sendersPage(get func(string) ([]byte, error), ask nodeAsk, c chainNode, nam
 	var did string
 	atOnce(func() { names = namesFor(get, c, side, single, slices.Concat(more, less), calls) }, func() { did = outcomesText(ask, get, c, before, now, m) })
 	if len(single) == 0 && len(more) == 0 && len(less) == 0 && did == "" {
-		return store.Linked{}, sendersOtherwise
+		return sendersSaid{}, sendersOtherwise
 	}
 
 	var b strings.Builder
@@ -756,6 +764,8 @@ func sendersPage(get func(string) ([]byte, error), ask nodeAsk, c chainNode, nam
 	if did != "" {
 		b.WriteString("\n" + did)
 	}
+	// moved is how each account told moved tokens, see handled.
+	moved := make([]string, len(single))
 	if len(callers) > 0 {
 		sum, way := 0.0, "rose"
 		for _, a := range callers {
@@ -767,10 +777,20 @@ func sendersPage(get func(string) ([]byte, error), ask nodeAsk, c chainNode, nam
 		fmt.Fprintf(&b, "\n%s surely sent %s than before, %s of all that %s.", accountsSaid(len(callers)), m.more, percent(sum), way)
 		for i, a := range single {
 			fmt.Fprintf(&b, " %d. %s: %s. %s", i+1, a.address, m.against(a), names.did(side, a.address))
-			if s := handled(ask, c, side, a.address); s != "" {
-				b.WriteString(" " + s)
+			var seen string
+			if moved[i], seen = handled(ask, c, side, a.address); moved[i] != "" {
+				b.WriteString(" " + moved[i] + seen)
 			}
 		}
+	}
+	at, way := more, "rose"
+	if !up {
+		at, way = less, "fell"
+	}
+	who := whoSaid(names, side, m, at, single, moved)
+	var nobody string
+	if who == "" && names.whole {
+		nobody = "In a sample of " + name + "'s blocks " + w.said(w.now) + ": " + nobodySaid(names, m, at, callers, single, way)
 	}
 	first := slices.Concat(more, less, single)
 	if !up {
@@ -780,11 +800,146 @@ func sendersPage(get func(string) ([]byte, error), ask nodeAsk, c chainNode, nam
 	if len(first) > 0 {
 		link += "/address/" + first[0].address
 	}
-	return store.Linked{
+	return sendersSaid{store.Linked{
 		URL:   link,
 		Title: "Who made the " + m.moved + " on " + name + ", from its own blocks",
 		Text:  b.String(),
-	}, sendersRead
+	}, who, nobody}, sendersRead
+}
+
+// whoSaid is who made the change, for the drafts, one a line, so a draft can
+// be given one: the accounts whose doing is known, see deed, or that alone made
+// a third of it, and the contracts a source has a name for. It is "" where
+// there is neither. A contract nobody has a name for says nothing of who called
+// it, and that the token of half a chain was called more is no news of it, so
+// neither is told. Each says how much of the change it was, so whatever is left
+// out is not hidden.
+//
+// The lines are short and plain, as a brief would say them, and what they were
+// counted from is on the page: a draft copied "by a sample of ZKsync Era's
+// blocks" whole, in the user's test of 28 December 2026. Two drafts of that
+// test told an account with no word of what it did, which tells a reader
+// nothing.
+func whoSaid(n calledNames, s sampled, m said, contracts, accounts []part, moved []string) string {
+	var out []string
+	for i, a := range accounts {
+		did := cmp.Or(moved[i], n.deed(s, a.address))
+		if did == "" && a.share < aloneMuch {
+			continue
+		}
+		line := fmt.Sprintf("The account %s sent %s, %s.", a.address, m.briefly(a), madeOf(a.share, m.moved))
+		if did != "" {
+			line += " " + did
+		}
+		out = append(out, line)
+	}
+	for _, a := range contracts {
+		if n.named(a.address) && n.tokens[a.address] == "" {
+			out = append(out, fmt.Sprintf("%s was called by %s, %s.", n.nameOf(a.address), m.briefly(a), madeOf(a.share, m.moved)))
+		}
+	}
+	return sentences(out, "\n")
+}
+
+// aloneMuch is how much of a change one account made that is worth telling
+// though nothing says what it did.
+const aloneMuch = 1. / 3
+
+// deed is what an account did where a source has a name for the contract or
+// the token most of its transactions went to, "" for none. A function's name is
+// none: that an account "called transferFrom" tells a reader nothing.
+func (n calledNames) deed(s sampled, from string) string {
+	if one := mostlyOne(s, from); one != "" && n.named(one) {
+		return "Most of them went to " + n.nameOf(one) + "."
+	}
+	return ""
+}
+
+// madeOf is how much of a change one made, share of it, by the word moved
+// calls it. It says nothing of the rest: told that who made it is not known, a
+// draft said that "most of the rise came from unknown sources".
+func madeOf(share float64, moved string) string {
+	if share >= nearlyAll {
+		return "nearly all of the " + moved
+	}
+	return "about " + percent(share) + " of the " + moved
+}
+
+// nearlyAll is how much of a change is told as nearly all of it.
+const nearlyAll = 0.9
+
+// nobodySaid is what the blocks show where nobody worth naming made the
+// change, for the user to judge: how many accounts did, and what they called.
+func nobodySaid(n calledNames, m said, contracts, callers, large []part, way string) string {
+	var out []string
+	if len(callers) > 0 {
+		sum := 0.0
+		for _, a := range callers {
+			sum += a.share
+		}
+		line := fmt.Sprintf("%s surely sent %s than before, %s of all that %s", accountsSaid(len(callers)), m.more, percent(sum), way)
+		if len(large) == 0 {
+			line += ", and none of them a tenth of the " + m.moved
+		}
+		out = append(out, line+".")
+	}
+	for _, a := range large {
+		out = append(out, fmt.Sprintf("%s made %s, and no source says what it did.", a.address, madeOf(a.share, m.moved)))
+	}
+	for _, a := range contracts {
+		called := n.briefly(a.address)
+		if !n.named(a.address) {
+			called = "a contract no source has a name for, " + a.address
+		}
+		out = append(out, fmt.Sprintf("%s, called %s, %s of all that %s.", m.against(a), called, percent(a.share), way))
+	}
+	if len(out) == 0 {
+		return "No account and no contract stands out."
+	}
+	return sentences(out, " ")
+}
+
+// sentences joins lines of the app's own words, each with a capital and its
+// addresses cut short, with between between them.
+func sentences(lines []string, between string) string {
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		out[i] = cutAddresses(strings.ToUpper(l[:1]) + l[1:])
+	}
+	return strings.Join(out, between)
+}
+
+// mostlyOne is the address more than half of an account's transactions went
+// to, "" for none.
+func mostlyOne(s sampled, from string) string {
+	to, _ := madeBy(s, from)
+	all := 0
+	for _, k := range to {
+		all += k
+	}
+	if all == 0 {
+		return ""
+	}
+	if one := mostFirst(to)[0]; 2*to[one] > all {
+		return one
+	}
+	return ""
+}
+
+// named says a source has a name for the contract at address, which says
+// more than that it is a proxy.
+func (n calledNames) named(address string) bool {
+	c := n.code[address]
+	return n.tokens[address] != "" || n.labels[address] != "" || c.behind() != "" || c.name() != "" && !strings.HasSuffix(c.name(), "Proxy")
+}
+
+// wholeAddress is an address in a text.
+var wholeAddress = regexp.MustCompile(`0x[0-9a-fA-F]{40}`)
+
+// cutAddresses is s with each address cut short the way explorers and
+// wallets write it, 0xde36…e537, as the user asked on 27 December 2026.
+func cutAddresses(s string) string {
+	return wholeAddress.ReplaceAllStringFunc(s, func(a string) string { return a[:6] + "…" + a[38:] })
 }
 
 // about is a number worked out from a sample, held to two figures, since
@@ -809,6 +964,21 @@ func (m said) against(p part) string {
 		is = "no " + m.thing + " in the blocks read"
 	}
 	return is + ", against " + was
+}
+
+// briefly is against as a brief says it, with nothing of the time before where
+// the blocks read had none then: that is no proof that there were none.
+func (m said) briefly(p part) string {
+	is := "about " + about(max(p.now, p.before)) + " " + m.thing
+	switch {
+	case p.now <= 0:
+		return is + " before and none in the blocks read"
+	case p.before <= 0:
+		return is
+	case p.rose():
+		return is + ", up from about " + about(p.before)
+	}
+	return "about " + about(p.now) + " " + m.thing + ", down from about " + about(p.before)
 }
 
 func accountsSaid(n int) string {
@@ -896,20 +1066,20 @@ func functionsOf(s sampled, address string) map[string]int {
 const growthepieLabels = "https://api.growthepie.com/v1/labels/full.json"
 
 // labelsOf is what growthepie's labels say of the addresses of a chain,
-// each in the words of the page, for those it has a name of. The answer is
-// untrusted.
-func labelsOf(get func(string) ([]byte, error), chain int64, addresses []string) map[string]string {
-	out := map[string]string{}
+// each in the words of the page, for those it has a name of, and whether it
+// answered. The answer is untrusted.
+func labelsOf(get func(string) ([]byte, error), chain int64, addresses []string) (out map[string]string, answered bool) {
+	out = map[string]string{}
 	if len(addresses) == 0 {
-		return out
+		return out, true
 	}
 	body, err := get(growthepieLabels)
 	if err != nil {
-		return out
+		return out, false
 	}
 	t, at, ok := readTable(body, "address", "chain_id", "name", "owner_project_clear", "usage_category")
 	if !ok {
-		return out
+		return out, false
 	}
 	on := fmt.Sprintf("eip155:%d", chain)
 	for _, r := range t.Data.Rows {
@@ -919,25 +1089,36 @@ func labelsOf(get func(string) ([]byte, error), chain int64, addresses []string)
 			continue
 		}
 		name := word(2)
-		if name == "" {
+		if !labelName.MatchString(name) {
 			continue
 		}
-		if project := word(3); project != "" {
+		if project := word(3); labelName.MatchString(project) {
 			name += " of " + project
 		}
 		name += " (" + address + "), as growthepie labels it"
 		if kind := strings.ReplaceAll(word(4), "_", " "); kind != "" {
-			name += ", under " + kind
+			name += labelKind + kind
 		}
 		out[address] = name
 	}
-	return out
+	return out, true
 }
+
+// labelKind stands before the kind of use a label gives, which a draft has no
+// use for, see briefly.
+const labelKind = ", under "
+
+// labelName is the form of a label, with no link in it: 12 of the 5,691 names and
+// projects of 27 December 2026 had another.
+var labelName = regexp.MustCompile(`^[\p{L}\p{N}](?:[\p{L}\p{N}_ .,'&+()#|-]|/[A-Z]){0,59}$`)
 
 // calledNames is what free sources call the contracts and calls told.
 type calledNames struct {
 	tokens, functions, labels map[string]string
 	code                      map[string]sourcifyCode
+	// whole says every source answered for every contract asked about, so one
+	// without a name here has none there.
+	whole bool
 }
 
 // namesFor reads the names of the contracts the page tells: those the
@@ -968,14 +1149,21 @@ func namesFor(get func(string) ([]byte, error), c chainNode, s sampled, top, wha
 		}
 	}
 	code := make([]sourcifyCode, min(len(ask), traceCode))
+	// Those of what are asked first, and they are no more than traceCode.
+	answered := make([]bool, len(code)+2)
 	var wg sources.Group
-	wg.Go(func() { n.tokens = tokenSymbols(get, c.coins, ask) })
-	wg.Go(func() { n.labels = labelsOf(get, c.id, ask) })
+	wg.Go(func() { n.tokens, answered[len(code)] = tokenSymbols(get, c.coins, ask) })
+	wg.Go(func() { n.labels, answered[len(code)+1] = labelsOf(get, c.id, ask) })
 	wg.Go(func() { n.functions = signatures(get, "function", functions) })
 	for i := range code {
-		wg.Go(func() { code[i], _ = codeOf(get, c.id, ask[i]) })
+		wg.Go(func() {
+			var missing bool
+			code[i], missing = codeOf(get, c.id, ask[i])
+			answered[i] = missing || code[i].name() != ""
+		})
 	}
 	wg.Wait()
+	n.whole = !slices.Contains(answered, false)
 	for i, k := range code {
 		if k.name() != "" {
 			n.code[ask[i]] = k
@@ -1016,6 +1204,27 @@ func (n calledNames) called(address string) string {
 		return s
 	}
 	return address
+}
+
+// briefly is called without the kind of use a label has.
+func (n calledNames) briefly(address string) string {
+	s, _, _ := strings.Cut(n.called(address), labelKind)
+	return s
+}
+
+// nameOf is briefly without who gave the name, for a line a draft is written
+// from, which is told once of all of them that somebody did, see whoText in
+// internal/stories. A proxy is told by the code behind it.
+func (n calledNames) nameOf(address string) string {
+	c := n.code[address]
+	if n.tokens[address] == "" && n.labels[address] == "" && c.behind() != "" {
+		return c.behind() + " (" + address + ")"
+	}
+	name, _, found := strings.Cut(n.briefly(address), "), ")
+	if found {
+		name += ")"
+	}
+	return name
 }
 
 // did is what the transactions of an account did, by where they went and
@@ -1207,7 +1416,7 @@ func outcomesText(ask nodeAsk, get func(string) ([]byte, error), c chainNode, be
 	}
 	list := mostFirst(tokens)
 	list = list[:min(len(list), traceTokens)]
-	symbols := tokenSymbols(get, c.coins, list)
+	symbols, _ := tokenSymbols(get, c.coins, list)
 	var said []string
 	for _, a := range list {
 		if s := symbols[a]; s != "" && !slices.Contains(said, s) && float64(tokens[a]) >= 0.05*float64(share) {
@@ -1231,10 +1440,11 @@ func feeOf(topics []string) bool {
 }
 
 // handled says of an account whether its transactions took tokens from
-// many addresses to one, or from one to many. It never says why: many
+// many addresses to one, or from one to many, and seen, for the page, by how
+// many of them. It never says why: many
 // wallets emptied into one and an exchange that gathers what was paid in
 // look the same.
-func handled(ask nodeAsk, c chainNode, s sampled, from string) string {
+func handled(ask nodeAsk, c chainNode, s sampled, from string) (says, seen string) {
 	var own []sent
 	for _, t := range s.txs {
 		if t.From == from {
@@ -1242,7 +1452,7 @@ func handled(ask nodeAsk, c chainNode, s sampled, from string) string {
 		}
 	}
 	if len(own) < receiptsEach {
-		return ""
+		return "", ""
 	}
 	_, read := receiptsOf(ask, c, own, receiptsEach)
 	givers, takers := map[string]int{}, map[string]int{}
@@ -1262,19 +1472,19 @@ func handled(ask nodeAsk, c chainNode, s sampled, from string) string {
 		}
 	}
 	if 4*with < 3*receiptsEach {
-		return ""
+		return "", ""
 	}
 	for _, way := range []struct {
-		many, one map[string]int
-		says      string
+		many, one  map[string]int
+		says, seen string
 	}{
-		{givers, takers, "In %d of them looked up, tokens went from %d different addresses, nearly all into one, %s."},
-		{takers, givers, "In %d of them looked up, tokens went to %d different addresses, nearly all out of one, %s."},
+		{givers, takers, "It gathered tokens from many addresses into one, %s.", " %d transfers looked up came from %d different addresses, nearly all into that one."},
+		{takers, givers, "It handed out tokens to many addresses from one, %s.", " %d transfers looked up went to %d different addresses, nearly all out of that one."},
 	} {
 		top := mostFirst(way.one)[0]
 		if 4*len(way.many) >= 3*with && 4*way.one[top] >= 3*with {
-			return fmt.Sprintf(way.says, with, len(way.many), "0x"+top[26:])
+			return fmt.Sprintf(way.says, "0x"+top[26:]), fmt.Sprintf(way.seen, with, len(way.many))
 		}
 	}
-	return ""
+	return "", ""
 }

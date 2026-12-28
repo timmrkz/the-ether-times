@@ -73,6 +73,11 @@ func PagedOf(items []store.Item, found *store.Research, note string, linked []st
 	t := Paged{pages: map[string]*page{}, names: map[string]bool{}, happened: happened}
 	for _, it := range items {
 		t.add(it.URL, it.Title+"\n"+it.Text)
+		if it.Kind == "finding" && found != nil {
+			// What the app worked out from the number's own days, and who
+			// moved it, is as good as the dashboard it read.
+			t.add(it.URL, found.Course+"\n"+found.Who)
+		}
 		// What it says of today or of yesterday it says of a day too.
 		if on := t.pages[it.URL]; on != nil && !it.At.IsZero() {
 			for _, at := range []time.Time{it.At.UTC(), it.At.UTC().AddDate(0, 0, -1)} {

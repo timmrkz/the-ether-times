@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"slices"
 	"strconv"
@@ -139,6 +140,12 @@ func serveChain(t testing.TB, c madeUp) *apis {
 			return 0, `{"ok":true,"result":{"event":{"` + transferEvent + `":[{"name":"Transfer(address,address,uint256)","hasVerifiedContract":true}]}}}`, true
 		case strings.HasPrefix(address, "https://sourcify.dev/server/v2/contract/252/"+account("b", 1)):
 			return 0, `{"compilation":{"name":"ScanVault"}}`, true
+		case strings.HasPrefix(address, "https://sourcify.dev/server/v2/contract/252/"+account("b", 4)):
+			return 0, `{"compilation":{"name":"ERC1967Proxy"}}`, true
+		case strings.HasPrefix(address, "https://sourcify.dev/server/v2/contract/252/"+account("b", 7)):
+			return 0, `{"compilation":{"name":"ERC1967Proxy"},"proxyResolution":{"isProxy":true,"implementations":[{"name":"ScanPool"}]}}`, true
+		case address == growthepieLabels:
+			return 0, `{"data":{"types":["address","chain_id","name","owner_project_clear","usage_category"],"data":[["` + account("b", 5) + `","eip155:252","Night Market","Lantern","nft_marketplace"],["` + account("b", 6) + `","eip155:252","Buy now at https://a.example","",""]]}}`, true
 		}
 		return 0, "", false
 	}
@@ -242,6 +249,159 @@ func TestAChainsFindingSaysWhoMadeItsTransactions(t *testing.T) {
 	}
 }
 
+// Who made the change goes to the drafts as the app writes it, addresses cut
+// short: each account that made a tenth of it, with what it did, and a contract
+// a source has a name for. A contract with no name that many small accounts
+// called, and a common token, are nobody worth naming, and what there was to
+// see is kept for the user. Each has a line of its own, for one draft to tell,
+// that says how much of the change it was and nothing of the rest. A chain or
+// a source of names that gave no answer says neither.
+func TestWhoMovedANumberIsSaidForTheDrafts(t *testing.T) {
+	t.Parallel()
+	since := func(added func(n int64) []madeTx) madeUp {
+		return madeUp{func(n int64, at time.Time) []madeTx {
+			if at.Before(moveBegan) {
+				return []madeTx{usual(n)}
+			}
+			return append([]madeTx{usual(n)}, added(n)...)
+		}}
+	}
+	for _, tc := range []struct {
+		name  string
+		chain madeUp
+		// down is a source that does not answer.
+		down string
+		// want is said of who moved it, or seen where that is nobody, and not is
+		// neither.
+		want   []string
+		nobody bool
+		not    string
+	}{
+		{"two accounts", since(func(n int64) []madeTx {
+			txs := []madeTx{{from: account("a", 1), to: account("b", 2), input: "0x33334444"}}
+			if n%2 == 0 {
+				txs = append(txs, madeTx{from: account("a", 2), to: account("c", 7), input: "0x11112222", moves: [][2]string{{account("d", n), account("e", 5)}}})
+			}
+			return txs
+		}), "", []string{
+			"The account 0xa000…0001 sent about 300k transactions, about 40 % of the rise.\nThe account 0xa000…0002 sent about 150k transactions, about ",
+			" of the rise. It gathered tokens from many addresses into one, 0xe000…0005.",
+		}, false, "looked up"},
+		{"a small part by nothing with a name", since(func(n int64) []madeTx {
+			txs := []madeTx{{from: account("a", 1), to: account("4", n), input: "0x33334444"}}
+			for i := range int64(5) {
+				txs = append(txs, madeTx{from: account("5", 10*n+i), to: account("6", 10*n+i), input: "0x33334444"})
+			}
+			return txs
+		}), "", []string{"One account surely sent more than before, 14 % of all that rose. ", "0xa000…0001 made about 14 % of the rise, and no source says what it did."}, true, "a tenth"},
+		{"a small part by a function with a name", since(func(n int64) []madeTx {
+			txs := []madeTx{{from: account("a", 1), to: account("4", n), input: "0x7ccc3ebc"}}
+			for i := range int64(5) {
+				txs = append(txs, madeTx{from: account("5", 10*n+i), to: account("6", 10*n+i), input: "0x33334444"})
+			}
+			return txs
+		}), "", []string{"no source says what it did."}, true, "scan"},
+		{"a small part by a contract with a name", since(func(n int64) []madeTx {
+			txs := []madeTx{{from: account("a", 1), to: account("b", 1), input: "0x33334444"}}
+			for i := range int64(5) {
+				txs = append(txs, madeTx{from: account("5", 10*n+i), to: account("6", 10*n+i), input: "0x33334444"})
+			}
+			return txs
+		}), "", []string{"The account 0xa000…0001 sent about ", " transactions, about 14 % of the rise. Most of them went to ScanVault (0xb000…0001)."}, false, ""},
+		{"a contract with a name", since(func(n int64) []madeTx {
+			return []madeTx{{from: account("3", n), to: account("b", 1), input: "0x7ccc3ebc"}}
+		}), "", []string{"ScanVault (0xb000…0001) was called by about 300k transactions, nearly all of the rise."}, false, "none"},
+		{"a larger one without a name", since(func(n int64) []madeTx {
+			txs := []madeTx{{from: account("3", n), to: account("b", 1), input: "0x7ccc3ebc"}}
+			for i := range int64(3) {
+				txs = append(txs, madeTx{from: account("5", 10*n+i), to: account("b", 2), input: "0x33334444"})
+			}
+			return txs
+		}), "", []string{"ScanVault (0xb000…0001)", " of the rise."}, false, "0xb000…0002"},
+		{"a smaller one without a name", since(func(n int64) []madeTx {
+			txs := []madeTx{{from: account("3", n), to: account("b", 2), input: "0x33334444"}}
+			for i := range int64(3) {
+				txs = append(txs, madeTx{from: account("5", 10*n+i), to: account("b", 1), input: "0x7ccc3ebc"})
+			}
+			return txs
+		}), "", []string{"ScanVault (0xb000…0001) was called by "}, false, "no source has a name for"},
+		{"a proxy", since(func(n int64) []madeTx {
+			return []madeTx{{from: account("3", n), to: account("b", 7), input: "0x33334444"}}
+		}), "", []string{"ScanPool (0xb000…0007) was called by "}, false, "Proxy"},
+		{"a contract with a label", since(func(n int64) []madeTx {
+			return []madeTx{{from: account("3", n), to: account("b", 5), input: "0x33334444"}}
+		}), "", []string{"Night Market of Lantern (0xb000…0005) was called by "}, false, "nft"},
+		{"a label that is no name", since(func(n int64) []madeTx {
+			return []madeTx{{from: account("3", n), to: account("b", 6), input: "0x33334444"}}
+		}), "", nil, true, "a.example"},
+		{"a name while Sourcify is down", since(func(n int64) []madeTx {
+			return []madeTx{{from: account("3", n), to: account("b", 1), input: "0x7ccc3ebc"}}
+		}), "https://sourcify.dev/server/v2/contract/", nil, false, ""},
+		{"no name while the labels are down", since(func(n int64) []madeTx {
+			return []madeTx{{from: account("3", n), to: account("b", 2), input: "0x33334444"}}
+		}), growthepieLabels, nil, false, ""},
+		{"no name while the tokens are down", since(func(n int64) []madeTx {
+			return []madeTx{{from: account("3", n), to: account("b", 2), input: "0x33334444"}}
+		}), llamaPrices, nil, false, ""},
+		{"a proxy for nobody knows what", since(func(n int64) []madeTx {
+			return []madeTx{{from: account("3", n), to: account("b", 4), input: "0x33334444"}}
+		}), "", nil, true, "Proxy"},
+		{"a contract with no name", since(func(n int64) []madeTx {
+			return []madeTx{{from: account("3", n), to: account("b", 2), input: "0x33334444"}}
+		}), "", []string{"In a sample of Fraxtal's blocks from ", "called a contract no source has a name for, 0xb000…0002, "}, true, ""},
+		{"a common token", since(func(n int64) []madeTx {
+			return []madeTx{{from: account("3", n), to: account("c", 7), input: "0x33334444"}}
+		}), "", []string{"called the token frxUSD (0xc000…0007)"}, true, ""},
+		{"moved otherwise", madeUp{func(n int64, _ time.Time) []madeTx { return []madeTx{usual(n)} }}, "", nil, false, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			it := store.Item{Kind: "finding", Place: "txcount/fraxtal", URL: "https://www.growthepie.com/fundamentals/transaction-count", Title: "Weekly transactions on Fraxtal up 100 % in a week", At: time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)}
+			a := serveChain(t, tc.chain)
+			says := a.instead
+			a.instead = func(address string) (int, string, bool) {
+				if tc.down != "" && strings.HasPrefix(address, tc.down) {
+					return http.StatusServiceUnavailable, "", true
+				}
+				return says(address)
+			}
+			b := Breakdown(context.Background(), breakdownClient(a), it)
+			if (b.Nobody != "") != tc.nobody || (b.Who != "") != (len(tc.want) > 0 && !tc.nobody) || wholeAddress.MatchString(b.Who+b.Nobody) {
+				t.Errorf("it ended %q, nobody %q, and says %q", b.Senders, b.Nobody, b.Who)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(b.Who+b.Nobody, want) {
+					t.Errorf("it does not say %q:\n%s", want, b.Who+b.Nobody)
+				}
+			}
+			if tc.not != "" && strings.Contains(b.Who+b.Nobody, tc.not) {
+				t.Errorf("it says %q:\n%s", tc.not, b.Who+b.Nobody)
+			}
+		})
+	}
+}
+
+// How many a mover sent is said in the words of a brief: what there was before
+// where the blocks read had some, and no more than that where they had none
+// after.
+func TestHowManyAMoverSentIsSaidShort(t *testing.T) {
+	t.Parallel()
+	m := said{thing: "transactions"}
+	for _, tc := range []struct {
+		before, now float64
+		want        string
+	}{
+		{0, 12037, "about 12,000 transactions"},
+		{3010, 12037, "about 12,000 transactions, up from about 3,000"},
+		{12037, 3010, "about 3,000 transactions, down from about 12,000"},
+		{12037, 0, "about 12,000 transactions before and none in the blocks read"},
+	} {
+		if got := m.briefly(part{before: tc.before, now: tc.now}); got != tc.want {
+			t.Errorf("from %v to %v it says %q, want %q", tc.before, tc.now, got, tc.want)
+		}
+	}
+}
+
 // An account that empties many wallets into one, or pays many from one,
 // is told so, and one that trades is not.
 func TestWalletsEmptiedIntoOneAreTold(t *testing.T) {
@@ -252,12 +412,12 @@ func TestWalletsEmptiedIntoOneAreTold(t *testing.T) {
 		moves func(n int64) [][2]string
 		want  string
 	}{
-		{"emptied", func(n int64) [][2]string { return [][2]string{{account("d", n), one}} }, "tokens went from 20 different addresses, nearly all into one, " + one + "."},
-		{"paid out", func(n int64) [][2]string { return [][2]string{{one, account("d", n)}} }, "tokens went to 20 different addresses, nearly all out of one, " + one + "."},
+		{"emptied", func(n int64) [][2]string { return [][2]string{{account("d", n), one}} }, "gathered tokens from many addresses into one, " + one + ". 20 transfers looked up came from 20 different addresses, nearly all into that one."},
+		{"paid out", func(n int64) [][2]string { return [][2]string{{one, account("d", n)}} }, "handed out tokens to many addresses from one, " + one + ". 20 transfers looked up went to 20 different addresses, nearly all out of that one."},
 		{"emptied, with ZKsync's fee", func(n int64) [][2]string {
 			fee := "0x" + bootloader[26:]
 			return [][2]string{{account("a", 2), fee}, {account("d", n), one}, {fee, account("a", 2)}}
-		}, "tokens went from 20 different addresses, nearly all into one, " + one + "."},
+		}, "gathered tokens from many addresses into one, " + one + ". 20 transfers looked up came from 20 different addresses, nearly all into that one."},
 		{"each between two of its own", func(n int64) [][2]string { return [][2]string{{account("d", n), account("e", n)}} }, ""},
 		{"a trade", func(n int64) [][2]string { return [][2]string{{account("d", n), one}, {one, account("d", n)}} }, ""},
 		{"the same two", func(int64) [][2]string { return [][2]string{{account("d", 1), one}} }, ""},
@@ -350,7 +510,8 @@ func TestReceiptsComeFromANodeThatKeepsThem(t *testing.T) {
 	}
 }
 
-// A page the time ran out on is kept, and the log says it is not whole.
+// A page the time ran out on is kept, and the log says it is not whole. Whose
+// the change was is then not known, and it is not said to be nobody's.
 func TestAPageCutShortSaysSoInTheLog(t *testing.T) {
 	t.Parallel()
 	ctx, stop := context.WithCancel(context.Background())
@@ -359,7 +520,7 @@ func TestAPageCutShortSaysSoInTheLog(t *testing.T) {
 		if at.Before(moveBegan) {
 			return []madeTx{usual(n)}
 		}
-		return []madeTx{usual(n), {from: account("a", 1), to: account("b", 1), input: "0x"}}
+		return []madeTx{usual(n), {from: account("3", n), to: account("b", 1), input: "0x"}}
 	}})
 	answers := a.instead
 	a.instead = func(address string) (int, string, bool) {
@@ -369,8 +530,8 @@ func TestAPageCutShortSaysSoInTheLog(t *testing.T) {
 		return answers(address)
 	}
 	it := store.Item{Title: "Weekly transactions on Fraxtal up 100 % in a week", At: time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)}
-	if page, how := senders(ctx, breakdownClient(a), "growthepie.com", "txcount", "fraxtal", it, Course{}); how != "read in part" || !strings.Contains(page.Text, account("b", 1)) {
-		t.Errorf("it ended %q\n%s", how, page.Text)
+	if page, how := senders(ctx, breakdownClient(a), "growthepie.com", "txcount", "fraxtal", it, Course{}); how != "read in part" || !strings.Contains(page.page.Text, account("b", 1)) || page.nobody != "" {
+		t.Errorf("it ended %q, nobody %q\n%s", how, page.nobody, page.page.Text)
 	}
 }
 
@@ -416,7 +577,8 @@ func TestAContractIsCalledWhatGrowthepieLabelsIt(t *testing.T) {
 	}
 	const oracle, executor, nameless = "0xe844701934d9c6085b292e428f41b911cc0b3872", "0x278d858f05b94576c1e6f73285886876ff6ef8d2", "0xe5af4835c8723a38e5f08833d2a72a5c28f92781"
 	get := func(string) ([]byte, error) { return body, nil }
-	names := calledNames{labels: labelsOf(get, 42161, []string{oracle, nameless})}
+	labels, _ := labelsOf(get, 42161, []string{oracle, nameless})
+	names := calledNames{labels: labels}
 	for address, want := range map[string]string{
 		oracle:   "Compressed Oracle of Metric (" + oracle + "), as growthepie labels it, under oracle",
 		executor: executor, // not asked for
@@ -426,10 +588,11 @@ func TestAContractIsCalledWhatGrowthepieLabelsIt(t *testing.T) {
 			t.Errorf("it is called %q, want %q", got, want)
 		}
 	}
-	if got, want := labelsOf(get, 42161, []string{executor})[executor], "StrategyExecutor ("+executor+"), as growthepie labels it, under trading"; got != want {
+	labels, answered := labelsOf(get, 42161, []string{executor})
+	if got, want := labels[executor], "StrategyExecutor ("+executor+"), as growthepie labels it, under trading"; got != want || !answered {
 		t.Errorf("it is labelled %q, want %q", got, want)
 	}
-	if got := labelsOf(get, 10, []string{oracle}); len(got) > 0 {
+	if got, _ := labelsOf(get, 10, []string{oracle}); len(got) > 0 {
 		t.Errorf("a label of another chain is told: %v", got)
 	}
 }
@@ -642,8 +805,8 @@ func TestAOneDayMoveIsHeldAgainstThatDay(t *testing.T) {
 	}{{1, "read"}, {9, "moved otherwise"}} {
 		w := windowsOf(store.Item{}, Course{Shape: CourseDay, Day: day, change: tc.change})
 		page, how := sendersPage(none, ask, chainNodes["mantle"], "Mantle", w, sample(2), sample(4), false, store.Item{Title: "Weekly operations on Mantle up 6 % in a week"})
-		if how != tc.want || how == "read" && !strings.HasPrefix(page.Text, "This is about one day, 5 December 2026, which made most of the rise, and not about the whole week. ") {
-			t.Errorf("a day the dashboard has up %v: it ended %q\n%s", tc.change, how, page.Text)
+		if how != tc.want || how == "read" && !strings.HasPrefix(page.page.Text, "This is about one day, 5 December 2026, which made most of the rise, and not about the whole week. ") {
+			t.Errorf("a day the dashboard has up %v: it ended %q\n%s", tc.change, how, page.page.Text)
 		}
 	}
 }
@@ -792,7 +955,7 @@ func FuzzNodeAnswers(f *testing.F) {
 		ask := nodeAsker(func(string, []byte) ([]byte, error) { return body, nil }, "", 0, func(time.Duration) error { return context.Canceled })
 		get := func(string) ([]byte, error) { return body, nil }
 		const oracle = "0xe844701934d9c6085b292e428f41b911cc0b3872"
-		if l := labelsOf(get, 42161, []string{oracle}); len(l) > 0 && !strings.Contains(l[oracle], oracle) {
+		if l, _ := labelsOf(get, 42161, []string{oracle}); len(l) > 0 && !strings.Contains(l[oracle], oracle) {
 			t.Errorf("a label is told without its address: %q", l)
 		}
 		c := chainNode{id: 1, batch: 3, explorer: "https://explorer.example"}

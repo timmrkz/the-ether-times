@@ -36,14 +36,18 @@ type lentFact struct {
 }
 
 // LentOf is what the items of a story, its note, linked, the pages that links
-// to, and the facts of found say, for In. A fact not known to come from a page
-// that leaves somebody out, see store.Fact.Unnamed, is the story's own.
+// to, and what found says of its number and its facts say, for In. A fact not
+// known to come from a page that leaves somebody out, see store.Fact.Unnamed,
+// is the story's own.
 func LentOf(items []store.Item, found *store.Research, note string, linked []store.Linked) Lent {
 	l := Lent{own: map[string]bool{}}
 	if found == nil || !slices.ContainsFunc(found.Facts, func(f store.Fact) bool { return len(f.Unnamed) > 0 }) {
 		return l
 	}
 	addStems(l.own, note)
+	// Who moved a data story's number is the app's own finding on that very
+	// number, though a page on another names the same app.
+	addStems(l.own, found.Course+"\n"+found.Who)
 	for _, it := range items {
 		addStems(l.own, it.Title+"\n"+it.Text)
 		linked = append(slices.Clip(linked), it.Linked...)

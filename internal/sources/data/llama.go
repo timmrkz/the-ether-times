@@ -376,22 +376,10 @@ var llamaKindWords = map[string]string{
 // counts beside the DEXs, like a payment card's volume. The overview
 // names a DEX as the list does, so a DEX is found in it by its name.
 func llamaDexKinds(doc, tagged []byte) ([]board, error) {
-	rows, err := llamaProtocols(doc)
+	g, err := llamaDexsBy(doc, tagged)
 	if err != nil {
 		return nil, err
 	}
-	tags, err := llamaTags(tagged)
-	if err != nil {
-		return nil, err
-	}
-	dexs := rows[:0]
-	for _, r := range rows {
-		if r.Group == llamaDex {
-			r.Group = tags[r.Name]
-			dexs = append(dexs, r)
-		}
-	}
-	g := grouped(dexs)
 	if len(g.sums) == 0 {
 		return nil, errNoSeries
 	}
@@ -405,6 +393,27 @@ func llamaDexKinds(doc, tagged []byte) ([]board, error) {
 		}
 	}
 	return out, nil
+}
+
+// llamaDexsBy is the DEXs of the overview doc by their kind, see
+// llamaDexKinds.
+func llamaDexsBy(doc, tagged []byte) (groups, error) {
+	rows, err := llamaProtocols(doc)
+	if err != nil {
+		return groups{}, err
+	}
+	tags, err := llamaTags(tagged)
+	if err != nil {
+		return groups{}, err
+	}
+	dexs := rows[:0]
+	for _, r := range rows {
+		if r.Group == llamaDex {
+			r.Group = tags[r.Name]
+			dexs = append(dexs, r)
+		}
+	}
+	return grouped(dexs), nil
 }
 
 // tagged is DefiLlama's list of every protocol, /lite/protocols2, as

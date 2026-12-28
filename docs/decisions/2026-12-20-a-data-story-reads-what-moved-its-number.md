@@ -327,3 +327,73 @@ Design 4.
   after 131 before. Any node that refuses is left alone for 1, 2 and
   4 s, by every call of that research, and when it refuses once more it
   is asked nothing more until the next research.
+
+## Later: who moved it goes straight to the drafts
+
+On 27 December 2026, after the first evening with the section above, the
+user said that nothing of the work on data stories helped. ZKsync Era's page
+was right and named both accounts, and one draft of four said "One account".
+RFQ, a sum the app makes itself, was not covered at all. The page went the
+way of any page of the web: notes, the thirty facts of the story, then the
+drafts. They chose "who moved the number goes straight into the drafts. If
+nobody is worth naming, the app tells you there's no story yet", with RFQ
+in it.
+
+- `Course` is extended, not copied beside: `Research.Who` is a second
+  thing the app works out itself in `sources/data`, kept on the story and
+  handed as it stands to the drafts, `whoText`, and to the fact check.
+  Addresses are cut short as wallets do, 0xde36…e537, the page keeps them
+  whole.
+- Worth naming is decided in code, never by the model: a contract a source
+  has a name for, or an account that alone made a tenth of the change where the
+  blocks say what it did, it gathered tokens from many addresses or most of its
+  transactions went to something with a name. One nothing is known of is named
+  only when it made a third. A contract with no name that many small accounts
+  called is not, and a token everybody moves makes no story by itself.
+- Each one named has a line of its own that says how much of the change it
+  made, and that a part is a part. ZKsync Era's two accounts made 12 % and
+  10 % of its rise, and told as who moved the number they would be a reason
+  that is not true. Of the rest nothing is said: told that who made it is not
+  known, a draft wrote "unknown sources". The counts are vouched for, the names
+  others gave a contract are not.
+- `Research.Nobody` is said only when every source of names answered and
+  none named anybody, and it holds what there was to see, a click away in
+  the line of research. A chain with no node, a source that is down, a page
+  cut short, a number that moved otherwise or a look for the reason that
+  failed says nothing, and the drafts are written as before.
+- A story of numbers alone with `Nobody` has no story yet, `NoStoryYet`: no
+  draft is written and the line of research says so. It still has one when a
+  page gave a reason, when a question of the user's note was answered, or
+  when the note says something itself. It ends the way a story without words
+  does, `StepWords`, with a step of its own, `StepStory`.
+- A kind of DEX, like RFQ, is added up from its members once more, from
+  DefiLlama's days of each, on Ethereum alone, and said only when the days
+  give the change the title tells. RFQ's 219 % was PancakeSwap X, $1.66
+  million of its $1.88 million on 22 December 2026. The Weighted Pool AMMs'
+  235 % was Balancer V2. That takes 0.5 to 1.2 s of a research.
+- Tried on the chains of 12 to 27 December, when a tenth was enough: ZKsync
+  Era, Fraxtal and Arbitrum One name somebody, Ink on two days, Gnosis Chain
+  and ZKsync Era's active addresses name nobody.
+- A change of any flow spread over the days names its highest day, or its
+  lowest in a fall, where that was a third of the change or more: ZKsync
+  Era's 18 December was about half.
+- Read by a draft in words alone, it reached 12 of 16 drafts in the user's
+  test of 28 December 2026, against 0 of 16 before, and 2 of 16 headlines.
+  The others told a record or a rare move, or gave the place to a bridge. So
+  each draft is given one of the lines to tell, `movers`, after the reason or what answers the note, and the
+  angles that held a number against itself ask for who moved it, `Moved`.
+- A DEX that made nearly all of a kind's change is told without its own
+  weeks: $1.88 million of PancakeSwap X stood beside $1.87 million of RFQ.
+- In the user's second test the same day all 13 drafts named somebody and five
+  headlines did, but six said it twice, and Fraxtal had one draft of four, the
+  others copies of its long line. So a mover is told as an answer to a note is,
+  once in a blurb of one piece, `moverRule`, and its line is as short as a brief
+  would say it, with what it was counted from on the page alone.
+- In that test two accounts were told with nothing of what they did, 0xacc8…2a0e
+  on ZKsync Era and 0x917f…51b2 on Fraxtal, which says nothing to a reader. So
+  a tenth is no longer enough by itself, and Fraxtal has no story yet.
+- In the third test all 12 drafts named somebody, four headlines did and none
+  said it twice, and Ink and Fraxtal had no story yet. One headline said that
+  0xde36…e537 "drives ZKsync Era growth", though its own draft said 12 %. The
+  angle had asked for the name in the headline. So it asks for it there only
+  where who is told made at least half of the change, `madePart`.

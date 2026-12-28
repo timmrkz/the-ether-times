@@ -288,7 +288,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		}
 	}
 	theLog.line(zerolog.InfoLevel, "research").Int("turns", c.Turns).Int("pages", c.Pages).Int("dead", c.Dead).Int("failed", c.Failed).Int("blank", c.Blank).Int("other", c.Other).Int("strayed", c.Strayed).Int("beside", c.Beside).
-		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Int("bridges", c.Bridges).Int("bridges_again", c.BridgesAgain).Bool("bridges_again_failed", c.AddsFailed).Int("bridges_another", c.BridgesAnother).Bool("bridges_failed", c.BridgesFailed).Bool("short_failed", c.ShortFailed).Int("closed", c.Closed).Int("open", open).Str("why", why).Bool("why_failed", c.ReasonFailed).Bool("background_failed", c.TellFailed).Int("facts_apart", c.Apart).Bool("apart_failed", c.ApartFailed).Bool("apart_unmeasured", c.Unmeasured).Int("reasons", c.Reasons).Int("led", c.Led).Int("elsewhere", c.Elsewhere).Str("course", c.Course).Str("senders", c.Senders).Int("day_news", c.DayNews).Int("compared", c.Compared).Int("compare_failed", c.CompareFailed).Int("undated", c.Undated).Int("lent", c.Lent).Int("kept_pages", c.Kept).Int("answered_again", c.Again).Bool("answered_again_failed", c.AgainFailed).Int("placed_pages", c.Placed).Int("sought_pages", c.Sought).Int("sought_answers", len(c.Answer)).Int("frontier", len(res.Frontier)).
+		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Int("bridges", c.Bridges).Int("bridges_again", c.BridgesAgain).Bool("bridges_again_failed", c.AddsFailed).Int("bridges_another", c.BridgesAnother).Bool("bridges_failed", c.BridgesFailed).Bool("short_failed", c.ShortFailed).Int("closed", c.Closed).Int("open", open).Str("why", why).Bool("why_failed", c.ReasonFailed).Bool("background_failed", c.TellFailed).Int("facts_apart", c.Apart).Bool("apart_failed", c.ApartFailed).Bool("apart_unmeasured", c.Unmeasured).Int("reasons", c.Reasons).Int("led", c.Led).Int("elsewhere", c.Elsewhere).Str("course", c.Course).Str("senders", c.Senders).Bool("who", res.Who != "").Bool("nobody", res.Nobody != "").Int("day_news", c.DayNews).Int("compared", c.Compared).Int("compare_failed", c.CompareFailed).Int("undated", c.Undated).Int("lent", c.Lent).Int("kept_pages", c.Kept).Int("answered_again", c.Again).Bool("answered_again_failed", c.AgainFailed).Int("placed_pages", c.Placed).Int("sought_pages", c.Sought).Int("sought_answers", len(c.Answer)).Int("frontier", len(res.Frontier)).
 		Str("why_lost", c.ReasonLost).Str("what_it_is", isFrom(res.Is)).
 		Str("stopped", c.Stopped).Float64("left_chance", c.Left).Int("note_splits", c.NoteSplits).Int("note_failed", c.NoteFailed).Int("note_questions", c.NoteQuestions).
 		Int("note_asks", noted).Int("note_unanswered", unanswered).
@@ -301,6 +301,21 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	}
 	if len(c.Answer) > 0 {
 		s.soughtCounted("answered", sought.Key)
+	}
+	// unwritten ends a run that writes no drafts. It is no failure: the log at
+	// the foot of the pane says it, and no toast comes over the work of a
+	// story the app researched by itself.
+	unwritten := func(why string, say func(brief, id string, at time.Time) error) (review.Today, error) {
+		theLog.line(zerolog.InfoLevel, "research").Str("story", id).Msg("no drafts were written, since " + why)
+		err := say(brief, id, s.store.data.Now())
+		// Off the stories worked on before Today is read, so what the press
+		// answers shows it where it now stands.
+		s.placed(s.review.Halted(brief, id))
+		placed = true
+		return s.worked(err)
+	}
+	if found, of, err := s.storyOf(brief, id); err == nil && stories.NoStoryYet(found, stories.Items(&istore.Brief{Items: of})) {
+		return unwritten("research found neither who moved the story's number nor why", s.review.NoStoryYet)
 	}
 	// The drafts are the run's last step, told on the same rule, and
 	// said in the line at the foot of the pane, as Tim asked on 17
@@ -319,16 +334,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		return s.stoppedToday()
 	}
 	if errors.Is(err, stories.ErrNothingSaid) {
-		// No failure: the log at the foot of the pane says it, and no
-		// toast comes over the work of a story the app researched by
-		// itself.
-		theLog.line(zerolog.InfoLevel, "research").Str("story", id).Msg("no drafts were written, since the story's items hold no words and research found none")
-		err := s.review.NothingSaid(brief, id, s.store.data.Now())
-		// Off the stories worked on before Today is read, so what the press
-		// answers shows it where it now stands.
-		s.placed(s.review.Halted(brief, id))
-		placed = true
-		return s.worked(err)
+		return unwritten("the story's items hold no words and research found none", s.review.NothingSaid)
 	}
 	if err != nil {
 		s.rejectOld(home(), id)

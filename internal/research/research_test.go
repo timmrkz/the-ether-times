@@ -2508,7 +2508,8 @@ func TestTheNewsOfTheDayANumberBrokeIsReadFirst(t *testing.T) {
 		first  []string
 	}{
 		{"one day", data.Behind{Course: data.Course{Shape: data.CourseDay, Day: broke, Text: "One day made it."}, Project: "Frax Finance"}, want},
-		{"spread", data.Behind{Course: data.Course{Shape: data.CourseSpread, Text: "No one day made it."}, Project: "Frax Finance"}, nil},
+		{"spread", data.Behind{Course: data.Course{Shape: data.CourseSpread, Text: "No one day made it."}, Project: "Frax Finance", Who: "Frax Swap had it."}, nil},
+		{"nobody", data.Behind{Project: "Frax Finance", Nobody: "Many small ones did."}, nil},
 	} {
 		run := Run{Model: (&model{plan: noPlan, narrow: keepAll, note: func(string) string { return `{"facts":[],"links":[],"note":"a page"}` }}).ask,
 			Questions: []string{"Why?"}, Now: func() time.Time { return day }, Archive: archive,
@@ -2520,6 +2521,9 @@ func TestTheNewsOfTheDayANumberBrokeIsReadFirst(t *testing.T) {
 		}
 		if res.Course != c.behind.Course.Text || counts.Course != c.behind.Course.Shape || counts.DayNews != len(c.first) {
 			t.Errorf("%s: kept the course %q, shape %q and %d pages of news, want %d", c.name, res.Course, counts.Course, counts.DayNews, len(c.first))
+		}
+		if res.Who != c.behind.Who || res.Nobody != c.behind.Nobody {
+			t.Errorf("%s: kept that %q moved it, nobody %q", c.name, res.Who, res.Nobody)
 		}
 		var read []string
 		for _, r := range res.Trail {

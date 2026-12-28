@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -155,20 +156,31 @@ func draftFormat(words int) string {
 // made an ask for other angles read the whole prompt again.
 //
 // bridges are what each draft says one of, see joinRule, and a story with
-// none is told without, see plainRule. answers says they are what answers
-// Tim's note, see noted.
+// none is told without, see plainRule. called is what they are.
 //
 // is is what the thing of the story is, nil for nothing to say, see tellsIs.
-func anglesAsked(angles []Angle, words int, bridges []store.Bridge, answers bool, is *store.Is) string {
+func anglesAsked(angles []Angle, words int, bridges []store.Bridge, called string, is *store.Is) string {
 	rule := plainRule
 	switch {
-	case answers:
+	case called == anAnswer:
 		rule = answerRule
+	case called == aMover:
+		rule = moverRule
 	case len(bridges) > 0:
 		rule = joinRule(words)
 	}
-	return fmt.Sprintf("\n%s.\nWrite %d drafts from these angles, in this order:\n%s", rule, len(angles), anglesList(angles, bridges, answers, is))
+	return fmt.Sprintf("\n%s.\nWrite %d drafts from these angles, in this order:\n%s", rule, len(angles), anglesList(angles, bridges, called, is))
 }
+
+// What a draft is given one of to tell, as its angle calls it: a bridge
+// between two facts, told in a part of the blurb kept for it, an answer to
+// Tim's note, see noted, or who moved the number of a data story, see movers,
+// each told once in a blurb of one piece.
+const (
+	aBridge  = "bridge"
+	anAnswer = "answer"
+	aMover   = "mover"
+)
 
 // plainRule is joinRule for a story with no bridge. Asked for one all the
 // same, the model made it up: the volume of Pendle V2 "fell so sharply
@@ -185,6 +197,14 @@ const plainRule = "Every draft tells the core's news from start to end, and no o
 // banks said what the one "could impact" in the other.
 const answerRule = "Every draft tells the core's news as its angle puts it, and no other news the sources hold, and then once, in a sentence it goes on with, the angle's answer: what the sources answer to Tim's note, in the draft's own words. " +
 	"It keeps the answer's names and numbers and says what is so today, never what one could, may or will do to the other, nor that anybody asked"
+
+// moverRule is joinRule for a data story whose movers are known, see movers:
+// each angle comes with one in place of its bridge. Given a part of the blurb
+// of its own, as a bridge has, who moved the number stood in both parts of
+// six of 13 drafts in the user's second test of 28 December 2026, since that is
+// the core of such a story too, as an answer to a note is, see answerRule.
+const moverRule = "Every draft tells the core's news as its angle puts it, and no other news the sources hold. Each angle below comes with its mover: who was behind the change of the number, or why it changed. " +
+	"Each draft says its mover once, in one sentence of its own words, and never comes back to it. " + whoRule
 
 // joinRule has every draft say what lies between its facts, one of the
 // story's bridges, which research found, in a part of its blurb kept for
@@ -226,8 +246,11 @@ func joinedWords(words int) int { return (words*48 + 50) / 100 }
 
 // Angle is one way of telling a story: Key is what a draft answers,
 // Says what the model is told it puts first, and Numbers what it puts
-// first in a data story, every item a finding, see forNumbers.
-type Angle struct{ Key, Says, Numbers string }
+// first in a data story, every item a finding, see forNumbers. Moved takes its
+// place where who moved the number is known: a record and a rare move only
+// compare the number with itself, which the user calls meaningless. Part takes
+// Moved's place where who is known made less than half of the change.
+type Angle struct{ Key, Says, Numbers, Moved, Part string }
 
 // Angles are the ways a round's drafts tell a story, one each, the
 // first first: the news as a reader hears it first, then how it works,
@@ -243,41 +266,60 @@ type Angle struct{ Key, Says, Numbers string }
 // another told a fall and a rise of the same thing, report of 18
 // December 2026.
 var Angles = []Angle{
-	{"change", "what happened, and what it changes and for whom, as the items say", "the change the finding states, from what to what"},
-	{"how", "how the thing works, as the items tell it and as you would explain it to a friend", "what the number counts, and what one of it is"},
-	{"why", "why it happens now: the cause the items state, or else what led up to it as they tell it, never a cause of your own", "the cause of the change the items state, or else how the number stands against its record"},
-	{"fact", "the one fact or number of the items that tells it best, the decision or event of the items it comes from, and what the items say it means", "how rare a move this large is, or else the number against the one span before it the finding states"},
-	{"who", "who is behind it, and what they say they set out to do", "who the number is about, and what they do"},
-	{"before", "how it differs from what there was before", "the number against the one span before it, or its rank before, as the finding states"},
-	{"user", "what a person who uses Ethereum notices of it, as the items tell it", "what a person who uses it notices of the change, as the items tell it"},
-	{"next", "what comes next and when, only as far as the items say", "where it stands on the board the finding names, or else against its record"},
+	{"change", "what happened, and what it changes and for whom, as the items say", "the change the finding states, from what to what", "", ""},
+	{"how", "how the thing works, as the items tell it and as you would explain it to a friend", "what the number counts, and what one of it is", "", ""},
+	{"why", "why it happens now: the cause the items state, or else what led up to it as they tell it, never a cause of your own", "the cause of the change the items state, or else how the number stands against its record", "who made the change, named in the headline too, before any number", "who had a part in the change, before any number"},
+	{"fact", "the one fact or number of the items that tells it best, the decision or event of the items it comes from, and what the items say it means", "how rare a move this large is, or else the number against the one span before it the finding states", "the day or the days that made the change, and then who had a part in it", ""},
+	{"who", "who is behind it, and what they say they set out to do", "who the number is about, and what they do", "", ""},
+	{"before", "how it differs from what there was before", "the number against the one span before it, or its rank before, as the finding states", "", ""},
+	{"user", "what a person who uses Ethereum notices of it, as the items tell it", "what a person who uses it notices of the change, as the items tell it", "", ""},
+	{"next", "what comes next and when, only as far as the items say", "where it stands on the board the finding names, or else against its record", "", ""},
 }
 
 // forNumbers is angles as a data story is told from them: each says
-// what it puts first of the numbers. The keys stay, so an ask again
-// still asks for the angles the round lacks.
-func forNumbers(angles []Angle) []Angle {
-	out := make([]Angle, len(angles))
+// what it puts first of the numbers, or of who moved them, the
+// lines of movers, none for not known. The keys stay, so an ask again still
+// asks for the angles the round lacks.
+func forNumbers(angles []Angle, who []store.Bridge) []Angle {
+	part := slices.ContainsFunc(who, madePart)
+	out := slices.Clone(angles)
 	for i, a := range angles {
-		out[i] = Angle{Key: a.Key, Says: a.Numbers, Numbers: a.Numbers}
+		switch out[i].Says = a.Numbers; {
+		case part && a.Part != "":
+			out[i].Says = a.Part
+		case len(who) > 0 && a.Moved != "":
+			out[i].Says = a.Moved
+		}
 	}
 	return out
+}
+
+// partMade is how a line of store.Research.Who says how much of the change one
+// made, but for one that made nearly all of it.
+var partMade = regexp.MustCompile(`\babout (\d+) % of the (?:rise|fall)\b`)
+
+// madePart says who the line of movers names made less than half of the change.
+// Asked to name such a one in the headline, a draft was headed "Account
+// 0xde36…e537 drives ZKsync Era growth", which had made 12 % of it, in the
+// user's test of 28 December 2026.
+func madePart(who store.Bridge) bool {
+	m := partMade.FindStringSubmatch(who.Words)
+	if m == nil {
+		return false
+	}
+	n, err := strconv.Atoi(m[1])
+	return err == nil && n < 50
 }
 
 // anglesList is angles as the format lists them, one a line, each with one
 // of bridges under it, in turn, where there are any. Past the first
 // bridgesTold it is named by its angle's place, or eight drafts would not
-// leave the sources their room. answers says they are answers to a note, and
-// calls them so.
+// leave the sources their room. called is what they are.
 //
 // The angle tellsIs picks says what the thing of the story is in place of its
 // bridge, and the others share the bridges, so no draft has two to tell.
-func anglesList(angles []Angle, bridges []store.Bridge, answers bool, is *store.Is) string {
-	called := "bridge"
-	if answers {
-		called = "answer"
-	}
-	at := tellsIs(angles, bridges, answers, is)
+func anglesList(angles []Angle, bridges []store.Bridge, called string, is *store.Is) string {
+	at := tellsIs(angles, bridges, called, is)
 	var b strings.Builder
 	told := 0
 	for i, a := range angles {
@@ -309,8 +351,8 @@ func anglesList(angles []Angle, bridges []store.Bridge, answers bool, is *store.
 // bridges fill the drafts, each worth more than it, and where the sources
 // answer Tim's note, which every draft tells. One draft says it and not all
 // four, so he picks whether his readers need it.
-func tellsIs(angles []Angle, bridges []store.Bridge, answers bool, is *store.Is) int {
-	if is == nil || answers || len(bridges) >= bridgesTold {
+func tellsIs(angles []Angle, bridges []store.Bridge, called string, is *store.Is) int {
+	if is == nil || called != aBridge || len(bridges) >= bridgesTold {
 		return -1
 	}
 	return slices.IndexFunc(angles, func(a Angle) bool { return a.Key == isAngle })
@@ -593,9 +635,12 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	var findings []string
 	told := false
 	bridges := noted(s)
-	answers := len(bridges) > 0
+	called := aBridge
+	if len(bridges) > 0 {
+		called = anAnswer
+	}
 	is := isOf(s)
-	if f := s.Found(); f != nil && !answers {
+	if f := s.Found(); f != nil && called != anAnswer {
 		bridges = slices.DeleteFunc(f.Joined(), func(b store.Bridge) bool { return b.Told })
 	}
 	if blurbs != "" {
@@ -625,7 +670,20 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 			if courseText(s) != "" {
 				user.WriteString(courseRule)
 			}
-			angles = forNumbers(angles)
+			who := movers(s)
+			if len(who) > 0 {
+				// Told in words alone to name them, half the drafts did, in
+				// the user's test of 28 December 2026. So each is given one
+				// to say, and what the thing is and any bridge but the
+				// reason leave them the place.
+				bridges, is = append(slices.DeleteFunc(slices.Clone(bridges), func(b store.Bridge) bool { return called == aBridge && !b.Reason }), who...), nil
+				if called == anAnswer {
+					user.WriteString(whoRule + ".\n")
+				} else {
+					called = aMover
+				}
+			}
+			angles = forNumbers(angles, who)
 			findings = findingsOf(s, items)
 		}
 		if Hack(s, items) {
@@ -634,8 +692,8 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 		user.WriteString(shareRule(s) + oldRule(s))
 	}
 	if asked == "" {
-		user.WriteString(anglesAsked(angles, words, bridges, answers, is))
-		return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && !answers), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead, unheard}, numbersRead...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(bridges) > 0}
+		user.WriteString(anglesAsked(angles, words, bridges, called, is))
+		return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && called == aBridge), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead, unheard}, numbersRead...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(bridges) > 0}
 	}
 	from.WriteString("\n" + asked)
 	if len(pages) > 0 {
@@ -687,13 +745,13 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 			user.WriteString("Tim keeps those polished for him. Write the new drafts each its own way, never their words again.\n")
 		}
 	}
-	user.WriteString(anglesAsked(angles, words, bridges, answers, is))
+	user.WriteString(anglesAsked(angles, words, bridges, called, is))
 	// His note comes last, after everything it speaks of, so it is the
 	// last the model reads before it writes, and its aim starts from it.
 	// An ask again puts what it adds before it too, see Ask.add.
 	last := "\nTim asks for new drafts: " + cut(asked, noteMost) + "\n\n" + noteDone + "\n"
 	user.WriteString(last)
-	return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && !answers), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead, unheard}, numbersRead...), last: last, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(bridges) > 0}
+	return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && called == aBridge), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead, unheard}, numbersRead...), last: last, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(bridges) > 0}
 }
 
 // ToDraft says the drafting after a collection drafts the story: one in
@@ -1390,7 +1448,8 @@ func opensNumber(s string) bool {
 // none. A story of Tim's own is drafted only by his Write, from his
 // note: with no items, there is nothing else to draft it from. Nor is a
 // story his Write drafts now, see Drafting, nor one nothing says a word
-// of, see nothingSaid.
+// of, see nothingSaid, nor one of a number nobody worth naming moved, see
+// NoStoryYet.
 func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, tell func(Progress)) error {
 	b, err := e.Store.Brief(id)
 	if err != nil {
@@ -1404,6 +1463,10 @@ func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, 
 		}
 		if nothingSaid(s, items, s.Note) {
 			r.Wordless++
+			continue
+		}
+		if NoStoryYet(s, items) {
+			r.NoStory++
 			continue
 		}
 		todo = append(todo, s)

@@ -350,6 +350,138 @@ func TestADataStoryIsDraftedWithTheDaysOfItsNumber(t *testing.T) {
 	}
 }
 
+// Who moved a number reaches the drafts and the fact check as the app wrote
+// it, past the facts research sorts, and only the drafting is told to name
+// it: in the brief of 27 December 2026 the chain's page named two accounts of
+// ZKsync Era and one of four drafts said "One account".
+func TestADraftIsWrittenFromWhoMovedTheNumber(t *testing.T) {
+	t.Parallel()
+	day := time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)
+	items := map[string]store.Item{
+		"f": {ID: "f", Kind: "finding", Place: "txcount/zksync_era", URL: "https://www.growthepie.com/fundamentals/transaction-count", At: day, Title: "Weekly transactions on ZKsync Era up 77 % in a week"},
+		"n": {ID: "n", Kind: "feed", URL: "https://example.org/a", At: day, Title: "News"},
+	}
+	const who = "The account 0xde36…e537 sent about 12,000 transactions."
+	for _, c := range []struct {
+		name        string
+		research    store.Research
+		items       []string
+		told, ruled bool
+	}{
+		{"known", store.Research{Who: who}, []string{"f"}, true, true},
+		{"known beside news", store.Research{Who: who, Facts: []store.Fact{{ID: 1, Says: "ZKsync Era is a rollup.", Page: "https://docs.zksync.io", Kind: "docs"}}}, []string{"f", "n"}, true, false},
+		{"not known", store.Research{Nobody: "Many small ones did."}, []string{"f"}, false, false},
+	} {
+		s := store.Story{ID: "d", Items: c.items, Headline: items["f"].Title, Research: &c.research}
+		draft := DraftAsk(s, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil).User
+		check := BackedCheck(s, nil, items, nil, "", nil).lookAsk().User
+		if strings.Contains(draft, who) != c.told || strings.Contains(check, who) != c.told {
+			t.Errorf("%s: the drafting read who %v and the check %v, want %v", c.name, strings.Contains(draft, who), strings.Contains(check, who), c.told)
+		}
+		if strings.Contains(draft, whoRule) != c.ruled || strings.Contains(check, whoRule) {
+			t.Errorf("%s: told to name them %v, want %v, and the check never", c.name, strings.Contains(draft, whoRule), c.ruled)
+		}
+	}
+}
+
+// Each draft of a number has one who moved it to tell, once, in a blurb of one
+// piece, beside the reason and what answers the note. What the thing is
+// and any other bridge leave it the place, and no angle asks for a record. Told
+// in words alone, half the drafts of the user's test of 28 December 2026 named
+// nobody.
+func TestEachDraftIsGivenOneWhoMovedTheNumber(t *testing.T) {
+	t.Parallel()
+	const first, second = "The account 0xde36…e537 sent about 12,000 transactions.", "The account 0xacc8…2a0e sent about 10,000 transactions."
+	reason := store.Bridge{Words: "A campaign began, so more was sent.", Page: "https://a.example", Reason: true, Fact: 1}
+	other := store.Bridge{Words: "The rollup settles on Ethereum.", Page: "https://a.example"}
+	facts := []store.Fact{{ID: 1, Quote: "A campaign began on Monday.", Page: "https://a.example"}}
+	is := &store.Is{Name: "ZKsync Era", Words: "A rollup of Ethereum.", Page: "https://a.example"}
+	const note = "What began?"
+	asked := []store.Question{{ID: 1, Text: note, Note: true, State: store.QuestionAnswered, Answer: []int{1}}}
+	items := map[string]store.Item{"f": {ID: "f", Kind: "finding", Title: "Weekly transactions on ZKsync Era up 77 % in a week"}}
+	for name, c := range map[string]struct {
+		research store.Research
+		note     string
+		tells    []string
+		called   string
+	}{
+		"two":                {store.Research{}, "", []string{first, second}, aMover},
+		"in place of others": {store.Research{Bridges: []store.Bridge{other}, Is: is}, "", []string{first, second}, aMover},
+		"beside the reason":  {store.Research{Bridges: []store.Bridge{reason, other}}, "", []string{reason.Words, first, second}, aMover},
+		"beside an answer":   {store.Research{Note: note, Questions: asked}, note, []string{facts[0].Quote, first, second}, anAnswer},
+	} {
+		c.research.Who, c.research.Facts = first+"\n"+second, facts
+		s := store.Story{ID: "d", Items: []string{"f"}, Headline: items["f"].Title, Note: c.note, Research: &c.research}
+		ask := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC), items, nil, c.note, nil)
+		var tells []store.Bridge
+		for _, words := range c.tells {
+			tells = append(tells, store.Bridge{Words: words})
+		}
+		angles := forNumbers(Angles[:4], movers(s))
+		for _, a := range angles {
+			if strings.Contains(a.Says, "record") || strings.Contains(a.Says, "rare") {
+				t.Errorf("%s asks for the number against itself: %s", a.Key, a.Says)
+			}
+		}
+		if want := anglesAsked(angles, 50, tells, c.called, nil); !strings.Contains(ask.User, want) || strings.Contains(ask.Schema, `"joined"`) || strings.Count(ask.User, whoRule) != 1 {
+			t.Errorf("%s: the drafts are asked\n%s\nwant\n%s", name, ask.User, want)
+		}
+	}
+}
+
+// Only who made at least half of a change is asked for in a headline: one that
+// made 12 % of it was said to drive it.
+func TestOnlyWhoMadeMostOfAChangeIsAskedForInAHeadline(t *testing.T) {
+	t.Parallel()
+	const all, half, part = "Balancer V2 made nearly all of the rise.", "The account 0xaa…aa sent more, about 50 % of the fall.", "The account 0xde36…e537 sent about 12,000 transactions, about 12 % of the rise."
+	for who, want := range map[string]bool{all: true, half: true, part: false, half + "\n" + part: false} {
+		s := store.Story{Research: &store.Research{Who: who, Facts: []store.Fact{{ID: 1}}}}
+		angles := forNumbers(Angles[:4], movers(s))
+		if asked := slices.ContainsFunc(angles, func(a Angle) bool { return strings.Contains(a.Says, "headline") }); asked != want {
+			t.Errorf("%q: asked to name them in the headline %v, want %v", who, asked, want)
+		}
+		for _, a := range angles {
+			if strings.Contains(a.Says, "record") || strings.Contains(a.Says, "rare") {
+				t.Errorf("%q: %s asks for the number against itself: %s", who, a.Key, a.Says)
+			}
+		}
+	}
+}
+
+// A number nobody worth naming moved has no story yet, unless a page says why
+// it moved or the user's note brings one. Only a story of numbers alone is
+// held to it.
+func TestANumberNobodyMovedHasNoStoryYet(t *testing.T) {
+	t.Parallel()
+	items := map[string]store.Item{"f": {ID: "f", Kind: "finding"}, "n": {ID: "n", Kind: "feed"}}
+	asked := func(answer ...int) []store.Question {
+		return []store.Question{{ID: 1, Text: "Why?", Note: true, State: store.QuestionUnfound, Answer: answer}}
+	}
+	fact := []store.Fact{{ID: 1, Quote: "A campaign began.", Page: "https://a.example"}}
+	for _, c := range []struct {
+		name     string
+		research *store.Research
+		note     string
+		items    []string
+		want     bool
+	}{
+		{"nobody", &store.Research{Nobody: "Many small ones did.", Facts: fact}, "", []string{"f"}, true},
+		{"never researched", nil, "", []string{"f"}, false},
+		{"not looked for", &store.Research{Facts: fact}, "", []string{"f"}, false},
+		{"with a reason", &store.Research{Nobody: "Many small ones did.", Facts: fact, Bridges: []store.Bridge{{Reason: true, Fact: 1}}}, "", []string{"f"}, false},
+		{"a look for the reason that failed", &store.Research{Nobody: "Many small ones did.", Ran: []store.Ran{{}, {Steps: []store.Step{{What: store.StepReason, Failed: true}}}}}, "", []string{"f"}, false},
+		{"a look of a run before that failed", &store.Research{Nobody: "Many small ones did.", Ran: []store.Ran{{Steps: []store.Step{{What: store.StepReason, Failed: true}}}, {}}}, "", []string{"f"}, true},
+		{"a note no page answers", &store.Research{Nobody: "Many small ones did.", Facts: fact, Note: "why?", Questions: asked()}, "why?", []string{"f"}, true},
+		{"a note a page answers", &store.Research{Nobody: "Many small ones did.", Facts: fact, Note: "why?", Questions: asked(1)}, "why?", []string{"f"}, false},
+		{"a note that tells the story", &store.Research{Nobody: "Many small ones did.", Facts: fact}, "A campaign of a wallet began.", []string{"f"}, false},
+		{"news with a number", &store.Research{Nobody: "Many small ones did.", Facts: fact}, "", []string{"f", "n"}, false},
+	} {
+		if got := NoStoryYet(store.Story{ID: "s", Items: c.items, Note: c.note, Research: c.research}, items); got != c.want {
+			t.Errorf("%s: no story yet is %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
 // Why a story happened stands before its other facts, for the drafts and
 // for the fact check, each fact once: 22 of the 39 stories of 19 to 23
 // December 2026 went out without it, and told among 20 facts it was passed
@@ -525,9 +657,13 @@ func TestWhatAnswersTheNoteIsReadFirstAndToldByEveryDraft(t *testing.T) {
 			ask := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC), map[string]store.Item{"n": {ID: "n", Kind: kind, Title: "Devnet 3 starts"}}, nil, s.Note, nil)
 			angles := Angles[:4]
 			if kind == "finding" {
-				angles = forNumbers(angles)
+				angles = forNumbers(angles, nil)
 			}
-			if want := anglesAsked(angles, 50, tells, c.answers, nil); !strings.Contains(ask.User, want) || strings.Contains(ask.Schema, `"joined"`) != (!c.answers && !c.none) {
+			called := aBridge
+			if c.answers {
+				called = anAnswer
+			}
+			if want := anglesAsked(angles, 50, tells, called, nil); !strings.Contains(ask.User, want) || strings.Contains(ask.Schema, `"joined"`) != (!c.answers && !c.none) {
 				t.Errorf("%s, %s: the drafts are asked\n%s\nwant every one to tell one of\n%s", name, kind, ask.User, want)
 			}
 			if strings.Contains(ask.User, "Not found") {
