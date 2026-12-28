@@ -638,6 +638,37 @@ func TestZTakesBackTheUsersActBeforeOldNewsMoved(t *testing.T) {
 	}
 }
 
+// The app's new drafts of a story that moved on land while the user works on
+// others too, and its old news may move right after them. Z takes back what the
+// user did last, then what the app did, and only then what they did before.
+func TestZTakesBackTheUsersActBeforeTheAppsNewDrafts(t *testing.T) {
+	t.Parallel()
+	a := drafted("a")
+	r, brief := briefOf(t, a, picked("early", "security"), picked("late", "security"))
+	happened(t, r, brief, 350, "a")
+	for _, id := range []string{"early", "late"} {
+		if err := r.Reject(brief, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.CaughtUp(brief, "a", 1); err != nil {
+		t.Fatal(err)
+	}
+	if moved, err := r.RejectOld(brief, "a"); err != nil || !moved {
+		t.Fatalf("moved %v, %v", moved, err)
+	}
+	for _, want := range []struct{ act, story string }{
+		{store.ActReject, "late"},
+		{store.ActAutoReject, "a"},
+		{store.ActAutoRedraft, "a"},
+		{store.ActReject, "early"},
+	} {
+		if st, err := r.Undo(brief); err != nil || st.Act != want.act || st.Story != want.story {
+			t.Errorf("Z took back %s of %s, %v, want %s of %s", st.Act, st.Story, err, want.act, want.story)
+		}
+	}
+}
+
 // A brief that went out stays as it is, whatever research finds after.
 func TestOldNewsOfASentBriefStays(t *testing.T) {
 	t.Parallel()

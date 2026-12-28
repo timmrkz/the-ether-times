@@ -1,6 +1,7 @@
 package publish
 
 import (
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -21,9 +22,8 @@ func Call(client *http.Client, req *http.Request, who string, most int) (int, []
 	if client != nil {
 		c = *client
 	}
-	c.CheckRedirect = func(*http.Request, []*http.Request) error {
-		return fmt.Errorf("%s sent the call on to another address, and the key does not go with it", who)
-	}
+	sentOn := fmt.Errorf("%s sent the call on to another address, and the key does not go with it", who)
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return sentOn }
 	resp, err := c.Do(req)
 	if err != nil {
 		// Go's error names the whole address, and an address may hold a
@@ -34,6 +34,14 @@ func Call(client *http.Client, req *http.Request, who string, most int) (int, []
 			err = ue.Err
 		}
 		said := fmt.Errorf("%s could not be reached: %w", who, err)
+		// The same call says the same a moment later when the app gave it
+		// up, the service sent it on, no such address exists, as with the
+		// Mac offline, or the certificate is wrong.
+		var dns *net.DNSError
+		var cert *tls.CertificateVerificationError
+		if req.Context().Err() == nil && !errors.Is(err, sentOn) && !(errors.As(err, &dns) && dns.IsNotFound) && !errors.As(err, &cert) {
+			said = Away(said)
+		}
 		// With no line to the service, nothing was asked of it.
 		var op *net.OpError
 		if errors.As(err, &op) && op.Op == "dial" {
@@ -44,13 +52,31 @@ func Call(client *http.Client, req *http.Request, who string, most int) (int, []
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, int64(most)+1))
 	if err != nil {
-		return 0, nil, fmt.Errorf("%s's answer was cut off: %w", who, err)
+		cut := fmt.Errorf("%s's answer was cut off: %w", who, err)
+		if req.Context().Err() == nil {
+			cut = Away(cut)
+		}
+		return 0, nil, cut
 	}
 	if len(raw) > most {
 		return 0, nil, fmt.Errorf("%s's answer is larger than any answer it gives", who)
 	}
 	return resp.StatusCode, raw, nil
 }
+
+// ErrAway is a service that gave no answer of its own, down for a moment
+// or its line lost, and may answer the same call a little later. Whether
+// it took the call is not known, so whoever tries again asks first.
+var ErrAway = errors.New("the service is not answering for the moment")
+
+// away is an error that is ErrAway too, in its own words.
+type away struct{ error }
+
+func (away) Is(target error) bool { return target == ErrAway }
+func (e away) Unwrap() error      { return e.error }
+
+// Away is err, and ErrAway with it.
+func Away(err error) error { return away{err} }
 
 // ErrNotOut is a post that is surely not out: the network said no to it,
 // or was never asked. A call that ends any other way may have posted.

@@ -108,6 +108,19 @@ user's on Eigen Labs did.
   tell them apart. It reads the core and the sentences alone, a few hundred
   tokens, and answers with a word for each. A reason the core tells already stays with the
   story for the history, and the drafts are not asked for it again.
+- What one part of a draft says and the other says again in other words is told
+  once, `onceTold`. Word for word was not enough: "I still see it once in a
+  while that drafts repeat themselves", the user wrote on 27 December 2026
+  beside a draft that opened and ended on seventy-nine jurisdictions exchanging
+  tax data. A part says it again where it has 70 percent of the words that say
+  what it is about, every name and number of it, the same not, and no rise or
+  fall of its own. CARF counts as said where the Crypto-Asset Reporting
+  Framework is. The second part goes where the first says it already as a whole.
+  The last sentences of the first part go where the second says them. On the
+  1,497 blurbs kept by 27 December, their last sentence taken for the second
+  part, one reader found 10 repeats in other words, all since the 25th. 7 of
+  them go, and nothing else does. In the other 3 a sentence like "This allows
+  users to move assets" leans on the one said again, so both stay.
 - A bridge that gives a thing of the news to another is left out,
   `stories.WhoseAsk`. The check of the facts let "Lido's breach forces
   Launchnodes to exit" through twice, though the breach was at Launchnodes,

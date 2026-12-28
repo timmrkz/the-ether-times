@@ -580,10 +580,11 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	var user strings.Builder
 	// What gives way when the ask is too big for the model as it is
 	// loaded, see fit: the pages the note links to first, then Tim's
-	// blurbs, the oldest first, and last what numbersText lets give way
-	// of a researched story's findings. Never the note, the story's items
-	// or research, or the drafts before.
-	var pagesRead, blurbsRead yield
+	// blurbs, the oldest first, then the items research has nothing from,
+	// see unheardText, and last what numbersText lets give way
+	// of a researched story's findings. Never the note, the items of a story
+	// with no research, its research, or the drafts before.
+	var pagesRead, blurbsRead, unheard yield
 	var numbersRead []yield
 	// from is what the core is held to: the story's sources, the pages
 	// its note links to and the note, never Tim's blurbs of other
@@ -614,6 +615,8 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	} else {
 		text, rest := sourcesText(s, items, names)
 		numbersRead = rest
+		unheard = yield{text: unheardText(s, items, names)}
+		text += unheard.text
 		user.WriteString(text)
 		from.WriteString(text + "\n" + s.Note)
 		if DataStory(s, items) {
@@ -635,7 +638,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	}
 	if asked == "" {
 		user.WriteString(anglesAsked(angles, words, bridges, answers, is))
-		return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && !answers), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, numbersRead...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(bridges) > 0}
+		return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && !answers), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead, unheard}, numbersRead...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(bridges) > 0}
 	}
 	from.WriteString("\n" + asked)
 	if len(pages) > 0 {
@@ -693,7 +696,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	// An ask again puts what it adds before it too, see Ask.add.
 	last := "\nTim asks for new drafts: " + cut(asked, noteMost) + "\n\n" + noteDone + "\n"
 	user.WriteString(last)
-	return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && !answers), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, numbersRead...), last: last, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(bridges) > 0}
+	return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words, len(bridges) > 0 && !answers), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead, unheard}, numbersRead...), last: last, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(bridges) > 0}
 }
 
 // ToDraft says the drafting after a collection drafts the story: one in
@@ -810,8 +813,7 @@ func parseRound(answer string, words int) ([]string, []store.Draft, leftOut, err
 		case d.Tells != nil && d.Joined != nil:
 			// Each part is cleaned before they are one: the model counts
 			// the words of each.
-			joined := unnoted(*d.Joined)
-			blurb = strings.TrimSpace(inOne(untold(unnoted(*d.Tells), joined), joined))
+			blurb = onceTold(unnoted(*d.Tells), unnoted(*d.Joined))
 			torn = utf8.RuneCountInString(*d.Tells) >= blurbMost(words-joinedWords(words)) || utf8.RuneCountInString(*d.Joined) >= blurbMost(joinedWords(words))
 		case d.Blurb != nil:
 			blurb = unnoted(*d.Blurb)
@@ -978,11 +980,27 @@ func within(before string) bool {
 // no word and part the words beside them.
 var dashes = strings.NewReplacer("—", " ", "–", " ")
 
+// onceTold is a blurb of its two parts, tells and joined, without what one of
+// them says again. A second part the first says already, as a whole, goes: the
+// first draft on the OECD's rules of 27 December 2026 opened and ended on
+// seventy-nine jurisdictions exchanging tax data, and the user asked why drafts
+// repeat themselves.
+func onceTold(tells, joined string) string {
+	tells = untold(tells, joined)
+	if saidAgain(joined, tells) {
+		return strings.TrimSpace(tells)
+	}
+	return strings.TrimSpace(inOne(tells, joined))
+}
+
 // untold is tells without the sentences joined says again: three of four
 // drafts on Titan Builder's fees gave their reason twice, word for word, on
 // 25 December 2026, since the bridge of a data story tells most of its news.
 // All four on Coinbase did the same day, with a semicolon where the first
-// part has its full stop, which is no other word.
+// part has its full stop, which is no other word. Said again in other words it
+// is gone too, see saidAgain, but only where nothing of the first part follows
+// it: "This allows users to move assets" after it would open the blurb and
+// point at nothing.
 func untold(tells, joined string) string {
 	wordsOf := func(s string) []string {
 		out := strings.Fields(dashes.Replace(strings.ToLower(s)))
@@ -991,12 +1009,115 @@ func untold(tells, joined string) string {
 		}
 		return out
 	}
-	said := wordsOf(joined)
+	said, again := wordsOf(joined), Sentences(joined)
 	kept := slices.DeleteFunc(Sentences(tells), func(one string) bool {
 		return !slices.ContainsFunc(wordsOf(one), func(w string) bool { return !slices.Contains(said, w) })
 	})
+	for len(kept) > 0 && slices.ContainsFunc(again, func(by string) bool { return saidAgain(kept[len(kept)-1], by) }) {
+		kept = kept[:len(kept)-1]
+	}
 	return strings.Join(kept, " ")
 }
+
+// againShare is how much of what a sentence is about another has to have,
+// in percent, to say it again, and againLeast how many words that is at
+// least. What it finds in the drafts kept by 27 December 2026 is all told
+// twice, and at 60 percent it takes one that is not, see the record on what
+// joins a draft's facts.
+const (
+	againShare = 70
+	againLeast = 3
+)
+
+// turning are the words that turn what a sentence says round, each with the
+// way it goes, so "did not pass" is not "passed" and a fall is no rise.
+var turning = func() map[string]string {
+	out := map[string]string{}
+	for way, words := range map[string]string{
+		"not":  "not never cannot neither nor isn aren wasn weren don doesn didn wouldn couldn hasn haven hadn",
+		"up":   "rise rises rose risen rising up gain gains gained grow grows grew grown jumped climbed increase increased higher",
+		"down": "fall falls fell fallen falling down drop drops dropped lost shrank decline declined decrease decreased lower",
+	} {
+		for w := range strings.FieldsSeq(words) {
+			out[w] = way
+		}
+	}
+	return out
+}()
+
+// waysOf are the ways the turning words of s go, each once.
+func waysOf(s string) []string {
+	var out []string
+	for _, w := range Words(s) {
+		if way := turning[w]; way != "" {
+			out = append(out, way)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// saidAgain says the sentence by tells all that one does: most of the words that
+// say what one is about, every name and number of it, and the same way round,
+// see turning. "The FBI says FaceStealer stole over $400 million" stood before
+// "The FBI reports that the FaceStealer operation stole more than $400 million
+// from 1,400 victims", brief of 27 December 2026. A sentence with one name or
+// number more is no repeat: 151k transactions are not 152k operations.
+func saidAgain(one, by string) bool {
+	stated, ways, turned := amounts(by), waysOf(one), waysOf(by)
+	if slices.Contains(turned, "not") != slices.Contains(ways, "not") || slices.ContainsFunc(ways, func(w string) bool { return !slices.Contains(turned, w) }) || slices.ContainsFunc(amounts(one), func(a amount) bool { return !slices.Contains(stated, a) }) {
+		return false
+	}
+	about, said := Terms(one), map[string]bool{}
+	initials := ""
+	for _, w := range Words(by) {
+		said[strings.TrimSuffix(w, "s")], said[monthOf(w)] = true, true
+		initials += w[:1]
+	}
+	// CARF is said where the Crypto-Asset Reporting Framework is.
+	for _, w := range strings.Fields(one) {
+		if w = strings.Trim(w, ".,!?:;\"“”()"); len(w) >= againLeast && w == strings.ToUpper(w) && strings.Contains(initials, strings.ToLower(w)) {
+			said[strings.ToLower(w)] = true
+		}
+	}
+	has := func(w string) bool { return said[strings.TrimSuffix(w, "s")] || monthOf(w) != "" && said[monthOf(w)] }
+	slices.Sort(about)
+	about = slices.Compact(about)
+	both := 0
+	for _, w := range about {
+		if has(w) {
+			both++
+		}
+	}
+	if len(about) < againLeast || 100*both < againShare*len(about) {
+		return false
+	}
+	for i, w := range strings.Fields(dashes.Replace(one)) {
+		w = strings.TrimSuffix(strings.TrimSuffix(strings.Trim(w, ".,!?:;\"“”()"), "’s"), "'s")
+		// A sentence opens with a capital whether its first word is a name or
+		// not, and This or An says nothing.
+		if w == strings.ToLower(w) || i == 0 && (stopWords[strings.ToLower(w)] || len(w) < 3 && w != strings.ToUpper(w)) {
+			if !strings.ContainsFunc(w, unicode.IsDigit) {
+				continue
+			}
+		}
+		if slices.ContainsFunc(Words(w), func(part string) bool { return !has(part) }) {
+			return false
+		}
+	}
+	return true
+}
+
+// monthOf is the first three letters of the month w names, whole or cut short,
+// jan for January and Jan, empty for any other word.
+func monthOf(w string) string {
+	if len(w) < 3 || !slices.ContainsFunc(monthNames, func(m string) bool { return m == w || w == m[:3] || w == "sept" && m == "september" }) {
+		return ""
+	}
+	return w[:3]
+}
+
+var monthNames = strings.Fields("january february march april may june july august september october november december")
 
 // unopened is s without a bracket opened at its very end, "to end
 // inflation. {": now and then the model begins the next part of its answer

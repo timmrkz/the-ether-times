@@ -465,6 +465,123 @@ func TestAReasonThatBlamesAnotherIsWordedAgain(t *testing.T) {
 	}
 }
 
+// What only a page on another tells is given to nobody else, as a bridge or as
+// the reason of the story, though the fact check is sure of both. It is there
+// for the check with a page that names the story's own.
+func TestABridgeGivesNobodyWhatAPageTellsOfAnother(t *testing.T) {
+	t.Parallel()
+	const own, other = "https://news.example/theft", "https://news.example/other"
+	const told, reason = "The operation used malicious coding assignments.", "The operation lasted a year because victims downloaded infected repositories."
+	it := store.Item{ID: "a", URL: own, Title: "Facehawk theft grows", At: day, Text: "The Facehawk theft at an exchange lasted a year."}
+	facts := []store.Fact{{ID: 1, Quote: it.Text, Page: own}, {ID: 2, Quote: told, Page: other}, {ID: 3, Quote: reason, Page: other, Joins: store.JoinsReason}}
+	for name, unnamed := range map[string][]string{"a page that names it": nil, "a page that never does": {"Facehawk"}} {
+		res := store.Research{Core: "Facehawk robbed an exchange.", Facts: slices.Clone(facts)}
+		res.Facts[1].Unnamed, res.Facts[2].Unnamed = unnamed, unnamed
+		st := newState(&res, store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}, []store.Item{it}, nil, nil)
+		m := &model{bridges: func(string) string {
+			return `{"bridges":[{"fact":2,"says":"The Facehawk theft used malicious coding assignments.","thing":"","is":""}]}`
+		},
+			tied: tiedBy(reason, "downloaded infected repositories", "The Facehawk theft lasted a year because victims downloaded infected repositories.")}
+		run, c := Run{Model: m.ask}, new(Counts)
+		bridges, err := run.between(t.Context(), st, 2, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		why, err := run.tie(t.Context(), st, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := 1 - len(unnamed); len(bridges) != want || len(why) != want || (c.Lent > 0) != (want == 0) {
+			t.Errorf("%s gave the bridges %+v and the reasons %+v, %d left out, want %d of each", name, bridges, why, c.Lent, want)
+		}
+	}
+}
+
+// What a bridge says its thing is, is held to that too: the bridge stays, and
+// the words after it go.
+func TestABridgeIsNotExplainedByAPageOnAnother(t *testing.T) {
+	t.Parallel()
+	const says = "The Facehawk theft reached the Kestrel servers."
+	it := store.Item{ID: "a", URL: "https://news.example/theft", Title: "Facehawk theft grows", At: day, Text: "The Facehawk theft lasted a year."}
+	for _, c := range []struct {
+		unnamed []string
+		want    string
+	}{{want: says + " Kestrel: malicious infected repositories."}, {unnamed: []string{"Facehawk"}, want: says}} {
+		res := store.Research{Core: it.Title, Facts: []store.Fact{{ID: 1, Quote: says, Page: it.URL, Unnamed: []string{}}, {ID: 2, Quote: "Kestrel held malicious infected repositories.", Page: "https://news.example/other", Unnamed: c.unnamed}}}
+		st := newState(&res, store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}, []store.Item{it}, nil, nil)
+		m := &model{bridges: func(string) string {
+			return `{"bridges":[{"fact":1,"says":"` + says + `","thing":"Kestrel","is":"malicious infected repositories"}]}`
+		}}
+		bridges, err := Run{Model: m.ask}.between(t.Context(), st, 2, new(Counts))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(bridges) != 1 || bridges[0].Words != c.want {
+			t.Errorf("with a page that never names %q the bridges are %+v, want %q", c.unnamed, bridges, c.want)
+		}
+	}
+}
+
+// A sentence found as the reason alone keeps whom its page never names.
+func TestAReasonKeepsWhomItsPageNeverNames(t *testing.T) {
+	t.Parallel()
+	const own, other, reason = "https://news.example/exit", "https://news.example/other", "Ravenode left Lido because an investigation found a breach of its own systems."
+	it := store.Item{ID: "n", URL: own, Title: "Launchnodes leaves Lido", At: day, Text: "Launchnodes leaves Lido.", Links: []string{other}}
+	m := &model{plan: noPlan, narrow: keepAll, note: func(string) string { return `{"facts":[],"links":[{"n":1,"for":[1]}],"note":"a page"}` },
+		why: func(user string) string {
+			if !strings.Contains(user, reason) {
+				return `{"why":[]}`
+			}
+			return `{"why":[{"quote":"` + reason + `","kind":"reason"}]}`
+		},
+		tied: tiedBy(reason, "a breach", "Launchnodes left Lido because an investigation found a breach.")}
+	res, _, err := Run{Model: m.ask, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return day }, Read: pages{own: {Text: it.Text, Links: it.Links}, other: {Text: reason}}.read}.Research(t.Context(), store.Story{ID: "s", Items: []string{"n"}, Headline: it.Title}, []store.Item{it})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Facts) != 1 || !slices.Equal(res.Facts[0].Unnamed, []string{"Launchnodes"}) {
+		t.Errorf("the facts are %+v, want the reason, of a page that never names Launchnodes", res.Facts)
+	}
+}
+
+// A bridge an earlier run kept goes once its page is known to leave out the one
+// it gives its words to.
+func TestAnOldBridgeIsHeldToItsPage(t *testing.T) {
+	t.Parallel()
+	const page, reason = "https://news.example/other", "The operation lasted because victims downloaded infected repositories."
+	it := store.Item{ID: "a", URL: "https://news.example/theft", Title: "Facehawk theft grows", At: day, Text: "The Facehawk theft lasted a year."}
+	st := newState(&store.Research{}, store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}, []store.Item{it}, nil, nil)
+	st.unnamed[page] = []string{"Facehawk"}
+	st.res.Facts = []store.Fact{st.factOf(page, reason)}
+	old := []store.Bridge{{Words: "The Facehawk theft lasted because victims downloaded infected repositories.", Page: page}}
+	if got := st.stillHeld(old); len(got) != 0 {
+		t.Errorf("the old bridge %+v is kept", got)
+	}
+	st.note = "Victims downloaded infected repositories."
+	if got := st.stillHeld(old); len(got) != 1 {
+		t.Errorf("an old bridge whose words the note has too is gone")
+	}
+	st.note = ""
+	st.res.Facts[0].Unnamed = nil
+	if got := st.stillHeld(old); len(got) != 1 {
+		t.Errorf("an old bridge of a page nobody knows that of is gone")
+	}
+}
+
+// An answer found on a page later keeps whom that page never names, as every
+// fact does.
+func TestAnAnswerFoundLaterKeepsWhomItsPageNeverNames(t *testing.T) {
+	t.Parallel()
+	const page = "https://news.example/other"
+	st := newState(&store.Research{}, store.Story{ID: "s"}, nil, nil, nil)
+	st.unnamed[page] = []string{"Facehawk"}
+	st.res.Questions = []store.Question{{ID: 1, State: store.QuestionOpen}}
+	st.answeredBy(1, again{page: page, words: "The operation used fake job interviews."})
+	if len(st.res.Facts) != 1 || !slices.Equal(st.res.Facts[0].Unnamed, []string{"Facehawk"}) {
+		t.Errorf("the answer is kept as %+v, want whom its page never names", st.res.Facts)
+	}
+}
+
 // A model that fails as it looks for the bridges ends the run as one that
 // fails anywhere else does, with what its turns found.
 func TestAModelThatFailsAtTheBridgesKeepsTheTurns(t *testing.T) {
@@ -824,7 +941,7 @@ func TestAReasonInDoubtOfOtherNewsIsNoFactOfTheStory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []store.Fact{{ID: 1, Quote: other, Page: wire, Kind: KindOf(wire), Beside: beside}}; got.Reasons != 1 || !reflect.DeepEqual(res.Facts, want) {
+	if want := []store.Fact{{ID: 1, Quote: other, Page: wire, Kind: KindOf(wire), Beside: beside, Unnamed: []string{}}}; got.Reasons != 1 || !reflect.DeepEqual(res.Facts, want) {
 		t.Errorf("%d reasons, kept %+v, want %+v", got.Reasons, res.Facts, want)
 	}
 	if file := stories.ResearchFile(&res); strings.Contains(file, other) {

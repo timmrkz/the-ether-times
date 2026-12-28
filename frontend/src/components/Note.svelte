@@ -25,6 +25,7 @@
     lost = false,
     tall = false,
     blank = $bindable(true),
+    putAway,
   }: {
     // The note as the Go side has it, null until it is read, while the
     // field takes no typing.
@@ -51,6 +52,11 @@
     // blank says the field holds no words, as it stands, typed, said
     // or put back by Undo.
     blank?: boolean;
+    // putAway hears Escape in a field with no words, typed or still to
+    // come from Dictate, and says whether it put away what the note is
+    // on. The press is then done with, where another only lets go of the
+    // field, see escapeLetsGo.
+    putAway?: () => boolean;
   } = $props();
 
   let field = $state<HTMLTextAreaElement>();
@@ -146,6 +152,17 @@
     if (document.activeElement === field) e.preventDefault();
   }
 
+  function key(e: KeyboardEvent) {
+    if (e.key === "Escape" && !e.isComposing && blank && !talking() && putAway?.()) {
+      e.preventDefault();
+      // The next key is the workspace's, though the pane goes only once
+      // what takes its place has come.
+      field?.blur();
+      return;
+    }
+    d.moving(e);
+  }
+
   // focus puts the keyboard in the note, as N does on Today.
   export function focus() {
     field?.focus();
@@ -189,7 +206,7 @@
     spellcheck="true"
     oninput={() => d.typed(text)}
     onbeforeinput={(e) => d.editing(e)}
-    onkeydown={d.moving}
+    onkeydown={key}
     onblur={done}
     oncompositionstart={d.compose}
     oncompositionend={d.composed}

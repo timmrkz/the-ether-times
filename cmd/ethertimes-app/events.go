@@ -72,6 +72,7 @@ const (
 	keysEvent             event[[]KeyState]     = "keys"
 	damagedEvent          event[string]         = "damaged"
 	sendStoppedEvent      event[string]         = "send-stopped"
+	sendNewsEvent         event[string]         = "send-news"
 	timedEvent            cue                   = "timed"
 )
 

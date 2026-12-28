@@ -153,6 +153,85 @@ func TestABriefSentNowIsDatedToday(t *testing.T) {
 	}
 }
 
+// lateGhost is oneGhost down for the first call that makes a draft.
+type lateGhost struct {
+	oneGhost
+	asked bool
+}
+
+func (k *lateGhost) Create(ctx context.Context, p Post) (string, error) {
+	if !k.asked {
+		k.asked = true
+		return "", Away(errors.New("503"))
+	}
+	return k.oneGhost.Create(ctx, p)
+}
+
+// Publish pressed just before midnight and tried again after it sends the
+// email the user agreed to, dated the day it was pressed.
+func TestASendTriedAgainPastMidnightKeepsItsDay(t *testing.T) {
+	t.Parallel()
+	clock := time.Date(2026, 12, 9, 23, 59, 59, 0, store.Berlin)
+	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return clock })
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := st.OpenBrief(clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	post, _, err := PostAt(st, &b, clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ghost := &lateGhost{}
+	p := &Publisher{Store: st, Service: ghost, After: func(d time.Duration) <-chan time.Time {
+		clock = clock.Add(d)
+		over := make(chan time.Time)
+		close(over)
+		return over
+	}}
+	if _, err := p.Send(t.Context(), b.ID, time.Time{}, Version(post)); err != nil || ghost.sent == nil {
+		t.Fatalf("sent %v, err %v", ghost.sent != nil, err)
+	}
+	if !strings.Contains(ghost.sent.Subject, "9 December") {
+		t.Errorf("sent as %q, want 9 December", ghost.sent.Subject)
+	}
+}
+
+// refusing is oneGhost whose making of a draft fails with why.
+type refusing struct {
+	oneGhost
+	why error
+}
+
+func (k *refusing) Create(context.Context, Post) (string, error) { return "", k.why }
+
+// Whatever stops a send, Publish says whether anybody got the brief, and to
+// press it again only where that helps.
+func TestAFailedPublishSaysWhoGotTheBrief(t *testing.T) {
+	t.Parallel()
+	const nobody = ". This Publish sent nothing, so nobody got an email from it"
+	for name, tt := range map[string]struct {
+		why  error
+		want string
+	}{
+		"down":              {Away(errors.New("Ghost answered 503")), "Ghost answered 503" + nobody + ". Press Publish again in a few minutes"},
+		"the Mac offline":   {NotOut(errors.New("Ghost could not be reached")), "Ghost could not be reached" + nobody},
+		"any other failure": {errors.New("Ghost answered 500"), "Ghost answered 500" + nobody},
+		"sent by hand":      {ErrPublished, ErrPublished.Error()},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			st, b, _ := pastSendTime(t)
+			p := &Publisher{Store: st, Service: &refusing{why: tt.why}}
+			if _, err := p.Send(t.Context(), b.ID, time.Time{}, ""); !errors.Is(err, tt.why) || err.Error() != tt.want {
+				t.Errorf("Publish says %q, want %q", err, tt.want)
+			}
+		})
+	}
+}
+
 // capTo sets Reading time, at most, in Settings.
 func capTo(t *testing.T, st *store.Store, seconds string, at time.Time) {
 	t.Helper()
@@ -263,12 +342,16 @@ func TestASendThatNeverArrivedOpensTheBriefAgain(t *testing.T) {
 	if _, err := p.Send(ctx, b.ID, time.Time{}, Version(post)); err == nil {
 		t.Fatal("a send that never arrived said nothing")
 	}
-	if b, _ = st.Brief(b.ID); b.Step != store.StepSending {
-		t.Fatalf("after a send whose answer was lost the brief is %q, want sending", b.Step)
+	if b, _ = st.Brief(b.ID); b.Step != store.StepSending || !b.Asked.Equal(now) {
+		t.Fatalf("after a send whose answer was lost the brief is %q, asked at %s, want sending", b.Step, b.Asked)
+	}
+	// Two minutes on, it can land no more.
+	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error { b.Asked = now.Add(-lateMost); return nil }); err != nil {
+		t.Fatal(err)
 	}
 	b, err = p.Settle(ctx, b.ID)
-	if err != nil {
-		t.Fatal(err)
+	if !errors.Is(err, ErrNeverArrived) {
+		t.Fatalf("a send that never arrived is said as %v", err)
 	}
 	if b.Step != store.StepDraft || b.Out() || b.Sent != nil || !b.SendAt.IsZero() {
 		t.Fatalf("a brief Ghost still has as a draft is %q, out %v, want open again", b.Step, b.Out())

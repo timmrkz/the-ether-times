@@ -514,7 +514,7 @@ func TestPickingAnotherChannelLeavesTheBuildMadeHereAtOnce(t *testing.T) {
 			f := &fakeBuilder{newest: c.newest}
 			u, _ := testUpdating(t, cs, false, c.own, c.own)
 			u.after = never
-			u.builder, u.github = f, &fakeGitHub{pulls: cs, newest: c.newest, what: github.Building}
+			u.builder, u.github = f, &fakeGitHub{pulls: cs, newest: c.newest, build: github.Build{What: github.Building}}
 			u.state.Commit, u.state.Here = running, true
 			cleanStaged(t, u)
 			if err := u.Follow(c.to); err != nil {

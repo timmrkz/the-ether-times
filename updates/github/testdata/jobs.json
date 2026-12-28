@@ -1,0 +1,23 @@
+{
+  "total_count": 3,
+  "jobs": [
+    {
+      "name": "which",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-18T13:41:54Z"
+    },
+    {
+      "name": "build",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-18T13:42:33Z"
+    },
+    {
+      "name": "tool",
+      "status": "completed",
+      "conclusion": "skipped",
+      "started_at": "2026-12-18T13:42:30Z"
+    }
+  ]
+}

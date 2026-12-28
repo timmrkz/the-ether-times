@@ -3,9 +3,11 @@ package research
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -1038,5 +1040,124 @@ func TestAnEarlierStoryIsReadWithoutTheOtherNewsBesideIt(t *testing.T) {
 	ran := StoriesRan(store.Brief{ID: "2026-12-15", Order: []string{"s"}, Stories: []store.Story{s}})
 	if len(ran) != 1 || !strings.Contains(ran[0].File, "Kleros voted.") || strings.Contains(ran[0].File, "fund") {
 		t.Errorf("the next story reads %+v, want the vote and not the fund", ran)
+	}
+}
+
+// A page may name one of the two a story is about and tell of somebody else:
+// what the FBI said of another group of hackers. Its facts keep that, and those
+// of a page that names both, anywhere in its text or its link, do not.
+func TestAFactKeepsWhomItsPageNeverNames(t *testing.T) {
+	t.Parallel()
+	it := store.Item{ID: "a", URL: "https://news.example/theft", Title: "FBI ties a theft to Facehawk",
+		Text: "The FBI ties the theft at an exchange to Facehawk, a group of hackers."}
+	s := store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}
+	read := pages{
+		"https://news.example/theft": {Text: it.Text, Links: []string{"https://news.example/other", "https://news.example/both", "https://news.example/far", "https://news.example/facehawk"}},
+		"https://news.example/other": {Title: "FBI on fake interviews", Text: "The FBI says Ravenjob ran the operation with fake job interviews."},
+		"https://news.example/both":  {Text: "The FBI says Facehawk is not the group of the fake interviews."},
+		"https://news.example/far": {Text: "The FBI says the machines of two directors were broken into.",
+			Whole: "The FBI says the machines of two directors were broken into. It was Facehawk."},
+		"https://news.example/facehawk": {Text: "The FBI says the servers kept a list of whom they had robbed."},
+	}
+	res, _ := about(t, s, []store.Item{it}, read, nil)
+	never := map[string][]string{}
+	for _, f := range res.Facts {
+		never[strings.TrimPrefix(f.Page, "https://news.example/")] = f.Unnamed
+	}
+	want := map[string][]string{"theft": nil, "other": {"Facehawk"}, "both": nil, "far": nil, "facehawk": nil}
+	if !maps.EqualFunc(never, want, slices.Equal[[]string]) {
+		t.Errorf("the pages never name %q, want %q", never, want)
+	}
+}
+
+// Who a story is about are the two its items write most, by every name of
+// each: not an account in small letters, nor the first word of a sentence.
+func TestWhomATextNeverNames(t *testing.T) {
+	t.Parallel()
+	const theft = "The FBI ties Facehawk to it. Facehawk hit Kraken, the FBI says."
+	vitalik := []string{"Buterin", "Vitalik", "Vitalik Buterin"}
+	for _, c := range []struct {
+		names, plain []string
+		told, text   string
+		want         []string
+	}{
+		{names: []string{"Kraken", "Facehawk", "FBI"}, told: theft, text: "A page on nobody.", want: []string{"Facehawk", "FBI"}},
+		{names: []string{"Kraken", "Facehawk", "FBI"}, told: theft, text: "The FBI on Facehawk."},
+		{names: []string{"CFTC Chair Selig", "CFTC"}, told: "CFTC Chair Selig", text: "The CFTC votes."},
+		{names: vitalik, told: "Funds by Vitalik Buterin", text: "Buterin paid it."},
+		{names: vitalik, told: "Funds by Vitalik Buterin", text: "It was Vitalik."},
+		{names: vitalik, told: "Funds by Vitalik Buterin", text: "A page on nobody.", want: []string{"Vitalik Buterin", "Buterin", "Vitalik"}},
+		{names: append([]string{"Codex"}, vitalik...), told: "Vitalik Buterin pays the Codex team", text: "It was Vitalik.", want: []string{"Codex"}},
+		{names: []string{"Titan", "titanbuilderxyz"}, told: "@titanbuilderxyz of Titan", text: "Titan earns."},
+		{names: []string{"dYdX"}, told: "Trades on dYdX", text: "A page on nobody.", want: []string{"dYdX"}},
+		{names: []string{"South Korean"}, told: "South Korean banks", text: "Banks of South Korea."},
+		{names: []string{"BlackRock"}, plain: []string{"Circle"}, told: "BlackRock and Circle open a fund", text: "BlackRock opens it.", want: []string{"Circle"}},
+		{plain: []string{"Curve"}, told: "Yields on Curve", text: "The curve bends.", want: []string{"Curve"}},
+		{plain: []string{"Active"}, told: "Active addresses rise. Active accounts too.", text: "A page on nobody."},
+		{told: "Markets fall", text: "A page on nobody."},
+	} {
+		if got := (subject{names: c.names, plain: c.plain}).missing(c.text, c.told); got == nil || !slices.Equal(got, c.want) {
+			t.Errorf("of %q and %q, %q never names %q, want %q", c.names, c.plain, c.text, got, c.want)
+		}
+	}
+}
+
+// A run reads no page again, so the facts of a story researched before the app
+// kept whom a page never names learn it from what was kept of the pages, with
+// every sentence the file has of them. A fact read since keeps what the whole
+// page said, and one whose page was not kept stays not known.
+func TestAnotherRunLearnsWhomTheOldPagesNeverName(t *testing.T) {
+	t.Parallel()
+	const at = "https://news.example/"
+	it := store.Item{ID: "a", URL: at + "theft", Title: "FBI ties a theft to Facehawk", Text: "The FBI ties the theft to Facehawk."}
+	found := &store.Research{Core: it.Title, Facts: []store.Fact{
+		{ID: 1, Quote: "The operation used malicious coding assignments.", Page: at + "other"},
+		{ID: 2, Quote: "The servers kept a list.", Page: at + "far"},
+		{ID: 3, Quote: "Facehawk kept it.", Page: at + "far"},
+		{ID: 4, Quote: "It ran for a year.", Page: at + "whole", Unnamed: []string{}},
+		{ID: 5, Quote: "It ended in May.", Page: at + "lost"},
+	}}
+	s := store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title, Research: found}
+	m := &model{plan: noPlan, narrow: keepAll, note: func(string) string { return `{"facts":[],"links":[],"note":"a page"}` }}
+	res, _, err := Run{Model: m.ask, Now: func() time.Time { return day }, Read: pages{it.URL: {Text: it.Text}}.read, Pages: func() []store.ResearchPage {
+		return []store.ResearchPage{{Link: at + "other", Text: "The FBI on Ravenjob."}, {Link: at + "far", Text: "The FBI on servers."}, {Link: at + "whole", Text: "The FBI on a year."}}
+	}}.Research(t.Context(), s, []store.Item{it})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]string{"other": {"Facehawk"}, "far": {}, "whole": {}, "lost": nil}
+	for _, f := range res.Facts {
+		page := strings.TrimPrefix(f.Page, at)
+		if w, ok := want[page]; ok && (!slices.Equal(f.Unnamed, w) || (f.Unnamed == nil) != (w == nil)) {
+			t.Errorf("the page %s never names %#v, want %#v", page, f.Unnamed, w)
+		}
+	}
+	if !stories.LentOf([]store.Item{it}, &res, "", nil).In("Facehawk used malicious coding assignments.") {
+		t.Error("the other group's assignments are still given to Facehawk")
+	}
+}
+
+// Two pages that say one fact leave out only whom both do, and a page nobody
+// knows that of settles nothing.
+func TestAFactOfTwoPagesLeavesOutWhomBothDo(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ a, b, want []string }{
+		{a: []string{"FBI", "Facehawk"}, b: []string{"Facehawk"}, want: []string{"Facehawk"}},
+		{a: []string{"Facehawk"}, b: []string{}, want: []string{}},
+		{a: []string{"Facehawk"}},
+		{b: []string{"Facehawk"}},
+	} {
+		s, items := story()
+		res := store.Research{Facts: []store.Fact{{ID: 1, Quote: "It ran for a year.", Page: "https://a.example", Unnamed: c.a}}}
+		st := newState(&res, s, items, nil, nil)
+		m := &model{narrow: func(string) string {
+			return `{"core":"c","background":"","drop":[],"same":[{"id":2,"as":1}],"sides":[],"maker":""}`
+		}}
+		if _, err := (Run{Model: m.ask}).narrow(t.Context(), st, []store.Fact{{ID: 2, Quote: "It lasted a year.", Page: "https://b.example", Unnamed: c.b}}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := res.Facts[0].Unnamed; len(res.Facts) != 1 || !slices.Equal(got, c.want) || (got == nil) != (c.want == nil) {
+			t.Errorf("of %#v and %#v the fact keeps %#v, want %#v", c.a, c.b, got, c.want)
+		}
 	}
 }

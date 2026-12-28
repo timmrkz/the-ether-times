@@ -16,20 +16,7 @@ import (
 // general are words a name may be made of that say nothing of which news
 // a page is about: nearly every page research reads holds one. A story
 // whose names are all general has no subject, and takes every page.
-var general = func() map[string]bool {
-	out := map[string]bool{}
-	for w := range strings.FieldsSeq(`
-		ethereum eth ether bitcoin btc crypto defi web3 ai us u.s usd eu uk u.k l1 l2 l2s tvl amm dao nft nfts stablecoin stablecoins
-		ethereumfndn token tokens bridge protocol network chain layer finance foundation labs builder wallet exchange market mainnet
-		january february march april may june july august september october november december
-		jan feb mar apr jun jul aug sep sept oct nov dec utc
-		monday tuesday wednesday thursday friday saturday sunday today day week month daily weekly monthly fully value
-		the this that and for with from now new why
-		update updated breaking alert exclusive`) {
-		out[w] = true
-	}
-	return out
-}()
+var general = stories.GeneralNames
 
 // subject is what a story is about, as names a text can be looked
 // through for: names are its own, see namesOf, and beside the others its
@@ -378,6 +365,71 @@ func (s subject) named(text string) bool {
 		slices.ContainsFunc(s.plain, func(term string) bool { return alone(text, term) > 0 })
 }
 
+// missing is whom told, the story's headline and items, writes most, the
+// aboutMost of them, and text never names. A headline names more than whom it is
+// about, a venue or a partner thanked, and that a page leaves one of those out
+// says nothing. Nor does one that leaves out an account in small letters,
+// @titanbuilderxyz, which news calls by its name, or the word a headline opens
+// with, "Active addresses". A name and its parts are one: a page that says Buterin
+// names Vitalik Buterin. It is never nil, see store.Fact.Unnamed.
+func (s subject) missing(text, told string) []string {
+	var all []whom
+	count := func(text, name string) int {
+		if slices.Contains(s.names, name) {
+			return mentioned(text, name)
+		}
+		return alone(text, name)
+	}
+	terms := slices.Compact(slices.Sorted(slices.Values(slices.Concat(s.names, s.plain))))
+	slices.SortStableFunc(terms, func(a, b string) int { return cmp.Compare(len(b), len(a)) })
+	for _, name := range terms {
+		i := slices.IndexFunc(all, func(a whom) bool { return names(a.names[0], name) })
+		if i < 0 {
+			if name == strings.ToLower(name) || opens(told, name) {
+				continue
+			}
+			i = len(all)
+			all = append(all, whom{})
+		}
+		all[i].names = append(all[i].names, name)
+		all[i].told = max(all[i].told, count(told, name))
+	}
+	slices.SortStableFunc(all, func(a, b whom) int { return cmp.Compare(b.told, a.told) })
+	out := []string{}
+	for _, a := range all[:min(len(all), aboutMost)] {
+		if !slices.ContainsFunc(a.names, func(name string) bool { return count(text, name) > 0 }) {
+			out = append(out, a.names...)
+		}
+	}
+	return out
+}
+
+// whom is one a story is about, by every name of it, the longest first, and how
+// often the story writes the one it writes most.
+type whom struct {
+	names []string
+	told  int
+}
+
+// opens says name is one word with a capital at its front alone, which text
+// writes only where a sentence begins, so nothing tells it from any other word.
+func opens(text, name string) bool {
+	r, size := utf8.DecodeRuneInString(name)
+	if !unicode.IsUpper(r) || name[size:] != strings.ToLower(name[size:]) || strings.Contains(name, " ") {
+		return false
+	}
+	fields := strings.Fields(text)
+	for i := 1; i < len(fields); i++ {
+		if last, _ := utf8.DecodeLastRuneInString(fields[i-1]); bareWord(fields[i]) == name && (last == ',' || unicode.IsLetter(last) || unicode.IsDigit(last)) {
+			return false
+		}
+	}
+	return true
+}
+
+// aboutMost is how many names a story is taken to be about, see missing.
+const aboutMost = 2
+
 // mentioned is how often text names term, or one of what term names many
 // of, a headline's "Tokenized Stocks" one stock on a page, or the land of
 // a people, the Russian Duma's Russia and South Korean banks' South Korea.
@@ -670,16 +722,7 @@ func properNames(text string) map[string]bool {
 	out := map[string]bool{}
 	for line := range strings.Lines(text) {
 		fields := strings.Fields(line)
-		up, letters := 0, 0
-		for _, w := range fields {
-			if r, _ := utf8.DecodeRuneInString(bareWord(w)); unicode.IsLetter(r) {
-				letters++
-				if unicode.IsUpper(r) {
-					up++
-				}
-			}
-		}
-		if letters > 3 && up*10 > letters*6 {
+		if headlined(fields) {
 			continue
 		}
 		first := true

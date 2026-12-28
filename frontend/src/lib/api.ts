@@ -853,6 +853,13 @@ export interface UpdateState {
   // The newest commit of the channel followed when its build has not come
   // yet, empty when the build is the newest.
   building: string;
+  // How long the build in building still takes, about: the seconds, how
+  // much of it is done, 0 up to but never 1, and why it is slow: waiting
+  // for a Mac at GitHub or for llama, llama-server compiled before it,
+  // either of which the seconds are then counted from, or late, which
+  // takes the seconds at least. Nothing while none is built or GitHub does not say. See
+  // updates/github/left.go.
+  left?: { seconds: number; share: number; slow: "" | "waiting" | "llama" | "late" } | null;
   // The newest commit of the channel followed when its build ended
   // without one, empty when there is none and while a commit is built.
   failed: string;
@@ -1862,8 +1869,16 @@ export function onDamaged(fn: (text: string) => void): () => void {
   return Events.On("damaged", (ev) => fn(String(ev.data)));
 }
 
-// A brief whose email Ghost stopped after it took the send, in the words
-// of its toast, see follow in briefing.go.
+// What Ghost did with a send that the user would not see otherwise, in the
+// words of its toast: an email it stopped, or a send it never got, see
+// settle in briefing.go.
 export function onSendStopped(fn: (text: string) => void): () => void {
   return Events.On("send-stopped", (ev) => fn(String(ev.data)));
+}
+
+// How a send goes on that is held up and has not failed, in the words of
+// its toast: Publish trying again by itself, or a brief Ghost turns out to
+// have, see tryingAgain and settle in briefing.go.
+export function onSendNews(fn: (text: string) => void): () => void {
+  return Events.On("send-news", (ev) => fn(String(ev.data)));
 }

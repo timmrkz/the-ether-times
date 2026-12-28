@@ -85,6 +85,20 @@ func (r *Review) Redrafted(brief, id string, round int, asked string) error {
 	}, strings.TrimSpace(asked))
 }
 
+// CaughtUp shows the round of drafts the app wrote of a story that moved on
+// after its research, see stories.Outgrown: the app's own act, which Z takes
+// back to the drafts before. The story keeps its place, and one Tim marked done
+// or chose the words of meanwhile keeps what it shows too, so nothing changes
+// under his hand. Write gives it the new facts then.
+func (r *Review) CaughtUp(brief, id string, round int) error {
+	return r.landing(brief, id, store.ActAutoRedraft, func(_ *store.Brief, s *store.Story) (mark, mark, error) {
+		if s.Done || stories.Tended(s) {
+			return mark{}, mark{}, nil
+		}
+		return shown(s, round)
+	})
+}
+
 // ErrCardChanged is a polish of words Tim changed while it was written.
 var ErrCardChanged = errors.New("you changed the card while it was being polished, so your words stay. Press Polish again to polish them")
 

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { api, type UpdateState } from "./api";
-import { buildName, updatesDot, standing, Updates } from "./updates.svelte";
+import { buildName, buildShare, updatesDot, standing, Updates } from "./updates.svelte";
 
 const at = (u: Partial<UpdateState>): UpdateState => ({
   version: "0.3.0-pr400.102dc91",
@@ -178,6 +178,15 @@ describe("the line under the build", () => {
     ["a newer commit building", { building: "0123456789", checked: justNow }, {}, "A newer commit is being built", "0123456. This is the build before it, the newest of PR #400 so far. Checked just now."],
     ["the newest commit's build failed", { failed: "0123456789", checked: justNow }, {}, "The build of 0123456 failed", "This is the build before it, the newest of PR #400 that was built. Checked just now."],
     ["the newest commit's build failed, in conflict", { failed: "0123456789", channels: inConflict }, {}, "The build of 0123456 failed", "This is the build before it, the newest of PR #400 that was built."],
+    ["a newer commit building, with minutes left", { building: "0123456789", left: { seconds: 230, share: 0.36, slow: "" }, checked: justNow }, {}, "A newer commit is being built", "0123456. About 4 minutes left. This is the build before it, the newest of PR #400 so far. Checked just now."],
+    ["a newer commit building, with a minute left", { building: "0123456789", left: { seconds: 70, share: 0.8, slow: "" } }, {}, "A newer commit is being built", "0123456. About a minute left. This is the build before it, the newest of PR #400 so far."],
+    ["a newer commit building, with seconds left", { building: "0123456789", left: { seconds: 0, share: 0.99, slow: "" } }, {}, "A newer commit is being built", "0123456. Less than a minute left. This is the build before it, the newest of PR #400 so far."],
+    ["a newer commit no Mac has begun", { building: "0123456789", left: { seconds: 335, share: 0.07, slow: "waiting" } }, {}, "A newer commit is being built", "0123456. Waiting for a Mac at GitHub, then about 6 minutes. This is the build before it, the newest of PR #400 so far."],
+    ["a newer commit building for longer than usual", { building: "0123456789", left: { seconds: 105, share: 0.71, slow: "late" } }, {}, "A newer commit is being built", "0123456. Longer than usual, at least 2 more minutes. This is the build before it, the newest of PR #400 so far."],
+    ["a newer commit published for longer than usual", { building: "0123456789", left: { seconds: 0, share: 0.99, slow: "late" } }, {}, "A newer commit is being built", "0123456. Longer than usual. This is the build before it, the newest of PR #400 so far."],
+    ["a newer commit waiting for llama-server", { building: "0123456789", left: { seconds: 335, share: 0.07, slow: "llama" } }, {}, "A newer commit is being built", "0123456. llama-server is built first, then about 6 minutes. This is the build before it, the newest of PR #400 so far."],
+    ["ready with a newer commit building, with minutes left", { phase: "ready", next: "0.3.0-pr400.abcdef0", building: "0123456789", left: { seconds: 230, share: 0.36, slow: "" } }, {}, "A newer build is ready", "0.3.0-pr400.abcdef0. Relaunch to finish updating, or it goes in when you quit. 0123456 is being built. About 4 minutes left."],
+    ["its first build being built, with minutes left", { channels: noBuild, building: "abcdef0123", left: { seconds: 230, share: 0.36, slow: "" } }, {}, "Its first build is being built", "abcdef0. About 4 minutes left. PR #400 has no build yet."],
     ["up to date in conflict", { channels: inConflict }, {}, "Up to date", "This is the newest build of PR #400. It conflicts with main, so CI has not tested it."],
     ["up to date", { follows: "main", channel: "main" }, {}, "Up to date", "This is the newest build of Branch main."],
     ["merged", { phase: "gone", gone: "pr-400", ended: "merged" }, {}, "PR #400 is merged", "Nothing downloads until you choose what to follow next."],
@@ -250,3 +259,22 @@ describe("the line under the build", () => {
 
 // Relaunch waits for the work the Go side says it waits for, and not for
 // research, which the app starts again by itself once it opens again.
+
+// The rule along the foot of Check fills as far as GitHub's build is. A
+// Check pressed meanwhile leaves it where it is, and a newer build that is
+// ready, or builds made on this Mac, have none of it.
+describe("how far GitHub's build is, on the rule of Check", () => {
+  const building: Partial<UpdateState> = { building: "0123456789", left: { seconds: 230, share: 0.36, slow: "" } };
+  const cases: [string, Partial<UpdateState>, number][] = [
+    ["while it is built", building, 0.36],
+    ["while Check looks", { ...building, phase: "checking" }, 0.36],
+    ["with an older build ready", { ...building, phase: "ready" }, -1],
+    ["with builds made on this Mac", { ...building, mode: "build" }, -1],
+    ["when GitHub does not say when it began", { building: "0123456789", left: null }, -1],
+    ["up to date", {}, -1],
+  ];
+  for (const [name, u, want] of cases) {
+    test(`${name}: ${want}`, () => expect(buildShare(at(u))).toBe(want));
+  }
+  test("before anything is known: none", () => expect(buildShare(null)).toBe(-1));
+});

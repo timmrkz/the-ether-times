@@ -612,10 +612,17 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 // work on the stories ran through, see review.AutoQueue. A story in
 // Queued goes along for istore.FreshDays, so the app looks that many briefs
 // back for an act on an item before it queues one. A story the app takes into the
-// brief is researched and drafted, see tookIn.
+// brief is researched and drafted, see tookIn, and one there that moved on
+// after its research is researched again, see catchUp.
 func (s *EtherTimes) afterCollect(brief string) (review.Queued, error) {
 	q, err := s.review.AutoQueue(brief, istore.FreshDays)
-	return q, errors.Join(err, s.tookIn(brief, q.Brief))
+	err = errors.Join(err, s.tookIn(brief, q.Brief))
+	t, stood := s.review.Today(brief)
+	if stood == nil {
+		s.arrived(t)
+		s.catchUp(t, t.InBrief)
+	}
+	return q, errors.Join(err, stood)
 }
 
 // bookmarked takes the stories with a post Tim bookmarked on X into

@@ -96,6 +96,12 @@ type state struct {
 	// titles are the titles of the pages read in this run, by link, which
 	// a fact may name the subject of a note's question in, see about.
 	titles map[string]string
+	// unnamed is who the story is about that each of them never names, see
+	// store.Fact.Unnamed.
+	unnamed map[string][]string
+	// said is the headline and the items as they are, whole, which says whom
+	// the story is about most, see subject.missing.
+	said string
 	// noteTried is the note last read in this run, split or tried and
 	// failed, once noteRead, so a note the model could not split is not
 	// asked about each turn.
@@ -180,7 +186,7 @@ const maxFrontier = 100
 // or closed by pages that gave nothing open again, which nobody could ask
 // again before, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string, written usage) *state {
-	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
+	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, unnamed: map[string][]string{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
 	st.from, st.note = items, s.Note
 	st.lastFact = lastNamed(res)
 	for _, w := range stories.Terms(st.news()) {
@@ -266,6 +272,7 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 			st.lead(store.Lead{Link: l, Why: whyLinked, From: clean(it.URL), Step: 1})
 		}
 	}
+	st.said = s.Headline + "\n" + text.String()
 	st.subject = subjectIn(s.Headline, items, text.String(), st.core != "", written)
 	return st
 }
@@ -790,7 +797,8 @@ func (st *state) setNote(text string, qs []noteQuestion) int {
 // stories.HackQuestion, and for the one of Ethereum's share, Ethereum,
 // see stories.ShareQuestion, and for the one of the story's reason, only a
 // fact its page gives as one. One that asks how much is answered by no fact
-// without a number, see countless. A question with no subject takes every
+// without a number, see countless, and one that asks which of them by none
+// without a name, see nameless. A question with no subject takes every
 // other fact.
 func (st *state) about(f store.Fact, q store.Question) bool {
 	if q.Reason {
@@ -802,7 +810,7 @@ func (st *state) about(f store.Fact, q store.Question) bool {
 	if stories.AsksShare(q.Text) {
 		return names(f.Quote+"\n"+st.titles[f.Page], "Ethereum")
 	}
-	if countless(q.Text, f) {
+	if countless(q.Text, f) || nameless(q.Text, f, st.written) {
 		return false
 	}
 	if len(q.Subject) == 0 {
@@ -956,6 +964,51 @@ func (st *state) named(lead store.Lead, page Page) bool {
 		}
 		return subjectOfTerms(termsOf(q), st.written).in(page.Title, lead.Link, page.Text)
 	})
+}
+
+// factOf is the sentence quote of the page at link as a fact, with whom that
+// page never names, see store.Fact.Unnamed.
+func (st *state) factOf(link, quote string) store.Fact {
+	return store.Fact{Quote: quote, Page: link, Kind: KindOf(link), Unnamed: st.unnamed[link]}
+}
+
+// neverNamed is who the story is about that page, the one at link, never names,
+// in all of its text. A page named one of them and is read as about the story:
+// news of what the FBI said of another group than the story's was.
+func (st *state) neverNamed(link string, page Page) []string {
+	return st.subjectOn(link).missing(page.Title+"\n"+link+"\n"+cmp.Or(page.Whole, page.Text), st.said)
+}
+
+// recall has every fact kept before store.Fact.Unnamed was, or whose page gave
+// none, say whom its page never names, by pages, what was kept of the pages the
+// story's runs read: no run reads a page again. They hold what the model was
+// shown of a page, so every sentence of it in the file is read with them.
+func (st *state) recall(pages []store.ResearchPage) {
+	kept := map[string]Page{}
+	for _, p := range pages {
+		kept[p.Link] = Page{Title: p.Title, Text: p.Text}
+	}
+	for _, f := range st.res.Facts {
+		if p, ok := kept[f.Page]; ok {
+			p.Text += "\n" + f.Before + "\n" + f.Quote
+			kept[f.Page] = p
+		}
+	}
+	for i := range st.res.Facts {
+		f := &st.res.Facts[i]
+		if p, ok := kept[f.Page]; ok && f.Unnamed == nil {
+			f.Unnamed = st.neverNamed(f.Page, p)
+		}
+	}
+}
+
+// neither is whom two pages that say one fact both leave out, nil where that is
+// not known of one.
+func neither(a, b []string) []string {
+	if a == nil || b == nil {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(a), func(name string) bool { return !slices.Contains(b, name) })
 }
 
 // undated is text, which the model wrote of the file, without a day it gave to

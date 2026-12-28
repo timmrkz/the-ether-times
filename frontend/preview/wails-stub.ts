@@ -1778,6 +1778,14 @@ const updNow = () => {
     gone: gone ? "pr-1" : "",
     // ?unbuilt: a push to the channel whose build has not come yet.
     building: location.search.includes("unbuilt") ? "6ceea6d1f2a3" : "",
+    // How long it still takes: ?unbuilt=waiting for a Mac, ?unbuilt=late.
+    left: location.search.includes("unbuilt=waiting")
+      ? { seconds: 335, share: 0.07, slow: "waiting" }
+      : location.search.includes("unbuilt=late")
+        ? { seconds: 105, share: 0.71, slow: "late" }
+        : location.search.includes("unbuilt")
+          ? { seconds: 230, share: 0.36, slow: "" }
+          : null,
     // ?buildfailed: the newest commit of the channel has no build.
     failed: location.search.includes("buildfailed") ? "6ceea6d1f2a3" : "",
     // A channel gone is the phase gone, whatever else, the way settle in

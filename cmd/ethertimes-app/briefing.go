@@ -523,6 +523,7 @@ func (s *EtherTimes) StopStory(id string) error {
 		return err
 	}
 	s.researchAsked.first(brief + "/" + id)
+	s.researchAsked.first(outgrown(brief, id))
 	if s.redrafts.stop(brief, id) {
 		theLog.line(zerolog.InfoLevel, "today").Msg("the work on a story was stopped by hand")
 	}
@@ -553,21 +554,22 @@ func (s *EtherTimes) Retitle(brief, title string) error {
 // afterAct researches what an act took into the brief and drafts it
 // from what it found, see takenIn: a story with no drafts, by the rule of
 // stories.ToDraft, read from Today as the act left it. A story Write or
-// Research works on now is left to it. The work shows on the story, not
-// on Collect, since no collection runs.
+// Research works on now is left to it. One the act took in that moved on after
+// its research is researched again, see catchUp. The work shows on the story,
+// not on Collect, since no collection runs.
 func (s *EtherTimes) afterAct(t review.Today) {
 	// Work on a story removed ends, and a story Undo brings back is
 	// researched again once it is in the brief. A story that only moved
 	// keeps its work, see redrafts.gone, but for the app's own research
 	// of a story it took in, which Rejected ends, see redrafts.rejected.
 	for _, id := range s.redrafts.gone(t.Brief, func(id string) bool { return onToday(t, id) }) {
-		s.researchAsked.forget(t.Brief + "/" + id)
+		s.askAgain(t.Brief, id)
 		theLog.line(zerolog.InfoLevel, "research").Msg("the work on a story ended, as the story was removed")
 	}
 	for _, id := range s.redrafts.rejected(t.Brief, func(id string) bool {
 		return slices.ContainsFunc(t.LeftOut, func(r review.Row) bool { return r.ID == id })
 	}) {
-		s.researchAsked.forget(t.Brief + "/" + id)
+		s.askAgain(t.Brief, id)
 		theLog.line(zerolog.InfoLevel, "research").Msg("the research the app started by itself ended, as its story was rejected")
 	}
 	// A story of the app's own that Z brought back is researched as the
@@ -588,6 +590,7 @@ func (s *EtherTimes) afterAct(t review.Today) {
 	if len(picks) > 0 {
 		s.takenIn(t.Brief, picks, true)
 	}
+	s.catchUp(t, s.arrived(t))
 }
 
 // Preview is the brief as Preview shows it, the email itself, and starts
@@ -826,12 +829,30 @@ func (s *EtherTimes) publisher() *publish.Publisher {
 					theLog.line(zerolog.WarnLevel, "brief").Err(err).Msg("the post of a test email could not be removed from Ghost")
 				}}
 		}
-		s.publishing = &publish.Publisher{Store: s.store.data, Service: s.service, Networks: s.networks, Posted: s.previewChanged}
+		s.publishing = &publish.Publisher{Store: s.store.data, Service: s.service, Networks: s.networks, Posted: s.previewChanged, After: s.after, Trying: s.tryingAgain}
 		if s.budgets != nil {
 			s.publishing.Budgets = func(api string) publish.Budget { return s.budgets.Of(api) }
 		}
 	})
 	return s.publishing
+}
+
+// after is the wait before Ghost is asked once more, see EtherTimes.again.
+func (s *EtherTimes) after(wait time.Duration) <-chan time.Time {
+	if s.again != nil {
+		return s.again(wait)
+	}
+	return time.After(wait)
+}
+
+// tryingAgain logs why a try of Publish failed that is made again by
+// itself, and says so in a toast after the first, since Publishing then
+// stands on the button for longer than ever.
+func (s *EtherTimes) tryingAgain(failed int, why error) {
+	theLog.line(zerolog.WarnLevel, "brief").Int("failed", failed).Err(why).Msg("Ghost did not answer Publish, which tries again")
+	if failed == 1 {
+		sendNewsEvent.to(s.tell, "Ghost is not answering for the moment. Publish tries again by itself for up to two minutes, and never sends the brief twice.")
+	}
 }
 
 // sent is how a publishing act ended: the preview after it, or why it
@@ -928,9 +949,13 @@ func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 		b, err := s.publisher().Send(ctx, id, when, version)
 		if err == nil {
 			s.shareAfter(b)
-			if b.Step == istore.StepSending {
-				go s.follow(b.ID)
-			}
+		} else {
+			b, _ = s.store.data.Brief(id)
+		}
+		// On its way, or asked for with no answer from Ghost, which leaves
+		// open whether it is.
+		if b.Step == istore.StepSending && !b.Stopped {
+			go s.follow(id)
 		}
 		return err
 	})
@@ -985,17 +1010,33 @@ func (s *EtherTimes) settleSoon(ids []string) {
 // email is out, each time after twice the wait, up to a quarter of an
 // hour: Ghost hands the email over after it answered the send, and Today
 // would say Sending until it was opened again. After that, Today asks as
-// it is opened.
+// it is opened. A send Ghost gave no answer to is asked after every ten
+// minutes for a day, as Publish said, and once Ghost turns out to have
+// taken it, its threads are posted as Publish would have done.
 func (s *EtherTimes) follow(id string) {
-	again := s.again
-	if again == nil {
-		again = time.After
-	}
-	for wait := 2 * time.Second; wait < 10*time.Minute; wait *= 2 {
-		<-again(wait)
+	const most = 10 * time.Minute
+	b, err := s.store.data.Brief(id)
+	open := err == nil && !b.Asked.IsZero()
+	wait := 2 * time.Second
+	for range 24 * time.Hour / most {
+		<-s.after(wait)
 		s.settle([]string{id})
-		if b, err := s.store.data.Brief(id); err != nil || b.Step != istore.StepSending || b.Stopped {
+		b, err := s.store.data.Brief(id)
+		if err != nil {
 			return
+		}
+		if open && b.Asked.IsZero() && b.Out() {
+			open = false
+			s.shareAfter(b)
+		}
+		if b.Step != istore.StepSending || b.Stopped {
+			return
+		}
+		if wait *= 2; wait > most {
+			if !open {
+				return
+			}
+			wait = most
 		}
 	}
 }
@@ -1021,11 +1062,22 @@ func (s *EtherTimes) settle(ids []string) {
 			}
 			continue
 		}
+		if errors.Is(err, publish.ErrNeverArrived) {
+			theLog.line(zerolog.WarnLevel, "brief").Msg("Ghost never got a brief, which is open again")
+			sendStoppedEvent.to(s.tell, "Ghost never got the brief, so it did not go out, and nobody got an email. Press Publish to send it.")
+			changed = true
+			continue
+		}
 		if err != nil {
 			theLog.line(zerolog.WarnLevel, "brief").Err(err).Msg("how a brief stands in Ghost could not be read")
 		}
 		if now.ID == "" {
 			continue
+		}
+		if !was.Asked.IsZero() && now.Asked.IsZero() && now.Out() {
+			theLog.line(zerolog.InfoLevel, "brief").Str("step", now.Step).Msg("Ghost had taken a brief it gave no answer to")
+			sendNewsEvent.to(s.tell, "Ghost did take the brief after all. It goes out once, and there is nothing left to press.")
+			changed = true
 		}
 		changed = changed || now.Step != was.Step || now.Link != was.Link || now.Stopped != was.Stopped
 	}
