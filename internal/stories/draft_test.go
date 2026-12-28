@@ -274,7 +274,9 @@ func TestTheDraftsAfterResearchFollowTheNote(t *testing.T) {
 	}
 	// Write always sends the note, so the drafts written for it say nothing of
 	// how they should change, and one he changed since does.
-	for asked, shown := range map[string]bool{note: false, note + " Shorter": true} {
+	// In this order: the round the second writes is of another note than the first's.
+	for i, asked := range []string{note, note + " Shorter"} {
+		shown := i == 1
 		if err := st.UpdateBrief(id, func(b *store.Brief) error {
 			s := &b.Stories[0]
 			s.Round++
