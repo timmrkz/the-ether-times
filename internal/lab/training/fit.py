@@ -12,11 +12,16 @@ import gemma
 import mlx.core as mx
 import mlx.nn as nn
 import mlx.optimizers as optim
+import numpy as np
 from mlx.utils import tree_flatten
 from mlx_lm.models import gemma4_text
 
 RANK = 8
-ANSWER = 768
+# About a draft, its headline and its blurb.
+ANSWER = 256
+# The lessons that say how the memory grows, all shorter than others have
+# trained this model with on a Mac.
+SMALL = (512, 1024, 2048)
 GB = 1e9
 
 
@@ -90,7 +95,7 @@ def lesson(model, c, length, times):
     off the model was each time."""
     mx.random.seed(length)
     words = mx.random.randint(1000, c.vocab_size - 1000, (1, length + 1))
-    answer = min(ANSWER, length // 4)
+    answer = min(ANSWER, length // 2)
     step = nn.value_and_grad(model, lambda m: missed(m, words, answer, c.final_logit_softcapping))
     opt = optim.Adam(learning_rate=1e-3)
     mx.clear_cache()
@@ -104,6 +109,16 @@ def lesson(model, c, length, times):
         took.append(time.perf_counter() - began)
         off.append(loss.item())
     return {"length": length, "gb": mx.get_peak_memory() / GB, "seconds": min(took), "off": off}
+
+
+def foresee(gb, length):
+    """What a lesson of length takes, from what the small ones took. What is
+    kept of each word grows with the length, and what each word looks at in
+    every other with its square."""
+    square, line, base = np.polyfit(SMALL, gb, 2)
+    if square < 0:
+        square, (line, base) = 0, np.polyfit(SMALL, gb, 1)
+    return float(max(gb[-1], square * length**2 + line * length + base))
 
 
 def main():
@@ -126,14 +141,12 @@ def main():
         "loading": time.perf_counter() - began,
         "learns": sum(v.size for _, v in tree_flatten(model.trainable_parameters())),
     }
-    # Two short lessons say how the memory grows, so one that would not fit
-    # is never begun.
-    small = [lesson(model, c, n, 1) for n in (256, 768)]
-    grows = (small[1]["gb"] - small[0]["gb"]) / 512
-    said["foreseen"] = small[1]["gb"] + max(0, grows) * (a.length - 768)
-    if room and said["foreseen"] > 0.97 * room:
-        print(json.dumps(said))
-        return
+    if a.length > SMALL[-1]:
+        said["foreseen"] = foresee([lesson(model, c, n, 1)["gb"] for n in SMALL], a.length)
+        # One that would not fit is never begun.
+        if room and said["foreseen"] > 0.97 * room:
+            print(json.dumps(said))
+            return
     said["lesson"] = lesson(model, c, a.length, 3)
     print(json.dumps(said))
 

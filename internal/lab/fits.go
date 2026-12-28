@@ -21,7 +21,7 @@ var fits = Test{
 	Does:  "Teaches the language model lessons of 7 lengths, made of random words, and measures the memory and the time each takes. Nothing it learns is kept. Please start nothing else in the app while it runs, since the model is taken out of the app's hands for it.",
 	Costs: "Costs nothing. The first run loads about 90 MB.", Seconds: 80,
 	Says: Words{Told: "Fits", Whole: "Too big"}, Head: "Memory and time",
-	Means: "Fits is a lesson that was learned within the memory macOS gives to the graphics chip. Too big is one that would have gone past it, worked out from two short lessons, so it was never begun. What the app reads to write a story is about 6,500 tokens long at the middle.",
+	Means: "Fits is a lesson that was learned within the memory macOS gives to the graphics chip. Too big is one that would have gone past it, worked out from three short lessons, so it was never begun. What the app reads to write a story is about 6,500 tokens long at the middle.",
 	Cases: lengths(512, 1024, 2048, 3072, 4096, 6144, 8192),
 	Try:   tryFits,
 }
