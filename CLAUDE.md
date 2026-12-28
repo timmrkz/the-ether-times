@@ -671,8 +671,12 @@ messages, pull request text, code comments and chat replies.
   restart, a removed row offers itself back, and a narrow window scrolls
   the table under its first column. One tab holds one list, in every page
   with more than one, `Tabs.svelte`, never one under the other on a long
-  page, as the user asked on 24 December 2026. A kind clicked, `KindPill.svelte`,
-  shows that kind alone, the keys are `lib/pagekey.ts`, a search emptied puts
+  page, as the user asked on 24 December 2026. In a column that holds one of
+  a few values, a kind, a health, an answer, a value clicked,
+  `ValuePill.svelte`, shows the rows that say it alone, `health:paused` in
+  the search, two columns at once too, and such a column sorts by the words
+  it shows, so the same stand together, as the user asked on 28 December
+  2026. The keys are `lib/pagekey.ts`, a search emptied puts
   the list back where it stood, `lib/keepscroll.svelte.ts`, and the field
   that takes a paste of links is `AddField.svelte`. What one page
   needs goes into the table, never into a copy: `table.test.ts` fails on

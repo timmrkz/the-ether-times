@@ -5,14 +5,28 @@
   // run the line beside the button says how long it takes and what it costs,
   // and a press while it runs stops it and keeps what was tried. A tab for each test, what came of its
   // cases as each ends, and nothing here changes a story. A build without
-  // tests has no such page, see cmd/ethertimes-app/laboratory.go.
+  // tests has no such page. The field finds a case, and a click on what
+  // came of one shows all it came of, as in every table. For the rest, see cmd/ethertimes-app/laboratory.go.
   import Run from "../components/Run.svelte";
+  import SearchField from "../components/SearchField.svelte";
   import Table from "../components/Table.svelte";
   import Tabs from "../components/Tabs.svelte";
-  import { cameSaid, columns, summary } from "../lib/laboratory";
+  import ValuePill from "../components/ValuePill.svelte";
+  import { cameSaid, columns, shownCases, summary } from "../lib/laboratory";
   import { laboratory } from "../lib/laboratory.svelte";
+  import { widened } from "../lib/narrow";
+  import { pageKey } from "../lib/pagekey";
   import { shows } from "../lib/shows";
   import { Sorting } from "../lib/sorting.svelte";
+
+  let here = $state<HTMLElement>();
+  let search = $state<HTMLInputElement>();
+  let typed = $state("");
+  // Another test has words of its own for what came of a case.
+  function show(key: string) {
+    laboratory.tab = key;
+    typed = widened(typed);
+  }
 
   const now = $derived(laboratory.now);
   const test = $derived(now?.tests.find((t) => t.key === laboratory.tab) ?? now?.tests[0]);
@@ -20,11 +34,14 @@
   $effect(() => shows("laboratory tab", test?.key ?? "none"));
 </script>
 
-<section class="page listing" aria-label="Laboratory">
+<svelte:window onkeydown={(e) => (typed = pageKey(e, { here, field: search, typed }))} />
+
+<section class="page listing" aria-label="Laboratory" bind:this={here}>
   {#if now && test && laboratory.view}
     {@const view = laboratory.view}
     <div class="bar">
-      <span class="tabs"><Tabs tabs={now.tests.map((t) => ({ value: t.key, label: t.tab, count: t.came.length }))} value={test.key} onpick={(key) => (laboratory.tab = key)} /></span>
+      <span class="tabs"><Tabs tabs={now.tests.map((t) => ({ value: t.key, label: t.tab, count: t.came.length }))} value={test.key} onpick={show} /></span>
+      <span class="field"><SearchField framed bind:value={typed} bind:field={search} aria-label="Find a story" placeholder="Find a story" autocomplete="off" /></span>
       <Run {view} onpress={() => laboratory.press()} line>{view.status}</Run>
       <Run {view} onpress={() => laboratory.press()}>{view.button}</Run>
     </div>
@@ -36,12 +53,12 @@
         {#if now.error}<p class="bad" role="alert">{now.error}</p>{/if}
       </div>
       {#if test.came.length}
-        <Table columns={columns(test)} rows={test.came} keyOf={(o) => o.no} of={(o) => `case ${o.no}`} {sorting} left={() => undefined} says={`${test.means} Failed is work that went wrong.`} tall>
+        <Table columns={columns(test)} rows={shownCases(test, typed)} keyOf={(o) => o.no} of={(o) => `case ${o.no}`} {sorting} left={() => undefined} says={`${test.means} Failed is work that went wrong.`} tall>
           {#snippet room()}{/snippet}
           {#snippet acts()}{/snippet}
           {#snippet cells(o)}
             <td class="name"><span class="lines words" data-private>{o.headline}</span></td>
-            <td class:good={o.came === "told"} class:bad={o.came === "failed"} class:muted={o.came === "whole" || o.came === "gone"}>{cameSaid(test, o.came)}</td>
+            <td class:good={o.came === "told"} class:bad={o.came === "failed"} class:muted={o.came === "whole" || o.came === "gone"}><ValuePill of="came" value={cameSaid(test, o.came)} bind:typed /></td>
             <td class="muted"><span class="lines" data-private>{o.why || o.said || "—"}</span></td>
             <td class="n num">{Math.round(o.ms / 1000)}</td>
           {/snippet}

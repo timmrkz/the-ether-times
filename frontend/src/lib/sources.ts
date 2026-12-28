@@ -3,7 +3,7 @@
 
 import type { Collecting, SourceFinding, SourcePlaces, SourceRow, SourcesPage } from "./api";
 import { clock } from "./collecting";
-import { asked } from "./kindsearch";
+import { asked, says, type Values } from "./narrow";
 import { timeOf, type Column } from "./table";
 
 // Money comes in millionths of a dollar and is said in cents, $13.40. A
@@ -36,19 +36,20 @@ export type Tab = "sources" | "suggested" | "failing" | "wires" | "retired";
 const readForStories = (r: SourceRow) => r.state === "active" || r.state === "probation" || r.state === "paused";
 
 // The rows of a tab whose name, kind or address holds what was typed,
-// of the kind asked for, or whose address is the one what was typed
+// of the kind and the health asked for, or whose address is the one what was typed
 // names, address, as Go writes it, see SourceAddress in sources.go, so a
 // link pasted from twitter.com or with a share's ?s= finds its account.
 // Which source is under Failing or Suggested is Go's to say, look,
 // state and costly, so this only filters. Suggested holds what the app
 // found, to add or remove, and the paid sources it suggests removing.
 export function shown(rows: SourceRow[], tab: Tab, typed: string, address = ""): SourceRow[] {
-  const { kind, words: q } = asked(typed);
+  const of = asked(typed);
+  const q = of.words;
   const at = address.toLowerCase();
   return rows.filter(
     (r) =>
       (tab === "sources" ? readForStories(r) : tab === "suggested" ? r.state === "suggested" || r.costly : tab === "retired" ? r.state === "retired" : tab === "wires" ? r.state === "wire" : r.look) &&
-      (!kind || r.kind.toLowerCase() === kind) &&
+      says(of, values, r) &&
       (!q || r.name.toLowerCase().includes(q) || r.kind.toLowerCase().includes(q) || r.address.toLowerCase().includes(q) || (at !== "" && r.address.toLowerCase() === at)),
   );
 }
@@ -162,9 +163,20 @@ export function actSaid(act: LifeAct, briefs: number): string {
   }[act];
 }
 
+// The health of a source as a click on it asks for it and as Health sorts
+// it: what its row says, but one word for every site that some places
+// failed of, 2 failed or 5 failed.
+export function healthOf(r: SourceRow): string {
+  const { words } = standing(r);
+  return r.health === "some" && words === r.says ? "Some failed" : words;
+}
+
 // How bad a source's health is, the worst the most, so Health sorted
 // from the most puts what needs a look on top.
 const badness: Record<SourceRow["health"], number> = { bad: 4, some: 3, wait: 2, new: 1, good: 0 };
+
+// What a search can ask for of a source, see lib/narrow.ts.
+const values: Values<SourceRow> = { kind: (r) => r.kind, health: healthOf };
 
 // The columns of a tab. Suggested shows what judges a suggestion, as
 // Tim asked on 12 December 2026: the source with its kind and who found

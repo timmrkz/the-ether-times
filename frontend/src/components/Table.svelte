@@ -85,11 +85,13 @@
   const sort = $derived(sorting.on(columns, start));
   const fresh = $derived(sorted(rows, columns, sort));
 
-  // The rows stay where they are from the moment one is typed in until
-  // both the keyboard and the pointer have left them, and only then are
-  // sorted again. A row that moved as its name was saved took the
-  // keyboard out of its next field, and its check out from under the
-  // press on it, so neither did what the person meant.
+  // The rows stay where they are from the moment one is typed in or a
+  // button of one is pressed until both the keyboard and the pointer have
+  // left them, and only then are sorted again. A row that moved as its
+  // name was saved took the keyboard out of its next field, and its check
+  // out from under the press on it, so neither did what the person meant,
+  // and a source paused in a list sorted by health would go from under the
+  // pointer.
   let held = $state.raw<(string | number)[] | null>(null);
   const shown = $derived(held ? inOrder(fresh, held, keyOf) : fresh);
   let body = $state<HTMLElement>();
@@ -98,14 +100,19 @@
     held ??= shown.map(keyOf);
     ontyping?.(keyOf(r));
   }
+  function press(e: Event) {
+    if ((e.target as Element).closest(".act button")) held ??= shown.map(keyOf);
+  }
   function release() {
     if (!held) return;
     held = null;
     ontyping?.(null);
   }
   // The window losing the keyboard leaves it in the field, so that is no
-  // leaving.
-  const within = (to: EventTarget | null = null) => !!body && (body.contains(to as Node | null) || body.contains(document.activeElement));
+  // leaving. A button pressed with the pointer keeps the focus in Chromium
+  // and not in WebKit, and is no place the keyboard is at.
+  const within = (to: EventTarget | null = null) =>
+    !!body && (body.contains(to as Node | null) || (body.contains(document.activeElement) && !document.activeElement?.matches("button:not(:focus-visible)")));
 
   // Why the words typed over a row were refused, by the row's key and the
   // field's name.
@@ -162,6 +169,7 @@
         bind:this={body}
         onfocusout={(e) => !within(e.relatedTarget) && !body?.matches(":hover") && release()}
         onpointerleave={() => !within() && release()}
+        onclickcapture={press}
       >
         {@render before?.()}
         {#each shown as r (keyOf(r))}

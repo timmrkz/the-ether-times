@@ -5,6 +5,7 @@
 // questions themselves, see components/OpenQuestions.svelte.
 
 import type { OpenQuestions, OpenWeek, SearchRow } from "./api";
+import type { Values } from "./narrow";
 import { isQuestion, kindOf, shownSearches } from "./searches";
 import { dollars } from "./sources";
 import { timeOf, type Column } from "./table";
@@ -68,11 +69,14 @@ export function weekAt(weeks: OpenWeek[], picked: string): number {
   return i < 0 ? weeks.length - 1 : i;
 }
 
+// What a search can ask for of a question, see lib/narrow.ts.
+const values: Values<SearchRow> = { kind: kindOf, answer: answerOf };
+
 // The questions searched for in week w, or, while something is typed in
 // the field of Searches, those of every week that hold it.
 export function questionsOf(rows: SearchRow[], w: OpenWeek | undefined, typed: string): SearchRow[] {
   const all = rows.filter(isQuestion);
-  return typed.trim() || !w ? shownSearches(all, typed) : all.filter((r) => r.day >= w.from && r.day <= w.to);
+  return typed.trim() || !w ? shownSearches(all, typed, values) : all.filter((r) => r.day >= w.from && r.day <= w.to);
 }
 
 // What became of a question, so the rows say which the cards count: a

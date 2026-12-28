@@ -10,10 +10,10 @@
   // cards are counted from these rows, see store.Data.OpenAsked. See
   // lib/openquestions.ts for the words.
   import Info from "./Info.svelte";
-  import KindPill from "./KindPill.svelte";
   import Stat from "./Stat.svelte";
   import Stats from "./Stats.svelte";
   import Table from "./Table.svelte";
+  import ValuePill from "./ValuePill.svelte";
   import type { Snippet } from "svelte";
   import type { OpenQuestions, SearchRow } from "../lib/api";
   import { answerOf, answersSaid, cards, columns, daysOf } from "../lib/openquestions";
@@ -87,9 +87,9 @@
     {#snippet cells(r)}
       <td class="name"><span class="lines words" data-private>{r.words}</span></td>
       <td class="muted"><span class="lines" data-private>{r.from}</span></td>
-      <td class="muted"><KindPill kind={kindOf(r)} bind:typed /></td>
+      <td class="muted"><ValuePill of="kind" value={kindOf(r)} bind:typed /></td>
       <td class="muted num">{lastCollected(r.asked, now)}</td>
-      <td class:good={r.answered} class:muted={!r.answered && !r.elsewhere}>{answerOf(r)}</td>
+      <td class:good={r.answered} class:muted={!r.answered && !r.elsewhere}><ValuePill of="answer" value={answerOf(r)} bind:typed /></td>
     {/snippet}
     {#snippet under(r)}
       {#if r.failed}

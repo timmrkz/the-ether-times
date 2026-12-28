@@ -102,4 +102,13 @@ describe("the questions themselves", () => {
     expect(rows.slice(0, 4).map(answerOf)).toEqual(["In a draft", "Answered", "Not found", "Failed"]);
     expect(answerOf(asked("e", "2026-12-26", { elsewhere: true }))).toBe("Found elsewhere");
   });
+
+  // Tim could not click Answered to see every answered question, on 28
+  // December 2026.
+  test("show those of every week a click on an answer asks for", () => {
+    expect(keys(last, "answer:answered")).toEqual(["b"]);
+    expect(keys(last, 'answer:"in a draft"')).toEqual(["a"]);
+    expect(keys(last, 'answer:"not found" kind:data')).toEqual(["c"]);
+    expect(keys(last, 'answer:"not found" kind:question')).toEqual([]);
+  });
 });

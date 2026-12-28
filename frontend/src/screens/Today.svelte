@@ -34,7 +34,7 @@
   import { hand } from "../lib/hand";
   import { asking, asleep, typing } from "../lib/keys";
   import { keepScroll } from "../lib/keepscroll.svelte";
-  import { asked, withKind } from "../lib/kindsearch";
+  import { asked, withOnly } from "../lib/narrow";
   import { keymap } from "../lib/keymap.svelte";
   import { Drag, type Hand } from "../lib/drag.svelte";
   import { busyIn, cards, dragged, dropAct, dropBefore, LEAST, markAct, merges, MOST, inLine, rowOf, searched, snapShare, STEP, stepTo, tally, TAB_OF, tabOf, TABS, tabWork, takesDone, keyActName, todayKey, typedOver, unsent, walked, workOn, type Group, type TodayKey } from "../lib/today";
@@ -56,8 +56,8 @@
   const hits = $derived(searched(t, today.query));
   const held = $derived(tally(hits));
   // The kind of story the search asks for, news, data or bookmark, which
-  // a click on a row's icon puts there, or "" for every kind.
-  const kind = $derived(asked(today.query).kind);
+  // a click on a row's icon puts there, and none for every kind.
+  const kind = $derived(asked(today.query).values.kind);
   keepScroll(
     () => today.query,
     () => page?.querySelector<HTMLElement>(".rows"),
@@ -190,7 +190,7 @@
   function choose(e: MouseEvent, row: StoryRow) {
     if (rowDrag.dropped) return;
     if ((e.target as Element | null)?.closest?.(".kind")) {
-      today.query = withKind(today.query, row.kind);
+      today.query = withOnly(today.query, "kind", row.kind);
       return;
     }
     if ((e.target as Element | null)?.closest?.(".mark") && markDoes(row)) {
@@ -386,7 +386,7 @@
         // puts away what is open, but no story whose note is still being
         // written down, since its words would be lost. On an earlier brief
         // opened from what research did it goes back to the story left.
-        if (kind) today.query = withKind(today.query, kind);
+        if (kind) today.query = withOnly(today.query, "kind", kind);
         else if (today.previewing) today.preview(false);
         else if (pane?.talking()) return;
         else if (today.left.length > 0) void today.back();

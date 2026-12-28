@@ -3842,19 +3842,40 @@ try {
   );
   expect(pastLine <= 0, `a name runs ${pastLine} px past its column at 390 px`);
   await page.setViewportSize(wide);
-  const kind = page.locator('[aria-label="Sources"] tbody button.kind').first();
+  const kind = page.locator('[aria-label="Sources"] tbody button[data-column="kind"]').first();
   const its = (await kind.textContent()).trim().toLowerCase();
   const sought = page.getByLabel("Search sources");
   await kind.click();
   expect((await sought.inputValue()) === `kind:${its}`, `the search says ${await sought.inputValue()}`);
-  await until(() => document.querySelector('[aria-label="Sources"] tbody button.kind')?.getAttribute("aria-pressed") === "true");
-  await page.locator('[aria-label="Sources"] tbody button.kind').first().click();
+  await until(() => document.querySelector('[aria-label="Sources"] tbody button[data-column="kind"]')?.getAttribute("aria-pressed") === "true");
+  await page.locator('[aria-label="Sources"] tbody button[data-column="kind"]').first().click();
   expect((await sought.inputValue()) === "", `the search still says ${await sought.inputValue()}`);
   // Escape outside the field shows every kind again too.
-  await page.locator('[aria-label="Sources"] tbody button.kind').first().click();
-  await until(() => document.querySelector('[aria-label="Sources"] tbody button.kind')?.getAttribute("aria-pressed") === "true");
+  await page.locator('[aria-label="Sources"] tbody button[data-column="kind"]').first().click();
+  await until(() => document.querySelector('[aria-label="Sources"] tbody button[data-column="kind"]')?.getAttribute("aria-pressed") === "true");
   await page.keyboard.press("Escape");
-  await until(() => document.querySelector('[aria-label="Sources"] tbody button.kind')?.getAttribute("aria-pressed") === "false");
+  await until(() => document.querySelector('[aria-label="Sources"] tbody button[data-column="kind"]')?.getAttribute("aria-pressed") === "false");
+  expect((await sought.inputValue()) === "", `Escape left the search saying ${await sought.inputValue()}`);
+
+  say("A click on a source's health shows the sources that say it alone, health:ok in the search, and with a kind both at once, as Tim asked on 28 December 2026. A source paused while only those that are OK are shown says so in its place with Undo, rather than going from under the pointer, and Escape shows every source again");
+  const inRow = (column) => page.locator(`[aria-label="Sources"] tbody button[data-column="${column}"]`).first();
+  await inRow("health").click();
+  await inRow("kind").click();
+  expect((await sought.inputValue()) === `kind:${its} health:ok`, `the search says ${await sought.inputValue()}`);
+  await until(() => [...document.querySelectorAll('[aria-label="Sources"] tbody button[data-column]')].every((b) => b.getAttribute("aria-pressed") === "true"));
+  await inRow("kind").click();
+  expect((await sought.inputValue()) === "health:ok", `with every kind again the search says ${await sought.inputValue()}`);
+  await page.locator('[aria-label="Sources"] tbody tr').first().hover();
+  await page.locator('[aria-label="Sources"] tbody').getByRole("button", { name: /^Pause / }).click();
+  await until(() => document.querySelector('[aria-label="Sources"] td.gone')?.textContent.includes("Paused"));
+  await sought.fill("health:paused");
+  await until(() => document.querySelector('[aria-label="Sources"] td.gone')?.textContent.includes("Paused"));
+  await page.locator('[aria-label="Sources"] td.gone .back').click();
+  await until(() => !document.querySelector('[aria-label="Sources"] tbody tr'));
+  await page.locator('[aria-label="Sources"] .table').hover({ position: { x: 40, y: 18 } });
+  await sought.evaluate((field) => field.blur());
+  await page.keyboard.press("Escape");
+  await until(() => document.querySelector('[aria-label="Sources"] tbody button[data-column="health"]')?.textContent.trim() === "OK");
   expect((await sought.inputValue()) === "", `Escape left the search saying ${await sought.inputValue()}`);
 
   say("The heads of Sources are a word each, and the mark in the table's corner, shown with the pointer on the table, says the numbers count the last 30 days");
@@ -3880,7 +3901,7 @@ try {
   await until((n) => Number(document.querySelector('[aria-label="Sources"] .tabs [data-tab="wires"] .count')?.textContent) === n, wiresBefore);
 
   say("A repository on GitHub is no source, as the user chose on 27 December 2026: Sources lists none and offers none to add, and the field keeps the link typed and says why");
-  const kindsShown = await page.$$eval('[aria-label="Sources"] tbody button.kind', (all) => all.map((b) => b.textContent.trim()));
+  const kindsShown = await page.$$eval('[aria-label="Sources"] tbody button[data-column="kind"]', (all) => all.map((b) => b.textContent.trim()));
   expect(!kindsShown.includes("GitHub"), `Sources lists the kinds ${kindsShown.join(", ")}`);
   await sought.fill("https://github.com/ethereum/go-ethereum");
   await page.keyboard.press("Enter");
@@ -3960,7 +3981,7 @@ try {
   await until((h) => [...document.querySelectorAll(".today .rows .row:has(.mark.done) .headline")].some((e) => e.textContent === h), taught);
   await settled();
   await page.locator('nav.pages button[aria-label="Searches"]').click();
-  await until((h) => [...document.querySelectorAll('[aria-label="Searches"] tbody tr')].some((r) => r.querySelector(".words")?.textContent.trim() === h && r.querySelector("button.kind")?.textContent.trim() === "Similar"), taught);
+  await until((h) => [...document.querySelectorAll('[aria-label="Searches"] tbody tr')].some((r) => r.querySelector(".words")?.textContent.trim() === h && r.querySelector('button[data-column="kind"]')?.textContent.trim() === "Similar"), taught);
 
   say("Before any question left open was searched for, the four cards are there and say when that starts, and no tab of Searches has a button that finds sources, which is on Sources alone, as the user chose on 27 December 2026");
   const searchTab = (tab) => page.locator(`[aria-label="Searches"] .tabs [data-tab="${tab}"]`).click();
@@ -4022,16 +4043,16 @@ try {
   await wordsAre([mine, taught]);
   expect((await field.inputValue()) === "", `Escape left ${await field.inputValue()}`);
   const row = page.locator(`${S} tbody tr`, { hasText: mine });
-  expect((await row.locator("button.kind").textContent()).trim() === "Yours", "the row does not say whose search it is");
+  expect((await row.locator('button[data-column="kind"]').textContent()).trim() === "Yours", "the row does not say whose search it is");
   // Searches is the table Sources is: a click on a kind shows it alone,
   // with nothing offered to add for it, until a second click or another
   // tab.
-  await row.locator("button.kind").click();
+  await row.locator('button[data-column="kind"]').click();
   await wordsAre([mine]);
   expect((await field.inputValue()) === "kind:yours" && (await offerRows()).length === 0, `a click on a kind searched ${await field.inputValue()} and offered ${await offerRows()}`);
-  await row.locator("button.kind").click();
+  await row.locator('button[data-column="kind"]').click();
   await wordsAre([mine, taught]);
-  await row.locator("button.kind").click();
+  await row.locator('button[data-column="kind"]').click();
   await searchTab("asked");
   expect((await field.inputValue()) === "", `on another tab the field kept ${await field.inputValue()}`);
   await searchTab("next");
@@ -4145,7 +4166,7 @@ try {
   await page.locator('[aria-label="Tags"] .tabs [data-tab="suggested"]').click();
   // A click on how the app met an account shows that kind alone, and the
   // tab Tags drops the kind, since a tag kept has none.
-  await page.locator('[aria-label="Tags"] tbody button.kind', { hasText: "Linked" }).first().click();
+  await page.locator('[aria-label="Tags"] tbody button[data-column="kind"]', { hasText: "Linked" }).first().click();
   expect((await tagField.inputValue()) === "kind:linked", `a click on Linked searched ${await tagField.inputValue()}`);
   await page.locator('[aria-label="Tags"] .tabs [data-tab="tags"]').click();
   await until(() => [...document.querySelectorAll('[aria-label="Tags"] tbody input')].some((i) => i.value === "@walk_zulu"));

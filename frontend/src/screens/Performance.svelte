@@ -70,6 +70,9 @@
   const steps = $derived(page ? stepRows(page, performancePage.step, typed) : []);
   const keyOf = (s: StepSum) => `${s.name} ${s.source}`;
 
+  // What the field finds, on the tabs with a list to look through.
+  const finds: Partial<Record<typeof tab, string>> = { briefs: "Find a story", runs: "Find a run", steps: "Find a step" };
+
   function show(t: typeof tab) {
     performancePage.tab = t;
     performancePage.step = "";
@@ -87,8 +90,8 @@
   <div class="bar">
     <span class="tabs"><Tabs tabs={tabs.map(([value, label]) => ({ value, label }))} value={tab} onpick={show} /></span>
     <span class="tools">
-      {#if tab === "runs" || tab === "steps"}
-        {@const what = tab === "runs" ? "Find a run" : "Find a step"}
+      {#if finds[tab]}
+        {@const what = finds[tab]}
         <span class="field"><SearchField framed bind:value={typed} bind:field={search} aria-label={what} placeholder={what} autocomplete="off" /></span>
       {/if}
       <span class="period"><Pick label="The days shown" fit value={performancePage.days} options={periods} onpick={(v) => (performancePage.days = v)} /></span>
@@ -101,7 +104,7 @@
     {:else if counted && counted.briefs.length === 0}
       <Empty head="No brief went out in these days" line="Every brief you publish is counted here: its areas, its mix, its sources, what you changed and what the fact check put right." />
     {:else if counted}
-      <div class="body"><BriefCounts {counted} picked={performancePage.brief} onpick={(id) => (performancePage.brief = id)} /></div>
+      <div class="body"><BriefCounts {counted} picked={performancePage.brief} bind:typed onpick={(id) => (performancePage.brief = id)} /></div>
     {/if}
   {:else if !page && performancePage.times.problem}
     <Failed head="Could not read the times" why={performancePage.times.problem} again={() => performancePage.times.load()} report="The times on Performance could not be read" />
