@@ -193,17 +193,27 @@ func inTheirWords(res *store.Research) *store.Research {
 }
 
 // checkSources writes what the story s is checked against into user: its
-// items as the drafting read them, or what its research found in the
+// pages whole where the drafting read them so, see whole, or its
+// items as it read them, or what its research found in the
 // pages' own words and then its items, the pages Tim's note links to and
 // his note. It gives what gives way when the ask is too big for the model
 // as it is loaded, see fit: the items beside a research, the pages, and
-// then what numbersText lets give way. Never the
+// then what sourcesText lets give way. Never the
 // rest of the sources, the note or the sentences.
 func checkSources(user *strings.Builder, s store.Story, items map[string]store.Item, names map[int64]Source, note string, pages []store.Linked) []yield {
-	s.Research = inTheirWords(s.Research)
 	var numbersRead []yield
 	var itemsRead yield
-	if s.Own() {
+	paged := onPages(s, items)
+	if !paged {
+		s.Research = inTheirWords(s.Research)
+	}
+	if paged {
+		// The questions of the note are the model's words, so the answers
+		// stand without them.
+		text, rest := pagesText(s, items, names, false)
+		numbersRead = rest
+		user.WriteString(text + hackText(s, items) + shareText(s) + latestText(s))
+	} else if s.Own() {
 		user.WriteString(ownText(s, items, names, "Tim wrote this story himself. It has no items: its sources are his note and the pages it links to.\n"))
 	} else {
 		text, rest := sourcesText(s, items, names)
@@ -813,11 +823,13 @@ func (e *Editor) Words(id, story string) (WordsCheck, bool, error) {
 	if at < 0 || b.Stories[at].HandEdit == nil || Empty(b.Stories[at]) {
 		return WordsCheck{}, false, nil
 	}
-	w := WordsCheck{story: b.Stories[at]}
+	items := Items(&b)
+	w := WordsCheck{}
+	w.story, items = whole(b.Stories[at], items, e.Store.PagesOf(story))
 	if w.mine = typedSentences(w.story); len(w.mine) == 0 {
 		return WordsCheck{}, false, nil
 	}
-	w.in = reading{items: Items(&b), names: e.sourceNames(), tags: e.tags()}
+	w.in = reading{items: items, names: e.sourceNames(), tags: e.tags()}
 	a := w.check(nil).lookAsk()
 	w.Key = fingerprint(story, a.System, a.User)
 	return w, true, nil

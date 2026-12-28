@@ -1,0 +1,54 @@
+package research
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+
+	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
+)
+
+// A run ends by picking the pages the drafts read whole, of all that the runs of
+// the story read. Where there is nothing to pick them by, those picked before
+// stay, and the run goes on.
+func TestARunPicksThePagesToWriteFrom(t *testing.T) {
+	t.Parallel()
+	const before, now = "https://before.example", "https://client0.example/devnet"
+	for _, c := range []struct {
+		name   string
+		near   func(context.Context, []store.ResearchPage) ([]string, error)
+		want   string
+		failed bool
+	}{
+		{"the closest", func(_ context.Context, pages []store.ResearchPage) ([]string, error) {
+			if !slices.ContainsFunc(pages, func(p store.ResearchPage) bool { return p.Link == now }) {
+				t.Errorf("the pages picked from are %+v, without the one this run read", pages)
+			}
+			return []string{now}, nil
+		}, now, false},
+		{"nothing to measure by", func(context.Context, []store.ResearchPage) ([]string, error) { return nil, stories.ErrUnmeasured }, before, false},
+		{"a model that fails", func(context.Context, []store.ResearchPage) ([]string, error) { return nil, errors.New("gone") }, before, true},
+		{"nobody to pick", nil, before, false},
+	} {
+		s, items, read, m := clients(1)
+		s.Research = &store.Research{Near: []string{before}}
+		var kept []store.ResearchPage
+		res, got, err := Run{Model: m.ask, Read: read.read, Near: c.near,
+			KeepPages: func(p []store.ResearchPage) { kept = append(kept, p...) },
+			Pages:     func() []store.ResearchPage { return kept }}.Research(t.Context(), s, items)
+		if err != nil || !slices.Equal(res.Near, []string{c.want}) || got.NearFailed != c.failed {
+			t.Errorf("%s: the pages picked are %q, failed %v, %v, want %q", c.name, res.Near, got.NearFailed, err, c.want)
+		}
+	}
+	// A run stopped as it picks is a stopped run.
+	s, items, read, m := clients(1)
+	ctx, stop := context.WithCancel(t.Context())
+	if _, _, err := (Run{Model: m.ask, Read: read.read, Pages: func() []store.ResearchPage { return nil }, Near: func(context.Context, []store.ResearchPage) ([]string, error) {
+		stop()
+		return nil, context.Canceled
+	}}).Research(ctx, s, items); !errors.Is(err, context.Canceled) {
+		t.Errorf("a run stopped as it picked gave %v", err)
+	}
+}

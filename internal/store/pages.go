@@ -102,6 +102,27 @@ func (s *Store) Pages(brief, story string) []ResearchPage {
 	return s.readPages(path)
 }
 
+// PagesOf is every page kept for the story, in whichever brief its research
+// read it, each once, as it was read last: a story carried into the next brief
+// leaves the pages of its first days where they were read.
+func (s *Store) PagesOf(story string) []ResearchPage {
+	briefs, err := s.Briefs()
+	if err != nil {
+		return nil
+	}
+	var out []ResearchPage
+	had := map[string]bool{}
+	for _, brief := range slices.Backward(briefs) {
+		for _, p := range s.Pages(brief, story) {
+			if !had[p.Link] {
+				had[p.Link] = true
+				out = append(out, p)
+			}
+		}
+	}
+	return out
+}
+
 // readPages is the pages of the file at path, none when there is none
 // or it cannot be read, with the briefs lock held.
 func (s *Store) readPages(path string) []ResearchPage {

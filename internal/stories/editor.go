@@ -76,6 +76,8 @@ type Result struct {
 	// Explained is how many drafts say what the thing of their story is,
 	// where research found it, see explained.
 	Explained int `json:"explained"`
+	// Paged is how many stories were drafted from whole pages, see whole.
+	Paged int `json:"paged"`
 	// Hyped is how many drafts were left out for a word of hype,
 	// LongHeadlines for too long a headline and Torn for being empty or
 	// cut off, and Short how many places of a round nothing filled, see

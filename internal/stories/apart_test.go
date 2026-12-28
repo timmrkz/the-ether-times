@@ -104,7 +104,7 @@ func TestNoDraftIsGivenAFactOfAnotherMatter(t *testing.T) {
 	}
 	s.Research = &marked
 	var told []string
-	for _, b := range noted(s) {
+	for _, b := range noted(s, false) {
 		told = append(told, b.Words)
 	}
 	if all := strings.Join(told, "\n"); !strings.Contains(all, "Zug") || strings.Contains(all, "New keys") {

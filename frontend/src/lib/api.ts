@@ -1054,11 +1054,6 @@ export interface LabOutcome {
   came: "told" | "whole" | "gone" | "failed";
   why?: string;
   ms: number;
-  // The drafts of a test that writes a story in more than one way: the pages a
-  // way read, how long it took and why it wrote fewer than asked, and of each
-  // draft what would be red on its card, the page it is from where that was one
-  // alone and the sentences of it it is made of.
-  ways?: { name: string; read?: string[]; drafts: { headline: string; blurb: string; red?: string; from?: string; picked?: string[] }[] | null; why?: string; ms: number }[];
 }
 
 export function onLaboratory(fn: (l: Laboratory) => void): () => void {

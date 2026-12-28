@@ -185,3 +185,10 @@ So the app wakes that part of macOS before WebKit needs it, `soundparts.go`, and
 the log says at every start how long it took. macOS keeps such a log for some
 days, so a slow start is best read afterwards, from what was written while it
 was slow.
+
+## A later test, four ways of writing, answered and built
+
+Eight past stories were drafted from the research as before, from their pages
+whole, each draft from one page and each sentence from one sentence. The second
+way made 3 false drafts of 32 where the first made 17, so it went into the app and
+the test out. See [its record](2026-12-28-news-is-written-from-its-pages.md).

@@ -106,6 +106,22 @@ func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 			Linked: []store.Linked{{URL: "https://b.example/" + id, Title: "A page", Text: letters("flink"+id, sources.MaxLinked), Followed: true}}}
 		data.Items = append(data.Items, id)
 	}
+	// News read from as many whole pages as it can be, each as long as research
+	// keeps one: the pages beside its own give way, and its own never do.
+	var kept []store.ResearchPage
+	for i := range base.Items {
+		kept = append(kept, store.ResearchPage{Link: fmt.Sprint("https://a.example/i", i), Text: letters(fmt.Sprint("own", i), pageRunes)})
+	}
+	near := *researched.Research
+	for i := range nearPages {
+		link := fmt.Sprint("https://near.example/", i)
+		near.Near = append(near.Near, link)
+		kept = append(kept, store.ResearchPage{Link: link, Text: letters(fmt.Sprint("near", i), pageRunes)})
+	}
+	paged := researched
+	paged.Research = &near
+	paged, pagedItems := whole(paged, items, kept)
+
 	var briefs []store.Brief
 	for i := range ExampleBlurbs {
 		briefs = append(briefs, store.Brief{Stories: []store.Story{{HandEdit: &store.Draft{
@@ -142,11 +158,15 @@ func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 		{"from its items", base, itemsWhole, itemsWhole},
 		{"from its research", researched, []string{ResearchFile(researched.Research)}, []string{inWords}},
 		{"from its research with a note", noted, []string{ResearchFile(noted.Research)}, []string{inWords}},
+		{"from its pages", paged, []string{kept[0].Text[:pageRunes-1], kept[ownPages-1].Text[:pageRunes-1]}, []string{kept[0].Text[:pageRunes-1], kept[ownPages-1].Text[:pageRunes-1]}},
 		{"from its findings and research", data, []string{ResearchFile(&coreless), items["f0"].Text[:judgeItemWords/2]}, []string{inWords, items["f0"].Text[:judgeItemWords/2]}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			s := c.s
+			s, items := c.s, items
+			if len(s.Beside) > 0 {
+				items = pagedItems
+			}
 			var asks, checks []Ask
 			e := backing(t, func(_ context.Context, a Ask) (string, error) {
 				if a.System == backedSystem {

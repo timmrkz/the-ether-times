@@ -45,7 +45,7 @@ func TestTheNoteTakesABridgeOutOfTheDrafts(t *testing.T) {
 			}}
 			s := store.Story{Research: &store.Research{Bridges: []store.Bridge{burn, move}}}
 			var r Result
-			got, err := e.wanted(t.Context(), s, c.note, &r)
+			got, err := e.wanted(t.Context(), s, c.note, false, &r)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -60,7 +60,7 @@ func TestTheNoteTakesABridgeOutOfTheDrafts(t *testing.T) {
 
 	broken := errors.New("the model is gone")
 	e := &Editor{Model: func(context.Context, Ask) (string, error) { return "", broken }}
-	if _, err := e.wanted(t.Context(), store.Story{Research: &store.Research{Bridges: []store.Bridge{burn}}}, note, &Result{}); !errors.Is(err, broken) {
+	if _, err := e.wanted(t.Context(), store.Story{Research: &store.Research{Bridges: []store.Bridge{burn}}}, note, false, &Result{}); !errors.Is(err, broken) {
 		t.Errorf("a model that fails gives %v, want its error", err)
 	}
 }

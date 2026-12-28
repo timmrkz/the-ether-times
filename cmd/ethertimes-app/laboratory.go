@@ -12,8 +12,6 @@ import (
 	"ethertimes/engine"
 	"ethertimes/engine/trace"
 	"ethertimes/internal/lab"
-	"ethertimes/internal/research"
-	istore "ethertimes/internal/store"
 )
 
 // Laboratory is the page of the same name: the tests of this build, what came
@@ -177,11 +175,7 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 	embed, stop := e.Asking()
 	return &lab.Lab{
 		Store: s.store.data, Build: runningVersion(), Model: e.Model,
-		Embed: embed, Close: stop, Draft: e.Trial, Sentences: e.BySentences,
-		Afresh: func(ctx context.Context, story istore.Story, items []istore.Item, pages []istore.ResearchPage) (istore.Research, error) {
-			run := research.Run{Model: e.Model, Now: s.store.data.Now, Apart: research.Apart(embed, items, story, func() string { return story.Note })}
-			return run.Afresh(ctx, story, items, pages)
-		},
+		Embed: embed, Close: stop,
 		Turn: func(ctx context.Context) (func(), error) {
 			return s.researchTurn.takeBehind(ctx, func(int) {})
 		},

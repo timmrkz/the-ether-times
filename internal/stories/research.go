@@ -236,7 +236,9 @@ const notedLong = 260
 // condition he put on the story. Each question gives one in turn, so no
 // draft is left to a question with many facts, and at most bridgesTold in
 // all, each no longer than a bridge, so the ask fits. Nil where no source answers.
-func noted(s store.Story) []store.Bridge {
+// paged says the story is read from whole pages, see whole: its reason is then
+// told by the sentence of the page, and not by what the model made of it.
+func noted(s store.Story, paged bool) []store.Bridge {
 	r := s.Found()
 	if r == nil {
 		return nil
@@ -251,6 +253,9 @@ func noted(s store.Story) []store.Bridge {
 		if q.Reason {
 			if i := slices.IndexFunc(r.Bridges, func(b store.Bridge) bool { return b.Reason }); i >= 0 && hasFact(r, q) {
 				says = r.Bridges[i : i+1]
+				if why, ok := r.Why(); ok && paged {
+					says = []store.Bridge{answerOf(why)}
+				}
 			}
 			by = append(by, says)
 			continue
@@ -260,11 +265,7 @@ func noted(s store.Story) []store.Bridge {
 				continue
 			}
 			taken[f.ID] = true
-			words := strings.TrimSpace(f.Before + " " + f.Words())
-			if runes.Len(words) > notedLong {
-				words = cut(f.Words(), notedLong)
-			}
-			says = append(says, store.Bridge{Words: words, Page: f.Page})
+			says = append(says, answerOf(f))
 		}
 		if len(says) == 0 && q.Share != nil && q.Share.Counted() {
 			says = []store.Bridge{{Words: shareSaid(*q.Share), Page: q.Share.Page}}
@@ -283,6 +284,16 @@ func noted(s store.Story) []store.Bridge {
 			return out[:min(len(out), bridgesTold)]
 		}
 	}
+}
+
+// answerOf is the fact f as an answer to the note, with the sentence before it
+// where both are short enough.
+func answerOf(f store.Fact) store.Bridge {
+	words := strings.TrimSpace(f.Before + " " + f.Words())
+	if runes.Len(words) > notedLong {
+		words = cut(f.Words(), notedLong)
+	}
+	return store.Bridge{Words: words, Page: f.Page}
 }
 
 // writeFacts writes facts one a line. Each carries the page's own words
@@ -368,7 +379,7 @@ const unheardMost = 4
 // research, see numbersText.
 func unheardText(s store.Story, items map[string]store.Item, names map[int64]Source) string {
 	r := s.Found()
-	if ResearchFile(r) == "" || DataStory(s, items) {
+	if ResearchFile(r) == "" || DataStory(s, items) || onPages(s, items) {
 		return ""
 	}
 	var unheard []string
@@ -436,7 +447,8 @@ func ownText(s store.Story, items map[string]store.Item, names map[int64]Source,
 }
 
 // sourcesText is what a draft is written from and checked against: the
-// story's research file once research found a fact, which holds what
+// story's own pages whole where research read them, see pagesText, or else its
+// research file once research found a fact, which holds what
 // its items say and the pages behind them, or else its items. What an item
 // says that no fact is from is not in it: DraftAsk adds that, see
 // unheardText, and the fact check reads every item by itself. A story's
@@ -446,6 +458,10 @@ func ownText(s store.Story, items map[string]store.Item, names map[int64]Source,
 // hack's end on the chains its items name, see hackText, and those of news
 // of a part of the industry on Ethereum's share of it, see shareText.
 func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Source) (string, []yield) {
+	if onPages(s, items) {
+		text, rest := pagesText(s, items, names, true)
+		return text + hackText(s, items) + shareText(s) + latestText(s), rest
+	}
 	found := s.Found()
 	data := DataStory(s, items)
 	if found != nil && data {

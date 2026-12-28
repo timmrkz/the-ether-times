@@ -60,11 +60,12 @@ func parseUnwanted(answer, note string) ([]int, error) {
 
 // wanted is s as its drafts are told it: without the bridges note calls
 // wrong or does not want, since the note comes before what research found.
-// The story keeps them. A model whose answer does not fit takes none away.
-func (e *Editor) wanted(ctx context.Context, s store.Story, note string, r *Result) (store.Story, error) {
+// The story keeps them. One read from whole pages, see whole, is told none, so
+// paged asks nothing. A model whose answer does not fit takes none away.
+func (e *Editor) wanted(ctx context.Context, s store.Story, note string, paged bool, r *Result) (store.Story, error) {
 	f := s.Found()
 	note = cut(oneLine(note), noteMost)
-	if f == nil || len(f.Bridges) == 0 || !refusing.MatchString(note) {
+	if paged || f == nil || len(f.Bridges) == 0 || !refusing.MatchString(note) {
 		return s, nil
 	}
 	out, err := askFor(ctx, e.Model, unwantedAsk(note, f.Bridges), func(answer string) ([]int, error) { return parseUnwanted(answer, note) }, tries)

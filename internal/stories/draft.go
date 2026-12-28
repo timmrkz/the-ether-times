@@ -592,10 +592,11 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	var from strings.Builder
 	var findings []string
 	told := false
-	bridges := noted(s)
+	paged := onPages(s, items)
+	bridges := noted(s, paged)
 	answers := len(bridges) > 0
 	is := isOf(s)
-	if f := s.Found(); f != nil && !answers {
+	if f := s.Found(); f != nil && !answers && !paged {
 		bridges = slices.DeleteFunc(f.Joined(), func(b store.Bridge) bool { return b.Told })
 	}
 	if blurbs != "" {
@@ -1423,17 +1424,22 @@ func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, 
 			// report of 13 December 2026. The pages it links to are read
 			// only by his Write.
 			at, one := trace.Start(ctx, "draft a story", trace.Word("story", s.ID))
-			s, err := e.wanted(at, named(s, in.tags), s.Note, r)
+			s, items := whole(s, in.items, e.Store.PagesOf(s.ID))
+			paged := onPages(s, items)
+			if paged {
+				r.Paged++
+			}
+			s, err := e.wanted(at, named(s, in.tags), s.Note, paged, r)
 			if err != nil {
 				one.End(err)
 				return err
 			}
 			drafts, err := e.round(at, set, set.variants, r, nil, func(angles []Angle) Ask {
-				return DraftAsk(s, set.brief, set.style, in.blurbs, angles, set.words, in.today, in.items, in.names, s.Note, nil)
+				return DraftAsk(s, set.brief, set.style, in.blurbs, angles, set.words, in.today, items, in.names, s.Note, nil)
 			})
 			if err == nil {
 				drafts = e.checked(at, r, drafts, func(drafts []store.Draft) factCheck {
-					return BackedCheck(s, drafts, in.items, in.names, s.Note, nil)
+					return BackedCheck(s, drafts, items, in.names, s.Note, nil)
 				})
 				r.Explained += explained(s, drafts)
 			}
@@ -1678,18 +1684,23 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 	under := typedInto(*s)
 	want := max(set.variants-len(under), 1)
 	var r Result
-	read, err := e.wanted(ctx, named(*s, in.tags), asked, &r)
+	read, items := whole(*s, in.items, e.Store.PagesOf(story))
+	paged := onPages(read, items)
+	if paged {
+		r.Paged++
+	}
+	read, err = e.wanted(ctx, named(read, in.tags), asked, paged, &r)
 	if err != nil {
 		return 0, nil, Result{}, err
 	}
 	drafts, err := e.round(ctx, set, want, &r, read.Drafts, func(angles []Angle) Ask {
-		return DraftAsk(read, set.brief, set.style, in.blurbs, angles, set.words, in.today, in.items, in.names, asked, pages)
+		return DraftAsk(read, set.brief, set.style, in.blurbs, angles, set.words, in.today, items, in.names, asked, pages)
 	})
 	if err != nil {
 		return 0, unread, r, err
 	}
 	drafts = e.checked(ctx, &r, drafts, func(drafts []store.Draft) factCheck {
-		return BackedCheck(read, drafts, in.items, in.names, note, pages)
+		return BackedCheck(read, drafts, items, in.names, note, pages)
 	})
 	// A Redraft called off while its facts were checked keeps nothing:
 	// checked gives the round unchecked to a collection that stops, but

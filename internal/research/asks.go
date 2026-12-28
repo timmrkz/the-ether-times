@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -598,6 +599,42 @@ func Apart(embed stories.Embed, items []store.Item, s store.Story, note func() s
 		s.Note = note()
 		return stories.MarkApart(ctx, embed, items, s, found, clean)
 	}
+}
+
+// Near is Run.Near for s, a story of a brief of items, by the points embed
+// gives, see stories.Nearest.
+func Near(embed stories.Embed, items []store.Item, s store.Story) func(context.Context, []store.ResearchPage) ([]string, error) {
+	return func(ctx context.Context, pages []store.ResearchPage) ([]string, error) {
+		return stories.Nearest(ctx, embed, items, s, pages)
+	}
+}
+
+// near picks the pages the drafts read whole, see Run.Near, of all that the
+// runs of the story read. Where the embedding model gives nothing those picked
+// before stay. Its error is that of a run that was stopped.
+func (r Run) near(ctx context.Context, st *state, c *Counts) error {
+	if r.Near == nil || r.Pages == nil {
+		return nil
+	}
+	ctx, step := trace.Start(ctx, "pick the pages to write from")
+	links, err := r.Near(ctx, r.Pages())
+	// A story with nothing to measure by, like one told from numbers, is no
+	// failure.
+	unmeasured := errors.Is(err, stories.ErrUnmeasured)
+	if unmeasured {
+		err = nil
+	}
+	step.End(err)
+	switch {
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case err != nil:
+		c.NearFailed = true
+	case !unmeasured:
+		st.res.Near = links
+	}
+	c.Near = len(st.res.Near)
+	return nil
 }
 
 // apart marks the facts of other matters, see Run.Apart. Where that fails they

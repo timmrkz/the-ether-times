@@ -129,6 +129,7 @@ research by taken in
   look for the place that would know
   search for an open question
   join the facts
+  pick the pages to write from
   draft
     write the drafts
       ask: the drafts of a story

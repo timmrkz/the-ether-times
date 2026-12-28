@@ -165,6 +165,9 @@ type Run struct {
 	// Pages is what KeepPages was given in the story's earlier runs, see
 	// state.recall.
 	Pages func() []store.ResearchPage
+	// Near picks of the pages kept those the drafts read whole beside the
+	// story's own, see the function Near. nil picks none.
+	Near func(ctx context.Context, pages []store.ResearchPage) ([]string, error)
 	// Day is the day of the story's brief, which its news is old by, as the
 	// app moves it by, zero for now.
 	Day time.Time
@@ -281,7 +284,11 @@ type Counts struct {
 	// Apart is how many facts lie on a page about something else. ApartFailed
 	// says the embedding model could not say and Unmeasured that there was
 	// nothing to measure by, see stories.ErrUnmeasured, so all stayed.
-	Apart       int
+	Apart int
+	// Near is how many pages the drafts read whole beside the story's own,
+	// NearFailed that the embedding model gave nothing to pick them by.
+	Near        int
+	NearFailed  bool
 	ApartFailed bool
 	Unmeasured  bool
 	// ShortFailed says a line of the history has no short answer, since the
@@ -560,6 +567,9 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		return cut(c, err)
 	}
 	r.whatItIs(ctx, st)
+	if err := r.near(ctx, st, &c); err != nil {
+		return cut(c, err)
+	}
 	r.ended(&res, c)
 	ran := &res.Ran[len(res.Ran)-1]
 	ran.Steps = append(ran.Steps, slices.Concat(st.steps(c), st.whenStep())...)
@@ -1074,6 +1084,7 @@ func clone(res store.Research) store.Research {
 		out.Questions[i].Subject = slices.Clone(out.Questions[i].Subject)
 	}
 	out.Trail = slices.Clone(res.Trail)
+	out.Near = slices.Clone(res.Near)
 	out.Ran = slices.Clone(res.Ran)
 	for i := range out.Ran {
 		out.Ran[i].Steps = slices.Clone(out.Ran[i].Steps)
