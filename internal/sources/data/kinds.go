@@ -139,6 +139,10 @@ func dexsMade(of []row, days []store.Series, sum store.Series, at time.Time, ove
 		}
 	}
 	slices.SortStableFunc(all, func(a, b made) int { return cmp.Compare(math.Abs(b.now-b.before), math.Abs(a.now-a.before)) })
+	moved := "rise"
+	if change < 0 {
+		moved = "fall"
+	}
 	var said []string
 	sofar := 0.0
 	for _, m := range all[:min(kindTold, len(all))] {
@@ -146,10 +150,18 @@ func dexsMade(of []row, days []store.Series, sum store.Series, at time.Time, ove
 			break
 		}
 		sofar += math.Abs(m.now - m.before)
-		s := fmt.Sprintf("%s had %s in the 7 days to %s, against %s in the 7 days %s.", of[m.i].Name, amount(m.now, USD), longDay(at, 0), amount(m.before, USD), earlier(at, over))
+		// Its own weeks are told only where it is a part. Of nearly all of the
+		// change they are nearly the kind's, and a draft put $1.88 million of
+		// PancakeSwap X beside the $1.87 million of all RFQ.
+		share := math.Abs(m.now-m.before) / math.Abs(change)
+		s := fmt.Sprintf("%s made %s", of[m.i].Name, madeOf(share, moved))
+		if share < nearlyAll {
+			s += fmt.Sprintf(", with %s in the 7 days to %s, against %s in the 7 days %s", amount(m.now, USD), longDay(at, 0), amount(m.before, USD), earlier(at, over))
+		}
+		s += "."
 		if c.Shape == CourseDay {
 			if k := int(c.Day.Sub(days[m.i].First) / (24 * time.Hour)); k >= 0 && k < len(days[m.i].Values) && 2*days[m.i].Values[k] >= m.now {
-				s += fmt.Sprintf(" %s of it was on one day, %s.", amount(days[m.i].Values[k], USD), longDay(c.Day, 0))
+				s += fmt.Sprintf(" %s of its volume was on one day, %s.", amount(days[m.i].Values[k], USD), longDay(c.Day, 0))
 			}
 		}
 		said = append(said, s)
@@ -157,7 +169,7 @@ func dexsMade(of []row, days []store.Series, sum store.Series, at time.Time, ove
 	if len(said) == 0 || sofar < kindMade*math.Abs(change) {
 		return "", 0
 	}
-	return strings.Join(said, " "), all[0].i
+	return strings.Join(said, "\n"), all[0].i
 }
 
 // earlier says which week a finding compares with, as dexsMade writes it.

@@ -80,7 +80,7 @@ func TestAKindOfDEXIsReadWithTheDEXThatMovedIt(t *testing.T) {
 				}
 				return
 			}
-			const who = "PancakeSwap X had $1.88 million in the 7 days to 23 December 2026, against $536k in the 7 days before. $1.66 million of it was on one day, 22 December 2026."
+			const who = "PancakeSwap X made nearly all of the rise. $1.66 million of its volume was on one day, 22 December 2026."
 			if b.Who != who {
 				t.Errorf("it says %q, want %q", b.Who, who)
 			}
@@ -104,12 +104,14 @@ func TestOnlyTheDEXsThatMadeTheChangeAreNamed(t *testing.T) {
 		name  string
 		moved []float64
 		want  []string
+		says  string
 	}{
-		{"one", []float64{-10, 30, 5}, []string{"DEX 1"}},
-		{"two of many", []float64{10, 10, 12, 1, 1}, []string{"DEX 2", "DEX 0"}},
-		{"spread over many", []float64{10, 10, 10, 10, 10, 10, 10, 10}, nil},
-		{"one against it moved more", []float64{-30, 25, 25}, []string{"DEX 1"}},
-		{"a fall", []float64{-30, 10}, []string{"DEX 0"}},
+		{"one", []float64{-10, 30, 5}, []string{"DEX 1"}, "DEX 1 made nearly all of the rise."},
+		{"two of many", []float64{10, 10, 12, 1, 1}, []string{"DEX 2", "DEX 0"}, "DEX 2 made about 35 % of the rise, a part of it, with $784 in the 7 days to 23 December 2026, against $700 in the 7 days before.\nDEX 0 made about 29 % of the rise, "},
+		{"most of it", []float64{20, 10}, []string{"DEX 0"}, "DEX 0 made about 67 % of the rise, most of it, with "},
+		{"spread over many", []float64{10, 10, 10, 10, 10, 10, 10, 10}, nil, ""},
+		{"one against it moved more", []float64{-30, 25, 25}, []string{"DEX 1"}, "DEX 1 made nearly all of the rise."},
+		{"a fall", []float64{-30, 10}, []string{"DEX 0"}, "DEX 0 made nearly all of the fall."},
 	} {
 		var of []row
 		var days []store.Series
@@ -123,12 +125,15 @@ func TestOnlyTheDEXsThatMadeTheChangeAreNamed(t *testing.T) {
 			of, days = append(of, row{Name: fmt.Sprint("DEX ", i)}), append(days, store.Series{Unit: USD, First: at.AddDate(0, 0, 1-2*week), Values: v})
 		}
 		who, first := dexsMade(of, days, summed(days), at, week, Course{})
-		if n := strings.Count(who, " had "); n != len(tc.want) {
+		if n := strings.Count(who, " made "); n != len(tc.want) {
 			t.Errorf("%s: it names %d, want %d: %s", tc.name, n, len(tc.want), who)
 			continue
 		}
+		if !strings.HasPrefix(who, tc.says) {
+			t.Errorf("%s: it says %q, want it to begin %q", tc.name, who, tc.says)
+		}
 		for i, want := range tc.want {
-			if !strings.Contains(who, want+" had ") || i == 0 && (of[first].Name != want || !strings.HasPrefix(who, want)) {
+			if !strings.Contains(who, want+" made ") || i == 0 && (of[first].Name != want || !strings.HasPrefix(who, want)) {
 				t.Errorf("%s: it says %q, first %q, want %q", tc.name, who, of[first].Name, tc.want)
 			}
 		}

@@ -30,9 +30,10 @@ type Research struct {
 	// CourseDay is the day it broke, zero when no one day did.
 	Course    string    `json:"course,omitempty"`
 	CourseDay time.Time `json:"course_day,omitzero"`
-	// Who is who made the number of a data story move, in sentences the app
-	// wrote from what the chain or the dashboard says, never by the model, see
-	// data.Behind. The drafts read it as it stands: noted from a page like any
+	// Who is who made the number of a data story move, a line for each, in
+	// sentences the app wrote from what the chain or the dashboard says, never
+	// by the model, see data.Behind. The drafts read it as it stands, and each
+	// is given one of the lines to tell, see stories.movers: noted from a page like any
 	// other fact, it was one of 30 and reached one draft of 12. Nobody is
 	// what there was to see where nobody worth naming did, for the user alone.
 	Who    string `json:"who,omitempty"`

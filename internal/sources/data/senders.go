@@ -786,12 +786,11 @@ func sendersPage(get func(string) ([]byte, error), ask nodeAsk, c chainNode, nam
 	if !up {
 		at, way = less, "fell"
 	}
-	in := "In a sample of " + name + "'s blocks " + w.said(w.now) + ": "
-	var who, nobody string
-	if s := whoSaid(names, side, m, at, single, moved, way); s != "" {
-		who = in + s
-	} else if names.whole {
-		nobody = in + nobodySaid(names, m, at, callers, way)
+	in := "a sample of " + name + "'s blocks " + w.said(w.now)
+	who := whoSaid(names, side, m, in, at, single, moved)
+	var nobody string
+	if who == "" && names.whole {
+		nobody = "In " + in + ": " + nobodySaid(names, m, at, callers, way)
 	}
 	first := slices.Concat(more, less, single)
 	if !up {
@@ -808,62 +807,64 @@ func sendersPage(get func(string) ([]byte, error), ask nodeAsk, c chainNode, nam
 	}, who, nobody}, sendersRead
 }
 
-// whoSaid is who made the change, for the drafts: the contracts a source has
-// a name for, and the accounts that made a tenth of it each, with what they
-// did, then how much of it they made together, since the rest is not known. It
-// is "" where there is neither: a contract nobody has a name for says nothing
-// of who called it, and that the token of half a chain was called more is no
-// news of it. One larger than everybody named is told by its address, or the
-// largest would be left out without a word.
-func whoSaid(n calledNames, s sampled, m said, contracts, accounts []part, moved []string, way string) string {
-	var out []string
-	known := len(accounts) > 0
-	shares, largest := [2]float64{}, 0.0
-	for _, a := range contracts {
-		if n.named(a.address) {
-			known = known || n.tokens[a.address] == ""
-			largest = max(largest, a.share)
-		}
-	}
-	if !known {
-		return ""
-	}
-	for _, a := range accounts {
-		largest = max(largest, a.share)
-	}
-	for _, a := range contracts {
-		switch {
-		case n.named(a.address):
-			out = append(out, fmt.Sprintf("%s, called %s, %s of all that %s.", m.against(a), n.briefly(a.address), percent(a.share), way))
-		case a.share > largest:
-			out = append(out, fmt.Sprintf("%s, called a contract no source has a name for, %s, %s of all that %s.", m.against(a), a.address, percent(a.share), way))
-		default:
-			continue
-		}
-		shares[0] += a.share
-	}
+// whoSaid is who made the change, for the drafts: the accounts that made a
+// tenth of it each and the contracts a source has a name for, one a line, each
+// with what it did and how much of the change it was, so a draft can be given
+// one. It is "" where there is neither: a contract nobody has a name for says
+// nothing of who called it, and that the token of half a chain was called more
+// is no news of it, so a token is never told. A contract with no name larger
+// than everybody named is told last, by its address, or the largest would be
+// left out without a word, but not where the account behind it is told.
+func whoSaid(n calledNames, s sampled, m said, in string, contracts, accounts []part, moved []string) string {
+	var out, unnamed []string
+	largest, behind := 0.0, map[string]bool{}
 	for i, a := range accounts {
-		line := fmt.Sprintf("The account %s sent %s, %s of all that %s.", a.address, m.against(a), percent(a.share), way)
+		line := fmt.Sprintf("The account %s sent %s, %s, by %s.", a.address, m.against(a), madeOf(a.share, m.moved), in)
+		one := mostlyOne(s, a.address)
+		if one != "" {
+			behind[one] = true
+		}
 		switch {
 		case moved[i] != "":
 			line += " " + moved[i]
-		case mostlyOne(s, a.address):
+		case one != "":
 			line += " " + n.did(s, a.address)
 		}
-		out = append(out, line)
-		shares[1] += a.share
+		out, largest = append(out, line), max(largest, a.share)
 	}
-	// What an account sent is counted at the contract it called too, so the
-	// two are no sum.
-	made := max(shares[0], shares[1])
-	switch {
-	case made < kindMade:
-		out = append(out, fmt.Sprintf("That is a part of the %s, about %s, and not what made most of it: who made the rest is not known.", m.moved, percent(made)))
-	case made < 0.9:
-		out = append(out, fmt.Sprintf("That is most of the %s, about %s. Who made the rest is not known.", m.moved, percent(made)))
+	for _, a := range contracts {
+		if n.named(a.address) && n.tokens[a.address] == "" {
+			out = append(out, fmt.Sprintf("%s, called %s, %s, by %s.", m.against(a), n.briefly(a.address), madeOf(a.share, m.moved), in))
+			largest = max(largest, a.share)
+		}
 	}
-	return sentences(out)
+	if len(out) == 0 {
+		return ""
+	}
+	for _, a := range contracts {
+		if !n.named(a.address) && a.share > largest && !behind[a.address] {
+			unnamed = append(unnamed, fmt.Sprintf("%s, called a contract no source has a name for, %s, %s, by %s.", m.against(a), a.address, madeOf(a.share, m.moved), in))
+		}
+	}
+	return sentences(append(out, unnamed...), "\n")
 }
+
+// madeOf is how much of a change one made, share of it, by the word moved
+// calls it. It says a part is a part, or a draft tells it as the reason of the
+// whole, and nothing of the rest: told that who made it is not known, a draft
+// said that "most of the rise came from unknown sources".
+func madeOf(share float64, moved string) string {
+	switch {
+	case share >= nearlyAll:
+		return "nearly all of the " + moved
+	case share >= kindMade:
+		return "about " + percent(share) + " of the " + moved + ", most of it"
+	}
+	return "about " + percent(share) + " of the " + moved + ", a part of it"
+}
+
+// nearlyAll is how much of a change is told as nearly all of it.
+const nearlyAll = 0.9
 
 // nobodySaid is what the blocks show where nobody worth naming made the
 // change, for the user to judge: how many accounts did, and what they called.
@@ -886,28 +887,34 @@ func nobodySaid(n calledNames, m said, contracts, callers []part, way string) st
 	if len(out) == 0 {
 		return "No account and no contract stands out."
 	}
-	return sentences(out)
+	return sentences(out, " ")
 }
 
 // sentences joins lines of the app's own words, each with a capital and its
-// addresses cut short.
-func sentences(lines []string) string {
+// addresses cut short, with between between them.
+func sentences(lines []string, between string) string {
 	out := make([]string, len(lines))
 	for i, l := range lines {
 		out[i] = cutAddresses(strings.ToUpper(l[:1]) + l[1:])
 	}
-	return strings.Join(out, " ")
+	return strings.Join(out, between)
 }
 
-// mostlyOne says more than half of an account's transactions went to one
-// address.
-func mostlyOne(s sampled, from string) bool {
+// mostlyOne is the address more than half of an account's transactions went
+// to, "" for none.
+func mostlyOne(s sampled, from string) string {
 	to, _ := madeBy(s, from)
 	all := 0
 	for _, k := range to {
 		all += k
 	}
-	return all > 0 && 2*to[mostFirst(to)[0]] > all
+	if all == 0 {
+		return ""
+	}
+	if one := mostFirst(to)[0]; 2*to[one] > all {
+		return one
+	}
+	return ""
 }
 
 // named says a source has a name for the contract at address, which says
@@ -1431,8 +1438,8 @@ func handled(ask nodeAsk, c chainNode, s sampled, from string) string {
 		many, one map[string]int
 		says      string
 	}{
-		{givers, takers, "In %d of them looked up, tokens went from %d different addresses, nearly all into one, %s."},
-		{takers, givers, "In %d of them looked up, tokens went to %d different addresses, nearly all out of one, %s."},
+		{givers, takers, "It gathered tokens from many addresses into one: %d transfers looked up came from %d different addresses, nearly all into %s."},
+		{takers, givers, "It handed out tokens from one address to many: %d transfers looked up went to %d different addresses, nearly all out of %s."},
 	} {
 		top := mostFirst(way.one)[0]
 		if 4*len(way.many) >= 3*with && 4*way.one[top] >= 3*with {

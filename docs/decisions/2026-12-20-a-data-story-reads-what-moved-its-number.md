@@ -348,11 +348,13 @@ in it.
   alone made a tenth of the change, or a contract a source has a name for.
   A contract with no name that many small accounts called is not, and a
   token everybody moves makes no story by itself.
-- How much of the change those named made is said with them, and that the
-  rest is not known. ZKsync Era's two accounts made 20 % of its rise, and
-  told as who moved the number they would be a reason that is not true. A
-  contract with no name is told too where it is larger than all of them. The
-  counts are vouched for, the names others gave a contract are not.
+- Each one named has a line of its own that says how much of the change it
+  made, and that a part is a part. ZKsync Era's two accounts made 12 % and
+  10 % of its rise, and told as who moved the number they would be a reason
+  that is not true. Of the rest nothing is said: told that who made it is not
+  known, a draft wrote "unknown sources". A contract with no name is told too
+  where it is larger than all of them. The counts are vouched for, the names
+  others gave a contract are not.
 - `Research.Nobody` is said only when every source of names answered and
   none named anybody, and it holds what there was to see, a click away in
   the line of research. A chain with no node, a source that is down, a page
@@ -374,3 +376,11 @@ in it.
 - A change of any flow spread over the days names its highest day, or its
   lowest in a fall, where that was a third of the change or more: ZKsync
   Era's 18 December was about half.
+- Read by a draft in words alone, it reached 12 of 16 drafts in the user's
+  test of 28 December 2026, against 0 of 16 before, and 2 of 16 headlines.
+  The others told a record or a rare move, or gave the place to a bridge. So
+  each draft is given one of the lines to tell in the part of its blurb kept
+  for a bridge, `movers`, after the reason or what answers the note, and the
+  angles that held a number against itself ask for who moved it, `Moved`.
+- A DEX that made nearly all of a kind's change is told without its own
+  weeks: $1.88 million of PancakeSwap X stood beside $1.87 million of RFQ.

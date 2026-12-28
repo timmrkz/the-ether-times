@@ -588,6 +588,20 @@ func whoText(s store.Story) string {
 	return ""
 }
 
+// movers is whoText as bridges, one for each who moved the number, so a draft
+// is given one to tell in the part of its blurb kept for that, see joinRule.
+func movers(s store.Story) []store.Bridge {
+	found := s.Found()
+	if found == nil || found.Who == "" {
+		return nil
+	}
+	var out []store.Bridge
+	for line := range strings.Lines(found.Who) {
+		out = append(out, store.Bridge{Words: strings.TrimSpace(line)})
+	}
+	return out
+}
+
 // whoRule is what the drafting of a data story is told where whoText says who
 // moved its number, as the user asked on 27 December 2026: a number alone
 // means nothing. Why they did it is told only where a source says so.
