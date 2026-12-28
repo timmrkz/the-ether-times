@@ -577,7 +577,7 @@ func (l *appLog) slog(from string, least zerolog.Level) *slog.Logger {
 func (l *appLog) started() {
 	l.open(appLogPath())
 	l.takeStandardLog()
-	l.line(zerolog.InfoLevel, "app").Str("build", runningVersion()).Str("os", runtime.GOOS).Str("arch", runtime.GOARCH).Msg("started")
+	l.line(zerolog.InfoLevel, "app").Str("build", runningVersion()).Str("os", runtime.GOOS).Str("arch", runtime.GOARCH).Str("app", runningApp()).Msg("started")
 }
 
 // said writes a line a program the engine started wrote for the log, from

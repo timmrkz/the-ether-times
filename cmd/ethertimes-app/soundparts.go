@@ -58,12 +58,16 @@ func (p *soundParts) wake() <-chan struct{} {
 	}
 	done := make(chan struct{})
 	p.asked, p.done, p.last = p.now(), done, soundAnswer{inHand: true}
-	go func() {
-		defer close(done)
-		parts := p.ask()
+	answered := func(parts int) {
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		p.last = soundAnswer{took: p.now().Sub(p.asked), parts: parts}
+	}
+	go func() {
+		defer close(done)
+		// An ask that ends on a fault heard of no parts, and the next one
+		// asks again.
+		behind("window", "asking macOS for its audio parts", func() { answered(p.ask()) }, func(any) { answered(-1) })
 	}()
 	return done
 }

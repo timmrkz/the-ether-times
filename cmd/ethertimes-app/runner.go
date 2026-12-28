@@ -49,6 +49,7 @@ func (r *runner[S]) launch(st S, work func(ctx context.Context, cancel context.C
 	r.state = st
 	r.runs.Add(1)
 	r.unlockTell()
+	// No recover: every run has its own, and says how it ended.
 	go work(ctx, cancel)
 	return st
 }

@@ -126,18 +126,21 @@ func main() {
 		// A disk that takes no lock keeps nobody from the app.
 		theLog.line(zerolog.WarnLevel, "app").Err(lockErr).Msg("the app's folder could not be locked, so a second copy could open on it")
 	}
-	if app := runningApp(); app != "" && !stayed() && openInstead(lock, app, launchApp) {
+	from := runningApp()
+	if from != "" && !stayed() && openInstead(lock, from, launchApp) {
 		os.Exit(0)
 	}
+	// No recover: each call is answered behind one.
 	go func() {
 		for range calls {
-			comeForward()
+			behind("app", "coming forward", comeForward)
 		}
 	}()
 	// A build on trial counts its start, and one that did not say it
 	// started twice puts the build before back and ends here, before it
-	// reads the app's files, see trial.go.
-	if undoIfUnstarted(lock) {
+	// reads the app's files. The build before, opened from where it is
+	// kept, opens the build on trial and ends here too, see trial.go.
+	if leftToTrial(lock, from, launchApp) {
 		os.Exit(0)
 	}
 	st, err := appStore()
@@ -220,14 +223,17 @@ func main() {
 	}))
 	// The log as Settings shows it, while Settings is open, as lines are
 	// written, about once a second at most. See watch in applog.go.
-	go theLog.watch(func(st LogStatus) { appLogEvent.to(svc.tell, st) },
-		func() <-chan time.Time { return time.After(time.Second) })
+	go behind("app", "showing the log in Settings", func() {
+		theLog.watch(func(st LogStatus) { appLogEvent.to(svc.tell, st) },
+			func() <-chan time.Time { return time.After(time.Second) })
+	})
 	// Nothing the app started outlives it: a model loaded or still loading
 	// is stopped and no other is loaded. On macOS app.Run never returns:
 	// Cmd+Q ends the process from inside Cocoa once the shutdown hooks
 	// have run, so this has to be one of them.
 	quit := sync.OnceFunc(func() {
-		svc.closeDown()
+		// A fault on the way out still lets the app quit.
+		behind("app", "stopping what the app started", func() { svc.closeDown() })
 	})
 	// What Cmd+Q does, see quit.go. The hook above stays for whatever
 	// ends the app without asking, a signal from the terminal among them.
@@ -258,19 +264,19 @@ func main() {
 	})
 	svc.app = app
 	svc.leave = leave
-	go func() {
+	go behind("updates", "tidying old updates", func() {
 		now := time.Now()
 		tidyUpdates(os.TempDir(), now)
 		if exe, err := os.Executable(); err == nil {
 			tidyUpdates(stagingFolder(exe), now)
 		}
-	}()
+	})
 	svc.updates = newUpdating(app.Updater, app.Quit, st, svc.idle, func(u UpdateState) {
 		updatesEvent.to(svc.tell, u)
 	})
 	svc.updates.readied = func() { sounds.wake() }
 	app.Menu.Set(appMenu(app, svc.tell, func() {
-		go svc.updates.checkNow()
+		go behind("updates", aLook, svc.updates.checkNow)
 		showUpdatesEvent.to(svc.tell)
 	}))
 	// The commit of the build on the Updates page is a link, so a right
@@ -307,7 +313,8 @@ func main() {
 	svc.opening = newOpening(theTimes.On(context.Background()), time.Now, programStarted(), mainRan, updated)
 	svc.opening.sounds = sounds.answer
 	svc.opening.watch(svc.window)
-	go svc.opening.waitAtMost(time.After(drawnWithin))
+	late := time.After(drawnWithin)
+	go behind("window", "waiting for Today", func() { svc.opening.waitAtMost(late) })
 	svc.window.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
 		leave.closing()
 		svc.report.closeWindow("app")
@@ -323,11 +330,12 @@ func main() {
 	if st.machine.StopLeftoverServer() {
 		theLog.line(zerolog.InfoLevel, "model").Msg("stopped a llama-server the last run of the app left behind")
 	}
+	// No recover: each ask is kept behind one, see keep.
 	go svc.keeping.run(st)
 	svc.modelsAtStart()
 	// The system's first answer about the microphone is slow, so it is
 	// asked now rather than at the first Dictate, see listening.ready.
-	go svc.listening.ready()
+	go behind("listen", "asking whether the app may use the microphone", svc.listening.ready)
 	svc.updates.start()
 	// The app starts knowing how the last collection ended, and collects
 	// only when Collect is pressed, see collecting.atStart. The first
@@ -551,7 +559,7 @@ func (s *EtherTimes) idle() (func(), bool) { return func() {}, true }
 // settings can offer the channels before the app has looked by itself.
 func (s *EtherTimes) Updates() UpdateState {
 	s.updates.saidStarted()
-	go s.updates.refreshList()
+	go behind("updates", "reading the channels", s.updates.refreshList)
 	return s.updates.State()
 }
 
@@ -565,7 +573,7 @@ func (s *EtherTimes) SetUpdateMode(mode string) error { return s.updates.SetMode
 
 // CheckForUpdates reads the entries again and looks for a newer build
 // now, and downloads it.
-func (s *EtherTimes) CheckForUpdates() { go s.updates.checkNow() }
+func (s *EtherTimes) CheckForUpdates() { go behind("updates", aLook, s.updates.checkNow) }
 
 // OpenCommit opens the commit the running build was made from, on
 // GitHub, in the browser. Only that commit, never one the interface names.
@@ -724,6 +732,7 @@ func openReportWindow(app *application.App, main *application.WebviewWindow, rep
 	})
 	w.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
 		files := e.Context().DroppedFiles()
+		// No recover: dropped has its own, and tells the window.
 		go report.dropped(files)
 	})
 	w.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) { closed() })

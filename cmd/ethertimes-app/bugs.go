@@ -492,12 +492,23 @@ func (s *EtherTimes) markPicture(id string, removed bool) ReportDraft {
 	return r.shown("")
 }
 
-// dropped attaches files dropped on the report window and tells the window.
+// dropped attaches files dropped on the report window and tells the
+// window. A fault in what is made of one is told too, so files that were
+// dropped are never lost without a word.
 func (r *reporting) dropped(files []string) {
-	d := r.attachFiles("drop", files)
-	if r.said != nil {
-		r.said(d)
+	tell := func(d ReportDraft) {
+		if r.said != nil {
+			r.said(d)
+		}
 	}
+	behind("report", "attaching files dropped on the report", func() {
+		tell(r.attachFiles("drop", files))
+	}, func(any) {
+		r.mu.Lock()
+		d := r.shown("What was dropped could not be attached, because reading it stopped unexpectedly")
+		r.mu.Unlock()
+		tell(d)
+	})
 }
 
 // handed is a picture or a recording handed to the report, with why it
