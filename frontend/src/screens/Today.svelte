@@ -40,6 +40,7 @@
   import { busyIn, cards, dragged, dropAct, dropBefore, LEAST, markAct, merges, MOST, inLine, rowOf, searched, snapShare, STEP, stepTo, tally, TAB_OF, tabOf, TABS, tabWork, takesDone, keyActName, todayKey, typedOver, unsent, walked, workOn, type Group, type TodayKey } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import { onePress } from "../lib/press";
+  import { lineSaid } from "../lib/researchline";
   import { keysMean, said } from "../lib/said";
   import { shows } from "../lib/shows";
   import { onMount } from "svelte";
@@ -78,14 +79,27 @@
   // of that work, see lib/today.ts.
   const busy = $derived(busyIn(collecting.now));
   const work = $derived(tabWork(t, today.redrafting, collecting.now, busy, today.researching));
+  // How many stories of each tab are in the line of research, and the
+  // minutes until the last of them is ready. The time runs on by itself,
+  // so the minutes count down while no news of a research comes.
+  let clock = $state(Date.now());
+  onMount(() => {
+    const tick = setInterval(() => (clock = Date.now()), 15_000);
+    return () => clearInterval(tick);
+  });
+  const line = $derived(lineSaid(t, today.line, today.usual, today.room, clock));
   const tabs = $derived(
     TABS.map(([value, label]) => ({
       value,
       label,
       count: held[value],
       busy: work[value],
+      running: line[value].count,
+      left: line[value].left,
     })),
   );
+  // What the tabs say of the line, for the app's log.
+  $effect(() => shows("research line", TABS.flatMap(([g, label]) => (line[g].count ? [`${label} ${line[g].count}${line[g].left && `, ${line[g].left}`}`] : [])).join(", ") || "none"));
 
   // A story dragged: from its tab, where the pointer went, and the tab it
   // is over, if any. In the brief, with no search, the rows make room for

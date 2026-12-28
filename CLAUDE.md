@@ -625,7 +625,12 @@ messages, pull request text, code comments and chat replies.
   Judging or Writing, with no count, its rule sharing the run by the
   units of work of each step. A tab of Today holding a
   story worked on shows the same ring beside its name, with no disc, as
-  the user chose over the rule along the tab's foot. The third is the
+  the user chose over the rule along the tab's foot. While stories of the
+  tab are researched or wait for it, how many stands in that ring, as a
+  place in line does in a row's mark, and the minutes until the last has its
+  drafts stand after the tab's count, as the user asked on 28 December 2026.
+  They come from how long the last 20 researches took, and nothing is said
+  before five ran. The third is the
   empty draft cards of a story being drafted, which breathe, `.breathing` in `app.css`,
   their opacity falling and coming back as Frame Fairy's waiting places
   do, in place of a rule along each, as the user asked on 17 December

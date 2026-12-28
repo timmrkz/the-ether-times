@@ -26,7 +26,8 @@ package main
 // sources until POST /sources/release. POST /brief/new opens a brief after the
 // newest, with the stories of the one before, so the newest is an
 // earlier brief that never went out, and the stories queued there are in
-// both. GET /report/made says what each
+// both. POST /usual/{minutes} says the last researches took that long each.
+// GET /report/made says what each
 // report Report a Problem made holds. GET /outside lists what was asked
 // of the outside. POST /github/down makes GitHub's API answer 503 to the
 // open pull requests in the walk of Updates, until POST /github/up. POST
@@ -861,6 +862,17 @@ func TestWalks(t *testing.T) {
 					return
 				}
 				s.storiesChanged()
+			})
+			// The researches of a walk are over in no time, so what is usual
+			// is said for them, see usualRun.
+			mux.HandleFunc("POST /usual/{minutes}", func(w http.ResponseWriter, r *http.Request) {
+				took, err := time.ParseDuration(r.PathValue("minutes") + "m")
+				if err != nil {
+					http.Error(w, err.Error(), http.StatusBadRequest)
+					return
+				}
+				s.usualRun.told.Store(int64(took / time.Second))
+				w.WriteHeader(http.StatusNoContent)
 			})
 			// A story made one of another kind, as if its first item came
 			// from a dashboard, "data", or from Tim's bookmarks,

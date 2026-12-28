@@ -5,6 +5,7 @@
 import { api, errorText, onDrafting, onPreview, onResearch, onToday, type DraftCard, type Researching, type StoryRow, type StoryView, type Today } from "./api";
 import { after, groupOf, heardDraft, heardResearch, letGoOf, merges, placeAtPress, placesTyped, rowOf, sameRow, storyKey, typeOver, UNSENT, unsent, walked, type Group, type Hand, type Heard, type Live } from "./today";
 import { polishOf } from "./polished";
+import type { InLine } from "./researchline";
 import { Saves } from "./saves.svelte";
 import { toasts } from "./toast.svelte";
 
@@ -77,7 +78,18 @@ class TodayState {
   // ended, which their button says, Stopping, from the click on.
   stopping = $state<string[]>([]);
   // room is how many researches run at once, as the Go side last said.
-  room = 1;
+  room = $state(1);
+  // usual is how many seconds one research usually takes, as the Go side
+  // last said, 0 before enough of them ran.
+  usual = $state(0);
+  // The stories researched now and those that wait, for what the tabs say
+  // of them, see lib/researchline.ts. One stopped before its turn is out of
+  // it from the click on.
+  line = $derived(
+    this.researching
+      .filter((id) => !this.leavesLine(id))
+      .map((id): InLine => ({ id, place: this.placeOf(id), since: Date.parse(this.liveRun(id)?.run.start ?? "") || 0 })),
+  );
   // The story open that Done, Research or Write moved up the list shown,
   // and that list as it stood, so J and K go on from its place while it
   // stays open, see stepTo.
@@ -759,6 +771,7 @@ class TodayState {
   // that started by itself failed, as Research says it for a press.
   heard(r: Researching) {
     if (r.room) this.room = r.room;
+    if (r.usual) this.usual = r.usual;
     this.heardOf = heardResearch(this.heardOf, this.pressed, r);
     if (r.done && !this.pressed.includes(r.story)) this.stopping = this.stopping.filter((s) => s !== r.story);
     if (r.done && r.error) toasts.say("today", r.error, { report: true });

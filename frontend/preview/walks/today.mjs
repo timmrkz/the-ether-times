@@ -3386,7 +3386,7 @@ try {
   await page.mouse.move(700, 300);
   await openIs(drafted);
 
-  say("Research pressed on a second story while the first researches waits its turn, as Tim chose on 17 December 2026: its button says 1st in line, its row's mark shows 1 in a still ring, narrow its Research square shows 1, and Research pressed again takes it out of the line with no box. The first, once done, keeps a dot on its mark for researched before, and the line at the foot of its pane says how many runs, and opens on what each did");
+  say("Research pressed on a second story while the first researches waits its turn, as Tim chose on 17 December 2026: its button says 1st in line, its row's mark shows 1 in a still ring, narrow its Research square shows 1, and Research pressed again takes it out of the line with no box. Brief's tab says how many are in the line inside its ring, and the minutes left. The first, once done, keeps a dot on its mark for researched before, and the line at the foot of its pane says how many runs, and opens on what each did");
   // The pane's Research, the third of its acts, and the open row's mark.
   const research = () =>
     page.evaluate(() => {
@@ -3401,8 +3401,29 @@ try {
         label: mark?.getAttribute("aria-label") ?? "",
       };
     });
+  // What Brief's tab says of the line, and where its name stands.
+  const lineOnTab = () =>
+    page.evaluate(() => {
+      const t = document.querySelector('.today .tabs [data-tab="brief"]');
+      const box = t.getBoundingClientRect();
+      const ring = t.querySelector(".mark").getBoundingClientRect();
+      const words = t.querySelector(".words").getBoundingClientRect();
+      const left = t.querySelector(".left")?.getBoundingClientRect();
+      return {
+        count: t.querySelector(".place")?.textContent ?? "",
+        runs: !!t.querySelector(".mark.working"),
+        left: t.querySelector(".left")?.textContent ?? "",
+        name: words.left - box.left,
+        inside: ring.left >= box.left && (left?.right ?? 0) <= box.right && t.scrollWidth <= t.clientWidth,
+      };
+    });
   // Two stories of the brief, so neither moves to another tab.
   await tab("brief");
+  // A research is said to take 40 minutes, so what the walk itself takes
+  // changes no answer: two take more than one does, and one never more.
+  await fetch(new URL("/usual/40", url), { method: "POST" });
+  const noLine = await lineOnTab();
+  expect(noLine.count === "" && noLine.left === "", `with no research Brief's tab says ${JSON.stringify(noLine)}`);
   // Its drafts change its headline, so it is found again by its id.
   const researchedFirst = await page.evaluate(() => document.querySelector(".today .rows .row")?.dataset.id);
   await page.locator(`.today .rows .row[data-id="${researchedFirst}"]`).click();
@@ -3436,6 +3457,12 @@ try {
   await until(() => ![...document.querySelectorAll(".pane .head > button")][2]?.querySelector(".rule-frame"));
   const inLine = await research();
   expect(!inLine.rule && inLine.waits && inLine.place === "1" && !inLine.dot && inLine.label === "1st in line", `the story in line showed ${JSON.stringify(inLine)}`);
+  // Brief's tab says how many are in the line inside its running ring, and
+  // the minutes until the last is ready, as Tim asked on 28 December 2026.
+  // Its name stays where it stood.
+  await until(() => document.querySelector('.today .tabs [data-tab="brief"] .place')?.textContent === "2");
+  const twoInLine = await lineOnTab();
+  expect(twoInLine.runs && /^\d+ min$/.test(twoInLine.left) && parseInt(twoInLine.left) > 40 && parseInt(twoInLine.left) <= 80 && twoInLine.inside && Math.abs(twoInLine.name - noLine.name) < 1, `with two in the line Brief's tab says ${JSON.stringify(twoInLine)}, its name stood at ${noLine.name}`);
   // Narrow, the pane's acts are squares, and Research's says the place
   // in place of its icon, as Tim chose on 17 December 2026.
   const paneEdge = page.getByRole("separator", { name: "Width of the story" });
@@ -3458,12 +3485,15 @@ try {
   const leftLine = await research();
   const boxed = await page.evaluate(() => !!document.querySelector("dialog[open]"));
   expect(!leftLine.waits && leftLine.place === "" && !boxed, `the story taken out of the line showed ${JSON.stringify(leftLine)}, a box: ${boxed}`);
+  const oneInLine = await lineOnTab();
+  expect(oneInLine.count === "1" && /^\d+ min$/.test(oneInLine.left) && parseInt(oneInLine.left) <= 40, `with one left in the line Brief's tab says ${JSON.stringify(oneInLine)}`);
   await fetch(new URL("/model/release", url), { method: "POST" });
   await settled();
   await page.locator(`.today .rows .row[data-id="${researchedFirst}"]`).click();
   await until((id) => document.querySelector(".today .rows .row.open")?.dataset.id === id, researchedFirst);
   await until(() => [...document.querySelectorAll(".pane .head > button")][2]?.querySelector(".word")?.textContent.trim() === "Research");
   await until(() => !!document.querySelector(".today .rows .row.open .mark .dot"));
+  await until(() => !document.querySelector(".today .tabs .place, .today .tabs .left"));
   // The tick and the dot wear the ground of the rows in both themes, as
   // Tim asked on 22 December 2026.
   const inks = await page.evaluate(() => {

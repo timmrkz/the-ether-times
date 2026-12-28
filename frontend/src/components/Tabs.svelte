@@ -15,6 +15,11 @@
   // running round it, see Mark.svelte and tabWork in lib/today.ts. Tim
   // asked for it on 15 December 2026, over the rule along the tab's foot.
   // It stands outside the words, so they never move as it comes and goes.
+  // running is how many of its stories are researched or wait for it, a
+  // numeral in that ring, and left the time until the last is ready, after
+  // the count, as Tim asked on 28 December 2026, see lib/researchline.ts.
+  // The name stands in the middle of the tab with or without them, as long
+  // as the tab has the room.
   //
   // A tab with no count says none, on a page not read yet, where 0 would
   // say its list is empty, issue 572.
@@ -33,7 +38,7 @@
     of = "",
     share = false,
   }: {
-    tabs: { value: T; label: string; count?: number; busy?: boolean }[];
+    tabs: { value: T; label: string; count?: number; busy?: boolean; running?: number; left?: string }[];
     value: T;
     onpick: (value: T) => void;
     label?: string;
@@ -53,8 +58,10 @@
       data-tab={t.value}
       data-log={t.label}
       onclick={() => onpick(t.value)}
-      ><span class="words"
-        >{#if t.busy !== undefined}{#key of}<span class="ring"><Mark done={false} busy={t.busy} label="" bare /></span>{/key}{/if}{t.label}{#if t.count !== undefined}{" "}<span class="count num">{t.count}</span>{/if}</span
+      ><span class="face" class:busy={t.busy}
+        ><span class="words"
+          >{#if t.busy !== undefined}{#key of}<span class="ring"><Mark done={false} busy={t.busy} label={t.running ? `${t.running} in research` : ""} count={t.running} bare /></span>{/key}{/if}{t.label}{#if t.count !== undefined}{" "}<span class="count num">{t.count}</span>{/if}</span
+        >{#if t.left}<span class="left num">{t.left}</span>{/if}</span
       ></button
     >
   {/each}
@@ -93,8 +100,33 @@
     box-shadow: 0 0 0 3px var(--accent-wash);
   }
 
+  /* The words stand in the middle, with as much room on either side: the
+     ring's on the left, the time left on the right. A tab too narrow for
+     that gives each side only what it needs, and the words move over. */
+  .face {
+    --side: 0px;
+    display: grid;
+    grid-template-columns: minmax(var(--side), 1fr) auto minmax(max-content, 1fr);
+    align-items: baseline;
+  }
+
+  .face.busy {
+    --side: 24px;
+  }
+
+  .words {
+    grid-column: 2;
+  }
+
+  .left {
+    padding-left: 8px;
+    text-align: left;
+    color: var(--muted);
+    font-weight: 500;
+  }
+
   /* The ring stands left of the words, one small space from them, and
-     takes no room of its own. */
+     takes no room of its own at rest. */
   .words {
     position: relative;
   }
