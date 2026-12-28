@@ -40,7 +40,10 @@ func aLaboratory(t *testing.T, s *EtherTimes, answer stories.Model) {
 				return lab.Outcome{Came: lab.Whole, Said: "none"}, nil
 			}
 			_, err := l.Model(ctx, stories.Ask{User: a.Story.Found().Core})
-			return lab.Outcome{Came: lab.Told, Said: fmt.Sprintf("%d fact", n)}, err
+			return lab.Outcome{Came: lab.Told, Said: fmt.Sprintf("%d fact", n), Ways: []lab.Way{
+				{Name: "Before", Drafts: []lab.Written{{Headline: "A fork has a day", Blurb: "It is tested first."}}},
+				{Name: "After", Why: "no draft fit"},
+			}}, err
 		},
 	}}
 	s.laboratory.make = func() (*lab.Lab, error) {

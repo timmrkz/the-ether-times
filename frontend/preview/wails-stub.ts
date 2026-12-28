@@ -416,6 +416,7 @@ const labCases = (["told", "whole", "told", "told", "gone", "failed", "told"] as
   came,
   why: came === "failed" ? "the language model gave no drafts" : came === "gone" ? "no brief has this story's research any more" : undefined,
   ms: 121000 + 17000 * i,
+  ways: came === "told" ? ["As today", "The story's own pages", "One page a draft", "One sentence at a time"].map((name) => ({ name, drafts: [1, 2, 3, 4].map((n) => ({ headline: `Draft ${n} of a client's smaller archive`, blurb: "The client keeps a third of what it kept before, and more teams run it. It needs half the time to start." })) })) : undefined,
 }));
 const labTests = [{ key: "made", tab: "Made up", name: "Does the model answer about past stories?", does: "Asks the language model once for each of 7 stories. Your stories stay as they are.", costs: "Costs nothing.", says: { told: "Answered", whole: "Nothing to ask" }, means: "Answered is a story the model said something of.", head: "Facts", seconds: 80, cases: labCases }];
 let labDone = 0;

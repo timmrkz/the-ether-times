@@ -67,6 +67,14 @@ try {
   const rows = await here.locator("tbody tr").allInnerTexts();
   expect(rows.length === 2 && /A fork is tested[\s\S]*Answered[\s\S]*1 fact/.test(rows[0]) && /A client has a new name[\s\S]*Nothing to ask[\s\S]*none/.test(rows[1]), `the rows say ${JSON.stringify(rows)}`);
 
+  say("Under the table a test that writes a story in more than one way shows what each wrote, side by side, or why it wrote nothing");
+  const ways = here.locator(".way");
+  await ways.nth(1).waitFor();
+  const wrote = await ways.allInnerTexts();
+  expect(wrote.length === 2 && /Before[\s\S]*A fork has a day[\s\S]*It is tested first\./.test(wrote[0]) && /After[\s\S]*no draft fit/.test(wrote[1]), `the ways say ${JSON.stringify(wrote)}`);
+  const [one, two] = [await ways.nth(0).boundingBox(), await ways.nth(1).boundingBox()];
+  expect(one.y === two.y && one.x + one.width <= two.x, `the ways stand at ${JSON.stringify([one, two])}`);
+
   say("What came of them is still there after another page and after the app is opened again");
   await goTo("Sources");
   await goTo("Laboratory");
