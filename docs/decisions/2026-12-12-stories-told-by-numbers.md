@@ -1119,3 +1119,47 @@ verify and think this is reliable, then let's please build this."
   form it no longer knows opens an empty chart, and the number stays right.
 - The data is under CC BY-NC 4.0, free with its name on it for what earns no
   money.
+
+## Later: tokens that swap places
+
+The user on 28 December 2026: "It would be cool to keep a snapshot of the top
+20 tokens by market cap and create data stories around the positional
+changes", the first place above all, "then the flippening has concluded", and
+"maybe different sources in order to double check so that the story is
+actually legit". It is the site CoinGecko, `ranks.go`.
+
+- **No snapshot is kept.** Coin Metrics has the market cap of nearly every
+  large token at every close since June 2019, free and with no key, so each
+  Collect works out who stood above whom on the 100 days before. A snapshot
+  would have known nothing until months of it were there, and nothing of the
+  days without a Collect.
+- **Three sources have to agree.** CoinGecko's list gives the places, since it
+  is the page a finding links. CoinMarketCap, which counts for itself, has to
+  have the two tokens in the same order at that moment, and Coin Metrics at
+  every close since the swap. Coin Metrics takes part of its supply from
+  CoinGecko, so it is no second opinion alone. Two sites that are over 25 %
+  apart on one token do not mean the same token, or one is wrong.
+- **The order of two tokens is checked, not their place.** CoinMarketCap lists
+  no USDS, WBT or tokenised funds, so ADA stood 19th on CoinGecko and 16th
+  there on the same day.
+- **What is news:** one token passing another inside the top ten, and one that
+  comes into the top 10 or 20 or falls out of it. Places 11 to 20 change
+  among themselves all the time and are not told. The two must have stood the
+  other way round for 90 days, 30 for the first three places.
+- **It has to stand first:** three closes in the top ten or 5 % between the
+  two, five closes or 10 % at the edge of the top 20, and one close for the
+  first three places. A day or two ahead before that hides nothing. Tried on
+  every day of 2026 to 27 December, by Coin Metrics' closes alone: these rules
+  tell 19 swaps, 9 of them in the top ten, and 12 of the 19 still stood a week
+  later. With three closes or 5 % at every edge, 11 of 20 were undone by then.
+- USDC passing BNB is told on 5 December 2026, with why: over 30 days BNB fell
+  40 % and USDC did not grow. It was older than three days when this was
+  built, so no brief tells it.
+- **A token's first 90 days are left out.** Coin Metrics takes some in long
+  after they began, RAIN on 21 May 2026, and that reads like an entry. One of
+  the few it does not have, WBT and tokenised funds, moves nobody's place and
+  no swap of it is told.
+- **It costs two calls a Collect**, about 110 KB as sent, and two more on a day
+  with a swap to check. CoinMarketCap's list takes no key at the address
+  used, `public-api`, and refuses calls that come fast. A swap it could not
+  check waits for the next Collect and says so on Sources. Coin Metrics' data is under CC BY-NC 4.0, as above.

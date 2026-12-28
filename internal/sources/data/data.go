@@ -2,8 +2,8 @@
 // growthepie, ETHBEAT, Ethproofs, validatorqueue.com, Blobscan,
 // ultrasound.money and Coin Metrics, Derive's
 // options through DefiLlama, the prices of Ethereum's assets on Coinbase,
-// Kraken and Binance, and the gaps between them, and Chainlink's prices of
-// staked ETH, each through what it serves anyone with no key, and gives
+// Kraken and Binance, and the gaps between them, Chainlink's prices of
+// staked ETH, and the order of the largest tokens on CoinGecko, each through what it serves anyone with no key, and gives
 // what stands out in them as items, findings. A site is a source of its
 // own, store.KindData, and a forest of places: one chart or one list on
 // one of its pages. The reader keeps a map of a site's places, read from
@@ -235,6 +235,9 @@ type site struct {
 	// Ethereum itself, by the subject of their place, see staked.go. nil
 	// for every other site.
 	stakes map[string]stake
+	// ranks says the site is the order of the largest tokens, read from
+	// three sites together, see ranks.go.
+	ranks bool
 	// bars is how far a share or a week must have moved to be told, from
 	// the request the site is read for, see sources.Request.Bars.
 	bars store.Bars
@@ -259,7 +262,7 @@ const (
 )
 
 // sites is every site the reader knows, by its address.
-var sites = []site{llama, growthepie, ethbeat, ethproofs, validatorqueue, blobscan, ultrasound, coinmetrics, derive, coinbase, kraken, binance, venues, staked}
+var sites = []site{llama, growthepie, ethbeat, ethproofs, validatorqueue, blobscan, ultrasound, coinmetrics, derive, coinbase, kraken, binance, venues, staked, tokens}
 
 // Starting is every site the reader knows, as sources, which the app
 // adds once, see collect.AddStarting.
@@ -415,6 +418,9 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	}
 	if st.stakes != nil {
 		return r.readStaked(ctx, req, st, m)
+	}
+	if st.ranks {
+		return r.readRanks(ctx, req, st, m)
 	}
 	m.Kept, m.Series = maps.Clone(m.Kept), maps.Clone(m.Series)
 	now := r.now()
