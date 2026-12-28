@@ -424,6 +424,8 @@ try {
   expect(typedOver[0] === atRest[0] && typedOver[1] === atRest[1] && JSON.parse(typedOver[2])[0][1] === JSON.parse(atRest[2])[0][1], "typing into the second story moved the first");
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.tagName !== "IFRAME");
+  // The caret goes with the keyboard, as in a draft.
+  expect(await (await mail()).evaluate(() => !getSelection().focusNode), "Escape left the caret in the email");
   await until((h) => document.querySelector(".today .rows .row.open .headline")?.textContent === h, `${secondWas}, more`);
   await settled();
   const askedFor = await page.evaluate((n) => window.__calls.slice(n).filter((c) => ["EditEmail", "EditDone"].includes(c.name)).map((c) => c.name), editedFrom);
@@ -1817,8 +1819,12 @@ try {
   await page.keyboard.type("x");
   await page.keyboard.press("Escape");
   await until(() => !document.querySelector(".connect"));
-  expect(await page.evaluate((log) => !!document.activeElement?.closest(log), log), "the keyboard did not go back to the plus");
-  await page.keyboard.press("Enter");
+  // Nothing wears the ring of focus after it, as the user asked on 28
+  // December 2026, and Tab still shows it on what it goes to.
+  expect(await page.evaluate(() => document.activeElement === document.body && !document.querySelector(":focus-visible")), "the search to connect left the keyboard on a button as it closed");
+  await press("Tab");
+  expect(await page.evaluate(() => document.activeElement !== document.body && document.activeElement.matches(":focus-visible")), "Tab shows no ring on what it goes to");
+  await page.locator(`${log} .add`).click();
   await until(() => document.querySelectorAll(".connect .hit").length > 0 && document.activeElement?.closest(".connect"));
   await page.keyboard.type("rllp cuts fees");
   await until(() => document.querySelectorAll(".connect .hit").length === 1 && document.querySelectorAll(".connect .headline mark").length > 0);
