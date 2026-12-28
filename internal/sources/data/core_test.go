@@ -622,7 +622,7 @@ func serveLlama(t testing.TB) *apis {
 	return a
 }
 
-const curveUp = "Weekly fees paid to Curve DEX"
+const curveUp = "Weekly fees of Curve DEX"
 
 // The core of DefiLlama is the 20 protocols with the most fees on
 // Ethereum over 30 days and the 20 with the most volume, as the user
@@ -681,7 +681,7 @@ func TestAMoveOfALargeProtocolIsToldWhateverTheWalkDraws(t *testing.T) {
 		if !titled(res, curveUp) {
 			t.Errorf("walk %d tells nothing of Curve: %+v", seed, res.Items)
 		}
-		if titled(res, "Weekly fees paid to Maple") {
+		if titled(res, "Weekly fees of Maple") {
 			t.Errorf("walk %d tells the small move of Maple", seed)
 		}
 		a.mu.Lock()

@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"path"
 	"slices"
+	"strings"
 	"time"
 
 	"ethertimes/internal/store"
@@ -28,6 +29,9 @@ type Folder struct {
 	Model  string
 	main   []byte
 	briefs []store.Brief
+	// pages is the pages research read, by their brief and then the story,
+	// which Write is asked with whole.
+	pages map[string]map[string][]store.ResearchPage
 	// log is the lines of the decision log, nil without one, and app names
 	// the stories it says the app took into a brief by itself.
 	log []store.Decision
@@ -85,6 +89,9 @@ func Read(files fs.FS) (*Folder, error) {
 			return nil, fmt.Errorf("%s cannot be read: %w", store.FileName, err)
 		}
 		f.main, f.Model = raw, picked.Model
+		if err := f.readPages(files, store.BriefsDir+"/*/pages/*.json", func(name string) string { return path.Base(path.Dir(path.Dir(name))) }); err != nil {
+			return nil, err
+		}
 		return f, f.read(files, store.BriefsDir+"/*/"+store.BriefFile)
 	}
 	// A report is one folder in a zip.
@@ -123,7 +130,38 @@ func Read(files fs.FS) (*Folder, error) {
 	if f.main, err = json.Marshal(d); err != nil {
 		return nil, err
 	}
+	if err := f.readPages(files, "pages/*/*.json", func(name string) string { return path.Base(path.Dir(name)) }); err != nil {
+		return nil, err
+	}
 	return f, f.read(files, "briefs/*.json")
+}
+
+// readPages takes in the pages research read from the files that match pattern,
+// one for each story, briefOf giving the brief of one by its name. A file that
+// cannot be read as pages is left out, as the app leaves it out. A report holds
+// those of its last briefs alone.
+func (f *Folder) readPages(files fs.FS, pattern string, briefOf func(name string) string) error {
+	names, err := fs.Glob(files, pattern)
+	if err != nil {
+		return err
+	}
+	f.pages = map[string]map[string][]store.ResearchPage{}
+	for _, name := range names {
+		raw, err := fs.ReadFile(files, name)
+		if err != nil {
+			return err
+		}
+		var pages []store.ResearchPage
+		if json.Unmarshal(raw, &pages) != nil {
+			continue
+		}
+		brief := briefOf(name)
+		if f.pages[brief] == nil {
+			f.pages[brief] = map[string][]store.ResearchPage{}
+		}
+		f.pages[brief][strings.TrimSuffix(path.Base(name), ".json")] = pages
+	}
+	return nil
 }
 
 // read takes in the briefs whose files match pattern, the oldest first, and
@@ -208,7 +246,18 @@ func (f *Folder) Before(id string) (*store.Store, error) {
 	if err := afero.WriteFile(files, path.Join(dir, store.DecisionsName), f.logBefore(at), 0o600); err != nil {
 		return nil, err
 	}
-	return store.Open(files, dir, func() time.Time { return now })
+	st, err := store.Open(files, dir, func() time.Time { return now })
+	if err != nil {
+		return nil, err
+	}
+	for _, b := range f.briefs[:at+1] {
+		for story, pages := range f.pages[b.ID] {
+			if err := st.AddPages(b.ID, story, pages); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return st, nil
 }
 
 // logBefore is the lines of the decision log about the briefs before the one

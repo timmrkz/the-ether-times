@@ -61,8 +61,7 @@ func TestTheAppTakesInNoWordlessStory(t *testing.T) {
 	}
 }
 
-// A wordless story is drafted only from what research found or a note
-// says. With neither, the model made up four drafts, and nothing marked
+// A wordless story is drafted only from a page research read or a note. With neither, the model made up four drafts, and nothing marked
 // one, since the fact check had no source to hold them to.
 func TestNoDraftsAreWrittenFromNothing(t *testing.T) {
 	t.Parallel()
@@ -76,10 +75,14 @@ func TestNoDraftsAreWrittenFromNothing(t *testing.T) {
 	}{
 		{"nothing", func(s store.Story) store.Story { return s }, "", ErrNothingSaid},
 		{"research that found nothing", func(s store.Story) store.Story { s.Research = &store.Research{Runs: 1}; return s }, "", ErrNothingSaid},
-		{"a fact research found", func(s store.Story) store.Story {
-			s.Research = &store.Research{Runs: 1, Facts: []store.Fact{{ID: 1, Quote: "Uniswap v5 is live on mainnet.", Page: "https://uni.example"}}}
+		{"a page research read", func(s store.Story) store.Story {
+			s.Research = &store.Research{Runs: 1, NewsPicked: true, NewsPages: []string{"https://uni.example"}}
 			return s
 		}, "", nil},
+		{"a page that is of nothing here", func(s store.Story) store.Story {
+			s.Research = &store.Research{Runs: 1, NewsPicked: true, Facts: []store.Fact{{ID: 1, Quote: "Uniswap v5 is live on mainnet.", Page: "https://uni.example"}}}
+			return s
+		}, "", ErrNothingSaid},
 		{"a note", func(s store.Story) store.Story { s.Note = "Uniswap v5 is live"; return s }, "", nil},
 		{"what Write was asked", func(s store.Story) store.Story { return s }, "Uniswap v5 is live", nil},
 	}
@@ -90,6 +93,9 @@ func TestNoDraftsAreWrittenFromNothing(t *testing.T) {
 			b.Stories = []store.Story{c.story(bare)}
 			return nil
 		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.AddPages(id, "a", []store.ResearchPage{keptPage("https://uni.example", "Uniswap v5", "Uniswap v5 is live on mainnet.")}); err != nil {
 			t.Fatal(err)
 		}
 		m := &model{}

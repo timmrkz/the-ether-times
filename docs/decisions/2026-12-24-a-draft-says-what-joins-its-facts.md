@@ -1,6 +1,10 @@
 # A draft says what joins its facts
 
-Decided on 24 December 2026, with trials on the user's own stories.
+Decided on 24 December 2026, with trials on the user's own stories. Taken out on
+28 December 2026: of 17 false drafts 12 said what one of the model's own sentences
+had wrong, bridges among them, see
+[a story is written from its start and its pages](2026-12-28-a-story-is-written-from-its-pages.md).
+Why a story happened stays, in its page's words.
 
 ## The problem
 

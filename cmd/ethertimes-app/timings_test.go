@@ -128,7 +128,8 @@ research by taken in
     ask: the plan of the next pages
   look for the place that would know
   search for an open question
-  join the facts
+  find the reason
+  pick the pages to write from
   draft
     write the drafts
       ask: the drafts of a story

@@ -214,7 +214,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 			s.reads.kept(brief, id, r.Link)
 			tell(live.fraction)
 		},
-		Pages: func() []istore.ResearchPage { return s.store.data.Pages(home(), id) },
+		Pages: func() []istore.ResearchPage { return s.store.data.PagesOf(id) },
 		KeepPages: func(pages []istore.ResearchPage) {
 			if err := s.store.data.AddPages(home(), id, pages); err != nil {
 				theLog.line(zerolog.WarnLevel, "research").Err(err).Int("pages", len(pages)).Msg("the pages research read could not be kept")
@@ -242,6 +242,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	defer done()
 	run.Embed = embed
 	run.Apart = research.Apart(embed, held.Items, story, run.Note)
+	run.Near = research.Near(embed, held.Items, story)
 	run.Earlier, best = research.Related(at, s.earlierPoints.Embed(embed, e.Embedder), story, items, earlier)
 	step.End(nil)
 	// The best scores say how near the line the closest earlier stories
@@ -289,7 +290,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		}
 	}
 	theLog.line(zerolog.InfoLevel, "research").Int("turns", c.Turns).Int("pages", c.Pages).Int("dead", c.Dead).Int("failed", c.Failed).Int("blank", c.Blank).Int("other", c.Other).Int("strayed", c.Strayed).Int("beside", c.Beside).
-		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Int("bridges", c.Bridges).Int("bridges_again", c.BridgesAgain).Bool("bridges_again_failed", c.AddsFailed).Int("bridges_another", c.BridgesAnother).Bool("bridges_failed", c.BridgesFailed).Bool("short_failed", c.ShortFailed).Int("closed", c.Closed).Int("open", open).Str("why", why).Bool("why_failed", c.ReasonFailed).Bool("background_failed", c.TellFailed).Int("facts_apart", c.Apart).Bool("apart_failed", c.ApartFailed).Bool("apart_unmeasured", c.Unmeasured).Int("reasons", c.Reasons).Int("led", c.Led).Int("elsewhere", c.Elsewhere).Str("course", c.Course).Str("senders", c.Senders).Bool("who", res.Who != "").Bool("nobody", res.Nobody != "").Int("day_news", c.DayNews).Int("compared", c.Compared).Int("compare_failed", c.CompareFailed).Int("undated", c.Undated).Int("lent", c.Lent).Int("kept_pages", c.Kept).Int("answered_again", c.Again).Bool("answered_again_failed", c.AgainFailed).Int("placed_pages", c.Placed).Int("sought_pages", c.Sought).Int("sought_answers", len(c.Answer)).Int("frontier", len(res.Frontier)).
+		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Bool("short_failed", c.ShortFailed).Int("closed", c.Closed).Int("open", open).Str("why", why).Bool("why_failed", c.ReasonFailed).Int("why_another", c.ReasonAnother).Bool("maker_failed", c.MakerFailed).Int("facts_apart", c.Apart).Bool("apart_failed", c.ApartFailed).Bool("apart_unmeasured", c.Unmeasured).Int("near", c.Near).Bool("near_failed", c.NearFailed).Int("reasons", c.Reasons).Int("led", c.Led).Int("elsewhere", c.Elsewhere).Str("course", c.Course).Str("senders", c.Senders).Bool("who", res.Who != "").Bool("nobody", res.Nobody != "").Int("day_news", c.DayNews).Int("compared", c.Compared).Int("compare_failed", c.CompareFailed).Int("undated", c.Undated).Int("lent", c.Lent).Int("kept_pages", c.Kept).Int("answered_again", c.Again).Bool("answered_again_failed", c.AgainFailed).Int("placed_pages", c.Placed).Int("sought_pages", c.Sought).Int("sought_answers", len(c.Answer)).Int("frontier", len(res.Frontier)).
 		Str("why_lost", c.ReasonLost).Str("what_it_is", isFrom(res.Is)).
 		Str("stopped", c.Stopped).Float64("left_chance", c.Left).Int("note_splits", c.NoteSplits).Int("note_failed", c.NoteFailed).Int("note_questions", c.NoteQuestions).
 		Int("note_asks", noted).Int("note_unanswered", unanswered).
@@ -328,7 +329,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	at, step = trace.Start(ctx, "draft")
 	round, _, took, err := drafting.Redraft(at, brief, id, "")
 	step.End(err)
-	theLog.line(zerolog.InfoLevel, "research").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("unwanted_bridges", took.Unwanted).Int("explained", took.Explained).Int("hyped", took.Hyped).Int("long_headlines", took.LongHeadlines).Int("torn", took.Torn).Int("short", took.Short).Int("core_misses", took.CoreMisses).Int("thin", took.Thin).Int("made", took.Made).EmbedObject(factCheckOf(took)).Msg("the drafts from the research file ended")
+	theLog.line(zerolog.InfoLevel, "research").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("paged", took.Paged).Int("explained", took.Explained).Int("hyped", took.Hyped).Int("long_headlines", took.LongHeadlines).Int("torn", took.Torn).Int("short", took.Short).Int("core_misses", took.CoreMisses).Int("thin", took.Thin).Int("made", took.Made).EmbedObject(factCheckOf(took)).Msg("the drafts from the research file ended")
 	if err != nil && stopped(ctx) {
 		// Old news stays where it is, since the user who stopped it is on
 		// the story, and the line of research says the day.

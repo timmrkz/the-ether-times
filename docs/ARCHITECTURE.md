@@ -109,7 +109,7 @@ waiting for the day the two disagree.
 | what the counts and the calendar read of a brief, the source, time and place of its items, which stories ran and how far publishing got, so an app just opened reads no old brief whole for them | `briefs/<id>/index.json` beside the brief, believed only for the brief of that size and time, see `internal/store/index.go` and [its record](decisions/2026-12-22-the-index-kept-with-its-brief.md) | only `internal/store/`, as it counts a brief it had to read whole, and as a brief goes out |
 | a brief that is no JSON any more, set aside so the rest of the app goes on without it | `briefs/<id>/brief.damaged.json`, the bytes as they were found, see `internal/store/damaged.go` and [its record](decisions/2026-12-24-a-damaged-file-is-set-aside.md) | only `internal/store/`, as it reads one, `Store.passOver`. Forget empties it when it takes the words out of the others |
 | which stories of earlier briefs research found a story goes on from, and the ten closest | with what its research found, in its brief, by the IDs of both and never on the earlier story, see [its record](decisions/2026-12-27-a-story-goes-on.md) | only `cmd/ethertimes-app/` at the end of a research, through `review.GoesOn`, as `research.Continues` found them |
-| the pages research gave the model for a story, so a way of asking can be tried again on them | `briefs/<id>/pages/<story>.json` beside the brief, written unflushed, see `internal/store/pages.go` and [its record](decisions/2026-12-20-research-keeps-the-pages-it-read.md) | only `cmd/ethertimes-app/` from `research.Run.KeepPages`, `Store.AddPages`. Forget removes them with the words of the brief's items |
+| the pages research gave the model for a story, [which every story is written from](decisions/2026-12-28-a-story-is-written-from-its-pages.md), and a way of asking can be tried again on | `briefs/<id>/pages/<story>.json` beside the brief, written unflushed, see `internal/store/pages.go` and [its record](decisions/2026-12-20-research-keeps-the-pages-it-read.md) | only `cmd/ethertimes-app/` from `research.Run.KeepPages`, `Store.AddPages`. Forget removes them with the words of the brief's items |
 | the words research searches of each brief but the one researched, and [which pages paid off in it](decisions/2026-12-25-research-learns-which-pages-pay-off.md), so a run reads only its own brief | memory, in the app's Go side, a part of each brief made again when the store wrote it since, `store.PerBrief`, see [its record](decisions/2026-12-21-the-archive-kept-a-brief-at-a-time.md) | only `internal/research/`, `research.Shelf`, held by `cmd/ethertimes-app/` |
 | how long a research usually takes, for the minutes on Today's tabs | memory, in the app's Go side, read from the runs each brief keeps and made again when the store wrote it since, `store.PerBrief`, see [its record](decisions/2026-12-23-what-is-made-of-a-brief-kept-until-it-changes.md) | only `internal/research/`, `research.Usual`, held by `cmd/ethertimes-app/` |
 | DefiLlama's lists of projects and of hacks, as research looks a name up in them | memory, in the app's Go side, each read by the first story that needs it and again a day later, see [its record](decisions/2026-12-26-what-a-thing-is.md) | only `internal/sources/events/`, `events.Index`, held by `cmd/ethertimes-app/` |
@@ -276,13 +276,23 @@ which reads this file.
     its line, held by
     `TestEveryCallMarkedKeptLeavesTheLineOfItsDecision`, see
     [2026-12-22-the-log-hears-an-act-where-every-act-passes.md](decisions/2026-12-22-the-log-hears-an-act-where-every-act-passes.md).
-13. No bridge, no reason and no sentence of a draft gives somebody what only a
+13. No reason and no sentence of a draft gives somebody what only a
     page that never names them tells. A fact keeps whom its page leaves out, and Go
     holds the words to it before the model is asked, by `Lent` in
-    `internal/stories/`. The background and the sides, which only the drafting
-    reads, are not held to it. Held by `TestASentenceLentFromAPageOnAnotherGoes` and
-    `TestABridgeGivesNobodyWhatAPageTellsOfAnother`, see
+    `internal/stories/`. A page known to leave somebody out is not read whole
+    for the drafts either, however close it lies. Held by
+    `TestASentenceLentFromAPageOnAnotherGoes`,
+    `TestAReasonGivesNobodyWhatAPageTellsOfAnother` and
+    `TestAPageOnAnotherIsNoPageOfTheStory`, see
     [2026-12-27-a-sentence-is-traced-to-its-page.md](decisions/2026-12-27-a-sentence-is-traced-to-its-page.md).
+14. No sentence the language model wrote about a story reaches Write or the
+    fact check, its drafts before only where the user changed the note since, to have
+    them changed. They read what the story starts from, its items, its number or
+    the user's note, and the pages that tell of it, whole, and that is one way
+    for every story. Held by `TestEveryStoryIsDraftedFromItsStartAndItsPages`
+    and `TestTheDraftsAfterResearchFollowTheNote`,
+    see
+    [2026-12-28-a-story-is-written-from-its-pages.md](decisions/2026-12-28-a-story-is-written-from-its-pages.md).
 
 ## Boundaries
 

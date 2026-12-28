@@ -101,6 +101,23 @@ func TestADraftingOfAHackAsksForItsChain(t *testing.T) {
 	}
 }
 
+// A story of the user's own has no item that says it is a hack, so none of the
+// pages it is read with says so in its place: one of them may tell of another
+// hack, on another chain.
+func TestAPageMakesNoStoryOfTheUsersOwnAHack(t *testing.T) {
+	t.Parallel()
+	const link = "https://news.example/vault"
+	s := store.Story{ID: store.OwnPrefix + "1", Headline: "Vaultly is robbed", Note: "Vaultly lost $4 million on Ethereum.", Research: &store.Research{NewsPages: []string{link}, NewsPicked: true}}
+	s, items := whole(s, map[string]store.Item{}, []store.ResearchPage{keptPage(link, "Vault exploit drains $2 million on Base", "An attacker exploited a vault on Base and stole $2 million.")}, nil)
+	ask := DraftAsk(s, "", "", "", Angles[:1], 40, time.Time{}, items, nil, s.Note, nil).User
+	check := BackedCheck(s, []store.Draft{{Headline: "h", Blurb: "b"}}, items, nil, s.Note, nil).sources
+	for _, got := range []string{ask, check} {
+		if !strings.Contains(got, "stole $2 million") || strings.Contains(got, "The sources say this hack happened on") {
+			t.Errorf("the story is read as a hack of its page:\n%s", got)
+		}
+	}
+}
+
 // An item that recalls another hack, joined to a story that is none,
 // makes it no hack. Of a hack it does not say the chain.
 func TestAHackIsReadFromTheItemThatHeadsTheStory(t *testing.T) {

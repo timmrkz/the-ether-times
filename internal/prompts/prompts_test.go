@@ -65,7 +65,9 @@ a line cut sho`)}, store.FileName: {Data: marshal(map[string]any{
 	})}}
 	for _, b := range []store.Brief{first, second, third} {
 		files[store.BriefsDir+"/"+b.ID+"/"+store.BriefFile] = &fstest.MapFile{Data: marshal(b)}
+		files[store.BriefsDir+"/"+b.ID+"/pages/bridge.json"] = &fstest.MapFile{Data: marshal([]store.ResearchPage{{Link: "https://bridge.example/" + b.ID, Title: "The bridge", Text: "It pays."}})}
 	}
+	files[store.BriefsDir+"/2026-12-22/pages/loud.json"] = &fstest.MapFile{Data: []byte("a file cut sho")}
 	return files
 }
 
@@ -100,6 +102,9 @@ func TestAReportIsReadAsTheFolder(t *testing.T) {
 		if id, ok := strings.CutSuffix(name, "/"+store.BriefFile); ok {
 			report["The report/"+id+".json"] = file
 		}
+		if story, ok := strings.CutPrefix(name, store.BriefsDir+"/"); ok && strings.Contains(story, "/pages/") {
+			report["The report/pages/"+strings.Replace(story, "/pages/", "/", 1)] = file
+		}
 	}
 	for name, files := range map[string]fs.FS{"the app's folder": app, "a report": report} {
 		f := opened(t, files)
@@ -118,6 +123,14 @@ func TestAReportIsReadAsTheFolder(t *testing.T) {
 				t.Errorf("%s says the editorial brief is %q", name, got)
 			}
 		})
+		// Write is asked with the pages research read, up to this brief.
+		var links []string
+		for _, p := range st.PagesOf("bridge") {
+			links = append(links, p.Link)
+		}
+		if want := []string{"https://bridge.example/2026-12-22", "https://bridge.example/2026-12-21"}; !slices.Equal(links, want) {
+			t.Errorf("%s has the pages %q, want %q", name, links, want)
+		}
 	}
 	if _, err := Read(fstest.MapFS{"holiday.txt": {}}); err == nil {
 		t.Error("a folder that is neither was read")

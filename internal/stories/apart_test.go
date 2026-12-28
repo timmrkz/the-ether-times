@@ -64,7 +64,7 @@ func swarm() ([]store.Item, store.Story) {
 			{ID: 12, Quote: "Its agents are named.", Page: "https://copy.example", Also: []string{"https://linked.example"}},
 			{ID: 13, Quote: "Its agents are paid.", Page: "https://note-link.example"},
 		},
-		Bridges: []store.Bridge{{Reason: true, Fact: 5, Page: "https://why.example"}, {Page: "https://bridge.example"}},
+		Bridges: []store.Bridge{{Reason: true, Fact: 5, Page: "https://why.example"}},
 		Questions: []store.Question{
 			{ID: 1, Text: "Where are the agents from?", Note: true, State: store.QuestionAnswered, Answer: []int{7}},
 			{ID: 2, Text: "How is the storage paid for?", Note: true, State: store.QuestionAnswered, Answer: []int{8}},
@@ -81,8 +81,8 @@ func factIDs(facts []store.Fact) (ids []int) {
 }
 
 // No draft is given the facts of a page about something else, told by the page
-// and not by the fact, and they stay in the file. A bridge to such a page is not
-// given either, only why the story happened is, whatever its page is about. So is what
+// and not by the fact, and they stay in the file. Why the
+// story happened is given, whatever its page is about. So is what
 // stands on a page the story or the user's note links to. What answers the note is where its page
 // is about what the note asks, and where only the language model said that it
 // answers, the question reads as not found.
@@ -96,18 +96,11 @@ func TestNoDraftIsGivenAFactOfAnotherMatter(t *testing.T) {
 	if got := factIDs(given(&marked)); !slices.Equal(got, []int{1, 2, 5, 7, 9, 10, 11, 12, 13}) || len(marked.Facts) != 13 {
 		t.Errorf("the drafts are given %v of %d facts", got, len(marked.Facts))
 	}
-	if got := marked.Joined(); len(got) != 1 || !got[0].Reason {
-		t.Errorf("the drafts are given the bridges %v", got)
-	}
 	if s.Research.Facts[2].Apart || !s.Research.Facts[1].Apart {
 		t.Error("the research it was given was changed")
 	}
 	s.Research = &marked
-	var told []string
-	for _, b := range noted(s) {
-		told = append(told, b.Words)
-	}
-	if all := strings.Join(told, "\n"); !strings.Contains(all, "Zug") || strings.Contains(all, "New keys") {
+	if all := strings.Join(noted(s), "\n"); !strings.Contains(all, "Zug") || strings.Contains(all, "New keys") {
 		t.Errorf("the note is answered with %q", all)
 	}
 	if own := idsOwn(marked); slices.Contains(own, 3) || !slices.Contains(own, 5) {

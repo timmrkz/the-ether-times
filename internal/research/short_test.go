@@ -87,31 +87,31 @@ func TestAStopWhileTheAnswersAreShortened(t *testing.T) {
 	}
 }
 
-// What joins the facts has its line in brief too, asked for once, and the
-// run says it with the whole sentence.
-func TestABridgeHasALineInBrief(t *testing.T) {
+// Why it happened has its line in brief too, asked for once, and the run says
+// it with the page's whole sentence.
+func TestTheReasonHasALineInBrief(t *testing.T) {
 	t.Parallel()
-	s, items, read := dataServiceStory()
-	const brief = "EigenDA closes, six customers move"
-	m := &model{note: eigenNotes, narrow: keepAll, plan: noPlan, bridges: bridgesOf(eigenBridge), short: func(user string) string {
+	s, items, read, m, reason := eigenReason()
+	const brief = "Too few customers"
+	m.short = func(user string) string {
 		return shortLines(user, func(question string) (string, string) {
-			if question != bridgeWords {
-				t.Errorf("a bridge is asked for as %q", question)
+			if question != reasonWords {
+				t.Errorf("the reason is asked for as %q", question)
 			}
 			return question, brief
 		})
-	}}
+	}
 	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}}
-	res, _, err := run.Research(context.Background(), s, items)
+	res, _, err := run.Research(t.Context(), s, items)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := store.Step{What: store.StepBridge, Words: bridgeWords, Found: true, Answer: eigenBridge, Short: brief, Link: items[0].URL, At: res.At}
-	if !slices.Equal(res.Ran[0].Steps, []store.Step{noReason(res.At), want}) {
+	want := store.Step{What: store.StepReason, Words: reasonWords, Found: true, Answer: reason, Short: brief, Link: items[0].URL, At: res.At}
+	if !slices.Equal(res.Ran[0].Steps, []store.Step{want}) {
 		t.Errorf("the run says %+v, want %+v", res.Ran[0].Steps, want)
 	}
 	s.Research = &res
-	if _, _, err := run.Research(context.Background(), s, items); err != nil {
+	if _, _, err := run.Research(t.Context(), s, items); err != nil {
 		t.Fatal(err)
 	}
 	if m.asks["short"] != 1 {

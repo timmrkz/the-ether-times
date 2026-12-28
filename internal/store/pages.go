@@ -32,6 +32,9 @@ type ResearchPage struct {
 	Text  string    `json:"text,omitempty"`
 	Links []string  `json:"links,omitempty"`
 	At    time.Time `json:"at"`
+	// Day is when the page was published, as it says itself or the archive has
+	// it, zero where neither does, and on a page kept before 28 December 2026.
+	Day time.Time `json:"day,omitzero"`
 }
 
 // pagesMostBytes is the most a story's file is read to: a run reads 16
@@ -100,6 +103,27 @@ func (s *Store) Pages(brief, story string) []ResearchPage {
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
 	return s.readPages(path)
+}
+
+// PagesOf is every page kept for the story, in whichever brief its research
+// read it, each once, as it was read last: a story carried into the next brief
+// leaves the pages of its first days where they were read.
+func (s *Store) PagesOf(story string) []ResearchPage {
+	briefs, err := s.Briefs()
+	if err != nil {
+		return nil
+	}
+	var out []ResearchPage
+	had := map[string]bool{}
+	for _, brief := range slices.Backward(briefs) {
+		for _, p := range s.Pages(brief, story) {
+			if !had[p.Link] {
+				had[p.Link] = true
+				out = append(out, p)
+			}
+		}
+	}
+	return out
 }
 
 // readPages is the pages of the file at path, none when there is none

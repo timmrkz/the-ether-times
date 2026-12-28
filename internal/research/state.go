@@ -935,8 +935,6 @@ func (st *state) disown() {
 	if len(st.res.Facts) == left {
 		return
 	}
-	// They were told from those facts too.
-	st.res.Background, st.res.Sides, st.res.Untold = "", nil, true
 	for i := range st.res.Questions {
 		q := &st.res.Questions[i]
 		had := len(q.Answer)
@@ -1070,16 +1068,16 @@ func (st *state) subjectOn(link string) subject {
 // nothing between. Empty for a page without one.
 func (st *state) beside(link string, page Page) string {
 	for _, s := range stories.Sentences(store.Prose(page.Text)) {
-		if n := len(strings.Fields(s)); n >= bridgeLeast && utf8.RuneCountInString(s) <= sentenceMost && st.subjectOn(link).in("", "", s) {
+		if n := len(strings.Fields(s)); n >= wordsLeast && utf8.RuneCountInString(s) <= sentenceMost && st.subjectOn(link).in("", "", s) {
 			return s
 		}
 	}
 	return ""
 }
 
-// bridgeLeast is the words such a sentence and a bridge have at least: fewer are a heading or
-// a row of a table, which say of nothing how it belongs.
-const bridgeLeast = 6
+// wordsLeast is the words such a sentence and a reason have at least: fewer
+// are a heading or a row of a table, which say of nothing how it belongs.
+const wordsLeast = 6
 
 // takesOther says a fact of other news may answer q: a question of the
 // note or one the story raised asks for it, and so do the one of
