@@ -3786,9 +3786,9 @@ try {
   await page.getByText(/^Nothing new for \d+ days\.$/).waitFor();
   await page.keyboard.press("Escape");
   const quiet = await page.evaluate(() => {
-    const said = document.querySelector('[aria-label="Sources"] td.health .words');
+    const said = document.querySelector('[aria-label="Sources"] td.health button[data-column="health"]');
     const failing = document.querySelector('[aria-label="Sources"] .tabs [data-tab="failing"] .count');
-    return { says: said.textContent.trim(), dot: said.parentElement.querySelector(".dot").className, failing: failing?.textContent.trim() ?? "" };
+    return { says: said.textContent.trim(), dot: said.querySelector(".dot").className, failing: failing?.textContent.trim() ?? "" };
   });
   expect(quiet.says === "OK" && /\bok\b/.test(quiet.dot) && (quiet.failing === "" || quiet.failing === "0"), `with nothing new for weeks a source shows ${JSON.stringify(quiet)}`);
 

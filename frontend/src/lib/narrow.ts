@@ -19,9 +19,17 @@ export type Values<R> = Partial<Record<Narrows, (r: R) => string>>;
 
 // The values a search asks for, in small letters, none for one still being
 // typed, health:, and the words around them.
-export type Asked = { values: Partial<Record<Narrows, string>>; words: string };
+//
+// Every pill of a table and every row of its list asks what the same
+// search says, so the last one read is kept.
+export type Asked = Readonly<{ values: Readonly<Partial<Record<Narrows, string>>>; words: string }>;
+let last: { typed: string; of: Asked } = { typed: "", of: { values: {}, words: "" } };
 export function asked(typed: string): Asked {
-  const values: Asked["values"] = {};
+  if (typed !== last.typed) last = { typed, of: read(typed) };
+  return last.of;
+}
+function read(typed: string): Asked {
+  const values: Partial<Record<Narrows, string>> = {};
   for (const [, name, value] of typed.matchAll(asking)) {
     const said = value.replaceAll('"', "").trim().toLowerCase();
     if (said) values[name.toLowerCase() as Narrows] = said;

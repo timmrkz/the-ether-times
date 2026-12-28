@@ -354,13 +354,7 @@
                  is on the row, never on hover of the words, see
                  No hover text in CLAUDE.md. -->
             <td class="health {stands.tone}"
-              ><span class="says"
-                ><ValuePill of="health" value={healthOf(r)} bind:typed
-                  ><span class="stands"><span class="dot {stands.tone || 'ok'}"></span><span class="words">{stands.words}</span></span></ValuePill
-                >{#if stands.more}<span class="ask"
-                    ><Info label="About {r.name}" side="left">{stands.more}.</Info></span
-                  >{/if}</span
-              ></td
+              >{#if stands.more}<span class="says">{@render health(r, stands)}<span class="ask"><Info label="About {r.name}" side="left">{stands.more}.</Info></span></span>{:else}{@render health(r, stands)}{/if}</td
             >
             <td class="muted num">{lastCollected(r.checked, now)}</td>
             <td class="n num">{r.items}</td>
@@ -428,6 +422,10 @@
   {/if}
 </section>
 
+{#snippet health(r: SourceRow, stands: ReturnType<typeof standing>)}
+  <ValuePill of="health" value={healthOf(r)} shows={stands.words} dot={stands.tone || "ok"} bind:typed />
+{/snippet}
+
 <style>
 
   /* As many numbers to a row as fit at 12em each, and a card left alone
@@ -472,27 +470,11 @@
     overflow: hidden;
   }
 
-  /* The dot, the words and the info mark in a line, where only the words
-     end in an ellipsis, so the mark that says the rest stays in reach
-     in a narrow column. */
-  .health .says,
-  .health .stands {
+  /* The health and its info mark in a line, on a row that has one. */
+  .health .says {
     display: flex;
     align-items: center;
     height: 20px;
-  }
-
-  .health .words {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .health .dot {
-    flex: none;
-    margin-right: 8px;
-    width: 7px;
-    height: 7px;
   }
 
   /* The info mark after the words, which keeps its room whether it shows

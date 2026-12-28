@@ -6,27 +6,28 @@
   // and a second click shows every row again, as Tim asked for the kinds
   // of Sources on 14 December 2026, for the kinds of every table on 22
   // December 2026 and for every such column on 28 December 2026.
-  import type { Snippet } from "svelte";
   import { asked, withOnly, type Narrows } from "../lib/narrow";
 
   let {
     of,
     value,
     typed = $bindable(),
-    children,
+    shows = value,
+    dot,
   }: {
     // The column, by its name in the search.
     of: Narrows;
     value: string;
     typed: string;
-    // What the pill shows where that is more than the value, like the dot
-    // of a health.
-    children?: Snippet;
+    // The words of the pill where they say more than the value, 2 failed.
+    shows?: string;
+    // The colour of the dot before them, that of a health.
+    dot?: string;
   } = $props();
   const on = $derived(asked(typed).values[of] === value.toLowerCase());
 </script>
 
-<button class="quiet value" class:on data-column={of} aria-pressed={on} onclick={() => (typed = withOnly(typed, of, value))}>{#if children}{@render children()}{:else}{value}{/if}</button>
+<button class="quiet value" class:on class:dotted={!!dot} data-column={of} aria-pressed={on} onclick={() => (typed = withOnly(typed, of, value))}>{#if dot}<span class="dot {dot}"></span>{/if}{shows}</button>
 
 <style>
   /* A pill round its words, faint under the hand and filled with the
@@ -49,6 +50,17 @@
     color: inherit;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  button.quiet.value.dotted {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .dot {
+    width: 7px;
+    height: 7px;
   }
 
   button.quiet.value.on {
