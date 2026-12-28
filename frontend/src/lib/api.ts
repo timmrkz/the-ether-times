@@ -469,6 +469,11 @@ export const api = {
   // A story put into another, keep, which takes its sources and its
   // note, see review.Merge.
   merge: (keep: string, gone: string) => call<Today>("Merge", keep, gone),
+  // The stories of other days a story may be connected with, and connecting
+  // it with one, or taking one out of its running story, see review.Connect.
+  connectable: (id: string) => call<Connectable[]>("Connectable", id),
+  connect: (id: string, brief: string, other: string) => call<Today>("Connect", id, brief, other),
+  disconnect: (id: string, brief: string, other: string) => call<Today>("Disconnect", id, brief, other),
   move: (id: string, by: number) => call<Today>("Move", id, by),
   place: (id: string, before: string) => call<Today>("Place", id, before),
   note: (brief: string, id: string, text: string) => call<void>("Note", brief, id, text),
@@ -1512,6 +1517,8 @@ export interface Today {
   // An act to undo, and one to do again.
   undo: boolean;
   redo: boolean;
+  // The line of the log undo takes back, absent for none.
+  last?: number;
   // How long the brief takes to read, and the longest Settings allows,
   // in seconds.
   seconds: number;
@@ -1621,6 +1628,10 @@ export interface StoryView extends StoryRow {
   // What research did on it, absent before any run or once Undo set it
   // aside.
   research?: ResearchLine;
+  // The stories of other days it is one running story with, the newest
+  // first, see review.running, absent for none.
+  later?: Continued[];
+  earlier?: Continued[];
 }
 
 // What research did on a story, each run the newest first, its pages
@@ -1628,18 +1639,22 @@ export interface StoryView extends StoryRow {
 export interface ResearchLine {
   at: string;
   runs: ResearchRun[];
-  // The stories of earlier briefs this one goes on from, the newest first,
-  // absent for none.
-  continues?: Continued[];
 }
 
-// A story an earlier brief told, under the headline it had there. sent says
-// that brief went out.
+// A story another day's brief tells, under the headline it has there. sent
+// says that brief went out, and open that it is the one being made.
 export interface Continued {
   brief: string;
   story: string;
   headline: string;
   sent?: boolean;
+  open?: boolean;
+}
+
+// A story of another day the user may connect the one open with, and the
+// words it is told in there.
+export interface Connectable extends Continued {
+  blurb: string;
 }
 
 export interface ResearchRun {

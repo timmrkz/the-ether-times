@@ -60,9 +60,9 @@ type indexFile struct {
 
 // briefIndex is what the counts and the calendar read of a brief: who gave
 // each item and when, the items of each story it sent, and how far
-// publishing got. It is a few bytes an item,
-// where the brief holds every text, and it holds none of the words
-// Forget takes out.
+// publishing got, and the headline and the blurb of each. It is a few bytes an
+// item, where the brief holds every text, and it holds none of the words Forget
+// takes out.
 type briefIndex struct {
 	// ID is the brief's own, so a brief leaves itself out, see Tagged. The
 	// file does not say it, its folder does.
@@ -83,6 +83,8 @@ type briefIndex struct {
 	// Briefed are the items of each story in the brief, Brief.Order,
 	// whether it went out or not.
 	Briefed [][]string `json:"briefed,omitempty"`
+	// Told are those stories as the brief tells them, see Told.
+	Told []Told `json:"told,omitempty"`
 	// Judged are the stories the judge scored or grouping set aside, in
 	// any brief.
 	Judged []judgedRef `json:"judged,omitempty"`
@@ -135,6 +137,7 @@ func indexed(b *Brief) *briefIndex {
 		}
 		if slices.Contains(b.Order, st.ID) {
 			x.Briefed = append(x.Briefed, slices.Clone(st.Told()))
+			x.Told = append(x.Told, ToldAs(b.ID, &st))
 		}
 	}
 	return x

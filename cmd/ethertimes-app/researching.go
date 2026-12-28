@@ -381,14 +381,15 @@ func (s *EtherTimes) goesOn(ctx context.Context, brief, id string, e *stories.Ed
 	ctx, step := trace.Start(ctx, "find what the story goes on from")
 	story, _, err := s.storyOf(brief, id)
 	var from []istore.Continued
+	var near []istore.Near
 	if d, ok := story.Chosen(); err == nil && ok {
 		embed, done := e.Asking()
-		from, err = research.Continues(ctx, s.earlierPoints.Embed(embed, e.Embedder), d, earlier)
+		from, near, err = research.Continues(ctx, s.earlierPoints.Embed(embed, e.Embedder), d, earlier)
 		done()
 	}
 	step.End(err)
 	if err == nil {
-		err = s.review.GoesOn(brief, id, from)
+		err = s.review.GoesOn(brief, id, from, near)
 	}
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Str("story", id).Msg("what the story goes on from could not be found")

@@ -102,12 +102,13 @@
   const researchWord = $derived(!researching ? "Research" : stopping ? "Stopping" : place ? inLine(place) : "Researching");
   const draftWord = $derived(redrafting ? (stopping ? "Stopping" : polishing ? "Polishing" : "Writing") : polishing ? "Polish" : "Write");
   // A brief that went out stays on Today, read only, as Tim chose on 11
-  // December 2026, and so does an earlier one chosen by the arrows or the calendar:
-  // the pane shows the wording in the brief, the one that went out, and
-  // offers no act, no other draft and no note to write, but Queue and
-  // Reject on a story the newest brief did not send, see unsent.
+  // December 2026, and so does an earlier one chosen by the arrows or the calendar.
+  // Its pane is the one the story had before it was sent, every draft, the
+  // note and what research did, as he asked on 27 December, with its buttons
+  // grey and its words out of reach, but Queue and Reject on a story the
+  // newest brief did not send, see unsent, and connecting it with a story of
+  // another day, which changes no brief.
   const readOnly = $derived(today.readOnly);
-  const went = $derived(cards.find((c) => c.picked) ?? null);
 
   // The posts and pages the story was built from, each named by its
   // source, and by its author too where one source gave two. The first
@@ -341,7 +342,7 @@
   });
 </script>
 
-<div class="head">
+<div class="head" class:visited={today.left.length > 0}>
   {#if today.left.length > 0}
     <!-- The way back from a story of an earlier brief, opened from what
          research did, as Tim chose on 27 December 2026. Escape and T do
@@ -349,9 +350,11 @@
     <button class="back" data-log="Back" onclick={() => today.back()}><Icon name="back-list" size={14} /><span class="word">Back</span></button>
     {#if today.now?.went}<span class="went">{wentWords(today.now.step, today.now.sent_at, new Date())}</span>{/if}
   {/if}
-  {#if row && (!readOnly || unsent(row))}
+  {#if row}
+    {@const settled = readOnly && !unsent(row)}
     <button
       class:on={row.queued}
+      disabled={settled}
       data-log="Queue"
       aria-pressed={row.queued}
       onclick={() => today.act(row.queued ? "reopen" : "queue", id)}><Icon name="queue" /><span class="word">Queue</span></button
@@ -359,24 +362,25 @@
     {#if own}
       <!-- A story of Tim's own is removed, not rejected: it is no verdict
            on what the app found, as he asked on 13 December 2026. -->
-      <button data-log="Remove" onclick={() => today.act("remove", id)}><Icon name="trash" /><span class="word">Remove</span></button>
+      <button data-log="Remove" disabled={settled} onclick={() => today.act("remove", id)}><Icon name="trash" /><span class="word">Remove</span></button>
     {:else}
       <button
         class:on={row.rejected}
+        disabled={settled}
         data-log="Reject"
         aria-pressed={row.rejected}
         onclick={() => today.act(row.rejected ? "reopen" : "reject", id)}><Icon name="reject" /><span class="word">Reject</span></button
       >
     {/if}
   {/if}
-  {#if row && !readOnly}
+  {#if row}
     <!-- Each, pressed again while its work runs, asks whether to stop it,
          and says Stopping from the answer until the work has ended. The
          second click of a double click is no press again, see
          lib/press.ts. -->
     <!-- In a pane too narrow for words, Research in line shows its
          place in place of its icon, as Tim asked on 17 December 2026. -->
-    <button data-log={researchWord} disabled={redrafting || stopping || empty} onclick={onePress(research)}
+    <button data-log={researchWord} disabled={readOnly || redrafting || stopping || empty} onclick={onePress(research)}
       >{#if place}<span class="place num" class:two={place > 9} aria-hidden="true">{place}</span>{:else}<Icon name="research" />{/if}<span
         class="word">{researchWord}</span
       ><Rule on={researching && !place} fraction={today.researchDone(id)} /></button
@@ -385,11 +389,11 @@
       options={draftAims}
       value={aim}
       onpick={(v) => (aims = { ...aims, [`${id}:${polishes}`]: v })}
-      disabled={redrafting || researching || stopping || empty}
+      disabled={readOnly || redrafting || researching || stopping || empty}
       on={redrafting}
       fraction={today.draftDone(id)}
     >
-      <button data-log={draftWord} disabled={researching || stopping || empty} onclick={onePress(redraft)}
+      <button data-log={draftWord} disabled={readOnly || researching || stopping || empty} onclick={onePress(redraft)}
         ><span class="word">{draftWord}</span></button
       >
     </Split>
@@ -402,7 +406,7 @@
       class:on={row.accepted}
       data-kind={row.kind}
       aria-pressed={row.accepted}
-      disabled={!row.accepted && !takesDone(doing)}
+      disabled={readOnly || (!row.accepted && !takesDone(doing))}
       onclick={() => today.act(row.accepted ? "undone" : "accept", id)}><Icon name="check" size={14} /><span class="word">Done</span></button
     >
   {/if}
@@ -495,13 +499,8 @@
       >
     {/if}
   {/if}
-  {#if readOnly && went}
-    <h2 class="headline">
-      <button class="link" data-log="Headline, open the source" onclick={() => openItem(0)}>{went.headline}</button>
-    </h2>
-    <p class="blurb">{went.blurb}</p>
-  {:else if story && cards.length > 0 && !readOnly}
-    <Drafts bind:this={drafts} {id} {cards} />
+  {#if story && cards.length > 0}
+    <Drafts bind:this={drafts} {id} {cards} inert={readOnly} />
   {:else}
     <!-- A story of Tim's own has no headline until Write drafts one: its
          note says what it is. -->
@@ -527,11 +526,9 @@
       {/each}
     </ul>
   {/if}
-  {#if readOnly}
-    {#if story?.note}
-      <p class="note">{story.note}</p>
-    {/if}
-  {:else if story || !today.storyProblem}
+  {#if readOnly && story}
+    <Note value={story.note} placeholder="No note" tall={own} save={async () => {}} done={async () => {}} inLine inert />
+  {:else if !readOnly && (story || !today.storyProblem)}
     <Note
       bind:this={note}
       value={story ? (lost ?? story.note) : null}
@@ -562,8 +559,7 @@
        and on a brief that went out. -->
   {#if story}
     <ResearchLine
-      story={id}
-      research={story.research}
+      of={story}
       scroller={body}
       now={{ researching, place, drafting: researchDrafts, written: cards.length > 0, live: today.liveRun(id) }}
     />
@@ -636,6 +632,27 @@
   }
 
   @container pane (width < 524px) {
+    .head {
+      --icons: 1;
+    }
+  }
+
+  /* Back takes a button's room of its own beside them. */
+  @container pane (width < 604px) {
+    .visited {
+      --icons: 1;
+    }
+  }
+
+  /* Between the two, the time it went out would be cut to a word or two.
+     The day stands over the list. */
+  @container pane (604px <= width < 700px) {
+    .went {
+      display: none;
+    }
+  }
+
+  @container style(--icons: 1) {
     .head > button:not(.close) {
       width: var(--control-h);
       padding: 0;
@@ -706,34 +723,6 @@
     text-align: left;
     white-space: normal;
     overflow-wrap: anywhere;
-  }
-
-  /* The blurb that went out, under its headline, and the note on the
-     story as it was left, both only read. */
-  .blurb,
-  .note {
-    margin: 0;
-    font-size: var(--size-m);
-    line-height: 19px;
-    overflow-wrap: anywhere;
-  }
-
-  /* The blurb keeps the lines Tim broke it into, issue 322. */
-  .blurb {
-    white-space: pre-line;
-  }
-
-  /* The note of a brief that went out, in the frame of the note that
-     takes typing, Note.svelte, with nothing to type in, so a story
-     reads the same on every brief, found by Tim. */
-  .note {
-    box-sizing: border-box;
-    border: var(--line-w) solid var(--line);
-    border-radius: var(--radius-m);
-    background: var(--ink-2);
-    color: var(--text);
-    padding: 10px 12px;
-    white-space: pre-wrap;
   }
 
   /* One row as high as a pill, whatever the number of sources, so the

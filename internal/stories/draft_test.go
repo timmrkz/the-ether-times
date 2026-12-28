@@ -663,6 +663,8 @@ func FuzzParseDrafts(f *testing.F) {
 	f.Add(`{"drafts":[{"headline":"Fork date","blurb":"` + aBlurb + ` (40 words) (41 words)"}]}`)
 	f.Add(`{"drafts":[{"headline":"Fork date","blurb":"` + aBlurb + ` (40 words) (2)"}]}`)
 	f.Add(`{"drafts":[{"headline":"Fork date","tells":"` + aBlurb + ` (40 words)","joined":"because it is ready. (4 words, 1 sentence"}]}`)
+	// A count begun in one part and ended in the other, found on 28 December 2026.
+	f.Add(`{"drafts":[{"headline":"Fork date","tells":"` + aBlurb + ` (4 or","joined":"so because it is ready, 1 sentence"}]}`)
 	f.Fuzz(func(t *testing.T, answer string) {
 		ds, err := ParseDrafts(answer, 40)
 		if err != nil {

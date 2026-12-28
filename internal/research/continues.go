@@ -1,8 +1,10 @@
 package research
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 
@@ -32,36 +34,45 @@ import (
 // middle: that of a few is about what those few are about.
 const continuesFrom, continuesLeast = 0.50, 16
 
+// nearest is how many of the closest earlier stories are kept for the user to
+// connect one the app missed. Of 24 a reader of those 148 stories would have
+// connected and the rule did not, 17 were among the two closest.
+const nearest = 10
+
 // Continues is the stories of earlier that the story told as told goes on
-// from, the newest brief first as earlier has them. None with no embedding
-// model or too few earlier stories to say.
-func Continues(ctx context.Context, embed stories.Embed, told store.Draft, earlier []Earlier) ([]store.Continued, error) {
+// from, the newest brief first as earlier has them, and the closest ones,
+// the closest first. None with no embedding model or too few earlier stories
+// to say.
+func Continues(ctx context.Context, embed stories.Embed, told store.Draft, earlier []Earlier) (from []store.Continued, near []store.Near, err error) {
 	if embed == nil || len(earlier) < continuesLeast {
-		return nil, nil
+		return nil, nil, nil
 	}
 	names := namesOfStory(told.Headline, told.Blurb)
-	if len(names) == 0 {
-		return nil, nil
-	}
 	texts := []string{stories.SameEvent(told.Headline + "\n" + told.Blurb)}
 	for _, e := range earlier {
 		texts = append(texts, stories.SameEvent(e.Headline+"\n"+e.Blurb))
 	}
 	points, err := embed(ctx, texts)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(points) != len(texts) {
-		return nil, fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(texts))
+		return nil, nil, fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(texts))
 	}
-	near := stories.FromTheMiddle(points)
-	var out []store.Continued
+	lie := stories.FromTheMiddle(points)
 	for i, e := range earlier {
-		if near(0, i+1) >= continuesFrom && slices.ContainsFunc(namesOfStory(e.Headline, e.Blurb), func(n string) bool { return slices.Contains(names, n) }) {
-			out = append(out, store.Continued{Brief: e.Brief, Story: e.Story, Headline: e.Headline, Sent: e.Sent})
+		n := store.Near{
+			Continued: store.Continued{Brief: e.Brief, Story: e.Story, Headline: e.Headline, Sent: e.Sent},
+			Close:     math.Round(lie(0, i+1)*100) / 100,
+			Named:     slices.ContainsFunc(namesOfStory(e.Headline, e.Blurb), func(n string) bool { return slices.Contains(names, n) }),
 		}
+		if n.Named && lie(0, i+1) >= continuesFrom {
+			from = append(from, n.Continued)
+		}
+		near = append(near, n)
 	}
-	return out, nil
+	slices.SortStableFunc(near, func(a, b store.Near) int { return cmp.Compare(b.Close, a.Close) })
+	return from, near[:min(len(near), nearest)], nil
 }
 
 // namesOfStory is who and what a story is about, in small letters, as its

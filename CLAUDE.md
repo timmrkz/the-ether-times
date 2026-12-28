@@ -660,7 +660,9 @@ messages, pull request text, code comments and chat replies.
   drawn in its own face, hangs on the left edge and grows into the
   workspace, because a list pushed back from the edge of the app lines up
   with nothing. A list long enough to search has a search field over
-  its rows, from the same file, never a second list of its own.
+  its rows, from the same file, never a second list of its own. The search
+  that connects a story, `Connect.svelte`, is the one exception, since it lies
+  over the pane and each of its rows is a story to read, in three lines.
 - **One table of rows.** Sources, Tags and Searches are one table,
   `Table.svelte`, as the user asked on 22 December 2026 when Tags could not
   be sorted. A page gives it its columns, each with what it sorts by, and
@@ -725,7 +727,9 @@ messages, pull request text, code comments and chat replies.
   Mac hides the title bar in full screen. A click on the date opens the
   calendar that goes to the brief of a day, in place of a page of past
   briefs. An earlier brief shows on Today read
-  only, and Today in the sidebar, or T, brings back the newest. Another brief
+  only, and a story's page on it is the one it had before it was sent, every
+  draft, its note and what research did, with its buttons grey, as the user
+  asked on 27 December 2026. Today in the sidebar, or T, brings back the newest. Another brief
   keeps the view: the tab, the preview, and a story open, which gives
   its place to the story at the same place in the same list, or the
   last of a shorter one. A story of an earlier brief opened from what
@@ -885,7 +889,17 @@ messages, pull request text, code comments and chat replies.
   those days, each with its day, the headline it had and the paper plane, a
   click away, with not sent after one whose brief never went out, and the
   closed line says continues 25 Dec, as the user chose on 27 December 2026. It has to be right before it is complete:
-  a tie takes a shared name and a like meaning. Research pressed while
+  a tie takes a shared name and a like meaning. The user puts right what the
+  app missed or got wrong, as they chose the same day: the plus at the foot
+  of the line, which says Connect a story only under the hand, opens a search
+  over the pane, and the trash can on a day's row takes that story out. Take
+  this story out, at the end of the plus's row, does it to the one open, once
+  it goes on over three days or more.
+  The stories of a running story are one group, nobody links two of its days,
+  and the day gives each its place. Every day shows them all, the later ones on
+  top with goes on 27 Dec on the closed line, on a brief that went out too,
+  and Z works there for this alone. Being one says nothing of who did
+  what, so no fact goes from one story to the other. Research pressed while
   it waits its turn leaves the line at once.
   Research or Write pressed again while it runs, or R and W, asks in
   the box, and Stop ends the work at once, keeping what research found

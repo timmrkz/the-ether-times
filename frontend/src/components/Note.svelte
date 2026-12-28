@@ -26,6 +26,7 @@
     tall = false,
     blank = $bindable(true),
     putAway,
+    inert = false,
   }: {
     // The note as the Go side has it, null until it is read, while the
     // field takes no typing.
@@ -57,6 +58,8 @@
     // on. The press is then done with, where another only lets go of the
     // field, see escapeLetsGo.
     putAway?: () => boolean;
+    // inert is the note of a brief that takes no change.
+    inert?: boolean;
   } = $props();
 
   let field = $state<HTMLTextAreaElement>();
@@ -195,7 +198,7 @@
      Tab waits, see Dictate.key. -->
 <svelte:window onkeydowncapture={(e) => d.key(e)} />
 
-<div class="note">
+<div class="note" {inert}>
   <textarea
     bind:this={field}
     class:tall

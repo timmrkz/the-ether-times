@@ -479,7 +479,16 @@ type StubStory = {
   main?: number;
   // Links Tim fixed, by the item's place, see review.FixLink.
   fixed?: Record<number, string>;
+  // The stories of earlier briefs it goes on from, see review.Connect.
+  earlier?: StubTold[];
 };
+type StubTold = { brief: string; story: string; headline: string; blurb: string; sent: boolean };
+const stubTold: StubTold[] = [
+  ["2026-12-09", "Aave opens a market for tokenized gold", "The lender takes the gold token of a Swiss bank as a deposit from today."],
+  ["2026-12-09", "Tokenized gold passes $5 billion", "Five issuers hold it all on Ethereum, and two of them started this year."],
+  ["2026-12-08", "Glamsterdam gets a date", "Client teams agreed on the first testnet fork in January, two weeks later than planned."],
+  ["2026-12-08", "A bridge hack drains $3 million", "The thief minted tokens nobody had paid for, and the team paused the contract an hour later."],
+].map(([brief, headline, blurb], i) => ({ brief, story: `told${i}`, headline, blurb, sent: true }));
 const stubStories: StubStory[] = location.search.includes("nostories")
   ? []
   : [
@@ -639,7 +648,7 @@ const stubChosen = (s: StubStory) => (s.mine && s.own ? s.own : s.drafts[s.picke
 let stubOrder = stubStories.filter((s) => s.state === "brief").map((s) => s.id);
 const stubDone: string[] = [];
 const stubUndone: string[] = [];
-const stubSnap = () => JSON.stringify({ stories: stubStories.map((s) => ({ ...s, note: undefined })), order: stubOrder });
+const stubSnap = () => JSON.stringify({ stories: stubStories.map((s) => ({ ...s, note: undefined, earlier: s.earlier ?? [] })), order: stubOrder });
 function stubRestore(snap: string) {
   const v = JSON.parse(snap);
   for (const s of v.stories) Object.assign(stubStories.find((o) => o.id === s.id)!, { ...s, note: stubStories.find((o) => o.id === s.id)!.note });
@@ -915,6 +924,7 @@ function todayNow() {
     // review.Today says it. ?sent opens on a brief that went out.
     went: stubBrief.step === "sending" || stubBrief.step === "scheduled" || stubBrief.step === "sent" ? "2026-12-10" : "",
     sent_at: stubBrief.sentAt,
+    last: stubDone.length || undefined,
     undo: stubDone.length > 0 && !stubBrief.step.match(/^(sending|scheduled|sent)$/),
     redo: stubUndone.length > 0 && !stubBrief.step.match(/^(sending|scheduled|sent)$/),
     ...neighbours,
@@ -1161,9 +1171,24 @@ const Answers = {
               : [],
           note: st.note,
           items: stubItems(st),
+          earlier: st.earlier ?? [],
           unread: location.search.includes("unread") ? ["https://x.com/example/status/1: X gave no text of the post"] : [],
         };
       }
+      case "Connectable": {
+        const has = stubById(String(args[0])).earlier ?? [];
+        return stubTold.filter((t) => !has.some((h) => h.story === t.story));
+      }
+      case "Connect":
+        return stubAct(() => {
+          const st = stubById(String(args[0]));
+          st.earlier = [...(st.earlier ?? []), stubTold.find((t) => t.story === args[2])!].sort((a, b) => b.brief.localeCompare(a.brief));
+        });
+      case "Disconnect":
+        return stubAct(() => {
+          const st = stubById(String(args[0]));
+          st.earlier = args[2] === st.id ? [] : st.earlier?.filter((t) => t.story !== args[2]);
+        });
       case "PickDraft":
         return stubAct(() => {
           const st = stubById(String(args[0]));

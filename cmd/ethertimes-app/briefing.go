@@ -558,6 +558,11 @@ func (s *EtherTimes) Retitle(brief, title string) error {
 // its research is researched again, see catchUp. The work shows on the story,
 // not on Collect, since no collection runs.
 func (s *EtherTimes) afterAct(t review.Today) {
+	if t.Earlier {
+		// Connecting two stories is all an earlier brief takes, and starts
+		// no work there.
+		return
+	}
 	// Work on a story removed ends, and a story Undo brings back is
 	// researched again once it is in the brief. A story that only moved
 	// keeps its work, see redrafts.gone, but for the app's own research

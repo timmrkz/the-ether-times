@@ -284,15 +284,16 @@ func (r *Review) DraftsLanded(brief, id string, at time.Time) error {
 }
 
 // GoesOn keeps the stories of earlier briefs that the story id of brief goes
-// on from, see research.Continues, with what research found. It is no act.
-func (r *Review) GoesOn(brief, id string, from []store.Continued) error {
+// on from, and those closest to it, see research.Continues, with what research
+// found. It is no act.
+func (r *Review) GoesOn(brief, id string, from []store.Continued, near []store.Near) error {
 	return r.onWork(brief, id, func(b *store.Brief) error {
 		s, err := story(b, id)
 		if err != nil {
 			return err
 		}
 		if found := s.Found(); found != nil {
-			found.Continues = from
+			found.Continues, found.Near = from, near
 		}
 		return nil
 	})

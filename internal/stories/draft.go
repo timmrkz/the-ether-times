@@ -844,8 +844,9 @@ func parseRound(answer string, words int) ([]string, []store.Draft, leftOut, err
 			return nil, nil, leftOut{}, errPart
 		case d.Tells != nil && d.Joined != nil:
 			// Each part is cleaned before they are one: the model counts
-			// the words of each.
-			blurb = onceTold(unnoted(*d.Tells), unnoted(*d.Joined))
+			// the words of each. A count begun in one and ended in the
+			// other is one only once they are together.
+			blurb = uncounted(onceTold(unnoted(*d.Tells), unnoted(*d.Joined)))
 			torn = utf8.RuneCountInString(*d.Tells) >= blurbMost(words-joinedWords(words)) || utf8.RuneCountInString(*d.Joined) >= blurbMost(joinedWords(words))
 		case d.Blurb != nil:
 			blurb = unnoted(*d.Blurb)
