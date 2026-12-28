@@ -72,8 +72,12 @@ type Research struct {
 	// the story's own, the closest first, for Write and the fact check to read
 	// whole, see stories.Nearest. NewsPicked says its last run looked for them, so none
 	// means that none is close. One that was stopped did not, and Write looks.
-	NewsPages  []string `json:"news_pages,omitempty"`
-	NewsPicked bool     `json:"news_picked,omitempty"`
+	NewsPages []string `json:"news_pages,omitempty"`
+	// Links are the answers found for questions the news raises, for the drafts
+	// to tell. Only a test of the Laboratory finds any so far, see
+	// stories.Editor.OnTrial.
+	Links      []Link `json:"links,omitempty"`
+	NewsPicked bool   `json:"news_picked,omitempty"`
 	// Runs is how many runs researched the story, Turns their turns.
 	Runs  int `json:"runs,omitempty"`
 	Turns int `json:"turns,omitempty"`
@@ -345,6 +349,19 @@ type Fact struct {
 	// see stories.MarkApart. It stays in the file, and no draft is given it,
 	// see Research.LeftOut.
 	Apart bool `json:"apart,omitempty"`
+}
+
+// Link joins the news of a story to a page that may be about something else: a
+// question the news raises, and the sentence of the page that answers it, word
+// for word, with the one before it. By a link alone, and never because it is
+// alike, does such a page reach the drafts.
+type Link struct {
+	Question string    `json:"question"`
+	Says     string    `json:"says"`
+	Before   string    `json:"before,omitempty"`
+	Page     string    `json:"page"`
+	Title    string    `json:"title,omitempty"`
+	Day      time.Time `json:"day,omitzero"`
 }
 
 // LeftOut says the drafts of the story do without f: its page is about

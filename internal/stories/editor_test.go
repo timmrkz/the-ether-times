@@ -85,7 +85,7 @@ func (m *model) ask(ctx context.Context, a Ask) (string, error) {
 			return m.drafts(a), nil
 		}
 		return draftsOf(4, "Clients ship", aBlurb), nil
-	case picksNews(a):
+	case picksNews(a) || a.Name == "the answer on a page":
 		m.asked["news"]++
 		if m.news != nil {
 			return m.news(a), nil

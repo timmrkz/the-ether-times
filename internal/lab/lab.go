@@ -82,6 +82,20 @@ type Outcome struct {
 	Came string `json:"came"`
 	Why  string `json:"why,omitempty"`
 	Ms   int64  `json:"ms"`
+	// Ways are the drafts of a test that writes a story in more than one way.
+	Ways []Way `json:"ways,omitempty"`
+}
+
+// Way is one way a story was drafted, and its drafts.
+type Way struct {
+	Name   string    `json:"name"`
+	Drafts []Written `json:"drafts"`
+}
+
+// Written is a draft as the page and a report show it.
+type Written struct {
+	Headline string `json:"headline"`
+	Blurb    string `json:"blurb"`
 }
 
 // Kept is the last run, as it is kept: the build it ran on, and what came of
@@ -120,6 +134,10 @@ type Lab struct {
 	// once the run ends. Nil Close has nothing to let go of.
 	Embed stories.Embed
 	Close func()
+	// Ready makes a story of a brief ready to be drafted, and Draft writes its
+	// drafts, one for each of its links where apart says so. Both keep nothing.
+	Ready func(ctx context.Context, brief string, s store.Story) (store.Story, error)
+	Draft func(ctx context.Context, brief string, s store.Story, day time.Time, apart bool) ([]store.Draft, error)
 	// Turn waits for the turn of the next case and gives it back, so the
 	// user's own research is never held up by more than one. Nil never waits.
 	Turn func(ctx context.Context) (func(), error)
@@ -128,6 +146,8 @@ type Lab struct {
 // Asked is the story of a case.
 type Asked struct {
 	Case Case
+	// Brief is the ID of the brief it is in now.
+	Brief string
 	// Day is when the collection of its brief ended.
 	Day   time.Time
 	Story store.Story
@@ -213,7 +233,7 @@ func (l *Lab) find(c Case) (Asked, error) {
 	if i < 0 || b.Stories[i].Found() == nil {
 		return Asked{}, errors.New("no brief has this story's research any more")
 	}
-	return Asked{Case: c, Day: b.Window.To, Story: b.Stories[i], Items: b.Items}, nil
+	return Asked{Case: c, Brief: home, Day: b.Window.To, Story: b.Stories[i], Items: b.Items}, nil
 }
 
 // Left is how many cases of tests kept has nothing of.

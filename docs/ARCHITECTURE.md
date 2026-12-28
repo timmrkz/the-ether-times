@@ -297,7 +297,9 @@ which reads this file.
     number, `stories.Settle` keeps it on the story, and `stories.News` is the one place
     that says it. Research looks for it and every asking for drafts holds it. A page is
     read whole for the drafts, and a draft shown, only if it tells the same event as
-    the items that sentence stands in. No step names the news by itself. Held by
+    the items that sentence stands in. What another page says reaches the drafts as
+    one sentence that answers a question, a `store.Link`, which only the Laboratory
+    tries so far, and never by likeness. No step names the news by itself. Held by
     `TestTheNewsIsPointedAtOnce`, `TestTheCoreIsTheNewsAsItsSourceSaysIt`,
     `TestThePagesThatTellTheNewsArePicked` and
     `TestEveryDraftingLeavesOutADraftOffTheNews`, see
