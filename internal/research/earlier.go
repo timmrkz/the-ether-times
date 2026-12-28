@@ -24,6 +24,8 @@ type Earlier struct {
 	Brief, Story    string
 	Headline, Blurb string
 	File            string
+	// Sent says the brief went out.
+	Sent bool
 }
 
 // KindBrief is the kind of a page that is an earlier brief's story,
@@ -78,7 +80,7 @@ func StoriesRan(b store.Brief) []Earlier {
 		if !ok || !slices.Contains(b.Order, st.ID) {
 			continue
 		}
-		e := Earlier{Brief: b.ID, Story: st.ID, Headline: d.Headline, Blurb: d.Blurb}
+		e := Earlier{Brief: b.ID, Story: st.ID, Headline: d.Headline, Blurb: d.Blurb, Sent: b.Step == store.StepSent}
 		if found := st.Found(); found != nil {
 			// A fact of other news stood beside this story, not the next.
 			own := found.OwnNews()

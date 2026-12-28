@@ -1391,6 +1391,8 @@ export interface TagRow {
   link: string;
   tagged: string | null;
   free: boolean;
+  // When the first brief that may tag them again goes out, while none may.
+  again: string | null;
   // The headline of the story a suggestion came up in, and how: Posted,
   // Mentioned, Linked or Named, see store.Met in Go. Both empty on a tag.
   from: string;
@@ -1626,6 +1628,18 @@ export interface StoryView extends StoryRow {
 export interface ResearchLine {
   at: string;
   runs: ResearchRun[];
+  // The stories of earlier briefs this one goes on from, the newest first,
+  // absent for none.
+  continues?: Continued[];
+}
+
+// A story an earlier brief told, under the headline it had there. sent says
+// that brief went out.
+export interface Continued {
+  brief: string;
+  story: string;
+  headline: string;
+  sent?: boolean;
 }
 
 export interface ResearchRun {

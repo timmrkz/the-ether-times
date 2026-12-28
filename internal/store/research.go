@@ -43,6 +43,9 @@ type Research struct {
 	// post may tell a hack of January as if it were today's. nil for any
 	// other story.
 	Happened *Happened `json:"happened,omitempty"`
+	// Continues are the stories of earlier briefs this one goes on from, the
+	// newest first, see research.Continues.
+	Continues []Continued `json:"continues,omitempty"`
 	// Is says what the thing the story is about is, for one draft to tell,
 	// nil where nothing the app reads says so, see research's whatItIs.
 	Is *Is `json:"is,omitempty"`
@@ -81,6 +84,16 @@ type Research struct {
 	Aside bool `json:"aside,omitempty"`
 }
 
+// Continued is a story of an earlier brief that another goes on from, by the
+// IDs of both, with the headline it was told under. Sent says that brief went
+// out: one that did not was told on its day all the same, see EarlierFrom.
+type Continued struct {
+	Brief    string `json:"brief"`
+	Story    string `json:"story"`
+	Headline string `json:"headline"`
+	Sent     bool   `json:"sent,omitempty"`
+}
+
 // Is says what Name is in Words, a sentence of Page or the part of it that says so, or
 // one of the user's own notes, which has no page, and From the place it was found in, one of the
 // Is places below.
@@ -99,15 +112,19 @@ const (
 )
 
 // Happened is the day some news happened, On, as midnight UTC, and Words,
-// the sentence of Page that says so.
+// the sentence of Page that says so. Latest says no page gives the day itself
+// and On is the latest it can have been: a page that told of the news came
+// out then, or had that day still to come, see stories.PastDue.
 type Happened struct {
-	On    time.Time `json:"on"`
-	Words string    `json:"words"`
-	Page  string    `json:"page"`
+	On     time.Time `json:"on"`
+	Words  string    `json:"words"`
+	Page   string    `json:"page"`
+	Latest bool      `json:"latest,omitempty"`
 }
 
-// HappenedOn is the day research found the news of s happened, where that
-// was old already, see Research.Happened, and zero for any other story.
+// HappenedOn is the day research found the news of s happened, or the latest
+// it can have been, where that was old already, see Research.Happened, and
+// zero for any other story.
 func (s *Story) HappenedOn() time.Time {
 	if f := s.Found(); f != nil && f.Happened != nil {
 		return f.Happened.On

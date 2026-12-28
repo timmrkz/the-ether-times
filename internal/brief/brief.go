@@ -562,13 +562,26 @@ func Tagging(st *store.Store, b *store.Brief) (map[string]string, error) {
 // of the 24 hours before it, whatever day of the week it is: Tim, 12
 // December 2026.
 func SendDay(st *store.Store, b *store.Brief) time.Time {
-	berlin := store.Berlin
 	if !b.SendAt.IsZero() {
-		return b.SendAt.In(berlin)
+		return b.SendAt.In(store.Berlin)
 	}
+	return nextSend(st, b.Window.To)
+}
+
+// TagsAgain is when the first brief goes out that may tag somebody again whom
+// one tagged at tagged, by the send time of Settings: the store.TagDays end at
+// the hour that brief went out, and a brief that goes out before it on the last
+// day is too early, see store.Free.
+func TagsAgain(st *store.Store, tagged time.Time) time.Time {
+	return nextSend(st, tagged.AddDate(0, 0, store.TagDays))
+}
+
+// nextSend is the first send time of Settings from after on, in Berlin.
+func nextSend(st *store.Store, after time.Time) time.Time {
+	berlin := store.Berlin
 	var at string
 	st.Read(func(d *store.Data) { at = d.Text(store.SendTime) })
-	end := b.Window.To.In(berlin)
+	end := after.In(berlin)
 	send, err := time.ParseInLocation("15:04", at, berlin)
 	if err != nil {
 		return end

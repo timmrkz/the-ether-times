@@ -20,11 +20,11 @@ const files = import.meta.glob(["../**/*.svelte", "../**/*.ts", "!../**/*.test.t
   eager: true,
 }) as Record<string, string>;
 
-// What may carry a title that shows nothing on hover. A frame's title is
-// what a screen reader calls it, and under the pointer is the frame's own
-// page, never the frame. Confirm and Bar take a title as the words of
-// their head, which they draw.
-const allowed = new Set(["iframe", "Confirm", "Bar"]);
+// What may carry a title that shows nothing on hover. Confirm and Bar take
+// a title as the words of their head, which they draw. A frame does not:
+// macOS opened The email over the words of the preview, as Tim's picture
+// of 27 December 2026 shows, so its name is its aria-label.
+const allowed = new Set(["Confirm", "Bar"]);
 
 type Node = { type?: string; name?: string; attributes?: Node[]; expression?: Node; properties?: Node[]; key?: Node; value?: unknown };
 
@@ -68,7 +68,7 @@ describe("no hover text", () => {
     ]);
     expect(titled("a", `<svg><title>x</title></svg><svelte:element this="p" title="x" />`)).toEqual(["a: <title>", "a: <svelte:element>"]);
     expect(titled("a", `<script>const a = "<p title='x'>";</script><input bind:this={title} aria-label={\`\${n} titles\`} />{a ? "<i title=1>" : ""}`)).toEqual([]);
-    expect(titled("a", `<iframe title="The email"></iframe><Confirm title="Remove it?" /><Mark title="x" />`)).toEqual(["a: <Mark>"]);
+    expect(titled("a", `<iframe title="The email"></iframe><Confirm title="Remove it?" /><Mark title="x" />`)).toEqual(["a: <iframe>", "a: <Mark>"]);
     expect(setsTitle.test(`el.setAttribute("title", "x")`)).toBe(true);
     expect(setsTitle.test(`el.setAttributeNS(null, 'title', "x")`)).toBe(true);
     expect(setsTitle.test(`document.createElementNS(svg, "title")`)).toBe(true);

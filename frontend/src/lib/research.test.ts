@@ -256,6 +256,28 @@ describe("the research at the foot of the pane", () => {
     ]);
   });
 
+  // Whether the user talked about it yesterday or last week, as they asked on
+  // 27 December 2026: the days run on down the line under the oldest run, and
+  // the closed line says the last one.
+  test("says which earlier stories this one goes on from", () => {
+    const continues = [
+      { brief: "2026-12-16", story: "b2", headline: "Fraxtal halts its chain", sent: true },
+      { brief: "2026-12-14-2", story: "a1", headline: "Fraxtal finds a bug" },
+    ];
+    const research = { ...two, continues };
+    expect(line(research, rest, today)).toEqual(["Research", "2 runs", "last 13:34", "continues 16 Dec"]);
+    expect(line(research, { researching: true, place: 2, drafting: false })).toEqual(["Research", "2nd in line"]);
+    const rows = history(research, undefined, today);
+    expect(rows.slice(-3).map((r) => [r.kind, r.time, r.words, r.more, r.link, r.up, r.down])).toEqual([
+      ["start", "", "Research run 1", "", "", true, true],
+      ["told", "16 Dec", "Fraxtal halts its chain", "", "brief:2026-12-16/b2", true, true],
+      ["told", "14 Dec", "Fraxtal finds a bug", "not sent", "brief:2026-12-14-2/a1", true, false],
+    ]);
+    // Only the oldest run's line goes on, and with nothing told it ends there.
+    expect(history(two, undefined, today).filter((r) => r.kind === "start").map((r) => r.down)).toEqual([false, false]);
+    expect(rows.filter((r) => r.kind === "start").map((r) => r.down)).toEqual([false, true]);
+  });
+
   test("names a page by its site and the last part of its path", () => {
     expect(shortLink("https://www.ethresear.ch/t/state-expiry")).toBe("ethresear.ch/…/state-expiry");
     expect(shortLink("https://ethresear.ch/state-expiry")).toBe("ethresear.ch/state-expiry");

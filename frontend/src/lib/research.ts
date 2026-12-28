@@ -26,6 +26,7 @@ export function when(at: string, now: Date): string {
   const t = new Date(at);
   return `${t.toDateString() === now.toDateString() ? "" : `${dayOf(t)} `}${clock(t)}`;
 }
+const dayOfBrief = (id: string): string => dayOf(new Date(`${id.slice(0, 10)}T12:00`));
 const dayOf = (t: Date): string => t.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
 // The closed line, its parts joined by middle dots: Research · 1 run ·
@@ -45,10 +46,12 @@ export function line(r: ResearchLine | undefined, s: Now, now: Date = new Date()
   if (!r || runs === 0) return [];
   const at = r.at && Date.parse(r.at) > 0 ? when(r.at, now) : "";
   const old = r.runs.flatMap((run) => run.steps ?? []).find((s) => s.what === "when" && s.found)?.short;
-  if (old) return ["Research", old, ...(at ? [at] : [])];
-  if (!s.written && r.runs[0]?.steps?.some((s) => s.what === "story")) return ["Research", noStory, ...(at ? [at] : [])];
-  if (runs === 1) return ["Research", "1 run", ...(at ? [at] : [])];
-  return ["Research", `${runs} runs`, ...(at ? [`last ${at}`] : [])];
+  // A story that goes on from one told before says the last time it was.
+  const goesOn = r.continues?.length ? [`continues ${dayOfBrief(r.continues[0].brief)}`] : [];
+  if (old) return ["Research", old, ...(at ? [at] : []), ...goesOn];
+  if (!s.written && r.runs[0]?.steps?.some((s) => s.what === "story")) return ["Research", noStory, ...(at ? [at] : []), ...goesOn];
+  if (runs === 1) return ["Research", "1 run", ...(at ? [at] : []), ...goesOn];
+  return ["Research", `${runs} runs`, ...(at ? [`last ${at}`] : []), ...goesOn];
 }
 
 const noStory = "No story yet";
@@ -81,13 +84,16 @@ export function doing(live: Live | undefined): string {
 // something is a filled dot, nothing new a hollow one, and a page that
 // could not be read the one in colour, red, as Tim chose on 17 December
 // 2026. A step that is no page has the same two dots, filled for one that
-// found what it looked for.
+// found what it looked for. Told is a story of an earlier brief this one goes on
+// from, under the oldest run, with the paper plane for its dot and its day for
+// the time, as Tim chose on 27 December 2026, and not sent after it where its
+// brief never went out.
 export interface Row {
   // What a step that is no page looked for is a row of its own, asked, and
   // what it came to the row under it, answer: found, Not found, or that the
   // look itself failed. One question one line, one answer one line, as Tim
   // asked on 25 December 2026.
-  kind: "start" | "asked" | "found" | "nothing" | "failed" | "now" | "drafted";
+  kind: "start" | "asked" | "found" | "nothing" | "failed" | "now" | "drafted" | "told";
   answer: boolean;
   // What the row opens on, for an answer that was found and for a sentence
   // of the drafts no source says: the sentence whole,
@@ -124,7 +130,7 @@ export interface Row {
 // and is named by its brief.
 export function shortLink(link: string): string {
   const told = earlier(link);
-  if (told) return `Brief of ${dayOf(new Date(`${told.brief.slice(0, 10)}T12:00`))}`;
+  if (told) return `Brief of ${dayOfBrief(told.brief)}`;
   try {
     const u = new URL(link);
     const host = u.hostname.replace(/^www\./, "");
@@ -173,7 +179,8 @@ function gave(p: ReadPage): string {
 
 // Every row of the history, each run the newest first: its drafts
 // landing, its steps that are no page, its pages, then its start at its foot, the line joining the
-// dots of one run and never two. The run going, live, comes first, the
+// dots of one run and never two, but for the stories of earlier briefs it goes
+// on from, which carry on the line of the oldest run. The run going, live, comes first, the
 // step it is at on top, with the time it began.
 export function history(r: ResearchLine | undefined, live?: Live, now: Date = new Date()): Row[] {
   const out: Row[] = [];
@@ -227,6 +234,12 @@ export function history(r: ResearchLine | undefined, live?: Live, now: Date = ne
       x.down = i < rows.length - 1;
     }
     out.push(...rows);
+  }
+  const told = r?.continues ?? [];
+  if (told.length > 0 && out.length > 0) out.at(-1)!.down = true;
+  for (const [i, t] of told.entries()) {
+    const link = `brief:${t.brief}/${t.story}`;
+    out.push({ kind: "told", answer: false, whole: "", question: "", note: "", time: dayOfBrief(t.brief), timed: true, words: t.headline, link, more: t.sent ? "" : "not sent", run: 0, up: true, down: i < told.length - 1 });
   }
   return out;
 }

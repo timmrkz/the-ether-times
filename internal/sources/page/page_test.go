@@ -143,6 +143,19 @@ func TestAPageSaysItIsBehindAPaywall(t *testing.T) {
 	}
 }
 
+// A page read for research says when it came out, for the day old news
+// happened, see research.Run.
+func TestAPageFollowedSaysWhenItCameOut(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`<!doctype html><html><head><meta property="article:published_time" content="2026-08-05T09:00:00Z"></head><body><p>Nine senators wrote to the CFTC.</p></body></html>`))
+	}))
+	defer srv.Close()
+	if l, err := (Reader{Client: srv.Client()}).Follow(t.Context(), srv.URL, ""); err != nil || !l.Published.Equal(time.Date(2026, 8, 5, 9, 0, 0, 0, time.UTC)) {
+		t.Errorf("it came out %v, %v, want 5 August", l.Published, err)
+	}
+}
+
 // What the reader asks of a server and what it makes of the answer: an
 // HTML page read, plain text kept, a page drawn by JavaScript, a picture
 // and a page sent on to http not read, each saying why.

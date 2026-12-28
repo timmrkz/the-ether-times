@@ -481,9 +481,13 @@ type Story struct {
 // its pane lists it: each run, the newest first, with the pages it
 // read, the newest first, as Tim chose on 17 December 2026. At is when
 // the last run ended.
+//
+// Continues are the stories of earlier briefs it goes on from, the newest
+// first, under the runs, as the user chose on 27 December 2026.
 type ResearchLine struct {
-	At   time.Time     `json:"at"`
-	Runs []ResearchRun `json:"runs"`
+	At        time.Time         `json:"at"`
+	Runs      []ResearchRun     `json:"runs"`
+	Continues []store.Continued `json:"continues,omitempty"`
 }
 
 // ResearchRun is one run of research, N from 1, with when it started
@@ -545,7 +549,7 @@ func researchLine(s *store.Story) *ResearchLine {
 		slices.Reverse(runs[i].Pages)
 	}
 	slices.Reverse(runs)
-	return &ResearchLine{At: f.At, Runs: runs}
+	return &ResearchLine{At: f.At, Runs: runs, Continues: f.Continues}
 }
 
 // Item is one item of a story, as the pane lists it under Sources.

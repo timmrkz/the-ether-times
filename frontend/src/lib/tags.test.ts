@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TagRow } from "./api";
-import { columnsOf, edited, findCashtags, findTags, firstTag, marksIn, offered, offeredIn, shownTags, staysOut, tagEdits, taggingOf, tagsFull, typing, withoutTag } from "./tags";
+import { columnsOf, edited, findCashtags, findTags, firstTag, marksIn, offered, offeredIn, refusedIn, shownTags, staysOut, tagEdits, taggingOf, tagsFull, typing, whyOut, withoutTag } from "./tags";
 import { firstSort, sorted } from "./table";
 // The cases Go's internal/store reads too, so both read a draft alike.
 import shared from "../../../internal/store/testdata/tag-tokens.json";
@@ -14,6 +14,7 @@ const row = (id: number, name: string, x: string, farcaster: string, free = true
   link: "",
   tagged: null,
   free,
+  again: null,
   from: "",
   met: "",
 });
@@ -150,6 +151,35 @@ describe("the tags of a brief", () => {
     expect(staysOut(dan, queued)).toBe(false);
     const sent = taggingOf(today({}, "2026-12-21"), "a");
     expect(staysOut(dan, sent)).toBe(false);
+  });
+
+  // Tim typed @DefiLlama, tagged four days before, and the list offered
+  // only a link to paste, 27 December 2026.
+  it("says why a name typed cannot be tagged, for each of the three reasons", () => {
+    const rested: TagRow = { ...row(5, "DefiLlama", "DefiLlama", "", false), tagged: "2026-12-23T21:39:34Z", again: "2027-01-03T12:00:00Z" };
+    const all = [...tags, rested];
+    const said = (typed: string, g: ReturnType<typeof taggingOf>) => refusedIn(all, typed, g).map((r) => `${r.tag.name}: ${r.why}`);
+    const alone = taggingOf(today({}), "c");
+    for (const typed of ["defi", "DefiLlama", "Defi-Ll"]) expect(said(typed, alone), typed).toEqual(["DefiLlama: Not until 3 Jan"]);
+    expect(offeredIn(all, "defi", alone)).toEqual([]);
+    // Typed from its middle too, as the list finds it while it is free, but
+    // not beside a name the list does offer.
+    expect(said("llama", alone)).toEqual(["DefiLlama: Not until 3 Jan"]);
+    const llamas: TagRow = row(6, "Llama Swap", "llamaswap", "", true);
+    expect(refusedIn([...all, llamas], "llama", alone)).toEqual([]);
+    // Its days count for a story outside the brief too, and no other story does.
+    expect(said("defi", taggingOf(today({ a: "austingriffith" }), "q"))).toEqual(["DefiLlama: Not until 3 Jan"]);
+    expect(said("austin", taggingOf(today({ a: "austingriffith" }), "q"))).toEqual([]);
+    expect(said("austin", taggingOf(today({ a: "austingriffith" }), "c"))).toEqual(["Austin Griffith: In another story"]);
+    // A full brief says so once, a name that can be tagged is offered, and
+    // before a letter is typed there is nobody to miss.
+    const full = taggingOf(today({ a: "austingriffith", b: "VitalikButerin" }), "c");
+    expect(said("defi", full)).toEqual([]);
+    expect(said("vitalik", alone)).toEqual([]);
+    expect(said("", alone)).toEqual([]);
+    expect(whyOut(rested, full)).toBe("Not until 3 Jan");
+    expect(whyOut(tags[3], full)).toBe("2 tagged already");
+    expect(whyOut(tags[3], alone)).toBe("");
   });
 });
 

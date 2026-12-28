@@ -65,6 +65,7 @@ import (
 	"ethertimes/internal/discover"
 	"ethertimes/internal/keys"
 	"ethertimes/internal/publish/x"
+	"ethertimes/internal/research"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
 	istore "ethertimes/internal/store"
@@ -831,9 +832,13 @@ func TestWalks(t *testing.T) {
 			mux.HandleFunc("POST /research/{id}", func(w http.ResponseWriter, r *http.Request) {
 				ids, err := s.store.data.Briefs()
 				var told string
+				var from []istore.Continued
 				for _, id := range ids {
 					if b, e := s.store.data.Brief(id); e == nil && id != s.newest() && len(b.Order) > 0 {
 						told = "brief:" + id + "/" + b.Order[0]
+						for _, e := range research.StoriesRan(b)[:1] {
+							from = append(from, istore.Continued{Brief: e.Brief, Story: e.Story, Headline: e.Headline, Sent: e.Sent})
+						}
 						break
 					}
 				}
@@ -846,7 +851,7 @@ func TestWalks(t *testing.T) {
 					start := end.AddDate(0, 0, -1)
 					for i := range b.Stories {
 						if st := &b.Stories[i]; st.ID == r.PathValue("id") {
-							st.Research = &istore.Research{Runs: 1, At: end, Ran: []istore.Ran{{Start: start, Drafted: end}}, Trail: []istore.Read{{Link: told, Run: 1, At: start, Facts: 2}, {Link: "https://example.org/late", Run: 1, At: end}}}
+							st.Research = &istore.Research{Runs: 1, At: end, Ran: []istore.Ran{{Start: start, Drafted: end}}, Trail: []istore.Read{{Link: told, Run: 1, At: start, Facts: 2}, {Link: "https://example.org/late", Run: 1, At: end}}, Continues: from}
 						}
 					}
 					return nil
@@ -925,6 +930,28 @@ func TestWalks(t *testing.T) {
 					return
 				}
 				s.storiesChanged()
+			})
+			// Somebody kept as a tag whom the last brief that went out
+			// tagged.
+			mux.HandleFunc("POST /brief/tagged/{handle}", func(w http.ResponseWriter, r *http.Request) {
+				handle := r.PathValue("handle")
+				_, err := s.AddTag("https://x.com/"+handle, "", false)
+				ids, listed := s.store.data.Briefs()
+				err = errors.Join(err, listed)
+				for _, id := range slices.Backward(ids) {
+					b, e := s.store.data.Brief(id)
+					if e != nil || b.Step != istore.StepSent || b.Sent == nil {
+						continue
+					}
+					err = errors.Join(err, s.store.data.UpdateBrief(id, func(b *istore.Brief) error {
+						b.Sent.Tags = append(b.Sent.Tags, istore.Key(handle))
+						return nil
+					}))
+					break
+				}
+				if err != nil {
+					http.Error(w, err.Error(), http.StatusInternalServerError)
+				}
 			})
 			// The checks landing on the newest brief, which tell the
 			// window its preview whatever brief Today shows.

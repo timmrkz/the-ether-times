@@ -10,6 +10,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"ethertimes/internal/brief"
 	"ethertimes/internal/collect"
 	istore "ethertimes/internal/store"
 )
@@ -36,9 +37,12 @@ type TagRow struct {
 	Handle string `json:"handle"`
 	Link   string `json:"link"`
 	// Tagged is when a brief that went out last tagged them, null
-	// before, and Free whether a draft may tag them now.
+	// before, and Free whether a draft may tag them now. Again is when
+	// the first brief that may goes out, while none may, see
+	// brief.TagsAgain.
 	Tagged *time.Time `json:"tagged"`
 	Free   bool       `json:"free"`
+	Again  *time.Time `json:"again"`
 	// From is the headline of the story a suggestion came up in, and
 	// Met how, a store.Met word: Posted, Mentioned, Linked or Named.
 	From string `json:"from"`
@@ -69,7 +73,9 @@ func (s *EtherTimes) Tags() (TagsPage, error) {
 		if at, ok := istore.LastTagged(*t, tagged); ok {
 			row.Tagged = &at
 		}
-		row.Free = istore.Free(*t, tagged, now)
+		if row.Free = istore.Free(*t, tagged, now); !row.Free && row.Tagged != nil {
+			row.Again = new(brief.TagsAgain(s.store.data, *row.Tagged))
+		}
 		page.Tags = append(page.Tags, row)
 	}
 	page.Suggested, err = s.suggestedTags(tags)

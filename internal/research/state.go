@@ -128,6 +128,9 @@ type state struct {
 	spare     []store.Lead
 	onWeb     []string
 	soughtFor int
+	// due is the day the story's own page has as still to come though it is
+	// long gone, see askWhen, nil for nearly every story.
+	due *store.Happened
 	// told says a fact's words state a number the story's drafts or
 	// Tim's own wording tell, see stories.Told, so the file keeps it.
 	told func(fact string) bool
@@ -436,9 +439,10 @@ func (st *state) behind(l store.Linked) {
 // their notes had asked by 24 December 2026, 11 were still open. The one
 // for the story's reason is next while no page gave one, but for a number
 // no one day of which stands out: there is no day to look at, and a page
-// that would say why is hardly there.
+// that would say why is hardly there. Before it stands the day of news its
+// own page has as long gone, see askWhen: it says whether this is news at all.
 func (st *state) wanted() []store.Question {
-	var asked, first, all, bare []store.Question
+	var asked, on, first, all, bare []store.Question
 	for _, q := range st.res.Questions {
 		if !q.OfStory() || q.State == store.QuestionAnswered || q.State == store.QuestionAside || strings.TrimSpace(q.Text) == "" {
 			continue
@@ -458,6 +462,10 @@ func (st *state) wanted() []store.Question {
 			}
 			continue
 		}
+		if q.Text == stories.WhenQuestion {
+			on = append(on, q)
+			continue
+		}
 		all = append(all, q)
 		if !st.hasLead(q.ID, false) {
 			bare = append(bare, q)
@@ -466,7 +474,7 @@ func (st *state) wanted() []store.Question {
 	if len(bare) > 0 {
 		all = bare
 	}
-	return slices.Concat(asked, first, all)
+	return slices.Concat(asked, on, first, all)
 }
 
 // askReason gives the story its question for why it happened, once, in
@@ -795,10 +803,11 @@ func (st *state) setNote(text string, qs []noteQuestion) int {
 // subject, in its quote, its page's link or its page's title, see names,
 // or, for the question of a hack's chain, a chain, see
 // stories.HackQuestion, and for the one of Ethereum's share, Ethereum,
-// see stories.ShareQuestion, and for the one of the story's reason, only a
-// fact its page gives as one. One that asks how much is answered by no fact
-// without a number, see countless, and one that asks which of them by none
-// without a name, see nameless. A question with no subject takes every
+// see stories.ShareQuestion, and for the one of the day it happened, a day,
+// and for the one of the story's reason, only a fact its page gives as one.
+// One that asks how much is answered by no fact without a number, see
+// countless, and one that asks which of them by none without a name, see
+// nameless. A question with no subject takes every
 // other fact.
 func (st *state) about(f store.Fact, q store.Question) bool {
 	if q.Reason {
@@ -806,6 +815,10 @@ func (st *state) about(f store.Fact, q store.Question) bool {
 	}
 	if q.Text == stories.HackQuestion {
 		return len(stories.ChainsNamed(f.Quote+"\n"+st.titles[f.Page])) > 0
+	}
+	// A day after the one its own page had still to come is of something else.
+	if q.Text == stories.WhenQuestion {
+		return slices.ContainsFunc(stories.Days(f.Quote), func(on time.Time) bool { return st.due == nil || !on.After(st.due.On) })
 	}
 	if stories.AsksShare(q.Text) {
 		return names(f.Quote+"\n"+st.titles[f.Page], "Ethereum")

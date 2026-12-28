@@ -25,9 +25,12 @@ import (
 // happened, or on none. Without an old date nobody asks it anything.
 
 // Dated is a day the facts of a story name, with the facts that do.
+// Latest says a page told of the news on that day, so it is the latest it can
+// have happened, see store.Happened.
 type Dated struct {
-	On    time.Time
-	Facts []store.Fact
+	On     time.Time
+	Facts  []store.Fact
+	Latest bool
 }
 
 // isoDay is a day written 2026-01-08, with the time after it or not, and
@@ -47,7 +50,11 @@ var bound = regexp.MustCompile(`\b(?:through|until|till|to|from|since|as of|by|b
 // Days is every day text names with its year on which something may have
 // happened, as midnight UTC, each once. One without a year may be of any, on
 // a page that is years old, and see bound.
-func Days(text string) []time.Time {
+func Days(text string) []time.Time { return daysNamed(text, bound.MatchString) }
+
+// daysNamed is every day text names with its year, but those leave says to leave
+// out by the words before them.
+func daysNamed(text string, leave func(before string) bool) []time.Time {
 	var out []time.Time
 	add := func(year int, month time.Month, day int) {
 		on := time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
@@ -59,7 +66,7 @@ func Days(text string) []time.Time {
 	text = ordinal.ReplaceAllString(strings.ToLower(text), "$1$2")
 	for _, r := range []*regexp.Regexp{dayMonth, isoDay} {
 		for _, at := range r.FindAllStringSubmatchIndex(text, -1) {
-			if bound.MatchString(text[:at[0]]) {
+			if leave(text[:at[0]]) {
 				continue
 			}
 			m := r.FindStringSubmatch(text[at[0]:at[1]])
@@ -72,6 +79,60 @@ func Days(text string) []time.Time {
 	}
 	return out
 }
+
+// due is the words before a day that make it one still to come as the page is
+// written: the CFTC has been asked to answer by it, has until it, or comments
+// are due on it. A page that says a thing was done by a day says nothing of
+// the kind, nor does one where something must or will be so for who did
+// something before it.
+var due = regexp.MustCompile(`\b(?:(?:has|have|is|are) (?:now |also )?(?:been )?(?:asked|told|ordered|given|required|requested|expected|set|scheduled|due|supposed|slated)\b[^;.!?]*\b(?:by|until|no later than)|(?:has|have) to\b[^;.!?]*\b(?:by|until|no later than)|(?:has|have)(?: \w+)? until|(?:is|are) due(?: on)?)\s+(?:the\s+)?$`)
+
+// dueWithin is how many days ago a day still to come on a page may be. One
+// further back is more likely a wrong year: a report of 14 December 2026 gives
+// issuers until "January 18, 2026", for the January after.
+const dueWithin = 183
+
+// PastDue is the first day that the news or one of facts, those of the news'
+// own pages, has as still to come, and that was old at now: a page written
+// before it, told again as new, so its news happened by then. nil where
+// there is none, for nearly every story, and where they name a fresh day too:
+// a page of now that looks back at a deadline. The letter of nine
+// senators of 3 August 2026 stood in the brief of 27 December as news, and
+// the one sign on its page was that the CFTC "has been asked to answer" by 14
+// August. Of the 6,961 items and 5,235 facts in the briefs of 10 to 27
+// December 2026 it finds that one alone.
+func PastDue(news store.Item, facts []store.Fact, now time.Time) *store.Happened {
+	if news.Kind == "event" || news.Kind == "finding" {
+		return nil
+	}
+	var out *store.Happened
+	today, fresh := store.DateOf(now), store.FreshFrom(now)
+	from := today.AddDate(0, 0, -dueWithin)
+	for _, f := range slices.Concat(saysOf(news), facts) {
+		if slices.ContainsFunc(Days(f.Words()), func(on time.Time) bool { return !on.Before(fresh) && !on.After(today) }) {
+			return nil
+		}
+		for _, on := range daysNamed(f.Words(), func(before string) bool { return !due.MatchString(before) }) {
+			if !on.Before(from) && on.Before(fresh) && (out == nil || on.Before(out.On)) {
+				out = &store.Happened{On: on, Words: f.Words(), Page: f.Page, Latest: true}
+			}
+		}
+	}
+	return out
+}
+
+// saysOf is the sentences of news, each as a fact of its page.
+func saysOf(news store.Item) []store.Fact {
+	var out []store.Fact
+	for _, says := range Sentences(news.Title + "\n" + news.Text) {
+		out = append(out, store.Fact{Quote: says, Page: news.URL})
+	}
+	return out
+}
+
+// WhenQuestion is what research asks of a story once PastDue says its news is
+// old, so the archive and the web are searched for the day itself.
+const WhenQuestion = "On which day did this happen?"
 
 // datesMost is the most days the model is asked of, half of them fresh ones
 // where there are more, datedBy the most facts it reads of each, and
@@ -87,8 +148,9 @@ const (
 // the story: it may give the day itself, and a fact is at times a part of
 // its sentence with another day in it. None unless one of them is old at now,
 // since news of today needs no question, and none for an event, a hack
-// DefiLlama lists, whose own time is the day it happened.
-func DatesToAsk(news store.Item, facts []store.Fact, now time.Time) []Dated {
+// DefiLlama lists, whose own time is the day it happened. told is the pages
+// found for WhenQuestion, each with the day it came out.
+func DatesToAsk(news store.Item, facts []store.Fact, told []Dated, now time.Time) []Dated {
 	if news.Kind == "event" {
 		return nil
 	}
@@ -108,11 +170,13 @@ func DatesToAsk(news store.Item, facts []store.Fact, now time.Time) []Dated {
 			}
 		}
 	}
-	for _, says := range Sentences(news.Title + "\n" + news.Text) {
-		add(store.Fact{Quote: says, Page: news.URL})
-	}
-	for _, f := range facts {
+	for _, f := range slices.Concat(saysOf(news), facts) {
 		add(f)
+	}
+	for _, d := range told {
+		if !d.On.After(today) && !slices.ContainsFunc(out, func(o Dated) bool { return o.On.Equal(d.On) }) {
+			out = append(out, d)
+		}
 	}
 	slices.SortFunc(out, func(a, b Dated) int { return b.On.Compare(a.On) })
 	fresh := slices.IndexFunc(out, func(d Dated) bool { return d.On.Before(store.FreshFrom(now)) })
@@ -186,15 +250,24 @@ func HappenedAsk(news store.Item, core string, dates []Dated) Ask {
 const dayWords = "2 January 2006"
 
 // ParseHappened reads the answer to HappenedAsk of dates: the day the news
-// surely happened on where that is old at now, and nil where it is not.
-func ParseHappened(answer string, dates []Dated, now time.Time) (*store.Happened, error) {
+// surely happened on, old or fresh, and nil where the model is sure of none.
+// Pages that told of it on days of their own share its odds between them, or
+// with the day itself, so it had surely happened by the first page's day that
+// together with every day before it is as likely.
+func ParseHappened(answer string, dates []Dated) (*store.Happened, error) {
 	odds, err := parseChoices(answer, 1, len(dates)+1)
 	if err != nil {
 		return nil, err
 	}
 	for i, d := range dates {
-		if odds[0][i+1] >= happenedAt && d.On.Before(store.FreshFrom(now)) {
-			return &store.Happened{On: d.On, Words: d.Facts[0].Words(), Page: d.Facts[0].Page}, nil
+		if odds[0][i+1] >= happenedAt {
+			return &store.Happened{On: d.On, Words: d.Facts[0].Words(), Page: d.Facts[0].Page, Latest: d.Latest}, nil
+		}
+	}
+	by := 0.0
+	for i, d := range slices.Backward(dates) {
+		if by += odds[0][i+1]; d.Latest && by >= happenedAt {
+			return &store.Happened{On: d.On, Words: d.Facts[0].Words(), Page: d.Facts[0].Page, Latest: true}, nil
 		}
 	}
 	return nil, nil
@@ -208,5 +281,19 @@ func oldRule(s store.Story) string {
 	if on.IsZero() {
 		return ""
 	}
+	if latestText(s) != "" {
+		return "\nThis happened by " + on.Format(dayWords) + " at the latest, and no page says on which day. Every draft says that it was by that date, in its headline or its blurb, and none tells it as if it had just happened.\n"
+	}
 	return "\nThis happened on " + on.Format(dayWords) + ". Every draft says so, by that date, in its headline or its blurb, and none tells it as if it had just happened.\n"
+}
+
+// latestText is what the drafting and the fact check of a story read after
+// its sources where no page gives the day it happened: the latest it can have
+// been, since a day a page came out on stands in none of its facts, and the
+// check would hold a draft that tells it for wrong. "" for any other.
+func latestText(s store.Story) string {
+	if f := s.Found(); f == nil || f.Happened == nil || !f.Happened.Latest {
+		return ""
+	}
+	return "\nThe sources say this had happened by " + s.HappenedOn().Format(dayWords) + ".\n"
 }

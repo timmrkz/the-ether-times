@@ -463,8 +463,8 @@ messages, pull request text, code comments and chat replies.
   and only where it earns its place on that one thing, like why a run
   failed or what a count means. Nothing is said in hover alone: it is on
   screen or behind a mark. `frontend/src/components/hover.test.ts` fails
-  on a new `title`, and allows only a frame's own, which shows nothing,
-  and the head of `Confirm.svelte` and `Bar.svelte`, which they draw.
+  on a new `title`, a frame's own too, and allows only the head of
+  `Confirm.svelte` and `Bar.svelte`, which they draw.
 - **A button fits the words it shows.** It is as wide as its words and
   `--control-pad` on either side, from `frontend/src/app.css`, never a
   width of its own. When its words change, Check again to Checking, its
@@ -728,7 +728,11 @@ messages, pull request text, code comments and chat replies.
   only, and Today in the sidebar, or T, brings back the newest. Another brief
   keeps the view: the tab, the preview, and a story open, which gives
   its place to the story at the same place in the same list, or the
-  last of a shorter one. How long the
+  last of a shorter one. A story of an earlier brief opened from what
+  research did brings its whole brief with it, as the user chose on 27
+  December 2026, and Back in the head of its pane, Escape or T bring back
+  the very story left, in its brief, its list, scrolled as they were.
+  How long the
   brief takes to read is in the head of the preview of the email,
   beside Publish.
 - Today is where the daily work happens, in two columns: the list of
@@ -876,7 +880,12 @@ messages, pull request text, code comments and chat replies.
   asks, one line answers in a few words, or says Not found, and a click on
   the answer opens the whole sentence and its page in a bubble over the
   list, so no row moves, and one on a question of the note the words of the
-  note it was made from, which the app checks the note has. Research pressed while
+  note it was made from, which the app checks the note has. Where a story goes
+  on from one an earlier brief told, the line runs on under the oldest run to
+  those days, each with its day, the headline it had and the paper plane, a
+  click away, with not sent after one whose brief never went out, and the
+  closed line says continues 25 Dec, as the user chose on 27 December 2026. It has to be right before it is complete:
+  a tie takes a shared name and a like meaning. Research pressed while
   it waits its turn leaves the line at once.
   Research or Write pressed again while it runs, or R and W, asks in
   the box, and Stop ends the work at once, keeping what research found
@@ -915,11 +924,15 @@ messages, pull request text, code comments and chat replies.
   day: they do not always write one. Such a story, in any list, takes no
   new items, and the app takes none into the brief or Queued by itself. A story whose posts are new
   and whose news is not, by the pages research read, is moved from the brief
-  or Queued to Rejected by itself once its drafts are there, whoever took it
-  in, as the user asked on 25 December 2026 after a post told a hack of
-  January as new. The line of research says the day, and its history the
-  page. Z brings the story back, after what the user did last on another
-  one, and research never moves it again. Its drafts say the day. A story the brief did not send is still queued, or
+  or Queued to Rejected by itself once its drafts are there, as the user asked
+  on 25 December 2026 after a post told a hack of January as new. One the user
+  took in, queued or marked done stays, as the session that built it chose on 27
+  December after they said that old news "that gets the date right" is still
+  news. The line of research says the day, and its history the page. Z brings the story back, after what the user did last on another
+  one, and research never moves it again. Its drafts say the day. Where the
+  story's own page has a day long gone as still to come, research looks for
+  the day itself, and the drafts say the latest it can have been where no
+  page gives it. A story the brief did not send is still queued, or
   rejected, after Publish, and Z takes that back, as the user asked on 15
   December 2026. A brief that did not go out stays on its day: the
   first Collect of a later day in Berlin starts the next brief, as the

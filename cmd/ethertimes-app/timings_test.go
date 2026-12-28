@@ -137,6 +137,7 @@ research by taken in
       ask: the drafts of a story
     check the facts, failed
       ask: the fact check
+  find what the story goes on from
 `
 	if got != want {
 		t.Errorf("the timings are\n%s\nwant\n%s", got, want)

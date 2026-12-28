@@ -2204,6 +2204,65 @@ func TestResearchAsksTheEmbeddingModelAboutEarlierStoriesOnce(t *testing.T) {
 	}
 }
 
+// A story researched says which story of an earlier brief it goes on from, by
+// the draft research wrote, and the log says which by their IDs alone.
+func TestResearchSaysWhatAStoryGoesOnFrom(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	_, log := testLog(t)
+	told, err := s.store.data.NewBrief(testNow.Add(-72*time.Hour), testNow.Add(-96*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.data.UpdateBrief(told.ID, func(b *istore.Brief) error {
+		b.Stories = []istore.Story{{ID: "plan", Drafts: []istore.Draft{{Headline: "Aave plans a devnet", Blurb: "The teams agreed on it."}}}}
+		for i := range 20 {
+			b.Stories = append(b.Stories, istore.Story{ID: fmt.Sprint("o", i), Drafts: []istore.Draft{{Headline: "Rollup cuts fees", Blurb: "By a little."}}})
+		}
+		for _, st := range b.Stories {
+			b.Order = append(b.Order, st.ID)
+		}
+		b.Step = istore.StepSent
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	collected(t, s, idle)
+	before, err := s.Today()
+	if err != nil || len(before.LeftOut) == 0 {
+		t.Fatalf("Rejected holds no story, %v", err)
+	}
+	id := before.LeftOut[0].ID
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		if strings.Contains(a.Schema, `"drafts"`) {
+			return `{"drafts":[{"headline":"Aave sets the date","blurb":"It starts in January."}]}`, nil
+		}
+		return standInModel(ctx, a)
+	}
+	s.embed = func(_ context.Context, texts []string) ([][]float32, error) {
+		var out [][]float32
+		for _, text := range texts {
+			p := []float32{1, 0}
+			if strings.Contains(text, "Aave") {
+				p = []float32{1, 1}
+			}
+			out = append(out, p)
+		}
+		return out, nil
+	}
+	if _, err := s.Research(id); err != nil {
+		t.Fatal(err)
+	}
+	s.researchRuns.Wait()
+	got, err := s.Story(id)
+	want := []istore.Continued{{Brief: told.ID, Story: "plan", Headline: "Aave plans a devnet", Sent: true}}
+	if err != nil || got.Research == nil || !slices.Equal(got.Research.Continues, want) {
+		t.Fatalf("the line of research is %+v, %v, want it to go on from %+v", got.Research, err, want)
+	}
+	if text := fmt.Sprint(log()); !strings.Contains(text, "told_as:plan") || strings.Contains(text, "Aave plans a devnet") {
+		t.Error("the log has to name the earlier story by its ID, and never by its headline")
+	}
+}
+
 // Research on a story of Tim's own whose note says nothing yet says so
 // at once, at the press, and leaves the story where it was: it waited
 // 26 minutes in line on Tim's Mac before it failed, issue 192. The turn
@@ -2719,14 +2778,53 @@ func oldPage(t *testing.T, s *EtherTimes) string {
 	return page
 }
 
-// A story whose news a page dates to months ago leaves the brief once its
+// Research is told when a page it reads came out, for the day old news
+// happened.
+func TestAPageOfResearchKeepsWhenItCameOut(t *testing.T) {
+	s, _, _ := todayWith(t)
+	at := time.Date(2026, 8, 5, 9, 0, 0, 0, time.UTC)
+	s.pages = func(context.Context, string) (istore.Linked, error) {
+		return istore.Linked{Title: "Senators write", Text: "Nine senators wrote to the CFTC.", Published: at}, nil
+	}
+	if p, err := s.readPage(t.Context(), "https://example.org/letter"); err != nil || !p.At.Equal(at) {
+		t.Errorf("it came out %v, %v, want %v", p.At, err, at)
+	}
+}
+
+// appsPick collects and has the app take the story of the devnet into the
+// brief by itself.
+func appsPick(t *testing.T, s *EtherTimes, idle chan Collecting) string {
+	t.Helper()
+	s.Collect()
+	ended(t, s, idle)
+	now := mustToday(t, s)
+	i := slices.IndexFunc(now.LeftOut, func(r review.Row) bool { return strings.HasPrefix(r.Headline, "Devnet") })
+	if i < 0 {
+		t.Fatalf("no devnet in Rejected: %+v", now.LeftOut)
+	}
+	id := now.LeftOut[i].ID
+	if err := s.store.data.UpdateBrief(now.Brief, func(b *istore.Brief) error {
+		for i := range b.Stories {
+			b.Stories[i].Score = map[bool]int{true: 5, false: 2}[b.Stories[i].ID == id]
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if q, err := s.review.AutoQueue(now.Brief, 1); err != nil || !slices.Equal(q.Brief, []string{id}) {
+		t.Fatalf("the app took in %+v, %v, want %s", q, err, id)
+	}
+	return id
+}
+
+// A story whose news a page dates to months ago, which the app took in by
+// itself, leaves the brief once its
 // drafts are there, the history of research says when it happened, and one Z
 // brings it back with its drafts, as Tim asked on 25 December 2026. Research
 // of it again leaves it there.
 func TestOldNewsLeavesTheBriefOnceItsDraftsAreThere(t *testing.T) {
 	s, idle, _ := todayWith(t)
-	collected(t, s, idle)
-	id := mustToday(t, s).InBrief[0].ID
+	id := appsPick(t, s, idle)
 	page := oldPage(t, s)
 	in := func(rows []review.Row) bool {
 		return slices.ContainsFunc(rows, func(r review.Row) bool { return r.ID == id })
@@ -2763,8 +2861,7 @@ func TestOldNewsWithNoNewDrafts(t *testing.T) {
 	for _, stop := range []bool{false, true} {
 		t.Run(map[bool]string{false: "failed", true: "stopped"}[stop], func(t *testing.T) {
 			s, idle, _ := todayWith(t)
-			collected(t, s, idle)
-			id := mustToday(t, s).InBrief[0].ID
+			id := appsPick(t, s, idle)
 			oldPage(t, s)
 			answers := s.askModel
 			s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
