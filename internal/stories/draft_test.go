@@ -273,8 +273,13 @@ func TestTheDraftsAfterResearchFollowTheNote(t *testing.T) {
 		}
 	}
 	// Write always sends the note, so the drafts written for it say nothing of
-	// how they should change, and one he changed since does.
-	for asked, shown := range map[string]bool{note: false, note + " Shorter": true} {
+	// how they should change, and one he changed since does. In this order, since
+	// the drafts of the second would be shown in the first.
+	for _, tc := range []struct {
+		asked string
+		shown bool
+	}{{note, false}, {note + " Shorter", true}} {
+		asked, shown := tc.asked, tc.shown
 		if err := st.UpdateBrief(id, func(b *store.Brief) error {
 			s := &b.Stories[0]
 			s.Round++
