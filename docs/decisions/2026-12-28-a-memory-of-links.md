@@ -194,14 +194,19 @@ the untold ones between two told stories was mostly wrong. So they are taken whe
 are, and are too few.
 
 **The language model as the one that links.** A cloud session asked it the question Grow
-asks of 22 stories of the marked ones, by headline and a sentence, with six earlier
+asks of 24 stories of the marked ones, by headline and a sentence, with six earlier
 stories out of all 3,717 to pick from. One run, still small.
 
 | | Stories | Linked rightly | Linked wrongly | No link made |
 | --- | --- | --- | --- | --- |
-| the earlier part was among the six | 13 | 12 | 0 | 1 |
+| the earlier part was among the six | 14 | 12 | 0 | 2 |
 | it was not among the six | 4 | 0 | 0 | 4 |
-| there is no earlier part | 5 | 0 | 1 | 4 |
+| there is no earlier part | 6 | 0 | 1 | 5 |
+
+Another session asked it about one pair at a time, day by day over the 24 storylines.
+Of 85 later stories the links it was sure of joined 21 rightly and 16 wrongly, Today's
+rule along its links 10 and 11. Wanting a second yes left 20 and 9. That is a hint and
+no proof, and the user's answers are what decides.
 
 **Pulling linked stories together**, each held to its own place, is a way another session
 tried beside this one, and scored above keeping stories out on the same marks, 28 to 23.
