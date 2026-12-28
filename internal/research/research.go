@@ -603,7 +603,7 @@ func (r Run) readOnChain(ctx context.Context, s store.Story, items []store.Item)
 // earlier run read where this one could not read it.
 func (st *state) onChain(answer func() (said, how string)) (how string) {
 	said, how := answer()
-	if said != "" || how == "" || how == data.OnChainRead {
+	if said != "" || how == "" || data.ReadWhole(how) {
 		st.res.OnChain = said
 	}
 	return how

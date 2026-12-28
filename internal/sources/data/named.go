@@ -1,9 +1,11 @@
 package data
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"math/big"
@@ -12,9 +14,11 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"ethertimes/engine/num"
+	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
 
@@ -73,6 +77,92 @@ const (
 // where there were some, with no error, and the others refused.
 const logNode = "https://rpc.mevblocker.io"
 
+// namedNodes are the nodes asked for what stands on Ethereum, one after the
+// other for what the one before did not give. The first alone keeps up with a
+// story, but on the user's Mac it had its limit spent on 27 December 2026, and
+// on the 28th four of five stories came back with nothing, in times that fit
+// its refusing better than any other failure. The second has old blocks and what stood
+// at them too, and logNode comes last, since a quarter of its calls hang.
+var namedNodes = []string{receiptNodes[0], "https://cloudflare-eth.com", logNode}
+
+// silentMost is how many calls in a row a node may meet with an error or with
+// nothing before a story asks it nothing more. logNode has no other in its place.
+const silentMost = 2
+
+// heard is what came of the calls of one story to each node, by its address,
+// for the log: of a reading that ended with no answer it alone says why.
+type heard struct {
+	mu sync.Mutex
+	of map[string]*heardOf
+}
+
+// heardOf counts the calls to one node: those it answered, refused for its
+// limit, met with an error, and left with no answer at all. row is how many of
+// the last two came one after the other.
+type heardOf struct{ gave, refused, failed, silent, row int }
+
+func newHeard() *heard {
+	h := &heard{of: map[string]*heardOf{}}
+	for _, n := range namedNodes {
+		h.of[n] = &heardOf{}
+	}
+	return h
+}
+
+// left says the node at address gave nothing so often that it is asked no
+// more.
+func (h *heard) left(address string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	n := h.of[address]
+	return n != nil && address != logNode && n.row >= silentMost
+}
+
+// hear counts a call to address that ended with got or err.
+func (h *heard) hear(address string, got []byte, err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	n := h.of[address]
+	if n == nil {
+		return
+	}
+	n.row++
+	switch {
+	case errors.Is(err, sources.ErrLimited):
+		n.refused++
+	case errors.Is(err, sources.ErrStatus):
+		n.failed++
+		return
+	case err != nil:
+		n.silent++
+		return
+	// Some nodes say it inside an answer, with the status of a good one.
+	case bytes.Contains(got, []byte(`"error":`)) && limitSaid.Match(got):
+		n.refused++
+	default:
+		n.gave++
+	}
+	n.row = 0
+}
+
+// said is what was heard of each node that did not give everything, to stand
+// after how a reading ended, "" where all did.
+func (h *heard) said() string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	out := ""
+	for _, address := range namedNodes {
+		if n := h.of[address]; n.refused+n.failed+n.silent > 0 {
+			out += fmt.Sprintf(", %s answered %d, refused %d for its limit, met %d with an error and left %d unanswered",
+				strings.TrimPrefix(address, "https://"), n.gave, n.refused, n.failed, n.silent)
+		}
+	}
+	return out
+}
+
+// errLeft is a call not made, see heard.left.
+var errLeft = errors.New("the node gives no answer")
+
 // noAccount is where new coins come from, and where burnt ones go.
 const noAccount = "0x0000000000000000000000000000000000000000"
 
@@ -105,6 +195,9 @@ var (
 	coinWord  = regexp.MustCompile(`[A-Za-z0-9.+₮]+`)
 )
 
+// anyChain is the chain of a link that shows every one.
+const anyChain = "any"
+
 // chainNearMost is how many letters before a handle its chain is looked for.
 const chainNearMost = 80
 
@@ -123,6 +216,13 @@ var explorers = func() map[string]string {
 
 // OnChainRead is how OnChain ended where it read all the story names.
 const OnChainRead = sendersRead
+
+// ReadWhole says that how is of a reading of all the story names. What the
+// nodes did stands after it, see heard.said.
+func ReadWhole(how string) bool {
+	how, _, _ = strings.Cut(how, ", ")
+	return how == OnChainRead
+}
 
 // OnChain is what the chain says of the transactions and the addresses the
 // items of a story or its note name, a sentence or more for each on a line of
@@ -155,13 +255,14 @@ func OnChain(ctx context.Context, client *http.Client, items []store.Item, note 
 			lines[i], whole[i] = r.address(handles[i])
 		}
 	})
-	how = sendersRead
+	how = OnChainRead
 	switch {
 	case !slices.Contains(whole, true):
 		how = sendersNoAnswer
 	case slices.Contains(whole, false):
 		how = sendersInPart
 	}
+	how += r.heard.said()
 	lines = slices.DeleteFunc(lines, func(l string) bool { return l == "" })
 	return strings.Join(lines, "\n"), how
 }
@@ -191,12 +292,28 @@ func wordsOf(items []store.Item, note string) (texts, pages, links []string) {
 // handlesOf is the handles of texts, then those of pages and links alone, the
 // transactions and the addresses each held to the most read. A link says
 // which chain one is on, and one in the explorer of a chain the app does not
-// read is left out.
+// read is left out. What its words name with no chain is on the chain most of its
+// links are on: the wallet that got what Arbitrum gave back to Binance was read
+// on Ethereum, where it had other coins of other weeks.
 func handlesOf(texts, pages, links []string) []handle {
 	var linked []handle
 	for _, l := range links {
 		if h, ok := handleOfLink(l); ok {
 			linked = append(linked, h)
+		}
+	}
+	home, of := "ethereum", map[string]int{}
+	for i, h := range linked {
+		if h.chain != anyChain && !slices.ContainsFunc(linked[:i], func(o handle) bool { return o.id == h.id }) {
+			of[h.chain]++
+			if of[h.chain] > of[home] {
+				home = h.chain
+			}
+		}
+	}
+	for i := range linked {
+		if linked[i].chain == anyChain {
+			linked[i].chain = home
 		}
 	}
 	var all []handle
@@ -213,13 +330,16 @@ func handlesOf(texts, pages, links []string) []handle {
 			}
 			from, to := at+m[4], at+m[5]
 			at = to
-			h := handle{chain: "ethereum", id: strings.ToLower(t[from:to]), linked: i >= len(texts)}
+			h := handle{chain: home, id: strings.ToLower(t[from:to]), linked: i >= len(texts)}
 			near := chainNear.FindAllString(t[max(0, from-chainNearMost):from], -1)
 			if m := chainAfter.FindStringSubmatch(t[to:]); m != nil {
 				near = append(near, m[1])
 			}
-			if n := len(near); n > 0 && !ofEthereum(near[n-1]) {
+			if n := len(near); n > 0 {
 				h.chain = ""
+				if ofEthereum(near[n-1]) {
+					h.chain = "ethereum"
+				}
 			}
 			if i := slices.IndexFunc(linked, func(l handle) bool { return l.id == h.id }); i >= 0 {
 				h.chain = linked[i].chain
@@ -248,8 +368,8 @@ func ofEthereum(chain string) bool {
 }
 
 // handleOfLink is the transaction or the address an explorer's page shows.
-// The chain is empty for an explorer of none of chainNodes. Arkham's page of
-// an address is of every chain, so it is Ethereum's too.
+// The chain is empty for an explorer of none of chainNodes, and anyChain for
+// Arkham's page of an address, which is of every chain.
 func handleOfLink(link string) (handle, bool) {
 	u, err := url.Parse(link)
 	if err != nil {
@@ -266,7 +386,7 @@ func handleOfLink(link string) (handle, bool) {
 	host := strings.TrimPrefix(u.Hostname(), "www.")
 	h := handle{chain: explorers[host], id: id, linked: true}
 	if (host == "arkm.com" || host == "platform.arkhamintelligence.com") && kind == "address" {
-		h.chain = "ethereum"
+		h.chain = anyChain
 	}
 	return h, true
 }
@@ -283,19 +403,22 @@ func coinsNamed(texts []string) map[string]bool {
 }
 
 // asksOf is how the chain of that key is asked: Ethereum's nodes one after
-// the other for what the one before did not give, nodeBatch at a time.
-// logs is how logNode is asked, the second of Ethereum's nodes: one asker for
+// the other for what the one before did not give, nodeBatch at a time, and
+// then once more, since a call that hung is answered the next time. Only the
+// last is waited for when it refuses, the others have one to take their place.
+// logs is how logNode is asked, the last of Ethereum's nodes: one asker for
 // both, which stops for both where the node refuses.
 func asksOf(chain string, post func(string, []byte) ([]byte, error), logs nodeAsk, wait func(time.Duration) error) nodeAsk {
-	nodes, batch, pace := []string{chainNodes[chain].node}, chainNodes[chain].batch, chainNodes[chain].pace
+	asks, batch := []nodeAsk{nodeAsker(post, chainNodes[chain].node, chainNodes[chain].pace, wait)}, chainNodes[chain].batch
 	if chain == "ethereum" {
-		nodes, batch, pace = receiptNodes, nodeBatch, 0
-	}
-	asks := make([]nodeAsk, len(nodes))
-	for i, n := range nodes {
-		if asks[i] = logs; n != logNode {
-			asks[i] = nodeAsker(post, n, pace, wait)
+		asks, batch = nil, nodeBatch
+		for _, n := range namedNodes {
+			if n != logNode {
+				asks = append(asks, nodeAskerFor(nil, post, n, 0, wait))
+			}
 		}
+		asks = append(asks, logs)
+		asks = append(asks, asks...)
 	}
 	return func(method string, params []string) []json.RawMessage {
 		out := make([]json.RawMessage, len(params))
@@ -335,6 +458,7 @@ type namedReader struct {
 	asks  map[string]nodeAsk
 	logs  nodeAsk
 	coins map[string]bool
+	heard *heard
 	// from is the time an address is read from, zero for namedDays ago.
 	from time.Time
 	// post and wait are what a chain not asked yet is asked with, see reach.
@@ -346,12 +470,18 @@ type namedReader struct {
 // coins.
 func newNamedReader(ctx context.Context, client *http.Client, coins map[string]bool) namedReader {
 	get, _ := askers(ctx, client)
-	r := namedReader{get: get, coins: coins, asks: map[string]nodeAsk{},
+	h := newHeard()
+	r := namedReader{get: get, coins: coins, asks: map[string]nodeAsk{}, heard: h,
 		post: func(address string, body []byte) ([]byte, error) {
+			if h.left(address) {
+				return nil, errLeft
+			}
 			one, stop := context.WithTimeout(ctx, callWait)
 			defer stop()
 			_, post := askers(one, client)
-			return post(address, body)
+			got, err := post(address, body)
+			h.hear(address, got, err)
+			return got, err
 		},
 		wait: func(d time.Duration) error { return sleep(ctx, d) },
 	}
@@ -544,8 +674,8 @@ func (r namedReader) transaction(h handle) (line string, whole bool) {
 	if !ok {
 		return "", false
 	}
-	line = fmt.Sprintf("On %s the transaction %s, which the story names, was made on %s by %s.",
-		chainCalled(h.chain), cutHash(h.id), block.at.Format("2 January 2006 at 15:04 UTC"), cutAddresses(strings.ToLower(doc.From)))
+	line = fmt.Sprintf("The transaction %s on %s was made on %s by %s.",
+		cutHash(h.id), chainCalled(h.chain), block.at.Format("2 January 2006 at 15:04 UTC"), cutAddresses(strings.ToLower(doc.From)))
 	if doc.Status == "0x0" {
 		return line + " It failed, so it moved nothing.", !h.linked
 	}
@@ -856,7 +986,7 @@ func (r namedReader) addressSaid(h handle, moves []movedCoin) (line string, whol
 			did = append(did, fmt.Sprintf(w.does, andList(said[w.way])))
 		}
 	}
-	return fmt.Sprintf("On %s the address %s, which the story names, %s.", chainCalled(h.chain), cutAddresses(h.id), strings.Join(did, ". It ")), true
+	return fmt.Sprintf("On %s %s %s.", chainCalled(h.chain), cutAddresses(h.id), strings.Join(did, ". It ")), true
 }
 
 // stepsOf is the steps of moves that are no trade, ok false when a transaction

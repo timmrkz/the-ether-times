@@ -3040,6 +3040,7 @@ func TestWhatAStoryNamesIsAskedOfTheChain(t *testing.T) {
 		asked                       []string
 	}{
 		{"read", "It went to 0xa5074bb1a0e3c3e64a5a6eb1a0e3c3e64a5a86b1.", now, data.OnChainRead, now, []string{"a Who got it?"}},
+		{"nothing worth telling, a node refused", "It went to 0xa5074bb1a0e3c3e64a5a6eb1a0e3c3e64a5a86b1.", "", data.OnChainRead + ", a.example refused 2", "", []string{"a Who got it?"}},
 		{"nothing worth telling", "It went to 0xa5074bb1a0e3c3e64a5a6eb1a0e3c3e64a5a86b1.", "", data.OnChainRead, "", []string{"a Who got it?"}},
 		{"names nothing now", "It went away.", "", "", "", nil},
 		{"not read", "It went to 0xa5074bb1a0e3c3e64a5a6eb1a0e3c3e64a5a86b1.", "", "the node gave no answer", before, []string{"a Who got it?"}},

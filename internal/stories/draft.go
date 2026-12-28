@@ -351,7 +351,7 @@ const explainedBy = 4
 const isAngle = "how"
 
 // chainAngle is the angle that says what the chain itself says of what the story
-// names, see onChainText.
+// names, see toldByChain.
 const chainAngle = "fact"
 
 // tellsMost is how many angles have what they tell written out: the four
@@ -612,7 +612,9 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 		user.WriteString(shareRule(s) + oldRule(s))
 	}
 	if asked == "" {
-		user.WriteString(ownWords(s) + anglesAsked(angles, tells, called, is, toldByChain(s)))
+		chain := toldByChain(s, items, from.String())
+		from.WriteString("\n" + chain)
+		user.WriteString(ownWords(s) + anglesAsked(angles, tells, called, is, chain))
 		return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, rest...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(tells) > 0}
 	}
 	from.WriteString("\n" + asked)
@@ -646,7 +648,9 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 		d := s.Drafts[i]
 		fmt.Fprintf(&user, "- %s: %s\n", cut(d.Headline, headlineMost), cut(d.Blurb, blurbsShown))
 	}
-	user.WriteString(ownWords(s) + anglesAsked(angles, tells, called, is, toldByChain(s)))
+	chain := toldByChain(s, items, from.String())
+	from.WriteString("\n" + chain)
+	user.WriteString(ownWords(s) + anglesAsked(angles, tells, called, is, chain))
 	// His note comes last, after everything it speaks of, so it is the
 	// last the model reads before it writes, and its aim starts from it.
 	// An ask again puts what it adds before it too, see Ask.add.

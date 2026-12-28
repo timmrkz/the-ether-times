@@ -78,8 +78,8 @@ it. Only 4 leaves research.
 The fifth, in the layers there are:
 
 ```
-internal/stories/    Research.OnChain among the sources of the drafting and
-                     the check, its first line one draft's to tell
+internal/stories/    Research.OnChain among the sources of the check, and the
+                     first line of it the story does not say one draft's to tell
 internal/research/   Run.OnChain, asked beside the pages, kept for the story
 internal/sources/data/
     named.go         what a story names, read on Ethereum
@@ -88,7 +88,9 @@ internal/sources/data/
 
 - `handlesOf` finds transactions and addresses, from links to an explorer and
   from the words. One on another chain is left out, by its explorer or the chain
-  said right after it or before it.
+  said right after it or before it. Where nothing says one, it is on the chain
+  most of the story's links are on: an address of Arbitrum was read on Ethereum,
+  where it holds other coins.
 - Of a transaction it says when it was made and which coins went to whom, with
   their worth that day by DefiLlama. Of an address, which coins came to it, which
   it fetched by transactions of its own, as a thief does, and which it sent on,
@@ -104,20 +106,47 @@ internal/sources/data/
   on a page an item leads to says nothing without a coin the story speaks of
   either: an article links more than its news.
 - What the line leaves out stands before it, trades, ETH and the smaller coins,
-  and that a larger sum in the news may be of others beside this address. It
-  stands among the sources of every draft, and one draft of four is given its
-  first line to tell, the one that tells the best fact, the way one is given what
-  the thing of the story is. So it is beside the news and never in place of it.
-  Where the note asks something the sources answer, every draft tells that.
+  and that a larger sum in the news may be of others beside this address. The
+  fact check reads all of it. The drafting is given one line, and only one that
+  says more than the story: an amount none of its items and pages has, or a day
+  long before it. One draft of four gets it, the one that tells the best fact, the
+  way one is given what the thing of the story is. So it is beside the news and
+  never in place of it. Where the note asks something the sources answer, every
+  draft tells that.
 - It says nothing of where a hack was. The app reads Ethereum where nothing says
   another chain, so its line must not make a hack one on Ethereum.
 - A fund's buyers are told with their share of its coin on Ethereum, never of the
   fund: BUIDL grew there by more than in all, since it shrank on other chains.
 - Every reading asks the public nodes through one client, `data.Nodes`, for the
-  life of the app. It spreads the calls to Ethereum's two nodes, and leaves one
+  life of the app. It spreads the calls to Ethereum's nodes, and leaves one
   alone for ten minutes that refused four times in a row, whoever asked.
+- Three nodes are asked one after the other. One that refuses is not waited for,
+  the next is asked at once, and one that gives nothing twice in a row is asked no
+  more for that story. The log names each that did not give everything, with what
+  it did.
 - A coin nobody prices is told with no worth, and one worth under $1,000 is left
   out, since any address written about is sent worthless ones.
+
+## What the first run on the user's Mac said
+
+On 28 December the user ran five past stories in the Laboratory, each drafted
+without the chain and with it. It failed twice over:
+
+- Four of five came back with nothing, though the same code read all five from
+  the cloud minutes later. The times fit the first node refusing the Mac for its
+  limit better than any other failure played through. That is worked out, not
+  seen, since the log did not say. So there is a third node, no wait for
+  one that refuses, and a log that names them. With the first node refusing, or
+  the first two, all five are now read.
+- In the fifth all four drafts ended with the chain's sentence word for word,
+  hash and all, and it said nothing the articles had not. All four read it among
+  their sources. So the drafting has it no more, but for one line in one draft
+  that says what the story does not. Of the five stories two of news have such a
+  line, two have none, and the fund has its buyers.
+
+The transfers of a coin come from one node alone, `rpc.mevblocker.io`, since the
+others give none or, worse, an empty list. Where it refuses, an address is not
+read.
 
 ## What follows
 
@@ -128,9 +157,9 @@ internal/sources/data/
 - Of three funds, BUIDL and USTB have their buyers named, one of them Grove
   Finance, with what each held before and after, in 5 to 12 seconds. Of Midas
   it says that its size did not make the change, one day did.
-- It asks the two nodes the trace of a gas spike asks since 22 December, with no
-  key. A story sends them 18 to 45 requests, each of up to 4 questions. One of
-  the two gives up to a quarter of its requests no answer at all, so one is given
+- It asks the two nodes the trace of a gas spike asks since 22 December and
+  `cloudflare-eth.com`, with no key. A story sends them 18 to 45 requests, each of up to 4 questions. One of
+  them gives up to a quarter of its requests no answer at all, so one is given
   four seconds and asked again.
 - A story about a fund waits for it before its first page and loads about 36 MB
   of DefiLlama's lists.

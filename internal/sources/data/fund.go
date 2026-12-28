@@ -93,7 +93,8 @@ func fundOf(ctx context.Context, client *http.Client, fetch func(string) ([]byte
 	within, stop := context.WithTimeout(ctx, fundWait)
 	defer stop()
 	r := newNamedReader(within, client, nil)
-	return r.fund(most, token, it)
+	says, how = r.fund(most, token, it)
+	return says, how + r.heard.said()
 }
 
 // fundCoin is the coin of the largest pool on Ethereum of the project of that

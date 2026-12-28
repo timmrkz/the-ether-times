@@ -73,6 +73,7 @@ func tryChain(ctx context.Context, l *Lab, a Asked) (Outcome, error) {
 		o.Came, o.Said, o.Why = Whole, o.Why, ""
 		return o, nil
 	}
+	o.Said += "\n(" + o.Why + ")"
 	o.Why = ""
 	for _, w := range []struct {
 		name     string

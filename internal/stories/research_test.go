@@ -718,37 +718,49 @@ func TestNotFoundIsSaidOnlyWhereNothingWas(t *testing.T) {
 	}
 }
 
-// What the chain says of what a story names stands among the sources of the
-// drafting and the fact check, also where research kept no fact, and one draft is
-// given its first line to tell, but where all are given an answer to the note. A
-// post of 28 December 2026 had $16 million go to an address that got $2.6 million,
-// and nothing said so.
-func TestADraftIsWrittenFromWhatTheChainSays(t *testing.T) {
+// What the chain says of what a story names is read by the fact check whole, and
+// one draft is given the first line of it that tells more than the story does. A
+// post of 28 December 2026 had $16 million go to an address that got $2.6
+// million, and nothing said so. A line that only repeated the news ended all four
+// drafts of a story word for word, in the user's test of that evening.
+func TestADraftIsGivenWhatOnlyTheChainSays(t *testing.T) {
 	t.Parallel()
-	const first, second = "On Ethereum the address 0xa507…86b1, which the story names, received 2.62 million DAI.", "On Ethereum the transaction 0x50c6…61e1, which the story names, was made on 18 December 2026."
-	const note = "Whose key was it?"
-	items := map[string]store.Item{"n": {ID: "n", Kind: "post", Title: "$16M moved to one address"}}
+	const (
+		less  = "On Ethereum 0xa507…86b1 received 2.62 million DAI on 27 December 2026."
+		same  = "The transaction 0x50c6…61e1 on Ethereum was made on 27 December 2026. In it 0xa507…86b1 received 8,426 ETH (worth $12 million then)."
+		old   = "The transaction 0x50c6…61e1 on Ethereum was made on 9 January 2026. In it 0xa507…86b1 received 8,426 ETH."
+		worth = "On Ethereum 0xa507…86b1 received 700 WETH (worth $16.1 million then) on 27 December 2026."
+		note  = "Whose key was it?"
+	)
+	items := map[string]store.Item{"n": {ID: "n", Kind: "post", Title: "$16M moved to one address", Text: "It got 8,426 ETH.", At: time.Date(2026, 12, 28, 9, 0, 0, 0, time.UTC)}}
 	facts := []store.Fact{{ID: 1, Quote: "The key was an intern's.", Page: "https://a.example", Unnamed: []string{}}}
 	answered := []store.Question{{Text: note, Note: true, State: store.QuestionAnswered, Answer: []int{1}}}
 	for name, c := range map[string]struct {
+		lines []string
 		found store.Research
 		note  string
-		told  bool
+		told  string
 	}{
-		"with no fact":      {store.Research{}, "", true},
-		"beside an answer":  {store.Research{Facts: facts, Questions: answered, Note: note}, note, false},
-		"with facts of its": {store.Research{Facts: facts}, "", true},
+		"an amount the story does not have": {[]string{less, old}, store.Research{}, "", less},
+		"after one that only repeats it":    {[]string{same, less}, store.Research{Facts: facts}, "", less},
+		"only what the story says":          {[]string{same}, store.Research{Facts: facts}, "", ""},
+		"what it does not say is long past": {[]string{same, old}, store.Research{}, "", old},
+		"coins whose worth it says":         {[]string{worth}, store.Research{}, "", ""},
+		"beside an answer to the note":      {[]string{less}, store.Research{Facts: facts, Questions: answered, Note: note}, note, ""},
 	} {
-		c.found.OnChain = first + "\n" + second
+		c.found.OnChain = strings.Join(c.lines, "\n")
 		s := store.Story{ID: "n", Items: []string{"n"}, Headline: items["n"].Title, Note: c.note, Research: &c.found}
-		draft := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC), items, nil, "", nil).User
-		check := BackedCheck(s, nil, items, nil, "", nil).lookAsk().User
-		if text := onChainText(s); !strings.Contains(text, second) || !strings.Contains(draft, text) || !strings.Contains(check, text) {
-			t.Errorf("%s: the drafting reads it %v and the check %v", name, strings.Contains(draft, text), strings.Contains(check, text))
+		ask := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC), items, nil, "", nil)
+		if check := BackedCheck(s, nil, items, nil, "", nil).lookAsk().User; !strings.Contains(check, onChainText(s)) {
+			t.Errorf("%s: the check reads:\n%s", name, check)
 		}
-		_, angles, _ := strings.Cut(draft, "from these angles")
-		if strings.Count(angles, first) != map[bool]int{true: 1}[c.told] || strings.Contains(angles, second) {
-			t.Errorf("%s: the drafts are given:\n%s", name, angles)
+		for _, line := range c.lines {
+			if got := strings.Count(ask.User, line); got != map[bool]int{true: 1}[line == c.told] {
+				t.Errorf("%s: the drafts are given %q %d times", name, line, got)
+			}
+		}
+		if c.told == less && ask.unstated(store.Draft{Blurb: "It got 2.62 million DAI."}) != "" {
+			t.Errorf("%s: a draft may not say what it was given", name)
 		}
 	}
 }
@@ -758,7 +770,7 @@ func TestADraftIsWrittenFromWhatTheChainSays(t *testing.T) {
 func TestWhatTheChainSaysPutsNoHackOnEthereum(t *testing.T) {
 	t.Parallel()
 	items := map[string]store.Item{"n": {ID: "n", Kind: "post", Title: "A protocol was hacked for $5 million"}}
-	s := store.Story{ID: "n", Items: []string{"n"}, Headline: items["n"].Title, Research: &store.Research{OnChain: "On Ethereum the address 0xa507…86b1, which the story names, received 5 million DAI."}}
+	s := store.Story{ID: "n", Items: []string{"n"}, Headline: items["n"].Title, Research: &store.Research{OnChain: "On Ethereum 0xa507…86b1 received 5 million DAI."}}
 	if namesChain(s, items) {
 		t.Error("the app's own reading named the chain of a hack")
 	}

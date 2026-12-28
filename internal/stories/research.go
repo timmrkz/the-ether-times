@@ -509,7 +509,7 @@ func whoText(s store.Story) string {
 }
 
 // onChainText is what the chain says of what the story names, see
-// store.Research.OnChain, for the drafting and the fact check: a post of 28
+// store.Research.OnChain, for the fact check: a post of 28
 // December 2026 had $16 million go to an address that got $2.6 million. It says
 // what it leaves out too, since the thief of $85 million used 40 addresses and
 // a story names one.
@@ -520,15 +520,66 @@ func onChainText(s store.Story) string {
 	return ""
 }
 
-// toldByChain is the first line of onChainText, which one draft is given to
-// tell, see chainAngle. The rest stands among the sources, so a story that names
-// four addresses is not told as four addresses.
-func toldByChain(s store.Story) string {
-	if found := s.Found(); found != nil {
-		first, _, _ := strings.Cut(found.OnChain, "\n")
-		return first
+// toldByChain is the first line the chain says of what the story names that
+// neither its items, whole, nor from, what its drafts are written from, say: an
+// amount that stands nowhere in them, or that all of it was days before the
+// story, which nothing says. One draft
+// is given it, see chainAngle, and no other reads it. Where it stood among the
+// sources of all of them and only repeated the news, all four ended with it word
+// for word, addresses and all, in the user's test of 28 December 2026.
+func toldByChain(s store.Story, items map[string]store.Item, from string) string {
+	found := s.Found()
+	if found == nil || found.OnChain == "" {
+		return ""
+	}
+	var began time.Time
+	for _, id := range s.Items {
+		it := items[id]
+		from += "\n" + it.Title + "\n" + it.Text
+		for _, l := range it.Linked {
+			from += "\n" + l.Title + "\n" + l.Text
+		}
+		if !it.At.IsZero() && (began.IsZero() || it.At.Before(began)) {
+			began = it.At
+		}
+	}
+	known, days := amounts(from), Days(from)
+	for line := range strings.Lines(found.OnChain) {
+		line = strings.TrimSpace(line)
+		if tellsAmount(line, known) {
+			return line
+		}
+		on := Days(line)
+		if len(on) > 0 && !began.IsZero() && !slices.ContainsFunc(on, func(d time.Time) bool {
+			return !d.Before(began.AddDate(0, 0, -store.FreshDays)) || slices.ContainsFunc(days, d.Equal)
+		}) {
+			return line
+		}
 	}
 	return ""
+}
+
+// tellsAmount says a line of the chain has an amount known does not. What coins
+// were worth is the app's own sum, so it is no amount of its own, and coins whose
+// worth is known are.
+func tellsAmount(line string, known []amount) bool {
+	parts := strings.Split(line, " (worth ")
+	for i, part := range parts {
+		if i > 0 {
+			_, part, _ = strings.Cut(part, " then)")
+		}
+		of := amounts(part)
+		if i+1 < len(parts) && len(of) > 0 {
+			worth, _, _ := strings.Cut(parts[i+1], " then)")
+			if slices.ContainsFunc(amounts(worth), func(a amount) bool { return holds(known, a) }) {
+				of = of[:len(of)-1]
+			}
+		}
+		if slices.ContainsFunc(of, func(a amount) bool { return !holds(known, a) }) {
+			return true
+		}
+	}
+	return false
 }
 
 // movers is whoText by its lines, one for each who moved the number, so a draft

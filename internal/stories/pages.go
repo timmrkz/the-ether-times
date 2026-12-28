@@ -251,7 +251,8 @@ const ownSaid = "Tim wrote this story himself. It has no items: what it is about
 // model wrote but the questions of the user's note, which asks says to write.
 // What answers them may stand on a page about something else, and that page gives
 // those sentences alone. After them stands what the app itself worked out: what
-// the chain says of what the story names, see onChainText, a
+// the chain says of what the story names, which the check alone reads whole, see
+// onChainText and toldByChain, a
 // hack's end on the chains its items name, see hackText, Ethereum's share of a
 // part of the industry, see shareText, and that old news is old.
 func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Source, asks bool) (string, []yield) {
@@ -330,7 +331,7 @@ func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Sou
 			give = append(give, yield{text: pages.String()[first-1:], lines: true})
 		}
 	}
-	if chain := onChainText(s); chain != "" {
+	if chain := onChainText(s); chain != "" && !asks {
 		w.WriteString("\n" + chain)
 	}
 	if found := s.Found(); found != nil {

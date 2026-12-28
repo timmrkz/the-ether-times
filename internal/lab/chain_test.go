@@ -20,8 +20,8 @@ func TestAStoryIsDraftedWithAndWithoutTheChain(t *testing.T) {
 		came, tells     string
 		read            []string
 	}{
-		"a post":  {"post", said, "read", Told, said, []string{"|", said + "|"}},
-		"a fund":  {"finding", who, "read", Told, who, []string{"|", "|" + who}},
+		"a post":  {"post", said, "read", Told, said + "\n(read)", []string{"|", said + "|"}},
+		"a fund":  {"finding", who, "read", Told, who + "\n(read)", []string{"|", "|" + who}},
 		"nothing": {"post", "", "read", Whole, "read", nil},
 	} {
 		var read []string

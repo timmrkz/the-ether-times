@@ -11,7 +11,7 @@ import (
 // The public nodes know the user's address and block one that asks on. Each
 // reading of a story hears by itself when a node refuses, see nodeAsker, and
 // two researches at once do not hear each other. So the app holds one client
-// for all of them, which spreads the calls to the two nodes of Ethereum, a
+// for all of them, which spreads the calls to the nodes of Ethereum, a
 // story that names three addresses asks about 150 things of them, and leaves a
 // node alone that refused nodeRefusals times with nothing given in between.
 const (
@@ -43,14 +43,14 @@ var nodeHosts = func() map[string]bool {
 	out := map[string]bool{}
 	add := func(node string) {
 		if u, err := url.Parse(node); err == nil && u.Host != "" {
-			out[u.Host] = slices.Contains(receiptNodes, node)
+			out[u.Host] = slices.Contains(namedNodes, node)
 		}
 	}
 	for _, c := range chainNodes {
 		add(c.node)
 		add(c.receipts)
 	}
-	for _, n := range receiptNodes {
+	for _, n := range namedNodes {
 		add(n)
 	}
 	return out

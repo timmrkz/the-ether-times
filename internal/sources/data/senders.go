@@ -166,10 +166,16 @@ var limitWaits = []time.Duration{time.Second, 2 * time.Second, 4 * time.Second}
 // node knows the user's address, and one that asks on is what gets
 // blocked. wait says when the time is over.
 func nodeAsker(post func(string, []byte) ([]byte, error), node string, pace int, wait func(time.Duration) error) nodeAsk {
+	return nodeAskerFor(limitWaits, post, node, pace, wait)
+}
+
+// nodeAskerFor is nodeAsker with waits in place of limitWaits, none for a node
+// that has another to take its place.
+func nodeAskerFor(waits []time.Duration, post func(string, []byte) ([]byte, error), node string, pace int, wait func(time.Duration) error) nodeAsk {
 	// held is locked by a wait, and read locked by a call, so a call on
 	// its way ends before a wait begins.
 	var held sync.RWMutex
-	// waited is how many of limitWaits have passed, and done that the
+	// waited is how many of waits have passed, and done that the
 	// node is asked nothing more.
 	waited, done := 0, false
 	one := func(method string, ask []string) (got []json.RawMessage, refused []int, since int, ok bool) {
@@ -203,7 +209,7 @@ func nodeAsker(post func(string, []byte) ([]byte, error), node string, pace int,
 		if done || waited > since {
 			return !done
 		}
-		if waited == len(limitWaits) || wait(limitWaits[waited]) != nil {
+		if waited == len(waits) || wait(waits[waited]) != nil {
 			done = true
 			return false
 		}
