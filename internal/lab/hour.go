@@ -24,10 +24,10 @@ const (
 var hour = Test{
 	Key: "hour", Tab: "The hour it began",
 	Name:  "Do drafts say why a number moved, once the app reads its chain from the hour it began?",
-	Does:  "Takes 5 moves of the last days, reads the blocks of each chain from the hour it began for who made it, and writes drafts without that and with it. Your stories stay as they are.",
+	Does:  "Takes the 2 moves whose drafts said something false at 18:04 on 28 December, reads the blocks of each chain from the hour it began for who made it, and writes drafts without that and with it. Your stories stay as they are.",
 	Costs: "Costs nothing.", Seconds: 60,
 	Says: Words{Told: "Written", Whole: "No story yet"}, Head: "What appeared",
-	Means: "Written is a move with drafts before and after, under the table. Before is written from the number alone, which is all the app has today of the first three, After from the chain too, and neither from a page of the web. Read which you would rather send: whether the names are true was looked up by hand, this does not check it. Each way is written once, so a small difference may be chance. No story yet is one where nothing worth naming appeared, so nothing is written.",
+	Means: "Written is a move with drafts before and after, under the table. Before is written from the number alone, After from the chain too, and neither from a page of the web. Read which you would rather send: whether the names are true was looked up by hand, this does not check it. Each way is written once, so a small difference may be chance. No story yet is one where nothing worth naming appeared, so nothing is written.",
 	Cases: hourCases(),
 	Try:   tryHour,
 }
@@ -47,13 +47,15 @@ var moves = []struct {
 	{"linea", "Linea", 24, 31, "144k", "110k"},
 }
 
-// hourCases is a case for each of moves. A case is tried on a story, and here
+// hourCases is the two of moves whose drafts said something false in the first
+// run: one account of 19 % that drives ZKsync Era, and calls told as made since
+// their contract was. A case is tried on a story, and here
 // that is one of the user's in name alone: its brief is where the drafting
 // takes the user's blurbs and tags from.
 func hourCases() []Case {
 	var out []Case
-	for i := range moves {
-		out = append(out, Case{No: i + 1, Brief: "2026-12-27", Story: "a84089a9eb637fa3-3"})
+	for _, no := range []int{3, 4} {
+		out = append(out, Case{No: no, Brief: "2026-12-27", Story: "a84089a9eb637fa3-3"})
 	}
 	return out
 }
