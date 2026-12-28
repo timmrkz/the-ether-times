@@ -62,7 +62,7 @@ each part has a plain sentence, with a real example from the product:
 | **The grade** | who says so, the world, the user's work or an answer. Never the product's own guess |
 | **What changes** | which point, link, count or weight is different afterwards, and where it is kept |
 | **What it does next** | which step of the next run goes differently because of it |
-| **The gate** | on cases it never saw, does it beat what is there now, and does it stay unused until then |
+| **The gate,** where it takes the place of a choice that works today | on cases it never saw, does it beat what is there now, and does it stay unused until then. A plain count, like a site left alone after it refused, needs only the brake |
 | **The gauge and the brake** | which number shows whether it turns, and what stops it when it turns the wrong way |
 
 - **A loop that ends in a list, a log or a page is open.** Follow it to
@@ -179,8 +179,9 @@ good argument choose what to try. They do not prove it.
 
 1. It is called foundational, a guard, a fix or tuning, and is that.
 2. Its place in the order of section 2 is named, and why not one before.
-3. Each of the six parts of the loop has its sentence and its example.
-4. The gate held on cases it never saw, and who marked them is said.
+3. Each part of the loop has its sentence and its example.
+4. Where it needs a gate, it held on cases it never saw, and who marked
+   them is said.
 5. The gauge is where somebody will read it, and it is said when.
 6. The user has less to do than before, or it is said until when they do
    not.

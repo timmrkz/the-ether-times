@@ -247,8 +247,8 @@ thing belongs. In short:
   collecting, grouping, judging, drafting, opening a screen, a key
   pressed on Today, a drag, is measured before and after, the way A measurement is written so
   a person can compare it says below, and the numbers go in Proof. A
-  cloud session has no models and no window, so it times what it can
-  reach: a Go benchmark of the code that changed. CI is measured by the times of the jobs the
+  cloud session has no window and none of the speed of the user's Mac, so
+  it times what it can reach: a Go benchmark of the code that changed. CI is measured by the times of the jobs the
   change reaches, against the last runs on main. What cannot be timed is
   reasoned from the code, said as reasoning, never as a measurement, and
   Proof names what was not timed.
@@ -1118,14 +1118,10 @@ messages, pull request text, code comments and chat replies.
 - **A better prompt is not a better app.** When stories are found, grouped,
   judged, researched, remembered or written badly, ask first how the app
   gets better at it by itself, then by the user's normal work, then by
-  asking them, as they asked on 29 December 2026. A change is foundational
-  when the app's own work changes something under the hood that the next
-  brief stands on: a point, a link, a kept fact, a count, a trained model.
-  Rewording a prompt, or adding examples to it, is tuning: done where a
-  prompt is wrong, and never handed over as making the app better. The
-  pull request says which it is. A new mechanism is an experiment until it
-  held on the user's Mac or in daily use, see
-  [docs/LEARNING.md](docs/LEARNING.md).
+  asking them, as they asked on 29 December 2026. Rewording a prompt is
+  done where it is wrong, and never handed over as making the app better.
+  The pull request says which of the four kinds of change it is, see
+  [docs/LEARNING.md](docs/LEARNING.md#foundational-or-tuning).
 - **Big work is done a bit at every Collect.** The user runs Collect
   several times a day and research every day, so a history, a backfill,
   a list to check or an index to build is spread over the Collects, the
@@ -1365,7 +1361,9 @@ request.
 Sessions at claude.ai/code run on Ubuntu 24.04 on x86_64, with the setup
 script of the environment running `scripts/cloud-setup.sh`. It
 provides Go 1.27 and the GTK and WebKit packages the app needs to
-compile. There are no models in the cloud, which the tests do not need.
+compile. No models are installed there, which the tests do not need. The
+language model can be fetched and runs far slower than on the user's Mac,
+see [The prompts](docs/TESTING.md#the-prompts).
 It also installs the engineering skills from `samber/cc-skills-golang`
 and `addyosmani/agent-skills` into `~/.claude/skills`, each pinned to a
 commit, because plugins added on claude.ai do not reach cloud sessions.

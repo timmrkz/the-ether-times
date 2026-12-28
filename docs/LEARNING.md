@@ -22,11 +22,15 @@ work leaves something changed under the hood, and the next brief is made
 differently because of it. Another wording of what the language model is
 asked is **tuning**, and so is one more example or a threshold set by hand.
 Tuning is right where a prompt says something false or a new part needs
-it, and is never handed over as a better app.
+it, and is never handed over as a better app. Two more kinds of change are
+neither: a **fix** takes a bug away, and a **guard** refuses what is wrong
+and learns nothing, like the check that a sentence is traced to its page.
+The pull request says which of the four it is.
 
-The label `foundation` on an issue says something near to this and not the
-same: that the issue matters whatever way stories are made, see
-[Priority and size](WORKFLOW.md#priority-and-size).
+The label `foundation` on an issue asks another question, whether the issue
+matters whatever way stories are made, see
+[Priority and size](WORKFLOW.md#priority-and-size). An issue about how
+stories are made never carries it, however foundational its answer.
 
 When something about the stories is not good enough, the question is how
 the app gets better at it, and the first of these that works is built:
@@ -48,25 +52,30 @@ its row.
 | --- | --- | --- |
 | the number space | where the embedding model puts each post, story, page and question, for grouping, for keeping other news out of research and for what lies close, `internal/stories/memo.go` | No. It fills up, and nothing in it ever moves. How close is close enough is set by hand |
 | the links between stories | which story goes on from which, as research finds it and the user connects them, `internal/research/continues.go` and `internal/review/running.go` | They become more. Only the line of research on Today reads them, nothing research or Write does goes differently for it |
-| the kept facts | every post, page and fact of every story, searched by the next research, `research.Archive` | It grows with every brief. Nobody counts apart how often what comes from it ends in what is sent |
+| the kept facts | the posts, the stories told and the facts found for every story, searched by the next research, `research.Archive` | It grows for 60 days, then only what a sent brief ran stays, `internal/store/forget.go`. Nobody counts apart how often what comes from it ends in what is sent |
 | questions and answers | what research asks of each story and which facts answered it. What stays open is searched for, `internal/store/openquestions.go` | An open question drives a search. What answered one kind of question teaches nothing about where to look for the next |
-| which pages pay off | weights trained after every brief on whether a page's fact was sent, used only once they win on briefs they never saw, `internal/research/weights.go` | Not yet. See under the table |
+| which pages pay off | a count for each form of page, and weights trained after every brief, used only once they win on briefs they never saw, `internal/research/learn.go` and `weights.go` | Not yet. The counts are used and [brought nothing when tried](decisions/2026-12-25-research-learns-which-pages-pay-off.md), the weights have not won. See under the table |
 | which sites refuse | two refusals, and a site is left alone for five days, `internal/research/learn.go` | Yes, and it needs nobody |
 | where to look for numbers and sources | the draw of a dashboard's places by what was sent, `internal/sources/data`, searches written from stories taken in, `internal/discover`, and the life of a source, `internal/store/life.go` | Yes, by what the user sends and takes in |
 | what is usual | a number held against its own history, `internal/store/maps.go`, and how much a source gives, `internal/collect/usual.go` | Yes, and it needs nobody |
-| the decision log | every act of the user, `decisions.jsonl` | It grows and hardly anything reads it. The judge gets up to 12 stories taken in and 12 rejected as examples in its prompt, which is tuning |
+| the decision log | every act of the user, `decisions.jsonl` | It grows and hardly anything learns from it. The judge gets up to 12 stories taken in and 12 rejected as examples in its prompt, read from the briefs, which is tuning. The log only tells it which of them the app took in by itself |
 | the writer | the language model and its prompts, `internal/stories/draft.go` | No. What the user rewords is counted on Performance and changes nothing in the next draft |
 
-**The one part that trains has never won.** On 28 December 2026 the
+**The one part that trains had not won by 28 December 2026.** That day the
 weights had 225 pairs of pages to be tried on. They put the better page
 first 106 times, and the weights set by hand 110 times, so the app rightly
 did not use them. Of the pages research chose, 12 % gave a fact that was
 sent in the first seven briefs counted and 10 % in the last six. So
-research picks its pages no better than a week before. The way it is built is the
-one to copy all the same: it is graded by what was sent, it learns again
-after every brief, it is held against the plain way on cases it never saw,
-and the log line `the briefs taught research which pages pay off` says how
-it stands.
+research picks its pages no better than a week before. The
+log line `the briefs taught research which pages pay off` says how it
+stands today.
+
+Copy its gate: it learns again after every brief, is held against the plain
+way on briefs it never saw, and is left unused until it wins. Its grade is
+the weak part and not to be copied as it is. A page counts as paid when the
+story was sent telling its fact, and it was mostly the language model that
+put the fact there. What the user kept, reworded or took out is not told
+apart, and neither are the stories the app took in by itself.
 
 ## What each part would have to learn
 
@@ -101,13 +110,13 @@ not try one again without something new.
 
 | Tried | What came of it |
 | --- | --- |
-| seven wordings of the judge's prompt, 39 hard stories | 58 to 66 of 100 pairs in the right order, none beyond chance |
+| seven wordings of the judge's prompt, 39 hard stories | 58 to 66 of 100 pairs in the right order, none better than the one there by more than chance |
 | a memory of storylines that takes its own guesses for links, 60 cases | 9 right, where one that learned nothing had 16 |
 | weights learned from the stories connected, 28 cases | 22 right, without them 21 |
 | learning which questions of research pay off, 791 questions | right 44 times in 100, chance is 50 |
 | a small reader trained on questions authors answer themselves | from 20 to 37 of 200 on theirs, from 15 to 4 of 73 on those of research |
 | moving questions and answers closer in the number space | as good after 50 lessons as after 1,348, and with wrong ones too |
-| links that are questions, made by the language model, 96 read by hand | 15 right and 7 partly |
+| links that are questions, made by the language model on the user's Mac, 96 read by hand | 15 right and 7 partly |
 | searching GitHub, or handing whole pages over, for the open questions | see [the Laboratory's record](decisions/2026-12-27-a-laboratory-in-the-app.md) |
 
 ## The Laboratory
@@ -142,7 +151,9 @@ cloud session too, far slower, and is enough for a few asks.
 5. The session reads the report, says how it came out against the line it
    drew, and pushes the next try to the same pull request.
 6. What holds goes into the app's daily work and its test goes out before
-   the merge. What fails goes out whole, and its record keeps the numbers.
+   the merge. By then it is an architectural change: its five candidates,
+   its decision record and the home of what it learned are written, see
+   [Changing the architecture](ARCHITECTURE.md#changing-the-architecture). What fails goes out whole, and its record keeps the numbers.
 7. The reports of the weeks after say whether it still turns. A mechanism
    that learns names the log line or the number on Performance to read.
 

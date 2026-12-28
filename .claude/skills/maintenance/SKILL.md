@@ -309,7 +309,7 @@ that. In short:
   guidance and use are what is to be saved.
 - **A loop is whole or it is nothing:** a signal, a grade that is not the
   product's own guess, what changes, what the next run does differently, a
-  gate, and a gauge with a brake.
+  gate where it replaces a choice that works, and a gauge with a brake.
 - **Ways compete inside the product,** so it learns which way of learning
   works.
 - **An experiment until it held** on fresh cases, in the product, against
