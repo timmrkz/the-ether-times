@@ -38,7 +38,7 @@ import (
 // ended and never what was done to it on the way. sources.json holds what Find sources works from and
 // what it found: the sources, the searches and how its last run ended,
 // since Tim's report of 14 December 2026 could not say where a source
-// came from. laboratory.json is what the tests of a build gave, where the user
+// came from. laboratory.json and memory.json are what the tests of a build gave, where the user
 // ran them, with the questions they asked and the sentences found, since
 // they are run to be sent, see laboratory.go. goroutines.txt and the process in about.json say what
 // the app's own process ran and used, since his report of 15 December
@@ -179,13 +179,18 @@ func (f *EtherTimes) ReportProblem(what string) (string, error) {
 				return "", err
 			}
 		}
-		tried, err := f.store.data.Lab()
-		if err != nil {
-			theLog.line(zerolog.WarnLevel, "report").Err(err).Msg("the report goes without what the Laboratory's tests gave, which could not be read")
-		}
-		if len(tried) > 0 {
-			if err := add(istore.LabName, tried); err != nil {
-				return "", err
+		for _, of := range []struct {
+			name string
+			read func() ([]byte, error)
+		}{{istore.LabName, f.store.data.Lab}, {istore.MemoryName, f.store.data.Memory}} {
+			tried, err := of.read()
+			if err != nil {
+				theLog.line(zerolog.WarnLevel, "report").Err(err).Str("file", of.name).Msg("the report goes without what the Laboratory gave, which could not be read")
+			}
+			if len(tried) > 0 {
+				if err := add(of.name, tried); err != nil {
+					return "", err
+				}
 			}
 		}
 		withPages := pagesOf(briefs)

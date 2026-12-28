@@ -188,6 +188,7 @@ func main() {
 	svc.collecting.find = svc.finding.after
 	// The tests of this build, for the Laboratory, see laboratory.go.
 	svc.laboratory.tests, svc.laboratory.make = lab.Tests, svc.newLab
+	svc.remembering.store, svc.remembering.make = st.data, svc.newGrower
 	svc.searches = finder.Searches
 	svc.seeker = finder
 	svc.ghostAt = func(ctx context.Context, host string) (string, error) {
@@ -336,6 +337,7 @@ func main() {
 	svc.collecting.atStart(st.data)
 	svc.finding.atStart(st.data)
 	svc.laboratory.atStart(lab.Last(st.data))
+	svc.remembering.refresh()
 	svc.researchAtStart()
 	err = app.Run()
 	quit()
@@ -466,6 +468,8 @@ type EtherTimes struct {
 	searches func() (discover.Listed, error)
 	// laboratory runs the tests this build has, see laboratory.go.
 	laboratory laboratory
+	// remembering grows the memory of the stories told, see remembering.go.
+	remembering remembering
 	// seeker searches the web for a question research left open and
 	// counts what that brought, the discover.Finder, nil to search for
 	// none, see seek.

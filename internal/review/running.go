@@ -284,12 +284,63 @@ func (r *Review) Connect(brief, id, in, other string) error {
 		return errors.New("a running story goes on over several days, and this one is of the same day")
 	}
 	return r.said(store.ActConnect, brief, id, in, other, func(all *runs) []saidPair {
-		one, two := all.with(id), all.with(other)
-		if slices.Contains(one, all.id(other)) {
+		if slices.Contains(all.with(id), all.id(other)) {
 			return nil
 		}
-		return append(all.takenBack(one, two, true), saidPair{A: all.id(id), B: all.id(other), Said: store.SaidOne})
+		return all.connected(id, other)
 	})
+}
+
+// connected is the pairs that make the running stories of a and b one.
+func (r *runs) connected(a, b string) []saidPair {
+	return append(r.takenBack(r.with(a), r.with(b), true), saidPair{A: r.id(a), B: r.id(b), Said: store.SaidOne})
+}
+
+// Judge says of the story id of brief and the story other of the brief in, an
+// earlier one's, whether they are one running story, as the Laboratory's memory
+// asks, see internal/memory. It is Connect, but for two stories research has as
+// one already, of which it keeps that the user said so. And where they are not
+// it says so of these two alone, where Disconnect takes a story out of all it is
+// in. Nothing takes back what was said here before.
+func (r *Review) Judge(brief, id, in, other string, said store.Said) error {
+	if in == brief {
+		return errors.New("a running story goes on over several days, and this one is of the same day")
+	}
+	var was store.Said
+	r.Store.Read(func(d *store.Data) { was = d.Said(id, other) })
+	switch {
+	case said == was:
+		return nil
+	case said == store.SaidOne:
+		return r.said(store.ActConnect, brief, id, in, other, func(all *runs) []saidPair { return all.connected(id, other) })
+	case said == store.SaidApart:
+		return r.said(store.ActDisconnect, brief, id, in, other, func(all *runs) []saidPair {
+			a, b := []string{all.id(id)}, []string{all.id(other)}
+			return append(all.takenBack(a, b, false), saidPair{A: a[0], B: b[0], Said: store.SaidApart})
+		})
+	default:
+		return r.unsaid(brief, id, other)
+	}
+}
+
+// unsaid takes back the last act of a running story that names the story id of
+// brief and the story other, wherever it stands among the acts of that brief.
+func (r *Review) unsaid(brief, id, other string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	bk, err := r.bookOf(brief)
+	if err != nil {
+		return err
+	}
+	for i, d := range slices.Backward(bk.done) {
+		var m mark
+		if !ofRunning(d.Act) || d.Story != id || json.Unmarshal(d.After, &m) != nil || m.Running == nil || m.Running.Seen == nil || m.Running.Seen.With != other {
+			continue
+		}
+		_, err := r.undoAt(brief, bk, i)
+		return err
+	}
+	return nil
 }
 
 // Disconnect takes the story other of the brief in out of the running story it

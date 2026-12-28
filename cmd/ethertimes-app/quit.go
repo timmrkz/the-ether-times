@@ -111,6 +111,7 @@ func (s *EtherTimes) closeDown() bool {
 	s.collecting.stop()
 	s.finding.close()
 	s.laboratory.stop()
+	s.remembering.stop()
 	s.CancelListening()
 	// A Collect writes what it read into the brief once a round of
 	// sources is read, and Find sources what it found as its run ends,

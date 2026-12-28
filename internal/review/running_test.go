@@ -369,3 +369,38 @@ func BenchmarkStoryOfThirtyBriefs(b *testing.B) {
 		}
 	}
 }
+
+// Judge keeps the user's word on two stories research has as one already, takes
+// it back wherever it stands among the acts, and says of a wrong pair that it is
+// none without taking the story out of the rest it is in.
+func TestAPairIsJudgedAndTheJudgementTakenBack(t *testing.T) {
+	t.Parallel()
+	r, b := days(t, []string{"a"}, []string{"b from a"}, []string{"c from b", "d"})
+	said := func(x, y string) (was store.Said) {
+		r.Store.Read(func(d *store.Data) { was = d.Said(x, y) })
+		return was
+	}
+	must(t, r.Judge(b[1], "b", b[0], "a", store.SaidOne))
+	if said("a", "b") != store.SaidOne {
+		t.Error("the word on two stories research has as one is not kept")
+	}
+	must(t, r.Judge(b[1], "b", b[0], "a", store.SaidOne))
+	must(t, r.Judge(b[2], "c", b[0], "a", store.SaidApart))
+	if got := runShown(t, r, b[2], "c"); got != "[c]" {
+		t.Errorf("said apart from the first, the last shows %s", got)
+	}
+	if got := runShown(t, r, b[1], "b"); got != "[b] a" {
+		t.Errorf("the others show %s", got)
+	}
+	must(t, r.Judge(b[2], "d", b[0], "a", store.SaidOne))
+	must(t, r.Judge(b[2], "c", b[0], "a", store.SaidNothing))
+	if got := runShown(t, r, b[2], "c"); got != "[c] b a" || said("a", "d") != store.SaidOne {
+		t.Errorf("taken back, the last shows %s", got)
+	}
+	if n := len(acts(t, r)); n != 4 {
+		t.Errorf("the log holds %d lines, want three acts and an undo", n)
+	}
+	if r.Judge(b[2], "c", b[2], "d", store.SaidOne) == nil {
+		t.Error("two stories of one day were judged")
+	}
+}

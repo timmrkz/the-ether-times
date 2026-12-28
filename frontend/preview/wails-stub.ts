@@ -450,6 +450,68 @@ function labStart() {
   return labNow();
 }
 
+// The memory with ?memory, the way remembering.go tells it: twelve stories of a
+// week read, one every quarter of a second, with four pairs to answer, and
+// nothing remembered yet without it.
+const memListeners = new Set<(ev: unknown) => void>();
+const memStory = (day: number, story: string, headline: string) => ({ brief: `2026-12-${day}`, story, headline });
+const memLinks = [
+  [memStory(21, "vote", "A lender votes on closing its bridge"), memStory(23, "end", "The lender closes its bridge"), "Does the vote on closing the bridge pass?", "The vote runs until Tuesday.", "The bridge stops taking deposits today.", "close"],
+  [memStory(22, "hack", "A wallet loses $4 million to a bad signature"), memStory(24, "back", "Users of the drained wallet get their money back"), "Who pays back what the wallet's users lost?", "The team has not said whether it covers the loss.", "The treasury covers every loss in full.", "question"],
+  [memStory(20, "fork", "Two clients test the next fork together"), memStory(24, "name", "A client has a new name and a new logo"), "When does the fork go live?", "No date is set for the fork.", "The new name comes with the next release.", "close"],
+  [memStory(19, "limit", "Validators want a higher gas limit"), memStory(25, "gas", "The gas limit goes up by a third"), "How far does the gas limit rise?", "Half of them signal for more.", "It rose from 60 to 80 million overnight.", "link"],
+].map(([old, now, question, raised, answer, by], i) => ({ old, new: now, question, raised: { words: raised, page: "https://news.example/a" }, answer: { words: answer, page: "https://news.example/b" }, by, foreseen: i % 2 === 0, said: "" })) as {
+  old: ReturnType<typeof memStory>;
+  new: ReturnType<typeof memStory>;
+  question: string;
+  by: string;
+  said: string;
+}[];
+let mem = { done: 0, running: false, stopping: false };
+let memTimer: ReturnType<typeof setInterval> | undefined;
+function memNow() {
+  const total = 12;
+  const there = location.search.includes("memory") ? memLinks.slice(0, Math.floor(mem.done / 3)) : [];
+  const said = there.filter((l) => l.said);
+  const right = said.filter((l) => l.said === "one").length;
+  const found: Record<string, { right: number; of: number }> = {};
+  for (const l of said) {
+    found[l.by] ??= { right: 0, of: 0 };
+    found[l.by].of++;
+    if (l.said === "one") found[l.by].right++;
+  }
+  return {
+    ask: there.filter((l) => !l.said),
+    links: there.filter((l) => l.said !== "apart"),
+    open: there.map((l) => ({ story: l.old, question: l.question, fact: { words: "" }, yours: false, answered: l.said === "one" ? l.new : null })),
+    stories: mem.done,
+    left: total - mem.done,
+    score: { said: said.length, right, differ: Math.min(1, said.length), won: Math.min(1, right), enough: 20, verdict: "", found },
+    begun: mem.done > 0 || mem.running,
+    running: mem.running,
+    stopping: mem.stopping,
+    waiting: false,
+    done: mem.done,
+    total,
+    seconds: (total - mem.done) * 35,
+    error: "",
+  };
+}
+const memSend = () => memListeners.forEach((fn) => fn({ data: memNow() }));
+function memGrow() {
+  mem = { ...mem, running: true, stopping: false };
+  memSend();
+  memTimer = setInterval(() => {
+    if (!mem.stopping) mem.done++;
+    if (mem.stopping || mem.done === 12) {
+      clearInterval(memTimer);
+      mem = { ...mem, running: false, stopping: false };
+    }
+    memSend();
+  }, 250);
+  return memNow();
+}
+
 // Today, the way internal/review tells it: stories in the brief, queued
 // and left out, and every act undone and done again from a stack of what
 // was before it. The headlines are made up.
@@ -1156,6 +1218,19 @@ const Answers = {
         if (labRun.running) labRun = { ...labRun, stopping: true };
         labSend();
         return labNow();
+      case "Memory":
+        return memNow();
+      case "GrowMemory":
+        return memGrow();
+      case "StopMemory":
+        mem = { ...mem, stopping: mem.running };
+        memSend();
+        return memNow();
+      case "JudgeMemory": {
+        const of = memLinks.find((l) => l.new.story === args[1] && l.old.story === args[3]);
+        if (of) of.said = String(args[4]);
+        return memNow();
+      }
       case "Today":
         return todayNow();
       case "Story": {
@@ -2073,6 +2148,10 @@ export const Events = {
     if (name === "laboratory") {
       labListeners.add(fn);
       return () => labListeners.delete(fn);
+    }
+    if (name === "memory") {
+      memListeners.add(fn);
+      return () => memListeners.delete(fn);
     }
     if (name === "today") {
       todayListeners.add(fn);

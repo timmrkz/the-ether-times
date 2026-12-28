@@ -390,6 +390,12 @@ export const api = {
   laboratory: () => call<Laboratory>("Laboratory"),
   startLaboratory: () => call<Laboratory>("StartLaboratory"),
   stopLaboratory: () => call<Laboratory>("StopLaboratory"),
+  // What the app remembers of the stories told, tried in the Laboratory, see
+  // remembering.go.
+  memory: () => call<Memory>("Memory"),
+  growMemory: () => call<Memory>("GrowMemory"),
+  stopMemory: () => call<Memory>("StopMemory"),
+  judgeMemory: (brief: string, story: string, inBrief: string, other: string, said: Said) => call<Memory>("JudgeMemory", brief, story, inBrief, other, said),
   sources: () => call<SourcesPage>("Sources"),
   addSources: (text: string, wire: boolean) => call<AddedSources>("AddSources", text, wire),
   sourceAddress: (text: string) => call<string>("SourceAddress", text),
@@ -1059,6 +1065,83 @@ export interface LabOutcome {
   came: "told" | "whole" | "gone" | "failed";
   why?: string;
   ms: number;
+}
+
+// The Laboratory's memory of the stories told, see internal/memory: ask are the
+// links nothing was said of yet, links all there are, and open the questions
+// the stories left open.
+export interface Memory {
+  ask: MemoryLink[];
+  links: MemoryLink[];
+  open: MemoryLeft[];
+  // stories were held against earlier ones, and left are still to be.
+  stories: number;
+  left: number;
+  score: MemoryScore;
+  // Pressed for once, so it grows after every research.
+  begun: boolean;
+  running: boolean;
+  stopping: boolean;
+  waiting: boolean;
+  done: number;
+  total: number;
+  seconds: number;
+  error: string;
+}
+
+// What the user said of two stories: that one goes on from the other, that
+// they are two matters, or nothing.
+export type Said = "" | "one" | "apart";
+
+export interface MemoryStory {
+  brief: string;
+  story: string;
+  headline: string;
+}
+
+export interface MemoryFact {
+  words: string;
+  page?: string;
+}
+
+export interface MemoryLink {
+  new: MemoryStory;
+  old: MemoryStory;
+  question: string;
+  raised: MemoryFact;
+  answer: MemoryFact;
+  // How the older story was found, close, link or question, and whether the
+  // question was left open before the newer story came.
+  by: string;
+  foreseen: boolean;
+  said: Said;
+}
+
+export interface MemoryLeft {
+  story: MemoryStory;
+  question: string;
+  fact: MemoryFact;
+  yours: boolean;
+  answered: MemoryStory | null;
+}
+
+export interface MemoryScore {
+  said: number;
+  right: number;
+  differ: number;
+  won: number;
+  enough: number;
+  verdict: string;
+  found: Record<string, MemoryTally>;
+}
+
+export interface MemoryTally {
+  right: number;
+  of: number;
+}
+
+export function onMemory(fn: (m: Memory) => void): () => void {
+  return Events.On("memory", (ev) => fn(ev.data as Memory));
 }
 
 export function onLaboratory(fn: (l: Laboratory) => void): () => void {

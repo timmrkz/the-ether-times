@@ -2,8 +2,10 @@
 // cmd/ethertimes-app/bridge_test.go, which gives this walk alone a test of two
 // stories: how long it takes and what it costs is said before the first
 // press, a run stopped goes on where it was, and what came of each story is
-// in its row, after the page is opened again too. What a case is worth is
-// tested in internal/lab. See The walks in docs/TESTING.md.
+// in its row, after the page is opened again too. Then the memory: grown, it
+// finds the one pair of stories there is, which is answered, taken back and
+// answered again. What a case is worth is tested in internal/lab, and what the
+// memory proves in internal/memory. See The walks in docs/TESTING.md.
 //
 //   node preview/walks/laboratory.mjs http://127.0.0.1:PORT
 //
@@ -75,6 +77,39 @@ try {
   await page.evaluate(() => window.__listening);
   await goTo("Laboratory");
   await here.getByText("2 of 2 tried").waitFor();
+
+  say("The memory says what there is to read, and Grow finds the pair of stories that go on");
+  await button("To answer 0").click();
+  await here.getByText("2 stories to read, about 1 min, costs nothing").waitFor();
+  await model("hold-all");
+  await button("Grow").click();
+  await button("Growing").waitFor();
+  await model("release");
+  const pair = here.getByRole("article", { name: "A pair to answer" });
+  await pair.getByText("How does the vote on the bridge end?").waitFor();
+  const told = await pair.innerText();
+  expect(/A lender votes on its bridge[\s\S]*How does the vote on the bridge end\?[\s\S]*The lender closes its bridge/.test(told), `the pair says ${JSON.stringify(told)}`);
+  await here.getByText("Every story of the last week is read").waitFor();
+
+  say("An answer counts at once, Undo takes it back, and the link says it in its row");
+  await button("Goes on").click();
+  await here.getByText("Read as you do: 1 of 1").waitFor();
+  await here.getByText("No pair to answer").waitFor();
+  await button("Undo").click();
+  await pair.waitFor();
+  await here.getByText("Read as you do").waitFor({ state: "detached" });
+  await button("Goes on").click();
+  await button("Links 1").click();
+  await here.locator("tbody tr", { hasText: "Goes on" }).getByText("The lender closes its bridge").waitFor();
+
+  say("What a story left open is listed with the story that answered it, after the app is opened again too");
+  await page.reload();
+  await page.evaluate(() => window.__listening);
+  await goTo("Laboratory");
+  await button("Open questions 2").click();
+  const left = here.locator("tbody tr", { hasText: "A lender votes on its bridge" });
+  await left.getByText("How does the vote on the bridge end?").waitFor();
+  await left.getByText("The lender closes its bridge").waitFor();
 
   expect(errors.length === 0, `the page threw: ${errors.join(" | ")}`);
 } catch (e) {
