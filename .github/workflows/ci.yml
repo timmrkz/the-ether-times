@@ -1,6 +1,7 @@
-# Every job runs one make command, the same one anybody runs on their own
-# machine, see One way to test in docs/BUILD.md. Around it a job has only
-# what its machine needs: the checkout and .github/actions/prepare.
+# Every job but caches, the last, runs one make command, the same one
+# anybody runs on their own machine, see One way to test in
+# docs/BUILD.md. Around it a job has only what its machine needs: the
+# checkout and .github/actions/prepare.
 #
 # A pull request starts only the jobs whose code it changed: the Go jobs
 # when Go changed, the interface's tests when the interface changed, and
@@ -311,3 +312,32 @@ jobs:
           key: go-v2-macos-${{ runner.os }}-${{ github.sha }}
           restore-keys: go-v2-macos-${{ runner.os }}-
       - run: make unit
+
+  # Takes away the caches of main that the ones this push saved took the
+  # place of. GitHub keeps 10 GB for the whole repository and takes away
+  # what was read longest ago beyond that, which was the cache the Mac's
+  # fuzzing saves and reads once a night, #546. After the jobs above that
+  # save one, however they ended, and nothing waits on it. Which ones go
+  # is decided in Go, see cmd/ethertimes-release/caches.go.
+  caches:
+    needs: [build, linux, fuzz, walks]
+    if: ${{ !cancelled() && github.event_name == 'push' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # To take a cache away.
+      actions: write
+      # To check the release tool's signature.
+      attestations: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # main's own build of the tool, signed, from no cache anybody else
+      # wrote, see .github/actions/release-tool.
+      - uses: ./.github/actions/release-tool
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: ethertimes-release tidy-caches

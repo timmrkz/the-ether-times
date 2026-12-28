@@ -65,8 +65,9 @@ sentence a person would say, never a name from the code alone. Every
 issue carries one kind label or more, `bug`, `feature`, `tests` for
 tests, walks and CI, `reliability`, `performance`, or `shipping` for
 getting the app to customers, and one priority and one size, as
-Priority and size in docs/WORKFLOW.md defines them. A problem carries
-`problem` too. Leave out a section that has nothing to say.
+Priority and size in docs/WORKFLOW.md defines them, and `foundation` when
+it matters whatever way stories are found, researched and written, as the
+same place says. A problem carries `problem` too. Leave out a section that has nothing to say.
 -->
 
 <!--

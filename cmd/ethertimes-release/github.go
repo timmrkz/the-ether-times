@@ -94,6 +94,11 @@ type gitHub interface {
 	editIssue(number int, body string) error
 	// closeIssue closes an issue as done, with a comment that says why.
 	closeIssue(number int, why string) error
+	// caches are the caches the runs of ref saved, a branch by its whole
+	// name.
+	caches(ref string) ([]cache, error)
+	// removeCache takes a cache away.
+	removeCache(c cache) error
 }
 
 type job struct {
@@ -1091,4 +1096,32 @@ func (g *restGitHub) closeIssue(number int, why string) error {
 	}
 	fields, _ := json.Marshal(map[string]string{"state": "closed", "state_reason": "completed"})
 	return g.call(http.MethodPatch, "issues/"+strconv.Itoa(number), fields, "application/json", nil)
+}
+
+func (g *restGitHub) caches(ref string) ([]cache, error) {
+	var all []cache
+	for page := 1; ; page++ {
+		var got struct {
+			Caches []struct {
+				ID      int64     `json:"id"`
+				Key     string    `json:"key"`
+				Size    int64     `json:"size_in_bytes"`
+				Created time.Time `json:"created_at"`
+			} `json:"actions_caches"`
+		}
+		q := url.Values{"ref": {ref}, "sort": {"created_at"}, "per_page": {"100"}, "page": {strconv.Itoa(page)}}
+		if err := g.get("actions/caches?"+q.Encode(), &got); err != nil {
+			return nil, err
+		}
+		for _, c := range got.Caches {
+			all = append(all, cache{id: c.ID, key: c.Key, size: c.Size, created: c.Created})
+		}
+		if len(got.Caches) < 100 {
+			return all, nil
+		}
+	}
+}
+
+func (g *restGitHub) removeCache(c cache) error {
+	return g.call(http.MethodDelete, "actions/caches/"+strconv.FormatInt(c.id, 10), nil, "", nil)
 }
