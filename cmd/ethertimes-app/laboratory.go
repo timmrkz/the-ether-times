@@ -4,14 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"runtime/debug"
 	"time"
 
 	"github.com/rs/zerolog"
+	"github.com/spf13/afero"
 
 	"ethertimes/engine"
+	"ethertimes/engine/tool"
 	"ethertimes/engine/trace"
 	"ethertimes/internal/lab"
+	"ethertimes/internal/lab/training"
 )
 
 // Laboratory is the page of the same name: the tests of this build, what came
@@ -172,6 +177,7 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 	if e.Model == nil {
 		return nil, errors.New("The tests need the language model, which Settings fetches.") //nolint:staticcheck // shown as it is.
 	}
+	model := s.store.Settings().LLMModel
 	embed, stop := e.Asking()
 	return &lab.Lab{
 		Store: s.store.data, Build: runningVersion(), Model: e.Model,
@@ -179,7 +185,30 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 		Turn: func(ctx context.Context) (func(), error) {
 			return s.researchTurn.takeBehind(ctx, func(int) {})
 		},
+		Train: func(ctx context.Context, program string, args ...string) ([]byte, error) {
+			return s.train(ctx, program, model, args...)
+		},
 	}, nil
+}
+
+// train runs a program of internal/lab/training on model once every turn of
+// research is the test's, one of them its case's already, and the language
+// model is out of the memory, which holds no second one.
+func (s *EtherTimes) train(ctx context.Context, program, model string, args ...string) ([]byte, error) {
+	for range s.researchTurn.size() - 1 {
+		give, err := s.researchTurn.takeBehind(ctx, func(int) {})
+		if err != nil {
+			return nil, err
+		}
+		defer give()
+	}
+	caches, err := os.UserCacheDir()
+	if err != nil {
+		return nil, err
+	}
+	s.store.machine.StopModels()
+	t := training.Trainer{Fs: afero.NewOsFs(), Dir: filepath.Join(caches, "The Ether Times", "training"), Run: tool.Runner{Group: true}.Run}
+	return t.Do(ctx, program, model, args...)
 }
 
 // Laboratory says which tests this build has, what came of them and whether

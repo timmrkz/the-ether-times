@@ -55,10 +55,14 @@ type Words struct {
 	Whole string `json:"whole,omitempty"`
 }
 
-// Case is a story a test is tried on.
+// Case is a story a test is tried on, or something else, by its Name in the
+// app's own words.
 type Case struct {
 	No           int
 	Brief, Story string
+	Name         string
+	// Size is how much of it there is, for a case by its name.
+	Size int
 }
 
 // What came of a case.
@@ -120,6 +124,9 @@ type Lab struct {
 	// once the run ends. Nil Close has nothing to let go of.
 	Embed stories.Embed
 	Close func()
+	// Train runs a program of internal/lab/training on the language model's file
+	// with nothing else of the app on a model, and gives what it printed.
+	Train func(ctx context.Context, program string, args ...string) ([]byte, error)
 	// Turn waits for the turn of the next case and gives it back, so the
 	// user's own research is never held up by more than one. Nil never waits.
 	Turn func(ctx context.Context) (func(), error)
@@ -204,6 +211,9 @@ func (l *Lab) one(ctx context.Context, t Test, c Case) (Outcome, error) {
 // find is the story of c in the user's briefs. A story carried on since is
 // looked for where it went.
 func (l *Lab) find(c Case) (Asked, error) {
+	if c.Name != "" {
+		return Asked{Case: c, Story: store.Story{Headline: c.Name}}, nil
+	}
 	home := l.Store.Home(c.Brief, c.Story)
 	b, err := l.Store.Brief(home)
 	if err != nil {

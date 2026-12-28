@@ -1,0 +1,27 @@
+# What a training in the Laboratory runs on, each file by its hash, so pip
+# installs these and no others. Only the parts of mlx-lm that need nothing else
+# are used, so what else it asks for is left out.
+
+mlx==0.33.0 \
+    --hash=sha256:0c5750e11d220126ee12feb91d592326c3b37675966df9b006da7e4ed9d038f4 \
+    --hash=sha256:596e9ca7d5b44f2916460e5f89cb122e13aef56a0a24a602dec4e73cd24b1980 \
+    --hash=sha256:8a15f98db48bf190b0589416ddfcf78fc4affd81c99930917fd6ee467ab8557a \
+    --hash=sha256:974ab0b9e187299e15bae3d12faf7978d6980e062e4df0bceb66fdb7981144ce \
+    --hash=sha256:a5bfc218a80489e212fbb80759775671f40faf520176df9369ee72070ef03b6f \
+    --hash=sha256:d27ded162714cfd4af4a38b07814fc6924846cde823f60efe8dd9e92a17a1b57 \
+    --hash=sha256:ee09bb5d64c33fac8fbd19dbe3ce5af2f97eedd9bf1402ad0fda36cf6dc887f5 \
+    --hash=sha256:f4880c399eeec894697e3a5a38e66759bdf7296c3a33ac070fbb27eab85b7d63 \
+    --hash=sha256:f86f18d6266c8f4b3d6ec5efb7503ed1c411ef2de4c4fb8f7da5d4dc93050ad1
+mlx-metal==0.33.0 \
+    --hash=sha256:a9d7fdb8586e99280ab25e3d9b978a00951f8147e8f23e2cec54c85bbd299fb7 \
+    --hash=sha256:badd3decd5bbd9ddd905a6f35e5ac6111a72a43294acd0679b5414ab9dafc6e0 \
+    --hash=sha256:fa23fed91f314ab5582aafc3aef731d16b4f0ac311322363fa604817cdbaa193
+mlx-lm==0.32.2 \
+    --hash=sha256:5c0991248cfff5872503d74f466d2532dd8cb7fb3670cb9be7a06d7305dadc04
+numpy==2.5.5 \
+    --hash=sha256:229743571f901a082f031f511dc4f926b4b4a714075d98b1ff2af62d836365ac \
+    --hash=sha256:7ca51125c76817de53473dae31ddc17213776472761bea9cca68a1a0037a4827 \
+    --hash=sha256:7e71ac4284c700afa654e2d15b1b174166710dca932f24045e5dc92001b5bda0 \
+    --hash=sha256:a3856a97e48ed8371c680fb04120b99fbcc29f2076ebe6dc3deb34f77947c5ca \
+    --hash=sha256:b96e9ee49ccbdb5676359f852a4497f7a9c5df6c377d8877f5330d6fd3ff42e4 \
+    --hash=sha256:e0cf407a83118faf0463ade48a4533982f1737c7c58aac29e08855f7d9ad2977
