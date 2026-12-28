@@ -375,6 +375,7 @@ func TestUpdatesSayWhyTheyAreOff(t *testing.T) {
 		{"nonsense", inApp, "darwin", "not a key"},
 		{cs.publicKey(), inApp, "linux", "Only the Mac app"},
 		{cs.publicKey(), "/Users/tim/ethertimes/bin/ethertimes-app", "darwin", "not The Ether Times.app"},
+		{cs.publicKey(), filepath.Join(appFolder(), beforeDir, "The Ether Times.app", "Contents", "MacOS", "ethertimes-app"), "darwin", "set this copy"},
 	} {
 		u := &updating{load: func() string { return "" }}
 		u.setUp(updater.New(quietHost{}), c.key, &updates.Source{Entries: cs.srv.URL + "/"}, c.exe, c.goos)

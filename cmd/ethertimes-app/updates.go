@@ -462,7 +462,7 @@ func newUpdating(u *updater.Updater, quit func(), st *store, idle func() (func()
 		failed:   func() string { return failedBuild(appFolder()) },
 		stepSaid: func() (stepEnd, bool) { return takeEnded(afero.NewOsFs(), appFolder()) },
 		started: func() {
-			if err := endTrial(appFolder(), runningVersion()); err != nil {
+			if err := endTrial(appFolder(), runningApp(), runningVersion()); err != nil {
 				theLog.line(zerolog.ErrorLevel, "updates").Err(err).Msg("the build before could not be let go of")
 			}
 		},
@@ -575,6 +575,10 @@ func (c *updating) setUp(u *updater.Updater, keyText string, src *updates.Source
 		c.state.Off = "Only the Mac app updates itself, for now."
 	case !strings.Contains(filepath.ToSlash(exe), ".app/"):
 		c.state.Off = "Only the app updates itself. This is the program on its own, not The Ether Times.app."
+	case setAside(appFolder(), bundleOf(exe)):
+		// Nothing can go in its place, since the step that puts a build
+		// in empties that folder first, see handOver in trial.go.
+		c.state.Off = "An update set this copy of The Ether Times aside, so it cannot update itself. Quit it and open the one in Applications. If none is there, download the app again."
 	}
 	if c.state.Off != "" {
 		return

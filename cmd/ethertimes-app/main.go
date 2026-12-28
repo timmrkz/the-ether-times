@@ -125,7 +125,8 @@ func main() {
 		// A disk that takes no lock keeps nobody from the app.
 		theLog.line(zerolog.WarnLevel, "app").Err(lockErr).Msg("the app's folder could not be locked, so a second copy could open on it")
 	}
-	if app := runningApp(); app != "" && !stayed() && openInstead(lock, app, launchApp) {
+	from := runningApp()
+	if from != "" && !stayed() && openInstead(lock, from, launchApp) {
 		os.Exit(0)
 	}
 	// No recover: each call is answered behind one.
@@ -136,8 +137,9 @@ func main() {
 	}()
 	// A build on trial counts its start, and one that did not say it
 	// started twice puts the build before back and ends here, before it
-	// reads the app's files, see trial.go.
-	if undoIfUnstarted(lock) {
+	// reads the app's files. The build before, opened from where it is
+	// kept, opens the build on trial and ends here too, see trial.go.
+	if leftToTrial(lock, from, launchApp) {
 		os.Exit(0)
 	}
 	st, err := appStore()
