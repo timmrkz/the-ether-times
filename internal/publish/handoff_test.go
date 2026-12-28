@@ -133,7 +133,7 @@ func TestACopyThatHandsNothingOverIsWhatThePreviewShows(t *testing.T) {
 	p, r := &Publisher{Store: st}, &review.Review{Store: st}
 	hands := func(id string, want bool) {
 		t.Helper()
-		if got, err := p.Hands(id); err != nil || got != want {
+		if got, err := p.hands(id); err != nil || got != want {
 			t.Errorf("a copy of %s hands it over %v, %v, want %v", id, got, err, want)
 		}
 	}
@@ -143,7 +143,7 @@ func TestACopyThatHandsNothingOverIsWhatThePreviewShows(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		post, md, err := p.Shown(b.ID)
+		post, md, err := p.ForClipboard(b.ID, true)
 		if err != nil || post.Subject != shown.Title || post.HTML != shown.HTML || md == "" {
 			t.Errorf("%s, copied %q, the preview shows %q, the emails equal %v, text %v, %v", when, post.Subject, shown.Title, post.HTML == shown.HTML, md != "", err)
 		}
@@ -157,6 +157,12 @@ func TestACopyThatHandsNothingOverIsWhatThePreviewShows(t *testing.T) {
 	}
 	set(store.PublishSubstack, "true")
 	hands(b.ID, true)
+	if _, _, err := p.ForClipboard(b.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := st.Brief(b.ID); got.Step != b.Step {
+		t.Errorf("a copy of the subject alone moved the brief to %q", got.Step)
+	}
 
 	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
 		b.Step, b.Sent = store.StepSent, &store.Email{Subject: "As it went", HTML: "<p>As it went</p>"}
@@ -182,7 +188,7 @@ func TestACopyThatHandsNothingOverIsWhatThePreviewShows(t *testing.T) {
 	hands(b.ID, false)
 	hands(next.ID, true)
 	same("left behind")
-	if _, _, err := p.Shown("../brief"); err == nil {
+	if _, _, err := p.ForClipboard("../brief", true); err == nil {
 		t.Error("a brief outside the folder was read")
 	}
 }

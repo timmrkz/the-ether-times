@@ -847,6 +847,20 @@ func TestTheBriefIsCopiedWithSubstackOff(t *testing.T) {
 		t.Fatalf("after a copy Ghost sent the brief %d times, and it is at %q", ghost.sends, now.Step)
 	}
 	copies(now.Step)
+
+	// With the next brief on Today and Substack on, a copy that names the
+	// one before is still of that one, and hands neither over.
+	next, opened, err := s.store.data.BriefToCollect(now.Day().Add(36 * time.Hour))
+	if err != nil || !opened || s.newest() != next.ID {
+		t.Fatalf("the next day opened no brief: %v", err)
+	}
+	if err := s.store.data.Update(substackOnly); err != nil {
+		t.Fatal(err)
+	}
+	copies(now.Step)
+	if n, _ := s.store.data.Brief(next.ID); n.Step != next.Step {
+		t.Errorf("a copy of the brief before moved the next one to %q", n.Step)
+	}
 }
 
 // A brief copied for Substack whose day went by before it was marked

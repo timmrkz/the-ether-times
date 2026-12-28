@@ -40,11 +40,33 @@ var ErrNotCopied = errors.New("copy the email first, then paste it into a new po
 // may be dated and still be the brief's, for a clock that is behind.
 const Lead = 10 * time.Minute
 
-// Hands says a copy of the brief id from the preview hands it to the
-// service: Substack is switched on, and the brief is the newest and not
-// out yet. Every other copy is the user's own, to paste where they like,
-// and moves nothing, see Shown.
-func (p *Publisher) Hands(id string) (bool, error) {
+// ForClipboard gives the brief id for a copy from the preview, whatever
+// Settings publishes to: its subject, or with email its email too, and
+// its Markdown for a paste that takes only text. A copy that hands the
+// brief over is CopySubject or CopyEmail. Any other is the user's own, to
+// paste where they like, and moves nothing, see shown. So is one that
+// waited for a send, which the brief went out by meanwhile.
+func (p *Publisher) ForClipboard(id string, email bool) (post Post, md string, err error) {
+	hands, err := p.hands(id)
+	if err != nil {
+		return Post{}, "", err
+	}
+	if hands {
+		if email {
+			post, md, err = p.CopyEmail(id)
+		} else {
+			post, err = p.CopySubject(id)
+		}
+		if !errors.Is(err, ErrOut) {
+			return post, md, err
+		}
+	}
+	return p.shown(id)
+}
+
+// hands says a copy of the brief id hands it to the service: Substack is
+// switched on, and the brief is the newest and not out yet.
+func (p *Publisher) hands(id string) (bool, error) {
 	b, err := p.Store.Brief(id)
 	if err != nil {
 		return false, err
@@ -61,11 +83,11 @@ func (p *Publisher) Hands(id string) (bool, error) {
 	return err == nil, err
 }
 
-// Shown gives the brief id as the preview shows it, and its Markdown for
+// shown gives the brief id as the preview shows it, and its Markdown for
 // a paste that takes only text: what went out, once it is out, and until
 // then the brief as it is, dated by Settings. It writes nothing and waits
 // for no send, so the brief is copied whatever Settings publishes to.
-func (p *Publisher) Shown(id string) (Post, string, error) {
+func (p *Publisher) shown(id string) (Post, string, error) {
 	b, err := p.Store.Brief(id)
 	if err != nil {
 		return Post{}, "", err
