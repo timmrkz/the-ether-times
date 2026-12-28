@@ -1671,13 +1671,17 @@ try {
   await page.keyboard.press("Shift+Enter");
   await page.keyboard.press("Shift+Enter");
   await page.keyboard.type("A second paragraph.");
+  const caretIn = () => page.evaluate(() => !!document.querySelector(".pane .card.on")?.contains(getSelection().focusNode));
+  // The app going to the back leaves the keyboard and the caret in the
+  // words, though the browser tells them they lost it.
+  await page.evaluate(() => document.activeElement.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+  expect(await caretIn(), "the app going to the back took the caret out of the draft");
   await page.keyboard.press("Escape");
   // The caret goes with the keyboard: WebKit left it in the words, where
   // the user took them for still typed into on 28 December 2026, and a
   // key that is nobody's was typed there.
   const wordsNow = () => page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent);
   const leftAs = await wordsNow();
-  const caretIn = () => page.evaluate(() => !!document.querySelector(".pane .card.on")?.contains(getSelection().focusNode));
   expect(!(await caretIn()), "Escape left the caret in the draft");
   await page.keyboard.press("b");
   expect((await wordsNow()) === leftAs, `a key pressed after Escape made the draft read ${await wordsNow()}`);

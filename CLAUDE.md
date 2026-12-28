@@ -475,7 +475,8 @@ messages, pull request text, code comments and chat replies.
 - **What closes lets go of the keyboard.** A box, a list, a calendar or a
   search that closes hands the keyboard to nobody, never back to the button
   that opened it, which would stand there in the ring of focus, as the user
-  asked on 28 December 2026. The ring is for Tab.
+  asked on 28 December 2026. The ring is for Tab, so an info mark Tab went
+  to keeps it as its bubble closes.
 - **What cannot be taken back asks first**, in the one box over the
   workspace, `Confirm.svelte`, and nothing else uses a box. It opens on the
   safe answer and its buttons take the arrow keys and Tab, because macOS only
