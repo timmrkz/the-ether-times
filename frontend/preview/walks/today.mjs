@@ -1369,6 +1369,42 @@ try {
     await until((n) => document.querySelectorAll(".toasts .toast").length < n, n);
   }
 
+  say("Words said into a note land on its story when another one is opened before they are written down, by J, a click and the cross, while it still records too, and the note takes no others until they are in, issue 672");
+  const heard = "Every operator has to act on it.";
+  const openRow = (h) => page.locator(".today .rows .row", { hasText: h }).locator(".headline").click();
+  const ways = [
+    ["J once it was stopped", true, () => page.keyboard.press("j"), first[1]],
+    ["a click while it records", false, () => openRow(first[1]), first[1]],
+    ["the cross once it was stopped", true, () => page.locator(".pane .head .close").click(), null],
+  ];
+  for (const [how, stop, leave, next] of ways) {
+    const was = await inNote();
+    await page.evaluate(() => window.__hold("StopListening"));
+    await page.locator(".pane .dictate").click();
+    await micSays("Stop");
+    if (stop) {
+      await page.locator(".pane .dictate").click();
+      await micSays("Writing");
+    }
+    await page.evaluate(() => document.activeElement.blur());
+    await leave();
+    if (next) await openIs(next);
+    else await until(() => !document.querySelector(".pane .headline"));
+    await openRow(first[0]);
+    await openIs(first[0]);
+    expect(await page.evaluate(() => document.querySelector(".pane textarea").readOnly && document.querySelector(".pane .dictate").disabled), `left by ${how}, the note takes words before those said are in it`);
+    await page.evaluate(() => window.__release("StopListening"));
+    await until((want) => document.querySelector(".pane textarea")?.value === want, `${was} ${heard}`);
+    expect(await page.evaluate(() => !document.querySelector(".pane textarea").readOnly), `left by ${how}, the note takes no words any more`);
+    await settled();
+    await openRow(first[1]);
+    await openIs(first[1]);
+    expect((await inNote()) === "", `left by ${how}, the words landed on the next story: ${await inNote()}`);
+    await openRow(first[0]);
+    await openIs(first[0]);
+    await until((want) => document.querySelector(".pane textarea")?.value === want, `${was} ${heard}`);
+  }
+
   say("J leaves the note with its story, and K finds it there again");
   const kept = await page.evaluate(() => document.querySelector(".pane textarea")?.value);
   await press("Escape");
@@ -3332,6 +3368,25 @@ try {
   // The words put the keyboard back in the note.
   await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
   await page.keyboard.press("Escape");
+  await press("x");
+  await countIs("brief", inBrief + 1);
+  // Left while its words are being written down, it is no story left as it
+  // came: it waits for them and stays, issue 672.
+  await press("Meta+n");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await page.evaluate(() => window.__hold("StopListening"));
+  await page.locator(".pane .dictate").click();
+  await micSays("Stop");
+  await page.locator(".pane .dictate").click();
+  await micSays("Writing");
+  await page.locator(".today .rows .row:not(:has(.headline.untitled))").first().click();
+  await until(() => !document.querySelector(".today .rows .row.open .headline.untitled"));
+  await page.evaluate(() => window.__release("StopListening"));
+  await until((words) => [...document.querySelectorAll(".today .rows .row .headline")].some((h) => h.textContent.startsWith(words)), heard);
+  await settled();
+  await countIs("brief", inBrief + 2);
+  await page.locator(".today .rows .row", { hasText: heard }).locator(".headline").click();
+  await until((words) => document.querySelector(".pane textarea")?.value === words, heard);
   await press("x");
   await countIs("brief", inBrief + 1);
   // An empty one marked done and left behind is no story being added:

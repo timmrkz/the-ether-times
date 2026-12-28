@@ -50,6 +50,33 @@ describe("words that are saved", () => {
   });
 });
 
+describe("words still being written down as their field goes, issue 672", () => {
+  let said_down = (_: string) => {};
+  const comes = () => saves.comes(note, new Promise((yes) => (said_down = yes)), (words) => ask(words)());
+
+  test("are saved and logged before what was asked since, and their place takes no others until then", async () => {
+    void comes();
+    void saves.done(note, ask("note logged"));
+    const act = saves.settled("s1").then((kept) => asked.push(`act ${kept}`));
+    expect([saves.coming(note), saves.coming(card)]).toEqual([true, false]);
+    said_down("why it sold");
+    await act;
+    expect(asked).toEqual(["why it sold", "note logged", "act true"]);
+    expect(saves.coming(note)).toBe(false);
+  });
+
+  test("that could not be saved stay, whole", async () => {
+    full = true;
+    const kept = comes();
+    said_down("why it sold");
+    await kept;
+    expect([saves.lost(note), saves.coming(note)]).toEqual(["why it sold", false]);
+    full = false;
+    expect(await saves.settled()).toBe(true);
+    expect(asked).toEqual(["why it sold"]);
+  });
+});
+
 describe("words that could not be saved, issue 571", () => {
   test("stay, are said once, and are logged only once they are saved", async () => {
     full = true;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { preview } from "../lib/preview.svelte";
   import Note from "./Note.svelte";
 
@@ -23,6 +23,9 @@
     talking?: boolean;
   } = $props();
 
+  // Made again for each brief, and read once: the last words said may come
+  // after the field went, when the props already name another brief.
+  const on = untrack(() => ({ brief, network }));
   let note = $state<Note>();
   $effect(() => {
     talking = note?.talking() ?? false;
@@ -41,7 +44,7 @@
   value={words}
   label={`The words of the post on ${network}`}
   placeholder="The words before come back"
-  save={(text) => preview.reword(brief, network, text)}
+  save={async (text) => preview.reword(on.brief, on.network, await text)}
   done={() => Promise.resolve()}
   track={(kept) => (preview.words = kept)}
 />

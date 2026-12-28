@@ -57,6 +57,8 @@ export class Saves {
   // which alone is drawn: a save that goes through draws nothing.
   private open = new Map<string, Kept>();
   private failed = $state.raw<Record<string, Kept>>({});
+  // The places whose last words are still being written down, see comes.
+  private awaited = $state.raw<readonly string[]>([]);
 
   constructor(private around: Around) {}
 
@@ -69,16 +71,32 @@ export class Saves {
     return Object.values(this.failed).map((k) => k.where);
   }
 
+  /** Whether words for a place are still being written down after its field
+   *  went, so a field shown there again takes no others until they are
+   *  in. */
+  coming(where: Where): boolean {
+    return this.awaited.includes(keyOf(where));
+  }
+
   /** keep saves words with send, after every save before it. Words typed
    *  since take the place of those still waiting. It never fails: words
    *  that could not be saved stay, see lost. */
   keep(where: Where, words: unknown, send: () => Promise<unknown>): Promise<void> {
-    const key = keyOf(where);
-    const k = this.open.get(key) ?? { where, words, send, log: null, failed: false };
-    Object.assign(k, { words, send, log: null });
-    this.open.set(key, k);
-    if (k.failed) this.draw();
+    const k = this.put(where, words, send);
     return this.join(async () => void (await this.save(k)));
+  }
+
+  /** comes saves words still being written down as their field goes, once
+   *  they are there. They have their place in the line at once, so every
+   *  save and act after waits for them. */
+  comes(where: Where, words: Promise<string>, send: (words: string) => Promise<unknown>): Promise<void> {
+    const key = keyOf(where);
+    this.awaited = [...this.awaited, key];
+    return this.join(async () => {
+      const said = await words;
+      await this.save(this.put(where, said, () => send(said)));
+      this.awaited = this.awaited.filter((k) => k !== key);
+    });
   }
 
   /** done logs the field once it is left and its words are saved. */
@@ -98,6 +116,15 @@ export class Saves {
       for (const k of [...this.open.values()].filter((k) => k.failed)) if (await this.save(k)) await this.logged(k);
       return !this.places.some((p) => story === undefined || p.story === story);
     });
+  }
+
+  private put(where: Where, words: unknown, send: () => Promise<unknown>): Kept {
+    const key = keyOf(where);
+    const k = this.open.get(key) ?? { where, words, send, log: null, failed: false };
+    Object.assign(k, { words, send, log: null });
+    this.open.set(key, k);
+    if (k.failed) this.draw();
+    return k;
   }
 
   private join<T>(work: () => Promise<T>): Promise<T> {

@@ -29,11 +29,13 @@
     inert = false,
   }: {
     // The note as the Go side has it, null until it is read, while the
-    // field takes no typing.
+    // field takes no typing and no dictation.
     value: string | null;
     label?: string;
     placeholder: string;
-    save: (text: string) => Promise<unknown>;
+    // save keeps the note. As the note goes with its last words still to
+    // come from Dictate, it is given the promise of the text with them in.
+    save: (text: string | Promise<string>) => Promise<unknown>;
     done: () => Promise<unknown>;
     // typed hears the words at every change, before they are saved.
     typed?: (text: string) => void;
@@ -96,13 +98,15 @@
   let saved: Promise<unknown> = Promise.resolve();
   // Whether the last save failed, so settled tries it again.
   let failed = false;
-  function save() {
+  // coming is the text once its last words are written down, of a note
+  // that goes before they are.
+  function save(coming: Promise<string> | null = null) {
     if (saving) clearTimeout(saving);
     saving = null;
-    if (!unsaved) return;
+    if (!unsaved && !coming) return;
     unsaved = false;
     known = text;
-    const words = text;
+    const words = coming ?? text;
     saved = (inLine ? keep(words) : saved.then(() => keep(words)))
       .then(() => (failed = false))
       .catch((e) => {
@@ -113,8 +117,8 @@
   }
   // done saves what is left and has the note logged, once the field is
   // left or the note goes.
-  function done() {
-    save();
+  function done(coming: Promise<string> | null = null) {
+    save(coming);
     if (filled) saved = (inLine ? logged() : saved.then(() => logged())).catch(() => {});
     track?.(saved);
   }
@@ -137,15 +141,14 @@
       if (!at || at === document.body) field?.focus({ preventScroll: true });
     },
   });
-  // gone comes once the field went while words were still to come.
-  let left = () => {};
-  const gone = new Promise<boolean>((yes) => (left = () => yes(false)));
+  // A note that goes while it is dictated into, or while its last words are
+  // being written down, is kept with all of them once they are there.
   onMount(() => {
     const stop = d.follows();
     return () => {
-      if (talking()) left();
+      const coming = d.leaves();
       stop();
-      done();
+      done(coming);
     };
   });
 
@@ -181,12 +184,12 @@
     return d.listening || d.hearing;
   }
   // settled ends a dictation in hand, waits for its last words, and says
-  // whether the note is kept with all of them: false when a save failed,
-  // the dictation broke off, or the field went before the words came.
+  // whether the note is kept with all of them: false when a save failed or
+  // the dictation broke off.
   export async function settled(): Promise<boolean> {
     const spoken = talking();
     if (d.listening) d.keep().catch(() => {});
-    if (!(await Promise.race([d.writing.then(() => true), gone]))) return false;
+    await d.writing;
     if (failed) unsaved = true;
     save();
     await saved;
@@ -210,11 +213,11 @@
     oninput={() => d.typed(text)}
     onbeforeinput={(e) => d.editing(e)}
     onkeydown={key}
-    onblur={done}
+    onblur={() => done()}
     oncompositionstart={d.compose}
     oncompositionend={d.composed}
   ></textarea>
-  <span class="mic"><DictateButton {d} onmousedown={stay} /></span>
+  <span class="mic"><DictateButton {d} disabled={value === null} onmousedown={stay} /></span>
 </div>
 {#if lost}
   <p class="said err">Not saved</p>

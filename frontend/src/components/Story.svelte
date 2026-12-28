@@ -260,12 +260,16 @@
   // links are asked for only once it is left, see checking on the Go side.
   const own = $derived(!!row?.own);
   const namedByNote = $derived(own && !row?.drafted);
-  const keepNote = (text: string) =>
-    today.saves.keep(where, text, async () => {
-      await api.note(brief, id, text);
-      today.noted(brief, id, text);
-      if (own) today.again(id);
-    });
+  const sendNote = async (text: string) => {
+    await api.note(brief, id, text);
+    today.noted(brief, id, text);
+    if (own) today.again(id);
+  };
+  const keepNote = (text: string | Promise<string>) =>
+    typeof text === "string" ? today.saves.keep(where, text, () => sendNote(text)) : today.saves.comes(where, text, sendNote);
+  // Opened again before the last words said into the note are written
+  // down, it is read once they are in it.
+  const coming = $derived(today.saves.coming(where));
   function noteTyped(text: string) {
     if (own) stood ??= items;
     if (namedByNote) today.typing(id, { headline: firstLine(text) });
@@ -531,7 +535,7 @@
   {:else if !readOnly && (story || !today.storyProblem)}
     <Note
       bind:this={note}
-      value={story ? (lost ?? story.note) : null}
+      value={story && !coming ? (lost ?? story.note) : null}
       placeholder={own
         ? "What is the story? Paste, type or say it, with its links: Write drafts it from them"
         : "Note. Say or type why, or what to change, with links to read: Write uses it, and the judge learns from it"}
