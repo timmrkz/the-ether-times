@@ -308,8 +308,7 @@ func TestWhoMovedANumberIsSaidForTheDrafts(t *testing.T) {
 			}
 			return txs
 		}), "", []string{
-			"The account 0xa000…0002 sent about 150k transactions, about ",
-			" of the rise. It gathered tokens from many addresses into one, 0xe000…0005.\nAbout 300k transactions, about 68 % of the rise, went to the contract 0xb000…0002. Nearly all of them came from one account, 0xa000…0001. Nearly none of them moved a token.",
+			"2 accounts together sent about 450k transactions, nearly all of the rise. One of them, 0xa000…0002, sent about 150k transactions. It gathered tokens from many addresses into one, 0xe000…0005.\nAbout 300k transactions, about 68 % of the rise, went to the contract 0xb000…0002. Nearly all of them came from one account, 0xa000…0001. Nearly none of them moved a token.",
 		}, false, "looked up"},
 		{"a small part by nothing with a name", since(func(n int64) []madeTx {
 			txs := []madeTx{{from: account("a", 1), to: account("4", n), input: "0x33334444"}}

@@ -886,6 +886,7 @@ func whoSaid(n calledNames, s sampled, m said, contracts, accounts []part, moved
 	if few != "" {
 		out = append(out, few)
 	}
+	named := false
 	add := func(line, did string) { out = append(out, strings.TrimSpace(line+" "+did)) }
 	of := func(a part) seen { return *cmp.Or(known[a.address], &seen{}) }
 	nameless := byAge(n, m, contracts, accounts, of)
@@ -898,8 +899,15 @@ func whoSaid(n calledNames, s sampled, m said, contracts, accounts []part, moved
 		}) {
 			continue
 		}
-		// Nor is one told that is only one of the few, with nothing of its own.
-		if did == "" && few != "" {
+		// Nor is one told alone that is only one of the few. The largest whose
+		// doing is known is told with them: given a line of its own, a draft was
+		// headed "Single account drives ZKsync Era growth", which had made 19 % of
+		// it, in the user's test of 28 December 2026.
+		if few != "" && (did == "" || m.share(a) < 0.5) {
+			if did != "" && !named {
+				named = true
+				out[0] += fmt.Sprintf(" One of them, %s, sent %s. %s", a.address, m.briefly(a), did)
+			}
 			continue
 		}
 		if k := of(a); m.share(a) >= partSeen {
@@ -927,14 +935,20 @@ func whoSaid(n calledNames, s sampled, m said, contracts, accounts []part, moved
 		to := "the address " + names[0]
 		switch {
 		case len(g) > 1:
-			to = fmt.Sprintf("%d contracts made on %s or later, %s", len(g), k.since, andList(names))
-		case k.since != "":
-			to = "the contract " + names[0] + ", made on " + k.since + " or later"
+			to = fmt.Sprintf("%d contracts, %s", len(g), andList(names))
 		case k.code:
 			to = "the contract " + names[0]
 		}
 		if from := mostlyFrom(s, names); from != "" {
 			k.did = strings.TrimSpace("Nearly all of them came from one account, " + from + ". " + k.did)
+		}
+		// The date is a sentence of its own: beside the day the change began, a
+		// draft told the calls as made since the contract was.
+		switch {
+		case len(g) > 1:
+			k.did = strings.TrimSpace(k.did + " Each contract was made on " + k.since + " or later.")
+		case k.since != "":
+			k.did = strings.TrimSpace(k.did + " The contract was made on " + k.since + " or later.")
 		}
 		all := allOf(g)
 		add(fmt.Sprintf("%s, %s%s, went to %s.", m.briefly(all), m.made(all), m.began, to), k.did)
@@ -980,7 +994,15 @@ func (m said) surely(accounts []part) string {
 // thousands of accounts a few blocks catch by chance swell: told by it, 17
 // accounts of Ink made 53 % of its rise of 22 December 2026, and by the chain's
 // own count of what each sent it was 88 %.
-func (m said) made(p part) string { return madeOf(m.share(p), m.moved) }
+//
+// One that moved by more than the number did is told beside it, since "more than
+// the whole rise" after how many it sent reads as if those were more.
+func (m said) made(p part) string {
+	if m.share(p) > 2-nearlyAll {
+		return fmt.Sprintf("a larger %s than the whole chain's of about %s", m.moved, about(m.by))
+	}
+	return madeOf(m.share(p), m.moved)
+}
 
 func (m said) share(p part) float64 { return math.Abs(p.now-p.before) / m.by }
 

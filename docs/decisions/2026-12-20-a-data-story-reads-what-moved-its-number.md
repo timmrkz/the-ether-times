@@ -431,7 +431,7 @@ moved a number, since the days before it moved are in both.
   longer of all that rose. The few blocks read catch other accounts each time, so
   thousands count as risen and as many as fallen, and 17 accounts of Ink that made
   88 % of its rise were told with 53 %. One that made more than all of it is told
-  as that, never with a number over 100 %.
+  beside how much the whole chain rose, never with a number over 100 %.
 - Each contract and account told is asked about once more, `seenOf`: whether it
   was there as the rise began and a day, a week and 30 days before, told as a
   date, "made on 22 December or later", and what came of up to 60 of its
@@ -439,7 +439,15 @@ moved a number, since the days before it moved are in both.
   no name is worth telling from 15 % of a change once its age is known, those of
   one date together, and from a third where only its transactions say something.
   An account handed to a contract, EIP-7702, is no contract.
-- What a contract is for, and why anybody called it, is not said.
+- In the user's Laboratory run of 28 December every one of the 15 drafts said who
+  made the change, and two said something false. "Single account drives ZKsync
+  Era growth" was of one with 19 % of it, so one of the few is told with them and
+  has a line of its own only from half of the change. "2.3 million transactions
+  went to the contract since 17 December" took the day the contract was made for
+  the one the calls began, so that day is a sentence of its own.
+- What a contract is for, and why anybody called it, is not said. Nor is a number
+  that is no count of transactions or accounts read this way: none of the five
+  data stories of 28 December was, they were fees and a token's market cap.
 - Tried on 12 chains from the cloud, 3 runs each, on moves of 18 to 27 December:
   Ink, Fraxtal and OP Mainnet name somebody and did not before, Linea and ZKsync
   Era did before too, and 7 name nobody. It took as long as before, with 8 % more

@@ -180,11 +180,11 @@ func TestWhatAppearedSinceTheHourIsSaid(t *testing.T) {
 		want, not string
 	}{
 		{"made since", madeUp{in: two, since: map[string]time.Time{b2: jump.Add(30 * time.Minute), b3: jump.Add(50 * time.Hour)}},
-			" transactions, nearly all" + began + ", went to 2 contracts made on 14 December or later, 0xb000…0002 and 0xb000…0003. Nearly none of them moved a token.", "together"},
+			" transactions, nearly all" + began + ", went to 2 contracts, 0xb000…0002 and 0xb000…0003. Nearly none of them moved a token. Each contract was made on 14 December or later.", "together"},
 		{"of two ages", madeUp{in: two, since: map[string]time.Time{b2: jump.AddDate(0, 0, -3), b3: jump.Add(time.Hour)}},
-			began + ", went to the contract 0xb000…0002, made on 7 December or later. Nearly none of them moved a token.", "2 contracts"},
+			began + ", went to the contract 0xb000…0002. Nearly none of them moved a token. The contract was made on 7 December or later.", "2 contracts"},
 		{"older than a month", madeUp{in: two, since: map[string]time.Time{b2: jump.AddDate(0, 0, -40), b3: jump.AddDate(0, 0, -20)}},
-			began + ", went to the contract 0xb000…0003, made on 14 November or later.", "0002, made"},
+			began + ", went to the contract 0xb000…0003. Nearly none of them moved a token. The contract was made on 14 November or later.", "0002. Nearly none of them moved a token. The contract"},
 		{"a node that forgets", madeUp{in: two, since: map[string]time.Time{b2: jump}, forgets: true},
 			began + ", went to the contract 0xb000…0002. Nearly none of them moved a token.", "made on"},
 		{"one that is no contract", madeUp{in: from(func(n int64) []madeTx {
@@ -192,7 +192,7 @@ func TestWhatAppearedSinceTheHourIsSaid(t *testing.T) {
 		})}, began + ", went to the address 0xe000…0001. Most of them moved frxUSD.", "contract"},
 		{"one account", madeUp{in: from(func(n int64) []madeTx {
 			return []madeTx{{from: account("a", 1), to: b2, input: "0x33334444"}}
-		}), since: map[string]time.Time{b2: jump.Add(time.Hour)}}, "0xb000…0002, made on 14 December or later. Nearly all of them came from one account, 0xa000…0001. Nearly none of them moved a token.", "The account"},
+		}), since: map[string]time.Time{b2: jump.Add(time.Hour)}}, "0xb000…0002. Nearly all of them came from one account, 0xa000…0001. Nearly none of them moved a token. The contract was made on 14 December or later.", "The account"},
 		// Four of five calls of the contract came from it, so the contract's line
 		// does not name it, and its own does.
 		{"most of the calls from one account", madeUp{in: from(func(n int64) []madeTx {
@@ -343,6 +343,30 @@ func TestAnAccountHandedToAContractIsNone(t *testing.T) {
 	}
 }
 
+// One of the few accounts is told alone only where it made half of the change,
+// and one that rose by more than the whole chain is told beside that.
+func TestOneOfTheFewIsToldWithThem(t *testing.T) {
+	t.Parallel()
+	const few = "3 accounts together sent about 900 transactions, nearly all of the rise."
+	m := said{thing: "transactions", moved: "rise", more: "more", by: 1000}
+	for _, tc := range []struct {
+		name  string
+		first float64
+		moved []string
+		want  string
+	}{
+		{"a part", 190, []string{"It gathered tokens.", "It handed out tokens."}, few + " One of them, 0xa000…0001, sent about 190 transactions. It gathered tokens."},
+		{"the second alone is known", 190, []string{"", "It handed out tokens."}, few + " One of them, 0xa000…0002, sent about 100 transactions. It handed out tokens."},
+		{"most of it", 600, []string{"It gathered tokens.", ""}, few + "\nThe account 0xa000…0001 sent about 600 transactions, about 60 % of the rise. It gathered tokens."},
+		{"nothing known", 190, []string{"", ""}, few},
+		{"more than the chain", 2000, []string{"It gathered tokens.", ""}, few + "\nThe account 0xa000…0001 sent about 2,000 transactions, a larger rise than the whole chain's of about 1,000. It gathered tokens."},
+	} {
+		if got := whoSaid(calledNames{}, sampled{}, m, nil, []part{{address: account("a", 1), now: tc.first}, {address: account("a", 2), now: 100}}, tc.moved, few, nil); got != tc.want {
+			t.Errorf("%s: it says %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 // What came of the transactions is said of contracts told together only where it
 // is true of each.
 func TestWhatCameOfTwoIsSaidOnlyWhereItIsOfBoth(t *testing.T) {
@@ -354,7 +378,7 @@ func TestWhatCameOfTwoIsSaidOnlyWhereItIsOfBoth(t *testing.T) {
 			b.address: {since: "14 December", did: other, code: true},
 		}
 		got := whoSaid(calledNames{}, sampled{}, said{thing: "transactions", moved: "rise", more: "more", by: 1000}, []part{a, b}, nil, nil, "", known)
-		if !strings.Contains(got, "2 contracts made on 14 December or later") || strings.Contains(got, "failed") != want {
+		if !strings.Contains(got, "2 contracts, 0xb000…0002 and 0xb000…0003.") || strings.Contains(got, "failed") != want {
 			t.Errorf("beside %q it says %q", other, got)
 		}
 	}
