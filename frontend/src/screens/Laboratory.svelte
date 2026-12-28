@@ -54,7 +54,7 @@
           <div class="pair">
             {#each o.ways as way (way.name)}
               <div class="way">
-                <h3>{way.name}</h3>
+                <h3>{way.name} <span class="muted num">{Math.round(way.ms / 1000)} s</span></h3>
                 {#if way.why}<p class="bad">{way.why}</p>{/if}
                 {#each way.drafts ?? [] as d, i (i)}
                   <p data-private><strong>{d.headline}</strong><br />{d.blurb}</p>
