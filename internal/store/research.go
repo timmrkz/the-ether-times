@@ -91,15 +91,19 @@ const (
 )
 
 // Happened is the day some news happened, On, as midnight UTC, and Words,
-// the sentence of Page that says so.
+// the sentence of Page that says so. Latest says no page gives the day itself
+// and On is the latest it can have been: a page that told of the news came
+// out then, or had that day still to come, see stories.PastDue.
 type Happened struct {
-	On    time.Time `json:"on"`
-	Words string    `json:"words"`
-	Page  string    `json:"page"`
+	On     time.Time `json:"on"`
+	Words  string    `json:"words"`
+	Page   string    `json:"page"`
+	Latest bool      `json:"latest,omitempty"`
 }
 
-// HappenedOn is the day research found the news of s happened, where that
-// was old already, see Research.Happened, and zero for any other story.
+// HappenedOn is the day research found the news of s happened, or the latest
+// it can have been, where that was old already, see Research.Happened, and
+// zero for any other story.
 func (s *Story) HappenedOn() time.Time {
 	if f := s.Found(); f != nil && f.Happened != nil {
 		return f.Happened.On

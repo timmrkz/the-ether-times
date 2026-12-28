@@ -913,11 +913,15 @@ messages, pull request text, code comments and chat replies.
   day: they do not always write one. Such a story, in any list, takes no
   new items, and the app takes none into the brief or Queued by itself. A story whose posts are new
   and whose news is not, by the pages research read, is moved from the brief
-  or Queued to Rejected by itself once its drafts are there, whoever took it
-  in, as the user asked on 25 December 2026 after a post told a hack of
-  January as new. The line of research says the day, and its history the
-  page. Z brings the story back, after what the user did last on another
-  one, and research never moves it again. Its drafts say the day. A story the brief did not send is still queued, or
+  or Queued to Rejected by itself once its drafts are there, as the user asked
+  on 25 December 2026 after a post told a hack of January as new. One the user
+  took in, queued or marked done stays, as the session that built it chose on 27
+  December after they said that old news "that gets the date right" is still
+  news. The line of research says the day, and its history the page. Z brings the story back, after what the user did last on another
+  one, and research never moves it again. Its drafts say the day. Where the
+  story's own page has a day long gone as still to come, research looks for
+  the day itself, and the drafts say the latest it can have been where no
+  page gives it. A story the brief did not send is still queued, or
   rejected, after Publish, and Z takes that back, as the user asked on 15
   December 2026. A brief that did not go out stays on its day: the
   first Collect of a later day in Berlin starts the next brief, as the

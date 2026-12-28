@@ -296,8 +296,8 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	if _, err := s.worked(s.review.Researched(brief, id, res, pressed)); err != nil {
 		return review.Today{}, err
 	}
-	if c.Dates > 0 {
-		theLog.line(zerolog.InfoLevel, "research").Str("story", id).Int("dates", c.Dates).Int("old_hacks", c.OldHacks).Bool("old_news", res.Happened != nil).Bool("failed", c.WhenFailed).Msg("the day the news happened was asked for")
+	if c.Dates > 0 || c.PastDue {
+		theLog.line(zerolog.InfoLevel, "research").Str("story", id).Int("dates", c.Dates).Int("old_hacks", c.OldHacks).Bool("past_due", c.PastDue).Bool("old_news", res.Happened != nil).Bool("latest", res.Happened != nil && res.Happened.Latest).Bool("failed", c.WhenFailed).Msg("the day the news happened was asked for")
 	}
 	if len(c.Answer) > 0 {
 		s.soughtCounted("answered", sought.Key)
@@ -1122,7 +1122,7 @@ func (s *EtherTimes) readPage(ctx context.Context, link string) (research.Page, 
 	if whole := sources.Plain(l.Whole, page.MaxText); l.Laid == "" && utf8.RuneCountInString(l.Text) <= sources.MaxLinked && len(whole) > len(l.Text) {
 		text = whole
 	}
-	return research.Page{Link: link, Title: l.Title, Text: text, Whole: l.Whole, Links: l.Links, Said: l.Said, Profiles: l.Profiles, Paywall: l.Paywall}, nil
+	return research.Page{Link: link, Title: l.Title, Text: text, Whole: l.Whole, Links: l.Links, Said: l.Said, Profiles: l.Profiles, Paywall: l.Paywall, At: l.Published}, nil
 }
 
 // placed tells the window a place the app gave a story by itself, see

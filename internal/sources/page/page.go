@@ -61,7 +61,8 @@ var ErrNoText = errors.New("the page has no text the app can read, it may be dra
 // PDF. Anything else, a picture, is not read. The key is not used: a page
 // is asked for with none.
 func (r Reader) Follow(ctx context.Context, link, _ string) (store.Linked, error) {
-	l, _, _, err := r.read(ctx, link, true)
+	l, at, _, err := r.read(ctx, link, true)
+	l.Published = at.At
 	return l, err
 }
 

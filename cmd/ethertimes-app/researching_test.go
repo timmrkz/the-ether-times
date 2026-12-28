@@ -2697,14 +2697,53 @@ func oldPage(t *testing.T, s *EtherTimes) string {
 	return page
 }
 
-// A story whose news a page dates to months ago leaves the brief once its
+// Research is told when a page it reads came out, for the day old news
+// happened.
+func TestAPageOfResearchKeepsWhenItCameOut(t *testing.T) {
+	s, _, _ := todayWith(t)
+	at := time.Date(2026, 8, 5, 9, 0, 0, 0, time.UTC)
+	s.pages = func(context.Context, string) (istore.Linked, error) {
+		return istore.Linked{Title: "Senators write", Text: "Nine senators wrote to the CFTC.", Published: at}, nil
+	}
+	if p, err := s.readPage(t.Context(), "https://example.org/letter"); err != nil || !p.At.Equal(at) {
+		t.Errorf("it came out %v, %v, want %v", p.At, err, at)
+	}
+}
+
+// appsPick collects and has the app take the story of the devnet into the
+// brief by itself.
+func appsPick(t *testing.T, s *EtherTimes, idle chan Collecting) string {
+	t.Helper()
+	s.Collect()
+	ended(t, s, idle)
+	now := mustToday(t, s)
+	i := slices.IndexFunc(now.LeftOut, func(r review.Row) bool { return strings.HasPrefix(r.Headline, "Devnet") })
+	if i < 0 {
+		t.Fatalf("no devnet in Rejected: %+v", now.LeftOut)
+	}
+	id := now.LeftOut[i].ID
+	if err := s.store.data.UpdateBrief(now.Brief, func(b *istore.Brief) error {
+		for i := range b.Stories {
+			b.Stories[i].Score = map[bool]int{true: 5, false: 2}[b.Stories[i].ID == id]
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if q, err := s.review.AutoQueue(now.Brief, 1); err != nil || !slices.Equal(q.Brief, []string{id}) {
+		t.Fatalf("the app took in %+v, %v, want %s", q, err, id)
+	}
+	return id
+}
+
+// A story whose news a page dates to months ago, which the app took in by
+// itself, leaves the brief once its
 // drafts are there, the history of research says when it happened, and one Z
 // brings it back with its drafts, as Tim asked on 25 December 2026. Research
 // of it again leaves it there.
 func TestOldNewsLeavesTheBriefOnceItsDraftsAreThere(t *testing.T) {
 	s, idle, _ := todayWith(t)
-	collected(t, s, idle)
-	id := mustToday(t, s).InBrief[0].ID
+	id := appsPick(t, s, idle)
 	page := oldPage(t, s)
 	in := func(rows []review.Row) bool {
 		return slices.ContainsFunc(rows, func(r review.Row) bool { return r.ID == id })
@@ -2741,8 +2780,7 @@ func TestOldNewsWithNoNewDrafts(t *testing.T) {
 	for _, stop := range []bool{false, true} {
 		t.Run(map[bool]string{false: "failed", true: "stopped"}[stop], func(t *testing.T) {
 			s, idle, _ := todayWith(t)
-			collected(t, s, idle)
-			id := mustToday(t, s).InBrief[0].ID
+			id := appsPick(t, s, idle)
 			oldPage(t, s)
 			answers := s.askModel
 			s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
