@@ -3,7 +3,7 @@ package lab
 import (
 	"cmp"
 	"context"
-	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -37,14 +37,14 @@ const (
 // and on 27 December 2026 the drafts mixed them up, told those of pages about
 // something else, and lacked what the story's own article said. So each story
 // is drafted from what Write reads today and in three other ways, all with the
-// model and the rules of Write. What is right and wrong in them is counted
-// afterwards by reading, not by the model, which is as sure of a false
-// sentence as of a right one.
+// model and the fact check of Write, and the first three with its prompt. What
+// is right and wrong in them is counted afterwards by reading, not by the model,
+// which is as sure of a false sentence as of a right one.
 var pages = Test{
 	Key: "pages", Tab: "False statements",
 	Name:  "Which way of writing makes the fewest false statements?",
 	Does:  "Writes the drafts of 8 past stories in four ways, from the research and the pages the app kept, and not from your note. Your stories stay as they are, and there is nothing to judge: send the report.",
-	Costs: "Costs nothing.", Seconds: 180,
+	Costs: "Costs nothing.", Seconds: 240,
 	Says: Words{Told: "Written", Whole: "No pages kept"}, Head: "Pages read",
 	Means: "Written is a story with its drafts in all four ways, under the table: from the research as today, from the story's own pages and the three closest to it, each draft from one page alone, and each sentence from one sentence of a page. No pages kept is a story whose pages are gone.",
 	Cases: []Case{
@@ -61,82 +61,107 @@ var pages = Test{
 }
 
 func tryPages(ctx context.Context, l *Lab, a Asked) (Outcome, error) {
-	own, near, err := l.pagesOf(ctx, a)
+	// The user's note was written on drafts that went wrong, so with it a story
+	// would be tried as no new one is.
+	a.Story.Note = ""
+	kept, err := l.keptPages(a)
+	if err != nil {
+		return Outcome{}, err
+	}
+	own, near, err := l.pagesOf(ctx, a, kept)
 	if err != nil {
 		return Outcome{}, err
 	}
 	if len(own)+len(near) == 0 {
 		return Outcome{Came: Whole}, nil
 	}
-	// The user's note was written on drafts that went wrong, so with it a story
-	// would be tried as no new one is.
-	a.Story.Note = ""
-	o := Outcome{Came: Told, Said: fmt.Sprintf("%d of its own, %d close to it", len(own), len(near))}
+	today, err := l.Afresh(ctx, a.Story, a.Items, kept)
+	if err != nil {
+		return Outcome{}, err
+	}
+	researched := a.Story
+	researched.Research = &today
 	all := slices.Concat(own, near)
 	alone := slices.DeleteFunc(slices.Clone(all), func(it store.Item) bool { return len(strings.Fields(it.Text)) < pageWords })
 	if len(alone) == 0 {
 		alone = all
 	}
+	// each is a draft from each angle, by write, of one page alone.
+	each := func(write func(one store.Story, page store.Item, angle int) ([]Written, error)) ([]Written, error) {
+		var out []Written
+		var none error
+		for i := range draftsEach {
+			page := alone[i%len(alone)]
+			drafts, err := write(from(a.Story, []store.Item{page}), page, i)
+			if err != nil && !noDraft(err) {
+				return out, err
+			}
+			if err != nil {
+				none = fmt.Errorf("%s: %w", page.URL, err)
+			}
+			for _, d := range drafts {
+				d.From = page.URL
+				out = append(out, d)
+			}
+		}
+		return out, none
+	}
+	o := Outcome{Came: Told, Said: fmt.Sprintf("%d of its own, %d close to it", len(own), len(near))}
 	for _, w := range []struct {
 		name  string
+		read  []store.Item
 		write func() ([]Written, error)
 	}{
-		{fromResearch, func() ([]Written, error) { return l.written(ctx, a, a.Story, a.Items, nil) }},
-		{fromPages, func() ([]Written, error) { return l.written(ctx, a, from(a.Story, all), all, nil) }},
-		{fromOnePage, func() ([]Written, error) {
-			var out []Written
-			for i := range draftsEach {
-				page := alone[i%len(alone)]
-				one := []store.Item{page}
-				drafts, err := l.written(ctx, a, from(a.Story, one), one, stories.Angles[i:i+1])
-				if err != nil {
-					return nil, err
-				}
-				for _, d := range drafts {
-					d.From = page.URL
-					out = append(out, d)
-				}
-			}
-			return out, nil
+		{fromResearch, nil, func() ([]Written, error) { return l.written(ctx, a, researched, a.Items, nil) }},
+		{fromPages, all, func() ([]Written, error) { return l.written(ctx, a, from(a.Story, all), all, nil) }},
+		{fromOnePage, nil, func() ([]Written, error) {
+			return each(func(one store.Story, page store.Item, angle int) ([]Written, error) {
+				return l.written(ctx, a, one, []store.Item{page}, stories.Angles[angle:angle+1])
+			})
 		}},
-		{fromSentences, func() ([]Written, error) {
-			var out []Written
+		{fromSentences, nil, func() ([]Written, error) {
 			taken := map[string][]string{}
-			for i := range draftsEach {
-				page := alone[i%len(alone)]
-				d, now, err := stories.BySentences(ctx, l.Model, a.Story, page, stories.Angles[i], taken[page.ID])
+			return each(func(one store.Story, page store.Item, angle int) ([]Written, error) {
+				d, picked, err := l.Sentences(ctx, one, page, stories.Angles[angle], taken[page.ID])
 				if err != nil {
 					return nil, err
 				}
-				taken[page.ID] = now
-				out = append(out, Written{Headline: d.Headline, Blurb: d.Blurb, From: page.URL})
-			}
-			return out, nil
+				taken[page.ID] = append(taken[page.ID], picked[1:]...)
+				w := writtenOf(d)
+				w.Picked = picked
+				return []Written{w}, nil
+			})
 		}},
 	} {
 		began := l.Store.Now()
-		var drafts []Written
-		drafts, err = w.write()
-		if ctx.Err() != nil {
-			return o, ctx.Err()
-		}
+		drafts, err := w.write()
 		way := Way{Name: w.name, Drafts: drafts, Ms: l.Store.Now().Sub(began).Milliseconds()}
+		for _, it := range w.read {
+			way.Read = append(way.Read, it.URL)
+		}
 		if err != nil {
-			// One way that writes nothing is an answer about it, and the
-			// others are still worth reading.
 			way.Why = err.Error()
 		}
 		o.Ways = append(o.Ways, way)
-	}
-	if !slices.ContainsFunc(o.Ways, func(w Way) bool { return len(w.Drafts) > 0 }) {
-		return o, err
+		// A way that finds no draft is an answer about it. A model that is gone
+		// is none.
+		if err != nil && !noDraft(err) {
+			return o, err
+		}
 	}
 	return o, nil
 }
 
-// from is s told from items alone, with no research beside them.
+// noDraft says err is the model's answers not fitting or a page that says
+// nothing, and not work that went wrong.
+func noDraft(err error) bool {
+	return errors.Is(err, stories.ErrNoFit) || errors.Is(err, stories.ErrNothingSaid)
+}
+
+// from is s told from items alone: no research beside them, and no number the
+// app has of Ethereum's share.
 func from(s store.Story, items []store.Item) store.Story {
-	s.Research, s.Main, s.Beside, s.Items = nil, "", nil, nil
+	s.Research, s.Share, s.Main, s.Beside, s.Items = nil, nil, "", nil, nil
 	for _, it := range items {
 		s.Items = append(s.Items, it.ID)
 	}
@@ -148,20 +173,20 @@ func (l *Lab) written(ctx context.Context, a Asked, s store.Story, items []store
 	drafts, err := l.Draft(ctx, a.Brief, s, items, a.Day, angles)
 	var out []Written
 	for _, d := range drafts {
-		out = append(out, Written{Headline: d.Headline, Blurb: d.Blurb})
+		out = append(out, writtenOf(d))
 	}
 	return out, err
+}
+
+func writtenOf(d store.Draft) Written {
+	return Written{Headline: d.Headline, Blurb: d.Blurb, Red: d.Unstated}
 }
 
 // pagesOf is what the story of a says itself, each item with the whole of its
 // page where research kept it, and the pages about the story among the others
 // research kept, the closest first. Our own earlier briefs are none: they held
 // the news before this one, and what they say is told already.
-func (l *Lab) pagesOf(ctx context.Context, a Asked) (own, near []store.Item, err error) {
-	kept, err := l.keptPages(a)
-	if err != nil {
-		return nil, nil, err
-	}
+func (l *Lab) pagesOf(ctx context.Context, a Asked, kept []store.ResearchPage) (own, near []store.Item, err error) {
 	linked := map[string]bool{}
 	for _, it := range a.Items {
 		if !slices.Contains(a.Story.Told(), it.ID) || it.Kind == "finding" {
@@ -180,7 +205,7 @@ func (l *Lab) pagesOf(ctx context.Context, a Asked) (own, near []store.Item, err
 		}
 	}
 	var texts []string
-	kept = slices.DeleteFunc(kept, func(p store.ResearchPage) bool {
+	kept = slices.DeleteFunc(slices.Clone(kept), func(p store.ResearchPage) bool {
 		return linked[p.Link] || !strings.HasPrefix(p.Link, "https://") || len(strings.Fields(p.Text)) < pageWords
 	})
 	for _, p := range kept {
@@ -207,26 +232,17 @@ func (l *Lab) pagesOf(ctx context.Context, a Asked) (own, near []store.Item, err
 	return own, near, nil
 }
 
-// keptPages is every page research kept for the story of a, in the brief the
-// case names and in the one the story went on to, each once, as it was read
-// last.
+// keptPages is every page research kept for the story of a, in its brief and in
+// those it came from, each once, as it was read last. A story carried on leaves
+// the pages of its first days where they were read.
 func (l *Lab) keptPages(a Asked) ([]store.ResearchPage, error) {
+	briefs, err := l.Store.Briefs()
+	if err != nil {
+		return nil, err
+	}
 	var out []store.ResearchPage
-	for _, brief := range slices.Compact([]string{a.Brief, a.Case.Brief}) {
-		files, err := l.Store.PagesBytes(brief)
-		if err != nil {
-			return nil, err
-		}
-		raw, ok := files[a.Story.ID]
-		if !ok {
-			continue
-		}
-		var all []store.ResearchPage
-		if err := json.Unmarshal(raw, &all); err != nil {
-			return nil, fmt.Errorf("the pages kept for the story cannot be read: %w", err)
-		}
-		slices.SortStableFunc(all, func(p, q store.ResearchPage) int { return q.At.Compare(p.At) })
-		for _, p := range all {
+	for _, brief := range slices.Backward(briefs) {
+		for _, p := range l.Store.Pages(brief, a.Story.ID) {
 			if !slices.ContainsFunc(out, func(had store.ResearchPage) bool { return had.Link == p.Link }) {
 				out = append(out, p)
 			}

@@ -93,7 +93,10 @@ func TestASentenceIsWrittenFromOneSentence(t *testing.T) {
 	page := store.Item{ID: "p", Kind: PageKind, Title: "Two whales", Text: "Menu\nWallet 0xBE42 bought 11 ether on Monday. It had sold them six weeks before that.\nNobody knows who the owner of it is. The second whale swapped 77 bitcoin for ether."}
 	var asked []Ask
 	picks := []string{`{"news":1,"more":[4,2]}`, `{"news":1,"more":[2]}`}
-	m := func(_ context.Context, a Ask) (string, error) {
+	e := backing(t, func(_ context.Context, a Ask) (string, error) {
+		if looks(a) {
+			return ruled(a, nil), nil
+		}
 		asked = append(asked, a)
 		switch {
 		case strings.Contains(a.Schema, `"news"`):
@@ -104,9 +107,9 @@ func TestASentenceIsWrittenFromOneSentence(t *testing.T) {
 			return `{"says":"A whale bought 11 ether.","headline":"A whale buys ether"}`, nil
 		}
 		return `{"says":"Said again in plain words."}`, nil
-	}
+	})
 	s := store.Story{Headline: "A whale buys"}
-	d, taken, err := BySentences(t.Context(), m, s, page, Angles[0], nil)
+	d, picked, err := e.BySentences(t.Context(), s, page, Angles[0], nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,14 +123,14 @@ func TestASentenceIsWrittenFromOneSentence(t *testing.T) {
 	if !strings.Contains(last, "The sentence: The second whale swapped 77 bitcoin for ether.") || strings.Contains(last, "11 ether") || strings.Contains(last, "six weeks") {
 		t.Errorf("the last sentence is worded from %q", last)
 	}
-	if want := []string{"It had sold them six weeks before that.", "The second whale swapped 77 bitcoin for ether."}; !slices.Equal(taken, want) {
-		t.Errorf("the draft told %q, want %q", taken, want)
+	if want := []string{"Wallet 0xBE42 bought 11 ether on Monday.", "It had sold them six weeks before that.", "The second whale swapped 77 bitcoin for ether."}; !slices.Equal(picked, want) {
+		t.Errorf("the draft is made of %q, want %q", picked, want)
 	}
 	if first := asked[1].User; strings.Contains(first, "Two whales") || strings.Contains(first, "What stands before") {
 		t.Errorf("a sentence that says all it is about is worded with more beside it: %q", first)
 	}
 	asked = nil
-	if _, _, err := BySentences(t.Context(), m, s, page, Angles[1], taken); err != nil {
+	if _, _, err := e.BySentences(t.Context(), s, page, Angles[1], picked[1:]); err != nil {
 		t.Fatal(err)
 	}
 	if u := asked[0].User; strings.Contains(u, "six weeks") || !strings.Contains(u, "1. Wallet 0xBE42") || !strings.Contains(u, "2. Nobody knows") {
@@ -140,6 +143,35 @@ func TestASentenceIsWrittenFromOneSentence(t *testing.T) {
 		if got, err := parsePicked(bad, 4); err == nil {
 			t.Errorf("%s was read as %v", bad, got)
 		}
+	}
+}
+
+// Wording a sentence again can add to it, so the draft is held to its page the
+// way Write's are held to their sources, and what the page does not say is put
+// right.
+func TestADraftOfSentencesIsHeldToItsPage(t *testing.T) {
+	t.Parallel()
+	const right = "The group took $400 million."
+	var checked string
+	e := backing(t, func(_ context.Context, a Ask) (string, error) {
+		switch {
+		case looks(a):
+			checked += a.User
+			return ruled(a, map[string]ruling{"exchange": wrong}), nil
+		case mends(a):
+			return put(a, map[string]string{"exchange": right}), nil
+		case strings.Contains(a.Schema, `"news"`):
+			return `{"news":1,"more":[]}`, nil
+		}
+		return `{"says":"The group took $400 million from an exchange.","headline":"A group robs many"}`, nil
+	})
+	page := store.Item{ID: "p", Kind: PageKind, Title: "Thefts", Text: "The group stole over $400 million in the year."}
+	d, _, err := e.BySentences(t.Context(), store.Story{Items: []string{"p"}}, page, Angles[0], nil)
+	if err != nil || d.Blurb != right {
+		t.Errorf("the blurb is %q, %v, want %q", d.Blurb, err, right)
+	}
+	if !strings.Contains(checked, page.Text) {
+		t.Error("the check did not read the page")
 	}
 }
 

@@ -86,21 +86,25 @@ type Outcome struct {
 	Ways []Way `json:"ways,omitempty"`
 }
 
-// Way is one way a story was drafted, its drafts, how long they took and why
-// there are none.
+// Way is one way a story was drafted, the pages all its drafts were written
+// from, the drafts, how long they took and why there are fewer than asked for.
 type Way struct {
 	Name   string    `json:"name"`
+	Read   []string  `json:"read,omitempty"`
 	Drafts []Written `json:"drafts"`
 	Why    string    `json:"why,omitempty"`
 	Ms     int64     `json:"ms"`
 }
 
-// Written is a draft as the page and a report show it, and the page it was
-// written from where that was one alone.
+// Written is a draft as the page and a report show it, what of it would be red
+// on its card, and the page it was written from where that was one alone, with
+// the sentences of it where it was made of those.
 type Written struct {
-	Headline string `json:"headline"`
-	Blurb    string `json:"blurb"`
-	From     string `json:"from,omitempty"`
+	Headline string   `json:"headline"`
+	Blurb    string   `json:"blurb"`
+	Red      string   `json:"red,omitempty"`
+	From     string   `json:"from,omitempty"`
+	Picked   []string `json:"picked,omitempty"`
 }
 
 // Kept is the last run, as it is kept: the build it ran on, and what came of
@@ -139,6 +143,12 @@ type Lab struct {
 	// once the run ends. Nil Close has nothing to let go of.
 	Embed stories.Embed
 	Close func()
+	// Afresh is what research found of a story of a brief of items as a run of
+	// this build would have kept it, see research.Run.Afresh.
+	Afresh func(ctx context.Context, s store.Story, items []store.Item, pages []store.ResearchPage) (store.Research, error)
+	// Sentences writes a draft of a story from a page a sentence at a time, see
+	// stories.Editor.BySentences.
+	Sentences func(ctx context.Context, s store.Story, page store.Item, angle stories.Angle, taken []string) (store.Draft, []string, error)
 	// Draft writes drafts of a story from the items it is given and keeps none,
 	// see stories.Editor.Trial.
 	Draft func(ctx context.Context, brief string, s store.Story, items []store.Item, day time.Time, angles []stories.Angle) ([]store.Draft, error)

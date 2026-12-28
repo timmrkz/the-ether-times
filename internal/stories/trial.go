@@ -73,8 +73,10 @@ func (e *Editor) Trial(ctx context.Context, id string, s store.Story, items []st
 }
 
 // Close is how close each of pages lies in meaning to what the story s of a
-// brief of items says itself, measured the way MarkApart measures the facts of
-// a page, and from CloseFrom on it is about the story.
+// brief of items says itself, by the points MarkApart takes, but of the start of
+// the page and not of the facts taken from it. From CloseFrom on it counts as
+// about the story, a line set on such facts and tried on whole pages only by eye,
+// on the eight stories of the test: every page it let in was about the story.
 func Close(ctx context.Context, embed Embed, items []store.Item, s store.Story, pages []string) ([]float64, error) {
 	var say, own, texts []string
 	for _, it := range items {
@@ -125,15 +127,16 @@ const (
 	sentenceLeast = 6
 )
 
-// BySentences is a draft of s from one page, each of its sentences written from
-// one sentence of that page: the model picks which, and then words each again
-// without seeing any other, so no name, number or day can move from one to
-// another. Only of a sentence that points at something it does not name, see
-// pointing, it sees what stands before it too.
-// taken are the sentences an earlier draft added to the news, which this one
-// leaves to it, and it gives those of both.
-func BySentences(ctx context.Context, m Model, s store.Story, page store.Item, angle Angle, taken []string) (store.Draft, []string, error) {
-	if m == nil {
+// BySentences is a draft of s, told from page alone, each of its sentences
+// written from one sentence of that page: the model picks which, and then words
+// each again without seeing any other, so no name, number or day can move from
+// one to another. Only of a sentence that points at something it does not name,
+// see pointing, it sees what stands before it too. The fact check then holds the
+// draft to the page, as it holds Write's to its sources. taken are the sentences
+// an earlier draft added to the news, which this one leaves to it. It gives the
+// sentences it is made of too, the news first.
+func (e *Editor) BySentences(ctx context.Context, s store.Story, page store.Item, angle Angle, taken []string) (store.Draft, []string, error) {
+	if e.Model == nil {
 		return store.Draft{}, nil, ErrNoModel
 	}
 	// before is the sentence that stands before each of says on the page.
@@ -141,36 +144,38 @@ func BySentences(ctx context.Context, m Model, s store.Story, page store.Item, a
 	last := ""
 	for _, line := range Sentences(page.Text) {
 		line = cut(line, sentenceRead)
-		if len(strings.Fields(line)) >= sentenceLeast && !slices.Contains(taken, line) && len(says) < sentencesRead {
+		if len(strings.Fields(line)) < sentenceLeast {
+			continue
+		}
+		if !slices.Contains(taken, line) && len(says) < sentencesRead {
 			says, before = append(says, line), append(before, last)
 		}
-		if len(strings.Fields(line)) >= sentenceLeast {
-			last = line
-		}
+		last = line
 	}
 	if len(says) == 0 {
 		return store.Draft{}, nil, ErrNothingSaid
 	}
-	picked, err := askFor(ctx, m, pickAsk(s, page, angle, says), func(answer string) ([]int, error) { return parsePicked(answer, len(says)) }, tries)
+	places, err := askFor(ctx, e.Model, pickAsk(s, page, angle, says), func(answer string) ([]int, error) { return parsePicked(answer, len(says)) }, tries)
 	if err != nil {
 		return store.Draft{}, nil, err
 	}
 	d := store.Draft{Angle: angle.Key}
-	var blurb []string
-	for n, i := range picked {
-		w, err := askFor(ctx, m, rewordAsk(page, before[i], says[i], n == 0), func(answer string) (reworded, error) { return parseReworded(answer, n == 0) }, tries)
+	var blurb, picked []string
+	for n, i := range places {
+		w, err := askFor(ctx, e.Model, rewordAsk(page, before[i], says[i], n == 0), func(answer string) (reworded, error) { return parseReworded(answer, n == 0) }, tries)
 		if err != nil {
 			return store.Draft{}, nil, err
 		}
 		if n == 0 {
 			d.Headline = w.Headline
-		} else {
-			taken = append(slices.Clone(taken), says[i])
 		}
-		blurb = append(blurb, w.Says)
+		picked, blurb = append(picked, says[i]), append(blurb, w.Says)
 	}
 	d.Blurb = strings.Join(blurb, " ")
-	return d, taken, nil
+	drafts := e.checked(ctx, &Result{}, []store.Draft{d}, func(drafts []store.Draft) factCheck {
+		return BackedCheck(s, drafts, map[string]store.Item{page.ID: page}, e.sourceNames(), "", nil)
+	})
+	return drafts[0], picked, context.Cause(ctx)
 }
 
 // pickAsk asks which of says, the sentences of page, tell the news of s.
