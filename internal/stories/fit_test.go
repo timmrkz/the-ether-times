@@ -62,23 +62,18 @@ func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 	}
 	base.HandEdit = &store.Draft{Headline: letters("own", headlineMost), Blurb: distinctWords("own", words)}
 	// Research at the caps internal/research holds it to: 30 facts, each
-	// the page's own words, four sides, and more than its 1,200 words in
-	// all.
+	// the page's own words, and more than its 1,200 words in all.
 	researched := base
-	researched.Research = &store.Research{Core: letters("core", 600), Background: letters("background", 1500)}
+	researched.Research = &store.Research{Core: letters("core", 600)}
 	for i := range 30 {
 		researched.Research.Facts = append(researched.Research.Facts, store.Fact{ID: i + 1,
 			Quote: letters(fmt.Sprint("quote", i), 400), Page: fmt.Sprint("https://d.example/research/page/", i), Kind: "primary"})
 	}
-	for i := range 4 {
-		researched.Research.Sides = append(researched.Research.Sides, store.Side{Who: fmt.Sprint("side ", i), Says: letters(fmt.Sprint("side", i), 300)})
-	} // Three bridges at the letters research lets one have.
-	for i := range 3 {
-		researched.Research.Bridges = append(researched.Research.Bridges, store.Bridge{Words: letters(fmt.Sprint("bridge", i), 260), Page: "https://example.com/story"})
-	}
+	// The first is why it happened, on a page known to name whom it is of.
+	researched.Research.Facts[0].Unnamed = []string{}
+	researched.Research.Bridges = []store.Bridge{{Reason: true, Fact: 1, Page: researched.Research.Facts[0].Page}}
 
-	// The same with a note all its facts answer, whose drafts tell those in
-	// place of the bridges.
+	// The same with a note all its facts answer, whose drafts tell those.
 	noted := researched
 	asked := *researched.Research
 	for _, f := range asked.Facts {
@@ -98,31 +93,35 @@ func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 	data := researched
 	data.Items = nil
 	data.Headline = letters("titlef0", 200)
-	coreless := *researched.Research
-	coreless.Core = ""
 	for i := range judgeItems {
 		id := fmt.Sprint("f", i)
 		items[id] = store.Item{ID: id, URL: "https://a.example/" + id, Kind: "finding", Place: "fees//" + id, Title: letters("title"+id, 200), Text: letters("finding"+id, sources.MaxText),
 			Linked: []store.Linked{{URL: "https://b.example/" + id, Title: "A page", Text: letters("flink"+id, sources.MaxLinked), Followed: true}}}
 		data.Items = append(data.Items, id)
 	}
-	// News read from as many whole pages as it can be, each as long as research
+	// A story read from as many whole pages as it can be, each as long as research
 	// keeps one: the last pages give way first, and the first of its own and what
 	// its items say never do.
 	var kept []store.ResearchPage
 	for i := range base.Items {
 		kept = append(kept, store.ResearchPage{Link: fmt.Sprint("https://a.example/i", i), Text: letters(fmt.Sprint("own", i), pageRunes)})
 	}
-	near := *researched.Research
-	near.NewsPicked = true
+	var closest []string
 	for i := range nearPages {
-		link := fmt.Sprint("https://near.example/", i)
-		near.NewsPages = append(near.NewsPages, link)
-		kept = append(kept, store.ResearchPage{Link: link, Text: letters(fmt.Sprint("near", i), pageRunes)})
+		closest = append(closest, fmt.Sprint("https://near.example/", i))
+		kept = append(kept, store.ResearchPage{Link: closest[i], Text: letters(fmt.Sprint("near", i), pageRunes)})
 	}
-	paged := researched
-	paged.Research = &near
-	paged, pagedItems := whole(paged, items, kept, nil)
+	type read struct {
+		s     store.Story
+		items map[string]store.Item
+	}
+	paged := func(s store.Story) read {
+		found := *s.Research
+		found.NewsPages, found.NewsPicked = closest, true
+		s.Research = &found
+		s, items := whole(s, items, kept, nil)
+		return read{s, items}
+	}
 
 	var briefs []store.Brief
 	for i := range ExampleBlurbs {
@@ -149,26 +148,23 @@ func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 		`{"drafts":[{"angle":"fact","headline":"Last one","blurb":` + fmt.Sprintf("%q", distinctWords("last", words)) + `}]}`,
 	}
 	itemsWhole := []string{items["i0"].Text[:drafted(judgeItems).item-1], items["i7"].Text[:drafted(judgeItems).item-1]}
-	inWords := ResearchFile(inTheirWords(researched.Research))
+	last := researched.Research.Facts[len(researched.Research.Facts)-1].Quote
+	first := researched.Research.Facts[0].Quote
 	for _, c := range []struct {
 		name string
-		s    store.Story
-		// whole is what every drafting reads whole, the story's sources,
-		// and checked what the fact check does, see inTheirWords.
-		whole, checked []string
+		read
+		// whole is what every drafting and the fact check read whole.
+		whole []string
 	}{
-		{"from its items", base, itemsWhole, itemsWhole},
-		{"from its research", researched, []string{ResearchFile(researched.Research)}, []string{inWords}},
-		{"from its research with a note", noted, []string{ResearchFile(noted.Research)}, []string{inWords}},
-		{"from its pages", paged, []string{kept[0].Text[:pageRunes-1], itemsWhole[1]}, []string{kept[0].Text[:pageRunes-1], itemsWhole[1]}},
-		{"from its findings and research", data, []string{ResearchFile(&coreless), items["f0"].Text[:judgeItemWords/2]}, []string{inWords, items["f0"].Text[:judgeItemWords/2]}},
+		{"from its items", read{base, items}, itemsWhole},
+		{"researched with no page kept", read{researched, items}, append([]string{first}, itemsWhole...)},
+		{"from its pages", paged(researched), []string{kept[0].Text[:pageRunes-1], itemsWhole[1], first}},
+		{"from its pages with a note", paged(noted), []string{kept[0].Text[:pageRunes-1], itemsWhole[1], first, last}},
+		{"from its findings", paged(data), []string{items["f0"].Text[:judgeItemWords/2], first}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			s, items := c.s, items
-			if len(s.Beside) > 0 {
-				items = pagedItems
-			}
+			s, items := c.s, c.items
 			var asks, checks []Ask
 			e := backing(t, func(_ context.Context, a Ask) (string, error) {
 				if a.System == backedSystem {
@@ -198,11 +194,7 @@ func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 				if !strings.Contains(a.User, cut(note, noteMost)+"\n") {
 					t.Errorf("ask %d cut Tim's note", i+1)
 				}
-				whole := c.whole
-				if i >= len(asks) {
-					whole = c.checked
-				}
-				for _, w := range whole {
+				for _, w := range c.whole {
 					if !strings.Contains(a.User, w) {
 						t.Errorf("ask %d cut the story's sources", i+1)
 					}
@@ -226,13 +218,14 @@ func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 	}
 }
 
-// The items research has nothing from give way when an ask is too big, after
-// the user's blurbs and before anything of the research.
-func TestLatePostsGiveWayBeforeTheResearch(t *testing.T) {
+// The page farthest from the news gives way when an ask is too big, after the
+// user's blurbs and before anything the story itself says.
+func TestTheFarthestPageGivesWayFirst(t *testing.T) {
 	t.Parallel()
 	day := time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
-	items := map[string]store.Item{"late": {ID: "late", URL: "https://news.example/late", At: day, Kind: "post", Text: "1,200 validators are out."}}
-	s := store.Story{ID: "s", Items: []string{"late"}, Research: &store.Research{Facts: []store.Fact{{ID: 1, Says: "The operator is leaving", Page: "https://news.example/read", Kind: "news"}}}}
+	s := store.Story{ID: "s", Items: []string{"post"}, Research: &store.Research{NewsPicked: true, NewsPages: []string{"https://close.example", "https://far.example"}}}
+	s, items := whole(s, map[string]store.Item{"post": {ID: "post", URL: "https://news.example/post", At: day, Kind: "post", Text: "1,200 validators are out."}},
+		[]store.ResearchPage{keptPage("https://close.example", "Close", "The operator is leaving"), keptPage("https://far.example", "Far", "It runs others")}, nil)
 	ask := func(style string) Ask {
 		return DraftAsk(s, "Brief.", style, "- Head: a blurb of his.\n", Angles[:2], 40, day, items, nil, "", nil)
 	}
@@ -240,14 +233,14 @@ func TestLatePostsGiveWayBeforeTheResearch(t *testing.T) {
 	whole := ask("")
 	room := engine.PromptRoom(whole.MaxTokens, whole.Think)
 	for _, c := range []struct {
-		over               int
-		blurb, late, facts bool
+		over             int
+		blurb, far, post bool
 	}{{0, true, true, true}, {5, false, true, true}, {60, false, false, true}} {
 		got := fit(ask(letters("x", room-size(whole)+c.over)))
 		if size(got) > room {
 			t.Errorf("%d over: %d letters, more than the %d there is room for", c.over, size(got), room)
 		}
-		for text, want := range map[string]bool{"a blurb of his": c.blurb, "1,200 validators are out.": c.late, "The operator is leaving": c.facts} {
+		for text, want := range map[string]bool{"a blurb of his": c.blurb, "It runs others": c.far, "1,200 validators are out.": c.post, "The operator is leaving": c.post} {
 			if strings.Contains(got.User, text) != want {
 				t.Errorf("%d over: %q is read: %v, want %v", c.over, text, !want, want)
 			}

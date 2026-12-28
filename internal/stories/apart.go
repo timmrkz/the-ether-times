@@ -99,7 +99,7 @@ func MarkApart(ctx context.Context, embed Embed, items []store.Item, s store.Sto
 			texts = append(texts, runes.Prefix(q.Text, middleRunes))
 		}
 	}
-	story, at, err := measured(ctx, embed, items, s, texts)
+	story, at, err := measured(ctx, embed, items, saidOf(items, s), texts)
 	if err != nil {
 		return found, err
 	}
@@ -131,25 +131,31 @@ func MarkApart(ctx context.Context, embed Embed, items []store.Item, s store.Sto
 	return found, nil
 }
 
-// measured is where the story s of a brief of items lies, by what its own items
-// say, and where each of texts does, all seen from the middle of the brief, so
-// dot says how close they are. ErrUnmeasured where there is nothing to measure
-// by, whatever texts are.
-func measured(ctx context.Context, embed Embed, items []store.Item, s store.Story, texts []string) (story []float64, at [][]float64, err error) {
-	// say are the items that say anything, a link alone too, own of the story and
-	// others.
-	var say, own, ask []string
+// saidOf is what the own items of the story s of a brief of items say, the first
+// ownItems of them: none where it is told from a dashboard's numbers or a link
+// alone.
+func saidOf(items []store.Item, s store.Story) []string {
+	var own []string
 	for _, it := range items {
-		if it.Kind == "finding" || strings.TrimSpace(meaningText(it)) == "" {
-			continue
-		}
-		say = append(say, runes.Prefix(meaningText(it), middleRunes))
-		if slices.Contains(s.Told(), it.ID) && wordCount(it) > 0 && len(own) < ownItems {
+		if it.Kind != "finding" && slices.Contains(s.Told(), it.ID) && wordCount(it) > 0 && len(own) < ownItems {
 			own = append(own, runes.Prefix(meaningText(it), ownRunes))
 		}
 	}
-	// Told from a dashboard's numbers or a link alone, the story has no words to
-	// be near.
+	return own
+}
+
+// measured is where a story of a brief of items lies, by own, what it says, and
+// where each of texts does, all seen from the middle of the brief, so
+// dot says how close they are. ErrUnmeasured where there is nothing to measure
+// by, whatever texts are.
+func measured(ctx context.Context, embed Embed, items []store.Item, own, texts []string) (story []float64, at [][]float64, err error) {
+	// say are the items that say anything, a link alone too.
+	var say, ask []string
+	for _, it := range items {
+		if it.Kind != "finding" && strings.TrimSpace(meaningText(it)) != "" {
+			say = append(say, runes.Prefix(meaningText(it), middleRunes))
+		}
+	}
 	if embed == nil || len(own) == 0 || len(say) < middleLeast+len(own) {
 		return nil, nil, ErrUnmeasured
 	}

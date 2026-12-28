@@ -69,3 +69,56 @@ func TestARunPicksThePagesToWriteFrom(t *testing.T) {
 		t.Errorf("a run stopped as it picked gave %v", err)
 	}
 }
+
+// A dashboard is a page of numbers of many things and never picked, however
+// close: its number reaches the drafts as a finding, and the pages that say what
+// it is of would find no place beside three of them.
+func TestNoDashboardIsPickedToWriteFrom(t *testing.T) {
+	t.Parallel()
+	const docs = "https://docs.zksync.example/what-it-is"
+	pages := []store.ResearchPage{{Link: "https://defillama.com/chain/zksync-era", Title: "ZKsync Era", Text: "ZKsync Era has $300 million."}, {Link: docs, Title: "ZKsync Era", Text: "ZKsync Era is a rollup."}}
+	it := store.Item{ID: "f", Kind: "finding", Title: "Transactions on ZKsync Era up 77 % in a week", At: day}
+	st := newState(&store.Research{}, store.Story{ID: "s", Items: []string{"f"}, Headline: it.Title}, []store.Item{it}, nil, nil)
+	run := Run{Pages: func() []store.ResearchPage { return pages }, Near: func(_ context.Context, pages []store.ResearchPage) ([]string, error) {
+		var links []string
+		for _, p := range pages {
+			links = append(links, p.Link)
+		}
+		return links, nil
+	}}
+	if err := run.near(t.Context(), st, &Counts{}); err != nil || !slices.Equal(st.res.NewsPages, []string{docs}) {
+		t.Errorf("the pages picked are %q, %v, want the docs alone", st.res.NewsPages, err)
+	}
+}
+
+// A run that is stopped before it picked the pages says so, and Write picks them
+// from all that was read, though it finds and asks nothing. What there was
+// before stays as it was until then.
+func TestThePagesOfAStoppedRunArePickedLater(t *testing.T) {
+	t.Parallel()
+	const before, now = "https://before.example", "https://client0.example/devnet"
+	s, items, read, m := clients(1)
+	s.Research = &store.Research{NewsPages: []string{before}, NewsPicked: true}
+	var kept []store.ResearchPage
+	ctx, stop := context.WithCancel(t.Context())
+	picks := func(context.Context, []store.ResearchPage) ([]string, error) { return []string{now}, nil }
+	run := Run{Read: read.read, Near: picks, KeepPages: func(p []store.ResearchPage) { kept = append(kept, p...) }, Pages: func() []store.ResearchPage { return kept },
+		Model: func(ctx context.Context, a stories.Ask) (string, error) {
+			if a.Then == makerAsk {
+				stop()
+				return "", context.Canceled
+			}
+			return m.ask(ctx, a)
+		}}
+	res, _, err := run.Research(ctx, s, items)
+	if !errors.Is(err, context.Canceled) || res.NewsPicked || !slices.Equal(res.NewsPages, []string{before}) {
+		t.Fatalf("a stopped run picked %v and has %q, %v", res.NewsPicked, res.NewsPages, err)
+	}
+	got, c, err := Run{Near: picks, Pages: run.Pages}.Pick(t.Context(), s, items, res)
+	if err != nil || !got.NewsPicked || !slices.Equal(got.NewsPages, []string{now}) || c.Near != 1 || got.Runs != res.Runs || len(got.Facts) != len(res.Facts) {
+		t.Errorf("Write has the pages %q, picked %v, %v", got.NewsPages, got.NewsPicked, err)
+	}
+	if res.NewsPicked {
+		t.Error("picking changed the research it was given")
+	}
+}

@@ -157,14 +157,14 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (_ review.Today, err e
 		return s.worked(err)
 	}
 	theLog.line(zerolog.InfoLevel, "today").Msg("a redraft starts")
-	if err := s.tellFirst(ctx, brief, id, e); err != nil {
+	if err := s.pickFirst(ctx, brief, id, e); err != nil {
 		if stopped(ctx) {
 			return s.stoppedToday()
 		}
 		return review.Today{}, err
 	}
 	round, unread, took, err := e.Redraft(ctx, brief, id, asked)
-	theLog.line(zerolog.InfoLevel, "today").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("paged", took.Paged).Int("unwanted_bridges", took.Unwanted).Int("explained", took.Explained).Int("hyped", took.Hyped).Int("long_headlines", took.LongHeadlines).Int("torn", took.Torn).Int("short", took.Short).Int("core_misses", took.CoreMisses).Int("thin", took.Thin).Int("made", took.Made).EmbedObject(factCheckOf(took)).Msg("the redraft's asks ended")
+	theLog.line(zerolog.InfoLevel, "today").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("paged", took.Paged).Int("explained", took.Explained).Int("hyped", took.Hyped).Int("long_headlines", took.LongHeadlines).Int("torn", took.Torn).Int("short", took.Short).Int("core_misses", took.CoreMisses).Int("thin", took.Thin).Int("made", took.Made).EmbedObject(factCheckOf(took)).Msg("the redraft's asks ended")
 	if len(unread) > 0 {
 		// How many, never which: a link is what the note says, which the
 		// log never holds. The story's pane says which, see
@@ -194,19 +194,18 @@ func (s *EtherTimes) factChecked(brief, id string, took stories.Result, polish b
 	}
 }
 
-// tellFirst writes the background of a story whose research was stopped
-// before it wrote one, so no drafts are written from its facts alone. A story
-// never researched has no facts, and is drafted from its items. When no
-// answer of the model fits, the drafts are written without it, as research's
-// own are, the list of what research did says so, and the next Write asks
-// again.
-func (s *EtherTimes) tellFirst(ctx context.Context, brief, id string, e *stories.Editor) error {
-	story, _, err := s.storyOf(brief, id)
+// pickFirst picks the pages the drafts of a story read whole, where its last
+// research was stopped before it did or was of a build that picked none, of all
+// that research read. A story never researched has none. Where the embedding
+// model does not answer the drafts are written without them, and the next Write
+// picks again.
+func (s *EtherTimes) pickFirst(ctx context.Context, brief, id string, e *stories.Editor) error {
+	story, items, err := s.storyOf(brief, id)
 	if err != nil {
 		return err
 	}
 	found := story.Found()
-	if e.Model == nil || found == nil || !found.ToTell() {
+	if e.Model == nil || found == nil || found.NewsPicked {
 		return nil
 	}
 	held, err := s.store.data.Brief(s.store.data.Home(brief, id))
@@ -216,12 +215,17 @@ func (s *EtherTimes) tellFirst(ctx context.Context, brief, id string, e *stories
 	embed, done := e.Asking()
 	defer done()
 	began := time.Now()
-	told, c, err := research.Run{Model: e.Model, Now: s.store.data.Now, Apart: research.Apart(embed, held.Items, story, func() string { return story.Note })}.Tell(ctx, *found)
-	theLog.line(zerolog.InfoLevel, "today").Err(err).Int("facts", len(found.Facts)).Int("facts_apart", c.Apart).Bool("apart_failed", c.ApartFailed).Bool("apart_unmeasured", c.Unmeasured).Bool("background_failed", c.TellFailed).Int64("ms", time.Since(began).Milliseconds()).Msg("the background a stopped research left out was written")
+	run := research.Run{
+		Apart: research.Apart(embed, held.Items, story, func() string { return story.Note }),
+		Near:  research.Near(embed, held.Items, story),
+		Pages: func() []istore.ResearchPage { return s.store.data.PagesOf(id) },
+	}
+	picked, c, err := run.Pick(ctx, story, items, *found)
+	theLog.line(zerolog.InfoLevel, "today").Err(err).Int("facts", len(found.Facts)).Int("facts_apart", c.Apart).Bool("apart_failed", c.ApartFailed).Bool("apart_unmeasured", c.Unmeasured).Int("near", c.Near).Bool("near_failed", c.NearFailed).Int64("ms", time.Since(began).Milliseconds()).Msg("the pages a research had not picked were picked")
 	if err != nil {
 		return err
 	}
-	return s.review.Told(brief, id, told)
+	return s.review.Picked(brief, id, picked)
 }
 
 // Drafting is how far Write has come on a story, from 0 to 1, what its

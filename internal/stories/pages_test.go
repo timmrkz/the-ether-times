@@ -14,7 +14,7 @@ import (
 
 // keptPage is a page research kept, long enough to tell the news.
 func keptPage(link, title, text string) store.ResearchPage {
-	return store.ResearchPage{Link: link, Title: title, Text: text + strings.Repeat(" and so on", wholeWords/3)}
+	return store.ResearchPage{Link: link, Title: title, Text: text + strings.Repeat(" and so on", pageWords)}
 }
 
 // A page that tells the news is read whole beside the story's own, one about
@@ -51,7 +51,8 @@ func TestThePagesThatTellTheNewsArePicked(t *testing.T) {
 }
 
 // whale is news of one whale, whose research read a page about another and
-// wrote of both as one, and wrote a core and a bridge that say so.
+// wrote a core that has both as one, and of before 28 December 2026 a bridge
+// that says so.
 func whale() (store.Story, map[string]store.Item, []store.ResearchPage) {
 	const far = "https://far.example/other"
 	items := map[string]store.Item{
@@ -60,8 +61,7 @@ func whale() (store.Story, map[string]store.Item, []store.ResearchPage) {
 		"new":  {ID: "new", Kind: "post", URL: "https://posts.example/new", Text: "The newest post.", At: day.Add(time.Hour)},
 	}
 	s := store.Story{ID: "s", Headline: "A whale buys", Items: []string{"main", "old", "new"}, Note: "Who sold to it?", Research: &store.Research{
-		Note: "Who sold to it?", Core: "One whale made both trades.", Background: "Whales trade together.", NewsPages: []string{"https://second.example/whale"}, NewsPicked: true,
-		Sides:   []store.Side{{Who: "Traders", Says: "It is one investor."}},
+		Note: "Who sold to it?", Core: "One whale made both trades.", NewsPages: []string{"https://second.example/whale"}, NewsPicked: true,
 		Bridges: []store.Bridge{{Words: "The whale also sold bitcoin.", Page: far}},
 		Facts: []store.Fact{
 			{ID: 1, Quote: "A whale swapped 77 bitcoin.", Page: far},
@@ -92,7 +92,7 @@ func TestNewsIsDraftedFromItsPages(t *testing.T) {
 				t.Errorf("the %s did not read %q", name, want)
 			}
 		}
-		for _, not := range []string{"One whale made both", "Whales trade together", "one investor", "also sold bitcoin", "77 bitcoin"} {
+		for _, not := range []string{"One whale made both", "also sold bitcoin", "77 bitcoin"} {
 			if strings.Contains(text, not) {
 				t.Errorf("the %s read %q", name, not)
 			}
@@ -136,38 +136,72 @@ func TestAPageTheNoteLinksToIsRead(t *testing.T) {
 	if want := []string{"page:https://news.example/whale", "page:https://far.example/other", "page:https://second.example/whale"}; !slices.Equal(s.Beside, want) {
 		t.Errorf("the pages beside the story's own are %q, want %q", s.Beside, want)
 	}
-	if text, _ := sourcesText(s, items, nil); !strings.Contains(text, "77 bitcoin") {
+	if text, _ := sourcesText(s, items, nil, false); !strings.Contains(text, "77 bitcoin") {
 		t.Error("the page of the note is not read")
 	}
 }
 
-// Where there is no page to read, for a story told from a dashboard's numbers
-// and for one of the user's own, a story is drafted from its research as before.
-func TestAStoryWithNoPageIsDraftedFromItsResearch(t *testing.T) {
+// A story is where the news starts, a post, a dashboard's number or the user's
+// own note, and nothing more: each is drafted and checked from that and from
+// the pages that tell of it, by the same rules, never from what research wrote
+// of them.
+func TestEveryStoryIsDraftedFromItsStartAndItsPages(t *testing.T) {
 	t.Parallel()
-	for name, change := range map[string]func(s *store.Story, items map[string]store.Item, pages *[]store.ResearchPage){
-		"nobody picked its pages": func(s *store.Story, _ map[string]store.Item, _ *[]store.ResearchPage) { s.Research.NewsPicked = false },
-		"one short post": func(s *store.Story, _ map[string]store.Item, pages *[]store.ResearchPage) {
-			s.Research.NewsPages = nil
-			*pages = []store.ResearchPage{{Link: "https://posts.example/new", Text: "The newest post." + strings.Repeat(" and so on", pageWords)}}
-		},
-		"no page kept": func(_ *store.Story, _ map[string]store.Item, pages *[]store.ResearchPage) { *pages = nil },
-		"a page that says nothing": func(_ *store.Story, _ map[string]store.Item, pages *[]store.ResearchPage) {
-			*pages = []store.ResearchPage{{Link: "https://news.example/whale", Text: "Sign in to read on."}}
-		},
-		"numbers": func(s *store.Story, items map[string]store.Item, _ *[]store.ResearchPage) {
-			items["n"] = store.Item{ID: "n", Kind: "finding", URL: "https://news.example/whale", Text: "Fees rose."}
+	for name, c := range map[string]struct {
+		change func(s *store.Story, items map[string]store.Item)
+		start  string
+		pages  []string
+	}{
+		"news": {func(*store.Story, map[string]store.Item) {}, "The newest post.", []string{"The wallet had sold them on Monday.", "It holds 40 ether."}},
+		"a dashboard's number": {func(s *store.Story, items map[string]store.Item) {
+			items["n"] = store.Item{ID: "n", Kind: "finding", URL: "https://defillama.com/dex", Text: "Fees rose 40 %."}
 			s.Items = []string{"n"}
-		},
-		"the user's own": func(s *store.Story, _ map[string]store.Item, _ *[]store.ResearchPage) {
-			s.ID, s.Items = store.OwnPrefix+"1", nil
-		},
+		}, "Fees rose 40 %.", []string{"It holds 40 ether."}},
+		"the user's own": {func(s *store.Story, _ map[string]store.Item) {
+			s.ID, s.Items, s.Note = store.OwnPrefix+"1", nil, "The whale is a fund. https://news.example/whale"
+			s.Research.Note = s.Note
+		}, "The whale is a fund.", []string{"The wallet had sold them on Monday.", "It holds 40 ether."}},
 	} {
-		s, items, pages := whale()
-		change(&s, items, &pages)
-		s, items = whole(s, items, pages, nil)
-		if text, _ := sourcesText(s, items, nil); onPages(s, items) || !strings.Contains(text, "A whale swapped 77 bitcoin.") {
-			t.Errorf("%s: it is drafted from %q", name, text)
+		for _, read := range []bool{true, false} {
+			s, items, pages := whale()
+			c.change(&s, items)
+			if !read {
+				pages = nil
+			}
+			s, items = whole(s, items, pages, nil)
+			for reader, text := range map[string]string{
+				"drafting": DraftAsk(s, "Brief.", "", "", Angles[:4], 40, day, items, nil, s.Note, nil).User,
+				"check":    BackedCheck(s, nil, items, nil, s.Note, nil).sources,
+			} {
+				if !strings.Contains(text, c.start) || strings.Contains(text, "77 bitcoin") || strings.Contains(text, "One whale made both") {
+					t.Errorf("%s, with pages %v: the %s reads\n%s", name, read, reader, text)
+				}
+				for _, says := range c.pages {
+					if strings.Contains(text, says) != read {
+						t.Errorf("%s, with pages %v: the %s reads %q %v", name, read, reader, says, !read)
+					}
+				}
+			}
+		}
+	}
+}
+
+// The pages about a number are found by what the number says, and those about a
+// story of the user's own by their words: neither has an item to measure by.
+func TestThePagesOfANumberAndOfTheUsersOwnStoryArePicked(t *testing.T) {
+	t.Parallel()
+	items, _ := swarm()
+	items = append(items, store.Item{ID: "f", Kind: "finding", Title: "Fees of the storage network up 40 %", Text: "The storage network took $4 million."})
+	pages := []store.ResearchPage{
+		keptPage("https://agents.example", "A framework of agents", "How agents work."),
+		keptPage("https://second.example", "Who pays for the storage", "The storage is paid for in summer."),
+	}
+	for name, s := range map[string]store.Story{
+		"a number":       {ID: "d", Items: []string{"f"}},
+		"the user's own": {ID: store.OwnPrefix + "1", Headline: "The storage network", Note: "Who pays for the storage?"},
+	} {
+		if got, err := Nearest(t.Context(), swarmed, items, s, pages); err != nil || !slices.Equal(got, []string{"https://second.example"}) {
+			t.Errorf("%s: the pages picked are %q, %v", name, got, err)
 		}
 	}
 }
@@ -260,7 +294,7 @@ func TestTheArticleAPostLinksToIsItsOwn(t *testing.T) {
 	if want := []string{"page:https://news.example/whale", "page:" + store.PageLink(bench), "page:" + article, "page:https://second.example/whale"}; !slices.Equal(read.Beside, want) {
 		t.Errorf("the pages read are %q, want %q", read.Beside, want)
 	}
-	if text, _ := sourcesText(read, held, nil); strings.Contains(text, "A short summary.") || !strings.Contains(text, "What the whale said") {
+	if text, _ := sourcesText(read, held, nil, false); strings.Contains(text, "A short summary.") || !strings.Contains(text, "What the whale said") {
 		t.Errorf("the page and its summary are both read:\n%s", text)
 	}
 	if items["new"].Linked[0].Text == "" {
@@ -304,7 +338,7 @@ func TestTheReasonIsOfferedAsItsPageSaysIt(t *testing.T) {
 		s.Research.Facts[1].Apart, s.Research.Facts[1].Unnamed = c.apart, c.unnamed
 		s.Research.Bridges = []store.Bridge{{Reason: true, Fact: 2, Words: "The whale fled a hack.", Page: "https://far.example/other"}}
 		s, items = whole(s, items, pages, nil)
-		text, _ := sourcesText(s, items, nil)
+		text, _ := sourcesText(s, items, nil, false)
 		if !onPages(s, items) || strings.Contains(text, "Kestrel sold it the ether.") != c.want || strings.Contains(text, whyHead) != c.want || strings.Contains(text, "fled a hack") {
 			t.Errorf("%s: it is drafted from:\n%s", name, text)
 		}
@@ -321,7 +355,7 @@ func TestNewsWithANumberKeepsWhoMovedIt(t *testing.T) {
 	s.Research.Course, s.Research.Who = "It was one day.", "0x12ab…34cd traded $4 million, half of the change."
 	s, items = whole(s, items, pages, nil)
 	check := BackedCheck(s, nil, items, nil, "", nil).sources
-	draft, _ := sourcesText(s, items, nil)
+	draft, _ := sourcesText(s, items, nil, false)
 	for _, want := range []string{"The volume rose 40 %.", "It was one day.", "0x12ab…34cd traded $4 million"} {
 		if !onPages(s, items) || !strings.Contains(draft, want) || !strings.Contains(check, want) {
 			t.Errorf("%q is not in what the drafts or the check read:\n%s", want, draft)

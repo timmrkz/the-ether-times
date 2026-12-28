@@ -1,4 +1,4 @@
-# News is written from its pages, whole
+# A story is written from its start and its pages, whole
 
 28 December 2026.
 
@@ -108,29 +108,55 @@ is read, and the drafting and the check stay as they are.
 - Only 2 keeps the model's sentences between the page and the draft, and those are
   what was wrong.
 
+## One way for every story
+
+The first build did this for news with 150 words at least, and left the other
+stories as they were: those told from a dashboard's numbers, the user's own and
+those with hardly a word. The user, the same afternoon: "why should we have
+different approaches for the same type of work?" Quotes, data and bookmark are
+labels, and "all that is doing research and writing down what happened. This is
+basically all the same."
+
+It is. A post, a number and a note are each where a story starts, and what is
+written comes from the pages that tell of it. So there is one way, and what a
+story is called decides nothing about how it is written.
+
+Whether the pages near a number are the right ones was measured before it was
+built, on the ten stories of numbers in the report of 28 December 2026, with the
+embedding model the app uses, one run, one reader:
+
+- The closest pages were dashboards, at 0.44 to 0.98. They tell many numbers and
+  no reason, so none is picked. The number itself is the story's start.
+- Without them, pages on the thing itself pass 0.40, what it is, a vote on it, a
+  release of it, and news about something else falls below.
+- None of them said why the number moved. That is for the sources, not for this
+  record. A draft with no page of a reason says the number and who moved it.
+
 ## The decision
 
-The third, with the function of the fifth.
+The third, with the function of the fifth, for every story.
 
 ```
 cmd/ethertimes-app/        hands the brief's items and the embedding model over
 internal/research/         Run.Near, asked as a run ends
-internal/stories/          Nearest picks, whole reads, pagesText is what Write and the check get
+internal/stories/          startOf says where a story starts, Nearest picks, whole reads, sourcesText is what Write and the check get
 internal/store/            Research.NewsPages, Store.PagesOf
 ```
 
 - **What is read whole**: up to five pages of the story's own, those its items are
   and those its posts link to, and up to three others that lie at 0.40 or closer to
-  what the items say. One function, `measured`, says how close, for these pages as
-  for the facts. A page the user's note links to is read however far it lies. Our own
-  earlier briefs are not.
+  what the items say, or, where they say nothing, to the number, to the user's own
+  headline and note, or to the page a post links to. One function, `measured`, says
+  how close, for these pages as for the facts. No dashboard is picked. A page the
+  user's note links to is read however far it lies. Our own earlier briefs are not.
 - **The items stay beside their pages**, with their kind, their day and what a list
   says of a hack. Words a page has too stand once. An item whose page is a dashboard
   of DefiLlama's list of hacks has no page that tells its news.
 - **A page that never names whom the story is of is not picked**, however close it
   lies, so what it tells of another does not become the story's own, see `Lent`.
 - **No sentence the model wrote is read.** Not the core, the background, the sides
-  or the bridges, and not the list of facts.
+  or the bridges, and not the list of facts. So the background, the sides and the
+  bridges are no longer made, for any story.
 - **What answers the user's note stays**, from any page, as that page says it with
   the sentence before it, and each draft is given one. A page about something else
   gives those sentences alone.
@@ -139,16 +165,20 @@ internal/store/            Research.NewsPages, Store.PagesOf
   the 14 reasons in the last briefs two joined another matter, and those are the two
   this leaves out: one was marked as apart, and the page of the other never names
   the story.
-- **No draft is told to work in a bridge** any more, for news read this way. The
-  drafts of 24 December on got one each.
+- **No draft is told to work in a bridge** any more. The drafts of 24 December on
+  got one each.
+- **Whose work the news is**, one word the guard on names uses, is still asked for
+  once new facts came in.
 - **What a thing is stays**, a sentence of its page or its list, and so do the day
   old news happened, a hack's chains and Ethereum's share, which Go works out.
-- **Where the ask is too big** the closest pages give way before the story's own do.
-- **As before**: a story told from a dashboard's numbers, one of the user's own, one
-  no run picked pages for, and one whose items and pages have under 150 words in all.
-  Of 89 researched stories of news in the last six briefs, a story counted in each
-  brief it was in, 71 have that many without the closest pages. Of the 18 others 15
-  have pages to pick from, which only the embedding model can say.
+- **Where the ask is too big** the farthest of the closest pages gives way first, and
+  the story's own last.
+- **A run stopped before it picked** leaves the pick to the next Write, and so does
+  one of an older build.
+- **Nothing is drafted by itself** where the items hold no words, there is no note and
+  no page tells of the story.
+- **Briefs of older builds** keep what they hold. A background or a bridge in them is
+  shown in the list of what research did and read by nobody.
 
 ## A smaller change that was not taken
 
@@ -165,12 +195,11 @@ lost what keeps it true. If whole pages prove too long or too slow, it comes fir
 - **It is as fast.** Drafting took 32 s a story against 33 s in the test, and the
   whole wait after Research is about nine times that. Picking the pages adds one ask
   of the embedding model to a run.
-- **Research writes what nobody reads now, for news.** The background and the bridges
-  took about 19 s of the 257 s a run takes without its wait in line. They still serve
-  data stories and stories without a page. Taking them out for the rest is a change
-  of its own, once the drafts hold up.
-- **Not tested**: a story with a note, since the test left them out. One run and one
-  reader.
+- **Research is shorter.** The background and the bridges took about 19 s of the 257 s
+  a run takes without its wait in line, in the user's log. With them gone about 7 %
+  goes, which is worked out and not measured.
+- **Not tested**: a story with a note, one told from a number and one of the user's
+  own, since the test had none. One run and one reader.
 - It was wrong if the user puts as many false statements right as before, or misses
   facts that only the list of facts had. The log says `paged` for each drafting and
   `near` for each research, and the brief keeps the links picked.

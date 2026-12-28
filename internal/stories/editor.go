@@ -70,9 +70,6 @@ type Result struct {
 	// Echoes is how many drafts were left out for sharing phrases with
 	// another of their round, see echoed.
 	Echoes int `json:"echoes"`
-	// Unwanted is how many bridges the user's note kept out of the drafts,
-	// see wanted.
-	Unwanted int `json:"unwanted"`
 	// Explained is how many drafts say what the thing of their story is,
 	// where research found it, see explained.
 	Explained int `json:"explained"`

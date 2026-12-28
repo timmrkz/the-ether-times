@@ -40,22 +40,16 @@ type model struct {
 	check func(user string) string
 	// split splits Tim's note, nil for a model whose split fails.
 	split func(user string) string
-	// bridges finds the bridges of the story, nil for a model that finds
-	// none.
-	bridges func(user string) string
-	// tell writes what the file comes to as a run ends, nil for a model
-	// that writes nothing.
-	tell func(file string) string
+	// maker says whose work the news is as a run ends, nil for a model that
+	// names nobody.
+	maker func(file string) string
 	// tied says why the story happened in one sentence, asked once a page
 	// gave a reason, nil for a model that says none.
 	tied func(user string) string
-	// odds are how sure it is of each bridge, see stories.LookAt, empty for
+	// odds are how sure it is of each wording of the reason, see stories.LookAt, empty for
 	// one that is sure of all.
 	odds string
-	// adds are the odds that each bridge tells more than the core and that it
-	// says the core again, see stories.AddsAsk, empty for bridges that all do.
-	adds string
-	// whose says whose the things in the bridges are, see stories.WhoseAsk, nil
+	// whose says whose the things in the reason are, see stories.WhoseAsk, nil
 	// for a model whose news does not say.
 	whose func(user string) string
 	// short gives the history its short lines, nil for a model that takes
@@ -135,12 +129,12 @@ func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 			return `{"fact":0,"says":""}`, nil
 		}
 		return m.tied(a.User), nil
-	case a.Then == tellAsk:
-		m.asks["tell"]++
-		if m.tell == nil {
-			return `{"background":"What came before.","sides":[],"maker":""}`, nil
+	case a.Then == makerAsk:
+		m.asks["maker"]++
+		if m.maker == nil {
+			return `{"maker":""}`, nil
 		}
-		return m.tell(a.User), nil
+		return m.maker(a.User), nil
 	case strings.HasPrefix(a.System, narrowSystem):
 		m.asks["narrow"]++
 		if m.schemas == nil {
@@ -190,35 +184,20 @@ func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 		}
 		m.asks["split"]++
 		return m.split(a.User), nil
-	case bridgeSystem:
-		if a.Choices != nil {
-			m.asks["odds"]++
-			if m.odds != "" {
-				return m.odds, nil
-			}
-			_, sentences, _ := strings.Cut(a.Schema, `"minItems":`)
-			n := int(sentences[0] - '0')
-			return "[" + strings.TrimSuffix(strings.Repeat("[1,0,0,0],", n), ",") + "]", nil
+	case reasonSystem:
+		m.asks["odds"]++
+		if m.odds != "" {
+			return m.odds, nil
 		}
-		m.asks["bridges"]++
-		if m.bridges == nil {
-			return `{"bridges":[]}`, nil
-		}
-		return m.bridges(a.User), nil
+		_, sentences, _ := strings.Cut(a.Schema, `"minItems":`)
+		n := int(sentences[0] - '0')
+		return "[" + strings.TrimSuffix(strings.Repeat("[1,0,0,0],", n), ",") + "]", nil
 	case stories.WhoseAsk("", nil).System:
 		m.asks["whose"]++
 		if m.whose != nil {
 			return m.whose(a.User), nil
 		}
 		return `{"whose":["` + strings.Repeat(`","`, strings.Count(a.User, "Whose is")-1) + `"]}`, nil
-	case stories.AddsAsk("", nil).System:
-		m.asks["adds"]++
-		if m.adds != "" {
-			return m.adds, nil
-		}
-		_, sentences, _ := strings.Cut(a.Schema, `"minItems":`)
-		n := int(sentences[0] - '0')
-		return "[" + strings.TrimSuffix(strings.Repeat("[1,0],", n), ",") + "]", nil
 	}
 	return "", errors.New("an ask no step makes")
 }
@@ -1168,11 +1147,11 @@ func FuzzARunOnAnyAnswer(f *testing.F) {
 	f.Add(`{"facts":[{"line":1,"answers":[1]}],"links":[{"n":1,"for":[1,99]}],"note":"n"}`,
 		`{"core":"c","background":"b","drop":[1,1,-4],"same":[{"id":1,"as":1},{"id":2,"as":1}],"sides":[{"who":"w","says":"s","facts":[1,2]}]}`,
 		`{"open":[{"question":1,"says":"yes","facts":[1,5],"links":[0,1,999]}],"own":[{"text":"t?","serves":1,"from":1,"guess":"g","links":[-1]}]}`,
-		`{"bridges":[{"fact":1,"tells":"t","thing":"devnet 3","is":"a test network of 9 teams","news":"n","says":"Client teams started devnet 3 on Monday, 40 days before the fork."},{"fact":-1,"tells":"","thing":"","is":"","news":"","says":"Client teams started devnet 3 on Monday."}]}`)
-	f.Add("", "null", "[]", `{"bridges":null}`)
-	f.Fuzz(func(t *testing.T, note, narrow, plan, bridges string) {
+		`{"why":[{"line":1}],"fact":1,"says":"Client teams started devnet 3 on Monday, 40 days before the fork."}`)
+	f.Add("", "null", "[]", `{"why":null,"fact":-1}`)
+	f.Fuzz(func(t *testing.T, note, narrow, plan, reason string) {
 		s, items := story()
-		m := &model{note: func(string) string { return note }, narrow: func(string) string { return narrow }, plan: func(string) string { return plan }, bridges: func(string) string { return bridges }}
+		m := &model{note: func(string) string { return note }, narrow: func(string) string { return narrow }, plan: func(string) string { return plan }, why: func(string) string { return reason }, tied: func(string) string { return reason }}
 		read := pages{"https://github.com/ethereum/pm/issues/1": {Text: "The call agreed devnet 3 starts on Monday.", Links: []string{"https://a.example/1", "::"}}}
 		res, _, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?"}}.Research(context.Background(), s, items)
 		if err != nil {
@@ -1189,7 +1168,7 @@ func FuzzARunOnAnyAnswer(f *testing.F) {
 		listFacts(&held, res.Facts)
 		for _, b := range res.Bridges {
 			if texts[b.Page] == "" || !stories.Stated(b.Words, held.String()) || utf8.RuneCountInString(b.Words) > saysMost {
-				t.Fatalf("the bridge %+v goes to no page read, is too long or states a number no page does", b)
+				t.Fatalf("the reason %+v goes to no page read, is too long or states a number no page does", b)
 			}
 		}
 	})
@@ -1313,7 +1292,7 @@ func TestTheMakerResearchNamesIsKept(t *testing.T) {
 		return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[1]}],"links":[]}`
 	}}
 	for i, maker := range []string{"Ethereum Foundation", ""} {
-		m.tell = func(string) string { return `{"background":"","sides":[],"maker":"` + maker + `"}` }
+		m.maker = func(string) string { return `{"maker":"` + maker + `"}` }
 		run := Run{Model: m.ask, Read: pages{}.read, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return day }}
 		if i == 1 {
 			run.Read = read.read
@@ -1323,8 +1302,8 @@ func TestTheMakerResearchNamesIsKept(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if res.Maker != "Ethereum Foundation" || m.asks["tell"] != i+1 || len(res.Facts) != i+1 {
-			t.Errorf("run %d: maker %q, %d facts, told %d times", i+1, res.Maker, len(res.Facts), m.asks["tell"])
+		if res.Maker != "Ethereum Foundation" || m.asks["maker"] != i+1 || len(res.Facts) != i+1 {
+			t.Errorf("run %d: maker %q, %d facts, asked %d times", i+1, res.Maker, len(res.Facts), m.asks["maker"])
 		}
 		s.Research = &res
 	}
@@ -1778,7 +1757,7 @@ func TestEveryListOfAnAnswerHasAnEnd(t *testing.T) {
 		}
 	}
 	st := &state{res: &store.Research{Questions: []store.Question{{ID: 1, Text: "Who?", State: store.QuestionOpen}}}}
-	for name, schema := range map[string]string{"note": noteSchema(12), "why": whySchema(12), "narrow": narrowSchema(true, 0, 32), "plan": st.askSchema(ownOpen, 8), "tell": tellSchema, "split": splitSchema} {
+	for name, schema := range map[string]string{"note": noteSchema(12), "why": whySchema(12), "narrow": narrowSchema(true, 0, 32), "plan": st.askSchema(ownOpen, 8), "maker": makerSchema, "tied": tiedSchema, "split": splitSchema} {
 		// Without its range the model wrote the id of a fact there.
 		if name == "plan" && !strings.Contains(schema, `"serves":{"type":"integer","minimum":1,"maximum":8}`) {
 			t.Error("the plan may name a research question there is not")
@@ -1945,17 +1924,14 @@ func valueOf(spec *ast.ValueSpec, i int) ast.Expr {
 	return nil
 }
 
-// The model writes the core, the background, the facts and the sides by
-// the numbers of the facts it was shown, in square or round brackets, and
-// a draft copied them as footnotes, report of 16 December 2026. They are
-// kept without them: a side's ids are its Facts.
-func TestTheBackgroundAndSidesKeepNoFactIDs(t *testing.T) {
+// The model writes the core by the numbers of the facts it was shown, in
+// square or round brackets, and a draft copied them as footnotes, report of 16
+// December 2026. It is kept without them.
+func TestTheCoreKeepsNoFactIDs(t *testing.T) {
 	t.Parallel()
 	s, items := story()
 	m := &model{plan: noPlan, narrow: func(user string) string {
 		return strings.Replace(keepAll(user), `"core":"A devnet started"`, `"core":"A devnet started (1, 2)"`, 1)
-	}, tell: func(string) string {
-		return `{"background":"Client teams test a fork on a devnet [1, 2].","sides":[{"who":"Client teams","says":"Devnet 3 runs every change [1].","facts":[1]}],"maker":""}`
 	}, note: func(user string) string {
 		if strings.Contains(user, "Page: https://news.example/devnet") {
 			return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[1]}],"links":[],"note":"a news post"}`
@@ -1967,14 +1943,11 @@ func TestTheBackgroundAndSidesKeepNoFactIDs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Core != "A devnet started" || res.Background != "Client teams test a fork on a devnet." {
-		t.Errorf("core %q, background %q, want them without the fact ids", res.Core, res.Background)
+	if res.Core != "A devnet started" {
+		t.Errorf("core %q, want it without the fact ids", res.Core)
 	}
 	if len(res.Facts) != 1 || res.Facts[0].Words() != "Client teams started devnet 3 on Monday with every change of the fork." {
 		t.Errorf("facts %+v, want the page's own words, with no id", res.Facts)
-	}
-	if len(res.Sides) != 1 || res.Sides[0].Says != "Devnet 3 runs every change." || fmt.Sprint(res.Sides[0].Facts) != "[1]" {
-		t.Errorf("sides %+v, want one without the fact ids in its words, with them in its facts", res.Sides)
 	}
 }
 
@@ -1986,11 +1959,8 @@ func TestTheFileGivesNoDayToAnother(t *testing.T) {
 	it := store.Item{ID: "a", URL: "https://news.example/ondo", Title: "Ondo works with Asset Management One",
 		Text: "On Dec. 23, Ondo Finance announced a memorandum with Asset Management One.", Links: []string{"https://ondo.example/hanwha"}}
 	const wrote, want = "Ondo signed with Asset Management One and Hanwha on December 23.", "Ondo signed with Asset Management One and Hanwha."
-	const right = "Ondo signed with Asset Management One on December 23."
 	m := &model{plan: noPlan, narrow: func(user string) string {
 		return strings.Replace(keepAll(user), `"core":"A devnet started"`, `"core":"`+wrote+`"`, 1)
-	}, tell: func(string) string {
-		return `{"background":"Ondo makes tokens. ` + wrote + `","sides":[{"who":"Ondo","says":"` + wrote + `","facts":[1]},{"who":"The manager","says":"` + right + `","facts":[1]}],"maker":""}`
 	}, note: func(user string) string {
 		_, text, _ := strings.Cut(user, "Text, in numbered lines:\n1. ")
 		text, _, _ = strings.Cut(text, "\n")
@@ -2002,14 +1972,11 @@ func TestTheFileGivesNoDayToAnother(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Core != want || res.Background != "Ondo makes tokens. "+want {
-		t.Errorf("core %q, background %q, want %q in both", res.Core, res.Background, want)
+	if res.Core != want {
+		t.Errorf("core %q, want %q", res.Core, want)
 	}
-	if len(res.Sides) != 2 || res.Sides[0].Says != want || res.Sides[1].Says != right {
-		t.Errorf("sides %+v, want %q and %q", res.Sides, want, right)
-	}
-	if c.Undated < 3 {
-		t.Errorf("%d texts counted, want the core, the background and a side", c.Undated)
+	if c.Undated != 1 {
+		t.Errorf("%d texts counted, want the core", c.Undated)
 	}
 }
 
@@ -2042,8 +2009,8 @@ func TestADataStoryKeepsItsFindingAsItsCore(t *testing.T) {
 	}
 	// Its facts are numbers, and what lies between two of them the model
 	// made up. Nor is one the reason of another, as no page says.
-	if m.asks["bridges"] != 0 || m.asks["tied"] != 0 || !slices.Equal(res.Ran[0].Steps, []store.Step{noReason(res.At)}) {
-		t.Errorf("a data story was asked for its bridges %d times and says %+v", m.asks["bridges"], res.Ran[0].Steps)
+	if m.asks["tied"] != 0 || !slices.Equal(res.Ran[0].Steps, []store.Step{noReason(res.At)}) {
+		t.Errorf("a story no page gives a reason of was asked for it %d times and says %+v", m.asks["tied"], res.Ran[0].Steps)
 	}
 	if res.Core != told || len(cores) == 0 || cores[0] != told {
 		t.Errorf("core %q, the sorting was shown %q, want the finding the headline names, %q", res.Core, cores, told)

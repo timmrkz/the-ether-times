@@ -68,8 +68,7 @@ type toShorten struct {
 }
 
 // shorten gives what the run came to its short lines, all in one ask at its
-// end: the questions of the note, why the story happened and what joins its
-// facts. What has its line already is not asked for again. A question of the
+// end: the questions of the note and why the story happened. What has its line already is not asked for again. A question of the
 // note whose facts answer nothing, though the plan tied them to it, is not
 // found, and the drafts tell none of them as its answer. An answer that does
 // not fit leaves the page's sentence to stand for itself, and c says so.
@@ -159,24 +158,19 @@ func (st *state) toShorten() []toShorten {
 	}
 	for i := range res.Bridges {
 		b := &res.Bridges[i]
-		if b.Short != "" {
+		why, ok := res.Why()
+		if !ok || b.Fact != why.ID || b.Short != "" {
 			continue
 		}
-		question, noted, says := bridgeWords, "", store.Fact{Quote: b.Words}
-		var q *store.Question
-		if b.Reason {
-			question = reasonWords
-			if q = st.reason(); q != nil && q.Asked() {
-				question, noted = q.Text, q.Words
-			} else {
-				q = nil
-			}
-			if why, ok := res.Why(); ok {
-				says = why
-			}
+		question, noted := reasonWords, ""
+		q := st.reason()
+		if q != nil && q.Asked() {
+			question, noted = q.Text, q.Words
+		} else {
+			q = nil
 		}
-		// Each was held to the pages already, so none is taken back here.
-		out = append(out, toShorten{question, noted, []store.Fact{says}, func(asked, answer string, f *store.Fact) {
+		// It was held to the pages already, so it is not taken back here.
+		out = append(out, toShorten{question, noted, []store.Fact{why}, func(asked, answer string, f *store.Fact) {
 			b.Short = answer
 			if q != nil && f != nil {
 				q.Short = store.Short{Asked: shortAsked(q.Text, asked), Answer: answer, Fact: b.Fact}

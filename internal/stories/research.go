@@ -12,26 +12,18 @@ import (
 	"ethertimes/internal/store"
 )
 
-// ResearchFile is the research file of res, see internal/research, as
-// drafting, the fact check and research itself read it: the core, the
-// background, what answers the user's note, why it happened, the facts each
-// with the kind of page behind it, and the sides. Empty when it has no fact. The model's own words in it are read
-// without the fact ids research once wrote into them, which the drafts
-// copied as footnotes, report of 16 December 2026, and without the links
-// of the facts, which they copied too, into a core cut off within one. The
-// kind stands before a fact, where a draft no longer takes it along. A
-// quote is the page's and stays as it is.
+// ResearchFile is the research file of res, see internal/research, as the
+// research of another story reads it, see research.Related, and as the app looks
+// for a chain or a name in it: what the thing is, what answers the user's note,
+// why it happened and the facts, each with the kind of page behind it. Empty
+// when it has no fact. No draft is written from it, see sourcesText. A fact the
+// model once put in words of its own is read without the fact ids it wrote into
+// them. A quote is the page's and stays as it is.
 func ResearchFile(res *store.Research) string {
 	if res == nil || len(given(res)) == 0 {
 		return ""
 	}
 	var w strings.Builder
-	if res.Core != "" {
-		fmt.Fprintf(&w, "Core: %s\n", Uncited(res.Core))
-	}
-	if res.Background != "" {
-		fmt.Fprintf(&w, "Background: %s\n", Uncited(res.Background))
-	}
 	if is := res.Is; is != nil {
 		fmt.Fprintf(&w, "What %s is, as %s: %q\n", is.Name, isFrom(is), is.Words)
 	}
@@ -67,9 +59,6 @@ func ResearchFile(res *store.Research) string {
 		w.WriteString("Facts:\n")
 		writeByBeside(&w, facts)
 	}
-	for _, s := range res.Sides {
-		fmt.Fprintf(&w, "Side of %s: %s\n", s.Who, Uncited(s.Says))
-	}
 	for _, q := range res.Questions {
 		// That no page says why it happened, or answers Tim's note, is not
 		// said here: the drafts told it to the readers. The list of what
@@ -96,8 +85,7 @@ func isFrom(is *store.Is) string {
 }
 
 // whyHead heads the fact that says why the news happened in a research
-// file. The drafts tell it by the first of the story's bridges, see
-// store.Research.Bridges.
+// file.
 const whyHead = "Why it happened, as its pages say it"
 
 // noteHead heads what the sources say on what Tim's note asks. The drafts
@@ -226,36 +214,33 @@ func onlyHeadline(f store.Fact, headline string) bool {
 }
 
 // notedLong is how many letters an answer to a note has at most as a draft
-// is given it, those a bridge may have.
+// is given it.
 const notedLong = 260
 
 // noted is what the sources say on what the note of s asks, for its drafts
-// to tell in place of the story's bridges, one each: a fact that answers
+// to tell, one each: a fact that answers
 // it, the reason research tied to the news where the note asks why it
 // happened, and Ethereum's share where no fact answers. His note is the
 // condition he put on the story. Each question gives one in turn, so no
-// draft is left to a question with many facts, and at most bridgesTold in
-// all, each no longer than a bridge, so the ask fits. Nil where no source answers.
-// paged says the story is read from whole pages, see whole: its reason is then
-// told by the sentence of the page, and not by what the model made of it.
-func noted(s store.Story, paged bool) []store.Bridge {
+// draft is left to a question with many facts, and at most tellsMost in
+// all, each at most notedLong, so the ask fits. Nil where no source answers.
+// The reason is told by the sentence of its page, and not by what the model made
+// of it.
+func noted(s store.Story) []string {
 	r := s.Found()
 	if r == nil {
 		return nil
 	}
-	var by [][]store.Bridge
+	var by [][]string
 	taken := map[int]bool{}
 	for _, q := range r.Questions {
 		if !q.Asked() {
 			continue
 		}
-		var says []store.Bridge
+		var says []string
 		if q.Reason {
-			if i := slices.IndexFunc(r.Bridges, func(b store.Bridge) bool { return b.Reason }); i >= 0 && hasFact(r, q) {
-				says = r.Bridges[i : i+1]
-				if why, ok := r.Why(); ok && paged {
-					says = []store.Bridge{answerOf(why)}
-				}
+			if why, ok := r.Why(); ok {
+				says = []string{answerOf(why)}
 			}
 			by = append(by, says)
 			continue
@@ -268,11 +253,11 @@ func noted(s store.Story, paged bool) []store.Bridge {
 			says = append(says, answerOf(f))
 		}
 		if len(says) == 0 && q.Share != nil && q.Share.Counted() {
-			says = []store.Bridge{{Words: shareSaid(*q.Share), Page: q.Share.Page}}
+			says = []string{shareSaid(*q.Share)}
 		}
 		by = append(by, says)
 	}
-	var out []store.Bridge
+	var out []string
 	for i := 0; ; i++ {
 		n := len(out)
 		for _, says := range by {
@@ -280,20 +265,20 @@ func noted(s store.Story, paged bool) []store.Bridge {
 				out = append(out, says[i])
 			}
 		}
-		if len(out) == n || len(out) >= bridgesTold {
-			return out[:min(len(out), bridgesTold)]
+		if len(out) == n || len(out) >= tellsMost {
+			return out[:min(len(out), tellsMost)]
 		}
 	}
 }
 
 // answerOf is the fact f as an answer to the note, with the sentence before it
 // where both are short enough.
-func answerOf(f store.Fact) store.Bridge {
+func answerOf(f store.Fact) string {
 	words := strings.TrimSpace(f.Before + " " + f.Words())
 	if runes.Len(words) > notedLong {
 		words = cut(f.Words(), notedLong)
 	}
-	return store.Bridge{Words: words, Page: f.Page}
+	return words
 }
 
 // writeFacts writes facts one a line. Each carries the page's own words
@@ -329,15 +314,12 @@ func writeByBeside(w *strings.Builder, facts []store.Fact) {
 
 // given is the facts of res its readers get, without those whose page is about
 // something else, see store.Research.LeftOut: the story's own, and of those of
-// other news the ones on a page a bridge between facts goes to and the ones that answer a
-// question other than why the story happened, see store.Research.Why. The rest stay in the file for the next run, which may find what
+// other news the ones that answer a question other than why the story happened, see store.Research.Why. The rest stay in the file for the next run, which may find what
 // joins them: a sentence that names the story, like "Read next", joins
 // nothing by itself.
 func given(res *store.Research) []store.Fact {
 	return slices.DeleteFunc(slices.Clone(res.Facts), func(f store.Fact) bool {
-		return res.LeftOut(f) || f.Beside != "" &&
-			!slices.ContainsFunc(res.Bridges, func(b store.Bridge) bool { return !b.Reason && b.Page == f.Page }) &&
-			!slices.ContainsFunc(res.Questions, func(q store.Question) bool { return !q.Reason && toldFor(q, f) })
+		return res.LeftOut(f) || f.Beside != "" && !slices.ContainsFunc(res.Questions, func(q store.Question) bool { return !q.Reason && toldFor(q, f) })
 	})
 }
 
@@ -361,40 +343,6 @@ func ByBeside(facts []store.Fact) iter.Seq2[string, []store.Fact] {
 			}
 		}
 	}
-}
-
-// unheardMost is the most items whose own words stand beside a research
-// file, see unheardText.
-const unheardMost = 4
-
-// unheardText is the items of s no fact of its research is from, in their own
-// words, the newest first, for its drafts to read beside the research file.
-// The file stands in for the items it was made of, and a story goes on
-// growing after its research: an item that joined it since, or one the run
-// left unread, reached no draft at all. Launchnodes' drafts of 26 December
-// 2026 were a day old, and none had the 185,305 ETH its newest articles gave.
-// Of 54 stories sent from 17 to 26 December, 11 had such items. Every item
-// beside every research made drafts no better, issue 607, so an item a fact is
-// from stays out. Empty for a data story, whose items are read before its
-// research, see numbersText.
-func unheardText(s store.Story, items map[string]store.Item, names map[int64]Source) string {
-	r := s.Found()
-	if ResearchFile(r) == "" || DataStory(s, items) || onPages(s, items) {
-		return ""
-	}
-	var unheard []string
-	for _, id := range s.Told() {
-		if it, ok := items[id]; ok && it.Kind != "finding" && !it.Forgotten() && !r.Heard(it.URL) {
-			unheard = append(unheard, id)
-		}
-	}
-	if len(unheard) == 0 {
-		return ""
-	}
-	slices.SortStableFunc(unheard, func(a, b string) int { return items[b].At.Compare(items[a].At) })
-	unheard = unheard[:min(len(unheard), unheardMost)]
-	return "\nItems of the story the research has nothing from, the newest first, whose words are as good:\n\n" +
-		storyText(store.Story{Items: unheard}, items, names, reach{item: drafted(len(s.Told())).item, linked: linkedWords, dated: true})
 }
 
 // grownLeast is the fewest items new to its research that make a story one
@@ -432,64 +380,6 @@ func Outgrown(s *store.Story, item func(id string) *store.Item) bool {
 func Tended(s *store.Story) bool {
 	shown := s.Shown()
 	return len(s.Worded()) > 0 || len(shown) > 0 && s.Picked != shown[0]
-}
-
-// ownText is what a story of Tim's own is written from and checked
-// against: said, that it has no items, and the story's research file
-// once research found a fact, as Tim asked on 17 December 2026, when
-// Research on a story of his own drafted nothing from it.
-func ownText(s store.Story, items map[string]store.Item, names map[int64]Source, said string) string {
-	if ResearchFile(s.Found()) == "" {
-		return said
-	}
-	text, _ := sourcesText(s, items, names)
-	return said + "\n" + text
-}
-
-// sourcesText is what a draft is written from and checked against: the
-// story's own pages whole where research read them, see pagesText, or else its
-// research file once research found a fact, which holds what
-// its items say and the pages behind them, or else its items. What an item
-// says that no fact is from is not in it: DraftAsk adds that, see
-// unheardText, and the fact check reads every item by itself. A story's
-// findings, the numbers a dashboard shows, are read before the research,
-// and in place of the items of a data story, see numbersText, which
-// says what of them gives way beside a research file so the ask fits. A
-// hack's end on the chains its items name, see hackText, and those of news
-// of a part of the industry on Ethereum's share of it, see shareText.
-func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Source) (string, []yield) {
-	if onPages(s, items) {
-		text, rest := pagesText(s, items, names, true)
-		return text + hackText(s, items) + shareText(s) + latestText(s), rest
-	}
-	found := s.Found()
-	data := DataStory(s, items)
-	if found != nil && data {
-		// A data story is told from its findings, not from the core
-		// research wrote: the core research wrote for Weighted Pool
-		// AMM's rise of 235 % was the whole chain's fall of 48 %, and 3
-		// of its 4 drafts told other numbers, report of 18 December
-		// 2026, issue 264. Which of its findings tells it is the
-		// model's to choose, see numbersRule, so no core names one.
-		told := *found
-		told.Core = ""
-		found = &told
-	}
-	if found != nil && found.Is != nil && isOf(s) == nil {
-		told := *found
-		told.Is = nil
-		found = &told
-	}
-	if file := ResearchFile(found); file != "" {
-		numbers, rest := numbersText(s, items, names, true)
-		return numbers + "The story's research, each fact with the kind of page that states it. Write only what it states, and never the kind. " +
-			"A fact from an earlier brief is what readers were told already: lead with what is new, and use it only as background:\n\n" + file + hackText(s, items) + shareText(s) + latestText(s), rest
-	}
-	if data {
-		numbers, _ := numbersText(s, items, names, false)
-		return numbers, nil
-	}
-	return "The story's items:\n\n" + storyText(s, items, names, drafted(len(s.Told()))) + hackText(s, items) + shareText(s) + latestText(s), nil
 }
 
 // numbersRule is what the drafting of a data story, every item a
@@ -604,16 +494,16 @@ func whoText(s store.Story) string {
 	return ""
 }
 
-// movers is whoText as bridges, one for each who moved the number, so a draft
+// movers is whoText by its lines, one for each who moved the number, so a draft
 // is given one to tell, see moverRule.
-func movers(s store.Story) []store.Bridge {
+func movers(s store.Story) []string {
 	found := s.Found()
 	if found == nil || found.Who == "" {
 		return nil
 	}
-	var out []store.Bridge
+	var out []string
 	for line := range strings.Lines(found.Who) {
-		out = append(out, store.Bridge{Words: strings.TrimSpace(line)})
+		out = append(out, strings.TrimSpace(line))
 	}
 	return out
 }

@@ -191,4 +191,4 @@ was slow.
 Eight past stories were drafted from the research as before, from their pages
 whole, each draft from one page and each sentence from one sentence. The second
 way made 3 false drafts of 32 where the first made 17, so it went into the app and
-the test out. See [its record](2026-12-28-news-is-written-from-its-pages.md).
+the test out. See [its record](2026-12-28-a-story-is-written-from-its-pages.md).

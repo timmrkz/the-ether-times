@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"ethertimes/engine/trace"
 	"ethertimes/internal/store"
@@ -237,8 +236,7 @@ type sorted struct {
 // narrow sorts the pool of new facts into the file. The model answers
 // only what changes: the facts that leave and the new ones that repeat
 // another. It no longer writes the file's facts out again
-// each turn, about 1,000 tokens, issue 188, nor the background and the
-// sides, which only the end of the run reads, see tell. It is told how many facts
+// each turn, about 1,000 tokens, issue 188. It is told how many facts
 // the file holds and how many it has to drop at least, and may drop
 // more, but never a fact the file needs while there is room for it. When it
 // drops too few the app cuts, see cutFirst. A fact
@@ -295,11 +293,6 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 	for _, ids := range answers {
 		for _, id := range ids {
 			needed[id] = true
-		}
-	}
-	for _, side := range st.res.Sides {
-		for _, id := range side.Facts {
-			needed[id] = !beside[id] || needed[id]
 		}
 	}
 	for _, f := range all {
@@ -415,7 +408,7 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 	switch {
 	case core && unfit:
 		// The next sorting writes it. Until then the story is what its
-		// headline says, so the drafts and the bridges know it.
+		// headline says.
 		st.res.Core = cmp.Or(st.res.Core, oneLine(st.headline, 400))
 	case core:
 		// The model numbers its text by the facts it was shown, "[6, 15]"
@@ -423,7 +416,6 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 		// report of 16 December 2026.
 		st.res.Core, st.cored = st.undated(oneLine(stories.Uncited(got.Core), 400)), true
 	}
-	st.res.Untold = true
 	return sorted{added: added, dropped: len(drop), cut: cut, unfit: unfit}, nil
 }
 
@@ -510,87 +502,44 @@ func (st *state) backs(facts []store.Fact, answers map[int][]int) [][]int {
 	return out
 }
 
-// told is what is written from the whole file, for the drafts and the
-// look for the bridges.
-type told struct {
-	Background string `json:"background"`
-	Sides      []struct {
-		Who   string `json:"who"`
-		Says  string `json:"says"`
-		Facts []int  `json:"facts"`
-	} `json:"sides"`
+// madeBy is the answer to makerAsk.
+type madeBy struct {
 	Maker string `json:"maker"`
 }
 
-// tellAsk comes after the file as the last turn's check read it, as the
+// makerAsk comes after the file as the last turn's check read it, as the
 // ask's Then, so the file is not read twice.
-const tellAsk = `Now write what the file comes to, for a brief about Ethereum whose readers do not follow it every day.
-Background is what a newcomer needs to follow the story, from the story's facts only. Sides are who sees it how, each with the ids of the facts behind it in facts. Facts of other news stand beside the story, each group under the sentence that joins it: they are in neither, and never a reason for the story's news. The background and what a side says are plain words, with no fact ids in them, in no kind of bracket. Maker is the team, company or project whose own work the news is, by its name as the facts give it, empty when the facts do not name one.`
+const makerAsk = `Maker is the team, company or project whose own work the news is, by its name as the facts give it, empty when the facts do not name one.`
 
-const tellSchema = `{"type":"object","properties":{"background":{"type":"string"},"sides":{"type":"array","maxItems":4,"items":{"type":"object","properties":{"who":{"type":"string"},"says":{"type":"string"},"facts":{"type":"array","maxItems":30,"items":{"type":"integer"}}},"required":["who","says","facts"]}},"maker":{"type":"string"}},"required":["background","sides","maker"]}`
+const makerSchema = `{"type":"object","properties":{"maker":{"type":"string"}},"required":["maker"]}`
 
-// tell writes the background, the sides and whose work the news is, once,
-// from the facts the run ends with. Until 25 December 2026 every sorting
-// wrote them, and each threw away what the one before wrote: that was
-// most of what a sorting wrote. A run whose facts are as they were keeps
-// what there is, and so does an answer that does not fit, which c says.
-func (r Run) tell(ctx context.Context, st *state, c *Counts) error {
-	if r.Apart != nil || st.res.ToTell() {
-		r.doing(StepSorting, "")
-	}
-	if err := r.apart(ctx, st, c); err != nil {
-		return err
-	}
-	if !st.res.ToTell() {
-		if st.res.Untold {
-			// Every fact is of something else, so there is nothing to tell from.
-			st.res.Untold, st.res.Background, st.res.Sides = false, "", nil
-		}
+// maker asks whose work the news is, once, from the facts the run ends with, for
+// Find sources, see store.Research.Maker. A run that found nothing new keeps
+// what there is, and so does an answer that does not fit, which c says. Until 28
+// December 2026 a background and the sides were written with it, which the drafts
+// were made from, and what those had wrong the drafts did too.
+func (r Run) maker(ctx context.Context, st *state, c *Counts) error {
+	of := slices.DeleteFunc(slices.Clone(st.res.Facts), st.res.LeftOut)
+	if len(of) == 0 || c.Facts == 0 && st.res.Maker != "" {
 		return nil
 	}
 	read := cmp.Or(st.checked, st.toCheck())
-	if slices.ContainsFunc(st.res.Facts, st.res.LeftOut) {
-		// What was told before was told from them too.
-		st.res.Background, st.res.Sides = "", nil
-		read = st.fileOf(slices.DeleteFunc(slices.Clone(st.res.Facts), st.res.LeftOut))
+	if len(of) < len(st.res.Facts) {
+		read = st.fileOf(of)
 	}
-	got, err := ask[told](ctx, r.Model, "what the file comes to", stories.Ask{System: checkSystem, User: read, Then: tellAsk, Schema: tellSchema, MaxTokens: 1000})
+	got, err := ask[madeBy](ctx, r.Model, "whose work the news is", stories.Ask{System: checkSystem, User: read, Then: makerAsk, Schema: makerSchema, MaxTokens: 60})
 	if errors.Is(err, ErrNoFit) {
-		c.TellFailed = true
-		saidBackground(st.res, r.now(), false)
+		c.MakerFailed = true
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	background := st.undated(oneLine(stories.Uncited(got.Background), 1500))
-	if background != "" {
-		st.res.Untold, st.res.Background = false, background
-	} else {
-		// An empty one is none: the drafts would be without it, unsaid.
-		c.TellFailed = true
-	}
-	saidBackground(st.res, r.now(), background != "")
 	if maker := oneLine(got.Maker, 100); maker != "" {
 		st.res.Maker = maker
 	}
-	st.res.Sides = nil
-	for _, s := range got.Sides {
-		var ids []int
-		for _, id := range s.Facts {
-			if slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == id && f.Beside == "" }) {
-				ids = append(ids, id)
-			}
-		}
-		if len(ids) > 0 && strings.TrimSpace(s.Who) != "" {
-			st.res.Sides = append(st.res.Sides, store.Side{Who: oneLine(s.Who, 100), Says: st.undated(oneLine(stories.Uncited(s.Says), 400)), Facts: ids})
-		}
-	}
 	return nil
 }
-
-// backgroundWords is what the background is, in the history of research.
-const backgroundWords = "Background for a newcomer"
 
 // Apart is Run.Apart for s, a story of a brief of items, by the points embed
 // gives. note is its note as it stands by then.
@@ -611,7 +560,8 @@ func Near(embed stories.Embed, items []store.Item, s store.Story) func(context.C
 
 // near picks the pages the drafts read whole, see Run.Near, of all that the
 // runs of the story read. Where the embedding model gives nothing those picked
-// before stay. Its error is that of a run that was stopped.
+// before stay, and Write picks again. Its error is that of a run that was
+// stopped.
 func (r Run) near(ctx context.Context, st *state, c *Counts) error {
 	if r.Near == nil || r.Pages == nil {
 		return nil
@@ -619,8 +569,14 @@ func (r Run) near(ctx context.Context, st *state, c *Counts) error {
 	ctx, step := trace.Start(ctx, "pick the pages to write from")
 	// A page that never names whom the story is of tells of another, however
 	// close it lies: two groups robbed with the same trick, see
-	// stories.LentOf.
+	// stories.LentOf. A dashboard is a page of numbers of many things, cut off
+	// after the first of them. Its number reaches the drafts as a finding, with
+	// what it is of. By closeness alone a story told from a number got little
+	// else than more dashboards.
 	about := slices.DeleteFunc(slices.Clone(r.Pages()), func(p store.ResearchPage) bool {
+		if KindOf(p.Link) == KindDashboard {
+			return true
+		}
 		missing, ok := st.unnamed[p.Link]
 		if !ok {
 			missing = st.neverNamed(p.Link, Page{Title: p.Title, Text: p.Text})
@@ -628,11 +584,10 @@ func (r Run) near(ctx context.Context, st *state, c *Counts) error {
 		return len(missing) > 0
 	})
 	links, err := r.Near(ctx, about)
-	// A story with nothing to measure by, like one told from numbers, is no
-	// failure.
-	unmeasured := errors.Is(err, stories.ErrUnmeasured)
-	if unmeasured {
-		err = nil
+	// A story with nothing to measure by, like one of a brief of few items,
+	// keeps those picked before, and that is no failure.
+	if errors.Is(err, stories.ErrUnmeasured) {
+		links, err = st.res.NewsPages, nil
 	}
 	step.End(err)
 	switch {
@@ -640,7 +595,7 @@ func (r Run) near(ctx context.Context, st *state, c *Counts) error {
 		return ctx.Err()
 	case err != nil:
 		c.NearFailed = true
-	case !unmeasured:
+	default:
 		st.res.NewsPages, st.res.NewsPicked = links, true
 	}
 	c.Near = len(st.res.NewsPages)
@@ -664,11 +619,6 @@ func (r Run) apart(ctx context.Context, st *state, c *Counts) error {
 		c.ApartFailed = !c.Unmeasured
 		return nil
 	}
-	// A background told from facts that are left out now, or without some that
-	// are back, is written again: in a file older than this look too.
-	if !slices.EqualFunc(marked.Facts, st.res.Facts, func(a, b store.Fact) bool { return a.Apart == b.Apart }) {
-		marked.Untold = true
-	}
 	*st.res = marked
 	for _, f := range marked.Facts {
 		if f.Apart {
@@ -680,7 +630,7 @@ func (r Run) apart(ctx context.Context, st *state, c *Counts) error {
 
 // unanswered sets the questions of the note whose every answer the drafts do
 // without back to not found, so the next run looks for them again. It is asked
-// once the bridges are found, since a page one goes to is left out no longer.
+// once the reason is found, since its page is left out no longer.
 func (st *state) unanswered() {
 	for i := range st.res.Questions {
 		q := &st.res.Questions[i]
@@ -691,32 +641,18 @@ func (st *state) unanswered() {
 	}
 }
 
-// saidBackground puts on the last run of res that its background could not
-// be written, and where it says so already, that it now is. One written at
-// once is no news.
-func saidBackground(res *store.Research, at time.Time, written bool) {
-	if len(res.Ran) == 0 {
-		return
+// Pick gives found, what research found of s, whose items are items, with the
+// pages its drafts read whole, for a Write on a story whose last run was stopped
+// before it picked them, and with the facts of other matters marked.
+func (r Run) Pick(ctx context.Context, s store.Story, items []store.Item, found store.Research) (store.Research, Counts, error) {
+	res := clone(found)
+	st := newState(&res, s, items, questionsOf(r.Questions, s, items), nil)
+	var c Counts
+	if err := r.apart(ctx, st, &c); err != nil {
+		return found, c, err
 	}
-	ran := &res.Ran[len(res.Ran)-1]
-	step := store.Step{What: store.StepBackground, Words: backgroundWords, Failed: !written, At: at}
-	if written {
-		if !slices.ContainsFunc(ran.Steps, func(s store.Step) bool { return s.What == store.StepBackground }) {
-			return
-		}
-		step.Found, step.Short, step.Answer = true, "Written", res.Background
-	}
-	ran.Steps = append(ran.Steps, step)
-}
-
-// Tell gives found with its background, its sides and its maker written
-// from the facts it has, for a Write on a story whose research was stopped
-// before it wrote them. c.TellFailed says no answer of the model did, and
-// found then only says so on its last run, see saidBackground.
-func (r Run) Tell(ctx context.Context, found store.Research) (told store.Research, c Counts, err error) {
-	told = clone(found)
-	err = r.tell(ctx, &state{res: &told}, &c)
-	return told, c, err
+	err := r.near(ctx, st, &c)
+	return res, c, err
 }
 
 // listFacts writes facts a line each by its id, those of other news after
@@ -837,12 +773,6 @@ const maxShownLeads = 40
 func (st *state) file(w *strings.Builder) {
 	if st.res.Core != "" {
 		fmt.Fprintf(w, "Core: %s\n", stories.Uncited(st.res.Core))
-	}
-	if st.res.Background != "" {
-		fmt.Fprintf(w, "Background: %s\n", stories.Uncited(st.res.Background))
-	}
-	for _, s := range st.res.Sides {
-		fmt.Fprintf(w, "Side of %s: %s\n", s.Who, stories.Uncited(s.Says))
 	}
 }
 

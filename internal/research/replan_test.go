@@ -16,7 +16,7 @@ import (
 func researched() (store.Story, []store.Item) {
 	s, items := story()
 	s.Research = &store.Research{
-		Core: "Devnet 3 starts", Background: "A devnet is a trial.", Turns: 3,
+		Core: "Devnet 3 starts", Turns: 3,
 		Facts: []store.Fact{
 			{ID: 1, Quote: "Client teams started devnet 3 on Monday", Page: items[0].URL, Kind: "news"},
 			{ID: 2, Quote: "Nethermind joined devnet 3 first", Page: "https://news.example/first", Kind: "news"},

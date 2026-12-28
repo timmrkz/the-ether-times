@@ -10,71 +10,29 @@ import (
 	"ethertimes/internal/store"
 )
 
-// A story research found facts for is drafted from its research file, not
-// from its items: the file holds what they say and the pages behind them.
-// The check reads the items too, since the file's core, which it is not
-// told, may have a fact of theirs that no quote of the file has.
-func TestAResearchedStoryIsDraftedFromItsFile(t *testing.T) {
-	t.Parallel()
-	items := map[string]store.Item{"a": {ID: "a", URL: "https://news.example/1", Kind: "article", Text: "A retelling of the fork."}}
-	s := store.Story{ID: "s", Items: []string{"a"}}
-	day := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
-	if a := DraftAsk(s, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil); !strings.Contains(a.User, "A retelling of the fork.") {
-		t.Fatalf("a story with no research is not drafted from its items: %q", a.User)
-	}
-	s.Research = &store.Research{Core: "The fork is set", Facts: []store.Fact{{ID: 1, Says: "The fork lands on 26 January", Page: "https://github.com/ethereum/pm/issues/1", Kind: "repository"},
-		{ID: 2, Says: "The fork is near", Page: "https://news.example/1", Kind: "news"}}}
-	for _, c := range []struct {
-		ask   Ask
-		items bool
-	}{
-		{DraftAsk(s, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil), false},
-		{BackedCheck(s, nil, items, nil, "", nil).lookAsk(), true},
-	} {
-		if !strings.Contains(c.ask.User, "- (repository) The fork lands on 26 January") || strings.Contains(c.ask.User, "A retelling") != c.items {
-			t.Errorf("asked %q, want the research file, and the items: %v", c.ask.User, c.items)
-		}
-	}
-}
-
-// A story grows after its research. An item no fact of the file is from is
-// drafted from in its own words, dated, the newest first and at most four, one
-// the file has a fact of never twice, under any of its links.
-func TestAnItemResearchHasNothingFromIsDraftedInItsOwnWords(t *testing.T) {
+// A story grows after its research. Every item is drafted from in its own words,
+// dated, and one told beside another's news never is.
+func TestAnItemTheResearchNeverMetIsDraftedFrom(t *testing.T) {
 	t.Parallel()
 	day := time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
 	items := map[string]store.Item{
-		"read":    {ID: "read", URL: "https://www.news.example/read/?utm_source=x", At: day, Kind: "article", Text: "The operator leaves the pool."},
-		"other":   {ID: "other", URL: "https://news.example/other", At: day, Kind: "article", Text: "A bridge opened elsewhere."},
-		"number":  {ID: "number", URL: "https://news.example/number", At: day, Kind: "finding", Text: "Deposits up 5 % in a week."},
-		"oldest":  {ID: "oldest", URL: "https://news.example/0", At: day.Add(-time.Hour), Kind: "article", Text: "The first of five."},
-		"second":  {ID: "second", URL: "https://news.example/2", At: day.Add(2 * time.Hour), Kind: "article", Text: "The second of five."},
-		"third":   {ID: "third", URL: "https://news.example/3", At: day.Add(3 * time.Hour), Kind: "article", Text: "The third of five."},
-		"fourth":  {ID: "fourth", URL: "https://news.example/4", At: day.Add(4 * time.Hour), Kind: "article", Text: "The fourth of five."},
-		"nowhere": {ID: "nowhere", At: day.Add(24 * time.Hour), Kind: "post", Text: "1,200 validators are out."},
+		"read":  {ID: "read", URL: "https://www.news.example/read/?utm_source=x", At: day, Kind: "article", Text: "The operator leaves the pool."},
+		"other": {ID: "other", URL: "https://news.example/other", At: day, Kind: "article", Text: "A bridge opened elsewhere."},
+		"late":  {ID: "late", At: day.Add(24 * time.Hour), Kind: "post", Text: "1,200 validators are out."},
 	}
-	s := store.Story{ID: "s", Items: []string{"read", "other", "number", "oldest", "second", "third", "fourth", "nowhere"}, Beside: []string{"other"},
+	s := store.Story{ID: "s", Items: []string{"read", "other", "late"}, Beside: []string{"other"},
 		Research: &store.Research{Facts: []store.Fact{{ID: 1, Says: "The operator is leaving", Page: "https://news.example/read", Kind: "news"}}}}
-	got := DraftAsk(s, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil)
-	last := -1
-	for _, want := range []string{"- (news) The operator is leaving", "a post of 27 December 2026: 1,200 validators are out.", "The fourth of five.", "The third of five.", "The second of five."} {
-		at := strings.Index(got.User, want)
-		if at <= last {
-			t.Errorf("%q stands at %d, after %d, want them in this order in %q", want, at, last, got.User)
+	for _, note := range []string{"", "Say how many."} {
+		got := DraftAsk(s, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, note, nil)
+		for text, want := range map[string]bool{"The operator leaves the pool.": true, "a post of 27 December 2026: 1,200 validators are out.": true, "A bridge opened elsewhere.": false, "The operator is leaving": false} {
+			if strings.Contains(got.User, text) != want {
+				t.Errorf("with the note %q the drafts read %q %v, want %v", note, text, !want, want)
+			}
 		}
-		last = at
-	}
-	for _, not := range []string{"The operator leaves the pool.", "A bridge opened elsewhere.", "The first of five."} {
-		if strings.Contains(got.User, not) {
-			t.Errorf("the drafts read %q", not)
+		// A number only such an item has is one a source states.
+		if marks := got.unstated(store.Draft{Headline: "Validators leave", Blurb: "1,200 validators are out."}); marks != "" {
+			t.Errorf("%q is marked, though an item says it", marks)
 		}
-	}
-	// A number only such an item has is one a source states.
-	if marks := got.unstated(store.Draft{Headline: "Validators leave", Blurb: "1,200 validators are out."}); marks != "" {
-		t.Errorf("%q is marked, though an item says it", marks)
-	}
-	if again := DraftAsk(s, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "Say how many.", nil); !strings.Contains(again.User, "1,200 validators are out.") {
-		t.Errorf("Write with a note leaves it out: %q", again.User)
 	}
 }
 
@@ -133,25 +91,18 @@ func TestAStoryOutgrowsItsResearch(t *testing.T) {
 	}
 }
 
-// Research saved before its background and sides were kept free of fact
-// ids is drafted without them: the facts are listed with no numbers, so
-// "[2, 8]" points to nothing and the drafts copied it as footnotes,
-// report of 16 December 2026.
+// Research saved before its facts were kept free of fact ids is read without
+// them: the facts are listed with no numbers, so "[2, 8]" points
+// to nothing and the drafts copied it as footnotes, report of 16 December 2026.
 func TestTheResearchFileHasNoFactIDs(t *testing.T) {
 	t.Parallel()
 	file := ResearchFile(&store.Research{
-		Core:       "Old PoolTogether Pods were drained (1, 7, 16).",
-		Background: "PoolTogether runs prize games [2, 8, 10].",
-		Facts:      []store.Fact{{ID: 6, Says: "$157,000 was stolen (15)", Quote: "about $157,000 stolen (2)", Page: "https://defillama.com/hacks", Kind: "dashboard"}},
-		Sides:      []store.Side{{Who: "The protocol", Says: "Only old Pods were hit [7, 16].", Facts: []int{7, 16}}},
+		Facts: []store.Fact{{ID: 6, Says: "$157,000 was stolen (15)", Quote: "about $157,000 stolen (2)", Page: "https://defillama.com/hacks", Kind: "dashboard"}},
 	})
 	for _, want := range []string{
-		"Core: Old PoolTogether Pods were drained.\n",
-		"Background: PoolTogether runs prize games.\n",
 		"- (dashboard) $157,000 was stolen\n",
 		// A quote is the page's own words, never changed.
 		`The page: "about $157,000 stolen (2)"`,
-		"Side of The protocol: Only old Pods were hit.\n",
 	} {
 		if !strings.Contains(file, want) {
 			t.Errorf("file %q, want %q in it", file, want)
@@ -174,8 +125,8 @@ func TestAFactOfOnlyThePagesWordsIsDraftedAsAQuote(t *testing.T) {
 
 // A data story is drafted and checked from all its findings, each with
 // the day of its numbers, those of the place its headline names first,
-// each the one that stands out most first, and from no core research
-// wrote. Which change tells the story is the model's to choose, as Tim
+// each the one that stands out most first, and from no core and no fact of
+// research, whose pages it is given instead. Which change tells the story is the model's to choose, as Tim
 // asked on 19 December 2026. Weighted Pool AMM's research had the whole
 // chain's fall of 48 % as its core, and 3 of its 4 drafts led with
 // Uniswap, Frax or the chain, report of 18 December 2026, issue 264. Its
@@ -200,7 +151,6 @@ func TestADataStoryIsDraftedFromAllItsFindings(t *testing.T) {
 			"1. defillama.com, a finding of 17 December 2026: ", "+235 %",
 			"2. defillama.com, a finding of 18 December 2026: ", "+40 %",
 			"3. defillama.com, a finding of 18 December 2026: ", "-53 %",
-			") Uniswap was a top loser",
 		} {
 			i := strings.Index(a.User, want)
 			if i <= at {
@@ -208,10 +158,10 @@ func TestADataStoryIsDraftedFromAllItsFindings(t *testing.T) {
 			}
 			at = i
 		}
-		return !strings.Contains(a.User, "Core:") && !strings.Contains(a.User, "48 %")
+		return !strings.Contains(a.User, "Core:") && !strings.Contains(a.User, "48 %") && !strings.Contains(a.User, "top loser")
 	}
 	if a := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 60, day, items, nil, "", nil); !inOrder(a) || !strings.Contains(a.User, numbersRule) {
-		t.Errorf("the drafting was not given every finding, the headline's place and the one that stands out most first, before the research and with no core:\n%s", a.User)
+		t.Errorf("the drafting was not given every finding, the headline's place and the one that stands out most first, with nothing research wrote:\n%s", a.User)
 	}
 	if b := BackedCheck(s, nil, items, nil, "", nil).lookAsk(); !inOrder(b) || strings.Contains(b.User, numbersRule) {
 		t.Errorf("the fact check was not given every finding in the drafting's order:\n%s", b.User)
@@ -255,15 +205,13 @@ func TestADataStoryIsToldFromTheNewestFindingOfItsHeadlinesPlace(t *testing.T) {
 	}
 }
 
-// A researched story with a finding is drafted and checked from its
-// findings beside its research file, and the drafting of a data story is
-// told to say the change one of them states. Research reads the
-// dashboard as it stands and keeps no change of a week: from the
-// research file alone, none of BOB's 8 drafts had its 83 % fall, report
-// of 17 December 2026. A data story with no research is drafted from its
-// findings alone, and a researched story of news alone still reads only
-// its file.
-func TestADataStoryIsDraftedFromItsNumbersBesideItsResearch(t *testing.T) {
+// A story with a dashboard's number is drafted and checked from it and from the
+// pages that tell of it, whole, whether it is a data story, which is told to say
+// the change one of its findings states, or news with a finding in it.
+// Research reads the dashboard as it stands and keeps no change of a week: from
+// what it wrote alone, none of BOB's 8 drafts had its 83 % fall, report of 17
+// December 2026.
+func TestAStoryWithANumberIsDraftedFromItAndItsPages(t *testing.T) {
 	t.Parallel()
 	day := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
 	older := "Weekly operations on BOB was 21,040 on 12 December 2026. A week before: 79,300, -73 %."
@@ -273,41 +221,38 @@ func TestADataStoryIsDraftedFromItsNumbersBesideItsResearch(t *testing.T) {
 		"f": {ID: "f", URL: "https://ethbeat.org/scaling/projects/bob", Kind: "finding", At: day, Title: "Weekly operations on BOB down 83 % in a week", Text: finding},
 		"n": {ID: "n", URL: "https://news.example/bob", Kind: "article", Text: "A retelling of BOB's gateway."},
 	}
-	research := &store.Research{Facts: []store.Fact{{ID: 1, Says: "BOB is an OP Stack rollup.", Page: "https://l2beat.com/scaling/projects/bob", Kind: "dashboard"},
-		{ID: 2, Says: "BOB has a gateway.", Page: "https://news.example/bob", Kind: "news"}}}
-	numbersThenFile := func(a Ask, wants ...string) bool {
-		at := -1
-		for _, want := range append(wants, "- (dashboard) BOB is an OP Stack rollup.") {
-			i := strings.Index(a.User, want)
-			if i <= at {
-				return false
+	const docs, says = "https://docs.bob.example/", "BOB is an OP Stack rollup."
+	pages := []store.ResearchPage{keptPage(store.PageLink(docs), "What BOB is", says)}
+	research := &store.Research{NewsPicked: true, NewsPages: []string{store.PageLink(docs)}, Facts: []store.Fact{{ID: 1, Says: "BOB has a gateway.", Page: "https://news.example/bob", Kind: "news"}}}
+	for name, c := range map[string]struct {
+		ids      []string
+		research *store.Research
+		inOrder  []string
+		data     bool
+	}{
+		"a data story":              {[]string{"o", "f"}, research, []string{finding, older, says}, true},
+		"a data story not research": {[]string{"f"}, nil, []string{"1. ethbeat.org, a finding of 17 December 2026: ", finding}, true},
+		"news with a finding":       {[]string{"n", "f"}, research, []string{"A retelling of BOB's gateway.", finding, says}, false},
+	} {
+		s, read := whole(store.Story{ID: "d", Items: c.ids, Research: c.research}, items, pages, nil)
+		draft := DraftAsk(s, "Brief.", "Style.", "", Angles[:2], 40, day, read, nil, "", nil).User
+		check := BackedCheck(s, nil, read, nil, "", nil).lookAsk().User
+		for reader, text := range map[string]string{"drafting": draft, "check": check} {
+			at := -1
+			for _, want := range c.inOrder {
+				i := strings.Index(text, want)
+				if i <= at {
+					t.Errorf("%s: the %s does not read %q in its place:\n%s", name, reader, want, text)
+				}
+				at = i
 			}
-			at = i
+			if strings.Contains(text, "BOB has a gateway.") {
+				t.Errorf("%s: the %s reads what research wrote", name, reader)
+			}
 		}
-		return !strings.Contains(a.User, "A retelling")
-	}
-
-	data := store.Story{ID: "d", Items: []string{"o", "f"}, Research: research}
-	if a := DraftAsk(data, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil); !numbersThenFile(a, finding, older) || !strings.Contains(a.User, numbersRule) {
-		t.Errorf("a researched data story was not drafted from its findings, the newest first, then its research file, told to say a change:\n%s", a.User)
-	}
-	if a := BackedCheck(data, nil, items, nil, "", nil).lookAsk(); !numbersThenFile(a, finding, older) || strings.Contains(a.User, numbersRule) {
-		t.Errorf("a researched data story was not checked against its findings and research file alone:\n%s", a.User)
-	}
-
-	unresearched := store.Story{ID: "u", Items: []string{"f"}}
-	if a := DraftAsk(unresearched, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil); !strings.Contains(a.User, "1. ethbeat.org, a finding of 17 December 2026: ") || !strings.Contains(a.User, finding) || !strings.Contains(a.User, numbersRule) {
-		t.Errorf("a data story with no research was not drafted from its finding and its day, told to say its numbers:\n%s", a.User)
-	}
-
-	grouped := store.Story{ID: "g", Items: []string{"f", "n"}, Research: research}
-	if a := DraftAsk(grouped, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil); !numbersThenFile(a, finding) || strings.Contains(a.User, numbersRule) {
-		t.Errorf("a researched story of news with a finding in it was not drafted from the finding beside its research, untold to lead with it:\n%s", a.User)
-	}
-
-	news := store.Story{ID: "n", Items: []string{"n"}, Research: research}
-	if a := DraftAsk(news, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil); strings.Contains(a.User, numbersRule) || strings.Contains(a.User, "A retelling") || strings.Contains(a.User, "The story's numbers") {
-		t.Errorf("a researched story of news alone read more than its research file:\n%s", a.User)
+		if strings.Contains(draft, numbersRule) != c.data || strings.Contains(check, numbersRule) {
+			t.Errorf("%s: told to say its change %v, want %v, and the check never", name, strings.Contains(draft, numbersRule), c.data)
+		}
 	}
 }
 
@@ -385,15 +330,14 @@ func TestADraftIsWrittenFromWhoMovedTheNumber(t *testing.T) {
 }
 
 // Each draft of a number has one who moved it to tell, once, in a blurb of one
-// piece, beside the reason and what answers the note. What the thing is
-// and any other bridge leave it the place, and no angle asks for a record. Told
+// piece, beside what answers the note. What the thing is leaves it the
+// place, and no angle asks for a record. Told
 // in words alone, half the drafts of the user's test of 28 December 2026 named
 // nobody.
 func TestEachDraftIsGivenOneWhoMovedTheNumber(t *testing.T) {
 	t.Parallel()
 	const first, second = "The account 0xde36…e537 sent about 12,000 transactions.", "The account 0xacc8…2a0e sent about 10,000 transactions."
 	reason := store.Bridge{Words: "A campaign began, so more was sent.", Page: "https://a.example", Reason: true, Fact: 1}
-	other := store.Bridge{Words: "The rollup settles on Ethereum.", Page: "https://a.example"}
 	facts := []store.Fact{{ID: 1, Quote: "A campaign began on Monday.", Page: "https://a.example"}}
 	is := &store.Is{Name: "ZKsync Era", Words: "A rollup of Ethereum.", Page: "https://a.example"}
 	const note = "What began?"
@@ -405,25 +349,21 @@ func TestEachDraftIsGivenOneWhoMovedTheNumber(t *testing.T) {
 		tells    []string
 		called   string
 	}{
-		"two":                {store.Research{}, "", []string{first, second}, aMover},
-		"in place of others": {store.Research{Bridges: []store.Bridge{other}, Is: is}, "", []string{first, second}, aMover},
-		"beside the reason":  {store.Research{Bridges: []store.Bridge{reason, other}}, "", []string{reason.Words, first, second}, aMover},
-		"beside an answer":   {store.Research{Note: note, Questions: asked}, note, []string{facts[0].Quote, first, second}, anAnswer},
+		"two":                    {store.Research{}, "", []string{first, second}, aMover},
+		"in place of what it is": {store.Research{Is: is}, "", []string{first, second}, aMover},
+		"beside the reason":      {store.Research{Bridges: []store.Bridge{reason}}, "", []string{first, second}, aMover},
+		"beside an answer":       {store.Research{Note: note, Questions: asked}, note, []string{facts[0].Quote, first, second}, anAnswer},
 	} {
 		c.research.Who, c.research.Facts = first+"\n"+second, facts
 		s := store.Story{ID: "d", Items: []string{"f"}, Headline: items["f"].Title, Note: c.note, Research: &c.research}
 		ask := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC), items, nil, c.note, nil)
-		var tells []store.Bridge
-		for _, words := range c.tells {
-			tells = append(tells, store.Bridge{Words: words})
-		}
 		angles := forNumbers(Angles[:4], movers(s))
 		for _, a := range angles {
 			if strings.Contains(a.Says, "record") || strings.Contains(a.Says, "rare") {
 				t.Errorf("%s asks for the number against itself: %s", a.Key, a.Says)
 			}
 		}
-		if want := anglesAsked(angles, 50, tells, c.called, nil); !strings.Contains(ask.User, want) || strings.Contains(ask.Schema, `"joined"`) || strings.Count(ask.User, whoRule) != 1 {
+		if want := anglesAsked(angles, c.tells, c.called, nil); !strings.Contains(ask.User, want) || strings.Count(ask.User, whoRule) != 1 {
 			t.Errorf("%s: the drafts are asked\n%s\nwant\n%s", name, ask.User, want)
 		}
 	}
@@ -482,10 +422,10 @@ func TestANumberNobodyMovedHasNoStoryYet(t *testing.T) {
 	}
 }
 
-// Why a story happened stands before its other facts, for the drafts and
-// for the fact check, each fact once: 22 of the 39 stories of 19 to 23
-// December 2026 went out without it, and told among 20 facts it was passed
-// over. What led up to it is a fact like any other, since nothing checked
+// Why a story happened stands before its other facts in the file, each fact
+// once, and the drafts are given it as its page says it: 22 of the 39 stories of
+// 19 to 23 December 2026 went out without it, and told among 20 facts it was
+// passed over. What led up to it is a fact like any other, since nothing checked
 // it.
 func TestTheReasonOfAStoryIsReadBeforeItsFacts(t *testing.T) {
 	t.Parallel()
@@ -502,21 +442,19 @@ func TestTheReasonOfAStoryIsReadBeforeItsFacts(t *testing.T) {
 	res.Bridges = []store.Bridge{{Words: "Devnet 3 starts because Devnet 2 split.", Page: "https://a.example", Reason: true, Fact: 4}}
 	res.Questions = []store.Question{{ID: 1, Text: "What follows it?", State: store.QuestionAnswered, Answer: []int{2}}}
 	line := func(quote string) string { return "- (news) \"" + quote + "\"\n" }
-	want := "Core: Devnet 3 started\nWhy it happened, as its pages say it:\n" + line("It tests the fix of the split") + "  Right before it the page says: \"Devnet 3 changes one client.\"\n" +
+	want := "Why it happened, as its pages say it:\n" + line("It tests the fix of the split") + "  Right before it the page says: \"Devnet 3 changes one client.\"\n" +
 		"Facts:\n" + line("It holds nine EIPs") + line("Devnet 2 split on Friday") + "Of other news, joined to the story by this: \"Devnet 3 follows it\"\n" + line("Another devnet runs")
 	if got := ResearchFile(res); got != want {
 		t.Errorf("the file reads\n%s\nwant\n%s", got, want)
 	}
-	// The first draft of either kind says the reason research tied to the
-	// news. A data story with none is told from its numbers, with no part
-	// kept for a reason the model would then make up.
-	tied := []store.Bridge{{Words: "Devnet 3 starts because Devnet 2 split.", Page: "https://a.example", Reason: true}}
-	for _, bridges := range [][]store.Bridge{tied, nil} {
+	// Where none was found nothing asks for one, which the model would make up.
+	res.Facts[3].Unnamed = []string{}
+	for _, bridges := range [][]store.Bridge{res.Bridges, nil} {
 		for _, kind := range []string{"feed", "finding"} {
 			s := store.Story{ID: "s", Items: []string{"n"}, Headline: "Devnet 3 starts", Research: &store.Research{Facts: res.Facts, Bridges: bridges}}
 			ask := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC), map[string]store.Item{"n": {ID: "n", Kind: kind, Title: "Devnet 3 starts"}}, nil, "", nil)
 			why := len(bridges) > 0
-			if strings.Contains(ask.User, "Its bridge: "+tied[0].Words) != why || strings.Contains(ask.User, plainRule) == why || strings.Contains(ask.Schema, `"joined"`) != why {
+			if strings.Contains(ask.User, whyHead+":\n"+line("It tests the fix of the split")) != why || !strings.Contains(ask.User, plainRule) || strings.Contains(ask.User, "because Devnet 2 split") {
 				t.Errorf("%s with %d bridges was asked\n%s", kind, len(bridges), ask.User)
 			}
 		}
@@ -545,10 +483,11 @@ func TestADataStoryKeepsTheFindingsThatStandOutMost(t *testing.T) {
 	}
 }
 
-// A fact of other news is read under the page's sentence that joins it to
-// the story, after the story's own, by the drafts and by the fact check,
-// so neither takes it for the story's, and the drafts can say how the two
-// belong together. An earlier build kept none, and its file reads as before.
+// A fact of other news stands under the page's sentence that joins it to the
+// story, after the story's own, so nobody takes it for the story's: in the
+// research file, and in what the drafts and the fact check are given where it
+// answers the user's note. An earlier build kept none, and its file reads as
+// before.
 func TestAFactOfOtherNewsIsReadUnderWhatNamesTheStory(t *testing.T) {
 	t.Parallel()
 	const joins = "Securitize's tokenized HINC fund is now collateral on Aave Horizon."
@@ -559,25 +498,33 @@ func TestAFactOfOtherNewsIsReadUnderWhatNamesTheStory(t *testing.T) {
 		{ID: 3, Quote: "It began in August.", Page: page, Kind: "news", Beside: joins},
 		{ID: 4, Quote: "A rival fund closed.", Page: "https://news.example/rival", Kind: "news", Beside: "Read next: Securitize has a record year."},
 		{ID: 5, Quote: "Ethereum holds 65 % of all funds.", Page: "https://news.example/share", Kind: "news", Beside: "Securitize runs four of the funds."},
-	}, Bridges: []store.Bridge{{Words: "HINC is a fund of Securitize.", Page: page}}, Questions: []store.Question{{ID: 1, Text: "What is Ethereum's share?", Answer: []int{5}}}}}
-	want := `- (news) "Securitize added $16.6 billion."
-Of other news, joined to the story by this: "` + joins + `"
+	}, Note: "HINC?", Questions: []store.Question{{ID: 1, Text: "What is Ethereum's share?", Answer: []int{5}}, {ID: 2, Text: "What is HINC?", Note: true, State: store.QuestionAnswered, Answer: []int{1, 3}}}}}
+	s.Note = s.Research.Note
+	answer := `Of other news, joined to the story by this: "` + joins + `"
 - (news) "HINC went live after a vote."
 - (news) "It began in August."
+`
+	want := answer + `Facts:
+- (news) "Securitize added $16.6 billion."
 Of other news, joined to the story by this: "Securitize runs four of the funds."
 - (news) "Ethereum holds 65 % of all funds."
 `
 	items := map[string]store.Item{"a": {ID: "a", Kind: "article", Text: "A record year."}}
 	day := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
 	for name, asked := range map[string]string{
+		"the file":       ResearchFile(s.Research),
 		"the drafts":     DraftAsk(s, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil).User,
 		"the fact check": BackedCheck(s, nil, items, nil, "", nil).lookAsk().User,
 	} {
+		want := want
+		if name != "the file" {
+			want = answer
+		}
 		if !strings.Contains(asked, want) {
 			t.Errorf("%s read\n%s\nwant\n%s", name, asked, want)
 		}
 		// A sentence that names the story joins nothing by itself, so with no
-		// bridge to its page and no question answered a fact stays out.
+		// question answered a fact stays out.
 		if strings.Contains(asked, "rival") {
 			t.Errorf("%s read a fact nothing joins to the story:\n%s", name, asked)
 		}
@@ -615,32 +562,31 @@ func TestWhatAnswersTheNoteIsReadFirstAndToldByEveryDraft(t *testing.T) {
 		change(&q)
 		return q
 	}
+	// A research of before 28 December 2026 had bridges between its facts too.
 	bridges := []store.Bridge{{Words: "Devnet 3 starts because Devnet 2 split.", Reason: true, Fact: 4}, {Words: "Devnet 3 runs what Devnet 2 could not."}}
-	stake, why := []string{"Stakers earn 4 % more", "Pools pay it out weekly"}, bridges[0].Words
-	both := []string{why, bridges[1].Words}
+	stake, why := []string{"Stakers earn 4 % more", "Pools pay it out weekly"}, "It tests the fix of the split"
 	share := store.Share{Subject: store.ShareStablecoins, Ethereum: 46.7, Next: "Tron", NextShare: 32.6, By: "DefiLlama"}
 	asksWhy := store.Question{ID: 2, Text: "Why now?", Note: true, Reason: true, State: store.QuestionAnswered, Answer: []int{4}}
 	for name, c := range map[string]struct {
-		q       store.Question
-		tells   []string
-		answers bool
-		note    string
-		beside  []store.Question
-		none    bool // no bridge was found
+		q      store.Question
+		tells  []string
+		note   string
+		beside []store.Question
+		none   bool // no reason was held
 	}{
-		"answered":                    {q: asks, tells: stake, answers: true},
-		"of the note before":          {q: with(func(q *store.Question) { q.State = store.QuestionAside }), tells: both},
-		"with no answer":              {q: with(func(q *store.Question) { q.State, q.Answer = store.QuestionUnfound, nil }), tells: both},
-		"its facts gone":              {q: with(func(q *store.Question) { q.Answer = []int{9} }), tells: both},
-		"for the reason":              {q: asksWhy, tells: []string{why}, answers: true},
+		"answered":                    {q: asks, tells: stake},
+		"of the note before":          {q: with(func(q *store.Question) { q.State = store.QuestionAside })},
+		"with no answer":              {q: with(func(q *store.Question) { q.State, q.Answer = store.QuestionUnfound, nil })},
+		"its facts gone":              {q: with(func(q *store.Question) { q.Answer = []int{9} })},
+		"for the reason":              {q: asksWhy, tells: []string{why}},
 		"for a reason nobody checked": {q: asksWhy, none: true},
-		"the story's own":             {q: with(func(q *store.Question) { q.Note, q.Own = false, true }), tells: both},
-		"a share answers it":          {q: with(func(q *store.Question) { q.Answer, q.Share = nil, &share }), tells: []string{"Of the value held in stablecoins, Ethereum has 47 %, against 33 % on Tron, as DefiLlama counts it."}, answers: true},
-		"with the headline alone":     {q: with(func(q *store.Question) { q.Answer = []int{5} }), tells: both},
-		"on something else":           {q: with(func(q *store.Question) { q.Beside = q.Answer }), tells: both},
-		"another note now":            {q: asks, tells: both, note: "Drop the stakers, tell the nine EIPs"},
-		"and the reason":              {q: asks, tells: []string{stake[0], why, stake[1]}, answers: true, beside: []store.Question{asksWhy}},
-		"a share and a fact":          {q: with(func(q *store.Question) { q.Share = &share }), tells: stake, answers: true},
+		"the story's own":             {q: with(func(q *store.Question) { q.Note, q.Own = false, true })},
+		"a share answers it":          {q: with(func(q *store.Question) { q.Answer, q.Share = nil, &share }), tells: []string{"Of the value held in stablecoins, Ethereum has 47 %, against 33 % on Tron, as DefiLlama counts it."}},
+		"with the headline alone":     {q: with(func(q *store.Question) { q.Answer = []int{5} })},
+		"on something else":           {q: with(func(q *store.Question) { q.Beside = q.Answer })},
+		"another note now":            {q: asks, note: "Drop the stakers, tell the nine EIPs"},
+		"and the reason":              {q: asks, tells: []string{stake[0], why, stake[1]}, beside: []store.Question{asksWhy}},
+		"a share and a fact":          {q: with(func(q *store.Question) { q.Share = &share }), tells: stake},
 	} {
 		if c.note == "" {
 			c.note = "Say what stakers get"
@@ -649,22 +595,18 @@ func TestWhatAnswersTheNoteIsReadFirstAndToldByEveryDraft(t *testing.T) {
 		if !c.none {
 			s.Research.Bridges = bridges
 		}
-		var tells []store.Bridge
-		for _, words := range c.tells {
-			tells = append(tells, store.Bridge{Words: words})
-		}
 		for _, kind := range []string{"feed", "finding"} {
 			ask := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC), map[string]store.Item{"n": {ID: "n", Kind: kind, Title: "Devnet 3 starts"}}, nil, s.Note, nil)
 			angles := Angles[:4]
 			if kind == "finding" {
 				angles = forNumbers(angles, nil)
 			}
-			called := aBridge
-			if c.answers {
+			called := ""
+			if len(c.tells) > 0 {
 				called = anAnswer
 			}
-			if want := anglesAsked(angles, 50, tells, called, nil); !strings.Contains(ask.User, want) || strings.Contains(ask.Schema, `"joined"`) != (!c.answers && !c.none) {
-				t.Errorf("%s, %s: the drafts are asked\n%s\nwant every one to tell one of\n%s", name, kind, ask.User, want)
+			if want := anglesAsked(angles, c.tells, called, nil); !strings.Contains(ask.User, want) || strings.Contains(ask.User, bridges[0].Words) || strings.Contains(ask.User, bridges[1].Words) {
+				t.Errorf("%s, %s: the drafts are asked\n%s\nwant them to be asked for\n%s", name, kind, ask.User, want)
 			}
 			if strings.Contains(ask.User, "Not found") {
 				t.Errorf("%s, %s: the drafts are told a question of the note has no answer, which they tell the readers", name, kind)
