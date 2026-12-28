@@ -90,6 +90,18 @@ func (s *Store) AddPages(brief, story string, pages []ResearchPage) error {
 	return fileio.WriteUnflushed(s.files, path, body)
 }
 
+// Pages is the pages kept for the story of brief, none when there are none or
+// they cannot be read.
+func (s *Store) Pages(brief, story string) []ResearchPage {
+	path, err := s.pagesPath(brief, story)
+	if err != nil {
+		return nil
+	}
+	s.briefs.Lock()
+	defer s.briefs.Unlock()
+	return s.readPages(path)
+}
+
 // readPages is the pages of the file at path, none when there is none
 // or it cannot be read, with the briefs lock held.
 func (s *Store) readPages(path string) []ResearchPage {

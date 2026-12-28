@@ -256,9 +256,11 @@ func (r *Review) autoMove(brief, id, act, state string) error {
 // of Rejected when the pages research read say its news happened FreshDays or
 // more days before, see store.Story.HappenedOn, and says whether it did, as
 // Tim asked on 25 December 2026 after a post had told a hack of January as
-// new. Whoever took the story in, he did not know that then. Z brings it
-// back, after what he did last on another story, see book.next, and so does
-// taking it in. Once the log says the app moved it, it never does again, so
+// new. Only a story the app took in or queued by itself: one Tim took in
+// stays, or marked done, and its drafts say when it was, since old news that gets its date
+// right is still worth telling, as he said on 27 December. In Queued any goes
+// at the next Collect, see waited. Z brings it back, after what he did last on
+// another story, see book.next, and so does taking it in. Once the log says the app moved it, it never does again, so
 // a story he wants all the same stays in the brief, and in Queued until the
 // next Collect, see AutoQueue. A brief that went out changes nothing, and
 // one being sent is waited for.
@@ -283,14 +285,23 @@ func (r *Review) RejectOld(brief, id string) (moved bool, err error) {
 		if slices.ContainsFunc(all, func(d store.Decision) bool { return d.Story == id && d.Act == store.ActAutoReject }) {
 			return nil
 		}
+		b, err := r.Store.Brief(brief)
+		if err != nil {
+			return err
+		}
+		// By who put it in the list it is in: one the app took in and Tim
+		// then queued is his.
+		if s, err := story(&b, id); err != nil || s.State == store.StateQueued && !queuedByApp(&b, all)[id] || s.State != store.StateQueued && !store.TakenByApp(all)[id] {
+			return err
+		}
 		moved = true
 		return r.autoMove(brief, id, store.ActAutoReject, store.StateReject)
 	})
 	return moved && err == nil, err
 }
 
-// oldNews says the story id of brief is in the brief or Queued, that the
-// brief is not out, and that research found its news to be old.
+// oldNews says the story id of brief is in the brief or Queued and not done,
+// that the brief is not out, and that research found its news to be old.
 func (r *Review) oldNews(brief, id string) (bool, error) {
 	b, err := r.Store.Brief(brief)
 	if err != nil || b.Out() {
@@ -300,7 +311,7 @@ func (r *Review) oldNews(brief, id string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return b.Old(s.HappenedOn()) && (stories.InBrief(*s) || s.State == store.StateQueued), nil
+	return b.Old(s.HappenedOn()) && !s.Done && (stories.InBrief(*s) || s.State == store.StateQueued), nil
 }
 
 // queuedByApp is the stories in Queued of b that the app queued and

@@ -565,24 +565,22 @@ func happened(t *testing.T, r *Review, brief string, days int, ids ...string) {
 }
 
 // A story in the brief or Queued whose news research found to be days old
-// goes on top of Rejected by itself, done or not. Z brings it back, and
-// research never moves it again. A post told the hack of
+// goes on top of Rejected by itself, where the app put it there. Z brings it
+// back, and research never moves it again. A post told the hack of
 // Truebit of January as new, and it stood in the brief of 25 December 2026.
 func TestOldNewsGoesToRejectedOnce(t *testing.T) {
 	t.Parallel()
-	r, brief := briefOf(t, picked("bookmarked", "security"), picked("fresh", "security"), picked("untold", "security"),
+	r, brief := briefOf(t, store.Story{ID: "taken", Score: 5}, picked("fresh", "security"), picked("untold", "security"),
 		store.Story{ID: "queued", Score: 4}, store.Story{ID: "below", Score: 5})
-	happened(t, r, brief, 350, "bookmarked", "queued", "below")
+	happened(t, r, brief, 350, "taken", "queued", "below")
 	happened(t, r, brief, store.FreshDays-1, "fresh")
 	for id, want := range map[string]bool{"fresh": false, "untold": false, "below": false} {
 		if moved, err := r.RejectOld(brief, id); err != nil || moved != want {
 			t.Errorf("%s moved %v, %v, want %v", id, moved, err, want)
 		}
 	}
-	for id, act := range map[string]func(string, string) error{"queued": r.Queue, "bookmarked": r.Accept} {
-		if err := act(brief, id); err != nil {
-			t.Fatal(err)
-		}
+	for id, act := range map[string]string{"queued": store.ActAutoQueue, "taken": store.ActAutoTakeIn} {
+		byApp(t, r, brief, id, act)
 		was := groupOf(t, r, brief, id)
 		if moved, err := r.RejectOld(brief, id); err != nil || !moved {
 			t.Fatalf("%s was not moved, %v", id, err)
@@ -600,8 +598,48 @@ func TestOldNewsGoesToRejectedOnce(t *testing.T) {
 			t.Errorf("%s was moved again after Z, %v", id, err)
 		}
 	}
-	if !stored(t, r, brief, "bookmarked").Done {
-		t.Error("Z did not bring its Done back")
+}
+
+// byApp puts the story id where act does, as the app does by itself.
+func byApp(t *testing.T, r *Review, brief, id, act string) {
+	t.Helper()
+	var err error
+	if act == store.ActAutoQueue {
+		err = r.autoMove(brief, id, act, store.StateQueued)
+	} else {
+		err = r.autoTakeIn(brief, id, act, nil)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Old news Tim took in or queued himself stays, by a key, by a bookmark or
+// after the app had taken it in, and so does one he marked done: its drafts say when it was.
+func TestOldNewsTheUserTookInStays(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, store.Story{ID: "accepted", Score: 4}, store.Story{ID: "queued", Score: 4}, store.Story{ID: "bookmarked", Score: 4}, store.Story{ID: "both", Score: 4}, store.Story{ID: "done", Score: 4}, store.Story{ID: "moved", Score: 4})
+	happened(t, r, brief, 350, "accepted", "queued", "bookmarked", "both", "done", "moved")
+	byApp(t, r, brief, "bookmarked", store.ActBookmark)
+	byApp(t, r, brief, "both", store.ActAutoTakeIn)
+	byApp(t, r, brief, "done", store.ActAutoTakeIn)
+	byApp(t, r, brief, "moved", store.ActAutoTakeIn)
+	for _, act := range []func() error{
+		func() error { return r.TakeIn(brief, "accepted") },
+		func() error { return r.Queue(brief, "queued") },
+		func() error { return r.Reject(brief, "both") },
+		func() error { return r.TakeIn(brief, "both") },
+		func() error { return r.Accept(brief, "done") },
+		func() error { return r.Queue(brief, "moved") },
+	} {
+		if err := act(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []string{"accepted", "queued", "bookmarked", "both", "done", "moved"} {
+		if moved, err := r.RejectOld(brief, id); err != nil || moved {
+			t.Errorf("%s moved %v, %v, want it left where he put it", id, moved, err)
+		}
 	}
 }
 
@@ -609,7 +647,9 @@ func TestOldNewsGoesToRejectedOnce(t *testing.T) {
 // Z takes back what they did last, and the app's move only after that.
 func TestZTakesBackTheUsersActBeforeOldNewsMoved(t *testing.T) {
 	t.Parallel()
-	r, brief := briefOf(t, picked("old", "security"), picked("older", "security"), picked("other", "security"))
+	r, brief := briefOf(t, picked("other", "security"), store.Story{ID: "older", Score: 5}, store.Story{ID: "old", Score: 5})
+	byApp(t, r, brief, "older", store.ActAutoTakeIn)
+	byApp(t, r, brief, "old", store.ActAutoTakeIn)
 	happened(t, r, brief, 350, "old", "older")
 	if err := r.Reject(brief, "other"); err != nil {
 		t.Fatal(err)
@@ -644,7 +684,9 @@ func TestZTakesBackTheUsersActBeforeOldNewsMoved(t *testing.T) {
 func TestZTakesBackTheUsersActBeforeTheAppsNewDrafts(t *testing.T) {
 	t.Parallel()
 	a := drafted("a")
+	a.State = ""
 	r, brief := briefOf(t, a, picked("early", "security"), picked("late", "security"))
+	byApp(t, r, brief, "a", store.ActAutoTakeIn)
 	happened(t, r, brief, 350, "a")
 	for _, id := range []string{"early", "late"} {
 		if err := r.Reject(brief, id); err != nil {

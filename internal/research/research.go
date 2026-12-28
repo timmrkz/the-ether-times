@@ -43,8 +43,8 @@ type Page struct {
 	// Said is what the page says around each of Links, as far as it says it,
 	// see store.Linked.
 	Said []string
-	// At is when a page of the archive was published, zero for any other
-	// and for a dashboard's number.
+	// At is when the page was published, as the archive has it or the page
+	// says itself, zero where neither does and for a dashboard's number.
 	At time.Time
 	// Profiles is the accounts on X and Farcaster the page links to, or
 	// its source gives it, see store.Profiles, kept on the trail of a
@@ -162,6 +162,9 @@ type Run struct {
 	// asking can be tried again on them, see store.ResearchPage. nil
 	// keeps none.
 	KeepPages func([]store.ResearchPage)
+	// Pages is what KeepPages was given in the story's earlier runs, see
+	// state.recall.
+	Pages func() []store.ResearchPage
 	// Day is the day of the story's brief, which its news is old by, as the
 	// app moves it by, zero for now.
 	Day time.Time
@@ -250,6 +253,9 @@ type Counts struct {
 	// Undated is how many texts of the file lost a day no page gave to the
 	// one they gave it to, see state.undated.
 	Undated int
+	// Lent is how many bridges were left out since they gave the story's own
+	// what only a page that never names it says, see stories.Lent.
+	Lent int
 	// Bridges is how many bridges the story has as the run ends, and
 	// BridgesFailed and ReasonFailed say the look for them, or for the
 	// one that says why it happened, went wrong, see findBridges.
@@ -283,9 +289,11 @@ type Counts struct {
 	ShortFailed bool
 	// Dates is how many days of the facts the model was asked of, on which
 	// the news happened, none where none is old, and WhenFailed that its answer did not fit,
-	// see when.
+	// see when. PastDue says the story's own page has a day long gone as
+	// still to come, see stories.PastDue.
 	Dates      int
 	WhenFailed bool
+	PastDue    bool
 	// OldHacks is how many hacks of DefiLlama's list the story tells again,
 	// see stories.OldHacks.
 	OldHacks int
@@ -340,6 +348,9 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	// that.
 	budget := pagesPerQuestion * max(1, st.open())
 	st.disown()
+	if r.Pages != nil {
+		st.recall(r.Pages())
+	}
 	st.askReason()
 	whole := clone(res)
 	// cut is what a run that is stopped or fails gives: its whole turns.
@@ -352,6 +363,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	}
 	explore, zero := false, 0
 	sought := false
+	news := st.newsOf(s, items)
 	// near is the places asked before the web, each better than the one
 	// after it: what the run read already, what the app kept, and the page
 	// that would state the answer where the app knows it. It says how many
@@ -401,6 +413,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			}
 			budget += pagesPerQuestion * opened
 		}
+		st.askWhen(news, r.briefDay())
 		// The last turn reads what the search found, so a run takes no turn
 		// more than it did, and its drafts are written once, from all of it.
 		// The turn before it reads what is near, in the place of links.
@@ -769,7 +782,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			if slices.ContainsFunc(facts, func(o store.Fact) bool { return o.Quote == quote }) {
 				continue
 			}
-			fact := store.Fact{Quote: quote, Page: p.lead.Link, Kind: KindOf(p.lead.Link)}
+			fact := st.factOf(p.lead.Link, quote)
 			tells := st.tells(p.lead, page, quote)
 			if !tells {
 				fact.Beside = beside
@@ -914,7 +927,9 @@ func (st *state) reasons(lead store.Lead, read reading, facts []store.Fact, answ
 		i := slices.IndexFunc(facts, func(f store.Fact) bool { return f.Quote == quote })
 		if i < 0 {
 			i = len(facts)
-			facts = append(facts, store.Fact{ID: st.nextID(), Quote: quote, Page: lead.Link, Kind: KindOf(lead.Link), Beside: beside})
+			f := st.factOf(lead.Link, quote)
+			f.ID, f.Beside = st.nextID(), beside
+			facts = append(facts, f)
 		}
 		if !tells || facts[i].Joins != "" {
 			continue
@@ -1024,6 +1039,7 @@ func (r Run) open(ctx context.Context, st *state, p pick, read Read) reading {
 		return reading{kept: store.Read{Print: print, Refused: page.refused, Note: "the same text as a page read before", Dead: true}}
 	}
 	st.titles[p.lead.Link] = page.Title
+	st.unnamed[p.lead.Link] = st.neverNamed(p.lead.Link, page)
 	// A page about other news gave facts the drafts then told as the
 	// story's, so the model never reads it. It takes none of the run's
 	// pages and is not dead: two dead pages close a question, and no

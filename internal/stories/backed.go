@@ -268,6 +268,7 @@ type factCheck struct {
 	all                      []sentence
 	yields                   []yield
 	paged                    Paged
+	lent                     Lent
 	heights                  heights
 }
 
@@ -333,7 +334,7 @@ func BackedCheck(s store.Story, drafts []store.Draft, items map[string]store.Ite
 	for _, id := range s.Items {
 		told = append(told, items[id])
 	}
-	return factCheck{system: backedSystem, sources: user.String(), all: sentencesOfDrafts(drafts), yields: yields, paged: PagedOf(told, s.Found(), note, pages), heights: heightsOf(s, items)}
+	return factCheck{system: backedSystem, sources: user.String(), all: sentencesOfDrafts(drafts), yields: yields, paged: PagedOf(told, s.Found(), note, pages), lent: LentOf(told, s.Found(), note, pages), heights: heightsOf(s, items)}
 }
 
 // ParseOdds reads the odds of the four verdicts for n sentences, a list
@@ -553,7 +554,8 @@ var errUnchecked = errors.New("the check of the drafts gave no answer")
 // finding's own name, see mended.
 //
 // Before all of it a day that no page gives to the one a sentence gives it to
-// goes out of the sentence, see Undated, and out of every mending.
+// goes out of the sentence, see Undated, and out of every mending. So does a
+// sentence that gives one what only a page on another says, see Lent.
 func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, check func(drafts []store.Draft) factCheck) []store.Draft {
 	var err error
 	ctx, checking := trace.Start(ctx, "check the facts")
@@ -562,6 +564,10 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 	if undated, n := c.paged.undated(drafts); n > 0 {
 		r.Undated += n
 		drafts, c = undated, check(undated)
+	}
+	if own, stay, n := c.lent.out(drafts); n > 0 {
+		r.Lent, r.NoSource = r.Lent+n, append(r.NoSource, stay...)
+		drafts, c = own, check(own)
 	}
 	rulings, ok := e.lookTwice(ctx, r, c)
 	if !ok {
@@ -596,6 +602,9 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 	}
 	for k := range mends {
 		mends[k].instead = c.paged.Undated(mends[k].instead)
+		if c.lent.In(mends[k].instead) {
+			mends[k].instead = ""
+		}
 	}
 	drafts, swaps := mended(r, drafts, c, at, mends, rulings)
 	now := check(drafts)

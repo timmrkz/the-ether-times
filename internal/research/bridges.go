@@ -232,13 +232,20 @@ func (st *state) heldTo() string {
 	return w.String()
 }
 
+// lent finds the sentences that give the story's own what a page says that
+// never names it, see stories.Lent.
+func (st *state) lent() stories.Lent {
+	return stories.LentOf(st.from, st.res, st.note, nil)
+}
+
 // stillHeld is those of bridges that heldTo, the facts and the items, still
 // hold: the page of its fact is in the file, and so is every number it
-// states. A fact goes from a full file as others come.
+// states, and it gives nobody what a page tells of another. A fact goes from a full
+// file as others come.
 func (st *state) stillHeld(bridges []store.Bridge) []store.Bridge {
-	pages := st.heldTo()
+	pages, lent := st.heldTo(), st.lent()
 	return slices.DeleteFunc(slices.Clone(bridges), func(b store.Bridge) bool {
-		return b.Reason && !slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == b.Fact }) || !stories.Stated(b.Words, pages) || !slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.Page == b.Page })
+		return lent.In(b.Words) || b.Reason && !slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == b.Fact }) || !stories.Stated(b.Words, pages) || !slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.Page == b.Page })
 	})
 }
 
@@ -316,11 +323,17 @@ func (r Run) tie(ctx context.Context, st *state, c *Counts) ([]store.Bridge, err
 		tries = tries[:1]
 	}
 	var says []string
+	lent := st.lent()
 	for _, words := range tries {
 		words = oneLine(stories.Uncited(words), saysMost)
-		if reads(words, read) && st.becauseOf(words, reasons[i].Before+" "+reasons[i].Words()) {
-			says = append(says, words)
+		if !reads(words, read) || !st.becauseOf(words, reasons[i].Before+" "+reasons[i].Words()) {
+			continue
 		}
+		if lent.In(words) {
+			c.Lent++
+			continue
+		}
+		says = append(says, words)
 	}
 	if len(says) == 0 {
 		c.ReasonLost = LostUnread
@@ -366,7 +379,7 @@ func (r Run) between(ctx context.Context, st *state, most int, c *Counts) ([]sto
 		return nil, nil
 	}
 	r.doing(StepSorting, "")
-	pages := st.heldTo()
+	pages, lent := st.heldTo(), st.lent()
 	var facts strings.Builder
 	listFacts(&facts, from)
 	background := ""
@@ -390,8 +403,12 @@ func (r Run) between(ctx context.Context, st *state, most int, c *Counts) ([]sto
 		if i < 0 || !st.joins(words, pages) || len(bridges) == most {
 			continue
 		}
+		if lent.In(words) {
+			c.Lent++
+			continue
+		}
 		says = append(says, words)
-		if with := explained(words, oneLine(b.Thing, partMost), oneLine(b.Is, partMost)); with != words && stories.Stated(with, pages) {
+		if with := explained(words, oneLine(b.Thing, partMost), oneLine(b.Is, partMost)); with != words && stories.Stated(with, pages) && !lent.In(with) {
 			says = append(says, with)
 		}
 		whole = append(whole, len(says)-1)

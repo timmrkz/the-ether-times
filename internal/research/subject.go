@@ -365,6 +365,71 @@ func (s subject) named(text string) bool {
 		slices.ContainsFunc(s.plain, func(term string) bool { return alone(text, term) > 0 })
 }
 
+// missing is whom told, the story's headline and items, writes most, the
+// aboutMost of them, and text never names. A headline names more than whom it is
+// about, a venue or a partner thanked, and that a page leaves one of those out
+// says nothing. Nor does one that leaves out an account in small letters,
+// @titanbuilderxyz, which news calls by its name, or the word a headline opens
+// with, "Active addresses". A name and its parts are one: a page that says Buterin
+// names Vitalik Buterin. It is never nil, see store.Fact.Unnamed.
+func (s subject) missing(text, told string) []string {
+	var all []whom
+	count := func(text, name string) int {
+		if slices.Contains(s.names, name) {
+			return mentioned(text, name)
+		}
+		return alone(text, name)
+	}
+	terms := slices.Compact(slices.Sorted(slices.Values(slices.Concat(s.names, s.plain))))
+	slices.SortStableFunc(terms, func(a, b string) int { return cmp.Compare(len(b), len(a)) })
+	for _, name := range terms {
+		i := slices.IndexFunc(all, func(a whom) bool { return names(a.names[0], name) })
+		if i < 0 {
+			if name == strings.ToLower(name) || opens(told, name) {
+				continue
+			}
+			i = len(all)
+			all = append(all, whom{})
+		}
+		all[i].names = append(all[i].names, name)
+		all[i].told = max(all[i].told, count(told, name))
+	}
+	slices.SortStableFunc(all, func(a, b whom) int { return cmp.Compare(b.told, a.told) })
+	out := []string{}
+	for _, a := range all[:min(len(all), aboutMost)] {
+		if !slices.ContainsFunc(a.names, func(name string) bool { return count(text, name) > 0 }) {
+			out = append(out, a.names...)
+		}
+	}
+	return out
+}
+
+// whom is one a story is about, by every name of it, the longest first, and how
+// often the story writes the one it writes most.
+type whom struct {
+	names []string
+	told  int
+}
+
+// opens says name is one word with a capital at its front alone, which text
+// writes only where a sentence begins, so nothing tells it from any other word.
+func opens(text, name string) bool {
+	r, size := utf8.DecodeRuneInString(name)
+	if !unicode.IsUpper(r) || name[size:] != strings.ToLower(name[size:]) || strings.Contains(name, " ") {
+		return false
+	}
+	fields := strings.Fields(text)
+	for i := 1; i < len(fields); i++ {
+		if last, _ := utf8.DecodeLastRuneInString(fields[i-1]); bareWord(fields[i]) == name && (last == ',' || unicode.IsLetter(last) || unicode.IsDigit(last)) {
+			return false
+		}
+	}
+	return true
+}
+
+// aboutMost is how many names a story is taken to be about, see missing.
+const aboutMost = 2
+
 // mentioned is how often text names term, or one of what term names many
 // of, a headline's "Tokenized Stocks" one stock on a page, or the land of
 // a people, the Russian Duma's Russia and South Korean banks' South Korea.

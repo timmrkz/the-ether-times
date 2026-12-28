@@ -91,15 +91,19 @@ const (
 )
 
 // Happened is the day some news happened, On, as midnight UTC, and Words,
-// the sentence of Page that says so.
+// the sentence of Page that says so. Latest says no page gives the day itself
+// and On is the latest it can have been: a page that told of the news came
+// out then, or had that day still to come, see stories.PastDue.
 type Happened struct {
-	On    time.Time `json:"on"`
-	Words string    `json:"words"`
-	Page  string    `json:"page"`
+	On     time.Time `json:"on"`
+	Words  string    `json:"words"`
+	Page   string    `json:"page"`
+	Latest bool      `json:"latest,omitempty"`
 }
 
-// HappenedOn is the day research found the news of s happened, where that
-// was old already, see Research.Happened, and zero for any other story.
+// HappenedOn is the day research found the news of s happened, or the latest
+// it can have been, where that was old already, see Research.Happened, and
+// zero for any other story.
 func (s *Story) HappenedOn() time.Time {
 	if f := s.Found(); f != nil && f.Happened != nil {
 		return f.Happened.On
@@ -300,6 +304,12 @@ type Fact struct {
 	// research.state.beside. Empty for a fact of the story's own news. Its
 	// bridge, where it has one, is in Research.Bridges.
 	Beside string `json:"beside,omitempty"`
+	// Unnamed is who the story is about that the fact's page never names, as
+	// Go read the whole of it. A sentence cut out of its page does not say
+	// whose it is: "The operation targeted DevOps personnel" was of another
+	// group than the story's, see stories.Lent. Empty for a page that names
+	// them all, and nil where that is not known, of a fact kept before this was.
+	Unnamed []string `json:"unnamed,omitzero"`
 	// Apart says the embedding model puts the fact's page far from the story,
 	// see stories.MarkApart. It stays in the file, and no draft is given it,
 	// see Research.LeftOut.
