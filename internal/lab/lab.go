@@ -13,6 +13,7 @@
 package lab
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	"ethertimes/engine/trace"
+	"ethertimes/internal/sources/data"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -82,6 +84,20 @@ type Outcome struct {
 	Came string `json:"came"`
 	Why  string `json:"why,omitempty"`
 	Ms   int64  `json:"ms"`
+	// Ways are the drafts of a test that writes a story in more than one way.
+	Ways []Way `json:"ways,omitempty"`
+}
+
+// Way is one way a story was drafted, and its drafts.
+type Way struct {
+	Name   string    `json:"name"`
+	Drafts []Written `json:"drafts"`
+}
+
+// Written is a draft as the page and a report show it.
+type Written struct {
+	Headline string `json:"headline"`
+	Blurb    string `json:"blurb"`
 }
 
 // Kept is the last run, as it is kept: the build it ran on, and what came of
@@ -120,6 +136,11 @@ type Lab struct {
 	// once the run ends. Nil Close has nothing to let go of.
 	Embed stories.Embed
 	Close func()
+	// Draft writes drafts of a story of the item told as it is given and keeps
+	// none, and Behind
+	// is what the source of a finding's number says of it.
+	Draft  func(ctx context.Context, brief string, s store.Story, told store.Item, day time.Time) ([]store.Draft, error)
+	Behind func(ctx context.Context, finding store.Item) data.Behind
 	// Turn waits for the turn of the next case and gives it back, so the
 	// user's own research is never held up by more than one. Nil never waits.
 	Turn func(ctx context.Context) (func(), error)
@@ -128,6 +149,8 @@ type Lab struct {
 // Asked is the story of a case.
 type Asked struct {
 	Case Case
+	// Brief is the ID of the brief it is in now.
+	Brief string
 	// Day is when the collection of its brief ended.
 	Day   time.Time
 	Story store.Story
@@ -197,7 +220,7 @@ func (l *Lab) one(ctx context.Context, t Test, c Case) (Outcome, error) {
 	if err != nil {
 		o.Why = err.Error()
 	}
-	o.No, o.Headline, o.Ms = c.No, s.Story.Headline, l.Store.Now().Sub(began).Milliseconds()
+	o.No, o.Headline, o.Ms = c.No, cmp.Or(o.Headline, s.Story.Headline), l.Store.Now().Sub(began).Milliseconds()
 	return o, nil
 }
 
@@ -213,7 +236,7 @@ func (l *Lab) find(c Case) (Asked, error) {
 	if i < 0 || b.Stories[i].Found() == nil {
 		return Asked{}, errors.New("no brief has this story's research any more")
 	}
-	return Asked{Case: c, Day: b.Window.To, Story: b.Stories[i], Items: b.Items}, nil
+	return Asked{Case: c, Brief: home, Day: b.Window.To, Story: b.Stories[i], Items: b.Items}, nil
 }
 
 // Left is how many cases of tests kept has nothing of.
