@@ -68,6 +68,10 @@ type Ask struct {
 	// tied says each draft was given an answer or a mover to tell, see
 	// anglesList and echoed.
 	tied bool
+	// apart says one of the drafts asked for has a line of the chain to tell,
+	// which this ask leaves out: that draft is asked for alone, see
+	// Editor.round.
+	apart bool
 }
 
 // Print is a short print of the ask's system turn: two asks of one name

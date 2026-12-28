@@ -109,8 +109,8 @@ internal/sources/data/
   and that a larger sum in the news may be of others beside this address. The
   fact check reads all of it. The drafting is given one line, and only one that
   says more than the story: an amount none of its items and pages has, or a day
-  long before it. One draft of four gets it, the one that tells the best fact, the
-  way one is given what the thing of the story is. So it is beside the news and
+  long before it. One draft of four gets it, the one that tells the best fact, asked for by itself
+  so no other reads it. So it is beside the news and
   never in place of it. Where the note asks something the sources answer, every
   draft tells that.
 - It says nothing of where a hack was. The app reads Ethereum where nothing says
@@ -143,6 +143,20 @@ without the chain and with it. It failed twice over:
   their sources. So the drafting has it no more, but for one line in one draft
   that says what the story does not. Of the five stories two of news have such a
   line, two have none, and the fund has its buyers.
+
+A second run that evening read all five. Its log confirmed the cause: the first
+node had refused the Mac in each of the four that ask it, and the next went on.
+Drafts of three were as they should be, and it found two more faults:
+
+- The line was given to one draft of four, in the one ask that writes all four.
+  The model named it the core of the story, and every draft tells the core. So
+  the draft that tells it is now asked for alone, after the others, and the core
+  is held to the story without it. That is one more ask of a few seconds, for a
+  story with such a line.
+- Of the theft at Coinbase the wallet with the news was not read in time. The
+  other address is an exchange's, whose transfers the node never gives, and
+  waiting for it used up the time. A call for transfers is now given 2.5 seconds
+  and no longer 4: of 48 answers the slowest took 2.2.
 
 The transfers of a coin come from one node alone, `rpc.mevblocker.io`, since the
 others give none or, worse, an empty list. Where it refuses, an address is not

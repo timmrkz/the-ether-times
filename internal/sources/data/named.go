@@ -66,9 +66,12 @@ const llamaPricesThen = "https://coins.llama.fi/prices/historical/%d/%s"
 // callWait is how long one call may take, and logsTries how often what gave
 // no answer is asked again. Of the calls to the node of logNode most answer in
 // half a second, and a quarter on 28 December 2026 never did, the same span as
-// quick as any when it was asked again.
+// quick as any when it was asked again. So logNode is waited for less, logWait:
+// of 48 of its answers the slowest took 2.2 seconds, and at four each what hung
+// used up the time of a whole story.
 const (
 	callWait  = 4 * time.Second
+	logWait   = 2500 * time.Millisecond
 	logsTries = 5
 )
 
@@ -476,7 +479,11 @@ func newNamedReader(ctx context.Context, client *http.Client, coins map[string]b
 			if h.left(address) {
 				return nil, errLeft
 			}
-			one, stop := context.WithTimeout(ctx, callWait)
+			most := callWait
+			if address == logNode {
+				most = logWait
+			}
+			one, stop := context.WithTimeout(ctx, most)
 			defer stop()
 			_, post := askers(one, client)
 			got, err := post(address, body)
@@ -675,7 +682,7 @@ func (r namedReader) transaction(h handle) (line string, whole bool) {
 		return "", false
 	}
 	line = fmt.Sprintf("The transaction %s on %s was made on %s by %s.",
-		cutHash(h.id), chainCalled(h.chain), block.at.Format("2 January 2006 at 15:04 UTC"), cutAddresses(strings.ToLower(doc.From)))
+		cutHash(h.id), chainCalled(h.chain), block.at.Format("2 January 2006 at 15:04 UTC"), num.CutAddresses(strings.ToLower(doc.From)))
 	if doc.Status == "0x0" {
 		return line + " It failed, so it moved nothing.", !h.linked
 	}
@@ -737,9 +744,9 @@ func (r namedReader) names(chain string, addresses []string) map[string]string {
 	known := namesFor(r.get, chainNodes[chain], sampled{}, nil, of, nil)
 	out := map[string]string{}
 	for _, a := range addresses {
-		out[a] = cutAddresses(a)
+		out[a] = num.CutAddresses(a)
 		if known.tokens[a] != "" || known.labels[a] != "" {
-			out[a] = cutAddresses(known.nameOf(a))
+			out[a] = num.CutAddresses(known.nameOf(a))
 		}
 	}
 	return out
@@ -986,7 +993,7 @@ func (r namedReader) addressSaid(h handle, moves []movedCoin) (line string, whol
 			did = append(did, fmt.Sprintf(w.does, andList(said[w.way])))
 		}
 	}
-	return fmt.Sprintf("On %s %s %s.", chainCalled(h.chain), cutAddresses(h.id), strings.Join(did, ". It ")), true
+	return fmt.Sprintf("On %s %s %s.", chainCalled(h.chain), num.CutAddresses(h.id), strings.Join(did, ". It ")), true
 }
 
 // stepsOf is the steps of moves that are no trade, ok false when a transaction
@@ -1123,7 +1130,7 @@ func daysSaid(a, b time.Time) string {
 	return "between " + first + " and " + last
 }
 
-// cutHash is a transaction's hash cut short as cutAddresses does.
+// cutHash is a transaction's hash cut short as num.CutAddresses does.
 func cutHash(id string) string { return id[:6] + "…" + id[len(id)-4:] }
 
 // chainCalled is what people call the chain of that key.

@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"ethertimes/engine/num"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
@@ -257,7 +258,7 @@ func TestWhatAStoryNamesIsReadOnTheChain(t *testing.T) {
 	t.Parallel()
 	thief, next, victim, bot := account("a", 1), account("a", 2), account("a", 3), account("a", 4)
 	exchange, pool, none := account("a", 9), account("b", 1), noAccount
-	cut := cutAddresses
+	cut := num.CutAddresses
 	for _, tc := range []struct {
 		name string
 		l    ledger
@@ -380,7 +381,7 @@ func TestTheNextNodeAnswersForOneThatDoesNot(t *testing.T) {
 	t.Parallel()
 	thief, victim := account("a", 1), account("a", 3)
 	moves := []ledgerMove{{at: inDecember(9, 10), tx: ledgerTx(1), by: victim, coin: 1, from: victim, to: thief, much: 2_600_000}}
-	told := "On Ethereum " + cutAddresses(thief) + " received 2.6 million USDC from " + cutAddresses(victim) + " on 9 December 2026."
+	told := "On Ethereum " + num.CutAddresses(thief) + " received 2.6 million USDC from " + num.CutAddresses(victim) + " on 9 December 2026."
 	first, second := namedNodes[0], namedNodes[1]
 	for _, tc := range []struct {
 		name string
@@ -461,8 +462,8 @@ func TestWhoMadeAFundLarger(t *testing.T) {
 		{at: inDecember(12, 10), tx: ledgerTx(4), by: desk, coin: 1, from: desk, to: other, much: 560e6},
 		{at: inDecember(13, 10), tx: ledgerTx(5), by: small, coin: 1, from: noAccount, to: small, much: 5e6},
 	}
-	lines := cutAddresses(other) + " made about 53 % of the rise of the fund's coin USDC on Ethereum: on 12 December 2026 what it held of it went from $42 million to $602 million.\n" +
-		"Grove Finance (" + cutAddresses(grove) + ") made about 47 % of the rise of the fund's coin USDC on Ethereum: between 4 and 26 December 2026 what it held of it went from none to $500 million."
+	lines := num.CutAddresses(other) + " made about 53 % of the rise of the fund's coin USDC on Ethereum: on 12 December 2026 what it held of it went from $42 million to $602 million.\n" +
+		"Grove Finance (" + num.CutAddresses(grove) + ") made about 47 % of the rise of the fund's coin USDC on Ethereum: between 4 and 26 December 2026 what it held of it went from none to $500 million."
 	size := "The fees DefiLlama counts for a fund go with its size. On Ethereum its coin USDC went from $240 million to $1.3 billion in the 30 days to 28 December 2026, what was sold taken off. What the fund has on other chains is not counted."
 	for _, tc := range []struct {
 		name, title, summary string
@@ -568,12 +569,12 @@ func FuzzNamedAnswers(f *testing.F) {
 			if !h.tx() {
 				line, _ = r.address(h)
 			}
-			if wholeAddress.MatchString(line) || strings.Contains(line, "\n") {
+			if num.CutAddresses(line) != line || strings.Contains(line, "\n") {
 				t.Errorf("told %q", line)
 			}
 		}
 		says, _ := r.fund(func(string, int64) ([]byte, error) { return []byte(llama), nil }, ledgerCoin(1), store.Item{At: inDecember(28, 0)})
-		if wholeAddress.MatchString(says.who + says.size) {
+		if num.CutAddresses(says.who+says.size) != says.who+says.size {
 			t.Errorf("told %q", says.who)
 		}
 		fundCoin([]byte(llama), "big-fund")

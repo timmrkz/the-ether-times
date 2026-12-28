@@ -278,7 +278,8 @@ func madePart(who string) bool {
 // Where there are none, one draft says what the thing of the story is, that of
 // how it works, and not all four, so he picks whether his readers need it. In
 // the same way the one that tells the best fact is given what the chain says of
-// what the story names: beside the news, not in place of it.
+// what the story names, in an ask of its own, see ofChain: beside the news, not
+// in place of it.
 func anglesList(angles []Angle, tells []string, called string, is *store.Is, chain string) string {
 	var b strings.Builder
 	for i, a := range angles {
@@ -353,6 +354,22 @@ const isAngle = "how"
 // chainAngle is the angle that says what the chain itself says of what the story
 // names, see toldByChain.
 const chainAngle = "fact"
+
+// ofChain is the line of the chain an ask for drafts from angles shows, and
+// whether it is left out for a draft asked for apart, see Editor.round. Given to
+// one of four in one ask, the model named it the core of the story, and all four
+// told it, in the user's test of 28 December 2026.
+func ofChain(chain string, angles []Angle, tells []string) (alone string, apart bool) {
+	if chain == "" || len(tells) > 0 || !slices.ContainsFunc(angles, tellsChain) {
+		return "", false
+	}
+	if len(angles) > 1 {
+		return "", true
+	}
+	return chain, false
+}
+
+func tellsChain(a Angle) bool { return a.Key == chainAngle }
 
 // tellsMost is how many angles have what they tell written out: the four
 // drafts Settings asks for as the app comes. Told only to use the one of
@@ -564,7 +581,8 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	var pagesRead, blurbsRead yield
 	// from is what the core is held to: the story's sources, the pages
 	// its note links to and the note, never Tim's blurbs of other
-	// stories or the drafts before, see coreRule.
+	// stories, the drafts before or what the chain says beside the news, see
+	// coreRule.
 	var from strings.Builder
 	var findings []string
 	told := false
@@ -613,9 +631,9 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	}
 	if asked == "" {
 		chain := toldByChain(s, items, from.String())
-		from.WriteString("\n" + chain)
-		user.WriteString(ownWords(s) + anglesAsked(angles, tells, called, is, chain))
-		return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, rest...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(tells) > 0}
+		alone, apart := ofChain(chain, angles, tells)
+		user.WriteString(ownWords(s) + anglesAsked(angles, tells, called, is, alone))
+		return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, rest...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String() + "\n" + chain), told: told, tied: len(tells) > 0, apart: apart}
 	}
 	from.WriteString("\n" + asked)
 	if len(pages) > 0 {
@@ -649,14 +667,14 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 		fmt.Fprintf(&user, "- %s: %s\n", cut(d.Headline, headlineMost), cut(d.Blurb, blurbsShown))
 	}
 	chain := toldByChain(s, items, from.String())
-	from.WriteString("\n" + chain)
-	user.WriteString(ownWords(s) + anglesAsked(angles, tells, called, is, chain))
+	alone, apart := ofChain(chain, angles, tells)
+	user.WriteString(ownWords(s) + anglesAsked(angles, tells, called, is, alone))
 	// His note comes last, after everything it speaks of, so it is the
 	// last the model reads before it writes, and its aim starts from it.
 	// An ask again puts what it adds before it too, see Ask.add.
 	last := "\nTim asks for new drafts: " + cut(asked, noteMost) + "\n\n" + noteDone + "\n"
 	user.WriteString(last)
-	return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, rest...), last: last, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(tells) > 0}
+	return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, rest...), last: last, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String() + "\n" + chain), told: told, tied: len(tells) > 0, apart: apart}
 }
 
 // ownWords is the cards Tim wrote or had polished, as an ask for drafts shows
@@ -1643,7 +1661,7 @@ func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, b
 	)
 	repeats := func(d store.Draft) bool { return copied(d, drafts) || copied(d, before) }
 	styled := func(d store.Draft) store.Draft {
-		d.Headline, d.Blurb = set.house.apply(d.Headline), set.house.apply(d.Blurb)
+		d.Headline, d.Blurb = num.CutAddresses(set.house.apply(d.Headline)), num.CutAddresses(set.house.apply(d.Blurb))
 		return d
 	}
 	for range draftAsks {
@@ -1653,7 +1671,14 @@ func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, b
 		// Each ask again asks for the angles the round still lacks, and
 		// only the first thinks: it works out what the items say, and
 		// an ask again only mends what the rules left out.
-		a := ask(anglesLeft(drafts, want-len(drafts)))
+		angles := anglesLeft(drafts, want-len(drafts))
+		a := ask(angles)
+		if a.apart {
+			// The draft that tells what the chain says comes last, by itself,
+			// so no other reads it.
+			last := asked == draftAsks-1
+			a = ask(slices.DeleteFunc(angles, func(one Angle) bool { return tellsChain(one) != last }))
+		}
 		if asked > 0 {
 			a.Think = 0
 		}

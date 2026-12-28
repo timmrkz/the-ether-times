@@ -1049,7 +1049,7 @@ func nobodySaid(n calledNames, m said, contracts, callers, large []part) string 
 func sentences(lines []string, between string) string {
 	out := make([]string, len(lines))
 	for i, l := range lines {
-		out[i] = cutAddresses(strings.ToUpper(l[:1]) + l[1:])
+		out[i] = num.CutAddresses(strings.ToUpper(l[:1]) + l[1:])
 	}
 	return strings.Join(out, between)
 }
@@ -1076,15 +1076,6 @@ func mostlyOne(s sampled, from string) string {
 func (n calledNames) named(address string) bool {
 	c := n.code[address]
 	return n.tokens[address] != "" || n.labels[address] != "" || c.behind() != "" || c.name() != "" && !strings.HasSuffix(c.name(), "Proxy")
-}
-
-// wholeAddress is an address in a text.
-var wholeAddress = regexp.MustCompile(`0x[0-9a-fA-F]{40}`)
-
-// cutAddresses is s with each address cut short the way explorers and
-// wallets write it, 0xde36…e537, as the user asked on 27 December 2026.
-func cutAddresses(s string) string {
-	return wholeAddress.ReplaceAllStringFunc(s, func(a string) string { return a[:6] + "…" + a[38:] })
 }
 
 // about is a number worked out from a sample, held to two figures, since

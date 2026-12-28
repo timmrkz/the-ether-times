@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"ethertimes/engine/num"
 	"ethertimes/internal/store"
 )
 
@@ -184,7 +185,7 @@ func (r namedReader) fund(most func(string, int64) ([]byte, error), token string
 		if !ok {
 			return fundSaid{}, sendersNoAnswer
 		}
-		line := cutAddresses(a)
+		line := num.CutAddresses(a)
 		if names[a] != "" {
 			line = names[a] + " (" + line + ")"
 		}

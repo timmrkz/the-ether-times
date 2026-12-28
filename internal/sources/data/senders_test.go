@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"ethertimes/engine/num"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
@@ -389,7 +390,7 @@ func TestWhoMovedANumberIsSaidForTheDrafts(t *testing.T) {
 				return says(address)
 			}
 			b := Breakdown(context.Background(), breakdownClient(a), it)
-			if (b.Nobody != "") != tc.nobody || (b.Who != "") != (len(tc.want) > 0 && !tc.nobody) || wholeAddress.MatchString(b.Who+b.Nobody) {
+			if (b.Nobody != "") != tc.nobody || (b.Who != "") != (len(tc.want) > 0 && !tc.nobody) || num.CutAddresses(b.Who+b.Nobody) != b.Who+b.Nobody {
 				t.Errorf("it ended %q, nobody %q, and says %q", b.Senders, b.Nobody, b.Who)
 			}
 			for _, want := range tc.want {
