@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -247,8 +248,9 @@ func joinedWords(words int) int { return (words*48 + 50) / 100 }
 // Says what the model is told it puts first, and Numbers what it puts
 // first in a data story, every item a finding, see forNumbers. Moved takes its
 // place where who moved the number is known: a record and a rare move only
-// compare the number with itself, which the user calls meaningless.
-type Angle struct{ Key, Says, Numbers, Moved string }
+// compare the number with itself, which the user calls meaningless. Part takes
+// Moved's place where who is known made less than half of the change.
+type Angle struct{ Key, Says, Numbers, Moved, Part string }
 
 // Angles are the ways a round's drafts tell a story, one each, the
 // first first: the news as a reader hears it first, then how it works,
@@ -264,28 +266,49 @@ type Angle struct{ Key, Says, Numbers, Moved string }
 // another told a fall and a rise of the same thing, report of 18
 // December 2026.
 var Angles = []Angle{
-	{"change", "what happened, and what it changes and for whom, as the items say", "the change the finding states, from what to what", ""},
-	{"how", "how the thing works, as the items tell it and as you would explain it to a friend", "what the number counts, and what one of it is", ""},
-	{"why", "why it happens now: the cause the items state, or else what led up to it as they tell it, never a cause of your own", "the cause of the change the items state, or else how the number stands against its record", "who made the change, named in the headline too, before any number"},
-	{"fact", "the one fact or number of the items that tells it best, the decision or event of the items it comes from, and what the items say it means", "how rare a move this large is, or else the number against the one span before it the finding states", "the day or the days that made the change, and then who had a part in it"},
-	{"who", "who is behind it, and what they say they set out to do", "who the number is about, and what they do", ""},
-	{"before", "how it differs from what there was before", "the number against the one span before it, or its rank before, as the finding states", ""},
-	{"user", "what a person who uses Ethereum notices of it, as the items tell it", "what a person who uses it notices of the change, as the items tell it", ""},
-	{"next", "what comes next and when, only as far as the items say", "where it stands on the board the finding names, or else against its record", ""},
+	{"change", "what happened, and what it changes and for whom, as the items say", "the change the finding states, from what to what", "", ""},
+	{"how", "how the thing works, as the items tell it and as you would explain it to a friend", "what the number counts, and what one of it is", "", ""},
+	{"why", "why it happens now: the cause the items state, or else what led up to it as they tell it, never a cause of your own", "the cause of the change the items state, or else how the number stands against its record", "who made the change, named in the headline too, before any number", "who had a part in the change, before any number"},
+	{"fact", "the one fact or number of the items that tells it best, the decision or event of the items it comes from, and what the items say it means", "how rare a move this large is, or else the number against the one span before it the finding states", "the day or the days that made the change, and then who had a part in it", ""},
+	{"who", "who is behind it, and what they say they set out to do", "who the number is about, and what they do", "", ""},
+	{"before", "how it differs from what there was before", "the number against the one span before it, or its rank before, as the finding states", "", ""},
+	{"user", "what a person who uses Ethereum notices of it, as the items tell it", "what a person who uses it notices of the change, as the items tell it", "", ""},
+	{"next", "what comes next and when, only as far as the items say", "where it stands on the board the finding names, or else against its record", "", ""},
 }
 
 // forNumbers is angles as a data story is told from them: each says
-// what it puts first of the numbers, or of who moved them, where moved says
-// that is known. The keys stay, so an ask again still asks for the angles the
-// round lacks.
-func forNumbers(angles []Angle, moved bool) []Angle {
+// what it puts first of the numbers, or of who moved them, the
+// lines of movers, none for not known. The keys stay, so an ask again still
+// asks for the angles the round lacks.
+func forNumbers(angles []Angle, who []store.Bridge) []Angle {
+	part := slices.ContainsFunc(who, madePart)
 	out := slices.Clone(angles)
 	for i, a := range angles {
-		if out[i].Says = a.Numbers; moved && a.Moved != "" {
+		switch out[i].Says = a.Numbers; {
+		case part && a.Part != "":
+			out[i].Says = a.Part
+		case len(who) > 0 && a.Moved != "":
 			out[i].Says = a.Moved
 		}
 	}
 	return out
+}
+
+// partMade is how a line of store.Research.Who says how much of the change one
+// made, but for one that made nearly all of it.
+var partMade = regexp.MustCompile(`\babout (\d+) % of the (?:rise|fall)\b`)
+
+// madePart says who the line of movers names made less than half of the change.
+// Asked to name such a one in the headline, a draft was headed "Account
+// 0xde36…e537 drives ZKsync Era growth", which had made 12 % of it, in the
+// user's test of 28 December 2026.
+func madePart(who store.Bridge) bool {
+	m := partMade.FindStringSubmatch(who.Words)
+	if m == nil {
+		return false
+	}
+	n, err := strconv.Atoi(m[1])
+	return err == nil && n < 50
 }
 
 // anglesList is angles as the format lists them, one a line, each with one
@@ -660,7 +683,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 					called = aMover
 				}
 			}
-			angles = forNumbers(angles, len(who) > 0)
+			angles = forNumbers(angles, who)
 			findings = findingsOf(s, items)
 		}
 		if Hack(s, items) {

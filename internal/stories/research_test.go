@@ -417,7 +417,7 @@ func TestEachDraftIsGivenOneWhoMovedTheNumber(t *testing.T) {
 		for _, words := range c.tells {
 			tells = append(tells, store.Bridge{Words: words})
 		}
-		angles := forNumbers(Angles[:4], true)
+		angles := forNumbers(Angles[:4], movers(s))
 		for _, a := range angles {
 			if strings.Contains(a.Says, "record") || strings.Contains(a.Says, "rare") {
 				t.Errorf("%s asks for the number against itself: %s", a.Key, a.Says)
@@ -425,6 +425,25 @@ func TestEachDraftIsGivenOneWhoMovedTheNumber(t *testing.T) {
 		}
 		if want := anglesAsked(angles, 50, tells, c.called, nil); !strings.Contains(ask.User, want) || strings.Contains(ask.Schema, `"joined"`) || strings.Count(ask.User, whoRule) != 1 {
 			t.Errorf("%s: the drafts are asked\n%s\nwant\n%s", name, ask.User, want)
+		}
+	}
+}
+
+// Only who made at least half of a change is asked for in a headline: one that
+// made 12 % of it was said to drive it.
+func TestOnlyWhoMadeMostOfAChangeIsAskedForInAHeadline(t *testing.T) {
+	t.Parallel()
+	const all, half, part = "Balancer V2 made nearly all of the rise.", "The account 0xaa…aa sent more, about 50 % of the fall.", "The account 0xde36…e537 sent about 12,000 transactions, about 12 % of the rise."
+	for who, want := range map[string]bool{all: true, half: true, part: false, half + "\n" + part: false} {
+		s := store.Story{Research: &store.Research{Who: who, Facts: []store.Fact{{ID: 1}}}}
+		angles := forNumbers(Angles[:4], movers(s))
+		if asked := slices.ContainsFunc(angles, func(a Angle) bool { return strings.Contains(a.Says, "headline") }); asked != want {
+			t.Errorf("%q: asked to name them in the headline %v, want %v", who, asked, want)
+		}
+		for _, a := range angles {
+			if strings.Contains(a.Says, "record") || strings.Contains(a.Says, "rare") {
+				t.Errorf("%q: %s asks for the number against itself: %s", who, a.Key, a.Says)
+			}
 		}
 	}
 }
@@ -638,7 +657,7 @@ func TestWhatAnswersTheNoteIsReadFirstAndToldByEveryDraft(t *testing.T) {
 			ask := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC), map[string]store.Item{"n": {ID: "n", Kind: kind, Title: "Devnet 3 starts"}}, nil, s.Note, nil)
 			angles := Angles[:4]
 			if kind == "finding" {
-				angles = forNumbers(angles, false)
+				angles = forNumbers(angles, nil)
 			}
 			called := aBridge
 			if c.answers {
