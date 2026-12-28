@@ -2769,9 +2769,9 @@ try {
     ofNote.includes("Who runs the devnet? | The foundation, with six client teams | Who pays for the devnet? | Not found") && told.every(([, high]) => high === 24),
     `the list says of the note ${JSON.stringify(told)}`,
   );
-  // The walk's model writes no background, so the drafts were written without
-  // one, which the list says, as Tim asked on 25 December 2026.
-  expect(ofNote.includes("Background for a newcomer | Could not be written"), `the list says nothing of the background that is missing: ${JSON.stringify(told)}`);
+  // Nothing the model writes of its own over the facts is made any more, as the
+  // user chose on 28 December 2026, so the list has no row of it.
+  expect(!ofNote.includes("Background for a newcomer") && !ofNote.includes("How do the facts connect?"), `the list says what is no longer made: ${JSON.stringify(told)}`);
 
   say("A click on an answer opens the whole sentence and its page in a bubble, and one on a question the words of the note it was made from, no row moves, keys pressed in it do nothing to the story, and Escape closes it alone");
   const answer = page.locator('.pane [aria-label="Research"] .history .brief', { hasText: "The foundation, with six" });
@@ -3498,16 +3498,16 @@ try {
   await page.locator('.pane [aria-label="Research"] button').click();
   const opened = await researchBox();
   expect(opened.rows[0] === "row drafted" && opened.rows.at(-1) === "row start" && opened.rows.includes("row start"), `the research line opened on ${JSON.stringify(opened)}`);
-  // The walk's model finds nothing that joins the story's facts, which the
-  // history says, and nothing else on the screen does.
-  const bridges = await page.evaluate(() => {
+  // The walk's model finds no reason of the story, which the history says, and
+  // nothing else on the screen does. What joins its facts is no row any more.
+  const reason = await page.evaluate(() => {
     const all = [...document.querySelectorAll('.pane [aria-label="Research"] .history .row')];
-    const row = all[all.findIndex((r) => r.querySelector(".words").textContent === "How do the facts connect?") + 1];
+    const row = all[all.findIndex((r) => r.querySelector(".words").textContent === "Why did it happen?") + 1];
     const elsewhere = document.body.cloneNode(true);
     for (const h of elsewhere.querySelectorAll(".history")) h.remove();
-    return { says: row?.querySelector(".words").textContent, elsewhere: elsewhere.textContent.includes("How do the facts connect?") };
+    return { says: row?.querySelector(".words").textContent, elsewhere: elsewhere.textContent.includes("Why did it happen?"), joins: all.some((r) => r.textContent.includes("How do the facts connect?")) };
   });
-  expect(bridges.says === "Not found" && !bridges.elsewhere, `a story with no bridge showed ${JSON.stringify(bridges)}`);
+  expect(reason.says === "Not found" && !reason.elsewhere && !reason.joins, `a story with no reason showed ${JSON.stringify(reason)}`);
   // A page it read opens in the browser.
   await page.locator('.pane [aria-label="Research"] .history .page').first().click();
   await until(() => window.__calls.some((c) => c.name === "OpenReadPage"));
