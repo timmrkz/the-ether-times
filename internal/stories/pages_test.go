@@ -14,7 +14,7 @@ import (
 
 // keptPage is a page research kept, long enough to tell the news.
 func keptPage(link, title, text string) store.ResearchPage {
-	return store.ResearchPage{Link: link, Title: title, Text: text + strings.Repeat(" and so on", pageWords)}
+	return store.ResearchPage{Link: link, Title: title, Text: text + strings.Repeat(" and so on", wholeWords/3)}
 }
 
 // A page that tells the news is read whole beside the story's own, one about
@@ -60,7 +60,7 @@ func whale() (store.Story, map[string]store.Item, []store.ResearchPage) {
 		"new":  {ID: "new", Kind: "post", URL: "https://posts.example/new", Text: "The newest post.", At: day.Add(time.Hour)},
 	}
 	s := store.Story{ID: "s", Headline: "A whale buys", Items: []string{"main", "old", "new"}, Note: "Who sold to it?", Research: &store.Research{
-		Note: "Who sold to it?", Core: "One whale made both trades.", Background: "Whales trade together.", Near: []string{"https://second.example/whale"},
+		Note: "Who sold to it?", Core: "One whale made both trades.", Background: "Whales trade together.", Near: []string{"https://second.example/whale"}, NearPicked: true,
 		Sides:   []store.Side{{Who: "Traders", Says: "It is one investor."}},
 		Bridges: []store.Bridge{{Words: "The whale also sold bitcoin.", Page: far}},
 		Facts: []store.Fact{
@@ -83,7 +83,7 @@ func whale() (store.Story, map[string]store.Item, []store.ResearchPage) {
 func TestNewsIsDraftedFromItsPages(t *testing.T) {
 	t.Parallel()
 	was, had, pages := whale()
-	s, items := whole(was, had, pages)
+	s, items := whole(was, had, pages, nil)
 	draft := DraftAsk(s, "Brief.", "", "", Angles[:4], 40, day, items, nil, "", nil).User
 	check := BackedCheck(s, nil, items, nil, "", nil).sources
 	for name, text := range map[string]string{"drafting": draft, "fact check": check} {
@@ -104,8 +104,8 @@ func TestNewsIsDraftedFromItsPages(t *testing.T) {
 	if !strings.Contains(draft, "Its answer: The desk is in Zug. Kestrel sold it the ether.") {
 		t.Errorf("no draft is given the answer to the note:\n%s", draft)
 	}
-	if strings.Index(draft, "The newest post.") > strings.Index(draft, "A second post.") {
-		t.Error("an older post stands before the newest")
+	if strings.Index(draft, "The newest post.") > strings.Index(draft, "A second post.") || !strings.Contains(draft, "a post of 10 December 2026: The newest post.") || !strings.Contains(draft, "news.example, the page of item 1: ") {
+		t.Errorf("nothing says which item is the newest and which the page is of:\n%s", draft)
 	}
 	if had["main"].Kind != "article" || len(was.Items) != 3 || was.Beside != nil {
 		t.Error("reading the pages changed the story or its items")
@@ -120,7 +120,7 @@ func TestAReasonIsToldInThePagesWords(t *testing.T) {
 	s.Note, s.Research.Note = "Why?", "Why?"
 	s.Research.Bridges = []store.Bridge{{Reason: true, Fact: 2, Words: "The whale fled a hack.", Page: "https://far.example/other"}}
 	s.Research.Questions = []store.Question{{ID: 1, Text: "Why?", Note: true, Reason: true, State: store.QuestionAnswered}}
-	s, items = whole(s, items, pages)
+	s, items = whole(s, items, pages, nil)
 	if got := DraftAsk(s, "Brief.", "", "", Angles[:4], 40, day, items, nil, "", nil).User; strings.Contains(got, "fled a hack") || !strings.Contains(got, "Its answer: The desk is in Zug. Kestrel sold it the ether.") {
 		t.Errorf("the reason is told from:\n%s", got)
 	}
@@ -132,8 +132,8 @@ func TestAPageTheNoteLinksToIsRead(t *testing.T) {
 	t.Parallel()
 	s, items, pages := whale()
 	s.Note = "See https://www.far.example/other/"
-	s, items = whole(s, items, pages)
-	if want := []string{"page:https://far.example/other", "page:https://second.example/whale"}; !slices.Equal(s.Beside, want) {
+	s, items = whole(s, items, pages, nil)
+	if want := []string{"page:https://news.example/whale", "page:https://far.example/other", "page:https://second.example/whale"}; !slices.Equal(s.Beside, want) {
 		t.Errorf("the pages beside the story's own are %q, want %q", s.Beside, want)
 	}
 	if text, _ := sourcesText(s, items, nil); !strings.Contains(text, "77 bitcoin") {
@@ -146,6 +146,11 @@ func TestAPageTheNoteLinksToIsRead(t *testing.T) {
 func TestAStoryWithNoPageIsDraftedFromItsResearch(t *testing.T) {
 	t.Parallel()
 	for name, change := range map[string]func(s *store.Story, items map[string]store.Item, pages *[]store.ResearchPage){
+		"nobody picked its pages": func(s *store.Story, _ map[string]store.Item, _ *[]store.ResearchPage) { s.Research.NearPicked = false },
+		"one short post": func(s *store.Story, _ map[string]store.Item, pages *[]store.ResearchPage) {
+			s.Research.Near = nil
+			*pages = []store.ResearchPage{{Link: "https://posts.example/new", Text: "The newest post." + strings.Repeat(" and so on", pageWords)}}
+		},
 		"no page kept": func(_ *store.Story, _ map[string]store.Item, pages *[]store.ResearchPage) { *pages = nil },
 		"a page that says nothing": func(_ *store.Story, _ map[string]store.Item, pages *[]store.ResearchPage) {
 			*pages = []store.ResearchPage{{Link: "https://news.example/whale", Text: "Sign in to read on."}}
@@ -160,7 +165,7 @@ func TestAStoryWithNoPageIsDraftedFromItsResearch(t *testing.T) {
 	} {
 		s, items, pages := whale()
 		change(&s, items, &pages)
-		s, items = whole(s, items, pages)
+		s, items = whole(s, items, pages, nil)
 		if text, _ := sourcesText(s, items, nil); onPages(s, items) || !strings.Contains(text, "A whale swapped 77 bitcoin.") {
 			t.Errorf("%s: it is drafted from %q", name, text)
 		}
@@ -194,5 +199,114 @@ func TestWriteReadsThePagesKept(t *testing.T) {
 	}
 	if !strings.Contains(asked, "The wallet had sold them on Monday.") || r.Paged != 1 {
 		t.Errorf("%d stories were read from pages, the drafting read:\n%s", r.Paged, asked)
+	}
+}
+
+// DefiLlama's page of a hack is the dashboard of the protocol and tells nothing
+// of the hack. What its list says was stolen, and on which chains, stays.
+func TestAHackKeepsWhatItsListSays(t *testing.T) {
+	t.Parallel()
+	s, items, pages := whale()
+	items["main"] = store.Item{ID: "main", Kind: "event", URL: "https://defillama.com/protocol/vault", Title: "Vault hacked: $1,200,000 lost on Base and Arbitrum", Text: "The technique was a flash loan. It happened on Base, Arbitrum.", At: day}
+	pages = append(pages, keptPage("https://defillama.com/protocol/vault", "Vault TVL and fees", "Its fees are $30."))
+	before := hackText(s, items)
+	s, items = whole(s, items, pages, nil)
+	draft := DraftAsk(s, "Brief.", "", "", Angles[:4], 40, day, items, nil, "", nil).User
+	if !onPages(s, items) || !Hack(s, items) || before == "" || hackText(s, items) != before {
+		t.Errorf("read from its pages the hack says %q, before %q", hackText(s, items), before)
+	}
+	if !strings.Contains(draft, "$1,200,000 lost on Base and Arbitrum") || !strings.Contains(draft, "Every draft says on which chain it happened") || strings.Contains(draft, "Its fees are $30.") {
+		t.Errorf("the hack is drafted from:\n%s", draft)
+	}
+}
+
+// What a page about another tells does not become the story's own by being
+// close to it, see LentOf.
+func TestAPageOnAnotherIsNoPageOfTheStory(t *testing.T) {
+	t.Parallel()
+	const other, taken = "https://news.example/other", "Facehawk used malicious coding assignments."
+	s, items := theft()
+	s.Research.NearPicked, s.Research.Near = true, []string{other, "https://news.example/second"}
+	for i := range s.Research.Facts {
+		if len(s.Research.Facts[i].Unnamed) > 0 {
+			s.Research.Facts[i].Page = other
+		}
+	}
+	s, items = whole(s, items, []store.ResearchPage{
+		keptPage(other, "A theft", "It used malicious coding assignments."),
+		keptPage("https://news.example/second", "Facehawk", "Facehawk robbed 1,400 people."),
+	}, nil)
+	check := BackedCheck(s, nil, items, nil, "", nil)
+	if !onPages(s, items) || strings.Contains(check.sources, "malicious coding") || !check.lent.In(taken) {
+		t.Errorf("a sentence of a page on another passes, read from %q", check.sources)
+	}
+}
+
+// The article a post links to is the story's own however far it lies, as it is
+// for MarkApart, so it is read first and takes no place of the closest ones. Its
+// summary on the post goes, since the page says it.
+func TestTheArticleAPostLinksToIsItsOwn(t *testing.T) {
+	t.Parallel()
+	s, items, pages := whale()
+	const article, bench = "https://article.example/agents", "https://bench.example"
+	post := items["new"]
+	post.Linked = []store.Linked{{URL: article + "/", Title: "What the whale said", Text: "A short summary.", Followed: true}}
+	items["new"] = post
+	old := items["old"]
+	old.Links = []string{bench}
+	items["old"] = old
+	pages = append(pages, keptPage(article, "What the whale said", "Agents did it."), keptPage(store.PageLink(bench), "Ethbench", "Agents are measured."))
+	read, held := whole(s, items, pages, nil)
+	if want := []string{"page:https://news.example/whale", "page:" + store.PageLink(bench), "page:" + article, "page:https://second.example/whale"}; !slices.Equal(read.Beside, want) {
+		t.Errorf("the pages read are %q, want %q", read.Beside, want)
+	}
+	if text, _ := sourcesText(read, held, nil); strings.Contains(text, "A short summary.") || !strings.Contains(text, "What the whale said") {
+		t.Errorf("the page and its summary are both read:\n%s", text)
+	}
+	if items["new"].Linked[0].Text == "" {
+		t.Error("reading the pages emptied the item's link")
+	}
+	// Nearest measures none of them.
+	all, story := swarm()
+	got, err := Nearest(t.Context(), swarmed, all, story, []store.ResearchPage{keptPage(store.PageLink("https://linked.example/"), "Storage", "The storage.")})
+	if err != nil || len(got) != 0 {
+		t.Errorf("a page of the story's own takes a place of the closest: %q, %v", got, err)
+	}
+}
+
+// A page Write read for the note is in its ask already.
+func TestAPageOfTheNoteIsReadOnce(t *testing.T) {
+	t.Parallel()
+	s, items, pages := whale()
+	s.Note = "See https://www.far.example/other/"
+	s, items = whole(s, items, pages, []store.Linked{{URL: "https://www.far.example/other/"}})
+	if slices.Contains(s.Beside, "page:https://far.example/other") {
+		t.Error("the page of the note is read again")
+	}
+}
+
+// The reason research found is told in its page's own words, where the page is
+// known to name whom the story is of and tells of nothing else.
+func TestTheReasonIsOfferedAsItsPageSaysIt(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		apart   bool
+		unnamed []string
+		want    bool
+	}{
+		"its page names the whale": {false, []string{}, true},
+		"not known whom it names":  {false, nil, false},
+		"its page leaves it out":   {false, []string{"Whale"}, false},
+		"a page on something else": {true, []string{}, false},
+	} {
+		s, items, pages := whale()
+		s.Research.Questions = nil
+		s.Research.Facts[1].Apart, s.Research.Facts[1].Unnamed = c.apart, c.unnamed
+		s.Research.Bridges = []store.Bridge{{Reason: true, Fact: 2, Words: "The whale fled a hack.", Page: "https://far.example/other"}}
+		s, items = whole(s, items, pages, nil)
+		text, _ := sourcesText(s, items, nil)
+		if !onPages(s, items) || strings.Contains(text, "Kestrel sold it the ether.") != c.want || strings.Contains(text, whyHead) != c.want || strings.Contains(text, "fled a hack") {
+			t.Errorf("%s: it is drafted from:\n%s", name, text)
+		}
 	}
 }

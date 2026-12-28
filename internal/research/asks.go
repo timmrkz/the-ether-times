@@ -617,7 +617,17 @@ func (r Run) near(ctx context.Context, st *state, c *Counts) error {
 		return nil
 	}
 	ctx, step := trace.Start(ctx, "pick the pages to write from")
-	links, err := r.Near(ctx, r.Pages())
+	// A page that never names whom the story is of tells of another, however
+	// close it lies: two groups robbed with the same trick, see
+	// stories.LentOf.
+	about := slices.DeleteFunc(slices.Clone(r.Pages()), func(p store.ResearchPage) bool {
+		missing, ok := st.unnamed[p.Link]
+		if !ok {
+			missing = st.neverNamed(p.Link, Page{Title: p.Title, Text: p.Text})
+		}
+		return len(missing) > 0
+	})
+	links, err := r.Near(ctx, about)
 	// A story with nothing to measure by, like one told from numbers, is no
 	// failure.
 	unmeasured := errors.Is(err, stories.ErrUnmeasured)
@@ -631,7 +641,7 @@ func (r Run) near(ctx context.Context, st *state, c *Counts) error {
 	case err != nil:
 		c.NearFailed = true
 	case !unmeasured:
-		st.res.Near = links
+		st.res.Near, st.res.NearPicked = links, true
 	}
 	c.Near = len(st.res.Near)
 	return nil

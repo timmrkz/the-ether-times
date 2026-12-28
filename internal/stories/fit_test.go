@@ -107,12 +107,14 @@ func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 		data.Items = append(data.Items, id)
 	}
 	// News read from as many whole pages as it can be, each as long as research
-	// keeps one: the pages beside its own give way, and its own never do.
+	// keeps one: the last pages give way first, and the first of its own and what
+	// its items say never do.
 	var kept []store.ResearchPage
 	for i := range base.Items {
 		kept = append(kept, store.ResearchPage{Link: fmt.Sprint("https://a.example/i", i), Text: letters(fmt.Sprint("own", i), pageRunes)})
 	}
 	near := *researched.Research
+	near.NearPicked = true
 	for i := range nearPages {
 		link := fmt.Sprint("https://near.example/", i)
 		near.Near = append(near.Near, link)
@@ -120,7 +122,7 @@ func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 	}
 	paged := researched
 	paged.Research = &near
-	paged, pagedItems := whole(paged, items, kept)
+	paged, pagedItems := whole(paged, items, kept, nil)
 
 	var briefs []store.Brief
 	for i := range ExampleBlurbs {
@@ -158,7 +160,7 @@ func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 		{"from its items", base, itemsWhole, itemsWhole},
 		{"from its research", researched, []string{ResearchFile(researched.Research)}, []string{inWords}},
 		{"from its research with a note", noted, []string{ResearchFile(noted.Research)}, []string{inWords}},
-		{"from its pages", paged, []string{kept[0].Text[:pageRunes-1], kept[ownPages-1].Text[:pageRunes-1]}, []string{kept[0].Text[:pageRunes-1], kept[ownPages-1].Text[:pageRunes-1]}},
+		{"from its pages", paged, []string{kept[0].Text[:pageRunes-1], itemsWhole[1]}, []string{kept[0].Text[:pageRunes-1], itemsWhole[1]}},
 		{"from its findings and research", data, []string{ResearchFile(&coreless), items["f0"].Text[:judgeItemWords/2]}, []string{inWords, items["f0"].Text[:judgeItemWords/2]}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

@@ -119,30 +119,52 @@ internal/stories/          Nearest picks, whole reads, pagesText is what Write a
 internal/store/            Research.Near, Store.PagesOf
 ```
 
-- **What is read whole**: up to five of the story's items by the page research kept
-  of them, and up to three other pages that lie at 0.40 or closer to what the items
-  say, the line facts are held to already. A page the user's note links to is read
-  however far it lies. Our own earlier briefs are not.
+- **What is read whole**: up to five pages of the story's own, those its items are
+  and those its posts link to, and up to three others that lie at 0.40 or closer to
+  what the items say. One function, `measured`, says how close, for these pages as
+  for the facts. A page the user's note links to is read however far it lies. Our own
+  earlier briefs are not.
+- **The items stay beside their pages**, with their kind, their day and what a list
+  says of a hack. Words a page has too stand once. An item whose page is a dashboard
+  of DefiLlama's list of hacks has no page that tells its news.
+- **A page that never names whom the story is of is not picked**, however close it
+  lies, so what it tells of another does not become the story's own, see `Lent`.
 - **No sentence the model wrote is read.** Not the core, the background, the sides
   or the bridges, and not the list of facts.
 - **What answers the user's note stays**, from any page, as that page says it with
   the sentence before it, and each draft is given one. A page about something else
   gives those sentences alone.
-- **Why it happened is not handed over by itself.** Of 14 reasons research found in
-  the last days 9 stood on the story's own items. Of the five others at least two
-  joined another matter. Where the note asks why, the page's sentence answers.
+- **Why it happened is handed over as its page says it**, never as the bridge the
+  model made of it, and only from a page about the story that names whom it is of. Of
+  the 14 reasons in the last briefs two joined another matter, and those are the two
+  this leaves out: one was marked as apart, and the page of the other never names
+  the story.
+- **No draft is told to work in a bridge** any more, for news read this way. The
+  drafts of 24 December on got one each.
 - **What a thing is stays**, a sentence of its page or its list, and so do the day
   old news happened, a hack's chains and Ethereum's share, which Go works out.
 - **Where the ask is too big** the closest pages give way before the story's own do.
-- **As before**: a story told from a dashboard's numbers, one of the user's own, and
-  one of which no page was kept. Of 88 stories of news researched in the last six
-  briefs, 74 had the page of an item and about 8 more another page about them. For
-  the 6 others Write reads the research as it did.
+- **As before**: a story told from a dashboard's numbers, one of the user's own, one
+  no run picked pages for, and one whose items and pages have under 150 words in all.
+  Of 89 researched stories of news in the last six briefs, a story counted in each
+  brief it was in, 71 have that many without the closest pages. Of the 18 others 15
+  have pages to pick from, which only the embedding model can say.
+
+## A smaller change that was not taken
+
+The research file could stay and only lose the sentences the model wrote, since its
+facts are the pages' own sentences. That is less code, and 12 of the 17 came from
+those sentences. The test did not try it alone, so it may do as well. It was not taken
+for three reasons. Up to 30 single sentences of many pages still stand side by side,
+and one cut from its page does not say whose it is. Right facts were still missing
+from the 30, five of 18 mistakes on 27 December. And the way with a single sentence
+lost what keeps it true. If whole pages prove too long or too slow, it comes first.
 
 ## What follows
 
-- **It is as fast.** 32 s a story against 33 s in the test. Picking the pages adds
-  one ask of the embedding model to a run.
+- **It is as fast.** Drafting took 32 s a story against 33 s in the test, and the
+  whole wait after Research is about nine times that. Picking the pages adds one ask
+  of the embedding model to a run.
 - **Research writes what nobody reads now, for news.** The background and the bridges
   took about 19 s of the 257 s a run takes without its wait in line. They still serve
   data stories and stories without a page. Taking them out for the rest is a change

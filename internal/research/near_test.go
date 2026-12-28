@@ -42,6 +42,23 @@ func TestARunPicksThePagesToWriteFrom(t *testing.T) {
 			t.Errorf("%s: the pages picked are %q, failed %v, %v, want %q", c.name, res.Near, got.NearFailed, err, c.want)
 		}
 	}
+	// A page that never names whom the story is of is not among those to pick
+	// from, however close it would lie.
+	const other = "https://news.example/other"
+	pages := []store.ResearchPage{{Link: other, Title: "A theft", Text: "It used malicious coding assignments."}, {Link: "https://news.example/own", Title: "A theft", Text: "Facehawk robbed 1,400 people."}}
+	it := store.Item{ID: "a", URL: "https://news.example/theft", Title: "Facehawk theft grows", At: day}
+	st := newState(&store.Research{}, store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}, []store.Item{it}, nil, nil)
+	st.unnamed[other] = []string{"Facehawk"}
+	run := Run{Pages: func() []store.ResearchPage { return pages }, Near: func(_ context.Context, pages []store.ResearchPage) ([]string, error) {
+		var links []string
+		for _, p := range pages {
+			links = append(links, p.Link)
+		}
+		return links, nil
+	}}
+	if err := run.near(t.Context(), st, &Counts{}); err != nil || !st.res.NearPicked || !slices.Equal(st.res.Near, []string{"https://news.example/own"}) {
+		t.Errorf("the pages picked from are %q, %v", st.res.Near, err)
+	}
 	// A run stopped as it picks is a stopped run.
 	s, items, read, m := clients(1)
 	ctx, stop := context.WithCancel(t.Context())

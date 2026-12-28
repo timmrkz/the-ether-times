@@ -825,7 +825,7 @@ func (e *Editor) Words(id, story string) (WordsCheck, bool, error) {
 	}
 	items := Items(&b)
 	w := WordsCheck{}
-	w.story, items = whole(b.Stories[at], items, e.Store.PagesOf(story))
+	w.story, items = whole(b.Stories[at], items, e.Store.PagesOf(story), nil)
 	if w.mine = typedSentences(w.story); len(w.mine) == 0 {
 		return WordsCheck{}, false, nil
 	}

@@ -1424,7 +1424,7 @@ func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, 
 			// report of 13 December 2026. The pages it links to are read
 			// only by his Write.
 			at, one := trace.Start(ctx, "draft a story", trace.Word("story", s.ID))
-			s, items := whole(s, in.items, e.Store.PagesOf(s.ID))
+			s, items := whole(s, in.items, e.Store.PagesOf(s.ID), nil)
 			paged := onPages(s, items)
 			if paged {
 				r.Paged++
@@ -1684,7 +1684,7 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 	under := typedInto(*s)
 	want := max(set.variants-len(under), 1)
 	var r Result
-	read, items := whole(*s, in.items, e.Store.PagesOf(story))
+	read, items := whole(*s, in.items, e.Store.PagesOf(story), pages)
 	paged := onPages(read, items)
 	if paged {
 		r.Paged++

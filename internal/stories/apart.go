@@ -61,23 +61,13 @@ var ErrUnmeasured = errors.New("nothing to measure a page by")
 //
 // With an error found is as it was given, ErrUnmeasured among them.
 func MarkApart(ctx context.Context, embed Embed, items []store.Item, s store.Story, found store.Research, clean func(link string) string) (store.Research, error) {
-	var ownTexts []string
-	// say are the items that say anything, a link alone too, own of the story and
-	// others.
-	var say []store.Item
 	linked := map[string]bool{}
 	for _, link := range NoteLinks(s.Note) {
 		linked[clean(link)] = true
 	}
 	for _, it := range items {
-		if it.Kind != "finding" && strings.TrimSpace(meaningText(it)) != "" {
-			say = append(say, it)
-		}
 		if !slices.Contains(s.Told(), it.ID) {
 			continue
-		}
-		if it.Kind != "finding" && wordCount(it) > 0 && len(ownTexts) < ownItems {
-			ownTexts = append(ownTexts, runes.Prefix(meaningText(it), ownRunes))
 		}
 		linked[clean(it.URL)] = true
 		for _, link := range it.Links {
@@ -87,18 +77,6 @@ func MarkApart(ctx context.Context, embed Embed, items []store.Item, s store.Sto
 			linked[clean(l.URL)] = true
 		}
 	}
-	// Told from a dashboard's numbers or a link alone, the story has no words to
-	// be near.
-	if embed == nil || len(ownTexts) == 0 || len(say) < middleLeast+len(ownTexts) {
-		return found, ErrUnmeasured
-	}
-	middle := min(middleOf, len(say))
-	var texts []string
-	for i := range middle {
-		texts = append(texts, runes.Prefix(meaningText(say[i*len(say)/middle]), middleRunes))
-	}
-	texts = append(texts, ownTexts...)
-	own := len(texts)
 	var pages []string
 	by := map[string][]string{}
 	for _, f := range found.Facts {
@@ -110,10 +88,21 @@ func MarkApart(ctx context.Context, embed Embed, items []store.Item, s store.Sto
 		}
 		by[f.Page] = append(by[f.Page], f.Words())
 	}
+	var texts []string
 	for _, p := range pages {
 		texts = append(texts, runes.Prefix(strings.Join(by[p], " "), ownRunes))
 	}
-	was := found
+	asked := len(texts)
+	noted := slices.DeleteFunc(slices.Clone(found.Questions), func(q store.Question) bool { return !noteAsks(q) })
+	if len(pages) > 0 {
+		for _, q := range noted {
+			texts = append(texts, runes.Prefix(q.Text, middleRunes))
+		}
+	}
+	story, at, err := measured(ctx, embed, items, s, texts)
+	if err != nil {
+		return found, err
+	}
 	found.Facts = slices.Clone(found.Facts)
 	for i := range found.Facts {
 		found.Facts[i].Apart = false
@@ -121,27 +110,11 @@ func MarkApart(ctx context.Context, embed Embed, items []store.Item, s store.Sto
 	if len(pages) == 0 {
 		return found, nil
 	}
-	asked := len(texts)
-	noted := slices.DeleteFunc(slices.Clone(found.Questions), func(q store.Question) bool { return !noteAsks(q) })
-	for _, q := range noted {
-		texts = append(texts, runes.Prefix(q.Text, middleRunes))
-	}
-	points, err := embed(ctx, texts)
-	if err != nil {
-		return was, err
-	}
-	if len(points) != len(texts) {
-		return was, fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(texts))
-	}
-	centre := sumOf(points[:middle], nil, 1/float64(middle))
-	story := unit(sumOf(points[middle:own], centre, 1))
-	// at is the point of the text i as seen from the middle.
-	at := func(i int) []float64 { return unit(sumOf(points[i:i+1], centre, 1)) }
 	// answers says the fact f of page answers a question of the note page is
 	// close to.
 	answers := func(f store.Fact, page []float64) bool {
 		for j, q := range noted {
-			if toldFor(q, f) && dot(page, at(asked+j)) >= ownFrom {
+			if toldFor(q, f) && dot(page, at[asked+j]) >= ownFrom {
 				return true
 			}
 		}
@@ -152,10 +125,55 @@ func MarkApart(ctx context.Context, embed Embed, items []store.Item, s store.Sto
 		if n < 0 || slices.ContainsFunc(f.Also, func(link string) bool { return linked[link] }) {
 			continue
 		}
-		page := at(own + n)
+		page := at[n]
 		found.Facts[i].Apart = dot(page, story) < ownFrom && !answers(f, page)
 	}
 	return found, nil
+}
+
+// measured is where the story s of a brief of items lies, by what its own items
+// say, and where each of texts does, all seen from the middle of the brief, so
+// dot says how close they are. ErrUnmeasured where there is nothing to measure
+// by, whatever texts are.
+func measured(ctx context.Context, embed Embed, items []store.Item, s store.Story, texts []string) (story []float64, at [][]float64, err error) {
+	// say are the items that say anything, a link alone too, own of the story and
+	// others.
+	var say, own, ask []string
+	for _, it := range items {
+		if it.Kind == "finding" || strings.TrimSpace(meaningText(it)) == "" {
+			continue
+		}
+		say = append(say, runes.Prefix(meaningText(it), middleRunes))
+		if slices.Contains(s.Told(), it.ID) && wordCount(it) > 0 && len(own) < ownItems {
+			own = append(own, runes.Prefix(meaningText(it), ownRunes))
+		}
+	}
+	// Told from a dashboard's numbers or a link alone, the story has no words to
+	// be near.
+	if embed == nil || len(own) == 0 || len(say) < middleLeast+len(own) {
+		return nil, nil, ErrUnmeasured
+	}
+	if len(texts) == 0 {
+		return nil, nil, nil
+	}
+	middle := min(middleOf, len(say))
+	for i := range middle {
+		ask = append(ask, say[i*len(say)/middle])
+	}
+	ask = append(append(ask, own...), texts...)
+	points, err := embed(ctx, ask)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(points) != len(ask) {
+		return nil, nil, fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(ask))
+	}
+	centre := sumOf(points[:middle], nil, 1/float64(middle))
+	story = unit(sumOf(points[middle:middle+len(own)], centre, 1))
+	for i := middle + len(own); i < len(points); i++ {
+		at = append(at, unit(sumOf(points[i:i+1], centre, 1)))
+	}
+	return story, at, nil
 }
 
 // sumOf is the sum of points, each of unit length once seen from centre, or as

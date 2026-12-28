@@ -660,12 +660,8 @@ func storyText(s store.Story, items map[string]store.Item, names map[int64]Sourc
 		if it.Title != "" {
 			b.WriteString(" " + cut(it.Title, 200) + ".")
 		}
-		most := r.item
-		if it.Kind == PageKind {
-			most = pageRunes
-		}
 		if it.Text != "" {
-			b.WriteString(" " + cut(it.Text, most))
+			b.WriteString(" " + cut(it.Text, r.item))
 		}
 		for i, l := range pagesOf(it) {
 			// A page several items of the story link to is read once,

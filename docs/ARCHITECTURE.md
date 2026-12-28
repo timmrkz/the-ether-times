@@ -278,8 +278,11 @@ which reads this file.
     page that never names them tells. A fact keeps whom its page leaves out, and Go
     holds the words to it before the model is asked, by `Lent` in
     `internal/stories/`. The background and the sides, which only the drafting
-    reads, are not held to it. Held by `TestASentenceLentFromAPageOnAnotherGoes` and
-    `TestABridgeGivesNobodyWhatAPageTellsOfAnother`, see
+    reads, are not held to it. A page known to leave somebody out is not read whole
+    for the drafts either, however close it lies. Held by
+    `TestASentenceLentFromAPageOnAnotherGoes`,
+    `TestABridgeGivesNobodyWhatAPageTellsOfAnother` and
+    `TestAPageOnAnotherIsNoPageOfTheStory`, see
     [2026-12-27-a-sentence-is-traced-to-its-page.md](decisions/2026-12-27-a-sentence-is-traced-to-its-page.md).
 
 ## Boundaries

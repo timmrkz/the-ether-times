@@ -60,10 +60,12 @@ type Research struct {
 	// Trail is every page read, Frontier every link seen but not read.
 	Trail    []Read `json:"trail,omitempty"`
 	Frontier []Lead `json:"frontier,omitempty"`
-	// Near is the links of the pages read that tell the news best beside those
-	// its items link to, the closest first, for Write and the fact check to
-	// read whole, see stories.Nearest.
-	Near []string `json:"near,omitempty"`
+	// Near is the links of the pages read that tell the news best beside the
+	// story's own, the closest first, for Write and the fact check to read
+	// whole, see stories.Nearest. NearPicked says a run looked for them, so none
+	// means that none is close.
+	Near       []string `json:"near,omitempty"`
+	NearPicked bool     `json:"near_picked,omitempty"`
 	// Runs is how many runs researched the story, Turns their turns.
 	Runs  int `json:"runs,omitempty"`
 	Turns int `json:"turns,omitempty"`
