@@ -16,12 +16,12 @@ import (
 // alone reads what is in it. A run can be made again, so it is written without a flush.
 const LabName = "laboratory.json"
 
-// MemoryName is the file in the app's folder that holds what the app remembers
-// of the stories it told, see internal/memory, which alone reads what is in it.
-// What the user said of two stories is not in it but in Data.Judged. How a pair
-// was read is what their answers are held against and cannot be made again, so
-// it is written with a flush. It outlives 60 days without the sentences of
-// other people, which memory.Forget takes out.
+// MemoryName is the file in the app's folder that holds what the app learns in
+// the Laboratory, see internal/memory, which alone reads what is in it: the
+// cases it answered and what the user said of each. What they said of two
+// stories is in Data.Judged too. It cannot be made again, so it is written with
+// a flush. It holds the app's own questions and no word of anybody else, so it
+// is kept.
 const MemoryName = "memory.json"
 
 // Lab is the file as it is on disk, nil where there is none.

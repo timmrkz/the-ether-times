@@ -13,6 +13,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"ethertimes/internal/collect"
+	"ethertimes/internal/memory"
 	istore "ethertimes/internal/store"
 )
 
@@ -99,7 +100,13 @@ func TestEveryCallMarkedKeptLeavesTheLineOfItsDecision(t *testing.T) {
 		{"Merge", func() error { return day(s.Merge("s1", "s5")) }},
 		{"Connect", func() error { return day(s.Connect("s2", before.ID, "s0")) }},
 		{"Disconnect", func() error { return day(s.Disconnect("s2", before.ID, "s0")) }},
-		{"JudgeMemory", func() error { return day(s.JudgeMemory(b.ID, "s2", before.ID, "s0", "one")) }},
+		{"AnswerMemory", func() error {
+			s.remembering.memory = &memory.Memory{Store: s.store.data}
+			if err := s.store.data.KeepMemory([]byte(`{"cases":[{"task":"storyline","stories":[{"brief":"` + before.ID + `","story":"s0"},{"brief":"` + b.ID + `","story":"s2"}]}]}`)); err != nil {
+				return err
+			}
+			return day(s.AnswerMemory("storyline/s0/s2", memory.Yes))
+		}},
 		{"Move", func() error { return day(s.Move("s3", -1)) }},
 		{"Place", func() error { return day(s.Place("s3", "")) }},
 		{"PickDraft", func() error { return day(s.PickDraft("s2", 1, 1)) }},

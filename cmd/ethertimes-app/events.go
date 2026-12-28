@@ -96,7 +96,7 @@ func (s *EtherTimes) tellWindow(w emitter) {
 	s.finding.told = func(f SourceFinding) { findingEvent.to(w, f) }
 	// The tests of the Laboratory, as they go, see laboratory.go.
 	s.laboratory.told = func(l Laboratory) { laboratoryEvent.to(w, l.filled()) }
-	// The memory the Laboratory grows, as it does, see remembering.go.
+	// What the app learns in the Laboratory, as it does, see remembering.go.
 	s.remembering.told = func(m Memory) { memoryEvent.to(w, m.filled()) }
 	// A brief that is damaged, as it is found, see damaged.go.
 	s.damage.tell = func(text string) { damagedEvent.to(w, text) }

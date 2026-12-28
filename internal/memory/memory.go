@@ -1,24 +1,24 @@
-// Package memory is what the app remembers of the stories it told, as one
-// picture that grows with every brief: the facts are its points, a question
-// one fact raises and a later one answers is the link between them, and the
-// questions nobody has answered yet are where it grows. The user asked for it
-// on 28 December 2026 as an experiment: "let's just build a laboratory for
-// this". It stands on a tab of the Laboratory, and
-// docs/decisions/2026-12-28-a-memory-of-questions.md says what would show that
-// it works and what that it does not.
+// Package memory is what the app learns of the stories it told from small tasks,
+// which it tries itself and the user corrects, one question each, as they laid
+// out on 28 December 2026: "that can be learned, that the app can try itself,
+// that I can help steer. It's very simple."
 //
-// Every story the briefs tell is held once against earlier ones, see Grow. The
-// embedding model, the links there are and the open questions say which, and
-// the language model says of one pair at a time which question of the older
-// story the newer one answers, or none.
+//   - Storyline: does the later story continue the earlier one?
+//   - Answer: does this story answer the question?
+//   - Stranger: which of four headlines does not belong with the others?
 //
-// Beside it runs a way without the memory, which reads as many pairs, found by
-// likeness alone, with the same words but for what the memory holds. Where one
-// way takes a pair for a link and the other does not, the user's answer says
-// which was right, see Score.
+// Stories they put together are the ones a stranger is mixed among. Whether a
+// question makes sense was a fourth. They found it "full of ambiguity", and of
+// the questions research asked of its own the ones whose answer was sent read
+// no better than the others.
 //
-// What the user says of two stories is kept apart from all of it, in
-// store.Data.Judged, and a press on Today that names two is such an answer too.
+// The app answers a case before the user sees it, twice, with the same words:
+// once with what they said of cases like it, and once without. So their answer
+// says whether it learns, see Score. A press on Today that says the same of two
+// stories teaches as much.
+//
+// It is tried in the Laboratory, see
+// docs/decisions/2026-12-28-a-memory-of-questions.md.
 package memory
 
 import (
@@ -26,25 +26,43 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"ethertimes/internal/store"
 )
 
-// Fact is one sentence somebody wrote, as it stands, and the page it is from.
-type Fact struct {
-	Words string `json:"words"`
-	Page  string `json:"page,omitempty"`
-}
+// Task is one of the things the app learns.
+type Task string
 
-// Question is one a story leaves open, with the fact that raises it. Yours says
-// the user asked it in the story's note.
-type Question struct {
-	Text  string `json:"text"`
-	Fact  Fact   `json:"fact,omitzero"`
-	Yours bool   `json:"yours,omitempty"`
+// The tasks, as the window and the file name them.
+const (
+	Storyline Task = "storyline"
+	Answer    Task = "answer"
+	Stranger  Task = "stranger"
+)
+
+// Tasks is every task, in the order the page shows them.
+func Tasks() []Task { return []Task{Storyline, Answer, Stranger} }
+
+// What is said of a case: Yes or No, and of Stranger the place of the headline,
+// from 1 to strangers. 0 is nothing said.
+const (
+	Yes       = 1
+	No        = 2
+	strangers = 4
+)
+
+func (t Task) most() int {
+	if t == Stranger {
+		return strangers
+	}
+	return No
 }
 
 // Story names a story and the brief that tells it.
@@ -53,175 +71,131 @@ type Story struct {
 	Story string `json:"story"`
 }
 
-// How an earlier story was found, see Look.By.
-const (
-	ByCloseness = "close"
-	ByLink      = "link"
-	ByQuestion  = "question"
-	// ByNext is the next closest after those, as many as the memory found, read
-	// by the way without it, so both ways have as many chances.
-	ByNext = "next"
-)
-
-// Look is one story held against one earlier story.
-type Look struct {
-	New Story `json:"new"`
-	Old Story `json:"old"`
-	// By is how Old was found.
-	By string `json:"by"`
-	// Alone is what the language model said without the memory, nil where only
-	// the memory found the pair. Known is what it said with links and answers
-	// the memory held, nil where it held none and so read as without.
-	Alone *Reading `json:"alone,omitempty"`
-	Known *Reading `json:"known,omitempty"`
-	// Said is what the user had said of the two before, so such a pair counts
-	// for neither way.
-	Said store.Said `json:"said,omitempty"`
-	At   time.Time  `json:"at"`
-}
-
-// Reading is what the language model said of a pair.
-type Reading struct {
-	// Is is one of the letters of the ask, see carries.
-	Is string `json:"is"`
-	// Question is what the newer story answers, raised by Raised of the older
-	// one and answered by Answer of the newer, and Open its place among the
-	// questions the older story had left open, from 1, 0 for one nobody saw
-	// coming. All empty where nothing is answered.
+// Case is one thing to answer, with what the app said of it and what the user
+// did.
+type Case struct {
+	Task Task `json:"task"`
+	// Stories are the earlier and the later one of a Storyline, the one story of
+	// Answer, and the four of Stranger as they stand on the page.
+	Stories []Story `json:"stories"`
+	// Question is that of Answer, and Of the story that raised it. Of
+	// Stranger is the story the others were found by.
 	Question string `json:"question,omitempty"`
-	Raised   Fact   `json:"raised,omitzero"`
-	Answer   Fact   `json:"answer,omitzero"`
-	Open     int    `json:"open,omitempty"`
+	Of       string `json:"of,omitempty"`
+	// Taught is what the app said knowing Lessons things the user had said, and
+	// Alone what it said knowing none.
+	Taught  int       `json:"taught"`
+	Alone   int       `json:"alone"`
+	Lessons int       `json:"lessons"`
+	At      time.Time `json:"at"`
+	// Said is what the user said, and SaidAt when.
+	Said   int       `json:"said,omitempty"`
+	SaidAt time.Time `json:"said_at,omitzero"`
 }
 
-// Goes says the newer story goes on from the older one.
-func (r *Reading) Goes() bool { return r != nil && r.Question != "" }
-
-// With is the reading of the way with the memory, nil for a pair it never
-// looked at.
-func (l Look) With() *Reading {
-	switch {
-	case l.Known != nil:
-		return l.Known
-	case l.By == ByNext:
-		return nil
+// Key names the case, the same one each time it is made. There is one Stranger
+// for each story, since those closest to it change with every brief. It holds
+// none of the words of a question, since the app's log says it.
+func (c Case) Key() string {
+	if c.Task == Stranger {
+		return string(c.Task) + "/" + c.Of
 	}
-	return l.Alone
-}
-
-// Claimed is the reading that takes the pair for a link, that of the way with
-// the memory first, nil where neither does.
-func (l Look) Claimed() *Reading {
-	for _, r := range []*Reading{l.With(), l.Alone} {
-		if r.Goes() {
-			return r
-		}
+	parts := []string{string(c.Task)}
+	for _, s := range c.Stories {
+		parts = append(parts, s.Story)
 	}
-	return nil
+	if c.Question != "" {
+		parts = append(parts, strconv.FormatUint(mixed(c.Question), 36))
+	}
+	return strings.Join(parts, "/")
 }
 
-// Asks is what a story left open, and the brief that told it.
-type Asks struct {
-	Brief     string     `json:"brief"`
-	Questions []Question `json:"questions,omitempty"`
+// held is the memory as it is kept, in memory.json.
+type held struct {
+	Cases []Case `json:"cases"`
 }
 
-// Held is the memory as it is kept, in memory.json.
-type Held struct {
-	// Open is what each story left open, by its ID.
-	Open map[string]Asks `json:"open,omitempty"`
-	// Looks are the pairs read, and Read the stories held against earlier
-	// ones, by their IDs, those nothing was close to among them.
-	Looks []Look          `json:"looks,omitempty"`
-	Read  map[string]bool `json:"read,omitempty"`
+func (h held) find(key string) int {
+	return slices.IndexFunc(h.Cases, func(c Case) bool { return c.Key() == key })
 }
 
-// Last is the memory as it is kept, empty where there is none, and where the
+// Memory is the one that reads and writes the file. A growth and an answer may
+// come at once.
+type Memory struct {
+	Store *store.Store
+	mu    sync.Mutex
+	asked store.PerBrief[map[string][]asked]
+}
+
+// read is the memory as it is kept, empty where there is none, and where the
 // file is damaged, since it is an experiment that begins anew rather than one
-// that never grows again. The user's answers are not in it.
-func Last(st *store.Store) (Held, error) {
-	body, err := st.Memory()
+// that never grows again. What the user said is in the decision log too.
+func (m *Memory) read() (held, error) {
+	body, err := m.Store.Memory()
 	if err != nil {
-		return Held{}, fmt.Errorf("what the app remembers cannot be read: %w", err)
+		return held{}, fmt.Errorf("what the app learned cannot be read: %w", err)
 	}
-	var h Held
+	var h held
 	if json.Unmarshal(body, &h) != nil {
-		h = Held{}
-	}
-	if h.Open == nil {
-		h.Open = map[string]Asks{}
-	}
-	if h.Read == nil {
-		h.Read = map[string]bool{}
+		h = held{}
 	}
 	return h, nil
 }
 
-// kept is how long the sentences of other people and the links to them stay, as
-// those of a brief's items do, see collect.Kept. The questions stay.
-const kept = 60 * 24 * time.Hour
-
-// forget takes them out, and says whether there were any.
-func (h *Held) forget(now time.Time) bool {
-	before, had := now.Add(-kept).Format(time.DateOnly), false
-	bare := func(f *Fact, brief string) {
-		if brief < before && *f != (Fact{}) {
-			*f, had = Fact{}, true
-		}
-	}
-	for i, l := range h.Looks {
-		for _, r := range []*Reading{h.Looks[i].Alone, h.Looks[i].Known} {
-			if r != nil {
-				bare(&r.Raised, l.Old.Brief)
-				bare(&r.Answer, l.New.Brief)
-			}
-		}
-	}
-	for _, a := range h.Open {
-		for i := range a.Questions {
-			bare(&a.Questions[i].Fact, a.Brief)
-		}
-	}
-	return had
-}
-
-// Forget takes the sentences of other people out of the memory of st once they
-// are old, also while it does not grow. Never during a growth, which would
-// write what it had read before.
-func Forget(st *store.Store) error {
-	h, err := Last(st)
-	if err != nil || !h.forget(st.Now()) {
+func (m *Memory) change(do func(*held) error) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	h, err := m.read()
+	if err != nil {
 		return err
 	}
-	return h.keep(st)
-}
-
-func (h *Held) keep(st *store.Store) error {
-	h.forget(st.Now())
+	if err := do(&h); err != nil {
+		return err
+	}
 	body, err := json.MarshalIndent(h, "", " ")
 	if err != nil {
 		return err
 	}
-	if err := st.KeepMemory(body); err != nil {
-		return fmt.Errorf("what the app remembers could not be kept: %w", err)
+	if err := m.Store.KeepMemory(body); err != nil {
+		return fmt.Errorf("what the app learned could not be kept: %w", err)
 	}
 	return nil
 }
 
+// Say keeps what the user says of the case key, 0 for nothing any more, once
+// also has kept it where it is needed beside the memory.
+func (m *Memory) Say(key string, said int, also func(Case) error) error {
+	return m.change(func(h *held) error {
+		i := h.find(key)
+		if i < 0 {
+			return errors.New("this one is not there any more")
+		}
+		c := &h.Cases[i]
+		if said < 0 || said > c.Task.most() {
+			return errors.New("that is no answer to it")
+		}
+		c.Said, c.SaidAt = said, m.Store.Now()
+		if said == 0 {
+			c.SaidAt = time.Time{}
+		}
+		return also(*c)
+	})
+}
+
 // told is the stories every brief tells that have words, the newest telling of
-// one that waited in Queued alone, and what the user answered of pairs of them.
+// one that waited in Queued alone, and what the user said of two of them.
 type told struct {
 	stories []store.Told
 	at      map[string]int
-	said    map[[2]string]store.Said
+	said    map[[2]string]int
 }
 
-func toldIn(st *store.Store) (told, error) {
-	all, err := st.Told()
+func (m *Memory) told() (told, error) {
+	all, err := m.Store.Told()
 	if err != nil {
 		return told{}, err
 	}
-	t := told{at: map[string]int{}, said: map[[2]string]store.Said{}}
+	t := told{at: map[string]int{}, said: map[[2]string]int{}}
 	seen := map[string]bool{}
 	for _, s := range slices.Backward(all) {
 		if s.Headline != "" && !seen[s.Story] {
@@ -233,121 +207,126 @@ func toldIn(st *store.Store) (told, error) {
 	for i, s := range t.stories {
 		t.at[s.Story] = i
 	}
-	st.Read(func(d *store.Data) {
+	m.Store.Read(func(d *store.Data) {
 		for _, c := range d.Judged {
-			said := d.JudgedAs(c.A, c.B)
+			said := Yes
+			if c.Apart {
+				said = No
+			}
 			t.said[[2]string{c.A, c.B}], t.said[[2]string{c.B, c.A}] = said, said
 		}
 	})
 	return t, nil
 }
 
-func (t told) of(id string) (store.Told, bool) {
-	i, ok := t.at[id]
-	if !ok {
-		return store.Told{}, false
-	}
-	return t.stories[i], true
+func (t told) has(c Case) bool {
+	return !slices.ContainsFunc(c.Stories, func(s Story) bool { _, ok := t.at[s.Story]; return !ok })
 }
 
-func (t told) saidOf(l Look) store.Said { return t.said[[2]string{l.New.Story, l.Old.Story}] }
+// waits says that c is still to answer.
+func (t told) waits(c Case) bool { return t.has(c) && t.saidOf(c) == 0 }
 
-// pairs is the pairs read, and before them those the user connected or took
-// apart on Today that never were.
-func (h Held) pairs(t told) []Look {
-	read := map[[2]string]bool{}
-	for _, l := range h.Looks {
-		read[[2]string{l.Old.Story, l.New.Story}] = true
+// saidOf is what the user said of c. Of two stories it is what they said last,
+// here or on Today.
+func (t told) saidOf(c Case) int {
+	if c.Task == Storyline {
+		return t.said[[2]string{c.Stories[0].Story, c.Stories[1].Story}]
 	}
-	var out []Look
-	for pair := range t.said {
-		older, ok := t.of(pair[0])
-		newer, ok2 := t.of(pair[1])
-		if ok && ok2 && older.Brief < newer.Brief && !read[pair] {
-			out = append(out, Look{Old: Story{older.Brief, older.Story}, New: Story{newer.Brief, newer.Story}})
-		}
-	}
-	slices.SortFunc(out, func(a, b Look) int {
-		return cmp.Or(cmp.Compare(a.New.Brief, b.New.Brief), cmp.Compare(a.New.Story, b.New.Story), cmp.Compare(a.Old.Story, b.Old.Story))
-	})
-	return append(out, h.Looks...)
+	return c.Said
 }
 
-// stands says the link of l is one the memory goes by: read so, and not taken
-// back by the user, or said by the user.
-func (t told) stands(l Look) bool {
-	said := t.saidOf(l)
-	return said == store.SaidOne || said == store.SaidNothing && l.With().Goes()
-}
-
-// Shown is a story as the page names it.
+// Shown is a story as the page shows it.
 type Shown struct {
 	Story
 	Headline string `json:"headline"`
+	Blurb    string `json:"blurb"`
 }
 
-// Link is a pair of stories as the page shows it: the question that joins them,
-// the two facts at its ends, and what the user said of it.
-type Link struct {
-	New      Shown      `json:"new"`
-	Old      Shown      `json:"old"`
-	Question string     `json:"question"`
-	Raised   Fact       `json:"raised"`
-	Answer   Fact       `json:"answer"`
-	By       string     `json:"by"`
-	Foreseen bool       `json:"foreseen"`
-	Said     store.Said `json:"said"`
+// Asked is a case as the page asks it. It never says what the app said.
+type Asked struct {
+	Key      string  `json:"key"`
+	Stories  []Shown `json:"stories"`
+	Question string  `json:"question"`
 }
 
-// Left is a question a story left open, and the story that answered it since,
-// nil for none.
-type Left struct {
-	Story    Shown  `json:"story"`
-	Question string `json:"question"`
-	Fact     Fact   `json:"fact"`
-	Yours    bool   `json:"yours"`
-	Answered *Shown `json:"answered"`
+// Said is the case of a task the user answered last, and what each said.
+type Said struct {
+	Asked
+	You int `json:"you"`
+	App int `json:"app"`
 }
 
-// Picture is the memory as the page shows it. Nothing in it tells the user how
-// a pair they have not answered was read, but that one of the two ways took it
-// for a link.
+// Picture is the memory as the page shows it: of each task the cases ready to
+// answer, the one answered last, nil for none, and how the app does.
 type Picture struct {
-	// Ask are the pairs one of the two ways takes for a link and the user has
-	// said nothing of, those the two read differently first, then the newest.
-	// Links are those they answered, the newest first, and Open the questions
-	// left open, the newest first.
-	Ask   []Link `json:"ask"`
-	Links []Link `json:"links"`
-	Open  []Left `json:"open"`
-	// Stories is how many stories were held against earlier ones, and Left how
-	// many are still to be.
-	Stories int   `json:"stories"`
-	Left    int   `json:"left"`
-	Score   Score `json:"score"`
+	Ready map[Task][]Asked `json:"ready"`
+	Last  map[Task]*Said   `json:"last"`
+	Score Score            `json:"score"`
 }
 
-// Score is what the user's answers say so far. Until there are enough of them
-// it says only how many there are, since a count that moves with each answer
-// would tell which way read the pair how.
+// Shows is the memory as the page shows it.
+func (m *Memory) Shows() (Picture, error) {
+	p := Picture{Ready: map[Task][]Asked{}, Last: map[Task]*Said{}}
+	for _, task := range Tasks() {
+		p.Ready[task], p.Last[task] = []Asked{}, nil
+	}
+	h, err := m.read()
+	if err != nil {
+		return p, err
+	}
+	t, err := m.told()
+	if err != nil {
+		return p, err
+	}
+	var answered []Case
+	for _, c := range h.Cases {
+		if t.waits(c) {
+			p.Ready[c.Task] = append(p.Ready[c.Task], t.asks(c))
+		} else if t.has(c) && c.Said != 0 {
+			// One said on Today before it was asked here is no answer to it.
+			c.Said = t.saidOf(c)
+			answered = append(answered, c)
+		}
+	}
+	slices.SortStableFunc(answered, func(a, b Case) int { return a.SaidAt.Compare(b.SaidAt) })
+	for _, c := range answered {
+		p.Last[c.Task] = &Said{Asked: t.asks(c), You: c.Said, App: c.Taught}
+	}
+	p.Score = score(answered)
+	return p, nil
+}
+
+func (t told) asks(c Case) Asked {
+	a := Asked{Key: c.Key(), Stories: []Shown{}, Question: c.Question}
+	for _, s := range c.Stories {
+		now := t.stories[t.at[s.Story]]
+		a.Stories = append(a.Stories, Shown{Story: Story{Brief: now.Brief, Story: s.Story}, Headline: now.Headline, Blurb: now.Blurb})
+	}
+	return a
+}
+
+// Score is what the answers say so far.
 type Score struct {
-	// Said is how many pairs the user answered after they were read, and Differ
-	// how many of them the two ways had read differently.
-	Said   int `json:"said"`
-	Differ int `json:"differ"`
-	// Enough is how many of those decide it, and Verdict what they say once
-	// there are as many, "" before.
+	Tasks []Doing `json:"tasks"`
+	// Differ is how many cases the app answered one way with what the user had
+	// said and another without, one of the two right, and Won how many of those
+	// it had right with it. Enough of them decide, and Verdict is what they say
+	// once there are as many, "" before.
+	Differ  int    `json:"differ"`
+	Won     int    `json:"won"`
 	Enough  int    `json:"enough"`
 	Verdict string `json:"verdict"`
-	// Won is how many of Differ the way with the memory had right, Early that
-	// of the first half of them and Late that of the second, by the day they
-	// were read, since a memory should get better as it grows.
-	Won   int   `json:"won"`
-	Early Tally `json:"early"`
-	Late  Tally `json:"late"`
-	// Found is, for each way an earlier story was found, how many of the pairs
-	// answered were links, and of how many.
-	Found map[string]Tally `json:"found"`
+}
+
+// Doing is how the app does at a task: how often it was right in the first
+// lately answers and in the last lately after those, and in those last ones
+// without what the user had said.
+type Doing struct {
+	Task  Task  `json:"task"`
+	Said  int   `json:"said"`
+	First Tally `json:"first"`
+	Last  Tally `json:"last"`
+	Alone Tally `json:"alone"`
 }
 
 // Tally is how many of Of were right.
@@ -356,11 +335,18 @@ type Tally struct {
 	Of    int `json:"of"`
 }
 
+func (t *Tally) count(right bool) {
+	t.Of++
+	if right {
+		t.Right++
+	}
+}
+
 // What the answers say, set before the first of them, so nobody can choose the
-// line once they have seen the numbers: of enough pairs the two ways read
-// differently, won or more were read right with the memory by chance one time
-// in fifty.
+// line once they have seen the numbers: of enough cases that differ, won or
+// more were right with what the user said by chance one time in fifty.
 const (
+	lately = 20
 	enough = 20
 	won    = 15
 	Better = "better"
@@ -368,32 +354,31 @@ const (
 	Worse  = "worse"
 )
 
-// deciding is a pair the two ways read differently, and whether the one with
-// the memory had it right.
-type deciding struct {
-	at  time.Time
-	won bool
-}
-
-func (s *Score) decide(pairs []deciding) {
-	s.Enough, s.Differ = enough, len(pairs)
-	if s.Differ < enough {
-		s.Found = map[string]Tally{}
-		return
-	}
-	slices.SortStableFunc(pairs, func(a, b deciding) int { return a.at.Compare(b.at) })
-	for i, p := range pairs {
-		half := &s.Early
-		if i >= len(pairs)/2 {
-			half = &s.Late
+// score counts the cases answered, the oldest answer first.
+func score(answered []Case) Score {
+	s := Score{Enough: enough, Tasks: []Doing{}}
+	for _, task := range Tasks() {
+		of := slices.DeleteFunc(slices.Clone(answered), func(c Case) bool { return c.Task != task })
+		d := Doing{Task: task, Said: len(of)}
+		for _, c := range of[:min(lately, len(of))] {
+			d.First.count(c.Taught == c.Said)
 		}
-		half.Of++
-		if p.won {
-			half.Right++
-			s.Won++
+		for _, c := range of[max(min(lately, len(of)), len(of)-lately):] {
+			d.Last.count(c.Taught == c.Said)
+			d.Alone.count(c.Alone == c.Said)
+		}
+		s.Tasks = append(s.Tasks, d)
+	}
+	for _, c := range answered {
+		if with, without := c.Taught == c.Said, c.Alone == c.Said; with != without {
+			s.Differ++
+			if with {
+				s.Won++
+			}
 		}
 	}
 	switch {
+	case s.Differ < enough:
 	case s.Won*enough >= won*s.Differ:
 		s.Verdict = Better
 	case (s.Differ-s.Won)*enough >= won*s.Differ:
@@ -401,98 +386,57 @@ func (s *Score) decide(pairs []deciding) {
 	default:
 		s.Verdict = Same
 	}
+	return s
 }
 
-// Shows is the memory as the page shows it.
-func Shows(st *store.Store) (Picture, error) {
-	p := Picture{Ask: []Link{}, Links: []Link{}, Open: []Left{}, Score: Score{Enough: enough, Found: map[string]Tally{}}}
-	h, err := Last(st)
-	if err != nil {
-		return p, err
-	}
-	t, err := toldIn(st)
-	if err != nil {
-		return p, err
-	}
-	shown := func(s Story) (Shown, bool) {
-		now, ok := t.of(s.Story)
-		return Shown{Story: Story{Brief: now.Brief, Story: s.Story}, Headline: now.Headline}, ok
-	}
-	type at struct {
-		story string
-		open  int
-	}
-	answered := map[at]*Shown{}
-	var differ, others []Link
-	var decides []deciding
-	for _, l := range slices.Backward(h.Looks) {
-		newer, ok := shown(l.New)
-		older, ok2 := shown(l.Old)
-		if !ok || !ok2 {
-			continue
-		}
-		said, r := t.saidOf(l), cmp.Or(l.Claimed(), &Reading{})
-		link := Link{New: newer, Old: older, Question: r.Question, Raised: shownFact(r.Raised), Answer: shownFact(r.Answer), By: l.By, Foreseen: r.Open > 0, Said: said}
-		switch {
-		case said != store.SaidNothing:
-			p.Links = append(p.Links, link)
-			if said == store.SaidOne && r.Open > 0 {
-				answered[at{l.Old.Story, r.Open}] = &newer
-			}
-			// What was said before the pair was read says nothing of how it was.
-			if l.Said == store.SaidNothing {
-				p.Score.Said++
-				f := p.Score.Found[l.By]
-				f.Of++
-				if said == store.SaidOne {
-					f.Right++
+// asked is a question a story raised, as research asked it, and Yours one the
+// user asked in the story's note.
+type asked struct {
+	text  string
+	yours bool
+}
+
+// fromList is the number a question has where the language model listed them,
+// and ofFacts one that speaks of facts by their numbers, which only research
+// can read.
+var (
+	fromList = regexp.MustCompile(`^[A-Z]?\d+\.\s+`)
+	ofFacts  = regexp.MustCompile(`(?i)\bfacts?\s+\d`)
+)
+
+// questions is what the research of each story asked of its own, by the
+// story's ID, the shortest first, since hardly anybody follows the long ones.
+// Those every story is asked are not among them.
+func (m *Memory) questions(briefs []string) (map[string][]asked, error) {
+	out := map[string][]asked{}
+	for _, id := range briefs {
+		of, err := m.asked.Of(m.Store, id, func(b store.Brief) map[string][]asked {
+			of := map[string][]asked{}
+			for _, s := range b.Stories {
+				found := s.Found()
+				if found == nil {
+					continue
 				}
-				p.Score.Found[l.By] = f
-				if l.differs() {
-					decides = append(decides, deciding{l.At, l.With().Goes() == (said == store.SaidOne)})
+				for _, q := range found.Questions {
+					text := fromList.ReplaceAllString(strings.Join(strings.Fields(q.Text), " "), "")
+					// The note's own words are none until they are split into
+					// questions, which name the words they are from.
+					if yours := q.Note && q.Words != ""; (q.Own || yours) && text != "" && !ofFacts.MatchString(text) {
+						of[s.ID] = append(of[s.ID], asked{text, yours})
+					}
 				}
+				slices.SortStableFunc(of[s.ID], func(a, b asked) int { return cmp.Compare(len(a.text), len(b.text)) })
 			}
-		case !r.Goes():
-		case l.differs():
-			differ = append(differ, link)
-		default:
-			others = append(others, link)
+			return of
+		})
+		if err != nil {
+			return nil, err
 		}
+		maps.Copy(out, of)
 	}
-	p.Ask = append(append(p.Ask, differ...), others...)
-	for _, s := range slices.Backward(t.stories) {
-		if h.Read[s.Story] {
-			p.Stories++
-		}
-		for i, q := range h.Open[s.Story].Questions {
-			p.Open = append(p.Open, Left{Story: Shown{Story: Story{Brief: s.Brief, Story: s.Story}, Headline: s.Headline}, Question: q.Text, Fact: q.Fact, Yours: q.Yours, Answered: answered[at{s.Story, i + 1}]})
-		}
-	}
-	p.Left = len(waiting(h, t, st.Now()))
-	p.Score.decide(decides)
-	return p, nil
+	m.asked.Keep(briefs)
+	return out, nil
 }
 
-// shownFact is f as the page shows it, also one kept before its links were left
-// out.
-func shownFact(f Fact) Fact {
-	f.Words = oneLine(f.Words, factRunes)
-	return f
-}
-
-// differs says one way takes the pair for a link and the other does not, a pair
-// a way never looked at being none it takes for one.
-func (l Look) differs() bool { return l.With().Goes() != l.Alone.Goes() }
-
-// errNoAnswer is an answer of the language model that says nothing usable.
-var errNoAnswer = errors.New("the language model's answer did not fit")
-
-// oneLine is text on one line without its links, which say nothing to a reader,
-// at most most letters of it.
-func oneLine(text string, most int) string {
-	text = strings.Join(slices.DeleteFunc(strings.Fields(text), func(w string) bool { return strings.Contains(w, "://") }), " ")
-	if r := []rune(text); len(r) > most {
-		return strings.TrimSpace(string(r[:most-1])) + "…"
-	}
-	return text
-}
+// newest orders stories by the day of their brief, the newest first.
+func newest(a, b store.Told) int { return cmp.Compare(b.Brief, a.Brief) }

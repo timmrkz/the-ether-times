@@ -85,6 +85,10 @@ const (
 	// review.Judge, its Before and After as those of ActConnect. Undo on Today
 	// passes over it, and one taken back there is a line of its own.
 	ActJudge = "judge"
+	// ActTeach is an answer to another task there, its After the case as
+	// internal/memory keeps it, see review.Teach. Undo on Today passes over it
+	// too.
+	ActTeach = "teach"
 	// ActResearch is research Tim asked for on a story, with Research,
 	// kept on it as Story.Research. Research of a story taken into the
 	// brief has no line: the act that took it in is his. It holds no

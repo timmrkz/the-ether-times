@@ -14,96 +14,55 @@ import (
 	"ethertimes/internal/stories"
 )
 
-// Memory is the Laboratory's memory of the stories told, as the page shows it,
-// and the growth going, see internal/memory.
+// Memory is what the app learns in the Laboratory, as the page shows it, and
+// whether it answers the next ones now, see internal/memory.
 type Memory struct {
 	memory.Picture
-	// Begun says the user pressed Grow and not Stop since, see
-	// store.Data.Remembers: every story researched is then held against the
-	// earlier ones by itself, as the user asked on 28 December 2026: "the
-	// mechanism includes all of the interactions that are happening".
-	Begun    bool `json:"begun"`
-	Running  bool `json:"running"`
-	Stopping bool `json:"stopping"`
-	// Waiting is a growth whose next story waits behind research.
+	Running bool `json:"running"`
+	// Waiting is a growth that waits behind research.
 	Waiting bool `json:"waiting"`
-	// Done of Total stories of the growth going are read, and Seconds is about
-	// how long the rest takes.
-	Done    int `json:"done"`
-	Total   int `json:"total"`
-	Seconds int `json:"seconds"`
 	// Error is why the last growth ended early.
 	Error string `json:"error"`
 }
 
 func (m Memory) running() bool { return m.Running }
 
-func (m Memory) stopping() Memory {
-	m.Stopping = true
-	return m
-}
+func (m Memory) stopping() Memory { return m }
 
-// storySeconds is about how long a story takes on the user's Mac, an estimate:
-// up to 20 short asks of the language model, of about three seconds each.
-const storySeconds = 55
-
-// remembering grows the memory, one growth at a time, and only while no
-// research runs.
+// remembering has the next cases answered, one growth at a time, and only
+// while no research runs.
 type remembering struct {
 	runner[Memory]
-	store *istore.Store
+	memory *memory.Memory
 	// make is the Grower of a growth, or why there can be none yet.
 	make func() (*memory.Grower, error)
 	// line waits until no research runs, see turn.takeIdle, place hearing that
 	// it does.
 	line func(ctx context.Context, place func(int)) (func(), error)
-	// closed says the app is on its way out, so a research that ends now
-	// starts nothing. Under mu.
-	closed bool
+	// closed says the app is on its way out, so an answer given now starts
+	// nothing, and again that something was said during the growth going, which
+	// is followed by another. Under mu.
+	closed, again bool
 	// points are those of the texts compared so far, so the whole history is
-	// not embedded again after every research.
+	// not embedded again after every answer.
 	points stories.Memo
 }
 
-// read is the memory as it stands with the rest of st as it is.
+// read is st with the memory as it stands.
 func (r *remembering) read(st Memory) Memory {
-	if r.store == nil {
+	if r.memory == nil {
 		return st
 	}
-	p, err := memory.Shows(r.store)
+	p, err := r.memory.Shows()
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "memory").Err(err).Msg("the memory could not be read")
 		st.Error = err.Error()
 	}
-	st.Picture, st.Begun = p, r.begun()
-	if st.Running {
-		st.Done = max(0, st.Total-p.Left)
-	} else {
-		st.Done, st.Total = 0, p.Left
-	}
-	st.Seconds = p.Left * storySeconds
+	st.Picture = p
 	return st
 }
 
-func (r *remembering) begun() (on bool) {
-	if r.store != nil {
-		r.store.Read(func(d *istore.Data) { on = d.Remembers })
-	}
-	return on
-}
-
-// begin keeps whether it grows by itself from here on.
-func (r *remembering) begin(on bool) {
-	if r.store == nil || r.begun() == on {
-		return
-	}
-	if err := r.store.Update(func(d *istore.Data) error { d.Remembers = on; return nil }); err != nil {
-		theLog.line(zerolog.ErrorLevel, "memory").Err(err).Msg("whether the memory grows could not be kept")
-	}
-}
-
-// refresh tells the window the memory as it stands, once something the page
-// shows changed.
+// refresh tells the window the memory as it stands.
 func (r *remembering) refresh() Memory {
 	r.mu.Lock()
 	r.state = r.read(r.state)
@@ -112,32 +71,15 @@ func (r *remembering) refresh() Memory {
 	return st
 }
 
-// atStart shows the memory as the app starts, and starts nothing.
-func (r *remembering) atStart() {
-	r.forget()
-	r.refresh()
-}
-
-// forget takes the old words of other people out while no growth goes, which
-// does it by itself.
-func (r *remembering) forget() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.store == nil || r.state.Running {
-		return
-	}
-	if err := memory.Forget(r.store); err != nil {
-		theLog.line(zerolog.ErrorLevel, "memory").Err(err).Msg("the old words of the memory could not be taken out")
-	}
-}
-
-// grow holds the stories waiting against earlier ones, unless a growth goes,
-// which finds a story that came meanwhile by itself.
+// grow has the next cases answered, unless a growth goes, which another then
+// follows.
 func (r *remembering) grow() Memory {
 	r.mu.Lock()
 	if r.state.Running || r.closed || r.make == nil {
+		r.again = r.state.Running
+		r.state = r.read(r.state)
 		st := r.state
-		r.mu.Unlock()
+		r.unlockTell()
 		return st
 	}
 	g, err := r.make()
@@ -148,25 +90,11 @@ func (r *remembering) grow() Memory {
 		return st
 	}
 	st := r.read(Memory{})
-	st.Running = true
+	st.Running, r.again = true, false
 	return r.launch(st, func(ctx context.Context, cancel context.CancelFunc) { r.run(ctx, cancel, g) })
 }
 
-// pressed is Grow: from here on it grows by itself, until Stop.
-func (r *remembering) pressed() Memory {
-	r.begin(true)
-	return r.grow()
-}
-
-// stopped is Stop: it ends the growth going, and no research starts another.
-func (r *remembering) stopped() Memory {
-	r.begin(false)
-	r.stop()
-	return r.refresh()
-}
-
-// close ends the growth going on the way out. The next start of the app does
-// not begin it, and the next research does.
+// close ends the growth going on the way out.
 func (r *remembering) close() {
 	r.mu.Lock()
 	r.closed = true
@@ -174,23 +102,14 @@ func (r *remembering) close() {
 	r.stop()
 }
 
-// after grows it after a story was researched, once the user began it.
-func (r *remembering) after() {
-	if r.begun() {
-		r.grow()
-	} else {
-		r.forget()
-	}
-}
-
 // run is one growth, behind a recover.
 func (r *remembering) run(ctx context.Context, cancel context.CancelFunc, g *memory.Grower) {
 	defer r.runs.Done()
 	ctx, timing := startTimed(ctx, "memory", true)
-	why := ""
+	why, made := "", 0
 	defer func() {
 		if v := recover(); v != nil {
-			theLog.line(zerolog.ErrorLevel, "memory").Str("stack", string(debug.Stack())).Msgf("the memory stopped growing unexpectedly: %v", v)
+			theLog.line(zerolog.ErrorLevel, "memory").Str("stack", string(debug.Stack())).Msgf("the memory stopped unexpectedly: %v", v)
 			why = fmt.Sprintf("It stopped unexpectedly: %v", v)
 		}
 		timing.End(failedWith(why))
@@ -198,10 +117,16 @@ func (r *remembering) run(ctx context.Context, cancel context.CancelFunc, g *mem
 		r.mu.Lock()
 		r.cancel = nil
 		r.state = r.read(Memory{Error: why})
-		p := r.state.Picture
+		s, again := r.state.Score, r.again && why == ""
 		r.unlockTell()
-		theLog.line(zerolog.InfoLevel, "memory").Int("stories", p.Stories).Int("left", p.Left).Int("ask", len(p.Ask)).Int("links", len(p.Links)).Int("open", len(p.Open)).
-			Int("said", p.Score.Said).Int("differ", p.Score.Differ).Int("won", p.Score.Won).Bool("stopped", why == "" && p.Left > 0).Msg("the memory grew")
+		line := theLog.line(zerolog.InfoLevel, "memory").Int("made", made).Int("differ", s.Differ).Int("won", s.Won)
+		for _, d := range s.Tasks {
+			line = line.Int(string(d.Task), d.Said)
+		}
+		line.Msg("the memory answered the next ones")
+		if again {
+			r.grow()
+		}
 	}()
 	g.Turn = func(ctx context.Context) (func(), error) {
 		waited := false
@@ -218,9 +143,9 @@ func (r *remembering) run(ctx context.Context, cancel context.CancelFunc, g *mem
 			}
 		})
 	}
-	if err := g.Grow(engine.Behind(ctx), func() { r.refresh() }); err != nil && ctx.Err() == nil {
-		theLog.line(zerolog.ErrorLevel, "memory").Err(err).Msg("the memory could not grow")
-		why = "Not every story could be read. " + err.Error()
+	if err := g.Grow(engine.Behind(ctx), func() { made++; r.refresh() }); err != nil && ctx.Err() == nil {
+		theLog.line(zerolog.ErrorLevel, "memory").Err(err).Msg("the memory could not answer the next ones")
+		why = err.Error()
 	}
 }
 
@@ -235,52 +160,52 @@ func (r *remembering) waits(on bool) {
 func (s *EtherTimes) newGrower() (*memory.Grower, error) {
 	e := s.editor()
 	if e.Model == nil {
-		return nil, errors.New("The memory needs the language model, which Settings fetches.") //nolint:staticcheck // shown as it is.
+		return nil, errors.New("It needs the language model, which Settings fetches.") //nolint:staticcheck // shown as it is.
 	}
 	if embed, _ := e.Asking(); embed == nil {
-		return nil, errors.New("The memory needs the embedding model, which Settings fetches.") //nolint:staticcheck // shown as it is.
+		return nil, errors.New("It needs the embedding model, which Settings fetches.") //nolint:staticcheck // shown as it is.
 	}
 	embed := s.remembering.points.Embed(func(ctx context.Context, texts []string) ([][]float32, error) {
 		embed, stop := e.Asking()
 		defer stop()
 		return embed(ctx, texts)
 	}, e.Embedder)
-	return &memory.Grower{Store: s.store.data, Model: e.Model, Embed: embed}, nil
+	return &memory.Grower{Memory: s.remembering.memory, Model: e.Model, Embed: embed}, nil
 }
 
 // filled is m with its lists lists, also before the memory was read.
 func (m Memory) filled() Memory {
-	if m.Ask == nil {
-		m.Ask = []memory.Link{}
+	if m.Ready == nil {
+		m.Ready = map[memory.Task][]memory.Asked{}
 	}
-	if m.Links == nil {
-		m.Links = []memory.Link{}
+	if m.Last == nil {
+		m.Last = map[memory.Task]*memory.Said{}
 	}
-	if m.Open == nil {
-		m.Open = []memory.Left{}
-	}
-	if m.Score.Found == nil {
-		m.Score.Found = map[string]memory.Tally{}
+	if m.Score.Tasks == nil {
+		m.Score.Tasks = []memory.Doing{}
 	}
 	return m
 }
 
-// Memory is what the Laboratory remembers of the stories told.
+// Memory is what the app learned so far. Reading it starts nothing.
 func (s *EtherTimes) Memory() Memory { return s.remembering.refresh().filled() }
 
-// GrowMemory holds the stories not held yet against earlier ones.
-func (s *EtherTimes) GrowMemory() Memory { return s.remembering.pressed().filled() }
+// GrowMemory has the app answer the next ones, as their page is opened.
+func (s *EtherTimes) GrowMemory() Memory { return s.remembering.grow().filled() }
 
-// StopMemory stops the growth going. What it read is kept.
-func (s *EtherTimes) StopMemory() Memory { return s.remembering.stopped().filled() }
-
-// JudgeMemory says whether the story id of brief goes on from the story other of
-// the brief in: one, apart, or nothing any more, see review.Judge, which says
-// when Today shows it too.
-func (s *EtherTimes) JudgeMemory(brief, id, in, other, said string) (Memory, error) {
-	if err := s.review.Judge(brief, id, in, other, istore.Said(said)); err != nil {
+// AnswerMemory keeps what the user says of the case key, 0 for nothing any
+// more, and has the app answer the next one knowing it. What they say of two
+// stories shows on Today too where it says the same there, see review.Judge.
+func (s *EtherTimes) AnswerMemory(key string, said int) (Memory, error) {
+	if err := s.remembering.memory.Say(key, said, func(c memory.Case) error {
+		if c.Task != memory.Storyline {
+			return s.review.Teach(c.Stories[0].Brief, c.Stories[0].Story, c)
+		}
+		is := map[int]istore.Said{memory.Yes: istore.SaidOne, memory.No: istore.SaidApart}[said]
+		return s.review.Judge(c.Stories[1].Brief, c.Stories[1].Story, c.Stories[0].Brief, c.Stories[0].Story, is)
+	}); err != nil {
 		return Memory{}, err
 	}
 	s.storiesChanged()
-	return s.remembering.refresh().filled(), nil
+	return s.remembering.grow().filled(), nil
 }

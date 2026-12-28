@@ -356,6 +356,22 @@ func (r *Review) Judge(brief, id, in, other string, said store.Said) error {
 	return r.log(store.Decision{Act: store.ActJudge, Brief: brief, Story: id}, proposalOf(&b, s), mark{Running: &runningMark{Pairs: before}}, mark{Running: &runningMark{Pairs: pairs, Seen: seen}})
 }
 
+// Teach keeps in the log what the user answered of a story of brief in the
+// Laboratory, case as internal/memory keeps it. It changes nothing on Today.
+func (r *Review) Teach(brief, id string, of any) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	b, err := r.Store.Brief(brief)
+	if err != nil {
+		return err
+	}
+	s, err := story(&b, id)
+	if err != nil {
+		return err
+	}
+	return r.log(store.Decision{Act: store.ActTeach, Brief: brief, Story: id}, proposalOf(&b, s), mark{}, mark{Taught: of})
+}
+
 // Disconnect takes the story other of the brief in out of the running story it
 // is in with the story id of brief, on every day, whether the app or the user
 // had put it there, and research never puts it back. The others stay one

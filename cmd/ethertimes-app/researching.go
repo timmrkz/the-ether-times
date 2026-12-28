@@ -351,7 +351,6 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("when the drafts from research landed could not be kept")
 	}
 	s.goesOn(ctx, brief, id, e, earlier)
-	s.remembering.after()
 	if len(c.Answer) > 0 {
 		s.answerReached(brief, id, round, c.Answer, sought.Key)
 	}

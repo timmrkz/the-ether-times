@@ -395,7 +395,7 @@
         <span class="label">Performance</span>
       </button>
       <!-- The tests a build brings, for the user to run on their Mac, as
-           they asked on 27 December 2026, and the memory being tried there
+           they asked on 27 December 2026, and what the app learns there
            since the day after. A build with neither has no such page. -->
       {#if laboratory.now?.tests.length || memory.now}
         <button

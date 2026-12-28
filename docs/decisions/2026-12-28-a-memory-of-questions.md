@@ -1,4 +1,4 @@
-# A memory of questions, tried in the Laboratory
+# A memory that small tasks teach, tried in the Laboratory
 
 28 December 2026.
 
@@ -86,90 +86,98 @@ Links and questions are lines of the log, and the memory is made from it.
 
 ## The decision
 
-The first, with its page in the Laboratory, since it is not proven.
+The first, with its page in the Laboratory, since it is not proven. What it holds
+is what the user laid out the same evening, after the first shape had failed.
 
 ```
-frontend/src/components/Memory.svelte      the page: a pair to answer, the links, the open questions
+frontend/src/components/Memory.svelte      the page: a tab for each task, and how the app does
 cmd/ethertimes-app/remembering.go          one growth at a time, behind research
-internal/memory/                           facts, questions and links, a growth, what the answers say
-internal/review/running.go                 Judge, the user's word on two stories
+internal/memory/                           the cases, what the app says of each, what the answers prove
+internal/review/running.go                 Judge and Teach, the user's word in the log
 internal/store/                            memory.json, and Judged, an answer about two stories
 ```
 
-How a story joins:
+### What failed first
 
-1. The earlier stories to hold it against are found three ways: the four closest
-   in meaning, up to two more by a link of those, and up to two whose open question
-   lies closest to the story. Likeness only finds. It says nothing.
-2. The language model reads one pair at a time and says which open question of the
-   older story the newer one answers, by which sentence, or none.
-3. What the story leaves open is kept: what the user's note asks and no page
-   answered first, then up to three the model finds.
+The first shape joined two stories by a question and asked the user whether the
+later one went on. On the user's Mac it read 78 stories in 18 minutes. Of 96 of its
+links read by hand, by one reader, 15 were right and 7 partly. The page asked three
+things in one. The user took it apart: does the question connect the stories, is it
+reasonable to ask, and does the later story answer it. "This is very poorly thought
+through."
 
-What feeds it:
+### Small tasks
 
-- **a story told in a brief** is a new point, held against the earlier ones once its
-  research ends
-- **the user's note** asks the first of its open questions
-- **Connect and the trash can on Today** make and cut the link of the two stories
-  they name
-- **an answer in the Laboratory** does the same, one press each
+Then they said what holds. Tasks that each ask one thing and show what is needed for
+it and no more, "that the app can try itself, that I can help steer. It's very
+simple."
 
-An answer is for the two stories alone, in `store.Data.Judged`. A running story on
-Today is a group, `store.Data.Connected`, and a story may answer one of its days and
-not another. So an answer reaches Today only where it means the same there: two that
-go on are connected, and two that do not are taken apart only where they are the
-whole running story. It never changes what was said of another pair. It writes no
-draft, and no fact goes from one story to the other, as
+| Task | What is shown | What answers it |
+| --- | --- | --- |
+| Storylines | an earlier and a later story | does the later one continue the earlier one |
+| Answers | a question, then a story | does the story answer it |
+| Odd one out | four headlines | which one does not belong |
+
+A fourth asked whether a question makes sense for a story. The user tried it on the
+mockup and found it the hardest, "full of ambiguity", and asked why it matters. Of
+262 questions research had thought up for stories they sent, about 30 had an answer
+that reached the text, counted by matching words, and those read no better than the
+rest. So it is not asked. Whether an answer reaches the brief is said by the brief,
+and learning from that is a step of its own.
+
+### How a case is made and answered
+
+1. Its page opened, the app makes up to five cases of every task, from the headlines
+   and blurbs of the briefs. Storylines hold a story against the earlier ones closest
+   in meaning. Answers take the questions of the user's notes first, then the shortest
+   that research asked, against the closest story of that day or later. A stranger
+   lies in the middle between close and far from the three it is mixed among.
+2. The language model answers each before the user sees it, twice, in the same words:
+   once alone, and once with what the user said of the cases closest to it, up to
+   three for each answer there is.
+3. The user answers. Only then the page says what the app had guessed, and the answer
+   goes with the next cases. The app's own guess is never a lesson.
+
+What teaches it beside the page:
+
+- **Connect and the trash can on Today** say that two stories are one or are not.
+- An answer about two stories is `store.Data.Judged`. It reaches Today only where it
+  means the same there: two that go on are connected, and two that do not are taken
+  apart only where they are the whole running story. Undo on Today passes over it.
+- Every other answer is a line in the decision log, `teach`.
+
+It writes no draft, and no fact goes from one story to the other, as
 [connecting by hand](2026-12-27-connected-by-hand.md) says.
-
-Research keeps open questions too, `Research.Questions`. Those are what one story
-still lacks, asked to be answered the same day from pages there are. These are what
-later news has to say, so a story researched to the end still leaves some, and only
-the note's own unanswered ones are both.
 
 ## What would prove it, and what would not
 
-Two ways read the news side by side, one with the memory and one without.
+Where the app says one thing with the user's answers beside the case and another
+without them, the user's answer says which was right. The line was set before the
+first answer:
 
-- **The same words.** Both are asked the same, with the questions the older story left
-  open. The one with the memory is also told the links the older story is in and what
-  the user said of pairs like it, and nothing else.
-- **The same chances.** Both read the four closest stories. For each one more a link or
-  an open question leads the memory to, the way without it reads the next closest.
+- **It learns** when it is right with them on 15 of 20 such cases, or as large a share
+  of more. A coin does that one time in fifty.
+- **It gets worse** when it is wrong as often.
+- **In between it does not learn**, or too little to pay for.
 
-Where one way takes a pair for a link and the other does not, the user's answer says
-which was right. The user sees the pair and the question, and neither which way found it
-nor a count that would tell. The line was set before the first answer:
+Beside that the page counts for each task how often the app was right in the first 20
+answers and in the last 20 after those, and in those last ones without the user's
+answers. That last column tells learning from cases that merely got easier.
 
-- **It works** when the way with the memory is right on 15 of 20 such pairs, or as large
-  a share of more. A coin does that one time in fifty.
-- **It does harm** when it is wrong as often.
-- **In between it makes no difference**, or too little to pay for.
-
-Once there are 20 the page also says how the first half of them went and how the
-second, since a memory should get better as it grows, and how often a pair found by
-likeness, by a link and by an open question went on.
-
-What this cannot see: a pair neither way took for a link is never shown, so what both
-miss is seen only where the user connects two stories on Today. A pair to answer
-is shown without the question the app found between its stories, which would lean
-towards Yes and read as the question to answer.
-
-This says whether the memory reads the news better for being used. Whether drafts
-get better by it is the next question, and it is asked only once this one is
-answered.
+This says whether the app judges better for being taught. No task reaches research
+or a draft yet. That is the next step, for a task the app does well enough, Storylines
+first: research is given facts of earlier stories that are only alike, and some were
+sent under the wrong story.
 
 ## What follows
 
-- From the first press of Grow on, each story of the brief takes the language model
-  about a minute more, an estimate. It starts only while no research runs or waits
-  and gives its turn back after every pair, so research pressed meanwhile waits for one
-  pair at most. Stop holds until Grow is pressed again.
-- The sentences of other people and the links to them leave the file after 60 days, as
-  those of a brief's items do. The questions stay.
-- A pair the model has no fitting answer for is left out, and its story is not.
-- A damaged file begins anew. The user's answers are not in it.
+- Nothing runs before a page of it is opened. A growth starts only while no research
+  runs or waits, and gives its turn back after every case, so research pressed
+  meanwhile waits for one case at most, two short asks.
+- The file holds the app's own questions and no words of other people, so nothing in
+  it has to go after 60 days.
+- A case the model has no fitting answer for is left out until the next growth.
+- A damaged file begins anew. The user's answers are in the decision log too.
 - Report a Problem carries the file.
-- If it does not work the package, the file and the page go out, and what the user
+- If it does not learn the package, the file and the page go out, and what the user
   connected stays.

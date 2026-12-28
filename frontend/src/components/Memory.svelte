@@ -1,155 +1,95 @@
 <script lang="ts">
-  // What the app remembers of the stories told, one tab of it: a pair of
-  // stories to answer at a time, those answered, or the questions left open, as
-  // the user asked on 28 December 2026 for "a page where I can grade or tick a
-  // box or answer a question or connect some links". It says nothing of how the
-  // app read a pair, since the answers are what proves it.
+  // One of the things the app learns, a question and what is needed to
+  // answer it and no more, as the user laid them out on 28 December 2026: "that
+  // the app can try itself, that I can help steer. It's very simple." What the
+  // app had guessed is said only once the answer is in, so it sways none. The
+  // last tab says how the app does.
   // See docs/decisions/2026-12-28-a-memory-of-questions.md.
-  import type { MemoryLink } from "../lib/api";
-  import { asked, countsSaid, keyOfLeft, keyOfLink, leftColumns, linkColumns, proofSaid, saidOf, shownLeft, shownLinks, type MemoryTab } from "../lib/memory";
+  import { asks, doing, lastSaid, NO, nothing, proofSaid, YES, type MemoryTab } from "../lib/memory";
   import { memory } from "../lib/memory.svelte";
   import { dayOfBrief } from "../lib/research";
-  import { Sorting } from "../lib/sorting.svelte";
   import Empty from "./Empty.svelte";
-  import Icon from "./Icon.svelte";
+  import Failed from "./Failed.svelte";
   import Info from "./Info.svelte";
-  import Table from "./Table.svelte";
-  import ValuePill from "./ValuePill.svelte";
 
-  let { tab, typed = $bindable() }: { tab: MemoryTab; typed: string } = $props();
+  let { tab }: { tab: MemoryTab } = $props();
 
   const now = $derived(memory.now);
-  const pair = $derived(memory.ask[0]);
-  const links = new Sorting("memory links", { key: "said", down: false });
-  const open = new Sorting("memory open", { key: "day", down: true });
+  const task = $derived(tab === "doing" ? null : tab);
+  const next = $derived(task && memory.next(task));
+  const last = $derived(task && now?.last[task]);
+
+  $effect(() => {
+    if (task) void memory.prepare();
+  });
 </script>
 
-{#snippet end(which: string, of: MemoryLink["new"], fact: MemoryLink["raised"])}
-  <div class="end">
-    <span class="num muted">{which}, {dayOfBrief(of.brief)}</span>
-    <h2>{of.headline}</h2>
-    {#if fact.words}<p class="muted">{fact.words}</p>{/if}
-  </div>
-{/snippet}
-
-{#if now}
-  {#if tab === "answer"}
-    <!-- Over the pair, so they stand still under the hand from one pair to the
-         next, however long its words are. -->
-    {#if pair || memory.answered.length}
-      <div class="says">
-        <!-- The one question on the page, which the two buttons answer, as the
-             user asked on 28 December 2026. The question the app found between
-             the two stories is not said here: it read as the one to answer,
-             and it leans towards Yes. -->
-        <h1>{pair ? asked : ""}</h1>
-        <button disabled={memory.answered.length === 0} onclick={() => memory.undo()}>Undo</button>
-        {#if pair}
-          <button onclick={() => void memory.say(pair, "apart")}>{saidOf("apart")}</button>
-          <button onclick={() => void memory.say(pair, "one")}>{saidOf("one")}</button>
-        {/if}
-      </div>
-    {/if}
-    {#if pair}
-      <article class="pair" aria-label="A pair to answer" data-private>
-        {@render end("Earlier", pair.old, pair.raised)}
-        {@render end("Later", pair.new, pair.answer)}
-      </article>
-    {:else}
-      <Empty head="No pair to answer" line={now.begun ? "New ones come as your briefs tell more stories." : "Press Grow, and the pairs it finds come here."} />
-    {/if}
-    <div class="proof asks">
-      <p class="verdict">{proofSaid(now)}</p>
-      {#each countsSaid(now) as line (line)}<p class="muted num">{line}</p>{/each}
-      <span class="ask"
-        ><Info label="How it is proven" side="left"
-          >The app looks for stories that go on in two ways, with its memory of links and of your answers, and without. Both read as many pairs, with the same words. Where one takes a pair for a link and the other does not, your answer says which was right. The memory works once it is right on 15 of 20 of those. The page does not tell you which way found a pair.</Info
-        ></span
-      >
+{#if now && task}
+  {#if next}
+    <div class="says">
+      <h1>{asks[task].ask}</h1>
+      {#if task !== "stranger"}
+        <button onclick={() => void memory.say(next.key, NO)}>No</button>
+        <button onclick={() => void memory.say(next.key, YES)}>Yes</button>
+      {/if}
     </div>
-  {:else if tab === "links"}
-    {#if now.links.length === 0}
-      <Empty head="Nothing answered yet" line="The pairs you answered stand here, and each answer can be turned round." />
-    {:else}
-      <!-- A wrong answer is put right in its row, whichever it was. -->
-      <Table columns={linkColumns} rows={shownLinks(now.links, typed)} keyOf={keyOfLink} of={() => "a pair"} sorting={links} {typed} left={() => undefined} tall>
-        {#snippet room()}
-          <button class="quiet bin" tabindex="-1"><Icon name="check" /></button>
-        {/snippet}
-        {#snippet cells(l)}
-          <td class="name"><span class="two" data-private>{l.question || "—"}</span></td>
-          <td class="muted"><span class="two" data-private>{l.new.headline}</span></td>
-          <td class="muted"><span class="two" data-private>{l.old.headline}</span></td>
-          <td class="muted"><ValuePill of="answer" value={saidOf(l.said)} bind:typed /></td>
-        {/snippet}
-        {#snippet acts(l)}
-          {#if l.said === "one"}
-            <button class="quiet danger bin" data-log="Change to No" aria-label="Change to No" onclick={() => void memory.say(l, "apart")}><Icon name="trash" /></button>
-          {:else}
-            <button class="quiet bin" data-log="Change to Yes" aria-label="Change to Yes" onclick={() => void memory.say(l, "one")}><Icon name="check" /></button>
-          {/if}
-        {/snippet}
-      </Table>
-    {/if}
-  {:else if now.open.length === 0}
-    <Empty head="No open questions yet" line="Every story read leaves up to three, and later news is held against them." />
+    <div class="cards" data-private>
+      <!-- The question comes first, as the user asked the same day. -->
+      {#if next.question}
+        <article class="card">
+          <span class="muted">The question</span>
+          <h2 class="question">{next.question}</h2>
+        </article>
+      {/if}
+      {#each next.stories as s, i (s.story)}
+        {#if task === "stranger"}
+          <button class="card" data-log={`Headline ${i + 1}`} onclick={() => void memory.say(next.key, i + 1)}>
+            <span class="muted num">{dayOfBrief(s.brief)}</span>
+            <h2>{s.headline}</h2>
+          </button>
+        {:else}
+          <article class="card">
+            <span class="muted num">{task === "storyline" ? (i ? "Later" : "Earlier") : "The story"}, {dayOfBrief(s.brief)}</span>
+            <h2>{s.headline}</h2>
+            <p>{s.blurb}</p>
+          </article>
+        {/if}
+      {/each}
+    </div>
+  {:else if now.error}
+    <Failed head="The next ones did not come" why={now.error} again={memory.prepare} report="The Laboratory could not answer the next ones" />
   {:else}
-    <Table columns={leftColumns} rows={shownLeft(now.open, typed)} keyOf={keyOfLeft} of={() => "an open question"} sorting={open} {typed} left={() => undefined} tall>
-      {#snippet room()}{/snippet}
-      {#snippet acts()}{/snippet}
-      {#snippet cells(q)}
-        <td class="name"><span class="two" data-private>{q.question}</span></td>
-        <td class="muted"><span class="two" data-private>{q.story.headline}</span></td>
-        <td class="muted num">{dayOfBrief(q.story.brief)}</td>
-        <td class="muted"><span class="two" data-private>{q.answered?.headline ?? "—"}</span></td>
-      {/snippet}
-    </Table>
+    <Empty {...nothing(now)} />
   {/if}
+  {#if last}
+    <div class="last">
+      <span class="muted" data-private>{lastSaid(task, last)}</span>
+      <button onclick={() => void memory.say(last.key, 0)}>Undo</button>
+    </div>
+  {/if}
+{:else if now}
+  <div class="proof">
+    <p class="verdict">{proofSaid(now)}</p>
+    <Info label="How it is proven" side="left"
+      >The app answers each one twice before you see it, once knowing what you said of others like it and once not. Where the two differ, your answer says which was right. It learns once the one that knows your answers is right on 15 of 20 of those.</Info
+    >
+  </div>
+  <div class="table" role="table" aria-label="How it is doing">
+    <div class="line muted" role="row">
+      <span role="columnheader">Task</span><span role="columnheader">You answered</span><span role="columnheader">App right, first 20</span><span role="columnheader">App right, last 20</span><span role="columnheader">Last 20 without your answers</span>
+    </div>
+    {#each doing(now) as t (t.task)}
+      <div class="line num" role="row">
+        <b role="cell">{t.name}</b><span role="cell">{t.said}</span><span role="cell">{t.first}</span><span role="cell">{t.last}</span><span role="cell">{t.alone}</span>
+      </div>
+    {/each}
+  </div>
 {/if}
 
 <style>
-  .proof,
-  .pair {
-    flex: none;
-    display: grid;
-    gap: 4px;
-    padding: 14px 18px;
-    border-radius: 10px;
-    background: var(--ink-2);
-  }
-
+  .says,
+  .last,
   .proof {
-    position: relative;
-  }
-
-  .proof .ask {
-    position: absolute;
-    top: 12px;
-    right: 14px;
-  }
-
-  .verdict {
-    font-weight: 600;
-  }
-
-  .pair {
-    gap: var(--gap);
-    padding: 18px;
-    overflow: auto;
-    flex: 0 1 auto;
-  }
-
-  .end {
-    display: grid;
-    gap: 4px;
-  }
-
-  h2 {
-    font-size: var(--size-l);
-    font-weight: 600;
-  }
-
-  .says {
     flex: none;
     display: flex;
     align-items: center;
@@ -158,16 +98,88 @@
 
   h1 {
     flex: 1;
-    font-size: var(--size-l);
+    font-size: var(--size-xl);
     font-weight: 600;
   }
 
-  .two {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    overflow: hidden;
+  /* Two in a row, and one under the other where the window is narrow. */
+  .cards {
+    flex: 0 1 auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(320px, 40%)), 1fr));
+    gap: var(--gap);
+    overflow: auto;
+  }
+
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 18px 20px;
+    border-radius: 10px;
+    background: var(--ink-2);
+  }
+
+  button.card {
+    height: auto;
+    min-height: 112px;
+    align-items: flex-start;
+    justify-content: flex-start;
+    text-align: left;
     white-space: normal;
+    border: 1px solid var(--line);
+  }
+
+  button.card:hover {
+    background: var(--ink-3);
+  }
+
+  h2 {
+    font-family: var(--serif);
+    font-size: var(--size-xl);
+    line-height: 28px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+
+  .card p {
+    font-size: var(--size-l);
+    line-height: 24px;
+  }
+
+  .question {
+    font-family: inherit;
+    font-weight: 600;
+  }
+
+  .verdict {
+    flex: 1;
+    font-weight: 600;
+  }
+
+  .table {
+    flex: none;
+    display: grid;
+    grid-template-columns: 1.4fr repeat(4, minmax(max-content, 1fr));
+    column-gap: 20px;
+    padding: 4px 20px;
+    border-radius: 10px;
+    background: var(--ink-2);
+    overflow-x: auto;
+  }
+
+  .line {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    padding: 12px 0;
+  }
+
+  .line + .line {
+    border-top: 1px solid var(--line);
+  }
+
+  .line > :not(:first-child) {
+    text-align: right;
   }
 </style>

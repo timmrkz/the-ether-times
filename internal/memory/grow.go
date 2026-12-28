@@ -5,135 +5,106 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"hash/fnv"
+	"iter"
 	"slices"
-	"time"
 
 	"ethertimes/engine/trace"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
 
-// Grower grows the memory.
+// Grower answers the next cases before the user sees them.
 type Grower struct {
-	Store *store.Store
-	Model stories.Model
+	Memory *Memory
+	Model  stories.Model
 	// Embed gives the points of texts.
 	Embed stories.Embed
-	// Turn waits for the turn of the next pair and gives it back, so the
-	// user's own research is held up by one pair at most. Nil never waits.
+	// Turn waits for the turn of the next case and gives it back, so the user's
+	// own research is held up by one case at most. Nil never waits.
 	Turn func(ctx context.Context) (func(), error)
 }
 
 const (
-	// closest is how many of the earlier stories closest in meaning are read:
-	// of 24 a reader would have connected and the app had not, 17 were among
-	// the two closest. byLinks and byQuestions are how many more the links of
-	// those and the open questions bring, and as many the next closest.
-	closest, byLinks, byQuestions = 4, 2, 2
-	// farthest is how close an earlier story has to be to be read at all, seen
-	// from the middle of them all, which takes middle of them: that of a few is
+	// ahead is how many cases of a task stand ready. Few, since a case is
+	// answered with what the user had said by then, and enough to go on with
+	// while a research runs, when none is made.
+	ahead = 5
+	// rounds is how many earlier stories a story is held against, the closest
+	// first, once every story was held against one.
+	rounds = 3
+	// farthest is how close two stories have to be to be asked of, seen from
+	// the middle of them all, which takes middle of them: that of a few is
 	// about what those few are about.
 	farthest, middle = 0.2, 16
-	// back is how far the first growth goes back: a week of briefs, whose
-	// stories find the older ones all the same.
-	back = 7 * 24 * time.Hour
-
-	// failsMost is how many stories gone wrong end a growth.
+	// fewest is how many stories there have to be for a stranger among them.
+	fewest = 8
+	// failsMost is how many cases gone wrong end a growth.
 	failsMost = 3
 )
 
-// waiting is the stories the briefs tell that were never held against earlier
-// ones, the oldest first, since a story is read with what was known on its day.
-func waiting(h Held, t told, now time.Time) []store.Told {
-	from := now.Add(-back).Format(time.DateOnly)
-	var out []store.Told
-	for _, s := range t.stories {
-		if s.Brief >= from && !h.Read[s.Story] {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
-// Grow holds every story still waiting against earlier ones and keeps what
-// came of each as it ends, so one stopped goes on from there. A story that
-// goes wrong costs no other and waits for the next time, but failsMost of them
-// end it, since then no other would do better. heard hears each.
+// Grow has ahead cases of every task ready, one of each at a time, and keeps
+// each as it is answered. heard hears each. A case the language model has no
+// fitting answer for is left out until the next growth.
 func (g *Grower) Grow(ctx context.Context, heard func()) error {
-	failed := map[string]bool{}
-	var last error
-	for {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		h, err := Last(g.Store)
-		if err != nil {
-			return err
-		}
-		t, err := toldIn(g.Store)
-		if err != nil {
-			return err
-		}
-		left := slices.DeleteFunc(waiting(h, t, g.Store.Now()), func(s store.Told) bool { return failed[s.Story] })
-		if len(left) == 0 {
-			return last
-		}
-		if err := g.story(ctx, &h, t, left[0]); err != nil {
-			if ctx.Err() != nil {
-				continue
-			}
-			if failed[left[0].Story], last = true, err; len(failed) == failsMost {
-				return last
-			}
-			continue
-		}
-		heard()
-	}
-}
-
-func (g *Grower) story(ctx context.Context, h *Held, t told, s store.Told) (err error) {
-	ctx, step := trace.Start(ctx, "remember a story", trace.Word("story", s.Story))
-	defer step.EndWith(&err)
-	facts := reader{store: g.Store, briefs: map[string]*store.Brief{}}
-	newer, err := facts.of(s)
-	if err != nil {
+	// With enough ready it waits for no research and embeds nothing.
+	if h, err := g.Memory.read(); err != nil {
 		return err
+	} else if t, err := g.Memory.told(); err != nil {
+		return err
+	} else if !slices.ContainsFunc(Tasks(), func(task Task) bool { return t.ready(h, task) < ahead }) {
+		return nil
 	}
-	var found []candidate
-	var close func(string) float64
+	var p *pool
 	if err := g.turn(ctx, func() (err error) {
-		found, close, err = g.find(ctx, *h, t, s)
+		p, err = g.pool(ctx)
 		return err
 	}); err != nil {
 		return err
 	}
-	looks := make([]Look, 0, len(found))
-	for _, f := range found {
-		older, err := facts.of(f.story)
+	left, fails := map[string]bool{}, 0
+	for {
+		h, err := g.Memory.read()
 		if err != nil {
 			return err
 		}
-		if len(newer.facts) == 0 || len(older.facts) == 0 {
-			continue
-		}
-		l := Look{New: Story{s.Brief, s.Story}, Old: Story{f.story.Brief, f.story.Story}, By: f.by, At: g.Store.Now()}
-		l.Said = t.saidOf(l)
-		err = g.turn(ctx, func() error { return g.look(ctx, h, &l, older, newer, h.known(t, l, close), f.alone) })
-		// A pair the language model has no fitting answer for is left out, and
-		// the others of the story are not.
-		if errors.Is(err, errNoAnswer) {
-			continue
-		}
-		if err != nil {
+		// What the user said meanwhile teaches the next one.
+		if p.told, err = g.Memory.told(); err != nil {
 			return err
 		}
-		looks = append(looks, l)
+		made := 0
+		for _, task := range Tasks() {
+			c, ok := p.next(h, task, left)
+			if !ok {
+				continue
+			}
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			err := g.turn(ctx, func() error { return g.answer(ctx, p, h, &c) })
+			if errors.Is(err, errNoAnswer) {
+				left[c.Key()] = true
+				if fails++; fails == failsMost {
+					return err
+				}
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if err := g.Memory.change(func(h *held) error {
+				h.Cases = append(h.Cases, c)
+				return nil
+			}); err != nil {
+				return err
+			}
+			made++
+			heard()
+		}
+		if made == 0 {
+			return nil
+		}
 	}
-	if err := g.turn(ctx, func() error { return g.open(ctx, h, newer) }); err != nil {
-		return err
-	}
-	h.Looks, h.Read[s.Story] = append(h.Looks, looks...), true
-	return h.keep(g.Store)
 }
 
 // turn does work in a turn of its own.
@@ -148,139 +119,103 @@ func (g *Grower) turn(ctx context.Context, work func() error) error {
 	return work()
 }
 
-// look reads the pair l the ways it was found: alone for the way without the
-// memory, and with k for the one with it. The two asks have the same words but
-// for k, so nothing else can make one of them better.
-func (g *Grower) look(ctx context.Context, h *Held, l *Look, older, newer sourced, k known, alone bool) (err error) {
-	if err := g.open(ctx, h, older); err != nil {
-		return err
-	}
-	left := h.Open[older.Story].Questions
-	plain := l.By != ByNext && k.empty()
-	if alone || plain {
-		r, err := g.read(ctx, older, newer, left, known{})
-		if err != nil {
-			return err
-		}
-		if alone {
-			l.Alone = r
-		}
-		if plain && l.By != ByCloseness {
-			l.Known = r
-		}
-	}
-	if l.By != ByNext && !k.empty() {
-		l.Known, err = g.read(ctx, older, newer, left, k)
-	}
-	return err
+// pool is what cases are made of: the stories told, the closest of each, and
+// the questions they raised.
+type pool struct {
+	told
+	// ids are the stories the points are of, by their place.
+	ids   []store.Told
+	place map[string]int
+	close func(i, j int) float64
+	// near is the other stories of each, the closest first.
+	near [][]int
+	asks []raised
 }
 
-// candidate is an earlier story found, and whether the way without the memory
-// reads it.
-type candidate struct {
-	story store.Told
-	by    string
-	alone bool
+// raised is a question, the place of the story it is of, how many that story
+// raised before it, and the stories of its day or later, the one closest to
+// what would answer it first.
+type raised struct {
+	asked
+	of, turn int
+	by       []int
 }
 
-// find gives the earlier stories s is held against, and how close any story is
-// to it.
-func (g *Grower) find(ctx context.Context, h Held, t told, s store.Told) ([]candidate, func(id string) float64, error) {
-	texts, at := []string{textOf(s)}, map[string]int{}
-	var earlier []store.Told
-	for _, o := range t.stories {
-		if o.Brief < s.Brief && o.Story != s.Story {
-			at[o.Story] = len(texts)
-			texts = append(texts, textOf(o))
-			earlier = append(earlier, o)
+func textOf(s store.Told) string { return s.Headline + "\n" + s.Blurb }
+
+func (g *Grower) pool(ctx context.Context) (_ *pool, err error) {
+	ctx, step := trace.Start(ctx, "find what to ask")
+	defer step.EndWith(&err)
+	t, err := g.Memory.told()
+	if err != nil {
+		return nil, err
+	}
+	p := &pool{told: t, ids: slices.Clone(t.stories), place: map[string]int{}}
+	slices.SortStableFunc(p.ids, newest)
+	n := len(p.ids)
+	if n == 0 {
+		return p, nil
+	}
+	var briefs, texts []string
+	for i, s := range p.ids {
+		p.place[s.Story] = i
+		texts = append(texts, stories.SameEvent(textOf(s)))
+		if !slices.Contains(briefs, s.Brief) {
+			briefs = append(briefs, s.Brief)
 		}
 	}
-	none := func(string) float64 { return 0 }
-	if len(earlier) == 0 {
-		return nil, none, nil
+	for _, s := range p.ids {
+		texts = append(texts, textOf(s))
 	}
-	type asked struct {
-		of int
-		at int
+	questions, err := g.Memory.questions(briefs)
+	if err != nil {
+		return nil, err
 	}
-	var open []asked
-	for i, o := range earlier {
-		for _, q := range h.Open[o.Story].Questions {
-			open = append(open, asked{i, len(texts)})
-			texts = append(texts, stories.SameEvent(q.Text))
+	for i, s := range p.ids {
+		for turn, q := range questions[s.Story] {
+			p.asks = append(p.asks, raised{asked: q, of: i, turn: turn})
+			texts = append(texts, stories.PagesThatAnswer(q.text))
 		}
 	}
 	points, err := g.Embed(ctx, texts)
 	if err != nil {
-		return nil, none, err
+		return nil, err
 	}
 	if len(points) != len(texts) {
-		return nil, none, fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(texts))
+		return nil, fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(texts))
 	}
-	lie := seen(points[:len(earlier)+1])
-	close := func(id string) float64 {
-		if i, ok := at[id]; ok {
-			return lie(0, i)
-		}
-		return 0
+	p.close = seen(points[:n])
+	for i := range p.ids {
+		p.near = append(p.near, sorted(n, func(j int) bool { return j != i }, func(j int) float64 { return p.close(i, j) }))
 	}
-	var out []candidate
-	has := func(id string) bool {
-		return slices.ContainsFunc(out, func(c candidate) bool { return c.story.Story == id })
+	for i := range p.asks {
+		q := &p.asks[i]
+		q.by = sorted(n, func(j int) bool { return p.ids[j].Brief >= p.ids[q.of].Brief }, func(j int) float64 { return dot(points[2*n+i], points[n+j]) })
 	}
-	near := slices.Clone(earlier)
-	slices.SortStableFunc(near, func(a, b store.Told) int { return cmp.Compare(close(b.Story), close(a.Story)) })
-	for _, o := range near[:min(closest, len(near))] {
-		if close(o.Story) >= farthest {
-			out = append(out, candidate{o, ByCloseness, true})
-		}
-	}
-	first := len(out)
-	// What the links of those lead to, on either side.
-	left, pairs := byLinks, h.pairs(t)
-	for _, c := range slices.Clone(out) {
-		for _, l := range pairs {
-			to := l.Old.Story
-			if to == c.story.Story {
-				to = l.New.Story
-			} else if l.New.Story != c.story.Story {
-				continue
+	// Those the user asked before the app's, and one of every story before a
+	// second of any.
+	slices.SortStableFunc(p.asks, func(a, b raised) int {
+		if a.yours != b.yours {
+			if a.yours {
+				return -1
 			}
-			if o, ok := t.of(to); ok && at[to] > 0 && left > 0 && !has(to) && t.stands(l) {
-				out, left = append(out, candidate{o, ByLink, false}), left-1
-			}
+			return 1
+		}
+		return cmp.Compare(a.turn, b.turn)
+	})
+	return p, nil
+}
+
+// sorted is the places below n that take, the closest first.
+func sorted(n int, take func(int) bool, close func(int) float64) []int {
+	var out []int
+	for i := range n {
+		if take(i) {
+			out = append(out, i)
 		}
 	}
-	// And whose open question lies closest to the story, seen from the middle
-	// of the questions, since a question is written unlike a story.
-	if len(open) > 0 {
-		asks := [][]float32{points[0]}
-		for _, q := range open {
-			asks = append(asks, points[q.at])
-		}
-		lie, order := seen(asks), make([]int, len(open))
-		for i := range order {
-			order[i] = i
-		}
-		slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(lie(0, b+1), lie(0, a+1)) })
-		left := byQuestions
-		for _, i := range order {
-			if o := earlier[open[i].of]; left > 0 && !has(o.Story) {
-				out, left = append(out, candidate{o, ByQuestion, false}), left-1
-			}
-		}
-	}
-	// The way without the memory reads as many more, the next closest, which
-	// may be the same ones.
-	near = near[min(len(near), first):]
-	for _, o := range near[:min(len(near), len(out)-first)] {
-		if i := slices.IndexFunc(out, func(c candidate) bool { return c.story.Story == o.Story }); i >= 0 {
-			out[i].alone = true
-		} else {
-			out = append(out, candidate{o, ByNext, true})
-		}
-	}
-	return out, close, nil
+	slices.SortStableFunc(out, func(a, b int) int { return cmp.Compare(close(b), close(a)) })
+	return out
 }
 
 // seen is how close two of points lie, from the middle of them where they are
@@ -289,91 +224,101 @@ func seen(points [][]float32) func(i, j int) float64 {
 	if len(points) > middle {
 		return stories.FromTheMiddle(points)
 	}
-	return func(i, j int) float64 {
-		sum := 0.0
-		for k := range points[i] {
-			sum += float64(points[i][k]) * float64(points[j][k])
+	return func(i, j int) float64 { return dot(points[i], points[j]) }
+}
+
+func dot(a, b []float32) float64 {
+	sum := 0.0
+	for i := range a {
+		sum += float64(a[i]) * float64(b[i])
+	}
+	return sum
+}
+
+func (p *pool) at(i int) Story { return Story{Brief: p.ids[i].Brief, Story: p.ids[i].Story} }
+
+// ready is how many cases of task stand ready.
+func (t told) ready(h held, task Task) int {
+	n := 0
+	for _, c := range h.Cases {
+		if c.Task == task && t.waits(c) {
+			n++
 		}
-		return sum
+	}
+	return n
+}
+
+// next is the next case of task that is not in h, none where enough stand
+// ready or there is none.
+func (p *pool) next(h held, task Task, left map[string]bool) (Case, bool) {
+	if p.ready(h, task) >= ahead {
+		return Case{}, false
+	}
+	had := map[string]bool{}
+	for _, c := range h.Cases {
+		had[c.Key()] = true
+	}
+	of := map[Task]iter.Seq[Case]{Storyline: p.storylines, Answer: p.answers, Stranger: p.strangers}[task]
+	for c := range of {
+		if key := c.Key(); !had[key] && !left[key] && p.saidOf(c) == 0 {
+			return c, true
+		}
+	}
+	return Case{}, false
+}
+
+// storylines holds every story against the earlier one closest to it, the
+// newest story first, then against the next.
+func (p *pool) storylines(yield func(Case) bool) {
+	for round := range rounds {
+		for i := range p.ids {
+			earlier := slices.DeleteFunc(slices.Clone(p.near[i]), func(j int) bool { return p.ids[j].Brief >= p.ids[i].Brief })
+			if round >= len(earlier) || p.close(i, earlier[round]) < farthest {
+				continue
+			}
+			if !yield(Case{Task: Storyline, Stories: []Story{p.at(earlier[round]), p.at(i)}}) {
+				return
+			}
+		}
 	}
 }
 
-func textOf(s store.Told) string { return stories.SameEvent(s.Headline + "\n" + s.Blurb) }
-
-// sourced is a story with what the sources say of it, sentence by sentence.
-type sourced struct {
-	store.Told
-	facts []Fact
-	// asked is what the user's note asks and no page answered.
-	asked []string
+// answers holds each question against the story of its day or later that lies
+// closest to an answer.
+func (p *pool) answers(yield func(Case) bool) {
+	for _, q := range p.asks {
+		if !yield(Case{Task: Answer, Stories: []Story{p.at(q.by[0])}, Question: q.text, Of: p.ids[q.of].Story}) {
+			return
+		}
+	}
 }
 
-// reader reads the facts of stories from their briefs, each read once.
-type reader struct {
-	store  *store.Store
-	briefs map[string]*store.Brief
+// strangers takes two stories that belong with each story, those the user put
+// together with it before those closest to it, and one that lies in the middle
+// between close and far, so it is neither one of them nor plain to see.
+func (p *pool) strangers(yield func(Case) bool) {
+	if len(p.ids) < fewest {
+		return
+	}
+	for i := range p.ids {
+		with := func(j int) int { return p.said[[2]string{p.ids[i].Story, p.ids[j].Story}] }
+		near := slices.DeleteFunc(slices.Clone(p.near[i]), func(j int) bool { return with(j) == No })
+		slices.SortStableFunc(near, func(a, b int) int { return cmp.Compare(with(b), with(a)) })
+		if len(near) < fewest-1 || with(near[1]) != Yes && p.close(i, near[1]) < farthest {
+			continue
+		}
+		four := []Story{p.at(i), p.at(near[0]), p.at(near[1]), p.at(near[len(near)/2])}
+		slices.SortFunc(four, func(a, b Story) int { return cmp.Compare(mixed(a.Story), mixed(b.Story)) })
+		if !yield(Case{Task: Stranger, Stories: four, Of: p.ids[i].Story}) {
+			return
+		}
+	}
 }
 
-const (
-	// factsMost is how many sentences of a story are read, factRunes how much
-	// of each, and factLeast what is too short to say anything.
-	factsMost, factRunes, factLeast = 8, 300, 25
-)
-
-// of gives the sentences of the story t: those of its first items, then those
-// research kept of its own news. The story's drafts are not among them, since
-// nobody but the app wrote those.
-func (r reader) of(t store.Told) (sourced, error) {
-	b := r.briefs[t.Brief]
-	if b == nil {
-		read, err := r.store.Brief(t.Brief)
-		if err != nil {
-			return sourced{}, err
-		}
-		b = &read
-		r.briefs[t.Brief] = b
-	}
-	out := sourced{Told: t}
-	i := slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.ID == t.Story })
-	if i < 0 {
-		return out, nil
-	}
-	s, had := &b.Stories[i], map[string]bool{}
-	add := func(words, page string, room int) {
-		words = oneLine(words, factRunes)
-		if len(words) >= factLeast && !had[words] && len(out.facts) < room {
-			had[words] = true
-			out.facts = append(out.facts, Fact{Words: words, Page: page})
-		}
-	}
-	items := stories.Items(b)
-	found := s.Found()
-	// The posts leave room for what research found where there is any.
-	room := factsMost
-	if found != nil && len(found.Facts) > 0 {
-		room = factsMost / 2
-	}
-	for _, id := range s.Items {
-		it := items[id]
-		add(it.Title, it.URL, room)
-		for _, words := range stories.Sentences(it.Text) {
-			add(words, it.URL, room)
-		}
-	}
-	if found == nil {
-		return out, nil
-	}
-	for _, words := range stories.Sentences(found.Who) {
-		add(words, "", factsMost)
-	}
-	own := found.OwnNews()
-	for _, f := range own.Facts {
-		add(f.Quote, f.Page, factsMost)
-	}
-	for _, q := range found.Questions {
-		if q.Asked() && q.State != store.QuestionAnswered {
-			out.asked = append(out.asked, oneLine(q.Text, questionRunes))
-		}
-	}
-	return out, nil
+// mixed is a number of id that says nothing of it, so four stories stand in an
+// order that gives none away and is the same each time.
+func mixed(id string) uint64 {
+	f := fnv.New64a()
+	f.Write([]byte(id)) //nolint:errcheck // a hash takes every write.
+	return f.Sum64()
 }

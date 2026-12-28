@@ -1068,10 +1068,12 @@ messages, pull request text, code comments and chat replies.
   user asked on 27 December 2026: tests a pull request brings, run on their
   Mac with its model, keys and connection, and sent back with Report a
   Problem. A test, `lab.Tests`, goes once it is answered. Beside them it holds
-  what is tried in daily use, as the user asked on 28 December 2026: a memory
-  of the stories told, whose links are questions, with a page where they say
-  whether a story goes on from another. It grows only while no research runs,
-  and is proven or goes. Publish is the action that matters.
+  what is tried in daily use, as the user asked on 28 December 2026: small
+  tasks the app tries first and they correct, one question each: whether a
+  story continues another, whether a story answers a question, and which of
+  four headlines does not belong. The app says what it had guessed only after
+  their answer, works on them only while no research runs, and the page says
+  whether it learns. It is proven or goes. Publish is the action that matters.
   Removing a story is a product action, not a verdict to record by hand:
   the decision log reads what it means by itself.
 - Everything saves at once. No save buttons on a screen.

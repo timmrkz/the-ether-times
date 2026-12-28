@@ -697,10 +697,10 @@ func TestWalks(t *testing.T) {
 			}
 			g := &gate{}
 			s.askModel = g.model(walkModel)
-			// A memory with a pair of stories to find, and a test of two
-			// cases, which no other walk has.
+			// Stories the app learns from, and a test of two cases, which no
+			// other walk has.
 			if name == "laboratory" {
-				aMemory(t, s, g.model(answersTheVote))
+				aMemory(t, s, g.model(guessesYes))
 				aLaboratory(t, s, g.model(answersAnything))
 			}
 			reads := &gate{}

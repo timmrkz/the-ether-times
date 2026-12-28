@@ -394,8 +394,7 @@ export const api = {
   // remembering.go.
   memory: () => call<Memory>("Memory"),
   growMemory: () => call<Memory>("GrowMemory"),
-  stopMemory: () => call<Memory>("StopMemory"),
-  judgeMemory: (brief: string, story: string, inBrief: string, other: string, said: Said) => call<Memory>("JudgeMemory", brief, story, inBrief, other, said),
+  answerMemory: (key: string, said: number) => call<Memory>("AnswerMemory", key, said),
   sources: () => call<SourcesPage>("Sources"),
   addSources: (text: string, wire: boolean) => call<AddedSources>("AddSources", text, wire),
   sourceAddress: (text: string) => call<string>("SourceAddress", text),
@@ -1067,76 +1066,41 @@ export interface LabOutcome {
   ms: number;
 }
 
-// The Laboratory's memory of the stories told, see internal/memory: ask are the
-// pairs still to answer, links those answered, and open the questions the
-// stories left open.
+// What the app learns in the Laboratory from small tasks, see
+// internal/memory: of each the ones ready to answer, which never say what the
+// app guessed, and the one answered last, with how the app does.
+export type MemoryTask = "storyline" | "answer" | "stranger";
+
 export interface Memory {
-  ask: MemoryLink[];
-  links: MemoryLink[];
-  open: MemoryLeft[];
-  // stories were held against earlier ones, and left are still to be.
-  stories: number;
-  left: number;
+  ready: Record<MemoryTask, MemoryAsked[]>;
+  last: Record<MemoryTask, MemorySaid | null>;
   score: MemoryScore;
-  // Grow was pressed and not Stop since, so it grows after every research.
-  begun: boolean;
+  // The app answers the next ones now, or waits for that behind research.
   running: boolean;
-  stopping: boolean;
   waiting: boolean;
-  done: number;
-  total: number;
-  seconds: number;
   error: string;
 }
 
-// What the user said of two stories: that one goes on from the other, that
-// they are two matters, or nothing.
-export type Said = "" | "one" | "apart";
-
-export interface MemoryStory {
-  brief: string;
-  story: string;
-  headline: string;
-}
-
-export interface MemoryFact {
-  words: string;
-  page?: string;
-}
-
-export interface MemoryLink {
-  new: MemoryStory;
-  old: MemoryStory;
+export interface MemoryAsked {
+  key: string;
+  stories: { brief: string; story: string; headline: string; blurb: string }[];
   question: string;
-  raised: MemoryFact;
-  answer: MemoryFact;
-  // How the older story was found, close, link, question or next, which the
-  // page never shows, and whether the question was left open before the newer
-  // story came.
-  by: string;
-  foreseen: boolean;
-  said: Said;
 }
 
-export interface MemoryLeft {
-  story: MemoryStory;
-  question: string;
-  fact: MemoryFact;
-  yours: boolean;
-  answered: MemoryStory | null;
+// 1 is Yes and 2 is No, and of the headline that does not belong its place.
+export interface MemorySaid extends MemoryAsked {
+  you: number;
+  app: number;
 }
 
 export interface MemoryScore {
-  // The pairs answered, and those of them the two ways read differently, of
-  // which enough decide. The rest says nothing before there are as many.
-  said: number;
+  tasks: { task: MemoryTask; said: number; first: MemoryTally; last: MemoryTally; alone: MemoryTally }[];
+  // The answers where the app said one thing knowing the user's and another
+  // without them, how many it had right with them, and how many decide.
   differ: number;
+  won: number;
   enough: number;
   verdict: string;
-  won: number;
-  early: MemoryTally;
-  late: MemoryTally;
-  found: Record<string, MemoryTally>;
 }
 
 export interface MemoryTally {
