@@ -588,13 +588,21 @@ func (l *listening) endItself(r *recording, d Dictation) bool {
 	l.last = &d
 	l.mu.Unlock()
 	r.hush()
-	l.tell(r, d)
+	if l.say != nil {
+		l.say(d)
+	}
 	return true
 }
 
-// tell says how a recording is coming along, unless it was dropped.
+// tell says how the recording in hand is coming along. One that was
+// stopped or dropped says nothing more, though a pass on it still runs:
+// the next field may be asking for a recording of its own by then, and
+// took the words of this one for its own until it had its number.
 func (l *listening) tell(r *recording, d Dictation) {
-	if r.dropped.Load() || l.say == nil {
+	l.mu.Lock()
+	over := l.now != r
+	l.mu.Unlock()
+	if over || l.say == nil {
 		return
 	}
 	d.Recording = r.id

@@ -15,6 +15,8 @@
   // data-private.
   let {
     value,
+    waits = false,
+    broke,
     label = "Note",
     placeholder,
     save: keep,
@@ -31,6 +33,13 @@
     // The note as the Go side has it, null until it is read, while the
     // field takes no typing and no dictation.
     value: string | null;
+    // waits says the last words said into it are still being written down,
+    // for the field it was in before. It shows what is kept, and takes no
+    // others until they are in.
+    waits?: boolean;
+    // broke hears that the words of a dictation still in hand as the note
+    // went could not all be written down, after what there is was saved.
+    broke?: () => void;
     label?: string;
     placeholder: string;
     // save keeps the note. As the note goes with its last words still to
@@ -40,7 +49,7 @@
     // typed hears the words at every change, before they are saved.
     typed?: (text: string) => void;
     // track hears each save and log as it is made, so what follows can
-    // wait for them, see preview.words.
+    // wait for them, see preview.waitFor.
     track?: (p: Promise<unknown>) => void;
     // inLine says save and done stand in a line of saves by themselves, one
     // after the other, so they are asked at once: an act pressed right
@@ -71,9 +80,14 @@
   // read, and again when Undo or Redo of a note changed it, unless the
   // field is being typed in or holds what is not saved yet.
   let known = "";
+  // Whether it waited for words at the last look, which then go in
+  // whatever has the keyboard: nothing could be typed meanwhile.
+  let waited = false;
   $effect(() => {
     if (value === null || !field) return;
-    if (filled && (value === known || unsaved || document.activeElement === field || d.listening || d.hearing)) return;
+    const arrives = waited || waits;
+    waited = waits;
+    if (filled && (value === known || (!arrives && (unsaved || document.activeElement === field || d.listening || d.hearing)))) return;
     filled = true;
     known = value;
     blank = !value.trim();
@@ -149,6 +163,7 @@
       const coming = d.leaves();
       stop();
       done(coming);
+      if (coming) track?.((saved = saved.then(() => void (cut && broke?.()))));
     };
   });
 
@@ -159,7 +174,7 @@
   }
 
   function key(e: KeyboardEvent) {
-    if (e.key === "Escape" && !e.isComposing && blank && !talking() && putAway?.()) {
+    if (e.key === "Escape" && !e.isComposing && blank && !waits && !talking() && putAway?.()) {
       e.preventDefault();
       // The next key is the workspace's, though the pane goes only once
       // what takes its place has come.
@@ -207,7 +222,7 @@
     class:tall
     aria-label={label}
     rows="3"
-    readonly={value === null}
+    readonly={value === null || waits}
     placeholder={d.listening ? "" : placeholder}
     spellcheck="true"
     oninput={() => d.typed(text)}
@@ -217,7 +232,7 @@
     oncompositionstart={d.compose}
     oncompositionend={d.composed}
   ></textarea>
-  <span class="mic"><DictateButton {d} disabled={value === null} onmousedown={stay} /></span>
+  <span class="mic"><DictateButton {d} disabled={value === null} writing={waits} onmousedown={stay} /></span>
 </div>
 {#if lost}
   <p class="said err">Not saved</p>

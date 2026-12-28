@@ -491,10 +491,13 @@ try {
   // email at its top for good, issue 602.
   await mailShows(() => document.documentElement.scrollHeight - innerHeight >= 60);
   await page.evaluate(() => {
-    window.__scrolled = new Promise((done) => addEventListener("message", (e) => e.data?.kind === "ethertimes-scroll" && e.data.top === 60 && done()));
+    window.__scrolled = false;
+    addEventListener("message", (e) => {
+      if (e.data?.kind === "ethertimes-scroll" && e.data.top === 60) window.__scrolled = true;
+    });
   });
   await (await mail()).evaluate(() => scrollTo(0, 60));
-  await page.evaluate(() => window.__scrolled);
+  await until(() => window.__scrolled);
   await press("p");
   await until((h) => document.querySelector(".pane .card.on .headline")?.textContent === h, `${secondWas}, more`);
   expect(await page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent.endsWith(" Typed here.")), "the card does not hold the blurb typed in the email");
@@ -1042,6 +1045,25 @@ try {
   await page.locator(".today .rows .row").first().waitFor();
   await press("p");
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Post the rest");
+  // The words typed before the page was loaded again are kept.
+  await page.locator(".pane .status button").click();
+  await reworded.waitFor();
+  expect((await reworded.inputValue()) === "A headline X takes", `loaded again, the field has ${await reworded.inputValue()}`);
+  // Left while it is dictated into, the field has the words once they are
+  // written down, and takes no others until then, issue 672.
+  await reworded.fill("Said and left.");
+  await page.evaluate(() => window.__hold("StopListening"));
+  await page.locator(".panel.thread .dictate").click();
+  await until(() => document.querySelector(".panel.thread .dictate")?.getAttribute("aria-label") === "Stop");
+  await page.locator(".today .rows .row .headline").first().click();
+  await until(() => !document.querySelector(".panel.thread") && !!document.querySelector(".pane .card"));
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press("p");
+  await page.locator(".pane .status button").click();
+  await reworded.waitFor();
+  await until(() => document.querySelector(".panel.thread .dictate")?.getAttribute("aria-label") === "Writing" && document.querySelector(".panel.thread textarea").readOnly);
+  await page.evaluate(() => window.__release("StopListening"));
+  await until(() => document.querySelector(".panel.thread textarea")?.value === "Said and left. Every operator has to act on it." && !document.querySelector(".panel.thread textarea").readOnly);
   // The posting held, so both frames are read while it posts.
   await page.evaluate(() => window.__hold("PostAgain"));
   await page.evaluate(() => {
@@ -1056,10 +1078,6 @@ try {
       b.addEventListener("click", () => requestAnimationFrame(tick), { once: true });
     });
   });
-  // The words typed before the page was loaded again are kept.
-  await page.locator(".pane .status button").click();
-  await reworded.waitFor();
-  expect((await reworded.inputValue()) === "A headline X takes", `loaded again, the field has ${await reworded.inputValue()}`);
   await reworded.fill("A headline X takes at last.");
   await page.locator(".panel.thread .dictate").click();
   await until(() => document.querySelector(".panel.thread .dictate")?.getAttribute("aria-label") === "Stop");

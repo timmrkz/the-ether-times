@@ -42,9 +42,11 @@
 <Note
   bind:this={note}
   value={words}
+  waits={preview.coming(on.brief, on.network)}
+  broke={() => preview.cut(on.brief)}
   label={`The words of the post on ${network}`}
   placeholder="The words before come back"
-  save={async (text) => preview.reword(on.brief, on.network, await text)}
+  save={(text) => preview.reword(on.brief, on.network, text)}
   done={() => Promise.resolve()}
-  track={(kept) => (preview.words = kept)}
+  track={(kept) => preview.waitFor(kept)}
 />

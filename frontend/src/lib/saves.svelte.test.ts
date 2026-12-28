@@ -54,14 +54,16 @@ describe("words still being written down as their field goes, issue 672", () => 
   let said_down = (_: string) => {};
   const comes = () => saves.comes(note, new Promise((yes) => (said_down = yes)), (words) => ask(words)());
 
-  test("are saved and logged before what was asked since, and their place takes no others until then", async () => {
+  test("hold up what takes them, their own logging too, and no other act", async () => {
     void comes();
     void saves.done(note, ask("note logged"));
-    const act = saves.settled("s1").then((kept) => asked.push(`act ${kept}`));
+    const write = saves.whole("s1").then((kept) => asked.push(`write ${kept}`));
     expect([saves.coming(note), saves.coming(card)]).toEqual([true, false]);
+    await saves.settled().then(() => asked.push("done on another story"));
+    expect(await saves.whole("s2")).toBe(true);
     said_down("why it sold");
-    await act;
-    expect(asked).toEqual(["why it sold", "note logged", "act true"]);
+    await write;
+    expect(asked).toEqual(["done on another story", "why it sold", "note logged", "write true"]);
     expect(saves.coming(note)).toBe(false);
   });
 

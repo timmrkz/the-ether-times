@@ -57,8 +57,9 @@ export class Saves {
   // which alone is drawn: a save that goes through draws nothing.
   private open = new Map<string, Kept>();
   private failed = $state.raw<Record<string, Kept>>({});
-  // The places whose last words are still being written down, see comes.
-  private awaited = $state.raw<readonly string[]>([]);
+  // The places whose last words are still being written down, see comes,
+  // each until those are saved.
+  private awaited = $state.raw<Record<string, { where: Where; saved: Promise<void> }>>({});
 
   constructor(private around: Around) {}
 
@@ -75,7 +76,7 @@ export class Saves {
    *  went, so a field shown there again takes no others until they are
    *  in. */
   coming(where: Where): boolean {
-    return this.awaited.includes(keyOf(where));
+    return keyOf(where) in this.awaited;
   }
 
   /** keep saves words with send, after every save before it. Words typed
@@ -87,20 +88,24 @@ export class Saves {
   }
 
   /** comes saves words still being written down as their field goes, once
-   *  they are there. They have their place in the line at once, so every
-   *  save and act after waits for them. */
+   *  they are there. They stand in the line only from then on: the speech
+   *  model has no time limit, and an act on another story is not theirs to
+   *  hold up. What needs them waits for them, see whole. */
   comes(where: Where, words: Promise<string>, send: (words: string) => Promise<unknown>): Promise<void> {
     const key = keyOf(where);
-    this.awaited = [...this.awaited, key];
-    return this.join(async () => {
-      const said = await words;
-      await this.save(this.put(where, said, () => send(said)));
-      this.awaited = this.awaited.filter((k) => k !== key);
+    const saved = words.then((said) => this.keep(where, said, () => send(said)));
+    this.awaited = { ...this.awaited, [key]: { where, saved } };
+    return saved.finally(() => {
+      const { [key]: _, ...rest } = this.awaited;
+      this.awaited = rest;
     });
   }
 
-  /** done logs the field once it is left and its words are saved. */
+  /** done logs the field once it is left and its words are saved, those
+   *  still being written down among them. */
   done(where: Where, log: () => Promise<unknown>): Promise<void> {
+    const comes = this.awaited[keyOf(where)];
+    if (comes) return comes.saved.then(() => this.done(where, log));
     return this.join(async () => {
       const k = this.open.get(keyOf(where));
       if (!k) return void (await log().catch((e) => this.around.over(where) || this.around.failed(e)));
@@ -116,6 +121,14 @@ export class Saves {
       for (const k of [...this.open.values()].filter((k) => k.failed)) if (await this.save(k)) await this.logged(k);
       return !this.places.some((p) => story === undefined || p.story === story);
     });
+  }
+
+  /** whole is settled for what takes the words themselves, Write, Research
+   *  and Publish: it waits for words still being written down too, all of
+   *  them or story's. */
+  async whole(story?: string): Promise<boolean> {
+    await Promise.all(Object.values(this.awaited).filter((a) => story === undefined || a.where.story === story).map((a) => a.saved));
+    return this.settled(story);
   }
 
   private put(where: Where, words: unknown, send: () => Promise<unknown>): Kept {

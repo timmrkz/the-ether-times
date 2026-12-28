@@ -112,11 +112,11 @@ class TodayState {
     shown: () => this.reading,
   });
 
-  // unsaved waits for what is typed to be saved, all of it or that of
+  // unsaved waits for what is typed or said to be saved, all of it or that of
   // story, and says whether some could not be, in a toast that says where
   // it stands and what was not done for it.
   async unsaved(not: string, story?: string): Promise<boolean> {
-    if (await this.saves.settled(story)) return false;
+    if (await this.saves.whole(story)) return false;
     const where = placesTyped(this.now, this.saves.places);
     toasts.say("today", `What you typed into ${where} could not be saved, so ${not}. The words still stand there, and pressing again tries once more.`);
     return true;
@@ -437,7 +437,7 @@ class TodayState {
   // A note that could not be saved is no story left as it came.
   leftAsItCame(brief: string, id: string) {
     void this.saves
-      .settled(id)
+      .whole(id)
       .then((kept) => (kept ? api.leaveStory(brief, id) : null))
       .catch(() => {});
   }
@@ -692,7 +692,10 @@ class TodayState {
     if (this.open === id && rows.includes(id)) this.stood = { id, rows };
     try {
       if (await this.unsaved(polish ? "nothing was polished" : "nothing was written", id)) return;
-      this.take(polish ? await api.polish(id) : await api.redraft(id, asked));
+      // Its note as it was saved, with the words that were still being
+      // written down as Write was pressed.
+      const note = this.story?.id === id ? this.story.note : asked;
+      this.take(polish ? await api.polish(id) : await api.redraft(id, note));
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
     } finally {

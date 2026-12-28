@@ -628,6 +628,10 @@ func TestAFaultInAnAnswerOfGitHubsEndsThatAskAlone(t *testing.T) {
 				t.Errorf("%+v", s)
 			}
 			<-hit
+			// The page says that the list is the one read last.
+			if s.Unlisted != (ask == "the open pull requests") {
+				t.Errorf("the page says the pull requests could not be read: %v", s.Unlisted)
+			}
 			broken.Store(false)
 			c.checkNow()
 			waitFor(t, c, "all GitHub says once nothing faults", func(s UpdateState) bool {

@@ -268,7 +268,7 @@
   const keepNote = (text: string | Promise<string>) =>
     typeof text === "string" ? today.saves.keep(where, text, () => sendNote(text)) : today.saves.comes(where, text, sendNote);
   // Opened again before the last words said into the note are written
-  // down, it is read once they are in it.
+  // down, it stands as it was kept and takes no others until they are in.
   const coming = $derived(today.saves.coming(where));
   function noteTyped(text: string) {
     if (own) stood ??= items;
@@ -535,7 +535,8 @@
   {:else if !readOnly && (story || !today.storyProblem)}
     <Note
       bind:this={note}
-      value={story && !coming ? (lost ?? story.note) : null}
+      value={story ? (lost ?? story.note) : null}
+      waits={coming}
       placeholder={own
         ? "What is the story? Paste, type or say it, with its links: Write drafts it from them"
         : "Note. Say or type why, or what to change, with links to read: Write uses it, and the judge learns from it"}
