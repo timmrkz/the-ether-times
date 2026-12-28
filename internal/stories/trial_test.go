@@ -123,6 +123,9 @@ func TestASentenceIsWrittenFromOneSentence(t *testing.T) {
 	if want := []string{"It had sold them six weeks before that.", "The second whale swapped 77 bitcoin for ether."}; !slices.Equal(taken, want) {
 		t.Errorf("the draft told %q, want %q", taken, want)
 	}
+	if first := asked[1].User; strings.Contains(first, "Two whales") || strings.Contains(first, "What stands before") {
+		t.Errorf("a sentence that says all it is about is worded with more beside it: %q", first)
+	}
 	asked = nil
 	if _, _, err := BySentences(t.Context(), m, s, page, Angles[1], taken); err != nil {
 		t.Fatal(err)
