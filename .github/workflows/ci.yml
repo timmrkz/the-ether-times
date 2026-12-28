@@ -1,6 +1,7 @@
 # Every job but caches, the last, runs one make command, the same one
 # anybody runs on their own machine, see One way to test in
-# docs/BUILD.md. Around it a job has only what its machine needs: the checkout and .github/actions/prepare.
+# docs/BUILD.md. Around it a job has only what its machine needs: the
+# checkout and .github/actions/prepare.
 #
 # A pull request starts only the jobs whose code it changed: the Go jobs
 # when Go changed, the interface's tests when the interface changed, and
