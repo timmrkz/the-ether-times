@@ -172,13 +172,19 @@ func parseGrowthepie(doc []byte) ([]point, error) {
 	return v.Details.Timeseries.Daily.points()
 }
 
-// parseGrowthepieHours reads its hours, none for a chain it gives none of.
-func parseGrowthepieHours(doc []byte) ([]point, error) {
+// parseGrowthepieHours reads its days and its hours, each none where the answer
+// has none: growthepie gives no hours of some chains.
+func parseGrowthepieHours(doc []byte) (days, hours []point, err error) {
 	var v growthepieSeries
 	if err := decode(doc, &v); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return v.Details.Timeseries.Hourly.points()
+	days, noDays := v.Details.Timeseries.Daily.points()
+	hours, noHours := v.Details.Timeseries.Hourly.points()
+	if noDays != nil && noHours != nil {
+		return nil, nil, noDays
+	}
+	return days, hours, nil
 }
 
 // points is the value "usd" of each row, or else "value".

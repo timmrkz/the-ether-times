@@ -238,7 +238,7 @@ func TestAChainsFindingSaysWhoMadeItsTransactions(t *testing.T) {
 			"about 310k more went through and left no event, so no standard token moved, against about 300k before",
 			" more moved tokens and logged no trade by a name known, against none of the earlier ones read",
 			"names them: frxUSD.",
-			"2 accounts surely sent more than before, ",
+			"2 accounts together sent about 450k transactions, nearly all of the rise. 1. ",
 			"1. " + account("a", 1) + ": about 300k transactions, against none in the earlier blocks read. In the blocks read 100 % of its transactions went to ScanVault",
 			", calling scan.",
 		}},
@@ -251,7 +251,7 @@ func TestAChainsFindingSaysWhoMadeItsTransactions(t *testing.T) {
 			" fewer. This and all below",
 			"Called less than before, the largest change first: 1. ScanVault (" + account("b", 1) + "), the name of its verified code on Sourcify: no transactions in the blocks read, against about 300k before, ",
 			" from 1 account in the blocks read, calling scan.",
-			"2 accounts surely sent fewer than before, ",
+			"2 accounts together sent about 450k transactions before and none in the blocks read, nearly all of the fall. 1. ",
 			"In the blocks read 100 % of its transactions went to ScanVault",
 		}},
 	} {
@@ -309,29 +309,29 @@ func TestWhoMovedANumberIsSaidForTheDrafts(t *testing.T) {
 			return txs
 		}), "", []string{
 			"The account 0xa000…0002 sent about 150k transactions, about ",
-			" of the rise. It gathered tokens from many addresses into one, 0xe000…0005.\nAbout 300k transactions, about 62 % of the rise, went to the contract 0xb000…0002. Nearly all of them came from one account, 0xa000…0001. Nearly none of them moved a token.",
+			" of the rise. It gathered tokens from many addresses into one, 0xe000…0005.\nAbout 300k transactions, about 68 % of the rise, went to the contract 0xb000…0002. Nearly all of them came from one account, 0xa000…0001. Nearly none of them moved a token.",
 		}, false, "looked up"},
 		{"a small part by nothing with a name", since(func(n int64) []madeTx {
 			txs := []madeTx{{from: account("a", 1), to: account("4", n), input: "0x33334444"}}
-			for i := range int64(5) {
+			for i := range int64(8) {
 				txs = append(txs, madeTx{from: account("5", 10*n+i), to: account("6", 10*n+i), input: "0x33334444"})
 			}
 			return txs
-		}), "", []string{"One account surely sent more than before, 14 % of all that rose. ", "0xa000…0001 made about 14 % of the rise, and no source says what it did."}, true, "a tenth"},
+		}), "", []string{"One account surely sent more than before, about 11 % of the rise. ", "0xa000…0001 made about 11 % of the rise, and no source says what it did."}, true, "a tenth"},
 		{"a small part by a function with a name", since(func(n int64) []madeTx {
 			txs := []madeTx{{from: account("a", 1), to: account("4", n), input: "0x7ccc3ebc"}}
-			for i := range int64(5) {
+			for i := range int64(8) {
 				txs = append(txs, madeTx{from: account("5", 10*n+i), to: account("6", 10*n+i), input: "0x33334444"})
 			}
 			return txs
 		}), "", []string{"no source says what it did."}, true, "scan"},
 		{"a small part by a contract with a name", since(func(n int64) []madeTx {
 			txs := []madeTx{{from: account("a", 1), to: account("b", 1), input: "0x33334444"}}
-			for i := range int64(5) {
+			for i := range int64(8) {
 				txs = append(txs, madeTx{from: account("5", 10*n+i), to: account("6", 10*n+i), input: "0x33334444"})
 			}
 			return txs
-		}), "", []string{"The account 0xa000…0001 sent about ", " transactions, about 14 % of the rise. Most of them went to ScanVault (0xb000…0001)."}, false, ""},
+		}), "", []string{"The account 0xa000…0001 sent about ", " transactions, about 11 % of the rise. Most of them went to ScanVault (0xb000…0001)."}, false, ""},
 		{"a contract with a name", since(func(n int64) []madeTx {
 			return []madeTx{{from: account("3", n), to: account("b", 1), input: "0x7ccc3ebc"}}
 		}), "", []string{"ScanVault (0xb000…0001) was called by about 300k transactions, nearly all of the rise. Nearly none of them moved a token."}, false, "against none"},
@@ -568,7 +568,7 @@ func TestLessIsReadOfASlowNode(t *testing.T) {
 	c := madeUp{in: func(n int64, _ time.Time) []madeTx { return slices.Repeat([]madeTx{usual(n)}, 40) }}
 	ask := nodeAsker(func(_ string, body []byte) ([]byte, error) { return []byte(c.answer(t, string(body))), nil }, "", 0, nil)
 	for pace, want := range map[int]int{0: 1600, 30: 800} {
-		if got := len(sampleOf(t.Context(), ask, chainNode{batch: 5, pace: pace}, 1, 1000).txs); got != want {
+		if got := len(sampleOf(ask, chainNode{batch: 5, pace: pace}, 1, 1000).txs); got != want {
 			t.Errorf("pace %d: it read %d transactions, want %d", pace, got, want)
 		}
 	}
@@ -743,7 +743,7 @@ func TestOneFullBlockNamesNobody(t *testing.T) {
 		}
 		return append(burst(n, 30), usual(n), madeTx{from: account("3", n), to: account("b", 2), input: "0x"}, madeTx{from: account("4", n), to: account("b", 2), input: "0x"})
 	}}, "txcount", "Weekly transactions on Fraxtal up 200 % in a week")
-	if how != "read" || strings.Contains(page.Text, account("a", 1)) || !strings.Contains(page.Text, account("b", 2)) || strings.Contains(page.Text, "surely sent") {
+	if how != "read" || strings.Contains(page.Text, account("a", 1)) || !strings.Contains(page.Text, account("b", 2)) || strings.Contains(page.Text, "surely sent") || strings.Contains(page.Text, "together sent") {
 		t.Errorf("it ended %q\n%s", how, page.Text)
 	}
 }
@@ -784,8 +784,8 @@ func TestNewAccountsAreToldByWhatTheyCalled(t *testing.T) {
 		return []madeTx{{from: account("1", n), to: account("b", 1), input: "0x"}, usual(n), {from: account("3", n), to: account("b", 2), input: "0x"}}
 	}}, "daa", "Daily active addresses on Fraxtal, weekly average up 900 % in a week")
 	want := "Called more than before, the largest change first: 1. " + account("b", 2) + ": "
-	const none = " of all that rose, most of them with no function called."
-	if how != "read" || page.URL != "https://fraxscan.com/address/"+account("b", 2) || !strings.Contains(page.Text, " accounts sent a transaction in ") || !strings.Contains(page.Text, want) || !strings.Contains(page.Text, none) || strings.Contains(page.Text, account("b", 1)) || strings.Contains(page.Text, "surely sent") {
+	const none = " of the rise, most of them with no function called."
+	if how != "read" || page.URL != "https://fraxscan.com/address/"+account("b", 2) || !strings.Contains(page.Text, " accounts sent a transaction in ") || !strings.Contains(page.Text, want) || !strings.Contains(page.Text, none) || strings.Contains(page.Text, account("b", 1)) || strings.Contains(page.Text, "surely sent") || strings.Contains(page.Text, "together sent") {
 		t.Errorf("it ended %q, %s\n%s", how, page.URL, page.Text)
 	}
 }
@@ -847,11 +847,11 @@ func TestTheDaysReadAreThoseTheNumberCompares(t *testing.T) {
 		course Course
 		want   windows
 	}{
-		{"Weekly transactions on Ink up 30 % in a week", Course{}, windows{day(12, 9), day(12, 2), 7 * 24 * time.Hour, 0.3}},
-		{"Weekly transactions on Ink up 30 % in 30 days", Course{}, windows{day(12, 9), day(11, 9), 7 * 24 * time.Hour, 0.3}},
+		{"Weekly transactions on Ink up 30 % in a week", Course{}, windows{now: day(12, 9), before: day(12, 2), long: 7 * 24 * time.Hour, change: 0.3}},
+		{"Weekly transactions on Ink up 30 % in 30 days", Course{}, windows{now: day(12, 9), before: day(11, 9), long: 7 * 24 * time.Hour, change: 0.3}},
 		// A dashboard that counts the days that were over ends a day before.
-		{"Weekly transactions on Ink down 30 % in a week", Course{Shape: CourseSpread, end: day(12, 14)}, windows{day(12, 8), day(12, 1), 7 * 24 * time.Hour, -0.3}},
-		{"Weekly transactions on Ink up 30 % in a week", Course{Shape: CourseDay, Day: day(12, 12), end: day(12, 14), change: 3}, windows{day(12, 12), day(12, 5), 24 * time.Hour, 3}},
+		{"Weekly transactions on Ink down 30 % in a week", Course{Shape: CourseSpread, end: day(12, 14)}, windows{now: day(12, 8), before: day(12, 1), long: 7 * 24 * time.Hour, change: -0.3}},
+		{"Weekly transactions on Ink up 30 % in a week", Course{Shape: CourseDay, Day: day(12, 12), end: day(12, 14), change: 3}, windows{now: day(12, 12), before: day(12, 5), long: 24 * time.Hour, change: 3}},
 	} {
 		if got := windowsOf(store.Item{Title: tc.title, At: day(12, 15)}, tc.course); got != tc.want {
 			t.Errorf("%s, %q: reads %v, want %v", tc.title, tc.course.Shape, got, tc.want)
@@ -970,7 +970,7 @@ func TestANodeIsAskedAtItsPace(t *testing.T) {
 // Whatever a node answers is read without a fault: it is a stranger's
 // server.
 func FuzzNodeAnswers(f *testing.F) {
-	for _, name := range []string{"node-blocks-ink.json", "node-receipts-ink.json", "growthepie-labels.json"} {
+	for _, name := range []string{"node-blocks-ink.json", "node-receipts-ink.json", "growthepie-labels.json", "growthepie-txcount-ink-hours.json"} {
 		b, err := testdata.ReadFile("testdata/" + name)
 		if err != nil {
 			f.Fatal(err)
@@ -990,8 +990,17 @@ func FuzzNodeAnswers(f *testing.F) {
 		if ok {
 			_, _ = blockMadeAt(ask, newest, madeFirst)
 		}
-		s := sampleOf(t.Context(), ask, c, 1, 9)
-		w := windows{now: madeFirst, before: madeFirst, long: week * 24 * time.Hour}
+		s := sampleOf(ask, c, 1, 9)
+		w := windows{now: madeFirst, before: madeFirst, long: week * 24 * time.Hour, edges: [4]int64{5, 9, 1, 5}}
+		// Whatever the hours are, the time from a jump is held against one as long
+		// that is over by then.
+		if days, hours, err := countsOf(get, "ink"); err == nil {
+			d := windowsOf(store.Item{At: time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)}, Course{})
+			d.change, w.by = 1, movedBy(days, d)
+			if cut, ok := jumpIn(hours, d, true); ok && (cut.before.Add(cut.long).After(cut.now) || !cut.now.Add(cut.long).Equal(d.now.Add(d.long)) || !(cut.by > 0)) {
+				t.Errorf("a jump is read as %+v", cut)
+			}
+		}
 		// The change a sample shows against nothing, whatever is in it.
 		_, _ = chainReader{get, ask, ask, c, mined{9, madeNewest}}.sendersPage("X", w, sampled{blocks: 1, each: 1}, repeated(s), false, store.Item{Title: "up 1 % in a week"})
 		if s.blocks > 0 && len(s.txs) != len(s.block) {
