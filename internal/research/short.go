@@ -158,7 +158,7 @@ func (st *state) toShorten() []toShorten {
 	}
 	for i := range res.Bridges {
 		b := &res.Bridges[i]
-		why, ok := res.Why()
+		why, ok := stories.ReasonToTell(res)
 		if !ok || b.Fact != why.ID || b.Short != "" {
 			continue
 		}

@@ -271,7 +271,7 @@ func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Sou
 			}
 			it.Linked = slices.Clone(it.Linked)
 			for j, l := range it.Linked {
-				if store.PageLink(l.URL) == p.URL {
+				if store.PageLink(l.URL) == p.URL && tellsAll(p.Text, l.Text) {
 					it.Linked[j].Text = ""
 				}
 			}
@@ -332,9 +332,9 @@ func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Sou
 			w.WriteString("\n")
 			writeByBeside(&w, answer)
 		}
-		// Why it happened, as its page says it, from a page about the story known
-		// to name whom it is of. The sentence the model made of it stays out.
-		if why, ok := found.Why(); ok && !taken[why.ID] && !why.Apart && why.Unnamed != nil && len(why.Unnamed) == 0 {
+		// Why it happened, as its page says it. The sentence the model made of it
+		// stays out.
+		if why, ok := ReasonToTell(found); ok && !taken[why.ID] {
 			w.WriteString("\n" + whyHead + ":\n")
 			writeFacts(&w, []store.Fact{why})
 		}

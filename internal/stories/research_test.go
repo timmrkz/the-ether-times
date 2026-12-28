@@ -397,7 +397,10 @@ func TestANumberNobodyMovedHasNoStoryYet(t *testing.T) {
 	asked := func(answer ...int) []store.Question {
 		return []store.Question{{ID: 1, Text: "Why?", Note: true, State: store.QuestionUnfound, Answer: answer}}
 	}
-	fact := []store.Fact{{ID: 1, Quote: "A campaign began.", Page: "https://a.example"}}
+	fact := []store.Fact{{ID: 1, Quote: "A campaign began.", Page: "https://a.example", Unnamed: []string{}}}
+	reason := []store.Bridge{{Reason: true, Fact: 1}}
+	apart := []store.Fact{{ID: 1, Quote: "A campaign began.", Page: "https://a.example", Unnamed: []string{}, Apart: true}}
+	unnamed := []store.Fact{{ID: 1, Quote: "A campaign began.", Page: "https://a.example", Unnamed: []string{"Ink"}}}
 	for _, c := range []struct {
 		name     string
 		research *store.Research
@@ -408,7 +411,9 @@ func TestANumberNobodyMovedHasNoStoryYet(t *testing.T) {
 		{"nobody", &store.Research{Nobody: "Many small ones did.", Facts: fact}, "", []string{"f"}, true},
 		{"never researched", nil, "", []string{"f"}, false},
 		{"not looked for", &store.Research{Facts: fact}, "", []string{"f"}, false},
-		{"with a reason", &store.Research{Nobody: "Many small ones did.", Facts: fact, Bridges: []store.Bridge{{Reason: true, Fact: 1}}}, "", []string{"f"}, false},
+		{"with a reason", &store.Research{Nobody: "Many small ones did.", Facts: fact, Bridges: reason}, "", []string{"f"}, false},
+		{"with a reason of another matter", &store.Research{Nobody: "Many small ones did.", Facts: apart, Bridges: reason}, "", []string{"f"}, true},
+		{"with a reason that never names it", &store.Research{Nobody: "Many small ones did.", Facts: unnamed, Bridges: reason}, "", []string{"f"}, true},
 		{"a look for the reason that failed", &store.Research{Nobody: "Many small ones did.", Ran: []store.Ran{{}, {Steps: []store.Step{{What: store.StepReason, Failed: true}}}}}, "", []string{"f"}, false},
 		{"a look of a run before that failed", &store.Research{Nobody: "Many small ones did.", Ran: []store.Ran{{Steps: []store.Step{{What: store.StepReason, Failed: true}}}, {}}}, "", []string{"f"}, true},
 		{"a note no page answers", &store.Research{Nobody: "Many small ones did.", Facts: fact, Note: "why?", Questions: asked()}, "why?", []string{"f"}, true},
@@ -545,7 +550,7 @@ func TestWhatAnswersTheNoteIsReadFirstAndToldByEveryDraft(t *testing.T) {
 		{ID: 1, Quote: "It holds nine EIPs", Kind: "news"},
 		{ID: 2, Quote: "Stakers earn 4 % more", Kind: "news"},
 		{ID: 3, Quote: "Pools pay it out weekly", Kind: "news", Beside: "Pools run devnet 3"},
-		{ID: 4, Quote: "It tests the fix of the split", Kind: "news", Joins: store.JoinsReason},
+		{ID: 4, Quote: "It tests the fix of the split", Kind: "news", Joins: store.JoinsReason, Unnamed: []string{}},
 		{ID: 5, Quote: "Devnet 3 starts", Kind: "news"},
 	}
 	asks := store.Question{ID: 1, Text: "What do stakers get?", Note: true, State: store.QuestionAnswered, Answer: []int{2, 3}}
@@ -656,7 +661,7 @@ func TestARunSaysWhatBecameOfTheNote(t *testing.T) {
 	at := time.Date(2026, 12, 25, 13, 0, 0, 0, time.UTC)
 	r := &store.Research{Facts: []store.Fact{
 		{ID: 1, Quote: "Traders pay them, we hear.", Page: "https://news.example/1", Kind: "news"},
-		{ID: 2, Quote: "Fees doubled.", Page: "https://news.example/2", Kind: "news"},
+		{ID: 2, Quote: "Fees doubled.", Page: "https://news.example/2", Kind: "news", Unnamed: []string{}},
 		{ID: 3, Quote: "Traders pay the fees.", Page: "https://forum.example/3", Kind: "forum"},
 	}, Questions: []store.Question{
 		{ID: 1, Text: "Who pays the fees?", Note: true, State: store.QuestionAnswered, Answer: []int{1, 3}},

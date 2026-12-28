@@ -295,6 +295,36 @@ func TestAReasonIsHeldToThePagesAlone(t *testing.T) {
 	}
 }
 
+// A reason no draft may tell, of a page about something else or one that never
+// names whom the story is of, is not said to be found, and its question is open
+// to the next run.
+func TestAReasonNoDraftMayTellIsNotFound(t *testing.T) {
+	t.Parallel()
+	const page = "https://news.example/other"
+	for name, c := range map[string]struct {
+		apart   bool
+		unnamed []string
+		found   bool
+	}{
+		"of the story":              {false, []string{}, true},
+		"of something else":         {true, []string{}, false},
+		"that leaves the story out": {false, []string{"Eigen Labs"}, false},
+	} {
+		st := &state{res: &store.Research{
+			Facts:     []store.Fact{{ID: 1, Quote: "Its customers are too few.", Page: page, Joins: store.JoinsReason, Apart: c.apart, Unnamed: c.unnamed}},
+			Bridges:   []store.Bridge{{Reason: true, Fact: 1, Page: page}},
+			Questions: []store.Question{{ID: 1, Text: reasonWords, Reason: true, State: store.QuestionAnswered, Answer: []int{1}}},
+		}}
+		answerReason(st.res)
+		if got := st.res.Questions[0].State; (got == store.QuestionAnswered) != c.found || (got == store.QuestionUnfound) == c.found {
+			t.Errorf("a reason %s: its question is %s", name, got)
+		}
+		if steps := st.steps(Counts{}); len(steps) != 1 || steps[0].Found != c.found || strings.Contains(steps[0].Answer, "too few") != c.found {
+			t.Errorf("a reason %s: the history says %+v", name, steps)
+		}
+	}
+}
+
 // A look for the reason that goes wrong loses none the file holds, and with
 // none the history says it failed, not that no page says why.
 func TestALookForTheReasonThatFailsLosesNone(t *testing.T) {
@@ -305,7 +335,7 @@ func TestALookForTheReasonThatFailsLosesNone(t *testing.T) {
 	for _, before := range []bool{false, true} {
 		s := store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}
 		if before {
-			s.Research = &store.Research{Facts: []store.Fact{{ID: 1, Quote: "Its customers are too few.", Page: page, Joins: store.JoinsReason}}, Bridges: []store.Bridge{{Words: held, Page: page, Reason: true, Fact: 1}}}
+			s.Research = &store.Research{Facts: []store.Fact{{ID: 1, Quote: "Its customers are too few.", Page: page, Joins: store.JoinsReason, Unnamed: []string{}}}, Bridges: []store.Bridge{{Words: held, Page: page, Reason: true, Fact: 1}}}
 		}
 		m := &model{plan: noPlan, narrow: keepAll, tied: func(string) string { return "too few" },
 			note: func(string) string {

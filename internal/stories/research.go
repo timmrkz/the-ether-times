@@ -140,15 +140,29 @@ func hasFact(r *store.Research, q store.Question) bool {
 	return slices.ContainsFunc(r.Facts, func(f store.Fact) bool { return answeredBy(r, q, f) })
 }
 
+// ReasonToTell is why the story of r happened as a draft may tell it: the
+// reason research holds, see store.Research.Why, where its page is about the
+// story and known to name whom the story is of. Of the 14 reasons of six briefs
+// in December 2026 two joined another matter, and those are the two this leaves
+// out. Everything that tells the reason, asks for it or says it was found asks
+// here, so none of them tells one that another holds back.
+func ReasonToTell(r *store.Research) (store.Fact, bool) {
+	why, ok := r.Why()
+	if !ok || why.Apart || why.Unnamed == nil || len(why.Unnamed) > 0 {
+		return store.Fact{}, false
+	}
+	return why, true
+}
+
 // answeredBy says the fact f of r answers question q of the note. The one
-// for the story's reason is answered by that alone, see store.Research.Why, and
-// none by a fact the drafts do without.
+// for the story's reason is answered by that alone, see ReasonToTell, and none
+// by a fact of a page about something else.
 func answeredBy(r *store.Research, q store.Question, f store.Fact) bool {
 	if q.Reason {
-		why, ok := r.Why()
+		why, ok := ReasonToTell(r)
 		return ok && why.ID == f.ID
 	}
-	return toldFor(q, f) && !r.LeftOut(f)
+	return toldFor(q, f) && !f.Apart
 }
 
 // Answering is the facts of r that answer question q of the note.
@@ -239,7 +253,7 @@ func noted(s store.Story) []string {
 		}
 		var says []string
 		if q.Reason {
-			if why, ok := r.Why(); ok {
+			if why, ok := ReasonToTell(r); ok {
 				says = []string{answerOf(why)}
 			}
 			by = append(by, says)
@@ -525,7 +539,7 @@ func NoStoryYet(s store.Story, items map[string]store.Item) bool {
 	if found == nil || found.Nobody == "" || !DataStory(s, items) {
 		return false
 	}
-	if _, ok := found.Why(); ok {
+	if _, ok := ReasonToTell(found); ok {
 		return false
 	}
 	// A look of the last run that failed may have missed the reason.

@@ -382,8 +382,8 @@ const draftThink = 512
 // December 2026. Saying it first in its own words is its thinking, a
 // few seconds of it, and the answer's grammar keeps it short. It was
 // 60 words, with what happened in it, which the core says now, see
-// coreFormat, and then 40, with what joins the story's facts, which has a
-// part of its own, see joinRule. Their room in the answer comes mostly
+// coreFormat, and then 40, with what joined the story's facts, which no
+// draft is asked for any more. Their room in the answer comes mostly
 // from it.
 const aimWords = 25
 
@@ -927,7 +927,7 @@ func offBand(d store.Draft, words int) bool {
 // aside is a short bracket, which at the end of a text may lack its closing
 // one. It is a count the model made of its own text, "(74 words)" or "(21
 // words, 1 sentence)", when it has a figure and a measure: the model is told
-// how many words and sentences to write, see draftFormat and joinRule.
+// how many words and sentences to write, see draftFormat.
 var (
 	aside   = regexp.MustCompile(`[(\[][^()\[\]]{1,60}(?:[)\]]|$)`)
 	figured = regexp.MustCompile(`(?i)\d|\b(?:one|two|three|four|five|count)\b`)

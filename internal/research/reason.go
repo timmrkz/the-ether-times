@@ -178,9 +178,10 @@ func (st *state) doubt(why []store.Bridge) {
 }
 
 // answerReason has the question for why the story happened answered by the
-// reason held alone, see store.Research.Why, and not found without one.
+// reason a draft may tell alone, see stories.ReasonToTell, and not found without
+// one, so the next run looks for it again.
 func answerReason(res *store.Research) {
-	why, ok := res.Why()
+	why, ok := stories.ReasonToTell(res)
 	for i := range res.Questions {
 		switch q := &res.Questions[i]; {
 		case !q.Reason:
@@ -452,7 +453,7 @@ func (st *state) steps(c Counts) []store.Step {
 	// Where the note asks why it happened, its own row says it, see
 	// stories.NoteSteps.
 	if !slices.ContainsFunc(st.res.Questions, func(q store.Question) bool { return q.Reason && q.Asked() }) {
-		if why, ok := st.res.Why(); ok {
+		if why, ok := stories.ReasonToTell(st.res); ok {
 			add(store.StepReason, reasonWords, why.Words(), st.res.Bridges[slices.IndexFunc(st.res.Bridges, func(b store.Bridge) bool { return b.Reason && b.Fact == why.ID })].Short, why.Page, false)
 		} else {
 			add(store.StepReason, reasonWords, "", "", "", c.ReasonFailed)

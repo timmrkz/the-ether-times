@@ -51,7 +51,9 @@ const (
 // many that recalls an old hack makes a whale's liquidation none.
 // DefiLlama's list of hacks says so itself, in the title of its items.
 func Hack(s store.Story, items map[string]store.Item) bool {
-	if len(s.Told()) == 0 {
+	// A story of the user's own has no item that could say it, and read with its
+	// pages the first of them would, which may tell of another hack.
+	if s.Own() || len(s.Told()) == 0 {
 		return false
 	}
 	it, ok := items[s.Told()[0]]

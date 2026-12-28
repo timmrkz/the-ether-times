@@ -150,7 +150,7 @@ internal/store/            Research.NewsPages, Store.PagesOf
   how close, for these pages as for the facts. No dashboard is picked. A page the
   user's note links to is read however far it lies. Our own earlier briefs are not.
 - **The items stay beside their pages**, with their kind, their day and what a list
-  says of a hack. Words a page has too stand once. An item whose page is a dashboard
+  says of a hack. Words a page has too stand once, those of a link as well. An item whose page is a dashboard
   of DefiLlama's list of hacks has no page that tells its news.
 - **A page that never names whom the story is of is not picked**, however close it
   lies, so what it tells of another does not become the story's own, see `Lent`.
@@ -164,7 +164,11 @@ internal/store/            Research.NewsPages, Store.PagesOf
   model made of it, and only from a page about the story that names whom it is of. Of
   the 14 reasons in the last briefs two joined another matter, and those are the two
   this leaves out: one was marked as apart, and the page of the other never names
-  the story.
+  the story. One function says which reason that is, `ReasonToTell`, for the sources,
+  the answer to a note that asks why, whether a number has a story yet and the list of
+  what research did, which says Not found of one held back.
+- **No draft is made to tell the reason.** It stands among the sources, and the draft
+  that opens on why is asked for it. Each draft was handed it before.
 - **No draft is told to work in a bridge** any more. The drafts of 24 December on
   got one each.
 - **Whose work the news is**, one word the guard on names uses, is still asked for

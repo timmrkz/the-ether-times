@@ -118,6 +118,7 @@ func TestAReasonIsToldInThePagesWords(t *testing.T) {
 	t.Parallel()
 	s, items, pages := whale()
 	s.Note, s.Research.Note = "Why?", "Why?"
+	s.Research.Facts[1].Unnamed = []string{}
 	s.Research.Bridges = []store.Bridge{{Reason: true, Fact: 2, Words: "The whale fled a hack.", Page: "https://far.example/other"}}
 	s.Research.Questions = []store.Question{{ID: 1, Text: "Why?", Note: true, Reason: true, State: store.QuestionAnswered}}
 	s, items = whole(s, items, pages, nil)
@@ -284,7 +285,7 @@ func TestTheArticleAPostLinksToIsItsOwn(t *testing.T) {
 	s, items, pages := whale()
 	const article, bench = "https://article.example/agents", "https://bench.example"
 	post := items["new"]
-	post.Linked = []store.Linked{{URL: article + "/", Title: "What the whale said", Text: "A short summary.", Followed: true}}
+	post.Linked = []store.Linked{{URL: article + "/", Title: "What the whale said", Text: "Agents did it.", Followed: true}}
 	items["new"] = post
 	old := items["old"]
 	old.Links = []string{bench}
@@ -294,8 +295,15 @@ func TestTheArticleAPostLinksToIsItsOwn(t *testing.T) {
 	if want := []string{"page:https://news.example/whale", "page:" + store.PageLink(bench), "page:" + article, "page:https://second.example/whale"}; !slices.Equal(read.Beside, want) {
 		t.Errorf("the pages read are %q, want %q", read.Beside, want)
 	}
-	if text, _ := sourcesText(read, held, nil, false); strings.Contains(text, "A short summary.") || !strings.Contains(text, "What the whale said") {
+	if text, _ := sourcesText(read, held, nil, false); strings.Count(text, "Agents did it.") != 1 || !strings.Contains(text, "The page it links to: What the whale said") {
 		t.Errorf("the page and its summary are both read:\n%s", text)
+	}
+	// Words the page kept does not say, like one that shows a wall now, stay.
+	wall := slices.Clone(pages)
+	wall[len(wall)-2] = keptPage(article, "What the whale said", "Accept our cookies.")
+	walled, behind := whole(s, items, wall, nil)
+	if text, _ := sourcesText(walled, behind, nil, false); !strings.Contains(text, "Agents did it.") {
+		t.Errorf("the page kept says nothing of what the post says of it, and that is gone:\n%s", text)
 	}
 	if items["new"].Linked[0].Text == "" {
 		t.Error("reading the pages emptied the item's link")
@@ -320,7 +328,8 @@ func TestAPageOfTheNoteIsReadOnce(t *testing.T) {
 }
 
 // The reason research found is told in its page's own words, where the page is
-// known to name whom the story is of and tells of nothing else.
+// known to name whom the story is of and tells of nothing else. That holds where
+// the note asks why too, and the list of what research did then says not found.
 func TestTheReasonIsOfferedAsItsPageSaysIt(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
@@ -341,6 +350,14 @@ func TestTheReasonIsOfferedAsItsPageSaysIt(t *testing.T) {
 		text, _ := sourcesText(s, items, nil, false)
 		if !onPages(s, items) || strings.Contains(text, "Kestrel sold it the ether.") != c.want || strings.Contains(text, whyHead) != c.want || strings.Contains(text, "fled a hack") {
 			t.Errorf("%s: it is drafted from:\n%s", name, text)
+		}
+		s.Note, s.Research.Note = "Why?", "Why?"
+		s.Research.Questions = []store.Question{{ID: 1, Text: "Why?", Note: true, Reason: true, State: store.QuestionUnfound}}
+		if ask := DraftAsk(s, "Brief.", "", "", Angles[:4], 40, day, items, nil, s.Note, nil).User; strings.Contains(ask, "Kestrel sold it the ether.") != c.want || strings.Contains(ask, "Its answer:") != c.want {
+			t.Errorf("%s: asked why, it is drafted from:\n%s", name, ask)
+		}
+		if got := NoteSteps(s.Research, day, func(string) int { return 1 }, false); len(got) != 1 || got[0].Found != c.want {
+			t.Errorf("%s: asked why, research says %+v", name, got)
 		}
 	}
 }
