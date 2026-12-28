@@ -3,6 +3,7 @@ package stories
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -40,6 +41,23 @@ func TestCryptoWords(t *testing.T) {
 		{"Settled on chain in a block", true},
 		{"Buy $ETH before the weekend", false},
 		{"$ETH holders vote on the halving", true},
+		{"Joint statement on the custody of digital assets", true},
+		{"Agencies propose reporting rules for virtual currency transactions", true},
+		{"CFTC approves the first spot digital commodity exchange", true},
+		{"Bank keeps its settlement on a distributed ledger", true},
+		{"Assets of the fund rose in a digital economy", false},
+		// The agencies' own titles, which say it in words of their own.
+		{"Statement on Meme Coins", true},
+		{"Statement on Certain Proof-of-Work Mining Activities", true},
+		{"Statement on Certain Protocol Staking Activities", true},
+		{"ESMA reports on the DLT Pilot Regime", true},
+		{"ESMA calls on unauthorised CASPs to wind down", true},
+		{"Rules for e-money tokens and asset-referenced tokens", true},
+		{"Agencies propose rules for stable value coins", true},
+		{"Imposition of Special Measure Prohibiting the Transmittal of Funds Involving MEXC Global", true},
+		{"A family office moves to tokenize its funds", true},
+		{"A flaw in AWS leaks a security token", false},
+		{"A tokenizer for a language model", false},
 	} {
 		if got := CryptoWords(store.Item{Title: c.text}); got != c.want {
 			t.Errorf("%q: crypto words %v, want %v", c.text, got, c.want)
@@ -48,6 +66,25 @@ func TestCryptoWords(t *testing.T) {
 	linked := store.Item{Title: "This is the one to read", Linked: []store.Linked{{Title: "Glamsterdam keeps its date"}}}
 	if !CryptoWords(linked) {
 		t.Error("an item whose link leads to Ethereum news has no crypto words, want the link's words read too")
+	}
+}
+
+// A page is about crypto when it keeps naming it, and its passage starts where
+// it first does.
+func TestAPageIsAboutCryptoWhenItKeepsNamingIt(t *testing.T) {
+	t.Parallel()
+	beer := strings.Repeat("The makers of beer hedge their barley. ", 20)
+	const passage = "Now to stablecoins. A blockchain settles them, and tokenized barley too. Thank you."
+	for _, c := range []struct{ name, page, want string }{
+		{"three words of it", beer + passage, passage},
+		{"two", beer + "Now to stablecoins. A blockchain settles them.", ""},
+		{"three in a long speech", strings.Repeat(beer, 5) + passage, ""},
+		{"none", beer, ""},
+		{"nothing", "", ""},
+	} {
+		if got := CryptoPassage(c.page); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
 	}
 }
 
@@ -221,6 +258,63 @@ func TestItemsNotAboutCryptoAreSetAside(t *testing.T) {
 	}
 	if got := m.asked["Instruct: Decide whether this news is about cryptocurrency, blockchains or Ethereum\n"] - examples; got != 1 {
 		t.Errorf("asked about the topic of %d texts more, want the new item's alone", got)
+	}
+}
+
+// What a regulator says on its own site is news of crypto where it names it,
+// at once and by its title alone, and set aside where it does not, however
+// few items its source gave and with no embedding model to ask. The titles
+// and texts are those the SEC's and the CFTC's feeds gave in December 2026.
+func TestARegulatorsItemsAreSetAsideByTheirWords(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	st := openStore(t, now)
+	said := func(id, title, text string) store.Item {
+		return store.Item{ID: id, Source: 1, URL: "https://www.sec.gov/newsroom/" + id, Title: title, Text: text, At: now, Kind: "article"}
+	}
+	id := withItems(t, st, now,
+		said("lending", "Statement on Onchain Lending Pools", "Division of Corporation Finance"),
+		said("brokers", "SEC Proposes Amendments to Broker-Dealer Financial Responsibility Requirements for Crypto Assets", "The Securities and Exchange Commission today proposed amendments to existing rules."),
+		said("whiskey", "SEC Charges Co-Founders, Former CFO, and Tennessee-Based Whiskey Company Uncle Nearest for Fraudulently Inflating Millions of Dollars of Revenue", "The Securities and Exchange Commission today charged co-founders Fawn and Keith Weaver."),
+		said("budget", "Statement on the 2027 PCAOB Budget", "Commissioner Mark T. Uyeda"),
+		// The same words from anybody else are left to the judge.
+		store.Item{ID: "wire", Source: 2, URL: "https://wire.example/budget", Title: "The SEC's audit board gets its budget", At: now, Kind: "article"})
+	j := &model{judge: func(string) string { return judgement("protocol", 2) }}
+	res, err := (&Editor{Store: st, Model: j.ask}).Run(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := st.Brief(id)
+	aside := map[string]bool{}
+	for _, s := range b.Stories {
+		for _, it := range s.Items {
+			aside[it] = s.Aside
+		}
+	}
+	want := map[string]bool{"lending": false, "brokers": false, "whiskey": true, "budget": true, "wire": false}
+	if !maps.Equal(aside, want) {
+		t.Errorf("set aside %v, want %v", aside, want)
+	}
+	if res.Aside != 2 || j.asked["judge"] != 3 {
+		t.Errorf("%d set aside and %d judged, want 2 and 3", res.Aside, j.asked["judge"])
+	}
+}
+
+// A regulator does not always say what the matter has to do with crypto: the
+// end of a price rule on 18 December 2026 named nothing of it, and was news
+// for tokenized stocks. An item about crypto that links to its page keeps it
+// from being set aside, and one that says nothing of crypto does not.
+func TestNewsOfCryptoVouchesForARegulatorsItem(t *testing.T) {
+	t.Parallel()
+	page := func(id string) string { return "https://www.sec.gov/newsroom/press-releases/" + id }
+	b := &store.Brief{Items: []store.Item{
+		{ID: "rule", URL: page("2026-136"), Title: "SEC Rescinds Regulation NMS Rules 611 and 610(e)"},
+		{ID: "whiskey", URL: page("2026-138"), Title: "SEC Charges a Whiskey Company With Inflating Its Revenue"},
+		{ID: "stocks", URL: "https://wire.example/1", Title: "Tokenized stocks gain as the SEC drops its price rule", Links: []string{page("2026-136")}},
+		{ID: "barrels", URL: "https://wire.example/2", Title: "Whiskey maker inflated its revenue", Links: []string{page("2026-138")}},
+	}}
+	if got, want := setAside(b, meanings{}), map[string]bool{"whiskey": true}; !maps.Equal(got, want) {
+		t.Errorf("set aside %v, want %v", got, want)
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"ethertimes/engine/runes"
+	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
 
@@ -88,6 +89,7 @@ func meaningText(it store.Item) string {
 // asksOf is what the embedding model is asked about it: its text for
 // grouping, event, and for an item that names nothing of crypto its
 // text for what it is about, topic, each "" when it is asked none. A
+// regulator's item is about what its words say, see silent. A
 // finding is asked nothing: it is numbers of a dashboard, told by its
 // place. Grouping asks these, and so does Ahead while the sources are
 // read, so the two ask the same texts and the points of one are the
@@ -97,7 +99,7 @@ func asksOf(it store.Item) (event, topic string) {
 		return "", ""
 	}
 	text := meaningText(it)
-	if CryptoWords(it) {
+	if CryptoWords(it) || sources.Official(it.URL) {
 		return SameEvent(text), ""
 	}
 	return SameEvent(text), Meant(topicTask, text)

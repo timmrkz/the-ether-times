@@ -1041,7 +1041,7 @@ func uncounted(s string) string {
 var citedKinds = func() map[string]bool {
 	m := map[string]bool{}
 	for _, k := range []string{
-		"news", "repository", "specification", "forum", "dashboard", "post", "blog", "earlier brief",
+		"news", "repository", "specification", "official page", "forum", "dashboard", "post", "blog", "earlier brief",
 		"background", "fact", "facts", "link", "source", "sources",
 	} {
 		m[k] = true

@@ -1,6 +1,6 @@
 // Package data reads the dashboards that measure Ethereum, DefiLlama,
-// growthepie, ETHBEAT, Ethproofs, validatorqueue.com, Blobscan and
-// ultrasound.money, Derive's
+// growthepie, ETHBEAT, Ethproofs, validatorqueue.com, Blobscan,
+// ultrasound.money and Coin Metrics, Derive's
 // options through DefiLlama, the prices of Ethereum's assets on Coinbase,
 // Kraken and Binance, and the gaps between them, and Chainlink's prices of
 // staked ETH, each through what it serves anyone with no key, and gives
@@ -259,7 +259,7 @@ const (
 )
 
 // sites is every site the reader knows, by its address.
-var sites = []site{llama, growthepie, ethbeat, ethproofs, validatorqueue, blobscan, ultrasound, derive, coinbase, kraken, binance, venues, staked}
+var sites = []site{llama, growthepie, ethbeat, ethproofs, validatorqueue, blobscan, ultrasound, coinmetrics, derive, coinbase, kraken, binance, venues, staked}
 
 // Starting is every site the reader knows, as sources, which the app
 // adds once, see collect.AddStarting.

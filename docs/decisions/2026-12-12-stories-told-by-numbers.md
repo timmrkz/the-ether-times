@@ -1086,3 +1086,36 @@ notes".
   user had written a note on it and left it out. It was taken out before it
   was merged: they do not always write one, and a rule they cannot see and
   did not ask for is no rule of theirs.
+
+## Later: ETH held on exchanges
+
+The user on 28 December 2026, on Coin Metrics' count: "If you can hopefully
+verify and think this is reliable, then let's please build this."
+
+- **It is right about the level and the month, not about a day.** Checked on
+  28 December: every day since Ethereum began is there, 4,169 with no gap.
+  Of the 2,918 days since 2019, what moved in less what moved out is off from
+  the change of the day by over 1,000 ETH on 279, by over 5,000 on 11 and by
+  over 50,000 on 3: 1 October, 27 October and 4 November 2026, the last by
+  146,231 ETH. The gaps of 2026 add 202,212 ETH together, so they did not
+  make its lows. CryptoQuant's own count stands 4.6 % lower and
+  turns in the same months. DefiLlama's sum of 12 exchanges moves with it
+  over 30 days, 0.82 of 1. Which addresses are an exchange's is each
+  counter's own work, so two never give the same number, and Coin Metrics
+  corrects its past as it finds more. Every finding says whose count it is.
+- So it is read by `heldRules`: a whole million fallen under, a low or high
+  of a year, and a move of 30 days seen at most twice in the two years
+  before, `heldBar`. That is 7 times in 2026. Tried and left out: the week
+  a walk brings, a day's coins in and out, and the day it grew over 30 days
+  again, which came every second month and once for 1,687 ETH.
+- **The whole history is read**, 0.76 MB, 0.14 MB compressed, once a day and
+  kept at about 290 KB. Hardly any ETH was on exchanges in 2015. Read from
+  2019, the 14.8 million of November 2026 would be the lowest ever told,
+  where it was the lowest since February 2016.
+- Less is no worse news than more, `kind.either`: it is ETH people took into
+  their own hands or staked, so a low is never quiet.
+- A finding links Coin Metrics' chart of the very number, which takes what to
+  draw from the link. The link depends on version 7 of the chart's form. A
+  form it no longer knows opens an empty chart, and the number stays right.
+- The data is under CC BY-NC 4.0, free with its name on it for what earns no
+  money.
