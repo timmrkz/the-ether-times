@@ -41,9 +41,11 @@ What the product has to be:
   show what Write was given and wrote, as the user chose on 14 December
   2026, and the decision log, as they chose on 22 December 2026. It is a
   file on the Mac until the user sends it.
-- **Learning from the user.** Every decision is logged with its note in
-  `decisions.jsonl`, so the selection can be measured now and trained
-  later, by a tool outside the app.
+- **Better by itself.** The app gets better by doing its work, then by
+  the user making the brief as always, and only then by asking them, in
+  that order, so it needs them less each time. Every decision is logged
+  with its note in `decisions.jsonl`. See
+  [docs/LEARNING.md](docs/LEARNING.md).
 - **Mac first.** macOS on Apple silicon, with the Developer ID and the
   hardened runtime from the first build.
 
@@ -77,6 +79,7 @@ thing belongs. In short:
 | how the app is kept good and made better over time, and the prompts that start a round | | [the maintenance skill](.claude/skills/maintenance/SKILL.md), and where it meets this repository in [docs/SKILLS.md](docs/SKILLS.md#the-maintenance-skill-in-this-project) |
 | how the app, the build and the repository stay safe | | [the security skill](.claude/skills/security/SKILL.md), and where it meets this repository in [docs/SKILLS.md](docs/SKILLS.md#the-security-skill-in-this-project) |
 | which skills are written for any project, and copying them | `.claude/skills/` | [docs/SKILLS.md](docs/SKILLS.md) |
+| how the app gets better by itself, what grows in it and what stands still, and how a new mechanism is tried in the Laboratory | `internal/lab/` | [docs/LEARNING.md](docs/LEARNING.md) |
 | how the issues are looked over, and problems that come back | | [docs/TRIAGE.md](docs/TRIAGE.md) |
 | the mockups, to make them again | `docs/mockups/` | the comments at the top of each script |
 | open work | | the repository's GitHub issues |
@@ -1112,6 +1115,17 @@ messages, pull request text, code comments and chat replies.
   copy it has. Where the rule stops is said under Keeping the
   architecture in the maintenance skill: kinds with different life
   cycles keep some separation, as the user asked on 20 December 2026.
+- **A better prompt is not a better app.** When stories are found, grouped,
+  judged, researched, remembered or written badly, ask first how the app
+  gets better at it by itself, then by the user's normal work, then by
+  asking them, as they asked on 29 December 2026. A change is foundational
+  when the app's own work changes something under the hood that the next
+  brief stands on: a point, a link, a kept fact, a count, a trained model.
+  Rewording a prompt, or adding examples to it, is tuning: done where a
+  prompt is wrong, and never handed over as making the app better. The
+  pull request says which it is. A new mechanism is an experiment until it
+  held on the user's Mac or in daily use, see
+  [docs/LEARNING.md](docs/LEARNING.md).
 - **Big work is done a bit at every Collect.** The user runs Collect
   several times a day and research every day, so a history, a backfill,
   a list to check or an index to build is spread over the Collects, the
@@ -1341,8 +1355,10 @@ request.
 - **Never count a signal twice.** What reads the log uses only the
   latest state of each story.
 - A story the user never opened counts as passed over, not as rejected.
-- Everything that trains on the log lives in a tool of its own, never in
-  the app. Not in version 1.
+- What the app learns from the log it learns by itself, in the app, and
+  uses only once it did better on stories it never saw, see
+  [docs/LEARNING.md](docs/LEARNING.md). There is no training screen, and
+  no export of the log beside the report.
 
 ## Cloud sessions
 

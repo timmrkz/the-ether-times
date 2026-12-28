@@ -56,6 +56,11 @@ Before the diff and its description:
     or log, only the test environment, or only a code reader? Product code
     changed for a failure only a CI runner's virtual hardware showed is a
     must fix, see the maintenance skill.
+  - Does it say it makes the product better at choosing, finding,
+    answering or writing? Then ask what is different under the hood once
+    the product has run. A reworded prompt sold as better is a finding,
+    and so is a loop with a part missing, see
+    [learning.md](../maintenance/learning.md) in the maintenance skill.
   - Is the named cause the cause? Read the failure's trace or log. Traces
     have turned guessed causes into seen ones and exposed wrong ones.
 - **A goal finding outranks every other.**
