@@ -1,6 +1,7 @@
 # A story says which earlier ones it goes on from
 
-27 December 2026.
+27 December 2026. What the user connects and takes out by hand came after it, in
+[stories connected by hand](2026-12-27-connected-by-hand.md).
 
 ## The problem
 

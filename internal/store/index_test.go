@@ -50,7 +50,8 @@ func fullBrief(b *Brief) error {
 		{ID: "d:3", Source: 9, At: at.Add(-time.Hour), Kind: "finding", Place: "share/fees", Stands: 1, Title: "Base's share of the top 10"},
 	}
 	b.Stories = []Story{
-		{ID: "a", Items: []string{"x:1", "x:2"}, Score: 2, Headline: "The lowest score that is not weak"},
+		{ID: "a", Items: []string{"x:1", "x:2"}, Score: 2, Headline: "The lowest score that is not weak", Merged: []string{"f"},
+			Drafts: []Draft{{Headline: "Our own headline", Blurb: "Our own blurb."}}, Research: &Research{Continues: []Continued{{Story: "earlier"}}}},
 		{ID: "b", Items: []string{"d:1"}, Score: 1, Headline: "A weak one"},
 		{ID: "c", Items: []string{"d:2"}, Aside: true, Headline: "One set aside"},
 		{ID: "d", Items: []string{"d:3"}, Score: 4, Elsewhere: true, Headline: "One of another chain"},
@@ -302,7 +303,7 @@ func TestTheExampleIsWhatAnIndexSays(t *testing.T) {
 		}
 	}
 	// A field the briefs leave empty is one the example cannot watch.
-	for _, of := range []reflect.Type{reflect.TypeFor[briefIndex](), reflect.TypeFor[itemRef](), reflect.TypeFor[judgedRef]()} {
+	for _, of := range []reflect.Type{reflect.TypeFor[briefIndex](), reflect.TypeFor[itemRef](), reflect.TypeFor[judgedRef](), reflect.TypeFor[Told]()} {
 		for i := range of.NumField() {
 			name, _, _ := strings.Cut(of.Field(i).Tag.Get("json"), ",")
 			if name != "-" && !bytes.Contains(got, []byte(`"`+name+`":`)) {

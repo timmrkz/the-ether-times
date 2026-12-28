@@ -74,6 +74,13 @@ const (
 	// ActMerge puts one story into the story the line names, see
 	// review.Merge.
 	ActMerge = "merge"
+	// ActConnect says two stories of different days are one running story,
+	// and ActDisconnect takes one out of the running story it was in,
+	// whether the app or the user had put it there, see review.Connect. Its
+	// Before and After hold what the user had said and says of each pair, by
+	// the IDs, and its After how the app saw the two.
+	ActConnect    = "connect"
+	ActDisconnect = "disconnect"
 	// ActResearch is research Tim asked for on a story, with Research,
 	// kept on it as Story.Research. Research of a story taken into the
 	// brief has no line: the act that took it in is his. It holds no

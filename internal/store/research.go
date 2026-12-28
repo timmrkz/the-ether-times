@@ -38,6 +38,10 @@ type Research struct {
 	// Continues are the stories of earlier briefs this one goes on from, the
 	// newest first, see research.Continues.
 	Continues []Continued `json:"continues,omitempty"`
+	// Near are the stories of earlier briefs closest to this one, the closest
+	// first, whether it goes on from them or not: the user connects one the
+	// app missed from there, see Data.Connected.
+	Near []Near `json:"near,omitempty"`
 	// Is says what the thing the story is about is, for one draft to tell,
 	// nil where nothing the app reads says so, see research's whatItIs.
 	Is *Is `json:"is,omitempty"`
@@ -84,6 +88,14 @@ type Continued struct {
 	Story    string `json:"story"`
 	Headline string `json:"headline"`
 	Sent     bool   `json:"sent,omitempty"`
+}
+
+// Near is a story of an earlier brief close to another: how close, Close, as
+// research.Continues measures it, and whether the two share a name, Named.
+type Near struct {
+	Continued
+	Close float64 `json:"close"`
+	Named bool    `json:"named,omitempty"`
 }
 
 // Is says what Name is in Words, a sentence of Page or the part of it that says so, or

@@ -55,7 +55,7 @@
   {#if !plain}<Icon name="trash" />{/if}
   <span class="what">{what}</span>
   {#if !tile}<span class="grow"></span>{/if}
-  {#if back}<button class="quiet back" onclick={() => onputback?.()}>Undo</button>{/if}
+  {#if back}<button class="quiet back" data-log="Undo" onclick={() => onputback?.()}>Undo</button>{/if}
   <RunDown {drain} {spent} {together} {onend} {onresume} {onhold} />
 </div>
 

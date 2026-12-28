@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"ethertimes/internal/publish"
 )
@@ -500,6 +501,7 @@ func FuzzParse(f *testing.F) {
 		{402, `{"title":"Payment Required","detail":"Your account has no credits left.\nTop up."}`},
 		{400, `{"errors":[{"message":"Invalid reply"}]}`},
 		{400, `{"detail":"Your Tweet text is too long.","title":"Invalid Request"}`},
+		{400, `{"detail":"Your Tweet text is too long. ` + strings.Repeat("x", 400) + `","title":"Invalid Request"}`},
 		{400, `{"error":"invalid_grant","error_description":"Value passed for the token was invalid."}`},
 		{429, ``},
 		{500, `<html>`},
@@ -507,12 +509,15 @@ func FuzzParse(f *testing.F) {
 	} {
 		f.Add(seed.status, []byte(seed.body))
 	}
+	// X's own words, at most 300 letters of them, see publish.OneLine, and
+	// the most the app says around them.
+	most := 300 + utf8.RuneCountInString("X says: : "+ErrTooLong.Error())
 	f.Fuzz(func(t *testing.T, status int, raw []byte) {
 		var into struct {
 			Data *post `json:"data"`
 		}
 		err := parse(status, raw, &into)
-		if err != nil && (strings.ContainsAny(err.Error(), "\n\r") || len([]rune(err.Error())) > 320) {
+		if err != nil && (strings.ContainsAny(err.Error(), "\n\r") || utf8.RuneCountInString(err.Error()) > most) {
 			t.Errorf("parse said %q", err)
 		}
 	})

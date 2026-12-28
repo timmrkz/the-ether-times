@@ -29,11 +29,23 @@ func TestEveryCallMarkedKeptLeavesTheLineOfItsDecision(t *testing.T) {
 	s, _, _ := todayWith(t)
 	s.kinds = collect.Readers(http.DefaultClient)
 	now := s.store.data.Now()
-	b, err := s.store.data.OpenBrief(now)
+	drafts := []istore.Draft{{Headline: "A SECRET one", Blurb: "One."}, {Headline: "A SECRET two", Blurb: "Two."}}
+	// The brief of the day before, whose story one of this day goes on from.
+	before, err := s.store.data.NewBrief(now.AddDate(0, 0, -1), now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	drafts := []istore.Draft{{Headline: "A SECRET one", Blurb: "One."}, {Headline: "A SECRET two", Blurb: "Two."}}
+	if err := s.store.data.UpdateBrief(before.ID, func(b *istore.Brief) error {
+		b.Stories = []istore.Story{{ID: "s0", Headline: "SECRET z", Drafts: drafts, State: istore.StateAccept}}
+		b.Order = []string{"s0"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := s.store.data.NewBrief(now, now)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := s.store.data.UpdateBrief(b.ID, func(b *istore.Brief) error {
 		for i := range 8 {
 			n := fmt.Sprint(i)
@@ -85,6 +97,8 @@ func TestEveryCallMarkedKeptLeavesTheLineOfItsDecision(t *testing.T) {
 		{"FixLink", func() error { return day(s.FixLink("s1", "https://example.org/SECRET")) }},
 		{"Split", func() error { return day(s.Split("s1", "p3")) }},
 		{"Merge", func() error { return day(s.Merge("s1", "s5")) }},
+		{"Connect", func() error { return day(s.Connect("s2", before.ID, "s0")) }},
+		{"Disconnect", func() error { return day(s.Disconnect("s2", before.ID, "s0")) }},
 		{"Move", func() error { return day(s.Move("s3", -1)) }},
 		{"Place", func() error { return day(s.Place("s3", "")) }},
 		{"PickDraft", func() error { return day(s.PickDraft("s2", 1, 1)) }},
