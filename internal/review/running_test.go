@@ -371,9 +371,9 @@ func BenchmarkStoryOfThirtyBriefs(b *testing.B) {
 }
 
 // An answer in the Laboratory is of two stories alone: it reaches the running
-// story on Today only where it says the same there, it changes no other
-// answer, and Undo on Today passes over it. What a press on Today names is an
-// answer too, and no other pair the press changes.
+// story on Today only where it says the same there, and Undo on Today passes over
+// it. A story connected on Today is an answer about the two the press names, and
+// one taken out about every story it was taken from.
 func TestAPairIsJudgedForItselfAlone(t *testing.T) {
 	t.Parallel()
 	r, b := days(t, []string{"a"}, []string{"b from a"}, []string{"c from b", "d", "e from a"})
@@ -401,7 +401,7 @@ func TestAPairIsJudgedForItselfAlone(t *testing.T) {
 		{func() error { return r.Connect(b[2], "d", b[1], "b") }, "ac apart, bc one, bd one", "[c] b a", "[d] b a"},
 		{func() error { _, err := r.Undo(b[2]); return err }, "ac apart, bc one", "[c] b a", "[d]"},
 		{func() error { _, err := r.Undo(b[2]); return err }, "ac apart, bc one", "[c] b a", "[d]"},
-		{func() error { return r.Disconnect(b[2], "c", b[1], "b") }, "ac apart, bc apart", "[c] a", "[d]"},
+		{func() error { return r.Disconnect(b[2], "c", b[1], "b") }, "ab apart, ac apart, bc apart, be apart", "[c] a", "[d]"},
 	} {
 		if err := w.do(); err != nil {
 			t.Fatalf("act %d: %v", i, err)
@@ -457,6 +457,39 @@ func TestAnAnswerTakesTwoApart(t *testing.T) {
 		must(t, r.Judge(b[1], "b", b[0], "a", w.said))
 		if got := runShown(t, r, b[1], "b"); got != w.want {
 			t.Errorf("said %q, Today shows %s, want %s", w.said, got, w.want)
+		}
+	}
+}
+
+// What the user says on Today stands over what they answered before, and a Yes
+// over a story taken out: neither leaves an answer that says another thing.
+func TestTodayAndTheAnswersSayTheSame(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		do            func(r *Review, b []string) error
+		shown, judged string
+	}{
+		"a story linked by a Yes is taken out on its own page": {func(r *Review, b []string) error {
+			return errors.Join(r.Judge(b[1], "b", b[0], "a", store.SaidOne), r.Disconnect(b[1], "b", b[1], "b"))
+		}, "[b]", "ab apart"},
+		"a Yes for a story taken out": {func(r *Review, b []string) error {
+			return errors.Join(r.Connect(b[1], "b", b[0], "a"), r.Connect(b[2], "c", b[1], "b"), r.Disconnect(b[2], "c", b[2], "c"),
+				r.Judge(b[2], "c", b[1], "b", store.SaidOne))
+		}, "c [b] a", "ab one, bc one"},
+		"a No, and the two are connected by way of a third": {func(r *Review, b []string) error {
+			return errors.Join(r.Judge(b[1], "b", b[0], "a", store.SaidApart), r.Connect(b[2], "c", b[0], "a"), r.Connect(b[2], "c", b[1], "b"))
+		}, "c [b] a", "ac one, bc one"},
+	} {
+		r, b := days(t, []string{"a"}, []string{"b"}, []string{"c"})
+		must(t, c.do(r, b))
+		var judged []string
+		r.Store.Read(func(d *store.Data) {
+			for _, p := range d.Judged {
+				judged = append(judged, p.A+p.B+" "+string(d.JudgedAs(p.A, p.B)))
+			}
+		})
+		if got := runShown(t, r, b[1], "b"); got != c.shown || strings.Join(judged, ", ") != c.judged {
+			t.Errorf("%s: Today shows %s and the answers are %q, want %s and %q", name, got, judged, c.shown, c.judged)
 		}
 	}
 }

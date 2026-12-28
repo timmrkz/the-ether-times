@@ -21,7 +21,11 @@ untouched: "all of the things that come in as a signal should be used where
 relevant. Whether that's just me using the app normally, or whether there is a
 page where I can grade or tick a box or answer a question or connect some links".
 
-## Five simulations
+## Six simulations
+
+The first five were worked through for a memory of facts and questions, the first
+answer above. Where it lives came out of them and still holds. The sixth is of links
+between stories, once those had taken the place of questions.
 
 ### 1. Where state lives and how long: a file of its own
 
@@ -74,6 +78,18 @@ Links and questions are lines of the log, and the memory is made from it.
 - Next changes: whoever counts the user's decisions has to leave those out.
 - Cost: a log that is no longer one of acts.
 
+### 6. Extend what is there: Today's running stories
+
+Today puts stories into running stories already, by a rule of research and by what the
+user connects and takes out. The links the app makes and the stories kept out would go
+in there.
+
+- Layers: `runsOf` in `internal/review` takes two more things in. No new package.
+- What moves: Today shows what it learned from the first day on.
+- Next changes: one engine for good, and nothing to take the place of later.
+- Cost: every wrong link is on Today before anybody knows whether it helps, and there
+  is nothing left to compare it with.
+
 ## What converges
 
 - **The user's word is kept apart from what the model says**, in 1, 3 and 4, and in
@@ -84,15 +100,17 @@ Links and questions are lines of the log, and the memory is made from it.
 
 ## The decision
 
-The first, with its page in the Laboratory, since it is not proven. What it holds
-is links between stories, and how it learns is said below.
+The first, with its page in the Laboratory, and on the rule of the sixth. Which stories
+go on from one another is said once, `research.GoesOn`: they share a name and lie close.
+Today and the memory both go by it, so whatever the memory says differently comes from
+what it learned. Once it is proven the sixth is what follows, and this package goes.
 
 ```
 frontend/src/components/Memory.svelte      the page: two stories to answer, and what it learned
 cmd/ethertimes-app/remembering.go          places the stories once the page is opened
 internal/memory/                           the space, the storylines, the guesses, what the answers prove
 internal/review/running.go                 Judge, the user's word on two stories in the log
-internal/store/                            memory.json, and Judged, the user's links and walls
+internal/store/                            memory.json, and Judged, what the user said of two stories
 ```
 
 ### What failed first
@@ -106,70 +124,73 @@ internal/store/                            memory.json, and Judged, the user's l
    model with the user's nearest answers beside it as examples. The user: "if we are
    not changing or moving in number space, and if we are not training a model, then
    we're just tinkering with a prompt again, and that's not valid."
-3. **Learning from the page alone.** "The approach that we should be looking for should
+3. **Learning from the page alone.** The user: "The approach that we should be looking for should
    be autonomous in the first place, so that the app can actually get better by being
    used by me, so that I don't just have to make a bunch of stuff on top."
 
 ### How it learns
 
 - **A story is a point**, where the embedding model puts its headline and blurb, seen
-  from the middle of all the stories told, as research already does.
+  from the middle of all the stories told.
 - **A storyline is points with links between them.** A new story is compared with
   every story of it, so each link is one more place from which the next chapter can
   be found. A chapter that is nothing like the first may be close to the third.
-- **A wall is a story kept out.** A new story gives up a quarter of how close it lies
-  to that one, so what is like it is held back.
+- **A story kept out keeps out what is like it.** Where a new story lies closer to it
+  than to the storyline, it stays out too. No number says how strong that is.
 - **The app makes links by itself.** Research on a story read a page, or the story's
   own posts link one, that an earlier story was told from, and the two lie as close as
   a storyline does. Somebody who wrote the news linked the two, and nobody has to press
-  anything. Either sign alone was wrong too often.
+  anything. Under that line most shared pages of one report were of
+  other matters.
 - **The user's word comes on top**: Connect and the trash can on Today, and Yes and No
-  on the page. Their No stands over a link of the app.
-- **What the app guesses is never a link.** A storyline that grew by its own guesses
-  took in more strangers with every step.
+  on the page. What they said last stands, wherever they said it.
+- **What the app guesses is never a link.**
 
 Nothing of the space moves, and no language model is asked.
 
-### What was measured before it was built
+### What was measured
 
-A cloud session went through the 24 storylines of one report of the user's, marked by
-hand by another session, day by day: the closest story of the day is joined at 0.50 or
-not, 231 times, and 45 times at most rightly. One run, and the wall's share was picked
-after looking.
+**On marks.** A cloud session went through the 24 storylines of one report of the
+user's, marked by hand by another session, day by day. The closest story of the day
+goes on or not, 231 times, and 45 times it did. Every row was asked of the same pairs,
+by headline alone. One run, and the last row was picked among others after looking.
 
-| What is compared | Chapters found | Others let in |
-| --- | --- | --- |
-| the first story of the storyline alone | 20 | 16 |
-| every linked story | 29 | 27 |
-| every linked story, and walls that take a quarter | 22 | 8 |
-| the same with answers drawn by lot | 14 | 15 |
+| What a new story is held against | Chapters found | Others let in | Right of 231 |
+| --- | --- | --- | --- |
+| the first story alone, as Today's rule has it | 9 | 5 | 190 |
+| every linked story | 17 | 7 | 196 |
+| every linked story, and what was kept out | 17 | 6 | 197 |
 
-Walls that take a half or more, or that keep out whatever lies closer to them than to
-the storyline, found fewer. Weights trained on the directions of the space gained
-nothing over 270 answers.
+So a link finds about twice the chapters, once somebody made it. Weights trained on the
+directions of the space gained nothing over 270 answers.
 
-**Pulling linked stories together** and pushing those kept out away, each held to its
-own place, found 31 and let 19 in here. Another session scored it above walls on the
-same marks and 28 to 23. So which is better is open, and how close a story lies to a
-storyline is worked out in one place, `goes` in `internal/memory/lines.go`, where one
-takes the place of the other.
+**On the daily work alone.** Of the 274 stories told in that report the app links 11 by
+itself, about 10 rightly as the session that built it reads them. Nine of the 11 Today
+ties already by its own rule. The other two change what is said of 5 pairs, in two
+storylines. So the pages research reads bring hardly any link that Today lacks, and
+what learns so far is what the user says. A better source of links with no press is
+what this needs most.
 
-**The links the app makes by itself**: 11 among the 274 stories of that report, about
-10 of them right as the session that built it reads them, with no press of the user's.
-Of 621 pairs it could ask about, they change its guess on 10. That is few, so what
-the daily work alone brings will show slowly.
+**Pulling linked stories together**, each held to its own place, is a way another session
+tried beside this one, and scored above keeping stories out on the same marks, 28 to 23.
+Tried here by closeness alone it was no better. Which storyline a story is nearest to is
+said in one place, `goOn` in `internal/memory/lines.go`, where one takes the place of
+the other.
 
 ### How the page asks
 
 Two storylines that lie close are shown by the newest story of the two and the newest
 one before it, under one question: does the later story continue the earlier one. The
-app's three guesses are taken down before the answer: by all links and walls, by its
-own links, and by the two stories alone. Pairs where the first and the last differ
-come first, since only those tell whether it learns. Then the page says what the app
-had guessed, and which story led it there.
+app's three guesses are taken down before the answer: with all it learned, with its own
+links alone, and as Today does it. Each goes by the stories told up to the later one,
+since a link of a later day would be hindsight. Pairs where the first and the last
+differ come first, since only those tell whether it learns. Then the page says what the
+app had guessed, and which story led it there.
 
 - A Yes reaches Today as a connection. A No takes two apart there only where they are
   the whole running story. Undo puts back what Today said before.
+- A story connected or taken out on Today takes back the answers that said otherwise,
+  and those count for no proof any more.
 - An answer changed after the guess was seen still teaches, and counts for no proof.
 
 It writes no draft, and no fact goes from one story to the other, as
@@ -177,18 +198,19 @@ It writes no draft, and no fact goes from one story to the other, as
 
 ## What would prove it, and what would not
 
-Where the guess with what it learned and the guess by the two stories alone differ, the
-user's answer says which was right. The line was set before the first answer:
+Where the guess with what it learned differs from Today's, the user's answer says which
+was right. One link can lead to many such answers, all right or all wrong, so each
+storyline decides once, by its first. The lines were set before the first answer:
 
-- **It learns** once at least 20 such answers are in and a coin would have won as many
-  of them one time in 200 at most: 17 of 20, 35 of 50, 64 of 100.
+- **It learns** once at least 10 storylines decided and a coin would have won as many
+  one time in 200 at most: 10 of 10, 12 of 13, 17 of 20. Once that is so it stays so.
 - **It gets worse** by the same line the other way.
-- **It does not learn** when 100 of them say neither.
+- **It does not learn** when 60 say neither.
 
 The page is looked at after every answer, so the line is a hard one. A coin passes it
-somewhere on the way to 100 one time in 40, and a memory right on 7 of 10 passes 19
-times in 20. The page shows the three ways side by side, so what the daily work brought
-is told apart from what the answers brought.
+somewhere on the way to 60 one time in 50. A memory right on 8 of 10 passes nearly
+always, and one right on 7 of 10 three times in 4. The page shows the three ways side
+by side, so what the daily work brought is told apart from what the answers brought.
 
 The pairs asked are those where the two differ first, so the counts say how the ways
 compare, not how often the app is right on a day's news.
@@ -198,15 +220,15 @@ compare, not how often the app is right on a day's news.
 - Nothing runs before the page is opened. Then every headline and blurb is placed once,
   and the numbers are kept while the app is open.
 - The file holds the pairs answered, by their ids and the guesses, and no words. The
-  links and walls are in `Data.Judged`. A damaged file begins anew.
+  user's word is in `Data.Judged`. A damaged file is set aside and it begins anew.
 - Report a Problem carries the file.
 - If it does not learn, the package, the file and the page go out, and what the user
   connected stays.
-- If it learns, Today's own guess of what a story goes on from is made by it, and
+- If it learns, Today's running stories take the links and what was kept out in, and
   research takes facts of earlier stories only along links. Some stories were sent with
   the facts of one that was merely alike.
 - Merging and splitting stories, which the user asked for too, is the same thing with
-  posts for points, a merge for a link and a split for a wall. It is a step of its own,
+  posts for points, a merge for a link and a split for a story kept out. It is a step of its own,
   since a day's posts are gone the next day and what stays of them has to be found.
 - What the answers of research and the wording of drafts can learn from the daily work
   is not in this record.

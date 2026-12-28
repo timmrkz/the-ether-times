@@ -5,16 +5,16 @@
 // blurb, and a storyline is points with links between them. Most links come
 // with the daily work: research on a story read a page an earlier one was told
 // from, so somebody who wrote about the one named the other. What the user says
-// of two stories, on Today or in the Laboratory, is a link too, or a wall. A
-// new story is compared with every story of a storyline, so each link lets the
-// app find chapters it would have missed, and a wall holds back what is like a
-// story once kept out. See lines.go.
+// of two stories, on Today or in the Laboratory, is a link too, or keeps the two
+// apart. A new story is compared with every story of a storyline, by the rule
+// Today has, so each link lets the app find chapters it would have missed. One
+// that lies closer to a story kept out of the storyline is kept out with it. See
+// lines.go.
 //
-// The app says what it makes of two stories before the user does: by all the
-// links and walls, by its own links, and by the two stories alone. So their
-// answer says whether it learns, from the daily work and from them, see Score.
-// What the app guesses is never a link: a storyline that grows by its own
-// guesses gets worse.
+// The app says what it makes of two stories before the user does: by all it
+// learned, by its own links alone, and as Today does it with nothing learned.
+// Each time it goes by what was told up to the later of the two. So their answer
+// says whether it learns, see Score. What the app guesses is never a link.
 //
 // The user asked for it on 28 December 2026: "if we are not changing or moving
 // in number space, and if we are not training a model, then we're just
@@ -32,6 +32,7 @@ import (
 	"sync"
 	"time"
 
+	"ethertimes/internal/research"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -62,27 +63,26 @@ type Case struct {
 	Seen   bool      `json:"seen,omitempty"`
 }
 
-// Guess is what the app says of two stories: Taught by all the links and walls,
-// Own by the links it made itself, and Alone by the two stories alone. Close is
-// how close the two lie, By the story of the earlier one's storyline that lies
-// closest and Door how close, and Wall how close the story kept out lies that
-// held it back, KeptOut.
+// Guess is what the app says of two stories: Taught by all it learned, Own by
+// the links it made itself, and Today as Today does it, with nothing learned.
+// Close is how close the two lie. Where Taught is not Today, By is the closest
+// story of the storyline that led it to a Yes, KeptOut the closest one kept out
+// that led it to a No, and Through every story that had a part in it.
 type Guess struct {
-	Taught  int     `json:"taught"`
-	Own     int     `json:"own"`
-	Alone   int     `json:"alone"`
-	Close   float64 `json:"close"`
-	Door    float64 `json:"door"`
-	By      string  `json:"by"`
-	Wall    float64 `json:"wall,omitempty"`
-	KeptOut string  `json:"kept_out,omitempty"`
+	Taught  int      `json:"taught"`
+	Own     int      `json:"own"`
+	Today   int      `json:"today"`
+	Close   float64  `json:"close"`
+	By      string   `json:"by,omitempty"`
+	KeptOut string   `json:"kept_out,omitempty"`
+	Through []string `json:"through,omitempty"`
 }
 
 // Key names the two stories.
 func (c Case) Key() string { return c.Earlier.Story + "/" + c.Later.Story }
 
-// held is the memory as it is kept, in memory.json. The links and walls are in
-// store.Data.Judged.
+// held is the memory as it is kept, in memory.json. What the user said is in
+// store.Data.Judged too, which is what the app learns from.
 type held struct {
 	Answered []Case `json:"answered"`
 }
@@ -109,7 +109,7 @@ func (m *Memory) Place(ctx context.Context, embed stories.Embed) error {
 	told = told[:min(newest, len(told))]
 	texts := make([]string, len(told))
 	for i, s := range told {
-		texts[i] = stories.SameEvent(s.Headline + "\n" + s.Blurb)
+		texts[i] = research.Compared(s.Headline, s.Blurb)
 	}
 	var points [][]float32
 	if len(texts) > 0 {
@@ -157,7 +157,8 @@ func (m *Memory) pagesOf(told []store.Told) (map[string]pages, error) {
 }
 
 // told is the stories every brief tells that have words, the newest first, and
-// the newest telling of one that waited in Queued alone.
+// the newest telling of one that waited in Queued alone. One merged into another
+// is told by that one.
 func (m *Memory) told() ([]store.Told, error) {
 	all, err := m.Store.Told()
 	if err != nil {
@@ -165,6 +166,11 @@ func (m *Memory) told() ([]store.Told, error) {
 	}
 	var out []store.Told
 	seen := map[string]bool{}
+	for _, s := range all {
+		for _, id := range s.Merged {
+			seen[id] = seen[id] || id != s.Story
+		}
+	}
 	for _, s := range slices.Backward(all) {
 		if s.Headline != "" && !seen[s.Story] {
 			seen[s.Story] = true
@@ -174,22 +180,38 @@ func (m *Memory) told() ([]store.Told, error) {
 	return out, nil
 }
 
-// read is the memory as it is kept, empty where there is none, and where the
-// file is damaged, since what the user said is in the store and in the decision
-// log too.
+// read is the memory as it is kept, empty where there is none. A damaged file
+// is set aside and it begins anew.
 func (m *Memory) read() (held, error) {
 	body, err := m.Store.Memory()
 	if err != nil {
 		return held{}, fmt.Errorf("what the app learned cannot be read: %w", err)
 	}
 	var h held
-	if json.Unmarshal(body, &h) != nil {
-		h = held{}
+	if len(body) > 0 && json.Unmarshal(body, &h) != nil {
+		if err := m.Store.SetMemoryAside(); err != nil {
+			return held{}, fmt.Errorf("what the app learned is damaged and cannot be set aside: %w", err)
+		}
+		return held{}, nil
 	}
 	return h, nil
 }
 
-// judged is the user's links and walls, what they said of every two stories.
+// answers is the answers that stand, the first first: not one taken back, nor
+// one the user has since said something else of on Today.
+func (h held) answers(judged []store.Connected) (out []Case) {
+	now := store.Data{Judged: judged}
+	for _, c := range h.Answered {
+		as := now.JudgedAs(c.Earlier.Story, c.Later.Story)
+		if c.Said == Yes && as == store.SaidOne || c.Said == No && as == store.SaidApart {
+			out = append(out, c)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b Case) int { return a.SaidAt.Compare(b.SaidAt) })
+	return out
+}
+
+// judged is what the user said of every two stories.
 func (m *Memory) judged() (judged []store.Connected) {
 	m.Store.Read(func(d *store.Data) { judged = slices.Clone(d.Judged) })
 	return judged
@@ -199,7 +221,7 @@ func (m *Memory) judged() (judged []store.Connected) {
 var ErrGone = errors.New("these two are not asked of any more")
 
 // Say keeps what the user says of the two stories key names, 0 for nothing any
-// more, once also has made it the link or the wall it is.
+// more, once also has kept it in store.Data.Judged.
 func (m *Memory) Say(key string, said int, also func(Case) error) error {
 	if said < 0 || said > No {
 		return errors.New("that is no answer to it")
@@ -215,7 +237,7 @@ func (m *Memory) Say(key string, said int, also func(Case) error) error {
 		if said == 0 || m.space == nil {
 			return ErrGone
 		}
-		next := m.space.next(m.judged())
+		next := m.space.next(m.judged(), nil)
 		at := slices.IndexFunc(next, func(c Case) bool { return c.Key() == key })
 		if at < 0 {
 			return ErrGone
@@ -258,8 +280,8 @@ type Asked struct {
 
 // Said is the answer the user gave last: theirs, the app's, and what led it
 // there. By is the headline of the linked story that lay closest, "" where that
-// is the earlier one itself, and KeptOut of the one a wall stands for, where
-// that changed the app's guess.
+// is the earlier one itself, and KeptOut of the one the user kept out, each
+// where what it learned changed the app's guess.
 type Said struct {
 	Key     string `json:"key"`
 	You     int    `json:"you"`
@@ -270,14 +292,19 @@ type Said struct {
 
 // Picture is the memory as the page shows it: the next two stories, nil for
 // none, the answer given last, nil for none, how many storylines it knows and
-// of how many stories, how many links the app made itself, Own, and how many
-// the user did, Yours, and how the app does.
+// of how many stories, how many links the app made itself, Own, how many of
+// those Today does not see without them, New, how many the user made, Yours, and
+// how the app does.
 type Picture struct {
+	// Read says the stories told were placed, and Lines to Yours count
+	// nothing before that.
+	Read    bool   `json:"read"`
 	Next    *Asked `json:"next"`
 	Last    *Said  `json:"last"`
 	Lines   int    `json:"lines"`
 	Stories int    `json:"stories"`
 	Own     int    `json:"own"`
+	New     int    `json:"new"`
 	Yours   int    `json:"yours"`
 	Score   Score  `json:"score"`
 }
@@ -290,31 +317,31 @@ func (m *Memory) Shows() (Picture, error) {
 	if err != nil {
 		return Picture{}, err
 	}
-	answered := slices.DeleteFunc(h.Answered, func(c Case) bool { return c.Said == 0 })
-	slices.SortStableFunc(answered, func(a, b Case) int { return a.SaidAt.Compare(b.SaidAt) })
+	judged := m.judged()
+	answered := h.answers(judged)
 	p := Picture{Score: score(answered)}
 	if m.space == nil {
 		return p, nil
 	}
-	judged := m.judged()
-	p.Lines, p.Stories = m.space.lines(judged, true).known()
+	p.Read = true
+	p.Lines, p.Stories = m.space.linked("", judged, true).known()
 	p.Own = len(m.space.read)
+	for _, r := range m.space.read {
+		if !slices.Contains(m.space.ties, r) {
+			p.New++
+		}
+	}
 	for _, c := range judged {
 		if !c.Apart {
 			p.Yours++
 		}
 	}
-	if next := m.space.next(judged); len(next) > 0 {
+	if next := m.space.next(judged, answered); len(next) > 0 {
 		p.Next = &Asked{Key: next[0].Key(), Earlier: m.space.shown(next[0].Earlier), Later: m.space.shown(next[0].Later)}
 	}
 	if len(answered) > 0 {
 		c := answered[len(answered)-1]
-		p.Last = &Said{Key: c.Key(), You: c.Said, App: c.Taught}
-		if c.Taught != c.Alone && c.Taught == No {
-			p.Last.KeptOut = m.space.headline(c.KeptOut)
-		} else if c.Taught == Yes && c.By != c.Earlier.Story {
-			p.Last.By = m.space.headline(c.By)
-		}
+		p.Last = &Said{Key: c.Key(), You: c.Said, App: c.Taught, By: m.space.headline(c.By), KeptOut: m.space.headline(c.KeptOut)}
 	}
 	return p, nil
 }
@@ -325,14 +352,14 @@ type Score struct {
 	// Said is how many, and Yes how many of them were a Yes.
 	Said int `json:"said"`
 	Yes  int `json:"yes"`
-	// Taught is how the app did with all the links and walls, Own with those it
-	// made itself, and Alone with none.
+	// Taught is how the app did with all it learned, Own with the links it
+	// made itself, and Today as Today does it.
 	Taught Did `json:"taught"`
 	Own    Did `json:"own"`
-	Alone  Did `json:"alone"`
-	// Differ is how often it says one thing with them and another with none,
-	// Won how often it was right with them, and Verdict what that proves, "" for nothing
-	// yet.
+	Today  Did `json:"today"`
+	// Differ is of how many storylines it said another thing with what it
+	// learned than Today does, Won how often it was right then, and Verdict what
+	// that proves, "" for nothing yet.
 	Differ  int    `json:"differ"`
 	Won     int    `json:"won"`
 	Verdict string `json:"verdict"`
@@ -358,23 +385,52 @@ func (d *Did) count(guess, said int) {
 }
 
 // What the answers prove, by lines set before the first of them, so nobody can
-// choose one once they have seen the numbers. From fewest deciding answers on,
-// it learns once a coin would have won as many of them one time in 200 at most.
-// The page is looked at after every answer, and over 100 of them a coin passes
-// that somewhere one time in 40. A memory right on 7 of 10 of them passes 19 times in
-// 20. Where most of them say nothing either way, it does not learn.
+// choose one once they have seen the numbers. An answer decides where the app
+// said another thing with what it learned than Today does. One link can lead to
+// many such answers, all right or all wrong, so a storyline decides once, by its
+// first. From fewest on it learns once a coin would have won as many one time in
+// 200 at most, and once that is so it stays so. The page is looked at after every
+// answer, and on the way to most a coin passes one time in 50. A memory right on
+// 8 of 10 passes nearly always, and one right on 7 of 10 three times in 4. Where
+// most of them say nothing either way, it does not learn.
 const (
-	fewest = 20
-	most   = 100
+	fewest = 10
+	most   = 60
 	chance = 1.0 / 200
 	Better = "better"
 	Same   = "same"
 	Worse  = "worse"
 )
 
-// score counts the cases answered.
+// decided is the stories that had a part in an answer that decided.
+type decided map[string]bool
+
+// by says c decides too.
+func (d decided) by(c Case) bool {
+	return !c.Seen && c.Taught != c.Today && !slices.ContainsFunc(c.Through, func(id string) bool { return d[id] })
+}
+
+func (d decided) add(c Case) {
+	for _, id := range c.Through {
+		d[id] = true
+	}
+}
+
+// deciding says which cases would decide after those answered.
+func deciding(answered []Case) func(Case) bool {
+	d := decided{}
+	for _, c := range answered {
+		if d.by(c) {
+			d.add(c)
+		}
+	}
+	return d.by
+}
+
+// score counts the cases answered, the first first.
 func score(answered []Case) Score {
 	var s Score
+	d := decided{}
 	for _, c := range answered {
 		if c.Seen {
 			continue
@@ -385,24 +441,34 @@ func score(answered []Case) Score {
 		}
 		s.Taught.count(c.Taught, c.Said)
 		s.Own.count(c.Own, c.Said)
-		s.Alone.count(c.Alone, c.Said)
-		if c.Taught != c.Alone {
-			s.Differ++
-			if c.Taught == c.Said {
-				s.Won++
-			}
+		s.Today.count(c.Today, c.Said)
+		if !d.by(c) {
+			continue
+		}
+		d.add(c)
+		s.Differ++
+		if c.Taught == c.Said {
+			s.Won++
+		}
+		if s.Verdict == "" {
+			s.Verdict = verdict(s.Won, s.Differ)
 		}
 	}
-	switch {
-	case s.Differ < fewest:
-	case byChance(s.Won, s.Differ) <= chance:
-		s.Verdict = Better
-	case byChance(s.Differ-s.Won, s.Differ) <= chance:
-		s.Verdict = Worse
-	case s.Differ >= most:
-		s.Verdict = Same
-	}
 	return s
+}
+
+func verdict(won, of int) string {
+	switch {
+	case of < fewest:
+		return ""
+	case byChance(won, of) <= chance:
+		return Better
+	case byChance(of-won, of) <= chance:
+		return Worse
+	case of >= most:
+		return Same
+	}
+	return ""
 }
 
 // byChance is how often a coin thrown n times wins won times or more.

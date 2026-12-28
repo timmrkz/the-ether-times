@@ -46,10 +46,12 @@ type runs struct {
 	into map[string]string
 	// in is the running story of each story, by ID, shared by all in it.
 	in map[string]*[]string
-	// said is what the user said by hand, and read the briefs read for a
-	// headline so far, see continued.
-	said []store.Connected
-	read map[string]*store.Brief
+	// said is what the user said by hand, judged what they said of two stories
+	// alone, see store.Data.Judged, and read the briefs read for a headline so
+	// far, see continued.
+	said   []store.Connected
+	judged []store.Connected
+	read   map[string]*store.Brief
 }
 
 func (r *runs) id(id string) string {
@@ -129,9 +131,11 @@ func (r *Review) runs(brief string, s *store.Story) (*runs, error) {
 	if !slices.ContainsFunc(told, func(t store.Told) bool { return t.Brief == brief && t.Story == s.ID }) {
 		told = append(told, store.ToldAs(brief, s))
 	}
-	var said []store.Connected
-	r.Store.Read(func(d *store.Data) { said = slices.Clone(d.Connected) })
-	return runsOf(told, said), nil
+	var said, judged []store.Connected
+	r.Store.Read(func(d *store.Data) { said, judged = slices.Clone(d.Connected), slices.Clone(d.Judged) })
+	all := runsOf(told, said)
+	all.judged = judged
+	return all, nil
 }
 
 // running is the stories of other days one with the story s of brief, the
@@ -295,18 +299,24 @@ func (r *Review) Connect(brief, id, in, other string) error {
 		if slices.Contains(all.with(a), b) {
 			return nil
 		}
-		return append(all.takenBack(all.with(a), all.with(b), true), saidPair{A: a, B: b, Said: store.SaidOne}, saidPair{A: a, B: b, Said: store.SaidOne, Judged: true})
+		return all.connecting(a, b)
 	})
+}
+
+// connecting is what it says that the stories a and b are one now: of the two
+// alone, and of the running stories they are in, whose stories nobody keeps
+// apart any more.
+func (r *runs) connecting(a, b string) []saidPair {
+	return append(r.takenBack(r.with(a), r.with(b), true), saidPair{A: a, B: b, Said: store.SaidOne}, saidPair{A: a, B: b, Said: store.SaidOne, Judged: true})
 }
 
 // Judge keeps the user's answer of the story id of brief and the story other of
 // the brief in, another day's: that the later goes on from the earlier, that
 // they are two matters, or nothing any more. It is of these two alone, see
 // store.Data.Judged, where the running story Today shows is a group. So it
-// reaches Today only where it says the same there: two that go on are connected
-// unless they are one already, and two that do not are taken apart only where
-// they are the whole running story. It never changes what was said of another
-// pair, and Undo on Today passes over it. An answer in place of one before
+// reaches Today where it says the same there: two that go on are connected as
+// Connect does unless they are one already, and two that do not are taken apart
+// only where they are the whole running story. Undo on Today passes over it. An answer in place of one before
 // takes that one back first, and so does nothing any more.
 func (r *Review) Judge(brief, id, in, other string, said store.Said) error {
 	if in == brief {
@@ -347,8 +357,10 @@ func (r *Review) Judge(brief, id, in, other string, said store.Said) error {
 		return nil
 	}
 	pairs := []saidPair{{A: x, B: y, Said: said, Judged: true}}
-	with := all.with(x)
-	if one := slices.Contains(with, y); said == store.SaidOne && !one || said == store.SaidApart && one && len(with) == 2 {
+	switch with := all.with(x); {
+	case said == store.SaidOne && !slices.Contains(with, y):
+		pairs = all.connecting(x, y)
+	case said == store.SaidApart && slices.Contains(with, y) && len(with) == 2:
 		pairs = append(pairs, saidPair{A: x, B: y, Said: said})
 	}
 	seen, err := r.seen(all, &b, s, in, other)
@@ -404,12 +416,8 @@ func (r *Review) Disconnect(brief, id, in, other string) error {
 		}
 		rest := slices.DeleteFunc(slices.Clone(with), func(x string) bool { return x == out })
 		pairs := all.takenBack([]string{out}, rest, false)
-		// The two the press names, none where the story open is the one out.
-		if self := all.id(id); self != out {
-			pairs = append(pairs, saidPair{A: self, B: out, Said: store.SaidApart, Judged: true})
-		}
 		for i, x := range rest {
-			pairs = append(pairs, saidPair{A: out, B: x, Said: store.SaidApart})
+			pairs = append(pairs, saidPair{A: out, B: x, Said: store.SaidApart}, saidPair{A: out, B: x, Said: store.SaidApart, Judged: true})
 			// They may have been one by way of the story taken out.
 			if i > 0 {
 				pairs = append(pairs, saidPair{A: rest[i-1], B: x, Said: store.SaidOne})
@@ -424,10 +432,12 @@ func (r *Review) Disconnect(brief, id, in, other string) error {
 // merged into another since counts as that one, under the ID it was said of.
 func (r *runs) takenBack(one, two []string, apart bool) []saidPair {
 	var out []saidPair
-	for _, c := range r.said {
-		a, b := r.id(c.A), r.id(c.B)
-		if c.Apart == apart && (slices.Contains(one, a) && slices.Contains(two, b) || slices.Contains(one, b) && slices.Contains(two, a)) {
-			out = append(out, saidPair{A: c.A, B: c.B})
+	for i, pairs := range [][]store.Connected{r.said, r.judged} {
+		for _, c := range pairs {
+			a, b := r.id(c.A), r.id(c.B)
+			if c.Apart == apart && (slices.Contains(one, a) && slices.Contains(two, b) || slices.Contains(one, b) && slices.Contains(two, a)) {
+				out = append(out, saidPair{A: c.A, B: c.B, Judged: i == 1})
+			}
 		}
 	}
 	return out

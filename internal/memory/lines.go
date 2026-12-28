@@ -4,25 +4,13 @@ import (
 	"cmp"
 	"slices"
 
+	"ethertimes/internal/research"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
 
-const (
-	// line is how close a story has to lie to a storyline to go on from it, as
-	// research has it for two stories, see continuesFrom there.
-	line = 0.50
-	// wallTakes is what a wall takes off that: this share of how close the story
-	// lies to the one kept out. Of 60 later chapters of storylines marked by
-	// hand, the links alone found 29 and let 27 others in, and with this 22 and
-	// 8. A stronger wall kept more of the right ones out.
-	wallTakes = 0.25
-	// farthest is how close two storylines have to lie to be asked of.
-	farthest = 0.30
-	// middle is how many stories make a middle to see them from: that of a few
-	// is about what those few are about.
-	middle = 16
-)
+// farthest is how close two stories have to lie to be asked of.
+const farthest = 0.30
 
 // space is where the stories told lie, the newest first.
 type space struct {
@@ -30,9 +18,13 @@ type space struct {
 	at   map[string]int
 	// close is how close each two lie, nil for too few to say.
 	close [][]float64
-	// read is every two the app links by itself, by their places: research on
-	// the later one read a page the earlier one was told from, and they lie as
-	// close as a storyline does. Either alone is wrong too often.
+	// ties is every two of different briefs that go on from one another as
+	// Today has it, research.GoesOn, the later one first, from the oldest on
+	// and the closest of a story first.
+	ties [][2]int
+	// read is every two the app links by itself, the later one first: research
+	// on it read a page the earlier one was told from, and they lie as close as
+	// a storyline does. Either alone is wrong too often.
 	read [][2]int
 }
 
@@ -40,24 +32,36 @@ type space struct {
 // was read for it.
 func spaceOf(told []store.Told, points [][]float32, pages map[string]pages) *space {
 	s := &space{told: told, at: map[string]int{}}
+	names := make([][]string, len(told))
 	for i, t := range told {
-		s.at[t.Story] = i
+		s.at[t.Story], names[i] = i, research.NamesOf(t.Headline, t.Blurb)
 	}
-	if len(told) < middle {
+	if len(told) < research.ContinuesLeast {
 		return s
 	}
-	between := stories.FromTheMiddle(points)
+	lie := stories.FromTheMiddle(points)
 	s.close = make([][]float64, len(told))
 	for i := range told {
 		s.close[i] = make([]float64, len(told))
-		for j := range i {
-			s.close[i][j] = between(i, j)
-			s.close[j][i] = s.close[i][j]
-			if told[j].Brief != told[i].Brief && s.close[i][j] >= line && pages[told[j].Story].reads(pages[told[i].Story]) {
+	}
+	for i := range told {
+		for j := i + 1; j < len(told); j++ {
+			c := lie(i, j)
+			s.close[i][j], s.close[j][i] = c, c
+			if told[i].Brief == told[j].Brief {
+				continue
+			}
+			if research.GoesOn(c, names[i], names[j]) {
+				s.ties = append(s.ties, [2]int{i, j})
+			}
+			if c >= research.ContinuesFrom && pages[told[i].Story].reads(pages[told[j].Story]) {
 				s.read = append(s.read, [2]int{i, j})
 			}
 		}
 	}
+	slices.SortFunc(s.ties, func(a, b [2]int) int {
+		return cmp.Or(cmp.Compare(b[0], a[0]), cmp.Compare(s.close[b[0]][b[1]], s.close[a[0]][a[1]]))
+	})
 	return s
 }
 
@@ -121,63 +125,82 @@ func (s *space) headline(id string) string {
 	return ""
 }
 
-// wall is how close a story lies to the closest of those kept out, of.
-type wall struct {
-	close float64
-	of    int
-}
-
-// lines is storylines in a space: the one each story is in, a story linked to
-// none being one of its own, those kept apart, and how close each story lies to
-// what was kept out of a storyline that has walls.
+// lines is the storylines of a space, by which one each story is in, a story
+// alone being one of its own, and every two the user kept apart.
 type lines struct {
 	*space
 	in    []int
 	of    [][]int
-	apart map[[2]int]bool
-	walls map[int][]wall
+	apart [][2]int
 }
 
-// lines is the storylines that the links and walls of judged make, and own the
-// links of the app too, where no wall stands between.
-func (s *space) lines(judged []store.Connected, own bool) lines {
-	l := lines{space: s, in: make([]int, len(s.told)), of: make([][]int, len(s.told)), apart: map[[2]int]bool{}, walls: map[int][]wall{}}
+// linked is the storylines that links make of the stories told up to the brief
+// until, "" for all: those the user made, judged, and with own the app's, where
+// the user kept nothing apart.
+func (s *space) linked(until string, judged []store.Connected, own bool) *lines {
+	l := &lines{space: s, in: make([]int, len(s.told)), of: make([][]int, len(s.told))}
 	for i := range s.told {
 		l.in[i], l.of[i] = i, []int{i}
 	}
-	var out [][2]int
+	var one [][2]int
 	for _, c := range judged {
 		a, ok := s.at[c.A]
 		b, ok2 := s.at[c.B]
 		switch {
-		case !ok || !ok2:
+		case !ok || !ok2 || !s.by(until, a) || !s.by(until, b):
 		case c.Apart:
-			out = append(out, [2]int{a, b})
+			l.apart = append(l.apart, [2]int{a, b}, [2]int{b, a})
 		default:
-			l.join(a, b)
+			one = append(one, [2]int{a, b})
 		}
 	}
 	if own {
-		for _, r := range s.read {
-			if !slices.ContainsFunc(out, func(p [2]int) bool {
-				a, b := l.in[p[0]], l.in[p[1]]
-				return a == l.in[r[0]] && b == l.in[r[1]] || a == l.in[r[1]] && b == l.in[r[0]]
-			}) {
-				l.join(r[0], r[1])
-			}
+		one = append(one, s.read...)
+	}
+	for _, p := range one {
+		if s.by(until, p[0]) && !l.kept(p[0], p[1]) {
+			l.join(p[0], p[1])
 		}
-	}
-	if s.close == nil {
-		return l
-	}
-	for _, p := range out {
-		l.wall(p[0], p[1])
-		l.wall(p[1], p[0])
 	}
 	return l
 }
 
-func (l lines) join(a, b int) {
+// by says the story i was told by the brief until, "" for any.
+func (s *space) by(until string, i int) bool { return until == "" || s.told[i].Brief <= until }
+
+// goOn puts into the storylines of l the stories that go on from one of theirs,
+// as Today does it, but where one lies closer to a story the user kept out. It
+// is what the app guesses, and never a link.
+//
+// Which storyline a story is nearest to is said here and nowhere else. A way
+// that moves the points, as was tried beside this one, takes its place here.
+func (l *lines) goOn(until string) *lines {
+	for _, t := range l.ties {
+		if l.by(until, t[0]) && !l.kept(t[0], t[1]) && l.nearer(t[0], t[1]) < 0 && l.nearer(t[1], t[0]) < 0 {
+			l.join(t[0], t[1])
+		}
+	}
+	return l
+}
+
+// kept says the user kept a story of the one apart from a story of the other.
+func (l *lines) kept(a, b int) bool {
+	return slices.ContainsFunc(l.apart, func(p [2]int) bool { return l.in[p[0]] == l.in[a] && l.in[p[1]] == l.in[b] })
+}
+
+// nearer is the closest story kept out of the storyline of at that the story x
+// lies closer to than to at, -1 for none.
+func (l *lines) nearer(at, x int) int {
+	out, close := -1, l.close[x][at]
+	for _, p := range l.apart {
+		if c := l.close[x][p[1]]; l.in[p[0]] == l.in[at] && c > close {
+			out, close = p[1], c
+		}
+	}
+	return out
+}
+
+func (l *lines) join(a, b int) {
 	to, from := l.in[a], l.in[b]
 	if to == from {
 		return
@@ -188,72 +211,17 @@ func (l lines) join(a, b int) {
 	l.of[to], l.of[from] = slices.Concat(l.of[to], l.of[from]), nil
 }
 
-// wall keeps the story out from the storyline of the story at, and holds every
-// other story back by how close it lies to out.
-func (l lines) wall(at, out int) {
-	from := l.in[at]
-	l.apart[[2]int{from, l.in[out]}] = true
-	if l.walls[from] == nil {
-		l.walls[from] = make([]wall, len(l.told))
-	}
-	for x := range l.told {
-		if c := l.close[x][out]; c > l.walls[from][x].close {
-			l.walls[from][x] = wall{c, out}
-		}
-	}
-}
+// one says the two are of one storyline.
+func (l *lines) one(a, b int) bool { return l.in[a] == l.in[b] }
 
 // known is how many storylines have more than one story, and of how many.
-func (l lines) known() (many, told int) {
+func (l *lines) known() (many, told int) {
 	for _, of := range l.of {
 		if len(of) > 1 {
 			many, told = many+1, told+len(of)
 		}
 	}
 	return many, told
-}
-
-// goes is whether the later story goes on from the earlier one's storyline, by
-// how close, and what led there: the closest story of it and the closest wall.
-type goes struct {
-	on   bool
-	by   float64
-	door float64
-	at   int
-	wall wall
-}
-
-func (l lines) goes(earlier, later int) goes {
-	from, to := l.in[earlier], l.in[later]
-	g := goes{door: -1}
-	mine := l.of[to]
-	if from == to {
-		mine = []int{later}
-	}
-	for _, x := range l.of[from] {
-		for _, y := range mine {
-			if c := l.close[x][y]; x != y && c > g.door {
-				g.door, g.at = c, x
-			}
-		}
-	}
-	if from == to {
-		g.on, g.by = true, g.door
-		return g
-	}
-	// A story of the one that runs into what was kept out of the other.
-	for _, p := range [][2]int{{from, to}, {to, from}} {
-		if walls := l.walls[p[0]]; walls != nil {
-			for _, y := range l.of[p[1]] {
-				if walls[y].close > g.wall.close {
-					g.wall = walls[y]
-				}
-			}
-		}
-	}
-	g.by = g.door - wallTakes*g.wall.close
-	g.on = g.by >= line
-	return g
 }
 
 func says(yes bool) int {
@@ -263,28 +231,77 @@ func says(yes bool) int {
 	return No
 }
 
+// guess is what the app says of the two, from what it could know the day the
+// later one was told: taught, own and today as Guess has them.
+func (s *space) guess(earlier, later int, taught, own, today *lines) Guess {
+	g := Guess{
+		Taught: says(taught.one(earlier, later)), Own: says(own.one(earlier, later)), Today: says(today.one(earlier, later)),
+		Close: s.close[earlier][later],
+	}
+	if g.Taught == g.Today {
+		return g
+	}
+	through := slices.Clone(taught.of[taught.in[later]])
+	if g.Taught == Yes {
+		by := -1
+		for _, x := range through {
+			if x != later && (by < 0 || s.close[later][x] > s.close[later][by]) {
+				by = x
+			}
+		}
+		if by != earlier {
+			g.By = s.told[by].Story
+		}
+	} else {
+		through = append(through, taught.of[taught.in[earlier]]...)
+		out := -1
+		for _, p := range [][2]int{{earlier, later}, {later, earlier}} {
+			for _, a := range taught.apart {
+				if c := s.close[p[1]][a[1]]; taught.one(a[0], p[0]) && (out < 0 || c > s.close[p[1]][out]) {
+					out = a[1]
+				}
+			}
+		}
+		if out >= 0 {
+			g.KeptOut = s.told[out].Story
+			through = append(through, out)
+		}
+	}
+	for _, x := range through {
+		g.Through = append(g.Through, s.told[x].Story)
+	}
+	slices.Sort(g.Through)
+	g.Through = slices.Compact(g.Through)
+	return g
+}
+
 // next is every two storylines of the user's to ask them of, by the newest
 // story of the two and the newest one before it in the other, which is how a
-// reader would meet them. Those come first where the links and walls say another
-// thing than the two stories alone, since only they tell whether the app learns,
-// and then the closest.
-func (s *space) next(judged []store.Connected) []Case {
+// reader would meet them. Those come first that decide whether the app learns,
+// see deciding, and then the closest.
+func (s *space) next(judged []store.Connected, answered []Case) []Case {
 	if s.close == nil {
 		return nil
 	}
-	his, own, all := s.lines(judged, false), s.lines(nil, true), s.lines(judged, true)
-	type ranked struct {
-		Case
-		by float64
+	type ways struct{ taught, own, today *lines }
+	days := map[string]ways{}
+	on := func(until string) ways {
+		w, ok := days[until]
+		if !ok {
+			w = ways{s.linked(until, judged, true).goOn(until), s.linked(until, nil, true).goOn(until), s.linked(until, nil, false).goOn(until)}
+			days[until] = w
+		}
+		return w
 	}
-	var out []*ranked
+	var out []*Case
+	his := s.linked("", judged, false)
 	for to, mine := range his.of {
 		for from, theirs := range his.of {
-			if to == from || len(mine) == 0 || len(theirs) == 0 || his.apart[[2]int{to, from}] {
+			if to == from || len(mine) == 0 || len(theirs) == 0 {
 				continue
 			}
 			later, earlier := slices.Min(mine), -1
-			if slices.Min(theirs) < later {
+			if slices.Min(theirs) < later || his.kept(later, theirs[0]) {
 				continue
 			}
 			for _, x := range theirs {
@@ -295,30 +312,24 @@ func (s *space) next(judged []store.Connected) []Case {
 			if earlier < 0 {
 				continue
 			}
-			g := all.goes(earlier, later)
-			if g.door < farthest {
+			w := on(s.told[later].Brief)
+			if s.close[earlier][later] < farthest && !w.taught.one(earlier, later) && !w.today.one(earlier, later) {
 				continue
 			}
-			c := Case{Earlier: s.story(earlier), Later: s.story(later), Guess: Guess{
-				Taught: says(g.on), Own: says(own.goes(earlier, later).on), Alone: says(s.close[earlier][later] >= line),
-				Close: s.close[earlier][later], Door: g.door, By: s.told[g.at].Story, Wall: g.wall.close,
-			}}
-			if g.wall.close > 0 {
-				c.KeptOut = s.told[g.wall.of].Story
-			}
-			out = append(out, &ranked{c, g.by})
+			out = append(out, &Case{Earlier: s.story(earlier), Later: s.story(later), Guess: s.guess(earlier, later, w.taught, w.own, w.today)})
 		}
 	}
-	last := func(r *ranked) int {
-		if r.Taught != r.Alone {
+	decides := deciding(answered)
+	rank := func(c *Case) int {
+		if decides(*c) {
 			return 0
 		}
 		return 1
 	}
-	slices.SortStableFunc(out, func(a, b *ranked) int { return cmp.Or(cmp.Compare(last(a), last(b)), cmp.Compare(b.by, a.by)) })
+	slices.SortStableFunc(out, func(a, b *Case) int { return cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(b.Close, a.Close)) })
 	cases := make([]Case, len(out))
-	for i, r := range out {
-		cases[i] = r.Case
+	for i, c := range out {
+		cases[i] = *c
 	}
 	return cases
 }

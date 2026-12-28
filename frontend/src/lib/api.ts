@@ -1071,11 +1071,14 @@ export interface LabOutcome {
 // answer given last, the storylines it knows and of how many stories, how many
 // links it made itself and how many the user did, and how it does.
 export interface Memory {
+  // The stories told were placed, so there is something to say of them.
+  read: boolean;
   next: { key: string; earlier: MemoryShown; later: MemoryShown } | null;
   last: MemorySaid | null;
   lines: number;
   stories: number;
   own: number;
+  new: number;
   yours: number;
   score: MemoryScore;
   // The app reads the briefs now.
@@ -1101,14 +1104,14 @@ export interface MemorySaid {
 }
 
 // How many answers there are and how many a Yes, how the app did with all it
-// learned, with its own links and with neither, how often the first and the
-// last differ, and how often the first was then right.
+// learned, with its own links and as Today does it, of how many storylines the
+// first and the last differ, and how often the first was then right.
 export interface MemoryScore {
   said: number;
   yes: number;
   taught: MemoryWay;
   own: MemoryWay;
-  alone: MemoryWay;
+  today: MemoryWay;
   differ: number;
   won: number;
   verdict: string;

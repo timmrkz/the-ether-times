@@ -38,9 +38,11 @@ const DamagedFile = "brief.damaged.json"
 var ErrDamaged = errors.New("is damaged, and the app goes on without it")
 
 // Damage is what was found damaged: the brief passed over, or how many
-// lines of the decision log are passed over, and the number of the first.
+// lines of the decision log are passed over, and the number of the first, or
+// the File that was set aside, see SetMemoryAside.
 type Damage struct {
 	Brief string
+	File  string
 	Lines int
 	First int
 }

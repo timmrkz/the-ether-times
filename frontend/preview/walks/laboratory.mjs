@@ -89,6 +89,9 @@ try {
   await model("hold-all");
   await button("Storylines").click();
   await here.getByText("The app reads your briefs").waitFor();
+  await button("What it learned").click();
+  await here.getByText("The app reads your briefs").waitFor();
+  await button("Storylines").click();
   await model("release");
   await here.getByText("Does the later story continue the earlier one?").waitFor();
   const cards = here.getByRole("article");
@@ -99,7 +102,7 @@ try {
 
   say("An answer brings the next two, says what the app had guessed, and Undo brings back the two before");
   await button("No").click();
-  await here.getByText("You said No, so a story like the later one is held back. The app had guessed Yes.").waitFor();
+  await here.getByText("You said No, so a story more like the later one is kept out. The app had guessed Yes.").waitFor();
   expect(JSON.stringify(await shown()) !== JSON.stringify(pair), "the same two stories are asked of again");
   await button("Undo").click();
   await cards.filter({ hasText: pair[1] }).first().waitFor();
@@ -115,8 +118,8 @@ try {
   await page.evaluate(() => window.__listening);
   await goTo("Laboratory");
   await button("What it learned").click();
-  await here.getByText("It knows 2 storylines of 4 stories. 0 links came from the pages research read for your stories, and 2 from you.").waitFor();
-  await here.getByRole("row").filter({ hasText: "With your answers too" }).getByText("1 of 1").first().waitFor();
+  await here.getByText("It knows 2 storylines of 4 stories. 0 links came from the pages research read for your stories, 0 of them new to Today, and 2 from you.").waitFor();
+  await here.getByRole("row").filter({ hasText: "With your answers too" }).getByText("0 of 1").first().waitFor();
   await here.getByText("Not proven yet").waitFor();
 
   expect(errors.length === 0, `the page threw: ${errors.join(" | ")}`);

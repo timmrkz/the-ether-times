@@ -486,15 +486,17 @@ function memNow() {
   const yes = [...memSaid.values()].filter((n) => n === 1).length;
   const way = { right: yes, found: yes, let_in: 0 };
   return {
+    read: true,
     next: next ? { key: next.key, earlier: next.earlier, later: next.later } : null,
     last: of && last ? { key: of.key, you: last[1], app: of.app, by: of.by, kept_out: of.kept_out } : null,
     lines: done ? 14 : yes,
     stories: done ? 37 : yes * 2,
     own: done ? 11 : 0,
+    new: done ? 2 : 0,
     yours: done ? 24 : yes,
     score: done
-      ? { said: 60, yes: 27, taught: { right: 49, found: 22, let_in: 6 }, own: { right: 41, found: 19, let_in: 11 }, alone: { right: 36, found: 14, let_in: 11 }, differ: 23, won: 18, verdict: "better" }
-      : { said: memSaid.size, yes, taught: way, own: way, alone: way, differ: 0, won: 0, verdict: "" },
+      ? { said: 60, yes: 27, taught: { right: 49, found: 22, let_in: 6 }, own: { right: 41, found: 19, let_in: 11 }, today: { right: 36, found: 14, let_in: 11 }, differ: 16, won: 14, verdict: "better" }
+      : { said: memSaid.size, yes, taught: way, own: way, today: way, differ: 0, won: 0, verdict: "" },
     running: false,
     error: "",
   };

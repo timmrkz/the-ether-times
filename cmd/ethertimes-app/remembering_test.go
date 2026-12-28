@@ -102,6 +102,29 @@ func TestTheLaboratoryAsksAndLearns(t *testing.T) {
 	}
 }
 
+// Its page opened while the briefs are read starts no second reading, and
+// quitting ends the one going on.
+func TestOneReadingOfTheBriefsWhichQuittingEnds(t *testing.T) {
+	s, _, _ := todayWith(t)
+	reading, began := make(chan struct{}, 2), 0
+	aMemory(t, s, func(ctx context.Context, _ []string) ([][]float32, error) {
+		began++
+		reading <- struct{}{}
+		<-ctx.Done()
+		return nil, ctx.Err()
+	})
+	s.OpenMemory()
+	<-reading
+	if m := s.OpenMemory(); !m.Running {
+		t.Errorf("opened again while it reads it is %+v", m)
+	}
+	s.remembering.close()
+	s.remembering.runs.Wait()
+	if m := s.Memory(); began != 1 || m.Running || m.Error != "" {
+		t.Errorf("%d readings began, and after quitting it is %+v", began, m)
+	}
+}
+
 // What goes wrong is said on the page, and nothing starts on the way out.
 func TestTheMemoryThatCannotReadTheBriefs(t *testing.T) {
 	s, _, _ := todayWith(t)

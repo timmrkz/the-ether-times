@@ -221,10 +221,10 @@ type Data struct {
 	// days, see connected.go.
 	Connected []Connected `json:"connected,omitempty"`
 	// Judged is what the user said of two stories alone, that the later goes
-	// on from the earlier or is another matter, on the Laboratory's page and by
-	// the pair a press on Today names. What the app learns storylines from, see
-	// internal/memory: Connected puts whole groups together and apart, so its
-	// pairs are not each a word of the user's.
+	// on from the earlier or is another matter, on the Laboratory's page, by the
+	// pair Connect on Today names, and of a story taken out there and each it was
+	// taken from. What the app learns storylines from, see internal/memory:
+	// Connected puts whole groups together too, pairs the user never saw.
 	Judged []Connected `json:"judged,omitempty"`
 	Newer  Newer       `json:",embed"`
 }

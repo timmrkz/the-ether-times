@@ -71,7 +71,7 @@ The query of the page tells the fake Go side what to pretend,
 | `?untimed` | Performance has nothing timed yet. Otherwise it shows a week worked out by Go, `frontend/preview/performance.json`, written again by `go test ./internal/timings -run Preview -update` |
 | `?unsent` | no brief went out yet, so Briefs on Performance has none to count. Otherwise it shows ten made up ones counted by Go, `frontend/preview/briefs.json`, written again by `go test ./internal/quality -run Preview -update` |
 | `?laboratory` | a build with a test of seven stories, one tried every quarter of a second. Otherwise the build has none and the Laboratory shows what the app learns alone |
-| `?memory` | three pairs of stories to answer on the Laboratory's tab Storylines. `?memory=done` has 60 answers behind it, enough to say that it learns. Otherwise there is nothing to answer |
+| `?memory` | three pairs of stories to answer on the Laboratory's tab Storylines. `?memory=done` has 60 answers behind it, 16 of which decided, enough to say that it learns. Otherwise there is nothing to answer |
 | `?nosources` | no sources added yet. Otherwise Sources shows the sources under the table |
 | `?nostories` | no brief yet on Today. Otherwise Today has eleven stories, of all three kinds: six in the brief, each with four drafts, and five in Rejected, and every act undoes from a stack |
 | `?failing` | a link of the brief's first story answers 404, so the preview and Publish name a failing check |

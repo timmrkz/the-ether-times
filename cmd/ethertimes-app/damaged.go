@@ -26,6 +26,10 @@ type damage struct {
 
 // heard is what the store tells, see store.HearDamage.
 func (d *damage) heard(found istore.Damage) {
+	if found.File != "" {
+		theLog.line(zerolog.ErrorLevel, "store").Str("file", found.File).Msg("a file is damaged, so it was set aside and begins anew")
+		return
+	}
 	if found.Brief == "" {
 		theLog.line(zerolog.WarnLevel, "store").Int("lines", found.Lines).Int("first", found.First).
 			Msg("lines of the decision log cannot be read, so they are passed over")

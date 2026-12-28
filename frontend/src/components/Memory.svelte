@@ -38,7 +38,17 @@
   </article>
 {/snippet}
 
-{#if now && tab === "storyline"}
+{#snippet failed(why: string)}
+  <Failed head="The app could not read your briefs" {why} again={memory.open} report="The Laboratory could not read the briefs" />
+{/snippet}
+
+{#if now && !now.read}
+  {#if now.error}
+    {@render failed(now.error)}
+  {:else}
+    <Empty {...nothing(now)} />
+  {/if}
+{:else if now && tab === "storyline"}
   {#if next}
     <div class="says">
       <h1>Does the later story continue the earlier one?</h1>
@@ -50,7 +60,7 @@
       {@render card("Later", next.later)}
     </div>
   {:else if now.error}
-    <Failed head="The app could not read your briefs" why={now.error} again={memory.open} report="The Laboratory could not read the briefs" />
+    {@render failed(now.error)}
   {:else}
     <Empty {...nothing(now)} />
   {/if}
@@ -69,7 +79,7 @@
       <p class="muted">{knows(now)}</p>
     </div>
     <Info label="How it is proven" side="left"
-      >The app guesses before you answer, by the two stories alone and with what it learned. Where the two guesses differ, your answer says which was right. It learns once what it learned is right so often that a coin would manage that one time in 200.</Info
+      >The app guesses before you answer, the way Today does it now and with what it learned, each time only from what you had told by that day. Where the two differ, your answer says which was right, once for each storyline. It learns once what it learned is right so often that a coin would manage that one time in 200.</Info
     >
   </div>
   <Table {columns} rows={ways(now)} keyOf={(w) => w.key} of={(w) => `way ${w.key}`} {sorting} left={() => undefined} says="Of the pairs of stories you answered, before you had seen the app's guess.">

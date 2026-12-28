@@ -37,6 +37,26 @@ func (s *Store) KeepMemory(body []byte) error {
 	return s.keepTried(MemoryName, body, fileio.WriteAtomic)
 }
 
+// MemoryDamagedFile is that file set aside, see SetMemoryAside.
+const MemoryDamagedFile = "memory.damaged.json"
+
+// SetMemoryAside keeps a damaged file beside the one begun anew, since what the
+// app had guessed is nowhere else.
+func (s *Store) SetMemoryAside() error {
+	s.lab.Lock()
+	err := s.files.Rename(filepath.Join(s.dir, MemoryName), filepath.Join(s.dir, MemoryDamagedFile))
+	s.lab.Unlock()
+	if err != nil {
+		return err
+	}
+	s.briefs.Lock()
+	defer s.briefs.Unlock()
+	if s.damaged != nil {
+		s.damaged(Damage{File: MemoryName})
+	}
+	return nil
+}
+
 func (s *Store) tried(name string) ([]byte, error) {
 	s.lab.Lock()
 	defer s.lab.Unlock()

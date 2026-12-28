@@ -20,7 +20,7 @@ func onDays() []Earlier {
 		{Brief: "2026-12-24", Story: "bug", Headline: "Fraxtal finds a bug", Blurb: "It was in a contract."},
 		{Brief: "2026-12-23", Story: "keys", Headline: "Ethereum wallets change keys", Blurb: "Restarting is easy."},
 	}
-	for i := range continuesLeast {
+	for i := range ContinuesLeast {
 		out = append(out, Earlier{Brief: "2026-12-20", Story: fmt.Sprint("o", i), Headline: "Prices fell", Blurb: "Most prices did."})
 	}
 	return out
@@ -92,7 +92,7 @@ func TestWhereNothingCanBeSaidAStoryGoesOnFromNone(t *testing.T) {
 		t.Error("the model was asked")
 		return nil, nil
 	}
-	if got, _, err := Continues(t.Context(), never, told, onDays()[:continuesLeast-1]); len(got) != 0 || err != nil {
+	if got, _, err := Continues(t.Context(), never, told, onDays()[:ContinuesLeast-1]); len(got) != 0 || err != nil {
 		t.Errorf("after a few stories it goes on from %v, %v", got, err)
 	}
 	gone := errors.New("the server is gone")
@@ -114,7 +114,7 @@ func TestTheClosestEarlierStoriesAreKept(t *testing.T) {
 		t.Fatalf("it goes on from %v with %d kept, %v, want none and %d", from, len(near), err, nearest)
 	}
 	want := store.Continued{Brief: "2026-12-25", Story: "halt", Headline: "Fraxtal halts its chain", Sent: true}
-	if near[0].Continued != want || near[0].Close != 1 || near[0].Named || near[1].Story != "bug" || near[2].Close >= continuesFrom {
+	if near[0].Continued != want || near[0].Close != 1 || near[0].Named || near[1].Story != "bug" || near[2].Close >= ContinuesFrom {
 		t.Errorf("the closest are %+v", near[:3])
 	}
 	_, near, err = Continues(t.Context(), sameWay("restarts"), store.Draft{Headline: "Fraxtal restarts"}, onDays())
