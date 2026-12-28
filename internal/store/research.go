@@ -35,6 +35,9 @@ type Research struct {
 	// post may tell a hack of January as if it were today's. nil for any
 	// other story.
 	Happened *Happened `json:"happened,omitempty"`
+	// Continues are the stories of earlier briefs this one goes on from, the
+	// newest first, see research.Continues.
+	Continues []Continued `json:"continues,omitempty"`
 	// Is says what the thing the story is about is, for one draft to tell,
 	// nil where nothing the app reads says so, see research's whatItIs.
 	Is *Is `json:"is,omitempty"`
@@ -71,6 +74,16 @@ type Research struct {
 	// Write drafts from the items again, Find sources learns nothing from
 	// it, Research again starts afresh, and Redo brings it back.
 	Aside bool `json:"aside,omitempty"`
+}
+
+// Continued is a story of an earlier brief that another goes on from, by the
+// IDs of both, with the headline it was told under. Sent says that brief went
+// out: one that did not was told on its day all the same, see EarlierFrom.
+type Continued struct {
+	Brief    string `json:"brief"`
+	Story    string `json:"story"`
+	Headline string `json:"headline"`
+	Sent     bool   `json:"sent,omitempty"`
 }
 
 // Is says what Name is in Words, a sentence of Page or the part of it that says so, or

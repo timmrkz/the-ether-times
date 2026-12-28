@@ -402,6 +402,17 @@ func TestTheNumberAndTheDay(t *testing.T) {
 	if got := SendDay(st, &thursday); got.Day() != 10 || got.Hour() != 13 {
 		t.Errorf("a window ending Thursday 9:00 goes out %v", got)
 	}
+	// Tagged on the 1st after the send time the ten days end on the 11th after
+	// it, so the brief of the 12th is the first that may, and one tagged
+	// before it may be again on the 11th.
+	for hour, day := range map[int]int{22: 12, 9: 11} {
+		tagged := time.Date(2026, 12, 1, hour, 39, 0, 0, store.Berlin)
+		got := TagsAgain(st, tagged)
+		who := store.Tag{X: "aave"}
+		if got.Day() != day || got.Hour() != 13 || !store.Free(who, map[string]time.Time{store.Key("aave"): tagged}, got) || store.Free(who, map[string]time.Time{store.Key("aave"): tagged}, got.AddDate(0, 0, -1)) {
+			t.Errorf("tagged at %v they are tagged again at %v, want the 13:00 of the %dth, the first that may", tagged, got, day)
+		}
+	}
 }
 
 // A finding is credited to the dashboard it was read on, whose page it

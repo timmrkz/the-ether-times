@@ -163,3 +163,14 @@ func TestAStoryLeftWithNoFactIsToldFromItsPosts(t *testing.T) {
 		t.Errorf("with its own fact the hack is put on %v", on)
 	}
 }
+
+// Points of one trade all lie to one side, so any two of them look close. Seen
+// from their middle those of one matter are, and those of two are not.
+func TestPointsAreComparedFromTheirMiddle(t *testing.T) {
+	t.Parallel()
+	points, _ := swarmed(t.Context(), []string{"storage", "storage", "agents", "agents"})
+	near := FromTheMiddle(points)
+	if one, two := near(0, 1), near(0, 2); one < 0.99 || two > 0 {
+		t.Errorf("one matter lies at %.2f and two at %.2f, want 1 and under 0", one, two)
+	}
+}

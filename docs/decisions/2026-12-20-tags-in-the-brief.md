@@ -152,7 +152,11 @@ same rule `Of` sends them by, as the user asked on 21 December 2026: a
 tag that would go out as the name shows in red, and once the other
 stories of the brief tag two, the @ list of a story in the brief offers
 no more names and says so. A story outside the brief tags as it likes
-until it is taken in. A suggestion is named by its handle until the user names it,
+until it is taken in. Why a tag cannot go out is said at the tag, on
+the menu of the red one beside its name and in the @ list beside the name
+typed, in the red of the tag, since
+the user missed it on 27 December 2026: DefiLlama had been tagged four
+days before, and the list offered only a link to paste. A suggestion is named by its handle until the user names it,
 since an item carries no display name. It buys tags that never go out
 more than twice a brief or twice in ten days, by one rule in one place.
 

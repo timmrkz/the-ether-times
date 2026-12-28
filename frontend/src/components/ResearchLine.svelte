@@ -20,10 +20,12 @@
   // and the sidebar's pulsing dot, and the closed line says the same
   // step, as Tim asked on 17 December 2026. Each page read is a link,
   // underlined, and opens in the browser, the run going's too, but for a
-  // story of an earlier brief, which opens on Today. It is a disclosure as
+  // story of an earlier brief, which opens on Today, whose Back comes
+  // back here. It is a disclosure as
   // Finder's list view has it, its chevron pointing right while closed and
   // down while open, the whole width of the pane. A story never researched
   // shows none of it.
+  import { untrack } from "svelte";
   import { Popover } from "bits-ui";
   import { api, errorText, type ResearchLine } from "../lib/api";
   import { earlier, history, line, shortLink, type Now, type Row } from "../lib/research";
@@ -32,9 +34,11 @@
   import { toasts } from "../lib/toast.svelte";
   import Icon from "./Icon.svelte";
 
-  let { story, research, now }: { story: string; research: ResearchLine | undefined; now: Now } = $props();
+  let { story, research, now, scroller }: { story: string; research: ResearchLine | undefined; now: Now; scroller: HTMLElement | undefined } = $props();
 
-  let open = $state(false);
+  // Come back to from a story of an earlier brief, the list is open again,
+  // see TodayState's left.
+  let open = $state(untrack(() => today.returned?.story === story));
   const words = $derived(line(research, now));
   const rows = $derived(open ? history(research, now.researching ? now.live : undefined) : []);
   const opens = $derived((research?.runs.length ?? 0) > 0 || !!(now.researching && now.live));
@@ -59,7 +63,7 @@
   function visit(link: string) {
     const told = earlier(link);
     if (told) {
-      void today.goTo(told.brief, told.story);
+      void today.goTo(told.brief, told.story, scroller?.scrollTop);
       return;
     }
     api.openReadPage(story, link).catch((e) => toasts.say("today", errorText(e), { report: true }));
@@ -85,11 +89,11 @@
             <span class="gutter">
               {#if r.up}<span class="up"></span>{/if}
               {#if r.down}<span class="down"></span>{/if}
-              <span class="mark" class:dot={r.kind === "now"} class:busy={r.kind === "now"}></span>
+              {#if r.kind === "told"}<span class="plane"><Icon name="today" size={12} /></span>{:else}<span class="mark" class:dot={r.kind === "now"} class:busy={r.kind === "now"}></span>{/if}
             </span>
             {#if r.timed}<span class="time num">{r.time}</span>{/if}
             <span class="words"
-              >{#if r.whole}{@render brief(r)}{:else if r.link}<button class="link page" data-log="A page research read" onclick={() => visit(r.link)}>{r.words}</button
+              >{#if r.whole}{@render brief(r)}{:else if r.link}<button class="link page" data-log={r.kind === "told" ? "A story this one goes on from" : "A page research read"} onclick={() => visit(r.link)}>{r.words}</button
                 >{:else}<span class="name">{r.words}</span>{/if}{#if r.more}<span class="more">{` · ${r.more}`}</span>{/if}</span
             >
           </li>
@@ -231,6 +235,36 @@
 
   .start .down {
     top: 18px;
+  }
+
+  /* A story of an earlier brief: the paper plane of Today and Publish where
+     a page has its dot, the line stopping a pixel short of it. */
+  .plane {
+    position: absolute;
+    left: 0;
+    top: 6px;
+    display: block;
+    width: 12px;
+    height: 12px;
+    color: var(--text);
+  }
+
+  .plane :global(svg) {
+    display: block;
+  }
+
+  /* The headline it was told under, in ink, since it is what the user looks
+     for here. */
+  .told .page {
+    color: var(--text);
+  }
+
+  .told .up {
+    height: 5px;
+  }
+
+  .told .down {
+    top: 19px;
   }
 
   .mark {
@@ -378,7 +412,8 @@
   }
 
   .start .words,
-  .now .words {
+  .now .words,
+  .told .time {
     color: var(--text);
   }
 
