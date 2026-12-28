@@ -89,6 +89,11 @@ var recorded = map[string]string{
 	// the most in each, recorded on 21 December 2026 at 13:58 UTC and
 	// cut to the fields the reader reads.
 	ultrasoundGrouped: "ultrasound-grouped.json",
+	// The ETH held on exchanges on every day since Ethereum began,
+	// recorded on 28 December 2026 at 19:24 UTC, cut to the days to 17
+	// December, the newest of the other answers, to two decimals, and to
+	// the fields the reader reads, with the status of the last three days.
+	coinmetricsHeld: "coinmetrics-held.json",
 	// Recorded on 17 December 2026, at 16:34 UTC.
 	deriveNotional: "derive-notional.json",
 	deriveOIV2:     "derive-oi-v2.json",
