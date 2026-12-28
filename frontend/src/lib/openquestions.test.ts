@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { OpenQuestions, OpenWeek, SearchRow } from "./api";
-import { answerOf, cards, daysOf, questionsOf, weekAt } from "./openquestions";
+import { answerOf, cards, columns, daysOf, questionsOf, weekAt } from "./openquestions";
+import { sorted } from "./table";
 
 const week = (from: string, to: string, searched: number, answered = 0, drafted = 0): OpenWeek => ({ from, to, searched, answered, drafted, micros: searched * 7_000 });
 const quiet = week("2026-12-03", "2026-12-09", 0);
@@ -110,5 +111,11 @@ describe("the questions themselves", () => {
     expect(keys(last, 'answer:"in a draft"')).toEqual(["a"]);
     expect(keys(last, 'answer:"not found" kind:data')).toEqual(["c"]);
     expect(keys(last, 'answer:"not found" kind:question')).toEqual([]);
+  });
+
+  // Failed and Not found counted as the same, so they stood mixed.
+  test("sorted by their answer stand in groups, the best first", () => {
+    const more = [asked("z", "2026-12-10"), ...rows.slice(0, 4), asked("e", "2026-12-26", { elsewhere: true }), asked("y", "2026-12-10", { failed: "Exa answered 500" })];
+    expect(sorted(more, columns, { key: "answer", down: true }).map(answerOf)).toEqual(["In a draft", "Answered", "Found elsewhere", "Not found", "Not found", "Failed", "Failed"]);
   });
 });

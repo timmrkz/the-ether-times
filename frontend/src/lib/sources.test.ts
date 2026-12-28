@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import type { Collecting, SourceFinding, SourceRow, SourcesPage } from "./api";
 import type { Tab } from "./sources";
-import { wires, actSaid, agoSaid, buttonRoom, placesSaid, columnsOf, counts, dollars, lastCollected, lifeAct, foundSaid, healthOf, numbersSaid, inView, readsWhen, shown, standing, stats } from "./sources";
+import { wires, actSaid, agoSaid, buttonRoom, placesSaid, columnsOf, counts, dollars, lastCollected, lifeAct, foundSaid, healthOf, healths, numbersSaid, inView, readsWhen, shown, standing, stats } from "./sources";
 import { withOnly } from "./narrow";
 import { firstSort, sorted } from "./table";
 
@@ -130,6 +130,20 @@ describe("Sources", () => {
       row({ id: 10, name: "j", health: "some", says: "5 failed" }),
       row({ id: 11, name: "k", health: "some", says: "5 failed", state: "paused" }),
     ];
+    const by = (down: boolean) => sorted(rows, columnsOf("sources"), { key: "health", down }).map(healthOf);
+
+    test("sorted stands in groups, all that are OK, then all paused, then all failed, and turned round the failed first", () => {
+      const up = ["OK", "OK", "Cut", "New", "Paused", "Paused", "Paused", "Skipped", "Some failed", "Some failed", "Failed"];
+      expect(by(false)).toEqual(up);
+      expect(by(true)).toEqual([...up].reverse());
+      expect(firstSort(columnsOf("sources").find((c) => c.key === "health")!).down).toBe(true);
+    });
+
+    test("has a place for every word a row says", () => {
+      expect(rows.map(healthOf).filter((h) => !healths.includes(h))).toEqual([]);
+      expect(healths).toContain(healthOf(row({ state: "retired" })));
+    });
+
     test("clicked shows the sources that say it alone, and with a kind both", () => {
       const ids = (typed: string) => shown(rows, "sources", typed).map((r) => r.id);
       expect(ids(withOnly("", "health", "Paused"))).toEqual([2, 4, 11]);
