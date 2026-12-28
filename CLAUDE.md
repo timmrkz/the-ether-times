@@ -1022,8 +1022,8 @@ messages, pull request text, code comments and chat replies.
   Remove on its pane, or X, takes it away rather than rejecting it. Escape
   in one with nothing written goes straight back to what was open before,
   and Escape in a draft leaves the words whatever lies over them, a tag's
-  menu or the @ list, so the next key is Today's, as the user asked on 27
-  December 2026. The
+  menu or the @ list, the caret with them, so the next key is Today's, as
+  the user asked on 27 December 2026. The
   slash puts the keyboard in the search, on Sources and Settings too,
   and Cmd+1, 2 and 3 go to Brief, Queued and Rejected. The keys are one
   set, as the user chose on 23 December 2026: a button's key is its

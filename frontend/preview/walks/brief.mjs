@@ -424,6 +424,8 @@ try {
   expect(typedOver[0] === atRest[0] && typedOver[1] === atRest[1] && JSON.parse(typedOver[2])[0][1] === JSON.parse(atRest[2])[0][1], "typing into the second story moved the first");
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.tagName !== "IFRAME");
+  // The caret goes with the keyboard, as in a draft.
+  expect(await (await mail()).evaluate(() => !getSelection().focusNode), "Escape left the caret in the email");
   await until((h) => document.querySelector(".today .rows .row.open .headline")?.textContent === h, `${secondWas}, more`);
   await settled();
   const askedFor = await page.evaluate((n) => window.__calls.slice(n).filter((c) => ["EditEmail", "EditDone"].includes(c.name)).map((c) => c.name), editedFrom);

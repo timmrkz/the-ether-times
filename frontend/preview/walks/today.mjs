@@ -1672,11 +1672,21 @@ try {
   await page.keyboard.press("Shift+Enter");
   await page.keyboard.type("A second paragraph.");
   await page.keyboard.press("Escape");
+  // The caret goes with the keyboard: WebKit left it in the words, where
+  // the user took them for still typed into on 28 December 2026, and a
+  // key that is nobody's was typed there.
+  const wordsNow = () => page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent);
+  const leftAs = await wordsNow();
+  const caretIn = () => page.evaluate(() => !!document.querySelector(".pane .card.on")?.contains(getSelection().focusNode));
+  expect(!(await caretIn()), "Escape left the caret in the draft");
+  await page.keyboard.press("b");
+  expect((await wordsNow()) === leftAs, `a key pressed after Escape made the draft read ${await wordsNow()}`);
   await until(() => window.__calls.some((c) => c.name === "EditDone"));
   await settled();
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
   await until((h) => document.querySelector(".pane .card.on .headline")?.textContent === h, `${second} today`);
   await until((h) => [...document.querySelectorAll(".today .rows .row .headline")].some((r) => r.textContent === h), `${second} today`);
+  expect(!(await caretIn()), "the caret came back into the draft once it was saved");
 
   say("Your words take the place of the draft they were typed into, no card is added, and its switch puts the original back and yours again");
   expect(

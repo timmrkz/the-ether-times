@@ -56,6 +56,23 @@ export function escapeLetsGo(e: KeyboardEvent) {
   said(`keys: Escape let go of ${field.getAttribute("aria-label") || field.id || field.tagName.toLowerCase()}`);
 }
 
+// caretLeaves takes the caret out of the words with the keyboard, for the
+// drafts and the email, which are typed into where they stand. WebKit
+// leaves it blinking there when a script lets go of them, and a key that
+// is nobody's then types into them and takes the keyboard back: Tim pressed
+// Escape on 28 December 2026, saw the caret and pressed it again, which
+// closed the story. The app going to the back keeps the caret, as the
+// words keep the keyboard. The email's frame runs it as text, see
+// lib/emailframe.ts, so it uses nothing of this file.
+export function caretLeaves() {
+  document.addEventListener("focusout", (e) => {
+    const words = e.target as HTMLElement;
+    if (!words.isContentEditable || document.activeElement === words) return;
+    const sel = getSelection();
+    if (sel?.focusNode && words.contains(sel.focusNode)) sel.removeAllRanges();
+  });
+}
+
 // Escape in a search field with words in it clears it and keeps the
 // keyboard there, and the next Escape, on an empty field, lets go of it
 // through escapeLetsGo, the way a search field on the Mac does, as Tim
