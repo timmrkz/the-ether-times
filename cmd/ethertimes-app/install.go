@@ -195,10 +195,10 @@ func (s installStep) run() error {
 		return reopen(&caused{"an earlier build before could not be removed, so the app was left as it is", err})
 	}
 	if err := os.MkdirAll(before, 0o700); err != nil {
-		return reopen(&caused{"there is no room to keep the build before, so the app was left as it is", err})
+		return reopen(&caused{"the folder that keeps the build before could not be made, so the app was left as it is", err})
 	}
 	if err := replaceBundle(s.target, s.from, filepath.Join(before, filepath.Base(s.target))); err != nil {
-		_ = os.RemoveAll(before)
+		removeBefore(before, s.target)
 		return reopen(err)
 	}
 	// The folder the updater unpacked into is empty now.
@@ -244,6 +244,15 @@ func (s installStep) run() error {
 		return nil
 	}
 	return why
+}
+
+// removeBefore removes what is kept of the app at target, but only with an
+// app at target. One that could be neither replaced nor put back is in
+// before alone, and removing it would leave no app at all.
+func removeBefore(before, target string) {
+	if _, err := os.Stat(target); err == nil {
+		_ = os.RemoveAll(before)
+	}
 }
 
 // replaceBundle puts the app at from where target is, and the app that
@@ -320,8 +329,12 @@ func copyFile(src, dst string, mode os.FileMode) error {
 }
 
 // startInstall starts the step, on its own, so it outlives the app. open
-// is set on Relaunch.
+// is set on Relaunch. The step empties update-before first, so an app that
+// runs from there, see handOver, is told apart before it quits for it.
 func startInstall(target, from, version string, open bool) error {
+	if setAside(appFolder(), target) {
+		return errors.New("this app is the copy the last update set aside, so no update can go in. Quit it, and open The Ether Times from the Applications folder")
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		return err

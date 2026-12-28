@@ -126,7 +126,7 @@ func TestRelaunchOpensNoSecondAppAfterABuildThatDoesNotLoad(t *testing.T) {
 func TestTheBuildRelaunchOpensDoesNotWait(t *testing.T) {
 	s, opened, _ := relaunched(t, func(s installStep) {
 		openCopy(t, s.folder)
-		if err := endTrial(s.folder, s.version); err != nil {
+		if err := endTrial(s.folder, s.target, s.version); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -227,7 +227,7 @@ func TestABuildThatCannotBeUndoneStillStarts(t *testing.T) {
 		t.Fatal(err)
 	}
 	lock, _ := openCopy(t, appFolder())
-	if undoIfUnstarted(lock) || says(t, target) != "old" {
+	if leftToTrial(lock, target, launchApp) || says(t, target) != "old" {
 		t.Errorf("it ended, and the app says %q", says(t, target))
 	}
 	if as, _ := whoHolds(appFolder()); as != openApp {

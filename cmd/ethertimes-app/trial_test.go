@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -65,10 +66,10 @@ func relaunched(t *testing.T, start func(step installStep)) (installStep, *[]str
 // On the real disk: an update moves a bundle.
 func TestRelaunchOpensAnAppSlowToQuit(t *testing.T) {
 	s, opened, _ := relaunched(t, func(s installStep) {
-		if undone, err := startTrial(s.folder, s.version, 77, nobodyElse, nil); undone || err != nil {
+		if undone, err := startTrial(s.folder, s.target, s.version, 77, nobodyElse, nil); undone || err != nil {
 			t.Fatalf("its first start undid it: %v", err)
 		}
-		if err := endTrial(s.folder, s.version); err != nil {
+		if err := endTrial(s.folder, s.target, s.version); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -89,10 +90,10 @@ func TestRelaunchOpensAnAppSlowToQuit(t *testing.T) {
 // On the real disk: an update moves a bundle.
 func TestABuildThatStartsStays(t *testing.T) {
 	s, opened, stopped := relaunched(t, func(s installStep) {
-		if undone, err := startTrial(s.folder, s.version, 77, nobodyElse, nil); undone || err != nil {
+		if undone, err := startTrial(s.folder, s.target, s.version, 77, nobodyElse, nil); undone || err != nil {
 			t.Fatalf("its first start undid it: %v", err)
 		}
-		if err := endTrial(s.folder, s.version); err != nil {
+		if err := endTrial(s.folder, s.target, s.version); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -122,7 +123,7 @@ func TestABuildThatStartsStays(t *testing.T) {
 // On the real disk: an update moves a bundle.
 func TestABuildThatDoesNotStartIsUndone(t *testing.T) {
 	s, opened, stopped := relaunched(t, func(s installStep) {
-		if _, err := startTrial(s.folder, s.version, 77, nobodyElse, nil); err != nil {
+		if _, err := startTrial(s.folder, s.target, s.version, 77, nobodyElse, nil); err != nil {
 			t.Fatal(err)
 		}
 		// It wrote the settings, and then hung.
@@ -160,13 +161,13 @@ func TestABuildThatDoesNotStartIsUndone(t *testing.T) {
 // On the real disk: an update moves a bundle.
 func TestABuildThatSaysItStartedAsItIsEndedStays(t *testing.T) {
 	s, opened, stopped := relaunched(t, func(s installStep) {
-		if _, err := startTrial(s.folder, s.version, 77, nobodyElse, nil); err != nil {
+		if _, err := startTrial(s.folder, s.target, s.version, 77, nobodyElse, nil); err != nil {
 			t.Fatal(err)
 		}
 	})
 	s.stop = func(pid int) {
 		*stopped = append(*stopped, pid)
-		if err := endTrial(s.folder, s.version); err != nil {
+		if err := endTrial(s.folder, s.target, s.version); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -225,11 +226,11 @@ func TestABuildPutInOnQuitIsUndoneAfterTwoFailedStarts(t *testing.T) {
 	var opened []string
 	launch := func(app string) error { opened = append(opened, says(t, app)); return nil }
 	for i := range failedStarts {
-		if undone, err := startTrial(s.folder, s.version, 100+i, nobodyElse, launch); undone || err != nil {
+		if undone, err := startTrial(s.folder, s.target, s.version, 100+i, nobodyElse, launch); undone || err != nil {
 			t.Fatalf("start %d undid it: %v", i+1, err)
 		}
 	}
-	undone, err := startTrial(s.folder, s.version, 200, nobodyElse, launch)
+	undone, err := startTrial(s.folder, s.target, s.version, 200, nobodyElse, launch)
 	if !undone || err != nil {
 		t.Fatalf("the third start did not undo it: %v", err)
 	}
@@ -252,20 +253,20 @@ func TestABuildThatStartsTheSecondTimeStays(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if undone, err := startTrial(s.folder, s.version, 1, nobodyElse, nil); undone || err != nil {
+		if undone, err := startTrial(s.folder, s.target, s.version, 1, nobodyElse, nil); undone || err != nil {
 			t.Fatalf("undone: %v", err)
 		}
 	}
-	if err := endTrial(s.folder, "0.3.0-main.4"); err != nil {
+	if err := endTrial(s.folder, s.target, "0.3.0-main.4"); err != nil {
 		t.Fatal(err)
 	}
 	if _, on := readTrial(s.folder); !on {
 		t.Fatal("another build ended the trial")
 	}
-	if err := endTrial(s.folder, s.version); err != nil {
+	if err := endTrial(s.folder, s.target, s.version); err != nil {
 		t.Fatal(err)
 	}
-	if undone, err := startTrial(s.folder, s.version, 1, nobodyElse, nil); undone || err != nil {
+	if undone, err := startTrial(s.folder, s.target, s.version, 1, nobodyElse, nil); undone || err != nil {
 		t.Errorf("a start after it said it started undid it: %v", err)
 	}
 	if says(t, target) != "new" {
@@ -356,5 +357,159 @@ func TestABuildThatDidNotStartIsTakenOnlyByHand(t *testing.T) {
 			hand(c)
 			waitFor(t, c, "ready", func(s UpdateState) bool { return s.Phase == "ready" && s.Next == "0.3.0-main.5" })
 		})
+	}
+}
+
+// onTrial is a build put in on quit, on trial, with the build before set
+// aside, and where that lies.
+func onTrial(t *testing.T) (s installStep, aside string) {
+	t.Helper()
+	target, from := twoBuilds(t)
+	s = testStep(t, target, from, quitAt)
+	if err := s.run(); err != nil {
+		t.Fatal(err)
+	}
+	aside = filepath.Join(s.folder, beforeDir, filepath.Base(target))
+	if says(t, aside) != "old" || says(t, target) != "new" {
+		t.Fatalf("set aside is %q, in place %q", says(t, aside), says(t, target))
+	}
+	return s, aside
+}
+
+// The build before opened in place of the new one opens the new one and
+// ends, and stays whole while the new one is on trial. On 28 December 2026
+// it removed its own folder and ran on, and no update could be built or put
+// in. The two can be of one version too, when GitHub's build of a commit
+// takes the place of the one made here.
+//
+// On the real disk: the two builds are bundles.
+func TestTheBuildBeforeOpensTheOneInItsPlace(t *testing.T) {
+	for name, version := range map[string]string{"another version": "0.3.0-main.4", "the same version": "0.3.0-main.5"} {
+		t.Run(name, func(t *testing.T) {
+			s, aside := onTrial(t)
+			var opened []string
+			launch := func(app string) error { opened = append(opened, says(t, app)); return nil }
+			left, err := startTrial(s.folder, aside, version, 7, nobodyElse, launch)
+			if !left || err != nil || len(opened) != 1 || opened[0] != "new" {
+				t.Fatalf("ended %v, %v, opened %v", left, err, opened)
+			}
+			if err := endTrial(s.folder, aside, version); err != nil {
+				t.Fatal(err)
+			}
+			if on, ok := readTrial(s.folder); !ok || on.Starts != 0 || says(t, aside) != "old" {
+				t.Errorf("the trial is %v, %+v, and the build before says %q", ok, on, says(t, aside))
+			}
+			// The new build then starts and ends the trial as ever.
+			if left, err := startTrial(s.folder, s.target, s.version, 8, nobodyElse, launch); left || err != nil {
+				t.Errorf("the new build ended: %v", err)
+			}
+			if err := endTrial(s.folder, s.target, s.version); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := readTrial(s.folder); ok || says(t, s.target) != "new" {
+				t.Errorf("on trial still: %v, the app says %q", ok, says(t, s.target))
+			}
+		})
+	}
+}
+
+// Two hand-overs to a build that never says it started, and the third
+// opening of the build before puts it back, so the two never open each
+// other for good.
+//
+// On the real disk: the two builds are bundles.
+func TestTheBuildBeforeGoesBackAfterTwoHandOvers(t *testing.T) {
+	s, aside := onTrial(t)
+	var opened []string
+	launch := func(app string) error { opened = append(opened, says(t, app)); return nil }
+	for range 3 {
+		if left, err := startTrial(s.folder, aside, "0.3.0-main.4", 7, nobodyElse, launch); !left || err != nil {
+			t.Fatalf("it went on: %v", err)
+		}
+	}
+	if got := strings.Join(opened, " "); got != "new new old" || says(t, s.target) != "old" {
+		t.Errorf("opened %s, the app says %q", got, says(t, s.target))
+	}
+	if failedBuild(s.folder) != s.version {
+		t.Errorf("written down as failed: %q", failedBuild(s.folder))
+	}
+}
+
+// With the new build in the Trash, the build before goes back in its place
+// and opens there, where an update can go in again.
+//
+// On the real disk: the two builds are bundles.
+func TestTheBuildBeforeGoesBackWhereNoAppIs(t *testing.T) {
+	s, aside := onTrial(t)
+	if err := os.RemoveAll(s.target); err != nil {
+		t.Fatal(err)
+	}
+	var opened []string
+	launch := func(app string) error {
+		if _, err := os.Stat(app); err != nil {
+			return err
+		}
+		opened = append(opened, says(t, app))
+		return nil
+	}
+	left, _ := startTrial(s.folder, aside, "0.3.0-main.4", 7, nobodyElse, launch)
+	if !left || len(opened) != 1 || opened[0] != "old" || says(t, s.target) != "old" {
+		t.Errorf("ended %v, opened %v, the app says %q", left, opened, says(t, s.target))
+	}
+}
+
+// The build before with no trial is the only app there may be, so it goes
+// on, and nothing of it is removed.
+//
+// On the real disk: the build before is a bundle.
+func TestTheBuildBeforeWithNoTrialGoesOn(t *testing.T) {
+	s, aside := onTrial(t)
+	if err := os.Remove(trialPath(s.folder)); err != nil {
+		t.Fatal(err)
+	}
+	launch := func(app string) error { t.Errorf("opened %s", app); return nil }
+	if left, err := startTrial(s.folder, aside, "0.3.0-main.4", 7, nobodyElse, launch); left || err != nil {
+		t.Errorf("ended %v, %v", left, err)
+	}
+	if says(t, aside) != "old" {
+		t.Errorf("the build before says %q", says(t, aside))
+	}
+	// An app that could be neither replaced nor put back lies here alone.
+	before := filepath.Dir(aside)
+	removeBefore(before, filepath.Join(t.TempDir(), "The Ether Times.app"))
+	if says(t, aside) != "old" {
+		t.Error("the only app was removed")
+	}
+	removeBefore(before, s.target)
+	if _, err := os.Stat(before); !os.IsNotExist(err) {
+		t.Errorf("with an app in place the build before is still kept: %v", err)
+	}
+}
+
+// The build before is known by where it lies, whether its folder is there
+// or gone from under it, and by another path to it too. An app anywhere
+// else is not one.
+//
+// On the real disk: a link leads into the app's folder.
+func TestTheBuildBeforeIsKnownByItsPlace(t *testing.T) {
+	folder := t.TempDir()
+	aside := filepath.Join(folder, beforeDir, "The Ether Times.app")
+	if !setAside(folder, aside) {
+		t.Error("not known with its folder gone")
+	}
+	bundle(t, aside, "old")
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(folder, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, app := range []string{aside, filepath.Join(link, beforeDir, "The Ether Times.app")} {
+		if !setAside(folder, app) {
+			t.Errorf("%s was not known", app)
+		}
+	}
+	for _, app := range []string{"", "/Applications/The Ether Times.app", filepath.Join(folder, "The Ether Times.app")} {
+		if setAside(folder, app) {
+			t.Errorf("%q was taken for the build before", app)
+		}
 	}
 }

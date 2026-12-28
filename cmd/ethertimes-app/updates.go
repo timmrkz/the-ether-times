@@ -462,7 +462,7 @@ func newUpdating(u *updater.Updater, quit func(), st *store, idle func() (func()
 		failed:   func() string { return failedBuild(appFolder()) },
 		stepSaid: func() (stepEnd, bool) { return takeEnded(afero.NewOsFs(), appFolder()) },
 		started: func() {
-			if err := endTrial(appFolder(), runningVersion()); err != nil {
+			if err := endTrial(appFolder(), runningApp(), runningVersion()); err != nil {
 				theLog.line(zerolog.ErrorLevel, "updates").Err(err).Msg("the build before could not be let go of")
 			}
 		},

@@ -37,6 +37,10 @@ import (
 //     puts the build before back, after two that did not say they
 //     started.
 //
+// The build before is a whole app while it is kept, so macOS can open it
+// in place of the new one. It then hands over to the new build and ends,
+// see handOver.
+//
 // The app's files stay as they are: an older build reads them and drops
 // only what it does not know. A build that did not start is written down
 // in update-failed.json, and the app does not take it again by itself,
@@ -77,6 +81,9 @@ type trial struct {
 	// PID is the newest of them, which Relaunch ends when it gives up.
 	Starts int `json:"starts"`
 	PID    int `json:"pid,omitempty"`
+	// Handed counts how often the build before was opened and handed over
+	// to this one.
+	Handed int `json:"handed,omitempty"`
 }
 
 func trialPath(folder string) string { return filepath.Join(folder, beforeDir, trialName) }
@@ -199,7 +206,9 @@ func putBack(folder string, t trial) error {
 	}
 	failed := t.App + ".failed"
 	_ = os.RemoveAll(failed)
-	if err := os.Rename(t.App, failed); err != nil {
+	// A build on trial that is gone, put in the Trash, leaves its place
+	// free.
+	if err := os.Rename(t.App, failed); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("the build that did not start could not be moved aside: %w", err)
 	}
 	if err := move(old, t.App); err != nil {
@@ -213,14 +222,65 @@ func putBack(folder string, t trial) error {
 	return nil
 }
 
+// setAside says whether app is the build before, opened from where the step
+// keeps it. Its place says so, never its version: the two builds can be of
+// one commit, one from GitHub and one made here. The folder can be gone
+// from under an app that is open, so the path alone is enough.
+func setAside(folder, app string) bool {
+	if app == "" {
+		return false
+	}
+	in, before := filepath.Dir(app), filepath.Join(folder, beforeDir)
+	if in == before {
+		return true
+	}
+	a, err := os.Stat(in)
+	if err != nil {
+		return false
+	}
+	b, err := os.Stat(before)
+	return err == nil && os.SameFile(a, b)
+}
+
+// handOver is the start of the build before: it opens the build on trial,
+// which took its place, and ends. It took the trial for another build's,
+// removed update-before and with it itself, and ran on from a place that
+// was gone. The app opened on 28 December 2026 could then neither build
+// nor put in an update.
+//
+// A build on trial that cannot be opened, or still has not said it started
+// after failedStarts of these, is undone. That also ends two builds
+// opening each other for good. left says whether this copy has to end.
+// With no trial there is nothing to hand over to, and the app goes on.
+func handOver(folder string, alone func() (free func(), ok bool), launch func(app string) error) (left bool, err error) {
+	t, ok := readTrial(folder)
+	if !ok {
+		return false, nil
+	}
+	if t.Handed < failedStarts {
+		t.Handed++
+		if err = writeTrial(folder, t); err == nil {
+			if err = launch(t.App); err == nil {
+				return true, nil
+			}
+		}
+	}
+	put, undoErr := undo(folder, nil, alone, launch)
+	return put, errors.Join(err, undoErr)
+}
+
 // startTrial is the first thing a start does once its log is open, before
 // it reads the app's files. When this build is on trial it counts the
 // start, and on the start after failedStarts that did not say they
 // started it puts the build before back, and the app ends. A build that
 // could not be put back goes on starting, since ending it would leave no
 // app that opens at all. A trial of another build is over: whatever undid
-// it already ran.
-func startTrial(folder, version string, pid int, alone func() (free func(), ok bool), launch func(app string) error) (undone bool, err error) {
+// it already ran. app is the .app that starts, and the build before only
+// hands over.
+func startTrial(folder, app, version string, pid int, alone func() (free func(), ok bool), launch func(app string) error) (left bool, err error) {
+	if setAside(folder, app) {
+		return handOver(folder, alone, launch)
+	}
 	t, ok := readTrial(folder)
 	if !ok {
 		return false, nil
@@ -237,10 +297,10 @@ func startTrial(folder, version string, pid int, alone func() (free func(), ok b
 }
 
 // endTrial is the build on trial saying it started: the build before
-// goes. Any other build has nothing to end.
-func endTrial(folder, version string) error {
+// goes. Any other build has nothing to end, the build before least of all.
+func endTrial(folder, app, version string) error {
 	t, ok := readTrial(folder)
-	if !ok || t.Version != version {
+	if !ok || setAside(folder, app) || t.Version != version {
 		return nil
 	}
 	return os.RemoveAll(filepath.Join(folder, beforeDir))
@@ -286,20 +346,30 @@ func launchApp(app string) error {
 	return exec.Command("open", "-n", app).Run()
 }
 
-// undoIfUnstarted is startTrial for main, in the app's folder, which this
-// copy holds alone already. The build before waits for this one to end.
-func undoIfUnstarted(lock *folderLock) bool {
+// leftToTrial is startTrial for main, in the app's folder, which this copy
+// holds alone already, and says whether this copy has to end. The app it
+// opens waits for that.
+func leftToTrial(lock *folderLock, app string, launch func(app string) error) bool {
 	alone := func() (func(), bool) { return func() {}, true }
-	undone, err := startTrial(appFolder(), runningVersion(), os.Getpid(), alone, func(app string) error {
+	left, err := startTrial(appFolder(), app, runningVersion(), os.Getpid(), alone, func(app string) error {
 		lock.says(leavingApp)
-		return launchApp(app)
+		err := launch(app)
+		if err != nil {
+			lock.says(openApp)
+		}
+		return err
 	})
 	if err != nil {
-		theLog.line(zerolog.ErrorLevel, "updates").Err(err).Msg("the build on trial could not be counted or put back")
+		theLog.line(zerolog.ErrorLevel, "updates").Err(err).Msg("the build on trial could not be counted, opened or put back")
 	}
-	if undone {
-		theLog.line(zerolog.WarnLevel, "updates").Str("build", runningVersion()).
-			Msg("this build did not say it started twice, so the build before it was put back")
+	if !left {
+		return false
 	}
-	return undone
+	// The trial ends with an undo, and goes on after a hand-over.
+	said := "the build on trial did not say it started, so the build before it was put back"
+	if _, on := readTrial(appFolder()); on {
+		said = "this is the build before, which the last update set aside, so the build in its place was opened"
+	}
+	theLog.line(zerolog.WarnLevel, "updates").Str("build", runningVersion()).Msg(said)
+	return true
 }

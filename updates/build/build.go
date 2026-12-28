@@ -304,7 +304,7 @@ func (b *Builder) stage(ctx context.Context) (string, error) {
 	}
 	dir, err := afero.TempDir(b.Fs, b.Beside, StagePrefix)
 	if err != nil {
-		return "", fmt.Errorf("there is no room beside the app for the build: %w", err)
+		return "", fmt.Errorf("the build could not be put beside the app: %w", err)
 	}
 	app := filepath.Join(dir, appbuild.AppName)
 	if err := b.Fs.Rename(built, app); err == nil {
