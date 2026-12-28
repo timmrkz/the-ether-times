@@ -1,0 +1,108 @@
+package research
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"ethertimes/internal/store"
+)
+
+// onDays is what the briefs before told: a halt and what a storage network and
+// a wallet did, beside news about nothing the stories here tell.
+func onDays() []Earlier {
+	out := []Earlier{
+		{Brief: "2026-12-25", Story: "halt", Headline: "Fraxtal halts its chain", Blurb: "Fraxtal stopped on Monday. Nobody lost money.", Sent: true},
+		{Brief: "2026-12-24", Story: "swarm", Headline: "Swarm stores more files", Blurb: "The network holds more."},
+		{Brief: "2026-12-24", Story: "bug", Headline: "Fraxtal finds a bug", Blurb: "It was in a contract."},
+		{Brief: "2026-12-23", Story: "keys", Headline: "Ethereum wallets change keys", Blurb: "Restarting is easy."},
+	}
+	for i := range continuesLeast {
+		out = append(out, Earlier{Brief: "2026-12-20", Story: fmt.Sprint("o", i), Headline: "Prices fell", Blurb: "Most prices did."})
+	}
+	return out
+}
+
+// sameWay gives every text that holds one of words the same point and any other
+// a point far from it, as if the texts with a word told of one matter.
+func sameWay(words ...string) func(context.Context, []string) ([][]float32, error) {
+	return func(_ context.Context, texts []string) ([][]float32, error) {
+		var out [][]float32
+		for _, t := range texts {
+			p := []float32{1, 0}
+			if slices.ContainsFunc(words, func(w string) bool { return strings.Contains(t, w) }) {
+				p = []float32{1, 1}
+			}
+			out = append(out, p)
+		}
+		return out, nil
+	}
+}
+
+// A story goes on from an earlier one that shares a name with it and lies close
+// in meaning, the newest brief first, and from no other: not from one that only
+// shares the name, as Swarm the protocol does with Swarm the storage, nor from
+// one that is only close, nor by a word all the news has, like Ethereum, or
+// one other stories write small.
+func TestAStoryGoesOnFromOneOfTheSameNameAndMatter(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		told  store.Draft
+		close []string
+		want  []string
+	}{
+		"name and matter":           {store.Draft{Headline: "Fraxtal restarts", Blurb: "Blocks came again."}, []string{"Fraxtal restarts", "halts"}, []string{"halt"}},
+		"two days of it":            {store.Draft{Headline: "Fraxtal restarts", Blurb: "Blocks came again."}, []string{"Fraxtal"}, []string{"halt", "bug"}},
+		"a name in the blurb":       {store.Draft{Headline: "The chain is back", Blurb: "Today Fraxtal restarts. Blocks come."}, []string{"restarts", "halts"}, []string{"halt"}},
+		"the name alone":            {store.Draft{Headline: "Swarm lets agents meet", Blurb: "It is a protocol."}, []string{"agents"}, nil},
+		"the matter alone":          {store.Draft{Headline: "Optimism restarts", Blurb: "Blocks came again."}, []string{"restarts", "halts"}, nil},
+		"a name of the whole trade": {store.Draft{Headline: "Ethereum wallets grow", Blurb: "They do."}, []string{"wallets"}, nil},
+	} {
+		got, err := Continues(t.Context(), sameWay(c.close...), c.told, onDays())
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		var ids []string
+		for _, g := range got {
+			ids = append(ids, g.Story)
+		}
+		if !slices.Equal(ids, c.want) {
+			t.Errorf("%s: it goes on from %v, want %v", name, ids, c.want)
+		}
+	}
+	got, err := Continues(t.Context(), sameWay("restarts", "halts"), store.Draft{Headline: "Fraxtal restarts"}, onDays())
+	if want := []store.Continued{{Brief: "2026-12-25", Story: "halt", Headline: "Fraxtal halts its chain", Sent: true}}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("it goes on from %+v, %v, want %+v", got, err, want)
+	}
+}
+
+// With no embedding model, or so few earlier stories that their middle says
+// nothing, a story goes on from none, and nothing is asked. A model that fails
+// or answers short says so.
+func TestWhereNothingCanBeSaidAStoryGoesOnFromNone(t *testing.T) {
+	t.Parallel()
+	told := store.Draft{Headline: "Fraxtal restarts"}
+	if got, err := Continues(t.Context(), nil, told, onDays()); len(got) != 0 || err != nil {
+		t.Errorf("with no model it goes on from %v, %v", got, err)
+	}
+	never := func(context.Context, []string) ([][]float32, error) {
+		t.Error("the model was asked")
+		return nil, nil
+	}
+	if got, err := Continues(t.Context(), never, told, onDays()[:continuesLeast-1]); len(got) != 0 || err != nil {
+		t.Errorf("after a few stories it goes on from %v, %v", got, err)
+	}
+	if got, err := Continues(t.Context(), never, store.Draft{Headline: "Prices rose", Blurb: "Most prices did."}, onDays()); len(got) != 0 || err != nil {
+		t.Errorf("a story that names nobody goes on from %v, %v", got, err)
+	}
+	gone := errors.New("the server is gone")
+	if _, err := Continues(t.Context(), func(context.Context, []string) ([][]float32, error) { return nil, gone }, told, onDays()); !errors.Is(err, gone) {
+		t.Errorf("a model that failed says %v", err)
+	}
+	if _, err := Continues(t.Context(), func(context.Context, []string) ([][]float32, error) { return [][]float32{{1, 0}}, nil }, told, onDays()); err == nil {
+		t.Error("one point for every text is taken as an answer")
+	}
+}

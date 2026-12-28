@@ -90,7 +90,8 @@
     back: Undo2,
     pick: ChevronsUpDown,
     chevron: ChevronRight,
-    // Back from the parts of a step to every step, on Performance.
+    // Back from the parts of a step to every step, on Performance, and
+    // from an earlier brief to the story left, on Today.
     "back-list": ChevronLeft,
     // What a button that does one of two things does now, on its icon
     // half, see Split.svelte, Tim's picks of 22 December 2026: a shield

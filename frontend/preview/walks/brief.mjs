@@ -1671,7 +1671,7 @@ try {
   expect(noted.every((c) => !c.failed), `a note's call failed after H: ${JSON.stringify(noted)}`);
   expect(new Set(noted.map((c) => c.brief)).size === 1, `the note's calls named more than one brief: ${JSON.stringify(noted)}`);
 
-  say("The list of what research did on another day keeps every row as high as any other and its times in their column, says each day once, and a story of an earlier brief it read is named by its brief and opens there");
+  say("The list of what research did on another day keeps every row as high as any other and its times in their column, says each day once, and a story of an earlier brief it read is named by its brief and opens there. Under its first run the line goes on to the stories of earlier briefs this one continues, each with its day, its headline and the paper plane, and the closed line says the last day, as Tim chose on 27 December 2026");
   await press("t");
   await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, newestDate);
   await page.locator('.today .tabs [data-tab="brief"]').click();
@@ -1679,23 +1679,29 @@ try {
   await until(() => !!document.querySelector(".today .rows .row.open") && !!document.querySelector(".pane textarea"));
   const longAgo = await page.evaluate(() => document.querySelector(".today .rows .row.open").dataset.id);
   expect((await fetch(new URL(`/research/${longAgo}`, url), { method: "POST" })).ok, "the story could not be researched on the days before");
-  await until(() => /^Research · 1 run · \d+ \w+ \d\d:\d\d$/.test(document.querySelector('.pane [aria-label="Research"] .said')?.textContent ?? ""));
+  await until(() => /^Research · 1 run · \d+ \w+ \d\d:\d\d · continues \d+ \w+$/.test(document.querySelector('.pane [aria-label="Research"] .said')?.textContent ?? ""));
   if (await page.locator('.pane [aria-label="Research"] button.head[aria-expanded="false"]').count()) await page.locator('.pane [aria-label="Research"] button.head').click();
   const older = await page.evaluate(() =>
     [...document.querySelectorAll('.pane [aria-label="Research"] .history .row')].map((r) => {
       const time = r.querySelector(".time");
-      return { time: time.textContent, fits: time.scrollWidth <= time.clientWidth && time.getBoundingClientRect().height <= 24, high: r.getBoundingClientRect().height, words: r.querySelector(".words").textContent.trim() };
+      return { time: time.textContent, fits: time.scrollWidth <= time.clientWidth && time.getBoundingClientRect().height <= 24, high: r.getBoundingClientRect().height, words: r.querySelector(".words").textContent.trim(), plane: !!r.querySelector(".plane svg"), joined: !!r.querySelector(".down") };
     }),
   );
   expect(
-    older.length === 4 &&
-      older.every((r) => /^\d\d:\d\d$/.test(r.time) && r.fits && r.high === 24) &&
+    older.length === 5 &&
+      older.every((r, i) => (i < 4 ? /^\d\d:\d\d$/ : /^\d+ \w+$/).test(r.time) && r.fits && r.high === 24 && r.plane === (i === 4) && r.joined === i < 4) &&
+      older[4].words.length > 0 &&
       /^Written$/.test(older[0].words) &&
       /^example\.org\/late · nothing new, \d+ \w+$/.test(older[1].words) &&
       /^Brief of \d+ \w+ · 2 facts$/.test(older[2].words) &&
       /^Research run 1 · \d+ \w+$/.test(older[3].words),
     `the list shows ${JSON.stringify(older)}`,
   );
+  await page.locator('.pane [aria-label="Research"] .told .page').click();
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent !== d, newestDate);
+  await until((h) => h.startsWith(document.querySelector(".pane .headline")?.textContent ?? "none"), older[4].words);
+  await press("t");
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d && !!document.querySelector('.pane [aria-label="Research"] .history .page'), newestDate);
   await page.locator('.pane [aria-label="Research"] .page', { hasText: "Brief of" }).click();
   await until((d) => document.querySelector(".today .step-day .date")?.textContent !== d, newestDate);
   await until(() => {
@@ -1704,6 +1710,95 @@ try {
   });
   expect((await page.locator('.today .tabs [data-tab="brief"]').getAttribute("aria-pressed")) === "true", "the story of the earlier brief is not shown in its list, Brief");
   expect(!(await page.evaluate(() => window.__calls.some((c) => c.name === "OpenReadPage" && String(c.args.at(-1)).startsWith("brief:")))), "a story of an earlier brief was opened in the browser");
+
+  say("Back, Escape and T bring back the story left for an earlier brief, in its list and its search and with what research did open, scrolled to where it was, as Tim asked on 27 December 2026, where T opened whichever story stood at the same place. The head of the pane says when that brief went out, the arrows keep the way back, and once back it is gone");
+  await until(() => !!document.querySelector(".pane .head .back"));
+  await page.locator(".pane .head .back").click();
+  // A low window, so the pane scrolls, and a list lower than the one story
+  // of this brief, so the list does too.
+  const wide = page.viewportSize();
+  await page.setViewportSize({ width: 1280, height: 420 });
+  const low = await page.addStyleTag({ content: ".today .rows { flex: none; height: 40px; }" });
+  const standing = () =>
+    page.evaluate(() => ({
+      date: document.querySelector(".today .step-day .date").textContent,
+      story: document.querySelector(".today .rows .row.open")?.dataset.id,
+      pane: document.querySelector(".pane .body").scrollTop,
+      list: document.querySelector(".today .rows").scrollTop,
+      log: document.querySelectorAll('.pane [aria-label="Research"] .history .row').length,
+      back: !!document.querySelector(".pane .head .back"),
+    }));
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d && !!document.querySelector('.pane [aria-label="Research"] .history .page'), newestDate);
+  await page.evaluate(() => {
+    const body = document.querySelector(".pane .body");
+    body.scrollTop = body.scrollHeight;
+    const list = document.querySelector(".today .rows");
+    list.scrollTop = list.scrollHeight;
+  });
+  const leftAt = await standing();
+  expect(leftAt.story === longAgo && leftAt.pane > 0 && leftAt.list > 0 && !leftAt.back, `Back came to ${JSON.stringify(leftAt)}, and the pane and the list have to scroll`);
+  for (const way of ["Back", "Escape", "t", "h, then Back"]) {
+    await page.locator('.pane [aria-label="Research"] .page', { hasText: "Brief of" }).click();
+    await until(() => !!document.querySelector(".pane .head .back"));
+    await settled();
+    // Another story of that brief, or another day, is no way back.
+    await press("j");
+    if (way.startsWith("h") && (await page.locator('[aria-label="The brief before"]').isEnabled())) await press("h");
+    if (way.endsWith("Back")) await page.locator(".pane .head .back").click();
+    else await page.keyboard.press(way);
+    await until((d) => document.querySelector(".today .step-day .date")?.textContent === d && !!document.querySelector('.pane [aria-label="Research"] .history .page'), newestDate);
+    const at = await standing();
+    expect(JSON.stringify(at) === JSON.stringify(leftAt), `${way} came back to ${JSON.stringify(at)}, left at ${JSON.stringify(leftAt)}`);
+  }
+  await low.evaluate((style) => style.remove());
+  await page.setViewportSize(wide);
+
+  say("Somebody the last brief tagged cannot be tagged again yet: the @ list names them with why, where Tim found on 27 December 2026 only a link to paste, their handle typed is red, and a click on it says why beside the name in the same red, as Tim asked the day after");
+  await press("t");
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, newestDate);
+  expect((await fetch(new URL("/brief/tagged/DefiLlama", url), { method: "POST" })).ok, "nobody could be tagged by the brief that went out");
+  await page.locator('.today .tabs [data-tab="queued"]').click();
+  const takenIn = await page.locator(".today .rows .row .headline").first().textContent();
+  await page.locator(".today .rows .row").first().click();
+  await until((h) => document.querySelector(".pane .headline")?.textContent === h, takenIn);
+  // Taken into the brief it is researched and drafted by itself. The Tags
+  // page reads the tags again, as Tim opened it.
+  await press("a");
+  await page.locator("nav button.nav", { hasText: "Tags" }).click();
+  await until(() => !!document.querySelector('[aria-label="Tags"] tbody tr'));
+  await page.locator("nav.pages button.nav").first().click();
+  await page.locator('.today .tabs [data-tab="brief"]').click();
+  await page.locator(".today .rows .row", { hasText: takenIn }).click();
+  await until(() => !!document.querySelector(".pane .card.on .blurb"));
+  await press("e");
+  await page.keyboard.press("Enter");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" @defi");
+  const resting = /DefiLlama\s*Not until \d+ \w+/;
+  await until(() => !!document.querySelector(".pane .card.on .pop[role=listbox] .said"));
+  expect(resting.test(await page.locator(".pane .card.on .pop").textContent()), `the list says ${await page.locator(".pane .card.on .pop").textContent()}`);
+  expect((await page.locator(".pane .card.on .pop [role=option]", { hasText: "DefiLlama" }).count()) === 0, "the list offers somebody the last brief tagged");
+  const over = await page.locator(".pane .card.on .pop .said .why").evaluate((el) => el.getBoundingClientRect().right - el.closest(".pop").getBoundingClientRect().right);
+  expect(over < 0, `why runs ${over} px out of the list`);
+  await page.keyboard.type("Llama");
+  await until(() => [...(CSS.highlights.get("tag-out") ?? [])].map((r) => r.toString()).join() === "@defiLlama");
+  await page.keyboard.press("Escape");
+  await until(() => !document.querySelector(".pane .pop"));
+  const redAt = await page.evaluate(() => {
+    const r = [...CSS.highlights.get("tag-out")][0].getClientRects()[0];
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  await page.mouse.click(redAt.x, redAt.y);
+  await until(() => !!document.querySelector(".pane .card.on .pop[role=menu]"));
+  expect(resting.test(await page.locator(".pane .card.on .pop").textContent()), `the menu of the red tag says ${await page.locator(".pane .card.on .pop").textContent()}`);
+  const beside = await page.locator(".pane .card.on .pop .head").evaluate((el) => {
+    const [who, why] = [el.querySelector(".who"), el.querySelector(".why")].map((s) => s.getBoundingClientRect());
+    return { gap: why.left - who.right, level: why.top === who.top, colour: getComputedStyle(el.querySelector(".why")).color, red: getComputedStyle(document.querySelector(".pane .card.on .blurb"), "::highlight(tag-out)").color };
+  });
+  expect(beside.gap === 8 && beside.level && beside.colour === beside.red, `why stands ${JSON.stringify(beside)} from the name`);
+  await page.keyboard.press("Escape");
+  await settled();
 
   // The one Publish refused on purpose, for the brief that changed, is
   // the walk's own doing, and so is the thread on X opened with no

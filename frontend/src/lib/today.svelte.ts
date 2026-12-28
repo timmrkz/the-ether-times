@@ -10,6 +10,11 @@ import { toasts } from "./toast.svelte";
 
 export type Act = "accept" | "takeIn" | "reject" | "remove" | "queue" | "reopen" | "undone" | "up" | "down";
 
+// A place Tim left by a click on an earlier brief in what research did:
+// the story, the brief and the list it was open in, what was searched
+// for, and how far down its pane and the list stood, see goTo.
+type Left = { brief: string; story: string; tab: Group; query: string; pane: number; list: number };
+
 class TodayState {
   // Today as every screen shows it: as the Go side last said it, said,
   // with what the hand typed since, by story, over it. So a word typed on
@@ -150,11 +155,37 @@ class TodayState {
     }
   }
 
+  // The places left by goTo, the latest last. Whatever way he comes back
+  // to a brief left like this, Back, Escape, T, the arrows or the
+  // calendar, the story he left opens, see follow, as Tim asked on 27
+  // December 2026: T opened the story that stood at the same place in the
+  // list, the right one only by chance.
+  left = $state.raw<Left[]>([]);
+  // The place come back to, until its story is in the pane: the list and
+  // the pane stand again where they stood, and the list of what research
+  // did is open again, as Tim asked the same day, see Today.svelte and
+  // Story.svelte.
+  returned = $state.raw<Left | null>(null);
+  // The list as it is drawn, whose place goTo keeps.
+  list = $state.raw<HTMLElement | null>(null);
+
+  // back goes to the place left last.
+  async back() {
+    const to = this.left.at(-1);
+    if (to) await this.go(to.brief);
+  }
+
   // goTo shows a story of the brief id, as a click on an earlier brief in
-  // what research read does. T brings back the newest.
-  async goTo(id: string, story: string) {
+  // what research read does, with the pane scrolled to pane. The whole brief of that day comes with
+  // it, and back brings back the place left, as Tim chose on the mockups
+  // of 27 December 2026.
+  async goTo(id: string, story: string, pane = 0) {
+    const from: Left = { brief: this.now?.brief ?? "", story: this.open ?? "", tab: this.tab, query: this.query, pane, list: this.list?.scrollTop ?? 0 };
     await this.go(id);
-    if (this.now?.brief !== id || !rowOf(this.now, story)) return;
+    if (this.now?.brief !== id) return;
+    // Kept too where the story is no more in that brief: he left all the same.
+    if (from.brief !== id) this.left = [...this.left, from];
+    if (!rowOf(this.now, story)) return;
     this.tab = "brief";
     // A search typed would leave its row out of the list.
     this.query = "";
@@ -278,9 +309,22 @@ class TodayState {
   // place to the story at the same place in the same list of the brief
   // now shown, or the last one of a shorter list, as Tim asked, 12
   // December 2026. A list with no story closes the story, see sameRow.
+  // A brief he left by goTo opens the story he left, with its list and
+  // its search, see left. The newest brief come to in any other way,
+  // opened by a Collect, ends the way back.
   private follow(before: Today | null, t: Today) {
-    if (!this.open) return;
-    const id = sameRow(before, t, this.open, this.tab, this.query);
+    const at = this.left.findLastIndex((p) => p.brief === t.brief);
+    const to = at < 0 ? null : this.left[at];
+    if (to) this.left = this.left.slice(0, at);
+    else if (!t.earlier) this.left = [];
+    this.returned = to && rowOf(t, to.story) ? to : null;
+    if (this.returned) {
+      // Where the story is now, since the app may have moved it meanwhile.
+      this.tab = groupOf(t, this.returned.story) ?? this.returned.tab;
+      this.query = this.returned.query;
+    }
+    if (!this.open && !this.returned) return;
+    const id = this.returned?.story ?? sameRow(before, t, this.open!, this.tab, this.query);
     // The story before belongs to the brief before, and drawn against the
     // brief now shown it would lose its row, so the pane stands empty
     // until the story at its place has come.

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"ethertimes/internal/brief"
 	"ethertimes/internal/collect"
 	istore "ethertimes/internal/store"
 )
@@ -123,6 +124,49 @@ func TestTagsSuggestTheAccountsMetInTheBriefsStories(t *testing.T) {
 	}
 	if got, want := strings.Join(acts, " "), "false>true false>true false>true true>false"; got != want {
 		t.Errorf("the log's tag lines, before>after, are %q, want %q", got, want)
+	}
+}
+
+// A tag a brief sent four days ago says when, and when it may be tagged
+// again, which Today says at the tag: Tim saw DefiLlama red and not why,
+// 27 December 2026. One tagged ten days ago is free and says no such day.
+func TestATagSaysWhenItMayBeTaggedAgain(t *testing.T) {
+	s := &EtherTimes{store: memoryStore(), kinds: collect.Readers(http.DefaultClient)}
+	now := s.store.data.Now()
+	b, err := s.store.data.OpenBrief(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, link := range []string{"https://x.com/DefiLlama", "https://x.com/aave"} {
+		if _, err := s.AddTag(link, "", false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		days int
+		free bool
+	}{{4, false}, {10, true}} {
+		sent := now.AddDate(0, 0, -c.days)
+		if err := s.store.data.UpdateBrief(b.ID, func(b *istore.Brief) error {
+			b.Step, b.SendAt, b.Sent = istore.StepSent, sent, &istore.Email{Tags: []string{"defillama"}}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		page, err := s.Tags()
+		if err != nil || len(page.Tags) != 2 {
+			t.Fatalf("tags %+v, %v", page.Tags, err)
+		}
+		llama, aave := page.Tags[0], page.Tags[1]
+		if llama.Free != c.free || llama.Tagged == nil || !llama.Tagged.Equal(sent) {
+			t.Errorf("tagged %d days ago: %+v", c.days, llama)
+		}
+		if c.free && llama.Again != nil || !c.free && (llama.Again == nil || !llama.Again.Equal(brief.TagsAgain(s.store.data, sent))) {
+			t.Errorf("tagged %d days ago, free again at %v", c.days, llama.Again)
+		}
+		if !aave.Free || aave.Tagged != nil || aave.Again != nil {
+			t.Errorf("never tagged: %+v", aave)
+		}
 	}
 }
 

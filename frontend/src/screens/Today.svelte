@@ -63,10 +63,16 @@
     () => page?.querySelector<HTMLElement>(".rows"),
     () => `${t?.brief}/${today.tab}`,
   );
+  // Come back to from an earlier brief, the list stands where he left it,
+  // once its rows are drawn, see TodayState's returned.
+  $effect(() => {
+    if (today.returned && today.list) today.list.scrollTop = today.returned.list;
+  });
   // What Today shows, for the app's log, see lib/shows.ts.
   $effect(() => shows("brief", t?.brief || "none"));
   $effect(() => shows("tab", today.tab));
   $effect(() => shows("story", today.open ?? "none"));
+  $effect(() => shows("way back", today.left.length ? `to story ${today.left.at(-1)!.story} of ${today.left.at(-1)!.brief}` : "none"));
   $effect(() => shows("preview", today.previewing ? "open" : "closed"));
   // The stories the language model works on now, and what each tab shows
   // of that work, see lib/today.ts.
@@ -289,7 +295,8 @@
       }
       case "newest":
         // T goes to today's brief, the newest, as Today in the sidebar
-        // does, which Tim asked for on 12 December 2026.
+        // does, which Tim asked for on 12 December 2026, and to the story
+        // left there for an earlier brief, see TodayState's left.
         if (!t?.earlier) return;
         void today.go("");
         break;
@@ -377,10 +384,13 @@
         // While one kind is shown, Escape shows every kind again and
         // keeps the words typed, as it does on Sources, and the next one
         // puts away what is open, but no story whose note is still being
-        // written down, since its words would be lost.
+        // written down, since its words would be lost. On an earlier brief
+        // opened from what research did it goes back to the story left.
         if (kind) today.query = withKind(today.query, kind);
         else if (today.previewing) today.preview(false);
-        else if (id && !pane?.talking()) today.close();
+        else if (pane?.talking()) return;
+        else if (today.left.length > 0) void today.back();
+        else if (id) today.close();
         else return;
         break;
     }
@@ -578,7 +588,7 @@
         />
       {/if}
     {:else}
-      <div class="rows" class:one-kind={!!kind} class:sorting={!!drag?.moved} data-private onscroll={(e) => {
+      <div class="rows" bind:this={today.list} class:one-kind={!!kind} class:sorting={!!drag?.moved} data-private onscroll={(e) => {
         under = e.currentTarget.scrollTop > 0;
         onMark = null;
       }}>

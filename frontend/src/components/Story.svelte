@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import { api, errorText, type StoryRow } from "../lib/api";
-  import { findingWords, paneChecks } from "../lib/brief";
+  import { findingWords, paneChecks, wentWords } from "../lib/brief";
   import { today } from "../lib/today.svelte";
   import { collecting } from "../lib/collecting.svelte";
   import { busyIn, firstLine, inLine, rowOf, sourceNames, takesDone, unsent, workOn } from "../lib/today";
@@ -148,6 +148,13 @@
   // links of its note, so the info mark says so only where it can.
   const merges = $derived(!readOnly && !row?.own);
   let line = $state<HTMLElement>();
+  // What scrolls under the head, whose place the way back keeps, see
+  // TodayState's left.
+  let body = $state<HTMLElement>();
+  onMount(() => {
+    if (body && today.returned?.story === id) body.scrollTop = today.returned.pane;
+    today.returned = null;
+  });
   type Pill = { n: number; front: boolean; out: boolean };
   const pillDrag = new Drag<Pill>({
     lifts: ({ n }) => n > 0 && sorts,
@@ -335,6 +342,13 @@
 </script>
 
 <div class="head">
+  {#if today.left.length > 0}
+    <!-- The way back from a story of an earlier brief, opened from what
+         research did, as Tim chose on 27 December 2026. Escape and T do
+         the same. -->
+    <button class="back" data-log="Back" onclick={() => today.back()}><Icon name="back-list" size={14} /><span class="word">Back</span></button>
+    {#if today.now?.went}<span class="went">{wentWords(today.now.step, today.now.sent_at, new Date())}</span>{/if}
+  {/if}
   {#if row && (!readOnly || unsent(row))}
     <button
       class:on={row.queued}
@@ -396,7 +410,7 @@
     <Icon name="close" />
   </button>
 </div>
-<div class="body">
+<div class="body" bind:this={body}>
   {#if items.length > 0}
     <p class="sources" aria-label="Sources" bind:this={line}>
       {#if fixing}
@@ -550,6 +564,7 @@
     <ResearchLine
       story={id}
       research={story.research}
+      scroller={body}
       now={{ researching, place, drafting: researchDrafts, live: today.liveRun(id) }}
     />
   {/if}
@@ -594,9 +609,18 @@
     gap: 6px;
   }
 
-  .head > button:not(.done, .close) > :global(svg),
+  .head > button:not(.done, .back, .close) > :global(svg),
   .head > button > .place {
     display: none;
+  }
+
+  /* When the earlier brief went out, beside the way back from it. */
+  .went {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--muted);
   }
 
   /* The place in line, in the square of Research, a size smaller for two

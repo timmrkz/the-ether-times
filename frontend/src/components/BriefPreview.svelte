@@ -319,7 +319,7 @@
     if (!frame || !mail) return;
     const known = tagOf(tags.kept, handle);
     const onX = /^https:\/\/x\.com\//.test(link);
-    const tag: TagRow = known ?? { id: 0, name: `@${handle}`, x: onX ? handle : "", farcaster: onX ? "" : handle, handle, link, tagged: null, free: false, from: "", met: "" };
+    const tag: TagRow = known ?? { id: 0, name: `@${handle}`, x: onX ? handle : "", farcaster: onX ? "" : handle, handle, link, tagged: null, free: false, again: null, from: "", met: "" };
     const story = today.readOnly ? "" : (preview.now?.tags?.find((t) => handleKey(t.handle) === handleKey(handle))?.story ?? "");
     const box = mail.getBoundingClientRect();
     const at = frame.getBoundingClientRect();
@@ -611,7 +611,9 @@
   </div>
   {#if p && faces}
     <div class="mail" bind:this={mail}>
-      <iframe bind:this={frame} class="email" title="The email" sandbox="allow-scripts" srcdoc={page}></iframe>
+      <!-- Named by its aria-label, never a title, whose tooltip macOS opens over the words of the email. -->
+      <!-- svelte-ignore a11y_missing_attribute -->
+      <iframe bind:this={frame} class="email" aria-label="The email" sandbox="allow-scripts" srcdoc={page}></iframe>
       {#if tagMenu}
         {@const m = tagMenu}
         <TagPop

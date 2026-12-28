@@ -180,6 +180,17 @@ func sumOf(points [][]float32, centre []float64, by float64) []float64 {
 	return sum
 }
 
+// FromTheMiddle says how close any two of points lie as seen from the middle of
+// them all, from -1 to 1, for texts of one trade, see middleOf.
+func FromTheMiddle(points [][]float32) func(i, j int) float64 {
+	centre := sumOf(points, nil, 1/float64(len(points)))
+	at := make([][]float64, len(points))
+	for i := range points {
+		at[i] = unit(sumOf(points[i:i+1], centre, 1))
+	}
+	return func(i, j int) float64 { return dot(at[i], at[j]) }
+}
+
 // dot is how close two points of unit length are.
 func dot(a, b []float64) float64 {
 	sum := 0.0

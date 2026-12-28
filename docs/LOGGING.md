@@ -172,9 +172,10 @@ chosen in Settings:
    the app does acts of its own after a Collect.
 4. **What is on screen.** The page, the brief, the tab, the story open,
    the preview, a box that asks, the calendar, the runs of research
-   opened, the column a table is sorted by, and what Publish and Write
-   are turned to are a line each time one changes, `shows:`, see
-   `frontend/src/lib/shows.ts`.
+   opened, the column a table is sorted by, what Publish and Write are
+   turned to, a tag a draft may not use now, with why, and the story Back
+   leads to from an earlier brief are a line each time one changes,
+   `shows:`, see `frontend/src/lib/shows.ts`.
 
 So a press followed by none of 2 to 4 changed nothing, and stands out.
 Four things have no line of their own, and their press says enough: a
@@ -295,7 +296,9 @@ What the steps are, each inside the one before it:
 - **research**, `by` a press, a story taken in, the app or a relaunch: wait
   in line with the `place`, read the earlier briefs, read the numbers, each
   turn with the pages read and noted, look through what was read, look for the
-  place that would know, search for an open question, join the facts, draft.
+  place that would know, search for an open question, join the facts, draft,
+  find what the story goes on from. For each story of an earlier brief it found
+  the log has a line, with `told_in`, its brief, and `told_as`, its ID.
 - **write**, **polish** and **check the user's words**: read a page, write
   the drafts, check the facts.
 - **find sources**, `after` a collection or not, then begun once its turn
