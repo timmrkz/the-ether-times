@@ -47,7 +47,7 @@ func LentOf(items []store.Item, found *store.Research, note string, linked []sto
 	addStems(l.own, note)
 	// Who moved a data story's number is the app's own finding on that very
 	// number, though a page on another names the same app.
-	addStems(l.own, found.Course+"\n"+found.Who)
+	addStems(l.own, found.Course+"\n"+found.Who+"\n"+found.OnChain)
 	for _, it := range items {
 		addStems(l.own, it.Title+"\n"+it.Text)
 		linked = append(slices.Clip(linked), it.Linked...)

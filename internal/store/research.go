@@ -38,6 +38,12 @@ type Research struct {
 	// what there was to see where nobody worth naming did, for the user alone.
 	Who    string `json:"who,omitempty"`
 	Nobody string `json:"nobody,omitempty"`
+	// OnChain is what the chain itself says of the transactions and the
+	// addresses a story names, a line for each, in sentences the app wrote,
+	// never the model, see data.OnChain. Empty where the story names none, or
+	// where the chain gave no whole answer: it never says that something was
+	// not found.
+	OnChain string `json:"on_chain,omitempty"`
 	// Happened is the day the story's news happened and the page that says
 	// so, kept only where it was old as research read it, see FreshDays: a
 	// post may tell a hack of January as if it were today's. nil for any

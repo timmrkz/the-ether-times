@@ -1,0 +1,123 @@
+# What a story names is read on the chain
+
+28 December 2026.
+
+## The problem
+
+Once the app could say who made a chain's number jump, see
+[a data story reads what moved its number](2026-12-20-a-data-story-reads-what-moved-its-number.md),
+the user asked to "apply the lessons to all stories. So we can make all
+stories better together." The lesson was that one fact read at its origin,
+handed to the drafting by itself, reached every draft, 16 of 16, where the
+same fact among thirty of pages reached none.
+
+A news story has an origin too, wherever it names one. Of the stories of ten
+days about ten name an address or a transaction of Ethereum, or link one on an
+explorer, and nothing read them:
+
+- A post had the money of a theft go to an address. The drafts had about $100
+  million arrive there. The chain has $2.6 million, sent on within a day.
+- A headline told of $85.6 million stolen. The two addresses the story names
+  got $3.9 million.
+- A post told of a hack as news and linked its transaction, which was a year
+  old.
+
+And of the five data stories of 28 December one was a fund's rank among the
+fees, which is what its holders earn on what they hold. What had happened,
+that one buyer had put half a billion dollars into it in a month, was in no
+draft.
+
+## Five simulations
+
+### 1. A page like any other
+
+The principle is that research reads pages. `data` makes a page of the
+transaction, `Behind.Pages`, and the model takes facts from it. Nothing new
+crosses a boundary. It costs an ask of the model for each, and what it finds is
+one fact among thirty: BUIDL's own growth was such a fact, of 31, and no draft
+used it.
+
+### 2. The model asks for it
+
+The principle is that whoever needs a fact asks for it. The plan of a turn gets
+a tool, "read this address". The next kind of lookup is one more tool. The
+model has to see that an address is worth it, which it did not in ten days, and
+`internal/research/` lets no model pick a tool.
+
+### 3. Only the check reads it
+
+The principle is that the chain is there to catch what is wrong. The fact check
+gets it and the drafting does not. That marks a wrong sentence red and writes
+no better one, and the user has said a brief of red sentences is an hour of
+their own work.
+
+### 4. The source reads it at Collect
+
+The principle is that an item is whole when it comes in. Each post is given its
+transactions as it is collected. The judge would see them too. It asks free
+nodes about 300 items a day to use ten, and a story typed in by hand, or a note
+with an address in it, never gets any.
+
+### 5. Read beside the pages, told by itself
+
+The principle is that what is read at the origin is no page. `data.OnChain`
+takes a story's items and its note, finds what they name in code, reads it and
+gives back sentences. Research asks it as the run begins, keeps it on the
+story as `Research.OnChain`, and `internal/stories/` puts it before the
+drafting and the check, as it does `Who`. It costs a field.
+
+## What converges
+
+In all but the third what a story names is found by code, from its links and
+its words, never by the model. In 3, 4 and 5 what the chain says is no fact of
+a page, so it is not weighed against pages. Only 1 and 2 need the model to read
+it. Only 4 leaves research.
+
+## The decision
+
+The fifth, in the layers there are:
+
+```
+internal/stories/    Research.OnChain before the drafting and the check,
+                     each draft one of its lines
+internal/research/   Run.OnChain, asked beside the pages, kept for the story
+internal/sources/data/
+    named.go         what a story names, read on Ethereum
+    fund.go          who bought into a fund, from the breakdown of its fees
+```
+
+- `handlesOf` finds transactions and addresses, from links to an explorer and
+  from the words. One on another chain is left out, by its explorer or the word
+  before it.
+- Of a transaction it says when it was made and which coins went to whom, with
+  their worth that day by DefiLlama. Of an address, which coins came and went
+  from three weeks before the news, and to whom the most of them went on.
+- A fund's buyers go the way there is, `Behind.Who`, since they are who moved a
+  number. `fund` reads every transfer of the fund's coin over the finding's
+  days, takes each account's balance, and finds a buyer's name where one of the
+  investors DefiLlama lists holds that much more.
+- What was not read is never told as not there. A transaction or an address the
+  chain gave no answer for says nothing, and one without a coin the story speaks
+  of says nothing either: a link in the foot of a post is not its news.
+- A coin nobody prices is told with no worth, and one worth under $1,000 is left
+  out, since any address written about is sent worthless ones.
+
+## What follows
+
+- On ten past stories of 8 to 28 December, tried from the cloud, it says what
+  happened on five and nothing on the other five, where nothing named was the
+  news. It took 5 to 25 seconds, beside pages that take minutes, and is held to
+  45.
+- Of three funds, BUIDL and USTB have their buyers named, one of them Grove
+  Finance, with what each held before and after, in 5 to 12 seconds. Of Midas
+  it says that its size did not make the change, one day did.
+- It asks two more public nodes, no key, a few dozen calls a story at most. A
+  node of the two gives about a quarter of its calls no answer at all, so a call
+  is given four seconds and asked again.
+- ETH an address got is not counted, since a node lists only the transfers of
+  coins. What a transaction sent in ETH is.
+- An address on another chain, a name such as `vitalik.eth`, and one only a page
+  names are not read.
+- Fees of a trading app still have no origin. That needs the trade.
+- It is wrong if the drafts of stories that name something are no truer for it,
+  or if a line of it is told where it was not the news.

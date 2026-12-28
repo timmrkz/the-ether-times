@@ -2,6 +2,7 @@ package data
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"testing"
 	"time"
@@ -54,7 +55,7 @@ func TestAFindingIsReadWithTheDayThatMadeIt(t *testing.T) {
 		{"one day of a row of a list", "fees-list//Titan Builder", "https://defillama.com/fees/chain/ethereum",
 			"Titan Builder up 236 % in a week in fees paid on Ethereum, far from the rest of the top 20",
 			time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC),
-			map[string]string{protocolAddress("fees", "titan-builder"): "llama-summary-titan-builder.json"},
+			map[string]string{splitAddress("fees", "titan-builder"): "llama-summary-titan-builder.json"},
 			"One day made most of this rise: 18 December 2026, with $3.63 million, against $240k on a usual day of the four weeks before. With a usual day in its place it would be a rise of 51 %."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -68,6 +69,9 @@ func TestAFindingIsReadWithTheDayThatMadeIt(t *testing.T) {
 				b, err := testdata.ReadFile("testdata/" + name)
 				if err != nil {
 					t.Error(err)
+				}
+				if address == splitAddress("fees", "titan-builder") {
+					b = splitOf(t, b)
 				}
 				return 0, string(b), true
 			}
@@ -88,30 +92,52 @@ func TestAFindingIsReadWithTheDayThatMadeIt(t *testing.T) {
 	}
 }
 
+// splitOf is a recorded summary as DefiLlama gives it by the chain: its days
+// as Ethereum's, and ten times as much on Base.
+func splitOf(t *testing.T, b []byte) []byte {
+	t.Helper()
+	var s map[string]any
+	if err := json.Unmarshal(b, &s); err != nil {
+		t.Fatal(err)
+	}
+	var days []any
+	for _, d := range s["totalDataChart"].([]any) {
+		at, x := d.([]any)[0], d.([]any)[1].(float64)
+		days = append(days, []any{at, map[string]any{"Ethereum": map[string]any{"One": x}, "Base": map[string]any{"One": 10 * x}}})
+	}
+	s["totalDataChartBreakdown"] = days
+	out, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
 // A row of a list of DefiLlama is read as its protocol, by the slug
 // DefiLlama makes of its name, and has a course only where the title says
-// how much it moved and the protocol runs on Ethereum alone, since its
-// days are of every chain. A row of kinds is
+// how much it moved, by its days on Ethereum. A row of kinds is
 // read otherwise, see TestAKindOfDEXIsReadWithTheDEXThatMovedIt.
 func TestARowOfAListIsReadAsItsProtocol(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name, place, title, address, answer string
-		pages                               int
+		name, place, title, address, split, answer string
+		pages                                      int
 	}{
-		{"on more chains", "fees-list//Aave V3", "Aave V3 up 40 % in a week in fees paid on Ethereum", protocolAddress("fees", "aave-v3"), `{"displayName":"Aave V3","chains":["Ethereum","Base"],"totalDataChart":[[1798070400,5]]}`, 1},
-		{"a place taken", "dexs-kind/Prop AMM/Goliath AMM", "Goliath AMM climbs to 3rd in Prop AMM volume on Ethereum, from 7th", protocolAddress("dexs", "goliath-amm"), `{"displayName":"Goliath AMM","chains":["Ethereum"],"totalDataChart":[[1798070400,5]]}`, 1},
-		{"no slug", "fees-list//../../x", "x up 40 % in a week in fees paid on Ethereum", "", "", 0},
+		{"no days by the chain", "fees-list//Aave V3", "Aave V3 up 40 % in a week in fees paid on Ethereum", protocolAddress("fees", "aave-v3"), splitAddress("fees", "aave-v3"), `{"displayName":"Aave V3","chains":["Ethereum","Base"],"totalDataChart":[[1798070400,5]]}`, 1},
+		{"a place taken", "dexs-kind/Prop AMM/Goliath AMM", "Goliath AMM climbs to 3rd in Prop AMM volume on Ethereum, from 7th", protocolAddress("dexs", "goliath-amm"), "", `{"displayName":"Goliath AMM","chains":["Ethereum"],"totalDataChart":[[1798070400,5]]}`, 1},
+		{"no slug", "fees-list//../../x", "x up 40 % in a week in fees paid on Ethereum", "", "", "", 0},
 	} {
 		a := serve(t)
-		a.instead = func(address string) (int, string, bool) { return 0, tc.answer, address == tc.address }
+		a.instead = func(address string) (int, string, bool) {
+			return 0, tc.answer, address == tc.address || address == tc.split
+		}
 		got := Breakdown(context.Background(), breakdownClient(a), store.Item{Kind: "finding", Place: tc.place, URL: "https://defillama.com/fees/chain/ethereum", Title: tc.title, At: courseDay})
 		if len(got.Pages) != tc.pages || got.Course.Shape != "" {
 			t.Errorf("%s: %d pages and the course %q, want %d and none", tc.name, len(got.Pages), got.Course.Shape, tc.pages)
 		}
 		for _, address := range a.asked {
-			if address != tc.address {
-				t.Errorf("%s: asked %s, want nothing but %q", tc.name, address, tc.address)
+			if address != tc.address && address != tc.split {
+				t.Errorf("%s: asked %s, want nothing but %q and %q", tc.name, address, tc.address, tc.split)
 			}
 		}
 	}

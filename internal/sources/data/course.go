@@ -128,7 +128,12 @@ func courseOf(fetch func(address string) ([]byte, error), host, kind, subject st
 	if err != nil {
 		return Course{}
 	}
-	flow := Daily(points, k.unit)
+	return courseOfDays(Daily(points, k.unit), it)
+}
+
+// courseOfDays is courseOf for a flow whose days are read.
+func courseOfDays(flow store.Series, it store.Item) Course {
+	days := movedDays(it)
 	at, ok := endOf(flow, it, days, true)
 	if !ok {
 		return Course{}

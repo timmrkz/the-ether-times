@@ -86,6 +86,10 @@ func PagedOf(items []store.Item, found *store.Research, note string, linked []st
 		}
 		t.linked(it.Linked)
 	}
+	if found != nil {
+		// Read on the chain, of what the story itself names.
+		t.add("", found.OnChain)
+	}
 	for _, f := range facts {
 		for _, link := range append([]string{f.Page}, f.Also...) {
 			t.add(link, f.Before+"\n"+f.Quote+"\n"+f.Says)

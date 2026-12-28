@@ -35,6 +35,7 @@ func ResearchFile(res *store.Research) string {
 	if is := res.Is; is != nil {
 		fmt.Fprintf(&w, "What %s is, as %s: %q\n", is.Name, isFrom(is), is.Words)
 	}
+	w.WriteString(onChainText(res))
 	// What answers the user's note stands first, under the question it
 	// answers: the drafts read their note at the end and the facts in one
 	// list, and nothing said which of 30 belonged together.
@@ -588,18 +589,43 @@ func whoText(s store.Story) string {
 	return ""
 }
 
+// onChainText is what the chain says of what the story names, see
+// store.Research.OnChain, for the drafting and the fact check, which take it
+// over what a post says of the same money: a post of 28 December 2026 had $16
+// million go to an address that got $2.6 million.
+func onChainText(res *store.Research) string {
+	if res.OnChain == "" {
+		return ""
+	}
+	return "What the chain itself says of what the story names, read there by the app, so it is surer than what any page says of it. Of an address it says which coins came and went since three weeks before the news, and not ETH itself. Addresses are cut short, and days are of UTC:\n" + res.OnChain + "\n"
+}
+
+// readOnChain is onChainText as bridges, one for each thing the story names, so
+// a draft is given one to tell.
+func readOnChain(s store.Story) []store.Bridge {
+	if found := s.Found(); found != nil {
+		return linesOf(found.OnChain)
+	}
+	return nil
+}
+
+// linesOf is each line of text as a bridge.
+func linesOf(text string) []store.Bridge {
+	var out []store.Bridge
+	for line := range strings.Lines(text) {
+		out = append(out, store.Bridge{Words: strings.TrimSpace(line)})
+	}
+	return out
+}
+
 // movers is whoText as bridges, one for each who moved the number, so a draft
 // is given one to tell, see moverRule.
 func movers(s store.Story) []store.Bridge {
 	found := s.Found()
-	if found == nil || found.Who == "" {
+	if found == nil {
 		return nil
 	}
-	var out []store.Bridge
-	for line := range strings.Lines(found.Who) {
-		out = append(out, store.Bridge{Words: strings.TrimSpace(line)})
-	}
-	return out
+	return linesOf(found.Who)
 }
 
 // whoRule is how the drafts of a data story name who moved its number, see

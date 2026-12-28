@@ -770,3 +770,37 @@ func TestNotFoundIsSaidOnlyWhereNothingWas(t *testing.T) {
 		t.Errorf("the drafts read\n%s\nwant Not found for who got in alone", file)
 	}
 }
+
+// What the chain says of what a story names stands before the drafting and the
+// fact check, and each draft is given one line of it to tell, after the reason.
+// A post of 28 December 2026 had $16 million go to an address that got $2.6
+// million, and nothing said so.
+func TestADraftIsWrittenFromWhatTheChainSays(t *testing.T) {
+	t.Parallel()
+	const first, second = "On Ethereum the address 0xa507…86b1, which the story names, received 2.62 million DAI.", "On Ethereum the transaction 0x50c6…61e1, which the story names, was made on 18 December 2026."
+	reason := store.Bridge{Words: "A key was stolen, so the money moved.", Page: "https://a.example", Reason: true, Fact: 1}
+	items := map[string]store.Item{"n": {ID: "n", Kind: "post", Title: "$16M moved to one address"}}
+	for name, c := range map[string]struct {
+		bridges []store.Bridge
+		tells   []string
+	}{
+		"alone":            {nil, []string{first, second}},
+		"after the reason": {[]store.Bridge{reason}, []string{reason.Words, first, second}},
+	} {
+		s := store.Story{ID: "n", Items: []string{"n"}, Headline: items["n"].Title, Research: &store.Research{OnChain: first + "\n" + second, Bridges: c.bridges, Facts: []store.Fact{{ID: 1, Quote: "A key was stolen.", Page: "https://a.example"}}}}
+		draft := DraftAsk(s, "Brief.", "Style.", "", Angles[:len(c.tells)], 50, time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC), items, nil, "", nil).User
+		check := BackedCheck(s, nil, items, nil, "", nil).lookAsk().User
+		if text := onChainText(s.Research); !strings.Contains(draft, text) || !strings.Contains(check, text) {
+			t.Errorf("%s: the drafting reads it %v and the check %v", name, strings.Contains(draft, text), strings.Contains(check, text))
+		}
+		last := 0
+		for _, words := range c.tells {
+			// The drafts' angles stand last.
+			at := strings.LastIndex(draft, words)
+			if at <= last {
+				t.Errorf("%s: %q is not given a draft in its turn:\n%s", name, words, draft)
+			}
+			last = at
+		}
+	}
+}

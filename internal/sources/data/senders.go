@@ -569,6 +569,8 @@ const (
 	sendersNoAnswer  = "no answer"
 	sendersFewRead   = "too few read"
 	sendersOtherwise = "moved otherwise"
+	// sendersNobody is a fund whose size many small buyers made, see fundOf.
+	sendersNobody = "nobody large"
 	// sendersHour is said after either of the first two where the page is from
 	// the hour the change began.
 	sendersHour = ", from the hour it began"

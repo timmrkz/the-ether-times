@@ -131,11 +131,15 @@ func Breakdown(ctx context.Context, client *http.Client, it store.Item) Behind {
 	var course Course
 	var got looked
 	var sent sendersSaid
-	var how string
+	var how, fundHow string
+	var fund fundSaid
 	// The days are asked for beside the pages, so research waits for the
 	// slowest answer and not for one more.
 	atOnce(func() {
-		if rest == "" && (!row || rowMoved(it) && onlyOnEthereum(fetch, kind, subject)) {
+		switch {
+		case row && rowMoved(it):
+			course = rowCourse(fetch, kind, subject, it)
+		case rest == "" && !row:
 			course = courseOf(fetch, host, kind, subject, it)
 		}
 		// The course says on which day the number moved, so whose blocks
@@ -147,11 +151,15 @@ func Breakdown(ctx context.Context, client *http.Client, it store.Item) Behind {
 		if subject != "" {
 			got = behindOf(ctx, client, fetch, most, host, kind, subject, it)
 		}
+		if host == "defillama.com" {
+			fund, fundHow = fundOf(ctx, client, fetch, most, kind, subject, it)
+		}
 	})
 	if too := sameDay(got.chains, got.chain, course); too != "" {
 		course.Text = strings.TrimSpace(course.Text + " " + too)
 	}
-	return Behind{Course: course, Project: got.project, Pages: append(page(sent.page, sent.page.Text != ""), got.pages...), Senders: how, Who: sent.who, Nobody: sent.nobody}
+	course.Text = strings.TrimSpace(course.Text + " " + fund.size)
+	return Behind{Course: course, Project: got.project, Pages: append(page(sent.page, sent.page.Text != ""), got.pages...), Senders: cmp.Or(how, fundHow), Who: cmp.Or(sent.who, fund.who), Nobody: sent.nobody}
 }
 
 // protocolOfRow is the finding of one row of a list of DefiLlama as one
@@ -187,15 +195,23 @@ func rowMoved(it store.Item) bool {
 	return false
 }
 
-// onlyOnEthereum says a protocol runs on Ethereum alone, so that its days,
-// which are of every chain, are those of the row in a list of Ethereum.
-func onlyOnEthereum(fetch func(string) ([]byte, error), kind, subject string) bool {
-	body, err := fetch(summaryOf(kind, subject))
-	if err != nil {
-		return false
+// rowCourse is the course of a protocol's number in a list of Ethereum, by
+// its days on Ethereum alone, as DefiLlama has them for each chain: those of
+// Midas are of six, and of its 244 % of 28 December 2026 one day had made most.
+func rowCourse(fetch func(string) ([]byte, error), kind, subject string, it store.Item) Course {
+	list := "fees"
+	if kind == "protocol-volume" {
+		list = "dexs"
 	}
-	var s llamaSummary
-	return json.Unmarshal(body, &s) == nil && len(s.Chains) == 1 && s.Chains[0] == "Ethereum"
+	body, err := fetch(splitAddress(list, subject))
+	if err != nil {
+		return Course{}
+	}
+	s, err := parseSplit(body, []string{"Ethereum"})
+	if err != nil {
+		return Course{}
+	}
+	return courseOfDays(Daily(s.days, USD), it)
 }
 
 // summaryOf is the address of what DefiLlama says of a protocol, for a

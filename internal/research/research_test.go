@@ -3060,3 +3060,36 @@ func TestTheAccountOfADataStorysProtocolIsKept(t *testing.T) {
 		}
 	}
 }
+
+// What a story names is asked of the chain once a run, beside its pages, with
+// the user's note, and kept for the drafting. A run whose chain could not be read
+// keeps what an earlier one was told, and one that read it and found nothing
+// takes it away.
+func TestWhatAStoryNamesIsAskedOfTheChain(t *testing.T) {
+	t.Parallel()
+	const before, now = "The address 0xa507…86b1 received 1 million DAI.", "The address 0xa507…86b1 received 2.62 million DAI."
+	for _, c := range []struct {
+		name, said, how, want string
+	}{
+		{"read", now, data.OnChainRead, now},
+		{"nothing worth telling", "", data.OnChainRead, ""},
+		{"names nothing now", "", "", ""},
+		{"not read", "", "the node gave no answer", before},
+	} {
+		s, items := story()
+		s.Note, s.Research = "Who got it?", &store.Research{OnChain: before}
+		var asked []string
+		run := Run{Model: (&model{plan: noPlan, narrow: keepAll, note: func(string) string { return `{"facts":[],"links":[],"note":"a page"}` }}).ask, Questions: []string{"Why?"}, Now: func() time.Time { return day }, Read: pages{}.read,
+			OnChain: func(_ context.Context, of []store.Item, note string) (string, string) {
+				asked = append(asked, of[0].ID+" "+note)
+				return c.said, c.how
+			}}
+		res, counts, err := run.Research(context.Background(), s, items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.OnChain != c.want || counts.OnChain != c.how || !slices.Equal(asked, []string{"a Who got it?"}) {
+			t.Errorf("%s: kept %q, ended %q, asked %q, want %q kept", c.name, res.OnChain, counts.OnChain, asked, c.want)
+		}
+	}
+}
