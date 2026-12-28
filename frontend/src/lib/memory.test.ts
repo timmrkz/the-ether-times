@@ -19,11 +19,15 @@ const fresh: Memory = {
 };
 
 describe("the memory in the Laboratory", () => {
-  test("says what an answer did, what the app had guessed and what led it there", () => {
+  test("says what an answer did, what the app had guessed, whether the two agree and what led it there", () => {
     const said = (you: number, app: number, of: Partial<MemorySaid> = {}) => lastSaid({ key: "a/b", you, app, by: "", kept_out: "", ...of });
-    expect(said(NO, YES)).toBe("You said No, so a story more like the later one is kept out. The app had guessed Yes.");
-    expect(said(YES, YES, { by: "The vote" })).toBe("You said Yes, so the two are linked. The app had guessed Yes too, by way of “The vote”.");
-    expect(said(YES, NO, { kept_out: "A new name" })).toBe("You said Yes, so the two are linked. The app had guessed No, since it is closer to “A new name”, which you kept out.");
+    expect(said(NO, YES)).toEqual({ did: "You said No, so a story more like the later one is kept out.", guessed: "The app had guessed Yes.", same: false });
+    expect(said(YES, YES, { by: "The vote" })).toEqual({ did: "You said Yes, so the two are linked.", guessed: "The app had guessed Yes too, by way of “The vote”.", same: true });
+    expect(said(YES, NO, { kept_out: "A new name" })).toEqual({
+      did: "You said Yes, so the two are linked.",
+      guessed: "The app had guessed No, since it is closer to “A new name”, which you kept out.",
+      same: false,
+    });
   });
 
   test("says why there is nothing to answer", () => {

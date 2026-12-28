@@ -66,8 +66,9 @@
   {/if}
   {#if now.last}
     {@const last = now.last}
+    {@const said = lastSaid(last)}
     <div class="last">
-      <span class="muted" data-private>{lastSaid(last)}</span>
+      <span class="muted" data-private>{said.did} <span class="guess" class:same={said.same}>{said.guessed}</span></span>
       <button onclick={() => void memory.say(last.key, 0)}>Undo</button>
     </div>
   {/if}
@@ -139,6 +140,15 @@
   .card p {
     font-size: var(--size-l);
     line-height: 24px;
+  }
+
+  .guess {
+    color: var(--err);
+    font-weight: 600;
+  }
+
+  .guess.same {
+    color: var(--ok);
   }
 
   .verdict {

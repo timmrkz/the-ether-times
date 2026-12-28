@@ -19,12 +19,15 @@ export const NO = 2;
 const word = (n: number) => (n === YES ? "Yes" : "No");
 const many = (n: number, one: string, more = one + "s") => `${n} ${n === 1 ? one : more}`;
 
-// What the answer given last did, what the app had guessed before it, and what
-// led it there where that was not the two stories themselves.
-export function lastSaid({ you, app, by, kept_out }: MemorySaid): string {
+// What the answer given last did, and what the app had guessed before it, with
+// what led it there where that was not the two stories themselves. The page
+// shows the guess green where the two agree and red where they do not, as the
+// user asked on 28 December 2026.
+export function lastSaid({ you, app, by, kept_out }: MemorySaid): { did: string; guessed: string; same: boolean } {
   const did = you === YES ? "so the two are linked" : "so a story more like the later one is kept out";
   const why = kept_out ? `, since it is closer to “${kept_out}”, which you kept out` : by ? `, by way of “${by}”` : "";
-  return `You said ${word(you)}, ${did}. The app had guessed ${word(app)}${you === app ? " too" : ""}${why}.`;
+  const same = you === app;
+  return { did: `You said ${word(you)}, ${did}.`, guessed: `The app had guessed ${word(app)}${same ? " too" : ""}${why}.`, same };
 }
 
 // Why there is nothing to answer, or nothing known yet.

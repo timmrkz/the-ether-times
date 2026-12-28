@@ -103,6 +103,7 @@ try {
   say("An answer brings the next two, says what the app had guessed, and Undo brings back the two before");
   await button("No").click();
   await here.getByText("You said No, so a story more like the later one is kept out. The app had guessed Yes.").waitFor();
+  expect((await here.locator(".guess.same").count()) === 0 && (await here.locator(".guess").count()) === 1, "a guess that was wrong does not stand out as one");
   expect(JSON.stringify(await shown()) !== JSON.stringify(pair), "the same two stories are asked of again");
   await button("Undo").click();
   await cards.filter({ hasText: pair[1] }).first().waitFor();
