@@ -34,6 +34,8 @@ func (twoPosts) Read(_ context.Context, req sources.Request) (sources.Result, er
 // protocol, which the judge proposes, and the rollup 3.
 func standInModel(_ context.Context, a stories.Ask) (string, error) {
 	switch {
+	case strings.Contains(a.Schema, `"news"`):
+		return `{"news":1}`, nil
 	case strings.Contains(a.Schema, `"drafts"`):
 		return `{"drafts":[{"headline":"Devnet date set","blurb":"The core developers set the date of the first devnet of the next fork, where every client team runs the upgrade together on a short-lived network to find bugs in how they agree before any public testnet sees the change."}]}`, nil
 	}

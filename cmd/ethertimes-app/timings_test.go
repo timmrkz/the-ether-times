@@ -118,6 +118,8 @@ func TestEveryRunIsTimedInItsSteps(t *testing.T) {
     mark what can wait
     queue and take in
 research by taken in
+  settle the news
+    ask: the news of a story
   read the earlier briefs
   read the numbers
   a turn
@@ -197,6 +199,8 @@ func TestAStoppedWriteIsTimedAsStopped(t *testing.T) {
 				t.Fatal("a story with no card was polished")
 			}
 			want := `write, stopped
+  settle the news, stopped
+    ask: the news of a story, stopped
   write the drafts, stopped
     ask: the drafts of a story, stopped
 polish, failed
@@ -296,7 +300,7 @@ func TestWorkThatPanicsIsTimedAsFailed(t *testing.T) {
 		_, _ = s.Redraft(story, "")
 	}()
 	want := `write, failed
-  write the drafts, failed
+  settle the news, failed
 `
 	if _, got := timesOf(t, path); got != want {
 		t.Errorf("the timings are\n%s\nwant\n%s", got, want)

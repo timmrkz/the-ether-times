@@ -816,8 +816,8 @@ messages, pull request text, code comments and chat replies.
   only by a number and one of which only by a name, keeps what it found on
   the story and drafts every story one way, as they asked on 28 December 2026,
   from what it starts from, a post, a number or a note, and the pages that tell its news,
-  whole, never from what the model wrote of them. The news is what its source says, settled once for
-  research and drafts alike, every draft opens on it, and one that tells something else is not shown,
+  whole, never from what the model wrote of them. The news is one line of its sources, which the
+  model points at once for research and drafts alike, every draft opens on it, and one that tells something else is not shown,
   so a story may have fewer drafts than Settings asks. Which page it opens next it weighs by
   how close it is in meaning to the news and to the story's open questions, and by what such pages gave the last 20
   briefs. What each of these counts it learns again after every brief, and

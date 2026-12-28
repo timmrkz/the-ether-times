@@ -138,7 +138,7 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 	}
 	r.doing(StepPlanning, "")
 	var w strings.Builder
-	fmt.Fprintf(&w, "Today is %s. A number a page gives with no date is of today.\nThe news: %s\n", r.now().Format("2 January 2006"), oneLine(st.headline, 300))
+	fmt.Fprintf(&w, "Today is %s. A number a page gives with no date is of today.\nThe news: %s\n", r.now().Format("2 January 2006"), st.news())
 	var counts []int
 	for i, l := range asked {
 		fmt.Fprintf(&w, "\nq%d: %s\n", i+1, l.text)

@@ -617,6 +617,9 @@ func TestWriteIsTheAppsOwn(t *testing.T) {
 		if q.Choices != nil {
 			return engine.Answer{Text: `{}`, Odds: [][]float64{}}, nil
 		}
+		if strings.Contains(says(q), "find the news of a story") {
+			return engine.Answer{Text: `{"news":1}`}, nil
+		}
 		return engine.Answer{Text: `{"drafts":[{"headline":"A bridge pays","blurb":"The bridge pays back 77 people it owed since the hack."}]}`}, nil
 	}}
 	f := opened(t, folder())
@@ -629,7 +632,7 @@ func TestWriteIsTheAppsOwn(t *testing.T) {
 	if a.Failed != "" || len(a.Drafts) == 0 || a.Drafts[0].Headline != "A bridge pays" || !strings.Contains(a.Drafts[0].Red, "77") {
 		t.Fatalf("Write gave %+v", a)
 	}
-	first := says(m.asked[0])
+	first := says(m.asked[1])
 	if !strings.Contains(first, "What happened at bridge.") || !strings.Contains(first, "say who gets paid") || strings.Contains(first, yours) {
 		t.Errorf("the question is not the story's and its note's, or holds what the user typed:\n%s", first)
 	}

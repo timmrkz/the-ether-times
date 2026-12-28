@@ -43,6 +43,8 @@ type state struct {
 	// archive never gives, and searched the questions it was asked for
 	// in this run.
 	headline string
+	// newsLine is the news of the story, see stories.News.
+	newsLine string
 	// share is Ethereum's share of what the judge said the news is of, see
 	// store.Story.Share.
 	share    *store.Share
@@ -168,9 +170,12 @@ func (st *state) leftAlone(l store.Lead) bool {
 	return l.Step > 0 && !held && st.learned.leaves(l.Link)
 }
 
-// news is the story in a line, which a lead is held against: its headline,
-// or for one with none what its items or its note tell.
-func (st *state) news() string { return cmp.Or(oneLine(st.headline, 300), oneLine(st.story, 300)) }
+// news is the story in a line, which a lead is held against and every ask that
+// tells the news holds: stories.News, or for a story that says none its headline
+// or its note.
+func (st *state) news() string {
+	return cmp.Or(st.newsLine, oneLine(st.headline, 300), oneLine(st.story, 300))
+}
 
 // maxFrontier is the most links kept to read: past it the ones pick
 // would read last go, so a lead for an open question stays.
@@ -186,6 +191,11 @@ const maxFrontier = 100
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string, written usage) *state {
 	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, unnamed: map[string][]string{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
 	st.from, st.note = items, s.Note
+	byID := make(map[string]store.Item, len(items))
+	for _, it := range items {
+		byID[it.ID] = it
+	}
+	st.newsLine = stories.News(s, byID)
 	st.lastFact = lastNamed(res)
 	for _, w := range stories.Terms(st.news()) {
 		st.newsWords[w] = true
@@ -231,17 +241,13 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 	// left to write it from what it read, research made Weighted Pool AMM's
 	// rise of 235 % the whole chain's fall of 48 %, issue 264, and what
 	// Securitize said of the market what Securitize moved.
-	byID := make(map[string]store.Item, len(items))
-	for _, it := range items {
-		byID[it.ID] = it
-	}
 	if stories.DataStory(s, byID) {
-		st.core = stories.News(s, byID)
+		st.core = st.newsLine
 		st.again = res.Core == st.core
 		res.Core = st.core
 	} else {
 		st.story = storyOf(s, items)
-		res.Core = cmp.Or(stories.News(s, byID), oneLine(s.Headline, 300))
+		res.Core = st.news()
 	}
 	if len(items) > 0 {
 		st.by = poster(items[0])
@@ -497,10 +503,10 @@ func (st *state) askReason() {
 }
 
 // happened is what the question for the story's reason is about: its
-// headline, and of a data story its finding with how it moved.
+// news, and of a data story its finding with how it moved.
 func (st *state) happened() string {
 	if st.core == "" {
-		return oneLine(st.headline, 300)
+		return st.news()
 	}
 	return oneLine(strings.TrimSpace(st.core+". "+st.res.Course), 700)
 }

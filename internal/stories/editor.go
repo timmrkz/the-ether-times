@@ -90,8 +90,10 @@ type Result struct {
 	// states, which their cards mark, see carries and unstatedRule.
 	OffNews        int `json:"off_news"`
 	NewsUnmeasured int `json:"news_unmeasured"`
-	Thin           int `json:"thin"`
-	Made           int `json:"made"`
+	// Unsettled is how many stories the model gave no news for, see Settle.
+	Unsettled int `json:"unsettled"`
+	Thin      int `json:"thin"`
+	Made      int `json:"made"`
 	// Wordless is how many stories in the brief got no drafts since
 	// nothing says a word of them, see nothingSaid.
 	Wordless int `json:"wordless"`

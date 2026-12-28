@@ -216,7 +216,7 @@ func (r Run) tie(ctx context.Context, st *state, c *Counts) ([]store.Bridge, err
 	if !st.day.IsZero() {
 		asked = tiedDay + fmt.Sprintf(tiedAsk, tiedMove)
 	}
-	got, err := ask[tied](ctx, r.Model, "the reason of the story", stories.Ask{System: reasonSystem, User: "The news: " + oneLine(st.headline, 300) + "\n" + read + asked, Schema: tiedSchema, MaxTokens: 260})
+	got, err := ask[tied](ctx, r.Model, "the reason of the story", stories.Ask{System: reasonSystem, User: "The news: " + st.news() + "\n" + read + asked, Schema: tiedSchema, MaxTokens: 260})
 	if err != nil {
 		return nil, err
 	}

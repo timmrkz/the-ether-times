@@ -148,6 +148,9 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	if err != nil {
 		return review.Today{}, err
 	}
+	// What the story is about is settled before anything is looked for, and the
+	// drafts at the end go by the same line.
+	story, settled := e.Settle(ctx, home(), story, stories.Items(&held))
 	var questions string
 	s.store.data.Read(func(d *istore.Data) { questions = d.Text(istore.ResearchQuestions) })
 	numbers := sources.Client()
@@ -247,7 +250,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	step.End(nil)
 	// The best scores say how near the line the closest earlier stories
 	// came, to set the line from a report.
-	theLog.line(zerolog.InfoLevel, "research").Int("items", len(items)).Bool("again", story.Found() != nil).Int64("waited_ms", time.Since(waited).Milliseconds()).
+	theLog.line(zerolog.InfoLevel, "research").Int("items", len(items)).Bool("again", story.Found() != nil).Bool("news_settled", settled).Int64("waited_ms", time.Since(waited).Milliseconds()).
 		Int("earlier_stories", len(earlier)).Int("earlier_related", len(run.Earlier)).Floats64("earlier_best", best).
 		Int("archive_items", run.Archive.Len()).Int64("archive_ms", madeIn.Milliseconds()).Msg("research starts")
 	res, c, err := run.Research(ctx, story, items)
@@ -329,7 +332,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	at, step = trace.Start(ctx, "draft")
 	round, _, took, err := drafting.Redraft(at, brief, id, "")
 	step.End(err)
-	theLog.line(zerolog.InfoLevel, "research").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("paged", took.Paged).Int("explained", took.Explained).Int("hyped", took.Hyped).Int("long_headlines", took.LongHeadlines).Int("torn", took.Torn).Int("short", took.Short).Int("off_news", took.OffNews).Int("news_unmeasured", took.NewsUnmeasured).Int("thin", took.Thin).Int("made", took.Made).EmbedObject(factCheckOf(took)).Msg("the drafts from the research file ended")
+	theLog.line(zerolog.InfoLevel, "research").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("paged", took.Paged).Int("explained", took.Explained).Int("hyped", took.Hyped).Int("long_headlines", took.LongHeadlines).Int("torn", took.Torn).Int("short", took.Short).Int("off_news", took.OffNews).Int("news_unmeasured", took.NewsUnmeasured).Int("unsettled", took.Unsettled).Int("thin", took.Thin).Int("made", took.Made).EmbedObject(factCheckOf(took)).Msg("the drafts from the research file ended")
 	if err != nil && stopped(ctx) {
 		// Old news stays where it is, since the user who stopped it is on
 		// the story, and the line of research says the day.

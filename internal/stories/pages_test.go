@@ -289,6 +289,9 @@ func TestWriteReadsThePagesKept(t *testing.T) {
 		if looks(a) {
 			return ruled(a, nil), nil
 		}
+		if picksNews(a) {
+			return `{"news":1}`, nil
+		}
 		asked = cmp.Or(asked, a.User)
 		return draftsOf(4, "A whale buys", aBlurb), nil
 	}}

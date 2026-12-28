@@ -44,6 +44,11 @@ report the same event, in place of how near two texts lie in subject.
   other eight stay. The two old plans pass it, and go by their day.
 - **It parts the drafts, less sharply.** At the same line it finds 7 of the 11 drafts
   that miss the news, and none of the 17 that tell it.
+- **It is no check for what is false.** Of the 28 drafts it would have left out 2 that
+  were false, 2 that were loose and 3 that were right, by the fresh reader's marks. Of
+  the 3 drafts that reader was sure are false 2 would still be shown.
+- **All of these drafts were written the old way.** None has been written the new way
+  yet, since a cloud session has no language model.
 - **Of 40 drafts the user sent** from 23 to 27 December five lie below the line, most
   of them ones their note had steered away from the headline.
 
@@ -100,32 +105,62 @@ Drafts are written as before, and a check drops those off the news.
 - Next changes: none to what is written, so 11 of 28 are still written wrong.
 - Cost: the user gets fewer drafts where they could have had right ones.
 
+### 6. What the model may write: it points, and Go copies
+
+The five were worked through first, and the third was built. The review ran it over
+the stories of five days: of 23 headed by a post with no title, three opened on what
+led up to the news and one, a bare link, on nothing. A post says its news in its
+fourth sentence as often as in its first. So a sixth, by the way research keeps facts:
+the lines a story is told from are numbered, and the model names one.
+
+- Layers: one function of `internal/stories`, `Settle`, before research and before the
+  drafts.
+- What moves: one small ask a story, about 450 tokens to read and one number to
+  answer. The story keeps the line and the items it was picked from.
+- Next changes: a story that gains an item is settled again, and so is one whose
+  biggest event becomes another.
+- Cost: the model may point at the wrong line. It cannot make one up.
+
+On the four stories the third got wrong the right line stands among those numbered.
+Whether the model picks it was not tried, for want of a model.
+
 ## What converges
 
-- **One sentence for all steps**, in 1, 2 and 3.
-- **A sentence somebody wrote**, in 3 and 4. The model's own were what was wrong
+- **One sentence for all steps**, in 1, 2, 3 and 6.
+- **A sentence somebody wrote**, in 3, 4 and 6. The model's own were what was wrong
   before Write too, see the first record.
-- **Known before anything is read or written**, in 1 and 3.
-- 5 alone mends nothing, but behind 3 it catches what the writer still gets wrong.
+- **Known before anything is read or written**, in 1, 3 and 6.
+- 5 alone mends nothing, but behind the others it catches what the writer still gets
+  wrong.
 
 ## The decision
 
-The third, with the check of the fifth behind it.
+The sixth, with the third for where the model gives no line, and the check of the
+fifth behind it.
 
 ```
-internal/stories/news.go    News says it, newsCloseness how close a text tells it, onNews which drafts are shown
+internal/stories/news.go    Settle has the model point, News says it, newsCloseness how close a text tells it, onNews which drafts are shown
 internal/stories/pages.go   Nearest, which pages tell it
 internal/stories/draft.go   every asking for drafts holds it, word for word
-internal/research/          its core is News, no longer the model's
+internal/research/          its core, and every ask that names the news, is News
+internal/store/             Story.News and Story.NewsOf
 ```
 
-- **The news** is the title of the item that heads the story, what its post opens on,
-  the title of a dashboard's number, or the user's own headline, else their note. The
-  model writes no core any more, in research or before the drafts.
+- **The news** is a title or a sentence of the items the story tells, a title of the
+  findings of its place where it is told from a dashboard's numbers, or the user's own
+  headline, else their note. Where the model gives no line it is what the item that
+  heads the story says first. The model writes no core any more, in research or before
+  the drafts.
+- **Of a story of numbers the model picks which one**, once for all drafts. That is
+  what the user asked for on 19 December: whether a newer number is told "has to be
+  figured out on a case-by-case basis". Each draft picked for itself before.
 - **A page is read whole only if it tells that news**, by grouping's question at
   0.75, and was not written more than five days before the story began. What came
   before reaches the drafts the way the pages of the news tell it. Pages the user's
   note links to are read however far they lie, as before.
+- **Pages and drafts are held to the whole items**, not to the one line. A line says
+  less than a page that tells the same: of 136 drafts of news 49 tell an item of their
+  story and lie under the line to its first sentence.
 - **Every draft opens on the news** in words of its own, and then answers its angle, a
   question the news raises. So drafts may share the first sentence, and are compared
   from the second on.
@@ -136,6 +171,14 @@ internal/research/          its core is News, no longer the model's
 - **One line for both**, `tellsFrom`, the one news of a recent brief is told by. No
   number was fitted to the stories above.
 
+## What was turned down before
+
+[Research on a story](2026-12-15-research-on-a-story.md) dropped taking the core from
+the items "since a wire's headline is no sentence a draft can stand on". That was when
+the drafts were written from the core and the facts. Now they are written from the
+whole pages, and the line only says which news in them is the story's. And it is picked
+among all lines, so a wire's headline gives way to one that says more.
+
 ## What was not taken
 
 - **To ask again for a draft that was left out.** It is slower, and the writer would
@@ -144,15 +187,17 @@ internal/research/          its core is News, no longer the model's
   out drafts of other stories that tell a post of the story itself.
 - **Words shared with the headline** in place of the embedding model. Pages that tell
   the news in other words share a fifth of them.
+- **To let the judge point**, as the review proposed. It reads the start of each item,
+  and every story of a Collect, while about ten a day are drafted.
 
 ## What follows
 
 - **As fast, by reasoning.** A drafting writes about 120 tokens less, some 3 s on the
-  user's Mac, and asks the embedding model once more, about 1 s. The choice of pages
-  no longer measures every item of the brief.
+  user's Mac, and asks the embedding model once more, about 1 s, and the
+  model for the line once a story, about 1 s. The choice of pages no longer measures
+  every item of the brief.
 - **Not mended**: two of the six false drafts had the right news with one word too
-  strong. A long thread that does not open on its news gives a poor sentence. The
-  fact check still finds little.
+  strong. The fact check still finds little.
 - **Weak evidence**: seven stories, one evening, one run.
 - **When it is wrong.** On the user's next new stories, at least 28 drafts read by
   somebody told nothing, at most 2 of 28 may miss the news and none may tell an older

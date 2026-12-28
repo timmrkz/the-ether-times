@@ -407,7 +407,7 @@ func Tended(s *store.Story) bool {
 // number about something else, a finding of another place or the
 // research's, comes after it, named. Which of its findings tells the
 // story, the most noteworthy or a newer one, the model chooses case by
-// case, as Tim asked on 19 December 2026. Each draft opens on the
+// case, as Tim asked on 19 December 2026, once for all drafts, see Settle. Each draft opens on the
 // news, see newsFormat, and says there what the thing is.
 // Of the 71 drafts of ten such stories on the briefs of 16 to 21 December
 // 2026 only 7 did, and he wrote of Goliath AMM's that all of them
@@ -420,7 +420,7 @@ func Tended(s *store.Story) bool {
 // reads it: the fact check says nothing of what a draft leaves out.
 const numbersRule = "\nThis is a data story, told from its findings above. Every draft is about the thing the first finding is about. " +
 	"Each blurb's first sentence says what that thing is before any number: its name, kind and chain, as the finding's list or the research has them. " +
-	"Then the change of it that tells the story best, the most noteworthy or a newer one, with that finding's numbers and day. " +
+	"It goes on to the news, the change of it the story is told for, with that finding's numbers and day. " +
 	"Say plainly what such a kind does. " +
 	"A number about anything else comes after, named for what it counts, never in the headline.\n"
 
