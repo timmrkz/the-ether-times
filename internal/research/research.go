@@ -253,9 +253,6 @@ type Counts struct {
 	// Compared is how many leads the embedding model compared with the
 	// story's news and its questions, and CompareFailed how often it failed.
 	Compared, CompareFailed int
-	// Undated is how many texts of the file lost a day no page gave to the
-	// one they gave it to, see state.undated.
-	Undated int
 	// Lent is how many reasons were left out since they gave the story's own
 	// what only a page that never names it says, see stories.Lent.
 	Lent int
@@ -566,7 +563,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	ran := &res.Ran[len(res.Ran)-1]
 	ran.Steps = append(ran.Steps, slices.Concat(st.steps(c), st.whenStep())...)
 	c.Answer = st.soughtAnswer()
-	c.Compared, c.CompareFailed, c.Undated = st.compared, st.compareFailed, st.noDays
+	c.Compared, c.CompareFailed = st.compared, st.compareFailed
 	return res, c, nil
 }
 

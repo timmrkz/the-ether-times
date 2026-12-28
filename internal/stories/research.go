@@ -407,8 +407,8 @@ func Tended(s *store.Story) bool {
 // number about something else, a finding of another place or the
 // research's, comes after it, named. Which of its findings tells the
 // story, the most noteworthy or a newer one, the model chooses case by
-// case, as Tim asked on 19 December 2026. Each draft still opens on what
-// its angle puts first, see draftFormat, after it said what the thing is.
+// case, as Tim asked on 19 December 2026. Each draft opens on the
+// news, see newsFormat, and says there what the thing is.
 // Of the 71 drafts of ten such stories on the briefs of 16 to 21 December
 // 2026 only 7 did, and he wrote of Goliath AMM's that all of them
 // should lead with it being a prop AMM, issue 381. The finding's list

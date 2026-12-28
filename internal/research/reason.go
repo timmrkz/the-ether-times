@@ -88,8 +88,8 @@ type tied struct {
 
 // findReason finds why the news happened, where a page says so, from the facts
 // the run ends with. It is held to the fact check before it is kept, and to what
-// others wrote alone: the core is the model's own words, and so may the
-// headline be, so what it made up there would stand as its own source. A run
+// others wrote alone: the headline of a story may be the model's own words, so
+// what it made up there would stand as its own source. A run
 // with no new fact and no new note keeps the reason there is, and asks nothing,
 // unless a run before was stopped with one it had not checked. A look whose
 // answer does not fit keeps what there was and the facts still hold, and c says

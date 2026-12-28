@@ -36,9 +36,7 @@ type state struct {
 	// page of was read, see back.
 	shutAt map[string]int
 	openAt map[string]bool
-	// cored says the story's core is written for this run, and
 	// checked is what the last turn's check read, see tell.
-	cored   bool
 	checked string
 	// headline is the story's, which every search of the archive
 	// holds. own are the links of the story's own items, which the
@@ -59,18 +57,15 @@ type state struct {
 	// lastFact is the last fact ID given, in this run or, as it starts, in
 	// one before, see lastNamed.
 	lastFact int
-	// core is a data story's finding, see stories.Finding, which stays
-	// its core whatever a sorting writes, empty for any other story.
+	// core is a data story's finding, see stories.Finding, empty for any
+	// other story.
 	core string
-	// from are the story's items and note its note, for what a text of the
-	// model joins together, see undated, and whom the story is of where it
-	// names nobody, see aboutStory. noDays is how many texts lost a day.
-	from   []store.Item
-	note   string
-	noDays int
-	// story is what the story's own items tell, which the core is
-	// written from, see storyOf, empty for a data story, whose core is
-	// its finding.
+	// from are the story's items and note its note, for whom the story is of
+	// where it names nobody, see aboutStory.
+	from []store.Item
+	note string
+	// story is what the story's own items tell, see storyOf,
+	// empty for a data story, whose core is its finding.
 	story string
 	// by is the account that posted the story's first item, see poster.
 	by string
@@ -232,21 +227,21 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 			res.Questions = append(res.Questions, store.Question{ID: st.nextQuestion(), Text: text, State: store.QuestionOpen})
 		}
 	}
-	// A data story is about its finding: left to write the core from
-	// what it read, research made Weighted Pool AMM's rise of 235 % the
-	// whole chain's fall of 48 %, and none of the 8 data stories
-	// researched by 18 December 2026 kept its finding's change as its
-	// core, issue 264.
+	// The core is the news as its source says it, never the model's words:
+	// left to write it from what it read, research made Weighted Pool AMM's
+	// rise of 235 % the whole chain's fall of 48 %, issue 264, and what
+	// Securitize said of the market what Securitize moved.
 	byID := make(map[string]store.Item, len(items))
 	for _, it := range items {
 		byID[it.ID] = it
 	}
 	if stories.DataStory(s, byID) {
-		st.core, st.cored = stories.Finding(s, byID).Title, true
+		st.core = stories.News(s, byID)
 		st.again = res.Core == st.core
 		res.Core = st.core
 	} else {
 		st.story = storyOf(s, items)
+		res.Core = cmp.Or(stories.News(s, byID), oneLine(s.Headline, 300))
 	}
 	if len(items) > 0 {
 		st.by = poster(items[0])
@@ -289,8 +284,8 @@ const (
 	maxStoryTold = 1500
 )
 
-// storyOf is what the story s says happened, for the one who writes its
-// core: its headline, then the start of each of its items, the first
+// storyOf is what the story s says happened, for the one who sorts its
+// facts: its headline, then the start of each of its items, the first
 // first. A story of Tim's own with no items is told by his note.
 func storyOf(s store.Story, items []store.Item) string {
 	var w strings.Builder
@@ -1020,16 +1015,6 @@ func neither(a, b []string) []string {
 		return nil
 	}
 	return slices.DeleteFunc(slices.Clone(a), func(name string) bool { return !slices.Contains(b, name) })
-}
-
-// undated is text, which the model wrote of the file, without a day it gave to
-// one no page gives it to, see stories.Paged.
-func (st *state) undated(text string) string {
-	out := stories.PagedOf(st.from, st.res, st.note, nil).Undated(text)
-	if out != text {
-		st.noDays++
-	}
-	return out
 }
 
 // tells says a quote of the page of lead is about the story, as

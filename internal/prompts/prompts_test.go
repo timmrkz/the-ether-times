@@ -617,7 +617,7 @@ func TestWriteIsTheAppsOwn(t *testing.T) {
 		if q.Choices != nil {
 			return engine.Answer{Text: `{}`, Odds: [][]float64{}}, nil
 		}
-		return engine.Answer{Text: `{"core":["the bridge pays"],"drafts":[{"headline":"A bridge pays","blurb":"The bridge pays back 77 people it owed since the hack."}]}`}, nil
+		return engine.Answer{Text: `{"drafts":[{"headline":"A bridge pays","blurb":"The bridge pays back 77 people it owed since the hack."}]}`}, nil
 	}}
 	f := opened(t, folder())
 	r := &Runner{Folder: f, Ask: m.ask}

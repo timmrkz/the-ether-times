@@ -293,6 +293,14 @@ which reads this file.
     and `TestTheDraftsAfterResearchFollowTheNote`,
     see
     [2026-12-28-a-story-is-written-from-its-pages.md](decisions/2026-12-28-a-story-is-written-from-its-pages.md).
+15. The news of a story is one sentence somebody wrote, worked out from its items
+    by `stories.News` and kept nowhere. Research looks for it, a page is read
+    whole for the drafts only if it tells it, every asking for drafts holds it,
+    and a draft that tells something else is not shown. No step names the news by
+    itself. Held by `TestTheNewsIsWhatItsSourceSays`,
+    `TestTheCoreIsTheNewsAsItsSourceSaysIt`, `TestThePagesThatTellTheNewsArePicked`
+    and `TestADraftOffTheNewsIsNotShown`, see
+    [2026-12-28-the-news-is-settled-once.md](decisions/2026-12-28-the-news-is-settled-once.md).
 
 ## Boundaries
 

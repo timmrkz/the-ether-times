@@ -33,24 +33,17 @@ func clients(n int) (store.Story, []store.Item, pages, *model) {
 }
 
 // The maker is asked for once, as a run ends, from all the facts it found,
-// whether it took every turn or stopped sooner. The core is written once too, by
-// the first sorting. Each sorting wrote both, and all but the last were thrown
-// away.
+// whether it took every turn or stopped sooner. Each sorting wrote it, and all
+// but the last were thrown away. The core is nobody's to write.
 func TestWhatTheFileComesToIsWrittenOnce(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ pages, turns int }{{20, maxTurns}, {5, 2}} {
 		s, items, read, m := clients(c.pages)
 		var sorted []string
-		cores := 0
 		m.narrow = func(user string) string {
 			sorted = append(sorted, user)
-			schema := m.schemas["narrow"]
-			if strings.Contains(schema, "maker") {
-				t.Error("a sorting is asked for the maker")
-			}
-			if strings.Contains(schema, `"core"`) {
-				cores++
-				return `{"core":"Devnet 3 started on Monday","drop":[],"same":[]}`
+			if schema := m.schemas["narrow"]; strings.Contains(schema, "maker") || strings.Contains(schema, `"core"`) {
+				t.Errorf("a sorting is asked for the maker or the core: %s", schema)
 			}
 			return `{"drop":[],"same":[]}`
 		}
@@ -70,8 +63,8 @@ func TestWhatTheFileComesToIsWrittenOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.Turns != c.turns || len(sorted) != c.turns || cores != 1 || m.asks["maker"] != 1 {
-			t.Fatalf("%d turns sorted %d times, wrote the core %d times and the maker %d times, want %d turns, each sorted, and the two written once", got.Turns, len(sorted), cores, m.asks["maker"], c.turns)
+		if got.Turns != c.turns || len(sorted) != c.turns || m.asks["maker"] != 1 {
+			t.Fatalf("%d turns sorted %d times, wrote the maker %d times, want %d turns, each sorted, and it written once", got.Turns, len(sorted), m.asks["maker"], c.turns)
 		}
 		if len(res.Facts) < c.pages/2 {
 			t.Fatalf("only %d facts", len(res.Facts))
@@ -81,8 +74,8 @@ func TestWhatTheFileComesToIsWrittenOnce(t *testing.T) {
 				t.Errorf("the maker was asked for without %q", f.Quote)
 			}
 		}
-		if res.Core != "Devnet 3 started on Monday" || res.Maker != "Client teams" {
-			t.Errorf("core %q, maker %q", res.Core, res.Maker)
+		if res.Maker != "Client teams" {
+			t.Errorf("maker %q", res.Maker)
 		}
 	}
 }

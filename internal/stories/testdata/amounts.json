@@ -1,5 +1,5 @@
 {
-  "_": "What an amount is, read by internal/stories's core_test.go and frontend/src/lib/amounts.test.ts alike, so Go and the interface read a draft the same: in texts, each text and the amounts it states, in order, and in pairs, two texts and whether the first states the amount of the second.",
+  "_": "What an amount is, read by internal/stories's amounts_test.go and frontend/src/lib/amounts.test.ts alike, so Go and the interface read a draft the same: in texts, each text and the amounts it states, in order, and in pairs, two texts and whether the first states the amount of the second.",
   "texts": [
     { "text": "Aztec hit a record 32,820 transactions", "amounts": [{ "value": 32820 }] },
     { "text": "Value secured was $122 million, a week before $98.4 million, +24 %.", "amounts": [{ "value": 122000000 }, { "value": 98400000 }, { "value": 24, "percent": true }] },

@@ -17,8 +17,9 @@ type Research struct {
 	// as research named it, which Find sources looks for the home of once
 	// two kept stories name it, see discover's homes.
 	Maker string `json:"maker,omitempty"`
-	// Core is the story in one sentence, the model's words over the facts, for
-	// research to know what it looks for. No draft is written from it.
+	// Core is the news of the story in the words of its source, see
+	// stories.News, for research to know what it looks for. Until 28 December
+	// 2026 the model wrote it.
 	Core string `json:"core,omitempty"`
 	// Course is how the number of a data story moved, day by day, worked
 	// out from the dashboard's own days, never by the model, see

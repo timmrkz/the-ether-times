@@ -827,10 +827,10 @@ func TestTheModelSaysItsAimBeforeTheDrafts(t *testing.T) {
 	}
 	// The grammar asks for the properties in the order the schema
 	// writes them.
-	if aim, core, drafts := strings.Index(a.Schema, `"aim":`), strings.Index(a.Schema, `"core":`), strings.Index(a.Schema, `"drafts":`); aim < 0 || aim > core || core > drafts {
-		t.Errorf("the schema does not write aim, then core, before drafts: %s", a.Schema)
+	if aim, drafts := strings.Index(a.Schema, `"aim":`), strings.Index(a.Schema, `"drafts":`); aim < 0 || aim > drafts {
+		t.Errorf("the schema does not write aim before drafts: %s", a.Schema)
 	}
-	if strings.Join(schema.Required, ",") != "aim,core,drafts" || schema.Properties["aim"].MaxLength != aimMost || !strings.Contains(a.System, "aim first") {
+	if strings.Join(schema.Required, ",") != "aim,drafts" || schema.Properties["aim"].MaxLength != aimMost || !strings.Contains(a.System, "aim first") {
 		t.Errorf("the drafting does not ask for its aim first: %s\n%s", a.Schema, a.System)
 	}
 	with := `{"aim":"Say what 0x02 is.","drafts":[{"headline":"Fork date set","blurb":"` + aBlurb + `"}]}`
@@ -1179,7 +1179,7 @@ func TestTheDraftingAsksEachDraftForFactsOfItsOwn(t *testing.T) {
 			t.Errorf("the format still gives every draft one plan, %q:\n%s", plan, news.System)
 		}
 	}
-	for _, rule := range []string{"a draft tells only facts about the core, where there are enough one no other draft has", "never one made up", "State a view only as Tim's note states it as his", "never a guess"} {
+	for _, rule := range []string{"a draft tells only facts about the news, where there are enough one no other draft has", "never one made up", "State a view only as Tim's note states it as his", "never a guess"} {
 		if !strings.Contains(news.System, rule) {
 			t.Errorf("the format does not say %q:\n%s", rule, news.System)
 		}

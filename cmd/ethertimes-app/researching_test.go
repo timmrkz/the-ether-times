@@ -1577,12 +1577,12 @@ func besides(t *testing.T, s *EtherTimes, brief string) {
 func besidePoints(texts []string) [][]float32 {
 	points := make([][]float32, len(texts))
 	for i, text := range texts {
-		points[i] = []float32{1, 1, 0}
+		points[i] = []float32{0.7, 0.7, 0}
 		if strings.Contains(text, "Prices fell") {
 			points[i] = []float32{1, 0, 0}
 		}
 		if strings.Contains(text, "agents") {
-			points[i] = []float32{1, 0, 1}
+			points[i] = []float32{0.7, 0, 0.7}
 		}
 	}
 	return points
@@ -2192,11 +2192,12 @@ func TestResearchAsksTheEmbeddingModelAboutEarlierStoriesOnce(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if got := research(); !slices.Equal(got, []string{stories.SameEvent("A headline of its own")}) {
-		t.Errorf("research of the story with a new headline asked %q, want the headline alone", got)
+	own := stories.SameEvent("A headline of its own")
+	if got := research(); !slices.Contains(got, own) || slices.Contains(got, earlier) {
+		t.Errorf("research of the story with a new headline asked %q, want the headline and not the earlier story", got)
 	}
-	if got := research(); len(got) > 0 {
-		t.Errorf("Research again on the story as it was asked %q, want nothing", got)
+	if got := research(); slices.Contains(got, own) || slices.Contains(got, earlier) {
+		t.Errorf("Research again on the story as it was asked %q, want neither", got)
 	}
 }
 
