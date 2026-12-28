@@ -55,7 +55,7 @@ func TestWhatAThingIsComesFromTheFirstPlaceThatSaysIt(t *testing.T) {
 		noted    = "Kleros is an Ethereum protocol for disputes."
 		paged    = "Kleros is a protocol that settles disputes by jury."
 		kept     = "Kleros is a dispute resolution service on chain."
-		listed   = "DefiLlama lists Kleros under Services."
+		listed   = "DefiLlama lists the project Kleros in its category Services."
 	)
 	page := Page{Link: "https://kleros.example/about", Title: "About", Text: "We build. " + paged + " Join us."}
 	item := store.Item{ID: "old", URL: "https://news.example/kleros", Title: "Kleros grows", Text: kept}

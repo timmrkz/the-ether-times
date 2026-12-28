@@ -192,7 +192,7 @@ func TestAFindingTellsOneSpanSoEveryDraftTellsTheSameWay(t *testing.T) {
 		got               func(t *testing.T) store.Item
 	}{
 		{"a new leader of 30 days whose week fell", "Aave V3 passes Lido to lead fees paid on Ethereum",
-			"Aave V3: $111 million in the last 30 days, 1st of 5 protocols on the board. In the 30 days before: $70.2 million, 2nd. Its share of all 5, worked out by the app: 38 %. The top 5 now: Aave V3 $111 million, Lido $90 million, Uniswap $40 million, Sky $30 million, Ondo $20 million. The top 5 a month before: Lido $80 million, Aave V3 $70.2 million, Uniswap $38 million, Sky $31 million, Ondo $21 million.",
+			"Aave V3: $111 million in the last 30 days, 1st of 5 protocols on the board. In the 30 days before: $70.2 million, 2nd. The top 5 now: Aave V3 $111 million, Lido $90 million, Uniswap $40 million, Sky $30 million, Ondo $20 million. The top 5 a month before: Lido $80 million, Aave V3 $70.2 million, Uniswap $38 million, Sky $31 million, Ondo $21 million.",
 			func(t *testing.T) store.Item { return only(t, fees(111e6).Leaders("https://defillama.com", day)) }},
 		{"a week apart from the rest whose 30 days grew", "Aave V3 down 64 % in a week in fees paid on Ethereum, far from the rest of the top 5",
 			"Aave V3: $18.6 million in the last 7 days, $51.7 million in the 7 days before, -64 %. The top 5 in the last 7 days: Lido $20 million, Aave V3 $18.6 million, Uniswap $9 million, Sky $7 million, Ondo $5 million.",
@@ -209,6 +209,23 @@ func TestAFindingTellsOneSpanSoEveryDraftTellsTheSameWay(t *testing.T) {
 				}
 				return mv.bring().item
 			}},
+		{"a share that grew, the one that tells a share", "USDT's share of stablecoins on Ethereum grows to 60 %",
+			"USDT: $60 billion now, 1st of 6 stablecoins on the board. A month before: $50 billion, 1st. The top 5 now: USDT $60 billion, USDC $24 billion, DAI $7 billion, USDe $5 billion, FRAX $3 billion. The top 5 a month before: USDT $50 billion, USDC $34 billion, DAI $7 billion, USDe $5 billion, FRAX $3 billion. Its $60 billion is 60 % of what all 6 have together, worked out by the app.",
+			func(t *testing.T) store.Item {
+				b := stables
+				b.Rows = []row{{Name: "USDT", Month: 60e9, MonthBefore: 50e9}, {Name: "USDC", Month: 24e9, MonthBefore: 34e9}}
+				for i, name := range []string{"DAI", "USDe", "FRAX", "GHO"} {
+					v := float64(7-2*i) * 1e9
+					b.Rows = append(b.Rows, row{Name: name, Month: v, MonthBefore: v})
+				}
+				for _, f := range b.Leaders("https://defillama.com", day) {
+					if f.about == "USDT" {
+						return f.item
+					}
+				}
+				t.Fatal("nothing is told of USDT")
+				return store.Item{}
+			}},
 		{"a jump", "Up jumps to $12 million in a week in options",
 			"Up: $12 million in the last 7 days, $18.6 million in the last 30 days. The top 5 in the last 7 days: Derive $700 million, Up $12 million.",
 			func(t *testing.T) store.Item { return only(t, options.Leaders("https://defillama.com", day)) }},
@@ -222,5 +239,23 @@ func TestAFindingTellsOneSpanSoEveryDraftTellsTheSameWay(t *testing.T) {
 				t.Errorf("text\n%q\nwant\n%q", it.Text, tc.text)
 			}
 		})
+	}
+}
+
+// A list of a few rows has no top to enter, so what is new on it is no news.
+func TestAShortListHasNoTopToEnter(t *testing.T) {
+	t.Parallel()
+	rows := []row{{Name: "CoWSwap", Month: 3.1e6, MonthBefore: 3.08e6}, {Name: "OKX Swap", Month: 1.47e6}}
+	told := func() int {
+		return len(board{Key: "fees", Name: "fees", Of: "protocols", Unit: USD, Flow: true, Rows: rows}.Leaders("https://defillama.com", firstDay))
+	}
+	if n := told(); n != 0 {
+		t.Errorf("a list of two told %d findings, want none", n)
+	}
+	for _, name := range []string{"A", "B", "C", "D"} {
+		rows = append(rows, row{Name: name, Month: 4e6, MonthBefore: 4e6})
+	}
+	if n := told(); n != 1 {
+		t.Errorf("a list of six told %d findings, want the new one", n)
 	}
 }

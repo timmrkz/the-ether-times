@@ -123,7 +123,7 @@ func TestAProjectIsFoundByItsWholeName(t *testing.T) {
 	}
 	none := func(string) bool { return false }
 	for name, want := range map[string]string{
-		"Kleros": "DefiLlama lists Kleros under Services. It says of itself: An arbitration service.",
+		"Kleros": "DefiLlama lists the project Kleros in its category Services. It says of itself: An arbitration service.",
 		"kleros": "", "Titan": "", "Nest": "", "Manta Pacific": "",
 	} {
 		x := Index{projects: list[[]Listing]{all: all}}
@@ -139,10 +139,10 @@ func TestAProjectIsFoundByItsWholeName(t *testing.T) {
 func TestAProjectsPraiseIsLeftOut(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ category, text, want string }{
-		{"Lending", "It lends. It is the best.", "DefiLlama lists A under Lending. It says of itself: It lends."},
-		{"Lending", "The best there is. It lends. " + strings.Repeat("Word ", 60), "DefiLlama lists A under Lending. It says of itself: It lends."},
-		{"Lending", "The best there is.", "DefiLlama lists A under Lending."},
-		{"Lending", "", "DefiLlama lists A under Lending."},
+		{"Lending", "It lends. It is the best.", "DefiLlama lists the project A in its category Lending. It says of itself: It lends."},
+		{"Lending", "The best there is. It lends. " + strings.Repeat("Word ", 60), "DefiLlama lists the project A in its category Lending. It says of itself: It lends."},
+		{"Lending", "The best there is.", "DefiLlama lists the project A in its category Lending."},
+		{"Lending", "", "DefiLlama lists the project A in its category Lending."},
 		{"", "It lends.", "A says of itself: It lends."},
 		{"", "The best there is.", ""},
 	} {

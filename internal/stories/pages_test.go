@@ -58,7 +58,7 @@ func whale() (store.Story, map[string]store.Item, []store.ResearchPage) {
 	items := map[string]store.Item{
 		"old":  {ID: "old", Kind: "post", URL: "https://posts.example/old", Text: "A second post.", At: day},
 		"main": {ID: "main", Kind: "article", URL: "https://www.news.example/whale/", Title: "A whale buys", Text: "A whale bought ether.", At: day},
-		"new":  {ID: "new", Kind: "post", URL: "https://posts.example/new", Text: "The newest post.", At: day.Add(time.Hour)},
+		"new":  {ID: "new", Kind: "post", URL: "https://posts.example/new", Text: "The newest post.", At: day.Add(24 * time.Hour)},
 	}
 	s := store.Story{ID: "s", Headline: "A whale buys", Items: []string{"main", "old", "new"}, Note: "Who sold to it?", Research: &store.Research{
 		Note: "Who sold to it?", Core: "One whale made both trades.", NewsPages: []string{"https://second.example/whale"}, NewsPicked: true,
@@ -104,11 +104,39 @@ func TestNewsIsDraftedFromItsPages(t *testing.T) {
 	if !strings.Contains(draft, "Its answer: The desk is in Zug. Kestrel sold it the ether.") {
 		t.Errorf("no draft is given the answer to the note:\n%s", draft)
 	}
-	if strings.Index(draft, "The newest post.") > strings.Index(draft, "A second post.") || !strings.Contains(draft, "a post of 10 December 2026: The newest post.") || !strings.Contains(draft, "news.example, the page of item 1: ") {
+	if strings.Index(draft, "The newest post.") > strings.Index(draft, "A second post.") || !strings.Contains(draft, "a post of 11 December 2026: The newest post.") || !strings.Contains(draft, "news.example, the page of item 1: ") {
 		t.Errorf("nothing says which item is the newest and which the page is of:\n%s", draft)
 	}
 	if had["main"].Kind != "article" || len(was.Items) != 3 || was.Beside != nil {
 		t.Error("reading the pages changed the story or its items")
+	}
+}
+
+// The posts of one day are read in the order they were written, those of a newer
+// day before them, since what a post calls "these" is in the one before it. A
+// page says its day where it has one.
+func TestAThreadIsReadFromItsStartAndAPageSaysItsDay(t *testing.T) {
+	t.Parallel()
+	items := map[string]store.Item{}
+	var ids []string
+	for i, text := range []string{"1/ A thief boasted.", "2/ He stole 16 million.", "3/ He moved these funds.", "4/ His group took 100 million."} {
+		id := text[:1]
+		items[id] = store.Item{ID: id, Kind: "post", URL: "https://posts.example/" + id, Text: text, At: day.Add(time.Duration(i) * time.Second)}
+		ids = append(ids, id)
+	}
+	items["next"] = store.Item{ID: "next", Kind: "post", URL: "https://posts.example/next", Text: "He was caught.", At: day.Add(24 * time.Hour)}
+	old := keptPage("https://old.example/thief", "A thief of last year", "He stole then too.")
+	old.Day = time.Date(2025, 3, 31, 0, 0, 0, 0, time.UTC)
+	s := store.Story{ID: "s", Items: append(ids, "next"), Research: &store.Research{NewsPages: []string{old.Link}, NewsPicked: true}}
+	s, items = whole(s, items, []store.ResearchPage{old}, nil)
+	text, _ := sourcesText(s, items, nil, false)
+	at := -1
+	for _, want := range []string{"1/ A thief", "He was caught.", "2/ He stole", "3/ He moved these", "4/ His group", "old.example, of 31 March 2025: A thief of last year"} {
+		next := strings.Index(text, want)
+		if next <= at {
+			t.Fatalf("%q is not read where it belongs:\n%s", want, text)
+		}
+		at = next
 	}
 }
 

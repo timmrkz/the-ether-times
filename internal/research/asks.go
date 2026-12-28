@@ -119,7 +119,7 @@ func (r Run) note(st *state, page Page, lines []line) (func(context.Context) (no
 			break
 		}
 	}
-	st.seen = append(st.seen, store.ResearchPage{Link: page.Link, Title: page.Title, Text: page.Text, Links: slices.Clone(shown), At: r.now()})
+	st.seen = append(st.seen, store.ResearchPage{Link: page.Link, Title: page.Title, Text: page.Text, Links: slices.Clone(shown), At: r.now(), Day: page.At})
 	if len(shown) > 0 {
 		w.WriteString("\nLinks on the page:\n")
 		for i, l := range shown {

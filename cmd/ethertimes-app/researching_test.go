@@ -3718,7 +3718,7 @@ func TestResearchLooksInDefiLlamasLists(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if !strings.Contains(drafts, "DefiLlama lists Kleros under Services. It says of itself: An arbitration service.") {
+	if !strings.Contains(drafts, "DefiLlama lists the project Kleros in its category Services. It says of itself: An arbitration service.") {
 		t.Errorf("the lists were asked for %v, and the drafts are not told what Kleros is:\n%s", lists.asked, drafts)
 	}
 	if !strings.Contains(days, "DefiLlama lists the hack of Kleros on 8 January 2025, with $26.4 million taken.") {

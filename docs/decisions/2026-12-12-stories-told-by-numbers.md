@@ -762,7 +762,12 @@ fell and grew.
 - A finding states no number the app worked out from the site's: not a
   jump's usual week or how many times it, and not the median week of
   the top a week apart is far from. Its share of the top stays, and
-  says it is worked out by the app.
+  says it is worked out by the app. Since 28 December 2026 only a finding
+  about a share tells it, as a sentence of its own that says of what: beside
+  any other, drafts told it as a share of the protocols, not of their fees.
+- On a list of five or fewer, nothing enters the top and no share is told,
+  since 28 December 2026: a venue was new "in the top 10" of a list of two.
+- The lists of fees say that a protocol's users paid them, since the same day.
 - A finding in a chart told its day against a week, 30 days and a year
   before, side by side, whatever its rule. A move now tells the one
   span it was measured over, and a record, a milestone and a year's

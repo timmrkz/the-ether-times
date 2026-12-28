@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"ethertimes/engine/runes"
 	"ethertimes/internal/store"
@@ -143,8 +144,8 @@ func Nearest(ctx context.Context, embed Embed, items []store.Item, s store.Story
 // items it tells the pages of its own, those the user's note links to and those
 // closest to it, see store.Research.NewsPages, whole, out of pages, what research
 // kept for s. given are pages of the note the ask holds already. The first item
-// of news stays first, then come the newest, since a model reads only the first
-// of many. The findings of a story told from numbers have an order of their own,
+// of news stays first, then come those of the newest day, since a model reads
+// only the first of many, see newestDay. The findings of a story told from numbers have an order of their own,
 // see numbersText. A story with no page is read from what it starts from.
 func whole(s store.Story, items map[string]store.Item, pages []store.ResearchPage, given []store.Linked) (store.Story, map[string]store.Item) {
 	kept := map[string]store.ResearchPage{}
@@ -171,7 +172,7 @@ func whole(s store.Story, items map[string]store.Item, pages []store.ResearchPag
 			delete(kept, link)
 			most--
 			id := "page:" + link
-			read[id] = store.Item{ID: id, Kind: pageKind, URL: link, Title: p.Title, Text: p.Text}
+			read[id] = store.Item{ID: id, Kind: pageKind, URL: link, Title: p.Title, Text: p.Text, At: p.Day}
 			beside = append(beside, id)
 		}
 	}
@@ -196,7 +197,7 @@ func whole(s store.Story, items map[string]store.Item, pages []store.ResearchPag
 	told := slices.Clone(s.Told())
 	if !DataStory(s, items) {
 		if len(told) > 1 {
-			slices.SortStableFunc(told[1:], func(a, b string) int { return read[b].At.Compare(read[a].At) })
+			slices.SortStableFunc(told[1:], func(a, b string) int { return newestDay(read[a].At, read[b].At) })
 		}
 		s.Main = ""
 	}
@@ -204,6 +205,15 @@ func whole(s store.Story, items map[string]store.Item, pages []store.ResearchPag
 	// and on which chains.
 	s.Items, s.Beside = slices.Concat(told, beside), beside
 	return s, read
+}
+
+// newestDay puts the later day first and what is of one day in the order it was
+// written: a thread of posts read from its end told another story, since "these
+// funds" in its fourth post then followed the sum of the fifth, report of 28
+// December 2026.
+func newestDay(a, b time.Time) int {
+	const day = 24 * time.Hour
+	return cmp.Or(b.UTC().Truncate(day).Compare(a.UTC().Truncate(day)), a.Compare(b))
 }
 
 // onPages says s is read from whole pages, see whole.
@@ -277,7 +287,13 @@ func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Sou
 			}
 			short[told] = it
 		}
-		fmt.Fprintf(&pages, "%d. %s%s: %s. %s\n", n, cut(host, 80), whose, cut(p.Title, 200), cut(p.Text, pageRunes))
+		// Its day, where it says one: a page of 2025 was told as today's news,
+		// report of 28 December 2026.
+		of := ""
+		if !p.At.IsZero() {
+			of = ", of " + p.At.UTC().Format("2 January 2006")
+		}
+		fmt.Fprintf(&pages, "%d. %s%s%s: %s. %s\n", n, cut(host, 80), of, whose, cut(p.Title, 200), cut(p.Text, pageRunes))
 		if n == 1 && slices.Contains(own, p.URL) {
 			first = pages.Len()
 		}

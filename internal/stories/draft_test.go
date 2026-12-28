@@ -183,7 +183,9 @@ func TestAHandEditSurvivesARedraft(t *testing.T) {
 // the story has drafts already. Asked for other words, the drafts after
 // research never saw the note: on Sky's vault 12 of 13 never said why
 // the money left, which research had found, report of 17 December 2026.
-// With no note, a story with drafts still gets them in other words.
+// With no note, a story with drafts gets new ones. Either way the writer is
+// not shown the drafts before, whose mistakes it told again, but Tim's own
+// words, unless all he did was to tag somebody.
 func TestTheDraftsAfterResearchFollowTheNote(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
@@ -218,7 +220,7 @@ func TestTheDraftsAfterResearchFollowTheNote(t *testing.T) {
 	if _, _, _, err := e.Redraft(context.Background(), id, story, ""); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(drafted, "Tim asks for new drafts: "+note) || strings.Contains(drafted, "other words") {
+	if !strings.Contains(drafted, "Tim asks for new drafts: "+note) || strings.Contains(drafted, "other words") || strings.Contains(drafted, "The drafts so far") {
 		t.Errorf("the drafts after research did not follow the note:\n%s", drafted)
 	}
 	if !strings.Contains(checked, "Tim's note, whose facts are as good as the items': "+note) {
@@ -237,8 +239,27 @@ func TestTheDraftsAfterResearchFollowTheNote(t *testing.T) {
 	if _, _, _, err := e.Redraft(context.Background(), id, story, ""); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(drafted, "Tim asks for new drafts: other words") {
-		t.Errorf("a story with drafts and no note was not drafted in other words:\n%s", drafted)
+	if strings.Contains(drafted, "Tim asks for new drafts") || strings.Contains(drafted, "The drafts so far") {
+		t.Errorf("a story with drafts and no note was not drafted afresh:\n%s", drafted)
+	}
+	for _, tc := range []struct {
+		name, blurb string
+		shown       bool
+	}{{"a name tagged", "@sky " + aBlurb, false}, {"a sentence of his", aBlurb + " It began on Monday.", true}} {
+		if err := st.UpdateBrief(id, func(b *store.Brief) error {
+			s := &b.Stories[0]
+			s.Drafts = append(s.Drafts, store.Draft{Headline: "Sky", Blurb: aBlurb, Round: s.Round})
+			s.HandEdit, s.EditOf = &store.Draft{Headline: "Sky", Blurb: tc.blurb}, new(len(s.Drafts)-1)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, _, err := e.Redraft(context.Background(), id, story, ""); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(drafted, "Tim's own: Sky: "); got != tc.shown {
+			t.Errorf("with %s his card is shown: %v, want %v:\n%s", tc.name, got, tc.shown, drafted)
+		}
 	}
 }
 

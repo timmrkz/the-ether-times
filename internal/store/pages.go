@@ -32,6 +32,9 @@ type ResearchPage struct {
 	Text  string    `json:"text,omitempty"`
 	Links []string  `json:"links,omitempty"`
 	At    time.Time `json:"at"`
+	// Day is when the page was published, as it says itself or the archive has
+	// it, zero where neither does, and on a page kept before 28 December 2026.
+	Day time.Time `json:"day,omitzero"`
 }
 
 // pagesMostBytes is the most a story's file is read to: a run reads 16

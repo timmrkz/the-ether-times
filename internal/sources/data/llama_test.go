@@ -335,6 +335,9 @@ func TestTheListsOfFeesTellOnlyWhatEachProtocolEarned(t *testing.T) {
 	lending := false
 	for _, b := range boards {
 		lending = lending || b.Key == "llama-fees:Lending"
+		if b.Note != llamaFeesNote {
+			t.Errorf("%s does not say who paid the fees", b.Key)
+		}
 		if b.Of != "protocols" || len(b.Rows) == 0 {
 			t.Errorf("%s lists %d %s", b.Key, len(b.Rows), b.Of)
 		}

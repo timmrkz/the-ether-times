@@ -203,7 +203,40 @@ lost what keeps it true. If whole pages prove too long or too slow, it comes fir
   a run takes without its wait in line, in the user's log. With them gone about 7 %
   goes, which is worked out and not measured.
 - **Not tested**: a story with a note, one told from a number and one of the user's
-  own, since the test had none. One run and one reader.
+  own, since the test had none. One run and one reader. The first evening on real
+  stories went much worse than the test, see below.
 - It was wrong if the user puts as many false statements right as before, or misses
   facts that only the list of facts had. The log says `paged` for each drafting and
   `near` for each research, and the brief keeps the links picked.
+
+## The first evening on real stories
+
+The user ran it on 28 December 2026, at 6caefa0: 54 new drafts of 14 stories, read
+by one reader who knew which way wrote them. 16 of 34 drafts of news stated something
+false, and 14 of 20 told from a number. Of the 8 stories with drafts before, 9 of 30
+were false before and 14 of 30 after. So the test above does not hold for the stories
+of a day. 18 of the 30 false drafts bent text the app itself put before the writer,
+and three more took a page of last year for today's. That is mended here:
+
+- **Research on a story with drafts showed them to the writer.** Its words were "the
+  drafts so far", to write others. The writer told their mistakes again, in all six
+  drafts of two stories. Now drafts asked for with no word of the user's are written
+  as the first ones are, from the sources alone. A copy of a draft before is still
+  left out, by Go. The user's own cards are shown as before, but not one where all
+  they did was to tag somebody. Asked in the user's words, "shorter", the drafts
+  before are shown, since that is what the words are about.
+- **A thread was read backwards.** The items go newest first, and the posts of one
+  thread are seconds apart, so "these funds" in the fourth stood after the fifth. The
+  newest day still goes first, and the items of one day stand in the order they were
+  written.
+- **A page did not say its day.** One of May 2025 was told as today's news. The day a
+  page was published is kept with it, `ResearchPage.Day`, and shown where it has one.
+  Pages kept before have none.
+- **Sentences the app made about numbers were bent.** See
+  [2026-12-12-stories-told-by-numbers.md](2026-12-12-stories-told-by-numbers.md) for
+  the share, the short list and who paid the fees. What a thing is now reads "lists
+  the project X in its category Y", since "lists X under Y" became that X is a Y.
+
+What is left is the model's own: a word added, or two matters of one page joined, in
+seven to ten of the 34 drafts of news. Nothing here mends that. The fact check marked
+none of the 16 red.

@@ -603,7 +603,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 		user.WriteString(shareRule(s) + oldRule(s))
 	}
 	if asked == "" {
-		user.WriteString(anglesAsked(angles, tells, called, is))
+		user.WriteString(ownWords(s) + anglesAsked(angles, tells, called, is))
 		return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, rest...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(tells) > 0}
 	}
 	from.WriteString("\n" + asked)
@@ -634,35 +634,59 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 		d := s.Drafts[i]
 		fmt.Fprintf(&user, "- %s: %s\n", cut(d.Headline, headlineMost), cut(d.Blurb, blurbsShown))
 	}
-	if own := s.Worded(); len(own) > 0 {
-		user.WriteString("\n")
-		wrote := false
-		for _, d := range own {
-			whose := "Tim's own"
-			if d.From != (store.Words{}) {
-				whose = "Polished for Tim"
-			} else {
-				wrote = true
-			}
-			fmt.Fprintf(&user, "%s: %s: %s\n", whose, cut(d.Headline, headlineMost), cut(d.Blurb, blurbsShown))
-		}
-		// His cards stay, and what he changed is the clearest word
-		// of what he wants, as he asked on 12 December 2026.
-		// A polish is the model's writing, so it is kept, never a way to
-		// write.
-		if wrote {
-			user.WriteString("Tim rewrote drafts himself, those marked Tim's own, and keeps them. They show what he wants. Write the new drafts the way he wrote his, each its own way, never his words again.\n")
-		} else {
-			user.WriteString("Tim keeps those polished for him. Write the new drafts each its own way, never their words again.\n")
-		}
-	}
-	user.WriteString(anglesAsked(angles, tells, called, is))
+	user.WriteString(ownWords(s) + anglesAsked(angles, tells, called, is))
 	// His note comes last, after everything it speaks of, so it is the
 	// last the model reads before it writes, and its aim starts from it.
 	// An ask again puts what it adds before it too, see Ask.add.
 	last := "\nTim asks for new drafts: " + cut(asked, noteMost) + "\n\n" + noteDone + "\n"
 	user.WriteString(last)
 	return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, rest...), last: last, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told, tied: len(tells) > 0}
+}
+
+// ownWords is the cards Tim wrote or had polished, as an ask for drafts shows
+// them, "" for none. His cards stay, and what he changed is the clearest word
+// of what he wants, as he asked on 12 December 2026. A card he only tagged
+// somebody on is the model's draft still, so it is none.
+func ownWords(s store.Story) string {
+	var b strings.Builder
+	wrote := false
+	add := func(d store.Draft, of int) {
+		whose := "Tim's own"
+		switch {
+		case d.From != (store.Words{}):
+			// A polish is the model's writing, so it is kept, never a way to
+			// write.
+			whose = "Polished for Tim"
+		case of >= 0 && of < len(s.Drafts) && slices.Equal(untagged(d), untagged(s.Drafts[of])):
+			return
+		default:
+			wrote = true
+		}
+		fmt.Fprintf(&b, "\n%s: %s: %s", whose, cut(d.Headline, headlineMost), cut(d.Blurb, blurbsShown))
+	}
+	if s.HandEdit != nil {
+		of := -1
+		if s.EditOf != nil {
+			of = *s.EditOf
+		}
+		add(*s.HandEdit, of)
+	}
+	for _, e := range s.Edits {
+		add(e.Draft, e.Of)
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	if wrote {
+		return b.String() + "\nTim rewrote drafts himself, those marked Tim's own, and keeps them. They show what he wants. Write the new drafts the way he wrote his, each its own way, never his words again.\n"
+	}
+	return b.String() + "\nTim keeps those polished for him. Write the new drafts each its own way, never their words again.\n"
+}
+
+// untagged is the words of d but the names it tags.
+func untagged(d store.Draft) []string {
+	said := strings.Fields(d.Headline + " " + d.Blurb)
+	return Words(strings.Join(slices.DeleteFunc(said, func(w string) bool { return strings.HasPrefix(w, "@") }), " "))
 }
 
 // ToDraft says the drafting after a collection drafts the story: one in
@@ -1437,8 +1461,9 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 	// reached the drafts after research, and on Sky's vault 12 of 13
 	// never said why the money left, though research found it, report
 	// of 17 December 2026. With no note either, a story with drafts gets
-	// them in other words, and one with none its first drafts.
-	if strings.TrimSpace(asked) == "" {
+	// new ones, and one with none its first drafts.
+	afresh := strings.TrimSpace(asked) == ""
+	if afresh {
 		asked, note = s.Note, s.Note
 		if strings.TrimSpace(asked) == "" && len(s.Shown()) > 0 {
 			asked = "other words"
@@ -1455,8 +1480,17 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 		r.Paged++
 	}
 	read = named(read, in.tags)
+	asks, wants := read, asked
+	if afresh {
+		// Drafts asked for with no word of Tim's are written from the sources
+		// alone, as the first ones are. Shown the drafts before, the writer told
+		// their mistakes again, all 6 drafts of two stories, report of 28 December
+		// 2026. The round still leaves out copies of them, see copied, and his own
+		// words are shown.
+		asks.Round, wants = -1, s.Note
+	}
 	drafts, err := e.round(ctx, set, want, &r, read.Drafts, func(angles []Angle) Ask {
-		return DraftAsk(read, set.brief, set.style, in.blurbs, angles, set.words, in.today, items, in.names, asked, pages)
+		return DraftAsk(asks, set.brief, set.style, in.blurbs, angles, set.words, in.today, items, in.names, wants, pages)
 	})
 	if err != nil {
 		return 0, unread, r, err

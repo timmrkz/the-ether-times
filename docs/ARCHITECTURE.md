@@ -285,9 +285,11 @@ which reads this file.
     `TestAPageOnAnotherIsNoPageOfTheStory`, see
     [2026-12-27-a-sentence-is-traced-to-its-page.md](decisions/2026-12-27-a-sentence-is-traced-to-its-page.md).
 14. No sentence the language model wrote about a story reaches Write or the
-    fact check. They read what the story starts from, its items, its number or
+    fact check, its drafts before only where the user asks in words to have
+    them changed. They read what the story starts from, its items, its number or
     the user's note, and the pages that tell of it, whole, and that is one way
-    for every story. Held by `TestEveryStoryIsDraftedFromItsStartAndItsPages`,
+    for every story. Held by `TestEveryStoryIsDraftedFromItsStartAndItsPages`
+    and `TestTheDraftsAfterResearchFollowTheNote`,
     see
     [2026-12-28-a-story-is-written-from-its-pages.md](decisions/2026-12-28-a-story-is-written-from-its-pages.md).
 

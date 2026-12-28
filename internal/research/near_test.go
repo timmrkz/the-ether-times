@@ -34,12 +34,18 @@ func TestARunPicksThePagesToWriteFrom(t *testing.T) {
 	} {
 		s, items, read, m := clients(1)
 		s.Research = &store.Research{NewsPages: []string{before}}
+		page := read[now]
+		page.At = day
+		read[now] = page
 		var kept []store.ResearchPage
 		res, got, err := Run{Model: m.ask, Read: read.read, Near: c.near,
 			KeepPages: func(p []store.ResearchPage) { kept = append(kept, p...) },
 			Pages:     func() []store.ResearchPage { return kept }}.Research(t.Context(), s, items)
 		if err != nil || !slices.Equal(res.NewsPages, []string{c.want}) || got.NearFailed != c.failed {
 			t.Errorf("%s: the pages picked are %q, failed %v, %v, want %q", c.name, res.NewsPages, got.NearFailed, err, c.want)
+		}
+		if !slices.ContainsFunc(kept, func(p store.ResearchPage) bool { return p.Link == now && p.Day.Equal(day) }) {
+			t.Errorf("%s: the day of a page read is not kept: %+v", c.name, kept)
 		}
 	}
 	// A page that never names whom the story is of is not among those to pick

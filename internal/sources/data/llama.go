@@ -292,6 +292,10 @@ func or0(p *float64) float64 {
 	return max(*p, 0)
 }
 
+// llamaFeesNote says who paid a protocol's fees. Without it drafts
+// of 28 December 2026 told that a fund paid the fees its holders had.
+const llamaFeesNote = "The fees of a protocol are what its users paid, not what it paid itself."
+
 // llamaFees is the boards of the fees paid on Ethereum: every protocol,
 // and the protocols of each category with at least categoryLeast of
 // them. No board sums a category: the overview DefiLlama's page of fees
@@ -304,11 +308,11 @@ func llamaFees(doc []byte) ([]board, error) {
 		return nil, err
 	}
 	name := "fees paid on Ethereum"
-	out := []board{{Key: "llama-fees", Name: name, Of: "protocols", Page: llamaFeesPage, Unit: USD, Flow: true, Rows: rows}}
+	out := []board{{Key: "llama-fees", Name: name, Of: "protocols", Page: llamaFeesPage, Unit: USD, Flow: true, Note: llamaFeesNote, Rows: rows}}
 	g := grouped(rows)
 	for _, c := range g.order {
 		if len(g.of[c]) >= categoryLeast {
-			out = append(out, board{Key: "llama-fees:" + c, Name: name + " in " + c, Of: "protocols", Page: llamaFeesPage, Unit: USD, Flow: true, Rows: g.of[c]})
+			out = append(out, board{Key: "llama-fees:" + c, Name: name + " in " + c, Of: "protocols", Page: llamaFeesPage, Unit: USD, Flow: true, Note: llamaFeesNote, Rows: g.of[c]})
 		}
 	}
 	return out, nil
