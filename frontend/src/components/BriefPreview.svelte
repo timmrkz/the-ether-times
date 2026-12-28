@@ -546,7 +546,9 @@
                           {/if}
                           {#if g.stop.words && p}
                             <li class="reword">
-                              <Reword brief={p.brief} network={g.e.network} words={g.stop.words} bind:talking={talking[g.e.network]} />
+                              {#key p.brief}
+                                <Reword brief={p.brief} network={g.e.network} words={g.stop.words} bind:talking={talking[g.e.network]} />
+                              {/key}
                             </li>
                           {/if}
                         {/if}

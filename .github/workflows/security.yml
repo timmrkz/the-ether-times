@@ -15,6 +15,8 @@
 # releases. While anything is behind, one issue says so and
 # is kept up to date, and it is closed once everything is current. An issue is
 # what reaches Tim: GitHub tells whoever watches the repository.
+# The same job keeps an issue from sixty days before the end of the
+# certificate that signs every build, which would stop every publish.
 # See docs/BUILD.md, Keeping up.
 name: Security
 
@@ -166,6 +168,16 @@ jobs:
           status=0
           sh scripts/upstream.sh --behind > "$RUNNER_TEMP/behind.md" || status=$?
           ethertimes-release behind -status "$status" -table "$RUNNER_TEMP/behind.md"
+      # Reads the day the certificate ends from main's published build,
+      # so it needs no secret, and keeps an issue once that is near, after
+      # the step above even when that failed. See
+      # cmd/ethertimes-release/ending.go.
+      - name: The certificate that signs every build
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: ethertimes-release certificate
 
   # A run that fails on main tells of itself, in an issue of its own, see
   # tell.yml. A run by hand on a branch is its session's to read, and a

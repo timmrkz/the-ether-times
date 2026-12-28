@@ -97,6 +97,8 @@ export class Dictate {
   // Where the field was scrolled to before the edit the browser is about
   // to make, which may scroll it.
   private held: number | null = null;
+  // Whether the field went before the last words were in it, see leaves.
+  private left = false;
 
   constructor(private on: DictateField) {}
 
@@ -296,14 +298,27 @@ export class Dictate {
     return true;
   }
 
+  // leaves ends the dictation in hand as its field goes, and gives the
+  // text the field would hold once the last words are written down, or
+  // null when none are to come. Nothing said is lost with the field: the
+  // last words were written into a field that had gone, issue 672.
+  leaves(): Promise<string> | null {
+    const d = this.dictation;
+    if (!d) return null;
+    this.left = true;
+    if (this.listening) void this.keep();
+    return this.writing.then(() => d.text);
+  }
+
   // finish ends the dictation with every piece the speech model wrote
   // down, and the selection stays where the person has it. What was said,
   // with whatever was typed and corrected meanwhile, is one step Cmd+Z
-  // takes back.
+  // takes back. A field that went takes only the text, see leaves.
   private finish(said: string[]) {
     const d = this.dictation;
     this.dictation = null;
     this.waited = null;
+    if (this.left) return void d?.hear(said, "", [d.end, d.end], true);
     if (!d) return this.on.changed();
     this.show(d, d.hear(said, "", this.selection(), true));
     this.steps.end(this.began, d.text);
@@ -335,7 +350,8 @@ export class Dictate {
     return () => {
       loudness();
       dictation();
-      // A recording is not left running behind another page.
+      // A recording nobody asked leaves of is not left running behind
+      // another page.
       if (this.listening) api.cancelListening().catch(() => {});
     };
   }

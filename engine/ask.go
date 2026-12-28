@@ -217,6 +217,7 @@ func (e *Engine) askAt(ctx context.Context, url string, q Question) (Answer, err
 		watching.Lock()
 		defer watching.Unlock()
 		stopWatch()
+		// No recover: it sets a flag and calls the ask off.
 		stopWatch = e.Clock.AfterFunc(askStall, func() {
 			stalled.Store(true)
 			stop()

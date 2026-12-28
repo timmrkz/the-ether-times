@@ -184,11 +184,12 @@ make fuzz FUZZTARGETS='FuzzSafeChild FuzzParse'   # only these
 Every run keeps the inputs it found interesting, in Go's build cache, and
 replays them before it starts fuzzing. `go clean -fuzzcache`, which
 `make clean` also does, puts it back to the seeds. CI keeps that cache
-too, in the Actions cache under `fuzz-v3-`, on a Mac `fuzz-v2-`. A push to main and the
-nightly run save it, and every pull request starts from the newest, so a
-run goes on from where the last one stopped. Should the replay ever take
-longer than the fuzzing, raise the number in `ci.yml` and
-`fuzz-nightly.yml`, which starts the cache over from the seeds.
+too, in the Actions cache under `fuzz-v3-`, on a Mac `fuzz-v2-`. A push to main
+and the nightly run save it, on a Mac the nightly run alone, and every
+pull request starts from the newest, so a run goes on from where the last
+one stopped. Should the replay ever take longer than the fuzzing, raise
+the number in `ci.yml` and `fuzz-nightly.yml`, which starts the cache over
+from the seeds.
 
 `.github/workflows/fuzz-nightly.yml` is the long fuzzing, at night on
 main and by hand from the Actions tab, and fuzzes the path target,
@@ -263,10 +264,11 @@ Tests live next to what they test, so `store.go` is tested by
 to main. Its first job, `changes`, reads which files the pull request
 changed, and every other job starts only when what it tests changed, see
 [One way to test](#one-way-to-test). A push to main starts all but
-`macos` and `published`. The
-jobs run all at once, after `image`, which the jobs in the CI image wait
-for. A job is its machine, the checkout, the setup every job shares,
-`.github/actions/prepare`, and one make command, the one a person runs:
+`macos` and `published`. The jobs run all at once, after `image`, which
+the jobs in the CI image wait for. A job is its machine, the checkout,
+the setup every job shares, `.github/actions/prepare`, and one make
+command, the one a person runs. Only `caches`, on a push to main, comes
+after the others and tests nothing:
 
 | Job | Machine | Starts for | What it runs |
 | --- | --- | --- | --- |
@@ -279,6 +281,7 @@ for. A job is its machine, the checkout, the setup every job shares,
 | `walks` | Linux, in the CI image with Chromium | Go or the interface | `make walks`, see [The walks](TESTING.md#the-walks) |
 | `published` | Linux, in the CI image | the release tool | `make published`, the pull request's build check on main's newest build, since `publish.yml` runs main's check and one made stricter would refuse every build after its merge |
 | `macos` | macOS | code only a Mac builds | `make unit`, without the race detector, which Linux runs |
+| `caches` | Linux | a push to main, after the jobs that save a cache | `ethertimes-release tidy-caches`, which takes away the old copies of main's caches |
 
 ### On a Mac
 
@@ -315,6 +318,16 @@ its own, `go-v2-app`, by the Mac's processor: it builds on an Intel Mac
 for Apple silicon, see The Developer ID in
 [UPDATES.md](UPDATES.md#the-developer-id), and the nightly `app` keeps
 the one for Apple silicon.
+
+GitHub keeps 10 GB of caches for the whole repository, and beyond that
+takes away the one read longest ago. Every push to main saves about 1 GB,
+so the job `caches`, last on a push to main, takes away all but the newest
+three of each kind with `ethertimes-release tidy-caches`. Without it the
+caches of a day of merges pushed out the ones the nightly runs on a Mac
+save and read once a day. A key that ends in the commit or the night that
+saved it is of a kind. Any other key names what its cache holds, and
+that cache stays, so a new cache saved on every push ends its key in
+`github.sha`, or `caches` never finds it.
 
 When a Go test fails, gotestsum prints it again at the end of the log
 with what it printed, under `=== Failed`, so the failure is the last

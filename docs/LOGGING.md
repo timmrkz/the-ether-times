@@ -129,7 +129,8 @@ than read with the eye:
 
 Other fields come where they mean something: `ms` for how long something
 took, `status`, `bytes` and `said` for a call, `pid` for a line a program
-the app started wrote, llama-server, and `build` when the app starts.
+the app started wrote, llama-server, and `build` and `app`, where it runs
+from, when the app starts.
 
 ### Acts
 

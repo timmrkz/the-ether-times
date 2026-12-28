@@ -417,6 +417,7 @@ func (s *EtherTimes) background(fn func()) {
 		s.xSign.background(fn)
 		return
 	}
+	// No recover: share and checkWords, which it runs, have their own.
 	go fn()
 }
 

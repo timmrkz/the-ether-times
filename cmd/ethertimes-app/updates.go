@@ -462,7 +462,7 @@ func newUpdating(u *updater.Updater, quit func(), st *store, idle func() (func()
 		failed:   func() string { return failedBuild(appFolder()) },
 		stepSaid: func() (stepEnd, bool) { return takeEnded(afero.NewOsFs(), appFolder()) },
 		started: func() {
-			if err := endTrial(appFolder(), runningVersion()); err != nil {
+			if err := endTrial(appFolder(), runningApp(), runningVersion()); err != nil {
 				theLog.line(zerolog.ErrorLevel, "updates").Err(err).Msg("the build before could not be let go of")
 			}
 		},
@@ -575,6 +575,10 @@ func (c *updating) setUp(u *updater.Updater, keyText string, src *updates.Source
 		c.state.Off = "Only the Mac app updates itself, for now."
 	case !strings.Contains(filepath.ToSlash(exe), ".app/"):
 		c.state.Off = "Only the app updates itself. This is the program on its own, not The Ether Times.app."
+	case setAside(appFolder(), bundleOf(exe)):
+		// Nothing can go in its place, since the step that puts a build
+		// in empties that folder first, see handOver in trial.go.
+		c.state.Off = "An update set this copy of The Ether Times aside, so it cannot update itself. Quit it and open the one in Applications. If none is there, download the app again."
 	}
 	if c.state.Off != "" {
 		return
@@ -642,10 +646,12 @@ func (c *updating) loop() bool {
 	if started {
 		return false
 	}
+	// No recover: every look runs behind one, so one that ends on a fault
+	// is followed by the next.
 	go func() {
 		defer c.running.Done()
 		for {
-			c.check()
+			behind("updates", aLook, c.check)
 			select {
 			case <-c.life.Done():
 				return
@@ -981,9 +987,16 @@ func (c *updating) askStatesLocked() {
 	c.running.Add(1)
 	go func() {
 		defer c.running.Done()
-		ctx, cancel := context.WithTimeout(c.life, time.Minute)
-		defer cancel()
-		c.askStates(ctx, asked)
+		behind("updates", "asking GitHub what became of the pull requests", func() {
+			ctx, cancel := context.WithTimeout(c.life, time.Minute)
+			defer cancel()
+			c.askStates(ctx, asked)
+		}, func(any) {
+			// Ended, or no later look would ask again.
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			c.endAskLocked()
+		})
 	}()
 }
 
@@ -1277,7 +1290,7 @@ func (c *updating) Follow(channel string) error {
 	c.picking.Unlock()
 	theLog.line(zerolog.InfoLevel, "updates").Str("channel", channel).Msg("channel picked, its newest build is looked for")
 	if !c.loop() {
-		go c.check()
+		go behind("updates", aLook, c.check)
 	}
 	return nil
 }
@@ -1314,11 +1327,14 @@ func (c *updating) checkNow() {
 	// Without telling the page, which put it away at the click.
 	c.state.NotIn = ""
 	c.mu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	if err := c.readChannels(ctx); err == nil {
-		c.change(func(*UpdateState) {})
-	}
-	cancel()
+	// A fault in the list ends the list, and the look goes on.
+	behind("updates", "reading the channels", func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		if err := c.readChannels(ctx); err == nil {
+			c.change(func(*UpdateState) {})
+		}
+	})
 	c.check()
 }
 
@@ -1389,6 +1405,12 @@ func (c *updating) takeStep() {
 	c.change(func(s *UpdateState) { s.NotIn = end.NotIn })
 }
 
+// aLook is what the app's log calls a look for a newer build.
+const aLook = "the look for a newer build"
+
+// checkOnce is one look. A fault in it, in what the app makes of an answer
+// from GitHub above all, ends that look and not the app. The page says so
+// in place of Checking, and the next look starts over.
 func (c *updating) checkOnce() {
 	ctx, cancel := context.WithTimeout(c.life, 30*time.Minute)
 	c.mu.Lock()
@@ -1406,6 +1428,21 @@ func (c *updating) checkOnce() {
 		c.mu.Unlock()
 	}()
 	mine := func(f func(*UpdateState)) { c.changeIn(round, f) }
+	behind("updates", aLook, func() { c.look(ctx, round, hand, mine) }, func(fault any) {
+		mine(func(s *UpdateState) {
+			if s.Phase != "ready" {
+				s.Phase = "failed"
+			}
+			s.Problem, s.Detail, s.Step = "The look for a newer build stopped unexpectedly.", fmt.Sprint(fault), ""
+			s.Checked = time.Now()
+		})
+	})
+}
+
+// look looks for the followed channel's build in the round it began in,
+// and takes it. hand says a person asked for the look, and mine changes
+// the state while the round is still the one.
+func (c *updating) look(ctx context.Context, round int, hand bool, mine func(func(*UpdateState))) {
 	c.takeStep()
 
 	// A look is shown as Checking when it was asked for, by Check or a
@@ -1432,9 +1469,11 @@ func (c *updating) checkOnce() {
 		c.running.Add(1)
 		go func() {
 			defer c.running.Done()
-			ctx, cancel := context.WithTimeout(c.life, time.Minute)
-			defer cancel()
-			c.askComing(ctx, round)
+			behind("updates", "asking GitHub about the newest commit", func() {
+				ctx, cancel := context.WithTimeout(c.life, time.Minute)
+				defer cancel()
+				c.askComing(ctx, round)
+			})
 		}()
 	}
 	if c.mode() == "build" {
@@ -1455,13 +1494,17 @@ func (c *updating) checkOnce() {
 	pulled := make(chan struct{})
 	go func() {
 		defer close(pulled)
-		if pulls, err := c.openPulls(ctx); err == nil {
-			c.pullsSeen(pulls)
-			c.keepPulls(pulls)
-		} else if ctx.Err() == nil {
-			theLog.line(zerolog.DebugLevel, "updates").Err(err).Msg("the open pull requests could not be read, so the page lists the channels read last")
-			c.pullsUnread(ctx)
-		}
+		// A fault counts as an answer that could not be read, and the look
+		// goes on: main's next build may be the one that mends it.
+		behind("updates", "reading the open pull requests", func() {
+			if pulls, err := c.openPulls(ctx); err == nil {
+				c.pullsSeen(pulls)
+				c.keepPulls(pulls)
+			} else if ctx.Err() == nil {
+				theLog.line(zerolog.DebugLevel, "updates").Err(err).Msg("the open pull requests could not be read, so the page lists the channels read last")
+				c.pullsUnread(ctx)
+			}
+		}, func(any) { c.pullsUnread(ctx) })
 	}()
 	if first {
 		<-pulled
@@ -1490,10 +1533,10 @@ func (c *updating) checkOnce() {
 		rel = nil
 	}
 	c.mu.Lock()
-	behind := c.behind
+	old := c.behind
 	c.behind = false
 	c.mu.Unlock()
-	if rel == nil && behind && was == "ready" {
+	if rel == nil && old && was == "ready" {
 		// The list has not caught up with the build that is ready, which
 		// is newer than what it names, so that build stays ready.
 		mine(func(s *UpdateState) { s.Checked = time.Now() })

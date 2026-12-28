@@ -407,19 +407,9 @@ func (o *opening) letGo() {
 	o.mu.Unlock()
 	o.bring()
 	for _, fn := range held {
-		runHeld(fn)
+		// A fault in one ends neither the app nor what waited beside it.
+		behind("window", "what waited for the window", fn)
 	}
-}
-
-// runHeld runs one thing that waited, whose fault ends neither the app nor
-// what waited beside it.
-func runHeld(fn func()) {
-	defer func() {
-		if v := recover(); v != nil {
-			theLog.line(zerolog.ErrorLevel, "window").Interface("panic", v).Msg("what waited for the window stopped unexpectedly")
-		}
-	}()
-	fn()
 }
 
 // waitAtMost lets go of what waits for the window when late comes first:
