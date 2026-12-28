@@ -162,7 +162,7 @@ answered.
 ## What follows
 
 - From the first press of Grow on, each story of the brief takes the language model
-  about half a minute more, an estimate. It starts only while no research runs or waits
+  about a minute more, an estimate. It starts only while no research runs or waits
   and gives its turn back after every pair, so research pressed meanwhile waits for one
   pair at most. Stop holds until Grow is pressed again.
 - The sentences of other people and the links to them leave the file after 60 days, as

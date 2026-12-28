@@ -486,7 +486,7 @@ function memNow() {
     waiting: false,
     done: mem.done,
     total,
-    seconds: (total - mem.done) * 35,
+    seconds: (total - mem.done) * 55,
     error: "",
   };
 }

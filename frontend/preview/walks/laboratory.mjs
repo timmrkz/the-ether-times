@@ -87,7 +87,7 @@ try {
 
   say("The memory says what there is to read, and Grow finds the pair of stories that go on");
   await button("To answer 0").click();
-  await here.getByText("2 stories to read, about 1 min, costs nothing").waitFor();
+  await here.getByText("2 stories to read, about 2 min, costs nothing").waitFor();
   await model("hold-all");
   await button("Grow").click();
   await button("Growing").waitFor();

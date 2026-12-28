@@ -13,7 +13,7 @@ export type MemoryTab = "answer" | "links" | "open";
 const stories = (n: number) => `${n} ${n === 1 ? "story" : "stories"}`;
 
 const what =
-  "It holds the stories of your briefs against earlier ones and keeps the question that joins two of them. It grows after every research, only while no other research runs, and takes the language model about half a minute a story, until you press Stop growing. An answer changes no draft. Where it connects two stories, or takes apart two that are connected with nothing else, Today shows it too.";
+  "It holds the stories of your briefs against earlier ones and keeps the question that joins two of them. It grows after every research, only while no other research runs, and takes the language model about a minute a story, until you press Stop growing. An answer changes no draft. Where it connects two stories, or takes apart two that are connected with nothing else, Today shows it too.";
 
 export function memoryView(m: Memory): LabView {
   if (m.running) {

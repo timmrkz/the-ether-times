@@ -43,9 +43,9 @@ func (m Memory) stopping() Memory {
 	return m
 }
 
-// storySeconds is about how long a story takes on the user's Mac: a dozen short
-// asks of the language model.
-const storySeconds = 35
+// storySeconds is about how long a story takes on the user's Mac, an estimate:
+// up to 20 short asks of the language model, of about three seconds each.
+const storySeconds = 55
 
 // remembering grows the memory, one growth at a time, and only while no
 // research runs.
