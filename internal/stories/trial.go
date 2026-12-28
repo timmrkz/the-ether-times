@@ -32,10 +32,7 @@ func (e *Editor) Trial(ctx context.Context, id string, s store.Story, told store
 	s.Drafts, s.HandEdit, s.Edits = nil, nil, nil
 	set := e.settings()
 	var r Result
-	read, err := e.wanted(ctx, named(s, in.tags), s.Note, &r)
-	if err != nil {
-		return nil, err
-	}
+	read := named(s, in.tags)
 	drafts, err := e.round(ctx, set, set.variants, &r, nil, func(angles []Angle) Ask {
 		return DraftAsk(read, set.brief, set.style, in.blurbs, angles, set.words, in.today, in.items, in.names, s.Note, nil)
 	})

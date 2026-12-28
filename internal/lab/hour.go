@@ -15,18 +15,19 @@ const (
 )
 
 // hour tries whether the drafts of a data story get better once the app reads
-// what appeared in the hour its number jumped, see senders in sources/data. It
+// who made the change from the hour its number jumped, see senders in
+// sources/data. It
 // takes moves of the last days and not the user's stories of them, since
 // growthepie gives the hours of 14 days alone. A story of each is drafted from
 // how the number moved, without who moved it and with it. The chains are read
 // from the user's own connection, so it also shows how long that takes there.
 var hour = Test{
 	Key: "hour", Tab: "The hour it began",
-	Name:  "Do drafts say why a number moved, once the app reads the hour it began in?",
-	Does:  "Takes 5 moves of the last days, reads the blocks of each chain for what appeared in the hour it began, and writes drafts without that and with it. Your stories stay as they are.",
+	Name:  "Do drafts say why a number moved, once the app reads its chain from the hour it began?",
+	Does:  "Takes 5 moves of the last days, reads the blocks of each chain from the hour it began for who made it, and writes drafts without that and with it. Your stories stay as they are.",
 	Costs: "Costs nothing.", Seconds: 60,
 	Says: Words{Told: "Written", Whole: "No story yet"}, Head: "What appeared",
-	Means: "Written is a move with drafts before and after, under the table. They are written from the number and the chain alone, with no page of the web. Each way is written once, so a small difference may be chance. No story yet is one where nothing worth naming appeared, so nothing is written.",
+	Means: "Written is a move with drafts before and after, under the table. Before is written from the number alone, which is all the app has today of the first three, After from the chain too, and neither from a page of the web. Read which you would rather send: whether the names are true was looked up by hand, this does not check it. Each way is written once, so a small difference may be chance. No story yet is one where nothing worth naming appeared, so nothing is written.",
 	Cases: hourCases(),
 	Try:   tryHour,
 }
