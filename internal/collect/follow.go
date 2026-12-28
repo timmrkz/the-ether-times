@@ -1,17 +1,21 @@
 package collect
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
+	"ethertimes/engine/runes"
 	"ethertimes/engine/trace"
 	"ethertimes/internal/keys"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // FollowMost is the most links one collection reads, FollowWithoutKey
@@ -46,9 +50,8 @@ type follower struct {
 	// items read beside them take none of theirs.
 	left, aside int
 	// spent is the APIs that said their limit is spent or did not answer in
-	// time, each under the key its links are read with, so X's refusal costs
-	// GitHub's links nothing.
-	spent map[keys.Kind]bool
+	// time, by Kind.api, so X's refusal costs GitHub's links nothing.
+	spent map[string]bool
 	// done counts what became of the links, for the log.
 	done Following
 	// late is what followLate read, by the item's ID, for the flush.
@@ -93,7 +96,7 @@ type lateLinks struct {
 // newFollower starts from what the brief's items already followed, so a
 // link shared by ten items of a day is read once.
 func newFollower(c *Collector, b store.Brief) *follower {
-	f := &follower{c: c, links: map[string]*followed{}, spent: map[keys.Kind]bool{}, left: FollowMost}
+	f := &follower{c: c, links: map[string]*followed{}, spent: map[string]bool{}, left: FollowMost}
 	for _, kind := range c.Kinds {
 		if kind.Follow == nil || kind.followKey() == "" {
 			continue
@@ -125,6 +128,10 @@ func (k Kind) followKey() keys.Kind {
 	return k.Key
 }
 
+// api is what the links of a kind share a limit by: the key they are read
+// with, or with none the kind itself.
+func (k Kind) api() string { return cmp.Or(string(k.followKey()), k.Name) }
+
 // itself says link leads to the post at url, as X links a post's own picture:
 // 279 of the 410 links to posts in the user's briefs of 20 to 27 December 2026.
 func (k Kind) itself(link, url string) bool {
@@ -136,6 +143,37 @@ func (k Kind) itself(link, url string) bool {
 	return to != "" && to == own
 }
 
+// ledeMost is how much of its own page a regulator's item is given, in
+// letters, of its first lines and again of where it comes to crypto: about
+// what the SEC's feeds say of theirs. The CFTC's two feeds are titles alone,
+// and its first lines say what a page is about.
+const ledeMost = 300
+
+// lede gives a regulator's item that does not name crypto what its page says,
+// so what it is about can be told, see sources.Official: the first lines, when
+// the feed said a title and nothing more, and the lines where the page comes
+// to crypto, when it is about it and says so further down, see
+// stories.CryptoPassage. It counts as a link read. A page that cannot be read
+// leaves the item as its feed gave it.
+func (f *follower) lede(ctx context.Context, it *store.Item) {
+	if f.c.Page == nil || !sources.Official(it.URL) || !f.c.Page.Follows(it.URL) || it.Text != "" && stories.CryptoWords(*it) {
+		return
+	}
+	l, ok, _ := f.get(ctx, it.URL, Kind{Name: "Page", Follow: f.c.Page}, false)
+	if !ok {
+		return
+	}
+	if it.Text == "" {
+		it.Text = runes.Prefix(l.Text, ledeMost)
+	}
+	if stories.CryptoWords(*it) {
+		return
+	}
+	if at := stories.CryptoPassage(strings.TrimSpace(store.Prose(l.Whole))); at != "" {
+		it.Text += "\n" + runes.Prefix(at, ledeMost)
+	}
+}
+
 // follow reads the links of items not seen before, each up to
 // followPerItem of them, and puts what they lead to in the item's Linked,
 // in place of what its source said of the same link. A link that cannot
@@ -144,7 +182,11 @@ func (k Kind) itself(link, url string) bool {
 func (f *follower) follow(ctx context.Context, items []store.Item, seen func(id string) bool) {
 	for i := range items {
 		it := &items[i]
-		if len(it.Links) == 0 || seen(it.ID) {
+		if seen(it.ID) {
+			continue
+		}
+		f.lede(ctx, it)
+		if len(it.Links) == 0 {
 			continue
 		}
 		var got []store.Linked
@@ -310,7 +352,7 @@ func (f *follower) get(ctx context.Context, link string, kind Kind, late bool) (
 		if late && f.aside > 0 {
 			most = &f.aside
 		}
-		if *most == 0 || f.spent[kind.followKey()] || ctx.Err() != nil {
+		if *most == 0 || f.spent[kind.api()] || ctx.Err() != nil {
 			f.mu.Unlock()
 			return store.Linked{}, false, true
 		}
@@ -370,7 +412,7 @@ func (f *follower) read1(ctx context.Context, link string, kind Kind, e *followe
 		e.left = spent || ctx.Err() != nil
 		f.count(func(d *Following) {
 			if spent {
-				f.spent[kind.followKey()] = true
+				f.spent[kind.api()] = true
 			}
 			if !e.left {
 				d.Unread++

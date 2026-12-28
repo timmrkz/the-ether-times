@@ -2,7 +2,8 @@
 // its description, its readable text and when it was published, and
 // what a PDF says, for
 // the links Tim gives in a story's note, see the decision record
-// 2026-12-12-the-pages-a-note-links-to.md, and for the articles of a
+// 2026-12-12-the-pages-a-note-links-to.md, for the page of a regulator
+// whose feed does not name crypto, collect's lede, and for the articles of a
 // site with no feed, internal/sources/site. It is the last of the
 // readers a link is given to: a kind that knows a site reads its links
 // from its own API first, see collect.Looker.
