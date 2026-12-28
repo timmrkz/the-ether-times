@@ -40,9 +40,8 @@ const (
 	closesOf     = "https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?frequency=1d&page_size=10000&ignore_unsupported_errors=true&ignore_forbidden_errors=true"
 )
 
-// What is news of the order, tried on every day of 2026 to 27 December: 19
-// swaps, 9 of them in the top ten, and 12 still stood a week later. With the
-// same short wait at every edge 11 of 20 were undone by then.
+// What is news of the order, replayed day by day from 8 April to 27 December
+// 2026: 15 stories, of which 9 still held on each of the next seven days.
 const (
 	// inOrder is how long two tokens stood the other way round before one
 	// passing the other is news, and inOrderTop the same for the first
@@ -64,6 +63,9 @@ const (
 	// token. Farther, a ticker is two tokens, or one of them is wrong:
 	// Coin Metrics had FXS at $33 billion on 16 January 2026.
 	sameToken = 0.25
+	// unknownTo is the lowest place at which a token Coin Metrics does not
+	// have can be in the way of the top 20.
+	unknownTo = 25
 	// movedOver is the days a finding says how both tokens moved over.
 	movedOver = 30
 )
@@ -85,12 +87,13 @@ var tokens = site{
 	ranks:  true,
 }
 
-// A token is one of a site's list: its ticker in small letters, its market
-// cap in dollars and its place, from 1.
+// A token is one of a site's list: its ticker in small letters, "" for one
+// the app cannot ask of, its market cap in dollars and its place, from 1.
+// id is CoinGecko's own.
 type token struct {
-	ticker, name string
-	cap          float64
-	place        int
+	id, ticker, name string
+	cap              float64
+	place            int
 }
 
 // title is the token as a title names it, by its ticker, written as its
@@ -122,8 +125,9 @@ var tickerOK = regexp.MustCompile(`^[a-z0-9]{1,15}$`)
 const tokensMost = 500
 
 // listedTokens is all by their place, held to what a list may be. A token
-// with no place, no market cap or a ticker of more than letters and digits
-// is left out, and so is the smaller of two with one ticker.
+// with no place or no market cap is left out. One with a ticker of more than
+// letters and digits, CoinGecko's figr_heloc, or with the ticker of a larger
+// one stays, with no ticker, since it holds a place of the list all the same.
 func listedTokens(all []token) ([]token, error) {
 	if len(all) > tokensMost {
 		return nil, fmt.Errorf("it lists %d tokens, more than %d", len(all), tokensMost)
@@ -133,8 +137,14 @@ func listedTokens(all []token) ([]token, error) {
 	slices.SortStableFunc(all, func(a, b token) int { return cmp.Compare(a.place, b.place) })
 	for _, t := range all {
 		t.ticker, t.name = strings.ToLower(t.ticker), cleanName(t.name)
-		if t.place < 1 || !(t.cap > 0) || t.cap > maxValue || !tickerOK.MatchString(t.ticker) || had[t.ticker] {
+		if t.place < 1 || !(t.cap > 0) || t.cap > maxValue {
 			continue
+		}
+		if !tickerOK.MatchString(t.ticker) || had[t.ticker] {
+			t.ticker = ""
+		}
+		if !gecko.MatchString(t.id) {
+			t.id = ""
 		}
 		had[t.ticker] = true
 		out = append(out, t)
@@ -149,6 +159,7 @@ func listedTokens(all []token) ([]token, error) {
 // ranks no token that only wraps another.
 func parseGeckoTokens(doc []byte) ([]token, error) {
 	var v []struct {
+		ID     string  `json:"id"`
 		Symbol string  `json:"symbol"`
 		Name   string  `json:"name"`
 		Cap    float64 `json:"market_cap"`
@@ -159,7 +170,7 @@ func parseGeckoTokens(doc []byte) ([]token, error) {
 	}
 	out := make([]token, 0, len(v))
 	for _, c := range v {
-		out = append(out, token{ticker: c.Symbol, name: c.Name, cap: c.Cap, place: c.Rank})
+		out = append(out, token{id: c.ID, ticker: c.Symbol, name: c.Name, cap: c.Cap, place: c.Rank})
 	}
 	return listedTokens(out)
 }
@@ -193,7 +204,7 @@ func parseCapTokens(doc []byte) ([]token, error) {
 
 // byTicker is the token of all with the ticker, and whether there is one.
 func byTicker(all []token, ticker string) (token, bool) {
-	i := slices.IndexFunc(all, func(t token) bool { return t.ticker == ticker })
+	i := slices.IndexFunc(all, func(t token) bool { return t.ticker != "" && t.ticker == ticker })
 	if i < 0 {
 		return token{}, false
 	}
@@ -266,22 +277,54 @@ func parseCloses(doc []byte, today time.Time) (tokenCloses, error) {
 	return out, nil
 }
 
+// geckoCaps is the address of the market cap of the token id on CoinGecko
+// at the start of each of the last days, for one Coin Metrics does not have.
+func geckoCaps(id string) string {
+	return "https://api.coingecko.com/api/v3/coins/" + id + "/market_chart?vs_currency=usd&interval=daily&days=" + strconv.Itoa(ranksDays+4)
+}
+
+// parseGeckoCaps reads what geckoCaps answers, as closes: the start of a day
+// is the close of the day before.
+func parseGeckoCaps(doc []byte) ([]point, error) {
+	var v struct {
+		Caps [][]*float64 `json:"market_caps"`
+	}
+	if err := decode(doc, &v); err != nil {
+		return nil, err
+	}
+	var out []point
+	for _, c := range v.Caps {
+		if len(c) != 2 || c[0] == nil || c[1] == nil || math.Abs(*c[0]) > 1e14 {
+			continue
+		}
+		at := day(time.UnixMilli(int64(*c[0]))).AddDate(0, 0, -1)
+		// The last one is of the moment it was asked, a second of its day.
+		if n := len(out); n == 0 || at.After(out[n-1].At) {
+			out = append(out, point{At: at, Value: *c[1]})
+		}
+	}
+	return checked(out)
+}
+
 // An order is the market caps of tokens on days days in a row, the last of
-// them the newest that closed: caps by the token and the day. A token whose
-// closes are not known, or not of the token listed, known false, stands
-// where it stands now on every day, so it moves nobody else's place, and
-// no swap of it is told.
+// them the newest that closed: caps by the token and the day, and places
+// the same way, from 1. A token whose closes are not known, or not of the
+// token listed, is known false: it holds a place, and no swap of it is
+// told. It stands at its market cap of now on every day, until fill gives
+// it the ones CoinGecko has.
 type order struct {
 	tokens []token
 	caps   [][]float64
+	places [][]int
 	known  []bool
 	first  time.Time
 	days   int
 }
 
 // orderOf is the order of tokens on the ranksDays days to the newest that
-// closed, by their closes. That is the day of the last three most of them
-// have a close of, since a day's come one after the other.
+// closed, by their closes. A day's closes come one token after the other,
+// so that is the newest day of the last three that nine in ten of the
+// tokens have, of as many as any of the three has.
 func orderOf(list []token, of tokenCloses, today time.Time) order {
 	on := map[time.Time]int{}
 	for _, t := range list {
@@ -289,44 +332,68 @@ func orderOf(list []token, of tokenCloses, today time.Time) order {
 			on[p.At]++
 		}
 	}
-	last := today.AddDate(0, 0, -1)
-	for back := 2; back <= 3; back++ {
-		if d := today.AddDate(0, 0, -back); on[d] > on[last] {
-			last = d
-		}
+	recent := []time.Time{today.AddDate(0, 0, -1), today.AddDate(0, 0, -2), today.AddDate(0, 0, -3)}
+	most := 0
+	for _, d := range recent {
+		most = max(most, on[d])
 	}
+	last := recent[slices.IndexFunc(recent, func(d time.Time) bool { return 10*on[d] >= 9*most })]
 	o := order{tokens: list, first: last.AddDate(0, 0, 1-ranksDays), days: ranksDays}
 	for _, t := range list {
-		caps := make([]float64, o.days)
-		for _, p := range of.caps[t.ticker] {
-			if i := int(p.At.Sub(o.first) / (24 * time.Hour)); i >= 0 && i < o.days {
-				caps[i] = p.Value
-			}
-		}
+		caps := o.row(of.caps[t.ticker])
 		known := math.Abs(caps[o.days-1]/t.cap-1) <= sameToken
-		for i := range caps {
-			switch {
-			case !known:
+		if !known {
+			for i := range caps {
 				caps[i] = t.cap
-			case caps[i] == 0 && i > 0:
-				caps[i] = caps[i-1]
 			}
 		}
-		o.caps, o.known = append(o.caps, caps), append(o.known, known)
+		o.caps, o.known, o.places = append(o.caps, caps), append(o.known, known), append(o.places, make([]int, o.days))
 	}
+	o.rank()
 	return o
 }
 
-// place is where the token i stood on the day d, from 1.
-func (o order) place(i, d int) int {
-	n := 1
-	for j := range o.caps {
-		if o.caps[j][d] > o.caps[i][d] {
-			n++
+// row is points as the days of o, 0 before the first of them. A day with
+// none is as the one before.
+func (o order) row(points []point) []float64 {
+	caps := make([]float64, o.days)
+	for _, p := range points {
+		if i := int(p.At.Sub(o.first) / (24 * time.Hour)); i >= 0 && i < o.days {
+			caps[i] = p.Value
 		}
 	}
-	return n
+	for i := 1; i < len(caps); i++ {
+		if caps[i] == 0 {
+			caps[i] = caps[i-1]
+		}
+	}
+	return caps
 }
+
+// fill gives the token i the closes points in place of its market cap of
+// now, and every token its place again.
+func (o order) fill(i int, points []point) {
+	o.caps[i] = o.row(points)
+	o.rank()
+}
+
+// rank works out places from caps. Tokens as large as each other share one.
+func (o order) rank() {
+	for d := range o.days {
+		for i := range o.caps {
+			n := 1
+			for j := range o.caps {
+				if o.caps[j][d] > o.caps[i][d] {
+					n++
+				}
+			}
+			o.places[i][d] = n
+		}
+	}
+}
+
+// place is where the token i stood on the day d, from 1.
+func (o order) place(i, d int) int { return o.places[i][d] }
 
 // above says the token i stood above the token j on the day d.
 func (o order) above(i, j, d int) bool { return o.caps[i][d] > o.caps[j][d] }
@@ -343,22 +410,9 @@ func (o order) lastNot(is func(d int) bool) (int, bool) {
 	return 0, false
 }
 
-// A swap is the token mover passing the token passed, both by their index.
-// Before is the last day it stood the other way round, and settled the day
-// from which it is told. Of a token that came among the largest, edge is
-// how many those are, 10 or 20, 0 for one passing another inside the ten,
-// out says that passed is the one that fell out for it, and only that
-// falling out is the news, since mover was among them not long before.
-type swap struct {
-	mover, passed   int
-	before, settled int
-	edge            int
-	out, only       bool
-}
-
 // A settling is what makes a new order stand: closes of it in a row, or
 // one close at which it leads by over a share. is says the order holds on
-// a day and lead by how much, nil for no such share.
+// a day and lead by how much.
 type settling struct {
 	closes int
 	by     float64
@@ -371,7 +425,7 @@ func (s settling) at(d int) bool {
 	if !s.is(d) {
 		return false
 	}
-	if s.lead != nil && s.lead(d) >= s.by {
+	if s.lead(d) >= s.by {
 		return true
 	}
 	for e := d; e > d-s.closes; e-- {
@@ -407,112 +461,149 @@ func (s settling) news(before, long int) bool {
 	return true
 }
 
-// swaps is every swap of o that is news and settled, the highest place
-// first.
-func (o order) swaps() []swap {
-	var out []swap
-	last := o.days - 1
-	for i := range o.tokens {
-		if !o.known[i] || o.place(i, last) > 20 {
-			continue
-		}
-		if s, ok := o.came(i, 10, settleTen, settleTenBy); ok {
-			out = append(out, s)
-			continue
-		}
-		if s, ok := o.came(i, 20, settleEdge, settleEdgeBy); ok {
-			out = append(out, s)
-			continue
-		}
-		if s, ok := o.passes(i); ok {
-			out = append(out, s)
-		}
+// A swap is what is news of an order: the token about passing another
+// inside the top ten, or, with an edge of 10 or 20, coming among as many
+// of the largest, or falling out of them. Tokens are by their index.
+type swap struct {
+	about int
+	// other is the token passed, or the one token that crossed the edge the
+	// other way on the same day, -1 for none, or none that is known.
+	other int
+	// too are the others that passed other in the same days, the highest
+	// first. One that crashes is one story, told of the highest.
+	too  []int
+	edge int
+	fell bool
+	// before is the last day it was the other way round, and settled the
+	// day from which it is told.
+	before, settled int
+}
+
+// tokens are all s names.
+func (s swap) tokens() []int {
+	out := append([]int{s.about}, s.too...)
+	if s.other >= 0 {
+		out = append(out, s.other)
 	}
-	slices.SortStableFunc(out, func(a, b swap) int { return cmp.Compare(o.place(a.mover, last), o.place(b.mover, last)) })
 	return out
 }
 
-// passes is the token i passing another inside the top ten that stood
-// above it for long, the largest it passed.
-func (o order) passes(i int) (swap, bool) {
+// swaps is every swap of o that is news and settled, what stands out most
+// first and then by its place.
+func (o order) swaps() []swap {
+	out := append(o.crosses(10, settleTen, settleTenBy), o.crosses(20, settleEdge, settleEdgeBy)...)
+	// One that fell out of the ten was passed on its way, which is no story
+	// of its own.
+	out = append(out, slices.DeleteFunc(o.passes(), func(s swap) bool {
+		return slices.ContainsFunc(out, func(t swap) bool { return t.fell && t.about == s.other })
+	})...)
 	last := o.days - 1
-	place := o.place(i, last)
-	if place > 10 {
-		return swap{}, false
-	}
-	long, closes := inOrder, settleTen
-	if place <= 3 {
-		long, closes = inOrderTop, 1
-	}
-	best, found := swap{}, false
-	for j := range o.tokens {
-		if j == i || !o.known[j] {
-			continue
-		}
-		over := settling{closes, settleTenBy, func(d int) bool { return o.above(i, j, d) }, func(d int) float64 { return o.caps[i][d]/o.caps[j][d] - 1 }}
-		before, ok := o.lastNot(over.is)
-		if !ok || !o.has(i, before-long+1) || o.place(i, before) > 10 || !over.news(before, long) {
-			continue
-		}
-		settled, ok := over.after(before, o.days)
-		if ok && (!found || o.above(j, best.passed, last)) {
-			best, found = swap{mover: i, passed: j, before: before, settled: settled}, true
-		}
-	}
-	return best, found
+	slices.SortStableFunc(out, func(a, b swap) int {
+		return cmp.Or(cmp.Compare(o.stands(b), o.stands(a)), cmp.Compare(o.place(a.about, last), o.place(b.about, last)))
+	})
+	return out
 }
 
-// came is the token i coming among the edge largest, when it was not one
-// of them for long, or when the one that fell out for it was. Where not
-// exactly one fell out, the swap is with the largest token left outside.
-func (o order) came(i, edge, closes int, by float64) (swap, bool) {
+// passes is every token that passed another inside the top ten which stood
+// above it for long.
+func (o order) passes() []swap {
+	var out []swap
 	last := o.days - 1
-	// How far a token stands inside is by the largest one outside.
-	inside := settling{closes, by, func(d int) bool { return o.place(i, d) <= edge }, func(d int) float64 {
-		most := 0.0
-		for j := range o.tokens {
-			if o.place(j, d) > edge {
-				most = max(most, o.caps[j][d])
+	for j := range o.tokens {
+		var by []swap
+		for i := range o.tokens {
+			place := o.place(i, last)
+			if i == j || place > 10 || !o.known[i] || !o.known[j] {
+				continue
+			}
+			long, closes := inOrder, settleTen
+			if place <= 3 {
+				long, closes = inOrderTop, 1
+			}
+			over := settling{closes, settleTenBy, func(d int) bool { return o.above(i, j, d) }, func(d int) float64 { return o.caps[i][d]/o.caps[j][d] - 1 }}
+			before, ok := o.lastNot(over.is)
+			if !ok || !o.has(i, before-long+1) || o.place(i, before) > 10 || !over.news(before, long) {
+				continue
+			}
+			if settled, ok := over.after(before, o.days); ok {
+				by = append(by, swap{about: i, other: j, before: before, settled: settled})
 			}
 		}
-		return o.caps[i][d]/most - 1
-	}}
-	before, ok := o.lastNot(inside.is)
-	if !ok || !o.has(i, before) {
-		return swap{}, false
-	}
-	fresh := o.has(i, before-inOrder+1) && inside.news(before, inOrder)
-	outside, fell := -1, []int{}
-	for j := range o.tokens {
-		if o.place(j, last) <= edge {
+		if len(by) == 0 {
 			continue
 		}
-		if outside < 0 || o.above(j, outside, last) {
-			outside = j
+		slices.SortFunc(by, func(a, b swap) int { return cmp.Compare(o.caps[b.about][last], o.caps[a.about][last]) })
+		for _, b := range by[1:] {
+			by[0].too = append(by[0].too, b.about)
 		}
-		if o.known[j] && o.place(j, before) <= edge {
-			fell = append(fell, j)
+		out = append(out, by[0])
+	}
+	return out
+}
+
+// crosses is every token that came among the edge largest after long
+// outside them, and every one that fell out after long among them. Each is
+// found by itself, since several can cross in the same days and the app
+// does not know the closes of every token.
+func (o order) crosses(edge, closes int, by float64) []swap {
+	last := o.days - 1
+	inside := func(i, d int) bool { return o.place(i, d) <= edge }
+	// How far a token stands on its side is by the nearest on the other.
+	nearest := func(d int) (in, out float64) {
+		in = math.Inf(1)
+		for j := range o.tokens {
+			if inside(j, d) {
+				in = min(in, o.caps[j][d])
+			} else {
+				out = max(out, o.caps[j][d])
+			}
+		}
+		return in, out
+	}
+	var all, news []swap
+	for i := range o.tokens {
+		fell := !inside(i, last)
+		now := settling{closes, by, func(d int) bool { return inside(i, d) != fell }, func(d int) float64 {
+			in, out := nearest(d)
+			if fell {
+				return in/o.caps[i][d] - 1
+			}
+			return o.caps[i][d]/out - 1
+		}}
+		before, ok := o.lastNot(now.is)
+		if !ok || !o.has(i, before) {
+			continue
+		}
+		s := swap{about: i, other: -1, edge: edge, fell: fell, before: before}
+		all = append(all, s)
+		if !o.known[i] || !o.has(i, before-inOrder+1) || !now.news(before, inOrder) {
+			continue
+		}
+		if s.settled, ok = now.after(before, o.days); ok {
+			news = append(news, s)
 		}
 	}
-	s := swap{mover: i, passed: outside, before: before, edge: edge, out: len(fell) == 1}
-	if s.out {
-		s.passed = fell[0]
+	for n, s := range news {
+		// Two that crossed on one day, one each way, changed places.
+		var with, against []int
+		for _, a := range all {
+			switch {
+			case a.before != s.before:
+			case a.fell == s.fell:
+				with = append(with, a.about)
+			default:
+				against = append(against, a.about)
+			}
+		}
+		if len(with) == 1 && len(against) == 1 && o.known[against[0]] {
+			news[n].other = against[0]
+		}
 	}
-	if s.passed < 0 || !o.known[s.passed] {
-		return swap{}, false
-	}
-	if fresh {
-		s.settled, ok = inside.after(before, o.days)
-		return s, ok
-	}
-	// The news is what fell out, from the day it did, whichever came for it.
-	gone := settling{closes: closes, is: func(d int) bool { return o.place(s.passed, d) > edge }}
-	if s.before, ok = o.lastNot(gone.is); !ok || !s.out || !gone.news(s.before, inOrder) {
-		return swap{}, false
-	}
-	s.only = true
-	s.settled, ok = gone.after(s.before, o.days)
-	return s, ok
+	// Where several fell out on one day, that is the news, and not who came
+	// for them.
+	return slices.DeleteFunc(news, func(s swap) bool {
+		return !s.fell && s.other < 0 && slices.ContainsFunc(news, func(t swap) bool { return t.fell && t.before == s.before })
+	})
 }
 
 // has says the market cap of the token i is known on the day d. Coin
@@ -525,13 +616,14 @@ func (o order) on(d int) time.Time { return o.first.AddDate(0, 0, d) }
 
 // key names what the swap s is about, after its place.
 func (s swap) key(o order) string {
+	about := o.tokens[s.about].ticker
 	switch {
-	case s.only:
-		return fmt.Sprintf("%s-out-of-%d", o.tokens[s.passed].ticker, s.edge)
-	case s.edge > 0:
-		return fmt.Sprintf("%s-in-%d", o.tokens[s.mover].ticker, s.edge)
+	case s.edge == 0:
+		return about + "-over-" + o.tokens[s.other].ticker
+	case s.fell:
+		return fmt.Sprintf("%s-out-of-%d", about, s.edge)
 	}
-	return o.tokens[s.mover].ticker + "-over-" + o.tokens[s.passed].ticker
+	return fmt.Sprintf("%s-in-%d", about, s.edge)
 }
 
 // id is the ID of the swap s as a finding, by what it is about and the day
@@ -541,89 +633,161 @@ func (s swap) id(o order) string {
 	return "data:" + hex.EncodeToString(sum[:12])
 }
 
-// doubted is why the swap s is not told, "" when both lists have the two
-// tokens in its order now. second is CoinMarketCap's list.
-func (s swap) doubted(o order, second []token) string {
-	x, y := o.tokens[s.mover], o.tokens[s.passed]
-	if x.cap <= y.cap || s.edge > 0 && (x.place > s.edge || y.place <= s.edge) {
-		return fmt.Sprintf("CoinGecko has %s no longer past %s", x.title(), y.title())
+// A checked swap is what CoinMarketCap has of it: the token it is about,
+// and the one it is held against, which is the token passed, or at an edge
+// the nearest on the other side of it that CoinMarketCap lists.
+type second struct{ about, against token }
+
+// check is s against both lists as they stand now: what CoinMarketCap has
+// of it, or why s is not told. CoinMarketCap leaves out some tokens that
+// CoinGecko counts, so its places say nothing, and it is asked for the
+// order of two tokens.
+func (s swap) check(o order, capped []token) (second, string) {
+	x := o.tokens[s.about]
+	same := func(t token) (token, bool) {
+		u, ok := byTicker(capped, t.ticker)
+		return u, ok && math.Abs(u.cap/t.cap-1) <= sameToken
 	}
-	a, hasA := byTicker(second, x.ticker)
-	b, hasB := byTicker(second, y.ticker)
-	switch {
-	case !hasA || !hasB:
-		return fmt.Sprintf("CoinMarketCap does not list both %s and %s", x.title(), y.title())
-	case math.Abs(a.cap/x.cap-1) > sameToken || math.Abs(b.cap/y.cap-1) > sameToken:
-		return fmt.Sprintf("CoinMarketCap counts %s or %s otherwise", x.title(), y.title())
-	case a.cap <= b.cap:
-		return fmt.Sprintf("CoinMarketCap has %s not past %s", x.title(), y.title())
+	about, ok := same(x)
+	if !ok {
+		return second{}, "CoinMarketCap does not list " + x.title() + " at that market cap"
 	}
-	return ""
+	// below says x has to stand under what it is held against.
+	below := s.fell
+	var against token
+	if s.edge == 0 {
+		y := o.tokens[s.other]
+		if x.cap <= y.cap {
+			return second{}, fmt.Sprintf("CoinGecko has %s no longer above %s", x.title(), y.title())
+		}
+		if against, ok = same(y); !ok {
+			return second{}, "CoinMarketCap does not list " + y.title() + " at that market cap"
+		}
+	} else {
+		if (x.place > s.edge) != s.fell {
+			return second{}, fmt.Sprintf("CoinGecko has %s %s now", x.title(), nth(x.place))
+		}
+		// CoinGecko's list is by place.
+		rest := slices.Clone(o.tokens)
+		if s.fell {
+			slices.Reverse(rest)
+		}
+		found := false
+		for _, t := range rest {
+			if (t.place > s.edge) == s.fell {
+				continue
+			}
+			if against, found = same(t); found {
+				break
+			}
+		}
+		if !found {
+			return second{}, "CoinMarketCap lists no token to hold " + x.title() + " against"
+		}
+	}
+	if (about.cap < against.cap) != below || about.cap == against.cap {
+		return second{}, fmt.Sprintf("CoinMarketCap has %s and %s the other way round", x.title(), against.title())
+	}
+	return second{about, against}, ""
 }
 
-// ranksStand is how strongly a swap stands out: a first place more than
+// onEthereum are the tokens that live on Ethereum, by their ticker, of
+// those large enough to be in the top 20 or near it, ETH first. A swap of
+// two others is told, but does not go before Ethereum's own numbers.
+var onEthereum = []string{"eth", "usdt", "usdc", "usds", "dai", "usde", "usd1", "pyusd", "rlusd", "link", "uni", "aave", "shib", "ena"}
+
+// stands is how strongly a swap stands out: a first place more than
 // anything a chart does, the first three more than any other, and one at
-// the edge of the top 20 least.
-func ranksStand(place, edge int) float64 {
+// the edge of the top 20, or with no token on Ethereum in it, least.
+func (o order) stands(s swap) float64 {
+	place := o.tokens[s.about].place
 	switch {
-	case place == 1:
+	case s.edge == 0 && place == 1:
 		return 4
-	case place <= 3:
+	case s.edge == 0 && place <= 3:
 		return 3
-	case edge == 20:
-		return 1.5
+	case s.edge != 20 && slices.ContainsFunc(s.tokens(), func(i int) bool { return slices.Contains(onEthereum, o.tokens[i].ticker) }):
+		return 2
 	}
-	return 2
+	return 1.5
 }
 
-// item is the swap s as a finding, with what CoinMarketCap's list second
-// has of both, and what history, their closes since 2019, says of when it
+// item is the swap s as a finding, with what CoinMarketCap has of it, and
+// what history, the closes of its two tokens since 2019, says of when it
 // was so last and of what moved, empty where it could not be read.
-func (s swap) item(o order, second []token, history tokenCloses) store.Item {
-	x, y := o.tokens[s.mover], o.tokens[s.passed]
-	const by = " by market cap"
-	first, crossed := o.on(s.before+1), o.on(s.before+1).Format("2 January 2006")
-	largest := "the largest token"
-	if x.place > 1 {
-		largest = "the " + nth(x.place) + " largest token"
+func (s swap) item(o order, by second, history tokenCloses) store.Item {
+	const caps = " by market cap"
+	x, now := o.tokens[s.about], o.tokens[s.about:s.about+1]
+	var y token
+	// What crossed an edge the other way is named while it is there still.
+	if s.other >= 0 && (s.edge == 0 || (o.tokens[s.other].place > s.edge) != s.fell) {
+		y = o.tokens[s.other]
+		now = []token{x, y}
+		if s.fell {
+			now = []token{y, x}
+		}
 	}
+	first, crossed := o.on(s.before+1), o.on(s.before+1).Format("2 January 2006")
 	var title string
 	var t strings.Builder
 	switch {
 	case s.edge == 0:
-		title = fmt.Sprintf("%s passes %s to become %s%s", x.title(), y.title(), largest, by)
-		fmt.Fprintf(&t, "%s has stood above %s%s since the close of %s.", x.full(), y.full(), by, crossed)
-	case s.only:
-		title = fmt.Sprintf("%s falls out of CoinGecko's top %d tokens%s, %s takes its place", y.title(), s.edge, by, x.title())
-		fmt.Fprintf(&t, "%s has stood outside the %d largest tokens%s since the close of %s, and %s among them.", y.full(), s.edge, by, crossed, x.full())
+		largest := "the largest token"
+		if x.place > 1 {
+			largest = "the " + nth(x.place) + " largest token"
+		}
+		title = fmt.Sprintf("%s passes %s to become %s%s", x.title(), y.title(), largest, caps)
+		fmt.Fprintf(&t, "%s has stood above %s%s since the close of %s.", x.full(), y.full(), caps, crossed)
+	case s.fell:
+		title = fmt.Sprintf("%s falls out of CoinGecko's top %d tokens%s", x.title(), s.edge, caps)
+		fmt.Fprintf(&t, "%s has stood outside the %d largest tokens%s since the close of %s.", x.full(), s.edge, caps, crossed)
+		if y.cap > 0 {
+			title += ", " + y.title() + " takes its place"
+			fmt.Fprintf(&t, " %s took its place.", y.full())
+		}
 	default:
-		title = fmt.Sprintf("%s enters CoinGecko's top %d tokens%s", x.title(), s.edge, by)
-		fmt.Fprintf(&t, "%s has stood among the %d largest tokens%s since the close of %s.", x.full(), s.edge, by, crossed)
-		if s.out {
+		title = fmt.Sprintf("%s enters CoinGecko's top %d tokens%s", x.title(), s.edge, caps)
+		fmt.Fprintf(&t, "%s has stood among the %d largest tokens%s since the close of %s.", x.full(), s.edge, caps, crossed)
+		if y.cap > 0 {
 			title += ", " + y.title() + " falls out"
 			fmt.Fprintf(&t, " %s fell out.", y.full())
 		}
 	}
-	fmt.Fprintf(&t, " On CoinGecko %s is %s now with %s, and %s is %s with %s, %s less.", x.title(), nth(x.place), amount(x.cap, USD), y.title(), nth(y.place), amount(y.cap, USD), apart(x.cap, y.cap))
+	fmt.Fprintf(&t, " On CoinGecko %s is %s now with %s", now[0].title(), nth(now[0].place), amount(now[0].cap, USD))
+	if len(now) > 1 {
+		fmt.Fprintf(&t, ", and %s is %s with %s, %s less", now[1].title(), nth(now[1].place), amount(now[1].cap, USD), apart(now[0].cap, now[1].cap))
+	}
+	t.WriteString(".")
+	if len(s.too) > 0 {
+		names := make([]string, len(s.too))
+		for i, n := range s.too {
+			names[i] = o.tokens[n].title()
+		}
+		fmt.Fprintf(&t, " %s passed %s in these days too.", strings.Join(names, " and "), y.title())
+	}
 	if x.ticker == "eth" && x.place == 1 {
 		t.WriteString(" Ethereum's community has long called this moment the flippening.")
 	}
-	t.WriteString(movedText(x, y, history, o.on(s.settled)))
+	t.WriteString(movedText(now, history, o.on(s.settled)))
+	if s.edge == 0 {
+		t.WriteString(beforeText(x, y, history, first))
+	} else {
+		fmt.Fprintf(&t, " %s closed among them on %s of the %d days before.", x.title(), o.among(s), inOrder)
+	}
+	a, b := by.about, by.against
 	switch {
 	case s.edge == 0:
-		t.WriteString(beforeText(x, y, history, first))
-	case s.only:
-		fmt.Fprintf(&t, " %s closed outside them on %s of the %d days before.", y.title(), o.outside(s.passed, s.before, s.edge), inOrder)
+		fmt.Fprintf(&t, " CoinMarketCap has the two in the same order, %s %s with %s and %s %s with %s.", x.title(), nth(a.place), amount(a.cap, USD), b.title(), nth(b.place), amount(b.cap, USD))
 	default:
-		fmt.Fprintf(&t, " %s closed outside them on %s of the %d days before.", x.title(), o.outside(s.mover, s.before, s.edge), inOrder)
+		side := "outside"
+		if s.fell {
+			side = "among"
+		}
+		fmt.Fprintf(&t, " CoinMarketCap has %s %s with %s, and %s, which CoinGecko has %s them, %s with %s.", x.title(), nth(a.place), amount(a.cap, USD), b.title(), side, nth(b.place), amount(b.cap, USD))
 	}
-	a, _ := byTicker(second, x.ticker)
-	b, _ := byTicker(second, y.ticker)
-	fmt.Fprintf(&t, " CoinMarketCap has the two in the same order, %s %s with %s and %s %s with %s", x.title(), nth(a.place), amount(a.cap, USD), y.title(), nth(b.place), amount(b.cap, USD))
-	if a.place != x.place || b.place != y.place {
-		t.WriteString(". It leaves some tokens out of its places that CoinGecko counts")
+	if g, ok := byTicker(o.tokens, b.ticker); ok && a.place < x.place && b.place < g.place {
+		t.WriteString(" It leaves some tokens out of its places that CoinGecko counts.")
 	}
-	t.WriteString(".")
 	return store.Item{
 		ID:     s.id(o),
 		Author: "Tokens by market cap",
@@ -633,18 +797,18 @@ func (s swap) item(o order, second []token, history tokenCloses) store.Item {
 		Title:   title,
 		Text:    t.String(),
 		Kind:    "finding",
-		Stands:  ranksStand(x.place, s.edge),
+		Stands:  o.stands(s),
 		Place:   tokens.fixed[0].Key() + "/" + s.key(o),
 		Section: tokens.Section,
 	}
 }
 
-// outside is on how many of the inOrder days to the day d the token i did
-// not close among the edge largest, in words.
-func (o order) outside(i, d, edge int) string {
+// among is on how many of the inOrder days to the last before s the token
+// it is about closed among the largest of its edge, in words.
+func (o order) among(s swap) string {
 	n := 0
-	for e := d - inOrder + 1; e <= d; e++ {
-		if o.place(i, e) > edge {
+	for d := s.before - inOrder + 1; d <= s.before; d++ {
+		if o.place(s.about, d) <= s.edge {
 			n++
 		}
 	}
@@ -690,45 +854,39 @@ func wentBy(c float64) string {
 	return "about the same"
 }
 
-// movedText says how the market caps of x and y moved over the movedOver
-// days to the day at, what their price and what their number of tokens did
-// to it, and which of the two made the swap: "USDC actually grew so much,
-// or BNB fell so much". It is "" where history does not say.
-func movedText(x, y token, history tokenCloses, at time.Time) string {
+// movedText says how the market caps of all, one or two tokens, moved over
+// the movedOver days to the day at, and what their price and their number
+// of tokens did to it. Of two, the one that stands higher now first, it
+// says which made the swap: "USDC actually grew so much, or BNB fell so
+// much". It is "" where history does not say.
+func movedText(all []token, history tokenCloses, at time.Time) string {
 	from := at.AddDate(0, 0, -movedOver)
 	var said []string
-	var moved [2]float64
-	for i, t := range []token{x, y} {
+	var moved []float64
+	for _, t := range all {
 		a, b := valueOn(history.caps[t.ticker], from), valueOn(history.caps[t.ticker], at)
 		p, q := valueOn(history.prices[t.ticker], from), valueOn(history.prices[t.ticker], at)
 		if a <= 0 || b <= 0 || p <= 0 || q <= 0 {
 			return ""
 		}
-		moved[i] = b/a - 1
-		said = append(said, fmt.Sprintf("%s went from %s to %s, %s, with its price %s and its supply %s", t.title(), amount(a, USD), amount(b, USD), wentBy(moved[i]), wentBy(q/p-1), wentBy((b/q)/(a/p)-1)))
+		moved = append(moved, b/a-1)
+		said = append(said, fmt.Sprintf("%s went from %s to %s, %s, with its price %s and its supply %s", t.title(), amount(a, USD), amount(b, USD), wentBy(b/a-1), wentBy(q/p-1), wentBy((b/q)/(a/p)-1)))
 	}
-	way := func(c float64) int {
-		switch {
-		case c > still:
-			return 1
-		case c < -still:
-			return -1
-		}
-		return 0
-	}
-	a, b := way(moved[0]), way(moved[1])
 	why := ""
-	switch {
-	case a > 0 && b < 0:
-		why = fmt.Sprintf(" So %s grew and %s fell.", x.title(), y.title())
-	case a > 0 && b == 0:
-		why = fmt.Sprintf(" So %s grew, and %s hardly moved.", x.title(), y.title())
-	case a == 0 && b < 0:
-		why = fmt.Sprintf(" So %s fell, and %s hardly moved.", y.title(), x.title())
-	case a > 0 && moved[0] > moved[1]:
-		why = fmt.Sprintf(" So both grew, %s more.", x.title())
-	case a < 0 && moved[0] > moved[1]:
-		why = fmt.Sprintf(" So both fell, %s more.", y.title())
+	if len(all) == 2 {
+		x, y, a, b := all[0].title(), all[1].title(), moved[0], moved[1]
+		switch {
+		case a > still && b < -still:
+			why = fmt.Sprintf(" So %s grew and %s fell.", x, y)
+		case a > still && b <= still:
+			why = fmt.Sprintf(" So %s grew, and %s hardly moved.", x, y)
+		case a > still && a > b:
+			why = fmt.Sprintf(" So both grew, %s more.", x)
+		case a >= -still && b < -still:
+			why = fmt.Sprintf(" So %s fell, and %s hardly moved.", y, x)
+		case a < -still && b < a:
+			why = fmt.Sprintf(" So both fell, %s more.", y)
+		}
 	}
 	return fmt.Sprintf(" In the %d days to the close of %s %s.%s", movedOver, at.Format("2 January 2006"), strings.Join(said, ", and "), why)
 }
@@ -812,9 +970,11 @@ func (r Reader) swapped(ctx context.Context, asked *calls, req sources.Request) 
 	if err != nil {
 		return nil, "", fmt.Errorf("CoinGecko answered with no list the app can read: %w", err)
 	}
-	tickers := make([]string, len(list))
-	for i, t := range list {
-		tickers[i] = t.ticker
+	var tickers []string
+	for _, t := range list {
+		if t.ticker != "" {
+			tickers = append(tickers, t.ticker)
+		}
 	}
 	closed := func(tickers []string, from time.Time, prices bool) (tokenCloses, error) {
 		doc, err := fetch(closesAddress(tickers, from, prices))
@@ -832,33 +992,83 @@ func (r Reader) swapped(ctx context.Context, asked *calls, req sources.Request) 
 		return nil, "", err
 	}
 	o := orderOf(list, of, today)
-	var second []token
-	had := map[string]bool{}
-	for _, s := range o.swaps() {
-		// Two tokens can have come for one that fell out.
-		if had[s.id(o)] {
+	if len(o.due(req)) == 0 {
+		return nil, "", nil
+	}
+	// The few Coin Metrics does not have stand at their market cap of now
+	// until there is a swap to tell. Then their own past, as CoinGecko has
+	// it, says whether it is one, and since when.
+	for i, t := range o.tokens {
+		if o.known[i] || t.id == "" || t.place > unknownTo {
 			continue
 		}
-		had[s.id(o)] = true
-		if o.on(s.settled+1).Before(req.Fresh) || req.Seen != nil && req.Seen(s.id(o)) {
+		if doc, err = fetch(geckoCaps(t.id)); err != nil {
+			return nil, "", err
+		}
+		points, err := parseGeckoCaps(doc)
+		if err != nil {
+			return nil, "", fmt.Errorf("CoinGecko answered with no market caps the app can read: %w", err)
+		}
+		o.fill(i, points)
+	}
+	due := o.due(req)
+	if len(due) == 0 {
+		return nil, "", nil
+	}
+	if doc, err = fetch(capLargest); err != nil {
+		return nil, "", err
+	}
+	capped, err := parseCapTokens(doc)
+	if err != nil {
+		return nil, "", fmt.Errorf("CoinMarketCap answered with no list the app can read: %w", err)
+	}
+	in := map[int]bool{}
+	for _, s := range due {
+		if o.told(s, in) {
 			continue
 		}
-		if second == nil {
-			if doc, err = fetch(capLargest); err != nil {
-				return nil, "", err
-			}
-			if second, err = parseCapTokens(doc); err != nil {
-				return nil, "", fmt.Errorf("CoinMarketCap answered with no list the app can read: %w", err)
-			}
-		}
-		if why := s.doubted(o, second); why != "" {
+		by, why := s.check(o, capped)
+		if why != "" {
 			doubt = why
 			continue
 		}
+		var asked []string
+		for _, i := range s.tokens() {
+			in[i] = true
+		}
+		for _, i := range []int{s.about, s.other} {
+			if i >= 0 {
+				asked = append(asked, o.tokens[i].ticker)
+			}
+		}
 		// What the closes since 2019 say is told where they can be read.
 		// The swap stands without it.
-		history, _ := closed([]string{o.tokens[s.mover].ticker, o.tokens[s.passed].ticker}, historyFrom, true)
-		items = append(items, s.item(o, second, history))
+		history, _ := closed(asked, historyFrom, true)
+		items = append(items, s.item(o, by, history))
 	}
 	return items, doubt, nil
+}
+
+// due is the swaps of o to tell for req: news still, and of no token that a
+// swap told in these days was about already.
+func (o order) due(req sources.Request) []swap {
+	all := o.swaps()
+	in := map[int]bool{}
+	for _, s := range all {
+		if req.Seen != nil && req.Seen(s.id(o)) {
+			for _, i := range s.tokens() {
+				in[i] = true
+			}
+		}
+	}
+	return slices.DeleteFunc(all, func(s swap) bool {
+		return o.on(s.settled+1).Before(req.Fresh) || req.Seen != nil && req.Seen(s.id(o)) || o.told(s, in)
+	})
+}
+
+// told says a token of s is in, the ones a swap of these days was told of.
+// A token that crashes past several and out of the top ten is one story. A
+// new order of the first three places is told whatever came before it.
+func (o order) told(s swap, in map[int]bool) bool {
+	return o.stands(s) < 3 && slices.ContainsFunc(s.tokens(), func(i int) bool { return in[i] })
 }

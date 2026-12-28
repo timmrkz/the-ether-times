@@ -1141,25 +1141,39 @@ actually legit". It is the site CoinGecko, `ranks.go`.
   apart on one token do not mean the same token, or one is wrong.
 - **The order of two tokens is checked, not their place.** CoinMarketCap lists
   no USDS, WBT or tokenised funds, so ADA stood 19th on CoinGecko and 16th
-  there on the same day.
+  there on the same day. At the edge of the top 10 or 20 a token is held
+  against the nearest on the other side that CoinMarketCap does list.
 - **What is news:** one token passing another inside the top ten, and one that
-  comes into the top 10 or 20 or falls out of it. Places 11 to 20 change
-  among themselves all the time and are not told. The two must have stood the
-  other way round for 90 days, 30 for the first three places.
+  comes into the top 10 or 20 or falls out of it. Each is found by itself, so
+  ADA dropping out is told whoever takes its place. Places 11 to 20 change
+  among themselves all the time and are not told. The order must have stood
+  the other way round for 90 days, 30 for the first three places.
 - **It has to stand first:** three closes in the top ten or 5 % between the
   two, five closes or 10 % at the edge of the top 20, and one close for the
-  first three places. A day or two ahead before that hides nothing. Tried on
-  every day of 2026 to 27 December, by Coin Metrics' closes alone: these rules
-  tell 19 swaps, 9 of them in the top ten, and 12 of the 19 still stood a week
-  later. With three closes or 5 % at every edge, 11 of 20 were undone by then.
+  first three places. A day or two ahead before that hides nothing. Replayed
+  day by day from 8 April to 27 December 2026 with all three checks: 15
+  stories, of which 9 still held on each of the next seven days. Waiting
+  seven or eight closes was tried and told no fewer that turned.
+- **One token is one story in these days.** BNB falling under XRP and SOL is
+  told of the higher of them, and one that falls out of the top 10 and the top
+  20 at once is told of the 10. Only the first three places are told whatever
+  was told before.
+- **How strongly:** the first place 4, the next two 3, a swap in the top ten
+  with ETH or a token that lives on Ethereum in it 2, and every other 1.5, so
+  ZEC passing HYPE does not go before Ethereum's own numbers.
 - USDC passing BNB is told on 5 December 2026, with why: over 30 days BNB fell
   40 % and USDC did not grow. It was older than three days when this was
   built, so no brief tells it.
 - **A token's first 90 days are left out.** Coin Metrics takes some in long
-  after they began, RAIN on 21 May 2026, and that reads like an entry. One of
-  the few it does not have, WBT and tokenised funds, moves nobody's place and
-  no swap of it is told.
-- **It costs two calls a Collect**, about 110 KB as sent, and two more on a day
-  with a swap to check. CoinMarketCap's list takes no key at the address
-  used, `public-api`, and refuses calls that come fast. A swap it could not
-  check waits for the next Collect and says so on Sources. Coin Metrics' data is under CC BY-NC 4.0, as above.
+  after they began, RAIN on 21 May 2026, and that reads like an entry.
+- **A token Coin Metrics does not have still holds its place,** Figure Heloc,
+  8th, and WBT, 16th on 28 December. No swap of it is told. It stands at its
+  market cap of now while the app looks for a swap, and once there is one its
+  own past is read from CoinGecko and the order is worked out again.
+- **It costs two calls a Collect**, about 110 KB as sent. While there is a swap
+  to check it asks CoinMarketCap once, CoinGecko once for each token Coin
+  Metrics does not have, two at present, and Coin Metrics once for each swap
+  told. CoinMarketCap's list takes no key at the address used, `public-api`,
+  and refuses calls that come fast. A swap that could not be checked is looked
+  at again at the next Collect while it is news, three days, and the log says
+  why it was not told. Coin Metrics' data is under CC BY-NC 4.0, as above.

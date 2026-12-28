@@ -20,17 +20,21 @@ import (
 // ranksYear is testdata/ranks-year.json, recorded from Coin Metrics on 28
 // December 2026: the market cap in millions of dollars of each token that
 // was one of the 26 largest on a day from 5 September 2025 to 27 December
-// 2026, one number a day, 0 for none, and the prices of six of them.
+// 2026, one number a day, 0 for none, and the prices of six of them. Gecko
+// is the same from CoinGecko, of the two in its top 20 of that day that Coin
+// Metrics does not have, from 28 December 2025.
 type ranksYear struct {
 	First  string               `json:"first"`
 	Names  map[string]string    `json:"names"`
 	Caps   map[string][]float64 `json:"caps"`
 	Prices map[string][]float64 `json:"prices"`
+	Gecko  map[string][]float64 `json:"gecko"`
 }
 
 // markets answers as CoinGecko, CoinMarketCap and Coin Metrics do, at noon
 // of the day now, from the record: both lists hold what the tokens closed
-// at the day before. gecko and capped change what each has of a token, and
+// at the day before, CoinMarketCap's without the ones it leaves out of its
+// places. gecko and capped change what each has of a token, and
 // down are the hosts that answer nothing.
 type markets struct {
 	t             testing.TB
@@ -38,7 +42,9 @@ type markets struct {
 	first, now    time.Time
 	gecko, capped func(ticker string, x float64) float64
 	down          []string
-	asked         []string
+	// unclosed are the tokens whose close of the day before is not there.
+	unclosed map[string]bool
+	asked    []string
 }
 
 func newMarkets(t testing.TB, now time.Time) *markets {
@@ -67,9 +73,16 @@ type listedAs struct {
 func (m *markets) list(changed func(string, float64) float64) []listedAs {
 	yesterday := int(m.now.Sub(m.first)/(24*time.Hour)) - 1
 	var out []listedAs
-	for ticker, caps := range m.rec.Caps {
-		if x := changed(ticker, caps[yesterday]*1e6); x > 0 {
-			out = append(out, listedAs{ticker, x})
+	for _, all := range []map[string][]float64{m.rec.Caps, m.rec.Gecko} {
+		for ticker, caps := range all {
+			// CoinGecko's history leaves out some days its list does not.
+			i := yesterday
+			for i > 0 && caps[i] == 0 && m.rec.Gecko[ticker] != nil {
+				i--
+			}
+			if x := changed(ticker, caps[i]*1e6); x > 0 {
+				out = append(out, listedAs{ticker, x})
+			}
 		}
 	}
 	slices.SortFunc(out, func(a, b listedAs) int { return cmp.Compare(b.cap, a.cap) })
@@ -87,6 +100,9 @@ func (m *markets) instead(address string) (int, string, bool) {
 	if host == "community-api.coinmetrics.io" && q.Get("metrics") != "CapMrktEstUSD" {
 		host = "history"
 	}
+	if strings.HasSuffix(u.Path, "/market_chart") {
+		host = "chart"
+	}
 	m.asked = append(m.asked, host)
 	if slices.Contains(m.down, host) {
 		return http.StatusServiceUnavailable, "", true
@@ -95,11 +111,28 @@ func (m *markets) instead(address string) (int, string, bool) {
 	switch host {
 	case "api.coingecko.com":
 		for i, l := range m.list(m.gecko) {
-			rows = append(rows, fmt.Sprintf(`{"symbol":%q,"name":%q,"market_cap":%.0f,"market_cap_rank":%d}`, l.ticker, m.rec.Names[l.ticker], l.cap, i+1))
+			rows = append(rows, fmt.Sprintf(`{"id":%q,"symbol":%q,"name":%q,"market_cap":%.0f,"market_cap_rank":%d}`, strings.ReplaceAll(l.ticker, "_", "-"), l.ticker, m.rec.Names[l.ticker], l.cap, i+1))
 		}
 		return 0, "[" + strings.Join(rows, ",") + "]", true
+	case "chart":
+		ticker := strings.ReplaceAll(strings.Split(u.Path, "/")[4], "-", "_")
+		all := m.rec.Gecko[ticker]
+		if all == nil {
+			all = m.rec.Caps[ticker]
+		}
+		for i, x := range all {
+			if at := m.first.AddDate(0, 0, i+1); at.Before(m.now) && x > 0 {
+				rows = append(rows, fmt.Sprintf(`[%d,%.0f]`, at.UnixMilli(), x*1e6))
+			}
+		}
+		return 0, `{"market_caps":[` + strings.Join(rows, ",") + `]}`, true
 	case "pro-api.coinmarketcap.com":
-		for i, l := range m.list(m.capped) {
+		for i, l := range m.list(func(ticker string, x float64) float64 {
+			if slices.Contains([]string{"figr_heloc", "wbt", "usds", "usdy"}, ticker) {
+				return 0
+			}
+			return m.capped(ticker, x)
+		}) {
 			rows = append(rows, fmt.Sprintf(`{"symbol":%q,"name":%q,"cmc_rank":%d,"quote":[{"symbol":"USD","market_cap":%.0f}]}`, strings.ToUpper(l.ticker), m.rec.Names[l.ticker], i+1, l.cap))
 		}
 		return 0, `{"data":[` + strings.Join(rows, ",") + `]}`, true
@@ -111,7 +144,7 @@ func (m *markets) instead(address string) (int, string, bool) {
 		for _, ticker := range strings.Split(q.Get("assets"), ",") {
 			for i, x := range m.rec.Caps[ticker] {
 				at := m.first.AddDate(0, 0, i)
-				if at.Before(from) || at.After(m.now) || x == 0 {
+				if at.Before(from) || at.After(m.now) || x == 0 || m.unclosed[ticker] && at.Equal(day(m.now).AddDate(0, 0, -1)) {
 					continue
 				}
 				row := fmt.Sprintf(`{"asset":%q,"time":"%sT00:00:00.000000000Z","CapMrktEstUSD":"%.0f"`, ticker, at.Format(time.DateOnly), x*1e6)
@@ -215,28 +248,95 @@ func TestTheOrderOfSixWeeks(t *testing.T) {
 		}
 	}
 	want := []string{
-		"30 Aug: ZEC enters CoinGecko's top 10 tokens by market cap, DOGE falls out",
-		"8 Sep: ZEC passes HYPE to become the 9th largest token by market cap",
-		"17 Sep: USDe enters CoinGecko's top 20 tokens by market cap, BCH falls out",
-		"19 Sep: UNI enters CoinGecko's top 20 tokens by market cap",
-		"28 Sep: NEAR enters CoinGecko's top 20 tokens by market cap, UNI falls out",
+		"7 Sep: ZEC enters CoinGecko's top 10 tokens by market cap, HYPE falls out",
+		"4 Dec: XLM falls out of CoinGecko's top 20 tokens by market cap",
 		"5 Dec: USDT passes ETH to become the 2nd largest token by market cap",
 		"5 Dec: USDC passes BNB to become the 4th largest token by market cap",
+		"5 Dec: DAI enters CoinGecko's top 20 tokens by market cap, NEAR falls out",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("told\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	if checked != 6 {
-		t.Errorf("CoinMarketCap was asked on %d days, want the 6 with a swap", checked)
+	if checked != 3 {
+		t.Errorf("CoinMarketCap was asked on %d days, want the 3 with a swap", checked)
 	}
 }
 
-// One token that falls out is one story, however many came past it.
-func TestATokenThatFallsOutIsToldOnce(t *testing.T) {
+// set changes what a token closed at from the day d on, in billions, for
+// every site alike.
+func (m *markets) set(ticker string, d time.Time, billions float64) {
+	all := m.rec.Caps[ticker]
+	if all == nil {
+		all = m.rec.Gecko[ticker]
+	}
+	for i := int(d.Sub(m.first) / (24 * time.Hour)); i < len(all); i++ {
+		all[i] = billions * 1e3
+	}
+}
+
+// What a token that falls does to the places of the others, each told as
+// the one story it is. CoinGecko's 8th and 16th, which Coin Metrics does
+// not have, hold their places all the while.
+func TestATokenThatFallsIsOneStory(t *testing.T) {
 	t.Parallel()
-	res := newMarkets(t, noon(time.January, 13)).collect(serve(t), map[string]bool{})
-	if want := []string{"HYPE falls out of CoinGecko's top 20 tokens by market cap, USDe takes its place"}; !slices.Equal(titles(res.Items), want) {
-		t.Errorf("told %q, want %q", titles(res.Items), want)
+	on := december(20)
+	for name, c := range map[string]struct {
+		fall func(m *markets)
+		want []string
+	}{
+		"ADA drops out of the top 20": {
+			func(m *markets) { m.set("ada", on, 3) },
+			[]string{"ADA falls out of CoinGecko's top 20 tokens by market cap, DAI takes its place"},
+		},
+		"one Coin Metrics does not have takes its place": {
+			func(m *markets) {
+				m.set("wbt", m.first, 4)
+				m.set("wbt", on, 4.4)
+				m.set("ada", on, 3)
+			},
+			[]string{"ADA falls out of CoinGecko's top 20 tokens by market cap"},
+		},
+		"two drop out on one day": {
+			func(m *markets) { m.set("ada", on, 3); m.set("link", on, 2.9) },
+			[]string{"ADA falls out of CoinGecko's top 20 tokens by market cap", "LINK falls out of CoinGecko's top 20 tokens by market cap"},
+		},
+		"one Coin Metrics does not have drops out": {
+			func(m *markets) { m.set("wbt", on, 1) },
+			nil,
+		},
+		"ADA drops out and Coin Metrics does not have it": {
+			func(m *markets) {
+				m.set("ada", on, 3)
+				m.rec.Gecko["ada"] = m.rec.Caps["ada"]
+				delete(m.rec.Caps, "ada")
+			},
+			nil,
+		},
+		"one CoinMarketCap does not list falls out": {
+			func(m *markets) { m.set("usds", m.first, 20); m.set("usds", on, 5) },
+			[]string{"HYPE enters CoinGecko's top 10 tokens by market cap, USDS falls out"},
+		},
+		"BNB falls under two": {
+			func(m *markets) { m.set("bnb", on, 30) },
+			[]string{"XRP passes BNB to become the 5th largest token by market cap"},
+		},
+		"one falls out of the top 10 and the top 20": {
+			func(m *markets) { m.set("trx", on, 1) },
+			[]string{"TRX falls out of CoinGecko's top 10 tokens by market cap, ZEC takes its place"},
+		},
+	} {
+		a, m, seen := serve(t), newMarkets(t, noon(time.December, 21)), map[string]bool{}
+		c.fall(m)
+		var got []string
+		for range 6 {
+			for _, it := range m.collect(a, seen).Items {
+				got = append(got, it.Title)
+			}
+			m.now = m.now.AddDate(0, 0, 1)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: told %q, want %q", name, got, c.want)
+		}
 	}
 }
 
@@ -274,10 +374,10 @@ func TestASwapTheSourcesDisagreeOnIsNotTold(t *testing.T) {
 		set func(m *markets)
 		why string
 	}{
-		"CoinMarketCap has them the other way round": {func(m *markets) { m.capped = times("bnb", 1.24) }, "CoinMarketCap has USDC not past BNB"},
-		"CoinMarketCap counts one far otherwise":     {func(m *markets) { m.capped = times("usdc", 1.5) }, "CoinMarketCap counts USDC or BNB otherwise"},
-		"CoinMarketCap does not list one":            {func(m *markets) { m.capped = times("bnb", 0) }, "CoinMarketCap does not list both USDC and BNB"},
-		"CoinGecko has them the other way round":     {func(m *markets) { m.gecko = times("bnb", 1.23) }, "CoinGecko has USDC no longer past BNB"},
+		"CoinMarketCap has them the other way round": {func(m *markets) { m.capped = times("bnb", 1.24) }, "CoinMarketCap has USDC and BNB the other way round"},
+		"CoinMarketCap counts one far otherwise":     {func(m *markets) { m.capped = times("usdc", 1.5) }, "CoinMarketCap does not list USDC at that market cap"},
+		"CoinMarketCap does not list one":            {func(m *markets) { m.capped = times("bnb", 0) }, "CoinMarketCap does not list BNB at that market cap"},
+		"CoinGecko has them the other way round":     {func(m *markets) { m.gecko = times("bnb", 1.23) }, "CoinGecko has USDC no longer above BNB"},
 		"a ticker is another token on CoinGecko":     {func(m *markets) { m.gecko = times("usdc", 1.5) }, ""},
 	} {
 		m, seen, a := newMarkets(t, noon(time.December, 5)), map[string]bool{}, serve(t)
@@ -293,6 +393,66 @@ func TestASwapTheSourcesDisagreeOnIsNotTold(t *testing.T) {
 		m.gecko, m.capped, m.now = same, same, noon(time.December, 6)
 		if usdcOverBNB(m.collect(a, seen)) == nil {
 			t.Errorf("%s: not told once they agree", name)
+		}
+	}
+}
+
+// A drop-out is told as CoinGecko's page shows it, so ADA back inside since
+// the last close is not one, and neither is one CoinMarketCap sees above
+// those inside.
+func TestADropOutTheListsDoNotShowIsNotTold(t *testing.T) {
+	t.Parallel()
+	back := func(ticker string, x float64) float64 {
+		if ticker == "ada" {
+			return x * 1.2
+		}
+		return x
+	}
+	for why, set := range map[string]func(m *markets){
+		"CoinGecko has ADA 19th now":                        func(m *markets) { m.gecko = back },
+		"CoinMarketCap has ADA and XLM the other way round": func(m *markets) { m.capped = back },
+	} {
+		m := newMarkets(t, noon(time.December, 21))
+		m.set("ada", december(20), 3.7)
+		set(m)
+		if res := m.collect(serve(t), map[string]bool{}); len(res.Items) != 0 || res.Walk[0].Unproved != why {
+			t.Errorf("told %q, unproved for %q, want for %q", titles(res.Items), res.Walk[0].Unproved, why)
+		}
+	}
+}
+
+// Coin Metrics closes one token after the other. While most of a day is
+// missing, the day before is the newest, and one token with no close yet
+// stands as the day before.
+func TestADayThatHasNotClosedForAll(t *testing.T) {
+	t.Parallel()
+	m := newMarkets(t, noon(time.December, 5))
+	m.unclosed = map[string]bool{"sol": true}
+	if res := m.collect(serve(t), map[string]bool{}); usdcOverBNB(res) == nil {
+		t.Errorf("told %q with one close missing, %+v", titles(res.Items), res.Walk)
+	}
+	// On the 3rd USDC was 0.3 % ahead, on the 4th 21 %.
+	m.unclosed = map[string]bool{}
+	for ticker := range m.rec.Caps {
+		m.unclosed[ticker] = ticker != "usdc" && ticker != "bnb"
+	}
+	if res := m.collect(serve(t), map[string]bool{}); usdcOverBNB(res) != nil {
+		t.Errorf("told %q before the day had closed", titles(res.Items))
+	}
+}
+
+// The first three places hardly ever change, so a month the other way
+// round is enough there, and less is not.
+func TestAMonthIsEnoughForTheFirstThree(t *testing.T) {
+	t.Parallel()
+	for back, want := range map[int]bool{40: true, 20: false} {
+		m := newMarkets(t, noon(time.December, 5))
+		i := int(m.now.Sub(m.first)/(24*time.Hour)) - back
+		m.rec.Caps["usdt"][i] = m.rec.Caps["eth"][i] + 1
+		res := m.collect(serve(t), map[string]bool{})
+		got := slices.ContainsFunc(res.Items, func(it store.Item) bool { return strings.HasPrefix(it.Title, "USDT passes ETH") })
+		if got != want {
+			t.Errorf("ahead for a day %d days before: told %v, want %v", back, got, want)
 		}
 	}
 }
@@ -342,7 +502,7 @@ func TestAnOldSwapIsNotTold(t *testing.T) {
 // the next Collect tells it. Only the closes since 2019 can be left out.
 func TestASourceThatIsDown(t *testing.T) {
 	t.Parallel()
-	for _, down := range []string{"api.coingecko.com", "community-api.coinmetrics.io", "pro-api.coinmarketcap.com"} {
+	for _, down := range []string{"api.coingecko.com", "community-api.coinmetrics.io", "chart", "pro-api.coinmarketcap.com"} {
 		a, m, seen := serve(t), newMarkets(t, noon(time.December, 5)), map[string]bool{}
 		m.down = []string{down}
 		res := m.collect(a, seen)
@@ -394,12 +554,12 @@ func TestTheListsOfTokensAreRead(t *testing.T) {
 // panic, each number one a title can hold.
 func FuzzTokens(f *testing.F) {
 	for _, address := range []string{geckoLargest, capLargest, closesOf} {
-		b := fixture(f, address)
-		f.Add(b[:min(len(b), 4096)])
+		f.Add(fixture(f, address))
 	}
-	f.Add([]byte(`[{"symbol":"a","market_cap":2,"market_cap_rank":1},{"symbol":"B","name":"b B","market_cap":1e14,"market_cap_rank":1}]`))
+	f.Add([]byte(`[{"id":"../a","symbol":"a","market_cap":2,"market_cap_rank":1},{"symbol":"B_c","name":"b B","market_cap":1e14,"market_cap_rank":1}]`))
 	f.Add([]byte(`{"data":[{"symbol":"A","cmc_rank":1,"quote":[{"symbol":"USD","market_cap":2}]}]}`))
 	f.Add([]byte(`{"data":[{"asset":"a","time":"2026-12-10T00:00:00Z","CapMrktEstUSD":"2","PriceUSD":"NaN"},{"asset":"b","time":"2026-12-10T00:00:00Z","CapMrktEstUSD":"1e14"}]}`))
+	f.Add([]byte(`{"market_caps":[[1797033600000,5],[1797120000000,null],[1e300,1],[1797120000000,6]]}`))
 	f.Fuzz(func(t *testing.T, doc []byte) {
 		lists := [][]token{{{ticker: "a", cap: 2, place: 1}, {ticker: "b", cap: 1, place: 2}}}
 		if l, err := parseGeckoTokens(doc); err == nil {
@@ -409,18 +569,25 @@ func FuzzTokens(f *testing.F) {
 			lists = append(lists, l)
 		}
 		of, _ := parseCloses(doc, december(12))
+		past, pastErr := parseGeckoCaps(doc)
 		for _, l := range lists {
 			for _, k := range l {
-				if !(k.cap > 0) || math.IsInf(k.cap, 0) || k.place < 1 || strings.ContainsAny(k.title(), " \n") {
+				if !(k.cap > 0) || math.IsInf(k.cap, 0) || k.place < 1 || strings.ContainsAny(k.title(), " \n") || strings.Contains(k.id, ".") {
 					t.Fatalf("read %+v", k)
 				}
 			}
 			o := orderOf(l, of, december(12))
+			if pastErr == nil {
+				o.fill(0, past)
+			}
 			_ = o.swaps()
-			if len(l) > 1 {
-				s := swap{mover: 0, passed: 1, before: o.days - 2, settled: o.days - 1}
-				_ = s.doubted(o, l)
-				if it := s.item(o, l, of); it.Title == "" || strings.Contains(it.Text, "NaN") || strings.Contains(it.Text, "Inf") {
+			if len(l) < 2 {
+				continue
+			}
+			for _, s := range []swap{{other: 1}, {other: 1, edge: 10}, {other: -1, edge: 20, fell: true}} {
+				s.before, s.settled = o.days-2, o.days-1
+				by, _ := s.check(o, l)
+				if it := s.item(o, by, of); it.Title == "" || strings.Contains(it.Text, "NaN") || strings.Contains(it.Text, "Inf") {
 					t.Fatalf("item %+v", it)
 				}
 			}
