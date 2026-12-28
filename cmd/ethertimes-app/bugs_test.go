@@ -433,6 +433,25 @@ func TestPicturesPickedAreReadFromWhereTheyAre(t *testing.T) {
 	}
 }
 
+// A fault while what was dropped is read leaves the app open, and the
+// window says the files are not on the report.
+//
+// On the real disk: a drop hands over paths on the disk.
+func TestADropThatFaultsIsSaid(t *testing.T) {
+	film := filepath.Join(t.TempDir(), "film.mov")
+	if err := os.WriteFile(film, []byte("\x00\x00\x00\x14ftypqt  \x00\x00\x00\x00qt  "), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := newReporting(afero.NewMemMapFs(), "/config/report")
+	r.decoding = func() { panic("a frame nobody can draw") }
+	var told []ReportDraft
+	r.said = func(d ReportDraft) { told = append(told, d) }
+	r.dropped([]string{film})
+	if len(told) != 1 || len(told[0].Pictures) != 0 || told[0].Error != "What was dropped could not be attached, because reading it stopped unexpectedly" {
+		t.Errorf("the window was told %+v", told)
+	}
+}
+
 // Clear empties the draft, the text and every picture, removed ones too.
 // Its pictures can be put back, the way Cmd+Z does it, and after a
 // restart the app's copies are gone and the draft stays empty.

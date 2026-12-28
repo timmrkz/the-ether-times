@@ -454,13 +454,14 @@ func (f *EtherTimes) Listen(who string) (int, error) {
 	}
 	every := cmp.Or(l.every, listenEvery)
 	quiet := cmp.Or(l.quiet, listenQuiet)
+	// No recover: write has its own, and says how the recording ended.
 	l.running.Go(func() {
 		l.write(r, dir, every, quiet)
 		// The speech model it heard with is loaded afresh, which gives back
 		// the memory its passes took, see KeepSpeech.
 		f.keeping.ask()
 	})
-	l.running.Go(func() { l.measure(r) })
+	l.running.Go(func() { behind("listen", "the level of a recording", func() { l.measure(r) }) })
 	_, opens := trace.Start(r.ctx, "open the microphone")
 	err = l.asks().may()
 	asking := time.Since(r.started).Round(time.Millisecond)
@@ -486,7 +487,9 @@ func (f *EtherTimes) Listen(who string) (int, error) {
 	r.line(zerolog.InfoLevel).Dur("starting", time.Since(r.started).Round(time.Millisecond)).Dur("asking", asking).Msg("recording for a report")
 	r.sound("start", r.mic.chime(startSound))
 	if _, system := r.mic.(*systemMicrophone); system {
-		l.running.Go(func() { describeDevices(r, &l.audio) })
+		l.running.Go(func() {
+			behind("listen", "looking at the microphone and the speakers", func() { describeDevices(r, &l.audio) })
+		})
 	}
 	return r.id, nil
 }
@@ -585,13 +588,21 @@ func (l *listening) endItself(r *recording, d Dictation) bool {
 	l.last = &d
 	l.mu.Unlock()
 	r.hush()
-	l.tell(r, d)
+	if l.say != nil {
+		l.say(d)
+	}
 	return true
 }
 
-// tell says how a recording is coming along, unless it was dropped.
+// tell says how the recording in hand is coming along. One that was
+// stopped or dropped says nothing more, though a pass on it still runs:
+// the next field may be asking for a recording of its own by then, and
+// took the words of this one for its own until it had its number.
 func (l *listening) tell(r *recording, d Dictation) {
-	if r.dropped.Load() || l.say == nil {
+	l.mu.Lock()
+	over := l.now != r
+	l.mu.Unlock()
+	if over || l.say == nil {
 		return
 	}
 	d.Recording = r.id
@@ -1223,13 +1234,15 @@ func (m *systemMicrophone) chime(sound []float32) <-chan bool {
 func (m *systemMicrophone) stop() {
 	m.sounds.halt()
 	m.running.Go(func() {
-		// The speakers are opened on the context, so it is freed last.
-		m.sounds.wait()
-		m.audio.Lock()
-		defer m.audio.Unlock()
-		m.dev.Uninit()
-		_ = m.ctx.Uninit()
-		m.ctx.Free()
+		behind("listen", "letting go of the microphone", func() {
+			// The speakers are opened on the context, so it is freed last.
+			m.sounds.wait()
+			m.audio.Lock()
+			defer m.audio.Unlock()
+			m.dev.Uninit()
+			_ = m.ctx.Uninit()
+			m.ctx.Free()
+		})
 	})
 }
 

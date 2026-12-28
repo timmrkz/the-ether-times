@@ -34,6 +34,8 @@ type fakeBuilder struct {
 	started  chan string
 	pulls    []github.Pull
 	openFail error
+	// openFault makes what the app does with the open pull requests panic.
+	openFault bool
 	// stopped is why a build held in hand ended before it was let go.
 	stopped error
 }
@@ -41,6 +43,9 @@ type fakeBuilder struct {
 func (f *fakeBuilder) Open(context.Context) ([]github.Pull, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.openFault {
+		panic("a pull request with no head")
+	}
 	if f.openFail != nil {
 		return nil, f.openFail
 	}
@@ -172,6 +177,36 @@ func TestABuildThatFailedIsNotMadeAgainByItself(t *testing.T) {
 	c.checkNow()
 	if len(f.builds()) != 2 {
 		t.Errorf("Check did not build again: %v", f.builds())
+	}
+}
+
+// A look that ends on a fault says so on the page, and never stays in
+// Checking. The app goes on, the fault is in its log with its stack, and
+// the next look starts over, issue 630.
+//
+// On the real disk: lumberjack writes the log and knows only the disk.
+func TestALookThatFaultsSaysSoAndTheNextOneLooks(t *testing.T) {
+	_, read := testLog(t)
+	cs := newChannelServer(t)
+	cs.publish(t, [3]string{"pr-20", "0.4.0-pr20.1111111", "twenty"})
+	f := &fakeBuilder{newest: pushed, openFault: true}
+	c := buildingAs(t, cs, f, "pr-20")
+	c.checkNow()
+	if s := c.State(); s.Phase != "failed" || s.Problem != "The look for a newer build stopped unexpectedly." ||
+		s.Detail != "a pull request with no head" || s.Checked.IsZero() {
+		t.Fatalf("after a look that faulted: %+v", s)
+	}
+	line := find(read(), "the look for a newer build stopped unexpectedly")
+	has(t, line, map[string]any{"level": "error", "from": "updates"})
+	if stack, _ := line["stack"].(string); !strings.Contains(stack, "readPulls") {
+		t.Errorf("the log does not say where: %q", stack)
+	}
+	f.mu.Lock()
+	f.openFault = false
+	f.mu.Unlock()
+	c.check()
+	if s := c.State(); s.Phase != "ready" || s.Problem != "" || s.NextCommit != pushed {
+		t.Errorf("the look after: %+v", s)
 	}
 }
 

@@ -237,9 +237,12 @@ which reads this file.
    at each place work comes into the Go side, and by the app's
    `PanicHandler` for the callbacks of Wails. A recover holds for its own
    goroutine alone, so work side by side runs in a `sources.Group`, which
-   raises a fault where the work was started, or recovers by itself. Held
-   by `TestNoGoroutineTakesTheAppDown` in `internal/sources` for
-   `internal/` and `updates/`.
+   raises a fault where the work was started, or recovers by itself, in
+   the app through `behind` in `cmd/ethertimes-app/behind.go`, which logs
+   the fault and tells whoever waits. Held by
+   `TestNoGoroutineTakesTheAppDown` in `internal/sources` for
+   `internal/`, `updates/`, `engine/` and `cmd/ethertimes-app/`, where a
+   goroutine without a recover says why it needs none.
 6. Every path is judged by where it really leads, inside the app's
    folder. Held by `SafeChild` in `engine/fileio/` and its tests and
    fuzz target. The updates write outside it, each to a place of its

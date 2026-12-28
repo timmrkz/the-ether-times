@@ -915,6 +915,8 @@ build:
    first, whatever else is going on, so a pull request whose first build
    has just been published is on the list the moment Check is clicked. It
    used to wait for a check already running, a download among them.
+   A look that ends on a fault of the app's own says so on the page, never
+   Checking for good, and the next look starts over.
 5. **The user picks another pull request**, or main. The app downloads that channel's newest
    build, sideways, and says it is ready. A pick while another channel's
    build is downloading takes over at once, and the page shows the new

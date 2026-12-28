@@ -252,6 +252,7 @@ func (mc *Machine) download(ctx context.Context, log *runlog.Log, url string, ex
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var quiet atomic.Bool
+	// No recover: it sets a flag and calls the download off.
 	watch := time.AfterFunc(downloadStall, func() {
 		quiet.Store(true)
 		cancel()

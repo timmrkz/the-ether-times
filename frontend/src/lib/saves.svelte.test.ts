@@ -50,6 +50,35 @@ describe("words that are saved", () => {
   });
 });
 
+describe("words still being written down as their field goes, issue 672", () => {
+  let said_down = (_: string) => {};
+  const comes = () => saves.comes(note, new Promise((yes) => (said_down = yes)), (words) => ask(words)());
+
+  test("hold up what takes them, their own logging too, and no other act", async () => {
+    void comes();
+    void saves.done(note, ask("note logged"));
+    const write = saves.whole("s1").then((kept) => asked.push(`write ${kept}`));
+    expect([saves.coming(note), saves.coming(card)]).toEqual([true, false]);
+    await saves.settled().then(() => asked.push("done on another story"));
+    expect(await saves.whole("s2")).toBe(true);
+    said_down("why it sold");
+    await write;
+    expect(asked).toEqual(["done on another story", "why it sold", "note logged", "write true"]);
+    expect(saves.coming(note)).toBe(false);
+  });
+
+  test("that could not be saved stay, whole", async () => {
+    full = true;
+    const kept = comes();
+    said_down("why it sold");
+    await kept;
+    expect([saves.lost(note), saves.coming(note)]).toEqual(["why it sold", false]);
+    full = false;
+    expect(await saves.settled()).toBe(true);
+    expect(asked).toEqual(["why it sold"]);
+  });
+});
+
 describe("words that could not be saved, issue 571", () => {
   test("stay, are said once, and are logged only once they are saved", async () => {
     full = true;

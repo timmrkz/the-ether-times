@@ -486,9 +486,18 @@ try {
 
   say("P goes to the page of the story typed into, whose card holds the words as his own, P comes back to the email scrolled to where it was, and Z takes the typing back in the email as one act");
   await page.setViewportSize({ width: 1280, height: 420 });
+  // The email is scrolled once its frame is low enough for it, and P is
+  // pressed once the app has heard where to. Either one skipped leaves the
+  // email at its top for good, issue 602.
+  await mailShows(() => document.documentElement.scrollHeight - innerHeight >= 60);
+  await page.evaluate(() => {
+    window.__scrolled = false;
+    addEventListener("message", (e) => {
+      if (e.data?.kind === "ethertimes-scroll" && e.data.top === 60) window.__scrolled = true;
+    });
+  });
   await (await mail()).evaluate(() => scrollTo(0, 60));
-  await mailShows(() => scrollY === 60);
-  await settled();
+  await until(() => window.__scrolled);
   await press("p");
   await until((h) => document.querySelector(".pane .card.on .headline")?.textContent === h, `${secondWas}, more`);
   expect(await page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent.endsWith(" Typed here.")), "the card does not hold the blurb typed in the email");
@@ -1036,6 +1045,25 @@ try {
   await page.locator(".today .rows .row").first().waitFor();
   await press("p");
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Post the rest");
+  // The words typed before the page was loaded again are kept.
+  await page.locator(".pane .status button").click();
+  await reworded.waitFor();
+  expect((await reworded.inputValue()) === "A headline X takes", `loaded again, the field has ${await reworded.inputValue()}`);
+  // Left while it is dictated into, the field has the words once they are
+  // written down, and takes no others until then, issue 672.
+  await reworded.fill("Said and left.");
+  await page.evaluate(() => window.__hold("StopListening"));
+  await page.locator(".panel.thread .dictate").click();
+  await until(() => document.querySelector(".panel.thread .dictate")?.getAttribute("aria-label") === "Stop");
+  await page.locator(".today .rows .row .headline").first().click();
+  await until(() => !document.querySelector(".panel.thread") && !!document.querySelector(".pane .card"));
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press("p");
+  await page.locator(".pane .status button").click();
+  await reworded.waitFor();
+  await until(() => document.querySelector(".panel.thread .dictate")?.getAttribute("aria-label") === "Writing" && document.querySelector(".panel.thread textarea").readOnly);
+  await page.evaluate(() => window.__release("StopListening"));
+  await until(() => document.querySelector(".panel.thread textarea")?.value === "Said and left. Every operator has to act on it." && !document.querySelector(".panel.thread textarea").readOnly);
   // The posting held, so both frames are read while it posts.
   await page.evaluate(() => window.__hold("PostAgain"));
   await page.evaluate(() => {
@@ -1050,10 +1078,6 @@ try {
       b.addEventListener("click", () => requestAnimationFrame(tick), { once: true });
     });
   });
-  // The words typed before the page was loaded again are kept.
-  await page.locator(".pane .status button").click();
-  await reworded.waitFor();
-  expect((await reworded.inputValue()) === "A headline X takes", `loaded again, the field has ${await reworded.inputValue()}`);
   await reworded.fill("A headline X takes at last.");
   await page.locator(".panel.thread .dictate").click();
   await until(() => document.querySelector(".panel.thread .dictate")?.getAttribute("aria-label") === "Stop");
@@ -1938,6 +1962,12 @@ try {
     }))
     .catch((e) => String(e));
   console.error(`walk: the page showed ${JSON.stringify(shown)}`);
+  // The email's frame, whose words and place the page itself does not have.
+  const frame = page.frames().find((f) => f !== page.mainFrame());
+  const inFrame = await frame
+    ?.evaluate(() => ({ fields: document.querySelectorAll("[data-field]").length, tall: document.documentElement.scrollHeight, room: innerHeight, scrolled: scrollY, opened: document.documentElement.dataset.top }))
+    .catch((e) => String(e));
+  console.error(`walk: the email's frame showed ${JSON.stringify(inFrame ?? null)}`);
   if (errors.length > 0) console.error(`walk: the page threw: ${errors.join("; ")}`);
   const shot = join(tmpdir(), "brief-walk-failed.png");
   await page.screenshot({ path: shot }).then(() => console.error(`walk: the page is in ${shot}`), () => {});

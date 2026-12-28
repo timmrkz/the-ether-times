@@ -472,6 +472,17 @@ type fakeGitHub struct {
 	// is closed, when they are set.
 	asking chan int
 	hold   chan struct{}
+	// fault is told the name of each ask, when it is set, to panic in the
+	// one a test is about, the way the app would on an answer it does not
+	// expect.
+	fault func(ask string)
+}
+
+// faults lets the ask named fault where the test wants it to.
+func (f *fakeGitHub) faults(ask string) {
+	if f.fault != nil {
+		f.fault(ask)
+	}
 }
 
 func (f *fakeGitHub) says(newest string, what github.Coming, err error) {
@@ -486,6 +497,7 @@ func (f *fakeGitHub) saysBuild(newest string, b github.Build, err error) {
 }
 
 func (f *fakeGitHub) Open(ctx context.Context) ([]github.Pull, error) {
+	f.faults("the open pull requests")
 	if f.pulls == nil {
 		return nil, nil
 	}
@@ -493,6 +505,7 @@ func (f *fakeGitHub) Open(ctx context.Context) ([]github.Pull, error) {
 }
 
 func (f *fakeGitHub) Head(context.Context, string) (string, error) {
+	f.faults("the newest commit")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.newest == "" && f.err == nil {
@@ -502,6 +515,7 @@ func (f *fakeGitHub) Head(context.Context, string) (string, error) {
 }
 
 func (f *fakeGitHub) State(_ context.Context, number int) (github.State, error) {
+	f.faults("what became of a pull request")
 	f.mu.Lock()
 	asking, hold := f.asking, f.hold
 	f.mu.Unlock()
@@ -524,6 +538,7 @@ func (f *fakeGitHub) State(_ context.Context, number int) (github.State, error) 
 }
 
 func (f *fakeGitHub) Coming(context.Context, string) (github.Build, error) {
+	f.faults("the build of a commit")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.coming++
@@ -575,6 +590,56 @@ func TestGitHubSaysWhetherANewerCommitIsBeingBuilt(t *testing.T) {
 	gh.says("", github.Nothing, github.ErrNoKey)
 	c.check()
 	waitFor(t, c, "nothing", func(s UpdateState) bool { return s.Building == "" && s.Failed == "" })
+}
+
+// A fault in what the app makes of one answer of GitHub's ends that ask and
+// not the app, issue 630. The look goes on: main's build still comes, since
+// it may be the one that mends the fault. The next look asks again, so
+// nothing the fault left unsaid stays unsaid.
+func TestAFaultInAnAnswerOfGitHubsEndsThatAskAlone(t *testing.T) {
+	const newer = "def5678abcdef0123456789abcdef0123456789a"
+	for _, ask := range []string{"the open pull requests", "the newest commit", "the build of a commit", "what became of a pull request"} {
+		t.Run(ask, func(t *testing.T) {
+			cs := newChannelServer(t)
+			cs.publish(t, [3]string{"main", "0.3.0-main.4", "main"}, [3]string{"pr-20", "0.3.0-pr20.9", "twenty"})
+			c, _ := newTestUpdating(t, cs, false)
+			cleanStaged(t, c)
+			c.after = never
+			var broken atomic.Bool
+			broken.Store(true)
+			hit := make(chan struct{}, 1)
+			gh := &fakeGitHub{pulls: cs, states: map[int]github.State{20: {Open: true, Conflict: true}}}
+			gh.fault = func(now string) {
+				if now != ask || !broken.Load() {
+					return
+				}
+				select {
+				case hit <- struct{}{}:
+				default:
+				}
+				panic("a fault in what GitHub answered")
+			}
+			gh.says(newer, github.Building, nil)
+			c.github = gh
+			c.pullsSeen([]github.Pull{{Number: 20, Title: "twenty", Ours: true}})
+			_ = c.Follow("main")
+			s := waitDone(t, c, "main's build, whatever faulted", func(s UpdateState) bool { return s.Phase == "ready" })
+			if s.Next != "0.3.0-main.4" {
+				t.Errorf("%+v", s)
+			}
+			<-hit
+			// The page says that the list is the one read last.
+			if s.Unlisted != (ask == "the open pull requests") {
+				t.Errorf("the page says the pull requests could not be read: %v", s.Unlisted)
+			}
+			broken.Store(false)
+			c.checkNow()
+			waitFor(t, c, "all GitHub says once nothing faults", func(s UpdateState) bool {
+				return s.Phase == "ready" && s.Building == newer && !s.Unlisted &&
+					slices.ContainsFunc(s.Channels, func(ch UpdateChannel) bool { return ch.ID == "pr-20" && ch.Conflict })
+			})
+		})
+	}
 }
 
 // How long a build on its way still takes is said from the builds

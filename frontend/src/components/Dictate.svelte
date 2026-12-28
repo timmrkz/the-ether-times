@@ -15,11 +15,15 @@
   let {
     d,
     disabled = false,
+    writing = false,
     class: kind = "",
     onmousedown,
   }: {
     d: Dictate;
     disabled?: boolean;
+    // writing says the words of a dictation before are still being written
+    // down, begun in a field that went.
+    writing?: boolean;
     class?: string;
     onmousedown?: (e: MouseEvent) => void;
   } = $props();
@@ -57,16 +61,16 @@
   class:listening={d.listening}
   {onmousedown}
   onclick={onePress(() => void d.press())}
-  disabled={d.hearing || disabled}
+  disabled={d.hearing || writing || disabled}
   data-loud={d.loud}
-  aria-label={d.listening ? "Stop" : d.hearing ? "Writing" : "Dictate"}
+  aria-label={d.listening ? "Stop" : d.hearing || writing ? "Writing" : "Dictate"}
 >
   <!-- Listening, the microphone moves with the voice, and the speech
        model writes down what is said as it comes, work of unknown length,
        so the rule runs along the foot of this button from the press until
        the last words are written, as all work in a button does. -->
   <span class="grows" bind:this={mic}><Icon name="mic" size={28} line={1.5 * (28 / 16)} /></span>
-  <Rule on={d.listening || d.hearing} />
+  <Rule on={d.listening || d.hearing || writing} />
 </button>
 
 <style>
