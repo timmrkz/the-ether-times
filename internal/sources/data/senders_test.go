@@ -553,6 +553,10 @@ func TestAPageCutShortSaysSoInTheLog(t *testing.T) {
 		if strings.HasPrefix(address, llamaPrices) {
 			stop()
 		}
+		// What is on its way when the time ends is cut off, and is no question.
+		if ctx.Err() != nil {
+			return http.StatusServiceUnavailable, "", true
+		}
 		return answers(address)
 	}
 	it := store.Item{Title: "Weekly transactions on Fraxtal up 100 % in a week", At: time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)}
