@@ -29,7 +29,7 @@ var chain = Test{
 		{No: 1, Brief: "2026-12-28", Story: "11ac72771bcecfea"},
 		{No: 2, Brief: "2026-12-26", Story: "f6379c8173d06e64"},
 		{No: 3, Brief: "2026-12-28", Story: "f15588034d5eca7b-2"},
-		{No: 4, Brief: "2026-12-21", Story: "fbfb5babcabd7a23"},
+		{No: 4, Brief: "2026-12-22", Story: "c7bc043e69b822f1"},
 		{No: 5, Brief: "2026-12-19", Story: "17fb80153bdd0427"},
 	},
 	Try: tryChain,

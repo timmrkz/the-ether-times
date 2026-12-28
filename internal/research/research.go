@@ -583,7 +583,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 // readOnChain asks OnChain beside the run, its answer given by the call. stop
 // ends it, for a run that ends first.
 func (r Run) readOnChain(ctx context.Context, s store.Story, items []store.Item) (answer func() (said, how string), stop func()) {
-	if r.OnChain == nil {
+	if r.OnChain == nil || !data.NamesOnChain(items, s.Note) {
 		return func() (string, string) { return "", "" }, func() {}
 	}
 	within, cancel := context.WithCancel(ctx)

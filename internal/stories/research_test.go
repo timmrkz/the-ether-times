@@ -772,25 +772,30 @@ func TestNotFoundIsSaidOnlyWhereNothingWas(t *testing.T) {
 }
 
 // What the chain says of what a story names stands before the drafting and the
-// fact check, and each draft is given one line of it to tell, after the reason.
-// A post of 28 December 2026 had $16 million go to an address that got $2.6
-// million, and nothing said so.
+// fact check, also where research kept no fact, and two drafts at most are
+// given a line of it to tell, in turns with the story's own bridges and after
+// the reason. A post of 28 December 2026 had $16 million go to an address that
+// got $2.6 million, and nothing said so.
 func TestADraftIsWrittenFromWhatTheChainSays(t *testing.T) {
 	t.Parallel()
-	const first, second = "On Ethereum the address 0xa507…86b1, which the story names, received 2.62 million DAI.", "On Ethereum the transaction 0x50c6…61e1, which the story names, was made on 18 December 2026."
+	const first, second, third = "On Ethereum the address 0xa507…86b1, which the story names, received 2.62 million DAI.", "On Ethereum the transaction 0x50c6…61e1, which the story names, was made on 18 December 2026.", "On Ethereum the address 0xb507…86b1, which the story names, sent 1 million DAI."
 	reason := store.Bridge{Words: "A key was stolen, so the money moved.", Page: "https://a.example", Reason: true, Fact: 1}
+	own := store.Bridge{Words: "The wallet belonged to the exchange.", Page: "https://a.example"}
+	facts := []store.Fact{{ID: 1, Quote: "A key was stolen.", Page: "https://a.example"}}
 	items := map[string]store.Item{"n": {ID: "n", Kind: "post", Title: "$16M moved to one address"}}
 	for name, c := range map[string]struct {
+		facts   []store.Fact
 		bridges []store.Bridge
 		tells   []string
 	}{
-		"alone":            {nil, []string{first, second}},
-		"after the reason": {[]store.Bridge{reason}, []string{reason.Words, first, second}},
+		"with no fact":   {nil, nil, []string{first, second}},
+		"in turns":       {facts, []store.Bridge{own}, []string{first, own.Words, second}},
+		"after a reason": {facts, []store.Bridge{reason, own}, []string{reason.Words, first, own.Words, second}},
 	} {
-		s := store.Story{ID: "n", Items: []string{"n"}, Headline: items["n"].Title, Research: &store.Research{OnChain: first + "\n" + second, Bridges: c.bridges, Facts: []store.Fact{{ID: 1, Quote: "A key was stolen.", Page: "https://a.example"}}}}
+		s := store.Story{ID: "n", Items: []string{"n"}, Headline: items["n"].Title, Research: &store.Research{OnChain: first + "\n" + second + "\n" + third, Bridges: c.bridges, Facts: c.facts}}
 		draft := DraftAsk(s, "Brief.", "Style.", "", Angles[:len(c.tells)], 50, time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC), items, nil, "", nil).User
 		check := BackedCheck(s, nil, items, nil, "", nil).lookAsk().User
-		if text := onChainText(s.Research); !strings.Contains(draft, text) || !strings.Contains(check, text) {
+		if text := onChainText(s.Research); !strings.Contains(text, third) || !strings.Contains(draft, text) || !strings.Contains(check, text) {
 			t.Errorf("%s: the drafting reads it %v and the check %v", name, strings.Contains(draft, text), strings.Contains(check, text))
 		}
 		last := 0
@@ -802,5 +807,16 @@ func TestADraftIsWrittenFromWhatTheChainSays(t *testing.T) {
 			}
 			last = at
 		}
+	}
+}
+
+// Where the app read what a hack's story names says nothing of where the hack
+// was: it reads Ethereum where nothing says another chain.
+func TestWhatTheChainSaysPutsNoHackOnEthereum(t *testing.T) {
+	t.Parallel()
+	items := map[string]store.Item{"n": {ID: "n", Kind: "post", Title: "A protocol was hacked for $5 million"}}
+	s := store.Story{ID: "n", Items: []string{"n"}, Headline: items["n"].Title, Research: &store.Research{OnChain: "On Ethereum the address 0xa507…86b1, which the story names, received 5 million DAI."}}
+	if namesChain(s, items) {
+		t.Error("the app's own reading named the chain of a hack")
 	}
 }

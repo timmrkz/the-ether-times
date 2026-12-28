@@ -3069,14 +3069,16 @@ func TestWhatAStoryNamesIsAskedOfTheChain(t *testing.T) {
 	t.Parallel()
 	const before, now = "The address 0xa507…86b1 received 1 million DAI.", "The address 0xa507…86b1 received 2.62 million DAI."
 	for _, c := range []struct {
-		name, said, how, want string
+		name, text, said, how, want string
+		asked                       []string
 	}{
-		{"read", now, data.OnChainRead, now},
-		{"nothing worth telling", "", data.OnChainRead, ""},
-		{"names nothing now", "", "", ""},
-		{"not read", "", "the node gave no answer", before},
+		{"read", "It went to 0xa5074bb1a0e3c3e64a5a6eb1a0e3c3e64a5a86b1.", now, data.OnChainRead, now, []string{"a Who got it?"}},
+		{"nothing worth telling", "It went to 0xa5074bb1a0e3c3e64a5a6eb1a0e3c3e64a5a86b1.", "", data.OnChainRead, "", []string{"a Who got it?"}},
+		{"names nothing now", "It went away.", "", "", "", nil},
+		{"not read", "It went to 0xa5074bb1a0e3c3e64a5a6eb1a0e3c3e64a5a86b1.", "", "the node gave no answer", before, []string{"a Who got it?"}},
 	} {
 		s, items := story()
+		items[0].Text += " " + c.text
 		s.Note, s.Research = "Who got it?", &store.Research{OnChain: before}
 		var asked []string
 		run := Run{Model: (&model{plan: noPlan, narrow: keepAll, note: func(string) string { return `{"facts":[],"links":[],"note":"a page"}` }}).ask, Questions: []string{"Why?"}, Now: func() time.Time { return day }, Read: pages{}.read,
@@ -3088,7 +3090,7 @@ func TestWhatAStoryNamesIsAskedOfTheChain(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if res.OnChain != c.want || counts.OnChain != c.how || !slices.Equal(asked, []string{"a Who got it?"}) {
+		if res.OnChain != c.want || counts.OnChain != c.how || !slices.Equal(asked, c.asked) {
 			t.Errorf("%s: kept %q, ended %q, asked %q, want %q kept", c.name, res.OnChain, counts.OnChain, asked, c.want)
 		}
 	}

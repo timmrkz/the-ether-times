@@ -77,13 +77,18 @@ const logNode = "https://rpc.mevblocker.io"
 const noAccount = "0x0000000000000000000000000000000000000000"
 
 // A handle is a transaction or an address a story names, on the chain of
-// that key of chainNodes. linked is one in a link alone: an article links
-// more than its news, so what is found there is told only where it moved a
-// coin the story names.
+// that key of chainNodes. linked is one in a link or on a page an item leads
+// to alone: an article links more than its news, and has an address for
+// donations at its foot, so what is found there is told only where it moved
+// a coin the story names.
 type handle struct {
 	chain, id string
 	linked    bool
 }
+
+// otherCoin is the chains of chainNodes whose own coin is not ETH, so what a
+// transaction moved of it is not told.
+var otherCoin = map[string]bool{"celo": true, "fraxtal": true, "gnosis": true, "mantle": true}
 
 func (h handle) tx() bool { return len(h.id) == 66 }
 
@@ -102,6 +107,10 @@ var (
 
 // chainNearMost is how many letters before a handle its chain is looked for.
 const chainNearMost = 80
+
+// chainAfter is a chain said right after a handle, as in 0x… on Base, which
+// goes before the one said ahead of it.
+var chainAfter = regexp.MustCompile(`(?i)^[^.;\n]{0,40}?\bon (?:the )?` + strings.TrimPrefix(chainNear.String(), `(?i)\b`))
 
 // explorers is the chain of chainNodes whose explorer is at a host.
 var explorers = func() map[string]string {
@@ -122,14 +131,14 @@ const OnChainRead = sendersRead
 // whole, is not told, since a node that has nothing and one that will not say
 // answer alike. Addresses are cut short as people write them.
 func OnChain(ctx context.Context, client *http.Client, items []store.Item, note string) (said, how string) {
-	texts, links := wordsOf(items, note)
-	handles := handlesOf(texts, links)
+	texts, pages, links := wordsOf(items, note)
+	handles := handlesOf(texts, pages, links)
 	if len(handles) == 0 {
 		return "", ""
 	}
 	within, stop := context.WithTimeout(ctx, namedWait)
 	defer stop()
-	r := newNamedReader(within, client, coinsNamed(texts))
+	r := newNamedReader(within, client, coinsNamed(slices.Concat(texts, pages)))
 	for _, it := range items {
 		if from := it.At.AddDate(0, 0, -namedDays); !it.At.IsZero() && (r.from.IsZero() || from.Before(r.from)) {
 			r.from = from
@@ -157,27 +166,33 @@ func OnChain(ctx context.Context, client *http.Client, items []store.Item, note 
 	return strings.Join(lines, "\n"), how
 }
 
-// wordsOf is the texts of a story, its items, the pages they lead to and its
-// note, and every link of them.
-func wordsOf(items []store.Item, note string) (texts, links []string) {
+// NamesOnChain says the items of a story or its note name something OnChain
+// reads.
+func NamesOnChain(items []store.Item, note string) bool {
+	return len(handlesOf(wordsOf(items, note))) > 0
+}
+
+// wordsOf is the texts of a story, its items and its note, those of the pages
+// they lead to, and every link of them.
+func wordsOf(items []store.Item, note string) (texts, pages, links []string) {
 	texts = append(texts, note)
 	for _, it := range items {
 		texts, links = append(texts, it.Title, it.Text), append(append(links, it.URL), it.Links...)
 		for _, l := range it.Linked {
-			texts, links = append(texts, l.Title, l.Text), append(links, l.URL)
+			pages, links = append(pages, l.Title, l.Text), append(links, l.URL)
 		}
 	}
-	for _, t := range texts {
+	for _, t := range slices.Concat(texts, pages) {
 		links = append(links, linkSaid.FindAllString(t, -1)...)
 	}
-	return texts, links
+	return texts, pages, links
 }
 
-// handlesOf is the handles of texts, then those of links alone, the
+// handlesOf is the handles of texts, then those of pages and links alone, the
 // transactions and the addresses each held to the most read. A link says
 // which chain one is on, and one in the explorer of a chain the app does not
 // read is left out.
-func handlesOf(texts, links []string) []handle {
+func handlesOf(texts, pages, links []string) []handle {
 	var linked []handle
 	for _, l := range links {
 		if h, ok := handleOfLink(l); ok {
@@ -190,7 +205,7 @@ func handlesOf(texts, links []string) []handle {
 			all = append(all, h)
 		}
 	}
-	for _, t := range texts {
+	for i, t := range slices.Concat(texts, pages) {
 		for at := 0; at < len(t); {
 			m := handleSaid.FindStringSubmatchIndex(t[at:])
 			if m == nil {
@@ -198,8 +213,11 @@ func handlesOf(texts, links []string) []handle {
 			}
 			from, to := at+m[4], at+m[5]
 			at = to
-			h := handle{chain: "ethereum", id: strings.ToLower(t[from:to])}
+			h := handle{chain: "ethereum", id: strings.ToLower(t[from:to]), linked: i >= len(texts)}
 			near := chainNear.FindAllString(t[max(0, from-chainNearMost):from], -1)
+			if m := chainAfter.FindStringSubmatch(t[to:]); m != nil {
+				near = append(near, m[1])
+			}
 			if n := len(near); n > 0 && !ofEthereum(near[n-1]) {
 				h.chain = ""
 			}
@@ -266,14 +284,18 @@ func coinsNamed(texts []string) map[string]bool {
 
 // asksOf is how the chain of that key is asked: Ethereum's nodes one after
 // the other for what the one before did not give, nodeBatch at a time.
-func asksOf(chain string, post func(string, []byte) ([]byte, error), wait func(time.Duration) error) nodeAsk {
+// logs is how logNode is asked, the second of Ethereum's nodes: one asker for
+// both, which stops for both where the node refuses.
+func asksOf(chain string, post func(string, []byte) ([]byte, error), logs nodeAsk, wait func(time.Duration) error) nodeAsk {
 	nodes, batch, pace := []string{chainNodes[chain].node}, chainNodes[chain].batch, chainNodes[chain].pace
 	if chain == "ethereum" {
 		nodes, batch, pace = receiptNodes, nodeBatch, 0
 	}
 	asks := make([]nodeAsk, len(nodes))
 	for i, n := range nodes {
-		asks[i] = nodeAsker(post, n, pace, wait)
+		if asks[i] = logs; n != logNode {
+			asks[i] = nodeAsker(post, n, pace, wait)
+		}
 	}
 	return func(method string, params []string) []json.RawMessage {
 		out := make([]json.RawMessage, len(params))
@@ -341,7 +363,7 @@ func newNamedReader(ctx context.Context, client *http.Client, coins map[string]b
 // reach has the chain of that key among those that can be asked.
 func (r namedReader) reach(chain string) {
 	if r.asks[chain] == nil {
-		r.asks[chain] = asksOf(chain, r.post, r.wait)
+		r.asks[chain] = asksOf(chain, r.post, r.logs, r.wait)
 	}
 }
 
@@ -367,6 +389,33 @@ func (m movedCoin) transfer() (from, to string, much float64, ok bool) {
 	}
 	much, _ = new(big.Float).SetInt(n).Float64()
 	return "0x" + strings.ToLower(m.Topics[1][26:]), "0x" + strings.ToLower(m.Topics[2][26:]), much, true
+}
+
+// The contracts of WETH that tell no transfer where ETH is turned into WETH or
+// back, Ethereum's and that of the chains built like Optimism, and the events
+// they tell in its place.
+var plainWETH = map[string]bool{"0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2": true, "0x4200000000000000000000000000000000000006": true}
+
+const (
+	wrapEvent   = "0xe1fffcc4923d04b559f4d29a8bfc6cda04eb5b0d3c460751c2402c5c5cc9109c"
+	unwrapEvent = "0x7fcf532c15f0a6db0bd6d0e038bea71d30d808c7d98cb3bf7268a95bf5081b65"
+)
+
+// wrapped is whose WETH m made, or unmade, then below 0. A contract that turned
+// 222 WETH into ETH for a user on 25 December 2026 read as if it had kept them.
+func (m movedCoin) wrapped() (who string, much float64, ok bool) {
+	if !plainWETH[strings.ToLower(m.Address)] || len(m.Topics) != 2 || m.Topics[0] != wrapEvent && m.Topics[0] != unwrapEvent || len(m.Topics[1]) != 66 {
+		return "", 0, false
+	}
+	n, good := new(big.Int).SetString(strings.TrimPrefix(m.Data, "0x"), 16)
+	if !good || n.Sign() <= 0 {
+		return "", 0, false
+	}
+	much, _ = new(big.Float).SetInt(n).Float64()
+	if m.Topics[0] == unwrapEvent {
+		much = -much
+	}
+	return "0x" + strings.ToLower(m.Topics[1][26:]), much, true
 }
 
 // coin is what DefiLlama says of a coin: what it is called, what one was
@@ -422,6 +471,8 @@ type lump struct {
 	much float64
 	// made says the coins came from nowhere: they were made for it.
 	made bool
+	// unpriced says what it was worth on that day is not known, only now.
+	unpriced bool
 }
 
 func (l lump) worth() float64 { return l.much * l.Price }
@@ -440,7 +491,7 @@ func (l lump) said() string {
 		// What was made out of nothing is worth what it takes the price down
 		// to, not what the price was.
 		more = append(more, "newly made")
-	case math.Abs(l.Price-1) > 0.02:
+	case !l.unpriced && math.Abs(l.Price-1) > 0.02:
 		more = append(more, "worth "+amount(l.worth(), USD)+" then")
 	}
 	if len(more) == 0 {
@@ -456,12 +507,15 @@ func (r namedReader) told(ls []lump) (words []string, named bool) {
 		return cmp.Or(cmp.Compare(b.worth(), a.worth()), strings.Compare(a.Symbol, b.Symbol))
 	})
 	for _, l := range ls[:min(len(ls), coinsTold)] {
-		words = append(words, l.said())
-		// WETH is ETH in the form of a coin, and cbBTC is Bitcoin.
-		plain := strings.TrimPrefix(strings.TrimPrefix(l.Symbol, "cb"), "W")
-		named = named || r.coins[l.Symbol] || r.coins[plain]
+		words, named = append(words, l.said()), named || r.speaksOf(l.Symbol)
 	}
 	return words, named
+}
+
+// speaksOf says the story names the coin of that symbol. WETH is ETH in the
+// form of a coin, and cbBTC is Bitcoin.
+func (r namedReader) speaksOf(symbol string) bool {
+	return r.coins[symbol] || r.coins[strings.TrimPrefix(strings.TrimPrefix(symbol, "cb"), "W")]
 }
 
 // transaction is what the chain says of the transaction h: when it was made
@@ -499,7 +553,7 @@ func (r namedReader) transaction(h handle) (line string, whole bool) {
 	if !ok {
 		return "", false
 	}
-	if eth, _ := new(big.Int).SetString(strings.TrimPrefix(tx.Value, "0x"), 16); eth != nil && len(doc.Logs) == 0 && tx.To != nil {
+	if eth, _ := new(big.Int).SetString(strings.TrimPrefix(tx.Value, "0x"), 16); eth != nil && len(doc.Logs) == 0 && tx.To != nil && !otherCoin[h.chain] {
 		// Coins of the chain itself leave no event, and those moved with no
 		// other are the whole transaction.
 		if c, ok := r.coinsAt("coingecko:", block.at, []string{"ethereum"}); ok {
@@ -563,18 +617,27 @@ func (r namedReader) names(chain string, addresses []string) map[string]string {
 
 // gains is who of the transfers of one transaction came out with more of a
 // coin than it went in with and with less of none, by the account: one that
-// gave a coin for another only traded.
+// gave a coin for another only traded. Coins made in it are told as made
+// whoever had them on the way: the contract of a bridge made 1.4 billion GALA
+// on 18 December 2026 and passed them on at once.
 func (r namedReader) gains(chain string, at time.Time, moves []movedCoin) (map[string][]lump, bool) {
 	type of struct{ who, coin string }
-	net, made := map[of]float64{}, map[of]float64{}
+	net, made, gave := map[of]float64{}, map[string]float64{}, map[string]bool{noAccount: true}
 	var addresses []string
 	for _, m := range moves {
-		from, to, much, ok := m.transfer()
-		if !ok {
-			continue
-		}
 		c := strings.ToLower(m.Address)
 		if !addressOK.MatchString(c) {
+			continue
+		}
+		if who, much, ok := m.wrapped(); ok {
+			// Whoever turned ETH into WETH gave the ETH for it.
+			if net[of{who, c}] += much; much > 0 {
+				gave[who] = true
+			}
+			continue
+		}
+		from, to, much, ok := m.transfer()
+		if !ok {
 			continue
 		}
 		if !slices.Contains(addresses, c) {
@@ -583,7 +646,7 @@ func (r namedReader) gains(chain string, at time.Time, moves []movedCoin) (map[s
 		net[of{from, c}] -= much
 		net[of{to, c}] += much
 		if from == noAccount {
-			made[of{to, c}] += much
+			made[c] += much
 		}
 	}
 	if len(addresses) == 0 {
@@ -593,13 +656,13 @@ func (r namedReader) gains(chain string, at time.Time, moves []movedCoin) (map[s
 	if !ok {
 		return nil, false
 	}
-	out, gave := map[string][]lump{}, map[string]bool{noAccount: true}
+	out := map[string][]lump{}
 	for k, much := range net {
 		c, known := coins[k.coin]
 		if !known {
 			continue
 		}
-		l := lump{coin: c, much: much / math.Pow10(c.Decimals), made: made[k] >= much*nearlyAll}
+		l := lump{coin: c, much: much / math.Pow10(c.Decimals), made: made[k.coin] >= much*nearlyAll}
 		switch {
 		case l.worth() <= -1:
 			gave[k.who] = true
@@ -633,11 +696,11 @@ func sortedBy[V any](m map[string]V, most func(V) float64) []string {
 	return keys
 }
 
-// address is what the chain says of the address h since r.from:
-// the coins others sent it and the ones it sent on, with the days and where
-// most of them went. A transaction in which it both got and gave a coin was a
-// trade, and coins that came by one it sent itself are its own, so neither is
-// told as coming in. whole is false when not every block could be read, and
+// address is what the chain says of the address h since r.from: the coins
+// others sent it, those it fetched by transactions of its own, as a thief
+// does, and those it sent on, with the days and where most of them went. A
+// transaction in which it both got and gave a coin was a trade, and is told as
+// none of them. whole is false when not every block could be read, and
 // then nothing is told.
 func (r namedReader) address(h handle) (line string, whole bool) {
 	ask := r.asks[h.chain]
@@ -690,23 +753,34 @@ func (r namedReader) transfers(asked []string, most int) (moves []movedCoin, ok 
 const logsAsk = 4
 
 // comesMost is the most transactions that brought an address coins that are
-// asked who sent them. One with more is told by what it sent alone.
+// asked who sent them. Of one with more nothing is told: what it sent alone
+// reads as if it had got no more.
 const comesMost = 30
 
 // A step is a transfer from or to the address read, of a coin whose worth is
 // known.
 type step struct {
 	coin, with, tx string
-	in             bool
+	way            way
 	much           float64
 	block          int64
 }
+
+// way is how coins passed an address: others sent them to it, it fetched them
+// by a transaction of its own, or it sent them.
+type way int
+
+const (
+	came way = iota
+	fetched
+	went
+)
 
 // passed is the coins of one kind that went one way past an address: how
 // much, from its first block to its last, and with whom.
 type passed struct {
 	coin        string
-	in          bool
+	way         way
 	much        float64
 	first, last int64
 	with        map[string]float64
@@ -732,11 +806,24 @@ func (r namedReader) addressSaid(h handle, moves []movedCoin) (line string, whol
 	if !ok {
 		return "", false
 	}
+	if !r.from.IsZero() {
+		// A coin that fell after a hack was worth more as it was taken, so
+		// which are worth telling goes by the higher of the two prices.
+		before, ok := r.coinsAt(coinsOf(h.chain), r.from, addresses)
+		if !ok {
+			return "", false
+		}
+		for id, c := range before {
+			if c.Price > coins[id].Price {
+				coins[id] = c
+			}
+		}
+	}
 	steps, ok := r.stepsOf(h, moves, coins)
 	if !ok {
 		return "", false
 	}
-	ps := append(passedBy(steps, true, coins), passedBy(steps, false, coins)...)
+	ps := slices.Concat(passedBy(steps, came, coins), passedBy(steps, fetched, coins), passedBy(steps, went, coins))
 	var with []string
 	for _, p := range ps {
 		if w := p.mostWith(); !slices.Contains(with, w) {
@@ -744,36 +831,37 @@ func (r namedReader) addressSaid(h handle, moves []movedCoin) (line string, whol
 		}
 	}
 	names := r.names(h.chain, with)
-	var came, went []string
+	said := map[way][]string{}
 	named := false
 	for _, p := range ps {
 		s, l, ok := r.passedSaid(h, coins[p.coin], p, names)
 		if !ok {
 			return "", false
 		}
-		_, of := r.told([]lump{l})
-		named = named || of
-		if p.in {
-			came = append(came, s)
-		} else {
-			went = append(went, s)
+		if !l.unpriced && l.worth() < toldLeast {
+			continue
 		}
+		named = named || r.speaksOf(l.Symbol)
+		said[p.way] = append(said[p.way], s)
 	}
-	if len(came)+len(went) == 0 || h.linked && !named {
+	if len(said) == 0 || h.linked && !named {
 		return "", true
 	}
 	var did []string
-	if len(came) > 0 {
-		did = append(did, "received "+andList(came))
-	}
-	if len(went) > 0 {
-		did = append(did, "sent "+andList(went))
+	for _, w := range []struct {
+		way  way
+		does string
+	}{{came, "received %s"}, {fetched, "fetched %s, by transactions of its own"}, {went, "sent %s"}} {
+		if len(said[w.way]) > 0 {
+			did = append(did, fmt.Sprintf(w.does, andList(said[w.way])))
+		}
 	}
 	return fmt.Sprintf("On %s the address %s, which the story names, %s.", chainCalled(h.chain), cutAddresses(h.id), strings.Join(did, ". It ")), true
 }
 
-// stepsOf is the steps of moves that are no trade and nothing the address
-// fetched itself, ok false when a transaction could not be read.
+// stepsOf is the steps of moves that are no trade, ok false when a transaction
+// could not be read. It is none for an address coins came to in more than
+// comesMost transactions.
 func (r namedReader) stepsOf(h handle, moves []movedCoin, coins map[string]coin) ([]step, bool) {
 	var steps []step
 	type ways struct{ in, out bool }
@@ -785,27 +873,27 @@ func (r namedReader) stepsOf(h handle, moves []movedCoin, coins map[string]coin)
 		if !ok || !good || n > math.MaxInt64/2 || coins[c].Price == 0 || from == to || !handleID.MatchString(m.Tx) {
 			continue
 		}
-		s := step{coin: c, with: from, tx: m.Tx, in: to == h.id, much: much / math.Pow10(coins[c].Decimals), block: int64(n)}
-		if !s.in {
-			s.with = to
+		s := step{coin: c, with: to, tx: m.Tx, way: went, much: much / math.Pow10(coins[c].Decimals), block: int64(n)}
+		if to == h.id {
+			s.way, s.with = came, from
 		}
 		steps = append(steps, s)
 		w := of[m.Tx]
-		of[m.Tx] = ways{w.in || s.in, w.out || !s.in}
+		of[m.Tx] = ways{w.in || s.way == came, w.out || s.way == went}
 	}
 	steps = slices.DeleteFunc(steps, func(s step) bool { return of[s.tx].in && of[s.tx].out || s.much*coins[s.coin].Price < 1 })
-	var came []string
+	var brought []string
 	for _, s := range steps {
-		if s.in && !slices.Contains(came, s.tx) {
-			came = append(came, s.tx)
+		if s.way == came && !slices.Contains(brought, s.tx) {
+			brought = append(brought, s.tx)
 		}
 	}
-	own := map[string]bool{}
-	if len(came) > comesMost {
-		return slices.DeleteFunc(steps, func(s step) bool { return s.in }), true
+	if len(brought) > comesMost {
+		return nil, true
 	}
-	asked := make([]string, len(came))
-	for i, id := range came {
+	own := map[string]bool{}
+	asked := make([]string, len(brought))
+	for i, id := range brought {
 		asked[i] = fmt.Sprintf("[%q]", id)
 	}
 	for i, raw := range r.asks[h.chain]("eth_getTransactionByHash", asked) {
@@ -813,22 +901,27 @@ func (r namedReader) stepsOf(h handle, moves []movedCoin, coins map[string]coin)
 		if raw == nil || json.Unmarshal(raw, &tx) != nil {
 			return nil, false
 		}
-		own[came[i]] = strings.EqualFold(tx.From, h.id)
+		own[brought[i]] = strings.EqualFold(tx.From, h.id)
 	}
-	return slices.DeleteFunc(steps, func(s step) bool { return own[s.tx] }), true
+	for i := range steps {
+		if own[steps[i].tx] {
+			steps[i].way = fetched
+		}
+	}
+	return steps, true
 }
 
 // passedBy is the coins of steps of that way worth telling, the largest
 // first.
-func passedBy(steps []step, in bool, coins map[string]coin) []passed {
+func passedBy(steps []step, w way, coins map[string]coin) []passed {
 	by := map[string]*passed{}
 	for _, s := range steps {
-		if s.in != in {
+		if s.way != w {
 			continue
 		}
 		p := by[s.coin]
 		if p == nil {
-			p = &passed{coin: s.coin, in: in, first: s.block, last: s.block, with: map[string]float64{}}
+			p = &passed{coin: s.coin, way: w, first: s.block, last: s.block, with: map[string]float64{}}
 			by[s.coin] = p
 		}
 		p.much += s.much
@@ -844,6 +937,10 @@ func passedBy(steps []step, in bool, coins map[string]coin) []passed {
 	return out
 }
 
+// mostOfIt is the share of coins with one account that is told as most of them.
+// Two that got the same have half each.
+const mostOfIt = 0.6
+
 // passedSaid is p in words and as a lump, of what the coin was worth on its
 // last day.
 func (r namedReader) passedSaid(h handle, c coin, p passed, names map[string]string) (said string, l lump, ok bool) {
@@ -857,21 +954,27 @@ func (r namedReader) passedSaid(h handle, c coin, p passed, names map[string]str
 	if !ok {
 		return "", l, false
 	}
-	l = lump{coin: c, much: p.much}
-	if t, known := then[p.coin]; known {
+	t, known := then[p.coin]
+	l = lump{coin: c, much: p.much, unpriced: !known}
+	if known {
 		l.Price = t.Price
 	}
-	far := "to"
-	if p.in {
-		far = "from"
+	with := p.mostWith()
+	far := "from " + names[with]
+	switch {
+	case p.way == went && with == noAccount:
+		far = "burnt"
+	case p.way == went:
+		far = "to " + names[with]
+	case with == noAccount:
+		far = "newly made"
 	}
 	said = l.said()
-	if with := p.mostWith(); p.with[with] >= p.much/2 {
-		part := ", most of it "
-		if p.with[with] >= p.much*0.995 {
-			part = " "
-		}
-		said += part + far + " " + names[with]
+	switch {
+	case p.with[with] >= p.much*0.995:
+		said += " " + far
+	case p.with[with] >= p.much*mostOfIt:
+		said += ", most of it " + far
 	}
 	return said + " " + daysSaid(at[0].at, at[1].at), l, true
 }

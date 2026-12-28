@@ -17,8 +17,8 @@ explorer, and nothing read them:
 
 - A post had the money of a theft go to an address. The drafts had about $100
   million arrive there. The chain has $2.6 million, sent on within a day.
-- A headline told of $85.6 million stolen. The two addresses the story names
-  got $3.9 million.
+- A headline told of $85.6 million stolen from 40 wallets. What the wallet the
+  story names got, $3.52 million, and where it sent it, no draft said.
 - A post told of a hack as news and linked its transaction, which was a year
   old.
 
@@ -87,18 +87,32 @@ internal/sources/data/
 ```
 
 - `handlesOf` finds transactions and addresses, from links to an explorer and
-  from the words. One on another chain is left out, by its explorer or the word
-  before it.
+  from the words. One on another chain is left out, by its explorer or the chain
+  said right after it or before it.
 - Of a transaction it says when it was made and which coins went to whom, with
-  their worth that day by DefiLlama. Of an address, which coins came and went
-  from three weeks before the news, and to whom the most of them went on.
+  their worth that day by DefiLlama. Of an address, which coins came to it, which
+  it fetched by transactions of its own, as a thief does, and which it sent on,
+  from three weeks before the news, with whom the most of them came from or went
+  to.
 - A fund's buyers go the way there is, `Behind.Who`, since they are who moved a
   number. `fund` reads every transfer of the fund's coin over the finding's
   days, takes each account's balance, and finds a buyer's name where one of the
   investors DefiLlama lists holds that much more.
 - What was not read is never told as not there. A transaction or an address the
-  chain gave no answer for says nothing, and one without a coin the story speaks
-  of says nothing either: a link in the foot of a post is not its news.
+  chain gave no answer for says nothing, nor does an address coins came to in
+  more than 30 transactions, whose list would be a part. One found in a link or
+  on a page an item leads to says nothing without a coin the story speaks of
+  either: an article links more than its news.
+- What the line leaves out stands before it, trades, ETH and the smaller coins,
+  and that a larger sum in the news may be of others beside this address. Two
+  drafts at most are given a line to tell, in turns with the story's own bridges.
+- It says nothing of where a hack was. The app reads Ethereum where nothing says
+  another chain, so its line must not make a hack one on Ethereum.
+- A fund's buyers are told with their share of its coin on Ethereum, never of the
+  fund: BUIDL grew there by more than in all, since it shrank on other chains.
+- Every reading asks the public nodes through one client, `data.Nodes`, for the
+  life of the app. It spreads the calls to Ethereum's two nodes, and leaves one
+  alone for ten minutes that refused four times in a row, whoever asked.
 - A coin nobody prices is told with no worth, and one worth under $1,000 is left
   out, since any address written about is sent worthless ones.
 
@@ -111,9 +125,12 @@ internal/sources/data/
 - Of three funds, BUIDL and USTB have their buyers named, one of them Grove
   Finance, with what each held before and after, in 5 to 12 seconds. Of Midas
   it says that its size did not make the change, one day did.
-- It asks two more public nodes, no key, a few dozen calls a story at most. A
-  node of the two gives about a quarter of its calls no answer at all, so a call
-  is given four seconds and asked again.
+- It asks the two nodes the trace of a gas spike asks since 22 December, with no
+  key. A story sends them 18 to 45 requests, each of up to 4 questions. One of
+  the two gives up to a quarter of its requests no answer at all, so one is given
+  four seconds and asked again.
+- A story about a fund waits for it before its first page and loads about 36 MB
+  of DefiLlama's lists.
 - ETH an address got is not counted, since a node lists only the transfers of
   coins. What a transaction sent in ETH is.
 - An address on another chain, a name such as `vitalik.eth`, and one only a page

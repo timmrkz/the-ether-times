@@ -240,6 +240,9 @@ func namesChain(s store.Story, items map[string]store.Item) bool {
 	if found := s.Found(); found != nil {
 		// Other news names chains of its own.
 		own := found.OwnNews()
+		// The app reads what a story names on Ethereum where nothing says
+		// another chain, so its line says nothing of where the hack was.
+		own.OnChain = ""
 		if len(ChainsNamed(ResearchFile(&own))) > 0 {
 			return true
 		}

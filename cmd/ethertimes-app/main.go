@@ -417,6 +417,10 @@ type EtherTimes struct {
 	// researchTurn lets as many researches run at once as the language
 	// model answers asks at once, see Research and modelSlots.
 	researchTurn turn
+	// nodes is the client numbers and chains are read with, made once by
+	// numbers for every research.
+	nodesOnce sync.Once
+	nodes     *http.Client
 	// earlierPoints keeps what the embedding model said of the stories
 	// of earlier briefs, which research compares each story to, so the
 	// next research asks it only about its own story, see stories.Memo.

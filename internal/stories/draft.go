@@ -644,12 +644,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 		bridges = slices.DeleteFunc(f.Joined(), func(b store.Bridge) bool { return b.Told })
 	}
 	if called == aBridge {
-		// After the reason, which every draft is asked for first.
-		at := 0
-		if len(bridges) > 0 && bridges[0].Reason {
-			at = 1
-		}
-		bridges = slices.Insert(slices.Clone(bridges), at, readOnChain(s)...)
+		bridges = withOnChain(s, bridges)
 	}
 	if blurbs != "" {
 		user.WriteString(blurbs + "\n")

@@ -191,12 +191,12 @@ func (r namedReader) fund(most func(string, int64) ([]byte, error), token string
 		if was := held - much; was*c.Price >= toldLeast {
 			had = amount(was*c.Price, USD)
 		}
-		line += fmt.Sprintf(" made %s in the size of the fund: %s what it held of %s went from %s to %s",
-			madeOf(much/net, moved), daysSaid(at[0].at, at[1].at), c.Symbol, had, amount(max(held, 0)*c.Price, USD))
+		line += fmt.Sprintf(" made %s of the fund's coin %s on Ethereum: %s what it held of it went from %s to %s",
+			madeOf(much/net, moved), c.Symbol, daysSaid(at[0].at, at[1].at), had, amount(max(held, 0)*c.Price, USD))
 		said = append(said, line+".")
 	}
 	return fundSaid{
-		size: fmt.Sprintf("The fees DefiLlama counts for a fund go with its size. On Ethereum its coin %s went from %s to %s in the %d days to %s.",
+		size: fmt.Sprintf("The fees DefiLlama counts for a fund go with its size. On Ethereum its coin %s went from %s to %s in the %d days to %s, what was sold taken off. What the fund has on other chains is not counted.",
 			c.Symbol, amount(before*c.Price, USD), amount(now*c.Price, USD), over, longDay(it.At, 0)),
 		who: strings.Join(said, "\n"),
 	}, sendersRead
@@ -318,6 +318,15 @@ func (r namedReader) investorsOf(most func(string, int64) ([]byte, error), c coi
 			got[i].name, got[i].by = investorGrew(body, c.Symbol, from, to)
 		}
 	})
+	// Two accounts that got as much are not both the one investor.
+	alike := func(a string) bool {
+		for b := range made {
+			if b != a && math.Abs(worth(b)/worth(a)-1) <= 2*sameBuy {
+				return true
+			}
+		}
+		return false
+	}
 	for _, a := range who {
 		var same []string
 		for _, g := range got {
@@ -325,7 +334,7 @@ func (r namedReader) investorsOf(most func(string, int64) ([]byte, error), c coi
 				same = append(same, g.name)
 			}
 		}
-		if len(same) == 1 {
+		if len(same) == 1 && !alike(a) {
 			names[a] = same[0]
 		}
 	}

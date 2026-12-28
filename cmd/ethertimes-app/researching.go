@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"runtime/debug"
 	"slices"
 	"sync"
@@ -48,6 +49,14 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 	ctx, done := s.begin(brief, id, workAs{research: true})
 	defer done()
 	return s.research(ctx, brief, id, e, workAs{research: true})
+}
+
+// numbers is the client the origin of a number and the chain are asked with,
+// one for the whole app, so what asks beside it hears a node refuse, see
+// data.Nodes.
+func (s *EtherTimes) numbers() *http.Client {
+	s.nodesOnce.Do(func() { s.nodes = data.Nodes(sources.Client()) })
+	return s.nodes
 }
 
 // research researches the story id of brief and drafts it from what it
@@ -149,7 +158,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	}
 	var questions string
 	s.store.data.Read(func(d *istore.Data) { questions = d.Text(istore.ResearchQuestions) })
-	numbers := sources.Client()
+	numbers := s.numbers()
 	var sought discover.Sought
 	// Seek asks with what Place made of the open questions.
 	picked := new(discover.Picked)

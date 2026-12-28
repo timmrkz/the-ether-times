@@ -15,14 +15,15 @@ import (
 // ResearchFile is the research file of res, see internal/research, as
 // drafting, the fact check and research itself read it: the core, the
 // background, what answers the user's note, why it happened, the facts each
-// with the kind of page behind it, and the sides. Empty when it has no fact. The model's own words in it are read
+// with the kind of page behind it, and the sides. Empty when it has no fact and the chain
+// says nothing of what the story names. The model's own words in it are read
 // without the fact ids research once wrote into them, which the drafts
 // copied as footnotes, report of 16 December 2026, and without the links
 // of the facts, which they copied too, into a core cut off within one. The
 // kind stands before a fact, where a draft no longer takes it along. A
 // quote is the page's and stays as it is.
 func ResearchFile(res *store.Research) string {
-	if res == nil || len(given(res)) == 0 {
+	if res == nil || len(given(res)) == 0 && res.OnChain == "" {
 		return ""
 	}
 	var w strings.Builder
@@ -590,23 +591,41 @@ func whoText(s store.Story) string {
 }
 
 // onChainText is what the chain says of what the story names, see
-// store.Research.OnChain, for the drafting and the fact check, which take it
-// over what a post says of the same money: a post of 28 December 2026 had $16
-// million go to an address that got $2.6 million.
+// store.Research.OnChain, for the drafting and the fact check: a post of 28
+// December 2026 had $16 million go to an address that got $2.6 million. It says
+// what it leaves out too, since the thief of $85 million used 40 addresses and
+// a story names one.
 func onChainText(res *store.Research) string {
 	if res.OnChain == "" {
 		return ""
 	}
-	return "What the chain itself says of what the story names, read there by the app, so it is surer than what any page says of it. Of an address it says which coins came and went since three weeks before the news, and not ETH itself. Addresses are cut short, and days are of UTC:\n" + res.OnChain + "\n"
+	return "What the chain itself says of what the story names, read there by the app. It is only of that one address or transaction: a larger sum in the news may be of others beside it, and stays as the news has it. Of an address it tells the largest coins that came and went on the days it says, so at least those, and no trades and not ETH itself. What an address is called is what somebody named it. Addresses are cut short, and days are of UTC:\n" + res.OnChain + "\n"
 }
 
-// readOnChain is onChainText as bridges, one for each thing the story names, so
-// a draft is given one to tell.
-func readOnChain(s store.Story) []store.Bridge {
-	if found := s.Found(); found != nil {
-		return linesOf(found.OnChain)
+// onChainMost is how many of the lines of onChainText are given to the drafts to
+// tell, each to one of them.
+const onChainMost = 2
+
+// withOnChain is bridges with those of onChainText among them, a draft each to
+// tell, after the reason, which every draft is asked for first. They take turns
+// with the story's own, so a story that names four addresses is not told as
+// four addresses.
+func withOnChain(s store.Story, bridges []store.Bridge) []store.Bridge {
+	found := s.Found()
+	if found == nil {
+		return bridges
 	}
-	return nil
+	lines := linesOf(found.OnChain)
+	lines = lines[:min(len(lines), onChainMost)]
+	at := 0
+	if len(bridges) > 0 && bridges[0].Reason {
+		at = 1
+	}
+	out := slices.Clone(bridges)
+	for i, l := range lines {
+		out = slices.Insert(out, min(at+2*i, len(out)), l)
+	}
+	return out
 }
 
 // linesOf is each line of text as a bridge.

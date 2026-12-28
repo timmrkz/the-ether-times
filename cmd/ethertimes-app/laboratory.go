@@ -12,7 +12,6 @@ import (
 	"ethertimes/engine"
 	"ethertimes/engine/trace"
 	"ethertimes/internal/lab"
-	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/data"
 	istore "ethertimes/internal/store"
 )
@@ -180,10 +179,10 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 		Store: s.store.data, Build: runningVersion(), Model: e.Model,
 		Embed: embed, Close: stop, Draft: e.Trial,
 		Behind: func(ctx context.Context, finding istore.Item) data.Behind {
-			return data.Breakdown(ctx, sources.Client(), finding)
+			return data.Breakdown(ctx, s.numbers(), finding)
 		},
 		OnChain: func(ctx context.Context, items []istore.Item, note string) (said, how string) {
-			return data.OnChain(ctx, sources.Client(), items, note)
+			return data.OnChain(ctx, s.numbers(), items, note)
 		},
 		Turn: func(ctx context.Context) (func(), error) {
 			return s.researchTurn.takeBehind(ctx, func(int) {})
