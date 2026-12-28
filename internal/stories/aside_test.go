@@ -46,6 +46,18 @@ func TestCryptoWords(t *testing.T) {
 		{"CFTC approves the first spot digital commodity exchange", true},
 		{"Bank keeps its settlement on a distributed ledger", true},
 		{"Assets of the fund rose in a digital economy", false},
+		// The agencies' own titles, which say it in words of their own.
+		{"Statement on Meme Coins", true},
+		{"Statement on Certain Proof-of-Work Mining Activities", true},
+		{"Statement on Certain Protocol Staking Activities", true},
+		{"ESMA reports on the DLT Pilot Regime", true},
+		{"ESMA calls on unauthorised CASPs to wind down", true},
+		{"Rules for e-money tokens and asset-referenced tokens", true},
+		{"Agencies propose rules for stable value coins", true},
+		{"Imposition of Special Measure Prohibiting the Transmittal of Funds Involving MEXC Global", true},
+		{"A family office moves to tokenize its funds", true},
+		{"A flaw in AWS leaks a security token", false},
+		{"A tokenizer for a language model", false},
 	} {
 		if got := CryptoWords(store.Item{Title: c.text}); got != c.want {
 			t.Errorf("%q: crypto words %v, want %v", c.text, got, c.want)
@@ -54,6 +66,25 @@ func TestCryptoWords(t *testing.T) {
 	linked := store.Item{Title: "This is the one to read", Linked: []store.Linked{{Title: "Glamsterdam keeps its date"}}}
 	if !CryptoWords(linked) {
 		t.Error("an item whose link leads to Ethereum news has no crypto words, want the link's words read too")
+	}
+}
+
+// A page is about crypto when it keeps naming it, and its passage starts where
+// it first does.
+func TestAPageIsAboutCryptoWhenItKeepsNamingIt(t *testing.T) {
+	t.Parallel()
+	beer := strings.Repeat("The makers of beer hedge their barley. ", 20)
+	const passage = "Now to stablecoins. A blockchain settles them, and tokenized barley too. Thank you."
+	for _, c := range []struct{ name, page, want string }{
+		{"three words of it", beer + passage, passage},
+		{"two", beer + "Now to stablecoins. A blockchain settles them.", ""},
+		{"three in a long speech", strings.Repeat(beer, 5) + passage, ""},
+		{"none", beer, ""},
+		{"nothing", "", ""},
+	} {
+		if got := CryptoPassage(c.page); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
 	}
 }
 

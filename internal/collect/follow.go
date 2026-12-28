@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"ethertimes/internal/keys"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // FollowMost is the most links one collection reads, FollowWithoutKey
@@ -141,23 +143,34 @@ func (k Kind) itself(link, url string) bool {
 	return to != "" && to == own
 }
 
-// ledeMost is how much of its own page a regulator's item with no text is
-// given, in letters, about what the SEC's feeds say of theirs. Its first lines
-// say what it is about: of the 20 entries of the CFTC's two feeds on 28
-// December 2026, which are titles alone, 4 name crypto there and 12 somewhere
-// in their first 3000 letters, the remarks to the makers of beer too.
+// ledeMost is how much of its own page a regulator's item is given, in
+// letters, of its first lines and again of where it comes to crypto: about
+// what the SEC's feeds say of theirs. The CFTC's two feeds are titles alone,
+// and its first lines say what a page is about.
 const ledeMost = 300
 
-// lede gives a regulator's item whose feed says a title and nothing more the
-// first lines of its page, as its text, so what it is about can be told, see
-// sources.Official. It counts as a link read. A page that cannot be read
-// leaves the title alone.
+// lede gives a regulator's item that does not name crypto what its page says,
+// so what it is about can be told, see sources.Official: the first lines, when
+// the feed said a title and nothing more, and the lines where the page comes
+// to crypto, when it is about it and says so further down, see
+// stories.CryptoPassage. It counts as a link read. A page that cannot be read
+// leaves the item as its feed gave it.
 func (f *follower) lede(ctx context.Context, it *store.Item) {
-	if f.c.Page == nil || it.Text != "" || !sources.Official(it.URL) || !f.c.Page.Follows(it.URL) {
+	if f.c.Page == nil || !sources.Official(it.URL) || !f.c.Page.Follows(it.URL) || it.Text != "" && stories.CryptoWords(*it) {
 		return
 	}
-	if l, ok, _ := f.get(ctx, it.URL, Kind{Name: "Page", Follow: f.c.Page}, false); ok {
+	l, ok, _ := f.get(ctx, it.URL, Kind{Name: "Page", Follow: f.c.Page}, false)
+	if !ok {
+		return
+	}
+	if it.Text == "" {
 		it.Text = runes.Prefix(l.Text, ledeMost)
+	}
+	if stories.CryptoWords(*it) {
+		return
+	}
+	if at := stories.CryptoPassage(strings.TrimSpace(store.Prose(l.Whole))); at != "" {
+		it.Text += "\n" + runes.Prefix(at, ledeMost)
 	}
 }
 

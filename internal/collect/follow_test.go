@@ -155,15 +155,17 @@ func (r *regulator) Follow(_ context.Context, link, _ string) (store.Linked, err
 	if r.says[link] == "" {
 		return store.Linked{}, fmt.Errorf("www.cftc.gov: %w, 403 Forbidden", sources.ErrStatus)
 	}
-	return store.Linked{Text: r.says[link]}, nil
+	return store.Linked{Text: r.says[link], Whole: r.says[link]}, nil
 }
 
 // The CFTC's feeds give titles alone. Its approval of an exchange built on a
 // blockchain, on 16 November 2026, had one that named nothing of it, and its
 // page says it in the first sentence. The remarks to the makers of beer come
 // to crypto far down, and are not about it. A page that cannot be read leaves
-// the title, and no page is read for an item that has a text, for one of
-// anybody else or for one seen before.
+// the title. A page that is about crypto and says so further down, as the
+// CFTC's account of its year does, gives the item those lines too, whether its
+// feed gave it a text or not. No page is read for an item whose text names
+// crypto, for one of anybody else or for one seen before.
 func TestARegulatorsTitleGetsTheFirstLinesOfItsPage(t *testing.T) {
 	st, c := open(t)
 	const cftc = "https://www.cftc.gov/PressRoom/SpeechesTestimony/"
@@ -171,17 +173,21 @@ func TestARegulatorsTitleGetsTheFirstLinesOfItsPage(t *testing.T) {
 		return store.Item{ID: id, At: start.Add(-time.Hour), URL: link, Title: "Statement " + id, Text: text, Kind: "article"}
 	}
 	add(t, st, store.KindFeed, cftc+"rss")
+	long := strings.Repeat("Thank you to the makers of beer. ", 20)
 	p := &regulator{says: map[string]string{
-		cftc + "market":          "The CFTC approved the applications of a firm utilizing blockchain-based architecture.",
-		cftc + "beer":            "Good morning. " + strings.Repeat("Thank you to the makers of beer. ", 20) + "Now to stablecoins.",
+		cftc + "market":          "The CFTC approved the applications of a firm utilizing blockchain-based architecture. A blockchain settles, and a blockchain clears.",
+		cftc + "beer":            "Good morning. " + long + "Now to stablecoins.",
 		cftc + "told":            "What the page says.",
+		cftc + "year":            "A year of work. " + long + "\n## Rules for tokenized collateral\nThey came first. Then came stablecoins, and the first bitcoin perpetual.",
+		cftc + "rule":            long + "It opens the way for tokenized stocks. Trading on a blockchain, and settling in stablecoins, was held up by it. " + long,
 		"https://wire.example/1": "What a wire says.",
 	}}
 	col := &Collector{Store: st, Keys: keyring{}, Parallel: 1, Page: p, Kinds: map[store.SourceKind]Kind{
 		store.KindFeed: {Reader: reader(func(context.Context, sources.Request) (sources.Result, error) {
 			return sources.Result{Items: []store.Item{
 				said("market", cftc+"market", ""), said("beer", cftc+"beer", ""), said("refused", cftc+"refused", ""),
-				said("told", cftc+"told", "What the feed says."), said("wire", "https://wire.example/1", ""),
+				said("told", cftc+"told", "What the feed says."), said("year", cftc+"year", ""), said("rule", cftc+"rule", "The price rule ends."),
+				said("named", cftc+"named", "A rule for stablecoins."), said("wire", "https://wire.example/1", ""),
 			}}, nil
 		})},
 	}}
@@ -202,12 +208,21 @@ func TestARegulatorsTitleGetsTheFirstLinesOfItsPage(t *testing.T) {
 	if got["refused"].Text != "" || got["told"].Text != "What the feed says." || got["wire"].Text != "" {
 		t.Errorf("refused %q, told %q, wire %q: want each as its feed gave it", got["refused"].Text, got["told"].Text, got["wire"].Text)
 	}
+	if y := got["year"].Text; !strings.HasPrefix(y, "A year of work. ") || !strings.HasSuffix(y, "\nRules for tokenized collateral\nThey came first. Then came stablecoins, and the first bitcoin perpetual.") {
+		t.Errorf("the year says %q, want its first lines and where it comes to crypto", y)
+	}
+	if r := got["rule"].Text; !strings.HasPrefix(r, "The price rule ends.\nIt opens the way for tokenized stocks. Trading on a blockchain") || len(r) != len("The price rule ends.\n")+ledeMost {
+		t.Errorf("the rule says %q, want what its feed said and %d letters from where its page comes to crypto", r, ledeMost)
+	}
+	if m := got["market"].Text; strings.Contains(m, "\n") {
+		t.Errorf("the exchange says %q, want its first lines alone, which name crypto", m)
+	}
 	c.move(time.Hour)
 	if _, err := col.Collect(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{cftc + "market", cftc + "beer", cftc + "refused"}; !slices.Equal(p.asked, want) {
-		t.Errorf("asked %q, want each page with no text once: %q", p.asked, want)
+	if want := []string{cftc + "market", cftc + "beer", cftc + "refused", cftc + "told", cftc + "year", cftc + "rule"}; !slices.Equal(p.asked, want) {
+		t.Errorf("asked %q, want each page of an item that names no crypto once: %q", p.asked, want)
 	}
 }
 

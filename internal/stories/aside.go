@@ -1,6 +1,7 @@
 package stories
 
 import (
+	"iter"
 	"regexp"
 	"strings"
 	"unicode"
@@ -33,7 +34,9 @@ import (
 var strongWords = words(`
 crypto cryptocurrency cryptocurrencies cryptoasset cryptoassets blockchain blockchains
 onchain on-chain offchain off-chain tokenized tokenised tokenization tokenisation tokenomics
-stablecoin stablecoins altcoin altcoins memecoin memecoins airdrop airdrops web3 dapp dapps
+tokenize tokenise tokenizes tokenises tokenizing tokenising
+stablecoin stablecoins stable_coin stable_coins stable_value_coin stable_value_coins
+altcoin altcoins memecoin memecoins meme_coin meme_coins airdrop airdrops web3 dapp dapps
 defi dex dexs nft nfts rwa rwas
 ethereum eth gwei evm solidity vyper zkevm zkvm erc20 erc721 calldata blobspace
 smart_contract smart_contracts smart_account smart_accounts account_abstraction
@@ -58,6 +61,13 @@ litecoin dogecoin aptos hyperliquid polkadot kaspa
 cbdc cbdcs e-cny e-hkd digital_yuan digital_euro digital_pound genius_act
 digital_asset digital_assets digital_commodity digital_commodities digital_currency digital_currencies
 virtual_asset virtual_assets virtual_currency virtual_currencies distributed_ledger distributed_ledgers
+dlt decentralized_finance decentralised_finance decentralized_exchange decentralized_exchanges
+digital_token digital_tokens token_offering token_offerings
+coin_offering coin_offerings token_safe_harbor token_taxonomy innovation_exemption clarity_act
+e-money_token e-money_tokens asset-referenced_token asset-referenced_tokens casp casps vasp vasps
+proof-of-work proof-of-stake protocol_staking staking_activities staking_services staking_rewards
+hosted_wallet hosted_wallets unhosted_wallet unhosted_wallets self-hosted_wallet self-hosted_wallets
+paxos grayscale hedera hbar jitosol mexc huione
 base_chain base_network base_mainnet base_sepolia base_app base_l2 base_builders
 safe_wallet safe_wallets safe_multisig safe_account safe_accounts safe_smart_account
 op_mainnet op_labs op_sepolia optimism_collective optimism_superchain retropgf
@@ -147,27 +157,39 @@ func plainWords(t string) []string {
 // quantum.
 func (w wordList) found(words []string) map[string]bool {
 	var out map[string]bool
-	for i := 0; i < len(words); {
-		match, phrase, n := "", words[i], 1
-		for ; n <= w.longest && i+n <= len(words); n++ {
-			if n > 1 {
-				phrase += " " + words[i+n-1]
-			}
-			if w.phrases[phrase] {
-				match = phrase
-			}
-		}
-		if match == "" {
-			i++
-			continue
-		}
+	for match := range w.in(words) {
 		if out == nil {
 			out = map[string]bool{}
 		}
 		out[match] = true
-		i += len(strings.Fields(match))
 	}
 	return out
+}
+
+// in is the phrases of the list among words in their order, each as often
+// as it stands there, see found.
+func (w wordList) in(words []string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for i := 0; i < len(words); {
+			match, phrase, n := "", words[i], 1
+			for ; n <= w.longest && i+n <= len(words); n++ {
+				if n > 1 {
+					phrase += " " + words[i+n-1]
+				}
+				if w.phrases[phrase] {
+					match = phrase
+				}
+			}
+			if match == "" {
+				i++
+				continue
+			}
+			if !yield(match) {
+				return
+			}
+			i += len(strings.Fields(match))
+		}
+	}
 }
 
 // wordText is all an item says that the words are looked for in: its
@@ -199,6 +221,40 @@ func CryptoWords(it store.Item) bool {
 		weak++
 	}
 	return weak >= 2
+}
+
+// A page is about crypto, as well as naming it, from passageLeast strong
+// words on, and as many as one in passageEvery of its words. Tried on the 30
+// entries of the CFTC and ESMA of 28 December 2026: of the 23 whose title and
+// first lines named nothing of it, 4 are about it, a year's account of the
+// CFTC's rules, a speech on tokenizing commodities, the speakers of a
+// roundtable on trading around the clock, and one page of ESMA that names it
+// only in the list of its other news. Fewer words are a speech that comes to
+// crypto in passing, as nearly every one does.
+const (
+	passageLeast = 3
+	passageEvery = 200
+)
+
+// CryptoPassage is where page, the text of a whole page, comes to crypto,
+// from the sentence that names it first to the page's end, and "" for a page
+// that is not about it.
+func CryptoPassage(page string) string {
+	said, all, from := 0, 0, -1
+	for _, s := range Sentences(page) {
+		words := plainWords(s)
+		all += len(words)
+		for range strongWords.in(words) {
+			said++
+		}
+		if said > 0 && from < 0 {
+			from = strings.Index(page, s)
+		}
+	}
+	if said < passageLeast || said*passageEvery < all {
+		return ""
+	}
+	return page[from:]
 }
 
 // topicLeast is the check of meaning, chosen on the briefs of 10 to 14
@@ -276,8 +332,10 @@ func (m meanings) about(it store.Item, worded bool) bool {
 // sources.Official. Its source gives a few items a day, so it vouches for
 // them all, its statements can be a title and no text, and one of the
 // examples of crypto is rules for it, which any regulator's rules are like.
-// But a regulator names what a rule is about in its first lines, so the words
-// alone say it, tried on the 96 entries of six feeds, see
+// But a regulator names what a rule is about in its first lines, or keeps
+// naming it further down its page, which the collection reads and gives the
+// item, see CryptoPassage. So the words alone say it, tried on the 96 entries
+// of six feeds, see
 // docs/decisions/2026-12-28-news-from-the-regulators.md. What it does not
 // name, others may: an item about crypto grouped with it that links to its
 // page vouches for it. One of a later Collect does not bring it back: that

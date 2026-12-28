@@ -84,15 +84,18 @@ place to go if a regulator is ever read in another way than by a feed.
 
 ```
 internal/collect  Picked: the seven feeds, once in every folder
-                  lede: a title alone gets the first lines of its page
+                  lede: a title alone gets the first lines of its page,
+                  and any item the lines where its page comes to crypto
 internal/sources  Official(link): .gov, .gov.<country>, .europa.eu
 internal/stories  silent: official and no word of crypto, set aside
+                  CryptoPassage: where a whole page is about crypto
                   linkedByCrypto: unless an item about crypto links to it
 internal/research KindOfficial, as close to the source as a specification
 internal/discover Age leaves an official source as it is
 ```
 
 The words alone decide, with no embedding model, and a title is enough.
+Since the evening of that day a whole page counts too, see Later below.
 
 - **A title alone gets the first 300 letters of its page**, about what the
   SEC's feeds say of theirs. Of the CFTC's 20 entries, 4 name crypto there, 2
@@ -100,6 +103,7 @@ The words alone decide, with no embedding model, and a title is enough.
   the makers of beer among them, since every speech comes to crypto at some
   point. It is read by the reader of a note's links, on the internet alone,
   and counts as one of the links a collection reads.
+  Where a page comes to crypto further down, see Later.
 - **An item about crypto vouches for a page it links to**, when the two are
   grouped at once. Bringing one back that was set aside before was built and
   taken out after the review: a Collect of a later day starts a new brief,
@@ -133,3 +137,50 @@ It was wrong if news of a regulator the user wanted lies at the foot of
 Rejected with nothing linking to it, or if what is no news of crypto still
 comes up through a weak word, like the CFTC's suit against California, which
 says exchange and contract.
+
+## Later: news in other words than ours
+
+The user, the same evening, on "first lines name crypto": "Well, is this
+just a string equality match, or are there actually also other synonyms?
+[...] it's not always given that regulators call it crypto. So how are we
+not missing articles or posts that are talking about us but don't comply
+with our terminology?"
+
+It was a match of about 300 words and names. It was held against 286 documents
+of the Federal Register since January 2025, found by 20 words the agencies
+use, and against the titles of the SEC's own statements. It missed three
+kinds of news, each from its own cause:
+
+- **Words of the agencies' own.** Meme coins, proof-of-work mining, protocol
+  staking, DLT, CASPs, e-money tokens, stable value coins, and to tokenize.
+  They are words of crypto now, with MEXC, Huione, Paxos, Grayscale and
+  Hedera, which orders and approvals name. 166 of the 286 name crypto, 148
+  before. Of the 7,227 items of the briefs of 10 to 28 December five more do,
+  all five about crypto.
+- **A question too narrow.** The Federal Register was asked for five words,
+  and an order against the exchange MEXC of 8 December, which speaks of
+  virtual currency, was not among its answers. It is asked for twelve.
+- **A page that says it further down.** A list is never whole, but a page
+  that is about crypto names it again and again, and in some word the list
+  has. So the page of a regulator's item whose feed names nothing is read
+  whole, and one with three such words, and one in 200 at least, gives the
+  item the lines where it comes to crypto. Of the 30 entries of the CFTC and
+  ESMA, 7 came through by title and first lines, and 4 more do: a year's
+  account of the CFTC's rules, a speech with a part on tokenizing
+  commodities, the speakers of a roundtable on trading around the clock, and
+  one of ESMA's that names it only in the list of its other news.
+
+20 of the 96 entries come through, 16 before.
+
+Tried and left out: **the meaning**, by the embedding model the app has, with
+the point every other item gets. It put the order against MEXC and the
+approvals of Paxos under a proposal on the audit trail of the stock markets,
+so no bar parts them. **The judge** would cost 2 s for each of the 76 entries
+left aside, and gave retold news with nothing of crypto in it, like a safe
+harbor for the records of brokers, a 3 of 5 in the briefs of December.
+
+What is missed still: a page of the SEC, which refuses the app, when the title
+and the two lines of its feed say nothing, like "Statement on the Commencement
+of Overnight Trading on U.S. Exchanges", and a rule that matters to crypto and
+never says so, like the end of the price rule. News of crypto that links to
+such a page is what brings those.

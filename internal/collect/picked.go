@@ -65,13 +65,15 @@ var Picked = []store.Source{
 	// these give is not about crypto and is set aside, see silent in
 	// internal/stories/aside.go. The Federal Register prints the rules of
 	// every agency of the United States, so it is asked for those whose text
-	// names crypto. ESMA is the regulator behind MiCA, and the OCC licenses
+	// names crypto, in any of the agencies' words for it: with the first five
+	// alone the order against the exchange MEXC of 8 December was not among
+	// them, which speaks of virtual currency. ESMA is the regulator behind MiCA, and the OCC licenses
 	// the banks that issue stablecoins.
 	{Kind: store.KindFeed, Address: "https://www.sec.gov/news/pressreleases.rss"},
 	{Kind: store.KindFeed, Address: "https://www.sec.gov/news/statements.rss"},
 	{Kind: store.KindFeed, Address: "https://www.cftc.gov/RSS/RSSGP/rssgp.xml"},
 	{Kind: store.KindFeed, Address: "https://www.cftc.gov/RSS/RSSST/rssst.xml"},
-	{Kind: store.KindFeed, Address: "https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bterm%5D=stablecoin+%7C+%22crypto+asset%22+%7C+%22digital+asset%22+%7C+blockchain+%7C+ethereum&order=newest"},
+	{Kind: store.KindFeed, Address: "https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bterm%5D=stablecoin+%7C+%22crypto+asset%22+%7C+%22digital+asset%22+%7C+blockchain+%7C+ethereum+%7C+bitcoin+%7C+tokenized+%7C+tokenization+%7C+%22virtual+currency%22+%7C+%22distributed+ledger%22+%7C+%22decentralized+finance%22+%7C+%22digital+commodity%22&order=newest"},
 	{Kind: store.KindFeed, Address: "https://www.esma.europa.eu/rss.xml"},
 	{Kind: store.KindFeed, Address: "https://www.occ.gov/rss/occ_news.xml"},
 	// Governance forums of the protocols and layer 2s above that have one

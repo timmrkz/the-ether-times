@@ -210,9 +210,9 @@ type Collector struct {
 	// Budgets holds the months of the paid APIs, the app's one holder,
 	// see Budgets. A collection with none holds them alone.
 	Budgets *Budgets
-	// Page reads the page of a regulator's item with no text, see
-	// follower.lede, page.Reader on sources.PublicClient in the app. With
-	// none, such an item keeps its title alone.
+	// Page reads the page of a regulator's item that does not name crypto,
+	// see follower.lede, page.Reader on sources.PublicClient in the app.
+	// With none, such an item keeps what its feed said.
 	Page sources.Follower
 	// Parallel is how many sources are read at once, Parallel() when 0,
 	// and PerHost how many of them from one site, PerHost of it when 0.
