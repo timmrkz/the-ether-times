@@ -44,6 +44,10 @@
   // while work runs, on a tab of Today whose stories are worked on, as
   // Tim asked on 15 December 2026.
   //
+  // There count, where it is over 0, stands inside the ring: how
+  // many stories of the tab are researched or wait for it, in the numeral of
+  // the place in line, as Tim asked on 28 December 2026.
+  //
   // As Tim chose on the canvas of the work queue, 17 December 2026:
   //
   //   in line    place, from 1 for the next, as a numeral inside a ring
@@ -73,12 +77,13 @@
     busy,
     label,
     bare = false,
+    count = 0,
     place = 0,
     fraction = -1,
     before = false,
     presses = false,
     does = "",
-  }: { done: boolean; busy: boolean; label: string; bare?: boolean; place?: number; fraction?: number; before?: boolean; presses?: boolean; does?: MarkAct } = $props();
+  }: { done: boolean; busy: boolean; label: string; bare?: boolean; count?: number; place?: number; fraction?: number; before?: boolean; presses?: boolean; does?: MarkAct } = $props();
 
   // Where the mark stands, see next in lib/ring.ts, and what the frame
   // loop and the end of the bounce know, kept apart from the props, since
@@ -174,6 +179,7 @@
   const shows = $derived(done && (phase === "rest" || phase === "finishing"));
   // In line shows while the story waits and nothing else runs on it.
   const waits = $derived(place > 0 && phase === "rest");
+  const numeral = $derived(waits ? place : count);
   const dot = $derived(before && !waits && !shows && phase === "rest");
   // Under the strokes and the place in line the disc is faint, so they
   // read on it.
@@ -224,8 +230,8 @@
       <g class="flask" transform="translate(3 3)"><Icon name="research" size={12} /></g>
     {:else if does === "stop"}
       <rect x="6" y="6" width="6" height="6" rx="1" class="square" />
-    {:else if waits}
-      <text x="9" y="12.6" class="place" class:two={place > 9}>{place}</text>
+    {:else if numeral > 0}
+      <text x="9" y="12.6" class="place" class:two={numeral > 9}>{numeral}</text>
     {:else if dot}
       <circle cx="9" cy="9" r="1.9" class="dot" />
     {/if}

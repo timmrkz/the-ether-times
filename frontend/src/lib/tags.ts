@@ -6,7 +6,7 @@
 // docs/decisions/2026-12-20-tags-in-the-brief.md.
 
 import type { TagRow } from "./api";
-import { asked } from "./kindsearch";
+import { asked, says, type Values } from "./narrow";
 import { matches } from "./match";
 import { timeOf, type Column } from "./table";
 
@@ -173,6 +173,9 @@ export function columnsOf(tab: TagsTab): Column<TagRow>[] {
   ];
 }
 
+// What a search can ask for of a row, see lib/narrow.ts.
+const values: Values<TagRow> = { kind: (r) => r.met };
+
 // The rows what was typed finds: those whose name, account or story
 // holds the words, an account with or without its @, of the kind asked
 // for, kind:posted, and with links pasted those of the accounts they
@@ -183,9 +186,10 @@ export function shownTags(rows: TagRow[], typed: string): TagRow[] {
     return m ? [{ x: /^(x|twitter)\.com$/i.test(m[1]), handle: m[2].toLowerCase() }] : [];
   });
   if (links.length) return rows.filter((r) => links.some((l) => (l.x ? r.x : r.farcaster).toLowerCase() === l.handle));
-  const { kind, words } = asked(typed);
+  const of = asked(typed);
+  const { words } = of;
   return rows.filter(
-    (r) => (!kind || r.met.toLowerCase() === kind) && (!words || [r.name, r.x && `@${r.x}`, r.farcaster && `@${r.farcaster}`, r.from].some((w) => w.toLowerCase().includes(words))),
+    (r) => says(of, values, r) && (!words || [r.name, r.x && `@${r.x}`, r.farcaster && `@${r.farcaster}`, r.from].some((w) => w.toLowerCase().includes(words))),
   );
 }
 

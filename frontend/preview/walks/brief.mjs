@@ -1405,7 +1405,7 @@ try {
   const listed = [];
   for (const tab of ["next", "waiting", "asked", "paused"]) {
     const held = await searchTab(tab);
-    const rows = await page.evaluate(() => [...document.querySelectorAll('[aria-label="Searches"] tbody tr')].map((r) => ["button.kind", ".words"].map((s) => r.querySelector(s).textContent.trim()).join(": ")));
+    const rows = await page.evaluate(() => [...document.querySelectorAll('[aria-label="Searches"] tbody tr')].map((r) => ['button[data-column="kind"]', ".words"].map((s) => r.querySelector(s).textContent.trim()).join(": ")));
     expect(rows.length === held, `the tab ${tab} counts ${held} and lists ${rows.length}`);
     listed.push(...rows);
   }
@@ -1444,6 +1444,18 @@ try {
   expect((await page.$$eval('[aria-label="Open questions"] .point.kept', (all) => all.length)) === 4, "the week picked is not marked on every card");
   await barsOf(0).last().click();
   await until((was) => document.querySelector('[aria-label="Open questions"] .value').textContent.trim() === was, answers[0]);
+
+  say("A click on what became of a question shows the questions of every week it says so of, answer in the search, and a second click those of the week again, as Tim asked on 28 December 2026");
+  const answersNow = () => page.$$eval('[aria-label="Searches"] tbody button[data-column="answer"]', (all) => all.map((b) => b.textContent.trim()));
+  const inDraft = page.locator('[aria-label="Searches"] tbody button[data-column="answer"]', { hasText: "In a draft" }).first();
+  await inDraft.click();
+  const asksFor = page.getByLabel("Find or add a search");
+  expect((await asksFor.inputValue()) === 'answer:"in a draft"', `the search says ${await asksFor.inputValue()}`);
+  const inDrafts = await answersNow();
+  expect(inDrafts.length === 2 && inDrafts.every((a) => a === "In a draft"), `asked for those in a draft the questions say ${inDrafts.join(", ")}`);
+  await inDraft.click();
+  await until((n) => document.querySelectorAll('[aria-label="Searches"] tbody tr').length === n, searchedNow);
+  expect((await asksFor.inputValue()) === "", `the search still says ${await asksFor.inputValue()}`);
 
   say("A page that fails while it is drawn says so in its place, with Report and Try again, and the sidebar carries on, issue 446: Go is made to answer Searches with every search twice, what emptied the page in Tim's report");
   await page.locator('nav.pages button[aria-label="Today"]').click();

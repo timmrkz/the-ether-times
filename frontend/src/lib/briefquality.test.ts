@@ -2,7 +2,7 @@
 // numbers are Go's, tested in internal/quality.
 import { describe, expect, it } from "vitest";
 import type { BriefMeasureKey, BriefPoint, BriefQuality, CountedBrief, CountedStory } from "./api";
-import { briefAt, cards, columns, headOf, headlineSaid, toldSaid } from "./briefquality";
+import { briefAt, cards, columns, headOf, headlineSaid, shownStories, toldSaid } from "./briefquality";
 import { sorted } from "./table";
 
 const noon = Date.UTC(2026, 11, 23, 12);
@@ -66,6 +66,16 @@ describe("the brief kept", () => {
     expect(toldSaid(story({ told: { name: "Aave", at: noon } }), briefs[1])).toBe("Aave, the same day");
     expect(toldSaid(story({}), briefs[1])).toBe("");
     expect(toldSaid(story({ named: false }), briefs[1])).toBe("Not counted");
+  });
+  it("shows the stories of the kind, the area and the headline clicked, and those that hold the words typed", () => {
+    const all = [story({ id: "1" }), story({ id: "2", kind: "data", area: "DeFi and apps" }), story({ id: "3", edit: { words: 50, changed: 4, headline: false, blurb: false } }), story({ id: "4", edit: null, from: "ethresear.ch" })];
+    const ids = (typed: string) => shownStories(all, typed).map((s) => s.id);
+    expect(ids("")).toEqual(["1", "2", "3", "4"]);
+    expect(ids("kind:data")).toEqual(["2"]);
+    expect(ids('area:"defi and apps"')).toEqual(["2"]);
+    expect(ids("headline:kept kind:news")).toEqual(["1"]);
+    expect(ids("headline:changed")).toEqual(["3"]);
+    expect(ids("Ethresear")).toEqual(["4"]);
   });
   it("has the stories the model did not write, or the check did not read, last", () => {
     const [own, few, many] = [story({ headline: "Own", edit: null }), story({ headline: "Few" }), story({ headline: "Many", edit: { words: 50, changed: 20, headline: false, blurb: false } })];

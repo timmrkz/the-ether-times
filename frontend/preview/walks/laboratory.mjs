@@ -67,6 +67,13 @@ try {
   const rows = await here.locator("tbody tr").allInnerTexts();
   expect(rows.length === 2 && /A fork is tested[\s\S]*Answered[\s\S]*1 fact/.test(rows[0]) && /A client has a new name[\s\S]*Nothing to ask[\s\S]*none/.test(rows[1]), `the rows say ${JSON.stringify(rows)}`);
 
+  say("A click on what came of a story shows those it came of alone, and Escape every story again, as Tim asked of every table on 28 December 2026");
+  await here.locator("tbody").getByRole("button", { name: "Nothing to ask", exact: true }).click();
+  await here.getByText("A fork is tested").waitFor({ state: "detached" });
+  expect((await here.getByLabel("Find a story").inputValue()) === 'came:"nothing to ask"', "the search does not say what it asks for");
+  await page.keyboard.press("Escape");
+  await here.getByText("A fork is tested").waitFor();
+
   say("What came of them is still there after another page and after the app is opened again");
   await goTo("Sources");
   await goTo("Laboratory");

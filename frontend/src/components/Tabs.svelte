@@ -15,6 +15,11 @@
   // running round it, see Mark.svelte and tabWork in lib/today.ts. Tim
   // asked for it on 15 December 2026, over the rule along the tab's foot.
   // It stands outside the words, so they never move as it comes and goes.
+  // running is how many of its stories are researched or wait for it, a
+  // numeral in that ring, and left the time until the last is ready, after
+  // the count, as Tim asked on 28 December 2026, see lib/researchline.ts.
+  // Neither moves a name nor widens a tab: the time takes the room right of
+  // the count, and is left out where it does not fit there.
   //
   // A tab with no count says none, on a page not read yet, where 0 would
   // say its list is empty, issue 572.
@@ -33,7 +38,7 @@
     of = "",
     share = false,
   }: {
-    tabs: { value: T; label: string; count?: number; busy?: boolean }[];
+    tabs: { value: T; label: string; count?: number; busy?: boolean; running?: number; left?: string }[];
     value: T;
     onpick: (value: T) => void;
     label?: string;
@@ -53,8 +58,10 @@
       data-tab={t.value}
       data-log={t.label}
       onclick={() => onpick(t.value)}
-      ><span class="words"
-        >{#if t.busy !== undefined}{#key of}<span class="ring"><Mark done={false} busy={t.busy} label="" bare /></span>{/key}{/if}{t.label}{#if t.count !== undefined}{" "}<span class="count num">{t.count}</span>{/if}</span
+      ><span class="face"
+        ><span class="words"
+          >{#if t.busy !== undefined}{#key of}<span class="ring"><Mark done={false} busy={t.busy} label={t.running ? `${t.running} in research` : ""} count={t.running} bare /></span>{/key}{/if}{t.label}{#if t.count !== undefined}{" "}<span class="count num">{t.count}</span>{/if}</span
+        >{#if t.left}<span class="left num"><span class="time">{t.left}</span></span>{/if}</span
       ></button
     >
   {/each}
@@ -91,6 +98,40 @@
     background: var(--ink-3);
     border-color: var(--muted);
     box-shadow: 0 0 0 3px var(--accent-wash);
+  }
+
+  /* The words stand in the middle of the tab, with as much room on either
+     side of them. */
+  .face {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+
+  .words {
+    grid-column: 2;
+  }
+
+  /* The time left has the room right of the words and counts for nothing in
+     the width of the tab. It is one line high and wraps, so a time wider
+     than that room falls out of it whole, under the line of nothing before
+     it, and is never cut in two. */
+  .left {
+    contain: inline-size;
+    display: flex;
+    flex-wrap: wrap;
+    height: 1lh;
+    overflow: hidden;
+    color: var(--muted);
+    font-weight: 500;
+  }
+
+  .left::before {
+    content: "";
+    height: 1lh;
+  }
+
+  .time {
+    padding-left: 8px;
   }
 
   /* The ring stands left of the words, one small space from them, and

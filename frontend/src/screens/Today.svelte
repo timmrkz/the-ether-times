@@ -34,12 +34,13 @@
   import { hand } from "../lib/hand";
   import { asking, asleep, typing } from "../lib/keys";
   import { keepScroll } from "../lib/keepscroll.svelte";
-  import { asked, withKind } from "../lib/kindsearch";
+  import { asked, withOnly } from "../lib/narrow";
   import { keymap } from "../lib/keymap.svelte";
   import { Drag, type Hand } from "../lib/drag.svelte";
   import { busyIn, cards, dragged, dropAct, dropBefore, LEAST, markAct, merges, MOST, inLine, rowOf, searched, snapShare, STEP, stepTo, tally, TAB_OF, tabOf, TABS, tabWork, takesDone, keyActName, todayKey, typedOver, unsent, walked, workOn, type Group, type TodayKey } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import { onePress } from "../lib/press";
+  import { lineSaid } from "../lib/researchline";
   import { keysMean, said } from "../lib/said";
   import { shows } from "../lib/shows";
   import { onMount } from "svelte";
@@ -56,8 +57,8 @@
   const hits = $derived(searched(t, today.query));
   const held = $derived(tally(hits));
   // The kind of story the search asks for, news, data or bookmark, which
-  // a click on a row's icon puts there, or "" for every kind.
-  const kind = $derived(asked(today.query).kind);
+  // a click on a row's icon puts there, and none for every kind.
+  const kind = $derived(asked(today.query).values.kind);
   keepScroll(
     () => today.query,
     () => page?.querySelector<HTMLElement>(".rows"),
@@ -78,14 +79,27 @@
   // of that work, see lib/today.ts.
   const busy = $derived(busyIn(collecting.now));
   const work = $derived(tabWork(t, today.redrafting, collecting.now, busy, today.researching));
+  // How many stories of each tab are in the line of research, and the
+  // minutes until the last of them is ready. The time runs on by itself,
+  // so the minutes count down while no news of a research comes.
+  let clock = $state(Date.now());
+  onMount(() => {
+    const tick = setInterval(() => (clock = Date.now()), 15_000);
+    return () => clearInterval(tick);
+  });
+  const line = $derived(lineSaid(t, today.line, today.usual, today.room, clock));
   const tabs = $derived(
     TABS.map(([value, label]) => ({
       value,
       label,
       count: held[value],
       busy: work[value],
+      running: line[value].count,
+      left: line[value].left,
     })),
   );
+  // What the tabs say of the line, for the app's log.
+  $effect(() => shows("research line", TABS.flatMap(([g, label]) => (line[g].count ? [`${label} ${line[g].count}${line[g].left && `, ${line[g].left}`}`] : [])).join(", ") || "none"));
 
   // A story dragged: from its tab, where the pointer went, and the tab it
   // is over, if any. In the brief, with no search, the rows make room for
@@ -190,7 +204,7 @@
   function choose(e: MouseEvent, row: StoryRow) {
     if (rowDrag.dropped) return;
     if ((e.target as Element | null)?.closest?.(".kind")) {
-      today.query = withKind(today.query, row.kind);
+      today.query = withOnly(today.query, "kind", row.kind);
       return;
     }
     if ((e.target as Element | null)?.closest?.(".mark") && markDoes(row)) {
@@ -386,7 +400,7 @@
         // puts away what is open, but no story whose note is still being
         // written down, since its words would be lost. On an earlier brief
         // opened from what research did it goes back to the story left.
-        if (kind) today.query = withKind(today.query, kind);
+        if (kind) today.query = withOnly(today.query, "kind", kind);
         else if (today.previewing) today.preview(false);
         else if (pane?.talking()) return;
         else if (today.left.length > 0) void today.back();

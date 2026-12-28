@@ -4,7 +4,7 @@
 // screens/Searches.svelte.
 
 import type { ExcludedSite, SearchesPage, SearchRow } from "./api";
-import { asked } from "./kindsearch";
+import { asked, narrowed, says, type Values } from "./narrow";
 import { timeOf, type Column } from "./table";
 
 // What a search is about, its row's one line: the headline of the story it
@@ -109,18 +109,23 @@ export const nothing: Record<Exclude<SearchesTab, "questions">, { head: string; 
   sites: { head: "No site is left out", line: "Type one like coindesk.com into the field above and press Return, and no search finds it." },
 };
 
+// What a search can ask for of a row of the searches for sources, see
+// lib/narrow.ts. The questions add what became of them.
+const values: Values<SearchRow> = { kind: kindOf };
+
 // The rows whose words or what made them hold what was typed, of the kind
 // asked for, kind:yours.
-export function shownSearches(rows: SearchRow[], typed: string): SearchRow[] {
-  const { kind, words: q } = asked(typed);
-  return rows.filter((r) => (!kind || kindOf(r).toLowerCase() === kind) && (!q || r.words.toLowerCase().includes(q) || r.from.toLowerCase().includes(q)));
+export function shownSearches(rows: SearchRow[], typed: string, of: Values<SearchRow> = values): SearchRow[] {
+  const want = asked(typed);
+  const q = want.words;
+  return rows.filter((r) => says(want, of, r) && (!q || r.words.toLowerCase().includes(q) || r.from.toLowerCase().includes(q)));
 }
 
 // The sites left out as the last tab lists them, those that hold what was
 // typed, and their one column.
 export const shownSites = (sites: ExcludedSite[], typed: string): ExcludedSite[] => {
-  const { kind, words: q } = asked(typed);
-  return sites.filter((s) => !kind && (s.site.includes(q) || s.site === siteTyped(q)));
+  const q = asked(typed).words;
+  return sites.filter((s) => !narrowed(typed) && (s.site.includes(q) || s.site === siteTyped(q)));
 };
 export const siteColumns: Column<ExcludedSite>[] = [{ key: "site", label: "Site", share: 100, least: 12, words: (s) => s.site }];
 
@@ -134,7 +139,7 @@ export const siteColumns: Column<ExcludedSite>[] = [{ key: "site", label: "Site"
 export type Offer = { kind: "leave"; site: string } | { kind: "add"; words: string };
 export function offers(rows: SearchRow[], excluded: string[], typed: string): Offer[] {
   const words = typed.split(/\s+/).filter(Boolean).join(" ");
-  if (!words || asked(words).kind) return [];
+  if (!words || narrowed(words)) return [];
   const out: Offer[] = [];
   const site = siteTyped(words);
   if (site && !excluded.includes(site)) out.push({ kind: "leave", site });

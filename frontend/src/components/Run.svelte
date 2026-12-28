@@ -34,7 +34,7 @@
      so its box is never a hair narrower than its words, which clipped
      the last letter on Tim's Mac on 13 December 2026. */
   .status {
-    flex: 1;
+    flex: 1 1 auto;
     display: flex;
     justify-content: flex-end;
     align-items: center;

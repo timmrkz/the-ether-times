@@ -22,16 +22,16 @@
   import Exclusions from "../components/Exclusions.svelte";
   import Failed from "../components/Failed.svelte";
   import Icon from "../components/Icon.svelte";
-  import KindPill from "../components/KindPill.svelte";
   import OpenQuestions from "../components/OpenQuestions.svelte";
   import SearchField from "../components/SearchField.svelte";
   import Table from "../components/Table.svelte";
   import Tabs from "../components/Tabs.svelte";
+  import ValuePill from "../components/ValuePill.svelte";
   import { api, errorText, type SearchesPage, type SearchRow } from "../lib/api";
   import { collecting } from "../lib/collecting.svelte";
   import { finding } from "../lib/finding.svelte";
   import { keepScroll } from "../lib/keepscroll.svelte";
-  import { asked, withKind } from "../lib/kindsearch";
+  import { widened } from "../lib/narrow";
   import { questionsOf, weekAt } from "../lib/openquestions";
   import { actLabel, answered, canPause, columns, counts, groupOf, kindOf, listOf, nameOf, nothing, numbersSaid, offers, ownedByStory, shownSearches, tabs, type Offer, type SearchesTab } from "../lib/searches";
   import { searchesShow } from "../lib/searches.svelte";
@@ -79,14 +79,13 @@
 
   // The tab shown, and on Questions the week picked on the cards, by its
   // first day, the last seven days while none is. Another tab keeps the
-  // words typed, but not the kind asked for, as on Tags.
+  // words typed, but no kind or answer asked for, as on Tags.
   const tab = $derived(searchesShow.tab);
   let week = $state("");
   function show(t: SearchesTab) {
     searchesShow.tab = t;
     week = "";
-    const { kind } = asked(typed);
-    if (kind) typed = withKind(typed, kind);
+    typed = widened(typed);
   }
   $effect(() => shows("searches tab", tab));
 
@@ -227,7 +226,7 @@
       {:else if tab === "sites"}
         <Exclusions sites={page.excluded} {typed} onchange={load} before={offered.length > 0 ? offerRows : undefined} />
       {:else}
-        <Table {columns} rows={visible} {keyOf} {sorting} {left} says={numbersSaid} before={offerRows} bare={offered.length > 0 && visible.length === 0}>
+        <Table {columns} rows={visible} {keyOf} {sorting} {typed} {left} says={numbersSaid} before={offerRows} bare={offered.length > 0 && visible.length === 0}>
           {#snippet room()}
             <button class="quiet bin" tabindex="-1"><Icon name="pause" /></button>
             <button class="quiet danger bin" tabindex="-1"><Icon name="trash" /></button>
@@ -235,7 +234,7 @@
           {#snippet cells(r)}
             {@const mine = ownedByStory(r) || undefined}
             <td class="name"><span class="line words" data-private={mine}>{nameOf(r)}</span></td>
-            <td class="muted"><KindPill kind={kindOf(r)} bind:typed /></td>
+            <td class="muted"><ValuePill of="kind" value={kindOf(r)} bind:typed /></td>
             <td class="muted num">{lastCollected(r.asked, now)}</td>
             <td class="n num">{answered(r) ? r.pages : "—"}</td>
             <td class="n num">{r.asked ? r.found : "—"}</td>
