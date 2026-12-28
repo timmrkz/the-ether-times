@@ -142,3 +142,28 @@ func TestASentenceIsWrittenFromOneSentence(t *testing.T) {
 		}
 	}
 }
+
+// Whatever the model answers, a draft is made only of sentences the page has,
+// the news first and each once, and no answer is taken as words that are none.
+func FuzzBySentences(f *testing.F) {
+	for _, seed := range []string{`{"news":2,"more":[1,2,4]}`, `{"news":-1,"more":[]}`, `{"says":" \n ","headline":"A whale buys"}`, `{"says":"It rose."}`, "null", ""} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, answer string) {
+		if picked, err := parsePicked(answer, 4); err == nil {
+			had := map[int]bool{}
+			for _, i := range picked {
+				if i < 0 || i >= 4 || had[i] {
+					t.Errorf("%q picked %v of 4", answer, picked)
+				}
+				had[i] = true
+			}
+			if len(picked) == 0 || len(picked) > pickedMost {
+				t.Errorf("%q picked %d sentences", answer, len(picked))
+			}
+		}
+		if w, err := parseReworded(answer, true); err == nil && (w.Says == "" || w.Headline == "" || strings.Contains(w.Says+w.Headline, "\n")) {
+			t.Errorf("%q was taken as %+v", answer, w)
+		}
+	})
+}
