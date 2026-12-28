@@ -335,22 +335,22 @@ func TestTheCheckReadsTheSourcesAndTheModelsDrafts(t *testing.T) {
 }
 
 // A researched story is checked against what its pages say in their own
-// words, never the core, the background or the sides, which are the
-// model's retelling: research's core had turned the SEC's news round,
-// and the check passed the drafts that said it, 17 December 2026.
+// words, never the core or a retelling of a fact, which are the model's:
+// research's core had turned the SEC's news round, and the check passed the
+// drafts that said it, 17 December 2026.
 func TestTheCheckReadsOnlyThePagesOwnWords(t *testing.T) {
 	t.Parallel()
-	s := store.Story{ID: "s", Items: []string{"a"}, Research: &store.Research{Core: "The SEC keeps the rule.", Background: "The rule is old.",
-		Facts: []store.Fact{{ID: 1, Says: "The SEC keeps it.", Quote: "the Commission rescinds the rule", Page: "https://sec.example/1", Kind: "primary"}, {ID: 2, Says: "It is from 2005.", Page: "https://sec.example/2", Kind: "primary"}},
-		Sides: []store.Side{{Who: "brokers", Says: "They like the rule."}}}}
-	a := BackedCheck(s, []store.Draft{{Headline: "SEC keeps the rule", Blurb: "It stays."}}, nil, nil, "", nil).lookAsk()
+	s := store.Story{ID: "s", Items: []string{"a"}, Research: &store.Research{Core: "The SEC keeps the rule.", NewsPages: []string{"https://sec.example/1"}, NewsPicked: true,
+		Facts: []store.Fact{{ID: 1, Says: "The SEC keeps it.", Quote: "the Commission rescinds the rule", Page: "https://sec.example/1", Kind: "primary"}}}}
+	s, items := whole(s, map[string]store.Item{"a": {ID: "a", Kind: "post", Text: "The SEC decided."}}, []store.ResearchPage{keptPage("https://sec.example/1", "A rule", "Today the Commission rescinds the rule.")}, nil)
+	a := BackedCheck(s, []store.Draft{{Headline: "SEC keeps the rule", Blurb: "It stays."}}, items, nil, "", nil).lookAsk()
 	sources, _, _ := strings.Cut(a.User, "The sentences to check:")
-	for _, want := range []string{"the Commission rescinds the rule", "It is from 2005."} {
+	for _, want := range []string{"the Commission rescinds the rule", "The SEC decided."} {
 		if !strings.Contains(sources, want) {
 			t.Errorf("the check does not read %q:\n%s", want, sources)
 		}
 	}
-	for _, never := range []string{"SEC keeps", "rule is old", "They like"} {
+	for _, never := range []string{"SEC keeps"} {
 		if strings.Contains(sources, never) {
 			t.Errorf("the check reads the model's own words, %q:\n%s", never, sources)
 		}
@@ -384,8 +384,8 @@ func TestTheChecksAnswersKeepTheRules(t *testing.T) {
 }
 
 // FuzzParseOdds reads what comes back for a look, which is untrusted: it
-// never panics, and what it reads is how likely each sentence is wrong,
-// whether it says the news again and whose the things in it are.
+// never panics, and what it reads is how likely each sentence is wrong and
+// whose the things in it are.
 func FuzzParseOdds(f *testing.F) {
 	f.Add(`[[0.9,0.1,0,0]]`, 1)
 	f.Add(`[]`, 0)
@@ -395,9 +395,6 @@ func FuzzParseOdds(f *testing.F) {
 	f.Fuzz(func(t *testing.T, answer string, n int) {
 		if n < 0 || n > 100 {
 			return
-		}
-		if again, err := SaysAgain(answer, n); err == nil && len(again) != n {
-			t.Errorf("%d answers of %d sentences", len(again), n)
 		}
 		if another, err := Another(answer, make([]Belonging, n)); err == nil && len(another) != n {
 			t.Errorf("%d owners of %d things", len(another), n)

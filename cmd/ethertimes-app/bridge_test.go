@@ -21,8 +21,9 @@ package main
 // of signed builds of its own. The walks reach it by a few more
 // addresses. POST /menu/undo and
 // /menu/redo are the Edit menu. POST /model/hold holds the model's
-// drafting until POST /model/release, and POST /model/hold-all every
-// call of the model. POST /sources/hold holds the reading of the
+// drafting until POST /model/release, POST /model/hold-again the same
+// with a headline that says the drafts are new ones, and POST
+// /model/hold-all every call of the model. POST /sources/hold holds the reading of the
 // sources until POST /sources/release. POST /brief/new opens a brief after the
 // newest, with the stories of the one before, so the newest is an
 // earlier brief that never went out, and the stories queued there are in
@@ -364,8 +365,8 @@ func walkModel(_ context.Context, a stories.Ask) (string, error) {
 		return `{"q1":{"from":1,"asked":"Who runs the devnet?","answer":"The foundation, with six client teams"}}`, nil
 	case strings.Contains(a.Schema, `"line"`):
 		return `{"facts":[],"links":[],"note":"nothing new"}`, nil
-	case strings.Contains(a.Schema, `"background"`):
-		return `{"core":"","background":"","facts":[],"same":[],"sides":[]}`, nil
+	case strings.Contains(a.Schema, `"maker"`):
+		return `{"maker":""}`, nil
 	case strings.Contains(a.Schema, `"open"`):
 		return `{"open":[],"own":[]}`, nil
 	// The note asks research nothing, so research reads its links alone,
@@ -390,7 +391,7 @@ func walkModel(_ context.Context, a stories.Ask) (string, error) {
 
 // walkDrafts are the drafts of the story asked about: the first keeps
 // its item's title as the headline, so the list reads the same before and
-// after drafting, and a redraft starts each headline with what was asked.
+// after drafting, and a redraft with a note starts it with what was asked.
 func walkDrafts(a stories.Ask) string {
 	title := "A story"
 	for _, t := range walkTitles {
@@ -528,15 +529,18 @@ type gate struct {
 	mu   sync.Mutex
 	held chan struct{}
 	all  bool
+	// again has the drafts held say in the first headline that they are new
+	// ones, since the stand-in writes the same ones each time.
+	again bool
 }
 
-func (g *gate) hold(all bool) {
+func (g *gate) hold(all, again bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.held == nil {
 		g.held = make(chan struct{})
 	}
-	g.all = all
+	g.all, g.again = all, again
 }
 
 func (g *gate) release() {
@@ -546,20 +550,25 @@ func (g *gate) release() {
 		close(g.held)
 		g.held = nil
 	}
-	g.all = false
+	g.all, g.again = false, false
 }
 
 func (g *gate) model(m stories.Model) stories.Model {
 	return func(ctx context.Context, a stories.Ask) (string, error) {
 		g.mu.Lock()
-		all := g.all
+		all, again := g.all, g.again
 		g.mu.Unlock()
-		if all || strings.Contains(a.Schema, `"drafts"`) {
+		drafting := strings.Contains(a.Schema, `"drafts"`)
+		if all || drafting {
 			if err := g.wait(ctx); err != nil {
 				return "", err
 			}
 		}
-		return m(ctx, a)
+		answer, err := m(ctx, a)
+		if again && drafting {
+			answer = strings.Replace(answer, `{"headline":"`, `{"headline":"Again: `, 1)
+		}
+		return answer, err
 	}
 }
 
@@ -706,9 +715,11 @@ func TestWalks(t *testing.T) {
 			mux.HandleFunc("POST /model/{what}", func(w http.ResponseWriter, r *http.Request) {
 				switch r.PathValue("what") {
 				case "hold":
-					g.hold(false)
+					g.hold(false, false)
+				case "hold-again":
+					g.hold(false, true)
 				case "hold-all":
-					g.hold(true)
+					g.hold(true, false)
 				default:
 					g.release()
 				}
@@ -719,7 +730,7 @@ func TestWalks(t *testing.T) {
 			mux.HandleFunc("POST /sources/{what}", func(w http.ResponseWriter, r *http.Request) {
 				switch r.PathValue("what") {
 				case "hold":
-					reads.hold(false)
+					reads.hold(false, false)
 				case "quiet":
 					err := s.store.data.Update(func(d *istore.Data) error {
 						for _, src := range d.Sources {

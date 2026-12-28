@@ -214,3 +214,34 @@ func TestForgetTakesWhatTheLaboratoryGave(t *testing.T) {
 		}
 	}
 }
+
+// A story carried into the next brief leaves the pages of its first days where
+// they were read, so they are given from every brief, a page read twice as it
+// was read last.
+func TestAStorysPagesAreFoundInEveryBrief(t *testing.T) {
+	t.Parallel()
+	s, _, c := open(t)
+	b, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := s.OpenBrief(c.now().AddDate(0, 0, 1))
+	if err != nil || next.ID == b.ID {
+		t.Fatalf("the next day's brief is %q after %q, %v", next.ID, b.ID, err)
+	}
+	for id, pages := range map[string][]ResearchPage{
+		b.ID:    {{Link: "https://a.example/", Text: "The first words"}, {Link: "https://b.example/", Text: "B"}},
+		next.ID: {{Link: "https://a.example/", Text: "The words now"}},
+	} {
+		if err := s.AddPages(id, "s1", pages); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := s.PagesOf("s1")
+	if len(got) != 2 || got[0].Text != "The words now" || got[1].Text != "B" {
+		t.Errorf("the pages of the story are %+v", got)
+	}
+	if got := s.PagesOf("s2"); len(got) != 0 {
+		t.Errorf("a story nobody researched has the pages %+v", got)
+	}
+}

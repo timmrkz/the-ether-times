@@ -401,12 +401,8 @@ func TestTheSortingKeepsOtherNewsBesideTheStory(t *testing.T) {
 		{ID: 50, Quote: "The vote passed.", Page: "https://news.example/vote"},
 		{ID: 51, Quote: "Its fund grew.", Page: "https://news.example/fund", Beside: joins},
 	}
-	var asked, told string
+	var asked string
 	r := Run{Model: func(_ context.Context, a stories.Ask) (string, error) {
-		if a.Then == tellAsk {
-			told = a.User
-			return `{"background":"","sides":[{"who":"The fund","says":"It grew.","facts":[1]},{"who":"The vote","says":"It passed.","facts":[50,1]}],"maker":""}`, nil
-		}
 		asked = a.User
 		return `{"core":"","drop":[],"same":[{"id":50,"as":1}]}`, nil
 	}}
@@ -421,19 +417,6 @@ func TestTheSortingKeepsOtherNewsBesideTheStory(t *testing.T) {
 	}
 	if len(res.Facts) != maxFacts || !has(50) || has(51) || has(1) {
 		t.Errorf("the file kept the story's new fact: %v, those of other news: %v and %v, %d facts in all", has(50), has(1), has(51), len(res.Facts))
-	}
-	// The sides are written from the file as it stands at the end, one of
-	// other news with it.
-	res.Facts[0].Beside = joins
-	res.Facts[0].ID = 1
-	if err := r.tell(t.Context(), st, &Counts{}); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(told, "Of other news, beside the story: \""+joins+"\"\n1. ") {
-		t.Errorf("the sides are written from\n%s\nwant the facts of other news under what joins them", told)
-	}
-	if len(res.Sides) != 1 || !slices.Equal(res.Sides[0].Facts, []int{50}) {
-		t.Errorf("sides %v, want only the one on the vote, resting on fact 50 alone", res.Sides)
 	}
 }
 
@@ -606,7 +589,7 @@ func TestResearchAgainTakesOutWhatALooseWordLetIn(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			before := store.Research{Runs: 1, NoteWay: noteWay, Note: c.note, Core: "Agents hold meetings.", Background: "Old.", Sides: []store.Side{{Who: "Its authors", Says: "Agents cannot prove it.", Facts: []int{2}}},
+			before := store.Research{Runs: 1, NoteWay: noteWay, Note: c.note, Core: "Agents hold meetings.",
 				Facts:     []store.Fact{{ID: 1, Page: own, Quote: "This draft ERC says how agents hold a meeting.", Kind: KindNews}, c.fact},
 				Bridges:   []store.Bridge{{Words: "It is written because agents cannot prove it.", Page: c.fact.Page, Reason: true, Fact: 2}},
 				Questions: []store.Question{{ID: 1, Text: "Why did this happen, and why now?", Reason: true, State: store.QuestionAnswered, Answer: []int{2}}, {ID: 2, Text: "Who?", Own: true, State: store.QuestionAnswered, Answer: []int{1, 2}}},
@@ -615,7 +598,7 @@ func TestResearchAgainTakesOutWhatALooseWordLetIn(t *testing.T) {
 			st.dayOf = subject{names: []string{"Frax"}}
 			st.disown()
 			_, why := before.Why()
-			if got := len(before.Facts) == 2; got != c.stays || why != c.stays || (before.Background == "Old.") != c.stays || (len(before.Sides) == 1) != c.stays || before.Untold == c.stays || before.Trail[0].Other == c.stays {
+			if got := len(before.Facts) == 2; got != c.stays || why != c.stays || before.Trail[0].Other == c.stays {
 				t.Fatalf("the fact stays: %v, the reason: %v, want %v, in %+v", got, why, c.stays, before)
 			}
 			if q := before.Questions; (q[0].State == store.QuestionAnswered) != c.stays || q[1].State != store.QuestionAnswered || slices.Contains(q[1].Answer, 2) != c.stays {

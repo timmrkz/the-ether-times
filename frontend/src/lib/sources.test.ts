@@ -358,7 +358,7 @@ describe("Sources", () => {
 });
 
 describe("a site's map", () => {
-  const places = { count: 1212, seen: 38, failed: [{ name: "Weekly fees paid to Aave V3", why: "it answered 404" }], unread: ["Yields"] };
+  const places = { count: 1212, seen: 38, failed: [{ name: "Weekly fees of Aave V3", why: "it answered 404" }], unread: ["Yields"] };
 
   test("says how many places it holds and how many were visited", () => {
     expect(placesSaid(places)).toBe("1,212 places on the site. Each collection visits some of them, 38 so far");

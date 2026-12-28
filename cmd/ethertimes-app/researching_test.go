@@ -97,8 +97,8 @@ func TestResearchKeepsWhatItFoundAndDraftsFromIt(t *testing.T) {
 				return `{"facts":[{"line":1,"answers":[1]}],"links":[],"note":"the change itself"}`, nil
 			}
 			return `{"facts":[],"links":[],"note":"nothing"}`, nil
-		case strings.Contains(a.Schema, `"background"`):
-			return `{"core":"A rollup cuts its fees","background":"","facts":[{"id":1,"says":"The fee floor falls to a tenth"}],"same":[],"sides":[]}`, nil
+		case strings.Contains(a.Schema, `"maker"`):
+			return `{"maker":""}`, nil
 		case strings.Contains(a.Schema, `"open"`):
 			return `{"open":[],"own":[]}`, nil
 		case strings.Contains(a.Schema, `"drafts"`):
@@ -1257,8 +1257,8 @@ func TestResearchAloneNotesAsManyPagesAsTheModelAnswers(t *testing.T) {
 			}
 			<-both
 			return `{"facts":[],"links":[],"note":"nothing"}`, nil
-		case strings.Contains(a.Schema, `"background"`):
-			return `{"core":"A rollup cuts its fees","background":"","facts":[],"same":[],"sides":[]}`, nil
+		case strings.Contains(a.Schema, `"maker"`):
+			return `{"maker":""}`, nil
 		case strings.Contains(a.Schema, `"open"`):
 			return `{"open":[],"own":[]}`, nil
 		}
@@ -1523,8 +1523,8 @@ func TestStopKeepsWhatResearchFoundInItsFinishedRounds(t *testing.T) {
 				return `{"facts":[{"line":1,"answers":[1]}],"links":[{"n":1,"for":[2]}],"note":"the change itself"}`, nil
 			}
 			return `{"facts":[],"links":[],"note":"nothing"}`, nil
-		case strings.Contains(a.Schema, `"background"`):
-			return `{"core":"A rollup cuts its fees","background":"","facts":[{"id":1,"says":"The fee floor falls to a tenth"}],"same":[],"sides":[],"maker":""}`, nil
+		case strings.Contains(a.Schema, `"maker"`):
+			return `{"maker":""}`, nil
 		case strings.Contains(a.Schema, `"open"`):
 			return `{"open":[],"own":[]}`, nil
 		}
@@ -1553,119 +1553,16 @@ func TestStopKeepsWhatResearchFoundInItsFinishedRounds(t *testing.T) {
 	}
 }
 
-// Write on a story whose first research was stopped writes the background
-// from the facts it left before the drafts, which read it, and only once. A
-// Write stopped meanwhile keeps none and writes no drafts. One whose
-// background fits no answer drafts without it, and the list of what research
-// did says so, and that the next Write wrote it.
-func TestWriteAfterAStoppedResearchWritesTheBackgroundFirst(t *testing.T) {
-	s, idle, _ := todayWith(t)
-	collected(t, s, idle)
-	before := mustToday(t, s)
-	out := before.LeftOut[0].ID
-	left := istore.Research{Runs: 1, Turns: 1, Untold: true, Ran: []istore.Ran{{Start: s.store.data.Now()}}, Core: "A rollup cuts its fees",
-		Facts: []istore.Fact{{ID: 1, Quote: "The change lowers the fee floor to a tenth.", Page: "https://a.example/1"}}}
-	if err := s.review.Researched(before.Brief, out, left, true); err != nil {
-		t.Fatal(err)
-	}
-	const background = "A rollup posts its data to Ethereum and pays for it."
-	var mu sync.Mutex
-	var asks []string
-	stop, fits := true, false
-	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
-		mu.Lock()
-		defer mu.Unlock()
-		if strings.Contains(a.Schema, `"background"`) {
-			asks = append(asks, "background")
-			if !strings.Contains(a.User, left.Facts[0].Quote) {
-				t.Errorf("the background is written without the fact: %q", a.User)
-			}
-			if stop {
-				if err := s.StopStory(out); err != nil {
-					t.Error(err)
-				}
-				<-ctx.Done()
-				return "", ctx.Err()
-			}
-			if !fits {
-				return "nothing that fits", nil
-			}
-			return `{"background":"` + background + `","sides":[],"maker":"A rollup"}`, nil
-		}
-		if strings.Contains(a.User, background) {
-			asks = append(asks, "with it")
-		} else {
-			asks = append(asks, "without it")
-		}
-		// The fact check of the drafts is answered, so it has nothing to say.
-		return checksWords("no such words", nil)(ctx, a)
-	}
-	found := func() *istore.Research {
-		t.Helper()
-		st, _, err := s.storyOf(before.Brief, out)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return st.Found()
-	}
-	if _, err := s.Redraft(out, ""); err != nil {
-		t.Fatalf("Write stopped by hand failed with %v", err)
-	}
-	if got := found(); !slices.Equal(asks, []string{"background"}) || got.Background != "" || !got.Untold || len(got.Ran[0].Steps) != 0 {
-		t.Errorf("a Write stopped at the background asked %v and keeps %+v, want the background alone and none kept", asks, got)
-	}
-	// says is what the pane lists of the run, the newest first.
-	says := func() []string {
-		t.Helper()
-		st, err := s.Story(out)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var says []string
-		for _, step := range st.Research.Runs[0].Steps {
-			says = append(says, fmt.Sprintf("%s failed %v found %v %s", step.What, step.Failed, step.Found, step.Answer))
-		}
-		return says
-	}
-	const failed = "background failed true found false "
-	stop, asks = false, nil
-	if _, err := s.Redraft(out, ""); err != nil {
-		t.Fatal(err)
-	}
-	if got := says(); !slices.Contains(asks, "without it") || !slices.Equal(got, []string{failed}) || found().Untold != true {
-		t.Errorf("a Write whose background did not fit asked %v and the pane says %q, want drafts without it, said once", asks, got)
-	}
-	fits, asks = true, nil
-	if _, err := s.Redraft(out, ""); err != nil {
-		t.Fatal(err)
-	}
-	if len(asks) < 2 || asks[0] != "background" || asks[1] != "with it" {
-		t.Errorf("Write asked %v, want the background and then drafts that read it", asks)
-	}
-	if got := found(); got.Background != background || got.Maker != "A rollup" || got.Untold || len(got.Facts) != 1 {
-		t.Errorf("the story keeps %+v, want the background and its fact", got)
-	}
-	asks = nil
-	if _, err := s.Redraft(out, ""); err != nil {
-		t.Fatal(err)
-	}
-	if slices.Contains(asks, "background") {
-		t.Errorf("a second Write asked %v, want no background again", asks)
-	}
-	if got := says(); !slices.Equal(got, []string{"background failed false found true " + background, failed}) {
-		t.Errorf("the pane says %q, want that it was written after it could not be", got)
-	}
+// paged is a page long enough to write from that says fact.
+func paged(link, fact string) istore.ResearchPage {
+	return istore.ResearchPage{Link: link, Title: "A page", Text: strings.Repeat(fact+" ", 25)}
 }
 
-// What research read of another matter stays in the file and reaches no draft:
-// not those of a Write after a stopped research, which marks its facts first,
-// and not those a research ends with.
-func TestNoDraftIsWrittenFromAnotherMatter(t *testing.T) {
-	s, idle, _ := todayWith(t)
-	collected(t, s, idle)
-	before := mustToday(t, s)
-	out := before.LeftOut[0].ID
-	if err := s.store.data.UpdateOpen(before.Brief, func(b *istore.Brief) error {
+// besides gives the open brief items about something else, so that the
+// embedding model has something to measure a story against.
+func besides(t *testing.T, s *EtherTimes, brief string) {
+	t.Helper()
+	if err := s.store.data.UpdateOpen(brief, func(b *istore.Brief) error {
 		for i := range 16 {
 			b.Items = append(b.Items, istore.Item{ID: fmt.Sprintf("other%d", i), Title: "Prices fell"})
 		}
@@ -1673,19 +1570,121 @@ func TestNoDraftIsWrittenFromAnotherMatter(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	const own, other = "The change lowers the fee floor to a tenth.", "A framework measures how agents work."
-	s.embed = func(_ context.Context, texts []string) ([][]float32, error) {
-		points := make([][]float32, len(texts))
-		for i, text := range texts {
-			points[i] = []float32{1, 1, 0}
-			if strings.Contains(text, "Prices fell") {
-				points[i] = []float32{1, 0, 0}
-			}
-			if strings.Contains(text, "agents") {
-				points[i] = []float32{1, 0, 1}
-			}
+}
+
+// besidePoints measures texts so that all are close to one another but those of the
+// items besides and one that speaks of agents.
+func besidePoints(texts []string) [][]float32 {
+	points := make([][]float32, len(texts))
+	for i, text := range texts {
+		points[i] = []float32{1, 1, 0}
+		if strings.Contains(text, "Prices fell") {
+			points[i] = []float32{1, 0, 0}
 		}
-		return points, nil
+		if strings.Contains(text, "agents") {
+			points[i] = []float32{1, 0, 1}
+		}
+	}
+	return points
+}
+
+// Write on a story whose research was stopped before it picked the pages picks
+// them first, and only once. A Write stopped meanwhile picks none and writes no
+// drafts. Where the embedding model does not answer the drafts are written
+// without them, and the next Write picks.
+func TestWriteAfterAStoppedResearchPicksThePagesFirst(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	before := mustToday(t, s)
+	out := before.LeftOut[0].ID
+	besides(t, s, before.Brief)
+	const fact, link = "The change lowers the fee floor to a tenth.", "https://a.example/1"
+	left := istore.Research{Runs: 1, Turns: 1, Ran: []istore.Ran{{Start: s.store.data.Now()}}, Core: "A rollup cuts its fees",
+		Facts: []istore.Fact{{ID: 1, Quote: fact, Page: link}}}
+	if err := s.review.Researched(before.Brief, out, left, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.data.AddPages(before.Brief, out, []istore.ResearchPage{paged(link, fact)}); err != nil {
+		t.Fatal(err)
+	}
+	// Each step of the test says how the embedding model takes the pages.
+	const stops, fails, answers = "stops", "fails", "answers"
+	var mu sync.Mutex
+	does, picks := stops, 0
+	s.embed = func(ctx context.Context, texts []string) ([][]float32, error) {
+		if !slices.ContainsFunc(texts, func(text string) bool { return strings.Contains(text, fact) && strings.Contains(text, "A page") }) {
+			return besidePoints(texts), nil
+		}
+		mu.Lock()
+		how := does
+		picks++
+		mu.Unlock()
+		switch how {
+		case stops:
+			if err := s.StopStory(out); err != nil {
+				t.Error(err)
+			}
+			<-ctx.Done()
+			return nil, ctx.Err()
+		case fails:
+			return nil, errors.New("gone")
+		}
+		return besidePoints(texts), nil
+	}
+	// drafted says of each ask for drafts whether it held the page.
+	var drafted []bool
+	ask := s.askModel
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		if strings.Contains(a.Schema, `"drafts"`) {
+			mu.Lock()
+			drafted = append(drafted, strings.Contains(a.User, fact))
+			mu.Unlock()
+		}
+		return ask(ctx, a)
+	}
+	for _, c := range []struct {
+		does   string
+		drafts bool
+		picks  int
+		picked bool
+	}{
+		{stops, false, 1, false},
+		{fails, true, 1, false},
+		{answers, true, 1, true},
+		{answers, true, 0, true},
+	} {
+		mu.Lock()
+		does, picks, drafted = c.does, 0, nil
+		mu.Unlock()
+		if _, err := s.Redraft(out, ""); err != nil {
+			t.Fatalf("the model %s: %v", c.does, err)
+		}
+		st, _, err := s.storyOf(before.Brief, out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mu.Lock()
+		if got := st.Found(); got.NewsPicked != c.picked || slices.Contains(got.NewsPages, link) != c.picked || picks != c.picks || len(drafted) > 0 != c.drafts || slices.Contains(drafted, !c.picked) || len(got.Facts) != 1 {
+			t.Errorf("the model %s: picked %v of %q, asked %d times, drafts with the page %v, want picked %v, %d times, drafts %v", c.does, got.NewsPicked, got.NewsPages, picks, drafted, c.picked, c.picks, c.drafts)
+		}
+		mu.Unlock()
+	}
+}
+
+// What research read of another matter stays in the file and reaches no draft:
+// not those of a Write after a stopped research, which marks its facts and picks
+// its pages first,
+// and not those a research ends with.
+func TestNoDraftIsWrittenFromAnotherMatter(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	before := mustToday(t, s)
+	out := before.LeftOut[0].ID
+	besides(t, s, before.Brief)
+	const own, other = "The change lowers the fee floor to a tenth.", "A framework measures how agents work."
+	s.embed = func(_ context.Context, texts []string) ([][]float32, error) { return besidePoints(texts), nil }
+	if err := s.store.data.AddPages(before.Brief, out, []istore.ResearchPage{paged("https://a.example/1", own), paged("https://b.example/1", other)}); err != nil {
+		t.Fatal(err)
 	}
 	var mu sync.Mutex
 	drafted := 0
@@ -1693,9 +1692,6 @@ func TestNoDraftIsWrittenFromAnotherMatter(t *testing.T) {
 	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
 		mu.Lock()
 		defer mu.Unlock()
-		if strings.Contains(a.Schema, `"background"`) {
-			return `{"background":"A rollup posts its data to Ethereum.","sides":[],"maker":""}`, nil
-		}
 		if strings.Contains(a.Schema, `"drafts"`) {
 			drafted++
 			if !strings.Contains(a.User, own) || strings.Contains(a.User, "framework") {
@@ -1723,7 +1719,7 @@ func TestNoDraftIsWrittenFromAnotherMatter(t *testing.T) {
 		}
 		return is
 	}
-	left := istore.Research{Runs: 1, Turns: 1, Untold: true, Ran: []istore.Ran{{Start: s.store.data.Now()}}, Core: "A rollup cuts its fees",
+	left := istore.Research{Runs: 1, Turns: 1, Ran: []istore.Ran{{Start: s.store.data.Now()}}, Core: "A rollup cuts its fees",
 		Facts: []istore.Fact{{ID: 1, Quote: own, Page: "https://a.example/1"}, {ID: 2, Quote: other, Page: "https://b.example/1"}}}
 	if err := s.review.Researched(before.Brief, out, left, true); err != nil {
 		t.Fatal(err)
@@ -3387,8 +3383,8 @@ func TestResearchReadsWhatItsSearchFound(t *testing.T) {
 						return `{"facts":[{"line":1,"answers":[1]}],"links":[],"note":"who pays"}`, nil
 					}
 					return `{"facts":[],"links":[],"note":"nothing"}`, nil
-				case strings.Contains(a.Schema, `"background"`):
-					return `{"core":"A rollup cuts its fees","background":"","drop":[],"same":[],"sides":[]}`, nil
+				case strings.Contains(a.Schema, `"maker"`):
+					return `{"maker":""}`, nil
 				case strings.Contains(a.Schema, `"open"`):
 					if strings.Contains(a.User, "1. The foundation pays") {
 						return `{"open":[{"question":1,"says":"The foundation, $12 million a year","facts":[1],"links":[]}],"own":[]}`, nil
@@ -3567,8 +3563,8 @@ func TestANoteWrittenBeforeResearchReachesTheDrafts(t *testing.T) {
 						return `{"facts":[{"line":1,"answers":[` + n[1] + `]}],"links":[],"note":"who pays"}`, nil
 					}
 					return `{"facts":[],"links":[],"note":"nothing"}`, nil
-				case strings.Contains(a.Schema, `"background"`):
-					return `{"core":"A rollup cuts its fees","background":"","drop":[],"same":[],"sides":[]}`, nil
+				case strings.Contains(a.Schema, `"maker"`):
+					return `{"maker":""}`, nil
 				case strings.Contains(a.Schema, `"open"`):
 					return `{"open":[],"own":[]}`, nil
 				case strings.Contains(a.Schema, `"asked"`):
@@ -3762,7 +3758,7 @@ func TestResearchLooksInDefiLlamasLists(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if !strings.Contains(drafts, "DefiLlama lists Kleros under Services. It says of itself: An arbitration service.") {
+	if !strings.Contains(drafts, "DefiLlama lists the project Kleros in its category Services. It says of itself: An arbitration service.") {
 		t.Errorf("the lists were asked for %v, and the drafts are not told what Kleros is:\n%s", lists.asked, drafts)
 	}
 	if !strings.Contains(days, "DefiLlama lists the hack of Kleros on 8 January 2025, with $26.4 million taken.") {

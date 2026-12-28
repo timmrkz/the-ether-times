@@ -32,10 +32,10 @@ func clients(n int) (store.Story, []store.Item, pages, *model) {
 	}}
 }
 
-// The background, the sides and the maker are written once, as a run ends,
-// from all the facts it found, whether it took every turn or stopped
-// sooner. The core is written once too, by the first sorting. Each sorting
-// wrote them all, and all but the last were thrown away.
+// The maker is asked for once, as a run ends, from all the facts it found,
+// whether it took every turn or stopped sooner. The core is written once too, by
+// the first sorting. Each sorting wrote both, and all but the last were thrown
+// away.
 func TestWhatTheFileComesToIsWrittenOnce(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ pages, turns int }{{20, maxTurns}, {5, 2}} {
@@ -45,10 +45,8 @@ func TestWhatTheFileComesToIsWrittenOnce(t *testing.T) {
 		m.narrow = func(user string) string {
 			sorted = append(sorted, user)
 			schema := m.schemas["narrow"]
-			for _, never := range []string{"background", "sides", "maker"} {
-				if strings.Contains(schema, never) {
-					t.Errorf("a sorting is asked for the %s", never)
-				}
+			if strings.Contains(schema, "maker") {
+				t.Error("a sorting is asked for the maker")
 			}
 			if strings.Contains(schema, `"core"`) {
 				cores++
@@ -63,41 +61,41 @@ func TestWhatTheFileComesToIsWrittenOnce(t *testing.T) {
 			}
 		}
 		var file string
-		m.tell = func(user string) string {
+		m.maker = func(user string) string {
 			file = user
-			return `{"background":"A devnet tests a fork.","sides":[],"maker":"Client teams"}`
+			return `{"maker":"Client teams"}`
 		}
 		run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?", "Why this way?", "Who runs it?", "Since when?", "How?", "Where?", "How many?"}}
 		res, got, err := run.Research(context.Background(), s, items)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.Turns != c.turns || len(sorted) != c.turns || cores != 1 || m.asks["tell"] != 1 {
-			t.Fatalf("%d turns sorted %d times, wrote the core %d times and the background %d times, want %d turns, each sorted, and the two written once", got.Turns, len(sorted), cores, m.asks["tell"], c.turns)
+		if got.Turns != c.turns || len(sorted) != c.turns || cores != 1 || m.asks["maker"] != 1 {
+			t.Fatalf("%d turns sorted %d times, wrote the core %d times and the maker %d times, want %d turns, each sorted, and the two written once", got.Turns, len(sorted), cores, m.asks["maker"], c.turns)
 		}
 		if len(res.Facts) < c.pages/2 {
 			t.Fatalf("only %d facts", len(res.Facts))
 		}
 		for _, f := range res.Facts {
 			if !strings.Contains(file, f.Quote) {
-				t.Errorf("the background was written without %q", f.Quote)
+				t.Errorf("the maker was asked for without %q", f.Quote)
 			}
 		}
-		if res.Core != "Devnet 3 started on Monday" || res.Background != "A devnet tests a fork." || res.Maker != "Client teams" {
-			t.Errorf("core %q, background %q, maker %q", res.Core, res.Background, res.Maker)
+		if res.Core != "Devnet 3 started on Monday" || res.Maker != "Client teams" {
+			t.Errorf("core %q, maker %q", res.Core, res.Maker)
 		}
 	}
 }
 
-// A run that finds nothing new keeps the background there is and asks for
-// none. One stopped before it was written has it written by the next. An
-// answer that does not fit keeps what was found, and the counts say so.
-func TestTheBackgroundIsWrittenOnlyFromNewFacts(t *testing.T) {
+// A run that finds nothing new keeps the maker there is and asks for none. An
+// answer that does not fit or names nobody keeps it too, and the counts say the
+// first.
+func TestTheMakerIsAskedForOnlyOverNewFacts(t *testing.T) {
 	t.Parallel()
-	had := store.Research{Runs: 1, Core: "Devnet 3 started", Background: "A devnet tests a fork.",
+	had := store.Research{Runs: 1, Core: "Devnet 3 started", Maker: "Client teams",
 		Facts: []store.Fact{{ID: 1, Quote: "Devnet 3 runs.", Page: "https://a.example/1", Kind: KindNews}}}
-	stopped := had
-	stopped.Background = ""
+	unnamed := had
+	unnamed.Maker = ""
 	for _, c := range []struct {
 		name         string
 		found        *store.Research
@@ -105,77 +103,22 @@ func TestTheBackgroundIsWrittenOnlyFromNewFacts(t *testing.T) {
 		answer, want string
 		failed       bool
 	}{
-		{"nothing new", &had, 0, 0, `{"background":"New.","sides":[],"maker":""}`, "A devnet tests a fork.", false},
-		{"stopped before", &stopped, 0, 1, `{"background":"New.","sides":[],"maker":""}`, "New.", false},
-		{"new facts", &had, 2, 1, `{"background":"New.","sides":[],"maker":""}`, "New.", false},
-		{"no fit", &had, 2, tries, `nothing that fits`, "A devnet tests a fork.", true},
-		{"empty", &had, 2, 1, `{"background":" ","sides":[],"maker":""}`, "A devnet tests a fork.", true},
+		{"nothing new", &had, 0, 0, `{"maker":"New"}`, "Client teams", false},
+		{"stopped before", &unnamed, 0, 1, `{"maker":"New"}`, "New", false},
+		{"new facts", &had, 2, 1, `{"maker":"New"}`, "New", false},
+		{"no fit", &had, 2, tries, `nothing that fits`, "Client teams", true},
+		{"nobody named", &had, 2, 1, `{"maker":" "}`, "Client teams", false},
 	} {
 		s, items, read, m := clients(c.links)
 		found := clone(*c.found)
 		s.Research = &found
-		m.tell = func(string) string { return c.answer }
-		res, got, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?"}}.Research(context.Background(), s, items)
+		m.maker = func(string) string { return c.answer }
+		res, got, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?"}}.Research(t.Context(), s, items)
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
-		// The history says it only where it could not be written.
-		if says := slices.ContainsFunc(res.Ran[len(res.Ran)-1].Steps, func(s store.Step) bool { return s.What == store.StepBackground }); says != c.failed {
-			t.Errorf("%s: the history says %+v, want the background in it %v", c.name, res.Ran[len(res.Ran)-1].Steps, c.failed)
-		}
-		if res.Background != c.want || m.asks["tell"] != c.asked || got.TellFailed != c.failed || len(res.Facts) != 1+c.links {
-			t.Errorf("%s: background %q asked %d times, failed %v, %d facts, want %q, %d, %v and %d", c.name, res.Background, m.asks["tell"], got.TellFailed, len(res.Facts), c.want, c.asked, c.failed, 1+c.links)
-		}
-	}
-}
-
-// A run that ends early once its facts moved leaves the background it had,
-// for the drafts, and the next run writes it again from what is there now,
-// though it finds nothing new. One written before the look for the bridges
-// was stopped is kept.
-func TestABackgroundOlderThanItsFactsIsWrittenAgain(t *testing.T) {
-	t.Parallel()
-	const old, fresh = `A devnet tests a fork.`, `New.`
-	for _, c := range []struct {
-		name string
-		// tell answers the ask for the background, and atBridges says the
-		// run is stopped only after it.
-		tell      func(stop func()) string
-		atBridges bool
-		after     string
-		asked     int
-	}{
-		{"stopped as it is written", func(stop func()) string { stop(); return "" }, false, old, 1},
-		{"it does not fit", func(func()) string { return "nothing that fits" }, false, old, 1},
-		{"stopped at the bridges", func(stop func()) string { stop(); return `{"background":"New.","sides":[],"maker":""}` }, true, fresh, 0},
-	} {
-		s, items, read, m := clients(2)
-		s.Research = &store.Research{Runs: 1, Core: "Devnet 3 started", Background: old,
-			Facts: []store.Fact{{ID: 1, Quote: "Devnet 3 runs.", Page: "https://a.example/1", Kind: KindNews}}}
-		ctx, stop := context.WithCancel(t.Context())
-		m.tell = func(string) string { return c.tell(stop) }
-		run := Run{Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?"}, Model: func(asked context.Context, a stories.Ask) (string, error) {
-			// A stop as the background is written loses it, one after
-			// that ends the next ask.
-			if c.atBridges && asked.Err() != nil {
-				return "", asked.Err()
-			}
-			text, err := m.ask(asked, a)
-			if !c.atBridges && asked.Err() != nil {
-				return "", asked.Err()
-			}
-			return text, err
-		}}
-		res, _, err := run.Research(ctx, s, items)
-		if len(res.Facts) != 3 || res.Background != c.after || res.Untold != (c.asked > 0) {
-			t.Errorf("%s: %d facts, background %q, untold %v, %v, want 3, %q and %v", c.name, len(res.Facts), res.Background, res.Untold, err, c.after, c.asked > 0)
-		}
-		s.Research = &res
-		again := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[]}` },
-			tell: func(string) string { return `{"background":"New.","sides":[],"maker":""}` }}
-		res, _, err = Run{Model: again.ask, Read: pages{}.read, Questions: run.Questions}.Research(t.Context(), s, items)
-		if err != nil || res.Background != fresh || res.Untold || again.asks["tell"] != c.asked {
-			t.Errorf("%s: the next run has background %q, untold %v, written %d times, %v, want %q written %d times", c.name, res.Background, res.Untold, again.asks["tell"], err, fresh, c.asked)
+		if res.Maker != c.want || m.asks["maker"] != c.asked || got.MakerFailed != c.failed || len(res.Facts) != 1+c.links {
+			t.Errorf("%s: maker %q asked %d times, failed %v, %d facts, want %q, %d, %v and %d", c.name, res.Maker, m.asks["maker"], got.MakerFailed, len(res.Facts), c.want, c.asked, c.failed, 1+c.links)
 		}
 	}
 }
@@ -234,18 +177,13 @@ func TestThePlanIsAskedOnlyForWhatIsUsed(t *testing.T) {
 	}
 }
 
-// What a run comes to is told from the facts of the story alone, and not from
-// what was told before from all of them. A file from before the app looked is
-// told again though the run finds nothing new, and one already marked is not.
-// With no fact of the story left nothing is told, and where the embedding model
-// fails every fact stays.
-func TestTheBackgroundIsToldWithoutFactsOfOtherMatters(t *testing.T) {
+// Whose work the news is, is asked over the facts of the story alone, those of
+// other matters marked by each run anew. With no fact of the story left nothing
+// is asked, and where the embedding model fails every fact stays.
+func TestTheMakerIsAskedForWithoutFactsOfOtherMatters(t *testing.T) {
 	t.Parallel()
-	const old, fresh = "A framework measures agents.", "A devnet tests a fork."
-	had := store.Research{Runs: 1, Core: "Devnet 3 started", Background: old, Sides: []store.Side{{Who: "The framework", Says: "It helps.", Facts: []int{2}}},
+	had := store.Research{Runs: 1, Core: "Devnet 3 started",
 		Facts: []store.Fact{{ID: 1, Quote: "Devnet 3 runs.", Page: "https://a.example/1", Kind: KindNews}, {ID: 2, Quote: "It has nine tasks.", Page: "https://b.example/1", Kind: KindNews}}}
-	known := clone(had)
-	known.Facts[1].Apart, known.Background, known.Sides = true, fresh, nil
 	marks := func(apart ...int) func(context.Context, store.Research) (store.Research, error) {
 		return func(_ context.Context, found store.Research) (store.Research, error) {
 			found = clone(found)
@@ -257,62 +195,33 @@ func TestTheBackgroundIsToldWithoutFactsOfOtherMatters(t *testing.T) {
 	}
 	for _, c := range []struct {
 		name         string
-		found        store.Research
 		apart        func(context.Context, store.Research) (store.Research, error)
 		asked, count int
-		want         string
+		other        bool
 		failed       bool
 	}{
-		{"a file never looked at", had, marks(2), 1, 1, fresh, false},
-		{"a file marked before", known, marks(2), 0, 1, fresh, false},
-		{"every fact of another matter", had, marks(1, 2), 0, 2, "", false},
-		{"a model that fails", had, func(context.Context, store.Research) (store.Research, error) {
+		{"one of another matter", marks(2), 1, 1, false, false},
+		{"every fact of another matter", marks(1, 2), 0, 2, false, false},
+		{"a model that fails", func(context.Context, store.Research) (store.Research, error) {
 			return store.Research{}, errors.New("gone")
-		}, 0, 0, old, true},
+		}, 1, 0, true, true},
 	} {
 		s, items, read, m := clients(0)
-		s.Research = &c.found
-		m.tell = func(user string) string {
-			if strings.Contains(user, "nine tasks") || strings.Contains(user, "framework") || !strings.Contains(user, "Devnet 3 runs.") {
-				t.Errorf("%s: the background is told from %q", c.name, user)
+		found := clone(had)
+		s.Research = &found
+		m.maker = func(user string) string {
+			if strings.Contains(user, "nine tasks") != c.other || !strings.Contains(user, "Devnet 3 runs.") {
+				t.Errorf("%s: the maker is asked for over %q", c.name, user)
 			}
-			return `{"background":"` + fresh + `","sides":[],"maker":""}`
+			return `{"maker":""}`
 		}
 		res, got, err := Run{Model: m.ask, Read: read.read, Apart: c.apart}.Research(t.Context(), s, items)
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
-		if m.asks["tell"] != c.asked || got.Apart != c.count || got.ApartFailed != c.failed || res.Background != c.want || len(res.Facts) != 2 || res.ToTell() {
-			t.Errorf("%s: asked %d times, %d apart, failed %v, background %q, %d facts, to tell %v", c.name, m.asks["tell"], got.Apart, got.ApartFailed, res.Background, len(res.Facts), res.ToTell())
+		if m.asks["maker"] != c.asked || got.Apart != c.count || got.ApartFailed != c.failed || len(res.Facts) != 2 {
+			t.Errorf("%s: asked %d times, %d apart, failed %v, %d facts", c.name, m.asks["maker"], got.Apart, got.ApartFailed, len(res.Facts))
 		}
-	}
-}
-
-// Why the story happened is its own, whatever its page is about. Once new facts
-// have the reason looked for again and it does not hold, the background is told
-// again without it.
-func TestTheBackgroundIsToldAgainOnceTheReasonIsGone(t *testing.T) {
-	t.Parallel()
-	s, items, read, m := clients(2)
-	s.Research = &store.Research{Runs: 1, Core: "Devnet 3 started", Background: "Old.", Bridges: []store.Bridge{{Reason: true, Fact: 2, Words: "It has 77 tasks.", Page: "https://b.example/1"}},
-		Facts: []store.Fact{{ID: 1, Quote: "Devnet 3 runs.", Page: "https://a.example/1", Kind: KindNews}, {ID: 2, Quote: "It has nine tasks.", Page: "https://b.example/1", Kind: KindNews}}}
-	var told []bool
-	m.tell = func(user string) string {
-		told = append(told, strings.Contains(user, "nine tasks"))
-		return `{"background":"New.","sides":[],"maker":""}`
-	}
-	res, _, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?"}, Apart: func(_ context.Context, found store.Research) (store.Research, error) {
-		found = clone(found)
-		for i, f := range found.Facts {
-			found.Facts[i].Apart = f.ID == 2
-		}
-		return found, nil
-	}}.Research(t.Context(), s, items)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(res.Bridges) != 0 || !slices.Equal(told, []bool{true, false}) || res.Background != "New." || res.ToTell() {
-		t.Errorf("with bridges %v the background was told with the far page %v and is %q", res.Bridges, told, res.Background)
 	}
 }
 

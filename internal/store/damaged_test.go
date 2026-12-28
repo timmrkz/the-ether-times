@@ -229,6 +229,25 @@ func TestADamagedBriefPutRightIsABriefAgain(t *testing.T) {
 	}
 }
 
+// A brief of the build that kept the links of pages where the closest stories
+// are now is read, and so is one that holds those stories.
+func TestABriefWithLinksForItsClosestStoriesIsRead(t *testing.T) {
+	t.Parallel()
+	s, files, _ := open(t)
+	id := oldBrief(t, s, start, start, true)
+	overwrite(t, files, id, `{"version":1,"stories":[{"id":"a","research":{"near":["https://news.example/whale"]}},{"id":"b","research":{"near":[{"story":"c","close":0.7,"named":true}]}}]}`)
+	b, err := s.Brief(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := b.Stories[0].Research.Near; len(a) != 1 || a[0] != (Near{}) {
+		t.Errorf("a link is read as %+v", a)
+	}
+	if near := b.Stories[1].Research.Near; len(near) != 1 || near[0].Story != "c" || near[0].Close != 0.7 || !near[0].Named {
+		t.Errorf("a story is read as %+v", near)
+	}
+}
+
 // noReads is a disk that does not give a brief's file.
 type noReads struct{ afero.Fs }
 

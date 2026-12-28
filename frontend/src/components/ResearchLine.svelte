@@ -7,8 +7,8 @@
   // a run's start with the bigger dot, each page read with a smaller one,
   // filled for a page that found something, hollow for one with nothing
   // new, and red for one that could not be read, the one colour, what
-  // it came to that is no page, what the note asks, why the story happened
-  // and the bridges between its facts, each found or not, here and nowhere
+  // it came to that is no page, what the note asks and why the story
+  // happened, each found or not, here and nowhere
   // else on the pane, as Tim asked on 25 December 2026, and the drafts
   // landing. A question is one line and its answer in brief the next, and
   // a click on the answer opens the page's whole sentence and its link in a

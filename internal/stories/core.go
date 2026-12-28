@@ -24,7 +24,7 @@ import (
 // fact some draft or the sources already had. See the spec of 20
 // December 2026, which he chose. Past the core a draft tells only facts
 // about it: made to hold one no other draft has, a round took them from
-// other news its research had read, see joinRule.
+// other news its research had read.
 
 // coreFacts and coreMost are how many core facts a round names at most,
 // and how long one may be in letters: Aztec's "Daily transactions hit a

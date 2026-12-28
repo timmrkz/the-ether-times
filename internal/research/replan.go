@@ -127,6 +127,6 @@ func firstTurn(s store.Story) (store.Research, []store.Fact) {
 	}
 	res.Frontier = slices.DeleteFunc(res.Frontier, func(l store.Lead) bool { return l.Link == "" })
 	// Written as a run ends.
-	res.Background, res.Sides, res.Bridges = "", nil, nil
+	res.Bridges = nil
 	return res, found
 }

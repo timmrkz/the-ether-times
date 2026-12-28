@@ -45,7 +45,7 @@ func TestAChainsFindingIsReadWithTheAppsBehindIt(t *testing.T) {
 		t.Errorf("the breakdown links %s titled %q, want Fraxtal's page on DefiLlama", page.URL, page.Title)
 	}
 	for _, want := range []string{
-		"Fees paid on Fraxtal in the last 7 days: $6,550, $2,393 the week before, +174 %.",
+		"Fees on Fraxtal in the last 7 days: $6,550, $2,393 the week before, +174 %.",
 		"1. Frax Swap (Dexs, part of Frax Finance), $4,145, $1,723 the week before, +141 %.",
 		"2. Curve DEX (Dexs, part of Curve Finance), $1,690, $260 the week before, +550 %.",
 		"Trading volume of the DEXs on Fraxtal in the last 7 days: $18.1 million, $1.86 million the week before, +877 %.",
