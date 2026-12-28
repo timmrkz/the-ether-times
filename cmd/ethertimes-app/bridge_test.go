@@ -21,8 +21,9 @@ package main
 // of signed builds of its own. The walks reach it by a few more
 // addresses. POST /menu/undo and
 // /menu/redo are the Edit menu. POST /model/hold holds the model's
-// drafting until POST /model/release, and POST /model/hold-all every
-// call of the model. POST /sources/hold holds the reading of the
+// drafting until POST /model/release, POST /model/hold-again the same
+// with a headline that says the drafts are new ones, and POST
+// /model/hold-all every call of the model. POST /sources/hold holds the reading of the
 // sources until POST /sources/release. POST /brief/new opens a brief after the
 // newest, with the stories of the one before, so the newest is an
 // earlier brief that never went out, and the stories queued there are in
@@ -526,15 +527,18 @@ type gate struct {
 	mu   sync.Mutex
 	held chan struct{}
 	all  bool
+	// again has the drafts held say in the first headline that they are new
+	// ones, since the stand-in writes the same ones each time.
+	again bool
 }
 
-func (g *gate) hold(all bool) {
+func (g *gate) hold(all, again bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.held == nil {
 		g.held = make(chan struct{})
 	}
-	g.all = all
+	g.all, g.again = all, again
 }
 
 func (g *gate) release() {
@@ -544,13 +548,13 @@ func (g *gate) release() {
 		close(g.held)
 		g.held = nil
 	}
-	g.all = false
+	g.all, g.again = false, false
 }
 
 func (g *gate) model(m stories.Model) stories.Model {
 	return func(ctx context.Context, a stories.Ask) (string, error) {
 		g.mu.Lock()
-		all, held := g.all, g.held != nil
+		all, again := g.all, g.again
 		g.mu.Unlock()
 		drafting := strings.Contains(a.Schema, `"drafts"`)
 		if all || drafting {
@@ -559,9 +563,7 @@ func (g *gate) model(m stories.Model) stories.Model {
 			}
 		}
 		answer, err := m(ctx, a)
-		if held && drafting {
-			// A walk that held a Write sees by the headline that its drafts
-			// landed, since the stand-in writes the same ones each time.
+		if again && drafting {
 			answer = strings.Replace(answer, `{"headline":"`, `{"headline":"Again: `, 1)
 		}
 		return answer, err
@@ -701,9 +703,11 @@ func TestWalks(t *testing.T) {
 			mux.HandleFunc("POST /model/{what}", func(w http.ResponseWriter, r *http.Request) {
 				switch r.PathValue("what") {
 				case "hold":
-					g.hold(false)
+					g.hold(false, false)
+				case "hold-again":
+					g.hold(false, true)
 				case "hold-all":
-					g.hold(true)
+					g.hold(true, false)
 				default:
 					g.release()
 				}
@@ -714,7 +718,7 @@ func TestWalks(t *testing.T) {
 			mux.HandleFunc("POST /sources/{what}", func(w http.ResponseWriter, r *http.Request) {
 				switch r.PathValue("what") {
 				case "hold":
-					reads.hold(false)
+					reads.hold(false, false)
 				case "quiet":
 					err := s.store.data.Update(func(d *istore.Data) error {
 						for _, src := range d.Sources {

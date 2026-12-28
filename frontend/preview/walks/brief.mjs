@@ -545,7 +545,7 @@ try {
   expect(JSON.stringify(await emailLines()) === JSON.stringify(atRest), "after Z twice the email does not read as before");
 
   say("Words typed in the email once new drafts landed under the caret stand on a card of their own over the new drafts, as those typed into a card do, issue 510, and Z takes back the words, the drafts and the press. While Write runs Publish cannot be pressed and Send a test can, as Tim asked on 25 December 2026");
-  await fetch(new URL("/model/hold", url), { method: "POST" });
+  await fetch(new URL("/model/hold-again", url), { method: "POST" });
   await page.locator(".today .rows .row", { hasText: secondWas }).click();
   await until((h) => document.querySelector(".pane .card.on .headline")?.textContent === h, secondWas);
   await page.keyboard.press("w");
