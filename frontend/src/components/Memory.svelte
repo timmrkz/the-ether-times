@@ -49,16 +49,19 @@
 {/snippet}
 
 {#if now}
-  <div class="proof asks">
-    <p class="verdict">{proofSaid(now)}</p>
-    {#each countsSaid(now) as line (line)}<p class="muted num">{line}</p>{/each}
-    <span class="ask"
-      ><Info label="How it is proven" side="left"
-        >Each pair is read twice, from the two stories alone and with what the app remembers of them. Where the two readings differ, your answer says which was right. The memory works once it is right on 15 of 20 of those. You are not told which reading a pair comes from.</Info
-      ></span
-    >
-  </div>
   {#if tab === "answer"}
+    <!-- Over the pair, so they stand still under the hand from one pair to the
+         next, however long its words are. -->
+    {#if pair || memory.answered.length}
+      <div class="says">
+        <button disabled={memory.answered.length === 0} onclick={() => memory.undo()}>Undo</button>
+        <span class="room"></span>
+        {#if pair}
+          <button onclick={() => void memory.say(pair, "apart")}>Another matter</button>
+          <button class="primary" onclick={() => void memory.say(pair, "one")}>Goes on</button>
+        {/if}
+      </div>
+    {/if}
     {#if pair}
       <article class="pair" aria-label="A pair to answer" data-private>
         {@render end(pair.old, pair.raised)}
@@ -68,13 +71,14 @@
     {:else}
       <Empty head="No pair to answer" line={now.begun ? "New ones come as your briefs tell more stories." : "Press Grow, and the pairs it finds come here."} />
     {/if}
-    <div class="says">
-      <button disabled={memory.answered.length === 0} onclick={() => memory.undo()}>Undo</button>
-      <span class="room"></span>
-      {#if pair}
-        <button onclick={() => void memory.say(pair, "apart")}>Another matter</button>
-        <button class="primary" onclick={() => void memory.say(pair, "one")}>Goes on</button>
-      {/if}
+    <div class="proof asks">
+      <p class="verdict">{proofSaid(now)}</p>
+      {#each countsSaid(now) as line (line)}<p class="muted num">{line}</p>{/each}
+      <span class="ask"
+        ><Info label="How it is proven" side="left"
+          >Each pair is read twice, from the two stories alone and with what the app remembers of them. Where the two readings differ, your answer says which was right. The memory works once it is right on 15 of 20 of those. You are not told which reading a pair comes from.</Info
+        ></span
+      >
     </div>
   {:else if tab === "links"}
     {#if rows.length === 0}
