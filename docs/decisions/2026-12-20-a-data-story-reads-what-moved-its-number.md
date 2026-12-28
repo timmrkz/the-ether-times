@@ -445,6 +445,9 @@ moved a number, since the days before it moved are in both.
   has a line of its own only from half of the change. "2.3 million transactions
   went to the contract since 17 December" took the day the contract was made for
   the one the calls began, so that day is a sentence of its own.
+  Tried again on those two moves, twice, all 16 drafts say who and none says
+  either of these. One says that the accounts of OP Mainnet "sent most of this
+  volume", which was 5.6 of 17.9 million.
 - What a contract is for, and why anybody called it, is not said. Nor is a number
   that is no count of transactions or accounts read this way: none of the five
   data stories of 28 December was, they were fees and a token's market cap.
