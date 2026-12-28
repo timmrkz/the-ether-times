@@ -1,17 +1,27 @@
-# For one look only, taken out again before the merge: what the Actions
-# caches hold now, which a cloud session cannot ask, for issue 546.
+# For one look only, taken out again before the merge: which caches
+# tidy-caches would take away. The token only reads, so GitHub refuses
+# every removal and nothing is taken away, for issue 546.
 name: Caches now
-on: pull_request
+on:
+  pull_request:
+    branches: [main]
 permissions:
-  actions: read
+  contents: read
 jobs:
   list:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
     steps:
-      - env:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/release-tool
+      - continue-on-error: true
+        env:
           GH_TOKEN: ${{ github.token }}
-          R: ${{ github.repository }}
-        run: |
-          gh api "repos/$R/actions/cache/usage"
-          for p in 1 2 3; do gh api "repos/$R/actions/caches?per_page=100&page=$p" --jq '.actions_caches[]|"C \(.created_at) \(.last_accessed_at) \(.size_in_bytes) \(.ref) \(.key)"'; done
+          GH_REPO: ${{ github.repository }}
+        run: ethertimes-release tidy-caches
