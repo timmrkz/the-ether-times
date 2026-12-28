@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/json"
 	"net/url"
 	"slices"
 	"strings"
@@ -16,14 +17,9 @@ type Research struct {
 	// as research named it, which Find sources looks for the home of once
 	// two kept stories name it, see discover's homes.
 	Maker string `json:"maker,omitempty"`
-	// Core is the story in one sentence, Background what a newcomer
-	// needs to follow it, both the model's words over the facts.
-	Core       string `json:"core,omitempty"`
-	Background string `json:"background,omitempty"`
-	// Untold says facts changed since Background and Sides were written
-	// from them, as after a run stopped before its end, so the next run or
-	// Write writes them again, see ToTell.
-	Untold bool `json:"untold,omitempty"`
+	// Core is the story in one sentence, the model's words over the facts, for
+	// research to know what it looks for. No draft is written from it.
+	Core string `json:"core,omitempty"`
 	// Course is how the number of a data story moved, day by day, worked
 	// out from the dashboard's own days, never by the model, see
 	// data.Course. Empty for news, and where the days could not be read.
@@ -61,10 +57,9 @@ type Research struct {
 	Is *Is `json:"is,omitempty"`
 	// Facts are the facts of the file, each with the page behind it.
 	Facts []Fact `json:"facts,omitempty"`
-	// Sides is who sees the story how, each naming the facts it rests on.
-	Sides []Side `json:"sides,omitempty"`
-	// Bridges is what lies between the news and facts a reader would not
-	// see belong to it, none where nothing does.
+	// Bridges holds the one that says why the story happened, none where no
+	// page does. A research of before 28 December 2026 has others too, which
+	// joined its facts, and nothing reads those.
 	Bridges []Bridge `json:"bridges,omitempty"`
 	// Questions is every question research asked, open, answered or
 	// dead, so none is asked twice.
@@ -78,6 +73,12 @@ type Research struct {
 	// Trail is every page read, Frontier every link seen but not read.
 	Trail    []Read `json:"trail,omitempty"`
 	Frontier []Lead `json:"frontier,omitempty"`
+	// NewsPages is the links of the pages read that tell the news best beside
+	// the story's own, the closest first, for Write and the fact check to read
+	// whole, see stories.Nearest. NewsPicked says its last run looked for them, so none
+	// means that none is close. One that was stopped did not, and Write looks.
+	NewsPages  []string `json:"news_pages,omitempty"`
+	NewsPicked bool     `json:"news_picked,omitempty"`
 	// Runs is how many runs researched the story, Turns their turns.
 	Runs  int `json:"runs,omitempty"`
 	Turns int `json:"turns,omitempty"`
@@ -110,6 +111,19 @@ type Near struct {
 	Continued
 	Close float64 `json:"close"`
 	Named bool    `json:"named,omitempty"`
+}
+
+// UnmarshalJSON reads a link as no story. For an hour on 28 December 2026 a
+// build of another pull request kept NewsPages as Research.Near, and a brief it
+// wrote would be damaged for every build since.
+func (n *Near) UnmarshalJSON(raw []byte) error {
+	type plain Near
+	var link string
+	if json.Unmarshal(raw, &link) == nil {
+		*n = Near{}
+		return nil
+	}
+	return json.Unmarshal(raw, (*plain)(n))
 }
 
 // Is says what Name is in Words, a sentence of Page or the part of it that says so, or
@@ -160,12 +174,6 @@ func (s *Story) Found() *Research {
 	return s.Research
 }
 
-// ToTell says the background is still to be written from the facts there
-// are: a run was stopped before it wrote one, or since its facts changed.
-func (r *Research) ToTell() bool {
-	return (r.Untold || r.Background == "") && slices.ContainsFunc(r.Facts, func(f Fact) bool { return !r.LeftOut(f) })
-}
-
 // Ran is one run of research: when it started, and when the drafts
 // written from what it found landed, zero while none did.
 type Ran struct {
@@ -197,10 +205,6 @@ type Step struct {
 	At     time.Time `json:"at,omitzero"`
 }
 
-// StepBridge is what lies between two of the story's facts, see Bridge,
-// its answer in the model's words and its link the page of the fact.
-const StepBridge = "bridge"
-
 // StepReason is why the story's news happened, its answer the sentence of
 // the page at its link that says so.
 const StepReason = "reason"
@@ -214,11 +218,6 @@ const StepWords = "words"
 // drafts, its answer what there was to see, see Research.Nobody.
 const StepStory = "story"
 
-// StepBackground is the background, see Research.Background, in the list only
-// where it could not be written, and then again once it is: a story whose
-// drafts were written without it says so.
-const StepBackground = "background"
-
 // StepCheck is the fact check of the drafts, in the list only where it did
 // not end whole, Failed, with how far it got in Short, or found no source
 // for a sentence that stayed, its Answer, and then again once it found
@@ -231,23 +230,17 @@ const StepCheck = "check"
 // at its link that says so.
 const StepWhen = "when"
 
-// Bridge says what lies between a fact and the story's news, so a draft
-// that tells both says how they belong together: Eigen Labs closes EigenDA,
-// its data service, to work on AI, so its customers move. Words is that in
-// one sentence, the model's over the facts, and Page the page of the fact
-// the sentence goes to.
+// Bridge ties a fact to the story's news: Reason says it is why the news
+// happened, and Fact the one of Page that says so, see Research.Why. Words is
+// the model's sentence over the two, by which the tie was checked. No draft
+// reads it: they get the page's own.
 type Bridge struct {
-	Words string `json:"words"`
-	Page  string `json:"page"`
-	// Reason says it is why the news happened, as the page says it, and the
-	// story's first. Fact is then the fact that says so, see Research.Why.
-	Reason bool `json:"reason,omitempty"`
-	Fact   int  `json:"fact,omitempty"`
-	// Told says the core tells this reason already, so no draft is asked
-	// for it beside the core.
-	Told bool `json:"told,omitempty"`
-	// Short is Words as the history has it on one line, for a reason what
-	// the sentence of its fact says.
+	Words  string `json:"words"`
+	Page   string `json:"page"`
+	Reason bool   `json:"reason,omitempty"`
+	Fact   int    `json:"fact,omitempty"`
+	// Short is what the sentence of the fact says, as the history has it on
+	// one line.
 	Short string `json:"short,omitempty"`
 }
 
@@ -336,7 +329,7 @@ type Fact struct {
 	Also []string `json:"also,omitempty"`
 	// Joins is how the fact joins the news, as its page says it, one of
 	// the kinds below, and empty for a fact of the news itself. It makes no
-	// fact the story's reason: that is the one its bridge holds, see
+	// fact the story's reason: that is the one a Bridge holds, see
 	// Research.Why.
 	Joins string `json:"joins,omitempty"`
 	// Before is what the page says right before a fact that joins the news,
@@ -345,8 +338,7 @@ type Fact struct {
 	Before string `json:"before,omitempty"`
 	// Beside is, for a fact of other news kept beside the story, the page's
 	// own sentence that names what the story is about, see
-	// research.state.beside. Empty for a fact of the story's own news. Its
-	// bridge, where it has one, is in Research.Bridges.
+	// research.state.beside. Empty for a fact of the story's own news.
 	Beside string `json:"beside,omitempty"`
 	// Unnamed is who the story is about that the fact's page never names, as
 	// Go read the whole of it. A sentence cut out of its page does not say
@@ -361,22 +353,9 @@ type Fact struct {
 }
 
 // LeftOut says the drafts of the story do without f: its page is about
-// something else, and it is not why the story happened. A bridge to such a page
-// is no exception. Of ten on the user's Mac four were right, and in his report of
-// 27 December 2026 all 7 of 44 drafts that told another matter had it from one:
-// "Nasdaq plans launch of tokenized equity system", of the CLARITY Act.
+// something else, and it is not why the story happened.
 func (r *Research) LeftOut(f Fact) bool {
 	return f.Apart && !slices.ContainsFunc(r.Bridges, func(b Bridge) bool { return b.Reason && b.Fact == f.ID })
-}
-
-// Joined is the bridges of r but those to a page whose every fact is left out,
-// see LeftOut, which a research before that rule may have kept.
-func (r *Research) Joined() []Bridge {
-	return slices.DeleteFunc(slices.Clone(r.Bridges), func(b Bridge) bool {
-		on := func(f Fact) bool { return f.Page == b.Page }
-		return !b.Reason && slices.ContainsFunc(r.Facts, on) &&
-			!slices.ContainsFunc(r.Facts, func(f Fact) bool { return on(f) && !r.LeftOut(f) })
-	})
 }
 
 // OwnNews is r with the facts of the story's own news alone, without
@@ -390,8 +369,8 @@ func (r Research) OwnNews() Research {
 }
 
 // Why is the fact that says why the story's news happened, the one its
-// first bridge holds, false for none. A page gives a sentence as the reason,
-// Fact.Joins, before the look for the bridges checked it, and a run that is
+// Bridge of the reason holds, false for none. A page gives a sentence as the
+// reason, Fact.Joins, before the look for it checked it, and a run that is
 // stopped or fails never checks it: such a sentence is a fact like any
 // other. Whoever asks for the reason asks here, and nowhere else.
 func (r *Research) Why() (Fact, bool) {
@@ -422,13 +401,6 @@ func (f Fact) Words() string {
 		return f.Says
 	}
 	return f.Quote
-}
-
-// Side is how someone sees the story, by the facts behind it.
-type Side struct {
-	Who   string `json:"who"`
-	Says  string `json:"says"`
-	Facts []int  `json:"facts,omitempty"`
 }
 
 // Question is one question research serves: one of the research

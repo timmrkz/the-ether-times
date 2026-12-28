@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 
+	"ethertimes/internal/research"
 	"ethertimes/internal/store"
 )
 
@@ -24,7 +25,7 @@ var chain = Test{
 	Does:  "Takes 5 stories of 19 to 28 December, 4 that name an address or a transaction and 1 about a fund. Reads each on the chain and writes drafts without that and with it. Your stories stay as they are.",
 	Costs: "Costs nothing.", Seconds: 120,
 	Says: Words{Told: "Written", Whole: "Nothing on the chain"}, Head: "What the chain says",
-	Means: "Written is a story with drafts before and after, under the table. Both are written from the research you have of it, After from the chain too. Read which you would rather send, and whether the amounts are those of the chain. Each way is written once, so a small difference may be chance. Nothing on the chain is a story it said nothing of, so nothing is written.",
+	Means: "Written is a story with drafts before and after, under the table. Both are written from the research you have of it, from the same pages, After from the chain too. Read which you would rather send, and whether the amounts are those of the chain. Each way is written once, so a small difference may be chance. Nothing on the chain is a story it said nothing of, so nothing is written.",
 	Cases: []Case{
 		{No: 1, Brief: "2026-12-28", Story: "11ac72771bcecfea"},
 		{No: 2, Brief: "2026-12-26", Story: "f6379c8173d06e64"},
@@ -43,6 +44,20 @@ func tryChain(ctx context.Context, l *Lab, a Asked) (Outcome, error) {
 		}
 	}
 	before := *a.Story.Research
+	if l.Embed != nil && !before.NewsPicked {
+		// Researched before the pages a story is written from were picked: they are
+		// picked here as Write would, for both ways alike.
+		pick := research.Run{
+			Apart: research.Apart(l.Embed, a.Items, a.Story, func() string { return a.Story.Note }),
+			Near:  research.Near(l.Embed, a.Items, a.Story),
+			Pages: func() []store.ResearchPage { return l.Store.PagesOf(a.Story.ID) },
+		}
+		picked, _, err := pick.Pick(ctx, a.Story, items, before)
+		if err != nil {
+			return Outcome{}, err
+		}
+		before = picked
+	}
 	before.OnChain, before.Who = "", ""
 	after := before
 	o := Outcome{Came: Told}

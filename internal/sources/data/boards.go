@@ -19,7 +19,7 @@ import (
 // a month before. Only its leaders are read, see Leaders.
 type board struct {
 	// Key names the board in a finding's ID, Name in its words, "fees
-	// paid on Ethereum", and Of what its rows are, "protocols".
+	// on Ethereum", and Of what its rows are, "protocols".
 	Key  string
 	Name string
 	Of   string
@@ -261,7 +261,8 @@ type standout struct {
 }
 
 // rule is the strongest rule s stands out by, on a board whose top, of
-// at most top rows, holds k.
+// at most top rows, holds k. On a board of a few rows a new one enters no top,
+// and moves everybody's share: OKX Swap was new "in the top 10" of a list of two.
 func (b board) rule(s standing, then []row, k int, mid, spread float64) (standout, bool) {
 	name := s.row.Name
 	switch {
@@ -272,7 +273,7 @@ func (b board) rule(s standing, then []row, k int, mid, spread float64) (standou
 		r := s.row
 		return standout{rule: RuleJump, weight: 4, stands: 2,
 			title: fmt.Sprintf("%s jumps to %s in a week in %s", name, amount(r.Week, b.Unit), b.Name)}, true
-	case s.now <= lead && s.then == 0:
+	case s.now <= lead && k > shareOf && s.then == 0:
 		return standout{rule: RuleNewcomer, weight: 3, stands: 1.5,
 			title: fmt.Sprintf("%s enters the top %d of %s", name, lead, b.Name)}, true
 	case s.now <= lead && s.then > lead && s.then-s.now >= climbLeast:
@@ -281,7 +282,7 @@ func (b board) rule(s standing, then []row, k int, mid, spread float64) (standou
 	case s.now <= lead && s.then-s.now >= climbLeast:
 		return standout{rule: RuleClimb, weight: 2 + float64(s.then-s.now)/5, stands: 1.2 + float64(min(s.then-s.now, 16))/20,
 			title: fmt.Sprintf("%s climbs to %s in %s, from %s", name, nth(s.now), b.Name, nth(s.then))}, true
-	case s.now <= shareOf && s.then > 0 && math.Abs(s.share-s.shareThen) >= max(shareLeast, b.Bars[store.MeasureShare]):
+	case s.now <= shareOf && k > shareOf && s.then > 0 && math.Abs(s.share-s.shareThen) >= max(shareLeast, b.Bars[store.MeasureShare]):
 		way := wayGrows
 		if s.share < s.shareThen {
 			way = wayShrinks
@@ -346,7 +347,9 @@ func usualWeek(r row) float64 {
 // by. It states no number the app worked out from the site's numbers,
 // like the median of the others' weeks or a usual week, since the page
 // it links shows none of them. Its share of the top is the one it
-// keeps, and says it is the app's.
+// keeps, says it is the app's, and is told only by the finding that is about
+// it: beside any other, 6 of 8 drafts told it as a share of the protocols and not
+// of their number, report of 28 December 2026.
 func (b board) item(dashboard string, day time.Time, o standout, s standing, now, then []row) store.Item {
 	sum := sha256.Sum256([]byte(strings.Join([]string{dashboard, b.Key, o.rule, s.row.Name, fmt.Sprint(s.now), o.way}, "\n")))
 	var t strings.Builder
@@ -364,6 +367,13 @@ func (b board) item(dashboard string, day time.Time, o standout, s standing, now
 		b.weekTop(&t, r)
 	default:
 		b.spanText(&t, s, now, then)
+		if o.rule == RuleShare {
+			of := fmt.Sprintf("all %d", len(now))
+			if len(now) >= top {
+				of = fmt.Sprintf("the top %d", top)
+			}
+			fmt.Fprintf(&t, " Its %s is %s of what %s have together, worked out by the app.", amount(r.Month, b.Unit), percent(s.share), of)
+		}
 	}
 	page := b.Page
 	if b.RowPage != nil && r.Slug != "" {
@@ -386,8 +396,7 @@ func (b board) item(dashboard string, day time.Time, o standout, s standing, now
 }
 
 // spanText says s over the span b is ranked by, and the span before it:
-// its number and place in each, its share of the top, and the top five
-// of each.
+// its number and place in each, and the top five of each.
 func (b board) spanText(t *strings.Builder, s standing, now, then []row) {
 	r := s.row
 	span, before, then5 := "now", "A month before", "a month before"
@@ -406,11 +415,6 @@ func (b board) spanText(t *strings.Builder, s standing, now, then []row) {
 		fmt.Fprintf(t, " %s it was not on the board.", before)
 	}
 	b.note(t, r)
-	if len(now) < top {
-		fmt.Fprintf(t, " Its share of all %d, worked out by the app: %s.", len(now), percent(s.share))
-	} else {
-		fmt.Fprintf(t, " Its share of the top %d, worked out by the app: %s.", top, percent(s.share))
-	}
 	fmt.Fprintf(t, " The top 5 now: %s.", leaders(now, b.Unit, func(r row) float64 { return r.Month }))
 	fmt.Fprintf(t, " The top 5 %s: %s.", then5, leaders(then, b.Unit, func(r row) float64 { return r.MonthBefore }))
 }

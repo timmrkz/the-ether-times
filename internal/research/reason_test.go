@@ -16,29 +16,6 @@ import (
 	"ethertimes/internal/stories"
 )
 
-// dataServiceStory is a story whose facts a reader cannot tell belong
-// together: a company turns to AI, and customers of a service of its own
-// move to another. What lies between is that it closes that service.
-func dataServiceStory() (store.Story, []store.Item, pages) {
-	it := store.Item{ID: "a", URL: "https://news.example/plan", Title: "Eigen Labs puts its work into AI", Text: "Eigen Labs puts its work into AI and burns 60 million EIGEN."}
-	return store.Story{ID: "s", Items: []string{"a"}, Headline: "Eigen Labs puts its work into AI"}, []store.Item{it}, pages{
-		it.URL: {Title: "The plan", Text: it.Text + "\nEigen Labs closes EigenDA, its data service.\nSix customers move to EspressoDA."},
-	}
-}
-
-// eigenNotes notes each sentence of the page as a fact, 1 to 3 in order.
-func eigenNotes(string) string {
-	return `{"facts":[{"quote":"Eigen Labs puts its work into AI and burns 60 million EIGEN.","answers":[]},{"quote":"Eigen Labs closes EigenDA, its data service.","answers":[]},{"quote":"Six customers move to EspressoDA.","answers":[]}],"links":[],"note":"a plan"}`
-}
-
-func bridgesOf(says ...string) func(string) string {
-	var list []string
-	for _, s := range says {
-		list = append(list, fmt.Sprintf(`{"fact":3,"tells":"six customers move","thing":"EigenDA","is":"a data service","news":"closed","says":%q}`, s))
-	}
-	return func(string) string { return `{"bridges":[` + strings.Join(list, ",") + `]}` }
-}
-
 // noReason is the step of a run that found no page that says why the story
 // happened.
 func noReason(at time.Time) store.Step {
@@ -59,391 +36,9 @@ func tiedBy(quote, cause, says string) func(string) string {
 	}
 }
 
-const eigenBridge = "Eigen Labs turns to AI and closes EigenDA, its data service, so six customers move to EspressoDA."
-
-// What lies between the facts is kept with the story, for its drafts, and
-// the history of the run says it, with the page of the fact. The user missed
-// EigenDA in every draft on 25 December 2026: "EigenDA is the bridge between
-// customers leaving and eigenlayer leaning into AI".
-func TestResearchKeepsWhatJoinsTheFacts(t *testing.T) {
-	t.Parallel()
-	s, items, read := dataServiceStory()
-	var asked string
-	m := &model{note: eigenNotes, narrow: keepAll, plan: noPlan, bridges: func(user string) string {
-		asked = user
-		return bridgesOf(eigenBridge)(user)
-	}}
-	res, c, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}}.Research(context.Background(), s, items)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := []store.Bridge{{Words: eigenBridge, Page: items[0].URL}}; !slices.Equal(res.Bridges, want) || c.Bridges != 1 {
-		t.Errorf("bridges %+v, %d counted, want %+v", res.Bridges, c.Bridges, want)
-	}
-	if !strings.Contains(asked, "3. Six customers move to EspressoDA.\n") {
-		t.Errorf("the ask does not list the facts by their numbers:\n%s", asked)
-	}
-	if want := (store.Step{What: store.StepBridge, Words: bridgeWords, Found: true, Answer: eigenBridge, Link: items[0].URL, At: res.At}); !slices.Equal(res.Ran[0].Steps, []store.Step{noReason(res.At), want}) {
-		t.Errorf("the run says %+v, want %+v", res.Ran[0].Steps, want)
-	}
-
-	if strings.Contains(asked, "note") {
-		t.Errorf("a story with no note is asked for what its note asks:\n%s", asked)
-	}
-
-	// A run that finds nothing new keeps it, asks nothing and says it again.
-	s.Research = &res
-	again, _, err := Run{Model: m.ask, Read: read.read}.Research(context.Background(), s, items)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(again.Bridges, res.Bridges) || m.asks["bridges"] != 1 || len(again.Ran[1].Steps) != 2 {
-		t.Errorf("a run with nothing new keeps %+v, says %+v and asked %d times, want the bridge once more and one ask in all", again.Bridges, again.Ran[1].Steps, m.asks["bridges"])
-	}
-}
-
-// A page about something else is no end of a bridge: in the user's report of 27
-// December 2026 every draft that told another matter had it from such a bridge.
-// So the facts of that page are not offered, one named all the same is not
-// taken, and a bridge to it that an earlier run kept goes.
-func TestNoBridgeGoesToAPageOfAnotherMatter(t *testing.T) {
-	t.Parallel()
-	const far = "https://far.example/six"
-	for _, c := range []struct {
-		name   string
-		apart  bool
-		answer func(string) string
-		want   int
-	}{
-		{"about the story", false, bridgesOf(eigenBridge), 1},
-		{"about something else", true, bridgesOf(eigenBridge), 0},
-		{"about something else, with an answer that does not fit", true, func(string) string { return "EigenDA joins them." }, 0},
-	} {
-		s, items, read := dataServiceStory()
-		s.Research = &store.Research{Runs: 1, Core: "Eigen Labs puts its work into AI", Bridges: []store.Bridge{{Words: "Six customers move to EspressoDA.", Page: far}},
-			Facts: []store.Fact{{ID: 1, Quote: "Eigen Labs puts its work into AI.", Page: items[0].URL, Kind: KindNews}, {ID: 2, Quote: "Eigen Labs closes EigenDA, its data service.", Page: items[0].URL, Kind: KindNews}, {ID: 3, Quote: "Six customers move to EspressoDA.", Page: far, Kind: KindNews}}}
-		var asked string
-		m := &model{note: eigenNotes, narrow: keepAll, plan: noPlan, bridges: func(user string) string {
-			asked = user
-			return c.answer(user)
-		}}
-		res, _, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}, Apart: func(_ context.Context, found store.Research) (store.Research, error) {
-			found = clone(found)
-			for i, f := range found.Facts {
-				found.Facts[i].Apart = c.apart && f.Page == far
-			}
-			return found, nil
-		}}.Research(t.Context(), s, items)
-		if err != nil {
-			t.Fatal(err)
-		}
-		to := 0
-		for _, b := range res.Bridges {
-			if b.Page == far {
-				to++
-			}
-		}
-		if to != c.want || strings.Contains(asked, "3. Six customers") == c.apart {
-			t.Errorf("with a page %s the bridges are %+v, asked with\n%s", c.name, res.Bridges, asked)
-		}
-	}
-}
-
-// What the thing in between is belongs to the bridge, since its name alone
-// says nothing to a reader who does not know it.
-func TestABridgeSaysWhatItsThingIs(t *testing.T) {
-	t.Parallel()
-	const bare = "Eigen Labs is shutting down its EigenDA service, requiring six large customers to migrate to EspressoDA."
-	for _, c := range []struct{ says, thing, is, want string }{
-		{bare, "EigenDA", "a data availability service launched in April 2024", bare + " EigenDA: a data availability service launched in April 2024."},
-		{"Eigen Labs shuts down EigenDA, a data availability service, so six customers move.", "EigenDA", "a data availability service for Ethereum", "Eigen Labs shuts down EigenDA, a data availability service, so six customers move."},
-		{bare, "Yukon", "a product for AI", bare},
-		{bare, "EigenDA", "", bare},
-		{bare, "EigenDA", strings.Repeat("a data availability service ", 7), bare},
-	} {
-		if got := explained(c.says, c.thing, c.is); got != c.want {
-			t.Errorf("%q with %s, %q, reads %q, want %q", c.says, c.thing, c.is, got, c.want)
-		}
-	}
-}
-
-// Where only what the thing is stands in doubt, the bridge stays without it:
-// told that EigenDA launched in April 2024, the check doubted the one bridge
-// the user had asked for.
-func TestABridgeLosesOnlyTheDoubtedWordsOnItsThing(t *testing.T) {
-	t.Parallel()
-	const bare = "Eigen Labs turns to AI and shuts down EigenDA, so six customers move to EspressoDA."
-	for odds, want := range map[string]string{
-		"[[1,0,0,0],[1,0,0,0]]":       bare + " EigenDA: a data service.",
-		"[[1,0,0,0],[0.2,0.7,0.1,0]]": bare,
-		"[[0.2,0.7,0.1,0],[0,1,0,0]]": "",
-	} {
-		s, items, read := dataServiceStory()
-		m := &model{note: eigenNotes, narrow: keepAll, plan: noPlan, bridges: bridgesOf(bare), odds: odds}
-		res, _, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}}.Research(context.Background(), s, items)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := append(res.Bridges, store.Bridge{})[0].Words; got != want {
-			t.Errorf("sure by %s of the bridge and of what its thing is, kept %q, want %q", odds, got, want)
-		}
-	}
-}
-
-// The note often asks for just this, as the user's on Eigen Labs did: "the
-// story doesn't at all explain how those two different things belong
-// together". So the bridges it asks for come first, and a new note asks
-// again, also where the run finds no new fact.
-func TestTheNoteSaysWhichBridgesComeFirst(t *testing.T) {
-	t.Parallel()
-	const note = "How do the customers belong to the AI plan?"
-	s, items, read := dataServiceStory()
-	asked := ""
-	m := &model{note: eigenNotes, narrow: keepAll, plan: noPlan, bridges: func(user string) string {
-		asked = user
-		return bridgesOf(eigenBridge)(user)
-	}, split: func(string) string { return `{"questions":[]}` }}
-	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}}
-	res, _, err := run.Research(context.Background(), s, items)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.Research, s.Note = &res, note
-	if _, _, err := run.Research(context.Background(), s, items); err != nil {
-		t.Fatal(err)
-	}
-	if m.asks["bridges"] != 2 || !strings.Contains(asked, note) || !strings.Contains(asked, "first the ones the note asks about") {
-		t.Errorf("asked %d times, the last without the note:\n%s", m.asks["bridges"], asked)
-	}
-}
-
-// A sentence that joins nothing is worse than none, since a draft tells it:
-// each of these the model gave, or could. The history then says that there
-// is no bridge, and the drafts are asked for none.
-func TestASentenceThatJoinsNothingIsNoBridge(t *testing.T) {
-	t.Parallel()
-	for name, answer := range map[string]func(string) string{
-		"none":                       bridgesOf(),
-		"a fact told alone":          bridgesOf("Franklin Templeton holds a fund of tokens on Ethereum that grows."),
-		"two things side by side":    bridgesOf("Eigen Labs puts its work into AI, while six customers move to EspressoDA."),
-		"a number no fact states":    bridgesOf("Eigen Labs closes EigenDA after it lost $40 million, so six customers move."),
-		"a number of the ask's own":  bridgesOf("Eigen Labs closes EigenDA, which costs 35 % of its budget, so six customers move."),
-		"a number of the background": bridgesOf("Eigen Labs closes EigenDA after it lost $7 million, so six customers move."),
-		"a reason in passing":        bridgesOf("The turn of Eigen Labs to AI is fueled by six customers who move to EspressoDA."),
-		"a word or two":              bridgesOf("Eigen Labs closes EigenDA."),
-		"a fact that does not exist": func(string) string { return strings.Replace(bridgesOf(eigenBridge)(""), `"fact":3`, `"fact":9`, 1) },
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			s, items, read := dataServiceStory()
-			m := &model{note: eigenNotes, narrow: func(string) string {
-				return `{"core":"Eigen Labs turns to AI.","background":"EigenDA lost $7 million.","drop":[],"same":[],"sides":[],"maker":""}`
-			}, plan: noPlan, bridges: answer}
-			res, _, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}}.Research(context.Background(), s, items)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(res.Facts) != 3 || len(res.Bridges) != 0 {
-				t.Errorf("%d facts and the bridges %+v, want 3 and none", len(res.Facts), res.Bridges)
-			}
-			if want := (store.Step{What: store.StepBridge, Words: bridgeWords, At: res.At}); !slices.Equal(res.Ran[0].Steps, []store.Step{noReason(res.At), want}) {
-				t.Errorf("the run says %+v, want %+v", res.Ran[0].Steps, want)
-			}
-		})
-	}
-}
-
-// A bridge is held to the words of pages alone. The model reads its own core
-// and background to find one, and what it made up there is no source: the
-// check of the facts was sure of a loss only the background told.
-func TestABridgeIsHeldToThePagesAlone(t *testing.T) {
-	t.Parallel()
-	s, items, read := dataServiceStory()
-	var asked, held string
-	m := &model{note: eigenNotes, narrow: func(string) string {
-		return `{"core":"Eigen Labs turns to AI.","drop":[],"same":[]}`
-	}, tell: func(string) string {
-		return `{"background":"EigenDA lost its largest customer.","sides":[],"maker":""}`
-	}, plan: noPlan, bridges: func(user string) string {
-		asked = user
-		return bridgesOf(eigenBridge)(user)
-	}}
-	run := Run{Read: read.read, Questions: []string{"What exactly happened?"}, Model: func(ctx context.Context, a stories.Ask) (string, error) {
-		if a.System == bridgeSystem && a.Choices != nil {
-			held = a.User
-		}
-		return m.ask(ctx, a)
-	}}
-	if _, _, err := run.Research(context.Background(), s, items); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(asked, "lost its largest customer") || strings.Contains(held, "largest customer") || strings.Contains(held, "turns to AI.\n") || !strings.Contains(held, "Six customers move to EspressoDA.") {
-		t.Errorf("a bridge is found from\n%s\nand held to\n%s\nwant the background only in the first", asked, held)
-	}
-}
-
-// A look that fails is no story without a bridge: the ones there are stay as
-// long as the facts hold them, and with none the history says it failed.
-func TestALookForBridgesThatFailsLosesNone(t *testing.T) {
-	t.Parallel()
-	const held, gone, unsaid = "Eigen Labs closes EigenDA, so six customers move.", "Eigen Labs closes EigenDA, as a page no fact is from said.", "Eigen Labs closes EigenDA, which held $9 million."
-	for name, m := range map[string]*model{
-		"an answer that does not fit":        {bridges: func(string) string { return "EigenDA joins them." }},
-		"a check that does not read":         {bridges: bridgesOf(eigenBridge), odds: "right"},
-		"a check that leaves a sentence out": {bridges: bridgesOf(eigenBridge, eigenBridge), odds: "[[1,0,0,0]]"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			s, items, read := dataServiceStory()
-			page := items[0].URL
-			m.note, m.narrow, m.plan = eigenNotes, keepAll, noPlan
-			run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}}
-			res, c, err := run.Research(context.Background(), s, items)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if want := (store.Step{What: store.StepBridge, Words: bridgeWords, Failed: true, At: res.At}); len(res.Bridges) != 0 || !c.BridgesFailed || !slices.Equal(res.Ran[0].Steps, []store.Step{noReason(res.At), want}) {
-				t.Errorf("a first run keeps %+v and says %+v, want none and %+v", res.Bridges, res.Ran[0].Steps, want)
-			}
-			s.Research = &store.Research{Bridges: []store.Bridge{{Words: held, Page: page}, {Words: gone, Page: "https://news.example/gone"}, {Words: unsaid, Page: page}}}
-			res, _, err = run.Research(context.Background(), s, items)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if want := []store.Bridge{{Words: held, Page: page}}; !slices.Equal(res.Bridges, want) || !res.Ran[0].Steps[1].Found {
-				t.Errorf("a run after one with bridges keeps %+v, want %+v", res.Bridges, want)
-			}
-		})
-	}
-}
-
-// Every bridge is held to the facts by the check the drafts get, and one in
-// doubt never reaches them: "those bridges obviously must be fact-based and
-// true. So just hallucinating isn't good", the user said on 25 December 2026.
-func TestABridgeInDoubtIsLeftOut(t *testing.T) {
-	t.Parallel()
-	const paid = "Eigen Labs burns 60 million EIGEN to pay for its work on AI."
-	for odds, want := range map[string][]string{
-		"[[0.97,0.02,0.01,0],[0.1,0.2,0.7,0]]": {eigenBridge},
-		"[[0.6,0.1,0.3,0],[0.99,0,0.01,0]]":    {paid},
-		"[[0.5,0.5,0,0],[0,1,0,0]]":            nil,
-	} {
-		t.Run(odds, func(t *testing.T) {
-			t.Parallel()
-			s, items, read := dataServiceStory()
-			m := &model{note: eigenNotes, narrow: keepAll, plan: noPlan, bridges: bridgesOf(eigenBridge, paid), odds: odds}
-			res, _, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}}.Research(context.Background(), s, items)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var got []string
-			for _, b := range res.Bridges {
-				got = append(got, b.Words)
-			}
-			if !slices.Equal(got, want) {
-				t.Errorf("kept %q, want %q", got, want)
-			}
-		})
-	}
-}
-
-// A bridge that only says the core again is none, since a draft tells the
-// core and then its bridge: 6 of the 21 of 25 December 2026 made drafts say
-// their news twice. An answer that does not read takes none away.
-func TestABridgeThatSaysTheCoreAgainIsLeftOut(t *testing.T) {
-	t.Parallel()
-	const again = "Eigen Labs puts its work into AI as it turns to AI."
-	for adds, want := range map[string][]string{
-		"[[0.95,0.05],[0.1,0.9]]": {eigenBridge},
-		"[[0,1],[0,1]]":           nil,
-		"[[0,1]]":                 {eigenBridge, again},
-		"no list":                 {eigenBridge, again},
-	} {
-		t.Run(adds, func(t *testing.T) {
-			t.Parallel()
-			s, items, read := dataServiceStory()
-			m := &model{note: eigenNotes, narrow: keepAll, plan: noPlan, bridges: bridgesOf(eigenBridge, again), adds: adds}
-			res, c, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}}.Research(context.Background(), s, items)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var got []string
-			for _, b := range res.Bridges {
-				got = append(got, b.Words)
-			}
-			if !slices.Equal(got, want) || c.BridgesAgain != 2-len(want) || c.AddsFailed != !strings.Contains(adds, "],[") {
-				t.Errorf("kept %q, counted %d, failed %v, want %q", got, c.BridgesAgain, c.AddsFailed, want)
-			}
-		})
-	}
-}
-
-// A bridge that gives a thing of the news to another is wrong, though the
-// check of the facts is sure of it: "Lido's breach forces Launchnodes to
-// exit" was in the drafts of 25 December 2026, and the breach was at
-// Launchnodes. An answer that does not read leaves the look failed, as an
-// unread check does.
-func TestABridgeThatGivesTheNewsToAnotherIsLeftOut(t *testing.T) {
-	t.Parallel()
-	const wrong = "EspressoDA's closure of EigenDA forces the customers of Eigen Labs to move."
-	for answer, want := range map[string][]string{
-		`{"whose":["Eigen Labs"]}`: {eigenBridge},
-		`{"whose":["EspressoDA"]}`: {wrong + " EigenDA: a data service.", eigenBridge},
-		`{"whose":[""]}`:           {wrong + " EigenDA: a data service.", eigenBridge},
-		`{"whose":[]}`:             nil,
-	} {
-		t.Run(answer, func(t *testing.T) {
-			t.Parallel()
-			s, items, read := dataServiceStory()
-			var asked string
-			core := func(user string) string {
-				return strings.Replace(keepAll(user), "A devnet started", "The closure of EigenDA sends customers of Eigen Labs to EspressoDA", 1)
-			}
-			m := &model{note: eigenNotes, narrow: core, plan: noPlan, bridges: bridgesOf(wrong, eigenBridge), whose: func(user string) string {
-				asked = user
-				return answer
-			}}
-			res, c, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}}.Research(context.Background(), s, items)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var got []string
-			for _, b := range res.Bridges {
-				got = append(got, b.Words)
-			}
-			if !slices.Equal(got, want) || c.BridgesFailed != (want == nil) || (c.BridgesAnother > 0) != (len(want) == 1) {
-				t.Errorf("kept %q, failed %v, counted %d, want %q", got, c.BridgesFailed, c.BridgesAnother, want)
-			}
-			if !strings.Contains(asked, "“closure of”") || strings.Contains(asked, "EspressoDA's") {
-				t.Errorf("the ask names the owner the bridge gives, or no thing:\n%s", asked)
-			}
-		})
-	}
-}
-
-// The reason a story has is kept though its core tells it: the history says
-// it, and the drafts, which tell the core, are not asked for it once more.
-func TestAReasonTheCoreTellsStaysInTheHistory(t *testing.T) {
-	t.Parallel()
-	const page, reason = "https://news.example/exit", "Launchnodes left Lido because an investigation found a breach of its own systems."
-	it := store.Item{ID: "n", URL: page, Title: "Launchnodes leaves Lido", At: day, Text: reason}
-	m := &model{plan: noPlan, narrow: keepAll, adds: "[[0.1,0.9]]", note: func(string) string { return `{"facts":[],"links":[],"note":"a page"}` },
-		why:  func(string) string { return `{"why":[{"quote":"` + reason + `","kind":"reason"}]}` },
-		tied: tiedBy(reason, "a breach", reason)}
-	res, _, err := Run{Model: m.ask, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return day }, Read: pages{page: {Text: reason}}.read}.Research(context.Background(), store.Story{ID: "s", Items: []string{"n"}, Headline: it.Title}, []store.Item{it})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(res.Bridges) != 1 || !res.Bridges[0].Reason || !res.Bridges[0].Told {
-		t.Fatalf("the bridges are %+v, want the reason, told already", res.Bridges)
-	}
-	if step := res.Ran[0].Steps[0]; step.What != store.StepReason || step.Answer != reason {
-		t.Errorf("the history says %+v, want the reason", step)
-	}
-}
-
-// A reason worded so that it gives a thing of the news to another is no
-// bridge, but what the page says is still why it happened: it stays marked
+// A reason worded so that it gives a thing of the news to another is not
+// held, "Lido's breach forces Launchnodes to exit", though the fact check is sure
+// of it, but what the page says is still why it happened: it stays marked
 // as a reason, for the next run to word.
 func TestAReasonThatBlamesAnotherIsWordedAgain(t *testing.T) {
 	t.Parallel()
@@ -457,67 +52,35 @@ func TestAReasonThatBlamesAnotherIsWordedAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Bridges) != 0 || c.BridgesAnother != 1 || !c.ReasonFailed {
-		t.Errorf("the bridges are %+v, counted %d, failed %v, want none, one and a reason to word again", res.Bridges, c.BridgesAnother, c.ReasonFailed)
+	if len(res.Bridges) != 0 || c.ReasonAnother != 1 || !c.ReasonFailed {
+		t.Errorf("the bridges are %+v, counted %d, failed %v, want none, one and a reason to word again", res.Bridges, c.ReasonAnother, c.ReasonFailed)
 	}
 	if !slices.ContainsFunc(res.Facts, func(f store.Fact) bool { return f.Joins == store.JoinsReason }) {
 		t.Errorf("no fact is marked as the reason any more: %+v", res.Facts)
 	}
 }
 
-// What only a page on another tells is given to nobody else, as a bridge or as
-// the reason of the story, though the fact check is sure of both. It is there
-// for the check with a page that names the story's own.
-func TestABridgeGivesNobodyWhatAPageTellsOfAnother(t *testing.T) {
+// What only a page on another tells is given to nobody else as
+// the reason of the story, though the fact check is sure of it. It is there for
+// the check with a page that names the story's own.
+func TestAReasonGivesNobodyWhatAPageTellsOfAnother(t *testing.T) {
 	t.Parallel()
 	const own, other = "https://news.example/theft", "https://news.example/other"
-	const told, reason = "The operation used malicious coding assignments.", "The operation lasted a year because victims downloaded infected repositories."
+	const reason = "The operation lasted a year because victims downloaded infected repositories."
 	it := store.Item{ID: "a", URL: own, Title: "Facehawk theft grows", At: day, Text: "The Facehawk theft at an exchange lasted a year."}
-	facts := []store.Fact{{ID: 1, Quote: it.Text, Page: own}, {ID: 2, Quote: told, Page: other}, {ID: 3, Quote: reason, Page: other, Joins: store.JoinsReason}}
+	facts := []store.Fact{{ID: 1, Quote: it.Text, Page: own}, {ID: 2, Quote: reason, Page: other, Joins: store.JoinsReason}}
 	for name, unnamed := range map[string][]string{"a page that names it": nil, "a page that never does": {"Facehawk"}} {
 		res := store.Research{Core: "Facehawk robbed an exchange.", Facts: slices.Clone(facts)}
-		res.Facts[1].Unnamed, res.Facts[2].Unnamed = unnamed, unnamed
+		res.Facts[1].Unnamed = unnamed
 		st := newState(&res, store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}, []store.Item{it}, nil, nil)
-		m := &model{bridges: func(string) string {
-			return `{"bridges":[{"fact":2,"says":"The Facehawk theft used malicious coding assignments.","thing":"","is":""}]}`
-		},
-			tied: tiedBy(reason, "downloaded infected repositories", "The Facehawk theft lasted a year because victims downloaded infected repositories.")}
-		run, c := Run{Model: m.ask}, new(Counts)
-		bridges, err := run.between(t.Context(), st, 2, c)
+		m := &model{tied: tiedBy(reason, "downloaded infected repositories", "The Facehawk theft lasted a year because victims downloaded infected repositories.")}
+		c := new(Counts)
+		why, err := Run{Model: m.ask}.tie(t.Context(), st, c)
 		if err != nil {
 			t.Fatal(err)
 		}
-		why, err := run.tie(t.Context(), st, c)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if want := 1 - len(unnamed); len(bridges) != want || len(why) != want || (c.Lent > 0) != (want == 0) {
-			t.Errorf("%s gave the bridges %+v and the reasons %+v, %d left out, want %d of each", name, bridges, why, c.Lent, want)
-		}
-	}
-}
-
-// What a bridge says its thing is, is held to that too: the bridge stays, and
-// the words after it go.
-func TestABridgeIsNotExplainedByAPageOnAnother(t *testing.T) {
-	t.Parallel()
-	const says = "The Facehawk theft reached the Kestrel servers."
-	it := store.Item{ID: "a", URL: "https://news.example/theft", Title: "Facehawk theft grows", At: day, Text: "The Facehawk theft lasted a year."}
-	for _, c := range []struct {
-		unnamed []string
-		want    string
-	}{{want: says + " Kestrel: malicious infected repositories."}, {unnamed: []string{"Facehawk"}, want: says}} {
-		res := store.Research{Core: it.Title, Facts: []store.Fact{{ID: 1, Quote: says, Page: it.URL, Unnamed: []string{}}, {ID: 2, Quote: "Kestrel held malicious infected repositories.", Page: "https://news.example/other", Unnamed: c.unnamed}}}
-		st := newState(&res, store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}, []store.Item{it}, nil, nil)
-		m := &model{bridges: func(string) string {
-			return `{"bridges":[{"fact":1,"says":"` + says + `","thing":"Kestrel","is":"malicious infected repositories"}]}`
-		}}
-		bridges, err := Run{Model: m.ask}.between(t.Context(), st, 2, new(Counts))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(bridges) != 1 || bridges[0].Words != c.want {
-			t.Errorf("with a page that never names %q the bridges are %+v, want %q", c.unnamed, bridges, c.want)
+		if want := 1 - len(unnamed); len(why) != want || (c.Lent > 0) != (want == 0) {
+			t.Errorf("%s gave the reasons %+v, %d left out, want %d", name, why, c.Lent, want)
 		}
 	}
 }
@@ -544,27 +107,27 @@ func TestAReasonKeepsWhomItsPageNeverNames(t *testing.T) {
 	}
 }
 
-// A bridge an earlier run kept goes once its page is known to leave out the one
+// A reason an earlier run kept goes once its page is known to leave out the one
 // it gives its words to.
-func TestAnOldBridgeIsHeldToItsPage(t *testing.T) {
+func TestAnOldReasonIsHeldToItsPage(t *testing.T) {
 	t.Parallel()
 	const page, reason = "https://news.example/other", "The operation lasted because victims downloaded infected repositories."
 	it := store.Item{ID: "a", URL: "https://news.example/theft", Title: "Facehawk theft grows", At: day, Text: "The Facehawk theft lasted a year."}
 	st := newState(&store.Research{}, store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}, []store.Item{it}, nil, nil)
 	st.unnamed[page] = []string{"Facehawk"}
 	st.res.Facts = []store.Fact{st.factOf(page, reason)}
-	old := []store.Bridge{{Words: "The Facehawk theft lasted because victims downloaded infected repositories.", Page: page}}
+	old := []store.Bridge{{Words: "The Facehawk theft lasted because victims downloaded infected repositories.", Page: page, Reason: true, Fact: st.res.Facts[0].ID}}
 	if got := st.stillHeld(old); len(got) != 0 {
-		t.Errorf("the old bridge %+v is kept", got)
+		t.Errorf("the old reason %+v is kept", got)
 	}
 	st.note = "Victims downloaded infected repositories."
 	if got := st.stillHeld(old); len(got) != 1 {
-		t.Errorf("an old bridge whose words the note has too is gone")
+		t.Errorf("an old reason whose words the note has too is gone")
 	}
 	st.note = ""
 	st.res.Facts[0].Unnamed = nil
 	if got := st.stillHeld(old); len(got) != 1 {
-		t.Errorf("an old bridge of a page nobody knows that of is gone")
+		t.Errorf("an old reason of a page nobody knows that of is gone")
 	}
 }
 
@@ -582,33 +145,31 @@ func TestAnAnswerFoundLaterKeepsWhomItsPageNeverNames(t *testing.T) {
 	}
 }
 
-// A model that fails as it looks for the bridges ends the run as one that
+// A model that fails as it looks for the reason ends the run as one that
 // fails anywhere else does, with what its turns found.
-func TestAModelThatFailsAtTheBridgesKeepsTheTurns(t *testing.T) {
+func TestAModelThatFailsAtTheReasonKeepsTheTurns(t *testing.T) {
 	t.Parallel()
-	s, items, read := dataServiceStory()
-	m := &model{note: eigenNotes, narrow: keepAll, plan: noPlan}
+	s, items, read, m, _ := eigenReason()
 	broken := errors.New("the model is gone")
 	run := Run{Read: read.read, Questions: []string{"What exactly happened?"}, Model: func(ctx context.Context, a stories.Ask) (string, error) {
-		if a.System == bridgeSystem {
+		if a.System == reasonSystem {
 			return "", broken
 		}
 		return m.ask(ctx, a)
 	}}
 	res, c, err := run.Research(context.Background(), s, items)
-	if !errors.Is(err, broken) || c.Turns == 0 || len(res.Facts) != 3 || res.At.IsZero() {
+	if !errors.Is(err, broken) || c.Turns == 0 || len(res.Facts) != 2 || res.At.IsZero() {
 		t.Errorf("%d turns, %d facts, %v, want the turns kept beside the error", c.Turns, len(res.Facts), err)
 	}
 }
 
-// Why a story happened is its first bridge, in a sentence over the page's
-// own, for news and for a data story alike, and the history of research says
+// Why a story happened is a bridge from the page's sentence to the news, for news and for a data story alike, and the history of research says
 // it in the page's words: "we need, that we find bridges for data stories.
 // But those bridges obviously must be fact-based and true", and "use the
 // research history", the user on 25 December 2026. A sentence in doubt, one
 // that says more than the page or one that names no cause leaves the story
 // with no reason, in its file and in the history.
-func TestTheReasonOfAStoryIsItsFirstBridge(t *testing.T) {
+func TestTheReasonOfAStoryIsWhatAPageSays(t *testing.T) {
 	t.Parallel()
 	const page, reason = "https://news.example/rescue", "Titan Builder earned 2,200 ETH on 18 December because a rescue team paid it to be first."
 	const says = "Fees paid to Titan Builder rose 236 % in a week because a rescue team paid it 2,200 ETH to be first."
@@ -621,29 +182,27 @@ func TestTheReasonOfAStoryIsItsFirstBridge(t *testing.T) {
 		says  string
 		cause string
 		odds  string
-		// kept says the sentence is the story's first bridge, and rest what
-		// the history says beside the reason.
+		// kept says the sentence is held as the story's reason.
 		kept bool
-		rest []store.Step
 		// lost is what the log says became of the page's reason.
 		lost string
 	}{
-		{"news", news, says, "a rescue", "", true, []store.Step{{What: store.StepBridge, Words: bridgeWords}}, ""},
-		{"a data story", finding, says, "a rescue", "", true, nil, ""},
+		{"news", news, says, "a rescue", "", true, ""},
+		{"a data story", finding, says, "a rescue", "", true, ""},
 		// Fraxtal's token is Frax's, and a reason on it may name either.
-		{"by another name", finding, strings.Replace(says, "Titan Builder", "the builder", 1), "a rescue", "", true, nil, ""},
-		{"in doubt", finding, says, "a rescue", "[[0.5,0.5,0,0]]", false, nil, LostDoubted},
-		{"a number no page says", finding, strings.Replace(says, "2,200", "3,300", 1), "a rescue", "", false, nil, LostUnread},
-		{"no cause", finding, says, "", "", false, nil, LostNoCause},
-		{"the news again", finding, "Fees paid to Titan Builder rose 236 % in a week because they reached 236 % more than before.", "a rescue", "", false, nil, LostUnread},
+		{"by another name", finding, strings.Replace(says, "Titan Builder", "the builder", 1), "a rescue", "", true, ""},
+		{"in doubt", finding, says, "a rescue", "[[0.5,0.5,0,0]]", false, LostDoubted},
+		{"a number no page says", finding, strings.Replace(says, "2,200", "3,300", 1), "a rescue", "", false, LostUnread},
+		{"no cause", finding, says, "", "", false, LostNoCause},
+		{"the news again", finding, "Fees paid to Titan Builder rose 236 % in a week because they reached 236 % more than before.", "a rescue", "", false, LostUnread},
 		// The cause may state an amount of money the news does.
-		{"the same amount", news, "Fees paid to Titan Builder reached 2,200 ETH because a rescue team paid it 2,200 ETH.", "a rescue", "", true, []store.Step{{What: store.StepBridge, Words: bridgeWords}}, ""},
+		{"the same amount", news, "Fees paid to Titan Builder reached 2,200 ETH because a rescue team paid it 2,200 ETH.", "a rescue", "", true, ""},
 		// The hack of another week, on a page beside the news of this one.
-		{"other news", news, "A protocol compromise occurred because a rescue team was first.", "a rescue", "", false, []store.Step{{What: store.StepBridge, Words: bridgeWords}}, LostUnread},
+		{"other news", news, "A protocol compromise occurred because a rescue team was first.", "a rescue", "", false, LostUnread},
 		// The headline of a release is often its code name alone.
-		{"a name of its items", store.Item{ID: "n", URL: page, Title: "geth: Earl of Earth", At: day, Text: reason}, "The Titan rescue came first because a team paid 2,200 ETH.", "a rescue", "", true, []store.Step{{What: store.StepBridge, Words: bridgeWords}}, ""},
-		{"no because", finding, "Fees paid to Titan Builder rose 236 % in a week.", "a rescue", "", false, nil, LostUnread},
-		{"none", finding, "", "", "", false, nil, LostNoCause},
+		{"a name of its items", store.Item{ID: "n", URL: page, Title: "geth: Earl of Earth", At: day, Text: reason}, "The Titan rescue came first because a team paid 2,200 ETH.", "a rescue", "", true, ""},
+		{"no because", finding, "Fees paid to Titan Builder rose 236 % in a week.", "a rescue", "", false, LostUnread},
+		{"none", finding, "", "", "", false, LostNoCause},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -693,12 +252,9 @@ func TestTheReasonOfAStoryIsItsFirstBridge(t *testing.T) {
 			if joins := res.Facts[0].Joins == store.JoinsReason; joins != c.kept {
 				t.Errorf("the fact is kept as the reason %v, want %v", joins, c.kept)
 			}
-			steps := append([]store.Step{why}, c.rest...)
-			for i := range steps {
-				steps[i].At = res.At
-			}
-			if !slices.Equal(res.Ran[0].Steps, steps) {
-				t.Errorf("the history says %+v, want %+v", res.Ran[0].Steps, steps)
+			why.At = res.At
+			if !slices.Equal(res.Ran[0].Steps, []store.Step{why}) {
+				t.Errorf("the history says %+v, want %+v", res.Ran[0].Steps, why)
 			}
 		})
 	}
@@ -717,6 +273,58 @@ func TestAReasonTheNoteAsksForIsSaidOnce(t *testing.T) {
 	}
 }
 
+// A reason is held to the words of pages alone. The model writes the core, and
+// what it made up there is no source: the check of the facts was once sure of a
+// loss only the model's own words told.
+func TestAReasonIsHeldToThePagesAlone(t *testing.T) {
+	t.Parallel()
+	s, items, read, m, reason := eigenReason()
+	m.narrow = func(string) string { return `{"core":"EigenDA lost its largest customer.","drop":[],"same":[]}` }
+	var held string
+	run := Run{Read: read.read, Questions: []string{"What exactly happened?"}, Model: func(ctx context.Context, a stories.Ask) (string, error) {
+		if a.System == reasonSystem && a.Choices != nil {
+			held = a.User
+		}
+		return m.ask(ctx, a)
+	}}
+	if _, _, err := run.Research(t.Context(), s, items); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(held, "largest customer") || !strings.Contains(held, reason) {
+		t.Errorf("the reason is held to\n%s\nwant the page's words and not the core", held)
+	}
+}
+
+// A reason no draft may tell, of a page about something else or one that never
+// names whom the story is of, is not said to be found, and its question is open
+// to the next run.
+func TestAReasonNoDraftMayTellIsNotFound(t *testing.T) {
+	t.Parallel()
+	const page = "https://news.example/other"
+	for name, c := range map[string]struct {
+		apart   bool
+		unnamed []string
+		found   bool
+	}{
+		"of the story":              {false, []string{}, true},
+		"of something else":         {true, []string{}, false},
+		"that leaves the story out": {false, []string{"Eigen Labs"}, false},
+	} {
+		st := &state{res: &store.Research{
+			Facts:     []store.Fact{{ID: 1, Quote: "Its customers are too few.", Page: page, Joins: store.JoinsReason, Apart: c.apart, Unnamed: c.unnamed}},
+			Bridges:   []store.Bridge{{Reason: true, Fact: 1, Page: page}},
+			Questions: []store.Question{{ID: 1, Text: reasonWords, Reason: true, State: store.QuestionAnswered, Answer: []int{1}}},
+		}}
+		answerReason(st.res)
+		if got := st.res.Questions[0].State; (got == store.QuestionAnswered) != c.found || (got == store.QuestionUnfound) == c.found {
+			t.Errorf("a reason %s: its question is %s", name, got)
+		}
+		if steps := st.steps(Counts{}); len(steps) != 1 || steps[0].Found != c.found || strings.Contains(steps[0].Answer, "too few") != c.found {
+			t.Errorf("a reason %s: the history says %+v", name, steps)
+		}
+	}
+}
+
 // A look for the reason that goes wrong loses none the file holds, and with
 // none the history says it failed, not that no page says why.
 func TestALookForTheReasonThatFailsLosesNone(t *testing.T) {
@@ -727,7 +335,7 @@ func TestALookForTheReasonThatFailsLosesNone(t *testing.T) {
 	for _, before := range []bool{false, true} {
 		s := store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}
 		if before {
-			s.Research = &store.Research{Facts: []store.Fact{{ID: 1, Quote: "Its customers are too few.", Page: page, Joins: store.JoinsReason}}, Bridges: []store.Bridge{{Words: held, Page: page, Reason: true, Fact: 1}}}
+			s.Research = &store.Research{Facts: []store.Fact{{ID: 1, Quote: "Its customers are too few.", Page: page, Joins: store.JoinsReason, Unnamed: []string{}}}, Bridges: []store.Bridge{{Words: held, Page: page, Reason: true, Fact: 1}}}
 		}
 		m := &model{plan: noPlan, narrow: keepAll, tied: func(string) string { return "too few" },
 			note: func(string) string {
@@ -767,9 +375,7 @@ func TestAReasonBesideAWrongDetailIsToldWithoutIt(t *testing.T) {
 		}
 		got := ""
 		for _, b := range res.Bridges {
-			if b.Reason {
-				got = b.Words
-			}
+			got = b.Words
 		}
 		if got != want || (c.ReasonLost == LostDoubted) != (want == "") {
 			t.Errorf("sure by %s, the reason is %q and lost is %q, want %q", odds, got, c.ReasonLost, want)
@@ -862,10 +468,10 @@ func eigenReason() (store.Story, []store.Item, pages, *model, string) {
 }
 
 // A sentence a page gives as the reason is the story's reason only once the
-// look for the bridges held it. A run that is stopped at that look, or gets
+// look for it held it. A run that is stopped at that look, or gets
 // an answer that does not fit, keeps the sentence as a fact like any other,
 // so no draft reads it as true, and the next run checks it though it finds
-// nothing new and a bridge is there, review of 25 December 2026.
+// nothing new and there is a bridge of an older build, which goes, review of 25 December 2026.
 func TestAReasonNobodyCheckedIsNoReasonAndIsNotLost(t *testing.T) {
 	t.Parallel()
 	for name, stop := range map[string]error{"stopped": context.Canceled, "an answer that does not fit": nil} {
@@ -895,6 +501,9 @@ func TestAReasonNobodyCheckedIsNoReasonAndIsNotLost(t *testing.T) {
 			again, got, err := run.Research(context.Background(), s, items)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if len(again.Bridges) != 1 {
+				t.Errorf("the bridge between two facts stays beside the reason: %+v", again.Bridges)
 			}
 			why, _ := again.Why()
 			if step := again.Ran[1].Steps[0]; got.Facts != 0 || m.asks["tied"] != 1 || why.Quote != reason || !step.Found || step.Answer != reason {
@@ -970,7 +579,7 @@ func TestNoPageIsAskedWhyOnceTheReasonIsKnown(t *testing.T) {
 }
 
 // News of the day a number broke is read whatever it names, and its reason
-// may name nothing, since the look for the bridges ties it to the news. Its
+// may name nothing, since the look for the reason ties it to the news. Its
 // other facts are the story's only where they name it: a list of the day's
 // news that had one line on Starknet told what Aave paid as the story's own,
 // review of 25 December 2026.

@@ -345,7 +345,7 @@ func chainBreakdown(fetch func(string) ([]byte, error), chain string) (page stor
 	var parts []string
 	name := ""
 	asks := []struct{ address, what string }{
-		{fmt.Sprintf(llamaChainFees, key), "Fees paid"},
+		{fmt.Sprintf(llamaChainFees, key), "Fees"},
 		{fmt.Sprintf(llamaChainDexs, key), "Trading volume of the DEXs"},
 	}
 	// The two are asked at once, so research waits for the slower.

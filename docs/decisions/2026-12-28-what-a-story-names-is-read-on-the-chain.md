@@ -78,8 +78,8 @@ it. Only 4 leaves research.
 The fifth, in the layers there are:
 
 ```
-internal/stories/    Research.OnChain before the drafting and the check,
-                     each draft one of its lines
+internal/stories/    Research.OnChain among the sources of the drafting and
+                     the check, its first line one draft's to tell
 internal/research/   Run.OnChain, asked beside the pages, kept for the story
 internal/sources/data/
     named.go         what a story names, read on Ethereum
@@ -104,8 +104,11 @@ internal/sources/data/
   on a page an item leads to says nothing without a coin the story speaks of
   either: an article links more than its news.
 - What the line leaves out stands before it, trades, ETH and the smaller coins,
-  and that a larger sum in the news may be of others beside this address. Two
-  drafts at most are given a line to tell, in turns with the story's own bridges.
+  and that a larger sum in the news may be of others beside this address. It
+  stands among the sources of every draft, and one draft of four is given its
+  first line to tell, the one that tells the best fact, the way one is given what
+  the thing of the story is. So it is beside the news and never in place of it.
+  Where the note asks something the sources answer, every draft tells that.
 - It says nothing of where a hack was. The app reads Ethereum where nothing says
   another chain, so its line must not make a hack one on Ethereum.
 - A fund's buyers are told with their share of its coin on Ethereum, never of the

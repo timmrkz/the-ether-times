@@ -210,7 +210,8 @@ export function history(r: ResearchLine | undefined, live?: Live, now: Date = ne
       if (!landed) row("drafted", at(run.drafted), "Written");
       landed = true;
     };
-    // The bridges answer one question, so it is asked once over them.
+    // A run of before 28 December 2026 may have several bridges between its
+    // facts, and they answer one question, so it is asked once over them.
     let last = "";
     for (const s of run.steps ?? []) {
       if (!landed && !(Date.parse(s.at ?? "") > Date.parse(run.drafted ?? ""))) {

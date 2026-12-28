@@ -11,39 +11,25 @@ import (
 // isKleros is what research found that Kleros is.
 var isKleros = &store.Is{Name: "Kleros", Words: "Kleros is a protocol that settles disputes by jury.", Page: "https://kleros.example", From: store.IsRead}
 
-// One draft says what the thing of its story is, the one of how it works,
-// and only where four bridges do not fill the drafts and none answers Tim's
-// note, which every draft tells. The others share the bridges, so none is lost.
+// One draft says what the thing of its story is, the one of how it works, and
+// only where nothing answers Tim's note, which every draft tells.
 func TestOneDraftSaysWhatTheThingIs(t *testing.T) {
 	t.Parallel()
-	bridge := func(words ...string) (out []store.Bridge) {
-		for _, w := range words {
-			out = append(out, store.Bridge{Words: w})
-		}
-		return out
-	}
 	const says = "Its thing"
 	for _, c := range []struct {
-		name    string
-		angles  int
-		bridges []store.Bridge
-		is      *store.Is
-		want    []string
+		name   string
+		angles int
+		tells  []string
+		is     *store.Is
+		want   []string
 	}{
 		{"alone", 4, nil, isKleros, []string{"", says, "", ""}},
-		{"one bridge", 4, bridge("B1"), isKleros, []string{"B1", says, "B1", "B1"}},
-		{"three bridges", 4, bridge("B1", "B2", "B3"), isKleros, []string{"B1", says, "B2", "B3"}},
-		{"four bridges", 4, bridge("B1", "B2", "B3", "B4"), isKleros, []string{"B1", "B2", "B3", "B4"}},
-		{"eight drafts", 8, bridge("B1", "B2", "B3"), isKleros, []string{"B1", says, "B2", "B3", "one of 1", "one of 3", "one of 4", "one of 1"}},
-		{"answers to his note", 4, bridge("A1"), isKleros, []string{"A1", "A1", "A1", "A1"}},
-		{"nothing found", 4, bridge("B1", "B2"), nil, []string{"B1", "B2", "B1", "B2"}},
+		{"an answer to his note", 4, []string{"A1"}, isKleros, []string{"A1", "A1", "A1", "A1"}},
+		{"eight drafts", 8, []string{"A1", "A2", "A3"}, isKleros, []string{"A1", "A2", "A3", "A1", "one of 2", "one of 3", "one of 1", "one of 2"}},
+		{"nothing found", 4, nil, nil, []string{"", "", "", ""}},
 	} {
-		called := aBridge
-		if c.name == "answers to his note" {
-			called = anAnswer
-		}
 		var got []string
-		for line := range strings.SplitSeq(strings.TrimSpace(anglesList(Angles[:c.angles], c.bridges, called, c.is)), "\n") {
+		for line := range strings.SplitSeq(strings.TrimSpace(anglesList(Angles[:c.angles], c.tells, anAnswer, c.is, "")), "\n") {
 			if !strings.HasPrefix(line, "   ") {
 				got = append(got, "")
 				continue

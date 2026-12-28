@@ -144,7 +144,8 @@ var noThing = []string{"CEX", "Canonical Bridge"}
 // Page is DefiLlama's page of the project.
 func (l Listing) Page() string { return "https://defillama.com/protocol/" + l.Slug }
 
-// Is says what the project is: the kind DefiLlama lists it under and the
+// Is says what the project is, and that it is one, since "lists Midas RWA under
+// RWA" was told as Midas being a real world asset: the kind DefiLlama lists it under and the
 // first sentences of its own account of itself there. A project writes that
 // account itself, and the drafts and the fact check read it as a source, so
 // praises leaves out each sentence that says how good it is. "" for one with
@@ -165,11 +166,11 @@ func (l Listing) Is(praises func(string) bool) string {
 	case says == "" && l.Category == "":
 		return ""
 	case says == "":
-		return "DefiLlama lists " + l.Name + " under " + l.Category + "."
+		return "DefiLlama lists the project " + l.Name + " in its category " + l.Category + "."
 	case l.Category == "":
 		return l.Name + " says of itself: " + says
 	}
-	return "DefiLlama lists " + l.Name + " under " + l.Category + ". It says of itself: " + says
+	return "DefiLlama lists the project " + l.Name + " in its category " + l.Category + ". It says of itself: " + says
 }
 
 // maxAccount is the most letters of a project's own account that are used.

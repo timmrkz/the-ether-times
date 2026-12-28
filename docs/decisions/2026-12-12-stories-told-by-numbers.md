@@ -762,7 +762,16 @@ fell and grew.
 - A finding states no number the app worked out from the site's: not a
   jump's usual week or how many times it, and not the median week of
   the top a week apart is far from. Its share of the top stays, and
-  says it is worked out by the app.
+  says it is worked out by the app. Since 28 December 2026 only a finding
+  about a share tells it, as a sentence of its own that says of what: beside
+  any other, drafts told it as a share of the protocols, not of their fees.
+- On a list of five or fewer, nothing enters the top and no share is told,
+  since 28 December 2026: a venue was new "in the top 10" of a list of two.
+- No fees of DefiLlama's are told as paid, since the same day. It counts as fees
+  what borrowers pay Aave, the staking rewards of Lido and the yield the holders of
+  BUIDL receive. So its titles say "fees on Ethereum" and "Weekly fees of Aave V3",
+  and a finding on a list of fees says what DefiLlama counts for that protocol, in
+  its own words, `llamaCounted`. Of its 714 protocols that day 700 have some.
 - A finding in a chart told its day against a week, 30 days and a year
   before, side by side, whatever its rule. A move now tells the one
   span it was measured over, and a record, a milestone and a year's

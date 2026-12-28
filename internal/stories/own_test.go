@@ -97,6 +97,9 @@ func TestAStoryOfYourOwnIsDraftedFromItsResearch(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	if err := st.AddPages(id, "own-1", []store.ResearchPage{keptPage("https://x.example/post", "Compounding", "Compounding pays 4 % more a year.")}); err != nil {
+		t.Fatal(err)
+	}
 	var asked []string
 	m := &model{drafts: func(a Ask) string {
 		asked = append(asked, a.User)

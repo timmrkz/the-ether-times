@@ -165,6 +165,9 @@ type Run struct {
 	// Pages is what KeepPages was given in the story's earlier runs, see
 	// state.recall.
 	Pages func() []store.ResearchPage
+	// Near picks of the pages kept those the drafts read whole beside the
+	// story's own, see the function Near. nil picks none.
+	Near func(ctx context.Context, pages []store.ResearchPage) ([]string, error)
 	// Day is the day of the story's brief, which its news is old by, as the
 	// app moves it by, zero for now.
 	Day time.Time
@@ -261,21 +264,14 @@ type Counts struct {
 	// Undated is how many texts of the file lost a day no page gave to the
 	// one they gave it to, see state.undated.
 	Undated int
-	// Lent is how many bridges were left out since they gave the story's own
+	// Lent is how many reasons were left out since they gave the story's own
 	// what only a page that never names it says, see stories.Lent.
 	Lent int
-	// Bridges is how many bridges the story has as the run ends, and
-	// BridgesFailed and ReasonFailed say the look for them, or for the
-	// one that says why it happened, went wrong, see findBridges.
-	Bridges       int
-	BridgesFailed bool
-	// BridgesAgain is how many bridges only said the core again, see adding,
-	// AddsFailed that its answer did not read, and BridgesAnother how many
-	// sentences found gave a thing of the news to another, see sure.
-	BridgesAgain   int
-	AddsFailed     bool
-	BridgesAnother int
-	ReasonFailed   bool
+	// ReasonFailed says the look for why the story happened went wrong, see
+	// findReason, and ReasonAnother how many sentences found for it gave a
+	// thing of the news to another, see sure.
+	ReasonFailed  bool
+	ReasonAnother int
 	// ReasonLost says what became of the reasons the pages gave where none
 	// was held, one of the Lost kinds. It is empty where one is held, where
 	// none is left in the file to look at, where the look failed, see
@@ -283,13 +279,17 @@ type Counts struct {
 	// of 25 December 2026 six of eleven stories had lost theirs, and nothing
 	// said where.
 	ReasonLost string
-	// TellFailed says the background and the sides were not written, see
-	// tell.
-	TellFailed bool
+	// MakerFailed says the model's answer to whose work the news is did not
+	// fit, see maker.
+	MakerFailed bool
 	// Apart is how many facts lie on a page about something else. ApartFailed
 	// says the embedding model could not say and Unmeasured that there was
 	// nothing to measure by, see stories.ErrUnmeasured, so all stayed.
-	Apart       int
+	Apart int
+	// Near is how many pages the drafts read whole beside the story's own,
+	// NearFailed that the embedding model gave nothing to pick them by.
+	Near        int
+	NearFailed  bool
 	ApartFailed bool
 	Unmeasured  bool
 	// ShortFailed says a line of the history has no short answer, since the
@@ -339,6 +339,9 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		res = clone(*found)
 	}
 	res.Runs++
+	// Its pages are picked again as it ends, see near. Those there stay until
+	// then.
+	res.NewsPicked = false
 	res.Ran = append(res.Ran, store.Ran{Start: r.now()})
 	st := newState(&res, s, items, questionsOf(r.Questions, s, items), r.Archive.usage)
 	st.learn(r.Learned)
@@ -544,24 +547,20 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	}
 	r.lookAgain(ctx, st, &c, againLast)
 	c.OnChain = st.onChain(onChain)
-	if err := r.tell(ctx, st, &c); err != nil {
+	r.doing(StepSorting, "")
+	if err := r.apart(ctx, st, &c); err != nil {
+		return cut(c, err)
+	}
+	if err := r.maker(ctx, st, &c); err != nil {
 		return cut(c, err)
 	}
 	whole = clone(res)
 	c.Closed += st.end()
-	at, step = trace.Start(ctx, "join the facts")
-	told := slices.DeleteFunc(slices.Clone(res.Facts), res.LeftOut)
-	err := r.findBridges(at, st, &c)
+	at, step = trace.Start(ctx, "find the reason")
+	err := r.findReason(at, st, &c)
 	step.End(err)
 	if err != nil {
 		return cut(c, err)
-	}
-	// Told with a reason on a far page that does not hold any more.
-	if slices.ContainsFunc(told, res.LeftOut) {
-		res.Untold = true
-		if err := r.tell(ctx, st, &c); err != nil {
-			return cut(c, err)
-		}
 	}
 	st.unanswered()
 	if err := r.shorten(ctx, st, &c); err != nil {
@@ -571,10 +570,12 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		return cut(c, err)
 	}
 	r.whatItIs(ctx, st)
+	if err := r.near(ctx, st, &c); err != nil {
+		return cut(c, err)
+	}
 	r.ended(&res, c)
 	ran := &res.Ran[len(res.Ran)-1]
 	ran.Steps = append(ran.Steps, slices.Concat(st.steps(c), st.whenStep())...)
-	c.Bridges = len(res.Bridges)
 	c.Answer = st.soughtAnswer()
 	c.Compared, c.CompareFailed, c.Undated = st.compared, st.compareFailed, st.noDays
 	return res, c, nil
@@ -929,10 +930,9 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 // the news, so what its page says right before it may name the story in
 // its place, see state.tells. One that does not is about other news on the
 // page, whatever the model says: a hack on Solana headed the file of a
-// story on Ethereum. It is kept with its bridge or not at all, as any such
-// fact, and answers nothing. On news of the day a number broke the reason
+// story on Ethereum. It answers nothing. On news of the day a number broke the reason
 // may name nothing, "the rescue team had to outbid it": the look for the
-// bridges ties it to the news or drops it. One whose own words are of other
+// reason ties it to the news or drops it. One whose own words are of other
 // news stays that, see store.Fact.Beside, unless it is held as the reason.
 // A page that says no reason is known gives
 // none, and nothing says so to the drafts, which told it to the readers.
@@ -1104,7 +1104,6 @@ func clone(res store.Research) store.Research {
 	for i := range out.Facts {
 		out.Facts[i].Also = slices.Clone(out.Facts[i].Also)
 	}
-	out.Sides = slices.Clone(res.Sides)
 	out.Bridges = slices.Clone(res.Bridges)
 	out.Questions = slices.Clone(res.Questions)
 	for i := range out.Questions {
@@ -1113,6 +1112,7 @@ func clone(res store.Research) store.Research {
 		out.Questions[i].Subject = slices.Clone(out.Questions[i].Subject)
 	}
 	out.Trail = slices.Clone(res.Trail)
+	out.NewsPages = slices.Clone(res.NewsPages)
 	out.Ran = slices.Clone(res.Ran)
 	for i := range out.Ran {
 		out.Ran[i].Steps = slices.Clone(out.Ran[i].Steps)

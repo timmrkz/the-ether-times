@@ -138,9 +138,9 @@ const headlineEcho = 100
 // of a data story, told, echo only when they share as much from their
 // first number on: before it they all say what the thing is, in the same
 // words, as numbersRule asks, and one was left out for "Goliath AMM, a
-// market maker that". Those of a story with a bridge, tied, echo only when
-// they share as much without their last sentences too: there two may say
-// the same bridge, see joinRule.
+// market maker that". Those that were each given
+// something to tell, tied, echo only when they share as much without their last
+// sentences too: there two may tell the same answer or mover, see anglesList.
 func echoed(d store.Draft, round []store.Draft, told, tied bool) (bool, string) {
 	for _, r := range round {
 		mine, theirs := d.Blurb, r.Blurb

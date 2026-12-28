@@ -1667,9 +1667,9 @@ export interface ResearchRun {
 }
 
 // One thing a run came to that is no page: a question of the note,
-// "answer", why the story happened, "reason", or what joins its facts,
-// "bridge", or the background where it could not be written at once,
-// "background", or the day old news happened, "when", or the fact check of
+// "answer", why the story happened, "reason", or, on a run of before 28
+// December 2026, what joins its facts, "bridge", and the background where it
+// could not be written at once, "background", or the day old news happened, "when", or the fact check of
 // its drafts where it did not end whole, how far it got then in short, or
 // found no source for a sentence that stayed, which is then the answer, "check",
 // or that nobody worth naming moved a number, "story", in words, whether it was found

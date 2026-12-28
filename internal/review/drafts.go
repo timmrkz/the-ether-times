@@ -244,23 +244,18 @@ func (r *Review) Researched(brief, id string, found store.Research, asked bool) 
 	})
 }
 
-// Told keeps the background, the sides and the maker of found on story id
-// of brief, written from the facts research left there as Write began, or
-// what its last run says of them where they could not be. It is
-// no act, and Undo of that Write leaves it: it says only what the facts say.
-// Research that went on or was set aside meanwhile keeps its own.
-func (r *Review) Told(brief, id string, found store.Research) error {
+// Picked keeps on story id of brief the pages its drafts read whole, which
+// Write picked of what a stopped research had read, and the facts it found to be
+// of other matters, see research.Run.Pick. It is no act, and Undo of that Write
+// leaves it. Research that went on or was set aside meanwhile keeps its own.
+func (r *Review) Picked(brief, id string, found store.Research) error {
 	return r.onWork(brief, id, func(b *store.Brief) error {
 		s, err := story(b, id)
 		if err != nil {
 			return err
 		}
 		if now := s.Found(); now != nil && now.Runs == found.Runs && now.Turns == found.Turns {
-			// Its facts are the same ones, marked, see store.Fact.Apart.
-			now.Facts, now.Background, now.Sides, now.Maker, now.Untold = found.Facts, found.Background, found.Sides, found.Maker, found.Untold
-			if n := len(found.Ran); n > 0 && n == len(now.Ran) {
-				now.Ran[n-1].Steps = found.Ran[n-1].Steps
-			}
+			now.Facts, now.NewsPages, now.NewsPicked = found.Facts, found.NewsPages, found.NewsPicked
 		}
 		return nil
 	})

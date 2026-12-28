@@ -357,7 +357,7 @@ func TestAMoveAWalkBringsIsToldWhole(t *testing.T) {
 			}
 			for _, it := range res.Items {
 				known[it.ID] = true
-				moved = moved || strings.HasPrefix(it.Title, "Weekly fees paid to Small up ") && strings.HasSuffix(it.Title, " in a week")
+				moved = moved || strings.HasPrefix(it.Title, "Weekly fees of Small up ") && strings.HasSuffix(it.Title, " in a week")
 			}
 		}
 		if moved != tc.want {

@@ -17,7 +17,7 @@ import (
 // A protocol's chart counts every chain it runs on, and every protocol with
 // one trade on Ethereum is on DefiLlama's list of Ethereum. So "Weekly volume
 // on Ave.ai up 135 % in a week" stood in Queued with 2 % of it on Ethereum
-// and 91 % on BSC, and "Weekly fees paid to Aave V3 down" said nothing of
+// and 91 % on BSC, and "Weekly fees of Aave V3 down" said nothing of
 // Aave V4, which they had gone to. The answer to both is one call more for a
 // finding about to be told: where the number came from, chain by chain, and
 // what the whole project did, whose part the protocol is. See the decision
@@ -270,7 +270,7 @@ func (f Finding) whole(all store.Series, name string) (says, untold string) {
 	}
 	now := amount(all.Values[i], all.Unit)
 	if f.Days == 0 && !f.Up && !f.lowToo(all.Values, i) {
-		// "Weekly fees paid to Aave V3 at its lowest in a year" was, in the
+		// "Weekly fees of Aave V3 at its lowest in a year" was, in the
 		// user's words, "only telling half of the truth": Aave V4 had grown.
 		return "", fmt.Sprintf("%s as a whole, of which it is a part, had %s and is at no such low", name, now)
 	}

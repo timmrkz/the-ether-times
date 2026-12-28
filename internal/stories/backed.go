@@ -160,64 +160,16 @@ func sentencesOfDrafts(drafts []store.Draft) []sentence {
 	return out
 }
 
-// inTheirWords is what research found with only the pages' own words left in
-// it, for the fact check: the core, the background and the sides are the
-// model's retelling, and a check against them passes what they had
-// wrong. A fact from before research kept only quotes gives its quote. Of
-// the questions only Ethereum's share stays, a dashboard's numbers, see
-// noteShare.
-func inTheirWords(res *store.Research) *store.Research {
-	if res == nil {
-		return nil
-	}
-	q := *res
-	q.Core, q.Background, q.Sides, q.Questions = "", "", nil, nil
-	for _, a := range res.Questions {
-		switch {
-		case a.Asked() && a.Share != nil:
-			q.Questions = append(q.Questions, store.Question{Note: true, State: store.QuestionOpen, Share: a.Share, Answer: a.Answer, Beside: a.Beside})
-		case len(a.Answer) > 0 && a.State != store.QuestionUnfound && a.State != store.QuestionDead:
-			// One with an answer says which facts of other news are read,
-			// see given.
-			a.Note = false
-			q.Questions = append(q.Questions, a)
-		}
-	}
-	q.Facts = slices.Clone(res.Facts)
-	for i := range q.Facts {
-		if q.Facts[i].Quote != "" {
-			q.Facts[i].Says = ""
-		}
-	}
-	return &q
-}
-
-// checkSources writes what the story s is checked against into user: its
-// items as the drafting read them, or what its research found in the
-// pages' own words and then its items, the pages Tim's note links to and
-// his note. It gives what gives way when the ask is too big for the model
-// as it is loaded, see fit: the items beside a research, the pages, and
-// then what numbersText lets give way. Never the
-// rest of the sources, the note or the sentences.
+// checkSources writes what the story s is checked against into user: just what
+// it was drafted from, see sourcesText, then the pages the user's note links to
+// and the note. The questions of the note are the model's words, so the answers
+// stand without them. It gives what gives way when the ask is too big for the
+// model as it is loaded, see fit: the pages of the note, and then what
+// sourcesText lets give way. Never the rest of the sources, the note or the
+// sentences.
 func checkSources(user *strings.Builder, s store.Story, items map[string]store.Item, names map[int64]Source, note string, pages []store.Linked) []yield {
-	s.Research = inTheirWords(s.Research)
-	var numbersRead []yield
-	var itemsRead yield
-	if s.Own() {
-		user.WriteString(ownText(s, items, names, "Tim wrote this story himself. It has no items: its sources are his note and the pages it links to.\n"))
-	} else {
-		text, rest := sourcesText(s, items, names)
-		numbersRead = rest
-		user.WriteString(text)
-		// Research keeps the facts it needs of the items, and its core, left
-		// out here, has others from them. Without the items the check of 22
-		// December 2026's largest Genesis creditor took out that they still
-		// hold 72,535 ETH, which the item says.
-		if ResearchFile(s.Found()) != "" && !DataStory(s, items) {
-			itemsRead = yield{text: "\nThe story's items, whose words are as good:\n\n" + storyText(s, items, names, reach{item: drafted(len(s.Told())).item, linked: linkedWords})}
-			user.WriteString(itemsRead.text)
-		}
-	}
+	text, rest := sourcesText(s, items, names, false)
+	user.WriteString(text)
 	var pagesRead yield
 	if len(pages) > 0 {
 		var read strings.Builder
@@ -235,7 +187,7 @@ func checkSources(user *strings.Builder, s store.Story, items map[string]store.I
 	if note = oneLine(note); note != "" {
 		user.WriteString("\nTim's note, whose facts are as good as the items': " + cut(note, noteMost) + "\n")
 	}
-	return append([]yield{itemsRead, pagesRead}, numbersRead...)
+	return append([]yield{pagesRead}, rest...)
 }
 
 // headlineHead is what stands before a headline among the sentences.
@@ -813,11 +765,13 @@ func (e *Editor) Words(id, story string) (WordsCheck, bool, error) {
 	if at < 0 || b.Stories[at].HandEdit == nil || Empty(b.Stories[at]) {
 		return WordsCheck{}, false, nil
 	}
-	w := WordsCheck{story: b.Stories[at]}
+	items := Items(&b)
+	w := WordsCheck{}
+	w.story, items = whole(b.Stories[at], items, e.Store.PagesOf(story), nil)
 	if w.mine = typedSentences(w.story); len(w.mine) == 0 {
 		return WordsCheck{}, false, nil
 	}
-	w.in = reading{items: Items(&b), names: e.sourceNames(), tags: e.tags()}
+	w.in = reading{items: items, names: e.sourceNames(), tags: e.tags()}
 	a := w.check(nil).lookAsk()
 	w.Key = fingerprint(story, a.System, a.User)
 	return w, true, nil
