@@ -49,7 +49,7 @@ describe("the memory in the Laboratory", () => {
     const link = (said: MemoryLink["said"], question: string): MemoryLink => ({ new: at("bridge"), old: at("vote"), question, raised: { words: "" }, answer: { words: "" }, by: "question", foreseen: true, said });
     const links = [link("apart", "Who pays?"), link("one", "Does it pass?")];
     expect(sorted(links, linkColumns, { key: "said", down: false }).map((l) => l.said)).toEqual(["apart", "one"]);
-    expect(shownLinks(links, 'came:"goes on"').map((l) => l.question)).toEqual(["Does it pass?"]);
+    expect(shownLinks(links, "answer:yes").map((l) => l.question)).toEqual(["Does it pass?"]);
     expect(shownLinks(links, "bridge").length).toBe(2);
     expect(shownLinks(links, "who").length).toBe(1);
     const open = [{ story: at("vote"), question: "Does it pass?", fact: { words: "" }, yours: false, answered: at("bridge") }];

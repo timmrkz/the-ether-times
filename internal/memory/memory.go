@@ -432,7 +432,7 @@ func Shows(st *store.Store) (Picture, error) {
 			continue
 		}
 		said, r := t.saidOf(l), cmp.Or(l.Claimed(), &Reading{})
-		link := Link{New: newer, Old: older, Question: r.Question, Raised: r.Raised, Answer: r.Answer, By: l.By, Foreseen: r.Open > 0, Said: said}
+		link := Link{New: newer, Old: older, Question: r.Question, Raised: shownFact(r.Raised), Answer: shownFact(r.Answer), By: l.By, Foreseen: r.Open > 0, Said: said}
 		switch {
 		case said != store.SaidNothing:
 			p.Links = append(p.Links, link)
@@ -473,6 +473,13 @@ func Shows(st *store.Store) (Picture, error) {
 	return p, nil
 }
 
+// shownFact is f as the page shows it, also one kept before its links were left
+// out.
+func shownFact(f Fact) Fact {
+	f.Words = oneLine(f.Words, factRunes)
+	return f
+}
+
 // differs says one way takes the pair for a link and the other does not, a pair
 // a way never looked at being none it takes for one.
 func (l Look) differs() bool { return l.With().Goes() != l.Alone.Goes() }
@@ -480,9 +487,10 @@ func (l Look) differs() bool { return l.With().Goes() != l.Alone.Goes() }
 // errNoAnswer is an answer of the language model that says nothing usable.
 var errNoAnswer = errors.New("the language model's answer did not fit")
 
-// oneLine is text on one line, at most most letters of it.
+// oneLine is text on one line without its links, which say nothing to a reader,
+// at most most letters of it.
 func oneLine(text string, most int) string {
-	text = strings.Join(strings.Fields(text), " ")
+	text = strings.Join(slices.DeleteFunc(strings.Fields(text), func(w string) bool { return strings.Contains(w, "://") }), " ")
 	if r := []rune(text); len(r) > most {
 		return strings.TrimSpace(string(r[:most-1])) + "…"
 	}

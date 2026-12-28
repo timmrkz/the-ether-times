@@ -5,7 +5,7 @@
 
 import type { Memory, MemoryLeft, MemoryLink, Said } from "./api";
 import { about, type LabView } from "./laboratory";
-import { asked, says, type Values } from "./narrow";
+import { asked as askedFor, says, type Values } from "./narrow";
 import type { Column } from "./table";
 
 export type MemoryTab = "answer" | "links" | "open";
@@ -74,20 +74,23 @@ export function countsSaid(m: Memory): string[] {
   ];
 }
 
-export const saidOf = (said: Said): string => (said === "one" ? "Goes on" : "Another matter");
+// What the page asks of a pair, whose answers are Yes and No.
+export const asked = "Is the later story the next chapter of the earlier one?";
+
+export const saidOf = (said: Said): string => (said === "one" ? "Yes" : "No");
 
 export const keyOfLink = (l: MemoryLink): string => `${l.new.story}/${l.old.story}`;
 export const keyOfLeft = (q: MemoryLeft): string => `${q.story.story}/${q.question}`;
 
-const values: Values<MemoryLink> = { came: (l) => saidOf(l.said) };
+const values: Values<MemoryLink> = { answer: (l) => saidOf(l.said) };
 
 // The rows of the two lists a search shows.
 export function shownLinks(links: MemoryLink[], typed: string): MemoryLink[] {
-  const want = asked(typed);
+  const want = askedFor(typed);
   return links.filter((l) => says(want, values, l) && [l.question, l.new.headline, l.old.headline].some((w) => w.toLowerCase().includes(want.words)));
 }
 export function shownLeft(open: MemoryLeft[], typed: string): MemoryLeft[] {
-  const want = asked(typed);
+  const want = askedFor(typed);
   return open.filter((q) => says(want, {}, q) && [q.question, q.story.headline, q.answered?.headline ?? ""].some((w) => w.toLowerCase().includes(want.words)));
 }
 
@@ -95,7 +98,7 @@ export const linkColumns: Column<MemoryLink>[] = [
   { key: "question", label: "Question", share: 34, least: 12, words: (l) => l.question },
   { key: "new", label: "Answered by", share: 27, least: 10, words: (l) => l.new.headline },
   { key: "old", label: "Raised by", share: 27, least: 10, words: (l) => l.old.headline },
-  { key: "said", label: "You said", share: 12, fit: true, words: (l) => saidOf(l.said) },
+  { key: "said", label: "Next chapter", share: 12, fit: true, words: (l) => saidOf(l.said) },
 ];
 
 export const leftColumns: Column<MemoryLeft>[] = [

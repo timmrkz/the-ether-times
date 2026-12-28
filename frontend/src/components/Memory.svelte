@@ -6,7 +6,7 @@
   // app read a pair, since the answers are what proves it.
   // See docs/decisions/2026-12-28-a-memory-of-questions.md.
   import type { MemoryLink } from "../lib/api";
-  import { countsSaid, keyOfLeft, keyOfLink, leftColumns, linkColumns, proofSaid, saidOf, shownLeft, shownLinks, type MemoryTab } from "../lib/memory";
+  import { asked, countsSaid, keyOfLeft, keyOfLink, leftColumns, linkColumns, proofSaid, saidOf, shownLeft, shownLinks, type MemoryTab } from "../lib/memory";
   import { memory } from "../lib/memory.svelte";
   import { dayOfBrief } from "../lib/research";
   import { Sorting } from "../lib/sorting.svelte";
@@ -24,9 +24,9 @@
   const open = new Sorting("memory open", { key: "day", down: true });
 </script>
 
-{#snippet end(of: MemoryLink["new"], fact: MemoryLink["raised"])}
+{#snippet end(which: string, of: MemoryLink["new"], fact: MemoryLink["raised"])}
   <div class="end">
-    <span class="day num muted">{dayOfBrief(of.brief)}</span>
+    <span class="num muted">{which}, {dayOfBrief(of.brief)}</span>
     <h2>{of.headline}</h2>
     {#if fact.words}<p class="muted">{fact.words}</p>{/if}
   </div>
@@ -38,19 +38,22 @@
          next, however long its words are. -->
     {#if pair || memory.answered.length}
       <div class="says">
+        <!-- The one question on the page, which the two buttons answer, as the
+             user asked on 28 December 2026. The question the app found between
+             the two stories is not said here: it read as the one to answer,
+             and it leans towards Yes. -->
+        <h1>{pair ? asked : ""}</h1>
         <button disabled={memory.answered.length === 0} onclick={() => memory.undo()}>Undo</button>
-        <span class="room"></span>
         {#if pair}
-          <button onclick={() => void memory.say(pair, "apart")}>Another matter</button>
-          <button class="primary" onclick={() => void memory.say(pair, "one")}>Goes on</button>
+          <button onclick={() => void memory.say(pair, "apart")}>{saidOf("apart")}</button>
+          <button onclick={() => void memory.say(pair, "one")}>{saidOf("one")}</button>
         {/if}
       </div>
     {/if}
     {#if pair}
       <article class="pair" aria-label="A pair to answer" data-private>
-        {@render end(pair.old, pair.raised)}
-        <p class="question">{pair.question}</p>
-        {@render end(pair.new, pair.answer)}
+        {@render end("Earlier", pair.old, pair.raised)}
+        {@render end("Later", pair.new, pair.answer)}
       </article>
     {:else}
       <Empty head="No pair to answer" line={now.begun ? "New ones come as your briefs tell more stories." : "Press Grow, and the pairs it finds come here."} />
@@ -77,13 +80,13 @@
           <td class="name"><span class="two" data-private>{l.question || "—"}</span></td>
           <td class="muted"><span class="two" data-private>{l.new.headline}</span></td>
           <td class="muted"><span class="two" data-private>{l.old.headline}</span></td>
-          <td class="muted"><ValuePill of="came" value={saidOf(l.said)} bind:typed /></td>
+          <td class="muted"><ValuePill of="answer" value={saidOf(l.said)} bind:typed /></td>
         {/snippet}
         {#snippet acts(l)}
           {#if l.said === "one"}
-            <button class="quiet danger bin" data-log="Another matter" aria-label="Another matter" onclick={() => void memory.say(l, "apart")}><Icon name="trash" /></button>
+            <button class="quiet danger bin" data-log="Change to No" aria-label="Change to No" onclick={() => void memory.say(l, "apart")}><Icon name="trash" /></button>
           {:else}
-            <button class="quiet bin" data-log="Goes on" aria-label="Goes on" onclick={() => void memory.say(l, "one")}><Icon name="check" /></button>
+            <button class="quiet bin" data-log="Change to Yes" aria-label="Change to Yes" onclick={() => void memory.say(l, "one")}><Icon name="check" /></button>
           {/if}
         {/snippet}
       </Table>
@@ -146,21 +149,17 @@
     font-weight: 600;
   }
 
-  /* What joins the two, set apart by a line on its left alone. */
-  .question {
-    padding: 4px 0 4px 14px;
-    border-left: 2px solid var(--line);
-    font-size: var(--size-l);
-  }
-
   .says {
     flex: none;
     display: flex;
+    align-items: center;
     gap: var(--gap);
   }
 
-  .room {
+  h1 {
     flex: 1;
+    font-size: var(--size-l);
+    font-weight: 600;
   }
 
   .two {

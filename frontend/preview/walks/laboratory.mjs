@@ -93,27 +93,28 @@ try {
   await button("Growing").waitFor();
   await model("release");
   const pair = here.getByRole("article", { name: "A pair to answer" });
-  await pair.getByText("How does the vote on the bridge end?").waitFor();
+  await pair.waitFor();
   const told = await pair.innerText();
-  expect(/A lender votes on its bridge[\s\S]*How does the vote on the bridge end\?[\s\S]*The lender closes its bridge/.test(told), `the pair says ${JSON.stringify(told)}`);
+  expect(/A lender votes on its bridge[\s\S]*The lender closes its bridge/.test(told) && !told.includes("?"), `the pair says ${JSON.stringify(told)}`);
   await here.getByText("Every story is read, and it goes on after each research").waitFor();
 
   say("An answer counts at once, Undo takes it back, and its row turns it round");
-  await button("Goes on").click();
+  await here.getByText("Is the later story the next chapter of the earlier one?").waitFor();
+  await button("Yes").click();
   await here.getByText("1 pair answered").waitFor();
   await here.getByText("No pair to answer").waitFor();
   await button("Undo").click();
   await pair.waitFor();
   await here.getByText("1 pair answered").waitFor({ state: "detached" });
-  await button("Goes on").click();
+  await button("Yes").click();
   await button("Answered 1").click();
   const row = here.locator("tbody tr", { hasText: "The lender closes its bridge" });
-  await row.getByText("Goes on", { exact: true }).waitFor();
+  await row.getByText("Yes", { exact: true }).waitFor();
   await row.hover();
-  await row.getByLabel("Another matter").click();
-  await row.getByText("Another matter", { exact: true }).waitFor();
-  await row.getByLabel("Goes on").click();
-  await row.getByText("Goes on", { exact: true }).waitFor();
+  await row.getByLabel("Change to No").click();
+  await row.getByText("No", { exact: true }).waitFor();
+  await row.getByLabel("Change to Yes").click();
+  await row.getByText("Yes", { exact: true }).waitFor();
 
   say("Stop growing keeps what it read and lets no research begin it again");
   await button("Stop growing").click();

@@ -59,7 +59,7 @@ func (w *world) day(headlines ...string) string {
 	if err := w.Store.UpdateBrief(b.ID, func(b *store.Brief) error {
 		for _, h := range headlines {
 			id := idOf(h)
-			b.Items = append(b.Items, store.Item{ID: "i-" + id, URL: "https://x.com/a/status/" + id, Text: h + ", as its team wrote today."})
+			b.Items = append(b.Items, store.Item{ID: "i-" + id, URL: "https://x.com/a/status/" + id, Text: h + ", as its team wrote https://t.co/2f0gsFGRfH today."})
 			b.Stories = append(b.Stories, store.Story{ID: id, Items: []string{"i-" + id}, State: store.StateBrief, Drafts: []store.Draft{{Headline: h, Blurb: "A blurb."}}})
 			b.Order = append(b.Order, id)
 		}

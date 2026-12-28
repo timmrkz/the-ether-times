@@ -152,8 +152,9 @@ second, since a memory should get better as it grows, and how often a pair found
 likeness, by a link and by an open question went on.
 
 What this cannot see: a pair neither way took for a link is never shown, so what both
-miss is seen only where the user connects two stories on Today. And each pair is shown
-with the question that would join it, which leans towards Goes on for both ways alike.
+miss is seen only where the user connects two stories on Today. A pair to answer
+is shown without the question the app found between its stories, which would lean
+towards Yes and read as the question to answer.
 
 This says whether the memory reads the news better for being used. Whether drafts
 get better by it is the next question, and it is asked only once this one is
