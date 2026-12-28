@@ -486,9 +486,15 @@ try {
 
   say("P goes to the page of the story typed into, whose card holds the words as his own, P comes back to the email scrolled to where it was, and Z takes the typing back in the email as one act");
   await page.setViewportSize({ width: 1280, height: 420 });
+  // The email is scrolled once its frame is low enough for it, and P is
+  // pressed once the app has heard where to. Either one skipped leaves the
+  // email at its top for good, issue 602.
+  await mailShows(() => document.documentElement.scrollHeight - innerHeight >= 60);
+  await page.evaluate(() => {
+    window.__scrolled = new Promise((done) => addEventListener("message", (e) => e.data?.kind === "ethertimes-scroll" && e.data.top === 60 && done()));
+  });
   await (await mail()).evaluate(() => scrollTo(0, 60));
-  await mailShows(() => scrollY === 60);
-  await settled();
+  await page.evaluate(() => window.__scrolled);
   await press("p");
   await until((h) => document.querySelector(".pane .card.on .headline")?.textContent === h, `${secondWas}, more`);
   expect(await page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent.endsWith(" Typed here.")), "the card does not hold the blurb typed in the email");
@@ -1938,6 +1944,12 @@ try {
     }))
     .catch((e) => String(e));
   console.error(`walk: the page showed ${JSON.stringify(shown)}`);
+  // The email's frame, whose words and place the page itself does not have.
+  const frame = page.frames().find((f) => f !== page.mainFrame());
+  const inFrame = await frame
+    ?.evaluate(() => ({ fields: document.querySelectorAll("[data-field]").length, tall: document.documentElement.scrollHeight, room: innerHeight, scrolled: scrollY, opened: document.documentElement.dataset.top }))
+    .catch((e) => String(e));
+  console.error(`walk: the email's frame showed ${JSON.stringify(inFrame ?? null)}`);
   if (errors.length > 0) console.error(`walk: the page threw: ${errors.join("; ")}`);
   const shot = join(tmpdir(), "brief-walk-failed.png");
   await page.screenshot({ path: shot }).then(() => console.error(`walk: the page is in ${shot}`), () => {});
