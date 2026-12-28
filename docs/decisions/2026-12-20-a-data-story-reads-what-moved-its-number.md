@@ -280,7 +280,8 @@ Design 4.
     send often, and so is a title that tells no change, like a record.
   - What fell is told beside what rose, and a share is of all that rose or
     of all that fell. The first build gave shares of the change between
-    the two, and four contracts of Ink made 203 % of it.
+    the two, and four contracts of Ink made 203 % of it. That was turned
+    round on 28 December, see the last part.
   - None in the blocks read is said as that, never as none. A trade is one
     only by the whole name of its event. Why somebody sent what they sent
     is never guessed.
@@ -397,3 +398,65 @@ in it.
   0xde36…e537 "drives ZKsync Era growth", though its own draft said 12 %. The
   angle had asked for the name in the headline. So it asks for it there only
   where who is told made at least half of the change, `madePart`.
+
+## Later: from the hour it began
+
+On 28 December 2026 the user said: "let's figure out creative ways on finding
+out why data changes on chain." Two weeks held against each other hide who
+moved a number, since the days before it moved are in both.
+
+- It is `senders` with other times, no second reader. `jumpIn`, in `hour.go`,
+  finds the hour a chain's transactions jumped, in the answer of growthepie the
+  course is read from, which has each hour of the last 14 days. The chain is
+  read from that hour to the end of the finding's days, against as long before
+  it at the same hours of the day. Active addresses, and the chains growthepie
+  gives no hours of, Gnosis Chain, Shape, Abstract and BOB, are read by their
+  days as before.
+- The first build read the 6 hours of the jump alone, and was wrong: of Ink's
+  rise it named two contracts with 38 % of those hours, which were gone the next
+  day and made 3 % of the rise. The review of the pull request found it. So a
+  share is always of the whole time.
+- A jump is 6 hours with 1.3 times the hours before them and the same hours the
+  day before, since every chain has busy hours, and what came of it up to the end
+  of the finding is half of the finding's change, or the days say more.
+- The accounts that surely sent more are told together where they are 30 or fewer
+  and made a third of the change, `fewOf` in `appeared.go`. No one of them has to
+  be large: 28 accounts made nearly all of Fraxtal's rise of 22 December, and 24
+  of them sent their first transaction since. That a handful of new accounts is
+  behind a record is a fact a reader can use, whatever they are called.
+- What an account sent is the chain's own count of it, `exactly`, before and
+  after, where the node keeps it. A sample gave one of Linea 4,200 transactions
+  and it sent 7,642.
+- A share is of what the number itself moved by, as growthepie counted it, no
+  longer of all that rose. The few blocks read catch other accounts each time, so
+  thousands count as risen and as many as fallen, and 17 accounts of Ink that made
+  88 % of its rise were told with 53 %. One that made more than all of it is told
+  beside how much the whole chain rose, never with a number over 100 %.
+- Each contract and account told is asked about once more, `seenOf`: whether it
+  was there as the rise began and a day, a week and 30 days before, told as a
+  date, "made on 22 December or later", and what came of up to 60 of its
+  transactions. That is known of a contract whatever it is called, so one with
+  no name is worth telling from 15 % of a change once its age is known, those of
+  one date together, and from a third where only its transactions say something.
+  An account handed to a contract, EIP-7702, is no contract.
+- In the user's Laboratory run of 28 December every one of the 15 drafts said who
+  made the change, and two said something false. "Single account drives ZKsync
+  Era growth" was of one with 19 % of it, so one of the few is told with them and
+  has a line of its own only from half of the change. "2.3 million transactions
+  went to the contract since 17 December" took the day the contract was made for
+  the one the calls began, so that day is a sentence of its own.
+  Tried again on those two moves, twice, all 16 drafts say who and none says
+  either of these. One says that the accounts of OP Mainnet "sent most of this
+  volume", which was 5.6 of 17.9 million.
+- What a contract is for, and why anybody called it, is not said. Nor is a number
+  that is no count of transactions or accounts read this way: none of the five
+  data stories of 28 December was, they were fees and a token's market cap.
+- Tried on 12 chains from the cloud, 3 runs each, on moves of 18 to 27 December:
+  Ink, Fraxtal and OP Mainnet name somebody and did not before, Linea and ZKsync
+  Era did before too, and 7 name nobody. It took as long as before, with 8 % more
+  questions to the nodes. What contracts were called is still from a sample:
+  against 200 to 1,000 other blocks of the same days 3 of 4 were within 10 %, and
+  one of Ink was told with 3.7 million calls where they gave 3.1 million.
+- The nodes of Ethereum, Arbitrum and Robinhood Chain keep nothing that old, so
+  there it says no age and counts by the sample.
+- Not in it yet: which coin the calls were after, and the news of that coin.

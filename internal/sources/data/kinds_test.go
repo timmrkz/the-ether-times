@@ -106,12 +106,13 @@ func TestOnlyTheDEXsThatMadeTheChangeAreNamed(t *testing.T) {
 		want  []string
 		says  string
 	}{
-		{"one", []float64{-10, 30, 5}, []string{"DEX 1"}, "DEX 1 made nearly all of the rise."},
+		{"one", []float64{-10, 30, 5}, []string{"DEX 1"}, "DEX 1 made more than the whole rise."},
+		{"nearly all", []float64{19, 1}, []string{"DEX 0"}, "DEX 0 made nearly all of the rise."},
 		{"two of many", []float64{10, 10, 12, 1, 1}, []string{"DEX 2", "DEX 0"}, "DEX 2 made about 35 % of the rise, with $784 in the 7 days to 23 December 2026, against $700 in the 7 days before.\nDEX 0 made about 29 % of the rise, "},
 		{"most of it", []float64{20, 10}, []string{"DEX 0"}, "DEX 0 made about 67 % of the rise, with "},
 		{"spread over many", []float64{10, 10, 10, 10, 10, 10, 10, 10}, nil, ""},
-		{"one against it moved more", []float64{-30, 25, 25}, []string{"DEX 1"}, "DEX 1 made nearly all of the rise."},
-		{"a fall", []float64{-30, 10}, []string{"DEX 0"}, "DEX 0 made nearly all of the fall."},
+		{"one against it moved more", []float64{-30, 25, 25}, []string{"DEX 1"}, "DEX 1 made more than the whole rise."},
+		{"a fall", []float64{-30, 10}, []string{"DEX 0"}, "DEX 0 made more than the whole fall."},
 	} {
 		var of []row
 		var days []store.Series
