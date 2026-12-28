@@ -158,12 +158,12 @@ func dexsMade(of []row, days []store.Series, sum store.Series, at time.Time, ove
 		if share < nearlyAll {
 			s += fmt.Sprintf(", with %s in the 7 days to %s, against %s in the 7 days %s", amount(m.now, USD), longDay(at, 0), amount(m.before, USD), earlier(at, over))
 		}
-		s += "."
 		if c.Shape == CourseDay {
 			if k := int(c.Day.Sub(days[m.i].First) / (24 * time.Hour)); k >= 0 && k < len(days[m.i].Values) && 2*days[m.i].Values[k] >= m.now {
-				s += fmt.Sprintf(" %s of its volume was on one day, %s.", amount(days[m.i].Values[k], USD), longDay(c.Day, 0))
+				s += fmt.Sprintf(", with %s of its volume on one day, %s", amount(days[m.i].Values[k], USD), longDay(c.Day, 0))
 			}
 		}
+		s += "."
 		said = append(said, s)
 	}
 	if len(said) == 0 || sofar < kindMade*math.Abs(change) {

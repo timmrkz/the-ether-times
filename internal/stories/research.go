@@ -583,13 +583,13 @@ func courseText(s store.Story) string {
 // 30 of all the facts went to the drafts.
 func whoText(s store.Story) string {
 	if found := s.Found(); found != nil && found.Who != "" {
-		return "Who was behind the change of the number and how much of it they made, worked out by the app from the source of the number itself. The counts are as sure as that. What a contract is called is what somebody named it. Addresses are cut short:\n" + found.Who + "\n\n"
+		return "Who was behind the change of the number and how much of it they made, worked out by the app from the source of the number itself. A count with about is worked out from a part of the blocks. What a contract is called is what somebody named it. Addresses are cut short:\n" + found.Who + "\n\n"
 	}
 	return ""
 }
 
 // movers is whoText as bridges, one for each who moved the number, so a draft
-// is given one to tell in the part of its blurb kept for that, see joinRule.
+// is given one to tell, see moverRule.
 func movers(s store.Story) []store.Bridge {
 	found := s.Found()
 	if found == nil || found.Who == "" {
@@ -602,11 +602,11 @@ func movers(s store.Story) []store.Bridge {
 	return out
 }
 
-// whoRule is what the drafting of a data story is told where whoText says who
-// moved its number, as the user asked on 27 December 2026: a number alone
+// whoRule is how the drafts of a data story name who moved its number, see
+// moverRule, as the user asked on 27 December 2026: a number alone
 // means nothing. Why they did it is told only where a source says so.
-const whoRule = "Every draft names who was behind the change, as given above: the name, or the address cut short exactly as it stands there, with what it did and how much of the change it made. Who made a part of it is told as that, never as what caused or drove the whole. " +
-	"What says about says about in the draft too. Why they did it is told only where a source's own words say so.\n"
+const whoRule = "Every draft names who was behind the change: the name, or the address cut short exactly as it stands there, with what it did and how much of the change it made. Who made a part of it is told as that, never as what caused or drove the whole. " +
+	"What says about says about in the draft too. Why they did it is told only where a source's own words say so"
 
 // NoStoryYet says research on s, a story told from numbers alone, looked for
 // who moved its number and found nobody worth naming, and no page says why it

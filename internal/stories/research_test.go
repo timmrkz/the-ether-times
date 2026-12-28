@@ -384,8 +384,8 @@ func TestADraftIsWrittenFromWhoMovedTheNumber(t *testing.T) {
 	}
 }
 
-// Each draft of a number has one who moved it to tell, in the part of its blurb
-// kept for that, beside the reason and what answers the note. What the thing is
+// Each draft of a number has one who moved it to tell, once, in a blurb of one
+// piece, beside the reason and what answers the note. What the thing is
 // and any other bridge leave it the place, and no angle asks for a record. Told
 // in words alone, half the drafts of the user's test of 28 December 2026 named
 // nobody.
@@ -403,12 +403,12 @@ func TestEachDraftIsGivenOneWhoMovedTheNumber(t *testing.T) {
 		research store.Research
 		note     string
 		tells    []string
-		answers  bool
+		called   string
 	}{
-		"two":                {store.Research{}, "", []string{first, second}, false},
-		"in place of others": {store.Research{Bridges: []store.Bridge{other}, Is: is}, "", []string{first, second}, false},
-		"beside the reason":  {store.Research{Bridges: []store.Bridge{reason, other}}, "", []string{reason.Words, first, second}, false},
-		"beside an answer":   {store.Research{Note: note, Questions: asked}, note, []string{facts[0].Quote, first, second}, true},
+		"two":                {store.Research{}, "", []string{first, second}, aMover},
+		"in place of others": {store.Research{Bridges: []store.Bridge{other}, Is: is}, "", []string{first, second}, aMover},
+		"beside the reason":  {store.Research{Bridges: []store.Bridge{reason, other}}, "", []string{reason.Words, first, second}, aMover},
+		"beside an answer":   {store.Research{Note: note, Questions: asked}, note, []string{facts[0].Quote, first, second}, anAnswer},
 	} {
 		c.research.Who, c.research.Facts = first+"\n"+second, facts
 		s := store.Story{ID: "d", Items: []string{"f"}, Headline: items["f"].Title, Note: c.note, Research: &c.research}
@@ -423,7 +423,7 @@ func TestEachDraftIsGivenOneWhoMovedTheNumber(t *testing.T) {
 				t.Errorf("%s asks for the number against itself: %s", a.Key, a.Says)
 			}
 		}
-		if want := anglesAsked(angles, 50, tells, c.answers, nil); !strings.Contains(ask.User, want) || strings.Contains(ask.Schema, `"joined"`) == c.answers {
+		if want := anglesAsked(angles, 50, tells, c.called, nil); !strings.Contains(ask.User, want) || strings.Contains(ask.Schema, `"joined"`) || strings.Count(ask.User, whoRule) != 1 {
 			t.Errorf("%s: the drafts are asked\n%s\nwant\n%s", name, ask.User, want)
 		}
 	}
@@ -640,7 +640,11 @@ func TestWhatAnswersTheNoteIsReadFirstAndToldByEveryDraft(t *testing.T) {
 			if kind == "finding" {
 				angles = forNumbers(angles, false)
 			}
-			if want := anglesAsked(angles, 50, tells, c.answers, nil); !strings.Contains(ask.User, want) || strings.Contains(ask.Schema, `"joined"`) != (!c.answers && !c.none) {
+			called := aBridge
+			if c.answers {
+				called = anAnswer
+			}
+			if want := anglesAsked(angles, 50, tells, called, nil); !strings.Contains(ask.User, want) || strings.Contains(ask.Schema, `"joined"`) != (!c.answers && !c.none) {
 				t.Errorf("%s, %s: the drafts are asked\n%s\nwant every one to tell one of\n%s", name, kind, ask.User, want)
 			}
 			if strings.Contains(ask.User, "Not found") {

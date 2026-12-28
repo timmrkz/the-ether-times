@@ -142,6 +142,8 @@ func serveChain(t testing.TB, c madeUp) *apis {
 			return 0, `{"compilation":{"name":"ScanVault"}}`, true
 		case strings.HasPrefix(address, "https://sourcify.dev/server/v2/contract/252/"+account("b", 4)):
 			return 0, `{"compilation":{"name":"ERC1967Proxy"}}`, true
+		case strings.HasPrefix(address, "https://sourcify.dev/server/v2/contract/252/"+account("b", 7)):
+			return 0, `{"compilation":{"name":"ERC1967Proxy"},"proxyResolution":{"isProxy":true,"implementations":[{"name":"ScanPool"}]}}`, true
 		case address == growthepieLabels:
 			return 0, `{"data":{"types":["address","chain_id","name","owner_project_clear","usage_category"],"data":[["` + account("b", 5) + `","eip155:252","Night Market","Lantern","nft_marketplace"],["` + account("b", 6) + `","eip155:252","Buy now at https://a.example","",""]]}}`, true
 		}
@@ -282,38 +284,53 @@ func TestWhoMovedANumberIsSaidForTheDrafts(t *testing.T) {
 			}
 			return txs
 		}), "", []string{
-			"The account 0xa000…0001 sent about 300k transactions, against none in the earlier blocks read, about 40 % of the rise, a part of it, by a sample of Fraxtal's blocks from 11 December to 17 December 2026. ",
-			"In the blocks read 100 % of its transactions went to 0xb000…0002.",
-			"\nThe account 0xa000…0002 sent about 150k transactions, ",
-			" It gathered tokens from many addresses into one: 20 transfers looked up came from 20 different addresses, nearly all into 0xe000…0005.",
-		}, false, "called"},
-		{"a small part of it", since(func(n int64) []madeTx {
+			"The account 0xa000…0001 sent about 300k transactions, about 40 % of the rise.\nThe account 0xa000…0002 sent about 150k transactions, about ",
+			" of the rise. It gathered tokens from many addresses into one, 0xe000…0005.",
+		}, false, "looked up"},
+		{"a small part by nothing with a name", since(func(n int64) []madeTx {
 			txs := []madeTx{{from: account("a", 1), to: account("4", n), input: "0x33334444"}}
 			for i := range int64(5) {
 				txs = append(txs, madeTx{from: account("5", 10*n+i), to: account("6", 10*n+i), input: "0x33334444"})
 			}
 			return txs
-		}), "", []string{"The account 0xa000…0001 sent ", "about 14 % of the rise, a part of it, "}, false, "different addresses"},
+		}), "", []string{"One account surely sent more than before, 14 % of all that rose. ", "0xa000…0001 made about 14 % of the rise, and no source says what it did."}, true, "a tenth"},
+		{"a small part by a function with a name", since(func(n int64) []madeTx {
+			txs := []madeTx{{from: account("a", 1), to: account("4", n), input: "0x7ccc3ebc"}}
+			for i := range int64(5) {
+				txs = append(txs, madeTx{from: account("5", 10*n+i), to: account("6", 10*n+i), input: "0x33334444"})
+			}
+			return txs
+		}), "", []string{"no source says what it did."}, true, "scan"},
+		{"a small part by a contract with a name", since(func(n int64) []madeTx {
+			txs := []madeTx{{from: account("a", 1), to: account("b", 1), input: "0x33334444"}}
+			for i := range int64(5) {
+				txs = append(txs, madeTx{from: account("5", 10*n+i), to: account("6", 10*n+i), input: "0x33334444"})
+			}
+			return txs
+		}), "", []string{"The account 0xa000…0001 sent about ", " transactions, about 14 % of the rise. Most of them went to ScanVault (0xb000…0001)."}, false, ""},
 		{"a contract with a name", since(func(n int64) []madeTx {
 			return []madeTx{{from: account("3", n), to: account("b", 1), input: "0x7ccc3ebc"}}
-		}), "", []string{" transactions, against none in the earlier blocks read, called ScanVault (0xb000…0001), the name of its verified code on Sourcify, "}, false, ""},
+		}), "", []string{"ScanVault (0xb000…0001) was called by about 300k transactions, nearly all of the rise."}, false, "none"},
 		{"a larger one without a name", since(func(n int64) []madeTx {
 			txs := []madeTx{{from: account("3", n), to: account("b", 1), input: "0x7ccc3ebc"}}
 			for i := range int64(3) {
 				txs = append(txs, madeTx{from: account("5", 10*n+i), to: account("b", 2), input: "0x33334444"})
 			}
 			return txs
-		}), "", []string{"called ScanVault (0xb000…0001)", "\nAbout 910k transactions, against none in the earlier blocks read, called a contract no source has a name for, 0xb000…0002, about 72 % of the rise, most of it, "}, false, ""},
+		}), "", []string{"ScanVault (0xb000…0001)", " of the rise."}, false, "0xb000…0002"},
 		{"a smaller one without a name", since(func(n int64) []madeTx {
 			txs := []madeTx{{from: account("3", n), to: account("b", 2), input: "0x33334444"}}
 			for i := range int64(3) {
 				txs = append(txs, madeTx{from: account("5", 10*n+i), to: account("b", 1), input: "0x7ccc3ebc"})
 			}
 			return txs
-		}), "", []string{"called ScanVault (0xb000…0001)"}, false, "no source has a name for"},
+		}), "", []string{"ScanVault (0xb000…0001) was called by "}, false, "no source has a name for"},
+		{"a proxy", since(func(n int64) []madeTx {
+			return []madeTx{{from: account("3", n), to: account("b", 7), input: "0x33334444"}}
+		}), "", []string{"ScanPool (0xb000…0007) was called by "}, false, "Proxy"},
 		{"a contract with a label", since(func(n int64) []madeTx {
 			return []madeTx{{from: account("3", n), to: account("b", 5), input: "0x33334444"}}
-		}), "", []string{"called Night Market of Lantern (0xb000…0005), as growthepie labels it, "}, false, "nft"},
+		}), "", []string{"Night Market of Lantern (0xb000…0005) was called by "}, false, "nft"},
 		{"a label that is no name", since(func(n int64) []madeTx {
 			return []madeTx{{from: account("3", n), to: account("b", 6), input: "0x33334444"}}
 		}), "", nil, true, "a.example"},
@@ -364,6 +381,27 @@ func TestWhoMovedANumberIsSaidForTheDrafts(t *testing.T) {
 	}
 }
 
+// How many a mover sent is said in the words of a brief: what there was before
+// where the blocks read had some, and no more than that where they had none
+// after.
+func TestHowManyAMoverSentIsSaidShort(t *testing.T) {
+	t.Parallel()
+	m := said{thing: "transactions"}
+	for _, tc := range []struct {
+		before, now float64
+		want        string
+	}{
+		{0, 12037, "about 12,000 transactions"},
+		{3010, 12037, "about 12,000 transactions, up from about 3,000"},
+		{12037, 3010, "about 3,000 transactions, down from about 12,000"},
+		{12037, 0, "about 12,000 transactions before and none in the blocks read"},
+	} {
+		if got := m.briefly(part{before: tc.before, now: tc.now}); got != tc.want {
+			t.Errorf("from %v to %v it says %q, want %q", tc.before, tc.now, got, tc.want)
+		}
+	}
+}
+
 // An account that empties many wallets into one, or pays many from one,
 // is told so, and one that trades is not.
 func TestWalletsEmptiedIntoOneAreTold(t *testing.T) {
@@ -374,12 +412,12 @@ func TestWalletsEmptiedIntoOneAreTold(t *testing.T) {
 		moves func(n int64) [][2]string
 		want  string
 	}{
-		{"emptied", func(n int64) [][2]string { return [][2]string{{account("d", n), one}} }, "gathered tokens from many addresses into one: 20 transfers looked up came from 20 different addresses, nearly all into " + one + "."},
-		{"paid out", func(n int64) [][2]string { return [][2]string{{one, account("d", n)}} }, "handed out tokens from one address to many: 20 transfers looked up went to 20 different addresses, nearly all out of " + one + "."},
+		{"emptied", func(n int64) [][2]string { return [][2]string{{account("d", n), one}} }, "gathered tokens from many addresses into one, " + one + ". 20 transfers looked up came from 20 different addresses, nearly all into that one."},
+		{"paid out", func(n int64) [][2]string { return [][2]string{{one, account("d", n)}} }, "handed out tokens to many addresses from one, " + one + ". 20 transfers looked up went to 20 different addresses, nearly all out of that one."},
 		{"emptied, with ZKsync's fee", func(n int64) [][2]string {
 			fee := "0x" + bootloader[26:]
 			return [][2]string{{account("a", 2), fee}, {account("d", n), one}, {fee, account("a", 2)}}
-		}, "gathered tokens from many addresses into one: 20 transfers looked up came from 20 different addresses, nearly all into " + one + "."},
+		}, "gathered tokens from many addresses into one, " + one + ". 20 transfers looked up came from 20 different addresses, nearly all into that one."},
 		{"each between two of its own", func(n int64) [][2]string { return [][2]string{{account("d", n), account("e", n)}} }, ""},
 		{"a trade", func(n int64) [][2]string { return [][2]string{{account("d", n), one}, {one, account("d", n)}} }, ""},
 		{"the same two", func(int64) [][2]string { return [][2]string{{account("d", 1), one}} }, ""},

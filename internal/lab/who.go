@@ -22,7 +22,7 @@ var who = Test{
 	Key: "who", Tab: "Who moved it",
 	Name:  "Do drafts get better when they are told who moved the number?",
 	Does:  "Asks for each of 5 past data stories who moved its number, and writes its drafts without it and with it, from the research it has and not from your note. Your stories stay as they are.",
-	Costs: "Costs nothing.", Seconds: 75,
+	Costs: "Costs nothing.", Seconds: 50,
 	Says: Words{Told: "Written", Whole: "No story yet"}, Head: "Who moved it",
 	Means: "Written is a story with drafts before and after, under the table, After also with the days of the number read again. Each way is written once, so a small difference may be chance. No story yet is one whose number nobody worth naming moved, so nothing is written.",
 	Cases: []Case{

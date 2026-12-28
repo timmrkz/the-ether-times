@@ -80,7 +80,7 @@ func TestAKindOfDEXIsReadWithTheDEXThatMovedIt(t *testing.T) {
 				}
 				return
 			}
-			const who = "PancakeSwap X made nearly all of the rise. $1.66 million of its volume was on one day, 22 December 2026."
+			const who = "PancakeSwap X made nearly all of the rise, with $1.66 million of its volume on one day, 22 December 2026."
 			if b.Who != who {
 				t.Errorf("it says %q, want %q", b.Who, who)
 			}
@@ -107,8 +107,8 @@ func TestOnlyTheDEXsThatMadeTheChangeAreNamed(t *testing.T) {
 		says  string
 	}{
 		{"one", []float64{-10, 30, 5}, []string{"DEX 1"}, "DEX 1 made nearly all of the rise."},
-		{"two of many", []float64{10, 10, 12, 1, 1}, []string{"DEX 2", "DEX 0"}, "DEX 2 made about 35 % of the rise, a part of it, with $784 in the 7 days to 23 December 2026, against $700 in the 7 days before.\nDEX 0 made about 29 % of the rise, "},
-		{"most of it", []float64{20, 10}, []string{"DEX 0"}, "DEX 0 made about 67 % of the rise, most of it, with "},
+		{"two of many", []float64{10, 10, 12, 1, 1}, []string{"DEX 2", "DEX 0"}, "DEX 2 made about 35 % of the rise, with $784 in the 7 days to 23 December 2026, against $700 in the 7 days before.\nDEX 0 made about 29 % of the rise, "},
+		{"most of it", []float64{20, 10}, []string{"DEX 0"}, "DEX 0 made about 67 % of the rise, with "},
 		{"spread over many", []float64{10, 10, 10, 10, 10, 10, 10, 10}, nil, ""},
 		{"one against it moved more", []float64{-30, 25, 25}, []string{"DEX 1"}, "DEX 1 made nearly all of the rise."},
 		{"a fall", []float64{-30, 10}, []string{"DEX 0"}, "DEX 0 made nearly all of the fall."},
