@@ -892,6 +892,8 @@ func TestLinksAreKeptOnePerPage(t *testing.T) {
 		"https://explorer.neynar.com/0x1a2b3c4d5e6f708192a3b4c5d6e7f80912345678": KindPost,
 		"https://blog.lido.fi/x":                                                 KindBlog,
 		"https://coindesk.com/x":                                                 KindNews,
+		"https://sec.gov/newsroom/speeches-statements/x":                         KindOfficial,
+		"https://federalregister.gov/documents/2026/12/17/2026-25711/x":          KindOfficial,
 		"https://www.coingecko.com/en/coins/rarible":                             KindDashboard,
 	} {
 		if got := KindOf(link); got != want {
@@ -1380,6 +1382,28 @@ func TestOnlyThePlanClosesAQuestion(t *testing.T) {
 				t.Errorf("the facts %v are kept for it, want the one that answers it, or both while it is open", q.Answer)
 			}
 		})
+	}
+}
+
+// One page is enough where it is the regulator's own, as a specification's
+// is, and a news site on the same rule takes a second one. A link a story's
+// own page gives to the regulator is read though it names nothing of the
+// story, as its number alone says little.
+func TestARegulatorsPageIsTheSource(t *testing.T) {
+	t.Parallel()
+	const item = "https://wire.example/pools"
+	for link, want := range map[string]bool{
+		"https://sec.gov/newsroom/speeches-statements/corpfin-121626": true,
+		"https://esma.europa.eu/document/75-453128700-1002":           true,
+		"https://coindesk.com/policy/sec-pools":                       false,
+	} {
+		st := &state{res: &store.Research{Facts: []store.Fact{{ID: 1, Page: link, Kind: KindOf(link)}}}, own: map[string]bool{item: true}}
+		if got := st.settled([]int{1}); got != want {
+			t.Errorf("a fact of %s settles a question: %v, want %v", link, got, want)
+		}
+		if got := st.cited(store.Lead{Link: link, From: item}); got != want {
+			t.Errorf("%s, linked by the story's own page, is cited: %v, want %v", link, got, want)
+		}
 	}
 }
 

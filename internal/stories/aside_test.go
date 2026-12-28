@@ -3,6 +3,7 @@ package stories
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -40,6 +41,11 @@ func TestCryptoWords(t *testing.T) {
 		{"Settled on chain in a block", true},
 		{"Buy $ETH before the weekend", false},
 		{"$ETH holders vote on the halving", true},
+		{"Joint statement on the custody of digital assets", true},
+		{"Agencies propose reporting rules for virtual currency transactions", true},
+		{"CFTC approves the first spot digital commodity exchange", true},
+		{"Bank keeps its settlement on a distributed ledger", true},
+		{"Assets of the fund rose in a digital economy", false},
 	} {
 		if got := CryptoWords(store.Item{Title: c.text}); got != c.want {
 			t.Errorf("%q: crypto words %v, want %v", c.text, got, c.want)
@@ -221,6 +227,121 @@ func TestItemsNotAboutCryptoAreSetAside(t *testing.T) {
 	}
 	if got := m.asked["Instruct: Decide whether this news is about cryptocurrency, blockchains or Ethereum\n"] - examples; got != 1 {
 		t.Errorf("asked about the topic of %d texts more, want the new item's alone", got)
+	}
+}
+
+// What a regulator says on its own site is news of crypto where it names it,
+// at once and by its title alone, and set aside where it does not, however
+// few items its source gave and with no embedding model to ask. The titles
+// and texts are those the SEC's and the CFTC's feeds gave in December 2026.
+func TestARegulatorsItemsAreSetAsideByTheirWords(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	st := openStore(t, now)
+	said := func(id, title, text string) store.Item {
+		return store.Item{ID: id, Source: 1, URL: "https://www.sec.gov/newsroom/" + id, Title: title, Text: text, At: now, Kind: "article"}
+	}
+	id := withItems(t, st, now,
+		said("lending", "Statement on Onchain Lending Pools", "Division of Corporation Finance"),
+		said("brokers", "SEC Proposes Amendments to Broker-Dealer Financial Responsibility Requirements for Crypto Assets", "The Securities and Exchange Commission today proposed amendments to existing rules."),
+		said("whiskey", "SEC Charges Co-Founders, Former CFO, and Tennessee-Based Whiskey Company Uncle Nearest for Fraudulently Inflating Millions of Dollars of Revenue", "The Securities and Exchange Commission today charged co-founders Fawn and Keith Weaver."),
+		said("budget", "Statement on the 2027 PCAOB Budget", "Commissioner Mark T. Uyeda"),
+		// The same words from anybody else are left to the judge.
+		store.Item{ID: "wire", Source: 2, URL: "https://wire.example/budget", Title: "The SEC's audit board gets its budget", At: now, Kind: "article"})
+	j := &model{judge: func(string) string { return judgement("protocol", 2) }}
+	res, err := (&Editor{Store: st, Model: j.ask}).Run(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := st.Brief(id)
+	aside := map[string]bool{}
+	for _, s := range b.Stories {
+		for _, it := range s.Items {
+			aside[it] = s.Aside
+		}
+	}
+	want := map[string]bool{"lending": false, "brokers": false, "whiskey": true, "budget": true, "wire": false}
+	if !maps.Equal(aside, want) {
+		t.Errorf("set aside %v, want %v", aside, want)
+	}
+	if res.Aside != 2 || j.asked["judge"] != 3 {
+		t.Errorf("%d set aside and %d judged, want 2 and 3", res.Aside, j.asked["judge"])
+	}
+}
+
+// A regulator does not always say what the matter has to do with crypto: the
+// SEC's charge over a blockchain fund's kickbacks of 21 December 2026 named
+// neither, and two wires that did linked to it the day after. An item about
+// crypto that links to it brings it back, into its own story, and one it
+// linked to first is never set aside. One Tim rejected stays where he left it.
+func TestNewsOfCryptoBringsARegulatorsItemBack(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	st := openStore(t, now)
+	page := func(id string) string { return "https://www.sec.gov/newsroom/press-releases/" + id }
+	said := func(id, title string) store.Item {
+		return store.Item{ID: id, Source: 1, URL: page(id), Title: title, At: now, Kind: "article"}
+	}
+	told := func(id, title, of string) store.Item {
+		return store.Item{ID: id, Source: 2, URL: "https://wire.example/" + id, Title: title, Links: []string{of}, At: now.Add(time.Hour), Kind: "article"}
+	}
+	id := withItems(t, st, now,
+		said("2026-137", "SEC Charges Broad Street Capital Markets, Its CEO, and Head Trader in $68 Million Fraud Scheme"),
+		said("2026-138", "SEC Charges a Whiskey Company With Inflating Its Revenue"),
+		said("2026-136", "SEC Rescinds Regulation NMS Rules 611 and 610(e)"),
+		told("rule", "Tokenized stocks gain as the SEC drops its price rule", page("2026-136")),
+		said("2026-139", "SEC Charges an Adviser With Late Reports"))
+	j := &model{judge: func(string) string { return judgement("protocol", 3) }}
+	e := &Editor{Store: st, Model: j.ask}
+	storyOf := func(item string) store.Story {
+		t.Helper()
+		b, err := st.Brief(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range b.Stories {
+			if slices.Contains(s.Items, item) {
+				return s
+			}
+		}
+		t.Fatalf("%s is in no story", item)
+		return store.Story{}
+	}
+	if _, err := e.Run(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	for item, want := range map[string]bool{"2026-136": false, "2026-137": true, "2026-138": true, "2026-139": true} {
+		if s := storyOf(item); s.Aside != want {
+			t.Errorf("%s set aside %v, want %v", item, s.Aside, want)
+		}
+	}
+	rejected := storyOf("2026-139").ID
+	if err := st.UpdateBrief(id, func(b *store.Brief) error {
+		for i := range b.Stories {
+			if b.Stories[i].ID == rejected {
+				b.Stories[i].State = store.StateReject
+			}
+		}
+		b.Items = append(b.Items,
+			told("etf", "Blockchain ETF fraud: the SEC says kickbacks were paid in crypto", page("2026-137")),
+			told("late", "A crypto adviser filed late, the SEC says", page("2026-139")),
+			// A wire that says nothing of crypto vouches for nothing.
+			told("barrels", "Whiskey maker inflated its revenue", page("2026-138")))
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Run(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if s := storyOf("2026-137"); s.Aside || !slices.Contains(s.Items, "etf") || s.Score != 3 {
+		t.Errorf("the charge is in %+v, want it in one story with the wire's item, judged", s)
+	}
+	if s := storyOf("2026-138"); !s.Aside {
+		t.Error("the whiskey company came back, though nothing about crypto links to it")
+	}
+	if s := storyOf("2026-139"); !s.Aside || s.State != store.StateReject {
+		t.Errorf("the story Tim rejected is %+v, want it as he left it", s)
 	}
 }
 

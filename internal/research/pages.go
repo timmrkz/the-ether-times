@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -74,7 +75,7 @@ func shareLink(link string) bool {
 // repository's tag is a release, not a list.
 func listPage(link string) bool {
 	switch KindOf(link) {
-	case KindNews, KindBlog:
+	case KindNews, KindBlog, KindOfficial:
 	default:
 		return false
 	}
@@ -126,6 +127,7 @@ func host(link string) string {
 const (
 	KindCode      = "repository"
 	KindSpec      = "specification"
+	KindOfficial  = "official page"
 	KindForum     = "forum"
 	KindDashboard = "dashboard"
 	KindPost      = "post"
@@ -134,8 +136,9 @@ const (
 )
 
 // KindOf is the kind of page a link leads to, by its site: a
-// repository, a specification, a forum, a dashboard, a post, a blog, or
-// news, the retelling, for any other site.
+// repository, a specification, a regulator's or another authority's own
+// page, a forum, a dashboard, a post, a blog, or news, the retelling, for any
+// other site.
 func KindOf(link string) string {
 	if strings.HasPrefix(link, earlierScheme) {
 		return KindBrief
@@ -154,6 +157,8 @@ func KindOf(link string) string {
 		return KindCode
 	case has("eips.ethereum.org", "ethereum.github.io", "arxiv.org", "eprint.iacr.org"):
 		return KindSpec
+	case sources.Official(link):
+		return KindOfficial
 	case has("ethresear.ch", "ethereum-magicians.org") || strings.HasPrefix(h, "forum.") || strings.HasPrefix(h, "gov.") || strings.HasPrefix(h, "governance.") || strings.HasPrefix(h, "research."):
 		return KindForum
 	case has("defillama.com", "growthepie.com", "l2beat.com", "dune.com", "etherscan.io", "ultrasound.money", "rwa.xyz", "ethbeat.org", "coingecko.com"):
@@ -287,7 +292,7 @@ func closeness(kind string) int {
 	case KindBrief:
 		// What readers were told already is read first.
 		return 6
-	case KindCode, KindSpec:
+	case KindCode, KindSpec, KindOfficial:
 		return 5
 	case KindForum, KindDashboard:
 		return 4

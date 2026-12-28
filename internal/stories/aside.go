@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode"
 
+	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
 
@@ -13,12 +14,12 @@ import (
 // anything, a flaw in a web server, a central bank's rate, a fintech's
 // round. An item set aside is a story of its own, never grouped and
 // never judged, at the foot of Rejected, see store.Story.Aside. Taking it
-// in makes it a story like any other. Nothing is set aside without the
-// embedding model, and an item is set aside only when every check says
-// it is not about crypto, see setAside. Measured on 1,314 items of Tim's
-// report of 16 December 2026, labelled by hand: about 60 % of the items
-// not about crypto were set aside, and none of the items about Ethereum
-// or another chain. See
+// in makes it a story like any other. But for a regulator's, nothing is set
+// aside without the embedding model, and an item is set aside only when every
+// check says it is not about crypto, see setAside. Measured on 1,314 items of
+// Tim's report of 16 December 2026, labelled by hand: about 60 % of the items
+// not about crypto were set aside, and none of the items about Ethereum or
+// another chain. See
 // docs/decisions/2026-12-16-items-not-about-crypto-set-aside.md.
 
 // strongWords are words and names that are about crypto wherever they
@@ -55,6 +56,8 @@ coinbase binance okx bybit bitget upbit bitfinex kucoin
 bitcoin bitcoins satoshi satoshis solana xrp cardano avax bnb tron zcash monero
 litecoin dogecoin aptos hyperliquid polkadot kaspa
 cbdc cbdcs e-cny e-hkd digital_yuan digital_euro digital_pound genius_act
+digital_asset digital_assets digital_commodity digital_commodities digital_currency digital_currencies
+virtual_asset virtual_assets virtual_currency virtual_currencies distributed_ledger distributed_ledgers
 base_chain base_network base_mainnet base_sepolia base_app base_l2 base_builders
 safe_wallet safe_wallets safe_multisig safe_account safe_accounts safe_smart_account
 op_mainnet op_labs op_sepolia optimism_collective optimism_superchain retropgf
@@ -269,19 +272,97 @@ func (m meanings) about(it store.Item, worded bool) bool {
 	return !ok || c.lean(t) > topicLeast
 }
 
-// setAside is the items of b in no story that are not about crypto, by
-// every check: no word of crypto, no meaning of it, at least asideWords
-// words, and no source that vouches for it. Nothing is set aside when
-// the embedding model gave nothing.
-func setAside(b *store.Brief, m meanings) map[string]bool {
-	if m.centres == nil {
-		return nil
+// The other checks do not hold for what a regulator says on its own site,
+// sources.Official. Its source gives a few items a day, so it vouches for
+// them all, its statements have a title and no text, and one of the examples
+// of crypto is rules for it, which any regulator's rules are like. But a regulator names what a rule is about, so the words
+// alone say it, tried on the 96 entries of six feeds, see
+// docs/decisions/2026-12-28-news-from-the-regulators.md. What it does not
+// name, others may: the SEC's charge over the kickbacks of a blockchain fund
+// said nothing of crypto, and two items about crypto linked to it the day
+// after. So an item about crypto that links to a page vouches for it.
+
+// silent says the item is a regulator's and names nothing of crypto.
+func silent(it store.Item) bool { return sources.Official(it.URL) && !CryptoWords(it) }
+
+// linkedByCrypto is the pages the items of b about crypto link to, by
+// PageKey.
+func linkedByCrypto(b *store.Brief) map[string]bool {
+	out := map[string]bool{}
+	for _, it := range b.Items {
+		if len(it.Links) == 0 || !CryptoWords(it) {
+			continue
+		}
+		for _, l := range it.Links {
+			out[PageKey(l)] = true
+		}
 	}
+	delete(out, "")
+	return out
+}
+
+// vouchedLater is the regulators' items of b that were set aside and that an
+// item about crypto links to by now, by ID, as the news of what a regulator
+// did comes after it did it. One in a story Tim touched stays as he left it.
+func vouchedLater(b *store.Brief) map[string]bool {
+	aside := map[string]bool{}
+	for _, s := range b.Stories {
+		if s.Aside && len(s.Items) == 1 && !b.Touched(s.ID) {
+			aside[s.Items[0]] = true
+		}
+	}
+	var out, linked map[string]bool
+	for _, it := range b.Items {
+		if !aside[it.ID] || !sources.Official(it.URL) {
+			continue
+		}
+		if linked == nil {
+			out, linked = map[string]bool{}, linkedByCrypto(b)
+		}
+		if linked[PageKey(it.URL)] {
+			out[it.ID] = true
+		}
+	}
+	return out
+}
+
+// letIn makes each story of b that set one of these items aside a story like
+// any other.
+func letIn(b *store.Brief, vouched map[string]bool) {
+	for i, s := range b.Stories {
+		if s.Aside && len(s.Items) == 1 && vouched[s.Items[0]] {
+			b.Stories[i].Aside = false
+		}
+	}
+}
+
+// setAside is the items of b in no story that are not about crypto: a
+// regulator's that names nothing of crypto and no item about crypto links
+// to, and any other by every check: no word of crypto, no meaning of it, at
+// least asideWords words, and no source that vouches for it. When the
+// embedding model gave nothing, only a regulator's are.
+func setAside(b *store.Brief, m meanings) map[string]bool {
 	in := map[string]bool{}
 	for _, s := range b.Stories {
 		for _, id := range s.Items {
 			in[id] = true
 		}
+	}
+	out := map[string]bool{}
+	var linked map[string]bool
+	for _, it := range b.Items {
+		if in[it.ID] || !silent(it) {
+			continue
+		}
+		if linked == nil {
+			linked = linkedByCrypto(b)
+		}
+		if !linked[PageKey(it.URL)] {
+			out[it.ID] = true
+		}
+	}
+	if m.centres == nil {
+		return out
 	}
 	about := map[string]bool{}
 	for _, it := range b.Items {
@@ -289,13 +370,9 @@ func setAside(b *store.Brief, m meanings) map[string]bool {
 			about[it.ID] = m.about(it, CryptoWords(it))
 		}
 	}
-	var out map[string]bool
 	for _, it := range b.Items {
-		if in[it.ID] || it.Kind == "finding" || about[it.ID] || wordCount(it) < asideWords || vouched(b, it, about) {
+		if in[it.ID] || it.Kind == "finding" || about[it.ID] || sources.Official(it.URL) || wordCount(it) < asideWords || vouched(b, it, about) {
 			continue
-		}
-		if out == nil {
-			out = map[string]bool{}
 		}
 		out[it.ID] = true
 	}

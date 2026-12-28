@@ -1121,8 +1121,8 @@ func called(term string) bool {
 }
 
 // cited says an item's own page links to the lead and it is at the
-// source, a repository, a specification, a forum or a dashboard: a
-// source rarely names the story told of it. Its links to other news are
+// source, a repository, a specification, an authority's page, a forum or a
+// dashboard: a source rarely names the story told of it. Its links to other news are
 // what the site wants read next. The links of a finding's dashboard are
 // the other rows of its lists, and cite nothing.
 func (st *state) cited(lead store.Lead) bool {
@@ -1686,7 +1686,8 @@ func (st *state) answers(a asked) map[int][]int {
 
 // settled says the facts answer a question well enough to stop looking:
 // facts from two pages, or one from a page at the source, a repository,
-// a specification, a forum or a dashboard. One retelling is not enough.
+// a specification, an authority's page, a forum or a dashboard. One
+// retelling is not enough.
 func (st *state) settled(answer []int) bool {
 	pages := map[string]bool{}
 	for _, f := range st.res.Facts {

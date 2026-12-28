@@ -465,6 +465,8 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) (groupWork, er
 	if err != nil {
 		return groupWork{}, err
 	}
+	vouched := vouchedLater(&seen)
+	letIn(&seen, vouched)
 	var m meanings
 	if e.Embed != nil {
 		got, err := meaningsOf(ctx, e.Store, &seen, before, e.Embed, e.Embedder)
@@ -484,7 +486,12 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) (groupWork, er
 	g.Joinings = besideOf(&seen, g.Joinings, m.event)
 	back := retold(&seen, before, m.event)
 	err = e.update(ctx, id, func(b *store.Brief) error {
-		if shape(b) != shape(&seen) {
+		changed := shape(b) != shape(&seen)
+		if changed {
+			vouched = vouchedLater(b)
+		}
+		letIn(b, vouched)
+		if changed {
 			aside = setAside(b, m)
 			g = plannedApart(b, named, m.event, aside)
 			g.Joinings = besideOf(b, g.Joinings, m.event)

@@ -58,6 +58,22 @@ var Picked = []store.Source{
 	// Flashbots' own articles, which Tim asked for on 24 December 2026.
 	// Its forum is another site, a source of its own.
 	{Kind: store.KindFeed, Address: "https://writings.flashbots.net/rss.xml"},
+	// The regulators in their own words, which Tim asked for on 28 December
+	// 2026: "it's great to actually get news from the source in terms of
+	// regulation. SEC, CFTC, etc." Seven of the eight stories on regulation in
+	// his briefs of 14 to 27 December came from wires alone. Most of what
+	// these give is not about crypto and is set aside, see silent in
+	// internal/stories/aside.go. The Federal Register prints the rules of
+	// every agency of the United States, so it is asked for those whose text
+	// names crypto. ESMA is the regulator behind MiCA, and the OCC licenses
+	// the banks that issue stablecoins.
+	{Kind: store.KindFeed, Address: "https://www.sec.gov/news/pressreleases.rss"},
+	{Kind: store.KindFeed, Address: "https://www.sec.gov/news/statements.rss"},
+	{Kind: store.KindFeed, Address: "https://www.cftc.gov/RSS/RSSGP/rssgp.xml"},
+	{Kind: store.KindFeed, Address: "https://www.cftc.gov/RSS/RSSST/rssst.xml"},
+	{Kind: store.KindFeed, Address: "https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bterm%5D=stablecoin+%7C+%22crypto+asset%22+%7C+%22digital+asset%22+%7C+blockchain+%7C+ethereum&order=newest"},
+	{Kind: store.KindFeed, Address: "https://www.esma.europa.eu/rss.xml"},
+	{Kind: store.KindFeed, Address: "https://www.occ.gov/rss/occ_news.xml"},
 	// Governance forums of the protocols and layer 2s above that have one
 	// the app did not read.
 	{Kind: store.KindForum, Address: "https://forum.safefoundation.org"},
