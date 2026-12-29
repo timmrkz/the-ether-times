@@ -192,7 +192,7 @@ try {
   await style.fill(styleWas);
   await settled();
 
-  say("A search shows only the settings it found, with the letters it found marked, and Escape brings every setting back, from the field and from anywhere on the page. A press does one thing: a bubble open, a setting being typed in and the sidebar the pointer opened each take it first and keep the search");
+  say("A search shows only the settings it found, with the letters it found marked, and Escape brings every setting back, from the field and from anywhere on the page. A press does one thing: the question of Cmd+Q, the sidebar the pointer opened, a bubble open and a setting being typed in each take it first and keep the search");
   const search = page.getByRole("textbox", { name: "Search settings", exact: true });
   await search.fill("blurb");
   await until(() => document.querySelector(".settings mark")?.textContent.toLowerCase() === "blurb");
@@ -215,6 +215,14 @@ try {
   await page.locator(".bubble").waitFor();
   await page.mouse.move(20, 300);
   await until(() => document.querySelector("aside").classList.contains("open"));
+  // The question of Cmd+Q lies over both, and Go hears that it was taken away.
+  await page.evaluate(() => fetch("/quit", { method: "POST" }));
+  await page.locator(".leaving").waitFor();
+  await page.keyboard.press("Escape");
+  await until(() => window.__calls.filter((c) => c.name === "StayOpen").length === 1);
+  await page.locator(".leaving").waitFor({ state: "detached" });
+  expect(await page.evaluate(() => document.querySelector("aside").classList.contains("open")), "the Escape that took the question away closed the sidebar");
+  expect((await page.locator(".bubble").count()) === 1, "the Escape that took the question away closed the bubble");
   await page.keyboard.press("Escape");
   await until(() => !document.querySelector("aside").classList.contains("open"));
   expect((await page.locator(".bubble").count()) === 1, "one Escape closed the sidebar and the bubble together");
