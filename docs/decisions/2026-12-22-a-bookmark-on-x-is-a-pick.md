@@ -4,6 +4,16 @@ Added on 22 December 2026, as the user asked: an account with two posts
 bookmarked is suggested on Sources, so the cursor keeps the posts of each
 author too, see `collect.Kind.Picks`.
 
+Added on 29 December 2026, after the user bookmarked a reply whose story said
+nothing of what it was about: the post a bookmarked reply answers is read
+with it, `Bookmarks.answered`, for half a cent, and a cent more for an author
+the app does not know. X names the post in the bookmark itself. It is an item
+of its own, marked `Answered`, so it leads the story and research starts from
+it, and it is no pick: it counts for no author and takes no story into a
+brief. X's free endpoint for showing a post in a page was the other way. It
+was left, since it gives neither a post's links nor the post that one
+answers. Of the 22 posts bookmarked from 23 to 29 December one was a reply.
+
 22 December 2026, for the user's ask to get posts from their phone into
 the next brief.
 
