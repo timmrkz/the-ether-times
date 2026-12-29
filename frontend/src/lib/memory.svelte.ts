@@ -10,12 +10,16 @@ class MemoryState {
   view = $derived(this.now && growView(this.now));
   // An answer on its way, so none is given twice.
   going = $state(false);
+  #grew = false;
 
   constructor() {
     if (typeof window === "undefined") return;
     onMemory((m) => {
-      // Why Grow could not go on is said whole, and stays behind its mark.
-      if (this.now?.growing && !m.growing && m.error) failed(m.error);
+      // Why Grow could not go on is said whole, and stays behind its mark. It
+      // goes by a plain field: an effect that asks for news here must not
+      // follow the news it gets.
+      if (this.#grew && !m.growing && m.error) failed(m.error);
+      this.#grew = m.growing;
       this.now = m;
     });
     api

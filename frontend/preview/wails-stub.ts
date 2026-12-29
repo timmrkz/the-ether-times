@@ -1235,7 +1235,7 @@ const Answers = {
         return memNow();
       case "GrowMemory":
       case "StopMemory": {
-        const m = memGrow(name === "GrowMemory");
+        const m = memGrow(method === "GrowMemory");
         memSend();
         return m;
       }
