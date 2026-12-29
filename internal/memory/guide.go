@@ -642,12 +642,12 @@ func (m *Memory) ToldIn(id string) (string, error) {
 }
 
 // Settled is what was chosen for every brief with what the user pressed over it:
-// what they say answers, goes on or belongs is the one chosen, by them, and what they
-// say does not is chosen no more. Whoever learns from a choice, or goes by it,
-// reads it here. What they say of a sentence a tool gave holds for the tool too, so
-// their presses on Answers teach whom to go by as well, see research.AsksOf.
-// The presses are of when it was made, so the log is read once however many briefs
-// are asked of.
+// what they say answers, goes on or belongs is the one chosen, by them, and what
+// they say does not is chosen no more. Whoever learns from a choice, or goes by
+// it, reads it here. What they say of a sentence a tool gave holds for the tool
+// too, so their presses on Answers teach whom to go by as well, see
+// research.AsksOf. The presses are of when it was made, so the log is read once
+// however many briefs are asked of.
 type Settled struct {
 	in     *store.Store
 	graded map[store.Press]int

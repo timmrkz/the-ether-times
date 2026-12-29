@@ -27,8 +27,9 @@ const ChoicesFile = "choices.json"
 // all there are.
 //
 // It holds IDs and numbers and no word of anybody's, so none of it is forgotten
-// with the words, only once nothing learns from it, see LessonBriefs. What the user chooses is a line of the decision log
-// and never one of these, or there would be two records of what they did.
+// with the words, only once nothing learns from it, see LessonBriefs. What the
+// user chooses is a line of the decision log and never one of these, or there
+// would be two records of what they did.
 type Choice struct {
 	// Kind is what was asked, one of the kinds below, About what it was asked of,
 	// and Of what there was to choose from.

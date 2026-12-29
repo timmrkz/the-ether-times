@@ -219,10 +219,19 @@ stays out until it has better lessons.
 
 ## What it costs
 
-A Collect asks 40 short questions at most. The same kind took 0.75 s each on the
-user's Mac, one run of 74, so 15 s with two at a time, beside the usual 77 s. Each
-story researched costs two short questions more, about 2 s of the usual 337 s. Both
-are reckoned, neither was timed on the user's Mac.
+A Collect asks 40 short questions at most, two at a time, beside the usual 77 s. On
+the user's Mac they took 21.6 and 22.5 s in the two Collects of 29 December, 1.09 s a
+question, and 0.66 s of that went into writing an answer of one word: the mark of a
+thought the model may not think, a fence, an object and white space, 20 tokens in all.
+Now the answer is the word alone, `Question.Choices` with no schema, 5 tokens. On 248
+pairs of the user's posts, asked of the same model in a cloud session, 7 got another
+answer, 5 when the old form was asked twice. Of the 68 a session had marked 59 were
+right, 57 before. All 7 went from yes to no, so it may join a little less, which the
+share of yes in the next reports will say. With thinking switched off in the template too it is 2 tokens, and 13
+of 148 pairs got another answer, more than the 7 allowed beforehand, so that is not
+shown to be as good. What a Collect takes now is read from the user's next report.
+Each story researched costs two short questions more, about 2 s of the usual 337 s,
+which is reckoned.
 
 **It costs no more after a year than after two months.** The app learns from the
 newest 60 briefs, `store.LessonBriefs`. A Collect takes the choices of any older one

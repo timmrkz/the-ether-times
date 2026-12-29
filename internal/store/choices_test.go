@@ -52,8 +52,8 @@ func TestChoicesAreKeptBesideTheirBrief(t *testing.T) {
 }
 
 // Once a brief is older than the newest the app learns from, a Collect takes its
-// choices away but for the links between stories. The briefs
-// still learned from keep every one.
+// choices away but for the links between stories. The briefs still learned from
+// keep every one.
 func TestAnOldBriefKeepsOnlyItsLinks(t *testing.T) {
 	st, _, c := open(t)
 	var ids []string

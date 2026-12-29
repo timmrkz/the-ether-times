@@ -67,6 +67,39 @@ func TestAskSaysHowSureTheModelWas(t *testing.T) {
 	}
 }
 
+// With choices and no schema the answer is one of the choices and nothing else
+// but the thought a model opens and the server closes. On 29 December 2026 an
+// object around one word took 20 tokens on the user's Mac, 40 times a Collect.
+func TestAnAnswerOfOneWordIsTheWordAlone(t *testing.T) {
+	t.Parallel()
+	var asked map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&asked)
+		fmt.Fprint(w, sure("Yes", map[string]float64{"Yes": 0.6, "No": 0.2, "<|channel>": 0.2}), "data: [DONE]\n\n")
+	}))
+	defer server.Close()
+	a, err := askEngine().Ask(context.Background(), Options{LLMURL: server.URL}, Question{Schema: json.RawMessage{}, MaxTokens: 30, Choices: []string{"No", "Yes"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(a.Odds) != 1 || math.Abs(a.Odds[0][0]-0.25) > 1e-9 || math.Abs(a.Odds[0][1]-0.75) > 1e-9 {
+		t.Errorf("the odds are %v, want 1 to 3 for yes", a.Odds)
+	}
+	grammar, _ := asked["grammar"].(string)
+	if !strings.HasSuffix(grammar, `("No" | "Yes")`) || asked["response_format"] != nil {
+		t.Errorf("asked %v, want one of the two words alone", asked)
+	}
+	// As Gemma writes it, the thought closed by the server before the word.
+	word := token{Token: "No"}
+	word.Top = append(word.Top, struct {
+		Token   string  `json:"token"`
+		Logprob float64 `json:"logprob"`
+	}{"No", 0})
+	if got := odds([]token{{Token: "<|channel>"}, {Token: "thought"}, {Token: "<channel|>"}, word, {}}, []string{"No", "Yes"}); len(got) != 1 || got[0][0] != 1 {
+		t.Errorf("after a thought the odds are %v, want no for sure", got)
+	}
+}
+
 // A word that is a choice counts only where it is the whole of a value, not
 // among other words or as a key.
 func TestOnlyAWholeValueIsAChoice(t *testing.T) {
