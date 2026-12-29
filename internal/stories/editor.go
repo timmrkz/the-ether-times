@@ -120,12 +120,14 @@ type Result struct {
 	// say otherwise. Undated is how many sentences lost a day no page gave
 	// to the one they gave it to, before it looked, see Paged, and Lent how
 	// many gave one what only a page that never names it says, see Lent.
+	// Summed is how many told a sum over days as one day's, see Summed.
 	Sentences int `json:"sentences"`
 	Doubted   int `json:"doubted"`
 	Mended    int `json:"mended"`
 	Differs   int `json:"differs"`
 	Undated   int `json:"undated"`
 	Lent      int `json:"lent"`
+	Summed    int `json:"summed"`
 	// Near is how many pairs of the day's items the embedding model put
 	// at each of nearSteps or closer, empty when it was not asked, so the
 	// log shows where the tie of meaning belongs. NoMeaning is why the

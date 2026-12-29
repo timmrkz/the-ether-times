@@ -221,6 +221,7 @@ type factCheck struct {
 	yields                   []yield
 	paged                    Paged
 	lent                     Lent
+	summed                   Summed
 	heights                  heights
 }
 
@@ -286,7 +287,7 @@ func BackedCheck(s store.Story, drafts []store.Draft, items map[string]store.Ite
 	for _, id := range s.Items {
 		told = append(told, items[id])
 	}
-	return factCheck{system: backedSystem, sources: user.String(), all: sentencesOfDrafts(drafts), yields: yields, paged: PagedOf(told, s.Found(), note, pages), lent: LentOf(told, s.Found(), note, pages), heights: heightsOf(s, items)}
+	return factCheck{system: backedSystem, sources: user.String(), all: sentencesOfDrafts(drafts), yields: yields, paged: PagedOf(told, s.Found(), note, pages), lent: LentOf(told, s.Found(), note, pages), summed: SummedOf(told), heights: heightsOf(s, items)}
 }
 
 // ParseOdds reads the odds of the four verdicts for n sentences, a list
@@ -507,7 +508,8 @@ var errUnchecked = errors.New("the check of the drafts gave no answer")
 //
 // Before all of it a day that no page gives to the one a sentence gives it to
 // goes out of the sentence, see Undated, and out of every mending. So does a
-// sentence that gives one what only a page on another says, see Lent.
+// sentence that gives one what only a page on another says, see Lent. A sum over
+// 30 days told as one day's is told over its days, see Summed.
 func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, check func(drafts []store.Draft) factCheck) []store.Draft {
 	var err error
 	ctx, checking := trace.Start(ctx, "check the facts")
@@ -516,6 +518,10 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 	if undated, n := c.paged.undated(drafts); n > 0 {
 		r.Undated += n
 		drafts, c = undated, check(undated)
+	}
+	if over, n := c.summed.drafts(drafts); n > 0 {
+		r.Summed += n
+		drafts, c = over, check(over)
 	}
 	if own, stay, n := c.lent.out(drafts); n > 0 {
 		r.Lent, r.NoSource = r.Lent+n, append(r.NoSource, stay...)
@@ -553,7 +559,7 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 		return drafts
 	}
 	for k := range mends {
-		mends[k].instead = c.paged.Undated(mends[k].instead)
+		mends[k].instead = c.summed.In(c.paged.Undated(mends[k].instead))
 		if c.lent.In(mends[k].instead) {
 			mends[k].instead = ""
 		}

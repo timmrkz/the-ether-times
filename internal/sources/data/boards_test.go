@@ -5,8 +5,10 @@ import (
 	"math"
 	"strings"
 	"testing"
+	"time"
 
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // steady is a board of n protocols with fees over 30 days of 100, 99, ...
@@ -239,6 +241,30 @@ func TestAFindingTellsOneSpanSoEveryDraftTellsTheSameWay(t *testing.T) {
 				t.Errorf("text\n%q\nwant\n%q", it.Text, tc.text)
 			}
 		})
+	}
+}
+
+// Which days a sum is counted over is read from the finding's own words by the
+// check of the drafts, stories.SummedOf. In other words here, a sum over 30
+// days is told as one day's again, issue 653.
+func TestADraftCanTellTheDaysOfASum(t *testing.T) {
+	t.Parallel()
+	day := time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name string
+		row  row
+		rule string
+		want string
+	}{
+		{"30 days", row{Name: "Up", Month: 12e6, MonthBefore: 8e6}, RuleLeader, "Up took $12 million in the 30 days to 28 December."},
+		{"a week", row{Name: "Up", Week: 12e6, WeekBefore: 8e6}, RuleWeek, "Up took $12 million in the 7 days to 28 December."},
+		{"a jump", row{Name: "Up", Week: 12e6, Month: 19e6}, RuleJump, "Up took $12 million in the 7 days to 28 December."},
+	} {
+		b := board{Key: "fees", Name: "fees", Of: "protocols", Unit: USD, Flow: true, Rows: []row{tc.row}}
+		it := b.item("https://defillama.com", day, standout{rule: tc.rule}, standing{row: tc.row, now: 1, then: 1}, b.Rows, b.Rows)
+		if got := stories.SummedOf([]store.Item{it}).In("Up took $12 million on 28 December."); got != tc.want {
+			t.Errorf("%s: %q, want %q, from %q", tc.name, got, tc.want, it.Text)
+		}
 	}
 }
 

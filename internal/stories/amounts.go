@@ -46,11 +46,16 @@ func amounts(text string) []amount {
 }
 
 // written is an amount and the words text writes it in, its sign of
-// money, its digits and its unit, which a card marks, see unstatedRule.
+// money, its digits and its unit, which a card marks, see unstatedRule, from
+// where they stand.
 type written struct {
 	amount
 	text string
+	from int
 }
+
+// to is where the words end.
+func (w written) to() int { return w.from + len(w.text) }
 
 // amountsIn is amounts with the words each is written in.
 func amountsIn(text string) []written {
@@ -89,7 +94,7 @@ func amountsIn(text string) []written {
 		case v < 32 || (v >= 1900 && v <= 2100 && m[6] < 0 && !strings.Contains(text[m[4]:m[5]], ",")):
 			continue
 		}
-		out = append(out, written{a, text[m[0]:end]})
+		out = append(out, written{a, text[m[0]:end], m[0]})
 	}
 	return out
 }

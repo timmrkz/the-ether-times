@@ -248,6 +248,25 @@ sentences, nearly all right, and the words of a core held to one page, which
 found far too many. Not caught: a join with no day and no stranger in it,
 like one company's voting power given to another.
 
+## A sum over days is told over its days
+
+Added on 29 December 2026. Two drafts said "On 28 December 2026, the fund
+paid $1.73 million in fees", and a third had a week's fees the same way. The
+finding says $1.73 million in the last 30 days, and its own day is the 28th.
+The fact check called them right.
+
+Go now reads how many days a finding's sum is counted over from the
+finding's own words, `Summed` in `internal/stories/summed.go`. Where a
+sentence gives such a sum to the day it runs to, and no word says it is a sum,
+"on" becomes "in the 30 days to". A headline loses the day. It runs on the
+drafts before the check and on each mending, never on the user's own words.
+What it writes is true by the finding, so nothing turns red and nobody is
+asked. Of the 8,316 sentences the app drafted from 12 to 29 December it
+changes the three false ones and no other.
+
+Not caught: such a sum with "daily" or "a day" beside it, which no draft had,
+one told with no days at all, and one that only a page states.
+
 ## What follows
 
 - Collect gets longer by the lead asks, which read more than the judge did,
