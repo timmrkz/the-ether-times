@@ -53,9 +53,9 @@ type Choice struct {
 const (
 	// ChoiceEvent is whether a post tells the same event as another.
 	ChoiceEvent = "same event"
-	// ChoiceAsks is which tool's sentence was taken as the answer to a question,
-	// Of the names of the tools asked, never whom they were asked about, which may
-	// be an address somebody posted.
+	// ChoiceAsks is which sentence of the tools was taken as the answer to a
+	// question, Of the name of the tool of each one shown, never whom it was asked
+	// about, which may be an address somebody posted.
 	ChoiceAsks = "asks"
 	// ChoiceGoesOn is which earlier story a story goes on from, and ChoiceKnown
 	// which sentence found for its storyline before its reader needs, each of Of a

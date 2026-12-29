@@ -101,7 +101,7 @@ func TestAnyStorysOpenQuestionIsLookedUp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := asked(); !slices.Equal(got, []string{"trades of metric"}) {
+	if got := asked(); !slices.Equal(got, []string{"fees of metric", "trades of metric"}) {
 		t.Errorf("the tools asked are %q", got)
 	}
 	if q := res.Questions[0]; q.State != store.QuestionAnswered || sought || len(res.Facts) != 1 || res.Facts[0].Quote != metricVolume || res.Facts[0].Page != clean(metricPage) {
@@ -124,8 +124,9 @@ func TestAnyStorysOpenQuestionIsLookedUp(t *testing.T) {
 }
 
 // Whom a tool is asked about is what the question names, or what the headline
-// does. A question no tool is near to asks none, and one that could not be read
-// is no answer and teaches nothing.
+// does, and every tool that knows of it is asked. Where nothing they said is near
+// to the question none of it is shown, and one that could not be read teaches
+// nothing.
 func TestAToolIsAskedOnlyWhatItMayKnow(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
@@ -134,12 +135,12 @@ func TestAToolIsAskedOnlyWhatItMayKnow(t *testing.T) {
 		asked              string
 		told, choices      int
 	}{
-		"named by the question":  {"News of a pool", "How much volume had Metric?", said(metricVolume, metricPage), "trades of metric", 1, 1},
-		"named by the headline":  {"Metric opens a pool", "How much volume did it have?", said(metricVolume, metricPage), "trades of metric", 1, 1},
+		"named by the question":  {"News of a pool", "How much volume had Metric?", said(metricVolume, metricPage), "fees of metric, trades of metric", 1, 1},
+		"named by the headline":  {"Metric opens a pool", "How much volume did it have?", said(metricVolume, metricPage), "fees of metric, trades of metric", 1, 1},
 		"names nobody":           {"News of a pool", "How much volume did it have?", said(metricVolume, metricPage), "", 0, 0},
-		"nothing the tools know": {"Metric opens a pool", "Who runs Metric?", said(metricVolume, metricPage), "", 0, 0},
-		"not read":               {"Metric opens a pool", "How much volume did it have?", data.Answer{Outcome: data.NotRead, Why: "busy"}, "trades of metric", 0, 0},
-		"nothing there":          {"Metric opens a pool", "How much volume did it have?", data.Answer{Outcome: data.Nothing}, "trades of metric", 0, 1},
+		"nothing the tools know": {"Metric opens a pool", "Who runs Metric?", said(metricVolume, metricPage), "fees of metric, trades of metric", 0, 0},
+		"not read":               {"Metric opens a pool", "How much volume did it have?", data.Answer{Outcome: data.NotRead, Why: "busy"}, "fees of metric, trades of metric", 0, 0},
+		"nothing there":          {"Metric opens a pool", "How much volume did it have?", data.Answer{Outcome: data.Nothing}, "fees of metric, trades of metric", 0, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -159,7 +160,7 @@ func TestAToolIsAskedOnlyWhatItMayKnow(t *testing.T) {
 	}
 }
 
-// A tool that has nothing of whom a question is about leaves its place to the next.
+// A tool that has nothing of whom a question is about is not asked, for a question or for why a story happened.
 func TestAToolThatCannotHaveItIsNotAsked(t *testing.T) {
 	t.Parallel()
 	box, points, asked := lookups(t, said(metricVolume, metricPage))
@@ -168,8 +169,30 @@ func TestAToolThatCannotHaveItIsNotAsked(t *testing.T) {
 	st.askReason()
 	box.Tools[0].Explains = true
 	run := Run{Embed: points, Tools: box}
-	if told := run.askTools(t.Context(), st, "How much volume did it have?", 4); len(told)+run.lookUpWhy(t.Context(), st) > 0 || len(asked()) > 0 {
+	if told := run.askTools(t.Context(), st, "How much volume did it have?", 4); len(told)+run.lookUpWhy(t.Context(), st) > 0 || !slices.Equal(asked(), []string{"fees of metric"}) {
 		t.Errorf("told %+v", told)
+	}
+}
+
+// A tool that explains a change may read a chain for half a minute, so a question
+// asks it only when hardly any lies nearer, and the others always.
+func TestASlowToolIsAskedOnlyWhenItIsNear(t *testing.T) {
+	t.Parallel()
+	for question, want := range map[string]bool{"How much volume did it have?": false, "How much did it take in fees?": true} {
+		box, points, asked := lookups(t, said(metricVolume, metricPage))
+		volume, slow := box.Tools[0], box.Tools[1]
+		slow.Name, slow.Explains = "slow", true
+		slow.Ask = func(ctx context.Context, q data.Question) data.Answer {
+			q.About.Key = "it, slowly"
+			return volume.Ask(ctx, q)
+		}
+		box.Tools = []data.Tool{volume, volume, volume, slow}
+		st := newState(&store.Research{}, store.Story{ID: "s", Headline: "Metric opens a pool"}, nil, nil, nil)
+		run := Run{Embed: points, Tools: box}
+		run.askTools(t.Context(), st, question, 4)
+		if got := slices.Contains(asked(), "trades of it, slowly"); got != want {
+			t.Errorf("%q asked the slow one: %v", question, got)
+		}
 	}
 }
 
@@ -269,8 +292,8 @@ func TestTheAppLearnsWhichToolAnswers(t *testing.T) {
 		var out [][]store.Choice
 		for i := range n {
 			out = append(out, []store.Choice{
-				{Kind: store.ChoiceAsks, Way: asksWay, Of: []string{"near", "good"}, Hints: [][]float64{{1.2, -0.3}, {1, 0.3}}, Best: best},
-				{Kind: store.ChoiceAsks, Way: asksWay + 1, Of: []string{"near"}, Hints: [][]float64{{1, 0}}, Best: 1},
+				{Kind: store.ChoiceAsks, Way: asksWay, Of: []string{"near", "good"}, Hints: [][]float64{{1, 1.2, -0.3}, {1, 1, 0.3}}, Best: best},
+				{Kind: store.ChoiceAsks, Way: asksWay + 1, Of: []string{"near"}, Hints: [][]float64{{1, 1, 0}}, Best: 1},
 				{Kind: store.ChoiceEvent, Way: asksWay, Of: []string{"x"}, Hints: [][]float64{{float64(i)}}},
 			})
 		}
@@ -288,7 +311,7 @@ func TestTheAppLearnsWhichToolAnswers(t *testing.T) {
 		"nobody answered a question": {briefs(asksTried+1, 0), 0, 0},
 	} {
 		a := AsksOf(c.briefs)
-		if got := first([][]float64{{1.2, a.record("near")}, {1, a.record("good")}}, a.speaks); got != c.first || a.Learned != (c.first == 1) || a.Tried != c.tried {
+		if got := first([][]float64{{1, 1.2, a.record("near")}, {1, 1, a.record("good")}}, a.speaks); got != c.first || a.Learned != (c.first == 1) || a.Tried != c.tried {
 			t.Errorf("%s: number %d is first, after %+v", name, got, a)
 		}
 	}
@@ -297,7 +320,7 @@ func TestTheAppLearnsWhichToolAnswers(t *testing.T) {
 	box.Learned = AsksOf(briefs(asksTried+1, 2))
 	box.Learned.Weights.Usual = -50
 	st := newState(&store.Research{}, store.Story{ID: "s", Headline: "Metric opens a pool"}, nil, nil, nil)
-	if run := (Run{Embed: points, Tools: box}); len(run.askTools(t.Context(), st, "How much volume did it have?", 4)) != 1 || len(asked()) != 1 {
+	if run := (Run{Embed: points, Tools: box}); len(run.askTools(t.Context(), st, "How much volume did it have?", 4)) != 1 || len(asked()) != 2 {
 		t.Error("what was learned kept a tool from being asked")
 	}
 }
@@ -317,38 +340,51 @@ func TestAToolIsAskedOfTheDayInTheQuestion(t *testing.T) {
 	}
 }
 
-// A tool that lies near to every question is no better for one of them: what
-// counts is how much nearer this question is than those before.
+// A line that lies near to every question is no better for one of them: what counts
+// is how much nearer this question is than those before. And what a tool said counts
+// beside what it says it can do, so the best of all of them comes first.
 func TestAToolNearToEveryQuestionIsNotTheAnswer(t *testing.T) {
 	t.Parallel()
-	box, _, asked := lookups(t, said(metricVolume, metricPage))
-	points := func(_ context.Context, texts []string) ([][]float32, error) {
-		var out [][]float32
-		for _, text := range texts {
-			switch {
-			case strings.Contains(text, "How much an app took in fees."):
-				out = append(out, []float32{1, 0, 0})
-			case strings.Contains(text, "How much volume an app had."):
-				out = append(out, []float32{0, 1, 0})
-			case strings.Contains(text, "volume"):
-				out = append(out, []float32{0.7, 0.5, 0})
-			case strings.Contains(text, "earlier"):
-				out = append(out, []float32{0.7, 0.1, 0})
-			default:
-				out = append(out, []float32{0, 0, 1})
+	const fees = "Weekly fees of Metric: $1 million."
+	for name, c := range map[string]struct{ line, sentence, first string }{
+		"told apart by their lines":     {"How much volume an app had.", "", metricVolume},
+		"told apart by what they said":  {"", metricVolume, metricVolume},
+		"neither is nearer than usual":  {"", "", ""},
+		"the other is nearer than that": {"", fees, fees},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			box, _, asked := lookups(t, said(metricVolume, metricPage))
+			ask := box.Tools[1].Ask
+			box.Tools[1].Ask = func(ctx context.Context, q data.Question) data.Answer { ask(ctx, q); return said(fees, metricPage) }
+			points := func(_ context.Context, texts []string) ([][]float32, error) {
+				var out [][]float32
+				for _, text := range texts {
+					switch {
+					case text == c.line || text == c.sentence:
+						out = append(out, []float32{0, 1, 0})
+					case strings.Contains(text, "How much volume did"):
+						out = append(out, []float32{0.7, 0.5, 0})
+					case strings.Contains(text, "earlier"):
+						out = append(out, []float32{0.7, 0.1, 0})
+					default:
+						out = append(out, []float32{1, 0, 0})
+					}
+				}
+				return out, nil
 			}
-		}
-		return out, nil
-	}
-	box.Embed = points
-	st := newState(&store.Research{}, store.Story{ID: "s", Headline: "Metric opens a pool"}, nil, nil, nil)
-	learned := &Learned{}
-	for i := range fewestUsual {
-		learned.Questions = append(learned.Questions, fmt.Sprintf("An earlier question, %d?", i))
-	}
-	run := Run{Embed: points, Tools: box, Learned: learned}
-	if told := run.askTools(t.Context(), st, "How much volume did it have?", 4); len(told) != 1 || !slices.Equal(asked(), []string{"trades of metric"}) {
-		t.Errorf("told %+v", told)
+			box.Embed = points
+			st := newState(&store.Research{}, store.Story{ID: "s", Headline: "Metric opens a pool"}, nil, nil, nil)
+			learned := &Learned{}
+			for i := range fewestUsual {
+				learned.Questions = append(learned.Questions, fmt.Sprintf("An earlier question, %d?", i))
+			}
+			run := Run{Embed: points, Tools: box, Learned: learned}
+			told := run.askTools(t.Context(), st, "How much volume did it have?", 1)
+			if len(asked()) != 2 || (len(told) > 0) != (c.first != "") || len(told) > 0 && told[0].Text != c.first {
+				t.Errorf("told %+v, want %q", told, c.first)
+			}
+		})
 	}
 }
 

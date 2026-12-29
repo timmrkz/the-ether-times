@@ -1078,9 +1078,55 @@ func TestWhomATextNeverNames(t *testing.T) {
 		{plain: []string{"Curve"}, told: "Yields on Curve", text: "The curve bends.", want: []string{"Curve"}},
 		{plain: []string{"Active"}, told: "Active addresses rise. Active accounts too.", text: "A page on nobody."},
 		{told: "Markets fall", text: "A page on nobody."},
+		{plain: []string{"Bug"}, told: "Kraken Refunds All After a Bug. It found a bug.", text: "A bug of Kraken."},
+		{plain: []string{"Bug"}, told: "Kraken Refunds All After a Bug. It found a bug.", text: "A page on nobody.", want: []string{"Bug"}},
+		{plain: []string{"Bug"}, told: "Kraken Refunds All After a Bug", text: "A bug of Kraken.", want: []string{"Bug"}},
 	} {
 		if got := (subject{names: c.names, plain: c.plain}).missing(c.text, c.told); got == nil || !slices.Equal(got, c.want) {
 			t.Errorf("of %q and %q, %q never names %q, want %q", c.names, c.plain, c.text, got, c.want)
+		}
+	}
+}
+
+// A story of one on a list of a dashboard is about that one, and a page about it
+// need not name the list. One of a whole list is about the list.
+func TestAStoryOfAListIsAboutWhomItLeads(t *testing.T) {
+	t.Parallel()
+	const page = "https://news.example/page"
+	for _, c := range []struct {
+		kind, author, title, text string
+		want                      []string
+	}{
+		{"finding", "Fees paid on Ethereum in RWA", "Kraken USTB climbs to 5th in fees paid on Ethereum in RWA", "Kraken USTB grew.", []string{}},
+		{"finding", "Fees paid on Ethereum in RWA", "Kraken USTB climbs to 5th in fees paid on Ethereum in RWA", "RWA grew.", []string{"Kraken USTB", "Kraken", "USTB"}},
+		{"finding", "Weekly fees paid to Kraken", "Weekly fees paid to Kraken up 48 % in a week", "RWA grew.", []string{"Kraken"}},
+		{"post", "RWA", "Kraken USTB joins RWA", "Kraken USTB grew.", []string{"RWA"}},
+	} {
+		it := store.Item{ID: "a", Kind: c.kind, URL: "https://news.example/list", Author: c.author, Title: c.title, Text: c.title + ".", At: day}
+		st := newState(&store.Research{}, store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}, []store.Item{it}, nil, nil)
+		// The page's own words may be of the whole list, under the app's numbers.
+		for _, whole := range []string{"", "Every fee there is."} {
+			if got := st.neverNamed(page, Page{Text: c.text, Whole: whole}); !slices.Equal(got, c.want) {
+				t.Errorf("%q over %q never names %q of %q, want %q", c.text, whole, got, c.title, c.want)
+			}
+		}
+	}
+}
+
+// What a run before took for a name, and its page names after all, is taken off
+// its facts, so the reason they held back answers its question.
+func TestAReasonHeldBackByNoNameIsTold(t *testing.T) {
+	t.Parallel()
+	const page, reason = "https://news.example/fund", "One account made the whole rise of the fund of Kraken USTB."
+	it := store.Item{ID: "a", Kind: "finding", URL: "https://news.example/list", Author: "Fees paid on Ethereum in RWA", Title: "Kraken USTB climbs to 5th in fees paid on Ethereum in RWA", Text: "Kraken USTB climbs.", At: day}
+	for text, want := range map[string]bool{reason: true, "One account made it.": false} {
+		res := &store.Research{Facts: []store.Fact{{ID: 1, Quote: text, Page: page, Unnamed: []string{"RWA", "USTB"}}},
+			Bridges:   []store.Bridge{{Words: "It climbs because one account bought.", Page: page, Reason: true, Fact: 1}},
+			Questions: []store.Question{{ID: 1, Text: "What moved the number?", Reason: true, State: store.QuestionUnfound}}}
+		st := newState(res, store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}, []store.Item{it}, nil, nil)
+		st.recall([]store.ResearchPage{{Link: page, Text: text}})
+		if got := st.res.Questions[0].State == store.QuestionAnswered; got != want {
+			t.Errorf("%q answers why: %v, its page never names %q", text, got, st.res.Facts[0].Unnamed)
 		}
 	}
 }
