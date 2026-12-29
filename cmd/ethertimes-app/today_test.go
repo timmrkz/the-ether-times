@@ -279,7 +279,7 @@ func TestAMergeAndItsUndoAreInTheLog(t *testing.T) {
 		t.Fatalf("merged story %+v, %v, want both sources", merged, err)
 	}
 	item := merged.Items[1].ID
-	if _, err := s.Split(keep, item); err != nil {
+	if _, err := s.Split(keep, item, ""); err != nil {
 		t.Fatal(err)
 	}
 	ended(t, s, idle)
@@ -304,6 +304,133 @@ func TestAMergeAndItsUndoAreInTheLog(t *testing.T) {
 			if strings.Contains(fmt.Sprint(l), words) {
 				t.Errorf("a line of Today holds a story's words: %v", l)
 			}
+		}
+	}
+}
+
+// twoSourced is the app with one story in the brief of both posts collected, its
+// drafts written, and the brief and the IDs of the story and of its sources, the
+// one that heads it first.
+func twoSourced(t *testing.T) (s *EtherTimes, idle chan Collecting, brief, id string, items []string) {
+	t.Helper()
+	s, idle, _ = todayWith(t)
+	collected(t, s, idle)
+	td, err := s.Today()
+	if err != nil || len(td.InBrief) != 1 || len(td.LeftOut) != 1 {
+		t.Fatalf("Today %+v, %v, want a story in the brief and one in Rejected", td, err)
+	}
+	id = td.InBrief[0].ID
+	if _, err := s.Merge(id, td.LeftOut[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	ended(t, s, idle)
+	st, err := s.Story(id)
+	if err != nil || len(st.Items) != 2 || len(st.Cards) == 0 {
+		t.Fatalf("story %+v, %v, want two sources and drafts", st, err)
+	}
+	return s, idle, td.Brief, id, []string{st.Items[0].ID, st.Items[1].ID}
+}
+
+// The source a story in the brief was drafted from is taken out: the story, with
+// no draft left, is researched and drafted by itself from the source it has, as
+// one taken in is. Undo gives it the drafts it had.
+func TestAStoryWhoseDraftsWentWithASourceIsResearchedAgain(t *testing.T) {
+	s, idle, brief, id, items := twoSourced(t)
+	told := func() (heads []string) {
+		b, err := s.store.data.Brief(brief)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, st := range b.Stories {
+			if st.ID == id {
+				for _, d := range st.Drafts {
+					heads = append(heads, d.Headline)
+				}
+			}
+		}
+		return heads
+	}
+	// Drafts that tell only the source taken out, in its own words.
+	if err := s.store.data.UpdateBrief(brief, func(b *istore.Brief) error {
+		at := slices.IndexFunc(b.Items, func(it istore.Item) bool { return it.ID == items[0] })
+		for i := range b.Stories {
+			if b.Stories[i].ID == id {
+				b.Stories[i].Drafts = []istore.Draft{{Headline: "Of the wrong source", Blurb: b.Items[at].Title + " " + b.Items[at].Text}}
+				b.Stories[i].Round, b.Stories[i].Picked = 0, 0
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Split(id, items[0], review.GroupLeftOut); err != nil {
+		t.Fatal(err)
+	}
+	s.researchRuns.Wait()
+	ended(t, s, idle)
+	if got := told(); len(got) == 0 || slices.Contains(got, "Of the wrong source") {
+		t.Errorf("drafts %q, want new ones, without the source's", got)
+	}
+	if _, err := s.UndoAct(); err != nil {
+		t.Fatal(err)
+	}
+	if got := told(); !slices.Equal(got, []string{"Of the wrong source"}) {
+		t.Errorf("undone: drafts %q, want those it had", got)
+	}
+}
+
+// A source taken out while its story is researched ends that research, which
+// read on from it, and one takes its place that reads what the story has left.
+// The research held is on the page of the source that stays, which none read yet.
+func TestResearchStartsAgainWithoutASourceTakenOut(t *testing.T) {
+	s, idle, brief, id, items := twoSourced(t)
+	b, err := s.store.data.Brief(brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone := b.Items[slices.IndexFunc(b.Items, func(it istore.Item) bool { return it.ID == items[0] })].Title
+	asked := make(chan struct{})
+	var once sync.Once
+	var mu sync.Mutex
+	var after []string
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		first := false
+		if strings.Contains(a.Schema, `"line"`) {
+			once.Do(func() { first = true })
+			mu.Lock()
+			after = append(after, a.System+a.User)
+			mu.Unlock()
+		}
+		if first {
+			// The first research is held until the split ends it.
+			mu.Lock()
+			after = nil
+			mu.Unlock()
+			close(asked)
+			<-ctx.Done()
+			return "", ctx.Err()
+		}
+		return standInModel(ctx, a)
+	}
+	pressed := make(chan error, 1)
+	go func() { _, err := s.Research(id); pressed <- err }()
+	<-asked
+	if _, err := s.Split(id, items[0], ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-pressed; err != nil {
+		t.Errorf("the research that gave way failed: %v", err)
+	}
+	s.researchRuns.Wait()
+	ended(t, s, idle)
+	mu.Lock()
+	defer mu.Unlock()
+	if len(after) == 0 {
+		t.Fatal("no research took the place of the one that ended")
+	}
+	for _, a := range after {
+		if strings.Contains(a, gone) {
+			t.Errorf("research still reads the source taken out: %s", a)
 		}
 	}
 }
@@ -851,7 +978,7 @@ func TestAnEarlierBriefIsShownAndTakesNoAct(t *testing.T) {
 		"Reopen":    func() error { _, err := s.Reopen(story); return err },
 		"Undone":    func() error { _, err := s.Undone(story); return err },
 		"SetMain":   func() error { _, err := s.SetMain(story, "an item"); return err },
-		"Split":     func() error { _, err := s.Split(story, "an item"); return err },
+		"Split":     func() error { _, err := s.Split(story, "an item", ""); return err },
 		"FixLink":   func() error { _, err := s.FixLink(story, "https://example.org/a"); return err },
 		"Move":      func() error { _, err := s.Move(story, 1); return err },
 		"Place":     func() error { _, err := s.Place(story, ""); return err },

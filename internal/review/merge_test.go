@@ -274,10 +274,11 @@ func TestMergeAndSplitAreUndoneAfterARestart(t *testing.T) {
 			{ID: "open", Items: []string{"a", "b"}, State: store.StateBrief},
 			{ID: "dropped", Items: []string{"c"}},
 		}, nil)
-	fresh, err := r.Split(brief, "open", "b")
+	split, err := r.Split(brief, "open", "b", "")
 	if err != nil {
 		t.Fatal(err)
 	}
+	fresh := split.Story
 	if err := r.Merge(brief, "open", "dropped"); err != nil {
 		t.Fatal(err)
 	}
@@ -323,7 +324,7 @@ func TestAMergeOrASplitWithFreshNewsClearsTheMark(t *testing.T) {
 		{"fresh into old", func(r *Review, b string) error { return r.Merge(b, "old", "fresh") }, "older"},
 		{"old into fresh", func(r *Review, b string) error { return r.Merge(b, "fresh", "old") }, "older"},
 		{"old into old", func(r *Review, b string) error { return r.Merge(b, "old", "older") }, "old"},
-		{"split", func(r *Review, b string) error { _, err := r.Split(b, "old", "b"); return err }, "older"},
+		{"split", func(r *Review, b string) error { _, err := r.Split(b, "old", "b", ""); return err }, "older"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -553,7 +554,7 @@ func TestSplitAndMergeHeadAStoryByItsNewestFinding(t *testing.T) {
 			t.Errorf("%s: %s headed %q, %v, want %q", when, id, s.Headline, err, want)
 		}
 	}
-	if _, err := r.Split(brief, "g", "third"); err != nil {
+	if _, err := r.Split(brief, "g", "third", ""); err != nil {
 		t.Fatal(err)
 	}
 	headline("split", "g", "Goliath AMM climbs to 4th")

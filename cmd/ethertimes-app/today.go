@@ -418,16 +418,36 @@ func (s *EtherTimes) FixLink(id, link string) (review.Today, error) {
 	return s.acted(err)
 }
 
-// Split takes a source out of a story into a story of its own, see
-// review.Split, and runs the work after a collection again, so the judge
-// reads the new story and the one it left.
-func (s *EtherTimes) Split(id, item string) (review.Today, error) {
-	_, err := s.review.Split(s.shown(), id, item)
+// Split takes a source out of a story into a story of its own, in the list to
+// it was let go over, see review.Split, and runs the work after a collection
+// again, so the judge reads the new story and the one it left.
+func (s *EtherTimes) Split(id, item, to string) (review.Today, error) {
+	brief := s.shown()
+	st, err := s.review.Split(brief, id, item, to)
+	if err == nil {
+		theLog.line(zerolog.InfoLevel, "today").Str("story", id).Str("fresh", st.Story).Str("to", to).Bool("drafts_went", st.Untold).Msg("a source was taken out of a story")
+		s.parted(brief, st)
+	}
 	t, err := s.acted(err)
 	if err == nil {
 		s.collecting.redo()
 	}
 	return t, err
+}
+
+// parted sees to the work on the story of brief the act st took a source out of,
+// or gave it back to. Research that runs or waits reads on from the source, so
+// it starts again on the story as it is now. A story whose drafts went with the
+// source is researched by itself as one taken in is, if it is in the brief, see
+// afterAct.
+func (s *EtherTimes) parted(brief string, st review.Step) {
+	if st.Untold {
+		s.askAgain(brief, st.From)
+	}
+	for _, as := range s.redrafts.over(brief, st.From) {
+		s.askAgain(brief, st.From)
+		s.researchAll(brief, []string{st.From}, func(string) workAs { return as })
+	}
 }
 
 // Merge puts the story gone into the story keep, as a row dropped on the
@@ -563,10 +583,19 @@ func (s *EtherTimes) UndoAct() (review.Today, error) {
 // left this one where it was, ends nothing, issue 495: every story taken
 // in and moved to Queued since lost its research to any Z.
 func (s *EtherTimes) undid(st review.Step) {
+	brief := s.shown()
+	switch {
+	case st.Untold:
+		// Its drafts are back, so the research the split started ends.
+		if s.redrafts.left(brief, st.From, st.Seq) {
+			theLog.line(zerolog.InfoLevel, "research").Msg("the research of a story ended, as Undo gave it its source and its drafts back")
+		}
+	case st.From != "":
+		s.parted(brief, st)
+	}
 	if !st.TookOut {
 		return
 	}
-	brief := s.shown()
 	if s.redrafts.left(brief, st.Story, st.Seq) {
 		s.askAgain(brief, st.Story)
 		theLog.line(zerolog.InfoLevel, "research").Msg("the research of a story taken in ended, as Undo took back its taking in")
@@ -578,6 +607,9 @@ func (s *EtherTimes) RedoAct() (review.Today, error) {
 	st, err := s.review.Redo(s.shown())
 	if err == nil {
 		stepped("an act was done again", st)
+		if st.From != "" {
+			s.parted(s.shown(), st)
+		}
 		s.checkStep(st)
 	}
 	return s.acted(err)

@@ -319,6 +319,10 @@ type workAs struct {
 	// taken in began, so Undo knows whether the act it takes back
 	// started it, see redrafts.left.
 	after int64
+	// once is closed when the work this takes the place of has ended, nil
+	// for work that takes nobody's, so the window hears of the two in order,
+	// see redrafts.over.
+	once <-chan struct{}
 }
 
 // by says who began the work, for its line in the timings: a press, the
@@ -352,6 +356,10 @@ var errUndone = errors.New("the taking in was undone")
 // errRejected is why the research the app started by itself on a story
 // it took in ended: Tim rejected the story.
 var errRejected = errors.New("the story the app took in was rejected")
+
+// errParted is why research ended when a source was taken out of its story: it
+// had read on from that source, and starts again without it, see researchOver.
+var errParted = errors.New("a source of the story was taken out")
 
 // errRelaunch is why research ended as the app quit into a new build,
 // to start again as it comes back, see relaunch.
@@ -514,12 +522,30 @@ func (r *redrafts) end(brief string, keep func(id string) bool, why error, of fu
 	return ids
 }
 
+// over ends the research on story id of brief, waiting its turn or running,
+// and gives what is to take its place once it has ended.
+func (r *redrafts) over(brief, id string) []workAs {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []workAs
+	for _, w := range r.now[id] {
+		if w.research && w.ctx.Err() == nil && w.on() == brief {
+			w.cancel(errParted)
+			again := w.workAs
+			again.resumed, again.once = true, w.ended
+			out = append(out, again)
+		}
+	}
+	return out
+}
+
 // stopped says whether the work of ctx was stopped, by hand, by Undo of
-// its taking in, because its story was removed or rejected, by a Relaunch
+// its taking in, because its story was removed or rejected or a source was
+// taken out of it, by a Relaunch
 // or by a quit: it ends quietly, keeping what it found.
 func stopped(ctx context.Context) bool {
 	cause := context.Cause(ctx)
-	return errors.Is(cause, errStopped) || errors.Is(cause, errUndone) || errors.Is(cause, errGone) || errors.Is(cause, errRejected) || errors.Is(cause, errRelaunch) || errors.Is(cause, errQuit)
+	return errors.Is(cause, errStopped) || errors.Is(cause, errUndone) || errors.Is(cause, errGone) || errors.Is(cause, errRejected) || errors.Is(cause, errParted) || errors.Is(cause, errRelaunch) || errors.Is(cause, errQuit)
 }
 
 // StopStory stops the Research or the Write running on story id, at

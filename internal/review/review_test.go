@@ -487,7 +487,7 @@ func TestActsFromSeveralGoroutines(t *testing.T) {
 					_ = r.Accept(brief, id)
 				case 2:
 					_ = r.Move(brief, id, 1)
-					_, _ = r.Split(brief, id, "x"+id)
+					_, _ = r.Split(brief, id, "x"+id, "")
 					_ = r.Merge(brief, id, fmt.Sprintf("s%d", (g*3+i+1)%12))
 				case 3:
 					_, _ = r.Undo(brief)
@@ -2071,13 +2071,14 @@ func TestASplitSourceIsAStoryOfItsOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := &Review{Store: st}
-	if _, err := r.Split(b.ID, "s", "missing"); err == nil {
+	if _, err := r.Split(b.ID, "s", "missing", ""); err == nil {
 		t.Error("an item the story does not have was split")
 	}
-	fresh, err := r.Split(b.ID, "s", "b")
+	split, err := r.Split(b.ID, "s", "b", "")
 	if err != nil {
 		t.Fatal(err)
 	}
+	fresh := split.Story
 	check := func(when string, split bool) {
 		t.Helper()
 		td := today(t, r, b.ID)
@@ -2131,7 +2132,7 @@ func TestASplitSourceIsAStoryOfItsOwn(t *testing.T) {
 		t.Fatalf("redo: %v %v", ok, err)
 	}
 	check("done again", true)
-	if _, err := r.Split(b.ID, fresh, "b"); err == nil {
+	if _, err := r.Split(b.ID, fresh, "b", ""); err == nil {
 		t.Error("a story of one source was split")
 	}
 }
@@ -2189,10 +2190,11 @@ func TestUndoingASplitLosesNoItem(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := &Review{Store: st}
-	fresh, err := r.Split(b.ID, "s", "a")
+	split, err := r.Split(b.ID, "s", "a", "")
 	if err != nil {
 		t.Fatal(err)
 	}
+	fresh := split.Story
 	got, _ := st.Brief(b.ID)
 	if s, _ := story(&got, "s"); s.Headline != "Lido changes its fees" {
 		t.Errorf("headline %q after its source left, want the next item's title", s.Headline)
@@ -2760,5 +2762,175 @@ func TestAMergeKeepsWorkedOn(t *testing.T) {
 	}
 	if worked("keep") || !worked("gone") {
 		t.Errorf("after Z keep worked %v, gone %v, want only gone", worked("keep"), worked("gone"))
+	}
+}
+
+// twoNews is a story of the brief of two items grouping joined wrongly: a post
+// on a fork, and the main one, an article on a wallet, which its newest drafts
+// tell. A story done and one in every other list stand around it.
+func twoNews(t *testing.T, change func(s *store.Story)) (*Review, string) {
+	t.Helper()
+	done := func(id, state string) store.Story { return store.Story{ID: id, State: state, Done: true} }
+	r, brief := briefOf(t, done("in", store.StateBrief), done("wait", store.StateQueued), store.Story{ID: "waits", State: store.StateQueued}, store.Story{ID: "best", Score: 5}, picked("s", ""))
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		b.Items = append(b.Items,
+			store.Item{ID: "fork", URL: "https://x.com/alice/status/1", Text: "The Glamsterdam fork has a date, validators upgrade before June", At: now},
+			store.Item{ID: "wallet", URL: "https://a.example/wallet", Title: "Walletmaker wants faster hardware signatures", Text: "Its engineers measured hashing on small chips.", At: now})
+		s, err := story(b, "s")
+		if err != nil {
+			return err
+		}
+		s.Items, s.Main, s.Headline = []string{"fork", "wallet"}, "wallet", "Glamsterdam fork date"
+		s.Drafts = []store.Draft{
+			{Headline: "Glamsterdam gets its date", Blurb: "Validators upgrade before June."},
+			{Headline: "Walletmaker asks for faster signatures", Blurb: "Its engineers measured hashing.", Round: 1},
+			{Headline: "Small chips sign slowly", Blurb: "Hardware hashing takes long, engineers measured.", Round: 1},
+		}
+		s.Round, s.Picked = 1, 2
+		s.Research = &store.Research{Runs: 1, Facts: []store.Fact{{ID: 1, Quote: "Chips are slow."}}}
+		if change != nil {
+			change(s)
+		}
+		stories.Order(b)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return r, brief
+}
+
+// A source let go over a list goes to that list, on top under the stories done
+// there, and over none to the top of Rejected with nothing decided of it. The
+// main source goes like any other. Undo puts it back as the main one, and Redo
+// puts it where it was let go.
+func TestASourceGoesToTheListItIsLetGoOver(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		to, state               string
+		inBrief, queued, reject []string
+	}{
+		{GroupLeftOut, store.StateReject, []string{"in", "s"}, []string{"wait", "waits"}, []string{"new", "best"}},
+		{GroupQueued, store.StateQueued, []string{"in", "s"}, []string{"wait", "new", "waits"}, []string{"best"}},
+		{GroupBrief, store.StateBrief, []string{"in", "new", "s"}, []string{"wait", "waits"}, []string{"best"}},
+		{"", "", []string{"in", "s"}, []string{"wait", "waits"}, []string{"new", "best"}},
+	} {
+		t.Run("over "+c.to, func(t *testing.T) {
+			t.Parallel()
+			r, brief := twoNews(t, nil)
+			was := today(t, r, brief)
+			st, err := r.Split(brief, "s", "wallet", c.to)
+			if err != nil {
+				t.Fatal(err)
+			}
+			check := func(when string) {
+				t.Helper()
+				td, b := today(t, r, brief), briefNow(t, r, brief)
+				named := func(rows []Row) []string {
+					out := ids(rows)
+					if i := slices.Index(out, st.Story); i >= 0 {
+						out[i] = "new"
+					}
+					return out
+				}
+				if a, q, l := named(td.InBrief), named(td.Queued), named(td.LeftOut); !slices.Equal(a, c.inBrief) || !slices.Equal(q, c.queued) || !slices.Equal(l, c.reject) {
+					t.Errorf("%s: brief %v, Queued %v, Rejected %v, want %v, %v, %v", when, a, q, l, c.inBrief, c.queued, c.reject)
+				}
+				if n, err := story(b, st.Story); err != nil || n.State != c.state || !slices.Equal(n.Items, []string{"wallet"}) {
+					t.Errorf("%s: the new story is %+v, %v, want the source in state %q", when, n, err, c.state)
+				}
+				if s, _ := story(b, "s"); s.Main != "" || !slices.Equal(s.Items, []string{"fork"}) {
+					t.Errorf("%s: the story it left has main %q and %v", when, s.Main, s.Items)
+				}
+			}
+			check("let go")
+			if u, err := r.Undo(brief); err != nil || u.From != "s" {
+				t.Fatalf("undo %+v, %v, want a source given back to s", u, err)
+			}
+			td := today(t, r, brief)
+			if s, _ := story(briefNow(t, r, brief), "s"); s.Main != "wallet" || !slices.Equal(s.Items, []string{"fork", "wallet"}) {
+				t.Errorf("undone: main %q and %v, want the source back as the main one", s.Main, s.Items)
+			}
+			if !slices.Equal(ids(td.InBrief), ids(was.InBrief)) || !slices.Equal(ids(td.Queued), ids(was.Queued)) || !slices.Equal(ids(td.LeftOut), ids(was.LeftOut)) {
+				t.Errorf("undone: %v, %v, %v, want the lists as they were", ids(td.InBrief), ids(td.Queued), ids(td.LeftOut))
+			}
+			if _, err := r.Redo(brief); err != nil {
+				t.Fatal(err)
+			}
+			check("done again")
+		})
+	}
+	r, brief := twoNews(t, nil)
+	if _, err := r.Split(brief, "s", "wallet", "elsewhere"); err == nil {
+		t.Error("a source went to a list there is none of")
+	}
+}
+
+func briefNow(t *testing.T, r *Review, brief string) *store.Brief {
+	t.Helper()
+	b, err := r.Store.Brief(brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &b
+}
+
+// The drafts told from a source go with it, and what research found from it is
+// set aside: the story then shows its newest drafts told from what is left, or
+// none. Undo gives them all back. A source no draft tells takes none along, and
+// a story done, or with words the user typed, keeps every draft.
+func TestDraftsGoWithTheSourceTheyWereToldFrom(t *testing.T) {
+	t.Parallel()
+	onlyWallet := func(s *store.Story) { s.Drafts = s.Drafts[1:]; s.Picked = 1 }
+	for _, c := range []struct {
+		name, item string
+		change     func(s *store.Story)
+		left       []string
+		shown      string
+		untold     bool
+	}{
+		{"drafts of before the source are shown again", "wallet", nil, []string{"Glamsterdam gets its date"}, "Glamsterdam gets its date", true},
+		{"no draft is left", "wallet", onlyWallet, nil, "", true},
+		{"no draft tells the source", "fork", onlyWallet, []string{"Walletmaker asks for faster signatures", "Small chips sign slowly"}, "Small chips sign slowly", false},
+		{"one of the round shown is left", "wallet", func(s *store.Story) { s.Drafts[0].Round = 1 }, []string{"Glamsterdam gets its date"}, "Glamsterdam gets its date", true},
+		{"a story done", "wallet", func(s *store.Story) { s.Done = true }, []string{"Glamsterdam gets its date", "Walletmaker asks for faster signatures", "Small chips sign slowly"}, "Small chips sign slowly", false},
+		{"words of the user's own", "wallet", func(s *store.Story) { s.Edits = []store.Edit{{Of: 1, Draft: store.Draft{Headline: "His"}}} }, []string{"Glamsterdam gets its date", "Walletmaker asks for faster signatures", "Small chips sign slowly"}, "Small chips sign slowly", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			r, brief := twoNews(t, c.change)
+			was, _ := story(briefNow(t, r, brief), "s")
+			st, err := r.Split(brief, "s", c.item, GroupLeftOut)
+			if err != nil || st.Untold != c.untold {
+				t.Fatalf("%+v, %v, want drafts gone %v", st, err, c.untold)
+			}
+			check := func(when string) {
+				t.Helper()
+				s, _ := story(briefNow(t, r, brief), "s")
+				var left []string
+				for _, d := range s.Drafts {
+					left = append(left, d.Headline)
+				}
+				if d, _ := s.Chosen(); !slices.Equal(left, c.left) || d.Headline != c.shown {
+					t.Errorf("%s: drafts %q with %q picked, want %q with %q", when, left, d.Headline, c.left, c.shown)
+				}
+				if cards := Cards(s); len(c.left) > 0 && len(cards) == 0 {
+					t.Errorf("%s: no card is shown", when)
+				}
+				if s.Research.Aside != c.untold {
+					t.Errorf("%s: research set aside %v, want %v", when, s.Research.Aside, c.untold)
+				}
+			}
+			check("split")
+			if _, err := r.Undo(brief); err != nil {
+				t.Fatal(err)
+			}
+			if s, _ := story(briefNow(t, r, brief), "s"); !slices.Equal(s.Drafts, was.Drafts) || s.Round != was.Round || s.Picked != was.Picked || s.Research.Aside {
+				t.Errorf("undone: %+v, want the drafts and the research as they were", s)
+			}
+			if _, err := r.Redo(brief); err != nil {
+				t.Fatal(err)
+			}
+			check("done again")
+		})
 	}
 }

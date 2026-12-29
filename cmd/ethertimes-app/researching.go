@@ -62,6 +62,9 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 // a Research a Relaunch ended is his still, see relaunched.
 func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.Editor, as workAs) (_ review.Today, err error) {
 	pressed, behind := as.research && !as.taken, as.byApp
+	if as.once != nil {
+		<-as.once
+	}
 	ctx, timing := startTimed(ctx, jobResearch, pressed && !as.resumed, trace.Word("story", id), trace.Word("by", as.by()))
 	defer timing.EndWith(&err)
 	// The story may be carried into the next brief while the run goes, or
