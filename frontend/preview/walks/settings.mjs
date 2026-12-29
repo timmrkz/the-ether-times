@@ -192,7 +192,7 @@ try {
   await style.fill(styleWas);
   await settled();
 
-  say("A search shows only the settings it found, with the letters it found marked, and Escape brings every setting back");
+  say("A search shows only the settings it found, with the letters it found marked, and Escape brings every setting back, from the field and from anywhere on the page, where a bubble open goes first, as Tim asked on 29 December 2026");
   const search = page.getByRole("textbox", { name: "Search settings", exact: true });
   await search.fill("blurb");
   await until(() => document.querySelector(".settings mark")?.textContent.toLowerCase() === "blurb");
@@ -201,6 +201,18 @@ try {
   await search.press("Escape");
   await budget.waitFor();
   expect((await search.inputValue()) === "" && (await page.locator(".settings mark").count()) === 0, "Escape did not empty the search and its marks");
+  await search.fill("chrome");
+  await budget.waitFor({ state: "detached" });
+  const about = page.getByRole("button", { name: "About Links open in", exact: true });
+  await about.click();
+  await page.locator(".bubble").waitFor();
+  await page.mouse.move(4, 400);
+  await page.keyboard.press("Escape");
+  await page.locator(".bubble").waitFor({ state: "detached" });
+  expect((await search.inputValue()) === "chrome", "the Escape that closed the bubble emptied the search");
+  await page.keyboard.press("Escape");
+  await budget.waitFor();
+  expect((await search.inputValue()) === "", "Escape outside the field did not empty the search");
 
   say("A shortcut takes the key it is given, the act that had it is left with none and says so, and its arrow gives both back the keys they came with");
   const cap = (name) => page.getByRole("button", { name: new RegExp(`^${name}: `) });

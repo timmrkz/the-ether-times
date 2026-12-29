@@ -53,8 +53,7 @@
   import SearchField from "../components/SearchField.svelte";
   import { marksOf, search, shortcutRows, type SearchArea } from "../lib/settingsearch";
   import { giveSought } from "../lib/sought";
-  import { asleep, findKey, keysElsewhere } from "../lib/keys";
-  import { keymap } from "../lib/keymap.svelte";
+  import { pageKey } from "../lib/pagekey";
 
   let problem = $state("");
   // Why the keys, or the settings of the brief and the budgets, could not
@@ -638,15 +637,9 @@
   const lit = (note: string | undefined) => !!note && marksOf(note, sought, found.mode, "note") !== null;
   const areaNote = (id: string) => areas.find((a) => a.id === id)?.note;
 
-  // The slash puts the keyboard in the search, as on Today and Sources,
-  // or the key Settings gave Search. In the field Escape empties it, as
-  // it does everywhere.
+  // The slash and Escape, see lib/pagekey.ts.
   function key(e: KeyboardEvent) {
-    if (e.defaultPrevented || keysElsewhere() || asleep(here)) return;
-    if (!findKey(e, keymap.chosen)) return;
-    e.preventDefault();
-    field?.focus();
-    field?.select();
+    sought = pageKey(e, { here, field, typed: sought });
   }
 
   onMount(() => {
