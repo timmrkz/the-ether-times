@@ -150,8 +150,46 @@ eight days, by a session that read every story that came apart:
 
 A half split the posts on the 7 January upgrade in two, and a quarter joined two
 events of post-quantum keys again. Of what a third takes apart, a lone alert on the
-theft at Coinbase is wrong. No pair inside a story that stands is asked about, so
-what was joined wrongly stays joined until the user splits it.
+theft at Coinbase is wrong.
+
+#### A story is grouped again
+
+Grouping moved a story whole, so one put together wrongly stayed wrong all day and
+only grew: the one of 19 posts had 23 after the next Collect, though the rule above
+was in the app by then. So a story that is the app's alone is grouped again at every
+Collect, from the post it is told by, or the ones the user bookmarked. What still
+ties to that post comes back, and the rest goes where it belongs. The story keeps
+its ID and its state, so one rejected for its headline stays rejected with that
+event alone, and the news it had swallowed is a story again.
+
+**A story somebody worked on stays whole:** merged or split by hand, noted, taken in,
+done, with a headline chosen or words typed, researched, drafted, or parted by the
+judge. So does past news, and every story when the posts were not measured or the
+pairs in doubt not settled, since then nothing says that it is wrong.
+
+Eight days grouped as if they had come in over five Collects, before and with this, by
+the session that built it. The pairs are those grouped otherwise than when all posts
+of the day are grouped at once:
+
+| Day | Pairs before | Pairs with this | Posts that left a story |
+| --- | ---: | ---: | ---: |
+| 22 December | 12 | 0 | 4 |
+| 23 December | 17 | 0 | 3 |
+| 24 December | 454 | 0 | 20 |
+| 25 December | 20 | 0 | 7 |
+| 26 December | 8 | 0 | 6 |
+| 27 December | 10 | 0 | 2 |
+| 28 December | 0 | 0 | 0 |
+| 29 December | 4 | 0 | 1 |
+
+Over those 40 Collects the pairs in doubt went from 3,815 to 5,071, and the language
+model is asked about 40 a Collect as before. 2,008 stories were new or changed, so
+judged, where it was 1,993.
+
+So it no longer matters in which order the posts come in, and a rule or a lesson the
+app gets later puts right what it grouped before. That the stories are right is
+another question: 39 posts of 24 December are one story either way. Grouped once
+more with nothing new, no post moves.
 
 ### The second kind: what a story goes on from
 

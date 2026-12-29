@@ -64,6 +64,12 @@ its row.
 | the decision log | every act of the user, `decisions.jsonl` | It grows and hardly anything learns from it. The judge gets up to 12 stories taken in and 12 rejected as examples in its prompt, read from the briefs, which is tuning. The log only tells it which of them the app took in by itself |
 | the writer | the language model and its prompts, `internal/stories/draft.go` | No. What the user rewords is counted on Performance and changes nothing in the next draft |
 
+**What is learned reaches back.** A story nobody worked on is grouped again at
+every Collect, `internal/stories/regroup.go`, so a pair settled another way
+since takes a story apart that was put together wrongly. Without that the app
+learned for tomorrow and kept the mistake of today. How often it happens is
+`moved` in the log's line "the work on the stories ended".
+
 **The one part that trains had not won by 28 December 2026.** That day the
 weights had 225 pairs of pages to be tried on. They put the better page
 first 106 times, and the weights set by hand 110 times, so the app rightly

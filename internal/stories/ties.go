@@ -25,10 +25,12 @@ const (
 )
 
 // Grouping is what Plan works out: where each item in no story goes, and
-// which stories join another.
+// which stories join another. Moved is the items that leave a story for where
+// their joining puts them, see planAgain.
 type Grouping struct {
 	Joinings []Joining
 	Joins    []Joined
+	Moved    []Moved
 }
 
 // Plan works out how the items of b make stories, by the ties between

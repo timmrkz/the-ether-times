@@ -585,7 +585,7 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 		end.Error = "The stories could not be judged. " + err.Error()
 	}
 	theLog.line(zerolog.InfoLevel, "stories").Int("stories", res.Stories).Int("judged", res.Judged).Int64("judged_ms", res.JudgedMS).Int("led", res.Led).Int64("led_ms", res.LedMS).Int("mixed", res.Mixed).Int("parted", len(res.Parted)).
-		Int("drafted", res.Drafted).Int("drafts", res.Drafts).Int("wordless", res.Wordless).Int("no_story", res.NoStory).Int("draft_asks", res.DraftAsks).Int("off_words", res.OffWords).Int("copies", res.Copies).Int("echoes", res.Echoes).Int("paged", res.Paged).Int("explained", res.Explained).Int("hyped", res.Hyped).Int("long_headlines", res.LongHeadlines).Int("torn", res.Torn).Int("short", res.Short).Int("off_news", res.OffNews).Int("news_unmeasured", res.NewsUnmeasured).Int("unsettled", res.Unsettled).Int("thin", res.Thin).Int("made", res.Made).EmbedObject(factCheckOf(res)).Int("elsewhere", res.Elsewhere).Int("unlisted", res.Unlisted).Int("aside", res.Aside).Int("points_kept", res.PointsKept).Int("looked", res.Looked).Int("waits", res.Waits).Int("joined", len(res.Joins)).Int("unfit", res.Unfit).Bool("no_model", res.NoModel).Bool("stopped", res.Stopped).
+		Int("drafted", res.Drafted).Int("drafts", res.Drafts).Int("wordless", res.Wordless).Int("no_story", res.NoStory).Int("draft_asks", res.DraftAsks).Int("off_words", res.OffWords).Int("copies", res.Copies).Int("echoes", res.Echoes).Int("paged", res.Paged).Int("explained", res.Explained).Int("hyped", res.Hyped).Int("long_headlines", res.LongHeadlines).Int("torn", res.Torn).Int("short", res.Short).Int("off_news", res.OffNews).Int("news_unmeasured", res.NewsUnmeasured).Int("unsettled", res.Unsettled).Int("thin", res.Thin).Int("made", res.Made).EmbedObject(factCheckOf(res)).Int("elsewhere", res.Elsewhere).Int("unlisted", res.Unlisted).Int("aside", res.Aside).Int("points_kept", res.PointsKept).Int("looked", res.Looked).Int("waits", res.Waits).Int("joined", len(res.Joins)).Int("moved", len(res.Moved)).Int("unfit", res.Unfit).Bool("no_model", res.NoModel).Bool("stopped", res.Stopped).
 		Int64("ms", time.Since(started).Milliseconds()).Msg("the work on the stories ended")
 	logJoins(res)
 	if err == nil && !res.Stopped {
@@ -728,8 +728,8 @@ func (c *collecting) autoQueue(brief string) {
 
 // logJoins puts in the log each story a run joined to another that
 // tells the same news, and each that tells the news of a recent brief
-// again, and each made of a second event of another, by their IDs only,
-// so a wrong one can be traced in a report.
+// again, each made of a second event of another, and each item that left a
+// story, by their IDs only, so a wrong one can be traced in a report.
 func logJoins(res stories.Result) {
 	for _, j := range res.Joins {
 		theLog.line(zerolog.InfoLevel, "stories").Str("brief", res.Brief).Str("story", j.Story).Str("into", j.Into).
@@ -738,6 +738,10 @@ func logJoins(res stories.Result) {
 	for _, p := range res.Parted {
 		theLog.line(zerolog.InfoLevel, "stories").Str("brief", res.Brief).Str("story", p.Story).Str("of", p.Into).
 			Msg("a story was made of the second event of another")
+	}
+	for _, m := range res.Moved {
+		theLog.line(zerolog.InfoLevel, "stories").Str("brief", res.Brief).Str("item", m.Item).Str("from", m.From).
+			Msg("an item left a story it does not belong to")
 	}
 	for _, a := range res.Again {
 		theLog.line(zerolog.InfoLevel, "stories").Str("brief", res.Brief).Str("story", a.Story).Str("told_in", a.Again.Brief).Str("told_as", a.Again.Story).

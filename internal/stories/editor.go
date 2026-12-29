@@ -173,6 +173,9 @@ type Result struct {
 	Unlisted  int      `json:"unlisted"`
 	Aside     int      `json:"aside"`
 	Joins     []Joined `json:"joins,omitempty"`
+	// Moved is the items grouping took out of a story of the app's own, since
+	// they hold together no longer, see planAgain, for the log.
+	Moved []Moved `json:"moved,omitempty"`
 	// Again is the stories in the brief that tell the news of a recent
 	// brief again, see markAgain, empty when this run grouped nothing.
 	Again []Retold `json:"again,omitempty"`
@@ -448,7 +451,8 @@ func (e *Editor) ended(ctx context.Context, r Result, err error) (Result, error)
 }
 
 // group puts every item in no story into one, by the ties between
-// items, and joins the stories a tie reaches, see Plan. With no item in
+// items, joins the stories a tie reaches, see Plan, and groups again those
+// that are the app's alone, see planAgain. With no item in
 // no story there is nothing to group, since the same items group the
 // same, so a take-in that drafts holds nothing up. The plan is worked
 // out before the brief is held, so a key pressed on Today meanwhile
@@ -496,15 +500,15 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) (groupWork, er
 		r.NoSame = err.Error()
 	}
 	g := plannedApart(&seen, named, m.event, aside, said)
-	g.Joinings = besideOf(&seen, g.Joinings, m.event)
 	back := retold(&seen, before, m.event)
 	err = e.update(ctx, id, func(b *store.Brief) error {
 		if shape(b) != shape(&seen) {
 			aside = setAside(b, m)
 			g = plannedApart(b, named, m.event, aside, said)
-			g.Joinings = besideOf(b, g.Joinings, m.event)
 			back = retold(b, before, m.event)
 		}
+		r.Moved = g.Moved
+		takeOut(b, g.Moved)
 		Apply(b, g.Joinings)
 		for _, j := range g.Joins {
 			if Join(b, j.Into, j.Story, named) {
@@ -522,9 +526,11 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) (groupWork, er
 	return groupWork{points: m.event, before: before, back: back}, err
 }
 
-// settle has the pairs of posts in doubt settled that no story of b holds
-// together: a new post beside any other, and two of two stories, which grouping
-// may join.
+// settle has the pairs of posts in doubt settled that no story of b surely holds
+// together: a new post beside any other, two of two stories, which grouping may
+// join, and two of one that is grouped again, see opened. It gives nil when
+// nothing could be settled, and then no story is grouped again: without what was
+// settled, the ties that made a wrong story would make it once more.
 func (e *Editor) settle(ctx context.Context, b *store.Brief, points map[string][]float32, aside map[string]bool) (map[[2]string]bool, error) {
 	if e.Same == nil {
 		return nil, nil
@@ -539,12 +545,16 @@ func (e *Editor) settle(ctx context.Context, b *store.Brief, points map[string][
 			out[id] = out[id] || s.Aside
 		}
 	}
-	items := b.Items
+	items, open := b.Items, opened(b, points)
 	pairs := doubted(items, meantFor(b, points), func(i, j int) bool {
 		a, c := items[i].ID, items[j].ID
-		return !out[a] && !out[c] && (story[a] == "" || story[a] != story[c])
+		return !out[a] && !out[c] && (story[a] == "" || story[a] != story[c] || open[story[a]] != nil)
 	})
-	return e.Same(ctx, b.ID, pairs)
+	said, err := e.Same(ctx, b.ID, pairs)
+	if said == nil && err == nil {
+		said = map[[2]string]bool{}
+	}
+	return said, err
 }
 
 // groupWork is what grouping worked out that the judge needs once it finds
@@ -558,7 +568,8 @@ type groupWork struct {
 
 // plannedApart is Plan over b without the items set aside, now or before:
 // they tie to nothing and nothing ties to them. said is the pairs of posts in
-// doubt that are settled, see settle.
+// doubt that are settled, see settle. The stories that are the app's alone are
+// grouped again, see planAgain.
 func plannedApart(b *store.Brief, named map[string]bool, points map[string][]float32, aside map[string]bool, said map[[2]string]bool) Grouping {
 	out := map[string]bool{}
 	for id := range aside {
@@ -571,12 +582,20 @@ func plannedApart(b *store.Brief, named map[string]bool, points map[string][]flo
 			}
 		}
 	}
-	if len(out) == 0 {
-		return Plan(b, named, withSettled(b.Items, meantFor(b, points), said))
-	}
 	v := *b
-	v.Items = slices.DeleteFunc(slices.Clone(b.Items), func(it store.Item) bool { return out[it.ID] })
-	return Plan(&v, named, withSettled(v.Items, meantFor(&v, points), said))
+	v.Stories = slices.Clone(b.Stories)
+	if len(out) > 0 {
+		v.Items = slices.DeleteFunc(slices.Clone(b.Items), func(it store.Item) bool { return out[it.ID] })
+	}
+	var open map[string][]string
+	if said != nil {
+		open = opened(&v, points)
+	}
+	g := planAgain(&v, named, withSettled(v.Items, meantFor(&v, points), said), open)
+	v.Items = b.Items
+	takeOut(&v, g.Moved)
+	g.Joinings = besideOf(&v, g.Joinings, points)
+	return g
 }
 
 // putAside makes each item of aside still in no story a story of its
@@ -613,8 +632,8 @@ func hasLoose(b *store.Brief) bool {
 }
 
 // shape is what Plan reads of b besides the items' words: which items
-// there are, which story holds them and is told from how many, and which
-// stories are kept apart.
+// there are, which story holds them and is told from how many, which are the
+// app's alone, and which stories are kept apart.
 func shape(b *store.Brief) string {
 	var w strings.Builder
 	for _, it := range b.Items {
@@ -622,7 +641,7 @@ func shape(b *store.Brief) string {
 		w.WriteByte(',')
 	}
 	for _, s := range b.Stories {
-		fmt.Fprintf(&w, "|%s:%s:%s:%t:%d", s.ID, strings.Join(s.Items, ","), strings.Join(slices.Concat(s.Apart, s.Parted), ","), b.Touched(s.ID), len(s.Told()))
+		fmt.Fprintf(&w, "|%s:%s:%s:%t:%t:%d", s.ID, strings.Join(s.Items, ","), strings.Join(slices.Concat(s.Apart, s.Parted), ","), b.Touched(s.ID), appsAlone(s), len(s.Told()))
 	}
 	return w.String()
 }
