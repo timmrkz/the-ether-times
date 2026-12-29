@@ -1,7 +1,6 @@
 package stories
 
 import (
-	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -364,7 +363,7 @@ func TestEachDraftIsGivenOneWhoMovedTheNumber(t *testing.T) {
 				t.Errorf("%s asks for the number against itself: %s", a.Key, a.Says)
 			}
 		}
-		if want := anglesAsked(angles, c.tells, c.called, nil, ""); !strings.Contains(ask.User, want) || strings.Count(ask.User, whoRule) != 1 {
+		if want := anglesAsked(angles, c.tells, c.called, nil); !strings.Contains(ask.User, want) || strings.Count(ask.User, whoRule) != 1 {
 			t.Errorf("%s: the drafts are asked\n%s\nwant\n%s", name, ask.User, want)
 		}
 	}
@@ -611,7 +610,7 @@ func TestWhatAnswersTheNoteIsReadFirstAndToldByEveryDraft(t *testing.T) {
 			if len(c.tells) > 0 {
 				called = anAnswer
 			}
-			if want := anglesAsked(angles, c.tells, called, nil, ""); !strings.Contains(ask.User, want) || strings.Contains(ask.User, bridges[0].Words) || strings.Contains(ask.User, bridges[1].Words) {
+			if want := anglesAsked(angles, c.tells, called, nil); !strings.Contains(ask.User, want) || strings.Contains(ask.User, bridges[0].Words) || strings.Contains(ask.User, bridges[1].Words) {
 				t.Errorf("%s, %s: the drafts are asked\n%s\nwant them to be asked for\n%s", name, kind, ask.User, want)
 			}
 			if strings.Contains(ask.User, "Not found") {
@@ -716,130 +715,5 @@ func TestNotFoundIsSaidOnlyWhereNothingWas(t *testing.T) {
 	})
 	if strings.Contains(file, "Not found: How many") || !strings.Contains(file, "Not found: Who got in?") {
 		t.Errorf("the drafts read\n%s\nwant Not found for who got in alone", file)
-	}
-}
-
-// What the chain says of what a story names is read by the fact check whole, and
-// the draft that tells it, asked for alone, is given the first line of it that
-// tells more than the story does. A post of 28 December 2026 had $16 million go
-// to an address that got $2.6 million, and nothing said so. A line that only
-// repeated the news ended all four drafts of a story word for word, in the user's
-// test of that evening.
-func TestADraftIsGivenWhatOnlyTheChainSays(t *testing.T) {
-	t.Parallel()
-	const (
-		less  = "On Ethereum the address 0xa507…86b1 received 2.62 million DAI on 27 December 2026."
-		same  = "On Ethereum the address 0xa507…86b1 received 8,426 ETH (worth $12 million then) on 27 December 2026, in the transaction 0x50c6…61e1."
-		old   = "On Ethereum the address 0xa507…86b1 received 8,426 ETH on 9 January 2026, in the transaction 0x50c6…61e1."
-		worth = "On Ethereum the address 0xa507…86b1 received 700 WETH (worth $16.1 million then) on 27 December 2026."
-		note  = "Whose key was it?"
-	)
-	items := map[string]store.Item{"n": {ID: "n", Kind: "post", Title: "$16M moved to one address", Text: "It got 8,426 ETH.", At: time.Date(2026, 12, 28, 9, 0, 0, 0, time.UTC)}}
-	facts := []store.Fact{{ID: 1, Quote: "The key was an intern's.", Page: "https://a.example", Unnamed: []string{}}}
-	answered := []store.Question{{Text: note, Note: true, State: store.QuestionAnswered, Answer: []int{1}}}
-	for name, c := range map[string]struct {
-		lines []string
-		found store.Research
-		note  string
-		told  string
-	}{
-		"an amount the story does not have": {[]string{less, old}, store.Research{}, "", less},
-		"after one that only repeats it":    {[]string{same, less}, store.Research{Facts: facts}, "", less},
-		"only what the story says":          {[]string{same}, store.Research{Facts: facts}, "", ""},
-		"what it does not say is long past": {[]string{same, old}, store.Research{}, "", old},
-		"coins whose worth it says":         {[]string{worth}, store.Research{}, "", ""},
-		"beside an answer to the note":      {[]string{less}, store.Research{Facts: facts, Questions: answered, Note: note}, note, ""},
-	} {
-		c.found.OnChain = strings.Join(c.lines, "\n")
-		s := store.Story{ID: "n", Items: []string{"n"}, Headline: items["n"].Title, Note: c.note, Research: &c.found}
-		of := func(angles []Angle) Ask {
-			return DraftAsk(s, "Brief.", "Style.", "", angles, 50, time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC), items, nil, "", nil)
-		}
-		ask := of(Angles[3:4])
-		if all := of(Angles[:4]); all.apart != (c.told != "") || c.told != "" && strings.Contains(all.User, c.told) {
-			t.Errorf("%s: four drafts asked for at once are given it, or none is asked for apart:\n%s", name, all.User)
-		}
-		if check := BackedCheck(s, nil, items, nil, "", nil).lookAsk().User; !strings.Contains(check, onChainText(s)) {
-			t.Errorf("%s: the check reads:\n%s", name, check)
-		}
-		for _, line := range c.lines {
-			if got := strings.Count(ask.User, line); got != map[bool]int{true: 1}[line == c.told] {
-				t.Errorf("%s: the drafts are given %q %d times", name, line, got)
-			}
-		}
-		if c.told == less && ask.unstated(store.Draft{Blurb: "It got 2.62 million DAI."}) != "" {
-			t.Errorf("%s: a draft may not say what it was given", name)
-		}
-		if c.told == less && ask.core([]string{"0xa507…86b1 received 2.62 million DAI"}) == "" {
-			t.Errorf("%s: what the chain says beside the news may be the core of it", name)
-		}
-	}
-}
-
-// A round asks for the draft that tells what the chain says by itself, once it
-// has the others, so none of them reads it. In one ask for all four the model
-// named it the core, and all four ended with it. Where the model tells only the
-// news in it, as it did in three asks on 29 December 2026, the app adds the line.
-func TestTheDraftOfTheChainIsAskedForApart(t *testing.T) {
-	t.Parallel()
-	const line = "On Ethereum the address 0xa507…86b1 received 2.62 million DAI on 27 December 2026."
-	const whole = "0xa507acb70a78c5cf7acf3367ccd0c121ec3886b1"
-	items := map[string]store.Item{"n": {ID: "n", Kind: "post", Title: "$16M moved to one address", Text: "It is " + whole, At: time.Date(2026, 12, 28, 9, 0, 0, 0, time.UTC)}}
-	s := store.Story{ID: "n", Items: []string{"n"}, Headline: items["n"].Title, Research: &store.Research{OnChain: line}}
-	blurbs := map[string]string{
-		"change": "A post says sixteen million dollars went to one address today.",
-		"how":    "The money was swapped from bitcoin and then sent across to Ethereum.",
-		"why":    "Investigators traced it back from a wallet where payments met.",
-		"":       "Payments of sixteen million met at one wallet, a post says.",
-		"fact":   "Only " + whole + " holds a part, since 2.62 million DAI came there.",
-	}
-	// lost is a draft the first answer leaves out, "" for none, and fact is the
-	// blurb of the draft that is to tell the line.
-	for _, tc := range []struct {
-		lost, fact string
-		want       int
-		ends       string
-	}{{"", "fact", 2, "came there."}, {"how", "fact", 3, "came there."}, {"", "", 2, "a post says. " + line}} {
-		lost, want := tc.lost, tc.want
-		var asks []string
-		e := &Editor{Model: func(_ context.Context, a Ask) (string, error) {
-			asks = append(asks, a.User)
-			var out []string
-			for _, angle := range Angles[:4] {
-				if strings.Contains(a.User, ". "+angle.Key+": ") && (angle.Key != lost || len(asks) > 1) {
-					blurb := blurbs[angle.Key]
-					if angle.Key == "fact" {
-						blurb = blurbs[tc.fact]
-					}
-					out = append(out, fmt.Sprintf(`{"angle":%q,"headline":%q,"blurb":%q}`, angle.Key, "Of the "+angle.Key, blurb))
-				}
-			}
-			return `{"drafts":[` + strings.Join(out, ",") + `]}`, nil
-		}}
-		drafts, err := e.round(t.Context(), settings{words: 40}, 4, &Result{}, nil, func(angles []Angle) Ask {
-			return DraftAsk(s, "Brief.", "Style.", "", angles, 40, time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC), items, nil, "", nil)
-		})
-		if err != nil || len(drafts) != 4 || len(asks) != want {
-			t.Fatalf("with %q lost, %d drafts after %d asks, want 4 after %d: %v", lost, len(drafts), len(asks), want, err)
-		}
-		for i, ask := range asks {
-			if got := strings.Contains(ask, line); got != (i == len(asks)-1) {
-				t.Errorf("with %q lost, ask %d of %d has the chain's line: %v", lost, i+1, len(asks), got)
-			}
-		}
-		if last := drafts[3]; last.Angle != "fact" || last.Unstated != "" || !strings.Contains(last.Blurb, "0xa507…86b1") || !strings.HasSuffix(last.Blurb, tc.ends) {
-			t.Errorf("with %q lost, the last draft is %+v", lost, last)
-		}
-	}
-}
-
-// Where the app read what a hack's story names says nothing of where the hack
-// was: it reads Ethereum where nothing says another chain.
-func TestWhatTheChainSaysPutsNoHackOnEthereum(t *testing.T) {
-	t.Parallel()
-	items := map[string]store.Item{"n": {ID: "n", Kind: "post", Title: "A protocol was hacked for $5 million"}}
-	s := store.Story{ID: "n", Items: []string{"n"}, Headline: items["n"].Title, Research: &store.Research{OnChain: "On Ethereum 0xa507…86b1 received 5 million DAI."}}
-	if namesChain(s, items) {
-		t.Error("the app's own reading named the chain of a hack")
 	}
 }

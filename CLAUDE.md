@@ -1074,6 +1074,13 @@ messages, pull request text, code comments and chat replies.
   stood empty for a second or two. The window comes into sight only once
   Today is drawn in it, five seconds after the start at the latest, and the
   models load only then.
+- **The app learns from its own choices, and shows none of it.** Which posts tell
+  one event, which earlier story one goes on from, and what a reader needs from
+  before are choices it keeps with the brief and learns from, `internal/memory/`,
+  as the user asked on 28 and 29 December 2026: "the app can actually get better
+  by being used by me". What they merge, split, connect or take out stands over
+  each. The earlier sentence is handed to Write in the words of its page, with
+  its day.
 - **The product only serves making the brief.** No training screens and
   no dataset export in the app. The Laboratory is the one exception, as the
   user asked on 27 December 2026: tests a pull request brings, run on their

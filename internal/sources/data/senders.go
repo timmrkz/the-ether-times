@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -590,7 +589,7 @@ type sendersSaid struct {
 	who, nobody string
 }
 
-// senders says who made the change of the finding it of a chain and what
+// senders says who made the change m of a chain and what
 // their transactions did, read from the chain's own blocks: those from the hour
 // it began, see jumpIn, or where it began in none, those of the day that made
 // the change, where course found one, against the same day of the week before,
@@ -601,7 +600,7 @@ type sendersSaid struct {
 // sendersInPart, either with sendersHour. Every answer is untrusted, read by
 // code made for it, and the page gives only numbers, addresses, and names held
 // to their form.
-func senders(ctx context.Context, client *http.Client, fetch func(string) ([]byte, error), host, kind, subject string, it store.Item, course Course) (says sendersSaid, how string) {
+func senders(ctx context.Context, client *http.Client, fetch func(string) ([]byte, error), host, kind, subject string, m asked, course Course) (says sendersSaid, how string) {
 	key := chainKey(host, subject)
 	c, ok := chainNodes[key]
 	if !ok || !sendersKinds[kind] {
@@ -620,13 +619,13 @@ func senders(ctx context.Context, client *http.Client, fetch func(string) ([]byt
 	if !ok {
 		return sendersSaid{}, sendersNoAnswer
 	}
-	w := windowsOf(it, course)
+	w := windowsOf(m, course)
 	// The hours count transactions, and one account that sends many is one
 	// active address.
 	if kind != "daa" {
 		if days, hours, err := countsOf(fetch, key); err == nil {
 			w.by = movedBy(days, w)
-			if cut, ok := jumpIn(hours, w, wentUp(it)); ok {
+			if cut, ok := jumpIn(hours, w, m.up); ok {
 				w = cut
 			}
 		}
@@ -641,11 +640,8 @@ func senders(ctx context.Context, client *http.Client, fetch func(string) ([]byt
 	copy(w.edges[:], at)
 	var now, before sampled
 	atOnce(func() { now = sampleOf(r.ask, c, at[0], at[1]-at[0]) }, func() { before = sampleOf(r.ask, c, at[2], at[3]-at[2]) })
-	name := keyName(key, "_")
-	if m := chainTold.FindStringSubmatch(it.Title); m != nil {
-		name = m[1]
-	}
-	says, how = r.sendersPage(name, w, before, now, kind == "daa", it)
+	name := cmp.Or(m.chain, keyName(key, "_"))
+	says, how = r.sendersPage(name, w, before, now, kind == "daa", m.up)
 	if how == sendersRead && within.Err() != nil {
 		how = sendersInPart
 	}
@@ -672,18 +668,18 @@ type windows struct {
 }
 
 // windowsOf is the times a finding is read at.
-func windowsOf(it store.Item, course Course) windows {
+func windowsOf(m asked, course Course) windows {
 	midnight := func(t time.Time) time.Time { return t.UTC().Truncate(24 * time.Hour) }
 	if course.Shape == CourseDay && !course.Day.IsZero() {
 		d := midnight(course.Day)
 		return windows{now: d, before: d.AddDate(0, 0, -week), long: 24 * time.Hour, change: course.change}
 	}
-	end := it.At
+	end := m.at
 	if !course.end.IsZero() {
 		end = course.end
 	}
 	from := midnight(end).AddDate(0, 0, 1-week)
-	return windows{now: from, before: from.AddDate(0, 0, -max(week, movedDays(it))), long: week * 24 * time.Hour, change: changeOf(it.Title)}
+	return windows{now: from, before: from.AddDate(0, 0, -max(week, m.days)), long: week * 24 * time.Hour, change: m.share}
 }
 
 // day says one day is held against another.
@@ -705,7 +701,7 @@ func (w windows) said(from time.Time) string {
 // sendersPage is what the two samples say of who made the change: the
 // contracts first, since what they were called held from one sample of Ink
 // to another while the accounts that stood first did not.
-func (r chainReader) sendersPage(name string, w windows, before, now sampled, accountsOnly bool, it store.Item) (says sendersSaid, how string) {
+func (r chainReader) sendersPage(name string, w windows, before, now sampled, accountsOnly, up bool) (says sendersSaid, how string) {
 	if max(len(before.txs), len(now.txs)) < sampleLeast || min(before.blocks, now.blocks) == 0 {
 		return sendersSaid{}, sendersFewRead
 	}
@@ -717,7 +713,6 @@ func (r chainReader) sendersPage(name string, w windows, before, now sampled, ac
 	}
 	total := func(s sampled) tally { return s.counted(func(sent) string { return "all" })["all"] }
 	was, is := total(before).many, total(now).many
-	up := wentUp(it)
 	if !surely(total(before), total(now), wholeSure) || is > was != up {
 		return sendersSaid{}, sendersOtherwise
 	}
@@ -1133,14 +1128,6 @@ func accountsSaid(n int) string {
 // up 57 % in a week".
 var chainTold = regexp.MustCompile(` on ([A-Z][A-Za-z0-9 .-]{0,39}?)(?:,| up | down | at | falls | passes | climbs )`)
 
-// wentUp says the number of the finding went up.
-func wentUp(it store.Item) bool {
-	if m := changeTold.FindStringSubmatch(it.Title); m != nil {
-		return m[1] == "up"
-	}
-	return !it.Quiet
-}
-
 // onceEach is the two samples with one transaction of each key, the first
 // read, of as many blocks of each: how many accounts a sample holds grows
 // with its blocks, but not evenly, since many send more than once.
@@ -1158,22 +1145,6 @@ func onceEach(before, now sampled, key func(sent) string) (was, is sampled) {
 		return out
 	}
 	return one(before), one(now)
-}
-
-// changeOf is the change a finding's title tells, a share, 0 for none.
-func changeOf(title string) float64 {
-	m := changeTold.FindStringSubmatch(title)
-	if m == nil {
-		return 0
-	}
-	f, err := strconv.ParseFloat(strings.ReplaceAll(m[2], ",", ""), 64)
-	if err != nil {
-		return 0
-	}
-	if m[1] == "down" {
-		f = -f
-	}
-	return f / 100
 }
 
 // sendersTo is how many accounts of a sample called a contract.

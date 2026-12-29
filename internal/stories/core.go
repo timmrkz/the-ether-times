@@ -60,10 +60,6 @@ type amount struct {
 // sign of money: $3.5T, $250-million.
 var amountPattern = regexp.MustCompile(`(?i)(\$\s?)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:[\s\x{a0}\x{202f}-]?(%|percent\b|per cent\b|k\b|thousand\b|m\b|mn\b|mln\b|million\b|b\b|bn\b|bln\b|billion\b|t\b|tn\b|trn\b|trillion\b))?`)
 
-// cutAddress is the first half of an address cut short, 0xa507…86b1, whose
-// second counts nothing.
-var cutAddress = regexp.MustCompile(`0x[0-9a-f]+…$`)
-
 // sizes are what a word of size makes a number.
 var sizes = map[string]float64{"k": 1e3, "thousand": 1e3, "m": 1e6, "mn": 1e6, "mln": 1e6, "million": 1e6, "b": 1e9, "bn": 1e9, "bln": 1e9, "billion": 1e9, "t": 1e12, "tn": 1e12, "trn": 1e12, "trillion": 1e12}
 
@@ -127,13 +123,9 @@ func amountsIn(text string) []written {
 }
 
 // names says what stands right before a number makes it part of a name
-// or a time: a letter, a hash, a point, a colon or a digit, a hyphen
-// after a letter, or the first half of an address. The 45 of 14:45 is no
-// amount.
+// or a time: a letter, a hash, a point, a colon or a digit, or a hyphen
+// after a letter. The 45 of 14:45 is no amount.
 func names(before string) bool {
-	if strings.HasSuffix(before, "…") && cutAddress.MatchString(before[max(0, len(before)-12):]) {
-		return true
-	}
 	c := before[len(before)-1]
 	if c == '-' && len(before) > 1 {
 		c = before[len(before)-2]

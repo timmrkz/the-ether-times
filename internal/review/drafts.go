@@ -279,7 +279,7 @@ func (r *Review) DraftsLanded(brief, id string, at time.Time) error {
 }
 
 // GoesOn keeps the stories of earlier briefs that the story id of brief goes
-// on from, and those closest to it, see research.Continues, with what research
+// on from, see memory.From, and those closest to it, with what research
 // found. It is no act.
 func (r *Review) GoesOn(brief, id string, from []store.Continued, near []store.Near) error {
 	return r.onWork(brief, id, func(b *store.Brief) error {
@@ -289,6 +289,22 @@ func (r *Review) GoesOn(brief, id string, from []store.Continued, near []store.N
 		}
 		if found := s.Found(); found != nil {
 			found.Continues, found.Near = from, near
+		}
+		return nil
+	})
+}
+
+// Knew keeps what of an earlier part of its storyline the reader of story id of
+// brief needs, nil for nothing, with what its research found, for its drafts to
+// say, see memory.Before. It is no act.
+func (r *Review) Knew(brief, id string, known *store.Known) error {
+	return r.onWork(brief, id, func(b *store.Brief) error {
+		s, err := story(b, id)
+		if err != nil {
+			return err
+		}
+		if found := s.Found(); found != nil {
+			found.Known = known
 		}
 		return nil
 	})

@@ -68,12 +68,6 @@ type Ask struct {
 	// tied says each draft was given an answer or a mover to tell, see
 	// anglesList and echoed.
 	tied bool
-	// apart says one of the drafts asked for has a line of the chain to tell,
-	// which this ask leaves out: that draft is asked for alone, see
-	// Editor.round.
-	apart bool
-	// tells is that line, in the ask for that draft alone.
-	tells string
 }
 
 // Print is a short print of the ask's system turn: two asks of one name
@@ -197,6 +191,12 @@ type Model func(ctx context.Context, a Ask) (string, error)
 // tries is how often the model is asked for an answer that fits, as
 // Speaker Trail's judge asks.
 const tries = 2
+
+// choiceTokens is the room for an answer that is one of a few choices. It ends
+// by itself, and what it takes varies with the white space the model puts
+// around it: 15 to 20 tokens as a rule. With room for 20 one answer in twelve
+// was cut off before its end, and has no odds then.
+const choiceTokens = 80
 
 // ErrNoFit is an answer that did not fit as often as it was asked for:
 // twice for a judgement, draftAsks times for a round of drafts.

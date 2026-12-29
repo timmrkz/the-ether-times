@@ -369,3 +369,51 @@ func BenchmarkStoryOfThirtyBriefs(b *testing.B) {
 		}
 	}
 }
+
+// A story connected on Today is an answer about the two the press names, and one
+// taken out about every story it was taken from. The answers the Laboratory of 29
+// December 2026 kept, of two stories alone, stand beside them: an undo on Today
+// leaves them as they were.
+func TestAPressOnTodayIsAnAnswerAboutTwoStories(t *testing.T) {
+	t.Parallel()
+	r, b := days(t, []string{"a"}, []string{"b from a"}, []string{"c from b", "d", "e from a"})
+	answers := func() string {
+		var out []string
+		r.Store.Read(func(d *store.Data) {
+			for _, c := range d.Judged {
+				out = append(out, c.A+c.B+" "+string(d.JudgedAs(c.A, c.B)))
+			}
+		})
+		return strings.Join(out, ", ")
+	}
+	answered := func() error {
+		pairs := []saidPair{{A: "c", B: "a", Said: store.SaidApart, Judged: true}}
+		before, err := r.say(pairs)
+		if err != nil {
+			return err
+		}
+		return r.log(store.Decision{Act: store.ActJudge, Brief: b[2], Story: "c"}, proposed{}, mark{Running: &runningMark{Pairs: before}}, mark{Running: &runningMark{Pairs: pairs}})
+	}
+	for i, w := range []struct {
+		do      func() error
+		answers string
+		// The running story of c, and of d.
+		c, d string
+	}{
+		{answered, "ac apart", "[c] b a", "[d]"},
+		{func() error { return r.Connect(b[2], "d", b[1], "b") }, "ac apart, bd one", "[c] b a", "[d] b a"},
+		{func() error { _, err := r.Undo(b[2]); return err }, "ac apart", "[c] b a", "[d]"},
+		{func() error { return r.Disconnect(b[2], "c", b[1], "b") }, "ab apart, ac apart, bc apart, be apart", "[c] a", "[d]"},
+		{func() error { _, err := r.Undo(b[2]); return err }, "ac apart", "[c] b a", "[d]"},
+	} {
+		if err := w.do(); err != nil {
+			t.Fatalf("act %d: %v", i, err)
+		}
+		if got := answers(); got != w.answers {
+			t.Errorf("after act %d the answers are %q, want %q", i, got, w.answers)
+		}
+		if c, d := runShown(t, r, b[2], "c"), runShown(t, r, b[2], "d"); c != w.c || d != w.d {
+			t.Errorf("after act %d Today shows %s and %s, want %s and %s", i, c, d, w.c, w.d)
+		}
+	}
+}

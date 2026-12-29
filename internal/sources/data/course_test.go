@@ -168,7 +168,7 @@ func TestTheDaysAreThoseOfTheChangeTheTitleTells(t *testing.T) {
 		if tc.flow {
 			s = flow
 		}
-		at, ok := endOf(s, store.Item{Title: tc.title, At: courseDay}, week, tc.flow)
+		at, ok := endOf(s, askedOf(store.Item{Title: tc.title, At: courseDay}), tc.flow)
 		if ok != tc.ok || ok && !at.Equal(courseDay.AddDate(0, 0, -tc.back)) {
 			t.Errorf("%s: ends on %s, %v, want %d days back, %v", tc.title, at, ok, tc.back, tc.ok)
 		}

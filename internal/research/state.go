@@ -145,6 +145,8 @@ type state struct {
 	points                  map[string][]float32
 	close                   map[string]nearness
 	compared, compareFailed int
+	// tools is what the run asked the tools, see Run.askTools.
+	tools toolsAsked
 }
 
 // Why a lead is on the frontier, beside FromArchive and FromTheDay. The one
@@ -367,6 +369,7 @@ func (st *state) numbers(ctx context.Context, numbers func(context.Context, stor
 	for _, l := range b.Pages {
 		st.behind(l)
 	}
+	st.tools.had = b.Gave
 	return b.Course.Shape, b.Senders, st.dayNews(archive, st.day, b.Project)
 }
 

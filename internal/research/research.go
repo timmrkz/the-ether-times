@@ -129,6 +129,11 @@ type Run struct {
 	// open questions by, before its page is opened, see state.compare.
 	// Without it leads are weighed by the words they share.
 	Embed stories.Embed
+	// Tools is what the app can look up for a question left open, whatever
+	// story it is of, see askTools. nil looks nothing up. Chose hears as the
+	// run ends which were asked and whose sentence was the answer.
+	Tools *Toolbox
+	Chose func([]store.Choice)
 	// Apart marks the facts of found whose page is about something else, before
 	// what they come to is written, see the function Apart. nil marks none.
 	Apart func(ctx context.Context, found store.Research) (store.Research, error)
@@ -182,11 +187,6 @@ type Run struct {
 	// trading and what burned the most. A data story reads them as its first pages, see
 	// state.numbers. nil, or no page, reads none.
 	Numbers func(ctx context.Context, finding store.Item) data.Behind
-	// OnChain is what the chain says of the transactions and the addresses
-	// items or note name, a line for each, and how reading it ended,
-	// data.OnChain in the app. It is asked as the run begins and read beside
-	// its pages, so the run waits for it only at its end. nil reads nothing.
-	OnChain func(ctx context.Context, items []store.Item, note string) (said, how string)
 	// Listed is what DefiLlama's list of projects says name is, for a
 	// thing nothing the app has says it of, see Run.whatItIs. It is told
 	// only of a story that leads to it, see state.leadsTo. nil, or false,
@@ -255,9 +255,6 @@ type Counts struct {
 	// Senders is how reading a chain's own blocks ended for a data story,
 	// see data.Behind.
 	Senders string
-	// OnChain is how reading what the story names on the chain ended, empty
-	// where it names nothing, see data.OnChain.
-	OnChain string
 	// Compared is how many leads the embedding model compared with the
 	// story's news and its questions, and CompareFailed how often it failed.
 	Compared, CompareFailed int
@@ -353,8 +350,6 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	at, step := trace.Start(ctx, "read the numbers")
 	c.Course, c.Senders, c.DayNews = st.numbers(at, r.Numbers, r.Archive, s, items)
 	step.End(nil)
-	onChain, stop := r.readOnChain(ctx, s, items)
-	defer stop()
 	early := st.lookUp(r.Archive, st.headline, nil)
 	// Asked beside every page, so it adds none to what the run may read. A
 	// story whose other questions are all answered reads on for it, up to
@@ -365,6 +360,9 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		st.recall(r.Pages())
 	}
 	st.askReason()
+	if r.Chose != nil {
+		defer func() { r.Chose(st.chosen(s.ID)) }()
+	}
 	whole := clone(res)
 	// cut is what a run that is stopped or fails gives: its whole turns.
 	// Nobody checked the reason they may have found, so the question for it
@@ -387,7 +385,13 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			looked = true
 			r.lookAgain(ctx, st, &c, againQuestions)
 		}
-		return r.askArchive(ctx, st, &c) + r.place(ctx, st, &c)
+		kept := r.askArchive(ctx, st, &c) + r.lookUpWhy(ctx, st)
+		// What the app kept is read first. The tools answer in a second or two,
+		// from the numbers themselves.
+		if kept == 0 && r.lookUpOpen(ctx, st) {
+			r.lookAgain(ctx, st, &c, againQuestions)
+		}
+		return kept + r.place(ctx, st, &c)
 	}
 	// seek searches the web once a run for one question left open, and
 	// says whether there are pages to read for it, which the run then may
@@ -546,7 +550,6 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		c.Stopped = StopTurns
 	}
 	r.lookAgain(ctx, st, &c, againLast)
-	c.OnChain = st.onChain(onChain)
 	r.doing(StepSorting, "")
 	if err := r.apart(ctx, st, &c); err != nil {
 		return cut(c, err)
@@ -579,34 +582,6 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	c.Answer = st.soughtAnswer()
 	c.Compared, c.CompareFailed, c.Undated = st.compared, st.compareFailed, st.noDays
 	return res, c, nil
-}
-
-// readOnChain asks OnChain beside the run, its answer given by the call. stop
-// ends it, for a run that ends first.
-func (r Run) readOnChain(ctx context.Context, s store.Story, items []store.Item) (answer func() (said, how string), stop func()) {
-	if r.OnChain == nil || !data.NamesOnChain(items, s.Note) {
-		return func() (string, string) { return "", "" }, func() {}
-	}
-	within, cancel := context.WithCancel(ctx)
-	var said, how string
-	var wg sources.Group
-	wg.Go(func() {
-		at, step := trace.Start(within, "read what it names on the chain")
-		said, how = r.OnChain(at, items, s.Note)
-		step.End(nil)
-	})
-	wait := sync.OnceFunc(wg.Wait)
-	return func() (string, string) { wait(); return said, how }, func() { cancel(); wait() }
-}
-
-// onChain keeps what the chain says of what the story names, and what an
-// earlier run read where this one could not read it.
-func (st *state) onChain(answer func() (said, how string)) (how string) {
-	said, how := answer()
-	if said != "" || how == "" || data.ReadWhole(how) {
-		st.res.OnChain = said
-	}
-	return how
 }
 
 // compare is state.compare, counted. A failure costs the run nothing but the

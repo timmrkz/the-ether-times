@@ -29,7 +29,7 @@ func TestOneDraftSaysWhatTheThingIs(t *testing.T) {
 		{"nothing found", 4, nil, nil, []string{"", "", "", ""}},
 	} {
 		var got []string
-		for line := range strings.SplitSeq(strings.TrimSpace(anglesList(Angles[:c.angles], c.tells, anAnswer, c.is, "")), "\n") {
+		for line := range strings.SplitSeq(strings.TrimSpace(anglesList(Angles[:c.angles], c.tells, anAnswer, c.is)), "\n") {
 			if !strings.HasPrefix(line, "   ") {
 				got = append(got, "")
 				continue

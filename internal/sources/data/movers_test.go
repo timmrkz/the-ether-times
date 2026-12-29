@@ -120,7 +120,7 @@ func TestTheAppsAreGivenOnlyWhenTheyMovedTheChain(t *testing.T) {
 				return []byte(b), nil
 			}
 			return nil, errNoSeries
-		}, tc.kind, "base", store.Item{Kind: "finding", Title: "x" + tc.span, At: at})
+		}, tc.kind, "base", askedOf(store.Item{Kind: "finding", Title: "x" + tc.span, At: at}))
 		text := ""
 		if len(got) > 0 {
 			text = got[0].Text
@@ -161,7 +161,7 @@ func FuzzMoversAnswers(f *testing.F) {
 	f.Fuzz(func(t *testing.T, body []byte) {
 		it := store.Item{Kind: "finding", Title: "x in a week", At: time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)}
 		for _, kind := range []string{"txcount", "tvl"} {
-			pages, _ := movers(func(string, int64) ([]byte, error) { return body, nil }, kind, "base", it)
+			pages, _ := movers(func(string, int64) ([]byte, error) { return body, nil }, kind, "base", askedOf(it))
 			for _, l := range pages {
 				if l.URL == "" || l.Text == "" || strings.ContainsAny(l.Text, "\n") {
 					t.Errorf("a page with no link or text, or a line of the answer's own: %+v", l)

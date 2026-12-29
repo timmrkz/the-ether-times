@@ -40,7 +40,9 @@ import (
 // since Tim's report of 14 December 2026 could not say where a source
 // came from. laboratory.json is what the tests of a build gave, where the user
 // ran them, with the questions they asked and the sentences found, since
-// they are run to be sent, see laboratory.go. goroutines.txt and the process in about.json say what
+// they are run to be sent, see laboratory.go. memory.json is the
+// links between stories it made on 29 December 2026, IDs alone, see
+// internal/memory. goroutines.txt and the process in about.json say what
 // the app's own process ran and used, since his report of 15 December
 // could not say where a running fan and 4 GB came from. Paths under the
 // home folder are written as ~, so the Mac's user name does not travel. Bugs in the
@@ -179,13 +181,18 @@ func (f *EtherTimes) ReportProblem(what string) (string, error) {
 				return "", err
 			}
 		}
-		tried, err := f.store.data.Lab()
-		if err != nil {
-			theLog.line(zerolog.WarnLevel, "report").Err(err).Msg("the report goes without what the Laboratory's tests gave, which could not be read")
-		}
-		if len(tried) > 0 {
-			if err := add(istore.LabName, tried); err != nil {
-				return "", err
+		for _, of := range []struct {
+			name string
+			read func() ([]byte, error)
+		}{{istore.LabName, f.store.data.Lab}, {istore.MemoryName, f.store.data.Memory}} {
+			tried, err := of.read()
+			if err != nil {
+				theLog.line(zerolog.WarnLevel, "report").Err(err).Str("file", of.name).Msg("the report goes without what the Laboratory gave, which could not be read")
+			}
+			if len(tried) > 0 {
+				if err := add(of.name, tried); err != nil {
+					return "", err
+				}
 			}
 		}
 		withPages := pagesOf(briefs)
@@ -197,6 +204,18 @@ func (f *EtherTimes) ReportProblem(what string) (string, error) {
 			}
 			if err := add("briefs/"+id+".json", data); err != nil {
 				return "", err
+			}
+			// What the app chose for the brief, so a way of learning from it can be
+			// tried again on all there is. IDs and numbers alone.
+			chosen, err := f.store.data.Choices(id)
+			if err != nil {
+				theLog.line(zerolog.WarnLevel, "report").Err(err).Str("brief", id).Msg("the report goes without what the app chose for a brief")
+			}
+			if len(chosen) > 0 {
+				body, _ := json.Marshal(chosen)
+				if err := add("choices/"+id+".json", body); err != nil {
+					return "", err
+				}
 			}
 			// The pages research read for the stories of the last
 			// reportPagesBriefs briefs, so a way of asking can be tried

@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"runtime/debug"
 	"slices"
 	"sync"
@@ -49,14 +48,6 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 	ctx, done := s.begin(brief, id, workAs{research: true})
 	defer done()
 	return s.research(ctx, brief, id, e, workAs{research: true})
-}
-
-// numbers is the client the origin of a number and the chain are asked with,
-// one for the whole app, so what asks beside it hears a node refuse, see
-// data.Nodes.
-func (s *EtherTimes) numbers() *http.Client {
-	s.nodesOnce.Do(func() { s.nodes = data.Nodes(sources.Client()) })
-	return s.nodes
 }
 
 // research researches the story id of brief and drafts it from what it
@@ -159,7 +150,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	}
 	var questions string
 	s.store.data.Read(func(d *istore.Data) { questions = d.Text(istore.ResearchQuestions) })
-	numbers := s.numbers()
+	numbers := sources.Client()
 	var sought discover.Sought
 	// Seek asks with what Place made of the open questions.
 	picked := new(discover.Picked)
@@ -176,9 +167,6 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		// dashboards with.
 		Numbers: func(ctx context.Context, finding istore.Item) data.Behind {
 			return data.Breakdown(ctx, numbers, finding)
-		},
-		OnChain: func(ctx context.Context, items []istore.Item, note string) (said, how string) {
-			return data.OnChain(ctx, numbers, items, note)
 		},
 		Listed:    s.whatIs,
 		Hacks:     s.oldHacks,
@@ -253,6 +241,8 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	embed, done := e.Asking()
 	defer done()
 	run.Embed = embed
+	run.Tools = s.toolbox(at, numbers, s.toolPoints.Embed(embed, e.Embedder))
+	run.Chose = func(c []istore.Choice) { s.chose(home(), c) }
 	run.Apart = research.Apart(embed, held.Items, story, run.Note)
 	run.Near = research.Near(embed, held.Items, story)
 	run.Earlier, best = research.Related(at, s.earlierPoints.Embed(embed, e.Embedder), story, items, earlier)
@@ -302,7 +292,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		}
 	}
 	theLog.line(zerolog.InfoLevel, "research").Int("turns", c.Turns).Int("pages", c.Pages).Int("dead", c.Dead).Int("failed", c.Failed).Int("blank", c.Blank).Int("other", c.Other).Int("strayed", c.Strayed).Int("beside", c.Beside).
-		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Bool("short_failed", c.ShortFailed).Int("closed", c.Closed).Int("open", open).Str("why", why).Bool("why_failed", c.ReasonFailed).Int("why_another", c.ReasonAnother).Bool("maker_failed", c.MakerFailed).Int("facts_apart", c.Apart).Bool("apart_failed", c.ApartFailed).Bool("apart_unmeasured", c.Unmeasured).Int("near", c.Near).Bool("near_failed", c.NearFailed).Int("reasons", c.Reasons).Int("led", c.Led).Int("elsewhere", c.Elsewhere).Str("course", c.Course).Str("senders", c.Senders).Str("on_chain", c.OnChain).Bool("who", res.Who != "").Bool("nobody", res.Nobody != "").Int("day_news", c.DayNews).Int("compared", c.Compared).Int("compare_failed", c.CompareFailed).Int("undated", c.Undated).Int("lent", c.Lent).Int("kept_pages", c.Kept).Int("answered_again", c.Again).Bool("answered_again_failed", c.AgainFailed).Int("placed_pages", c.Placed).Int("sought_pages", c.Sought).Int("sought_answers", len(c.Answer)).Int("frontier", len(res.Frontier)).
+		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Bool("short_failed", c.ShortFailed).Int("closed", c.Closed).Int("open", open).Str("why", why).Bool("why_failed", c.ReasonFailed).Int("why_another", c.ReasonAnother).Bool("maker_failed", c.MakerFailed).Int("facts_apart", c.Apart).Bool("apart_failed", c.ApartFailed).Bool("apart_unmeasured", c.Unmeasured).Int("near", c.Near).Bool("near_failed", c.NearFailed).Int("reasons", c.Reasons).Int("led", c.Led).Int("elsewhere", c.Elsewhere).Str("course", c.Course).Str("senders", c.Senders).Bool("who", res.Who != "").Bool("nobody", res.Nobody != "").Int("day_news", c.DayNews).Int("compared", c.Compared).Int("compare_failed", c.CompareFailed).Int("undated", c.Undated).Int("lent", c.Lent).Int("kept_pages", c.Kept).Int("answered_again", c.Again).Bool("answered_again_failed", c.AgainFailed).Int("placed_pages", c.Placed).Int("sought_pages", c.Sought).Int("sought_answers", len(c.Answer)).Int("frontier", len(res.Frontier)).
 		Str("why_lost", c.ReasonLost).Str("what_it_is", isFrom(res.Is)).
 		Str("stopped", c.Stopped).Float64("left_chance", c.Left).Int("note_splits", c.NoteSplits).Int("note_failed", c.NoteFailed).Int("note_questions", c.NoteQuestions).
 		Int("note_asks", noted).Int("note_unanswered", unanswered).
@@ -337,6 +327,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	live.now(stepDrafting, "")
 	draft := func(f float64) { tell(researchShare + (1-researchShare)*f) }
 	draft(0)
+	s.before(ctx, brief, id, e)
 	drafting := asksTold(e, draft)
 	at, step = trace.Start(ctx, "draft")
 	round, _, took, err := drafting.Redraft(at, brief, id, "")
@@ -389,16 +380,24 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 }
 
 // goesOn keeps which stories of earlier the story id of brief goes on from, by
-// the draft it has now, see research.Continues. Without the answer the drafts
-// stand all the same, and the research log says nothing of it.
+// the draft it has now, see memory.From, and the closest ones, for the user to
+// connect one the app missed. Without the answer the drafts stand all the same,
+// and the research log says nothing of it.
 func (s *EtherTimes) goesOn(ctx context.Context, brief, id string, e *stories.Editor, earlier []research.Earlier) {
 	ctx, step := trace.Start(ctx, "find what the story goes on from")
-	story, _, err := s.storyOf(brief, id)
+	story, items, err := s.storyOf(brief, id)
 	var from []istore.Continued
 	var near []istore.Near
 	if d, ok := story.Chosen(); err == nil && ok {
 		embed, done := e.Asking()
-		from, near, err = research.Continues(ctx, s.earlierPoints.Embed(embed, e.Embedder), d, earlier)
+		near, err = research.Closest(ctx, s.earlierPoints.Embed(embed, e.Embedder), d, earlier)
+		var told []istore.Told
+		if m := s.memory; err == nil && m != nil {
+			told, err = m.From(ctx, s.earlierPoints.Embed(embed, e.Embedder), toldAs(s.store.data.Home(brief, id), &story, items))
+		}
+		for _, t := range told {
+			from = append(from, istore.Continued{Brief: t.Brief, Story: t.Story, Headline: t.Headline, Sent: t.Sent})
+		}
 		done()
 	}
 	step.End(err)

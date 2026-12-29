@@ -18,6 +18,20 @@ const LabName = "laboratory.json"
 
 func (s *Store) labPath() string { return filepath.Join(s.dir, LabName) }
 
+// MemoryName is the file of the links between stories that the Laboratory made
+// on 29 December 2026, before they were choices, see store.Choice. It holds no
+// words and is only read, see internal/memory.
+const MemoryName = "memory.json"
+
+// Memory is that file as it is on disk, nil where there is none.
+func (s *Store) Memory() ([]byte, error) {
+	body, err := afero.ReadFile(s.files, filepath.Join(s.dir, MemoryName))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return body, err
+}
+
 // Lab is the file as it is on disk, nil where there is none.
 func (s *Store) Lab() ([]byte, error) {
 	s.lab.Lock()

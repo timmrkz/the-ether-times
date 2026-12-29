@@ -83,6 +83,16 @@ func startOf(items []store.Item, s store.Story) []string {
 	return out
 }
 
+// Begins is what s, a story of items, starts from, for one not told yet: what its
+// first items say, or its numbers, or the user's own note.
+func Begins(s store.Story, items []store.Item) string {
+	starts := saidOf(items, s)
+	if len(starts) == 0 {
+		starts = startOf(items, s)
+	}
+	return runes.Prefix(strings.Join(starts[:min(len(starts), 2)], " "), knownRead)
+}
+
 // Nearest is the links of the pages that tell the news of s, a story of a brief
 // of items, the closest first and at most nearPages: those of pages, what
 // research read for it, that are not the story's own. A page is as close as its
@@ -243,6 +253,25 @@ func tellsAll(text, part string) bool {
 // ownSaid is what stands in place of the items of a story of the user's own.
 const ownSaid = "Tim wrote this story himself. It has no items: what it is about is his note below, and the pages that tell of it.\n"
 
+// knownText is what was known before the news of s, one sentence of an earlier
+// part of its storyline as its page has it, "" for none, see store.Known.
+func knownText(s store.Story) string {
+	found := s.Found()
+	if found == nil || found.Known == nil {
+		return ""
+	}
+	k := found.Known
+	host, _, _ := strings.Cut(strings.TrimPrefix(k.Page, "https://"), "/")
+	day := ""
+	if !k.Day.IsZero() {
+		day = " on " + k.Day.UTC().Format("2 January 2006")
+	}
+	return fmt.Sprintf("\n"+knownHead+"\n%s%s: %q\n", cut(host, 80), day, k.Quote)
+}
+
+// knownHead is what stands over it.
+const knownHead = "What was known before, which is not the news. Where it helps the reader, say it in one clause, as what came before:"
+
 // sourcesText is what a story is drafted from and checked against, one way for
 // every story, and what of it gives way so the ask fits: what the story starts
 // from, its items, its numbers, see numbersText, or the user's note, then the
@@ -250,9 +279,7 @@ const ownSaid = "Tim wrote this story himself. It has no items: what it is about
 // story's own if it is the first. Nothing in it is a sentence the
 // model wrote but the questions of the user's note, which asks says to write.
 // What answers them may stand on a page about something else, and that page gives
-// those sentences alone. After them stands what the app itself worked out: what
-// the chain says of what the story names, which the check alone reads whole, see
-// onChainText and toldByChain, a
+// those sentences alone. After them stands what the app itself worked out: a
 // hack's end on the chains its items name, see hackText, Ethereum's share of a
 // part of the industry, see shareText, and that old news is old.
 func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Source, asks bool) (string, []yield) {
@@ -331,9 +358,6 @@ func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Sou
 			give = append(give, yield{text: pages.String()[first-1:], lines: true})
 		}
 	}
-	if chain := onChainText(s); chain != "" && !asks {
-		w.WriteString("\n" + chain)
-	}
 	if found := s.Found(); found != nil {
 		if is := isOf(s); is != nil {
 			fmt.Fprintf(&w, "\nWhat %s is, as %s: %q\n", is.Name, isFrom(is), is.Words)
@@ -363,6 +387,11 @@ func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Sou
 			writeFacts(&w, []store.Fact{why})
 		}
 	}
-	w.WriteString(hackText(s, items) + shareText(s) + latestText(s))
+	// Before is the first to give way: the news stands without it.
+	before := knownText(s)
+	w.WriteString(before + hackText(s, items) + shareText(s) + latestText(s))
+	if before != "" {
+		give = append([]yield{{text: before}}, give...)
+	}
 	return w.String(), append(give, numbers...)
 }

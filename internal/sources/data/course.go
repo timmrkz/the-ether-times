@@ -6,7 +6,6 @@ import (
 	"math"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -91,13 +90,13 @@ func siteAt(host string) *site {
 // nothing for a place that is the only one of its kind.
 var placeSubject = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.+()_ -]{0,79}$`)
 
-// courseOf is the course of the finding it of a place of that kind on
+// courseOf is the course of the change m of a place of that kind on
 // that host. A level's days are the finding's own series. A flow's
 // series is of weeks, so its chart is asked for the days, one call. A
 // list, and the base fee, whose hours say more, see spikeBreakdown, have
 // none. The answer is untrusted, read by the parser every Collect reads
 // it with.
-func courseOf(fetch func(address string) ([]byte, error), host, kind, subject string, it store.Item) Course {
+func courseOf(fetch func(address string) ([]byte, error), host, kind, subject string, m asked) Course {
 	s := siteAt(host)
 	if s == nil || subject != "" && !placeSubject.MatchString(subject) {
 		return Course{}
@@ -106,16 +105,15 @@ func courseOf(fetch func(address string) ([]byte, error), host, kind, subject st
 	if !ok || !k.chart() || kind == "base_fee" {
 		return Course{}
 	}
-	days := movedDays(it)
 	if k.flow == "" {
-		if it.Series == nil || it.Series.Step > 0 {
+		if m.series == nil || m.series.Step > 0 {
 			return Course{}
 		}
-		at, ok := endOf(*it.Series, it, days, false)
+		at, ok := endOf(*m.series, m, false)
 		if !ok {
 			return Course{}
 		}
-		return levelCourse(*it.Series, at, days)
+		return levelCourse(*m.series, at, m.days)
 	}
 	if k.with != nil {
 		return Course{}
@@ -128,17 +126,16 @@ func courseOf(fetch func(address string) ([]byte, error), host, kind, subject st
 	if err != nil {
 		return Course{}
 	}
-	return courseOfDays(Daily(points, k.unit), it)
+	return courseOfDays(Daily(points, k.unit), m)
 }
 
 // courseOfDays is courseOf for a flow whose days are read.
-func courseOfDays(flow store.Series, it store.Item) Course {
-	days := movedDays(it)
-	at, ok := endOf(flow, it, days, true)
+func courseOfDays(flow store.Series, m asked) Course {
+	at, ok := endOf(flow, m, true)
 	if !ok {
 		return Course{}
 	}
-	c := flowCourse(flow, at, days)
+	c := flowCourse(flow, at, m.days)
 	c.end = at
 	if v, ok := lastDays(flow, c.Day, week+1); ok && c.Shape == CourseDay && v[0] > 0 {
 		c.change = v[week]/v[0] - 1
@@ -150,38 +147,30 @@ func courseOfDays(flow store.Series, it store.Item) Course {
 // 1,235 % in a week".
 var changeTold = regexp.MustCompile(` (up|down) ([0-9][0-9,]*) %`)
 
-// endOf is the day the move of the finding it ended on by s, a flow's days
+// endOf is the day the move m ended on by s, a flow's days
 // or a level's: the finding's own day, or the one before, where a list
 // counts the days that were over when it was read. False when neither
 // gives the change the title tells, since the dashboard has put its days
 // right since, or counts something else: Titan Builder's fees rose 236 %
 // in the week to 19 December 2026 and 311 % in the one to the 20th, the
 // day it was read. A title that tells no change is taken at its day.
-func endOf(s store.Series, it store.Item, days int, flow bool) (time.Time, bool) {
-	told := changeTold.FindStringSubmatch(it.Title)
-	if told == nil {
-		return it.At, true
-	}
-	want, err := strconv.ParseFloat(strings.ReplaceAll(told[2], ",", ""), 64)
-	if err != nil {
-		return time.Time{}, false
-	}
-	if told[1] == "down" {
-		want = -want
+func endOf(s store.Series, m asked, flow bool) (time.Time, bool) {
+	if !m.told {
+		return m.at, true
 	}
 	for back := range 2 {
-		at := it.At.AddDate(0, 0, -back)
+		at := m.at.AddDate(0, 0, -back)
 		over := 1
 		if flow {
 			over = week
 		}
-		v, ok := lastDays(s, at, days+over)
+		v, ok := lastDays(s, at, m.days+over)
 		if !ok {
 			continue
 		}
 		// The title rounds the change, and its numbers may be rounded.
 		now, before := total(v[len(v)-over:]), total(v[:over])
-		if before > 0 && math.Abs(100*(now/before-1)-want) <= 1 {
+		if before > 0 && math.Abs(100*(now/before-1-m.share)) <= 1 {
 			return at, true
 		}
 	}

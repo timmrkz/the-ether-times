@@ -2,11 +2,11 @@ package research
 
 import (
 	"context"
-	"fmt"
 	"math"
 
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
+	"ethertimes/internal/weigh"
 )
 
 // How a link is weighed before its page is read: by how close it is in
@@ -110,7 +110,7 @@ func (st *state) chance(l store.Lead) float64 {
 	return logistic(st.worth(l) + usual)
 }
 
-func logistic(x float64) float64 { return 1 / (1 + math.Exp(-x)) }
+func logistic(x float64) float64 { return weigh.Logistic(x) }
 
 // turnLeast is the least chance the best link of a turn after the first
 // needs for the turn to be taken. On the 73 stories researched from 16 to
@@ -202,12 +202,9 @@ func (st *state) compare(ctx context.Context, embed stories.Embed) (int, error) 
 		}
 	}
 	if len(texts) > 0 {
-		points, err := embed(ctx, texts)
+		points, err := pointsOf(ctx, embed, texts)
 		if err != nil {
 			return 0, err
-		}
-		if len(points) != len(texts) {
-			return 0, fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(texts))
 		}
 		for i, text := range texts {
 			st.points[text] = points[i]
@@ -308,94 +305,23 @@ var spread = known{0.11, 0.11, 1.1, 0.4, 0.6}
 // few briefs move them little and twenty as far as they show.
 const pull = 30
 
-// train fits the weights to the pages of every lesson but the one at
-// without: a logistic regression of whether a page paid off, held to
-// startWeights by pull, solved by Newton's steps. usual is how often a page
-// pays off beside them. Without a page to learn from they are startWeights
-// and startUsual.
+// train is the weights the pages of every lesson but the one at without teach,
+// held to startWeights by pull, and how often a page pays off beside them, see
+// weigh.Start. Without a page to learn from they are startWeights and
+// startUsual.
 func train(lessons []lesson, without int) (w Weights, usual float64) {
-	const n = len(startWeights)
-	var pages []example
-	paid := 0
+	var pages []weigh.Case
 	for i, l := range lessons {
 		if i == without {
 			continue
 		}
 		for _, chosen := range l.chosen {
-			pages = append(pages, chosen...)
-		}
-	}
-	mean := 0.0
-	for _, p := range pages {
-		mean += startWeights.of(p.known)
-		if p.paid {
-			paid++
-		}
-	}
-	if paid == 0 || paid == len(pages) {
-		return startWeights, startUsual
-	}
-	w = startWeights
-	// It orders nothing, and says how likely a page is, see chance.
-	usual = math.Log(float64(paid)/float64(len(pages)-paid)) - mean/float64(len(pages))
-	for range 12 {
-		var slope [n + 1]float64
-		var curve [n + 1][n + 1]float64
-		for i := range w {
-			hold := pull * spread[i] * spread[i]
-			slope[i], curve[i][i] = hold*(w[i]-startWeights[i]), hold
-		}
-		curve[n][n] = 1e-6
-		for _, p := range pages {
-			x := [n + 1]float64{n: 1}
-			copy(x[:], p.known[:])
-			chance := logistic(w.of(p.known) + usual)
-			off := chance
-			if p.paid {
-				off--
-			}
-			for i := range x {
-				slope[i] += off * x[i]
-				for j := range x {
-					curve[i][j] += chance * (1 - chance) * x[i] * x[j]
-				}
+			for _, p := range chosen {
+				pages = append(pages, weigh.Case{Hints: p.known[:], Right: p.paid})
 			}
 		}
-		step, ok := solve(curve, slope)
-		if !ok {
-			return startWeights, startUsual
-		}
-		for i := range w {
-			w[i] -= step[i]
-		}
-		usual -= step[n]
 	}
-	return w, usual
-}
-
-// solve is x of a*x = b by elimination, and false where there is none a
-// number can hold.
-func solve(a [6][6]float64, b [6]float64) ([6]float64, bool) {
-	for i := range a {
-		if !(a[i][i] > 1e-12) {
-			return b, false
-		}
-		for j := i + 1; j < len(a); j++ {
-			f := a[j][i] / a[i][i]
-			for k := i; k < len(a); k++ {
-				a[j][k] -= f * a[i][k]
-			}
-			b[j] -= f * b[i]
-		}
-	}
-	for i := len(a) - 1; i >= 0; i-- {
-		for k := i + 1; k < len(a); k++ {
-			b[i] -= a[i][k] * b[k]
-		}
-		b[i] /= a[i][i]
-		if math.IsNaN(b[i]) || math.IsInf(b[i], 0) {
-			return b, false
-		}
-	}
-	return b, true
+	learned := weigh.Start{Weights: weigh.Weights{Of: startWeights[:], Usual: startUsual}, Spread: spread[:], Pull: pull}.Learn(pages)
+	copy(w[:], learned.Of)
+	return w, learned.Usual
 }

@@ -110,6 +110,9 @@ func TestAReportHoldsTheLogWithTheHomeFolderAsTilde(t *testing.T) {
 	if err := st.data.AddPages(b.ID, "s1", []istore.ResearchPage{{Link: "https://blog.example.org/epbs", Text: "ePBS moves block building into the protocol", At: st.data.Now()}}); err != nil {
 		t.Fatal(err)
 	}
+	if err := st.data.AddChoices(b.ID, []istore.Choice{{Kind: istore.ChoiceEvent, About: "x1", Of: []string{"x2"}, By: istore.ChosenByModel}}); err != nil {
+		t.Fatal(err)
+	}
 	// Tim takes the story in, thinks better of it and takes that back,
 	// which the brief shows nothing of.
 	taken, err := st.data.Decisions().Append(istore.Decision{Act: istore.ActTakeIn, Brief: b.ID, Story: "s1", Note: "As in " + file})
@@ -228,6 +231,9 @@ func TestAReportHoldsTheLogWithTheHomeFolderAsTilde(t *testing.T) {
 	// be tried again on them.
 	if pages := later["pages/"+b.ID+"/s1.json"]; !strings.Contains(pages, "ePBS moves block building into the protocol") {
 		t.Errorf("the report does not hold the pages research read for the story:\n%s", pages)
+	}
+	if chosen := later["choices/"+b.ID+".json"]; !strings.Contains(chosen, `"about":"x1"`) {
+		t.Errorf("the report does not hold what the app chose for the brief:\n%s", chosen)
 	}
 	if err := json.Unmarshal([]byte(later["briefs/"+newer.ID+".json"]), &newest); err != nil || !newest.Window.To.Equal(newer.Window.To) {
 		t.Errorf("the report does not hold the newest brief, err %v", err)

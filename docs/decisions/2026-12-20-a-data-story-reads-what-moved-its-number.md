@@ -460,6 +460,3 @@ moved a number, since the days before it moved are in both.
 - The nodes of Ethereum, Arbitrum and Robinhood Chain keep nothing that old, so
   there it says no age and counts by the sample.
 - Not in it yet: which coin the calls were after, and the news of that coin.
-- The fees of a fund are a rate on its size, so who made them rise is who bought
-  into it, read since [what a story names is read on the chain](2026-12-28-what-a-story-names-is-read-on-the-chain.md).
-  The log's `senders` says how that ended too.
