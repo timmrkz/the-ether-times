@@ -477,7 +477,10 @@ class TodayState {
   // act does an act on a story and shows Today as it is after it. A
   // story that left its group goes at once, a rejected one to the top
   // of Rejected, with no card left in its place: Z brings it back. The pane
-  // goes on to the story that took its place, so the next is a key away.
+  // goes on to the story that took its place, so the next is a key away. While
+  // its note is dictated into it stays open, since the pane going would end the
+  // dictation in the middle of a sentence, as it did when the user dragged a
+  // story to Rejected on 29 December 2026. J and K go on from where it stood.
   async act(what: Act, id: string) {
     const before = this.now;
     const row = rowOf(before, id);
@@ -492,12 +495,19 @@ class TodayState {
       await this.saves.settled();
       const t = await (what === "up" || what === "down" ? api.move(id, what === "up" ? -1 : 1) : api[what](id));
       const from = groupOf(before, id);
-      if (from && from !== groupOf(t, id) && this.open === id) this.show(after(before, t, id));
+      if (from && from !== groupOf(t, id) && this.open === id) {
+        if (this.dictated()) this.stood = { id, rows: walked(before, this.tab, this.query).map((r) => r.id) };
+        else this.show(after(before, t, id));
+      }
       this.take(t);
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
     }
   }
+
+  // dictated says the note of the story open is dictated into, or its last
+  // words are being written down, as the pane knows, see Today.svelte.
+  dictated: () => boolean = () => false;
 
   // fresh is a story of Tim's own just added, whose pane puts the
   // keyboard in its note as it opens.
@@ -573,13 +583,17 @@ class TodayState {
     }
   }
 
-  // split takes a source out of a story into a story of its own, which
-  // waits in Rejected until the judge has read it.
-  async split(id: string, item: string) {
+  // taking is the tab a source held on the pane is over, which shows it
+  // would take it, as it does for a story, see Story.svelte.
+  taking = $state<Group | null>(null);
+
+  // split takes a source out of a story into a story of its own, in the
+  // list to, or for "" on top of Rejected with nothing decided of it.
+  async split(id: string, item: string, to: Group | "" = "") {
     if (this.readOnly) return;
     try {
       await this.saves.settled();
-      this.take(await api.split(id, item));
+      this.take(await api.split(id, item, to));
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
     }

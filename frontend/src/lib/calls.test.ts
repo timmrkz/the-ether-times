@@ -54,7 +54,7 @@ describe("what a call says in the log", () => {
     const places: Record<string, string> = {
       // Stories and what is of them, by id.
       Accept: "0", TakeIn: "0", Reject: "0", RemoveStory: "0", Queue: "0", Reopen: "0", Undone: "0",
-      SetMain: "01", FixLink: "0", Split: "01", Merge: "01", Move: "0", Place: "0", NoteDone: "1",
+      SetMain: "01", FixLink: "0", Split: "012", Merge: "01", Move: "0", Place: "0", NoteDone: "1",
       Connect: "012", Disconnect: "012",
       PickDraft: "0", EditDone: "1", Redraft: "0", Polish: "0", Research: "0", StopStory: "0",
       OpenItem: "01", OpenReadPage: "0", RewordPost: "01", OpenThread: "01",

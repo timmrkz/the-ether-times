@@ -168,7 +168,7 @@ export const CALLS = {
   Undone: kept(story),
   SetMain: kept((id: string, item: string) => `${story(id)}, item ${item}`),
   FixLink: kept(story),
-  Split: kept((id: string, item: string) => `${story(id)}, item ${item}`),
+  Split: kept((id: string, item: string, to: string) => `${story(id)}, item ${item}, ${to ? `over ${to}` : "over no list"}`),
   Merge: kept((keep: string, gone: string) => `${story(keep)}, taking in story ${gone}`),
   Connectable: "asks",
   Connect: kept((id: string, brief: string, other: string) => `${story(id)}, with story ${other} of ${brief}`),

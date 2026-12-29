@@ -1454,7 +1454,10 @@ const Answers = {
           if (st.sources < 2) throw new Error("a story of one source has nothing to split from");
           st.sources -= 1;
           if (st.main === at) st.main = 0;
-          stubStories.push({ id: `${st.id}-split${stubStories.length}`, headline: `${st.headline}, as another source tells it`, section: st.section, sources: 1, score: 0, state: "", note: "", drafts: [], picked: 0, own: null, mine: false });
+          const id = `${st.id}-split${stubStories.length}`;
+          const state = ({ brief: "brief", queued: "queued", "left out": "reject" } as Record<string, string>)[String(args[2])] ?? "";
+          if (state === "brief") stubOrder.unshift(id);
+          stubStories.push({ id, headline: `${st.headline}, as another source tells it`, section: st.section, sources: 1, score: 0, state, note: "", drafts: [], picked: 0, own: null, mine: false });
         });
       case "Merge":
         // The story that goes is kept out of every list rather than taken
