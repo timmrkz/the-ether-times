@@ -85,24 +85,23 @@ func TestAReasonGivesNobodyWhatAPageTellsOfAnother(t *testing.T) {
 	}
 }
 
-// A tool says what made the most of a change first, so of its sentences the first
-// is the reason, and of a page the one the model took.
+// A tool says what made the most of a change first, so of its sentences the model
+// is shown that one alone as a reason, and of a page every one.
 func TestTheReasonOfAToolIsItsFirstSentence(t *testing.T) {
 	t.Parallel()
 	const own, page = "https://news.example/fund", "https://news.example/coin"
 	const most, less = "One account made all of the rise of the coin of Kraken.", "Another account made 28 % of the rise of the coin of Kraken."
 	it := store.Item{ID: "a", URL: own, Title: "Kraken grows", At: day, Text: "Kraken grows."}
-	for given, want := range map[bool]int{true: 1, false: 2} {
+	for given, want := range map[bool][]int{true: {1}, false: {1, 2}} {
 		res := store.Research{Facts: []store.Fact{{ID: 1, Quote: most, Page: page, Joins: store.JoinsReason}, {ID: 2, Quote: less, Page: page, Joins: store.JoinsReason}}}
 		st := newState(&res, store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}, []store.Item{it}, nil, nil)
 		st.given[page] = given
-		m := &model{tied: tiedBy(less, "another account made the rise of the coin", "Kraken grows because another account made the rise of the coin.")}
-		why, err := Run{Model: m.ask}.tie(t.Context(), st, new(Counts))
-		if err != nil {
-			t.Fatal(err)
+		var got []int
+		for _, f := range st.reasonsKept() {
+			got = append(got, f.ID)
 		}
-		if len(why) != 1 || why[0].Fact != want {
-			t.Errorf("of a tool %v, the reason is %+v, want fact %d", given, why, want)
+		if !slices.Equal(got, want) {
+			t.Errorf("of a tool %v, the reasons are %v, want %v", given, got, want)
 		}
 	}
 }
