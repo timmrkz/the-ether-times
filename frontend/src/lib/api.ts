@@ -538,7 +538,8 @@ export const api = {
   previewing: (on: boolean, seq: number) => call<void>("Previewing", on, seq),
   testEmail: () => call<Preview>("TestEmail"),
   // Sends the brief to every subscriber at a time in RFC 3339, or now
-  // for "". It cannot be taken back, so the window asks first.
+  // for "". It cannot be taken back, so the window waits five seconds
+  // before it asks, see lib/preview.svelte.ts.
   publish: (at: string, version: string) => call<Preview>("Publish", at, version),
   // With Substack switched on in Settings, the brief is handed to it by
   // the clipboard: the subject, and the email as formatted text, each
@@ -1849,12 +1850,11 @@ export interface Preview {
   seconds: number;
   cap: number;
   findings: Finding[];
-  // Names what the preview shows: Publish sends only that.
-  version: string;
-  // The same email sent now, dated today: Send now sends only that,
-  // under the subject title_now.
+  // Names what the preview shows, the email as it goes now, dated today:
+  // Publish sends only that. version is the same email dated the day it
+  // goes out by Settings.
   version_now: string;
-  title_now: string;
+  version: string;
   // When it goes out by Settings, or when it was sent or scheduled.
   send_at: string;
   step: Step;

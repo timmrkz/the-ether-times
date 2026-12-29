@@ -563,7 +563,7 @@ func neverSent(state State) bool {
 }
 
 // reopened opens the brief id again after a send that never reached the
-// service, so Publish asks first again and sends it. One whose email was
+// service, so Publish can be pressed again and sends it. One whose email was
 // copied for Substack before is where it was then, with that email: it
 // may be out there, so the look at the feed and Mark sent still find it.
 func (p *Publisher) reopened(id string) (store.Brief, error) {
@@ -693,7 +693,7 @@ func (p *Publisher) Settle(ctx context.Context, id string) (store.Brief, error) 
 }
 
 // Test sends the brief id to the test address only, as a post of its
-// own, so the draft stays as it is. It is the very email Send now would
+// own, so the draft stays as it is. It is the very email Publish would
 // send, dated today, and a brief that went out is the email as it went:
 // only where it goes differs, as Tim asked on 11 December 2026, when a
 // test dated by the send day read 14 December on the 11th, and what the

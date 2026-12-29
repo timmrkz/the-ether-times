@@ -614,3 +614,35 @@ script, which now also hears the email in a message, so a new email is
 put in place without a new page. No new email comes while a story is
 typed into or on its way into its draft, see `lib/typing.svelte.ts`.
 The list of names after an @ and dictation stay on the story's page.
+
+## Later: Publish is taken back rather than asked about
+
+On 29 December 2026 the user had enough of the box that asked before every
+Publish, and asked for what Gmail does with an email: the press does it,
+a little later, and until then it can be taken back. The button says Undo
+for five seconds, its time running down along its foot, then Sending, and
+then Sent. They also saw the rule of its work end while the button still
+said Sending: it followed the call to the Go side, which answers once Ghost
+took the email, and not the brief.
+
+- **The countdown is in the window,** `press`, `undo` and `due` in
+  `lib/preview.svelte.ts`, not in the Go side. Nothing is asked of the Go
+  side before its end, so there is no send to call back, no state of a brief
+  that is neither open nor out, and a crash or a quit in it sends nothing. It
+  is in the store and not on the button, so it goes on, and can be taken
+  back, with the preview closed.
+- **What goes out is the brief of the press.** Its version is read then, and
+  the Go side refuses one that changed since, as it did for the box.
+- **A Mac that slept sends nothing as it wakes,** since the hour of a send is
+  the user's to choose. More than a minute late, the countdown ends in a
+  toast.
+- **What the box said is on screen before the press:** the checks that fail,
+  counted beside Publish, and where the brief goes, once it is pressed.
+- **The preview shows the email dated today,** `brief.GoesOut`. It showed the
+  day of the send time in Settings, which past that hour is the next one,
+  while Publish sent today's.
+- **Sending at a set time is gone from the window** with the box, whose second
+  button it was. No log of the user's shows it pressed. The Go side still
+  takes a time.
+- What would show it wrong: a brief sent by a press the user did not mean,
+  noticed only after the five seconds.
