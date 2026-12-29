@@ -1,91 +1,77 @@
 <script lang="ts">
-  // The runs on Performance, the newest first, and the one chosen beside
-  // them: what its time was spent on, what stands out in it, and every step
-  // of it, see Timeline.svelte. The run is read when it is chosen, and
-  // again with the page while it runs. See lib/performance.ts.
-  import { untrack } from "svelte";
+  // The tab Runs of Performance: the kinds of work, the ones the user presses first, beside
+  // a bar for each run of the one picked, the oldest first, with a dashed line at what is
+  // usual, and of the run picked what happened in words and what its time went into, each
+  // part over what it usually takes. A press on a bar picks its run, and with the keyboard
+  // the arrows do. See lib/timedruns.ts.
+  //
+  // Every place is a share of the room, so the drawing is laid out by the stylesheet alone
+  // and grows with the window.
   import Info from "./Info.svelte";
-  import Timeline from "./Timeline.svelte";
-  import { api, errorText, type PerformancePage, type TimedRun } from "../lib/api";
-  import { at, endings, named, outLine, runOf, seconds, shownRuns, spent } from "../lib/performance";
+  import { along } from "../lib/along";
+  import { api, type PerformancePage } from "../lib/api";
+  import { at, inSeconds } from "../lib/performance";
+  import { reporting } from "../lib/reporting.svelte";
   import { shows } from "../lib/shows";
-  import { sinceItsTurn } from "../lib/timeline";
+  import { kindNamed, kindRows, partRows, runBars, runSaid } from "../lib/timedruns";
 
-  let { page, typed, run, onpick }: { page: PerformancePage; typed: string; run: string; onpick: (key: string) => void } = $props();
+  let { page, days, run, kind, onpick }: { page: PerformancePage; days: string; run: string; kind: string; onpick: (kind: string, run: string) => void } = $props();
 
-  const listed = $derived(shownRuns(page, typed));
-  // A run opened from a card stays open while the search leaves it out.
-  const open = $derived(page.runs.find((r) => r.key === run) ?? listed[0]);
-  const marked = $derived(new Set(page.out.map((o) => o.run)));
-  const found = $derived(open ? page.out.filter((o) => o.run === open.key) : []);
-
-  // The steps of the run open, with whose they are, so those of the run
-  // before never stand under the name of this one. A ticket on every read,
-  // so an answer older than the newest is dropped.
-  let steps = $state.raw<{ of: string; run: TimedRun } | null>(null);
-  let problem = $state("");
-  let reads = 0;
-  // What of it changes while it runs, so a page read again leaves a run
-  // that is over alone.
-  const stands = $derived(open ? `${open.key} ${open.end} ${open.ms}` : "");
-  $effect(() => {
-    void stands;
-    const run = untrack(() => open);
-    if (!run) return;
-    const { key, began } = run;
-    const ticket = ++reads;
-    problem = "";
-    api
-      .timedRun(key, began)
-      .then((r) => ticket === reads && (steps = { of: key, run: r }))
-      .catch((e) => ticket === reads && (problem = errorText(e)));
-  });
+  const kinds = $derived(kindRows(page, page.runs.find((r) => r.key === run)?.kind));
+  // A run opened from a card is of its kind, and with none the newest of the kind is shown.
+  const picked = $derived(page.runs.find((r) => r.key === run));
+  const of = $derived(kinds.find((k) => k.key === (picked?.kind ?? kind)) ?? kinds[0]);
+  const open = $derived(picked ?? page.runs.find((r) => r.kind === of?.key));
+  const drawing = $derived(runBars(page, of?.key ?? "", days, run));
+  const story = $derived(open?.story ? page.stories[open.story] : "");
+  const says = $derived(open && runSaid(open, page));
+  const parts = $derived(open ? partRows(open, page) : []);
+  // Every number of both columns has the same decimals.
+  const digits = $derived(parts.some((p) => Math.max(p.ms, p.usual) >= 10_000) ? 1 : 2);
   $effect(() => {
     if (open) shows("timed run", `${open.name} ${open.key}`);
   });
 </script>
 
 <div class="two">
-  <div class="card runs" role="group" aria-label="Runs">
-    {#each listed as r (r.key)}
-      {@const of = runOf(r, page.stories)}
-      <button class="item run" class:on={r.key === open?.key} aria-pressed={r.key === open?.key} data-log="Run of {r.name}" onclick={() => onpick(r.key)}>
-        <span class="first">
-          {#if r.end === "failed" || r.end === "cut"}<span class="dot err"></span>{:else if marked.has(r.key)}<span class="dot warn"></span>{/if}
-          <span class="what">{named(r.name)}</span><span class="num">{r.end === "running" ? endings.running : seconds(r.ms)}</span>
-        </span>
-        <span class="second muted num">{at(r.began)}{#if of}, <span data-private={r.story ? true : undefined}>{of}</span>{/if}</span>
+  <div class="card kinds" role="group" aria-label="Kinds of work">
+    {#each kinds as k (k.key)}
+      <button class="item kind" class:on={k.key === of?.key} aria-pressed={k.key === of?.key} data-log="Runs of {k.label}" onclick={() => onpick(k.key, "")}>
+        <span class="what">{k.label}</span><span class="num muted">{k.runs.toLocaleString("en-US")}</span>
+        <span class="usual num muted">{k.usual}</span>{#if k.look}<span class="dot warn" role="img" aria-label={k.look}></span>{/if}
       </button>
-    {:else}
-      <p class="none muted">No run says that.</p>
     {/each}
   </div>
-  {#if open}
-    {@const of = runOf(open, page.stories)}
-    {@const whole = Math.max(1, open.ms)}
+  {#if of && open && says}
     <div class="card one">
       <div class="title">
-        <h2 class:story={!!open.story && !!of} data-private={open.story ? true : undefined}>{open.story && of ? of : `${named(open.name)}, ${at(open.began)}`}</h2>
-        <Info label="What a run shows">
-          Each row is a step, in the order they began, and each bar one time it ran. Steps beside each other ran at once, so together they may take longer than the run. Language model is the time it read or wrote for this run, and Waiting the time something waited while it did neither. Its time counts from when its turn came, since a story behind others in line is not worked on yet. Steps too short to be seen are left out.
-        </Info>
+        <h2>{drawing.head}</h2>
+        <span class="muted">{drawing.of}</span>
+        <span class="mark"><Info label="What Runs shows" side="left">Each bar is a run, and the dashed line is the time in the middle of all of them. An amber one took at least half as long again and more than they vary, or failed with none gone through since. A hollow one was not done to its end. Where work ran side by side its time is shared, and where every ask of a run waited, it was waiting. What a story stood in line behind others is not in its time.</Info></span>
       </div>
-      <p class="muted num">
-        {open.story && of ? `${named(open.name)}, ${at(open.began)}, ` : ""}{seconds(open.ms)}{#if !open.story && of}, {of}{/if}{#if endings[open.end]}, {endings[open.end].toLowerCase()}{/if}
-      </p>
-      <div class="spent" role="group" aria-label="What its time was spent on">
-        {#each spent(open) as s (s.key)}
-          <div class="part {s.key}" style:--part={s.ms / whole}><span class="block"></span><span class="words"><b>{s.label}</b> <span class="num muted">{seconds(s.ms)}</span></span></div>
+      <div class="bars" role="group" aria-label="Runs of {of.label}" style:--usual={drawing.usual}>
+        {#each drawing.bars as b (b.key)}
+          <button class="item bar-of" class:on={b.key === open.key} class:far={b.far || b.stuck} class:hollow={!b.ended} style:--share={b.share} data-log="Run of {of.label}" aria-label={b.says} aria-pressed={b.key === open.key} tabindex={b.key === open.key ? 0 : -1} onkeydown={along} onfocus={() => onpick(of.key, b.key)} onclick={() => onpick(of.key, b.key)}><i></i></button>
         {/each}
+        {#if drawing.usual > 0}<i class="line"></i>{/if}
       </div>
-      {#each found as o (`${o.kind} ${o.name} ${o.source}`)}
-        {@const l = outLine(o, page)}
-        <p class="found"><span class="dot {o.kind === 'failed' || o.kind === 'cut' ? 'err' : 'warn'}"></span><span>{l.what}{#if l.amount}, <span class="num">{l.amount}</span>{/if}</span></p>
-      {/each}
-      {#if problem}
-        <p class="bad" role="alert">{problem}</p>
-      {:else if steps?.of === open.key}
-        <Timeline {...sinceItsTurn(steps.run.steps, whole + open.behind)} sources={steps.run.sources} />
+      <div class="days num muted" aria-hidden="true" style:--runs={drawing.bars.length}><span>{drawing.from}</span>{#if drawing.to !== drawing.from}<span>{drawing.to}</span>{/if}</div>
+      <h3 class:story={!!story} data-private={story ? true : undefined}>{story || kindNamed(open.kind)}</h3>
+      <p class="muted num">{at(open.began)}</p>
+      <p class="says num" aria-live="polite">{says.words}</p>
+      {#if says.stuck}
+        <button disabled={reporting.open} onclick={() => api.reportAbout(`${of.label} failed on ${at(open.began)}, and none has gone through since.`).catch(() => {})}>Report</button>
+      {/if}
+      {#if parts.length > 0}
+        <div class="went" role="group" aria-label="What its time went into">
+          <span class="head muted">What its time went into</span><span></span><span class="head n muted">This one, s</span><span class="head n muted">Usually, s</span>
+          {#each parts as p (p.name)}
+            <span>{p.name}</span>
+            <span class="pair" class:waits={p.waits}><i style:--share={p.share}></i><i class="usually" style:--share={p.usually}></i></span>
+            <span class="n num">{p.ms > 0 ? inSeconds(p.ms, digits) : "—"}</span>
+            <span class="n num muted">{p.usual > 0 ? inSeconds(p.usual, digits) : "—"}</span>
+          {/each}
+        </div>
       {/if}
     </div>
   {/if}
@@ -96,7 +82,7 @@
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: minmax(230px, 300px) minmax(0, 1fr);
+    grid-template-columns: minmax(210px, 250px) minmax(0, 1fr);
     gap: var(--gap);
   }
 
@@ -107,15 +93,16 @@
     overflow: auto;
   }
 
-  .card .run {
+  .card .kind {
     flex: none;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: stretch;
-    gap: 2px;
-    height: 54px;
-    min-height: 54px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    align-items: center;
+    gap: 2px 8px;
+    width: 100%;
+    height: 58px;
+    min-height: 58px;
     padding: 0 14px;
     border: none;
     border-top: var(--line-w) solid var(--line);
@@ -126,112 +113,187 @@
     line-height: 18px;
   }
 
-  .card .run:first-child {
+  .card .kind:first-child {
     border-top: none;
   }
 
-  .card .run.on,
-  .card .run:hover {
+  .card .kind.on,
+  .card .kind:hover {
     border-color: var(--line);
     background: var(--ink-3);
   }
 
-  .first {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
   .what {
-    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-weight: 600;
   }
 
-  .second {
+  .usual {
     font-size: var(--size-s);
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
-  .none {
-    padding: 14px;
+  .kind .dot {
+    justify-self: end;
   }
 
   .one {
     display: block;
-    padding: 16px 18px;
+    padding: 14px 18px;
   }
 
   .title {
     display: flex;
-    align-items: flex-start;
-    gap: var(--gap);
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0 var(--gap);
+  }
+
+  .mark {
+    margin-left: auto;
   }
 
   h2 {
-    flex: 1;
+    font-size: var(--size-m);
+    font-weight: 600;
+  }
+
+  .bars {
+    position: relative;
+    display: flex;
+    height: max(110px, round(18dvh, 1px));
+    margin-top: var(--gap);
+    border-bottom: var(--line-w) solid var(--line);
+  }
+
+  /* A run has its share of the width, as tall as the drawing, so a low one is as
+     easy to press as a high one. */
+  .bars .bar-of {
+    flex: 1 1 0;
     min-width: 0;
+    max-width: 90px;
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    align-items: flex-end;
+    padding: 0 clamp(0px, 8%, 3px);
+    border: none;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .bar-of i {
+    width: 100%;
+    height: max(2px, round(var(--share) * 100%, 1px));
+    border-radius: 2px 2px 0 0;
+    background: color-mix(in srgb, var(--text) 24%, transparent);
+  }
+
+  .bar-of:hover {
+    background: transparent;
+  }
+
+  .bar-of:hover i {
+    background: color-mix(in srgb, var(--text) 45%, transparent);
+  }
+
+  .bar-of.on i {
+    background: var(--text);
+  }
+
+  .bar-of.far i {
+    background: color-mix(in srgb, var(--warn) 70%, transparent);
+  }
+
+  .bar-of.far.on i,
+  .bar-of.far:hover i {
+    background: var(--warn);
+  }
+
+  .bar-of.hollow i {
+    background: transparent;
+    border: 1px solid var(--faint);
+    border-bottom: none;
+  }
+
+  .bar-of.hollow.on i,
+  .bar-of.hollow:hover i {
+    border-color: var(--text);
+  }
+
+  .bar-of.hollow.far i {
+    border-color: var(--warn);
+  }
+
+  .line {
+    position: absolute;
+    inset-inline: 0;
+    bottom: round(calc(var(--usual) * 100%), 1px);
+    border-top: var(--line-w) dashed var(--muted);
+    pointer-events: none;
+  }
+
+  .days {
+    display: flex;
+    justify-content: space-between;
+    max-width: calc(var(--runs) * 90px);
+    height: 20px;
+    margin-bottom: var(--gap);
+    font-size: var(--size-s);
+    line-height: 20px;
+  }
+
+  h3 {
     font-size: var(--size-l);
     line-height: 22px;
     font-weight: 600;
   }
 
-  h2.story {
+  h3.story {
     font-family: var(--serif);
     font-weight: 700;
   }
 
-  /* What the time was spent on, one stretch cut in up to three, each as
-     wide as its share and its words under it. A part too short for its
-     words lets them take the room they need. */
-  .spent {
-    display: flex;
-    gap: 2px;
-    margin: 14px 0 12px;
+  .says {
+    max-width: 90ch;
+    margin: 6px 0 var(--gap);
   }
 
-  .part {
-    flex: var(--part) 1 0;
-    min-width: max-content;
+  .went {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) 6em 6em;
+    grid-auto-rows: 26px;
+    align-items: center;
+    column-gap: 16px;
+    margin-top: var(--gap);
+    white-space: nowrap;
   }
 
-  .block {
+  .head {
+    font-size: var(--size-s);
+  }
+
+  .n {
+    text-align: right;
+  }
+
+  .pair i {
     display: block;
-    height: 14px;
-    border-radius: 3px;
+    width: round(up, calc(var(--share) * 100%), 1px);
+    height: 8px;
+    border-radius: 0 2px 2px 0;
     background: var(--text);
   }
 
-  .waited .block {
+  .pair .usually {
+    height: 4px;
+    margin-top: 2px;
+    background: color-mix(in srgb, var(--text) 45%, transparent);
+  }
+
+  .pair.waits i:first-child {
     background: transparent;
     box-shadow: inset 0 0 0 1px var(--faint);
-  }
-
-  .rest .block {
-    background: color-mix(in srgb, var(--text) 24%, transparent);
-  }
-
-  .part .words {
-    display: block;
-    margin-top: 4px;
-    padding-right: 12px;
-    font-size: var(--size-s);
-    line-height: 16px;
-  }
-
-  .part b {
-    font-weight: 600;
-  }
-
-  .found {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    margin-bottom: 10px;
-  }
-
-  .bad {
-    color: var(--err);
   }
 
   /* Too narrow for both beside each other, the run stands under the list. */
@@ -241,7 +303,7 @@
       grid-template-columns: minmax(0, 1fr);
     }
 
-    .runs {
+    .kinds {
       max-height: 40dvh;
     }
   }

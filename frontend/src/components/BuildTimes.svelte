@@ -14,6 +14,7 @@
   import Info from "./Info.svelte";
   import Pick from "./Pick.svelte";
   import Table from "./Table.svelte";
+  import { along } from "../lib/along";
   import { api, errorText, type BuildChange, type Builds } from "../lib/api";
   import { after, before, buildDrawing, buildSaid, buildsSaid, changeSaid, columns, from, partSays, runsSaid } from "../lib/buildtimes";
   import { partNamed } from "../lib/performance";
@@ -35,13 +36,6 @@
   let kept = $state(-1);
   const count = $derived(drawing?.dots.length ?? 0);
   const stop = $derived(kept >= 0 && kept < count ? kept : count - 1);
-  function along(e: KeyboardEvent, i: number) {
-    const to = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: count - 1 }[e.key];
-    if (to === undefined || e.metaKey || e.altKey || e.ctrlKey) return;
-    e.preventDefault();
-    const slots = (e.currentTarget as HTMLElement).parentElement!;
-    slots.querySelectorAll<HTMLElement>(".slot")[Math.min(count - 1, Math.max(0, to))].focus();
-  }
 
   const sorting = new Sorting("builds", { key: "at", down: true });
   const keyOf = (c: BuildChange) => `${c.key} ${c.run} ${c.moved}`;
@@ -91,7 +85,7 @@
                 onpointerenter={() => (over = i)}
                 onfocus={() => (over = kept = i)}
                 onblur={() => (over = -1)}
-                onkeydown={(e) => along(e, i)}
+                onkeydown={along}
                 onclick={() => onopen(d.run)}
               >
                 <span class="dot"></span>{#if d.number}<span class="number num">{d.number}</span>{/if}

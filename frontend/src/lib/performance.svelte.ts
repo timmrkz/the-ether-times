@@ -1,9 +1,8 @@
 // What the Performance page shows, kept outside the page, so it is there on
-// coming back: the tab, the days it looks at, the run, the step and the
-// brief opened, and what was read last, which stands until it is read
-// again. See lib/performance.ts and lib/briefquality.ts for the words.
+// coming back: the tab, the days it looks at, the run and the brief opened,
+// and what was read last, which stands until it is read again. See lib/performance.ts and lib/briefquality.ts for the words.
 
-import { api, errorText, type BriefQuality, type PerformancePage } from "./api";
+import { api, errorText, type BriefQuality, type MemoryLearnt, type PerformancePage } from "./api";
 import type { OpenAt, PerformanceTab } from "./performance";
 
 // What was read last, and why the last read failed.
@@ -48,22 +47,23 @@ class Read<T> {
 class Performance {
   tab = $state<PerformanceTab>("overview");
   days = $state("7");
-  // What is open on a tab, kept as the page is left: the run on Runs, the
-  // step on Steps, the brief on Briefs, the day on Mac and the part on
-  // Builds. "" is the newest, the list of the steps and the first part.
+  // What is open on a tab, kept as the page is left: the run on Runs or else
+  // its kind, the brief on Briefs, the day on Mac and the part on Builds. "" is
+  // the newest, and the first kind and part.
   run = $state("");
-  step = $state("");
+  kind = $state("");
   brief = $state("");
   day = $state("");
   part = $state("");
   readonly times = new Read<PerformancePage>(() => api.performance(Number(this.days)));
   readonly briefs = new Read<BriefQuality>(() => api.briefQuality(Number(this.days)));
+  // What came of the presses on the page Memory, over all there is.
+  readonly learnt = new Read<MemoryLearnt[]>(() => api.memoryLearnt());
 
-  // One of the page's own links: a run, a step or a day, on its tab.
+  // One of the page's own links: a run or a day, on its tab.
   open(to: OpenAt) {
     if (to.tab === "runs") this.run = to.run;
-    else if (to.tab === "mac") this.day = to.day;
-    else this.step = to.step;
+    else this.day = to.day;
     this.tab = to.tab;
   }
 }

@@ -47,13 +47,3 @@ func BenchmarkFiveWeeks(b *testing.B) {
 		r.Page()
 	}
 }
-
-func BenchmarkOneRun(b *testing.B) {
-	all := weeks()
-	b.SetBytes(int64(len(all)))
-	for b.Loop() {
-		if _, err := Steps(strings.NewReader(all), "a/1", noon); err != nil {
-			b.Fatal(err)
-		}
-	}
-}

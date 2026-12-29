@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { MemoryLearnt } from "./api";
-import { briefsOf, learntCards, lessonsSaid } from "./learnt";
+import { briefsOf, learntCards, lessonsSaid, lessonsTile, rightTile } from "./learnt";
 
 const of = (rest: Partial<MemoryLearnt>): MemoryLearnt => ({ kind: "answers", pressed: 0, judged: [], lessons: 0, needs: 30, tried: 0, right: 0, start: 0, used: false, ...rest });
 const all = [
@@ -37,4 +37,15 @@ it("what was learned says whether it is used, and what it did beside the app wit
   expect(lessonsSaid(used)).toBe("Lessons in use");
   expect(learntCards([used], [], -1)[0].about).toContain("it is right 27 of 30 times with them, and 21 without");
   expect(learntCards([{ ...used, used: false }], [], -1)[0].about).toContain("is not in use");
+});
+
+it("the tiles of Overview sum every kind up, and count a press on a tool's answer once", () => {
+  const all = [
+    of({ kind: "answers", lessons: 37, used: true, judged: [{ brief: "2026-12-28", of: 4, same: 3 }, { brief: "2026-12-29", of: 6, same: 3 }] }),
+    of({ kind: "goes on", lessons: 6, judged: [{ brief: "2026-12-29", of: 2, same: 2 }] }),
+    of({ kind: "asks", lessons: 40, judged: [{ brief: "2026-12-29", of: 5, same: 1 }] }),
+  ];
+  expect(rightTile(all)).toMatchObject({ value: "8 of 12", sub: "of what you judged, 67 %", bars: [{ says: "75", share: 0.75 }, { says: "63" }] });
+  expect(lessonsTile(all)).toMatchObject({ value: "1 of 3", rows: [{ label: "Answers", says: "in use", share: 1 }, { label: "Storylines", says: "6 of 30", share: 0.2 }, { label: "Tools", says: "40", share: 1 }] });
+  expect(rightTile([of({})])).toMatchObject({ value: "None yet", bars: [] });
 });

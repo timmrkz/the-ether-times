@@ -8,10 +8,9 @@
   import Empty from "../components/Empty.svelte";
   import Failed from "../components/Failed.svelte";
   import Info from "../components/Info.svelte";
-  import Learnt from "../components/Learnt.svelte";
   import Tabs from "../components/Tabs.svelte";
-  import type { MemorySide } from "../lib/api";
-  import { BAD, did, fromSaid, GRADES, GUIDED, guidedOf, saidOf, keyDoes, PROGRESS, progressAbout, type Tab } from "../lib/guiding";
+  import type { MemoryKind, MemorySide } from "../lib/api";
+  import { BAD, did, fromSaid, GRADES, GUIDED, guidedOf, saidOf, keyDoes } from "../lib/guiding";
   import { guiding } from "../lib/guiding.svelte";
   import { asleep, keysElsewhere, pressedAlone } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
@@ -21,12 +20,12 @@
   import { onMount } from "svelte";
 
   let here = $state<HTMLElement>();
-  const now = $derived(guiding.kind && guidedOf(guiding.kind));
-  const tabs: { value: Tab; label: string; about: string }[] = [...GUIDED.map((g) => ({ value: g.kind, label: g.tab, about: g.about })), { value: PROGRESS, label: "Progress", about: progressAbout }];
+  const now = $derived(guidedOf(guiding.tab));
+  const tabs: { value: MemoryKind; label: string; about: string }[] = GUIDED.map((g) => ({ value: g.kind, label: g.tab, about: g.about }));
   const card = $derived(guiding.card);
 
   onMount(() => void guiding.open());
-  $effect(() => shows("memory tab", now?.tab ?? "Progress"));
+  $effect(() => shows("memory tab", now.tab));
 
   function key(e: KeyboardEvent) {
     if (e.defaultPrevented || keysElsewhere() || asleep(here)) return;
@@ -76,10 +75,10 @@
 <section class="page listing" aria-label="Memory" bind:this={here}>
   <div class="bar">
     <span class="tabs">
-      <Tabs tabs={tabs.map((t) => ({ ...t, count: t.value === PROGRESS ? undefined : guiding.waiting(t.value) }))} value={guiding.tab} onpick={(t) => guiding.show(t)} />
+      <Tabs tabs={tabs.map((t) => ({ ...t, count: guiding.waiting(t.value) }))} value={guiding.tab} onpick={(t) => guiding.show(t)} />
     </span>
   </div>
-  {#if now && card}
+  {#if card}
     <div class="asks">
       <h1>{now.asks}</h1>
       <Info label="What this does" side="left"
@@ -97,10 +96,8 @@
     </div>
   {:else if guiding.problem}
     <Failed head="Could not read what the app linked" why={guiding.problem} again={guiding.load} report="Memory could not be read" />
-  {:else if now && guiding.cards}
+  {:else if guiding.cards}
     <Empty head="Nothing to do on {now.tab} right now" line={now.about} />
-  {:else if !now && guiding.learnt}
-    <Learnt learnt={guiding.learnt} />
   {/if}
   <div class="last muted">
     {#if guiding.last}

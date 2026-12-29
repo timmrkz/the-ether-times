@@ -70,6 +70,7 @@ The query of the page tells the fake Go side what to pretend,
 | `?canbuild` | a Mac with what a build needs, so the icon beside Check turns it over to Build on this Mac, and `?buildmode` that mode picked, a look building for a few seconds |
 | `?openfew` | hardly any open question was answered lately, so the first card of Searches says how few are searched, `?openfirst` the first week of them alone and `?opennone` none searched yet. Otherwise there are eight |
 | `?untimed` | Performance has nothing timed yet. Otherwise it shows a week worked out by Go, `frontend/preview/performance.json`, written again by `go test ./internal/timings -run Preview -update` |
+| `?lost` | a source no Collect could read for days, and `?failing` research that failed twice, the first tiles of Overview on Performance |
 | `?unsent` | no brief went out yet, so Briefs on Performance has none to count. Otherwise it shows ten made up ones counted by Go, `frontend/preview/briefs.json`, written again by `go test ./internal/quality -run Preview -update` |
 | `?laboratory` | a build with a test of seven stories, one tried every quarter of a second. Otherwise the build has none and the Laboratory is not in the sidebar |
 | `?atwork` | two stories are researched and one waits, words are checked, the language model loads and a run of Find waits. `window.__working` sets what runs, and `?afterfind` has the run of Find after a Collect go |

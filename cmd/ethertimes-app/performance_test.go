@@ -3,14 +3,16 @@ package main
 import (
 	"compress/gzip"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"ethertimes/engine/trace"
 	istore "ethertimes/internal/store"
-	"ethertimes/internal/timings"
 )
 
 // What the app timed of a Collect and of the research after it is what the
@@ -48,29 +50,73 @@ func TestThePageReadsWhatTheAppTimed(t *testing.T) {
 			t.Errorf("%s has %d points, want one", key, points[key])
 		}
 	}
-	at := slices.IndexFunc(page.Steps, func(s timings.Sum) bool { return s.Name == "read a source" })
-	if at < 0 || len(page.Steps[at].Parts) != 1 || page.Sources[page.Steps[at].Parts[0].Source] == "" {
-		t.Errorf("the source read is not named in %+v", page.Steps)
-	}
 	if len(page.Asks) == 0 {
 		t.Error("no ask of the language model is counted")
 	}
 
-	run, err := s.TimedRun(research.Key, research.Began)
+	// Reading pages alone may take no time at all here, since the page is in
+	// memory, and the parts are then few. None is of a step nobody named.
+	for _, run := range page.Runs {
+		whole := int64(0)
+		for _, p := range run.Parts {
+			whole += p.MS
+		}
+		if whole != run.MS {
+			t.Errorf("the parts of %s are %+v, want its %d ms", run.Name, run.Parts, run.MS)
+		}
+	}
+	if research.Pages == 0 || research.Turns == 0 {
+		t.Errorf("the research took notes of %d pages in %d turns, want some", research.Pages, research.Turns)
+	}
+}
+
+// Overview names a source only once it failed in several Collects in a row and
+// its news is old, and not while the user paused it.
+func TestThePageNamesTheSourcesThatAreLost(t *testing.T) {
+	testLog(t)
+	s := &EtherTimes{store: memoryStore()}
+	now := s.store.data.Now()
+	source := func(name string, state istore.SourceState, failed, days int) int64 {
+		var id int64
+		if err := s.store.data.Update(func(d *istore.Data) error {
+			id = d.NewID()
+			d.Sources = append(d.Sources, &istore.Source{ID: id, Kind: istore.KindFeed, Name: name, State: state, Added: now.AddDate(0, 0, -40), Errors: failed, ReadTo: now.AddDate(0, 0, -days),
+				Health: []istore.Collection{{At: now, Error: "no answer"}}})
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	source("Failed since yesterday", istore.Active, 5, 1)
+	source("Failed twice", istore.Active, 2, 6)
+	source("Paused", istore.Paused, 9, 9)
+	week := source("A week", istore.Active, 9, 7)
+	month := source("A month", istore.Wire, 20, 30)
+	// Never read whole, or paused since: its failures say for how long.
+	never := func(name string, failing ...int) int64 {
+		id := source(name, istore.Active, 9, 0)
+		if err := s.store.data.Update(func(d *istore.Data) error {
+			src := d.Source(id)
+			src.ReadTo, src.Health = time.Time{}, []istore.Collection{{At: now.AddDate(0, 0, -20), Found: 1}}
+			for _, days := range failing {
+				src.Health = append(src.Health, istore.Collection{At: now.AddDate(0, 0, -days), Error: "HTTP 404"})
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	mistyped := never("Never", 5, 4, 1)
+	never("New", 2, 1, 0)
+	page, err := s.Performance(7)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var names []string
-	for _, step := range run.Steps {
-		if step.At < 0 {
-			t.Errorf("%s began %d ms before its run", step.Name, -step.At)
-		}
-		names = append(names, step.Name)
-	}
-	for _, want := range []string{"a turn", "note a page", "ask", "write the drafts", "research"} {
-		if !slices.Contains(names, want) {
-			t.Errorf("the research has no step %q in %q", want, names)
-		}
+	want := []LostSource{{mistyped, "Never", 0, 9, "HTTP 404"}, {month, "A month", now.AddDate(0, 0, -30).UnixMilli(), 20, "no answer"}, {week, "A week", now.AddDate(0, 0, -7).UnixMilli(), 9, "no answer"}}
+	if !slices.Equal(page.Lost, want) {
+		t.Errorf("lost are %+v, want %+v", page.Lost, want)
 	}
 }
 
@@ -207,5 +253,21 @@ func TestTheTabBriefsCountsWhatWentOut(t *testing.T) {
 	}
 	if page, err = s.BriefQuality(30); err != nil || len(page.Briefs) != 3 || page.Briefs[2].Stories[0].From != "Block" {
 		t.Errorf("30 days are %+v, %v, want three briefs from Block", page.Briefs, err)
+	}
+}
+
+// Every run the app times has its words on Performance, since the page leaves out one
+// it has none for: what a build of before did and none does any more.
+//
+// On the real disk: it is the source of the app that it reads.
+func TestEveryRunTheAppTimesHasItsWordsOnPerformance(t *testing.T) {
+	words, err := os.ReadFile("../../frontend/src/lib/timedruns.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range append(jobNames(t), "open the app", "load the language model", "load the speech model", "ask") {
+		if !strings.Contains(string(words), fmt.Sprintf("\n  [%q, ", name)) {
+			t.Errorf("timedruns.ts has no words for the run %q", name)
+		}
 	}
 }
