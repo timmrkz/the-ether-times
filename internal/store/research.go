@@ -507,6 +507,10 @@ func (q Question) OfStory() bool { return q.Own || q.Reason || q.Note }
 // rewritten since is set aside.
 func (q Question) Asked() bool { return q.Note && q.State != QuestionAside }
 
+// Confirmed says the user said on Memory that Best answers q: the app itself is
+// never as sure of an answer, and Was is there where they changed something.
+func (q Question) Confirmed() bool { return q.Was != nil && q.Best > 0 && q.Sure == 1 }
+
 // The states of a question. A question set aside is no longer asked: a
 // note rewritten or cleared, or a question taken out of Settings. It is
 // not served and the file does not name it, and asking it again opens it.

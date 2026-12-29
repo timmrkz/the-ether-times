@@ -89,8 +89,11 @@ func TestAnAnswerFromEverywhereIsAskedOfTheUserFirst(t *testing.T) {
 	if c == nil || c.One.Words != text || c.Other.Words != second.Words {
 		t.Fatalf("the first card is %+v, want what was found in all the app holds", c)
 	}
+	if c.Teaches || !c.Everywhere {
+		t.Errorf("the card says it is a lesson: %+v", c)
+	}
 	w.press(c, store.GradeRight)
-	if l := learntOf(t, w, store.ChoiceAnswers); l.Pressed != 1 || len(l.Judged) != 0 {
+	if l := learntOf(t, w, store.ChoiceAnswers); l.Pressed != 1 || len(l.Judged) != 0 || l.Lessons != 0 {
 		t.Errorf("a pick nobody went by counts as the app's: %+v", l)
 	}
 }

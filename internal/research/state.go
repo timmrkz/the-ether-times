@@ -453,6 +453,14 @@ func (st *state) behind(l store.Linked) {
 	st.lead(store.Lead{Link: link, Why: whyNumbers, Step: 0})
 }
 
+// unsettled says q is of the story, somebody still asks it, and nobody answered it
+// nor said that nobody can. One of a note no model could split is the note itself,
+// which never leaves the Mac, and one Ethereum's share answers has its answer.
+func (st *state) unsettled(q store.Question) bool {
+	return q.OfStory() && q.State != store.QuestionAnswered && q.State != store.QuestionAside && !q.Unsaid && strings.TrimSpace(q.Text) != "" &&
+		(!q.Note || st.res.Note != "" && q.Share == nil)
+}
+
 // wanted is the questions the story raised whose answer is still wanted,
 // those no lead is left for, or all of them when every one has a lead: a
 // question the story's own links still serve may be answered by the next
@@ -467,16 +475,11 @@ func (st *state) behind(l store.Linked) {
 func (st *state) wanted() []store.Question {
 	var asked, on, first, all, bare []store.Question
 	for _, q := range st.res.Questions {
-		if !q.OfStory() || q.State == store.QuestionAnswered || q.State == store.QuestionAside || q.Unsaid || strings.TrimSpace(q.Text) == "" {
+		if !st.unsettled(q) {
 			continue
 		}
 		if q.Note {
-			// One of a note no model could split is the note itself, which
-			// never leaves the Mac, and one Ethereum's share answers has
-			// its answer.
-			if st.res.Note != "" && q.Share == nil {
-				asked = append(asked, q)
-			}
+			asked = append(asked, q)
 			continue
 		}
 		if q.Reason {

@@ -4,7 +4,7 @@ import { BAD, cardKey, dealt, did, fromSaid, GRADES, GUIDED, keyDoes, pressOf, s
 
 const card = (about: string, of: string): MemoryCard => {
   const side = { words: "w", more: "", brief: "", from: "", page: "" };
-  return { kind: "answers", about, of, brief: "2026-12-29", story: "", grew: "", one: side, other: side, open: true, teaches: true };
+  return { kind: "answers", about, of, brief: "2026-12-29", story: "", grew: "", one: side, other: side, open: true, teaches: true, everywhere: false };
 };
 
 describe("the five steps of a card", () => {
@@ -62,5 +62,6 @@ it("what a press did names the story only where it reached it, and the lesson on
   expect(did({ ...c, teaches: false }, 1)).toBe("A step closer. No lesson, since the app had kept nothing to learn from.");
   expect(did({ ...c, open: false }, -2)).toBe("Its brief went out and stays as it was. One more lesson.");
   expect(did({ ...c, kind: "goes on", open: false }, -2)).toBe("The two are kept apart. One more lesson.");
+  expect(did({ ...c, teaches: false, everywhere: true }, 2)).toBe("It is the answer now, and Write is handed it. It counts for what the app finds in all it has kept.");
   expect(did(c, 0)).toBe("Nothing changed.");
 });

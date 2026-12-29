@@ -13,17 +13,18 @@ import (
 
 // A question nobody answered is asked of every sentence the app holds, whatever
 // story brought it. Every other look keeps to pages that name whom the story is
-// about, and an answer another story brought is mostly on a page that does not. On
-// 150 questions of the user's briefs of 26 to 29 December 2026 an answer was among
-// the four sentences shown for 23 this way and for 16 the other, which is no proof,
-// and more of them were about somebody else, 24 of 100 against 14. So nobody goes
-// by what it finds: it stands on the tab Answers of Memory, where the user says
-// whether it is right, and only then it is the answer, see review.Guided.
+// about, and an answer another story brought is mostly on a page that does not. Of
+// 63 questions research had left open on 26 to 29 December 2026 it found an answer
+// to two, as the other looks did, one of them another, and something that helps for
+// 22 where they had it for 15. More of its sentences are about somebody else, 24 of
+// 100 against 14. So nobody goes by what it finds: it stands on the tab Answers of
+// Memory, where the user says whether it is right, and only then it is the answer,
+// see review.Guided.
 
 // EverywhereWay is the store.Choice.Way of a choice made here. Its hints are
 // answersWay's, but closeness is of the sentence behind its page's title and the
-// words count among all pages. The user's word on them is kept apart, so it does
-// not teach when to go by a pick from the story's own pages, see memory.Trust.
+// words count among all pages. The user's word on them is kept apart and is no
+// lesson for when to go by any other pick, see memory.Trust.
 const EverywhereWay = 2
 
 // FromEverywhere says c is such a choice.
@@ -43,13 +44,19 @@ const (
 // askEverywhere asks each question still open as the run ends of all the app
 // holds, but for the story's own pages, those the run read, what earlier briefs
 // said themselves and changes to code. A question the model picks a sentence for
-// stays open, with the choice for the user, and nothing Write is handed changes.
+// stays open, with the choice for the user, and nothing Write is handed changes. One
+// that has a pick for the user already, which only their own word speaks against,
+// is not asked: it is likelier right.
 func (r Run) askEverywhere(ctx context.Context, st *state, c *Counts) {
 	if r.Archive.Len() == 0 {
 		return
 	}
-	for _, q := range st.wanted() {
+	for _, q := range st.res.Questions {
 		if c.Everywhere == everywhereMost || ctx.Err() != nil {
+			return
+		}
+		about := store.AskedOf(st.id, q)
+		if !st.unsettled(q) || slices.ContainsFunc(st.chose, func(c store.Choice) bool { return c.About == about && c.Best > 0 }) {
 			continue
 		}
 		of := r.nearest(ctx, st, q, r.everywhere(st, q), func(p again) string {

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"ethertimes/internal/store"
 )
@@ -101,6 +102,59 @@ func TestEverywhereLeavesOutWhatWasLookedThrough(t *testing.T) {
 	}
 }
 
+// Every question left open is asked, one with a link nobody read too, but no more
+// than a run may, and none that has a pick for the user already. Each sentence is
+// placed behind its page's title, and says whom its page never names and its day.
+func TestWhichQuestionsAreAskedEverywhere(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	s.Headline, items[0].Title, items[0].Text = "The client Lodestar passes a test", "The client Lodestar passes a test", "The client Lodestar passes a test of the foundation."
+	const words = "Acme Labs audited the deposit contract."
+	day := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+	var kept []store.Item
+	for i := range 2 {
+		kept = append(kept, store.Item{URL: fmt.Sprintf("https://a%d.example", i), Title: "Audits of 2026", Text: fmt.Sprintf("%s It took %d weeks to audit the contract.", words, i+2), At: day})
+	}
+	st := newState(&store.Research{}, s, items, nil, nil)
+	st.res.Questions = nil
+	for i := range 7 {
+		st.res.Questions = append(st.res.Questions, store.Question{ID: i + 1, Text: fmt.Sprintf("Who audited the deposit contract in week %d?", i), Own: true, State: store.QuestionUnfound})
+	}
+	st.res.Questions[1].State = store.QuestionAnswered
+	st.res.Frontier = []store.Lead{{Link: "https://later.example", For: []int{1}}}
+	st.chose = []store.Choice{{Kind: store.ChoiceAnswers, About: store.AskedOf(s.ID, st.res.Questions[2]), Of: []string{"a"}, Best: 1, Doubted: true}}
+	var placed []string
+	run := Run{Model: (&model{again: func(string) string { return words }}).ask, Archive: ArchiveFrom(slices.Values([]store.Brief{{Items: kept}}), nil),
+		Embed: func(_ context.Context, texts []string) ([][]float32, error) {
+			placed = append(placed, texts...)
+			out := make([][]float32, len(texts))
+			for i := range out {
+				out[i] = []float32{1, 0}
+			}
+			return out, nil
+		}}
+	var c Counts
+	run.askEverywhere(t.Context(), st, &c)
+	var asked []int
+	for _, q := range st.res.Questions {
+		if len(q.Held) == 0 {
+			continue
+		}
+		asked = append(asked, q.ID)
+		for _, h := range q.Held {
+			if !slices.Contains(h.Unnamed, "Lodestar") || !h.Day.Equal(day) {
+				t.Errorf("held is %+v, want whom its page never names and its day", h)
+			}
+		}
+	}
+	if want := []int{1, 4, 5, 6}; !slices.Equal(asked, want) || c.Everywhere != 4 || c.Offered != 4 || len(st.chose) != 5 {
+		t.Errorf("the questions %v were asked, want %v: %+v", asked, want, c)
+	}
+	if !slices.Contains(placed, "Audits of 2026 | "+words) {
+		t.Errorf("placed were %q", placed)
+	}
+}
+
 // The sentences with the rarest words come first, a page's title counts for each of
 // them, one that tells the same under the same title comes once, and a page of few
 // of the words is reached where the better ones give too little.
@@ -127,6 +181,20 @@ func TestTheArchiveGivesItsSentences(t *testing.T) {
 	}
 	if all := words(100); len(all) != 23 || slices.Contains(all, "The bridge has lane 3.") || slices.Contains(all, "The weather was fine.") {
 		t.Errorf("all of them are %q", all)
+	}
+	// One rare word says more than two that are everywhere.
+	lanes := append(slices.Clone(pages[4:]), store.Item{URL: "https://e.example", Title: "Markets", Text: "Acme rose."})
+	if got := ArchiveFrom(slices.Values([]store.Brief{{Items: lanes}}), nil).Said("Which lane of the bridge is of Acme?", 1, nil); len(got) != 1 || got[0].words != "Acme rose." {
+		t.Errorf("the best sentence is %+v, want the one with the rare word", got)
+	}
+	// A link two briefs have is read as the newer has it, and a row of a table that
+	// lost its columns says nothing.
+	twice := ArchiveFrom(slices.Values([]store.Brief{
+		{Items: []store.Item{{URL: "https://a.example", Text: "Acme audited the farm.\n\n" + store.RowMark + "Acme audited bridges for 3 years"}}},
+		{Items: []store.Item{{URL: "https://a.example", Text: "Acme audited the bank."}}},
+	}), nil)
+	if got := twice.Said("Who audited it, Acme?", 9, nil); len(got) != 1 || got[0].words != "Acme audited the farm." {
+		t.Errorf("of a link kept twice it gives %+v", got)
 	}
 	// All its words on one page say less than two of them in one sentence.
 	spread := ArchiveFrom(slices.Values([]store.Brief{{Items: []store.Item{

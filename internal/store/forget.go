@@ -158,6 +158,11 @@ func (b *Brief) forget() int {
 		if b.researched(st) {
 			b.Stories[i].Research = nil
 		}
+		if found := b.Stories[i].Research; found != nil {
+			for j, q := range found.Questions {
+				found.Questions[j].Held = slices.DeleteFunc(slices.Clone(q.Held), found.only)
+			}
+		}
 	}
 	return n
 }
@@ -179,8 +184,14 @@ func (b *Brief) unforgotten() bool {
 			return true
 		}
 	}
-	return slices.ContainsFunc(b.Stories, func(st Story) bool { return b.told(st) || b.researched(st) })
+	return slices.ContainsFunc(b.Stories, func(st Story) bool {
+		return b.told(st) || b.researched(st) || st.Research != nil && slices.ContainsFunc(st.Research.Questions, func(q Question) bool { return slices.ContainsFunc(q.Held, st.Research.only) })
+	})
 }
+
+// only says s was no more than held against a question: no fact of r has it, and it
+// may be of a story that is none of the reader's.
+func (r *Research) only(s Sentence) bool { return !slices.ContainsFunc(r.Facts, s.In) }
 
 // researched says st keeps what research found, the words of the pages
 // it read among it, of a story b did not run.

@@ -1060,6 +1060,8 @@ export interface MemoryCard {
   // Its brief has not gone out, and whether a press on it teaches anything.
   open: boolean;
   teaches: boolean;
+  // It was found in all the app holds, where research goes by nothing yet.
+  everywhere: boolean;
 }
 
 export interface MemoryDeck {
