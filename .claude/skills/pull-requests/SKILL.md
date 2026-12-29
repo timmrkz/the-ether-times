@@ -17,8 +17,11 @@ a change in. See the review, testing and ci skills for those parts.
 
 - **Agree the approach for a feature first.** For something new, not a
   fix, give the strategy in a sentence or two with a recommendation, and
-  wait, since an unexpected one costs a rewrite. For an open look, show a
-  few rough mockups, each from its own principle, and recommend one.
+  wait, since an unexpected one costs a rewrite. For an open look, and for
+  any screen that asks the user to judge something, show a few rough
+  mockups, each from its own principle, and recommend one. Slides a user could
+  comment on showed sooner than the first build that the page never said
+  what it asked.
 - **Do not ask what is already decided** by the project's rules, the
   feature's purpose or the inside of a test. Decide, do it, say so. Whether a
   pull request closes its issue is yours too.
@@ -38,6 +41,25 @@ a change in. See the review, testing and ci skills for those parts.
   so the diff shows only its own change. Do not wait idle, never push the
   same commits to two pull requests, and retarget to the main branch once
   the first merges.
+- **Separate work starts from the main branch,** never from another open
+  pull request, or it is held up by work it has nothing to do with.
+- **Several pull requests that go in as one are folded towards the main
+  branch,** from the far end of the chain. The last is merged into the
+  branch it was built on, its neighbour, whose pull request then holds both
+  changes. That one is merged into its own neighbour, and so on, until one
+  is left with everything in it, and it alone goes into the main branch.
+  - Each is merged, none is closed with its work inside another, so every
+    change can be found where it was reviewed. Never the other way, the far
+    end straight into the main branch and the ones between closed.
+  - Before each step the branch takes in what its neighbour got since, and
+    its tests pass. One that began on the main branch gets a place in the
+    chain first, a neighbour as its base.
+  - The description of the one left grows with each step, and takes over the
+    lines that close issues, which count only on a merge into the main branch.
+  - The one left is reviewed whole, then frozen at one commit while the user
+    tries it: only what they find goes in, and each new commit is named to
+    them. Their wish to have it as one covers the steps, the merge into the
+    main branch waits for a go of its own.
 - **Things asked for together are one pull request, always,** a commit
   and a paragraph each. "Work on three things" is one agent and one pull
   request. Do not split them, suggest it or ask, and neither does the
@@ -83,6 +105,9 @@ the project's template, do not invent a shape:
   against its automated test, and if all are covered, say nothing needs
   trying by hand and why. Force a hard state with a temporary commit,
   removed before the merge.
+- **Name the build that holds all the user has now.** A build of one branch
+  takes away what they got from another, or from the main branch since. If
+  this one does, say so, or name one that holds both.
 - **Found along the way:** problems outside the change, each with its
   issue, or Nothing.
 - **Rewrite it after every push that changes the scope.** "Being

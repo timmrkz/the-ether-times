@@ -81,11 +81,6 @@ export const GUIDED: Guided[] = [
   },
 ];
 
-// The tab that asks nothing and says what came of the presses.
-export const PROGRESS = "progress";
-export type Tab = MemoryKind | typeof PROGRESS;
-export const progressAbout = "What came of your presses: how often the app had it right by itself, and how much it has learned from you so far. Nothing to do here.";
-
 // What the user says of a question rather than of its answer: "not all questions are
 // good questions", as they wrote on 29 December 2026, and no grade of an answer says
 // that. It ends every card of the question.
@@ -158,7 +153,7 @@ export function dealt(shown: MemoryCard | undefined, more: MemoryCard[], answere
 }
 
 // The first tab with something to do, the one shown before every other.
-export function tabWithCards(shown: Tab, waiting: Partial<Record<MemoryKind, number>>): Tab {
-  if (shown === PROGRESS || waiting[shown]) return shown;
+export function tabWithCards(shown: MemoryKind, waiting: Partial<Record<MemoryKind, number>>): MemoryKind {
+  if (waiting[shown]) return shown;
   return GUIDED.find((g) => waiting[g.kind])?.kind ?? shown;
 }

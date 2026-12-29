@@ -1101,8 +1101,13 @@ messages, pull request text, code comments and chat replies.
   lies over the screen rather than pushing it about. It stays open when
   it is pinned.
 - Performance says how the app is doing, inside the app, as the user asked
-  on 25 December 2026: what stands out, each part against its own usual,
-  every run step by step, and what the language model is busy with. It is
+  on 25 December 2026: each part against its own usual, why a run was slow in
+  words, and what the language model is busy with. Overview is eight tiles, two of
+  them for Memory, and names something as wrong only while it is wrong and they can
+  do something about it, work that fails with none gone through since or a source no
+  Collect could read for days, with that as its buttons, as they asked on the 29th of a list that did neither: "And what are we
+  doing about it?" Runs is a bar for each run of one kind of work, as they chose that
+  day, and what its time went into, never a table of steps. It is
   read back from the timings when it is opened and changes nothing. It is
   looked at when they want to, so it marks nothing in the sidebar. Its tab
   Briefs counts how good the briefs that went out are, as they asked the
@@ -1134,8 +1139,9 @@ messages, pull request text, code comments and chat replies.
   holds one kind of link alone, never two in one flow: "this is just super hard for
   my brain to like context switch". The page opens on a tab with something to do, a
   tab says what it is for while the pointer rests on it, and with nothing on it too,
-  and each press says what came of it. The last tab, Progress, says how often the app
-  was right by itself and what it learned, as they asked the same day. Nothing waits
+  and each press says what came of it. How often the app
+  was right by itself and what it learned is the tab Memory of Performance, as they
+  asked the same day, "because it just looks like the same thing". Nothing waits
   for the page or marks it in the sidebar.
 - **The product only serves making the brief.** No training screens and
   no dataset export in the app, but for Memory. The Laboratory is an exception, as the

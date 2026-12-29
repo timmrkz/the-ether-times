@@ -26,6 +26,8 @@ nobody notices.
   test, which are worth nothing once they were seen.
 - **Every trial that keeps or drops an idea, whichever way it came out.** A
   try that only decides what to try next needs none, and drops nothing.
+- **Before anything is built, count its reach,** how many real cases it could
+  change at all, see the maintenance skill.
 - **Cheap tries stay cheap.** The check of a replay or a count takes about
   15 minutes, and several small tries on the same cases are one check. A
   second look reads only what changed. More cases in the same setup need
@@ -38,13 +40,16 @@ Sources, not conclusions:
 - the idea in the words of whoever had it, the user's own above all
 - the setup as written down, with the line that counts as better
 - the scripts, the cases, the marks, and who made each
-- how often these cases were used before, and for what
+- how often these cases were used before, for what and with how many forms,
+  a list kept beside them from the first use, since nobody can put it
+  together later
 - what the product does today, which the idea has to beat
 - the author's own short answers to section 3, a claim to check
 
 **Not how it came out.** Whoever knows the result finds the setup sound
-when they like it. If it ran already, the brief says that it ran and that
-the outcome is held back.
+when they like it. So the setup and the outcome are two files from the start. If
+it ran already, the brief says that it ran and that the outcome is held
+back.
 
 ## 3. The questions
 
@@ -55,22 +60,28 @@ them. In this order, since an early no makes the rest idle:
 1. **Is it the idea?** Write in one sentence what the idea claims, and in
    another what the setup measures. Is it that claim, or an easier or a
    harder one beside it? A mechanism tried in one weak form says something
-   of that form only.
+   of that form only. Where the product chooses among the options of one
+   case, only options of one case are compared.
 2. **Could it have worked here?** Follow one case through by hand, from
    what goes in to what is counted. Is what the idea needs there at all:
    enough days, the piece it stands on? If that piece is known to be bad,
    the trial tests the piece.
 3. **Are the lessons right?** What teaches, or what counts as right, has
    an error rate of its own. Draw about 20, mark them without looking, and
-   count. A grade the product gave itself is not a mark.
+   count. A grade the product gave itself is not a mark. What came of a
+   thing is a better mark than an opinion of it, and the user's own mark is
+   better than both. Say which it is.
 4. **Are lessons, exam and real use the same kind of thing?** The same
    ask, the same length, the same source. Right and wrong examples come
-   out of the same draw, or it learns how they were drawn.
+   out of the same draw, or it learns how they were drawn. And they were
+   made by the product as it is now: look at what changed since, or the
+   trial finds a fault that is mostly gone.
 5. **Who found the cases, and with what?** Cases found by searching one
    way favour that way.
 6. **Who marked, and what did they know?** Somebody who did not have the
    idea, without seeing which way made what. One reader is one opinion:
-   how often do two agree?
+   how often do two agree? And were they handed all the product had? A
+   reader without one of its sources marks right things wrong.
 7. **Is anything in the exam known already?** The same day, case or
    sentence among the lessons, a text by someone who had read the answer,
    a setting chosen on these very cases. What was trained is named and
@@ -106,6 +117,11 @@ A gain under 6 cases shows nothing, however many cases there were. Cases
 that hang together count once: a day's stories told by one source, the
 five drafts of one story. A trial can fail an idea only when the last
 column is no larger than the smallest gain worth having.
+
+Where pairs or shares are counted, the table does not fit. Draw the cases
+again many times for the range, whole cases and not single pairs, and find
+the smallest gain with made-up marks that hold a known one. That takes
+minutes. Reckoned in the head it came out too small.
 
 ## 4. What the checker writes
 
@@ -160,6 +176,14 @@ experiment again.
   today's, how many cases and where they are kept, who made the marks,
   what the check found, and what must be new for another try. Cases left
   in a scratch folder can't be checked by anyone later.
+- **Every number is copied from what the script printed,** never from a
+  note. A list of old trials made from notes was wrong or incomplete in 11
+  places.
+- **A number from the cases a way was chosen or taught on is told as
+  that,** in the same sentence. A gain from learning is told from cases it
+  never saw, or not at all.
+- **To the user, "not shown" is "not shown, it stays open",** never
+  "dropped", which they hear as the end of their idea.
 
 ## 6. A trial from before, or without a check
 

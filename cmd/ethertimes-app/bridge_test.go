@@ -67,6 +67,7 @@ import (
 	"ethertimes/internal/collect"
 	"ethertimes/internal/discover"
 	"ethertimes/internal/keys"
+	"ethertimes/internal/memory"
 	"ethertimes/internal/publish/x"
 	"ethertimes/internal/research"
 	"ethertimes/internal/review"
@@ -723,6 +724,10 @@ func TestWalks(t *testing.T) {
 			if name == "memory" {
 				aMemory(t, s)
 			}
+			// Performance says what came of the user's presses, none here.
+			if name == "performance" {
+				s.memory = &memory.Memory{Store: s.store.data}
+			}
 			reads := &gate{}
 			feed := s.collecting.collector.Kinds[istore.KindFeed]
 			feed.Reader = gatedReader{reads, feed.Reader}
@@ -746,7 +751,7 @@ func TestWalks(t *testing.T) {
 			})
 			// The reading of the sources held and let go, so a walk sees
 			// what Collect shows before any source is read, and every
-			// source with nothing new for 20 days.
+			// source with nothing new for 20 days, or read by no Collect for 4.
 			mux.HandleFunc("POST /sources/{what}", func(w http.ResponseWriter, r *http.Request) {
 				switch r.PathValue("what") {
 				case "hold":
@@ -755,6 +760,16 @@ func TestWalks(t *testing.T) {
 					err := s.store.data.Update(func(d *istore.Data) error {
 						for _, src := range d.Sources {
 							src.Found = src.Checked.AddDate(0, 0, -20)
+						}
+						return nil
+					})
+					if err != nil {
+						http.Error(w, err.Error(), http.StatusInternalServerError)
+					}
+				case "lost":
+					err := s.store.data.Update(func(d *istore.Data) error {
+						for _, src := range d.Sources {
+							src.Errors, src.ReadTo = 13, s.store.data.Now().AddDate(0, 0, -4)
 						}
 						return nil
 					})
@@ -814,6 +829,10 @@ func TestWalks(t *testing.T) {
 			// What the menu bar sends, which a browser has no menu bar for.
 			mux.HandleFunc("POST /menu/{what}", func(w http.ResponseWriter, r *http.Request) {
 				b.Emit("undo", r.PathValue("what"))
+			})
+			// The first Cmd+Q, which a browser keeps for itself.
+			mux.HandleFunc("POST /quit", func(http.ResponseWriter, *http.Request) {
+				quitEvent.to(b, "ask")
 			})
 			// A brief opened after the newest, the day after it goes
 			// out, so the one that was newest is an earlier brief that

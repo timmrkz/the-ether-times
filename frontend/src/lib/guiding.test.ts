@@ -39,7 +39,6 @@ describe("the cards to come", () => {
     expect(tabWithCards("known before", { answers: 0, "goes on": 3, "known before": 1 })).toBe("known before");
     expect(tabWithCards("answers", { answers: 0, "goes on": 3 })).toBe("goes on");
     expect(tabWithCards("answers", { answers: 0 })).toBe("answers");
-    expect(tabWithCards("progress", { answers: 2 })).toBe("progress");
   });
 });
 

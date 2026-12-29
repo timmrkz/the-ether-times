@@ -3,6 +3,7 @@ package timings
 import (
 	"cmp"
 	"fmt"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -133,40 +134,12 @@ func TestARunSaysWhatItsTimeWentInto(t *testing.T) {
 	f := &file{app: "a"}
 	key := f.ran(noon, collect(quick(), 10, 400))
 	p := page(t, "a", f)
-	want := Run{Key: key, Name: "collect", Began: noon.UnixMilli(), MS: 5000, End: trace.Done, Build: "b", Sources: 10, Found: 7, Judged: 10, Model: 4000}
+	want := Run{Key: key, Name: "collect", Kind: "collect", Began: noon.UnixMilli(), MS: 5000, Took: 5000, End: trace.Done, Build: "b", Sources: 10, Found: 7, Judged: 10,
+		Why: []Cause{}, Parts: []Spent{{"judging the stories", 4000}, {"reading the sources", 1000}}}
 	got := p.Runs[0]
 	got.at = time.Time{}
-	if len(p.Runs) != 1 || got != want {
+	if len(p.Runs) != 1 || !reflect.DeepEqual(got, want) {
 		t.Errorf("the runs are %+v, want %+v", p.Runs, want)
-	}
-}
-
-// Two asks at once are one stretch of work, and a wait counts only where
-// nothing of the run is worked on.
-func TestWorkAtOnceIsCountedOnce(t *testing.T) {
-	f := &file{app: "a"}
-	f.ran(noon, step{name: "write", ms: 1000, in: []step{ask("one", 0, 0, 200, 400), ask("two", 0, 500, 100, 200)}})
-	if r := page(t, "a", f).Runs[0]; r.Model != 800 || r.Waited != 0 {
-		t.Errorf("the model worked %d ms and %d were waited, want 800 and 0", r.Model, r.Waited)
-	}
-}
-
-func TestStepsAreSummedByName(t *testing.T) {
-	f := &file{app: "a"}
-	f.ran(noon, step{name: "write", ms: 10, in: []step{ask("one", 0, 100, 200, 400), ask("one", 0, 0, 100, 100), ask("two", 0, 0, 1, 1),
-		{name: "ask", ms: 5, end: trace.Failed, more: `"ask":"two"`}, {name: "ask", ms: 6, more: `"ask":"two","fits":false`}}})
-	p := page(t, "a", f)
-	i := slices.IndexFunc(p.Steps, func(s Sum) bool { return s.Name == "ask" })
-	asks := p.Steps[i]
-	if asks.Times != 5 || asks.All != 913 || asks.Most != 700 || asks.Usual != 6 || asks.Failed != 2 {
-		t.Errorf("the asks are %+v", asks)
-	}
-	if len(asks.Parts) != 2 || asks.Parts[0].Name != "one" || asks.Parts[0].Times != 2 {
-		t.Errorf("their parts are %+v", asks.Parts)
-	}
-	// What the model's time went into leaves the wait out.
-	if len(p.Asks) != 2 || p.Asks[0].Name != "one" || p.Asks[0].All != 800 || p.Asks[1].All != 2 || p.Asks[1].Failed != 2 {
-		t.Errorf("the model's time went into %+v", p.Asks)
 	}
 }
 
@@ -183,8 +156,8 @@ func TestOlderRunsSayOnlyWhatIsUsual(t *testing.T) {
 	if len(p.Runs) != 1 || len(find.Points) != 1 || find.Usual != 100_000 || !find.Points[0].Far {
 		t.Errorf("%d runs, and finding sources is %+v", len(p.Runs), find)
 	}
-	if len(p.Out) != 1 || p.Out[0].Kind != Far || p.Out[0].Name != "find" || p.Out[0].Usual != 100_000 {
-		t.Errorf("what stands out is %+v", p.Out)
+	if r := p.Runs[0]; !r.Far || len(p.Kinds) != 1 || p.Kinds[0].Key != "find sources" || p.Kinds[0].Usual != 100_000 {
+		t.Errorf("the run is %+v of %+v", r, p.Kinds)
 	}
 }
 
@@ -230,111 +203,6 @@ func TestTheLanguageModelIsMeasuredByTheDay(t *testing.T) {
 	}
 }
 
-// One source that answers late keeps the whole Collect waiting, and it is
-// named by how long the Collect waited for it, not by how long it took.
-func TestASourceThatHoldsUpACollectIsNamed(t *testing.T) {
-	f := &file{app: "a"}
-	f.ran(noon.Add(-time.Hour), collect(quick(21_000), 5, 100))
-	worst := f.ran(noon, collect(quick(31_000), 5, 100))
-	p := page(t, "a", f)
-	if len(p.Out) != 1 {
-		t.Fatalf("what stands out is %+v", p.Out)
-	}
-	got := p.Out[0]
-	got.lost = 0
-	want := Outlier{Kind: Held, Source: 11, MS: 30_000, Of: 31_000, Times: 2, Run: worst, At: noon.UnixMilli()}
-	if got != want {
-		t.Errorf("what stands out is %+v, want %+v", got, want)
-	}
-}
-
-func TestSourcesThatEndTogetherHoldNothingUp(t *testing.T) {
-	f := &file{app: "a"}
-	f.ran(noon, collect([]int64{1000, 3000, 5000, 7000, 9000, 11_000, 13_000, 15_000, 17_000}, 5, 100))
-	if p := page(t, "a", f); len(p.Out) != 0 {
-		t.Errorf("what stands out is %+v", p.Out)
-	}
-}
-
-func TestTheSlowestSourceOfMostCollectsIsNamed(t *testing.T) {
-	f := &file{app: "a"}
-	for h := range 4 {
-		f.ran(noon.Add(time.Duration(h)*time.Hour), collect([]int64{9000, 9000, 9000, 9000, 9000, 9000, 9000, 9500 + int64(h)}, 5, 100))
-	}
-	p := page(t, "a", f)
-	if len(p.Out) != 1 || p.Out[0].Kind != Slowest || p.Out[0].Source != 8 || p.Out[0].Times != 4 || p.Out[0].Of != 4 || p.Out[0].MS != 9503 {
-		t.Errorf("what stands out is %+v", p.Out)
-	}
-}
-
-// It cost only what it took after the next one, since they are read beside
-// each other, and one that holds up Collects is named for that alone.
-func TestTheSlowestSourceIsRankedByWhatItCost(t *testing.T) {
-	f := &file{app: "a"}
-	for h := range 4 {
-		reading := []int64{60_000, 60_000, 60_000, 60_000, 60_000, 60_000, 60_000, 61_000}
-		if h == 3 {
-			reading = quick(21_000)
-		}
-		f.ran(noon.Add(time.Duration(h)*time.Hour), collect(reading, 5, 100))
-	}
-	p := page(t, "a", f)
-	if len(p.Out) != 2 || p.Out[0].Kind != Held || p.Out[1].Kind != Slowest || p.Out[1].MS != 61_000 {
-		t.Errorf("what stands out is %+v", p.Out)
-	}
-
-	f = &file{app: "a"}
-	for h := range 4 {
-		f.ran(noon.Add(time.Duration(h)*time.Hour), collect(quick(21_000), 5, 100))
-	}
-	if p := page(t, "a", f); len(p.Out) != 1 || p.Out[0].Kind != Held || p.Out[0].Times != 4 {
-		t.Errorf("a source that holds up every Collect is %+v", p.Out)
-	}
-}
-
-// The card of Research is by the day, and a slow one is named by itself,
-// without what it waited in line, also on a day whose others were quick.
-func TestASlowResearchStandsOutByItself(t *testing.T) {
-	f := &file{app: "a"}
-	for h := range 5 {
-		f.ran(noon.Add(time.Duration(h)*time.Hour), step{name: "research", ms: 100_000 + int64(h)*1000})
-	}
-	f.ran(noon.Add(6*time.Hour), step{name: "research", ms: 190_000, in: []step{{name: "wait in line", ms: 90_000}}})
-	slow := f.ran(noon.Add(7*time.Hour), step{name: "research", ms: 900_000})
-	p := page(t, "a", f)
-	if len(p.Out) != 1 || p.Out[0].Kind != Far || p.Out[0].Name != "research" || p.Out[0].Run != slow || p.Out[0].Usual != 101_000 {
-		t.Errorf("what stands out is %+v", p.Out)
-	}
-}
-
-// A Write that is slow since its ask waited is named for the wait alone.
-func TestARunSlowByAWaitIsNamedOnce(t *testing.T) {
-	f := &file{app: "a"}
-	for h := range 5 {
-		f.ran(noon.Add(time.Duration(h)*time.Hour), step{name: "write", ms: 30_000})
-	}
-	f.ran(noon.Add(6*time.Hour), step{name: "write", ms: 300_000, in: []step{ask("one", 0, 270_000, 1000, 29_000)}})
-	if p := page(t, "a", f); len(p.Out) != 1 || p.Out[0].Kind != Slot {
-		t.Errorf("what stands out is %+v", p.Out)
-	}
-}
-
-// Every run of the days is looked at, not only those the card has room for.
-func TestWhatIsFarIsFoundOverAllTheDays(t *testing.T) {
-	f := &file{app: "a"}
-	slow := f.ran(noon.AddDate(0, 0, -6), collect(quick(), 10, 9000))
-	for h := range shownPoints {
-		f.ran(noon.Add(time.Duration(h)*time.Hour), collect(quick(), 10, 1000))
-	}
-	p := page(t, "a", f)
-	if m := measure(t, p, "judge"); len(m.Points) != shownPoints || m.Points[0].Run == slow {
-		t.Errorf("the card shows %d points, from %s", len(m.Points), m.Points[0].Run)
-	}
-	if len(p.Out) != 1 || p.Out[0].Name != "judge" || p.Out[0].Run != slow {
-		t.Errorf("what stands out is %+v", p.Out)
-	}
-}
-
 // The batch after a Collect does a part of what a press does.
 func TestAPressOfFindSourcesIsNoSlowBatch(t *testing.T) {
 	f := &file{app: "a"}
@@ -343,11 +211,11 @@ func TestAPressOfFindSourcesIsNoSlowBatch(t *testing.T) {
 	}
 	f.ran(noon.Add(7*time.Hour), step{name: "find sources", ms: 330_000, more: `"after":false`})
 	p := page(t, "a", f)
-	if len(p.Out) != 0 {
-		t.Errorf("what stands out is %+v", p.Out)
-	}
 	if batch, press := measure(t, p, "batch"), measure(t, p, "find"); len(batch.Points) != 6 || len(press.Points) != 1 {
 		t.Errorf("%d batches and %d presses", len(batch.Points), len(press.Points))
+	}
+	if r := p.Runs[0]; r.Far || r.Kind != "find sources" || p.Runs[1].Kind != "batch" || len(p.Kinds) != 2 {
+		t.Errorf("the press is %+v, the batch before it %+v, of %+v", r, p.Runs[1], p.Kinds)
 	}
 }
 
@@ -373,7 +241,7 @@ func TestTheModelsTimeIsSaidByTheRun(t *testing.T) {
 	}
 }
 
-// Stories behind others in line are a queue and nothing that stands out, as
+// Stories behind others in line are a queue and no problem of their own, as
 // the user said on 26 December 2026: what counts is how quickly each is
 // worked on, so that is what every number of a research says.
 func TestAQueueIsNoProblem(t *testing.T) {
@@ -383,67 +251,24 @@ func TestAQueueIsNoProblem(t *testing.T) {
 		f.ran(noon, step{name: "research", ms: line + 90_000, in: []step{{name: "wait in line", ms: line}, {name: "a turn", at: line, ms: 90_000}}})
 	}
 	p := page(t, "a", f)
-	if len(p.Out) != 0 {
-		t.Errorf("what stands out is %+v", p.Out)
-	}
 	for i, r := range p.Runs {
-		if r.MS != 90_000 || r.Waited != 0 {
-			t.Errorf("run %d took %d ms, %d of them waiting, want its 90,000 of work", i, r.MS, r.Waited)
-		}
-	}
-	for _, s := range p.Steps {
-		if s.Name == "wait in line" || s.Name == "research" && s.Most != 90_000 {
-			t.Errorf("Steps says %+v", s)
+		if r.MS != 90_000 || r.Far || len(r.Why) != 0 {
+			t.Errorf("run %d took %d ms, far %v by %+v, want its 90,000 of work", i, r.MS, r.Far, r.Why)
 		}
 	}
 }
 
 // The batch of Find after a Collect runs behind the research on
-// purpose, so its time is its work alone and its place in the line nothing
-// that stands out, as the user said on 26 December 2026.
+// purpose, so its time is its work alone, as the user said on 26 December 2026.
 func TestTheBatchBehindTheResearchDidNotWait(t *testing.T) {
 	f := &file{app: "a"}
 	f.ran(noon, step{name: "find sources", ms: 1_336_000, more: `"after":true`, in: []step{{name: "follow the trails", ms: 1_256_000, in: []step{{name: "wait in line", ms: 1_200_000}, {name: "wait in line", at: 1_210_000, ms: 46_000}}}}})
 	p := page(t, "a", f)
-	if len(p.Out) != 0 {
-		t.Errorf("what stands out is %+v", p.Out)
-	}
 	if got := measure(t, p, "batch").Points[0].Value; got != 90_000 {
 		t.Errorf("the batch took %v ms, want its 90,000 of work", got)
 	}
-	if r := p.Runs[0]; r.MS != 90_000 || r.Waited != 0 || r.Behind != 1_246_000 {
-		t.Errorf("the run says %d ms, %d of them waiting, %d behind the research", r.MS, r.Waited, r.Behind)
-	}
-	for _, s := range p.Steps {
-		if s.Name == "wait in line" || s.Name == "find sources" && s.Most != 90_000 {
-			t.Errorf("Steps says %+v", s)
-		}
-	}
-}
-
-// The language model loaded as the app opens is a run by itself, and its
-// time is the model's, not everything else.
-func TestLoadingTheModelIsTheModelsTime(t *testing.T) {
-	f := &file{app: "a"}
-	f.ran(noon, step{name: "load the language model", ms: 3000, end: trace.Stopped})
-	p := page(t, "a", f)
-	if r := p.Runs[0]; r.Model != 3000 || r.End != trace.Stopped || len(p.Out) != 0 {
-		t.Errorf("the load is %+v, and what stands out %+v", r, p.Out)
-	}
-}
-
-func TestLongWaitsAreNamedWithWhatTheyWaitedFor(t *testing.T) {
-	f := &file{app: "a"}
-	find := f.ran(noon, step{name: "find sources", ms: 900_000, end: trace.Running})
-	behind := strings.TrimPrefix(find, "a/")
-	f.ran(noon, step{name: "write", ms: 300_000, in: []step{{name: "ask", ms: 290_000, more: `"ask":"one"`, in: []step{
-		{name: "wait for a slot", ms: 270_000, more: fmt.Sprintf(`"behind":"%s %s"`, behind, behind)}}}}})
-	p := page(t, "a", f)
-	if len(p.Out) != 1 || p.Out[0].Kind != Slot || p.Out[0].Name != "find sources" {
-		t.Errorf("what stands out is %+v", p.Out)
-	}
-	if len(p.Behind) != 1 || p.Behind[0].Name != "find sources" || p.Behind[0].All != 270_000 {
-		t.Errorf("the asks waited behind %+v", p.Behind)
+	if r := p.Runs[0]; r.MS != 90_000 || !slices.Equal(r.Parts, []Spent{{"following news to its start", 10_000}, {"everything else", 80_000}}) {
+		t.Errorf("the run says %d ms, which went into %+v", r.MS, r.Parts)
 	}
 }
 
@@ -457,20 +282,6 @@ func TestARunWithNoEndIsGoingOrCutOff(t *testing.T) {
 	p := page(t, "b", was, is)
 	if len(p.Runs) != 2 || p.Runs[0].End != trace.Running || p.Runs[1].End != Cut || p.Runs[1].MS != 4000 {
 		t.Errorf("the runs are %+v", p.Runs)
-	}
-	if len(p.Out) != 1 || p.Out[0].Kind != Ended || p.Out[0].Name != "collect" {
-		t.Errorf("what stands out is %+v", p.Out)
-	}
-}
-
-// What failed stands first, however little time it took.
-func TestWhatFailedStandsFirst(t *testing.T) {
-	f := &file{app: "a"}
-	f.ran(noon, collect(quick(31_000), 5, 100))
-	f.ran(noon, step{name: "research", ms: 10, end: trace.Failed})
-	p := page(t, "a", f)
-	if len(p.Out) != 2 || p.Out[0].Kind != Failed || p.Out[0].Name != "research" {
-		t.Errorf("what stands out is %+v", p.Out)
 	}
 }
 
@@ -498,32 +309,6 @@ func TestALineLongerThanTheBufferIsRead(t *testing.T) {
 	}
 }
 
-func TestTheStepsOfOneRun(t *testing.T) {
-	f, other := &file{app: "a"}, &file{app: "b"}
-	other.ran(noon, step{name: "write", ms: 1, in: []step{{name: "read a page", ms: 1}}})
-	key := f.ran(noon, step{name: "write", ms: 900, in: []step{{name: "read a page", at: 100, ms: 300}, ask("one", 400, 0, 100, 200)}})
-	f.ran(noon, step{name: "polish", ms: 1000, in: []step{ask("two", 0, 0, 1, 1)}})
-	var got []string
-	var did []Does
-	for _, r := range []*file{other, f} {
-		steps, err := Steps(strings.NewReader(r.String()), key, noon)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, s := range steps {
-			got = append(got, fmt.Sprintf("%s %s %d+%d", s.Name, s.Ask, s.At, s.MS))
-			did = append(did, s.Does)
-		}
-	}
-	if want := []Does{"", Models, Models, "", ""}; !slices.Equal(did, want) {
-		t.Errorf("the steps did %q, want %q", did, want)
-	}
-	want := []string{"read a page  100+300", "read the prompt  400+100", "write the answer  500+200", "ask one 400+300", "write  0+900"}
-	if !slices.Equal(got, want) {
-		t.Errorf("the steps are %q, want %q", got, want)
-	}
-}
-
 // The window that stood empty at a start of the app, as Tim saw it twice
 // after an update, is on a card of its own, and stands out against the
 // other starts by what it waited for. A tenth of a second more is seen by
@@ -546,10 +331,12 @@ func TestAWindowThatStoodEmptyStandsOut(t *testing.T) {
 	}
 	p := page(t, "b", f)
 	m := measure(t, p, "window")
-	if len(m.Points) != 6 || m.Points[3].Value != 1500 || m.Points[3].Run != slow || !m.Points[3].Far || m.Points[4].Far {
-		t.Errorf("the card has %+v, want six starts, the fourth of 1500 ms alone far", m.Points)
+	if len(m.Points) != 6 || m.Points[3].Value != 1900 || m.Points[3].Run != slow || !m.Points[3].Far || m.Points[4].Far {
+		t.Errorf("the card has %+v, want six starts, the fourth of 1900 ms alone far", m.Points)
 	}
-	if len(p.Out) != 1 || p.Out[0].Kind != Far || p.Out[0].Name != "window" || p.Out[0].Run != slow {
-		t.Errorf("%+v stands out, want the start with the empty window alone", p.Out)
+	for _, r := range p.Runs {
+		if r.Kind == "open the app" && r.Far != (r.Key == slow) {
+			t.Errorf("the start %s is far %v", r.Key, r.Far)
+		}
 	}
 }

@@ -5,7 +5,6 @@ import (
 	"io"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -17,14 +16,12 @@ import (
 type Page struct {
 	// Runs are the runs of those days, the newest first.
 	Runs []Run `json:"runs"`
+	// Kinds are the kinds of those runs with what is usual for each, by their
+	// keys.
+	Kinds []Kind `json:"kinds"`
 	// Measures are how each part of the app does, in the order of
 	// measured.
 	Measures []Measure `json:"measures"`
-	// Out is what stands out in those days, what cost the most first.
-	Out []Outlier `json:"out"`
-	// Steps are the steps by name, the one that took the longest
-	// altogether first.
-	Steps []Sum `json:"steps"`
 	// Asks is what the language model's time went into, by which ask it
 	// was: the reading and the writing alone, with no wait.
 	Asks []Sum `json:"asks"`
@@ -43,54 +40,61 @@ type Page struct {
 
 // Run is one run: a Collect, a Research, a Write.
 type Run struct {
-	Key   string        `json:"key"`
-	Name  string        `json:"name"`
-	Began int64         `json:"began"`
-	MS    int64         `json:"ms"`
+	Key  string `json:"key"`
+	Name string `json:"name"`
+	// Kind is the key of its Kind.
+	Kind  string `json:"kind"`
+	Began int64  `json:"began"`
+	// MS is how long it was worked on. What it stood in line while others had
+	// their turn is no part of it: a queue is no problem of its own, it is gone
+	// through sooner when each run is quicker.
+	MS int64 `json:"ms"`
+	// Took is how long the user waits for what it does: MS, but for Dictate,
+	// of which that is the time from Stop to the words.
+	Took  int64         `json:"took"`
 	End   trace.Outcome `json:"end"`
 	Build string        `json:"build"`
 	Story string        `json:"story"`
-	// Sources is how many sources it read, Found how many items they gave
-	// and Judged how many stories it judged.
+	// Sources is how many sources it read, Found how many items they gave,
+	// Judged how many stories it judged, and Pages how many pages it took notes
+	// of in how many Turns.
 	Sources int `json:"sources"`
 	Found   int `json:"found"`
 	Judged  int `json:"judged"`
+	Pages   int `json:"pages"`
+	Turns   int `json:"turns"`
+	// Again is how many answers of the language model did not fit and were
+	// asked for again, and AgainMS how long those took.
+	Again   int   `json:"again"`
+	AgainMS int64 `json:"again_ms"`
+	// Held is the source that kept a Collect waiting after nearly every other
+	// was read, 0 for none, and HeldMS for how long.
+	Held   int64 `json:"held"`
+	HeldMS int64 `json:"held_ms"`
+	// Behind is the names of the runs an ask of it waited behind, that of the
+	// longest wait, where it waited for long.
+	Behind string `json:"behind"`
 	// Updated says it is the first start of a build.
 	Updated bool `json:"updated"`
-	// Model is how much of it the language model worked, and Waited how
-	// much more of it something waited while the model did nothing for it.
-	// What is left is everything else.
-	Model  int64 `json:"model"`
-	Waited int64 `json:"waited"`
-	// Behind is how long the run stood in line while others had their turn.
-	// A queue is no problem of its own: it is gone through sooner when each
-	// run is quicker. So that is no waiting and in none of the other
-	// numbers, MS neither, which is how long the run was worked on.
-	Behind int64 `json:"behind"`
+	// Far says it took far longer than is usual for its kind, Why what it took
+	// longer for, and Parts what its time went into.
+	Far bool    `json:"far"`
+	Why []Cause `json:"why"`
+	// Stuck says it failed and none of its kind was done since, so what is
+	// wrong is wrong still.
+	Stuck bool    `json:"stuck"`
+	Parts []Spent `json:"parts"`
 
-	// batch says it is the batch of Find after a Collect.
-	batch bool
 	// at is Began where the Mac was, whose day it counts to.
 	at time.Time
 }
 
-// Sum is a step, or a part of one, over the days the page looks at.
+// Sum is what the language model's time went into, or one of the runs it
+// was asked in, over the days the page looks at: how often and how long together.
 type Sum struct {
-	Name string `json:"name"`
-	// Source is the source it is about, 0 for none.
-	Source int64 `json:"source"`
-	Times  int   `json:"times"`
-	// Usual is the time in the middle, High what one in ten took longer
-	// than, Most the longest and All every time together.
-	Usual int64 `json:"usual"`
-	High  int64 `json:"high"`
-	Most  int64 `json:"most"`
-	All   int64 `json:"all"`
-	// Failed is how many of the times it failed, for an ask an answer
-	// that did not fit too.
-	Failed int `json:"failed"`
-	// Parts are the sources of reading a source and the asks of asking.
-	Parts []Sum `json:"parts"`
+	Name  string `json:"name"`
+	Times int    `json:"times"`
+	All   int64  `json:"all"`
 }
 
 // Reading reads the lines from the oldest to the newest and keeps what the
@@ -103,34 +107,26 @@ type Reading struct {
 
 	open map[string]*going
 	// names is every run's name, for the ones an ask waited behind.
-	names  map[string]string
+	names map[string]string
+	// runs are every run there is, also those from before the days looked at,
+	// which say what is usual.
 	runs   []Run
-	steps  map[string]*tally
-	asks   map[string]*tally
-	work   map[string]*tally
-	behind map[string]*tally
+	asks   map[string]*Sum
+	work   map[string]*Sum
+	behind map[string]*Sum
 	// points are the measures of a run, by the measure.
 	points map[string][]Point
 	// days are the measures of a day, by the measure and the day.
 	days  map[string]map[string]*day
 	speed map[string]*spoken
-	out   map[string]*Outlier
-	// slowest is how often each source was the slowest of a Collect, and
-	// collects of how many.
-	slowest  map[int64][]slowed
-	collects int
-	// held are the runs a source held up, and holders those sources.
-	held    map[string]bool
-	holders map[int64]bool
-	// waited is how long the asks of a run waited that are named for it.
-	waited map[string]int64
 	// starts are the readings of the Mac by the start of the app, most the
-	// most memory of each day, quiet what each used while nothing ran, and
-	// kept the runs that left memory behind, see mac.go.
+	// most memory of each day, and quiet what each used while nothing ran, see
+	// mac.go.
 	starts map[string]*Start
 	most   map[string]*Point
 	quiet  map[string]*rests
-	kept   []Outlier
+	// why is why a day of a kind was slow, by the kind and the day.
+	why map[string][]Cause
 }
 
 // going is a run whose end was not read yet, with the steps that ended.
@@ -160,29 +156,20 @@ type spoken struct {
 	run                 string
 }
 
-// tally is the times of a step.
-type tally struct {
-	ms     []int64
-	failed int
-	source int64
-	parts  map[string]*tally
-}
-
 // New is a Reading for the page as app looks at it, one start of it, of
 // the days since from.
 func New(app string, from time.Time) *Reading {
 	return &Reading{app: app, from: from,
-		open: map[string]*going{}, names: map[string]string{}, steps: map[string]*tally{}, asks: map[string]*tally{}, work: map[string]*tally{}, behind: map[string]*tally{},
-		points: map[string][]Point{}, days: map[string]map[string]*day{}, speed: map[string]*spoken{}, out: map[string]*Outlier{},
-		slowest: map[int64][]slowed{}, held: map[string]bool{}, holders: map[int64]bool{}, waited: map[string]int64{},
-		starts: map[string]*Start{}, most: map[string]*Point{}, quiet: map[string]*rests{},
+		open: map[string]*going{}, names: map[string]string{}, asks: map[string]*Sum{}, work: map[string]*Sum{}, behind: map[string]*Sum{},
+		points: map[string][]Point{}, days: map[string]map[string]*day{}, speed: map[string]*spoken{},
+		starts: map[string]*Start{}, most: map[string]*Point{}, quiet: map[string]*rests{}, why: map[string][]Cause{},
 	}
 }
 
 // Read reads the lines of one file. The files are read from the oldest to
 // the newest.
 func (r *Reading) Read(file io.Reader) error {
-	return lines(file, func([]byte) bool { return true }, r.add)
+	return lines(file, r.add)
 }
 
 func (r *Reading) add(l line) {
@@ -226,11 +213,15 @@ func (r *Reading) Page() Page {
 		r.ended(key, g)
 	}
 	clear(r.open)
-	p := Page{Runs: append([]Run{}, r.runs...), Steps: sums(r.steps), Asks: sums(r.asks), Work: sums(r.work), Behind: sums(r.behind)}
+	p := Page{Runs: []Run{}, Kinds: r.kinds(), Asks: sums(r.asks), Work: sums(r.work), Behind: sums(r.behind)}
+	for _, run := range r.runs {
+		if !run.at.Before(r.from) {
+			p.Runs = append(p.Runs, run)
+		}
+	}
 	slices.SortStableFunc(p.Runs, func(a, b Run) int { return cmp.Compare(b.Began, a.Began) })
 	p.Starts = r.mac()
 	p.Measures = r.measures()
-	p.Out = r.outliers(p.Measures)
 	p.Builds = r.builds()
 	return p
 }
@@ -238,43 +229,54 @@ func (r *Reading) Page() Page {
 // ended takes in a run whose end is known, and lets go of its steps.
 func (r *Reading) ended(key string, g *going) {
 	b := g.begin
-	run := Run{Key: key, Name: b.Name, Began: b.Began.UnixMilli(), MS: b.MS, End: b.End, Build: b.Build, Story: b.Story, at: b.Began, batch: b.After == true, Updated: b.Updated}
-	var model, waits, inLine []span
-	if does(b.Name) == Models {
-		// The language model loaded ahead of any ask is a run by itself.
-		model = append(model, spanOf(b))
+	run := Run{Key: key, Name: b.Name, Kind: b.Name, Began: b.Began.UnixMilli(), MS: b.MS, End: b.End, Build: b.Build, Story: b.Story, at: b.Began, Updated: b.Updated, Why: []Cause{}}
+	if b.Name == findSources && b.After == true {
+		run.Kind = batch
 	}
+	var inLine []span
+	rest, longest := int64(0), slotFrom.Milliseconds()
 	for _, s := range g.steps {
-		switch {
-		case s.Name == readSources:
+		switch s.Name {
+		case readSources:
 			run.Sources += s.Sources
 			run.Found += s.Found
-		case s.Name == judgeStory:
+		case judgeStory:
 			run.Judged++
-		case does(s.Name) == Models:
-			model = append(model, spanOf(s))
-		case s.Name == waitInLine:
+		case takeTurn:
+			run.Turns++
+		case notePage:
+			run.Pages++
+		case waitInLine:
 			inLine = append(inLine, spanOf(s))
-		case does(s.Name) == Waits:
-			waits = append(waits, spanOf(s))
+		case writeRest:
+			rest += s.MS
+		case asking:
+			if s.Fits != nil && !*s.Fits {
+				run.Again++
+				run.AgainMS += s.MS
+			}
+		case waitForSlot:
+			if s.MS >= longest {
+				longest, run.Behind = s.MS, r.waitedBehind(s)
+			}
 		}
 	}
-	run.Model = covered(model)
-	run.Waited = covered(append(waits, model...)) - run.Model
-	run.Behind = covered(inLine)
-	run.MS = max(0, run.MS-run.Behind)
-	r.measure(run, g.steps)
-	if b.Began.Before(r.from) {
-		return
+	run.MS = max(0, run.MS-covered(inLine))
+	run.Took, run.Parts = run.MS, partsOf(run.MS, g.steps)
+	if b.Name == dictating {
+		// The rest of its time the user spoke, which is no work of the app.
+		run.Took, run.Parts = rest, []Spent{}
 	}
+	run.Held, run.HeldMS = heldUp(g.steps)
+	r.measure(run, g.steps)
 	r.runs = append(r.runs, run)
-	r.count(run, b, g.steps)
-	r.notice(run, g.steps)
+	if !b.Began.Before(r.from) {
+		r.count(run, g.steps)
+	}
 }
 
-// count counts a run, which began as b says, and its steps under their
-// names.
-func (r *Reading) count(run Run, b line, steps []line) {
+// count counts what the language model's time went into in a run.
+func (r *Reading) count(run Run, steps []line) {
 	// The reading and the writing of an ask, by the ask.
 	worked, whole := map[string]int64{}, int64(0)
 	for _, s := range steps {
@@ -284,28 +286,59 @@ func (r *Reading) count(run Run, b line, steps []line) {
 		}
 	}
 	if whole > 0 {
-		tallied(r.work, run.Name, line{MS: whole})
+		counted(r.work, run.Name, whole)
 	}
-	b.MS = run.MS
-	tallied(r.steps, run.Name, b)
 	for _, s := range steps {
-		if s.Name == waitInLine {
-			continue
-		}
-		t := tallied(r.steps, s.Name, s)
 		switch s.Name {
-		case readSource:
-			if s.Source != 0 {
-				tallied(t.parts, strconv.FormatInt(s.Source, 10), s).source = s.Source
-			}
 		case asking:
-			tallied(t.parts, s.Ask, s)
-			s.MS = worked[s.Span]
-			tallied(r.asks, s.Ask, s)
+			counted(r.asks, s.Ask, worked[s.Span])
 		case waitForSlot:
-			tallied(r.behind, r.waitedBehind(s), s)
+			counted(r.behind, r.waitedBehind(s), s.MS)
 		}
 	}
+}
+
+const (
+	// heldFrom is how long a source has to hold up a Collect to be named,
+	// and heldPart how much of the reading, one part in heldPart.
+	heldFrom = 5 * time.Second
+	heldPart = 4
+	// heldFew is how many sources that go on after the others still count
+	// as holding up a Collect, rather than being its ordinary end.
+	heldFew = 3
+	// slotFrom is how long an ask has to wait for the model to be named.
+	slotFrom = 30 * time.Second
+)
+
+// heldUp is the source that held up a collection, 0 for none, and for how long.
+// The sources are read beside each other, so one holds it up by going on after
+// the others: the reading is over when the last one is. A few that go on together
+// are one wait, which the longest of them made.
+func heldUp(steps []line) (source, ms int64) {
+	var read []line
+	for _, s := range steps {
+		if s.Name == readSource && s.Source != 0 {
+			read = append(read, s)
+		}
+	}
+	if len(read) < 2*heldFew {
+		return 0, 0
+	}
+	slices.SortFunc(read, func(a, b line) int { return b.ended().Compare(a.ended()) })
+	first := slices.MinFunc(read, func(a, b line) int { return a.Began.Compare(b.Began) }).Began
+	last := read[0].ended()
+	few, gap := 0, time.Duration(0)
+	for i := range heldFew {
+		if g := read[i].ended().Sub(read[i+1].ended()); g > gap {
+			few, gap = i+1, g
+		}
+	}
+	held := last.Sub(read[few].ended())
+	if few == 0 || held < heldFrom || held*heldPart < last.Sub(first) {
+		return 0, 0
+	}
+	slow := slices.MaxFunc(read[:few], func(a, b line) int { return cmp.Compare(a.MS, b.MS) })
+	return slow.Source, held.Milliseconds()
 }
 
 // waitedBehind is the names of the runs a wait for a slot was behind, each
@@ -321,32 +354,22 @@ func (r *Reading) waitedBehind(s line) string {
 	return strings.Join(names, " and ")
 }
 
-// tallied counts s under name.
-func tallied(in map[string]*tally, name string, s line) *tally {
-	t := in[name]
-	if t == nil {
-		t = &tally{parts: map[string]*tally{}}
-		in[name] = t
+// counted counts one more of name, of ms.
+func counted(in map[string]*Sum, name string, ms int64) {
+	s := in[name]
+	if s == nil {
+		s = &Sum{Name: name}
+		in[name] = s
 	}
-	t.ms = append(t.ms, s.MS)
-	if s.End == trace.Failed || s.Fits != nil && !*s.Fits {
-		t.failed++
-	}
-	return t
+	s.Times++
+	s.All += ms
 }
 
-// sums are the tallies worked out, the one that took the longest
-// altogether first.
-func sums(of map[string]*tally) []Sum {
+// sums are the sums, the one that took the longest altogether first.
+func sums(of map[string]*Sum) []Sum {
 	out := make([]Sum, 0, len(of))
-	for name, t := range of {
-		slices.Sort(t.ms)
-		s := Sum{Name: name, Source: t.source, Times: len(t.ms), Usual: middle(t.ms), High: t.ms[(len(t.ms)-1)*9/10],
-			Most: t.ms[len(t.ms)-1], Failed: t.failed, Parts: sums(t.parts)}
-		for _, ms := range t.ms {
-			s.All += ms
-		}
-		out = append(out, s)
+	for _, s := range of {
+		out = append(out, *s)
 	}
 	slices.SortFunc(out, func(a, b Sum) int { return cmp.Or(cmp.Compare(b.All, a.All), cmp.Compare(a.Name, b.Name)) })
 	return out

@@ -6,7 +6,7 @@
   // lib/performance.ts.
   import Info from "./Info.svelte";
   import Measures from "./Measures.svelte";
-  import type { PerformancePage, StepSum } from "../lib/api";
+  import type { PerformancePage, ModelSum } from "../lib/api";
   import { ofTheModel, seconds, shares } from "../lib/performance";
 
   let { page, onopen }: { page: PerformancePage; onopen: (run: string) => void } = $props();
@@ -14,7 +14,7 @@
   const measures = $derived(page.measures.filter((m) => ofTheModel.includes(m.key)));
 </script>
 
-{#snippet bars(of: StepSum[], none: string, unnamed = "")}
+{#snippet bars(of: ModelSum[], none: string, unnamed = "")}
   {#each shares(of, unnamed) as s (s.name)}
     <div class="share">
       <span class="name">{s.name}</span>
