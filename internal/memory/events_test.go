@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -15,11 +16,14 @@ import (
 // judge is a language model that takes two posts for one event when both hold
 // the same first word, and counts how often it was asked.
 type judge struct {
+	mu    sync.Mutex
 	asked int
 	fails int
 }
 
 func (j *judge) model(_ context.Context, a stories.Ask) (string, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
 	j.asked++
 	if j.fails > 0 && j.asked >= j.fails {
 		return "", errors.New("the model is gone")
@@ -56,7 +60,7 @@ func pairs(day string, n int, clear bool) (out []stories.Pair) {
 
 func (w *world) same(j *judge, brief string, ps []stories.Pair) (map[[2]string]bool, Paired) {
 	w.t.Helper()
-	said, did, err := w.SameEvent(context.Background(), j.model, brief, ps, func() time.Time { return noon })
+	said, did, err := w.SameEvent(context.Background(), j.model, 2, brief, ps, func() time.Time { return noon })
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -125,8 +129,9 @@ func TestWhatTheUserPutsRightTeaches(t *testing.T) {
 		pair    int
 		stories []store.Story
 	}{
-		"a split": {0, []store.Story{{ID: "s", Items: []string{"d-a0"}, Apart: []string{"t"}}, {ID: "t", Items: []string{"d-b0"}, Apart: []string{"s"}}}},
-		"a merge": {1, []store.Story{{ID: "s", Items: []string{"d-a1", "d-b1"}, Merged: []string{"t"}}}},
+		"two stories of one brief sent": {0, []store.Story{{ID: "s", Items: []string{"d-a0"}, State: store.StateBrief}, {ID: "t", Items: []string{"d-b0"}, State: store.StateBrief}}},
+		"a split":                       {0, []store.Story{{ID: "s", Items: []string{"d-a0"}, Apart: []string{"t"}}, {ID: "t", Items: []string{"d-b0"}, Apart: []string{"s"}}}},
+		"a merge":                       {1, []store.Story{{ID: "s", Items: []string{"d-a1", "d-b1"}, Merged: []string{"t"}}}},
 	} {
 		w, j := newWorld(t), &judge{}
 		id := w.day()
@@ -139,7 +144,7 @@ func TestWhatTheUserPutsRightTeaches(t *testing.T) {
 		for i := range chosen {
 			chosen[i].By = store.ChosenByWeights
 		}
-		got := eventLessons(store.Brief{Stories: stands.stories}, chosen)
+		got := eventLessons(store.Brief{Step: store.StepSent, Stories: stands.stories}, chosen)
 		if len(got) != 1 || got[0].Right != (stands.pair == 1) || got[0].Counts != asMuchAs {
 			t.Errorf("%s taught %+v", name, got)
 		}
@@ -149,7 +154,7 @@ func TestWhatTheUserPutsRightTeaches(t *testing.T) {
 func TestAnswersAreKeptWhenTheModelGoes(t *testing.T) {
 	w, j := newWorld(t), &judge{fails: 4}
 	id := w.day()
-	said, did, err := w.SameEvent(context.Background(), j.model, id, pairs("d", 6, true), func() time.Time { return noon })
+	said, did, err := w.SameEvent(context.Background(), j.model, 2, id, pairs("d", 6, true), func() time.Time { return noon })
 	if err == nil || len(said) != did.Asked || did.Asked == 0 || did.Asked+did.Left != 6 {
 		t.Errorf("%d settled, %+v, %v", len(said), did, err)
 	}
