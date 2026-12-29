@@ -26,6 +26,12 @@ import (
 // tests before are found and removed.
 const testSlug = "test-of-"
 
+// testMark stands before the subject of a test. It is in round brackets
+// because Gmail leaves words in square ones out when it groups emails by
+// their subject: under "[TEST]" the brief itself came as one more email of
+// the test's conversation, as the user found on 29 December 2026.
+const testMark = "(Test) "
+
 // farAhead is how far ahead a test is scheduled before it goes out. It is
 // never left to go out then.
 const farAhead = 365 * 24 * time.Hour
@@ -58,7 +64,7 @@ func (g *Ghost) Test(ctx context.Context, p publish.Post) (publish.SentTest, err
 	}
 	g.clear(ctx)
 	d := draftOf(p)
-	d.Title, d.Slug, d.EmailOnly = "[TEST] "+p.Subject, testSlug+slugOf(p.Marker), true
+	d.Title, d.Slug, d.EmailOnly = testMark+p.Subject, testSlug+slugOf(p.Marker), true
 	made, err := g.make(ctx, d)
 	if err != nil {
 		return publish.SentTest{}, err
