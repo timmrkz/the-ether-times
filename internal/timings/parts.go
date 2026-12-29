@@ -193,7 +193,8 @@ type Kind struct {
 	Key string `json:"key"`
 	// Usual is the time in the middle of all of them but the last that were done
 	// to their end, over every line there is, 0 until there are enough to say. Parts
-	// are the same of what it went into.
+	// are the same of what it went into. Research of a story researched before is
+	// in neither, see Run.Before.
 	Usual int64   `json:"usual"`
 	Parts []Spent `json:"parts"`
 }
@@ -235,8 +236,8 @@ func (r *Reading) kinds() []Kind {
 		k, shown := Kind{Key: key, Parts: []Spent{}}, false
 		runs := of[key]
 		slices.SortStableFunc(runs, func(a, b *Run) int { return cmp.Compare(a.Began, b.Began) })
-		var done []*Run
-		var times []Point
+		var done, first []*Run
+		var times, usual []Point
 		for i, run := range runs {
 			shown = shown || !run.at.Before(r.from)
 			switch run.End {
@@ -252,21 +253,26 @@ func (r *Reading) kinds() []Kind {
 				}
 				done = append(done, run)
 				times = append(times, Point{Value: float64(run.Took)})
+				if !run.Before {
+					first = append(first, run)
+					usual = append(usual, times[len(times)-1])
+				}
 			}
 		}
 		if !shown {
 			continue
 		}
 		m := Measure{Unit: Millis}
-		k.Usual = int64(m.judge(times))
+		m.judge(times)
+		k.Usual = int64(m.judge(usual))
 		if k.Usual > 0 {
-			before := done[:len(done)-1]
+			before := first[:len(first)-1]
 			k.Parts = usualParts(before)
 			for i, run := range done {
 				run.Far = times[i].Far
 				run.Why = whySlow(k, before, run)
 			}
-			r.whyDays(k, before, done)
+			r.whyDays(k, before, first)
 		}
 		out = append(out, k)
 	}
@@ -275,9 +281,9 @@ func (r *Reading) kinds() []Kind {
 
 // whyDays keeps why the days of k were slow, each told by a run of it as they all
 // were together: the time, the parts and the counts in the middle.
-func (r *Reading) whyDays(k Kind, before, done []*Run) {
+func (r *Reading) whyDays(k Kind, before, first []*Run) {
 	days := map[string][]*Run{}
-	for _, run := range done {
+	for _, run := range first {
 		day := run.at.Format(time.DateOnly)
 		days[day] = append(days[day], run)
 	}

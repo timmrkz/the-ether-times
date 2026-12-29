@@ -27,8 +27,8 @@ type Measure struct {
 	Daily bool `json:"daily"`
 	More  bool `json:"more"`
 	// Usual is the point in the middle of all but the last, over every
-	// line there is, not only the days the page looks at. 0 until there
-	// are enough to say, see usualFrom.
+	// line there is, not only the days the page looks at, and for a day of a
+	// kind of run Kind.Usual. 0 until there are enough to say, see usualFrom.
 	Usual  float64 `json:"usual"`
 	Points []Point `json:"points"`
 
@@ -132,7 +132,7 @@ func (r *Reading) measure(run Run, steps []line) {
 			r.spoke(s, run.Key)
 		}
 	}
-	if run.End != trace.Done {
+	if run.End != trace.Done || run.Before {
 		return
 	}
 	switch run.Name {
@@ -208,8 +208,9 @@ func (r *Reading) spoke(s line, run string) {
 }
 
 // measures are the measures of the days the page looks at, each point
-// against every one there is.
-func (r *Reading) measures() []Measure {
+// against every one there is. What is usual for a run of a kind is said once, so
+// a day of it goes by the same time as its runs do.
+func (r *Reading) measures(kinds []Kind) []Measure {
 	of := map[string][]Point{}
 	for key, days := range r.days {
 		for date, d := range days {
@@ -241,6 +242,9 @@ func (r *Reading) measures() []Measure {
 			points = of[m.Key]
 		}
 		points, m.Usual = r.judged(*m, points)
+		if i := slices.IndexFunc(kinds, func(k Kind) bool { return k.Key == m.Key }); i >= 0 && m.Daily && m.Unit == Millis {
+			m.Usual = float64(kinds[i].Usual)
+		}
 		m.Points = append([]Point{}, points[max(0, len(points)-shownPoints):]...)
 	}
 	return out

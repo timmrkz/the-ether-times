@@ -176,8 +176,10 @@ func TestNothingIsUsualBeforeThereAreEnough(t *testing.T) {
 // the Mac's: a research at half past midnight in Berlin is of the new day.
 func TestTheDaysAreTheMacs(t *testing.T) {
 	f := &file{app: "a"}
+	stories := 0
 	research := func(at time.Time, line, ms int64) string {
-		return f.ran(at, step{name: "research", ms: line + ms, more: `"story":"s"`, in: []step{{name: "wait in line", ms: line}}})
+		stories++
+		return f.ran(at, step{name: "research", ms: line + ms, more: fmt.Sprintf(`"story":"s%d"`, stories), in: []step{{name: "wait in line", ms: line}}})
 	}
 	night := time.Date(2026, 12, 25, 0, 30, 0, 0, noon.Location())
 	research(night.Add(-time.Hour), 0, 1000)
@@ -188,6 +190,38 @@ func TestTheDaysAreTheMacs(t *testing.T) {
 	m := measure(t, p, "research")
 	if len(m.Points) != 2 || m.Points[0].Value != 1000 || m.Points[1].Value != 3000 || m.Points[1].Run != slow || m.Points[1].Of != 3 {
 		t.Errorf("research a day is %+v", m.Points)
+	}
+}
+
+// A story researched again has less left to read. On 29 December 2026 the user
+// researched five stories of that day again, and Builds said the build of that hour
+// had made Research 72 % faster. So the first research of a story alone says what is
+// usual, how a day was and whether a build changed it, and Overview and Runs say the
+// same usual time.
+func TestAStoryResearchedAgainSaysNothingOfTheUsual(t *testing.T) {
+	f := &file{app: "a"}
+	research := func(h int, story, build string, ms int64, end trace.Outcome) {
+		f.build = build
+		f.ran(noon.Add(time.Duration(h)*time.Hour), step{name: "research", ms: ms, end: end, more: fmt.Sprintf(`"story":%q`, story)})
+	}
+	// Stopped before its end, a story is still to be researched.
+	research(-49, "s0", "b1", 5000, trace.Stopped)
+	for i := range 8 {
+		research(i-48, fmt.Sprintf("s%d", i), "b1", 200_000+int64(i%3), trace.Done)
+	}
+	for i := range 8 {
+		research(i-20, fmt.Sprintf("s%d", i), "b2", 60_000, trace.Done)
+	}
+	p := page(t, "a", f)
+	if n := len(slices.DeleteFunc(slices.Clone(p.Runs), func(r Run) bool { return !r.Before })); n != 8 {
+		t.Errorf("%d runs are of a story researched before, want the 8 of the second build", n)
+	}
+	m := measure(t, p, "research")
+	if len(m.Points) != 1 || m.Points[0].Of != 8 || m.Usual != 200_001 || p.Kinds[0].Usual != 200_001 {
+		t.Errorf("Overview says %+v, usually %v, and Runs %v", m.Points, m.Usual, p.Kinds[0].Usual)
+	}
+	if len(p.Builds.Changes) != 0 {
+		t.Errorf("the builds changed %+v", p.Builds.Changes)
 	}
 }
 
