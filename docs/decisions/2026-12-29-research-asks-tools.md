@@ -102,23 +102,30 @@ Design 1, with the learning of 2.
   four of twelve lookups could not have said anything, like who bought into
   Polymarket, each in the place of a tool that could.
 - **"Not read" is never "nothing there".** A node that refuses teaches nothing.
-- **Which tool is a choice**, `store.ChoiceAsks`, kept and learned from like every
-  other, see [one memory that learns](2026-12-29-one-memory-that-learns.md). Its hints are
-  how near the question lies to the tool's line, and how often the tool's sentences
-  were the answer before.
+- **Every tool that has something of whom the question is about is asked**, and what
+  they say is held against the question. Picking tools by their own line came first
+  and was worse. Of the 33 questions one of them could answer and did say something
+  for, three tools picked by their line had the right sentence among the four shown
+  for 19, and asking all of them has it for 29. Nearly every tool answers in about a
+  second, and what they say of a chain or an app is held for an hour.
+- **A tool that explains a change is asked only when hardly any lies nearer**, since
+  it may read the blocks of a chain. It loses none of the 29.
+- **Which sentence is the answer is a choice**, `store.ChoiceAsks`, kept and learned
+  from like every other, see [one memory that learns](2026-12-29-one-memory-that-learns.md).
+  Its hints are how near the question lies to the tool's line, how near to what the
+  tool said, and how often the tool's sentences were the answer before.
 - **Near is measured against what is usual.** A line that says Ethereum lies near
-  every question that does. Of the 37 questions a tool could answer, 34 name whom to
-  ask about. Held against the questions of earlier briefs, the right tool is among the
-  first three for 26 of them, and by nearness alone for 19. Three of the 26 are lost
-  since none is asked that is not near.
-- **What is learned decides the order, once it won.** It has to put the right tool
-  first more often than nearness alone, on briefs it never saw. Whether a tool is near
-  enough to be asked at all is never learned, or one that seldom answers would be
-  asked no more and could never show that it does.
+  every question that does, so a question is held against those of earlier briefs.
+- **Where nothing they said is near enough, nothing is shown.** That leaves out 83 of
+  the 280 questions that name a chain or an app, and none of the 29. This floor is
+  never learned, or what seldom answers would be shown no more and could never show
+  that it does.
+- **What is learned decides the order, once it won.** It has to put the right
+  sentence first more often than nearness alone, on briefs it never saw.
 - **Only what was graded teaches.** The language model has to have been shown the
   sentence. Where another page had the answer, nothing is said of the tool.
-- **At most three tools a question**, 10 s each and 40 s for one that explains a
-  change, side by side, and 60 s for all a run waits.
+- **A tool has 10 s**, and 40 s where it explains a change. They are asked side by
+  side, and a run waits 60 s for all of them at most.
 - **A question that names a day** is asked of that day.
 - **A sentence is shown for the question it was looked up for**, beside the passages
   that share words with it. "How many users does it have" shares none with the number
@@ -150,8 +157,8 @@ own.
 
 ## What it costs
 
-A question the tools are asked costs a second or two, and who bought into a fund
-3 to 23 s, from a cloud session. That one reads about 100 MB, 20 of them over the
+A question asks eleven tools on average, side by side. It costs a second or
+two, and who bought into a fund 3 to 23 s, from a cloud session. That one reads about 100 MB, 20 of them over the
 line, which is why it is held for an hour. The longest a run can wait for all tools
 is 60 s. A reason found in what a tool says costs one
 more page for the language model. None of it was timed on the user's Mac.
@@ -163,8 +170,12 @@ up to 45 s. That is gone.
 
 - That a draft gets better by it. The counts above are of questions a tool could
   answer, marked by one session, not of answers in briefs.
-- That it learns. The first weight is fitted to those questions and tried on the same
-  ones. The record of each tool starts empty.
+- That it learns. Learned from seven eighths of the marked questions, by story, and tried
+  on the rest, weights, the record of each tool and what a tool answered before gave
+  26 to 29 of 33, where the start has 29. There is little left to choose better. What
+  is left is which questions are asked: a tool can answer 37 of the 409.
+- That 29 holds elsewhere. It was marked by one session and chosen on the same
+  questions.
 
 ## What would show it was wrong
 
