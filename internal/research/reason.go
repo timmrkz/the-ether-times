@@ -221,6 +221,12 @@ func (r Run) tie(ctx context.Context, st *state, c *Counts) ([]store.Bridge, err
 		return nil, err
 	}
 	i := saying(reasons, got.Cause, got.Fact)
+	if i >= 0 && st.given[reasons[i].Page] {
+		// A tool says what made the most of a change first, and the model took the
+		// second: of the rise of a fund's coin 28 %, with the address of all of it
+		// right above, report of 29 December 2026.
+		i = slices.IndexFunc(reasons, func(f store.Fact) bool { return f.Page == reasons[i].Page })
+	}
 	if i < 0 || strings.TrimSpace(got.Cause) == "" {
 		c.ReasonLost = LostNoCause
 		return nil, nil

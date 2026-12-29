@@ -99,6 +99,9 @@ type state struct {
 	// unnamed is who the story is about that each of them never names, see
 	// store.Fact.Unnamed.
 	unnamed map[string][]string
+	// lists are the names of the dashboard's lists its findings stand on, see
+	// subject.beyond.
+	lists string
 	// said is the headline and the items as they are, whole, which says whom
 	// the story is about most, see subject.missing.
 	said string
@@ -275,6 +278,12 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 		for _, l := range it.Links {
 			st.near[clean(l)] = true
 			st.lead(store.Lead{Link: l, Why: whyLinked, From: clean(it.URL), Step: 1})
+		}
+	}
+	for _, it := range items {
+		// One whose title is the name of its list counts whom the list names.
+		if it.Kind == "finding" && !strings.HasPrefix(it.Title, it.Author) {
+			st.lists += it.Author + "\n"
 		}
 	}
 	st.said = s.Headline + "\n" + text.String()
@@ -988,15 +997,18 @@ func (st *state) factOf(link, quote string) store.Fact {
 
 // neverNamed is who the story is about that page, the one at link, never names,
 // in all of its text. A page named one of them and is read as about the story:
-// news of what the FBI said of another group than the story's was.
+// news of what the FBI said of another group than the story's was. What the app
+// itself put before its words, the numbers of a dashboard, stands in Text alone.
 func (st *state) neverNamed(link string, page Page) []string {
-	return st.subjectOn(link).missing(page.Title+"\n"+link+"\n"+cmp.Or(page.Whole, page.Text), st.said)
+	return st.subjectOn(link).beyond(st.lists).missing(page.Title+"\n"+link+"\n"+page.Whole+"\n"+page.Text, st.said)
 }
 
 // recall has every fact kept before store.Fact.Unnamed was, or whose page gave
 // none, say whom its page never names, by pages, what was kept of the pages the
 // story's runs read: no run reads a page again. They hold what the model was
-// shown of a page, so every sentence of it in the file is read with them.
+// shown of a page, so every sentence of it in the file is read with them. One
+// that says whom its page never names loses those the page does name: what the app
+// took for a name before may be none.
 func (st *state) recall(pages []store.ResearchPage) {
 	kept := map[string]Page{}
 	for _, p := range pages {
@@ -1010,10 +1022,19 @@ func (st *state) recall(pages []store.ResearchPage) {
 	}
 	for i := range st.res.Facts {
 		f := &st.res.Facts[i]
-		if p, ok := kept[f.Page]; ok && f.Unnamed == nil {
+		switch p, ok := kept[f.Page]; {
+		case !ok:
+		case f.Unnamed == nil:
 			f.Unnamed = st.neverNamed(f.Page, p)
+		case len(f.Unnamed) > 0:
+			all := st.subjectOn(f.Page)
+			about := all.beyond(st.lists)
+			f.Unnamed = slices.DeleteFunc(slices.Clone(f.Unnamed), func(name string) bool {
+				return all.has(name) && (!about.has(name) || about.writes(p.Text, st.said, name))
+			})
 		}
 	}
+	answerReason(st.res)
 }
 
 // neither is whom two pages that say one fact both leave out, nil where that is
