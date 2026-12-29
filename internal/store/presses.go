@@ -10,9 +10,9 @@ type Press struct {
 	Of    string `json:"of"`
 	// Grade is one of the grades below.
 	Grade int `json:"grade"`
-	// Was is what the user had said of two stories by hand before a press of
-	// ChoiceGoesOn settled them, for the press to give back once it goes.
-	Was Said `json:"was,omitempty"`
+	// Acted is the line of the act on Today a press of ChoiceGoesOn is, Connect or
+	// Take this story out, 0 for none. Once Z takes that back the press is gone too.
+	Acted int64 `json:"acted,omitempty"`
 }
 
 // The grades of a Press. The two ends settle the pair until the press is taken
@@ -44,7 +44,7 @@ type Pressed struct {
 
 // On is what was pressed on, whatever was said of it.
 func (p Press) On() Press {
-	p.Grade, p.Was = 0, SaidNothing
+	p.Grade, p.Acted = 0, 0
 	return p
 }
 
@@ -70,6 +70,9 @@ func (l *Log) Presses() ([]Pressed, error) {
 		p := Pressed{Seq: d.Seq}
 		if json.Unmarshal(d.After, &p.Press) != nil {
 			continue // A line nobody can read teaches nothing.
+		}
+		if p.Acted != 0 && undone[p.Acted] {
+			continue
 		}
 		last[p.On()] = d.Seq
 		out = append(out, p)

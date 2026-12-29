@@ -108,7 +108,7 @@ func TestAnyStorysOpenQuestionIsLookedUp(t *testing.T) {
 		t.Errorf("the question is %+v with the facts %+v, the web asked %v", q, res.Facts, sought)
 	}
 	chose = slices.DeleteFunc(chose, func(c store.Choice) bool { return c.Kind == store.ChoiceAnswers })
-	if len(chose) != 1 || chose[0].Kind != store.ChoiceAsks || chose[0].About != store.AskedOf(s.ID, 1) || chose[0].Best != 1 || !slices.Equal(chose[0].Of, []string{"trades"}) {
+	if len(chose) != 1 || chose[0].Kind != store.ChoiceAsks || chose[0].About != store.AskedOf(s.ID, res.Questions[0]) || chose[0].Best != 1 || !slices.Equal(chose[0].Of, []string{"trades"}) {
 		t.Errorf("the choice kept is %+v", chose)
 	}
 	// An answer nobody writes from is no answer: Write is handed the tool's

@@ -59,7 +59,7 @@ type state struct {
 	// their page is read under, see itemPage.
 	findings map[string]bool
 	// lastFact is the last fact ID given, in this run or, as it starts, in
-	// one before, see lastNamed.
+	// one before, see store.Research.LastFact.
 	lastFact int
 	// core is a data story's finding, see stories.Finding, empty for any
 	// other story.
@@ -205,7 +205,7 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 		byID[it.ID] = it
 	}
 	st.newsLine = stories.News(s, byID)
-	st.lastFact = lastNamed(res)
+	st.lastFact = res.LastFact()
 	for _, w := range stories.Terms(st.news()) {
 		st.newsWords[w] = true
 	}
@@ -1223,19 +1223,6 @@ func (st *state) nextID() int {
 		n = max(n, f.ID+1)
 	}
 	st.lastFact = n
-	return n
-}
-
-// lastNamed is the highest fact ID a question of res names. A fact cut from a
-// full file may be named by its question still, and one of the next run given
-// its number would answer that question.
-func lastNamed(res *store.Research) int {
-	n := 0
-	for _, q := range res.Questions {
-		for _, id := range slices.Concat(q.Answer, q.Beside, []int{q.From, q.Short.Fact}) {
-			n = max(n, id)
-		}
-	}
 	return n
 }
 

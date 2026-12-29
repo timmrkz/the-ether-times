@@ -73,7 +73,7 @@ func TestAQuestionIsAnsweredByWhatWasReadAlready(t *testing.T) {
 			if doubted := slices.ContainsFunc(chosen, func(c store.Choice) bool { return c.Doubted }); doubted != (c.doubts && c.graded == 0) || (got.Doubted > 0) != doubted {
 				t.Errorf("a pick is doubted: %v, %d counted", doubted, got.Doubted)
 			}
-			if len(chosen) == 0 || chosen[0].Kind != store.ChoiceAnswers || chosen[0].About != store.AskedOf(s.ID, 1) || !slices.Contains(chosen[0].Of, store.Sentence{Page: page, Words: c.answer}.ID()) || len(chosen[0].Hints) != len(chosen[0].Of) {
+			if len(chosen) == 0 || chosen[0].Kind != store.ChoiceAnswers || chosen[0].About != store.AskedOf(s.ID, q) || !slices.Contains(chosen[0].Of, store.Sentence{Page: page, Words: c.answer}.ID()) || len(chosen[0].Hints) != len(chosen[0].Of) {
 				t.Errorf("the choice kept is %+v", chosen)
 			}
 			if c.want == "" {
@@ -501,5 +501,27 @@ func TestARowOfAPageAnswersWithItsNames(t *testing.T) {
 	want := []string{"Uniswap ($UNI)", "Uniswap ($UNI): Total Value Locked $2.66b", "Uniswap ($UNI), Uniswap, DEX Volume (24h): $558.31m"}
 	if !slices.Equal(got, want) {
 		t.Errorf("the page tells %q, want %q", got, want)
+	}
+}
+
+// A sentence says nobody knows only where that is what the question asks.
+func TestWhatNobodyKnowsIsWhatWasAsked(t *testing.T) {
+	t.Parallel()
+	for words, c := range map[string]struct {
+		question string
+		unsaid   bool
+	}{
+		"An unknown attacker drained $3 million.":                          {"How much was drained?", false},
+		"It is not known who paid, but Acme refunded $4 million.":          {"How much did Acme refund?", false},
+		"Acme refunded $4 million, but has not disclosed who paid for it.": {"Who paid for it?", true},
+		"Acme bought the bridge for an undisclosed sum.":                   {"What sum did Acme pay for the bridge?", true},
+		"The attacker remains unknown.":                                    {"Who is the attacker?", true},
+		"The team hasn't said when it opens.":                              {"When does it open?", true},
+		"Acme declined to say how many users were hit.":                    {"How many users were hit?", true},
+		"The bridge opens on Monday.":                                      {"When does the bridge open?", false},
+	} {
+		if got := unsaidOf(c.question, words); got != c.unsaid {
+			t.Errorf("%q of %q: nobody knows is %v", words, c.question, got)
+		}
 	}
 }

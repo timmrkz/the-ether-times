@@ -482,6 +482,9 @@ type Question struct {
 	// Unsaid says a page says that nobody knows it yet or that it was not told,
 	// so nobody else is asked in that run. It is no answer.
 	Unsaid bool `json:"unsaid,omitempty"`
+	// Was is how the app had it before what the user said on Memory changed it,
+	// nil where they changed nothing, see review.Guided.
+	Was *Guided `json:"was,omitempty"`
 }
 
 // OfSettings says q is one of the research questions of Settings.

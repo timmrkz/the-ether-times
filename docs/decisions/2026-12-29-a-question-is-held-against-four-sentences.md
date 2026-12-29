@@ -83,7 +83,7 @@ Design 2, with the gap of design 4 closed.
 
 ## What follows
 
-- **It costs** one short ask for each place a question is held against, up to three,
+- **It costs** one short ask for each place a question is held against, up to four,
   and one for each question the plan closed, up to six a story. It takes the place of
   one long ask. Not timed on the user's Mac.
 - **It buys** answers that reach the reader, and a record of every one.

@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"ethertimes/internal/research"
 	"ethertimes/internal/store"
 )
 
@@ -23,8 +22,8 @@ import (
 // kind of question to another is what tires.
 //
 // A press is a line of the decision log, store.Press. The two ends settle the
-// pair for good and stand over whatever the app chose, see Choices. Each takes
-// effect at once on a story whose brief has not gone out, see settle.
+// pair for good and stand over whatever the app chose, see Choices. What a press
+// makes of its story is a write to it, and internal/review's, see review.Guided.
 
 // Kinds is the kinds of choice the page has a tab for, in their order.
 func Kinds() []string {
@@ -57,9 +56,12 @@ type Card struct {
 	// open says its brief has not gone out, so a press reaches its story at once,
 	// doubt how little the app knew, from 0 to 0.5, and round how many of the few
 	// the user turned down before this one.
-	open  bool
-	doubt float64
-	round int
+	open bool
+	// teaches says something was known of it before, so a press on it teaches when
+	// to go by the next, see Trust.
+	doubt   float64
+	round   int
+	teaches bool
 }
 
 // On is what a press on c is of.
@@ -94,8 +96,8 @@ func NoCards(kind string) Deck {
 }
 
 // Deck is the next cards of kind: those of the brief being made first, where a
-// press still counts for what goes out, and of the rest the ones the app was in
-// most doubt of, since those teach it most.
+// press still counts for what goes out, then those that teach, and of those the ones
+// the app was in most doubt of, which teach it most.
 func (m *Memory) Deck(kind string) (Deck, error) {
 	d := NoCards(kind)
 	graded, err := m.graded()
@@ -150,7 +152,7 @@ func (m *Memory) Deck(kind string) (Deck, error) {
 		}
 	}
 	slices.SortStableFunc(d.Cards, func(a, b Card) int {
-		return cmp.Or(cmp.Compare(a.round, b.round), cmp.Compare(one(b.open), one(a.open)), cmp.Compare(b.doubt, a.doubt))
+		return cmp.Or(cmp.Compare(a.round, b.round), cmp.Compare(one(b.open), one(a.open)), cmp.Compare(one(b.teaches), one(a.teaches)), cmp.Compare(b.doubt, a.doubt))
 	})
 	d.Cards = d.Cards[:min(deckMost, len(d.Cards))]
 	return d, nil
@@ -181,12 +183,18 @@ func byStory(told []store.Told) map[string]store.Told {
 func cardsOf(w words, chosen []store.Choice, graded map[store.Press]int) []Card {
 	var out []Card
 	b := w.brief
-	for _, c := range append(chosenLast(chosen), closed(b, chosen)...) {
+	all := chosenLast(chosen)
+	// Nothing goes by what the plan closed in a brief that went out, and nothing
+	// was known of it to learn from.
+	if w.open {
+		all = append(all, closed(b, chosen)...)
+	}
+	for _, c := range all {
 		of, round := next(c, graded)
 		if of < 0 {
 			continue
 		}
-		card := Card{Kind: c.Kind, About: c.About, Of: c.Of[of], Brief: b.ID, open: w.open, round: round, doubt: 0.5 - math.Abs(c.Sure-0.5)}
+		card := Card{Kind: c.Kind, About: c.About, Of: c.Of[of], Brief: b.ID, open: w.open, round: round, doubt: 0.5 - math.Abs(c.Sure-0.5), teaches: len(c.Hints) > 0}
 		if c.Doubted {
 			card.doubt = 0.5
 		}
@@ -297,16 +305,14 @@ func closed(b *store.Brief, chosen []store.Choice) []store.Choice {
 
 // closedBy is the choice the plan made of facts for q of story.
 func closedBy(story string, q store.Question, facts []store.Fact) store.Choice {
-	c := store.Choice{Kind: store.ChoiceAnswers, About: store.AskedOf(story, q.ID), Sure: 0.5, By: store.ChosenByModel}
+	c := store.Choice{Kind: store.ChoiceAnswers, About: store.AskedOf(story, q), Sure: 0.5, By: store.ChosenByModel}
 	for _, f := range facts {
 		if slices.Contains(q.Answer, f.ID) && f.Quote != "" {
-			c.Of, c.Best = append(c.Of, sentenceOf(f).ID()), 1
+			c.Of, c.Best = append(c.Of, f.Sentence().ID()), 1
 		}
 	}
 	return c
 }
-
-func sentenceOf(f store.Fact) store.Sentence { return store.Sentence{Words: f.Quote, Page: f.Page} }
 
 // words finds what the IDs of a choice of brief stand for.
 type words struct {
@@ -334,12 +340,12 @@ func (m *Memory) wordsOf(b *store.Brief, told []store.Told) words {
 func (w words) fill(c *Card) bool {
 	switch c.Kind {
 	case store.ChoiceAnswers:
-		story, id, _ := strings.Cut(c.About, "?")
+		story, _, _ := strings.Cut(c.About, "?")
 		s := w.stories[story]
 		if s == nil || s.Found() == nil {
 			return false
 		}
-		q, of, ok := questionOf(s.Found(), id, c.Of)
+		q, of, ok := questionOf(s, c.About, c.Of)
 		if !ok {
 			return false
 		}
@@ -399,10 +405,11 @@ func post(it *store.Item) Side {
 	return s
 }
 
-// questionOf is the question id of found and the sentence of it was held against or
-// closed by.
-func questionOf(found *store.Research, id, of string) (store.Question, store.Sentence, bool) {
-	at := slices.IndexFunc(found.Questions, func(q store.Question) bool { return fmt.Sprint(q.ID) == id })
+// questionOf is the question about of s, see store.AskedOf, and the sentence of it
+// was held against or closed by.
+func questionOf(s *store.Story, about, of string) (store.Question, store.Sentence, bool) {
+	found := s.Found()
+	at := slices.IndexFunc(found.Questions, func(q store.Question) bool { return store.AskedOf(s.ID, q) == about })
 	if at < 0 {
 		return store.Question{}, store.Sentence{}, false
 	}
@@ -410,8 +417,8 @@ func questionOf(found *store.Research, id, of string) (store.Question, store.Sen
 	if i := slices.IndexFunc(q.Held, func(s store.Sentence) bool { return s.ID() == of }); i >= 0 {
 		return q, q.Held[i], true
 	}
-	if i := slices.IndexFunc(found.Facts, func(f store.Fact) bool { return sentenceOf(f).ID() == of }); i >= 0 {
-		return q, sentenceOf(found.Facts[i]), true
+	if i := slices.IndexFunc(found.Facts, func(f store.Fact) bool { return f.Sentence().ID() == of }); i >= 0 {
+		return q, found.Facts[i].Sentence(), true
 	}
 	return q, store.Sentence{}, false
 }
@@ -450,53 +457,36 @@ func siteOf(link string) string {
 	return strings.TrimPrefix(host, "www.")
 }
 
-// Press keeps what the user said on the card p is of, in place of what they said
-// of it before, and has it count for the story at once, see settle.
-func (m *Memory) Press(brief string, p store.Press) error {
-	if !slices.Contains(Kinds(), p.Kind) || p.About == "" || p.Of == "" || p.Grade < store.GradeWrong || p.Grade > store.GradeRight {
-		return fmt.Errorf("a press of the kind %q and the grade %d is none of the page's", p.Kind, p.Grade)
-	}
-	m.pressing.Lock()
-	defer m.pressing.Unlock()
-	before, err := m.standing(p)
-	if err != nil {
+// Press keeps what the user said on the card p is of, in place of what they said of
+// it before. What it makes of the story is internal/review's, see review.Guided.
+func (m *Memory) Press(p store.Press) error {
+	if err := Pressable(p); err != nil {
 		return err
-	}
-	if p.Was = store.SaidNothing; p.Kind == store.ChoiceGoesOn {
-		if p.Was, err = m.sayStories(before, p); err != nil {
-			return err
-		}
 	}
 	after, err := json.Marshal(p)
 	if err != nil {
 		return err
 	}
-	if _, err := m.Store.Decisions().Append(store.Decision{Act: store.ActGuide, After: after}); err != nil {
-		return err
-	}
-	return m.settle(brief, p)
+	_, err = m.Store.Decisions().Append(store.Decision{Act: store.ActGuide, After: after})
+	return err
 }
 
-// Unpress takes the press on the card p is of back.
-func (m *Memory) Unpress(brief string, p store.Press) error {
-	m.pressing.Lock()
-	defer m.pressing.Unlock()
-	was, err := m.standing(p)
-	if err != nil || was.Seq == 0 {
-		return err
+// Pressable refuses a press that is of no card of the page.
+func Pressable(p store.Press) error {
+	if !slices.Contains(Kinds(), p.Kind) || p.About == "" || p.Of == "" || p.Grade < store.GradeWrong || p.Grade > store.GradeRight {
+		return fmt.Errorf("a press of the kind %q and the grade %d is none of the page's", p.Kind, p.Grade)
 	}
-	if _, err := m.Store.Decisions().Undo(was.Seq, ""); err != nil {
-		return err
-	}
-	if p.Kind == store.ChoiceGoesOn {
-		_, err := m.sayStories(was, store.Press{About: p.About, Of: p.Of})
-		return err
-	}
-	return m.settle(brief, p)
+	return nil
 }
 
-// standing is the press that stands on what p is of, with no Seq for none.
-func (m *Memory) standing(p store.Press) (store.Pressed, error) {
+// Unpress takes the press was back.
+func (m *Memory) Unpress(was store.Pressed) error {
+	_, err := m.Store.Decisions().Undo(was.Seq, "")
+	return err
+}
+
+// Standing is the press that stands on what p is of, with no Seq for none.
+func (m *Memory) Standing(p store.Press) (store.Pressed, error) {
 	pressed, err := m.Store.Decisions().Presses()
 	if err != nil {
 		return store.Pressed{}, err
@@ -508,26 +498,10 @@ func (m *Memory) standing(p store.Press) (store.Pressed, error) {
 	return pressed[at], nil
 }
 
-// sayStories has the two stories p is of go by it as they go by Connect and Take
-// this story out on Today, in place of the press before, and gives what the user
-// had said of them by hand. What they said there since a press stands.
-func (m *Memory) sayStories(before store.Pressed, p store.Press) (was store.Said, err error) {
-	err = m.Store.Update(func(d *store.Data) error {
-		now := d.Said(p.About, p.Of)
-		was = now
-		if before.Seq != 0 && before.Says() != store.SaidNothing && now == before.Says() {
-			was = before.Was
-		}
-		to := p.Says()
-		if to == store.SaidNothing {
-			to = was
-		}
-		if to != now {
-			d.Say(p.About, p.Of, to)
-		}
-		return nil
-	})
-	return was, err
+// ToldIn is the brief that tells the story id, "" for none.
+func (m *Memory) ToldIn(id string) (string, error) {
+	told, _, err := m.told()
+	return byStory(told)[id].Brief, err
 }
 
 // Briefs is every brief, the oldest first, see store.Briefs.
@@ -601,118 +575,41 @@ func (m *Memory) Grades(about string) (map[string]int, error) {
 	return out, nil
 }
 
-// settle has the story of brief that p is about go by what the user pressed: the
-// answer of its question, or what its reader needs from before. A brief that went
-// out stays as it was sent.
-func (m *Memory) settle(brief string, p store.Press) error {
-	if p.Kind != store.ChoiceAnswers && p.Kind != store.ChoiceKnown {
-		return nil
-	}
+// Needed is what the reader of story of brief needs from before, by what was chosen
+// for it and what the user said of that, nil for nothing.
+func (m *Memory) Needed(brief, story string) (*store.Known, error) {
 	graded, err := m.graded()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	story, id, _ := strings.Cut(p.About, "?")
-	c, held, err := m.chosenOf(p, brief, m.Store.Home(brief, story))
-	if err != nil {
-		return err
-	}
-	var known *store.Known
-	if over := pressedOver(c, graded); p.Kind == store.ChoiceKnown && over.Best > 0 {
-		told, _, err := m.told()
+	for _, in := range []string{m.Store.Home(brief, story), brief} {
+		all, err := m.Store.Choices(in)
 		if err != nil {
-			return err
-		}
-		if k, ok := m.factOf(over.Of[over.Best-1], byStory(told)); ok {
-			known = &k
-		}
-	}
-	err = m.Store.UpdateWork(brief, story, func(b *store.Brief) error {
-		for i := range b.Stories {
-			found := b.Stories[i].Found()
-			if b.Stories[i].ID != story || found == nil {
-				continue
-			}
-			if p.Kind == store.ChoiceKnown {
-				found.Known = known
-				continue
-			}
-			for j := range found.Questions {
-				if q := &found.Questions[j]; fmt.Sprint(q.ID) == id {
-					if !held {
-						c = closedBy(b.Stories[i].ID, *q, found.Facts)
-					}
-					answer(found, q, c, graded)
-				}
-			}
-		}
-		return nil
-	})
-	if errors.Is(err, store.ErrOut) || errors.Is(err, store.ErrSending) {
-		return nil
-	}
-	return err
-}
-
-// chosenOf is the last choice of what p is of, in one of briefs, and says whether
-// there is one.
-func (m *Memory) chosenOf(p store.Press, briefs ...string) (store.Choice, bool, error) {
-	for _, brief := range slices.Backward(briefs) {
-		all, err := m.Store.Choices(brief)
-		if err != nil {
-			return store.Choice{}, false, err
+			return nil, err
 		}
 		for _, c := range slices.Backward(all) {
-			if c.Kind == p.Kind && c.About == p.About {
-				return c, true, nil
+			if c.Kind != store.ChoiceKnown || c.About != story {
+				continue
 			}
-		}
-	}
-	return store.Choice{}, false, nil
-}
-
-// step is how much surer one press beside the middle makes an answer, or less
-// sure. Write is handed the two surest of a story, see stories.answersText.
-const step = 0.25
-
-// answer has q of found answered as c says with the presses over it: by the
-// sentence the user says is right, by the app's pick where they did not say it is
-// wrong, and else by none, so research goes on looking.
-func answer(found *store.Research, q *store.Question, c store.Choice, graded map[store.Press]int) {
-	c = pressedOver(c, graded)
-	if c.Best == 0 || c.Best > len(c.Of) {
-		q.Best, q.Sure = 0, 0
-		if c.By == store.ChosenByUser && q.State == store.QuestionAnswered {
-			q.State = store.QuestionOpen
-		}
-		return
-	}
-	of := c.Of[c.Best-1]
-	fact := slices.IndexFunc(found.Facts, func(f store.Fact) bool { return sentenceOf(f).ID() == of })
-	if at := slices.IndexFunc(q.Held, func(s store.Sentence) bool { return s.ID() == of }); at >= 0 {
-		s := q.Held[at]
-		if fact < 0 {
-			fact = slices.IndexFunc(found.Facts, func(f store.Fact) bool {
-				return f.Page == s.Page && f.Beside == "" && strings.Contains(f.Quote, s.Words)
-			})
-		}
-		if fact < 0 {
-			last := 0
-			for _, f := range found.Facts {
-				last = max(last, f.ID)
+			if c = pressedOver(c, graded); c.Best == 0 {
+				return nil, nil
 			}
-			found.Facts, fact = append(found.Facts, store.Fact{ID: last + 1, Quote: s.Words, Page: s.Page, Kind: research.KindOf(s.Page)}), len(found.Facts)
+			told, _, err := m.told()
+			if err != nil {
+				return nil, err
+			}
+			k, ok := m.factOf(c.Of[c.Best-1], byStory(told))
+			if !ok {
+				return nil, nil
+			}
+			apart, err := m.Apart(story, k.Story)
+			if err != nil || apart {
+				return nil, err
+			}
+			return &k, nil
 		}
-		q.Day = s.Day
 	}
-	if fact < 0 {
-		return
-	}
-	q.Best, q.State = found.Facts[fact].ID, store.QuestionAnswered
-	q.Sure = min(1, max(0, c.Sure+step*float64(graded[store.Press{Kind: c.Kind, About: c.About, Of: of}])))
-	if !slices.Contains(q.Answer, q.Best) {
-		q.Answer = append(q.Answer, q.Best)
-	}
+	return nil, nil
 }
 
 // Page is the page the card p is of links to, "" for none.

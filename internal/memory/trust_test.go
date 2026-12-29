@@ -2,6 +2,7 @@ package memory
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"testing"
 
 	"ethertimes/internal/store"
@@ -18,7 +19,7 @@ func taughtOf(t *testing.T, n int, far bool) *world {
 		var chosen []store.Choice
 		for i := range n {
 			near := 0.8 - 0.2*float64(i%2)
-			chosen = append(chosen, store.Choice{Kind: store.ChoiceAnswers, About: store.AskedOf(brief, i), Of: []string{"x", "y"}, Way: trustWay[store.ChoiceAnswers],
+			chosen = append(chosen, store.Choice{Kind: store.ChoiceAnswers, About: store.AskedOf(brief, store.Question{ID: i}), Of: []string{"x", "y"}, Way: trustWay[store.ChoiceAnswers],
 				Hints: [][]float64{{near, 0.5, 0}, {0.4, 0.1, 0}}, Best: 1, Sure: 0.8, By: store.ChosenByModel})
 		}
 		if err := w.Store.AddChoices(brief, chosen); err != nil {
@@ -29,7 +30,7 @@ func taughtOf(t *testing.T, n int, far bool) *world {
 			if far && i%2 == 1 {
 				grade = store.GradeWrong
 			}
-			if err := w.Press(brief, store.Press{Kind: c.Kind, About: c.About, Of: "x", Grade: grade}); err != nil {
+			if err := w.Press(store.Press{Kind: c.Kind, About: c.About, Of: "x", Grade: grade}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -38,7 +39,8 @@ func taughtOf(t *testing.T, n int, far bool) *world {
 }
 
 // What the user says of picks teaches which ones not to go by, and only once that
-// was right more often than the model on briefs it had not seen.
+// was right more often than the model on briefs it had not seen, by more than chance
+// gives.
 func TestTheUserTeachesWhenToGoByAPick(t *testing.T) {
 	t.Parallel()
 	pick := func(near float64) store.Choice {
@@ -73,6 +75,44 @@ func TestTheUserTeachesWhenToGoByAPick(t *testing.T) {
 	}
 }
 
+// Hints that have nothing to do with what the user says teach nothing, however the
+// dice fall: of forty rounds of six briefs with half the picks wrong, at most two
+// get by. By more right alone it is 24 of 40.
+func TestChanceTeachesNothing(t *testing.T) {
+	t.Parallel()
+	learned := 0
+	for seed := range uint64(40) {
+		dice := rand.New(rand.NewPCG(seed, 1))
+		w := newWorld(t)
+		for range 6 {
+			brief := w.day(told{id: fmt.Sprintf("s%d", w.days), words: "A bridge was drained"})
+			var chosen []store.Choice
+			for i := range 12 {
+				chosen = append(chosen, store.Choice{Kind: store.ChoiceAnswers, About: store.AskedOf(brief, store.Question{ID: i}), Of: []string{"x"}, Way: trustWay[store.ChoiceAnswers],
+					Hints: [][]float64{{0.4 + 0.5*dice.Float64(), dice.Float64(), float64(dice.IntN(2))}}, Best: 1, Sure: 0.5 + dice.Float64()/2, By: store.ChosenByModel})
+			}
+			if err := w.Store.AddChoices(brief, chosen); err != nil {
+				t.Fatal(err)
+			}
+			for _, c := range chosen {
+				if err := w.Press(store.Press{Kind: c.Kind, About: c.About, Of: "x", Grade: []int{store.GradeWrong, store.GradeRight}[dice.IntN(2)]}); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		trust, err := w.Trust(store.ChoiceAnswers)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if trust.Learned {
+			learned++
+		}
+	}
+	if learned > 2 {
+		t.Errorf("chance taught it something in %d of 40 rounds", learned)
+	}
+}
+
 // A press beside the middle counts for half of one on an end, the middle for
 // nothing, and a story taken out on Today teaches as a press does.
 func TestWhatTeachesAndHowMuch(t *testing.T) {
@@ -85,7 +125,7 @@ func TestWhatTeachesAndHowMuch(t *testing.T) {
 		t.Fatal(err)
 	}
 	for of, grade := range map[string]int{"a": store.GradeCloser, "b": store.GradeLeft} {
-		if err := w.Press(brief, store.Press{Kind: store.ChoiceGoesOn, About: "now", Of: of, Grade: grade}); err != nil {
+		if err := w.Press(store.Press{Kind: store.ChoiceGoesOn, About: "now", Of: of, Grade: grade}); err != nil {
 			t.Fatal(err)
 		}
 	}

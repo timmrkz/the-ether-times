@@ -27,7 +27,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"sync"
 
 	"ethertimes/internal/research"
 	"ethertimes/internal/store"
@@ -39,8 +38,6 @@ type Memory struct {
 	Store *store.Store
 	pages store.PerBrief[map[string]pages]
 	stood store.PerBrief[map[string]standing]
-	// pressing is held while a press is kept and its story settled, see guide.go.
-	pressing sync.Mutex
 }
 
 // newest is how many stories are compared, the newest: about two months of

@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/rs/zerolog"
 
@@ -19,21 +20,85 @@ func (s *EtherTimes) Memory(kind string) (memory.Deck, error) {
 	return s.memory.Deck(kind)
 }
 
-// PressMemory keeps what the user said on a card of Memory, see memory.Press.
+// PressMemory keeps what the user said on a card of Memory, in place of what they
+// said of it before, see memory.Press, and has its story go by it, see
+// review.Guided. A storyline goes by the act Connect or Take this story out is.
 func (s *EtherTimes) PressMemory(brief string, press istore.Press) error {
-	return s.pressing(func() error { return s.memory.Press(brief, press) })
+	if s.memory == nil {
+		return errNoMemory
+	}
+	if err := memory.Pressable(press); err != nil {
+		return err
+	}
+	s.guiding.Lock()
+	defer s.guiding.Unlock()
+	if err := s.takeBackStoryline(brief, press); err != nil {
+		return err
+	}
+	if says := press.Says(); press.Kind == istore.ChoiceGoesOn && says != istore.SaidNothing {
+		in, err := s.memory.ToldIn(press.Of)
+		if err != nil {
+			return err
+		}
+		if press.Acted, err = s.review.SayGoesOn(brief, press.About, in, press.Of, says); err != nil {
+			return err
+		}
+	}
+	if err := s.memory.Press(press); err != nil {
+		return err
+	}
+	return s.guided(brief, press)
 }
 
 // UnpressMemory takes it back.
 func (s *EtherTimes) UnpressMemory(brief string, press istore.Press) error {
-	return s.pressing(func() error { return s.memory.Unpress(brief, press) })
+	if s.memory == nil {
+		return errNoMemory
+	}
+	s.guiding.Lock()
+	defer s.guiding.Unlock()
+	was, err := s.memory.Standing(press)
+	if err != nil || was.Seq == 0 {
+		return err
+	}
+	if err := s.takeBackStoryline(brief, press); err != nil {
+		return err
+	}
+	if err := s.memory.Unpress(was); err != nil {
+		return err
+	}
+	return s.guided(brief, press)
 }
 
-func (s *EtherTimes) pressing(press func() error) error {
-	if s.memory == nil {
-		return errors.New("the app has no memory to guide")
+var errNoMemory = errors.New("the app has no memory to guide")
+
+// takeBackStoryline takes back the act the press before on the card of press was.
+func (s *EtherTimes) takeBackStoryline(brief string, press istore.Press) error {
+	was, err := s.memory.Standing(press)
+	if err != nil || was.Acted == 0 {
+		return err
 	}
-	return press()
+	return s.review.TakeBack(brief, was.Acted)
+}
+
+// guided has the story the card of press is of go by what the user said by now.
+func (s *EtherTimes) guided(brief string, press istore.Press) error {
+	story, _, _ := strings.Cut(press.About, "?")
+	switch press.Kind {
+	case istore.ChoiceAnswers:
+		return s.review.Guided(brief, story)
+	case istore.ChoiceKnown:
+		known, err := s.memory.Needed(brief, story)
+		if err != nil {
+			return err
+		}
+		err = s.review.Knew(brief, story, known)
+		if errors.Is(err, istore.ErrOut) || errors.Is(err, istore.ErrSending) || errors.Is(err, istore.ErrEarlier) {
+			return nil // It stays as it was sent.
+		}
+		return err
+	}
+	return nil
 }
 
 // OpenMemory opens the page the card of press shows a sentence or a post of, in

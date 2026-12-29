@@ -232,6 +232,8 @@ func (r *Review) Researched(brief, id string, found store.Research, asked bool) 
 				return err
 			}
 			s.Research = &found
+			// What the user said of an answer while this run went on stands.
+			r.guided(id, &found)
 			return nil
 		}); err != nil {
 			return err
