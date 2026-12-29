@@ -740,7 +740,7 @@ func logJoins(res stories.Result) {
 			Msg("a story was made of the second event of another")
 	}
 	for _, a := range res.Again {
-		theLog.line(zerolog.InfoLevel, "stories").Str("brief", res.Brief).Str("story", a.Story).Str("told_in", a.Again.Brief).Str("told_as", a.Again.Story).
+		theLog.line(zerolog.InfoLevel, "stories").Str("brief", res.Brief).Str("story", a.Story).Str("told_in", a.Again.Brief).Str("told_as", a.Again.Story).Bool("as_told", a.Told).
 			Msg("a story tells the news of a recent brief again")
 	}
 }

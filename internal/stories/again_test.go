@@ -131,6 +131,66 @@ func TestNewsOfARecentBriefIsMarkedWhenItComesBack(t *testing.T) {
 	}
 }
 
+// What a brief told of a story is news told, though the story's post said something
+// else: a story on how much is bet in prediction markets told that Congress had
+// banned some of those bets, and a post on that alone was in the next brief by the
+// app itself, report of 29 December 2026. It goes by the draft the brief had, not by
+// one passed over, and another hack is another event, however alike it is told.
+func TestNewsABriefToldInItsOwnWordsIsMarked(t *testing.T) {
+	t.Parallel()
+	bets := post("bets", "Thirty billion dollars were bet in prediction markets in November", day)
+	hack := store.Item{ID: "hack", Kind: "event", At: day, URL: "https://hacks.example/1", Text: "Acme lost funds on Ethereum"}
+	law := store.Draft{Headline: "Congress bans war and death contracts", Blurb: "The act stops registered platforms from listing them."}
+	other := store.Draft{Headline: "Volume of bets reaches a record", Blurb: "It is five times what it was a year ago."}
+	thief := store.Draft{Headline: "Thief empties the vault of a lending protocol", Blurb: "The attacker minted shares for nothing."}
+	for _, c := range []struct {
+		name   string
+		of     store.Item
+		drafts []store.Draft
+		picked int
+		now    store.Item
+		want   bool
+	}{
+		{"what its brief told", bets, []store.Draft{other, law}, 1, post("n", "Congress bans war and death contracts as the fight over sports goes on", day), true},
+		{"a draft passed over", bets, []store.Draft{other, law}, 0, post("n", "Congress bans war and death contracts as the fight over sports goes on", day), false},
+		{"another ruling on the same markets", bets, []store.Draft{other, law}, 1, post("n", "A court in Massachusetts rules that sports contracts are no swaps", day), false},
+		{"a post on the hack told", hack, []store.Draft{thief}, 0, post("n", "Thief empties the vault of a lending protocol by minting shares", day), true},
+		{"another hack", hack, []store.Draft{thief}, 0, store.Item{ID: "n", Kind: "event", At: day, URL: "https://hacks.example/2", Text: "Thief empties the vault of a lending protocol by minting shares"}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			now := day
+			st := openClock(t, &now)
+			first := tellBefore(t, st, day, map[string]string{c.of.ID: store.StateAccept}, c.of)
+			if err := st.UpdateBrief(first, func(b *store.Brief) error {
+				b.Stories[0].Drafts, b.Stories[0].Picked = c.drafts, c.picked
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			now = day.AddDate(0, 0, 1)
+			id := withItems(t, st, now, c.now)
+			res, err := (&Editor{Store: st}).Run(context.Background(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, marked := "", []Retold(nil)
+			if c.want {
+				want, marked = first+" "+c.of.ID, []Retold{{Story: "n", Again: store.Again{Brief: first, Story: c.of.ID}, Told: true}}
+			}
+			if got := againIn(t, st, id)["n"]; got != want {
+				t.Errorf("the story tells %q again, want %q", got, want)
+			}
+			if len(res.Again) == 1 && len(marked) == 1 {
+				marked[0].Story = res.Again[0].Story
+			}
+			if !slices.Equal(res.Again, marked) {
+				t.Errorf("the run says %+v, want %+v", res.Again, marked)
+			}
+		})
+	}
+}
+
 // The next post of a series is written as the last was, so it ties to it,
 // but it is never old news: the call after the one Tim rejected, or the
 // day's liquidations. A story one of them is in is not old news either.

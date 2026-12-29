@@ -257,3 +257,29 @@ It misses an old page with no deadline on it. It is wrong if a story of now
 is told with a day it could not have happened by, which the history of
 research shows as "by" that day, `past_due` in the log. An older build does not know the latest day from
 the day itself, and drafts such a story as if it had happened on it.
+
+## Later, 30 December 2026: what a brief told is held against too
+
+The user's note of 29 December on "Congress Bans War and Death Contracts": "We
+already reported on this yesterday." The app had put it in the brief by itself. The
+story of the day before had begun with posts on how much is bet in prediction
+markets, and its draft told that Congress had passed the act. Against those posts the
+new one lies at 0.70 in meaning and 0.13 in words, under the lines. Against the
+headline and blurb the brief ran it lies at 0.82 and 0.19, over the first of them.
+
+So what a brief told of a story, its draft chosen, is one more item of it,
+`toldThere` in `internal/stories/again.go`. The lines are the same, and so is the rule
+that more than half of a story's items have to tie. It is an event where the story is
+of one, so another hack told in like words is no old news.
+
+Replayed on the briefs of 24 to 29 December, with the embedding model of the app, it
+marks 5 stories more than the 37 the items mark. Three tell the same news or the same
+finding: this one, the yearly growth of ETH's supply, and the growth of stablecoin
+payments, counted by another. Two tell the next step of it, Bitmine at 5 % after "nears
+5 %" and Scroll's plan after its vote began. The app had put four of the five in the
+brief or in Queued by itself, and the user rejected all four by hand. The fifth nobody
+touched. One session read them, and no other checked the count. `as_told` in the log
+says that a mark came from what the brief told.
+
+It costs one short text more for each story told, about 40 for a new brief, 44 ms each
+on the Mac, once.
