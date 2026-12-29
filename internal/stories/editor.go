@@ -492,19 +492,27 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) (groupWork, er
 		}
 	}
 	aside := setAside(&seen, m)
-	said, err := e.settle(ctx, &seen, m.event, aside)
+	acts, err := e.Store.Decisions().All()
+	if err != nil {
+		return groupWork{}, err
+	}
+	open := opened(&seen, m.event, store.WorkedOn(acts))
+	said, err := e.settle(ctx, &seen, m.event, aside, open)
 	if ctx.Err() != nil {
 		return groupWork{}, ctx.Err()
 	}
 	if err != nil {
 		r.NoSame = err.Error()
 	}
-	g := plannedApart(&seen, named, m.event, aside, said)
+	if said == nil {
+		open = nil
+	}
+	g := plannedApart(&seen, named, m.event, aside, said, open)
 	back := retold(&seen, before, m.event)
 	err = e.update(ctx, id, func(b *store.Brief) error {
 		if shape(b) != shape(&seen) {
 			aside = setAside(b, m)
-			g = plannedApart(b, named, m.event, aside, said)
+			g = plannedApart(b, named, m.event, aside, said, stillOpen(b, m.event, open))
 			back = retold(b, before, m.event)
 		}
 		r.Moved = g.Moved
@@ -528,10 +536,10 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) (groupWork, er
 
 // settle has the pairs of posts in doubt settled that no story of b surely holds
 // together: a new post beside any other, two of two stories, which grouping may
-// join, and two of one that is grouped again, see opened. It gives nil when
+// join, and two of one of open, which is grouped again, see opened. It gives nil when
 // nothing could be settled, and then no story is grouped again: without what was
 // settled, the ties that made a wrong story would make it once more.
-func (e *Editor) settle(ctx context.Context, b *store.Brief, points map[string][]float32, aside map[string]bool) (map[[2]string]bool, error) {
+func (e *Editor) settle(ctx context.Context, b *store.Brief, points map[string][]float32, aside map[string]bool, open map[string][]string) (map[[2]string]bool, error) {
 	if e.Same == nil {
 		return nil, nil
 	}
@@ -545,7 +553,7 @@ func (e *Editor) settle(ctx context.Context, b *store.Brief, points map[string][
 			out[id] = out[id] || s.Aside
 		}
 	}
-	items, open := b.Items, opened(b, points)
+	items := b.Items
 	pairs := doubted(items, meantFor(b, points), func(i, j int) bool {
 		a, c := items[i].ID, items[j].ID
 		return !out[a] && !out[c] && (story[a] == "" || story[a] != story[c] || open[story[a]] != nil)
@@ -568,9 +576,9 @@ type groupWork struct {
 
 // plannedApart is Plan over b without the items set aside, now or before:
 // they tie to nothing and nothing ties to them. said is the pairs of posts in
-// doubt that are settled, see settle. The stories that are the app's alone are
-// grouped again, see planAgain.
-func plannedApart(b *store.Brief, named map[string]bool, points map[string][]float32, aside map[string]bool, said map[[2]string]bool) Grouping {
+// doubt that are settled, see settle, and the stories of open are grouped again,
+// see planAgain.
+func plannedApart(b *store.Brief, named map[string]bool, points map[string][]float32, aside map[string]bool, said map[[2]string]bool, open map[string][]string) Grouping {
 	out := map[string]bool{}
 	for id := range aside {
 		out[id] = true
@@ -586,10 +594,6 @@ func plannedApart(b *store.Brief, named map[string]bool, points map[string][]flo
 	v.Stories = slices.Clone(b.Stories)
 	if len(out) > 0 {
 		v.Items = slices.DeleteFunc(slices.Clone(b.Items), func(it store.Item) bool { return out[it.ID] })
-	}
-	var open map[string][]string
-	if said != nil {
-		open = opened(&v, points)
 	}
 	g := planAgain(&v, named, withSettled(v.Items, meantFor(&v, points), said), open)
 	v.Items = b.Items

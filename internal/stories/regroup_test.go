@@ -98,8 +98,8 @@ func TestAStoryGroupedWronglyComesApart(t *testing.T) {
 			"audit1 audit2", "pause1 pause2 pause3"},
 		"told by its third post": {func(s *store.Story, items []store.Item) { s.Headline = Headline(items[2]) },
 			"pause1 pause2 pause3", "audit1 audit2"},
-		"in the brief for a bookmark": {func(s *store.Story, items []store.Item) { items[3].Bookmarked = true },
-			"pause1 pause2 pause3", "audit1 audit2"},
+		"queued": {func(s *store.Story, _ []store.Item) { s.State = store.StateQueued },
+			"audit1 audit2", "pause1 pause2 pause3"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -109,14 +109,16 @@ func TestAStoryGroupedWronglyComesApart(t *testing.T) {
 			if len(got) != 2 || sorted(got["wrong"]) != c.stays {
 				t.Fatalf("stories %v, want %q left in the wrong one", got, c.stays)
 			}
-			delete(got, "wrong")
-			for _, items := range got {
+			for id, items := range got {
+				if id == "wrong" {
+					continue
+				}
 				if sorted(items) != c.goes {
 					t.Errorf("the other story holds %q, want %q", items, c.goes)
 				}
 			}
 			for _, m := range res.Moved {
-				if m.From != "wrong" || strings.Contains(c.stays, m.Item) {
+				if m.From != "wrong" || !strings.Contains(got[m.To], m.Item) || strings.Contains(c.stays, m.Item) {
 					t.Errorf("%+v moved, want only %q out of the wrong story", m, c.goes)
 				}
 			}
@@ -152,8 +154,12 @@ func TestAStorySomebodyWorkedOnStaysWhole(t *testing.T) {
 		"merged":            func(s *store.Story, _ []store.Item) { s.Merged = []string{"another"} },
 		"split":             func(s *store.Story, _ []store.Item) { s.Apart = []string{"another"} },
 		"noted":             func(s *store.Story, _ []store.Item) { s.Note = "Why now?" },
-		"taken in":          func(s *store.Story, _ []store.Item) { s.State = store.StateAccept },
-		"done":              func(s *store.Story, _ []store.Item) { s.Done = true },
+		"taken in":          func(s *store.Story, _ []store.Item) { s.State = store.StateBrief },
+		"done":              func(s *store.Story, _ []store.Item) { s.State = store.StateAccept },
+		"done and queued":   func(s *store.Story, _ []store.Item) { s.State, s.Done = store.StateQueued, true },
+		"typed":             func(s *store.Story, _ []store.Item) { s.HandEdit = &store.Draft{Headline: "Mine"} },
+		"typed on a card":   func(s *store.Story, _ []store.Item) { s.Edits = []store.Edit{{}} },
+		"a merge's posts":   func(s *store.Story, _ []store.Item) { s.Came = []string{"pause1"} },
 		"a headline chosen": func(s *store.Story, _ []store.Item) { s.Main = "pause1" },
 		"drafted":           func(s *store.Story, _ []store.Item) { s.Drafts = []store.Draft{{Headline: "One"}} },
 		"researched":        func(s *store.Story, _ []store.Item) { s.Research = &store.Research{} },
@@ -200,5 +206,107 @@ func TestNothingComesApartUnmeasured(t *testing.T) {
 				t.Errorf("stories %v, moved %+v, want the story as it was", got, res.Moved)
 			}
 		})
+	}
+}
+
+// What only the log says of a story keeps it whole too: an act taken back, whose
+// Redo needs its posts, or a link put right, which lies on the item.
+func TestAStoryTheLogSaysWasWorkedOnStaysWhole(t *testing.T) {
+	t.Parallel()
+	for act, whole := range map[string]bool{store.ActSplit: true, store.ActFixLink: true, store.ActConnect: true, store.ActNote: true, store.ActReject: false, store.ActAutoQueue: false} {
+		t.Run(act, func(t *testing.T) {
+			t.Parallel()
+			st := openStore(t, day)
+			id := wrongDay(t, st, nil)
+			if _, err := st.Decisions().Append(store.Decision{Act: act, Brief: id, Story: "wrong"}); err != nil {
+				t.Fatal(err)
+			}
+			res, _ := regrouped(t, &Editor{Store: st, Embed: near70(), Same: byEvent}, id)
+			if got := len(res.Moved) == 0; got != whole {
+				t.Errorf("%+v moved, want the story whole %t", res.Moved, whole)
+			}
+		})
+	}
+}
+
+// A story the user rejected with a post they bookmarked in it keeps both the post
+// that headed it, which they turned down, and the one they marked.
+func TestARejectedStoryKeepsItsHeadlineBesideABookmark(t *testing.T) {
+	t.Parallel()
+	st := openStore(t, day)
+	id := wrongDay(t, st, func(s *store.Story, items []store.Item) {
+		s.State, items[3].ByBookmark = store.StateReject, true
+	})
+	_, got := regrouped(t, &Editor{Store: st, Embed: near70(), Same: byEvent}, id)
+	if !strings.Contains(got["wrong"], "audit1") || !strings.Contains(got["wrong"], "pause2") {
+		t.Errorf("the rejected story holds %q, want its headline's post and the bookmarked one", got["wrong"])
+	}
+}
+
+// Past news and a story with a post nothing measured are never opened, nor is one
+// that was not when its pairs were settled.
+func TestWhatIsNotOpened(t *testing.T) {
+	t.Parallel()
+	points := map[string][]float32{"a": {1}, "b": {1}}
+	brief := func(began time.Time) *store.Brief {
+		b := &store.Brief{Window: store.Window{From: day.Add(-24 * time.Hour), To: day}, Items: []store.Item{post("a", "One", began), post("b", "Two", began)}}
+		b.Stories = []store.Story{{ID: "s", Headline: "One", Items: []string{"a", "b"}}}
+		return b
+	}
+	b := brief(day.Add(-time.Hour))
+	if open := opened(b, points, nil); !slices.Equal(open["s"], []string{"a"}) {
+		t.Fatalf("opened %v, want the story by the post that heads it", open)
+	}
+	if open := opened(brief(day.AddDate(0, 0, -30)), points, nil); len(open) > 0 {
+		t.Errorf("past news opened: %v", open)
+	}
+	if open := opened(b, map[string][]float32{"a": {1}}, nil); len(open) > 0 {
+		t.Errorf("opened with a post unmeasured: %v", open)
+	}
+	if open := stillOpen(b, points, nil); len(open) > 0 {
+		t.Errorf("opened though its pairs were not settled: %v", open)
+	}
+}
+
+// Two stories the user acted on are never joined, and the posts of the one stay
+// with it, however closely the other ties to them.
+func TestAStoryGroupedAgainKeepsItsPostsBesideAnotherActedOn(t *testing.T) {
+	t.Parallel()
+	b := &store.Brief{Items: []store.Item{post("audit1", "One", day), post("audit2", "Two", day.Add(time.Minute)), post("audit3", "Three", day.Add(2*time.Minute))}}
+	b.Stories = []store.Story{
+		{ID: "noted", Items: []string{"audit1"}, Headline: "One", Note: "Mine"},
+		{ID: "rejected", Items: []string{"audit2", "audit3"}, Headline: "Two", State: store.StateReject},
+	}
+	near := func(int, int) float32 { return 0.95 }
+	g := planAgain(b, nil, near, opened(b, map[string][]float32{"audit2": {1}, "audit3": {1}}, nil))
+	takeOut(b, g.Moved)
+	Apply(b, g.Joinings)
+	for _, j := range g.Joins {
+		Join(b, j.Into, j.Story, nil)
+	}
+	seen := map[string]int{}
+	for _, s := range b.Stories {
+		for _, id := range s.Items {
+			seen[id]++
+		}
+	}
+	if len(b.Stories) != 2 || len(seen) != 3 || seen["audit1"]+seen["audit2"]+seen["audit3"] != 3 || b.Stories[1].Items[0] != "audit2" {
+		t.Errorf("stories %+v, want both, each post once", b.Stories)
+	}
+}
+
+// A story that joins another takes its posts along: none of them left it for a
+// story of its own, and the log says so.
+func TestAStoryThatJoinsAnotherTakesItsPostsAlong(t *testing.T) {
+	t.Parallel()
+	b, points := &store.Brief{}, map[string][]float32{}
+	for i, id := range []string{"a", "b", "c", "d"} {
+		b.Items = append(b.Items, post(id, "News "+id, day.Add(time.Duration(i)*time.Minute)))
+		points[id] = []float32{1}
+	}
+	b.Stories = []store.Story{{ID: "one", Items: []string{"a", "b"}, Headline: "News a"}, {ID: "two", Items: []string{"c", "d"}, Headline: "News c"}}
+	g := planAgain(b, nil, func(int, int) float32 { return 0.95 }, opened(b, points, nil))
+	if len(g.Joins) != 1 || len(g.Joinings) > 0 || len(g.Moved) > 0 {
+		t.Errorf("planned %+v, want one story joined to the other with nothing moved", g)
 	}
 }

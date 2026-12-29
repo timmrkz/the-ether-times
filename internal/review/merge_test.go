@@ -677,3 +677,62 @@ func TestTheListsPutTheBiggestEventsFirst(t *testing.T) {
 		}
 	}
 }
+
+// A Collect between an act taken back and its Redo may move the posts it was
+// about. The Redo, and the Undo after it, leave every post in one story.
+func TestRedoAfterACollectLeavesAPostInOneStory(t *testing.T) {
+	t.Parallel()
+	for name, act := range map[string]func(r *Review, brief string) error{
+		"split": func(r *Review, brief string) error { _, err := r.Split(brief, "open", "b"); return err },
+		"merge": func(r *Review, brief string) error { return r.Merge(brief, "open", "other") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r, brief := mergeBrief(t,
+				[]store.Item{{ID: "a", Title: "One", At: now}, {ID: "b", Title: "Two", At: now}, {ID: "c", Title: "Three", At: now}, {ID: "d", Title: "Four", At: now}},
+				[]store.Story{{ID: "open", Items: []string{"a", "b"}, Headline: "One"}, {ID: "other", Items: []string{"c", "d"}, Headline: "Three"}}, nil)
+			once := func(when string) {
+				t.Helper()
+				b, err := r.Store.Brief(brief)
+				if err != nil {
+					t.Fatal(err)
+				}
+				held := map[string]int{}
+				for _, s := range b.Stories {
+					if len(s.Items) == 0 {
+						t.Errorf("%s: story %s holds nothing", when, s.ID)
+					}
+					for _, id := range s.Items {
+						held[id]++
+					}
+				}
+				if len(held) != 4 || held["a"]+held["b"]+held["c"]+held["d"] != 4 {
+					t.Errorf("%s: %v, want each post once in %+v", when, held, b.Stories)
+				}
+			}
+			if err := act(r, brief); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := r.Undo(brief); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.Store.UpdateOpen(brief, func(b *store.Brief) error {
+				for i := range b.Stories {
+					b.Stories[i].Items = b.Stories[i].Items[:1]
+				}
+				b.Stories = append(b.Stories, store.Story{ID: "moved", Items: []string{"b", "d"}, Headline: "Two"})
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := r.Redo(brief); err != nil {
+				t.Fatal(err)
+			}
+			once("redone")
+			if _, err := r.Undo(brief); err != nil {
+				t.Fatal(err)
+			}
+			once("undone again")
+		})
+	}
+}

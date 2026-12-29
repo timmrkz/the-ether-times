@@ -177,7 +177,7 @@ or costs minutes. 4 and 5 lose what a shared link says for certain. So:
   least 4 items, makes no tie, so etherscan.io or one big repository does
   not tie the whole day together.
 - **Stories the user acted on stay.** A story keeps its ID and items. Since 29
-  December 2026 one nobody worked on is grouped again at every Collect, see
+  December 2026 one nobody worked on is grouped again with every new post, see
   [A story is grouped again](2026-12-29-one-memory-that-learns.md#a-story-is-grouped-again).
   Two stories a tie reaches are joined only when the user touched at most
   one of them, by the rule `Join` and `keeper` in `join.go` already keep,

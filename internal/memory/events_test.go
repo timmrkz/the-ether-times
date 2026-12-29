@@ -227,3 +227,30 @@ func TestAnswersAreKeptWhenTheModelGoes(t *testing.T) {
 		t.Errorf("the next time %+v, after %+v", again, did)
 	}
 }
+
+// A story that waited in Queued comes along with what was said of its posts in the
+// briefs before, the user's word over the model's, so it is not grouped otherwise
+// the day after. What the weights alone had settled is settled again.
+func TestWhatWasSaidOfAPairComesAlongWithItsStory(t *testing.T) {
+	w, j := newWorld(t), &judge{}
+	first, ps := w.day(), pairs("one", 6, false)
+	was, _ := w.same(j, first, ps)
+	p := ps[1]
+	if was[p.Key()] {
+		t.Fatal("the model took two events for one")
+	}
+	if err := w.Press(store.Press{Kind: store.ChoiceEvent, About: p.B.ID, Of: p.A.ID, Grade: store.GradeRight}); err != nil {
+		t.Fatal(err)
+	}
+	next := w.day()
+	if err := w.Store.UpdateBrief(next, func(b *store.Brief) error {
+		b.Stories = append(b.Stories, store.Story{ID: "waited", Items: []string{p.A.ID, p.B.ID}, WaitedIn: []string{first}})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	said, did := w.same(j, next, ps)
+	if did.Known != len(ps) || did.Asked != 0 || !said[p.Key()] {
+		t.Errorf("%+v, the pair the user called right %t, want all known and that one the same news", did, said[p.Key()])
+	}
+}

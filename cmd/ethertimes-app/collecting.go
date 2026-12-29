@@ -740,7 +740,7 @@ func logJoins(res stories.Result) {
 			Msg("a story was made of the second event of another")
 	}
 	for _, m := range res.Moved {
-		theLog.line(zerolog.InfoLevel, "stories").Str("brief", res.Brief).Str("item", m.Item).Str("from", m.From).
+		theLog.line(zerolog.InfoLevel, "stories").Str("brief", res.Brief).Str("item", m.Item).Str("from", m.From).Str("to", m.To).
 			Msg("an item left a story it does not belong to")
 	}
 	for _, a := range res.Again {
