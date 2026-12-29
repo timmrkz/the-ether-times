@@ -349,6 +349,21 @@ func walkModel(_ context.Context, a stories.Ask) (string, error) {
 		_, blurb, _ := strings.Cut(a.User, "Tim's blurb:\n")
 		blurb, _, _ = strings.Cut(blurb, "\n")
 		return fmt.Sprintf(`{"blurb":%q}`, blurb+walkPolish), nil
+	// Who runs the devnet is answered by the page that says it, and no other
+	// question by anything.
+	case a.Name == "what answers a question":
+		odds := []string{"1"}
+		for l := range strings.Lines(a.User) {
+			if len(l) < 3 || l[1:3] != ". " {
+				continue
+			}
+			is := "0"
+			if strings.Contains(l, walkRuns) && strings.Contains(a.User, "The question: Who runs") {
+				is, odds[0] = "1", "0"
+			}
+			odds = append(odds, is)
+		}
+		return "[[" + strings.Join(odds, ",") + "]]", nil
 	// The sources say otherwise of every sentence with Sunday in it, and
 	// the same as the rest, and it can say what they say of one.
 	case a.Choices != nil, strings.Contains(a.Schema, `"mends"`):

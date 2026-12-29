@@ -32,6 +32,8 @@ type Before struct {
 	// Known was picked.
 	Asked bool
 	Of    int
+	// Trusts is what the user had taught of the picks made.
+	Trusts []Trust
 }
 
 // goesOnWay counts the ways the hints of a store.ChoiceGoesOn were worked out: how
@@ -57,10 +59,11 @@ func (m *Memory) Before(ctx context.Context, embed stories.Embed, model stories.
 		return out, err
 	}
 	if beside := sp.beside(0); len(beside) > 0 && !slices.ContainsFunc(read, func(r Reading) bool { return r.Story == now.Story }) {
-		r, err := m.link(ctx, model, sp, beside, now, at)
+		r, trust, err := m.link(ctx, model, sp, beside, now, at)
 		if err != nil {
 			return out, err
 		}
+		out.Trusts = append(out.Trusts, trust...)
 		if r.Story != "" {
 			out.Asked = true
 			sp.take(append(read, r))
@@ -77,7 +80,8 @@ func (m *Memory) Before(ctx context.Context, embed stories.Embed, model stories.
 			of = append(of, t)
 		}
 	}
-	out.Known, out.Of, err = m.known(ctx, embed, model, now, of[:min(lineRead, len(of))], at)
+	known, trust, n, err := m.known(ctx, embed, model, now, of[:min(lineRead, len(of))], at)
+	out.Known, out.Of, out.Trusts = known, n, append(out.Trusts, trust...)
 	return out, err
 }
 
@@ -148,27 +152,41 @@ func (s *space) line() (from, line []store.Told) {
 // link has the model say which of beside now goes on from, and keeps it. An
 // answer that does not fit, or one it is not sure of, says nothing, and the story
 // is asked of again.
-func (m *Memory) link(ctx context.Context, model stories.Model, sp *space, beside []int, now store.Told, at func() time.Time) (Reading, error) {
-	r := Reading{Story: now.Story}
+func (m *Memory) link(ctx context.Context, model stories.Model, sp *space, beside []int, now store.Told, at func() time.Time) (Reading, []Trust, error) {
+	var of []string
 	c := store.Choice{Kind: store.ChoiceGoesOn, About: now.Story, Way: goesOnWay, By: store.ChosenByModel}
 	var earlier []stories.Chapter
 	for _, j := range beside {
 		pair := [2]int{0, j}
-		r.Of, earlier = append(r.Of, sp.told[j].Story), append(earlier, chapterOf(sp.told[j]))
+		of, earlier = append(of, sp.told[j].Story), append(earlier, chapterOf(sp.told[j]))
 		c.Hints = append(c.Hints, []float64{sp.close[0][j], one(slices.Contains(sp.ties, pair)), one(slices.Contains(sp.read, pair))})
 	}
 	pick, sure, err := stories.GoesOnFrom(ctx, model, chapterOf(now), earlier)
 	if errors.Is(err, stories.ErrNoFit) || err == nil && pick == stories.Unsure {
-		return Reading{}, nil
+		return Reading{}, nil, nil
 	}
 	if err != nil {
-		return Reading{}, err
+		return Reading{}, nil, err
 	}
-	if pick >= 0 {
-		r.On = r.Of[pick]
+	c.Of, c.Best, c.Sure, c.At = of, pick+1, sure, at()
+	trust, err := m.doubt(&c)
+	if err != nil {
+		return Reading{}, nil, err
 	}
-	c.Of, c.Best, c.Sure, c.At = r.Of, pick+1, sure, at()
-	return r, m.Store.AddChoices(now.Brief, []store.Choice{c})
+	return readingOf(c), []Trust{trust}, m.Store.AddChoices(now.Brief, []store.Choice{c})
+}
+
+// readingOf is what the model made of a story by its choice c. A pick nobody goes
+// by says nothing, of any of them.
+func readingOf(c store.Choice) Reading {
+	if c.Doubted {
+		return Reading{Story: c.About}
+	}
+	r := Reading{Story: c.About, Of: c.Of}
+	if c.Best > 0 && c.Best <= len(c.Of) {
+		r.On = c.Of[c.Best-1]
+	}
+	return r
 }
 
 func one(is bool) float64 {
@@ -198,14 +216,9 @@ func (m *Memory) readings() ([]Reading, error) {
 			return nil, err
 		}
 		for _, c := range chosen {
-			if c.Kind != store.ChoiceGoesOn {
-				continue
+			if c.Kind == store.ChoiceGoesOn {
+				out = append(out, readingOf(c))
 			}
-			r := Reading{Story: c.About, Of: c.Of}
-			if c.Best > 0 && c.Best <= len(c.Of) {
-				r.On = c.Of[c.Best-1]
-			}
-			out = append(out, r)
 		}
 	}
 	return out, nil
@@ -231,7 +244,7 @@ func (m *Memory) laboratory() ([]Reading, error) {
 // that names whom its own story is about and whom now is about too: a sentence
 // says of nobody by itself, and Write would give it to the one it writes of. The
 // app keeps pages since 20 December 2026.
-func (m *Memory) known(ctx context.Context, embed stories.Embed, model stories.Model, now store.Told, of []store.Told, at func() time.Time) (*store.Known, int, error) {
+func (m *Memory) known(ctx context.Context, embed stories.Embed, model stories.Model, now store.Told, of []store.Told, at func() time.Time) (*store.Known, []Trust, int, error) {
 	var facts []store.Known
 	texts := []string{research.Compared(now.Headline, now.Blurb)}
 	// What the drafts get anyway. What research read of an earlier brief is none of
@@ -243,7 +256,7 @@ func (m *Memory) known(ctx context.Context, embed stories.Embed, model stories.M
 			continue
 		}
 		if err != nil {
-			return nil, 0, err
+			return nil, nil, 0, err
 		}
 		at := slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.ID == t.Story })
 		if at < 0 || b.Stories[at].Found() == nil {
@@ -270,14 +283,14 @@ func (m *Memory) known(ctx context.Context, embed stories.Embed, model stories.M
 		}
 	}
 	if len(facts) == 0 {
-		return nil, 0, nil
+		return nil, nil, 0, nil
 	}
 	points, err := embed(ctx, texts)
 	if err != nil {
-		return nil, 0, err
+		return nil, nil, 0, err
 	}
 	if len(points) != len(texts) {
-		return nil, 0, fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(texts))
+		return nil, nil, 0, fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(texts))
 	}
 	closest := make([]int, len(facts))
 	near := make([]float64, len(facts))
@@ -293,18 +306,22 @@ func (m *Memory) known(ctx context.Context, embed stories.Embed, model stories.M
 	}
 	pick, sure, err := stories.NeededOf(ctx, model, now.Headline+". "+now.Blurb, said)
 	if errors.Is(err, stories.ErrNoFit) || err == nil && pick == stories.Unsure {
-		return nil, len(facts), nil
+		return nil, nil, len(facts), nil
 	}
 	if err != nil {
-		return nil, len(facts), err
+		return nil, nil, len(facts), err
 	}
 	c.Best, c.Sure, c.At = pick+1, sure, at()
-	if err := m.Store.AddChoices(now.Brief, []store.Choice{c}); err != nil || pick < 0 {
-		return nil, len(facts), err
+	trust, err := m.doubt(&c)
+	if err != nil {
+		return nil, nil, len(facts), err
+	}
+	if err := m.Store.AddChoices(now.Brief, []store.Choice{c}); err != nil || pick < 0 || c.Doubted {
+		return nil, []Trust{trust}, len(facts), err
 	}
 	k := facts[closest[pick]]
 	k.Day = m.dayOf(k)
-	return &k, len(facts), nil
+	return &k, []Trust{trust}, len(facts), nil
 }
 
 // dayOf is when the page of k was published, or else the day of its brief.

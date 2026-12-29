@@ -17,7 +17,7 @@
 import noticeList from "../../notices/notices.json";
 import timed from "./performance.json";
 import counted from "./briefs.json";
-import type { OpenQuestions, SearchesPage, SearchRow, TagField, TagRow } from "../src/lib/api";
+import type { MemorySide, OpenQuestions, SearchesPage, SearchRow, TagField, TagRow } from "../src/lib/api";
 
 const noticeTexts = import.meta.glob("../../notices/texts/*.txt", {
   query: "?raw",
@@ -557,6 +557,27 @@ const stubTimedStories: Record<string, string> = {
   s2: "Base moves its sequencer to its own client",
   s3: "Tokenized treasuries pass $9 billion",
 };
+
+// The cards of Memory, by the kind of each tab.
+const guidedPresses = new Set<string>();
+const guidedCards: Record<string, [MemorySide, MemorySide][]> = {
+  answers: [
+    [side("Who paid the users back?"), side("Acme covered every loss from its own treasury within a day.", { more: "The bridge, a week on", from: "news.example" })],
+    [side("How many people use the wallet?"), side("Active addresses reached 40,000 on Monday.", { from: "defillama.com" })],
+  ],
+  "goes on": [[side("The bridge opens again", { more: "Two weeks after it was drained, users can withdraw." }), side("A bridge was drained", { more: "Somebody took $4 million.", brief: "2026-12-10" })]],
+  "same event": [[side("Bridge back online", { more: "Withdrawals work again.", from: "acme" }), side("Acme restarts its bridge", { more: "The bridge is live after two weeks.", from: "news.example" })]],
+  "known before": [],
+};
+function side(words: string, rest: Partial<MemorySide> = {}): MemorySide {
+  return { words, more: "", brief: "", from: "", page: rest.from ? `https://${rest.from}/a` : "", ...rest };
+}
+function guidedDeck(kind: string) {
+  const left = (k: string) =>
+    guidedCards[k].map(([one, other], i) => ({ kind: k, about: `${k}${i}`, of: "a", brief: "2026-12-14", story: k === "answers" ? "Acme restarts its bridge" : "", one, other })).filter((c) => !guidedPresses.has(JSON.stringify([c.kind, c.about])));
+  const kinds = Object.keys(guidedCards);
+  return { kind, cards: left(kind), waiting: Object.fromEntries(kinds.map((k) => [k, left(k).length])), pressed: Object.fromEntries(kinds.map((k) => [k, guidedCards[k].length - left(k).length])) };
+}
 
 const searchRows: SearchRow[] = [
   searchRow("y1", "release notes of Ethereum consensus clients", "yours", "", { next: true }),
@@ -1480,6 +1501,17 @@ const Answers = {
         const steps = timed.runs.find((r) => r.key === run?.key) ?? timed.runs.find((r) => r.name === run?.name);
         return { steps: steps?.steps ?? [], sources: stubTimedSources };
       }
+      // A few made up cards of each kind but one, and one fewer after each press.
+      case "Memory":
+        return guidedDeck(String(args[0]));
+      case "PressMemory":
+        guidedPresses.add(JSON.stringify([(args[1] as any).kind, (args[1] as any).about]));
+        return null;
+      case "UnpressMemory":
+        guidedPresses.delete(JSON.stringify([(args[1] as any).kind, (args[1] as any).about]));
+        return null;
+      case "OpenMemory":
+        return null;
       // Ten made up briefs counted by the Go side itself, written by
       // internal/quality/preview_test.go, the last seven or all of them.
       // ?unsent is an app that has sent no brief yet.

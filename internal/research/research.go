@@ -172,6 +172,9 @@ type Run struct {
 	// Graded is how near the user said sentences come to the question about, by
 	// their IDs, see store.Press. nil for nothing said.
 	Graded func(about string) map[string]int
+	// Doubts says that what the user taught speaks against the pick of a choice, so
+	// nobody goes by it, see memory.Trust. nil for nothing taught.
+	Doubts func(store.Choice) bool
 	// Pages is what KeepPages was given in the story's earlier runs, see
 	// state.recall.
 	Pages func() []store.ResearchPage
@@ -250,10 +253,10 @@ type Counts struct {
 	// Again is how many questions were answered by what the run had read
 	// already or the app had kept, see lookAgain, Held how many questions were
 	// held against sentences in all, Unsaid how many a page says nobody knows
-	// yet, AgainFailed that one of these went wrong, and Placed how many pages
-	// Place gave.
-	Again, Held, Unsaid, Placed int
-	AgainFailed                 bool
+	// yet, Doubted how many had an answer Doubts spoke against, AgainFailed that
+	// one of these went wrong, and Placed how many pages Place gave.
+	Again, Held, Unsaid, Doubted, Placed int
+	AgainFailed                          bool
 	// Course is the shape of the course of a data story's number, see
 	// data.Course, and DayNews how many pages of news of the day it broke
 	// were found, see state.dayNews.
