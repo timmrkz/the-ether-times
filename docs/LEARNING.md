@@ -128,6 +128,7 @@ try brings something new.
 | moving questions and answers closer in the number space | as good after 50 lessons as after 1,348, and with wrong ones too |
 | links that are questions, long ones, made by the language model on the user's Mac, 96 read by hand | 15 right and 7 partly. It says nothing of short ones, see [What is settled](#what-is-settled) |
 | training the language model on 93 stories the user sent, on their Mac, 24 stories written both ways, read by three who were told nothing | it came 28 % closer to the user's words, its drafts were preferred on 1 of 24, and 59 of 96 said something false, 14 without it, see [its record](decisions/2026-12-29-the-writer-is-not-trained.md) |
+| walking from a piece of news up to its pages and names and down to their sentences, for the facts behind it, setup checked | 58 of 99 news with such a fact in the first 12 sentences, 64 by closeness and words alone, so a gain of 1 in 10 is ruled out for this path. On the days it was picked on it had won 16 and lost 2. Paths that start at a question over whole pages were not tried |
 | searching GitHub, or handing whole pages over, for the open questions | see [the Laboratory's record](decisions/2026-12-27-a-laboratory-in-the-app.md) |
 
 ## Kept, and not shown yet
@@ -180,6 +181,7 @@ leaves this list when it held or failed in a trial whose setup was checked.
 | learning which sentences the user keeps inside one draft | the comparison with a sentence's place in the blurb, on the briefs that are there |
 | a fact checker that learns | about 100 false sentences of the app's own writer, each with what is wrong. Errors made up for the purpose looked like none of the real ones. How close a sentence lies to its sources, and the rare words it shares with them, told a false one from a right one in 64 to 71 of 100 pairs on two days, so they are weak hints and no check |
 | a memory of storylines that goes by its own guesses | a limit for how sure a guess must be. The one tried took the nearest story of every day |
+| looking back, whether a new story stands near the top of the older story's own list, to tell if it goes on from it | about 40 running stories of new days. Setup checked: the better order for 15 stories and the worse for 3, but among the 67 surest pairs 28 right against 25, and two stories held 26 of the 67 |
 | walking from fact to fact | an exam of questions whose answer is made of several facts. For answers of one sentence, reading more of the closest ones was better |
 
 Weights learned from the stories the user connects are no trial of their
