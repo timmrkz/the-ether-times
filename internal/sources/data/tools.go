@@ -1,12 +1,15 @@
 package data
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"ethertimes/internal/sources"
@@ -117,19 +120,83 @@ const (
 )
 
 // AskedAs is a tool asked about a thing, in one name.
-func AskedAs(tool string, of Thing) string { return tool + askedOn + of.Key }
+func AskedAs(tool string, of Thing) string { return tool + " | " + of.Key }
 
-// ToolAsked is the tool and the key of the thing in a name of AskedAs.
-func ToolAsked(name string) (tool, key string) {
-	tool, key, _ = strings.Cut(name, askedOn)
-	return tool, key
+// Lookups is how the app looks things up, one for its whole life, for what a
+// number is made of and for the tools alike. The runs share how the public nodes
+// are asked, see nodeGate, and what the tools said of a chain or an app is held
+// for heardFor: who bought into a fund reads about 100 MB, and Research pressed
+// again asks the same. An address is read for the words of one story, so what was
+// said of it is not held.
+type Lookups struct {
+	// Client asks, sources.Client where it is nil.
+	Client *http.Client
+	once   sync.Once
+	spread *http.Client
+	mu     sync.Mutex
+	heard  map[string]heardAnswer
 }
 
-const askedOn = " | "
+type heardAnswer struct {
+	Answer
+	at time.Time
+}
 
-// Tools is every tool, asked through client. names gives what is locked in an
+const heardFor = time.Hour
+
+func (l *Lookups) client() *http.Client {
+	l.once.Do(func() { l.spread = nodes(cmp.Or(l.Client, sources.Client())) })
+	return l.spread
+}
+
+// Breakdown is what the number of finding is made of, see breakdownOf.
+func (l *Lookups) Breakdown(ctx context.Context, finding store.Item) Behind {
+	return breakdownOf(ctx, l.client(), finding)
+}
+
+// Tools is every tool, see toolsOf, each asked only for what is not held.
+func (l *Lookups) Tools(names Names, now func() time.Time) []Tool {
+	out := toolsOf(l.client(), names, now)
+	for i, t := range out {
+		if t.Of != Chain && t.Of != App {
+			continue
+		}
+		out[i].Ask = func(ctx context.Context, q Question) Answer {
+			name := AskedAs(t.Name, q.About) + q.From.Format(" 2006-01-02") + q.To.Format(" 2006-01-02")
+			if had, ok := l.held(name, now()); ok {
+				return had
+			}
+			got := t.Ask(ctx, q)
+			// One read with trouble is asked again: the next may hear more.
+			if got.Outcome != NotRead && got.Why == "" {
+				l.hold(name, got, now())
+			}
+			return got
+		}
+	}
+	return out
+}
+
+func (l *Lookups) held(name string, now time.Time) (Answer, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	had, ok := l.heard[name]
+	return had.Answer, ok && now.Sub(had.at) < heardFor
+}
+
+func (l *Lookups) hold(name string, a Answer, now time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.heard == nil {
+		l.heard = map[string]heardAnswer{}
+	}
+	maps.DeleteFunc(l.heard, func(_ string, had heardAnswer) bool { return now.Sub(had.at) >= heardFor })
+	l.heard[name] = heardAnswer{a, now}
+}
+
+// toolsOf is every tool, asked through client. names gives what is locked in an
 // app, and now is the clock.
-func Tools(client *http.Client, names Names, now func() time.Time) []Tool {
+func toolsOf(client *http.Client, names Names, now func() time.Time) []Tool {
 	var out []Tool
 	number := func(s site, kind, name, answers, of string) {
 		out = append(out, Tool{Name: name, Answers: answers, Of: of, Ask: func(ctx context.Context, q Question) Answer {

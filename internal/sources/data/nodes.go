@@ -30,9 +30,9 @@ type nodeGate struct {
 	refused   map[string]int
 }
 
-// Nodes is client for the whole life of the app, whose readings share how the
-// public nodes are asked.
-func Nodes(client *http.Client) *http.Client {
+// nodes is client for the whole life of the app, whose readings share how the
+// public nodes are asked, see Lookups.
+func nodes(client *http.Client) *http.Client {
 	c := *client
 	c.Transport = &nodeGate{next: client.Transport, at: map[string]time.Time{}, rests: map[string]time.Time{}, refused: map[string]int{}}
 	return &c

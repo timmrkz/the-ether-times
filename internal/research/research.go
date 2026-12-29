@@ -180,7 +180,7 @@ type Run struct {
 	Now  func() time.Time
 	Told func(Turn)
 	// Numbers is what the dashboard's own API says behind a finding,
-	// data.Breakdown in the app: how its number moved, day by day, which
+	// data.Lookups in the app: how its number moved, day by day, which
 	// apps moved a chain's number, which other chains moved with it and
 	// which apps took its fees and trades, what a protocol is, or the
 	// hours of a spike of the base fee beside ETH's price, the DEXs'
@@ -411,6 +411,10 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		// paid for: who got the $42 million of the brief of 26 December
 		// 2026 stood in an article read the turn before it was asked.
 		r.lookAgain(ctx, st, &c, againQuestions)
+		// The tools cost nothing, and near left them out where it had pages.
+		if r.lookUpOpen(ctx, st) {
+			r.lookAgain(ctx, st, &c, againQuestions)
+		}
 		n := r.seek(ctx, st)
 		c.Sought = n
 		if n > 0 {

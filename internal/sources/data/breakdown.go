@@ -94,7 +94,7 @@ type Behind struct {
 	Gave map[string]Answer
 }
 
-// Breakdown is what the dashboards say behind the number of the finding
+// breakdownOf is what the dashboards say behind the number of the finding
 // it: its course, see Course, for every chart the reader knows, and a
 // page for each place that says it, the first to be read first: for a
 // finding of a chain of growthepie or ETHBEAT, who made its transactions,
@@ -111,7 +111,7 @@ type Behind struct {
 // goes on without it as it went before. The answers are untrusted, read
 // by code made for them, and each page is text a person can check on the
 // link it gives.
-func Breakdown(ctx context.Context, client *http.Client, it store.Item) Behind {
+func breakdownOf(ctx context.Context, client *http.Client, it store.Item) Behind {
 	if it.Kind != "finding" {
 		return Behind{}
 	}
@@ -258,7 +258,7 @@ func (l looked) gave(sent sendersSaid, how string, at time.Time) map[string]Answ
 	return out
 }
 
-// behindOf is the pages of Breakdown for a finding of that kind and
+// behindOf is the pages of breakdownOf for a finding of that kind and
 // subject on that host.
 func behindOf(ctx context.Context, client *http.Client, fetch func(string) ([]byte, error), most func(string, int64) ([]byte, error), host, kind, subject string, m asked) looked {
 	switch {

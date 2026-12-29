@@ -108,7 +108,7 @@ func TestAnyStorysOpenQuestionIsLookedUp(t *testing.T) {
 	if q := res.Questions[0]; q.State != store.QuestionAnswered || sought || len(res.Facts) != 1 || res.Facts[0].Quote != metricVolume || res.Facts[0].Page != clean(metricPage) {
 		t.Errorf("the question is %+v with the facts %+v, the web asked %v", q, res.Facts, sought)
 	}
-	if len(chose) != 1 || chose[0].Kind != store.ChoiceAsks || chose[0].About != s.ID+"/1" || chose[0].Best != 1 || !slices.Equal(chose[0].Of, []string{"trades | metric"}) {
+	if len(chose) != 1 || chose[0].Kind != store.ChoiceAsks || chose[0].About != s.ID+"/1" || chose[0].Best != 1 || !slices.Equal(chose[0].Of, []string{"trades"}) {
 		t.Errorf("the choice kept is %+v", chose)
 	}
 }
@@ -137,6 +137,7 @@ func TestAToolIsAskedOnlyWhatItMayKnow(t *testing.T) {
 			st := newState(&store.Research{}, store.Story{ID: "s", Headline: c.headline}, nil, nil, nil)
 			run := Run{Embed: points, Tools: box}
 			told := run.askTools(t.Context(), st, c.question, 4)
+			st.toolAnswered(c.question, "")
 			if got := strings.Join(asked(), ", "); len(told) != c.told || got != c.asked || len(st.chosen("s")) != c.choices {
 				t.Errorf("asked %q, told %+v, chose %+v", got, told, st.chosen("s"))
 			}
@@ -173,24 +174,122 @@ func TestAFaultInAToolIsNoAnswer(t *testing.T) {
 	}
 }
 
-// A tool whose sentences were hardly ever the answer is asked no more, though it
-// lies as near to the question as one whose were, and choices of another way of
-// counting teach nothing.
+// What one tool gave is asked about whatever words it shares with the question: how
+// many users a chain has is told as its addresses. Only a sentence the language
+// model was shown teaches, and none where another page had the answer. A question
+// that names an address keeps the name of the tool and nothing of the address.
+func TestWhatAToolGaveIsShownForItsQuestion(t *testing.T) {
+	t.Parallel()
+	const question = "How many traders use it, 0x00000000219ab540356cBB839Cbe05303d7705Fa?"
+	const words, elsewhere = "Active addresses on Metric: 40,000 on 14 December 2026.", "Metric has 40 traders, says its maker."
+	for name, c := range map[string]struct {
+		answer       string
+		failed       bool
+		open         bool
+		choices, tak int
+	}{
+		"the tool has the answer":  {answer: words, choices: 1, tak: 1},
+		"nobody has it":            {open: true, choices: 1},
+		"a page has it":            {answer: elsewhere},
+		"the model did not answer": {failed: true, open: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			box, points, _ := lookups(t, said(words, metricPage))
+			box.Tools[0].Answers, box.Tools[0].Of = "How many use an address.", data.Address
+			m := &model{again: func(user string) string {
+				if c.failed {
+					return "no answer"
+				}
+				if !strings.Contains(user, words) {
+					t.Errorf("the model was not shown what the tool gave:\n%s", user)
+				}
+				for l := range strings.Lines(user) {
+					var n int
+					if _, err := fmt.Sscanf(l, "%d.", &n); err == nil && c.answer != "" && strings.Contains(l, c.answer) {
+						return fmt.Sprintf(`{"q1":{"wants":"users","from":%d,"says":%q,"misses":"nothing","answers":"yes"}}`, n, c.answer)
+					}
+				}
+				return `{"q1":{"wants":"users","from":1,"says":"nothing","misses":"users","answers":"no"}}`
+			}}
+			st := newState(&store.Research{Questions: []store.Question{{ID: 1, Text: question, Own: true, State: store.QuestionOpen}}}, store.Story{ID: "s", Headline: "Metric opens a pool"}, nil, nil, nil)
+			st.had = []Page{{Link: "https://metric.example", Title: "Metric", Text: elsewhere}}
+			run := Run{Model: m.ask, Embed: points, Tools: box}
+			if !run.lookUpOpen(t.Context(), st) {
+				t.Fatal("no tool gave anything")
+			}
+			run.lookAgain(t.Context(), st, &Counts{}, againQuestions)
+			if open := st.res.Questions[0].State == store.QuestionOpen; open != c.open {
+				t.Errorf("the question is %+v", st.res.Questions[0])
+			}
+			chose := st.chosen("s")
+			if len(chose) != c.choices {
+				t.Fatalf("chose %+v", chose)
+			}
+			for _, got := range chose {
+				if got.Best != c.tak || !slices.Equal(got.Of, []string{"trades"}) {
+					t.Errorf("chose %+v", got)
+				}
+			}
+		})
+	}
+}
+
+// Which tool to ask first is learned from whose sentences were the answer, and used
+// only once that did better than nearness alone on answers of other briefs. Choices
+// of another way of counting teach nothing.
 func TestTheAppLearnsWhichToolAnswers(t *testing.T) {
 	t.Parallel()
-	var chosen []store.Choice
-	for i := range 60 {
-		chosen = append(chosen, store.Choice{Kind: store.ChoiceAsks, Way: asksWay, Of: []string{"good | a", "bad | a"}, Hints: [][]float64{{1, 0}, {1, 0}}, Best: 1},
-			store.Choice{Kind: store.ChoiceAsks, Way: asksWay + 1, Of: []string{"bad | a"}, Hints: [][]float64{{1, 0}}, Best: 1},
-			store.Choice{Kind: store.ChoiceEvent, Way: asksWay, Of: []string{"x"}, Hints: [][]float64{{float64(i)}}})
+	// The tool nearest to the question is best where usual says so.
+	briefs := func(n int, best int) [][]store.Choice {
+		var out [][]store.Choice
+		for i := range n {
+			out = append(out, []store.Choice{
+				{Kind: store.ChoiceAsks, Way: asksWay, Of: []string{"near", "good"}, Hints: [][]float64{{1.2, -0.3}, {1, 0.3}}, Best: best},
+				{Kind: store.ChoiceAsks, Way: asksWay + 1, Of: []string{"near"}, Hints: [][]float64{{1, 0}}, Best: 1},
+				{Kind: store.ChoiceEvent, Way: asksWay, Of: []string{"x"}, Hints: [][]float64{{float64(i)}}},
+			})
+		}
+		return out
 	}
-	a := AsksOf(chosen)
-	chance := func(tool string) float64 { return a.chance([]float64{1, a.record(tool)}) }
-	if chance("good") <= chance("new") || chance("new") <= chance("bad") {
-		t.Errorf("the chances are good %.2f, new %.2f, bad %.2f", chance("good"), chance("new"), chance("bad"))
+	for name, c := range map[string]struct {
+		briefs [][]store.Choice
+		first  int
+		tried  int
+	}{
+		"nothing yet":                {nil, 0, 0},
+		"too few answers":            {briefs(asksTried, 2), 0, 0},
+		"it did better":              {briefs(asksTried+1, 2), 1, asksTried + 1},
+		"nearness did as well":       {briefs(asksTried+1, 1), 0, asksTried + 1},
+		"nobody answered a question": {briefs(asksTried+1, 0), 0, 0},
+	} {
+		a := AsksOf(c.briefs)
+		if got := first([][]float64{{1.2, a.record("near")}, {1, a.record("good")}}, a.speaks); got != c.first || a.Learned != (c.first == 1) || a.Tried != c.tried {
+			t.Errorf("%s: number %d is first, after %+v", name, got, a)
+		}
 	}
-	if none := AsksOf(nil); none.record("good") != 0 || none.chance([]float64{1, 0}) != asksStart.Weights.Chance([]float64{1, 0}) {
-		t.Error("with nothing learned it does not start where it was fitted")
+	// Tools that never answer are asked on: only so can it show that they do.
+	box, points, asked := lookups(t, said(metricVolume, metricPage))
+	box.Learned = AsksOf(briefs(asksTried+1, 2))
+	box.Learned.Weights.Usual = -50
+	st := newState(&store.Research{}, store.Story{ID: "s", Headline: "Metric opens a pool"}, nil, nil, nil)
+	if run := (Run{Embed: points, Tools: box}); len(run.askTools(t.Context(), st, "How much volume did it have?", 4)) != 1 || len(asked()) != 1 {
+		t.Error("what was learned kept a tool from being asked")
+	}
+}
+
+// A question about a day is asked of that day, and is not answered by what was read
+// of today.
+func TestAToolIsAskedOfTheDayInTheQuestion(t *testing.T) {
+	t.Parallel()
+	box, points, _ := lookups(t, data.Answer{})
+	var got data.Question
+	box.Tools[0].Ask = func(_ context.Context, q data.Question) data.Answer { got = q; return said(metricVolume, metricPage) }
+	st := newState(&store.Research{}, store.Story{ID: "s", Headline: "Metric opens a pool"}, nil, nil, nil)
+	st.tools.had = map[string]data.Answer{"trades | metric": {Outcome: data.Nothing}}
+	run := Run{Embed: points, Tools: box, Now: func() time.Time { return time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC) }}
+	if told := run.askTools(t.Context(), st, "How much volume did it have on 5 December?", 4); len(told) != 1 || !got.From.IsZero() || !got.To.Equal(time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)) {
+		t.Errorf("told %+v, asked %+v", told, got)
 	}
 }
 

@@ -20,7 +20,6 @@ import (
 	"ethertimes/internal/research"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
-	"ethertimes/internal/sources/data"
 	"ethertimes/internal/sources/page"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -150,7 +149,6 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	}
 	var questions string
 	s.store.data.Read(func(d *istore.Data) { questions = d.Text(istore.ResearchQuestions) })
-	numbers := sources.Client()
 	var sought discover.Sought
 	// Seek asks with what Place made of the open questions.
 	picked := new(discover.Picked)
@@ -163,11 +161,8 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		// A data story reads what the dashboards say behind its finding
 		// first, how it moved day by day, what moved a chain's number on
 		// growthepie and DefiLlama, what a protocol is, or the hours of a
-		// spike of the base fee, on the client the collection reads the
-		// dashboards with.
-		Numbers: func(ctx context.Context, finding istore.Item) data.Behind {
-			return data.Breakdown(ctx, numbers, finding)
-		},
+		// spike of the base fee.
+		Numbers:   s.lookups.Breakdown,
 		Listed:    s.whatIs,
 		Hacks:     s.oldHacks,
 		Questions: research.Questions(questions),
@@ -241,7 +236,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	embed, done := e.Asking()
 	defer done()
 	run.Embed = embed
-	run.Tools = s.toolbox(at, numbers, s.toolPoints.Embed(embed, e.Embedder))
+	run.Tools = s.toolbox(at, s.toolPoints.Embed(embed, e.Embedder))
 	run.Chose = func(c []istore.Choice) { s.chose(home(), c) }
 	run.Apart = research.Apart(embed, held.Items, story, run.Note)
 	run.Near = research.Near(embed, held.Items, story)

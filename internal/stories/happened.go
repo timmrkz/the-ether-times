@@ -52,6 +52,38 @@ var bound = regexp.MustCompile(`\b(?:through|until|till|to|from|since|as of|by|b
 // a page that is years old, and see bound.
 func Days(text string) []time.Time { return daysNamed(text, bound.MatchString) }
 
+// sinceDay is a word right before a day that a question asks from.
+var sinceDay = regexp.MustCompile(`(?i)\b(?:since|from|after)\s+$`)
+
+// DaysAsked is the first and the last day a question asks about, asked on the day
+// now, each zero where it says none: one day alone is the last, but for one it asks
+// since. A day without a year is the latest that is past, and one still to come is
+// none.
+func DaysAsked(question string, now time.Time) (from, to time.Time) {
+	days := daysNamed(question, func(string) bool { return false })
+	if len(days) == 0 {
+		for _, d := range daysIn(question) {
+			on := time.Date(now.Year(), d.on.month, d.on.day, 0, 0, 0, 0, time.UTC)
+			if on.After(now) {
+				on = on.AddDate(-1, 0, 0)
+			}
+			days = append(days, on)
+		}
+	}
+	days = slices.DeleteFunc(days, func(d time.Time) bool { return d.After(now) })
+	if len(days) == 0 {
+		return from, to
+	}
+	first, last := slices.MinFunc(days, time.Time.Compare), slices.MaxFunc(days, time.Time.Compare)
+	if !first.Equal(last) {
+		return first, last
+	}
+	if in := daysIn(question); len(in) > 0 && sinceDay.MatchString(question[:in[0].from]) {
+		return first, to
+	}
+	return from, last
+}
+
 // daysNamed is every day text names with its year, but those leave says to leave
 // out by the words before them.
 func daysNamed(text string, leave func(before string) bool) []time.Time {

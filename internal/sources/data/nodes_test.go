@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -23,7 +24,7 @@ func TestANodeThatRefusesIsLeftAlone(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		node, says, asked := receiptNodes[1], http.StatusTooManyRequests, 0
-		c := Nodes(&http.Client{Transport: answers(func(*http.Request) int { asked++; return says })})
+		c := nodes(&http.Client{Transport: answers(func(*http.Request) int { asked++; return says })})
 		ask := func(address string) int {
 			a, err := c.Post(address, "application/json", strings.NewReader("[]"))
 			if err != nil {
@@ -48,6 +49,40 @@ func TestANodeThatRefusesIsLeftAlone(t *testing.T) {
 		time.Sleep(nodeRest) //nolint:forbidigo // synctest bubble
 		if ask(node) != http.StatusOK {
 			t.Error("it was not asked again after its rest")
+		}
+	})
+}
+
+// Everything the app looks up goes through that one client, a run after the other:
+// five readings of an address ask a node that refuses no more than one does. The
+// tools of research went past it for a day, and its own test passed.
+func TestTheToolsLeaveANodeAlone(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		asked := map[string]int{}
+		var mu sync.Mutex
+		l := &Lookups{Client: &http.Client{Transport: answers(func(r *http.Request) int {
+			mu.Lock()
+			defer mu.Unlock()
+			asked[r.URL.Host]++
+			return http.StatusTooManyRequests
+		})}}
+		for range 5 {
+			for _, tool := range l.Tools(Names{}, time.Now) { //nolint:forbidigo // synctest bubble
+				if tool.Of == Address {
+					if got := tool.Ask(t.Context(), Question{About: Thing{Address, "ethereum/" + ledgerCoin(1), ""}}); got.Outcome != NotRead {
+						t.Errorf("it said %+v", got)
+					}
+				}
+			}
+		}
+		if len(asked) == 0 {
+			t.Error("no node was asked")
+		}
+		for host, n := range asked {
+			if n > nodeRefusals {
+				t.Errorf("%s was asked %d times", host, n)
+			}
 		}
 	})
 }

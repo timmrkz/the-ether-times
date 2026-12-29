@@ -516,7 +516,7 @@ func TestWhoMadeAFundLarger(t *testing.T) {
 				"https://api.llama.fi/protocol/grove-finance": days("Grove Finance", 0, 500e6),
 				"https://api.llama.fi/protocol/calm-fund":     days("Calm Fund", 100e6, 101e6),
 			}}
-			tools := Tools(l.serve(t), Names{}, func() time.Time { return inDecember(29, 12) })
+			tools := toolsOf(l.serve(t), Names{}, func() time.Time { return inDecember(29, 12) })
 			i := slices.IndexFunc(tools, func(x Tool) bool { return x.Name == "who bought into a fund" })
 			says := tools[i].Ask(t.Context(), Question{About: Thing{App, "big-fund", "Big Fund"}})
 			var told []string

@@ -410,11 +410,11 @@ func (n Names) In(text string) []Thing {
 			if w.at < upTo || w.mark == '$' {
 				continue
 			}
-			name := n.at(line, w)
+			name, long := n.at(line, w)
 			if name == "" {
 				continue
 			}
-			upTo = w.at + len(name)
+			upTo = w.at + long
 			t, rest := n.named[name], line[upTo:]
 			meant := !n.common(name) || w.mark == '#'
 			if t.Kind == Chain {
@@ -444,17 +444,21 @@ func (n Names) In(text string) []Thing {
 	return order
 }
 
-// at is the longest name that line has at the word w, "" for none. A name
-// written small in its list, like cap, is no name in a text.
-func (n Names) at(line string, w textWord) string {
+// at is the longest name that line has at the word w, and how long it stands
+// there, "" for none. BlackRock's BUIDL is BlackRock BUIDL, and a name written
+// small in its list, like cap, is no name in a text.
+func (n Names) at(line string, w textWord) (name string, long int) {
 	for _, name := range n.starts[w.text] {
-		if name == strings.ToLower(name) || !strings.HasPrefix(line[w.at:], name) {
+		if name == strings.ToLower(name) {
 			continue
 		}
-		r, _ := utf8.DecodeRuneInString(line[w.at+len(name):])
-		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_' {
-			return name
+		for _, owned := range []string{" ", "'s ", "’s "} {
+			written := strings.Replace(name, " ", owned, 1)
+			after, there := strings.CutPrefix(line[w.at:], written)
+			if r, _ := utf8.DecodeRuneInString(after); there && !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_' {
+				return name, len(written)
+			}
 		}
 	}
-	return ""
+	return "", 0
 }

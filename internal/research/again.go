@@ -127,7 +127,16 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 			continue
 		}
 		may := st.mayAnswer(q)
-		ps := closest(all, q.Text, againPassages, func(p again) bool { return p.at >= st.looked[q.ID] && may(p) })
+		// What a tool gave was looked up for this question, so it needs to share
+		// no word with it: how many users Arbitrum has is told as its addresses.
+		var ps []again
+		for _, t := range st.untold(q.Text) {
+			ps = append(ps, again{page: clean(t.URL), words: t.Text})
+		}
+		tools := len(ps)
+		ps = append(ps, closest(all, q.Text, againPassages-tools, func(p again) bool {
+			return p.at >= st.looked[q.ID] && may(p) && !slices.ContainsFunc(ps[:tools], func(t again) bool { return strings.Contains(t.words, p.words) })
+		})...)
 		st.looked[q.ID] = len(st.had) + 1
 		if len(ps) > 0 {
 			asked = append(asked, looked{q.ID, q.Text, ps})
@@ -155,11 +164,12 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 		return
 	}
 	for i, l := range asked {
-		if p, ok := got[fmt.Sprintf("q%d", i+1)].answer(l.text, l.passages); ok {
+		p, ok := got[fmt.Sprintf("q%d", i+1)].answer(l.text, l.passages)
+		if ok {
 			st.answeredBy(l.id, p)
-			st.toolAnswered(l.text, p.words)
 			c.Again++
 		}
+		st.toolAnswered(l.text, p.words)
 	}
 }
 

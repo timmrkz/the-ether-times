@@ -26,9 +26,10 @@ import (
 // tool: that is a choice, see store.Choice, learned from which tool's sentence
 // was taken as the answer before.
 //
-// Of the questions 18 briefs left open to 29 December 2026, 28 of the 108 of
-// stories told from a number had an answer in one of them, and 4 of the 86 of
-// news that names a chain or an app: most of those ask how something works.
+// Of the 409 questions of 20 briefs to 29 December 2026 that hardly any had an
+// answer to, a session found by hand that one of them could answer 32 of the 108
+// of stories told from a number and 5 of the 301 of news: most of those ask how
+// something works.
 
 // Toolbox is the tools, and the names by which a story says whom they are asked
 // about.
@@ -49,9 +50,11 @@ const (
 	// up whenever one changes.
 	asksWay = 1
 	// asksMost is the most tools one question asks, and asksLeast the chance to
-	// answer one needs to be asked. Of the 34 of those questions that a tool
-	// could answer, 23 had one among those so asked, and one question in five
-	// asked none.
+	// answer one needs to be asked, by its nearness alone: were it by what was
+	// learned, tools that seldom answer would be asked no more, and nothing would
+	// ever show they could. Of the 34 of those questions that a tool could answer
+	// and that name whom to ask about, 23 had the right one among those so asked,
+	// and one question in five asked none.
 	asksMost  = 3
 	asksLeast = 0.01
 	// whyLeast is how near a story has to come to the tools that explain a change
@@ -63,9 +66,15 @@ const (
 	// asksOf is how many chains and apps a story whose question names none is
 	// taken to be about, those its headline names.
 	asksOf = 2
-	// askTime is the most the tools of one question take. Who bought into a fund
-	// took 8 s, every number under one.
-	askTime = 20 * time.Second
+	// askTime is the most a tool may take, and whyTime one that explains a change:
+	// it reads the blocks or the coin of a fund, which took 3 to 23 s. toolsTime is
+	// the most a run waits for all of them together.
+	askTime   = 10 * time.Second
+	whyTime   = 40 * time.Second
+	toolsTime = 60 * time.Second
+	// asksTried is the fewest answers of other briefs what was learned is tried
+	// with, see AsksOf.
+	asksTried = 30
 	// recordHeld is how many answers of the usual kind a tool's own are held to.
 	recordHeld = 4
 )
@@ -83,9 +92,13 @@ var asksStart = weigh.Start{
 // Asks is what the choices of tools before taught: what each hint is worth, and
 // how often each tool was asked and its sentence taken.
 type Asks struct {
-	Weights       weigh.Weights
-	asked, taken  map[string]int
-	allAsked, all int
+	Weights weigh.Weights
+	// Learned says Weights are used. Of Tried answers in briefs they had not seen
+	// they put the right tool first for Right, and nearness alone for Near.
+	Learned            bool
+	Tried, Right, Near int
+	asked, taken       map[string]int
+	allAsked, all      int
 }
 
 // asksBriefs is how many briefs, the newest, the app learns from which tool to
@@ -104,43 +117,83 @@ func AsksFrom(st Choices) (Asks, error) {
 	if err != nil {
 		return Asks{}, err
 	}
-	var all []store.Choice
+	var briefs [][]store.Choice
 	for _, id := range ids[max(0, len(ids)-asksBriefs):] {
 		chosen, err := st.Choices(id)
 		if err != nil {
 			return Asks{}, err
 		}
-		all = append(all, chosen...)
+		briefs = append(briefs, chosen)
 	}
-	return AsksOf(all), nil
+	return AsksOf(briefs), nil
 }
 
-// AsksOf is what chosen teaches, the choices of every brief, the oldest first.
-func AsksOf(chosen []store.Choice) Asks {
+// AsksOf is what the choices of briefs teach. It is used only once it did better
+// than nearness alone: each brief's answers are tried with what the others teach,
+// and the right tool has to come first more often.
+func AsksOf(briefs [][]store.Choice) Asks {
 	a := Asks{asked: map[string]int{}, taken: map[string]int{}}
-	var cases []weigh.Case
-	for _, c := range chosen {
-		if c.Kind != store.ChoiceAsks || c.Way != asksWay || len(c.Hints) != len(c.Of) {
-			continue
-		}
-		for i, of := range c.Of {
-			if len(c.Hints[i]) != len(asksStart.Spread) {
+	cases, answered := make([][]weigh.Case, len(briefs)), make([][]store.Choice, len(briefs))
+	for b, chosen := range briefs {
+		for _, c := range chosen {
+			if c.Kind != store.ChoiceAsks || c.Way != asksWay || len(c.Hints) != len(c.Of) ||
+				slices.ContainsFunc(c.Hints, func(h []float64) bool { return len(h) != len(asksStart.Spread) }) {
 				continue
 			}
-			right := c.Best == i+1
-			cases = append(cases, weigh.Case{Hints: c.Hints[i], Right: right})
-			tool, _ := data.ToolAsked(of)
-			a.asked[tool]++
-			a.allAsked++
-			if right {
-				a.taken[tool]++
-				a.all++
+			for i, tool := range c.Of {
+				right := c.Best == i+1
+				cases[b] = append(cases[b], weigh.Case{Hints: c.Hints[i], Right: right})
+				a.asked[tool]++
+				a.allAsked++
+				if right {
+					a.taken[tool]++
+					a.all++
+				}
+			}
+			// One tool alone is first whatever was learned.
+			if c.Best > 0 && len(c.Of) > 1 {
+				answered[b] = append(answered[b], c)
 			}
 		}
 	}
-	a.Weights = asksStart.Learn(cases)
+	tries := 0
+	for _, held := range answered {
+		tries += len(held)
+	}
+	for b, held := range answered {
+		if len(held) == 0 || tries-len(held) < asksTried {
+			continue
+		}
+		w := asksStart.Learn(slices.Concat(slices.Concat(cases[:b]...), slices.Concat(cases[b+1:]...)))
+		for _, c := range held {
+			a.Tried++
+			if first(c.Hints, w.Sum) == c.Best-1 {
+				a.Right++
+			}
+			if first(c.Hints, byNearness) == c.Best-1 {
+				a.Near++
+			}
+		}
+	}
+	if a.Right > a.Near {
+		a.Weights, a.Learned = asksStart.Learn(slices.Concat(cases...)), true
+	}
 	return a
 }
+
+// first is the place of the hints for which the most speaks.
+func first(hints [][]float64, speaks func([]float64) float64) int {
+	at := 0
+	for i, h := range hints {
+		if speaks(h) > speaks(hints[at]) {
+			at = i
+		}
+	}
+	return at
+}
+
+// byNearness is what speaks for a tool before anything was learned.
+func byNearness(hints []float64) float64 { return hints[0] }
 
 // record is how much more often than any the sentences of tool were taken, held
 // to the usual while it was hardly asked.
@@ -152,12 +205,16 @@ func (a Asks) record(tool string) float64 {
 	return (float64(a.taken[tool])+recordHeld*usual)/(float64(a.asked[tool])+recordHeld) - usual
 }
 
-func (a Asks) chance(hints []float64) float64 {
-	if a.Weights.Of == nil {
-		return asksStart.Weights.Chance(hints)
+// speaks is how much speaks for asking a tool before another.
+func (a Asks) speaks(hints []float64) float64 {
+	if !a.Learned {
+		return byNearness(hints)
 	}
-	return a.Weights.Chance(hints)
+	return a.Weights.Sum(hints)
 }
+
+// nearChance is the chance that a tool so near answers, by its nearness alone.
+func nearChance(near float64) float64 { return asksStart.Weights.Chance([]float64{near, 0}) }
 
 // told is a sentence that may answer a question: its page, who says it, and the
 // day it is of. It stands alone, so it names whose it is.
@@ -166,27 +223,49 @@ type told struct {
 	Day           time.Time
 }
 
-// toolAsk is one tool asked about one thing.
+// toolAsk is one tool asked about one thing, and of which days, see
+// data.Question.
 type toolAsk struct {
-	tool  data.Tool
-	of    data.Thing
-	hints []float64
+	tool     data.Tool
+	of       data.Thing
+	from, to time.Time
+	hints    []float64
 }
 
-func (a toolAsk) name() string { return data.AskedAs(a.tool.Name, a.of) }
+// name is what the run knows its answer by.
+func (a toolAsk) name() string {
+	name := data.AskedAs(a.tool.Name, a.of)
+	if !a.from.IsZero() || !a.to.IsZero() {
+		name += a.from.Format(" 2006-01-02") + a.to.Format(" 2006-01-02")
+	}
+	return name
+}
+
+// lookedUp is a question the tools were asked: the choice it was, the sentences they
+// gave for it, and for each of those the place of its tool in the choice. shown
+// says the language model was asked whether one of them answers, and got an answer
+// that teaches something.
+type lookedUp struct {
+	choice store.Choice
+	told   []told
+	by     []int
+	shown  bool
+	taught bool
+}
 
 // toolsAsked is what a run knows of the tools it asked: whom its story names, what
-// each gave, and the choice each question was. had is what they would say that
-// was read behind the story's own number, see data.Behind.
+// each gave, and each question they were asked, in their order. had is what they
+// would say that was read behind the story's own number, see data.Behind, and
+// spent how long the run waited for them.
 type toolsAsked struct {
-	had     map[string]data.Answer
-	ready   bool
-	names   data.Names
-	about   []data.Thing
-	gave    map[string]data.Answer
-	choices map[string]*store.Choice
-	from    map[string]map[string]string
-	order   []string
+	had       map[string]data.Answer
+	ready     bool
+	names     data.Names
+	about     []data.Thing
+	gave      map[string]data.Answer
+	questions map[string]*lookedUp
+	order     []string
+	spent     time.Duration
 }
 
 // askTools gives at most most sentences that may answer question, from the tools
@@ -199,7 +278,7 @@ func (r Run) askTools(ctx context.Context, st *state, question string, most int)
 	box := r.Tools
 	named := r.whom(st)
 	a := &st.tools
-	if a.choices[question] != nil {
+	if a.questions[question] != nil {
 		return nil
 	}
 	about := a.names.In(question)
@@ -213,19 +292,19 @@ func (r Run) askTools(ctx context.Context, st *state, question string, most int)
 	if err != nil {
 		return nil
 	}
+	from, to := stories.DaysAsked(question, r.now())
 	var picks []toolAsk
 	for i, t := range box.Tools {
 		for _, of := range about {
-			if of.Kind == t.Of {
-				picks = append(picks, toolAsk{t, of, []float64{near[i], box.Learned.record(t.Name)}})
+			if of.Kind == t.Of && nearChance(near[i]) >= asksLeast {
+				picks = append(picks, toolAsk{t, of, from, to, []float64{near[i], box.Learned.record(t.Name)}})
 			}
 		}
 	}
 	slices.SortStableFunc(picks, func(x, y toolAsk) int {
-		return cmp.Compare(box.Learned.chance(y.hints), box.Learned.chance(x.hints))
+		return cmp.Compare(box.Learned.speaks(y.hints), box.Learned.speaks(x.hints))
 	})
 	picks = picks[:min(len(picks), asksMost)]
-	picks = slices.DeleteFunc(picks, func(p toolAsk) bool { return box.Learned.chance(p.hints) < asksLeast })
 	if len(picks) == 0 {
 		return nil
 	}
@@ -233,27 +312,33 @@ func (r Run) askTools(ctx context.Context, st *state, question string, most int)
 	at, step := trace.Start(ctx, "ask the tools", trace.Int("tools", len(picks)))
 	defer step.End(nil)
 	r.askEach(at, st, question, picks)
-	c := &store.Choice{Kind: store.ChoiceAsks, Way: asksWay, By: store.ChosenByModel, Sure: 1, At: r.now()}
-	from := map[string]string{}
-	var out []told
-	for _, p := range picks {
-		gave := a.gave[p.name()]
-		// One that was not read says nothing of what it could answer.
-		if gave.Outcome == data.NotRead {
-			continue
-		}
-		c.Of, c.Hints = append(c.Of, p.name()), append(c.Hints, p.hints)
-		for _, s := range gave.Says {
-			from[s.Text] = p.name()
-			out = append(out, told(s))
-		}
-	}
-	if len(c.Of) == 0 {
-		return nil
-	}
-	a.choices[question], a.from[question] = c, from
+	q := &lookedUp{choice: store.Choice{Kind: store.ChoiceAsks, Way: asksWay, By: store.ChosenByModel, Sure: 1, At: r.now()}}
+	a.questions[question] = q
 	a.order = append(a.order, question)
-	return r.closestTold(ctx, question, out, most)
+	var all []told
+	by := map[string]int{}
+	for i, p := range picks {
+		for _, s := range a.gave[p.name()].Says {
+			if t := told(s); !slices.Contains(all, t) {
+				all, by[t.Text] = append(all, t), i
+			}
+		}
+	}
+	q.told = r.closestTold(ctx, question, all, most)
+	// One that was not read, or whose sentences are not among those shown, says
+	// nothing of what it could answer.
+	place := map[int]int{}
+	for i, p := range picks {
+		gave := a.gave[p.name()]
+		if gave.Outcome == data.Nothing || slices.ContainsFunc(q.told, func(t told) bool { return by[t.Text] == i }) {
+			q.choice.Of, q.choice.Hints = append(q.choice.Of, p.tool.Name), append(q.choice.Hints, p.hints)
+			place[i] = len(q.choice.Of)
+		}
+	}
+	for _, t := range q.told {
+		q.by = append(q.by, place[by[t.Text]])
+	}
+	return q.told
 }
 
 // whom is the chains, the apps, the addresses and the transactions the story of st
@@ -265,7 +350,7 @@ func (r Run) whom(st *state) []data.Thing {
 			n := r.Archive.usage(word)
 			return int(n.small), int(n.capital)
 		})
-		*a = toolsAsked{ready: true, had: a.had, names: names, about: names.In(st.headline), gave: map[string]data.Answer{}, choices: map[string]*store.Choice{}, from: map[string]map[string]string{}}
+		*a = toolsAsked{ready: true, had: a.had, names: names, about: names.In(st.headline), gave: map[string]data.Answer{}, questions: map[string]*lookedUp{}, spent: a.spent}
 		// An address and a transaction are told by their digits, which a
 		// headline hardly has.
 		for _, t := range names.In(st.said) {
@@ -279,8 +364,8 @@ func (r Run) whom(st *state) []data.Thing {
 
 // askEach asks each of picks what the run did not ask it yet, side by side.
 func (r Run) askEach(ctx context.Context, st *state, question string, picks []toolAsk) {
-	ctx, cancel := context.WithTimeout(ctx, askTime)
-	defer cancel()
+	left := toolsTime - st.tools.spent
+	waited := time.Now()
 	gave, took := make([]*data.Answer, len(picks)), make([]time.Duration, len(picks))
 	var wait sync.WaitGroup
 	for i, p := range picks {
@@ -298,12 +383,19 @@ func (r Run) askEach(ctx context.Context, st *state, question string, picks []to
 					gave[i] = &data.Answer{Outcome: data.NotRead, Why: "a fault: " + sources.Caught(raised).String()}
 				}
 			}()
+			most := askTime
+			if p.tool.Explains {
+				most = whyTime
+			}
+			within, cancel := context.WithTimeout(ctx, min(most, left))
+			defer cancel()
 			began := time.Now()
-			got := p.tool.Ask(ctx, data.Question{Words: st.headline + "\n" + question, About: p.of})
+			got := p.tool.Ask(within, data.Question{Words: st.headline + "\n" + question, About: p.of, From: p.from, To: p.to})
 			gave[i], took[i] = &got, time.Since(began)
 		})
 	}
 	wait.Wait()
+	st.tools.spent += time.Since(waited)
 	for i, p := range picks {
 		if gave[i] == nil {
 			continue
@@ -318,7 +410,7 @@ func (r Run) askEach(ctx context.Context, st *state, question string, picks []to
 // toolsNear is how near question lies to what each tool can answer, in how far the
 // questions before spread around their mean. The nearness alone chose badly: a
 // tool whose line says Ethereum lies near to every question that does, and of
-// those 34 only 19 had the right one among the three nearest, against 26.
+// the 34 only 19 had the right one among the three nearest, against 26.
 func (r Run) toolsNear(ctx context.Context, question string) ([]float64, error) {
 	var texts []string
 	for _, t := range r.Tools.Tools {
@@ -356,7 +448,7 @@ func pointsOf(ctx context.Context, embed stories.Embed, texts []string) ([][]flo
 }
 
 // usually is how near the questions before lie to line, their mean and their
-// spread. Without them it is what the 19 tools have on average.
+// spread. Without them it is what the tools have on average.
 func usually(line []float32, before [][]float32) (mean, spread float64) {
 	mean, spread = 0.42, 0.065
 	if len(before) == 0 {
@@ -404,28 +496,45 @@ func (r Run) closestTold(ctx context.Context, question string, all []told, most 
 	return out
 }
 
-// toolAnswered says sentence, one askTools gave for question, was taken as its
-// answer. One of anybody else's is none of the tools'.
+// untold is the sentences the tools gave for question that nobody was asked about
+// yet: each was looked up for it, so it is shown whatever words the two share.
+func (st *state) untold(question string) []told {
+	if q := st.tools.questions[question]; q != nil && !q.shown {
+		return q.told
+	}
+	return nil
+}
+
+// toolAnswered says the language model was shown what the tools gave for question,
+// see untold, and that sentence is its answer, "" for none. One of anybody else's
+// teaches nothing of the tools: theirs may have answered it too.
 func (st *state) toolAnswered(question, sentence string) {
-	c := st.tools.choices[question]
-	if c == nil {
+	q := st.tools.questions[question]
+	if q == nil || q.shown {
 		return
 	}
-	for text, tool := range st.tools.from[question] {
-		if sentence != "" && strings.Contains(text, sentence) {
-			c.Best = slices.Index(c.Of, tool) + 1
+	q.shown, q.taught = true, sentence == ""
+	for i, t := range q.told {
+		if sentence != "" && strings.Contains(t.Text, sentence) {
+			q.choice.Best, q.taught = q.by[i], true
+			return
 		}
 	}
 }
 
-// chosen is the choice of tools for each question the run asked them, by the
-// story and the number of the question, so no word of either is kept.
+// chosen is the choice of tools for each question the run asked them whose answer
+// says something of them, by the story and the number of the question, so no word
+// of either is kept.
 func (st *state) chosen(story string) []store.Choice {
 	var out []store.Choice
-	for _, q := range st.tools.order {
-		c := *st.tools.choices[q]
+	for _, text := range st.tools.order {
+		q := st.tools.questions[text]
+		if !q.taught && len(q.told) > 0 || len(q.choice.Of) == 0 {
+			continue
+		}
+		c := q.choice
 		c.About = story
-		if i := slices.IndexFunc(st.res.Questions, func(o store.Question) bool { return o.Text == q }); i >= 0 {
+		if i := slices.IndexFunc(st.res.Questions, func(o store.Question) bool { return o.Text == text }); i >= 0 {
 			c.About += "/" + strconv.Itoa(st.res.Questions[i].ID)
 		}
 		out = append(out, c)
@@ -503,7 +612,7 @@ func (r Run) nearAChange(ctx context.Context, headline, why string) bool {
 		return false
 	}
 	for i, t := range r.Tools.Tools {
-		if t.Explains && t.Of == data.Chain && asksStart.Weights.Chance([]float64{near[i], 0}) >= whyLeast {
+		if t.Explains && t.Of == data.Chain && nearChance(near[i]) >= whyLeast {
 			return true
 		}
 	}
@@ -511,8 +620,8 @@ func (r Run) nearAChange(ctx context.Context, headline, why string) bool {
 }
 
 // lookUpOpen asks the tools for the questions still wanted that lookAgain goes
-// through next, and has what they say read like a page. It says whether there is
-// anything new.
+// through next, and has what they say shown there, see untold. It says whether
+// there is anything new.
 func (r Run) lookUpOpen(ctx context.Context, st *state) bool {
 	any := false
 	for _, q := range st.wanted() {

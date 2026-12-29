@@ -63,7 +63,7 @@ func TestAChainsFindingIsReadWithWhatMovedIt(t *testing.T) {
 	} {
 		it := store.Item{Kind: "finding", Place: tc.place, URL: tc.url, Title: tc.title, At: time.Date(2026, 12, tc.day, 0, 0, 0, 0, time.UTC)}
 		got := map[string]string{}
-		for _, l := range Breakdown(context.Background(), breakdownClient(a), it).Pages {
+		for _, l := range breakdownOf(context.Background(), breakdownClient(a), it).Pages {
 			if strings.HasPrefix(l.URL, growthepiePages) {
 				got[l.URL] = l.Text
 			}
