@@ -40,14 +40,14 @@
       <LostSource {lost} {page} more={paused ? 0 : page.lost.length - 1} paused={!!paused} onpaused={(is) => ((paused = is ? lost : undefined), onchanged())} />
     {/if}
     <Stat label="Memory, right by itself" value={right?.value ?? ""} sub={unread && !right ? unread : (right?.sub ?? "")} warn={!!unread && !right} bars={right?.bars} on={(right?.bars.length ?? 0) - 1} {over} onover={(i) => (over = i)} onpick={onmemory} says="Open Memory" tall>
-      {#snippet info()}<Info label="Memory, right by itself">Of the answers, storylines, posts and sentences you judged on the page Memory, how many the app had right before you said so, all together and by brief. It asks you what it doubts most, so of everything it links more are right.</Info>{/snippet}
+      {#snippet info()}<Info label="Memory, right by itself">Of the answers, storylines, posts and sentences you judged on the page Memory, how many the app had right before you said so, over every brief, and a bar for each of the last eight in percent. It asks you what it doubts most, so of everything it links more are right.</Info>{/snippet}
     </Stat>
     <Stat label="Memory, lessons in use" value={lessons?.value ?? ""} sub="">
       {#snippet info()}<Info label="Memory, lessons in use">What the app learns from you and from its own work, by tab of the page Memory. It takes so many lessons until the app tries them, and uses them once they did better on briefs they never saw.</Info>{/snippet}
       {#snippet foot()}
         <button class="item lessons" aria-label="Open Memory" onclick={onmemory}>
           {#each lessons?.rows ?? [] as r (r.label)}
-            <span class="name">{r.label}</span><i style:--share={r.share}></i><span class="num muted">{r.says}</span>
+            <span>{r.label}</span><i style:--share={r.share}></i><span class="num muted">{r.says}</span>
           {/each}
         </button>
       {/snippet}

@@ -2,11 +2,11 @@
 // cmd/ethertimes-app/bridge_test.go, which keeps the timings of this walk
 // as the app does: the page says so while nothing was timed, a read that
 // fails in its place, a Collect it runs itself is there once it is done,
-// on the cards, in the list of runs with its steps, in the table of steps
-// down to the source it read and what the language model was asked, the
-// memory the app held is on Mac with the Collect under it, a part that got
-// faster with a newer build says so on Builds, and the brief once it went
-// out is counted on Briefs.
+// on its tile and as a bar on Runs with what its time went into, a source no
+// Collect could read for days is a tile with what can be done about it, what the
+// user taught is on Memory, the memory the app held is on Mac with the
+// Collect under it, a part that got faster with a newer build says so on
+// Builds, and the brief once it went out is counted on Briefs.
 // The numbers themselves are tested in internal/timings. See The walks in
 // docs/TESTING.md.
 //
@@ -78,7 +78,7 @@ try {
   await here.getByText("No brief went out in these days").waitFor();
   await tab("overview");
 
-  say("A Collect shows on Performance once it ran: a card for reading the sources with its one bar, and nothing said to be usual after a single run");
+  say("A Collect shows on Performance once it ran: a tile with how long it took and its one bar, and nothing said to be usual after a single run, beside the two of Memory");
   await goTo("Today");
   // The reading is held until the page has said so, so it took a time that
   // can be drawn.
@@ -89,52 +89,61 @@ try {
   await sourcesAre("release");
   await goTo("Performance");
   // The page reads again as the Collect ends, so it is waited for here.
-  await until(() => /^\d.* s$/.test(document.querySelector('[data-log="Run of Reading the sources"]')?.closest(".stat").querySelector(".value").textContent ?? ""));
-  const card = await page.locator('[data-log="Run of Judging"]').first().evaluate((b) => {
+  await until(() => /^\d.* s$/.test(document.querySelector('[data-log="Run of Collect"]')?.closest(".stat").querySelector(".value").textContent ?? ""));
+  const card = await page.locator('[data-log="Run of Collect"]').first().evaluate((b) => {
     const stat = b.closest(".stat");
     return { sub: stat.querySelector(".sub").textContent, corner: stat.querySelector(".corner")?.textContent ?? "", bars: stat.querySelectorAll(".point").length };
   });
-  expect(card.bars === 1 && card.corner === "" && card.sub.startsWith("a story, ") && !card.sub.includes("usually"), `after one Collect, Judging says ${JSON.stringify(card)}`);
+  expect(card.bars === 1 && card.corner === "" && !card.sub.includes("usually"), `after one Collect, its tile says ${JSON.stringify(card)}`);
+  await here.locator(".stat", { hasText: "Memory, right by itself" }).waitFor();
+  await here.locator(".stat", { hasText: "Memory, lessons in use" }).getByText("0 of 5", { exact: true }).waitFor();
 
   say("No box comes up behind the bar at the right end under the pointer, the one the card stands on");
-  const last = page.locator('[data-log="Run of Judging"]').last();
+  const last = page.locator('[data-log="Run of Collect"]').last();
   await last.hover();
   const behind = await last.evaluate((b) => ({ hovered: b.matches(":hover"), box: getComputedStyle(b).backgroundColor }));
   expect(behind.hovered && behind.box === "rgba(0, 0, 0, 0)", `under the pointer the last bar is ${JSON.stringify(behind)}`);
 
-  say("A press on a bar opens its run on Runs, with what its time was spent on and its steps, and the pointer on a step says what it was and how long it took");
-  await page.locator('[data-log="Run of Reading the sources"]').first().click();
-  await here.locator(".one h2").waitFor();
-  const head = await here.locator(".one h2").innerText();
-  expect(/^Collect, \d/.test(head), `the run opened is ${head}`);
-  await here.locator(".drawing .row-of").first().waitFor();
-  const steps = await here.locator(".drawing .name").allInnerTexts();
-  expect(steps.includes("Read the sources"), `the steps of the Collect are ${steps.join(" | ")}`);
-  await here.locator(".drawing [data-bar] i").first().hover();
-  await until(() => / s/.test(document.querySelector(".says").textContent));
+  say("A press on a bar opens its run on Runs, as a bar among the runs of its kind, with what happened in words and what its time went into");
+  await page.locator('[data-log="Run of Collect"]').first().click();
+  await here.locator(".one h2", { hasText: "Collect, the last 7 days" }).waitFor();
+  const opened = () => here.locator(".one").evaluate((one) => `${one.querySelector("h3").textContent} ${one.querySelector("h3 + p").textContent}`);
+  const head = await opened();
+  expect(/^Collect \d/.test(head), `the run opened is ${head}`);
+  expect((await here.locator('.one [data-log="Run of Collect"]').count()) === 1, "Runs does not have the one Collect as a bar");
+  expect(/^\S+ s\. It read 1 source/.test(await here.locator(".one .says").innerText()), `the Collect says ${await here.locator(".one .says").innerText()}`);
+  const went = await here.locator(".went").innerText();
+  expect(went.includes("Reading the sources"), `its time went into ${went}`);
 
-  say("The search on Runs takes away what does not match, and leaves the run open");
-  await here.getByRole("textbox", { name: "Find a run" }).fill("polish");
-  await here.getByText("No run says that.").waitFor();
-  expect((await here.locator(".one h2").innerText()) === head, "the run open went away with the search");
+  say("A source no Collect could read for days is the first tile of Overview, Pause it says it is paused and offers it back, and Open in Sources shows it there");
+  await sourcesAre("lost");
+  await goTo("Today");
+  await goTo("Performance");
+  await tab("overview");
+  const needs = here.getByRole("region", { name: "Needs you" });
+  await needs.getByText("13 Collects in a row could not read it").waitFor();
+  await needs.getByRole("button", { name: "Pause it", exact: true }).click();
+  await needs.getByText("No Collect reads it until you resume it.").waitFor();
+  await needs.getByRole("button", { name: "Resume it", exact: true }).click();
+  await needs.getByText("13 Collects in a row could not read it").waitFor();
+  await needs.getByRole("button", { name: "Open in Sources", exact: true }).click();
+  await page.locator('section[aria-label="Sources"] .tabs [data-tab="failing"][aria-pressed="true"]').waitFor();
+  await goTo("Performance");
+  await tab("runs");
 
-  say("Steps lists each step by name, and Read a source opens on the sources themselves, by the names they have on Sources, with a way back");
-  await tab("steps");
-  const parts = here.locator('[data-log="Parts of read a source"]');
-  await parts.click();
-  await here.locator(".back h2", { hasText: "Read a source" }).waitFor();
-  const sources = await here.locator("tbody tr td.name").allInnerTexts();
-  expect(sources.length === 1 && sources[0] !== "" && !/removed/.test(sources[0]), `the sources read are ${sources.join(" | ")}`);
-  await here.getByRole("button", { name: "Steps", exact: true }).last().click();
-  await parts.waitFor();
+  say("Another kind of work on the left shows its own runs, and none of the Collect's");
+  await here.locator('.kinds [data-log="Runs of Find sources after Collect"]').click();
+  await here.locator(".one h2", { hasText: "Find sources after Collect, the last 7 days" }).waitFor();
+  expect((await here.locator('.one [data-log="Run of Collect"]').count()) === 0, "the Collect is among the batches of Find sources");
 
-  say("Ask the language model opens on what was asked of it, by name, and Model has its cards. The stand-in model of the walks takes no time, so there is none to share out there");
-  await here.locator('[data-log="Parts of ask"]').click();
-  await here.locator(".back h2", { hasText: "Ask the language model" }).waitFor();
-  const asked = await here.locator("tbody tr td.name").allInnerTexts();
-  expect(asked.some((a) => /judge/i.test(a)), `the language model was asked ${asked.join(" | ")}`);
+  say("Model has its cards");
   await tab("model");
   expect((await here.locator(".cards .stat").count()) === 4, "Model does not have its four cards");
+
+  say("Memory has a card for each kind of choice the user guides");
+  await tab("memory");
+  await here.locator(".stat", { hasText: "Storylines" }).waitFor();
+  expect((await here.locator(".stat").count()) === 5, "Memory does not have its five cards");
 
   say("Mac draws the day: the memory the app held, which the pointer reads out, and the Collect under it, whose bar opens it on Runs");
   await tab("mac");
@@ -146,8 +155,8 @@ try {
   const ran = here.locator('.runs [data-log="Run of Collect"]');
   await ran.focus();
   await page.keyboard.press("Enter");
-  await here.locator(".one h2").waitFor();
-  expect((await here.locator(".one h2").innerText()) === head, "the bar of the Collect on Mac opened another run");
+  await here.locator(".one h3").waitFor();
+  expect((await opened()) === head, "the bar of the Collect on Mac opened another run");
 
   say("Builds has the one run of each part, and says from how many on a step shows and that there is nothing to compare yet");
   await tab("builds");

@@ -437,8 +437,7 @@ export const api = {
   removeSearch: (key: string) => call<void>("RemoveSearch", key),
   putBackSearch: (key: string) => call<void>("PutBackSearch", key),
   // The Performance page, see performance.go: how the app did in the last
-  // days days, and one of its runs step by step, by its key and when it
-  // began.
+  // days days.
   performance: (days: number) => call<PerformancePage>("Performance", days),
   // What one build has that the one before it has not, on GitHub.
   openBuildChanges: (from: string, build: string) => call<void>("OpenBuildChanges", from, build),

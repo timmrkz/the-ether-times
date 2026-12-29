@@ -19,6 +19,7 @@ const kinds: [key: string, label: string, of: string][] = [
   ["find sources", "Find sources", "a press"],
   ["dictate", "Dictate", "from Stop to the words"],
   ["open the app", "Open the app", "until Today is on the screen"],
+  ["check the user's words", "Check your words", "a card"],
 ];
 
 export const kindNamed = (key: string): string => kinds.find(([k]) => k === key)?.[1] ?? named(key);
@@ -37,7 +38,7 @@ export function kindRows(p: PerformancePage): KindRow[] {
   return p.kinds
     .map((k) => {
       const runs = p.runs.filter((r) => r.kind === k.key);
-      return { key: k.key, label: kindNamed(k.key), runs: runs.length, usual: k.usual ? `usually ${seconds(k.usual)}` : "", far: !!runs.find((r) => r.end === "done")?.far };
+      return { key: k.key, label: kindNamed(k.key), runs: runs.length, usual: k.usual ? `usually ${seconds(k.usual)}` : "no usual time yet", far: !!runs.find((r) => r.end === "done")?.far };
     })
     .sort((a, b) => place(a.key) - place(b.key) || a.label.localeCompare(b.label));
 }
@@ -130,11 +131,17 @@ export function runSaid(r: TimedRunRow, p: PerformancePage): { words: string; st
     default:
       says.push(usual ? `${took}, ${usually(r.took, usual)}.` : `${took}.`);
   }
-  if (r.sources && r.judged) says.push(`It read ${counted(r.sources, "source")} and judged ${counted(r.judged, "story", "stories")}.`);
-  else if (r.sources) says.push(`It read ${counted(r.sources, "source")}.`);
-  if (r.pages) says.push(`It read ${counted(r.pages, "page")}${r.turns ? ` in ${counted(r.turns, "turn")}` : ""}.`);
+  // What it did, with how many there usually are where that is why.
+  const did = (part: string, does: string, n: number, turns = 0): string[] => {
+    const [, one, many] = works[part];
+    const more = r.why.find((c) => c.part === part && c.of > 0);
+    return n ? [`${does} ${counted(n, one, many)}${turns ? ` in ${counted(turns, "turn")}` : ""}${more ? `, usually ${more.usual_of}` : ""}`] : [];
+  };
+  const all = [...did("reading the sources", "read", r.sources), ...did("judging the stories", "judged", r.judged), ...did("reading pages", "read", r.pages, r.turns)];
+  if (all.length > 0) says.push(`It ${all.join(" and ")}.`);
   if (r.updated) says.push("It was the first start after an update.");
-  if (r.why.length > 0) says.push(`${whySaid(r.why, r.behind)}.`);
+  const why = r.why.filter((c) => !c.of);
+  if (why.length > 0) says.push(`${whySaid(why, r.behind)}.`);
   const waited = r.parts.find((x) => x.name === "waiting for the language model")?.ms ?? 0;
   if (r.behind && waited >= 30_000 && !r.why.some((c) => c.part === "waiting for the language model")) says.push(`It waited ${seconds(waited)} for the language model${behindSaid(r.behind)}.`);
   if (r.held) says.push(`${sourceNamed(p.sources, r.held)} kept it waiting ${seconds(r.held_ms)} after the others were read.`);

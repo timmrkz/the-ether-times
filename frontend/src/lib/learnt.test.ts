@@ -45,7 +45,7 @@ it("the tiles of Overview sum every kind up, and count a press on a tool's answe
     of({ kind: "goes on", lessons: 6, judged: [{ brief: "2026-12-29", of: 2, same: 2 }] }),
     of({ kind: "asks", lessons: 40, judged: [{ brief: "2026-12-29", of: 5, same: 1 }] }),
   ];
-  expect(rightTile(all)).toMatchObject({ value: "8 of 12", sub: "of what you judged, 67 %", bars: [{ says: "3/4", share: 0.75 }, { says: "5/8" }] });
+  expect(rightTile(all)).toMatchObject({ value: "8 of 12", sub: "of what you judged, 67 %", bars: [{ says: "75", share: 0.75 }, { says: "63" }] });
   expect(lessonsTile(all)).toMatchObject({ value: "1 of 3", rows: [{ label: "Answers", says: "in use", share: 1 }, { label: "Storylines", says: "6 of 30", share: 0.2 }, { label: "Tools", says: "40", share: 1 }] });
   expect(rightTile([of({})])).toMatchObject({ value: "None yet", bars: [] });
 });

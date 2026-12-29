@@ -36,7 +36,7 @@
     {#each kinds as k (k.key)}
       <button class="item kind" class:on={k.key === of?.key} aria-pressed={k.key === of?.key} data-log="Runs of {k.label}" onclick={() => onpick(k.key, "")}>
         <span class="what">{k.label}</span><span class="num muted">{k.runs.toLocaleString("en-US")}</span>
-        <span class="usual num muted">{k.usual || "\u00a0"}</span>{#if k.far}<span class="dot warn" role="img" aria-label="the last one took far longer"></span>{/if}
+        <span class="usual num muted">{k.usual}</span>{#if k.far}<span class="dot warn" role="img" aria-label="the last one took far longer"></span>{/if}
       </button>
     {/each}
   </div>
@@ -53,7 +53,7 @@
         {/each}
         {#if drawing.usual > 0}<i class="line"></i>{/if}
       </div>
-      <div class="days num muted" aria-hidden="true"><span>{drawing.from}</span>{#if drawing.to !== drawing.from}<span>{drawing.to}</span>{/if}</div>
+      <div class="days num muted" aria-hidden="true" style:--runs={drawing.bars.length}><span>{drawing.from}</span>{#if drawing.to !== drawing.from}<span>{drawing.to}</span>{/if}</div>
       <h3 class:story={!!story} data-private={story ? true : undefined}>{story || kindNamed(open.kind)}</h3>
       <p class="muted num">{at(open.began)}</p>
       <p class="says num" aria-live="polite">{says.words}</p>
@@ -219,6 +219,7 @@
   .days {
     display: flex;
     justify-content: space-between;
+    max-width: calc(var(--runs) * 90px);
     height: 20px;
     margin-bottom: var(--gap);
     font-size: var(--size-s);

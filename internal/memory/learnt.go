@@ -8,8 +8,8 @@ import (
 	"ethertimes/internal/store"
 )
 
-// Learnt is what became of the presses of one kind, for the tab Progress of the
-// page Memory: "I'm just doing tasks, and now I don't know what comes of it", as
+// Learnt is what became of the presses of one kind, for the tab Memory of the
+// page Performance: "I'm just doing tasks, and now I don't know what comes of it", as
 // the user said on 29 December 2026. It is worked out when asked for and kept
 // nowhere.
 type Learnt struct {

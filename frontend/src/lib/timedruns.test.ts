@@ -13,8 +13,8 @@ describe("the kinds of work", () => {
     expect(kindRows(aPage({ runs, kinds })).map((k) => [k.label, k.runs, k.usual, k.far])).toEqual([
       ["Collect", 1, "usually 73.2 s", true],
       ["Find sources after Collect", 2, "usually 90.0 s", false],
-      ["Laboratory", 1, "", false],
-      ["Learn", 1, "", false],
+      ["Laboratory", 1, "no usual time yet", false],
+      ["Learn", 1, "no usual time yet", false],
     ]);
   });
 });
@@ -40,7 +40,7 @@ describe("a run in words", () => {
 
   it("says what it did, and why it took longer", () => {
     const slow = { kind: "collect", took: 177_000, sources: 201, judged: 138, why: [{ part: "judging the stories", ms: 127_000, usual: 53_000, of: 138, usual_of: 40 }, { part: "grouping the posts", ms: 21_900, usual: 257, of: 0, usual_of: 0 }] };
-    expect(said(slow).words).toBe("177 s, 142 % longer than usual. It read 201 sources and judged 138 stories. Judged 138 stories, usually 40. Grouping the posts took 21.9 s, usually 0.26 s.");
+    expect(said(slow).words).toBe("177 s, 142 % longer than usual. It read 201 sources and judged 138 stories, usually 40. Grouping the posts took 21.9 s, usually 0.26 s.");
   });
   it("says what it waited behind once, as a cause or by itself", () => {
     const waited = [{ name: "waiting for the language model", ms: 137_000 }];

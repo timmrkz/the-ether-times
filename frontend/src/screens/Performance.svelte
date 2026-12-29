@@ -93,7 +93,7 @@
         {@const what = finds[tab]}
         <span class="field"><SearchField framed bind:value={typed} bind:field={search} aria-label={what} placeholder={what} autocomplete="off" /></span>
       {/if}
-      <span class="period"><Pick label="The days shown" fit value={performancePage.days} options={periods} onpick={(v) => (performancePage.days = v)} /></span>
+      {#if tab !== "memory"}<span class="period"><Pick label="The days shown" fit value={performancePage.days} options={periods} onpick={(v) => (performancePage.days = v)} /></span>{/if}
     </span>
   </div>
 

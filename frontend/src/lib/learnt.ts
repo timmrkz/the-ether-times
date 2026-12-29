@@ -49,7 +49,8 @@ const modelsToo: Partial<Record<MemoryLearnt["kind"], string>> = {
 const tabOf = (kind: MemoryLearnt["kind"]): string => (kind === "asks" ? "Tools" : guidedOf(kind).tab);
 
 // The tile of Overview for how often the app was right by itself, over every kind. A
-// press on what a tool said is one on Answers too, so the tools are left out.
+// press on what a tool said is one on Answers too, so the tools are left out. The number
+// over a bar is a share in percent, since 23 of 30 is wider than a bar.
 export function rightTile(all: MemoryLearnt[]): { value: string; sub: string; bars: { share: number; says: string; label: string }[] } {
   const asked = all.filter((l) => l.kind !== "asks");
   const briefs = briefsOf(asked);
@@ -61,7 +62,7 @@ export function rightTile(all: MemoryLearnt[]): { value: string; sub: string; ba
     sub: `of what you judged, ${Math.round((100 * whole.same) / whole.of)} %`,
     bars: briefs.map((brief) => {
       const j = sum(asked.flatMap((l) => l.judged.filter((x) => x.brief === brief)));
-      return { share: j.same / j.of, says: `${j.same}/${j.of}`, label: `Memory, brief of ${dayOfBrief(brief)}: ${j.same} of ${j.of} right` };
+      return { share: j.same / j.of, says: `${Math.round((100 * j.same) / j.of)}`, label: `Memory, brief of ${dayOfBrief(brief)}: ${j.same} of ${j.of} right` };
     }),
   };
 }

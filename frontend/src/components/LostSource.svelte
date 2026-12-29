@@ -30,7 +30,7 @@
   <p class="label muted"><span class="dot" class:warn={!paused}></span>{paused ? "Paused" : "Needs you"}</p>
   <h2>{says.head}</h2>
   <p class="more muted num">{paused ? "No Collect reads it until you resume it." : says.more}</p>
-  <div class="acts">
+  <div class="does">
     <button disabled={saving} onclick={turn}>{paused ? "Resume it" : "Pause it"}</button>
     <button onclick={open}>Open in Sources</button>
   </div>
@@ -69,7 +69,7 @@
     line-height: 16px;
   }
 
-  .acts {
+  .does {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
