@@ -274,10 +274,11 @@ func TestMergeAndSplitAreUndoneAfterARestart(t *testing.T) {
 			{ID: "open", Items: []string{"a", "b"}, State: store.StateBrief},
 			{ID: "dropped", Items: []string{"c"}},
 		}, nil)
-	fresh, err := r.Split(brief, "open", "b")
+	split, err := r.Split(brief, "open", "b", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
+	fresh := split.Story
 	if err := r.Merge(brief, "open", "dropped"); err != nil {
 		t.Fatal(err)
 	}
@@ -323,7 +324,7 @@ func TestAMergeOrASplitWithFreshNewsClearsTheMark(t *testing.T) {
 		{"fresh into old", func(r *Review, b string) error { return r.Merge(b, "old", "fresh") }, "older"},
 		{"old into fresh", func(r *Review, b string) error { return r.Merge(b, "fresh", "old") }, "older"},
 		{"old into old", func(r *Review, b string) error { return r.Merge(b, "old", "older") }, "old"},
-		{"split", func(r *Review, b string) error { _, err := r.Split(b, "old", "b"); return err }, "older"},
+		{"split", func(r *Review, b string) error { _, err := r.Split(b, "old", "b", "", false); return err }, "older"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -553,7 +554,7 @@ func TestSplitAndMergeHeadAStoryByItsNewestFinding(t *testing.T) {
 			t.Errorf("%s: %s headed %q, %v, want %q", when, id, s.Headline, err, want)
 		}
 	}
-	if _, err := r.Split(brief, "g", "third"); err != nil {
+	if _, err := r.Split(brief, "g", "third", "", false); err != nil {
 		t.Fatal(err)
 	}
 	headline("split", "g", "Goliath AMM climbs to 4th")
@@ -675,5 +676,64 @@ func TestTheListsPutTheBiggestEventsFirst(t *testing.T) {
 		if want := []string{"big", "small", "talk", "minor"}; !slices.Equal(got, want) {
 			t.Errorf("state %q: the list is %v, want %v", state, got, want)
 		}
+	}
+}
+
+// A Collect between an act taken back and its Redo may move the posts it was
+// about. The Redo, and the Undo after it, leave every post in one story.
+func TestRedoAfterACollectLeavesAPostInOneStory(t *testing.T) {
+	t.Parallel()
+	for name, act := range map[string]func(r *Review, brief string) error{
+		"split": func(r *Review, brief string) error { _, err := r.Split(brief, "open", "b", "", false); return err },
+		"merge": func(r *Review, brief string) error { return r.Merge(brief, "open", "other") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r, brief := mergeBrief(t,
+				[]store.Item{{ID: "a", Title: "One", At: now}, {ID: "b", Title: "Two", At: now}, {ID: "c", Title: "Three", At: now}, {ID: "d", Title: "Four", At: now}},
+				[]store.Story{{ID: "open", Items: []string{"a", "b"}, Headline: "One"}, {ID: "other", Items: []string{"c", "d"}, Headline: "Three"}}, nil)
+			once := func(when string) {
+				t.Helper()
+				b, err := r.Store.Brief(brief)
+				if err != nil {
+					t.Fatal(err)
+				}
+				held := map[string]int{}
+				for _, s := range b.Stories {
+					if len(s.Items) == 0 {
+						t.Errorf("%s: story %s holds nothing", when, s.ID)
+					}
+					for _, id := range s.Items {
+						held[id]++
+					}
+				}
+				if len(held) != 4 || held["a"]+held["b"]+held["c"]+held["d"] != 4 {
+					t.Errorf("%s: %v, want each post once in %+v", when, held, b.Stories)
+				}
+			}
+			if err := act(r, brief); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := r.Undo(brief); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.Store.UpdateOpen(brief, func(b *store.Brief) error {
+				for i := range b.Stories {
+					b.Stories[i].Items = b.Stories[i].Items[:1]
+				}
+				b.Stories = append(b.Stories, store.Story{ID: "moved", Items: []string{"b", "d"}, Headline: "Two"})
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := r.Redo(brief); err != nil {
+				t.Fatal(err)
+			}
+			once("redone")
+			if _, err := r.Undo(brief); err != nil {
+				t.Fatal(err)
+			}
+			once("undone again")
+		})
 	}
 }

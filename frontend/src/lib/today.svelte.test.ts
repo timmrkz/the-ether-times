@@ -10,6 +10,8 @@ const read = vi.hoisted(() => [] as string[]);
 const answers = vi.hoisted(() => [] as (() => void)[]);
 // Why the next reads of Today or of a story fail, "" while they do not.
 const broken = vi.hoisted(() => ({ why: "" }));
+// Today as an act on a story answers.
+const acted = vi.hoisted(() => ({ now: null as Today | null }));
 // Answers the presses of Research so far.
 const researched = vi.hoisted(() => [] as (() => void)[]);
 async function answered() {
@@ -36,6 +38,7 @@ vi.mock("./api", () => ({
       return new Promise((done) => answers.push(() => done({ id })));
     },
     addStory: async () => "own",
+    reject: async () => acted.now,
     leaveStory: async () => false,
     research: () => new Promise((done) => researched.push(() => done(today.now))),
     merge: (keep: string, gone: string) => {
@@ -124,6 +127,35 @@ describe("the open story as Today is told again", () => {
   test("the answer to an act reads it again", () => {
     today.take(brief({}));
     expect(read).toEqual(["a"]);
+  });
+});
+
+// The user, 29 December 2026: "when I drag it between the lists brief queued
+// rejected Dictation stops. And that should not happen." The pane went on to
+// the next story, and the note with the dictation went with it.
+describe("the story open moved to another list", () => {
+  const before = brief({ in_brief: [row("a", "brief"), row("b", "brief"), row("c", "brief")] });
+  const after = brief({ in_brief: [row("b", "brief"), row("c", "brief")], left_out: [row("a", "left out")] });
+  beforeEach(() => {
+    today.close();
+    today.now = before;
+    today.tab = "brief";
+    today.show("a");
+    acted.now = after;
+  });
+  afterEach(() => (today.dictated = () => false));
+
+  test("stays open while its note is dictated into, and J and K go on from where it stood", async () => {
+    today.dictated = () => true;
+    await today.act("reject", "a");
+    expect(today.open).toBe("a");
+    expect(today.now?.left_out.map((r) => r.id)).toEqual(["a"]);
+    expect(today.stood).toEqual({ id: "a", rows: ["a", "b", "c"] });
+  });
+
+  test("gives its place to the next with no dictation", async () => {
+    await today.act("reject", "a");
+    expect(today.open).toBe("b");
   });
 });
 

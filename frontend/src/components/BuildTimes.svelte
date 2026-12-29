@@ -14,6 +14,7 @@
   import Info from "./Info.svelte";
   import Pick from "./Pick.svelte";
   import Table from "./Table.svelte";
+  import { along } from "../lib/along";
   import { api, errorText, type BuildChange, type Builds } from "../lib/api";
   import { after, before, buildDrawing, buildSaid, buildsSaid, changeSaid, columns, from, partSays, runsSaid } from "../lib/buildtimes";
   import { partNamed } from "../lib/performance";
@@ -35,13 +36,6 @@
   let kept = $state(-1);
   const count = $derived(drawing?.dots.length ?? 0);
   const stop = $derived(kept >= 0 && kept < count ? kept : count - 1);
-  function along(e: KeyboardEvent, i: number) {
-    const to = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: count - 1 }[e.key];
-    if (to === undefined || e.metaKey || e.altKey || e.ctrlKey) return;
-    e.preventDefault();
-    const slots = (e.currentTarget as HTMLElement).parentElement!;
-    slots.querySelectorAll<HTMLElement>(".slot")[Math.min(count - 1, Math.max(0, to))].focus();
-  }
 
   const sorting = new Sorting("builds", { key: "at", down: true });
   const keyOf = (c: BuildChange) => `${c.key} ${c.run} ${c.moved}`;
@@ -58,11 +52,11 @@
 {#if !open || !drawing}
   <Empty head="No run in these days" line="Every Collect, Research, Write, Polish and Find is kept with the build it ran on, and shows here after the first one." />
 {:else}
-  <section class="card" aria-label="Every run of one part" bind:this={card}>
+  <section class="card" aria-label="The runs of one part" bind:this={card}>
     <div class="title">
       <h2>
         {partNamed(open.key)}<Info label="What moved means">
-          Each dot is a run, and the line is the time in the middle of the runs around it. The line steps only where at least 5 runs after a moment took another time than at least 5 before it, by a tenth or more and by more than they vary by themselves. The build named is the first with a run after it, so whatever came in since the build before may be the cause, and more sources or a busy Mac can move a time too. A small step may be named a build or two off. A step can be there and not be found, above all for Research, whose runs differ most. An amber run took far longer than its neighbours.
+          Each dot is a run, of Research the first of each story, and the line is the time in the middle of the runs around it. The line steps only where at least 5 runs after a moment took another time than at least 5 before it, by a tenth or more and by more than they vary by themselves. The build named is the first with a run after it, so whatever came in since the build before may be the cause, and more sources or a busy Mac can move a time too. A small step may be named a build or two off. A step can be there and not be found, above all for Research, whose runs differ most. An amber run took far longer than its neighbours.
         </Info>
       </h2>
       <Pick label="The part shown" fit value={open.key} options={builds.parts.map((p) => ({ value: p.key, label: partNamed(p.key) }))} onpick={draw} />
@@ -91,7 +85,7 @@
                 onpointerenter={() => (over = i)}
                 onfocus={() => (over = kept = i)}
                 onblur={() => (over = -1)}
-                onkeydown={(e) => along(e, i)}
+                onkeydown={along}
                 onclick={() => onopen(d.run)}
               >
                 <span class="dot"></span>{#if d.number}<span class="number num">{d.number}</span>{/if}

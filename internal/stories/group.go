@@ -110,16 +110,8 @@ func keys(it store.Item, lists map[string]bool) []string {
 	}
 	// The post a thread's later post carries on is the same story.
 	add(PageKey(it.Continues))
-	// The EIPs a title names, or those a post's text names. A text that
-	// names more than mostEIPs is a roundup, about none of them.
-	if m := eipText.FindAllStringSubmatch(it.Title, -1); len(m) > 0 {
-		for _, n := range m {
-			add("eip:" + strings.TrimLeft(n[1], "0"))
-		}
-	} else if m := eipText.FindAllStringSubmatch(it.Text, -1); len(m) <= mostEIPs {
-		for _, n := range m {
-			add("eip:" + strings.TrimLeft(n[1], "0"))
-		}
+	for _, n := range eips(it) {
+		add("eip:" + n)
 	}
 	return out
 }
@@ -185,6 +177,51 @@ func wayOf(it store.Item) string {
 		return last
 	}
 	return ""
+}
+
+// eips is the EIPs it is about: those its title names, or those the text of a
+// post names, which has no title. A text that names more than mostEIPs is a
+// roundup, about none of them.
+func eips(it store.Item) []string {
+	if it.Title != "" {
+		return eipsIn(it.Title)
+	}
+	if in := eipsIn(it.Text); len(in) <= mostEIPs {
+		return in
+	}
+	return nil
+}
+
+// inPassing is the key of the one EIP the text under a title names, where the
+// title names none. It may be about that EIP or name it beside its news, so it
+// ties to what is about the EIP, never to another text that names it. Of
+// several EIPs none counts: a post on EIP-8571, a forum topic whose text named
+// it beside another EIP, and an article on hardware wallets that named that
+// other one stood in one story.
+func inPassing(it store.Item) string {
+	if it.Title == "" || it.Kind == "finding" || it.Kind == "event" || len(eipsIn(it.Title)) > 0 {
+		return ""
+	}
+	if in := eipsIn(it.Text); len(in) == 1 {
+		return "eip:" + in[0]
+	}
+	return ""
+}
+
+// everyToken is the standards nearly every token follows. An article names one
+// to say what kind of token it writes about, and two that do share no news.
+var everyToken = []string{"20", "721", "1155"}
+
+// eipsIn is the numbers of the EIPs text names, each once, but for those of
+// everyToken.
+func eipsIn(text string) []string {
+	var out []string
+	for _, m := range eipText.FindAllStringSubmatch(text, -1) {
+		if n := strings.TrimLeft(m[1], "0"); !slices.Contains(out, n) && !slices.Contains(everyToken, n) {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // mostEIPs is the most EIPs a text can name and still be about each,
@@ -509,14 +546,16 @@ func besideOf(b *store.Brief, joinings []Joining, points map[string][]float32) [
 		if lists == nil {
 			lists = listPages(b.Items)
 		}
-		event := map[string]bool{}
+		event, passing := map[string]bool{}, map[string]bool{}
 		for _, it := range told {
 			for _, key := range keys(it, lists) {
 				event[key] = true
 			}
+			passing[inPassing(it)] = true
 		}
 		for k, same := range tellNewsOf(its, told, points) {
-			out[at[k]].Beside = !same && !slices.ContainsFunc(keys(its[k], lists), func(key string) bool { return event[key] })
+			out[at[k]].Beside = !same && !event[inPassing(its[k])] &&
+				!slices.ContainsFunc(keys(its[k], lists), func(key string) bool { return event[key] || passing[key] })
 		}
 	}
 	return out

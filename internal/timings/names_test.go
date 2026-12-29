@@ -12,12 +12,12 @@ import (
 )
 
 // Every step the page reads by its name is one the app times under that
-// name: a step renamed where it is timed would leave its card empty with no
-// word of it.
+// name, and every ask it knows a part for one the app asks: one renamed where
+// it is timed would leave its card empty with no word of it.
 //
 // On the real disk: it is the source of the app that it reads.
 func TestEveryStepReadIsOneTheAppTimes(t *testing.T) {
-	timed := map[string]bool{}
+	timed, words := map[string]bool{}, map[string]bool{}
 	for _, dir := range []string{"cmd/ethertimes-app", "engine", "internal"} {
 		err := filepath.WalkDir(filepath.Join("..", "..", dir), func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
@@ -26,6 +26,14 @@ func TestEveryStepReadIsOneTheAppTimes(t *testing.T) {
 			f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
 			if err != nil {
 				return err
+			}
+			if f.Name.Name != "timings" {
+				ast.Inspect(f, func(n ast.Node) bool {
+					if s, ok := word(n); ok {
+						words[s] = true
+					}
+					return true
+				})
 			}
 			for _, fn := range f.Decls {
 				namesTimed(fn, timed)
@@ -37,11 +45,26 @@ func TestEveryStepReadIsOneTheAppTimes(t *testing.T) {
 		}
 	}
 	for _, name := range []string{collecting, readSources, readSource, grouping, judging, judgeStory, researching, waitInLine, findSources,
-		writing, polishing, asking, waitForSlot, loading, readPrompt, writeAnswer, writeRest, opening, drawing} {
+		writing, polishing, dictating, asking, waitForSlot, waitForLoad, loading, loadingSpeech, readPrompt, writeAnswer, writeRest, opening, takeTurn, notePage} {
 		if !timed[name] {
 			t.Errorf("the page reads %q, which nothing in the app times", name)
 		}
 	}
+	for name := range partOf {
+		if !timed[name] && !words[name] {
+			t.Errorf("the page has a part for %q, which nothing in the app times or asks", name)
+		}
+	}
+}
+
+// word is the text of e, where it is a string written out.
+func word(e ast.Node) (string, bool) {
+	lit, ok := e.(*ast.BasicLit)
+	if !ok || lit.Kind != token.STRING {
+		return "", false
+	}
+	s, err := strconv.Unquote(lit.Value)
+	return s, err == nil
 }
 
 // namesTimed adds the names of the spans fn starts, and the name of a job,
@@ -49,10 +72,8 @@ func TestEveryStepReadIsOneTheAppTimes(t *testing.T) {
 // is started by is code nothing uses, which make lint fails.
 func namesTimed(fn ast.Decl, timed map[string]bool) {
 	add := func(e ast.Expr) {
-		if lit, ok := e.(*ast.BasicLit); ok && lit.Kind == token.STRING {
-			if s, err := strconv.Unquote(lit.Value); err == nil {
-				timed[s] = true
-			}
+		if s, ok := word(e); ok {
+			timed[s] = true
 		}
 	}
 	ast.Inspect(fn, func(n ast.Node) bool {

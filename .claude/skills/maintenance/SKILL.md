@@ -57,6 +57,11 @@ decision records are.
   change only captures it (stacks of every program involved, a log line,
   a kept trace) and changes no behaviour. One captured stack ended five
   guessed fixes.
+- **When a result lacks something, follow that thing through** the kept
+  data before naming a cause: was it looked for, found, kept, held back,
+  handed on, left out at the end? Finding more is no use while a later step
+  throws it away. A fact found rightly was missing from the result, and the
+  first cause named was wrong, since only the result and the log were read.
 - **No product workaround for a failure only test machines have.** A
   guard for a CI-only hang turned a hardware path off for every user.
   Remove shipped guards no real log has seen fire.
@@ -207,7 +212,9 @@ with a linked list of every change for the user to check.
   done. Signs of a lane: a function that refuses every kind but one, a
   subject read out of a title, a field one kind fills, a line in a prompt
   for one kind.
-- **Count the reach before building.** Of the last real cases, how many
+- **Count the reach before building,** and before telling the user of the
+  idea. One was taken back 40 minutes later, when 5 cases of 52 could have
+  gained. Of the last real cases, how many
   could use it, counted by hand and not by a list of names? A reader that is
   right and that one case in twenty needs comes after what all go through.
 - **A tool is done when a case it was not made for has used it.** "Not

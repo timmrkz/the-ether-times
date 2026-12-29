@@ -1,18 +1,16 @@
 // How the Performance page says what internal/timings worked out: the card
-// of each part of the app, the lines of what stands out, the runs and the
-// steps, as the user asked for a page inside the app that says at a glance how
-// it is doing, 25 December 2026. How one run is drawn step by step is
-// lib/timeline.ts. See screens/Performance.svelte.
+// of each part of the app and what the language model did, as the user asked for
+// a page inside the app that says at a glance how it is doing, 25 December 2026.
+// How a run is told is lib/timedruns.ts. See screens/Performance.svelte.
 
-import type { Measure, MeasurePoint, Outlier, PerformancePage, StepSum, TimedRunRow } from "./api";
-import type { Column } from "./table";
+import type { Measure, MeasurePoint, ModelSum } from "./api";
 
-export type PerformanceTab = "overview" | "briefs" | "runs" | "steps" | "model" | "mac" | "builds";
+export type PerformanceTab = "overview" | "memory" | "briefs" | "runs" | "model" | "mac" | "builds";
 export const tabs: [PerformanceTab, string][] = [
   ["overview", "Overview"],
+  ["memory", "Memory"],
   ["briefs", "Briefs"],
   ["runs", "Runs"],
-  ["steps", "Steps"],
   ["model", "Model"],
   ["mac", "Mac"],
   ["builds", "Builds"],
@@ -52,10 +50,10 @@ export const at = (ms: number): string => moment.format(ms).replace(",", "");
 // The day of a moment, 24 Dec.
 export const dayOf = (ms: number): string => date.format(ms);
 
-// The name of a step or a run, which the app writes in small letters. An
-// ask is of the language model, which the lines above it say in the log, and
-// Find is what its button is called.
-const called: Record<string, string> = { ask: "Ask the language model", "find sources": "Find" };
+// The name of a run, a part of one or an ask, which the app writes in small letters. An
+// ask is of the language model, which the lines above it say in the log, Find is
+// what its button is called, and the user is called you on the screen.
+const called: Record<string, string> = { ask: "Ask the language model", "find sources": "Find", "check the user's words": "Check your words" };
 export const named = (name: string): string => called[name] ?? name.charAt(0).toUpperCase() + name.slice(1);
 
 // What a source is called, or that it is gone.
@@ -64,6 +62,7 @@ export const sourceNamed = (names: Record<string, string>, id: number): string =
 // Each measure: what its card is called, what one of its numbers is of,
 // and the words for a higher and a lower one.
 const words: Record<string, { label: string; of: (p: Pick<MeasurePoint, "of">) => string; up: string; down: string }> = {
+  collect: { label: "Collect", of: () => "from the press to its end", up: "slower", down: "faster" },
   read: { label: "Reading the sources", of: (p) => counted(p.of, "source"), up: "slower", down: "faster" },
   group: { label: "Grouping", of: () => "a Collect", up: "slower", down: "faster" },
   judge: { label: "Judging", of: () => "a story", up: "slower", down: "faster" },
@@ -73,11 +72,11 @@ const words: Record<string, { label: string; of: (p: Pick<MeasurePoint, "of">) =
   write: { label: "Write", of: () => "a story", up: "slower", down: "faster" },
   polish: { label: "Polish", of: () => "a card", up: "slower", down: "faster" },
   dictate: { label: "Dictate", of: () => "from Stop to the words", up: "slower", down: "faster" },
-  window: { label: "Opening the window", of: () => "until Today is drawn in it", up: "slower", down: "faster" },
+  window: { label: "Open the app", of: () => "until Today is on the screen", up: "slower", down: "faster" },
   speed: { label: "Language model", of: () => "tokens a second", up: "faster", down: "slower" },
   slot: { label: "Waiting for the model", of: () => "of the time of its asks", up: "more", down: "less" },
   kept: { label: "Prompts read before", of: () => "of every prompt", up: "more", down: "less" },
-  load: { label: "Loading the model", of: () => "a start of it", up: "slower", down: "faster" },
+  load: { label: "Load the language model", of: () => "a start of it", up: "slower", down: "faster" },
   memory: { label: "Memory", of: () => "the most of a day", up: "more", down: "less" },
   rest: { label: "Processor at rest", of: () => "of a core", up: "more", down: "less" },
 };
@@ -86,11 +85,18 @@ const words: Record<string, { label: string; of: (p: Pick<MeasurePoint, "of">) =
 export const partNamed = (key: string): string => words[key].label;
 export const partOf = (p: Pick<MeasurePoint, "of">, key: string): string => words[key].of(p);
 
-// The measures of the language model that are told on Model. The first three
-// are on Overview too, and loading it is not, since that is seldom.
+// What the user waits for, on Overview, in the order of its tiles. The rest is told
+// on the tab it is of. The last ones give their place to what needs the user, see
+// inPlace.
+export const onOverview = ["collect", "research", "dictate", "batch", "speed", "window"];
+
+// Those left beside so many tiles of what needs the user, so there are eight at most.
+export const beside = (needs: number): string[] => onOverview.filter((key) => !["batch", "speed"].slice(0, needs).includes(key));
+
+// The measures of the language model that are told on Model.
 export const ofTheModel = ["speed", "slot", "kept", "load"];
 
-// Those of the Mac, which are told on Mac as well as on Overview.
+// Those of the Mac, which are told on Mac.
 export const ofTheMac = ["memory", "rest"];
 
 // A number of a measure, in its unit.
@@ -138,8 +144,8 @@ export interface Card {
 const numbered = 8;
 
 // The card of a measure with point at shown, the last while that is none
-// of them.
-export function card(m: Measure, shown: number): Card {
+// of them. why is what a point took longer for, "" where nothing is to say.
+export function card(m: Measure, shown: number, why: (p: MeasurePoint) => string = () => ""): Card {
   const { label, of } = words[m.key];
   const i = shown >= 0 && shown < m.points.length ? shown : m.points.length - 1;
   const p = m.points[i];
@@ -151,7 +157,7 @@ export function card(m: Measure, shown: number): Card {
     label,
     value: valued(m, p.value),
     // The last point says what is usual, and another when it was.
-    sub: `${of(p)}, ${i < m.points.length - 1 ? when(p) : m.usual ? `usually ${valued(m, m.usual)}` : when(p)}`,
+    sub: why(p) || `${of(p)}, ${i < m.points.length - 1 ? when(p) : m.usual ? `usually ${valued(m, m.usual)}` : when(p)}`,
     change: change(m, p.value),
     far: p.far,
     bars: m.points.map((x) => ({
@@ -164,95 +170,14 @@ export function card(m: Measure, shown: number): Card {
   };
 }
 
-// One thing that stands out, as its line says it: what, how much, when or
-// how often, and where a click on it goes.
-export interface OutLine {
-  what: string;
-  amount: string;
-  when: string;
-  to: OpenAt;
-}
+// Where a link of the page goes: a run, or a start of the app.
+export type OpenAt = { tab: "runs"; run: string } | { tab: "mac"; day: string };
 
-// Where a link of the page goes: a run, a step, or a start of the app.
-export type OpenAt = { tab: "runs"; run: string } | { tab: "steps"; step: string } | { tab: "mac"; day: string };
-
-const counted = (n: number, one: string, many = `${one}s`): string => `${grouped(n, 0)} ${n === 1 ? one : many}`;
-
-export function outLine(o: Outlier, p: PerformancePage): OutLine {
-  const run = { tab: "runs", run: o.run } as const;
-  const when = o.times > 1 ? `${o.times} times, the longest ${at(o.at)}` : at(o.at);
-  const often = o.times > 1 ? `${o.times} times, the last ${at(o.at)}` : at(o.at);
-  switch (o.kind) {
-    case "failed":
-      return { what: `${named(o.name)} failed`, amount: "", when: often, to: run };
-    case "cut":
-      return { what: `${named(o.name)} was cut off as the app closed`, amount: "", when: often, to: run };
-    case "held":
-      return { what: `${sourceNamed(p.sources, o.source)} held up ${o.times > 1 ? `${o.times} Collects` : "a Collect"}`, amount: `${seconds(o.ms)} of ${seconds(o.of)}`, when: at(o.at), to: run };
-    case "slowest":
-      return { what: `${sourceNamed(p.sources, o.source)} is the slowest source of most Collects`, amount: `up to ${seconds(o.ms)}`, when: `${o.times} of ${o.of} Collects`, to: { tab: "steps", step: "read a source" } };
-    case "slot":
-      return { what: `${o.times > 1 ? `${o.times} asks` : "An ask"} of the language model waited${o.name ? ` behind ${o.name.split(" and ").map(named).join(" and ")}` : ""}`, amount: seconds(o.ms), when: at(o.at), to: run };
-    case "far":
-      return { what: `${words[o.name].label} took far longer than usual`, amount: `${seconds(o.ms)}, usually ${seconds(o.usual)}`, when, to: run };
-    case "keeps":
-      return { what: `${named(o.name)} leaves memory behind until the app closes`, amount: `${o.times > 1 ? "up to " : ""}${megabytes(o.mb)}`, when: `in ${o.times} starts of the app`, to: { tab: "mac", day: dayOf(o.at) } };
-  }
-}
-
-// What a run was of, the second line of its row: the story, what a Collect
-// read and judged, a start of the app after an update, or nothing.
-export function runOf(r: TimedRunRow, stories: Record<string, string>): string {
-  if (r.story) return stories[r.story] ?? "";
-  if (r.updated) return "after an update";
-  const parts = [r.sources ? counted(r.sources, "source") : "", r.judged ? `${counted(r.judged, "story", "stories")} judged` : ""];
-  return parts.filter(Boolean).join(", ");
-}
-
-// How a run ended, "" for one that is done.
-export const endings: Record<TimedRunRow["end"], string> = { done: "", failed: "Failed", stopped: "Stopped", running: "Running", cut: "Cut off" };
-
-export function shownRuns(p: PerformancePage, typed: string): TimedRunRow[] {
-  const want = typed.trim().toLowerCase().split(/\s+/);
-  return p.runs.filter((r) => {
-    const says = `${r.name} ${at(r.began)} ${runOf(r, p.stories)} ${endings[r.end]}`.toLowerCase();
-    return want.every((w) => says.includes(w));
-  });
-}
-
-// What a run's time was spent on, each part of it, none left out that took
-// any: the language model, waiting while the model did nothing for it, and
-// everything else.
-export function spent(r: TimedRunRow): { key: "model" | "waited" | "rest"; label: string; ms: number }[] {
-  const rest = Math.max(0, r.ms - r.model - r.waited);
-  return [
-    { key: "model" as const, label: "Language model", ms: r.model },
-    { key: "waited" as const, label: "Waiting", ms: r.waited },
-    { key: "rest" as const, label: "Everything else", ms: rest },
-  ].filter((x) => x.ms > 0);
-}
-
-// The rows of Steps: every step, or the parts of the one opened.
-export function stepRows(p: PerformancePage, open: string, typed: string): StepSum[] {
-  const all = open ? (p.steps.find((s) => s.name === open)?.parts ?? []) : p.steps;
-  const want = typed.trim().toLowerCase();
-  return all.filter((s) => stepNamed(s, p.sources).toLowerCase().includes(want));
-}
-export const stepNamed = (s: StepSum, sources: Record<string, string>): string => (s.source ? sourceNamed(sources, s.source) : named(s.name));
-
-export const stepColumns = (sources: Record<string, string>): Column<StepSum>[] => [
-  { key: "name", label: "Step", share: 34, least: 14, words: (s) => stepNamed(s, sources) },
-  { key: "times", label: "Times", share: 9, fit: true, n: true, amount: (s) => s.times },
-  { key: "usual", label: "Usually, s", share: 11, fit: true, n: true, amount: (s) => s.usual },
-  { key: "high", label: "1 in 10 over, s", share: 13, fit: true, n: true, amount: (s) => s.high },
-  { key: "most", label: "Longest, s", share: 11, fit: true, n: true, amount: (s) => s.most },
-  { key: "all", label: "Altogether, s", share: 13, fit: true, n: true, amount: (s) => s.all },
-  { key: "failed", label: "Failed", share: 9, fit: true, n: true, amount: (s) => s.failed || null },
-];
+export const counted = (n: number, one: string, many = `${one}s`): string => `${grouped(n, 0)} ${n === 1 ? one : many}`;
 
 // Rows of bars, the longest first, each with its share of them all, and
 // what the one with no name is called.
-export function shares(of: StepSum[], unnamed: string): { name: string; ms: number; times: number; part: number; bar: number }[] {
+export function shares(of: ModelSum[], unnamed: string): { name: string; ms: number; times: number; part: number; bar: number }[] {
   const all = of.reduce((n, s) => n + s.all, 0) || 1;
   const top = of[0]?.all || 1;
   return of.filter((s) => s.all > 0).map((s) => ({ name: s.name ? named(s.name) : unnamed, ms: s.all, times: s.times, part: Math.round((100 * s.all) / all), bar: s.all / top }));

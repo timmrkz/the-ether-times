@@ -584,12 +584,8 @@ const question = (key: string, words: string, from: string, days: number, r: Par
 // Whose the numbers in performance.json are.
 const stubTimedNames = ["Ethereum Research", "EIP-8141 on Magicians", "ethereum/EIPs", "go-ethereum releases", "Lighthouse releases", "The Block", "validatorqueue.com", "L2BEAT", "growthepie", "DefiLlama", "ETHBEAT", "flashbots forum", "Vitalik Buterin", "Ethereum Foundation blog", "Blobscan"];
 const stubTimedSources: Record<string, string> = Object.fromEntries(Array.from({ length: 48 }, (_, i) => [i + 1, stubTimedNames[i] ?? `Source ${i + 1}`]));
-const stubTimedStories: Record<string, string> = {
-  s0: "Fusaka's second blob fork is live",
-  s1: "Aave pauses rsETH after a price feed fails",
-  s2: "Base moves its sequencer to its own client",
-  s3: "Tokenized treasuries pass $9 billion",
-};
+const stubTimedHeadlines = ["Fusaka's second blob fork is live", "Aave pauses rsETH after a price feed fails", "Base moves its sequencer to its own client", "Tokenized treasuries pass $9 billion"];
+const stubTimedStories: Record<string, string> = Object.fromEntries(Array.from({ length: 80 }, (_, i) => [`s${i}`, stubTimedHeadlines[i % 4]]));
 
 // The cards of Memory, by the kind of each tab.
 const guidedPresses = new Set<string>();
@@ -1454,7 +1450,10 @@ const Answers = {
           if (st.sources < 2) throw new Error("a story of one source has nothing to split from");
           st.sources -= 1;
           if (st.main === at) st.main = 0;
-          stubStories.push({ id: `${st.id}-split${stubStories.length}`, headline: `${st.headline}, as another source tells it`, section: st.section, sources: 1, score: 0, state: "", note: "", drafts: [], picked: 0, own: null, mine: false });
+          const id = `${st.id}-split${stubStories.length}`;
+          const state = ({ brief: "brief", queued: "queued", "left out": "reject" } as Record<string, string>)[String(args[2])] ?? "";
+          if (state === "brief") stubOrder.unshift(id);
+          stubStories.push({ id, headline: `${st.headline}, as another source tells it`, section: st.section, sources: 1, score: 0, state, note: "", drafts: [], picked: 0, own: null, mine: false });
         });
       case "Merge":
         // The story that goes is kept out of every list rather than taken
@@ -1525,16 +1524,15 @@ const Answers = {
         (window as any).__openedReadPage = [args[0], args[1]];
         return null;
       // A made up week read back by the Go side itself, written by
-      // internal/timings/preview_test.go. The steps are kept of the newest
-      // run of each name and of those that stand out, and stand in for the rest. ?untimed is an app that has timed nothing yet.
+      // internal/timings/preview_test.go. ?untimed is an app that has timed nothing
+      // yet, and with ?lost no Collect could read a source for days.
       case "Performance": {
-        if (new URLSearchParams(location.search).has("untimed")) return { runs: [], measures: [], out: [], steps: [], asks: [], work: [], behind: [], starts: [], builds: { build: "", parts: [], changes: [] }, sources: {}, stories: {} };
-        return { ...timed.page, sources: stubTimedSources, stories: stubTimedStories };
-      }
-      case "TimedRun": {
-        const run = timed.page.runs.find((r) => r.key === args[0]);
-        const steps = timed.runs.find((r) => r.key === run?.key) ?? timed.runs.find((r) => r.name === run?.name);
-        return { steps: steps?.steps ?? [], sources: stubTimedSources };
+        if (new URLSearchParams(location.search).has("untimed")) return { runs: [], kinds: [], measures: [], asks: [], work: [], behind: [], starts: [], builds: { build: "", parts: [], changes: [] }, sources: {}, stories: {}, lost: [] };
+        const lost = new URLSearchParams(location.search).has("lost") ? srcRows.filter((r) => r.health === "bad" && r.state === "active").map((r) => ({ id: r.id, name: r.name, read: Date.UTC(2026, 11, 20, 12), times: 13, why: "Get https://forum.example-gov.org/latest.json: context deadline exceeded" })) : [];
+        // And with ?failing the last two of Research failed.
+        const failing = new URLSearchParams(location.search).has("failing") ? timed.runs.filter((r) => r.kind === "research").slice(0, 2).map((r) => r.key) : [];
+        const runs = timed.runs.map((r) => (failing.includes(r.key) ? { ...r, end: "failed", stuck: true, far: false, why: [] } : r));
+        return { ...timed, runs, sources: stubTimedSources, stories: stubTimedStories, lost };
       }
       // A few made up cards of each kind but one, and one fewer after each press.
       case "Memory":

@@ -27,18 +27,14 @@ type Measure struct {
 	Daily bool `json:"daily"`
 	More  bool `json:"more"`
 	// Usual is the point in the middle of all but the last, over every
-	// line there is, not only the days the page looks at. 0 until there
-	// are enough to say, see usualFrom.
+	// line there is, not only the days the page looks at, and for a day of a
+	// kind of run Kind.Usual. 0 until there are enough to say, see usualFrom.
 	Usual  float64 `json:"usual"`
 	Points []Point `json:"points"`
 
-	// runs are the runs themselves of the days the page looks at, each
-	// against what is usual for one, for what stands out. None are for a
-	// measure of the language model or the Mac, which says it on its own
-	// card, nor for the line, whose waits are looked at each on its own,
-	// nor for Dictate, whose worst is a part of a second.
-	runs  []Point
-	usual float64
+	// mixed says how long it takes goes by how much there was to do, so Builds
+	// has its parts and not it.
+	mixed bool
 }
 
 // Point is one run or one day of a measure.
@@ -51,6 +47,8 @@ type Point struct {
 	Of int `json:"of"`
 	// Far says it is worse than is usual by more than the measure varies.
 	Far bool `json:"far"`
+	// Why is what a day of Research, Write or Polish took longer for, where it did.
+	Why []Cause `json:"why,omitempty"`
 	// Build is the build a run was of, "" for a day, which may have many.
 	Build string `json:"build,omitempty"`
 }
@@ -60,6 +58,7 @@ type Point struct {
 // long as the story has pages. So have Dictate, pressed many times a day,
 // and what the app takes of the Mac.
 var measured = []Measure{
+	{Key: "collect", Unit: Millis, mixed: true},
 	{Key: "read", Unit: Millis},
 	{Key: "group", Unit: Millis},
 	{Key: "judge", Unit: Millis},
@@ -127,24 +126,26 @@ func (r *Reading) measure(run Run, steps []line) {
 			}
 		case loading:
 			perRun("load", s.MS, 0)
-		case drawing:
-			perRun("window", s.MS, 0)
 		case writeRest:
 			r.daily("dictate", run.at, s.MS, run.Key)
 		case asking, waitForSlot, readPrompt, writeAnswer:
 			r.spoke(s, run.Key)
 		}
 	}
-	if run.End != trace.Done {
+	if run.End != trace.Done || run.Before {
 		return
 	}
 	switch run.Name {
+	case collecting:
+		perRun("collect", run.MS, run.Judged)
+	case opening:
+		perRun("window", run.MS, 0)
 	case loading:
 		perRun("load", run.MS, 0)
 	case findSources:
 		// The batch after a Collect does a part of what a press does, so
 		// neither says what is usual for the other.
-		if run.batch {
+		if run.Kind == batch {
 			perRun("batch", run.MS, 0)
 		} else {
 			perRun("find", run.MS, 0)
@@ -207,13 +208,14 @@ func (r *Reading) spoke(s line, run string) {
 }
 
 // measures are the measures of the days the page looks at, each point
-// against every one there is.
-func (r *Reading) measures() []Measure {
+// against every one there is. What is usual for a run of a kind is said once, so
+// a day of it goes by the same time as its runs do.
+func (r *Reading) measures(kinds []Kind) []Measure {
 	of := map[string][]Point{}
 	for key, days := range r.days {
-		for _, d := range days {
+		for date, d := range days {
 			slices.Sort(d.ms)
-			of[key] = append(of[key], Point{At: d.at, Value: float64(middle(d.ms)), Run: d.run, Of: len(d.ms)})
+			of[key] = append(of[key], Point{At: d.at, Value: float64(middle(d.ms)), Run: d.run, Of: len(d.ms), Why: r.why[key+date]})
 		}
 	}
 	for _, d := range r.speed {
@@ -235,12 +237,15 @@ func (r *Reading) measures() []Measure {
 	out := slices.Clone(measured)
 	for i := range out {
 		m := &out[i]
-		m.runs, m.usual = r.judged(*m, r.points[m.Key])
-		points := m.runs
-		m.Usual = m.usual
+		points := r.points[m.Key]
 		if m.Daily {
-			points, m.Usual = r.judged(*m, of[m.Key])
+			points = of[m.Key]
 		}
+		usual := 0.
+		if i := slices.IndexFunc(kinds, func(k Kind) bool { return k.Key == m.Key }); i >= 0 && m.Daily && m.Unit == Millis {
+			usual = float64(kinds[i].Usual)
+		}
+		points, m.Usual = r.judged(*m, points, usual)
 		m.Points = append([]Point{}, points[max(0, len(points)-shownPoints):]...)
 	}
 	return out
@@ -248,18 +253,23 @@ func (r *Reading) measures() []Measure {
 
 // judged are those of the points of m that are of the days the page looks
 // at, in their order, with which of them are far from what is usual, and
-// what that is, of all of them.
-func (r *Reading) judged(m Measure, points []Point) ([]Point, float64) {
+// what that is, of all of them, or the one given where it is not 0.
+func (r *Reading) judged(m Measure, points []Point, given float64) ([]Point, float64) {
 	all := slices.SortedStableFunc(slices.Values(points), func(a, b Point) int { return cmp.Compare(a.At, b.At) })
-	usual := m.judge(all)
+	usual := m.judgeBy(all, all, given)
 	return slices.DeleteFunc(all, func(p Point) bool { return p.At < r.from.UnixMilli() }), usual
 }
 
 // judge says what is usual for the points, 0 for too few, and marks those
 // of them that are far from it.
-func (m *Measure) judge(all []Point) float64 {
-	if len(all) <= usualFrom {
-		return 0
+func (m *Measure) judge(all []Point) float64 { return m.judgeBy(all, all, 0) }
+
+// judgeBy judges all by the points in base, the oldest first, and by given in place of
+// the one in their middle where it is not 0, so what is far is far from the very
+// time that is shown.
+func (m *Measure) judgeBy(all, base []Point, given float64) float64 {
+	if len(base) <= usualFrom {
+		return given
 	}
 	values := func(p []Point) []float64 {
 		v := make([]float64, len(p))
@@ -269,8 +279,8 @@ func (m *Measure) judge(all []Point) float64 {
 		slices.Sort(v)
 		return v
 	}
-	v := values(all)
-	usual, low, high := middle(v), v[(len(v)-1)/4], v[(len(v)-1)*3/4]
+	v := values(base)
+	usual, low, high := cmp.Or(given, middle(v)), v[(len(v)-1)/4], v[(len(v)-1)*3/4]
 	for i := range all {
 		x := all[i].Value
 		if m.More {
@@ -282,5 +292,5 @@ func (m *Measure) judge(all []Point) float64 {
 			all[i].Far = false
 		}
 	}
-	return middle(values(all[:len(all)-1]))
+	return cmp.Or(given, middle(values(base[:len(base)-1])))
 }

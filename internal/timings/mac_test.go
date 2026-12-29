@@ -23,20 +23,10 @@ func (f *file) reads(name string, min int, ms, before, after, cpu int64) string 
 	return f.app + "/" + id
 }
 
-// keepers are the runs that stand out for the memory they leave behind.
-func keepers(p Page) (out []Outlier) {
-	for _, o := range p.Out {
-		if o.Kind == Keeps {
-			out = append(out, o)
-		}
-	}
-	return out
-}
-
 // The first Dictate of a start takes 500 MB that never come back, and a
 // Collect as much that is given back later. Only the first is named, for
 // each start it happened in.
-func TestWorkThatLeavesItsMemoryBehindStandsOut(t *testing.T) {
+func TestWorkThatLeavesItsMemoryBehindIsNamed(t *testing.T) {
 	var files []*file
 	var worst string
 	for i := range 3 {
@@ -49,10 +39,6 @@ func TestWorkThatLeavesItsMemoryBehindStandsOut(t *testing.T) {
 		files, worst = append(files, f), key
 	}
 	p := page(t, "now", files...)
-	got := keepers(p)
-	if len(got) != 1 || got[0].Name != "dictate" || got[0].MB != 502 || got[0].Times != 3 || got[0].Of != 3 || got[0].Run != worst {
-		t.Fatalf("what leaves memory behind is %+v, want the first Dictate of all three starts, 502 MB at its worst in %s", got, worst)
-	}
 	if len(p.Starts) != 3 || p.Starts[0].App != "a2" || p.Starts[0].Build != "b" || len(p.Starts[0].Taken) != 8 {
 		t.Fatalf("the starts are %+v, want three with eight readings each, the newest first", p.Starts)
 	}
@@ -63,13 +49,14 @@ func TestWorkThatLeavesItsMemoryBehindStandsOut(t *testing.T) {
 
 // Nothing is said of a run with another beside it, since either may have
 // taken the memory, nor of the last one of a start, after which nobody
-// looked, nor of the loading of the model as the app opens, whose memory is
-// in no reading.
+// looked, nor of the loading of the language model as the app opens, whose memory
+// is in no reading, nor of the speech model's, which the app keeps on purpose.
 func TestMemoryIsLaidOnARunOnlyWhereItIsKnown(t *testing.T) {
 	var files []*file
 	for i := range 3 {
 		f := &file{app: fmt.Sprintf("a%d", i)}
 		at := 200 * i
+		f.reads("load the speech model", at-12, 1000, 60, 400, 400)
 		f.reads("load the language model", at-10, 5000, 400, 800, 500)
 		// Four minutes of research with a Dictate in the middle of it.
 		f.reads("research", at, 240_000, 800, 1400, 1000)
@@ -78,50 +65,43 @@ func TestMemoryIsLaidOnARunOnlyWhereItIsKnown(t *testing.T) {
 		files = append(files, f)
 	}
 	p := page(t, "now", files...)
-	if got := keepers(p); len(got) != 0 {
-		t.Errorf("%+v stands out, want nothing", got)
+	for _, s := range p.Starts {
+		if len(s.Kept) != 0 {
+			t.Errorf("the start %s kept %+v, want nothing", s.App, s.Kept)
+		}
 	}
 }
 
-// What a run left behind is named once it was so in two starts of the days
-// shown that are over, and in more than half of those it ran in, and only
-// while it is still there five minutes later.
-func TestWhenARunIsNamedForItsMemory(t *testing.T) {
-	// A start has a Dictate, by the day, the MB it left and how many
-	// minutes later the Write after it began.
-	type start struct {
-		app  string
-		day  int
-		left int64
-		min  int
+// A build of before timed a run called memory, whose usual time is no usual memory.
+func TestTheUsualMemoryIsNoUsualTime(t *testing.T) {
+	f := &file{app: "a"}
+	for i := range 5 {
+		f.reads("memory", i*24*60, 3000, 800, 900, 1000)
 	}
-	kept := func(app string) start { return start{app, 0, 300, 10} }
-	gave := func(app string) start { return start{app, 0, 0, 10} }
+	if m := measure(t, page(t, "a", f), "memory"); m.Usual < 900 || m.Usual >= 3000 {
+		t.Errorf("the usual memory is %v MB", m.Usual)
+	}
+}
+
+// What a run left behind is named only while it is still there five minutes
+// later, and only where it is worth a line.
+func TestWhenARunIsNamedForItsMemory(t *testing.T) {
 	for name, c := range map[string]struct {
-		starts []start
-		times  int
+		left  int64
+		min   int
+		named bool
 	}{
-		"in two":                             {[]start{kept("a"), kept("b")}, 2},
-		"in one alone":                       {[]start{kept("a")}, 0},
-		"in two of three":                    {[]start{kept("a"), kept("b"), gave("c")}, 2},
-		"in two of four, no more than half":  {[]start{kept("a"), kept("b"), gave("c"), gave("d")}, 0},
-		"one still runs":                     {[]start{kept("a"), kept("now")}, 0},
-		"one before the days shown":          {[]start{{"b", -20, 300, 10}, kept("a")}, 0},
-		"looked at too soon after":           {[]start{{"a", 0, 300, 4}, {"b", 0, 300, 4}}, 0},
-		"a little less than is worth a line": {[]start{{"a", 0, 199, 10}, {"b", 0, 199, 10}}, 0},
+		"it stays":                           {300, 10, true},
+		"it is given back":                   {0, 10, false},
+		"looked at too soon after":           {300, 4, false},
+		"a little less than is worth a line": {199, 10, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			var files []*file
-			for i, s := range c.starts {
-				f := &file{app: s.app}
-				at := 60*i + s.day*24*60
-				f.reads("dictate", at, 1000, 800, 800+s.left, 1000)
-				f.reads("write", at+s.min, 1000, 800+s.left, 900+s.left, 1000)
-				files = append(files, f)
-			}
-			got := keepers(page(t, "now", files...))
-			if times := len(got); times != min(c.times, 1) || times == 1 && got[0].Times != c.times {
-				t.Errorf("named are %+v, want Dictate for %d starts", got, c.times)
+			f := &file{app: "a"}
+			f.reads("dictate", 0, 1000, 800, 800+c.left, 1000)
+			f.reads("write", c.min, 1000, 800+c.left, 900+c.left, 1000)
+			if kept := page(t, "now", f).Starts[0].Kept; (len(kept) == 1) != c.named {
+				t.Errorf("the start kept %+v, want Dictate named %v", kept, c.named)
 			}
 		})
 	}

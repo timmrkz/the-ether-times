@@ -62,7 +62,7 @@ func TestAQuestionGoesByWhatTheUserSaid(t *testing.T) {
 						t.Errorf("%s, Wrong of %q: %+v, want it an answer no more", name, of.Words, got)
 					}
 				case picked && grade != store.GradeLeft:
-					if want := q.Sure + closerBy*float64(grade); got.State != q.State || got.Best != q.Best || got.Sure != want {
+					if want := q.Sure + store.CloserBy*float64(grade); got.State != q.State || got.Best != q.Best || got.Sure != want {
 						t.Errorf("%s, %d of %q: %+v, want it as sure as %v", name, grade, of.Words, got, want)
 					}
 				case !reflect.DeepEqual(found, was):
@@ -129,7 +129,7 @@ func TestAPressMadeWhileResearchRanStands(t *testing.T) {
 		}
 		return map[string]int{builtBy.ID(): store.GradeWrong}
 	}
-	if err := r.Researched(brief, id, found, false); err != nil {
+	if err := r.Researched(brief, id, found, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	now, err := r.Store.Brief(brief)

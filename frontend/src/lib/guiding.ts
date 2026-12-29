@@ -64,9 +64,9 @@ export const GUIDED: Guided[] = [
     asks: "Do these two posts tell the same news?",
     one: "One post",
     other: "Another post",
-    about: "A Collect puts the posts about the same news into one story. Here are the pairs it was in doubt of, and you say if the two tell the same news. It teaches the next Collect, and the stories on Today stay as they are: merge or split those there. New cards come with every Collect.",
-    right: "Kept as a lesson. The stories on Today stay as they are.",
-    wrong: "Kept as a lesson. The stories on Today stay as they are.",
+    about: "A Collect puts the posts about the same news into one story. Here are the pairs it was in doubt of, and you say if the two tell the same news. The next Collect groups the posts by what you say, and Closer and Farther change only a pair the app was unsure of. A story you worked on stays as it is: merge or split that one on Today. New cards come with every Collect.",
+    right: "Kept. The next Collect groups the posts by it. A story you worked on stays as it is.",
+    wrong: "Kept. The next Collect groups the posts by it. A story you worked on stays as it is.",
   },
   {
     kind: "known before",
@@ -80,11 +80,6 @@ export const GUIDED: Guided[] = [
     wrong: "Write is not handed this sentence.",
   },
 ];
-
-// The tab that asks nothing and says what came of the presses.
-export const PROGRESS = "progress";
-export type Tab = MemoryKind | typeof PROGRESS;
-export const progressAbout = "What came of your presses: how often the app had it right by itself, and how much it has learned from you so far. Nothing to do here.";
 
 // What the user says of a question rather than of its answer: "not all questions are
 // good questions", as they wrote on 29 December 2026, and no grade of an answer says
@@ -158,7 +153,7 @@ export function dealt(shown: MemoryCard | undefined, more: MemoryCard[], answere
 }
 
 // The first tab with something to do, the one shown before every other.
-export function tabWithCards(shown: Tab, waiting: Partial<Record<MemoryKind, number>>): Tab {
-  if (shown === PROGRESS || waiting[shown]) return shown;
+export function tabWithCards(shown: MemoryKind, waiting: Partial<Record<MemoryKind, number>>): MemoryKind {
+  if (waiting[shown]) return shown;
   return GUIDED.find((g) => waiting[g.kind])?.kind ?? shown;
 }

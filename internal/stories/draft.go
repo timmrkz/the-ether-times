@@ -1286,7 +1286,7 @@ func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, 
 			case err != nil:
 				return err
 			default:
-				if _, err := e.addRound(ctx, id, s.ID, drafts, "", true); err != nil {
+				if _, err := e.addRound(ctx, id, s.ID, s.Items, drafts, "", true); err != nil {
 					return err
 				}
 				r.Drafted++
@@ -1330,7 +1330,7 @@ func (e *Editor) reading(id string, b store.Brief) (reading, error) {
 //
 // A draft tags nobody by itself: Tim tags by hand, with @, as he chose
 // on 21 December 2026, until the drafts are good enough to tag well.
-func (e *Editor) addRound(ctx context.Context, id, story string, drafts []store.Draft, asked string, first bool) (int, error) {
+func (e *Editor) addRound(ctx context.Context, id, story string, of []string, drafts []store.Draft, asked string, first bool) (int, error) {
 	round := -1
 	err := e.work(ctx, id, story, func(b *store.Brief) error {
 		for i := range b.Stories {
@@ -1341,6 +1341,9 @@ func (e *Editor) addRound(ctx context.Context, id, story string, drafts []store.
 			if first && len(s.Drafts) > 0 {
 				// Drafted meanwhile, by a Redraft.
 				return nil
+			}
+			if Parted(*s, of) {
+				return ErrParted
 			}
 			round = 0
 			for _, d := range s.Drafts {
@@ -1409,6 +1412,18 @@ var ErrNothingToResearch = errors.New("write what the story is in its note first
 // so nothing can draft it until he writes what it is. Redraft refuses
 // it when nothing is asked either, and Research before its run.
 func Empty(s store.Story) bool { return s.Own() && strings.TrimSpace(s.Note) == "" }
+
+// ErrParted is work on a story that a source it was made from left meanwhile, see
+// Parted. Nothing of it is kept, and the app does it again without the source.
+var ErrParted = errors.New("a source of the story was taken out while it was worked on")
+
+// Parted says an item of of, those work on the story s was begun from, is no
+// longer among its items. What was made of it would bring the item back: on 29
+// December 2026 a Write that ran as a source was taken out would have landed
+// drafts of that source.
+func Parted(s store.Story, of []string) bool {
+	return slices.ContainsFunc(of, func(id string) bool { return !slices.Contains(s.Items, id) })
+}
 
 // ErrNothingSaid is Write or Research on a story whose items hold no
 // words and of which research kept no page, with no note: whatever the
@@ -1571,7 +1586,7 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 			drafts[i].Unread = strings.Join(said, "\n")
 		}
 	}
-	round, err := e.addRound(ctx, id, story, drafts, oneLine(asked), false)
+	round, err := e.addRound(ctx, id, story, s.Items, drafts, oneLine(asked), false)
 	return round, unread, r, err
 }
 

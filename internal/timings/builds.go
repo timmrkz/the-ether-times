@@ -7,7 +7,7 @@ import (
 )
 
 // Builds is how the parts of the app do over its builds: every run of them,
-// and where the time they take moved.
+// of Research the first of each story, see Run.Before, and where the time they take moved.
 type Builds struct {
 	// Build is the build of the last run there is, the one looked at now.
 	Build string `json:"build"`
@@ -101,7 +101,7 @@ func (r *Reading) builds() Builds {
 	from := r.from.UnixMilli()
 	for _, m := range measured {
 		all := slices.SortedStableFunc(slices.Values(r.points[m.Key]), func(a, b Point) int { return cmp.Compare(a.At, b.At) })
-		if len(all) == 0 || all[len(all)-1].At < from {
+		if m.mixed || len(all) == 0 || all[len(all)-1].At < from {
 			continue
 		}
 		all = all[max(0, len(all)-manyRuns):]

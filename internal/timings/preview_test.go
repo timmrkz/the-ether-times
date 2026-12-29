@@ -78,7 +78,7 @@ func aWeek() *file {
 			before := found
 			for n := range 4 {
 				line := int64(n/2) * 160_000
-				r := research(line, vary(110_000, 60_000, i+n), n)
+				r := research(line, vary(110_000, 60_000, i+n), 4*i+n)
 				if i == 9 && n == 3 {
 					r.end = trace.Failed
 				}
@@ -213,36 +213,8 @@ func research(line, ms int64, n int) step {
 // On the real disk: the file is the preview's own source.
 func TestThePreviewShowsWhatGoWorksOut(t *testing.T) {
 	path := filepath.Join("..", "..", "frontend", "preview", "performance.json")
-	week := aWeek()
-	p := page(t, "b", week)
-	type run struct {
-		Key   string `json:"key"`
-		Name  string `json:"name"`
-		Steps []Step `json:"steps"`
-	}
-	got := struct {
-		Page Page  `json:"page"`
-		Runs []run `json:"runs"`
-	}{Page: p}
-	// The steps of the newest run of each name, and of each run that stands
-	// out.
-	seen := map[string]bool{}
-	for _, o := range p.Out {
-		seen[o.Run] = true
-	}
-	for _, r := range p.Runs {
-		if seen[r.Name] && !seen[r.Key] {
-			continue
-		}
-		seen[r.Name] = true
-		steps, err := Steps(strings.NewReader(week.String()), r.Key, time.UnixMilli(r.Began))
-		if err != nil {
-			t.Fatal(err)
-		}
-		got.Runs = append(got.Runs, run{r.Key, r.Name, steps})
-	}
 	var b bytes.Buffer
-	if err := json.NewEncoder(&b).Encode(got); err != nil {
+	if err := json.NewEncoder(&b).Encode(page(t, "b", aWeek())); err != nil {
 		t.Fatal(err)
 	}
 	if *update {

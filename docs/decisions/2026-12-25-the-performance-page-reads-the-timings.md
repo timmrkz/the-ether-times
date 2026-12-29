@@ -133,3 +133,29 @@ A test writes a few lines and checks the page.
 - The page shows nothing older than the lines. Seven or thirty days.
 - It was wrong if the user still has to send a report to learn why a Collect
   was slow.
+
+## Changed on 29 December 2026
+
+The user could not use what the page made of the lines: "why is that at the top? And
+what are we doing about it?" of What stands out, "I'm not sure what I'm looking at
+here" of Runs, and "just a table and that's not useful" of Steps. What reads the lines
+stays as decided above. What it works out of them changed:
+
+- What stands out, `outliers.go`, and Steps are gone, and so is the drawing of a run
+  step by step with its split three ways, and the second pass over the lines it took.
+- A run's time is split into parts in the words of what the app does, reading pages,
+  checking the facts, `parts.go`, each beside what it usually is, and a run or a day
+  that was slow says which part made it so.
+- Overview names as wrong only what is wrong now and can be acted on: work whose last
+  runs failed with none gone through since, `Run.Stuck`, and a source no Collect could
+  read for three days, `Source.Lost`. What the app got over by itself is told on its run.
+- Runs is a bar for each run of one kind of work, which the user picked over a day drawn
+  and a day told.
+- The tab Memory came from the page Memory, where it was Progress.
+- What is usual for Research, its days and its builds go by the first research of each
+  story, `Run.Before`. The report of 22:14 showed why: Builds said a build had made it
+  72 % faster, when the user had researched five stories of that day again.
+- Overview and Runs say one usual time, that of the runs, `Kind.Usual`. A day's bar was
+  held against the middle of the days before, so the two tabs gave two numbers.
+- The speech model stays loaded on purpose, so Mac names no load of it as memory left
+  behind.

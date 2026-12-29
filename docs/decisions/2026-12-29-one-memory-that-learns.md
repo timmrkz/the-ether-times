@@ -150,8 +150,66 @@ eight days, by a session that read every story that came apart:
 
 A half split the posts on the 7 January upgrade in two, and a quarter joined two
 events of post-quantum keys again. Of what a third takes apart, a lone alert on the
-theft at Coinbase is wrong. No pair inside a story that stands is asked about, so
-what was joined wrongly stays joined until the user splits it.
+theft at Coinbase is wrong.
+
+#### A story is grouped again
+
+Grouping moved a story whole, so one put together wrongly stayed wrong all day and
+only grew: the one of 19 posts had 23 after the next Collect, though the rule above
+was in the app by then. So a story that is the app's alone is grouped again whenever
+a Collect brings a new post, from the post that gave its headline and any the user
+bookmarked. What still ties to that comes back, and the rest goes where it belongs.
+The story keeps its ID and its state, so one rejected for its headline stays rejected
+with that event, and the news it had swallowed is a story again. The app may then
+queue that or take it into the brief by itself.
+
+**A story somebody worked on stays whole:** in the brief, whoever took it in, done,
+merged, split, connected or taken out by hand, noted, with a headline chosen, a link
+put right or words typed, researched, drafted, or parted by the judge. An act taken
+back counts too, since Redo needs the posts it was about. Past news stays, and so does
+every story when the posts were not measured or the pairs in doubt not settled, since
+then nothing says that it is wrong.
+
+**What was said of its posts comes along with a queued story.** Answers are kept with
+the brief they were given in, and a pair inside a story was never looked at again, so
+nobody missed them. Now the answers of the model and the presses of the user on
+Memory are read from the briefs the story waited in as well.
+
+**Tried on the briefs of 22 to 29 December,** the posts of each day in five Collects by
+their time, by the session that built it. Another agent checked the setup and calls it
+sound one way: it could have failed the idea, and a pass holds only for what it tried,
+stories nobody worked on. Counted are the pairs of posts grouped otherwise than when
+the day is grouped at once, which says whether the order matters and not whether a
+story is right:
+
+| Day | Pairs before | Pairs with this | Posts that left a story |
+| --- | ---: | ---: | ---: |
+| 22 December | 12 | 0 | 4 |
+| 23 December | 17 | 0 | 3 |
+| 24 December | 454 | 0 | 20 |
+| 25 December | 20 | 0 | 7 |
+| 26 December | 8 | 0 | 6 |
+| 27 December | 10 | 0 | 2 |
+| 28 December | 0 | 0 | 0 |
+| 29 December | 4 | 0 | 1 |
+
+That it comes to 0 is close to given, since starting again from one post is nearly
+grouping at once. In four other orders the checker tried, 6 to 38 pairs were left over
+the eight days. So for a story nobody worked on the order hardly matters, and a rule or
+a lesson the app gets later puts right what it grouped before. For the others it still
+does, those worked on or with a number of a dashboard: by the end of a day that is 98
+of 377 stories of several posts.
+
+Grouped once more with nothing new and the same answers, no post moves. When the model
+answers more pairs meanwhile, some do: in a try with 40 more answers a Collect, partly
+made up, 15 posts over the eight days.
+
+Over the 40 Collects 2,008 stories were new or changed, so judged, where it was 1,993.
+The pairs in doubt went from 2,428 to 3,684, and in the same try the model was asked
+1,113 times where it was 1,102, since 40 a Collect is the most.
+
+That the stories are right is another question: 39 posts of 24 December are one story
+either way.
 
 ### The second kind: what a story goes on from
 

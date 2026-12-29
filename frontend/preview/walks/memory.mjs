@@ -29,7 +29,7 @@ function expect(ok, what) {
 }
 const goTo = async (name) => {
   await page.mouse.move(4, 120);
-  await page.getByRole("button", { name, exact: true }).click();
+  await page.locator(".nav").and(page.getByRole("button", { name, exact: true })).click();
   await page.mouse.move(700, 300);
 };
 const here = page.locator('section[aria-label="Memory"]');
@@ -119,11 +119,14 @@ try {
   await about.waitFor({ state: "detached" });
   await here.getByText("Nothing to do on Background right now").waitFor();
 
-  say("Progress says how often the app had it right by itself, by kind");
-  await button("Progress").click();
-  const answers = here.locator(".stat").filter({ hasText: "Answers" });
+  say("The tab Memory of Performance says how often the app had it right by itself, by kind");
+  await goTo("Performance");
+  const performance = page.locator('section[aria-label="Performance"]');
+  await performance.locator('.tabs [data-tab="memory"]').click();
+  const answers = performance.locator(".stat").filter({ hasText: "Answers" });
   await answers.getByText("right by itself").waitFor();
   await answers.getByText("1 of 3", { exact: true }).waitFor();
+  await goTo("Memory");
 
   say("Opened again, the page goes to a tab with something to do, and with none left it stays");
   await button("Background 0").click();

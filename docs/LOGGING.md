@@ -200,7 +200,8 @@ review looks for.
 
 A row dropped on a story's sources to merge the two, or a source dragged
 out of a story to split it, is a press where the drag began, and the
-answer names both stories, or the story and the item, by id. What Undo
+answer names both stories, or the story, the item and the list it was let
+go of over, by id. What Undo
 and Redo took back or did again is a `today` line with the act's name and
 the ids of its stories.
 
@@ -399,6 +400,24 @@ jq -c 'select(.level == "info" and (.from == "window" or .from == "decisions")) 
 # every act on one story, undos included, from the report's folder
 jq -c 'select(.story == "<id>") | {seq, at, act, note, undoes}' decisions.jsonl
 ```
+
+When a draft lacks something or says something wrong, read the story in the
+report's brief before its drafts, in this order:
+
+1. **Its items.** One about other news makes false drafts by itself.
+2. **Its facts,** `research.facts`. Is what is missing there at all? If not,
+   its trail says whether the page was read.
+3. **What held a fact back:** `unnamed` with a name in it, whom its page never
+   names, an empty one is fine. `apart`, its page lies far from the story. Or
+   `beside`, it is other news, unless it answers a question. See `store.Fact`.
+4. **Was Write handed it?** Write reads pages, not facts: the story's own and
+   those in `research.news_pages`, and beside them the reason, the answers to
+   the note and the two surest answers, `internal/stories/pages.go` and
+   `answers.go`.
+5. **Only then the draft:** Write had it and left it out, or joined it wrongly.
+
+A filter that holds something back says so in the log, a count by reason in
+the line that ends the work, or its fault is only found by reading the file.
 
 ## What each part says
 

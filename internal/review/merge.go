@@ -293,6 +293,7 @@ func unmerge(b *store.Brief, keep string, m mergeMark) error {
 	if g.Headline == "" && len(g.Items) > 0 {
 		g.Headline = headOf(b, g)
 	}
+	onlyIn(b, g.ID, keep, g.Items...)
 	b.Stories = slices.Insert(b.Stories, min(max(m.Index, 0), len(b.Stories)), g)
 	b.Order = slices.Clone(m.Order)
 	b.Hand = nil

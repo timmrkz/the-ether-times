@@ -97,7 +97,7 @@ func (s *EtherTimes) Polish(id string) (review.Today, error) {
 }
 
 // draft is Redraft, or Polish with polish.
-func (s *EtherTimes) draft(id, asked string, polish bool) (_ review.Today, err error) {
+func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) {
 	brief, err := s.open()
 	if err != nil {
 		return review.Today{}, err
@@ -109,20 +109,31 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (_ review.Today, err e
 	// is pressed, in the list it is in, see review.Work. The window is
 	// told at once, without afterAct, and the drafting after an act
 	// leaves the story to this Write while it runs, see redrafts.
-	ctx, done := s.begin(brief, id, workAs{})
+	w, done := s.begin(brief, id, workAs{polish: polish})
 	defer done()
+	return s.redrafts.through(w, func(ctx context.Context, as workAs) (review.Today, error) {
+		return s.drafting(ctx, brief, id, asked, as)
+	})
+}
+
+// drafting writes the drafts of story id of brief, or polishes its card, as the
+// work as says, in ctx, see draft.
+func (s *EtherTimes) drafting(ctx context.Context, brief, id, asked string, as workAs) (_ review.Today, err error) {
+	polish := as.polish
 	what := jobWrite
 	if polish {
 		what = jobPolish
 	}
-	ctx, run := startTimed(ctx, what, true, trace.Word("story", id))
+	ctx, run := startTimed(ctx, what, !as.resumed, trace.Word("story", id))
 	defer run.EndWith(&err)
 	// The user waits on the Write they pressed, so research's asks wait
 	// while it runs, see engine.Machine.HoldBehind.
 	if s.holdBehind != nil {
 		defer s.holdBehind()()
 	}
-	if err := s.work(brief, id); err != nil {
+	if as.resumed {
+		s.placed(s.review.Began(brief, id, false))
+	} else if err := s.work(brief, id); err != nil {
 		return review.Today{}, err
 	}
 	// A Write that ends with no drafts no longer counts as worked on
@@ -307,11 +318,14 @@ type work struct {
 // workAs is what a piece of work on a story is: research or a Write,
 // the research of a story taken in, which nobody pressed and Undo of
 // the taking in ends, the app's own after a Collect, which waits behind
-// Tim's, and research a Relaunch ended, started again, see relaunched.
+// Tim's, and work started again, resumed: research a Relaunch ended, see
+// relaunched, or work whose story has other sources now, see redrafts.over.
 type workAs struct {
 	research bool
-	taken    bool
-	byApp    bool
+	// polish is a Polish, which reads the words of one card and no source.
+	polish bool
+	taken  bool
+	byApp  bool
 	// grown is a story that moved on since its research, see catchUp.
 	grown   bool
 	resumed bool
@@ -322,11 +336,12 @@ type workAs struct {
 }
 
 // by says who began the work, for its line in the timings: a press, the
-// taking in of a story, the app itself, or the app coming back.
+// taking in of a story, the app itself, or an earlier run that a Relaunch or
+// other sources ended.
 func (w workAs) by() string {
 	switch {
 	case w.resumed:
-		return "relaunch"
+		return "again"
 	case w.grown:
 		return "moved on"
 	case w.byApp:
@@ -353,6 +368,11 @@ var errUndone = errors.New("the taking in was undone")
 // it took in ended: Tim rejected the story.
 var errRejected = errors.New("the story the app took in was rejected")
 
+// errParted is why work ended when a source was taken out of its story, or put
+// back: it was made from the sources before, and begins again on those there
+// are now, see redrafts.over.
+var errParted = errors.New("a source of the story was taken out")
+
 // errRelaunch is why research ended as the app quit into a new build,
 // to start again as it comes back, see relaunch.
 var errRelaunch = errors.New("the app relaunches")
@@ -363,14 +383,14 @@ var errQuit = errors.New("the app quits")
 
 // begin begins work on story id of brief, see redrafts.begin, which goes
 // with the story as it is carried into the next brief.
-func (s *EtherTimes) begin(brief, id string, as workAs) (context.Context, func()) {
+func (s *EtherTimes) begin(brief, id string, as workAs) (*work, func()) {
 	return s.redrafts.begin(id, func() string { return s.store.data.Home(brief, id) }, as)
 }
 
 // begin says Write or Research works on story id of the brief on gives,
-// until the func it gives is called, and gives the context the work runs
-// in, which stop ends. as says what the work is.
-func (r *redrafts) begin(id string, on func() string, as workAs) (context.Context, func()) {
+// until the func it gives is called, and gives the work, to run through. as
+// says what the work is.
+func (r *redrafts) begin(id string, on func() string, as workAs) (*work, func()) {
 	ctx, cancel := context.WithCancelCause(context.Background())
 	w := &work{on: on, ctx: ctx, cancel: cancel, workAs: as, ended: make(chan struct{})}
 	r.mu.Lock()
@@ -379,16 +399,47 @@ func (r *redrafts) begin(id string, on func() string, as workAs) (context.Contex
 		r.now = map[string][]*work{}
 	}
 	r.now[id] = append(r.now[id], w)
-	return ctx, func() {
-		cancel(nil)
+	return w, func() {
 		r.mu.Lock()
 		defer r.mu.Unlock()
+		w.cancel(nil)
 		r.now[id] = slices.DeleteFunc(r.now[id], func(o *work) bool { return o == w })
 		if len(r.now[id]) == 0 {
 			delete(r.now, id)
 		}
 		close(w.ended)
 	}
+}
+
+// through runs the work w by do, in the context stop ends, and again, resumed,
+// each time a source left its story or came back to it meanwhile, see over: what
+// was made of the sources before is not what the user asked for.
+func (r *redrafts) through(w *work, do func(context.Context, workAs) (review.Today, error)) (review.Today, error) {
+	r.mu.Lock()
+	ctx, as := w.ctx, w.workAs
+	r.mu.Unlock()
+	for {
+		t, err := do(ctx, as)
+		r.mu.Lock()
+		if w.ctx == ctx && errors.Is(err, stories.ErrParted) {
+			// The source went a moment before over was asked, or by an Undo of
+			// a merge.
+			r.afresh(w)
+		}
+		next := w.ctx
+		r.mu.Unlock()
+		if next == ctx {
+			return t, err
+		}
+		ctx, as.resumed = next, true
+	}
+}
+
+// afresh ends the run of w going and gives w the context its next one runs in,
+// so the work counts as running all the while. r.mu is held.
+func (r *redrafts) afresh(w *work) {
+	w.cancel(errParted)
+	w.ctx, w.cancel = context.WithCancelCause(context.Background())
 }
 
 // relaunch ends every research, running or waiting its turn, as the app
@@ -514,12 +565,25 @@ func (r *redrafts) end(brief string, keep func(id string) bool, why error, of fu
 	return ids
 }
 
+// over has the work on story id of brief begin again, waiting its turn or
+// running, but a Polish, since the story's sources are others now. Work stopped
+// before stays stopped.
+func (r *redrafts) over(brief, id string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, w := range r.now[id] {
+		if !w.polish && w.ctx.Err() == nil && w.on() == brief {
+			r.afresh(w)
+		}
+	}
+}
+
 // stopped says whether the work of ctx was stopped, by hand, by Undo of
-// its taking in, because its story was removed or rejected, by a Relaunch
-// or by a quit: it ends quietly, keeping what it found.
+// its taking in, because its story was removed or rejected or has other sources
+// now, by a Relaunch or by a quit: it ends quietly, keeping what it found.
 func stopped(ctx context.Context) bool {
 	cause := context.Cause(ctx)
-	return errors.Is(cause, errStopped) || errors.Is(cause, errUndone) || errors.Is(cause, errGone) || errors.Is(cause, errRejected) || errors.Is(cause, errRelaunch) || errors.Is(cause, errQuit)
+	return errors.Is(cause, errStopped) || errors.Is(cause, errUndone) || errors.Is(cause, errGone) || errors.Is(cause, errRejected) || errors.Is(cause, errParted) || errors.Is(cause, errRelaunch) || errors.Is(cause, errQuit)
 }
 
 // StopStory stops the Research or the Write running on story id, at

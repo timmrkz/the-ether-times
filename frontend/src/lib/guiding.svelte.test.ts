@@ -17,7 +17,6 @@ vi.mock("./api", () => ({
   errorText: (e: Error) => e.message,
   api: {
     memory: () => go.ask("deck"),
-    memoryLearnt: () => go.ask("learnt"),
     pressMemory: (_: string, p: MemoryPress) => go.ask(`press ${said(p)}`),
     unpressMemory: (_: string, p: MemoryPress) => go.ask(`undo ${p.about} ${p.of}`),
     openMemory: (_: string, p: MemoryPress) => go.ask(`open ${p.about} ${p.of}`),
@@ -130,18 +129,6 @@ describe("the cards of Memory", () => {
     void guiding.open();
     await answer(deck([], 0));
     expect([guiding.tab, guiding.card?.about]).toEqual(["goes on", "s"]);
-  });
-
-  test("the last tab asks what came of the presses, once they are kept", async () => {
-    guiding.take(1);
-    guiding.show("progress");
-    await run();
-    expect(go.asked).toEqual(["press q1 a 1"]);
-    await answer();
-    expect(go.asked).toEqual(["press q1 a 1", "deck", "learnt"]);
-    go.answers.shift()!(deck([card("q2")], 1));
-    await answer([{ kind: "answers" }]);
-    expect([guiding.learnt?.length, guiding.card, guiding.last]).toEqual([1, undefined, undefined]);
   });
 
   test("more are asked for before the last is reached", async () => {

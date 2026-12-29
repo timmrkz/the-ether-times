@@ -969,7 +969,15 @@ messages, pull request text, code comments and chat replies.
   moved to Brief, Queued or Rejected keeps its research and drafting
   going, waiting or running, as the user asked on 18 December 2026, and
   what it finds lands on a queued story also once its brief went out or
-  the next one began.
+  the next one began. The story open stays open while its note is dictated
+  into, wherever it is dragged, so the dictation goes on, as they asked on 29
+  December 2026.
+  A source that does not belong is dragged out of its story, the main one
+  too: onto Brief, Queued or Rejected, where it stands on top as a story of
+  its own, or off the pane, which is Rejected. Over a tab no other place opens
+  for it. The drafts told from it go with it, and a story in the brief is
+  researched again without it. One done, or with the user's own words on a
+  card, keeps every draft. Z gives all of it back, as they asked the same day.
   Besides Stop, only Remove, a merge, Z taking back the taking in
   that started a research, or Reject of a story the app took in by
   itself ends that work, as the user asked on 21 December 2026. The
@@ -1028,7 +1036,9 @@ messages, pull request text, code comments and chat replies.
   A story of several items tells its biggest event: its name, its score,
   its research and its drafts are of that one, and the items about other
   news stay last on its pane, as they asked the same day. Another event in it is a story of its
-  own only when it is good Ethereum news no other story tells.
+  own only when it is good Ethereum news no other story tells. A story nobody
+  worked on is grouped again as new posts come in, so one put together wrongly
+  comes apart.
   Under the fresh news stand the stories that tell again what a brief of
   the five days before ran or the user rejected there, with no mark, and
   the app never takes one in or queues it by itself.
@@ -1053,7 +1063,9 @@ messages, pull request text, code comments and chat replies.
   bookmark alone, reads on only while they are new, four at most, and
   pays for no author the app knows, as the user asked the same day. An
   author with two posts bookmarked is suggested on Sources, as the user
-  asked that day too, and is read only once the user adds it.
+  asked that day too, and is read only once the user adds it. Where they
+  bookmarked a reply, the post it answers comes with it and leads the story,
+  as they asked on 29 December 2026, for half a cent and only for a bookmark.
   Once all is judged the app takes the best news the judge proposed into
   the brief under them, in that same order, up to
   the least Settings asks for, and Z
@@ -1099,8 +1111,13 @@ messages, pull request text, code comments and chat replies.
   lies over the screen rather than pushing it about. It stays open when
   it is pinned.
 - Performance says how the app is doing, inside the app, as the user asked
-  on 25 December 2026: what stands out, each part against its own usual,
-  every run step by step, and what the language model is busy with. It is
+  on 25 December 2026: each part against its own usual, why a run was slow in
+  words, and what the language model is busy with. Overview is eight tiles, two of
+  them for Memory, and names something as wrong only while it is wrong and they can
+  do something about it, work that fails with none gone through since or a source no
+  Collect could read for days, with that as its buttons, as they asked on the 29th of a list that did neither: "And what are we
+  doing about it?" Runs is a bar for each run of one kind of work, as they chose that
+  day, and what its time went into, never a table of steps. It is
   read back from the timings when it is opened and changes nothing. It is
   looked at when they want to, so it marks nothing in the sidebar. Its tab
   Briefs counts how good the briefs that went out are, as they asked the
@@ -1132,8 +1149,9 @@ messages, pull request text, code comments and chat replies.
   holds one kind of link alone, never two in one flow: "this is just super hard for
   my brain to like context switch". The page opens on a tab with something to do, a
   tab says what it is for while the pointer rests on it, and with nothing on it too,
-  and each press says what came of it. The last tab, Progress, says how often the app
-  was right by itself and what it learned, as they asked the same day. Nothing waits
+  and each press says what came of it. How often the app
+  was right by itself and what it learned is the tab Memory of Performance, as they
+  asked the same day, "because it just looks like the same thing". Nothing waits
   for the page or marks it in the sidebar.
 - **The product only serves making the brief.** No training screens and
   no dataset export in the app, but for Memory. The Laboratory is an exception, as the
