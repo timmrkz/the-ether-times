@@ -1,9 +1,10 @@
-// Package training teaches the language model of the app on the user's Mac, for
-// a test of the Laboratory. The programs are in Python, since MLX, Apple's way to
+// Package training runs the programs that teach the language model of the app on the
+// user's Mac: evening.py after a brief, see internal/learning, and learn.py for a
+// test of the Laboratory, with which it goes. The programs are in Python, since MLX, Apple's way to
 // train on its own chips, is, and llama-server cannot train. They are written
 // into a folder of their own beside a Python environment made there once, whose
-// packages are pinned by their hashes. Like every test, it goes once it is
-// answered, so nothing of it ships.
+// packages are pinned by their hashes. It is made only where a Python is already
+// on the Mac, and needs no other one.
 package training
 
 import (

@@ -89,9 +89,9 @@ class File:
             raise ValueError(f"{name} is of kind {had}, not {kind}")
         return shape, np.frombuffer(self._map, np.uint8, size(shape), self._base + at)
 
-    def plain(self, name):
+    def plain(self, name, kind=HALF):
         shape, raw = self.bytes(name, F32, lambda s: int(np.prod(s)) * 4)
-        return mx.array(raw.view(np.float32).reshape(shape)).astype(HALF)
+        return mx.array(raw.view(np.float32).reshape(shape)).astype(kind)
 
     def four(self, name):
         """A Q4_0 tensor as MLX's weight, scales and biases."""

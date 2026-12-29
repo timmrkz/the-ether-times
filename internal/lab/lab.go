@@ -142,7 +142,7 @@ type Lab struct {
 	// once the run ends. Nil Close has nothing to let go of.
 	Embed stories.Embed
 	Close func()
-	// Train runs a program of internal/lab/training on the language model's file
+	// Train runs a program of internal/learning/training on the language model's file
 	// with nothing else of the app on a model, and gives what it printed.
 	Train func(ctx context.Context, program string, args ...string) ([]byte, error)
 	// Course is the folder on Files of what a training learns from and what it

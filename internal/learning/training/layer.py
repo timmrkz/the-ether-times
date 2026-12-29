@@ -1,15 +1,13 @@
-"""Teaches the language model the user's own stories, a stretch at a time.
+"""The small layer beside the language model that learns, and what learns it.
 
 The model itself stays as it is. Beside each of its attentions lies a small layer
 that learns, and what it learned is written into a file the app's own server
 takes, so the app can write with it.
 """
 
-import argparse
 import json
 import os
 import struct
-import time
 
 import gemma
 import mlx.core as mx
@@ -18,7 +16,6 @@ import mlx.optimizers as optim
 import numpy as np
 from mlx.utils import tree_flatten, tree_unflatten
 from mlx_lm.models import gemma4_text
-from words import Words
 
 RANK = 8
 # How far a step goes, once the first few were shorter.
@@ -119,12 +116,19 @@ def cut(words, lesson, answer=None):
     return mx.array([ask + tokens]), mx.array([counts], dtype=mx.float32)
 
 
-def mixed(lessons):
-    """The lessons with the answer of another each, in the ask's own shape. What a
-    model learns from them is how the user sounds, never what of a source they
-    tell."""
-    n = len(lessons)
-    return [[x["answer"][0], *lessons[(i + n // 2) % n]["answer"][1:]] for i, x in enumerate(lessons)]
+def wear(model, path):
+    """Puts the layer adapter wrote into the model, or for None one that adds
+    nothing, which is the model as it came."""
+    f = path and gemma.File(path)
+    for i, layer in enumerate(model.layers):
+        for ours, theirs in PARTS.items():
+            if ours not in layer.self_attn:
+                continue
+            on = layer.self_attn[ours]
+            if f is None:
+                on.b = mx.zeros_like(on.b)
+                continue
+            on.a, on.b = (f.plain(f"blk.{i}.{theirs}.weight.{end}", mx.float32).T for end in ("lora_a", "lora_b"))
 
 
 class Course:
@@ -195,71 +199,24 @@ def adapter(model, path):
     os.replace(path + ".new", path)
 
 
-def main():
-    p = argparse.ArgumentParser()
-    p.add_argument("model")
-    p.add_argument("folder")
-    p.add_argument("--mixed", action="store_true")
-    p.add_argument("--until", type=int, required=True)
-    # How many lessons lie between two looks at the stories never learned from.
-    p.add_argument("--unseen", type=int, required=True)
-    a = p.parse_args()
-    began = time.perf_counter()
-    f = gemma.File(a.model)
-    c = gemma.config(f)
-    words = Words(f)
-    with open(os.path.join(a.folder, "lessons.json")) as file:
-        lessons = json.load(file)
-    learn = lessons["learn"]
-    answers = mixed(learn) if a.mixed else [None] * len(learn)
-    fits = lambda all: [x for x in all if x[0].shape[1] <= MOST]  # noqa: E731
-    course = fits([cut(words, x, y) for x, y in zip(learn, answers)])
-    check, unseen = (fits([cut(words, x) for x in lessons[k]]) for k in ("check", "unseen"))
+def allowed():
+    """The memory macOS lets a program keep on the graphics part of the Mac, in
+    GB, and holds this one to it. Past it macOS would push other programs out to
+    the disk. An ask for more then ends this program, not the Mac's peace."""
     room = mx.device_info().get("max_recommended_working_set_size", 0) / GB
     if mx.metal.is_available():
-        # Past this macOS would push other programs out to the disk. An ask
-        # for more then ends this program, not the Mac's peace.
         mx.set_memory_limit(int(room * GB))
-    model = learner(f, c)
-    on = Course(model, a.folder, "mixed" if a.mixed else "learned")
+    return room
 
-    def measure(all):
-        got = []
-        for tokens, counts in all:
-            got.append(missed(model, tokens, counts, c.final_logit_softcapping).item())
-            mx.clear_cache()
-        return sum(got) / len(got)
 
-    def look(seconds):
-        now = {"steps": on.steps, "check": measure(check), "seconds": seconds}
-        if on.steps % a.unseen == 0:
-            now["unseen"] = measure(unseen)
-        on.told.append(now)
-        if on.best is None or now["check"] < on.best["check"]:
-            on.best = now
-            if on.steps:
-                adapter(model, on.at + ".gguf")
-        on.keep()
+def fits(lessons):
+    return [x for x in lessons if x[0].shape[1] <= MOST]
 
-    if not on.told:
-        look(0)
-    mx.reset_peak_memory()
-    started, first = time.perf_counter(), on.steps
+
+def measure(model, lessons, softcap):
+    """How far off the model is on each of lessons, which it learns nothing from."""
     off = []
-    while on.steps < a.until:
-        turn, at = divmod(on.steps, len(course))
-        # Each time round they come in another order.
-        order = np.random.default_rng(turn).permutation(len(course))
-        off.append(on.step(*course[order[at]], c.final_logit_softcapping))
+    for tokens, counts in lessons:
+        off.append(missed(model, tokens, counts, softcap).item())
         mx.clear_cache()
-    if on.steps > first:
-        look((time.perf_counter() - started) / (on.steps - first))
-    print(json.dumps({
-        "lessons": len(course), "check": len(check), "unseen": len(unseen), "told": on.told, "best": on.best,
-        "gb": mx.get_peak_memory() / GB, "room": room, "off": sum(off) / len(off) if off else None,
-        "longest": max(x[0].shape[1] for x in course), "took": time.perf_counter() - began,
-    }))
-
-
-if __name__ == "__main__":
-    main()
+    return off

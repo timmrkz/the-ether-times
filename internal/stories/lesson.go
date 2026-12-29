@@ -11,8 +11,8 @@ import (
 	"ethertimes/internal/store"
 )
 
-// Lesson is a story that went out as the model that writes learns from it, in a
-// test of the Laboratory: what Write would ask it, and the words the user sent.
+// Lesson is a story that went out as the model that writes learns from it, see
+// internal/learning: what Write would ask it, and the words the user sent.
 type Lesson struct {
 	Story  string `json:"story"`
 	System string `json:"system"`
@@ -32,6 +32,13 @@ type Said struct {
 // ErrNoLesson is a story that teaches nothing: one of the user's own, one without
 // a blurb, or one none of whose sentences its sources hold.
 var ErrNoLesson = errors.New("nothing to learn from this story")
+
+// Teaches says whether s, a story that went out, may be a lesson at all: it is not
+// the user's own, which has nothing it was written from, and has a blurb.
+func Teaches(s store.Story) bool {
+	sent, ok := s.Chosen()
+	return ok && !s.Own() && strings.TrimSpace(sent.Blurb) != ""
+}
 
 // Anew is s, a story of the brief id, as research left it: its news pointed at and
 // the pages picked that tell it, but without the user's note and with no draft. A
@@ -80,11 +87,11 @@ func (e *Editor) LessonOf(id string, s, anew store.Story, day time.Time, letters
 	if err != nil {
 		return Lesson{}, err
 	}
-	s = named(s, in.tags)
-	sent, ok := s.Chosen()
-	if !ok || s.Own() || strings.TrimSpace(sent.Blurb) == "" {
+	if !Teaches(s) {
 		return Lesson{}, ErrNoLesson
 	}
+	s = named(s, in.tags)
+	sent, _ := s.Chosen()
 	// A draft from before the angles, or typed from nothing, told what happened.
 	key := sent.Angle
 	if s.Mine && s.EditOf != nil && *s.EditOf >= 0 && *s.EditOf < len(s.Drafts) {

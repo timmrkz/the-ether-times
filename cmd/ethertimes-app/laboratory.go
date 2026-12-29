@@ -17,7 +17,7 @@ import (
 	"ethertimes/engine/tool"
 	"ethertimes/engine/trace"
 	"ethertimes/internal/lab"
-	"ethertimes/internal/lab/training"
+	"ethertimes/internal/learning/training"
 	"ethertimes/internal/stories"
 )
 
@@ -230,7 +230,7 @@ func trainingFolder() (string, error) {
 	return filepath.Join(caches, "The Ether Times", "training"), nil
 }
 
-// train runs a program of internal/lab/training on model once every turn of
+// train runs a program of internal/learning/training on model once every turn of
 // research is the test's, one of them its case's already, and the language
 // model is out of the memory, which holds no second one.
 func (s *EtherTimes) train(ctx context.Context, folder, program, model string, args ...string) ([]byte, error) {

@@ -92,9 +92,6 @@ type hostedModel struct {
 	ready chan struct{}
 	users int
 	idle  func() bool
-	// giveBack asks for the memory back, nil for a model: this is not one but
-	// the memory lent to other work, see Machine.Borrow.
-	giveBack func()
 }
 
 // One language model at a time, never two. The embedding model, about
@@ -288,11 +285,7 @@ func (e *Engine) hold(ctx context.Context, m LocalModel, size int,
 			return "", nil, errModelBusy
 		default:
 			// Another model in use or on its way. This ask waits for it to
-			// be let go of rather than load a second one beside it. Work that
-			// only borrowed the memory gives it back for the ask.
-			if h.giveBack != nil {
-				h.giveBack()
-			}
+			// be let go of rather than load a second one beside it.
 			wait := host.changed.WaitLocked()
 			host.waiting++
 			host.news.WakeLocked()
@@ -355,60 +348,6 @@ func (e *Engine) load(ctx context.Context, m LocalModel, size int) (string, func
 		return "", nil, err
 	}
 	return up.url, h.release, nil
-}
-
-// ErrModelInUse is memory not lent since a model is in use or on its way, and
-// ErrGaveBack work that gave the memory back, since a model was asked for.
-var (
-	ErrModelInUse = errors.New("the language model is in use")
-	ErrGaveBack   = errors.New("the language model was asked for")
-)
-
-// Borrow runs work with the language model out of the memory, for work that
-// needs need bytes of it, as a training does, and no second model fits beside.
-// It lends only what nobody uses, ErrModelInUse otherwise, and never holds up
-// an ask: the first one ends the context of work, waits until work has ended,
-// and loads its model. Work ended that way is ErrGaveBack.
-func (m *Machine) Borrow(ctx context.Context, need int64, work func(ctx context.Context) error) error {
-	host := &m.host
-	host.mu.Lock()
-	host.buryLocked()
-	h := host.model
-	switch {
-	case host.closed:
-		host.mu.Unlock()
-		return ErrCancelled
-	case h != nil && (!loaded(h) || h.users > 0):
-		host.mu.Unlock()
-		return ErrModelInUse
-	case h != nil:
-		h.shutLocked()
-	}
-	working, giveBack := context.WithCancelCause(ctx)
-	defer giveBack(nil)
-	unwatch := context.AfterFunc(host.downLocked(), func() { giveBack(ErrCancelled) })
-	defer unwatch()
-	lent := &hostedModel{host: host, ready: make(chan struct{}), users: 1, giveBack: func() { giveBack(ErrGaveBack) }}
-	host.model = lent
-	host.changedLocked()
-	host.mu.Unlock()
-	defer func() {
-		host.mu.Lock()
-		defer host.mu.Unlock()
-		if host.model == lent {
-			host.model = nil
-		}
-		close(lent.ready)
-		host.changedLocked()
-	}()
-	if free := m.freeMemory(); free > 0 && need > free {
-		return tooLittleMemory(need, free, nil)
-	}
-	err := work(working)
-	if why := context.Cause(working); ctx.Err() == nil && why != nil && err != nil {
-		return why
-	}
-	return err
 }
 
 // release lets go of the model. The last one to let go decides how long it

@@ -24,6 +24,23 @@ const LabName = "laboratory.json"
 // with a flush. It holds no words, so it is kept.
 const MemoryName = "memory.json"
 
+// LearnedName is the file in the app's folder that says what the language model
+// learned from the briefs that went out and LearnedDir the folder with the layers
+// it learned, see internal/learning, which alone reads them. Neither holds a word
+// of anybody's, so both are kept.
+const (
+	LearnedName = "learned.json"
+	LearnedDir  = "learned"
+)
+
+// Learned is that file as it is on disk, nil where there is none.
+func (s *Store) Learned() ([]byte, error) { return s.tried(LearnedName) }
+
+// KeepLearned writes that file.
+func (s *Store) KeepLearned(body []byte) error {
+	return s.keepTried(LearnedName, body, fileio.WriteAtomic)
+}
+
 // Lab is the file as it is on disk, nil where there is none.
 func (s *Store) Lab() ([]byte, error) { return s.tried(LabName) }
 
