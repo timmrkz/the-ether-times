@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"ethertimes/engine/trace"
-	"ethertimes/internal/grammar"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -699,8 +698,10 @@ const askWords = 12
 // its own, how many, see ownBare. With none the app threw every one of them
 // away, and they were half of what such a plan wrote: 40 of the 77
 // stories researched from 21 to 24 December 2026 ended with three open.
+// It asks for a number outright: told that it may raise up to six, or that only
+// three of them are asked, the model stopped at two or three.
 const raiseAsk = `
-You may raise up to %d new questions this story in particular raises, each under one numbered research question it serves, growing from one fact of the file by its id, with your guess at the answer and the links that may confirm or refute it. Ask only what a page published by now can state as a fact: who, what, which, when, how much, how it works, or the reason somebody gave. A question asks for one thing, in at most 12 words: where an "and" or an "or" would join two, raise two, or the one that matters more. Never ask what will happen, what it could lead to, what effect it has on a market, a price or a sentiment, or whether two things go together: no page states it. Raise fewer questions, or none, rather than a guess. Name in the question and the guess the projects, companies, people and numbers the answer would hold: the app's archive is searched by those words. Never ask what the file answers or what was asked before.`
+Raise %d new questions this story in particular raises, each under one numbered research question it serves, growing from one fact of the file by its id, with your guess at the answer and the links that may confirm or refute it. Ask only what a page published by now can state as a fact: who, what, which, when, how much, how it works, or the reason somebody gave. A question asks for one thing, in at most 12 words: where an "and" or an "or" would join two, raise two, or the one that matters more. Never ask what will happen, what it could lead to, what effect it has on a market, a price or a sentiment, or whether two things go together: no page states it. Raise fewer questions, or none, rather than a guess. Name in the question and the guess the projects, companies, people and numbers the answer would hold: the app's archive is searched by those words. Never ask what the file answers or what was asked before.`
 
 // openSchema is a line for each open question, its answer, the facts that
 // state it and, for the plan, the links that may. With no least number of
@@ -722,7 +723,7 @@ func (st *state) openSchema(links bool) string {
 	return `"open":{"type":"array","minItems":` + strconv.Itoa(len(ids)) + `,"maxItems":` + strconv.Itoa(max(1, len(ids))) + `,"items":{"type":"object","properties":{"question":` + number + `,"says":{"type":"string","maxLength":120},"facts":{"type":"array","maxItems":30,"items":{"type":"integer"}}` + more + `},"required":["question","says","facts"` + need + `]}}`
 }
 
-// askSchema is the plan's, with room for that many questions of the
+// askSchema is the plan's, which may raise room questions of the
 // story's own, each under one of the fixed research questions. Given no
 // range the model wrote the id of a fact there, and all three of a story
 // were lost.
@@ -829,9 +830,9 @@ func (r Run) ask(ctx context.Context, st *state) (int, error) {
 	}
 	system, room := askSystem, ownOpen-st.ownBare()
 	if room > 0 {
-		system += fmt.Sprintf(raiseAsk, room)
+		system += fmt.Sprintf(raiseAsk, raisedFor*room)
 	}
-	got, err := ask[asked](ctx, r.Model, "the plan of the next pages", stories.Ask{System: system, User: w.String(), Schema: st.askSchema(room, fixed), MaxTokens: planTokens})
+	got, err := ask[asked](ctx, r.Model, "the plan of the next pages", stories.Ask{System: system, User: w.String(), Schema: st.askSchema(raisedFor*room, fixed), MaxTokens: planTokens})
 	if err != nil {
 		return 0, err
 	}
@@ -852,35 +853,7 @@ func (r Run) ask(ctx context.Context, st *state) (int, error) {
 			}
 		}
 	}
-	for _, o := range got.Own {
-		from := slices.IndexFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == o.From })
-		if o.Serves < 1 || o.Serves > fixed || from < 0 {
-			continue
-		}
-		whole := raised(oneLine(o.Text, 300))
-		texts := grammar.Short(whole, askWords)
-		if st.ownOpen()+len(texts) > ownOpen {
-			texts = []string{whole} // no room for both, and half would be lost
-		}
-		// Held against what was asked before and not against each other: two halves
-		// built alike are two questions.
-		texts = slices.DeleteFunc(texts, func(text string) bool { return text == "" || st.asked(text) })
-		for _, text := range texts {
-			if st.ownOpen() >= ownOpen {
-				break
-			}
-			q := store.Question{ID: st.nextQuestion(), Text: text, Serves: o.Serves, Own: true, From: o.From, Grew: st.res.Facts[from].Sentence(), Guess: oneLine(o.Guess, 300), State: store.QuestionOpen}
-			if text != whole {
-				q.Whole = whole
-			}
-			st.res.Questions = append(st.res.Questions, q)
-			for _, n := range o.Links {
-				if to, ok := link(n); ok {
-					st.forLead(to, q.ID)
-				}
-			}
-		}
-	}
+	r.raise(st, st.raisedOf(got, fixed), link)
 	return closed, nil
 }
 

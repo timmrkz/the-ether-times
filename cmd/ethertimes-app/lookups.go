@@ -37,7 +37,24 @@ func (s *EtherTimes) toolbox(ctx context.Context, embed stories.Embed) *research
 	}
 }
 
-// chose keeps what was chosen while a story of brief was researched: which
+// raising is what the questions asked before taught of which to ask, said in the log
+// once there is anything to learn from. Research asks as well without it.
+func (s *EtherTimes) raising() research.Raising {
+	if s.memory == nil {
+		return research.Raising{}
+	}
+	r, err := s.memory.Raising()
+	if err != nil {
+		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("what came of the questions asked before could not be read")
+	}
+	if r.Lessons > 0 {
+		theLog.line(zerolog.InfoLevel, "research").Int("lessons", r.Lessons).Float64("tried", r.Tried).Float64("right", r.Right).Float64("start", r.Start).Bool("used", r.Learned).Floats64("weights", r.Weights.Of).Msg("what was learned of which questions to ask was tried on briefs it had not seen")
+	}
+	return r
+}
+
+// chose keeps what was chosen while a story of brief was researched: which of the
+// questions it raised were asked, which
 // sentence was said to answer each question, which tools were asked, and whose
 // sentence it was, for the runs after it to learn from and the user to guide.
 // Research is as good without it, so what goes wrong is said in the log alone.
@@ -46,8 +63,16 @@ func (s *EtherTimes) chose(brief string, chosen []istore.Choice) {
 		return
 	}
 	held, answered, asked, told := 0, 0, 0, 0
+	raised, taken, moved := 0, 0, 0
 	for _, c := range chosen {
 		switch {
+		case c.Kind == istore.ChoiceWorth:
+			raised, taken = raised+len(c.Of), taken+len(c.Took)
+			for _, at := range c.Took {
+				if at > len(c.Took) {
+					moved++
+				}
+			}
 		case c.Kind == istore.ChoiceAsks && c.Best > 0:
 			told++
 			fallthrough
@@ -64,5 +89,7 @@ func (s *EtherTimes) chose(brief string, chosen []istore.Choice) {
 	if err := s.store.data.AddChoices(brief, chosen); err != nil {
 		line = theLog.line(zerolog.WarnLevel, "research").Err(err)
 	}
-	line.Int("held", held).Int("answered", answered).Int("asked_of_tools", asked).Int("told_by_tools", told).Msg("what was chosen for the story's questions is kept")
+	// moved is how many of the questions taken are none of the first ones the
+	// language model named, which the app asked before it chose among more.
+	line.Int("raised", raised).Int("taken", taken).Int("moved_up", moved).Int("held", held).Int("answered", answered).Int("asked_of_tools", asked).Int("told_by_tools", told).Msg("what was chosen for the story's questions is kept")
 }

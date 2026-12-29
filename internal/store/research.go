@@ -66,6 +66,9 @@ type Research struct {
 	// Questions is every question research asked, open, answered or
 	// dead, so none is asked twice.
 	Questions []Question `json:"questions,omitempty"`
+	// Passed is the questions the story raised that others were asked before,
+	// nobody looks for their answers. Which were taken a ChoiceWorth says.
+	Passed []Question `json:"passed,omitempty"`
 	// Note is Tim's note as it stood when it was last split into its
 	// questions, so a note not changed since is not asked about again.
 	Note string `json:"note,omitempty"`

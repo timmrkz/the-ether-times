@@ -1233,8 +1233,10 @@ func (st *state) known(ids []int) []int {
 
 func (st *state) nextQuestion() int {
 	n := 0
-	for _, q := range st.res.Questions {
-		n = max(n, q.ID)
+	for _, all := range [][]store.Question{st.res.Questions, st.res.Passed} {
+		for _, q := range all {
+			n = max(n, q.ID)
+		}
 	}
 	return n + 1
 }

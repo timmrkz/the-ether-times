@@ -792,7 +792,11 @@ const beforeMost = 2
 
 // alike says two questions share most of their words: their words in
 // common are at least 60 % of the words of either, the shorter one.
-func alike(a, b string) bool {
+func alike(a, b string) bool { return sharedWords(a, b) >= 0.6 }
+
+// sharedWords is the words two questions have in common, as a share of those of the
+// shorter one.
+func sharedWords(a, b string) float64 {
 	set := func(s string) map[string]bool {
 		m := map[string]bool{}
 		for _, w := range stories.Words(s) {
@@ -804,7 +808,7 @@ func alike(a, b string) bool {
 	}
 	x, y := set(a), set(b)
 	if len(x) == 0 || len(y) == 0 {
-		return false
+		return 0
 	}
 	both := 0
 	for w := range x {
@@ -812,5 +816,5 @@ func alike(a, b string) bool {
 			both++
 		}
 	}
-	return float64(both) >= 0.6*float64(min(len(x), len(y)))
+	return float64(both) / float64(min(len(x), len(y)))
 }

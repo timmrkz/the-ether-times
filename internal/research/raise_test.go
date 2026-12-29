@@ -25,7 +25,8 @@ func TestAQuestionTheStoryRaisesIsShortAndTakenApart(t *testing.T) {
 	}, plan: func(string) string {
 		return `{"open":[],"own":[{"text":"How much did Aave lose and how much did Morpho lose?","serves":1,"from":1,"guess":"about $2 million","links":[]}]}`
 	}}
-	run := Run{Model: m.ask, Read: pages{}.read, Questions: []string{"What exactly happened?"}}
+	var chose []store.Choice
+	run := Run{Model: m.ask, Read: pages{}.read, Questions: []string{"What exactly happened?"}, Chose: func(c []store.Choice) { chose = c }}
 	res, _, err := run.Research(context.Background(), s, items)
 	if err != nil {
 		t.Fatal(err)
@@ -48,6 +49,9 @@ func TestAQuestionTheStoryRaisesIsShortAndTakenApart(t *testing.T) {
 	}
 	if !slices.Equal(texts, []string{"How much did Aave lose?", "How much did Morpho lose?"}) {
 		t.Fatalf("the story asks %q", texts)
+	}
+	if i := slices.IndexFunc(chose, func(c store.Choice) bool { return c.Kind == store.ChoiceWorth }); i < 0 || !slices.Equal(chose[i].Of, []string{store.AskedOf(s.ID, own[0]), store.AskedOf(s.ID, own[1])}) {
+		t.Errorf("which questions were asked is not kept: %+v", chose)
 	}
 	if p := own[0].Parts; p.Kind != "how much" || p.Verb != "lose" || p.Doer != "Aave" {
 		t.Errorf("what Aave lost came apart as %+v", *p)

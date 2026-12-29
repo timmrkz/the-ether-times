@@ -1071,8 +1071,9 @@ export interface MemoryDeck {
 
 // What became of the presses of a kind, see internal/memory/learnt.go.
 export interface MemoryLearnt {
-  // "asks" is of the tools, which have no cards of their own.
-  kind: MemoryKind | "asks";
+  // "asks" is of the tools and "worth asking" of the questions stories raise, which
+  // have no cards of their own.
+  kind: MemoryKind | "asks" | "worth asking";
   pressed: number;
   judged: { brief: string; of: number; same: number }[];
   lessons: number;

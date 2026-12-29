@@ -37,7 +37,9 @@ function lessonsTold(l: MemoryLearnt): string {
 }
 
 const intro = (l: MemoryLearnt): string =>
-  l.kind === "asks"
+  l.kind === "worth asking"
+    ? "Each story raises more questions than research asks, and the app picks. Of those it asked, how many were worth it: the answer was found, and the story had not said it already. An answer the brief told and your Bad question on Answers count most."
+    : l.kind === "asks"
     ? "To answer a question, research also looks a chain, an app or an address up itself, with tools. Your presses on what they said, on Answers, teach which tool to go by. Of those questions, how many the app had right by itself."
     : "Of what you said something of, how much the app had right by itself. It asks you first what it doubts most, so of all its picks more are right.";
 
@@ -46,13 +48,17 @@ const modelsToo: Partial<Record<MemoryLearnt["kind"], string>> = {
   asks: " Here the language model's answers are lessons too, and yours stand over them.",
 };
 
-const tabOf = (kind: MemoryLearnt["kind"]): string => (kind === "asks" ? "Tools" : guidedOf(kind).tab);
+const tabOf = (kind: MemoryLearnt["kind"]): string => (kind === "asks" ? "Tools" : kind === "worth asking" ? "Questions" : guidedOf(kind).tab);
+
+// What the number of a card counts, and of a bar of it.
+const counted = (kind: MemoryLearnt["kind"]): { card: string; bar: string } => (kind === "worth asking" ? { card: "worth asking", bar: "worth asking" } : { card: "right by itself", bar: "right" });
 
 // The tile of Overview for how often the app was right by itself, over every kind. A
-// press on what a tool said is one on Answers too, so the tools are left out. The number
+// press on what a tool said is one on Answers too, so the tools are left out, and what came
+// of a question is nobody's word on a pick. The number
 // over a bar is a share in percent, since 23 of 30 is wider than a bar.
 export function rightTile(all: MemoryLearnt[]): { value: string; sub: string; bars: { share: number; says: string; label: string }[] } {
-  const asked = all.filter((l) => l.kind !== "asks");
+  const asked = all.filter((l) => l.kind !== "asks" && l.kind !== "worth asking");
   const briefs = briefsOf(asked);
   const sum = (of: { of: number; same: number }[]) => of.reduce((n, j) => ({ of: n.of + j.of, same: n.same + j.same }), { of: 0, same: 0 });
   const whole = sum(asked.flatMap((l) => l.judged));
@@ -86,11 +92,11 @@ export function learntCards(all: MemoryLearnt[], briefs: string[], at: number): 
       kind: l.kind,
       label: tab,
       value: n ? `${same} of ${n}` : "None",
-      sub: n ? "right by itself" : none,
+      sub: n ? counted(l.kind).card : l.kind === "worth asking" ? "counted once a brief went out" : none,
       corner: lessonsSaid(l),
       bars: briefs.map((brief) => {
         const j = l.judged.find((j) => j.brief === brief);
-        return { share: j ? j.same / j.of : 0, says: j ? `${j.same}/${j.of}` : "", label: `${tab}, brief of ${dayOfBrief(brief)}: ${j ? `${j.same} of ${j.of} right` : "none"}` };
+        return { share: j ? j.same / j.of : 0, says: j ? `${j.same}/${j.of}` : "", label: `${tab}, brief of ${dayOfBrief(brief)}: ${j ? `${j.same} of ${j.of} ${counted(l.kind).bar}` : "none"}` };
       }),
       about: `${intro(l)} ${lessonsTold(l)}${modelsToo[l.kind] ?? ""}`,
     };

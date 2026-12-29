@@ -1,0 +1,129 @@
+# The best of six questions is asked
+
+30 December 2026. It builds on
+[sentences taken apart in Go](2026-12-29-sentences-taken-apart-in-go.md),
+[one memory that learns](2026-12-29-one-memory-that-learns.md) and
+[the user guides the memory](2026-12-29-the-user-guides-the-memory.md), for the
+issue "Many of the questions research asks are not worth asking".
+
+## The problem
+
+The user, on 29 December, wanted "innovative ways the app can, for one, ask better
+questions, get better at asking better questions", as "structural solutions". Of the
+questions on Memory: "they are just bad questions that the app asks", "future
+predictions or like weird opinions and mix-ups". And of a count: "What's a no-go is
+to say, well, 60% isn't good enough, so we are not doing it at all."
+
+What is there today:
+
+- The plan of each turn raises as many questions as there is room for, three, and
+  every one of them is asked. Nothing is chosen, so there is nothing to choose better
+  tomorrow.
+- What came of a question teaches nothing. Bad question on Memory takes the one
+  question away and changes nothing in the next.
+- Of 100 of the app's questions of 23 to 28 December, read by two Claude readers who
+  were told nothing, 20 asked for a forecast or an opinion, or mixed things up.
+- Which first questions are best was tried that day in seven ways on 47 sent stories,
+  963 questions, with the setup checked by an agent. The readers' marks failed their
+  own control, so no way was shown to be better.
+
+## Five simulations
+
+### 1. Who may know about whom: a package that knows a good question
+
+`internal/asking/` in layer 6: a question in, how good it looks out. But the signs are
+of the story as much as of the question: what its items state, what is asked already,
+which fact it grew from. The type of a story's research, its facts and its items
+would all cross, and the only one who asks is research. A package with one caller and
+everything of that caller's in its hands is a file of that caller.
+
+### 2. What changes together: beside the plan, in research
+
+One file in `internal/research/`. The plan's prompt says how many it raises, the
+schema holds it to that, and the order and what is kept stand right after it. The next
+likely changes, another sign, questions from a stock of sent sentences, a model that
+raises them another way, touch that file and the plan. Nothing new crosses a boundary.
+
+### 3. Where state lives: the choice beside the brief, the words on the story
+
+`store.Choice` is the one thing the app learns from, it holds numbers and names and no
+word, and it has had a kind for this since 29 December, `ChoiceWorth`, for the user
+alone. The app's own choice is one more of that kind. The words of a question passed
+over have no home there. They belong with those that were asked, on the story's
+research, and are forgotten with it. Keeping them as questions of another state was
+weighed: some 25 places outside research go through `Research.Questions`, and each would have to know
+that one state is no question at all.
+
+### 4. What runs together: the language model picks its own best
+
+Asked for six, then asked again which three are best. That is one ask more each turn,
+it moves with every wording, and the exam above had the model pick from lists of
+twelve and did not show that it picks well. It learns nothing from what came of them.
+
+### 5. What a test has to build: rules that throw away
+
+A list of words that never may be asked. A test is a table. But of 29 questions such
+words caught since 26 December 5 were good, the same share as of the others, so a rule
+that throws away loses as much good as bad, and a question never asked never shows
+that the rule was wrong.
+
+## What converges
+
+2 and 3 are one design seen from two sides: the order in research, the choice in the
+store, the learning in the memory with the rest of what the app learns. 5 gives its
+words as one sign among several, which puts a question last and never away. 1 and 4
+are dropped, for having one caller and for one ask a turn more.
+
+## The decision
+
+- **The plan raises twice as many** questions as there is room for, six for three,
+  written in the same ask. It is asked for six outright. Told that it may raise up to
+  six and that three of them are asked, Gemma stopped at two or three.
+- **Code orders them** by five signs, `internal/research/raising.go`: whether it asks
+  for a forecast or an opinion, how much of the plan's own guess at the answer the
+  story states already, a number however short, how many words it shares with a question asked anyway, the
+  place it was raised at, and how often questions of its kind paid off, who, how much,
+  how. The first three signs have a weight set by hand, the place breaks a tie and
+  the last counts for nothing until it is learned.
+- **No sign throws a question away.** With room for all, all are asked.
+- **The whole choice is kept,** a `ChoiceWorth` with every question in the order the
+  model raised them, the signs of each, and which were taken, `Took`. So the
+  model's own first three can always be read beside the three that were asked. The words
+  of the others are `Research.Passed`.
+- **What came of a question grades it,** `research.CameOf`, once the brief went out:
+  its answer was told in the brief, or found and not told, or the story said it from
+  the start, which makes it a wasted question. That nobody had the answer counts a
+  quarter, since a question can be good and have no answer in the sources. Bad
+  question on Memory stands over all of it.
+- **The weights learn from that** in `internal/memory/`, with `internal/weigh/`, and are
+  used only once they put the better one of two questions of a story first more often
+  than the start does, on briefs they never saw and by more than chance gives.
+
+```
+2 cmd/ethertimes-app/    hands research what was learned, keeps the choice
+3 internal/memory/       reads what came of the questions, and the presses
+3 internal/research/     raises, orders, takes, and says what came of one
+4 internal/store/        Choice.Took, Research.Passed
+6 internal/weigh/        the weights and the trial
+```
+
+## What follows
+
+- **It costs** about 230 tokens more that Gemma writes at each plan with room
+  for three, 719 in place of 483 and 826 in place of 599 on two stories of 29 December,
+  one run each. Worked out from how fast the user's Mac writes, that is some 4 seconds
+  a plan and at most 12 on a research of 6.6 minutes, about 3 % slower, not measured
+  there.
+- **It buys** a choice where there was none, so that every brief that goes out, and
+  every press on Bad question, says something about the next questions.
+- **What is not shown:** that the three taken are better than the first three the
+  model names, that learning makes them better, and that better questions make a better
+  brief. The weights of the start come from pairs of questions a reader marked, not
+  from questions asked by this plan.
+- **What it cannot see:** only a question that was asked has an outcome. A sign that
+  keeps good questions back would not show in the weights. It shows to somebody who
+  reads what was passed over, which is why the words are kept.
+- **It is wrong** when readers told nothing find the three it took no better than the
+  model's first three, on 40 stories or more where the two differ. The log's line "what
+  was chosen for the story's questions is kept" says how often they do, `moved_up`.
+  Then `raisedFor` goes back to 1, and nothing else has to change.

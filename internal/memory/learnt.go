@@ -32,15 +32,17 @@ type Learnt struct {
 }
 
 // Judged is of how many things the app asked itself for a brief the user said
-// something, Of, and of how many of those it had been right by itself, Same.
+// something, Of, and of how many of those it had been right by itself, Same. Of the
+// questions a story raised it is how many were asked, and how many were worth it.
 type Judged struct {
 	Brief string `json:"brief"`
 	Of    int    `json:"of"`
 	Same  int    `json:"same"`
 }
 
-// Learnt is that of every kind, in their order, and last of the tools, which have
-// no card of their own: a press on a sentence one of them gave is of it too.
+// Learnt is that of every kind, in their order, and last of the two that have no card
+// of their own: of the tools, where a press on a sentence one of them gave is of it
+// too, and of which questions to ask, see learntOfRaising.
 func (m *Memory) Learnt() ([]Learnt, error) {
 	graded, err := m.graded()
 	if err != nil {
@@ -92,7 +94,11 @@ func (m *Memory) Learnt() ([]Learnt, error) {
 		out = append(out, l)
 	}
 	tools, err := m.learntOfTools(ids, chosen, graded)
-	return append(out, tools), err
+	if err != nil {
+		return nil, err
+	}
+	raised, err := m.learntOfRaising(graded)
+	return append(out, tools, raised), err
 }
 
 // learntOfTools is what became of the presses on what the tools said. chosen is

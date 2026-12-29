@@ -129,6 +129,9 @@ type Run struct {
 	// Learned is what the briefs before teach of which pages pay off, see
 	// Shelf.For and state.worth. nil knows nothing yet.
 	Learned *Learned
+	// Raising is what the questions asked before taught of which of those a story
+	// raises to ask, see RaisingOf. Its zero value knows nothing yet.
+	Raising Raising
 	// Embed gives the points a lead is held against the story's news and its
 	// open questions by, before its page is opened, see state.compare.
 	// Without it leads are weighed by the words they share.
@@ -169,9 +172,9 @@ type Run struct {
 	// asking can be tried again on them, see store.ResearchPage. nil
 	// keeps none.
 	KeepPages func([]store.ResearchPage)
-	// Chose hears as the run ends which sentence was said to answer each question,
-	// and which tools were asked and whose sentence was the answer, for the app to
-	// keep, see store.Choice. nil keeps none.
+	// Chose hears as the run ends which of the questions the story raised were asked,
+	// which sentence was said to answer each, and which tools were asked and whose
+	// sentence was the answer, for the app to keep, see store.Choice. nil keeps none.
 	Chose func([]store.Choice)
 	// Graded is how near the user said sentences come to the question about, by
 	// their IDs, see store.Press. nil for nothing said.
@@ -1114,6 +1117,7 @@ func clone(res store.Research) store.Research {
 		out.Questions[i].Beside = slices.Clone(out.Questions[i].Beside)
 		out.Questions[i].Subject = slices.Clone(out.Questions[i].Subject)
 	}
+	out.Passed = slices.Clone(res.Passed)
 	out.Trail = slices.Clone(res.Trail)
 	out.NewsPages = slices.Clone(res.NewsPages)
 	out.Ran = slices.Clone(res.Ran)
