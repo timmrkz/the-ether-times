@@ -243,6 +243,12 @@ try {
   await page.mouse.move(700, 300);
   await page.mouse.move(4, 120);
   await ring.click();
+  // The row is lit under the pointer as one, with no box round its words,
+  // which the user found on 29 December 2026.
+  const doing = panel.getByRole("button", { name: /^Judging/ });
+  await doing.hover();
+  const lit = await doing.evaluate((b) => [b, b.closest("li")].map((e) => getComputedStyle(e).backgroundColor));
+  expect(lit[0] === "rgba(0, 0, 0, 0)" && lit[1] !== lit[0], `under the pointer the words and their row are drawn on ${lit}`);
   await panel.getByText("Judging", { exact: true }).click();
   await panel.waitFor({ state: "detached" });
   await page.locator(".today .bar .acts").waitFor();

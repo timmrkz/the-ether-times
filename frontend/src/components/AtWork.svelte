@@ -59,7 +59,7 @@
   {@const headline = rowOf(today.now, w.story)?.headline}
   <li>
     <span class="ring"><Mark done={false} busy={w.waits === 0} label="" bare place={w.waits} fraction={w.fraction} /></span>
-    <button class="what" data-log="Go to the work" onclick={() => go(w)}>
+    <button class="item what" data-log="Go to the work" onclick={() => go(w)}>
       <span class="says">{w.says}</span>
       {#if headline}<span class="why headline">{headline}</span>{/if}
       {#if w.why}<span class="why">{w.why}</span>{/if}
@@ -194,6 +194,12 @@
     box-shadow: none;
     text-align: left;
     font-weight: 400;
+  }
+
+  /* The whole row is lit, its square too, so the words draw no box of
+     their own in it. */
+  .what:hover:not(:disabled) {
+    background: none;
   }
 
   .says,
