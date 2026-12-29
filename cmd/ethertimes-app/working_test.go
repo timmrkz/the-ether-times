@@ -117,6 +117,28 @@ func TestTheWindowIsToldWhatTheAppWorksOn(t *testing.T) {
 	}
 }
 
+// A research behind others says how long it worked, not since when it stood
+// in line, while it runs and once it ended.
+func TestAWaitInLineIsNoWork(t *testing.T) {
+	t.Parallel()
+	var a atWork
+	began := time.Date(2026, 12, 29, 17, 0, 0, 0, time.UTC)
+	now := began
+	ctx := trace.NewRecorder(func() time.Time { return now }, a.heard).On(context.Background())
+	at, run := trace.Start(ctx, "research", trace.Word("story", "s1"), trace.Word("by", "app"))
+	_, line := trace.Start(at, inLine)
+	now = began.Add(26 * time.Minute)
+	line.End(nil)
+	if got := a.now().Now; len(got) != 1 || !got[0].Began.Equal(now) || got[0].By != "app" {
+		t.Errorf("as its turn comes the research is %+v, want it begun at %s by the app", got, now)
+	}
+	now = began.Add(30 * time.Minute)
+	run.End(nil)
+	if got := a.now().Before; len(got) != 1 || got[0].Took != (4*time.Minute).Milliseconds() {
+		t.Errorf("the research that ended is %+v, want 4 minutes of work", got)
+	}
+}
+
 // What the app worked on before is kept by its name, so a morning of
 // research leaves the one Collect before it.
 func TestManyRunsOfOneKindLeaveTheOthers(t *testing.T) {

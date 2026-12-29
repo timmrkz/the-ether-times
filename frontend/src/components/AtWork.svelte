@@ -5,6 +5,9 @@
   // chose on 29 December 2026. On the rail there is no room for it, and the
   // dot on the page's icon pulses instead. The pointer that comes for the
   // dot opens the sidebar, so the ring is there by the time it is reached.
+  // Work can be over before the user looks, so while the pointer is on the row
+  // of a page that worked since the app opened, a faint ring stands still
+  // there and opens the same panel.
   // The sidebar stays open while the panel is, holds.
   import { untrack } from "svelte";
   import { Popover } from "bits-ui";
@@ -58,7 +61,8 @@
     <span class="ring"><Mark done={false} busy={w.waits === 0} label="" bare place={w.waits} fraction={w.fraction} /></span>
     <button class="what" data-log="Go to the work" onclick={() => go(w)}>
       <span class="says">{w.says}</span>
-      <span class="why" class:headline={!!headline}>{headline ?? w.why}</span>
+      {#if headline}<span class="why headline">{headline}</span>{/if}
+      {#if w.why}<span class="why">{w.why}</span>{/if}
     </button>
     {#if w.began > 0}<span class="num since">{long(working.clock - w.began)}</span>{/if}
     <span class="end">
@@ -69,12 +73,13 @@
 
 <!-- The ring stays while the panel hangs on it, so work that ends does not
      take away what the user is reading. -->
-{#if ring || open}
+{#if ring || open || ran.length > 0}
   <Popover.Root bind:open>
     <Popover.Trigger>
       {#snippet child({ props })}
-        <button {...props} class="quiet at-work" aria-label="{label}, at work" data-log="{label}, at work">
-          <Mark done={false} busy={!!ring?.busy} label="" bare count={ring && !ring.waits ? ring.count : 0} place={ring?.waits ? Math.max(ring.count, 1) : 0} fraction={ring?.fraction ?? -1} />
+        <button {...props} class="quiet at-work" class:idle={!ring && !open} aria-label={ring ? `${label}, at work` : `${label}, worked before`} data-log="{label}, at work">
+          {#if !ring}<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7.35" /></svg>{:else}
+          <Mark done={false} busy={!!ring?.busy} label="" bare count={ring && !ring.waits ? ring.count : 0} place={ring?.waits ? Math.max(ring.count, 1) : 0} fraction={ring?.fraction ?? -1} />{/if}
         </button>
       {/snippet}
     </Popover.Trigger>
@@ -121,6 +126,12 @@
     place-items: center;
     width: var(--control-h);
     padding: 0;
+  }
+
+  circle {
+    fill: none;
+    stroke: var(--faint);
+    stroke-width: 1.3;
   }
 
   .works {

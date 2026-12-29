@@ -417,18 +417,18 @@ const atWork = location.search.includes("atwork");
 let works: any = {
   now: atWork
     ? [
-        { id: "1", name: "research", story: "s2", began: ago(150) },
-        { id: "2", name: "research", story: "s3", began: ago(40) },
-        { id: "3", name: "research", story: "s4", began: ago(30) },
-        { id: "4", name: "check the user's words", story: "s1", began: ago(2) },
-        { id: "5", name: "load the language model", story: "", began: ago(3) },
+        { id: "1", name: "research", story: "s2", by: "press", began: ago(150) },
+        { id: "2", name: "research", story: "s3", by: "app", began: ago(40) },
+        { id: "3", name: "research", story: "s4", by: "taken in", began: ago(30) },
+        { id: "4", name: "check the user's words", story: "s1", by: "", began: ago(2) },
+        { id: "5", name: "load the language model", story: "", by: "", began: ago(3) },
       ]
     : [],
   before: atWork || location.search.includes("afterfind")
     ? [
-        { id: "a", name: "collect", story: "", began: ago(900), took: 184000, outcome: "done" },
-        { id: "b", name: "find sources", story: "", began: ago(4000), took: 241000, outcome: "stopped" },
-        { id: "c", name: "load the language model", story: "", began: ago(5000), took: 6000, outcome: "done" },
+        { id: "a", name: "collect", story: "", by: "", began: ago(900), took: 184000, outcome: "done" },
+        { id: "b", name: "find sources", story: "", by: "", began: ago(4000), took: 241000, outcome: "stopped" },
+        { id: "c", name: "load the language model", story: "", by: "", began: ago(5000), took: 6000, outcome: "done" },
       ]
     : [],
 };

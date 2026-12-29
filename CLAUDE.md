@@ -528,7 +528,8 @@ messages, pull request text, code comments and chat replies.
   Every page shows its own, as the user chose the same day: the dot on its
   icon pulses in the rail, and in the open sidebar a ring stands at the
   right end of its row, which a click opens, `AtWork.svelte`, on what runs
-  there, why, for how long, how to stop it and what ran before. A model
+  there, why, for how long, how to stop it and what ran before. At rest that
+  ring stands still, faint, under the pointer alone. A model
   loading shows on Settings, and finding sources on Sources.
   Only what nobody could notice is left out, like one question to GitHub.
 - **What the app can do by itself, it does, once asked.** Collect on

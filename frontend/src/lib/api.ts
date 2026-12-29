@@ -1107,6 +1107,8 @@ export interface Working {
   id: string;
   name: string;
   story: string;
+  // Who started the research of it, "" for any other run.
+  by: string;
   began: string;
 }
 

@@ -117,13 +117,16 @@ told late would show work that is over for good.
 
 Left out on purpose, since it is no work for the Mac: asking GitHub for a
 newer build, and asking Ghost what became of a brief. Both are one small
-question. A download and a build made here have their dot already.
+question. So are the links of the brief, asked for once each before it goes
+out. A download and a build made here have their dot already.
 
 How it looks, the user picked the same day, from four mockups: every page
 shows its own work, "basically A, but for every page separately". In the
 open sidebar a ring stands at the end of the page's row, and a click on it
 opens a panel with what runs, what waits, how to stop it and what ran
-before, kept in memory since the app opened. On the rail the dot pulses as
+before, kept in memory since the app opened. Work can be over before the
+user looks, so a page that worked keeps a still ring under the pointer. A
+wait in line counts as no work, as on Performance. On the rail the dot pulses as
 it did. Sources shows a run of Find after a Collect as one that was pressed,
 which takes back the choice of 17 December that only Today pulses for a
 Collect. `findShows`, `pulses` and `settingsDot` went, since one list
@@ -136,7 +139,8 @@ a state that forgets a run cannot hide it.
 
 ## What follows
 
-- The speech model's load is timed, so it shows, and Performance has it.
+- The speech model's load, sending the brief and posting its threads are
+  timed, so they show, and Performance has them.
 - Work started without `startTimed` that asks no model is still unseen. The
   review skill makes that a must fix, and no test can.
 - It would be wrong if runs began to nest, one run started inside another

@@ -31,6 +31,8 @@ var (
 	jobFindSources = job{"find sources"}
 	jobDictate     = job{"dictate"}
 	jobLaboratory  = job{"laboratory"}
+	jobPublish     = job{"publish"}
+	jobPost        = job{"post the brief"}
 )
 
 // Working is a run at work now.
@@ -39,8 +41,12 @@ type Working struct {
 	// its name in the timings.
 	ID   string `json:"id"`
 	Name string `json:"name"`
-	// Story is the story it works on, "" for none.
-	Story string    `json:"story"`
+	// Story is the story it works on, "" for none, and By who started the
+	// research of it, see workAs.by.
+	Story string `json:"story"`
+	By    string `json:"by"`
+	// Began is moved on by what the run waited in line, so the time since
+	// is the time it worked, as Performance has it.
 	Began time.Time `json:"began"`
 }
 
@@ -60,10 +66,9 @@ type Works struct {
 	Before []Worked  `json:"before"`
 }
 
-// worksKept is how many ended runs of one name are kept, as many as a panel
-// of the sidebar shows, see shownBefore in frontend/src/lib/working.ts. It
-// counts by name, so twenty researches leave the one Collect before them.
-const worksKept = 4
+// worksKept is how many ended runs of one name are kept. It counts by name,
+// so twenty researches leave the one Collect before them.
+const worksKept = 2
 
 // atWork is what the app works on, now and before.
 type atWork struct {
@@ -79,25 +84,43 @@ type atWork struct {
 // theWork is what this start of the app works on, as theTimes hears it.
 var theWork atWork
 
-// heard takes in a span: a run that begins or ends, and no step of one.
+// inLine is the step of a run that waits its turn, see turn.takeBehind.
+const inLine = "wait in line"
+
+// heard takes in a span: a run that begins or ends, and of its steps only
+// that it waited in line.
 func (a *atWork) heard(e trace.Told) {
-	if e.In != "" {
+	if e.In != "" && e.Name != inLine {
 		return
 	}
 	a.telling.Lock()
 	defer a.telling.Unlock()
 	a.mu.Lock()
-	w := Working{ID: e.ID, Name: e.Name, Began: e.Began}
+	w := Working{ID: e.Run, Name: e.Name, Began: e.Began}
 	for _, f := range e.Fields {
-		if id, ok := f.Value.(string); ok && f.Key == "story" {
-			w.Story = id
+		word, _ := f.Value.(string)
+		switch f.Key {
+		case "story":
+			w.Story = word
+		case "by":
+			w.By = word
 		}
 	}
-	a.runs.Now = slices.DeleteFunc(a.runs.Now, func(w Working) bool { return w.ID == e.ID })
-	if e.Outcome == trace.Running {
+	at := slices.IndexFunc(a.runs.Now, func(w Working) bool { return w.ID == e.Run })
+	switch {
+	case e.In != "":
+		if at >= 0 {
+			a.runs.Now[at].Began = a.runs.Now[at].Began.Add(e.Took)
+		}
+	case e.Outcome == trace.Running:
 		a.runs.Now = append(a.runs.Now, w)
-	} else {
-		a.runs.Before = slices.Insert(a.runs.Before, 0, Worked{Working: w, Took: e.Took.Milliseconds(), Outcome: e.Outcome})
+	default:
+		if at >= 0 {
+			w.Began = a.runs.Now[at].Began
+			a.runs.Now = slices.Delete(a.runs.Now, at, at+1)
+		}
+		worked := e.Began.Add(e.Took).Sub(w.Began)
+		a.runs.Before = slices.Insert(a.runs.Before, 0, Worked{Working: w, Took: worked.Milliseconds(), Outcome: e.Outcome})
 		same := 0
 		a.runs.Before = slices.DeleteFunc(a.runs.Before, func(w Worked) bool {
 			if w.Name == e.Name {

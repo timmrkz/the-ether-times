@@ -3,7 +3,7 @@ import { collectView } from "./collecting";
 import { findView } from "./finding";
 import { atWork, before, inHand, long, ringOf, runSaid, runsSaid, type InHand } from "./working";
 
-const run = (name: string, story = "", id = name + story) => ({ id, name, story, began: "2026-12-29T17:00:00Z" });
+const run = (name: string, story = "", id = name + story) => ({ id, name, story, by: name === "research" ? "app" : "", began: "2026-12-29T17:00:00Z" });
 const rest: InHand = {
   runs: [],
   collecting: null,
@@ -53,12 +53,20 @@ describe("what the app works on", () => {
       line: { ids: ["d", "e"], left: "9 min" },
       runs: [run("research", "a"), run("research", "b"), run("polish", "c"), run("research", "d"), run("research", "e")],
     });
+    expect(works[0].why).toBe("The app took it into the brief.");
     expect(works.map((w) => [w.says, w.story, w.waits, w.stop])).toEqual([
       ["Researching", "a", 0, "research"],
       ["Stopping", "b", 0, ""],
       ["Polishing", "c", 0, "draft"],
       ["2 stories wait for research", "", 2, ""],
     ]);
+  });
+
+  // Svelte draws no list with a key in it twice, and work nobody foresaw must
+  // not take the panel away.
+  it("tells every piece of work apart, two on one story too", () => {
+    const keys = hand({ runs: [run("research", "a"), run("write", "a"), run("research", "a", "again")] }).map((w) => w.key);
+    expect(new Set(keys).size).toBe(3);
   });
 
   it("shows a model on its way on Settings, and not one that failed or was stopped", () => {
@@ -84,10 +92,10 @@ describe("the ring of a page", () => {
 });
 
 describe("what ran before", () => {
-  it("is the page's own, the latest first, four at most", () => {
+  it("is the page's own, the latest first, six at most", () => {
     const ended = (name: string, id: string) => ({ ...run(name, "", id), took: 1000, outcome: "done" as const });
-    const works = { now: [], before: [ended("research", "1"), ended("find sources", "2"), ...["3", "4", "5", "6"].map((id) => ended("write", id))] };
-    expect(before(works, "today").map((w) => w.id)).toEqual(["1", "3", "4", "5"]);
+    const works = { now: [], before: [ended("research", "1"), ended("find sources", "2"), ...["3", "4", "5", "6", "7", "8"].map((id) => ended("write", id))] };
+    expect(before(works, "today").map((w) => w.id)).toEqual(["1", "3", "4", "5", "6", "7"]);
     expect(before(works, "sources").map((w) => w.id)).toEqual(["2"]);
   });
   it("says how long in the largest unit that fits", () => {

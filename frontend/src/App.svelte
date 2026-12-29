@@ -685,15 +685,27 @@
   }
 
   /* A page's row, and over its end the ring of what the app works on
-     there, for which the row leaves room while it is there. */
+     there, for which the row leaves room. */
   .item {
     position: relative;
     display: flex;
     flex-direction: column;
   }
 
-  .item:has(.ring > :global(*)) .nav {
+  /* The build stands clear of the ring whether it is there or not, so it
+     never moves as a check begins. */
+  .item .nav {
     padding-right: calc(var(--control-h) + 4px);
+  }
+
+  aside:not(.open) .nav {
+    padding-right: 9px;
+  }
+
+  /* A page that is done shows its still ring only under the hand or the
+     keyboard. */
+  .item:not(:hover, :focus-within) :global(.at-work.idle) {
+    opacity: 0;
   }
 
   aside:not(.open) .ring,

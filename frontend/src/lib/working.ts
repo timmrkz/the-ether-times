@@ -37,6 +37,8 @@ export const runsSaid: Record<string, RunSaid> = {
   "load the language model": { page: "settings", says: "Loading the language model", why: "As the app opens or the model changes." },
   "load the speech model": { page: "settings", says: "Loading the speech model", why: "So Dictate hears at once." },
   "open the app": { page: "today", says: "Opening", why: "The app starts." },
+  publish: { page: "today", says: "Sending the brief", why: "You pressed Publish or Send a test." },
+  "post the brief": { page: "today", says: "Posting the brief", why: "On the social networks, a post at a time." },
   ask: { page: "today", says: "Asking the language model", why: "Outside of any other work." },
 };
 
@@ -52,8 +54,8 @@ export type Work = {
   page: WorkPage;
   says: string;
   why: string;
-  // The story it works on, "" for none, whose headline then stands in place
-  // of why.
+  // The story it works on, "" for none, whose headline then stands over
+  // why.
   story: string;
   // When it began, 0 while nobody said.
   began: number;
@@ -87,6 +89,14 @@ export type InHand = {
   updating: { head: string; more: string } | null;
 };
 
+// Why a story is researched, by who started it, see workAs.by in Go.
+const researchedBy: Record<string, string> = {
+  press: "You pressed Research.",
+  "taken in": "You took it into the brief.",
+  app: "The app took it into the brief.",
+  relaunch: "Goes on after the relaunch.",
+};
+
 const collects = ["collect", "work on the stories"];
 const onStories = ["research", "write", "polish"];
 
@@ -95,10 +105,8 @@ const onStories = ["research", "write", "polish"];
 // from the state its button is drawn from. Every other run is one Go told
 // of, and so is one those states do not know of.
 export function inHand(h: InHand): Work[] {
-  const began = (names: readonly string[], story = "") => {
-    const w = h.runs.find((r) => names.includes(r.name) && (!story || r.story === story));
-    return w ? Date.parse(w.began) || 0 : 0;
-  };
+  const runOf = (names: readonly string[], story = "") => h.runs.find((r) => names.includes(r.name) && (!story || r.story === story));
+  const began = (names: readonly string[], story = "") => Date.parse(runOf(names, story)?.began ?? "") || 0;
   const work = (key: string, said: RunSaid, more: Partial<Work> = {}): Work => ({ key, story: "", began: 0, fraction: -1, waits: 0, stop: "", ...said, ...more });
   const out: Work[] = [];
   const told = new Set<string>();
@@ -112,7 +120,8 @@ export function inHand(h: InHand): Work[] {
     // Polish is a Write to the window, and its run says which it is.
     const said = runsSaid[h.runs.some((r) => r.name === "polish" && r.story === s.id) ? "polish" : s.run];
     const says = s.stopping ? "Stopping" : s.drafting ? runsSaid.write.says : said.says;
-    out.push(work(`story ${s.id}`, { ...said, says }, { story: s.id, began: began(onStories, s.id), fraction: s.fraction, stop: s.stopping ? "" : s.run === "research" ? "research" : "draft" }));
+    const why = researchedBy[runOf(["research"], s.id)?.by ?? ""] ?? said.why;
+    out.push(work(`story ${s.id}`, { ...said, says, why }, { story: s.id, began: began(onStories, s.id), fraction: s.fraction, stop: s.stopping ? "" : s.run === "research" ? "research" : "draft" }));
   }
   if (h.line.ids.length > 0) {
     const n = h.line.ids.length;
@@ -138,7 +147,7 @@ export function inHand(h: InHand): Work[] {
   const ofStory = new Set([...h.stories.map((s) => s.id), ...h.line.ids]);
   for (const r of h.runs) {
     if (told.has(r.name) || (onStories.includes(r.name) && ofStory.has(r.story))) continue;
-    out.push(work(onStories.includes(r.name) ? `story ${r.story}` : r.id, runSaid(r), { story: r.story, began: Date.parse(r.began) || 0 }));
+    out.push(work(`run ${r.id}`, runSaid(r), { story: r.story, began: Date.parse(r.began) || 0 }));
   }
   return out;
 }
@@ -158,9 +167,10 @@ export function ringOf(works: readonly Work[]): RingSaid | null {
 // Whether a page has work at work, which its dot in the rail pulses for.
 export const atWork = (works: readonly Work[]): boolean => works.some((w) => w.waits === 0);
 
-// How many runs that ended a page's panel shows, as many as Go keeps of one
-// kind, see worksKept.
-const shownBefore = 4;
+// How many runs that ended a page's panel shows, of which Go keeps the last
+// two of a kind, see worksKept, so the checks of words, the most of them,
+// leave room for the rest.
+const shownBefore = 6;
 
 // The runs of a page that ended since the app opened, the latest first.
 export const before = (works: Works, page: WorkPage): Worked[] => works.before.filter((w) => runSaid(w).page === page).slice(0, shownBefore);

@@ -237,6 +237,15 @@ try {
   expect(await ring.isVisible(), "the sidebar closed under its panel");
   await page.keyboard.press("Escape");
   await panel.waitFor({ state: "detached" });
+  // A row of the panel goes to its page, and closes it.
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Sources", exact: true }).click();
+  await page.mouse.move(700, 300);
+  await page.mouse.move(4, 120);
+  await ring.click();
+  await panel.getByText("Judging", { exact: true }).click();
+  await panel.waitFor({ state: "detached" });
+  await page.locator(".today .bar .acts").waitFor();
   await page.mouse.move(700, 300);
   await ring.waitFor({ state: "hidden" });
   await fetch(new URL("/model/release", url), { method: "POST" });
@@ -4087,7 +4096,7 @@ try {
     await find.waitFor();
     expect((await page.getByRole("button", { name: "Collect", exact: true }).count()) === 0, `Collect is still on ${tab} of Sources`);
   }
-  // The Collects of this walk each ran Find' batch after them,
+  // The Collects of this walk each ran Find's batch after them,
   // which Suggested says, so Tim knows the line is not his press.
   const batchLine = await page.evaluate(() => document.querySelector('[aria-label="Sources"] .run-line .status')?.textContent.trim() ?? "");
   expect(/after Collect at \d\d:\d\d/.test(batchLine), `before a press, Suggested says ${JSON.stringify(batchLine)}, want the batch after Collect`);
