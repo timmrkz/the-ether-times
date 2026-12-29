@@ -23,7 +23,7 @@ import (
 // kind of question to another is what tires.
 //
 // A press is a line of the decision log, store.Press. The two ends settle the
-// pair for good and stand over whatever the app chose, see choices. Each takes
+// pair for good and stand over whatever the app chose, see Choices. Each takes
 // effect at once on a story whose brief has not gone out, see settle.
 
 // Kinds is the kinds of choice the page has a tab for, in their order.
@@ -518,11 +518,14 @@ func (m *Memory) sayStories(before store.Pressed, p store.Press) (was store.Said
 	return was, err
 }
 
-// choices is what was chosen for brief with what the user pressed over it: what
+// Briefs is every brief, the oldest first, see store.Briefs.
+func (m *Memory) Briefs() ([]string, error) { return m.Store.Briefs() }
+
+// Choices is what was chosen for brief with what the user pressed over it: what
 // they say answers, goes on or belongs is the one chosen, by them, and what they
 // say does not is chosen no more. Whoever learns from a choice, or goes by it,
-// reads it here.
-func (m *Memory) choices(brief string) ([]store.Choice, error) {
+// reads it here. A tool whose sentence they say is wrong gave no answer either.
+func (m *Memory) Choices(brief string) ([]store.Choice, error) {
 	chosen, err := m.Store.Choices(brief)
 	if err != nil {
 		return nil, err
@@ -531,8 +534,17 @@ func (m *Memory) choices(brief string) ([]store.Choice, error) {
 	if err != nil || len(graded) == 0 {
 		return chosen, err
 	}
+	refused := map[string]bool{}
 	for i := range chosen {
 		chosen[i] = pressedOver(chosen[i], graded)
+		if c := chosen[i]; c.Kind == store.ChoiceAnswers {
+			refused[c.About] = c.By == store.ChosenByUser && c.Best == 0
+		}
+	}
+	for i := range chosen {
+		if c := &chosen[i]; c.Kind == store.ChoiceAsks && refused[c.About] {
+			c.Best, c.By = 0, store.ChosenByUser
+		}
 	}
 	return chosen, nil
 }

@@ -134,9 +134,7 @@ func (r Run) answered(ctx context.Context, st *state, c *Counts, q store.Questio
 		return false
 	}
 	choice.Best, choice.Sure, choice.At = pick+1, sure, r.now()
-	if r.Chose != nil {
-		r.Chose(choice)
-	}
+	st.chose = append(st.chose, choice)
 	c.Held++
 	now := st.question(q.ID)
 	now.Held = held
@@ -151,6 +149,7 @@ func (r Run) answered(ctx context.Context, st *state, c *Counts, q store.Questio
 	if now.State != store.QuestionAnswered {
 		c.Again++
 	}
+	st.toolAnswered(q.Text, of[pick].words)
 	now.Best, now.Sure, now.Day = st.answeredBy(q.ID, of[pick].again), sure, st.published(of[pick].page)
 	return true
 }
@@ -206,7 +205,7 @@ func (r Run) closest(ctx context.Context, st *state, q store.Question, all []aga
 			}
 		}
 	}
-	best := byWords(all, q.Text, answersRead)
+	best := byWords(all, q.Text, answersRead, func(p again) bool { return st.led[p.page].Why == FromTool })
 	texts := make([]string, 0, len(best)+1)
 	texts = append(texts, stories.PagesThatAnswer(oneLine(st.headline, 120)+". "+oneLine(q.Text, 300)))
 	for _, f := range best {
@@ -252,9 +251,10 @@ func spreadOf(all []found, hint int) func(found) float64 {
 }
 
 // byWords is the most of all that share the rarest words with question, the best
-// first, none that shares no word with it. Its second hint is the share of the
+// first, none that shares no word with it but one that always counts, as what a
+// tool said to this very question does. Its second hint is the share of the
 // question's words it has, each counted by how rare it is.
-func byWords(all []again, question string, most int) []found {
+func byWords(all []again, question string, most int, always func(again) bool) []found {
 	in := map[string]int{}
 	terms := make([]map[string]bool, len(all))
 	for i, p := range all {
@@ -281,8 +281,8 @@ func byWords(all []again, question string, most int) []found {
 				worth += rare
 			}
 		}
-		if worth > 0 {
-			out = append(out, found{p, []float64{0, worth / whole, 0}})
+		if worth > 0 || always(p) {
+			out = append(out, found{p, []float64{0, worth / max(whole, 1e-9), 0}})
 		}
 	}
 	slices.SortStableFunc(out, func(a, b found) int { return cmp.Compare(b.hints[1], a.hints[1]) })

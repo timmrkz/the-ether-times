@@ -1,0 +1,306 @@
+package research
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"ethertimes/internal/sources/data"
+	"ethertimes/internal/store"
+)
+
+const (
+	metricVolume = "Weekly volume on Metric: $2.1 billion in the 7 days to 14 December 2026."
+	metricPage   = "https://defillama.com/protocol/metric"
+)
+
+// lookups is a box of three tools for two names, and what was asked of them.
+func lookups(t *testing.T, volume data.Answer) (box *Toolbox, points func(context.Context, []string) ([][]float32, error), asked func() []string) {
+	t.Helper()
+	names, err := data.ReadNames([]byte(`{"chains":{"arbitrum":{"name":"Arbitrum One","name_short":"Arbitrum","deployment":"PROD"}}}`),
+		[]byte(`{"protocols":[{"name":"Metric","category":"Dexs","tvl":36000000}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := make(chan string, 20)
+	tool := func(name, answers, of string, gives data.Answer) data.Tool {
+		return data.Tool{Name: name, Answers: answers, Of: of, Ask: func(_ context.Context, q data.Question) data.Answer {
+			calls <- name + " of " + q.About.Key
+			return gives
+		}}
+	}
+	box = &Toolbox{Names: names, Embed: near, Tools: []data.Tool{
+		tool("trades", "How much volume an app had.", data.App, volume),
+		tool("fees", "How much an app took in fees.", data.App, data.Answer{Outcome: data.Nothing}),
+		tool("chain fees", "How much a chain took in fees.", data.Chain, data.Answer{Outcome: data.Nothing}),
+	}}
+	return box, near, func() []string {
+		var got []string
+		for {
+			select {
+			case c := <-calls:
+				got = append(got, c)
+			default:
+				slices.Sort(got)
+				return got
+			}
+		}
+	}
+}
+
+// near stands in for the embedding model: a text lies near another where both
+// speak of volume, or both of fees.
+func near(_ context.Context, texts []string) ([][]float32, error) {
+	var out [][]float32
+	for _, text := range texts {
+		p := []float32{0, 0, 1}
+		switch {
+		case strings.Contains(text, "volume"):
+			p = []float32{1, 0, 0}
+		case strings.Contains(text, "fees"):
+			p = []float32{0, 1, 0}
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+func said(text, url string) data.Answer {
+	return data.Answer{Outcome: data.Said, Says: []data.Sentence{{Text: text, URL: url, By: "DefiLlama", Day: time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)}}}
+}
+
+// News of a post, with no number of a dashboard in it, has a question left open
+// looked up: the tool that can answer it is asked, about the app the question
+// names, before the web is. Its sentence is the answer, with its page, and which
+// tool it was is a choice the app learns from.
+func TestAnyStorysOpenQuestionIsLookedUp(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	box, points, asked := lookups(t, said(metricVolume, metricPage))
+	m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"nothing"}` },
+		again: func(user string) string {
+			if strings.Contains(user, metricVolume) {
+				return metricVolume
+			}
+			return ""
+		}}
+	var chose []store.Choice
+	sought := false
+	run := Run{Model: m.ask, Read: pages{}.read, Embed: points, Tools: box, Chose: func(c []store.Choice) { chose = c },
+		Seek: func(_ context.Context, _ store.Research, open []store.Question, _ func(string) bool) []store.Lead {
+			sought = sought || slices.ContainsFunc(open, func(q store.Question) bool { return q.ID == 1 })
+			return nil
+		}}
+	s.Research = &store.Research{Runs: 1, Questions: []store.Question{{ID: 1, Text: "How much volume does Metric have?", Own: true, State: store.QuestionOpen}}}
+	res, _, err := run.Research(t.Context(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := asked(); !slices.Equal(got, []string{"trades of metric"}) {
+		t.Errorf("the tools asked are %q", got)
+	}
+	if q := res.Questions[0]; q.State != store.QuestionAnswered || sought || len(res.Facts) != 1 || res.Facts[0].Quote != metricVolume || res.Facts[0].Page != clean(metricPage) {
+		t.Errorf("the question is %+v with the facts %+v, the web asked %v", q, res.Facts, sought)
+	}
+	chose = slices.DeleteFunc(chose, func(c store.Choice) bool { return c.Kind == store.ChoiceAnswers })
+	if len(chose) != 1 || chose[0].Kind != store.ChoiceAsks || chose[0].About != store.AskedOf(s.ID, 1) || chose[0].Best != 1 || !slices.Equal(chose[0].Of, []string{"trades | metric"}) {
+		t.Errorf("the choice kept is %+v", chose)
+	}
+}
+
+// Whom a tool is asked about is what the question names, or what the headline
+// does. A question no tool is near to asks none, and one that could not be read
+// is no answer and teaches nothing.
+func TestAToolIsAskedOnlyWhatItMayKnow(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		headline, question string
+		gives              data.Answer
+		asked              string
+		told, choices      int
+	}{
+		"named by the question":  {"News of a pool", "How much volume had Metric?", said(metricVolume, metricPage), "trades of metric", 1, 1},
+		"named by the headline":  {"Metric opens a pool", "How much volume did it have?", said(metricVolume, metricPage), "trades of metric", 1, 1},
+		"names nobody":           {"News of a pool", "How much volume did it have?", said(metricVolume, metricPage), "", 0, 0},
+		"nothing the tools know": {"Metric opens a pool", "Who runs Metric?", said(metricVolume, metricPage), "", 0, 0},
+		"not read":               {"Metric opens a pool", "How much volume did it have?", data.Answer{Outcome: data.NotRead, Why: "busy"}, "trades of metric", 0, 0},
+		"nothing there":          {"Metric opens a pool", "How much volume did it have?", data.Answer{Outcome: data.Nothing}, "trades of metric", 0, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			box, points, asked := lookups(t, c.gives)
+			st := newState(&store.Research{}, store.Story{ID: "s", Headline: c.headline}, nil, nil, nil)
+			run := Run{Embed: points, Tools: box}
+			told := run.askTools(t.Context(), st, c.question, 4)
+			if got := strings.Join(asked(), ", "); len(told) != c.told || got != c.asked || len(st.chosen("s")) != c.choices {
+				t.Errorf("asked %q, told %+v, chose %+v", got, told, st.chosen("s"))
+			}
+			// Asked once more, no tool is.
+			if run.askTools(t.Context(), st, c.question, 4); len(asked()) > 0 {
+				t.Error("a tool was asked twice in one run")
+			}
+		})
+	}
+}
+
+// Without the embedding model nobody is asked, and research goes on.
+func TestWithoutTheEmbeddingModelNoToolIsAsked(t *testing.T) {
+	t.Parallel()
+	box, _, asked := lookups(t, said(metricVolume, metricPage))
+	box.Tools[2].Explains = true
+	st := newState(&store.Research{}, store.Story{ID: "s", Headline: "Arbitrum pays more fees than ever"}, nil, nil, nil)
+	st.askReason()
+	run := Run{Tools: box}
+	if told := run.askTools(t.Context(), st, "How much volume did it have?", 4); len(told)+run.lookUpWhy(t.Context(), st) > 0 || len(asked()) > 0 {
+		t.Error("a tool was asked")
+	}
+}
+
+// A fault in a tool ends neither the app nor the research: it was not read.
+func TestAFaultInAToolIsNoAnswer(t *testing.T) {
+	t.Parallel()
+	box, points, _ := lookups(t, data.Answer{})
+	box.Tools[0].Ask = func(context.Context, data.Question) data.Answer { panic("it broke") }
+	st := newState(&store.Research{}, store.Story{ID: "s", Headline: "Metric opens a pool"}, nil, nil, nil)
+	run := Run{Embed: points, Tools: box}
+	if told := run.askTools(t.Context(), st, "How much volume did it have?", 4); len(told) > 0 || st.tools.gave["trades | metric"].Outcome != data.NotRead {
+		t.Errorf("told %+v of %+v", told, st.tools.gave)
+	}
+}
+
+// A tool whose sentences were hardly ever the answer is asked no more, though it
+// lies as near to the question as one whose were, and choices of another way of
+// counting teach nothing.
+func TestTheAppLearnsWhichToolAnswers(t *testing.T) {
+	t.Parallel()
+	var chosen []store.Choice
+	for i := range 60 {
+		chosen = append(chosen, store.Choice{Kind: store.ChoiceAsks, Way: asksWay, Of: []string{"good | a", "bad | a"}, Hints: [][]float64{{1, 0}, {1, 0}}, Best: 1},
+			store.Choice{Kind: store.ChoiceAsks, Way: asksWay + 1, Of: []string{"bad | a"}, Hints: [][]float64{{1, 0}}, Best: 1},
+			store.Choice{Kind: store.ChoiceEvent, Way: asksWay, Of: []string{"x"}, Hints: [][]float64{{float64(i)}}})
+	}
+	a := AsksOf(chosen)
+	chance := func(tool string) float64 { return a.chance([]float64{1, a.record(tool)}) }
+	if chance("good") <= chance("new") || chance("new") <= chance("bad") {
+		t.Errorf("the chances are good %.2f, new %.2f, bad %.2f", chance("good"), chance("new"), chance("bad"))
+	}
+	if none := AsksOf(nil); none.record("good") != 0 || none.chance([]float64{1, 0}) != asksStart.Weights.Chance([]float64{1, 0}) {
+		t.Error("with nothing learned it does not start where it was fitted")
+	}
+}
+
+// A tool that lies near to every question is no better for one of them: what
+// counts is how much nearer this question is than those before.
+func TestAToolNearToEveryQuestionIsNotTheAnswer(t *testing.T) {
+	t.Parallel()
+	box, _, asked := lookups(t, said(metricVolume, metricPage))
+	points := func(_ context.Context, texts []string) ([][]float32, error) {
+		var out [][]float32
+		for _, text := range texts {
+			switch {
+			case strings.Contains(text, "How much an app took in fees."):
+				out = append(out, []float32{1, 0, 0})
+			case strings.Contains(text, "How much volume an app had."):
+				out = append(out, []float32{0, 1, 0})
+			case strings.Contains(text, "volume"):
+				out = append(out, []float32{0.7, 0.5, 0})
+			case strings.Contains(text, "earlier"):
+				out = append(out, []float32{0.7, 0.1, 0})
+			default:
+				out = append(out, []float32{0, 0, 1})
+			}
+		}
+		return out, nil
+	}
+	box.Embed = points
+	st := newState(&store.Research{}, store.Story{ID: "s", Headline: "Metric opens a pool"}, nil, nil, nil)
+	learned := &Learned{}
+	for i := range fewestUsual {
+		learned.Questions = append(learned.Questions, fmt.Sprintf("An earlier question, %d?", i))
+	}
+	run := Run{Embed: points, Tools: box, Learned: learned}
+	if told := run.askTools(t.Context(), st, "How much volume did it have?", 4); len(told) != 1 || !slices.Equal(asked(), []string{"trades of metric"}) {
+		t.Errorf("told %+v", told)
+	}
+}
+
+// The questions a story raised are what the next briefs know a usual one by, not
+// what the user's note asks.
+func TestTheQuestionsOfBriefsAreKeptAsUsual(t *testing.T) {
+	t.Parallel()
+	b := store.Brief{ID: "2026-12-10", Stories: []store.Story{{ID: "a", Research: &store.Research{Questions: []store.Question{
+		{ID: 1, Text: "Who runs it?", Own: true}, {ID: 2, Text: "Mine", Note: true}, {ID: 3, Text: "Who runs it?", Own: true},
+	}}}}}
+	if got := learnedOf([]lesson{lessonOf(b)}, lesson{}, day).Questions; !slices.Equal(got, []string{"Who runs it?"}) {
+		t.Errorf("the usual questions are %q", got)
+	}
+}
+
+// Why a story happened is asked of the tools that explain a change, of news of a
+// post as of a number a dashboard gave: what one says is read like a page, and is
+// the reason only once the checks of a reason hold it. What was read behind the
+// story's own number is not asked for again, and news that only names a chain asks
+// nobody who moved it. Who bought half a billion dollars of a fund was looked up
+// only for a finding until 29 December 2026.
+func TestTheToolsSayWhyAStoryHappened(t *testing.T) {
+	t.Parallel()
+	const reason = "Metric: one account made 51 % of the rise of its volume in the week to 14 December 2026."
+	const own, account = "https://news.example/metric", "https://etherscan.io/token/0x1"
+	for _, c := range []struct {
+		name, kind, title string
+		had               map[string]data.Answer
+		asked             []string
+		why               bool
+	}{
+		{"a post", "post", "Metric has more volume than ever", nil, []string{"trades of metric, who"}, true},
+		{"a number of a dashboard", "finding", "Metric up 51 % in weekly volume", nil, []string{"trades of metric, who"}, true},
+		{"what was read already", "finding", "Metric up 51 % in weekly volume", map[string]data.Answer{"who traded | metric": said(reason, account)}, nil, true},
+		{"a chain busier than usual", "post", "Arbitrum pays more fees than ever", nil, []string{"chain fees of arbitrum, who"}, false},
+		{"something on a chain", "post", "A wallet opens on Arbitrum", nil, nil, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			box, points, asked := lookups(t, said(metricVolume, metricPage))
+			trades, fees := box.Tools[0], box.Tools[2]
+			explains := func(like data.Tool, name string, gives data.Answer) data.Tool {
+				ask := like.Ask
+				like.Name, like.Explains = name, true
+				like.Ask = func(ctx context.Context, q data.Question) data.Answer {
+					q.About.Key += ", who"
+					ask(ctx, q)
+					return gives
+				}
+				return like
+			}
+			gives := said(reason, account)
+			if c.had != nil {
+				gives = data.Answer{Outcome: data.Nothing}
+			}
+			box.Tools = append(box.Tools, explains(trades, "who traded", gives), explains(fees, "who paid", data.Answer{Outcome: data.Nothing}))
+			it := store.Item{ID: "a", Kind: c.kind, URL: own, Title: c.title, Text: c.title + ".", At: day}
+			m := &model{plan: noPlan, narrow: keepAll, note: func(string) string { return `{"facts":[],"links":[],"note":"a page"}` },
+				why: func(user string) string {
+					if !strings.Contains(user, reason) {
+						return `{"why":[]}`
+					}
+					return `{"why":[{"quote":"` + reason + `","kind":"reason"}]}`
+				},
+				tied: tiedBy(reason, "one account made 51 % of the rise", "Metric's volume rose because one account made 51 % of the rise.")}
+			run := Run{Model: m.ask, Embed: points, Tools: box, Now: func() time.Time { return day }, Read: pages{own: {Text: it.Text}}.read,
+				Numbers: func(context.Context, store.Item) data.Behind { return data.Behind{Gave: c.had} }}
+			res, _, err := run.Research(t.Context(), store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}, []store.Item{it})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := asked(); !slices.Equal(got, c.asked) {
+				t.Errorf("the tools asked are %q, want %q", got, c.asked)
+			}
+			if why, ok := res.Why(); ok != c.why || ok && (why.Quote != reason || why.Page != account) {
+				t.Errorf("the reason is %+v of the facts %+v", why, res.Facts)
+			}
+		})
+	}
+}

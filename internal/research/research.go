@@ -129,6 +129,9 @@ type Run struct {
 	// open questions by, before its page is opened, see state.compare.
 	// Without it leads are weighed by the words they share.
 	Embed stories.Embed
+	// Tools is what the app can look up for a question left open, whatever
+	// story it is of, see askTools. nil looks nothing up.
+	Tools *Toolbox
 	// Apart marks the facts of found whose page is about something else, before
 	// what they come to is written, see the function Apart. nil marks none.
 	Apart func(ctx context.Context, found store.Research) (store.Research, error)
@@ -162,9 +165,10 @@ type Run struct {
 	// asking can be tried again on them, see store.ResearchPage. nil
 	// keeps none.
 	KeepPages func([]store.ResearchPage)
-	// Chose is given each choice the language model made of which sentence
-	// answers a question, for the app to keep, see store.Choice. nil keeps none.
-	Chose func(store.Choice)
+	// Chose hears as the run ends which sentence was said to answer each question,
+	// and which tools were asked and whose sentence was the answer, for the app to
+	// keep, see store.Choice. nil keeps none.
+	Chose func([]store.Choice)
 	// Graded is how near the user said sentences come to the question about, by
 	// their IDs, see store.Press. nil for nothing said.
 	Graded func(about string) map[string]int
@@ -363,6 +367,9 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		st.recall(r.Pages())
 	}
 	st.askReason()
+	if r.Chose != nil {
+		defer func() { r.Chose(st.chosen(s.ID)) }()
+	}
 	whole := clone(res)
 	// cut is what a run that is stopped or fails gives: its whole turns.
 	// Nobody checked the reason they may have found, so the question for it
@@ -385,7 +392,13 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			looked = true
 			r.lookAgain(ctx, st, &c, againQuestions, true)
 		}
-		return r.askArchive(ctx, st, &c) + r.place(ctx, st, &c)
+		kept := r.askArchive(ctx, st, &c) + r.lookUpWhy(ctx, st)
+		// What the app kept is read first. The tools answer in a second or two,
+		// from the numbers themselves.
+		if kept == 0 && r.lookUpOpen(ctx, st) {
+			r.lookAgain(ctx, st, &c, againQuestions, false)
+		}
+		return kept + r.place(ctx, st, &c)
 	}
 	// seek searches the web once a run for one question left open, and
 	// says whether there are pages to read for it, which the run then may

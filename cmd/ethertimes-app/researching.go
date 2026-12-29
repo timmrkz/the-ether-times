@@ -154,9 +154,6 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	var sought discover.Sought
 	// Seek asks with what Place made of the open questions.
 	picked := new(discover.Picked)
-	// What the language model chose as the answers of its questions, which the
-	// memory keeps as the run ends, however it ends.
-	var chosen []istore.Choice
 	run := research.Run{
 		Model: e.Model,
 		Slots: s.modelSlots(),
@@ -223,7 +220,6 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 				theLog.line(zerolog.WarnLevel, "research").Err(err).Int("pages", len(pages)).Msg("the pages research read could not be kept")
 			}
 		},
-		Chose:  func(c istore.Choice) { chosen = append(chosen, c) },
 		Graded: s.graded,
 		Told: func(t research.Turn) {
 			theLog.line(zerolog.InfoLevel, "research").Int("turn", t.Turn).Int("archive", t.Archive).Int("pages", t.Pages).Int("dead", t.Dead).Int("lost", t.Lost).Int("failed", t.Failed).Int("unfit", t.Unfit).Int("blank", t.Blank).Int("other", t.Other).Int("strayed", t.Strayed).Int("beside", t.Beside).
@@ -246,6 +242,8 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	embed, done := e.Asking()
 	defer done()
 	run.Embed = embed
+	run.Tools = s.toolbox(at, numbers, s.toolPoints.Embed(embed, e.Embedder))
+	run.Chose = func(c []istore.Choice) { s.chose(home(), c) }
 	run.Apart = research.Apart(embed, held.Items, story, run.Note)
 	run.Near = research.Near(embed, held.Items, story)
 	run.Earlier, best = research.Related(at, s.earlierPoints.Embed(embed, e.Embedder), story, items, earlier)
@@ -258,7 +256,6 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	res, c, err := run.Research(ctx, story, items)
 	// The drafts need the memory more than a model this story asks no more.
 	done()
-	s.keepChoices(home(), chosen)
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Int("turns", c.Turns).Bool("stopped", stopped(ctx)).
 			Int("note_splits", c.NoteSplits).Int("note_failed", c.NoteFailed).Int("note_questions", c.NoteQuestions).Msg("research failed")

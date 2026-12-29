@@ -22,7 +22,8 @@ func asking(t *testing.T) (w *world, brief string, first, second store.Sentence)
 		s.Research.Facts = []store.Fact{{ID: 1, Quote: first.Words, Page: said}}
 		s.Research.Questions = []store.Question{{ID: 4, Text: "Who paid the users back?", Own: true, State: store.QuestionAnswered, Answer: []int{1}, Best: 1, Sure: 0.6, Held: []store.Sentence{first, second}}}
 	})
-	if err := w.Keep(brief, []store.Choice{{Kind: store.ChoiceAnswers, About: store.AskedOf("s", 4), Of: []string{first.ID(), second.ID()}, Best: 1, Sure: 0.6, By: store.ChosenByModel}}); err != nil {
+	if err := w.Store.AddChoices(brief, []store.Choice{{Kind: store.ChoiceAnswers, About: store.AskedOf("s", 4), Of: []string{first.ID(), second.ID()}, Best: 1, Sure: 0.6, By: store.ChosenByModel},
+		{Kind: store.ChoiceAsks, About: store.AskedOf("s", 4), Of: []string{"trades | bridge"}, Best: 1, Sure: 1, By: store.ChosenByModel}}); err != nil {
 		t.Fatal(err)
 	}
 	return w, brief, first, second
@@ -126,9 +127,9 @@ func TestABriefThatWentOutStaysAsItWasSent(t *testing.T) {
 	if q := w.question(brief); q.Best != 1 || q.State != store.QuestionAnswered {
 		t.Errorf("the question of a sent brief is %+v, want it untouched", q)
 	}
-	chosen, err := w.choices(brief)
-	if err != nil || len(chosen) != 1 || chosen[0].Best != 0 || chosen[0].By != store.ChosenByUser {
-		t.Errorf("what is learned from is %+v, %v, want the user's no", chosen, err)
+	chosen, err := w.Choices(brief)
+	if err != nil || len(chosen) != 2 || chosen[0].Best != 0 || chosen[0].By != store.ChosenByUser || chosen[1].Best != 0 {
+		t.Errorf("what is learned from is %+v, %v, want the user's no of the sentence and so of the tool", chosen, err)
 	}
 }
 
@@ -167,7 +168,7 @@ func TestEachKindHasCardsOfItsOwnWords(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.Keep(brief, []store.Choice{
+	if err := w.Store.AddChoices(brief, []store.Choice{
 		{Kind: store.ChoiceGoesOn, About: "b", Of: []string{"a"}, Best: 1, Sure: 0.95, By: store.ChosenByModel},
 		{Kind: store.ChoiceKnown, About: "b", Of: []string{"a/3"}, Best: 1, Sure: 0.9, By: store.ChosenByModel},
 		{Kind: store.ChoiceEvent, About: "p", Of: []string{"o"}, Best: 0, Sure: 0.7, By: store.ChosenByModel},
@@ -225,7 +226,7 @@ func TestAPressOnAStorylineSaysWhatConnectSays(t *testing.T) {
 		w := newWorld(t)
 		w.day(told{id: "a", words: "The upgrade has a date"})
 		brief := w.day(told{id: "b", words: "The upgrade is live"})
-		if err := w.Keep(brief, []store.Choice{{Kind: store.ChoiceGoesOn, About: "b", Of: []string{"a"}, Best: 1, Sure: 0.95, By: store.ChosenByModel}}); err != nil {
+		if err := w.Store.AddChoices(brief, []store.Choice{{Kind: store.ChoiceGoesOn, About: "b", Of: []string{"a"}, Best: 1, Sure: 0.95, By: store.ChosenByModel}}); err != nil {
 			t.Fatal(err)
 		}
 		w.today("a", "b", by)
@@ -266,7 +267,7 @@ func TestEveryPairInDoubtIsACard(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.Keep(brief, []store.Choice{
+	if err := w.Store.AddChoices(brief, []store.Choice{
 		{Kind: store.ChoiceEvent, About: "p", Of: []string{"o"}, Best: 1, Sure: 0.9, By: store.ChosenByModel},
 		{Kind: store.ChoiceEvent, About: "p", Of: []string{"q"}, Sure: 0.6, By: store.ChosenByWeights},
 		{Kind: store.ChoiceEvent, About: "p", Of: []string{"r"}, Sure: 0.99, By: store.ChosenByWeights},
@@ -281,7 +282,7 @@ func TestEveryPairInDoubtIsACard(t *testing.T) {
 	if c = w.next(store.ChoiceEvent); c == nil || c.Of != "o" {
 		t.Fatalf("the second card is %+v, want the other pair", c)
 	}
-	chosen, err := w.choices(brief)
+	chosen, err := w.Choices(brief)
 	if err != nil || chosen[1].By != store.ChosenByUser || chosen[1].Best != 0 {
 		t.Errorf("the pair is %+v, %v, want the user's no", chosen, err)
 	}

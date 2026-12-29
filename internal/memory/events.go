@@ -173,7 +173,7 @@ func (m *Memory) Events() (Events, error) {
 	ids = ids[max(0, len(ids)-eventBriefs):]
 	var cases [][]weigh.Case
 	for _, id := range ids {
-		chosen, err := m.choices(id)
+		chosen, err := m.Choices(id)
 		if err != nil {
 			return Events{}, err
 		}
@@ -233,7 +233,7 @@ func (m *Memory) SameEvent(ctx context.Context, model stories.Model, slots int, 
 	if len(pairs) == 0 {
 		return nil, did, nil
 	}
-	chosen, err := m.choices(brief)
+	chosen, err := m.Choices(brief)
 	if err != nil {
 		return nil, did, err
 	}

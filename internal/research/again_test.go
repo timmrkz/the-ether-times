@@ -38,7 +38,7 @@ func TestAQuestionIsAnsweredByWhatWasReadAlready(t *testing.T) {
 			sought := 0
 			var chosen []store.Choice
 			run := Run{Model: m.ask, Read: pages{page: {Title: "Devnet 3 in numbers", Text: text, Whole: text + c.answer}}.read,
-				Chose: func(c store.Choice) { chosen = append(chosen, c) },
+				Chose: func(c []store.Choice) { chosen = c },
 				Seek: func(_ context.Context, _ store.Research, open []store.Question, _ func(string) bool) []store.Lead {
 					if slices.ContainsFunc(open, func(q store.Question) bool { return q.ID == 1 }) {
 						sought++

@@ -94,15 +94,3 @@ func (s *EtherTimes) sameEvent(e *stories.Editor) stories.Same {
 		return said, err
 	}
 }
-
-// keepChoices has the memory keep what was chosen while a story of brief was
-// researched. Research is as good without it, so what goes wrong is said in the
-// log alone.
-func (s *EtherTimes) keepChoices(brief string, chosen []istore.Choice) {
-	if s.memory == nil {
-		return
-	}
-	if err := s.memory.Keep(brief, chosen); err != nil {
-		theLog.line(zerolog.WarnLevel, "memory").Err(err).Str("brief", brief).Int("choices", len(chosen)).Msg("what was chosen could not be kept")
-	}
-}
