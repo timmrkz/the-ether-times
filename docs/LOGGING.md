@@ -60,7 +60,7 @@ enough. The report is one zip file on the Desktop, shown in Finder:
   the brief, which the prompts are made of, `settings.json`. What is not in
   it is as the build came with. It holds no keys, and
   nothing of where the brief goes out
-- what Find sources works from and found: the sources, the searches,
+- what Find works from and found: the sources, the searches,
   the sites left out and how its last run ended, `sources.json`, with
   the tags
 - every brief, as the store keeps it, `briefs/2026-12-14.json` and on,

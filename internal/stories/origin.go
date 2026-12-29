@@ -13,7 +13,7 @@ import (
 	"ethertimes/internal/store"
 )
 
-// The three questions Find sources asks the model, see
+// The three questions Find asks the model, see
 // docs/decisions/2026-12-13-the-model-in-find-sources.md: the opening of
 // the page that would have told a story first, whether a page Exa gave
 // is where the story started, and whether a site would be a good source.

@@ -201,7 +201,7 @@ func TestWhereAStoryStartedIsSuggested(t *testing.T) {
 		t.Errorf("the run ended %+v with the month at %d, want 14000 kept in both", end, spent)
 	}
 	// How many searches the money bought is kept with the end, so the
-	// line under Find sources says it.
+	// line under Find says it.
 	if end.Searched != 2 {
 		t.Errorf("the run ended with %d searches kept, want 2", end.Searched)
 	}
@@ -263,7 +263,7 @@ func TestNoRoomOrNoKeyAsksNoSearch(t *testing.T) {
 		if len(e.asked) != 0 || res.Searched != 0 || res.Spent != 0 || looked != 0 || len(res.Suggested) != 3 {
 			t.Errorf("%s: asked %q, %+v, %d stories noted: want no search and the briefs' three", c.name, e.asked, res, looked)
 		}
-		// The run says why, beside Find sources.
+		// The run says why, beside Find.
 		var end *store.FindEnd
 		st.Read(func(d *store.Data) { end = d.Found })
 		if end == nil || end.Unasked != c.unasked {
@@ -853,7 +853,7 @@ func TestASearchExaAnsweredIsNeverPaidForAgain(t *testing.T) {
 	}
 }
 
-// What readPosts costs a run of Find sources: a month of briefs of 1000
+// What readPosts costs a run of Find: a month of briefs of 1000
 // items each, every item a page of its own source's site.
 func BenchmarkReadPosts(b *testing.B) {
 	var have []store.Source

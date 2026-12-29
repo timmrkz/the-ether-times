@@ -92,7 +92,7 @@ func (s *EtherTimes) tellWindow(w emitter) {
 	s.downloads.changed = func() { modelsEvent.to(w, s.Models()) }
 	// A collection, as it goes, see collecting.go.
 	s.collecting.told = func(c Collecting) { collectingEvent.to(w, c) }
-	// Find sources, as it goes, see finding.go.
+	// Find, as it goes, see finding.go.
 	s.finding.told = func(f SourceFinding) { findingEvent.to(w, f) }
 	// The tests of the Laboratory, as they go, see laboratory.go.
 	s.laboratory.told = func(l Laboratory) { laboratoryEvent.to(w, l.filled()) }

@@ -525,6 +525,11 @@ messages, pull request text, code comments and chat replies.
   loading, a check of words, finding sources after a Collect, learning in a
   quiet moment, and for a trial build too. A pull request that starts work
   names where that shows, and work with no place on screen is not merged.
+  Every page shows its own, as the user chose the same day: the dot on its
+  icon pulses in the rail, and in the open sidebar a ring stands at the
+  right end of its row, which a click opens, `AtWork.svelte`, on what runs
+  there, why, for how long, how to stop it and what ran before. A model
+  loading shows on Settings, and finding sources on Sources.
   Only what nobody could notice is left out, like one question to GitHub.
 - **What the app can do by itself, it does, once asked.** Collect on
   Today starts the chain: the collection, then grouping, judging and
@@ -615,9 +620,9 @@ messages, pull request text, code comments and chat replies.
   waiting they run off before what is done slides in. Everything on the
   rule only ever moves forward, never past where the work stands and
   back. Nothing pulses, shimmers or bounces, but for three things the user
-  asked for. One is the dot in the sidebar on a page with work running
-  out of sight, Updates, Settings, Sources or Today, `.dot.busy` in
-  `app.css`,
+  asked for. One is the dot in the rail on a page with work running,
+  Updates, Settings, Sources, Today or the Laboratory, `.dot.busy` in
+  `app.css`, whose place the ring of the row takes in the open sidebar,
   whose ring widens and fades, and the same dot before the line on
   Updates while a build is looked for, downloading or being built, and
   on the step at work in the line of research at the foot of a story's
@@ -778,7 +783,9 @@ messages, pull request text, code comments and chat replies.
   grows over Collect and Preview to the end of the row, and they never
   move, as the user asked on 16 December 2026, when Collect moved from
   Sources to Today. How the last collection went stays on Sources,
-  under its bar, and Find sources is on every tab there. Brief's rows
+  under its bar, and Find is on every tab there. A run of it a Collect hands
+  over to looks there as one that was pressed, as the user asked on 29
+  December 2026. Brief's rows
   break into cards after the least and the most stories Settings asks
   for, each break a line with its number in the middle, as the user
   chose on 16 December 2026, so nobody counts rows. A brief that went

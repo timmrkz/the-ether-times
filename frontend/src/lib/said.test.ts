@@ -118,7 +118,7 @@ describe("what a press is an act on", () => {
     expect(controlOf(el("button", card, { "data-private": "", class: "pick" }, headline))).toBe("button.pick");
   });
 
-  // Pause on a search Find sources made from a story was labelled with
+  // Pause on a search Find made from a story was labelled with
   // the search's words, the story's own, and the log wrote them, issue
   // 226. Each button of a search's row, labelled by actLabel as
   // Searches.svelte labels it, is pressed here and the act read for the

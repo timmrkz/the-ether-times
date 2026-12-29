@@ -150,8 +150,8 @@ func (d *Data) SpentOn(api string, at time.Time) int64 {
 // but for what the collections spent that day, spread evenly over the
 // days left of it, this one too, less what they spent that day. So the
 // month lasts to its end however many sources are added at once. The
-// batch of Find sources after a Collect is held to it too. A press of
-// Find sources and Publish are not, since Tim starts them for one thing
+// batch of Find after a Collect is held to it too. A press of
+// Find and Publish are not, since Tim starts them for one thing
 // at a time, and what they spend comes off the days to come, not off
 // the day's Collect.
 func (d *Data) Share(api string, at time.Time) int64 {

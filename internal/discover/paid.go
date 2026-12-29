@@ -7,7 +7,7 @@ import (
 )
 
 // room is how many more sources of each paid API a run may suggest, so
-// what Find sources suggests is held to the budgets in Settings: what
+// what Find suggests is held to the budgets in Settings: what
 // the month's budget leaves once the month runs on course, see
 // store.OnCourse, over what one source of it the app reads spends in a
 // month on course, the average of those that spent this month, less

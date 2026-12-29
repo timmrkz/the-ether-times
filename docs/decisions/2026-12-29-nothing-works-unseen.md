@@ -104,7 +104,8 @@ the words from the interface, and fails on a job with no words.
 ## The decision
 
 ```
-frontend/src/lib/working.ts        each job in words, and why it runs
+frontend/src/components/AtWork.svelte   the ring and the panel of a page
+frontend/src/lib/working.ts        each job in words, why it runs, and the page
         |  the event "working", the binding Working
 cmd/ethertimes-app/working.go      the runs that began and did not end
         |  theTimes, heard beside timings.log
@@ -117,6 +118,21 @@ told late would show work that is over for good.
 Left out on purpose, since it is no work for the Mac: asking GitHub for a
 newer build, and asking Ghost what became of a brief. Both are one small
 question. A download and a build made here have their dot already.
+
+How it looks, the user picked the same day, from four mockups: every page
+shows its own work, "basically A, but for every page separately". In the
+open sidebar a ring stands at the end of the page's row, and a click on it
+opens a panel with what runs, what waits, how to stop it and what ran
+before, kept in memory since the app opened. On the rail the dot pulses as
+it did. Sources shows a run of Find after a Collect as one that was pressed,
+which takes back the choice of 17 December that only Today pulses for a
+Collect. `findShows`, `pulses` and `settingsDot` went, since one list
+answers what each of them did.
+
+The window puts that list together from two sides, `inHand`: what a press
+starts is known to it before Go begins the run, and says how far it came,
+and every run Go tells of that no such state covers has a row of its own. So
+a state that forgets a run cannot hide it.
 
 ## What follows
 

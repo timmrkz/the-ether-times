@@ -68,7 +68,7 @@ type Run struct {
 	// numbers, MS neither, which is how long the run was worked on.
 	Behind int64 `json:"behind"`
 
-	// batch says it is the batch of Find sources after a Collect.
+	// batch says it is the batch of Find after a Collect.
 	batch bool
 	// at is Began where the Mac was, whose day it counts to.
 	at time.Time

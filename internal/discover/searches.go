@@ -44,7 +44,7 @@ type Excluded struct {
 // order. A story's search shows the story's words, read from its brief,
 // since the store keeps none, see store.Search, and one whose story is
 // gone, with no words of its own, is not listed, nor is a question left
-// open that store.Data.OpenCounted does not count: Find sources asked it for
+// open that store.Data.OpenCounted does not count: Find asked it for
 // sources, before 24 December 2026. It asks nothing.
 func (f *Finder) Searches() (Listed, error) {
 	now := f.Store.Now()

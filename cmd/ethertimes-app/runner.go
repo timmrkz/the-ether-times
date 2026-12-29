@@ -13,7 +13,7 @@ type runState[S any] interface {
 }
 
 // runner is what a run the user starts with a button and stops with the
-// same button has, Collect and Find sources alike: its state under one
+// same button has, Collect and Find alike: its state under one
 // lock, the cancel of the run going, who hears the state, and a count of
 // the runs going, so a test hears when one is done. Each run keeps its
 // own state and its own work, see collecting.go and finding.go.

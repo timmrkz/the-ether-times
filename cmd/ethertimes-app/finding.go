@@ -13,9 +13,9 @@ import (
 	istore "ethertimes/internal/store"
 )
 
-// SourceFinding is Find sources as Sources shows it on Suggested: whether a run
+// SourceFinding is Find as Sources shows it on Suggested: whether a run
 // goes, what it is doing and how far it came, and how the last one
-// ended. A run starts when Find sources is pressed, and a smaller one by
+// ended. A run starts when Find is pressed, and a smaller one by
 // itself after each collection, as Tim chose on 21 December 2026, never
 // as the app starts or on a timer, see
 // docs/decisions/2026-12-21-the-field-mapped.md.
@@ -38,7 +38,7 @@ type SourceFinding struct {
 	Last *SourceFindingEnd `json:"last"`
 }
 
-// SourceFindingEnd is how one run of Find sources ended: what the store keeps
+// SourceFindingEnd is how one run of Find ended: what the store keeps
 // of it, and why it failed, which only this run of the app knows.
 type SourceFindingEnd struct {
 	istore.FindEnd
@@ -109,7 +109,7 @@ func (f SourceFinding) stopping() SourceFinding {
 }
 
 // start begins a run unless one goes, and says the state at once, so
-// Find sources shows it in the frame it was pressed in.
+// Find shows it in the frame it was pressed in.
 func (f *finding) start() SourceFinding {
 	if f.finder == nil {
 		return f.now()
@@ -176,7 +176,7 @@ func (f *finding) after() {
 			f.mu.Unlock()
 		}
 		if off || err != nil {
-			theLog.line(zerolog.InfoLevel, "sources").Msg("finding sources after a collection waits no more: Find sources was pressed, or the app quits")
+			theLog.line(zerolog.InfoLevel, "sources").Msg("finding sources after a collection waits no more: Find was pressed, or the app quits")
 			return
 		}
 		f.begin(f.batch, true, false)
