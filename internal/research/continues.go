@@ -31,8 +31,8 @@ import (
 // ContinuesFrom is how close two stories lie from where one goes on from the
 // other, each seen from the middle of all the stories told, see MarkApart,
 // which has the same middle. ContinuesLeast is how many earlier stories make a
-// middle: that of a few is about what those few are about. The memory in the
-// Laboratory goes by the same rule and the same words, see internal/memory.
+// middle: that of a few is about what those few are about. It is where the memory
+// starts from, which goes by the links it has as well, see internal/memory.
 const ContinuesFrom, ContinuesLeast = 0.50, 16
 
 // Compared is a story told as headline and blurb in the words whose points are
@@ -52,13 +52,12 @@ func shareName(a, b []string) bool {
 // connected and the rule did not, 17 were among the two closest.
 const nearest = 10
 
-// Continues is the stories of earlier that the story told as told goes on
-// from, the newest brief first as earlier has them, and the closest ones,
-// the closest first. None with no embedding model or too few earlier stories
-// to say.
-func Continues(ctx context.Context, embed stories.Embed, told store.Draft, earlier []Earlier) (from []store.Continued, near []store.Near, err error) {
+// Closest is the stories of earlier closest to the story told as told, the closest
+// first. None with no embedding model or too few earlier stories to say. Which of
+// them it goes on from is the memory's to say, see memory.Before.
+func Closest(ctx context.Context, embed stories.Embed, told store.Draft, earlier []Earlier) ([]store.Near, error) {
 	if embed == nil || len(earlier) < ContinuesLeast {
-		return nil, nil, nil
+		return nil, nil
 	}
 	names := NamesOf(told.Headline, told.Blurb)
 	texts := []string{Compared(told.Headline, told.Blurb)}
@@ -67,26 +66,22 @@ func Continues(ctx context.Context, embed stories.Embed, told store.Draft, earli
 	}
 	points, err := embed(ctx, texts)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if len(points) != len(texts) {
-		return nil, nil, fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(texts))
+		return nil, fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(texts))
 	}
 	lie := stories.FromTheMiddle(points)
+	var near []store.Near
 	for i, e := range earlier {
-		of := NamesOf(e.Headline, e.Blurb)
-		n := store.Near{
+		near = append(near, store.Near{
 			Continued: store.Continued{Brief: e.Brief, Story: e.Story, Headline: e.Headline, Sent: e.Sent},
 			Close:     math.Round(lie(0, i+1)*100) / 100,
-			Named:     shareName(names, of),
-		}
-		if GoesOn(lie(0, i+1), names, of) {
-			from = append(from, n.Continued)
-		}
-		near = append(near, n)
+			Named:     shareName(names, NamesOf(e.Headline, e.Blurb)),
+		})
 	}
 	slices.SortStableFunc(near, func(a, b store.Near) int { return cmp.Compare(b.Close, a.Close) })
-	return from, near[:min(len(near), nearest)], nil
+	return near[:min(len(near), nearest)], nil
 }
 
 // NamesOf is who and what a story is about, in small letters, as its

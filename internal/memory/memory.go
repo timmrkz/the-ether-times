@@ -115,33 +115,42 @@ func (m *Memory) Place(ctx context.Context, embed stories.Embed) error {
 		return err
 	}
 	told = told[:min(newest, len(told))]
+	sp, err := m.placed(ctx, embed, told)
+	if err != nil {
+		return err
+	}
+	read, err := m.readings()
+	if err != nil {
+		return err
+	}
+	sp.take(read)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.space = sp
+	return nil
+}
+
+// placed is the space of told, the newest first.
+func (m *Memory) placed(ctx context.Context, embed stories.Embed, told []store.Told) (*space, error) {
 	texts := make([]string, len(told))
 	for i, s := range told {
 		texts[i] = research.Compared(s.Headline, s.Blurb)
 	}
 	var points [][]float32
 	if len(texts) > 0 {
+		var err error
 		if points, err = embed(ctx, texts); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if len(points) != len(texts) {
-		return fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(texts))
+		return nil, fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(texts))
 	}
 	read, err := m.pagesOf(told)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	sp := spaceOf(told, points, read)
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	h, err := m.read()
-	if err != nil {
-		return err
-	}
-	sp.take(h.Read)
-	m.space = sp
-	return nil
+	return spaceOf(told, points, read), nil
 }
 
 // pagesOf is the pages of each of told. A damaged brief gives none.

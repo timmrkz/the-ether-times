@@ -92,7 +92,10 @@ func (m *Memory) Grow(ctx context.Context, model stories.Model, turn func(contex
 		if err != nil || id == "" {
 			return err
 		}
-		at, err := inTurn(ctx, turn, func() (int, error) { return stories.GoesOnFrom(ctx, model, later, earlier) })
+		at, err := inTurn(ctx, turn, func() (int, error) {
+			at, _, err := stories.GoesOnFrom(ctx, model, later, earlier)
+			return at, err
+		})
 		if errors.Is(err, stories.ErrNoFit) {
 			passed[id] = true
 			continue
