@@ -130,6 +130,46 @@ func TestTheArchiveHoldsTheStoriesEarlierBriefsRan(t *testing.T) {
 	}
 }
 
+// A number the app read off a dashboard keeps whose it is and of which days on its
+// way through an earlier brief, the archive and a page into the fact of another
+// story: BlackRock BUIDL's fees of the month before were told as Invesco USTB's,
+// 29 December 2026.
+func TestANumberKeepsItsPartsIntoTheNextStorysFact(t *testing.T) {
+	t.Parallel()
+	const quote = "Omega Trust in the 30 days before: $1.28 million, 11th."
+	n := store.Number{Of: "Omega Trust", What: "fees on Ethereum", Much: "$1.28 million", To: day, Days: 30}
+	ran := store.Brief{ID: "2026-12-18", Order: []string{"g"}, Stories: []store.Story{{ID: "g", Drafts: []store.Draft{{Headline: "Omega Trust climbs", Blurb: "The devnet fund climbed."}},
+		Research: &store.Research{Facts: []store.Fact{{ID: 1, Quote: quote, Page: "https://defillama.com/fees", Numbers: []store.Number{n}}}}}}}
+	s, items := story()
+	s.Note = "Did Omega Trust climb on the devnet?"
+	const link = "brief:2026-12-18/g"
+	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
+		if strings.Contains(user, "Page: "+link+"\n") {
+			return `{"facts":[{"quote":"` + quote + `","answers":[1]},{"quote":"The devnet fund climbed.","answers":[1]}],"links":[],"note":"told before"}`
+		}
+		return `{"facts":[],"links":[],"note":"nothing"}`
+	}}
+	briefs := slices.Values([]store.Brief{ran})
+	run := Run{Model: m.ask, Read: pages{}.read, Archive: ArchiveFrom(briefs, EarlierFrom(briefs)), Now: func() time.Time { return day }}
+	res, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	with := 0
+	for _, f := range res.Facts {
+		want := []store.Number(nil)
+		if strings.Contains(f.Quote, quote) {
+			want, with = []store.Number{n}, with+1
+		}
+		if !slices.Equal(f.Numbers, want) {
+			t.Errorf("the fact %q has %+v, want %+v", f.Quote, f.Numbers, want)
+		}
+	}
+	if with != 1 {
+		t.Errorf("%d facts of %+v tell the number, want 1", with, res.Facts)
+	}
+}
+
 // The brief being worked on gives the archive its items but never its
 // stories: their drafts are the model's, not yet read by Tim, and a fact
 // from one would read as what readers were told already.

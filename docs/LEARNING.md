@@ -62,7 +62,7 @@ its row.
 | where to look for numbers and sources | the draw of a dashboard's places by what was sent, `internal/sources/data`, searches written from stories taken in, `internal/discover`, and the life of a source, `internal/store/life.go` | Yes, by what the user sends and takes in |
 | what is usual | a number held against its own history, `internal/store/maps.go`, and how much a source gives, `internal/collect/usual.go` | Yes, and it needs nobody |
 | the decision log | every act of the user, `decisions.jsonl` | It grows and hardly anything learns from it. The judge gets up to 12 stories taken in and 12 rejected as examples in its prompt, read from the briefs, which is tuning. The log only tells it which of them the app took in by itself |
-| the writer | the language model and its prompts, `internal/stories/draft.go` | No. What the user rewords is counted on Performance and changes nothing in the next draft |
+| the writer | the language model and its prompts, `internal/stories/draft.go` | No. What the user rewords is counted on Performance and changes nothing in the next draft. What grows is the record of the numbers of dashboards it told rightly and wrongly, `internal/stories/bent.go`, which nothing learns from yet. The gauge is `bent` of the fact check in the log |
 
 **What is learned reaches back.** A story nobody worked on is grouped again as
 new posts come in, `internal/stories/regroup.go`, so a pair settled another way
@@ -184,7 +184,7 @@ leaves this list when it held or failed in a trial whose setup was checked.
 | learning which questions of research are worth asking | more marked questions, marked by what came of them or by Bad question on Memory, and asked since 26 December 2026, when the app stopped asking for effects. Taken apart by grammar in Go, 614 of them, the better one of a story stood on top in 64 of 100 pairs, and in 62 without. All tries are in the issue "Many of the questions research asks are not worth asking" |
 | learning which sentence answers a question | the questions asked of every hack or law first, where it won 10 and lost 1 of 62. The free ones hardly come back, and their lessons were right for 22 of 51 |
 | learning which sentences the user keeps inside one draft | the comparison with a sentence's place in the blurb, on the briefs that are there |
-| a fact checker that learns | about 100 false sentences of the app's own writer, each with what is wrong. Errors made up for the purpose looked like none of the real ones. How close a sentence lies to its sources, and the rare words it shares with them, told a false one from a right one in 64 to 71 of 100 pairs on two days, so they are weak hints and no check |
+| a fact checker that learns | about 100 false sentences of the app's own writer, each with what is wrong. Errors made up for the purpose looked like none of the real ones. How close a sentence lies to its sources, and the rare words it shares with them, told false from right in 64 to 71 of 100 pairs on two days, so they are weak hints. The app keeps those that bend a dashboard's number by itself, `store.ChoiceBends`, 9 in 20 briefs |
 | a memory of storylines that goes by its own guesses | a limit for how sure a guess must be. The one tried took the nearest story of every day |
 | walking from fact to fact | an exam of questions whose answer is made of several facts. For answers of one sentence, reading more of the closest ones was better |
 

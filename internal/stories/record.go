@@ -89,8 +89,9 @@ func (n heights) denies(text, sources string) bool {
 	return n.value < nearShare*n.highest
 }
 
-// farHeadlines is the places of at whose sentence is a headline that has the
-// number near a record it is far from.
-func (c factCheck) farHeadlines(at []int, rulings []ruling) []int {
-	return slices.DeleteFunc(slices.Clone(at), func(i int) bool { return !c.all[i].headline || !rulings[i].far })
+// sure is the places of at whose sentence code can put right with no word of the
+// model's: a headline that has the number near a record it is far from, and a
+// sentence that bends a number the app knows whole, which goes, see bent.go.
+func (c factCheck) sure(at []int, rulings []ruling) []int {
+	return slices.DeleteFunc(slices.Clone(at), func(i int) bool { return !rulings[i].bent && (!c.all[i].headline || !rulings[i].far) })
 }

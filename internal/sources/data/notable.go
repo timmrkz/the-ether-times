@@ -609,6 +609,7 @@ func (f Finding) Item(s series) store.Item {
 	from := max(f.At+1-Kept, 0)
 	read := f.Series.Values[:f.At+1]
 	kept := store.Series{Unit: f.Series.Unit, First: f.Series.Day(from), Values: slices.Clone(read[from:]), Highest: slices.Max(read), Lowest: slices.Min(read)}
+	text, numbers := f.text(s)
 	it := store.Item{
 		ID:     "data:" + hex.EncodeToString(sum[:12]),
 		Author: s.Name,
@@ -616,11 +617,13 @@ func (f Finding) Item(s series) store.Item {
 		At:     f.Day,
 		URL:    s.Page,
 		Title:  f.title(s.Name),
-		Text:   f.text(s.Name),
+		Text:   text,
 		Kind:   "finding",
 		Series: &kept,
 		Stands: f.stands(s.floor()),
 		Quiet:  !f.Up && !s.Either,
+
+		Numbers: numbers,
 	}
 	if f.Days == week && (f.Rule == RuleMove || f.Rule == RuleWeek) {
 		it.Measure, it.Moved = store.MeasureWeek, math.Abs(f.Change)
@@ -839,8 +842,29 @@ func (f Finding) title(name string) string {
 // a fall and another a rise, as the drafts of a list did in the report of
 // 18 December 2026. What stands beside it says how the two go together, a
 // fall it takes back and a year before it stands far from, see beside.
-func (f Finding) text(name string) string {
+//
+// It gives every number it writes apart too, see store.Number. A week's sum is
+// said to be of the 7 days to its day and never of that day: "Ink recorded 7.82
+// million transactions on December 15" was written off these words as they were
+// until 30 December 2026, "Weekly transactions on Ink was 7.82 million on 15
+// December 2026".
+func (f Finding) text(s series) (string, []store.Number) {
 	v, i, unit := f.Series.Values, f.At, f.Series.Unit
+	var numbers []store.Number
+	// of keeps apart the number much of the day j, and when is its days in words.
+	of := func(j int, much string) string {
+		n := store.Number{Of: s.About, What: s.Name, Much: much, To: f.Series.Day(j)}
+		if s.Flow == Sum {
+			n.Days = week
+		}
+		numbers = append(numbers, n)
+		return n.When()
+	}
+	told := func(j int) string {
+		much := amount(v[j], unit)
+		of(j, much)
+		return much
+	}
 	var b strings.Builder
 	was := amount(v[i], unit)
 	if f.Rule == RuleMilestone && unit == ETH && was == amount(f.Round, unit) {
@@ -848,10 +872,10 @@ func (f Finding) text(name string) string {
 		// it was 15 million.
 		was = amount(v[i], ETHWhole)
 	}
-	fmt.Fprintf(&b, "%s was %s on %s.", name, was, f.Day.Format("2 January 2006"))
+	fmt.Fprintf(&b, "%s was %s %s.", s.Name, was, of(i, was))
 	if f.Rule == RuleMove || f.Rule == RuleWeek {
 		if c, ok := change(v, i, f.Days); ok {
-			fmt.Fprintf(&b, " %s: %s, %s.", beforeName(f.Days), amount(v[i-f.Days], unit), signed(c))
+			fmt.Fprintf(&b, " %s: %s, %s.", beforeName(f.Days), told(i-f.Days), signed(c))
 		}
 	}
 	if j, ok := f.takesBack(); ok {
@@ -859,12 +883,13 @@ func (f Finding) text(name string) string {
 		if !f.Up {
 			gone = "risen"
 		}
-		fmt.Fprintf(&b, " Before that it had %s from %s on %s.", gone, amount(v[j], unit), f.Series.Day(j).Format("2 January 2006"))
+		was := amount(v[j], unit)
+		fmt.Fprintf(&b, " Before that it had %s from %s %s.", gone, was, of(j, was))
 	}
-	b.WriteString(f.beside())
+	b.WriteString(f.beside(told))
 	if f.Rule == RuleTurn {
 		// The difference of the two as said, so the three numbers add up.
-		fmt.Fprintf(&b, " %s: %s, %s.", beforeName(f.Days), amount(v[i-f.Days], unit), signedAmount(math.Round(v[i])-math.Round(v[i-f.Days]), unit))
+		fmt.Fprintf(&b, " %s: %s, %s.", beforeName(f.Days), told(i-f.Days), signedAmount(math.Round(v[i])-math.Round(v[i-f.Days]), unit))
 		verb := "shrank"
 		if f.Up {
 			verb = "grew"
@@ -878,7 +903,7 @@ func (f Finding) text(name string) string {
 	calendar := f.Rule == RuleMonth || f.Rule == RuleQuarter
 	if c, ok := change(v, i, f.Days); calendar && ok {
 		end := f.Series.Day(i - f.Days)
-		fmt.Fprintf(&b, " On %s, the end of %s: %s, %s.", end.Format("2 January 2006"), periodName(end, f.Rule), amount(v[i-f.Days], unit), signed(c))
+		fmt.Fprintf(&b, " On %s, the end of %s: %s, %s.", end.Format("2 January 2006"), periodName(end, f.Rule), told(i-f.Days), signed(c))
 	}
 	if since, ok := last(v, i, f.Up); ok && i-since >= sinceLeast {
 		way := "highest"
@@ -888,7 +913,8 @@ func (f Finding) text(name string) string {
 		fmt.Fprintf(&b, " The %s since %s.", way, f.Series.Day(since).Format("January 2006"))
 	}
 	top := slices.Index(v[:i+1], slices.Max(v[:i+1]))
-	fmt.Fprintf(&b, " %s: %s on %s.", ofRecord(v[i], v[top]), amount(v[top], unit), f.Series.Day(top).Format("2 January 2006"))
+	record := amount(v[top], unit)
+	fmt.Fprintf(&b, " %s: %s %s.", ofRecord(v[i], v[top]), record, of(top, record))
 	if f.Rule == RuleMove || f.Rule == RuleWeek || calendar {
 		n, of := times(v, i, f.Days, f.Change, f.rules)
 		what := "move"
@@ -921,7 +947,7 @@ func (f Finding) text(name string) string {
 			}
 		}
 	}
-	return b.String()
+	return b.String(), numbers
 }
 
 // ofRecord names a series' record beside its number now, and how far under it
@@ -954,13 +980,14 @@ const besideLeast = 0.1
 // says how much a finding means: a record a tenth over the month before, or
 // one twice as high. A record, a round number and a year's high or low tell
 // only what went their own way, and a move the year alone, with "still" where
-// it went the other way, so nothing it says can be read as its opposite.
-func (f Finding) beside() string {
+// it went the other way, so nothing it says can be read as its opposite. told is
+// the number of a day as text writes it, kept apart too.
+func (f Finding) beside(told func(day int) string) string {
 	if f.rules.rises {
 		// A spike stands beside days near nothing: 24245 % says nothing.
 		return ""
 	}
-	v, i, unit := f.Series.Values, f.At, f.Series.Unit
+	v, i := f.Series.Values, f.At
 	var b strings.Builder
 	move := false
 	spans := []struct {
@@ -981,11 +1008,11 @@ func (f Finding) beside() string {
 		}
 		switch same := (c > 0) == f.Up; {
 		case same:
-			fmt.Fprintf(&b, " %s before: %s, %s.", s.name, amount(v[i-s.days], unit), signed(c))
+			fmt.Fprintf(&b, " %s before: %s, %s.", s.name, told(i-s.days), signed(c))
 		case move && c > 0:
-			fmt.Fprintf(&b, " It is still %s higher than a year before, when it was %s.", percent(c), amount(v[i-s.days], unit))
+			fmt.Fprintf(&b, " It is still %s higher than a year before, when it was %s.", percent(c), told(i-s.days))
 		case move:
-			fmt.Fprintf(&b, " It is still %s lower than a year before, when it was %s.", percent(-c), amount(v[i-s.days], unit))
+			fmt.Fprintf(&b, " It is still %s lower than a year before, when it was %s.", percent(-c), told(i-s.days))
 		}
 	}
 	return b.String()

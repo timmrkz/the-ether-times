@@ -399,7 +399,7 @@ func TestWhatEachProtocolHoldsOnEthereumIsABoard(t *testing.T) {
 		t.Fatalf("the place %+v", p)
 	}
 	if len(res.Items) != 1 || res.Items[0].Title != "Sky Lending enters the top 10 of value locked on Ethereum, from 14th" ||
-		res.Items[0].URL != llamaTVLPage || !strings.HasPrefix(res.Items[0].Text, "Sky Lending: $4.34 billion now, 7th of 388 protocols on the board. A month before: $2.31 billion, 14th.") {
+		res.Items[0].URL != llamaTVLPage || !strings.HasPrefix(res.Items[0].Text, "Sky Lending: $4.34 billion on 12 December 2026, 7th of 388 protocols on the board. Sky Lending a month before: $2.31 billion, 14th.") {
 		t.Errorf("the board told %+v", res.Items)
 	}
 	boards, err := llamaTVLs(fixture(t, llamaTagged))

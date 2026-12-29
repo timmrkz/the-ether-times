@@ -24,6 +24,8 @@ type Earlier struct {
 	Brief, Story    string
 	Headline, Blurb string
 	File            string
+	// Numbers are those of the file the app read off a dashboard itself.
+	Numbers []store.Number
 	// Sent says the brief went out.
 	Sent bool
 }
@@ -87,6 +89,9 @@ func StoriesRan(b store.Brief) []Earlier {
 			// What its note asked was asked of that story alone.
 			own.Questions = nil
 			e.File = stories.ResearchFile(&own)
+			for _, f := range own.Facts {
+				e.Numbers = append(e.Numbers, f.Numbers...)
+			}
 		}
 		out = append(out, e)
 	}
@@ -102,7 +107,7 @@ func (e Earlier) page() Page {
 	if e.File != "" {
 		text += "\n\nWhat research found for it then:\n" + e.File
 	}
-	return Page{Link: e.link(), Title: "The Ether Times of " + e.Brief + ": " + e.Headline, Text: text}
+	return Page{Link: e.link(), Title: "The Ether Times of " + e.Brief + ": " + e.Headline, Text: text, Numbers: e.Numbers}
 }
 
 // storyParts are what a story is compared to earlier ones by: its

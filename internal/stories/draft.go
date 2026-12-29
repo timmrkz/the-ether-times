@@ -1289,6 +1289,9 @@ func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, 
 				if _, err := e.addRound(ctx, id, s.ID, s.Items, drafts, "", true); err != nil {
 					return err
 				}
+				if err := e.keepTold(id, r); err != nil {
+					return err
+				}
 				r.Drafted++
 				r.Drafts += len(drafts)
 			}
@@ -1587,6 +1590,9 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 		}
 	}
 	round, err := e.addRound(ctx, id, story, s.Items, drafts, oneLine(asked), false)
+	if err == nil {
+		err = e.keepTold(id, &r)
+	}
 	return round, unread, r, err
 }
 
