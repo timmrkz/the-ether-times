@@ -12,6 +12,17 @@ Section 11 of the testing skill in detail.
   what only two rows break.
 - **Each shape of a thing,** simple and with every option. A test meant
   to cross a boundary fails unless it did.
+- **Start from what a person has, yesterday's mistakes in it,** then let
+  new things arrive in steps. A run from nothing proves only the first run:
+  a fix that grouped a day rightly from the start left the wrong group a
+  person already had, and it went on growing.
+- **A kept file in a new form is tried on the way back too,** on a copy of
+  real data: opened by the new version, by the old one, and by the new one
+  again, with what was lost counted.
+- **Leave the pointer where the hand leaves it.** A test that moves it away
+  before the next key passes over what only shows under it.
+- **Press a key with two layers open,** not only with each alone. Each was
+  right alone, and one press closed both.
 - **Test what ships,** with its own programs and libraries, set up like a
   customer's.
 - **The engine the product really runs on.** Run the steps in the

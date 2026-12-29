@@ -117,6 +117,9 @@ is before picking an instrument:
   them. Prove it by following each row's element every frame and
   counting the ones that moved.
 - **A row still to come is already a row,** and answers the pointer.
+- **One highlight for each row.** A button inside a row that lights up
+  draws no hover of its own, or a second box stands in the lit row. A
+  screenshot of a list is taken with the pointer on a row too.
 - **Two places that show one fact read one value,** and the work that
   fact stands for waits on that value too, or the two part the moment
   either lags.
@@ -179,6 +182,11 @@ is before picking an instrument:
   answer lies one step further, and the key that takes it brings the
   next. One key brings the last one back, so a slip costs nothing and
   nobody slows down for fear of it.
+- **A question to the person brings all it takes to answer it:** where it
+  comes from and the words it was made from, on the card. There is a way to
+  say that the question itself is bad, which is no answer to it. The page
+  opens where there is something to do, an empty one says what it is for,
+  and every answer says at once what came of it.
 - **A click is answered in the frame it lands in.** Everything the click
   changes shows it in the same frame, the control and every place that
   shows the same work, saying what is under way (Stopping, Starting) and
@@ -299,6 +307,13 @@ is before picking an instrument:
   and read the container's width at every step. Then every way a list
   closes, with the pointer on the trigger,
   the container and outside.
+- **One press closes one layer only if every listener does two things:** it
+  returns when `event.defaultPrevented` is set, and calls `preventDefault`
+  when it takes the press. That reaches only who hears the key later, first
+  the capture phase, then the order of registering, never what lies on top.
+  So what lies under asks by name whether something over it is open. And
+  what is open for two reasons, a click and the pointer on it, closes only
+  when both are ended.
 
 ## 9. Before saying it is done
 
